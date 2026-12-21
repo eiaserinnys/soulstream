@@ -1,3 +1,4 @@
+import { registerClientRoutes } from "./oidc_client_routes.js";
 import { invitationHash, type Invitations } from "./invitations.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { DiscoveryRequestOptions } from "openid-client";
@@ -15,6 +16,7 @@ export type OidcRouteOptions = {
   invitations?: Invitations | undefined;
   syncGroups?: (email:string,kind:"oidc",issuer:string,groups:string[])=>Promise<void>;
   canChangeProvider?: (actorEmail: string, providerId: string) => Promise<boolean>;
+  clients?: Parameters<typeof registerClientRoutes>[1];
   providers: ReturnType<typeof createOidcProviderRepository>;
   identities: Pick<ReturnType<typeof createOidcIdentityRepository>, "login"> & Partial<Pick<ReturnType<typeof createOidcIdentityRepository>, "link">>;
   jwt: AuthJwtHelper;
@@ -64,6 +66,7 @@ function parseCallbackOrigin(value: unknown): string | null {
 }
 
 export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptions): void {
+  if (options.clients) registerClientRoutes(app, options.clients, options.admin);
   const callbackOrigin = async (request: FastifyRequest) => options.publicOrigin ? await options.publicOrigin() : origin(request);
   const invitationErrorUrl = async (request: FastifyRequest, providerId: string) => {
     const path = "/?invitation_retry=" + encodeURIComponent(providerId);

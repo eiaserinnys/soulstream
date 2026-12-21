@@ -157,6 +157,7 @@ export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, o
     <div className="rounded-floor border border-border"><Table className="table-auto"><TableHeader><TableRow><TableHead className="w-full sm:w-1/3">{t("auth.providers.name")}</TableHead><TableHead className="hidden sm:table-cell">{t("auth.providers.issuer")}</TableHead><TableHead className="hidden sm:table-cell">{t("auth.providers.enabled")}</TableHead><TableHead className="w-px" /></TableRow></TableHeader><TableBody>
       {loading ? <TableRow><TableCell colSpan={4}><FrameLoading inline label={t("auth.providers.loading")} /></TableCell></TableRow> : loadFailed ? null : providers.length === 0 ? <TableRow><TableCell colSpan={4}>{t("auth.providers.empty")}</TableCell></TableRow> : providers.map(provider => <TableRow key={provider.id}><TableCell className="max-w-0"><span className="block truncate" title={provider.name}>{provider.name}</span><span className="block truncate text-muted-foreground sm:hidden" title={provider.issuer}>{provider.issuer}</span></TableCell><TableCell className="hidden max-w-0 truncate sm:table-cell" title={provider.issuer}>{provider.issuer}</TableCell><TableCell className="hidden sm:table-cell">{provider.enabled ? "✓" : "—"}</TableCell><TableCell className="whitespace-nowrap"><Button variant="ghost" size="sm" onClick={() => { setEditing(true); setCopied(false); setForm({ ...provider, clientSecret: "", callbackOrigin: provider.callbackOrigin ?? "" }); }}>{t("auth.providers.edit")}</Button><Button variant="ghost" size="sm" onClick={() => void remove(provider)}>{t("auth.providers.delete")}</Button></TableCell></TableRow>)}
     </TableBody></Table></div>
+    <ClientSettings request={request} />
     <DirectorySettings request={request} />
     <Dialog open={form !== null} onOpenChange={open => { if (!open && !saving) setForm(null); }}><DialogPopup className="approved-dialog max-w-xl"><DialogHeader><DialogTitle>{t(editing ? "auth.providers.edit" : "auth.providers.add")}</DialogTitle><DialogDescription>{t("auth.providers.description")}</DialogDescription></DialogHeader><DialogPanel>
       {form && <form id="oidc-provider-form" onSubmit={event => void save(event)} className="space-y-4">
@@ -174,4 +175,113 @@ export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, o
     </DialogPanel><DialogFooter><Button variant="outline" onClick={() => setForm(null)} disabled={saving}>{t("auth.providers.cancel")}</Button><Button type="submit" form="oidc-provider-form" disabled={saving || !callbackUrl}>{t("auth.providers.save")}</Button></DialogFooter></DialogPopup></Dialog>
     </>}
   </div>;
+}
+
+type WebClient = {
+  id: string;
+  client_id: string;
+  name: string;
+  redirect_uris: string[];
+  token_endpoint_auth_method: string;
+  enabled: boolean;
+  first_party: boolean;
+};
+const clientPath = "/api/admin/oidc-clients";
+
+function ClientSettings({ request }: { request: typeof fetch }) {
+  const { t } = useTranslation();
+  const [clients, setClients] = useState<WebClient[] | null>(null);
+  const [form, setForm] = useState<WebClient | null>(null);
+  const [issued, setIssued] = useState<{ client_id: string; client_secret: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  async function submit(method: string, suffix = "", body?: object) {
+    setBusy(true);
+    setError(false);
+    try {
+      if (method !== "GET") {
+        const response = await request(clientPath + suffix, {
+          method, ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+        });
+        if (!response.ok) throw new Error();
+        if (method === "POST") {
+          setCopied(false);
+          setIssued(await response.json());
+        }
+        setForm(null);
+      }
+      const response = await request(clientPath);
+      if (!response.ok) throw new Error();
+      setClients((await response.json()).clients);
+    } catch { setError(true); }
+    finally { setBusy(false); }
+  }
+
+  const alert = error && <p role="alert" className="text-sm text-destructive-foreground">{t("auth.clients.error")}</p>;
+  return <section className="space-y-3">
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="text-sm font-semibold">{t("auth.clients.title")}</h3>
+      <Button size="sm" disabled={busy} aria-expanded={clients !== null} onClick={() => clients ? setClients(null) : void submit("GET")}>
+        {t(clients ? "auth.clients.close" : "auth.clients.manage")}
+      </Button>
+    </div>
+    {!form && !issued && alert}
+    {clients && <>
+      {clients.map(client => <div key={client.id} className="flex flex-wrap items-center justify-between gap-2 rounded-floor border border-border p-3 text-sm">
+        <div className="min-w-0"><div className="break-all font-medium">{client.name} {!client.enabled && t("auth.clients.disabled")}</div>
+          <div className="break-all text-muted-foreground">{client.client_id}</div></div>
+        <div className="flex flex-wrap items-center">
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setForm(client)}>{t("auth.clients.edit")}</Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
+            if (window.confirm(t("auth.clients.replace"))) void submit("POST", "/" + client.id + "/rotate-secret");
+          }}>{t("auth.clients.rotate")}</Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
+            if (window.confirm(t("auth.clients.remove"))) void submit("DELETE", "/" + client.id);
+          }}>{t("auth.providers.delete")}</Button>
+        </div>
+      </div>)}
+      <Button size="sm" disabled={busy} onClick={() => setForm({ id: "", client_id: "", name: "", redirect_uris: [""], enabled: true, first_party: false, token_endpoint_auth_method: "client_secret_basic" })}>{t("auth.clients.add")}</Button>
+    </>}
+    <Dialog open={!!form || !!issued} onOpenChange={open => {
+      if (!open && !busy) { setIssued(null); setForm(null); setError(false); }
+    }}><DialogPopup className="approved-dialog max-w-xl">
+      <DialogHeader>
+        <DialogTitle>{t(issued ? "auth.providers.clientSecret" : form?.id ? "auth.clients.edit" : "auth.clients.add")}</DialogTitle>
+        <DialogDescription>{t(issued ? "auth.clients.once" : "auth.clients.help")}</DialogDescription>
+      </DialogHeader>
+      <DialogPanel>
+        {alert}
+        {issued && <div className="space-y-4">
+          <label className="block">{t("auth.providers.clientId")}<Input readOnly value={issued.client_id} /></label>
+          <label className="block">{t("auth.providers.clientSecret")}<Input readOnly value={issued.client_secret} /></label>
+          <Button onClick={async () => {
+            try { await navigator.clipboard.writeText(issued.client_secret); setCopied(true); }
+            catch { setError(true); }
+          }}>{t(copied ? "auth.providers.copied" : "auth.providers.copy")}</Button>
+        </div>}
+        {form && <form id="web-client" className="space-y-4" onSubmit={event => {
+          event.preventDefault();
+          const { id, client_id, ...values } = form;
+          if (!busy) void submit(id ? "PATCH" : "POST", id ? "/" + id : "", values);
+        }}>
+          <label className="block">{t("auth.providers.name")}<Input required name="name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
+          {form.redirect_uris.map((uri, index) => <div className="flex items-center gap-2" key={index}>
+            <Input required type="url" name="redirect" aria-label={t("auth.clients.uri")} placeholder="https://example.com/callback" value={uri}
+              onChange={e => setForm({ ...form, redirect_uris: form.redirect_uris.map((v,i) => i === index ? e.target.value : v) })} />
+            {form.redirect_uris.length > 1 && <Button type="button" size="sm" variant="ghost" onClick={() => setForm({ ...form, redirect_uris: form.redirect_uris.filter((_,i) => i !== index) })}>{t("auth.providers.delete")}</Button>}
+          </div>)}
+          <Button type="button" size="sm" variant="ghost" onClick={() => setForm({ ...form, redirect_uris: [...form.redirect_uris, ""] })}>+ {t("auth.clients.uri")}</Button>
+          <label className="flex items-center gap-2"><Switch checked={form.token_endpoint_auth_method === "client_secret_post"} onCheckedChange={post => setForm({ ...form, token_endpoint_auth_method: post ? "client_secret_post" : "client_secret_basic" })} />{form.token_endpoint_auth_method}</label>
+          <label className="flex items-center gap-2"><Switch checked={form.first_party} onCheckedChange={first_party => setForm({ ...form, first_party })} />{t("auth.clients.trusted")}</label>
+          <label className="flex items-center gap-2"><Switch checked={form.enabled} onCheckedChange={enabled => setForm({ ...form, enabled })} />{t("auth.providers.enabled")}</label>
+        </form>}
+      </DialogPanel>
+      <DialogFooter>
+        <Button variant="ghost" disabled={busy} onClick={() => { setForm(null); setIssued(null); setError(false); }}>{t(issued ? "auth.clients.close" : "auth.providers.cancel")}</Button>
+        {form && <Button disabled={busy} type="submit" form="web-client">{t("auth.providers.save")}</Button>}
+      </DialogFooter>
+    </DialogPopup></Dialog>
+  </section>;
 }

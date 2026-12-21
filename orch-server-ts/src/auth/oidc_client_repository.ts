@@ -1,0 +1,61 @@
+import { randomBytes } from "node:crypto";
+import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
+
+type Registration = {
+  name: string;
+  redirect_uris: string[];
+  first_party: boolean;
+  enabled: boolean;
+  token_endpoint_auth_method: "client_secret_basic" | "client_secret_post";
+};
+
+const secret = () => "ss_sec_" + randomBytes(32).toString("base64url");
+
+export function createOidcClientRepository(resolver: LiveDbSqlResolver) {
+  return {
+    async list() {
+      const sql = await resolver.resolveSql();
+      return sql`SELECT id, client_id, name, redirect_uris, token_endpoint_auth_method, first_party, enabled
+        FROM oidc_clients ORDER BY name, id`;
+    },
+    async create(input: Registration, actor: string) {
+      const sql = await resolver.resolveSql();
+      const clientId = "ss_client_" + randomBytes(16).toString("base64url");
+      const [row] = await sql`INSERT INTO oidc_clients
+        (client_id, client_secret, name, redirect_uris, token_endpoint_auth_method, first_party, enabled, created_by)
+        VALUES (${clientId}, ${secret()}, ${input.name}, ${input.redirect_uris}, ${input.token_endpoint_auth_method},
+          ${input.first_party}, ${input.enabled}, ${actor})
+        RETURNING id, client_id, client_secret`;
+      return row;
+    },
+    async rotate(id: string) {
+      const sql = await resolver.resolveSql();
+      const [row] = await sql`UPDATE oidc_clients SET client_secret = ${secret()}, updated_at = now()
+        WHERE id = ${id} RETURNING id, client_id, client_secret`;
+      return row;
+    },
+    async update(id: string, input: Partial<Registration>) {
+      const sql = await resolver.resolveSql();
+      const [row] = await sql`WITH changed AS (
+        UPDATE oidc_clients SET name = COALESCE(${input.name ?? null}, name),
+          redirect_uris = COALESCE(${input.redirect_uris ?? null}::text[], redirect_uris),
+          token_endpoint_auth_method = COALESCE(${input.token_endpoint_auth_method ?? null}, token_endpoint_auth_method),
+          first_party = COALESCE(${input.first_party ?? null}, first_party),
+          enabled = COALESCE(${input.enabled ?? null}, enabled), updated_at = now()
+        WHERE id = ${id} RETURNING id, client_id, name, redirect_uris, token_endpoint_auth_method, first_party, enabled
+      ), revoked AS (
+        DELETE FROM oauth_entities USING changed WHERE NOT changed.enabled AND payload->>'clientId' = changed.client_id
+      ) SELECT * FROM changed`;
+      return row;
+    },
+    async remove(id: string) {
+      const sql = await resolver.resolveSql();
+      const [row] = await sql`WITH removed AS (
+        DELETE FROM oidc_clients WHERE id = ${id} RETURNING client_id
+      ), revoked AS (
+        DELETE FROM oauth_entities USING removed WHERE payload->>'clientId' = removed.client_id
+      ) SELECT client_id FROM removed`;
+      return row;
+    },
+  };
+}
