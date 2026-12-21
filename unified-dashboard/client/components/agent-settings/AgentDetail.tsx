@@ -82,7 +82,7 @@ export function AgentDetail({ editor, union, request, onEditMcpProfile, onOpenBu
             <AgentFormRow label={t("agents.profile.execution.hostAccess")} htmlFor="agent-host-access">
               <Switch aria-label={t("agents.profile.execution.hostAccess")} id="agent-host-access" checked={draft.allow_host_and_knowledge === true}
                 onCheckedChange={enabled => editor.change({ allow_host_and_knowledge: enabled })} />
-              {draft.allow_host_and_knowledge && <p role="alert" className="agent-dialog-text mt-2">{t("agents.profile.execution.hostWarning")}</p>}
+              <p role={draft.allow_host_and_knowledge ? "alert" : undefined} className="agent-dialog-text mt-2">{t("agents.profile.execution.hostWarning")}</p>
             </AgentFormRow>
             <AgentProfileExecutionFields value={draft} scope={scope} onChange={editor.change} />
           </>
