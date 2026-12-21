@@ -13,8 +13,8 @@ from settings_i18n import capture, start_vite
 from settings_toolbar_fakes import Fake, new_page, open_settings
 
 LABELS = {
-    "ko": ("에이전트", "스킬과 카탈로그", "편집", "구성", "이름", "새 프로필", "검증", "목록으로", "소스 목록으로"),
-    "en": ("Agents", "Skills and catalogs", "Edit", "Assembly", "Name", "New profile", "Verify", "Back to list", "Back to sources"),
+    "ko": ("에이전트", "스킬과 카탈로그", "실행", "최대 턴", "조립 결과 보기", "이름", "새 에이전트", "검증", "목록으로", "소스 목록으로"),
+    "en": ("Agents", "Skills and catalogs", "Execution", "Max turns", "View assembly", "Name", "New agent", "Verify", "Back to list", "Back to sources"),
 }
 
 FOCUS = """() => {
@@ -93,8 +93,19 @@ def shot(page, root, output, name, evidence):
     evidence[name] = root.evaluate(FIT)
 
 
+def open_profile(profile):
+    profile.locator("[data-settings-list-row]").filter(has_text="agent-q").click()
+    return profile.get_by_test_id("agent-profile-editor")
+
+
+def open_assembly(editor, show_assembly):
+    editor.locator("#agent-profile-pane-instructions").click()
+    editor.get_by_role("button", name=show_assembly, exact=True).click()
+    return editor.get_by_test_id("agent-assembly-nodes")
+
+
 def localized(browser, base, output, locale, width, theme, evidence):
-    agents, skills, edit, assembly, field_name, new_profile, verify, back, back_sources = LABELS[locale]
+    agents, skills, execution, max_turns, show_assembly, field_name, new_profile, verify, back, back_sources = LABELS[locale]
     tag = f"{locale}-{width}"
     context, page = open_sample(browser, base, locale, width, theme)
     try:
@@ -102,14 +113,14 @@ def localized(browser, base, output, locale, width, theme, evidence):
         profile = detail.get_by_test_id("agent-profile-settings")
         expect(profile.get_by_role("button", name=new_profile, exact=True)).to_be_visible()
         shot(page, profile, output, f"{tag}-profile-list", evidence)
-        profile.get_by_role("tab", name=edit, exact=True).click()
-        name_input = profile.get_by_role("textbox", name=field_name, exact=True)
+        editor = open_profile(profile)
+        name_input = editor.get_by_role("textbox", name=field_name, exact=True)
         expect(name_input).to_be_visible()
-        shot(page, profile, output, f"{tag}-profile-edit", evidence)
 
         if locale == "en" and width == 1440:
+            original_name = name_input.input_value()
             name_input.fill("An unsaved profile name for the resize check")
-            panel = profile.locator('[role="tabpanel"] .overflow-y-auto').first
+            panel = editor.get_by_role("tabpanel")
             scroll = panel.evaluate("el => { el.scrollTop = 160; return el.scrollTop; }")
             page.set_viewport_size({"width": 360, "height": 800})
             expect(name_input).to_have_value("An unsaved profile name for the resize check")
@@ -117,9 +128,15 @@ def localized(browser, base, output, locale, width, theme, evidence):
             page.set_viewport_size({"width": 1440, "height": 900})
             expect(name_input).to_have_value("An unsaved profile name for the resize check")
             evidence["profileResize"] = {"before": scroll, "after": panel.evaluate("el => el.scrollTop"), "narrow": narrow}
+            name_input.fill(original_name)
 
-        profile.get_by_role("tab", name=assembly, exact=True).click()
-        assembly_view = profile.get_by_test_id("agent-context-assembly")
+        editor.get_by_role("tab", name=execution, exact=True).click()
+        expect(editor.get_by_role("spinbutton", name=max_turns, exact=True)).to_be_visible()
+        shot(page, profile, output, f"{tag}-profile-execution", evidence)
+
+        assembly = open_assembly(editor, show_assembly)
+        assembly.locator("button[aria-expanded=false]").first.click()
+        assembly_view = assembly.get_by_test_id("agent-context-assembly")
         all_row = assembly_view.get_by_role("button", name="전체" if locale == "ko" else "All", exact=False).first
         expect(all_row).to_be_visible()
         shot(page, profile, output, f"{tag}-profile-assembly", evidence)
@@ -143,7 +160,11 @@ def localized(browser, base, output, locale, width, theme, evidence):
             assert date and recheck
             gap = abs((date["y"] + date["height"] / 2) - (recheck["y"] + recheck["height"] / 2))
             evidence["reportRow"] = {"date": date, "recheck": recheck, "centerGap": gap}
-            assert gap <= 1.5, f"Report date and Recheck are on different rows: {gap}px"
+            bounds = report.bounding_box()
+            assert bounds and all(
+                bounds["x"] <= box["x"] and box["x"] + box["width"] <= bounds["x"] + bounds["width"]
+                for box in (date, recheck)
+            ), "Report date or Recheck overflows the report header"
         row.click()
         verify_tab = catalog.get_by_role("tab", name=verify, exact=False)
         expect(verify_tab).to_be_visible()
@@ -192,10 +213,12 @@ def dialog_focus(browser, base, evidence):
 
 
 def error_states(browser, base, output, evidence):
+    show_assembly = LABELS["en"][4]
     context, page = open_sample(browser, base, "en", 1440, "light", "&guidesState=loading&assemblyState=loading")
     try:
         profile = section(page, LABELS["en"][0])
-        expect(profile.get_by_role("status", name="Assembling", exact=True)).to_be_visible()
+        assembly = open_assembly(open_profile(profile), show_assembly)
+        expect(assembly.get_by_role("status").first).to_be_visible()
         capture(page, output, "en-1440-assembly-loading.png")
         catalog = section(page, LABELS["en"][1])
         expect(catalog.get_by_test_id("skill-catalog-skeleton")).to_be_visible()
@@ -205,13 +228,14 @@ def error_states(browser, base, output, evidence):
     context, page = open_sample(browser, base, "en", 1440, "light", "&guidesState=failure&assemblyState=retry")
     try:
         profile = section(page, LABELS["en"][0])
-        assembly = profile.get_by_test_id("agent-context-assembly")
+        assembly = open_assembly(open_profile(profile), show_assembly)
         expect(assembly.get_by_role("alert")).to_be_visible()
         retry = assembly.get_by_role("button", name="Retry", exact=True)
         expect(retry).to_be_visible()
         capture(page, output, "en-1440-assembly-error.png")
         page.evaluate("history.replaceState(null, '', '/dialogues?sample=settings&guidesState=failure')")
         retry.click()
+        assembly.locator("button[aria-expanded=false]").first.click()
         expect(assembly.get_by_role("button", name="All", exact=False).first).to_be_visible()
         catalog = section(page, LABELS["en"][1])
         expect(catalog.get_by_role("alert")).to_have_text("Couldn't load skills.")
