@@ -244,7 +244,10 @@ if (policy.allowedTools) {
   try { parentConversation = fs.readFileSync(policy.parentConversationFile, "utf8").trim(); } catch (error) {}
   isSubagent = typeof input.conversationId === "string" && parentConversation !== "" && input.conversationId !== parentConversation;
   const tools = isSubagent ? policy.subagentTools : policy.allowedTools;
-  if (name !== "call_mcp_tool" && tools.indexOf(canonical) < 0) deny("tool not allowed");
+  if (name !== "call_mcp_tool" && tools.indexOf(canonical) < 0) {
+    const subagentHint = canonical === "manage_subagents" || canonical === "define_subagent" ? "; use soulstream MCP create_agent_session" : "";
+    deny("tool not allowed: " + canonical + subagentHint);
+  }
   if (!isSubagent && name === "invoke_subagent") {
     if (args.TypeName !== "research" || !policy.subagents || policy.subagents.indexOf(args.Role) < 0) {
       deny('subagent not allowed: use TypeName "research" and Role with an allowed name: ' + (policy.subagents || []).join(", "));

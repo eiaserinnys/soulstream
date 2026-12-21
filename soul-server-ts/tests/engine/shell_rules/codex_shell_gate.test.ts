@@ -96,6 +96,14 @@ describe("Codex PreToolUse shell gate", () => {
     expectDenied(run("Bash", { command: "git status; rm x" }));
   });
 
+  it("names the allowed commands in the dontAsk denial reason", () => {
+    const run = gate({ claude_permission_mode: "dontAsk", allowed_tools: ["Bash(git status:*)"] });
+    const denied = JSON.parse(run("Bash", { command: "git push" })) as {
+      hookSpecificOutput: { permissionDecisionReason: string };
+    };
+    expect(denied.hookSpecificOutput.permissionDecisionReason).toContain("allowed: git status");
+  });
+
   it("judges the allow list the same way as the Gemini gate", () => {
     const tables = [
       ["Bash(git status:*)", "Bash(pwd)"],

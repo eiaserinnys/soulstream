@@ -118,6 +118,37 @@ describe("Antigravity restricted tool policy", () => {
     }
   });
 
+  it("names the allowed commands and subagent tool in gate denials", () => {
+    const directory = makeTempDirSync("agy-gate-denial-hint-");
+    const gatePath = join(directory, "tool-gate.cjs");
+    const policyPath = join(directory, "policy.json");
+    const { gate, definitionTools } = computeAntigravityToolPolicy({
+      allowedTools: ["Bash(python3 tools/x.py:*)"],
+      agentId: "denial-hint",
+    });
+    writeFileSync(gatePath, ANTIGRAVITY_TOOL_GATE_SOURCE);
+    writeFileSync(policyPath, JSON.stringify({ ...gate, allowedTools: definitionTools }));
+    const decide = (name: string, args: Record<string, unknown>) => JSON.parse(spawnSync(
+      process.execPath,
+      [gatePath, policyPath],
+      { input: JSON.stringify({ toolCall: { name, args } }), encoding: "utf8" },
+    ).stdout) as { decision: string; reason?: string };
+
+    const outside = decide("run_command", { CommandLine: "python3 tools/y.py" });
+    expect(outside.decision).toBe("deny");
+    expect(outside.reason).toContain("allowed: python3 tools/x.py");
+
+    const metacharacters = decide("run_command", { CommandLine: "a && b" });
+    expect(metacharacters.decision).toBe("deny");
+    expect(metacharacters.reason).toContain("one command per call");
+    expect(metacharacters.reason).toContain("allowed: python3 tools/x.py");
+
+    const subagentTool = decide("manage_subagents", {});
+    expect(subagentTool.decision).toBe("deny");
+    expect(subagentTool.reason).toContain("manage_subagents");
+    expect(subagentTool.reason).toContain("create_agent_session");
+  });
+
   it("maps the internal server alias back to its original name in the gate", () => {
     const directory = makeTempDirSync("agy-gate-internal-");
     const gatePath = join(directory, "tool-gate.cjs");
