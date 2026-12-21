@@ -159,6 +159,56 @@ describe("WorktreeGit", () => {
       .toEqual(expect.arrayContaining(["base", "managed"]));
   });
 
+  it("creates a new worktree from origin/main when origin/HEAD is deleted", async () => {
+    const { projectsRoot, repo } = makeRepository();
+    const remote = join(projectsRoot, "default-branch-remote.git");
+    mkdirSync(remote);
+    git(remote, "init", "--bare");
+    git(repo, "remote", "add", "origin", remote);
+    git(repo, "push", "-u", "origin", "main");
+    const clone = join(projectsRoot, "clone");
+    execFileSync("git", ["clone", remote, clone], { encoding: "utf8" });
+    git(clone, "remote", "set-head", "origin", "-d");
+    expect(() => git(clone, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")).toThrow();
+    const mainSha = git(clone, "rev-parse", "refs/remotes/origin/main");
+    const worktrees = new WorktreeGit({ projectsRoot, timeoutMs: 5_000 });
+
+    const created = await worktrees.create({
+      actorSessionId: "owner",
+      repoId: "clone",
+      branch: "feature/no-origin-head",
+      mode: "new",
+      worktreeId: "worktree-no-origin-head",
+    });
+
+    expect(created.head).toBe(mainSha);
+    expect(git(created.path, "rev-parse", "HEAD")).toBe(mainSha);
+  });
+
+  it("fails with START_POINT_REQUIRED when the remote has no default remote ref", async () => {
+    const { projectsRoot, repo } = makeRepository();
+    const remote = join(projectsRoot, "trunk-remote.git");
+    mkdirSync(remote);
+    git(remote, "init", "--bare", "-b", "trunk");
+    git(repo, "remote", "add", "origin", remote);
+    git(repo, "push", "origin", "HEAD:refs/heads/trunk");
+    const clone = join(projectsRoot, "trunk-clone");
+    execFileSync("git", ["clone", remote, clone], { encoding: "utf8" });
+    git(clone, "remote", "set-head", "origin", "-d");
+    const worktrees = new WorktreeGit({ projectsRoot, timeoutMs: 5_000 });
+
+    await expect(worktrees.create({
+      actorSessionId: "owner",
+      repoId: "trunk-clone",
+      branch: "feature/no-start-point",
+      mode: "new",
+      worktreeId: "worktree-no-start-point",
+    })).rejects.toMatchObject({
+      name: "WorktreeGitError",
+      code: "START_POINT_REQUIRED",
+    });
+  });
+
   it("keeps ignored output separate and clean when only ignored files exist", async () => {
     const { projectsRoot } = makeRepository();
     const worktrees = new WorktreeGit({ projectsRoot, timeoutMs: 5_000 });
