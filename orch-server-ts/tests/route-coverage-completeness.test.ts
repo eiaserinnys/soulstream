@@ -22,6 +22,7 @@ const config = parseOrchServerConfig({
 const SELF_AUTHENTICATED_PUBLIC_ROUTE_KEYS = [
   "GET /.well-known/openid-configuration",
   "GET /api/oauth/userinfo",
+  "GET /api/oauth/admins",
   "POST /api/oauth/userinfo",
   "GET /.well-known/oauth-authorization-server",
   "GET /.well-known/oauth-protected-resource",
@@ -207,7 +208,7 @@ function createAllOptInRouteApp() {
     archiveRunRoutes: inert,
     mcpCentralRoutes: { service: inert as never, provider: inert as never },
     atomRoutes: inert,
-    authRoutes: { ...inert, directory: inert, oidc: { ...inert, clients: inert, resolveUser: async () => null, emails: inert }, passwordSettings: inert },
+    authRoutes: { ...inert, directory: inert, oidc: { ...inert, clients: inert, resolveUser: async () => null, emails: inert, setSlackId: async () => {} }, passwordSettings: inert },
     attachmentRoutes: { assetRead: inert, multipart: inert },
     agentAttachmentRoutes: { authBearerToken: "test-token", environment: "test", register: inert },
     workerAttachmentRoutes: {
