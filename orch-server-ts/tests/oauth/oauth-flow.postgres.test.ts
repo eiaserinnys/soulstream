@@ -1,4 +1,5 @@
 import { createUserEmailRepository } from "../../src/auth/user_email_repository.js";
+import { AUTH_COOKIE_NAME } from "../../src/auth/auth_cookie.js";
 import { createHash, createSign, generateKeyPairSync } from "node:crypto";
 import { customFetch } from "openid-client";
 import { request as httpRequest } from "node:http";
@@ -26,6 +27,7 @@ import { waitForPostgres } from "../persistent-session-settings-world.js";
 const verifier = "v".repeat(43);
 const challenge = createHash("sha256").update(verifier).digest("base64url");
 const account = "director@example.test";
+const switchedAccount = "switched@example.test";
 let accountId: string;
 let sql: ReturnType<typeof postgres>;
 let app: ReturnType<typeof Fastify>;
@@ -146,7 +148,7 @@ function dashboardOAuthTestDependencies(state: DashboardOAuthTestState) {
     issueToken: async () => "fake-dashboard-session",
     verifyToken: async token => token === "fake-dashboard-session"
       ? { email: account, name: "Director", picture: "https://example.test/director.png" }
-      : null,
+      : token === "switched-dashboard-session" ? { email: switchedAccount } : null,
   };
   const authorizeUser: AuthUserAuthorizer = async user =>
     user.email.trim().toLowerCase() === state.allowedEmail.trim().toLowerCase()
@@ -458,6 +460,50 @@ describe("OAuth dashboard login, consent, and scoped resource access", () => {
     issuer = `http://127.0.0.1:${await freePort()}`;
     dependencies = await startDashboardOAuthServer(state);
   });
+  it("requires the active dashboard account to authorize a first-party web client", async () => {
+    const clientId = "dashboard-session-web";
+    const callback = "https://web.example.test/callback";
+    await sql`INSERT INTO users(email) VALUES (${switchedAccount})`;
+    await sql`INSERT INTO oidc_clients(client_id, name, client_secret, redirect_uris, token_endpoint_auth_method, first_party)
+      VALUES (${clientId}, 'Session test', 'test-secret', ARRAY[${callback}], 'client_secret_post', true)`;
+    const params = new URLSearchParams({
+      response_type: "code", client_id: clientId, redirect_uri: callback,
+      code_challenge: challenge, code_challenge_method: "S256", scope: "openid profile email",
+    });
+    const cookies = new Map([[AUTH_COOKIE_NAME, "fake-dashboard-session"]]);
+    const begin = () => fetchWithCookies(`/api/oauth/authorize?${params}`, cookies);
+    const interactionPath = (response: Response) => {
+      const path = new URL(response.headers.get("location")!, issuer).pathname;
+      expect(path).toMatch(/^\/api\/oauth\/interaction\//);
+      return path;
+    };
+    const expectCode = (response: Response) => {
+      const redirect = new URL(response.headers.get("location")!);
+      expect(redirect.origin + redirect.pathname).toBe(callback);
+      expect(redirect.searchParams.get("code")).toBeTruthy();
+    };
+    const signIn = async () => {
+      const login = await fetchWithCookies(interactionPath(await begin()), cookies);
+      expectCode(await fetchWithCookies(login.headers.get("location")!, cookies));
+    };
+
+    await signIn();
+    expectCode(await begin());
+    const previousSession = cookies.get("_session")!;
+    expect(previousSession).toBeTruthy();
+    expect((await fetchWithCookies("/api/auth/logout", cookies, { method: "POST" })).status).toBe(200);
+    expect(cookies.has(AUTH_COOKIE_NAME)).toBe(false);
+    expect(cookies.has("_session")).toBe(false);
+    expect(await sql`SELECT id FROM oauth_entities WHERE kind = 'Session' AND id = ${previousSession}`).toHaveLength(0);
+    const signedOut = await fetchWithCookies(interactionPath(await begin()), cookies);
+    expect(signedOut.headers.get("location")).toMatch(/^\/\?return_to=/);
+
+    cookies.set(AUTH_COOKIE_NAME, "fake-dashboard-session");
+    await signIn();
+    cookies.set(AUTH_COOKIE_NAME, "switched-dashboard-session");
+    interactionPath(await begin());
+  });
+
   it("upgrades native credentials once and resumes the open consent interaction", async () => {
     const clientId = (await register()).data.client_id!;
     const pending = await loginThroughOidc(clientId);

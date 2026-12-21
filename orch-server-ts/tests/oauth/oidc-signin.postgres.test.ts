@@ -168,6 +168,8 @@ it("enforces exact redirects, consent, identity-only tokens and live revocation"
   const doc = await (await fetch(issuer + "/.well-known/openid-configuration")).json();
   expect(doc).toMatchObject({ userinfo_endpoint: issuer + "/api/oauth/userinfo",
     scopes_supported: identity.split(" "), claims_supported: expect.arrayContaining(["is_admin"]) });
+  expect(doc).not.toHaveProperty("pushed_authorization_request_endpoint");
+  expect(doc).not.toHaveProperty("end_session_endpoint");
   await expect(authorize(web, callback + "/")).rejects.toThrow("authorization did not redirect: 400");
   const first = await signIn();
   expect(prompts).toEqual(["login"]);
