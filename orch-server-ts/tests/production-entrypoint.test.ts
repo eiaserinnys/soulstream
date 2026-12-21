@@ -129,7 +129,9 @@ describe("production orchestrator entrypoint", () => {
     expect(nodeCredentialQueries[0]).toContain("WHERE revoked_at IS NULL");
     // The defaults cache, the Antigravity switch (seed and cache), the summary settings cache, the session isolation settings cache, the default execution node and installation settings caches and the node credential store load during composition.
     expect(sqlResolver.resolveSql).toHaveBeenCalledTimes(15);
-    expect(schemaQuery).toHaveBeenCalledTimes(10);
+    const rewrites = schemaQuery.mock.calls.filter(([strings]) => strings.join(" ").includes("UPDATE oauth_entities"));
+    expect(rewrites).toHaveLength(2);
+    expect(schemaQuery).toHaveBeenCalledTimes(10 + rewrites.length);
     expect(schemaQuery.mock.calls.some(([, ...args]) => args[0] === "persistent_defaults")).toBe(true);
     expect(application.app.hasRoute({
       method: "GET",
