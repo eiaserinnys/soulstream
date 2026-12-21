@@ -48,6 +48,7 @@ describe("production orchestrator entrypoint", () => {
     const schemaQuery = vi.fn(async (strings: TemplateStringsArray, ...args: unknown[]) => {
       const statement = strings.join(" ");
       if (statement.includes("FROM schema_migrations")) return [databaseSchema];
+      if (statement.includes("UPDATE oauth_entities") || statement.includes("DELETE FROM oauth_entities")) return [];
       if (statement.includes("FROM oidc_providers")) return [];
       if (statement === "SELECT config FROM ldap_config") return [];
       if (statement.includes("FROM node_credentials")) {
@@ -130,8 +131,10 @@ describe("production orchestrator entrypoint", () => {
     // The defaults cache, the Antigravity switch (seed and cache), the summary settings cache, the session isolation settings cache, the default execution node and installation settings caches and the node credential store load during composition.
     expect(sqlResolver.resolveSql).toHaveBeenCalledTimes(15);
     const rewrites = schemaQuery.mock.calls.filter(([strings]) => strings.join(" ").includes("UPDATE oauth_entities"));
-    expect(rewrites).toHaveLength(2);
-    expect(schemaQuery).toHaveBeenCalledTimes(10 + rewrites.length);
+    expect(rewrites).toHaveLength(4);
+    const cleanup = schemaQuery.mock.calls.filter(([strings]) => strings.join(" ").includes("DELETE FROM oauth_entities"));
+    expect(cleanup).toHaveLength(1);
+    expect(schemaQuery).toHaveBeenCalledTimes(10 + rewrites.length + cleanup.length);
     expect(schemaQuery.mock.calls.some(([, ...args]) => args[0] === "persistent_defaults")).toBe(true);
     expect(application.app.hasRoute({
       method: "GET",

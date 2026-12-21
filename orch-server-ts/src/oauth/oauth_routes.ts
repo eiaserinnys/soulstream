@@ -316,19 +316,39 @@ function headerValue(value: string | string[] | undefined): string | undefined {
 
 async function createProvider(options: OAuthRouteOptions): Promise<() => Promise<Provider>> {
   // Bearer and desktop requests can arrive before the first provider endpoint is hit.
+  const accountKinds = ["AccessToken", "RefreshToken", "AuthorizationCode", "Grant", "Session"];
+  const interactionPaths = [
+    ["session", "accountId"],
+    ["lastSubmission", "login", "accountId"],
+    ["result", "login", "accountId"],
+  ];
   await options.sql.begin(async tx => {
+    for (const { kinds, path } of [
+      { kinds: accountKinds, path: ["accountId"] },
+      ...interactionPaths.map(path => ({ kinds: ["Interaction"], path })),
+    ]) {
+      await tx`
+        WITH accounts AS (
+          SELECT lower(email) AS email, min(id::text) AS id
+          FROM users GROUP BY lower(email) HAVING count(*) = 1
+        )
+        UPDATE oauth_entities AS e
+        SET payload = jsonb_set(e.payload, ${path}::text[], to_jsonb(u.id))
+        FROM accounts AS u
+        WHERE e.kind = ANY(${kinds}::text[])
+          AND lower(e.payload #>> ${path}::text[]) = u.email
+      `;
+    }
+    // UUIDs contain no @. Discard residual email identities before a later
+    // startup can associate them with a newly registered user.
     await tx`
-      UPDATE oauth_entities AS e
-      SET payload = jsonb_set(e.payload, '{accountId}', to_jsonb(u.id::text))
-      FROM users AS u
-      WHERE e.kind IN ('AccessToken', 'RefreshToken', 'AuthorizationCode', 'Grant', 'Session')
-        AND e.payload->>'accountId' = u.email
-    `;
-    await tx`
-      UPDATE oauth_entities AS e
-      SET payload = jsonb_set(e.payload, '{session,accountId}', to_jsonb(u.id::text))
-      FROM users AS u
-      WHERE e.kind = 'Interaction' AND e.payload#>>'{session,accountId}' = u.email
+      DELETE FROM oauth_entities
+      WHERE (kind = ANY(${accountKinds}::text[]) AND payload->>'accountId' LIKE '%@%')
+        OR (kind = 'Interaction' AND (
+          payload#>>'{session,accountId}' LIKE '%@%'
+          OR payload#>>'{lastSubmission,login,accountId}' LIKE '%@%'
+          OR payload#>>'{result,login,accountId}' LIKE '%@%'
+        ))
     `;
   });
   // Keep signing-key creation lazy and retryable as before.

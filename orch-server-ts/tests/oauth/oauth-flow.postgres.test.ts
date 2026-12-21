@@ -474,14 +474,28 @@ describe("OAuth dashboard login, consent, and scoped resource access", () => {
     expect(issued.response.status).toBe(200);
     await app.close();
     // Reproduce the old provider's payloads without changing cookies, grants or token IDs.
+    const legacyEmail = account.toUpperCase();
+    const deletedEmail = "deleted-oauth-user@example.test";
+    await sql`INSERT INTO oauth_entities (kind, id, payload)
+      VALUES ('RefreshToken', 'deleted-user-token', jsonb_build_object('accountId', ${deletedEmail}::text))`;
     const legacy = await sql`UPDATE oauth_entities SET payload = jsonb_set(payload,
       CASE WHEN kind = 'Interaction' THEN '{session,accountId}' ELSE '{accountId}' END::text[],
-      to_jsonb(${account}::text))
+      to_jsonb(${legacyEmail}::text))
       WHERE payload->>'accountId' = ${accountId} OR payload#>>'{session,accountId}' = ${accountId}
       RETURNING kind, id`;
     expect(legacy.map(row => row.kind)).toEqual(expect.arrayContaining([
       "AccessToken", "RefreshToken", "Grant", "Session", "Interaction",
     ]));
+    const submissions = await sql`UPDATE oauth_entities
+      SET payload = jsonb_set(payload, '{lastSubmission,login,accountId}', to_jsonb(${legacyEmail}::text))
+      WHERE kind = 'Interaction' AND payload#>>'{lastSubmission,login,accountId}' = ${accountId}
+      RETURNING id`;
+    expect(submissions.length).toBeGreaterThan(0);
+    // Between submitting login and resuming it, the provider stores login in result.
+    await sql`INSERT INTO oauth_entities (kind, id, payload)
+      SELECT kind, 'submitted-login', (payload - 'lastSubmission') ||
+        jsonb_build_object('result', payload->'lastSubmission')
+      FROM oauth_entities WHERE kind = 'Interaction' AND id = ${submissions[0]!.id}`;
     const snapshot = async () => sql`SELECT kind,id,payload,xmin::text AS version FROM oauth_entities
       WHERE kind IN ('AccessToken','RefreshToken','Grant','Session','Interaction','AuthorizationCode') ORDER BY kind,id`;
     dependencies = await startDashboardOAuthServer(state);
@@ -490,7 +504,13 @@ describe("OAuth dashboard login, consent, and scoped resource access", () => {
       const payload = migrated.find(row => row.kind === kind && row.id === id)!.payload;
       expect(kind === "Interaction" ? payload.session.accountId : payload.accountId).toBe(accountId);
     }
+    for (const { id } of submissions) {
+      expect(migrated.find(row => row.kind === "Interaction" && row.id === id)!.payload.lastSubmission.login.accountId).toBe(accountId);
+    }
+    expect(migrated.find(row => row.id === "submitted-login")!.payload.result.login.accountId).toBe(accountId);
+    expect(migrated.some(row => row.id === "deleted-user-token")).toBe(false);
     await app.close();
+    await sql`INSERT INTO users(email) VALUES (${deletedEmail})`;
     dependencies = await startDashboardOAuthServer(state);
     expect(await snapshot()).toEqual(migrated);
     expect((await refresh(clientId, String(issued.data.refresh_token))).response.status).toBe(200);
