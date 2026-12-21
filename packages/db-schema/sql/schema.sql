@@ -3353,6 +3353,7 @@ CREATE TABLE IF NOT EXISTS users (
     id UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE,
     disabled BOOLEAN NOT NULL DEFAULT FALSE,
     display_name TEXT,
+    slack_id TEXT,
     is_admin BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by TEXT
@@ -3412,6 +3413,7 @@ CREATE TABLE IF NOT EXISTS oidc_clients (
     CHECK (token_endpoint_auth_method IN ('client_secret_basic', 'client_secret_post')),
   first_party BOOLEAN NOT NULL DEFAULT TRUE,
   enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  allow_admin_directory BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_by TEXT

@@ -64,6 +64,7 @@ describe.sequential("versioned migration runner", () => {
 
     const sql = postgres(url, { max: 1 });
     try {
+      await sql`INSERT INTO users (email, slack_id) VALUES ('one@example.org', 'U1'), ('two@example.org', 'U1'), ('three@example.org', NULL)`;
       const [client] = await sql`
         INSERT INTO oidc_clients (client_id, name, client_secret, redirect_uris)
         VALUES ('hub', 'Hub', 'test', ARRAY['https://example.org/callback'])
@@ -72,7 +73,7 @@ describe.sequential("versioned migration runner", () => {
       expect(client).toEqual({
         id: expect.any(String), client_id: "hub", name: "Hub", client_secret: "test",
         redirect_uris: ["https://example.org/callback"], token_endpoint_auth_method: "client_secret_basic",
-        first_party: true, enabled: true, created_at: expect.any(Date), updated_at: expect.any(Date),
+        first_party: true, enabled: true, allow_admin_directory: false, created_at: expect.any(Date), updated_at: expect.any(Date),
         created_by: null,
       });
       await sql`UPDATE oidc_clients SET token_endpoint_auth_method = 'client_secret_post'`;
