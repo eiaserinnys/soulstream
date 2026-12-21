@@ -158,13 +158,13 @@ it("keeps web client administration and one-time secrets in the Admin section", 
       });
     }
     await save();
-    expect(document.querySelector('[role="dialog"] input[value="first"]')).toBeTruthy();
+    expect(Array.from(document.querySelectorAll('[role="dialog"] code'), node => node.textContent)).toEqual(["hub", "first"]);
     await click("닫기");
-    expect(document.querySelector('input[value="first"]')).toBeNull();
+    expect(document.querySelector('[role="dialog"] code')).toBeNull();
     await click("클라이언트 수정");
     await save();
     await click("비밀값 교체");
-    expect(document.querySelector('[role="dialog"] input[value="second"]')).toBeTruthy();
+    expect(Array.from(document.querySelectorAll('[role="dialog"] code'), node => node.textContent)).toEqual(["hub", "second"]);
     await click("닫기");
     await click("삭제");
     expect(changes).toEqual(["POST","PATCH","POST","DELETE"]);

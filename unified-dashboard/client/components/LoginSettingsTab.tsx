@@ -195,7 +195,7 @@ function ClientSettings({ request }: { request: typeof fetch }) {
   const [issued, setIssued] = useState<{ client_id: string; client_secret: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"client_id" | "client_secret" | null>(null);
 
   async function submit(method: string, suffix = "", body?: object) {
     setBusy(true);
@@ -207,7 +207,7 @@ function ClientSettings({ request }: { request: typeof fetch }) {
         });
         if (!response.ok) throw new Error();
         if (method === "POST") {
-          setCopied(false);
+          setCopied(null);
           setIssued(await response.json());
         }
         setForm(null);
@@ -254,22 +254,35 @@ function ClientSettings({ request }: { request: typeof fetch }) {
       <DialogPanel>
         {alert}
         {issued && <div className="space-y-4">
-          <label className="block">{t("auth.providers.clientId")}<Input readOnly value={issued.client_id} /></label>
-          <label className="block">{t("auth.providers.clientSecret")}<Input readOnly value={issued.client_secret} /></label>
-          <Button onClick={async () => {
-            try { await navigator.clipboard.writeText(issued.client_secret); setCopied(true); }
-            catch { setError(true); }
-          }}>{t(copied ? "auth.providers.copied" : "auth.providers.copy")}</Button>
+          {(["client_id", "client_secret"] as const).map(field => {
+            const label = t(field === "client_id" ? "auth.providers.clientId" : "auth.providers.clientSecret");
+            const action = t(copied === field ? "auth.providers.copied" : "auth.providers.copy");
+            return <div key={field} className="space-y-1.5">
+              <span className="text-sm font-medium text-muted-foreground">{label}</span>
+              <div className="flex items-start gap-2">
+                <code className="min-w-0 flex-1 break-all rounded-floor border border-border px-3 py-2 text-sm" data-v3-selectable-content="true">{issued[field]}</code>
+                <Button type="button" variant="outline" aria-label={action + " " + label} onClick={async () => {
+                  try { await navigator.clipboard.writeText(issued[field]); setCopied(field); }
+                  catch { setError(true); }
+                }}>{action}</Button>
+              </div>
+            </div>;
+          })}
         </div>}
         {form && <form id="web-client" className="space-y-4" onSubmit={event => {
           event.preventDefault();
           const { id, client_id, ...values } = form;
           if (!busy) void submit(id ? "PATCH" : "POST", id ? "/" + id : "", values);
         }}>
-          <label className="block">{t("auth.providers.name")}<Input required name="name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
-          {form.redirect_uris.map((uri, index) => <div className="flex items-center gap-2" key={index}>
-            <Input required type="url" name="redirect" aria-label={t("auth.clients.uri")} placeholder="https://example.com/callback" value={uri}
-              onChange={e => setForm({ ...form, redirect_uris: form.redirect_uris.map((v,i) => i === index ? e.target.value : v) })} />
+          <label className="block space-y-1.5">
+            <span className="text-sm font-medium text-muted-foreground">{t("auth.providers.name")}</span>
+            <Input required name="name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
+          {form.redirect_uris.map((uri, index) => <div className="flex items-end gap-2" key={index}>
+            <label className="block min-w-0 flex-1 space-y-1.5">
+              <span className="text-sm font-medium text-muted-foreground">{t("auth.clients.uri")}</span>
+              <Input required type="url" name="redirect" placeholder="https://example.com/callback" value={uri}
+                onChange={e => setForm({ ...form, redirect_uris: form.redirect_uris.map((v,i) => i === index ? e.target.value : v) })} />
+            </label>
             {form.redirect_uris.length > 1 && <Button type="button" size="sm" variant="ghost" onClick={() => setForm({ ...form, redirect_uris: form.redirect_uris.filter((_,i) => i !== index) })}>{t("auth.providers.delete")}</Button>}
           </div>)}
           <Button type="button" size="sm" variant="ghost" onClick={() => setForm({ ...form, redirect_uris: [...form.redirect_uris, ""] })}>+ {t("auth.clients.uri")}</Button>
@@ -279,7 +292,7 @@ function ClientSettings({ request }: { request: typeof fetch }) {
         </form>}
       </DialogPanel>
       <DialogFooter>
-        <Button variant="ghost" disabled={busy} onClick={() => { setForm(null); setIssued(null); setError(false); }}>{t(issued ? "auth.clients.close" : "auth.providers.cancel")}</Button>
+        <Button variant="outline" disabled={busy} onClick={() => { setForm(null); setIssued(null); setError(false); }}>{t(issued ? "auth.clients.close" : "auth.providers.cancel")}</Button>
         {form && <Button disabled={busy} type="submit" form="web-client">{t("auth.providers.save")}</Button>}
       </DialogFooter>
     </DialogPopup></Dialog>
