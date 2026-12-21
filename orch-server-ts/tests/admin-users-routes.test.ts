@@ -421,3 +421,27 @@ describe("admin users route harness", () => {
     await app.close();
   });
 });
+
+it("allows only Admins to set, share and clear Slack IDs", async () => {
+  let admin = true;
+  const ids = new Map<string, string | null>();
+  const { provider } = createProvider({
+    isAdminEmail: () => admin,
+    async updateUser(email, update) {
+      ids.set(email, update.slackId ?? null);
+      return { ...bobUser, email, slackId: update.slackId ?? null };
+    },
+  });
+  const app = createApp({ config, adminUsersRoutes: { provider } });
+  const patch = (email: string, slackId: string) => app.inject({ method: "PATCH", url: "/api/admin/users/" + email, payload: { slackId } });
+  for (const email of ["bob@example.com", "eve@example.com"]) {
+    expect((await patch(email, " U123456 ")).statusCode).toBe(200);
+  }
+  expect([...ids.values()]).toEqual(["U123456", "U123456"]);
+  expect((await patch("bob@example.com", " ")).statusCode).toBe(200);
+  expect(ids.get("bob@example.com")).toBeNull();
+  expect((await patch("bob@example.com", "short")).statusCode).toBe(400);
+  admin = false;
+  expect((await patch("bob@example.com", "W123456")).statusCode).toBe(403);
+  await app.close();
+});

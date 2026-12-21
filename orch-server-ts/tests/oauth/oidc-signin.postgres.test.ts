@@ -1,3 +1,4 @@
+import { createOidcClientRepository } from "../../src/auth/oidc_client_repository.js";
 import { createIdentityAwareAdminUsersRepository } from "../../src/runtime/live_admin_users_route_provider.js";
 import type { LivePostgresSql } from "../../src/runtime/live_db_sql.js";
 import { createHash } from "node:crypto";
@@ -172,6 +173,7 @@ it("enforces exact redirects, consent, identity-only tokens and live revocation"
   expect(doc).not.toHaveProperty("end_session_endpoint");
   await expect(authorize(web, callback + "/")).rejects.toThrow("authorization did not redirect: 400");
   const first = await signIn();
+  expect((await fetch(issuer + "/api/oauth/admins", { headers: { authorization: "Bearer " + first.access_token } })).status).toBe(401);
   expect(prompts).toEqual(["login"]);
   const claims = { sub: accountId, uid: accountId, name: "Director", email: account, is_admin: true };
   expect(JSON.parse(Buffer.from(first.id_token!.split(".")[1]!, "base64url").toString())).toMatchObject(claims);
@@ -203,4 +205,32 @@ it("enforces exact redirects, consent, identity-only tokens and live revocation"
   await users.deleteUser(account);
   expect((await bearer(restored.access_token!)).status).toBe(401);
   expect(await sql`SELECT id FROM oauth_entities WHERE payload->>'accountId' = ${accountId}`).toHaveLength(0);
+});
+
+it("limits the optional Admin directory to enabled, opted-in clients with current Basic credentials", async () => {
+  const admins = await sql`INSERT INTO users(email, display_name, slack_id, is_admin, disabled) VALUES
+    ('one@test.org', 'One', 'U123456', true, false), ('two@test.org', null, null, true, false),
+    ('off@test.org', 'Off', null, true, true) RETURNING id AS uid, display_name AS name, slack_id`;
+  const clients = createOidcClientRepository({ resolveSql: async () => sql as unknown as LivePostgresSql, close: async () => {} });
+  const client = (await clients.create({ name: "Directory", redirect_uris: ["https://example.org/cb"],
+    token_endpoint_auth_method: "client_secret_post", enabled: true, first_party: false }, "one@test.org"))!;
+  expect(client.allowAdminDirectory).toBe(false);
+  const id = String(client.id);
+  const current = String(client.client_secret);
+  const read = (authorization: string) => app.inject({ url: "/api/oauth/admins", headers: { authorization } });
+  const basic = (secret: string) => read("Basic " + Buffer.from(String(client.client_id) + ":" + secret).toString("base64"));
+  expect((await basic(current)).statusCode).toBe(401);
+  expect(await clients.update(id, { allowAdminDirectory: true })).toMatchObject({ allowAdminDirectory: true });
+  expect(await clients.list()).toContainEqual(expect.objectContaining({ id, allowAdminDirectory: true }));
+  const response = await basic(current);
+  expect(response.statusCode).toBe(200);
+  expect(response.headers["cache-control"]).toBe("no-store");
+  expect(response.json()).toEqual({ admins: admins.slice(0, 2).sort((a, b) => a.uid.localeCompare(b.uid)) });
+  expect(response.body).not.toContain("@");
+  expect((await read("Bearer sign-in")).statusCode).toBe(401);
+  expect((await basic("wrong")).statusCode).toBe(401);
+  const rotated = (await clients.rotate(id))!;
+  expect((await basic(current)).statusCode).toBe(401);
+  await clients.update(id, { enabled: false });
+  expect((await basic(String(rotated.client_secret))).statusCode).toBe(401);
 });

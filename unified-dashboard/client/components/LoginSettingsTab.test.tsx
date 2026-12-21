@@ -126,6 +126,7 @@ it.each([[true,true],[true,false],[false,true]])("legacy notice follows admin=%s
 });
 
 it("keeps web client administration and one-time secrets in the Admin section", async () => {
+  vi.stubGlobal("PointerEvent", MouseEvent);
   const { container, root } = createDomView();
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   const client = { id: "1", client_id: "hub", name: "Hub", redirect_uris: ["https://hub.test"], enabled: true, first_party: false, token_endpoint_auth_method: "client_secret_basic" };
@@ -136,6 +137,7 @@ it("keeps web client administration and one-time secrets in the Admin section", 
     if (!init?.method) return Response.json({ clients: changes.length && !changes.includes("DELETE") ? [client] : [] });
     changes.push(init.method);
     if (init.method === "POST" && !path.endsWith("rotate-secret")) expect(JSON.parse(String(init.body)).first_party).toBe(false);
+    if (init.method === "POST" && !path.endsWith("rotate-secret")) expect(JSON.parse(String(init.body)).allowAdminDirectory).toBe(true);
     return Response.json({ client_id: "hub", client_secret: path.endsWith("rotate-secret") ? "second" : "first" });
   });
   const click = async (text: string) => act(async () => {
@@ -157,6 +159,9 @@ it("keeps web client administration and one-time secrets in the Admin section", 
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
     }
+    const directory = document.querySelectorAll<HTMLButtonElement>('#web-client [role="switch"]')[2]!;
+    expect(directory.getAttribute("aria-checked")).toBe("false");
+    await act(async () => directory.click());
     await save();
     expect(Array.from(document.querySelectorAll('[role="dialog"] code'), node => node.textContent)).toEqual(["hub", "first"]);
     await click("닫기");
@@ -169,5 +174,17 @@ it("keeps web client administration and one-time secrets in the Admin section", 
     await click("삭제");
     expect(changes).toEqual(["POST","PATCH","POST","DELETE"]);
     expect(container.textContent).not.toContain("Hub");
-  } finally { confirm.mockRestore(); await act(async () => root.unmount()); container.remove(); }
+  } finally { vi.unstubAllGlobals(); confirm.mockRestore(); await act(async () => root.unmount()); container.remove(); }
+});
+
+it("shows the member Slack ID and submits it independently of email", async () => {
+  const request = vi.fn(async (_path: RequestInfo | URL, _init?: RequestInit) => Response.json({ providers: [] }));
+  const { container, root } = createDomView();
+  try {
+    await act(async () => root.render(<LoginSettingsTab userEmail="qa@example.test" userSlackId="U123456" isAdmin={false} request={request} />));
+    const input = container.querySelector<HTMLInputElement>("#account-slack")!;
+    expect(input.value).toBe("U123456");
+    await act(async () => input.form!.requestSubmit());
+    expect(request).toHaveBeenCalledWith("/api/auth/me/slack-id", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ slackId: "U123456" }) }));
+  } finally { await act(async () => root.unmount()); container.remove(); }
 });

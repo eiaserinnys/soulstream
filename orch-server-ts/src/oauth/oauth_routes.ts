@@ -29,6 +29,7 @@ export const oauthRouteAuthRequirements = {
   "GET /api/oauth/interaction/{uid}": false,
   "POST /api/oauth/interaction/{uid}": false,
   "POST /api/oauth/token": false,
+  "GET /api/oauth/admins": false,
   "POST /api/oauth/revoke": false,
   "GET /api/oauth/jwks": false,
 } as const;
@@ -149,6 +150,25 @@ export function registerOAuthRoutes(app: FastifyInstance, options: OAuthRouteOpt
     scoped.get("/api/oauth/authorize", handled);
     scoped.get("/api/oauth/authorize/:uid", handled);
     scoped.post("/api/oauth/token", handled);
+    scoped.get("/api/oauth/admins", async (request, reply) => {
+      reply.header("Cache-Control", "no-store");
+      const deny = () => reply.code(401).header("WWW-Authenticate", 'Basic realm="Admin directory"').send();
+      const encoded = /^Basic +([A-Za-z0-9+/]+={0,2})$/i.exec(request.headers.authorization ?? "")?.[1];
+      if (!encoded) return deny();
+      const credentials = Buffer.from(encoded, "base64").toString("utf8");
+      const separator = credentials.indexOf(":");
+      if (separator < 1) return deny();
+      const [client] = await options.sql<{ client_secret: string }[]>`
+        SELECT client_secret FROM oidc_clients
+        WHERE client_id = ${credentials.slice(0, separator)} AND enabled AND allow_admin_directory`;
+      if (!client) return deny();
+      const supplied = Buffer.from(credentials.slice(separator + 1));
+      const expected = Buffer.from(client.client_secret);
+      if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return deny();
+      const admins = await options.sql`
+        SELECT id AS uid, display_name AS name, slack_id FROM users WHERE is_admin AND NOT disabled ORDER BY id`;
+      return { admins };
+    });
     scoped.post("/api/oauth/revoke", handled);
     scoped.get("/api/oauth/jwks", handled);
     scoped.route<{ Params: { uid: string } }>({ method: ["GET", "POST"], url: "/api/oauth/interaction/:uid", handler: async (request, reply) => {

@@ -17,7 +17,7 @@ function previewCallbackUrl(form: Form, defaultOrigin: string): string {
   }
 }
 
-export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, onEmailChanged }: { request?: typeof fetch; userEmail?: string; isAdmin?: boolean; onEmailChanged?: () => Promise<void> }) {
+export function LoginSettingsTab({ request = fetch, userSlackId, userEmail, isAdmin = true, onEmailChanged }: { request?: typeof fetch; userSlackId?: string | null; userEmail?: string; isAdmin?: boolean; onEmailChanged?: () => Promise<void> }) {
   const { t } = useTranslation();
   const [providers, setProviders] = useState<Provider[]>([]);
   const [form, setForm] = useState<Form | null>(null);
@@ -59,6 +59,20 @@ export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, o
       setPasswordEnabled((await response.json()).password_login_enabled);
     } catch (cause) { setPasswordError(cause instanceof Error ? cause.message : t("auth.passwordSettings.error")); }
     finally { setPasswordSaving(false); }
+  };
+  const [slackId, setSlackId] = useState(userSlackId ?? "");
+  const [slackState, setSlackState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  useEffect(() => { setSlackId(userSlackId ?? ""); }, [userSlackId, userEmail]);
+  const saveSlackId = async (event: FormEvent) => {
+    event.preventDefault();
+    setSlackState("saving");
+    try {
+      const response = await request("/api/auth/me/slack-id", { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slackId }) });
+      if (!response.ok) throw new Error();
+      setSlackId(slackId.trim());
+      await onEmailChanged?.();
+      setSlackState("saved");
+    } catch { setSlackState("error"); }
   };
   const [email, setEmail] = useState(userEmail ?? "");
   const [emailSaving, setEmailSaving] = useState(false);
@@ -145,6 +159,15 @@ export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, o
         {emailError && <p role="alert" className="text-sm text-destructive-foreground">{emailError}</p>}
         {emailSaved && <p role="status" className="text-sm">{t("auth.account.emailSaved")}</p>}
       </form>
+      <form className="space-y-2" onSubmit={saveSlackId}>
+        <label htmlFor="account-slack" className="block text-sm font-medium">{t("auth.slack.label")}</label>
+        <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+          <Input id="account-slack" className="min-w-0" autoComplete="off" value={slackId} disabled={slackState === "saving"} onChange={event => { setSlackId(event.target.value); setSlackState("idle"); }} />
+          <Button type="submit" variant="outline" className="self-end" disabled={slackState === "saving"}>{t("auth.slack.save")}</Button>
+        </div>
+        {slackState === "error" && <p role="alert" className="text-sm text-destructive-foreground">{t("auth.slack.error")}</p>}
+        {slackState === "saved" && <p role="status" className="text-sm">{t("auth.slack.saved")}</p>}
+      </form>
       {availableProviders.map(provider => <div key={provider.id} className="flex items-center justify-between gap-2"><span className="text-sm">{provider.name}</span><Button variant="outline" onClick={() => window.location.assign(`/api/auth/link/oidc/${encodeURIComponent(provider.id)}/start`)}>{t("auth.account.link")}</Button></div>)}
     </section>}
     {isAdmin && <>
@@ -185,6 +208,7 @@ type WebClient = {
   token_endpoint_auth_method: string;
   enabled: boolean;
   first_party: boolean;
+  allowAdminDirectory?: boolean;
 };
 const clientPath = "/api/admin/oidc-clients";
 
@@ -242,7 +266,7 @@ function ClientSettings({ request }: { request: typeof fetch }) {
           }}>{t("auth.providers.delete")}</Button>
         </div>
       </div>)}
-      <Button size="sm" disabled={busy} onClick={() => setForm({ id: "", client_id: "", name: "", redirect_uris: [""], enabled: true, first_party: false, token_endpoint_auth_method: "client_secret_basic" })}>{t("auth.clients.add")}</Button>
+      <Button size="sm" disabled={busy} onClick={() => setForm({ id: "", client_id: "", name: "", redirect_uris: [""], enabled: true, first_party: false, allowAdminDirectory: false, token_endpoint_auth_method: "client_secret_basic" })}>{t("auth.clients.add")}</Button>
     </>}
     <Dialog open={!!form || !!issued} onOpenChange={open => {
       if (!open && !busy) { setIssued(null); setForm(null); setError(false); }
@@ -288,6 +312,7 @@ function ClientSettings({ request }: { request: typeof fetch }) {
           <Button type="button" size="sm" variant="ghost" onClick={() => setForm({ ...form, redirect_uris: [...form.redirect_uris, ""] })}>+ {t("auth.clients.uri")}</Button>
           <label className="flex items-center gap-2"><Switch checked={form.token_endpoint_auth_method === "client_secret_post"} onCheckedChange={post => setForm({ ...form, token_endpoint_auth_method: post ? "client_secret_post" : "client_secret_basic" })} />{form.token_endpoint_auth_method}</label>
           <label className="flex items-center gap-2"><Switch checked={form.first_party} onCheckedChange={first_party => setForm({ ...form, first_party })} />{t("auth.clients.trusted")}</label>
+          <label className="flex items-center gap-2"><Switch checked={form.allowAdminDirectory ?? false} onCheckedChange={allowAdminDirectory => setForm({ ...form, allowAdminDirectory })} />{t("auth.slack.directory")}</label>
           <label className="flex items-center gap-2"><Switch checked={form.enabled} onCheckedChange={enabled => setForm({ ...form, enabled })} />{t("auth.providers.enabled")}</label>
         </form>}
       </DialogPanel>

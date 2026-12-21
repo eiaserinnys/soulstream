@@ -74,3 +74,15 @@ it.each([true,false])("offers invitations without direct account creation, legac
     expect(container.textContent).not.toContain('guest@example.test');
   } finally {await act(async()=>root.unmount());container.remove();}
 });
+
+it("shows the Slack ID in the table and Admin editor", async () => {
+  const request = async () => Response.json({ users: [{ ...USERS.users[0], slackId: "W123456" }], folders: [] });
+  const { container, root } = createDomView();
+  try {
+    await act(async () => root.render(<UserManagementTab request={request} />));
+    await settle();
+    expect(container.querySelector("tbody")?.textContent).toContain("W123456");
+    await act(async () => container.querySelector<HTMLButtonElement>('[title="Edit user"]')!.click());
+    expect(Array.from(document.querySelectorAll<HTMLInputElement>('[role="dialog"] input'), input => input.value)).toContain("W123456");
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});

@@ -124,6 +124,7 @@ export const authRouteAuthRequirements = {
   "GET /api/auth/oidc/:providerId/callback": false,
   "GET /api/auth/link/oidc/:providerId/start": true,
   "PATCH /api/auth/me/email": true,
+  "PATCH /api/auth/me/slack-id": true,
   "PATCH /api/admin/users/:id/email": true,
   "POST /api/auth/oidc/native/exchange": false,
   "GET /api/admin/oidc-clients": true,
