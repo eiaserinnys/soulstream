@@ -1,3 +1,4 @@
+import { createOidcClientRepository } from "../auth/oidc_client_repository.js";
 import { invitations } from "../auth/invitations.js";
 import { installAccess } from "../auth/install_access.js";
 import { createAttachmentPosterService } from "../attachments/attachment_poster_service.js";
@@ -637,7 +638,7 @@ export function createLiveOrchestratorProviderBundle(
           return verification.ok && !verification.principal;
         },
       } } : {}),
-      ...(dbSqlResolver && oidcProviders ? { directory, oidc: { invitations: invites, syncGroups: directory?.sync, providers: oidcProviders, identities: createOidcIdentityRepository(dbSqlResolver), emails: createUserEmailRepository(dbSqlResolver), resolveUser: authenticatedUserResolvers.resolveUser, resolveUserId: async (email: string) => (await dbCatalogRepository.adminUsersRepository.findUserByEmail(email))?.id ?? null, jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail }, canChangeProvider: passwordSettings?.canChangeProvider, publicOrigin: async () => String(await configProvider.requireConfig("soulstream_public_url")) } } : {}),
+      ...(dbSqlResolver && oidcProviders ? { directory, oidc: { invitations: invites, syncGroups: directory?.sync, clients: createOidcClientRepository(dbSqlResolver), providers: oidcProviders, identities: createOidcIdentityRepository(dbSqlResolver), emails: createUserEmailRepository(dbSqlResolver), resolveUser: authenticatedUserResolvers.resolveUser, resolveUserId: async (email: string) => (await dbCatalogRepository.adminUsersRepository.findUserByEmail(email))?.id ?? null, jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail }, canChangeProvider: passwordSettings?.canChangeProvider, publicOrigin: async () => String(await configProvider.requireConfig("soulstream_public_url")) } } : {}),
       ...(dbSqlResolver ? { resolvePasswordOwnerEmail: async () => {
         const rows = await (await dbSqlResolver.resolveSql())`SELECT users.email FROM user_identities JOIN users ON users.id = user_identities.user_id WHERE provider = 'password' AND issuer = 'local' AND subject = 'installation-owner' AND users.disabled = FALSE`;
         return rows[0] ? String(rows[0].email) : null;

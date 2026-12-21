@@ -124,3 +124,50 @@ it.each([[true,true],[true,false],[false,true]])("legacy notice follows admin=%s
     expect(container.textContent?.includes("LEGACY_SERVICE_ACCESS")).toBe(admin && legacy);
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
+
+it("keeps web client administration and one-time secrets in the Admin section", async () => {
+  const { container, root } = createDomView();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const client = { id: "1", client_id: "hub", name: "Hub", redirect_uris: ["https://hub.test"], enabled: true, first_party: false, token_endpoint_auth_method: "client_secret_basic" };
+  const changes: string[] = [];
+  const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input);
+    if (!path.includes("oidc-clients")) return Response.json({ providers: [], oidcProviders: [], password_login_enabled: true, password_configured: true });
+    if (!init?.method) return Response.json({ clients: changes.length && !changes.includes("DELETE") ? [client] : [] });
+    changes.push(init.method);
+    if (init.method === "POST" && !path.endsWith("rotate-secret")) expect(JSON.parse(String(init.body)).first_party).toBe(false);
+    return Response.json({ client_id: "hub", client_secret: path.endsWith("rotate-secret") ? "second" : "first" });
+  });
+  const click = async (text: string) => act(async () => {
+    Array.from((document.querySelector('[role="dialog"]') ?? document).querySelectorAll("button")).find(b => b.textContent === text)!.click();
+  });
+  const save = async () => act(async () => {
+    document.querySelector("form#web-client")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  try {
+    await act(async () => root.render(<LoginSettingsTab isAdmin={false} request={request as typeof fetch} />));
+    expect(container.textContent).not.toContain("클라이언트 관리");
+    await act(async () => root.render(<LoginSettingsTab key="admin" isAdmin request={request as typeof fetch} />));
+    await click("클라이언트 관리");
+    await click("클라이언트 추가");
+    for (const [name,value] of [["name","Hub"],["redirect","https://hub.test"]]) {
+      const input = document.querySelector('#web-client input[name="' + name + '"]')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    await save();
+    expect(Array.from(document.querySelectorAll('[role="dialog"] code'), node => node.textContent)).toEqual(["hub", "first"]);
+    await click("닫기");
+    expect(document.querySelector('[role="dialog"] code')).toBeNull();
+    await click("클라이언트 수정");
+    await save();
+    await click("비밀값 교체");
+    expect(Array.from(document.querySelectorAll('[role="dialog"] code'), node => node.textContent)).toEqual(["hub", "second"]);
+    await click("닫기");
+    await click("삭제");
+    expect(changes).toEqual(["POST","PATCH","POST","DELETE"]);
+    expect(container.textContent).not.toContain("Hub");
+  } finally { confirm.mockRestore(); await act(async () => root.unmount()); container.remove(); }
+});

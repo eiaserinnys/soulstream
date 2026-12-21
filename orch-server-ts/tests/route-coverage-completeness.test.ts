@@ -207,7 +207,7 @@ function createAllOptInRouteApp() {
     archiveRunRoutes: inert,
     mcpCentralRoutes: { service: inert as never, provider: inert as never },
     atomRoutes: inert,
-    authRoutes: { ...inert, directory: inert, oidc: { ...inert, resolveUser: async () => null, emails: inert }, passwordSettings: inert },
+    authRoutes: { ...inert, directory: inert, oidc: { ...inert, clients: inert, resolveUser: async () => null, emails: inert }, passwordSettings: inert },
     attachmentRoutes: { assetRead: inert, multipart: inert },
     agentAttachmentRoutes: { authBearerToken: "test-token", environment: "test", register: inert },
     workerAttachmentRoutes: {
