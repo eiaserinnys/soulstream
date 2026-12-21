@@ -73,7 +73,7 @@ export function registerSessionMgmtTools(
     "create_agent_session",
     {
       description:
-        "현재 노드에 새 에이전트 세션을 생성한다. 비동기 — 세션 ID와 실제로 고른 모델 preset(model_preset), 고른 까닭(model_preset_reason)을 반환. caller_session_id가 있으면 caller_info(v1)를 자동 조립. 결과를 기다리는 위임은 notify_completion=true로 설정한다. 완료 알림을 받을 필요가 없을 때만 false를 사용한다. card_id를 주면 그 카드에 연결된 첨부를 첫 턴에 받는다.",
+        "현재 노드에 새 에이전트 세션을 생성한다. 비동기 — 세션 ID와 실제로 고른 모델 preset(model_preset), 고른 까닭(model_preset_reason)을 반환. caller_session_id가 있으면 caller_info(v1)를 자동 조립. 결과를 기다리는 위임은 notify_completion=true로 설정한다. 완료 알림을 받을 필요가 없을 때만 false를 사용한다. card_id를 주면 그 카드에 연결된 첨부를 첫 턴에 받는다. card_id를 빼면 부른 세션이 속한 카드를 따른다.",
       inputSchema: {
         agent_id: z.string().optional(),
         model_preset: z.string().min(1).optional(),
@@ -156,6 +156,7 @@ export function registerSessionMgmtTools(
       // caller_info 조립 — 명시 caller_session_id 우선, 없으면 MCP request context 사용.
       const attribution = resolveMcpCallerAttribution(runtime, caller_session_id);
       let resolvedFolderId: string | null;
+      let inheritedCardId: string | null = null;
       if (caller_session_id?.trim() && attribution.callerSessionId) {
         let caller: Awaited<ReturnType<typeof runtime.db.getSession>> | undefined;
         try {
@@ -165,11 +166,19 @@ export function registerSessionMgmtTools(
         }
         if (caller === null) return errorResult(`SESSION_NOT_FOUND: 호출 세션을 찾을 수 없습니다: ${caller_session_id}. caller_session_id에는 지금 세션의 전체 ID(soulstream_session.agent_session_id)를 넣으세요.`);
         resolvedFolderId = folder_id ?? caller?.folder_id ?? null;
+        inheritedCardId = caller?.card_id ?? null;
       } else {
         resolvedFolderId = await resolveDelegatedFolderId(runtime, {
           callerSessionId: attribution.callerSessionId,
           ...(folder_id !== undefined ? { folderId: folder_id } : {}),
         });
+        if (card_id === undefined && attribution.callerSessionId) {
+          try {
+            inheritedCardId = (await runtime.db.getSession(attribution.callerSessionId))?.card_id ?? null;
+          } catch (err) {
+            runtime.logger.warn({ err, callerSessionId: attribution.callerSessionId }, "caller session card lookup failed");
+          }
+        }
       }
 
       const sessionId = randomUUID();
@@ -202,7 +211,7 @@ export function registerSessionMgmtTools(
           callerInfo: attribution.callerInfo,
           notifyCompletion: notify_completion,
           folderId: resolvedFolderId,
-          cardId: card_id ?? null,
+          cardId: card_id ?? inheritedCardId ?? null,
           ...(worktree_id
             ? {
                 worktreeId: worktree_id,
