@@ -36,15 +36,20 @@ export function createOidcClientRepository(resolver: LiveDbSqlResolver) {
     },
     async update(id: string, input: Partial<Registration>) {
       const sql = await resolver.resolveSql();
-      const [row] = await sql`WITH changed AS (
+      const [row] = await sql`WITH previous AS (
+        SELECT id AS previous_id, first_party AS was_first_party FROM oidc_clients WHERE id = ${id} FOR UPDATE
+      ), changed AS (
         UPDATE oidc_clients SET name = COALESCE(${input.name ?? null}, name),
           redirect_uris = COALESCE(${input.redirect_uris ?? null}::text[], redirect_uris),
           token_endpoint_auth_method = COALESCE(${input.token_endpoint_auth_method ?? null}, token_endpoint_auth_method),
           first_party = COALESCE(${input.first_party ?? null}, first_party),
           enabled = COALESCE(${input.enabled ?? null}, enabled), updated_at = now()
-        WHERE id = ${id} RETURNING id, client_id, name, redirect_uris, token_endpoint_auth_method, first_party, enabled
+        FROM previous WHERE id = previous_id
+        RETURNING id, client_id, name, redirect_uris, token_endpoint_auth_method, first_party, enabled
       ), revoked AS (
-        DELETE FROM oauth_entities USING changed WHERE NOT changed.enabled AND payload->>'clientId' = changed.client_id
+        DELETE FROM oauth_entities USING changed, previous
+        WHERE payload->>'clientId' = changed.client_id
+          AND (NOT changed.enabled OR (was_first_party AND NOT changed.first_party AND kind = 'Grant'))
       ) SELECT * FROM changed`;
       return row;
     },

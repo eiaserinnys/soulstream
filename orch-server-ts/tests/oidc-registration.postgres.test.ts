@@ -25,7 +25,8 @@ describe("registered web clients", () => {
   });
 
   it("requires explicit trust and exact HTTPS destinations", async () => {
-    for (const redirect_uris of [[], ["https://ok.test","http://bad.test"], ["https://a.test/#"], ["https://user:p@a.test"], ["https://*.test"]]) {
+    for (const redirect_uris of [[], ["https://ok.test","http://bad.test"], ["https://a.test/#"], ["https://user:p@a.test"], ["https://*.test"],
+      ["HTTPS://hub.test"], ["https://hub.test/\x00"], ["https://hub.test/\x1f"], ["https://hub.test/\x7f"]]) {
       expect((await app.inject({ method: "POST", url, payload: { ...input, redirect_uris } })).statusCode).toBe(400);
     }
     expect((await app.inject({ method: "POST", url, payload: { ...input, first_party: undefined } })).statusCode).toBe(400);
@@ -59,5 +60,23 @@ describe("registered web clients", () => {
       expect(await db.sql`SELECT id FROM oauth_entities WHERE id='token'`).toEqual([]);
     }
     expect((await app.inject({method:"GET",url})).json().clients).toEqual([]);
+  });
+
+  it("revokes only this client's grants on first-party demotion", async () => {
+    const created = await app.inject({ method: "POST", url, payload: { ...input, first_party: true } });
+    const { id, client_id } = created.json();
+    const payload = db.sql.json({ clientId: client_id });
+    await db.sql`INSERT INTO oauth_entities (kind, id, payload) VALUES
+      ('Grant', 'auto', ${payload}), ('AccessToken', 'active', ${payload}),
+      ('Grant', 'other', '{"clientId":"another-client"}')`;
+    const demote = () => app.inject({ method: "PATCH", url: url + "/" + id, payload: { first_party: false } });
+    expect((await demote()).json()).toMatchObject({ first_party: false, enabled: true });
+    const ids = () => db.sql`SELECT id FROM oauth_entities WHERE id IN ('auto','active','other','consented') ORDER BY id`;
+    expect(await ids()).toEqual([{ id: "active" }, { id: "other" }]);
+
+    await db.sql`INSERT INTO oauth_entities (kind, id, payload) VALUES ('Grant', 'consented', ${payload})`;
+    expect((await demote()).statusCode).toBe(200);
+    expect(await ids()).toEqual([{ id: "active" }, { id: "consented" }, { id: "other" }]);
+    await app.inject({ method: "DELETE", url: url + "/" + id });
   });
 });

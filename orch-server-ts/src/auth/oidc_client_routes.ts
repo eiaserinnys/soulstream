@@ -6,7 +6,7 @@ import type { createOidcClientRepository } from "./oidc_client_repository.js";
 const registration = z.strictObject({
   name: z.string().trim().min(1),
   redirect_uris: z.array(z.string().refine(value => {
-    if (!/^https:\/\/[^/?#@]+(?:[/?]|$)/i.test(value) || /[\\\s#*]/.test(value)) return false;
+    if (!/^https:\/\/[^/?#@]+(?:[/?]|$)/.test(value) || /[\\\s#*\x00-\x1f\x7f]/.test(value)) return false;
     try {
       const url = new URL(value);
       return !url.username && !url.password && !url.hostname.includes("*");
