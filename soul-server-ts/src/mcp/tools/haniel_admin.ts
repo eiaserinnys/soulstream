@@ -1,9 +1,10 @@
 import { getCurrentMcpPrincipal } from "../request_context.js";
 import type { McpRuntime } from "../runtime.js";
 
-export async function resolveHanielAdminSession(runtime: McpRuntime): Promise<string | undefined> {
+export async function resolveHanielAdminSession(runtime: McpRuntime) {
   const { sessionId } = getCurrentMcpPrincipal();
-  if (!sessionId || !runtime.isSessionOwnerAdmin) return undefined;
-  if (await runtime.isSessionOwnerAdmin(sessionId)) return sessionId;
+  if (!sessionId) return undefined;
+  const owner = await runtime.getSessionOwnerAdmin?.(sessionId);
+  if (owner) return { sessionId, ownerEmail: owner.email };
   return undefined;
 }

@@ -329,12 +329,13 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   );
   const llm = composeLlmRoute({ env, db, taskManager, persistence, broadcaster, logger });
   const mcpRuntime: McpRuntime = {
-    async isSessionOwnerAdmin(sessionId) {
+    async getSessionOwnerAdmin(sessionId) {
       const path = `/api/agent-profiles/runtime?turn_session=${encodeURIComponent(sessionId)}`;
       const response = await fetchOrchResponse(orchProxyConfig, "GET", path, undefined, { timeoutMs: 2000 });
-      if (!response.ok) return false;
-      const decision = await response.json() as { nonAdminOwner?: boolean };
-      return decision.nonAdminOwner === false;
+      if (!response.ok) return undefined;
+      const decision = await response.json() as { nonAdminOwner?: boolean; adminOwnerEmail?: unknown };
+      if (decision.nonAdminOwner !== false) return undefined;
+      return typeof decision.adminOwnerEmail === "string" ? { email: decision.adminOwnerEmail } : {};
     },
     readAtomRule: id => readAtomRule(atom, id, logger),
     ...attachmentRuntime.mcpRuntime,

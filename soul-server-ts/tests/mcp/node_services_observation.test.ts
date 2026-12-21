@@ -145,21 +145,21 @@ function runtimeWith(
 describe("observe_node_services authorization", () => {
   it("allows observation from an authenticated Admin card run", async () => {
     const { fetchImpl } = fakeHaniel();
-    const isSessionOwnerAdmin = vi.fn(async (id: string) => id === "automated-card-run");
-    const runtime = makeRuntime({ ...runtimeWith(fetchImpl), isSessionOwnerAdmin });
+    const getSessionOwnerAdmin = vi.fn(async (id: string) => id === "automated-card-run" ? {} : undefined);
+    const runtime = makeRuntime({ ...runtimeWith(fetchImpl), getSessionOwnerAdmin });
     const result = await withMcpRequestContext(
       requestContextForPrincipal({ tier: "full", sessionId: "automated-card-run" }, undefined),
       () => callMcp(runtime, "observe_node_services", {}),
     );
     expect(result.isError).toBeFalsy();
-    expect(isSessionOwnerAdmin).toHaveBeenCalledWith("automated-card-run");
+    expect(getSessionOwnerAdmin).toHaveBeenCalledWith("automated-card-run");
     expect(fetchImpl).toHaveBeenCalled();
   });
 
   it("denies a member session and an unbound request carrying an Admin header", async () => {
     const { fetchImpl } = fakeHaniel();
-    const isSessionOwnerAdmin = vi.fn(async (id: string) => id === "automated-card-run");
-    const runtime = makeRuntime({ ...runtimeWith(fetchImpl), isSessionOwnerAdmin });
+    const getSessionOwnerAdmin = vi.fn(async (id: string) => id === "automated-card-run" ? {} : undefined);
+    const runtime = makeRuntime({ ...runtimeWith(fetchImpl), getSessionOwnerAdmin });
     for (const principal of [{ tier: "full", sessionId: "member-run" }, { tier: "full" }] as const) {
       const result = await withMcpRequestContext(
         requestContextForPrincipal(principal, "automated-card-run"),
@@ -167,7 +167,7 @@ describe("observe_node_services authorization", () => {
       );
       expect(result.isError).toBe(true);
     }
-    expect(isSessionOwnerAdmin.mock.calls).toEqual([["member-run"]]);
+    expect(getSessionOwnerAdmin.mock.calls).toEqual([["member-run"]]);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

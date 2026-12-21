@@ -87,7 +87,7 @@ export class AgentProfileVersionConflictError extends Error {
 }
 
 export type AgentProfileRouteOptions = {
-  turnAccess?: (id: string, nodeId: string | undefined) => Promise<{ nonAdminOwner: boolean; profileAllowListed: boolean }>;
+  turnAccess?: (id: string, nodeId: string | undefined) => Promise<{ nonAdminOwner: boolean; profileAllowListed: boolean; adminOwnerEmail?: string }>;
   readonly repository: AgentProfileRepository;
   readonly bundleRepository: ContextBundleRepository;
   /** 초상의 정본. 프로필 행의 portrait_* 칸은 읽지도 쓰지도 않는다. */

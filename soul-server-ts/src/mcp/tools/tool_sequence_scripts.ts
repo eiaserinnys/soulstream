@@ -67,7 +67,7 @@ export async function runScriptStep(
   runtime: McpRuntime,
   tool: ScriptStepTool,
   args: Record<string, unknown>,
-  context: { callerSessionId: string | undefined; remainingMs: number; signal: AbortSignal },
+  context: { callerSessionId: string | undefined; hanielOwnerEmail?: string; remainingMs: number; signal: AbortSignal },
 ): Promise<StepOutcome> {
   const step = SCRIPT_STEPS[tool];
   const issues = scriptArgIssues(tool, args);
@@ -78,11 +78,26 @@ export async function runScriptStep(
   const env = withScratchWorkspaceEnv(processEnvironment(), { workspaceDir, agentId: task?.profileId });
   const commonFilesDir = env[AGENT_COMMON_FILES_DIR_ENV];
   if (!commonFilesDir) return failed("SCRIPT_UNAVAILABLE", `${AGENT_COMMON_FILES_DIR_ENV}가 없어 스크립트를 띄우지 않았습니다`);
+  for (const name of Object.keys(env)) {
+    if (name.toUpperCase() === "HANIEL_REPORTED_BY") delete env[name];
+  }
+  if (tool === "haniel_approve") {
+    const reportedBy = {
+      agent: attributionValue(task?.profileId),
+      session: attributionValue(context.callerSessionId),
+      person: attributionValue(context.hanielOwnerEmail),
+    };
+    env.HANIEL_REPORTED_BY = JSON.stringify(reportedBy);
+  }
   const run = await runSequenceScript(
     [join(commonFilesDir, "skills", "seal", "scripts", step.script), ...step.argv(args)],
     { cwd: workspaceDir, env, timeoutMs: Math.min(step.timeoutMs, context.remainingMs), signal: context.signal },
   );
   return scriptOutcome(tool, step, run);
+}
+
+function attributionValue(value: string | undefined): string | undefined {
+  return value ? Array.from(value).slice(0, 256).join("") : undefined;
 }
 
 function scriptOutcome(tool: ScriptStepTool, step: ScriptStep, run: ScriptRun): StepOutcome {

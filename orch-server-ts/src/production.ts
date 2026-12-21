@@ -2296,8 +2296,10 @@ export function buildProductionRouteOptions({
         if (!session || (nodeId && session.node_id !== nodeId)) throw new Error("Session unavailable for turn access");
         const owner = await resolveMcpSessionOwner?.(id);
         const profile = typeof session.agent_id === "string" ? await providers.agentProfileRoutes.repository.get(session.agent_id) : null;
+        const isAdmin = owner !== null && owner !== undefined && await adminAccess.isAdminEmail(owner.ownerEmail);
         return {
-          nonAdminOwner: !owner || !await adminAccess.isAdminEmail(owner.ownerEmail),
+          nonAdminOwner: !isAdmin,
+          ...(isAdmin ? { adminOwnerEmail: owner.ownerEmail } : {}),
           profileAllowListed: profile?.allow_host_and_knowledge === true,
         };
       },
