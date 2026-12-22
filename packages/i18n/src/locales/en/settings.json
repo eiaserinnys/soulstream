@@ -1,4 +1,26 @@
 {
+  "audit": {
+    "user_id": "Person ID",
+    "agent_profile_id": "Agent ID",
+    "agent_session_id": "Session ID",
+    "item_id": "Item ID",
+    "action": "Action",
+    "entry_type": "Entry type",
+    "result": "Result",
+    "channel": "Channel",
+    "from": "From",
+    "to": "To",
+    "search": "Search",
+    "export": "Export CSV",
+    "exportError": "Could not export audit entries.",
+    "exportLimit": "Too many entries to export. Narrow your filters and try again.",
+    "subject": "Target account ID {{id}}",
+    "error": "Could not load audit entries.",
+    "empty": "No matching audit entries.",
+    "reported": "Reported by {{reporter}}",
+    "newest": "Newest",
+    "older": "Older"
+  },
   "language": "Language",
   "languageHelp": "Save the display language to your account.",
   "accessExplain": {
@@ -26,6 +48,8 @@
     "deny": "Deny"
   },
   "tabs": {
+    "my_activity": {"label":"My activity","description":"View your actions and those of your agents."},
+    "audit_log": {"label":"Audit log","description":"Search and export audit entries."},
     "contradictions": {"label":"Contradictions","description":"Review conflicting folder permissions and role assignments."},
     "access_explain": {"label":"Why can they reach it","description":"Inspect a person's folder access."},
     "login": { "label": "Login", "description": "Manage sign-in providers." },

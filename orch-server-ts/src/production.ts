@@ -1165,6 +1165,15 @@ export async function createLiveProductionApplication(
     onRunError: (error) => { context.warn(warningMessage("archive run failed", error)); },
   });
   const app = createApp({
+    auditRoutes: {
+      sql: productionSql,
+      resolvePerson: async request => {
+        const email = await providers.adminUsersRoutes.provider.currentEmail(request);
+        if (!email) return null;
+        const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
+        return user?.id && !user.disabled ? { id: user.id, isAdmin: user.isAdmin } : null;
+      },
+    },
     oauthRoutes: {
       issuer: config.soulstream_public_url,
       sql: productionSql,

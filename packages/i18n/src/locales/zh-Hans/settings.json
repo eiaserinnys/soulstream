@@ -1,4 +1,26 @@
 {
+  "audit": {
+    "user_id": "用户 ID",
+    "agent_profile_id": "代理 ID",
+    "agent_session_id": "会话 ID",
+    "item_id": "项目 ID",
+    "action": "操作",
+    "entry_type": "记录类型",
+    "result": "结果",
+    "channel": "渠道",
+    "from": "起始时间",
+    "to": "结束时间",
+    "search": "搜索",
+    "export": "导出 CSV",
+    "exportError": "无法导出审计记录。",
+    "exportLimit": "要导出的记录过多。请缩小筛选范围后重试。",
+    "subject": "目标账号 ID {{id}}",
+    "error": "无法加载审计记录。",
+    "empty": "没有匹配的审计记录。",
+    "reported": "报告者 {{reporter}}",
+    "newest": "最新",
+    "older": "更早"
+  },
   "language": "语言",
   "languageHelp": "界面语言将保存到账户。",
   "accessExplain": {
@@ -26,6 +48,8 @@
     "deny": "拒绝"
   },
   "tabs": {
+    "my_activity": {"label":"我的活动","description":"查看您和您的代理的操作。"},
+    "audit_log": {"label":"审计日志","description":"搜索并导出审计记录。"},
     "contradictions": {"label":"权限冲突","description":"查看存在冲突的文件夹权限和角色分配。"},
     "access_explain": {"label":"为何可以访问","description":"查看用户的文件夹访问权限。"},
     "login": { "label": "登录", "description": "管理登录提供商。" },

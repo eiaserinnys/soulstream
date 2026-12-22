@@ -1,3 +1,4 @@
+import { AuditEntriesTab } from "./AuditEntriesTab";
 import { InstallationSettingsTab } from "./installation/InstallationSettingsTab";
 import "./config/config-layout.css";
 import "../v3/v3-card-board.css";
@@ -243,6 +244,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 <RecurringJobsTab api={api?.recurring} assignment={api?.assignment} />
               ) : selectedDefinition?.id === "persistent" ? (
                 <PersistentSessionsTab request={api?.request} assignment={api?.assignment} initialPersistentSessionId={initialPersistentSessionId} onSessionSaved={onPersistentSessionSaved} />
+              ) : selectedDefinition?.id === "my_activity" || selectedDefinition?.id === "audit_log" ? (
+                open && !mobileIndex ? <AuditEntriesTab key={selectedDefinition.id} own={selectedDefinition.id === "my_activity"} request={api?.request} /> : null
               ) : selectedDefinition?.id === "usage_log" ? (
                 <UsageLogTab request={api?.request} />
               ) : selectedDefinition?.id === "usage_stats" ? (
