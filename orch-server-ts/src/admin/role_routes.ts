@@ -13,7 +13,18 @@ const named = z.object({
 });
 const role = named.extend({
   entries: z.array(
-    z.object({ folderId: z.string().min(1).nullable(), level: z.enum(levels) }),
+    z.union([
+      z.object({
+        folderId: z.string().min(1).nullable(),
+        effect: z.literal("allow").default("allow"),
+        level: z.enum(levels),
+      }),
+      z.object({
+        folderId: z.string().min(1),
+        effect: z.literal("deny"),
+        level: z.never().optional(),
+      }),
+    ]),
   ),
 });
 const group = named.extend({ memberIds: z.array(uuid) });
@@ -34,7 +45,8 @@ export const roleRequirements = {
 export async function roleCatalog(sql: LivePostgresSql) {
   const roles =
     await sql`SELECT r.id,r.name,r.system_key AS "systemKey",coalesce(
-    (SELECT jsonb_agg(jsonb_build_object('folderId',resource_id,'level',level) ORDER BY resource_id NULLS FIRST)
+    (SELECT jsonb_agg(jsonb_build_object('folderId',resource_id,'effect',effect)
+      || jsonb_strip_nulls(jsonb_build_object('level',level)) ORDER BY resource_id NULLS FIRST)
       FROM role_entries e WHERE e.role_id=r.id),'[]') AS entries
     FROM roles r WHERE system_key IS DISTINCT FROM 'admin' ORDER BY r.name`;
   const groups =
@@ -108,8 +120,8 @@ export function registerRoleRoutes(
     if (!row) throw new RangeError("Role unavailable");
     await tx`DELETE FROM role_entries WHERE role_id=${row.id}`;
     for (const e of b.entries)
-      await tx`INSERT INTO role_entries(role_id,resource_kind,resource_id,level)
-      VALUES(${row.id},${e.folderId === null ? "folder_root" : "folder"},${e.folderId},${e.level})`;
+      await tx`INSERT INTO role_entries(role_id,resource_kind,resource_id,effect,level)
+      VALUES(${row.id},${e.folderId === null ? "folder_root" : "folder"},${e.folderId},${e.effect},${e.level ?? null})`;
     await recordChange(tx, { action: b.id ? "role.edit" : "role.create", channel: "web", userId, itemKind: "role", itemId: String(row.id) });
     return row;
   });

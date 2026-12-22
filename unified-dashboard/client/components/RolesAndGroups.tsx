@@ -4,7 +4,9 @@ import { useState } from "react";
 import { Button, Checkbox, Input } from "@seosoyoung/soul-ui";
 
 type Named = { id: string; name: string };
-type Entry = { folderId: string | null; level: string };
+type Entry =
+  | { folderId: string | null; effect?: "allow"; level: string }
+  | { folderId: string; effect: "deny" };
 export interface Catalog {
   roles: (Named & { entries: Entry[] })[];
   groups: (Named & { memberIds: string[] })[];
@@ -195,8 +197,8 @@ export function RolesAndGroups({
           <div className="max-h-64 divide-y divide-border overflow-auto">
             {[{ id: null, name: t("admin.users.root") }, ...folders].map(
               (f) => {
-                const value =
-                  entries.find((e) => e.folderId === f.id)?.level ?? "";
+                const entry = entries.find((e) => e.folderId === f.id);
+                const value = entry?.effect === "deny" ? "deny" : entry?.level ?? "";
                 const options = [
                   {
                     value: "",
@@ -204,7 +206,7 @@ export function RolesAndGroups({
                       f.id ? "admin.users.inherit" : "admin.users.noEntry",
                     ),
                   },
-                  ...["none", "view", "use", "edit", "manage"].map((level) => ({
+                  ...["none", "view", "use", "edit", "manage", ...(f.id === null ? [] : ["deny"])].map((level) => ({
                     value: level,
                     label: t("admin.users.levels." + level),
                   })),
@@ -227,7 +229,9 @@ export function RolesAndGroups({
                       onValueChange={(level) => {
                         setEntries((prev) => [
                           ...prev.filter((e) => e.folderId !== f.id),
-                          ...(level ? [{ folderId: f.id, level }] : []),
+                          ...(level === "deny" && f.id !== null
+                            ? [{ folderId: f.id, effect: "deny" as const }]
+                            : level ? [{ folderId: f.id, level }] : []),
                         ]);
                       }}
                     />

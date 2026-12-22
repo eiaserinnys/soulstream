@@ -147,7 +147,7 @@
     "groupName": "Group name",
     "members": "Members",
     "assigned": "Assigned roles",
-    "inheritHint": "Inherit uses the nearest parent entry. Other roles can grant more access.",
+    "inheritHint": "Inherit uses the nearest parent entry for this role. Other roles can grant more access. For non-admins, a Deny from any role on this folder or a parent folder overrides all grants.",
     "root": "All folders and folderless sessions",
     "inherit": "Inherit",
     "noEntry": "No entry",
@@ -156,6 +156,7 @@
     "saveChangesError": "Could not save changes",
     "saveRolesError": "Could not save roles",
     "levels": {
+      "deny": "Deny",
       "none": "None",
       "view": "View",
       "use": "Use",
