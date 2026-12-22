@@ -26,6 +26,7 @@
   "tabs": {
     "my_activity": {"label":"自分のアクティビティ","description":"自分と自分のエージェントの操作を表示します。"},
     "audit_log": {"label":"監査ログ","description":"監査記録を検索してエクスポートします。"},
+    "contradictions": {"label":"権限の競合","description":"競合するフォルダー権限とロールの割り当てを確認します。"},
     "login": { "label": "ログイン", "description": "ログインプロバイダーを管理します。" },
     "appearance": {
       "label": "画面と文字",

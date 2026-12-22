@@ -38,7 +38,7 @@ export const sessionMessageHandlers = {
     let fallbackError = "orch relay failed";
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       try {
-        const response = await executeSessionIntervention(options.sessionMessages!, SERVICE_CALLER, targetSessionId, body);
+        const response = await executeSessionIntervention(options.sessionMessages!, SERVICE_CALLER, targetSessionId, body, context.callerSessionId);
         if (response.status < 200 || response.status >= 300) {
           fallbackError = `orch POST /api/sessions/${targetSessionId}/intervene failed: ${response.status} ${STATUS_CODES[response.status] ?? ""}`;
           if (response.status >= 500 && attempt < 2) continue;

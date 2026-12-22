@@ -25,17 +25,17 @@ export function withSessionCatalogMutationBroadcasts(
       await provider.renameSession(sessionId, displayName, callerInfo);
       await broadcastSessions([sessionId]);
     },
-    async moveSessionsToFolder(sessionIds, folderId, callerInfo, policy) {
-      const result = await provider.moveSessionsToFolder(sessionIds, folderId, callerInfo, policy);
+    async moveSessionsToFolder(sessionIds, folderId, callerInfo, policy, actor) {
+      const result = await provider.moveSessionsToFolder(sessionIds, folderId, callerInfo, policy, ...(actor ? [actor] as const : []));
       if (result?.didCommit !== false) await broadcastSessions(result?.sessionIds ?? sessionIds);
       return result;
     },
-    async updateSessionCatalog(sessionId, update, callerInfo, policy) {
-      const result = await provider.updateSessionCatalog(sessionId, update, callerInfo, policy);
+    async updateSessionCatalog(sessionId, update, callerInfo, policy, actor) {
+      const result = await provider.updateSessionCatalog(sessionId, update, callerInfo, policy, ...(actor ? [actor] as const : []));
       if (result?.didCommit !== false) await broadcastSessions(result?.sessionIds ?? [sessionId]);
       return result;
     },
-    async deleteSession(sessionId, callerInfo) {
+    async deleteSession(sessionId, callerInfo, actor) {
       const deletedBoardItemIds =
         await folderProvider.listBoardItemIdsForSessionDeletion(sessionId);
       const target = await provider.getSessionDeleteTarget(sessionId);
@@ -43,7 +43,8 @@ export function withSessionCatalogMutationBroadcasts(
         sessionId,
         target,
         transport: sessionDeleteTransport,
-        deleteDirectly: (id) => provider.deleteSession(id, callerInfo),
+        auditActor: actor,
+        deleteDirectly: (id) => provider.deleteSession(id, callerInfo, ...(actor ? [actor] as const : [])),
       });
       if (outcome === "deleted") {
         await broadcastCatalogSnapshot(folderProvider, broadcaster, {

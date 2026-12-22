@@ -39,6 +39,7 @@ export async function registerSessionDelivery(
   sql: SqlClient,
   params: RegisterSessionDeliveryRequest,
   authenticatedWorkerDelivery = false,
+  onInserted?: (sql: SqlClient, deliveryId: string) => Promise<void>,
 ): Promise<RegisterSessionDeliveryResult> {
   return await withTransaction(sql, async (transaction) => {
     const runtimeFollowup = readRuntimeFollowupCandidate(params);
@@ -87,6 +88,7 @@ export async function registerSessionDelivery(
     );
     const inserted = insertedRows[0];
     if (inserted) {
+      await onInserted?.(transaction, inserted.delivery_id);
       return { row: inserted, inserted: true, conflict: false };
     }
 

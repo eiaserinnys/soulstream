@@ -1,6 +1,6 @@
 import { parseSlackId } from "../auth/slack_id.js";
 import { PasswordLoginEnabledError } from "../settings/password_login_settings.js";
-import {registerRoleRoutes,roleCatalog,roleRequirements} from "./role_routes.js";
+import { ContradictionsFound, registerRoleRoutes, roleCatalog, roleRequirements, userRoleEdit } from "./role_routes.js";
 import type {LivePostgresSql} from "../runtime/live_db_sql.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
@@ -40,6 +40,8 @@ export type AdminUserUpdateInput = {
   displayName?: string | null;
   slackId?: string | null;
   isAdmin?: boolean | null;
+  roleIds?: string[];
+  confirmContradictions?: boolean;
 };
 
 export type AdminUsersRouteProvider = {
@@ -208,7 +210,9 @@ export function registerAdminUsersRoutes(
 function parsePatchBody(
   body: Record<string, unknown>,
 ): Validation<AdminUserUpdateInput> {
-  const update: AdminUserUpdateInput = {};
+  const roles = userRoleEdit.safeParse(body);
+  if (!roles.success) return { ok: false, message: roles.error.message };
+  const update: AdminUserUpdateInput = roles.data;
   if (hasOwn(body, "slackId")) {
     const slackId = parseSlackId(body.slackId);
     if (slackId === undefined) return { ok: false, message: "Invalid Slack ID" };
@@ -258,6 +262,9 @@ function sendProviderError(
   fallbackStatusCode: number,
 ): FastifyReply {
   if (error instanceof Error && error.message === "LEGACY_SERVICE_ACCESS_ENABLED") return reply.code(409).send({ code: error.message, detail: error.message });
+  if (error instanceof ContradictionsFound) {
+    return reply.code(409).send({ detail: error.message, contradictions: error.contradictions });
+  }
   if (error instanceof PasswordLoginEnabledError) {
     return reply.code(fallbackStatusCode).send({ code: error.code, detail: error.message });
   }

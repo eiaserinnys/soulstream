@@ -7,6 +7,8 @@ import { authorizeTool, ownerScope } from "../src/mcp/owner_access.js";
 import { executeMcpTool } from "../src/mcp/tool_executor.js";
 import type { McpHostOptions } from "../src/mcp/types.js";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
+import { createAuthAudit } from "../src/audit/auth_audit.js";
+import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 
 const actor = { principal: "internal", callerSessionId: "A", nodeId: "local" } as const;
 const folders = ["A", "B"].map(id => ({ id, parent_folder_id: null }));
@@ -16,6 +18,8 @@ it.each(["view", "use"] as const)("limits %s to A across central tools and card 
   const db = await openIsolatedPostgres();
   try {
     const { sql } = db;
+    const [member] = await sql`INSERT INTO users(email) VALUES ('member@example.test') RETURNING id`;
+    const audit = createAuthAudit({ resolveSql: async () => sql as unknown as LivePostgresSql, close: async () => {} });
     for (const { id } of folders) {
       await sql`INSERT INTO folders(id,name) VALUES (${id},${id})`;
       await sql`INSERT INTO cards(id,title,folder_id,position_key) VALUES (${id},${"card-"+id},${id},'a')`;
@@ -32,6 +36,7 @@ it.each(["view", "use"] as const)("limits %s to A across central tools and card 
       setCardStatus: vi.fn(async () => ({ snapshot: { folder: { id: "A" } }, operation: null })),
     };
     const host = {
+      audit,
       resolveOwnerAccess: async () => access,
       resolveSessionOwner: async () => ({ ownerEmail: "member@example.test" }),
       cards: { provider: { listFolders: async () => folders }, cardServiceProvider: async () => service },
@@ -83,5 +88,16 @@ it.each(["view", "use"] as const)("limits %s to A across central tools and card 
       await mutate("set_card_status", "A");
       expect(service.setCardStatus).toHaveBeenCalledOnce();
     }
+    await vi.waitFor(async () => {
+      const rows = await sql`SELECT user_id, reason, action FROM audit_entries WHERE entry_type = 'refused'`;
+      expect(rows).toHaveLength(level === "view" ? 19 : 14);
+      for (const row of rows) {
+        expect(row.user_id).toBe(member!.id);
+        const expected = row.action === "mcp.get_page" ? "restricted_mcp_tool"
+          : row.action === "mcp.send_message_to_session" ? "SESSION_ACCESS_DENIED" : "FOLDER_ACCESS_DENIED";
+        expect(row.reason).toBe(expected);
+      }
+    }, { timeout: 3000 });
+    await audit.close();
   } finally { await db.cleanup(); }
 }, 60000);

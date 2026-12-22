@@ -5,7 +5,7 @@ import postgres from "postgres";
 import { startPostgresTestContainer } from
   "../../../packages/db-schema/scripts/postgres-test-container.mjs";
 import type { LivePostgresSql } from "../../src/runtime/live_db_sql.js";
-import { installCurrentObjects, installCurrentSchema, readCurrentSchemaSql } from "../helpers/schema_test_setup.js";
+import { installCurrentAuditSchema, installCurrentObjects, installCurrentSchema, readCurrentSchemaSql } from "../helpers/schema_test_setup.js";
 
 export interface PagePostgresHarness {
   databaseUrl: string;
@@ -617,6 +617,7 @@ CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHE
   `);
   for (const file of ["006_card_links.sql", "007_verification_conditions.sql", "025_card_rule_links.sql"])
     await sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/" + file, import.meta.url), "utf8"));
+  await installCurrentAuditSchema(sql);
 }
 
 async function assertSafeExternalDatabase(url: string): Promise<void> {

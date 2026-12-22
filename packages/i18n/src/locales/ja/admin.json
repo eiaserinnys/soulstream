@@ -1,4 +1,20 @@
 {
+  "contradictions": {
+    "deny": "{{winner}}の{{winnerFolder}}の拒否は、{{role}}の{{folder}}の{{level}}より優先されます。",
+    "same-role-deny": "{{winner}}の{{winnerFolder}}の拒否は、{{role}}の{{folder}}の{{level}}より優先されます。",
+    "shadowed-none-root": "{{winner}}の{{winnerFolder}}の{{winningLevel}}は、{{role}}の{{folder}}の「なし」より優先されます。",
+    "confirmRoles": "このロールを保存すると権限の競合が発生します。そのまま保存しますか？",
+    "shadowed-none": "{{winner}}の{{winnerFolder}}の{{winningLevel}}は、{{role}}の{{folder}}の「なし」より優先されます。非表示にするには「拒否」を使用してください。",
+    "no-effect": "効果なし: {{winner}}の{{winnerFolder}}の{{winningLevel}}は、{{role}}の{{folder}}の{{level}}より優先されます。",
+    "duplicate-assignment": "{{role}}は直接とグループ経由の両方で割り当てられています。",
+    "root": "すべてのフォルダー",
+    "audit": "監査記録 {{id}}",
+    "change": "変更",
+    "confirm": "そのまま保存",
+    "error": "権限の競合を読み込めませんでした。",
+    "retry": "再試行",
+    "empty": "権限の競合はありません。"
+  },
   "stats": {
     "week": "週間",
     "month": "月間",

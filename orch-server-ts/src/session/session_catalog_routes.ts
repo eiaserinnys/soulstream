@@ -1,4 +1,5 @@
 import type { FolderPolicy } from "../board/folder_policy.js";
+import { requestBoardAuditActor, type BoardAuditActor } from "../audit/board_audit_actor.js";
 import { moveFolderPolicy } from "../board/board_access.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
@@ -61,12 +62,14 @@ export type SessionCatalogProvider = {
     folderId: string | null,
     callerInfo?: SessionCatalogCallerInfo,
     policy?: FolderPolicy,
+    actor?: BoardAuditActor,
   ) => Promise<void | MoveSessionsResult>;
   updateSessionCatalog: (
     sessionId: string,
     update: SessionCatalogUpdateInput,
     callerInfo?: SessionCatalogCallerInfo,
     policy?: FolderPolicy,
+    actor?: BoardAuditActor,
   ) => Promise<void | MoveSessionsResult>;
   getSessionDeleteTarget: (
     sessionId: string,
@@ -74,6 +77,7 @@ export type SessionCatalogProvider = {
   deleteSession: (
     sessionId: string,
     callerInfo?: SessionCatalogCallerInfo,
+    actor?: BoardAuditActor,
   ) => Promise<SessionDeleteOutcome>;
   getSessionCards: (
     sessionId: string,
@@ -86,6 +90,7 @@ export type SessionCatalogProvider = {
 };
 
 export type SessionCatalogRouteOptions = {
+  resolveUser?: Parameters<typeof requestBoardAuditActor>[1];
   provider: SessionCatalogProvider;
   accessProvider?: SessionResourceAccessProvider;
 };
@@ -180,11 +185,13 @@ export function registerSessionCatalogRoutes(
             callerInfo.value,
           );
         }
+        const actor = hasOwn(update.value, "folderId") ? await requestBoardAuditActor(request, options.resolveUser) : undefined;
         await options.provider.updateSessionCatalog(
           sessionParams(request).session_id,
           update.value,
           callerInfo.value,
           hasOwn(update.value, "folderId") ? await movePolicy(options, request, callerInfo.value) : undefined,
+          ...(actor ? [actor] as const : []),
         );
       } catch (error) {
         return sendProviderError(reply, error);
@@ -210,9 +217,11 @@ export function registerSessionCatalogRoutes(
           sessionParams(request).session_id,
           callerInfo.value,
         );
+        const actor = await requestBoardAuditActor(request, options.resolveUser);
         outcome = await options.provider.deleteSession(
           sessionParams(request).session_id,
           callerInfo.value,
+          ...(actor ? [actor] as const : []),
         );
       } catch (error) {
         return sendProviderError(reply, error);
@@ -325,11 +334,13 @@ async function batchMoveFolder(
     for (const sessionId of sessionIds.value) {
       await requireSessionAccess(options, request, sessionId, callerInfo.value);
     }
+    const actor = await requestBoardAuditActor(request, options.resolveUser);
     const result = await options.provider.moveSessionsToFolder(
       sessionIds.value,
       folderId.value ?? null,
       callerInfo.value,
       await movePolicy(options, request, callerInfo.value),
+      ...(actor ? [actor] as const : []),
     );
     return reply.send({
       success: true,

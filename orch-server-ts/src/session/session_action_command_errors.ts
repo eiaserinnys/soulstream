@@ -34,6 +34,7 @@ export async function sendActionCommand<
   options: SessionActionCommandDispatchOptions,
   payload: TPayload,
   ackErrorMapper: (reply: FastifyReply, response: NodeCommandResponse) => FastifyReply,
+  onTimeout?: () => void,
 ): Promise<FastifyReply | NodeCommandResponse> {
   try {
     return mapActionCommandResponse(
@@ -42,6 +43,7 @@ export async function sendActionCommand<
       ackErrorMapper,
     );
   } catch (error) {
+    if (error instanceof PendingNodeCommandTimeoutError) onTimeout?.();
     return sendMappedActionError(reply, error, ackErrorMapper);
   }
 }

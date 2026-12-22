@@ -3,6 +3,7 @@ import { SessionResourceAccessError } from "../session/session_resource_access.j
 import type { McpToolName } from "@soulstream/mcp-contract";
 import { folderPolicy } from "../board/board_access.js";
 import type { McpCallContext, McpHostOptions } from "./types.js";
+import { auditMcp } from "../audit/mcp_audit.js";
 
 function deny(): never {
   throw new SessionResourceAccessError("FOLDER_ACCESS_DENIED", "Folder access denied", 403);
@@ -23,7 +24,11 @@ export async function ownerScope(options: McpHostOptions, context: McpCallContex
   const cogito = options.sessions?.cogito;
   return {
     ...options,
-    cards: { ...options.cards, resolveAccess },
+    cards: {
+      ...options.cards, resolveAccess,
+      auditRefusal: (operation: import("../cards/card_operations.js").CardOperation, itemId: string | undefined, reason: string) =>
+        auditMcp(options, context, "recordRefusal", { action: `mcp.${operation}`, itemKind: "card", itemId, reason }),
+    },
     ...(options.sessions && { sessions: {
       ...options.sessions, resolveAccess,
       ...(cogito && { cogito: { ...cogito, accessProvider: {
@@ -45,6 +50,23 @@ export const localWorkerTools = [
 ] as const;
 type LocalWorkerTool = (typeof localWorkerTools)[number];
 export async function authorizeTool(
+  options: McpHostOptions,
+  name: McpToolName | LocalWorkerTool,
+  args: Record<string, unknown>,
+  context: McpCallContext,
+) {
+  try {
+    return await checkTool(options, name, args, context);
+  } catch (error) {
+    if (error instanceof SessionResourceAccessError && error.statusCode === 403) {
+      auditMcp(options, context, "recordRefusal", { action: `mcp.${name}`, reason: error.code });
+      Object.assign(error, { auditRecorded: true });
+    }
+    throw error;
+  }
+}
+
+async function checkTool(
   options: McpHostOptions,
   name: McpToolName | LocalWorkerTool,
   args: Record<string, unknown>,

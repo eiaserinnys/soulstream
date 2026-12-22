@@ -8,6 +8,8 @@ import {
   SessionRouteSessionOwnerMissingError,
 } from "./session_command_router.js";
 import type { SessionCommandRouteOptions } from "./session_command_routes.js";
+import type { BoardAuditActor } from "../audit/board_audit_actor.js";
+import { registerSessionDeleteActor } from "./session_delete_audit_context.js";
 
 /**
  * 세션 삭제 판정 (card #1261 B).
@@ -28,7 +30,7 @@ export type SessionDeleteTarget = {
 export type SessionDeleteTransport = {
   isNodeConnected(nodeId: string): boolean;
   sendDeleteCommand(
-    payload: { type: "delete_session"; agentSessionId: string },
+    payload: { type: "delete_session"; agentSessionId: string; auditContextId?: string },
     options: { timeoutMs: number },
   ): Promise<Record<string, unknown>>;
 };
@@ -46,6 +48,7 @@ export class SessionDeleteError extends Error {
 }
 
 export type DeleteSessionWithNodeParams = {
+  auditActor?: BoardAuditActor;
   sessionId: string;
   target: SessionDeleteTarget | null;
   transport: SessionDeleteTransport;
@@ -69,9 +72,10 @@ export async function deleteSessionWithNode(
 
   const timeoutMs = params.timeoutMs ?? DEFAULT_NODE_COMMAND_TIMEOUT_MS;
   if (target.nodeId && transport.isNodeConnected(target.nodeId)) {
+    const auditContextId = params.auditActor && registerSessionDeleteActor(sessionId, params.auditActor);
     try {
       const response = await transport.sendDeleteCommand(
-        { type: "delete_session", agentSessionId: sessionId },
+        { type: "delete_session", agentSessionId: sessionId, ...(auditContextId ? { auditContextId } : {}) },
         { timeoutMs },
       );
       if (response.status === "error") {

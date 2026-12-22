@@ -15,7 +15,7 @@ import { parseObjectBody } from "../http/route_validation.js";
 import { EmailInUseError, EmailUnverifiedError, UserNotFoundError, type createUserEmailRepository } from "./user_email_repository.js";
 
 export type OidcRouteOptions = {
-  audit?: ReturnType<typeof createAuthAudit>;
+  audit?: Pick<ReturnType<typeof createAuthAudit>, "success" | "refusal" | "close">;
   invitations?: Invitations | undefined;
   syncGroups?: (email:string,kind:"oidc",issuer:string,groups:string[])=>Promise<void>;
   canChangeProvider?: (actorEmail: string, providerId: string) => Promise<boolean>;

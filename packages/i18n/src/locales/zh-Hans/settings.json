@@ -26,6 +26,7 @@
   "tabs": {
     "my_activity": {"label":"我的活动","description":"查看您和您的代理的操作。"},
     "audit_log": {"label":"审计日志","description":"搜索并导出审计记录。"},
+    "contradictions": {"label":"权限冲突","description":"查看存在冲突的文件夹权限和角色分配。"},
     "login": { "label": "登录", "description": "管理登录提供商。" },
     "appearance": {
       "label": "外观与阅读",

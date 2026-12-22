@@ -45,7 +45,8 @@ import {
   logMissingSessionProfile,
   type SessionProfileLookupOptions,
 } from "./session_profile_tools.js";
-import type { McpToolAccess } from "./tool_access.js";
+import { isToolAllowed, type McpToolAccess } from "./tool_access.js";
+import { reportWorkerRefusal } from "./worker_scope.js";
 import { McpRequestDrain, type McpDrainResult } from "./shutdown_drain.js";
 import type { McpPrincipal } from "../security/session_isolation_contract.js";
 
@@ -60,9 +61,21 @@ export interface McpRouteConfig {
 type AuthenticatedResolution = Extract<McpPrincipalResolution, { ok: true }>;
 
 interface SessionEntry {
+  access?: McpToolAccess;
   explicitTools?: readonly string[];
   transport: StreamableHTTPServerTransport;
   principal: McpPrincipal;
+}
+
+function auditDisabledToolCalls(runtime: McpRuntime, access: McpToolAccess | undefined, body: unknown): void {
+  const caller = access?.principal.sessionId;
+  if (!caller || !access) return;
+  for (const call of Array.isArray(body) ? body : [body]) {
+    if (!call || call.method !== "tools/call" || typeof call.params?.name !== "string") continue;
+    const name = call.params.name;
+    if (!isToolAllowed(access, name)) reportWorkerRefusal(runtime, caller, name,
+      access.disallowedTools?.has(name) ? "session_profile" : "isolation_policy");
+  }
 }
 
 interface StatelessEntry {
@@ -248,9 +261,11 @@ async function dispatchStatelessPost(
       });
       // tools/call은 프로필 조회를 처리기 직전까지 미룬다. 조회 실패가 이 요청의
       // 도구 실행만 닫고, 같은 요청의 다른 처리(초기화·목록)는 막지 않게 한다.
-      const server = buildMcpServer(runtime, await toolAccess(runtime, resolution, profileLookup, {
+      const access = await toolAccess(runtime, resolution, profileLookup, {
         deferProfileToCall: isToolsCallRequest(req.body),
-      }));
+      });
+      const server = buildMcpServer(runtime, access);
+      auditDisabledToolCalls(runtime, access, req.body);
       const entry: StatelessEntry = { transport, server };
       active.add(entry);
       let closed = false;
@@ -314,6 +329,7 @@ async function dispatchPost(
     await withMcpRequestContext(
       requestContext(resolution.principal, req),
       async () => {
+        auditDisabledToolCalls(runtime, entry.access, body);
         await entry.transport.handleRequest(req.raw, reply.raw, body);
       },
     );
@@ -322,10 +338,11 @@ async function dispatchPost(
 
   if (!sessionId && isInitializeRequest(body)) {
     let explicitTools: readonly string[] | undefined;
+    let access: McpToolAccess | undefined;
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
       onsessioninitialized: (newId: string) => {
-        sessions.set(newId, { transport, principal: resolution.principal, explicitTools });
+        sessions.set(newId, { transport, principal: resolution.principal, explicitTools, access });
       },
     });
     transport.onclose = () => {
@@ -337,7 +354,7 @@ async function dispatchPost(
     await withMcpRequestContext(
       requestContext(resolution.principal, req),
       async () => {
-        const access = await toolAccess(runtime, resolution, profileLookup);
+        access = await toolAccess(runtime, resolution, profileLookup);
         explicitTools = access?.explicitTools;
         const server = buildMcpServer(runtime, access);
         await server.connect(transport);

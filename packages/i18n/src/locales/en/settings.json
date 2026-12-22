@@ -26,6 +26,7 @@
   "tabs": {
     "my_activity": {"label":"My activity","description":"View your actions and those of your agents."},
     "audit_log": {"label":"Audit log","description":"Search and export audit entries."},
+    "contradictions": {"label":"Contradictions","description":"Review conflicting folder permissions and role assignments."},
     "login": { "label": "Login", "description": "Manage sign-in providers." },
     "appearance": {
       "label": "Appearance",
