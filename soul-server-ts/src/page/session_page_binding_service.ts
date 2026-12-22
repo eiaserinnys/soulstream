@@ -1,7 +1,7 @@
 import type { Logger } from "pino";
 import { projectSessionBindingWarnings } from "@soulstream/page-model";
 
-import type { FlatFolderContentHostClient } from "../catalog/flat_folder_content_host_client.js";
+import type { FolderHostClient } from "../folder/folder_host_client.js";
 import type { SessionDB } from "../db/session_db.js";
 import { defaultFolderIdForSessionType } from "../system_folders.js";
 import {
@@ -239,7 +239,7 @@ export class SessionPageBindingService implements TaskCreationHook {
 export class SessionLegacyProjection implements LegacyProjectionPort {
   constructor(
     private readonly db: SessionDB,
-    private readonly folderContentHost: Pick<FlatFolderContentHostClient, "assignSessionToFolder">,
+    private readonly folderHost: Pick<FolderHostClient, "assignSessionToFolder">,
   ) {}
 
   async project(binding: SessionPageBindingRow): Promise<void> {
@@ -247,12 +247,12 @@ export class SessionLegacyProjection implements LegacyProjectionPort {
       if (!await this.db.getFolderById(binding.legacy_folder_id)) {
         throw new ManualRepairError(`stale legacy folder: ${binding.legacy_folder_id}`);
       }
-      await this.folderContentHost.assignSessionToFolder(binding.session_id, binding.legacy_folder_id);
+      await this.folderHost.assignSessionToFolder(binding.session_id, binding.legacy_folder_id);
       return;
     }
     const folderId = defaultFolderIdForSessionType(binding.session_type);
     if (await this.db.getFolderById(folderId)) {
-      await this.folderContentHost.assignSessionToFolder(binding.session_id, folderId);
+      await this.folderHost.assignSessionToFolder(binding.session_id, folderId);
     }
   }
 }
