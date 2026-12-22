@@ -39,20 +39,23 @@ export function registerClientRoutes(app: FastifyInstance, clients: ReturnType<t
     return reply.header("Cache-Control", "no-store").code(201).send(await clients.create(input.data, actor));
   });
   app.patch<Params>(base + "/:id", async (request, reply) => {
-    if (!await requireAdmin(request, reply, admin)) return reply;
+    const actor = await requireAdmin(request, reply, admin);
+    if (!actor) return reply;
     const input = patch.safeParse(request.body);
     if (!input.success || !z.uuid().safeParse(request.params.id).success) return reply.code(400).send();
-    return await clients.update(request.params.id, input.data) ?? reply.code(404).send();
+    return await clients.update(request.params.id, input.data, actor) ?? reply.code(404).send();
   });
   app.post<Params>(base + "/:id/rotate-secret", async (request, reply) => {
-    if (!await requireAdmin(request, reply, admin)) return reply;
+    const actor = await requireAdmin(request, reply, admin);
+    if (!actor) return reply;
     if (!z.uuid().safeParse(request.params.id).success) return reply.code(400).send();
     reply.header("Cache-Control", "no-store");
-    return await clients.rotate(request.params.id) ?? reply.code(404).send();
+    return await clients.rotate(request.params.id, actor) ?? reply.code(404).send();
   });
   app.delete<Params>(base + "/:id", async (request, reply) => {
-    if (!await requireAdmin(request, reply, admin)) return reply;
+    const actor = await requireAdmin(request, reply, admin);
+    if (!actor) return reply;
     if (!z.uuid().safeParse(request.params.id).success) return reply.code(400).send();
-    return reply.code(await clients.remove(request.params.id) ? 204 : 404).send();
+    return reply.code(await clients.remove(request.params.id, actor) ? 204 : 404).send();
   });
 }

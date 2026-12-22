@@ -1,3 +1,4 @@
+import { recordChange } from "../audit/audit_writer.js";
 import { invitationHash, type Invitations } from "./invitations.js";
 import { Client } from "ldapts";
 import { z } from "zod";
@@ -109,20 +110,24 @@ export function createDirectory(
     const sql = await resolver.resolveSql();
     if (!sql.begin) throw Error("Transactions required");
     await sql.begin(async (tx) => {
-      const [user] = await tx`SELECT id FROM users WHERE email=${email} AND disabled=false FOR UPDATE`;
-      if (!user) throw Error("Inactive account");
-      await tx`DELETE FROM directory_matches d USING directory_group_mappings m
-        WHERE d.mapping_id=m.id AND d.user_id=${user.id} AND m.source_kind=${kind} AND m.issuer=${issuer}`;
-      await tx`INSERT INTO directory_matches(user_id,mapping_id)
-        SELECT ${user.id},id FROM directory_group_mappings WHERE source_kind=${kind} AND issuer=${issuer}
-        AND external_group IN (SELECT jsonb_array_elements_text(${tx.json(groups)}::jsonb))`;
-      await tx`DELETE FROM group_members g WHERE user_id=${user.id} AND source='directory'
-        AND NOT EXISTS (SELECT FROM directory_matches d JOIN directory_group_mappings m ON m.id=d.mapping_id
-          WHERE d.user_id=g.user_id AND m.group_id=g.group_id)`;
-      await tx`INSERT INTO group_members(user_id,group_id,source)
-        SELECT d.user_id,m.group_id,'directory' FROM directory_matches d JOIN directory_group_mappings m ON m.id=d.mapping_id
-        WHERE d.user_id=${user.id} ON CONFLICT DO NOTHING`;
+      await syncInTransaction(tx, email, kind, issuer, groups);
     });
+  }
+  async function syncInTransaction(tx: import("../runtime/live_db_sql.js").LivePostgresSql, email: string, kind: "ldap" | "oidc", issuer: string, groups: string[]) {
+    const [user] = await tx`SELECT id FROM users WHERE email=${email} AND disabled=false FOR UPDATE`;
+    if (!user) throw Error("Inactive account");
+    await tx`DELETE FROM directory_matches d USING directory_group_mappings m
+      WHERE d.mapping_id=m.id AND d.user_id=${user.id} AND m.source_kind=${kind} AND m.issuer=${issuer}`;
+    await tx`INSERT INTO directory_matches(user_id,mapping_id)
+      SELECT ${user.id},id FROM directory_group_mappings WHERE source_kind=${kind} AND issuer=${issuer}
+      AND external_group IN (SELECT jsonb_array_elements_text(${tx.json(groups)}::jsonb))`;
+    await tx`DELETE FROM group_members g WHERE user_id=${user.id} AND source='directory'
+      AND NOT EXISTS (SELECT FROM directory_matches d JOIN directory_group_mappings m ON m.id=d.mapping_id
+        WHERE d.user_id=g.user_id AND m.group_id=g.group_id)`;
+    await tx`INSERT INTO group_members(user_id,group_id,source)
+      SELECT d.user_id,m.group_id,'directory' FROM directory_matches d JOIN directory_group_mappings m ON m.id=d.mapping_id
+      WHERE d.user_id=${user.id} ON CONFLICT DO NOTHING`;
+    await recordChange(tx, { action: "directory.group_mapping.apply", channel: "web", userId: String(user.id) });
   }
   return {
     config,
@@ -153,14 +158,18 @@ export function createDirectory(
       if (!found) return null;
       if (invitation !== undefined) return await invitations?.accept(invitationHash(invitation), "ldap", c.url, found.subject, found.email, true) ?? null;
       const sql = await resolver.resolveSql();
-      const [account] =
-        await sql`INSERT INTO user_identities(user_id,provider,issuer,subject,email_at_link,last_login_at)
-        SELECT id,'ldap',${c.url},${found.subject},email,NOW() FROM users WHERE email=${found.email} AND disabled=false
-        ON CONFLICT(provider,issuer,subject) DO UPDATE SET last_login_at=NOW()
-        WHERE user_identities.user_id=excluded.user_id RETURNING user_id`;
-      if (!account) return null;
-      await sync(found.email, "ldap", c.url, found.groups);
-      return found.email;
+      if (!sql.begin) throw Error("Transactions required");
+      return sql.begin(async tx => {
+        const [account] =
+          await tx`INSERT INTO user_identities(user_id,provider,issuer,subject,email_at_link,last_login_at)
+          SELECT id,'ldap',${c.url},${found.subject},email,NOW() FROM users WHERE email=${found.email} AND disabled=false
+          ON CONFLICT(provider,issuer,subject) DO UPDATE SET last_login_at=NOW()
+          WHERE user_identities.user_id=excluded.user_id RETURNING user_id`;
+        if (!account) return null;
+        await syncInTransaction(tx, found.email, "ldap", c.url, found.groups);
+        await recordChange(tx, { action: "auth.sign_in.ldap", channel: "web", userId: String(account.user_id) }, "sign_in");
+        return found.email;
+      });
     },
   };
 }

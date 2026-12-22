@@ -1,3 +1,5 @@
+import { createAuthAudit } from "../audit/auth_audit.js";
+import { createAuditRetention } from "../audit/audit_retention.js";
 import { createOidcClientRepository } from "../auth/oidc_client_repository.js";
 import { invitations } from "../auth/invitations.js";
 import { installAccess } from "../auth/install_access.js";
@@ -217,6 +219,7 @@ export type LiveSessionStatisticsProvider = SessionStatisticsRouteOptions & {
 };
 
 export type CreateLiveOrchestratorProviderBundleOptions = {
+  notifyAuditFailure?: (email: string) => Promise<boolean>;
   readonly dependencies: LiveProviderDependencies;
   readonly runtimeServices: OrchestratorRuntimeServices;
   /** Opened once by the entrypoint and shared by presets, pricing and labels. */
@@ -593,21 +596,24 @@ export function createLiveOrchestratorProviderBundle(
     modelCatalog: options.modelCatalog,
     adminUsersRoutes: {
       invitations: invites,
-      provider: createLiveAdminUsersRouteProvider({
-        async checkEnable(email) {
-          await access?.checkEnable(email, await legacy());
-        },
-        repository: dbCatalogRepository.adminUsersRepository,
-        currentEmail: authenticatedUserResolvers.resolveEmail,
-        isAdminEmail: dashboardAccessProvider.isAdminEmail,
-        listFolders: dbCatalogRepository.folderRouteProvider.listFolders,
-        broadcastAccessChange: async () => {
-          await Promise.all([broadcastCatalogSnapshot(
-            dbCatalogRepository.folderRouteProvider,
-            options.runtimeServices.sessionBroadcaster,
-          ), options.dependencies.syncActiveBoards?.()]);
-        },
-      }),
+      provider: {
+        ...(dbSqlResolver ? { auditRetention: createAuditRetention(dbSqlResolver) } : {}),
+        ...createLiveAdminUsersRouteProvider({
+          async checkEnable(email) {
+            await access?.checkEnable(email, await legacy());
+          },
+          repository: dbCatalogRepository.adminUsersRepository,
+          currentEmail: authenticatedUserResolvers.resolveEmail,
+          isAdminEmail: dashboardAccessProvider.isAdminEmail,
+          listFolders: dbCatalogRepository.folderRouteProvider.listFolders,
+          broadcastAccessChange: async () => {
+            await Promise.all([broadcastCatalogSnapshot(
+              dbCatalogRepository.folderRouteProvider,
+              options.runtimeServices.sessionBroadcaster,
+            ), options.dependencies.syncActiveBoards?.()]);
+          },
+        }),
+      },
     },
     atomRoutes: {
       configProvider: configProviders.atomRoutes.configProvider,
@@ -626,6 +632,12 @@ export function createLiveOrchestratorProviderBundle(
     ...(agentAttachmentRoutes === undefined ? {} : { agentAttachmentRoutes }),
     ...(workerAttachmentRoutes === undefined ? {} : { workerAttachmentRoutes }),
     authRoutes: {
+      ...(dbSqlResolver ? { audit: createAuthAudit(dbSqlResolver, async () => {
+        if (!options.notifyAuditFailure) return;
+        const sql = await dbSqlResolver.resolveSql();
+        const admins = await sql`SELECT email FROM users WHERE is_admin AND NOT disabled`;
+        await Promise.all(admins.map(admin => options.notifyAuditFailure!(String(admin.email))));
+      }) } : {}),
       ...(passwordSettings ? { passwordSettings: {
         ...passwordSettings,
         legacy,

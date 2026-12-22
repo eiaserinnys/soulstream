@@ -160,6 +160,10 @@ it("changes direct and group permissions on the next request, including hidden s
         name,
         entries: [{ folderId: "a", level }],
       });
+      if (level === "view") {
+        expect(await sql`SELECT action, result, item_id, user_id FROM audit_entries WHERE action = 'role.edit'`)
+          .toEqual([expect.objectContaining({ action: "role.edit", result: "allowed", item_id: roleId, user_id: expect.any(String) })]);
+      }
       if (level === "view")
         await expect(control("own", "message")).rejects.toMatchObject({
           statusCode: 403,

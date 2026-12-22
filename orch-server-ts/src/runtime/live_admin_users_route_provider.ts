@@ -1,3 +1,4 @@
+import { recordChange } from "../audit/audit_writer.js";
 import { readFolderPolicy } from "../board/folder_policy.js";
 import {
   AdminUsersRouteError,
@@ -123,11 +124,11 @@ export function createLiveAdminUsersRouteProvider(
     isAdminEmail: options.isAdminEmail,
     listUsers: options.repository.listUsers,
     listFolders: options.listFolders,
-    async updateUser(email, update) {
+    async updateUser(email, update, actor) {
       if (update.disabled === false && (await options.repository.findUserByEmail(email))?.disabled) {
         await options.checkEnable?.(normalizeEmailOrEmpty(email));
       }
-      return options.repository.updateUser(email, update);
+      return options.repository.updateUser(email, update, actor);
     },
     deleteUser: options.repository.deleteUser,
     canRemoveAdmin: options.repository.canRemoveAdmin,
@@ -163,11 +164,11 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
         await revokeAccount(tx, id);
       });
     },
-    async updateUser(email, update) {
+    async updateUser(email, update, actor) {
       const sql = await options.sqlResolver.resolveSql() as unknown as SqlClient;
       return sql.begin(async tx => {
         const [previous] = await tx`
-          SELECT id, is_admin FROM users WHERE email = ${normalizeEmailOrEmpty(email)} FOR UPDATE
+          SELECT id, is_admin, disabled FROM users WHERE email = ${normalizeEmailOrEmpty(email)} FOR UPDATE
         `;
         if (!previous) throw userNotFoundError();
         const [row] = await tx`
@@ -189,6 +190,16 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
               AND payload->>'accountId' = ${String(row.id)}
               AND payload->>'clientId' IN (SELECT client_id FROM oidc_clients)
           `;
+        }
+        if (previous.disabled !== row.disabled || previous.is_admin !== row.is_admin) {
+          const [admin] = actor ? await tx`SELECT id FROM users WHERE email = ${actor}` : [];
+          const event = { channel: "web" as const, userId: admin ? String(admin.id) : undefined, subjectUserId: String(row.id) };
+          if (previous.disabled !== row.disabled) {
+            await recordChange(tx, { ...event, action: row.disabled ? "user.disable" : "user.enable" });
+          }
+          if (previous.is_admin !== row.is_admin) {
+            await recordChange(tx, { ...event, action: "role.assign" });
+          }
         }
         return { ...adminUserFromRow(row), slackId: anyStringOrNull(row.slack_id), disabled: row.disabled === true };
       });

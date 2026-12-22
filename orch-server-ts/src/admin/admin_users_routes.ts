@@ -52,11 +52,12 @@ export type AdminUsersRouteProvider = {
   updateUser: (
     email: string,
     update: AdminUserUpdateInput,
+    actor?: string,
   ) => Promise<AdminDashboardUser>;
   deleteUser: (email: string) => Promise<void>;
   canRemoveAdmin: (email: string) => Promise<boolean> | boolean;
   broadcastAccessChange: () => Promise<void> | void;
-} & Pick<AdminSettingsProvider, "getSessionReviewPolicy" | "updateSessionReviewPolicy">;
+} & Pick<AdminSettingsProvider, "getSessionReviewPolicy" | "updateSessionReviewPolicy" | "auditRetention">;
 
 export type AdminUsersRouteOptions = {
   invitations?: import("../auth/invitations.js").Invitations | undefined;
@@ -128,9 +129,10 @@ export function registerAdminUsersRoutes(
       } catch (error) { return sendProviderError(reply, error, 409); }
     });
     app.delete<{ Params: { id: string } }>("/api/admin/invitations/:id", async (request, reply) => {
-      if (await requireAdmin(request, reply, options.provider) === undefined) return reply;
+      const actor = await requireAdmin(request, reply, options.provider);
+      if (actor === undefined) return reply;
       try {
-        await invites.revoke(request.params.id);
+        await invites.revoke(request.params.id, actor);
         return reply.send({ ok: true });
       } catch (error) { return sendProviderError(reply, error, 409); }
     });
@@ -167,7 +169,7 @@ export function registerAdminUsersRoutes(
       }
 
       try {
-        const user = await options.provider.updateUser(targetEmail.value, update.value);
+        const user = await options.provider.updateUser(targetEmail.value, update.value, adminEmail);
         await options.provider.broadcastAccessChange();
         return reply.send({ user });
       } catch (error) {

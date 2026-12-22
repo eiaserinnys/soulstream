@@ -1,3 +1,4 @@
+import type { createAuthAudit } from "../audit/auth_audit.js";
 import { parseSlackId } from "./slack_id.js";
 import { registerClientRoutes } from "./oidc_client_routes.js";
 import { invitationHash, type Invitations } from "./invitations.js";
@@ -14,6 +15,7 @@ import { parseObjectBody } from "../http/route_validation.js";
 import { EmailInUseError, EmailUnverifiedError, UserNotFoundError, type createUserEmailRepository } from "./user_email_repository.js";
 
 export type OidcRouteOptions = {
+  audit?: ReturnType<typeof createAuthAudit>;
   invitations?: Invitations | undefined;
   syncGroups?: (email:string,kind:"oidc",issuer:string,groups:string[])=>Promise<void>;
   canChangeProvider?: (actorEmail: string, providerId: string) => Promise<boolean>;
@@ -257,7 +259,10 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
       const email = invitation
         ? hash && await options.invitations?.accept(hash, "oidc", provider.issuer, claims.subject, claims.email, claims.emailVerified)
         : await options.identities.login(provider.issuer, claims.subject, claims.email, claims.emailVerified);
-      if (!email) return reply.redirect(invitation ? await invitationErrorUrl(request, provider.id) : "/?error=no_user");
+      if (!email) {
+        options.audit?.refusal("auth.sign_in.oidc", claims.email ?? claims.subject);
+        return reply.redirect(invitation ? await invitationErrorUrl(request, provider.id) : "/?error=no_user");
+      }
       if (!invitation) await options.syncGroups?.(email,"oidc",provider.issuer,claims.groups);
       const token = await options.jwt.issueToken({ email, name: claims.name ?? "" });
       const nativeChallenge = cookies[nativeChallengeCookie];
