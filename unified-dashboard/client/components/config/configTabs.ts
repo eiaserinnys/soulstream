@@ -79,6 +79,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "session_review", label: "settings.tabs.session_review.label", description: "settings.tabs.session_review.description", group: "records", adminOnly: true, icon: ShieldCheck },
   { id: "contradictions", label: "settings.tabs.contradictions.label", description: "settings.tabs.contradictions.description", group: "records", adminOnly: true, icon: CircleAlert },
   { id: "users", label: "settings.tabs.users.label", description: "settings.tabs.users.description", group: "records", adminOnly: true, icon: Users },
+  { id: "access_explain", label: "settings.tabs.access_explain.label", description: "settings.tabs.access_explain.description", group: "records", adminOnly: true, icon: ShieldCheck },
   { id: "file_storage", label: "settings.tabs.file_storage.label", description: "settings.tabs.file_storage.description", group: "records", adminOnly: true, icon: HardDrive },
 ];
 

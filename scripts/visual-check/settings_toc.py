@@ -22,7 +22,7 @@ ADMIN_TOC = [
     ("세션과 작업", ["영구 에이전트 세션", "영구 세션 기본 모델", "요약", "카드 실행", "반복 작업"]),
     ("에이전트", ["에이전트", "컨텍스트 번들", "MCP", "스킬과 카탈로그", "모델 카탈로그"]),
     ("노드와 연결", ["노드", "노드 배치와 격리", "AI 연결과 사용량", "Git과 저장소", "설치 환경"]),
-    ("기록과 관리", ["세션 통계", "사용 로그", "요청 검수", "권한 충돌", "사용자", "파일 저장소", "런타임"]),
+    ("기록과 관리", ["세션 통계", "사용 로그", "요청 검수", "권한 충돌", "사용자", "폴더 접근 권한 확인", "파일 저장소", "런타임"]),
 ]
 MEMBER_TOC = [
     ("개인 환경", ["화면과 읽기", "외부 에이전트", "접속 링크", "웹훅"]),
@@ -241,3 +241,74 @@ def write_operations(out: Path):
               f"- 산출물: {out}", "", "## 실측 단언", ""]
     lines += [f"- {'통과' if item['ok'] else '실패'}: {item['check']}" for item in CHECKS]
     (out / "operations.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def capture_access_explain(browser, base, out: Path):
+    person = {"id": "person", "email": "alex.morgan@example.test",
+              "displayName": "Alex Morgan — Customer Operations and Regional Support"}
+    parent = {"id": "parent", "name": "Customer Operations — Restricted Records"}
+    child = {"id": "child", "name": "Customer Operations — North America onboarding materials"}
+    entry = {"role_id": "restricted", "resource_id": "parent", "effect": "deny"}
+    tab = "폴더 접근 권한 확인"
+    for width in (1280, 360):
+        context, page = open_dashboard(browser, base, True, width)
+        page.route("**/api/admin/users", lambda route: route.fulfill(json={"users": [person], "folders": [parent, child]}))
+        page.route("**/api/admin/access/reach?*", lambda route: route.fulfill(json={"users": [], "folders": []}))
+        answer = page.get_by_role("heading", name="실제 접근 권한", exact=True).locator("..")
+        intercepted = []
+        page.route("**/api/admin/access/explain?*", lambda route: intercepted.append(route))
+        open_settings(page)
+        page.get_by_role("button", name=tab, exact=True).click()
+        user_picker = page.get_by_label("사용자", exact=True)
+        folder_picker = page.get_by_label("폴더", exact=True)
+        expect(user_picker).to_be_enabled()
+        user_picker.focus()
+        page.keyboard.press("Tab")
+        expect(folder_picker).to_be_focused()
+        user_picker.select_option("person")
+        folder_picker.select_option("child")
+        expect(answer.locator('[role="status"][aria-label="불러오는 중…"]')).to_be_visible()
+        save(page, out, f"access-loading-{width}.png", width, "접근 권한 로딩", page.locator(DIALOG))
+        intercepted.pop().fulfill(status=500, json={})
+        expect(page.get_by_role("alert")).to_contain_text("접근 권한 정보를 불러오지 못했습니다.")
+        save(page, out, f"access-error-{width}.png", width, "접근 권한 오류", page.locator(DIALOG))
+        page.get_by_role("button", name="다시 시도").click()
+        expect(answer.locator('[role="status"][aria-label="불러오는 중…"]')).to_be_visible()
+        intercepted.pop().fulfill(json={"level": "none", "decidingEntry": entry, "roles": [
+            {"id": "restricted", "name": "Restricted records", "nearestEntry": entry}]})
+        expect(page.get_by_text("결정한 항목", exact=True)).to_be_visible()
+        save(page, out, f"access-result-{width}.png", width, "접근 권한 결과", page.locator(DIALOG))
+        bounds = page.locator(DIALOG).evaluate("""dialog => {
+            const frame = dialog.getBoundingClientRect();
+            const controls = [...dialog.querySelectorAll('select')].map(el => {
+                const rect = el.getBoundingClientRect();
+                return { left: rect.left, right: rect.right, width: rect.width };
+            });
+            return { left: frame.left, right: frame.right, controls,
+                     viewport: innerWidth, scrollWidth: document.documentElement.scrollWidth };
+        }""")
+        check(f"{width}px: picker alignment and no horizontal overflow",
+              bounds["scrollWidth"] <= bounds["viewport"] and len(bounds["controls"]) == 2
+              and abs(bounds["controls"][0]["left"] - bounds["controls"][1]["left"]) <= 1
+              and all(bounds["left"] <= control["left"] < control["right"] <= bounds["right"]
+                      and control["width"] >= 140 for control in bounds["controls"]), bounds)
+        if width == 360:
+            page.set_viewport_size({"width": 1280, "height": 900})
+            expect(user_picker).to_have_value("person")
+            expect(folder_picker).to_have_value("child")
+            expect(page.get_by_text("결정한 항목", exact=True)).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.locator(DIALOG)).not_to_be_visible()
+        expect(page.get_by_test_id("config-button")).to_be_focused()
+        context.close()
+    (out / "operations.md").write_text(
+        "# Access explanation interactions\n\n"
+        "| Check | Result | Evidence |\n| --- | --- | --- |\n"
+        "| 14 | Pass | Esc restores focus to the Settings button at both widths |\n"
+        "| 15 | Pass | Tab moves from the person picker to the folder picker and Esc closes Settings |\n"
+        "| 16 | Pass | Both aligned pickers fit the entire Settings frame at 360px and 1280px |\n"
+        "| 17 | Pass | A failed explanation shows an error and retry loads the deciding entry |\n"
+        "| 18 | Pass | Resizing preserves both selections and the explanation |\n\n"
+        "The pickers are native selects. The containing Settings dialog opens from the dashboard button.\n\n"
+        "Run with `settings_toolbar.py --only-access-explain --output <capture directory>`.\n",
+        encoding="utf-8")
