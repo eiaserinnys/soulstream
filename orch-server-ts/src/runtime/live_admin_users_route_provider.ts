@@ -1,4 +1,5 @@
 import { recordChange } from "../audit/audit_writer.js";
+import { replaceAssignments, saveWithContradictionCheck } from "../admin/role_routes.js";
 import { readFolderPolicy } from "../board/folder_policy.js";
 import {
   AdminUsersRouteError,
@@ -8,8 +9,9 @@ import {
 import type {
   DashboardUserRepository,
 } from "./live_dashboard_access_provider.js";
-import { postgresErrorCode, type LiveDbSqlResolver } from "./live_db_sql.js";
+import { postgresErrorCode, type LiveDbSqlResolver, type LivePostgresSql } from "./live_db_sql.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
+import type { TransactionSql } from "postgres";
 import {
   readSessionReviewPolicy,
   updateSessionReviewPolicy,
@@ -72,6 +74,7 @@ export function createLiveAdminUsersRepository(
       return rows.map(adminUserFromRow);
     },
     async updateUser(email, update) {
+      if (update.roleIds !== undefined) throw new AdminUsersRouteError("ROLE_EDITS_UNAVAILABLE", "Role edits are unavailable", 503);
       const existing = await findAdminUser(email);
       if (existing === null) throw userNotFoundError();
       const displayName = update.displayName === undefined
@@ -171,7 +174,8 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
     },
     async updateUser(email, update, actor) {
       const sql = await options.sqlResolver.resolveSql() as unknown as SqlClient;
-      return sql.begin(async tx => {
+      const roleIds = update.roleIds;
+      async function save(tx: TransactionSql, actorId?: string) {
         const [previous] = await tx`
           SELECT id, is_admin, disabled FROM users WHERE email = ${normalizeEmailOrEmpty(email)} FOR UPDATE
         `;
@@ -206,7 +210,21 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
             await recordChange(tx, { ...event, action: "role.assign" });
           }
         }
+        if (roleIds !== undefined) {
+          await replaceAssignments(tx as unknown as LivePostgresSql, "user", String(row.id), roleIds);
+          await recordChange(tx, {
+            action: "role.assign", channel: "web", userId: actorId, itemKind: "user", itemId: String(row.id),
+          });
+        }
         return { ...adminUserFromRow(row), slackId: anyStringOrNull(row.slack_id), disabled: row.disabled === true };
+      }
+      return sql.begin(async tx => {
+        if (roleIds === undefined) return save(tx);
+        const [admin] = actor ? await tx`SELECT id FROM users WHERE email = ${actor}` : [];
+        if (!admin) throw new Error("Audit actor is unavailable");
+        const actorId = String(admin.id);
+        return saveWithContradictionCheck(tx as unknown as LivePostgresSql, actorId, update.confirmContradictions,
+          () => save(tx, actorId));
       });
     },
     async canRemoveAdmin(email) {

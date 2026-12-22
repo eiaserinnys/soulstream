@@ -26,6 +26,7 @@
     "deny": "拒否"
   },
   "tabs": {
+    "contradictions": {"label":"権限の競合","description":"競合するフォルダー権限とロールの割り当てを確認します。"},
     "access_explain": {"label":"フォルダーへのアクセス理由","description":"ユーザーのフォルダーアクセス権を確認します。"},
     "login": { "label": "ログイン", "description": "ログインプロバイダーを管理します。" },
     "appearance": {

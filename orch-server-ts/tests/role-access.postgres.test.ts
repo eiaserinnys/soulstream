@@ -213,8 +213,24 @@ it("changes direct and group permissions on the next request, including hidden s
     });
     expect(await list()).toEqual(["a", "b", "c"]);
     await put("roles", {
-      id: denyId, name: "Hide B", entries: [{ folderId: "b", effect: "deny" }],
+      id: roleId, name, entries: [{ folderId: "a", level: "manage" }, { folderId: "c", level: "edit" }],
     });
+    const change = { id: denyId, name: "Hide B", entries: [{ folderId: "b", effect: "deny" }] };
+    const preview = await app.inject({ method: "POST", url: "/api/admin/roles", payload: change });
+    expect(preview.statusCode, preview.body).toBe(409);
+    expect(preview.json().contradictions).toMatchObject([{
+      kind: "deny", roleName: name, winnerRoleName: "Hide B", person: { email: member!.email },
+    }]);
+    expect(await sql`SELECT effect FROM role_entries WHERE role_id=${denyId}`).toEqual([]);
+    expect(await sql`SELECT id FROM audit_entries WHERE action='permissions.contradictions.confirm'`).toEqual([]);
+    expect(await list()).toEqual(["a", "b", "c"]);
+    await put("roles", { ...change, confirmContradictions: true });
+    const [audit] = await sql`SELECT reason FROM audit_entries WHERE action='permissions.contradictions.confirm'`;
+    expect(JSON.parse(audit!.reason)).toMatchObject(preview.json().contradictions);
+    const conflicts = (await app.inject({ url: "/api/admin/contradictions" })).json().contradictions;
+    expect(conflicts[0].auditLinks).toHaveLength(1);
+    expect((await app.inject({ url: conflicts[0].auditLinks[0] })).json().reason)
+      .toMatchObject(preview.json().contradictions);
     const catalog = (await app.inject({ url: "/api/admin/roles" })).json();
     expect(catalog.roles.find((r: { id: string }) => r.id === denyId).entries)
       .toEqual([{ folderId: "b", effect: "deny" }]);
@@ -230,10 +246,75 @@ it("changes direct and group permissions on the next request, including hidden s
     expect((await app.inject({ url: "/api/folders/c", headers })).statusCode).toBe(200);
 
     current = member!.email;
-    for (const path of ["roles", "groups", "role-assignments"])
+    for (const path of ["roles", "groups", "role-assignments", "contradictions", conflicts[0].auditLinks[0].replace("/api/admin/", "")])
       expect((await app.inject({ url: "/api/admin/" + path })).statusCode).toBe(
         403,
       );
+  } finally {
+    await app.close();
+    await cleanup();
+  }
+}, 60000);
+
+it("lists conflicts from manual and directory group membership for Admins only", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  const app = Fastify();
+  try {
+    const [admin, member, directoryMember] = await sql`
+      INSERT INTO users(email,is_admin) VALUES
+        ('admin@example.test',true),('member@example.test',false),('directory@example.test',false)
+      RETURNING id,email`;
+    const sqlResolver = resolverFor(sql as unknown as LivePostgresSql);
+    const repository = createIdentityAwareAdminUsersRepository({ sqlResolver });
+    let current = admin!.email;
+    registerAdminUsersRoutes(app, { provider: createLiveAdminUsersRouteProvider({
+      repository,
+      currentEmail: () => current,
+      isAdminEmail: email => email === admin!.email,
+      listFolders: async () => [],
+      broadcastAccessChange: () => {},
+    }) });
+
+    const [role] = await sql`INSERT INTO roles(name) VALUES ('Developers') RETURNING id`;
+    const [group] = await sql`INSERT INTO groups(name) VALUES ('Engineering') RETURNING id`;
+    await sql`INSERT INTO role_assignments (principal_kind, principal_id, role_id)
+      VALUES ('user', ${member!.id}, ${role!.id}),
+        ('user', ${directoryMember!.id}, ${role!.id}),
+        ('group', ${group!.id}, ${role!.id})`;
+    const payload = { id: group!.id, name: "Engineering", memberIds: [member!.id] };
+    const save = (confirmContradictions: boolean) => app.inject({
+      method: "POST", url: "/api/admin/groups", payload: { ...payload, confirmContradictions },
+    });
+    const preview = await save(false);
+    expect(preview.statusCode, preview.body).toBe(409);
+    expect((await save(true)).statusCode).toBe(200);
+    await sql`INSERT INTO group_members(user_id, group_id, source)
+      VALUES (${directoryMember!.id}, ${group!.id}, 'directory')`;
+
+    const list = () => app.inject({ url: "/api/admin/contradictions" });
+    const response = await list();
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json().contradictions).toMatchObject([
+      { kind: "duplicate-assignment", person: { email: directoryMember!.email }, auditLinks: [] },
+      { kind: "duplicate-assignment", person: { email: member!.email }, auditLinks: [expect.any(String)] },
+    ]);
+
+    const edit = (roleIds: string[], confirmContradictions = false) => app.inject({
+      method: "PATCH", url: "/api/admin/users/" + encodeURIComponent(member!.email),
+      payload: { displayName: roleIds.length ? "Updated" : "Before", roleIds, confirmContradictions },
+    });
+    expect((await edit([])).statusCode).toBe(200);
+    const warning = await edit([role!.id]);
+    expect(warning.statusCode, warning.body).toBe(409);
+    expect(warning.json().contradictions).toMatchObject([{ kind: "duplicate-assignment", roleId: role!.id }]);
+    expect((await repository.listUsers()).find(user => user.id === member!.id)?.displayName).toBe("Before");
+    expect((await list()).json().contradictions).toHaveLength(1);
+    expect((await edit([role!.id], true)).statusCode).toBe(200);
+    expect((await repository.listUsers()).find(user => user.id === member!.id)?.displayName).toBe("Updated");
+    expect((await list()).json().contradictions).toHaveLength(2);
+
+    current = member!.email;
+    expect((await list()).statusCode).toBe(403);
   } finally {
     await app.close();
     await cleanup();

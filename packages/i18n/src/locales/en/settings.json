@@ -26,6 +26,7 @@
     "deny": "Deny"
   },
   "tabs": {
+    "contradictions": {"label":"Contradictions","description":"Review conflicting folder permissions and role assignments."},
     "access_explain": {"label":"Why can they reach it","description":"Inspect a person's folder access."},
     "login": { "label": "Login", "description": "Manage sign-in providers." },
     "appearance": {

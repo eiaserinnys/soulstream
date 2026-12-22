@@ -26,6 +26,7 @@
     "deny": "拒绝"
   },
   "tabs": {
+    "contradictions": {"label":"权限冲突","description":"查看存在冲突的文件夹权限和角色分配。"},
     "access_explain": {"label":"为何可以访问","description":"查看用户的文件夹访问权限。"},
     "login": { "label": "登录", "description": "管理登录提供商。" },
     "appearance": {

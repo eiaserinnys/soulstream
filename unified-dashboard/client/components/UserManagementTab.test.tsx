@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { UserManagementTab } from "./UserManagementTab";
 import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
@@ -85,4 +85,33 @@ it("shows the Slack ID in the table and Admin editor", async () => {
     await act(async () => container.querySelector<HTMLButtonElement>('[title="Edit user"]')!.click());
     expect(Array.from(document.querySelectorAll<HTMLInputElement>('[role="dialog"] input'), input => input.value)).toContain("W123456");
   } finally { await act(async () => root.unmount()); container.remove(); }
+});
+
+it("refreshes the user list after a PATCH with no user in the response", async () => {
+  let saved = false;
+  const request = vi.fn<typeof fetch>(async (input, init) => {
+    if (init?.method === "PATCH") {
+      saved = true;
+      return new Response(null, { status: 204 });
+    }
+    if (String(input).endsWith("/invitations")) return Response.json({ invitations: [] });
+    return Response.json({
+      ...USERS,
+      users: [{ ...USERS.users[0], displayName: saved ? "Saved user" : "QA" }],
+    });
+  });
+  const { container, root } = createDomView();
+  try {
+    await act(async () => root.render(<UserManagementTab request={request} />));
+    await settle();
+    await act(async () => container.querySelector<HTMLButtonElement>('[title="Edit user"]')!.click());
+    const save = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+      .find(button => button.textContent === "저장");
+    expect(save).toBeDefined();
+    await act(async () => save!.click());
+    expect(container.querySelector("tbody")?.textContent).toContain("Saved user");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
 });
