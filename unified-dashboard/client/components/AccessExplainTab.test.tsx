@@ -16,10 +16,14 @@ it("shows the records tab only to Admins and displays the deciding role and fold
   const request = (async (url: string) => {
     if (url === "/api/admin/users") return Response.json({
       users: [{ id: "person", email: "person@example.test", displayName: null }],
-      folders: [{ id: "parent", name: "Parent folder" }, { id: "child", name: "Child folder" }],
+      folders: [{ id: "child", name: "Child folder" }],
     });
     if (url.startsWith("/api/admin/access/explain")) return Response.json({
       level: "none", decidingEntry, roles: [{ id: "role", name: "Restricted role", nearestEntry: decidingEntry }],
+      entryFolders: [{ id: "parent", name: "Archived parent" }],
+    });
+    if (url.startsWith("/api/admin/access/reach?userId=")) return Response.json({
+      folders: [{ id: "archived", name: "Archived sibling", level: "view" }],
     });
     return Response.json({ users: [], folders: [] });
   }) as typeof fetch;
@@ -34,8 +38,9 @@ it("shows the records tab only to Admins and displays the deciding role and fold
       folder!.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(container.querySelector("section strong")?.parentElement?.textContent)
-      .toContain("Restricted role · Parent folder");
-    expect(container.querySelector("section li")?.textContent).toContain("Restricted role · Parent folder");
+      .toContain("Restricted role · Archived parent");
+    expect(container.querySelector("section li")?.textContent).toContain("Restricted role · Archived parent");
+    expect(container.textContent).toContain("Archived sibling ·");
   } finally {
     await act(async () => root.unmount());
   }

@@ -12,6 +12,7 @@ type Explanation = {
   adminSkipsEvaluation?: boolean;
   disabled?: boolean;
   decidingEntry: Entry | null;
+  entryFolders?: Folder[];
   roles: { id: string; name: string; nearestEntry: Entry | null }[];
 };
 type Reach = { id: string; level: string }[];
@@ -47,10 +48,11 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
   const folderQuery = new URLSearchParams({ folderId });
   const explanation = useAccessData<Explanation>(request, userId && folderId
     ? `/api/admin/access/explain?${new URLSearchParams({ userId, folderId })}` : null);
-  const folders = useAccessData<{ folders: Reach }>(request, userId ? `/api/admin/access/reach?${userQuery}` : null);
+  const folders = useAccessData<{ folders: (Reach[number] & Folder)[] }>(request, userId ? `/api/admin/access/reach?${userQuery}` : null);
   const users = useAccessData<{ users: Reach }>(request, folderId ? `/api/admin/access/reach?${folderQuery}` : null);
   const label = (key: string) => t("settings.accessExplain." + key);
-  const folderName = (id: string) => catalog.data?.folders.find(folder => folder.id === id)?.name ?? id;
+  const folderName = (id: string) => explanation.data?.entryFolders?.find(folder => folder.id === id)?.name
+    ?? catalog.data?.folders.find(folder => folder.id === id)?.name ?? id;
   const personName = (person: Person) => person.displayName ? `${person.displayName} (${person.email})` : person.email;
   const userName = (id: string) => {
     const person = catalog.data?.users.find(user => user.id === id);
@@ -65,10 +67,10 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
       <Button variant="outline" onClick={result.retry}>{label("retry")}</Button>
     </div>;
   }
-  function reachList(entries: Reach, name: (id: string) => string) {
+  function reachList<T extends Reach[number]>(entries: T[], name: (entry: T) => string) {
     return entries.length ? <ul className="space-y-2">
       {entries.map(entry => <li className="break-words" key={entry.id}>
-        {name(entry.id)} · {label(entry.level)}
+        {name(entry)} · {label(entry.level)}
       </li>)}
     </ul> : <p>{label("empty")}</p>;
   }
@@ -106,12 +108,12 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
     {userId && <section className="space-y-2" data-v3-selectable-content="true">
       <h3 className="font-medium">{label("folderReach")}</h3>
       {status(folders)}
-      {folders.data && reachList(folders.data.folders, folderName)}
+      {folders.data && reachList(folders.data.folders, folder => folder.name)}
     </section>}
     {folderId && <section className="space-y-2" data-v3-selectable-content="true">
       <h3 className="font-medium">{label("userReach")}</h3>
       {status(users)}
-      {users.data && reachList(users.data.users, userName)}
+      {users.data && reachList(users.data.users, user => userName(user.id))}
     </section>}
   </div>;
 }

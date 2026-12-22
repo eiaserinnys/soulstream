@@ -24,6 +24,7 @@ beforeAll(async () => {
   admin = owner!.id;
   await sql`INSERT INTO folders(id,name,parent_folder_id) VALUES
     (${folders[0]},'Parent',NULL),(${folders[1]},'Child',${folders[0]}),(${folders[2]},'Other',NULL)`;
+  await sql`UPDATE folders SET archived = TRUE WHERE id IN (${folders[0]}, ${folders[2]})`;
   await sql`INSERT INTO markdown_documents(id,folder_id,title) VALUES ('access-doc',${folders[1]},'Document')`;
   const [deny] = await sql`INSERT INTO roles(name) VALUES ('Stop at Parent') RETURNING id`;
   const [allow] = await sql`INSERT INTO roles(name) VALUES ('All folders') RETURNING id`;
@@ -54,9 +55,10 @@ it("explains the ancestor deny and agrees with enforcement on every folder", asy
     const result = response.json();
     expect(result.level).toBe([...levels].reverse().find(level => level !== "none" && policy.allows(folderId, level)) ?? "none");
     expect(result.roles).toHaveLength(2);
-    if (folderId !== folders[2]) expect(result.decidingEntry).toMatchObject({
-      role_id: denyRole, resource_id: folders[0], effect: "deny",
-    });
+    if (folderId !== folders[2]) {
+      expect(result.decidingEntry).toMatchObject({ role_id: denyRole, resource_id: folders[0], effect: "deny" });
+      expect(result.entryFolders).toEqual([{ id: folders[0], name: "Parent" }]);
+    }
   }
   const item = await app.inject({ url: explain, query: { userId: member, itemId: "access-doc" } });
   expect(item.json()).toMatchObject({ folderId: folders[1], level: "none" });
@@ -71,6 +73,7 @@ it("matches both reach lists to enforcement and refuses non-Admins", async () =>
   const policy = await readFolderPolicy(db.sql, member);
   const byUser = await app.inject({ url: reach, query: { userId: member } });
   expect(byUser.statusCode).toBe(200);
+  expect(byUser.json().folders).toContainEqual({ id: folders[2], name: "Other", level: "edit" });
   expect(byUser.json().folders.map((row: { id: string; level: string }) => [row.id, row.level]))
     .toEqual(folders.filter(id => policy.allows(id, "view")).map(id => [id, "edit"]));
   for (const folderId of folders) {

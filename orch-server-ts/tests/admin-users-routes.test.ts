@@ -123,6 +123,8 @@ describe("admin users route harness", () => {
 
   it("registers Python auth contract rows for route inventory order 49-52", () => {
     expect(adminUsersRouteAuthRequirements).toEqual({
+      "GET /api/admin/access/explain": true,
+      "GET /api/admin/access/reach": true,
       "PUT /api/admin/settings/audit-retention": true,
       "GET /api/admin/settings/session-review-policy": true,
       "PUT /api/admin/settings/session-review-policy": true,

@@ -79,6 +79,10 @@ export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick
         };
         const policy = await readFolderPolicy(sql, person.id);
         const result = policy.explain(targetFolder);
+        const entryFolderIds = result.nearestEntries.flatMap(entry =>
+          entry.resource_id === null ? [] : [entry.resource_id]);
+        const entryFolders = entryFolderIds.length ? await sql<Folder[]>`
+          SELECT id, name FROM folders WHERE id = ANY(${entryFolderIds}::text[])` : [];
         const roles = await sql<{ id: string; name: string }[]>`
           SELECT id, name FROM roles WHERE id IN (
             SELECT role_id FROM role_assignments WHERE principal_kind = 'user' AND principal_id = ${person.id}
@@ -89,6 +93,7 @@ export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick
         return {
           ...result,
           folderId: targetFolder,
+          entryFolders,
           roles: roles.map(role => ({
             ...role,
             nearestEntry: result.nearestEntries.find(entry => entry.role_id === role.id) ?? null,
