@@ -21,7 +21,7 @@ export function createSessionCommandAudit(
     const actorUserId = http ? await resolveUser(http) : null;
     const actor = {
       actorSessionId: callerSessionId ?? null,
-      actorKind: callerSessionId ? "agent" : actorUserId ? "user" : "system",
+      actorKind: callerSessionId ? "agent" as const : actorUserId ? "user" as const : "system" as const,
       actorUserId,
     };
     const requestId = randomUUID();

@@ -30,6 +30,10 @@ const boardReadTools: Partial<Record<McpToolName, readonly [string, string]>> = 
   get_markdown_document: ["markdown_document", "document_id"],
   get_session_name: ["session", "session_id"],
   list_session_events: ["session", "session_id"],
+  get_session_event: ["session", "session_id"],
+  get_session_summary: ["session", "session_id"],
+  get_session_turn_summaries: ["session", "session_id"],
+  list_card_notes: ["card", "card_id"],
   expand_session_turn: ["session", "session_id"],
 };
 
@@ -108,6 +112,23 @@ export async function executeMcpTool(options: McpHostOptions, name: McpToolName,
             reason: JSON.stringify({ query, folder_id, status, cursor, limit }),
           });
         }
+      } else if (name === "search_folder_items" || name === "search_session_history") {
+        const folderSearch = name === "search_folder_items";
+        const collection = folderSearch ? data.items : data.results;
+        if (Array.isArray(collection)) {
+          const { query, folder_id, limit, include_archived, session_ids, event_types, search_session_id, top_k } = args;
+          const itemKind = folderSearch ? "board_item" : "session";
+          auditEvent("recordSearch", {
+            action: `${itemKind}.search`,
+            itemKind,
+            itemIds: [...new Set(collection.flatMap(item => {
+              const id = isRecord(item) ? (folderSearch ? item.board_item_id : item.session_id) : undefined;
+              return typeof id === "string" ? [id] : [];
+            }))],
+            reason: JSON.stringify(folderSearch ? { query, folder_id, limit, include_archived }
+              : { query, session_ids, event_types, search_session_id, top_k }),
+          });
+        }
       } else if (name === "get_card") {
         const card = data.card as { id?: string; title?: string; folderId?: string } | undefined;
         const itemId = card?.id ?? data.id;
@@ -123,7 +144,7 @@ export async function executeMcpTool(options: McpHostOptions, name: McpToolName,
         if (read) {
           const [itemKind, param] = read;
           const row = isRecord(data[itemKind]) ? data[itemKind] : data;
-          const itemId = row.id ?? args[param] ?? context.callerSessionId;
+          const itemId = (name === "get_session_event" ? args[param] : row.id ?? args[param]) ?? context.callerSessionId;
           if (typeof itemId === "string") auditEvent("recordRead", {
             action: `${itemKind}.read`, itemKind, itemId,
             itemTitle: typeof row.title === "string" ? row.title

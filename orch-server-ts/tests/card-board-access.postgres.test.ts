@@ -10,6 +10,8 @@ import { createAuthAudit } from "../src/audit/auth_audit.js";
 import { registerBoardHttpAudit } from "../src/audit/board_http_audit.js";
 import { registerCardRoutes } from "../src/cards/card_routes.js";
 import type { FolderRouteOptions } from "../src/folders/folder_routes.js";
+import { executeMcpTool } from "../src/mcp/tool_executor.js";
+import type { McpHostOptions } from "../src/mcp/types.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 
 const human = {actorKind:"user" as const, actorSessionId:null};
@@ -36,6 +38,25 @@ it("records card updates and moves atomically and folds repeated opens", async (
     { action: "card.update", item_title: "After", item_category: "source", user_id: user!.id },
     { action: "card.move", item_title: "After", item_category: "target", user_id: user!.id },
   ]);
+  const result = await executeMcpTool({
+    resolveOwnerAccess: async () => ({ restricted: false }),
+    cards: {
+      provider: { listFolders: async () => [] },
+      cardServiceProvider: async () => cards,
+    },
+  } as unknown as McpHostOptions, "add_card_comment", { card_id: cardId, text: "External note" }, {
+    principal: "external", nodeId: "local", callerSessionId: null,
+    ownedAgent: { agentId: "external-agent", ownerEmail: "audit@example.test", credentialId: "credential" },
+  });
+  expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
+  const [commentAudit] = await sql`
+    SELECT channel, user_id, agent_owner_user_id, agent_profile_id, agent_session_id
+    FROM audit_entries WHERE item_id = ${cardId} AND action = 'card.add_comment'
+  `;
+  expect(commentAudit).toEqual({
+    channel: "mcp", user_id: user!.id, agent_owner_user_id: user!.id,
+    agent_profile_id: "external-agent", agent_session_id: null,
+  });
   await sql`ALTER TABLE audit_entries ADD CHECK (item_title IS DISTINCT FROM 'Rejected')`;
   await expect(cards.patchCard({ ...actor, cardId, title: "Rejected" })).rejects.toThrow();
   expect((await cards.getCard(cardId))?.card.title).toBe("After");

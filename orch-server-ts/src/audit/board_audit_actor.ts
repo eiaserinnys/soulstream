@@ -6,9 +6,10 @@ import { requestAuditChannel } from "./request_audit_channel.js";
 
 export type BoardAuditActor = {
   auditChannel?: AuditEntry["channel"];
-  actorKind?: string;
+  actorKind?: import("@soulstream/page-model").PageActorKind;
   actorSessionId: string | null;
   actorUserId?: string | null;
+  ownedAgent?: { agentId: string; ownerEmail: string };
 };
 
 export async function requestBoardAuditActor(request: FastifyRequest, resolveUser?: (request: FastifyRequest) => string | null | Promise<string | null>): Promise<BoardAuditActor | undefined> {
@@ -40,10 +41,15 @@ export async function boardAuditActor(sql: PostgresQuerySql, actor: BoardAuditAc
       invokerChain: chain.map(row => ({ sessionId: row.session_id, userId: row.created_by_user_id ?? undefined })),
     };
   }
-  const identity = actor.actorUserId;
+  const identity = actor.actorUserId ?? actor.ownedAgent?.ownerEmail;
   const [user] = identity ? await sql`
     SELECT id FROM users WHERE id::text = ${identity} OR email = lower(btrim(${identity}))
     UNION SELECT user_id AS id FROM user_email_aliases WHERE email = lower(btrim(${identity}))
   ` : [];
-  return { channel: actor.auditChannel ?? (actor.actorKind === "user" ? "web" : "system"), userId: typeof user?.id === "string" ? user.id : undefined };
+  const userId = typeof user?.id === "string" ? user.id : undefined;
+  return {
+    channel: actor.auditChannel ?? (actor.actorKind === "user" ? "web" : "system"),
+    userId,
+    ...(actor.ownedAgent ? { agentProfileId: actor.ownedAgent.agentId, agentOwnerUserId: userId } : {}),
+  };
 }

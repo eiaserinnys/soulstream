@@ -27,7 +27,7 @@ export class FlatFolderContentHost {
 
   constructor(resolver: LiveDbSqlResolver, readonly documents: MarkdownDocumentService,
     readonly sessions: SessionFolderMoveService,
-    private readonly moveFolder: (folderId: string, targetFolderId: string, idempotencyKey: string) => Promise<void>,
+    private readonly moveFolder: (folderId: string, targetFolderId: string, idempotencyKey: string, actor?: BoardAuditActor) => Promise<void>,
     private readonly notifyMove: (item: CatalogBoardItemRow, previousFolderId: string, sessionIds?: readonly string[]) => Promise<void>) {
     this.reads = new FolderContentRepository(resolver);
     this.customViews = new CustomViewProjectionRepository(resolver);
@@ -47,7 +47,7 @@ export class FlatFolderContentHost {
       sessionIds = result.sessionIds;
       moved = { ...item, folderId: targetFolderId };
     } else if (item.itemType === "subfolder") {
-      await this.moveFolder(item.itemId, targetFolderId, idempotencyKey);
+      await this.moveFolder(item.itemId, targetFolderId, idempotencyKey, actor);
       moved = { ...item, folderId: targetFolderId };
     } else if (item.itemType === "asset" || item.itemType === "custom_view") {
       const sql = await this.sqlResolver.resolveSql();

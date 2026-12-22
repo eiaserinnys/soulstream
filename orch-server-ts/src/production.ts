@@ -630,12 +630,12 @@ export async function createLiveProductionApplication(
     runtimeServices.sessionBroadcaster.append({ type: "page_updated", page_id: mutation.documentId, version: mutation.version });
   });
   const flatFolderContentHost = new FlatFolderContentHost(sqlResolver, markdownDocuments, sessionFolderMoveService,
-    async (folderId, parentFolderId, idempotencyKey) => {
+    async (folderId, parentFolderId, idempotencyKey, actor) => {
       if (!folderProjectIdentityService) throw new Error("Folder identity service is unavailable");
       const folder = await folderProjectIdentityRepository.findByFolderId(folderId);
       if (!folder) throw Object.assign(new Error("Folder not found"), { statusCode: 404 });
       await folderProjectIdentityService.mutateFromFolder({ folderId, expectedVersion: folder.version,
-        update: { parentFolderId }, actor: { actorKind: "system" }, idempotencyKey });
+        update: { parentFolderId }, actor: { ...actor, actorKind: actor?.actorKind ?? "system" }, idempotencyKey });
     }, async (item, sourceFolderId, sessionIds) => {
       if (sessionIds) {
         await broadcastTargetedSessionCatalogDelta(dbCatalogRepository.folderRouteProvider,
@@ -2280,6 +2280,7 @@ export function buildProductionRouteOptions({
           await sessionRequestAccess.requireSessionAccess({request,sessionId});
           return executeSessionIntervention({
             ...providers.runtime.sessionActionCommandRoutes,
+            ...auditSessionCommands,
             ...(uploadInlineAttachment === undefined ? {} : { uploadInlineAttachment }),
           }, request, sessionId, body);
         },
