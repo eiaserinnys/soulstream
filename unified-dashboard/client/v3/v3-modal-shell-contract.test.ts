@@ -26,6 +26,7 @@ const sharedV3DialogConsumers = [
   "../components/AccessLinksTab.tsx",
   "../components/AntigravityConsentDialog.tsx",
   "../components/ConfigModal.tsx",
+  "../components/ContradictionsTab.tsx",
   "../components/DirectorySettings.tsx",
   "../components/InboundWebhooksSection.tsx",
   "../components/LoginSettingsTab.tsx",

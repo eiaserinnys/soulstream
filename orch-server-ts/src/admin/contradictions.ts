@@ -31,8 +31,8 @@ export function findContradictions(
     const { decidingEntry: winner, denyingEntries } = policy.explain(entry.resource_id);
     if (!winner) continue;
     if (winner.effect === "deny" && entry.level !== "none") {
-      const sameRole = denyingEntries.some(deny => deny.role_id === entry.role_id);
-      add(sameRole ? "same-role-deny" : "deny", entry.role_id, entry, winner);
+      const sameRoleDeny = denyingEntries.find(deny => deny.role_id === entry.role_id);
+      add(sameRoleDeny ? "same-role-deny" : "deny", entry.role_id, entry, sameRoleDeny ?? winner);
     } else if (winner.effect !== "deny" && winner.role_id !== entry.role_id &&
       levels.indexOf(winner.level) > levels.indexOf(entry.level)) {
       add(entry.level === "none" ? "shadowed-none" : "no-effect", entry.role_id, entry, winner);

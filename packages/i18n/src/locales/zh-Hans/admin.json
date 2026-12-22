@@ -2,6 +2,8 @@
   "contradictions": {
     "deny": "{{winner}}在{{winnerFolder}}的拒绝优先于{{role}}在{{folder}}的{{level}}权限。",
     "same-role-deny": "{{winner}}在{{winnerFolder}}的拒绝优先于{{role}}在{{folder}}的{{level}}权限。",
+    "shadowed-none-root": "{{winner}}在{{winnerFolder}}的{{winningLevel}}优先于{{role}}在{{folder}}的无权限设置。",
+    "confirmRoles": "保存这些角色会导致权限冲突。仍要保存吗？",
     "shadowed-none": "{{winner}}在{{winnerFolder}}的{{winningLevel}}优先于{{role}}在{{folder}}的无权限设置。如需隐藏该文件夹，请使用拒绝。",
     "no-effect": "无效：{{winner}}在{{winnerFolder}}的{{winningLevel}}优先于{{role}}在{{folder}}的{{level}}权限。",
     "duplicate-assignment": "{{role}}既直接分配，也通过群组分配。",

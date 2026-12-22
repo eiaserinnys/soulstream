@@ -54,8 +54,10 @@ export function createRecordsSettingsEndpoints({ base, authFetch, readJson, buil
     listUiEventInstalls: ({ from, to }: Pick<UiEventQuery, 'from' | 'to'>) =>
       read<{ installs: UiEventInstall[] }>(`/api/ui-events/installs?${buildQuery({ from, to })}`, 'listUiEventInstalls'),
     getAdminUsers: () => read<AdminUsers>(users, 'getAdminUsers'),
-    assignUserRoles: (principalId: string, roleIds: string[]) =>
-      write<{ success: boolean }>('PUT', '/api/admin/role-assignments', 'assignUserRoles', { principalKind:'user', principalId, roleIds }),
+    assignUserRoles: (principalId: string, roleIds: string[], confirmContradictions = false) =>
+      write<{ success: boolean }>('PUT', '/api/admin/role-assignments', 'assignUserRoles', {
+        principalKind: 'user', principalId, roleIds, ...(confirmContradictions ? { confirmContradictions } : {}),
+      }),
     updateAdminUser: (email: string, input: DashboardUserWrite) => write<{ user: DashboardUser }>('PATCH', user(email), 'updateAdminUser', input),
     deleteAdminUser: (email: string) => read<{ success: boolean }>(user(email), 'deleteAdminUser', { method: 'DELETE' }),
     getStorageSettings: (purpose: StoragePurpose) => read<StorageSettings>(storage(purpose), 'getStorageSettings'),

@@ -1,6 +1,6 @@
 import { Invitations } from "./Invitations";
-import {RolesAndGroups,saveAssignments,type Catalog} from "./RolesAndGroups";
-import { ContradictionDialog, ContradictionWarning } from "./ContradictionsTab";
+import {RolesAndGroups,type Catalog} from "./RolesAndGroups";
+import { checkContradictionResponse, ContradictionDialog, ContradictionWarning } from "./ContradictionsTab";
 import { useTranslation } from "react-i18next";
 import { adminTranslation, type AdminTranslate } from "./config/admin-translation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -131,41 +131,36 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
   useEffect(() => { if (!initialEditor || loading || initializedEditor.current || (initialEditor === "edit" && !users[0])) return; initializedEditor.current=true; if (users[0]) openEdit(users[0]); }, [initialEditor, loading, users]);
 
   const saveButton = useRef<HTMLButtonElement>(null);
-  const [warning, setWarning] = useState<{ error: ContradictionWarning; userId: string } | null>(null);
+  const [warning, setWarning] = useState<ContradictionWarning | null>(null);
   const save = async (confirmContradictions = false) => {
     if (!editingEmail || saveInFlight.current || !form.email.trim()) return;
     saveInFlight.current = true;
     setSaving(true);
     setEditorError(null);
-    let savedUserId = warning?.userId;
     try {
-      if (!confirmContradictions) {
-        const url = `/api/admin/users/${encodeURIComponent(editingEmail)}`;
-        const res = await request(url, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          credentials: "same-origin",
-          body: JSON.stringify({
-            displayName: form.displayName.trim() || null,
-            slackId: form.slackId,
-            isAdmin: form.isAdmin,
-            disabled: form.disabled,
-          }),
-        });
-        if (!res.ok) throw new Error(await readError(res));
-        const { user } = await res.json();
-        savedUserId = user.id;
-        setEditingEmail(user.email);
-      }
-      const previous=users.find(u=>u.email===editingEmail)?.roleIds??[];
-      if (savedUserId && (confirmContradictions || JSON.stringify(previous)!==JSON.stringify(form.roleIds))) {
-        await saveAssignments(request,"user",savedUserId,form.roleIds,t("admin.users.saveRolesError"),confirmContradictions);
+      const previous = users.find(user => user.email === editingEmail)?.roleIds ?? [];
+      const rolesChanged = JSON.stringify(previous) !== JSON.stringify(form.roleIds);
+      const res = await request("/api/admin/users/" + encodeURIComponent(editingEmail), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          displayName: form.displayName.trim() || null,
+          slackId: form.slackId,
+          isAdmin: form.isAdmin,
+          disabled: form.disabled,
+          ...(rolesChanged ? { roleIds: form.roleIds, confirmContradictions } : {}),
+        }),
+      });
+      if (!res.ok) {
+        checkContradictionResponse(res.status, await res.clone().json().catch(() => null));
+        throw new Error(await readError(res));
       }
       setWarning(null);
       setEditorOpen(false);
       await load();
     } catch (err) {
-      if (err instanceof ContradictionWarning && savedUserId) setWarning({ error: err, userId: savedUserId });
+      if (err instanceof ContradictionWarning) setWarning(err);
       else {
         setWarning(null);
         setEditorError(err instanceof Error ? (err.message === "LEGACY_SERVICE_ACCESS_ENABLED" ? t("admin.users.legacy") : err.message) : t("admin.users.saveError"));
@@ -357,7 +352,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
           </DialogFooter>
         </DialogPopup>
       </Dialog>
-      <ContradictionDialog returnFocus={saveButton} warning={warning?.error ?? null} busy={saving} onChange={() => setWarning(null)} onConfirm={() => void save(true)} />
+      <ContradictionDialog returnFocus={saveButton} warning={warning} busy={saving} onChange={() => setWarning(null)} onConfirm={() => void save(true)} />
     </div>
   );
 }

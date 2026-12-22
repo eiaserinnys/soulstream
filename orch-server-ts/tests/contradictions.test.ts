@@ -17,7 +17,7 @@ describe("permission contradictions", () => {
 
   it("finds an allow nested under a deny from the same role", () => {
     const sameRoleDeny = { ...deny, role_id: allow.role_id };
-    expect(findContradictions(person, folders, [allow, sameRoleDeny], [])).toMatchObject([
+    expect(findContradictions(person, folders, [allow, deny, sameRoleDeny], [])).toMatchObject([
       { kind: "same-role-deny", winner: sameRoleDeny },
     ]);
   });

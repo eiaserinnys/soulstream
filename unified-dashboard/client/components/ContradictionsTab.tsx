@@ -14,7 +14,7 @@ type Contradiction = {
   folderName?: string;
   winnerRoleName?: string;
   winnerFolderName?: string;
-  entry?: { level?: string };
+  entry?: { level?: string; resource_id?: string | null };
   winner?: { level?: string };
   auditLinks?: string[];
 };
@@ -38,7 +38,8 @@ function ContradictionList({ contradictions }: { contradictions: Contradiction[]
     <ul className="space-y-2">
       {contradictions.map(conflict => (
         <li key={conflict.key} className="break-words">
-          <div>{t("admin.contradictions." + conflict.kind, {
+          <div>{t("admin.contradictions." + (conflict.kind === "shadowed-none" && conflict.entry?.resource_id === null
+            ? "shadowed-none-root" : conflict.kind), {
             role: conflict.roleName,
             winner: conflict.winnerRoleName,
             folder: conflict.folderName ?? t("admin.contradictions.root"),

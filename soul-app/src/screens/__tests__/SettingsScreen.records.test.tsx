@@ -212,3 +212,28 @@ test('사용자에게 직접 부여한 역할을 제거한다', async () => {
   await save(screen);
   expect(sent('PUT /api/admin/role-assignments')[0].body).toEqual({ principalKind:'user',principalId:'user-a',roleIds:[] });
 });
+
+test.each([false, true])('role conflict repeats the PUT only after confirmation (%s)', async confirmed => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const path = 'PUT /api/admin/role-assignments';
+  routes[path] = ({ body }) => (body as { confirmContradictions?: boolean }).confirmContradictions
+    ? { body: { success: true } }
+    : { status: 409, body: { contradictions: [{ kind: 'duplicate-assignment' }] } };
+  try {
+    const screen = await open('users');
+    await press(screen, 'user-row-sample.user@example.com');
+    await press(screen, 'user-role-role-b');
+    await save(screen);
+    expect(sent(path)).toHaveLength(1);
+    const buttons = alert.mock.calls.at(-1)?.[2];
+    expect(buttons).toHaveLength(2);
+    await act(async () => {
+      buttons?.[confirmed ? 1 : 0]?.onPress?.();
+    });
+    expect(sent(path)).toHaveLength(confirmed ? 2 : 1);
+    if (confirmed) expect(sent(path)[1].body).toMatchObject({ confirmContradictions: true, roleIds: ['role-a', 'role-b'] });
+    else expect(screen.getByTestId('user-editor')).toBeTruthy();
+  } finally {
+    alert.mockRestore();
+  }
+});

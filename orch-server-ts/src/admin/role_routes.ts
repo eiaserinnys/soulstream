@@ -7,13 +7,17 @@ import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import { requireAdmin } from "./admin_access.js";
 import type { AdminUsersRouteProvider } from "./admin_users_routes.js";
 
-class ContradictionsFound extends Error {
+export class ContradictionsFound extends Error {
   constructor(readonly contradictions: NamedConflict[]) {
     super("Permission contradictions require confirmation");
   }
 }
 
 const uuid = z.string().uuid();
+export const userRoleEdit = z.object({
+  roleIds: z.array(uuid).optional(),
+  confirmContradictions: z.boolean().optional(),
+});
 const named = z.object({
   id: uuid.optional(),
   name: z.string().trim().min(1).max(120),
@@ -67,7 +71,7 @@ export async function roleCatalog(sql: LivePostgresSql) {
   return { roles, groups, assignments };
 }
 
-async function replaceAssignments(tx: LivePostgresSql, principalKind: "group" | "user", principalId: string, roleIds: string[]) {
+export async function replaceAssignments(tx: LivePostgresSql, principalKind: "group" | "user", principalId: string, roleIds: string[]) {
   await tx`DELETE FROM role_assignments a USING roles r WHERE r.id=a.role_id AND r.system_key IS DISTINCT FROM 'admin'
     AND a.principal_id=${principalId} AND a.principal_kind=${principalKind}`;
   for (const id of new Set(roleIds)) {
@@ -79,6 +83,24 @@ async function replaceAssignments(tx: LivePostgresSql, principalKind: "group" | 
         "Unknown role. Use the admin switch for administrator access.",
       );
   }
+}
+
+export async function saveWithContradictionCheck<T>(
+  tx: LivePostgresSql, actorId: string, confirmed: boolean | undefined, save: () => Promise<T>,
+): Promise<T> {
+  await tx`SELECT pg_advisory_xact_lock(hashtext('soulstream.role_edits'))`;
+  const before = new Set((await readContradictions(tx)).map(conflict => conflict.key));
+  const saved = await save();
+  const introduced = (await readContradictions(tx)).filter(conflict =>
+    conflict.kind !== "no-effect" && !before.has(conflict.key));
+  if (introduced.length) {
+    if (!confirmed) throw new ContradictionsFound(introduced);
+    await recordChange(tx, {
+      action: "permissions.contradictions.confirm", channel: "web", userId: actorId,
+      reason: JSON.stringify(introduced),
+    });
+  }
+  return saved;
 }
 
 export function registerRoleRoutes(
@@ -150,19 +172,8 @@ export function registerRoleRoutes(
           const result = await sql.begin(async (tx) => {
             const [actor] = await tx`SELECT id FROM users WHERE email = ${email}`;
             if (!actor) throw new Error("Audit actor is unavailable");
-            await tx`SELECT pg_advisory_xact_lock(hashtext('soulstream.role_edits'))`;
-            const before = new Set((await readContradictions(tx)).map(conflict => conflict.key));
-            const saved = await save(tx, parsed.data, String(actor.id));
-            const introduced = (await readContradictions(tx)).filter(conflict =>
-              conflict.kind !== "no-effect" && !before.has(conflict.key));
-            if (introduced.length) {
-              if (!confirmation.data.confirmContradictions) throw new ContradictionsFound(introduced);
-              await recordChange(tx, {
-                action: "permissions.contradictions.confirm", channel: "web", userId: String(actor.id),
-                reason: JSON.stringify(introduced),
-              });
-            }
-            return saved;
+            return saveWithContradictionCheck(tx, String(actor.id), confirmation.data.confirmContradictions,
+              () => save(tx, parsed.data, String(actor.id)));
           });
           await provider.broadcastAccessChange();
           return result;

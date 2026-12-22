@@ -8,7 +8,6 @@ import {
   createIdentityAwareAdminUsersRepository,
   createLiveAdminUsersRouteProvider,
 } from "../src/runtime/live_admin_users_route_provider.js";
-import { registerRoleRoutes } from "../src/admin/role_routes.js";
 import { registerAdminUsersRoutes } from "../src/admin/admin_users_routes.js";
 import { createLiveDashboardAccessProvider } from "../src/runtime/live_dashboard_access_provider.js";
 import { registerFolderRoutes } from "../src/folders/folder_routes.js";
@@ -268,13 +267,13 @@ it("lists conflicts from manual and directory group membership for Admins only",
     const sqlResolver = resolverFor(sql as unknown as LivePostgresSql);
     const repository = createIdentityAwareAdminUsersRepository({ sqlResolver });
     let current = admin!.email;
-    registerRoleRoutes(app, createLiveAdminUsersRouteProvider({
+    registerAdminUsersRoutes(app, { provider: createLiveAdminUsersRouteProvider({
       repository,
       currentEmail: () => current,
       isAdminEmail: email => email === admin!.email,
       listFolders: async () => [],
       broadcastAccessChange: () => {},
-    }));
+    }) });
 
     const [role] = await sql`INSERT INTO roles(name) VALUES ('Developers') RETURNING id`;
     const [group] = await sql`INSERT INTO groups(name) VALUES ('Engineering') RETURNING id`;
@@ -299,6 +298,21 @@ it("lists conflicts from manual and directory group membership for Admins only",
       { kind: "duplicate-assignment", person: { email: directoryMember!.email }, auditLinks: [] },
       { kind: "duplicate-assignment", person: { email: member!.email }, auditLinks: [expect.any(String)] },
     ]);
+
+    const edit = (roleIds: string[], confirmContradictions = false) => app.inject({
+      method: "PATCH", url: "/api/admin/users/" + encodeURIComponent(member!.email),
+      payload: { displayName: roleIds.length ? "Updated" : "Before", roleIds, confirmContradictions },
+    });
+    expect((await edit([])).statusCode).toBe(200);
+    const warning = await edit([role!.id]);
+    expect(warning.statusCode, warning.body).toBe(409);
+    expect(warning.json().contradictions).toMatchObject([{ kind: "duplicate-assignment", roleId: role!.id }]);
+    expect((await repository.listUsers()).find(user => user.id === member!.id)?.displayName).toBe("Before");
+    expect((await list()).json().contradictions).toHaveLength(1);
+    expect((await edit([role!.id], true)).statusCode).toBe(200);
+    expect((await repository.listUsers()).find(user => user.id === member!.id)?.displayName).toBe("Updated");
+    expect((await list()).json().contradictions).toHaveLength(2);
+
     current = member!.email;
     expect((await list()).statusCode).toBe(403);
   } finally {
