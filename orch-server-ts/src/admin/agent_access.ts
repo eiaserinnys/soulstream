@@ -1,5 +1,5 @@
 import type { AdminAccessProvider } from "./admin_access.js";
-import { verifyServiceBearerAuthorization, type ServiceBearerOptions } from "../auth/service_bearer.js";
+import { sessionCredentialMatchesNode, verifyServiceBearerAuthorization, type ServiceBearerOptions } from "../auth/service_bearer.js";
 import type { SessionOwnerResolver } from "../session/session_owner.js";
 
 export function createAgentAccessProvider(options: {
@@ -7,6 +7,7 @@ export function createAgentAccessProvider(options: {
   auth: ServiceBearerOptions;
   resolveSessionOwner: SessionOwnerResolver;
   readSessionNode?: (sessionId: string) => Promise<unknown>;
+  localNodeId?: string | null | undefined;
 }): AdminAccessProvider {
   return {
     isAdminEmail: email => options.provider.isAdminEmail(email),
@@ -17,7 +18,8 @@ export function createAgentAccessProvider(options: {
       if (typeof sessionId !== "string" || !sessionId.trim() || !verified.ok || verified.developmentBypass) return null;
       const id = sessionId.trim();
       if (options.readSessionNode) {
-        if (!verified.principal || await options.readSessionNode(id) !== verified.principal.node_id) return null;
+        if (!sessionCredentialMatchesNode(verified, await options.readSessionNode(id),
+          options.localNodeId, request.headers["x-soulstream-node-id"])) return null;
       } else if (verified.principal) {
         return null;
       }

@@ -63,6 +63,8 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
   async function collect(id: string): Promise<Term[]> {
     if (visited.has(id)) return [{ kind: "parent", principalId: id, admin: false }];
     visited.add(id);
+    // An agent-issued resume has no new human invoker. Keep the original
+    // run or queue identity and the session's stored caller chain.
     const [row] = await sql<SessionTerms[]>`
       SELECT s.agent_id AS profile_id, p.principal_id, COALESCE(pas.enabled, false) AS personal,
         CASE WHEN pas.enabled THEN s.agent_owner_user_id ELSE p.owner_user_id END AS owner_id,
@@ -81,7 +83,8 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
       ) pas ON true
       LEFT JOIN LATERAL (
         SELECT r.id, r.actor_user_id FROM card_execution_requests r
-        WHERE r.session_id = s.session_id AND r.mode <> 'observe' AND r.state <> 'failed'
+        WHERE r.session_id = s.session_id AND r.state <> 'failed'
+          AND (r.mode = 'create' OR (r.mode = 'resume' AND r.actor_user_id IS NOT NULL))
         ORDER BY r.created_at DESC, r.id DESC LIMIT 1
       ) c ON true
       LEFT JOIN LATERAL (

@@ -194,10 +194,14 @@ async function resolveAccessIdentity(input: {
     const credential = verifyServiceBearerAuthorization(input.request.headers.authorization, {
       configuredToken: configuredBearer ?? "", environment, nodeCredentials: input.nodeCredentials,
     });
-    if (!credential.ok || !credential.principal || typeof sessionId !== "string" || !sessionId.trim()) {
+    const node = credential.ok && !credential.developmentBypass
+      ? credential.principal?.node_id ?? optionalConfigString(snapshot, "node_name") ?? "local"
+      : null;
+    const claimedNode = input.request.headers["x-soulstream-node-id"];
+    if (!node || (claimedNode !== undefined && claimedNode !== node) || typeof sessionId !== "string" || !sessionId.trim()) {
       throw new DashboardAccessError("AUTHENTICATION_REQUIRED", "Session requires a node credential", 403);
     }
-    return { mode: "agent", sessionId: sessionId.trim(), nodeId: credential.principal.node_id };
+    return { mode: "agent", sessionId: sessionId.trim(), nodeId: node };
   }
   const oidcEnabled = await input.hasOidc?.() ?? false;
   const loginMethods = resolveEnabledLoginMethods({

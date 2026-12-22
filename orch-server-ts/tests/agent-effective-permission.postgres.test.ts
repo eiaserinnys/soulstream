@@ -6,6 +6,7 @@ import { registerAgentProfileRoutes } from "../src/node/agent_profile_routes.js"
 import { createLiveAgentProfileRepository } from "../src/runtime/live_agent_profile_repository.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { createFakeAgentPortraits } from "./fake_agent_portraits.js";
+import { createAgentAccessProvider } from "../src/admin/agent_access.js";
 
 it("intersects live profile, owner and invoker permissions", async () => {
   const db = await openIsolatedPostgres();
@@ -55,6 +56,15 @@ it("intersects live profile, owner and invoker permissions", async () => {
     }
     expect((await resolve("timer")).explain("A").decidingTerm).toBe("timer");
     expect((await resolve("card-session")).explain("A").decidingTerm).toBe("card");
+    await sql`INSERT INTO card_execution_requests
+      (id, idempotency_key, keys, card_id, session_id, mode, target, previous_status, actor_user_id, state)
+      VALUES ('resume', 'resume-card', '{}', 'card', 'card-session', 'resume', '{}', 'on_hold', NULL, 'succeeded'),
+        ('resume-child', 'resume-child-card', '{}', 'card', 'child', 'resume', '{}', 'on_hold', NULL, 'succeeded'),
+        ('resume-admin', 'resume-admin-card', '{}', 'card', 'admin', 'resume', '{}', 'on_hold', NULL, 'succeeded')`;
+    expect((await resolve("admin")).access.restricted).toBe(false);
+    expect((await resolve("card-session")).explain("A").decidingTerm).toBe("card");
+    expect((await resolve("card-session")).explain("B").level).toBe("none");
+    expect((await resolve("child")).explain("A").level).toBe("use");
     expect((await resolve("cycle")).access.allowedFolderIds).toEqual([]);
     await sql`UPDATE users SET is_admin = false WHERE id = ${admin!.id}`;
     expect((await resolve("admin")).explain("A").decidingTerm).toBe("owner");
@@ -91,6 +101,19 @@ it("copies a creator’s current roles to the new profile once", async () => {
     await sql`INSERT INTO role_assignments (role_id, principal_kind, principal_id)
       VALUES (${role!.id}, 'user', ${member!.id})`;
     const portraits = createFakeAgentPortraits();
+    const agentAccess = createAgentAccessProvider({
+      provider: { currentEmail: () => null, isAdminEmail: email => email === "admin@example.test" },
+      auth: { configuredToken: "local-service", environment: "production", nodeCredentials: null },
+      resolveSessionOwner: async id => id === "local-admin" || id === "remote-admin"
+        ? {ownerEmail: "admin@example.test", callerInfo: {}, access: {restricted: false, allowedFolderIds: []}}
+        : null,
+      readSessionNode: async id => id === "local-admin" ? "local" : "remote",
+      localNodeId: "local",
+    });
+    const resolveActorId = async (request: Parameters<NonNullable<typeof agentAccess.agentActor>>[0]) => {
+      if (request.headers["x-fixture-member"]) return member!.id;
+      return (await agentAccess.agentActor?.(request)) === "admin@example.test" ? admin!.id : undefined;
+    };
     registerAgentProfileRoutes(app, {
       repository: createLiveAgentProfileRepository({
         resolveSql: async () => sql as unknown as LivePostgresSql,
@@ -98,12 +121,13 @@ it("copies a creator’s current roles to the new profile once", async () => {
       }, portraits),
       bundleRepository: { list: async () => [], get: async () => null, put: async () => { throw new Error("unused"); }, delete: async () => false },
       portraits,
-      resolveActorId: async request => request.headers["x-fixture-member"] ? member!.id : admin!.id,
+      resolveActorId,
     });
     for (const id of ["admin-profile", "member-profile"]) {
       const response = await app.inject({
         method: "PUT", url: `/api/agent-profiles/${id}`,
-        headers: id === "member-profile" ? {"x-fixture-member": "yes"} : {},
+        headers: id === "member-profile" ? {"x-fixture-member": "yes"}
+          : {authorization: "Bearer local-service", "x-soulstream-agent-session-id": "local-admin"},
         payload: {name: id, expected_version: null},
       });
       expect(response.statusCode, response.body).toBe(200);
