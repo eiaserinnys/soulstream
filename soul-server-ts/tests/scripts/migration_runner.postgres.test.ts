@@ -57,6 +57,93 @@ afterEach(async () => {
 });
 
 describe.sequential("versioned migration runner", () => {
+  itWithDatabase("backfills roles for existing agent profiles only", async () => {
+    const sql = postgres(await startPostgres(), { max: 1 });
+    try {
+      const schema = readFileSync(join(MIGRATIONS, "../schema.sql"), "utf8");
+      const cut = schema.indexOf("-- Agent profile roles and categories");
+      expect(cut).toBeGreaterThan(0);
+      await sql.unsafe(schema.slice(0, cut));
+      await sql`INSERT INTO agent_profiles (agent_id, name) VALUES ('one', 'One'), ('two', 'Two')`;
+      await sql.unsafe(readFileSync(join(MIGRATIONS, "035_agent_profile_roles.sql"), "utf8"));
+      await sql`INSERT INTO agent_profiles (agent_id, name) VALUES ('new', 'New')`;
+      expect(await sql`
+        SELECT p.agent_id, r.system_key, a.principal_kind
+        FROM agent_profiles p JOIN role_assignments a ON a.principal_id = p.principal_id
+        JOIN roles r ON r.id = a.role_id ORDER BY p.agent_id
+      `).toEqual([
+        { agent_id: "one", system_key: "admin", principal_kind: "agent_profile" },
+        { agent_id: "two", system_key: "admin", principal_kind: "agent_profile" },
+      ]);
+      expect(await sql`
+        SELECT r.system_key, e.level, e.effect FROM role_entries e
+        JOIN roles r ON r.id = e.role_id WHERE e.resource_kind = 'agent_profile_root'
+      `).toEqual([{ system_key: "default_users", level: "use", effect: "allow" }]);
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }, DATABASE_TEST_TIMEOUT_MS);
+
+  itWithDatabase("enforces profile resource and category constraints", async () => {
+    const sql = await initializeDatabase();
+    try {
+      await expect(sql`
+        INSERT INTO role_entries (role_id, resource_kind, level)
+        SELECT id, 'agent_profile', 'use' FROM roles WHERE system_key = 'admin'
+      `).rejects.toMatchObject({ code: "23514", constraint_name: "role_entries_resource_columns_check" });
+      await expect(sql`
+        UPDATE role_entries SET effect = 'deny', level = NULL WHERE resource_kind = 'agent_profile_root'
+      `).rejects.toMatchObject({ code: "23514", constraint_name: "role_entries_deny_folder_check" });
+
+      // Simulate adding a second category kind while keeping the parent FK.
+      await sql`ALTER TABLE categories DROP CONSTRAINT categories_kind_check`;
+      const [parent] = await sql`
+        INSERT INTO categories (kind, name) VALUES ('future_kind', 'Parent') RETURNING id
+      `;
+      await expect(sql`
+        INSERT INTO categories (kind, name, parent_id)
+        VALUES ('agent_profile', 'Child', ${parent!.id})
+      `).rejects.toMatchObject({ code: "23503", constraint_name: "categories_parent_kind_fkey" });
+
+      await sql`INSERT INTO agent_profiles (agent_id, name) VALUES ('one', 'One')`;
+      const insert = () => sql`
+        INSERT INTO role_entries (role_id, resource_kind, agent_profile_id, effect)
+        SELECT id, 'agent_profile', 'one', 'deny' FROM roles WHERE system_key = 'admin'
+      `;
+      await insert();
+      await expect(insert()).rejects.toMatchObject({ code: "23505", constraint_name: "role_agent_profile" });
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }, DATABASE_TEST_TIMEOUT_MS);
+
+  itWithDatabase("keeps entries on profile rename and removes grants on deletion", async () => {
+    const sql = await initializeDatabase();
+    try {
+      await sql`INSERT INTO agent_profiles (agent_id, name) VALUES ('one', 'One')`;
+      await sql`
+        INSERT INTO role_assignments (role_id, principal_kind, principal_id)
+        SELECT r.id, 'agent_profile', p.principal_id FROM roles r CROSS JOIN agent_profiles p
+        WHERE r.system_key = 'admin' AND p.agent_id = 'one'
+      `;
+      await sql`
+        INSERT INTO role_entries (role_id, resource_kind, agent_profile_id, level)
+        SELECT id, 'agent_profile', 'one', 'use' FROM roles WHERE system_key = 'admin'
+      `;
+      await sql`UPDATE agent_profiles SET agent_id = 'renamed' WHERE agent_id = 'one'`;
+      expect(await sql`
+        SELECT agent_profile_id FROM role_entries WHERE resource_kind = 'agent_profile'
+      `).toEqual([{ agent_profile_id: "renamed" }]);
+      expect(await sql`SELECT id FROM role_assignments WHERE principal_kind = 'agent_profile'`).toHaveLength(1);
+
+      await sql`DELETE FROM agent_profiles WHERE agent_id = 'renamed'`;
+      expect(await sql`SELECT id FROM role_entries WHERE resource_kind = 'agent_profile'`).toEqual([]);
+      expect(await sql`SELECT id FROM role_assignments WHERE principal_kind = 'agent_profile'`).toEqual([]);
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }, DATABASE_TEST_TIMEOUT_MS);
+
 
   itWithDatabase.each([true, false])("backfills revision 033 agent owners (Admin present: %s)", async (hasAdmin) => {
     const sql = await initializeDatabase();
