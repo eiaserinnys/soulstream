@@ -50,6 +50,10 @@
   "tabs": {
     "my_activity": {"label":"My activity","description":"View your actions and those of your agents."},
     "audit_log": {"label":"Audit log","description":"Search and export audit entries."},
+    "agent_owners": {
+      "label": "Agents without an owner",
+      "description": "Give agents a new owner"
+    },
     "contradictions": {"label":"Contradictions","description":"Review conflicting folder permissions and role assignments."},
     "access_explain": {"label":"Why can they reach it","description":"Inspect a person's folder access."},
     "login": { "label": "Login", "description": "Manage sign-in providers." },

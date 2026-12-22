@@ -18,9 +18,12 @@ function centralPortraits() {
 
 function harness(responses: Array<readonly Record<string, unknown>[]>, portraits = centralPortraits()) {
   const queries: string[] = [];
-  const sql = ((strings: TemplateStringsArray, ..._values: unknown[]) => {
+  const parameters: unknown[][] = [];
+  const sql = ((strings: TemplateStringsArray, ...values: unknown[]) => {
     const query = strings.join("?");
     queries.push(query);
+    parameters.push(values);
+    if (/ensure_audit_entries_partition|INSERT INTO audit_entries/.test(query)) return Promise.resolve([]);
     if (/^\s*(DELETE FROM|INSERT INTO) agent_profile_node_bindings/.test(query)) return Promise.resolve([]);
     return Promise.resolve(responses.shift() ?? []);
   }) as LivePostgresSql;
@@ -29,7 +32,7 @@ function harness(responses: Array<readonly Record<string, unknown>[]>, portraits
     resolveSql: async () => sql,
     close: async () => undefined,
   };
-  return { repository: createLiveAgentProfileRepository(resolver, portraits), queries, portraits };
+  return { repository: createLiveAgentProfileRepository(resolver, portraits), queries, parameters, portraits };
 }
 
 const row = {
@@ -51,6 +54,8 @@ describe("live agent profile repository", () => {
     await expect(repository.list()).resolves.toEqual([{
       agentId: "agent-q",
       name: "라온빈",
+      ownerUserId: null,
+      ownerDisplayName: null,
       contextBundles: ["people", "general"],
       atomContexts: row.atom_contexts,
       defaultPreset: "codex-sol",
@@ -145,6 +150,39 @@ describe("live agent profile repository", () => {
       expectedVersion: 4,
     })).rejects.toBeInstanceOf(AgentProfileVersionConflictError);
     expect(conflict.queries[0]).toContain("AND version =");
+  });
+
+  it("writes the creator as owner only on insert", async () => {
+    const creator = "10000000-0000-4000-8000-000000000001";
+    const changer = "10000000-0000-4000-8000-000000000002";
+    const owned = { ...row, owner_user_id: creator };
+    const { repository, queries, parameters } = harness([
+      [{ ...owned, version: 1 }],
+      [{ display_name: "Creator" }],
+      [{ ...owned, version: 2 }],
+      [{ display_name: "Creator" }],
+    ]);
+    const input = {
+      agentId: "agent-q", name: "New profile", contextBundles: [], atomContexts: [],
+      defaultPreset: null, aliases: [], allowedTools: null, disallowedTools: null,
+      claudePermissionMode: null, backend: null, model: null, max_turns: null,
+      allow_host_and_knowledge: false, reasoning_effort: null,
+      context_scope: null, claude_auto_memory_enabled: null, requires_trusted_execution: null,
+      env: null, mcp_profile: null, agents_sdk: null, always_load_tools: null, node_bindings: [],
+    };
+
+    await expect(repository.put({ ...input, expectedVersion: null }, { userId: creator, channel: "web" }))
+      .resolves.toMatchObject({ ownerUserId: creator, ownerDisplayName: "Creator" });
+    await expect(repository.put({ ...input, expectedVersion: 1 }, { userId: changer, channel: "web" }))
+      .resolves.toMatchObject({ ownerUserId: creator, ownerDisplayName: "Creator" });
+
+    const insert = queries.findIndex(query => query.includes("INSERT INTO agent_profiles"));
+    expect(queries[insert]?.split("VALUES")[0]).toContain("owner_user_id");
+    expect(parameters[insert]).toContain(creator);
+    const update = queries.findIndex(query => query.includes("UPDATE agent_profiles"));
+    expect(queries[update]?.split("WHERE")[0]).toMatch(/UPDATE agent_profiles SET/);
+    expect(queries[update]?.split("WHERE")[0]).not.toContain("owner_user_id");
+    expect(parameters[update]).not.toContain(changer);
   });
 
   it("takes portrait presence from the central store and ignores the retired profile columns", async () => {

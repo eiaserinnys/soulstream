@@ -50,6 +50,10 @@
   "tabs": {
     "my_activity": {"label":"내 활동","description":"나와 내 에이전트의 활동을 확인합니다."},
     "audit_log": {"label":"감사 로그","description":"감사 기록을 검색하고 내보냅니다."},
+    "agent_owners": {
+      "label": "소유자 없는 에이전트",
+      "description": "에이전트에게 새 소유자 지정"
+    },
     "contradictions": {"label":"권한 충돌","description":"충돌하는 폴더 권한과 역할 배정을 확인합니다."},
     "access_explain": {"label":"폴더 접근 권한 확인","description":"사용자의 폴더 접근 권한을 확인합니다."},
     "login": { "label": "로그인", "description": "로그인 제공자를 관리합니다." },

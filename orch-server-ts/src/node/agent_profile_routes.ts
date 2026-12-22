@@ -9,6 +9,8 @@ import {
   type AgentProfileExecutionPatch,
 } from "@soulstream/agent-profile-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
+import type { AuditEntry } from "../audit/audit_writer.js";
+import { requestAuditChannel } from "../audit/request_audit_channel.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import type { ContextBundleRecord, ContextBundleRepository } from "./context_bundle_routes.js";
@@ -35,6 +37,8 @@ export type AgentToolRestrictions = {
 
 export type AgentProfileRecord = AgentToolRestrictions & Partial<AgentProfileExecution> & {
   readonly agentId: string;
+  readonly ownerUserId?: string | null;
+  readonly ownerDisplayName?: string | null;
   readonly name: string;
   readonly contextBundles: readonly string[];
   readonly atomContexts: readonly AgentAtomContext[];
@@ -71,12 +75,14 @@ export type AgentProfilePatch = Partial<AgentToolRestrictions> & AgentProfileExe
   readonly expectedVersion: number | null;
 };
 
+export type AgentProfileActor = Pick<AuditEntry, "userId" | "channel">;
+
 export type AgentProfileRepository = {
   readonly snapshot: () => readonly AgentProfileRecord[];
   readonly list: () => Promise<readonly AgentProfileRecord[]>;
   readonly get: (agentId: string) => Promise<AgentProfileRecord | null>;
-  readonly put: (input: AgentProfileWrite) => Promise<AgentProfileRecord>;
-  readonly delete: (agentId: string, expectedVersion: number) => Promise<boolean>;
+  readonly put: (input: AgentProfileWrite, actor?: AgentProfileActor) => Promise<AgentProfileRecord>;
+  readonly delete: (agentId: string, expectedVersion: number, actor?: AgentProfileActor) => Promise<boolean>;
 };
 
 export class AgentProfileVersionConflictError extends Error {
@@ -89,6 +95,7 @@ export class AgentProfileVersionConflictError extends Error {
 export type AgentProfileRouteOptions = {
   turnAccess?: (id: string, nodeId: string | undefined) => Promise<{ nonAdminOwner: boolean; profileAllowListed: boolean; adminOwnerEmail?: string }>;
   readonly repository: AgentProfileRepository;
+  readonly resolveActorId?: (request: FastifyRequest) => Promise<string | undefined>;
   readonly bundleRepository: ContextBundleRepository;
   /** 초상의 정본. 프로필 행의 portrait_* 칸은 읽지도 쓰지도 않는다. */
   readonly portraits: AgentPortraitRepository;
@@ -119,6 +126,10 @@ export function registerAgentProfileRoutes(
   app: FastifyInstance,
   options: AgentProfileRouteOptions,
 ): void {
+  const actor = async (request: FastifyRequest): Promise<AgentProfileActor> => ({
+    userId: await options.resolveActorId?.(request),
+    channel: requestAuditChannel(request),
+  });
   const loadBundlesById = () => loadContextBundlesById(options.bundleRepository);
 
   app.get("/api/agent-profiles", async (_request, reply) => {
@@ -169,7 +180,7 @@ export function registerAgentProfileRoutes(
       return reply.code(422).send({ detail: `unknown context bundles: ${unknownBundles.join(", ")}` });
     }
     try {
-      return reply.send(projectProfile(await options.repository.put(parsed.value), bundlesById));
+      return reply.send(projectProfile(await options.repository.put(parsed.value, await actor(request)), bundlesById));
     } catch (error) {
       return sendRepositoryError(reply, error);
     }
@@ -179,7 +190,7 @@ export function registerAgentProfileRoutes(
     const version = expectedVersion(request.body);
     if (!version.ok) return reply.code(422).send({ detail: version.error });
     try {
-      const deleted = await options.repository.delete(agentId(request), version.value);
+      const deleted = await options.repository.delete(agentId(request), version.value, await actor(request));
       return deleted ? reply.code(204).send() : reply.code(404).send({ detail: "Agent profile not found" });
     } catch (error) {
       return sendRepositoryError(reply, error);
@@ -229,6 +240,8 @@ function projectProfile(
   return {
     agent_id: profile.agentId,
     name: profile.name,
+    owner_user_id: profile.ownerUserId ?? null,
+    owner_display_name: profile.ownerDisplayName ?? null,
     context_bundles: profile.contextBundles,
     atom_contexts: profile.atomContexts,
     effective_atom_contexts: expandAtomContexts(profile, bundlesById),

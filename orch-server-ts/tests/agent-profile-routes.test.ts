@@ -295,7 +295,7 @@ describe("agent profile DB routes", () => {
       agentId: "agent-q",
       contextBundles: [],
       expectedVersion: null,
-    }));
+    }), { channel: "web", userId: undefined });
     await app.close();
   });
 
@@ -436,7 +436,7 @@ describe("agent profile DB routes", () => {
           future_field: ["future-value"],
         },
       }],
-    }));
+    }), { channel: "web", userId: undefined });
     await app.close();
   });
 });

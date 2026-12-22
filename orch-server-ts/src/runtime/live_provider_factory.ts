@@ -580,6 +580,10 @@ export function createLiveOrchestratorProviderBundle(
 
   return {
     agentProfileRoutes: {
+      resolveActorId: async request => {
+        const email = await authenticatedUserResolvers.resolveEmail(request);
+        return email ? (await dbCatalogRepository.adminUsersRepository.findUserByEmail(email))?.id : undefined;
+      },
       repository: dbCatalogRepository.agentProfileRepository,
       bundleRepository: dbCatalogRepository.contextBundleRepository,
       portraits: dbCatalogRepository.agentPortraitRepository,

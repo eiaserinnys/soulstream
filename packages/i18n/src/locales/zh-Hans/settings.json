@@ -50,6 +50,10 @@
   "tabs": {
     "my_activity": {"label":"我的活动","description":"查看您和您的代理的操作。"},
     "audit_log": {"label":"审计日志","description":"搜索并导出审计记录。"},
+    "agent_owners": {
+      "label": "没有所有者的智能体",
+      "description": "为智能体分配新所有者"
+    },
     "contradictions": {"label":"权限冲突","description":"查看存在冲突的文件夹权限和角色分配。"},
     "access_explain": {"label":"为何可以访问","description":"查看用户的文件夹访问权限。"},
     "login": { "label": "登录", "description": "管理登录提供商。" },
