@@ -158,6 +158,8 @@ it("restricts audit retention to at least 30 days", async () => {
     const update = (days: number) => app.inject({
       method: "PUT", url: "/api/admin/settings/audit-retention", payload: { audit_retention_days: days },
     });
+    await app.ready();
+    expect(auditRetention.expire).toHaveBeenCalledOnce();
     expect((await update(29)).statusCode).toBe(422);
     expect(auditRetention.set).not.toHaveBeenCalled();
     expect((await update(30)).statusCode).toBe(200);

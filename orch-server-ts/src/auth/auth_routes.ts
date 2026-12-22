@@ -239,12 +239,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
 
     if (hasLogin(authConfig, "tailscale") && (!(hasLogin(authConfig, "password") || oidcEnabled) || (!extractCookieToken(request, cookieName(authConfig)) && !extractBearerToken(request.headers.authorization)))) {
       const email = options.resolveAuthenticatedUser ? (await options.resolveAuthenticatedUser(request))?.email : resolveTailscaleIdentity(request.headers, authConfig.tailscaleAllowedLogin ?? "");
-      if (!email) {
-        const tried = request.headers["tailscale-user-login"];
-        if (typeof tried === "string") options.audit?.refusal("auth.sign_in.tailscale", tried);
-        return { authenticated: false, user: null };
-      }
-      await options.audit?.success("auth.sign_in.tailscale", email);
+      if (!email) return { authenticated: false, user: null };
       const payload = { email, name: email };
       const payloadExtra = await options.userPayloadExtra?.(payload);
       return { authenticated: true, user: { email, name: email, picture: "", ...(payloadExtra ?? {}) } };

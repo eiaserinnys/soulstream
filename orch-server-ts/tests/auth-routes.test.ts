@@ -154,7 +154,8 @@ describe("Auth route harness", () => {
 
   it("returns Tailscale status only for the permitted Serve identity", async () => {
     const jwt = createJwtHelper();
-    const app = createApp({ config, authRoutes: createAuthRouteOptions({ jwt,
+    const audit = { success: vi.fn(async () => { throw new Error("audit unavailable"); }), refusal: vi.fn(), close: vi.fn(async () => {}) };
+    const app = createApp({ config, authRoutes: createAuthRouteOptions({ jwt, audit,
       configProvider: { getConfig: () => ({ ...enabledConfig, loginMode: "tailscale", devModeEnabled: false, tailscaleAllowedLogin: "owner@example.com" }) },
       userPayloadExtra: async () => ({ isAdmin: true, dashboardAccess: { restricted: false, allowedFolderIds: [] } }),
     }) });
@@ -165,6 +166,8 @@ describe("Auth route harness", () => {
     expect((await app.inject({ method: "GET", url: "/api/auth/status", headers: { cookie: "soul_dashboard_auth=valid-jwt" } })).json()).toEqual({ authenticated: false, user: null });
     expect((await app.inject({ method: "GET", url: "/api/auth/token", headers: { "tailscale-user-login": "owner@example.com", cookie: "soul_dashboard_auth=valid-jwt" } })).statusCode).toBe(401);
     expect(jwt.verifyToken).not.toHaveBeenCalled();
+    expect(audit.success).not.toHaveBeenCalled();
+    expect(audit.refusal).not.toHaveBeenCalled();
     expect((await app.inject({ method: "POST", url: "/api/auth/password-login", payload: { password: "x" } })).statusCode).toBe(404);
     await app.close();
   });
