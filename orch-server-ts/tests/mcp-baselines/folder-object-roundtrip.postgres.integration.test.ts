@@ -1,3 +1,4 @@
+import { resetRoundtripFixtures } from "../helpers/schema_test_setup.js";
 import { unusedClusterDependencies } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -49,8 +50,7 @@ describe("folder object orchestrator MCP roundtrip", () => {
 
   async function seed() {
     // Only the isolated schema owned by the disposable harness is cleared.
-    const tables = await h.sql<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname = current_schema()`;
-    await h.sql.unsafe(`TRUNCATE ${tables.map(t => '"' + t.tablename.replaceAll('"', '""') + '"').join(",")} RESTART IDENTITY CASCADE`);
+    await resetRoundtripFixtures(h.sql);
     await h.sql`INSERT INTO sessions(session_id) VALUES ('header-session'), ('argument-session')`;
     sequence = 0; operationSequence = 0;
     await identity.create({ name: "기존 폴더", actor: { actorKind: "agent", actorSessionId: "header-session" }, idempotencyKey: "seed" });

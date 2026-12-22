@@ -71,3 +71,19 @@ export async function upsertSystemSetting(
 export async function installFixtureOwner(sql: TestSql) {
   await sql.unsafe(readFileSync(new URL("../tests/fixtures/owner.sql", SCHEMA_URL), "utf8"));
 }
+
+export async function resetRoundtripFixtures(sql: TestSql): Promise<void> {
+  // Audit entries and their partitions are append-only, even in a disposable schema.
+  const tables = await sql<{ tablename: string }[]>`
+    SELECT tablename
+    FROM pg_tables
+    WHERE schemaname = current_schema()
+      AND tablename NOT IN (
+        SELECT relname
+        FROM pg_partition_tree(to_regclass(format('%I.audit_entries', current_schema()))) AS audit
+        JOIN pg_class ON pg_class.oid = audit.relid
+      )
+  `;
+  const identifiers = tables.map(({ tablename }) => '"' + tablename.replaceAll('"', '""') + '"');
+  await sql.unsafe(`TRUNCATE ${identifiers.join(",")} RESTART IDENTITY CASCADE`);
+}
