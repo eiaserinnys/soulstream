@@ -607,7 +607,7 @@ export class TaskManager {
    * Task 제거. 메모리 + DB + broadcast.
    * 진행 중이면 cancel 후 promise drain 대기.
    */
-  async deleteTask(sessionId: string): Promise<boolean> {
+  async deleteTask(sessionId: string, audit?: import("../control_plane/persistence_host_clients.js").SessionDeleteAuditContext): Promise<boolean> {
     if (!this.tasks.has(sessionId)) {
       const task = await this.loadEvictedTask(sessionId);
       if (!task) return false;
@@ -632,7 +632,7 @@ export class TaskManager {
         `task creation projections did not drain before delete deadline: ${sessionId}`,
       );
     }
-    return await this.lifecycleRoute.deleteTask(sessionId);
+    return await this.lifecycleRoute.deleteTask(sessionId, ...(audit ? [audit] as const : []));
   }
 
   /**

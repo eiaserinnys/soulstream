@@ -81,6 +81,7 @@ export type SessionActionCommandRouteOptions =
     uploadInlineAttachment?: SessionActionInlineAttachmentUpload;
     reviewAcknowledgeFallback?: SessionReviewAcknowledgeFallback;
     deliveryRepositoryProvider?: () => Promise<SessionActionDeliveryRepository>;
+    commandAudit?: ReturnType<typeof import("../audit/session_command_audit.js").createSessionCommandAudit>;
     /** 중앙이 장부를 닫은 실패와, durable ACK 뒤에 거절된 글을 알린다. */
     onSessionDeliveryFailed?: (failure: SessionDeliveryFailure) => void;
     /**
@@ -178,7 +179,12 @@ export function registerSessionActionCommandRoutes(
         type: "interrupt_session",
         agentSessionId: sessionId,
       };
-      return sendActionCommand(reply, options, payload, sendInterruptAckError);
+      const audit = await options.commandAudit?.(request, sessionId, "stop");
+      await audit?.accepted();
+      let acknowledgmentUnknown = false;
+      const result = await sendActionCommand(reply, options, payload, sendInterruptAckError, () => { acknowledgmentUnknown = true; });
+      await audit?.outcome(reply.statusCode, { acknowledgmentUnknown });
+      return result;
     },
   );
 
@@ -300,6 +306,7 @@ export async function executeSessionIntervention(
   caller: FastifyRequest | ServiceCaller,
   targetSessionId: string,
   input: unknown,
+  auditSessionId?: string | null,
 ): Promise<SessionActionResponse> {
   const body = parseObjectBody(input);
   if (!body.ok) return { status: 400, body: { error: { code: "INVALID_REQUEST", message: body.message } } };
@@ -332,10 +339,12 @@ export async function executeSessionIntervention(
   if ("response" in admitted) return admitted.response;
   await options.moveToPersistentRunNode?.(targetSessionId);
   const workerRelay = !isServiceCaller(caller) && options.isWorkerRelay?.(caller) === true;
-  const durable = await admitDurableHumanIntervention(options, admitted.payload, workerRelay);
+  const audit = await options.commandAudit?.(caller, targetSessionId, "steer", auditSessionId);
+  const durable = await admitDurableHumanIntervention(options, admitted.payload, workerRelay, audit?.accepted);
   if (durable.conflict) return { status: 409, body: { error: {
     code: "DELIVERY_IDENTITY_CONFLICT", message: `Delivery identity conflict: ${durable.deliveryId}`, deliveryId: durable.deliveryId,
   } } };
+  if (durable.deliveryId === undefined) await audit?.accepted();
   const { ack_mode: ackMode, ...command } = durable.payload;
   const detached = ackMode === "durable" && durable.deliveryId !== undefined;
   const warn = (fields: Record<string, unknown>, message: string) => {
@@ -348,6 +357,12 @@ export async function executeSessionIntervention(
         verdict, preClaim: durable.preClaim, agentSessionId: targetSessionId, deliveryId: durable.deliveryId!,
         detached, onSessionDeliveryFailed: options.onSessionDeliveryFailed, warn,
       }));
+    const result = parseObjectBody(response.body);
+    const reason = result.ok ? result.value.reason : undefined;
+    await audit?.outcome(response.status, {
+      deliveryId: durable.deliveryId,
+      acknowledgmentUnknown: reason === "verdict_unknown" || reason === "next_turn_required",
+    });
     if (response.status>=200 && response.status<300 && "log" in caller
       && (isDirectHumanSessionInput(payload.value.caller_info) || payload.value.caller_info?.source==="browser" || payload.value.caller_info?.source==="soul-app")
       && options.onHumanSessionInput) {

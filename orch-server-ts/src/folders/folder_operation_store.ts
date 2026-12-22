@@ -1,6 +1,8 @@
 import type { RepositorySql, FolderOperationRow } from "../cards/control_plane/card_types.js";
 import { type AppendFolderOperationTxParams, normalizeOperation, requireOne } from "../cards/control_plane/card_models.js";
 import { asPostgresJsonValue } from "../cards/control_plane/repository_helpers.js";
+import { recordChange } from "../audit/audit_writer.js";
+import { boardAuditActor } from "../audit/board_audit_actor.js";
 
 export async function appendFolderOperation(sql: RepositorySql, params: AppendFolderOperationTxParams): Promise<FolderOperationRow> {
     const rows = await sql<FolderOperationRow[]>`
@@ -17,5 +19,22 @@ export async function appendFolderOperation(sql: RepositorySql, params: AppendFo
       )
       RETURNING *
     `;
-    return normalizeOperation(requireOne(rows, "appendOperationTx"));
+    const operation = normalizeOperation(requireOne(rows, "appendOperationTx"));
+    const kind = params.targetKind;
+    const [item] = kind === "card"
+      ? await sql`SELECT title, folder_id, version FROM cards WHERE id = ${params.targetId}`
+      : kind === "folder"
+        ? await sql`SELECT name AS title, parent_folder_id AS folder_id, version FROM folders WHERE id = ${params.targetId}`
+        : [];
+    const action = params.operationType.split("_").filter(part => part !== kind).join("_");
+    await recordChange(sql, {
+      ...(await boardAuditActor(sql, { ...params, actorSessionId: params.actorSessionId ?? null })),
+      action: `${kind}.${action}`,
+      itemKind: kind,
+      itemId: params.targetId,
+      itemTitle: typeof item?.title === "string" ? item.title : undefined,
+      itemCategory: typeof item?.folder_id === "string" ? item.folder_id : params.folderId ?? undefined,
+      itemVersion: typeof item?.version === "number" ? item.version : undefined,
+    });
+    return operation;
 }

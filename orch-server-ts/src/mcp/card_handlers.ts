@@ -199,7 +199,9 @@ function matchingHeader(args: Args, context: McpCallContext) {
     throw new Error("caller_session_id must match the authenticated request session header");
 }
 function agent(args: Args, context: McpCallContext, headerFirst = false) {
-  if (context.principal === "external") return { actorKind: "llm" as const, actorSessionId: null };
+  if (context.principal === "external") return {
+    actorKind: "llm" as const, actorSessionId: null, auditChannel: "mcp" as const, ownedAgent: context.ownedAgent,
+  };
   const explicit = typeof args.caller_session_id === "string" ? args.caller_session_id.trim() : "";
   const actorSessionId = headerFirst ? context.callerSessionId ?? (explicit || undefined) : explicit || context.callerSessionId;
   if (!actorSessionId) throw new Error("카드 변경에는 caller_session_id가 필요합니다. 현재 세션의 soulstream_session.agent_session_id 값을 넘기세요.");

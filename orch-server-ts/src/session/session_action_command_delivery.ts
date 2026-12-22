@@ -123,6 +123,7 @@ export async function admitDurableHumanIntervention(
   },
   payload: InterveneNodeCommandPayload,
   workerRelay = false,
+  onInserted?: Parameters<SessionActionDeliveryRepository["register"]>[2],
 ): Promise<{
   payload: InterveneNodeCommandPayload;
   deliveryId?: string;
@@ -141,7 +142,9 @@ export async function admitDurableHumanIntervention(
   const repository = await options.deliveryRepositoryProvider();
   let stored: RegisterSessionDeliveryResult | undefined;
   const registered = await registerDurableHumanIntervention(
-    async (params) => (stored = await (workerRelay ? repository.register(params, true) : repository.register(params))),
+    async (params) => (stored = await (onInserted
+      ? repository.register(params, workerRelay, onInserted)
+      : workerRelay ? repository.register(params, true) : repository.register(params))),
     {
       agentSessionId: payload.agentSessionId,
       text: payload.text,

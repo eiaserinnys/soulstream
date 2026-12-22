@@ -15,6 +15,25 @@ import {
 } from "./idempotent_session_mutation.js";
 import { lockWorktreeForSessionBinding } from "./worktree_repository.js";
 import { applySessionCardReplacement } from "./session_card_replacement.js";
+import { recordChange } from "../../audit/audit_writer.js";
+import { findSessionDeleteActor } from "../../session/session_delete_audit_context.js";
+import { boardAuditActor } from "../../audit/board_audit_actor.js";
+import type { PostgresQuerySql } from "../../runtime/postgres_query_adapter.js";
+
+async function auditSessionCreation(sql: PostgresQuerySql, sessionId: string, callerSessionId: string | null) {
+  const [session] = await sql`SELECT display_name, folder_id, created_by_user_id FROM sessions WHERE session_id = ${sessionId}`;
+  if (!session) return;
+  const actor = await boardAuditActor(sql, {
+    actorKind: callerSessionId ? "agent" : "system", actorSessionId: callerSessionId,
+  });
+  await recordChange(sql, {
+    ...actor,
+    action: "session.create", channel: "worker", itemKind: "session", itemId: sessionId,
+    userId: actor.userId ?? (typeof session.created_by_user_id === "string" ? session.created_by_user_id : undefined),
+    itemTitle: typeof session.display_name === "string" ? session.display_name : undefined,
+    itemCategory: typeof session.folder_id === "string" ? session.folder_id : undefined,
+  });
+}
 
 export type SessionTransitionFields = {
   status?: string;
@@ -144,6 +163,7 @@ export class SessionMutationRepository {
       `;
       if (sanitizedInput.cardId !== undefined) await sql`UPDATE sessions SET card_id=${sanitizedInput.cardId} WHERE session_id=${sanitizedInput.sessionId}`;
       await applySessionCardReplacement(sql,sanitizedInput.sessionId);
+      await auditSessionCreation(sql as unknown as PostgresQuerySql, sanitizedInput.sessionId, sanitizedInput.callerSessionId);
       return {
         ok: true,
         reviewRequired: review.reviewRequired,
@@ -253,6 +273,7 @@ export class SessionMutationRepository {
           WHERE session_id = ${sanitizedInput.sessionId}
         `;
         await applySessionCardReplacement(sql,sanitizedInput.sessionId);
+        await auditSessionCreation(sql as unknown as PostgresQuerySql, sanitizedInput.sessionId, sanitizedInput.callerSessionId);
         return {
           ok: true,
           reviewRequired: review.reviewRequired,
@@ -310,10 +331,15 @@ export class SessionMutationRepository {
   deleteSession(input: {
     idempotencyKey: string;
     sessionId: string;
+    auditContextId?: string;
+    auditCallerSessionId?: string;
   }): Promise<{ ok: true }> {
-    return this.idempotent("delete_session", input, async () => {
+    const { auditContextId, auditCallerSessionId, ...identity } = input;
+    return this.idempotent("delete_session", identity, async () => {
       if (!this.sessionDeletion) throw hostError(500, "session deletion service is required");
-      await this.sessionDeletion.deleteSession(input.sessionId);
+      const actor = findSessionDeleteActor(input.sessionId, auditContextId) ?? (auditCallerSessionId
+        ? { actorKind: "agent", actorSessionId: auditCallerSessionId } : undefined);
+      await this.sessionDeletion.deleteSession(input.sessionId, ...(actor ? [actor] as const : []));
       return { ok: true } as const;
     });
   }

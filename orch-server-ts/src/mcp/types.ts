@@ -44,6 +44,7 @@ export interface McpCallContext {
 }
 
 export interface McpHostOptions {
+  audit?: import("../auth/auth_routes.js").AuthRouteOptions["audit"];
   workerRepositories?: () => Promise<Pick<import("../control_plane/persistence_host_runtime.js").PersistenceHostRepositories, "sessionReadComposites" | "sessionReads" | "worktrees">>;
   single?: (() => Promise<boolean>) | undefined;
   legacyServiceAccess?: "on" | "off" | undefined;

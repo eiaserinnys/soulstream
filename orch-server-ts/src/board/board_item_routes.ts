@@ -9,6 +9,7 @@ import {
   type BoardAccessFolderRecord,
 } from "./board_access.js";
 import type { FlatFolderContentHost } from "./flat_folder_content_host.js";
+import { requestBoardAuditActor } from "../audit/board_audit_actor.js";
 import {
   badRequest,
   folderAccessDenied,
@@ -52,6 +53,7 @@ export type BoardItemAccessProvider = {
 };
 
 export type BoardItemRouteOptions = {
+  resolveUser?: Parameters<typeof requestBoardAuditActor>[1];
   provider: BoardItemRouteProvider;
   accessProvider: BoardItemAccessProvider;
   host: FlatFolderContentHost;
@@ -123,8 +125,9 @@ export function registerBoardItemRoutes(
       if (!isBoardFolderAllowed(access, folders, body.value.folderId,"edit")) return folderAccessDenied(reply);
       try {
         const policy = moveFolderPolicy(access);
-        const moved = await options.host.moveBoardItem(boardItemId, body.value.folderId, body.value.idempotencyKey,
-          ...policy ? [policy] as const : []);
+        const actor = await requestBoardAuditActor(request, options.resolveUser);
+        const moveArgs: [typeof policy?, typeof actor?] = actor ? [policy, actor] : policy ? [policy] : [];
+        const moved = await options.host.moveBoardItem(boardItemId, body.value.folderId, body.value.idempotencyKey, ...moveArgs);
         return reply.send({ ok: true, boardItem: moved });
       } catch (error) {
         const status = typeof error === "object" && error !== null && "statusCode" in error && typeof error.statusCode === "number" ? error.statusCode : 500;
