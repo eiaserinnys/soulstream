@@ -187,7 +187,7 @@ export const cardTools = {
   }, audience: "internal" },
   move_card: { name: "move_card", config: {
     description: "카드를 다른 폴더로 옮기고 after_card_id 뒤에 놓는다.",
-    inputSchema: { ...scope, folder_id: id, after_card_id: id.nullable().optional() },
+    inputSchema: { ...scope, folder_id: id, after_card_id: id.nullable().optional(), confirm_access_loss: z.boolean().optional() },
   }, audience: "all" },
   set_card_items: { name: "set_card_items", config: {
     description: "담당 카드의 요청을 사용자가 확인할 결과 1~6개로 처음 나눕니다. 항목 하나는 화면이나 결과물을 보고 한 번에 됐다고 말할 결과입니다. 순서, PR, 검증 절차는 항목이 아닙니다. 제목은 40자까지입니다.",

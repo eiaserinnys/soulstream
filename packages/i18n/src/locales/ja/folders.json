@@ -95,6 +95,8 @@
     "attachment": "添付ファイル"
   },
   "move": {
+    "accessLoss": "この項目を移動すると、次のユーザーはアクセスできなくなります。",
+    "moveAnyway": "移動する",
     "toOther": "別のフォルダーに移動",
     "instructions": "移動先を選んで確認してください。",
     "currentLocation": "現在の場所",

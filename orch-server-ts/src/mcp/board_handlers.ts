@@ -45,10 +45,11 @@ export const boardHandlers = {
   },
   move_folder: async (o, a, c) => {
     const service = services(o, c);
-    const call: (input: Args) => Promise<CallToolResult> = async ({ folder_id, parent_folder_id }) => {
+    const call: (input: Args) => Promise<CallToolResult> = async ({ folder_id, parent_folder_id, confirm_access_loss }) => {
       await service.catalog.setFolderParent(
         folder_id,
         parent_folder_id ?? null,
+        ...(confirm_access_loss === undefined ? [] as const : [confirm_access_loss] as const),
       );
       return jsonResult({ ok: true });
     };
@@ -66,15 +67,16 @@ export const boardHandlers = {
     const { document_ids, folder_id } = a;
     const items = await o.board.host.documents.moveMany(document_ids, folder_id, {
       actorKind: "agent", actorSessionId: c.callerSessionId,
-    });
+    }, ...(a.confirm_access_loss === undefined ? [] as const : [a.confirm_access_loss] as const));
     return { ok: true, folder_id, document_ids: items.map(item => item.itemId) };
   }),
   move_sessions_to_folder: async (o, a, c) => {
     const service = services(o, c);
-    const call: (input: Args) => Promise<CallToolResult> = async ({ session_ids, folder_id }) => {
+    const call: (input: Args) => Promise<CallToolResult> = async ({ session_ids, folder_id, confirm_access_loss }) => {
       await service.catalog.moveSessionsToFolder(
         session_ids,
         folder_id ?? null,
+        ...(confirm_access_loss === undefined ? [] as const : [confirm_access_loss] as const),
       );
       return jsonResult({ ok: true, moved: session_ids.length });
     };

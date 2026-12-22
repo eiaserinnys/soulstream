@@ -28,7 +28,7 @@ export const folderOperationSchemas = {
   create_folder: z.object({ name: id, parentFolderId: id.nullable().optional(), sortOrder: z.number().int().optional(),
     settings: z.record(z.string(), z.unknown()).optional(),
     description: z.string().optional(), initialContext: context.optional(), idempotencyKey: id }),
-  rename_folder: mutation.extend({ name: id.optional(), parentFolderId: id.nullable().optional(),
+  rename_folder: mutation.extend({ name: id.optional(), parentFolderId: id.nullable().optional(), confirmAccessLoss: z.boolean().optional(),
     sortOrder: z.number().int().optional(), settings: z.record(z.string(), z.unknown()).optional() }),
   archive_folder: mutation,
   unarchive_folder: mutation,

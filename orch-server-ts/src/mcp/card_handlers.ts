@@ -171,6 +171,7 @@ export const cardHandlers = {
   withdraw_card_question: (o,a,c) => internalAppend(o.cards,"withdraw_card_question",a,c,{questionId:a.question_id,reason:a.reason}),
   move_card: (o, a, c) => append(o.cards, "move_card", a, c, {
     folderId: a.folder_id, ...(a.after_card_id !== undefined ? { afterCardId: a.after_card_id } : {}),
+    confirmAccessLoss: a.confirm_access_loss,
   }, true, result => ({ ...compactMutation(result), folderId: result.folderId })),
   set_card_items: (o,a,c) => internalAppend(o.cards,"set_card_items",a,c,{items:a.items},
     result => ({ ...compactMutation(result), items: compactItems(result) })),

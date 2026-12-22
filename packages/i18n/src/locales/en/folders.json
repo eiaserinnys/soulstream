@@ -95,6 +95,8 @@
     "attachment": "Attachment"
   },
   "move": {
+    "accessLoss": "These people will lose access if you move this item.",
+    "moveAnyway": "Move anyway",
     "toOther": "Move to another folder",
     "instructions": "Choose a destination, then confirm.",
     "currentLocation": "Current location",

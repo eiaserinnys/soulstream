@@ -1,3 +1,9 @@
+import { FlatFolderContentHost } from "../src/board/flat_folder_content_host.js";
+import { registerBoardItemRoutes } from "../src/board/board_item_routes.js";
+import { MarkdownDocumentService } from "../src/board/markdown_document_service.js";
+import { SessionFolderMoveRepository } from "../src/session/session_folder_move_repository.js";
+import { SessionFolderMoveService } from "../src/session/session_folder_move_service.js";
+import { createLiveDbSqlResolver } from "../src/runtime/live_db_sql.js";
 import { expect, it, onTestFinished } from "vitest";
 import Fastify from "fastify";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
@@ -115,7 +121,7 @@ it.each(["move","revoke","view","disable","edit","admin"])("board access after %
   const first = await ask("첫 질문",true);
   const allowed = change==="edit" || change==="admin";
   if (change==="move" || allowed) {
-    await cards.moveCard({...human,cardId,folderId:"other"});
+    await cards.moveCard({...human,cardId,folderId:"other", ...(change === "move" ? { confirmAccessLoss: true } : {})});
     await reports.syncCard(cardId);
   } else {
     if (change==="disable") await sql`UPDATE users SET disabled=true WHERE id=${user!.id}`;
@@ -144,4 +150,70 @@ it.each(["move","revoke","view","disable","edit","admin"])("board access after %
   const done = cards.setCardStatus({...board,cardId,status:"done"});
   if (allowed) await done;
   else await expect(done).rejects.toMatchObject({statusCode:403});
+});
+
+it("requires confirmation when a card move removes its assignee's access", async () => {
+  const db = await openIsolatedPostgres();
+  onTestFinished(() => db.cleanup());
+  const { sql } = db;
+  const cards = new CardControlPlaneService(createFolderContentSqlAdapter(sql as never), {
+    appendEventTx: async () => { throw new Error("Human actions do not append session events"); },
+  });
+  await sql`INSERT INTO folders(id,name) VALUES ('source','Source'),('target','Target')`;
+  const [user] = await sql`INSERT INTO users(email,display_name) VALUES ('assignee@example.test','Assignee') RETURNING id`;
+  const [admin] = await sql`INSERT INTO users(email,is_admin) VALUES ('admin-mover@example.test',true) RETURNING id`;
+  const [role] = await sql`INSERT INTO roles(name) VALUES ('reader') RETURNING id`;
+  await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'user',${user!.id})`;
+  await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder','source','use')`;
+  await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder_root',NULL,'view')`;
+  await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,effect) VALUES (${role!.id},'folder','target','deny')`;
+  const cardId = (await cards.createCard({
+    ...human, folderId: "source", title: "Assigned card", request: "",
+    assignee: { kind: "human", userId: String(user!.id) },
+  })).operation.target_id;
+
+  const app = Fastify();
+  onTestFinished(() => app.close());
+  registerCardRoutes(app, {
+    provider: {
+      listFolders: () => [{ id: "source", name: "Source" }, { id: "target", name: "Target" }],
+      listSessionAssignments: () => ({}),
+    },
+    accessProvider: { resolveAccess: () => ({ restricted: false }) },
+    nodeCredentials: null,
+    resolveDashboardUserId: () => String(admin!.id),
+    cardServiceProvider: async () => cards,
+  } as FolderRouteOptions);
+
+  const resolver = createLiveDbSqlResolver({ sql: sql as unknown as LivePostgresSql });
+  const host = new FlatFolderContentHost(resolver, new MarkdownDocumentService(resolver, async () => {}),
+    new SessionFolderMoveService({ repository: new SessionFolderMoveRepository(resolver) }), async () => {}, async () => {});
+  registerBoardItemRoutes(app, {
+    host, accessProvider: { resolveAccess: () => ({ restricted: false }) },
+    provider: {
+      listFolders: () => [], listBoardItems: async () => [],
+      getBoardItemById: async () => null, getPrimarySessionBoardItem: async () => null,
+      getCatalogSnapshot: async () => ({ folders: [], boardItems: [] }),
+    },
+  });
+  const preview = await app.inject({ method: "POST", url: "/api/access/move-preview",
+    payload: { kind: "card", ids: [cardId], folderId: "target" } });
+  expect(preview.statusCode).toBe(200);
+  expect(preview.json()).toEqual({ people: [{ userId: user!.id, name: "Assignee", level: "use" }] });
+  expect((await cards.getCard(cardId))?.card.folder_id).toBe("source");
+
+  const move = (confirmAccessLoss?: boolean) => app.inject({
+    method: "POST", url: `/api/cards/${cardId}/move`,
+    payload: { folderId: "target", confirmAccessLoss, idempotencyKey: "move-assigned-card" },
+  });
+  const refused = await move();
+  expect(refused.statusCode).toBe(409);
+  expect(refused.json().detail.error).toMatchObject({
+    code: "ACCESS_LOSS", people: [{ userId: user!.id, name: "Assignee", level: "use" }],
+  });
+  expect((await cards.getCard(cardId))?.card.folder_id).toBe("source");
+  expect((await move(true)).statusCode).toBe(200);
+  expect((await cards.getCard(cardId))?.card.folder_id).toBe("target");
+  const [audit] = await sql`SELECT reason FROM audit_entries WHERE action = 'card.move' AND item_id = ${cardId}`;
+  expect(audit?.reason).toContain(String(user!.id));
 });

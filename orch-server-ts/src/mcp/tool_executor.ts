@@ -1,3 +1,4 @@
+import { MoveAccessLossError } from "../board/move_access_loss.js";
 import { authorizeTool, ownerScope } from "./owner_access.js";
 import { sessionMessageHandlers } from "./session_message_handlers.js";
 import { externalAccessHandlers } from "./external_access_handlers.js";
@@ -156,6 +157,7 @@ export async function executeMcpTool(options: McpHostOptions, name: McpToolName,
     }
     return result;
   } catch (error) {
+    if (error instanceof MoveAccessLossError) return errorResult(error.message, { code: error.code, details: error.details });
     const accessError = error as { statusCode?: number; code?: string; auditRecorded?: boolean } | null;
     if (accessError?.statusCode === 403 && !accessError.auditRecorded) refusal(accessError.code ?? "authorize_mcp_tool");
     return errorResult(error instanceof Error ? error.message : String(error));

@@ -1,3 +1,4 @@
+import { confirmMoveAccessLoss } from "../board/move_access_loss.js";
 import type { FolderPolicy } from "../board/folder_policy.js";
 import { recordChange } from "../audit/audit_writer.js";
 import { boardAuditActor } from "../audit/board_audit_actor.js";
@@ -49,6 +50,7 @@ export class SessionFolderMoveRepository {
 
   async commitSessionMove(input: {
     auditActor?: Parameters<typeof boardAuditActor>[1];
+    confirmAccessLoss?: boolean;
     sessionId: string;
     policy?: FolderPolicy;
     sessionIds: readonly string[];
@@ -74,6 +76,9 @@ export class SessionFolderMoveRepository {
       if (cards.length && input.folderId === null) {
         throw Object.assign(new Error("Assigned cards require a destination folder"), { statusCode: 422 });
       }
+      const subjects = [...sessions, ...cards].filter(row => row.folder_id !== input.folderId)
+        .map(row => ({ folderId: row.folder_id }));
+      const reason = await confirmMoveAccessLoss(transaction, subjects, input.folderId, input.confirmAccessLoss);
       for (const sessionId of input.sessionIds) {
         await transaction`SELECT session_assign_folder(${sessionId}, ${input.folderId})`;
       }
@@ -83,7 +88,7 @@ export class SessionFolderMoveRepository {
       for (const session of sessions) {
         if (session.folder_id === input.folderId) continue;
         await recordChange(transaction, {
-          ...actor, action: "session.move", itemKind: "session", itemId: session.session_id,
+          ...actor, reason, action: "session.move", itemKind: "session", itemId: session.session_id,
           itemTitle: session.display_name ?? undefined, itemCategory: input.folderId ?? undefined,
         });
       }
@@ -94,7 +99,7 @@ export class SessionFolderMoveRepository {
         await appendFolderOperation(transaction, {
           id: randomUUID(), folderId: card.folder_id, targetKind: "card", targetId: card.id,
           operationType: "move_card", actorKind: "system", actorEventId: null,
-          payload: { folder_id: input.folderId, after_card_id: null },
+          payload: { folder_id: input.folderId, after_card_id: null, access_loss_reason: reason },
           reason: "Session tree folder move",
         });
         movedCards.push({ cardId: card.id, sourceFolderId: card.folder_id, folderId: input.folderId! });

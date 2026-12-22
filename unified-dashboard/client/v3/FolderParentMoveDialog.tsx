@@ -1,3 +1,4 @@
+import { MoveAccessLossList, type MoveAccessLoss } from "./move-access-preview";
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -15,13 +16,15 @@ export interface FolderParentMoveDialogProps {
   folders: readonly CatalogFolder[];
   pending: boolean;
   error: string | null;
+  warning?: { folderId: string; people: MoveAccessLoss[] } | null;
   onMove(target: { folderId: string }): void;
   onClose(): void;
 }
 
-export function FolderParentMoveDialog({ starredFolderIds, task, currentFolderId, folders, pending, error, onMove, onClose }: FolderParentMoveDialogProps) {
+export function FolderParentMoveDialog({ starredFolderIds, task, currentFolderId, folders, pending, error, warning, onMove, onClose }: FolderParentMoveDialogProps) {
   const { t } = useTranslation();
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
+  const people = warning && warning.folderId === selectedFolderId ? warning.people : [];
   const stars = useFolderPickerStars(task !== null, folders, starredFolderIds);
   const disabledFolderIds = useMemo(() => {
     // Child-card callers can carry a page identity; the catalog owns hierarchy IDs.
@@ -53,13 +56,14 @@ export function FolderParentMoveDialog({ starredFolderIds, task, currentFolderId
               selectedFolderId={selectedFolderId} pending={pending} onSelect={(folder) => setSelectedFolderId(folder.id)} /> : null}
           </div>
           {stars.error ? <p className="v3-load-error" role="alert" data-v3-selectable-content="true">{t("folders.move.starError", { detail: stars.error })}</p> : null}
+          <MoveAccessLossList people={people} />
           {error ? <p className="v3-load-error" role="alert" data-v3-selectable-content="true">{error}</p> : null}
         </DialogPanel>
         <DialogFooter className="v3-choice-footer">
           <p className="v3-form-submit-note">{selectedFolderId ? t("folders.move.parentDestination", { name: folders.find(folder => folder.id === selectedFolderId)?.name ?? t("folders.move.selectedFolder") }) : t("folders.move.selectDestination")}</p>
           <Button variant="ghost" disabled={pending} onClick={onClose}>{t("folders.common.cancel")}</Button>
           <Button disabled={pending || !selectedFolderId || disabledFolderIds.has(selectedFolderId)}
-            onClick={() => { if (selectedFolderId && !pending && !disabledFolderIds.has(selectedFolderId)) onMove({ folderId: selectedFolderId }); }}>{pending ? t("folders.move.pending") : t("folders.move.title")}</Button>
+            onClick={() => { if (selectedFolderId && !pending && !disabledFolderIds.has(selectedFolderId)) onMove({ folderId: selectedFolderId }); }}>{pending ? t("folders.move.pending") : t(people.length ? "folders.move.moveAnyway" : "folders.move.title")}</Button>
         </DialogFooter>
       </DialogPopup>
     </Dialog>

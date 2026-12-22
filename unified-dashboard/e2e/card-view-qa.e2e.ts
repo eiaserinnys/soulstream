@@ -234,3 +234,60 @@ test("review window uses the actual draft action and home cockpit sample",async(
   await expect(page.getByTestId("home-pas-dock")).toBeVisible();
   await page.screenshot({path:path.join(output,`${phase}-review-home.png`),animations:"disabled"});
 });
+
+test("card move shows access loss before saving", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const card = { ...reviewCard, id: "move-card", folderId: "folder-amber",
+    title: "접근 권한 이동 확인", status: "review" as const, assigneeSessionId: null, modelPreset: null };
+  await installV3VisualQaRoutes(page, { unifiedFolderView: true, postitCards: [card] });
+  await page.route("**/api/cards/move-card", route =>
+    route.fulfill({ json: { card, reports: [], questions: [], comments: [], sessions: [] } }));
+  let previewFails = true;
+  await page.route("**/api/access/move-preview", async route => {
+    await new Promise(resolve => setTimeout(resolve, 200));
+    if (previewFails) return route.fulfill({ status: 503, json: {} });
+    return route.fulfill({ json: { people: [{ userId: "one", name: "Jamie", level: "use" },
+      { userId: "two", name: "alexandria.with.a.long.account.name@example.test", level: "view" }] } });
+  });
+  const writes: Record<string, unknown>[] = [];
+  await page.route("**/api/cards/move-card/execution-settings", route => {
+    const body = route.request().postDataJSON();
+    writes.push(body);
+    return route.fulfill({ json: { card: { ...card, folderId: body.folderId, version: card.version + 1 } } });
+  });
+
+  await page.goto("/");
+  await page.getByTestId("card-home").locator('[data-card-id="move-card"]').click({ timeout: 15000 });
+  const edit = page.getByRole("button", { name: "카드 실행 설정 편집", exact: true });
+  const dialog = page.getByRole("dialog", { name: "카드 실행 설정", exact: true });
+  const choose = async () => {
+    await edit.click();
+    await dialog.getByRole("button", { name: "폴더 선택", exact: true }).click();
+    await page.getByRole("tab", { name: "전체", exact: true }).click();
+    await page.getByRole("button", { name: "Soulstream 운영", exact: true }).click();
+  };
+  await choose();
+  await dialog.getByRole("button", { name: "카드 설정 저장", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "카드 설정 저장", exact: true })).toBeDisabled();
+  await expect(dialog.getByRole("alert").getByText("카드를 저장하지 못했습니다.", { exact: true })).toBeVisible();
+  expect(writes).toHaveLength(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(edit).toBeFocused();
+
+  previewFails = false;
+  await choose();
+  await dialog.getByRole("button", { name: "카드 설정 저장", exact: true }).click();
+  await expect(dialog.getByText("Jamie (use)")).toBeVisible();
+  expect(writes).toHaveLength(0);
+  await page.screenshot({ path: testInfo.outputPath("warning-desktop.png") });
+  await page.setViewportSize({ width: 360, height: 900 });
+  await expect(dialog.getByText("alexandria.with.a.long.account.name@example.test (view)")).toBeVisible();
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBeTruthy();
+  await page.screenshot({ path: testInfo.outputPath("warning-narrow.png") });
+  await dialog.getByRole("button", { name: "그래도 이동", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toEqual([expect.objectContaining({ folderId: "folder-ops", confirmAccessLoss: true })]);
+  writeFileSync(testInfo.outputPath("operations.md"),
+    "# Move warning\n\nVerified pending save, failed preview, Escape and focus return, warning before any write, narrow resize with a long account name, and explicit confirmation.\n");
+});

@@ -36,7 +36,7 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
   const mutation=z.object({expectedVersion:z.number().int().positive(),idempotencyKey:z.string().min(1)}).strict();
   const confirmBody=z.object({confirmed:z.boolean(),idempotencyKey:z.string().min(1).optional()}).strict();
   const confirmItemId=z.string().regex(/^[1-9][0-9]*$/).transform(Number).refine(Number.isSafeInteger);
-  const settings=mutation.extend({folderId:z.string().min(1),nodeId:z.string().nullable(),agentId:z.string().nullable(),modelPreset:z.string().nullable()});
+  const settings=mutation.extend({folderId:z.string().min(1),confirmAccessLoss:z.boolean().optional(),nodeId:z.string().nullable(),agentId:z.string().nullable(),modelPreset:z.string().nullable()});
   for(const operation of ['execute','execution','execution-settings'] as const){
     app.route<{Params:{id:string};Querystring:{requestId?:string}}>({method:operation==='execution'?'GET':'POST',url:`/api/cards/:id/${operation}`,handler:async(request,reply)=>{
       try{

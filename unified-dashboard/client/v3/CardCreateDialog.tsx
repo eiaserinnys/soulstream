@@ -1,3 +1,4 @@
+import { MoveAccessLossList, previewMove, type MoveAccessLoss } from "./move-access-preview";
 import { useTranslation } from "react-i18next";
 import {CreationDisclosure} from "./CreationDisclosure";
 import {useCallback,useRef,useState} from "react";
@@ -35,6 +36,7 @@ export function CardCreateDialog({folders,initialFolderId="",onClose,onCreated,o
  const [title,setTitle]=useState(""),[request,setRequest]=useState(""),[folderId,setFolderId]=useState(executionSettings?.card.folderId??initialFolderId);
  const [nodeId,setNodeId]=useState(executionSettings?.card.nodeId??""),[agentId,setAgentId]=useState(executionSettings?.card.assigneeAgentId??""),[agent,setAgent]=useState<AgentInfo|null>(null),[modelPreset,setModelPreset]=useState(executionSettings?.card.modelPreset??""),[modelInfo,setModelInfo]=useState<ModelPresetAvailability|null>(null),[valid,setValid]=useState(false);
  const [folderOpen,setFolderOpen]=useState(false),[pending,setPending]=useState(false),[error,setError]=useState<string|null>(null);
+ const [people,setPeople]=useState<MoveAccessLoss[]>([]);
  const [uncertain,setUncertain]=useState(false),[startRefused,setStartRefused]=useState(false);
  const [closeWhen,setCloseWhen]=useState<CardCloseWhen>("review");
  const [uploadSessionId]=useState(()=>crypto.randomUUID());
@@ -54,18 +56,27 @@ export function CardCreateDialog({folders,initialFolderId="",onClose,onCreated,o
  const save=async()=>{
   if(!ready||submitting.current||completed.current)return;submitting.current=true;setPending(true);setError(null);setStartRefused(false);
   try {
+   if (executionSettings && !attempt.current && folderId !== executionSettings.card.folderId && !people.length) {
+    try {
+     const losses = await previewMove({ kind: "card", id: executionSettings.card.id }, folderId);
+     if (losses.length) { setPeople(losses); return; }
+    } catch (cause) {
+     setError(cause instanceof Error ? cause.message : String(cause));
+     return;
+    }
+   }
    if(!attempt.current)attempt.current={idempotencyKey:cardMutationKey(),folderId,title:title.trim(),request,nodeId:nodeId||null,assignee:agentId?{kind:"agent" as const,agentId}:null,modelPreset:modelPreset||null,queue:false as const,...closeWhen==="machine"?{closeWhen}:{},
     attachments:upload.files.map(file=>({nodeId,path:file.path!,name:file.file.name,mimeType:file.file.type||"application/octet-stream"}))};
    const input=attempt.current;
    if(executionSettings){
-    await executionSettings.onSave({folderId:input.folderId,nodeId:input.nodeId||null,agentId:input.assignee?.agentId||null,modelPreset:input.modelPreset},input.idempotencyKey);
+    await executionSettings.onSave({folderId:input.folderId,...(people.length ? {confirmAccessLoss:true} : {}),nodeId:input.nodeId||null,agentId:input.assignee?.agentId||null,modelPreset:input.modelPreset},input.idempotencyKey);
     completed.current=true;onClose();return;
    }
    const card=await (onSave?onSave(input):useCardStore.getState().create(input,t));
    completed.current=true;upload.resetLocal();onCreated?.(card.id);onClose();
   }catch(cause){
    const rejected=cause instanceof CardStartRefusedError||cause instanceof CardApiError&&[400,403,404,422,...(executionSettings?[409]:[])].includes(cause.status);
-   if(rejected)attempt.current=null;
+   if(rejected){attempt.current=null;setPeople([]);}
    setUncertain(!rejected);setStartRefused(cause instanceof CardStartRefusedError);setError(cause instanceof Error?cause.message:String(cause));
   }finally{submitting.current=false;setPending(false);}
  };
@@ -75,10 +86,11 @@ export function CardCreateDialog({folders,initialFolderId="",onClose,onCreated,o
    <DialogHeader className="v3-succession-head"><span aria-hidden="true">＋</span><DialogTitle>{executionSettings?t("cards.executionSettings"):t("cards.newCard")}</DialogTitle></DialogHeader>
    <DialogPanel className="v3-succession-body" scrollFade={false}>
     {error||uploadError?<V3ErrorNotice className="v3-succession-error" message={error?(uncertain?t("cards.saveUnconfirmed"):startRefused?t("cards.savedStartError", {error}):t("cards.saveError")):t("cards.attachmentUploadError")} detail={startRefused?null:error||uploadError}/>:null}
+    <MoveAccessLossList people={people} />
     {uncertain?<p role="status" className="v3-form-intent" data-v3-selectable-content="true">{t("cards.saveUnconfirmedHint")}</p>:null}
     <div className="v3-succession-context-editor">
      <section><strong>{t("cards.folder")}</strong><Popover open={folderOpen} onOpenChange={setFolderOpen}><PopoverTrigger render={<Button variant="outline" disabled={locked}/>} aria-label={t("cards.selectFolder")}>{folders.find(f=>f.id===folderId)?.name??t("cards.selectFolder")}</PopoverTrigger>
-      <PopoverPopup className="v3-surface v3-card-folder-picker" side="bottom" align="start"><FolderPicker folders={folders} starredFolderIds={stars.folderIds} selectedFolderId={folderId} disabledFolderIds={new Set(["claude","llm"])} pending={locked} onSelect={folder=>{if(attempt.current)return;setFolderId(folder.id);setFolderOpen(false);}}/></PopoverPopup>
+      <PopoverPopup className="v3-surface v3-card-folder-picker" side="bottom" align="start"><FolderPicker folders={folders} starredFolderIds={stars.folderIds} selectedFolderId={folderId} disabledFolderIds={new Set(["claude","llm"])} pending={locked} onSelect={folder=>{if(attempt.current)return;setFolderId(folder.id);setPeople([]);setFolderOpen(false);}}/></PopoverPopup>
      </Popover></section>
      <p className="v3-form-intent">{executionSettings?(executionSettings.startAfterSave?t("cards.saveAndRunHint"):t("cards.saveSettingsHint")):t("cards.saveDraftHint")}</p>
      {!executionSettings?<>
@@ -93,7 +105,7 @@ export function CardCreateDialog({folders,initialFolderId="",onClose,onCreated,o
 
     </div>
    </DialogPanel>
-   <DialogFooter className="v3-succession-footer"><p className="v3-form-submit-note">{executionSettings?t("cards.saveToCard"):t("cards.saveDraftLater")}</p><Button variant="ghost" disabled={locked} onClick={()=>void close()}>{t("cards.cancel")}</Button><Button aria-label={executionSettings?t("cards.saveCardSettings"):t("cards.saveCard")} disabled={!ready} onClick={()=>void save()}>{pending?(uncertain?t("cards.checkingSave"):t("cards.saving")):uncertain?t("cards.retrySubmission"):upload.isUploading?t("cards.attaching"):executionSettings?(executionSettings.startAfterSave?t("cards.saveAndRun"):t("cards.saveSettings")):t("cards.saveDraft")}</Button></DialogFooter>
+   <DialogFooter className="v3-succession-footer"><p className="v3-form-submit-note">{executionSettings?t("cards.saveToCard"):t("cards.saveDraftLater")}</p><Button variant="ghost" disabled={locked} onClick={()=>void close()}>{t("cards.cancel")}</Button><Button aria-label={people.length?t("folders.move.moveAnyway"):executionSettings?t("cards.saveCardSettings"):t("cards.saveCard")} disabled={!ready} onClick={()=>void save()}>{pending?(uncertain?t("cards.checkingSave"):t("cards.saving")):uncertain?t("cards.retrySubmission"):upload.isUploading?t("cards.attaching"):people.length?t("folders.move.moveAnyway"):executionSettings?(executionSettings.startAfterSave?t("cards.saveAndRun"):t("cards.saveSettings")):t("cards.saveDraft")}</Button></DialogFooter>
   </DialogPopup>
  </Dialog>;
 }

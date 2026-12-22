@@ -147,7 +147,7 @@ export function useV3PlannerActions({
     useDashboardStore.getState().moveSessionsToFolder([sessionId], targetFolder.folderId);
     const reveal = hideSessions([sessionId]);
     try {
-      const sessionIds = await moveSessionTree(sessionId,targetFolder.folderId,t);
+      const sessionIds = await moveSessionTree(sessionId,targetFolder.folderId,t,targetFolder.confirmAccessLoss);
       useDashboardStore.getState().moveSessionsToFolder(sessionIds,targetFolder.folderId);
       for (const id of sessionIds) moveSessionInPlanner(id, targetFolder.page.id);
       notify(t("folders.planner.sessionMoved", { name: targetFolder.page.title }));

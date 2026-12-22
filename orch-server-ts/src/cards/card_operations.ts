@@ -58,7 +58,7 @@ export const cardOperationSchemas={
       if (value.wakeAt !== undefined) ctx.addIssue({ code:"custom",path:["wakeAt"],message:"검증 대기가 아니면 wakeAt을 주지 않습니다" });
       if (value.waitingFor !== undefined) ctx.addIssue({ code:"custom",path:["waitingFor"],message:"검증 대기가 아니면 waitingFor를 주지 않습니다" });
   }),
-  move_card:transition.extend({ folderId:id,afterCardId:id.nullable().optional() }),
+  move_card:transition.extend({ folderId:id,afterCardId:id.nullable().optional(),confirmAccessLoss:z.boolean().optional() }),
   reorder_card_queue:mutation.extend({ afterCardId:id.nullable().optional() }),
   add_card_report:append.extend({ title:id,format:z.enum(["markdown","html"]),body:z.string() }),
   update_card_brief:mutation.extend({ brief:z.string() }),

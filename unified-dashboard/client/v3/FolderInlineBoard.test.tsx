@@ -158,6 +158,9 @@ describe("FolderInlineBoard document context menu", () => {
     });
     const fetchMock = stubFetch((url, init) => {
       if (url === "/api/planner/starred-folders" && (init?.method ?? "GET") === "GET") return jsonResponse({ items: [], nextCursor: null });
+      if (url === "/api/access/move-preview" && init?.method === "POST") {
+        return jsonResponse({ people: [{ userId: "user-1", name: "Jamie", level: "view" }] });
+      }
       if (url === "/api/board-items/markdown%3Adoc-1/folder" && init?.method === "PATCH") {
         return jsonResponse({ ok: true, boardItem: { ...documentItem, folderId: "task-2" } });
       }
@@ -194,6 +197,12 @@ describe("FolderInlineBoard document context menu", () => {
     ))).toBe(false);
     const confirmAction = findConfirmAction();
     flushSync(() => confirmAction!.click());
+    await vi.waitFor(() => expect(document.body.querySelector("[role=status]")?.textContent).toContain("Jamie (view)"));
+    expect(fetchMock.mock.calls.some(([input, init]) => String(input).endsWith("/folder") && init?.method === "PATCH")).toBe(false);
+    const moveAnyway = Array.from(document.body.querySelectorAll<HTMLButtonElement>("button"))
+      .find(button => button.textContent?.trim() === "그래도 이동");
+    expect(moveAnyway).toBeDefined();
+    clickSync(moveAnyway!);
     await pollUntil(() => !container.querySelector(".v3-inline-board-row"), 5);
 
     const patchCall = fetchMock.mock.calls.find(([input, init]) => (
@@ -201,6 +210,7 @@ describe("FolderInlineBoard document context menu", () => {
     ));
     expect(patchCall).toBeDefined();
     expect(JSON.parse(String(patchCall?.[1]?.body))).toMatchObject({
+      confirmAccessLoss: true,
       folderId: "task-2",
     });
     expect(container.querySelector(".v3-inline-board-row")).toBeNull();

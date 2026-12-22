@@ -167,6 +167,7 @@ export type CreateLiveDbCatalogRepositoryOptions = {
       folderId: string | null,
       policy?: import("../board/folder_policy.js").FolderPolicy,
       actor?: import("../audit/board_audit_actor.js").BoardAuditActor,
+      confirmAccessLoss?: boolean,
     ): Promise<{ count: number; sessionIds: string[]; didCommit?: boolean }>;
   };
 };
@@ -702,8 +703,9 @@ function createSessionCatalogProvider(
   sessionDeletion: SessionDeletionPort | undefined,
   sessionMoves: CreateLiveDbCatalogRepositoryOptions["sessionMoves"],
 ): SessionCatalogProvider {
-  const move: NonNullable<typeof sessionMoves>["moveSessionsToFolder"] = async (sessionIds, folderId, policy, actor) => {
+  const move: NonNullable<typeof sessionMoves>["moveSessionsToFolder"] = async (sessionIds, folderId, policy, actor, confirmAccessLoss) => {
     if (!sessionMoves) throw new Error("session board move service is required");
+    if (confirmAccessLoss !== undefined) return sessionMoves.moveSessionsToFolder(sessionIds, folderId, policy, actor, confirmAccessLoss);
     if (actor) return sessionMoves.moveSessionsToFolder(sessionIds, folderId, policy, actor);
     return policy === undefined
       ? sessionMoves.moveSessionsToFolder(sessionIds, folderId)
@@ -717,13 +719,13 @@ function createSessionCatalogProvider(
         SELECT session_rename(${sessionId}, ${displayName})
       `;
     },
-    moveSessionsToFolder(sessionIds, folderId, _caller, policy, actor) {
-      return move(sessionIds, folderId, policy, actor);
+    moveSessionsToFolder(sessionIds, folderId, _caller, policy, actor, confirmAccessLoss) {
+      return move(sessionIds, folderId, policy, actor, confirmAccessLoss);
     },
     async updateSessionCatalog(sessionId, update, _caller, policy, actor) {
       let moved: MoveSessionsResult | undefined;
       if (hasOwn(update, "folderId")) {
-        moved = await move([sessionId], update.folderId ?? null, policy, actor);
+        moved = await move([sessionId], update.folderId ?? null, policy, actor, update.confirmAccessLoss);
       }
       if (hasOwn(update, "displayName")) {
         const sql = await sqlResolver.resolveSql();

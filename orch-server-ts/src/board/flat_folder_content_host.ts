@@ -1,3 +1,4 @@
+import { confirmMoveAccessLoss, findMoveAccessLoss } from "./move_access_loss.js";
 import type { FolderPolicy } from "../board/folder_policy.js";
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import type { SessionFolderMoveService } from "../session/session_folder_move_service.js";
@@ -11,11 +12,11 @@ import { recordChange } from "../audit/audit_writer.js";
 import { boardAuditActor, type BoardAuditActor } from "../audit/board_audit_actor.js";
 import type { PostgresQuerySql } from "../runtime/postgres_query_adapter.js";
 
-async function auditBoardItem(tx: PostgresQuerySql, action: string, row: BoardItemDbRow, origin: BoardAuditActor = { actorSessionId: null }) {
+async function auditBoardItem(tx: PostgresQuerySql, action: string, row: BoardItemDbRow, origin: BoardAuditActor = { actorSessionId: null }, reason?: string) {
   const item = toCatalogBoardItemRow(row);
   const actor = await boardAuditActor(tx, origin);
   await recordChange(tx, {
-    ...actor, action, itemKind: "board_item", itemId: item.id, itemCategory: item.folderId,
+    ...actor, action, reason, itemKind: "board_item", itemId: item.id, itemCategory: item.folderId,
     itemTitle: typeof item.metadata?.title === "string" ? item.metadata.title : undefined,
   });
 }
@@ -27,36 +28,75 @@ export class FlatFolderContentHost {
 
   constructor(resolver: LiveDbSqlResolver, readonly documents: MarkdownDocumentService,
     readonly sessions: SessionFolderMoveService,
-    private readonly moveFolder: (folderId: string, targetFolderId: string, idempotencyKey: string, actor?: BoardAuditActor) => Promise<void>,
+    private readonly moveFolder: (folderId: string, targetFolderId: string, idempotencyKey: string, actor?: BoardAuditActor, confirmAccessLoss?: boolean) => Promise<void>,
     private readonly notifyMove: (item: CatalogBoardItemRow, previousFolderId: string, sessionIds?: readonly string[]) => Promise<void>) {
     this.reads = new FolderContentRepository(resolver);
     this.customViews = new CustomViewProjectionRepository(resolver);
     this.sqlResolver = new FolderContentSqlResolver(resolver);
   }
 
-  async moveBoardItem(boardItemId: string, targetFolderId: string, idempotencyKey: string, policy?: FolderPolicy, actor?: BoardAuditActor): Promise<CatalogBoardItemRow> {
+  async previewMove(input: { kind: "card" | "session" | "board_item" | "folder" | "document"; ids: string[]; folderId: string | null },
+    allows: (folderId: string | null, action: "edit" | "manage") => boolean) {
+    const sql = await this.sqlResolver.resolveSql();
+    const { ids, folderId } = input;
+    if (!allows(folderId, "edit")) throw Object.assign(new Error("Folder access denied"), { statusCode: 403 });
+    const boardItem = input.kind === "board_item" ? await this.reads.getBoardItemById(ids[0]!) : null;
+    const sources = input.kind === "board_item"
+      ? boardItem && (boardItem.membershipKind ?? "primary") === "primary"
+        ? [{ id: boardItem.id, folder_id: boardItem.folderId, item_type: boardItem.itemType, item_id: boardItem.itemId }]
+        : []
+      : await sql<{ id: string; folder_id: string | null; item_type: string | null; item_id: string | null }[]>`
+      SELECT id, folder_id, NULL AS item_type, NULL AS item_id FROM cards WHERE ${input.kind} = 'card' AND id = ANY(${sql.array(ids)}::text[])
+      UNION ALL SELECT session_id, folder_id, 'session', session_id FROM sessions WHERE ${input.kind} = 'session' AND session_id = ANY(${sql.array(ids)}::text[])
+      UNION ALL SELECT id, id, 'subfolder', id FROM folders WHERE ${input.kind} = 'folder' AND id = ANY(${sql.array(ids)}::text[])
+      UNION ALL SELECT id, folder_id, NULL, NULL FROM markdown_documents WHERE ${input.kind} = 'document' AND id = ANY(${sql.array(ids)}::text[])
+    `;
+    if (sources.length !== new Set(ids).size) throw Object.assign(new Error("Move item not found"), { statusCode: 404 });
+    const reparented = sources.find(source => source.item_type === "subfolder")?.item_id ?? undefined;
+    const sessionIds = sources.filter(source => source.item_type === "session").map(source => source.item_id);
+    const nested = sessionIds.length ? await sql<{ folder_id: string | null }[]>`
+      WITH RECURSIVE tree AS (
+        SELECT session_id, folder_id FROM sessions WHERE session_id = ANY(${sql.array(sessionIds)}::text[])
+        UNION SELECT child.session_id, child.folder_id FROM sessions child JOIN tree ON child.caller_session_id = tree.session_id
+      )
+      SELECT folder_id FROM tree UNION SELECT cards.folder_id FROM cards JOIN tree ON cards.assignee_session_id = tree.session_id
+    ` : [];
+    const folders = [...sources, ...nested].map(source => source.folder_id);
+    if (reparented) folders.push(reparented);
+    if (folders.some(source => !allows(source, "manage"))) throw Object.assign(new Error("Folder access denied"), { statusCode: 403 });
+    const subjects = reparented ? [{ folderId: reparented }] : folders.filter(source => source !== folderId).map(source => ({ folderId: source }));
+    return await findMoveAccessLoss(sql, subjects, folderId, reparented);
+  }
+
+  async moveBoardItem(boardItemId: string, targetFolderId: string, idempotencyKey: string, policy?: FolderPolicy, actor?: BoardAuditActor, confirmAccessLoss?: boolean): Promise<CatalogBoardItemRow> {
     const item = await this.reads.getBoardItemById(boardItemId);
     if (!item) throw Object.assign(new Error("Board item not found"), { statusCode: 404 });
     if ((item.membershipKind ?? "primary") !== "primary") throw Object.assign(new Error("Only primary membership can be moved"), { statusCode: 422 });
-    if (item.itemType === "markdown") return await this.documents.move(item.itemId, targetFolderId, actor);
+    if (item.itemType === "markdown") return await this.documents.move(item.itemId, targetFolderId, actor, confirmAccessLoss);
     if (item.folderId === targetFolderId) return item;
     let moved: CatalogBoardItemRow;
     let sessionIds: readonly string[] | undefined;
     if (item.itemType === "session") {
-      const result = await this.sessions.moveSessionsToFolder([item.itemId], targetFolderId, policy, actor);
+      const result = await this.sessions.moveSessionsToFolder([item.itemId], targetFolderId, policy, actor, confirmAccessLoss);
       sessionIds = result.sessionIds;
       moved = { ...item, folderId: targetFolderId };
     } else if (item.itemType === "subfolder") {
-      await this.moveFolder(item.itemId, targetFolderId, idempotencyKey, actor);
+      await this.moveFolder(item.itemId, targetFolderId, idempotencyKey, actor, confirmAccessLoss);
       moved = { ...item, folderId: targetFolderId };
     } else if (item.itemType === "asset" || item.itemType === "custom_view") {
       const sql = await this.sqlResolver.resolveSql();
       moved = await sql.begin(async tx => {
+        const [source] = await tx<{ folder_id: string }[]>`SELECT folder_id FROM board_items WHERE id = ${item.id} FOR UPDATE`;
+        if (!source) throw Object.assign(new Error("Board item not found"), { statusCode: 404 });
+        if (policy && !policy.allows(source.folder_id, "manage")) {
+          throw Object.assign(new Error("Folder access denied"), { statusCode: 403 });
+        }
+        const reason = await confirmMoveAccessLoss(tx, [{ folderId: source.folder_id }], targetFolderId, confirmAccessLoss);
         const [row] = await tx<readonly BoardItemDbRow[]>`
           UPDATE board_items SET folder_id = ${targetFolderId}, updated_at = NOW() WHERE id = ${item.id} RETURNING *
         `;
         if (!row) throw Object.assign(new Error("Board item not found"), { statusCode: 404 });
-        await auditBoardItem(tx, "board_item.move", row, actor ?? (policy ? { actorKind: "user", actorSessionId: null, actorUserId: policy.userId } : undefined));
+        await auditBoardItem(tx, "board_item.move", row, actor ?? (policy ? { actorKind: "user", actorSessionId: null, actorUserId: policy.userId } : undefined), reason);
         return toCatalogBoardItemRow(row);
       });
     } else throw Object.assign(new Error("Board item type is not movable"), { statusCode: 422 });

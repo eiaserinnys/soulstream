@@ -25,8 +25,8 @@ export function withSessionCatalogMutationBroadcasts(
       await provider.renameSession(sessionId, displayName, callerInfo);
       await broadcastSessions([sessionId]);
     },
-    async moveSessionsToFolder(sessionIds, folderId, callerInfo, policy, actor) {
-      const result = await provider.moveSessionsToFolder(sessionIds, folderId, callerInfo, policy, ...(actor ? [actor] as const : []));
+    async moveSessionsToFolder(sessionIds, folderId, callerInfo, policy, actor, confirmAccessLoss) {
+      const result = await provider.moveSessionsToFolder(sessionIds, folderId, callerInfo, policy, ...(confirmAccessLoss !== undefined ? [actor, confirmAccessLoss] : actor ? [actor] : []) as [typeof actor?, boolean?]);
       if (result?.didCommit !== false) await broadcastSessions(result?.sessionIds ?? sessionIds);
       return result;
     },

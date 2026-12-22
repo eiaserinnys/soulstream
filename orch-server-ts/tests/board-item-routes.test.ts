@@ -127,6 +127,7 @@ describe("board item route harness", () => {
 
   it("registers Python auth contract rows for route inventory order 70-72", () => {
     expect(boardItemRouteAuthRequirements).toEqual({
+      "POST /api/access/move-preview": true,
       "GET /api/board-items": true,
       "PATCH /api/board-items/:board_item_id/folder": true,
     });

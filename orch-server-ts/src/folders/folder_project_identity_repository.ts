@@ -1,3 +1,4 @@
+import { confirmMoveAccessLoss } from "../board/move_access_loss.js";
 import type { FolderOperationActorKind } from "@soulstream/mcp-contract";
 import { asRecord } from "@soulstream/wire-schema/json-record";
 import { reconcileFolderParentMounts } from "./folder_parent_mounts.js";
@@ -115,6 +116,10 @@ export class SqlFolderProjectIdentityRepository implements FolderProjectIdentity
       if (hasOwn(input.update, "parentFolderId")) {
         await assertParent(transaction, input.update.parentFolderId ?? null, input.binding.folderId);
       }
+      const destination = input.update.parentFolderId ?? null;
+      const reason = hasOwn(input.update, "parentFolderId") && destination !== locked[0].parentFolderId
+        ? await confirmMoveAccessLoss(transaction, [{ folderId: input.binding.folderId }], destination, input.update.confirmAccessLoss, input.binding.folderId)
+        : undefined;
       const pageCommit = await commitPage(transaction, input);
       const hasSortOrder = typeof input.update.sortOrder === "number";
       const hasSettings = input.update.settings !== undefined && input.update.settings !== null;
@@ -154,6 +159,7 @@ export class SqlFolderProjectIdentityRepository implements FolderProjectIdentity
           page_operation_id: pageCommit.operation.id,
           title: input.title,
           archived: input.archived,
+          ...(reason ? { access_loss_reason: reason } : {}),
         },
         reason: input.pageApplication.reason ?? "mutate folder project identity",
       });

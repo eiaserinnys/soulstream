@@ -22,6 +22,7 @@ export const boardTools = {
       inputSchema: {
         folder_id: z.string(),
         parent_folder_id: z.string().nullable().optional(),
+        confirm_access_loss: z.boolean().optional(),
       },
     }, audience: "all" },
   delete_folder: { name: "delete_folder", config: {
@@ -32,6 +33,7 @@ export const boardTools = {
       description: "마크다운 문서를 다른 폴더로 이동한다. 문서 ID와 기존 링크는 유지된다.",
       inputSchema: {
         document_ids: z.array(z.string().min(1)).min(1),
+        confirm_access_loss: z.boolean().optional(),
         folder_id: z.string().min(1),
       },
     }, audience: "all" },
@@ -39,6 +41,7 @@ export const boardTools = {
       description: "세션들을 폴더로 이동. folder_id=null/미지정 → 폴더 해제.",
       inputSchema: {
         session_ids: z.array(z.string().min(1)),
+        confirm_access_loss: z.boolean().optional(),
         folder_id: z.string().optional(),
       },
     }, audience: "all" },

@@ -1,3 +1,4 @@
+import { previewMove, type MoveAccessLoss } from "./move-access-preview";
 import { folderErrorText } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import { useCallback, useState } from "react";
@@ -23,8 +24,10 @@ export function useFolderParentMoveController({
   const [task, setFolder] = useState<PlannerFolder | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState<{ folderId: string; people: MoveAccessLoss[] } | null>(null);
   const openFolder = useCallback((next: PlannerFolder) => {
     setFolder(next);
+    setWarning(null);
     setError(null);
   }, []);
   const openPage = useCallback(async (task: StarredPlannerFolder) => {
@@ -42,20 +45,28 @@ export function useFolderParentMoveController({
     if (!task || pending) return;
     setPending(true);
     setError(null);
-    void moveFolder(task, target).then(() => {
+    void (async () => {
+      const confirmed = warning?.folderId === target.folderId;
+      if (!confirmed) {
+        const people = await previewMove({ kind: "folder", id: task.folderId }, target.folderId);
+        if (people.length) { setWarning({ folderId: target.folderId, people }); return; }
+      }
+      await moveFolder(task, confirmed ? { ...target, confirmAccessLoss: true } : target);
       setFolder(null);
-    }).catch((cause: unknown) => {
+    })().catch((cause: unknown) => {
+      setWarning(null);
       setError(t("folders.errors.folderMove", { detail: folderErrorText(t, cause) }));
     }).finally(() => {
       setPending(false);
     });
-  }, [t, moveFolder, pending, task]);
+  }, [t, moveFolder, pending, task, warning]);
   const dialogProps: FolderParentMoveDialogProps = {
     task,
     currentFolderId,
     folders,
     pending,
     error,
+    warning,
     onMove: move,
     onClose: close,
   };

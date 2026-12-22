@@ -1,4 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
+import { grantMoveFixtureAccess } from "./helpers/move_access_fixture.js";
+import { createLiveDbSqlResolver, type LivePostgresSql } from "../src/runtime/live_db_sql.js";
+import { SessionFolderMoveRepository } from "../src/session/session_folder_move_repository.js";
+import { onTestFinished, describe, expect, it, vi } from "vitest";
 import { SessionFolderMoveService } from "../src/session/session_folder_move_service.js";
 
 describe("session folder move", () => {
@@ -28,3 +32,25 @@ describe("session folder move", () => {
     expect(notify).not.toHaveBeenCalled();
   });
 });
+
+it("keeps a session in place until its access loss is confirmed", async () => {
+  const db = await openIsolatedPostgres();
+  onTestFinished(() => db.cleanup());
+  const { sql } = db;
+  await sql`INSERT INTO folders(id,name) VALUES ('source','Source'), ('target','Target')`;
+  const person = await grantMoveFixtureAccess(sql, "source");
+  await sql`INSERT INTO sessions(session_id,folder_id,node_id) VALUES ('root','source','local')`;
+  const service = new SessionFolderMoveService({
+    repository: new SessionFolderMoveRepository(createLiveDbSqlResolver({ sql: sql as unknown as LivePostgresSql })),
+  });
+
+  await expect(service.moveSessionsToFolder(["root"], "target")).rejects.toMatchObject({
+    code: "ACCESS_LOSS", statusCode: 409, people: [person],
+  });
+  expect(await sql`SELECT folder_id FROM sessions WHERE session_id = 'root'`).toEqual([{ folder_id: "source" }]);
+  await expect(service.moveSessionsToFolder(["root"], "target", undefined, undefined, true))
+    .resolves.toMatchObject({ count: 1, didCommit: true });
+  expect(await sql`SELECT folder_id FROM sessions WHERE session_id = 'root'`).toEqual([{ folder_id: "target" }]);
+  const [audit] = await sql`SELECT reason FROM audit_entries WHERE action = 'session.move' AND item_id = 'root'`;
+  expect(audit?.reason).toContain(person.userId);
+}, 20_000);

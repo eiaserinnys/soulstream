@@ -95,6 +95,8 @@
     "attachment": "附件"
   },
   "move": {
+    "accessLoss": "移动此项目后，以下人员将失去访问权限。",
+    "moveAnyway": "仍然移动",
     "toOther": "移至其他文件夹",
     "instructions": "选择目标位置后确认。",
     "currentLocation": "当前位置",
