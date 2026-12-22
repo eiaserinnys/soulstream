@@ -1,3 +1,4 @@
+import { resetRoundtripFixtures } from "../../../orch-server-ts/tests/helpers/schema_test_setup.js";
 import { toolResult } from "./typecheck-helpers.js";
 import { workerSessionFixture } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -84,8 +85,7 @@ describe("folder object orchestrator MCP roundtrip", () => {
 
   async function seed() {
     // Only the isolated schema owned by the disposable harness is cleared.
-    const tables = await h.sql<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname = current_schema()`;
-    await h.sql.unsafe(`TRUNCATE ${tables.map(t => '"' + t.tablename.replaceAll('"', '""') + '"').join(",")} RESTART IDENTITY CASCADE`);
+    await resetRoundtripFixtures(h.sql);
     await h.sql`ALTER SEQUENCE cards_number_seq RESTART WITH 1`;
     await h.sql`INSERT INTO users(id,email) VALUES ('10000000-0000-4000-8000-000000000001','caller@example.test')`;
     await h.sql`INSERT INTO sessions(session_id,created_by_user_id)
