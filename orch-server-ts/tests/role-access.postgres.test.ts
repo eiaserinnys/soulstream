@@ -212,9 +212,13 @@ it("changes direct and group permissions on the next request, including hidden s
       principalKind: "user", principalId: member!.id, roleIds: [roleId, denyId],
     });
     expect(await list()).toEqual(["a", "b", "c"]);
+    await sql`INSERT INTO role_entries(role_id,resource_kind,level)
+      VALUES(${roleId},'agent_profile_root','use')`;
     await put("roles", {
       id: roleId, name, entries: [{ folderId: "a", level: "manage" }, { folderId: "c", level: "edit" }],
     });
+    expect(await sql`SELECT level FROM role_entries WHERE role_id=${roleId} AND resource_kind='agent_profile_root'`)
+      .toEqual([{ level: "use" }]);
     const change = { id: denyId, name: "Hide B", entries: [{ folderId: "b", effect: "deny" }] };
     const preview = await app.inject({ method: "POST", url: "/api/admin/roles", payload: change });
     expect(preview.statusCode, preview.body).toBe(409);
@@ -232,6 +236,8 @@ it("changes direct and group permissions on the next request, including hidden s
     expect((await app.inject({ url: conflicts[0].auditLinks[0] })).json().reason)
       .toMatchObject(preview.json().contradictions);
     const catalog = (await app.inject({ url: "/api/admin/roles" })).json();
+    expect(catalog.roles.find((r: { id: string }) => r.id === roleId).entries)
+      .toEqual([{ folderId: "a", effect: "allow", level: "manage" }, { folderId: "c", effect: "allow", level: "edit" }]);
     expect(catalog.roles.find((r: { id: string }) => r.id === denyId).entries)
       .toEqual([{ folderId: "b", effect: "deny" }]);
     expect(await list()).toEqual(["a"]);

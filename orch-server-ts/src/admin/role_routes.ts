@@ -60,14 +60,15 @@ export async function roleCatalog(sql: LivePostgresSql) {
     await sql`SELECT r.id,r.name,r.system_key AS "systemKey",coalesce(
     (SELECT jsonb_agg(jsonb_build_object('folderId',resource_id,'effect',effect)
       || jsonb_strip_nulls(jsonb_build_object('level',level)) ORDER BY resource_id NULLS FIRST)
-      FROM role_entries e WHERE e.role_id=r.id),'[]') AS entries
+      FROM role_entries e WHERE e.role_id=r.id AND e.resource_kind IN ('folder', 'folder_root')),'[]') AS entries
     FROM roles r WHERE system_key IS DISTINCT FROM 'admin' ORDER BY r.name`;
   const groups =
     await sql`SELECT g.id,g.name,ARRAY(SELECT user_id FROM group_members WHERE group_id=g.id AND source='manual') AS "memberIds"
     FROM groups g ORDER BY g.name`;
   const assignments =
     await sql`SELECT principal_kind AS "principalKind", principal_id AS "principalId",role_id AS "roleId"
-    FROM role_assignments JOIN roles ON roles.id=role_id WHERE system_key IS DISTINCT FROM 'admin'`;
+    FROM role_assignments JOIN roles ON roles.id=role_id WHERE system_key IS DISTINCT FROM 'admin'
+      AND principal_kind IN ('user', 'group')`;
   return { roles, groups, assignments };
 }
 
@@ -200,7 +201,7 @@ export function registerRoleRoutes(
       ? await tx`UPDATE roles SET name=${b.name} WHERE id=${b.id} AND system_key IS DISTINCT FROM 'admin' RETURNING id`
       : await tx`INSERT INTO roles(name) VALUES(${b.name}) RETURNING id`;
     if (!row) throw new RangeError("Role unavailable");
-    await tx`DELETE FROM role_entries WHERE role_id=${row.id}`;
+    await tx`DELETE FROM role_entries WHERE role_id=${row.id} AND resource_kind IN ('folder', 'folder_root')`;
     for (const e of b.entries)
       await tx`INSERT INTO role_entries(role_id,resource_kind,resource_id,effect,level)
       VALUES(${row.id},${e.folderId === null ? "folder_root" : "folder"},${e.folderId},${e.effect},${e.level ?? null})`;

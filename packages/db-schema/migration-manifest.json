@@ -136,6 +136,10 @@
     {
       "id": "034_agent_owners.sql",
       "sha256": "25c0714e0a00fa8c69e049cd0c9ec4445164524eae7a229f994451f607b2d623"
+    },
+    {
+      "id": "035_agent_profile_roles.sql",
+      "sha256": "c1da782d6a6b2e1438440b5aeb48308e95a7b92b376dbfb2b3da65af0c5a50ad"
     }
   ]
 }

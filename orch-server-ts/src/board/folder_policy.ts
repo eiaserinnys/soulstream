@@ -94,7 +94,7 @@ export type FolderPolicy = ReturnType<typeof evaluateFolders>;
 export async function readFolderGrants(sql: Query, userId: string) {
   return await sql<Grant[]>`
     SELECT e.role_id,e.resource_id,e.effect,e.level FROM role_entries e
-    WHERE e.role_id IN (
+    WHERE e.resource_kind IN ('folder', 'folder_root') AND e.role_id IN (
       SELECT role_id FROM role_assignments WHERE principal_kind='user' AND principal_id=${userId}
       UNION SELECT role_id FROM role_assignments a JOIN group_members g ON g.group_id=a.principal_id
         WHERE principal_kind='group' AND g.user_id=${userId}
