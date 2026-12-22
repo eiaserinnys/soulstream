@@ -33,6 +33,7 @@ const RELEASE_EXECUTOR = fileURLToPath(
   new URL("../../../packages/db-schema/scripts/release-executor.mjs", import.meta.url),
 );
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
+const MIGRATIONS = join(REPOSITORY_ROOT, "packages/db-schema/sql/migrations");
 const TEST_USER = "migration_runner_test";
 const TEST_PASSWORD = "migration_runner_secret";
 const TEST_DB = "migration_runner_test_db";
@@ -56,6 +57,80 @@ afterEach(async () => {
 });
 
 describe.sequential("versioned migration runner", () => {
+
+  itWithDatabase("adds the audit schema to an installation at migration 030", async () => {
+    const sql = postgres(await startPostgres(), { max: 1 });
+    try {
+      // The baseline migrations expect a pre-existing schema. Reconstruct the
+      // revision-030 snapshot by removing the two additive revision-031 changes.
+      const schema = readFileSync(join(MIGRATIONS, "../schema.sql"), "utf8");
+      const auditSchemaStart = schema.indexOf("-- Audit log schema");
+      expect(auditSchemaStart).toBeGreaterThan(0);
+      await sql.unsafe(schema.slice(0, auditSchemaStart).replace(
+        "  allow_audit_ingest BOOLEAN NOT NULL DEFAULT FALSE,\n", "",
+      ));
+      await sql`INSERT INTO oidc_clients (client_id, name, client_secret, redirect_uris) VALUES ('hub', 'Hub', 'test', ARRAY['https://example.org/callback'])`;
+      await sql.unsafe(readFileSync(join(MIGRATIONS, "031_audit_log.sql"), "utf8"));
+      expect(await sql`SELECT client_id, allow_audit_ingest FROM oidc_clients`).toEqual([
+        { client_id: "hub", allow_audit_ingest: false },
+      ]);
+      expect(await sql`SELECT id FROM audit_entries`).toEqual([]);
+      const indexes = await sql`SELECT indexname FROM pg_indexes WHERE tablename = 'audit_entries' AND schemaname = 'public'`;
+      expect(indexes.map(({ indexname }) => indexname).sort()).toEqual([
+        "audit_entries_action_idx", "audit_entries_agent_owner_idx", "audit_entries_item_idx",
+        "audit_entries_pkey", "audit_entries_source_idx", "audit_entries_user_idx",
+      ]);
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }, DATABASE_TEST_TIMEOUT_MS);
+
+  itWithDatabase("refuses mutation on the audit log and expires only whole old months", async () => {
+    const sql = await initializeAuditDatabase();
+    try {
+      const [entry] = await sql`
+        INSERT INTO audit_entries (entry_type, action, result, channel)
+        VALUES ('read', 'card.read', 'allowed', 'web')
+        RETURNING tableoid::regclass::text AS partition
+      `;
+      for (const relation of ["audit_entries", entry!.partition]) {
+        for (const statement of [
+          `UPDATE ${relation} SET action = 'edited'`, `DELETE FROM ${relation}`, `TRUNCATE ${relation}`,
+        ]) {
+          await expect(sql.unsafe(statement)).rejects.toThrow("audit entries are append-only");
+        }
+      }
+      await sql`SELECT ensure_audit_entries_partition(now() - interval '29 days')`;
+      await sql`SELECT ensure_audit_entries_partition('2000-01-01T00:00:00Z')`;
+      await sql`SELECT expire_audit_entries_partitions(1)`;
+      const [partitions] = await sql`
+        SELECT to_regclass('audit_entries_2000_01') AS expired,
+               to_regclass('audit_entries_' || to_char((now() - interval '29 days') AT TIME ZONE 'UTC', 'YYYY_MM')) AS recent
+      `;
+      expect(partitions?.expired).toBeNull();
+      expect(partitions?.recent).toEqual(expect.any(String));
+      expect(await sql`SELECT action FROM audit_entries`).toEqual([{ action: "card.read" }]);
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }, DATABASE_TEST_TIMEOUT_MS);
+
+  itWithDatabase("creates a missing audit partition and refuses duplicate source entries", async () => {
+    const sql = await initializeAuditDatabase();
+    try {
+      const insert = () => sql`
+        INSERT INTO audit_entries (occurred_at, entry_type, action, result, channel, source_client_id, source_entry_id)
+        VALUES ('2090-06-01T00:00:00Z', 'change', 'card.update', 'allowed', 'haniel', 'hub', 'entry-1')
+      `;
+      await expect(insert()).rejects.toMatchObject({ code: "23514" });
+      await sql`SELECT ensure_audit_entries_partition('2090-06-01T00:00:00Z')`;
+      await insert();
+      await expect(insert()).rejects.toMatchObject({ code: "23505" });
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }, DATABASE_TEST_TIMEOUT_MS);
+
   itWithDatabase("registers confidential OIDC clients on a fresh database", async () => {
     const url = await startPostgres();
     const cwd = environmentDirectory(url);
@@ -73,7 +148,7 @@ describe.sequential("versioned migration runner", () => {
       expect(client).toEqual({
         id: expect.any(String), client_id: "hub", name: "Hub", client_secret: "test",
         redirect_uris: ["https://example.org/callback"], token_endpoint_auth_method: "client_secret_basic",
-        first_party: true, enabled: true, allow_admin_directory: false, created_at: expect.any(Date), updated_at: expect.any(Date),
+        first_party: true, enabled: true, allow_admin_directory: false, allow_audit_ingest: false, created_at: expect.any(Date), updated_at: expect.any(Date),
         created_by: null,
       });
       await sql`UPDATE oidc_clients SET token_endpoint_auth_method = 'client_secret_post'`;
@@ -322,6 +397,14 @@ function environmentDirectory(databaseUrl: string) {
     "utf8",
   );
   return directory;
+}
+
+async function initializeAuditDatabase() {
+  const url = await startPostgres();
+  const cwd = environmentDirectory(url);
+  const result = runWithEnv(MIGRATE, REPOSITORY_ROOT, { HANIEL_SERVICE_CWD: cwd }, "initialize");
+  expect(result.status, result.stderr || result.stdout).toBe(0);
+  return postgres(url, { max: 1 });
 }
 
 async function startPostgres() {

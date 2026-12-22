@@ -120,6 +120,10 @@
     {
       "id": "030_user_slack_id_and_admin_directory.sql",
       "sha256": "aa0fde4115006ee2468d502795a0998ce7feb59e4f064da81fda775b1b2c586b"
+    },
+    {
+      "id": "031_audit_log.sql",
+      "sha256": "487fedcfc7d025e37b39aab59b08f05208279627f18357738e94151a52ef6773"
     }
   ]
 }
