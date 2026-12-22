@@ -239,7 +239,7 @@ export class SessionPageBindingService implements TaskCreationHook {
 export class SessionLegacyProjection implements LegacyProjectionPort {
   constructor(
     private readonly db: SessionDB,
-    private readonly folderContentHost: Pick<FlatFolderContentHostClient, "moveSessionToFolder">,
+    private readonly folderContentHost: Pick<FlatFolderContentHostClient, "assignSessionToFolder">,
   ) {}
 
   async project(binding: SessionPageBindingRow): Promise<void> {
@@ -247,12 +247,12 @@ export class SessionLegacyProjection implements LegacyProjectionPort {
       if (!await this.db.getFolderById(binding.legacy_folder_id)) {
         throw new ManualRepairError(`stale legacy folder: ${binding.legacy_folder_id}`);
       }
-      await this.folderContentHost.moveSessionToFolder(binding.session_id, binding.legacy_folder_id);
+      await this.folderContentHost.assignSessionToFolder(binding.session_id, binding.legacy_folder_id);
       return;
     }
     const folderId = defaultFolderIdForSessionType(binding.session_type);
     if (await this.db.getFolderById(folderId)) {
-      await this.folderContentHost.moveSessionToFolder(binding.session_id, folderId);
+      await this.folderContentHost.assignSessionToFolder(binding.session_id, folderId);
     }
   }
 }
