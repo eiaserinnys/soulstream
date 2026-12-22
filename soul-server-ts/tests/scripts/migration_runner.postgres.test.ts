@@ -175,7 +175,10 @@ describe.sequential("versioned migration runner", () => {
       `;
       expect(partitions?.expired).toBeNull();
       expect(partitions?.recent).toEqual(expect.any(String));
-      expect(await sql`SELECT action FROM audit_entries`).toEqual([{ action: "card.read" }]);
+      expect(await sql`SELECT action, item_id, channel FROM audit_entries ORDER BY id`).toEqual([
+        { action: "settings.change", item_id: "session_statistics_projection_v1", channel: "system" },
+        { action: "card.read", item_id: null, channel: "web" },
+      ]);
     } finally {
       await sql.end({ timeout: 5 });
     }

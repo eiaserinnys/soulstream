@@ -1,3 +1,4 @@
+import type { createAuthAudit } from "../audit/auth_audit.js";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
@@ -101,6 +102,7 @@ export type AuthNoLoginUserResolver = (
 ) => Promise<AuthJwtPayload | null>;
 
 export type AuthRouteOptions = {
+  audit?: ReturnType<typeof createAuthAudit>;
   passwordSettings?: { legacy?: () => Promise<boolean>; enabled(): Promise<boolean>; configured(): Promise<boolean>; set(enabled: boolean, actorEmail: string): Promise<boolean>; admin: AdminAccessProvider; serviceAuthorized(request: FastifyRequest): Promise<boolean> };
   directory?: ReturnType<typeof createDirectory>;
   oidc?: OidcRouteOptions;
@@ -166,7 +168,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
         const current = await directory.config();
         if (current.enabled && !await settings.enabled() && Object.entries(current).some(([k,v]) => parsed.data.config[k as keyof typeof current] !== v))
           return routeError(reply,409,"Enable password login before changing LDAP settings");
-        await directory.save(parsed.data);
+        await directory.save(parsed.data, actor);
         return directory.read();
       });
     }
@@ -188,7 +190,8 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
       return { password_login_enabled: await settings.enabled() };
     });
   }
-  if (options.oidc) registerOidcRoutes(app, options.oidc);
+  if (options.audit) app.addHook("onClose", async () => options.audit?.close());
+  if (options.oidc) registerOidcRoutes(app, { ...options.oidc, audit: options.audit });
   app.get("/api/auth/token", async (request, reply) => {
     const access = await options.resolveTokenAccess(request);
     if (!access.ok) {
@@ -269,7 +272,15 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
     };
   });
 
-  app.post("/api/auth/logout", async (_request, reply) => {
+  app.post("/api/auth/logout", async (request, reply) => {
+    if (options.audit) {
+      try {
+        const user = await options.resolveAuthenticatedUser?.(request);
+        if (user) await options.audit.success("auth.sign_out", user.email);
+      } catch (error) {
+        request.log.error({ err: error }, "Could not record sign-out audit event");
+      }
+    }
     const authConfig = await options.configProvider.getConfig();
     return reply
       .header("set-cookie", deleteCookie(cookieName(authConfig)))
@@ -320,10 +331,16 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
     const invitation = body.value.invitation;
     if (invitation !== undefined && typeof invitation !== "string") return routeError(reply,400,"Invalid invitation");
     const email = await directory.login(body.value.username,body.value.password,invitation);
-    if (!email) return routeError(reply,401,"Directory login failed");
+    if (!email) {
+      options.audit?.refusal("auth.sign_in.ldap", body.value.username);
+      return routeError(reply,401,"Directory login failed");
+    }
     const user = { email, name:"", picture:"" };
     const error = await authorizeUser(options,user);
-    if (error) return routeError(reply,403,error);
+    if (error) {
+      options.audit?.refusal("auth.sign_in.ldap", body.value.username);
+      return routeError(reply,403,error);
+    }
     const token = await options.jwt.issueToken(user);
     return reply.header("set-cookie",serializeCookie(cookieName(config),token,{
       httpOnly:true,sameSite:"Lax",maxAge:7*24*3600,
@@ -345,6 +362,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
       return routeError(reply, 400, "Password is required");
     }
     if (!passwordMatches(password, authConfig.dashboardAdminPasswordSha256)) {
+      options.audit?.refusal("auth.sign_in.password", typeof body.value.email === "string" ? body.value.email : LOCAL_OWNER_EMAIL);
       return reply.code(401).send({ detail: "비밀번호가 맞지 않습니다", code: "invalid_password" });
     }
 
@@ -355,6 +373,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
     const authError = await authorizeUser(options, user);
     if (authError) return routeError(reply, 403, authError);
     const token = await options.jwt.issueToken(user);
+    await options.audit?.success("auth.sign_in.password", email);
     return reply
       .header(
         "set-cookie",

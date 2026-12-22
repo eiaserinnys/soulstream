@@ -1,3 +1,4 @@
+import { minimumAuditRetentionDays, type createAuditRetention } from "../audit/audit_retention.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { asRecord } from "@soulstream/wire-schema/json-record";
 
@@ -12,6 +13,7 @@ import {
 } from "./admin_access.js";
 
 export type AdminSettingsProvider = AdminAccessProvider & {
+  auditRetention?: ReturnType<typeof createAuditRetention>;
   getSessionReviewPolicy: () => Promise<SessionReviewPolicy>;
   updateSessionReviewPolicy: (input: {
     sourceAllowlist: readonly unknown[];
@@ -21,6 +23,7 @@ export type AdminSettingsProvider = AdminAccessProvider & {
 };
 
 export const adminSettingsRouteAuthRequirements = {
+  "PUT /api/admin/settings/audit-retention": true,
   "GET /api/admin/settings/session-review-policy": true,
   "PUT /api/admin/settings/session-review-policy": true,
 } as const;
@@ -29,6 +32,25 @@ export function registerAdminSettingsRoutes(
   app: FastifyInstance,
   provider: AdminSettingsProvider,
 ): void {
+  const retention = provider.auditRetention;
+  if (retention) {
+    const expire = () => retention.expire().catch(error => app.log.error({ err: error }, "Audit expiry failed"));
+    const timer = setInterval(() => void expire(), 24 * 60 * 60 * 1000);
+    app.addHook("onReady", expire);
+    timer.unref();
+    app.addHook("onClose", async () => clearInterval(timer));
+  }
+  app.put("/api/admin/settings/audit-retention", async (request, reply) => {
+    const email = await requireAdmin(request, reply, provider);
+    if (email === undefined) return reply;
+    if (!retention) return reply.code(503).send({ detail: "Audit retention is unavailable" });
+    const days = asRecord(request.body)?.audit_retention_days;
+    if (typeof days !== "number" || !Number.isInteger(days) || days < minimumAuditRetentionDays || days > 2147483647) {
+      return reply.code(422).send({ detail: "audit_retention_days must be an integer of at least 30" });
+    }
+    await retention.set(days, email);
+    return { audit_retention_days: days };
+  });
   app.get("/api/admin/settings/session-review-policy", async (request, reply) => {
     const adminEmail = await requireAdmin(request, reply, provider);
     if (adminEmail === undefined) return reply;

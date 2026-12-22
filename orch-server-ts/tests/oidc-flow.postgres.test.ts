@@ -1,5 +1,8 @@
+import { createAuthAudit } from "../src/audit/auth_audit.js";
+import { registerAuthRoutes } from "../src/auth/auth_routes.js";
+import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { invitationHash, invitations } from "../src/auth/invitations.js";
-import { createSign, generateKeyPairSync } from "node:crypto";
+import { createHash, createSign, generateKeyPairSync } from "node:crypto";
 import Fastify from "fastify";
 import { customFetch } from "openid-client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -172,4 +175,43 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
       expect(await db.sql`SELECT a.id FROM role_assignments a JOIN users u ON a.principal_id=u.id WHERE u.email='unknown@example.com'`).toHaveLength(0);
     } finally { await app.close(); }
   });
+});
+
+it("records password success and refusal with the attempted identity", async () => {
+  const db = await openIsolatedPostgres();
+  const app = Fastify();
+  try {
+    const email = "password-owner@example.org";
+    const password = "test-only-password";
+    await db.sql`INSERT INTO users (email, is_admin) VALUES (${email}, true)`;
+    registerAuthRoutes(app, {
+      audit: createAuthAudit({ resolveSql: async () => db.sql as unknown as LivePostgresSql, close: async () => {} }),
+      configProvider: {
+        getConfig: () => ({
+          loginMode: "password", devModeEnabled: false, jwtSecretConfigured: true,
+          dashboardAdminPasswordSha256: createHash("sha256").update(password).digest("hex"),
+        }),
+      },
+      resolvePasswordOwnerEmail: async () => email,
+      resolveTokenAccess: () => ({ ok: true }),
+      jwt: { issueToken: () => "test-token", verifyToken: () => null },
+      httpClient: { post: async () => ({ statusCode: 500, body: null }), get: async () => ({ statusCode: 500, body: null }) },
+    });
+    const login = (password: string, attemptedEmail = email) => app.inject({
+      method: "POST", url: "/api/auth/password-login", payload: { email: attemptedEmail, password },
+    });
+    const invalidIdentifier = "a".repeat(160) + "\0\uD800" + "b".repeat(200);
+    expect((await login("incorrect", invalidIdentifier)).statusCode).toBe(401);
+    expect((await login(password)).statusCode).toBe(200);
+    await app.close();
+    expect(await db.sql`SELECT a.result, a.attempted_identity, u.email FROM audit_entries a
+      LEFT JOIN users u ON u.id = a.user_id WHERE a.action = 'auth.sign_in.password' ORDER BY a.result`)
+      .toEqual([
+        { result: "allowed", attempted_identity: null, email },
+        { result: "refused", attempted_identity: "a".repeat(160) + "b".repeat(160), email: null },
+      ]);
+  } finally {
+    await app.close();
+    await db.cleanup();
+  }
 });

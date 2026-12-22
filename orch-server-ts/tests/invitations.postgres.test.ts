@@ -63,7 +63,7 @@ it("guards invitations and counts only reachable people through acceptance", asy
     const revoked = await invites.create(admin, email);
     expect(await access.single()).toBe(false);
     await expect(access.checkStartup()).rejects.toThrow("2 active");
-    await invites.revoke(String((await invites.list()).invitations[0]!.id));
+    await invites.revoke(String((await invites.list()).invitations[0]!.id), admin);
     expect(await accept(revoked.token)).toBeNull();
     expect(await access.single()).toBe(true);
     const expired = await invites.create(admin, email);
@@ -90,6 +90,8 @@ it("guards invitations and counts only reachable people through acceptance", asy
     expect(await accept(token)).toBeNull();
     await sql`DELETE FROM users WHERE email=${email}`;
     expect(await accept(token)).toBe(email);
+    expect(await sql`SELECT a.action, a.result, u.email FROM audit_entries a JOIN users u ON u.id = a.user_id
+      WHERE a.action = 'invitation.accept'`).toEqual([{ action: "invitation.accept", result: "allowed", email }]);
     expect(await accept(token)).toBeNull();
     expect(
       await sql`SELECT u.is_admin,i.subject FROM users u JOIN user_identities i ON u.id=i.user_id WHERE u.email=${email}`,

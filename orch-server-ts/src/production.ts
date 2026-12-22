@@ -863,6 +863,7 @@ export async function createLiveProductionApplication(
     const resolveAttachmentBinding = () =>
       attachmentStorageResolver.resolveBinding("attachment");
     providers = createLiveOrchestratorProviderBundle({
+      notifyAuditFailure: email => pushNotifier.notifyAuditFailure(email),
       dependencies,
       runtimeServices,
       modelCatalog: persistentDefaults,

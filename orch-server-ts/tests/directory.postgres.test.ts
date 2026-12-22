@@ -76,7 +76,10 @@ it("binds as the active user, resolves nested groups and reconciles only directo
         external_group: ["CN=Direct", "CN=Team", "staff"][i]!,
         group_id: id,
       })),
-    });
+    }, email);
+    expect(await sql`SELECT user_id, result, reason FROM audit_entries WHERE action = 'directory.settings.save'`).toEqual([
+      { user_id: user?.id, result: "allowed", reason: null },
+    ]);
     expect(await login("bad")).toBeNull();
     expect(await login()).toBe(email);
     expect(search.mock.calls[0]![1].filter).toContain("principal=admin@example.com");

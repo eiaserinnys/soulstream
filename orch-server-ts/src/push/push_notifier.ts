@@ -153,6 +153,13 @@ export class PushNotifier {
     this.nowMs = options.nowMs ?? Date.now;
   }
 
+  async notifyAuditFailure(email: string): Promise<boolean> {
+    if (this.closed) return false;
+    return this.trackSend(this.sendToEmail(email, "Audit log write failed",
+      "Some audit events could not be saved. Check the server log for details.",
+      { kind: "audit_write_failed" }));
+  }
+
   async notifyCard(input: CardNotification): Promise<boolean> {
     if (this.closed || input.kind !== "review") return false;
     return this.trackSend(this.notifyReviewCard(input));
@@ -304,7 +311,7 @@ export class PushNotifier {
     email: string,
     title: string,
     body: string,
-    data: PushNotificationData | ClaudeCentralAccountReloginPushData,
+    data: PushNotificationData | ClaudeCentralAccountReloginPushData | { kind: "audit_write_failed" },
   ): Promise<boolean> {
     let tokens: readonly PushDeviceToken[];
     try {

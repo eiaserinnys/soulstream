@@ -150,3 +150,36 @@ function makeProvider(
     ...overrides,
   } as AdminUsersRouteProvider & { updateSessionReviewPolicy: ReturnType<typeof vi.fn> };
 }
+
+it("restricts audit retention to at least 30 days", async () => {
+  const auditRetention = { set: vi.fn(async () => {}), expire: vi.fn(async () => {}) };
+  const app = createApp({ config, adminUsersRoutes: { provider: makeProvider({ auditRetention }) } });
+  try {
+    const update = (days: number) => app.inject({
+      method: "PUT", url: "/api/admin/settings/audit-retention", payload: { audit_retention_days: days },
+    });
+    await app.ready();
+    expect(auditRetention.expire).toHaveBeenCalledOnce();
+    expect((await update(29)).statusCode).toBe(422);
+    expect(auditRetention.set).not.toHaveBeenCalled();
+    expect((await update(30)).statusCode).toBe(200);
+    expect(auditRetention.set).toHaveBeenCalledWith(30, "admin@example.com");
+  } finally {
+    await app.close();
+  }
+});
+
+it("requires admin authorization before reporting unavailable audit retention", async () => {
+  const provider = makeProvider();
+  const app = createApp({ config, adminUsersRoutes: { provider } });
+  try {
+    const update = () => app.inject({
+      method: "PUT", url: "/api/admin/settings/audit-retention", payload: { audit_retention_days: 30 },
+    });
+    vi.mocked(provider.isAdminEmail).mockResolvedValueOnce(false);
+    expect((await update()).statusCode).toBe(403);
+    expect((await update()).statusCode).toBe(503);
+  } finally {
+    await app.close();
+  }
+});

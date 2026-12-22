@@ -1,3 +1,4 @@
+import { recordChange } from "../audit/audit_writer.js";
 import { createHash, randomBytes } from "node:crypto";
 import {
   postgresErrorCode,
@@ -47,15 +48,25 @@ export function invitations(
           WHERE NOT EXISTS (SELECT FROM users WHERE email=${email})
           AND NOT EXISTS (SELECT FROM user_email_aliases WHERE email=${email}) RETURNING id`;
         if (!created) throw new Error("EMAIL_IN_USE");
-        await tx`UPDATE invitations SET revoked_at=now() WHERE email=${email} AND id<>${created.id}
-          AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>now()`;
+        const revoked = await tx`UPDATE invitations SET revoked_at=now() WHERE email=${email} AND id<>${created.id}
+          AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>now() RETURNING id`;
+        for (const row of revoked) {
+          await recordChange(tx, { action: "invitation.revoke", channel: "web", userId: id, itemKind: "invitation", itemId: String(row.id) });
+        }
+        await recordChange(tx, { action: "invitation.create", channel: "web", userId: id, itemKind: "invitation", itemId: String(created.id) });
       });
       return { token };
     },
-    async revoke(invitationId: string) {
+    async revoke(invitationId: string, actor?: string) {
       const sql = await db.resolveSql();
-      await sql`UPDATE invitations SET revoked_at=now() WHERE id=${invitationId}
-        AND accepted_at IS NULL AND revoked_at IS NULL`;
+      if (!sql.begin) throw new Error("Database transactions are required");
+      await sql.begin(async (tx) => {
+        const [user] = actor ? await tx`SELECT id FROM users WHERE email = ${actor}` : [];
+        if (actor && !user) throw new Error("Audit actor is unavailable");
+        const [row] = await tx`UPDATE invitations SET revoked_at=now() WHERE id=${invitationId}
+          AND accepted_at IS NULL AND revoked_at IS NULL RETURNING id`;
+        if (row) await recordChange(tx, { action: "invitation.revoke", channel: "web", userId: user ? String(user.id) : undefined, itemKind: "invitation", itemId: invitationId });
+      });
     },
     async accept(
       hash: string,
@@ -85,11 +96,14 @@ export function invitations(
             AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>now()
             AND NOT EXISTS (SELECT FROM users WHERE email=${email})
             AND NOT EXISTS (SELECT FROM user_email_aliases WHERE email=${email})
-            RETURNING admin.email AS actor`;
+            RETURNING i.id, admin.email AS actor`;
           if (!invite) return null;
-          await tx`WITH account AS (INSERT INTO users(email,created_by) VALUES(${email},${invite.actor}) RETURNING id)
+          const [identity] = await tx`WITH account AS (INSERT INTO users(email,created_by) VALUES(${email},${invite.actor}) RETURNING id)
             INSERT INTO user_identities(user_id,provider,issuer,subject,email_at_link,email_verified,last_login_at)
-            SELECT id,${provider},${issuer},${subject},${email},true,now() FROM account`;
+            SELECT id,${provider},${issuer},${subject},${email},true,now() FROM account RETURNING user_id`;
+          if (!identity) throw new Error("Invitation identity was not created");
+          await recordChange(tx, { action: "invitation.accept", channel: "web", userId: String(identity.user_id), itemKind: "invitation", itemId: String(invite.id) });
+          await recordChange(tx, { action: `auth.sign_in.${provider}`, channel: "web", userId: String(identity.user_id) }, "sign_in");
           return email;
         });
       } catch (error) {
