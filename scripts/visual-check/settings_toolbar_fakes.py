@@ -166,6 +166,9 @@ class Fake:
             return route.fulfill(json={"healthy": True, "ready": True, "draining": False, "build_id": "dev"})
         if path == "/api/status":
             return route.fulfill(json={"status": "ok", "atom_public_url": ATOM_URL if self.atom else None})
+        if path == "/api/bootstrap":
+            # An empty snapshot lets each probe supply its own auth and settings responses.
+            return route.fulfill(json={})
         if path == "/api/auth/status":
             return route.fulfill(json={"authenticated": True, "user": {"email": "qa@example.test", "name": "QA", "isAdmin": self.admin}})
         if path == "/api/auth/config":
