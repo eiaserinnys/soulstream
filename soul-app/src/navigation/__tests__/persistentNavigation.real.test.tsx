@@ -31,13 +31,80 @@ import { openTabletCardFromRoot, openTabletSessionFromRoot } from '../tabletSess
 import { useUIStore } from '../../store/uiStore';
 import { openNotificationSession } from '../notificationSessionRoute';
 import { openPhoneCard, openPhoneChat, openPreviousPhonePanel } from '../phoneSessionNavigation';
-import { buildPhoneState, readPhoneLocation } from '../layoutNavigationState';
+import { buildPhoneState, readPhoneLocation, type NormalizedNavigationLocation } from '../layoutNavigationState';
 
-test.each(['unvisited', 'chat'] as const)('복원된 %s에서 카드 알림을 열고 Daily로 돌아간다', async origin => {
+const restoredCardCases: Array<{
+  tab: 'FeedTab' | 'FolderTab' | 'SettingsTab' | 'PersistentTab';
+  previousRoute: string;
+  location: NormalizedNavigationLocation;
+}> = [
+  { tab: 'FeedTab', previousRoute: 'Chat', location: { originTab: 'FeedTab', kind: 'chat', sessionId: 'session-a', returnTab: 'FeedTab' } },
+  { tab: 'FolderTab', previousRoute: 'FolderWorkspace', location: { originTab: 'FolderTab', kind: 'folderWorkspace', folder: { folderPageId: 'page-a', folderTitle: 'Folder A', folderId: 'folder-a' } } },
+  { tab: 'SettingsTab', previousRoute: 'Settings', location: { originTab: 'SettingsTab', kind: 'settings' } },
+  { tab: 'PersistentTab', previousRoute: 'PersistentSession', location: { originTab: 'PersistentTab', kind: 'persistentSession' } },
+];
+
+test.each(restoredCardCases)('$tab의 $previousRoute 화면에서 카드 알림을 열고 뒤로 가면 직전 화면으로 돌아간다', async ({ tab, previousRoute, location }) => {
   const navigation = createNavigationContainerRef<any>();
-  const initialState = origin === 'chat'
-    ? buildPhoneState({ originTab: 'FeedTab', kind: 'chat', sessionId: 'session-a', returnTab: 'FeedTab' })
-    : buildPhoneState({ originTab: 'PersistentTab', kind: 'persistentSession' });
+  let host!: ReturnType<typeof usePersistentSessionHost>;
+  function Capture() { host = usePersistentSessionHost(); return null; }
+  const initialState = buildPhoneState(location);
+  const view = render(<PersistentSessionProvider><Capture /><NavigationContainer ref={navigation} initialState={initialState}>
+    <TabNavigator />
+  </NavigationContainer></PersistentSessionProvider>);
+  await waitFor(() => expect(navigation.isReady()).toBe(true));
+  expect(navigation.getCurrentRoute()?.name).toBe(previousRoute);
+
+  act(() => openPhoneCard(navigation, 'card-notice'));
+  await waitFor(() => expect(navigation.getCurrentRoute()).toMatchObject({
+    name: 'CardDetail',
+    params: tab === 'PersistentTab' ? { cardId: 'card-notice', cardDesk: false } : { cardId: 'card-notice' },
+  }));
+  const openedRoot = navigation.getRootState();
+  expect(openedRoot.routes[openedRoot.index!].name).toBe(tab);
+  if (tab === 'PersistentTab') expect(host.store.getState().visible).toBe(true);
+
+  act(() => navigation.goBack());
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe(previousRoute));
+  const backRoot = navigation.getRootState();
+  expect(backRoot.routes[backRoot.index!].name).toBe(tab);
+  if (tab === 'PersistentTab') {
+    expect(host.store.getState().visible).toBe(true);
+    expect(backRoot.routes[backRoot.index!].state!.routes.map(route => route.name)).toEqual(['PersistentSession']);
+  }
+  view.unmount();
+});
+
+test('카드 상세 위에서 다른 카드 알림을 열고 뒤로 가면 직전 카드로 돌아가고 같은 카드는 중복으로 쌓지 않는다', async () => {
+  const navigation = createNavigationContainerRef<any>();
+  const initialState = buildPhoneState({ originTab: 'DailyTab', kind: 'cardDetail', cardId: 'card-a' });
+  const view = render(<PersistentSessionProvider><NavigationContainer ref={navigation} initialState={initialState}>
+    <TabNavigator />
+  </NavigationContainer></PersistentSessionProvider>);
+  await waitFor(() => expect(navigation.isReady()).toBe(true));
+  expect(navigation.getCurrentRoute()).toMatchObject({ name: 'CardDetail', params: { cardId: 'card-a' } });
+
+  act(() => openPhoneCard(navigation, 'card-b'));
+  await waitFor(() => expect(navigation.getCurrentRoute()).toMatchObject({ name: 'CardDetail', params: { cardId: 'card-b' } }));
+  const dailyStack = () => {
+    const root = navigation.getRootState();
+    return root.routes[root.index!].state!.routes.map(route => route.name);
+  };
+  expect(dailyStack()).toEqual(['Daily', 'CardDetail', 'CardDetail']);
+
+  act(() => navigation.goBack());
+  await waitFor(() => expect(navigation.getCurrentRoute()).toMatchObject({ name: 'CardDetail', params: { cardId: 'card-a' } }));
+
+  const stackBefore = dailyStack();
+  act(() => openPhoneCard(navigation, 'card-a'));
+  act(() => openPhoneCard(navigation, 'card-a'));
+  expect(dailyStack()).toEqual(stackBefore);
+  view.unmount();
+});
+
+test('콜드 스타트 DailyTab에서 카드 알림을 열고 뒤로 가면 카드 보드 홈으로 돌아간다', async () => {
+  const navigation = createNavigationContainerRef<any>();
+  const initialState = buildPhoneState({ originTab: 'DailyTab', kind: 'daily' });
   const view = render(<PersistentSessionProvider><NavigationContainer ref={navigation} initialState={initialState}>
     <TabNavigator />
   </NavigationContainer></PersistentSessionProvider>);
@@ -62,18 +129,24 @@ test('복원된 PAS 카드 상세 위에서 보고 목적지는 PAS 화면으로
   view.unmount();
 });
 
-test('태블릿 카드 알림은 PAS를 떠나 Main의 카드 오버레이를 연다', async () => {
+test('태블릿 PersistentSession 위 카드 알림은 Main으로 초기화하지 않고 CardDetail을 쌓아 닫기 시 PAS로 돌아간다', async () => {
   const navigation = createNavigationContainerRef<any>();
   let host!: ReturnType<typeof usePersistentSessionHost>;
   function Capture() { host = usePersistentSessionHost(); return null; }
   const view = render(<PersistentSessionProvider><Capture /><NavigationContainer ref={navigation}><TabletNavigator /></NavigationContainer></PersistentSessionProvider>);
   await waitFor(() => expect(navigation.isReady()).toBe(true));
   act(() => { host.store.getState().open({ session_id: 'pas' } as any); navigation.navigate('PersistentSession'); });
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('PersistentSession'));
   const leave = jest.fn(() => host.store.getState().leave());
   act(() => openTabletCardFromRoot(navigation, leave, 'card-notice'));
-  expect(leave).toHaveBeenCalledTimes(1);
-  expect(navigation.getCurrentRoute()?.name).toBe('Main');
-  expect(useUIStore.getState()).toMatchObject({ selectedCardId: 'card-notice', folderOverlayVisible: true });
+  await waitFor(() => expect(navigation.getCurrentRoute()).toMatchObject({ name: 'CardDetail', params: { cardId: 'card-notice' } }));
+  expect(leave).not.toHaveBeenCalled();
+  expect(navigation.getRootState().routes.map(route => route.name)).toEqual(['Main', 'PersistentSession', 'CardDetail']);
+  expect(host.store.getState().visible).toBe(true);
+  act(() => navigation.goBack());
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('PersistentSession'));
+  expect(navigation.getRootState().routes.map(route => route.name)).toEqual(['Main', 'PersistentSession']);
+  expect(host.store.getState().visible).toBe(true);
   view.unmount();
 });
 

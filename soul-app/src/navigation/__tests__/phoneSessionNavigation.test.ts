@@ -3,7 +3,9 @@ import path from 'node:path';
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { appDictionaries } from '../../../../packages/i18n/src/app';
+import { StackActions } from '@react-navigation/native';
 import {
+  openPhoneCard,
   openPhoneChat,
   openPhoneFeed,
   openPreviousPhonePanel,
@@ -140,4 +142,105 @@ test('Feed/Chat에서 다른 세션을 열어도 원래 Folder 복귀 경로와 
   const tabs = { navigate, getRootState: () => ({ index: 0, routes: [{ name: 'FeedTab', state: { index: 1, routes: [{ name: 'Feed' }, { name: 'Chat', params: { returnTab: 'FolderTab' } }] } }] }) };
   openPhoneChat({ getParent: () => tabs }, 'new-session', undefined, undefined, 'notification');
   expect(navigate).toHaveBeenCalledWith('FeedTab', { screen: 'Chat', initial: false, params: { sessionId: 'new-session', returnTab: 'FolderTab', usageEntry: 'notification' } });
+});
+
+function phoneCardRoot(activeTab: string, stack?: unknown) {
+  const navigate = jest.fn();
+  const dispatch = jest.fn();
+  const root = {
+    navigate,
+    dispatch,
+    getRootState: () => ({
+      index: 0,
+      routes: [{ name: activeTab, key: `${activeTab}-tab`, state: stack }],
+    }),
+  };
+  return { root, navigate, dispatch };
+}
+
+describe('openPhoneCard', () => {
+  test.each([
+    ['DailyTab', 'Daily'],
+    ['FolderTab', 'FolderList'],
+    ['FeedTab', 'Feed'],
+    ['SettingsTab', 'Settings'],
+  ] as const)('활성 %s 스택에 CardDetail을 push한다', (tab, topRoute) => {
+    const stack = { key: `${tab}-stack`, index: 0, routes: [{ name: topRoute }] };
+    const { root, navigate, dispatch } = phoneCardRoot(tab, stack);
+
+    openPhoneCard(root, 'card-1');
+
+    expect(dispatch).toHaveBeenCalledWith({
+      ...StackActions.push('CardDetail', { cardId: 'card-1' }),
+      target: `${tab}-stack`,
+    });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  test('PersistentTab은 카드 데스크가 아닌 단독 상세(cardDesk: false)를 현재 스택에 push한다', () => {
+    const stack = { key: 'persistent-stack', index: 0, routes: [{ name: 'PersistentSession' }] };
+    const { root, navigate, dispatch } = phoneCardRoot('PersistentTab', stack);
+
+    openPhoneCard(root, 'card-1');
+
+    expect(dispatch).toHaveBeenCalledWith({
+      ...StackActions.push('CardDetail', { cardId: 'card-1', cardDesk: false }),
+      target: 'persistent-stack',
+    });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  test('PersistentTab 카드 데스크(cardDesk: true) 위 같은 카드 알림은 중복 생략하지 않고 단독 상세를 쌓는다', () => {
+    const stack = {
+      key: 'persistent-stack',
+      index: 1,
+      routes: [
+        { name: 'PersistentSession' },
+        { name: 'CardDetail', params: { cardId: 'card-1', cardDesk: true } },
+      ],
+    };
+    const { root, dispatch } = phoneCardRoot('PersistentTab', stack);
+
+    openPhoneCard(root, 'card-1');
+
+    expect(dispatch).toHaveBeenCalledWith({
+      ...StackActions.push('CardDetail', { cardId: 'card-1', cardDesk: false }),
+      target: 'persistent-stack',
+    });
+  });
+
+  test('하위 스택이 아직 초기화되지 않은 콜드 스타트에서는 활성 탭의 CardDetail로 navigate한다', () => {
+    const { root, navigate, dispatch } = phoneCardRoot('DailyTab', undefined);
+
+    openPhoneCard(root, 'card-1');
+
+    expect(navigate).toHaveBeenCalledWith('DailyTab', {
+      screen: 'CardDetail', initial: false, params: { cardId: 'card-1' },
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  test('dispatch가 없는 root는 하위 스택이 있어도 활성 탭의 CardDetail로 navigate한다', () => {
+    const navigate = jest.fn();
+    const stack = { key: 'feed-stack', index: 0, routes: [{ name: 'Feed' }] };
+
+    openPhoneCard({
+      navigate,
+      getRootState: () => ({ index: 0, routes: [{ name: 'FeedTab', state: stack }] }),
+    }, 'card-1');
+
+    expect(navigate).toHaveBeenCalledWith('FeedTab', {
+      screen: 'CardDetail', initial: false, params: { cardId: 'card-1' },
+    });
+  });
+
+  test('getRootState가 없는 root는 DailyTab의 CardDetail로 fallback한다', () => {
+    const navigate = jest.fn();
+
+    openPhoneCard({ navigate }, 'card-1');
+
+    expect(navigate).toHaveBeenCalledWith('DailyTab', {
+      screen: 'CardDetail', initial: false, params: { cardId: 'card-1' },
+    });
+  });
 });
