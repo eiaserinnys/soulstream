@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { AuthRouteOptions } from "../auth/auth_routes.js";
+import { requestAuditChannel } from "../audit/request_audit_channel.js";
 
 import type { AuthTokenResolver } from "../auth/auth_routes.js";
 import { extractBearerToken } from "../auth/service_bearer.js";
@@ -16,6 +17,7 @@ import { requestLogPath, setAuthenticatedLogNodeId } from "./production_logging.
 declare module "fastify" {
   interface FastifyRequest {
     nodeCredentialPrincipal?: NodePrincipal | null;
+    authRefusalAudited?: boolean;
   }
 }
 
@@ -49,9 +51,11 @@ export function registerProductionAuthGuard(
   app.addHook("onRequest", async (request, reply) => {
     const routeUrl = request.routeOptions.url;
     const recordRefusal = (reason: string, email?: string) => {
-      options.audit?.recordRefusal?.({
+      if (!options.audit?.recordRefusal) return;
+      request.authRefusalAudited = true;
+      options.audit.recordRefusal({
         action: "http.authorize",
-        channel: request.nodeCredentialPrincipal ? "worker" : "web",
+        channel: requestAuditChannel(request),
         itemKind: "route",
         itemId: routeUrl,
         requestId: request.id,

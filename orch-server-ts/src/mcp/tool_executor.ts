@@ -21,7 +21,17 @@ import { nodePairingHandlers } from "./node_pairing_handlers.js";
 import { settingsApiHandlers } from "./settings_api_handlers.js";
 import { webhookHandlers } from "./webhook_handlers.js";
 import { deliveryHandlers } from "./delivery_handlers.js";
-import type { AuditEntry } from "../audit/audit_writer.js";
+import { auditMcp } from "../audit/mcp_audit.js";
+import { isRecord } from "@soulstream/wire-schema/json-record";
+
+const boardReadTools: Partial<Record<McpToolName, readonly [string, string]>> = {
+  get_folder: ["folder", "folder_id"],
+  browse_folder: ["folder", "folder_id"],
+  get_markdown_document: ["markdown_document", "document_id"],
+  get_session_name: ["session", "session_id"],
+  list_session_events: ["session", "session_id"],
+  expand_session_turn: ["session", "session_id"],
+};
 
 export const mcpToolHandlers = {
   ...sessionMessageHandlers,
@@ -51,20 +61,8 @@ export function findMcpTool(name: string) {
 
 export async function executeMcpTool(options: McpHostOptions, name: McpToolName, args: Record<string, unknown>, context: McpCallContext) {
   const definition = findMcpTool(name)!;
-  function auditEvent(type: "recordRefusal" | "recordRead" | "recordSearch", entry: Omit<AuditEntry, "channel" | "agentSessionId">) {
-    if (!options.audit) return;
-    const audit = options.audit;
-    const agentSessionId = context.callerSessionId ?? undefined;
-    const owner = context.principal === "external"
-      ? Promise.resolve(context.ownedAgent?.ownerEmail)
-      : agentSessionId ? Promise.resolve(options.resolveSessionOwner?.(agentSessionId)).then(session => session?.ownerEmail)
-        : Promise.resolve(undefined);
-    void owner.catch(() => undefined).then(email => audit[type]?.({
-      ...entry,
-      channel: "mcp",
-      agentSessionId,
-    }, email));
-  }
+  const auditEvent = (type: Parameters<typeof auditMcp>[2], entry: Parameters<typeof auditMcp>[3]) =>
+    auditMcp(options, context, type, entry);
   const refusal = (reason: string) => auditEvent("recordRefusal", { action: `mcp.${name}`, reason });
   try {
     const externalSchema = "externalInputSchema" in definition ? definition.externalInputSchema : undefined;
@@ -88,15 +86,25 @@ export async function executeMcpTool(options: McpHostOptions, name: McpToolName,
     }
     const result: CallToolResult = await mcpToolHandlers[name](options, input, context);
     const data = result.structuredContent;
+    if (result.isError && !(name in cardHandlers) && (data?.code === "FOLDER_ACCESS_DENIED" || data?.code === "SESSION_ACCESS_DENIED")) {
+      refusal(data.code);
+    }
     if (options.audit && !result.isError && data) {
-      if (name === "search_cards" || name === "list_cards") {
-        const cards = data[name === "search_cards" ? "results" : "cards"];
-        if (Array.isArray(cards)) {
+      const args = input as Record<string, unknown>;
+      if (name === "search_cards" || name === "list_cards" || name === "list_folders" || name === "list_sessions" || name === "search_sessions") {
+        const collection = name === "search_cards" ? data.results
+          : name === "list_cards" ? data.cards : name === "list_folders" ? data.folders
+            : name === "search_sessions" ? data.results : data.sessions ?? data.result;
+        if (Array.isArray(collection)) {
           const { query, folder_id, status, cursor, limit } = input as Record<string, unknown>;
+          const itemKind = name === "list_folders" ? "folder" : name === "list_sessions" || name === "search_sessions" ? "session" : "card";
           auditEvent("recordSearch", {
-            action: name === "search_cards" ? "card.search" : "card.list",
-            itemKind: "card",
-            itemIds: cards.map(card => String(card.id)),
+            action: `${itemKind}.${name.startsWith("search_") ? "search" : "list"}`,
+            itemKind,
+            itemIds: collection.flatMap(item => {
+              const id = isRecord(item) ? item.id ?? item.session_id ?? item.sessionId : undefined;
+              return typeof id === "string" ? [id] : [];
+            }),
             reason: JSON.stringify({ query, folder_id, status, cursor, limit }),
           });
         }
@@ -110,12 +118,25 @@ export async function executeMcpTool(options: McpHostOptions, name: McpToolName,
           itemTitle: card?.title,
           itemCategory: card?.folderId,
         });
+      } else {
+        const read = boardReadTools[name];
+        if (read) {
+          const [itemKind, param] = read;
+          const row = isRecord(data[itemKind]) ? data[itemKind] : data;
+          const itemId = row.id ?? args[param] ?? context.callerSessionId;
+          if (typeof itemId === "string") auditEvent("recordRead", {
+            action: `${itemKind}.read`, itemKind, itemId,
+            itemTitle: typeof row.title === "string" ? row.title
+              : typeof row.display_name === "string" ? row.display_name : undefined,
+            itemCategory: typeof row.folderId === "string" ? row.folderId : undefined,
+          });
+        }
       }
     }
     return result;
   } catch (error) {
-    const accessError = error as { statusCode?: number; code?: string } | null;
-    if (accessError?.statusCode === 403) refusal(accessError.code ?? "authorize_mcp_tool");
+    const accessError = error as { statusCode?: number; code?: string; auditRecorded?: boolean } | null;
+    if (accessError?.statusCode === 403 && !accessError.auditRecorded) refusal(accessError.code ?? "authorize_mcp_tool");
     return errorResult(error instanceof Error ? error.message : String(error));
   }
 }

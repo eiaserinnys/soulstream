@@ -1,11 +1,15 @@
 import { expect, it, onTestFinished } from "vitest";
+import Fastify from "fastify";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { CardMcpReadService } from "../src/cards/card_mcp_read.js";
 import { readBoardCards, readCardBoardSessions } from "../src/session/card_board_connections.js";
 import { PersistentReportService } from "../src/session/persistent_report_service.js";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
-import { createAuditWriter } from "../src/audit/audit_writer.js";
+import { createAuthAudit } from "../src/audit/auth_audit.js";
+import { registerBoardHttpAudit } from "../src/audit/board_http_audit.js";
+import { registerCardRoutes } from "../src/cards/card_routes.js";
+import type { FolderRouteOptions } from "../src/folders/folder_routes.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 
 const human = {actorKind:"user" as const, actorSessionId:null};
@@ -35,12 +39,26 @@ it("records card updates and moves atomically and folds repeated opens", async (
   await sql`ALTER TABLE audit_entries ADD CHECK (item_title IS DISTINCT FROM 'Rejected')`;
   await expect(cards.patchCard({ ...actor, cardId, title: "Rejected" })).rejects.toThrow();
   expect((await cards.getCard(cardId))?.card.title).toBe("After");
-  const writer = createAuditWriter(sql as unknown as LivePostgresSql, error => { throw error; });
-  for (let i = 0; i < 2; i++) {
-    const opened = await cards.getCard(cardId);
-    writer.recordItemRead({ action: "card.read", channel: "web", userId: actor.actorUserId, itemKind: "card", itemId: opened!.card.id });
+  const app = Fastify();
+  const audit = createAuthAudit({ resolveSql: async () => sql as unknown as LivePostgresSql, close: async () => {} });
+  registerBoardHttpAudit(app, audit, () => "audit@example.test");
+  app.addHook("onClose", () => audit.close());
+  registerCardRoutes(app, {
+    provider: {
+      listFolders: () => [{ id: "source", name: "Source" }, { id: "target", name: "Target" }],
+      listSessionAssignments: () => ({}),
+    },
+    accessProvider: { resolveAccess: () => ({ restricted: false }) },
+    nodeCredentials: null,
+    cardServiceProvider: async () => cards,
+  } as FolderRouteOptions);
+  try {
+    for (let i = 0; i < 2; i++) {
+      expect((await app.inject({ url: `/api/cards/${cardId}` })).statusCode).toBe(200);
+    }
+  } finally {
+    await app.close();
   }
-  await writer.close();
   const reads = await sql`SELECT read_count FROM audit_entries WHERE item_id = ${cardId} AND entry_type = 'read'`;
   expect(reads.map(row => row.read_count)).toEqual([2]);
 });

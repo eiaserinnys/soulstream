@@ -48,6 +48,7 @@ export type SessionCreateAttachmentAdmission = (
 ) => Promise<AdmittedAttachmentInput>;
 
 export type SessionCommandRouteOptions = {
+  commandAudit?: ReturnType<typeof import("../audit/session_command_audit.js").createSessionCommandAudit>;
   router: SessionCommandRouter;
   bridge: SessionCommandTransportBridge;
   timeoutMs?: number;
@@ -121,20 +122,27 @@ export function registerSessionCommandRoutes(
       inputRequestId,
       answers: body.answers,
     };
+    const audit = await options.commandAudit?.(request, request.params.session_id, "answer");
     try {
       const routed = await options.router.respond(payload, {
         timeoutMs: options.timeoutMs,
       });
+      await audit?.accepted();
       const result = await options.bridge.sendPendingCommand(routed);
       if (isRespondAckError(result)) {
-        return sendRespondAckError(reply, result);
+        sendRespondAckError(reply, result);
+        await audit?.outcome(reply.statusCode);
+        return reply;
       }
+      await audit?.outcome(200);
       return result;
     } catch (error) {
       if (error instanceof PendingNodeCommandRejectedError) {
         const response = error.response;
         if (response !== undefined && isRespondAckError(response)) {
-          return sendRespondAckError(reply, response);
+          sendRespondAckError(reply, response);
+          await audit?.outcome(reply.statusCode);
+          return reply;
         }
       }
       const mapped = sendMappedError(error);

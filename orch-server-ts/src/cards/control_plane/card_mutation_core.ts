@@ -39,6 +39,7 @@ export interface SessionlessFolderMutateParams {
   operationType: string;
   actor: {
     actorKind: Extract<FolderOperationActorKind, "user" | "system" | "llm">;
+    auditChannel?: FolderActorParams["auditChannel"];
     actorSessionId: null;
     actorUserId?: string | null;
   };
@@ -94,6 +95,7 @@ export class CardMutationCore {
       targetId: params.targetId,
       operationType: params.operationType,
       actorKind: params.actor.actorKind ?? "agent",
+      auditChannel: params.actor.auditChannel,
       actorSessionId: params.actor.actorSessionId,
       actorEventId: eventId,
       actorUserId: params.actor.actorUserId ?? null,
@@ -122,6 +124,7 @@ export class CardMutationCore {
         targetId: params.targetId,
         operationType: params.operationType,
         actorKind: params.actor.actorKind,
+        auditChannel: params.actor.auditChannel,
         actorSessionId: null,
         actorEventId: null,
         actorUserId: params.actor.actorUserId ?? null,

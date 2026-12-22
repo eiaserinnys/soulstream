@@ -1,4 +1,5 @@
 import { registerAdminSurfaces } from "./admin/admin_access.js";
+import { registerBoardHttpAudit } from "./audit/board_http_audit.js";
 import { registerInstallationSettingsRoutes, type InstallationSettingsRoutes } from "./admin/installation_settings_routes.js";
 import { registerBootstrapRoutes } from "./bootstrap/bootstrap_routes.js";
 import { registerModelCatalogRoutes, type ModelCatalogRoutes } from "./admin/model_catalog_routes.js";
@@ -331,6 +332,9 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   const owners = options.routeOwners ?? routeOwnerManifest;
   registerProductionLogging(app, options.config.environment);
   registerResponseCompression(app);
+  if (options.authRoutes?.audit) {
+    registerBoardHttpAudit(app, options.authRoutes.audit, options.folderRoutes?.resolveDashboardUserId);
+  }
   if (options.corsAllowedOrigins !== undefined) {
     registerCorsBoundary(app, options.corsAllowedOrigins);
   }
@@ -543,7 +547,6 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   if (options.folderRoutes !== undefined) {
     registerFolderRoutes(app, {
       ...options.folderRoutes,
-      audit: options.authRoutes?.audit,
       environment: options.config.environment,
     });
   }
@@ -569,7 +572,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     registerCogitoRoutes(app, options.cogitoRoutes);
   }
   if (options.markdownDocumentRoutes !== undefined) {
-    registerMarkdownDocumentRoutes(app, options.markdownDocumentRoutes);
+    registerMarkdownDocumentRoutes(app, { ...options.markdownDocumentRoutes, resolveUser: options.folderRoutes?.resolveDashboardUserId });
   }
 
   if (options.scheduleHostRoutes !== undefined) {

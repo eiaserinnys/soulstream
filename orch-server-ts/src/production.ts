@@ -1,4 +1,5 @@
 import { installAccess } from "./auth/install_access.js";
+import { createSessionCommandAudit } from "./audit/session_command_audit.js";
 import { createTurnAccess, requireTurn } from "./session/turn_access.js";
 import { ExecuteProxyRouteError } from "./execute/execute_proxy_routes.js";
 import { InstallationSettings } from "./settings/installation_settings.js";
@@ -1231,6 +1232,7 @@ export async function createLiveProductionApplication(
       auth: { requireAuth: true, bearerToken: config.mcp_external_ingress_bearer_token!, allowedHosts: config.mcp_allowed_hosts! },
     } } : {}),
     ...buildProductionRouteOptions({
+      resolveAuditSql: resolveSqlClient,
       config: appConfig,
       runtime: runtimeServices,
       providers,
@@ -1914,6 +1916,7 @@ function warningMessage(message: string, error: unknown): string {
 }
 
 type ProductionRouteOptionDeps = {
+  readonly resolveAuditSql?: () => Promise<SqlClient>;
   readonly config: CreateAppOptions["config"];
   readonly runtime: OrchestratorRuntimeServices;
   readonly providers: LiveOrchestratorProviderBundle;
@@ -1955,6 +1958,7 @@ type ProductionRouteOptionDeps = {
 };
 
 export function buildProductionRouteOptions({
+  resolveAuditSql,
   config,
   runtime,
   providers,
@@ -1992,6 +1996,9 @@ export function buildProductionRouteOptions({
   publishOrigins,
   systemTimezone,
 }: ProductionRouteOptionDeps): CreateAppOptions {
+  const auditSessionCommands = resolveAuditSql ? {
+    commandAudit: createSessionCommandAudit(resolveAuditSql, request => providers.folderRoutes.resolveDashboardUserId?.(request) ?? null),
+  } : {};
   const adminAccess = resolveMcpSessionOwner === undefined ? providers.adminUsersRoutes.provider : createAgentAccessProvider({
     provider: providers.adminUsersRoutes.provider,
     auth: { configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials },
@@ -2349,6 +2356,7 @@ export function buildProductionRouteOptions({
       onSessionDeliveryFailed: sessionDeliveryFailedBroadcaster(runtime.sessionBroadcaster),
     },
     sessionActionCommandRoutes: {
+      ...auditSessionCommands,
       isWorkerRelay: request => request.routeOptions.url === "/api/sessions/:session_id/intervene" &&
         isWorkerRequest(request.headers, verifyServiceBearerAuthorization(request.headers.authorization, {
           configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
@@ -2424,6 +2432,7 @@ export function buildProductionRouteOptions({
     },
     sessionCommandRoutes: {
       ...providers.runtime.sessionCommandRoutes,
+      ...auditSessionCommands,
       accessProvider: sessionRequestAccess,
     },
     sessionHistoryRoutes: {

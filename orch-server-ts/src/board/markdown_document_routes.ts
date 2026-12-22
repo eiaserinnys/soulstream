@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { requestAuditChannel } from "../audit/request_audit_channel.js";
 
 import {
   isBoardFolderAllowed,
@@ -65,10 +66,21 @@ export type MarkdownDocumentAccessProvider = {
 };
 
 export type MarkdownDocumentRouteOptions = {
+  resolveUser?: (request: FastifyRequest) => string | null | Promise<string | null>;
   provider: MarkdownDocumentRouteProvider;
   accessProvider: MarkdownDocumentAccessProvider;
   serviceProvider: () => MarkdownDocumentService;
 };
+
+async function documentActor(
+  options: MarkdownDocumentRouteOptions,
+  request: FastifyRequest,
+  access: BoardAccess,
+): Promise<Parameters<MarkdownDocumentService["update"]>[2]> {
+  const actorUserId = folderPolicy(access)?.userId ?? await options.resolveUser?.(request);
+  if (!actorUserId) return;
+  return { actorKind: "user", actorSessionId: null, actorUserId, auditChannel: requestAuditChannel(request) };
+}
 
 export class MarkdownDocumentRouteError extends Error {
   readonly code: string;
@@ -131,16 +143,10 @@ export function registerMarkdownDocumentRoutes(
       return folderAccessDenied(reply);
     }
 
-    const payload: {
-      createdByUserId?:string;
-      folderId: string;
-      title: string;
-      body: string;
-      x?: number;
-      y?: number;
-      documentId?: string;
-    } = {
-      createdByUserId:folderPolicy(access)?.userId,
+    const actor = await documentActor(options, request, access);
+    const payload: Parameters<MarkdownDocumentService["create"]>[0] = {
+      createdByUserId: folderPolicy(access)?.userId,
+      ...(actor ? { auditActor: actor } : {}),
       folderId: body.value.folderId,
       title: body.value.title,
       body: body.value.body,
@@ -210,6 +216,7 @@ export function registerMarkdownDocumentRoutes(
         options.serviceProvider(),
         documentId,
         body.value,
+        await documentActor(options, request, access),
       );
     },
   });
@@ -232,6 +239,7 @@ export function registerMarkdownDocumentRoutes(
         reply,
         options.serviceProvider(),
         documentId,
+        await documentActor(options, request, access),
       );
     },
   );

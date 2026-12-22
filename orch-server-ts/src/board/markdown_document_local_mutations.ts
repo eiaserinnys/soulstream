@@ -5,7 +5,7 @@ import type { MarkdownDocumentRecord } from "./markdown_document_routes.js";
 
 export async function createLocalMarkdownDocument(
   reply: FastifyReply, service: MarkdownDocumentService,
-  input: { createdByUserId?:string; folderId: string; title: string; body: string; documentId?: string; x?: number; y?: number },
+  input: Parameters<MarkdownDocumentService["create"]>[0],
 ): Promise<FastifyReply> {
   try { return reply.code(201).send(await service.create(input)); }
   catch (error) { return sendError(reply, error); }
@@ -14,9 +14,10 @@ export async function createLocalMarkdownDocument(
 export async function updateLocalMarkdownDocument(
   reply: FastifyReply, service: MarkdownDocumentService, documentId: string,
   fields: { expectedVersion: number; title?: string; body?: string },
+  actor?: Parameters<MarkdownDocumentService["update"]>[2],
 ): Promise<FastifyReply> {
   try {
-    const result = await service.update(documentId, fields);
+    const result = await service.update(documentId, fields, ...(actor ? [actor] as const : []));
     return result === null ? reply.code(404).send({ detail: "Document not found" }) : reply.send(result);
   } catch (error) {
     if (error instanceof MarkdownDocumentVersionConflictError) return reply.code(409).send({
@@ -28,8 +29,9 @@ export async function updateLocalMarkdownDocument(
 
 export async function deleteLocalMarkdownDocument(
   reply: FastifyReply, service: MarkdownDocumentService, documentId: string,
+  actor?: Parameters<MarkdownDocumentService["delete"]>[1],
 ): Promise<FastifyReply> {
-  try { await service.delete(documentId); return reply.code(204).send(); }
+  try { await service.delete(documentId, ...(actor ? [actor] as const : [])); return reply.code(204).send(); }
   catch (error) { return sendError(reply, error); }
 }
 

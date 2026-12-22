@@ -1,4 +1,5 @@
 import {resolveRules} from "../cards/state/card_rules.js";
+import { requestAuditChannel } from "../audit/request_audit_channel.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z, ZodError } from "zod";
 import type { FolderActorParams } from "../cards/control_plane/card_types.js";
@@ -115,7 +116,8 @@ async function allowed(request: FastifyRequest, options: FolderRouteOptions, fol
 export async function dashboardFolderActor(request: FastifyRequest, options: Pick<FolderRouteOptions, "resolveDashboardUserId">): Promise<FolderActorParams> {
   const userId = await options.resolveDashboardUserId?.(request) ?? null;
   if (!userId) throw Object.assign(new Error("Authentication required"), { statusCode: 401 });
-  return { actorKind: "user", actorSessionId: null, actorUserId: userId };
+  const channel = requestAuditChannel(request);
+  return { actorKind: "user", actorSessionId: null, actorUserId: userId, ...(channel === "web" ? {} : { auditChannel: channel }) };
 }
 
 export function folderOperationError(reply: FastifyReply, error: unknown) {

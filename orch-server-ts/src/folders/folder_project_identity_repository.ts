@@ -305,7 +305,7 @@ async function insertOperation(
     id: string;
     folderId: string;
     operationType: string;
-    actor: { actorKind: string; actorSessionId?: string | null; actorUserId?: string | null };
+    actor: { actorKind: string; actorSessionId?: string | null; actorUserId?: string | null; auditChannel?: import("../audit/audit_writer.js").AuditEntry["channel"] };
     idempotencyKey: string;
     payload: Record<string, unknown>;
     reason: string | null;
@@ -314,6 +314,7 @@ async function insertOperation(
   const operation = await appendFolderOperation(sql, {
     ...input, targetKind: "folder", targetId: input.folderId,
     actorKind: input.actor.actorKind as FolderOperationActorKind,
+    auditChannel: input.actor.auditChannel,
     actorSessionId: input.actor.actorSessionId, actorUserId: input.actor.actorUserId, actorEventId: null,
   });
   return operation as OperationRow;

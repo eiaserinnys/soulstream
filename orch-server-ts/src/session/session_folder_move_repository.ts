@@ -1,4 +1,6 @@
 import type { FolderPolicy } from "../board/folder_policy.js";
+import { recordChange } from "../audit/audit_writer.js";
+import { boardAuditActor } from "../audit/board_audit_actor.js";
 import { SessionResourceAccessError } from "./session_resource_access.js";
 import { randomUUID } from "node:crypto";
 import { applyCardMoveTx } from "../cards/control_plane/card_move.js";
@@ -46,6 +48,7 @@ export class SessionFolderMoveRepository {
   }
 
   async commitSessionMove(input: {
+    auditActor?: Parameters<typeof boardAuditActor>[1];
     sessionId: string;
     policy?: FolderPolicy;
     sessionIds: readonly string[];
@@ -74,11 +77,13 @@ export class SessionFolderMoveRepository {
       for (const sessionId of input.sessionIds) {
         await transaction`SELECT session_assign_folder(${sessionId}, ${input.folderId})`;
       }
+      const actor = await boardAuditActor(transaction, input.auditActor ?? {
+        actorKind: policy ? "user" : "system", actorSessionId: null, actorUserId: policy?.userId,
+      });
       for (const session of sessions) {
         if (session.folder_id === input.folderId) continue;
         await recordChange(transaction, {
-          channel: policy ? "web" : "system", action: "session.move",
-          userId: policy?.userId, itemKind: "session", itemId: session.session_id,
+          ...actor, action: "session.move", itemKind: "session", itemId: session.session_id,
           itemTitle: session.display_name ?? undefined, itemCategory: input.folderId ?? undefined,
         });
       }
@@ -102,4 +107,3 @@ export class SessionFolderMoveRepository {
   }
 
 }
-import { recordChange } from "../audit/audit_writer.js";

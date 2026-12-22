@@ -1,6 +1,8 @@
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import { createAuditWriter, recordChange, type AuditEntry } from "./audit_writer.js";
 import { isUuid } from "../http/uuid.js";
+import { boardAuditActor } from "./board_audit_actor.js";
+import type { PostgresQuerySql } from "../runtime/postgres_query_adapter.js";
 
 const adminNoticeCooldownMs = 10 * 60 * 1000;
 const attemptedIdentityMaxLength = 320;
@@ -26,10 +28,23 @@ export function createAuthAudit(db: LiveDbSqlResolver, notifyAdmin?: () => Promi
       throw error;
     });
     const pending = writer.then(async buffer => {
+      if (entry.agentSessionId) {
+        const sql = await db.resolveSql();
+        const actor = await boardAuditActor(sql as unknown as PostgresQuerySql, {
+          actorKind: "agent", actorSessionId: entry.agentSessionId,
+        });
+        entry = {
+          ...entry,
+          userId: actor.userId ?? entry.userId,
+          agentProfileId: actor.agentProfileId ?? entry.agentProfileId,
+          agentOwnerUserId: actor.agentOwnerUserId,
+          invokerChain: actor.invokerChain,
+        };
+      }
       if (entry.agentSessionId && !isUuid(entry.agentSessionId)) {
         entry = { ...entry, agentSessionId: undefined };
       }
-      if (email) {
+      if (email && !entry.userId) {
         const sql = await db.resolveSql();
         const [user] = await sql`SELECT id FROM users WHERE email = ${email}`;
         if (user) entry = { ...entry, userId: String(user.id) };

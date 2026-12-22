@@ -4,6 +4,7 @@ import type { PostgresQuerySql } from "../runtime/postgres_query_adapter.js";
 
 
 export type AuditEntry = {
+  result?: "allowed" | "failed";
   action: string;
   channel: "web" | "app" | "desktop" | "mcp" | "worker" | "atom" | "system" | "haniel";
   userId?: string;
@@ -44,7 +45,7 @@ async function insert(
       agent_profile_id, agent_owner_user_id, invoker_chain, item_title,
       item_category, item_version, request_id
     ) VALUES (
-      ${occurredAt}, ${type}, ${entry.action}, ${type === "refused" ? "refused" : "allowed"},
+      ${occurredAt}, ${type}, ${entry.action}, ${type === "refused" ? "refused" : entry.result ?? "allowed"},
       ${entry.channel}, ${entry.userId ?? null}, ${entry.agentSessionId ?? null},
       ${entry.subjectUserId ?? null}, ${entry.attemptedIdentity ?? null},
       ${entry.itemKind ?? null}, ${entry.itemId ?? null}, ${entry.reason ?? null},

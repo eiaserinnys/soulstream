@@ -74,11 +74,17 @@ export function createBoardLocalPorts(options: McpHostOptions, context: McpCallC
       } else {
         policy = await scope();
       }
-      return host.sessions.moveSessionsToFolder(sessionIds, folderId, policy);
+      return host.sessions.moveSessionsToFolder(sessionIds, folderId, policy, {
+        actorKind: "agent", actorSessionId: context.callerSessionId,
+      });
     },
     createMarkdownDocument: input => host.documents.create(input),
-    updateMarkdownDocument: (documentId, fields) => host.documents.update(documentId, fields),
-    deleteMarkdownDocument: documentId => host.documents.delete(documentId),
+    updateMarkdownDocument: (documentId, fields) => host.documents.update(documentId, fields, {
+      actorKind: "agent", actorSessionId: context.callerSessionId,
+    }),
+    deleteMarkdownDocument: documentId => host.documents.delete(documentId, {
+      actorKind: "agent", actorSessionId: context.callerSessionId,
+    }),
     getCustomView: id => host.customViews.getCustomView(id),
     listCustomViews: params => host.customViews.listCustomViews(params),
     createCustomViewRecord: input => host.customViews.createCustomViewRecord(input),

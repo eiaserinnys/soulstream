@@ -33,7 +33,7 @@ export class MarkdownDocumentService {
     this.resolver = new FolderContentSqlResolver(resolver);
   }
 
-  async create(input: { actorSessionId?:string|null; createdByUserId?: string; documentId?: string; folderId: string; title: string; body: string; x?: number; y?: number }):
+  async create(input: { actorSessionId?:string|null; createdByUserId?: string; auditActor?: DocumentActor; documentId?: string; folderId: string; title: string; body: string; x?: number; y?: number }):
     Promise<{ document: MarkdownDocumentRow; boardItem: CatalogBoardItemRow }> {
     const id = input.documentId ?? randomUUID();
     if (!id.trim() || id.length > 200) throw Object.assign(new Error("Invalid documentId"), { statusCode: 422 });
@@ -57,7 +57,7 @@ export class MarkdownDocumentService {
           VALUES (${'markdown:' + id}, ${input.folderId}, 'primary', 'markdown', ${id}, 0, 0,
             ${tx.json({ title: input.title, preview: preview(input.body), version: Number(doc.version) })}::jsonb, (SELECT created_by_user_id FROM markdown_documents WHERE id=${id}))
         `;
-        await auditDocument(tx, "document.create", doc, {
+        await auditDocument(tx, "document.create", doc, input.auditActor ?? {
           actorKind: input.actorSessionId ? "agent" : input.createdByUserId ? "user" : "system",
           actorSessionId: input.actorSessionId ?? null, actorUserId: input.createdByUserId,
         });

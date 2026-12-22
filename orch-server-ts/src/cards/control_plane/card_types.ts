@@ -134,6 +134,7 @@ export interface CardMutationSnapshot {
 }
 
 export interface FolderActorParams {
+  auditChannel?: import("../../audit/audit_writer.js").AuditEntry["channel"];
   actorKind?: FolderOperationActorKind;
   actorSessionId: string | null;
   actorUserId?: string | null;

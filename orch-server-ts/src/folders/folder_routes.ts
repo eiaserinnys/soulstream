@@ -66,7 +66,6 @@ export type CardCommentAttachmentUploader = (
 ) => Promise<CardCommentAttachmentUploadResult>;
 
 export type FolderRouteOptions = {
-  audit?: import("../auth/auth_routes.js").AuthRouteOptions["audit"];
   questionAccess?: (request: FastifyRequest, cardId: string, questionId: string) =>
     Promise<{access: BoardAccess; email?: string} | null>;
   provider: FolderRouteProvider;

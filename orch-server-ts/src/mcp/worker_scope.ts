@@ -58,6 +58,7 @@ export async function workerScope(
   const name = localWorkerTools.find(tool => tool === args.tool) ?? deny();
   const worktreeIds = await authorizeTool({
     ...options,
+    audit: undefined,
     cards: { ...options.cards, resolveAccess: () => access },
   }, name, args, { principal: "internal", callerSessionId: id, nodeId });
   return { admin: false, ...(worktreeIds && { worktreeIds }) };

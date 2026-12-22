@@ -7,6 +7,21 @@ import { FolderContentSqlResolver } from "./folder_content_sql.js";
 import { toCatalogBoardItemRow, type BoardItemDbRow } from "./folder_content_serialization.js";
 import type { MarkdownDocumentService } from "./markdown_document_service.js";
 import type { CatalogBoardItemRow } from "@soulstream/wire-schema/catalog";
+import { recordChange } from "../audit/audit_writer.js";
+import { boardAuditActor } from "../audit/board_audit_actor.js";
+import type { PostgresQuerySql } from "../runtime/postgres_query_adapter.js";
+
+async function auditBoardItem(tx: PostgresQuerySql, action: string, row: BoardItemDbRow, actorSessionId?: string | null, userId?: string) {
+  const item = toCatalogBoardItemRow(row);
+  const actor = await boardAuditActor(tx, {
+    actorKind: actorSessionId ? "agent" : userId ? "user" : "system",
+    actorSessionId: actorSessionId ?? null, actorUserId: userId,
+  });
+  await recordChange(tx, {
+    ...actor, action, itemKind: "board_item", itemId: item.id, itemCategory: item.folderId,
+    itemTitle: typeof item.metadata?.title === "string" ? item.metadata.title : undefined,
+  });
+}
 
 export class FlatFolderContentHost {
   readonly reads: FolderContentRepository;
@@ -39,11 +54,14 @@ export class FlatFolderContentHost {
       moved = { ...item, folderId: targetFolderId };
     } else if (item.itemType === "asset" || item.itemType === "custom_view") {
       const sql = await this.sqlResolver.resolveSql();
-      const rows = await sql<readonly BoardItemDbRow[]>`
-        UPDATE board_items SET folder_id = ${targetFolderId}, updated_at = NOW() WHERE id = ${item.id} RETURNING *
-      `;
-      if (!rows[0]) throw Object.assign(new Error("Board item not found"), { statusCode: 404 });
-      moved = toCatalogBoardItemRow(rows[0]);
+      moved = await sql.begin(async tx => {
+        const [row] = await tx<readonly BoardItemDbRow[]>`
+          UPDATE board_items SET folder_id = ${targetFolderId}, updated_at = NOW() WHERE id = ${item.id} RETURNING *
+        `;
+        if (!row) throw Object.assign(new Error("Board item not found"), { statusCode: 404 });
+        await auditBoardItem(tx, "board_item.move", row, undefined, policy?.userId);
+        return toCatalogBoardItemRow(row);
+      });
     } else throw Object.assign(new Error("Board item type is not movable"), { statusCode: 422 });
     await this.notifyMove(moved, item.folderId, sessionIds);
     return moved;
@@ -57,16 +75,24 @@ export class FlatFolderContentHost {
     const sql = await this.sqlResolver.resolveSql();
     const metadata = { ...input.metadata, title: input.title,
       preview: input.html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180), revision: input.revision };
-    const rows = await sql<readonly BoardItemDbRow[]>`
-      INSERT INTO board_items (id, folder_id, item_type, item_id, x, y, metadata, created_by_user_id)
-      VALUES (${input.boardItemId}, ${input.folderId}, 'custom_view', ${input.customViewId}, ${input.x}, ${input.y}, ${sql.json(metadata)}::jsonb, creation_owner(NULL,${input.actorSessionId??null}))
-      ON CONFLICT (id) DO UPDATE SET metadata = EXCLUDED.metadata, updated_at = NOW() RETURNING *
-    `;
-    return toCatalogBoardItemRow(rows[0]!);
+    return await sql.begin(async tx => {
+      const [row] = await tx<readonly BoardItemDbRow[]>`
+        INSERT INTO board_items (id, folder_id, item_type, item_id, x, y, metadata, created_by_user_id)
+        VALUES (${input.boardItemId}, ${input.folderId}, 'custom_view', ${input.customViewId}, ${input.x}, ${input.y}, ${tx.json(metadata)}::jsonb, creation_owner(NULL,${input.actorSessionId??null}))
+        ON CONFLICT (id) DO UPDATE SET metadata = EXCLUDED.metadata, updated_at = NOW() RETURNING *
+      `;
+      await auditBoardItem(tx, "board_item.upsert", row!, input.actorSessionId);
+      return toCatalogBoardItemRow(row!);
+    });
   }
 
   async removeBoardItem(folderId: string, boardItemId: string): Promise<void> {
     const sql = await this.sqlResolver.resolveSql();
-    await sql`DELETE FROM board_items WHERE id = ${boardItemId} AND folder_id = ${folderId}`;
+    await sql.begin(async tx => {
+      const [row] = await tx<readonly BoardItemDbRow[]>`
+        DELETE FROM board_items WHERE id = ${boardItemId} AND folder_id = ${folderId} RETURNING *
+      `;
+      if (row) await auditBoardItem(tx, "board_item.delete", row);
+    });
   }
 }

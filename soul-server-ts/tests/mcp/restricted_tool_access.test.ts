@@ -227,6 +227,10 @@ describe("restricted MCP tool surface", () => {
     expect(payload.result?.isError).toBe(true);
     expect(String(payload.result?.content?.[0]?.text)).toContain("disabled");
     expect(spy).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(harness.auditRefusals).toContainEqual({
+      context: { principal: "internal", node_id: "test-node", caller_session_id: SESSION_A },
+      args: { tool: "delete_session", check: "isolation_policy" },
+    }));
   });
 
   it("denies a guarded message to an unrelated session before forwarding", async () => {
