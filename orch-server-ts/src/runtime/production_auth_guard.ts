@@ -1,8 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import type { AuthRouteOptions } from "../auth/auth_routes.js";
 import { requestAuditChannel } from "../audit/request_audit_channel.js";
-
-import type { AuthTokenResolver } from "../auth/auth_routes.js";
+import type { AuthRouteOptions, AuthTokenResolver } from "../auth/auth_routes.js";
 import { extractBearerToken } from "../auth/service_bearer.js";
 import { buildRouteAuthRequirementIndex, normalizeRouteKey } from "../contract/route_coverage.js";
 import { routeCoverageOwners } from "../contract/route_coverage_matrix.js";

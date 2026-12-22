@@ -9,11 +9,13 @@ it("calls session_delete in a transaction", async () => {
     begin: async (callback: (tx: LivePostgresSql) => Promise<void>) => callback(sql as unknown as LivePostgresSql),
   }) as unknown as LivePostgresSql;
   await new SessionDeletionRepository({ resolveSql: async () => sql, close: async () => {} }).deleteSession({ sessionId: "session-a" });
-  expect(query).toHaveBeenCalledTimes(2);
-  expect(query.mock.calls[0]?.[0].join("?")).toMatch(/FROM cards[\s\S]*limit_resume_session_id/);
+  expect(query).toHaveBeenCalledTimes(3);
+  expect(query.mock.calls[0]?.[0].join("?")).toMatch(/FROM sessions.*FOR UPDATE/);
   expect(query.mock.calls[0]?.[1]).toBe("session-a");
-  expect(query.mock.calls[1]?.[0].join("?")).toContain("SELECT session_delete(");
+  expect(query.mock.calls[1]?.[0].join("?")).toMatch(/FROM cards[\s\S]*limit_resume_session_id/);
   expect(query.mock.calls[1]?.[1]).toBe("session-a");
+  expect(query.mock.calls[2]?.[0].join("?")).toContain("SELECT session_delete(");
+  expect(query.mock.calls[2]?.[1]).toBe("session-a");
 });
 
 it("calls onCardsUpdated only after the transaction commits, once per released card", async () => {
