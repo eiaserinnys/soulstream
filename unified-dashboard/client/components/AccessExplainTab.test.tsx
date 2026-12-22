@@ -19,8 +19,9 @@ it("shows the records tab only to Admins and displays the deciding role and fold
       folders: [{ id: "child", name: "Child folder" }],
     });
     if (url.startsWith("/api/admin/access/explain")) return Response.json({
-      level: "none", decidingEntry, roles: [{ id: "role", name: "Restricted role", nearestEntry: decidingEntry }],
-      entryFolders: [{ id: "parent", name: "Archived parent" }],
+      level: "none", decidingEntry,
+      roles: [{ id: "role", name: "Restricted role", nearestEntry: { role_id: "role", resource_id: "child", effect: "allow", level: "edit" } }],
+      entryFolders: [{ id: "parent", name: "Archived parent" }, { id: "child", name: "Child folder" }],
     });
     if (url.startsWith("/api/admin/access/reach?userId=")) return Response.json({
       folders: [{ id: "archived", name: "Archived sibling", level: "view" }],
@@ -39,7 +40,7 @@ it("shows the records tab only to Admins and displays the deciding role and fold
     });
     expect(container.querySelector("section strong")?.parentElement?.textContent)
       .toContain("Restricted role · Archived parent");
-    expect(container.querySelector("section li")?.textContent).toContain("Restricted role · Archived parent");
+    expect(container.querySelector("section li")?.textContent).toContain("Restricted role · Child folder");
     expect(container.textContent).toContain("Archived sibling ·");
   } finally {
     await act(async () => root.unmount());

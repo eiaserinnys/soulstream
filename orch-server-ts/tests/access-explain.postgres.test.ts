@@ -33,6 +33,7 @@ beforeAll(async () => {
     (${denyRole},'user',${member}),(${allow!.id},'user',${member})`;
   await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,effect,level) VALUES
     (${denyRole},'folder',${folders[0]},'deny',NULL),
+    (${denyRole},'folder',${folders[1]},'allow','edit'),
     (${allow!.id},'folder_root',NULL,'allow','edit')`;
   const provider: Pick<AdminUsersRouteProvider, "roleSql" | "currentEmail" | "isAdminEmail"> = {
     roleSql: async () => sql as unknown as LivePostgresSql,
@@ -57,7 +58,14 @@ it("explains the ancestor deny and agrees with enforcement on every folder", asy
     expect(result.roles).toHaveLength(2);
     if (folderId !== folders[2]) {
       expect(result.decidingEntry).toMatchObject({ role_id: denyRole, resource_id: folders[0], effect: "deny" });
-      expect(result.entryFolders).toEqual([{ id: folders[0], name: "Parent" }]);
+      expect(result.entryFolders).toContainEqual({ id: folders[0], name: "Parent" });
+    }
+    if (folderId === folders[1]) {
+      expect(result.roles).toContainEqual(expect.objectContaining({
+        id: denyRole,
+        nearestEntry: expect.objectContaining({ resource_id: folders[1], effect: "allow" }),
+      }));
+      expect(result.entryFolders).toContainEqual({ id: folders[1], name: "Child" });
     }
   }
   const item = await app.inject({ url: explain, query: { userId: member, itemId: "access-doc" } });

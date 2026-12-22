@@ -81,6 +81,8 @@ export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick
         const result = policy.explain(targetFolder);
         const entryFolderIds = result.nearestEntries.flatMap(entry =>
           entry.resource_id === null ? [] : [entry.resource_id]);
+        const decidingFolderId = result.decidingEntry?.resource_id;
+        if (decidingFolderId != null) entryFolderIds.push(decidingFolderId);
         const entryFolders = entryFolderIds.length ? await sql<Folder[]>`
           SELECT id, name FROM folders WHERE id = ANY(${entryFolderIds}::text[])` : [];
         const roles = await sql<{ id: string; name: string }[]>`
