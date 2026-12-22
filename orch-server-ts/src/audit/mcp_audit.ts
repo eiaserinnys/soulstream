@@ -10,13 +10,14 @@ export function auditMcp(
   const record = options.audit?.[type];
   if (!record) return;
   const agentSessionId = context.callerSessionId ?? undefined;
-  const owner = async () => context.principal === "external"
-    ? context.ownedAgent?.ownerEmail
-    : agentSessionId ? (await options.resolveSessionOwner?.(agentSessionId))?.ownerEmail : undefined;
-  void owner().catch(() => undefined).then(email => record({
+  const owner = async () => context.principal !== "external" && agentSessionId
+    ? await options.resolveSessionOwner?.(agentSessionId) : undefined;
+  void owner().catch(() => undefined).then(session => record({
     ...entry,
     channel: "mcp",
     agentSessionId,
-    agentProfileId: context.ownedAgent?.agentId,
-  }, email));
+    agentProfileId: session?.agentProfileId ?? context.ownedAgent?.agentId,
+    agentOwnerUserId: session?.agentOwnerUserId ?? undefined,
+    invokerChain: session?.invokerChain,
+  }, session?.ownerEmail ?? context.ownedAgent?.ownerEmail));
 }

@@ -9,6 +9,7 @@ import type { McpHostOptions } from "../src/mcp/types.js";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 import { createAuthAudit } from "../src/audit/auth_audit.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
+import { resolveAgentEffectivePermission } from "../src/session/agent_effective_permission.js";
 
 const actor = { principal: "internal", callerSessionId: "A", nodeId: "local" } as const;
 const folders = ["A", "B"].map(id => ({ id, parent_folder_id: null }));
@@ -18,6 +19,7 @@ it.each(["view", "use"] as const)("limits %s to A across central tools and card 
   const db = await openIsolatedPostgres();
   try {
     const { sql } = db;
+    await sql`INSERT INTO users(email, is_admin) VALUES ('owner@local', true)`;
     const [member] = await sql`INSERT INTO users(email) VALUES ('member@example.test') RETURNING id`;
     const audit = createAuthAudit({ resolveSql: async () => sql as unknown as LivePostgresSql, close: async () => {} });
     for (const { id } of folders) {
@@ -26,6 +28,18 @@ it.each(["view", "use"] as const)("limits %s to A across central tools and card 
     }
     const policy = evaluateFolders("member", folders, [{ role_id: "r", resource_id: "A", level }]);
     const access = { restricted: true, policy, allowedFolderIds: policy.visible };
+    await sql`INSERT INTO agent_profiles (agent_id, name, owner_user_id)
+      SELECT 'admin-profile', 'Admin profile', id FROM users WHERE email = 'owner@local'`;
+    await sql`INSERT INTO role_assignments (role_id, principal_kind, principal_id)
+      SELECT r.id, 'agent_profile', p.principal_id FROM roles r CROSS JOIN agent_profiles p
+      WHERE r.system_key = 'admin' AND p.agent_id = 'admin-profile'`;
+    const [role] = await sql`INSERT INTO roles (name) VALUES ('Custom caller role') RETURNING id`;
+    await sql`INSERT INTO role_entries (role_id, resource_kind, resource_id, level)
+      VALUES (${role!.id}, 'folder', 'A', ${level})`;
+    await sql`INSERT INTO role_assignments (role_id, principal_kind, principal_id)
+      VALUES (${role!.id}, 'user', ${member!.id})`;
+    await sql`INSERT INTO sessions (session_id, agent_id, folder_id, created_by_user_id)
+      VALUES ('A', 'admin-profile', 'A', ${member!.id})`;
     const session = async (id: string) => ({
       session_id: id, display_name: "session-"+id, folder_id: id === "B" ? "B" : "A",
       created_by_user_id: id === "A" ? "member" : "admin",
@@ -38,7 +52,10 @@ it.each(["view", "use"] as const)("limits %s to A across central tools and card 
     const host = {
       audit,
       resolveOwnerAccess: async () => access,
-      resolveSessionOwner: async () => ({ ownerEmail: "member@example.test" }),
+      resolveSessionOwner: async (id: string) => {
+        const effective = await resolveAgentEffectivePermission(sql, id);
+        return { ownerEmail: "member@example.test", access: effective.access };
+      },
       cards: { provider: { listFolders: async () => folders }, cardServiceProvider: async () => service },
       cluster: { readSession: session },
       sessions: { repositoryProvider: async () => ({ sessionReads: {

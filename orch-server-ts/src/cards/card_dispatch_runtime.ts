@@ -376,6 +376,7 @@ export async function createCardDispatchRuntime(options: {
       const attachments=await prepareCardInput(input.cardId,detail.card.attachments??[],input.target.nodeId,input.sessionId);
       return createRecurringSession({router:options.router,bridge:options.bridge,modelPresetAvailability:options.availability},
         {sessionId:input.sessionId,prompt,cardId:input.cardId,folderId:input.target.folderId!,...input.target,
+          ...(input.actor.actorSessionId ? {callerSessionId:input.actor.actorSessionId} : {}),
           attachmentPaths:attachments.attachment_paths,attachmentIds:attachments.attachment_ids,
           attachmentBindings:attachments.attachment_bindings,callerInfo:{
             ...await executionCallerInfo(input),

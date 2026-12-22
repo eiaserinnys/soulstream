@@ -336,7 +336,13 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   registerProductionLogging(app, options.config.environment);
   registerResponseCompression(app);
   if (options.authRoutes?.audit) {
-    registerBoardHttpAudit(app, options.authRoutes.audit, options.folderRoutes?.resolveDashboardUserId);
+    registerBoardHttpAudit(app, options.authRoutes.audit, options.folderRoutes?.resolveDashboardUserId, async request => {
+      const id = request.headers["x-soulstream-agent-session-id"];
+      const node = request.nodeCredentialPrincipal?.node_id;
+      if (!node || typeof id !== "string" || !id.trim()) return;
+      const session = await options.mcpHostRoutes?.cluster.readSession(id.trim());
+      if (session?.node_id === node) return id.trim();
+    });
   }
   if (options.corsAllowedOrigins !== undefined) {
     registerCorsBoundary(app, options.corsAllowedOrigins);

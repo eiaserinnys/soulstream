@@ -82,6 +82,7 @@ import { sessionDeleteTransportFromRouteOptions } from "../session/session_delet
 import { createLiveSessionWorkspaceProvider } from "./live_session_workspace_provider.js";
 import type { SessionWorkspaceRouteOptions } from "../session/session_workspace_routes.js";
 import { createLiveDashboardAccessProvider } from "./live_dashboard_access_provider.js";
+import { resolveAgentEffectivePermission } from "../session/agent_effective_permission.js";
 import {
   createLiveExecuteProxyRouteProvider,
   movePersistentSessionToRunNode,
@@ -359,6 +360,11 @@ export function createLiveOrchestratorProviderBundle(
     verifyDashboardToken: authenticatedUserResolvers.verifyToken,
     resolveOAuthAccess: authenticatedUserResolvers.resolveOAuthAccess,
     nodeCredentials: options.nodeCredentials,
+    ...(dbSqlResolver && { resolveAgentAccess: async (sessionId: string, nodeId: string) => {
+      const sql = await dbSqlResolver.resolveSql();
+      const [session] = await sql`SELECT session_id FROM sessions WHERE session_id = ${sessionId} AND node_id = ${nodeId}`;
+      return session ? (await resolveAgentEffectivePermission(sql, sessionId)).access : null;
+    } }),
   });
   const sessionResourceAccessProvider = createSessionResourceAccessProvider({
     accessProvider: dashboardAccessProvider,

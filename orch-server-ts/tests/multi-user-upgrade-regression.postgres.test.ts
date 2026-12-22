@@ -21,6 +21,11 @@ import { createLiveAdminUsersRepository } from "../src/runtime/live_admin_users_
 import { createLiveDashboardAccessProvider } from "../src/runtime/live_dashboard_access_provider.js";
 import { openIsolatedPostgres, type IsolatedPostgres } from "./isolated_postgres_harness.js";
 import { configWith as testConfig } from "./orch_test_config.js";
+import { registerAgentProfileRoutes } from "../src/node/agent_profile_routes.js";
+import { createLiveAgentProfileRepository } from "../src/runtime/live_agent_profile_repository.js";
+import { resolveAgentEffectivePermission } from "../src/session/agent_effective_permission.js";
+import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
+import { createFakeAgentPortraits } from "./fake_agent_portraits.js";
 
 vi.mock("../src/auth/oidc_client.js", async load => ({
   ...(await load<typeof import("../src/auth/oidc_client.js")>()),
@@ -30,6 +35,50 @@ vi.mock("../src/auth/oidc_client.js", async load => ({
 let database: IsolatedPostgres;
 beforeAll(async () => { database = await openIsolatedPostgres(); }, 60_000);
 afterAll(async () => { await database?.cleanup(); }, 60_000);
+
+it("preserves single-user Admin access for a new profile in direct and recurring runs", async () => {
+  const db = await openIsolatedPostgres();
+  const app = Fastify();
+  const {sql} = db;
+  try {
+    const [owner] = await sql<{id: string}[]>`
+      INSERT INTO users (email, is_admin) VALUES ('owner@local', true) RETURNING id`;
+    const portraits = createFakeAgentPortraits();
+    registerAgentProfileRoutes(app, {
+      repository: createLiveAgentProfileRepository({
+        resolveSql: async () => sql as unknown as LivePostgresSql, close: async () => {},
+      }, portraits),
+      bundleRepository: { list: async () => [], get: async () => null, put: async () => { throw new Error("unused"); }, delete: async () => false },
+      portraits,
+      resolveActorId: async () => owner!.id,
+    });
+    const response = await app.inject({
+      method: "PUT", url: "/api/agent-profiles/upgrade-agent",
+      payload: {name: "Upgrade agent", expected_version: null},
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    await sql`INSERT INTO folders (id, name) VALUES ('existing', 'Existing'), ('other', 'Other')`;
+    await sql`INSERT INTO sessions (session_id, agent_id, folder_id, created_by_user_id)
+      VALUES ('direct', 'upgrade-agent', 'existing', ${owner!.id}),
+        ('timer', 'upgrade-agent', 'existing', ${owner!.id})`;
+    await sql`INSERT INTO recurring_jobs
+      (job_id, owner_user_id, owner_email, execution_caller, name, prompt, schedule_expressions,
+       timezone, node_id, agent_id, folder_id, created_idempotency_key, created_by, updated_by)
+      VALUES ('upgrade-job', ${owner!.id}, 'owner@local', '{}', 'Job', 'Prompt', '["0 9 * * *"]',
+        'UTC', 'local', 'upgrade-agent', 'existing', 'create-job', 'owner', 'owner')`;
+    await sql`INSERT INTO recurring_job_runs
+      (run_id, job_id, trigger, scheduled_for, session_id, job_snapshot, state)
+      VALUES ('run', 'upgrade-job', 'scheduled', now(), 'timer', '{}', 'running')`;
+    for (const id of ["direct", "timer"]) {
+      const permission = await resolveAgentEffectivePermission(sql, id);
+      expect(permission.access.restricted, id).toBe(false);
+      for (const folder of ["existing", "other"]) expect(permission.explain(folder).level).toBe("manage");
+    }
+  } finally {
+    await app.close();
+    await db.cleanup();
+  }
+}, 60_000);
 
 // §1.11: one editable setup/request/expected entry per upgrade scenario.
 const upgradeMatrix = {

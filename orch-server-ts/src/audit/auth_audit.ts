@@ -1,8 +1,7 @@
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import { createAuditWriter, recordChange, type AuditEntry } from "./audit_writer.js";
 import { isUuid } from "../http/uuid.js";
-import { boardAuditActor } from "./board_audit_actor.js";
-import type { PostgresQuerySql } from "../runtime/postgres_query_adapter.js";
+import { resolveAgentEffectivePermission } from "../session/agent_effective_permission.js";
 
 const adminNoticeCooldownMs = 10 * 60 * 1000;
 const attemptedIdentityMaxLength = 320;
@@ -30,14 +29,13 @@ export function createAuthAudit(db: LiveDbSqlResolver, notifyAdmin?: () => Promi
     const pending = writer.then(async buffer => {
       if (entry.agentSessionId) {
         const sql = await db.resolveSql();
-        const actor = await boardAuditActor(sql as unknown as PostgresQuerySql, {
-          actorKind: "agent", actorSessionId: entry.agentSessionId,
-        });
+        const actor = entry.invokerChain ? entry : await resolveAgentEffectivePermission(sql, entry.agentSessionId);
+        const invoker = actor.invokerChain?.at(-1)?.userId;
         entry = {
           ...entry,
-          userId: actor.userId ?? entry.userId,
+          userId: invoker && isUuid(invoker) ? invoker : entry.userId,
           agentProfileId: actor.agentProfileId ?? entry.agentProfileId,
-          agentOwnerUserId: actor.agentOwnerUserId,
+          agentOwnerUserId: actor.agentOwnerUserId ?? undefined,
           invokerChain: actor.invokerChain,
         };
       }

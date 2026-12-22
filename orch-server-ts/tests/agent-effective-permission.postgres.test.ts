@@ -1,0 +1,121 @@
+import { expect, it } from "vitest";
+import { resolveAgentEffectivePermission } from "../src/session/agent_effective_permission.js";
+import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
+import Fastify from "fastify";
+import { registerAgentProfileRoutes } from "../src/node/agent_profile_routes.js";
+import { createLiveAgentProfileRepository } from "../src/runtime/live_agent_profile_repository.js";
+import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
+import { createFakeAgentPortraits } from "./fake_agent_portraits.js";
+
+it("intersects live profile, owner and invoker permissions", async () => {
+  const db = await openIsolatedPostgres();
+  const { sql } = db;
+  try {
+    const [admin] = await sql<{id: string}[]>`INSERT INTO users (email, is_admin)
+      VALUES ('owner@example.test', true) RETURNING id`;
+    const [member] = await sql<{id: string}[]>`INSERT INTO users (email)
+      VALUES ('member@example.test') RETURNING id`;
+    await sql`INSERT INTO folders (id, name) VALUES ('A', 'A'), ('B', 'B')`;
+    const [role] = await sql<{id: string}[]>`INSERT INTO roles (name) VALUES ('Custom use') RETURNING id`;
+    await sql`INSERT INTO role_entries (role_id, resource_kind, resource_id, level)
+      VALUES (${role!.id}, 'folder', 'A', 'use')`;
+    await sql`INSERT INTO role_assignments (role_id, principal_kind, principal_id)
+      VALUES (${role!.id}, 'user', ${member!.id}), (${role!.id}, 'user', ${admin!.id})`;
+    const [profile] = await sql<{principal_id: string}[]>`
+      INSERT INTO agent_profiles (agent_id, name, owner_user_id)
+      VALUES ('agent', 'Agent', ${admin!.id}) RETURNING principal_id`;
+    await sql`INSERT INTO role_assignments (role_id, principal_kind, principal_id)
+      SELECT id, 'agent_profile', ${profile!.principal_id} FROM roles WHERE system_key = 'admin'`;
+    await sql`INSERT INTO sessions (session_id, agent_id, created_by_user_id, caller_session_id)
+      VALUES ('admin', 'agent', ${admin!.id}, NULL), ('member', 'agent', ${member!.id}, NULL),
+        ('child', 'agent', ${admin!.id}, 'member'), ('timer', 'agent', ${admin!.id}, NULL),
+        ('card-session', 'agent', ${admin!.id}, NULL), ('cycle', 'agent', ${admin!.id}, 'cycle')`;
+    await sql`INSERT INTO sessions (session_id, created_by_user_id, agent_owner_user_id, metadata)
+      VALUES ('pas', ${admin!.id}, ${member!.id}, '[{"type":"persistent_session","value":{"enabled":true}}]')`;
+    await sql`INSERT INTO recurring_jobs
+      (job_id, owner_user_id, owner_email, execution_caller, name, prompt, schedule_expressions,
+       timezone, node_id, agent_id, folder_id, created_idempotency_key, created_by, updated_by)
+      VALUES ('job', ${member!.id}, 'member@example.test', '{}', 'Job', 'Prompt', '["0 9 * * *"]',
+        'UTC', 'local', 'agent', 'A', 'create-job', 'member', 'member')`;
+    await sql`INSERT INTO recurring_job_runs
+      (run_id, job_id, trigger, scheduled_for, session_id, job_snapshot, state)
+      VALUES ('run', 'job', 'scheduled', now(), 'timer', '{}', 'running')`;
+    await sql`INSERT INTO cards (id, title, folder_id, position_key)
+      VALUES ('card', 'Card', 'A', 'a')`;
+    await sql`INSERT INTO card_execution_requests
+      (id, idempotency_key, keys, card_id, session_id, mode, target, previous_status, actor_user_id)
+      VALUES ('execution', 'execute-card', '{}', 'card', 'card-session', 'create', '{}', 'todo', ${member!.id})`;
+    const resolve = (id: string) => resolveAgentEffectivePermission(sql, id);
+    expect((await resolve("admin")).access.restricted).toBe(false);
+    for (const id of ["member", "child", "timer", "pas", "card-session"]) {
+      const permission = await resolve(id);
+      expect(permission.access.restricted, id).toBe(true);
+      expect(permission.explain("A").level, id).toBe("use");
+      expect(permission.explain("B").level, id).toBe("none");
+    }
+    expect((await resolve("timer")).explain("A").decidingTerm).toBe("timer");
+    expect((await resolve("card-session")).explain("A").decidingTerm).toBe("card");
+    expect((await resolve("cycle")).access.allowedFolderIds).toEqual([]);
+    await sql`UPDATE users SET is_admin = false WHERE id = ${admin!.id}`;
+    expect((await resolve("admin")).explain("A").decidingTerm).toBe("owner");
+    await sql`UPDATE users SET disabled = true WHERE id = ${admin!.id}`;
+    const disabled = await resolve("admin");
+    expect(disabled.access.allowedFolderIds).toEqual([]);
+    expect(disabled.ownerEmail).toBeNull();
+    await sql`UPDATE users SET disabled = false, is_admin = true WHERE id = ${admin!.id}`;
+    await sql`DELETE FROM role_assignments WHERE principal_kind = 'agent_profile' AND principal_id = ${profile!.principal_id}`;
+    const [deny] = await sql<{id: string}[]>`INSERT INTO roles (name) VALUES ('Agent deny') RETURNING id`;
+    await sql`INSERT INTO role_entries (role_id, resource_kind, resource_id, effect, level)
+      VALUES (${deny!.id}, 'folder', 'A', 'deny', NULL)`;
+    await sql`INSERT INTO role_assignments (role_id, principal_kind, principal_id)
+      VALUES (${role!.id}, 'agent_profile', ${profile!.principal_id}), (${deny!.id}, 'agent_profile', ${profile!.principal_id})`;
+    expect((await resolve("admin")).explain("A")).toMatchObject({
+      level: "none", decidingTerm: "profile", decidingEntry: { effect: "deny", role_id: deny!.id },
+    });
+  } finally {
+    await db.cleanup();
+  }
+}, 60_000);
+
+it("copies a creator’s current roles to the new profile once", async () => {
+  const db = await openIsolatedPostgres();
+  const app = Fastify();
+  const { sql } = db;
+  try {
+    const [admin] = await sql<{id: string}[]>`INSERT INTO users (email, is_admin)
+      VALUES ('admin@example.test', true) RETURNING id`;
+    const [member] = await sql<{id: string}[]>`INSERT INTO users (email)
+      VALUES ('member@example.test') RETURNING id`;
+    const [role] = await sql<{id: string}[]>`
+      INSERT INTO roles (name, migration_owner_user_id) VALUES ('Migrated', ${member!.id}) RETURNING id`;
+    await sql`INSERT INTO role_assignments (role_id, principal_kind, principal_id)
+      VALUES (${role!.id}, 'user', ${member!.id})`;
+    const portraits = createFakeAgentPortraits();
+    registerAgentProfileRoutes(app, {
+      repository: createLiveAgentProfileRepository({
+        resolveSql: async () => sql as unknown as LivePostgresSql,
+        close: async () => {},
+      }, portraits),
+      bundleRepository: { list: async () => [], get: async () => null, put: async () => { throw new Error("unused"); }, delete: async () => false },
+      portraits,
+      resolveActorId: async request => request.headers["x-fixture-member"] ? member!.id : admin!.id,
+    });
+    for (const id of ["admin-profile", "member-profile"]) {
+      const response = await app.inject({
+        method: "PUT", url: `/api/agent-profiles/${id}`,
+        headers: id === "member-profile" ? {"x-fixture-member": "yes"} : {},
+        payload: {name: id, expected_version: null},
+      });
+      expect(response.statusCode, response.body).toBe(200);
+    }
+    await sql`DELETE FROM role_assignments WHERE principal_kind = 'user' AND principal_id = ${member!.id}`;
+    expect(await sql`SELECT p.agent_id, r.name FROM agent_profiles p
+      JOIN role_assignments a ON a.principal_id = p.principal_id AND a.principal_kind = 'agent_profile'
+      JOIN roles r ON r.id = a.role_id ORDER BY p.agent_id, r.name`).toEqual([
+      {agent_id: "admin-profile", name: "admin"}, {agent_id: "member-profile", name: "Migrated"},
+    ]);
+  } finally {
+    await app.close();
+    await db.cleanup();
+  }
+}, 60_000);

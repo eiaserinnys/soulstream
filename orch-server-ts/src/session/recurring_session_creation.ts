@@ -37,6 +37,7 @@ export type CreateRecurringSessionInput = {
   readonly folderId: string;
   readonly callerInfo: Readonly<Record<string, unknown>>;
   readonly cardId?: string;
+  readonly callerSessionId?: string;
   readonly attachmentIds?: readonly string[];
   readonly attachmentPaths?: readonly string[];
   readonly attachmentBindings?: readonly AttachmentPathBinding[];
@@ -107,6 +108,7 @@ export async function createRecurringSession(
       ? { attachment_bindings: [...(admittedAttachments?.attachment_bindings ?? input.attachmentBindings!)] }
       : {}),
     ...(input.cardId ? {cardId:input.cardId} : {}),
+    ...(input.callerSessionId ? {caller_session_id:input.callerSessionId} : {}),
 
     caller_info: { ...input.callerInfo },
   };

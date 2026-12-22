@@ -63,7 +63,14 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
         return reply.code(403).send({ isError: true, detail: "Caller node mismatch" });
       if (developmentScope) return reply.send({ admin: true });
       const owner = await options.resolveSessionOwner?.(sessionId);
-      if (!owner) return reply.code(403).send({ isError: true, detail: "Session owner required" });
+      if (!owner) {
+        options.audit?.recordRefusal?.({
+          action: `mcp.${request.params.tool}`, channel: worker ? "worker" : "mcp",
+          agentSessionId: sessionId, agentProfileId: session.agent_id ?? undefined,
+          requestId: request.id, reason: "session_owner_required",
+        });
+        return reply.code(403).send({ isError: true, detail: "Session owner required" });
+      }
       if (auditRefusal) {
         const refusal = workerAuditRefusal.safeParse(args);
         if (!refusal.success) return reply.code(422).send({ detail: "Invalid audit refusal" });
@@ -72,18 +79,22 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
           channel: "worker",
           agentSessionId: sessionId,
           agentProfileId: session.agent_id ?? undefined,
+          agentOwnerUserId: owner.agentOwnerUserId ?? undefined,
+          invokerChain: owner.invokerChain,
           reason: refusal.data.check,
           requestId: request.id,
         }, owner.ownerEmail);
         return reply.code(204).send();
       }
       if (worker) {
-        try { return reply.send(await workerScope(options, owner.ownerEmail, sessionId, args, nodeId)); }
+        try { return reply.send(await workerScope(options, owner, sessionId, args, nodeId)); }
         catch (error) {
           if (error instanceof SessionResourceAccessError && error.statusCode === 403) {
             options.audit?.recordRefusal?.({
               action: "mcp.worker_scope", channel: "worker", agentSessionId: sessionId,
               agentProfileId: session.agent_id ?? undefined, reason: error.code, requestId: request.id,
+              agentOwnerUserId: owner.agentOwnerUserId ?? undefined,
+              invokerChain: owner.invokerChain,
             }, owner.ownerEmail);
             return reply.code(403).send({ detail: "Worker access denied" });
           }
