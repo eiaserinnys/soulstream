@@ -320,7 +320,6 @@ export function RootNavigator({
     } else if (target.kind === 'card') {
       if (target.question) useUIStore.getState().requestCardQuestionFocus(target.cardId);
       if (device === 'phone') {
-        leavePersistent.current?.();
         openPhoneCard(navigationRef, target.cardId);
       } else openTabletCardFromRoot(navigationRef, leavePersistent.current, target.cardId);
     } else {

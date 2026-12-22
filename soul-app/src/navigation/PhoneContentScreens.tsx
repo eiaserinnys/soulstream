@@ -63,8 +63,8 @@ export function PhoneCardDetail({ route, navigation }: {
   </PhoneDetailScreenFrame>;
 }
 
-export function PhonePersistentCardDetail(props: { route: { params: { cardId: string } }; navigation: any }) {
-  return <PhoneCardDetail {...props} route={{ ...props.route, params: { ...props.route.params, cardDesk: true } }} />;
+export function PhonePersistentCardDetail(props: { route: { params: { cardId: string; cardDesk?: boolean } }; navigation: any }) {
+  return <PhoneCardDetail {...props} route={{ ...props.route, params: { ...props.route.params, cardDesk: props.route.params.cardDesk ?? true } }} />;
 }
 
 export function PhoneMarkdownDocument({ route, navigation }: {

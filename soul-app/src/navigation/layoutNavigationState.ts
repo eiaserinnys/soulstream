@@ -443,7 +443,9 @@ export function buildPhoneState(
     }
     case 'cardDetail': {
       const pasCard = location.pasCard || location.originTab === 'PersistentTab';
-      activeTab = pasCard ? 'PersistentTab' : dayOrPasTab(location.originTab);
+      activeTab = pasCard
+        ? 'PersistentTab'
+        : location.originTab === 'SettingsTab' ? 'SettingsTab' : dayOrPasTab(location.originTab);
       const routes: RouteSpec[] = [baseRoute(activeTab)];
       if (!pasCard && location.folder && (activeTab === 'DailyTab' || activeTab === 'FolderTab')) {
         routes.push({ name: 'FolderWorkspace', params: folderParams(location.folder) });

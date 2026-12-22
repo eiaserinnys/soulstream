@@ -1,3 +1,4 @@
+import { StackActions, type NavigationAction } from '@react-navigation/native';
 import { translate } from '../i18n/appI18n';
 import { Alert } from 'react-native';
 import { useSearchStore } from '../store/searchStore';
@@ -9,6 +10,7 @@ type ParentTabNavigator = {
   navigate: (...args: any[]) => void;
   getState?: () => any;
   getRootState?: () => any;
+  dispatch?: (action: NavigationAction) => void;
 };
 
 export type PhoneRootNavigation = ParentTabNavigator;
@@ -27,7 +29,25 @@ export function cancelPhoneSearchSessionOpen(): void {
 
 export function openPhoneCard(root: PhoneRootNavigation, cardId: string): void {
   latestSearchOpenRequest += 1;
-  root.navigate('DailyTab', { screen: 'CardDetail', initial: false, params: { cardId } });
+  const rootState = root.getRootState?.();
+  const activeTab = rootState?.routes?.[rootState.index ?? 0];
+  if (!activeTab || !(ROOT_TAB_ORDER as readonly string[]).includes(activeTab.name)) {
+    root.navigate('DailyTab', { screen: 'CardDetail', initial: false, params: { cardId } });
+    return;
+  }
+  const tabName = activeTab.name;
+  const params = tabName === 'PersistentTab' ? { cardId, cardDesk: false } : { cardId };
+  const nestedState = activeTab.state;
+  const topRoute = nestedState?.routes?.[nestedState.index ?? 0];
+  const alreadyOpen = topRoute?.name === 'CardDetail'
+    && topRoute.params?.cardId === cardId
+    && (tabName === 'PersistentTab' ? topRoute.params?.cardDesk === false : topRoute.params?.cardDesk !== true);
+  if (alreadyOpen) return;
+  if (nestedState?.key && typeof root.dispatch === 'function') {
+    root.dispatch({ ...StackActions.push('CardDetail', params), target: nestedState.key });
+    return;
+  }
+  root.navigate(tabName, { screen: 'CardDetail', initial: false, params });
 }
 
 /** 폰 stack에서 한 단계 위 root tab을 통해 채팅 세션을 연다. */
