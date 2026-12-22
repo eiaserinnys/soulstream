@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { chromium } from "@playwright/test";
+
+const [base, output] = process.argv.slice(2);
+if (!base || !output) throw new Error("Usage: node audit-entries.mjs <Vite URL> <capture directory>");
+await mkdir(output, { recursive: true });
+
+const browser = await chromium.launch({ args: ["--no-sandbox"], executablePath: process.env.AUDIT_VISUAL_CHROMIUM });
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+  await page.route("**/api/**", route => route.fulfill({ json: {} }));
+  await page.route("**/api/auth/config", route => route.fulfill({ json: { authEnabled: true, devModeEnabled: false } }));
+  await page.route("**/api/auth/status", route => route.fulfill({ json: {
+    authenticated: true, user: { email: "qa@example.test", name: "QA", isAdmin: true },
+  } }));
+  await page.route("**/api/health", route => route.fulfill({ json: { healthy: true, ready: true, draining: false, build_id: "dev" } }));
+  await page.route("**/api/nodes", route => route.fulfill({ json: { nodes: [] } }));
+  const entry = {
+    id: "1", occurred_at: "2026-12-22T08:30:00Z", entry_type: "change", channel: "haniel",
+    action: "haniel.apply", result: "allowed", actor_label: "Haniel operator",
+    reported_by: { agent: "Deployment agent", person: "Dana" },
+    item_id: "document-1", item_title: "Node configuration ".repeat(9),
+    item_link: "document", item_link_id: "document-1",
+  };
+  let calls = 0;
+  await page.route("**/api/audit/entries?**", async route => {
+    calls += 1;
+    if (calls === 1) await new Promise(resolve => setTimeout(resolve, 1000));
+    if (calls === 2) return route.fulfill({ status: 503, json: {} });
+    return route.fulfill({ json: { entries: [entry], next_before: null } });
+  });
+  await page.route("**/api/audit/entries.csv?**", route =>
+    route.fulfill({ contentType: "text/csv", body: "id,action\r\n1,haniel.apply\r\n" }));
+  await page.goto(new URL("/dialogues?sample=settings&auditVisual=1", base).href);
+  const audit = page.getByRole("button", { name: /^(감사 로그|Audit log)$/ });
+  await audit.click();
+  const form = page.locator("form").filter({ has: page.locator('[name="channel"]') });
+  const actor = page.getByText("Haniel operator", { exact: false });
+  await page.locator('[aria-busy="true"]').waitFor();
+  await page.screenshot({ path: resolve(output, "loading.png") });
+  await actor.waitFor();
+  await page.screenshot({ path: resolve(output, "wide.png") });
+  const person = form.locator('[name="user_id"]');
+  await person.focus();
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("name")), "agent_profile_id");
+
+  const channel = form.locator('[name="channel"]');
+  await channel.selectOption("haniel");
+  const search = form.getByRole("button", { name: /^(검색|Search)$/ });
+  await search.click();
+  await page.getByRole("alert").waitFor();
+  await page.screenshot({ path: resolve(output, "error.png") });
+  await page.getByRole("alert").getByRole("button").click();
+  await actor.waitFor();
+  const download = page.waitForEvent("download");
+  await form.getByRole("button", { name: /CSV/ }).click();
+  assert.equal((await download).suggestedFilename(), "audit-entries.csv");
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await form.waitFor();
+  assert.equal(await channel.inputValue(), "haniel");
+  const panel = page.locator('[data-slot="dialog-panel-scroll"]').filter({ has: form });
+  assert(await panel.evaluate(node => node.scrollWidth <= node.clientWidth));
+  const overflowing = await form.evaluate(node => node.scrollWidth > node.clientWidth);
+  assert.equal(overflowing, false);
+  await page.screenshot({ path: resolve(output, "narrow.png") });
+  await actor.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: resolve(output, "narrow-results.png") });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  assert.equal(await channel.inputValue(), "haniel");
+
+  await writeFile(resolve(output, "operations.md"), [
+    "# Audit Settings checks",
+    "",
+    "- Tab moved from person ID to agent ID. The panel uses native selects and has no custom menu.",
+    "- The panel stayed within 360px and kept the filter after resizing back to 1280px.",
+    "- A delayed response showed loading. A failed response was replaced after retry.",
+    "- CSV downloaded with the expected filename.",
+  ].join("\n") + "\n");
+} finally {
+  await browser.close();
+}

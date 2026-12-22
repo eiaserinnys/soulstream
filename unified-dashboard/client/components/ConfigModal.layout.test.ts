@@ -126,7 +126,7 @@ describe("ConfigModal layout", () => {
     ({ container, root } = renderModal());
     await settleConfigModal();
     const names = [...document.querySelectorAll('[data-testid="config-category-nav"] button')].map(button => button.textContent);
-    expect(CONFIG_TABS).toHaveLength(25);
+    expect(CONFIG_TABS).toHaveLength(27);
     expect(names.indexOf('MCP')).toBeGreaterThanOrEqual(0);
     expect(names.slice(names.indexOf('에이전트'), names.indexOf('MCP') + 1)).toEqual(['에이전트', '컨텍스트 번들', 'MCP']);
   });
@@ -137,6 +137,8 @@ describe("ConfigModal layout", () => {
     await settleConfigModal();
     const names = [...document.querySelectorAll('[data-testid="config-category-nav"] button')].map(button => button.textContent);
     expect(names).not.toContain("설치 환경");
+    expect(names).toContain("내 활동");
+    expect(names).not.toContain("감사 로그");
   });
 
   it("keeps the outer panel from scrolling the settings columns together", async () => {
@@ -216,11 +218,11 @@ describe("ConfigModal layout", () => {
     expect(nav?.querySelectorAll("section")).toHaveLength(5);
     expect([...nav!.querySelectorAll("h3")].map(el => el.textContent)).toEqual(["개인 환경", "세션과 작업", "에이전트", "노드와 연결", "기록과 관리"]);
     expect([...nav!.querySelectorAll("section")].map(section => [...section.querySelectorAll("button")].map(button => button.textContent))).toEqual([
-      ["화면과 읽기", "로그인", "외부 에이전트", "접속 링크", "웹훅"],
+      ["화면과 읽기", "로그인", "외부 에이전트", "접속 링크", "웹훅", "내 활동"],
       ["영구 에이전트 세션", "영구 세션 기본 모델", "요약", "카드 실행", "반복 작업"],
       ["에이전트", "컨텍스트 번들", "MCP", "스킬과 카탈로그", "모델 카탈로그"],
       ["노드", "노드 배치와 격리", "AI 연결과 사용량", "Git과 저장소", "설치 환경"],
-      ["세션 통계", "사용 로그", "요청 검수", "사용자", "파일 저장소", "General Settings", "Runtime"],
+      ["세션 통계", "사용 로그", "감사 로그", "요청 검수", "사용자", "파일 저장소", "General Settings", "Runtime"],
     ]);
     expect(document.body.querySelector('[data-slot="dialog-description"]')).toBeNull();
     expect(nav?.querySelector('[aria-current="page"]')?.textContent).toBe("화면과 읽기");

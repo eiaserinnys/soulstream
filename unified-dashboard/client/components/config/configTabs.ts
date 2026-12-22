@@ -54,6 +54,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "owned_agents", label: "settings.tabs.owned_agents.label", description: "settings.tabs.owned_agents.description", group: "personal", adminOnly: false, icon: KeyRound },
   { id: "access_links", label: "settings.tabs.access_links.label", description: "settings.tabs.access_links.description", group: "personal", adminOnly: false, icon: Link },
   { id: "webhooks", label: "settings.tabs.webhooks.label", description: "settings.tabs.webhooks.description", group: "personal", adminOnly: false, icon: Webhook },
+  { id: "my_activity", label: "settings.tabs.my_activity.label", description: "settings.tabs.my_activity.description", group: "personal", adminOnly: false, icon: Activity },
 
   { id: "persistent", label: "settings.tabs.persistent.label", shortLabel: "settings.tabs.persistent.shortLabel", description: "settings.tabs.persistent.description", group: "sessions", adminOnly: false, icon: InfinityIcon },
   { id: "persistent_defaults", label: "settings.tabs.persistent_defaults.label", shortLabel: "settings.tabs.persistent_defaults.shortLabel", description: "settings.tabs.persistent_defaults.description", group: "sessions", adminOnly: true, icon: Sparkles },
@@ -75,6 +76,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
 
   { id: "usage_stats", label: "settings.tabs.usage_stats.label", description: "settings.tabs.usage_stats.description", group: "records", adminOnly: false, icon: ChartNoAxesColumnIncreasing },
   { id: "usage_log", label: "settings.tabs.usage_log.label", description: "settings.tabs.usage_log.description", group: "records", adminOnly: false, icon: Activity },
+  { id: "audit_log", label: "settings.tabs.audit_log.label", description: "settings.tabs.audit_log.description", group: "records", adminOnly: true, icon: ScrollText },
   { id: "session_review", label: "settings.tabs.session_review.label", description: "settings.tabs.session_review.description", group: "records", adminOnly: true, icon: ShieldCheck },
   { id: "users", label: "settings.tabs.users.label", description: "settings.tabs.users.description", group: "records", adminOnly: true, icon: Users },
   { id: "file_storage", label: "settings.tabs.file_storage.label", description: "settings.tabs.file_storage.description", group: "records", adminOnly: true, icon: HardDrive },

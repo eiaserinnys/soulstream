@@ -1,7 +1,29 @@
 {
+  "audit": {
+    "user_id": "사용자 ID",
+    "agent_profile_id": "에이전트 ID",
+    "agent_session_id": "세션 ID",
+    "item_id": "항목 ID",
+    "action": "동작",
+    "entry_type": "기록 유형",
+    "result": "결과",
+    "channel": "채널",
+    "from": "시작",
+    "to": "종료",
+    "search": "검색",
+    "export": "CSV 내보내기",
+    "exportError": "감사 기록을 내보내지 못했습니다.",
+    "error": "감사 기록을 불러오지 못했습니다.",
+    "empty": "일치하는 감사 기록이 없습니다.",
+    "reported": "보고자 {{reporter}}",
+    "newest": "최신",
+    "older": "이전"
+  },
   "language": "언어",
   "languageHelp": "화면 문구의 언어를 계정에 저장합니다.",
   "tabs": {
+    "my_activity": {"label":"내 활동","description":"나와 내 에이전트의 활동을 확인합니다."},
+    "audit_log": {"label":"감사 로그","description":"감사 기록을 검색하고 내보냅니다."},
     "login": { "label": "로그인", "description": "로그인 제공자를 관리합니다." },
     "appearance": {
       "label": "화면과 읽기",

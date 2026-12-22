@@ -1,7 +1,29 @@
 {
+  "audit": {
+    "user_id": "ユーザーID",
+    "agent_profile_id": "エージェントID",
+    "agent_session_id": "セッションID",
+    "item_id": "項目ID",
+    "action": "操作",
+    "entry_type": "記録の種類",
+    "result": "結果",
+    "channel": "チャネル",
+    "from": "開始",
+    "to": "終了",
+    "search": "検索",
+    "export": "CSVを出力",
+    "exportError": "監査記録を出力できませんでした。",
+    "error": "監査記録を読み込めませんでした。",
+    "empty": "一致する監査記録はありません。",
+    "reported": "報告者 {{reporter}}",
+    "newest": "最新",
+    "older": "以前"
+  },
   "language": "言語",
   "languageHelp": "画面の表示言語をアカウントに保存します。",
   "tabs": {
+    "my_activity": {"label":"自分のアクティビティ","description":"自分と自分のエージェントの操作を表示します。"},
+    "audit_log": {"label":"監査ログ","description":"監査記録を検索してエクスポートします。"},
     "login": { "label": "ログイン", "description": "ログインプロバイダーを管理します。" },
     "appearance": {
       "label": "画面と文字",

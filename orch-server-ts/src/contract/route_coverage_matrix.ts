@@ -1,3 +1,4 @@
+import { auditRouteAuthRequirements } from "../audit/audit_routes.js";
 import { installationSettingsRouteAuthRequirements } from "../admin/installation_settings_routes.js";
 import { modelCatalogRouteAuthRequirements } from "../admin/model_catalog_routes.js";
 import { persistentDefaultsRouteAuthRequirements } from "../admin/persistent_defaults_routes.js";
@@ -81,6 +82,7 @@ import type { RouteCoverageOwner } from "./route_coverage.js";
 export const routeCoverageOwners = [
   { owner: "conversation", authRequirements: conversationRouteAuthRequirements },
   { owner: "oauth", authRequirements: oauthRouteAuthRequirements },
+  { owner: "audit", authRequirements: auditRouteAuthRequirements },
   { owner: "owned.agents", authRequirements: ownedAgentRouteAuthRequirements },
   { owner: "access.links", authRequirements: accessLinkRouteAuthRequirements },
   { owner: "webhooks.outbound", authRequirements: outboundWebhookRouteAuthRequirements },

@@ -1,3 +1,4 @@
+import { registerAuditRoutes, type AuditRouteOptions } from "./audit/audit_routes.js";
 import { registerAuditIngestRoutes } from "./audit/audit_ingest_routes.js";
 import { registerAdminSurfaces } from "./admin/admin_access.js";
 import { registerInstallationSettingsRoutes, type InstallationSettingsRoutes } from "./admin/installation_settings_routes.js";
@@ -248,6 +249,7 @@ export type CreateAppOptions = {
   atomRoutes?: AtomRouteOptions;
   authRoutes?: AuthRouteOptions;
   oauthRoutes?: OAuthRouteOptions;
+  auditRoutes?: AuditRouteOptions;
   attachmentRoutes?: AttachmentRouteOptions;
   agentAttachmentRoutes?: AgentAttachmentRouteOptions;
   workerAttachmentRoutes?: WorkerAttachmentRouteOptions;
@@ -491,6 +493,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   if (options.authRoutes !== undefined) {
     registerAuthRoutes(app, options.authRoutes);
   }
+  if (options.auditRoutes) registerAuditRoutes(app, options.auditRoutes);
   if (options.oauthRoutes !== undefined) {
     registerOAuthRoutes(app, options.oauthRoutes);
     registerAuditIngestRoutes(app, options.oauthRoutes.sql);

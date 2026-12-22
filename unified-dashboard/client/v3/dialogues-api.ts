@@ -207,6 +207,10 @@ export function createDialoguesApi() {
       }
       return accessLinks(input, init);
     }
+    if (path === "/api/audit/entries" || path === "/api/audit/entries.csv") {
+      if (sample === "settings" && new URLSearchParams(window.location.search).has("auditVisual")) return fetch(input, init);
+      return Response.json({ entries: [], next_before: null });
+    }
     if (path.startsWith('/api/owned-agents')) return ownedAgents(input, init);
     if (path === "/api/admin/settings/model-catalog" || path === "/api/admin/settings/model-catalog/discovered") return modelCatalog(input, init);
     if (/^\/api\/admin\/settings\/(default-execution-node|session-isolation)$/.test(path)) return nodePlacement(input, init);

@@ -1,7 +1,29 @@
 {
+  "audit": {
+    "user_id": "Person ID",
+    "agent_profile_id": "Agent ID",
+    "agent_session_id": "Session ID",
+    "item_id": "Item ID",
+    "action": "Action",
+    "entry_type": "Entry type",
+    "result": "Result",
+    "channel": "Channel",
+    "from": "From",
+    "to": "To",
+    "search": "Search",
+    "export": "Export CSV",
+    "exportError": "Could not export audit entries.",
+    "error": "Could not load audit entries.",
+    "empty": "No matching audit entries.",
+    "reported": "Reported by {{reporter}}",
+    "newest": "Newest",
+    "older": "Older"
+  },
   "language": "Language",
   "languageHelp": "Save the display language to your account.",
   "tabs": {
+    "my_activity": {"label":"My activity","description":"View your actions and those of your agents."},
+    "audit_log": {"label":"Audit log","description":"Search and export audit entries."},
     "login": { "label": "Login", "description": "Manage sign-in providers." },
     "appearance": {
       "label": "Appearance",
