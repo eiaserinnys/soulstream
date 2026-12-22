@@ -1,7 +1,7 @@
 import type { Logger } from "pino";
 import type { ContextItem } from "@soulstream/wire-schema";
 
-import type { FlatFolderContentHostClient } from "../catalog/flat_folder_content_host_client.js";
+import type { FolderHostClient } from "../folder/folder_host_client.js";
 import type { SessionMutationHost } from "../control_plane/persistence_host_clients.js";
 import type { SessionDB } from "../db/session_db.js";
 import type { EventPersistence } from "../db/event_persistence.js";
@@ -95,7 +95,7 @@ export interface TaskCreationDeps {
   db: SessionDB;
   sessionMutations: SessionMutationHost;
   persistence?: EventPersistence;
-  folderContentHost?: Pick<FlatFolderContentHostClient, "moveSessionToFolder">;
+  folderHost?: Pick<FolderHostClient, "assignSessionToFolder">;
   broadcaster: SessionBroadcaster;
   logger: Logger;
   taskCreationHook?: TaskCreationHook;
@@ -409,10 +409,10 @@ export class TaskCreation {
         }
       }
       if (targetFolderId) {
-        if (!this.deps.folderContentHost) {
-          throw new Error("Folder content host is required for session placement");
+        if (!this.deps.folderHost) {
+          throw new Error("Folder host is required for session placement");
         }
-        await this.deps.folderContentHost.moveSessionToFolder(sessionId, targetFolderId);
+        await this.deps.folderHost.assignSessionToFolder(sessionId, targetFolderId);
         assigned = targetFolderId;
       }
     } catch (err) {

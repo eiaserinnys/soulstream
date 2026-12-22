@@ -38,6 +38,7 @@ export interface FolderProjectUpdate {
   sortOrder?: number | null;
   settings?: Record<string, unknown> | null;
   parentFolderId?: string | null;
+  confirmAccessLoss?: boolean;
 }
 
 export interface FolderProjectIdentityMutationResult {

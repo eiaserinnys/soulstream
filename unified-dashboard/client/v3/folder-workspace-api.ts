@@ -6,13 +6,13 @@ export interface FolderMutationResult {
   idempotent: boolean;
 }
 
-export async function moveFolderToParent(folder: CatalogFolder, parentFolderId: string): Promise<FolderMutationResult> {
+export async function moveFolderToParent(folder: CatalogFolder, parentFolderId: string, confirmAccessLoss?: boolean): Promise<FolderMutationResult> {
   if (folder.version === undefined) throw new FolderMessageError("folders.errors.noVersion");
   const response = await fetch(`/api/folders/${encodeURIComponent(folder.id)}`, {
     method: "PUT",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ parentFolderId, expectedVersion: folder.version, idempotencyKey: crypto.randomUUID() }),
+    body: JSON.stringify({ parentFolderId, confirmAccessLoss, expectedVersion: folder.version, idempotencyKey: crypto.randomUUID() }),
   });
   if (!response.ok) throw new FolderMessageError("folders.errors.moveHttp", { status: response.status });
   return response.json() as Promise<FolderMutationResult>;

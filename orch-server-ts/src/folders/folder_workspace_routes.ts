@@ -1,3 +1,4 @@
+import { MoveAccessLossError } from "../board/move_access_loss.js";
 import {resolveRules} from "../cards/state/card_rules.js";
 import { requestAuditChannel } from "../audit/request_audit_channel.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -122,10 +123,11 @@ export async function dashboardFolderActor(request: FastifyRequest, options: Pic
 
 export function folderOperationError(reply: FastifyReply, error: unknown) {
   const failure = describeFolderOperationError(error);
-  return reply.code(failure.status).send({ detail: { error: { code: failure.code, message: failure.message } } });
+  return reply.code(failure.status).send({ detail: { error: { code: failure.code, message: failure.message, ...(failure.people ? { people: failure.people } : {}) } } });
 }
 
-export function describeFolderOperationError(error: unknown): { status: number; code: string; message: string; reason?: string; params?: CardErrorParams; currentCard?: unknown } {
+export function describeFolderOperationError(error: unknown): { status: number; code: string; message: string; reason?: string; params?: CardErrorParams; currentCard?: unknown; people?: MoveAccessLossError["people"] } {
+  if (error instanceof MoveAccessLossError) return { status: error.statusCode, code: error.code, message: error.message, people: error.people };
   if (error instanceof ZodError) return { status: 422, code: "INVALID_FOLDER_REQUEST", message: error.message };
   if (error instanceof CardVersionConflict) {
     return { status: 409, code: error.targetKind === "folder" ? "FOLDER_VERSION_CONFLICT" : "CARD_VERSION_CONFLICT", message: error.message,

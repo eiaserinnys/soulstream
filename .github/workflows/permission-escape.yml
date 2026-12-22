@@ -46,7 +46,7 @@ jobs:
         run: >-
           corepack pnpm --dir orch-server-ts exec vitest run --maxWorkers=1
           tests/permission-escape.postgres.test.ts tests/worker-scope.postgres.test.ts
-          tests/worker_scope.test.ts tests/mcp-owner-access.test.ts tests/mcp-host-identity.test.ts
+          tests/worker_scope.test.ts tests/mcp-owner-access.postgres.test.ts tests/mcp-host-identity.test.ts
           tests/admin-surfaces.test.ts tests/mcp-agent-settings-access.test.ts tests/turn-access.test.ts
       - name: Test worker and backend permissions
         run: >-

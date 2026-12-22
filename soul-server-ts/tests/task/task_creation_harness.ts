@@ -46,7 +46,7 @@ export function makeTaskCreationHarness(options: {
     getBoardItems,
   } as unknown as SessionDB;
 
-  const moveSessionToFolder = vi.fn(async (_sessionId: string, folderId: string | null) => {
+  const assignInitialFolder = vi.fn(async (_sessionId: string, folderId: string | null) => {
     projectedFolderId = folderId;
   });
 
@@ -63,7 +63,7 @@ export function makeTaskCreationHarness(options: {
     db,
     sessionMutations: { registerSession } as never,
     persistence: { enqueueMetadataEffect: appendMetadata } as unknown as EventPersistence,
-    folderContentHost: { moveSessionToFolder },
+    folderHost: { assignSessionToFolder: assignInitialFolder },
     broadcaster,
     logger: options.logger ?? silentLogger,
     taskCreationHook: options.taskCreationHook,
@@ -85,7 +85,7 @@ export function makeTaskCreationHarness(options: {
     getPrimarySessionBoardItem,
     getBoardItemsByFolder,
     getBoardItems,
-    moveSessionToFolder,
+    assignInitialFolder,
     emitCatalogUpdated,
     emitSessionCreated,
   };

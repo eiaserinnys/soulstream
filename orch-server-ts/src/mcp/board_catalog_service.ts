@@ -175,8 +175,9 @@ export class CatalogService {
   async moveSessionsToFolder(
     sessionIds: string[],
     folderId: string | null,
+    confirmAccessLoss?: boolean,
   ): Promise<void> {
-    const result = await this.boardItems.moveSessionsToFolder(sessionIds, folderId);
+    const result = await this.boardItems.moveSessionsToFolder(sessionIds, folderId, ...(confirmAccessLoss === undefined ? [] as const : [confirmAccessLoss] as const));
     if (result.didCommit) await this.broadcastCatalog({ sessionIds: result.sessionIds });
   }
 
@@ -221,9 +222,10 @@ export class CatalogService {
   async setFolderParent(
     folderId: string,
     parentFolderId: string | null,
+    confirmAccessLoss?: boolean,
   ): Promise<void> {
     assertMutableFolder(folderId, "moved");
-    await this.renameFolderFields(folderId, { parentFolderId });
+    await this.renameFolderFields(folderId, { parentFolderId, confirmAccessLoss });
   }
 
   /** 폴더 전체와 변경된 세션·보드 항목만 발행한다. */
@@ -283,7 +285,7 @@ export class CatalogService {
 
   private async renameFolderFields(
     folderId: string,
-    fields: { name?: string; parentFolderId?: string | null; settings?: Record<string, unknown> },
+    fields: { name?: string; parentFolderId?: string | null; confirmAccessLoss?: boolean; settings?: Record<string, unknown> },
     expectedVersion?: number,
   ): Promise<void> {
     if (!this.folderService) throw new Error("folder service is required");

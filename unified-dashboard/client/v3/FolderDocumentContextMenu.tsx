@@ -61,6 +61,7 @@ export function FolderDocumentContextMenu({
         currentFolderId={currentFolderId}
         defaultTargets={defaultTargets}
         open={moveItem !== null}
+        source={moveItem ? { kind: "board_item", id: moveItem.id } : undefined}
         onClose={() => setMoveItem(null)}
         onMove={async (target) => {
           if (!moveItem) return;

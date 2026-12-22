@@ -1,3 +1,4 @@
+import { MoveAccessLossError } from "../board/move_access_loss.js";
 import type { FolderPolicy } from "../board/folder_policy.js";
 import { requestBoardAuditActor, type BoardAuditActor } from "../audit/board_audit_actor.js";
 import { moveFolderPolicy } from "../board/board_access.js";
@@ -24,6 +25,7 @@ import type { SessionParams } from "./session_action_command_payloads.js";
 export type SessionCatalogCallerInfo = Record<string, unknown> | null | undefined;
 
 export type SessionCatalogUpdateInput = {
+  confirmAccessLoss?: boolean;
   folderId?: string | null;
   displayName?: string | null;
 };
@@ -63,6 +65,7 @@ export type SessionCatalogProvider = {
     callerInfo?: SessionCatalogCallerInfo,
     policy?: FolderPolicy,
     actor?: BoardAuditActor,
+    confirmAccessLoss?: boolean,
   ) => Promise<void | MoveSessionsResult>;
   updateSessionCatalog: (
     sessionId: string,
@@ -320,6 +323,8 @@ async function batchMoveFolder(
   const sessionIds = requiredStringArray(body.value, "sessionIds");
   if (!sessionIds.ok) return catalogBadRequest(reply, sessionIds.message);
   const folderId = optionalStringOrNull(body.value, "folderId");
+  const confirmAccessLoss = body.value.confirmAccessLoss;
+  if (confirmAccessLoss !== undefined && typeof confirmAccessLoss !== "boolean") return catalogBadRequest(reply, "confirmAccessLoss must be a boolean");
   if (!folderId.ok) return catalogBadRequest(reply, folderId.message);
   const callerInfo = optionalCallerInfo(body.value);
   if (!callerInfo.ok) return catalogBadRequest(reply, callerInfo.message);
@@ -340,7 +345,7 @@ async function batchMoveFolder(
       folderId.value ?? null,
       callerInfo.value,
       await movePolicy(options, request, callerInfo.value),
-      ...(actor ? [actor] as const : []),
+      ...(confirmAccessLoss !== undefined ? [actor, confirmAccessLoss] : actor ? [actor] : []) as [BoardAuditActor?, boolean?],
     );
     return reply.send({
       success: true,
@@ -383,6 +388,10 @@ function sessionCatalogUpdate(
   body: Record<string, unknown>,
 ): Validation<SessionCatalogUpdateInput> {
   const update: SessionCatalogUpdateInput = {};
+  if (body.confirmAccessLoss !== undefined) {
+    if (typeof body.confirmAccessLoss !== "boolean") return { ok: false, message: "confirmAccessLoss must be a boolean" };
+    update.confirmAccessLoss = body.confirmAccessLoss;
+  }
   if (hasOwn(body, "folderId")) {
     const folderId = optionalStringOrNull(body, "folderId");
     if (!folderId.ok) return folderId;
@@ -455,6 +464,7 @@ function catalogBadRequest(reply: FastifyReply, message: string): FastifyReply {
 }
 
 function sendProviderError(reply: FastifyReply, error: unknown): FastifyReply {
+  if (error instanceof MoveAccessLossError) return reply.code(409).send({ error: { code: error.code, message: error.message, people: error.people } });
   if (error instanceof SessionResourceAccessError) {
     return reply.code(error.statusCode).send({
       error: {

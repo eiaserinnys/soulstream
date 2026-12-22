@@ -21,6 +21,7 @@ export interface CreateMarkdownDocumentResponse {
 }
 
 export interface MoveBoardItemToFolderInput {
+  confirmAccessLoss?: boolean;
   boardItemId: string;
   folderId: string;
   x?: number;
@@ -118,6 +119,7 @@ export function createBoardWorkspaceOperations(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         folderId: input.folderId,
+        confirmAccessLoss: input.confirmAccessLoss,
         x: input.x,
         y: input.y,
         idempotencyKey: input.idempotencyKey,

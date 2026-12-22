@@ -61,6 +61,7 @@ export function classifyRouteFamily(path: string): RouteFamily {
   if (
     path.startsWith("/api/folders") ||
     path.startsWith("/api/board-items") ||
+    path === "/api/access/move-preview" ||
     path.startsWith("/api/markdown-documents") ||
     path.startsWith("/api/custom-views")
   ) {

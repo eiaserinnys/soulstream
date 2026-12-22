@@ -8,6 +8,7 @@ interface SessionFolderMoveRepositoryPort {
   areSessionAssignmentsInFolder(sessionIds: readonly string[], folderId: string | null): Promise<boolean>;
   commitSessionMove(input: {
     auditActor?: Parameters<typeof boardAuditActor>[1];
+    confirmAccessLoss?: boolean;
     sessionId: string;
     policy?: FolderPolicy;
     sessionIds: readonly string[];
@@ -28,7 +29,7 @@ export class SessionFolderMoveService {
     await this.moveSessionsToFolder([sessionId], folderId, policy, auditActor);
   }
 
-  async moveSessionsToFolder(sessionIds: readonly string[], folderId: string | null, policy?: FolderPolicy, auditActor?: Parameters<typeof boardAuditActor>[1]):
+  async moveSessionsToFolder(sessionIds: readonly string[], folderId: string | null, policy?: FolderPolicy, auditActor?: Parameters<typeof boardAuditActor>[1], confirmAccessLoss?: boolean):
     Promise<{ count: number; sessionIds: string[]; didCommit: boolean }> {
     if (!sessionIds.length) return { count: 0, sessionIds: [], didCommit: false };
     const tree = await this.config.repository.listSessionMoveTree(sessionIds);
@@ -39,6 +40,7 @@ export class SessionFolderMoveService {
       }
       const committed = await this.config.repository.commitSessionMove({
         sessionId: sessionIds[0]!, sessionIds: tree, folderId, policy, ...(auditActor ? { auditActor } : {}),
+        ...(confirmAccessLoss === undefined ? {} : { confirmAccessLoss }),
       });
       await this.config.onCardsMoveCommitted?.(committed.cards);
       await this.config.onFoldersMoveCommitted?.(committed.folderIds);

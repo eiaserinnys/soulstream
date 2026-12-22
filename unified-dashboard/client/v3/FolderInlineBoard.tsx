@@ -225,6 +225,7 @@ export function FolderInlineBoard({
       boardItemId: item.id,
       folderId: target.folderId,
       idempotencyKey: createMoveIdempotencyKey(item.id, target.folderId),
+      confirmAccessLoss: target.confirmAccessLoss,
     });
     discardFolderBoardItems(folderId);
     discardFolderBoardItems(target.folderId);

@@ -55,6 +55,7 @@ export function SessionMenuProvider({children,sessions,onRename,onDelete,onMove,
       getContinueSessionDisabledReason={id=>resolveContinueSessionTarget({session:lookup.get(id),catalog}, t).disabledReason}
     />
     <FolderMoveDialog api={api} currentFolderId={moveId ? findFolderId(moveId) ?? "" : ""}
+      source={moveId ? { kind: "session", id: moveId } : undefined}
       defaultTargets={[]} open={moveId!==null} onClose={()=>setMoveId(null)}
       onMove={async target=>{if (moveId) await onMove(moveId,target);}}
     />

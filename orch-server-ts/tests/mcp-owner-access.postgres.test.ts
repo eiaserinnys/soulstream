@@ -1,5 +1,9 @@
+import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
+import { grantMoveFixtureAccess } from "./helpers/move_access_fixture.js";
+import { createLiveDbSqlResolver, type LivePostgresSql } from "../src/runtime/live_db_sql.js";
+import { MarkdownDocumentService } from "../src/board/markdown_document_service.js";
 import { createLiveCogitoSearchAccessProvider } from "../src/runtime/live_cogito_search_access_provider.js";
-import { expect, it, vi } from "vitest";
+import { onTestFinished, expect, it, vi } from "vitest";
 import { evaluateFolders } from "../src/board/folder_policy.js";
 import { executeMcpTool } from "../src/mcp/tool_executor.js";
 import type { McpHostOptions } from "../src/mcp/types.js";
@@ -115,3 +119,30 @@ it("rechecks Cogito results with the live owner's folder scope", async () => {
   expect(search).toHaveBeenCalledWith(expect.objectContaining({ allowedFolderIds: [folder] }));
   expect(result).toMatchObject({ structuredContent: { results: [{ session_id: "visible" }] } });
 });
+
+it("refuses an MCP document move until its access loss is confirmed", async () => {
+  const db = await openIsolatedPostgres();
+  onTestFinished(() => db.cleanup());
+  const { sql } = db;
+  await sql`INSERT INTO folders(id,name) VALUES ('source','Source'), ('target','Target')`;
+  const person = await grantMoveFixtureAccess(sql, "source");
+  await sql`INSERT INTO sessions(session_id,folder_id,node_id) VALUES ('sender','source','local')`;
+  await sql`INSERT INTO markdown_documents(id,folder_id,title) VALUES (${doc},'source','Document')`;
+  const documents = new MarkdownDocumentService(createLiveDbSqlResolver({ sql: sql as unknown as LivePostgresSql }), async () => {});
+  const host = {
+    ...options,
+    resolveOwnerAccess: async () => ({ restricted: false }),
+    board: { host: { documents } },
+  } as unknown as McpHostOptions;
+  const move = (confirm_access_loss?: boolean) => executeMcpTool(host, "move_markdown_documents", {
+    document_ids: [doc], folder_id: "target", confirm_access_loss,
+  }, actor);
+  expect(await move()).toMatchObject({
+    isError: true, structuredContent: { code: "ACCESS_LOSS", details: { people: [person] } },
+  });
+  expect(await sql`SELECT folder_id FROM markdown_documents WHERE id = ${doc}`).toEqual([{ folder_id: "source" }]);
+  expect((await move(true)).structuredContent).toMatchObject({ ok: true, folder_id: "target" });
+  expect(await sql`SELECT folder_id FROM markdown_documents WHERE id = ${doc}`).toEqual([{ folder_id: "target" }]);
+  const [audit] = await sql`SELECT reason FROM audit_entries WHERE action = 'document.move' AND item_id = ${doc}`;
+  expect(audit?.reason).toContain(person.userId);
+}, 20_000);

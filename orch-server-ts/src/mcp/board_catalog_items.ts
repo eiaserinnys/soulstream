@@ -2,7 +2,7 @@ import type { CatalogBoardItemRow, MarkdownDocumentRow } from "@soulstream/wire-
 import type { BoardMcpStore } from "./board_catalog_types.js";
 
 export interface CatalogFolderContentPort {
-  moveSessionsToFolder(sessionIds: readonly string[], folderId: string | null): Promise<{ sessionIds: string[]; didCommit: boolean }>;
+  moveSessionsToFolder(sessionIds: readonly string[], folderId: string | null, confirmAccessLoss?: boolean): Promise<{ sessionIds: string[]; didCommit: boolean }>;
   createMarkdownDocument(input: { actorSessionId?:string|null; folderId: string; title: string; body: string; x?: number; y?: number; documentId?: string }):
     Promise<{ document: MarkdownDocumentRow; boardItem: CatalogBoardItemRow }>;
   updateMarkdownDocument(documentId: string, fields: { title?: string; body?: string; expectedVersion: number }): Promise<MarkdownDocumentRow | null>;
@@ -12,8 +12,8 @@ export interface CatalogFolderContentPort {
 export class CatalogBoardItemService {
   constructor(private readonly db: BoardMcpStore, private readonly host: CatalogFolderContentPort) {}
 
-  async moveSessionsToFolder(sessionIds: readonly string[], folderId: string | null) {
-    return await this.host.moveSessionsToFolder(sessionIds, folderId);
+  async moveSessionsToFolder(sessionIds: readonly string[], folderId: string | null, confirmAccessLoss?: boolean) {
+    return await this.host.moveSessionsToFolder(sessionIds, folderId, ...(confirmAccessLoss === undefined ? [] as const : [confirmAccessLoss] as const));
   }
 
   async createMarkdownDocument(params: { actorSessionId?:string|null; documentId?: string; folderId: string; title: string; body?: string; x?: number; y?: number }) {

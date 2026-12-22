@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import {
   DashboardDndProvider,
+  AlertDialog, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogPopup, AlertDialogTitle, Button,
   DashboardIconCap,
   FrameLoading,
   isSystemFolderId,
@@ -20,6 +21,7 @@ import { createPageApiClient } from "@seosoyoung/soul-ui/page";
 
 import { ProjectDialog, type ProjectDialogTarget } from "./ProjectDialog";
 import { FolderArchiveDialog } from "./FolderArchiveDialog";
+import { MoveAccessLossList, previewMove, type MoveAccessLoss } from "./move-access-preview";
 import { ProjectNavigationTree } from "./ProjectNavigationTree";
 import { saveProjectFormContext } from "./project-form-actions";
 import { setFolderStarred } from "./folder-star-actions";
@@ -129,19 +131,45 @@ export function V3Navigation({
       : Object.fromEntries([...Object.entries(current), ...ancestors.map((folderId) => [folderId, true])]));
   }, [folders, selectedFolderId, storage]);
 
-  const reorderProjects = useCallback(async (items: CatalogFolderReorderItem[]) => {
-    const moved = items.find((item) => {
-      const current = folders.find((folder) => folder.id === item.id);
-      return current && (current.parentFolderId ?? null) !== (item.parentFolderId ?? null);
-    });
+  const [moveWarning, setMoveWarning] = useState<{ items: CatalogFolderReorderItem[]; moved: CatalogFolderReorderItem; people: MoveAccessLoss[] } | null>(null);
+  const checkingMove = useRef(false);
+  const commitReorder = async (items: CatalogFolderReorderItem[], moved?: CatalogFolderReorderItem) => {
     if (moved?.parentFolderId) setProjectExpanded(moved.parentFolderId, true);
+    await onReorderProjects(items);
+  };
+  const reorderProjects = async (items: CatalogFolderReorderItem[]) => {
+    if (checkingMove.current || moveWarning) return;
     setError(null);
+    checkingMove.current = true;
     try {
-      await onReorderProjects(items);
+      const moved = items.find(item => {
+        const current = folders.find(folder => folder.id === item.id);
+        return current && item.parentFolderId !== undefined && (current.parentFolderId ?? null) !== item.parentFolderId;
+      });
+      if (moved) {
+        const people = await previewMove({ kind: "folder", id: moved.id }, moved.parentFolderId ?? null);
+        if (people.length) { setMoveWarning({ items, moved, people }); return; }
+      }
+      await commitReorder(items, moved);
     } catch (cause) {
       setError(t("sessions.moveFolderError", { detail: errorText(cause) }));
+    } finally {
+      checkingMove.current = false;
     }
-  }, [t, folders, onReorderProjects, setProjectExpanded]);
+  };
+  const confirmReorder = async () => {
+    if (!moveWarning || checkingMove.current) return;
+    checkingMove.current = true;
+    setMoveWarning(null);
+    try {
+      await commitReorder(moveWarning.items.map(item => item.id === moveWarning.moved.id
+        ? { ...item, confirmAccessLoss: true } : item), moveWarning.moved);
+    } catch (cause) {
+      setError(t("sessions.moveFolderError", { detail: errorText(cause) }));
+    } finally {
+      checkingMove.current = false;
+    }
+  };
 
   const requestDeleteProject = useCallback(async (folder: CatalogFolder) => {
     let hasContents: boolean;
@@ -312,6 +340,20 @@ export function V3Navigation({
           if (folder.parentFolderId) setProjectExpanded(folder.parentFolderId, true);
         }}
       />
+      <AlertDialog open={moveWarning !== null} onOpenChange={open => { if (!open) setMoveWarning(null); }}>
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("folders.move.title")}</AlertDialogTitle>
+            <AlertDialogDescription render={<div />}>
+              <MoveAccessLossList people={moveWarning?.people ?? []} />
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button variant="outline" onClick={() => setMoveWarning(null)}>{t("folders.common.cancel")}</Button>
+            <Button onClick={() => void confirmReorder()}>{t("folders.move.moveAnyway")}</Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
       <FolderArchiveDialog folder={deleteTarget} onClose={() => setDeleteTarget(null)} onArchive={(folder) => {
         setDeleteTarget(null);
         void onDeleteProject(folder).catch((cause) => setError(t("sessions.archiveFolderError", { detail: errorText(cause) })));

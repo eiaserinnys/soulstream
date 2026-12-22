@@ -1,3 +1,4 @@
+import { confirmMoveAccessLoss } from "./move_access_loss.js";
 import { randomUUID } from "node:crypto";
 import { recordChange } from "../audit/audit_writer.js";
 import { boardAuditActor } from "../audit/board_audit_actor.js";
@@ -18,10 +19,10 @@ export interface MarkdownMutation {
 
 type DocumentActor = Parameters<typeof boardAuditActor>[1];
 
-async function auditDocument(tx: PostgresQuerySql, action: string, doc: MarkdownDbRow, actor: DocumentActor) {
+async function auditDocument(tx: PostgresQuerySql, action: string, doc: MarkdownDbRow, actor: DocumentActor, reason?: string) {
   await recordChange(tx, {
     ...(await boardAuditActor(tx, actor)),
-    action, itemKind: "markdown_document", itemId: doc.id,
+    action, reason, itemKind: "markdown_document", itemId: doc.id,
     itemTitle: doc.title, itemCategory: doc.folder_id ?? undefined, itemVersion: Number(doc.version),
   });
 }
@@ -118,18 +119,23 @@ export class MarkdownDocumentService {
     if (result.document) await this.notify({ documentId: id, version: Number(result.document.version), folderIds: result.document.folder_id ? [result.document.folder_id] : [], deletedBoardItemIds: result.ids });
   }
 
-  async move(id: string, folderId: string, actor?: DocumentActor): Promise<CatalogBoardItemRow> {
-    const [item] = await this.moveMany([id], folderId, actor);
+  async move(id: string, folderId: string, actor?: DocumentActor, confirmAccessLoss?: boolean): Promise<CatalogBoardItemRow> {
+    const [item] = await this.moveMany([id], folderId, actor, confirmAccessLoss);
     return item!;
   }
 
-  async moveMany(ids: readonly string[], folderId: string, actor: DocumentActor = { actorSessionId: null }): Promise<CatalogBoardItemRow[]> {
+  async moveMany(ids: readonly string[], folderId: string, actor: DocumentActor = { actorSessionId: null }, confirmAccessLoss?: boolean): Promise<CatalogBoardItemRow[]> {
     const sql = await this.resolver.resolveSql();
     const results = await sql.begin(async tx => {
       const moved: MarkdownMutation[] = [];
-      for (const id of [...new Set(ids)].sort()) {
-        const docs = await tx<readonly MarkdownDbRow[]>`SELECT * FROM markdown_documents WHERE id = ${id} FOR UPDATE`;
-        if (!docs[0]) throw Object.assign(new Error("Document not found"), { statusCode: 404 });
+      const uniqueIds = [...new Set(ids)];
+      const documents = await tx<readonly MarkdownDbRow[]>`
+        SELECT * FROM markdown_documents WHERE id = ANY(${tx.array(uniqueIds)}::text[]) ORDER BY id FOR UPDATE
+      `;
+      if (documents.length !== uniqueIds.length) throw Object.assign(new Error("Document not found"), { statusCode: 404 });
+      const reason = await confirmMoveAccessLoss(tx, documents.filter(doc => doc.folder_id !== folderId).map(doc => ({ folderId: doc.folder_id })), folderId, confirmAccessLoss);
+      for (const document of documents) {
+        const id = document.id;
         const references = await tx<readonly { id: string }[]>`
           DELETE FROM board_items WHERE folder_id = ${folderId} AND item_type = 'markdown'
             AND item_id = ${id} AND membership_kind <> 'primary' RETURNING id
@@ -143,15 +149,15 @@ export class MarkdownDocumentService {
           items = await tx<readonly BoardItemDbRow[]>`
             INSERT INTO board_items (id, folder_id, membership_kind, item_type, item_id, x, y, metadata, created_by_user_id)
             VALUES (${'markdown:' + id}, ${folderId}, 'primary', 'markdown', ${id}, 0, 0,
-              ${tx.json({ title: docs[0].title, preview: preview(docs[0].body), version: Number(docs[0].version) })}::jsonb, (SELECT created_by_user_id FROM markdown_documents WHERE id=${id}))
+              ${tx.json({ title: document.title, preview: preview(document.body), version: Number(document.version) })}::jsonb, (SELECT created_by_user_id FROM markdown_documents WHERE id=${id}))
             RETURNING *
           `;
         }
-        const source = docs[0].folder_id;
-        if (source !== folderId) await auditDocument(tx, "document.move", { ...docs[0], folder_id: folderId }, actor);
+        const source = document.folder_id;
+        if (source !== folderId) await auditDocument(tx, "document.move", { ...document, folder_id: folderId }, actor, reason);
         moved.push({
           documentId: id,
-          version: Number(docs[0].version),
+          version: Number(document.version),
           folderIds: source && source !== folderId ? [source, folderId] : [folderId],
           boardItems: [toCatalogBoardItemRow(items[0]!)],
           deletedBoardItemIds: references.map(reference => reference.id),

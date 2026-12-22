@@ -421,7 +421,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
       sessions={sessions}
       onRename={(sessionId, name) => renameSessionOptimistic(sessionId, name)}
       onDelete={(sessionIds) => deleteSessionRecords(sessionIds, t)}
-      onMove={async (sessionId, target: FolderMoveTarget) => { await moveSessionTree(sessionId, target.folderId, t); }}
+      onMove={async (sessionId, target: FolderMoveTarget) => { await moveSessionTree(sessionId, target.folderId, t, target.confirmAccessLoss); }}
       onCreated={(session) => selectSession(session.agentSessionId, sessionCardId(session), session)}
     >
       <ObstacleRegistryContext.Provider value={obstacles}>

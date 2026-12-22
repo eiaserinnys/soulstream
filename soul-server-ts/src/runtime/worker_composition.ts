@@ -135,7 +135,8 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   );
   const sessionPageBindingHost = db.sessionPageBindings();
   const pageHost = new PageYjsHostClient(orchHostClientDeps);
-  db.configureFolderHost(new FolderHostClient(orchHostClientDeps));
+  const folderHost = new FolderHostClient(orchHostClientDeps);
+  db.configureFolderHost(folderHost);
   const sessionPageBindingService = new SessionPageBindingService({
     nodeId: env.SOULSTREAM_NODE_ID,
     repository: sessionPageBindingHost,
@@ -222,7 +223,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     persistence,
     contextBuilder,
     agentRegistry,
-    folderContentHost,
+    folderHost,
     sessionPageBindingService,
     env.CLAUDE_SESSION_RUNTIME_V2_ENABLED,
     claudeSessionClientRegistry,

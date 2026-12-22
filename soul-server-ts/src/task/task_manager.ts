@@ -5,7 +5,7 @@ import type { Logger } from "pino";
 import type { AgentRegistry } from "../agent_registry.js";
 import type { ModelCatalog } from "../model_catalog.js";
 import { canonicalPresetId, UnknownModelPresetError } from "@soulstream/model-catalog";
-import type { FlatFolderContentHostClient } from "../catalog/flat_folder_content_host_client.js";
+import type { FolderHostClient } from "../folder/folder_host_client.js";
 import type { ExecutionContextBuilder } from "../context/context_builder.js";
 import type { PersistentResumeObserver } from "../context/persistent_jev_observer.js";
 import type { AcknowledgeReviewOutcome, SessionDB } from "../db/session_db.js";
@@ -122,7 +122,7 @@ export class TaskManager {
     persistence?: EventPersistence,
     contextBuilder?: ExecutionContextBuilder,
     private readonly agentRegistry?: AgentRegistry,
-    folderContentHost?: Pick<FlatFolderContentHostClient, "moveSessionToFolder">,
+    folderHost?: Pick<FolderHostClient, "assignSessionToFolder">,
     taskCreationHook?: TaskCreationHook,
     private readonly deliveryRuntimeV2Enabled = false,
     sessionRuntimeControl?: ClaudeSessionRuntimeControl,
@@ -185,7 +185,7 @@ export class TaskManager {
       db,
       sessionMutations: this.sessionMutations,
       persistence,
-      folderContentHost,
+      folderHost,
       broadcaster,
       logger,
       taskCreationHook,

@@ -1,3 +1,4 @@
+import { MoveAccessLossError } from "../board/move_access_loss.js";
 import {folderPolicy} from "../board/board_access.js";
 import { executeFolderHostOperation } from "../folders/folder_control_plane_host_route.js";
 import { describeFolderOperationError } from "../folders/folder_workspace_routes.js";
@@ -13,6 +14,7 @@ export function createBoardLocalPorts(options: McpHostOptions, context: McpCallC
     try {
       return wire(await executeFolderHostOperation(options.folders, operation, wire(body))) as T;
     } catch (error) {
+      if (error instanceof MoveAccessLossError) throw error;
       const failure = describeFolderOperationError(error);
       throw Object.assign(new Error(`folder host ${operation} failed: ${failure.message}`), { statusCode: failure.status });
     }
@@ -60,7 +62,7 @@ export function createBoardLocalPorts(options: McpHostOptions, context: McpCallC
   };
 
   const mutations: BoardMcpMutationPort = {
-    async moveSessionsToFolder(sessionIds, folderId) {
+    async moveSessionsToFolder(sessionIds, folderId, confirmAccessLoss) {
       let policy;
       if (options.board.resolveMoveAccess) {
         const owner = context.ownedAgent ?? (context.callerSessionId
@@ -76,7 +78,7 @@ export function createBoardLocalPorts(options: McpHostOptions, context: McpCallC
       }
       return host.sessions.moveSessionsToFolder(sessionIds, folderId, policy, {
         actorKind: "agent", actorSessionId: context.callerSessionId,
-      });
+      }, ...(confirmAccessLoss === undefined ? [] as const : [confirmAccessLoss] as const));
     },
     createMarkdownDocument: input => host.documents.create(input),
     updateMarkdownDocument: (documentId, fields) => host.documents.update(documentId, fields, {

@@ -1,5 +1,10 @@
+import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
+import { grantMoveFixtureAccess } from "./helpers/move_access_fixture.js";
+import { createLiveDbSqlResolver, type LivePostgresSql } from "../src/runtime/live_db_sql.js";
+import { FolderProjectIdentityService } from "../src/folders/folder_project_identity_service.js";
+import { SqlFolderProjectIdentityRepository } from "../src/folders/folder_project_identity_repository.js";
 import Fastify from "fastify";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { onTestFinished, afterEach, describe, expect, it, vi } from "vitest";
 import { registerFolderRoutes, type FolderRouteOptions } from "../src/folders/folder_routes.js";
 import type { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import type { FolderControlPlaneService } from "../src/folders/folder_control_plane_service.js";
@@ -182,3 +187,50 @@ describe("unified folder HTTP and host contracts", () => {
     expect(response.json()).not.toHaveProperty("snapshot");
   });
 });
+
+it.each(["PUT", "PATCH"] as const)("requires confirmation before reparenting a folder with %s", async method => {
+  const db = await openIsolatedPostgres();
+  onTestFinished(() => db.cleanup());
+  const { sql } = db;
+  const identity = new FolderProjectIdentityService({
+    repository: new SqlFolderProjectIdentityRepository(createLiveDbSqlResolver({ sql: sql as unknown as LivePostgresSql })),
+    hydratePage: async () => undefined,
+  });
+  await sql`INSERT INTO users(email,is_admin) VALUES ('admin@example.test',true)`;
+  const actor = { actorKind: "user" as const, actorUserId: "admin@example.test" };
+  const source = await identity.create({ name: "Source", actor, idempotencyKey: "source" });
+  const target = await identity.create({ name: "Target", actor, idempotencyKey: "target" });
+  const child = await identity.create({ name: "Child", parentFolderId: source.id, actor, idempotencyKey: "child" });
+  const sibling = await identity.create({ name: "Sibling", parentFolderId: source.id, actor, idempotencyKey: "sibling" });
+  const person = await grantMoveFixtureAccess(sql, source.id);
+  const folders = [source, target, child, sibling].map(({ id, folder }) => ({ id, parentFolderId: folder.parentFolderId }));
+
+  const app = Fastify(); apps.push(app);
+  registerFolderRoutes(app, {
+    nodeCredentials: null,
+    provider: { listFolders: () => folders, listSessionAssignments: () => ({}) },
+    accessProvider: { resolveAccess: () => ({ restricted: false }) },
+    resolveDashboardUserId: () => actor.actorUserId,
+    projectIdentityService: identity,
+    cardServiceProvider: async () => ({ getFolderRow: async () => ({ settings: {} }), getFolder: async () => ({ folder: { version: 1 } }) }) as unknown as CardControlPlaneService,
+  } as FolderRouteOptions);
+  const move = (confirmAccessLoss?: boolean) => method === "PATCH" ? app.inject({
+    method, url: "/api/folders/reorder",
+    payload: [{ id: sibling.id, sortOrder: 9, parentFolderId: source.id },
+      { id: child.id, sortOrder: 3, parentFolderId: target.id, confirmAccessLoss }],
+  }) : app.inject({
+    method: "PUT", url: `/api/folders/${child.id}`,
+    payload: { parentFolderId: target.id, confirmAccessLoss, expectedVersion: 1, idempotencyKey: "move-child" },
+  });
+  const siblingBefore = await sql`SELECT version, sort_order FROM folders WHERE id = ${sibling.id}`;
+  const refusal = await move();
+  expect(refusal.statusCode).toBe(409);
+  expect(refusal.json().detail.error).toMatchObject({ code: "ACCESS_LOSS", people: [person] });
+  expect(await sql`SELECT parent_folder_id FROM folders WHERE id = ${child.id}`).toEqual([{ parent_folder_id: source.id }]);
+  expect(await sql`SELECT version, sort_order FROM folders WHERE id = ${sibling.id}`).toEqual(siblingBefore);
+  expect((await move(true)).statusCode).toBe(200);
+  if (method === "PATCH") expect(await sql`SELECT sort_order FROM folders WHERE id = ${sibling.id}`).toEqual([{ sort_order: 9 }]);
+  expect(await sql`SELECT parent_folder_id FROM folders WHERE id = ${child.id}`).toEqual([{ parent_folder_id: target.id }]);
+  const [audit] = await sql`SELECT reason FROM audit_entries WHERE item_id = ${child.id} AND action = 'folder.update'`;
+  expect(audit?.reason).toContain(person.userId);
+}, 20_000);

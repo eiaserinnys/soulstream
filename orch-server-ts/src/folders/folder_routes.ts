@@ -30,6 +30,7 @@ import {
 export type { FolderRecord } from "./folder_route_access.js";
 
 export type FolderReorderInput = {
+  confirmAccessLoss?: boolean;
   id: string;
   sortOrder: number;
   parentFolderId?: string | null;
@@ -177,7 +178,11 @@ export function registerFolderRoutes(
       if (!options.projectIdentityService || !options.cardServiceProvider) throw new Error("Folder services are not configured");
       const actor = await dashboardFolderActor(request, options);
       const cards = await options.cardServiceProvider();
-      for (const item of items.value) {
+      const parents = new Map(folders.map(folder => [folder.id, folder.parentFolderId ?? null]));
+      const isMove = (item: FolderReorderInput) => hasOwn(item, "parentFolderId") && item.parentFolderId !== parents.get(item.id);
+      // Refuse a drag re-parent before writing its sibling order changes.
+      const ordered = [...items.value.filter(isMove), ...items.value.filter(item => !isMove(item))];
+      for (const item of ordered) {
         const snapshot = await cards.getFolder(item.id);
         if (!snapshot) return reply.code(404).send({ detail: { error: { code: "FOLDER_NOT_FOUND", message: item.id } } });
         const { id, ...update } = item;
@@ -208,6 +213,10 @@ function parseReorderBody(body: unknown): Validation<FolderReorderInput[]> {
     const sortOrder = requiredInteger(item, "sortOrder");
     if (!sortOrder.ok) return sortOrder;
     const entry: FolderReorderInput = { id: id.value, sortOrder: sortOrder.value };
+    if (hasOwn(item, "confirmAccessLoss")) {
+      if (typeof item.confirmAccessLoss !== "boolean") return { ok: false, message: "confirmAccessLoss must be a boolean" };
+      entry.confirmAccessLoss = item.confirmAccessLoss;
+    }
     if (hasOwn(item, "parentFolderId")) {
       const parentFolderId = optionalStringOrNull(item, "parentFolderId");
       if (!parentFolderId.ok) return parentFolderId;

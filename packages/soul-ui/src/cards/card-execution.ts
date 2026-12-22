@@ -4,7 +4,7 @@ import {cardExecutionRefusalMessage} from "./card-execution-refusal";
 import {cardRequest,cardPath,cardMutationKey,CardApiError,type CardTranslate} from "./card-api";
 import type {CardRow} from "./card-types";
 export interface CardExecutionResult {card:CardRow;execution:{requestId:string;sessionId:string;state:"started"|"already_running"|"pending"}}
-export interface CardExecutionSettings {folderId:string;nodeId:string|null;agentId:string|null;modelPreset:string|null}
+export interface CardExecutionSettings {folderId:string;confirmAccessLoss?:boolean;nodeId:string|null;agentId:string|null;modelPreset:string|null}
 export type CardExecutionScreen=[t:CardTranslate,language:Language]|[];
 type Attempt={key:string;screen:CardExecutionScreen;requestId?:string;timer?:ReturnType<typeof setTimeout>;deadline?:number;timeout?:ReturnType<typeof setTimeout>;onResult?:(result:CardExecutionResult)=>void};
 const attempts=new Map<string,Attempt>();

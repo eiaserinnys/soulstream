@@ -2167,6 +2167,9 @@
           "minLength": 1,
           "type": "string"
         },
+        "confirm_access_loss": {
+          "type": "boolean"
+        },
         "folder_id": {
           "minLength": 1,
           "type": "string"
@@ -2188,6 +2191,9 @@
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
+        "confirm_access_loss": {
+          "type": "boolean"
+        },
         "folder_id": {
           "type": "string"
         },
@@ -2217,6 +2223,9 @@
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
+        "confirm_access_loss": {
+          "type": "boolean"
+        },
         "document_ids": {
           "items": {
             "minLength": 1,
@@ -2246,6 +2255,9 @@
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
+        "confirm_access_loss": {
+          "type": "boolean"
+        },
         "folder_id": {
           "type": "string"
         },
