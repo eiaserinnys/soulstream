@@ -1,7 +1,32 @@
 {
   "language": "Language",
   "languageHelp": "Save the display language to your account.",
+  "accessExplain": {
+    "person": "Person",
+    "folder": "Folder",
+    "pickPerson": "Choose a person",
+    "pickFolder": "Choose a folder",
+    "answer": "Effective access",
+    "decidingEntry": "Deciding entry",
+    "allFolders": "All folders",
+    "noEntry": "No matching entry",
+    "folderReach": "Folders this person can reach",
+    "userReach": "People who can reach this folder",
+    "loading": "Loading…",
+    "error": "Could not load access information.",
+    "retry": "Retry",
+    "empty": "No results",
+    "adminSkipsEvaluation": "Admin skips evaluation",
+    "disabled": "Account disabled",
+    "none": "No access",
+    "view": "View",
+    "use": "Use",
+    "edit": "Edit",
+    "manage": "Manage",
+    "deny": "Deny"
+  },
   "tabs": {
+    "access_explain": {"label":"Why can they reach it","description":"Inspect a person's folder access."},
     "login": { "label": "Login", "description": "Manage sign-in providers." },
     "appearance": {
       "label": "Appearance",

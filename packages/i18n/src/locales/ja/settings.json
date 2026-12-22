@@ -1,7 +1,32 @@
 {
   "language": "言語",
   "languageHelp": "画面の表示言語をアカウントに保存します。",
+  "accessExplain": {
+    "person": "ユーザー",
+    "folder": "フォルダー",
+    "pickPerson": "ユーザーを選択",
+    "pickFolder": "フォルダーを選択",
+    "answer": "有効なアクセス権",
+    "decidingEntry": "決定した項目",
+    "allFolders": "すべてのフォルダー",
+    "noEntry": "該当する項目なし",
+    "folderReach": "このユーザーがアクセスできるフォルダー",
+    "userReach": "このフォルダーにアクセスできるユーザー",
+    "loading": "読み込み中…",
+    "error": "アクセス情報を読み込めませんでした。",
+    "retry": "再試行",
+    "empty": "結果なし",
+    "adminSkipsEvaluation": "管理者は権限評価を省略します",
+    "disabled": "無効なアカウント",
+    "none": "アクセスなし",
+    "view": "閲覧",
+    "use": "使用",
+    "edit": "編集",
+    "manage": "管理",
+    "deny": "拒否"
+  },
   "tabs": {
+    "access_explain": {"label":"フォルダーへのアクセス理由","description":"ユーザーのフォルダーアクセス権を確認します。"},
     "login": { "label": "ログイン", "description": "ログインプロバイダーを管理します。" },
     "appearance": {
       "label": "画面と文字",

@@ -1,7 +1,32 @@
 {
   "language": "언어",
   "languageHelp": "화면 문구의 언어를 계정에 저장합니다.",
+  "accessExplain": {
+    "person": "사용자",
+    "folder": "폴더",
+    "pickPerson": "사용자 선택",
+    "pickFolder": "폴더 선택",
+    "answer": "실제 접근 권한",
+    "decidingEntry": "결정한 항목",
+    "allFolders": "모든 폴더",
+    "noEntry": "일치하는 항목 없음",
+    "folderReach": "이 사용자가 접근할 수 있는 폴더",
+    "userReach": "이 폴더에 접근할 수 있는 사용자",
+    "loading": "불러오는 중…",
+    "error": "접근 권한 정보를 불러오지 못했습니다.",
+    "retry": "다시 시도",
+    "empty": "결과 없음",
+    "adminSkipsEvaluation": "관리자는 권한 평가를 건너뜁니다",
+    "disabled": "비활성화된 계정",
+    "none": "접근 불가",
+    "view": "보기",
+    "use": "사용",
+    "edit": "편집",
+    "manage": "관리",
+    "deny": "거부"
+  },
   "tabs": {
+    "access_explain": {"label":"폴더 접근 권한 확인","description":"사용자의 폴더 접근 권한을 확인합니다."},
     "login": { "label": "로그인", "description": "로그인 제공자를 관리합니다." },
     "appearance": {
       "label": "화면과 읽기",

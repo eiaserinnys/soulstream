@@ -1,7 +1,32 @@
 {
   "language": "语言",
   "languageHelp": "界面语言将保存到账户。",
+  "accessExplain": {
+    "person": "用户",
+    "folder": "文件夹",
+    "pickPerson": "选择用户",
+    "pickFolder": "选择文件夹",
+    "answer": "实际访问权限",
+    "decidingEntry": "决定权限的条目",
+    "allFolders": "所有文件夹",
+    "noEntry": "没有匹配条目",
+    "folderReach": "此用户可访问的文件夹",
+    "userReach": "可访问此文件夹的用户",
+    "loading": "正在加载…",
+    "error": "无法加载访问权限信息。",
+    "retry": "重试",
+    "empty": "无结果",
+    "adminSkipsEvaluation": "管理员跳过权限评估",
+    "disabled": "账户已停用",
+    "none": "无访问权限",
+    "view": "查看",
+    "use": "使用",
+    "edit": "编辑",
+    "manage": "管理",
+    "deny": "拒绝"
+  },
   "tabs": {
+    "access_explain": {"label":"为何可以访问","description":"查看用户的文件夹访问权限。"},
     "login": { "label": "登录", "description": "管理登录提供商。" },
     "appearance": {
       "label": "外观与阅读",
