@@ -1,6 +1,6 @@
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { registerAuditRoutes } from "../src/audit/audit_routes.js";
+import { auditCsvRowLimit, registerAuditRoutes } from "../src/audit/audit_routes.js";
 import { openIsolatedPostgres, type IsolatedPostgres } from "./isolated_postgres_harness.js";
 
 const member = "10000000-0000-4000-8000-000000000001";
@@ -12,6 +12,9 @@ describe("audit entries", () => {
   let db: IsolatedPostgres;
   beforeAll(async () => {
     db = await openIsolatedPostgres();
+    app.addHook("preHandler", async (request, reply) => {
+      if (request.headers["x-fixture-denied"]) return reply.code(403).send();
+    });
     registerAuditRoutes(app, {
       sql: db.sql,
       resolvePerson: async request => {
@@ -21,12 +24,12 @@ describe("audit entries", () => {
     });
     await db.sql`SELECT ensure_audit_entries_partition(now())`;
     await db.sql`
-      INSERT INTO audit_entries (entry_type, action, result, channel, user_id, agent_owner_user_id, agent_profile_id, actor_label, reported_by)
-      VALUES ('change', 'fixture.member', 'allowed', 'web', ${member}, NULL, NULL, NULL, NULL),
-        ('change', 'fixture.owned', 'allowed', 'mcp', ${other}, ${member}, 'owned-agent', NULL, NULL),
-        ('change', 'fixture.other', 'allowed', 'haniel', ${other}, NULL, NULL, 'Haniel operator', '{"agent":"reporter"}'::jsonb),
-        ('read', 'fixture.read', 'allowed', 'web', ${member}, NULL, NULL, NULL, NULL),
-        ('search', 'fixture.search', 'allowed', 'web', ${member}, NULL, NULL, NULL, NULL)
+      INSERT INTO audit_entries (entry_type, action, result, channel, user_id, agent_owner_user_id, agent_profile_id, actor_label, reported_by, subject_user_id)
+      VALUES ('change', 'fixture.member', 'allowed', 'web', ${member}, NULL, NULL, NULL, NULL, NULL),
+        ('change', 'fixture.owned', 'allowed', 'mcp', ${other}, ${member}, 'owned-agent', NULL, NULL, ${admin}),
+        ('change', 'fixture.other', 'allowed', 'haniel', ${other}, NULL, NULL, 'Haniel operator', '{"agent":"reporter"}'::jsonb, NULL),
+        ('read', 'fixture.read', 'allowed', 'web', ${member}, NULL, NULL, NULL, NULL, NULL),
+        ('search', 'fixture.search', 'allowed', 'web', ${member}, NULL, NULL, NULL, NULL, NULL)
     `;
   }, 120000);
   afterAll(async () => { await app.close(); await db?.cleanup(); }, 30000);
@@ -55,7 +58,7 @@ describe("audit entries", () => {
 
   it("allows explicit reads and searches, exports the same filtered rows, and logs each call", async () => {
     const count = async () => (await db.sql`
-      SELECT action, result FROM audit_entries WHERE action IN ('audit.read', 'audit.export') ORDER BY id
+      SELECT action, result, entry_type FROM audit_entries WHERE action IN ('audit.read', 'audit.export') ORDER BY id
     `);
     const initial = (await count()).length;
     const read = await get(member, "?entry_type=read&action=fixture.read");
@@ -65,20 +68,40 @@ describe("audit entries", () => {
     const filter = "?user_id=" + other;
     const json = (await get(member, filter)).json();
     const csv = await get(member, ".csv" + filter);
+    expect(json.entries[0].subject_user_id).toBe(admin);
+    expect(csv.body.split("\r\n")[0]).toMatch(/,subject_user_id$/);
+    expect(csv.body).toContain(`,"${admin}"\r\n`);
+    expect(csv.body.split("\r\n")[0]).not.toContain("item_link");
     expect(csv.statusCode).toBe(200);
     expect(csv.headers["content-type"]).toContain("text/csv");
     expect(csv.body.trim().split("\r\n").slice(1).map(line => line.split(",")[0])).toEqual(
       json.entries.map((row: { id: string }) => JSON.stringify(row.id)),
     );
     expect((await app.inject({ url: "/api/audit/entries" })).statusCode).toBe(401);
+    expect((await app.inject({ url: "/api/audit/entries.csv", headers: { "x-fixture-denied": "true" } })).statusCode).toBe(403);
     expect((await get(member, "?channel=invalid")).statusCode).toBe(400);
     expect((await count()).slice(initial)).toEqual([
-      { action: "audit.read", result: "allowed" },
-      { action: "audit.read", result: "allowed" },
-      { action: "audit.read", result: "allowed" },
-      { action: "audit.export", result: "allowed" },
-      { action: "audit.read", result: "refused" },
-      { action: "audit.read", result: "failed" },
+      { action: "audit.read", result: "allowed", entry_type: "read" },
+      { action: "audit.read", result: "allowed", entry_type: "read" },
+      { action: "audit.read", result: "allowed", entry_type: "read" },
+      { action: "audit.export", result: "allowed", entry_type: "read" },
+      { action: "audit.read", result: "refused", entry_type: "refused" },
+      { action: "audit.export", result: "refused", entry_type: "refused" },
+      { action: "audit.read", result: "failed", entry_type: "read" },
     ]);
+  });
+  it("exports the row limit and asks for narrower filters above it", async () => {
+    await db.sql`
+      INSERT INTO audit_entries (entry_type, action, result, channel, user_id)
+      SELECT 'change', 'fixture.bulk', 'allowed', 'web', ${member}
+      FROM generate_series(1, ${auditCsvRowLimit}::int)
+    `;
+    const atLimit = await get(member, ".csv?action=fixture.bulk");
+    expect(atLimit.statusCode).toBe(200);
+    expect(atLimit.body.trimEnd().split("\r\n")).toHaveLength(auditCsvRowLimit + 1);
+    const tooMany = await get(member, ".csv");
+    expect(tooMany.statusCode).toBe(422);
+    expect(tooMany.headers["content-disposition"]).toBeUndefined();
+    expect(tooMany.json()).toMatchObject({ code: "audit_export_limit", limit: auditCsvRowLimit });
   });
 });

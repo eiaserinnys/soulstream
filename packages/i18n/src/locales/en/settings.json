@@ -13,6 +13,8 @@
     "search": "Search",
     "export": "Export CSV",
     "exportError": "Could not export audit entries.",
+    "exportLimit": "Too many entries to export. Narrow your filters and try again.",
+    "subject": "Target account ID {{id}}",
     "error": "Could not load audit entries.",
     "empty": "No matching audit entries.",
     "reported": "Reported by {{reporter}}",

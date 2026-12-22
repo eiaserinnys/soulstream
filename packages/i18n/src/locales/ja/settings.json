@@ -13,6 +13,8 @@
     "search": "検索",
     "export": "CSVを出力",
     "exportError": "監査記録を出力できませんでした。",
+    "exportLimit": "出力対象の記録が多すぎます。検索条件を絞って再試行してください。",
+    "subject": "対象アカウント ID {{id}}",
     "error": "監査記録を読み込めませんでした。",
     "empty": "一致する監査記録はありません。",
     "reported": "報告者 {{reporter}}",

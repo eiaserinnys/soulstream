@@ -24,6 +24,7 @@ type AuditPage = {
     channel: string;
     result: string;
     user_id: string | null;
+    subject_user_id: string | null;
     agent_profile_id: string | null;
     actor_label: string | null;
     reported_by: Record<string, string> | null;
@@ -45,7 +46,7 @@ export function AuditEntriesTab({ own, request = fetch }: { own: boolean; reques
   const [retry, setRetry] = useState(0);
   const [page, setPage] = useState<AuditPage | null>(null);
   const [error, setError] = useState(false);
-  const [exportError, setExportError] = useState(false);
+  const [exportError, setExportError] = useState<"generic" | "limit" | null>(null);
   const [exporting, setExporting] = useState(false);
   const filters = new URLSearchParams(search);
   if (own) filters.set("own", "true");
@@ -68,10 +69,17 @@ export function AuditEntriesTab({ own, request = fetch }: { own: boolean; reques
   }, [before, filterQuery, request, retry]);
 
   async function download() {
-    setExportError(false);
+    setExportError(null);
     setExporting(true);
     try {
       const response = await request(`/api/audit/entries.csv?${filterQuery}`, { credentials: "same-origin" });
+      if (response.status === 422) {
+        const error = await response.json();
+        if (error.code === "audit_export_limit") {
+          setExportError("limit");
+          return;
+        }
+      }
       if (!response.ok) throw new Error("Audit export failed");
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
@@ -80,7 +88,7 @@ export function AuditEntriesTab({ own, request = fetch }: { own: boolean; reques
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
-      setExportError(true);
+      setExportError("generic");
     } finally {
       setExporting(false);
     }
@@ -116,7 +124,7 @@ export function AuditEntriesTab({ own, request = fetch }: { own: boolean; reques
           {t("settings.audit.export")}
         </Button>
       </form>
-      {exportError && <p role="alert">{t("settings.audit.exportError")}</p>}
+      {exportError && <p role="alert">{t(exportError === "limit" ? "settings.audit.exportLimit" : "settings.audit.exportError")}</p>}
       <div aria-busy={!page && !error} className="min-h-24 rounded-floor border border-border p-3">
         {error ? (
           <div role="alert" className="space-y-2">
@@ -136,6 +144,7 @@ export function AuditEntriesTab({ own, request = fetch }: { own: boolean; reques
                   <time dateTime={entry.occurred_at}>{new Date(entry.occurred_at).toLocaleString(i18n.resolvedLanguage)}</time>
                 </div>
                 <p>{[entry.actor_label ?? entry.user_id, entry.agent_profile_id, entry.channel, entry.entry_type, entry.result].filter(Boolean).join(" · ")}</p>
+                {entry.subject_user_id && <p>{t("settings.audit.subject", { id: entry.subject_user_id })}</p>}
                 {entry.reported_by && <p>{t("settings.audit.reported", { reporter: Object.values(entry.reported_by).join(" · ") })}</p>}
                 {entry.item_id && (entry.item_link && entry.item_link_id ? (
                   <a className="underline underline-offset-2" href={`/?${new URLSearchParams({ [entry.item_link]: entry.item_link_id })}`}>

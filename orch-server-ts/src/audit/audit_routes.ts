@@ -29,10 +29,12 @@ const querySchema = z.object({
   before: z.string().regex(/^[0-9]{1,19}$/).optional(),
 });
 
+export const auditCsvRowLimit = 5_000;
+
 const columns = [
   "id", "occurred_at", "entry_type", "action", "result", "channel", "user_id", "agent_profile_id",
   "agent_session_id", "agent_owner_user_id", "item_kind", "item_id", "item_title",
-  "read_count", "reason", "actor_label", "reported_by",
+  "read_count", "reason", "actor_label", "reported_by", "subject_user_id",
 ];
 
 function csvCell(value: unknown): string {
@@ -44,12 +46,12 @@ function csvCell(value: unknown): string {
 }
 
 export function registerAuditRoutes(app: FastifyInstance, { sql, resolvePerson }: AuditRouteOptions) {
-  async function recordRead(request: FastifyRequest, action: string, result: string, userId: string | null) {
+  async function recordRead(request: FastifyRequest, action: string, result: "allowed" | "failed" | "refused", userId: string | null) {
     return sql.begin(async tx => {
       await tx`SELECT ensure_audit_entries_partition(now())`;
       const [row] = await tx<{ id: string }[]>`
         INSERT INTO audit_entries (entry_type, action, result, channel, user_id, item_kind, request_id)
-        VALUES ('read', ${action}, ${result}, 'web', ${userId}, 'audit_log', ${request.id})
+        VALUES (${result === "refused" ? "refused" : "read"}, ${action}, ${result}, 'web', ${userId}, 'audit_log', ${request.id})
         RETURNING id::text AS id
       `;
       if (!row) throw new Error("Audit entry was not recorded");
@@ -101,16 +103,16 @@ export function registerAuditRoutes(app: FastifyInstance, { sql, resolvePerson }
       const rows = await sql`
         SELECT e.id::text AS id, e.occurred_at, e.entry_type, e.action, e.result, e.channel,
           e.user_id, e.agent_profile_id, e.agent_session_id, e.agent_owner_user_id, e.item_kind,
-          e.item_id, e.item_title, e.read_count, e.reason, e.actor_label, e.reported_by,
-          CASE
+          e.item_id, e.item_title, e.read_count, e.reason, e.actor_label, e.reported_by, e.subject_user_id
+          ${csv ? sql`` : sql`, CASE
             WHEN e.item_kind = 'card' AND EXISTS (SELECT 1 FROM cards WHERE id = e.item_id) THEN 'card'
             WHEN e.item_kind = 'session' AND EXISTS (SELECT 1 FROM sessions WHERE session_id = e.item_id) THEN 'session'
             WHEN e.item_kind = 'markdown_document' AND EXISTS (SELECT 1 FROM markdown_documents WHERE id = e.item_id) THEN 'document'
             WHEN e.item_kind = 'folder' AND EXISTS (SELECT 1 FROM folders WHERE id = e.item_id) THEN 'folder'
             WHEN board_target.folder_id IS NOT NULL THEN 'folder'
-          END AS item_link, COALESCE(board_target.folder_id, e.item_id) AS item_link_id
+          END AS item_link, COALESCE(board_target.folder_id, e.item_id) AS item_link_id`}
         FROM audit_entries e
-        LEFT JOIN LATERAL (
+        ${csv ? sql`` : sql`LEFT JOIN LATERAL (
           SELECT b.folder_id FROM board_items b
           WHERE (e.item_kind = 'board_item' AND b.id = e.item_id)
              OR (e.item_kind = 'asset' AND b.item_type = 'asset' AND b.item_id = e.item_id)
@@ -118,7 +120,7 @@ export function registerAuditRoutes(app: FastifyInstance, { sql, resolvePerson }
                SELECT board_item_id FROM board_custom_views WHERE id = e.item_id
              ))
           ORDER BY b.membership_kind, b.id LIMIT 1
-        ) board_target ON true
+        ) board_target ON true`}
         WHERE ${scope}
           AND e.id <> ${marker}
           ${predicates.length ? predicates : sql``}
@@ -129,9 +131,16 @@ export function registerAuditRoutes(app: FastifyInstance, { sql, resolvePerson }
             SELECT e.occurred_at, e.id FROM audit_entries e WHERE e.id = ${filter.before}::numeric AND ${scope}
           )` : sql``}
         ORDER BY e.occurred_at DESC, e.id DESC
-        ${csv ? sql`` : sql`LIMIT ${filter.limit + 1}`}
+        LIMIT ${(csv ? auditCsvRowLimit : filter.limit) + 1}
       `;
       if (csv) {
+        if (rows.length > auditCsvRowLimit) {
+          return reply.code(422).send({
+            code: "audit_export_limit",
+            limit: auditCsvRowLimit,
+            detail: `CSV export is limited to ${auditCsvRowLimit} rows. Narrow your filters and try again.`,
+          });
+        }
         return reply.type("text/csv; charset=utf-8")
           .header("Content-Disposition", 'attachment; filename="audit-entries.csv"')
           .send([columns.join(","), ...rows.map(row => columns.map(key => csvCell(row[key])).join(","))].join("\r\n") + "\r\n");

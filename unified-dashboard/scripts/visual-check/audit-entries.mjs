@@ -20,6 +20,7 @@ try {
   const entry = {
     id: "1", occurred_at: "2026-12-22T08:30:00Z", entry_type: "change", channel: "haniel",
     action: "haniel.apply", result: "allowed", actor_label: "Haniel operator",
+    subject_user_id: "10000000-0000-4000-8000-000000000003",
     reported_by: { agent: "Deployment agent", person: "Dana" },
     item_id: "document-1", item_title: "Node configuration ".repeat(9),
     item_link: "document", item_link_id: "document-1",
@@ -31,8 +32,12 @@ try {
     if (calls === 2) return route.fulfill({ status: 503, json: {} });
     return route.fulfill({ json: { entries: [entry], next_before: null } });
   });
-  await page.route("**/api/audit/entries.csv?**", route =>
-    route.fulfill({ contentType: "text/csv", body: "id,action\r\n1,haniel.apply\r\n" }));
+  let exportCalls = 0;
+  await page.route("**/api/audit/entries.csv?**", route => {
+    exportCalls += 1;
+    if (exportCalls === 1) return route.fulfill({ status: 422, json: { code: "audit_export_limit", limit: 5000 } });
+    return route.fulfill({ contentType: "text/csv", body: "id,action\r\n1,haniel.apply\r\n" });
+  });
   await page.goto(new URL("/dialogues?sample=settings&auditVisual=1", base).href);
   const audit = page.getByRole("button", { name: /^(감사 로그|Audit log)$/ });
   await audit.click();
@@ -41,6 +46,7 @@ try {
   await page.locator('[aria-busy="true"]').waitFor();
   await page.screenshot({ path: resolve(output, "loading.png") });
   await actor.waitFor();
+  await page.getByText(entry.subject_user_id, { exact: false }).waitFor();
   await page.screenshot({ path: resolve(output, "wide.png") });
   const person = form.locator('[name="user_id"]');
   await person.focus();
@@ -55,8 +61,12 @@ try {
   await page.screenshot({ path: resolve(output, "error.png") });
   await page.getByRole("alert").getByRole("button").click();
   await actor.waitFor();
+  const exportButton = form.getByRole("button", { name: /CSV/ });
+  await exportButton.click();
+  await page.getByRole("alert").filter({ hasText: /검색 범위를 좁혀|Narrow your filters/ }).waitFor();
+  await page.screenshot({ path: resolve(output, "export-limit.png") });
   const download = page.waitForEvent("download");
-  await form.getByRole("button", { name: /CSV/ }).click();
+  await exportButton.click();
   assert.equal((await download).suggestedFilename(), "audit-entries.csv");
 
   await page.setViewportSize({ width: 360, height: 800 });
@@ -78,7 +88,7 @@ try {
     "- Tab moved from person ID to agent ID. The panel uses native selects and has no custom menu.",
     "- The panel stayed within 360px and kept the filter after resizing back to 1280px.",
     "- A delayed response showed loading. A failed response was replaced after retry.",
-    "- CSV downloaded with the expected filename.",
+    "- The target account ID appeared. Oversized CSV showed filter guidance and retry downloaded the expected filename.",
   ].join("\n") + "\n");
 } finally {
   await browser.close();

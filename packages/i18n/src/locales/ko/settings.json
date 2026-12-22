@@ -13,6 +13,8 @@
     "search": "검색",
     "export": "CSV 내보내기",
     "exportError": "감사 기록을 내보내지 못했습니다.",
+    "exportLimit": "내보낼 기록이 너무 많습니다. 검색 범위를 좁혀 다시 시도하세요.",
+    "subject": "대상 계정 ID {{id}}",
     "error": "감사 기록을 불러오지 못했습니다.",
     "empty": "일치하는 감사 기록이 없습니다.",
     "reported": "보고자 {{reporter}}",
