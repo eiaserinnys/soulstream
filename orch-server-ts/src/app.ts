@@ -1,3 +1,4 @@
+import { registerAuditIngestRoutes } from "./audit/audit_ingest_routes.js";
 import { registerAdminSurfaces } from "./admin/admin_access.js";
 import { registerInstallationSettingsRoutes, type InstallationSettingsRoutes } from "./admin/installation_settings_routes.js";
 import { registerBootstrapRoutes } from "./bootstrap/bootstrap_routes.js";
@@ -492,6 +493,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   }
   if (options.oauthRoutes !== undefined) {
     registerOAuthRoutes(app, options.oauthRoutes);
+    registerAuditIngestRoutes(app, options.oauthRoutes.sql);
   }
   if (options.r2SettingsRoutes) registerR2SettingsRoutes(app, options.r2SettingsRoutes);
   if (options.archiveStorageRoutes) registerArchiveStorageRoutes(app, options.archiveStorageRoutes);

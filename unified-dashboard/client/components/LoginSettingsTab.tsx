@@ -209,6 +209,7 @@ type WebClient = {
   enabled: boolean;
   first_party: boolean;
   allowAdminDirectory?: boolean;
+  allowAuditIngest?: boolean;
 };
 const clientPath = "/api/admin/oidc-clients";
 
@@ -266,7 +267,7 @@ function ClientSettings({ request }: { request: typeof fetch }) {
           }}>{t("auth.providers.delete")}</Button>
         </div>
       </div>)}
-      <Button size="sm" disabled={busy} onClick={() => setForm({ id: "", client_id: "", name: "", redirect_uris: [""], enabled: true, first_party: false, allowAdminDirectory: false, token_endpoint_auth_method: "client_secret_basic" })}>{t("auth.clients.add")}</Button>
+      <Button size="sm" disabled={busy} onClick={() => setForm({ id: "", client_id: "", name: "", redirect_uris: [""], enabled: true, first_party: false, allowAdminDirectory: false, allowAuditIngest: false, token_endpoint_auth_method: "client_secret_basic" })}>{t("auth.clients.add")}</Button>
     </>}
     <Dialog open={!!form || !!issued} onOpenChange={open => {
       if (!open && !busy) { setIssued(null); setForm(null); setError(false); }
@@ -313,6 +314,7 @@ function ClientSettings({ request }: { request: typeof fetch }) {
           <label className="flex items-center gap-2"><Switch checked={form.token_endpoint_auth_method === "client_secret_post"} onCheckedChange={post => setForm({ ...form, token_endpoint_auth_method: post ? "client_secret_post" : "client_secret_basic" })} />{form.token_endpoint_auth_method}</label>
           <label className="flex items-center gap-2"><Switch checked={form.first_party} onCheckedChange={first_party => setForm({ ...form, first_party })} />{t("auth.clients.trusted")}</label>
           <label className="flex items-center gap-2"><Switch checked={form.allowAdminDirectory ?? false} onCheckedChange={allowAdminDirectory => setForm({ ...form, allowAdminDirectory })} />{t("auth.slack.directory")}</label>
+          <label className="flex items-center gap-2"><Switch checked={form.allowAuditIngest ?? false} onCheckedChange={allowAuditIngest => setForm({ ...form, allowAuditIngest })} />{t("auth.clients.auditIngest")}</label>
           <label className="flex items-center gap-2"><Switch checked={form.enabled} onCheckedChange={enabled => setForm({ ...form, enabled })} />{t("auth.providers.enabled")}</label>
         </form>}
       </DialogPanel>

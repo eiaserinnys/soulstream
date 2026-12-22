@@ -53,3 +53,5 @@ and includes only enabled Admins, ordered by user ID.
 
 Both display name and Slack ID can be null. Consumers should skip missing
 Slack IDs and deduplicate Slack IDs before requesting approvals.
+
+To grant a client permission to copy audit history, see [audit ingest](audit-ingest.md).

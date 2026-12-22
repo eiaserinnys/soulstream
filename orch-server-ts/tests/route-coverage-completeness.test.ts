@@ -23,6 +23,7 @@ const SELF_AUTHENTICATED_PUBLIC_ROUTE_KEYS = [
   "GET /.well-known/openid-configuration",
   "GET /api/oauth/userinfo",
   "GET /api/oauth/admins",
+  "POST /api/audit/ingest",
   "POST /api/oauth/userinfo",
   "GET /.well-known/oauth-authorization-server",
   "GET /.well-known/oauth-protected-resource",

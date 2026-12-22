@@ -138,6 +138,7 @@ it("keeps web client administration and one-time secrets in the Admin section", 
     changes.push(init.method);
     if (init.method === "POST" && !path.endsWith("rotate-secret")) expect(JSON.parse(String(init.body)).first_party).toBe(false);
     if (init.method === "POST" && !path.endsWith("rotate-secret")) expect(JSON.parse(String(init.body)).allowAdminDirectory).toBe(true);
+    if (init.method === "POST" && !path.endsWith("rotate-secret")) expect(JSON.parse(String(init.body)).allowAuditIngest).toBe(true);
     return Response.json({ client_id: "hub", client_secret: path.endsWith("rotate-secret") ? "second" : "first" });
   });
   const click = async (text: string) => act(async () => {
@@ -162,6 +163,9 @@ it("keeps web client administration and one-time secrets in the Admin section", 
     const directory = document.querySelectorAll<HTMLButtonElement>('#web-client [role="switch"]')[2]!;
     expect(directory.getAttribute("aria-checked")).toBe("false");
     await act(async () => directory.click());
+    const audit = Array.from(document.querySelectorAll("#web-client label")).find(label => label.textContent === "감사 기록 수신 허용")!.querySelector<HTMLElement>('[role="switch"]')!;
+    expect(audit.getAttribute("aria-checked")).toBe("false");
+    await act(async () => audit.click());
     await save();
     expect(Array.from(document.querySelectorAll('[role="dialog"] code'), node => node.textContent)).toEqual(["hub", "first"]);
     await click("닫기");

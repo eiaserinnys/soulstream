@@ -62,6 +62,19 @@ describe("registered web clients", () => {
     expect((await app.inject({method:"GET",url})).json().clients).toEqual([]);
   });
 
+  it("allows only Admins to enable audit ingest and records the change", async () => {
+    const created = await app.inject({ method: "POST", url, payload: input });
+    const { id, allowAuditIngest } = created.json();
+    expect(allowAuditIngest).toBe(false);
+    const path = url + "/" + id;
+    const payload = { allowAuditIngest: true };
+    expect((await app.inject({ method: "PATCH", url: path, payload, headers: { cookie: "member" } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "PATCH", url: path, payload })).json()).toMatchObject(payload);
+    expect(await db.sql`SELECT action, channel FROM audit_entries WHERE item_id = ${id} AND action = 'oidc.client.change'`)
+      .toEqual([{ action: "oidc.client.change", channel: "web" }]);
+    await app.inject({ method: "DELETE", url: path });
+  });
+
   it("revokes only this client's grants on first-party demotion", async () => {
     const created = await app.inject({ method: "POST", url, payload: { ...input, first_party: true } });
     const { id, client_id } = created.json();
