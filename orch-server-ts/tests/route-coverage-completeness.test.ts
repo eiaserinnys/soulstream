@@ -202,7 +202,7 @@ function createAllOptInRouteApp() {
     conversationRoutes: { service: inert, resolveAccount: async () => "test-account" },
     persistentContextRoutes: { service: inert, authBearerToken: "test-token" },
     scheduleHostRoutes: { repositoryProvider: async () => inert as never, authBearerToken: "test-token", nodeCredentials: null },
-    adminUsersRoutes: { ...inert, invitations: inert as never },
+    adminUsersRoutes: { provider: inert, invitations: inert as never },
     r2SettingsRoutes: inert,
     archiveStorageRoutes: inert,
     archiveRunRoutes: inert,

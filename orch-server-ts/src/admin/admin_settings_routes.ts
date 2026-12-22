@@ -39,17 +39,18 @@ export function registerAdminSettingsRoutes(
     app.addHook("onReady", expire);
     timer.unref();
     app.addHook("onClose", async () => clearInterval(timer));
-    app.put("/api/admin/settings/audit-retention", async (request, reply) => {
-      const email = await requireAdmin(request, reply, provider);
-      if (email === undefined) return reply;
-      const days = asRecord(request.body)?.audit_retention_days;
-      if (typeof days !== "number" || !Number.isInteger(days) || days < minimumAuditRetentionDays || days > 2147483647) {
-        return reply.code(422).send({ detail: "audit_retention_days must be an integer of at least 30" });
-      }
-      await retention.set(days, email);
-      return { audit_retention_days: days };
-    });
   }
+  app.put("/api/admin/settings/audit-retention", async (request, reply) => {
+    const email = await requireAdmin(request, reply, provider);
+    if (email === undefined) return reply;
+    if (!retention) return reply.code(503).send({ detail: "Audit retention is unavailable" });
+    const days = asRecord(request.body)?.audit_retention_days;
+    if (typeof days !== "number" || !Number.isInteger(days) || days < minimumAuditRetentionDays || days > 2147483647) {
+      return reply.code(422).send({ detail: "audit_retention_days must be an integer of at least 30" });
+    }
+    await retention.set(days, email);
+    return { audit_retention_days: days };
+  });
   app.get("/api/admin/settings/session-review-policy", async (request, reply) => {
     const adminEmail = await requireAdmin(request, reply, provider);
     if (adminEmail === undefined) return reply;

@@ -246,7 +246,7 @@ function createRouteInventoryApp() {
     persistentSessionRoutes: { service: inert, reports: inert, requireSessionAccess: async () => undefined },
     conversationRoutes: { service: inert, resolveAccount: async () => "test-account" },
     persistentContextRoutes: { service: inert, authBearerToken: "test-token" },
-    adminUsersRoutes: inert,
+    adminUsersRoutes: { provider: inert },
     r2SettingsRoutes: inert,
     atomRoutes: inert,
     authRoutes: inert,

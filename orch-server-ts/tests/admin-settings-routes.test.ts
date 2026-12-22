@@ -168,3 +168,18 @@ it("restricts audit retention to at least 30 days", async () => {
     await app.close();
   }
 });
+
+it("requires admin authorization before reporting unavailable audit retention", async () => {
+  const provider = makeProvider();
+  const app = createApp({ config, adminUsersRoutes: { provider } });
+  try {
+    const update = () => app.inject({
+      method: "PUT", url: "/api/admin/settings/audit-retention", payload: { audit_retention_days: 30 },
+    });
+    vi.mocked(provider.isAdminEmail).mockResolvedValueOnce(false);
+    expect((await update()).statusCode).toBe(403);
+    expect((await update()).statusCode).toBe(503);
+  } finally {
+    await app.close();
+  }
+});

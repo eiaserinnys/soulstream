@@ -66,6 +66,12 @@ describe("production orchestrator entrypoint", () => {
       }
       if (statement.includes("FROM system_settings") && args[0] === "model_catalog") return [{ value: catalog.snapshot(), version: 1 }];
       if (statement.includes("FROM system_settings") && args[0] === "persistent_defaults") return [];
+      if (statement.includes("FROM system_settings") && args[0] === "audit_retention_days") return [];
+      if (
+        statement.includes("expire_audit_entries_partitions") ||
+        statement.includes("ensure_audit_entries_partition") ||
+        statement.includes("INSERT INTO audit_entries")
+      ) return [];
       if (statement.includes("FROM system_settings")) {
         return [{
           value: {
@@ -129,12 +135,21 @@ describe("production orchestrator entrypoint", () => {
     expect(nodeCredentialQueries).toHaveLength(1);
     expect(nodeCredentialQueries[0]).toContain("WHERE revoked_at IS NULL");
     // The defaults cache, the Antigravity switch (seed and cache), the summary settings cache, the session isolation settings cache, the default execution node and installation settings caches and the node credential store load during composition.
-    expect(sqlResolver.resolveSql).toHaveBeenCalledTimes(15);
+    // The audit retention job also resolves SQL once at startup.
+    expect(sqlResolver.resolveSql).toHaveBeenCalledTimes(16);
     const rewrites = schemaQuery.mock.calls.filter(([strings]) => strings.join(" ").includes("UPDATE oauth_entities"));
     expect(rewrites).toHaveLength(4);
     const cleanup = schemaQuery.mock.calls.filter(([strings]) => strings.join(" ").includes("DELETE FROM oauth_entities"));
     expect(cleanup).toHaveLength(1);
-    expect(schemaQuery).toHaveBeenCalledTimes(10 + rewrites.length + cleanup.length);
+    const auditExpiry = schemaQuery.mock.calls.filter(([strings, ...args]) => {
+      const statement = strings.join(" ");
+      return args[0] === "audit_retention_days" ||
+        statement.includes("expire_audit_entries_partitions") ||
+        statement.includes("ensure_audit_entries_partition") ||
+        statement.includes("INSERT INTO audit_entries");
+    });
+    expect(auditExpiry).toHaveLength(4);
+    expect(schemaQuery).toHaveBeenCalledTimes(10 + rewrites.length + cleanup.length + auditExpiry.length);
     expect(schemaQuery.mock.calls.some(([, ...args]) => args[0] === "persistent_defaults")).toBe(true);
     expect(application.app.hasRoute({
       method: "GET",
