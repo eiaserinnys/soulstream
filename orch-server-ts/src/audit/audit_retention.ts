@@ -5,6 +5,11 @@ export const minimumAuditRetentionDays = 30;
 const defaultAuditRetentionDays = 365;
 const key = "audit_retention_days";
 
+export async function readAuditRetentionDays(sql: (strings: TemplateStringsArray, key: string) => readonly { days?: unknown }[] | Promise<readonly { days?: unknown }[]>): Promise<number> {
+  const [setting] = await sql`SELECT value->>'days' AS days FROM system_settings WHERE setting_key = ${key}`;
+  return Number(setting?.days ?? defaultAuditRetentionDays);
+}
+
 export function createAuditRetention(db: LiveDbSqlResolver) {
   return {
     async set(days: number, email: string): Promise<void> {
@@ -19,8 +24,7 @@ export function createAuditRetention(db: LiveDbSqlResolver) {
     },
     async expire(): Promise<void> {
       const sql = await db.resolveSql();
-      const [setting] = await sql`SELECT value->>'days' AS days FROM system_settings WHERE setting_key = ${key}`;
-      await expireAuditPartitions(sql, Number(setting?.days ?? defaultAuditRetentionDays));
+      await expireAuditPartitions(sql, await readAuditRetentionDays(sql));
     },
   };
 }

@@ -30,6 +30,7 @@ export const oauthRouteAuthRequirements = {
   "POST /api/oauth/interaction/{uid}": false,
   "POST /api/oauth/token": false,
   "GET /api/oauth/admins": false,
+  "POST /api/audit/ingest": false,
   "POST /api/oauth/revoke": false,
   "GET /api/oauth/jwks": false,
 } as const;
