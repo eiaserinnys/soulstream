@@ -74,6 +74,7 @@ interface InterruptSessionCmd extends CommandLike {
 interface DeleteSessionCmd extends CommandLike {
   type: "delete_session";
   agentSessionId?: string;
+  auditContextId?: string;
 }
 
 interface SubscribeEventsCmd extends CommandLike {
@@ -408,7 +409,7 @@ async function handleDeleteSession(
       "INVALID_REQUEST",
     );
   }
-  const deleted = await deps.taskManager.deleteTask(sessionId);
+  const deleted = await deps.taskManager.deleteTask(sessionId, ...(cmd.auditContextId ? [{ auditContextId: cmd.auditContextId }] as const : []));
   const requestId = cmd.requestId ?? cmd.request_id ?? "";
   if (!requestId) return;
   await deps.send({

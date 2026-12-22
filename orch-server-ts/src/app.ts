@@ -1,5 +1,6 @@
 import { registerAuditIngestRoutes } from "./audit/audit_ingest_routes.js";
 import { registerAdminSurfaces } from "./admin/admin_access.js";
+import { registerBoardHttpAudit } from "./audit/board_http_audit.js";
 import { registerInstallationSettingsRoutes, type InstallationSettingsRoutes } from "./admin/installation_settings_routes.js";
 import { registerBootstrapRoutes } from "./bootstrap/bootstrap_routes.js";
 import { registerModelCatalogRoutes, type ModelCatalogRoutes } from "./admin/model_catalog_routes.js";
@@ -332,11 +333,18 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   const owners = options.routeOwners ?? routeOwnerManifest;
   registerProductionLogging(app, options.config.environment);
   registerResponseCompression(app);
+  if (options.authRoutes?.audit) {
+    registerBoardHttpAudit(app, options.authRoutes.audit, options.folderRoutes?.resolveDashboardUserId);
+  }
   if (options.corsAllowedOrigins !== undefined) {
     registerCorsBoundary(app, options.corsAllowedOrigins);
   }
   if (options.productionAuth !== undefined) {
-    registerProductionAuthGuard(app, { ...options.productionAuth, externalMcpPath: options.externalIngress?.path });
+    registerProductionAuthGuard(app, {
+      ...options.productionAuth,
+      audit: options.authRoutes?.audit,
+      externalMcpPath: options.externalIngress?.path,
+    });
   }
 
   if (options.adminUsersRoutes) registerAdminSurfaces(app, options.adminUsersRoutes.provider, {
@@ -420,6 +428,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   }
   if (options.mcpHostRoutes) {
     const mcpOptions: McpHostOptions & DeliveryLookupHostOptions = { ...options.mcpHostRoutes,
+    audit: options.authRoutes?.audit,
     isAdminEmail: options.adminUsersRoutes?.provider?.isAdminEmail ?? options.mcpHostRoutes.isAdminEmail,
     ...(options.deliveryRoutes ? { deliveries: options.deliveryRoutes.lookup } : {}),
     ...(options.persistentDefaultsRoutes ? { persistentDefaults: options.persistentDefaultsRoutes } : {}),
@@ -447,7 +456,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     });
   }
   if (options.sessionCatalogRoutes !== undefined) {
-    registerSessionCatalogRoutes(app, options.sessionCatalogRoutes);
+    registerSessionCatalogRoutes(app, { ...options.sessionCatalogRoutes, resolveUser: options.folderRoutes?.resolveDashboardUserId ?? options.sessionCatalogRoutes.resolveUser });
   }
   if (options.conversationRoutes !== undefined) {
     registerConversationRoutes(app, options.conversationRoutes);
@@ -546,6 +555,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   if (options.flatFolderContentRoutes !== undefined) {
     registerFlatFolderContentRoutes(app, {
       ...options.flatFolderContentRoutes,
+      resolveUser: options.folderRoutes?.resolveDashboardUserId ?? options.flatFolderContentRoutes.resolveUser,
       environment: options.config.environment,
     });
   }
@@ -559,13 +569,13 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     registerBoardAssetRoutes(app, options.boardAssetRoutes);
   }
   if (options.boardItemRoutes !== undefined) {
-    registerBoardItemRoutes(app, options.boardItemRoutes);
+    registerBoardItemRoutes(app, { ...options.boardItemRoutes, resolveUser: options.folderRoutes?.resolveDashboardUserId ?? options.boardItemRoutes.resolveUser });
   }
   if (options.cogitoRoutes !== undefined) {
     registerCogitoRoutes(app, options.cogitoRoutes);
   }
   if (options.markdownDocumentRoutes !== undefined) {
-    registerMarkdownDocumentRoutes(app, options.markdownDocumentRoutes);
+    registerMarkdownDocumentRoutes(app, { ...options.markdownDocumentRoutes, resolveUser: options.folderRoutes?.resolveDashboardUserId });
   }
 
   if (options.scheduleHostRoutes !== undefined) {

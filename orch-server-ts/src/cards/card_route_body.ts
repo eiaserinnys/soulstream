@@ -20,7 +20,9 @@ import type { CardControlPlaneService } from "./card_control_plane_service.js";
 import type { CardAccessMeta } from "./control_plane/card_repository_read.js";
 import type { FolderActorParams } from "./control_plane/card_types.js";
 
-export type CardRouteBodyOptions = Pick<FolderRouteOptions, "cardServiceProvider" | "provider">;
+export type CardRouteBodyOptions = Pick<FolderRouteOptions, "cardServiceProvider" | "provider"> & {
+  auditRefusal?: (operation: CardOperation, cardId: string | undefined, check: string) => void;
+};
 type ResolveAccess = () => BoardAccess | Promise<BoardAccess>;
 type FolderAccess = Awaited<ReturnType<typeof loadFolderAccess>>;
 type CardTarget = CardAccessMeta & { primarySession: () => Promise<{ session_id?: unknown; node_id?: unknown } | null> };
@@ -88,7 +90,21 @@ export async function readCardRouteBody(options: CardRouteBodyOptions, cardId: s
   return reports ? { reports: detail.reports.map(serializeCardRow) } : {...serializeCardDetail(detail),...(actor && service.allowedTransitions?{allowedTransitions:await service.allowedTransitions(detail.card,actor)}:{})};
 }
 
-export async function mutateCardRouteBody(options: CardRouteBodyOptions, operation: CardOperation,
+export async function mutateCardRouteBody(...args: Parameters<typeof applyCardRouteMutation>) {
+  const [options, operation, cardId] = args;
+  try {
+    return await applyCardRouteMutation(...args);
+  } catch (error) {
+    const refusal = error as { statusCode?: number; code?: string; auditRecorded?: boolean } | null;
+    if (refusal?.statusCode === 403 && options.auditRefusal) {
+      options.auditRefusal(operation, cardId, refusal.code ?? "card_mutation_access");
+      refusal.auditRecorded = true;
+    }
+    throw error;
+  }
+}
+
+async function applyCardRouteMutation(options: CardRouteBodyOptions, operation: CardOperation,
   cardId: string | undefined, input: unknown, resolveAccess: ResolveAccess,
   resolveActor: () => FolderActorParams | Promise<FolderActorParams>, questionId?: string, itemIdPath?: string | number,
   uploadCommentAttachment?: BoundCommentAttachmentUpload, userFields = false, verifiedAnswer = false) {

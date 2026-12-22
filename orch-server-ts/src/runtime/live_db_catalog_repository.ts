@@ -166,6 +166,7 @@ export type CreateLiveDbCatalogRepositoryOptions = {
       sessionIds: readonly string[],
       folderId: string | null,
       policy?: import("../board/folder_policy.js").FolderPolicy,
+      actor?: import("../audit/board_audit_actor.js").BoardAuditActor,
     ): Promise<{ count: number; sessionIds: string[]; didCommit?: boolean }>;
   };
 };
@@ -701,8 +702,9 @@ function createSessionCatalogProvider(
   sessionDeletion: SessionDeletionPort | undefined,
   sessionMoves: CreateLiveDbCatalogRepositoryOptions["sessionMoves"],
 ): SessionCatalogProvider {
-  const move: NonNullable<typeof sessionMoves>["moveSessionsToFolder"] = async (sessionIds, folderId, policy) => {
+  const move: NonNullable<typeof sessionMoves>["moveSessionsToFolder"] = async (sessionIds, folderId, policy, actor) => {
     if (!sessionMoves) throw new Error("session board move service is required");
+    if (actor) return sessionMoves.moveSessionsToFolder(sessionIds, folderId, policy, actor);
     return policy === undefined
       ? sessionMoves.moveSessionsToFolder(sessionIds, folderId)
       : sessionMoves.moveSessionsToFolder(sessionIds, folderId, policy);
@@ -715,13 +717,13 @@ function createSessionCatalogProvider(
         SELECT session_rename(${sessionId}, ${displayName})
       `;
     },
-    moveSessionsToFolder(sessionIds, folderId, _caller, policy) {
-      return move(sessionIds, folderId, policy);
+    moveSessionsToFolder(sessionIds, folderId, _caller, policy, actor) {
+      return move(sessionIds, folderId, policy, actor);
     },
-    async updateSessionCatalog(sessionId, update, _caller, policy) {
+    async updateSessionCatalog(sessionId, update, _caller, policy, actor) {
       let moved: MoveSessionsResult | undefined;
       if (hasOwn(update, "folderId")) {
-        moved = await move([sessionId], update.folderId ?? null, policy);
+        moved = await move([sessionId], update.folderId ?? null, policy, actor);
       }
       if (hasOwn(update, "displayName")) {
         const sql = await sqlResolver.resolveSql();
@@ -746,9 +748,9 @@ function createSessionCatalogProvider(
         status: nonEmptyStringOrNull(rows[0].status),
       };
     },
-    async deleteSession(sessionId) {
+    async deleteSession(sessionId, _caller, actor) {
       if (!sessionDeletion) throw new Error("session deletion service is required");
-      await sessionDeletion.deleteSession(sessionId);
+      await sessionDeletion.deleteSession(sessionId, ...(actor ? [actor] as const : []));
       return "deleted";
     },
     async getSessionCards(sessionId) {

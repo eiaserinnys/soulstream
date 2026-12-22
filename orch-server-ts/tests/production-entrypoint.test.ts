@@ -167,7 +167,8 @@ describe("production orchestrator entrypoint", () => {
       const unauthenticated = await application.app.inject({ method: "GET", url });
       expect(unauthenticated.statusCode, url).toBe(401);
     }
-    expect(sqlResolver.resolveSql).toHaveBeenCalledTimes(databaseCallsBeforeStatisticsAuth);
+    // The first refusal initializes the shared audit writer. Neither request reaches the statistics provider.
+    expect(sqlResolver.resolveSql).toHaveBeenCalledTimes(databaseCallsBeforeStatisticsAuth + 1);
 
     const statisticsOverview = await application.app.inject({
       method: "GET",

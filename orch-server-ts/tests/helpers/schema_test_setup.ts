@@ -17,6 +17,13 @@ export async function installCurrentSchema(sql: TestSql): Promise<void> {
   await installFixtureOwner(sql);
 }
 
+export async function installCurrentAuditSchema(sql: TestSql): Promise<void> {
+  await sql.unsafe(requireMatch(
+    /CREATE TABLE IF NOT EXISTS audit_entries \([\s\S]*?SELECT ensure_audit_entries_partition\(now\(\)\);/,
+    "partitioned audit log and its setup functions",
+  ));
+}
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

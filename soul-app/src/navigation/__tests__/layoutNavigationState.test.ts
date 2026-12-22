@@ -196,6 +196,14 @@ describe('buildPhoneState', () => {
     expect(tabStack(settings, 'SettingsTab').map(route => route.name)).toEqual(['Settings']);
   });
 
+  test('SettingsTab의 CardDetail은 DailyTab으로 강등되지 않고 SettingsTab 스택에 남는다', () => {
+    const settingsCard = buildPhoneState({ originTab: 'SettingsTab', kind: 'cardDetail', cardId: 'card-9' });
+    expect(tabIndex(settingsCard)).toBe('SettingsTab');
+    expect(tabStack(settingsCard, 'SettingsTab').map(route => route.name)).toEqual(['Settings', 'CardDetail']);
+    expect(tabStack(settingsCard, 'SettingsTab')[1].params).toEqual({ cardId: 'card-9' });
+    expect(readPhoneLocation(settingsCard)).toEqual({ originTab: 'SettingsTab', kind: 'cardDetail', cardId: 'card-9' });
+  });
+
   test.each<[string, NormalizedNavigationLocation]>([
     ['daily', { originTab: 'DailyTab', kind: 'daily' }],
     ['folderList', { originTab: 'FolderTab', kind: 'folderList' }],
@@ -207,6 +215,7 @@ describe('buildPhoneState', () => {
     ['Persistent markdown', { originTab: 'PersistentTab', kind: 'markdownDocument', documentId: 'doc-2', fromPersistent: true }],
     ['cardDetail from daily', { originTab: 'DailyTab', kind: 'cardDetail', cardId: 'card-3' }],
     ['cardDetail from folder', { originTab: 'FolderTab', kind: 'cardDetail', cardId: 'card-4', folder }],
+    ['cardDetail from settings', { originTab: 'SettingsTab', kind: 'cardDetail', cardId: 'card-7' }],
     ['markdown from feed', { originTab: 'FeedTab', kind: 'markdownDocument', documentId: 'doc-3' }],
     ['markdown from daily folder', { originTab: 'DailyTab', kind: 'markdownDocument', documentId: 'doc-4', folder }],
     ['chat with folder', { originTab: 'FolderTab', kind: 'chat', sessionId: 'session-1', folder, returnTab: 'FolderTab' }],

@@ -188,12 +188,15 @@ test.each(notificationCases.flatMap(([kind, data, target]) =>
     expect(mockLeavePersistent).toHaveBeenCalled();
   } else {
     expect(useUIStore.getState().pendingCardQuestionFocus).toBe(kind === 'question' ? target.id : null);
-    if (device === 'phone') expect(openPhoneCard).toHaveBeenCalledWith(navigationRef, target.id);
-    else {
+    if (device === 'phone') {
+      expect(openPhoneCard).toHaveBeenCalledWith(navigationRef, target.id);
+      expect(navigationRef.dispatch).not.toHaveBeenCalled();
+      expect(mockLeavePersistent).not.toHaveBeenCalled();
+    } else {
       expect(navigationRef.dispatch).toHaveBeenCalledWith({ type: 'POP_TO', payload: { name: 'Main' } });
       expect(useUIStore.getState()).toMatchObject({ selectedCardId: target.id, folderOverlayVisible: true });
+      expect(mockLeavePersistent).toHaveBeenCalled();
     }
-    expect(mockLeavePersistent).toHaveBeenCalled();
   }
 });
 

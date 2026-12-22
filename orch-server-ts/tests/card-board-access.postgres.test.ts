@@ -1,14 +1,88 @@
 import { expect, it, onTestFinished } from "vitest";
+import Fastify from "fastify";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { CardMcpReadService } from "../src/cards/card_mcp_read.js";
 import { readBoardCards, readCardBoardSessions } from "../src/session/card_board_connections.js";
 import { PersistentReportService } from "../src/session/persistent_report_service.js";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
+import { createAuthAudit } from "../src/audit/auth_audit.js";
+import { registerBoardHttpAudit } from "../src/audit/board_http_audit.js";
+import { registerCardRoutes } from "../src/cards/card_routes.js";
+import type { FolderRouteOptions } from "../src/folders/folder_routes.js";
+import { executeMcpTool } from "../src/mcp/tool_executor.js";
+import type { McpHostOptions } from "../src/mcp/types.js";
+import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 
 const human = {actorKind:"user" as const, actorSessionId:null};
 const worker = {actorKind:"agent" as const, actorSessionId:"worker"};
 const board = {actorKind:"agent" as const, actorSessionId:"board"};
+
+it("records card updates and moves atomically and folds repeated opens", async () => {
+  const db = await openIsolatedPostgres();
+  onTestFinished(() => db.cleanup());
+  const { sql } = db;
+  const adapted = createFolderContentSqlAdapter(sql as never);
+  const cards = new CardControlPlaneService(adapted, { appendEventTx: async () => { throw new Error("Human actions do not append session events"); } });
+  await sql`INSERT INTO folders(id,name) VALUES ('source','Source'),('target','Target')`;
+  const [user] = await sql`INSERT INTO users(email) VALUES ('audit@example.test') RETURNING id`;
+  const actor = { ...human, actorUserId: String(user!.id) };
+  const cardId = (await cards.createCard({ ...actor, folderId: "source", title: "Before", request: "" })).operation.target_id;
+  await cards.patchCard({ ...actor, cardId, title: "After" });
+  await cards.moveCard({ ...actor, cardId, folderId: "target" });
+  const entries = await sql`
+    SELECT action, item_title, item_category, user_id FROM audit_entries
+    WHERE item_id = ${cardId} AND action IN ('card.update', 'card.move') ORDER BY id
+  `;
+  expect([...entries]).toEqual([
+    { action: "card.update", item_title: "After", item_category: "source", user_id: user!.id },
+    { action: "card.move", item_title: "After", item_category: "target", user_id: user!.id },
+  ]);
+  const result = await executeMcpTool({
+    resolveOwnerAccess: async () => ({ restricted: false }),
+    cards: {
+      provider: { listFolders: async () => [] },
+      cardServiceProvider: async () => cards,
+    },
+  } as unknown as McpHostOptions, "add_card_comment", { card_id: cardId, text: "External note" }, {
+    principal: "external", nodeId: "local", callerSessionId: null,
+    ownedAgent: { agentId: "external-agent", ownerEmail: "audit@example.test", credentialId: "credential" },
+  });
+  expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
+  const [commentAudit] = await sql`
+    SELECT channel, user_id, agent_owner_user_id, agent_profile_id, agent_session_id
+    FROM audit_entries WHERE item_id = ${cardId} AND action = 'card.add_comment'
+  `;
+  expect(commentAudit).toEqual({
+    channel: "mcp", user_id: user!.id, agent_owner_user_id: user!.id,
+    agent_profile_id: "external-agent", agent_session_id: null,
+  });
+  await sql`ALTER TABLE audit_entries ADD CHECK (item_title IS DISTINCT FROM 'Rejected')`;
+  await expect(cards.patchCard({ ...actor, cardId, title: "Rejected" })).rejects.toThrow();
+  expect((await cards.getCard(cardId))?.card.title).toBe("After");
+  const app = Fastify();
+  const audit = createAuthAudit({ resolveSql: async () => sql as unknown as LivePostgresSql, close: async () => {} });
+  registerBoardHttpAudit(app, audit, () => "audit@example.test");
+  app.addHook("onClose", () => audit.close());
+  registerCardRoutes(app, {
+    provider: {
+      listFolders: () => [{ id: "source", name: "Source" }, { id: "target", name: "Target" }],
+      listSessionAssignments: () => ({}),
+    },
+    accessProvider: { resolveAccess: () => ({ restricted: false }) },
+    nodeCredentials: null,
+    cardServiceProvider: async () => cards,
+  } as FolderRouteOptions);
+  try {
+    for (let i = 0; i < 2; i++) {
+      expect((await app.inject({ url: `/api/cards/${cardId}` })).statusCode).toBe(200);
+    }
+  } finally {
+    await app.close();
+  }
+  const reads = await sql`SELECT read_count FROM audit_entries WHERE item_id = ${cardId} AND entry_type = 'read'`;
+  expect(reads.map(row => row.read_count)).toEqual([2]);
+});
 
 it.each(["move","revoke","view","disable","edit","admin"])("board access after %s", async (change) => {
   const db = await openIsolatedPostgres();

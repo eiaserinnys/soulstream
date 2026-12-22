@@ -102,7 +102,8 @@ export type AuthNoLoginUserResolver = (
 ) => Promise<AuthJwtPayload | null>;
 
 export type AuthRouteOptions = {
-  audit?: ReturnType<typeof createAuthAudit>;
+  audit?: Pick<ReturnType<typeof createAuthAudit>, "success" | "refusal" | "close">
+    & Partial<Pick<ReturnType<typeof createAuthAudit>, "recordRefusal" | "recordRead" | "recordSearch">>;
   passwordSettings?: { legacy?: () => Promise<boolean>; enabled(): Promise<boolean>; configured(): Promise<boolean>; set(enabled: boolean, actorEmail: string): Promise<boolean>; admin: AdminAccessProvider; serviceAuthorized(request: FastifyRequest): Promise<boolean> };
   directory?: ReturnType<typeof createDirectory>;
   oidc?: OidcRouteOptions;

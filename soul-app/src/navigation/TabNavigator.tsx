@@ -266,7 +266,7 @@ export type RootTabParamList = {
   FolderTab: NavigatorScreenParams<FolderStackParamList> | undefined;
   FeedTab: NavigatorScreenParams<FeedStackParamList> | undefined;
   PersistentTab: NavigatorScreenParams<PersistentStackParamList> | undefined;
-  SettingsTab: undefined;
+  SettingsTab: NavigatorScreenParams<SettingsStackParamList> | undefined;
 };
 
 export type DailyStackParamList = {
@@ -298,11 +298,12 @@ export type FeedStackParamList = {
 };
 export type PersistentStackParamList = {
   PersistentSession: undefined;
-  CardDetail: { cardId: string };
+  CardDetail: { cardId: string; cardDesk?: boolean };
   MarkdownDocument: MarkdownDocumentRouteParams;
 };
 export type SettingsStackParamList = {
   Settings: undefined;
+  CardDetail: { cardId: string };
 };
 
 const DailyStack = createNativeStackNavigator<DailyStackParamList>();
@@ -550,10 +551,12 @@ function PersistentNavigator() {
 }
 
 function SettingsNavigator() {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   return (
     <SettingsStack.Navigator screenOptions={stackScreenOptions(t)}>
       <SettingsStack.Screen name="Settings" component={PhoneSettingsScreen} options={{ ...rootScreenOptions('SettingsTab'), headerShown: false }} />
+      <SettingsStack.Screen name="CardDetail" component={PhoneCardDetail} options={{ title: translate('folders:sections.cards'), headerShown: false }} />
     </SettingsStack.Navigator>
   );
 }
