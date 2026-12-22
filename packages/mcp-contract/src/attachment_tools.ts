@@ -44,7 +44,7 @@ export const attachmentTools = {
     timeoutMs: 300000,
     config: {
       description:
-        "이 세션의 작업 폴더(워크트리가 붙은 세션은 그 워크트리) 또는 자기 incoming 안의 파일을 영구 첨부로 등록합니다. 0~100MiB. 단위 폴더(.local/tmp/card…)처럼 그 밖에 있는 파일은 워크트리 안 git이 무시하는 .local/ 아래로 복사한 뒤 등록하세요. target_scope 카드 등록은 실제 카드 연결 전에는 카드 독자에게 열리지 않습니다. 카드로 등록한 첨부는 항목 증거나 질문 첨부로 연결되기 전에는 등록한 세션도 resolve_attachment로 읽지 못합니다. 등록 확인은 응답의 checksum_sha256과 byte_size로 합니다. 성공 ID를 담당에게 넘기거나 report_card_item evidence에 attachment_id로 사용하세요.",
+        "이 세션의 작업 폴더(워크트리가 붙은 세션은 그 워크트리) 또는 자기 incoming 안의 파일을 영구 첨부로 등록합니다. 0~100MiB. 단위 폴더(.local/tmp/card…)처럼 그 밖에 있는 파일은 워크트리 안 git이 무시하는 .local/ 아래로 복사한 뒤 등록하세요. target_scope 카드 등록은 실제 카드 연결 전에는 카드 독자에게 열리지 않습니다. 카드로 등록한 첨부는 항목 증거나 질문 첨부로 연결되기 전에는 등록한 세션도 resolve_attachment로 읽지 못합니다. 등록 확인은 응답의 checksum_sha256과 byte_size로 합니다. 성공 ID를 담당에게 넘기거나 report_card_item evidence에 attachment_id로 사용하세요. 중간 단계에서 만든 그림도 일이 끝날 때까지 미루지 말고 나오는 대로 등록해 넘기세요.",
       inputSchema: registerAttachmentInputSchema.shape,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },

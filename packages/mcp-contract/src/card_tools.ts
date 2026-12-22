@@ -198,7 +198,7 @@ export const cardTools = {
     inputSchema: { ...scope,title:id,from_comment_id:id,check:cardCheckSchema.optional() },
   }, audience: "internal" },
   report_card_item: { name: "report_card_item", config: {
-    description: "담당 항목을 doing, done, dropped로 알립니다. 끝나거나 빼면 result에 결과나 까닭 한 줄(80자까지)을 쓰고 evidence에 캡처와 링크를 넷까지 답니다(설명 40자까지). 못 본 것은 caveat(60자까지)에 적습니다. 사용자가 확인한 항목을 고칠 때는 reopen_reason(80자까지)이 필요합니다. 눈으로 보는 항목(eye, taste)을 증거 없이 완료하거나 직전과 같은 증거로 다시 완료할 때는 no_new_evidence_reason(80자까지)에 까닭을 한 줄로 적습니다. 커밋, 경로, URL 같은 식별자는 노트에 적습니다.",
+    description: "담당 항목을 doing, done, dropped로 알립니다. 끝나거나 빼면 result에 결과나 까닭 한 줄(80자까지)을 쓰고 evidence에 캡처와 링크를 넷까지 답니다(설명 40자까지). 진행 중에 판정할 만한 그림이 나오면 끝나기를 기다리지 않고 state=doing과 evidence로 바로 답니다. 새로 보낸 증거 목록은 앞 목록을 대신합니다. 못 본 것은 caveat(60자까지)에 적습니다. 사용자가 확인한 항목을 고칠 때는 reopen_reason(80자까지)이 필요합니다. 눈으로 보는 항목(eye, taste)을 증거 없이 완료하거나 직전과 같은 증거로 다시 완료할 때는 no_new_evidence_reason(80자까지)에 까닭을 한 줄로 적습니다. 커밋, 경로, URL 같은 식별자는 노트에 적습니다.",
     inputSchema: { ...scope,item_id:itemId,state:z.enum(["doing","done","dropped"]),result:shortCardText("result").optional(),evidence:z.array(itemEvidence).optional(),caveat:shortCardText("caveat").optional(),reopen_reason:z.string().optional(),check:cardCheckSchema.optional(),verdict:cardVerdictSchema.optional(),no_new_evidence_reason:z.string().max(80, "no_new_evidence_reason은 80자까지입니다").describe("새 증거 없이 완료를 다시 보고하는 까닭 한 줄. 80자까지").optional(),expected_version:knownCardVersion },
   }, audience: "internal" },
   update_card_now: { name: "update_card_now", config: {

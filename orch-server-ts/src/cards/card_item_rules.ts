@@ -101,6 +101,11 @@ function replaceItem(items: readonly CardItem[], index: number, updated: CardIte
   return items.map((candidate, candidateIndex) => candidateIndex === index ? updated : candidate);
 }
 
+function completedRevision(item: CardItem, reportedAt: string): CardItemRevision {
+  return { rev: item.rev, result: item.result, evidence: item.evidence, caveat: item.caveat,
+    reportedAt, ...(item.verdict === undefined ? {} : { verdict: item.verdict }) };
+}
+
 export function codePointLength(text: string): number {
   return [...text].length;
 }
@@ -234,9 +239,11 @@ export function reportCardItem(current: readonly CardItem[], itemId: number, inp
     ? undefined
     : checkNoNewEvidenceReason(input.noNewEvidenceReason);
   const check = input.check ?? existing.check;
+  const wasReopened = existing.rev > 0 && existing.reportedAt === null;
   if (input.state === "done" && (check === "eye" || check === "taste")) {
+    const priorEvidence = wasReopened ? existing.revisions?.at(-1)?.evidence ?? [] : existing.evidence;
     if (evidence.length === 0 && noNewEvidenceReason === undefined) invalidCardRequest(EMPTY_EVIDENCE_MESSAGE);
-    if (existing.rev > 0 && sameEvidenceSet(evidence, existing.evidence) && noNewEvidenceReason === undefined)
+    if (existing.rev > 0 && sameEvidenceSet(evidence, priorEvidence) && noNewEvidenceReason === undefined)
       invalidCardRequest(SAME_EVIDENCE_MESSAGE);
   }
 
@@ -253,12 +260,13 @@ export function reportCardItem(current: readonly CardItem[], itemId: number, inp
     reopened: reopenReason,
     ...(input.check === undefined ? {} : { check: input.check }),
     ...(input.state === "done" && input.verdict !== undefined ? { verdict: input.verdict } : {}),
-    ...(input.state === "done" ? { rev: existing.rev + 1, reportedAt: at, fixOpen: 0,
+    ...(existing.state === "done" && existing.reportedAt !== null && input.state === "doing" ? {
+      rev: existing.rev + 1, reportedAt: null,
+      revisions: [...(existing.revisions ?? []), completedRevision(existing, existing.reportedAt)].slice(-5),
+    } : {}),
+    ...(input.state === "done" ? { rev: wasReopened ? existing.rev : existing.rev + 1, reportedAt: at, fixOpen: 0,
       ...(noNewEvidenceReason === undefined ? {} : { noNewEvidenceReason }),
-      ...(existing.reportedAt ? { revisions: [...(existing.revisions ?? []), {
-        rev: existing.rev, result: existing.result, evidence: existing.evidence, caveat: existing.caveat,
-        reportedAt: existing.reportedAt, ...(existing.verdict === undefined ? {} : { verdict: existing.verdict }),
-      }].slice(-5) } : {}),
+      ...(existing.reportedAt ? { revisions: [...(existing.revisions ?? []), completedRevision(existing, existing.reportedAt)].slice(-5) } : {}),
     } : {}),
     ...(input.state === "dropped" ? { reportedAt: at } : {}),
   };
