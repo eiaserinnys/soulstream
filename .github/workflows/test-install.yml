@@ -194,7 +194,7 @@ jobs:
             --reporter=default --reporter=json \
             --outputFile.json=database-release-postgres-results.json
           node packages/db-schema/scripts/verify-vitest-contract-result.mjs \
-            soul-server-ts/database-release-postgres-results.json 36
+            soul-server-ts/database-release-postgres-results.json 38
 
   linux-installer:
     runs-on: ubuntu-latest
@@ -397,7 +397,7 @@ jobs:
             --reporter=default --reporter=json --outputFile.json=$resultPath
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node packages/db-schema/scripts/verify-vitest-contract-result.mjs `
-            (Join-Path "soul-server-ts" $resultPath) 31
+            (Join-Path "soul-server-ts" $resultPath) 33
 
       - name: Verify release activation contract stub
         shell: pwsh

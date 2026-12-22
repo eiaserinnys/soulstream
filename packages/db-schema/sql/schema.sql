@@ -5459,3 +5459,9 @@ $$;
 CREATE OR REPLACE TRIGGER system_settings_audit_change
   AFTER INSERT OR UPDATE OR DELETE ON system_settings
   FOR EACH ROW EXECUTE FUNCTION audit_system_setting_change();
+
+-- Agent ownership
+ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS agent_owner_user_id UUID REFERENCES users(id) ON DELETE RESTRICT;
+CREATE INDEX IF NOT EXISTS idx_agent_profiles_owner_user_id ON agent_profiles(owner_user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_agent_owner_user_id ON sessions(agent_owner_user_id);

@@ -58,6 +58,55 @@ afterEach(async () => {
 
 describe.sequential("versioned migration runner", () => {
 
+  itWithDatabase.each([true, false])("backfills revision 033 agent owners (Admin present: %s)", async (hasAdmin) => {
+    const sql = await initializeDatabase();
+    try {
+      // Restore the revision-033 schema before seeding existing rows.
+      await sql`ALTER TABLE agent_profiles DROP COLUMN owner_user_id`;
+      await sql`ALTER TABLE sessions DROP COLUMN agent_owner_user_id`;
+      await sql`DELETE FROM schema_migrations WHERE ordinal = 34`;
+      const [creator] = await sql`
+        INSERT INTO users (email, created_at)
+        VALUES ('creator@example.org', '2023-01-01') RETURNING id
+      `;
+      let expectedOwner: string | null = null;
+      if (hasAdmin) {
+        await sql`
+          INSERT INTO users (email, is_admin, created_at)
+          VALUES ('later@example.org', true, '2025-01-01')
+        `;
+        const [firstAdmin] = await sql`
+          INSERT INTO users (email, is_admin, created_at)
+          VALUES ('earlier@example.org', true, '2024-01-01') RETURNING id
+        `;
+        expectedOwner = firstAdmin!.id;
+      }
+      await sql`INSERT INTO agent_profiles (agent_id, name) VALUES ('one', 'One'), ('two', 'Two')`;
+      await sql`
+        INSERT INTO sessions (session_id, created_by_user_id, metadata) VALUES
+          ('persistent', ${creator!.id}, '[{"type":"persistent_session","value":{"enabled":true}}]'),
+          ('ordinary', ${creator!.id}, '{}'),
+          ('disabled', ${creator!.id}, '[{"type":"persistent_session","value":{"enabled":true}},{"type":"persistent_session","value":{"enabled":false}}]')
+      `;
+
+      await sql.unsafe(readFileSync(join(MIGRATIONS, "034_agent_owners.sql"), "utf8"));
+
+      expect(await sql`SELECT agent_id, owner_user_id FROM agent_profiles ORDER BY agent_id`).toEqual([
+        { agent_id: "one", owner_user_id: expectedOwner },
+        { agent_id: "two", owner_user_id: expectedOwner },
+      ]);
+      expect(await sql`
+        SELECT session_id, created_by_user_id, agent_owner_user_id FROM sessions ORDER BY session_id
+      `).toEqual([
+        { session_id: "disabled", created_by_user_id: creator!.id, agent_owner_user_id: null },
+        { session_id: "ordinary", created_by_user_id: creator!.id, agent_owner_user_id: null },
+        { session_id: "persistent", created_by_user_id: creator!.id, agent_owner_user_id: expectedOwner },
+      ]);
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }, DATABASE_TEST_TIMEOUT_MS);
+
   itWithDatabase("preserves all Phase I role entry levels on upgrade", async () => {
     const sql = await initializeDatabase();
     try {

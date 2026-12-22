@@ -132,6 +132,10 @@
     {
       "id": "033_audit_system_settings.sql",
       "sha256": "936ff362f0be04c50c09e9f5312db58688a6cb09d3cd837d93a4d434881f7f3d"
+    },
+    {
+      "id": "034_agent_owners.sql",
+      "sha256": "25c0714e0a00fa8c69e049cd0c9ec4445164524eae7a229f994451f607b2d623"
     }
   ]
 }
