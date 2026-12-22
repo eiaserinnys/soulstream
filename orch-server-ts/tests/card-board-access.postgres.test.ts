@@ -1,3 +1,4 @@
+import { grantMoveFixtureAccess } from "./helpers/move_access_fixture.js";
 import { FlatFolderContentHost } from "../src/board/flat_folder_content_host.js";
 import { registerBoardItemRoutes } from "../src/board/board_item_routes.js";
 import { MarkdownDocumentService } from "../src/board/markdown_document_service.js";
@@ -216,4 +217,27 @@ it("requires confirmation when a card move removes its assignee's access", async
   expect((await cards.getCard(cardId))?.card.folder_id).toBe("target");
   const [audit] = await sql`SELECT reason FROM audit_entries WHERE action = 'card.move' AND item_id = ${cardId}`;
   expect(audit?.reason).toContain(String(user!.id));
+});
+
+it.each(["shared access", "Admin only"])("moves without confirmation with %s", async scenario => {
+  const db = await openIsolatedPostgres();
+  onTestFinished(() => db.cleanup());
+  const { sql } = db;
+  const cards = new CardControlPlaneService(createFolderContentSqlAdapter(sql as never), {
+    appendEventTx: async () => { throw new Error("Human actions do not append session events"); },
+  });
+  await sql`INSERT INTO folders(id,name) VALUES ('source','Source'),('target','Target')`;
+  if (scenario === "shared access") {
+    await grantMoveFixtureAccess(sql, "source");
+    await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level)
+      SELECT id,'folder','target','view' FROM roles WHERE name = 'move fixture reader'`;
+  } else {
+    expect(await sql`SELECT id FROM users WHERE NOT is_admin`).toEqual([]);
+  }
+
+  const cardId = (await cards.createCard({ ...human, folderId: "source", title: "Card", request: "" })).operation.target_id;
+  await expect(cards.moveCard({ ...human, cardId, folderId: "target" }))
+    .resolves.toMatchObject({ snapshot: { folder: { id: "target" } } });
+  const [audit] = await sql`SELECT reason FROM audit_entries WHERE item_id = ${cardId} AND action = 'card.move'`;
+  expect(audit?.reason).toBeNull();
 });
