@@ -10,6 +10,7 @@ import { ARCHIVE_MARKER } from "../src/archive/local_store.js";
 import { createArchiveRunService } from "../src/archive/run_service.js";
 import { createArchiveStorageSettings } from "../src/archive/settings.js";
 import { verifyArchiveOnce } from "../src/archive/verify.js";
+import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 import { SESSION_STATISTICS_DAILY_AGGREGATION_VERSION } from "../src/usage/session_statistics_daily_state.js";
 import { runCompactDbCli } from "../scripts/archive-compact-db.js";
 import { runListObjectsCli } from "../scripts/archive-list-objects.js";
@@ -201,7 +202,9 @@ describe("archive tools", { timeout: 60_000 }, () => {
     const preview = await runCompactDbCli(db.sql, []);
     expect(preview.exitCode).toBe(0);
     expect(preview.warning).toBeTruthy();
-    expect(preview.tables.map(table => table.name)).toEqual(["events", "event_ingress_receipts", "session_statistics_facts"]);
+    expect(preview.tables.map(table => table.name)).toEqual([
+      "events", "event_ingress_receipts", "session_statistics_facts", "event_search_postings", "event_search_documents",
+    ]);
     for (const table of preview.tables) {
       expect(table.beforeBytes).toBeGreaterThanOrEqual(0);
       expect(table.afterBytes).toBeUndefined();
@@ -213,6 +216,96 @@ describe("archive tools", { timeout: 60_000 }, () => {
       expect(typeof table.afterBytes).toBe("number");
       expect(table.afterBytes).toBeGreaterThanOrEqual(0);
     }
+  });
+
+  it("prunes orphaned search index rows and keeps indexing after compaction", async () => {
+    await db.sql`INSERT INTO sessions(session_id, status) VALUES ('compact-search', 'idle')`;
+    await db.sql`INSERT INTO events(session_id, id, event_type, searchable_text) VALUES
+      ('compact-search', 1, 'user_message', 'alpha keeper'),
+      ('compact-search', 2, 'tool_result', 'beta dropped'),
+      ('compact-search', 3, 'tool_result', 'gamma keeper')`;
+    await db.sql`SELECT process_event_search_outbox_batch(10000)`;
+
+    const keptDocuments = await db.sql`
+      SELECT session_key, event_id, doc_len, event_type_id, created_at::text AS created_at
+      FROM event_search_documents WHERE event_id IN (1, 3) ORDER BY event_id`;
+    const keptPostings = await db.sql`
+      SELECT session_key, event_id, term_id, term_freq
+      FROM event_search_postings WHERE event_id IN (1, 3) ORDER BY event_id, term_id`;
+    expect(keptDocuments).toHaveLength(2);
+    expect(keptPostings.length).toBeGreaterThan(0);
+
+    await db.sql.begin(async tx => {
+      await tx`SET LOCAL soulstream.skip_event_search_index = 'on'`;
+      await tx`DELETE FROM events WHERE session_id='compact-search' AND id=2`;
+    });
+    expect(await db.sql`SELECT event_id FROM event_search_documents WHERE event_id=2`).toHaveLength(1);
+
+    const outcome = await runCompactDbCli(db.sql, ["--yes"]);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.removedSearchDocuments).toBe(1);
+    expect(await db.sql`SELECT event_id FROM event_search_documents WHERE event_id=2`).toHaveLength(0);
+    expect(await db.sql`SELECT event_id FROM event_search_postings WHERE event_id=2`).toHaveLength(0);
+    expect(await db.sql`
+      SELECT session_key, event_id, doc_len, event_type_id, created_at::text AS created_at
+      FROM event_search_documents ORDER BY event_id`).toEqual(keptDocuments);
+    expect(await db.sql`
+      SELECT session_key, event_id, term_id, term_freq
+      FROM event_search_postings ORDER BY event_id, term_id`).toEqual(keptPostings);
+
+    const frequencies = await db.sql`
+      SELECT term, document_count::int AS document_count
+      FROM event_search_term_document_frequency ORDER BY term COLLATE "C"`;
+    expect(frequencies).toEqual(await db.sql`
+      SELECT dictionary.term, COUNT(*)::int AS document_count
+      FROM event_search_postings posting
+      JOIN event_search_dictionary dictionary USING (term_id)
+      GROUP BY dictionary.term
+      ORDER BY dictionary.term COLLATE "C"`);
+    expect(frequencies.map(row => row.term)).not.toContain("beta");
+    expect(frequencies.map(row => row.term)).not.toContain("dropped");
+    expect(frequencies).toContainEqual({ term: "keeper", document_count: 2 });
+
+    const [corpus] = await db.sql`
+      SELECT total_docs::int AS total_docs, total_doc_len::int AS total_doc_len
+      FROM event_search_corpus_stats WHERE id = TRUE`;
+    const [documentSums] = await db.sql`
+      SELECT COUNT(*)::int AS total_docs, COALESCE(SUM(doc_len), 0)::int AS total_doc_len
+      FROM event_search_documents`;
+    expect(corpus).toEqual(documentSums);
+    expect(corpus).toEqual({ total_docs: 2, total_doc_len: expect.any(Number) });
+
+    await db.sql`INSERT INTO events(session_id, id, event_type, searchable_text)
+      VALUES ('compact-search', 4, 'user_message', 'delta newcomer')`;
+    await db.sql`SELECT process_event_search_outbox_batch(10000)`;
+    expect(await db.sql`
+      SELECT session_id, id FROM event_search('newcomer', ARRAY['compact-search']::text[])`)
+      .toEqual([{ session_id: "compact-search", id: 4 }]);
+  });
+
+  it("refuses to compact when the current role does not own the target tables", async () => {
+    await db.sql`INSERT INTO sessions(session_id, status) VALUES ('compact-owner', 'idle')`;
+    await db.sql`INSERT INTO events(session_id, id, event_type, searchable_text) VALUES
+      ('compact-owner', 1, 'user_message', 'kept text'),
+      ('compact-owner', 2, 'tool_result', 'orphan')`;
+    await db.sql`SELECT process_event_search_outbox_batch(10000)`;
+    await db.sql.begin(async tx => {
+      await tx`SET LOCAL soulstream.skip_event_search_index = 'on'`;
+      await tx`DELETE FROM events WHERE session_id='compact-owner' AND id=2`;
+    });
+
+    const [schema] = await db.sql`SELECT current_schema() AS name`;
+    await db.sql`GRANT USAGE ON SCHEMA ${db.sql(String(schema!.name))} TO ${db.sql("pg_database_owner")}`;
+    const outcome = await db.sql.begin(async tx => {
+      await tx`SET LOCAL ROLE pg_database_owner`;
+      return await runCompactDbCli(tx as unknown as SqlClient, ["--yes"]);
+    });
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.errorCode).toBe("not_table_owner");
+    expect(await db.sql`SELECT event_id FROM event_search_documents ORDER BY event_id`)
+      .toEqual([{ event_id: 1 }, { event_id: 2 }]);
+    expect(await db.sql`SELECT count(*)::int AS count FROM event_search_postings WHERE event_id=2`)
+      .toEqual([{ count: 1 }]);
   });
 
   it("lists every archive row as one JSON line", async () => {
