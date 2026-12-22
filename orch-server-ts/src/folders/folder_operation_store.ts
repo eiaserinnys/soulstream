@@ -30,7 +30,7 @@ export async function appendFolderOperation(sql: RepositorySql, params: AppendFo
     await recordChange(sql, {
       ...(await boardAuditActor(sql, { ...params, actorSessionId: params.actorSessionId ?? null })),
       action: `${kind}.${action}`,
-      reason: typeof params.payload.access_loss_reason === "string" ? params.payload.access_loss_reason : undefined,
+      reason: params.auditReason,
       itemKind: kind,
       itemId: params.targetId,
       itemTitle: typeof item?.title === "string" ? item.title : undefined,

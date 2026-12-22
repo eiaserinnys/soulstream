@@ -32,7 +32,7 @@ describe("TaskCreation", () => {
     const placement = new Promise<void>((resolve) => {
       finishPlacement = resolve;
     });
-    h.moveSessionToFolder.mockImplementation(async () => {
+    h.assignInitialFolder.mockImplementation(async () => {
       placementStarted();
       await placement;
       return {} as never;
@@ -78,7 +78,7 @@ describe("TaskCreation", () => {
       order.push("metadata");
       return 1;
     });
-    h.moveSessionToFolder.mockImplementation(async () => {
+    h.assignInitialFolder.mockImplementation(async () => {
       order.push("folder");
       return {} as never;
     });
@@ -182,7 +182,7 @@ describe("TaskCreation", () => {
     await h.creation.waitForDeferredEffects(task.agentSessionId);
 
     expect(h.tasks.get(task.agentSessionId)).toBe(task);
-    expect(h.moveSessionToFolder).toHaveBeenCalled();
+    expect(h.assignInitialFolder).toHaveBeenCalled();
     expect(h.assignSessionToFolder).not.toHaveBeenCalled();
     expect(h.emitSessionCreated).toHaveBeenCalledWith(task, "folder-1");
     expect(task.creationWarnings).toEqual([{
@@ -256,7 +256,7 @@ describe("TaskCreation", () => {
       value: { source: "slack", display_name: "Alice" },
     }, { waitForAck: true });
     expect(h.assignSessionToFolder).not.toHaveBeenCalled();
-    expect(h.moveSessionToFolder).toHaveBeenCalledWith("sess-1", "folder-42");
+    expect(h.assignInitialFolder).toHaveBeenCalledWith("sess-1", "folder-42");
     expect(h.getFolderById).not.toHaveBeenCalled();
     expect(h.emitCatalogUpdated).toHaveBeenCalledWith(
       [],
@@ -369,7 +369,7 @@ describe("TaskCreation", () => {
         agent_id: "coordinator",
       }),
     }, { waitForAck: true });
-    expect(h.moveSessionToFolder).toHaveBeenCalledWith("sess-fire-and-forget", "rb-1");
+    expect(h.assignInitialFolder).toHaveBeenCalledWith("sess-fire-and-forget", "rb-1");
   });
 
   it("uses the session type default folder when no folderId is provided", async () => {
@@ -392,7 +392,7 @@ describe("TaskCreation", () => {
 
     expect(h.getFolderById).toHaveBeenCalledWith("llm");
     expect(h.assignSessionToFolder).not.toHaveBeenCalled();
-    expect(h.moveSessionToFolder).toHaveBeenCalledWith("sess-default", "llm");
+    expect(h.assignInitialFolder).toHaveBeenCalledWith("sess-default", "llm");
     expect(h.emitSessionCreated).toHaveBeenCalledWith(task, "llm");
   });
 
@@ -420,11 +420,11 @@ describe("TaskCreation", () => {
 
     expect(h.assignSessionToFolder).not.toHaveBeenCalled();
     expect(h.getBoardItemsByFolder).not.toHaveBeenCalled();
-    expect(h.moveSessionToFolder).toHaveBeenCalledWith("sess-folder-immediate", "folder-42");
-    expect(h.moveSessionToFolder.mock.invocationCallOrder[0]!).toBeLessThan(
+    expect(h.assignInitialFolder).toHaveBeenCalledWith("sess-folder-immediate", "folder-42");
+    expect(h.assignInitialFolder.mock.invocationCallOrder[0]!).toBeLessThan(
       h.emitCatalogUpdated.mock.invocationCallOrder[0]!,
     );
-    expect(h.moveSessionToFolder.mock.invocationCallOrder[0]!).toBeLessThan(
+    expect(h.assignInitialFolder.mock.invocationCallOrder[0]!).toBeLessThan(
       h.emitSessionCreated.mock.invocationCallOrder[0]!,
     );
   });
@@ -441,7 +441,7 @@ describe("TaskCreation", () => {
     await h.creation.waitForDeferredEffects(task.agentSessionId);
 
     expect(h.assignSessionToFolder).not.toHaveBeenCalled();
-    expect(h.moveSessionToFolder).not.toHaveBeenCalled();
+    expect(h.assignInitialFolder).not.toHaveBeenCalled();
     expect(h.emitCatalogUpdated).not.toHaveBeenCalled();
     expect(h.emitSessionCreated).toHaveBeenCalledWith(task, null);
     expect(h.tasks.get("sess-no-folder")).toBe(task);
@@ -476,8 +476,8 @@ describe("TaskCreation", () => {
     expect(h.assignSessionToFolder).not.toHaveBeenCalled();
     expect(h.getBoardItemsByFolder).not.toHaveBeenCalled();
     expect(h.getBoardItems).not.toHaveBeenCalled();
-    expect(h.moveSessionToFolder).toHaveBeenCalledWith("sess-task", "rb-1");
-    expect(h.moveSessionToFolder.mock.invocationCallOrder[0]!).toBeLessThan(
+    expect(h.assignInitialFolder).toHaveBeenCalledWith("sess-task", "rb-1");
+    expect(h.assignInitialFolder.mock.invocationCallOrder[0]!).toBeLessThan(
       h.getAllFolders.mock.invocationCallOrder[0]!,
     );
     expect(h.emitCatalogUpdated.mock.invocationCallOrder[0]!).toBeLessThan(
@@ -510,7 +510,7 @@ describe("TaskCreation", () => {
     });
     await h.creation.waitForDeferredEffects(task.agentSessionId);
 
-    expect(h.moveSessionToFolder).toHaveBeenCalledWith("sess-task", "rb-1");
+    expect(h.assignInitialFolder).toHaveBeenCalledWith("sess-task", "rb-1");
   });
 
   it("logs target folder and leaves assignment unchanged when atomic placement fails", async () => {
@@ -519,7 +519,7 @@ describe("TaskCreation", () => {
       child: () => logger,
     } as unknown as typeof silentLogger;
     const h = makeHarness({ logger });
-    h.moveSessionToFolder.mockRejectedValueOnce(new Error("host proxy 401"));
+    h.assignInitialFolder.mockRejectedValueOnce(new Error("host proxy 401"));
 
     const task = await h.creation.createTask({
       agentSessionId: "sess-task-fallback",
@@ -546,7 +546,7 @@ describe("TaskCreation", () => {
 
   it("isolates atomic placement, catalog, and session_created broadcast failures after DB registration", async () => {
     const h = makeHarness();
-    h.moveSessionToFolder.mockRejectedValueOnce(new Error("folder failed"));
+    h.assignInitialFolder.mockRejectedValueOnce(new Error("folder failed"));
     h.emitCatalogUpdated.mockRejectedValueOnce(new Error("catalog failed"));
     h.emitSessionCreated.mockRejectedValueOnce(new Error("ws closed"));
 

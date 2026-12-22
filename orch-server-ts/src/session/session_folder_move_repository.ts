@@ -99,8 +99,9 @@ export class SessionFolderMoveRepository {
         await appendFolderOperation(transaction, {
           id: randomUUID(), folderId: card.folder_id, targetKind: "card", targetId: card.id,
           operationType: "move_card", actorKind: "system", actorEventId: null,
-          payload: { folder_id: input.folderId, after_card_id: null, access_loss_reason: reason },
+          payload: { folder_id: input.folderId, after_card_id: null },
           reason: "Session tree folder move",
+          auditReason: reason,
         });
         movedCards.push({ cardId: card.id, sourceFolderId: card.folder_id, folderId: input.folderId! });
       }

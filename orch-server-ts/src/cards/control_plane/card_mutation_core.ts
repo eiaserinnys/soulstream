@@ -25,7 +25,7 @@ export interface FolderMutateParams {
   actor: FolderActorParams;
   payload: Record<string, unknown>;
   preflight?: (sql: RepositorySql) => Promise<void>;
-  apply: (sql: RepositorySql, eventId: number | null) => Promise<void>;
+  apply: (sql: RepositorySql, eventId: number | null) => Promise<void | string>;
   inTx?: (sql: RepositorySql, operation: FolderOperationRow) => Promise<void>;
   afterCommit?: () => Promise<void>;
   reason?: string | null;
@@ -88,7 +88,7 @@ export class CardMutationCore {
       sql,
       { ...params, operationId },
     );
-    await params.apply(sql, eventId);
+    const auditReason = await params.apply(sql, eventId);
     const operation = await this.repo.appendOperationTx(sql, {
       id: operationId,
       folderId: params.folderId,
@@ -104,6 +104,7 @@ export class CardMutationCore {
       idempotencyKey: params.idempotencyKey,
       payload: params.payload,
       reason: params.reason,
+      auditReason: auditReason ?? undefined,
     });
     await params.inTx?.(sql, operation);
     return { operation, eventId };
@@ -226,7 +227,8 @@ export class CardMutationCore {
     const operation = await this.repo.getOperationByIdempotencyKey(idempotencyKey);
     if (!operation?.folder_id) return null;
     const { claimed_assignee: _claim, reopened_from: _reopenedFrom, ...requestPayload } = operation.payload_json;
-    if ((expected.folderId && expected.operationType !== "move_card" && operation.folder_id !== expected.folderId)
+    const movedBySettings = expected.operationType === "card_execution_settings" && expected.folderId === expected.payload.folder_id;
+    if ((expected.folderId && expected.operationType !== "move_card" && !movedBySettings && operation.folder_id !== expected.folderId)
       || operation.operation_type !== expected.operationType
       || (!expected.operationType.startsWith("create_") && operation.target_id !== expected.targetId)
       || !isDeepStrictEqual(requestPayload, JSON.parse(JSON.stringify(expected.payload)))) {

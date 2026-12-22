@@ -1,3 +1,5 @@
+import { FolderControlPlaneService } from "../src/folders/folder_control_plane_service.js";
+import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 import { grantMoveFixtureAccess } from "./helpers/move_access_fixture.js";
 import { createLiveDbSqlResolver, type LivePostgresSql } from "../src/runtime/live_db_sql.js";
@@ -53,4 +55,29 @@ it("keeps a session in place until its access loss is confirmed", async () => {
   expect(await sql`SELECT folder_id FROM sessions WHERE session_id = 'root'`).toEqual([{ folder_id: "target" }]);
   const [audit] = await sql`SELECT reason FROM audit_entries WHERE action = 'session.move' AND item_id = 'root'`;
   expect(audit?.reason).toContain(person.userId);
+}, 20_000);
+
+it("places a new session in a denied folder while protecting moves of existing root sessions", async () => {
+  const db = await openIsolatedPostgres();
+  onTestFinished(() => db.cleanup());
+  const { sql } = db;
+  await sql`INSERT INTO folders(id,name) VALUES ('target','Target')`;
+  const [user] = await sql`INSERT INTO users(email,display_name) VALUES ('root-reader@example.test','Root reader') RETURNING id`;
+  const [role] = await sql`INSERT INTO roles(name) VALUES ('root reader') RETURNING id`;
+  await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'user',${user!.id})`;
+  await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder_root',NULL,'view')`;
+  await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,effect) VALUES (${role!.id},'folder','target','deny')`;
+  await sql`INSERT INTO sessions(session_id,node_id) VALUES ('new-session','local'),('existing-root','local')`;
+  const moves = new SessionFolderMoveService({
+    repository: new SessionFolderMoveRepository(createLiveDbSqlResolver({ sql: sql as unknown as LivePostgresSql })),
+  });
+  const folders = new FolderControlPlaneService(createFolderContentSqlAdapter(sql as never));
+
+  await expect(moves.moveSessionsToFolder(["existing-root"], "target")).rejects.toMatchObject({ code: "ACCESS_LOSS" });
+  await folders.assignSessionToFolder("new-session", "target");
+
+  expect(await sql`SELECT session_id, folder_id FROM sessions ORDER BY session_id`).toEqual([
+    { session_id: "existing-root", folder_id: null },
+    { session_id: "new-session", folder_id: "target" },
+  ]);
 }, 20_000);

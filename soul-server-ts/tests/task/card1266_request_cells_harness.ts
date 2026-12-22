@@ -294,7 +294,7 @@ export function makeWorld(row: SessionRow | null = sessionRow(), options: WorldO
     persistence,
     undefined,
     undefined,
-    { moveSessionToFolder: vi.fn(async () => ({})) } as never,
+    { assignSessionToFolder: vi.fn(async () => ({})) } as never,
     undefined,
     false,
     undefined,

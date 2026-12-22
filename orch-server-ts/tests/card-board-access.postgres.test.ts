@@ -214,8 +214,11 @@ it("requires confirmation when a card move removes its assignee's access", async
   expect((await cards.getCard(cardId))?.card.folder_id).toBe("source");
   expect((await move(true)).statusCode).toBe(200);
   expect((await cards.getCard(cardId))?.card.folder_id).toBe("target");
-  const [audit] = await sql`SELECT reason FROM audit_entries WHERE action = 'card.move' AND item_id = ${cardId}`;
-  expect(audit?.reason).toContain(String(user!.id));
+  expect((await move(true)).statusCode).toBe(200);
+  const operations = await sql`SELECT payload_json FROM folder_operations WHERE idempotency_key = 'move-assigned-card'`;
+  expect(operations).toEqual([{ payload_json: { folder_id: "target", after_card_id: null } }]);
+  const audits = await sql`SELECT reason FROM audit_entries WHERE action = 'card.move' AND item_id = ${cardId}`;
+  expect(audits).toEqual([{ reason: expect.stringContaining(String(user!.id)) }]);
 });
 
 it.each(["shared access", "Admin only"])("moves without confirmation with %s", async scenario => {

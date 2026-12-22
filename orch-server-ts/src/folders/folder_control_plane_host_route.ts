@@ -89,10 +89,7 @@ async function dispatch(
 ): Promise<unknown> {
   switch (operation) {
     case "assign_session":
-      if (body.confirm_access_loss !== undefined && typeof body.confirm_access_loss !== "boolean") {
-        throw statusError(422, "confirm_access_loss must be a boolean");
-      }
-      return await service.assignSessionToFolder(requiredControlPlaneString(body, "session_id"), nullableString(body, "folder_id"), body.confirm_access_loss);
+      return await service.assignSessionToFolder(requiredControlPlaneString(body, "session_id"), nullableString(body, "folder_id"));
     case "get_default": return await service.getDefaultFolder(requiredControlPlaneString(body, "name"));
     case "get_folder_row": return await service.getFolderById(requiredControlPlaneString(body, "folder_id"));
     case "get_all": return await service.getAllFolders();

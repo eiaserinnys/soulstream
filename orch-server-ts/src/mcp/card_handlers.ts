@@ -5,6 +5,7 @@ import { CARD_ALWAYS_INCLUDED_SECTIONS, START_CARD_WORK_EXECUTION_REQUIRED, call
 import { allowed, readCardRouteBody, mutateCardRouteBody, cardRouteErrorResponse } from "../cards/card_route_body.js";
 import type { DispatchWorkInput } from "../cards/card_work_dispatch_service.js";
 import type { CardMcpGetInput, CardMcpListInput, CardMcpSearchInput } from "../cards/card_mcp_read.js";
+import { MoveAccessLossError } from "../board/move_access_loss.js";
 import { normalizeBoardAccess } from "../board/board_access.js";
 import { filterFolders } from "../folders/folder_route_access.js";
 import { serializeCardRow } from "../folders/folder_contracts.js";
@@ -360,7 +361,7 @@ function wait(milliseconds: number, signal?: AbortSignal) {
 async function request(fn: () => Promise<unknown>): Promise<Record<string, unknown>> {
   try { return JSON.parse(JSON.stringify(await fn())) as Record<string, unknown>; }
   catch (error) {
-    if((error as {code?:string})?.code==="CARD_RULE_DENIED")throw error;
+    if(error instanceof MoveAccessLossError || (error as {code?:string})?.code==="CARD_RULE_DENIED")throw error;
     const response = cardRouteErrorResponse(error);
     const failure = readOrchErrorEnvelopeText({ status: response.status, statusText: STATUS_CODES[response.status] ?? "" }, JSON.stringify(response.body));
     throw Object.assign(new Error(failure.message), { statusCode: response.status, code: failure.code });

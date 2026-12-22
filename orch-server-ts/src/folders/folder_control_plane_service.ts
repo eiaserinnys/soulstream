@@ -1,5 +1,3 @@
-import { confirmMoveAccessLoss } from "../board/move_access_loss.js";
-import { recordChange } from "../audit/audit_writer.js";
 import type { FolderContentSql } from "../board/folder_content_sql.js";
 
 interface FolderRow {
@@ -20,21 +18,8 @@ type FolderDbRow = Omit<FolderRow, "settings"> & { settings: unknown; archived?:
 export class FolderControlPlaneService {
   constructor(private readonly sql: FolderContentSql) {}
 
-  async assignSessionToFolder(sessionId: string, folderId: string | null, confirmAccessLoss?: boolean): Promise<void> {
-    await this.sql.begin(async tx => {
-      const [session] = await tx<{ folder_id: string | null; display_name: string | null }[]>`
-        SELECT folder_id, display_name FROM sessions WHERE session_id = ${sessionId} FOR NO KEY UPDATE
-      `;
-      const moving = session && session.folder_id !== folderId;
-      const reason = moving
-        ? await confirmMoveAccessLoss(tx, [{ folderId: session.folder_id }], folderId, confirmAccessLoss)
-        : undefined;
-      await tx`SELECT session_assign_folder(${sessionId}, ${folderId})`;
-      if (moving) await recordChange(tx, {
-        channel: "worker", action: "session.move", itemKind: "session", itemId: sessionId,
-        itemTitle: session.display_name ?? undefined, itemCategory: folderId ?? undefined, reason,
-      });
-    });
+  async assignSessionToFolder(sessionId: string, folderId: string | null): Promise<void> {
+    await this.sql`SELECT session_assign_folder(${sessionId}, ${folderId})`;
   }
 
   async getDefaultFolder(name: string): Promise<{ id: string; name: string } | null> {

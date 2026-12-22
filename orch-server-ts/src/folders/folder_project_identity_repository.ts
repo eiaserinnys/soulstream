@@ -159,8 +159,8 @@ export class SqlFolderProjectIdentityRepository implements FolderProjectIdentity
           page_operation_id: pageCommit.operation.id,
           title: input.title,
           archived: input.archived,
-          ...(reason ? { access_loss_reason: reason } : {}),
         },
+        auditReason: reason,
         reason: input.pageApplication.reason ?? "mutate folder project identity",
       });
       return { ...await readResult(transaction, operation, false, pageCommit), parentPageUpdates: mounts.updates };
@@ -315,6 +315,7 @@ async function insertOperation(
     idempotencyKey: string;
     payload: Record<string, unknown>;
     reason: string | null;
+    auditReason?: string;
   },
 ): Promise<OperationRow> {
   const operation = await appendFolderOperation(sql, {

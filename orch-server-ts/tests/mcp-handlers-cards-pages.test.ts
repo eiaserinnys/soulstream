@@ -1,3 +1,4 @@
+import { MoveAccessLossError } from "../src/board/move_access_loss.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { liveCardOutputSchema, type CallToolResult, type McpToolName } from "@soulstream/mcp-contract";
 import { cardRouteErrorResponse, listCardRouteBody } from "../src/cards/card_route_body.js";
@@ -27,6 +28,14 @@ function pageHarness() {
   };
   return { service, options: { pages: { service, logger: { error: vi.fn() } } } as unknown as McpHostOptions };
 }
+it("preserves the people affected by move_card access loss", async () => {
+  const h = cardHarness();
+  const people = [{ userId: "user-1", name: "Teammate", level: "view" }] as const;
+  h.service.moveCard.mockRejectedValueOnce(new MoveAccessLossError(people));
+  const result = await call(h.options, "move_card", { card_id: "card-1", folder_id: "folder-2" });
+  expect(result).toMatchObject({ isError: true, structuredContent: { code: "ACCESS_LOSS", details: { people } } });
+});
+
 describe("page MCP execution", () => {
   it("omits blocks when get_page include_blocks is false", async () => {
     const { service, options } = pageHarness();

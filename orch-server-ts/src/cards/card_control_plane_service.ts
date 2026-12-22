@@ -378,21 +378,22 @@ export class CardControlPlaneService {
     });
   }
   async saveExecutionSettings(params:CardMutationParams & {folderId:string;confirmAccessLoss?:boolean;nodeId:string|null;agentId:string|null;modelPreset:string|null}) {
-    const result=await this.mutateCard(params,"card_execution_settings",{folder_id:params.folderId,node_id:params.nodeId,agent_id:params.agentId,model_preset:params.modelPreset},async(sql,card,eventId,payload)=>{
+    const result=await this.mutateCard(params,"card_execution_settings",{folder_id:params.folderId,node_id:params.nodeId,agent_id:params.agentId,model_preset:params.modelPreset},async(sql,card,eventId)=>{
+      let auditReason: string | undefined;
       const command={...params,type:'SAVE_EXECUTION_SETTINGS'} as const;
       const decision=await readRemainingCardDecision(sql,card,command,params);
       const {writes}=await this.humanDecision(sql,card,command,params,eventId,[],{},
         {values:{'command.control':{node_id:params.nodeId,model_preset:params.modelPreset,...assigneeToFields(params.agentId?{kind:'agent',agentId:params.agentId}:null)}}},decision);
       for(const write of writes){
         if (write.stage === "move") {
-          const reason = await confirmMoveAccessLoss(sql, [{ folderId: card.folder_id }], String(write.fields.folder_id), params.confirmAccessLoss);
-          if (reason) payload.access_loss_reason = reason;
+          auditReason = await confirmMoveAccessLoss(sql, [{ folderId: card.folder_id }], String(write.fields.folder_id), params.confirmAccessLoss);
           await applyCardMoveTx(sql,card,String(write.fields.folder_id),null,params,eventId);
         }
         else await this.patchDecisionWrites(sql,card,[write],params,eventId);
       }
+      return auditReason;
     });
-    if(result.snapshot.folder.id!==params.folderId) await this.emitCardFrom(params,params.cardId,params.folderId,result.snapshot.folder.id);
+    if(!result.idempotent && result.snapshot.folder.id!==params.folderId) await this.emitCardFrom(params,params.cardId,params.folderId,result.snapshot.folder.id);
     return {...result,snapshot:(await this.repo.getMutationSnapshot(params.folderId,"card",params.cardId))!};
   }
   /** Records the requesting side's execution evidence; it is not an assignee session's declaration. */
@@ -652,12 +653,12 @@ export class CardControlPlaneService {
     });
   }
   async moveCard(params: CardMutationParams & { folderId:string; afterCardId?:string | null; confirmAccessLoss?:boolean }) {
-    const result=await this.mutateCard(params,"move_card",{ folder_id:params.folderId,after_card_id:params.afterCardId ?? null },async (sql,card,eventId,payload) => {
-      if (card.folder_id !== params.folderId) {
-        const reason = await confirmMoveAccessLoss(sql, [{ folderId: card.folder_id }], params.folderId, params.confirmAccessLoss);
-        if (reason) payload.access_loss_reason = reason;
-      }
+    const result=await this.mutateCard(params,"move_card",{ folder_id:params.folderId,after_card_id:params.afterCardId ?? null },async (sql,card,eventId) => {
+      const auditReason = card.folder_id !== params.folderId
+        ? await confirmMoveAccessLoss(sql, [{ folderId: card.folder_id }], params.folderId, params.confirmAccessLoss)
+        : undefined;
       await applyCardMoveTx(sql,card,params.folderId,params.afterCardId ?? null,params,eventId);
+      return auditReason;
     });
     if (!result.idempotent && result.snapshot.folder.id !== params.folderId) await this.emitCardFrom(params,params.cardId,params.folderId,result.snapshot.folder.id);
     return { ...result,snapshot:(await this.repo.getMutationSnapshot(params.folderId,"card",params.cardId))! };
@@ -958,7 +959,7 @@ export class CardControlPlaneService {
     });
     return linked;
   }
-  private async mutateCard(params:CardMutationParams,operationType:string,payload:Record<string,unknown>,apply:(sql:RepositorySql,card:CardRow,eventId:number | null,payload:Record<string,unknown>)=>Promise<void | boolean>,notifyMutation=true,beforeApply?:(card:CardRow,payload:Record<string,unknown>)=>void) {
+  private async mutateCard(params:CardMutationParams,operationType:string,payload:Record<string,unknown>,apply:(sql:RepositorySql,card:CardRow,eventId:number | null,payload:Record<string,unknown>)=>Promise<void | boolean | string>,notifyMutation=true,beforeApply?:(card:CardRow,payload:Record<string,unknown>)=>void) {
     const card=await this.repo.getCard(params.cardId);
     if (!card) throw Object.assign(new Error("Card not found"),{ statusCode:404 });
     const clean=Object.fromEntries(Object.entries(payload).filter(([,v])=>v !== undefined));
@@ -989,12 +990,14 @@ export class CardControlPlaneService {
         previousStatus=locked.status;
         previousCard={now:locked.now,title:locked.title,archived:locked.archived,number:locked.number};
         previousAssigneeSessionId=locked.assignee_session_id;
-        applyQuestionChanged=await apply(sql,locked,eventId,clean)===true;
+        const applied = await apply(sql,locked,eventId,clean);
+        applyQuestionChanged=applied===true;
         committedCard=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${card.id}`)[0];
         if(committedCard)recordReopen(clean,previousStatus,committedCard.status);
         if(locked.folder_rules && committedCard && !params.ruleDepth && previousStatus!==committedCard.status){
           linked=await this.enteredTx(sql,{...committedCard,folder_rules:locked.folder_rules},previousStatus!,params);
         }
+        return typeof applied === "string" ? applied : undefined;
       },
       ...(notifyMutation && {inTx:async(sql:RepositorySql,operation:FolderOperationRow)=>{
         ({ deliveries, queueTargets } = await registerCardNoticesTx(sql,{operation,previousStatus,previousAssigneeSessionId,committedCard}));
