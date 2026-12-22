@@ -154,12 +154,12 @@ describe("reportCardItem", () => {
     expect(reportCardItem([item()], 1, { state: "done", result: "확인 완료" }, at)[0]).toMatchObject({
       state: "done", result: "확인 완료", rev: 1, reportedAt: at, fixOpen: 0,
     });
-    expect(reportCardItem([item({ state: "done", result: "첫 결과", rev: 1 })], 1, { state: "done", result: "다시 확인" }, at)[0]?.rev).toBe(2);
+    expect(reportCardItem([item({ state: "done", result: "첫 결과", rev: 1, reportedAt: at })], 1, { state: "done", result: "다시 확인" }, at)[0]?.rev).toBe(2);
     expect(reportCardItem([item()], 1, { state: "dropped", result: "요청에서 제외" }, at)[0]).toMatchObject({ state: "dropped", rev: 0, reportedAt: at });
   });
 
   it("requires a reason to change a confirmed item and reports a changed revision", () => {
-    const confirmed = item({ state: "done", result: "이전 결과", rev: 2, confirmed: { at, rev: 2 } });
+    const confirmed = item({ state: "done", result: "이전 결과", rev: 2, reportedAt: at, confirmed: { at, rev: 2 } });
     expectInvalid(() => reportCardItem([confirmed], 1, { state: "doing" }, at), "사용자가 확인한 항목입니다. 고치려면 reopen_reason에 까닭을 적으세요");
     expectInvalid(() => reportCardItem([confirmed], 1, { state: "dropped", result: "취소", reopenReason: "요청 변경" }, at), "사용자가 확인한 항목은 뺄 수 없습니다");
     expect(reportCardItem([confirmed], 1, { state: "done", result: "고친 결과", reopenReason: "사용자 요청 반영" }, at)[0]).toMatchObject({
@@ -170,6 +170,42 @@ describe("reportCardItem", () => {
   it("clears open fixes after a done result and retains a reopen marker", () => {
     expect(reportCardItem([item({ state: "doing", fixOpen: 2 })], 1, { state: "done", result: "수정 완료" }, at)[0]).toMatchObject({ rev: 1, fixOpen: 0, reportedAt: at });
     expect(getCardItemDisplay(reportCardItem([item({ state: "doing", reopened: "사용자 요청" })], 1, { state: "done", result: "수정 완료" }, at)[0]!)).toBe("changed");
+  });
+
+  it("keeps the prior completion once when a done item reopens and closes again with the same evidence", () => {
+    const evidenceA = { type: "link" as const, url: "https://example.test/a", label: "첫 화면" };
+    const evidenceB = { type: "link" as const, url: "https://example.test/b", label: "중간 화면" };
+    const doneA = reportCardItem([item({ check: "eye" })], 1, {
+      state: "done", result: "첫 완료", evidence: [evidenceA],
+    }, at);
+    const reopened = reportCardItem(doneA, 1, { state: "doing", result: "다시 여는 중", evidence: [evidenceB] },
+      "2026-10-05T12:01:00.000Z");
+    const doingAgain = reportCardItem(reopened, 1, { state: "doing", result: "다시 여는 중", evidence: [evidenceB] },
+      "2026-10-05T12:02:00.000Z");
+    const doneB = reportCardItem(doingAgain, 1, { state: "done", result: "다시 완료", evidence: [evidenceB] },
+      "2026-10-05T12:03:00.000Z");
+
+    expect(doneB[0]!.rev).toBe(doneA[0]!.rev + 1);
+    expect(doneB[0]!.reportedAt).toBe("2026-10-05T12:03:00.000Z");
+    expect(doneB[0]!.revisions).toHaveLength(1);
+    expect(doneB[0]!.revisions?.[0]).toMatchObject({
+      rev: doneA[0]!.rev,
+      result: "첫 완료",
+      evidence: [evidenceA],
+      reportedAt: at,
+    });
+  });
+
+  it("rejects a reopened eye item that finishes with the same evidence as the prior completion", () => {
+    const evidenceA = { type: "link" as const, url: "https://example.test/a", label: "첫 화면" };
+    const doneA = reportCardItem([item({ check: "eye" })], 1, {
+      state: "done", result: "첫 완료", evidence: [evidenceA],
+    }, at);
+    const reopened = reportCardItem(doneA, 1, { state: "doing" }, "2026-10-05T12:01:00.000Z");
+    expectInvalid(
+      () => reportCardItem(reopened, 1, { state: "done", result: "다시 완료" }, "2026-10-05T12:02:00.000Z"),
+      "이 항목의 증거가 직전 보고와 같습니다. 이번 수정 결과를 보여 주는 새 캡처나 링크를 evidence에 붙여 다시 보고하세요. 화면이나 산출물이 바뀌지 않아 새 증거가 필요 없으면 no_new_evidence_reason에 까닭을 한 줄로 적으세요.",
+    );
   });
 });
 
