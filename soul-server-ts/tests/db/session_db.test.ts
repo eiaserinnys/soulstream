@@ -59,18 +59,31 @@ function createFolderHostedDb(sql: SqlClient): SessionDB {
 }
 
 describe("SessionDB folder ops (B-5)", () => {
-  it("assignSessionToFolder → session_assign_folder(sessionId, folderId)", async () => {
-    const { sql, calls } = createMockSql();
-    await createFolderHostedDb(sql).assignSessionToFolder("sess-1", "folder-42");
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.values).toEqual(["sess-1", "folder-42"]);
-    expect(calls[0]!.fragments.join("|")).toContain("session_assign_folder");
-  });
+  it.each(["folder-42", null])("passes destination %s to session_assign_folder", async (folderId) => {
+    const { sql, calls } = createMockSql((call) =>
+      call.fragments.join("").includes("FROM sessions")
+        ? [{ folder_id: folderId, display_name: "Test session" }]
+        : [],
+    );
 
-  it("assignSessionToFolder(folderId=null) → stored proc에 NULL 전달 (폴더 해제)", async () => {
-    const { sql, calls } = createMockSql();
-    await createFolderHostedDb(sql).assignSessionToFolder("sess-1", null);
-    expect(calls[0]!.values).toEqual(["sess-1", null]);
+    await createFolderHostedDb(sql).assignSessionToFolder("sess-1", folderId);
+
+    expect(calls.map(({ fragments, values, inTransaction }) => ({
+      query: fragments.join("?").trim(),
+      values,
+      inTransaction,
+    }))).toEqual([
+      {
+        query: expect.stringContaining("FROM sessions WHERE session_id = ? FOR NO KEY UPDATE"),
+        values: ["sess-1"],
+        inTransaction: true,
+      },
+      {
+        query: "SELECT session_assign_folder(?, ?)",
+        values: ["sess-1", folderId],
+        inTransaction: true,
+      },
+    ]);
   });
 
   it("getDefaultFolder(name) → folder_get_default 호출, 첫 행 반환 또는 null", async () => {
