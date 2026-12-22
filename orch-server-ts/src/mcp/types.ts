@@ -88,6 +88,7 @@ export interface McpHostOptions {
       repository: AgentProfileRepository;
       bundleRepository: ContextBundleRepository;
       modelCatalog?: ModelCatalogSource;
+      resolveActorIdForSession?: (sessionId: string) => Promise<string | undefined>;
     };
     cogito: CogitoRouteOptions;
     sessions: SessionCommandRouteOptions;

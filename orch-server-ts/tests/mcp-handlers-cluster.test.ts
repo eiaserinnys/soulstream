@@ -304,6 +304,24 @@ describe("create_remote_agent_session", () => {
 });
 
 describe("central agent profile tools", () => {
+  it("passes the verified calling session owner to central profile writes", async () => {
+    const f = fixture();
+    seedCentralProfile(f.central);
+    const resolveActor = vi.fn(async () => "owner-id");
+    f.options.cluster.centralAgentProfiles.resolveActorIdForSession = resolveActor;
+    const put = vi.spyOn(f.central.deps.repository, "put");
+    const remove = vi.spyOn(f.central.deps.repository, "delete");
+    expect(await f.call("update_central_agent_profile", {
+      agent_id: "agent-q", expected_version: 1, name: "Updated agent",
+    })).not.toMatchObject({ isError: true });
+    expect(await f.call("delete_central_agent_profile", {
+      agent_id: "agent-q", expected_version: 2,
+    })).not.toMatchObject({ isError: true });
+    expect(resolveActor.mock.calls).toEqual([["caller-sess-1"], ["caller-sess-1"]]);
+    expect(put).toHaveBeenCalledWith(expect.anything(), { userId: "owner-id", channel: "mcp" });
+    expect(remove).toHaveBeenCalledWith("agent-q", 2, { userId: "owner-id", channel: "mcp" });
+  });
+
   it("reads one central row, reports a missing row, and lists row summaries", async () => {
     const f = fixture();
     seedCentralProfile(f.central);
