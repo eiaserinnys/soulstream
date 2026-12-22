@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { recordChange } from "../audit/audit_writer.js";
+import { boardAuditActor } from "../audit/board_audit_actor.js";
+import type { PostgresQuerySql } from "../runtime/postgres_query_adapter.js";
 
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import { FolderContentSqlResolver } from "./folder_content_sql.js";
@@ -11,6 +14,16 @@ export interface MarkdownMutation {
   folderIds: readonly string[];
   boardItems?: readonly CatalogBoardItemRow[];
   deletedBoardItemIds?: readonly string[];
+}
+
+type DocumentActor = Parameters<typeof boardAuditActor>[1];
+
+async function auditDocument(tx: PostgresQuerySql, action: string, doc: MarkdownDbRow, actor: DocumentActor) {
+  await recordChange(tx, {
+    ...(await boardAuditActor(tx, actor)),
+    action, itemKind: "markdown_document", itemId: doc.id,
+    itemTitle: doc.title, itemCategory: doc.folder_id ?? undefined, itemVersion: Number(doc.version),
+  });
 }
 
 export class MarkdownDocumentService {
@@ -44,6 +57,10 @@ export class MarkdownDocumentService {
           VALUES (${'markdown:' + id}, ${input.folderId}, 'primary', 'markdown', ${id}, 0, 0,
             ${tx.json({ title: input.title, preview: preview(input.body), version: Number(doc.version) })}::jsonb, (SELECT created_by_user_id FROM markdown_documents WHERE id=${id}))
         `;
+        await auditDocument(tx, "document.create", doc, {
+          actorKind: input.actorSessionId ? "agent" : input.createdByUserId ? "user" : "system",
+          actorSessionId: input.actorSessionId ?? null, actorUserId: input.createdByUserId,
+        });
       }
       const items = await tx<readonly BoardItemDbRow[]>`
         SELECT * FROM board_items WHERE item_type = 'markdown' AND item_id = ${id}
@@ -63,7 +80,7 @@ export class MarkdownDocumentService {
     return { document: result.document, boardItem: result.boardItem };
   }
 
-  async update(id: string, fields: { expectedVersion: number; title?: string; body?: string }): Promise<MarkdownDocumentRow | null> {
+  async update(id: string, fields: { expectedVersion: number; title?: string; body?: string }, actor: DocumentActor = { actorSessionId: null }): Promise<MarkdownDocumentRow | null> {
     const sql = await this.resolver.resolveSql();
     const result = await sql.begin(async tx => {
       const rows = await tx<readonly MarkdownDbRow[]>`
@@ -81,6 +98,7 @@ export class MarkdownDocumentService {
         UPDATE board_items SET metadata = metadata || ${tx.json({ title: doc.title, preview: preview(doc.body), version: Number(doc.version) })}::jsonb,
           updated_at = NOW() WHERE item_type = 'markdown' AND item_id = ${id} RETURNING *
       `;
+      await auditDocument(tx, "document.update", doc, actor);
       return { document: toMarkdownDocumentRow(doc), boardItems: items.map(toCatalogBoardItemRow) };
     });
     if (!result) return null;
@@ -88,23 +106,24 @@ export class MarkdownDocumentService {
     return result.document;
   }
 
-  async delete(id: string): Promise<void> {
+  async delete(id: string, actor: DocumentActor = { actorSessionId: null }): Promise<void> {
     const sql = await this.resolver.resolveSql();
     const result = await sql.begin(async tx => {
       const docs = await tx<readonly MarkdownDbRow[]>`SELECT * FROM markdown_documents WHERE id = ${id} FOR UPDATE`;
       const items = await tx<readonly { id: string }[]>`DELETE FROM board_items WHERE item_type = 'markdown' AND item_id = ${id} RETURNING id`;
       await tx`DELETE FROM markdown_documents WHERE id = ${id}`;
+      if (docs[0]) await auditDocument(tx, "document.delete", docs[0], actor);
       return { document: docs[0], ids: items.map(item => item.id) };
     });
     if (result.document) await this.notify({ documentId: id, version: Number(result.document.version), folderIds: result.document.folder_id ? [result.document.folder_id] : [], deletedBoardItemIds: result.ids });
   }
 
-  async move(id: string, folderId: string): Promise<CatalogBoardItemRow> {
-    const [item] = await this.moveMany([id], folderId);
+  async move(id: string, folderId: string, actor?: DocumentActor): Promise<CatalogBoardItemRow> {
+    const [item] = await this.moveMany([id], folderId, actor);
     return item!;
   }
 
-  async moveMany(ids: readonly string[], folderId: string): Promise<CatalogBoardItemRow[]> {
+  async moveMany(ids: readonly string[], folderId: string, actor: DocumentActor = { actorSessionId: null }): Promise<CatalogBoardItemRow[]> {
     const sql = await this.resolver.resolveSql();
     const results = await sql.begin(async tx => {
       const moved: MarkdownMutation[] = [];
@@ -129,6 +148,7 @@ export class MarkdownDocumentService {
           `;
         }
         const source = docs[0].folder_id;
+        if (source !== folderId) await auditDocument(tx, "document.move", { ...docs[0], folder_id: folderId }, actor);
         moved.push({
           documentId: id,
           version: Number(docs[0].version),

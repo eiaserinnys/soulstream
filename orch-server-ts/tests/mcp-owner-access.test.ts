@@ -16,6 +16,27 @@ const options = {
   board: { host: { reads: { getMarkdownDocument: async () => ({ folderId: folder }) } } },
 } as unknown as McpHostOptions;
 
+it("audits one card search with its filter and returned IDs", async () => {
+  const recordSearch = vi.fn();
+  const host = {
+    ...options,
+    resolveOwnerAccess: async () => ({ restricted: false }),
+    audit: { recordSearch },
+    cards: {
+      provider: { listFolders: async () => [] },
+      cardServiceProvider: async () => ({
+        mcpRead: { searchCards: async () => ({ results: [{ id: doc }] }) },
+      }),
+    },
+  } as unknown as McpHostOptions;
+  const result = await executeMcpTool(host, "search_cards", { query: "audit" }, actor);
+  expect(result.isError).toBeFalsy();
+  await vi.waitFor(() => expect(recordSearch).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ action: "card.search", channel: "mcp", itemIds: [doc], reason: '{"query":"audit"}' }),
+    "owner@example.com",
+  ));
+});
+
 it("denies every central family before dispatch for an inaccessible folder", async () => {
   for (const [name, input] of [
     ["list_cards", { folder_id: folder }],

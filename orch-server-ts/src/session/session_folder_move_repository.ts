@@ -53,8 +53,8 @@ export class SessionFolderMoveRepository {
   }): Promise<SessionTreeMoveCommit> {
     const sql = await this.sqlResolver.resolveSql();
     return await sql.begin(async (transaction) => {
-      const sessions = await transaction<{folder_id:string|null}[]>`
-        SELECT folder_id FROM sessions WHERE session_id = ANY(${transaction.array(input.sessionIds)}::text[])
+      const sessions = await transaction<{session_id:string;folder_id:string|null;display_name:string|null}[]>`
+        SELECT session_id, folder_id, display_name FROM sessions WHERE session_id = ANY(${transaction.array(input.sessionIds)}::text[])
         ORDER BY session_id FOR NO KEY UPDATE
       `;
       const cards = await transaction<CardRow[]>`
@@ -73,6 +73,14 @@ export class SessionFolderMoveRepository {
       }
       for (const sessionId of input.sessionIds) {
         await transaction`SELECT session_assign_folder(${sessionId}, ${input.folderId})`;
+      }
+      for (const session of sessions) {
+        if (session.folder_id === input.folderId) continue;
+        await recordChange(transaction, {
+          channel: policy ? "web" : "system", action: "session.move",
+          userId: policy?.userId, itemKind: "session", itemId: session.session_id,
+          itemTitle: session.display_name ?? undefined, itemCategory: input.folderId ?? undefined,
+        });
       }
       const movedCards: MovedAssignedCard[] = [];
       for (const card of cards) {
@@ -94,3 +102,4 @@ export class SessionFolderMoveRepository {
   }
 
 }
+import { recordChange } from "../audit/audit_writer.js";

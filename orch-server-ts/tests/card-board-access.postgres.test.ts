@@ -5,10 +5,45 @@ import { CardMcpReadService } from "../src/cards/card_mcp_read.js";
 import { readBoardCards, readCardBoardSessions } from "../src/session/card_board_connections.js";
 import { PersistentReportService } from "../src/session/persistent_report_service.js";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
+import { createAuditWriter } from "../src/audit/audit_writer.js";
+import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 
 const human = {actorKind:"user" as const, actorSessionId:null};
 const worker = {actorKind:"agent" as const, actorSessionId:"worker"};
 const board = {actorKind:"agent" as const, actorSessionId:"board"};
+
+it("records card updates and moves atomically and folds repeated opens", async () => {
+  const db = await openIsolatedPostgres();
+  onTestFinished(() => db.cleanup());
+  const { sql } = db;
+  const adapted = createFolderContentSqlAdapter(sql as never);
+  const cards = new CardControlPlaneService(adapted, { appendEventTx: async () => { throw new Error("Human actions do not append session events"); } });
+  await sql`INSERT INTO folders(id,name) VALUES ('source','Source'),('target','Target')`;
+  const [user] = await sql`INSERT INTO users(email) VALUES ('audit@example.test') RETURNING id`;
+  const actor = { ...human, actorUserId: String(user!.id) };
+  const cardId = (await cards.createCard({ ...actor, folderId: "source", title: "Before", request: "" })).operation.target_id;
+  await cards.patchCard({ ...actor, cardId, title: "After" });
+  await cards.moveCard({ ...actor, cardId, folderId: "target" });
+  const entries = await sql`
+    SELECT action, item_title, item_category, user_id FROM audit_entries
+    WHERE item_id = ${cardId} AND action IN ('card.update', 'card.move') ORDER BY id
+  `;
+  expect([...entries]).toEqual([
+    { action: "card.update", item_title: "After", item_category: "source", user_id: user!.id },
+    { action: "card.move", item_title: "After", item_category: "target", user_id: user!.id },
+  ]);
+  await sql`ALTER TABLE audit_entries ADD CHECK (item_title IS DISTINCT FROM 'Rejected')`;
+  await expect(cards.patchCard({ ...actor, cardId, title: "Rejected" })).rejects.toThrow();
+  expect((await cards.getCard(cardId))?.card.title).toBe("After");
+  const writer = createAuditWriter(sql as unknown as LivePostgresSql, error => { throw error; });
+  for (let i = 0; i < 2; i++) {
+    const opened = await cards.getCard(cardId);
+    writer.recordItemRead({ action: "card.read", channel: "web", userId: actor.actorUserId, itemKind: "card", itemId: opened!.card.id });
+  }
+  await writer.close();
+  const reads = await sql`SELECT read_count FROM audit_entries WHERE item_id = ${cardId} AND entry_type = 'read'`;
+  expect(reads.map(row => row.read_count)).toEqual([2]);
+});
 
 it.each(["move","revoke","view","disable","edit","admin"])("board access after %s", async (change) => {
   const db = await openIsolatedPostgres();

@@ -1,11 +1,13 @@
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
-import { createAuditWriter, recordChange } from "./audit_writer.js";
+import { createAuditWriter, recordChange, type AuditEntry } from "./audit_writer.js";
+import { isUuid } from "../http/uuid.js";
 
 const adminNoticeCooldownMs = 10 * 60 * 1000;
 const attemptedIdentityMaxLength = 320;
 
 export function createAuthAudit(db: LiveDbSqlResolver, notifyAdmin?: () => Promise<void>) {
   let writer: Promise<ReturnType<typeof createAuditWriter>> | undefined;
+  const queued = new Set<Promise<void>>();
   let nextAdminNoticeAt = 0;
   async function failure(error: unknown): Promise<void> {
     console.error("Could not write authentication audit events", error);
@@ -18,7 +20,29 @@ export function createAuthAudit(db: LiveDbSqlResolver, notifyAdmin?: () => Promi
       console.error("Could not notify Admin of the audit write failure", noticeError);
     }
   }
+  function enqueue(type: "recordRefusal" | "recordItemRead" | "recordSearch", entry: AuditEntry, email?: string): void {
+    writer ??= db.resolveSql().then(sql => createAuditWriter(sql, failure)).catch(error => {
+      writer = undefined;
+      throw error;
+    });
+    const pending = writer.then(async buffer => {
+      if (entry.agentSessionId && !isUuid(entry.agentSessionId)) {
+        entry = { ...entry, agentSessionId: undefined };
+      }
+      if (email) {
+        const sql = await db.resolveSql();
+        const [user] = await sql`SELECT id FROM users WHERE email = ${email}`;
+        if (user) entry = { ...entry, userId: String(user.id) };
+      }
+      buffer[type](entry);
+    }).catch(failure);
+    queued.add(pending);
+    void pending.finally(() => queued.delete(pending));
+  }
   return {
+    recordRefusal: (entry: AuditEntry, email?: string) => enqueue("recordRefusal", entry, email),
+    recordRead: (entry: AuditEntry, email?: string) => enqueue("recordItemRead", entry, email),
+    recordSearch: (entry: AuditEntry, email?: string) => enqueue("recordSearch", entry, email),
     async success(action: string, email: string): Promise<void> {
       const sql = await db.resolveSql();
       if (!sql.begin) throw new Error("Database transactions are required");
@@ -36,15 +60,10 @@ export function createAuthAudit(db: LiveDbSqlResolver, notifyAdmin?: () => Promi
     refusal(action: string, attemptedIdentity?: string): void {
       const identity = attemptedIdentity === undefined ? undefined
         : Array.from(attemptedIdentity.replace(/[\0\uD800-\uDFFF]/gu, "")).slice(0, attemptedIdentityMaxLength).join("");
-      writer ??= db.resolveSql().then(sql => createAuditWriter(sql, failure)).catch(error => {
-        writer = undefined;
-        throw error;
-      });
-      void writer.then(buffer => buffer.recordRefusal({
-        action, channel: "web", attemptedIdentity: identity,
-      })).catch(failure);
+      enqueue("recordRefusal", { action, channel: "web", attemptedIdentity: identity });
     },
     async close(): Promise<void> {
+      await Promise.all(queued);
       const buffer = await writer?.catch(() => undefined);
       await buffer?.close();
     },

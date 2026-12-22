@@ -335,7 +335,11 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     registerCorsBoundary(app, options.corsAllowedOrigins);
   }
   if (options.productionAuth !== undefined) {
-    registerProductionAuthGuard(app, { ...options.productionAuth, externalMcpPath: options.externalIngress?.path });
+    registerProductionAuthGuard(app, {
+      ...options.productionAuth,
+      audit: options.authRoutes?.audit,
+      externalMcpPath: options.externalIngress?.path,
+    });
   }
 
   if (options.adminUsersRoutes) registerAdminSurfaces(app, options.adminUsersRoutes.provider, {
@@ -419,6 +423,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   }
   if (options.mcpHostRoutes) {
     const mcpOptions: McpHostOptions & DeliveryLookupHostOptions = { ...options.mcpHostRoutes,
+    audit: options.authRoutes?.audit,
     isAdminEmail: options.adminUsersRoutes?.provider?.isAdminEmail ?? options.mcpHostRoutes.isAdminEmail,
     ...(options.deliveryRoutes ? { deliveries: options.deliveryRoutes.lookup } : {}),
     ...(options.persistentDefaultsRoutes ? { persistentDefaults: options.persistentDefaultsRoutes } : {}),
@@ -538,6 +543,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   if (options.folderRoutes !== undefined) {
     registerFolderRoutes(app, {
       ...options.folderRoutes,
+      audit: options.authRoutes?.audit,
       environment: options.config.environment,
     });
   }

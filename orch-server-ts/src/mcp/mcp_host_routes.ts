@@ -13,6 +13,10 @@ const requestSchema = z.object({
   context: z.object({ principal: z.literal("internal"), caller_session_id: z.string().nullish(), node_id: z.string().min(1),
     execution: z.object({ registrationId: z.string().min(1), executionCommandId: z.string().min(1) }).strict().optional() }),
 });
+const workerAuditRefusal = z.object({
+  tool: z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/),
+  check: z.enum(["isolation_policy", "isolation_guard", "session_profile"]),
+}).strict();
 
 export function resolveMcpExecutionOptions(_app: FastifyInstance, options: McpHostOptions): McpHostOptions {
   return { ...options, app: _app };
@@ -34,8 +38,9 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
     const parsed = requestSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(422).send({ detail: { error: { code: "INVALID_MCP_REQUEST", message: parsed.error.message } } });
     const definition = findMcpTool(request.params.tool);
-    const worker = request.params.tool === "worker_scope";
-    const developmentScope = worker && options.environment === "development"
+    const auditRefusal = request.params.tool === "worker_audit_refusal";
+    const worker = request.params.tool === "worker_scope" || auditRefusal;
+    const developmentScope = !auditRefusal && worker && options.environment === "development"
       && authorization.developmentBypass === true
       && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(request.raw.socket.remoteAddress ?? "")
       && Object.keys(parsed.data.args).length === 1
@@ -59,11 +64,29 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
       if (developmentScope) return reply.send({ admin: true });
       const owner = await options.resolveSessionOwner?.(sessionId);
       if (!owner) return reply.code(403).send({ isError: true, detail: "Session owner required" });
+      if (auditRefusal) {
+        const refusal = workerAuditRefusal.safeParse(args);
+        if (!refusal.success) return reply.code(422).send({ detail: "Invalid audit refusal" });
+        options.audit?.recordRefusal?.({
+          action: `mcp.${refusal.data.tool}`,
+          channel: "worker",
+          agentSessionId: sessionId,
+          agentProfileId: session.agent_id ?? undefined,
+          reason: refusal.data.check,
+          requestId: request.id,
+        }, owner.ownerEmail);
+        return reply.code(204).send();
+      }
       if (worker) {
         try { return reply.send(await workerScope(options, owner.ownerEmail, sessionId, args, nodeId)); }
         catch (error) {
-          if (error instanceof SessionResourceAccessError && error.statusCode === 403)
+          if (error instanceof SessionResourceAccessError && error.statusCode === 403) {
+            options.audit?.recordRefusal?.({
+              action: "mcp.worker_scope", channel: "worker", agentSessionId: sessionId,
+              agentProfileId: session.agent_id ?? undefined, reason: error.code, requestId: request.id,
+            }, owner.ownerEmail);
             return reply.code(403).send({ detail: "Worker access denied" });
+          }
           throw error;
         }
       }

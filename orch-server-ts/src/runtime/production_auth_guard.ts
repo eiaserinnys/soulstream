@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { AuthRouteOptions } from "../auth/auth_routes.js";
 
 import type { AuthTokenResolver } from "../auth/auth_routes.js";
 import { extractBearerToken } from "../auth/service_bearer.js";
@@ -20,6 +21,7 @@ declare module "fastify" {
 
 export type ProductionAuthGuardOptions = {
   readonly resolveTokenAccess: AuthTokenResolver;
+  readonly audit?: AuthRouteOptions["audit"];
   readonly resolveOAuthAccess?: (request: FastifyRequest) => Promise<OAuthResourceAccess | null>;
   /** This dedicated route authenticates its own credential and Host. */
   readonly externalMcpPath?: string;
@@ -46,6 +48,16 @@ export function registerProductionAuthGuard(
   app.decorateRequest("nodeCredentialPrincipal", null);
   app.addHook("onRequest", async (request, reply) => {
     const routeUrl = request.routeOptions.url;
+    const recordRefusal = (reason: string, email?: string) => {
+      options.audit?.recordRefusal?.({
+        action: "http.authorize",
+        channel: request.nodeCredentialPrincipal ? "worker" : "web",
+        itemKind: "route",
+        itemId: routeUrl,
+        requestId: request.id,
+        reason,
+      }, email);
+    };
     if (options.externalMcpPath !== undefined && routeUrl === options.externalMcpPath) return;
     const requestPath = request.url.split("?", 1)[0] ?? "/";
     if (isExternalAccessRequestPath(requestPath)) {
@@ -78,6 +90,7 @@ export function registerProductionAuthGuard(
       nodePrincipal !== null &&
       !isNodeCredentialRouteAllowed(requestRouteIdentity(request))
     ) {
+      recordRefusal("node_credential_route_allowlist");
       request.log.warn({
         method: request.method,
         route: routeUrl,
@@ -100,6 +113,7 @@ export function registerProductionAuthGuard(
         ? { ok: false as const, statusCode: 403, detail: "OAuth token is not allowed for this resource" }
         : requireOAuthScope(oauthAccess, scope);
       if (!result.ok) {
+        recordRefusal("oauth_scope", oauthAccess.email);
         request.log.warn({ method: request.method, path: requestLogPath(request), statusCode: result.statusCode }, "HTTP authentication rejected");
         return reply.code(result.statusCode).send(requestPath.startsWith("/api/conversations/v1/")
           ? { error: { code: "forbidden", message: result.detail } }
@@ -109,6 +123,7 @@ export function registerProductionAuthGuard(
     }
 
     const statusCode = access.statusCode ?? 401;
+    if (statusCode === 401 || statusCode === 403) recordRefusal("resolve_token_access");
     request.log.warn({
       method: request.method,
       path: requestLogPath(request),

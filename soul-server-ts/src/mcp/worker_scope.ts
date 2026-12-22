@@ -4,7 +4,7 @@ import type {
 } from "../control_plane/session_data_host_client.js";
 import { getCurrentMcpPrincipal } from "./request_context.js";
 import { z } from "zod";
-import type { OrchProxyConfig } from "./runtime.js";
+import type { McpRuntime, OrchProxyConfig } from "./runtime.js";
 import {
   fetchOrchResponse,
   ORCH_HOST_REQUEST_TIMEOUT_MS,
@@ -131,4 +131,20 @@ export async function authorizeLocalTool(
     if (error instanceof PersistenceHostRequestError && error.status === 403) return null;
     throw error;
   }
+}
+
+export function reportWorkerRefusal(
+  runtime: McpRuntime,
+  sessionId: string,
+  tool: string,
+  check: "isolation_policy" | "isolation_guard" | "session_profile",
+): void {
+  if (!runtime.orch) return;
+  void fetchOrchResponse(runtime.orch, "POST", "/api/mcp/host/worker_audit_refusal", {
+    context: { principal: "internal", node_id: runtime.nodeId, caller_session_id: sessionId },
+    args: { tool, check },
+  }, { timeoutMs: ORCH_HOST_REQUEST_TIMEOUT_MS, fetchImpl: fetch }).then(async response => {
+    await response.body?.cancel();
+    if (!response.ok) throw new Error(`Audit refusal returned HTTP ${response.status}`);
+  }).catch(error => runtime.logger.warn({ err: error, sessionId, tool, check }, "Could not report MCP refusal"));
 }

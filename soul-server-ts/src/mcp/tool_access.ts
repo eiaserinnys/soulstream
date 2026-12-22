@@ -1,4 +1,4 @@
-import { authorizeLocalTool } from "./worker_scope.js";
+import { authorizeLocalTool, reportWorkerRefusal } from "./worker_scope.js";
 import { withVisibleWorktrees } from "./request_context.js";
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { callWithReferenceTranslation, type CallToolResult, errorResult } from "@soulstream/mcp-contract";
@@ -151,6 +151,7 @@ function restrictedToolHandler(
         principal: access.principal,
       });
       if (!decision.ok) {
+        reportWorkerRefusal(runtime, access.principal.sessionId, name, "isolation_guard");
         return errorResult(decision.message, { code: "MCP_POLICY_DENIED" });
       }
       Object.assign(normalized, decision.args);
@@ -188,6 +189,7 @@ function profileCallHandler(
       return await handler(args, extra);
     }
     if (disallowedSoulstreamTools(lookup.profile).has(toolName)) {
+      reportWorkerRefusal(runtime, guard.sessionId, toolName, "session_profile");
       return errorResult(`Tool ${toolName} disabled`);
     }
     return await handler(args, extra);

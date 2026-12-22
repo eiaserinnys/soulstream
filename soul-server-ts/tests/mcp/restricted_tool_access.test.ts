@@ -53,6 +53,7 @@ interface Harness {
   baseUrl: string;
   db: SessionDB;
   worktreeList: ReturnType<typeof vi.fn>;
+  auditRefusals: unknown[];
 }
 
 function makeRuntime(): { runtime: McpRuntime; db: SessionDB; worktreeList: ReturnType<typeof vi.fn> } {
@@ -100,9 +101,14 @@ async function startServer(
     if (context.caller_session_id !== SESSION_A || args.caller_session_id !== SESSION_A) return reply.code(403).send();
     return { admin: true };
   });
+  const auditRefusals: unknown[] = [];
+  server.post("/api/mcp/host/worker_audit_refusal", async (req, reply) => {
+    auditRefusals.push(req.body);
+    return reply.code(204).send();
+  });
   const baseUrl = await server.listen({ host: "127.0.0.1", port: 0 });
   runtime.orch = { baseUrl, headers: {} };
-  return { server, baseUrl, db, worktreeList };
+  return { server, baseUrl, db, worktreeList, auditRefusals };
 }
 
 async function initialize(baseUrl: string, authorization: string): Promise<string> {
@@ -243,6 +249,10 @@ describe("restricted MCP tool surface", () => {
     expect(payload.result?.isError).toBe(true);
     expect(payload.result?.content?.[0]?.text).toBe("MCP_POLICY_DENIED: message-recipient");
     expect(getSession).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(harness.auditRefusals).toContainEqual({
+      context: { principal: "internal", node_id: "test-node", caller_session_id: SESSION_A },
+      args: { tool: "send_message_to_session", check: "isolation_guard" },
+    }));
   });
 
   it("forces caller_session_id to the authenticated restricted session", async () => {

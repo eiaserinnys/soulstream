@@ -13,6 +13,7 @@ import type {
 import { dashboardFolderActor } from "../folders/folder_workspace_routes.js";
 import { CardOperationError, type CardOperation } from "./card_operations.js";
 import { verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
+import type { AuditEntry } from "../audit/audit_writer.js";
 
 const mutations:readonly ["POST" | "PATCH" | "PUT",string,CardOperation][]=[
   ["POST","/api/cards","create_card"],["PATCH","/api/cards/:id","update_card"],
@@ -33,6 +34,12 @@ export const cardRouteAuthRequirements:Record<string,boolean>=Object.fromEntries
   ["GET /api/cards/:id/now-history",true],["GET /api/cards/:id/messages",true],["POST /api/cards/:id/messages",true],["GET /api/cards/:id/progress",true],
 ]);
 export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOptions) {
+  function auditRead(request: FastifyRequest, type: "recordRead" | "recordSearch" | "recordRefusal", entry: Omit<AuditEntry, "channel">) {
+    if (!options.audit?.[type]) return;
+    void Promise.resolve().then(() => options.resolveDashboardUserId?.(request)).then(identity => {
+      options.audit?.[type]?.({ ...entry, channel: "web", requestId: request.id }, identity ?? undefined);
+    }).catch(error => request.log.error({ err: error }, "Card audit actor lookup failed"));
+  }
   const mutation=z.object({expectedVersion:z.number().int().positive(),idempotencyKey:z.string().min(1)}).strict();
   const confirmBody=z.object({confirmed:z.boolean(),idempotencyKey:z.string().min(1).optional()}).strict();
   const confirmItemId=z.string().regex(/^[1-9][0-9]*$/).transform(Number).refine(Number.isSafeInteger);
@@ -70,6 +77,10 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
     try {
       const body = await listCardRouteBody(options, request.query, () => options.accessProvider.resolveAccess(request));
       await options.assigneeAgentEnricher?.enrichCards(body.cards);
+      auditRead(request, "recordSearch", {
+        action: "card.list", itemKind: "card", itemIds: body.cards.map(card => String(card.id)),
+        reason: JSON.stringify(request.query),
+      });
       return body;
     }
     catch (error) { const failure = cardRouteErrorResponse(error); return reply.code(failure.status).send(failure.body); }
@@ -79,6 +90,11 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
       try {
         const body = await readCardRouteBody(options, request.params.id, () => options.accessProvider.resolveAccess(request), reports, request.headers["x-soulstream-agent-session-id"]?await authenticatedCardActor(request,options):{actorKind:"user",actorSessionId:null});
         if (!reports) await options.assigneeAgentEnricher?.enrichDetail(body as Record<string, unknown>);
+        const card = ("card" in body ? body.card : undefined) as { title?: string; folderId?: string } | undefined;
+        auditRead(request, "recordRead", {
+          action: reports ? "card.reports.read" : "card.read", itemKind: "card", itemId: request.params.id,
+          itemTitle: card?.title, itemCategory: card?.folderId,
+        });
         return body;
       }
       catch (error) { const failure = cardRouteErrorResponse(error); return reply.code(failure.status).send(failure.body); }
