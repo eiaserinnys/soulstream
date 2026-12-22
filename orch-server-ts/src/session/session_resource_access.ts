@@ -41,10 +41,12 @@ export type SessionResourceAccessRepository = {
 export type SessionResourceAccessInput = {
   readonly request: FastifyRequest | ServiceCaller;
   readonly accessEmail?: string | null;
+  readonly verifiedAccess?: BoardAccess;
 };
 
 export type SessionResourceSessionAccessInput = SessionResourceAccessInput & {
   readonly sessionId: string;
+  readonly action?: "view" | "edit";
 };
 
 export type SessionResourceFolderAccessInput = SessionResourceAccessInput & {
@@ -98,14 +100,14 @@ export function createSessionResourceAccessProvider(
   return {
     async resolveAccess(input) {
       return normalizeBoardAccess(
-        await options.accessProvider.resolveAccess(input.request, {
+        input.verifiedAccess ?? await options.accessProvider.resolveAccess(input.request, {
           accessEmail: input.accessEmail,
         }),
       );
     },
     async requireSessionAccess(input) {
       const access = normalizeBoardAccess(
-        await options.accessProvider.resolveAccess(input.request, {
+        input.verifiedAccess ?? await options.accessProvider.resolveAccess(input.request, {
           accessEmail: input.accessEmail,
         }),
       );
@@ -128,12 +130,12 @@ export function createSessionResourceAccessProvider(
       const own=policy && policy.userId===session.creator;
       if (policy && write && !own && /\/(messages?|respond|intervene|tool-approvals|realtime)(\/|$)/.test(route))
         throw new SessionResourceAccessError("SESSION_ACCESS_DENIED","Only the session owner may submit a turn",403);
-      requireAllowedFolder(access,folders,session.folderId,!write || route.endsWith("/read-position") ? "view"
-        : req.method==="DELETE" || move ? "manage" : own ? "use":"edit");
+      requireAllowedFolder(access,folders,session.folderId,input.action ?? (!write || route.endsWith("/read-position") ? "view"
+        : req.method==="DELETE" || move ? "manage" : own ? "use":"edit"));
     },
     async requireFolderAccess(input) {
       const access = normalizeBoardAccess(
-        await options.accessProvider.resolveAccess(input.request, {
+        input.verifiedAccess ?? await options.accessProvider.resolveAccess(input.request, {
           accessEmail: input.accessEmail,
         }),
       );

@@ -65,10 +65,10 @@ function setup(modelCatalog: { snapshot: () => typeof CATALOG } = catalog) {
     }),
     access: {
       resolveAccess: async () => ({ restricted: false, allowedFolderIds: [] }) as never,
-      requireSessionAccess: async (input: { request: unknown; sessionId: string; accessEmail?: string | null }) => {
+      requireSessionAccess: async (input: { request: unknown; sessionId: string; verifiedAccess?: { restricted: boolean; allowedFolderIds?: readonly string[] } }) => {
         accessCalls.push(input);
-        const accessInput = input as { request: unknown; accessEmail?: string | null };
-        if (accessInput.request === SERVICE_CALLER && accessInput.accessEmail !== "owner@example.com") {
+        const accessInput = input as { request: unknown; verifiedAccess?: { restricted: boolean; allowedFolderIds?: readonly string[] } };
+        if (accessInput.request === SERVICE_CALLER && accessInput.verifiedAccess?.allowedFolderIds?.includes("folder-1") !== true) {
           throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Folder access denied", 403);
         }
       },
@@ -127,7 +127,7 @@ function setup(modelCatalog: { snapshot: () => typeof CATALOG } = catalog) {
     profiles: { listAgentProfiles: async (nodeId: string) => nodesWithoutProfile.has(nodeId) ? {} : { "agent-1": { name: "Agent One" } } },
   } as never);
   const resolveSessionOwner = vi.fn(async (id: string) => id === "caller-session"
-    ? { ownerEmail: callerEmail, callerInfo: { email: callerEmail } }
+    ? { ownerEmail: callerEmail, callerInfo: { email: callerEmail }, access: callerEmail === "owner@example.com" ? { restricted: true, allowedFolderIds: ["folder-1"] } : { restricted: true, allowedFolderIds: [] } }
     : null);
   const options = { persistentSessionSettings: service, resolveSessionOwner } as unknown as McpHostOptions;
   const call = (args: Record<string, unknown>, callerSessionId: string | null = "caller-session") =>
@@ -346,7 +346,8 @@ describe("update_persistent_session_settings MCP tool", () => {
     expect(h.accessCalls.at(-1)).toMatchObject({
       request: SERVICE_CALLER,
       sessionId: "mcp-session",
-      accessEmail: "owner@example.com",
+      action: "edit",
+      verifiedAccess: { restricted: true, allowedFolderIds: ["folder-1"] },
     });
     expect(h.resolveSessionOwner).toHaveBeenCalledWith("caller-session");
   });

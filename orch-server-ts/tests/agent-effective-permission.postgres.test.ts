@@ -30,7 +30,8 @@ it("intersects live profile, owner and invoker permissions", async () => {
     await sql`INSERT INTO sessions (session_id, agent_id, created_by_user_id, caller_session_id)
       VALUES ('admin', 'agent', ${admin!.id}, NULL), ('member', 'agent', ${member!.id}, NULL),
         ('child', 'agent', ${admin!.id}, 'member'), ('timer', 'agent', ${admin!.id}, NULL),
-        ('card-session', 'agent', ${admin!.id}, NULL), ('cycle', 'agent', ${admin!.id}, 'cycle')`;
+        ('card-session', 'agent', ${admin!.id}, NULL), ('cycle', 'agent', ${admin!.id}, 'cycle'),
+        ('queued-session', 'agent', ${admin!.id}, NULL), ('legacy-session', 'agent', ${admin!.id}, NULL)`;
     await sql`INSERT INTO sessions (session_id, created_by_user_id, agent_owner_user_id, metadata)
       VALUES ('pas', ${admin!.id}, ${member!.id}, '[{"type":"persistent_session","value":{"enabled":true}}]')`;
     await sql`INSERT INTO recurring_jobs
@@ -42,13 +43,23 @@ it("intersects live profile, owner and invoker permissions", async () => {
       (run_id, job_id, trigger, scheduled_for, session_id, job_snapshot, state)
       VALUES ('run', 'job', 'scheduled', now(), 'timer', '{}', 'running')`;
     await sql`INSERT INTO cards (id, title, folder_id, position_key)
-      VALUES ('card', 'Card', 'A', 'a')`;
+      VALUES ('card', 'Card', 'A', 'a'), ('queued-card', 'Queued card', 'A', 'b')`;
+    await sql`UPDATE sessions SET card_id = 'queued-card' WHERE session_id = 'queued-session'`;
+    await sql`INSERT INTO folder_operations
+      (id, folder_id, target_kind, target_id, operation_type, actor_kind, actor_user_id, actor_session_id, payload_json, created_at)
+      VALUES ('queue-create', 'A', 'card', 'queued-card', 'create_card', 'user', 'member@example.test', NULL,
+        '{"queue":true}', now() - interval '1 minute'),
+        ('queue-dispatch', 'A', 'card', 'queued-card', 'dispatch_card', 'system', NULL, NULL,
+        '{"session_id":"queued-session"}', now()),
+        ('legacy-execute', 'A', 'card', 'card', 'execute_card', 'agent', NULL, 'member',
+        '{"request_id":"legacy-execution","session_id":"legacy-session"}', now())`;
     await sql`INSERT INTO card_execution_requests
-      (id, idempotency_key, keys, card_id, session_id, mode, target, previous_status, actor_user_id)
-      VALUES ('execution', 'execute-card', '{}', 'card', 'card-session', 'create', '{}', 'todo', ${member!.id})`;
+      (id, idempotency_key, keys, card_id, session_id, mode, target, previous_status, actor_user_id, state)
+      VALUES ('execution', 'execute-card', '{}', 'card', 'card-session', 'create', '{}', 'todo', 'member@example.test', 'succeeded'),
+        ('legacy-execution', 'execute-legacy-card', '{}', 'card', 'legacy-session', 'create', '{}', 'todo', NULL, 'succeeded')`;
     const resolve = (id: string) => resolveAgentEffectivePermission(sql, id);
     expect((await resolve("admin")).access.restricted).toBe(false);
-    for (const id of ["member", "child", "timer", "pas", "card-session"]) {
+    for (const id of ["member", "child", "timer", "pas", "card-session", "queued-session", "legacy-session"]) {
       const permission = await resolve(id);
       expect(permission.access.restricted, id).toBe(true);
       expect(permission.explain("A").level, id).toBe("use");
@@ -56,6 +67,11 @@ it("intersects live profile, owner and invoker permissions", async () => {
     }
     expect((await resolve("timer")).explain("A").decidingTerm).toBe("timer");
     expect((await resolve("card-session")).explain("A").decidingTerm).toBe("card");
+    for (const id of ["card-session", "queued-session", "legacy-session"]) {
+      const permission = await resolve(id);
+      expect(permission.access.policy?.userId).toBe(member!.id);
+      expect(permission.invokerChain.at(-1)?.userId).toBe(member!.id);
+    }
     await sql`INSERT INTO card_execution_requests
       (id, idempotency_key, keys, card_id, session_id, mode, target, previous_status, actor_user_id, state)
       VALUES ('resume', 'resume-card', '{}', 'card', 'card-session', 'resume', '{}', 'on_hold', NULL, 'succeeded'),

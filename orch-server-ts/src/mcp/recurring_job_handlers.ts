@@ -20,6 +20,7 @@ const invoke = (operation: string, body: (args: Args) => Args): Handler => async
     if (!id) return errorResult("A trusted Soulstream caller session is required for recurring-job tools.");
     const owner = options.resolveSessionOwner ? await options.resolveSessionOwner(id) : null;
     if (!owner) return errorResult("Verified session owner required");
+    if (owner.access?.restricted !== false) return errorResult("Unrestricted session access required");
     actor = { ownerEmail: owner.ownerEmail, actorId: id, callerInfo: withVerifiedSessionOwner(context.callerInfo, owner)!, source: "agent" as const };
   }
   const response = await executeRecurringJobHostOperation(options.recurringJobs.service, operation, {

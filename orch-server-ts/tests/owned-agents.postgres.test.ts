@@ -125,7 +125,10 @@ describe("central owned agents through REST and real MCP HTTP", () => {
       findUserByEmail: users, findExternalAgent: service.findAgent });
     const ownService = new OwnedAgentService(repository, users, "internal-bootstrap");
     const list = vi.fn(async () => []);
-    const options = { ownedAgents: ownService, resolveSessionOwner: resolve, authBearerToken: "internal",
+    const options = { ownedAgents: ownService, resolveSessionOwner: async (id: string) => {
+      const session = await resolve(id);
+      return session && { ...session, access: { restricted: false, allowedFolderIds: [] } };
+    }, authBearerToken: "internal",
       cluster: { readSession: async (id: string) => id === "child" ? { node_id: "node", agent_id: "worker" } : null },
       recurringJobs: { service: { list } } } as unknown as McpHostOptions;
     const app = Fastify(); registerMcpHostRoutes(app, options);

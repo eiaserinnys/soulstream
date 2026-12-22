@@ -35,12 +35,16 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
   async function userTerm(kind: Term["kind"], id: string | null): Promise<Term> {
     if (!id) return { kind, principalId: id, admin: false };
     const [user] = await sql<{id: string; email: string; is_admin: boolean}[]>`
-      SELECT id, email, is_admin FROM users WHERE id::text = ${id} AND NOT disabled`;
+      SELECT id, email, is_admin FROM users WHERE NOT disabled AND (
+        id::text = ${id} OR email = ${id} OR id IN (
+          SELECT user_id FROM user_email_aliases WHERE email = ${id}
+        )
+      ) ORDER BY (id::text = ${id}) DESC LIMIT 1`;
     if (!user) return { kind, principalId: id, admin: false };
     if (kind === "owner" && visited.size === 1) ownerEmail = user.email;
     return {
-      kind, principalId: id, admin: user.is_admin,
-      policy: evaluateFolders(id, folders, await readFolderGrants(sql, id)),
+      kind, principalId: user.id, admin: user.is_admin,
+      policy: evaluateFolders(user.id, folders, await readFolderGrants(sql, user.id)),
     };
   }
 
@@ -68,7 +72,8 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
     const [row] = await sql<SessionTerms[]>`
       SELECT s.agent_id AS profile_id, p.principal_id, COALESCE(pas.enabled, false) AS personal,
         CASE WHEN pas.enabled THEN s.agent_owner_user_id ELSE p.owner_user_id END AS owner_id,
-        s.caller_session_id AS parent_id, s.created_by_user_id AS starter_id,
+        COALESCE(s.caller_session_id, legacy.actor_session_id) AS parent_id,
+        s.created_by_user_id AS starter_id,
         c.id AS card_request_id, c.actor_user_id AS card_user_id,
         q.actor_user_id AS queued_user_id, q.actor_session_id AS queued_session_id,
         j.job_id, j.owner_user_id AS job_user_id
@@ -82,19 +87,32 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
         ORDER BY position DESC LIMIT 1
       ) pas ON true
       LEFT JOIN LATERAL (
-        SELECT r.id, r.actor_user_id FROM card_execution_requests r
+        SELECT r.id, r.actor_user_id, r.idempotency_key, r.card_id FROM card_execution_requests r
         WHERE r.session_id = s.session_id AND r.state <> 'failed'
           AND (r.mode = 'create' OR (r.mode = 'resume' AND r.actor_user_id IS NOT NULL))
         ORDER BY r.created_at DESC, r.id DESC LIMIT 1
       ) c ON true
+      LEFT JOIN LATERAL (
+        SELECT op.actor_session_id FROM folder_operations op
+        WHERE op.target_kind = 'card' AND op.target_id = c.card_id
+          AND op.actor_kind = 'agent' AND op.actor_session_id IS NOT NULL
+          AND (
+            (op.operation_type = 'execute_card' AND op.payload_json->>'request_id' = c.id::text
+              AND op.payload_json->>'session_id' = s.session_id)
+            OR (op.operation_type = 'create_card' AND c.idempotency_key = 'dispatch-work-execution:' || op.id)
+            OR (op.operation_type = 'execute_card' AND c.idempotency_key = 'dispatch-work-replace:' || op.id)
+          )
+        ORDER BY op.created_at DESC, op.id DESC LIMIT 1
+      ) legacy ON s.caller_session_id IS NULL AND c.actor_user_id IS NULL
       LEFT JOIN LATERAL (
         SELECT prior.actor_user_id, prior.actor_session_id
         FROM folder_operations dispatch JOIN folder_operations prior ON prior.target_id = dispatch.target_id
         WHERE dispatch.target_kind = 'card' AND dispatch.target_id = s.card_id
           AND dispatch.operation_type = 'dispatch_card'
           AND dispatch.payload_json->>'session_id' = s.session_id
-          AND prior.target_kind = 'card' AND prior.operation_type = 'set_card_status'
-          AND prior.payload_json->>'status' = 'queued' AND prior.created_at <= dispatch.created_at
+          AND prior.target_kind = 'card' AND prior.created_at <= dispatch.created_at
+          AND ((prior.operation_type = 'set_card_status' AND prior.payload_json->>'status' = 'queued')
+            OR (prior.operation_type = 'create_card' AND prior.payload_json->>'queue' = 'true'))
           AND (prior.actor_user_id IS NOT NULL OR prior.actor_session_id IS NOT NULL)
         ORDER BY prior.created_at DESC, prior.id DESC LIMIT 1
       ) q ON c.id IS NULL
@@ -112,13 +130,14 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
     }
     const parentId = row.parent_id ?? row.queued_session_id;
     const cardUserId = row.card_user_id ?? row.queued_user_id;
-    const invoker = cardUserId ?? row.job_user_id ?? (parentId ? null : row.starter_id);
-    invokerChain.push({sessionId: id, ...(invoker && {userId: invoker})});
     const terms = [await userTerm("owner", row.owner_id)];
     if (!row.personal) terms.push(await profileTerm(row.principal_id));
-    if (cardUserId || (row.card_request_id && !parentId)) terms.push(await userTerm("card", cardUserId));
-    else if (row.job_id) terms.push(await userTerm("timer", row.job_user_id));
-    else if (!parentId) terms.push(await userTerm("starter", row.starter_id));
+    const invoker = cardUserId || (row.card_request_id && !parentId)
+      ? await userTerm("card", cardUserId)
+      : row.job_id ? await userTerm("timer", row.job_user_id)
+        : parentId ? null : await userTerm("starter", row.starter_id);
+    invokerChain.push({sessionId: id, ...(invoker?.policy && invoker.principalId ? {userId: invoker.principalId} : {})});
+    if (invoker) terms.push(invoker);
     if (parentId) terms.push(...await collect(parentId));
     return terms;
   }
@@ -151,7 +170,7 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
     restricted: !admin,
     allowedFolderIds: admin ? [] : visible,
     policy: {
-      userId: agentOwnerUserId ?? "",
+      userId: invokerChain.find(entry => entry.userId)?.userId ?? "",
       visible,
       explain,
       allows: (id, action) => levels.indexOf(explain(id).level) >= levels.indexOf(action),

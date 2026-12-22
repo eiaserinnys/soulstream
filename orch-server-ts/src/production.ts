@@ -1342,7 +1342,9 @@ export async function createLiveProductionApplication(
         const session = await (await persistenceRepositoryProvider()).sessionReads.getSession(id);
         if (!session || session.node_id !== node) return null;
         const owner = await resolveSessionOwner(id);
-        return owner && {actorId:id, ownerEmail:owner.ownerEmail, callerInfo:owner.callerInfo, source:"agent"};
+        return owner?.access?.restricted === false
+          ? {actorId:id, ownerEmail:owner.ownerEmail, callerInfo:owner.callerInfo, source:"agent"}
+          : null;
       },
     },
     skillGuidesRoutes: {
@@ -2061,6 +2063,16 @@ export function buildProductionRouteOptions({
     modelCatalog: providers.modelCatalog,
     defaultExecutionNodeId,
     connectedNodeIds: () => runtime.registry.listConnectedNodes().map(node => node.nodeId),
+    ...(conversationSql === undefined ? {} : {
+      initializeOwner: async (sessionId: string, email: string) => {
+        const [session] = await conversationSql`
+          UPDATE sessions AS s SET agent_owner_user_id = COALESCE(s.agent_owner_user_id, u.id)
+          FROM users AS u WHERE s.session_id = ${sessionId} AND u.email = ${email} AND NOT u.disabled
+          RETURNING s.session_id
+        `;
+        if (!session) throw new Error("Persistent session owner could not be recorded");
+      },
+    }),
     ...(defaultPasAgentId === undefined ? {} : { defaultPasAgentId }),
     ...(persistentSessionBootstrap === undefined ? {} : { bootstrapEnabled: persistentSessionBootstrap }),
     ...(providers.runtime.sessionCommandRoutes.installLanguage === undefined

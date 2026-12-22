@@ -31,6 +31,7 @@ function buildApp(options: {
   /** Nodes connected to the orchestrator; defaults to the configured node only. */
   connectedNodes?: readonly string[];
   bootstrapEnabled?: boolean;
+  initializeOwner?: (sessionId: string, email: string) => Promise<void>;
 } = {}): {
   app: FastifyInstance;
   createBodies: Json[];
@@ -44,6 +45,8 @@ function buildApp(options: {
   const rows = new Map<string, Json>();
   let created = 0;
   const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>CONFIGURED_DEFAULT_NODE,
+    resolveCallerId: () => "signed-in@example.test",
+    initializeOwner: options.initializeOwner,
     connectedNodeIds: () => options.connectedNodes ?? [CONFIGURED_DEFAULT_NODE],
     reads: async () => ({
       getSession: async (sessionId: string) => rows.get(sessionId) ?? null,
@@ -149,6 +152,32 @@ function createBody(extra: Json = {}): Json {
 }
 
 describe("PAS create defaults from the catalog", () => {
+  it("records ownership before enabling a new or converted PAS", async () => {
+    const assignments: Array<{ sessionId: string; email: string }> = [];
+    const { app, sentSettings } = buildApp({
+      initializeOwner: async (sessionId, email) => {
+        expect(sentSettings).toHaveLength(assignments.length);
+        assignments.push({ sessionId, email });
+      },
+    });
+    try {
+      const created = await app.inject({ method: "POST", url: "/api/persistent-sessions", payload: createBody() });
+      expect(created.statusCode, created.body).toBe(201);
+      // The fake worker leaves the stored metadata untouched, so this row is still ordinary.
+      const converted = await app.inject({
+        method: "PUT", url: "/api/persistent-sessions/pas-create-1", payload: { enabled: true },
+      });
+      expect(converted.statusCode, converted.body).toBe(200);
+      expect(assignments).toEqual([
+        { sessionId: "pas-create-1", email: "signed-in@example.test" },
+        { sessionId: "pas-create-1", email: "signed-in@example.test" },
+      ]);
+      expect(sentSettings).toHaveLength(2);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("uses the configured agent when its profile is on the default node", async () => {
     const { app, service } = buildApp();
     expect(await service.createDefaults()).toMatchObject({

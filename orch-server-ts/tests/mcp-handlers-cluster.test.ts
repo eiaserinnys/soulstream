@@ -425,7 +425,7 @@ it("uses the verified normal caller-session actor for query, creation, and updat
   const create = vi.fn(async () => ({ jobId: "job-1" }));
   const update = vi.fn(async () => ({ jobId: "job-1", version: 2 }));
   f.options.recurringJobs = { service: { list, create, update } } as never;
-  f.options.resolveSessionOwner = vi.fn(async () => ({ ownerEmail: "owner@example.com", callerInfo }));
+  f.options.resolveSessionOwner = vi.fn(async () => ({ ownerEmail: "owner@example.com", callerInfo, access: { restricted: false, allowedFolderIds: [] } }));
   const c = { ...context, callerSessionId: "caller-session", callerInfo: { email: "unverified@example.com" } };
   expect((await f.call("list_recurring_jobs", {}, c)).isError).not.toBe(true);
   expect(await f.call("create_recurring_job", createInput, c)).toMatchObject({ structuredContent: { job: { job_id: "job-1" } } });
@@ -435,6 +435,15 @@ it("uses the verified normal caller-session actor for query, creation, and updat
   expect(create).toHaveBeenCalledWith(actor, expect.objectContaining({ name: "music recommendation", idempotencyKey: "recurring:create:1", enabled: false }));
   expect(update).toHaveBeenCalledWith(actor, "job-1", { expectedVersion: 1, enabled: true });
   expect(f.options.resolveSessionOwner).toHaveBeenCalledWith("caller-session");
+
+  f.options.resolveSessionOwner = vi.fn(async () => ({
+    ownerEmail: "owner@example.com", callerInfo, access: { restricted: true, allowedFolderIds: ["folder-a"] },
+  }));
+  for (const [name, args] of [["list_recurring_jobs", {}], ["create_recurring_job", createInput]] as const) {
+    expect(await f.call(name, args, c)).toMatchObject({ isError: true });
+  }
+  expect(list).toHaveBeenCalledTimes(1);
+  expect(create).toHaveBeenCalledTimes(1);
 });
 
 describe("event ingress observability tools", () => {
