@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 export type MoveSource = { kind: "card" | "session" | "board_item" | "folder" | "document"; id: string };
 export type MoveAccessLoss = { userId: string; name: string; level: string };
 
-export async function previewMove(source: MoveSource, folderId: string): Promise<MoveAccessLoss[]> {
+export async function previewMove(source: MoveSource, folderId: string | null): Promise<MoveAccessLoss[]> {
   const response = await fetch("/api/access/move-preview", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

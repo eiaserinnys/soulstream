@@ -302,3 +302,49 @@ test("card move shows access loss before saving", async ({ page }, testInfo) => 
   writeFileSync(testInfo.outputPath("operations.md"),
     "# Move warning\n\nVerified pending save, failed preview, Escape and focus return, warning before any write, Tab order, cancellation without a write, narrow resize with a long account name, and explicit confirmation.\n");
 });
+
+test("sidebar folder drop warns before reparenting", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await installV3VisualQaRoutes(page, { unifiedFolderView: true });
+  const previews: unknown[] = [];
+  await page.route("**/api/access/move-preview", route => {
+    previews.push(route.request().postDataJSON());
+    return route.fulfill({ json: { people: [{ userId: "teammate", name: "Jamie", level: "view" }] } });
+  });
+  const reorders: unknown[] = [];
+  await page.route("**/api/folders/reorder", route => {
+    reorders.push(route.request().postDataJSON());
+    return route.fulfill({ json: { success: true } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "가상 프로젝트 펼치기", exact: true }).click();
+  const handle = page.getByTestId("v3-project-row-rb-alpha").getByRole("button", { name: "카드 밀도와 계층 최종 QA 이동", exact: true });
+  const target = page.getByTestId("v3-project-root-drop");
+  const drop = async () => {
+    await handle.hover();
+    const from = (await handle.boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2);
+    await expect(target).toHaveClass(/is-visible/);
+    const to = (await target.boundingBox())!;
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+    await expect(target).toHaveClass(/is-drop-target/);
+    await page.mouse.up();
+  };
+
+  const dialog = page.getByRole("alertdialog");
+  await drop();
+  await expect(dialog.getByText("Jamie (view)")).toBeVisible();
+  expect(previews).toEqual([{ kind: "folder", ids: ["rb-alpha"], folderId: null }]);
+  expect(reorders).toHaveLength(0);
+  await page.screenshot({ path: testInfo.outputPath("sidebar-move-warning.png"), animations: "disabled" });
+  await dialog.getByRole("button", { name: "취소", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(reorders).toHaveLength(0);
+  await drop();
+  await dialog.getByRole("button", { name: "그래도 이동", exact: true }).click();
+  await expect.poll(() => reorders).toEqual([expect.arrayContaining([
+    expect.objectContaining({ id: "rb-alpha", parentFolderId: null, confirmAccessLoss: true }),
+  ])]);
+});

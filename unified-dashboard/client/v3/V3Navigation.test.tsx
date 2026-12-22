@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CatalogFolder } from "@seosoyoung/soul-ui";
+import type { CatalogFolder, CatalogFolderReorderItem } from "@seosoyoung/soul-ui";
 
 import { V3Navigation } from "./V3Navigation";
 import { createDomView } from "../tests/dom_test_helpers";
@@ -20,6 +20,19 @@ vi.mock("./V3ContextMenu", () => ({
     ? <div data-testid="v3-context-menu">{actions.map((action) => <span key={action.label}>{action.label}</span>)}</div>
     : null,
 }));
+
+const sidebarDrop = vi.hoisted(() => ({ items: [
+  { id: "sibling", parentFolderId: "source", sortOrder: 0 },
+  { id: "moved", parentFolderId: "target", sortOrder: 1 },
+], run: undefined as undefined | ((items: CatalogFolderReorderItem[]) => Promise<void>) }));
+
+vi.mock("./ProjectNavigationTree", async importOriginal => {
+  const original = await importOriginal<typeof import("./ProjectNavigationTree")>();
+  return { ProjectNavigationTree: (props: ComponentProps<typeof original.ProjectNavigationTree>) => {
+    sidebarDrop.run = props.onReorder;
+    return <original.ProjectNavigationTree {...props} />;
+  } };
+});
 
 describe("V3Navigation frame contract", () => {
   let container: HTMLDivElement;
@@ -38,6 +51,7 @@ describe("V3Navigation frame contract", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     flushSync(() => root.unmount());
     container.remove();
     document.body.replaceChildren();
@@ -77,6 +91,34 @@ describe("V3Navigation frame contract", () => {
     expect(html).toContain('data-testid="v3-load-more-starred-tasks"');
     expect(html).toContain('role="alert">목록 불러오기 실패</p>');
     expect(html).not.toContain("폴더가 없습니다.");
+  });
+
+  it("shows access loss on a sidebar drop and reorders only after confirmation", async () => {
+    const request = vi.fn(async () => Response.json({ people: [{ userId: "u", name: "Jamie", level: "view" }] }));
+    vi.stubGlobal("fetch", request);
+    const reorder = vi.fn(async () => undefined);
+    flushSync(() => root.render(navigation({
+      folders: [folder("source", "Source"), folder("target", "Target"),
+        { ...folder("moved", "Moved"), parentFolderId: "source" },
+        { ...folder("sibling", "Sibling"), parentFolderId: "source" }],
+      onReorderProjects: reorder,
+    })));
+    const click = (label: string) => flushSync(() => Array.from(document.querySelectorAll("button"))
+      .find(button => button.textContent?.trim() === label)!.click());
+    flushSync(() => { void sidebarDrop.run!(sidebarDrop.items); });
+    await vi.waitFor(() => expect(document.querySelector("[role=alertdialog]")?.textContent).toContain("Jamie (view)"));
+    expect(request).toHaveBeenCalledWith("/api/access/move-preview", expect.objectContaining({
+      method: "POST", body: JSON.stringify({ kind: "folder", ids: ["moved"], folderId: "target" }),
+    }));
+    expect(reorder).not.toHaveBeenCalled();
+    click("취소");
+    expect(reorder).not.toHaveBeenCalled();
+    flushSync(() => { void sidebarDrop.run!(sidebarDrop.items); });
+    await vi.waitFor(() => expect(document.querySelector("[role=alertdialog]")?.textContent).toContain("Jamie (view)"));
+    click("그래도 이동");
+    expect(reorder).toHaveBeenCalledExactlyOnceWith([
+      sidebarDrop.items[0], { ...sidebarDrop.items[1], confirmAccessLoss: true },
+    ]);
   });
 
   it("opens the folder context menu from the drag handle", () => {

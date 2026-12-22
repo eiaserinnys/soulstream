@@ -46,6 +46,7 @@ export interface CatalogFolder {
 
 /** 폴더 drag/reorder mutation 항목 */
 export interface CatalogFolderReorderItem {
+  confirmAccessLoss?: boolean;
   id: string;
   sortOrder: number;
   parentFolderId?: string | null;
