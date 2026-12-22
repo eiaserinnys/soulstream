@@ -66,6 +66,7 @@ export {
 } from "./persistence_host_transport.js";
 /** 운영 호출은 오케스트레이션 판정 세션의 running 표시 하나뿐이다. */
 export type SessionTransitionFields = { status: "running" };
+export type SessionDeleteAuditContext = { auditContextId: string } | { auditCallerSessionId: string };
 
 export interface SessionMutationHost {
   registerSession(
@@ -83,7 +84,7 @@ export interface SessionMutationHost {
     updatedAt?: Date,
   ): Promise<void>;
   renameSession(sessionId: string, displayName: string | null, idempotencyKey: string): Promise<void>;
-  deleteSession(sessionId: string, idempotencyKey: string): Promise<void>;
+  deleteSession(sessionId: string, idempotencyKey: string, audit?: SessionDeleteAuditContext): Promise<void>;
   acknowledgeReview(
     sessionId: string,
     idempotencyKey: string,
@@ -150,7 +151,9 @@ export class SessionMutationHostClient implements SessionMutationHost {
     await this.call("rename_session", { sessionId, displayName, idempotencyKey });
   }
 
-  async deleteSession(sessionId: string, idempotencyKey: string): Promise<void> { await this.call("delete_session", { sessionId, idempotencyKey }); }
+  async deleteSession(sessionId: string, idempotencyKey: string, audit?: SessionDeleteAuditContext): Promise<void> {
+    await this.call("delete_session", { sessionId, idempotencyKey, ...audit });
+  }
 
   acknowledgeReview(sessionId: string, idempotencyKey: string, updatedAt = new Date()): Promise<AcknowledgeReviewOutcome> {
     return this.call("acknowledge_review", { sessionId, idempotencyKey, updatedAt });

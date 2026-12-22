@@ -24,8 +24,8 @@ export class SessionFolderMoveService {
     onCardsMoveCommitted?: (cards: readonly MovedAssignedCard[]) => Promise<void>;
   }) {}
 
-  async moveSessionToFolder(sessionId: string, folderId: string | null, policy?: FolderPolicy): Promise<void> {
-    await this.moveSessionsToFolder([sessionId], folderId, policy);
+  async moveSessionToFolder(sessionId: string, folderId: string | null, policy?: FolderPolicy, auditActor?: Parameters<typeof boardAuditActor>[1]): Promise<void> {
+    await this.moveSessionsToFolder([sessionId], folderId, policy, auditActor);
   }
 
   async moveSessionsToFolder(sessionIds: readonly string[], folderId: string | null, policy?: FolderPolicy, auditActor?: Parameters<typeof boardAuditActor>[1]):

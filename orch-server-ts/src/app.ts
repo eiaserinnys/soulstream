@@ -455,7 +455,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     });
   }
   if (options.sessionCatalogRoutes !== undefined) {
-    registerSessionCatalogRoutes(app, options.sessionCatalogRoutes);
+    registerSessionCatalogRoutes(app, { ...options.sessionCatalogRoutes, resolveUser: options.folderRoutes?.resolveDashboardUserId ?? options.sessionCatalogRoutes.resolveUser });
   }
   if (options.conversationRoutes !== undefined) {
     registerConversationRoutes(app, options.conversationRoutes);
@@ -553,6 +553,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   if (options.flatFolderContentRoutes !== undefined) {
     registerFlatFolderContentRoutes(app, {
       ...options.flatFolderContentRoutes,
+      resolveUser: options.folderRoutes?.resolveDashboardUserId ?? options.flatFolderContentRoutes.resolveUser,
       environment: options.config.environment,
     });
   }
@@ -566,7 +567,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     registerBoardAssetRoutes(app, options.boardAssetRoutes);
   }
   if (options.boardItemRoutes !== undefined) {
-    registerBoardItemRoutes(app, options.boardItemRoutes);
+    registerBoardItemRoutes(app, { ...options.boardItemRoutes, resolveUser: options.folderRoutes?.resolveDashboardUserId ?? options.boardItemRoutes.resolveUser });
   }
   if (options.cogitoRoutes !== undefined) {
     registerCogitoRoutes(app, options.cogitoRoutes);

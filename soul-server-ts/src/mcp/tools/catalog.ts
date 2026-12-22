@@ -6,6 +6,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import type { McpRuntime } from "../runtime.js";
 import { registerFolderSearchTools } from "./folder_browse.js";
+import { getCurrentMcpPrincipal } from "../request_context.js";
 
 export function registerCatalogTools(
   server: McpServer,
@@ -21,7 +22,8 @@ export function registerCatalogTools(
     async ({ session_id }) => {
       try {
         const deletedBoardItemIds = await runtime.db.getBoardItemIdsForSession(session_id);
-        await runtime.taskManager.deleteTask(session_id);
+        const actor = getCurrentMcpPrincipal().sessionId;
+        await runtime.taskManager.deleteTask(session_id, ...(actor ? [{ auditCallerSessionId: actor }] as const : []));
         await runtime.catalogService.broadcastSessionDeletion(
           session_id,
           deletedBoardItemIds,

@@ -123,11 +123,13 @@ export function registerSessionCommandRoutes(
       answers: body.answers,
     };
     const audit = await options.commandAudit?.(request, request.params.session_id, "answer");
+    let accepted = false;
     try {
       const routed = await options.router.respond(payload, {
         timeoutMs: options.timeoutMs,
       });
       await audit?.accepted();
+      accepted = true;
       const result = await options.bridge.sendPendingCommand(routed);
       if (isRespondAckError(result)) {
         sendRespondAckError(reply, result);
@@ -146,6 +148,7 @@ export function registerSessionCommandRoutes(
         }
       }
       const mapped = sendMappedError(error);
+      if (accepted) await audit?.outcome(mapped.status, { acknowledgmentUnknown: error instanceof PendingNodeCommandTimeoutError });
       return reply.code(mapped.status).send(mapped.body);
     }
   });

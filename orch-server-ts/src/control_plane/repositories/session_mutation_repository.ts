@@ -16,6 +16,7 @@ import {
 import { lockWorktreeForSessionBinding } from "./worktree_repository.js";
 import { applySessionCardReplacement } from "./session_card_replacement.js";
 import { recordChange } from "../../audit/audit_writer.js";
+import { findSessionDeleteActor } from "../../session/session_delete_audit_context.js";
 import { boardAuditActor } from "../../audit/board_audit_actor.js";
 import type { PostgresQuerySql } from "../../runtime/postgres_query_adapter.js";
 
@@ -330,10 +331,15 @@ export class SessionMutationRepository {
   deleteSession(input: {
     idempotencyKey: string;
     sessionId: string;
+    auditContextId?: string;
+    auditCallerSessionId?: string;
   }): Promise<{ ok: true }> {
-    return this.idempotent("delete_session", input, async () => {
+    const { auditContextId, auditCallerSessionId, ...identity } = input;
+    return this.idempotent("delete_session", identity, async () => {
       if (!this.sessionDeletion) throw hostError(500, "session deletion service is required");
-      await this.sessionDeletion.deleteSession(input.sessionId);
+      const actor = findSessionDeleteActor(input.sessionId, auditContextId) ?? (auditCallerSessionId
+        ? { actorKind: "agent", actorSessionId: auditCallerSessionId } : undefined);
+      await this.sessionDeletion.deleteSession(input.sessionId, ...(actor ? [actor] as const : []));
       return { ok: true } as const;
     });
   }

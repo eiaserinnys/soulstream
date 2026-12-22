@@ -1,15 +1,23 @@
 import type { PostgresQuerySql } from "../runtime/postgres_query_adapter.js";
 import type { AuditEntry } from "./audit_writer.js";
 import { isUuid } from "../http/uuid.js";
+import type { FastifyRequest } from "fastify";
+import { requestAuditChannel } from "./request_audit_channel.js";
 
-type Actor = {
+export type BoardAuditActor = {
   auditChannel?: AuditEntry["channel"];
   actorKind?: string;
   actorSessionId: string | null;
   actorUserId?: string | null;
 };
 
-export async function boardAuditActor(sql: PostgresQuerySql, actor: Actor): Promise<Pick<AuditEntry, "channel"> & Partial<AuditEntry>> {
+export async function requestBoardAuditActor(request: FastifyRequest, resolveUser?: (request: FastifyRequest) => string | null | Promise<string | null>): Promise<BoardAuditActor | undefined> {
+  const user = await resolveUser?.(request);
+  if (user) return { actorKind: "user", actorSessionId: null, actorUserId: user, auditChannel: requestAuditChannel(request) };
+  if (request.nodeCredentialPrincipal) return { actorKind: "system", actorSessionId: null, auditChannel: "worker" };
+}
+
+export async function boardAuditActor(sql: PostgresQuerySql, actor: BoardAuditActor): Promise<Pick<AuditEntry, "channel"> & Partial<AuditEntry>> {
   if (actor.actorKind === "agent" && actor.actorSessionId) {
     const chain = await sql<{ session_id: string; agent_id: string | null; created_by_user_id: string | null }[]>`
       WITH RECURSIVE chain AS (

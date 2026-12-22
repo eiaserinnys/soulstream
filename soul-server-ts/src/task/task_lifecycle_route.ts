@@ -94,21 +94,21 @@ export class TaskLifecycleRoute {
     return closed && !(this.deps.hasSessionRuntime?.(sessionId) ?? false);
   }
 
-  async deleteTask(sessionId: string): Promise<boolean> {
+  async deleteTask(sessionId: string, audit?: import("../control_plane/persistence_host_clients.js").SessionDeleteAuditContext): Promise<boolean> {
     const task = this.deps.getTask(sessionId);
     if (!task) return false;
     // 멈추는 중에 쌓인 지시가 멈춤 뒤 지울 세션을 다시 띄우지 않게 한다(U5b). 지우지
     // 못하고 던지면 표지를 거둬 쌓인 지시가 다음 실행에 들어갈 수 있게 둔다.
     task.deletionRequested = true;
     try {
-      return await this.deleteKnownTask(sessionId, task);
+      return await this.deleteKnownTask(sessionId, task, audit);
     } catch (err) {
       task.deletionRequested = undefined;
       throw err;
     }
   }
 
-  private async deleteKnownTask(sessionId: string, task: Task): Promise<boolean> {
+  private async deleteKnownTask(sessionId: string, task: Task, audit?: import("../control_plane/persistence_host_clients.js").SessionDeleteAuditContext): Promise<boolean> {
     const runner = task.runner;
     // 실행 중인 세션은 사람이 멈춘 것과 같은 경로로 멈춘다. 부른 세션 통지 등록이
     // 끝난 뒤 러너를 닫고(retire 포함) 그 다음 행을 지운다. 러너가 아직 붙지 않은
@@ -170,6 +170,7 @@ export class TaskLifecycleRoute {
     await this.deps.sessionMutations.deleteSession(
       sessionId,
       `delete_session:${sessionId}`,
+      ...(audit ? [audit] as const : []),
     );
     this.deps.forgetTask(sessionId);
     await this.deps.lifecycleTransition.discardSettlementsAfterDelete?.(sessionId);

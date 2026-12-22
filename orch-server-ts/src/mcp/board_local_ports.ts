@@ -90,7 +90,9 @@ export function createBoardLocalPorts(options: McpHostOptions, context: McpCallC
     createCustomViewRecord: input => host.customViews.createCustomViewRecord(input),
     patchCustomViewRecord: input => host.customViews.patchCustomViewRecord(input),
     upsertCustomViewBoardItem: input => host.upsertCustomViewBoardItem(input),
-    removeBoardItem: (folderId, boardItemId) => host.removeBoardItem(folderId, boardItemId),
+    removeBoardItem: (folderId, boardItemId) => host.removeBoardItem(folderId, boardItemId, {
+      actorKind: "agent", actorSessionId: context.callerSessionId,
+    }),
   };
 
   return { store, mutations, folders: {

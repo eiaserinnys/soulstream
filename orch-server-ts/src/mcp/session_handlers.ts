@@ -98,7 +98,8 @@ const sessionSearchHandlers = {
     }
     // 화면 삭제와 같은 판정을 쓴다: 소유 노드가 있으면 노드 명령으로 멈춘 뒤 지우고,
     // 노드가 없거나 옛 판이면 활성 세션만 거절한 뒤 orch가 직접 지운다.
-    const outcome = await options.sessions.catalogProvider.deleteSession(sessionId);
+    const outcome = await options.sessions.catalogProvider.deleteSession(sessionId, undefined,
+      context.callerSessionId ? { actorKind: "agent", actorSessionId: context.callerSessionId } : undefined);
     return jsonResult({ ok: true, session_id: sessionId, outcome });
   },
 } satisfies Record<string, McpToolHandler>;

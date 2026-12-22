@@ -5,6 +5,7 @@ import type { NodeCredentialResolver } from "../node_credentials/types.js";
 import { CustomViewRevisionConflictError, MarkdownDocumentVersionConflictError } from "@soulstream/wire-schema/catalog";
 import { dispatchFlatReadOperation, getFlatReadOperationSchema, isFlatReadOperation } from "./flat_folder_content_operations.js";
 import type { FlatFolderContentHost } from "./flat_folder_content_host.js";
+import { requestBoardAuditActor } from "../audit/board_audit_actor.js";
 
 const schemas = {
   "create-markdown-document": z.object({ folderId: z.string().min(1), title: z.string(), body: z.string(),
@@ -21,7 +22,7 @@ const schemas = {
   "remove-board-item": z.object({ folderId: z.string().min(1), boardItemId: z.string().min(1) }).strict(),
 } as const;
 
-export type FlatFolderContentRouteOptions = { host: FlatFolderContentHost; authBearerToken: string; environment?: string; nodeCredentials: NodeCredentialResolver | null };
+export type FlatFolderContentRouteOptions = { host: FlatFolderContentHost; authBearerToken: string; environment?: string; nodeCredentials: NodeCredentialResolver | null; resolveUser?: Parameters<typeof requestBoardAuditActor>[1] };
 export const flatFolderContentRouteAuthRequirements = { "POST /internal/folder-content/:operation": true } as const;
 
 export function registerFlatFolderContentRoutes(app: FastifyInstance, options: FlatFolderContentRouteOptions): void {
@@ -39,6 +40,7 @@ export function registerFlatFolderContentRoutes(app: FastifyInstance, options: F
     if (!parsed.success) return reply.code(422).send({ detail: { error: { code: "INVALID_FOLDER_CONTENT_REQUEST", message: parsed.error.message } } });
     try {
       if (isFlatReadOperation(operation)) return reply.send(await dispatchFlatReadOperation(operation, parsed.data, options.host));
+      const actor = await requestBoardAuditActor(request, options.resolveUser);
       switch (operation) {
         case "create-markdown-document": return reply.send(await options.host.documents.create(parsed.data as z.infer<typeof schemas["create-markdown-document"]>));
         case "update-markdown-document": {
@@ -51,20 +53,23 @@ export function registerFlatFolderContentRoutes(app: FastifyInstance, options: F
         }
         case "move-markdown-document": {
           const input = parsed.data as z.infer<typeof schemas["move-markdown-document"]>;
-          return reply.send(await options.host.documents.move(input.documentId, input.folderId));
+          return reply.send(await options.host.documents.move(input.documentId, input.folderId, ...(actor ? [actor] as const : [])));
         }
         case "move-board-item-to-folder": {
           const input = parsed.data as z.infer<typeof schemas["move-board-item-to-folder"]>;
-          return reply.send(await options.host.moveBoardItem(input.boardItemId, input.folderId, input.idempotencyKey));
+          const optionsForMove: [undefined?, typeof actor?] = actor ? [undefined, actor] : [];
+          return reply.send(await options.host.moveBoardItem(input.boardItemId, input.folderId, input.idempotencyKey, ...optionsForMove));
         }
         case "move-session-to-folder": {
           const input = parsed.data as z.infer<typeof schemas["move-session-to-folder"]>;
-          await options.host.sessions.moveSessionToFolder(input.sessionId, input.folderId); return reply.send({ ok: true });
+          const optionsForMove: [undefined?, typeof actor?] = actor ? [undefined, actor] : [];
+          await options.host.sessions.moveSessionToFolder(input.sessionId, input.folderId, ...optionsForMove);
+          return reply.send({ ok: true });
         }
         case "upsert-custom-view-board-item": return reply.send(await options.host.upsertCustomViewBoardItem(parsed.data as z.infer<typeof schemas["upsert-custom-view-board-item"]>));
         case "remove-board-item": {
           const input = parsed.data as z.infer<typeof schemas["remove-board-item"]>;
-          await options.host.removeBoardItem(input.folderId, input.boardItemId); return reply.send({ ok: true });
+          await options.host.removeBoardItem(input.folderId, input.boardItemId, ...(actor ? [actor] as const : [])); return reply.send({ ok: true });
         }
       }
     } catch (error) {

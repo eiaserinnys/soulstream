@@ -181,8 +181,9 @@ export function registerSessionActionCommandRoutes(
       };
       const audit = await options.commandAudit?.(request, sessionId, "stop");
       await audit?.accepted();
-      const result = await sendActionCommand(reply, options, payload, sendInterruptAckError);
-      await audit?.outcome(reply.statusCode);
+      let acknowledgmentUnknown = false;
+      const result = await sendActionCommand(reply, options, payload, sendInterruptAckError, () => { acknowledgmentUnknown = true; });
+      await audit?.outcome(reply.statusCode, { acknowledgmentUnknown });
       return result;
     },
   );
@@ -356,7 +357,12 @@ export async function executeSessionIntervention(
         verdict, preClaim: durable.preClaim, agentSessionId: targetSessionId, deliveryId: durable.deliveryId!,
         detached, onSessionDeliveryFailed: options.onSessionDeliveryFailed, warn,
       }));
-    await audit?.outcome(response.status);
+    const result = parseObjectBody(response.body);
+    const reason = result.ok ? result.value.reason : undefined;
+    await audit?.outcome(response.status, {
+      deliveryId: durable.deliveryId,
+      acknowledgmentUnknown: reason === "verdict_unknown" || reason === "next_turn_required",
+    });
     if (response.status>=200 && response.status<300 && "log" in caller
       && (isDirectHumanSessionInput(payload.value.caller_info) || payload.value.caller_info?.source==="browser" || payload.value.caller_info?.source==="soul-app")
       && options.onHumanSessionInput) {

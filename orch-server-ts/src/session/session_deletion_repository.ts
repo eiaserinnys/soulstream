@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { recordChange } from "../audit/audit_writer.js";
+import { boardAuditActor } from "../audit/board_audit_actor.js";
 import { FolderContentSqlResolver } from "../board/folder_content_sql.js";
 import { assignmentChangedCardNow } from "../cards/card_item_rules.js";
 import { patchDecidedCardTx } from "../cards/control_plane/card_patch.js";
@@ -85,8 +86,9 @@ export class SessionDeletionRepository implements SessionDeletionRepositoryPort 
     const updatedCards: SessionDeletionCardUpdate[] = [];
     await sql.begin(async (transaction) => {
       const [session] = await transaction<{ display_name: string | null; folder_id: string | null }[]>`
-        SELECT display_name, folder_id FROM sessions WHERE session_id = ${input.sessionId}
+        SELECT display_name, folder_id FROM sessions WHERE session_id = ${input.sessionId} FOR UPDATE
       `;
+      const actor = session ? await boardAuditActor(transaction, input.actor ?? { actorSessionId: null }) : undefined;
       const cards = await transaction<CardRow[]>`
         SELECT * FROM cards
         WHERE limit_resume_session_id = ${input.sessionId} OR assignee_session_id = ${input.sessionId}
@@ -104,8 +106,8 @@ export class SessionDeletionRepository implements SessionDeletionRepositoryPort 
         updatedCards.push({ cardId: card.id, folderId: card.folder_id });
       }
       await transaction`SELECT session_delete(${input.sessionId})`;
-      if (session) await recordChange(transaction, {
-        channel: "system", action: "session.delete", itemKind: "session", itemId: input.sessionId,
+      if (session && actor) await recordChange(transaction, {
+        ...actor, action: "session.delete", itemKind: "session", itemId: input.sessionId,
         itemTitle: session.display_name ?? undefined, itemCategory: session.folder_id ?? undefined,
       });
     });
