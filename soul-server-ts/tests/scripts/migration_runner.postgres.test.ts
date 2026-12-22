@@ -58,6 +58,68 @@ afterEach(async () => {
 
 describe.sequential("versioned migration runner", () => {
 
+  itWithDatabase("preserves all Phase I role entry levels on upgrade", async () => {
+    const sql = await initializeDatabase();
+    try {
+      // Restore the revision-031 role entry definition in the test database.
+      await sql`ALTER TABLE role_entries DROP COLUMN effect, ALTER COLUMN level SET NOT NULL`;
+      await sql`INSERT INTO users (email) VALUES ('phase-one@example.org')`;
+      const [role] = await sql`INSERT INTO roles (name) VALUES ('Phase I role') RETURNING id`;
+      await sql`
+        INSERT INTO folders (id, name, created_by_user_id)
+        SELECT level, level, owner.id FROM
+          (VALUES ('none'), ('view'), ('use'), ('edit'), ('manage')) AS levels(level)
+        CROSS JOIN (SELECT id FROM users WHERE email = 'phase-one@example.org') AS owner
+      `;
+      await sql`
+        INSERT INTO role_entries (role_id, resource_kind, resource_id, level)
+        SELECT ${role!.id}, 'folder', id, id FROM folders
+        WHERE id IN ('none', 'view', 'use', 'edit', 'manage')
+      `;
+      await sql`
+        INSERT INTO role_entries (role_id, resource_kind, level)
+        VALUES (${role!.id}, 'folder_root', 'view')
+      `;
+      const before = await sql`SELECT * FROM role_entries ORDER BY id`;
+      expect(before.length).toBeGreaterThanOrEqual(6);
+      await sql.unsafe(readFileSync(join(MIGRATIONS, "032_role_entry_deny.sql"), "utf8"));
+      expect(await sql`SELECT * FROM role_entries ORDER BY id`).toEqual(
+        before.map((entry) => ({ ...entry, effect: "allow" })),
+      );
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }, DATABASE_TEST_TIMEOUT_MS);
+
+  itWithDatabase("checks the effect, level and resource kind of role entries", async () => {
+    const sql = await initializeDatabase();
+    try {
+      const [role] = await sql`INSERT INTO roles (name) VALUES ('Folder role') RETURNING id`;
+      await sql`INSERT INTO users (email) VALUES ('folder-owner@example.org')`;
+      await sql`
+        INSERT INTO folders (id, name, created_by_user_id)
+        SELECT 'protected', 'Protected', id FROM users WHERE email = 'folder-owner@example.org'
+      `;
+      const insert = (kind: string, folder: string | null, effect: string, level: string | null) => sql`
+        INSERT INTO role_entries (role_id, resource_kind, resource_id, effect, level)
+        VALUES (${role!.id}, ${kind}, ${folder}, ${effect}, ${level})
+      `;
+      for (const [effect, level] of [["deny", "view"], ["allow", null]] as const) {
+        await expect(insert("folder", "protected", effect, level))
+          .rejects.toMatchObject({ code: "23514", constraint_name: "role_entries_effect_level_check" });
+      }
+      await expect(insert("folder_root", null, "deny", null))
+        .rejects.toMatchObject({ code: "23514", constraint_name: "role_entries_deny_folder_check" });
+      await expect(insert("folder", "protected", "other", "view"))
+        .rejects.toMatchObject({ code: "23514", constraint_name: "role_entries_effect_check" });
+      await insert("folder", "protected", "deny", null);
+      await expect(insert("folder", "protected", "allow", "view"))
+        .rejects.toMatchObject({ code: "23505", constraint_name: "role_folder" });
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }, DATABASE_TEST_TIMEOUT_MS);
+
   itWithDatabase("adds the audit schema to an installation at migration 030", async () => {
     const sql = postgres(await startPostgres(), { max: 1 });
     try {
@@ -86,7 +148,7 @@ describe.sequential("versioned migration runner", () => {
   }, DATABASE_TEST_TIMEOUT_MS);
 
   itWithDatabase("refuses mutation on the audit log and expires only whole old months", async () => {
-    const sql = await initializeAuditDatabase();
+    const sql = await initializeDatabase();
     try {
       const [entry] = await sql`
         INSERT INTO audit_entries (entry_type, action, result, channel)
@@ -120,7 +182,7 @@ describe.sequential("versioned migration runner", () => {
   }, DATABASE_TEST_TIMEOUT_MS);
 
   itWithDatabase("creates a missing audit partition and refuses duplicate source entries", async () => {
-    const sql = await initializeAuditDatabase();
+    const sql = await initializeDatabase();
     try {
       const insert = () => sql`
         INSERT INTO audit_entries (occurred_at, entry_type, action, result, channel, source_client_id, source_entry_id)
@@ -403,7 +465,7 @@ function environmentDirectory(databaseUrl: string) {
   return directory;
 }
 
-async function initializeAuditDatabase() {
+async function initializeDatabase() {
   const url = await startPostgres();
   const cwd = environmentDirectory(url);
   const result = runWithEnv(MIGRATE, REPOSITORY_ROOT, { HANIEL_SERVICE_CWD: cwd }, "initialize");

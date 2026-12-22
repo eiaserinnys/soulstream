@@ -124,6 +124,10 @@
     {
       "id": "031_audit_log.sql",
       "sha256": "0b87f8744318013a7eef19c3325e20abc8524f03bf2feee3514896993a51802d"
+    },
+    {
+      "id": "032_role_entry_deny.sql",
+      "sha256": "e094252618849f915f982398e749b048ff653bcddd11b591886befacd644b187"
     }
   ]
 }
