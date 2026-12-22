@@ -157,11 +157,16 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
       return user ? await withState(user) : null;
     },
     async listUsers() { return await Promise.all((await base.listUsers()).map(withState)); },
-    async deleteUser(email) {
+    async deleteUser(email, actor) {
       const sql = await options.sqlResolver.resolveSql() as unknown as SqlClient;
       await sql.begin(async tx => {
+        const [admin] = actor ? await tx`SELECT id FROM users WHERE email = ${actor}` : [];
         const id = await deleteAccount(tx, email);
         await revokeAccount(tx, id);
+        await recordChange(tx, {
+          action: "user.delete", channel: actor ? "web" : "system",
+          userId: admin ? String(admin.id) : undefined, subjectUserId: id,
+        });
       });
     },
     async updateUser(email, update, actor) {

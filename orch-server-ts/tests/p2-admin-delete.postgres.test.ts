@@ -27,7 +27,7 @@ it("refuses deletion of owners and assignees but deletes an unreferenced user", 
       }),
     });
     await sql`insert into users(email) values
-      ('creator@example.test'), ('assigned@example.test'), ('free@example.test'), ('session@example.test'), ('card@example.test')`;
+      ('admin@example.test'), ('creator@example.test'), ('assigned@example.test'), ('free@example.test'), ('session@example.test'), ('card@example.test')`;
     await sql`insert into folders(id,name,created_by_user_id)
       select 'f','Folder',id from users where email='creator@example.test'`;
     await sql`insert into cards(id,folder_id,position_key,title,assignee_user_id,created_by_user_id)
@@ -56,7 +56,12 @@ it("refuses deletion of owners and assignees but deletes an unreferenced user", 
       ]);
     }
     expect(broadcastAccessChange).not.toHaveBeenCalled();
+    const [subject] = await sql`select id from users where email='free@example.test'`;
     expect((await remove("free")).statusCode).toBe(200);
+    expect(await sql`select a.subject_user_id, a.result, u.email from audit_entries a
+      join users u on a.user_id=u.id where a.action='user.delete'`).toEqual([
+      { subject_user_id: subject?.id, result: "allowed", email: "admin@example.test" },
+    ]);
     expect(await sql`select id from users where email='free@example.test'`).toHaveLength(0);
     expect(broadcastAccessChange).toHaveBeenCalledOnce();
   } finally {

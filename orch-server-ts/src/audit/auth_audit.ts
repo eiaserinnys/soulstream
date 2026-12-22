@@ -1,12 +1,19 @@
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import { createAuditWriter, recordChange } from "./audit_writer.js";
 
+const adminNoticeCooldownMs = 10 * 60 * 1000;
+const attemptedIdentityMaxLength = 320;
+
 export function createAuthAudit(db: LiveDbSqlResolver, notifyAdmin?: () => Promise<void>) {
   let writer: Promise<ReturnType<typeof createAuditWriter>> | undefined;
+  let nextAdminNoticeAt = 0;
   async function failure(error: unknown): Promise<void> {
     console.error("Could not write authentication audit events", error);
+    const now = Date.now();
+    if (!notifyAdmin || now < nextAdminNoticeAt) return;
+    nextAdminNoticeAt = now + adminNoticeCooldownMs;
     try {
-      await notifyAdmin?.();
+      await notifyAdmin();
     } catch (noticeError) {
       console.error("Could not notify Admin of the audit write failure", noticeError);
     }
@@ -27,12 +34,14 @@ export function createAuthAudit(db: LiveDbSqlResolver, notifyAdmin?: () => Promi
       });
     },
     refusal(action: string, attemptedIdentity?: string): void {
+      const identity = attemptedIdentity === undefined ? undefined
+        : Array.from(attemptedIdentity.replace(/[\0\uD800-\uDFFF]/gu, "")).slice(0, attemptedIdentityMaxLength).join("");
       writer ??= db.resolveSql().then(sql => createAuditWriter(sql, failure)).catch(error => {
         writer = undefined;
         throw error;
       });
       void writer.then(buffer => buffer.recordRefusal({
-        action, channel: "web", attemptedIdentity,
+        action, channel: "web", attemptedIdentity: identity,
       })).catch(failure);
     },
     async close(): Promise<void> {

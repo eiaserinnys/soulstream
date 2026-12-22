@@ -245,12 +245,17 @@ describe("Auth route harness", () => {
     await disabled.close();
   });
 
-  it("logs out by deleting auth cookie", async () => {
-    const app = createApp({ config, authRoutes: createAuthRouteOptions() });
+  it("logs out by deleting the auth cookie even when audit storage fails", async () => {
+    const audit = { success: vi.fn(async () => { throw new Error("audit unavailable"); }), refusal: vi.fn(), close: vi.fn(async () => {}) };
+    const app = createApp({ config, authRoutes: createAuthRouteOptions({
+      audit, resolveAuthenticatedUser: async () => ({ email: "owner@example.com" }),
+    }) });
 
     const response = await app.inject({ method: "POST", url: "/api/auth/logout" });
 
+    expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ success: true });
+    expect(audit.success).toHaveBeenCalledWith("auth.sign_out", "owner@example.com");
     const cookies = setCookieHeaders(response);
     expect(cookies.some((header) => header.startsWith(`${AUTH_COOKIE_NAME}=;`))).toBe(true);
     expect(cookies.find((header) => header.startsWith(`${AUTH_COOKIE_NAME}=;`))).toContain("Path=/");

@@ -140,7 +140,7 @@ export function createDirectory(
         mappings: await sql`SELECT * FROM directory_group_mappings ORDER BY source_kind,external_group`,
       };
     },
-    async save({ config: c, mappings }: Settings) {
+    async save({ config: c, mappings }: Settings, actor?: string) {
       const sql = await resolver.resolveSql();
       if (!sql.begin) throw Error("Transactions required");
       await sql.begin(async (tx) => {
@@ -149,6 +149,11 @@ export function createDirectory(
           (SELECT FROM jsonb_populate_recordset(NULL::directory_group_mappings,${tx.json(mappings)}) r
            WHERE (m.source_kind,m.issuer,m.external_group,m.group_id)=(r.source_kind,r.issuer,r.external_group,r.group_id))`;
         for (const m of mappings) await tx`INSERT INTO directory_group_mappings ${tx(m)} ON CONFLICT DO NOTHING`;
+        const [user] = actor ? await tx`SELECT id FROM users WHERE email = ${actor}` : [];
+        await recordChange(tx, {
+          action: "directory.settings.save", channel: actor ? "web" : "system",
+          userId: user ? String(user.id) : undefined,
+        });
       });
     },
     async login(username: string, password: string, invitation?: string) {

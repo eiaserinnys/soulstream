@@ -1,3 +1,4 @@
+import { createAuthAudit } from "../src/audit/auth_audit.js";
 import { createAuditRetention } from "../src/audit/audit_retention.js";
 import { expect, it, vi } from "vitest";
 import { createAuditWriter, expireAuditPartitions, recordChange } from "../src/audit/audit_writer.js";
@@ -77,5 +78,30 @@ it("records old and new retention values in the setting transaction", async () =
     ]);
   } finally {
     await db.cleanup();
+  }
+});
+
+it("limits Admin notices while logging each buffered audit failure", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const notify = vi.fn(async () => {});
+  const writer = createAuthAudit({
+    resolveSql: async () => { throw new Error("database unavailable"); },
+    close: async () => {},
+  }, notify);
+  try {
+    writer.refusal("auth.sign_in.password", "first");
+    await vi.waitFor(() => expect(log).toHaveBeenCalledTimes(1));
+    writer.refusal("auth.sign_in.password", "second");
+    await vi.waitFor(() => expect(log).toHaveBeenCalledTimes(2));
+    expect(notify).toHaveBeenCalledOnce();
+    clock.mockReturnValue(601000);
+    writer.refusal("auth.sign_in.password", "third");
+    await vi.waitFor(() => expect(log).toHaveBeenCalledTimes(3));
+    expect(notify).toHaveBeenCalledTimes(2);
+  } finally {
+    await writer.close();
+    clock.mockRestore();
+    log.mockRestore();
   }
 });

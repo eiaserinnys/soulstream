@@ -197,17 +197,18 @@ it("records password success and refusal with the attempted identity", async () 
       jwt: { issueToken: () => "test-token", verifyToken: () => null },
       httpClient: { post: async () => ({ statusCode: 500, body: null }), get: async () => ({ statusCode: 500, body: null }) },
     });
-    const login = (password: string) => app.inject({
-      method: "POST", url: "/api/auth/password-login", payload: { email, password },
+    const login = (password: string, attemptedEmail = email) => app.inject({
+      method: "POST", url: "/api/auth/password-login", payload: { email: attemptedEmail, password },
     });
-    expect((await login("incorrect")).statusCode).toBe(401);
+    const invalidIdentifier = "a".repeat(160) + "\0\uD800" + "b".repeat(200);
+    expect((await login("incorrect", invalidIdentifier)).statusCode).toBe(401);
     expect((await login(password)).statusCode).toBe(200);
     await app.close();
     expect(await db.sql`SELECT a.result, a.attempted_identity, u.email FROM audit_entries a
       LEFT JOIN users u ON u.id = a.user_id WHERE a.action = 'auth.sign_in.password' ORDER BY a.result`)
       .toEqual([
         { result: "allowed", attempted_identity: null, email },
-        { result: "refused", attempted_identity: email, email: null },
+        { result: "refused", attempted_identity: "a".repeat(160) + "b".repeat(160), email: null },
       ]);
   } finally {
     await app.close();

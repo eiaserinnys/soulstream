@@ -168,7 +168,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
         const current = await directory.config();
         if (current.enabled && !await settings.enabled() && Object.entries(current).some(([k,v]) => parsed.data.config[k as keyof typeof current] !== v))
           return routeError(reply,409,"Enable password login before changing LDAP settings");
-        await directory.save(parsed.data);
+        await directory.save(parsed.data, actor);
         return directory.read();
       });
     }
@@ -273,8 +273,14 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
   });
 
   app.post("/api/auth/logout", async (request, reply) => {
-    const user = await options.resolveAuthenticatedUser?.(request);
-    if (user) await options.audit?.success("auth.sign_out", user.email);
+    if (options.audit) {
+      try {
+        const user = await options.resolveAuthenticatedUser?.(request);
+        if (user) await options.audit.success("auth.sign_out", user.email);
+      } catch (error) {
+        request.log.error({ err: error }, "Could not record sign-out audit event");
+      }
+    }
     const authConfig = await options.configProvider.getConfig();
     return reply
       .header("set-cookie", deleteCookie(cookieName(authConfig)))

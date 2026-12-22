@@ -54,7 +54,7 @@ export type AdminUsersRouteProvider = {
     update: AdminUserUpdateInput,
     actor?: string,
   ) => Promise<AdminDashboardUser>;
-  deleteUser: (email: string) => Promise<void>;
+  deleteUser: (email: string, actor?: string) => Promise<void>;
   canRemoveAdmin: (email: string) => Promise<boolean> | boolean;
   broadcastAccessChange: () => Promise<void> | void;
 } & Pick<AdminSettingsProvider, "getSessionReviewPolicy" | "updateSessionReviewPolicy" | "auditRetention">;
@@ -195,7 +195,7 @@ export function registerAdminUsersRoutes(
       }
 
       try {
-        await options.provider.deleteUser(targetEmail.value);
+        await options.provider.deleteUser(targetEmail.value, adminEmail);
         await options.provider.broadcastAccessChange();
         return reply.send({ success: true });
       } catch (error) {
