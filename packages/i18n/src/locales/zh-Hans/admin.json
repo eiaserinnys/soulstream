@@ -156,6 +156,7 @@
     "saveChangesError": "无法保存更改",
     "saveRolesError": "无法保存角色",
     "levels": {
+      "deny": "拒绝",
       "none": "无权限",
       "view": "查看",
       "use": "使用",

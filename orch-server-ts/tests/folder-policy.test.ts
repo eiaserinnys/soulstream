@@ -75,3 +75,30 @@ it("requires manage at source, edit at target and access to the moved subfolder"
     await app.close();
   }
 });
+
+it("explains an ancestor deny that defeats nearer grants across roles", () => {
+  const folders = [
+    { id: "a", parent_folder_id: null },
+    { id: "b", parent_folder_id: "a" },
+    { id: "c", parent_folder_id: "b" },
+  ];
+  const deny = { role_id: "x", resource_id: "b", effect: "deny" } as const;
+  const nearer = { role_id: "x", resource_id: "c", level: "none" } as const;
+  const allow = { role_id: "y", resource_id: "c", level: "use" } as const;
+  expect(evaluateFolders("user", folders, [nearer, allow]).allows("c", "use")).toBe(true);
+
+  const policy = evaluateFolders("user", folders, [
+    deny,
+    nearer,
+    allow,
+    { role_id: "y", resource_id: null, level: "manage" },
+  ]);
+  expect(policy.visible).toEqual(["", "a"]);
+  expect(policy.allows("b", "view")).toBe(false);
+  expect(policy.allows("c", "use")).toBe(false);
+  expect(policy.explain("c")).toEqual({
+    level: "none",
+    decidingEntry: deny,
+    nearestEntries: [nearer, allow],
+  });
+});

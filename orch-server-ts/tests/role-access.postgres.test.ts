@@ -33,6 +33,7 @@ it("changes direct and group permissions on the next request, including hidden s
       await sql<
         { id: string; name: string; parentFolderId: string | null }[]
       >`SELECT id,name,parent_folder_id as "parentFolderId" FROM folders ORDER BY id`;
+    let viewer = member!.email;
     const accessProvider = createLiveDashboardAccessProvider({
       repository,
       nodeCredentials: null,
@@ -42,7 +43,7 @@ it("changes direct and group permissions on the next request, including hidden s
       }),
       jwt: {
         issueToken: async () => "",
-        verifyToken: async () => ({ email: member!.email }),
+        verifyToken: async () => ({ email: viewer }),
       },
     });
     registerAdminUsersRoutes(app, {
@@ -206,6 +207,28 @@ it("changes direct and group permissions on the next request, including hidden s
     expect(
       await sql`SELECT d.created_by_user_id AS doc,b.created_by_user_id AS item FROM markdown_documents d JOIN board_items b ON b.item_id=d.id WHERE d.id='d'`,
     ).toEqual([{ doc: member!.id, item: member!.id }]);
+    const denyId = await put("roles", { name: "Hide B", entries: [] });
+    await put("role-assignments", {
+      principalKind: "user", principalId: member!.id, roleIds: [roleId, denyId],
+    });
+    expect(await list()).toEqual(["a", "b", "c"]);
+    await put("roles", {
+      id: denyId, name: "Hide B", entries: [{ folderId: "b", effect: "deny" }],
+    });
+    const catalog = (await app.inject({ url: "/api/admin/roles" })).json();
+    expect(catalog.roles.find((r: { id: string }) => r.id === denyId).entries)
+      .toEqual([{ folderId: "b", effect: "deny" }]);
+    expect(await list()).toEqual(["a"]);
+    const deniedFilters = sql.json({ visible_folder_ids: folderPolicy(await read())!.visible });
+    expect(await sql`SELECT session_count(${deniedFilters})::int n`).toEqual([{ n: 1 }]);
+    expect((await app.inject({ url: "/api/folders/c", headers })).statusCode).toBe(403);
+    await put("role-assignments", {
+      principalKind: "user", principalId: admin!.id, roleIds: [denyId],
+    });
+    viewer = admin!.email;
+    expect(await list()).toEqual(["a", "b", "c"]);
+    expect((await app.inject({ url: "/api/folders/c", headers })).statusCode).toBe(200);
+
     current = member!.email;
     for (const path of ["roles", "groups", "role-assignments"])
       expect((await app.inject({ url: "/api/admin/" + path })).statusCode).toBe(

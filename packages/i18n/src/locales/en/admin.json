@@ -156,6 +156,7 @@
     "saveChangesError": "Could not save changes",
     "saveRolesError": "Could not save roles",
     "levels": {
+      "deny": "Deny",
       "none": "None",
       "view": "View",
       "use": "Use",
