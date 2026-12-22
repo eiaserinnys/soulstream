@@ -126,6 +126,8 @@ describe("admin users route harness", () => {
       "PUT /api/admin/settings/audit-retention": true,
       "GET /api/admin/settings/session-review-policy": true,
       "PUT /api/admin/settings/session-review-policy": true,
+      "GET /api/admin/contradictions": true,
+      "GET /api/admin/contradictions/audit/:id": true,
       "GET /api/admin/roles": true, "POST /api/admin/roles": true,
       "GET /api/admin/groups": true, "POST /api/admin/groups": true,
       "GET /api/admin/role-assignments": true, "PUT /api/admin/role-assignments": true,

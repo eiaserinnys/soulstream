@@ -48,7 +48,10 @@ export function UserEditor({ flattened, serverUrl, email, data, onDone }: {
     if (busy) return;
     setBusy(kind); setErrors([]); setDeleteErrors([]);
     try {
-      await request();
+      if (await request() === false) {
+        setBusy(null);
+        return;
+      }
       onDone();
     } catch (cause) {
       const message = readAdminFailure(cause).message; report([message === 'LEGACY_SERVICE_ACCESS_ENABLED' ? translate('admin:users.legacy') : message]);
@@ -63,7 +66,21 @@ export function UserEditor({ flattened, serverUrl, email, data, onDone }: {
       const rolesChanged = JSON.stringify(saved.roleIds) !== JSON.stringify(draft.roleIds);
       const profileChanged = draft.displayName !== saved.displayName || draft.isAdmin !== saved.isAdmin || draft.disabled !== saved.disabled;
       if (profileChanged) await api.updateAdminUser(user.email, body);
-      if (rolesChanged) await api.assignUserRoles(user.id, draft.roleIds);
+      if (!rolesChanged) return;
+      try {
+        await api.assignUserRoles(user.id, draft.roleIds);
+      } catch (cause) {
+        if (!readAdminFailure(cause).permissionContradictions) throw cause;
+        const message = translate('admin:contradictions.confirmRoles');
+        const confirmed = Platform.OS === 'web' ? window.confirm(message) : await new Promise<boolean>(resolve => {
+          Alert.alert(translate('settings:tabs.contradictions.label'), message, [
+            { text: translate('ui:common.cancel'), style: 'cancel', onPress: () => resolve(false) },
+            { text: translate('admin:contradictions.confirm'), onPress: () => resolve(true) },
+          ], { cancelable: true, onDismiss: () => resolve(false) });
+        });
+        if (!confirmed) return profileChanged ? undefined : false;
+        await api.assignUserRoles(user.id, draft.roleIds, true);
+      }
     }, setErrors);
   }
   const confirmRemove = (target: string) => Alert.alert(translate('app-settings:recordsSettings.deleteUser'), translate('admin:users.confirmRemove', { email: target }), [

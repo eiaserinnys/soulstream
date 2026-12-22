@@ -1,4 +1,20 @@
 {
+  "contradictions": {
+    "deny": "{{winner}}’s Deny on {{winnerFolder}} overrides {{role}}’s {{level}} on {{folder}}.",
+    "same-role-deny": "{{winner}}’s Deny on {{winnerFolder}} overrides {{role}}’s {{level}} on {{folder}}.",
+    "shadowed-none-root": "{{winner}}’s {{winningLevel}} on {{winnerFolder}} overrides {{role}}’s None on {{folder}}.",
+    "confirmRoles": "Saving these roles introduces permission conflicts. Save anyway?",
+    "shadowed-none": "{{winner}}’s {{winningLevel}} on {{winnerFolder}} overrides {{role}}’s None on {{folder}}. Use Deny to hide it.",
+    "no-effect": "No effect: {{winner}}’s {{winningLevel}} on {{winnerFolder}} overrides {{role}}’s {{level}} on {{folder}}.",
+    "duplicate-assignment": "{{role}} is assigned directly and through a group.",
+    "root": "All folders",
+    "audit": "Audit entry {{id}}",
+    "change": "Change",
+    "confirm": "Save anyway",
+    "error": "Could not load contradictions.",
+    "retry": "Retry",
+    "empty": "No permission contradictions."
+  },
   "stats": {
     "week": "Week",
     "month": "Month",

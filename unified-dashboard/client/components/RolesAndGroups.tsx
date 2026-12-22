@@ -1,7 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { CatalogSelectionField } from "./CatalogSelectionField";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button, Checkbox, Input } from "@seosoyoung/soul-ui";
+
+import { checkContradictionResponse, ContradictionDialog, ContradictionWarning } from "./ContradictionsTab";
 
 type Named = { id: string; name: string };
 type Entry =
@@ -18,13 +20,17 @@ export async function saveAssignments(
   principalId: string,
   roleIds: string[],
   fallback: string,
+  confirmContradictions = false,
 ) {
   const res = await request("/api/admin/role-assignments", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ principalId, principalKind, roleIds }),
+    body: JSON.stringify({ principalId, principalKind, roleIds, confirmContradictions }),
   });
-  if (!res.ok) throw new Error(fallback);
+  if (!res.ok) {
+    checkContradictionResponse(res.status, await res.json().catch(() => null));
+    throw new Error(fallback);
+  }
 }
 
 export function RolesAndGroups({
@@ -49,6 +55,8 @@ export function RolesAndGroups({
   const [roles, setRoles] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const [warning, setWarning] = useState<ContradictionWarning | null>(null);
   function select(isGroup: boolean, key: string) {
     const item = (isGroup ? catalog.groups : catalog.roles).find(
       (r) => r.id === key,
@@ -65,7 +73,7 @@ export function RolesAndGroups({
         .map((a) => a.roleId),
     );
   }
-  async function save() {
+  async function save(confirmContradictions = false) {
     setBusy(true);
     setError("");
     try {
@@ -77,28 +85,23 @@ export function RolesAndGroups({
           body: JSON.stringify({
             id: id || undefined,
             name,
-            ...(group ? { memberIds: members } : { entries }),
+            ...(group ? { memberIds: members, roleIds: roles } : { entries }),
+            confirmContradictions,
           }),
         },
       );
       const data = await result.json();
+      checkContradictionResponse(result.status, data);
       if (!result.ok) throw new Error(t("admin.users.saveChangesError"));
       setId(data.id);
-      if (group)
-        await saveAssignments(
-          request,
-          "group",
-          data.id,
-          roles,
-          t("admin.users.saveRolesError"),
-        );
+      setWarning(null);
       await reload();
     } catch (e) {
-      setError(
-        e instanceof Error && e.message === t("admin.users.saveRolesError")
-          ? e.message
-          : t("admin.users.saveChangesError"),
-      );
+      if (e instanceof ContradictionWarning) setWarning(e);
+      else {
+        setWarning(null);
+        setError(t("admin.users.saveChangesError"));
+      }
     } finally {
       setBusy(false);
     }
@@ -249,11 +252,13 @@ export function RolesAndGroups({
       )}
       <Button
         size="sm"
+        ref={saveButton}
         disabled={busy || !name.trim()}
         onClick={() => void save()}
       >
         {t(group ? "admin.users.saveGroup" : "admin.users.saveRole")}
       </Button>
+      <ContradictionDialog returnFocus={saveButton} warning={warning} busy={busy} onChange={() => setWarning(null)} onConfirm={() => void save(true)} />
     </section>
   );
 }

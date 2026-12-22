@@ -39,6 +39,7 @@ import {
 import { NodePanel } from "./NodePanel";
 import { V3_CARD_GAP_PX } from "../v3/v3-layout-metrics";
 import { useIsIndexDesign } from "../v3/v3-dashboard-styles";
+import { ContradictionsTab } from "./ContradictionsTab";
 import { UserManagementTab } from "./UserManagementTab";
 import { LoginSettingsTab } from "./LoginSettingsTab";
 import { OwnedAgentsTab } from "./OwnedAgentsTab";
@@ -279,6 +280,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 open && !mobileIndex ? <AccessLinksTab request={api?.request} /> : null
               ) : selectedDefinition?.id === "webhooks" ? (
                 open && !mobileIndex ? <WebhooksTab request={api?.request} /> : null
+              ) : selectedDefinition?.id === "contradictions" ? (
+                <ContradictionsTab request={api?.request} />
               ) : selectedDefinition?.id === "users" ? (
                 <UserManagementTab request={api?.request} initialEditor={userEditor} />
               ) : selectedDefinition?.id === "login" ? (

@@ -4,7 +4,7 @@ import { ApiHttpError } from '../../api/clientCore';
 /** Reads the `{ detail: { error: { code, message, issues } } }` shape the admin settings routes answer with. */
 export function readAdminFailure(cause: unknown) {
   if (!(cause instanceof ApiHttpError)) {
-    return { message: cause instanceof Error ? cause.message : String(cause), serverMessage: true, status: undefined, code: undefined, issues: undefined, referencedBy: undefined };
+    return { message: cause instanceof Error ? cause.message : String(cause), serverMessage: true, status: undefined, code: undefined, issues: undefined, referencedBy: undefined, permissionContradictions: false };
   }
   let parsed: unknown;
   try { parsed = JSON.parse(cause.body); } catch { parsed = undefined; }
@@ -20,5 +20,6 @@ export function readAdminFailure(cause: unknown) {
     code: typeof envelope.code === 'string' ? envelope.code : undefined,
     issues: Array.isArray(envelope.issues) ? envelope.issues as unknown[] : undefined,
     referencedBy: Array.isArray(envelope.referenced_by) ? envelope.referenced_by.map(String) : undefined,
+    permissionContradictions: cause.status === 409 && Array.isArray(root.contradictions) && root.contradictions.length > 0,
   };
 }

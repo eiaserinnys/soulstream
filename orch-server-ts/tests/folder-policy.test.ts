@@ -100,5 +100,6 @@ it("explains an ancestor deny that defeats nearer grants across roles", () => {
     level: "none",
     decidingEntry: deny,
     nearestEntries: [nearer, allow],
+    denyingEntries: [deny],
   });
 });
