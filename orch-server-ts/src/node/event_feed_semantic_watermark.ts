@@ -27,6 +27,7 @@ export function hasFeedSemanticIngressChange(
   }
   const application = input.sessionEffectApplication;
   if (application?.applied !== true) return false;
+  if (input.effect?.kind === "append_metadata") return false;
   if (input.effect?.kind === "last_message") {
     return application.canonicalLastMessage !== null
       && application.canonicalLastMessage !== undefined;

@@ -145,6 +145,8 @@ async function checkTool(
       await session(args.session_id, "use");
       break;
     case "set_session_persistent":
+      // A PAS uses its stored owner instead of the ordinary profile's grants.
+      deny();
     case "request_session_generation_rollover":
     case "add_persistent_instruction":
     case "update_persistent_instruction": {

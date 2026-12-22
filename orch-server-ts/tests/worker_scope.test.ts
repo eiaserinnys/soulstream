@@ -47,6 +47,11 @@ it("returns only A folders and cards to members and preserves admin context", as
     ),
   ).toEqual({ admin: true });
 });
+it("denies persistence changes even on a restricted caller's own session", async () => {
+  await expect(workerScope(options, "user", "A", {
+    tool: "set_session_persistent", session_id: "A",
+  })).rejects.toThrow("denied");
+});
 it.each([
   "create_agent_session",
   "send_message_to_session",

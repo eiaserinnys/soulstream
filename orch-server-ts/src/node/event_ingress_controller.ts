@@ -288,7 +288,7 @@ function committedEffectSessionUpdate(
   feedLastEventId?: number,
 ): Record<string, unknown> | null {
   let update: Record<string, unknown> | null = null;
-  if (application?.canonicalSession) {
+  if (application?.canonicalSession && effect?.kind !== "append_metadata") {
     update = canonicalSessionUpdate(input.sessionId, application.canonicalSession);
   } else if (
     effect?.kind === "last_message" &&

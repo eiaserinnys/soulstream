@@ -11,7 +11,7 @@ export async function savePersistentMetadata(
   try {
     await persistence.enqueueMetadataEffect(sessionId, entry, { replaceExistingType, waitForAck: true });
   } catch (error) {
-    if (error instanceof EventAcknowledgementTimeoutError) apply();
+    if (error instanceof EventAcknowledgementTimeoutError && replaceExistingType !== "persistent_session") apply();
     throw error;
   }
   apply();

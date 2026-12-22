@@ -233,6 +233,15 @@ export class EventPersistence extends EventTransitionPublisher {
         : {}),
     };
     if (options.waitForAck) {
+      if (entry.type === "persistent_session") {
+        const record = await this.enqueueEvent(sessionId, event, effect, options.registrationId);
+        const acknowledgement = await this.outboxPump.waitForAcknowledgementResult(record);
+        this.clearPendingAckTarget(sessionId, record.source_seq);
+        if (acknowledgement.effect_application?.applied !== true) {
+          throw new Error("Persistence change was not applied. Enabling persistence requires an active owner.");
+        }
+        return acknowledgement.event_id;
+      }
       return (await this.enqueueEventAndWaitForSessionAck(
         sessionId,
         event,
