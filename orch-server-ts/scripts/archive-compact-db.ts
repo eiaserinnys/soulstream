@@ -34,14 +34,13 @@ async function isTableOwner(sql: SqlClient, name: string): Promise<boolean> {
 async function cleanupEventSearchIndex(sql: SqlClient): Promise<number> {
   return await sql.begin(async tx => {
     await tx`SELECT pg_advisory_xact_lock(hashtext('event_search_outbox_worker'))`;
-    const removed = await tx`
+    const result = await tx`
       DELETE FROM event_search_documents d
       USING event_search_session_keys k
       WHERE d.session_key = k.session_key
         AND NOT EXISTS (
           SELECT 1 FROM events e WHERE e.session_id = k.session_id AND e.id = d.event_id
-        )
-      RETURNING d.event_id`;
+        )`;
     await tx`
       DELETE FROM event_search_postings p
       WHERE NOT EXISTS (
@@ -68,7 +67,7 @@ async function cleanupEventSearchIndex(sql: SqlClient): Promise<number> {
       SET total_docs = EXCLUDED.total_docs,
           total_doc_len = EXCLUDED.total_doc_len,
           updated_at = NOW()`;
-    return removed.length;
+    return result.count;
   });
 }
 
