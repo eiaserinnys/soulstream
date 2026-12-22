@@ -393,7 +393,7 @@ export class CardControlPlaneService {
       }
       return auditReason;
     });
-    if(!result.idempotent && result.snapshot.folder.id!==params.folderId) await this.emitCardFrom(params,params.cardId,params.folderId,result.snapshot.folder.id);
+    if(result.snapshot.folder.id!==params.folderId) await this.emitCardFrom(params,params.cardId,params.folderId,result.snapshot.folder.id);
     return {...result,snapshot:(await this.repo.getMutationSnapshot(params.folderId,"card",params.cardId))!};
   }
   /** Records the requesting side's execution evidence; it is not an assignee session's declaration. */
