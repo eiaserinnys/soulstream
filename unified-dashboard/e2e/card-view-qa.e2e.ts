@@ -281,6 +281,17 @@ test("card move shows access loss before saving", async ({ page }, testInfo) => 
   await expect(dialog.getByText("Jamie (use)")).toBeVisible();
   expect(writes).toHaveLength(0);
   await page.screenshot({ path: testInfo.outputPath("warning-desktop.png") });
+  const cancel = dialog.getByRole("button", { name: "취소", exact: true });
+  const moveAnyway = dialog.getByRole("button", { name: "그래도 이동", exact: true });
+  await cancel.focus();
+  await page.keyboard.press("Tab");
+  await expect(moveAnyway).toBeFocused();
+  await cancel.click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+  await choose();
+  await dialog.getByRole("button", { name: "카드 설정 저장", exact: true }).click();
+  await expect(moveAnyway).toBeVisible();
   await page.setViewportSize({ width: 360, height: 900 });
   await expect(dialog.getByText("alexandria.with.a.long.account.name@example.test (view)")).toBeVisible();
   expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBeTruthy();
@@ -289,5 +300,5 @@ test("card move shows access loss before saving", async ({ page }, testInfo) => 
   await expect(dialog).toHaveCount(0);
   expect(writes).toEqual([expect.objectContaining({ folderId: "folder-ops", confirmAccessLoss: true })]);
   writeFileSync(testInfo.outputPath("operations.md"),
-    "# Move warning\n\nVerified pending save, failed preview, Escape and focus return, warning before any write, narrow resize with a long account name, and explicit confirmation.\n");
+    "# Move warning\n\nVerified pending save, failed preview, Escape and focus return, warning before any write, Tab order, cancellation without a write, narrow resize with a long account name, and explicit confirmation.\n");
 });
