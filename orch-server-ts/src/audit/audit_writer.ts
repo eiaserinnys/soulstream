@@ -64,6 +64,10 @@ export function recordChange(
   return insert(tx as PostgresQuerySql, entry, type, new Date());
 }
 
+export function recordRead(sql: LivePostgresSql, entry: AuditEntry): Promise<void> {
+  return insert(sql as PostgresQuerySql, entry, "read", new Date());
+}
+
 export function createAuditWriter(
   sql: LivePostgresSql,
   onFailure: (error: unknown) => void | Promise<void>,

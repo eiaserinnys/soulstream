@@ -1,3 +1,4 @@
+import { accessExplainRequirements, registerAccessExplainRoutes } from "./access_explain_routes.js";
 import { parseSlackId } from "../auth/slack_id.js";
 import { PasswordLoginEnabledError } from "../settings/password_login_settings.js";
 import { ContradictionsFound, registerRoleRoutes, roleCatalog, roleRequirements, userRoleEdit } from "./role_routes.js";
@@ -87,6 +88,7 @@ const LAST_ADMIN_DETAIL = "At least one admin user is required";
 
 export const adminUsersRouteAuthRequirements = {
   ...adminSettingsRouteAuthRequirements, ...roleRequirements,
+  ...accessExplainRequirements,
   "GET /api/admin/users": true,
   "POST /api/admin/invitations": true,
   "GET /api/admin/invitations": true,
@@ -101,6 +103,7 @@ export function registerAdminUsersRoutes(
 ): void {
   registerAdminSettingsRoutes(app, options.provider);
   registerRoleRoutes(app,options.provider);
+  registerAccessExplainRoutes(app, options.provider);
   app.get("/api/admin/users", async (request, reply) => {
     const adminEmail = await requireAdmin(request, reply, options.provider);
     if (adminEmail === undefined) return reply;

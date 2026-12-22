@@ -256,11 +256,23 @@ def main():
     parser.add_argument("--only-empty", action="store_true", help="연결 필요 빈 상태(관리자와 비관리자)만 찍는다(카드 #1905 반복 확인용)")
     parser.add_argument("--only-r3", action="store_true", help="3차 보강 그림만 찍는다(조작 결과 파일은 쓰지 않는다)")
     parser.add_argument("--only-toc", action="store_true", help="카드 #1883 설정창 목차만 이전 빌드(baseline-)와 이번 빌드로 찍고 조작 결과(operations.md)를 쓴다")
+    parser.add_argument("--only-access-explain", action="store_true", help="Capture the access explanation tab")
     parser.add_argument("--only-agy", action="store_true", help="카드 #1926 Antigravity 스위치와 약관 확인 대화상자만 찍고 조작 결과(operations.md)를 쓴다(기준선 빌드가 필요 없다)")
     parser.add_argument("--dist", default=None, help="찍을 빌드 폴더. 고치기 전 코드의 빌드를 줘서 3차 단언이 실패하는지 볼 때 쓴다")
     args = parser.parse_args()
     out = Path(args.output).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    if args.only_access_explain:
+        from settings_toc import capture_access_explain
+        server, base = serve(Path(args.dist) if args.dist else DIST)
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch(headless=True)
+                capture_access_explain(browser, base, out)
+                browser.close()
+        finally:
+            server.shutdown()
+        return
     if args.only_agy:
         server, base = serve(Path(args.dist) if args.dist else DIST)
         try:
