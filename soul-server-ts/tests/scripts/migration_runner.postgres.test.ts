@@ -102,6 +102,10 @@ describe.sequential("versioned migration runner", () => {
       }
       await sql`SELECT ensure_audit_entries_partition(now() - interval '29 days')`;
       await sql`SELECT ensure_audit_entries_partition('2000-01-01T00:00:00Z')`;
+      await expect(sql`SELECT expire_audit_entries_partitions(NULL)`)
+        .rejects.toMatchObject({ code: "22004" });
+      const [oldPartition] = await sql`SELECT to_regclass('audit_entries_2000_01') AS relation`;
+      expect(oldPartition?.relation).toBe("audit_entries_2000_01");
       await sql`SELECT expire_audit_entries_partitions(1)`;
       const [partitions] = await sql`
         SELECT to_regclass('audit_entries_2000_01') AS expired,

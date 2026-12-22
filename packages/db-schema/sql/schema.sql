@@ -5381,6 +5381,9 @@ DECLARE
   cutoff timestamptz := now() - greatest(retention_days, 30) * interval '24 hours';
   partition record;
 BEGIN
+  IF retention_days IS NULL THEN
+    RAISE EXCEPTION 'audit retention days must not be null' USING ERRCODE = '22004';
+  END IF;
   LOCK TABLE ONLY audit_entries IN ACCESS EXCLUSIVE MODE;
   FOR partition IN
     SELECT child.oid::regclass AS relation,
