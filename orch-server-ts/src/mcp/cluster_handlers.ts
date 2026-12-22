@@ -12,6 +12,7 @@ import {
   parseAgentProfilePatch,
   resolveAgentProfileWrite,
   unknownContextBundles,
+  type AgentProfileActor,
   type AgentProfilePatch,
   type AgentProfileRecord,
 } from "../node/agent_profile_routes.js";
@@ -27,6 +28,13 @@ import type { McpCallContext, McpHostOptions } from "./types.js";
 
 type Args = Record<string, unknown>;
 type Handler = (options: McpHostOptions, args: Args, context: McpCallContext) => Promise<CallToolResult>;
+async function centralProfileActor(options: McpHostOptions, context: McpCallContext): Promise<AgentProfileActor> {
+  const userId = context.principal === "internal" && context.callerSessionId
+    ? await options.cluster.centralAgentProfiles.resolveActorIdForSession?.(context.callerSessionId)
+    : undefined;
+  return { userId, channel: "mcp" };
+}
+
 type Response = { status: number; body: unknown };
 class OrchHttpError extends Error {
   constructor(message: string, readonly code?: string, readonly detailMessage?: string, readonly errorDetail?: Record<string, unknown>) { super(message); }
@@ -167,7 +175,7 @@ export const clusterHandlers = {
     const profile = await repository.get(String(a.agent_id));
     return profile === null ? { exists: false } : projectCentralAgentProfile(profile);
   }),
-  update_central_agent_profile: async (o, a) => {
+  update_central_agent_profile: async (o, a, c) => {
     const agentId = String(a.agent_id);
     const { repository, bundleRepository, modelCatalog } = o.cluster.centralAgentProfiles;
     const parsed = parseAgentProfilePatch(a);
@@ -188,7 +196,7 @@ export const clusterHandlers = {
       if (unknownPresets.length > 0) {
         return errorResult(`unknown model presets: ${unknownPresets.join(", ")}`, { code: "MODEL_PRESET_NOT_FOUND" });
       }
-      return jsonResult(projectCentralAgentProfile(await repository.put(write.value)));
+      return jsonResult(projectCentralAgentProfile(await repository.put(write.value, await centralProfileActor(o, c))));
     } catch (error) {
       if (error instanceof AgentProfileVersionConflictError) {
         return centralProfileConflict(agentId, await repository.get(agentId));
@@ -196,11 +204,11 @@ export const clusterHandlers = {
       return errorResult(error instanceof Error ? error.message : String(error));
     }
   },
-  delete_central_agent_profile: async (o, a) => {
+  delete_central_agent_profile: async (o, a, c) => {
     const agentId = String(a.agent_id);
     const { repository } = o.cluster.centralAgentProfiles;
     try {
-      const deleted = await repository.delete(agentId, Number(a.expected_version));
+      const deleted = await repository.delete(agentId, Number(a.expected_version), await centralProfileActor(o, c));
       return deleted
         ? jsonResult({ agent_id: agentId, deleted: true })
         : errorResult(`Agent profile "${agentId}" not found`);

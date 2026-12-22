@@ -50,6 +50,10 @@
   "tabs": {
     "my_activity": {"label":"自分のアクティビティ","description":"自分と自分のエージェントの操作を表示します。"},
     "audit_log": {"label":"監査ログ","description":"監査記録を検索してエクスポートします。"},
+    "agent_owners": {
+      "label": "所有者のいないエージェント",
+      "description": "エージェントに新しい所有者を割り当てる"
+    },
     "contradictions": {"label":"権限の競合","description":"競合するフォルダー権限とロールの割り当てを確認します。"},
     "access_explain": {"label":"フォルダーへのアクセス理由","description":"ユーザーのフォルダーアクセス権を確認します。"},
     "login": { "label": "ログイン", "description": "ログインプロバイダーを管理します。" },

@@ -1,4 +1,19 @@
 {
+  "agentOwners": {
+    "empty": "No agent needs a new owner.",
+    "profile": "Agent profile",
+    "persistent_session": "Persistent agent session",
+    "noOwner": "No owner",
+    "disabledOn": "Disabled {{date}}",
+    "handTo": "Hand to…",
+    "chooseUser": "Choose an enabled user",
+    "noEnabledUsers": "No enabled users are available.",
+    "confirm": "Hand over",
+    "refresh": "Refresh list",
+    "loadFailed": "Could not load agents.",
+    "failed": "Could not hand over this agent. Try again.",
+    "changed": "The agent or selected user has changed. Refresh the list."
+  },
   "contradictions": {
     "deny": "{{winner}}’s Deny on {{winnerFolder}} overrides {{role}}’s {{level}} on {{folder}}.",
     "same-role-deny": "{{winner}}’s Deny on {{winnerFolder}} overrides {{role}}’s {{level}} on {{folder}}.",

@@ -1,4 +1,19 @@
 {
+  "agentOwners": {
+    "empty": "새 소유자가 필요한 에이전트가 없습니다.",
+    "profile": "에이전트 프로필",
+    "persistent_session": "영구 에이전트 세션",
+    "noOwner": "소유자 없음",
+    "disabledOn": "{{date}}에 비활성화",
+    "handTo": "인계 대상 선택…",
+    "chooseUser": "활성 사용자 선택",
+    "noEnabledUsers": "활성 사용자가 없습니다.",
+    "confirm": "인계",
+    "refresh": "목록 새로고침",
+    "loadFailed": "에이전트를 불러오지 못했습니다.",
+    "failed": "에이전트를 인계하지 못했습니다. 다시 시도하세요.",
+    "changed": "에이전트 또는 선택한 사용자가 변경되었습니다. 목록을 새로고침하세요."
+  },
   "contradictions": {
     "deny": "{{winner}}의 {{winnerFolder}} 거부가 {{role}}의 {{folder}} {{level}} 권한보다 우선합니다.",
     "same-role-deny": "{{winner}}의 {{winnerFolder}} 거부가 {{role}}의 {{folder}} {{level}} 권한보다 우선합니다.",

@@ -125,6 +125,8 @@ describe("admin users route harness", () => {
     expect(adminUsersRouteAuthRequirements).toEqual({
       "GET /api/admin/access/explain": true,
       "GET /api/admin/access/reach": true,
+      "GET /api/admin/agent-owners": true,
+      "POST /api/admin/agent-owners/hand-over": true,
       "PUT /api/admin/settings/audit-retention": true,
       "GET /api/admin/settings/session-review-policy": true,
       "PUT /api/admin/settings/session-review-policy": true,

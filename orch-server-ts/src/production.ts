@@ -2205,7 +2205,14 @@ export function buildProductionRouteOptions({
         cluster: {
           nodes: providers.runtime.nodeSnapshotRoutes,
           nodeAgentProfiles: providers.nodeAgentProfileRoutes,
-          centralAgentProfiles: { ...providers.agentProfileRoutes, modelCatalog: providers.modelCatalog },
+          centralAgentProfiles: {
+            ...providers.agentProfileRoutes,
+            modelCatalog: providers.modelCatalog,
+            async resolveActorIdForSession(sessionId) {
+              const owner = await resolveMcpSessionOwner?.(sessionId);
+              return owner ? providers.agentProfileRoutes.findActorId(owner.ownerEmail) : undefined;
+            },
+          },
           cogito: providers.cogitoRoutes,
           sessions: providers.runtime.sessionCommandRoutes,
           readSession: async id => (await persistenceRepositoryProvider()).sessionReads.getSession(id),
@@ -2309,6 +2316,7 @@ export function buildProductionRouteOptions({
     nodeAgentProfileRoutes: providers.nodeAgentProfileRoutes,
     agentProfileRoutes: {
       ...providers.agentProfileRoutes,
+      resolveActorId: request => providers.agentProfileRoutes.resolveActorId(request, adminAccess.agentActor),
       async turnAccess(id, nodeId) {
         const session = await (await persistenceRepositoryProvider()).sessionReads.getSession(id);
         if (!session || (nodeId && session.node_id !== nodeId)) throw new Error("Session unavailable for turn access");

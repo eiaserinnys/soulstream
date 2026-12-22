@@ -1,4 +1,19 @@
 {
+  "agentOwners": {
+    "empty": "新しい所有者が必要なエージェントはありません。",
+    "profile": "エージェントプロフィール",
+    "persistent_session": "永続エージェントセッション",
+    "noOwner": "所有者なし",
+    "disabledOn": "{{date}}に無効化",
+    "handTo": "引き継ぎ先…",
+    "chooseUser": "有効なユーザーを選択",
+    "noEnabledUsers": "有効なユーザーがいません。",
+    "confirm": "引き継ぐ",
+    "refresh": "一覧を更新",
+    "loadFailed": "エージェントを読み込めませんでした。",
+    "failed": "引き継げませんでした。もう一度お試しください。",
+    "changed": "エージェントまたは選択したユーザーが変更されました。一覧を更新してください。"
+  },
   "contradictions": {
     "deny": "{{winner}}の{{winnerFolder}}の拒否は、{{role}}の{{folder}}の{{level}}より優先されます。",
     "same-role-deny": "{{winner}}の{{winnerFolder}}の拒否は、{{role}}の{{folder}}の{{level}}より優先されます。",

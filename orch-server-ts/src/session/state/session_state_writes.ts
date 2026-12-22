@@ -232,6 +232,12 @@ export const SESSION_DIRECT_WRITES: SessionDirectWrite[] = [
     note: "last_event_id, last_read_event_id, updated_at만 쓴다.",
   },
   {
+    file: "src/admin/agent_owners_routes.ts",
+    statement: "UPDATE",
+    writesStatus: false,
+    note: "agent_owner_user_id만 쓴다.",
+  },
+  {
     file: "src/control_plane/repositories/session_card_replacement.ts",
     statement: "UPDATE",
     writesStatus: false,

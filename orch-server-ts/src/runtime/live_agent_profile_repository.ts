@@ -1,4 +1,5 @@
-import { type AgentProfileRecord, type AgentProfileRepository, type AgentProfileWrite, AgentProfileVersionConflictError } from "../node/agent_profile_routes.js";
+import { recordChange } from "../audit/audit_writer.js";
+import { type AgentProfileActor, type AgentProfileRecord, type AgentProfileRepository, type AgentProfileWrite, AgentProfileVersionConflictError } from "../node/agent_profile_routes.js";
 import type { AgentPortraitRepository } from "../node/agent_portrait_model.js";
 import { optionalRead, type LiveDbSqlResolver, type LivePostgresSql } from "./live_db_sql.js";
 
@@ -26,9 +27,9 @@ export function createLiveAgentProfileRepository(
         SELECT p.agent_id, p.name, p.context_bundles, p.atom_contexts, p.default_preset, p.reasoning_effort, p.aliases,
           p.allowed_tools, p.disallowed_tools, p.claude_permission_mode, p.backend, p.model, p.max_turns, p.context_scope,
           p.claude_auto_memory_enabled, p.allow_host_and_knowledge, p.requires_trusted_execution, p.env, p.mcp_profile, p.agents_sdk, p.always_load_tools,
-          p.version, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('node_id', b.node_id, 'workspace_dir', b.workspace_dir, 'overrides', b.overrides) ORDER BY b.node_id)
+          p.owner_user_id, u.display_name AS owner_display_name, p.version, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('node_id', b.node_id, 'workspace_dir', b.workspace_dir, 'overrides', b.overrides) ORDER BY b.node_id)
           FROM agent_profile_node_bindings b WHERE b.agent_id = p.agent_id), '[]'::jsonb) AS node_bindings
-        FROM agent_profiles p ORDER BY p.agent_id ASC
+        FROM agent_profiles p LEFT JOIN users u ON u.id = p.owner_user_id ORDER BY p.agent_id ASC
       `);
       const mapped = rows.map(mapProfile);
       profiles.clear();
@@ -41,18 +42,18 @@ export function createLiveAgentProfileRepository(
         SELECT p.agent_id, p.name, p.context_bundles, p.atom_contexts, p.default_preset, p.reasoning_effort, p.aliases,
           p.allowed_tools, p.disallowed_tools, p.claude_permission_mode, p.backend, p.model, p.max_turns, p.context_scope,
           p.claude_auto_memory_enabled, p.allow_host_and_knowledge, p.requires_trusted_execution, p.env, p.mcp_profile, p.agents_sdk, p.always_load_tools,
-          p.version, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('node_id', b.node_id, 'workspace_dir', b.workspace_dir, 'overrides', b.overrides) ORDER BY b.node_id)
+          p.owner_user_id, u.display_name AS owner_display_name, p.version, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('node_id', b.node_id, 'workspace_dir', b.workspace_dir, 'overrides', b.overrides) ORDER BY b.node_id)
           FROM agent_profile_node_bindings b WHERE b.agent_id = p.agent_id), '[]'::jsonb) AS node_bindings
-        FROM agent_profiles p WHERE p.agent_id = ${agentId} LIMIT 1
+        FROM agent_profiles p LEFT JOIN users u ON u.id = p.owner_user_id WHERE p.agent_id = ${agentId} LIMIT 1
       `);
       if (!rows[0]) { profiles.delete(agentId); return null; }
       return withPortrait(remember(mapProfile(rows[0])));
     },
-    async put(input) {
+    async put(input, actor) {
       const sql = await sqlResolver.resolveSql();
       if (!sql.begin) throw new Error("profile writes require transactions");
       const row = await sql.begin(async (tx) => {
-        const rows = input.expectedVersion === null ? await insertProfile(tx, input) : await updateProfile(tx, input);
+        const rows = input.expectedVersion === null ? await insertProfile(tx, input, actor?.userId ?? null) : await updateProfile(tx, input);
         if (!rows[0]) throw new AgentProfileVersionConflictError(input.agentId);
         await tx`DELETE FROM agent_profile_node_bindings WHERE agent_id = ${input.agentId}
           AND node_id NOT IN (SELECT jsonb_array_elements_text(${tx.json(input.node_bindings.map((binding) => binding.node_id))}::jsonb))`;
@@ -63,16 +64,26 @@ export function createLiveAgentProfileRepository(
             WHERE (agent_profile_node_bindings.workspace_dir, agent_profile_node_bindings.overrides)
               IS DISTINCT FROM (EXCLUDED.workspace_dir, EXCLUDED.overrides)`;
         }
-        return { ...rows[0], node_bindings: input.node_bindings };
+        const row = rows[0];
+        if (actor) await auditProfile(tx, actor, row, input.expectedVersion === null ? "create" : "update");
+        const [owner] = row.owner_user_id ? await tx`SELECT display_name FROM users WHERE id = ${row.owner_user_id}` : [];
+        return { ...row, owner_display_name: owner?.display_name, node_bindings: input.node_bindings };
       });
       await portraits.ready();
       return withPortrait(remember(mapProfile(row)));
     },
-    async delete(agentId, expectedVersion) {
-      const rows = await (await sqlResolver.resolveSql())`
-        DELETE FROM agent_profiles WHERE agent_id = ${agentId} AND version = ${expectedVersion} RETURNING agent_id
-      `;
-      if (rows[0]) { profiles.delete(agentId); return true; }
+    async delete(agentId, expectedVersion, actor) {
+      const sql = await sqlResolver.resolveSql();
+      if (!sql.begin) throw new Error("profile writes require transactions");
+      const deleted = await sql.begin(async tx => {
+        const [row] = await tx`
+          DELETE FROM agent_profiles WHERE agent_id = ${agentId} AND version = ${expectedVersion}
+          RETURNING agent_id, name, owner_user_id, version
+        `;
+        if (row && actor) await auditProfile(tx, actor, row, "delete");
+        return Boolean(row);
+      });
+      if (deleted) { profiles.delete(agentId); return true; }
       const existing = await this.get(agentId);
       if (existing !== null) throw new AgentProfileVersionConflictError(agentId);
       return false;
@@ -81,20 +92,20 @@ export function createLiveAgentProfileRepository(
   return repository;
 }
 
-async function insertProfile(sql: LivePostgresSql, input: AgentProfileWrite) {
+async function insertProfile(sql: LivePostgresSql, input: AgentProfileWrite, ownerUserId: string | null) {
   return sql`
     INSERT INTO agent_profiles (agent_id, name, context_bundles, atom_contexts, default_preset, reasoning_effort, aliases,
       allowed_tools, disallowed_tools, claude_permission_mode, backend, model, max_turns, context_scope,
-      claude_auto_memory_enabled, allow_host_and_knowledge, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools)
+      claude_auto_memory_enabled, allow_host_and_knowledge, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, owner_user_id)
     VALUES (${input.agentId}, ${input.name}, ${sql.json(input.contextBundles)}, ${sql.json(input.atomContexts)},
       ${input.defaultPreset}, ${input.reasoning_effort ?? null}, ${sql.json(input.aliases)}, ${input.allowedTools === null ? null : sql.json(input.allowedTools)},
       ${input.disallowedTools === null ? null : sql.json(input.disallowedTools)}, ${input.claudePermissionMode},
       ${input.backend}, ${input.model}, ${input.max_turns}, ${input.context_scope}, ${input.claude_auto_memory_enabled},
       ${input.allow_host_and_knowledge ?? false}, ${input.requires_trusted_execution}, ${input.env === null ? null : sql.json(input.env)}, ${input.mcp_profile},
-      ${input.agents_sdk === null ? null : sql.json(input.agents_sdk)}, ${input.always_load_tools === null ? null : sql.json(input.always_load_tools)})
+      ${input.agents_sdk === null ? null : sql.json(input.agents_sdk)}, ${input.always_load_tools === null ? null : sql.json(input.always_load_tools)}, ${ownerUserId})
     ON CONFLICT (agent_id) DO NOTHING RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, reasoning_effort, aliases, allowed_tools, disallowed_tools,
       claude_permission_mode, backend, model, max_turns, context_scope, claude_auto_memory_enabled,
-      allow_host_and_knowledge, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, version, created_at, updated_at
+      allow_host_and_knowledge, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, owner_user_id, version, created_at, updated_at
   `;
 }
 
@@ -113,13 +124,15 @@ async function updateProfile(sql: LivePostgresSql, input: AgentProfileWrite) {
       version = version + 1, updated_at = NOW()
     WHERE agent_id = ${input.agentId} AND version = ${input.expectedVersion} RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, reasoning_effort, aliases, allowed_tools, disallowed_tools,
       claude_permission_mode, backend, model, max_turns, context_scope, claude_auto_memory_enabled,
-      allow_host_and_knowledge, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, version, created_at, updated_at
+      allow_host_and_knowledge, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, owner_user_id, version, created_at, updated_at
   `;
 }
 
 function mapProfile(row: Record<string, unknown>): AgentProfileRecord {
   return {
     agentId: String(row.agent_id), name: String(row.name),
+    ownerUserId: typeof row.owner_user_id === "string" ? row.owner_user_id : null,
+    ownerDisplayName: typeof row.owner_display_name === "string" ? row.owner_display_name : null,
     contextBundles: arrayValue(row.context_bundles) as AgentProfileRecord["contextBundles"],
     atomContexts: arrayValue(row.atom_contexts) as AgentProfileRecord["atomContexts"],
     reasoning_effort: (row.reasoning_effort ?? null) as AgentProfileRecord["reasoning_effort"],
@@ -157,4 +170,17 @@ function nullableArrayValue(value: unknown): unknown[] | null {
 }
 function timestamp(value: unknown): string {
   return value instanceof Date ? value.toISOString() : String(value);
+}
+
+async function auditProfile(sql: LivePostgresSql, actor: AgentProfileActor, row: Record<string, unknown>, action: "create" | "update" | "delete") {
+  await recordChange(sql, {
+    ...actor,
+    action: "agent_profile." + action,
+    agentProfileId: String(row.agent_id),
+    agentOwnerUserId: typeof row.owner_user_id === "string" ? row.owner_user_id : undefined,
+    itemKind: "agent_profile",
+    itemId: String(row.agent_id),
+    itemTitle: String(row.name),
+    itemVersion: Number(row.version),
+  });
 }

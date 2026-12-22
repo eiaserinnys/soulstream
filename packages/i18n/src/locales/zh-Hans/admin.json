@@ -1,4 +1,19 @@
 {
+  "agentOwners": {
+    "empty": "没有需要新所有者的智能体。",
+    "profile": "智能体配置",
+    "persistent_session": "持久智能体会话",
+    "noOwner": "没有所有者",
+    "disabledOn": "停用时间 {{date}}",
+    "handTo": "移交给…",
+    "chooseUser": "选择已启用的用户",
+    "noEnabledUsers": "没有已启用的用户。",
+    "confirm": "移交",
+    "refresh": "刷新列表",
+    "loadFailed": "无法加载智能体。",
+    "failed": "无法移交此智能体，请重试。",
+    "changed": "智能体或所选用户已更改，请刷新列表。"
+  },
   "contradictions": {
     "deny": "{{winner}}在{{winnerFolder}}的拒绝优先于{{role}}在{{folder}}的{{level}}权限。",
     "same-role-deny": "{{winner}}在{{winnerFolder}}的拒绝优先于{{role}}在{{folder}}的{{level}}权限。",

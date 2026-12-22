@@ -202,7 +202,10 @@ export type LiveOrchestratorProviderBundle = {
   readonly configProviders: LiveConfigRouteProviderBundle;
   readonly executeProxyRoutes: ExecuteProxyRouteOptions;
   readonly nodeAgentProfileRoutes: NodeAgentProfileRouteOptions;
-  readonly agentProfileRoutes: AgentProfileRouteOptions;
+  readonly agentProfileRoutes: Omit<AgentProfileRouteOptions, "resolveActorId"> & {
+    resolveActorId: (request: FastifyRequest, agentActor?: (request: FastifyRequest) => Promise<string | null> | string | null) => Promise<string | undefined>;
+    findActorId: (email: string) => Promise<string | undefined>;
+  };
   readonly agentPortraitRoutes: AgentPortraitRouteOptions;
   readonly contextBundleRoutes: ContextBundleRouteOptions;
   readonly nodeClaudeAuthRoutes: LiveNodeClaudeAuthRouteProviderBundle["nodeClaudeAuthRoutes"];
@@ -578,8 +581,14 @@ export function createLiveOrchestratorProviderBundle(
     ? undefined
     : (sessionId: string) => movePersistentSessionToRunNode(executeProxyOptions, sessionId);
 
+  const findActorId = async (email: string) => (await dbCatalogRepository.adminUsersRepository.findUserByEmail(email))?.id;
   return {
     agentProfileRoutes: {
+      findActorId,
+      resolveActorId: async (request, agentActor) => {
+        const email = (await agentActor?.(request)) ?? await authenticatedUserResolvers.resolveEmail(request);
+        return email ? findActorId(email) : undefined;
+      },
       repository: dbCatalogRepository.agentProfileRepository,
       bundleRepository: dbCatalogRepository.contextBundleRepository,
       portraits: dbCatalogRepository.agentPortraitRepository,
