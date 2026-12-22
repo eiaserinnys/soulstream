@@ -10,7 +10,7 @@ type Query = <T extends readonly Record<string, unknown>[]>(
 
 export const levels = ["none", "view", "use", "edit", "manage"] as const;
 export type Level = (typeof levels)[number];
-type Grant = { role_id: string; resource_id: string | null } & (
+export type Grant = { role_id: string; resource_id: string | null } & (
   | { effect?: "allow"; level: Level }
   | { effect: "deny"; level?: null }
 );
@@ -18,8 +18,9 @@ type Explanation = {
   level: Level;
   decidingEntry: Grant | null;
   nearestEntries: Grant[];
+  denyingEntries: Grant[];
 };
-type Folder = { id: string; parent_folder_id: string | null };
+export type Folder = { id: string; parent_folder_id: string | null };
 type Action = Exclude<Level, "none">;
 type FolderAbility = MongoAbility<[Action, string]>;
 
@@ -44,6 +45,7 @@ export function evaluateFolders(
     let best: Grant | null = null;
     let rank = 0;
     const nearestEntries: Grant[] = [];
+    const denyingEntries: Grant[] = [];
     for (const entries of roles.values()) {
       let node = id;
       let nearest: Grant | undefined;
@@ -52,6 +54,7 @@ export function evaluateFolders(
         nearest ??= entry;
         if (entry?.effect === "deny") {
           deny ??= entry;
+          denyingEntries.push(entry);
           break;
         }
         if (node === null) break;
@@ -70,6 +73,7 @@ export function evaluateFolders(
       level: deny ? "none" : levels[rank]!,
       decidingEntry: deny ?? best,
       nearestEntries,
+      denyingEntries,
     });
     if (deny || !rank) continue;
     visible.push(id ?? "");
@@ -80,7 +84,7 @@ export function evaluateFolders(
     userId,
     visible,
     explain: (id: string | null): Explanation =>
-      explanations.get(id) ?? { level: "none", decidingEntry: null, nearestEntries: [] },
+      explanations.get(id) ?? { level: "none", decidingEntry: null, nearestEntries: [], denyingEntries: [] },
     allows: (id: string | null, action: Action) =>
       ability.can(action, "folder:" + (id ?? "")),
   };

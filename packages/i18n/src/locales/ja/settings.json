@@ -2,6 +2,7 @@
   "language": "言語",
   "languageHelp": "画面の表示言語をアカウントに保存します。",
   "tabs": {
+    "contradictions": {"label":"権限の競合","description":"競合するフォルダー権限とロールの割り当てを確認します。"},
     "login": { "label": "ログイン", "description": "ログインプロバイダーを管理します。" },
     "appearance": {
       "label": "画面と文字",

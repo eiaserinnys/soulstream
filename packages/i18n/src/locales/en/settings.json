@@ -2,6 +2,7 @@
   "language": "Language",
   "languageHelp": "Save the display language to your account.",
   "tabs": {
+    "contradictions": {"label":"Contradictions","description":"Review conflicting folder permissions and role assignments."},
     "login": { "label": "Login", "description": "Manage sign-in providers." },
     "appearance": {
       "label": "Appearance",

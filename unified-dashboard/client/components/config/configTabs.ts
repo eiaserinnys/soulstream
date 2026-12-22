@@ -3,6 +3,7 @@ import {
   Bot,
   Boxes,
   CalendarClock,
+  CircleAlert,
   ChartNoAxesColumnIncreasing,
   GitBranch,
   HardDrive,
@@ -76,6 +77,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "usage_stats", label: "settings.tabs.usage_stats.label", description: "settings.tabs.usage_stats.description", group: "records", adminOnly: false, icon: ChartNoAxesColumnIncreasing },
   { id: "usage_log", label: "settings.tabs.usage_log.label", description: "settings.tabs.usage_log.description", group: "records", adminOnly: false, icon: Activity },
   { id: "session_review", label: "settings.tabs.session_review.label", description: "settings.tabs.session_review.description", group: "records", adminOnly: true, icon: ShieldCheck },
+  { id: "contradictions", label: "settings.tabs.contradictions.label", description: "settings.tabs.contradictions.description", group: "records", adminOnly: true, icon: CircleAlert },
   { id: "users", label: "settings.tabs.users.label", description: "settings.tabs.users.description", group: "records", adminOnly: true, icon: Users },
   { id: "file_storage", label: "settings.tabs.file_storage.label", description: "settings.tabs.file_storage.description", group: "records", adminOnly: true, icon: HardDrive },
 ];

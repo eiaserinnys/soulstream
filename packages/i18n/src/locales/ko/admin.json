@@ -1,4 +1,18 @@
 {
+  "contradictions": {
+    "deny": "{{winner}}의 {{winnerFolder}} 거부가 {{role}}의 {{folder}} {{level}} 권한보다 우선합니다.",
+    "same-role-deny": "{{winner}}의 {{winnerFolder}} 거부가 {{role}}의 {{folder}} {{level}} 권한보다 우선합니다.",
+    "shadowed-none": "{{winner}}의 {{winnerFolder}} {{winningLevel}} 권한이 {{role}}의 {{folder}} 없음보다 우선합니다. 폴더를 숨기려면 거부를 사용하세요.",
+    "no-effect": "효과 없음: {{winner}}의 {{winnerFolder}} {{winningLevel}} 권한이 {{role}}의 {{folder}} {{level}} 권한보다 우선합니다.",
+    "duplicate-assignment": "{{role}} 역할이 직접 배정되었고 그룹을 통해서도 배정되었습니다.",
+    "root": "모든 폴더",
+    "audit": "감사 기록 {{id}}",
+    "change": "수정",
+    "confirm": "그래도 저장",
+    "error": "권한 충돌을 불러오지 못했습니다.",
+    "retry": "다시 시도",
+    "empty": "권한 충돌이 없습니다."
+  },
   "stats": {
     "week": "주간",
     "month": "월간",

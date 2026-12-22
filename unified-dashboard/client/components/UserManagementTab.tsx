@@ -1,5 +1,6 @@
 import { Invitations } from "./Invitations";
 import {RolesAndGroups,saveAssignments,type Catalog} from "./RolesAndGroups";
+import { ContradictionDialog, ContradictionWarning } from "./ContradictionsTab";
 import { useTranslation } from "react-i18next";
 import { adminTranslation, type AdminTranslate } from "./config/admin-translation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -129,42 +130,46 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
 
   useEffect(() => { if (!initialEditor || loading || initializedEditor.current || (initialEditor === "edit" && !users[0])) return; initializedEditor.current=true; if (users[0]) openEdit(users[0]); }, [initialEditor, loading, users]);
 
-  const save = async () => {
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const [warning, setWarning] = useState<{ error: ContradictionWarning; userId: string } | null>(null);
+  const save = async (confirmContradictions = false) => {
     if (!editingEmail || saveInFlight.current || !form.email.trim()) return;
     saveInFlight.current = true;
     setSaving(true);
     setEditorError(null);
+    let savedUserId = warning?.userId;
     try {
-      const body = {
-        email: form.email.trim(),
-        displayName: form.displayName.trim() || null,
-        isAdmin: form.isAdmin,
-
-      };
-      const url = `/api/admin/users/${encodeURIComponent(editingEmail)}`;
-      const res = await request(url, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          displayName: body.displayName,
-          slackId: form.slackId,
-          isAdmin: body.isAdmin,
-          disabled: form.disabled,
-
-        }),
-      });
-      if (!res.ok) throw new Error(await readError(res));
-      const {user}=await res.json();
-      const previous=users.find(u=>u.email===editingEmail)?.roleIds??[];
-      if (JSON.stringify(previous)!==JSON.stringify(form.roleIds)) {
+      if (!confirmContradictions) {
+        const url = `/api/admin/users/${encodeURIComponent(editingEmail)}`;
+        const res = await request(url, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            displayName: form.displayName.trim() || null,
+            slackId: form.slackId,
+            isAdmin: form.isAdmin,
+            disabled: form.disabled,
+          }),
+        });
+        if (!res.ok) throw new Error(await readError(res));
+        const { user } = await res.json();
+        savedUserId = user.id;
         setEditingEmail(user.email);
-        await saveAssignments(request,"user",user.id,form.roleIds,t("admin.users.saveRolesError"));
       }
+      const previous=users.find(u=>u.email===editingEmail)?.roleIds??[];
+      if (savedUserId && (confirmContradictions || JSON.stringify(previous)!==JSON.stringify(form.roleIds))) {
+        await saveAssignments(request,"user",savedUserId,form.roleIds,t("admin.users.saveRolesError"),confirmContradictions);
+      }
+      setWarning(null);
       setEditorOpen(false);
       await load();
     } catch (err) {
-      setEditorError(err instanceof Error ? (err.message === "LEGACY_SERVICE_ACCESS_ENABLED" ? t("admin.users.legacy") : err.message) : t("admin.users.saveError"));
+      if (err instanceof ContradictionWarning && savedUserId) setWarning({ error: err, userId: savedUserId });
+      else {
+        setWarning(null);
+        setEditorError(err instanceof Error ? (err.message === "LEGACY_SERVICE_ACCESS_ENABLED" ? t("admin.users.legacy") : err.message) : t("admin.users.saveError"));
+      }
     } finally {
       saveInFlight.current = false;
       setSaving(false);
@@ -346,12 +351,13 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
             <Button variant="outline" size="sm" disabled={saving} onClick={() => { if (!saveInFlight.current) setEditorOpen(false); }}>
               {t("admin.users.cancel")}
             </Button>
-            <Button size="sm" disabled={saving || !form.email.trim()} onClick={() => void save()}>
+            <Button ref={saveButton} size="sm" disabled={saving || !form.email.trim()} onClick={() => void save()}>
               {saving ? t("admin.users.saving") : t("admin.users.save")}
             </Button>
           </DialogFooter>
         </DialogPopup>
       </Dialog>
+      <ContradictionDialog returnFocus={saveButton} warning={warning?.error ?? null} busy={saving} onChange={() => setWarning(null)} onConfirm={() => void save(true)} />
     </div>
   );
 }

@@ -2,6 +2,7 @@
   "language": "언어",
   "languageHelp": "화면 문구의 언어를 계정에 저장합니다.",
   "tabs": {
+    "contradictions": {"label":"권한 충돌","description":"충돌하는 폴더 권한과 역할 배정을 확인합니다."},
     "login": { "label": "로그인", "description": "로그인 제공자를 관리합니다." },
     "appearance": {
       "label": "화면과 읽기",
