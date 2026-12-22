@@ -141,7 +141,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     nodeId: env.SOULSTREAM_NODE_ID,
     repository: sessionPageBindingHost,
     pageHost,
-    legacyProjection: new SessionLegacyProjection(db, folderContentHost),
+    legacyProjection: new SessionLegacyProjection(db, folderHost),
     logger,
   });
   sessionPageBindingService.start();

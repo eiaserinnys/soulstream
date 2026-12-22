@@ -322,34 +322,34 @@ describe("SessionPageBindingService", () => {
 
 describe("SessionLegacyProjection", () => {
   it("replays folder placement through the flat folder host", async () => {
-    const moveSessionToFolder = vi.fn(async (_sessionId: string, _folderId: string | null) => undefined);
+    const assignSessionToFolder = vi.fn(async (_sessionId: string, _folderId: string | null) => undefined);
     const db = { getFolderById: vi.fn(async () => ({ id: "folder-1" })),
       getBoardItemsByFolder: vi.fn(async () => []) };
-    const projection = new SessionLegacyProjection(db as never, { moveSessionToFolder } as never);
+    const projection = new SessionLegacyProjection(db as never, { assignSessionToFolder });
     await projection.project(binding({ legacy_folder_id: "folder-1" }));
-    expect(moveSessionToFolder).toHaveBeenCalledWith("sess-1", "folder-1");
+    expect(assignSessionToFolder).toHaveBeenCalledWith("sess-1", "folder-1");
     expect(db.getBoardItemsByFolder).not.toHaveBeenCalled();
   });
 
-  it("assigns the folder without reading board coordinates", async () => {
-    const moveSessionToFolder = vi.fn(async (_sessionId: string, _folderId: string | null) => undefined);
-    const db = { getFolderById: vi.fn(async () => ({ id: "rb-1" })),
+  it("assigns the default folder without reading board coordinates", async () => {
+    const assignSessionToFolder = vi.fn(async (_sessionId: string, _folderId: string | null) => undefined);
+    const db = { getFolderById: vi.fn(async () => ({ id: "claude" })),
       getBoardItemsByFolder: vi.fn(async () => [{ x: 0, y: 160 }, { x: 280, y: 160 }]) };
-    const projection = new SessionLegacyProjection(db as never, { moveSessionToFolder } as never);
-    await projection.project(binding({ legacy_folder_id: "rb-1" }));
-    expect(moveSessionToFolder).toHaveBeenCalledWith("sess-1", "rb-1");
+    const projection = new SessionLegacyProjection(db as never, { assignSessionToFolder });
+    await projection.project(binding({ legacy_folder_id: null }));
+    expect(assignSessionToFolder).toHaveBeenCalledWith("sess-1", "claude");
     expect(db.getBoardItemsByFolder).not.toHaveBeenCalled();
   });
 
   it("replays the same session and folder after a completion crash", async () => {
-    const moveSessionToFolder = vi.fn(async (_sessionId: string, _folderId: string | null) => undefined);
+    const assignSessionToFolder = vi.fn(async (_sessionId: string, _folderId: string | null) => undefined);
     const db = { getFolderById: vi.fn(async () => ({ id: "rb-1" })),
       getBoardItemsByFolder: vi.fn(async () => []) };
-    const projection = new SessionLegacyProjection(db as never, { moveSessionToFolder } as never);
+    const projection = new SessionLegacyProjection(db as never, { assignSessionToFolder });
     const row = binding({ legacy_folder_id: "rb-1", page_state: "bound" });
     await projection.project(row);
     await projection.project(row);
-    expect(moveSessionToFolder.mock.calls).toEqual([["sess-1", "rb-1"], ["sess-1", "rb-1"]]);
+    expect(assignSessionToFolder.mock.calls).toEqual([["sess-1", "rb-1"], ["sess-1", "rb-1"]]);
     expect(db.getBoardItemsByFolder).not.toHaveBeenCalled();
   });
 });
