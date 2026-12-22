@@ -128,7 +128,8 @@ export async function createClusterRoundtripFixture() {
   const executionOptions = { board: undefined as never, authBearerToken: "service-token", nodeCredentials: null, recurringJobs,
     resolveSessionOwner: async (id: string) => {
       const email = callerEmail(id);
-      return email ? { ownerEmail: email, callerInfo: { source: "browser", email } } : null;
+      return email ? { ownerEmail: email, callerInfo: { source: "browser", email },
+        access: { restricted: false, allowedFolderIds: [] } } : null;
     },
     cluster: { nodes, nodeAgentProfiles, cogito, sessions, readSession, logger: { warn: recurring.changeWarn },
       centralAgentProfiles: {

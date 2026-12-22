@@ -153,6 +153,7 @@ export class TaskManager {
       nodeId,
       getTask: (sessionId) => this.tasks.get(sessionId),
       loadEvictedTask: (sessionId) => this.loadEvictedTask(sessionId),
+      readStoredTask: (sessionId) => this.readStoredTask(sessionId),
       rememberTask: (task) => {
         this.tasks.set(task.agentSessionId, task);
       },

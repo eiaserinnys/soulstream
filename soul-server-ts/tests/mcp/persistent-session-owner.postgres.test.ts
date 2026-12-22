@@ -19,7 +19,7 @@ import { PersistentSessionControl } from "../../src/task/persistent_session_cont
 import { hydrateEvictedTaskFromSessionRow } from "../../src/task/task_evicted_hydration.js";
 import type { Task } from "../../src/task/task_models.js";
 import { computeEventOutboxPayloadHash, type EventOutboxRecord } from "../../src/upstream/event_outbox.js";
-import { isValidEventAppendAck } from "../../src/upstream/event_outbox_pump_protocol.js";
+import { EventAcknowledgementTimeoutError, isValidEventAppendAck } from "../../src/upstream/event_outbox_pump_protocol.js";
 
 it("commits the worker tool's persistent marker with an active owner", async () => {
   const db = await openIsolatedPostgres();
@@ -37,10 +37,10 @@ it("commits the worker tool's persistent marker with an active owner", async () 
     await sql`INSERT INTO agent_profiles (agent_id, name, owner_user_id)
       VALUES ('agent', 'Agent', ${creator!.id})`;
     await sql`INSERT INTO sessions
-      (session_id, node_id, session_type, status, agent_id, created_by_user_id, agent_owner_user_id)
-      VALUES ('convert', 'node', 'claude', 'completed', 'agent', ${creator!.id}, NULL),
-        ('existing-owner', 'node', 'claude', 'completed', 'agent', ${creator!.id}, ${existingOwner!.id}),
-        ('inactive-owner', 'node', 'claude', 'completed', 'agent', ${inactive!.id}, NULL)`;
+      (session_id, node_id, session_type, status, agent_id, created_by_user_id, agent_owner_user_id, model_preset)
+      VALUES ('convert', 'node', 'claude', 'completed', 'agent', ${creator!.id}, NULL, 'claude-sigma'),
+        ('existing-owner', 'node', 'claude', 'completed', 'agent', ${creator!.id}, ${existingOwner!.id}, 'claude-sigma'),
+        ('inactive-owner', 'node', 'claude', 'completed', 'agent', ${inactive!.id}, NULL, 'claude-sigma')`;
     const repository = new EventIngressRepository(
       { resolveSql: async () => sql as unknown as EventIngressSql },
       applyEventSessionEffect, undefined, { modelCatalog: sampleModelCatalogStore() },
@@ -56,6 +56,8 @@ it("commits the worker tool's persistent marker with an active owner", async () 
     });
     const streamId = randomUUID();
     let seq = 0;
+    let delayNext = false;
+    let delayedRecord: Parameters<typeof acknowledge>[0] | undefined;
     const acknowledge = async (record: Pick<EventOutboxRecord, "stream_id" | "source_seq" | "session_id">) => {
       ingress.enqueue({
         type: "event_append_batch", protocol_version: 1, stream_id: streamId,
@@ -76,7 +78,12 @@ it("commits the worker tool's persistent marker with an active owner", async () 
       },
     }, {
       waitForAcknowledgement: async record => (await acknowledge(record)).event_id,
-      waitForAcknowledgementResult: acknowledge,
+      waitForAcknowledgementResult: async record => {
+        if (!delayNext) return acknowledge(record);
+        delayNext = false;
+        delayedRecord = record;
+        throw new EventAcknowledgementTimeoutError(record.source_seq, 30_000);
+      },
     });
     const tasks = new Map<string, Task>();
     const persistentSessions = new PersistentSessionControl({
@@ -114,6 +121,21 @@ it("commits the worker tool's persistent marker with an active owner", async () 
     expect(published.map(event => [event.type, event.agentSessionId])).toEqual([
       ["event", "convert"], ["event", "convert"], ["event", "convert"], ["event", "existing-owner"],
     ]);
+
+    expect(await toggle("convert", false)).toMatchObject({ structuredContent: { persistent: false } });
+    for (const [id, applied] of [["convert", true], ["inactive-owner", false]] as const) {
+      delayNext = true;
+      expect(await toggle(id)).toMatchObject({ isError: true });
+      expect(tasks.get(id)?.persistent).toBe(false);
+      const retry = () => persistentSessions.applySettings(id, { settings: { show_character: false } });
+      await expect(retry()).rejects.toMatchObject({ code: "NOT_PERSISTENT" });
+      if (!delayedRecord) throw new Error("Expected a delayed persistence event");
+      expect((await acknowledge(delayedRecord)).effect_application?.applied).toBe(applied);
+      delayedRecord = undefined;
+      if (applied) await expect(retry()).resolves.toMatchObject({ persistent: true });
+      else await expect(retry()).rejects.toMatchObject({ code: "NOT_PERSISTENT" });
+      expect(tasks.get(id)?.persistent).toBe(applied);
+    }
   } finally {
     await client.close();
     await server.close();

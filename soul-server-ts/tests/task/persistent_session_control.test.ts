@@ -26,6 +26,7 @@ function makeRolloverControl(
     presets?: Record<string, Record<string, unknown>>;
     nodeId?: string;
     modelCatalog?: Pick<ModelCatalog, "resolve" | "snapshot">;
+    readStoredTask?: (sessionId: string) => Promise<Task | null>;
   } = {},
 ) {
   const persistedEntries: Array<Record<string, unknown>> = [];
@@ -94,6 +95,7 @@ function makeRolloverControl(
     nodeId: options.nodeId ?? "worker-current",
     getTask: vi.fn((sessionId) => sessionId === task.agentSessionId ? task : undefined),
     loadEvictedTask: vi.fn(),
+    readStoredTask: options.readStoredTask,
     rememberTask: vi.fn(),
     persistence,
     modelCatalog,
@@ -415,23 +417,38 @@ describe("PersistentSessionControl", () => {
 });
 
 describe("PersistentSessionControl.applySettings", () => {
-  it("keeps the durable marker in memory after an acknowledgement timeout so a settings retry succeeds", async () => {
+  it.each([true, false])("reconciles the stored marker after timeout (applied: %s)", async (applied) => {
     const task = makeRolloverTask({ persistent: false, metadata: [] });
     const appended: Record<string, unknown>[] = [];
+    let stored = makeRolloverTask({ persistent: false, metadata: [] });
     const timeout = new EventAcknowledgementTimeoutError(42, 30_000);
     const enqueueMetadataEffect = vi.fn(async (_id: string, entry: Record<string, unknown>) => {
       appended.push(entry);
       if (entry.type === "persistent_session") throw timeout;
       return 42;
     });
-    const { control } = makeRolloverControl(task, { persistent: { enqueueMetadataEffect } as unknown as EventPersistence });
+    const { control } = makeRolloverControl(task, {
+      persistent: { enqueueMetadataEffect } as unknown as EventPersistence,
+      readStoredTask: async () => stored,
+    });
 
     await expect(control.applySettings(task.agentSessionId, { enabled: true })).rejects.toBe(timeout);
     expect(appended.map((entry) => entry.type)).toEqual(["persistent_settings", "persistent_session"]);
-    expect(task.persistent).toBe(true);
-    expect(task.metadata).toContainEqual(appended[1]);
-    await expect(control.applySettings(task.agentSessionId, { settings: { show_character: false } }))
-      .resolves.toMatchObject({ persistent: true });
+    expect(task.persistent).toBe(false);
+    expect(task.metadata).not.toContainEqual(appended[1]);
+    const retry = () => control.applySettings(task.agentSessionId, { settings: { show_character: false } });
+    await expect(retry()).rejects.toMatchObject({ code: "NOT_PERSISTENT" });
+    if (applied) {
+      stored = makeRolloverTask({ persistent: true, metadata: [appended[1]!] });
+      await expect(retry()).resolves.toMatchObject({ persistent: true });
+      expect(task.metadata).toContainEqual(appended[1]);
+      expect(appended.at(-1)?.type).toBe("persistent_settings");
+    } else {
+      await expect(retry()).rejects.toMatchObject({ code: "NOT_PERSISTENT" });
+      expect(appended).toHaveLength(2);
+      expect(task.metadata).not.toContainEqual(appended[1]);
+    }
+    expect(task.persistent).toBe(applied);
   });
 
   it("leaves the marker unchanged when appending fails", async () => {
