@@ -4,7 +4,7 @@ import { registerBoardItemRoutes } from "../src/board/board_item_routes.js";
 import { MarkdownDocumentService } from "../src/board/markdown_document_service.js";
 import { SessionFolderMoveRepository } from "../src/session/session_folder_move_repository.js";
 import { SessionFolderMoveService } from "../src/session/session_folder_move_service.js";
-import { createLiveDbSqlResolver } from "../src/runtime/live_db_sql.js";
+import { createLiveDbSqlResolver, type LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { expect, it, onTestFinished } from "vitest";
 import Fastify from "fastify";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
@@ -19,7 +19,6 @@ import { registerCardRoutes } from "../src/cards/card_routes.js";
 import type { FolderRouteOptions } from "../src/folders/folder_routes.js";
 import { executeMcpTool } from "../src/mcp/tool_executor.js";
 import type { McpHostOptions } from "../src/mcp/types.js";
-import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 
 const human = {actorKind:"user" as const, actorSessionId:null};
 const worker = {actorKind:"agent" as const, actorSessionId:"worker"};
