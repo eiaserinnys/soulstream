@@ -5002,7 +5002,13 @@ CREATE TABLE IF NOT EXISTS role_entries (
     role_id UUID NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
     resource_kind TEXT NOT NULL CHECK (resource_kind IN ('folder', 'folder_root')),
     resource_id TEXT REFERENCES folders(id) ON DELETE CASCADE,
-    level TEXT NOT NULL CHECK (level IN ('none', 'view', 'use', 'edit', 'manage')),
+    level TEXT CHECK (level IN ('none', 'view', 'use', 'edit', 'manage')),
+    effect TEXT NOT NULL DEFAULT 'allow',
+    CONSTRAINT role_entries_effect_check CHECK (effect IN ('allow', 'deny')),
+    CONSTRAINT role_entries_effect_level_check CHECK (
+        (effect = 'allow' AND level IS NOT NULL) OR (effect = 'deny' AND level IS NULL)
+    ),
+    CONSTRAINT role_entries_deny_folder_check CHECK (effect <> 'deny' OR resource_kind = 'folder'),
     CHECK ((resource_kind = 'folder_root' AND resource_id IS NULL) OR (resource_kind = 'folder' AND resource_id IS NOT NULL)));
 
 CREATE TABLE IF NOT EXISTS groups (
