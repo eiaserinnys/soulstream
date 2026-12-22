@@ -91,14 +91,18 @@ export function evaluateFolders(
 }
 export type FolderPolicy = ReturnType<typeof evaluateFolders>;
 
-export async function readFolderPolicy(sql: Query, userId: string) {
-  const grants = await sql<Grant[]>`
+export async function readFolderGrants(sql: Query, userId: string) {
+  return await sql<Grant[]>`
     SELECT e.role_id,e.resource_id,e.effect,e.level FROM role_entries e
     WHERE e.role_id IN (
       SELECT role_id FROM role_assignments WHERE principal_kind='user' AND principal_id=${userId}
       UNION SELECT role_id FROM role_assignments a JOIN group_members g ON g.group_id=a.principal_id
         WHERE principal_kind='group' AND g.user_id=${userId}
     ) ORDER BY e.role_id`;
+}
+
+export async function readFolderPolicy(sql: Query, userId: string) {
+  const grants = await readFolderGrants(sql, userId);
   return evaluateFolders(
     userId,
     await sql<Folder[]>`SELECT id,parent_folder_id FROM folders`,
