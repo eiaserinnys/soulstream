@@ -7,7 +7,6 @@ export function createAgentAccessProvider(options: {
   auth: ServiceBearerOptions;
   resolveSessionOwner: SessionOwnerResolver;
   readSessionNode?: (sessionId: string) => Promise<unknown>;
-  localNodeId?: string | null | undefined;
 }): AdminAccessProvider {
   return {
     isAdminEmail: email => options.provider.isAdminEmail(email),
@@ -19,7 +18,7 @@ export function createAgentAccessProvider(options: {
       const id = sessionId.trim();
       if (options.readSessionNode) {
         if (!sessionCredentialMatchesNode(verified, await options.readSessionNode(id),
-          options.localNodeId, request.headers["x-soulstream-node-id"])) return null;
+          request.headers["x-soulstream-node-id"])) return null;
       } else if (verified.principal) {
         return null;
       }

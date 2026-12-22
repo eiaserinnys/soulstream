@@ -117,11 +117,10 @@ export function isWorkerRequest(headers: import("node:http").IncomingHttpHeaders
 export function sessionCredentialMatchesNode(
   credential: ServiceBearerVerification,
   storedNode: unknown,
-  localNode?: string | null,
   claimedNode?: unknown,
 ): boolean {
   if (!credential.ok || credential.developmentBypass || typeof storedNode !== "string" || !storedNode) return false;
-  const authenticatedNode = credential.principal?.node_id ?? localNode ?? storedNode;
+  const authenticatedNode = credential.principal?.node_id ?? storedNode;
   return authenticatedNode === storedNode && (claimedNode === undefined || claimedNode === storedNode);
 }
 

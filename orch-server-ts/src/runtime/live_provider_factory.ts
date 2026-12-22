@@ -360,9 +360,11 @@ export function createLiveOrchestratorProviderBundle(
     verifyDashboardToken: authenticatedUserResolvers.verifyToken,
     resolveOAuthAccess: authenticatedUserResolvers.resolveOAuthAccess,
     nodeCredentials: options.nodeCredentials,
-    ...(dbSqlResolver && { resolveAgentAccess: async (sessionId: string, nodeId: string) => {
+    ...(dbSqlResolver && { resolveAgentAccess: async (sessionId: string, nodeId?: string) => {
       const sql = await dbSqlResolver.resolveSql();
-      const [session] = await sql`SELECT session_id FROM sessions WHERE session_id = ${sessionId} AND node_id = ${nodeId}`;
+      const [session] = await sql`SELECT session_id FROM sessions
+        WHERE session_id = ${sessionId} AND node_id IS NOT NULL
+          AND (${nodeId ?? null}::text IS NULL OR node_id = ${nodeId ?? null})`;
       return session ? (await resolveAgentEffectivePermission(sql, sessionId)).access : null;
     } }),
   });

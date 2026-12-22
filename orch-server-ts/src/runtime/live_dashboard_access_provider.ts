@@ -67,7 +67,7 @@ export type CreateLiveDashboardAccessProviderOptions = {
   readonly resolveOAuthAccess?: (request: FastifyRequest) => Promise<OAuthResourceAccess | null>;
   /** Node pairing credentials; `null` is explicit outside production composition. */
   readonly nodeCredentials: NodeCredentialResolver | null;
-  readonly resolveAgentAccess?: (sessionId: string, nodeId: string) => Promise<DashboardAccess | null>;
+  readonly resolveAgentAccess?: (sessionId: string, nodeId?: string) => Promise<DashboardAccess | null>;
 };
 
 export type DashboardAccessResolveContext = {
@@ -90,7 +90,7 @@ export type LiveDashboardAccessProvider =
 
 type AccessIdentity =
   | { readonly mode: "service_token"; readonly systemCaller?: boolean; readonly accessEmail: string | null }
-  | { readonly mode: "agent"; readonly sessionId: string; readonly nodeId: string }
+  | { readonly mode: "agent"; readonly sessionId: string; readonly nodeId?: string }
   | { readonly mode: "dashboard"; readonly email: string };
 
 export class DashboardAccessError extends Error {
@@ -194,14 +194,13 @@ async function resolveAccessIdentity(input: {
     const credential = verifyServiceBearerAuthorization(input.request.headers.authorization, {
       configuredToken: configuredBearer ?? "", environment, nodeCredentials: input.nodeCredentials,
     });
-    const node = credential.ok && !credential.developmentBypass
-      ? credential.principal?.node_id ?? optionalConfigString(snapshot, "node_name") ?? "local"
-      : null;
     const claimedNode = input.request.headers["x-soulstream-node-id"];
-    if (!node || (claimedNode !== undefined && claimedNode !== node) || typeof sessionId !== "string" || !sessionId.trim()) {
+    if (!credential.ok || credential.developmentBypass || typeof sessionId !== "string" || !sessionId.trim()
+      || (claimedNode !== undefined && (typeof claimedNode !== "string" || !claimedNode.trim()))
+      || (credential.principal && claimedNode !== undefined && claimedNode !== credential.principal.node_id)) {
       throw new DashboardAccessError("AUTHENTICATION_REQUIRED", "Session requires a node credential", 403);
     }
-    return { mode: "agent", sessionId: sessionId.trim(), nodeId: node };
+    return { mode: "agent", sessionId: sessionId.trim(), nodeId: credential.principal?.node_id ?? claimedNode };
   }
   const oidcEnabled = await input.hasOidc?.() ?? false;
   const loginMethods = resolveEnabledLoginMethods({

@@ -104,11 +104,10 @@ it("copies a creator’s current roles to the new profile once", async () => {
     const agentAccess = createAgentAccessProvider({
       provider: { currentEmail: () => null, isAdminEmail: email => email === "admin@example.test" },
       auth: { configuredToken: "local-service", environment: "production", nodeCredentials: null },
-      resolveSessionOwner: async id => id === "local-admin" || id === "remote-admin"
+      resolveSessionOwner: async id => id === "lab-admin"
         ? {ownerEmail: "admin@example.test", callerInfo: {}, access: {restricted: false, allowedFolderIds: []}}
         : null,
-      readSessionNode: async id => id === "local-admin" ? "local" : "remote",
-      localNodeId: "local",
+      readSessionNode: async id => id === "lab-admin" ? "soulstream-lab" : null,
     });
     const resolveActorId = async (request: Parameters<NonNullable<typeof agentAccess.agentActor>>[0]) => {
       if (request.headers["x-fixture-member"]) return member!.id;
@@ -127,7 +126,8 @@ it("copies a creator’s current roles to the new profile once", async () => {
       const response = await app.inject({
         method: "PUT", url: `/api/agent-profiles/${id}`,
         headers: id === "member-profile" ? {"x-fixture-member": "yes"}
-          : {authorization: "Bearer local-service", "x-soulstream-agent-session-id": "local-admin"},
+          : {authorization: "Bearer local-service", "x-soulstream-agent-session-id": "lab-admin",
+            "x-soulstream-node-id": "soulstream-lab"},
         payload: {name: id, expected_version: null},
       });
       expect(response.statusCode, response.body).toBe(200);

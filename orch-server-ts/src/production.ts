@@ -986,7 +986,7 @@ export async function createLiveProductionApplication(
   };
   const adminAccess = createAgentAccessProvider({ provider: providers.adminUsersRoutes.provider,
     auth: { configuredToken: config.auth_bearer_token, environment: config.environment, nodeCredentials: nodeCredentialStore },
-    resolveSessionOwner, localNodeId: config.node_name ?? "local",
+    resolveSessionOwner,
     readSessionNode: async id => (await (await persistenceRepositoryProvider()).sessionReads.getSession(id))?.node_id });
   cardDispatchRuntime=await createCardDispatchRuntime({sqlResolver,router:runtimeServices.sessionRouter,bridge:runtimeServices.sessionBridge,
     isInventoryPending: sessionReconciliation.isInventoryPending,
@@ -1248,7 +1248,6 @@ export async function createLiveProductionApplication(
       persistenceRepositoryProvider,
       usageSummary: usageSummaryService!,
       nodeCredentials: nodeCredentialStore,
-      localNodeId: config.node_name ?? "local",
       corsAllowedOrigins: config.cors_allowed_origins,
       folderProjectIdentityService,
       memoryStats,
@@ -1926,7 +1925,6 @@ function warningMessage(message: string, error: unknown): string {
 }
 
 type ProductionRouteOptionDeps = {
-  readonly localNodeId?: string | null;
   readonly resolveAuditSql?: () => Promise<SqlClient>;
   readonly config: CreateAppOptions["config"];
   readonly runtime: OrchestratorRuntimeServices;
@@ -1969,7 +1967,6 @@ type ProductionRouteOptionDeps = {
 };
 
 export function buildProductionRouteOptions({
-  localNodeId,
   resolveAuditSql,
   config,
   runtime,
@@ -2015,7 +2012,6 @@ export function buildProductionRouteOptions({
     provider: providers.adminUsersRoutes.provider,
     auth: { configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials },
     resolveSessionOwner: resolveMcpSessionOwner,
-    localNodeId,
     readSessionNode: async id => (await (await persistenceRepositoryProvider()).sessionReads.getSession(id))?.node_id,
   });
   const sessionAccessProvider = providers.sessionCatalogRoutes.accessProvider;
@@ -2276,7 +2272,7 @@ export function buildProductionRouteOptions({
             if (auth.ok && !auth.developmentBypass) {
               const sessionId = id.trim();
               const session = await (await persistenceRepositoryProvider()).sessionReads.getSession(sessionId);
-              if (!sessionCredentialMatchesNode(auth, session?.node_id, localNodeId, request.headers["x-soulstream-node-id"]))
+              if (!sessionCredentialMatchesNode(auth, session?.node_id, request.headers["x-soulstream-node-id"]))
                 return { restricted: true, allowedFolderIds: [] };
               const owner = await resolveMcpSessionOwner?.(sessionId);
               if (!owner) return { restricted: true, allowedFolderIds: [] };
