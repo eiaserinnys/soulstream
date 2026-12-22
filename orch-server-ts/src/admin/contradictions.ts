@@ -49,7 +49,7 @@ export function findContradictions(
 export async function readContradictions(sql: LivePostgresSql) {
   const folders = await sql<Array<Folder & { name: string }>>`SELECT id, name, parent_folder_id FROM folders`;
   const roles = await sql<Array<{ id: string; name: string }>>`SELECT id, name FROM roles`;
-  const grants = await sql<Grant[]>`SELECT role_id, resource_id, effect, level FROM role_entries ORDER BY role_id`;
+  const grants = await sql<Grant[]>`SELECT role_id, resource_id, effect, level FROM role_entries WHERE resource_kind IN ('folder', 'folder_root') ORDER BY role_id`;
   const assignments = await sql<Array<Assignment & { id: string; email: string }>>`
     WITH sources AS (
       SELECT principal_id AS user_id, role_id, true AS direct FROM role_assignments WHERE principal_kind='user'
