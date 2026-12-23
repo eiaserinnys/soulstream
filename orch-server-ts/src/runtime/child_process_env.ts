@@ -16,7 +16,7 @@ export function sanitizeChildProcessEnv(
   );
   const output: Record<string, string> = {};
   for (const [key, value] of Object.entries(input)) {
-    if (value === undefined || blocked.has(key)) continue;
+    if (value === undefined || blocked.has(key) || key.toUpperCase() === "ATOM_INSTRUCTION_KEY") continue;
     output[key] = value;
   }
   return output;

@@ -57,7 +57,7 @@ async function fetchParentNodeId(
       return null;
     }
     const parentNodeId = parentNodeIdFromEnvelope(await response.text());
-    if (parentNodeId === undefined) logger.warn({ nodeId }, "[atom] parent lookup returned no node");
+    if (parentNodeId === undefined) logger.warn({ nodeId }, "[atom] parent lookup returned an Atom error");
     return parentNodeId ?? null;
   } catch (err) {
     logger.warn({ err, nodeId }, "[atom] parent lookup error");
@@ -76,8 +76,9 @@ function parentNodeIdFromEnvelope(body: string): string | null | undefined {
     try {
       const envelope = JSON.parse(candidate) as {
         result?: { content?: Array<{ text?: unknown }>; isError?: boolean };
+        error?: unknown;
       };
-      if (envelope.result?.isError) continue;
+      if (envelope.result?.isError || envelope.error != null) return undefined;
       const text = envelope.result?.content?.find((item) => typeof item.text === "string")?.text;
       if (typeof text !== "string") continue;
       const node = JSON.parse(text) as { parent_node_id?: unknown };
@@ -86,5 +87,5 @@ function parentNodeIdFromEnvelope(body: string): string | null | undefined {
       continue;
     }
   }
-  return undefined;
+  return null;
 }

@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { readAtomRule } from "../../src/context/atom_rules.js";
 import { compileContexts } from "../../src/context/compiler/index.js";
+import { fetchAtomParentTitle } from "../../src/context/compiler/parent_title.js";
 import { buildContextPreview } from "../../src/context/context_preview.js";
 import { compilePageAtomCandidates } from "../../src/context/page_context_atom_compiler.js";
 import { McpConfigService } from "../../src/mcp_config_service.js";
@@ -92,4 +93,15 @@ it("omits unreadable and missing nodes and logs their node IDs", async () => {
   expect(denied.assembled).toBeNull();
   expect(warn).toHaveBeenCalledWith({ nodeId: node, status: 403 }, "[atom] compile failed");
   expect(warn).toHaveBeenCalledWith({ nodeId: node, status: 404 }, "[atom] compile failed");
+});
+
+it.each([
+  { result: { isError: true, content: [{ text: "Node unavailable" }] } },
+  { error: { code: -32602, message: "Node unavailable" } },
+])("logs an explicit parent lookup failure without including Atom's response", async (envelope) => {
+  const warn = vi.fn();
+  const atom = { enabled: true, serverUrl: "https://atom.example.test", apiKey: "instruction-key" };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(envelope)));
+  await expect(fetchAtomParentTitle(atom, node, { warn })).resolves.toBeNull();
+  expect(warn).toHaveBeenCalledExactlyOnceWith({ nodeId: node }, "[atom] parent lookup returned an Atom error");
 });
