@@ -19,11 +19,14 @@ it("decides from advertised computers, usage, session history and individual pre
     const registry = new InMemoryNodeRegistry({ antigravityEnabled: () => false });
     const computer = { type: "node_register" as const, node_id: "desk", os_platform: "linux", supported_backends: ["claude","codex","antigravity"] };
     let status = "error";
+    const sampled = ["desk"];
     registerBackendSetupRoutes(app, {
       currentEmail: () => email, isAdminEmail: value => value !== "member@example.test", preferences,
       nodes: () => registry.listConnectedNodesAdvertised(), enabled: () => false,
       hasSessions: async () => (await db.sql`SELECT 1 FROM sessions LIMIT 1`).length > 0,
-      summary: () => ({ nodes: [{ nodeId: "desk", providers: { claude: { status }, codex: { status: "not_configured" } } }] } as unknown as ReturnType<BackendSetupRoutes["summary"]>),
+      summary: () => ({ nodes: sampled.map(nodeId => ({
+        nodeId, providers: { claude: { status }, codex: { status: "not_configured" } },
+      })) } as unknown as ReturnType<BackendSetupRoutes["summary"]>),
     });
     registerUserPreferencesRoutes(app, { repository: preferences, resolveAuthenticatedEmail: () => email });
     const url = "/api/backend-setup";
@@ -42,6 +45,9 @@ it("decides from advertised computers, usage, session history and individual pre
     expect(result.nodes[0].backends[2].state).toBe("unsupported");
     expect(result.nodes[1].system).toBe("unknown");
     expect(result.nodes[1].backends[2].state).toBe("not_available");
+    expect(result.pending).toBe(true);
+    sampled.push("old");
+    expect((await read()).show).toBe(true);
     expect((await app.inject({ method: "POST", url: url + "/skip" })).statusCode).toBe(200);
     expect((await read()).show).toBe(false);
     expect((await app.inject({ method: "PUT", url: "/api/user/preferences", payload: { appearance: "dark" } })).statusCode).toBe(200);
