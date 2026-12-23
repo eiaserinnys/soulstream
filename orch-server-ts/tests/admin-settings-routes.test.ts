@@ -169,6 +169,40 @@ it("restricts audit retention to at least 30 days", async () => {
   }
 });
 
+it("becomes ready without waiting for a pending audit expiry", async () => {
+  let resolveExpire!: () => void;
+  const pendingExpire = new Promise<void>((resolve) => { resolveExpire = resolve; });
+  const auditRetention = { set: vi.fn(async () => {}), expire: vi.fn(() => pendingExpire) };
+  const app = createApp({ config, adminUsersRoutes: { provider: makeProvider({ auditRetention }) } });
+  try {
+    const outcome = await Promise.race([
+      app.ready().then(() => "ready"),
+      new Promise<string>((resolve) => setTimeout(() => resolve("timeout"), 2000)),
+    ]);
+    expect(outcome).toBe("ready");
+    expect(auditRetention.expire).toHaveBeenCalledOnce();
+  } finally {
+    resolveExpire();
+    await app.ready();
+    await app.close();
+  }
+});
+
+it("keeps startup ready and logs the failure when audit expiry rejects", async () => {
+  const failure = new Error("audit expiry failed");
+  const auditRetention = { set: vi.fn(async () => {}), expire: vi.fn(async () => { throw failure; }) };
+  const app = createApp({ config, adminUsersRoutes: { provider: makeProvider({ auditRetention }) } });
+  const errorLog = vi.spyOn(app.log, "error").mockImplementation(() => {});
+  try {
+    await app.ready();
+    expect(auditRetention.expire).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(errorLog).toHaveBeenCalledWith({ err: failure }, "Audit expiry failed"));
+  } finally {
+    errorLog.mockRestore();
+    await app.close();
+  }
+});
+
 it("requires admin authorization before reporting unavailable audit retention", async () => {
   const provider = makeProvider();
   const app = createApp({ config, adminUsersRoutes: { provider } });

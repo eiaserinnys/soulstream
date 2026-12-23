@@ -196,12 +196,19 @@ export function createAuditWriter(
   };
 }
 
+export const DEFAULT_AUDIT_EXPIRE_LOCK_TIMEOUT_MS = 2_000;
+
 export async function expireAuditPartitions(
   sql: LivePostgresSql,
   retentionDays: number,
+  lockTimeoutMs = DEFAULT_AUDIT_EXPIRE_LOCK_TIMEOUT_MS,
 ): Promise<void> {
+  if (!Number.isInteger(lockTimeoutMs) || lockTimeoutMs <= 0) {
+    throw new RangeError("lockTimeoutMs must be a positive integer");
+  }
   if (!sql.begin) throw new Error("Database transactions are required");
   await sql.begin(async (tx) => {
+    await tx`SELECT set_config('lock_timeout', ${`${lockTimeoutMs}ms`}, true)`;
     await tx`SELECT expire_audit_entries_partitions(${retentionDays})`;
     await recordChange(tx, {
       channel: "system",
