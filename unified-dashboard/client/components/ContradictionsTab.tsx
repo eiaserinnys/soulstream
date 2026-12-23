@@ -11,6 +11,7 @@ type Contradiction = {
   kind: "deny" | "same-role-deny" | "shadowed-none" | "no-effect" | "duplicate-assignment";
   person: { email: string };
   roleName: string;
+  profileScope?: boolean;
   folderName?: string;
   winnerRoleName?: string;
   winnerFolderName?: string;
@@ -42,7 +43,7 @@ function ContradictionList({ contradictions }: { contradictions: Contradiction[]
             ? "shadowed-none-root" : conflict.kind), {
             role: conflict.roleName,
             winner: conflict.winnerRoleName,
-            folder: conflict.folderName ?? t("admin.contradictions.root"),
+            folder: conflict.folderName ?? t(conflict.profileScope ? "admin.users.allAgentProfiles" : "admin.contradictions.root"),
             winnerFolder: conflict.winnerFolderName ?? t("admin.contradictions.root"),
             level: level(conflict.entry?.level),
             winningLevel: level(conflict.winner?.level),

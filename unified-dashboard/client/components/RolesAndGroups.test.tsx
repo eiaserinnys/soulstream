@@ -99,3 +99,54 @@ it("shows the Contradictions settings tab only to Admins", () => {
     id: "contradictions", group: "records", adminOnly: true,
   }));
 });
+
+it("adds an agent member and saves entries at all three profile scopes", async () => {
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  const { container, root } = createDomView();
+  const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ id: "role" }));
+  const choose = async (button: HTMLButtonElement, option: string, offerDeny?: boolean) => {
+    await act(async () => button.click());
+    const popup = document.getElementById(button.getAttribute("aria-controls")!)!;
+    const options = [...popup.querySelectorAll<HTMLElement>('[role="option"]')];
+    if (offerDeny !== undefined) expect(options.some(item => item.textContent === "거부")).toBe(offerDeny);
+    const item = options.find(candidate => candidate.textContent === option)!;
+    expect(item).toBeDefined();
+    await act(async () => {
+      const down = new MouseEvent("pointerdown", { bubbles: true });
+      Object.defineProperty(down, "pointerType", { value: "touch" });
+      item.dispatchEvent(down);
+      item.click();
+    });
+  };
+  try {
+    await act(async () => root.render(
+      <RolesAndGroups catalog={{
+        roles: [{ id: "role", name: "Operators", entries: [] }], groups: [], assignments: [],
+        agents: [{ id: "principal", agentId: "worker", name: "Worker", categoryId: "category" }],
+        categories: [{ id: "category", name: "Internal", parentId: null }],
+      }} folders={[]} users={[]} request={request} reload={async () => {}} />,
+    ));
+    const combo = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    await choose(container.querySelector<HTMLButtonElement>('button[role="combobox"]')!, "Operators");
+    await act(async () => container.querySelector<HTMLButtonElement>('[role="checkbox"]')!.click());
+    const category = combo("분류: Internal");
+    const profile = combo("프로필: Worker");
+    await choose(combo("모든 에이전트 프로필"), "보기", false);
+    await choose(category, "거부", true);
+    await choose(profile, "거부", true);
+    const save = [...container.querySelectorAll("button")].find(button => button.textContent === "역할 저장")!;
+    await act(async () => save.click());
+    expect(JSON.parse(String(request.mock.calls[0]?.[1]?.body))).toMatchObject({
+      agentPrincipalIds: ["principal"],
+      entries: [
+        { kind: "agent_profile_root", level: "view" },
+        { kind: "agent_category", categoryId: "category", effect: "deny" },
+        { kind: "agent_profile", agentProfileId: "worker", effect: "deny" },
+      ],
+    });
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+    container.remove();
+  }
+});
