@@ -238,12 +238,6 @@ export const SESSION_DIRECT_WRITES: SessionDirectWrite[] = [
     note: "agent_owner_user_id만 쓴다.",
   },
   {
-    file: "src/production.ts",
-    statement: "UPDATE",
-    writesStatus: false,
-    note: "영구 세션을 활성화할 때 agent_owner_user_id만 쓴다.",
-  },
-  {
     file: "src/node/event_session_effect_applier.ts",
     statement: "UPDATE",
     writesStatus: false,
