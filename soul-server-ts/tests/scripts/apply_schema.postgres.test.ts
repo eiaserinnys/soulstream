@@ -1,3 +1,4 @@
+import { checkAtomConstraints, expectEmptyAtomTables } from "./atom_schema_checks.js";
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -88,6 +89,7 @@ describe("apply-schema.mjs", () => {
       onnotice: (notice) => notices.push(notice),
     });
     try {
+      await expectEmptyAtomTables(sql);
       const rows = await sql<Array<{
         heartbeat_table: string | null;
         transcript_table: string | null;
@@ -367,6 +369,7 @@ describe("apply-schema.mjs", () => {
       const sql = postgres(url, { max: 2, idle_timeout: 1 });
       try {
         await seedLegacyV1Ledger(sql);
+        await sql`DROP TABLE atom_import_handovers, atom_profile_keys, atom_branch_mappings, atom_connection`;
         const executor = releaseExecutorWithNextMigration("ALTER TABLE users ADD COLUMN next_marker TEXT;\n");
         const gatedEnvironment = prepareDatabaseRelease(cwd, executor);
 
@@ -383,10 +386,15 @@ describe("apply-schema.mjs", () => {
           { migration_id: NEXT_MIGRATION_ID, ordinal: MANIFEST_MIGRATION_COUNT + 1, applied_kind: "migration" },
         ]);
 
+        await expectEmptyAtomTables(sql);
+        const ledger = await sql`SELECT * FROM schema_migrations ORDER BY ordinal`;
         const repeated = runMigration(cwd, "apply", gatedEnvironment, executor);
         expect(repeated.status).toBe(0);
         expect(repeated.stdout).toContain('"status":"applied"');
         expectNoSecretLeak(repeated);
+        expect(await sql`SELECT * FROM schema_migrations ORDER BY ordinal`).toEqual(ledger);
+        await expectEmptyAtomTables(sql);
+        await checkAtomConstraints(sql);
 
         const verified = runMigration(cwd, "verify", gatedEnvironment, executor);
         expect(verified.status).toBe(0);
