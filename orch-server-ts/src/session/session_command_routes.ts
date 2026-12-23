@@ -1,6 +1,7 @@
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import { persistentFirstMessage } from "@soulstream/wire-schema/conversation-visibility";
 import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
+import { ProfileUseDenied, type ProfileUseActor } from "./profile_use_access.js";
 import { sessionCreateBadRequest, serviceUnavailable, sendMappedError, sendCreateAckError, type SessionCreateRouteResponse } from "./session_create_route_response.js";
 import { randomUUID } from "node:crypto";
 
@@ -56,6 +57,7 @@ export type SessionCommandRouteOptions = {
   /** One-shot durable owner lookup after a lost create ack (card #1326). */
   findSessionOwnerNodeId?: SessionOwnerNodeIdLookup;
   createSessionLifecycle?: SessionCreateLifecycle;
+  requireProfileUse?: (request: FastifyRequest, agentId: string) => Promise<void>;
   modelPresetAvailability?: Pick<ModelPresetAvailabilityService, "requireAvailable">
     & Partial<Pick<ModelPresetAvailabilityService, "chooseUsablePreset">>;
   admitAttachmentInput?: SessionCreateAttachmentAdmission;
@@ -70,6 +72,7 @@ export type SessionCommandRouteOptions = {
 
 export const sessionCommandRouteAuthRequirements = {
   "POST /api/sessions": true,
+  "POST /api/agent-profiles/{agent_id}/use": true,
   "POST /api/sessions/{session_id}/respond": true,
 } as const;
 
@@ -86,6 +89,18 @@ export function registerSessionCommandRoutes(
   app: FastifyInstance,
   options: SessionCommandRouteOptions,
 ): void {
+  app.post<{ Params: { agent_id: string } }>("/api/agent-profiles/:agent_id/use", async (request, reply) => {
+    try {
+      await options.requireProfileUse?.(request, request.params.agent_id);
+      return reply.code(204).send();
+    } catch (error) {
+      if (error instanceof ProfileUseDenied) {
+        return reply.code(error.statusCode).send({ error: { code: error.code, message: error.message } });
+      }
+      throw error;
+    }
+  });
+
   app.post("/api/sessions", async (request, reply) => {
     const result = await executeCreateSessionRoute(options, request, request.body, request.log);
     return reply.code(result.status).send(result.body);
@@ -161,6 +176,7 @@ export async function executeCreateSessionRoute(
   input: unknown,
   logger: Pick<import("fastify").FastifyRequest["log"], "warn">,
   reservedSessionId?: string,
+  verifiedProfileActor?: ProfileUseActor,
 ): Promise<SessionCreateRouteResponse> {
     const parsedBody = parseObjectBody(input);
     if (!parsedBody.ok) {
@@ -245,7 +261,20 @@ export async function executeCreateSessionRoute(
 
     try {
       await options.router.waitForNode(firstNonEmptyString(body.node_id, body.nodeId));
-      const prepared = await prepareCreateSession(options.createSessionLifecycle, request, body);
+      const prepared = await prepareCreateSession(options.createSessionLifecycle, request, body, verifiedProfileActor);
+      if (prepared.requireProfileUse) {
+        const selection = options.router.selectNodeForCreate({
+          nodeId: firstNonEmptyString(prepared.payload.nodeId),
+          profileId: firstNonEmptyString(prepared.payload.profile, prepared.payload.agentId),
+          modelPresetId: firstNonEmptyString(prepared.payload.model_preset),
+          legacyModelSpecified: firstNonEmptyString(prepared.payload.model) !== undefined,
+          worktreeRequired: firstNonEmptyString(prepared.payload.worktree_id) !== undefined,
+        });
+        await prepared.requireProfileUse(selection.profileId);
+        prepared.payload.nodeId = selection.node.nodeId;
+        prepared.payload.profile = selection.profileId;
+        if (selection.modelPresetId) prepared.payload.model_preset = selection.modelPresetId;
+      }
       const admission = await admitCreateAttachments(
         options,
         request,
@@ -420,9 +449,10 @@ async function prepareCreateSession(
   lifecycle: SessionCreateLifecycle | undefined,
   request: Parameters<SessionCreateLifecycle["prepare"]>[0]["request"],
   body: JsonObject,
+  verifiedProfileActor?: ProfileUseActor,
 ): Promise<PreparedSessionCreate> {
   if (lifecycle === undefined) return { payload: body };
-  return lifecycle.prepare({ request, body });
+  return lifecycle.prepare({ request, body, ...(verifiedProfileActor ? { verifiedProfileActor } : {}) });
 }
 
 /**

@@ -318,10 +318,11 @@ describe("session command HTTP route harness", () => {
     expect(respondResponse.statusCode).toBe(404);
   });
 
-  it("registers only the two auth-required session command routes when explicitly enabled", async () => {
+  it("registers the auth-required session command routes when explicitly enabled", async () => {
     const { app } = createRoutedApp();
 
     expect(sessionCommandRouteAuthRequirements).toEqual({
+      "POST /api/agent-profiles/{agent_id}/use": true,
       "POST /api/sessions": true,
       "POST /api/sessions/{session_id}/respond": true,
     });

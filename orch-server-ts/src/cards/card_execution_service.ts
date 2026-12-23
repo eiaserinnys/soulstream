@@ -1,3 +1,4 @@
+import { ProfileUseDenied } from "../session/profile_use_access.js";
 import { randomUUID } from "node:crypto";
 import { PendingNodeCommandRejectedError, PendingNodeCommandTimeoutError, type NodeCommandResponse } from "../node/pending_commands.js";
 import { NodeCommandTransportError } from "../session/session_command_transport.js";
@@ -46,7 +47,7 @@ export function confirmedCommandFailure(error:unknown,workId:string):ConfirmedCo
     if(error.dispatchPhase==="before_send")return beforeSendFailure(workId,error.message,error.code);
     return null;
   }
-  if(error instanceof SessionCommandRouteError)return beforeSendFailure(workId,error.message,error.code);
+  if(error instanceof SessionCommandRouteError || error instanceof ProfileUseDenied)return beforeSendFailure(workId,error.message,error.code);
   if(error instanceof ModelPresetAvailabilityError)return beforeSendFailure(workId,error.message,error.code);
   if(error instanceof NodeCommandTransportError&&(
     error.code==="TRANSPORT_MISSING"||error.code==="TRANSPORT_STALE"||error.code==="TRANSPORT_JSON_FAILED"))
@@ -67,6 +68,7 @@ export type ExecutionInput = {sessionId:string;requestId:string;cardId:string;ta
 export const CARD_EXECUTION_START_TIMEOUT_MS=10*60*1000;
 export interface CardExecutionOptions {
   sql:SqlClient;cards:CardControlPlaneService;
+  requireProfile?(actor: FolderActorParams, agentId: string, tx?: RepositorySql): Promise<void>;
   validate(card:CardRow):Promise<ExecutionTarget>;
   launch(input:ExecutionInput):Promise<unknown>;
   ensure(input:ExecutionInput):Promise<{state:"started"|"already_running";execution:CardWorkExecution}>;
@@ -94,6 +96,7 @@ export class CardExecutionService {
         const prior=existing.keys[params.idempotencyKey];
         if(existing.card_id!==params.cardId || JSON.stringify(prior)!==JSON.stringify(payload)) throw failure("같은 요청 키의 내용이 다릅니다.",409,"request_key_conflict");
         if(existing.state==='failed'){
+          if (existing.target.agentId) await this.options.requireProfile?.(params, existing.target.agentId, sql);
           const owner=(await sql`SELECT * FROM sessions WHERE session_id=${existing.session_id} AND card_id=${card.id}`)[0];
           return (await sql<CardExecutionRequest[]>`UPDATE card_execution_requests SET attempt_id=gen_random_uuid()::text,state='pending',sent=FALSE,error=NULL,execution=NULL,result_state=NULL,
             mode=${owner?'resume':'create'},baseline_event_id=${Number(owner?.last_event_id??0)},updated_at=NOW() WHERE id=${existing.id} AND attempt_id=${existing.attempt_id} AND state='failed' RETURNING *`)[0]!;
@@ -102,6 +105,7 @@ export class CardExecutionService {
       }
       const pending=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE card_id=${card.id} AND state='pending' LIMIT 1 FOR UPDATE`)[0];
       if(pending){
+        if (pending.mode !== "observe" && pending.target.agentId) await this.options.requireProfile?.(params, pending.target.agentId, sql);
         const keys={...pending.keys,[params.idempotencyKey]:payload};
         await sql`UPDATE card_execution_requests SET keys=${sql.json(keys)} WHERE id=${pending.id} AND attempt_id=${pending.attempt_id} AND state='pending'`;
         return pending;
@@ -119,6 +123,7 @@ export class CardExecutionService {
       const target=!owner && !automatic ? await this.options.validate(card) : null;
       const selected=owner ? {folderId:card.folder_id,nodeId:String(owner.node_id),agentId:String(owner.agent_id),modelPreset:owner.model_preset as string|null}:{...target!,folderId:card.folder_id};
       const mode=automatic ? "observe" : owner ? "resume" : "create";
+      if (mode !== "observe" && selected.agentId) await this.options.requireProfile?.(params, selected.agentId, sql);
       return (await sql<CardExecutionRequest[]>`INSERT INTO card_execution_requests(id,idempotency_key,keys,card_id,session_id,mode,target,previous_status,baseline_event_id,actor_user_id)
         VALUES(${randomUUID()},${params.idempotencyKey},${sql.json({[params.idempotencyKey]:payload})},${card.id},${sessionId},${mode},${sql.json(selected)},${card.status},${mode==='observe'?0:Number(owner?.last_event_id ?? 0)},${params.actorUserId ?? null}) RETURNING *`)[0]!;
   }
@@ -201,7 +206,7 @@ export class CardExecutionService {
     return this.response(row!);
   }
   private async sendAndObserve(row:CardExecutionRequest,actor:FolderActorParams) {
-    actor={actorKind:actor.actorKind,actorSessionId:actor.actorSessionId,actorUserId:actor.actorUserId};
+    actor={actorKind:actor.actorKind,actorSessionId:actor.actorSessionId,actorUserId:actor.actorUserId,auditChannel:actor.auditChannel};
     if(row.mode==='observe') return;
     const proof=await this.registration(row);
     if(proof) return;
@@ -217,6 +222,7 @@ export class CardExecutionService {
       callerSource:actor.actorKind==="user"?"browser" as const:"system" as const,
       actor:{actorKind:actor.actorKind,actorSessionId:actor.actorSessionId,actorUserId:actor.actorUserId}};
     try{
+      if (row.target.agentId) await this.options.requireProfile?.(actor, row.target.agentId);
       if(row.mode==='create') await this.options.launch(input);
       else {
         const result=await this.options.ensure(input);
@@ -249,6 +255,7 @@ export class CardExecutionService {
         if(result.proof)return;
         if(result.delivery)this.options.onConfirmedFailureCommitted?.(result.delivery);
       }else await this.fail(row,text);
+      if (error instanceof ProfileUseDenied) throw error;
       throw failure(`${text} 다시 실행하면 같은 담당 세션을 사용합니다.`,422,"start_failed_retry");
     }
   }

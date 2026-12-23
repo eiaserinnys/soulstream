@@ -144,7 +144,7 @@ export class CardControlPlaneService {
     private readonly onQuestionAsked?: (input:{cardId:string;questionId:string})=>void | Promise<void>,
     appendTimeline?: AppendReportTimeline,
     private readonly attachmentPreparation?: CardAttachmentSourceStoreDeps,
-    private readonly control?: { validateReviewer?:import("./card_policy.js").ValidateReviewer; presets?:Presets; systemTimezone?: () => string }) {
+    private readonly control?: { validateReviewer?:import("./card_policy.js").ValidateReviewer; presets?:Presets; systemTimezone?: () => string; requireProfile?: (actor: FolderActorParams, agentId: string, tx: RepositorySql) => Promise<void> }) {
     this.repo=new CardRepository(repoSql, corsAllowedOrigins);
     this.core=new CardMutationCore(db,this.repo,broadcaster);
     this.reports=onReportsChanged ? new PersistentReportService(repoSql,onReportsChanged,appendTimeline) : undefined;
@@ -334,6 +334,9 @@ export class CardControlPlaneService {
           {values:{'command.assignment':assignee}});
         const initial=Object.fromEntries(writes.flatMap(write=>Object.entries(write.fields)));
         const queuePosition=initial.queue_position_key;
+        if (params.queue && assignee.assignee_agent_id) {
+          await this.control?.requireProfile?.(params, assignee.assignee_agent_id, sql);
+        }
         if (assignee.assignee_session_id) await assertSingleCardAssignee(sql,assignee.assignee_session_id,id);
         await validateCardSourceRefsTx(sql,{cardId:id,actorKind:params.actorKind ?? "agent",actorSessionId:params.actorSessionId,body:params.request,existingRefs:[]});
         const legacyRefs=await resolveCardLegacySourceRefsTx(sql,{cardId:id,assigneeSessionId:assignee.assignee_session_id,actor:params,body:params.request,format:"markdown",attachments:params.attachments ?? [],
@@ -458,6 +461,9 @@ export class CardControlPlaneService {
       ...(condition ? { verification_condition: condition } : {}),
       ...(reportCommentId===null?{}:{report_comment_id:reportCommentId}),
     },async (sql,card,eventId,payload) => {
+      if (params.status === 'queued' && card.assignee_agent_id) {
+        await this.control?.requireProfile?.(params, card.assignee_agent_id, sql);
+      }
       if(params.liveness){
         const {now,root,row}=params.liveness;
         if(row)await this.expireAttempt(sql,row,new Date(now - CARD_EXECUTION_START_TIMEOUT_MS));

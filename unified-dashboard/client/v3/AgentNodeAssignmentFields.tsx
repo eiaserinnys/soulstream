@@ -113,14 +113,10 @@ export function AgentNodeAssignmentFields({
   const nodeOptions = nodeId && !aliveNodes.some((node) => node.nodeId === nodeId)
     ? [{ nodeId }, ...aliveNodes]
     : aliveNodes;
-  const agentOptions = agentId && !agents.some((agent) => agent.id === agentId)
-    ? [{ id: agentId, name: agentId } as AgentInfo, ...agents]
-    : agents;
-
-  const agentField = <AgentSelectionField agents={agentOptions} value={agentId}
+  const agentField = <AgentSelectionField agents={agents} value={agentId}
     presentation="session" disabled={disabled || !nodeId} onChange={value => {
       onAgentIdChange(value);
-      onAgentInfoChange?.(agentOptions.find(agent => agent.id === value) ?? null);
+      onAgentInfoChange?.(agents.find(agent => agent.id === value) ?? null);
     }} />;
   const nodeField = (
     <CatalogSelectionField className="v3-assignment-field" value={nodeId} disabled={disabled}

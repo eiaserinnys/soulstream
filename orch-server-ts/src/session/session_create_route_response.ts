@@ -1,3 +1,4 @@
+import { ProfileUseDenied } from "./profile_use_access.js";
 import { mapNodeCommandError } from "../http/api_errors.js";
 import { ModelPresetAvailabilityError } from "../model/model_preset_availability.js";
 import { SessionCommandRouteError, sessionCommandRouteErrorResponse } from "./session_command_router.js";
@@ -47,7 +48,7 @@ export function sendMappedError(error: unknown): SessionCreateRouteResponse {
       },
     } };
   }
-  if (error instanceof SessionCreateLifecycleError) {
+  if (error instanceof SessionCreateLifecycleError || error instanceof ProfileUseDenied) {
     return { status: error.statusCode, body: {
       error: {
         code: error.code,

@@ -59,7 +59,11 @@ function systemCallerInfo(ownerEmail:string|null) {
   return {source:"system" as const,...(ownerEmail?{email:ownerEmail}:{})};
 }
 
+import type { ProfileUseAccess } from "../session/profile_use_access.js";
+import type { FolderActorParams } from "./control_plane/card_types.js";
+
 export async function createCardDispatchRuntime(options: {
+  profileUse?: ProfileUseAccess;
   resolveAccountLanguage: (email: string) => Promise<"ko" | "en" | "ja" | "zh-Hans" | undefined>;
   sqlResolver: LiveDbSqlResolver;
   router: SessionCommandRouter;
@@ -88,6 +92,13 @@ export async function createCardDispatchRuntime(options: {
   const resolver = new FolderContentSqlResolver(options.sqlResolver);
   const resolveSql = () => resolver.resolveSql();
   const cardDispatchRepository = new CardDispatchRepository(resolveSql);
+  const requireProfile = async (actor: FolderActorParams, agentId: string, tx?: RepositorySql) => {
+    if (actor.actorSessionId) {
+      await options.profileUse?.require({ sessionId: actor.actorSessionId }, agentId, actor.auditChannel ?? "mcp", tx);
+    } else if (actor.actorUserId) {
+      await options.profileUse?.require({ user: actor.actorUserId }, agentId, actor.auditChannel ?? "web", tx);
+    }
+  };
   const attachmentReadRepository = createLiveAttachmentReadRepository(options.sqlResolver);
   const ownerEmail = (cardId: string) => resolveCardOwnerEmail(cardId, {
     cardCreatorActor: id => cardDispatchRepository.cardCreatorActor(id),
@@ -198,6 +209,7 @@ export async function createCardDispatchRuntime(options: {
     corsAllowedOrigins: options.corsAllowedOrigins,
     onQuestionAsked: options.onQuestionAsked,
     attachmentPreparation: options.attachmentImport,
+    requireProfile,
   });
   const legacyOptions: import("./card_dispatcher.js").CardDispatcherOptions = {
     repository: cardDispatchRepository,
@@ -217,6 +229,19 @@ export async function createCardDispatchRuntime(options: {
       await prepareCardInput(card.id, card.attachments ?? [], targetNodeId, card.assignee_session_id ?? undefined);
     },
     launch: async (input) => {
+      const sql = await resolveSql();
+      const [queuedBy] = await sql<{actor_session_id: string | null; actor_user_id: string | null}[]>`
+        SELECT actor_session_id, actor_user_id FROM folder_operations
+        WHERE target_kind = 'card' AND target_id = ${input.cardId}
+          AND ((operation_type = 'set_card_status' AND payload_json->>'status' = 'queued')
+            OR (operation_type = 'create_card' AND payload_json->>'queue' = 'true'))
+          AND (actor_user_id IS NOT NULL OR actor_session_id IS NOT NULL)
+        ORDER BY created_at DESC, id DESC LIMIT 1
+      `;
+      const actor = queuedBy ?? await cardDispatchRepository.cardCreatorActor(input.cardId);
+      if (actor) await requireProfile({
+        actorSessionId: actor.actor_session_id, actorUserId: actor.actor_user_id, auditChannel: "system",
+      }, input.agentId);
       const attachments = await prepareCardInput(input.cardId, input.attachments ?? [], input.nodeId, input.sessionId);
       return createRecurringSession(
         {
@@ -226,6 +251,7 @@ export async function createCardDispatchRuntime(options: {
         },
         {
           ...input,
+          ...(actor?.actor_session_id ? { callerSessionId: actor.actor_session_id } : {}),
           attachmentPaths: attachments.attachment_paths,
           attachmentIds: attachments.attachment_ids,
           attachmentBindings: attachments.attachment_bindings,
@@ -237,6 +263,7 @@ export async function createCardDispatchRuntime(options: {
       );
     },
     sendMessage: async (sessionId, text, changeDelivery?:import("./card_change_notification.js").CardChangeDelivery, attachments?:readonly CardAttachment[]) => {
+      await options.profileUse?.requireResume(sessionId);
       const parsed = changeDelivery ? cardChangeIntervenePayload(sessionId, text, changeDelivery) : intervenePayload(sessionId, {
         text,
         caller_info: { source: "system" },
@@ -304,6 +331,10 @@ export async function createCardDispatchRuntime(options: {
       return response;
     };
     try {
+      const sourceId = row.source_session_id;
+      await options.profileUse?.requireResume(parsed.value.agentSessionId, sourceId
+        ? agentId => options.profileUse!.require({ sessionId: sourceId }, agentId, "mcp")
+        : undefined);
       await sendCardChangeOnce(repository, parsed.value, send, row);
     } catch (error) {
       const current = await repository.get(row.delivery_id);
@@ -352,6 +383,7 @@ export async function createCardDispatchRuntime(options: {
       }catch(error){throw cardExecutionSettingsRequired(error instanceof Error?error.message:String(error),cardSettingsRefusal(error,target));}
   };
   const executionService=new CardExecutionService({sql:await resolveSql(),cards:await serviceProvider(),
+    requireProfile,
     validate: card => validateTarget({nodeId:card.node_id ?? "",agentId:card.assignee_agent_id ?? "",modelPreset:card.model_preset}),
     launch:async input=>{
       const detail=(await (await serviceProvider()).getCard(input.cardId))!;
@@ -442,6 +474,7 @@ export async function createCardDispatchRuntime(options: {
       execution: executionService,
       isNodeConnected: nodeId => options.router.isNodeConnected(nodeId),
       validateTarget,
+      requireProfile,
       authorizeFolder,
       sendDelivery: sendWorkDelivery,
       emitCardUpdated: async (cardId, folderId) => {

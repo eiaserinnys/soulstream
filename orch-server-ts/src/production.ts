@@ -988,7 +988,8 @@ export async function createLiveProductionApplication(
     auth: { configuredToken: config.auth_bearer_token, environment: config.environment, nodeCredentials: nodeCredentialStore },
     resolveSessionOwner,
     readSessionNode: async id => (await (await persistenceRepositoryProvider()).sessionReads.getSession(id))?.node_id });
-  cardDispatchRuntime=await createCardDispatchRuntime({sqlResolver,router:runtimeServices.sessionRouter,bridge:runtimeServices.sessionBridge,
+  const { profileUse } = providers;
+  cardDispatchRuntime=await createCardDispatchRuntime({sqlResolver,profileUse,router:runtimeServices.sessionRouter,bridge:runtimeServices.sessionBridge,
     isInventoryPending: sessionReconciliation.isInventoryPending,
     resolveAccountLanguage: email => resolveAccountLanguage(dbCatalogRepository.userPreferencesRepository, email),
     availability:providers.modelPresetAvailability,notifier:pushNotifier,admin:providers.adminUsersRoutes.provider,
@@ -1040,6 +1041,7 @@ export async function createLiveProductionApplication(
       modelPresetAvailability: providers.modelPresetAvailability,
       listFolders: providers.folderRoutes.provider.listFolders,
       findUserByEmail: dbCatalogRepository.adminUsersRepository.findUserByEmail,
+      profileUse,
     }),
     launcher: {
       isNodeConnected: (nodeId) => registry.getConnectedNode(nodeId) !== undefined,
@@ -2382,6 +2384,7 @@ export function buildProductionRouteOptions({
       ? {
           scheduleHostRoutes: {
             repositoryProvider: scheduleRepositoryProvider,
+            profileUse: providers.profileUse,
             authBearerToken: config.authBearerToken,
             nodeCredentials,
           },
@@ -2472,6 +2475,10 @@ export function buildProductionRouteOptions({
     },
     sessionCommandRoutes: {
       ...providers.runtime.sessionCommandRoutes,
+      requireProfileUse: async (request, agentId) => {
+        const access = await sessionAccessProvider.resolveAccess({ request });
+        await access.requireProfileUse?.(agentId);
+      },
       ...auditSessionCommands,
       accessProvider: sessionRequestAccess,
     },

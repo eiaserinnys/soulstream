@@ -6,11 +6,13 @@ import {
   type ModelPresetAvailabilityService,
 } from "../model/model_preset_availability.js";
 import { InMemoryNodeRegistry } from "../node/registry.js";
+import { resolveRegisteredAgentId } from "../node/agent_profile_lookup.js";
 import {
   selectNodeForSessionCreate,
   SessionCreateNodeSelectionError,
 } from "../session/session_create_node_selector.js";
 import type { DashboardUserRepository } from "../runtime/live_dashboard_access_provider.js";
+import { ProfileUseDenied, type ProfileUseAccess } from "../session/profile_use_access.js";
 
 import { RecurringJobError, type RecurringJob, type RecurringJobActor } from "./types.js";
 
@@ -26,6 +28,7 @@ export type RecurringJobTargetValidatorOptions = {
     | readonly (BoardAccessFolderRecord & { archived?: boolean })[]
     | Promise<readonly (BoardAccessFolderRecord & { archived?: boolean })[]>;
   readonly findUserByEmail: DashboardUserRepository["findUserByEmail"];
+  readonly profileUse?: ProfileUseAccess;
 };
 
 export type RecurringJobTargetValidationInput = {
@@ -45,6 +48,19 @@ export function createRecurringJobTargetValidator(
   options: RecurringJobTargetValidatorOptions,
 ): (input: RecurringJobTargetValidationInput) => Promise<void> {
   return async ({ actor, target, requireAvailableTarget = true, purpose }) => {
+    try {
+      const caller = actor.source === "agent" && purpose === "settings"
+        ? { sessionId: actor.actorId }
+        : { user: actor.ownerEmail };
+      const agentId = resolveRegisteredAgentId(options.registry, target.nodeId, target.agentId);
+      await options.profileUse?.require(caller, agentId,
+        purpose === "execution" ? "system" : actor.source === "agent" ? "mcp" : "web");
+    } catch (error) {
+      if (error instanceof ProfileUseDenied) {
+        throw new RecurringJobError(error.code, error.message, error.statusCode);
+      }
+      throw error;
+    }
     if (requireAvailableTarget) {
       try {
         const selection = selectNodeForSessionCreate(options.registry, {

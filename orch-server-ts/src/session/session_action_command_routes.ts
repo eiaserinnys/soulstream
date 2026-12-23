@@ -1,10 +1,11 @@
 import { isDirectHumanSessionInput } from "../cards/card_human_session_input.js";
 export { isDirectHumanSessionInput } from "../cards/card_human_session_input.js";
-import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
+import { SERVICE_CALLER, isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
 import { randomUUID } from "node:crypto";
 
 import type { AttachmentPathBinding } from "@soulstream/wire-schema/attachments";
 import { isCardQuestionReplyContext } from "@soulstream/wire-schema/persistent-report";
+import { ProfileUseDenied } from "./profile_use_access.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { MESSAGE_BODY_LIMIT } from "../conversation/conversation_messages.js";
 
@@ -75,6 +76,7 @@ export type SessionActionInlineAttachmentUpload = (
 
 export type SessionActionCommandRouteOptions =
   SessionActionCommandDispatchOptions & {
+    requireResumeProfile?: (request: FastifyRequest | ServiceCaller, sessionId: string, callerSessionId?: string | null) => Promise<void>;
     resolveCallerInfo?: SessionActionCallerInfoResolver;
     isWorkerRelay?: (request: FastifyRequest) => boolean;
     admitAttachmentInput?: SessionActionAttachmentAdmission;
@@ -333,12 +335,20 @@ export async function executeSessionIntervention(
     if (reply?.failure) return { status: reply.failure.status, body: reply.failure.body };
     if (reply?.handled) return cardQuestionAnsweredResponse(targetSessionId);
   }
+  const workerRelay = !isServiceCaller(caller) && options.isWorkerRelay?.(caller) === true;
+  try {
+    await options.requireResumeProfile?.(workerRelay ? SERVICE_CALLER : caller, targetSessionId, auditSessionId);
+  } catch (error) {
+    if (error instanceof ProfileUseDenied) {
+      return { status: error.statusCode, body: { error: { code: error.code, message: error.message } } };
+    }
+    throw error;
+  }
   // Attachments were uploaded to the node the session is on now, so resolve them to file ids there first.
   // Then move a resting PAS to its saved run node, before routing picks the node the message goes to.
   const admitted = await admitAttachmentInput(options, caller, payload.value);
   if ("response" in admitted) return admitted.response;
   await options.moveToPersistentRunNode?.(targetSessionId);
-  const workerRelay = !isServiceCaller(caller) && options.isWorkerRelay?.(caller) === true;
   const audit = await options.commandAudit?.(caller, targetSessionId, "steer", auditSessionId);
   const durable = await admitDurableHumanIntervention(options, admitted.payload, workerRelay, audit?.accepted);
   if (durable.conflict) return { status: 409, body: { error: {
