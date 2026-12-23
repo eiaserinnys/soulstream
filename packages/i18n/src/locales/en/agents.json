@@ -49,8 +49,8 @@
       "hostRequired": "This backend requires a profile on the host and knowledge allow-list.",
       "hostChanged": "The host allow-list changed. Start a new turn.",
       "hostUnavailable": "The host allow-list is unavailable.",
-      "hostAccess": "Allow host and knowledge access",
-      "hostWarning": "Until the agent sandbox ships, turning this on gives members who run this agent access to files on the node and the shell outside the sandbox. Through them, members can access Haniel and this entire installation. Reserve this access for Admins. Make people who need it Admins instead of enabling it for agents that members use.",
+      "hostAccess": "Admin runs only",
+      "hostWarning": "Allows access to knowledge, files and shell for Admin runs.",
       "trustedExecution": "Trusted execution required",
       "on": "On",
       "off": "Off"

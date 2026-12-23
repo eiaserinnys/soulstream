@@ -24,7 +24,19 @@ type SessionTerms = {
   job_user_id: string | null;
 };
 
-export async function resolveAgentEffectivePermission(sql: Query, sessionId: string) {
+export interface AgentLaunchProjection {
+  profileId: string;
+  callerEmail: string | null;
+  callerSessionId: string | null;
+  predecessorSessionId: string | null;
+  cardId: string | null;
+}
+
+export async function resolveAgentEffectivePermission(
+  sql: Query,
+  sessionId: string,
+  launch?: AgentLaunchProjection,
+) {
   const folders = await sql<Folder[]>`SELECT id, parent_folder_id FROM folders`;
   const visited = new Set<string>();
   const invokerChain: {sessionId: string; userId?: string}[] = [];
@@ -69,7 +81,19 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
     visited.add(id);
     // An agent-issued resume has no new human invoker. Keep the original
     // run or queue identity and the session's stored caller chain.
+    const input = id === sessionId ? launch : undefined;
     const [row] = await sql<SessionTerms[]>`
+      WITH session_input AS (
+        SELECT session_id, agent_id, caller_session_id, card_id, metadata,
+          agent_owner_user_id, created_by_user_id
+        FROM sessions WHERE session_id = ${id}
+        UNION ALL
+        SELECT ${id}, ${input?.profileId ?? null}, ${input?.callerSessionId ?? null},
+          ${input?.cardId ?? null}, NULL::jsonb, NULL::uuid,
+          creation_owner(${input?.callerEmail ?? null}, ${input?.callerSessionId ?? null},
+            ${input?.predecessorSessionId ?? null})
+        WHERE ${input !== undefined} AND NOT EXISTS (SELECT 1 FROM sessions WHERE session_id = ${id})
+      )
       SELECT s.agent_id AS profile_id, p.principal_id, COALESCE(pas.enabled, false) AS personal,
         CASE WHEN pas.enabled THEN s.agent_owner_user_id ELSE p.owner_user_id END AS owner_id,
         COALESCE(s.caller_session_id, legacy.actor_session_id) AS parent_id,
@@ -77,7 +101,7 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
         c.id AS card_request_id, c.actor_user_id AS card_user_id,
         q.actor_user_id AS queued_user_id, q.actor_session_id AS queued_session_id,
         j.job_id, j.owner_user_id AS job_user_id
-      FROM sessions s
+      FROM session_input s
       LEFT JOIN agent_profiles p ON p.agent_id = s.agent_id
       LEFT JOIN LATERAL (
         SELECT entry->'value'->'enabled' = 'true'::jsonb AS enabled

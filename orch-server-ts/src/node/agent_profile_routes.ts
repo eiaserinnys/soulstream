@@ -93,7 +93,7 @@ export class AgentProfileVersionConflictError extends Error {
 }
 
 export type AgentProfileRouteOptions = {
-  turnAccess?: (id: string, nodeId: string | undefined) => Promise<{ nonAdminOwner: boolean; profileAllowListed: boolean; adminOwnerEmail?: string }>;
+  turnAccess?: (id: string, nodeId: string | undefined) => Promise<{ nonAdminOwner: boolean; profileAllowListed: boolean; requiredTier?: "restricted"; adminOwnerEmail?: string }>;
   readonly repository: AgentProfileRepository;
   readonly resolveActorId?: (request: FastifyRequest) => Promise<string | undefined>;
   readonly bundleRepository: ContextBundleRepository;

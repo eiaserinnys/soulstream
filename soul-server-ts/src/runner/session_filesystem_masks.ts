@@ -585,8 +585,26 @@ export async function prepareIsolationMasks(
   ]) {
     await addMask(join(input.homeDirectory, relative), false);
   }
-  // PM2는 socket까지 mask하고 로그만 RO로 다시 연다.
-  await rebindReadOnly(join(input.homeDirectory, ".pm2/logs"), false);
+  if (input.decision.reason === "effective-permission") {
+    await addMask(input.homeDirectory, true);
+    const ownWorkspace = await ports.resolveRealPath(input.hostWorkspaceRoot);
+    if (isPathAtOrUnder(input.homeDirectory, ownWorkspace)) {
+      throw new SessionIsolationUnavailableError(
+        "The workspace must be narrower than the host home directory",
+      );
+    }
+    await addMask(join(ownWorkspace, ".projects"), false);
+    await addMask(join(ownWorkspace, ".local"), false);
+    for (const workspace of input.agentWorkspaceDirs ?? []) {
+      const otherWorkspace = await ports.resolveRealPath(workspace).catch(() => null);
+      if (otherWorkspace && otherWorkspace !== ownWorkspace) {
+        await addMask(otherWorkspace, false);
+      }
+    }
+  } else {
+    // PM2는 socket까지 mask하고 로그만 RO로 다시 연다.
+    await rebindReadOnly(join(input.homeDirectory, ".pm2/logs"), false);
+  }
 
   // 2. 자격 루트. backend와 무관하게 디렉터리 mask로 두고, Codex 세션만
   // canonical Codex 디렉터리를 auth binding으로 그 아래 RW 재노출한다.
@@ -649,7 +667,9 @@ export async function prepareIsolationMasks(
   }
 
   // 7b. 가린 루트 아래에서 읽기만 허용할 디렉터리. 없으면 건너뛴다.
-  for (const path of input.policy.filesystem.readOnlyReexposedPaths) {
+  for (const path of input.decision.reason === "effective-permission"
+    ? []
+    : input.policy.filesystem.readOnlyReexposedPaths) {
     const real = await rebindReadOnly(path, false);
     if (real) readOnlyRoots.push(real);
   }

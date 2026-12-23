@@ -31,6 +31,7 @@ interface CreateSessionCmd extends CommandLike {
   agentSessionId: string;
   prompt: string;
   profile?: string;
+  required_execution_tier?: Task["requiredExecutionTier"];
   caller_session_id?: string | null;
   predecessor_session_id?: string | null;
   caller_info?: CallerInfo;
@@ -312,6 +313,7 @@ async function handleCreateSession(
       agentSessionId: cmd.agentSessionId,
       prompt: cmd.prompt,
       profileId,
+      requiredExecutionTier: cmd.required_execution_tier,
       callerSessionId: cmd.caller_session_id ?? null,
       predecessorSessionId: cmd.predecessor_session_id ?? null,
       callerInfo: cmd.caller_info,

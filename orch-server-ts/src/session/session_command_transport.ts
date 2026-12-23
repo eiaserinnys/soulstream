@@ -42,15 +42,18 @@ export class NodeCommandTransportError extends Error {
 export type SessionCommandTransportBridgeOptions = {
   registry: InMemoryNodeRegistry;
   transports: NodeCommandTransportHub;
+  prepareExecutionCommand?: import("./session_command_router.js").SessionCommandRouter["prepareExecutionCommand"];
 };
 
 export class SessionCommandTransportBridge {
   private readonly registry: InMemoryNodeRegistry;
   private readonly transports: NodeCommandTransportHub;
+  private readonly prepareExecutionCommand: SessionCommandTransportBridgeOptions["prepareExecutionCommand"];
 
   constructor(options: SessionCommandTransportBridgeOptions) {
     this.registry = options.registry;
     this.transports = options.transports;
+    this.prepareExecutionCommand = options.prepareExecutionCommand;
   }
 
   async sendPendingCommand<
@@ -60,7 +63,10 @@ export class SessionCommandTransportBridge {
     routed: RoutedPendingSessionCommand<TPayload, TResponse>,
   ): Promise<TResponse> {
     try {
-      await this.sendMessage(routed.node, routed.command.message);
+      const message = this.prepareExecutionCommand
+        ? await this.prepareExecutionCommand(routed.node, routed.command.message)
+        : routed.command.message;
+      await this.sendMessage(routed.node, message);
     } catch (error) {
       this.registry.rejectCommand(
         routed.node,

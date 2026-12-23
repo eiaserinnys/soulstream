@@ -164,6 +164,7 @@ export type LiveOrchestratorProviderBundle = {
   readonly workerAttachmentRoutes?: WorkerAttachmentRouteOptions;
   readonly authRoutes: Pick<
     AuthRouteOptions,
+    | "audit"
     | "oidc"
     | "directory"
     | "passwordSettings"

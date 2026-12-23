@@ -7,12 +7,20 @@ export type { ResolvedMcpServer } from "../mcp_config_service.js";
 /** `full`은 기존 권한 그대로, `restricted`만 격리 실행기(B1/B2)로 보낸다. */
 export type ExecutionTier = "full" | "restricted";
 
+export function executionPolicyDigest(
+  digest: string,
+  decision: ExecutionSecurityDecision,
+): string {
+  return decision.reason === "effective-permission" ? `${digest}:non-admin` : digest;
+}
+
 export type ExecutionDecisionReason =
   | "trusted"
   | "untrusted-preset"
   | "inherited"
   | "unresolved-ancestry"
-  | "windows";
+  | "windows"
+  | "effective-permission";
 
 /**
  * 세션 턴 실행의 보안 판정. 세션마다 하나이며, 계보는 이 결정을 다시
@@ -77,6 +85,7 @@ export type LocalMcpEnvExport =
 export interface SessionIsolationSpec {
   version: 1;
   enabled: boolean;
+  systemFilesOnly?: boolean;
   sessionId: string;
   backend: IsolationBackend;
   workspaceDir: string;

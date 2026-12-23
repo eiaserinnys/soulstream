@@ -14,11 +14,12 @@ export function hostMessages(language?: string) {
 export interface HostDecision {
   nonAdminOwner: boolean;
   profileAllowListed: boolean;
+  requiredTier?: "restricted";
 }
 
 export function explicitTools(decision: HostDecision, backend: string, agent: AgentProfile,
   task: Pick<Task, "allowedTools" | "disallowedTools" | "replyLanguage">): string[] | undefined {
-  if (!decision.nonAdminOwner || decision.profileAllowListed) return undefined;
+  if (!decision.nonAdminOwner || (decision.profileAllowListed && !decision.requiredTier)) return undefined;
   if (backend !== "claude") throw new Error(`${backend}: ${hostMessages(task.replyLanguage).hostRequired}`);
   const matches = (entry: string, name: string) => {
     const [, server, tool] = /^mcp__(.+?)__(.+)$/.exec(entry.trim()) ?? [];

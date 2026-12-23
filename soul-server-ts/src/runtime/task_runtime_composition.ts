@@ -33,6 +33,7 @@ import type { SessionBroadcaster } from "../upstream/session_broadcaster.js";
 import { ScheduleDispatcher } from "../schedule/schedule_dispatcher.js";
 import type { SoulstreamScheduleService } from "../schedule/schedule_service.js";
 import type { OrchProxyConfig } from "../mcp/runtime.js";
+import { reportWorkerRefusal } from "../mcp/worker_scope.js";
 import { createProducedAttachmentRegistration } from "../attachments/produced_attachment_registration.js";
 import { createAttachmentMaterializer } from "../attachments/attachment_materializer.js";
 import {
@@ -199,6 +200,14 @@ export function composeTaskRuntime(
       }
     : undefined;
   taskExecutor = new TaskExecutor({
+    reportIsolationRefusal(sessionId) {
+      reportWorkerRefusal(
+        { orch: orchProxyConfig, nodeId: env.SOULSTREAM_NODE_ID, logger },
+        sessionId,
+        "session_execution",
+        "isolation_policy",
+      );
+    },
     async turnAccess(sessionId) {
       await persistence.waitForSessionAck(sessionId);
       const path = `/api/agent-profiles/runtime?turn_session=${encodeURIComponent(sessionId)}`;
@@ -209,15 +218,22 @@ export function composeTaskRuntime(
         response = await fetchDecision().catch(() => undefined);
       }
       if (!response?.ok) throw new Error(hostMessages().hostUnavailable);
-      const { nonAdminOwner, profileAllowListed, profiles } = await response.json() as Record<string, unknown>;
+      const { nonAdminOwner, profileAllowListed, requiredTier, profiles } = await response.json() as Record<string, unknown>;
       // Older orchestrators return the normal catalog for an unknown query parameter.
       if (nonAdminOwner === undefined && profileAllowListed === undefined && Array.isArray(profiles)) {
-        return { nonAdminOwner: true, profileAllowListed: false };
+        return { nonAdminOwner: true, profileAllowListed: false, requiredTier: "restricted" };
       }
       if (typeof nonAdminOwner !== "boolean" || typeof profileAllowListed !== "boolean") {
         throw new Error(hostMessages().hostUnavailable);
       }
-      return { nonAdminOwner, profileAllowListed };
+      if (requiredTier !== undefined && requiredTier !== "restricted") {
+        throw new Error(hostMessages().hostUnavailable);
+      }
+      return {
+        nonAdminOwner,
+        profileAllowListed,
+        requiredTier: nonAdminOwner ? "restricted" : requiredTier,
+      };
     },
     engineFactory,
     db,
