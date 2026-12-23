@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { captureSteeringLaunchInvokers, readSteeringDeliveryInvokers, setSteeringExecutionTurn } from "../src/session/steering_delivery_invoker.js";
+import { captureSteeringLaunchInvokers, hasSteeringCompletionScope, readActiveSteeringInvokers, readSteeringDeliveryInvokers, recordSteeringDeliveryInvoker, setSteeringExecutionTurn } from "../src/session/steering_delivery_invoker.js";
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 import type {
   ObserveClaudeBackgroundTaskGenerationParams,
@@ -200,6 +200,66 @@ describePostgres("Claude background generation terminal owner", () => {
     await expect(readSteeringDeliveryInvokers(steeringSql, child, [terminal.delivery!.deliveryId]))
       .resolves.toEqual([]);
   });
+
+  it.each(["direct", "from-parent", "next-unscoped"] as const)(
+    "uses the existing child's completing turn for the notice (%s)",
+    async path => {
+      const { sql } = harness;
+      const db = sql as unknown as SqlClient;
+      const parent = `parent-${path}`;
+      const child = `child-${path}`;
+      const registrationId = OWNER_ORIGINAL.registrationId;
+      const [sender] = await sql<{ id: string }[]>`
+        INSERT INTO users(email) VALUES (${path + "@example.test"}) RETURNING id
+      `;
+      const [launchSender] = await sql<{ id: string }[]>`
+        INSERT INTO users(email) VALUES (${"launch-" + path + "@example.test"}) RETURNING id
+      `;
+      await sql`INSERT INTO sessions(session_id, node_id, status, execution_registration_id, caller_session_id)
+        VALUES (${parent}, ${SOURCE_NODE}, 'running', ${registrationId}, NULL),
+          (${child}, ${SOURCE_NODE}, 'running', ${registrationId}, ${parent})`;
+      const firstDelivery = `input-${path}`;
+      await sql`INSERT INTO session_deliveries(delivery_id, target_session_id, relation_key, intent, source, payload_hash)
+        VALUES (${firstDelivery}, ${path === "from-parent" ? parent : child}, ${firstDelivery}, 'human_live_steer', 'user_message', 'input')`;
+      await recordSteeringDeliveryInvoker(db, firstDelivery, { actorUserId: sender!.id }, true);
+      const turn = { sessionId: child, nodeId: SOURCE_NODE, registrationId, turnId: "child-turn" };
+      let childDelivery = firstDelivery;
+      if (path === "from-parent") {
+        await setSteeringExecutionTurn(db, { ...turn, sessionId: parent, turnId: "parent-turn", deliveryIds: [firstDelivery] });
+        childDelivery = "forwarded-from-parent";
+        await sql`INSERT INTO session_deliveries(delivery_id, target_session_id, relation_key, intent, source, payload_hash)
+          VALUES (${childDelivery}, ${child}, ${childDelivery}, 'human_live_steer', 'user_message', 'forwarded')`;
+        await recordSteeringDeliveryInvoker(db, childDelivery, { actorSessionId: parent }, true);
+        await setSteeringExecutionTurn(db, { ...turn, sessionId: parent, turnId: "parent-turn", deliveryIds: null });
+        await sql`INSERT INTO steering_launch_invokers(launch_kind, launch_id, user_ids, sender_session_ids)
+          VALUES ('session', ${child}, ARRAY[${launchSender!.id}::uuid], '{}')`;
+      }
+      await expect(setSteeringExecutionTurn(db, { ...turn, deliveryIds: [childDelivery] })).resolves.toBe(true);
+      await expect(readActiveSteeringInvokers(db, child)).resolves.toContainEqual({ kind: "user", userId: sender!.id });
+      await expect(setSteeringExecutionTurn(db, { ...turn, deliveryIds: null })).resolves.toBe(true);
+      await expect(readActiveSteeringInvokers(db, child)).resolves.toEqual([]);
+      if (path === "next-unscoped") await setSteeringExecutionTurn(db, { ...turn, deliveryIds: [] });
+
+      await sql`SELECT * FROM session_apply_terminal_transition(
+        ${child}, 'completed', 'completed', NULL, 'not_required', NULL, 47, now()
+      )`;
+      const notice = `notice-${path}`;
+      await sql`INSERT INTO session_deliveries(delivery_id, target_session_id, source_session_id, relation_key, intent,
+        source, producer_kind, producer_id, producer_terminal_revision, payload_hash)
+        VALUES (${notice}, ${parent}, ${child}, ${"child_session:" + child + ":47"}, 'completion_notification',
+          'completion_notifier', 'child_session', ${child}, '47', 'completion-hash')`;
+      await expect(hasSteeringCompletionScope(db, child, "47")).resolves.toBe(path !== "next-unscoped");
+      await sql`DELETE FROM sessions WHERE session_id = ${child}`;
+      const invokers = await readSteeringDeliveryInvokers(db, parent, [notice]);
+      if (path === "next-unscoped") expect(invokers).toEqual([]);
+      else expect(invokers).toContainEqual({ kind: "user", userId: sender!.id });
+      if (path === "from-parent") {
+        expect(invokers).toContainEqual({ kind: "session", sessionId: parent });
+        expect(invokers).toContainEqual({ kind: "user", userId: launchSender!.id });
+      }
+    },
+    30_000,
+  );
 
   it(
     "accepts a terminal generation whose next turn carries a new command without a false conflict",

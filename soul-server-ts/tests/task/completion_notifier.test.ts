@@ -96,15 +96,15 @@ function makeOrch(): OrchProxyConfig {
 }
 
 describe("TaskCompletionNotifier.notify", () => {
-  it("withholds a legacy notice for a child started with steering permissions", async () => {
+  it("withholds a legacy notice when the child’s terminal revision has a steering cap", async () => {
     const tm = makeTaskManagerStub();
-    const isScopedLaunch = vi.fn(async () => true);
+    const isScopedCompletion = vi.fn(async () => true);
     const notifier = new TaskCompletionNotifier(
       NODE_ID, tm.taskManager, makeAgentRegistry(), vi.fn(), silentLogger, undefined, undefined,
-      undefined, false, undefined, undefined, isScopedLaunch,
+      undefined, false, undefined, undefined, isScopedCompletion,
     );
-    await expect(notifier.notifyForDelete(makeChild())).resolves.toBe(true);
-    expect(isScopedLaunch).toHaveBeenCalledExactlyOnceWith("child-sess-1");
+    await expect(notifier.notifyForDelete({ ...makeChild(), terminalEventId: 47 })).resolves.toBe(true);
+    expect(isScopedCompletion).toHaveBeenCalledExactlyOnceWith("child-sess-1", 47);
     expect(tm.addIntervention).not.toHaveBeenCalled();
   });
 

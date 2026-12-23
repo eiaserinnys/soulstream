@@ -159,13 +159,16 @@ export function composeTaskRuntime(
     env.CLAUDE_SESSION_RUNTIME_V2_ENABLED,
     completionDeliveryRepository,
     env.CLAUDE_BACKGROUND_RETENTION_CAP_MS,
-    async sessionId => {
-      const query = new URLSearchParams({ turn_session: sessionId });
+    async (sessionId, terminalEventId) => {
+      const query = new URLSearchParams({
+        turn_session: sessionId,
+        completion_revision: terminalEventId === undefined ? "" : String(terminalEventId),
+      });
       const response = await fetchOrchResponse(orchProxyConfig, "GET", `/api/agent-profiles/runtime?${query}`,
         undefined, { timeoutMs: 2000 });
       if (!response.ok) throw new Error(hostMessages().hostUnavailable);
-      const access = await response.json() as { scopedLaunch?: boolean };
-      return access.scopedLaunch === true;
+      const access = await response.json() as { scopedCompletion?: boolean };
+      return access.scopedCompletion === true;
     },
   );
   const completionDeliveryRecoveryWorker = env.CLAUDE_SESSION_RUNTIME_V2_ENABLED

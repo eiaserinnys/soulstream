@@ -35,7 +35,7 @@ import { OwnedAgentService } from "./owned-agents/service.js";
 import type { SessionOwnerResolver } from "./session/session_owner.js";
 import { resolveAgentEffectivePermission } from "./session/agent_effective_permission.js";
 import { knownModelPresets } from "./model/model_catalog_source.js";
-import { captureSteeringLaunchInvokers, readSteeringDeliveryInvokers, readSteeringLaunchInvokers, setSteeringExecutionTurn } from "./session/steering_delivery_invoker.js";
+import { captureSteeringLaunchInvokers, readSteeringDeliveryInvokers, hasSteeringCompletionScope, setSteeringExecutionTurn } from "./session/steering_delivery_invoker.js";
 import { ExternalEventsService, credentialOwner } from "./external_events/service.js";
 import type { McpHostOptions } from "./mcp/types.js";
 import {DashboardBuildInfo,OrchestratorLifecycle} from "./runtime/orchestrator_lifecycle.js";
@@ -2410,7 +2410,7 @@ export function buildProductionRouteOptions({
         const nodeId = auth.principal?.node_id ?? (typeof claimedNode === "string" ? claimedNode : undefined);
         return nodeId && resolveAuditSql ? setSteeringExecutionTurn(await resolveAuditSql(), { ...turn, nodeId }) : false;
       },
-      async turnAccess(id, nodeId, deliveryIds) {
+      async turnAccess(id, nodeId, deliveryIds, completionRevision) {
         const session = await (await persistenceRepositoryProvider()).sessionReads.getSession(id);
         if (!session || (nodeId && session.node_id !== nodeId)) throw new Error("Session unavailable for turn access");
         const owner = await resolveMcpSessionOwner?.(id, deliveryIds);
@@ -2419,8 +2419,9 @@ export function buildProductionRouteOptions({
         return {
           nonAdminOwner: !isAdmin,
           ...(owner?.scopedSteering ? { scopedSteering: true } : {}),
-          ...(resolveAuditSql && (await readSteeringLaunchInvokers(await resolveAuditSql(), id, [])).length
-            ? { scopedLaunch: true } : {}),
+          ...(completionRevision !== undefined && resolveAuditSql
+            ? { scopedCompletion: await hasSteeringCompletionScope(await resolveAuditSql(), id, completionRevision) }
+            : {}),
           ...(!isAdmin ? { requiredTier: "restricted" as const } : {}),
           ...(isAdmin ? { adminOwnerEmail: owner.ownerEmail } : {}),
           profileAllowListed: profile?.allow_host_and_knowledge === true,

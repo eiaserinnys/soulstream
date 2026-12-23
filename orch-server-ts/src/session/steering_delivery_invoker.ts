@@ -50,7 +50,7 @@ export async function captureSteeringLaunchInvokers(
       JOIN sessions source USING (session_id)
       JOIN steering_delivery_scope invoker ON invoker.target_session_id = turn.session_id
         AND invoker.delivery_id = ANY(turn.delivery_ids)
-      WHERE turn.session_id = ${sourceSessionId} AND turn.registration_id = source.execution_registration_id
+      WHERE turn.session_id = ${sourceSessionId} AND turn.registration_id = source.execution_registration_id AND turn.active
     ), previous AS (
       SELECT user_ids, sender_session_ids FROM steering_launch_invokers
       WHERE launch_kind = 'session' AND launch_id = ${sourceSessionId}
@@ -93,6 +93,23 @@ export async function readSteeringLaunchInvokers(
   ]);
 }
 
+export async function hasSteeringCompletionScope(
+  sql: SqlClient,
+  sessionId: string,
+  terminalRevision: string,
+): Promise<boolean> {
+  const [row] = await sql<{ scoped: boolean }[]>`
+    SELECT EXISTS (
+      SELECT 1 FROM steering_launch_invokers
+      WHERE (launch_kind = 'session' AND launch_id = ${sessionId})
+         OR (launch_kind = 'completion' AND launch_id = ${sessionId + ":" + terminalRevision})
+    ) OR (${terminalRevision === ""} AND EXISTS (
+      SELECT 1 FROM steering_turn_history WHERE session_id = ${sessionId}
+    )) AS scoped
+  `;
+  return row?.scoped === true;
+}
+
 export async function readSteeringDeliveryInvokers(
   sql: SqlClient,
   targetSessionId: string,
@@ -121,6 +138,13 @@ export async function setSteeringExecutionTurn(
     `;
     if (!session) return false;
     if (input.deliveryIds === null) {
+      // End live authorization but retain the completing turn until terminalization or a new turn.
+      await tx`
+        UPDATE steering_active_turns SET active = FALSE
+        WHERE session_id = ${input.sessionId} AND registration_id = ${input.registrationId}
+          AND turn_id = ${input.turnId}
+      `;
+    } else if (input.deliveryIds.length === 0) {
       await tx`
         DELETE FROM steering_active_turns
         WHERE session_id = ${input.sessionId} AND registration_id = ${input.registrationId}
@@ -140,7 +164,7 @@ export async function setSteeringExecutionTurn(
         INSERT INTO steering_active_turns (session_id, registration_id, turn_id, delivery_ids)
         VALUES (${input.sessionId}, ${input.registrationId}, ${input.turnId}, ${input.deliveryIds}::text[])
         ON CONFLICT (session_id) DO UPDATE SET registration_id = EXCLUDED.registration_id,
-          turn_id = EXCLUDED.turn_id, delivery_ids = EXCLUDED.delivery_ids
+          turn_id = EXCLUDED.turn_id, delivery_ids = EXCLUDED.delivery_ids, active = TRUE
       `;
     }
     return true;
@@ -163,7 +187,7 @@ export async function readActiveSteeringInvokers(sql: SqlClient, sessionId: stri
   const [turn] = await sql<{ delivery_ids: string[] }[]>`
     SELECT turn.delivery_ids FROM steering_active_turns turn
     JOIN sessions s USING (session_id)
-    WHERE turn.session_id = ${sessionId} AND turn.registration_id = s.execution_registration_id
+    WHERE turn.session_id = ${sessionId} AND turn.registration_id = s.execution_registration_id AND turn.active
   `;
   return turn ? readSteeringDeliveryInvokers(sql, sessionId, turn.delivery_ids) : [];
 }

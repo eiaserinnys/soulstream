@@ -94,7 +94,7 @@ export class AgentProfileVersionConflictError extends Error {
 
 export type AgentProfileRouteOptions = {
   setSteeringTurn?: (request: FastifyRequest, input: { sessionId: string; registrationId: string; turnId: string; deliveryIds: string[] | null }) => Promise<boolean>;
-  turnAccess?: (id: string, nodeId: string | undefined, deliveryIds?: readonly string[]) => Promise<{ nonAdminOwner: boolean; profileAllowListed: boolean; scopedSteering?: boolean; scopedLaunch?: boolean; requiredTier?: "restricted"; adminOwnerEmail?: string }>;
+  turnAccess?: (id: string, nodeId: string | undefined, deliveryIds?: readonly string[], completionRevision?: string) => Promise<{ nonAdminOwner: boolean; profileAllowListed: boolean; scopedSteering?: boolean; scopedCompletion?: boolean; requiredTier?: "restricted"; adminOwnerEmail?: string }>;
   readonly repository: AgentProfileRepository;
   readonly resolveActorId?: (request: FastifyRequest) => Promise<string | undefined>;
   readonly bundleRepository: ContextBundleRepository;
@@ -147,13 +147,21 @@ export function registerAgentProfileRoutes(
     const headerNodeId = request.headers["x-soulstream-node-id"];
     const nodeId = request.nodeCredentialPrincipal?.node_id
       ?? (typeof headerNodeId === "string" ? headerNodeId.trim() || undefined : undefined);
-    const { turn_session: session, delivery_id: deliveryId } = request.query as { turn_session?: unknown; delivery_id?: unknown };
+    const { turn_session: session, delivery_id: deliveryId, completion_revision: completionRevision } = request.query as {
+      turn_session?: unknown; delivery_id?: unknown; completion_revision?: unknown;
+    };
     if (typeof session === "string" && options.turnAccess) {
       const ids = Array.isArray(deliveryId) ? deliveryId : deliveryId === undefined ? [] : [deliveryId];
       if (ids.some(id => typeof id !== "string" || !id)) {
         return reply.code(400).send({ detail: "Invalid delivery id" });
       }
-      return reply.send(await options.turnAccess(session, nodeId, ids));
+      if (completionRevision !== undefined &&
+          (typeof completionRevision !== "string" || !/^(?:[1-9][0-9]*)?$/.test(completionRevision))) {
+        return reply.code(400).send({ detail: "Invalid completion revision" });
+      }
+      return reply.send(completionRevision === undefined
+        ? await options.turnAccess(session, nodeId, ids)
+        : await options.turnAccess(session, nodeId, ids, completionRevision));
     }
     const [profiles, bundlesById] = await Promise.all([
       options.repository.list(),

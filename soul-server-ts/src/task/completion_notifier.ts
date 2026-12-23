@@ -115,7 +115,7 @@ export class TaskCompletionNotifier implements CompletionNotifier {
     private readonly deliveryV2Enabled = false,
     deliveryRepository?: SessionDeliveryHostClient,
     private readonly backgroundRetentionCapMs = DEFAULT_CLAUDE_BACKGROUND_RETENTION_CAP_MS,
-    private readonly isScopedLaunch?: (sessionId: string) => Promise<boolean>,
+    private readonly isScopedCompletion?: (sessionId: string, terminalEventId: number | undefined) => Promise<boolean>,
   ) {
     this.interveneClient = orch ? new OrchInterveneClient(orch, fetchImpl) : undefined;
     if (deliveryV2Enabled && deliveryRepository) {
@@ -255,7 +255,7 @@ export class TaskCompletionNotifier implements CompletionNotifier {
       }
       return await this.durableCoordinator.enqueue(input) === "registered";
     }
-    if (await this.isScopedLaunch?.(childId)) {
+    if (await this.isScopedCompletion?.(childId, task.terminalEventId)) {
       this.logger.warn({ childId, callerSessionId }, "Completion notice withheld without a durable permission cap");
       return true;
     }

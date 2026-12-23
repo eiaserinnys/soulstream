@@ -2149,7 +2149,7 @@ export class TaskExecutor {
   ): Promise<void> {
     let turnInput = initialTurnInput;
     let firstTurn = checkedAtLaunch;
-    let previousTurnWasScoped = false;
+    let previousScopedTurn: { turnId: string; registrationId: string } | undefined;
     const prepareFollowup = (interventions: InterventionMessage[]): Promise<TaskTurnInput> =>
       this.turnInputBuilder.prepareFollowupTurnInput(task, agent, interventions);
     const replayedUnconsumedRuntimeFollowups = new Set<string | InterventionMessage>();
@@ -2202,7 +2202,7 @@ export class TaskExecutor {
         }
         const next = explicitTools(decision, runner.engine.backendId, agent, task);
         if (JSON.stringify(next) !== JSON.stringify(task.explicitTools)) {
-          if (!firstTurn && (scopedSteering || previousTurnWasScoped)) {
+          if (!firstTurn && (scopedSteering || previousScopedTurn)) {
             task.interventionQueue = [...(turnInput.interventions ?? []), ...task.interventionQueue];
             task.status = "completed";
             break;
@@ -2211,7 +2211,6 @@ export class TaskExecutor {
         }
       }
       firstTurn = false;
-      previousTurnWasScoped = scopedSteering;
       const previousAssistantText = normalizeAssistantText(task.lastAssistantText);
       const isCacheKeepaliveTurn = currentTurnInterventions.some(isCacheKeepaliveInput);
       const turnReceipt = this.beginDeliveryTurn(task, currentTurnInterventions);
@@ -2278,6 +2277,10 @@ export class TaskExecutor {
           if (!registrationId || !this.options.setSteeringTurn) throw new Error("Steering turn requires an execution registration");
           await this.options.setSteeringTurn(task.agentSessionId, registrationId, turnId, scopedDeliveryIds);
           task.activeSteeringTurnId = turnId;
+          previousScopedTurn = { turnId, registrationId };
+        } else if (previousScopedTurn && this.options.setSteeringTurn) {
+          await this.options.setSteeringTurn(task.agentSessionId, previousScopedTurn.registrationId, previousScopedTurn.turnId, []);
+          previousScopedTurn = undefined;
         }
         try {
           await this.deliveryConsumption?.recordRunnerHandoff(task, currentTurnInterventions);
