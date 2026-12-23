@@ -9,11 +9,16 @@ type Person = { id: string; email: string; displayName: string | null };
 type Entry = { role_id: string; resource_id: string | null; effect?: string; level?: string };
 type Explanation = {
   level: string;
+  allowed?: boolean;
   adminSkipsEvaluation?: boolean;
   disabled?: boolean;
   decidingEntry: Entry | null;
   entryFolders?: Folder[];
-  roles: { id: string; name: string; nearestEntry: Entry | null }[];
+  decidingTerm?: string;
+  unavailable?: string;
+  terms?: { kind: string; email?: string; level: string; decidingEntry: Entry | null }[];
+  invokerChain?: { sessionId: string; userId?: string }[];
+  roles?: { id: string; name: string; nearestEntry: Entry | null }[];
 };
 type Reach = { id: string; level: string }[];
 
@@ -42,14 +47,23 @@ function useAccessData<T>(request: typeof fetch, url: string | null) {
 export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }) {
   const { t } = useTranslation();
   const [userId, setUserId] = useState("");
+  const [agentProfileId, setAgentProfileId] = useState("");
+  const [sessionId, setSessionId] = useState("");
   const [folderId, setFolderId] = useState("");
+  const [profileItemId, setProfileItemId] = useState("");
   const catalog = useAccessData<{ users: Person[]; folders: Folder[] }>(request, "/api/admin/users");
+  const subjects = useAccessData<{ agentProfiles: Folder[]; sessions: Folder[] }>(request, "/api/admin/access/subjects");
+  const subjectKey = agentProfileId ? "agentProfileId" : sessionId ? "sessionId" : "userId";
+  const subjectId = agentProfileId || sessionId || userId;
   const userQuery = new URLSearchParams({ userId });
   const folderQuery = new URLSearchParams({ folderId });
-  const explanation = useAccessData<Explanation>(request, userId && folderId
-    ? `/api/admin/access/explain?${new URLSearchParams({ userId, folderId })}` : null);
+  const targetKey = profileItemId ? "profileItemId" : "folderId";
+  const targetId = profileItemId || folderId;
+  const explanation = useAccessData<Explanation>(request, subjectId && targetId
+    ? `/api/admin/access/explain?${new URLSearchParams({ [subjectKey]: subjectId, [targetKey]: targetId })}` : null);
   const folders = useAccessData<{ folders: (Reach[number] & Folder)[] }>(request, userId ? `/api/admin/access/reach?${userQuery}` : null);
-  const users = useAccessData<{ users: Reach }>(request, folderId ? `/api/admin/access/reach?${folderQuery}` : null);
+  const users = useAccessData<{ users: Reach; agentProfiles?: (Folder & Reach[number])[] }>(request, folderId ? `/api/admin/access/reach?${folderQuery}` : null);
+  const adminLabel = (key: string) => t("admin.accessExplain." + key);
   const label = (key: string) => t("settings.accessExplain." + key);
   const folderName = (id: string) => explanation.data?.entryFolders?.find(folder => folder.id === id)?.name
     ?? catalog.data?.folders.find(folder => folder.id === id)?.name ?? id;
@@ -77,30 +91,63 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
   const answer = explanation.data;
   return <div className="space-y-4 min-w-0">
     <SettingSelectRow label={label("person")}>{id => <select id={id} className={inputClassName}
-      value={userId} onChange={event => setUserId(event.target.value)} disabled={!catalog.data}>
+      value={userId} onChange={event => { setUserId(event.target.value); setAgentProfileId(""); setSessionId(""); }} disabled={!catalog.data}>
       <option value="">{label("pickPerson")}</option>
       {catalog.data?.users.filter(user => user.id).map(user =>
         <option key={user.id} value={user.id}>{personName(user)}</option>)}
     </select>}</SettingSelectRow>
+    <SettingSelectRow label={adminLabel("agentProfile")}>{id => <select id={id} className={inputClassName}
+      value={agentProfileId} disabled={!subjects.data}
+      onChange={event => { setAgentProfileId(event.target.value); setUserId(""); setSessionId(""); }}>
+      <option value="">{adminLabel("pickAgentProfile")}</option>
+      {subjects.data?.agentProfiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+    </select>}</SettingSelectRow>
+    <SettingSelectRow label={adminLabel("session")}>{id => <select id={id} className={inputClassName}
+      value={sessionId} disabled={!subjects.data}
+      onChange={event => { setSessionId(event.target.value); setUserId(""); setAgentProfileId(""); }}>
+      <option value="">{adminLabel("pickSession")}</option>
+      {subjects.data?.sessions.map(session => <option key={session.id} value={session.id}>{session.name}</option>)}
+    </select>}</SettingSelectRow>
+    {status(subjects)}
     <SettingSelectRow label={label("folder")}>{id => <select id={id} className={inputClassName}
-      value={folderId} onChange={event => setFolderId(event.target.value)} disabled={!catalog.data}>
+      value={folderId} onChange={event => { setFolderId(event.target.value); setProfileItemId(""); }} disabled={!catalog.data}>
       <option value="">{label("pickFolder")}</option>
       {catalog.data?.folders.map(folder =>
         <option key={folder.id} value={folder.id}>{folder.name}</option>)}
     </select>}</SettingSelectRow>
+    <SettingSelectRow label={adminLabel("profileItem")}>{id => <select id={id} className={inputClassName}
+      value={profileItemId} disabled={!subjects.data}
+      onChange={event => { setProfileItemId(event.target.value); setFolderId(""); }}>
+      <option value="">{adminLabel("pickAgentProfile")}</option>
+      {subjects.data?.agentProfiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+    </select>}</SettingSelectRow>
     {status(catalog)}
-    {userId && folderId && <section className="space-y-2 break-words" data-v3-selectable-content="true">
+    {subjectId && targetId && <section className="space-y-2 break-words" data-v3-selectable-content="true">
       <h3 className="font-medium">{label("answer")}</h3>
       {status(explanation)}
       {answer && <>
-        <p>{label(answer.level)}</p>
+        <p>{typeof answer.allowed === "boolean"
+          ? adminLabel(answer.allowed ? "canUse" : "cannotUse")
+          : label(answer.level)}</p>
         {answer.adminSkipsEvaluation && <p>{label("adminSkipsEvaluation")}</p>}
         {answer.disabled && <p>{label("disabled")}</p>}
-        {answer.decidingEntry && <p><strong>{label("decidingEntry")}</strong>{" "}
+        {answer.unavailable && answer.decidingTerm === "owner"
+          ? <p>{adminLabel(answer.unavailable === "disabled" ? "ownerDisabled" : "ownerMissing")}</p>
+          : answer.decidingTerm && <p><strong>{adminLabel("limitsAccess")}</strong>{" "}{adminLabel(answer.decidingTerm)}</p>}
+        {answer.terms && <ul className="space-y-2">
+          {answer.terms.map((term, index) => <li key={index}>
+            {adminLabel(term.kind)}{term.email ? " · " + term.email : ""} · {label(term.level)}
+            {term.decidingEntry && <> · {entryText(term.decidingEntry)}</>}
+          </li>)}
+        </ul>}
+        {answer.invokerChain && <p>{adminLabel("invokerChain")}{" "}
+          {answer.invokerChain.map(link => link.userId ? userName(link.userId) : link.sessionId).join(" → ")}
+        </p>}
+        {answer.roles && answer.decidingEntry && <p><strong>{label("decidingEntry")}</strong>{" "}
           {answer.roles.find(role => role.id === answer.decidingEntry?.role_id)?.name} · {entryText(answer.decidingEntry)}
         </p>}
-        {answer.roles.length > 0 && <ul className="space-y-2">
-          {answer.roles.map(role => <li key={role.id}>{role.name} · {role.nearestEntry
+        {Boolean(answer.roles?.length) && <ul className="space-y-2">
+          {answer.roles?.map(role => <li key={role.id}>{role.name} · {role.nearestEntry
             ? entryText(role.nearestEntry) : label("noEntry")}</li>)}
         </ul>}
       </>}
@@ -114,6 +161,10 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
       <h3 className="font-medium">{label("userReach")}</h3>
       {status(users)}
       {users.data && reachList(users.data.users, user => userName(user.id))}
+      {Boolean(users.data?.agentProfiles?.length) && <>
+        <h3 className="font-medium">{adminLabel("agentReach")}</h3>
+        {reachList(users.data?.agentProfiles ?? [], profile => profile.name)}
+      </>}
     </section>}
   </div>;
 }

@@ -1,4 +1,24 @@
 {
+  "accessExplain": {
+    "profileItem": "확인할 프로필",
+    "canUse": "이 프로필을 사용할 수 있습니다",
+    "cannotUse": "이 프로필을 사용할 수 없습니다",
+    "agentProfile": "에이전트 프로필",
+    "pickAgentProfile": "에이전트 프로필 선택",
+    "session": "실행 중인 세션",
+    "pickSession": "실행 중인 세션 선택",
+    "ownerDisabled": "소유자가 비활성화되었습니다",
+    "ownerMissing": "프로필 또는 세션에 활성 소유자가 없습니다",
+    "limitsAccess": "접근을 제한하는 항목",
+    "owner": "소유자",
+    "profile": "에이전트 역할",
+    "card": "카드 요청자",
+    "timer": "타이머 소유자",
+    "starter": "세션 시작자",
+    "parent": "상위 세션",
+    "invokerChain": "호출자 체인",
+    "agentReach": "접근할 수 있는 에이전트 프로필"
+  },
   "agentOwners": {
     "empty": "새 소유자가 필요한 에이전트가 없습니다.",
     "profile": "에이전트 프로필",

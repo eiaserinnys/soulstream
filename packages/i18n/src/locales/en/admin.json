@@ -1,4 +1,24 @@
 {
+  "accessExplain": {
+    "profileItem": "Profile to check",
+    "canUse": "May use this profile",
+    "cannotUse": "May not use this profile",
+    "agentProfile": "Agent profile",
+    "pickAgentProfile": "Pick an agent profile",
+    "session": "Running session",
+    "pickSession": "Pick a running session",
+    "ownerDisabled": "The owner is disabled",
+    "ownerMissing": "The profile or session has no active owner",
+    "limitsAccess": "Access is limited by",
+    "owner": "Owner",
+    "profile": "Agent roles",
+    "card": "Card requester",
+    "timer": "Timer owner",
+    "starter": "Session starter",
+    "parent": "Parent session",
+    "invokerChain": "Invoker chain",
+    "agentReach": "Agent profiles with access"
+  },
   "agentOwners": {
     "empty": "No agent needs a new owner.",
     "profile": "Agent profile",

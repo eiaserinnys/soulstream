@@ -4,6 +4,7 @@ import { registerAccessExplainRoutes } from "../src/admin/access_explain_routes.
 import type { AdminUsersRouteProvider } from "../src/admin/admin_users_routes.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { levels, readFolderPolicy } from "../src/board/folder_policy.js";
+import { resolveAgentEffectivePermission } from "../src/session/agent_effective_permission.js";
 import { openIsolatedPostgres, type IsolatedPostgres } from "./isolated_postgres_harness.js";
 
 const app = Fastify();
@@ -97,4 +98,66 @@ it("matches both reach lists to enforcement and refuses non-Admins", async () =>
   }
   const audit = await db.sql`SELECT item_id FROM audit_entries WHERE entry_type='read' AND action='access.reach'`;
   expect(audit).toHaveLength(folders.length + 1);
+});
+
+it("explains owner and starter limits using the enforced decisions", async () => {
+  const { sql } = db;
+  const [owner] = await sql`INSERT INTO users(email) VALUES ('limited-owner@example.test') RETURNING id`;
+  const [starter] = await sql`INSERT INTO users(email) VALUES ('starter@example.test') RETURNING id`;
+  const [view] = await sql`INSERT INTO roles(name) VALUES ('Owner view') RETURNING id`;
+  const [use] = await sql`INSERT INTO roles(name) VALUES ('Starter use') RETURNING id`;
+  const [manage] = await sql`INSERT INTO roles(name) VALUES ('Profile manage') RETURNING id`;
+  const [profile] = await sql`
+    INSERT INTO agent_profiles(agent_id,name,owner_user_id)
+    VALUES ('limited-agent','Limited agent',${owner!.id}) RETURNING principal_id`;
+  await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES
+    (${view!.id},'user',${owner!.id}),(${use!.id},'user',${starter!.id}),
+    (${manage!.id},'agent_profile',${profile!.principal_id})`;
+  await sql`INSERT INTO role_entries(role_id,resource_kind,level) VALUES
+    (${view!.id},'folder_root','view'),(${use!.id},'folder_root','use'),(${manage!.id},'folder_root','manage')`;
+  await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,status,display_name)
+    VALUES ('limited-session','limited-agent',${starter!.id},'running','Limited session')`;
+  const profileQuery = {agentProfileId: "limited-agent"};
+  const sessionQuery = {sessionId: "limited-session"};
+  const agent = await app.inject({url: explain, query: {...profileQuery, folderId: folders[2]}});
+  expect(agent.json()).toMatchObject({level: "view", decidingTerm: "owner", terms: [
+    {kind: "owner", level: "view"}, {kind: "profile", level: "manage", decidingEntry: {role_id: manage!.id}},
+  ]});
+  const byFolder = await app.inject({url: reach, query: {folderId: folders[2]}});
+  expect(byFolder.json().agentProfiles).toContainEqual({id: "limited-agent", name: "Limited agent", level: "view"});
+  const subjects = await app.inject({url: "/api/admin/access/subjects"});
+  expect(subjects.json()).toMatchObject({
+    agentProfiles: [{id: "limited-agent", name: "Limited agent"}],
+    sessions: [{id: "limited-session", name: "Limited session"}],
+  });
+  const denied = await app.inject({url: explain, headers: {"x-member": "1"}, query: {...sessionQuery, folderId: folders[2]}});
+  expect(denied.statusCode).toBe(403);
+  await sql`UPDATE role_entries SET level='manage' WHERE role_id=${view!.id}`;
+  const enforcement = await resolveAgentEffectivePermission(sql, "limited-session");
+  for (const folderId of folders) {
+    const session = await app.inject({url: explain, query: {...sessionQuery, folderId}});
+    expect(session.json()).toMatchObject({level: "use", decidingTerm: "starter",
+      invokerChain: [{sessionId: "limited-session", userId: starter!.id}]});
+    expect(session.json().level).toBe([...levels].reverse().find(level =>
+      level !== "none" && enforcement.access.policy?.allows(folderId, level)));
+  }
+  await sql`UPDATE users SET disabled=true WHERE id=${owner!.id}`;
+  const disabled = await app.inject({url: explain, query: {...sessionQuery, folderId: folders[2]}});
+  expect(disabled.json()).toMatchObject({level: "none", decidingTerm: "owner", unavailable: "disabled"});
+});
+
+it("evaluates access to a profile item through the profile-use policy", async () => {
+  const { sql } = db;
+  const [role] = await sql`INSERT INTO roles(name) VALUES ('Profile use') RETURNING id`;
+  await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id)
+    VALUES ('profile-item','Profile item',${admin})`;
+  await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+    VALUES (${role!.id},'user',${member})`;
+  const query = {userId: member, profileItemId: "profile-item"};
+  const denied = await app.inject({url: explain, query});
+  expect(denied.json()).toEqual({profileItemId: "profile-item", allowed: false});
+  await sql`INSERT INTO role_entries(role_id,resource_kind,agent_profile_id,level)
+    VALUES (${role!.id},'agent_profile','profile-item','use')`;
+  const granted = await app.inject({url: explain, query});
+  expect(granted.json()).toEqual({profileItemId: "profile-item", allowed: true});
 });

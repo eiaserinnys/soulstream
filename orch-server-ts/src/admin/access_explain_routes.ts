@@ -1,3 +1,5 @@
+import { canUseProfile, readProfileUsePolicy, readProfileUseResources } from "../session/profile_use_policy.js";
+import { resolveAgentEffectivePermission, resolveAgentProfilePermission } from "../session/agent_effective_permission.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { recordRead } from "../audit/audit_writer.js";
@@ -7,20 +9,36 @@ import type { AdminUsersRouteProvider } from "./admin_users_routes.js";
 
 export const accessExplainRequirements = {
   "GET /api/admin/access/explain": true,
+  "GET /api/admin/access/subjects": true,
   "GET /api/admin/access/reach": true,
 } as const;
 
 const userId = z.string().uuid();
 const folderId = z.string().min(1);
-const explainQuery = z.object({ userId, folderId: folderId.optional(), itemId: folderId.optional() })
-  .refine(query => Boolean(query.folderId) !== Boolean(query.itemId));
-const reachQuery = z.object({ userId: userId.optional(), folderId: folderId.optional() })
+const subjectQuery = z.object({ userId: userId.optional(), agentProfileId: folderId.optional(), sessionId: folderId.optional(), folderId: folderId.optional(), itemId: folderId.optional(), profileItemId: folderId.optional() });
+const explainQuery = subjectQuery
+  .refine(query => [query.userId, query.agentProfileId, query.sessionId].filter(Boolean).length === 1)
+  .refine(query => [query.folderId, query.itemId, query.profileItemId].filter(Boolean).length === 1);
+const reachQuery = subjectQuery.pick({ userId: true, folderId: true })
   .refine(query => Boolean(query.userId) !== Boolean(query.folderId));
 
 type Person = { id: string; isAdmin: boolean; disabled: boolean };
 type Folder = { id: string; name: string };
 
 export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick<AdminUsersRouteProvider, "roleSql" | "agentActor" | "currentEmail" | "isAdminEmail">) {
+  app.get("/api/admin/access/subjects", async (request, reply) => {
+    const actor = await requireAdmin(request, reply, provider);
+    if (!actor) return reply;
+    if (!provider.roleSql) return reply.code(503).send();
+    const sql = await provider.roleSql();
+    const [actorRow] = await sql<{ id: string }[]>`SELECT id FROM users WHERE email = ${actor}`;
+    await recordRead(sql, { action: "access.subjects", channel: "web", userId: actorRow?.id });
+    return {
+      agentProfiles: await sql`SELECT agent_id AS id, name FROM agent_profiles ORDER BY name, agent_id`,
+      sessions: await sql`SELECT session_id AS id, COALESCE(display_name, session_id) AS name
+        FROM sessions WHERE status = 'running' ORDER BY name, session_id`,
+    };
+  });
   for (const action of ["explain", "reach"] as const) {
     app.get("/api/admin/access/" + action, async (request, reply) => {
       const actor = await requireAdmin(request, reply, provider);
@@ -31,8 +49,8 @@ export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick
 
       const sql = await provider.roleSql();
       const { userId: subjectId } = query.data;
+      const { agentProfileId, sessionId, profileItemId, itemId } = subjectQuery.parse(query.data);
       let targetFolder = query.data.folderId;
-      const itemId = "itemId" in query.data ? query.data.itemId : undefined;
       if (itemId) {
         const [item] = await sql<{ folder_id: string | null }[]>`
           SELECT folder_id FROM cards WHERE id = ${itemId}
@@ -64,9 +82,43 @@ export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick
         channel: "web",
         userId: actorRow?.id,
         subjectUserId: subjectId,
-        itemKind: targetFolder ? "folder" : undefined,
-        itemId: targetFolder,
+        itemKind: profileItemId ? "agent_profile" : targetFolder ? "folder" : undefined,
+        itemId: profileItemId ?? targetFolder,
       });
+
+      if (profileItemId) {
+        const resources = await readProfileUseResources(sql);
+        if (!resources.some(resource => resource.id === "profile:" + profileItemId)) {
+          return reply.code(404).send({ detail: "Agent profile not found" });
+        }
+        if (sessionId) {
+          const permission = await resolveAgentEffectivePermission(sql, sessionId);
+          const canUse = await permission.resolveProfileUse();
+          return { profileItemId, allowed: canUse(profileItemId) };
+        }
+        if (agentProfileId) {
+          const profile = await resolveAgentProfilePermission(sql, agentProfileId);
+          if (!profile) return reply.code(404).send({ detail: "Agent profile not found" });
+          const canUse = await profile.resolveProfileUse();
+          return { profileItemId, allowed: canUse(profileItemId) };
+        }
+        const policy = person && !person.disabled
+          ? await readProfileUsePolicy(sql, resources, { kind: "user", id: person.id }) : undefined;
+        return { profileItemId, allowed: canUseProfile([{ admin: Boolean(person?.isAdmin && !person.disabled), policy }], profileItemId) };
+      }
+
+      if (agentProfileId && targetFolder) {
+        const profile = await resolveAgentProfilePermission(sql, agentProfileId);
+        if (!profile) return reply.code(404).send({ detail: "Agent profile not found" });
+        return { folderId: targetFolder, ...profile.explain(targetFolder) };
+      }
+      if (sessionId && targetFolder) {
+        const [session] = await sql<{ session_id: string }[]>`
+          SELECT session_id FROM sessions WHERE session_id = ${sessionId}`;
+        if (!session) return reply.code(404).send({ detail: "Session not found" });
+        const permission = await resolveAgentEffectivePermission(sql, sessionId);
+        return { folderId: targetFolder, ...permission.explain(targetFolder), invokerChain: permission.invokerChain };
+      }
 
       if (action === "explain" && person && targetFolder) {
         if (person.disabled || person.isAdmin) return {
@@ -120,7 +172,15 @@ export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick
           : (await readFolderPolicy(sql, candidate.id)).explain(targetFolder!).level;
         if (level !== "none") users.push({ id: candidate.id, level });
       }
-      return { users };
+      const profiles = await sql<{ id: string; name: string }[]>`
+        SELECT agent_id AS id, name FROM agent_profiles ORDER BY name, agent_id`;
+      const agentProfiles = [];
+      for (const profile of profiles) {
+        const permission = await resolveAgentProfilePermission(sql, profile.id);
+        const level = permission?.explain(targetFolder!).level;
+        if (level && level !== "none") agentProfiles.push({ ...profile, level });
+      }
+      return { users, agentProfiles };
     });
   }
 }
