@@ -68,8 +68,9 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [linkResult]);
 
-  // Keep one gate mounted across the default / → /persistent redirect.
-  const setupAdmin = (pathname === "/" || /^\/persistent\/?$/.test(pathname)) && startup?.setupAdmin;
+  // All three startup surfaces can create the first session from an empty dock.
+  const constellation = pathname === "/constellation" || pathname === "/constellation/";
+  const setupAdmin = (constellation || pathname === "/" || /^\/persistent\/?$/.test(pathname)) && startup?.setupAdmin;
   const screen = (
     /^\/persistent(?:\/[^/]+)?\/?$/.test(pathname)
       ? <PersistentSessionScreen sessionId={pathname.split('/')[2] ? decodeURIComponent(pathname.split('/')[2]!) : undefined}/>
@@ -78,7 +79,7 @@ export function App() {
       ? <IosComponentsReviewPage section="dialogues" />
       : pathname === "/components/ios" || pathname === "/components/ios/"
       ? <IosComponentsReviewPage />
-      : pathname === "/constellation" || pathname === "/constellation/"
+      : constellation
       ? <ConstellationIndexPage />
       : pathname === "/components/constellation" || pathname === "/components/constellation/"
       ? <ConstellationReviewPage />
@@ -93,7 +94,7 @@ export function App() {
       <V3Toast message={message} />
       <Suspense fallback={null}>
         {setupAdmin
-          ? <BackendSetupGate key={setupAdmin} pendingDashboard={<V3DashboardLayout />}>{screen}</BackendSetupGate>
+          ? <BackendSetupGate key={setupAdmin} pendingDashboard={constellation ? screen : <V3DashboardLayout />}>{screen}</BackendSetupGate>
           : screen}
       </Suspense>
     </DashboardInternalLinks>

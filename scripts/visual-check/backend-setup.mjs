@@ -74,6 +74,7 @@ async function checkStartup() {
   let pending = false;
   let checks = 0;
   let bootstrap = 0;
+  let skipped = false;
   const user = { email: "admin@example.test", name: "Admin", isAdmin: true };
   await page.route("**/api/**", route => {
     const path = new URL(route.request().url()).pathname;
@@ -82,10 +83,17 @@ async function checkStartup() {
     if (path === "/api/auth/config") return json({ authEnabled: true });
     if (path === "/api/auth/status") return json({ authenticated: true, user });
     if (path === "/api/persistent-sessions") return json({ sessions: [], total: 0, create_defaults: { bootstrap_enabled: true } });
-    if (path === "/api/persistent-sessions/bootstrap") bootstrap++;
+    if (path === "/api/persistent-sessions/bootstrap") {
+      bootstrap++;
+      return json({ created: true, session_id: "first" });
+    }
+    if (path === "/api/backend-setup/skip") {
+      skipped = true;
+      return json({ skipped });
+    }
     if (path === "/api/backend-setup") {
       checks++;
-      return json({ show: !pending, pending, nodes: [{ name: "Studio", system: "linux", sandbox: true,
+      return json({ show: !pending && !skipped, pending, nodes: [{ name: "Studio", system: "linux", sandbox: true,
         backends: [
           { id: "claude", state: "not_connected", accounts: [] },
           { id: "codex", state: pending ? "unknown" : "not_connected", accounts: [] },
@@ -114,6 +122,27 @@ async function checkStartup() {
   await page.getByText("Set up AI backends").waitFor();
   assert.equal(bootstrap, 0);
   operations.push("Real main.tsx with default preferences redirected to /persistent. [Setup](startup.png) appeared before bootstrap. [Board](unknown.png) remained available through repeated unknown results. Setup opened after polling with zero bootstrap requests. Unrelated card and folder APIs return 404 in this fixture.", "");
+  pending = true;
+  await page.goto(server.resolvedUrls.local[0]);
+  await page.waitForURL("**/persistent");
+  await page.getByTestId("constellation-entry").click();
+  await page.waitForURL("**/constellation");
+  await page.getByTestId("constellation-index").waitFor();
+  const before = checks;
+  await page.waitForTimeout(2400);
+  assert.equal(bootstrap, 0, "Constellation must wait before creating a session");
+  assert.ok(checks > before, "Setup polling stopped during navigation");
+  await page.getByTestId("ci-pas-dock").getByRole("button", { name: "Connect a coding agent" }).click({ trial: true });
+  await page.screenshot({ path: resolve(out, "constellation-pending.png") });
+  pending = false;
+  await page.getByRole("button", { name: "Skip for now" }).click({ trial: true });
+  assert.equal(new URL(page.url()).pathname, "/constellation");
+  assert.equal(bootstrap, 0);
+  await page.screenshot({ path: resolve(out, "constellation-setup.png") });
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await page.waitForURL("**/persistent/first");
+  assert.equal(bootstrap, 1);
+  operations.push("Toolbar → [Constellation while usage is unknown](constellation-pending.png) → [setup after polling](constellation-setup.png). The dock action was available. No session was created until Skip, then exactly one.", "");
   await page.close();
 }
 
