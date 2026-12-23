@@ -169,6 +169,15 @@ export function selectionScopeKey(
   return own ? { scope_key: own } : {};
 }
 
+export function isCandidateLimited(
+  candidate: SelectableAccountCandidate,
+  scopeKeys: readonly string[],
+  nowMs: number,
+): boolean {
+  return isBlockedForScope(candidate.blocks, scopeKeys, nowMs)
+    || isUsageExhaustedForScope(candidate.usage, scopeKeys, nowMs);
+}
+
 function getEligibleCandidates(params: SelectCandidateParams): SelectableAccountCandidate[] {
   const { candidates, nowMs } = params;
   const scopeKeys = selectionScopeKeys(params);
@@ -177,8 +186,7 @@ function getEligibleCandidates(params: SelectCandidateParams): SelectableAccount
     candidate.enabled
     && (candidate.auth_state === "ok" || candidate.auth_state === "idle")
     && !excludeSet.has(candidate.id)
-    && !isBlockedForScope(candidate.blocks, scopeKeys, nowMs)
-    && !isUsageExhaustedForScope(candidate.usage, scopeKeys, nowMs)
+    && !isCandidateLimited(candidate, scopeKeys, nowMs)
   );
 }
 

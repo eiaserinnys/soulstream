@@ -60,7 +60,7 @@ import {
   isTransientClaude429ErrorMessage,
   parseTransient429RetryDelayMs,
 } from "./claude_transient_rate_limit_retry.js";
-import { CLAUDE_GATEWAY_USAGE_LIMIT_ERROR_CODE } from "./usage_limit_stop.js";
+import { CLAUDE_GATEWAY_USAGE_LIMIT_ERROR_CODE, CLAUDE_RELOGIN_ERROR_CODE, CLAUDE_UNAVAILABLE_ERROR_CODE, claudeAccountErrorMessage } from "./usage_limit_stop.js";
 import {
   accountScopeForRateLimit, accountSelectionModel, assertClaudeAccountPoolOverrides,
   buildClaudeAccountPoolEnvironment,
@@ -89,8 +89,29 @@ import type {
 const UNKNOWN_RESET_BLOCK_MS = 60 * 60_000;
 const ACCOUNT_SWITCH_CONTINUATION_PROMPT =
   "계정 한도로 직전 응답이 끊겼습니다. 이미 끝낸 도구 작업은 반복하지 말고 남은 작업을 이어서 하세요.";
-const CLAUDE_ACCOUNTS_RELOGIN_MESSAGE =
-  "All Claude accounts on this node need to sign in again. Sign in again from the account pool screen.";
+
+class ClaudePoolError extends Error {
+  readonly error_code: string;
+  readonly resets_at: string | null;
+  readonly reason: NonNullable<ClaudeAccountSelectionExhausted["reason"]>;
+  readonly terminal: Extract<ClaudeClientEvent, { type: "error" }>;
+
+  constructor(pool: ClaudeAccountSelectionExhausted, rateLimitType?: string) {
+    const errorCode = pool.reason === "needs_relogin" ? CLAUDE_RELOGIN_ERROR_CODE
+      : pool.reason === "account_unavailable" ? CLAUDE_UNAVAILABLE_ERROR_CODE : undefined;
+    const terminal = errorCode
+      ? { type: "error" as const, fatal: true, errorCode, message: claudeAccountErrorMessage(errorCode)! }
+      : makeStopFailureError({
+          ...(rateLimitType ? { rateLimitType } : {}),
+          ...(pool.earliest_available_at ? { resetsAt: pool.earliest_available_at } : {}),
+        });
+    super(terminal.message);
+    this.terminal = terminal;
+    this.reason = pool.reason ?? "rate_limited";
+    this.error_code = terminal.errorCode!;
+    this.resets_at = pool.earliest_available_at;
+  }
+}
 
 function isAccountPoolExhausted(
   selection: ClaudeAccountSelectionResponse,
@@ -449,18 +470,7 @@ export class ClaudeEngineAdapter
         });
         if (isAccountPoolExhausted(initialSelection)) {
           if (controller.signal.aborted || this.closed) return;
-          const terminal = makeStopFailureError({
-            ...(initialSelection.earliest_available_at
-              ? { resetsAt: initialSelection.earliest_available_at }
-              : {}),
-          });
-          if (initialSelection.reason === "needs_relogin") {
-            terminal.message = CLAUDE_ACCOUNTS_RELOGIN_MESSAGE;
-          }
-          for (const payload of mapClaudeClientEvent(terminal)) {
-            await emitPayload(channel, payload);
-          }
-          throw new ClaudeClientFatalEventError(terminal.message);
+          throw new ClaudePoolError(initialSelection);
         }
         selectedAccount = initialSelection;
         if (controller.signal.aborted || this.closed) return;
@@ -545,7 +555,8 @@ export class ClaudeEngineAdapter
             });
             if (next.kind === "switch") return next;
             if (next.kind === "cancelled") return { kind: "cancelled" };
-            return { kind: "exhausted", resetsAt: next.earliestAvailableAt };
+            if (next.pool.reason) throw new ClaudePoolError(next.pool, request.info.rateLimitType);
+            return { kind: "exhausted", resetsAt: next.pool.earliest_available_at };
           };
           if (account.source === "central") {
             // 중앙 계정만 턴 도중 인증 실패를 다음 후보로 넘긴다. 로컬 계정은
@@ -581,7 +592,7 @@ export class ClaudeEngineAdapter
           resumeSessionId: string | undefined;
         }): Promise<
           | { kind: "cancelled" }
-          | { kind: "exhausted"; earliestAvailableAt: string | null }
+          | { kind: "exhausted"; pool: ClaudeAccountSelectionExhausted }
           | { kind: "switch"; options: ClaudeRunOptions }
         > => {
           const { signal } = params;
@@ -603,11 +614,14 @@ export class ClaudeEngineAdapter
             return { kind: "cancelled" };
           }
           if (isAccountPoolExhausted(nextAccount)) {
-            return { kind: "exhausted", earliestAvailableAt: nextAccount.earliest_available_at };
+            return { kind: "exhausted", pool: nextAccount };
           }
           if (attemptedAccountIds.size >= maxAccountAttempts) {
             await releaseAccount(nextAccount.account_id);
-            return { kind: "exhausted", earliestAvailableAt: null };
+            return {
+              kind: "exhausted",
+              pool: { pool_exhausted: true, available_count: 0, earliest_available_at: null },
+            };
           }
 
           selectedAccount = nextAccount;
@@ -833,7 +847,11 @@ export class ClaudeEngineAdapter
         this.logger.info("Claude turn aborted by interrupt()");
         return;
       }
-      if (!(err instanceof ClaudeClientFatalEventError)) {
+      if (err instanceof ClaudePoolError) {
+        for (const payload of mapClaudeClientEvent(err.terminal)) {
+          await emitPayload(channel, payload);
+        }
+      } else if (!(err instanceof ClaudeClientFatalEventError)) {
         this.logger.warn({ err }, "Claude client stream error");
         const payload = {
           type: "error",
@@ -1004,7 +1022,7 @@ export class ClaudeEngineAdapter
       exclude_ids: [],
     });
     if (isAccountPoolExhausted(account)) {
-      throw new Error("Claude account pool is exhausted for compact");
+      throw new ClaudePoolError(account);
     }
     let released = false;
     const release = async (): Promise<void> => {

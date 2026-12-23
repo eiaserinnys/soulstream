@@ -144,6 +144,33 @@ describe("Claude central account pool snapshot", () => {
     expect(fs.lstatSync(path.join(profileDir, "projects")).isSymbolicLink()).toBe(true);
   });
 
+  it.each([true, false])("distinguishes near-expiry from sign-in and local limits (restricted=%s)", async (requireAccessTokenCredential) => {
+    const svc = createService();
+    svc.applyCentralPoolSync(syncPayload(1, [centralAccount({ expires_at: new Date(nowMs + 300_000).toISOString() })]));
+    const select = () => svc.select(selectInput("near-expiry"), { requireAccessTokenCredential });
+    const unavailable = { reason: "account_unavailable", earliest_available_at: null };
+    expect(await select()).toMatchObject(unavailable);
+    await registerLocal(svc, LOCAL_ID, "local-token");
+    await svc.endRelogin(LOCAL_ID, "needs_relogin");
+    expect(await select()).toMatchObject(unavailable);
+    await svc.endRelogin(LOCAL_ID, "ok");
+    const resets_at = new Date(nowMs + 3600_000).toISOString();
+    await svc.reject({ account_id: LOCAL_ID, scope: "all", resets_at, observed_at: new Date(nowMs).toISOString() });
+    expect(await svc.select({ ...selectInput("switch"), exclude_ids: [LOCAL_ID] }, { requireAccessTokenCredential }))
+      .toMatchObject({ reason: "rate_limited", earliest_available_at: resets_at });
+  });
+
+  it.each([true, false])("does not infer sign-in from a temporarily excluded central token (restricted=%s)", async (requireAccessTokenCredential) => {
+    const svc = createService();
+    svc.applyCentralPoolSync(syncPayload(1, [centralAccount()]));
+    await svc.reportAuthFailure({
+      account_id: CENTRAL_ID, session_id: "failed", observed_at: new Date(nowMs).toISOString(),
+      token_fingerprint: centralTokenFingerprint("central-token-1")!,
+    });
+    expect(await svc.select(selectInput("excluded"), { requireAccessTokenCredential }))
+      .toMatchObject({ reason: "account_unavailable", earliest_available_at: null });
+  });
+
   it("skips central accounts that are disabled, need relogin, or expire within ten minutes", async () => {
     const svc = createService();
     svc.applyCentralPoolSync(syncPayload(1, [

@@ -443,6 +443,44 @@ describe("ClaudeEngineAdapter options parity", () => {
     expect(typeof accountTurnPort.reportAuthFailure.mock.calls[0]![0].observed_at).toBe("string");
   });
 
+  it("continues the original authentication failure when remaining accounts are rate limited", async () => {
+    const configDir = makeAccountConfigDir("claude-pool-auth-exhausted-");
+    const account = tokenSelection("a", configDir, 1);
+    const select = vi.fn()
+      .mockResolvedValueOnce(account)
+      .mockResolvedValueOnce({
+        pool_exhausted: true,
+        available_count: 0,
+        earliest_available_at: "2026-12-24T00:00:00.000Z",
+        reason: "rate_limited",
+      });
+    const onDecision = vi.fn();
+    const client: ClaudeClient = {
+      async *runPersistent(options, signal) {
+        onDecision(await options.onAccountAuthenticationFailure!({
+          inputUuid: "turn-auth-exhausted",
+          inputDelivery: "not_sent",
+          events: [{ type: "assistant_error", errorType: "authentication_failed" }],
+        }, signal));
+      },
+      async close() {},
+    };
+    const engine = makeEngine({
+      claudeAccountPoolEnabled: true,
+      trackChildExit: true,
+      claudeAccountTurnPort: makeAccountPort(select),
+      persistentSessionRegistry: stubRegistry(client),
+    });
+
+    await collect(engine.execute(poolTurn({
+      agentSessionId: "session-auth-exhausted",
+      inputUuid: "turn-auth-exhausted",
+    })));
+
+    expect(select).toHaveBeenCalledTimes(2);
+    expect(onDecision).toHaveBeenCalledExactlyOnceWith({ kind: "continue" });
+  });
+
   it("does not fail the turn when reporting an authentication failure rejects", async () => {
     const client = makeClient([
       { type: "assistant_error", errorType: "authentication_failed" },
@@ -809,7 +847,7 @@ describe("ClaudeEngineAdapter options parity", () => {
       }));
   });
 
-  it("keeps the pool exhaustion code but asks for relogin when every account needs it", async () => {
+  it("uses its own code and asks for relogin when every account needs it", async () => {
     const { client, accountTurnPort, engine } = exhaustedPoolEngine({
       pool_exhausted: true as const,
       available_count: 0 as const,
@@ -827,7 +865,7 @@ describe("ClaudeEngineAdapter options parity", () => {
     expect(enginePayloads(frames))
       .toContainEqual(expect.objectContaining({
         type: "error",
-        error_code: "claude_rate_limit_stop_failure",
+        error_code: "claude_accounts_need_relogin",
         message: expect.stringContaining("sign in again"),
       }));
   });

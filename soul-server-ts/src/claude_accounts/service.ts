@@ -11,6 +11,7 @@ import {
 import {
   countSelectableCandidates,
   getCredentialEligibleCandidates,
+  isCandidateLimited,
   projectPublicBlockView,
   selectBestCandidate, selectionScopeKey, selectionScopeKeys,
   type SelectableAccountCandidate,
@@ -480,7 +481,9 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
         });
         if (token !== null) tokens.set(candidate.id, token);
       }
-      if (tokens.size === 0) {
+      if (tokens.size === 0 && countSelectableCandidates({
+        candidates: credentialEligible, model: input.model, usageModelId: input.usage_model_id, nowMs,
+      }) > 0) {
         throw new IsolationAuthUnavailableError(
           "격리 Claude에서 사용할 수 있는 계정 자격이 없습니다. 호스트 자격 갱신에 실패했습니다.",
         );
@@ -507,20 +510,25 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
         this.sessionActivity.clearAssignment(input.session_id, previousActiveAccountId);
         this.maybeFinalizeDeferredRetire(previousActiveAccountId);
       }
-      const enabledCandidates = candidates.filter((candidate) => candidate.enabled);
-      const allEnabledNeedRelogin =
-        enabledCandidates.length > 0 &&
-        enabledCandidates.every((candidate) => candidate.auth_state === "needs_relogin");
+      // Include the account just rejected on this turn, even if excluded from the retry.
+      const scopes = selectionScopeKeys({ ...selectionParams, candidates });
+      const limited = candidates.some(candidate =>
+        candidate.enabled && (candidate.auth_state === "ok" || candidate.auth_state === "idle") &&
+        isCandidateLimited(candidate, scopes, nowMs)
+      );
+      // Central tokens can be temporarily unusable while their accounts remain signed in.
+      const enabled = [
+        ...candidates.filter(candidate => candidate.source !== "central"),
+        ...this.centralAccounts,
+      ].filter(account => account.enabled);
+      const needsRelogin = enabled.length > 0 && enabled.every(account =>
+        account.auth_state === "needs_relogin" || account.auth_state === "logging_in"
+      );
       return {
         pool_exhausted: true,
         available_count: 0,
-        earliest_available_at: computeEarliestAvailableAt(
-          selectionCandidates,
-          blocks,
-          selectionScopeKeys(selectionParams),
-          nowMs,
-        ),
-        ...(allEnabledNeedRelogin ? { reason: "needs_relogin" as const } : {}),
+        earliest_available_at: limited ? computeEarliestAvailableAt(candidates, blocks, scopes, nowMs) : null,
+        reason: limited ? "rate_limited" : needsRelogin ? "needs_relogin" : "account_unavailable",
       };
     }
 
