@@ -183,7 +183,7 @@ it("becomes ready without waiting for a pending audit expiry", async () => {
     expect(auditRetention.expire).toHaveBeenCalledOnce();
   } finally {
     resolveExpire();
-    await app.ready().catch(() => undefined);
+    await app.ready();
     await app.close();
   }
 });
