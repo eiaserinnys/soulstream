@@ -16,9 +16,15 @@ export function createSessionCommandAudit(
     sessionId: string,
     action: "stop" | "steer" | "answer",
     callerSessionId?: string | null,
+    verifiedOwner?: string | null,
   ) => {
     const http = "id" in request ? request : undefined;
-    const actorUserId = http ? await resolveUser(http) : null;
+    let actorUserId = http ? await resolveUser(http) : null;
+    if (!http && verifiedOwner) {
+      const sql = await resolveSql();
+      const [user] = await sql<{ id: string }[]>`SELECT id FROM users WHERE email = ${verifiedOwner}`;
+      actorUserId = user?.id ?? null;
+    }
     const actor = {
       actorSessionId: callerSessionId ?? null,
       actorKind: callerSessionId ? "agent" as const : actorUserId ? "user" as const : "system" as const,

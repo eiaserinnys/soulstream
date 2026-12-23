@@ -5517,3 +5517,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS role_agent_profile ON role_entries(role_id, ag
 INSERT INTO role_entries(role_id, resource_kind, level)
 SELECT id, 'agent_profile_root', 'use' FROM roles WHERE system_key = 'default_users'
 ON CONFLICT DO NOTHING;
+
+-- Preserve launch access for existing users whose folder roles were customized.
+-- Unlike default_users, this role grants no folder permissions.
+INSERT INTO roles (name, description, system_key)
+VALUES ('Existing profile access', 'Preserves agent profile access for accounts and profiles created before profile-use enforcement.', 'existing_profile_access')
+ON CONFLICT (system_key) DO NOTHING;
+
+INSERT INTO role_entries (role_id, resource_kind, level)
+SELECT id, 'agent_profile_root', 'use' FROM roles WHERE system_key = 'existing_profile_access'
+ON CONFLICT DO NOTHING;

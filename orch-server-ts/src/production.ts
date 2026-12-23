@@ -46,6 +46,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { FastifyInstance, FastifyListenOptions, FastifyRequest } from "fastify";
+import type { ProfileUseAccess } from "./session/profile_use_access.js";
 import { SERVICE_CALLER, isServiceCaller, type ServiceCaller } from "./auth/service_caller.js";
 
 import { createApp, type CreateAppOptions } from "./app.js";
@@ -552,6 +553,7 @@ export async function createLiveProductionApplication(
         await replayPendingImmediateDeliveriesForNode({
           nodeId,
           connectionId,
+          profileUse: providers.profileUse,
           deliveries: (await persistenceRepositoryProvider()).deliveries,
           sessionRouter: runtimeServices.sessionRouter,
           sessionBridge: runtimeServices.sessionBridge,
@@ -988,7 +990,8 @@ export async function createLiveProductionApplication(
     auth: { configuredToken: config.auth_bearer_token, environment: config.environment, nodeCredentials: nodeCredentialStore },
     resolveSessionOwner,
     readSessionNode: async id => (await (await persistenceRepositoryProvider()).sessionReads.getSession(id))?.node_id });
-  cardDispatchRuntime=await createCardDispatchRuntime({sqlResolver,router:runtimeServices.sessionRouter,bridge:runtimeServices.sessionBridge,
+  const { profileUse } = providers;
+  cardDispatchRuntime=await createCardDispatchRuntime({sqlResolver,profileUse,router:runtimeServices.sessionRouter,bridge:runtimeServices.sessionBridge,
     isInventoryPending: sessionReconciliation.isInventoryPending,
     resolveAccountLanguage: email => resolveAccountLanguage(dbCatalogRepository.userPreferencesRepository, email),
     availability:providers.modelPresetAvailability,notifier:pushNotifier,admin:providers.adminUsersRoutes.provider,
@@ -1040,6 +1043,7 @@ export async function createLiveProductionApplication(
       modelPresetAvailability: providers.modelPresetAvailability,
       listFolders: providers.folderRoutes.provider.listFolders,
       findUserByEmail: dbCatalogRepository.adminUsersRepository.findUserByEmail,
+      profileUse,
     }),
     launcher: {
       isNodeConnected: (nodeId) => registry.getConnectedNode(nodeId) !== undefined,
@@ -1488,6 +1492,7 @@ export async function createLiveProductionApplication(
           await replayPendingImmediateDeliveriesForNode({
             nodeId: node.nodeId,
             connectionId: node.connectionId,
+            profileUse: providers.profileUse,
             deliveries,
             sessionRouter: runtimeServices.sessionRouter,
             sessionBridge: runtimeServices.sessionBridge,
@@ -1760,6 +1765,7 @@ export async function replayPendingImmediateDeliveriesForNode(input: {
   sessionBridge: OrchestratorRuntimeServices["sessionBridge"];
   warn(message: string): void;
   moveToPersistentRunNode?(sessionId: string): Promise<void>;
+  profileUse?: ProfileUseAccess;
   attemptTokenPrefix?: "node-ready" | "maintenance";
 }): Promise<void> {
   const attemptTokenPrefix = input.attemptTokenPrefix ?? "node-ready";
@@ -1791,6 +1797,7 @@ export async function replayPendingImmediateDeliveriesForNode(input: {
     try {
       const parsed = sessionDeliveryInterventionPayload(row, attemptToken);
       if (!parsed.ok) throw new Error(parsed.message);
+      await input.profileUse?.requireDeliveryResume(row, parsed.value.agentSessionId);
       if (row.source === "card_created" || row.source === "card_link_unbound" || row.source === "coordinator_request") {
         await input.moveToPersistentRunNode?.(parsed.value.agentSessionId);
       }
@@ -2126,6 +2133,7 @@ export function buildProductionRouteOptions({
     config,
     corsAllowedOrigins,
     ...(conversationService ? { conversationRoutes: { service: conversationService,
+      resolveProfileUse: providers.nodeAgentProfileRoutes.resolveProfileUse,
       messages: new ConversationMessageService(conversationSql!, conversationPorts!), liveEvents: providers.runtime.sessionHistoryRoutes.liveEvents, closeAfterHistorySync: providers.runtime.sessionHistoryRoutes.closeAfterHistorySync, resolveAccount: async (request) => {
       const service = verifyServiceBearerAuthorization(request.headers.authorization, {
         configuredToken: config.authBearerToken,
@@ -2214,7 +2222,10 @@ export function buildProductionRouteOptions({
           },
         }),
         ...(webhooks === undefined ? {} : { webhooks }),
-        sessionMessages: providers.runtime.sessionActionCommandRoutes,
+        sessionMessages: {
+          ...providers.runtime.sessionActionCommandRoutes,
+          ...auditSessionCommands,
+        },
         persistentSessionSettings: persistentSessionSettingsService,
         authBearerToken: config.authBearerToken,
         nodeCredentials,
@@ -2382,6 +2393,7 @@ export function buildProductionRouteOptions({
       ? {
           scheduleHostRoutes: {
             repositoryProvider: scheduleRepositoryProvider,
+            profileUse: providers.profileUse,
             authBearerToken: config.authBearerToken,
             nodeCredentials,
           },
@@ -2402,6 +2414,20 @@ export function buildProductionRouteOptions({
           configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
         })),
       ...providers.runtime.sessionActionCommandRoutes,
+      resolveWorkerCompletionCaller: async (request, targetSessionId, claimedChildId, deliveryId) => {
+        const repositories = await persistenceRepositoryProvider();
+        let childSessionId = claimedChildId;
+        if (deliveryId) {
+          const delivery = await repositories.deliveries.get(deliveryId);
+          if (delivery?.target_session_id !== targetSessionId || delivery.intent !== "completion_notification") return null;
+          if (!delivery.source_session_id || (claimedChildId && claimedChildId !== delivery.source_session_id)) return null;
+          childSessionId = delivery.source_session_id;
+        }
+        if (!childSessionId) return null;
+        const child = await repositories.sessionReads.getSession(childSessionId);
+        return child?.caller_session_id === targetSessionId
+          && child.node_id === request.headers["x-soulstream-node-id"] ? childSessionId : null;
+      },
       accessProvider: sessionRequestAccess,
       ...(uploadInlineAttachment === undefined ? {} : { uploadInlineAttachment }),
       onHumanSessionInput: async (targetSessionId, text, callerInfo) => {
@@ -2472,6 +2498,10 @@ export function buildProductionRouteOptions({
     },
     sessionCommandRoutes: {
       ...providers.runtime.sessionCommandRoutes,
+      requireProfileUse: async (request, agentId) => {
+        const access = await sessionAccessProvider.resolveAccess({ request });
+        await access.requireProfileUse?.(agentId);
+      },
       ...auditSessionCommands,
       accessProvider: sessionRequestAccess,
     },

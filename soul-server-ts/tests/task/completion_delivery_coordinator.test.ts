@@ -133,7 +133,7 @@ describe("CompletionDeliveryCoordinator", () => {
       deliveryIntent: "completion_notification",
       producerTerminalRevision: "42",
       storedDeliveryPayloadHash: "hash-completion",
-    }));
+    }), expect.any(String));
   });
 
   it("retries durable registration after a retryable host failure", async () => {

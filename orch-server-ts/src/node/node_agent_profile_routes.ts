@@ -63,6 +63,7 @@ export type NodeAgentProfileProvider = {
 
 export type NodeAgentProfileRouteOptions = {
   provider: NodeAgentProfileProvider;
+  resolveProfileUse?: (request: FastifyRequest) => Promise<((id: string) => boolean) | undefined>;
   /** 에이전트 목록의 portraitUrl을 중앙 초상 저장소의 버전 주소로 만든다. */
   portraits?: Pick<AgentPortraitRepository, "ready" | "summary">;
   modelPresetProvider?: Pick<ModelPresetAvailabilityService, "listForNode">;
@@ -110,7 +111,8 @@ export function registerNodeAgentProfileRoutes(
   options: NodeAgentProfileRouteOptions,
 ): void {
   app.get<{ Params: NodeParams }>("/api/nodes/:node_id/agents", async (request, reply) => {
-      const result = await executeNodeAgentProfileRoute(options, "agents", nodeParams(request).node_id);
+      const result = await executeNodeAgentProfileRoute(options, "agents", nodeParams(request).node_id,
+        await options.resolveProfileUse?.(request));
       return reply.code(result.status).send(result.body);
     });
 
@@ -171,12 +173,13 @@ export async function executeNodeAgentProfileRoute(
   options: NodeAgentProfileRouteOptions,
   operation: "agents" | "model-presets",
   nodeId: string,
+  canUseProfile?: (id: string) => boolean,
 ): Promise<{ status: number; body: unknown }> {
   if (operation === "agents") {
     const profiles = await options.provider.listAgentProfiles(nodeId);
     if (profiles === undefined) return { status: 404, body: { detail: `Node ${nodeId} not connected` } };
     await options.portraits?.ready();
-    return { status: 200, body: { agents: Object.entries(profiles).map(([id, profile]) => projectAgentProfile(options.portraits, id, profile)) } };
+    return { status: 200, body: { agents: Object.entries(profiles).filter(([id]) => canUseProfile?.(id) ?? true).map(([id, profile]) => projectAgentProfile(options.portraits, id, profile)) } };
   }
   const presets = options.modelPresetProvider?.listForNode(nodeId);
   return !presets ? { status: 404, body: { detail: `Node ${nodeId} not connected` } }

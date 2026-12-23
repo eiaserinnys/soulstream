@@ -51,7 +51,8 @@ export async function registerSessionDelivery(
       );
     }
     const caller = params.payload.caller_info;
-    if (params.intent === "human_live_steer" && params.source === "user_message"
+    const messageSource = params.source === "user_message" || params.source === "external_mcp";
+    if (params.intent === "human_live_steer" && messageSource
       && isRecord(caller) && caller.source === "agent") {
       // Re-evaluate the relationship from stored identities, independent of forwarded flags.
       const sender = typeof caller.caller_session_id === "string" ? caller.caller_session_id : null;

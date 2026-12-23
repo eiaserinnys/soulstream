@@ -21,7 +21,7 @@ describe("session row lock levels", () => {
   it.each([
     ["cards/card_server_evidence_reader.ts", /^SELECT (card_id|session_id,status,termination_reason,termination_event_id) FROM sessions WHERE session_id=\$\{command.sessionId\}$/],
     ["cards/card_work_lifecycle.ts", /^SELECT session_id FROM sessions WHERE session_id=\$\{sessionId\} AND execution_registration_id=.*\)$/],
-    ["cards/card_work_dispatch_service.ts", /^SELECT session_id FROM sessions WHERE session_id=\$\{ownerSessionId\} AND card_id=\$\{card.id\}$/],
+    ["cards/card_work_dispatch_service.ts", /^SELECT agent_id, status FROM sessions WHERE session_id=\$\{ownerSessionId\} AND card_id=\$\{card.id\}$/],
   ])("%s reads sessions without a row lock", (path, pattern) => {
     const statements = sessionStatements(path);
     expect(statements.filter((text) => pattern.test(text)).length).toBeGreaterThan(0);

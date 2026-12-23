@@ -26,7 +26,9 @@ import { resolveStructuralCallerSessionId } from "../../task/delegation_relation
 import { sendMessageToSession } from "../../task/session_message_sender.js";
 import type { McpRuntime } from "../runtime.js";
 import { resolveMcpCallerAttribution } from "./caller_session.js";
-import { getCurrentMcpPrincipal } from "../request_context.js";
+import { isRecord } from "@soulstream/wire-schema/json-record";
+import { requestProfileUse } from "../../control_plane/profile_use_client.js";
+import { getCurrentMcpCallerSessionId, getCurrentMcpPrincipal } from "../request_context.js";
 import { appendModelPresetLookupHint } from "./model_preset_hint.js";
 import {
   describePresetSelection,
@@ -34,6 +36,18 @@ import {
   preflightModelPresetFallbacks,
   type PresetSelectionEvidence,
 } from "./model_preset_preflight.js";
+
+async function requireProfileUse(runtime: McpRuntime, caller: string | undefined, agentId: string) {
+  if (!runtime.orch || !caller) return;
+  const response = await requestProfileUse(runtime.orch, runtime.nodeId, caller, agentId);
+  if (response.ok) return;
+  const details: unknown = await response.json().catch(() => null);
+  const error = isRecord(details) && isRecord(details.error) ? details.error : null;
+  return errorResult(
+    typeof error?.message === "string" ? error.message : `Could not check permission for agent profile "${agentId}".`,
+    { code: typeof error?.code === "string" ? error.code : undefined },
+  );
+}
 
 export function registerSessionMgmtTools(
   server: McpServer,
@@ -183,6 +197,8 @@ export function registerSessionMgmtTools(
 
       const sessionId = randomUUID();
       try {
+        const denied = await requireProfileUse(runtime, getCurrentMcpCallerSessionId() ?? attribution.callerSessionId, agent.id);
+        if (denied) return denied;
         const task = await runtime.taskManager.createTask({
           agentSessionId: sessionId,
           prompt,
@@ -244,7 +260,19 @@ export function registerSessionMgmtTools(
     async ({ target_session_id, message, caller_session_id }) => {
       const attribution = resolveMcpCallerAttribution(runtime, caller_session_id);
       const principal = getCurrentMcpPrincipal();
-      const sender = principal.sessionId ?? attribution.callerSessionId;
+      const sender = principal.sessionId ?? getCurrentMcpCallerSessionId() ?? attribution.callerSessionId;
+
+      if (runtime.orch && sender) {
+        try {
+          const target = await runtime.db.getSession(target_session_id);
+          if (target?.agent_id && ["completed", "error", "interrupted"].includes(target.status ?? "")) {
+            const denied = await requireProfileUse(runtime, sender, target.agent_id);
+            if (denied) return denied;
+          }
+        } catch (error) {
+          return errorResultFromError(error);
+        }
+      }
 
       const result = await sendMessageToSession(
         {

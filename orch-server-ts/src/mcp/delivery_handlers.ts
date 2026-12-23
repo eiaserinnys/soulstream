@@ -1,3 +1,5 @@
+import { SERVICE_CALLER } from "../auth/service_caller.js";
+import { ProfileUseDenied } from "../session/profile_use_access.js";
 import { requireTurn } from "../session/turn_access.js";
 import { randomUUID } from "node:crypto";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
@@ -34,6 +36,12 @@ export const deliveryHandlers = {
     const dispatch = options.sessionMessages;
     if (!dispatch?.deliveryRepositoryProvider) return errorResult("delivery_registration_unavailable");
 
+    try {
+      await dispatch.requireResumeProfile?.(SERVICE_CALLER, target, context.callerSessionId);
+    } catch (error) {
+      if (error instanceof ProfileUseDenied) return errorResult(error.message, { code: error.code });
+      throw error;
+    }
     await dispatch.moveToPersistentRunNode?.(target);
     const deliveryId = randomUUID();
     const source = "coordinator_request";

@@ -140,6 +140,10 @@
     {
       "id": "035_agent_profile_roles.sql",
       "sha256": "c1da782d6a6b2e1438440b5aeb48308e95a7b92b376dbfb2b3da65af0c5a50ad"
+    },
+    {
+      "id": "036_profile_use_compatibility.sql",
+      "sha256": "0b7b84a88cbbf8d1eff29c2c7460c5680da680c88bcfd23672d1429a4d8277a9"
     }
   ]
 }

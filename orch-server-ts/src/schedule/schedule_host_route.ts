@@ -1,3 +1,4 @@
+import { ProfileUseDenied, type ProfileUseAccess } from "../session/profile_use_access.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 
 import { verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
@@ -10,6 +11,7 @@ export const scheduleHostRouteAuthRequirements = {
 
 export interface ScheduleHostRouteOptions {
   repositoryProvider: () => Promise<SoulstreamScheduleRepository>;
+  profileUse?: ProfileUseAccess;
   authBearerToken: string;
   environment?: string;
   nodeCredentials: NodeCredentialResolver | null;
@@ -64,9 +66,10 @@ export function registerScheduleHostRoute(app: FastifyInstance, options: Schedul
       }
       try {
         const repository = await options.repositoryProvider();
-        const result = await dispatch(repository, method, body);
+        const result = await dispatch(repository, method, body, options.profileUse);
         return reply.send(result ?? null);
       } catch (error) {
+        if (error instanceof ProfileUseDenied) return errorReply(reply, error.statusCode, error.code, error.message);
         request.log.error({ err: error, method }, "Schedule host operation failed");
         return errorReply(
           reply,
@@ -83,6 +86,7 @@ async function dispatch(
   repository: SoulstreamScheduleRepository,
   method: typeof operations[keyof typeof operations],
   input: Record<string, unknown>,
+  profileUse?: ProfileUseAccess,
 ): Promise<unknown> {
   switch (method) {
     case "createSchedule": return await repository.createSchedule(input as never);
@@ -102,9 +106,13 @@ async function dispatch(
     case "consumeClaimedSchedule": return await repository.consumeClaimedSchedule(
       requiredScheduleString(input, "scheduleId"), requiredScheduleString(input, "claimToken"),
     );
-    case "confirmScheduleStillFiring": return await repository.confirmScheduleStillFiring(
-      requiredScheduleString(input, "scheduleId"), requiredScheduleString(input, "claimToken"),
-    );
+    case "confirmScheduleStillFiring": {
+      const schedule = await repository.confirmScheduleStillFiring(
+        requiredScheduleString(input, "scheduleId"), requiredScheduleString(input, "claimToken"),
+      );
+      if (schedule) await profileUse?.requireResume(schedule.sessionId);
+      return schedule;
+    }
     case "hasContinuousLimitWindow": return await repository.hasContinuousLimitWindow(
       requiredScheduleIdentity(input.schedule),
       requiredEventId(input, "expectedCurrentTerminalId"),

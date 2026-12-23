@@ -1,4 +1,5 @@
 import type {FolderPolicy} from "../board/folder_policy.js";
+import type { ProfileUseAccess, ProfileUseActor } from "../session/profile_use_access.js";
 import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
 import type { FastifyRequest } from "fastify";
 
@@ -34,6 +35,8 @@ export type DashboardAccess = {
   readonly restricted: boolean;
   readonly policy?: FolderPolicy;
   readonly allowedFolderIds: readonly string[];
+  readonly resolveProfileUse?: () => Promise<(agentId: string) => boolean>;
+  readonly requireProfileUse?: (agentId: string) => Promise<void>;
 };
 
 export type DashboardUserRecord = {
@@ -54,6 +57,7 @@ export type DashboardUserRepository = {
 };
 
 export type CreateLiveDashboardAccessProviderOptions = {
+  readonly profileUse?: ProfileUseAccess;
   readonly resolveOwnerAlias?: (email: string) => Promise<string | null>;
   readonly single?: (() => Promise<boolean>) | undefined;
   readonly hasOidc?: () => Promise<boolean>;
@@ -75,10 +79,7 @@ export type DashboardAccessResolveContext = {
 };
 
 export type LiveDashboardAccessProvider =
-  & FolderAccessProvider
-  & BoardItemAccessProvider
-  & MarkdownDocumentAccessProvider
-  & {
+  {
     readonly isAdminEmail: (email: string) => Promise<boolean>;
     readonly resolveAccess: (
       request: FastifyRequest | ServiceCaller,
@@ -86,7 +87,7 @@ export type LiveDashboardAccessProvider =
     ) => Promise<DashboardAccess>;
     readonly userPayloadExtra: AuthUserPayloadExtra;
     readonly close: () => Promise<void>;
-  };
+  } & FolderAccessProvider & BoardItemAccessProvider & MarkdownDocumentAccessProvider;
 
 type AccessIdentity =
   | { readonly mode: "service_token"; readonly systemCaller?: boolean; readonly accessEmail: string | null }
@@ -114,6 +115,14 @@ export function createLiveDashboardAccessProvider(
   const repository = options.repository;
   const findUser = async (email: string) => await repository.findUserByEmail(email);
   const cookieName = options.cookieName ?? AUTH_COOKIE_NAME;
+  function withProfileUse(access: DashboardAccess, actor: ProfileUseActor): DashboardAccess {
+    const profileUse = options.profileUse;
+    return profileUse ? {
+      ...access,
+      resolveProfileUse: async () => (await profileUse.resolve(actor)).allows,
+      requireProfileUse: agentId => profileUse.require(actor, agentId, "sessionId" in actor ? "mcp" : "web"),
+    } : access;
+  }
 
   return {
     async isAdminEmail(email) {
@@ -139,15 +148,17 @@ export function createLiveDashboardAccessProvider(
         agentAccessEnabled: options.resolveAgentAccess !== undefined,
       });
       if (identity.mode === "agent") {
-        return await options.resolveAgentAccess?.(identity.sessionId, identity.nodeId) ?? restrictedAccess([]);
+        const access = await options.resolveAgentAccess?.(identity.sessionId, identity.nodeId);
+        return access ? withProfileUse(access, { sessionId: identity.sessionId })
+          : withProfileUse(restrictedAccess([]), { user: "" });
       }
       if (identity.mode === "service_token" && identity.accessEmail === null) {
-        return identity.systemCaller ? unrestrictedAccess() : restrictedAccess([]);
+        return identity.systemCaller ? unrestrictedAccess() : withProfileUse(restrictedAccess([]), { user: "" });
       }
       const email = identity.mode === "service_token"
         ? identity.accessEmail
         : identity.email;
-      return accessForUser(await findUser(normalizeDashboardEmail(email)));
+      return withProfileUse(accessForUser(await findUser(normalizeDashboardEmail(email))), { user: normalizeDashboardEmail(email) });
     },
     async userPayloadExtra(payload: AuthJwtPayload) {
       const email = normalizeDashboardEmail(payload.email);

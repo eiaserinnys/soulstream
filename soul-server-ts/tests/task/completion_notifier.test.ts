@@ -96,6 +96,97 @@ function makeOrch(): OrchProxyConfig {
 }
 
 describe("TaskCompletionNotifier.notify", () => {
+  it.each([true, false])("checks profile use before local completion can resume (allowed: %s)", async allowed => {
+    const tm = makeTaskManagerStub();
+    const fetchImpl = vi.fn().mockResolvedValue(allowed ? new Response(null, { status: 204 }) :
+      Response.json({ error: { code: "PROFILE_USE_DENIED", message: "Profile use denied: restricted" } }, { status: 403 }));
+    const notifier = new TaskCompletionNotifier(
+      NODE_ID, tm.taskManager, makeAgentRegistry(), vi.fn(), silentLogger, makeOrch(), fetchImpl,
+      {
+        getSession: vi.fn(async (id: string) => id === "parent-sess-1"
+          ? { agent_id: "restricted", status: "completed" } : {}),
+        getSessionOwnerNode: vi.fn(), readEvents: vi.fn(async () => []),
+      } as never,
+    );
+    await notifier.notify(makeChild());
+    expect(fetchImpl).toHaveBeenCalledExactlyOnceWith("https://orch.example.com/api/agent-profiles/restricted/use",
+      expect.objectContaining({ headers: expect.objectContaining({
+        "x-soulstream-agent-session-id": "child-sess-1", "x-soulstream-node-id": NODE_ID,
+      }) }));
+    expect(tm.addIntervention).toHaveBeenCalledTimes(allowed ? 1 : 0);
+  });
+
+  it("terminalizes a denied durable completion without retrying or resuming the parent", async () => {
+    const tm = makeTaskManagerStub();
+    let row: Record<string, unknown> | undefined;
+    const repository = {
+      get: vi.fn(async () => row),
+      register: vi.fn(async (params: Record<string, unknown>) => {
+        row = {
+          delivery_id: params.deliveryId, target_session_id: params.targetSessionId,
+          source_session_id: params.sourceSessionId, relation_key: params.relationKey,
+          completion_id: params.completionId, intent: params.intent, source: params.source,
+          payload: params.payload, created_at: params.createdAt, state: "pending",
+        };
+        return { row, conflict: false };
+      }),
+      claimAttemptForTarget: vi.fn(async (_id: string, _target: string, token: string) =>
+        ({ ...row, state: "claimed", attempt_token: token })),
+      markUncertain: vi.fn(async () => { row = { ...row, state: "uncertain", aggregate_state: "dead_letter" }; }),
+      retryDeliveryAttempt: vi.fn(),
+    };
+    const fetchImpl = vi.fn(async () => Response.json({
+      error: { code: "PROFILE_USE_DENIED", message: "Profile use denied: restricted" },
+    }, { status: 403 }));
+    const notifier = new TaskCompletionNotifier(
+      NODE_ID, tm.taskManager, makeAgentRegistry(), vi.fn(), silentLogger, makeOrch(), fetchImpl,
+      {
+        getSession: vi.fn(async (id: string) => id === "parent-sess-1"
+          ? { agent_id: "restricted", status: "completed" } : {}),
+        getSessionOwnerNode: vi.fn(async () => ({ node_id: NODE_ID })),
+        readEvents: vi.fn(async () => []),
+      } as never,
+      true, repository as never,
+    );
+    const child = makeChild();
+    await notifier.notify(child);
+    await notifier.notify(child);
+    expect(repository.markUncertain).toHaveBeenCalledExactlyOnceWith(
+      row?.delivery_id, expect.any(String), "Profile use denied: restricted",
+    );
+    expect(repository.retryDeliveryAttempt).not.toHaveBeenCalled();
+    expect(tm.addIntervention).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it.each(["database unavailable", "HTTP 503", "network unavailable"])(
+    "logs and withholds a legacy completion when profile verification fails (%s)",
+    async failure => {
+      const tm = makeTaskManagerStub();
+      const warn = vi.fn();
+      const logger = { warn, info: vi.fn(), error: vi.fn() } as never;
+      const fetchImpl = vi.fn(async () => {
+        if (failure === "network unavailable") throw new Error(failure);
+        return new Response(null, { status: 503 });
+      });
+      const getSession = vi.fn(async () => {
+        if (failure === "database unavailable") throw new Error(failure);
+        return { agent_id: "restricted", status: "completed" };
+      });
+      const notifier = new TaskCompletionNotifier(
+        NODE_ID, tm.taskManager, makeAgentRegistry(), vi.fn(), logger, makeOrch(), fetchImpl,
+        { getSession, readEvents: vi.fn(async () => []) } as never,
+      );
+
+      await expect(notifier.notify(makeChild())).resolves.toBeUndefined();
+      expect(tm.addIntervention).not.toHaveBeenCalled();
+      expect(fetchImpl).toHaveBeenCalledTimes(failure === "database unavailable" ? 0 : 1);
+      expect(warn).toHaveBeenCalledWith(expect.objectContaining({
+        childId: "child-sess-1", callerSessionId: "parent-sess-1", reason: expect.stringContaining(failure),
+      }), expect.stringContaining("will not retry"));
+    },
+  );
+
   it("1. local 우선 — caller가 같은 노드에 있으면 addIntervention만 호출", async () => {
     const tm = makeTaskManagerStub();
     const registry = makeAgentRegistry();
@@ -146,8 +237,9 @@ describe("TaskCompletionNotifier.notify", () => {
 
   it("gate OFF도 child caller를 읽고 legacy local-first delivery를 유지한다", async () => {
     const tm = makeTaskManagerStub();
-    const getSession = vi.fn(async () => {
-      throw new Error("gate-off path must not touch the DB");
+    const getSession = vi.fn(async (id: string) => {
+      if (id === "child-sess-1") throw new Error("child lookup failed");
+      return { agent_id: "codex-default", status: "running" };
     });
     const notifier = new TaskCompletionNotifier(
       NODE_ID,
@@ -166,6 +258,7 @@ describe("TaskCompletionNotifier.notify", () => {
     await notifier.notify(makeChild());
 
     expect(getSession).toHaveBeenCalledWith("child-sess-1");
+    expect(getSession).toHaveBeenCalledWith("parent-sess-1");
     expect(tm.addIntervention).toHaveBeenCalledTimes(1);
   });
 
@@ -522,6 +615,7 @@ describe("TaskCompletionNotifier.notify", () => {
     expect(receiverAddIntervention).toHaveBeenCalledTimes(2);
     expect(accepted).toHaveLength(1);
     expect(relayedBodies[0]).toEqual(relayedBodies[1]);
+    expect(relayedBodies[0]).toMatchObject({ completion_source_session_id: "child-sess-1" });
     expect(accepted[0]).toMatchObject({
       agentSessionId: "ordinary-agent-caller-new",
       user: "agent",
@@ -734,7 +828,10 @@ describe("TaskCompletionNotifier.notify", () => {
     const tm = makeTaskManagerStub();
     const warn = vi.fn();
     const logger = { warn, info: vi.fn(), error: vi.fn() } as never;
-    const getSession = vi.fn().mockRejectedValue(new Error("database unavailable"));
+    const getSession = vi.fn(async (id: string) => {
+      if (id === "child-sess-1") throw new Error("child lookup failed");
+      return { agent_id: "codex-default", status: "running" };
+    });
     const notifier = new TaskCompletionNotifier(
       NODE_ID,
       tm.taskManager,
@@ -749,6 +846,7 @@ describe("TaskCompletionNotifier.notify", () => {
     await notifier.notify(makeChild({ callerSessionId: "caller-memory" }));
 
     expect(tm.addIntervention.mock.calls[0]![0].agentSessionId).toBe("caller-memory");
+    expect(getSession).toHaveBeenCalledWith("caller-memory");
     expect(warn).toHaveBeenCalled();
   });
 

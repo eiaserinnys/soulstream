@@ -1,3 +1,4 @@
+import { isTerminalSessionStatus } from "../session/session_status.js";
 import { randomUUID } from "node:crypto";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
 import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
@@ -45,6 +46,7 @@ export interface CardWorkDispatchServiceOptions {
   emitCardUpdated(cardId: string, folderId: string): void | Promise<void>;
   warn(message: string): void;
   isNodeConnected?(nodeId: string): boolean;
+  requireProfile?(actor: DispatchWorkActor, agentId: string, tx: RepositorySql): Promise<void>;
   validateTarget?(target: ExecutionTarget): Promise<ExecutionTarget>;
 }
 
@@ -135,10 +137,13 @@ export class CardWorkDispatchService {
       }
       const ownerSessionId = card.assignee_kind === "session" ? card.assignee_session_id : null;
       if (!ownerSessionId) throw failure("Card has no assigned session", 409);
-      const owner = (await sql<{ session_id: string }[]>`
-        SELECT session_id FROM sessions WHERE session_id=${ownerSessionId} AND card_id=${card.id}
+      const owner = (await sql<{ agent_id: string | null; status: string }[]>`
+        SELECT agent_id, status FROM sessions WHERE session_id=${ownerSessionId} AND card_id=${card.id}
       `)[0];
       if (!owner) throw failure("Assigned session does not own this card", 409);
+      if (owner.agent_id && isTerminalSessionStatus(owner.status)) {
+        await this.options.requireProfile?.(actor, owner.agent_id, sql);
+      }
 
       const commentId = randomUUID();
       const body = followupBody(input.request, input.brief ?? "");
@@ -294,6 +299,7 @@ export class CardWorkDispatchService {
     const targetInput = {nodeId:input.nodeId ?? previous.node_id,agentId:input.agentId ?? previous.agent_id,
       modelPreset:input.modelPreset ?? previous.model_preset,folderId:card.folder_id};
     const target = {...await this.options.validateTarget!(targetInput),folderId:card.folder_id};
+    await this.options.requireProfile?.(actor, target.agentId, sql);
     const pending=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE card_id=${card.id} AND state='pending' FOR UPDATE`)[0];
     if(pending){
       if(pending.idempotency_key.startsWith("dispatch-work-replace:")) throw failure("이미 담당 교체가 진행 중입니다.",409);

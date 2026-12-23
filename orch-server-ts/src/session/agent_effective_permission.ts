@@ -1,5 +1,6 @@
 import { evaluateFolders, levels, readFolderGrants, type Folder, type FolderPolicy, type Grant } from "../board/folder_policy.js";
 import type { DashboardAccess } from "../runtime/live_dashboard_access_provider.js";
+import { canUseProfile, readProfileUsePolicy, readProfileUseResources } from "./profile_use_policy.js";
 
 type Query = Parameters<typeof readFolderGrants>[0];
 type FolderDecision = ReturnType<FolderPolicy["explain"]>;
@@ -176,6 +177,19 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
       allows: (id, action) => levels.indexOf(explain(id).level) >= levels.indexOf(action),
     },
   };
+  async function resolveProfileUse() {
+    const resources = await readProfileUseResources(sql);
+    const policies = await Promise.all(terms.map(async term => ({
+      admin: term.admin,
+      policy: term.admin || !term.principalId || !term.policy
+        ? undefined
+        : await readProfileUsePolicy(sql, resources, {
+          kind: term.kind === "profile" ? "agent_profile" : "user",
+          id: term.principalId,
+        }),
+    })));
+    return (agentId: string) => canUseProfile(policies, agentId);
+  }
   const ownerUserIds = terms.flatMap(term => term.kind === "owner" && term.principalId ? [term.principalId] : []);
-  return {access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain};
+  return {access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain, resolveProfileUse};
 }

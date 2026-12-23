@@ -13,11 +13,13 @@ export type SessionAccessResolveContext = {
   readonly accessEmail?: string | null;
 };
 
+type SessionBoardAccess = BoardAccess & { requireProfileUse?: (agentId: string) => Promise<void> };
+
 export type SessionAccessPolicyProvider = {
   readonly resolveAccess: (
     request: FastifyRequest | ServiceCaller,
     context?: SessionAccessResolveContext,
-  ) => BoardAccess | Promise<BoardAccess>;
+  ) => SessionBoardAccess | Promise<SessionBoardAccess>;
 };
 
 export type SessionAccessRecord = {
@@ -57,7 +59,7 @@ export type SessionResourceFolderAccessInput = SessionResourceAccessInput & {
 export type SessionResourceAccessProvider = {
   readonly resolveAccess: (
     input: SessionResourceAccessInput,
-  ) => Promise<Required<BoardAccess>>;
+  ) => Promise<Required<BoardAccess> & Pick<SessionBoardAccess, 'requireProfileUse'>>;
   readonly requireSessionAccess: (
     input: SessionResourceSessionAccessInput,
   ) => Promise<void>;
