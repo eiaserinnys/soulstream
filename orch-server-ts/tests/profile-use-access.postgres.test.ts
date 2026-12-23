@@ -4,6 +4,7 @@ import { createAuditWriter } from "../src/audit/audit_writer.js";
 import { createProfileUseAccess } from "../src/session/profile_use_access.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import Fastify from "fastify";
+import { requestProfileUse } from "../../soul-server-ts/src/control_plane/profile_use_client.js";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
 import { SessionDeliveryRepository } from "../src/control_plane/repositories/session_delivery_repository.js";
 import { deliveryHandlers } from "../src/mcp/delivery_handlers.js";
@@ -74,7 +75,11 @@ it("preserves existing launch access and audits profile denials for users and ag
     const authorizeProfile = (id: string) => access.require({ user: member!.id }, id, "web");
     registerSessionCommandRoutes(app, {
       router, bridge, nodeCredentials: null,
-      requireProfileUse: (_request, id) => access.require({ sessionId }, id, "mcp"),
+      requireProfileUse: (request, id) => {
+        expect(request.headers["x-soulstream-agent-session-id"]).toBe(sessionId);
+        expect(request.headers["x-soulstream-node-id"]).toBe("local");
+        return access.require({ sessionId }, id, "mcp");
+      },
       createSessionLifecycle: { prepare: async ({ body }) => ({ payload: body, requireProfileUse: authorizeProfile }) },
     });
     registerSessionActionCommandRoutes(app, {
@@ -134,11 +139,15 @@ it("preserves existing launch access and audits profile denials for users and ag
     await expect(access.require({ user: member!.id }, "restricted", "web")).rejects.toMatchObject({
       statusCode: 403, message: expect.stringContaining("restricted"),
     });
-    const deniedWorker = await app.inject({ method: "POST", url: "/api/agent-profiles/restricted/use" });
-    expect(deniedWorker.statusCode, deniedWorker.body).toBe(403);
-    expect(deniedWorker.json().error).toMatchObject({
+    const baseUrl = await app.listen({ port: 0, host: "127.0.0.1" });
+    const worker = { baseUrl, headers: {} };
+    const allowedWorker = await requestProfileUse(worker, "local", sessionId, "open");
+    expect(allowedWorker.status, await allowedWorker.text()).toBe(204);
+    const deniedWorker = await requestProfileUse(worker, "local", sessionId, "restricted");
+    expect(deniedWorker.status).toBe(403);
+    expect(await deniedWorker.json()).toMatchObject({ error: {
       code: "PROFILE_USE_DENIED", message: expect.stringContaining("restricted"),
-    });
+    } });
     await access.require({ sessionId }, "open", "mcp");
     await access.require({ user: owner!.id }, "restricted", "web");
 

@@ -159,6 +159,34 @@ describe("TaskCompletionNotifier.notify", () => {
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
+  it.each(["database unavailable", "HTTP 503", "network unavailable"])(
+    "logs and withholds a legacy completion when profile verification fails (%s)",
+    async failure => {
+      const tm = makeTaskManagerStub();
+      const warn = vi.fn();
+      const logger = { warn, info: vi.fn(), error: vi.fn() } as never;
+      const fetchImpl = vi.fn(async () => {
+        if (failure === "network unavailable") throw new Error(failure);
+        return new Response(null, { status: 503 });
+      });
+      const getSession = vi.fn(async () => {
+        if (failure === "database unavailable") throw new Error(failure);
+        return { agent_id: "restricted", status: "completed" };
+      });
+      const notifier = new TaskCompletionNotifier(
+        NODE_ID, tm.taskManager, makeAgentRegistry(), vi.fn(), logger, makeOrch(), fetchImpl,
+        { getSession, readEvents: vi.fn(async () => []) } as never,
+      );
+
+      await expect(notifier.notify(makeChild())).resolves.toBeUndefined();
+      expect(tm.addIntervention).not.toHaveBeenCalled();
+      expect(fetchImpl).toHaveBeenCalledTimes(failure === "database unavailable" ? 0 : 1);
+      expect(warn).toHaveBeenCalledWith(expect.objectContaining({
+        childId: "child-sess-1", callerSessionId: "parent-sess-1", reason: expect.stringContaining(failure),
+      }), expect.stringContaining("will not retry"));
+    },
+  );
+
   it("1. local 우선 — caller가 같은 노드에 있으면 addIntervention만 호출", async () => {
     const tm = makeTaskManagerStub();
     const registry = makeAgentRegistry();
@@ -230,6 +258,7 @@ describe("TaskCompletionNotifier.notify", () => {
     await notifier.notify(makeChild());
 
     expect(getSession).toHaveBeenCalledWith("child-sess-1");
+    expect(getSession).toHaveBeenCalledWith("parent-sess-1");
     expect(tm.addIntervention).toHaveBeenCalledTimes(1);
   });
 
@@ -816,6 +845,7 @@ describe("TaskCompletionNotifier.notify", () => {
     await notifier.notify(makeChild({ callerSessionId: "caller-memory" }));
 
     expect(tm.addIntervention.mock.calls[0]![0].agentSessionId).toBe("caller-memory");
+    expect(getSession).toHaveBeenCalledWith("caller-memory");
     expect(warn).toHaveBeenCalled();
   });
 

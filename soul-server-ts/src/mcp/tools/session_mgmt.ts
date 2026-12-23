@@ -27,8 +27,8 @@ import { sendMessageToSession } from "../../task/session_message_sender.js";
 import type { McpRuntime } from "../runtime.js";
 import { resolveMcpCallerAttribution } from "./caller_session.js";
 import { isRecord } from "@soulstream/wire-schema/json-record";
-import { fetchOrchResponse } from "../../control_plane/persistence_host_transport.js";
-import { getCurrentMcpCallerSessionId, getCurrentMcpPrincipal, SOULSTREAM_AGENT_SESSION_HEADER } from "../request_context.js";
+import { requestProfileUse } from "../../control_plane/profile_use_client.js";
+import { getCurrentMcpCallerSessionId, getCurrentMcpPrincipal } from "../request_context.js";
 import { appendModelPresetLookupHint } from "./model_preset_hint.js";
 import {
   describePresetSelection,
@@ -39,10 +39,7 @@ import {
 
 async function requireProfileUse(runtime: McpRuntime, caller: string | undefined, agentId: string) {
   if (!runtime.orch || !caller) return;
-  const response = await fetchOrchResponse(runtime.orch, "POST",
-    `/api/agent-profiles/${encodeURIComponent(agentId)}/use`, undefined, {
-      headers: { [SOULSTREAM_AGENT_SESSION_HEADER]: caller, "x-soulstream-node-id": runtime.nodeId },
-    });
+  const response = await requestProfileUse(runtime.orch, runtime.nodeId, caller, agentId);
   if (response.ok) return;
   const details: unknown = await response.json().catch(() => null);
   const error = isRecord(details) && isRecord(details.error) ? details.error : null;

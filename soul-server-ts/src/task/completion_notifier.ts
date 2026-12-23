@@ -19,7 +19,7 @@
  *   3. 양쪽 모두 실패해도 *notify는 resolve* — child finalize에 throw 전파 금지
  *      (Python `task_manager.py:512-519` try/except 정합).
  */
-import { fetchOrchResponse } from "../control_plane/persistence_host_transport.js";
+import { requestProfileUse } from "../control_plane/profile_use_client.js";
 import { createHash } from "node:crypto";
 
 import type { Logger } from "pino";
@@ -298,7 +298,18 @@ export class TaskCompletionNotifier implements CompletionNotifier {
     // Gate OFF is the pre-v2 local-first contract: no DB attempt scheduling point.
     if (!this.deliveryV2Enabled || await this._isLocalTarget(callerSessionId)) {
       const refusal = await this._checkLocalResume(callerSessionId, sourceSessionId);
-      if (refusal) return refusal;
+      if (refusal) {
+        this.logger.warn({
+          childId: sourceSessionId,
+          callerSessionId,
+          deliveryId: params.deliveryId,
+          reason: refusal.reason,
+        }, this.deliveryV2Enabled
+          ? "Completion delivery blocked by profile authorization"
+          : "Legacy completion notice withheld by profile authorization and will not retry");
+        // A relay with a different actor cannot substitute for an unverified local check.
+        return refusal;
+      }
       try {
         const result = await this.taskManager.addIntervention(params, this.onResume);
         const verdict = classifyCompletionDeliveryResult(result);
@@ -359,16 +370,16 @@ export class TaskCompletionNotifier implements CompletionNotifier {
     return await relayCompletionCrossNode(this.interveneClient, this.logger, params, sourceSessionId);
   }
 
-  private async _checkLocalResume(targetId: string, sourceId?: string): Promise<CompletionDeliveryVerdict | undefined> {
+  private async _checkLocalResume(
+    targetId: string,
+    sourceId?: string,
+  ): Promise<Extract<CompletionDeliveryVerdict, { kind: "failed" | "unknown" }> | undefined> {
     if (!this.orch || !this.sessionLookup) return;
     try {
       const target = await this.sessionLookup.getSession(targetId);
       if (!target?.agent_id || !["completed", "error", "interrupted"].includes(target.status ?? "")) return;
-      const response = await fetchOrchResponse(
-        this.orch, "POST", `/api/agent-profiles/${encodeURIComponent(target.agent_id)}/use`, undefined, {
-          headers: { "x-soulstream-agent-session-id": sourceId ?? targetId, "x-soulstream-node-id": this.nodeId },
-          fetchImpl: this.fetchImpl,
-        },
+      const response = await requestProfileUse(
+        this.orch, this.nodeId, sourceId ?? targetId, target.agent_id, this.fetchImpl,
       );
       if (response.ok) return;
       const body = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
