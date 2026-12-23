@@ -65,6 +65,14 @@ async function setup(
   await sql`INSERT INTO sessions (session_id, status, node_id, agent_id, created_by_user_id)
     VALUES ('invoked-run', 'running', 'fake-node', 'operator-profile', ${owner!.id})`;
 
+  const runningSessions = ["invoked-run"];
+  if (ownsAgents) {
+    await sql`INSERT INTO sessions (session_id, status, node_id, agent_id, caller_session_id)
+      VALUES ('child-run', 'running', 'fake-node', 'operator-profile', 'profile-run'),
+        ('grandchild-run', 'running', 'fake-node', 'operator-profile', 'child-run')`;
+    runningSessions.push("profile-run", "personal-pas", "child-run", "grandchild-run");
+  }
+
   const node = createActionHarness({ ackFor: message => {
     if (rejectNotice && message.type === "intervene") {
       return { status: "error", code: "INTERVENE_FAILED", message: "Coordinator rejected the notice" };
@@ -74,13 +82,13 @@ async function setup(
     }
     return {};
   } });
-  for (const id of ["profile-run", "personal-pas", "invoked-run"]) {
+  for (const id of runningSessions) {
     node.registry.receiveNodeMessage("fake-node", {
       type: "session_created", session: { agent_session_id: id, status: "running" },
     });
   }
   node.registry.receiveNodeMessage("fake-node", {
-    type: "runner_inventory", running_session_ids: ["profile-run", "personal-pas", "invoked-run"],
+    type: "runner_inventory", running_session_ids: runningSessions,
   });
   const app = Fastify();
   const repository = createIdentityAwareAdminUsersRepository({ sqlResolver: resolverFor(sql as unknown as LivePostgresSql) });
@@ -112,15 +120,15 @@ it("stops owned and invoked sessions, sends one system notice, and restores acce
     expect((await disable()).statusCode).toBe(200);
     expect((await disable()).statusCode).toBe(200);
     const stops = node.sent.filter(message => message.type === "interrupt_session");
-    expect(stops.map(message => message.agentSessionId).sort()).toEqual(["invoked-run", "personal-pas", "profile-run"]);
+    expect(stops.map(message => message.agentSessionId).sort()).toEqual(["child-run", "grandchild-run", "invoked-run", "personal-pas", "profile-run"]);
     expect(stops.every(message => message.reason === "owner disabled")).toBe(true);
     const notices = node.sent.filter(message => message.type === "intervene");
     expect(notices).toEqual([expect.objectContaining({
       agentSessionId: "sess-contract", user: "system", caller_info: { source: "system" },
-      text: expect.stringMatching(/\[Agent owner disabled\] Previous owner \(agent-owner@example\.test\) was disabled at .*\. Stopped: Writing profile, Personal PAS\. Hand them to a new owner in Settings > Agents without an owner\./),
+      text: expect.stringMatching(/\[Agent owner disabled\] Previous owner \(agent-owner@example\.test\) was disabled at .*\. Affected agents: Writing profile, Personal PAS\. Hand them to a new owner in Settings > Agents without an owner\./),
     })]);
     expect(await sql`SELECT result FROM audit_entries WHERE action = 'agent_owner.stop'`)
-      .toEqual([{ result: "allowed" }, { result: "allowed" }, { result: "allowed" }]);
+      .toEqual(Array.from({ length: 5 }, () => ({ result: "allowed" })));
     expect(await sql`SELECT result FROM audit_entries WHERE action = 'agent_owner.disable_notice'`)
       .toEqual([{ result: "allowed" }]);
     expect((await resolveAgentEffectivePermission(sql, "profile-run")).ownerEmail).toBeNull();
@@ -155,6 +163,8 @@ it("interrupts owned sessions after a group role entry loses access", async () =
     });
     expect(result.statusCode, result.body).toBe(200);
     expect(node.sent).toEqual([
+      expect.objectContaining({ agentSessionId: "child-run", reason: "owner access changed" }),
+      expect.objectContaining({ agentSessionId: "grandchild-run", reason: "owner access changed" }),
       expect.objectContaining({ agentSessionId: "personal-pas", reason: "owner access changed" }),
       expect.objectContaining({ agentSessionId: "profile-run", reason: "owner access changed" }),
     ]);
@@ -189,8 +199,28 @@ it.each([false, true])("removes a role from an owner with is_admin=%s", async ad
   await withOwner(async ({ app, node }) => {
     expect((await app.inject({ method: "PATCH", url: ownerRoute, payload: { roleIds: [] } })).statusCode).toBe(200);
     expect(node.sent).toEqual(admin ? [] : [
+      expect.objectContaining({ agentSessionId: "child-run", reason: "owner access changed" }),
+      expect.objectContaining({ agentSessionId: "grandchild-run", reason: "owner access changed" }),
       expect.objectContaining({ type: "interrupt_session", agentSessionId: "personal-pas", reason: "owner access changed" }),
       expect.objectContaining({ type: "interrupt_session", agentSessionId: "profile-run", reason: "owner access changed" }),
     ]);
   }, { admin });
+}, 60_000);
+
+it("audits the skipped notice without queuing a delivery to the disabled Coordinator", async () => {
+  await withOwner(async ({ app, sql, node, owner }) => {
+    await sql`UPDATE sessions SET agent_owner_user_id = ${owner}, status = 'running' WHERE session_id = 'sess-contract'`;
+    node.registry.receiveNodeMessage("fake-node", {
+      type: "session_created", session: { agent_session_id: "sess-contract", status: "running" },
+    });
+
+    expect((await app.inject({ method: "PATCH", url: ownerRoute, payload: { disabled: true } })).statusCode).toBe(200);
+    expect(node.sent).toContainEqual(expect.objectContaining({
+      type: "interrupt_session", agentSessionId: "sess-contract", reason: "owner disabled",
+    }));
+    expect(node.sent.some(message => message.type === "intervene")).toBe(false);
+    expect(await sql`SELECT delivery_id FROM session_deliveries`).toEqual([]);
+    expect(await sql`SELECT result, reason FROM audit_entries WHERE action = 'agent_owner.disable_notice'`)
+      .toEqual([{ result: "failed", reason: "Notice not delivered: Coordinator owner is inactive" }]);
+  });
 }, 60_000);

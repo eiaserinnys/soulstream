@@ -14,7 +14,7 @@ import { sessionDeliveryInterventionPayload } from "../session/session_delivery_
 import type { AdminDashboardUser } from "./admin_users_routes.js";
 
 type OwnerAccess = { admin: boolean; ranks: Map<string, number> };
-type ActiveSession = { id: string; owner: string | null; invokers: string[] };
+type ActiveSession = { id: string; owner: string | null; owners: string[]; invokers: string[] };
 type Snapshot = { sessions: ActiveSession[]; access: Map<string, OwnerAccess> };
 type Change = {
   stops: Array<{ session: ActiveSession; reason: OwnerAccessStopReason }>;
@@ -45,10 +45,13 @@ export function createAgentOwnerAccessChange(commands: SessionActionCommandRoute
       const permission = await resolveAgentEffectivePermission(sql, id);
       const owner = permission.agentOwnerUserId;
       const invokers = permission.invokerChain.flatMap(entry => entry.userId ? [entry.userId] : []);
-      if (ownerId && owner !== ownerId && !(includeInvokers && invokers.includes(ownerId))) continue;
-      sessions.push({ id, owner, invokers });
-      if (owner && (!ownerId || ownerId === owner) && !access.has(owner)) {
-        access.set(owner, await readAccess(sql, owner));
+      const owners = permission.ownerUserIds;
+      if (ownerId && !owners.includes(ownerId) && !(includeInvokers && invokers.includes(ownerId))) continue;
+      sessions.push({ id, owner, owners, invokers });
+      for (const owner of owners) {
+        if ((!ownerId || ownerId === owner) && !access.has(owner)) {
+          access.set(owner, await readAccess(sql, owner));
+        }
       }
     }
     return { sessions, access };
@@ -72,7 +75,7 @@ export function createAgentOwnerAccessChange(commands: SessionActionCommandRoute
       `;
       return {
         disabledUserId: id,
-        stops: before.sessions.filter(s => s.owner === id || s.invokers.includes(id))
+        stops: before.sessions.filter(s => s.owners.includes(id) || s.invokers.includes(id))
           .map(session => ({ session, reason: "owner disabled" })),
         ...(rows.length ? { notice: { user: disabled, names: rows.map(row => row.name), disabledAt: new Date().toISOString() } } : {}),
       };
@@ -85,7 +88,7 @@ export function createAgentOwnerAccessChange(commands: SessionActionCommandRoute
       }
     }
     return {
-      stops: before.sessions.filter(s => s.owner && reduced.has(s.owner))
+      stops: before.sessions.filter(s => s.owners.some(owner => reduced.has(owner)))
         .map(session => ({ session, reason: "owner access changed" })),
     };
   }
@@ -109,9 +112,14 @@ export function createAgentOwnerAccessChange(commands: SessionActionCommandRoute
       if (!target) {
         failure = "Coordinator is not configured";
       } else {
+        const { agentOwnerUserId: coordinatorOwner } = await resolveAgentEffectivePermission(sql, target);
+        if (coordinatorOwner) {
+          const [activeOwner] = await sql`SELECT id FROM users WHERE id = ${coordinatorOwner} AND NOT disabled`;
+          if (!activeOwner) throw new Error("Coordinator owner is inactive");
+        }
         const repository = await commands.deliveryRepositoryProvider?.();
         if (!repository) throw new Error("Delivery registration unavailable");
-        const text = `[Agent owner disabled] ${user.displayName ?? user.email} (${user.email}) was disabled at ${disabledAt}. Stopped: ${names.join(", ")}. Hand them to a new owner in Settings > Agents without an owner.`;
+        const text = `[Agent owner disabled] ${user.displayName ?? user.email} (${user.email}) was disabled at ${disabledAt}. Affected agents: ${names.join(", ")}. Hand them to a new owner in Settings > Agents without an owner.`;
         const deliveryId = randomUUID();
         const source = "agent_owner_disabled";
         const canonical = buildCanonicalDeliveryPayload({
