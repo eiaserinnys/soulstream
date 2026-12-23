@@ -7,8 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { launchAntigravityProcess } from "../../src/engine/antigravity/process.js";
 import type { ClaudeRunOptions } from "../../src/engine/claude_adapter.js";
-import { ClaudeSdkClient } from "../../src/engine/claude_sdk_client.js";
-import type { ClaudeSdkQueryFn } from "../../src/engine/claude_sdk_client.js";
+import { ClaudeSdkClient, type ClaudeSdkQueryFn } from "../../src/engine/claude_sdk_client.js";
 import { buildClaudeSdkOptions } from "../../src/engine/claude_sdk_options.js";
 import { createStdioAppServerTransport } from
   "../../src/engine/codex_app_server/stdio_transport.js";
