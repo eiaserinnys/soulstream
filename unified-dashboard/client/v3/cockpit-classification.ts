@@ -51,8 +51,8 @@ function classifyActiveCard(
     && !nodeConnectivity.connectedNodeIds.has(nodeId!)
     && (card.status === "running" || card.status === "blocked");
   if (nodeDown || (card.status === "blocked" && card.blockedKind === "no_report")) return "incidents";
-  if ((card.status === "blocked" && card.blockedKind === "question") || card.now?.turn === "user") return "ask";
   if (card.status === "review") return "accept";
+  if ((card.status === "blocked" && card.blockedKind === "question") || card.now?.turn === "user") return "ask";
   if (card.status === "blocked") return "blocked";
   return "work";
 }

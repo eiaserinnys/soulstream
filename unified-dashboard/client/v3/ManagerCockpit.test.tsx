@@ -144,11 +144,20 @@ describe("ManagerCockpit", () => {
 
   it("renders mutually exclusive zones and hides empty ones", async () => {
     const onOpenCard = vi.fn();
+    const reviewNow = { text: "Work is ready", ask: "Check the result", updatedAt: isoMinutesAgo(1), sessionId: null };
+    const ownerReview = makeCard({
+      id: "accept-one", number: 31, title: "검토 결과", status: "review",
+      now: { ...reviewNow, turn: "user" },
+    });
+    const supervisorReview = makeCard({
+      id: "supervisor-review", number: 34, status: "supervisor_review",
+      now: { ...reviewNow, turn: "outside" },
+    });
     const cards = [
       makeCard({ id: "ask-one", number: 30, title: "질문 대기", status: "blocked", blockedKind: "question" }),
-      makeCard({ id: "accept-one", number: 31, title: "검토 결과", status: "review" }),
+      ownerReview,
       makeCard({ id: "accept-two", number: 32, title: "확인 대기", status: "awaiting_verification" }),
-      makeCard({ id: "supervisor-review", number: 34, status: "supervisor_review" }),
+      supervisorReview,
       makeCard({ id: "blocked-one", number: 33, title: "한도 대기", status: "blocked", blockedKind: "limit" }),
     ];
     await render({ cards, onOpenCard });
@@ -167,12 +176,12 @@ describe("ManagerCockpit", () => {
     expect(view.container.textContent).toContain("막히거나 벗어난 일");
     expect(view.container.querySelector('[data-testid="cockpit-empty"]')).toBeNull();
 
-    await render({ cards: [makeCard({ id: "only-review", status: "review" })] });
+    await render({ cards: [ownerReview] });
     expect(view.container.querySelector('section[data-section="ask"]')).toBeNull();
     expect(view.container.querySelector('section[data-section="blocked"]')).toBeNull();
     expect(view.container.querySelector('section[data-section="accept"]')).not.toBeNull();
 
-    await render({ cards: [makeCard({ id: "only-supervisor-review", status: "supervisor_review" })] });
+    await render({ cards: [supervisorReview] });
     expect(view.container.querySelector('section[data-section="accept"]')).toBeNull();
 
     await render({ cards: [] });
