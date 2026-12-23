@@ -2,7 +2,7 @@ import Fastify from "fastify";
 import { expect, it, vi } from "vitest";
 
 import { registerAtomRoutes, type AtomHttpClient } from "../src/atom/atom_routes.js";
-import { resolveAtomInstructionKey } from "../src/mcp_central/atom_api_key.js";
+import { resolveAtomInstructionCredential } from "../src/mcp_central/atom_api_key.js";
 import type { Sql } from "../src/mcp_central/store_types.js";
 import { skillHandlers } from "../src/mcp/skill_handlers.js";
 import type { McpHostOptions } from "../src/mcp/types.js";
@@ -18,11 +18,13 @@ it.each([undefined, "instruction-key"])("uses the selected key for orchestrator 
   const catalogNode = `${offset}-2222-4222-8222-222222222222`;
   const sql = vi.fn(async (query: TemplateStringsArray) => query.join("").includes("FROM mcp_servers")
     ? [{ id: "atom", config: { headers: { "x-api-key": "{{secret:atom-key}}" } } }]
-    : [{ name: "atom-key", value: "database-key" }]);
+    : query.join("").includes("SELECT value")
+      ? (instructionKey ? [{ value: instructionKey }] : [])
+      : [{ name: "atom-key", value: "database-key" }]);
   const resolveSql = async () => sql as unknown as Sql;
   const serverUrl = `https://${offset}.example.test`;
   const config: Record<string, unknown> = {
-    atom_enabled: true, atom_server_url: serverUrl, atom_instruction_key: instructionKey,
+    atom_enabled: true, atom_server_url: serverUrl,
   };
   const providers = createLiveConfigRouteProviders({
     getConfig: async () => config,
@@ -54,7 +56,7 @@ it.each([undefined, "instruction-key"])("uses the selected key for orchestrator 
   };
   const skills = {
     enabled: true, serverUrl, nodeId: skillNode, catalogsNodeId: catalogNode,
-    resolveApiKey: () => resolveAtomInstructionKey(instructionKey, resolveSql),
+    resolveApiKey: async () => (await resolveAtomInstructionCredential(resolveSql)).key,
     typesafeApiKey: "", httpClient, logger: { warn: vi.fn() },
   };
   const app = Fastify();
@@ -77,7 +79,7 @@ it.each([undefined, "instruction-key"])("uses the selected key for orchestrator 
       "/api/tree", `/api/tree/${bodyNode}/children`, `/api/tree/${skillNode}/compile`,
       `/api/tree/${catalogNode}/compile`, `/api/tree/${bodyNode}/compile`, "/mcp", "/api/tree/outline",
     ]));
-    if (instructionKey) expect(sql).not.toHaveBeenCalled();
+    if (instructionKey) expect(sql.mock.calls.every(([query]) => !query.join("").includes("FROM mcp_servers"))).toBe(true);
   } finally {
     await app.close();
   }

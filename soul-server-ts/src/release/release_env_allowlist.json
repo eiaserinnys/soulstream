@@ -50,7 +50,6 @@
     "CLAUDE_SESSION_RUNTIME_TURN_TIMEOUT_MS": { "owner": "claude", "kind": "non_secret", "identity_scope": "deployment", "normalization": "number" },
     "CLAUDE_BACKGROUND_FOLLOWUP_DEADLINE_MS": { "owner": "claude", "kind": "non_secret", "identity_scope": "deployment", "normalization": "number" },
     "CLAUDE_BACKGROUND_RETENTION_CAP_MS": { "owner": "claude", "kind": "non_secret", "identity_scope": "deployment", "normalization": "number" },
-    "ATOM_INSTRUCTION_KEY": { "owner": "atom", "kind": "credential", "identity_scope": "deployment", "normalization": "presence" },
     "ATOM_ENABLED": { "owner": "atom", "kind": "non_secret", "identity_scope": "deployment", "normalization": "boolean" },
     "ATOM_RULE_ROOT_IDS": { "owner": "atom", "kind": "non_secret", "identity_scope": "deployment", "normalization": "string_array" },
     "ATOM_SERVER_URL": { "owner": "atom", "kind": "non_secret", "identity_scope": "deployment", "normalization": "url" },

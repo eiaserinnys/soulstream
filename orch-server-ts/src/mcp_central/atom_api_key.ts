@@ -4,16 +4,20 @@ import { SECRET_NAME_PATTERN, SECRET_REF_PATTERN } from "./secret_refs.js";
 import { createServerStore } from "./server_store.js";
 import type { Sql } from "./store_types.js";
 
-export async function resolveAtomInstructionKey(
-  instructionKey: string | undefined,
-  resolveSql?: () => Promise<Sql>,
-): Promise<string> {
-  if (instructionKey) return instructionKey;
-  if (!resolveSql) return "";
+export const ATOM_INSTRUCTION_SECRET_NAME = "atom-instruction-key";
+
+export async function resolveAtomInstructionCredential(resolveSql?: () => Promise<Sql>) {
+  if (!resolveSql) return { key: "", dedicated: false };
   try {
-    return await resolveAtomApiKey(await resolveSql());
+    const sql = await resolveSql();
+    const [secret] = await sql<{ value: string }[]>`
+      SELECT value FROM mcp_secrets WHERE name = ${ATOM_INSTRUCTION_SECRET_NAME}
+    `;
+    const key = secret?.value.trim();
+    if (key) return { key, dedicated: true };
+    return { key: await resolveAtomApiKey(sql), dedicated: false };
   } catch {
-    return "";
+    return { key: "", dedicated: false };
   }
 }
 

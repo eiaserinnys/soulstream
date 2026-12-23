@@ -158,7 +158,7 @@ export function composeWorkerUpstreamAdapter({
       mcpPreviewContext: { nodeId: env.SOULSTREAM_NODE_ID,
         isolationEnabled: sessionIsolation !== undefined,
         localMcpPolicy: () => previewLocalMcpPolicy(sessionIsolation) },
-      contextPreviewAtom: { enabled: Boolean(env.ATOM_ENABLED), serverUrl: env.ATOM_SERVER_URL ?? "", resolveApiKey: () => worker.mcpConfigService.resolveAtomInstructionKey(env.ATOM_INSTRUCTION_KEY) },
+      contextPreviewAtom: { enabled: Boolean(env.ATOM_ENABLED), serverUrl: env.ATOM_SERVER_URL ?? "", resolveApiKey: () => worker.mcpConfigService.resolveAtomInstructionKey() },
       scheduleCommands,
       modelCatalog,
       eventOutboxPump,

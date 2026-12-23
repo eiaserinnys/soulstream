@@ -1,3 +1,4 @@
+import { ATOM_INSTRUCTION_SECRET_NAME } from "./atom_api_key.js";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { McpCentralSnapshot } from "@soulstream/wire-schema";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
@@ -61,14 +62,16 @@ export async function buildNodeSnapshot(sql: LivePostgresSql, nodeId: string): P
     mapValues(display.registry.servers, collect);
     const profiles = display.profiles.profiles as Array<Record<string, unknown>>;
     for (const profile of profiles) mapValues(profile.hosted_tools, collect);
-    const rows = names.size === 0 ? [] : await tx<{ name: string; value: string }[]>`
-      SELECT name, value FROM mcp_secrets WHERE name = ANY(${[...names]})
+    const rows = await tx<{ name: string; value: string }[]>`
+      SELECT name, value FROM mcp_secrets WHERE name = ANY(${[...names, ATOM_INSTRUCTION_SECRET_NAME]})
     `;
     const secrets = new Map(rows.map(row => [row.name, row.value]));
     for (const name of names) if (!secrets.has(name)) throw new MissingMcpSecretError(name);
     const resolve = (value: string) => value.replace(SECRET_REF_PATTERN, (match, kind: string, name: string) =>
       kind === "secret" ? secrets.get(name)! : match);
+    const instructionKey = secrets.get(ATOM_INSTRUCTION_SECRET_NAME)?.trim();
     const runtime: McpCentralSnapshot = {
+      ...(instructionKey ? { atom_instruction_key: instructionKey } : {}),
       registry: { servers: mapValues(display.registry.servers, resolve) as object[] },
       profiles: { profiles: profiles.map(profile => ({ ...profile, hosted_tools: mapValues(profile.hosted_tools, resolve) })) },
       agent_bindings: display.agent_bindings,

@@ -7,7 +7,7 @@ import {
 import { resolveEnabledLoginMethods } from "../auth/login_mode.js";
 import { createAtomPublicUrlResolver } from "../atom/atom_public_url.js";
 import type { AtomRouteConfigProvider } from "../atom/atom_routes.js";
-import { resolveAtomInstructionKey } from "../mcp_central/atom_api_key.js";
+import { resolveAtomInstructionCredential } from "../mcp_central/atom_api_key.js";
 import type { PublicStatusRouteConfigProvider } from "../public/public_status_routes.js";
 import type { LiveDbSqlResolver } from "./live_db_sql.js";
 import type { LiveConfigProviderBoundary } from "./live_provider_dependencies.js";
@@ -181,15 +181,12 @@ async function atomRouteConfig(
     configProvider.getConfig(),
     requireString(configProvider, route, "atom_server_url"),
   ]);
-  const instructionKey = optionalString(snapshot, route, "atom_instruction_key");
+  const credential = await resolveAtomInstructionCredential(dbSqlResolver && (() => dbSqlResolver.resolveSql()));
   return {
     atomEnabled,
     atomServerUrl,
-    atomApiKey: await resolveAtomInstructionKey(
-      instructionKey ?? undefined,
-      dbSqlResolver && (() => dbSqlResolver.resolveSql()),
-    ),
-    ...(instructionKey ? { atomInstructionKeyConfigured: true } : {}),
+    atomApiKey: credential.key,
+    ...(credential.dedicated ? { atomInstructionKeyConfigured: true } : {}),
     atomRootNodeId: optionalString(snapshot, route, "atom_root_node_id"),
   };
 }

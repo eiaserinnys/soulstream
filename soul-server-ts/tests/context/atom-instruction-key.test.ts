@@ -29,10 +29,13 @@ servers:
       x-api-key: registry-key
 `);
     const service = new McpConfigService({ agentsConfigPath: join(directory, "agents.yaml") });
+    const display = { registry: service.readRegistry(), profiles: { profiles: [] }, agent_bindings: {} };
+    await service.applyCentralSync({ revision: 1, display, runtime: { ...display, atom_instruction_key: instructionKey } });
     const expected = instructionKey ?? "registry-key";
+    if (instructionKey) expect(JSON.stringify(service.listRegistry())).not.toContain(instructionKey);
     const atom = {
       enabled: true, serverUrl: "https://atom.example.test", ruleRootIds: [root],
-      resolveApiKey: () => service.resolveAtomInstructionKey(instructionKey),
+      resolveApiKey: () => service.resolveAtomInstructionKey(),
     };
     const calls: string[] = [];
     vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {

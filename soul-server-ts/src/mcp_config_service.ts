@@ -141,7 +141,7 @@ export class McpConfigService {
     this.portableNode = options.isPortableNode ?? false;
     this.central = new CentralMcpState(options.modePath, (input) => {
       const raw = z.object({ registry: McpRegistryConfigSchema, profiles: McpProfilesConfigSchema,
-        agent_bindings: z.record(z.string(), z.string().min(1)) }).parse(input);
+        atom_instruction_key: z.string().min(1).optional(), agent_bindings: z.record(z.string(), z.string().min(1)) }).parse(input);
       this.assertProfileServerReferences(raw.profiles, raw.registry);
       const ids = new Set(raw.profiles.profiles.map((profile) => profile.id));
       for (const id of Object.values(raw.agent_bindings)) {
@@ -161,8 +161,13 @@ export class McpConfigService {
 
   waitForInitialCentralSync(timeoutMs: number): Promise<void> { return this.central.wait(timeoutMs); }
 
-  async resolveAtomInstructionKey(instructionKey: string | undefined): Promise<string> {
-    return instructionKey || await this.resolveAtomApiKey();
+  async resolveAtomInstructionKey(): Promise<string> {
+    try {
+      await this.waitForInitialCentralSync(5_000);
+      return this.central.current("runtime")?.atom_instruction_key ?? await this.resolveAtomApiKey();
+    } catch {
+      return "";
+    }
   }
 
   async resolveAtomApiKey(): Promise<string> {
