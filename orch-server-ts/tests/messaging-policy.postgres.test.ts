@@ -66,11 +66,11 @@ async function startOrchestrator(cards: CardControlPlaneService) {
   return { app, baseUrl, connectNode };
 }
 
-function send(node: SessionDeliveryHostClient, recipient: string, restricted = false, sender = "sender") {
+function send(node: SessionDeliveryHostClient, recipient: string, restricted = false, sender: string | null = "sender", source = "user_message") {
   const id = randomUUID();
   return node.register({
     deliveryId: id, targetSessionId: recipient, relationKey: `user_message:${recipient}:${id}`,
-    completionId: `message:${id}`, intent: "human_live_steer", source: "user_message", payloadHash: id,
+    completionId: `message:${id}`, intent: "human_live_steer", source, payloadHash: id,
     payload: { text: "hello", caller_info: { source: "agent", caller_session_id: sender, restricted_messaging: restricted } },
   });
 }
@@ -91,6 +91,7 @@ it("keeps open sends, checks connected recipients and link editors, and persists
     const node = first.connectNode();
     await expect(send(node, "unrelated")).resolves.toMatchObject({ inserted: true });
     await expect(send(node, "unrelated", true)).rejects.toMatchObject({ code: "MCP_POLICY_DENIED" });
+    await expect(send(node, "unrelated", false, null, "external_mcp")).rejects.toMatchObject({ code: "MCP_POLICY_DENIED" });
     await expect(send(node, "unrelated", false, "restricted-sender")).rejects.toMatchObject({ code: "MCP_POLICY_DENIED" });
     await expect(send(node, "parent", false, "restricted-sender")).resolves.toMatchObject({ inserted: true });
     await expect(send(first.connectNode(false), "persistent", true)).resolves.toMatchObject({ inserted: true });
