@@ -854,19 +854,27 @@ def test_review_checks_push_url_not_fetch_url(repo, tmp_path):
     assert '푸시 여부: 예 (원격 origin)' in (spec.parent / 'review-packet.md').read_text()
 
 
-# (fixture, 저장소별 열린 PR의 대상, 기대 CI 저장소, 까닭)
-CI_CASES = [
-    ('repo', {'up/soulstream': 'up/soulstream'}, 'up/soulstream', 'PR #7의 대상 저장소'),
-    ('fork_repo', {'me/soulstream': 'up/soulstream'}, 'up/soulstream', 'PR #7의 대상 저장소'),
-    ('fork_repo', {'me/soulstream': 'me/soulstream'}, 'me/soulstream', 'PR #7의 대상 저장소'),
-    ('fork_repo', {}, 'me/soulstream', 'PR 없음: 푸시 원격의 저장소'),
-    ('repo', {}, 'up/soulstream', 'PR 없음: 푸시 원격의 저장소'),
-]
-
-
-@pytest.mark.parametrize('fixture,pulls,expected,why', CI_CASES,
-                         ids=['origin-pr', 'fork-to-upstream-pr', 'pr-inside-fork', 'fork-no-pr', 'origin-no-pr'])
-def test_review_ci_queries_pr_target_repo(fixture, pulls, expected, why, request, monkeypatch):
+@pytest.mark.parametrize('fixture,pulls,expected,why,pr_kind', [
+    pytest.param('repo', {'up/soulstream': 'up/soulstream'}, 'up/soulstream',
+                 'PR #7의 대상 저장소', 'open', id='origin-pr'),
+    pytest.param('fork_repo', {'me/soulstream': 'up/soulstream'}, 'up/soulstream',
+                 'PR #7의 대상 저장소', 'open', id='fork-to-upstream-pr'),
+    pytest.param('fork_repo', {'me/soulstream': 'me/soulstream'}, 'me/soulstream',
+                 'PR #7의 대상 저장소', 'open', id='pr-inside-fork'),
+    pytest.param('fork_repo', {}, 'me/soulstream',
+                 'PR 없음: 푸시 원격의 저장소', 'open', id='fork-no-pr'),
+    pytest.param('repo', {}, 'up/soulstream',
+                 'PR 없음: 푸시 원격의 저장소', 'open', id='origin-no-pr'),
+    pytest.param('fork_repo', {'me/soulstream': 'up/soulstream'}, 'up/soulstream',
+                 'PR #3046의 대상 저장소', 'merged', id='merged-exact-head'),
+    pytest.param('fork_repo', {'me/soulstream': 'up/soulstream'}, 'me/soulstream',
+                 'PR 없음: 푸시 원격의 저장소', 'merged-other-head', id='merged-other-head'),
+    pytest.param('fork_repo', {'me/soulstream': 'up/soulstream'}, 'me/soulstream',
+                 'PR 없음: 푸시 원격의 저장소', 'closed', id='closed-unmerged'),
+    pytest.param('fork_repo', {'me/soulstream': 'up/soulstream'}, 'me/soulstream',
+                 'PR #7의 대상 저장소', 'open-and-merged', id='open-before-merged'),
+])
+def test_review_ci_queries_pr_target_repo(fixture, pulls, expected, why, pr_kind, request, monkeypatch):
     target = request.getfixturevalue(fixture)
     root = target[0]
     sha = git(root, 'rev-parse', 'HEAD')
@@ -889,8 +897,19 @@ def test_review_ci_queries_pr_target_repo(fixture, pulls, expected, why, request
             repo = path.split('/commits/')[0].removeprefix('repos/')
             if repo not in pulls:
                 return 0, '[]', 0
-            return 0, json.dumps([dict(number=7, state='open', head=dict(sha=sha),
-                                       base=dict(repo=dict(full_name=pulls[repo])))]), 0
+            merged = pr_kind in ('merged', 'merged-other-head', 'open-and-merged')
+            pr_head = '3ccf32d62d11608a04d721948e413971a250c55d' if pr_kind == 'merged-other-head' else sha
+            prs = [dict(
+                number=7 if pr_kind == 'open' else 3046,
+                state='open' if pr_kind == 'open' else 'closed',
+                merged_at='2026-12-23T13:35:00Z' if merged else None,
+                head=dict(sha=pr_head),
+                base=dict(repo=dict(full_name=pulls[repo])),
+            )]
+            if pr_kind == 'open-and-merged':
+                prs.append(dict(number=7, state='open', head=dict(sha=sha),
+                                base=dict(repo=dict(full_name=repo))))
+            return 0, json.dumps(prs), 0
         queried.append(path)
         if 'check-runs' in path:
             return 0, json.dumps({'check_runs': [dict(name='test', head_sha=sha, status='completed',
