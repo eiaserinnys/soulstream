@@ -144,7 +144,10 @@ export async function resolveAgentEffectivePermission(
   let originalInvoker = "";
   let creatorShortcutAllowed = true;
 
-  async function collect(id: string, ancestors: ReadonlySet<string> = new Set(), receiving = false): Promise<Term[]> {
+  async function collect(id: string, ancestors: ReadonlySet<string> = new Set(), receiving = false,
+    settled: ReadonlySet<string> = new Set()): Promise<Term[]> {
+    // Re-entering a session whose terms are already collected only repeats terms the final intersection already has.
+    if (settled.has(id)) return [];
     if (ancestors.has(id)) return [{ kind: "parent", principalId: id, admin: false, sessionId: id }];
     // An agent-issued resume has no new human invoker. Keep the original
     // run or queue identity and the session's stored caller chain.
@@ -234,14 +237,14 @@ export async function resolveAgentEffectivePermission(
     if (invoker) terms.push(invoker);
     const sessionTerms: Term[] = terms.map(term => ({ ...term, sessionId: id }));
     const seen = new Set([...ancestors, id]);
-    if (parentId) sessionTerms.push(...await collect(parentId, seen, receiving));
+    if (parentId) sessionTerms.push(...await collect(parentId, seen, receiving, settled));
     const inherited = await readSteeringLaunchInvokers(db, id,
       [row.card_operation_id, row.queued_operation_id].filter((value): value is string => value !== null));
-    sessionTerms.push(...await steeringTerms(id, inherited, seen));
+    sessionTerms.push(...await steeringTerms(id, inherited, new Set([...settled, ...seen])));
     return sessionTerms;
   }
 
-  async function steeringTerms(id: string, invokers: readonly SteeringInvoker[], seen: ReadonlySet<string>) {
+  async function steeringTerms(id: string, invokers: readonly SteeringInvoker[], settled: ReadonlySet<string>) {
     const terms: Term[] = [];
     for (const invoker of invokers) {
       if (invoker.kind === "user") {
@@ -251,7 +254,7 @@ export async function resolveAgentEffectivePermission(
         invokerChain.push({ sessionId: id, userId: term.principalId ?? invoker.userId });
       } else if (invoker.sessionId !== id) {
         creatorShortcutAllowed = false;
-        if (!seen.has(invoker.sessionId)) terms.push(...await collect(invoker.sessionId, seen));
+        terms.push(...await collect(invoker.sessionId, new Set(), false, settled));
       }
     }
     return terms;
