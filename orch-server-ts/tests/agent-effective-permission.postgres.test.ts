@@ -116,6 +116,45 @@ it("intersects live profile, owner and invoker permissions", async () => {
   }
 }, 60_000);
 
+it("keeps parent permission when a child steers its parent without widening", async () => {
+  const db = await openIsolatedPostgres();
+  const { sql } = db;
+  try {
+    const [admin] = await sql<{id: string}[]>`INSERT INTO users (email, is_admin)
+      VALUES ('admin@example.test', true) RETURNING id`;
+    const [member] = await sql<{id: string}[]>`INSERT INTO users (email)
+      VALUES ('member@example.test') RETURNING id`;
+    const [profile] = await sql<{principal_id: string}[]>`
+      INSERT INTO agent_profiles (agent_id, name, owner_user_id)
+      VALUES ('agent', 'Agent', ${admin!.id}) RETURNING principal_id`;
+    await sql`INSERT INTO role_assignments (role_id, principal_kind, principal_id)
+      SELECT id, 'agent_profile', ${profile!.principal_id} FROM roles WHERE system_key = 'admin'`;
+    await sql`INSERT INTO sessions (session_id, agent_id, created_by_user_id, caller_session_id)
+      VALUES ('P', 'agent', ${admin!.id}, NULL), ('C', 'agent', ${admin!.id}, 'P'),
+        ('G', 'agent', ${admin!.id}, 'C'), ('CM', 'agent', ${admin!.id}, 'P'),
+        ('X', 'agent', ${admin!.id}, 'Y'), ('Y', 'agent', ${admin!.id}, 'X')`;
+    await sql`INSERT INTO steering_launch_invokers (launch_kind, launch_id, user_ids, sender_session_ids)
+      VALUES ('session', 'CM', ARRAY[${member!.id}]::uuid[], '{}')`;
+    const steer = (sessionId: string, invoker: string) =>
+      resolveAgentEffectivePermission(sql, sessionId, undefined, [{ kind: "session", sessionId: invoker }]);
+    expect({
+      childSteersParent: (await steer("P", "C")).access.restricted,
+      grandchildSteersParent: (await steer("P", "G")).access.restricted,
+      memberSteeredChildSteersParent: (await steer("P", "CM")).access.restricted,
+      cycleAlone: (await resolveAgentEffectivePermission(sql, "X")).access.restricted,
+      cycleInvoker: (await steer("P", "X")).access.restricted,
+    }).toEqual({
+      childSteersParent: false,
+      grandchildSteersParent: false,
+      memberSteeredChildSteersParent: true,
+      cycleAlone: true,
+      cycleInvoker: true,
+    });
+  } finally {
+    await db.cleanup();
+  }
+}, 60_000);
+
 it("copies a creator’s current roles to the new profile once", async () => {
   const db = await openIsolatedPostgres();
   const app = Fastify();
