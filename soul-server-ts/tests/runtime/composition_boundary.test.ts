@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -68,10 +70,25 @@ describe("worker composition boundary", () => {
     expect(workerComposition).not.toContain("NO_PAGE_ANCHOR_CONTEXT_RESOLVER");
   });
 
-  it("gate-OFF keeps durable completion delivery disabled while re-reading the child caller", async () => {
+  it.each(["unlimited", "limited", "unreachable"] as const)("gate-OFF legacy completion with %s scope", async scope => {
+    const requests: Array<{ method: string | undefined; url: string | undefined }> = [];
+    const orch = createServer((request, response) => {
+      requests.push({ method: request.method, url: request.url });
+      if (scope === "unreachable") {
+        request.socket.destroy();
+        return;
+      }
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ scopedCompletion: scope === "limited" }));
+    });
+    orch.listen(0, "127.0.0.1");
+    await once(orch, "listening");
+    const address = orch.address();
+    if (!address || typeof address === "string") throw new Error("Orchestrator fixture did not bind TCP");
+    const baseUrl = `http://127.0.0.1:${address.port}`;
     const env = parseEnv({
       SOULSTREAM_NODE_ID: "node-test",
-      SOULSTREAM_UPSTREAM_URL: "ws://localhost:5200/ws/node",
+      SOULSTREAM_UPSTREAM_URL: `ws://127.0.0.1:${address.port}/ws/node`,
       EVENT_OUTBOX_DIR: "/tmp/soulstream-event-outbox-test",
       CLAUDE_SESSION_RUNTIME_V2_ENABLED: "false",
     });
@@ -109,29 +126,30 @@ describe("worker composition boundary", () => {
       finishDispatch: vi.fn(),
       failDispatch: vi.fn(),
     };
-    const composition = composeTaskRuntime({
-      env,
-      db,
-      logger: pino({ level: "silent" }),
-      agentRegistry: { get: vi.fn(), hasPortrait: () => false } as never,
-      taskManager,
-      engineFactory: vi.fn() as never,
-      modelCatalog: { resolve: vi.fn() } as never,
-      contextBuilder: {} as never,
-      persistence: {} as never,
-      broadcaster: {} as never,
-      scheduleService: scheduleService as never,
-      orchProxyConfig: {
-        baseUrl: "http://localhost:5200",
-        headers: {},
-      },
-      transientEventLogAggregator: new TransientEventLogAggregator(
-        pino({ level: "silent" }),
-      ),
-    });
-
+    let composition: ReturnType<typeof composeTaskRuntime> | undefined;
     try {
-      await composition.completionNotifier.notify({
+      composition = composeTaskRuntime({
+        env,
+        db,
+        logger: pino({ level: "silent" }),
+        agentRegistry: { get: vi.fn(), hasPortrait: () => false } as never,
+        taskManager,
+        engineFactory: vi.fn() as never,
+        modelCatalog: { resolve: vi.fn() } as never,
+        contextBuilder: {} as never,
+        persistence: {} as never,
+        broadcaster: {} as never,
+        scheduleService: scheduleService as never,
+        orchProxyConfig: {
+          baseUrl,
+          headers: {},
+        },
+        transientEventLogAggregator: new TransientEventLogAggregator(
+          pino({ level: "silent" }),
+        ),
+      });
+
+      const notification = composition.completionNotifier.notify({
         agentSessionId: "child-session",
         prompt: "child work",
         status: "completed",
@@ -140,21 +158,41 @@ describe("worker composition boundary", () => {
         createdAt: new Date("2026-07-26T00:00:00.000Z"),
         completedAt: new Date("2026-07-26T00:01:00.000Z"),
         lastEventId: 3,
+        terminalEventId: 3,
         lastReadEventId: 0,
         lastAssistantText: "finished",
         interventionQueue: [],
       } satisfies Task);
 
+      if (scope === "unreachable") {
+        // A missing verdict cannot distinguish an unlimited notice from a scoped one.
+        await expect(notification).rejects.toThrow("fetch failed");
+      } else {
+        await expect(notification).resolves.toBeUndefined();
+      }
+
+      expect(requests).toEqual([{
+        method: "GET",
+        url: "/api/agent-profiles/runtime?turn_session=child-session&completion_revision=3",
+      }]);
       expect(env.CLAUDE_SESSION_RUNTIME_V2_ENABLED).toBe(false);
       expect(getSession).toHaveBeenCalledWith("child-session");
-      expect(getSession).toHaveBeenCalledWith("caller-session");
       expect(sessionDeliveries).not.toHaveBeenCalled();
       expect(getDeliveryConsumptionRecorder).not.toHaveBeenCalled();
-      expect(addIntervention).toHaveBeenCalledTimes(1);
-      expect(addIntervention.mock.calls[0]![0]).not.toHaveProperty("deliveryId");
+      if (scope === "unlimited") {
+        expect(getSession).toHaveBeenCalledWith("caller-session");
+        expect(addIntervention).toHaveBeenCalledTimes(1);
+        expect(addIntervention.mock.calls[0]![0]).not.toHaveProperty("deliveryId");
+      } else {
+        expect(getSession).not.toHaveBeenCalledWith("caller-session");
+        expect(addIntervention).not.toHaveBeenCalled();
+      }
       expect(composition.completionDeliveryRecoveryWorker).toBeUndefined();
     } finally {
-      composition.scheduleDispatcher.stop();
+      composition?.scheduleDispatcher.stop();
+      await new Promise<void>((resolve, reject) => {
+        orch.close(error => error ? reject(error) : resolve());
+      });
     }
   });
 
