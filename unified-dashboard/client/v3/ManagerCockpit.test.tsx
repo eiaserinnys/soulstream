@@ -150,7 +150,7 @@ describe("ManagerCockpit", () => {
       now: { ...reviewNow, turn: "user" },
     });
     const supervisorReview = makeCard({
-      id: "supervisor-review", number: 34, status: "supervisor_review",
+      id: "review-by-agent", number: 34, status: "supervisor_review",
       now: { ...reviewNow, turn: "outside" },
     });
     const cards = [
