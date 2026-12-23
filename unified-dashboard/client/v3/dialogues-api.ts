@@ -303,6 +303,8 @@ export function createDialoguesApi() {
     } else if (path === "/api/admin/agent-categories" || path === "/api/admin/agent-profile-category") {
       if (new URLSearchParams(window.location.search).has("profileCategoriesVisual")) return fetch(path, init);
       value = { agents: [], categories: [] };
+    } else if (path === "/api/admin/role-assignments" && new URLSearchParams(window.location.search).has("profileCategoriesVisual")) {
+      return fetch(path, init);
     } else if ((path === "/api/admin/users" && method === "GET") || path.startsWith("/api/admin/users/")) {
       if (method === "GET" && new URLSearchParams(window.location.search).has("profileCategoriesVisual")) return fetch(path, init);
       if (method === "PATCH" && new URLSearchParams(window.location.search).has("usersVisual")) return fetch(path, init);

@@ -150,3 +150,38 @@ it("adds an agent member and saves entries at all three profile scopes", async (
     container.remove();
   }
 });
+
+it("only removes built-in Admin access after an explicit action on the selected agent", async () => {
+  const { container, root } = createDomView();
+  const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ success: true }));
+  const reload = vi.fn(async () => {});
+  try {
+    await act(async () => root.render(
+      <RolesAndGroups catalog={{ roles: [], groups: [], assignments: [],
+        agents: [{ id: "principal", agentId: "worker", name: "Worker", categoryId: null, builtInAdmin: true }],
+      }} folders={[]} users={[]} request={request} reload={reload} />,
+    ));
+    const picker = container.querySelector<HTMLButtonElement>('[aria-label="내장 관리자 권한이 있는 에이전트"]')!;
+    await act(async () => picker.click());
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item => item.textContent === "Worker")!;
+    await act(async () => {
+      const down = new MouseEvent("pointerdown", { bubbles: true });
+      Object.defineProperty(down, "pointerType", { value: "touch" });
+      option.dispatchEvent(down);
+      option.click();
+    });
+    expect(request).not.toHaveBeenCalled();
+    const remove = [...container.querySelectorAll("button")].find(button => button.textContent === "내장 관리자 권한 제거")!;
+    await act(async () => remove.click());
+    const [path, init] = request.mock.calls[0]!;
+    expect(path).toBe("/api/admin/role-assignments");
+    expect(init?.method).toBe("PUT");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      principalKind: "agent_profile", principalId: "principal", removeBuiltInAdmin: true,
+    });
+    expect(reload).toHaveBeenCalledOnce();
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});

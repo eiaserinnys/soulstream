@@ -12,7 +12,7 @@ type Resource =
   | { kind: "agent_category"; categoryId: string }
   | { kind: "agent_profile"; agentProfileId: string };
 type Entry = Resource & ({ effect?: "allow"; level: string } | { effect: "deny" });
-type Agent = Named & { agentId: string; categoryId: string | null };
+type Agent = Named & { agentId: string; categoryId: string | null; builtInAdmin?: boolean };
 type Category = Named & { parentId: string | null };
 function resourceKey(resource: Resource) {
   if ("folderId" in resource) return "folder:" + (resource.folderId ?? "");
@@ -67,11 +67,38 @@ export function RolesAndGroups({
   const [entries, setEntries] = useState<Entry[]>([]);
   const [members, setMembers] = useState<string[]>([]);
   const [agentMembers, setAgentMembers] = useState<string[]>([]);
+  const [adminAgentId, setAdminAgentId] = useState("");
   const [roles, setRoles] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const saveButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [warning, setWarning] = useState<ContradictionWarning | null>(null);
+  const adminAgents = catalog.agents?.filter(agent => agent.builtInAdmin) ?? [];
+  const adminAgent = adminAgents.find(agent => agent.id === adminAgentId);
+
+  async function narrowAgent() {
+    if (!adminAgent) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await request("/api/admin/role-assignments", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          principalKind: "agent_profile", principalId: adminAgent.id, removeBuiltInAdmin: true,
+        }),
+      });
+      if (!response.ok) throw new Error();
+      await reload();
+      setAdminAgentId("");
+      heading.current?.focus();
+    } catch {
+      setError(t("admin.users.saveChangesError"));
+    } finally {
+      setBusy(false);
+    }
+  }
   function select(isGroup: boolean, key: string) {
     const item = (isGroup ? catalog.groups : catalog.roles).find(
       (r) => r.id === key,
@@ -168,7 +195,7 @@ export function RolesAndGroups({
   return (
     <section className="space-y-4 rounded-floor border border-border p-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="mr-auto font-semibold">{t("admin.users.titleRoles")}</h3>
+        <h3 ref={heading} tabIndex={-1} className="mr-auto font-semibold">{t("admin.users.titleRoles")}</h3>
         {[false, true].map((g) => (
           <Button
             key={String(g)}
@@ -238,6 +265,30 @@ export function RolesAndGroups({
             )}
             {(catalog.agents?.length ?? 0) > 0 && choices(t("admin.users.agentMembers"), catalog.agents ?? [], agentMembers, setAgentMembers)}
           </div>
+          {adminAgents.length > 0 && (
+            <div className="space-y-2">
+              <CatalogSelectionField
+                label={t("admin.users.agentBuiltInAdmin")}
+                ariaLabel={t("admin.users.agentBuiltInAdmin")}
+                value={adminAgent?.id ?? ""}
+                selectedLabel={adminAgent?.name ?? t("admin.users.choose")}
+                options={[
+                  { value: "", label: t("admin.users.choose") },
+                  ...adminAgents.map(agent => ({ value: agent.id, label: agent.name })),
+                ]}
+                disabled={busy}
+                onValueChange={setAdminAgentId}
+              />
+              {adminAgent && (
+                <>
+                  <p className="text-muted-foreground">{t("admin.users.agentAssignedRolesOnly")}</p>
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void narrowAgent()}>
+                    {t("admin.users.removeAgentBuiltInAdmin")}
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
           <p className="text-muted-foreground">
             {t("admin.users.inheritHint")}
           </p>

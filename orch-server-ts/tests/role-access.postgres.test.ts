@@ -431,3 +431,46 @@ it("allows harmless edits to inherited agent roles while capping new grants and 
     await close();
   }
 });
+
+it("narrows an agent with built-in Admin access only on explicit Admin request", async () => {
+  const { agentRolesTestApp } = await import("./helpers/agent_roles_test_app.js");
+  const { resolveAgentEffectivePermission } = await import("../src/session/agent_effective_permission.js");
+  const { app, sql, adminId, principalId, close, denyAdmin } = await agentRolesTestApp();
+  try {
+    await sql`UPDATE agent_profiles SET owner_user_id=${adminId} WHERE principal_id=${principalId}`;
+    await sql`INSERT INTO role_assignments (role_id,principal_kind,principal_id)
+      SELECT id,'agent_profile',${principalId} FROM roles WHERE system_key='admin'`;
+    await sql`INSERT INTO folders(id,name) VALUES ('a','Allowed'),('b','Private')`;
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id) VALUES ('agent-run','test-agent',${adminId})`;
+    const resolve = () => resolveAgentEffectivePermission(sql, "agent-run");
+    const catalog = async () => (await app.inject({ url: "/api/admin/agent-categories" })).json().agents[0];
+    expect((await resolve()).access.restricted).toBe(false);
+    expect(await catalog()).toMatchObject({ id: principalId, builtInAdmin: true });
+
+    const role = await app.inject({ method: "POST", url: "/api/admin/roles",
+      payload: { name: "View allowed", entries: [{ folderId: "a", level: "view" }], agentPrincipalIds: [principalId] } });
+    expect(role.statusCode, role.body).toBe(200);
+    expect((await resolve()).access.restricted).toBe(false);
+
+    const narrow = () => app.inject({ method: "PUT", url: "/api/admin/role-assignments",
+      payload: { principalKind: "agent_profile", principalId, removeBuiltInAdmin: true } });
+    const response = await narrow();
+    expect(response.statusCode, response.body).toBe(200);
+    expect(await catalog()).toMatchObject({ id: principalId, builtInAdmin: false });
+    const effective = await resolve();
+    expect(effective.access).toMatchObject({ restricted: true, allowedFolderIds: ["a"] });
+    expect(effective.explain("a").level).toBe("view");
+    expect(effective.explain("b").level).toBe("none");
+
+    await sql`UPDATE users SET is_admin=false WHERE id=${adminId}`;
+    expect((await resolve()).access.allowedFolderIds).toEqual([]);
+    expect((await narrow()).statusCode).toBe(200);
+    expect(await sql`SELECT user_id,item_id FROM audit_entries WHERE action='role.assign'
+      AND reason='Removed built-in Admin role'`).toEqual([{ user_id: adminId, item_id: principalId }]);
+
+    denyAdmin();
+    expect((await narrow()).statusCode).toBe(403);
+  } finally {
+    await close();
+  }
+});

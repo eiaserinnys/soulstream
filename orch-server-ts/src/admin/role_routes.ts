@@ -56,11 +56,20 @@ const role = named.extend({
   ),
 });
 const group = named.extend({ memberIds: z.array(uuid), roleIds: z.array(uuid).optional() });
-const assignment = z.object({
-  principalKind: z.enum(["user", "group", "agent_profile"]),
-  principalId: uuid,
-  roleIds: z.array(uuid),
-});
+const assignment = z.union([
+  z.object({
+    principalKind: z.enum(["user", "group", "agent_profile"]),
+    principalId: uuid,
+    roleIds: z.array(uuid),
+    removeBuiltInAdmin: z.never().optional(),
+  }),
+  z.object({
+    principalKind: z.literal("agent_profile"),
+    principalId: uuid,
+    removeBuiltInAdmin: z.literal(true),
+    roleIds: z.never().optional(),
+  }),
+]);
 export const roleRequirements = {
   "GET /api/admin/contradictions": true,
   "GET /api/admin/contradictions/audit/:id": true,
@@ -94,8 +103,10 @@ export async function roleCatalog(sql: LivePostgresSql) {
     await sql`SELECT principal_kind AS "principalKind", principal_id AS "principalId",role_id AS "roleId"
     FROM role_assignments JOIN roles ON roles.id=role_id WHERE system_key IS DISTINCT FROM 'admin'
       AND principal_kind IN ('user', 'group', 'agent_profile')`;
-  const agents = await sql`SELECT agent_id AS "agentId", principal_id AS id, name, category_id AS "categoryId"
-    FROM agent_profiles ORDER BY name`;
+  const agents = await sql`SELECT p.agent_id AS "agentId", p.principal_id AS id, p.name, p.category_id AS "categoryId",
+    EXISTS (SELECT 1 FROM role_assignments a JOIN roles r ON r.id=a.role_id
+      WHERE a.principal_kind='agent_profile' AND a.principal_id=p.principal_id AND r.system_key='admin') AS "builtInAdmin"
+    FROM agent_profiles p ORDER BY p.name`;
   const categories = await sql`SELECT id,name,parent_id AS "parentId" FROM categories WHERE kind='agent_profile' ORDER BY name`;
   return { roles, groups, assignments, agents, categories };
 }
@@ -339,6 +350,16 @@ export function registerRoleRoutes(
         ? await tx`SELECT principal_id FROM agent_profiles WHERE principal_id=${b.principalId} FOR UPDATE`
         : await tx`SELECT id FROM groups WHERE id=${b.principalId} FOR UPDATE`;
     if (!principal) throw new RangeError("Unknown role member");
+    if (b.removeBuiltInAdmin) {
+      const removed = await tx`DELETE FROM role_assignments a USING roles r
+        WHERE a.role_id=r.id AND r.system_key='admin' AND a.principal_kind='agent_profile'
+          AND a.principal_id=${b.principalId} RETURNING a.role_id`;
+      if (removed.length) {
+        await recordChange(tx, { action: "role.assign", channel: "web", userId,
+          itemKind: b.principalKind, itemId: b.principalId, reason: "Removed built-in Admin role" });
+      }
+      return { success: true };
+    }
     await replaceAssignments(tx, b.principalKind, b.principalId, b.roleIds);
     if (b.principalKind === "agent_profile") await checkAgentRoleCap(tx, b.principalId, b.roleIds);
     await recordChange(tx, { action: "role.assign", channel: "web", userId, itemKind: b.principalKind, itemId: b.principalId });

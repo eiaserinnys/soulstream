@@ -64,20 +64,48 @@ def exercise(browser, base, output, width):
     page.close()
 
 
-def exercise_roles(browser, base, output):
-    width = 1440
+def exercise_roles(browser, base, output, width):
     page = browser.new_page(viewport={"width": width, "height": 880}, service_workers="block")
+    page.set_default_timeout(10000)
     ctx = {"base_url": base, "out": output, "width": width, "theme": "light"}
     data = {
         "users": [], "groups": [], "assignments": [], "folders": [{"id": "a", "name": "프로젝트"}],
         "roles": [{"id": "role", "name": "운영", "entries": []}],
-        "agents": [{"id": "agent-principal", "agentId": "agent-q", "name": "검수 프로필", "categoryId": "internal"}],
+        "agents": [{"id": "agent-principal", "agentId": "agent-q", "name": "검수 프로필",
+                    "categoryId": "internal", "builtInAdmin": True}],
         "categories": [{"id": "internal", "name": "내부 에이전트", "parentId": None}],
     }
-    dialog = open_agents(page, ctx, query="&profileCategoriesVisual", nav="사용자",
-                         extra_routes=[("**/api/admin/users", lambda route: route.fulfill(json=data))])
+    writes = []
+
+    def narrow(route):
+        writes.append(route.request.post_data_json)
+        if len(writes) == 1:
+            route.fulfill(status=503, json={"detail": "Unavailable"})
+        else:
+            data["agents"][0]["builtInAdmin"] = False
+            route.fulfill(json={"success": True})
+
+    dialog = open_agents(page, ctx, query="&profileCategoriesVisual", nav="사용자", extra_routes=[
+        ("**/api/admin/users", lambda route: route.fulfill(json=data)),
+        ("**/api/admin/role-assignments", narrow),
+    ])
+    admin_picker = dialog.get_by_role("combobox", name="내장 관리자 권한이 있는 에이전트")
+    admin_picker.scroll_into_view_if_needed()
+    admin_picker.press("Enter")
+    page.get_by_role("option", name="검수 프로필", exact=True).click()
+    remove = dialog.get_by_role("button", name="내장 관리자 권한 제거")
+    remove.scroll_into_view_if_needed()
+    shot(page, ctx, "agent-narrowing")
+    assert writes == []
+    remove.click()
+    expect(dialog.get_by_role("alert")).to_have_text("변경 사항을 저장하지 못했습니다")
+    remove.click()
+    expect(admin_picker).to_have_count(0)
+    expect(dialog.get_by_role("heading", name="역할 및 그룹")).to_be_focused()
+    assert writes == [{"principalKind": "agent_profile", "principalId": "agent-principal", "removeBuiltInAdmin": True}] * 2
     picker = dialog.get_by_role("combobox", name="모든 에이전트 프로필", exact=True)
     expect(picker).to_be_visible()
+    picker.scroll_into_view_if_needed()
     picker.press("Enter")
     expect(page.get_by_role("option", name="보기", exact=True)).to_be_visible()
     expect(page.get_by_role("option", name="거부", exact=True)).to_have_count(0)
@@ -103,7 +131,7 @@ def main():
             browser = playwright.chromium.launch()
             for width in (1440, 360):
                 exercise(browser, base, output, width)
-            exercise_roles(browser, base, output)
+                exercise_roles(browser, base, output, width)
     finally:
         process.terminate()
         process.wait(timeout=20)
@@ -111,7 +139,8 @@ def main():
         "At 1440px and 360px, recovered from a category load error, opened the picker by keyboard, "
         "verified Escape returns focus and Tab moves to the category editor, saved a profile's category, "
         "and checked that resizing preserved text and the panel fit its width.\n"
-        "In Roles, checked that the profile root omits Deny, the category offers Deny, and Escape restores focus.\n",
+        "In Roles at both widths, selection leaves access alone, the explicit action retries after a failed save, "
+        "focus returns to Roles and Groups, the profile root omits Deny, the category offers Deny, and Escape restores focus.\n",
         encoding="utf-8",
     )
 
