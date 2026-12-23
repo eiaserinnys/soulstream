@@ -148,6 +148,7 @@ export class InMemoryNodeRegistry {
       nodeId: registration.node_id,
       connectionId: this.nextConnectionId(registration.node_id),
       host: typeof registration.host === "string" ? registration.host : "",
+      osPlatform: typeof registration.os_platform === "string" ? registration.os_platform : undefined,
       port: typeof registration.port === "number" ? registration.port : 0,
       agents: Array.isArray(registration.agents) ? registration.agents : [],
       ...(Array.isArray(registration.model_presets)
@@ -228,6 +229,7 @@ export class InMemoryNodeRegistry {
 
     const nowMs = this.nowMs();
     node.lastSeenAtMs = nowMs;
+    if (typeof registration.os_platform === "string") node.osPlatform = registration.os_platform;
     if ("host" in registration) {
       node.host = typeof registration.host === "string" ? registration.host : "";
     }

@@ -1,4 +1,25 @@
 {
+  "setup": {
+    "title": "Set up AI backends",
+    "ready": "Continue or connect another account.",
+    "windows": "Connect on a Linux computer instead.",
+    "intro": "Connect at least one account to start a session.",
+    "connected": "Connected",
+    "not_connected": "Not connected",
+    "terms_required": "Terms required",
+    "not_available": "Not available",
+    "unsupported": "Unsupported",
+    "unknown": "Unknown",
+    "linux": "One account per Linux computer",
+    "admin": "Only admins can run sessions here",
+    "anyone": "Available to anyone with permission",
+    "enable": "Enable & connect",
+    "add": "Add account",
+    "count": "{{total}} accounts · {{email}} and {{more}} more",
+    "skip": "Skip for now",
+    "next": "Continue",
+    "loading": "Checking AI backends…"
+  },
   "common": {
     "reconnect": "Reconnect",
     "connect": "Connect",

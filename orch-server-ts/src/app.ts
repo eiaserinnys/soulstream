@@ -1,3 +1,4 @@
+import { registerBackendSetupRoutes, type BackendSetupRoutes } from "./admin/backend_setup_routes.js";
 import { registerAuditRoutes, type AuditRouteOptions } from "./audit/audit_routes.js";
 import { registerAuditIngestRoutes } from "./audit/audit_ingest_routes.js";
 import { registerAdminSurfaces } from "./admin/admin_access.js";
@@ -258,6 +259,7 @@ export type CreateAppOptions = {
   persistentDefaultsRoutes?: PersistentDefaultsRoutes;
   modelCatalogRoutes?: ModelCatalogRoutes;
   antigravityBackendRoutes?: AntigravityBackendRoutes;
+  backendSetupRoutes?: BackendSetupRoutes;
   sessionIsolationRoutes?: SessionIsolationRoutes;
   defaultExecutionNodeRoutes?: DefaultExecutionNodeRoutes;
   installationSettingsRoutes?: InstallationSettingsRoutes;
@@ -549,6 +551,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   if (options.persistentDefaultsRoutes) registerPersistentDefaultsRoutes(app, options.persistentDefaultsRoutes);
   if (options.modelCatalogRoutes) registerModelCatalogRoutes(app, options.modelCatalogRoutes);
   if (options.antigravityBackendRoutes) registerAntigravityBackendRoutes(app, options.antigravityBackendRoutes);
+  if (options.backendSetupRoutes) registerBackendSetupRoutes(app, options.backendSetupRoutes);
   if (options.sessionIsolationRoutes) registerSessionIsolationRoutes(app, options.sessionIsolationRoutes);
   if (options.defaultExecutionNodeRoutes) registerDefaultExecutionNodeRoutes(app, options.defaultExecutionNodeRoutes);
   if (options.installationSettingsRoutes) registerInstallationSettingsRoutes(app, options.installationSettingsRoutes);

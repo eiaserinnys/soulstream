@@ -18,6 +18,7 @@ type Props = {
   request: typeof fetch;
   account: ClaudeAccount | null;
   isAdditionalAccount: boolean;
+  retryLabel?: string;
   initialFlow: ClaudeAuthLoginFlow;
   onClose: () => void;
   onComplete: () => Promise<void>;
@@ -46,6 +47,7 @@ export function ClaudeAuthLoginSheet({
   request,
   account,
   isAdditionalAccount,
+  retryLabel,
   initialFlow,
   onClose,
   onComplete,
@@ -237,7 +239,7 @@ export function ClaudeAuthLoginSheet({
     </div> : null}
     {flow.state === "failed" ? <div className="c724-login-actions">
       <Button variant="outline" size="sm" disabled={submitting} onClick={() => void restart()}>
-        <RotateCcw className="size-4" aria-hidden="true" />{" "}{t("accounts.login.newLink")}
+        <RotateCcw className="size-4" aria-hidden="true" />{" "}{retryLabel ?? t("accounts.login.newLink")}
       </Button>
       {flow.auth_url ? <Button variant="outline" size="sm" render={<a href={flow.auth_url} target="_blank" rel="noopener noreferrer" />}>
         <ExternalLink className="size-4" aria-hidden="true" />{" "}{t("accounts.login.openVerification")}

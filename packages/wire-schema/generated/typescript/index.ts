@@ -134,6 +134,7 @@ export type SessionLifecycleStatus = "initializing" | "running" | "completed" | 
  */
 export interface NodeRegister {
   type: "node_register";
+  os_platform?: string;
   node_id: string;
   host?: string;
   port?: number;

@@ -4,6 +4,7 @@
  * Orchestrator dashboard entry point.
  */
 
+import { BackendSetupGate } from "./v3/BackendSetupScreen";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { redirectRetiredDashboardPathname } from "./dashboard-routes";
 import { usePersistentSessionStartup } from './v3/use-persistent-session-startup';
@@ -37,7 +38,7 @@ export function App() {
   const { t } = useTranslation();
   const [pathname, setPathname] = useState(() => window.location.pathname);
   const [linkResult, setLinkResult] = useState(() => new URLSearchParams(window.location.search).get("account_link"));
-  const startupToast = usePersistentSessionStartup(pathname);
+  const startup = usePersistentSessionStartup(pathname);
 
   useEffect(() => {
     const handlePopState = () => setPathname(window.location.pathname);
@@ -67,21 +68,36 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [linkResult]);
 
+  // All three startup surfaces can create the first session from an empty dock.
+  const constellation = pathname === "/constellation" || pathname === "/constellation/";
+  const persistent = /^\/persistent(?:\/[^/]+)?\/?$/.test(pathname);
+  const setupAdmin = (constellation || pathname === "/" || persistent) && startup?.setupAdmin;
+  const screen = (
+    persistent
+      ? <PersistentSessionScreen sessionId={pathname.split('/')[2] ? decodeURIComponent(pathname.split('/')[2]!) : undefined}/>
+      : pathname === "/oauth/consent" ? <OAuthConsentPage />
+      : pathname === "/dialogues/ios" || pathname === "/dialogues/ios/"
+      ? <IosComponentsReviewPage section="dialogues" />
+      : pathname === "/components/ios" || pathname === "/components/ios/"
+      ? <IosComponentsReviewPage />
+      : constellation
+      ? <ConstellationIndexPage />
+      : pathname === "/components/constellation" || pathname === "/components/constellation/"
+      ? <ConstellationReviewPage />
+      : pathname === "/dialogues" || pathname === "/dialogues/" ? <DialoguesReviewPage />
+      : pathname === "/components" ? <ComponentsReviewLayout /> : <V3DashboardLayout />
+  );
+  const message = linkResult
+    ? t(linkResult === "success" ? "auth.account.linked" : linkResult === "in_use" ? "auth.account.identityInUse" : "auth.account.linkFailed")
+    : startup?.toast ?? null;
   return (
-    <DashboardInternalLinks><V3Toast message={linkResult ? t(linkResult === "success" ? "auth.account.linked" : linkResult === "in_use" ? "auth.account.identityInUse" : "auth.account.linkFailed") : startupToast}/><Suspense fallback={null}>
-      {/^\/persistent(?:\/[^/]+)?\/?$/.test(pathname)
-        ? <PersistentSessionScreen sessionId={pathname.split('/')[2] ? decodeURIComponent(pathname.split('/')[2]!) : undefined}/>
-        : pathname === "/oauth/consent" ? <OAuthConsentPage />
-        : pathname === "/dialogues/ios" || pathname === "/dialogues/ios/"
-        ? <IosComponentsReviewPage section="dialogues" />
-        : pathname === "/components/ios" || pathname === "/components/ios/"
-        ? <IosComponentsReviewPage />
-        : pathname === "/constellation" || pathname === "/constellation/"
-        ? <ConstellationIndexPage />
-        : pathname === "/components/constellation" || pathname === "/components/constellation/"
-        ? <ConstellationReviewPage />
-        : pathname === "/dialogues" || pathname === "/dialogues/" ? <DialoguesReviewPage />
-        : pathname === "/components" ? <ComponentsReviewLayout /> : <V3DashboardLayout />}
-    </Suspense></DashboardInternalLinks>
+    <DashboardInternalLinks>
+      <V3Toast message={message} />
+      <Suspense fallback={null}>
+        {setupAdmin
+          ? <BackendSetupGate key={setupAdmin} pendingDashboard={constellation ? screen : <V3DashboardLayout />}>{screen}</BackendSetupGate>
+          : screen}
+      </Suspense>
+    </DashboardInternalLinks>
   );
 }

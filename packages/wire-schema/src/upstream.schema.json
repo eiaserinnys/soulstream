@@ -699,6 +699,7 @@
       "additionalProperties": true,
       "properties": {
         "type": { "const": "node_register" },
+        "os_platform": { "type": "string" },
         "node_id": { "type": "string" },
         "host": { "type": "string" },
         "port": { "type": "integer" },

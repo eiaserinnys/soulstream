@@ -17,6 +17,7 @@ export type NodeRegistrationPayload = {
   type: "node_register";
   node_id: string;
   host?: string;
+  os_platform?: string;
   port?: number;
   agents?: unknown[];
   model_presets?: unknown[];
@@ -67,6 +68,7 @@ export type NodeConnectionSnapshot = {
   nodeId: string;
   connectionId: string;
   host: string;
+  osPlatform?: string;
   port: number;
   agents: unknown[];
   modelPresets?: unknown[];
@@ -256,6 +258,7 @@ export type MutableNodeConnection = {
   nodeId: string;
   connectionId: string;
   host: string;
+  osPlatform?: string;
   port: number;
   agents: unknown[];
   modelPresets?: unknown[];

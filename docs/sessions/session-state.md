@@ -871,6 +871,7 @@ state "한도 재개 예약" as sessionReservation {
 | :-- | --: | --: | --: | :-- |
 | src/admin/access_explain_routes.ts | 0 | 0 | 1 | 권한 설명의 선택 목록에 실행 중인 세션을 조회한다. |
 | src/admin/agent_owner_access_change.ts | 0 | 0 | 1 | 소유자 권한이 바뀔 때 중단할 활성 세션을 조회한다. |
+| src/admin/backend_setup_routes.ts | 1 | 0 | 0 | 첫 설정에서 백엔드 사용량 조회 오류와 첫 응답 대기를 구분한다. |
 | src/archive/archive_run.ts | 0 | 0 | 1 | archive_runs 실행 기록 상태이며 세션 상태가 아니다 |
 | src/archive/run_schedule.ts | 2 | 0 | 0 | 보관 스케줄 판정이 archive_runs 행의 interrupted 상태를 본다. 세션 상태가 아니다. |
 | src/archive/run_service.ts | 1 | 0 | 1 | 보관 실행 서비스가 archive_runs 최신 행의 running, interrupted 상태를 읽는다. 세션 상태가 아니다. |
@@ -960,7 +961,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/usage/session_statistics_usage_candidates.ts | 2 | 0 | 0 | 공급자 오류·사용 상태. |
 | src/usage/usage_summary_service.ts | 5 | 0 | 0 | 공급자 오류·사용 상태. |
 
-파일 90개, 비교 94줄, 목록 27줄, SQL 64줄이다.
+파일 91개, 비교 95줄, 목록 27줄, SQL 64줄이다.
 
 ## 다시 만들기
 

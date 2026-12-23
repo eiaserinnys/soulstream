@@ -1,8 +1,10 @@
 import { Trans, useTranslation } from "react-i18next";
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Button, FrameLoading, FrameNotice } from '@seosoyoung/soul-ui';
 import { navigateDashboard } from '../dashboard-navigation';
 import type { PersistentCreateDefaults, PersistentSessionsApi } from '../lib/persistent-sessions';
+
+export const BackendSetupPending = createContext<{ openSetup?: () => void } | null>(null);
 
 type Bootstrap = { phase: 'idle' } | { phase: 'creating' } | { phase: 'failed'; message: string; retrying: boolean };
 
@@ -22,7 +24,8 @@ export function PersistentSessionEmptyState({ api, defaults, isAdmin, onOpenCodi
   const { t } = useTranslation();
   const bootstrapEnabled = defaults.bootstrap_enabled === true;
   const reason = defaults.unavailable_reason;
-  const canBootstrap = bootstrapEnabled && !reason;
+  const setupPending = useContext(BackendSetupPending);
+  const canBootstrap = bootstrapEnabled && !reason && !setupPending;
   const [state, setState] = useState<Bootstrap>({ phase: 'idle' });
   const started = useRef(false);
   const alive = useRef(true);
@@ -46,6 +49,12 @@ export function PersistentSessionEmptyState({ api, defaults, isAdmin, onOpenCodi
     void run();
   }, [canBootstrap, run]);
 
+  if (setupPending?.openSetup) return <FrameNotice>
+    <div className="persistent-empty-state">
+      <p role="alert">{t("accounts.providers.loadError")}</p>
+      <Button onClick={setupPending.openSetup}>{t("accounts.setup.title")}</Button>
+    </div>
+  </FrameNotice>;
   if (canBootstrap) {
     if (state.phase === 'failed') return <FrameNotice data-testid="persistent-empty-bootstrap-failed">
       <div className="persistent-empty-state">

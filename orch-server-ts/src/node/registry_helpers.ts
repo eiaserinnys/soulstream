@@ -62,6 +62,7 @@ export function snapshotNode(
     nodeId: node.nodeId,
     connectionId: node.connectionId,
     host: node.host,
+    osPlatform: node.osPlatform,
     port: node.port,
     agents: [...agents],
     ...(modelPresets ? { modelPresets: [...modelPresets] } : {}),
