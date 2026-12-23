@@ -57,6 +57,20 @@ function indexOfPair(args: readonly string[], first: string, second: string): nu
   return -1;
 }
 
+function indexOfTriple(
+  args: readonly string[],
+  first: string,
+  second: string,
+  third: string,
+): number {
+  for (let index = 0; index < args.length - 2; index += 1) {
+    if (args[index] === first && args[index + 1] === second && args[index + 2] === third) {
+      return index;
+    }
+  }
+  return -1;
+}
+
 describe("wrapSessionCommand", () => {
   it("returns the original command and args untouched when isolation is off", () => {
     const result = wrapSessionCommand(original, isolationSpec({ enabled: false }));
@@ -294,5 +308,35 @@ describe("wrapSessionCommand", () => {
     const explicit = buildBwrapCommand("/opt/bwrap", isolationSpec(), original);
     expect(explicit.command).toBe("/opt/bwrap");
     expect(explicit.args).toEqual(inline.args);
+  });
+
+  it("binds an absolute executable outside SYSTEM_PATHS once when systemFilesOnly is on", () => {
+    const plan = isolationSpec({ systemFilesOnly: true });
+    const command: SessionCommand = { command: "/opt/test-tools/claude", args: ["--print"] };
+    const result = buildBwrapCommand("/usr/bin/bwrap", plan, command);
+    expect(indexOfTriple(
+      result.args,
+      "--ro-bind",
+      "/opt/test-tools/claude",
+      "/opt/test-tools/claude",
+    )).toBeGreaterThan(-1);
+    expect(result.args.slice(result.args.indexOf("--") + 1)).toEqual([
+      "/opt/test-tools/claude",
+      "--print",
+    ]);
+  });
+
+  it("does not add a duplicate ro-bind for an executable under SYSTEM_PATHS when systemFilesOnly is on", () => {
+    const plan = isolationSpec({ systemFilesOnly: true });
+    const command: SessionCommand = { command: "/usr/bin/claude", args: ["--print"] };
+    const result = buildBwrapCommand("/usr/bin/bwrap", plan, command);
+    expect(indexOfTriple(result.args, "--ro-bind", "/usr/bin/claude", "/usr/bin/claude")).toBe(-1);
+    expect(indexOfTriple(result.args, "--bind", "/usr/bin/claude", "/usr/bin/claude")).toBe(-1);
+    expect(result.args.filter((argument) => argument === "/usr/bin/claude")).toHaveLength(1);
+    expect(indexOfTriple(result.args, "--ro-bind-try", "/usr", "/usr")).toBeGreaterThan(-1);
+    expect(result.args.slice(result.args.indexOf("--") + 1)).toEqual([
+      "/usr/bin/claude",
+      "--print",
+    ]);
   });
 });

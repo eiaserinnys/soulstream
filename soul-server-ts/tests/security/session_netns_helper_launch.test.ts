@@ -188,6 +188,35 @@ describe("launchIsolatedSession startup sequence", () => {
     await expect(result.ready).resolves.toBeUndefined();
   });
 
+  it("binds and executes a symlinked CLI by its resolved real path when systemFilesOnly is on", () => {
+    const resolved = "/opt/test-tools/claude-real";
+    const input = launchInput({
+      plan: isolationSpec({ systemFilesOnly: true }),
+      original: { command: "/usr/bin/claude", args: ["--print", "hello"] },
+    });
+    const dependencies = testDependencies({
+      resolveRealPath: (path) => path === "/usr/bin/claude" ? resolved : undefined,
+    });
+    const fake = createFakePorts();
+
+    launchIsolatedSession(input, fake.ports, dependencies);
+    const argv = readControlPayload(fake.helper).launch.argv;
+
+    const hasTriple = (first: string, second: string, third: string): boolean => {
+      for (let index = 0; index < argv.length - 2; index += 1) {
+        if (argv[index] === first && argv[index + 1] === second && argv[index + 2] === third) {
+          return true;
+        }
+      }
+      return false;
+    };
+    expect(hasTriple("--ro-bind", resolved, resolved)).toBe(true);
+    expect(argv).not.toContain("/usr/bin/claude");
+    const separator = argv.indexOf("--");
+    expect(separator).toBeGreaterThan(-1);
+    expect(argv.slice(separator + 1)).toEqual([resolved, "--print", "hello"]);
+  });
+
   it("keeps `ready` pending until the injected readiness port settles", async () => {
     const fake = createFakePorts();
     const result = launchIsolatedSession(launchInput(), fake.ports, testDependencies());

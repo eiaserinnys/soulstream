@@ -127,12 +127,14 @@ export function hydrateEvictedTaskFromSessionRow(
   if (executionRegistration === null) return null;
 
   const claudeBackendRollover = extractClaudeBackendRolloverState(metadata);
+  const restorePendingRollover = claudeBackendRollover.phase === "pending"
+    && claudeBackendRollover.reason !== "transcript_missing";
   const generationState = resolveGenerationState(
     extractPersistentGeneration(metadata),
     row.claude_session_id,
     { modelPreset: row.model_preset, reasoningEffort: storedReasoningEffort.effort },
   );
-  const rolloverCycleFrom = claudeBackendRollover.phase === "pending"
+  const rolloverCycleFrom = restorePendingRollover
     ? claudeBackendRollover.previousSessionId
     : undefined;
   return {
@@ -165,8 +167,10 @@ export function hydrateEvictedTaskFromSessionRow(
     agentsSessionItems,
     claudePermissionMode,
     ...(claudeContextUsage === undefined ? {} : { claudeContextUsage }),
-    claudeBackendRolloverAttempts: claudeBackendRollover.attempts,
-    ...(claudeBackendRollover.phase === "pending"
+    claudeBackendRolloverAttempts: restorePendingRollover
+      ? claudeBackendRollover.attempts
+      : 0,
+    ...(restorePendingRollover
       ? { claudeBackendRolloverReason: claudeBackendRollover.reason }
       : {}),
     ...(rolloverCycleFrom === undefined

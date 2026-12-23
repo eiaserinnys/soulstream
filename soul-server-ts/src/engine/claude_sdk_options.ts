@@ -29,10 +29,14 @@ export interface ClaudeIsolationWiring {
   options(abortController: AbortController): {
     isolation?: RunnerIsolationChildConfig;
     onIsolationFailure?: (error: Error) => void;
+    onIsolationReady?: (ready: Promise<void>) => void;
   };
   /** 준비 실패로 중단된 턴의 오류. 없으면 undefined. */
   failure(): Error | undefined;
+  waitForFailure(): Promise<Error | undefined>;
 }
+
+const ISOLATION_READY_WAIT_TIMEOUT_MS = 2_000;
 
 /**
  * 격리 준비 실패를 턴 오류로 고정하고 실행을 즉시 중단한다. 중단된 턴이
@@ -42,6 +46,7 @@ export function claudeIsolationWiring(
   isolation: RunnerIsolationChildConfig | undefined,
 ): ClaudeIsolationWiring {
   let failure: Error | undefined;
+  let readySettled: Promise<void> | undefined;
   return {
     options: (abortController) => isolation
       ? {
@@ -50,10 +55,34 @@ export function claudeIsolationWiring(
             failure = error;
             abortController.abort();
           },
+          onIsolationReady: (ready: Promise<void>) => {
+            readySettled = ready.then(() => undefined, () => undefined);
+          },
         }
       : {},
     failure: () => failure,
+    waitForFailure: async () => {
+      if (failure !== undefined) return failure;
+      if (readySettled === undefined) return undefined;
+      await waitForSettle(readySettled);
+      return failure;
+    },
   };
+}
+
+async function waitForSettle(promise: Promise<void>): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      promise,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ISOLATION_READY_WAIT_TIMEOUT_MS);
+        timer.unref();
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 interface BuildClaudeSdkOptionsParams {
@@ -119,9 +148,10 @@ export function buildClaudeSdkOptions({
             ...(spawnOptions.signal ? { signal: spawnOptions.signal } : {}),
             logger,
           });
-          void launch.ready.catch((error: unknown) => {
+          const readyHandled = launch.ready.catch((error: unknown) => {
             options.onIsolationFailure?.(isolationError(error));
           });
+          options.onIsolationReady?.(readyHandled);
           child = launch.child;
         } else {
           child = spawnClaudeSessionEngine(

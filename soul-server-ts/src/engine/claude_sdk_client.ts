@@ -232,7 +232,10 @@ export class ClaudeSdkClient implements ClaudeClient {
       const hookOutput = createEventQueue<ClaudeClientEvent>();
       const abortController = new AbortController();
       const queryOptions = buildClaudeSdkOptions({
-        options: persistentOptions,
+        options: {
+          ...persistentOptions,
+          ...isolationWiring.options(abortController),
+        },
         abortController,
         output: hookOutput,
         logger: this.logger,
@@ -245,7 +248,6 @@ export class ClaudeSdkClient implements ClaudeClient {
         ...(options.trackChildExit
           ? { onChildProcessClosed: (closed) => this.trackChildExit(closed) }
           : {}),
-        ...isolationWiring.options(abortController),
       });
       // 배포로 노드 내부 MCP 리스너가 닫힌 창에 턴이 시작되면 CLI가 soulstream
       // 서버 없이 그 턴을 끝낸다. Query를 만들기 전에 리스너가 연결을 받을
@@ -326,7 +328,7 @@ export class ClaudeSdkClient implements ClaudeClient {
         yield event;
       }
     } catch (err) {
-      throw isolationWiring.failure()
+      throw (await isolationWiring.waitForFailure())
         ?? this.normalizeExecutionError(err, this.persistentExecutablePath);
     }
   }
