@@ -8,7 +8,7 @@ import {
 import type { EventArchiveContent } from "../db/event_payload_truncation.js";
 import type { SSEEventPayload } from "../engine/protocol.js";
 import type { EventOutboxSessionEffect } from "../upstream/event_outbox.js";
-import { engineEventFrame } from "./frame_protocol.js";
+import { engineEventFrame, type RunnerEventFrame } from "./frame_protocol.js";
 
 export function runnerLivenessIntervalMs(leaseTimeoutMs: number): number {
   if (!Number.isSafeInteger(leaseTimeoutMs) || leaseTimeoutMs <= 0) {
@@ -25,6 +25,31 @@ export function runnerToolLeaseTransition(event: SSEEventPayload):
   const toolUseId = (event as { tool_use_id?: unknown }).tool_use_id;
   if (typeof toolUseId !== "string" || toolUseId.length === 0) return null;
   return { kind: type === "tool_start" ? "start" : "finish", toolUseId };
+}
+
+export function takePreBootstrapErrorFrames<
+  T extends { frames: RunnerEventFrame[]; bytes: number },
+>(buffer: T): RunnerEventFrame[] {
+  const errorFrames: RunnerEventFrame[] = [];
+  const remaining: RunnerEventFrame[] = [];
+  for (const frame of buffer.frames) {
+    if (frame.kind === "engine_event" && frame.payload.type === "error") {
+      errorFrames.push({
+        ...frame,
+        metadata: { ...(frame.metadata ?? {}), unpersistedPreBootstrap: true },
+      });
+    } else {
+      remaining.push(frame);
+    }
+  }
+  if (errorFrames.length > 0) {
+    buffer.frames = remaining;
+    buffer.bytes = remaining.reduce(
+      (total, frame) => total + Buffer.byteLength(JSON.stringify(frame), "utf8"),
+      0,
+    );
+  }
+  return errorFrames;
 }
 
 export interface RunnerEventArchiveInput {

@@ -45,10 +45,25 @@ function NoticeLookupFrame({ frame, frameRef, onDismiss }: { frame: LookupFrame;
 export function useNoticeLookup(focusAfterDismiss: (trigger: HTMLElement | null) => void) {
   const [frame, setFrame] = useState<LookupFrame | null>(null);
   const sequence = useRef(0);
+  const mounted = useRef(true);
+  const delayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const frameParent = useRef<Element | null>(null);
   const focusRef = useRef(focusAfterDismiss);
   useEffect(() => { focusRef.current = focusAfterDismiss; });
+  const clearDelayTimer = useCallback(() => {
+    if (delayTimer.current === null) return;
+    clearTimeout(delayTimer.current);
+    delayTimer.current = null;
+  }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      sequence.current += 1;
+      clearDelayTimer();
+    };
+  }, [clearDelayTimer]);
   const visible = Boolean(frame && (frame.status === "error" || frame.shown));
 
   useLayoutEffect(() => {
@@ -67,10 +82,11 @@ export function useNoticeLookup(focusAfterDismiss: (trigger: HTMLElement | null)
 
   const dismiss = useCallback(() => {
     sequence.current += 1;
+    clearDelayTimer();
     const trigger = frame?.trigger ?? null;
     setFrame(null);
     focusRef.current(trigger);
-  }, [frame]);
+  }, [clearDelayTimer, frame]);
 
   useEffect(() => {
     if (frame?.status !== "error") return;
@@ -85,16 +101,22 @@ export function useNoticeLookup(focusAfterDismiss: (trigger: HTMLElement | null)
   }, [dismiss, frame?.status]);
 
   const track: NoticeLookup = useCallback(async (open, trigger = null) => {
+    if (!mounted.current) return await open().catch(() => false);
     const current = ++sequence.current;
     const retry = () => { void track(open, trigger); };
     setFrame((previous) => ({ status: "loading", shown: Boolean(previous && (previous.status === "error" || previous.shown)), retry, trigger }));
-    window.setTimeout(() => {
+    clearDelayTimer();
+    delayTimer.current = setTimeout(() => {
+      delayTimer.current = null;
       if (current === sequence.current) setFrame((pending) => pending?.status === "loading" ? { ...pending, shown: true } : pending);
     }, FRAME_DELAY_MS);
     const opened = await open().catch(() => false);
-    if (current === sequence.current) setFrame(opened ? null : { status: "error", shown: true, retry, trigger });
+    if (current === sequence.current) {
+      clearDelayTimer();
+      setFrame(opened ? null : { status: "error", shown: true, retry, trigger });
+    }
     return opened;
-  }, []);
+  }, [clearDelayTimer]);
 
   const feedback = frame && visible ? <NoticeLookupFrame frame={frame} frameRef={frameRef} onDismiss={dismiss} /> : null;
   return { feedback, track };

@@ -209,6 +209,7 @@ export const RunnerClaudeBackgroundDeliveryMetadataSchema = z.object({
 }).passthrough();
 
 export const RunnerEngineEventMetadataSchema = z.object({
+  unpersistedPreBootstrap: z.literal(true).optional(),
   claudePostResultDrain: z.literal(true).optional(),
   claudeBackgroundProvenance: z.enum([
     "sdk_membership",

@@ -183,3 +183,26 @@ it("retries the same lookup after a failure and opens the target when it succeed
   expect(text("card")).toBe("card-2");
   expect(text("initial-session")).toBe("owner");
 });
+
+it("clears the 200ms lookup delay timer when unmounted before the target lookup resolves", async () => {
+  cardRequest.mockImplementationOnce(() => new Promise(() => undefined));
+  await view.render(<CardBoardHarness target={owner} folderOpen={false} />);
+  vi.useFakeTimers();
+  try {
+    await act(async () => {
+      (view.container.querySelector('[data-testid="notice"]') as HTMLButtonElement).click();
+    });
+    await act(async () => {
+      for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+    });
+    expect(cardRequest).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    await view.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});

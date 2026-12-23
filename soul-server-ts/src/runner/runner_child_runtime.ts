@@ -17,6 +17,7 @@ import {
   runnerToolLeaseTransition,
   sessionIdEffect,
   setRunnerOomScore,
+  takePreBootstrapErrorFrames,
   type RunnerEventArchive,
 } from "./runner_child_runtime_helpers.js";
 import { archiveRunnerEvent } from "./runner_event_archive.js";
@@ -322,6 +323,7 @@ export class RunnerChildRuntime {
         }
       }
       if (!(await this.outbox.readBootstrap())) {
+        await this.flushPreBootstrapErrorFrames(preBootstrap);
         this.discardPreBootstrapFrames(preBootstrap, "backend_session_id_missing");
         throw new Error(
           `${this.config.backend} execution ended before publishing its backend session ID`,
@@ -335,6 +337,9 @@ export class RunnerChildRuntime {
         code: storageFailure ? "runner_storage_full" : "execution_failed",
         message: error instanceof Error ? error.message : String(error),
       };
+      if (!preparationRejected && !(await this.outbox.readBootstrap())) {
+        await this.flushPreBootstrapErrorFrames(preBootstrap);
+      }
     }
     try {
       if (!preparationRejected) await this.finishLifecycle(command, terminalError);
@@ -453,6 +458,16 @@ export class RunnerChildRuntime {
       backendSessionRotation,
     );
     await this.sendBestEffort(outboxAvailableControlFrame(durable.source_seq));
+  }
+
+  private async flushPreBootstrapErrorFrames(
+    buffer: PreBootstrapFrameBuffer,
+  ): Promise<void> {
+    for (const frame of takePreBootstrapErrorFrames(buffer)) {
+      await this.sendRequired(frame).catch((error) => {
+        this.logger.warn({ err: error }, "Runner pre-bootstrap error frame could not reach host");
+      });
+    }
   }
 
   private async flushPreBootstrapFrames(
