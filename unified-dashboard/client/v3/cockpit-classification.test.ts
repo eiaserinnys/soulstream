@@ -63,7 +63,7 @@ describe("classifyCockpit", () => {
 
     expect(result.incidents.map(card => card.id)).toEqual(["incident-node", "incident-no-report"]);
     expect(result.ask.map(card => card.id)).toEqual(["ask-question", "ask-user-turn"]);
-    expect(result.accept.map(card => card.id)).toEqual(["accept-review", "accept-super-review", "accept-awaiting"]);
+    expect(result.accept.map(card => card.id)).toEqual(["accept-review"]);
     expect(result.blocked.map(card => card.id)).toEqual(["blocked-limit", "blocked-other"]);
 
     const assigned = [...result.incidents, ...result.ask, ...result.accept, ...result.blocked].map(card => card.id);
@@ -145,9 +145,9 @@ describe("classifyFolderCards", () => {
 
     expect(result.incidents.map(card => card.id)).toEqual(["incident-node", "incident-no-report"]);
     expect(result.ask.map(card => card.id)).toEqual(["ask-question", "ask-user-turn"]);
-    expect(result.accept.map(card => card.id)).toEqual(["accept-review", "accept-super-review", "accept-awaiting"]);
+    expect(result.accept.map(card => card.id)).toEqual(["accept-review"]);
     expect(result.blocked.map(card => card.id)).toEqual(["blocked-limit", "blocked-other"]);
-    expect(result.work.map(card => card.id)).toEqual(["work-running", "work-queued", "work-todo", "work-on-hold"]);
+    expect(result.work.map(card => card.id)).toEqual(["accept-super-review", "accept-awaiting", "work-running", "work-queued", "work-todo", "work-on-hold"]);
 
     const grouped = [...result.incidents, ...result.ask, ...result.accept, ...result.blocked, ...result.work].map(card => card.id);
     expect(new Set(grouped).size).toBe(grouped.length);

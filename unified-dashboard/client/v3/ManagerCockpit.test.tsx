@@ -143,18 +143,23 @@ describe("ManagerCockpit", () => {
   });
 
   it("renders mutually exclusive zones and hides empty ones", async () => {
+    const onOpenCard = vi.fn();
     const cards = [
       makeCard({ id: "ask-one", number: 30, title: "질문 대기", status: "blocked", blockedKind: "question" }),
       makeCard({ id: "accept-one", number: 31, title: "검토 결과", status: "review" }),
       makeCard({ id: "accept-two", number: 32, title: "확인 대기", status: "awaiting_verification" }),
+      makeCard({ id: "supervisor-review", number: 34, status: "supervisor_review" }),
       makeCard({ id: "blocked-one", number: 33, title: "한도 대기", status: "blocked", blockedKind: "limit" }),
     ];
-    await render({ cards });
+    await render({ cards, onOpenCard });
 
     const ids = (section: string) => Array.from(view.container.querySelectorAll(`section[data-section="${section}"] [data-card-id]`))
       .map(element => (element as HTMLElement).dataset.cardId);
     expect(ids("ask")).toEqual(["ask-one"]);
-    expect(ids("accept")).toEqual(["accept-one", "accept-two"]);
+    expect(ids("accept")).toEqual(["accept-one"]);
+    const reviewRow = view.container.querySelector<HTMLElement>('[data-card-id="accept-one"]')!;
+    await act(async () => reviewRow.click());
+    expect(onOpenCard).toHaveBeenCalledWith("accept-one");
     expect(ids("blocked")).toEqual(["blocked-one"]);
     expect(view.container.querySelector('[aria-label="지금 개입"]')).toBeNull();
     expect(view.container.textContent).toContain("내 판단이 필요한 일");
@@ -166,6 +171,9 @@ describe("ManagerCockpit", () => {
     expect(view.container.querySelector('section[data-section="ask"]')).toBeNull();
     expect(view.container.querySelector('section[data-section="blocked"]')).toBeNull();
     expect(view.container.querySelector('section[data-section="accept"]')).not.toBeNull();
+
+    await render({ cards: [makeCard({ id: "only-supervisor-review", status: "supervisor_review" })] });
+    expect(view.container.querySelector('section[data-section="accept"]')).toBeNull();
 
     await render({ cards: [] });
     expect(view.container.querySelector('[data-testid="cockpit-empty"]')).not.toBeNull();
