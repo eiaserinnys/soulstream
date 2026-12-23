@@ -161,7 +161,7 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
           ? await options.questionAccess?.(request, request.params.id, request.params.qid) : null;
         const result = await mutateCardRouteBody(options, operation, request.params.id,
           body, () => answer?.access ?? options.accessProvider.resolveAccess(request),
-          () => answer?.email ? { actorKind: "user", actorUserId: answer.email, actorSessionId: null }
+          () => answer?.email ? { actorKind: "user", actorUserId: answer.email, actorSessionId: answer.callerId ?? null }
             : cardActor(request, options, clientMutationId), request.params.qid, itemId,
           uploadCommentAttachment, true, !!answer);
         return reply.code(result.status).send(echoClientMutationId(result.body, clientMutationId));

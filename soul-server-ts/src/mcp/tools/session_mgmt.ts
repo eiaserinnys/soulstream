@@ -1,4 +1,4 @@
-import { registerOrchestratorTools } from "../orchestrator_tools.js";
+import { forwardOrchestratorTool, registerOrchestratorTools } from "../orchestrator_tools.js";
 import { sessionMessageTools, sessionTools, errorResult, errorResultFromError, jsonResult, MESSAGE_RECIPIENT_DENIED } from "@soulstream/mcp-contract";
 /**
  * session_mgmt 도구 — Python `mcp_session_mgmt.py` 정합 (키 호환).
@@ -261,6 +261,10 @@ export function registerSessionMgmtTools(
       const attribution = resolveMcpCallerAttribution(runtime, caller_session_id);
       const principal = getCurrentMcpPrincipal();
       const sender = principal.sessionId ?? getCurrentMcpCallerSessionId() ?? attribution.callerSessionId;
+
+      if (runtime.orch && getCurrentMcpCallerSessionId()) {
+        return forwardOrchestratorTool(runtime, sessionMessageTools.send_message_to_session, { target_session_id, message });
+      }
 
       if (runtime.orch && sender) {
         try {

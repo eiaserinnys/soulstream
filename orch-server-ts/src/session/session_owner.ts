@@ -8,8 +8,9 @@ export type SessionOwner = {
   agentProfileId?: string | null;
   agentOwnerUserId?: string | null;
   invokerChain?: {sessionId: string; userId?: string}[];
+  scopedSteering?: boolean;
 };
-export type SessionOwnerResolver = (sessionId: string) => Promise<SessionOwner | null>;
+export type SessionOwnerResolver = (sessionId: string, deliveryIds?: readonly string[]) => Promise<SessionOwner | null>;
 export function createSessionOwnerResolver(options: {
   findOwnerEmail?: (userId: string) => Promise<string | null>;
   getSession(id: string): Promise<Record<string, unknown> | null>;

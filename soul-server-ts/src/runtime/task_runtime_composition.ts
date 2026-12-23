@@ -200,6 +200,11 @@ export function composeTaskRuntime(
       }
     : undefined;
   taskExecutor = new TaskExecutor({
+    async setSteeringTurn(sessionId, registrationId, turnId, deliveryIds) {
+      const response = await fetchOrchResponse(orchProxyConfig, "POST", "/api/agent-profiles/runtime/steering-turn",
+        { sessionId, registrationId, turnId, deliveryIds }, { timeoutMs: 2000 });
+      if (!response.ok) throw new Error(hostMessages().hostUnavailable);
+    },
     reportIsolationRefusal(sessionId) {
       reportWorkerRefusal(
         { orch: orchProxyConfig, nodeId: env.SOULSTREAM_NODE_ID, logger },
@@ -208,9 +213,11 @@ export function composeTaskRuntime(
         "isolation_policy",
       );
     },
-    async turnAccess(sessionId) {
+    async turnAccess(sessionId, deliveryIds) {
       await persistence.waitForSessionAck(sessionId);
-      const path = `/api/agent-profiles/runtime?turn_session=${encodeURIComponent(sessionId)}`;
+      const query = new URLSearchParams({ turn_session: sessionId });
+      for (const id of new Set(deliveryIds)) query.append("delivery_id", id);
+      const path = `/api/agent-profiles/runtime?${query}`;
       const fetchDecision = () => fetchOrchResponse(orchProxyConfig, "GET", path, undefined, { timeoutMs: 2000 });
       let response = await fetchDecision().catch(() => undefined);
       if (!response || response.status >= 500) {
@@ -218,7 +225,7 @@ export function composeTaskRuntime(
         response = await fetchDecision().catch(() => undefined);
       }
       if (!response?.ok) throw new Error(hostMessages().hostUnavailable);
-      const { nonAdminOwner, profileAllowListed, requiredTier, profiles } = await response.json() as Record<string, unknown>;
+      const { nonAdminOwner, profileAllowListed, requiredTier, scopedSteering, profiles } = await response.json() as Record<string, unknown>;
       // Older orchestrators return the normal catalog for an unknown query parameter.
       if (nonAdminOwner === undefined && profileAllowListed === undefined && Array.isArray(profiles)) {
         return { nonAdminOwner: true, profileAllowListed: false, requiredTier: "restricted" };
@@ -232,6 +239,7 @@ export function composeTaskRuntime(
       return {
         nonAdminOwner,
         profileAllowListed,
+        ...(scopedSteering === true ? { scopedSteering: true } : {}),
         requiredTier: nonAdminOwner ? "restricted" : requiredTier,
       };
     },

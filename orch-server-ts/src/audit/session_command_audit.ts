@@ -10,6 +10,7 @@ import { requestAuditChannel } from "./request_audit_channel.js";
 export function createSessionCommandAudit(
   resolveSql: () => Promise<SqlClient>,
   resolveUser: (request: FastifyRequest) => string | null | Promise<string | null>,
+  resolveAgent?: (request: FastifyRequest) => string | undefined,
 ) {
   return async (
     request: FastifyRequest | ServiceCaller,
@@ -19,6 +20,7 @@ export function createSessionCommandAudit(
     verifiedOwner?: string | null,
   ) => {
     const http = "id" in request ? request : undefined;
+    callerSessionId ??= http ? resolveAgent?.(http) : undefined;
     let actorUserId = http ? await resolveUser(http) : null;
     if (!http && verifiedOwner) {
       const sql = await resolveSql();
@@ -47,6 +49,7 @@ export function createSessionCommandAudit(
       await sql.begin(tx => write(tx as unknown as SqlClient, phase, result, reason, deliveryId));
     }
     return {
+      actor,
       accepted: (tx?: SqlClient, deliveryId?: string) => tx ? write(tx, "accepted", undefined, undefined, deliveryId) : commit("accepted"),
       outcome: async (status: number, options?: { deliveryId?: string; acknowledgmentUnknown?: boolean }) => {
         try {

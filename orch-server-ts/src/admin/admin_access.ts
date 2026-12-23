@@ -37,7 +37,8 @@ function normalizedEmail(value: unknown): string | undefined {
 export function registerAdminSurfaces(app: import("fastify").FastifyInstance, provider: AdminAccessProvider, auth?: ServiceBearerOptions) {
   const surface = /^\/api\/(?:agent-profiles|context-bundles|claude-auth\/central|nodes\/(?:[^/]+\/)?claude-auth|skill-guides|pages|planner|atom)(?:\/|$)/;
   app.addHook("onRequest", async (request, reply) => {
-    if (auth && request.method === "GET" && request.routeOptions.url === "/api/agent-profiles/runtime"
+    if (auth && ((request.method === "GET" && request.routeOptions.url === "/api/agent-profiles/runtime")
+      || (request.method === "POST" && request.routeOptions.url === "/api/agent-profiles/runtime/steering-turn"))
       && isWorkerRequest(request.headers, verifyServiceBearerAuthorization(request.headers.authorization, auth))) return;
     if (surface.test(request.routeOptions.url ?? "") && !await requireAdmin(request, reply, provider)) return reply;
   });

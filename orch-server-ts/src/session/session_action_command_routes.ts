@@ -29,6 +29,7 @@ import {
   type SessionActionCommandDispatchOptions,
 } from "./session_action_command_errors.js";
 import { parseObjectBody, type JsonObject } from "../http/route_validation.js";
+import { recordSteeringDeliveryInvoker } from "./steering_delivery_invoker.js";
 import {
   intervenePayload,
   realtimeCreateCallPayload,
@@ -359,7 +360,10 @@ export async function executeSessionIntervention(
   if ("response" in admitted) return admitted.response;
   await options.moveToPersistentRunNode?.(targetSessionId);
   const audit = await options.commandAudit?.(caller, targetSessionId, "steer", auditSessionId, verifiedOwner);
-  const durable = await admitDurableHumanIntervention(options, admitted.payload, workerRelay, audit?.accepted);
+  const durable = await admitDurableHumanIntervention(options, admitted.payload, workerRelay, audit && (async (tx, id) => {
+    await recordSteeringDeliveryInvoker(tx, id, audit.actor);
+    await audit.accepted(tx, id);
+  }));
   if (durable.conflict) return { status: 409, body: { error: {
     code: "DELIVERY_IDENTITY_CONFLICT", message: `Delivery identity conflict: ${durable.deliveryId}`, deliveryId: durable.deliveryId,
   } } };

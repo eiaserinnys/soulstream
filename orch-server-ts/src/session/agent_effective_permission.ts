@@ -1,11 +1,13 @@
 import { evaluateFolders, levels, readFolderGrants, type Folder, type FolderPolicy, type Grant } from "../board/folder_policy.js";
 import type { DashboardAccess } from "../runtime/live_dashboard_access_provider.js";
 import { canUseProfile, readProfileUsePolicy, readProfileUseResources } from "./profile_use_policy.js";
+import type { SqlClient } from "../control_plane/control_plane_types.js";
+import { readActiveSteeringInvokers } from "./steering_delivery_invoker.js";
 
 type Query = Parameters<typeof readFolderGrants>[0];
 type FolderDecision = ReturnType<FolderPolicy["explain"]>;
 type Term = {
-  kind: "owner" | "profile" | "card" | "timer" | "starter" | "parent";
+  kind: "owner" | "profile" | "card" | "timer" | "starter" | "parent" | "steering";
   principalId: string | null;
   admin: boolean;
   sessionId?: string;
@@ -120,21 +122,25 @@ export interface AgentLaunchProjection {
   cardId: string | null;
 }
 
+// Supplied by the authenticated delivery boundary, never by message text or caller_info.
+export type SteeringInvoker =
+  | { kind: "user"; userId: string }
+  | { kind: "session"; sessionId: string };
+
 export async function resolveAgentEffectivePermission(
   sql: Query,
   sessionId: string,
   launch?: AgentLaunchProjection,
+  steeringInvokers: readonly SteeringInvoker[] = [],
 ) {
   const folders = await sql<Folder[]>`SELECT id, parent_folder_id FROM folders`;
-  const visited = new Set<string>();
   const invokerChain: {sessionId: string; userId?: string}[] = [];
   let agentProfileId: string | null = null;
   let agentOwnerUserId: string | null = null;
   let ownerEmail: string | null = null;
 
-  async function collect(id: string): Promise<Term[]> {
-    if (visited.has(id)) return [{ kind: "parent", principalId: id, admin: false, sessionId: id }];
-    visited.add(id);
+  async function collect(id: string, ancestors: ReadonlySet<string> = new Set()): Promise<Term[]> {
+    if (ancestors.has(id)) return [{ kind: "parent", principalId: id, admin: false, sessionId: id }];
     // An agent-issued resume has no new human invoker. Keep the original
     // run or queue identity and the session's stored caller chain.
     const input = id === sessionId ? launch : undefined;
@@ -220,10 +226,24 @@ export async function resolveAgentEffectivePermission(
     invokerChain.push({sessionId: id, ...(invoker?.policy && invoker.principalId ? {userId: invoker.principalId} : {})});
     if (invoker) terms.push(invoker);
     const sessionTerms = terms.map(term => ({ ...term, sessionId: id }));
-    return parentId ? [...sessionTerms, ...await collect(parentId)] : sessionTerms;
+    return parentId ? [...sessionTerms, ...await collect(parentId, new Set([...ancestors, id]))] : sessionTerms;
   }
 
   const terms = await collect(sessionId);
+  const originalInvoker = invokerChain.find(entry => entry.userId)?.userId ?? "";
+  const invokers = [
+    ...await readActiveSteeringInvokers(sql as unknown as SqlClient, sessionId),
+    ...steeringInvokers,
+  ];
+  for (const invoker of invokers) {
+    if (invoker.kind === "user") {
+      const term = await userTerm(sql, folders, "steering", invoker.userId);
+      terms.push({ ...term, sessionId });
+      invokerChain.push({ sessionId, userId: term.principalId ?? invoker.userId });
+    } else if (invoker.sessionId !== sessionId) {
+      terms.push(...await collect(invoker.sessionId));
+    }
+  }
   const admin = terms.every(term => term.admin);
   const decisions = new Map([null, ...folders.map(folder => folder.id)].map(id => {
     return [id, explainTerms(terms, id)] as const;
@@ -236,7 +256,7 @@ export async function resolveAgentEffectivePermission(
     restricted: !admin,
     allowedFolderIds: admin ? [] : visible,
     policy: {
-      userId: invokerChain.find(entry => entry.userId)?.userId ?? "",
+      userId: originalInvoker,
       visible,
       explain,
       allows: (id, action) => levels.indexOf(explain(id).level) >= levels.indexOf(action),

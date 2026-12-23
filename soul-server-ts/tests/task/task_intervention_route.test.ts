@@ -212,6 +212,26 @@ describe("TaskInterventionRoute.addIntervention", () => {
     },
   );
 
+  it("queues cross-owner steering without sending it to the live full runner", async () => {
+    const task = makeTask({
+      status: "running",
+      runner: { ...activeRunner(), engine: { backendId: "claude" } as NonNullable<Task["runner"]>["engine"] },
+    });
+    const { route, runningInterventionTransition } = makeSubject([task]);
+    await expect(route.addIntervention({
+      agentSessionId: task.agentSessionId,
+      requiredExecutionTier: "restricted",
+      steeringNextTurn: true,
+      deliveryId: "steering-delivery",
+      text: "continue",
+      user: "editor",
+    }, vi.fn())).resolves.toMatchObject({ queued: true, consumeWhen: "next_turn" });
+    expect(runningInterventionTransition.deliver).not.toHaveBeenCalled();
+    expect(runningInterventionTransition.queueOnly).toHaveBeenCalledWith(
+      task, expect.objectContaining({ deliveryId: "steering-delivery" }),
+    );
+  });
+
   it("delivers coordinator requests into the active turn", async () => {
     const task = makeTask({ status: "running", persistent: true });
     const { route, runningInterventionTransition } = makeSubject([task]);

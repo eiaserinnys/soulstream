@@ -28,6 +28,7 @@ import { hasPromptInput } from "./session_command_family.js";
 
 interface InterveneCmd extends CommandLike, DeliveryMetadataWireFields {
   required_execution_tier?: "full" | "restricted";
+  steering_next_turn?: boolean;
   type: "intervene";
   agentSessionId?: string;
   text: string;
@@ -88,6 +89,7 @@ async function handleIntervene(
     result = await deps.taskRuntimeCommands.intervene({
       agentSessionId: sessionId,
       requiredExecutionTier: cmd.required_execution_tier,
+      ...(cmd.steering_next_turn === true ? { steeringNextTurn: true } : {}),
       text: cmd.text,
       user: cmd.user,
       callerInfo: cmd.caller_info,

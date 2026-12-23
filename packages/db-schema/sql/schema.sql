@@ -432,6 +432,22 @@ CREATE INDEX IF NOT EXISTS idx_session_deliveries_runtime_followup_latest
 -- delivery row. A caller can consume an inline child result before the
 -- notifier creates session_deliveries, and target session deletion must not
 -- erase that exactly-once fact.
+CREATE TABLE IF NOT EXISTS steering_delivery_invokers (
+    delivery_id TEXT NOT NULL REFERENCES session_deliveries(delivery_id) ON DELETE CASCADE,
+    ordinal INTEGER NOT NULL DEFAULT 0,
+    user_id UUID,
+    sender_session_id TEXT,
+    CHECK (num_nonnulls(user_id, sender_session_id) = 1),
+    PRIMARY KEY (delivery_id, ordinal)
+);
+
+CREATE TABLE IF NOT EXISTS steering_active_turns (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(session_id) ON DELETE CASCADE,
+    registration_id TEXT NOT NULL,
+    turn_id TEXT NOT NULL,
+    delivery_ids TEXT[] NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS session_delivery_relation_consumptions (
     relation_key       TEXT PRIMARY KEY,
     completion_id      TEXT NOT NULL,

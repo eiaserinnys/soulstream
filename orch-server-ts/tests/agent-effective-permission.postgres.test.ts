@@ -59,6 +59,19 @@ it("intersects live profile, owner and invoker permissions", async () => {
         ('legacy-execution', 'execute-legacy-card', '{}', 'card', 'legacy-session', 'create', '{}', 'todo', NULL, 'succeeded')`;
     const resolve = (id: string) => resolveAgentEffectivePermission(sql, id);
     expect((await resolve("admin")).access.restricted).toBe(false);
+    const steered = await resolveAgentEffectivePermission(sql, "admin", undefined, [
+      { kind: "user", userId: member!.id },
+      { kind: "session", sessionId: "child" },
+    ]);
+    expect(steered.access.restricted).toBe(true);
+    expect(steered.explain("A").level).toBe("use");
+    expect(steered.explain("B").level).toBe("none");
+    expect(steered.invokerChain).toEqual(expect.arrayContaining([
+      { sessionId: "admin", userId: member!.id },
+      { sessionId: "child" },
+      { sessionId: "member", userId: member!.id },
+    ]));
+    expect((await resolve("admin")).access.restricted).toBe(false);
     for (const id of ["member", "child", "timer", "pas", "card-session", "queued-session", "legacy-session"]) {
       const permission = await resolve(id);
       expect(permission.access.restricted, id).toBe(true);

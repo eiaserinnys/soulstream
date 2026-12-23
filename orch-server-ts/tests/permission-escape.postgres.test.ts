@@ -10,6 +10,8 @@ import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 import { createAuthAudit } from "../src/audit/auth_audit.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { resolveAgentEffectivePermission } from "../src/session/agent_effective_permission.js";
+import type { SqlClient } from "../src/control_plane/control_plane_types.js";
+import { recordSteeringDeliveryInvoker, setSteeringExecutionTurn } from "../src/session/steering_delivery_invoker.js";
 
 const actor = { principal: "internal", callerSessionId: "A", nodeId: "local" } as const;
 const folders = ["A", "B"].map(id => ({ id, parent_folder_id: null }));
@@ -117,4 +119,63 @@ it.each(["view", "use"] as const)("limits %s to A across central tools and card 
     }, { timeout: 3000 });
     await audit.close();
   } finally { await db.cleanup(); }
+}, 60000);
+
+it("caps MCP for an active editor delivery and attributes the refusal to its sender", async () => {
+  const db = await openIsolatedPostgres();
+  const { sql } = db;
+  const audit = createAuthAudit({ resolveSql: async () => sql as unknown as LivePostgresSql, close: async () => {} });
+  try {
+    const [owner] = await sql`INSERT INTO users (email, is_admin) VALUES ('owner@local', true) RETURNING id`;
+    const [sender] = await sql`INSERT INTO users (email) VALUES ('editor@example.test') RETURNING id`;
+    await sql`INSERT INTO folders (id, name) VALUES ('A', 'A'), ('B', 'B')`;
+    const [role] = await sql`INSERT INTO roles (name) VALUES ('Editor A') RETURNING id`;
+    await sql`INSERT INTO role_entries (role_id, resource_kind, resource_id, level)
+      VALUES (${role!.id}, 'folder', 'A', 'edit')`;
+    await sql`INSERT INTO role_assignments (role_id, principal_kind, principal_id)
+      VALUES (${role!.id}, 'user', ${sender!.id})`;
+    const [profile] = await sql`INSERT INTO agent_profiles (agent_id, name, owner_user_id)
+      VALUES ('admin-profile', 'Admin profile', ${owner!.id}) RETURNING principal_id`;
+    await sql`INSERT INTO role_assignments (role_id, principal_kind, principal_id)
+      SELECT id, 'agent_profile', ${profile!.principal_id} FROM roles WHERE system_key = 'admin'`;
+    await sql`INSERT INTO sessions (session_id, agent_id, folder_id, node_id, created_by_user_id, execution_registration_id)
+      VALUES ('A', 'admin-profile', 'A', 'local', ${owner!.id}, 'execution')`;
+    await sql`INSERT INTO session_deliveries (delivery_id, target_session_id, intent, source, relation_key, payload_hash)
+      VALUES ('steer', 'A', 'human_live_steer', 'user_message', 'steer', 'fixture')`;
+    const dbPort = sql as unknown as SqlClient;
+    await recordSteeringDeliveryInvoker(dbPort, "steer", { actorUserId: "editor@example.test" });
+    const host = {
+      audit,
+      resolveOwnerAccess: async () => ({ restricted: false }),
+      resolveSessionOwner: async (id: string) => {
+        const permission = await resolveAgentEffectivePermission(sql, id);
+        return { ...permission, ownerEmail: permission.ownerEmail! };
+      },
+      board: { host: { reads: { getMarkdownDocument: async (id: string) => ({ folderId: id, title: "doc-" + id }) } } },
+    } as unknown as McpHostOptions;
+    const read = (id: string) => executeMcpTool(host, "get_markdown_document", { document_id: id }, actor);
+    expect(await read("B")).not.toMatchObject({ isError: true });
+    const turn = { sessionId: "A", nodeId: "local", registrationId: "execution", turnId: "turn" };
+    expect(await setSteeringExecutionTurn(dbPort, { ...turn, deliveryIds: ["steer"] })).toBe(true);
+    expect(await read("A")).not.toMatchObject({ isError: true });
+    expect(await read("B")).toMatchObject({ isError: true, content: [{ text: "Folder access denied" }] });
+    await vi.waitFor(async () => {
+      const rows = await sql`SELECT invoker_chain FROM audit_entries WHERE entry_type = 'refused'`;
+      expect(rows[0]?.invoker_chain).toContainEqual({ sessionId: "A", userId: sender!.id });
+    }, { timeout: 3000 });
+    await sql`INSERT INTO sessions (session_id, agent_id, folder_id, node_id, created_by_user_id, execution_registration_id)
+      VALUES ('recipient', 'admin-profile', 'A', 'local', ${owner!.id}, 'recipient-execution')`;
+    await sql`INSERT INTO session_deliveries (delivery_id, target_session_id, intent, source, relation_key, payload_hash)
+      VALUES ('forwarded', 'recipient', 'human_live_steer', 'user_message', 'forwarded', 'fixture')`;
+    await recordSteeringDeliveryInvoker(dbPort, "forwarded", { actorSessionId: "A" });
+    expect(await setSteeringExecutionTurn(dbPort, { ...turn, deliveryIds: null })).toBe(true);
+    expect(await read("B")).not.toMatchObject({ isError: true });
+    expect(await setSteeringExecutionTurn(dbPort, {
+      ...turn, sessionId: "recipient", registrationId: "recipient-execution", deliveryIds: ["forwarded"],
+    })).toBe(true);
+    expect((await resolveAgentEffectivePermission(sql, "recipient")).explain("B").level).toBe("none");
+  } finally {
+    await audit.close();
+    await db.cleanup();
+  }
 }, 60000);

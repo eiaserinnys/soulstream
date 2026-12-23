@@ -15,6 +15,7 @@ export interface HostDecision {
   nonAdminOwner: boolean;
   profileAllowListed: boolean;
   requiredTier?: "restricted";
+  scopedSteering?: boolean;
 }
 
 export function explicitTools(decision: HostDecision, backend: string, agent: AgentProfile,

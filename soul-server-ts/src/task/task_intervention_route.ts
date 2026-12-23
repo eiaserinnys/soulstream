@@ -77,6 +77,7 @@ type InterventionOutcome =
 /** addIntervention이 받는 메시지. dispatcher가 wire payload에서 조립. */
 export interface AddInterventionParams {
   requiredExecutionTier?: Task["requiredExecutionTier"];
+  steeringNextTurn?: boolean;
   agentSessionId: string;
   text: string;
   user: string;
@@ -326,6 +327,7 @@ export class TaskInterventionRoute {
         request.requiredExecutionTier === "restricted"
         && (isRunning || stopEnd)
         && !isEffectivePermissionIsolation(task.runner?.isolation)
+        && !(request.steeringNextTurn && task.runner?.engine.backendId === "claude")
       ) {
         throw new SessionIsolationUnavailableError("The active execution does not satisfy the required sandbox policy");
       }
@@ -340,7 +342,7 @@ export class TaskInterventionRoute {
       } else if (isRunning && ensureOnly) {
         result = {suppressed:true,deliveryId:request.deliveryId ?? "",reason:"already_running"};
       } else if (isRunning) {
-        result = heldHumanRetry
+        result = heldHumanRetry || request.steeringNextTurn
           ? await this.deps.runningInterventionTransition.queueOnly(task, message)
           : await this.deps.runningInterventionTransition.deliver(task, message, {
               queueIfUndelivered: request.queueIfRunning ?? true,

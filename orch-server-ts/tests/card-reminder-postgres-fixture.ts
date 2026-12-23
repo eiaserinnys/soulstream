@@ -12,7 +12,7 @@ export async function prepareCardReminderSchema(h: PagePostgresHarness) {
 /** The canonical delivery ledger tables that card mutations write notices into. */
 export async function prepareCardDeliverySchema(h: Pick<PagePostgresHarness, "sql">) {
   const schema = await readFile(new URL("../../packages/db-schema/sql/schema.sql", import.meta.url), "utf8");
-  for (const table of ["worktrees", "session_deliveries", "session_delivery_relation_consumptions", "event_ingress_receipts"]) {
+  for (const table of ["worktrees", "session_deliveries", "steering_delivery_invokers", "session_delivery_relation_consumptions", "event_ingress_receipts"]) {
     const ddl = schema.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\([\\s\\S]*?\\n\\);`))?.[0];
     if (!ddl) throw new Error(`Actual schema is missing ${table}`);
     await h.sql.unsafe(ddl);

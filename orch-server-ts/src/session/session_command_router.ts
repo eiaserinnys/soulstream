@@ -25,7 +25,11 @@ export type SessionCommandRouterOptions = {
   findSessionOwnerNodeId?: SessionOwnerNodeIdLookup;
   findRescuableSessionOwnerNodeId?: SessionOwnerNodeIdLookup;
   agentProfiles?: () => readonly AgentProfileRecord[];
-  resolveExecutionTier?: (id: string, launch?: AgentLaunchProjection) => Promise<ExecutionTier>;
+  resolveExecutionTier?: (id: string, launch?: AgentLaunchProjection, deliveryId?: string) => Promise<ExecutionTier | {
+    tier: ExecutionTier;
+    steeringNextTurn: boolean;
+    backend?: string;
+  }>;
   reportIsolationRefusal?: (id: string, launch?: AgentLaunchProjection) => void;
 };
 
@@ -187,9 +191,20 @@ export class SessionCommandRouter {
     const id = optionalNonEmptyString(payload.agentSessionId);
     if (!id) return payload;
     if (payload.type === "intervene" || payload.type === "ensure_session_running") {
-      const tier = await this.resolveExecutionTier(id);
-      this.requireExecutionCapability(node, id, tier);
-      return { ...payload, required_execution_tier: tier };
+      const resolution = await this.resolveExecutionTier(id, undefined, optionalNonEmptyString(payload.delivery_id));
+      const tier = typeof resolution === "string" ? resolution : resolution.tier;
+      this.requireExecutionCapability(node, id, tier, typeof resolution === "string" ? undefined : resolution.backend);
+      if (typeof resolution !== "string" && resolution.steeringNextTurn && node.capabilities.steering_scope_v1 !== true) {
+        this.reportIsolationRefusal?.(id);
+        throw new SessionCommandRouteError({
+          code: "SESSION_ISOLATION_UNAVAILABLE",
+          message: "This node cannot apply a steering sender’s permissions to a turn",
+          agentSessionId: id,
+          nodeId: node.nodeId,
+        });
+      }
+      return { ...payload, required_execution_tier: tier,
+        ...(typeof resolution !== "string" && resolution.steeringNextTurn ? { steering_next_turn: true } : {}) };
     }
     if (payload.type !== "create_session") return payload;
     const selection = this.selectNodeForCreate({
@@ -207,7 +222,8 @@ export class SessionCommandRouter {
       predecessorSessionId: optionalNonEmptyString(payload.predecessor_session_id) ?? null,
       cardId: optionalNonEmptyString(payload.cardId) ?? null,
     };
-    const required_execution_tier = await this.resolveExecutionTier(id, launch);
+    const resolution = await this.resolveExecutionTier(id, launch);
+    const required_execution_tier = typeof resolution === "string" ? resolution : resolution.tier;
     this.requireExecutionCapability(node, id, required_execution_tier, selection.backend, launch);
     return { ...payload, required_execution_tier };
   }

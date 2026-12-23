@@ -349,7 +349,8 @@ interface PersistentDecisionRuntime {
 }
 
 export interface TaskExecutorOptions {
-  turnAccess?: (sessionId: string) => Promise<import("../security/host_access.js").HostDecision>;
+  turnAccess?: (sessionId: string, deliveryIds?: readonly string[]) => Promise<import("../security/host_access.js").HostDecision>;
+  setSteeringTurn?: (sessionId: string, registrationId: string, turnId: string, deliveryIds: string[] | null) => Promise<void>;
   reportIsolationRefusal?: (sessionId: string) => void;
   engineFactory: EngineFactory;
   db: SessionDB;
@@ -1004,7 +1005,10 @@ export class TaskExecutor {
     retainedRunner: TaskRunnerRuntime | undefined,
   ): Promise<TaskRunnerRuntime> {
     const previousTools = task.explicitTools;
-    const decision = await this.options.turnAccess?.(task.agentSessionId);
+    const deliveries = task.interventionQueue.flatMap(message => message.deliveryId ? [message.deliveryId] : []);
+    const admission = task.executionActivation?.admissionMessage?.deliveryId;
+    if (admission && !deliveries.includes(admission)) deliveries.push(admission);
+    const decision = await this.options.turnAccess?.(task.agentSessionId, deliveries);
     const requiresIsolation = task.requiredExecutionTier === "restricted" || decision?.requiredTier === "restricted";
     if (requiresIsolation) {
       if (process.platform !== "linux") {
@@ -2162,19 +2166,6 @@ export class TaskExecutor {
           task.claudeBackendRolloverReason ?? "prompt_too_long",
         );
       }
-      if (!firstTurn && this.options.turnAccess) {
-        const decision = await this.options.turnAccess(task.agentSessionId);
-        if (decision.requiredTier === "restricted" &&
-            (runner.engine.backendId !== "claude" ||
-              !isEffectivePermissionIsolation(runner.isolation))) {
-          throw new SessionIsolationUnavailableError("The session now requires the Claude sandbox runner");
-        }
-        const next = explicitTools(decision, runner.engine.backendId, agent, task);
-        if (JSON.stringify(next) !== JSON.stringify(task.explicitTools)) {
-          throw new Error(hostMessages(task.replyLanguage).hostChanged);
-        }
-      }
-      firstTurn = false;
       const rolloverCycleFromForTurn = turnInput.generationRollover
         ? undefined
         : task.claudeBackendRolloverCycleFrom ?? turnInput.backendSessionRolloverFrom;
@@ -2193,6 +2184,32 @@ export class TaskExecutor {
         );
         currentTurnInterventions = turnInput.interventions ?? [];
       }
+      const deliveries = turnInput.interventions?.flatMap(message => message.deliveryId ? [message.deliveryId] : []) ?? [];
+      let scopedSteering = false;
+      if ((!firstTurn || deliveries.length > 0) && this.options.turnAccess) {
+        const decision = await this.options.turnAccess(task.agentSessionId, deliveries);
+        scopedSteering = decision.scopedSteering === true;
+        if (decision.requiredTier === "restricted" &&
+            (runner.engine.backendId !== "claude" ||
+              !isEffectivePermissionIsolation(runner.isolation))) {
+          if (!firstTurn && runner.engine.backendId === "claude" && scopedSteering) {
+            task.interventionQueue = [...(turnInput.interventions ?? []), ...task.interventionQueue];
+            task.status = "completed";
+            break;
+          }
+          throw new SessionIsolationUnavailableError("The session now requires the Claude sandbox runner");
+        }
+        const next = explicitTools(decision, runner.engine.backendId, agent, task);
+        if (JSON.stringify(next) !== JSON.stringify(task.explicitTools)) {
+          if (!firstTurn && scopedSteering) {
+            task.interventionQueue = [...(turnInput.interventions ?? []), ...task.interventionQueue];
+            task.status = "completed";
+            break;
+          }
+          throw new Error(hostMessages(task.replyLanguage).hostChanged);
+        }
+      }
+      firstTurn = false;
       const previousAssistantText = normalizeAssistantText(task.lastAssistantText);
       const isCacheKeepaliveTurn = currentTurnInterventions.some(isCacheKeepaliveInput);
       const turnReceipt = this.beginDeliveryTurn(task, currentTurnInterventions);
@@ -2249,7 +2266,14 @@ export class TaskExecutor {
         if (eventId !== null) task.lastEventId = Math.max(task.lastEventId, eventId);
         await saveBootstrap(eventId, completesGeneration());
       };
+      const scopedDeliveryIds = currentTurnInterventions.flatMap(message => message.deliveryId ? [message.deliveryId] : []);
+      const turnId = scopedSteering && scopedDeliveryIds.length ? randomUUID() : undefined;
+      const registrationId = task.executionRegistration?.registrationId;
       try {
+        if (turnId) {
+          if (!registrationId || !this.options.setSteeringTurn) throw new Error("Steering turn requires an execution registration");
+          await this.options.setSteeringTurn(task.agentSessionId, registrationId, turnId, scopedDeliveryIds);
+        }
         try {
           await this.deliveryConsumption?.recordRunnerHandoff(task, currentTurnInterventions);
           for await (const event of this.failOnFatalEngineError(task, this.engineTurnRunner.executeTurn({
@@ -2441,6 +2465,10 @@ export class TaskExecutor {
         this.withCarriedDeliveries(task, turnReceipt, transition.interventions),
       );
       } finally {
+        if (turnId && registrationId && this.options.setSteeringTurn) {
+          await this.options.setSteeringTurn(task.agentSessionId, registrationId, turnId, null)
+            .catch(error => this.warnTask(task, error, "Could not clear steering turn"));
+        }
         if (turnReceipt) endedTurnReceipts.push(turnReceipt);
         this.releaseDeliveryTurn(task, turnReceipt);
       }

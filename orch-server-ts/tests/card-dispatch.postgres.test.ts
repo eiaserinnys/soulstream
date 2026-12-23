@@ -399,6 +399,10 @@ describe("card dispatch and session lifecycle", () => {
     });
     it("sends the answered question to its session and keeps the card running", async () => {
         const { id, sessionId } = await start();
+        const [sender] = await h.sql`
+          INSERT INTO users (email) VALUES (${human.actorUserId})
+          ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email RETURNING id
+        `;
         await cards.askQuestion({ actorKind: 'agent', actorSessionId: sessionId, cardId: id, text: '진행?', options: ['진행'], idempotencyKey: key() });
         await dispatcher.drain();
         await terminal(sessionId); // A completed question turn stays blocked until answered.
@@ -409,6 +413,11 @@ describe("card dispatch and session lifecycle", () => {
         expect(messages).toHaveBeenCalledWith(sessionId, `[카드 질문 답변] 카드 「작업」(${id})\n질문: 진행?\n질문 ID: ${String(q.id)}\n고른 안: 진행\n덧붙임: 없음\n카드 상태: 실행 중`,
             expect.objectContaining({ deliveryId: expect.stringMatching(new RegExp(`^card:${id}:answer:[^:]+:${sessionId}$`)) }));
         expect((await cards.getCard(id))!.card.status).toBe('running');
+        expect(await h.sql`
+          SELECT invoker.user_id, invoker.sender_session_id FROM steering_delivery_invokers invoker
+          JOIN session_deliveries delivery USING (delivery_id)
+          WHERE delivery.target_session_id = ${sessionId}
+        `).toEqual([{ user_id: sender!.id, sender_session_id: null }]);
         expect(notify).not.toHaveBeenCalled();
     });
     it("sends one review alert when a card enters review and ignores later review edits", async () => {

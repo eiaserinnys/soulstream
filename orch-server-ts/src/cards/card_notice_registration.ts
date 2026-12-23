@@ -5,6 +5,7 @@ import { SessionDeliveryLookupRepository } from "../control_plane/repositories/s
 import { registerSessionDelivery } from "../control_plane/repositories/session_delivery_relation_repository.js";
 import type { SqlClient as DeliverySqlClient } from "../control_plane/control_plane_types.js";
 import { readCardBoardSessions } from "../session/card_board_connections.js";
+import { recordSteeringDeliveryInvoker } from "../session/steering_delivery_invoker.js";
 import { buildCardBlockedNotice, buildCardDoneNotice, buildCardQuestionNotice, buildCardReviewNotice, selectCardBoardNotice } from "./card_board_notice.js";
 import { cardChangeDeliveryRegistration, cardChangeIntervenePayload } from "./card_change_delivery.js";
 import { buildCardChangeNotification, buildCardQuestionAnswerNotice, buildCardQuestionThreadNotice, cardQuestionDeliveryTarget, type CardChangeDelivery } from "./card_change_notification.js";
@@ -66,7 +67,12 @@ export async function registerCardNoticesTx(sql: RepositorySql, change: CardNoti
   for (const notice of await planCardNoticesTx(sql, change)) {
     const parsed = cardChangeIntervenePayload(notice.sessionId, notice.text, notice.delivery);
     if (!parsed.ok) throw new Error(parsed.message);
-    const { row } = await registerSessionDelivery(sql as unknown as DeliverySqlClient, cardChangeDeliveryRegistration(parsed.value));
+    const operation = change.operation;
+    const { row } = await registerSessionDelivery(sql as unknown as DeliverySqlClient, cardChangeDeliveryRegistration(parsed.value), false,
+      notice.kind === "answer" ? (tx, id) => recordSteeringDeliveryInvoker(tx, id, {
+        actorUserId: operation.actor_user_id,
+        actorSessionId: operation.actor_session_id,
+      }) : undefined);
     registered.push({ ...notice, delivery: { ...notice.delivery, registeredRow: row } });
   }
   return { deliveries: registered, queueTargets };
