@@ -19,11 +19,12 @@ picks it: `branch.<name>.pushRemote`, then `remote.pushDefault`, then the tracki
 so a `pushurl` that differs from the fetch URL is honoured. If the branch went to a fork
 without `-u`, set `git config branch.<name>.pushRemote <remote>`.
 
-The base branch is fetched from `origin`. CI is read from the target repository of the open
-pull request for HEAD. Seal finds it with `gh` on the push remote's repository, where GitHub
+The base branch is fetched from `origin`. Seal reads CI from the target repository of a pull
+request whose head SHA matches HEAD exactly. It prefers an open PR, then a merged PR.
+Seal finds it with `gh` on the push remote's repository, where GitHub
 lists a branch's pull requests (a fork PR to upstream too), so a fork PR to upstream reads
 upstream's checks and a PR inside the fork reads the fork's. When that lookup succeeds and
-finds no open PR, CI is read from the push remote's repository. When the lookup fails or its
+finds no matching open or merged PR, CI is read from the push remote's repository. When the lookup fails or its
 answer can't be read, CI is not read from any repository and the packet is incomplete
 (exit 2). The packet's CI section names the repository and why it was picked.
 

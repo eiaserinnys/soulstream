@@ -64,9 +64,9 @@ def ci_repo(root, sha, pushed_to):
     """CI를 읽을 GitHub 저장소를 (저장소, 까닭, 문제)로 돌려준다. 문제가 있으면 저장소는 None이다.
 
     GitHub는 커밋에 딸린 PR을 커밋이 있는 head 저장소에서 찾아 주므로, 가지가 올라간 푸시 원격의
-    저장소에 묻는다(포크에서 상위 저장소로 연 PR도 여기서 나온다). 이 커밋의 열린 PR이 있으면 그 PR의
-    대상 저장소, 조회가 성공했는데 PR이 없으면 푸시 원격의 저장소다. 조회를 끝내지 못하면 다른 저장소로
-    넘어가지 않고 문제로 돌려준다.
+    저장소에 묻는다(포크에서 상위 저장소로 연 PR도 여기서 나온다). head SHA가 같은 열린 PR을
+    우선하고, 없으면 head SHA가 같은 머지된 PR의 대상 저장소를 쓴다. 조회를 끝내지 못하면
+    다른 저장소로 넘어가지 않고 문제로 돌려준다.
     """
     repo = None
     for push in (True, False):  # 푸시 주소가 GitHub 주소가 아니면(ssh 별칭 등) 같은 원격의 읽기 주소
@@ -89,13 +89,22 @@ def ci_repo(root, sha, pushed_to):
         pulls = None
     if not isinstance(pulls, list) or not all(isinstance(pr, dict) for pr in pulls):
         return None, '', f'CI: {repo}의 PR 조회 응답을 읽을 수 없음'
+    selected = None
     for pr in pulls:
-        if pr.get('state') == 'open' and field(pr, 'head', 'sha') == sha:
-            target = field(pr, 'base', 'repo', 'full_name')
-            if not isinstance(target, str) or not target:
-                return None, '', f"CI: PR #{pr.get('number')}의 대상 저장소를 읽을 수 없음"
-            return target, f"PR #{pr.get('number')}의 대상 저장소", None
-    return repo, 'PR 없음: 푸시 원격의 저장소', None
+        if field(pr, 'head', 'sha') != sha:
+            continue
+        if pr.get('state') == 'open':
+            selected = pr
+            break
+        merged_at = pr.get('merged_at')
+        if selected is None and pr.get('state') == 'closed' and isinstance(merged_at, str) and merged_at:
+            selected = pr
+    if selected is None:
+        return repo, 'PR 없음: 푸시 원격의 저장소', None
+    target = field(selected, 'base', 'repo', 'full_name')
+    if not isinstance(target, str) or not target:
+        return None, '', f"CI: PR #{selected.get('number')}의 대상 저장소를 읽을 수 없음"
+    return target, f"PR #{selected.get('number')}의 대상 저장소", None
 
 
 def ci(packet, root, config, repo=None, why='원격 origin'):
