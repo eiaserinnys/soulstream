@@ -47,7 +47,6 @@ const liveProviderConfig: Record<string, unknown> = {
   environment: "production",
   atom_enabled: true,
   atom_server_url: "https://atom.example.test",
-  atom_api_key: "atom-secret",
   atom_root_node_id: "root-node",
   claude_oauth_client_id: "claude-oauth-client",
   claude_oauth_callback_url:
@@ -497,7 +496,7 @@ describe("live provider factory boundary", () => {
     ).resolves.toEqual({
       atomEnabled: true,
       atomServerUrl: "https://atom.example.test",
-      atomApiKey: "atom-secret",
+      atomApiKey: "",
       atomRootNodeId: "root-node",
     });
     await expect(

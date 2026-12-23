@@ -1,7 +1,11 @@
 import type { FastifyBaseLogger } from "fastify";
 
 import type { AtomHttpClient } from "../atom/atom_routes.js";
-import type { AtomFetchConfig } from "./skill_catalog.js";
+import {
+  resolveAtomFetchConfig,
+  type AtomFetchConfig,
+  type ResolvedAtomFetchConfig,
+} from "./atom_fetch_config.js";
 import { stripCompileHeader } from "./link_blocks.js";
 
 type CatalogLogger = Pick<FastifyBaseLogger, "warn">;
@@ -40,19 +44,17 @@ function bodyCacheKey(serverUrl: string, nodeId: string, depth: number): string 
   return `${cacheKey(serverUrl, nodeId)}:d${depth}`;
 }
 
-function atomHeaders(atom: AtomFetchConfig): Record<string, string> {
+function atomHeaders(atom: ResolvedAtomFetchConfig): Record<string, string> {
   return { "x-api-key": atom.apiKey };
 }
 
-function atomUrl(atom: AtomFetchConfig, path: string): string {
+function atomUrl(atom: ResolvedAtomFetchConfig, path: string): string {
   return `${atom.serverUrl.replace(/\/+$/u, "")}${path}`;
 }
 
-export async function loadAtomNodeMetadata({
-  bodyNodeId,
-  atom,
-  httpClient,
-}: LoadAtomNodeBodyInput): Promise<AtomNodeMetadata> {
+export async function loadAtomNodeMetadata(input: LoadAtomNodeBodyInput): Promise<AtomNodeMetadata> {
+  const { bodyNodeId, httpClient } = input;
+  const atom = await resolveAtomFetchConfig(input.atom);
   if (!atom.enabled || !atom.serverUrl) throw new Error("Atom integration is not configured");
   const key = cacheKey(atom.serverUrl, bodyNodeId);
   const cached = nodeMetadataCache.get(key);
@@ -100,7 +102,8 @@ export async function loadAtomNodeMetadata({
 }
 
 export async function loadAtomNodeBody(input: LoadAtomNodeBodyInput): Promise<LoadedAtomBody> {
-  const { bodyNodeId, atom, httpClient } = input;
+  const { bodyNodeId, httpClient } = input;
+  const atom = await resolveAtomFetchConfig(input.atom);
   if (!atom.enabled || !atom.serverUrl) throw new Error("Atom integration is not configured");
   const depth = input.depth ?? 0;
   const key = bodyCacheKey(atom.serverUrl, bodyNodeId, depth);
@@ -108,7 +111,7 @@ export async function loadAtomNodeBody(input: LoadAtomNodeBodyInput): Promise<Lo
   if (cached && cached.expiresAt > Date.now()) return cached.body;
 
   const [metadata, compiledMarkdown] = await Promise.all([
-    loadAtomNodeMetadata(input),
+    loadAtomNodeMetadata({ ...input, atom }),
     (async () => {
       const url = new URL(atomUrl(atom, `/api/tree/${encodeURIComponent(bodyNodeId)}/compile`));
       url.searchParams.set("depth", String(depth));

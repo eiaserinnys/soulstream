@@ -14,6 +14,7 @@ import { DefaultExecutionNodeSettings, type DefaultExecutionNodeLookup } from ".
 import { SummarySettings, seedSummarySettings } from "./settings/summary_settings.js";
 import { readSummarySettingsSeed } from "./turn-summary/turn_summary_config.js";
 import { McpCentralSyncService } from "./mcp_central/sync_service.js";
+import { resolveAtomApiKey } from "./mcp_central/atom_api_key.js";
 import { createMcpTestPreviewService } from "./mcp_central/test_preview_service.js";
 import { createMcpCentralRepository } from "./mcp_central/repository.js";
 import { buildNodeSnapshot } from "./mcp_central/node_snapshot.js";
@@ -1166,7 +1167,14 @@ export async function createLiveProductionApplication(
     authorizeUser: outboundAuthorizeUser,
     sessionAccess: outboundSessionAccess,
   };
-  const mcpSkills = { enabled: config.atom_enabled, serverUrl: config.atom_server_url, apiKey: config.atom_api_key,
+  const mcpSkills = { enabled: config.atom_enabled, serverUrl: config.atom_server_url,
+    resolveApiKey: async () => {
+      try {
+        return await resolveAtomApiKey(await sqlResolver.resolveSql());
+      } catch {
+        return "";
+      }
+    },
     get nodeId() { return installationSettings.skillCatalogs().skillCatalogNodeId ?? ""; },
     get catalogsNodeId() { return installationSettings.skillCatalogs().domainCatalogNodeId ?? ""; },
     typesafeApiKey: config.typesafe_api_key, httpClient: createLiveAtomHttpClient({ timeoutMs: 30_000 }) };

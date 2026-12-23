@@ -551,8 +551,7 @@ const EXPECTED_REGISTRY = `servers:
     type: streamable_http
     url: http://127.0.0.1:4200/mcp
     headers:
-      x-api-key:
-        env: ATOM_API_KEY
+      x-api-key: ${API_KEY}
 `;
 const EXPECTED_PROFILES = `profiles:
   - id: default

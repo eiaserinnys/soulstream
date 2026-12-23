@@ -14,9 +14,11 @@ import { isRecord } from "@soulstream/wire-schema/json-record";
 import {
   fetchAtomMarkdownResult,
   formatAtomMarkdown,
+  resolveAtomFetchConfig,
   type AtomContextSpec,
   type AtomFetchConfig,
   type AtomFetchStatus,
+  type ResolvedAtomFetchConfig,
 } from "../atom_context.js";
 import {
   isContextRenderMode,
@@ -247,7 +249,7 @@ function warnUnknownConditionValue(
 }
 
 async function renderContextSources(
-  config: AtomFetchConfig,
+  config: ResolvedAtomFetchConfig,
   sources: readonly ContextSource[],
   logger: ContextCompilerLogger,
 ): Promise<CompiledContextSection[]> {
@@ -257,7 +259,7 @@ async function renderContextSources(
 }
 
 async function renderContextSource(
-  config: AtomFetchConfig,
+  config: ResolvedAtomFetchConfig,
   source: ContextSource,
   logger: ContextCompilerLogger,
 ): Promise<CompiledContextSection> {
@@ -453,8 +455,9 @@ export async function compileContextSources(
   parameters: ContextFilterParameters = {},
   options: ContextCompileOptions = {},
 ): Promise<ContextCompilationResult> {
+  const resolved = await resolveAtomFetchConfig(config);
   const decisions = filterContextSources(sources, parameters, logger, options);
-  const rendered = await renderContextSources(config, decisions.included, logger);
+  const rendered = await renderContextSources(resolved, decisions.included, logger);
   const renderedBySource = new Map(rendered.map((section) => [section.source, section]));
   const observed = sources.map((source): CompiledContextSection => (
     decisions.filtered.has(source)

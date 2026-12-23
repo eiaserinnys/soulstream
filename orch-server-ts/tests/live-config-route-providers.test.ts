@@ -8,6 +8,7 @@ import {
   LiveConfigProviderError,
   type LiveConfigProviderBoundary,
 } from "../src/index.js";
+import type { Sql } from "../src/mcp_central/store_types.js";
 
 describe("live config route provider adapters", () => {
   it("keeps Tailscale available alongside password login", async () => {
@@ -173,11 +174,22 @@ describe("live config route provider adapters", () => {
     const configProvider = createConfigProvider({
       atom_enabled: true,
       atom_server_url: "https://atom.example.test/",
-      atom_api_key: "secret",
       atom_root_node_id: "root-node",
     });
 
-    const providers = createLiveConfigRouteProviders(configProvider);
+    const sql = (async (parts: TemplateStringsArray, ...values: unknown[]) => {
+      const text = parts.join("?");
+      if (text.includes("FROM mcp_servers")) return [{
+        id: "atom", name: "atom", type: "streamable_http",
+        config: { url: "https://atom.example.test/mcp", headers: { "x-api-key": "{{secret:atom-key}}" } },
+        node_scope: ["local"], node_overrides: {}, icon: null, version: 1,
+      }];
+      if (text.includes("FROM mcp_secrets")) return [{ name: "atom-key", value: "secret" }];
+      throw new Error(`unexpected SQL: ${text} ${String(values[0])}`);
+    }) as unknown as Sql;
+    const providers = createLiveConfigRouteProviders(configProvider, async () => false, {
+      resolveSql: async () => sql, close: async () => {},
+    });
 
     await expect(providers.atomRoutes.configProvider.getConfig()).resolves.toEqual({
       atomEnabled: true,
@@ -187,7 +199,7 @@ describe("live config route provider adapters", () => {
     });
     expect(configProvider.requireConfig).toHaveBeenCalledWith("atom_enabled");
     expect(configProvider.requireConfig).toHaveBeenCalledWith("atom_server_url");
-    expect(configProvider.requireConfig).toHaveBeenCalledWith("atom_api_key");
+    expect(configProvider.requireConfig).not.toHaveBeenCalledWith("atom_api_key");
   });
 
   it("preserves the Python disabled Atom contract without requiring URL or API key", async () => {
@@ -232,7 +244,6 @@ describe("live config route provider adapters", () => {
       createConfigProvider({
         atom_enabled: true,
         atom_server_url: 42,
-        atom_api_key: "secret",
       }),
     );
 

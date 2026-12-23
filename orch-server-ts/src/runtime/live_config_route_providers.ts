@@ -7,7 +7,9 @@ import {
 import { resolveEnabledLoginMethods } from "../auth/login_mode.js";
 import { createAtomPublicUrlResolver } from "../atom/atom_public_url.js";
 import type { AtomRouteConfigProvider } from "../atom/atom_routes.js";
+import { resolveAtomApiKey } from "../mcp_central/atom_api_key.js";
 import type { PublicStatusRouteConfigProvider } from "../public/public_status_routes.js";
+import type { LiveDbSqlResolver } from "./live_db_sql.js";
 import type { LiveConfigProviderBoundary } from "./live_provider_dependencies.js";
 
 type LiveConfigRouteProviderPath =
@@ -62,6 +64,7 @@ export class LiveConfigProviderError extends Error {
 export function createLiveConfigRouteProviders(
   configProvider: LiveConfigProviderBoundary,
   hasOidc: () => Promise<boolean> = async () => false,
+  dbSqlResolver?: LiveDbSqlResolver,
 ): LiveConfigRouteProviderBundle {
   const resolveAtomPublicUrl = createAtomPublicUrlResolver();
   return {
@@ -72,7 +75,7 @@ export function createLiveConfigRouteProviders(
     },
     atomRoutes: {
       configProvider: {
-        getConfig: () => atomRouteConfig(configProvider),
+        getConfig: () => atomRouteConfig(configProvider, dbSqlResolver),
       },
     },
     publicStatusRoutes: {
@@ -156,7 +159,10 @@ async function publicStatusRouteConfig(
   };
 }
 
-async function atomRouteConfig(configProvider: LiveConfigProviderBoundary) {
+async function atomRouteConfig(
+  configProvider: LiveConfigProviderBoundary,
+  dbSqlResolver?: LiveDbSqlResolver,
+) {
   const route = {
     owner: "atom",
     path: "atomRoutes.configProvider",
@@ -174,7 +180,7 @@ async function atomRouteConfig(configProvider: LiveConfigProviderBoundary) {
   const [snapshot, atomServerUrl, atomApiKey] = await Promise.all([
     configProvider.getConfig(),
     requireString(configProvider, route, "atom_server_url"),
-    requireString(configProvider, route, "atom_api_key"),
+    resolveAtomRouteApiKey(dbSqlResolver),
   ]);
   return {
     atomEnabled,
@@ -182,6 +188,15 @@ async function atomRouteConfig(configProvider: LiveConfigProviderBoundary) {
     atomApiKey,
     atomRootNodeId: optionalString(snapshot, route, "atom_root_node_id"),
   };
+}
+
+async function resolveAtomRouteApiKey(dbSqlResolver?: LiveDbSqlResolver): Promise<string> {
+  if (!dbSqlResolver) return "";
+  try {
+    return await resolveAtomApiKey(await dbSqlResolver.resolveSql());
+  } catch {
+    return "";
+  }
 }
 
 async function requireString(

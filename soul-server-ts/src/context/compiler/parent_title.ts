@@ -6,7 +6,11 @@
  */
 import type { Logger } from "pino";
 
-import type { AtomFetchConfig } from "../atom_context.js";
+import {
+  resolveAtomFetchConfig,
+  type AtomFetchConfig,
+  type ResolvedAtomFetchConfig,
+} from "../atom_context.js";
 import { fetchAtomNodeTitle } from "./render_modes.js";
 
 type ParentTitleLogger = Pick<Logger, "warn">;
@@ -18,14 +22,15 @@ export async function fetchAtomParentTitle(
   nodeId: string,
   logger: ParentTitleLogger,
 ): Promise<string | null> {
-  if (!config.enabled || !config.serverUrl) return null;
-  const parentId = await fetchParentNodeId(config, nodeId, logger);
+  const resolved = await resolveAtomFetchConfig(config);
+  if (!resolved.enabled || !resolved.serverUrl) return null;
+  const parentId = await fetchParentNodeId(resolved, nodeId, logger);
   if (!parentId) return null;
-  return await fetchAtomNodeTitle(config, parentId, logger);
+  return await fetchAtomNodeTitle(resolved, parentId, logger);
 }
 
 async function fetchParentNodeId(
-  config: AtomFetchConfig,
+  config: ResolvedAtomFetchConfig,
   nodeId: string,
   logger: ParentTitleLogger,
 ): Promise<string | null> {

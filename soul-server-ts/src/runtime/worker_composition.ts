@@ -154,7 +154,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const atom = {
     enabled: Boolean(env.ATOM_ENABLED),
     serverUrl: env.ATOM_SERVER_URL ?? "",
-    apiKey: env.ATOM_API_KEY ?? "",
+    resolveApiKey: () => params.mcpConfigService.resolveAtomApiKey(),
     ruleRootIds: env.ATOM_RULE_ROOT_IDS,
   };
   const contextBuilder = new ExecutionContextBuilder(

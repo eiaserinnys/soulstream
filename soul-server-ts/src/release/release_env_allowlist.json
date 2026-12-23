@@ -53,7 +53,6 @@
     "ATOM_ENABLED": { "owner": "atom", "kind": "non_secret", "identity_scope": "deployment", "normalization": "boolean" },
     "ATOM_RULE_ROOT_IDS": { "owner": "atom", "kind": "non_secret", "identity_scope": "deployment", "normalization": "string_array" },
     "ATOM_SERVER_URL": { "owner": "atom", "kind": "non_secret", "identity_scope": "deployment", "normalization": "url" },
-    "ATOM_API_KEY": { "owner": "atom", "kind": "credential", "identity_scope": "deployment", "normalization": "presence" },
     "HANIEL_DASHBOARD_URL": { "owner": "haniel", "kind": "non_secret", "identity_scope": "deployment", "normalization": "url" },
     "HANIEL_DASHBOARD_TOKEN_FILE": { "owner": "haniel", "kind": "non_secret", "identity_scope": "deployment", "normalization": "path" },
     "HANIEL_ORCH_URL": { "owner": "haniel", "kind": "non_secret", "identity_scope": "deployment", "normalization": "url" },

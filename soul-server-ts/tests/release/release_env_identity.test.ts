@@ -141,8 +141,8 @@ describe("deployment env identity", () => {
   });
 
   it("keeps declared credential values out of the digest", () => {
-    const first = buildSideIdentity({ ...DECLARED_ENV, ATOM_API_KEY: "first-secret" });
-    const rotated = buildSideIdentity({ ...DECLARED_ENV, ATOM_API_KEY: "rotated-secret" });
+    const first = buildSideIdentity({ ...DECLARED_ENV, JWT_SECRET: "first-secret" });
+    const rotated = buildSideIdentity({ ...DECLARED_ENV, JWT_SECRET: "rotated-secret" });
 
     expect(first).toBe(rotated);
     expect(first).not.toContain("secret");

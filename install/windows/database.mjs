@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fail, log, readEnvValue, run } from './lib.mjs';
-import { PASSWORD_RULE_MESSAGE, validateAdminPassword } from './render_config.mjs';
+import { PASSWORD_RULE_MESSAGE, readAtomApiKey, validateAdminPassword } from './render_config.mjs';
 
 const hex = (bytes) => randomBytes(bytes).toString('hex');
 
@@ -158,4 +158,14 @@ export function setupSchema(ctx, secrets) {
     vars: ['owner=owner@local', 'display_name=Owner'],
     input: "INSERT INTO users (email, display_name, is_admin) SELECT :'owner', :'display_name', TRUE WHERE NOT EXISTS (SELECT 1 FROM user_email_aliases WHERE email = :'owner') AND (:'owner' <> 'owner@local' OR NOT EXISTS (SELECT 1 FROM user_identities WHERE provider = 'password' AND issuer = 'local' AND subject = 'installation-owner')) ON CONFLICT (email) DO NOTHING;\n",
   });
+  const atomKeyPath = join(ctx.soulDir, '.atom-api-key');
+  if (existsSync(atomKeyPath)) {
+    const atomApiKey = readAtomApiKey(atomKeyPath);
+    const serverConfig = `{"url":"http://127.0.0.1:${ctx.ports.atom}/mcp","headers":{"x-api-key":"{{secret:srv-atom-hdr-x-api-key}}"}}`;
+    psql(ctx, [], {
+      db: 'soulstream',
+      input: `INSERT INTO mcp_secrets (name, value) VALUES ('srv-atom-hdr-x-api-key', ${sqlLiteral(atomApiKey)}) ON CONFLICT (name) DO NOTHING;\n`
+        + `INSERT INTO mcp_servers (id, name, type, config, node_scope) VALUES ('atom', 'atom', 'streamable_http', ${sqlLiteral(serverConfig)}::jsonb, '["local"]'::jsonb) ON CONFLICT (id) DO NOTHING;\n`,
+    });
+  }
 }

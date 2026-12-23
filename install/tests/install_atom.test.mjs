@@ -56,8 +56,7 @@ const EXPECTED_REGISTRY = `servers:
     type: streamable_http
     url: http://127.0.0.1:4200/mcp
     headers:
-      x-api-key:
-        env: ATOM_API_KEY
+      x-api-key: ${API_KEY}
 `;
 const EXPECTED_PROFILES = `profiles:
   - id: default
@@ -100,8 +99,8 @@ test('a full seed map renders atom env lines, profiles, MCP files and AGENTS.md'
       const orch = env(join(t.root, '.env.orch')), worker = env(join(t.root, '.env.soul-server-ts'));
       assert.deepEqual(
         ['ATOM_ENABLED', 'ATOM_SERVER_URL', 'ATOM_API_KEY', 'SKILL_CATALOG_NODE_ID', 'DOMAIN_CATALOG_NODE_ID', 'DEFAULT_PAS_AGENT_ID'].map((k) => orch[k]),
-        ['true', 'http://127.0.0.1:4200', API_KEY, U.skill_catalog, U.domain_catalog, PAS.agent_id]);
-      assert.deepEqual(['ATOM_ENABLED', 'ATOM_SERVER_URL', 'ATOM_API_KEY'].map((k) => worker[k]), ['true', 'http://127.0.0.1:4200', API_KEY]);
+        ['true', 'http://127.0.0.1:4200', undefined, U.skill_catalog, U.domain_catalog, PAS.agent_id]);
+      assert.deepEqual(['ATOM_ENABLED', 'ATOM_SERVER_URL', 'ATOM_API_KEY'].map((k) => worker[k]), ['true', 'http://127.0.0.1:4200', undefined]);
       assert.equal(t.read(t.root, 'config', 'mcp-registry.yaml'), EXPECTED_REGISTRY);
       assert.equal(t.read(t.root, 'config', 'mcp-profiles.yaml'), EXPECTED_PROFILES);
       assert.equal(t.read(t.home, 'workspace', 'AGENTS.md'), EXPECTED_AGENTS_MD);
@@ -383,7 +382,8 @@ finish_message "$ROOT"
     // The secrets were really used, so their absence below is meaningful.
     assert.ok(t.read(t.atomRoot, '.env').includes(`soulstream:${secrets.db}@`));
     assert.ok(t.read(t.atomRoot, '.env').includes(`DASHBOARD_ADMIN_PASSWORD=${secrets.admin}`));
-    assert.equal(env(join(t.root, '.env.orch')).ATOM_API_KEY, secrets.newKey);
+    assert.equal(env(join(t.root, '.env.orch')).ATOM_API_KEY, undefined);
+    assert.equal(env(join(t.root, '.env.soul-server-ts')).ATOM_API_KEY, undefined);
     assert.deepEqual(calls(server.requests), ['GET /api/tree/outline', 'POST /api/auth/service-login', 'POST /api/config/agents', 'GET /api/tree/outline']);
     const argv = t.fake.argv();
     assert.match(argv, new RegExp(`== tailscale\nup\n--auth-key=file:${tsKey}\n`));

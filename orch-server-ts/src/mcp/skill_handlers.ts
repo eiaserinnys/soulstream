@@ -9,6 +9,7 @@ import {
   loadSkillCatalog,
   rankAndComposeCatalogs,
 } from "../skills/skill_catalog.js";
+import { atomFetchConfigFromSkills, resolveAtomFetchConfig } from "../skills/atom_fetch_config.js";
 import { compileSkill } from "../skills/skill_compile.js";
 import { rankSkillsLexically } from "../skills/skill_lexical_search.js";
 import type { McpToolHandler } from "./types.js";
@@ -65,15 +66,12 @@ export const skillHandlers = {
       if (!skills || !skills.logger) return errorResult("skill search is not configured");
       if (!skills.nodeId || !skills.catalogsNodeId) return errorResult("설정 창 설치 환경 탭에서 카탈로그를 정하세요.");
       const nodeId = skills.nodeId;
+      const atom = await resolveAtomFetchConfig(atomFetchConfigFromSkills(skills));
       let catalog;
       try {
         catalog = await loadSkillCatalog({
           nodeId,
-          atom: {
-            enabled: skills.enabled,
-            serverUrl: skills.serverUrl,
-            apiKey: skills.apiKey,
-          },
+          atom,
           logger: skills.logger,
           httpClient: skills.httpClient,
         });
@@ -146,15 +144,12 @@ export const skillHandlers = {
     if (!skills || !skills.logger) return errorResult("skill catalog matching is not configured");
 
     if (!skills.catalogsNodeId || !skills.nodeId) return errorResult("설정 창 설치 환경 탭에서 카탈로그를 정하세요.");
+    const atom = await resolveAtomFetchConfig(atomFetchConfigFromSkills(skills));
     let catalogs;
     try {
       catalogs = await loadDomainCatalog({
         nodeId: skills.catalogsNodeId ?? "",
-        atom: {
-          enabled: skills.enabled,
-          serverUrl: skills.serverUrl,
-          apiKey: skills.apiKey,
-        },
+        atom,
         logger: skills.logger,
         httpClient: skills.httpClient,
       });
@@ -168,11 +163,7 @@ export const skillHandlers = {
       try {
         skillCatalog = await loadSkillCatalog({
           nodeId: skills.nodeId,
-          atom: {
-            enabled: skills.enabled,
-            serverUrl: skills.serverUrl,
-            apiKey: skills.apiKey,
-          },
+          atom,
           logger: skills.logger,
           httpClient: skills.httpClient,
         });
@@ -238,11 +229,12 @@ export const skillHandlers = {
 
     if (!skills.nodeId || !skills.catalogsNodeId) return errorResult("설정 창 설치 환경 탭에서 카탈로그를 정하세요.");
     const deadlineAt = Date.now() + 170_000;
+    const atom = await resolveAtomFetchConfig(atomFetchConfigFromSkills(skills));
     let catalog;
     try {
       catalog = await loadSkillCatalog({
         nodeId: skills.nodeId,
-        atom: { enabled: skills.enabled, serverUrl: skills.serverUrl, apiKey: skills.apiKey },
+        atom,
         logger: skills.logger,
         httpClient: skills.httpClient,
       });
@@ -253,7 +245,6 @@ export const skillHandlers = {
     const skill = catalog.find((entry) =>
       entry.name.trim().toLowerCase() === String(name).trim().toLowerCase(),
     );
-    const atom = { enabled: skills.enabled, serverUrl: skills.serverUrl, apiKey: skills.apiKey };
     if (!skill) {
       const visibleNames = catalog.map((item) => item.name);
       try {

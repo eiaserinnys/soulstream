@@ -88,8 +88,29 @@ export function formatAtomMarkdown(markdown: string): string {
 
 export interface AtomFetchConfig {
   serverUrl: string;
+  apiKey?: string;
+  resolveApiKey?: () => Promise<string>;
+  enabled: boolean;
+}
+
+export interface ResolvedAtomFetchConfig {
+  serverUrl: string;
   apiKey: string;
   enabled: boolean;
+}
+
+export async function resolveAtomFetchConfig(config: AtomFetchConfig): Promise<ResolvedAtomFetchConfig> {
+  if (!config.enabled || !config.serverUrl) {
+    return { enabled: config.enabled, serverUrl: config.serverUrl, apiKey: config.apiKey ?? "" };
+  }
+  if (!config.resolveApiKey) {
+    return { enabled: config.enabled, serverUrl: config.serverUrl, apiKey: config.apiKey ?? "" };
+  }
+  try {
+    return { enabled: config.enabled, serverUrl: config.serverUrl, apiKey: await config.resolveApiKey() };
+  } catch {
+    return { enabled: config.enabled, serverUrl: config.serverUrl, apiKey: "" };
+  }
 }
 
 export type AtomFetchStatus = "ok" | "empty" | "error";
@@ -107,9 +128,10 @@ export async function fetchAtomMarkdownResult(
   spec: AtomContextSpec,
   logger: AtomContextLogger,
 ): Promise<AtomFetchResult> {
-  if (!config.enabled || !config.serverUrl) return { status: "empty", markdown: null };
+  const resolved = await resolveAtomFetchConfig(config);
+  if (!resolved.enabled || !resolved.serverUrl) return { status: "empty", markdown: null };
   const url = new URL(
-    `${config.serverUrl.replace(/\/$/, "")}/api/tree/${spec.nodeId}/compile`,
+    `${resolved.serverUrl.replace(/\/$/, "")}/api/tree/${spec.nodeId}/compile`,
   );
   url.searchParams.set("depth", String(spec.depth));
   url.searchParams.set("max_chars", "50000");
@@ -117,10 +139,10 @@ export async function fetchAtomMarkdownResult(
   if (spec.titlesOnly) url.searchParams.set("titles_only", "true");
   if (spec.limit !== undefined) url.searchParams.set("limit", String(spec.limit));
 
-  const key = JSON.stringify([url.toString(), config.apiKey]);
+  const key = JSON.stringify([url.toString(), resolved.apiKey]);
   let pending = inFlightCompiles.get(key);
   if (!pending) {
-    pending = requestAtomCompile(url, config.apiKey, spec.nodeId, logger)
+    pending = requestAtomCompile(url, resolved.apiKey, spec.nodeId, logger)
       .finally(() => inFlightCompiles.delete(key));
     inFlightCompiles.set(key, pending);
   }

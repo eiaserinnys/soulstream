@@ -7,7 +7,7 @@ import { AgentAtomContextSchema, type AgentProfile } from "@soulstream/agent-pro
 import type { ContextPreviewResult } from "@soulstream/wire-schema";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { NewSessionAgentProfileSource } from "../agent_profile_source.js";
-import { formatAtomMarkdown, type AtomFetchConfig, type AtomContextSpec } from "./atom_context.js";
+import { formatAtomMarkdown, resolveAtomFetchConfig, type AtomFetchConfig, type AtomContextSpec } from "./atom_context.js";
 import { extractAgentAtomContextSpecs, prioritizeAtomContextSpecs } from "./context_builder_helpers.js";
 import { fetchAtomNodeTitle } from "./compiler/render_modes.js";
 import { fetchAtomParentTitle } from "./compiler/parent_title.js";
@@ -52,16 +52,17 @@ export async function buildContextPreview(
   if (!parsed.ok) throw new ContextPreviewError(parsed.code, parsed.error);
 
   const specs = parsed.value.specs;
+  const atom = await resolveAtomFetchConfig(config.atom);
   const selected = prioritizeAtomContextSpecs({ session: [], pageNodeIds: [], folder: [], agent: specs }).agent;
   const nodeIds = [...new Set(selected.map((spec) => spec.nodeId))];
   const titles = new Map(await Promise.all(nodeIds.map(async (nodeId) => [
-    nodeId, await fetchAtomNodeTitle(config.atom, nodeId, config.logger),
+    nodeId, await fetchAtomNodeTitle(atom, nodeId, config.logger),
   ] as const)));
   const parentTitles = new Map(await Promise.all(nodeIds.map(async (nodeId) => [
-    nodeId, await fetchAtomParentTitle(config.atom, nodeId, config.logger),
+    nodeId, await fetchAtomParentTitle(atom, nodeId, config.logger),
   ] as const)));
   const compilation = await compileContexts(
-    config.atom,
+    atom,
     selected,
     config.logger,
     parsed.value.parameters,
@@ -86,8 +87,8 @@ export async function buildContextPreview(
         ? ""
         : section.markdown === null ? null : formatAtomMarkdown(section.markdown),
     })),
-    atom_base_url: config.atom.enabled && config.atom.serverUrl
-      ? config.atom.serverUrl.replace(/\/+$/, "") : null,
+    atom_base_url: atom.enabled && atom.serverUrl
+      ? atom.serverUrl.replace(/\/+$/, "") : null,
   };
 }
 

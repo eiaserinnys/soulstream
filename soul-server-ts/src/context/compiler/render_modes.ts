@@ -3,10 +3,12 @@ import type { Logger } from "pino";
 import {
   ATOM_HTML_PATTERN,
   fetchAtomMarkdownResult,
+  resolveAtomFetchConfig,
   type AtomContextSpec,
   type AtomFetchConfig,
   type AtomFetchResult,
   type AtomFetchStatus,
+  type ResolvedAtomFetchConfig,
 } from "../atom_context.js";
 import { extractContextDocuments, type ContextDocument } from "./context_documents.js";
 
@@ -41,7 +43,8 @@ export async function fetchAtomNodeTitle(
   nodeId: string,
   logger: ContextCompilerLogger,
 ): Promise<string | null> {
-  const result = await fetchAtomMarkdownResult(config, {
+  const resolved = await resolveAtomFetchConfig(config);
+  const result = await fetchAtomMarkdownResult(resolved, {
     nodeId, depth: 0, titlesOnly: true, includeIds: true,
   }, logger);
   if (!result.markdown) return null;
@@ -54,13 +57,14 @@ export async function renderExplicitAtomSource(
   mode: ContextRenderMode,
   logger: ContextCompilerLogger,
 ): Promise<ExplicitRenderResult> {
-  if (mode === "full") return await renderFull(config, spec, logger);
-  if (mode === "index") return await renderIndex(config, spec, logger);
-  return await renderTitles(config, spec, logger);
+  const resolved = await resolveAtomFetchConfig(config);
+  if (mode === "full") return await renderFull(resolved, spec, logger);
+  if (mode === "index") return await renderIndex(resolved, spec, logger);
+  return await renderTitles(resolved, spec, logger);
 }
 
 async function renderFull(
-  config: AtomFetchConfig,
+  config: ResolvedAtomFetchConfig,
   spec: AtomContextSpec,
   logger: ContextCompilerLogger,
 ): Promise<ExplicitRenderResult> {
@@ -91,7 +95,7 @@ async function renderFull(
 }
 
 async function renderIndex(
-  config: AtomFetchConfig,
+  config: ResolvedAtomFetchConfig,
   spec: AtomContextSpec,
   logger: ContextCompilerLogger,
 ): Promise<ExplicitRenderResult> {
@@ -134,7 +138,7 @@ async function renderIndex(
 }
 
 async function renderTitles(
-  config: AtomFetchConfig,
+  config: ResolvedAtomFetchConfig,
   spec: AtomContextSpec,
   logger: ContextCompilerLogger,
 ): Promise<ExplicitRenderResult> {
@@ -181,7 +185,7 @@ async function renderTitles(
 }
 
 async function fetchUnboundedRootProbe(
-  config: AtomFetchConfig,
+  config: ResolvedAtomFetchConfig,
   spec: AtomContextSpec,
   logger: ContextCompilerLogger,
 ): Promise<AtomFetchResult | undefined> {
