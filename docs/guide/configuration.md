@@ -44,6 +44,7 @@ endpoint remains unavailable until login and consent are integrated.
 
 - `ATOM_ENABLED`: enables optional Atom knowledge tree integration. The Linux installer sets `true`.
 - `ATOM_SERVER_URL`: base URL of the Atom server. The Linux installer sets `http://127.0.0.1:4200`.
+- `ATOM_INSTRUCTION_KEY` is an optional service credential for reading Atom instructions, skills, catalogs, guides, and pages. Set it on the orchestrator and each worker that reads Atom. Create a read-only Atom key limited to the instruction branches and any branches referenced by folder pages. Agent Atom MCP tools use the credential configured on the Atom MCP entry. To restore the default, remove the setting from each service and restart them. Soulstream then resolves its read credential from the existing Atom MCP entry.
 - `ATOM_PUBLIC_URL`: optional address a browser can open to reach Atom. `GET /api/status` returns it as `atom_public_url` (`string | null`), and the dashboard uses it for "open in atom" links. It is chosen in this order: `null` when `ATOM_ENABLED` is not `true`; otherwise `ATOM_PUBLIC_URL` when it is not empty; otherwise `ATOM_SERVER_URL` when its host is not a loopback host (`localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`); otherwise `null`. Only `http` or `https` absolute URLs are accepted (a trailing `/` is removed); any other `ATOM_PUBLIC_URL` is ignored with one warning in the log. `ATOM_SERVER_URL` keeps its meaning as the server-to-server address. The Linux installer writes `http://127.0.0.1:4200` in password mode (the SSH tunnel forwards that port) and `https://<MagicDNS name>:8443` in Tailscale mode. In password mode `--atom-public-url` sets it, and rerunning the installer in password mode keeps the value now in the file, including one you edited by hand. In Tailscale mode every run writes it again from the current tailnet name.
 - The Atom API key: the Linux installer issues a write-scoped agent key and keeps it in `/home/soulstream/soulstream/.atom-api-key` (`0600`). It also seeds the key into the database (`mcp_secrets` and the `atom` row of `mcp_servers`), and the orchestrator and worker read it from there. It is not written to `.env` files.
 - `ATOM_ROOT_NODE_ID`: root node ID for Atom tree lookups. The Linux installer does not set it.
@@ -85,6 +86,7 @@ Defined in [`.env.soul-server-ts.example`](../../.env.soul-server-ts.example):
 
 - `ATOM_ENABLED`: `true` or `false`; enables Atom context injection for agent profiles. The Linux installer sets `true`.
 - `ATOM_SERVER_URL`: base URL of the Atom server (`http://127.0.0.1:4200` on a Linux installation).
+- `ATOM_INSTRUCTION_KEY` accepts the same optional read-only credential described in the orchestrator settings. When unset, the worker resolves its credential from central MCP configuration or its local registry.
 - The Atom API key is not an environment variable. The worker resolves it from the database (`mcp_servers` id `atom` and `mcp_secrets`) or from the literal `x-api-key` header in `mcp-registry.yaml`.
 
 The worker build hashes `.env.soul-server-ts`, so the installer finalizes these values before building.

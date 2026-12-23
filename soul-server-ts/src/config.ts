@@ -178,6 +178,7 @@ export const EnvSchema = z
       .transform((v) => v === "true")
       .optional(),
     ATOM_SERVER_URL: z.string().optional(),
+    ATOM_INSTRUCTION_KEY: z.string().trim().optional(),
     ATOM_RULE_ROOT_IDS: z.string().optional().transform(value =>
       value?.split(",").map(id => id.trim()).filter(Boolean) ?? []
     ).pipe(z.array(z.string().uuid())),

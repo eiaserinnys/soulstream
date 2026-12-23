@@ -4,6 +4,19 @@ import { SECRET_NAME_PATTERN, SECRET_REF_PATTERN } from "./secret_refs.js";
 import { createServerStore } from "./server_store.js";
 import type { Sql } from "./store_types.js";
 
+export async function resolveAtomInstructionKey(
+  instructionKey: string | undefined,
+  resolveSql?: () => Promise<Sql>,
+): Promise<string> {
+  if (instructionKey) return instructionKey;
+  if (!resolveSql) return "";
+  try {
+    return await resolveAtomApiKey(await resolveSql());
+  } catch {
+    return "";
+  }
+}
+
 export async function resolveAtomApiKey(sql: Sql): Promise<string> {
   try {
     const server = await createServerStore().getServer(sql, "atom");

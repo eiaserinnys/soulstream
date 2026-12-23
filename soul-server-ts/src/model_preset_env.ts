@@ -1,3 +1,4 @@
+import { withoutAtomInstructionKey } from "./security/host_access.js";
 import { CLAUDE_OAUTH_TOKEN_ENV } from "./engine/claude_options.js";
 import type { ModelPresetSecretStore } from "./model_preset_secret_store.js";
 
@@ -21,6 +22,8 @@ export function resolveModelPresetEnv(
   sourceLabel = "model preset",
   secrets?: SecretLookup,
 ): Record<string, string> | undefined {
+  if (rawEnv !== undefined) rawEnv = withoutAtomInstructionKey(rawEnv);
+  processEnv = withoutAtomInstructionKey(processEnv);
   if (rawEnv === undefined || Object.keys(rawEnv).length === 0) {
     return undefined;
   }

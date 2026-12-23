@@ -130,7 +130,7 @@ describe("RunnerProcessSpawner", () => {
     }
   });
 
-  it("writes config readable by immutable v1 snapshots before executing their entry", async () => {
+  it.each(["claude", "codex", "antigravity"] as const)("writes secret-free v1 configuration before spawning the %s runner", async (backend) => {
     const calls: string[] = [];
     const spawnProcess = vi.fn((entry: string, args: string[], options: unknown) => {
       calls.push("spawn");
@@ -164,7 +164,8 @@ describe("RunnerProcessSpawner", () => {
     });
 
     const params = await input();
-    params.childProcessEnv = { PATH: "/test/bin", HANIEL_ORCH_URL: "test", HANIEL_FUTURE_SETTING: "test" };
+    params.backend = backend;
+    params.childProcessEnv = { PATH: "/test/bin", HANIEL_ORCH_URL: "test", HANIEL_FUTURE_SETTING: "test", ATOM_INSTRUCTION_KEY: "service-test-key" };
     params.prepareSnapshot = vi.fn(async () => {
       const paths = runnerProcessPaths(params.stateDirectory, params.sessionId);
       expect(JSON.parse(await readFile(paths.configPath, "utf8"))).toMatchObject({
@@ -188,6 +189,7 @@ describe("RunnerProcessSpawner", () => {
       startIdentity: "test-4123",
     });
     const writtenConfig = JSON.parse(await readFile(spawned.paths.configPath, "utf8"));
+    expect(JSON.stringify(writtenConfig)).not.toContain("service-test-key");
     expect(LegacyRunnerSnapshotConfigSchema.parse(writtenConfig)).toMatchObject({
       schemaVersion: 1,
     });

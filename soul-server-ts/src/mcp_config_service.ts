@@ -1,3 +1,4 @@
+import { withoutAtomInstructionKey } from "./security/host_access.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -126,13 +127,17 @@ export class McpConfigService {
   readonly profilesPath: string;
 
   private readonly portableNode: boolean;
-  private readonly processEnv: Record<string, string | undefined>;
+  private readonly rawProcessEnv: Record<string, string | undefined>;
+
+  private get processEnv(): Record<string, string | undefined> {
+    return withoutAtomInstructionKey(this.rawProcessEnv);
+  }
   private readonly central: CentralMcpState<McpRegistryConfig, McpProfilesConfig>;
 
   constructor(options: McpConfigServiceOptions) {
     this.registryPath = options.registryPath ?? defaultMcpRegistryPath(options.agentsConfigPath);
     this.profilesPath = options.profilesPath ?? defaultMcpProfilesPath(options.agentsConfigPath);
-    this.processEnv = options.processEnv ?? process.env;
+    this.rawProcessEnv = options.processEnv ?? process.env;
     this.portableNode = options.isPortableNode ?? false;
     this.central = new CentralMcpState(options.modePath, (input) => {
       const raw = z.object({ registry: McpRegistryConfigSchema, profiles: McpProfilesConfigSchema,
@@ -155,6 +160,10 @@ export class McpConfigService {
   async applyCentralSync(input: CentralSync): Promise<void> { await this.central.apply(input); }
 
   waitForInitialCentralSync(timeoutMs: number): Promise<void> { return this.central.wait(timeoutMs); }
+
+  async resolveAtomInstructionKey(instructionKey: string | undefined): Promise<string> {
+    return instructionKey || await this.resolveAtomApiKey();
+  }
 
   async resolveAtomApiKey(): Promise<string> {
     try {

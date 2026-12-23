@@ -1,3 +1,4 @@
+import { withoutAtomInstructionKey } from "../security/host_access.js";
 import { fetchOrchResponse } from "../control_plane/persistence_host_transport.js";
 import { withoutHanielEnvironment } from "../engine/agent_environment.js";
 import { readAtomRule } from "../context/atom_rules.js";
@@ -109,7 +110,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     persistence,
     broadcaster,
     logger,
-    processEnv: withoutHanielEnvironment(process.env),
+    processEnv: withoutAtomInstructionKey(withoutHanielEnvironment(process.env)),
     modelCatalog,
   });
   const orchProxyConfig = buildOrchProxyConfig(env), attachmentRuntime = createWorkerAttachmentRuntime(env, orchProxyConfig, persistence);
@@ -154,7 +155,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const atom = {
     enabled: Boolean(env.ATOM_ENABLED),
     serverUrl: env.ATOM_SERVER_URL ?? "",
-    resolveApiKey: () => params.mcpConfigService.resolveAtomApiKey(),
+    resolveApiKey: () => params.mcpConfigService.resolveAtomInstructionKey(env.ATOM_INSTRUCTION_KEY),
     ruleRootIds: env.ATOM_RULE_ROOT_IDS,
   };
   const contextBuilder = new ExecutionContextBuilder(
