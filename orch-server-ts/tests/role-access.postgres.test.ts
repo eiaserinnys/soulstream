@@ -377,3 +377,57 @@ it("applies agent roles on the next request and refuses grants above the owner's
     await close();
   }
 });
+
+it("allows harmless edits to inherited agent roles while capping new grants and members", async () => {
+  const { agentRolesTestApp } = await import("./helpers/agent_roles_test_app.js");
+  const { app, sql, ownerId, principalId, close } = await agentRolesTestApp();
+  try {
+    await sql`INSERT INTO folders(id,name,parent_folder_id) VALUES
+      ('a','Team',null),('b','Private','a')`;
+    const save = (payload: object) => app.inject({ method: "POST", url: "/api/admin/roles", payload });
+    const edit = { folderId: "a", level: "edit" };
+    const view = { folderId: "a", level: "view" };
+    const team = await save({ name: "Team", entries: [edit, { folderId: "b", level: "none" }] });
+    const deny = await save({ name: "Private folder", entries: [{ folderId: "a", effect: "deny" }] });
+    expect(team.statusCode, team.body).toBe(200);
+    expect(deny.statusCode, deny.body).toBe(200);
+    const id = team.json().id;
+    // Profiles inherit their creator's roles, including independently assigned denies.
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES
+      (${id},'user',${ownerId}),(${id},'agent_profile',${principalId}),
+      (${deny.json().id},'user',${ownerId}),(${deny.json().id},'agent_profile',${principalId})`;
+    const rename = await save({ id, name: "Team renamed", entries: [edit, { folderId: "b", level: "none" }],
+      agentPrincipalIds: [principalId] });
+    expect(rename.statusCode, rename.body).toBe(200);
+    const use = { folderId: "a", level: "use" };
+    const overlapReduced = await save({ id, name: "Team renamed", entries: [use, { folderId: "b", level: "none" }],
+      confirmContradictions: true });
+    expect(overlapReduced.statusCode, overlapReduced.body).toBe(200);
+
+    await sql`DELETE FROM role_assignments WHERE role_id=${deny.json().id}
+      AND principal_kind='agent_profile' AND principal_id=${principalId}`;
+    await sql`UPDATE users SET disabled=true WHERE id=${ownerId}`;
+    const disabledRename = await save({ id, name: "Team archived", entries: [use, { folderId: "b", level: "none" }] });
+    expect(disabledRename.statusCode, disabledRename.body).toBe(200);
+    const reduced = await save({ id, name: "Team archived", entries: [view, { folderId: "b", level: "none" }] });
+    expect(reduced.statusCode, reduced.body).toBe(200);
+
+    // Removing the child override raises B through inheritance even though A's entry is unchanged.
+    const inheritedIncrease = await save({ id, name: "Invalid", entries: [view] });
+    expect(inheritedIncrease.statusCode, inheritedIncrease.body).toBe(409);
+    expect(inheritedIncrease.json().detail).toContain("Test agent (test-agent)");
+    expect(inheritedIncrease.json().detail).toContain("view on b");
+    expect(await sql`SELECT name FROM roles WHERE id=${id}`).toEqual([{ name: "Team archived" }]);
+
+    const [newAgent] = await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id)
+      VALUES ('new-agent','New agent',${ownerId}) RETURNING principal_id`;
+    const newMember = await save({ id, name: "Team archived", entries: [view, { folderId: "b", level: "none" }],
+      agentPrincipalIds: [principalId, newAgent!.principal_id] });
+    expect(newMember.statusCode, newMember.body).toBe(409);
+    expect(newMember.json().detail).toContain("New agent (new-agent)");
+    expect(await sql`SELECT principal_id FROM role_assignments WHERE role_id=${id} AND principal_kind='agent_profile'`)
+      .toEqual([{ principal_id: principalId }]);
+  } finally {
+    await close();
+  }
+});

@@ -1,4 +1,4 @@
-import { AgentOwnerCapConflict, checkAgentRoleCap } from "./agent_role_policy.js";
+import { AgentOwnerCapConflict, checkAgentRoleCap, readAgentRoleGrants } from "./agent_role_policy.js";
 import { readContradictions, type NamedConflict } from "./contradictions.js";
 import { recordChange } from "../audit/audit_writer.js";
 import type { FastifyInstance } from "fastify";
@@ -238,6 +238,13 @@ export function registerRoleRoutes(
       ? await tx`UPDATE roles SET name=${b.name} WHERE id=${b.id} AND system_key IS DISTINCT FROM 'admin' RETURNING id`
       : await tx`INSERT INTO roles(name) VALUES(${b.name}) RETURNING id`;
     if (!row) throw new RangeError("Role unavailable");
+    const roleId = String(row.id);
+    const existing = new Set((await tx<{ principal_id: string }[]>`
+      SELECT principal_id FROM role_assignments WHERE role_id=${roleId} AND principal_kind='agent_profile'`
+    ).map(agent => agent.principal_id));
+    const selected = b.agentPrincipalIds ? new Set(b.agentPrincipalIds) : existing;
+    const previousGrants = [...selected].some(id => existing.has(id))
+      ? await readAgentRoleGrants(tx, roleId) : undefined;
     const replaceAgentEntries = b.replaceAgentEntries || b.entries.some(e => "kind" in e);
     await tx`DELETE FROM role_entries WHERE role_id=${row.id}
       AND (resource_kind IN ('folder','folder_root') OR ${replaceAgentEntries === true})`;
@@ -249,10 +256,6 @@ export function registerRoleRoutes(
           ${e.effect},${e.level ?? null})`;
     }
     if (b.agentPrincipalIds) {
-      const previous = await tx<{ principal_id: string }[]>`
-        SELECT principal_id FROM role_assignments WHERE role_id=${row.id} AND principal_kind='agent_profile'`;
-      const selected = new Set(b.agentPrincipalIds);
-      const existing = new Set(previous.map(agent => agent.principal_id));
       for (const id of new Set([...selected, ...existing])) {
         if (existing.has(id) === selected.has(id)) continue;
         if (selected.has(id)) {
@@ -265,9 +268,9 @@ export function registerRoleRoutes(
         await recordChange(tx, { action: "role.assign", channel: "web", userId, itemKind: "agent_profile", itemId: id });
       }
     }
-    const assigned = await tx<{ principal_id: string }[]>`
-      SELECT principal_id FROM role_assignments WHERE role_id=${row.id} AND principal_kind='agent_profile'`;
-    for (const agent of assigned) await checkAgentRoleCap(tx, agent.principal_id, [String(row.id)]);
+    for (const id of selected) {
+      await checkAgentRoleCap(tx, id, [roleId], existing.has(id) ? previousGrants : undefined);
+    }
     await recordChange(tx, { action: b.id ? "role.edit" : "role.create", channel: "web", userId, itemKind: "role", itemId: String(row.id) });
     const catalog = await roleCatalog(tx);
     return catalog.roles.find(saved => saved.id === row.id)!;
