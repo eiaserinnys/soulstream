@@ -25,11 +25,13 @@ def narrow(page):
     return page.viewport_size["width"] < 1024
 
 
-def open_agents(page, ctx, query="", language="ko", nav="에이전트"):
+def open_agents(page, ctx, query="", language="ko", nav="에이전트", extra_routes=()):
     fake = Fake(user_prefs={"wallpaper": {"mode": "bokeh"}, "uploaded": False})
     page.route("**/api/**", fake.handle)
     page.route("**/cogito/**", fake.handle)
     page.route("**/api/bootstrap", lambda route: route.fulfill(json={}))
+    for pattern, handler in extra_routes:
+        page.route(pattern, handler)
     page.add_init_script(f"localStorage.setItem('soul-language', '{language}'); localStorage.setItem('ls.webglGlass', '0'); localStorage.setItem('soul-dashboard-theme', '{ctx['theme']}')")
     page.add_init_script(NO_SERVICE_WORKER)
     page.goto(f"{ctx['base_url']}/dialogues?sample=settings{query}", wait_until="domcontentloaded")

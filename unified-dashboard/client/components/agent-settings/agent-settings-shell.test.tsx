@@ -39,6 +39,31 @@ beforeEach(() => {
 afterEach(disposeAgentSettings);
 
 describe("에이전트 설정 틀", () => {
+  it("keeps Overview editable and retries an incomplete category response", async () => {
+    let categoryLoads = 0;
+    let catalogAvailable = false;
+    stubEditorFetch({
+      handle: ({ url }) => {
+        if (url !== "/api/admin/agent-categories") return undefined;
+        categoryLoads += 1;
+        if (!catalogAvailable) return jsonResponse({});
+        return jsonResponse({
+          categories: [{ id: "team", name: "Team", parentId: null }],
+          agents: [{ agentId: sampleProfile.agent_id, categoryId: "team" }],
+        });
+      },
+    });
+    await openAgentSettings();
+    await vi.waitFor(() => expect(editorRoot().textContent).toContain("다시 시도"));
+    expect(field("이름").disabled).toBe(false);
+    const beforeRetry = categoryLoads;
+    catalogAvailable = true;
+    await clickAndSettle("다시 시도", editorRoot());
+    const picker = editorRoot().querySelector('button[aria-label="프로필 분류"]');
+    expect(picker?.textContent).toBe("Team");
+    expect(categoryLoads).toBe(beforeRetry + 1);
+  });
+
   it("여섯 탭을 순서대로 보이고 맨 위에 실행 노드 고르기가 없다", async () => {
     stubEditorFetch();
     await openAgentSettings();
