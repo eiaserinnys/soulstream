@@ -1444,9 +1444,9 @@ SQL
     atom_api_key=$(read_atom_api_key "$root/.atom-api-key") || return 1
     sudo -u postgres psql -d soulstream -v ON_ERROR_STOP=1 >/dev/null <<SQL
 INSERT INTO mcp_secrets (name, value) VALUES ('srv-atom-hdr-x-api-key', '${atom_api_key}')
-ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW();
+ON CONFLICT (name) DO NOTHING;
 INSERT INTO mcp_servers (id, name, type, config, node_scope) VALUES ('atom', 'atom', 'streamable_http', '{"url":"http://127.0.0.1:4200/mcp","headers":{"x-api-key":"{{secret:srv-atom-hdr-x-api-key}}"}}'::jsonb, '["local"]'::jsonb)
-ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, type = EXCLUDED.type, config = EXCLUDED.config, node_scope = EXCLUDED.node_scope, updated_at = NOW();
+ON CONFLICT (id) DO NOTHING;
 SQL
   fi
 }

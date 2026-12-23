@@ -161,11 +161,11 @@ export function setupSchema(ctx, secrets) {
   const atomKeyPath = join(ctx.soulDir, '.atom-api-key');
   if (existsSync(atomKeyPath)) {
     const atomApiKey = readAtomApiKey(atomKeyPath);
-    const serverConfig = '{"url":"http://127.0.0.1:4200/mcp","headers":{"x-api-key":"{{secret:srv-atom-hdr-x-api-key}}"}}';
+    const serverConfig = `{"url":"http://127.0.0.1:${ctx.ports.atom}/mcp","headers":{"x-api-key":"{{secret:srv-atom-hdr-x-api-key}}"}}`;
     psql(ctx, [], {
       db: 'soulstream',
-      input: `INSERT INTO mcp_secrets (name, value) VALUES ('srv-atom-hdr-x-api-key', ${sqlLiteral(atomApiKey)}) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW();\n`
-        + `INSERT INTO mcp_servers (id, name, type, config, node_scope) VALUES ('atom', 'atom', 'streamable_http', ${sqlLiteral(serverConfig)}::jsonb, '["local"]'::jsonb) ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, type = EXCLUDED.type, config = EXCLUDED.config, node_scope = EXCLUDED.node_scope, updated_at = NOW();\n`,
+      input: `INSERT INTO mcp_secrets (name, value) VALUES ('srv-atom-hdr-x-api-key', ${sqlLiteral(atomApiKey)}) ON CONFLICT (name) DO NOTHING;\n`
+        + `INSERT INTO mcp_servers (id, name, type, config, node_scope) VALUES ('atom', 'atom', 'streamable_http', ${sqlLiteral(serverConfig)}::jsonb, '["local"]'::jsonb) ON CONFLICT (id) DO NOTHING;\n`,
     });
   }
 }
