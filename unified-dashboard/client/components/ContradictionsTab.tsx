@@ -44,7 +44,7 @@ function ContradictionList({ contradictions }: { contradictions: Contradiction[]
             role: conflict.roleName,
             winner: conflict.winnerRoleName,
             folder: conflict.folderName ?? t(conflict.profileScope ? "admin.users.allAgentProfiles" : "admin.contradictions.root"),
-            winnerFolder: conflict.winnerFolderName ?? t("admin.contradictions.root"),
+            winnerFolder: conflict.winnerFolderName ?? t(conflict.profileScope ? "admin.users.allAgentProfiles" : "admin.contradictions.root"),
             level: level(conflict.entry?.level),
             winningLevel: level(conflict.winner?.level),
           })}</div>

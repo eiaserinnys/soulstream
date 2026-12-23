@@ -343,8 +343,8 @@ it("applies agent roles on the next request and refuses grants above the owner's
     const view = await create("View B", [{ folderId: "b", level: "view" }]);
     const edit = await create("Edit B", [{ folderId: "b", level: "edit" }]);
     await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES(${ownerView},'user',${ownerId})`;
-    const assign = (roleId: string) => app.inject({ method: "PUT", url: "/api/admin/role-assignments",
-      payload: { principalKind: "agent_profile", principalId, roleIds: [roleId] } });
+    const assign = (...roleIds: string[]) => app.inject({ method: "PUT", url: "/api/admin/role-assignments",
+      payload: { principalKind: "agent_profile", principalId, roleIds } });
     const resolve = async () => (await resolveAgentEffectivePermission(sql, "agent-run")).explain("b").level;
     expect(await resolve()).toBe("none");
     const allowed = await assign(view);
@@ -373,6 +373,16 @@ it("applies agent roles on the next request and refuses grants above the owner's
     expect(conflicting.statusCode, conflicting.body).toBe(409);
     expect(conflicting.json().contradictions).toMatchObject([{ kind: "deny",
       person: { id: principalId }, folderName: "Test agent", winnerFolderName: "Private" }]);
+    expect((await assign(edit, denied)).statusCode).toBe(200);
+    await sql`UPDATE users SET is_admin=false WHERE id=${ownerId}`;
+    const reduced = await assign(edit);
+    expect(reduced.statusCode, reduced.body).toBe(200);
+    expect(await resolve()).toBe("view");
+
+    const replacement = await create("Another edit role", [{ folderId: "b", level: "edit" }]);
+    expect((await assign(replacement)).statusCode).toBe(409);
+    expect(await sql`SELECT role_id FROM role_assignments
+      WHERE principal_kind='agent_profile' AND principal_id=${principalId}`).toEqual([{ role_id: edit }]);
   } finally {
     await close();
   }

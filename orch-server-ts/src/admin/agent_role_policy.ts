@@ -23,10 +23,10 @@ async function readRoleFolderGrants(tx: LivePostgresSql, roleIds: string[]) {
     WHERE role_id = ANY(${roleIds}::uuid[]) AND resource_kind IN ('folder','folder_root') ORDER BY role_id`;
 }
 
-export async function readAgentRoleGrants(tx: LivePostgresSql, roleId: string) {
+export async function readAgentRoleGrants(tx: LivePostgresSql, roleIds: string[]) {
   return {
-    folders: await readRoleFolderGrants(tx, [roleId]),
-    profiles: await readProfileGrants(tx, [roleId]),
+    folders: await readRoleFolderGrants(tx, roleIds),
+    profiles: await readProfileGrants(tx, roleIds),
   };
 }
 
@@ -63,11 +63,11 @@ export async function checkAgentRoleCap(
   ] as const) {
     for (const roleId of roleIds) {
       const role = evaluateFolders(principalId, nodes, entries.filter(entry => entry.role_id === roleId));
-      const before = previousEntries && evaluateFolders(principalId, nodes, previousEntries);
+      const before = previousEntries && evaluateFolders(principalId, nodes, previousEntries.filter(entry => entry.role_id === roleId));
       for (const id of [null, ...role.visible.filter(Boolean)]) {
         const level = role.explain(id).level;
         const cap = policy?.explain(id).level ?? "none";
-        // The live owner cap already limits existing grants. Check increases on role edits.
+        // The live owner cap already limits existing grants. Check increases for the same role.
         const previousLevel = before?.explain(id).level ?? "none";
         if (levels.indexOf(level) > Math.max(levels.indexOf(cap), levels.indexOf(previousLevel)))
           throw new AgentOwnerCapConflict(`Role grants ${level} on ${id ?? rootLabel} to ${agent.name} (${agent.agent_id}), above the agent owner's ${cap} level`);

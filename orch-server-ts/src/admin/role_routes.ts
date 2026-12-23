@@ -145,7 +145,7 @@ export async function saveWithContradictionCheck<T>(
 
 export function registerRoleRoutes(
   app: FastifyInstance,
-  provider: Pick<AdminUsersRouteProvider, "agentActor" | "currentEmail" | "isAdminEmail" | "roleSql" | "broadcastAccessChange">,
+  provider: Pick<AdminUsersRouteProvider, "agentActor" | "currentEmail" | "isAdminEmail" | "roleSql" | "broadcastAccessChange" | "agentOwnerAccessChange">,
 ) {
   for (const [path, key] of [
     ["roles", "roles"],
@@ -259,7 +259,7 @@ export function registerRoleRoutes(
     ).map(agent => agent.principal_id));
     const selected = b.agentPrincipalIds ? new Set(b.agentPrincipalIds) : existing;
     const previousGrants = [...selected].some(id => existing.has(id))
-      ? await readAgentRoleGrants(tx, roleId) : undefined;
+      ? await readAgentRoleGrants(tx, [roleId]) : undefined;
     const replaceAgentEntries = b.replaceAgentEntries || b.entries.some(e => "kind" in e);
     await tx`DELETE FROM role_entries WHERE role_id=${row.id}
       AND (resource_kind IN ('folder','folder_root') OR ${replaceAgentEntries === true})`;
@@ -364,8 +364,14 @@ export function registerRoleRoutes(
       }
       return { success: true };
     }
+    if (b.principalKind === "agent_profile") {
+      const assigned = await tx<{ role_id: string }[]>`
+        SELECT role_id FROM role_assignments
+        WHERE principal_kind='agent_profile' AND principal_id=${b.principalId}`;
+      const previous = await readAgentRoleGrants(tx, assigned.map(row => row.role_id));
+      await checkAgentRoleCap(tx, b.principalId, b.roleIds, previous);
+    }
     await replaceAssignments(tx, b.principalKind, b.principalId, b.roleIds);
-    if (b.principalKind === "agent_profile") await checkAgentRoleCap(tx, b.principalId, b.roleIds);
     await recordChange(tx, { action: "role.assign", channel: "web", userId, itemKind: b.principalKind, itemId: b.principalId });
     return { success: true };
   });
