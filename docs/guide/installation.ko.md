@@ -25,10 +25,12 @@ Linux 한 줄 설치와 업데이트, Tailscale Serve, 제거를 비롯해 Windo
 새 Debian 13 (`x86_64`) 서버에서 `root`로 설치기를 실행하세요. 2 vCPU, RAM 4 GB, 디스크 40 GB 이상을 권장합니다. 설치기는 RAM 3.5 GiB와 `/`의 여유 공간 20 GB 이상을 확인합니다.
 
 ```bash
-bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex'
+bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp"'
 ```
 
-`--backends`에는 `claude`, `codex`, `antigravity` 중 사용할 백엔드를 쉼표로 구분해 적습니다 (기본값은 `claude,codex`). 기본 영구 세션의 에이전트는 기본 에이전트 세트의 PAS 에이전트인 서소영 (PAS) (`seosoyoung-pas`)입니다. `--ref`와 `--atom-ref`를 생략하면 Soulstream과 atom 모두 검증된 `origin/beta` 브랜치에서 설치합니다. 최신 개발 커밋을 쓰려면 `beta` 대신 `main`에서 `install.sh`를 내려받고 `--ref main --atom-ref main`을 함께 넘기세요. Soulstream은 `--ref <ref>`, atom은 `--atom-ref <ref>`로 브랜치, 태그, 커밋을 고정할 수도 있습니다.
+`--backends`에는 `claude`, `codex`, `antigravity` 중 사용할 백엔드를 쉼표로 구분해 적습니다 (기본값은 `claude,codex,antigravity`). 기본 영구 세션의 에이전트는 기본 에이전트 세트의 PAS 에이전트인 서소영 (PAS) (`seosoyoung-pas`)입니다. `--ref`와 `--atom-ref`를 생략하면 Soulstream과 atom 모두 검증된 `origin/beta` 브랜치에서 설치합니다. 최신 개발 커밋을 쓰려면 `beta` 대신 `main`에서 `install.sh`를 내려받고 `--ref main --atom-ref main`을 함께 넘기세요. Soulstream은 `--ref <ref>`, atom은 `--atom-ref <ref>`로 브랜치, 태그, 커밋을 고정할 수도 있습니다.
+
+Linux 설치 시 기본적으로 Antigravity CLI를 내려받습니다. 대시보드에서 동의 문구를 입력해 약관에 동의할 때까지 Antigravity는 꺼져 있습니다.
 
 `--worker-port <port>` (1024~65534, 기본값 `4205`)는 워커가 로컬에서 연결을 받는 포트를 바꿉니다. MCP 포트는 바로 다음 번호 (`4206`이 기본값)입니다. WSL 등 같은 컴퓨터의 다른 Soulstream 워커가 `4205`를 이미 쓰고 있다면 이 옵션을 사용하세요. 이 옵션을 생략하고 다시 실행하면 이전 설치의 포트를 유지합니다.
 
@@ -84,7 +86,7 @@ Soulstream은 `http://127.0.0.1:5200`, atom은 `http://127.0.0.1:4200`에서 같
 <a id="updating"></a>
 ### 업데이트
 
-같은 한 줄 명령을 다시 실행하세요. `--ref` 또는 `--atom-ref`를 지정하지 않으면 두 저장소 모두 검증된 채널의 최신 `origin/beta` 커밋으로 이동합니다. 설치 때와 같은 `--backends` 값을 넘기세요. 생략하면 `claude,codex`입니다. 기존 설치에 atom이 없으면 같은 명령으로 추가합니다.
+같은 한 줄 명령을 다시 실행하세요. `--ref` 또는 `--atom-ref`를 지정하지 않으면 두 저장소 모두 검증된 채널의 최신 `origin/beta` 커밋으로 이동합니다. `--backends`를 생략하면 저장된 백엔드 목록을 유지합니다. 기존 설치에 atom이 없으면 같은 명령으로 추가합니다.
 
 설치기는 서비스를 멈추기 전에 두 저장소를 확인합니다. 커밋하지 않은 변경, Git 저장소가 아닌 디렉터리, 찾을 수 없는 리비전, `origin`에 없는 로컬 커밋, atom 지원 전 Soulstream 리비전, 업데이트 대상의 조상이 아닌 현재 `HEAD` (`beta`보다 앞선 `main` 설치 포함), 또는 대상 리비전의 `install/install.sh`와 다른 실행 중 설치기를 발견하면 서비스를 멈추기 전에 중단합니다. 기존 설치에서는 조상 관계 검사 두 건과 설치기 비교를 패키지, Node.js, CLI를 바꾸기 전에 수행합니다. `main`에서 설치한 서버는 `beta`가 따라잡을 때까지 `main`의 설치기와 `--ref main --atom-ref main`을 계속 사용하세요. 이 두 검사는 `--ref` 또는 `--atom-ref`를 넘기지 않을 때만 적용합니다. 추적되지 않은 설치 파일 (설정과 `.env`)은 업데이트를 막지 않습니다.
 
@@ -98,13 +100,13 @@ Soulstream은 `http://127.0.0.1:5200`, atom은 `http://127.0.0.1:4200`에서 같
 대화형 SSH 세션에서 같은 한 줄 설치 명령에 `--set-admin-password`를 붙여 다시 실행하세요. 비대화형으로 바꾸려면 `--admin-password-file <path>`를 사용하세요. 기존 `--backends` 값을 유지하고 Tailscale 모드라면 `--tailscale`을 포함하세요.
 
 ```bash
-bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex --set-admin-password'
+bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'
 ```
 
 root 소유의 `0600` 파일로 비대화형 변경을 실행하는 명령입니다.
 
 ```bash
-bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex --admin-password-file /root/.soulstream-pass'
+bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --admin-password-file /root/.soulstream-pass'
 ```
 
 `--ref`와 `--atom-ref`를 지정하지 않으면 이 명령은 서버를 `beta` 채널의 최신 검증 버전으로도 업데이트합니다. 새 비밀번호는 대시보드와 atom에 즉시 적용됩니다. 설치기는 서비스를 멈추기 전에 새 비밀번호를 확인합니다. 서비스를 멈춘 뒤에는 `/home/soulstream/soulstream/.admin-password`에 먼저 쓰고, `/home/soulstream/atom/.env`를 갱신한 뒤 `soulstream-atom`을 다시 시작해 atom 시드 접근을 확인합니다. 비밀번호 모드에서는 `/home/soulstream/soulstream/.env.orch`를 갱신하고 `soulstream-orch`를 다시 시작한 뒤 대시보드 로그인을 확인합니다. 이후 단계에서 실패하면 설치기를 다시 실행하세요. `.admin-password`의 새 비밀번호로 남은 파일을 맞춥니다. `.env` 파일 하나만 직접 편집하면 두 서비스의 비밀번호가 어긋날 수 있습니다.
@@ -115,7 +117,7 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 허용된 Tailscale 계정으로 Soulstream에 비밀번호 없이 접속하려면 설치 명령에 `--tailscale`을 추가하세요. tailnet에서 MagicDNS와 HTTPS를 켜세요. 로그인 URL이 표시되면 10분 이내에 승인하세요. 이미 연결된 기기는 이 단계를 건너뜁니다.
 
 ```bash
-bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex --tailscale --tailscale-user owner@example.com'
+bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --tailscale --tailscale-user owner@example.com'
 ```
 
 `bash install/install.sh`처럼 로컬 파일을 실행한다면 `--ref`와 `--atom-ref`도 넘기세요. 생략하면 로컬 파일이 `origin/beta`의 `install/install.sh`와 다를 때 설치가 중단됩니다.

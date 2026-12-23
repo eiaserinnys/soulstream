@@ -23,10 +23,12 @@ After installation, choose **Settings → Appearance → Language** to change th
 Run the installer as `root` on a fresh Debian 13 (`x86_64`) server. Recommended specs are at least 2 vCPU, 4 GB RAM, and 40 GB disk. The installer checks for at least 3.5 GiB RAM and 20 GB free space on `/`.
 
 ```bash
-bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex'
+bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp"'
 ```
 
-`--backends` takes a comma-separated list of `claude`, `codex`, and `antigravity` (default: `claude,codex`). The default persistent session agent is the PAS agent of the default agent set, Seo Soyoung (PAS) (`seosoyoung-pas`). Without `--ref` or `--atom-ref`, both Soulstream and atom install from the verified `origin/beta` branch. For the latest development commits, download `install.sh` from `main` instead of `beta` and pass `--ref main --atom-ref main` together. You can also pin a revision with `--ref <ref>` for Soulstream or `--atom-ref <ref>` for atom (branch, tag, or commit).
+`--backends` takes a comma-separated list of `claude`, `codex`, and `antigravity` (default: `claude,codex,antigravity`). The default persistent session agent is the PAS agent of the default agent set, Seo Soyoung (PAS) (`seosoyoung-pas`). Without `--ref` or `--atom-ref`, both Soulstream and atom install from the verified `origin/beta` branch. For the latest development commits, download `install.sh` from `main` instead of `beta` and pass `--ref main --atom-ref main` together. You can also pin a revision with `--ref <ref>` for Soulstream or `--atom-ref <ref>` for atom (branch, tag, or commit).
+
+By default, the Linux installer downloads the Antigravity CLI. Antigravity stays off until you type the consent phrase in the dashboard to accept the terms.
 
 `--worker-port <port>` (1024 to 65534, default `4205`) moves the worker's loopback port, and its MCP port moves to the next one (`4206` by default). Use it when another Soulstream worker on the same computer already uses `4205`, for example in WSL. A rerun without the option keeps the port of the previous install.
 
@@ -81,7 +83,7 @@ In a new browser, the dashboard opens the persistent assistant session view (`/p
 
 ### Updating
 
-Re-run the same one-line command to update. Without `--ref` or `--atom-ref`, both repositories move to the latest `origin/beta` commit of the verified channel. Pass the same `--backends` value you installed with (omitting it defaults to `claude,codex`). An installation without atom also gains atom with the same command.
+Re-run the same one-line command to update. Without `--ref` or `--atom-ref`, both repositories move to the latest `origin/beta` commit of the verified channel. Omit `--backends` to keep the saved backend list. An installation without atom also gains atom with the same command.
 
 Before it stops any service, the installer checks both repositories. If it finds uncommitted changes, a non-git directory, an unresolvable revision, local commits not on `origin`, a Soulstream revision predating atom support, a current `HEAD` that is not an ancestor of the target revision (this includes a server installed from `main` that is ahead of `beta`), or a running installer that differs from `install/install.sh` at the target revision, it aborts without stopping any service. For an existing installation the two ancestor checks and the installer comparison run before the installer changes packages, Node.js, or the CLIs. Servers installed from `main` should keep using the installer from `main` and `--ref main --atom-ref main` until `beta` catches up. These two checks apply only when you do not pass `--ref` or `--atom-ref`. Untracked installer files (config and `.env`) do not block updates.
 
@@ -94,13 +96,13 @@ After the checks pass, the installer stops `soulstream-worker`, `soulstream-orch
 Re-run the same one-line install command with `--set-admin-password` on an interactive SSH session, or pass `--admin-password-file <path>` for non-interactive rotation (keep the same `--backends`, and include `--tailscale` if your server uses Tailscale mode):
 
 ```bash
-bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex --set-admin-password'
+bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'
 ```
 
 Non-interactive rotation from a root-owned `0600` file:
 
 ```bash
-bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex --admin-password-file /root/.soulstream-pass'
+bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --admin-password-file /root/.soulstream-pass'
 ```
 
 The command also updates the server to the latest verified version on the `beta` channel (unless `--ref` and `--atom-ref` are set), and the new password applies to both the dashboard and atom right away. The installer validates the new password before stopping services. Once services stop, it writes `/home/soulstream/soulstream/.admin-password` first, then updates `/home/soulstream/atom/.env` and restarts `soulstream-atom`, verifies atom seed access, and in password mode updates `/home/soulstream/soulstream/.env.orch`, restarts `soulstream-orch`, and verifies dashboard login. If a later step fails, re-running the installer picks up the new password from `.admin-password` and finishes updating the remaining files. Do not edit only one `.env` file by hand.
@@ -110,7 +112,7 @@ The command also updates the server to the latest verified version on the `beta`
 Add `--tailscale` to the install command for passwordless Soulstream access with an allowed Tailscale account. Enable MagicDNS and HTTPS in your tailnet. Approve any login URL within 10 minutes (already-connected devices skip approval).
 
 ```bash
-bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex --tailscale --tailscale-user owner@example.com'
+bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --tailscale --tailscale-user owner@example.com'
 ```
 
 If you run a local copy such as `bash install/install.sh` instead, pass `--ref` and `--atom-ref` as well; without them the installer stops when the local file differs from `install/install.sh` at `origin/beta`.

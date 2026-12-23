@@ -11,7 +11,7 @@ function parse(...args) {
   return spawnSync('bash', ['-c', 'source "$1"; shift; parse_args "$@"; printf "backends=%s ref=%s atom_ref=%s\\n" "$BACKENDS" "$REF" "$ATOM_REF"', 'bash', script, ...args], { encoding: 'utf8' });
 }
 test('backend defaults, ordering, deduplication, ref and help', () => {
-  for (const [args, expected] of [ [[], 'backends=claude,codex ref='], [['--backends','codex'], 'backends=codex ref='], [['--backends','claude,antigravity'], 'backends=claude,antigravity ref='], [['--backends','codex,codex'], 'backends=codex ref='], [['--ref','abc'], 'backends=claude,codex ref=abc'], [['--atom-ref','def'], 'backends=claude,codex ref= atom_ref=def'] ]) {
+  for (const [args, expected] of [ [[], 'backends=claude,codex,antigravity ref='], [['--backends','codex'], 'backends=codex ref='], [['--backends','claude,antigravity'], 'backends=claude,antigravity ref='], [['--backends','codex,codex'], 'backends=codex ref='], [['--ref','abc'], 'backends=claude,codex,antigravity ref=abc'], [['--atom-ref','def'], 'backends=claude,codex,antigravity ref= atom_ref=def'] ]) {
     const result = parse(...args); assert.equal(result.status, 0, result.stderr); assert.match(result.stdout, new RegExp(expected));
   }
   assert.equal(parse('--help').status, 0);
@@ -72,11 +72,11 @@ test('login guidance points to the dashboard and keeps the SSH alternative for C
     assert.equal(claudeOnly.status, 0, claudeOnly.stderr);
     assert.ok(claudeOnly.stdout.includes('Login: connect Claude and Codex in the dashboard'));
     assert.ok(!claudeOnly.stdout.includes('SSH alternative'));
-    const defaults = message('claude,codex');
-    assert.equal(defaults.status, 0, defaults.stderr);
-    assert.ok(defaults.stdout.includes('Login: connect Claude and Codex in the dashboard under 설정 → AI 연결과 사용량.\n'));
-    assert.match(defaults.stdout, /SSH alternative: Codex with "sudo -Hu soulstream \/usr\/local\/bin\/codex login --device-auth"/);
-    assert.ok(!/antigravity/i.test(defaults.stdout), 'a claude,codex install does not mention Antigravity');
+    const pair = message('claude,codex');
+    assert.equal(pair.status, 0, pair.stderr);
+    assert.ok(pair.stdout.includes('Login: connect Claude and Codex in the dashboard under 설정 → AI 연결과 사용량.\n'));
+    assert.match(pair.stdout, /SSH alternative: Codex with "sudo -Hu soulstream \/usr\/local\/bin\/codex login --device-auth"/);
+    assert.ok(!/antigravity/i.test(pair.stdout), 'a claude,codex install does not mention Antigravity');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 test('an auth key file reaches tailscale up by path only', () => {
@@ -100,5 +100,5 @@ test('an invalid backend names the cause on stderr and help shows the default', 
   assert.ok(lines.some((line) => line.includes('--backends') && line.includes('foo')), result.stderr);
   const help = parse('--help');
   assert.equal(help.status, 0);
-  assert.match(help.stdout + help.stderr, /--backends[^\n]*claude,codex/);
+  assert.match(help.stdout + help.stderr, /--backends[^\n]*claude,codex,antigravity/);
 });

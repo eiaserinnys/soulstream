@@ -32,6 +32,12 @@ describe("Antigravity switch seed on the production schema", () => {
     expect(info).toHaveBeenCalledTimes(1);
   });
 
+  it("seeds off with the installer Antigravity agent and no default model", async () => {
+    await sql`INSERT INTO agent_profiles(agent_id,name,backend) VALUES ('antigravity-default','Antigravity','antigravity')`;
+    await seed();
+    expect(await stored()).toMatchObject({ value: { enabled: false } });
+  });
+
   it("seeds on when a session already ran on an Antigravity preset", async () => {
     await sql`INSERT INTO sessions(session_id,node_id,agent_id,status,model_preset) VALUES ('s-claude','n','a','completed','other'),('s-agy','n','a','completed',${AGY_PRESETS[1]!})`;
     await seed();
