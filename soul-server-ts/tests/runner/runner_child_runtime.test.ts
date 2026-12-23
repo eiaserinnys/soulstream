@@ -418,6 +418,68 @@ describe("RunnerChildRuntime backend session rotation", () => {
     }
   });
 
+  it("forwards a pre-bootstrap engine error before execution_ended without bootstrapping", async () => {
+    const hookEvent = {
+      type: "claude_runtime_hook_event",
+      hook_event_name: "PostToolUse",
+      timestamp: 1,
+    } as unknown as SSEEventPayload;
+    const limitError = {
+      type: "error",
+      fatal: true,
+      error_code: "claude_rate_limit_stop_failure",
+      message: "Claude account pool exhausted",
+      rate_limit_type: "seven_day",
+      resets_at: "2026-12-31T00:00:00.000Z",
+      timestamp: 2,
+    } as unknown as SSEEventPayload;
+    const { runtime, sessionId } = await createRotationRuntime(
+      null,
+      [hookEvent, limitError],
+      "claude",
+      pino({ level: "silent" }),
+      new Error("claude runtime failed before bootstrap"),
+    );
+    const child = runtime as unknown as RunnerChildRuntimeRotationHarness;
+    const command = executeCommandFrame("pre-bootstrap-limit", {
+      agentSessionId: sessionId,
+      prompt: "start a new claude session",
+    });
+    const send = vi.spyOn(child, "sendRequired").mockResolvedValue(undefined);
+    try {
+      await child.dispatcher.dispatch(command);
+      await child.drainExecution(command);
+      const sentFrames = send.mock.calls.map(([frame]) => frame as {
+        channel?: string;
+        kind?: string;
+        metadata?: Record<string, unknown>;
+        payload?: Record<string, unknown>;
+      });
+      const errorIndex = sentFrames.findIndex((frame) =>
+        frame.kind === "engine_event" && frame.payload?.type === "error");
+      const endedIndex = sentFrames.findIndex((frame) =>
+        frame.channel === "control" && frame.kind === "execution_ended");
+      expect(errorIndex).toBeGreaterThanOrEqual(0);
+      expect(endedIndex).toBeGreaterThan(errorIndex);
+      expect(sentFrames[errorIndex]).toMatchObject({
+        metadata: { unpersistedPreBootstrap: true },
+        payload: {
+          type: "error",
+          error_code: "claude_rate_limit_stop_failure",
+          rate_limit_type: "seven_day",
+          resets_at: "2026-12-31T00:00:00.000Z",
+        },
+      });
+      expect(sentFrames.some((frame) =>
+        frame.kind === "engine_event" && frame.payload?.type === "claude_runtime_hook_event")).toBe(false);
+      await expect(child.outbox.readBootstrap()).resolves.toBeNull();
+      expect((await child.outbox.readBatch())?.events ?? []).toEqual([]);
+      expect(child.lifecycle.read()).toMatchObject({ execution_state: "failed" });
+    } finally {
+      await runtime.shutdown();
+    }
+  });
+
   it.each([true, false])("records a naturally ended fatal=%s stream in the lifecycle and end frame", async (fatal) => {
     const error = { type: "error", message: "provider rejected model", fatal, timestamp: 1 } as Extract<SSEEventPayload, { type: "error" }>;
     const { runtime, sessionId } = await createRotationRuntime("backend-session-old", [error]);
@@ -638,6 +700,7 @@ async function createRotationRuntime(
   events: SSEEventPayload[] = [],
   backend: RunnerChildConfig["backend"] = "codex",
   logger: Logger = pino({ level: "silent" }),
+  throwAfterEvents?: Error,
 ): Promise<{
   runtime: RunnerChildRuntime;
   sessionId: string;
@@ -683,7 +746,10 @@ async function createRotationRuntime(
   };
   const runtime = new RunnerChildRuntime(config, logger, {
     createEngine: () => ({ ...rotationEngine(config.backend, stateDirectory),
-      async *execute() { yield* events; },
+      async *execute() {
+        yield* events;
+        if (throwAfterEvents) throw throwAfterEvents;
+      },
     }),
   });
   await runtime.start();

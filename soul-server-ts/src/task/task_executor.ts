@@ -47,6 +47,7 @@ import {
   createTaskRunnerRuntime,
   type TaskRunnerRuntime,
 } from "../runner/task_runner_runtime.js";
+import { isUnpersistedPreBootstrapEvent } from "../runner/engine_event_stream.js";
 import type { RunnerRegistration } from "../runner/runner_process_registry.js";
 import { RunnerOrphanedSpawnError } from "../runner/runner_process_dispatcher.js";
 import type { RunnerPhaseObservation } from "../runner/runner_phase_observation.js";
@@ -2216,6 +2217,7 @@ export class TaskExecutor {
       const turnReceipt = this.beginDeliveryTurn(task, currentTurnInterventions);
       let turnCompletedEvent: SSEEventPayload | undefined;
       let terminalEvent: SSEEventPayload | undefined;
+      let terminalEventPersistedByRunner = false;
       let turnResponded = false;
       const turnStartEventId = task.lastEventId;
       const identity = {
@@ -2260,7 +2262,7 @@ export class TaskExecutor {
         }
       };
       const recordTerminalEvent = async (completesGeneration: () => boolean): Promise<void> => {
-        const acknowledgedId = runner.eventPersistence === "runner"
+        const acknowledgedId = terminalEventPersistedByRunner
           ? await runner.dispatcher.waitForSessionAck()
           : await this.options.persistence.waitForSessionAck(task.agentSessionId);
         const eventId = await resolveTerminalEventId(acknowledgedId);
@@ -2303,13 +2305,18 @@ export class TaskExecutor {
               ]),
             },
           }))) {
+            const alreadyPersisted = runner.eventPersistence === "runner"
+              && !isUnpersistedPreBootstrapEvent(event);
             if (event.type === "complete") turnCompletedEvent = event;
-            if (event.type === "complete" || event.type === "error") terminalEvent = event;
+            if (event.type === "complete" || event.type === "error") {
+              terminalEvent = event;
+              terminalEventPersistedByRunner = alreadyPersisted;
+            }
             turnResponded ||= isTurnResponseEvent(event);
             observeClaudeContextRecoveryEvent(contextRecovery, event);
             await this.observeDeliveryTurn(task, turnReceipt, event);
             await this.engineEventPublisher.publishEngineEvent(task, event, {
-              alreadyPersisted: runner.eventPersistence === "runner",
+              alreadyPersisted,
               backend: runner.engine.backendId,
               isCacheKeepaliveTurn,
             });

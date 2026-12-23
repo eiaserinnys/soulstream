@@ -28,6 +28,16 @@ export function fatalErrorFromRunnerFrame(frame: RunnerEventFrame): Error | unde
   return new Error(String(frame.payload.message));
 }
 
+const unpersistedPreBootstrapEvents = new WeakSet<object>();
+
+export function markUnpersistedPreBootstrapEvent(payload: object): void {
+  unpersistedPreBootstrapEvents.add(payload);
+}
+
+export function isUnpersistedPreBootstrapEvent(payload: object): boolean {
+  return unpersistedPreBootstrapEvents.has(payload);
+}
+
 export function sseEventFromRunnerFrame(
   frame: Extract<RunnerEventFrame, { kind: "engine_event" }>,
 ): SSEEventPayload {
@@ -42,6 +52,7 @@ export function restoreRunnerEngineEventMetadata(
 ): void {
   if (value === undefined) return;
   const metadata = RunnerEngineEventMetadataSchema.parse(value);
+  if (metadata?.unpersistedPreBootstrap) markUnpersistedPreBootstrapEvent(payload);
   if (metadata?.claudePostResultDrain) markPostResultDrainEvent(payload);
   if (metadata?.claudeBackgroundProvenance) {
     attachClaudeBackgroundProvenance(payload, metadata.claudeBackgroundProvenance);
