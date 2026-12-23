@@ -3,7 +3,7 @@ import { SessionResourceAccessError } from "../session/session_resource_access.j
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { extractBearerToken, isLegacySystemRequest, isWorkerRequest, systemBearer, verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
-import { isSandboxSessionMcpToken, matchesSoulstreamMcpTool, verifySandboxSessionMcpToken } from "@soulstream/mcp-contract";
+import { matchesSoulstreamMcpTool, verifySandboxSessionMcpToken } from "@soulstream/mcp-contract";
 import { isSessionActive } from "../session/state/session_state_classifiers.js";
 import type { McpHostOptions } from "./types.js";
 import { executeMcpTool, findMcpTool } from "./tool_executor.js";
@@ -36,13 +36,11 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
     });
     if (relay !== undefined && (!relayToken || !relayAuth?.ok || !isWorkerRequest(request.headers, relayAuth)))
       return reply.code(401).send({ detail: "Invalid sandbox relay credential" });
-    const restricted = isSandboxSessionMcpToken(token)
-      ? verifySandboxSessionMcpToken(token, options.authBearerToken)
-      : relayToken && token ? verifySandboxSessionMcpToken(relayToken, token) : undefined;
+    const restricted = relayToken && token ? verifySandboxSessionMcpToken(relayToken, token) : undefined;
     if (restricted && !restricted.ok) return reply.code(401).send({ detail: "Invalid session credential" });
     const system = systemBearer(request, options.systemBearerToken);
     if (system === "denied") return reply.code(403).send({ isError: true, detail: "System token cannot act as a session" });
-    const authorization = relayAuth ?? (system || restricted?.ok ? { ok: true as const, principal: undefined, developmentBypass: false } : verifyServiceBearerAuthorization(request.headers.authorization, {
+    const authorization = relayAuth ?? (system ? { ok: true as const, principal: undefined, developmentBypass: false } : verifyServiceBearerAuthorization(request.headers.authorization, {
       configuredToken: options.authBearerToken,
       environment: options.environment,
       nodeCredentials: options.nodeCredentials,

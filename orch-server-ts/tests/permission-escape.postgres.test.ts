@@ -136,7 +136,10 @@ it.each(["view", "use"] as const)("limits %s to A across central tools and card 
     } as McpHostOptions);
     try {
       const authorization = `Bearer ${createSandboxSessionMcpToken(sandboxId, key)}`;
-      const request = (forged: boolean, headers: Record<string, string> = { authorization }) => app.inject({
+      const relayHeaders = { authorization: `Bearer ${pairedKey}`, "x-soulstream-node-id": "local",
+        "x-soulstream-session-authorization": `Bearer ${createSandboxSessionMcpToken(sandboxId, pairedKey)}`,
+      };
+      const request = (forged: boolean, headers: Record<string, string> = relayHeaders) => app.inject({
         method: "POST", url: "/api/mcp/host/search_skills", headers,
         payload: { args: { query: "sandbox" }, context: { principal: "internal", node_id: "local",
           caller_session_id: forged ? "other-session" : sandboxId,
@@ -147,10 +150,7 @@ it.each(["view", "use"] as const)("limits %s to A across central tools and card 
       expect(normal.statusCode).toBe(200);
       expect(normal.json().content[0].text).toBe(level === "view" ? "Folder access denied" : "skill search is not configured");
       expect((await request(true)).json()).toEqual(normal.json());
-      const relayHeaders = { authorization: `Bearer ${pairedKey}`, "x-soulstream-node-id": "local",
-        "x-soulstream-session-authorization": `Bearer ${createSandboxSessionMcpToken(sandboxId, pairedKey)}`,
-      };
-      expect((await request(true, relayHeaders)).json()).toEqual(normal.json());
+      expect((await request(false, { authorization })).statusCode).toBe(401);
       expect((await request(false, { ...relayHeaders, "x-soulstream-node-id": "other-node" })).statusCode).toBe(401);
       await sql`UPDATE sessions SET status = 'interrupted' WHERE session_id = ${sandboxId}`;
       expect((await request(false)).statusCode).toBe(401);
