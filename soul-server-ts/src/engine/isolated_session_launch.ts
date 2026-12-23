@@ -26,7 +26,8 @@ export function restrictedChildEnv(
     const value = process.env[key];
     if (value !== undefined) additions[key] = value;
   }
-  const restrictedCredential = process.env.AUTH_BEARER_TOKEN;
+  const nonAdmin = isolation.spec.systemFilesOnly === true;
+  const restrictedCredential = process.env[nonAdmin ? "SOULSTREAM_SESSION_CREDENTIAL" : "AUTH_BEARER_TOKEN"];
   if (!restrictedCredential) {
     throw new SessionIsolationUnavailableError(
       "SESSION_ISOLATION_UNAVAILABLE: restricted runner is missing its session credential",
@@ -37,6 +38,7 @@ export function restrictedChildEnv(
     sessionKeys,
     additions,
     restrictedCredential,
+    nonAdmin,
     fullSecrets: [],
     wsl: isolation.wsl,
   });

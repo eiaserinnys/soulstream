@@ -28,6 +28,9 @@ export type ProductionLogDestination = {
 const REDACTED_LOG_PATHS = [
   "secretAccessKey", "*.secretAccessKey", "req.body.secretAccessKey", "request.body.secretAccessKey", "body.secretAccessKey",
   "req.headers.authorization",
+  'req.headers["x-soulstream-session-authorization"]',
+  'request.headers["x-soulstream-session-authorization"]',
+  'headers["x-soulstream-session-authorization"]',
   "req.headers.cookie",
   "request.headers.authorization",
   "request.headers.cookie",

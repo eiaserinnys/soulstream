@@ -1,3 +1,4 @@
+import { createSandboxSessionMcpToken } from "@soulstream/mcp-contract";
 /**
  * ssr1 restricted 자격 증명(§3)과 principal 판정 검증.
  *
@@ -235,4 +236,15 @@ describe("resolveMcpPrincipal", () => {
       expect(serialized).not.toContain(KEY);
     }
   });
+});
+
+it("requires an active session for the sandbox credential", async () => {
+  const authorization = `Bearer ${createSandboxSessionMcpToken(SESSION_A, KEY)}`;
+  const request = (active: boolean) => resolveMcpPrincipal(authConfig(), {
+    host: "localhost", authorization,
+  }, restrictedConfig({ sessionActive: async id => active && id === SESSION_A }));
+  await expect(request(true)).resolves.toMatchObject({
+    ok: true, principal: { tier: "restricted", sessionId: SESSION_A, sandbox: true },
+  });
+  await expect(request(false)).resolves.toMatchObject({ ok: false, status: 401 });
 });

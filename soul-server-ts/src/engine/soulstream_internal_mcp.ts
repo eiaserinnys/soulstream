@@ -2,23 +2,14 @@ import { isRecord } from "@soulstream/wire-schema/json-record";
 import { internalMcpPath } from "../mcp/endpoint_paths.js";
 import { SOULSTREAM_AGENT_SESSION_HEADER } from "../mcp/request_context.js";
 
-const SOULSTREAM_MCP_SERVER_NAMES = new Set([
-  "soulstream",
-  "soulstream-cogito",
-  "soul-server-ts",
-]);
+import { isSoulstreamMcpServerName } from "@soulstream/mcp-contract";
+export { isSoulstreamMcpServerName };
 
 /** 서버 이름 정규화. registry 이름에 섞인 앞뒤 공백을 판정에서 무시한다. */
 export function normalizeSoulstreamMcpServerName(serverName: string): string {
   return serverName.trim();
 }
 
-/** 정규화한 이름이 soulstream 내부 이름 집합에 있는가. */
-export function isSoulstreamMcpServerName(serverName: string): boolean {
-  return SOULSTREAM_MCP_SERVER_NAMES.has(
-    normalizeSoulstreamMcpServerName(serverName),
-  );
-}
 
 /**
  * soulstream 내부 MCP 대상 판정의 정본.
@@ -36,7 +27,7 @@ export function isSoulstreamInternalMcpServer(server: {
   if (server.type !== "http" && server.type !== "streamable_http") return false;
   const name = server.name?.trim();
   return name !== undefined && name.length > 0
-    && SOULSTREAM_MCP_SERVER_NAMES.has(name);
+    && isSoulstreamMcpServerName(name);
 }
 
 export function normalizeSoulstreamInternalMcpUrl(value: string): string {

@@ -30,3 +30,6 @@ export * from "./persistent_defaults_tools.js";
 
 export * from "./settings_api_tools.js";
 export * from "./message_recipients.js";
+
+export * from "./session_mcp_credential.js";
+export * from "./soulstream_mcp_names.js";

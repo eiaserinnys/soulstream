@@ -1,3 +1,4 @@
+import { isSandboxSessionMcpToken, verifySandboxSessionMcpToken } from "@soulstream/mcp-contract";
 import {
   checkMcpAuth,
   extractHost,
@@ -23,6 +24,7 @@ export interface McpRestrictedAuthConfig {
     get(): { policy: IsolationPolicy; digest: string };
   };
   sessionExists(sessionId: string): Promise<boolean>;
+  sessionActive?(sessionId: string): Promise<boolean>;
 }
 
 export interface McpAuthHeaders {
@@ -64,7 +66,7 @@ export async function resolveMcpPrincipal(
   if (isFullSessionMcpToken(token)) {
     return resolveFullSessionPrincipal(config, token);
   }
-  if (isRestrictedMcpToken(token)) {
+  if (isSandboxSessionMcpToken(token) || isRestrictedMcpToken(token)) {
     return await resolveRestrictedPrincipal(config, restricted, token);
   }
 
@@ -126,14 +128,17 @@ async function resolveRestrictedPrincipal(
   if (!config.bearerToken) {
     return { ok: false, status: 500, message: "bearer token not configured" };
   }
-  const verification = verifyRestrictedMcpToken(token, config.bearerToken);
+  const sandbox = isSandboxSessionMcpToken(token);
+  const verification = (sandbox ? verifySandboxSessionMcpToken : verifyRestrictedMcpToken)(token, config.bearerToken);
   if (!verification.ok) {
     return { ok: false, status: 401, message: "invalid restricted credential" };
   }
 
   let exists: boolean;
   try {
-    exists = await restricted.sessionExists(verification.sessionId);
+    exists = sandbox
+      ? await restricted.sessionActive?.(verification.sessionId) === true
+      : await restricted.sessionExists(verification.sessionId);
   } catch {
     return { ok: false, status: 503, message: "ISOLATION_AUTH_UNAVAILABLE" };
   }
@@ -150,7 +155,7 @@ async function resolveRestrictedPrincipal(
 
   return {
     ok: true,
-    principal: { tier: "restricted", sessionId: verification.sessionId },
+    principal: { tier: "restricted", sessionId: verification.sessionId, ...(sandbox && { sandbox: true }) },
     policy: loaded.policy,
     policyDigest: loaded.digest,
   };

@@ -61,7 +61,7 @@ export type RestrictedAuthKind =
  */
 export type McpPrincipal =
   | { tier: "full"; sessionId?: string }
-  | { tier: "restricted"; sessionId: string };
+  | { tier: "restricted"; sessionId: string; sandbox?: true };
 
 export type IsolationBackend = "claude" | "codex" | "antigravity";
 
@@ -140,7 +140,7 @@ export type IsolationToolGuard =
   | "create-local-session";
 
 export type IsolationToolPolicy =
-  | { category: "allow" }
+  | { category: "allow"; unlisted?: boolean }
   | { category: "deny" }
   | {
     category: "guarded";

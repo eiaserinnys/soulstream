@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
 import type { ResolvedMcpServer } from "../mcp_config_service.js";
+import { isSoulstreamInternalMcpServer } from "../engine/soulstream_internal_mcp.js";
 import type {
   IsolationHostPorts,
   IsolationPreparationInput,
@@ -364,7 +365,11 @@ export async function prepareIsolationPlan(
   validateIsolationPreparationInput(input);
 
   const nodeId = await ports.resolveNodeId();
-  const sanitizedServers = await ports.sanitizeMcpServers(input.resolvedServers, input.policy);
+  const strictFilesystem = input.decision.reason === "effective-permission";
+  const resolvedServers = strictFilesystem
+    ? input.resolvedServers.filter(isSoulstreamInternalMcpServer)
+    : input.resolvedServers;
+  const sanitizedServers = await ports.sanitizeMcpServers(resolvedServers, input.policy);
   const localMcpApproval = resolveApprovedLocalMcp(input, sanitizedServers, nodeId);
   const approvedTestDatabase = resolveApprovedTestDatabase(input, nodeId);
 
@@ -397,7 +402,6 @@ export async function prepareIsolationPlan(
     "incoming 세션",
   );
 
-  const strictFilesystem = input.decision.reason === "effective-permission";
   if (strictFilesystem) {
     // The mask scan only includes existing directories.
     await ports.ensureDirectory(join(hostWorkspaceReal, ".local"), 0o700);
@@ -449,7 +453,7 @@ export async function prepareIsolationPlan(
     ...auth.env,
     ...githubEnvironment,
     GH_CONFIG_DIR: ghConfigDirectory,
-    AUTH_BEARER_TOKEN: restrictedCredential,
+    [strictFilesystem ? "SOULSTREAM_SESSION_CREDENTIAL" : "AUTH_BEARER_TOKEN"]: restrictedCredential,
     // 내부 MCP 주소는 호스트 설정 원문 대신 이미 승인된 격리 계획에서 전달한다.
     MCP_INTERNAL_PORT: String(portOf(input.actualInternalMcpUrl, "내부 MCP")),
     MCP_PATH: new URL(input.actualInternalMcpUrl).pathname.slice(0, -"/internal".length),

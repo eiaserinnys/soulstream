@@ -1,3 +1,6 @@
+import Fastify from "fastify";
+import { createSandboxSessionMcpToken } from "@soulstream/mcp-contract";
+import { registerMcpHostRoutes } from "../src/mcp/mcp_host_routes.js";
 import { expect, it, vi } from "vitest";
 import { evaluateFolders } from "../src/board/folder_policy.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
@@ -116,5 +119,41 @@ it.each(["view", "use"] as const)("limits %s to A across central tools and card 
       }
     }, { timeout: 3000 });
     await audit.close();
+    const sandboxId = "a0000000-0000-4000-8000-000000000001";
+    await sql`INSERT INTO sessions (session_id, agent_id, folder_id, created_by_user_id, node_id, status)
+      VALUES (${sandboxId}, 'admin-profile', 'A', ${member!.id}, 'local', 'running')`;
+    const app = Fastify();
+    const key = "configured-test-token";
+    const pairedKey = "paired-worker-token";
+    const pairedNode = { credential_id: "worker-credential", node_id: "local", company_pc: false };
+    registerMcpHostRoutes(app, {
+      ...host, audit: undefined, authBearerToken: key, legacyServiceAccess: "on",
+      nodeCredentials: { resolve: (token: string) => token === pairedKey ? pairedNode : null, onRevoked: () => () => {} },
+      cluster: { ...host.cluster,
+        readSession: async id => (await sql`SELECT folder_id, node_id, agent_id, status FROM sessions WHERE session_id = ${id}`)[0] as never,
+        centralAgentProfiles: { repository: { get: async () => ({ allowedTools: null, disallowedTools: null }) } } as never,
+      },
+    } as McpHostOptions);
+    try {
+      const authorization = `Bearer ${createSandboxSessionMcpToken(sandboxId, key)}`;
+      const request = (forged: boolean, headers: Record<string, string> = { authorization }) => app.inject({
+        method: "POST", url: "/api/mcp/host/search_skills", headers,
+        payload: { args: { query: "sandbox" }, context: { principal: "internal", node_id: "local",
+          caller_session_id: forged ? "other-session" : sandboxId,
+          ...(forged && { callerInfo: { source: "system", email: "owner@local" } }),
+        } },
+      });
+      const normal = await request(false);
+      expect(normal.statusCode).toBe(200);
+      expect(normal.json().content[0].text).toBe(level === "view" ? "Folder access denied" : "skill search is not configured");
+      expect((await request(true)).json()).toEqual(normal.json());
+      const relayHeaders = { authorization: `Bearer ${pairedKey}`, "x-soulstream-node-id": "local",
+        "x-soulstream-session-authorization": `Bearer ${createSandboxSessionMcpToken(sandboxId, pairedKey)}`,
+      };
+      expect((await request(true, relayHeaders)).json()).toEqual(normal.json());
+      expect((await request(false, { ...relayHeaders, "x-soulstream-node-id": "other-node" })).statusCode).toBe(401);
+      await sql`UPDATE sessions SET status = 'interrupted' WHERE session_id = ${sandboxId}`;
+      expect((await request(false)).statusCode).toBe(401);
+    } finally { await app.close(); }
   } finally { await db.cleanup(); }
 }, 60000);

@@ -489,7 +489,7 @@ function isToolsCallRequest(body: unknown): boolean {
 function samePrincipal(left: McpPrincipal, right: McpPrincipal): boolean {
   if (left.tier !== right.tier) return false;
   if (left.tier === "full" || right.tier === "full") return true;
-  return left.sessionId === right.sessionId;
+  return left.sessionId === right.sessionId && left.sandbox === right.sandbox;
 }
 
 function headerValue(h: string | string[] | undefined): string | undefined {

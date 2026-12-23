@@ -1,3 +1,4 @@
+import { createSandboxSessionMcpToken } from "@soulstream/mcp-contract";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
@@ -9,6 +10,7 @@ import { buildBwrapFlags } from "../../src/engine/session_isolation.js";
 import { buildRestrictedRunnerChildEnv, isolationChildConfigFromPlan } from "../../src/runner/runner_process_isolation.js";
 import { HEAVY_WORK_LOCK_PATHS } from "../../src/runner/session_filesystem_locks.js";
 import { prepareIsolationPlan } from "../../src/runner/session_filesystem_plan.js";
+import { sanitizeRestrictedMcpServers } from "../../src/security/restricted_mcp_config.js";
 import type { IsolationPreparationInput } from "../../src/security/session_isolation_contract.js";
 import { createFakeHostPorts, touch } from "../helpers/session_isolation_host_fakes.js";
 import { makeTempDir } from "../helpers/temp_dir.js";
@@ -95,14 +97,24 @@ describe("isolated session internal MCP environment", () => {
     const homeFile = touch(root, join(home, "private.txt"), "fixture");
     const serviceEnv = touch(root, join(freshWorkspace, ".env"), "DATABASE_URL=fixture");
     expect(existsSync(join(freshWorkspace, ".local"))).toBe(false);
+    const sessionId = "a0000000-0000-4000-8000-000000000001";
+    const credential = createSandboxSessionMcpToken(sessionId, serviceToken);
     const restricted = await prepareIsolationPlan({
       ...input,
-      decision: { ...input.decision, reason: "effective-permission" },
+      decision: { ...input.decision, sessionId, reason: "effective-permission" },
+      resolvedServers: [{ name: "atom", type: "streamable_http", url: "https://atom.example.test/mcp" }],
       workspaceDir: freshWorkspace,
       hostWorkspaceRoot: freshWorkspace,
       scratchWorkspaceDir: freshWorkspace,
       agentWorkspaceDirs: [freshWorkspace, siblingWorkspace],
-    }, ports);
+    }, {
+      ...ports,
+      issueRestrictedCredential: async () => credential,
+      sanitizeMcpServers: async (servers, policy) => sanitizeRestrictedMcpServers({
+        resolvedServers: servers, authenticatedSessionId: sessionId, restrictedToken: credential,
+        localMcpPolicy: policy.localMcp, actualInternalMcpUrl: input.actualInternalMcpUrl, nodeId: "node-a",
+      }).sanitizedServers,
+    });
     expect(restricted.spec.masks).toEqual(expect.arrayContaining([
       { path: home, kind: "directory" },
       { path: join(freshWorkspace, ".local"), kind: "directory" },
@@ -111,16 +123,21 @@ describe("isolated session internal MCP environment", () => {
     ]));
     expect(restricted.spec.bindings).toEqual(expect.arrayContaining([
       {
-        source: join(freshWorkspace, ".local/tmp/s1"),
-        destination: join(freshWorkspace, ".local/tmp/s1"),
+        source: join(freshWorkspace, ".local/tmp", sessionId),
+        destination: join(freshWorkspace, ".local/tmp", sessionId),
         writable: true,
       },
       {
-        source: join(freshWorkspace, ".local/artifacts/s1"),
-        destination: join(freshWorkspace, ".local/artifacts/s1"),
+        source: join(freshWorkspace, ".local/artifacts", sessionId),
+        destination: join(freshWorkspace, ".local/artifacts", sessionId),
         writable: true,
       },
     ]));
+    expect(restricted.env).toHaveProperty("SOULSTREAM_SESSION_CREDENTIAL", credential);
+    expect(restricted.sanitizedServers).toMatchObject([{
+      name: "soulstream", headers: { Authorization: `Bearer ${credential}` },
+    }]);
+    expect(restricted.env).not.toHaveProperty("AUTH_BEARER_TOKEN");
     expect(buildBwrapFlags(restricted.spec).join(" ")).not.toContain("--ro-bind / /");
     if (process.platform === "linux" && existsSync("/usr/bin/bwrap")) {
       const result = spawnSync("/usr/bin/bwrap", [
