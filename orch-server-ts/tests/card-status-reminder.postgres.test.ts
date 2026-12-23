@@ -124,9 +124,14 @@ describe("durable card status reminders", () => {
     await tick();
     await unchanged(id,kind==="agent"?"blocked":"running");
   });
-  it.each(["interrupted","error"])("waits ten minutes after a missed %s termination",async status=>{
+  it.each([
+    { status: "interrupted", detail: "user_stop" },
+    { status: "interrupted", detail: "owner disabled" },
+    { status: "interrupted", detail: "owner access changed" },
+    { status: "error", detail: null },
+  ])("waits ten minutes after a missed $status termination ($detail)", async ({ status, detail }) => {
     const id=await seed("running",undefined,status,status==="error"?"error_aborted":"killed");
-    if(status==="interrupted")await h.sql`UPDATE sessions SET termination_detail='user_stop' WHERE session_id='root'`;
+    if (detail) await h.sql`UPDATE sessions SET termination_detail=${detail} WHERE session_id='root'`;
     now+=420000;
     await tick();
     await unchanged(id,"running");

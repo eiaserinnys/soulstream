@@ -176,5 +176,6 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
       allows: (id, action) => levels.indexOf(explain(id).level) >= levels.indexOf(action),
     },
   };
-  return {access, explain, ownerEmail, agentProfileId, agentOwnerUserId, invokerChain};
+  const ownerUserIds = terms.flatMap(term => term.kind === "owner" && term.principalId ? [term.principalId] : []);
+  return {access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain};
 }

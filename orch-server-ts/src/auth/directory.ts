@@ -100,6 +100,7 @@ export function createDirectory(
   connect: (url: string) => Connection = (url) =>
     new Client({ url, timeout: 10000, connectTimeout: 5000, tlsOptions: { rejectUnauthorized: true } }),
   invitations?: Invitations,
+  agentOwnerAccessChange?: import("../admin/agent_owner_access_change.js").AgentOwnerAccessChange,
 ) {
   async function config() {
     const sql = await resolver.resolveSql();
@@ -109,13 +110,13 @@ export function createDirectory(
   async function sync(email: string, kind: "ldap" | "oidc", issuer: string, groups: string[]) {
     const sql = await resolver.resolveSql();
     if (!sql.begin) throw Error("Transactions required");
-    await sql.begin(async (tx) => {
-      await syncInTransaction(tx, email, kind, issuer, groups);
-    });
+    const change = await sql.begin(tx => syncInTransaction(tx, email, kind, issuer, groups));
+    if (change) await agentOwnerAccessChange?.apply(sql, change);
   }
   async function syncInTransaction(tx: import("../runtime/live_db_sql.js").LivePostgresSql, email: string, kind: "ldap" | "oidc", issuer: string, groups: string[]) {
     const [user] = await tx`SELECT id FROM users WHERE email=${email} AND disabled=false FOR UPDATE`;
     if (!user) throw Error("Inactive account");
+    const before = await agentOwnerAccessChange?.snapshot(tx, String(user.id));
     await tx`DELETE FROM directory_matches d USING directory_group_mappings m
       WHERE d.mapping_id=m.id AND d.user_id=${user.id} AND m.source_kind=${kind} AND m.issuer=${issuer}`;
     await tx`INSERT INTO directory_matches(user_id,mapping_id)
@@ -128,6 +129,7 @@ export function createDirectory(
       SELECT d.user_id,m.group_id,'directory' FROM directory_matches d JOIN directory_group_mappings m ON m.id=d.mapping_id
       WHERE d.user_id=${user.id} ON CONFLICT DO NOTHING`;
     await recordChange(tx, { action: "directory.group_mapping.apply", channel: "web", userId: String(user.id) });
+    return before && await agentOwnerAccessChange?.compare(tx, before);
   }
   return {
     config,
@@ -164,17 +166,19 @@ export function createDirectory(
       if (invitation !== undefined) return await invitations?.accept(invitationHash(invitation), "ldap", c.url, found.subject, found.email, true) ?? null;
       const sql = await resolver.resolveSql();
       if (!sql.begin) throw Error("Transactions required");
-      return sql.begin(async tx => {
+      const login = await sql.begin(async tx => {
         const [account] =
           await tx`INSERT INTO user_identities(user_id,provider,issuer,subject,email_at_link,last_login_at)
           SELECT id,'ldap',${c.url},${found.subject},email,NOW() FROM users WHERE email=${found.email} AND disabled=false
           ON CONFLICT(provider,issuer,subject) DO UPDATE SET last_login_at=NOW()
           WHERE user_identities.user_id=excluded.user_id RETURNING user_id`;
         if (!account) return null;
-        await syncInTransaction(tx, found.email, "ldap", c.url, found.groups);
+        const change = await syncInTransaction(tx, found.email, "ldap", c.url, found.groups);
         await recordChange(tx, { action: "auth.sign_in.ldap", channel: "web", userId: String(account.user_id) }, "sign_in");
-        return found.email;
+        return { email: found.email, change };
       });
+      if (login?.change) await agentOwnerAccessChange?.apply(sql, login.change);
+      return login?.email ?? null;
     },
   };
 }

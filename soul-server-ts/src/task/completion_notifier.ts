@@ -20,6 +20,7 @@
  *      (Python `task_manager.py:512-519` try/except 정합).
  */
 import { createHash } from "node:crypto";
+import { isExplicitSessionStop } from "@soulstream/wire-schema/session-stop";
 
 import type { Logger } from "pino";
 
@@ -401,9 +402,12 @@ export class TaskCompletionNotifier implements CompletionNotifier {
 
   private _buildCompletionBody(task: Task): string {
     const sid = task.agentSessionId;
-    if (task.terminationDetail === "user_stop") {
+    if (isExplicitSessionStop(task.terminationDetail)) {
       const resultText = task.lastAssistantText?.trim() || "(빈 응답)";
-      return `⏹️ 에이전트 세션을 사람이 멈춤 (ID: \`${sid}\`)\n\n${resultText}`;
+      const title = task.terminationDetail === "user_stop"
+        ? "에이전트 세션을 사람이 멈춤"
+        : `에이전트 세션 중단 (${task.terminationDetail})`;
+      return `⏹️ ${title} (ID: \`${sid}\`)\n\n${resultText}`;
     }
     if (task.status === "interrupted") {
       return `⚠️ 에이전트 세션 중단 (ID: \`${sid}\`)`;
