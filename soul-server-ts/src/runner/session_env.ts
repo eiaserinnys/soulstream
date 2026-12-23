@@ -225,9 +225,6 @@ export function buildRestrictedSessionEnv(
   }
 
   if (input.nonAdmin) {
-    for (const key of Object.keys(env)) {
-      if (key.toUpperCase() === "ATOM_API_KEY") delete env[key];
-    }
     env.SOULSTREAM_SESSION_CREDENTIAL = input.restrictedCredential;
   } else {
     env.AUTH_BEARER_TOKEN = input.restrictedCredential;

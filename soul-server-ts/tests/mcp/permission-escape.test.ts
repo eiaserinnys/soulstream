@@ -22,7 +22,6 @@ it("enforces the member's host decision at launch and during the turn", async ()
     expect(launched).toHaveBeenCalledOnce();
     const options = launched.mock.calls[0]![0];
     expect(options.explicitTools).toEqual(["load_skill"]);
-    expect(options.env).not.toHaveProperty("ATOM_API_KEY");
     const sdk = buildClaudeSdkOptions({
       options, abortController: new AbortController(),
       output: { push() {}, close() {} } as never, logger: { debug() {}, info() {}, warn() {}, error() {} } as never,

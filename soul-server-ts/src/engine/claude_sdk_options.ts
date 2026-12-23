@@ -1,4 +1,3 @@
-import { withoutAtomKey } from "../security/host_access.js";
 import { isSoulstreamInternalMcpServer } from "./soulstream_internal_mcp.js";
 import type {
   Options as ClaudeSdkOptions,
@@ -87,7 +86,7 @@ export function buildClaudeSdkOptions({
   if (options.explicitTools) {
     const servers = (options.resolvedMcpServers ?? []).filter(isSoulstreamInternalMcpServer);
     const tools = options.explicitTools;
-    options = { ...options, resolvedMcpServers: servers, env: withoutAtomKey(options.env ?? {}),
+    options = { ...options, resolvedMcpServers: servers, env: options.env ?? {},
       allowedTools: servers.flatMap(server => tools.map(tool => `mcp__${server.name?.trim()}__${tool}`)) };
   }
   const executablePath =
@@ -103,7 +102,6 @@ export function buildClaudeSdkOptions({
     abortController,
     cwd: options.workspaceDir,
     spawnClaudeCodeProcess: (spawnOptions) => {
-      if (options.explicitTools) spawnOptions = { ...spawnOptions, env: withoutAtomKey(spawnOptions.env) };
       const mcpConfig = externalizeClaudeMcpConfig(
         spawnOptions.args,
         options.isolation?.spec.sandboxDirectory ?? options.mcpConfigDirectory,

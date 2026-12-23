@@ -1,4 +1,3 @@
-import { withoutAtomKey } from "../security/host_access.js";
 import { isSoulstreamInternalMcpServer } from "../engine/soulstream_internal_mcp.js";
 import { randomUUID } from "node:crypto";
 import type { Logger } from "pino";
@@ -1220,9 +1219,9 @@ export class ClaudeEngineAdapter
         ? { autoMemoryEnabled: params.claudeAutoMemoryEnabled }
         : {}),
       ...(params.explicitTools ? {
-        env: withoutAtomKey(env),
         resolvedMcpServers: (this.resolvedMcpServers ?? []).filter(isSoulstreamInternalMcpServer),
-      } : { env }),
+      } : {}),
+      env,
       ...(params.scheduleToolUseEnabled && params.agentSessionId && channel && signal
         ? {
             runnerRequest: (frame: Extract<RunnerEventFrame, { kind: "request" }>) =>

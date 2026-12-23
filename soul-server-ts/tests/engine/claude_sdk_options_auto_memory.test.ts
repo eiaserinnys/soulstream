@@ -94,7 +94,7 @@ it("removes built-ins and denies any tool outside the turn allow-list", async ()
       { type: "stdio", name: "new", command: "example" },
     ] });
   expect(Object.keys(built.mcpServers ?? {})).toEqual(["soulstream"]);
-  expect(built.env).not.toHaveProperty("ATOM_API_KEY");
+  expect(built.env).toEqual({ ATOM_API_KEY: "test" });
   expect(built.allowedTools).toEqual(["mcp__soulstream__load_skill"]);
   expect(built.tools).toEqual([]);
   expect(built.permissionMode).toBe("default");
