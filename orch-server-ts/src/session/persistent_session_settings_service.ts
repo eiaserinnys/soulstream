@@ -8,7 +8,7 @@ import {
   type PersistentSettingsPatch,
 } from "@soulstream/wire-schema/persistent-session-settings";
 import { persistentFirstMessage } from "@soulstream/wire-schema/conversation-visibility";
-import { SERVICE_CALLER, type ServiceCaller } from "../auth/service_caller.js";
+import { isServiceCaller, SERVICE_CALLER, type ServiceCaller } from "../auth/service_caller.js";
 import type { BoardAccess } from "../board/board_access.js";
 import { normalizeReasoningEffort } from "@soulstream/model-catalog";
 import type {
@@ -106,7 +106,8 @@ export type PersistentSessionSettingsServiceDeps = {
   installLanguage?: string;
   /** Stable id of the signed-in caller (its address), or null when the request carries none. */
   resolveCallerId?: (request: FastifyRequest) => Promise<string | null> | string | null;
-  initializeOwner?: (sessionId: string, callerEmail: string) => Promise<void>;
+  resolveOwnerUserId?: (callerEmail: string) => Promise<string | null>;
+  isAuthenticatedServiceRequest?: (request: FastifyRequest) => boolean;
 };
 
 type CallerRequest = FastifyRequest | ServiceCaller;
@@ -267,15 +268,14 @@ export class PersistentSessionSettingsService {
     if (body.enabled === true && settings === undefined && !hasStoredFallbacks(row.metadata)) {
       settings = { fallback_models: this.deps.modelCatalog.snapshot().persistent_defaults.fallback_models };
     }
-    if (body.enabled === true && !readPersistentEnabled(row.metadata)) {
-      const email = await this.resolveNewOwnerEmail(request);
-      if (email) await this.deps.initializeOwner?.(sessionId, email);
-    }
+    const ownerUserId = body.enabled === true && !readPersistentEnabled(row.metadata)
+      ? await this.resolveNewOwnerUserId(request) : undefined;
     if (body.display_name !== undefined && body.display_name !== row.display_name) {
       await this.deps.catalog.renameSession(sessionId, body.display_name);
     }
     const ack = await this.sendSettings(sessionId, {
       ...(body.enabled === undefined ? {} : { enabled: body.enabled }),
+      ...(ownerUserId === undefined ? {} : { ownerUserId }),
       ...(settings === undefined ? {} : { settings }),
     });
     return {
@@ -306,7 +306,7 @@ export class PersistentSessionSettingsService {
     logger: Pick<FastifyRequest["log"], "warn">,
   ): Promise<{ status: number; body: Record<string, unknown> }> {
     const body = parseCreateBody(input);
-    const ownerEmail = await this.resolveNewOwnerEmail(request);
+    const ownerUserId = await this.resolveNewOwnerUserId(request);
     let catalogModels: {
       default_model: PersistentModelSelection | null;
       fallback_models: PersistentModelSelection[];
@@ -369,12 +369,12 @@ export class PersistentSessionSettingsService {
     try {
       // session_rename updates silently when the row is missing, so require the row first.
       await this.requireRow(sessionId);
-      if (ownerEmail) await this.deps.initializeOwner?.(sessionId, ownerEmail);
       await this.deps.catalog.renameSession(sessionId, body.display_name);
-      await this.sendSettings(sessionId, { enabled: true, settings: {
-        default_model: defaultModel,
-        fallback_models: fallbackModels,
-      } });
+      await this.sendSettings(sessionId, {
+        enabled: true,
+        ...(ownerUserId === undefined ? {} : { ownerUserId }),
+        settings: { default_model: defaultModel, fallback_models: fallbackModels },
+      });
     } catch (error) {
       throw new PersistentSessionApiError(
         503,
@@ -450,7 +450,7 @@ export class PersistentSessionSettingsService {
 
   private async sendSettings(
     sessionId: string,
-    fields: { enabled?: boolean; settings?: PersistentSettingsPatch },
+    fields: { enabled?: boolean; ownerUserId?: string; settings?: PersistentSettingsPatch },
   ): Promise<SettingsAck> {
     const payload: ExistingSessionActionPayload<"set_persistent_session_settings"> = {
       type: "set_persistent_session_settings",
@@ -558,11 +558,13 @@ export class PersistentSessionSettingsService {
     };
   }
 
-  private async resolveNewOwnerEmail(request: CallerRequest): Promise<string | null> {
-    if (!this.deps.initializeOwner) return null;
-    const email = "headers" in request ? await this.deps.resolveCallerId?.(request) : null;
-    if (!email) throw new PersistentSessionApiError(403, "SESSION_ACCESS_DENIED", "A signed-in user is required to enable persistence");
-    return email;
+  private async resolveNewOwnerUserId(request: CallerRequest): Promise<string | undefined> {
+    if (!this.deps.resolveOwnerUserId || isServiceCaller(request)) return undefined;
+    if (this.deps.isAuthenticatedServiceRequest?.(request)) return undefined;
+    const email = await this.deps.resolveCallerId?.(request);
+    const ownerUserId = email ? await this.deps.resolveOwnerUserId(email) : null;
+    if (!ownerUserId) throw new PersistentSessionApiError(403, "SESSION_ACCESS_DENIED", "An active signed-in user is required to enable persistence");
+    return ownerUserId;
   }
 
   private async accessibleRows(

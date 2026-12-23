@@ -2064,13 +2064,21 @@ export function buildProductionRouteOptions({
     defaultExecutionNodeId,
     connectedNodeIds: () => runtime.registry.listConnectedNodes().map(node => node.nodeId),
     ...(conversationSql === undefined ? {} : {
-      initializeOwner: async (sessionId: string, email: string) => {
-        const [session] = await conversationSql`
-          UPDATE sessions AS s SET agent_owner_user_id = COALESCE(s.agent_owner_user_id, u.id)
-          FROM users AS u WHERE s.session_id = ${sessionId} AND u.email = ${email} AND NOT u.disabled
-          RETURNING s.session_id
+      resolveOwnerUserId: async (email: string) => {
+        const normalizedEmail = email.trim().toLowerCase();
+        const [owner] = await conversationSql<{ id: string }[]>`
+          SELECT id FROM users WHERE NOT disabled AND id = COALESCE(
+            (SELECT user_id FROM user_email_aliases WHERE email = ${normalizedEmail}),
+            (SELECT id FROM users WHERE email = ${normalizedEmail})
+          )
         `;
-        if (!session) throw new Error("Persistent session owner could not be recorded");
+        return owner?.id ?? null;
+      },
+      isAuthenticatedServiceRequest: (request: FastifyRequest) => {
+        const auth = verifyServiceBearerAuthorization(request.headers.authorization, {
+          configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
+        });
+        return auth.ok && !auth.developmentBypass;
       },
     }),
     ...(defaultPasAgentId === undefined ? {} : { defaultPasAgentId }),

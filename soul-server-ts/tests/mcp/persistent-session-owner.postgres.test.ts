@@ -40,6 +40,7 @@ it("commits the worker tool's persistent marker with an active owner", async () 
       (session_id, node_id, session_type, status, agent_id, created_by_user_id, agent_owner_user_id, model_preset)
       VALUES ('convert', 'node', 'claude', 'completed', 'agent', ${creator!.id}, NULL, 'claude-sigma'),
         ('existing-owner', 'node', 'claude', 'completed', 'agent', ${creator!.id}, ${existingOwner!.id}, 'claude-sigma'),
+        ('promotion', 'node', 'claude', 'completed', 'agent', ${creator!.id}, NULL, 'claude-sigma'),
         ('inactive-owner', 'node', 'claude', 'completed', 'agent', ${inactive!.id}, NULL, 'claude-sigma')`;
     const repository = new EventIngressRepository(
       { resolveSql: async () => sql as unknown as EventIngressSql },
@@ -121,6 +122,17 @@ it("commits the worker tool's persistent marker with an active owner", async () 
     expect(published.map(event => [event.type, event.agentSessionId])).toEqual([
       ["event", "convert"], ["event", "convert"], ["event", "convert"], ["event", "existing-owner"],
     ]);
+
+    await expect(persistentSessions.setSessionPersistent("promotion", true, inactive!.id))
+      .rejects.toThrow("requires an active owner");
+    const ownerAndMarker = () => sql`SELECT agent_owner_user_id, metadata FROM sessions WHERE session_id = 'promotion'`;
+    expect(await ownerAndMarker()).toEqual([{ agent_owner_user_id: null, metadata: null }]);
+    await expect(persistentSessions.setSessionPersistent("promotion", true, existingOwner!.id))
+      .resolves.toMatchObject({ persistent: true });
+    expect(await ownerAndMarker()).toMatchObject([{
+      agent_owner_user_id: existingOwner!.id,
+      metadata: [{ type: "persistent_session", value: { enabled: true } }],
+    }]);
 
     expect(await toggle("convert", false)).toMatchObject({ structuredContent: { persistent: false } });
     for (const [id, applied] of [["convert", true], ["inactive-owner", false]] as const) {

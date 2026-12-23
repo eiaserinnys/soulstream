@@ -59,6 +59,7 @@ export interface RequestGenerationRolloverResult {
 
 export interface ApplyPersistentSettingsInput {
   enabled?: boolean;
+  ownerUserId?: string;
   settings?: PersistentSettingsPatch;
 }
 
@@ -178,7 +179,7 @@ export class PersistentSessionControl {
         entry,
       ];
     });
-    if (input.enabled === true) await this.setSessionPersistent(sessionId, true);
+    if (input.enabled === true) await this.setSessionPersistent(sessionId, true, input.ownerUserId);
 
     const target = merged.default_model;
     const current = currentModelOf(task);
@@ -343,6 +344,7 @@ export class PersistentSessionControl {
   async setSessionPersistent(
     sessionId: string,
     enabled: boolean,
+    ownerUserId?: string,
   ): Promise<SetSessionPersistentResult> {
     let task = this.deps.getTask(sessionId);
     if (!task) {
@@ -367,7 +369,7 @@ export class PersistentSessionControl {
         ];
         task.persistent = enabled;
         this.unconfirmedMarkers.delete(task);
-      });
+      }, ownerUserId);
     } catch (error) {
       if (error instanceof EventAcknowledgementTimeoutError) this.unconfirmedMarkers.set(task, entry);
       throw error;

@@ -1811,6 +1811,7 @@ export interface EventAppendBatch {
             };
             updated_at: string;
             replace_existing_type?: string;
+            owner_user_id?: string;
           };
       payload_hash: string;
     },
@@ -1891,6 +1892,7 @@ export interface EventAppendBatch {
             };
             updated_at: string;
             replace_existing_type?: string;
+            owner_user_id?: string;
           };
       payload_hash: string;
     }[]
@@ -2523,6 +2525,7 @@ export interface SetPersistentSessionSettings {
   type: "set_persistent_session_settings";
   agentSessionId: string;
   enabled?: boolean;
+  ownerUserId?: string;
   /**
    * 부분 입력. 생략한 키는 저장된 값을 보존한다.
    */

@@ -131,11 +131,11 @@ export const applyEventSessionEffect: EventSessionEffectApplier = async (
   const persistent = entry.type === "persistent_session";
   if (persistent && isRecord(entry.value) && entry.value.enabled === true) {
     // Ingress already locks the session. Commit the owner and marker together.
-    // Dashboard creation/conversion may have reserved an owner before sending the command.
+    // A promotion can supply its caller. Service and legacy commands use the registered creator.
     const [owned] = await sql`
       UPDATE sessions AS s SET agent_owner_user_id = u.id
       FROM users AS u WHERE s.session_id = ${envelope.session_id}
-        AND u.id = COALESCE(s.agent_owner_user_id, s.created_by_user_id)
+        AND u.id = COALESCE(s.agent_owner_user_id, ${effect.owner_user_id ?? null}::uuid, s.created_by_user_id)
         AND NOT u.disabled
       RETURNING s.session_id
     `;

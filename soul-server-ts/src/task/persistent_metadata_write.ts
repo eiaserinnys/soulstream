@@ -7,9 +7,13 @@ export async function savePersistentMetadata(
   entry: Record<string, unknown>,
   replaceExistingType: string,
   apply: () => void,
+  ownerUserId?: string,
 ): Promise<void> {
   try {
-    await persistence.enqueueMetadataEffect(sessionId, entry, { replaceExistingType, waitForAck: true });
+    await persistence.enqueueMetadataEffect(sessionId, entry, {
+      replaceExistingType, waitForAck: true,
+      ...(ownerUserId === undefined ? {} : { ownerUserId }),
+    });
   } catch (error) {
     if (error instanceof EventAcknowledgementTimeoutError && replaceExistingType !== "persistent_session") apply();
     throw error;

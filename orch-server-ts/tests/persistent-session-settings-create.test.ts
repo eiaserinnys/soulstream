@@ -31,7 +31,8 @@ function buildApp(options: {
   /** Nodes connected to the orchestrator; defaults to the configured node only. */
   connectedNodes?: readonly string[];
   bootstrapEnabled?: boolean;
-  initializeOwner?: (sessionId: string, email: string) => Promise<void>;
+  resolveOwnerUserId?: (email: string) => Promise<string | null>;
+  isAuthenticatedServiceRequest?: (request: FastifyRequest) => boolean;
 } = {}): {
   app: FastifyInstance;
   createBodies: Json[];
@@ -46,7 +47,8 @@ function buildApp(options: {
   let created = 0;
   const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>CONFIGURED_DEFAULT_NODE,
     resolveCallerId: () => "signed-in@example.test",
-    initializeOwner: options.initializeOwner,
+    resolveOwnerUserId: options.resolveOwnerUserId,
+    isAuthenticatedServiceRequest: options.isAuthenticatedServiceRequest,
     connectedNodeIds: () => options.connectedNodes ?? [CONFIGURED_DEFAULT_NODE],
     reads: async () => ({
       getSession: async (sessionId: string) => rows.get(sessionId) ?? null,
@@ -152,12 +154,13 @@ function createBody(extra: Json = {}): Json {
 }
 
 describe("PAS create defaults from the catalog", () => {
-  it("records ownership before enabling a new or converted PAS", async () => {
-    const assignments: Array<{ sessionId: string; email: string }> = [];
+  it("passes the resolved owner with the command that enables a new or converted PAS", async () => {
+    const callers: string[] = [];
     const { app, sentSettings } = buildApp({
-      initializeOwner: async (sessionId, email) => {
-        expect(sentSettings).toHaveLength(assignments.length);
-        assignments.push({ sessionId, email });
+      resolveOwnerUserId: async email => {
+        expect(sentSettings).toHaveLength(callers.length);
+        callers.push(email);
+        return "20000000-0000-4000-8000-000000000001";
       },
     });
     try {
@@ -168,11 +171,32 @@ describe("PAS create defaults from the catalog", () => {
         method: "PUT", url: "/api/persistent-sessions/pas-create-1", payload: { enabled: true },
       });
       expect(converted.statusCode, converted.body).toBe(200);
-      expect(assignments).toEqual([
-        { sessionId: "pas-create-1", email: "signed-in@example.test" },
-        { sessionId: "pas-create-1", email: "signed-in@example.test" },
-      ]);
+      expect(callers).toEqual(["signed-in@example.test", "signed-in@example.test"]);
+      const enable = { enabled: true, ownerUserId: "20000000-0000-4000-8000-000000000001" };
+      expect(sentSettings).toMatchObject([enable, enable]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("lets an authenticated service enable persistence using the registered creator", async () => {
+    const { app, sentSettings } = buildApp({
+      resolveOwnerUserId: async () => { throw new Error("Service requests have no dashboard identity"); },
+      isAuthenticatedServiceRequest: request => request.headers.authorization === "Bearer fixture",
+    });
+    try {
+      const headers = { authorization: "Bearer fixture" };
+      const created = await app.inject({
+        method: "POST", url: "/api/persistent-sessions", payload: createBody(), headers,
+      });
+      expect(created.statusCode, created.body).toBe(201);
+      const converted = await app.inject({
+        method: "PUT", url: "/api/persistent-sessions/pas-create-1", payload: { enabled: true }, headers,
+      });
+      expect(converted.statusCode, converted.body).toBe(200);
       expect(sentSettings).toHaveLength(2);
+      expect(sentSettings[1]).toMatchObject({ enabled: true });
+      expect(sentSettings[1]).not.toHaveProperty("ownerUserId");
     } finally {
       await app.close();
     }

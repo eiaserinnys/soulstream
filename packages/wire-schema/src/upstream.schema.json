@@ -1250,7 +1250,8 @@
                       "kind": { "const": "append_metadata" },
                       "entry": { "type": "object", "additionalProperties": true },
                       "updated_at": { "type": "string", "format": "date-time" },
-                      "replace_existing_type": { "type": "string", "minLength": 1 }
+                      "replace_existing_type": { "type": "string", "minLength": 1 },
+                      "owner_user_id": { "type": "string", "format": "uuid" }
                     }
                   }
                 ]
@@ -2064,6 +2065,7 @@
         "type": { "const": "set_persistent_session_settings" },
         "agentSessionId": { "type": "string" },
         "enabled": { "type": "boolean" },
+        "ownerUserId": { "type": "string", "format": "uuid" },
         "settings": {
           "type": "object",
           "description": "부분 입력. 생략한 키는 저장된 값을 보존한다.",
