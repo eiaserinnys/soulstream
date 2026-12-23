@@ -13,13 +13,14 @@ import { applyCardQuestionReply } from "../src/session/card_question_reply.js";
 describe("card question answers and author withdrawal", () => {
   let sql: ReturnType<typeof postgres>, stop: () => Promise<void>;
   let cards: CardControlPlaneService, reports: PersistentReportService, dispatcher: CardDispatcher;
-  const human = { actorKind: "user" as const, actorSessionId: null, actorUserId: "director" };
+  const human = { actorKind: "user" as const, actorSessionId: null, actorUserId: "director@example.test" };
   const messages = vi.fn(async (_sessionId: string, _text: string) => {});
   const warn = vi.fn();
   beforeAll(async () => {
     const db = await openIsolatedPostgres({ max: 4 });
     sql = db.sql;
     stop = db.cleanup;
+    await sql`INSERT INTO users(email) VALUES (${human.actorUserId})`;
     expect(Number((await sql`SELECT COUNT(*) AS n FROM sessions`)[0]!.n)).toBe(0);
     await sql`INSERT INTO folders(id,name) VALUES('question-rules','질문 규칙')`;
     const adapted = createFolderContentSqlAdapter(sql as never);

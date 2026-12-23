@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
+import { prepareCardDeliverySchema } from "./card-reminder-postgres-fixture.js";
 import { appendCardEventTx } from "./card-work-postgres-fixture.js";
 
 // update_unstarted_card keeps status/queue and edits only the fields the caller named.
@@ -15,6 +16,7 @@ describe("update_unstarted_card", () => {
 
   beforeAll(async () => {
     h = await createPagePostgresHarness();
+    await prepareCardDeliverySchema(h);
     await h.sql`ALTER TABLE sessions ADD COLUMN model_preset TEXT`;
     await h.sql`INSERT INTO folders(id,name) VALUES('edit','편집'),('other','다른 폴더')`;
     await h.sql`INSERT INTO sessions(session_id,status) VALUES('pas','idle'),('owner','idle')`;

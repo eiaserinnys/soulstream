@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService, type CardMutationChange } from "../src/cards/card_control_plane_service.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
+import { prepareCardDeliverySchema } from "./card-reminder-postgres-fixture.js";
 import { appendCardEventTx } from "./card-work-postgres-fixture.js";
 
 const item = (id: number, title: string) => ({ id, title, state: "todo", result: null, evidence: [], caveat: null,
@@ -21,6 +22,7 @@ describe("merge_cards", () => {
 
   beforeAll(async () => {
     h = await createPagePostgresHarness();
+    await prepareCardDeliverySchema(h);
     await h.sql`ALTER TABLE sessions ADD COLUMN model_preset TEXT`;
     await h.sql`INSERT INTO folders(id,name) VALUES('merge-a','합치기 A'),('merge-b','합치기 B')`;
     await h.sql`INSERT INTO sessions(session_id,status) VALUES('pas','idle')`;

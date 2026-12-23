@@ -30,7 +30,6 @@ import {
 } from "./session_action_command_errors.js";
 import { parseObjectBody, type JsonObject } from "../http/route_validation.js";
 import { recordSteeringDeliveryInvoker, requireMatchingSteeringDeliveryInvoker } from "./steering_delivery_invoker.js";
-import { SessionResourceAccessError } from "./session_resource_access.js";
 import type { WorkerSteeringSender } from "./worker_agent_steering.js";
 import {
   intervenePayload,
@@ -48,6 +47,7 @@ import {
 import type { SessionReviewAcknowledgeFallback } from "./session_review_acknowledge_fallback.js";
 import {
   requireRequestSessionAccess,
+  SessionResourceAccessError,
   type SessionRequestAccessGuard,
 } from "./session_resource_access.js";
 

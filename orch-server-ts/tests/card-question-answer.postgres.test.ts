@@ -19,7 +19,7 @@ describe("card question answer kinds and delivery to the current assignee", () =
   let reader: {
     getCard: (cardId: string, input: CardMcpGetInput, allowedFolderIds: readonly string[] | null) => Promise<Record<string, any>>;
   };
-  const human = { actorKind: "user" as const, actorSessionId: null, actorUserId: "director" };
+  const human = { actorKind: "user" as const, actorSessionId: null, actorUserId: "director@example.test" };
   const messages = vi.fn(async (_sessionId: string, _text: string,
     _delivery?: { deliveryId: string }) => {});
   const warn = vi.fn();
@@ -30,6 +30,7 @@ describe("card question answer kinds and delivery to the current assignee", () =
     const db = await openIsolatedPostgres({ max: 4 });
     sql = db.sql;
     stop = db.cleanup;
+    await sql`INSERT INTO users(email) VALUES (${human.actorUserId})`;
     expect(Number((await sql`SELECT COUNT(*) AS n FROM sessions`)[0]!.n)).toBe(0);
     await sql`INSERT INTO folders(id,name) VALUES('answer-folder','질문 답')`;
     const adapted = createFolderContentSqlAdapter(sql as never);
