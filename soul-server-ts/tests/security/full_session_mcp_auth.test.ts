@@ -16,9 +16,9 @@ import {
   RESTRICTED_MCP_TOKEN_PREFIX,
   verifyFullSessionMcpToken,
   verifyRestrictedMcpToken,
+  type McpAuthConfig,
 } from "@soulstream/mcp-contract";
 import { resolveMcpPrincipal } from "../../src/mcp/auth.js";
-import type { McpAuthConfig } from "@soulstream/mcp-contract";
 
 const KEY = "test-bearer-key-0001";
 const SESSION_A = "11111111-1111-4111-8111-111111111111";

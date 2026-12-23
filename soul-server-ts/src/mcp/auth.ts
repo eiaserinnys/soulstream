@@ -1,17 +1,14 @@
 import {
   checkMcpAuth,
   extractHost,
-  type McpAuthConfig,
-} from "@soulstream/mcp-contract";
-
-import {
   extractBearerToken,
-  isSandboxSessionMcpToken,
   isFullSessionMcpToken,
   isRestrictedMcpToken,
+  isSandboxSessionMcpToken,
   verifyFullSessionMcpToken,
   verifyRestrictedMcpToken,
   verifySandboxSessionMcpToken,
+  type McpAuthConfig,
 } from "@soulstream/mcp-contract";
 import { ISOLATION_POLICY_UNAVAILABLE } from "../security/session_execution_policy.js";
 import type {

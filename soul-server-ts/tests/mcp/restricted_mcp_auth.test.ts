@@ -1,4 +1,3 @@
-import { createSandboxSessionMcpToken } from "@soulstream/mcp-contract";
 /**
  * ssr1 restricted 자격 증명(§3)과 principal 판정 검증.
  *
@@ -11,17 +10,18 @@ import { describe, expect, it } from "vitest";
 
 import {
   createRestrictedMcpToken,
+  createSandboxSessionMcpToken,
   extractBearerToken,
   isRestrictedMcpToken,
   RESTRICTED_MCP_TOKEN_PREFIX,
   verifyRestrictedMcpToken,
+  type McpAuthConfig,
 } from "@soulstream/mcp-contract";
 import { loadIsolationPolicyFile } from "../../src/security/session_isolation_policy.js";
 import {
   resolveMcpPrincipal,
   type McpRestrictedAuthConfig,
 } from "../../src/mcp/auth.js";
-import type { McpAuthConfig } from "@soulstream/mcp-contract";
 
 const KEY = "test-bearer-key-0001";
 const SESSION_A = "11111111-1111-4111-8111-111111111111";

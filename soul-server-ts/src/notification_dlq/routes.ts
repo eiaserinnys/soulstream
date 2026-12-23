@@ -12,11 +12,11 @@ import type { SessionDeliveryNotificationHostClient } from "../control_plane/per
 import {
   resolveMcpPrincipal,
 } from "../mcp/auth.js";
-import type { McpAuthConfig } from "@soulstream/mcp-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import {
   extractBearerToken,
   isRestrictedMcpToken,
+  type McpAuthConfig,
 } from "@soulstream/mcp-contract";
 
 export const NOTIFICATION_DLQ_ROUTE_SEGMENT = "notification-dlq";
