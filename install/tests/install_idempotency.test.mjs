@@ -254,18 +254,20 @@ test('CLI selection and rendered backends agree on re-run and download failure',
       case "$2" in
         install_clis) install_clis >> "$LOG" 2>&1 ;;
         setup_secrets) setup_secrets "$root" "$home/atom" ;;
-        write_configuration) INSTALL_SOURCE="$PWD/install" render_config "$home" "$root" ;;
+        write_configuration) INSTALL_SOURCE="$PWD/install"; render_config "$home" "$root" ;;
       esac
     }
     resolve_install_language() { echo en; }
     write_install_state() { :; }
-    finish_message() { echo finished; }
     run_install "$home" "$root" "$home/atom"
   `, 'bash', script, home, root, ...args], { encoding: 'utf8', env: fake.env() });
   const fresh = run();
   assert.equal(fresh.status, 0, fresh.stderr);
   assert.match(fresh.stdout, /curl .*antigravity/);
   assert.match(fresh.stderr, /Warning: installation continues/);
+  assert.match(fresh.stdout, /Antigravity CLI .*unavailable.*[Rr]e-run/);
+  assert.doesNotMatch(fresh.stdout, /~\/\.local\/bin\/agy|connect .*Antigravity/);
+  assert.match(fresh.stdout, /SSH alternative: Codex/);
   assert.equal(env(worker).SOULSTREAM_BACKENDS, "claude,codex,antigravity");
   writeFileSync(worker, 'SOULSTREAM_BACKENDS=claude,codex\n');
   const rerun = run();
@@ -274,7 +276,7 @@ test('CLI selection and rendered backends agree on re-run and download failure',
   assert.equal(env(worker).SOULSTREAM_BACKENDS, 'claude,codex');
   const agy = run('--backends', 'antigravity');
   assert.equal(agy.status, 0, agy.stderr);
-  assert.match(agy.stdout, /finished/);
+  assert.match(agy.stdout, /Installed .*backends: antigravity/);
   assert.match(agy.stdout, /curl .*antigravity/);
   assert.match(agy.stderr, /warning.*continu.*Antigravity.*unavailable.*re-run/i);
   assert.equal(env(worker).SOULSTREAM_BACKENDS, 'antigravity');

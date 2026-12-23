@@ -93,7 +93,7 @@ After the checks pass, the installer stops `soulstream-worker`, `soulstream-orch
 
 ### Changing the administrator password
 
-Re-run the same one-line install command with `--set-admin-password` on an interactive SSH session, or pass `--admin-password-file <path>` for non-interactive rotation (keep the same `--backends`, and include `--tailscale` if your server uses Tailscale mode):
+Re-run the same one-line install command with `--set-admin-password` on an interactive SSH session, or pass `--admin-password-file <path>` for non-interactive rotation (omit `--backends` to keep the saved selection, and include `--tailscale` if your server uses Tailscale mode):
 
 ```bash
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'

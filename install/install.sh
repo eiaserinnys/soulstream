@@ -999,6 +999,7 @@ install_codex_global() {
   fi
 }
 install_clis() {
+  AGY_UNAVAILABLE=false
   if has_backend claude; then
     if ! as_soul bash -c 'command -v claude >/dev/null'; then as_soul bash -o pipefail -c 'curl -fsSL https://claude.ai/install.sh | bash'; fi
     as_soul claude --version
@@ -1016,6 +1017,7 @@ install_clis() {
     if ! { as_soul bash -c 'command -v agy >/dev/null' ||
            as_soul bash -o pipefail -c 'curl -fsSL https://antigravity.google/cli/install.sh | bash'; } ||
        ! as_soul agy --version; then
+      AGY_UNAVAILABLE=true
       printf "Warning: installation continues, but Antigravity is unavailable. Re-run the installer to retry.\n" >&"${CLI_WARNING_FD:-2}"
     fi
   fi
@@ -1757,13 +1759,18 @@ finish_message() {
       if [[ -n "$line" ]]; then printf '  %s\n' "$line"; fi
     done <<< "$MANAGED_CONFIG_WARNINGS"
   fi
-  if has_backend antigravity; then
+  if [[ "${AGY_UNAVAILABLE:-false}" == true ]]; then
+    printf 'Antigravity CLI (agy) is unavailable. Re-run the installer to retry installation.\n'
+    if has_backend claude; then printf 'Login: connect Claude in the dashboard under %s.\n' "$coding_agents_path"; fi
+    if has_backend codex; then printf 'Login: connect Codex in the dashboard under %s.\n' "$coding_agents_path"; fi
+  elif ! has_backend antigravity; then
+    printf 'Login: connect Claude and Codex in the dashboard under %s.\n' "$coding_agents_path"
+  fi
+  if has_backend antigravity && [[ "${AGY_UNAVAILABLE:-false}" != true ]]; then
     printf 'Login: connect Claude, Codex, and Antigravity in the dashboard under %s.\n' "$coding_agents_path"
     printf "Antigravity stays off until you turn it on under %s and accept Google's terms.\n" "$coding_agents_path"
     printf 'SSH alternative: Codex with "sudo -Hu soulstream /usr/local/bin/codex login --device-auth" (enable device code login in ChatGPT security settings), Antigravity by running ~/.local/bin/agy as the soulstream user.\n'
-  else
-    printf 'Login: connect Claude and Codex in the dashboard under %s.\n' "$coding_agents_path"
-    if has_backend codex; then printf 'SSH alternative: Codex with "sudo -Hu soulstream /usr/local/bin/codex login --device-auth" (enable device code login in ChatGPT security settings).\n'; fi
+  elif has_backend codex; then printf 'SSH alternative: Codex with "sudo -Hu soulstream /usr/local/bin/codex login --device-auth" (enable device code login in ChatGPT security settings).\n'
   fi
   printf 'After login, presets update within five minutes. To refresh now as root:\n'
   printf '%s\n' "awk -F= '/^AUTH_BEARER_TOKEN=/{print \"Authorization: Bearer \" substr(\$0,index(\$0,\"=\")+1)}' $root/.env.orch | curl -fsS -X POST -H @- http://127.0.0.1:5200/api/usage/refresh"

@@ -97,7 +97,7 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 <a id="changing-the-administrator-password"></a>
 ### 更改管理员密码
 
-在交互式 SSH 会话中，用 `--set-admin-password` 重新运行同一条单行安装命令。非交互式更改请传入 `--admin-password-file <path>`。沿用安装时的 `--backends` 值，如果服务器采用 Tailscale 模式，也带上 `--tailscale`。
+在交互式 SSH 会话中，用 `--set-admin-password` 重新运行同一条单行安装命令。非交互式更改请传入 `--admin-password-file <path>`。省略 `--backends` 即可保留已保存的后端列表。如果服务器采用 Tailscale 模式，也带上 `--tailscale`。
 
 ```bash
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'

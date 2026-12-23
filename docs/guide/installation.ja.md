@@ -97,7 +97,7 @@ Soulstreamを`http://127.0.0.1:5200`、atomを`http://127.0.0.1:4200`で開き�
 <a id="changing-the-administrator-password"></a>
 ### 管理者パスワードの変更
 
-対話型SSHセッションで、同じ1行インストールコマンドに`--set-admin-password`を付けて再実行してください。非対話で変更する場合は`--admin-password-file <path>`を指定してください。`--backends`は前回と同じ値を使い、Tailscaleモードの場合は`--tailscale`も指定します。
+対話型SSHセッションで、同じ1行インストールコマンドに`--set-admin-password`を付けて再実行してください。非対話で変更する場合は`--admin-password-file <path>`を指定してください。`--backends`を省略すると、保存済みの設定が維持されます。Tailscaleモードの場合は`--tailscale`も指定します。
 
 ```bash
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'

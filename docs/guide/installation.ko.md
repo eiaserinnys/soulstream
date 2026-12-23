@@ -97,7 +97,7 @@ Soulstream은 `http://127.0.0.1:5200`, atom은 `http://127.0.0.1:4200`에서 같
 <a id="changing-the-administrator-password"></a>
 ### 관리자 비밀번호 변경
 
-대화형 SSH 세션에서 같은 한 줄 설치 명령에 `--set-admin-password`를 붙여 다시 실행하세요. 비대화형으로 바꾸려면 `--admin-password-file <path>`를 사용하세요. 기존 `--backends` 값을 유지하고 Tailscale 모드라면 `--tailscale`을 포함하세요.
+대화형 SSH 세션에서 같은 한 줄 설치 명령에 `--set-admin-password`를 붙여 다시 실행하세요. 비대화형으로 바꾸려면 `--admin-password-file <path>`를 사용하세요. `--backends`를 생략하면 기존 백엔드 설정이 유지됩니다. Tailscale 모드라면 `--tailscale`을 포함하세요.
 
 ```bash
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'
