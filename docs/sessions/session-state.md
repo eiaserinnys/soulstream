@@ -854,6 +854,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/runtime/live_provider_factory.ts | 아니오 | node_id, display_name, folder_id만 쓴다. |
 | src/node/event_feed_projection_applier.ts | 아니오 | last_event_id, last_read_event_id, updated_at만 쓴다. |
 | src/admin/agent_owners_routes.ts | 아니오 | agent_owner_user_id만 쓴다. |
+| src/node/event_session_effect_applier.ts | 아니오 | 영구 세션 표시를 저장하는 트랜잭션에서 agent_owner_user_id만 쓴다. |
 | src/control_plane/repositories/session_card_replacement.ts | 아니오 | caller_session_id만 쓴다. |
 
 시험은 이 목록 밖의 UPDATE sessions, INSERT INTO sessions, SQL 함수 호출을 발견하면 실패한다.

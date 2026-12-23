@@ -23,7 +23,8 @@ export const persistentSessionHistoryHandlers = {
     if (period.error) return errorResult(period.error);
     if (!period.period) return errorResult("since와 until을 함께 지정해야 합니다.");
 
-    const resource = await options.persistentSessionSettings.get(SERVICE_CALLER, sessionId, owner.ownerEmail);
+    if (!owner.access) return errorResult("Verified session access required");
+    const resource = await options.persistentSessionSettings.get(SERVICE_CALLER, sessionId, owner.access);
     if (!resource.session.persistent) return errorResult("NOT_PERSISTENT: target session is not a persistent session.");
     if (!options.sessions) return errorResult("session MCP dependencies are required");
 

@@ -1,0 +1,180 @@
+import { evaluateFolders, levels, readFolderGrants, type Folder, type FolderPolicy, type Grant } from "../board/folder_policy.js";
+import type { DashboardAccess } from "../runtime/live_dashboard_access_provider.js";
+
+type Query = Parameters<typeof readFolderGrants>[0];
+type FolderDecision = ReturnType<FolderPolicy["explain"]>;
+type Term = {
+  kind: "owner" | "profile" | "card" | "timer" | "starter" | "parent";
+  principalId: string | null;
+  admin: boolean;
+  policy?: FolderPolicy;
+};
+type SessionTerms = {
+  personal: boolean;
+  profile_id: string | null;
+  principal_id: string | null;
+  owner_id: string | null;
+  parent_id: string | null;
+  starter_id: string | null;
+  card_request_id: string | null;
+  card_user_id: string | null;
+  queued_user_id: string | null;
+  queued_session_id: string | null;
+  job_id: string | null;
+  job_user_id: string | null;
+};
+
+export async function resolveAgentEffectivePermission(sql: Query, sessionId: string) {
+  const folders = await sql<Folder[]>`SELECT id, parent_folder_id FROM folders`;
+  const visited = new Set<string>();
+  const invokerChain: {sessionId: string; userId?: string}[] = [];
+  let agentProfileId: string | null = null;
+  let agentOwnerUserId: string | null = null;
+  let ownerEmail: string | null = null;
+
+  async function userTerm(kind: Term["kind"], id: string | null): Promise<Term> {
+    if (!id) return { kind, principalId: id, admin: false };
+    const [user] = await sql<{id: string; email: string; is_admin: boolean}[]>`
+      SELECT id, email, is_admin FROM users WHERE NOT disabled AND (
+        id::text = ${id} OR email = ${id} OR id IN (
+          SELECT user_id FROM user_email_aliases WHERE email = ${id}
+        )
+      ) ORDER BY (id::text = ${id}) DESC LIMIT 1`;
+    if (!user) return { kind, principalId: id, admin: false };
+    if (kind === "owner" && visited.size === 1) ownerEmail = user.email;
+    return {
+      kind, principalId: user.id, admin: user.is_admin,
+      policy: evaluateFolders(user.id, folders, await readFolderGrants(sql, user.id)),
+    };
+  }
+
+  async function profileTerm(id: string | null): Promise<Term> {
+    if (!id) return { kind: "profile", principalId: id, admin: false };
+    const [admin] = await sql<{is_admin: boolean}[]>`
+      SELECT EXISTS (
+        SELECT 1 FROM role_assignments a JOIN roles r ON r.id = a.role_id
+        WHERE a.principal_kind = 'agent_profile' AND a.principal_id = ${id} AND r.system_key = 'admin'
+      ) AS is_admin`;
+    const grants = await sql<Grant[]>`
+      SELECT e.role_id, e.resource_id, e.effect, e.level FROM role_entries e
+      JOIN role_assignments a ON a.role_id = e.role_id
+      WHERE a.principal_kind = 'agent_profile' AND a.principal_id = ${id}
+        AND e.resource_kind IN ('folder', 'folder_root')
+      ORDER BY e.role_id`;
+    return { kind: "profile", principalId: id, admin: admin?.is_admin === true, policy: evaluateFolders(id, folders, grants) };
+  }
+
+  async function collect(id: string): Promise<Term[]> {
+    if (visited.has(id)) return [{ kind: "parent", principalId: id, admin: false }];
+    visited.add(id);
+    // An agent-issued resume has no new human invoker. Keep the original
+    // run or queue identity and the session's stored caller chain.
+    const [row] = await sql<SessionTerms[]>`
+      SELECT s.agent_id AS profile_id, p.principal_id, COALESCE(pas.enabled, false) AS personal,
+        CASE WHEN pas.enabled THEN s.agent_owner_user_id ELSE p.owner_user_id END AS owner_id,
+        COALESCE(s.caller_session_id, legacy.actor_session_id) AS parent_id,
+        s.created_by_user_id AS starter_id,
+        c.id AS card_request_id, c.actor_user_id AS card_user_id,
+        q.actor_user_id AS queued_user_id, q.actor_session_id AS queued_session_id,
+        j.job_id, j.owner_user_id AS job_user_id
+      FROM sessions s
+      LEFT JOIN agent_profiles p ON p.agent_id = s.agent_id
+      LEFT JOIN LATERAL (
+        SELECT entry->'value'->'enabled' = 'true'::jsonb AS enabled
+        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.metadata) = 'array' THEN s.metadata ELSE '[]'::jsonb END)
+          WITH ORDINALITY AS markers(entry, position)
+        WHERE entry->>'type' = 'persistent_session'
+        ORDER BY position DESC LIMIT 1
+      ) pas ON true
+      LEFT JOIN LATERAL (
+        SELECT r.id, r.actor_user_id, r.idempotency_key, r.card_id FROM card_execution_requests r
+        WHERE r.session_id = s.session_id AND r.state <> 'failed'
+          AND (r.mode = 'create' OR (r.mode = 'resume' AND r.actor_user_id IS NOT NULL))
+        ORDER BY r.created_at DESC, r.id DESC LIMIT 1
+      ) c ON true
+      LEFT JOIN LATERAL (
+        SELECT op.actor_session_id FROM folder_operations op
+        WHERE op.target_kind = 'card' AND op.target_id = c.card_id
+          AND op.actor_kind = 'agent' AND op.actor_session_id IS NOT NULL
+          AND (
+            (op.operation_type = 'execute_card' AND op.payload_json->>'request_id' = c.id::text
+              AND op.payload_json->>'session_id' = s.session_id)
+            OR (op.operation_type = 'create_card' AND c.idempotency_key = 'dispatch-work-execution:' || op.id)
+            OR (op.operation_type = 'execute_card' AND c.idempotency_key = 'dispatch-work-replace:' || op.id)
+          )
+        ORDER BY op.created_at DESC, op.id DESC LIMIT 1
+      ) legacy ON s.caller_session_id IS NULL AND c.actor_user_id IS NULL
+      LEFT JOIN LATERAL (
+        SELECT prior.actor_user_id, prior.actor_session_id
+        FROM folder_operations dispatch JOIN folder_operations prior ON prior.target_id = dispatch.target_id
+        WHERE dispatch.target_kind = 'card' AND dispatch.target_id = s.card_id
+          AND dispatch.operation_type = 'dispatch_card'
+          AND dispatch.payload_json->>'session_id' = s.session_id
+          AND prior.target_kind = 'card' AND prior.created_at <= dispatch.created_at
+          AND ((prior.operation_type = 'set_card_status' AND prior.payload_json->>'status' = 'queued')
+            OR (prior.operation_type = 'create_card' AND prior.payload_json->>'queue' = 'true'))
+          AND (prior.actor_user_id IS NOT NULL OR prior.actor_session_id IS NOT NULL)
+        ORDER BY prior.created_at DESC, prior.id DESC LIMIT 1
+      ) q ON c.id IS NULL
+      LEFT JOIN LATERAL (
+        SELECT job.job_id, job.owner_user_id FROM recurring_job_runs r
+        JOIN recurring_jobs job ON job.job_id = r.job_id
+        WHERE r.session_id = s.session_id
+        ORDER BY r.created_at DESC, r.run_id DESC LIMIT 1
+      ) j ON true
+      WHERE s.session_id = ${id}`;
+    if (!row) return [{ kind: "parent", principalId: id, admin: false }];
+    if (id === sessionId) {
+      agentProfileId = row.profile_id;
+      agentOwnerUserId = row.owner_id;
+    }
+    const parentId = row.parent_id ?? row.queued_session_id;
+    const cardUserId = row.card_user_id ?? row.queued_user_id;
+    const terms = [await userTerm("owner", row.owner_id)];
+    if (!row.personal) terms.push(await profileTerm(row.principal_id));
+    const invoker = cardUserId || (row.card_request_id && !parentId)
+      ? await userTerm("card", cardUserId)
+      : row.job_id ? await userTerm("timer", row.job_user_id)
+        : parentId ? null : await userTerm("starter", row.starter_id);
+    invokerChain.push({sessionId: id, ...(invoker?.policy && invoker.principalId ? {userId: invoker.principalId} : {})});
+    if (invoker) terms.push(invoker);
+    if (parentId) terms.push(...await collect(parentId));
+    return terms;
+  }
+
+  const terms = await collect(sessionId);
+  const admin = terms.every(term => term.admin);
+  const decisions = new Map([null, ...folders.map(folder => folder.id)].map(id => {
+    let decidingTerm: Term | undefined;
+    let entry: FolderDecision | undefined;
+    let rank = levels.indexOf("manage");
+    for (const term of terms) {
+      if (term.admin) continue;
+      const candidate = term.policy?.explain(id);
+      const candidateRank = levels.indexOf(candidate?.level ?? "none");
+      if (!decidingTerm || candidateRank < rank) {
+        decidingTerm = term;
+        entry = candidate;
+        rank = candidateRank;
+      }
+    }
+    return [id, { level: levels[rank]!, decidingTerm: decidingTerm?.kind ?? null,
+      principalId: decidingTerm?.principalId ?? null, decidingEntry: entry?.decidingEntry ?? null,
+      nearestEntries: entry?.nearestEntries ?? [], denyingEntries: entry?.denyingEntries ?? [] }] as const;
+  }));
+  const visible = [...decisions].filter(([, decision]) => decision.level !== "none").map(([id]) => id ?? "");
+  const explain = (id: string | null) => decisions.get(id) ?? {
+    level: "none" as const, decidingTerm: null, principalId: null, decidingEntry: null, nearestEntries: [], denyingEntries: [],
+  };
+  const access: DashboardAccess = {
+    restricted: !admin,
+    allowedFolderIds: admin ? [] : visible,
+    policy: {
+      userId: invokerChain.find(entry => entry.userId)?.userId ?? "",
+      visible,
+      explain,
+      allows: (id, action) => levels.indexOf(explain(id).level) >= levels.indexOf(action),
+    },
+  };
+  return {access, explain, ownerEmail, agentProfileId, agentOwnerUserId, invokerChain};
+}

@@ -1,4 +1,5 @@
 import type { EventCanonicalSessionProjection } from "@soulstream/wire-schema";
+import { isRecord } from "@soulstream/wire-schema/json-record";
 import type {
   EventIngressQuerySql,
   EventSessionEffectApplier,
@@ -126,6 +127,20 @@ export const applyEventSessionEffect: EventSessionEffectApplier = async (
   if (effect.kind === "terminal_transition") {
     return await applyTerminalTransition(sql, envelope.session_id, input.eventId, effect);
   }
+  const { entry } = effect;
+  const persistent = entry.type === "persistent_session";
+  if (persistent && isRecord(entry.value) && entry.value.enabled === true) {
+    // Ingress already locks the session. Commit the owner and marker together.
+    // A promotion can supply its caller. Service and legacy commands use the registered creator.
+    const [owned] = await sql`
+      UPDATE sessions AS s SET agent_owner_user_id = u.id
+      FROM users AS u WHERE s.session_id = ${envelope.session_id}
+        AND u.id = COALESCE(s.agent_owner_user_id, ${effect.owner_user_id ?? null}::uuid, s.created_by_user_id)
+        AND NOT u.disabled
+      RETURNING s.session_id
+    `;
+    if (!owned) return await persistentMetadataApplication(sql, envelope.session_id, false);
+  }
   await sql`
     SELECT session_apply_metadata_entry(
       ${envelope.session_id},
@@ -134,8 +149,20 @@ export const applyEventSessionEffect: EventSessionEffectApplier = async (
       ${new Date(effect.updated_at)}
     )
   `;
-  return appliedWithoutCanonicalProjection();
+  return persistent
+    ? await persistentMetadataApplication(sql, envelope.session_id, true)
+    : appliedWithoutCanonicalProjection();
 };
+
+async function persistentMetadataApplication(sql: EventIngressQuerySql, sessionId: string, applied: boolean) {
+  // Receipt replays carry the same application verdict as the first ACK.
+  const rows = await sql<CanonicalTransitionRow[]>`
+    SELECT ${applied}::boolean AS applied, status, termination_reason, termination_detail,
+      review_state, last_assistant_text, termination_event_id, updated_at, last_event_id
+    FROM sessions WHERE session_id = ${sessionId}
+  `;
+  return canonicalTransitionApplication(rows, "persistent session metadata");
+}
 
 /**
  * 저장된 claude_session_id가 있고 들어온 값과 다르면 true. 세션 행은 호출 앞에서

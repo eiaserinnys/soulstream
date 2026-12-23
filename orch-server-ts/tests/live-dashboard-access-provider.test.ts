@@ -14,6 +14,34 @@ import {
 } from "../src/index.js";
 
 describe("live dashboard DB access provider", () => {
+  it("uses the stored worker identity independently of the ingress label", async () => {
+    const access = { restricted: true, allowedFolderIds: ["folder-a"] };
+    const resolveAgentAccess = vi.fn(async (id: string, nodeId?: string) =>
+      id === "lab-session" && (nodeId === undefined || nodeId === "soulstream-lab") ? access : null);
+    const provider = createLiveDashboardAccessProvider({
+      nodeCredentials: { resolve: token => token === "paired-token"
+        ? {credential_id: "paired", node_id: "other-worker", company_pc: false} : null,
+        onRevoked: () => () => {} },
+      resolveAgentAccess,
+      repository: { findUserByEmail: vi.fn(async () => null) },
+      jwt: { issueToken: async () => "", verifyToken: async () => null },
+      configProvider: configWith({ auth_bearer_token: "service-token", environment: "production", node_name: "soulstream-lab-orch" }),
+    });
+    const headers = { authorization: "Bearer service-token", "x-soulstream-agent-session-id": "lab-session" };
+    const request = (overrides: Record<string, string> = {}) =>
+      ({ headers: {...headers, ...overrides} }) as unknown as FastifyRequest;
+    await expect(provider.resolveAccess(request(), {accessEmail: "admin@example.com"})).resolves.toEqual(access);
+    expect(resolveAgentAccess).toHaveBeenCalledWith("lab-session", undefined);
+    await expect(provider.resolveAccess(request({"x-soulstream-node-id": "soulstream-lab"}))).resolves.toEqual(access);
+    expect(resolveAgentAccess).toHaveBeenCalledWith("lab-session", "soulstream-lab");
+    await expect(provider.resolveAccess(request({"x-soulstream-agent-session-id": "remote-session"})))
+      .resolves.toEqual({restricted: true, allowedFolderIds: []});
+    await expect(provider.resolveAccess(request({"x-soulstream-node-id": "node-remote"})))
+      .resolves.toEqual({restricted: true, allowedFolderIds: []});
+    await expect(provider.resolveAccess(request({authorization: "Bearer paired-token", "x-soulstream-node-id": "soulstream-lab"})))
+      .rejects.toMatchObject({statusCode: 403});
+  });
+
   it("applies the renamed Tailscale user's access", async () => {
     const provider = createLiveDashboardAccessProvider({ nodeCredentials: null, repository: { findUserByEmail: async email => email === "renamed@example.com" ? { email, isAdmin: true, allowedFolderIds: [] } : null }, resolveOwnerAlias: async email => email === "owner@example.com" ? "renamed@example.com" : null, jwt: { issueToken: async () => "", verifyToken: async () => null }, configProvider: configWith({ auth_bearer_token: "service-token", environment: "production", tailscale_auth_enabled: true, tailscale_allowed_login: "owner@example.com" }) });
     await expect(provider.resolveAccess(requestWith({ "tailscale-user-login": "owner@example.com" }))).resolves.toEqual({ restricted: false, allowedFolderIds: [] });

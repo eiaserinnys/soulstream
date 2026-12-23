@@ -10,7 +10,7 @@ import type { McpHostOptions } from "../src/mcp/types.js";
 function setup() {
   const app = Fastify();
   const isAdminEmail = (email: string) => email === "admin@example.com";
-  const resolveSessionOwner = async (id: string) => id === "ownerless" ? null : { ownerEmail: id === "admin" ? "admin@example.com" : "user@example.com", callerInfo: {} };
+  const resolveSessionOwner = async (id: string) => id === "ownerless" ? null : { ownerEmail: id === "user" ? "user@example.com" : "admin@example.com", callerInfo: {}, access: { restricted: id !== "admin", allowedFolderIds: [] } };
   const provider = createAgentAccessProvider({ provider: { currentEmail: () => "user@example.com", isAdminEmail },
     auth: { configuredToken: "token", environment: "test", nodeCredentials: null }, resolveSessionOwner });
   let settings: any = { nodeConcurrency: {}, version: 1 };
@@ -41,7 +41,7 @@ describe("agent settings access", () => {
   it("denies ownerless and non-admin settings calls before dispatch", async () => {
     const { app, request, setAgentBindings, getProfile, putProfile } = setup();
     try {
-      for (const session of ["ownerless", "user"]) {
+      for (const session of ["ownerless", "user", "restricted-admin"]) {
         for (const path of ["/api/settings/card-dispatch", "/api/agent-profiles/agent-a",
           "/api/mcp/agents/a", "/api/admin/settings/model-catalog"]) {
           for (const method of ["GET", "PUT"]) {
@@ -96,13 +96,16 @@ describe("agent settings access", () => {
       }
     } finally { await app.close(); }
   });
-  it("permits the existing internal tools for a non-admin owner", async () => {
+  it("keeps user defaults available and requires effective admin access for connection registration", async () => {
     const { app, call, putDefaults, repo } = setup();
     try {
       expect((await call("update_persistent_session_defaults", { value: { model_preset: "p", fallback_models: [] }, expectedVersion: 1 })).isError).not.toBe(true);
       expect(putDefaults).toHaveBeenCalledWith(expect.objectContaining({ updatedBy: "user@example.com" }));
-      expect((await call("register_existing_mcp_agent", {})).isError).not.toBe(true);
-      expect(repo.registerExisting).toHaveBeenCalledWith("user@example.com", expect.any(String), expect.any(String));
+      expect((await call("register_existing_mcp_agent", {})).isError).toBe(true);
+      expect((await call("register_existing_mcp_agent", {}, "restricted-admin")).isError).toBe(true);
+      expect(repo.registerExisting).not.toHaveBeenCalled();
+      expect((await call("register_existing_mcp_agent", {}, "admin")).isError).not.toBe(true);
+      expect(repo.registerExisting).toHaveBeenCalledWith("admin@example.com", expect.any(String), expect.any(String));
     } finally { await app.close(); }
   });
 });

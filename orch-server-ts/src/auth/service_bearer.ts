@@ -114,6 +114,16 @@ export function isWorkerRequest(headers: import("node:http").IncomingHttpHeaders
     && (!credential.principal || credential.principal.node_id === node);
 }
 
+export function sessionCredentialMatchesNode(
+  credential: ServiceBearerVerification,
+  storedNode: unknown,
+  claimedNode?: unknown,
+): boolean {
+  if (!credential.ok || credential.developmentBypass || typeof storedNode !== "string" || !storedNode) return false;
+  const authenticatedNode = credential.principal?.node_id ?? storedNode;
+  return authenticatedNode === storedNode && (claimedNode === undefined || claimedNode === storedNode);
+}
+
 // Kept separate from service verification so a system token cannot authenticate a worker.
 export function systemBearer(request: import("fastify").FastifyRequest, configured: unknown): "system" | "denied" | undefined {
   if (typeof configured !== "string" || !configured) return;

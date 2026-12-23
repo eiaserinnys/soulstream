@@ -12,13 +12,16 @@ function deny(): never {
 /** Resolve the principal again for every tool and reference lookup, including long-lived MCP connections. */
 export async function ownerScope(options: McpHostOptions, context: McpCallContext) {
   if (!options.resolveOwnerAccess) return options;
+  const session = !context.systemCaller && context.principal !== "external" && context.callerSessionId
+    ? await options.resolveSessionOwner?.(context.callerSessionId)
+    : null;
   const email =
     context.principal === "external"
       ? context.ownedAgent?.ownerEmail
-      : context.callerSessionId && (await options.resolveSessionOwner?.(context.callerSessionId))?.ownerEmail;
+      : session?.ownerEmail;
   const access = context.systemCaller
     ? { restricted: false, allowedFolderIds: [] }
-    : email ? await options.resolveOwnerAccess(email) : deny();
+    : session?.access ?? (email ? await options.resolveOwnerAccess(email) : deny());
   if (access.restricted && !folderPolicy(access)) deny();
   const resolveAccess = () => access;
   const cogito = options.sessions?.cogito;
@@ -142,6 +145,8 @@ async function checkTool(
       await session(args.session_id, "use");
       break;
     case "set_session_persistent":
+      // A PAS uses its stored owner instead of the ordinary profile's grants.
+      deny();
     case "request_session_generation_rollover":
     case "add_persistent_instruction":
     case "update_persistent_instruction": {

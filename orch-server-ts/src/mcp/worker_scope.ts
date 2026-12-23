@@ -2,6 +2,7 @@ import { folderPolicy } from "../board/board_access.js";
 import { SessionResourceAccessError } from "../session/session_resource_access.js";
 import { authorizeTool, localWorkerTools } from "./owner_access.js";
 import type { McpHostOptions } from "./types.js";
+import type { SessionOwner } from "../session/session_owner.js";
 
 function deny(): never {
   throw new SessionResourceAccessError("WORKER_ACCESS_DENIED", "Worker access denied", 403);
@@ -9,14 +10,15 @@ function deny(): never {
 
 export async function workerScope(
   options: McpHostOptions,
-  email: string,
+  owner: SessionOwner | string,
   id: string,
   args: Record<string, unknown>,
   nodeId = "",
 ) {
   if (args.caller_session_id !== undefined && args.caller_session_id !== id)
     deny();
-  const access = await options.resolveOwnerAccess?.(email);
+  const access = typeof owner === "string" ? await options.resolveOwnerAccess?.(owner)
+    : owner.access ?? await options.resolveOwnerAccess?.(owner.ownerEmail);
   if (!access) deny();
   if (!access.restricted) return { admin: true };
   const policy = folderPolicy(access) ?? deny();

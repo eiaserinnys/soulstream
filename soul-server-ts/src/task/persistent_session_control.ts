@@ -10,12 +10,14 @@ import {
 } from "@soulstream/wire-schema/persistent-session-settings";
 import { resolveModelPreset, UnknownModelPresetError } from "@soulstream/model-catalog";
 import { SESSION_MODEL_FALLBACK_REASON } from "@soulstream/wire-schema/model-preset-fallbacks";
+import { isRecord } from "@soulstream/wire-schema/json-record";
 
 import type { EventPersistence } from "../db/event_persistence.js";
 import type { ModelCatalog } from "../model_catalog.js";
 import { isReasoningEffort, type ReasoningEffort } from "../engine/protocol.js";
 import type { Task } from "./task_models.js";
 import { savePersistentMetadata } from "./persistent_metadata_write.js";
+import { EventAcknowledgementTimeoutError } from "../upstream/event_outbox_pump_protocol.js";
 import {
   buildPersistentGenerationMetadataEntry,
   buildPersistentSessionMetadataEntry,
@@ -33,6 +35,7 @@ export interface PersistentSessionControlDeps {
   nodeId?: string;
   getTask(sessionId: string): Task | undefined;
   loadEvictedTask(sessionId: string): Promise<Task | null>;
+  readStoredTask?(sessionId: string): Promise<Task | null>;
   rememberTask(task: Task): void;
   persistence?: EventPersistence;
   logger?: Pick<Logger, "warn">;
@@ -56,6 +59,7 @@ export interface RequestGenerationRolloverResult {
 
 export interface ApplyPersistentSettingsInput {
   enabled?: boolean;
+  ownerUserId?: string;
   settings?: PersistentSettingsPatch;
 }
 
@@ -75,6 +79,7 @@ export class PersistentSessionControlError extends Error {
 
 export class PersistentSessionControl {
   private readonly instructionControl: PersistentSessionInstructionControl;
+  private readonly unconfirmedMarkers = new WeakMap<Task, Record<string, unknown>>();
 
   constructor(private readonly deps: PersistentSessionControlDeps) {
     this.instructionControl = new PersistentSessionInstructionControl(
@@ -92,6 +97,26 @@ export class PersistentSessionControl {
     return this.instructionControl.applyPersistentInstructions(sessionId, input);
   }
 
+  private async reconcilePersistence(task: Task): Promise<void> {
+    const pending = this.unconfirmedMarkers.get(task);
+    if (!pending) return;
+    const stored = await (this.deps.readStoredTask ?? this.deps.loadEvictedTask)(task.agentSessionId);
+    if (this.unconfirmedMarkers.get(task) !== pending) return;
+    if (!stored) throw new PersistentSessionControlError("SESSION_NOT_FOUND", `Session not found: ${task.agentSessionId}`);
+
+    const marker = stored.metadata?.filter(entry => entry.type === "persistent_session").at(-1);
+    task.persistent = stored.persistent;
+    task.metadata = (task.metadata ?? []).filter(entry => entry.type !== "persistent_session");
+    if (marker) task.metadata.push(marker);
+    // A read may beat the queued write. Keep checking until its marker is visible
+    // or a later persistence write has been acknowledged.
+    if (isRecord(marker?.value) && isRecord(pending.value)
+      && marker.value.updated_at === pending.value.updated_at
+      && marker.value.enabled === pending.value.enabled) {
+      this.unconfirmedMarkers.delete(task);
+    }
+  }
+
   private async requirePersistentTask(sessionId: string): Promise<Task> {
     let task = this.deps.getTask(sessionId);
     if (!task) {
@@ -102,6 +127,7 @@ export class PersistentSessionControl {
     if (task.sessionType === "llm") {
       throw new PersistentSessionControlError("INVALID_REQUEST", `LLM sessions cannot be persistent: ${sessionId}`);
     }
+    await this.reconcilePersistence(task);
     if (!task.persistent) {
       throw new PersistentSessionControlError("NOT_PERSISTENT", `Session is not persistent: ${sessionId}`);
     }
@@ -135,8 +161,11 @@ export class PersistentSessionControl {
       await this.setSessionPersistent(sessionId, false);
       return { sessionId, persistent: false, modelChange: "none" };
     }
-    if (input.enabled === undefined && !task.persistent) {
-      throw new PersistentSessionControlError("NOT_PERSISTENT", `Session is not persistent: ${sessionId}`);
+    if (input.enabled === undefined) {
+      await this.reconcilePersistence(task);
+      if (!task.persistent) {
+        throw new PersistentSessionControlError("NOT_PERSISTENT", `Session is not persistent: ${sessionId}`);
+      }
     }
     if (!this.deps.persistence) {
       throw new Error("Persistent session metadata persistence unavailable");
@@ -150,7 +179,7 @@ export class PersistentSessionControl {
         entry,
       ];
     });
-    if (input.enabled === true) await this.setSessionPersistent(sessionId, true);
+    if (input.enabled === true) await this.setSessionPersistent(sessionId, true, input.ownerUserId);
 
     const target = merged.default_model;
     const current = currentModelOf(task);
@@ -315,6 +344,7 @@ export class PersistentSessionControl {
   async setSessionPersistent(
     sessionId: string,
     enabled: boolean,
+    ownerUserId?: string,
   ): Promise<SetSessionPersistentResult> {
     let task = this.deps.getTask(sessionId);
     if (!task) {
@@ -331,13 +361,19 @@ export class PersistentSessionControl {
     }
 
     const entry = buildPersistentSessionMetadataEntry(enabled);
-    await savePersistentMetadata(this.deps.persistence, sessionId, entry, "persistent_session", () => {
-      task.metadata = [
-        ...(task.metadata ?? []).filter((item) => item.type !== "persistent_session"),
-        entry,
-      ];
-      task.persistent = enabled;
-    });
+    try {
+      await savePersistentMetadata(this.deps.persistence, sessionId, entry, "persistent_session", () => {
+        task.metadata = [
+          ...(task.metadata ?? []).filter((item) => item.type !== "persistent_session"),
+          entry,
+        ];
+        task.persistent = enabled;
+        this.unconfirmedMarkers.delete(task);
+      }, ownerUserId);
+    } catch (error) {
+      if (error instanceof EventAcknowledgementTimeoutError) this.unconfirmedMarkers.set(task, entry);
+      throw error;
+    }
 
     return { sessionId, persistent: enabled, generation: task.persistentGeneration?.number ?? 1 };
   }
@@ -366,6 +402,7 @@ export class PersistentSessionControl {
       this.deps.rememberTask(task);
     }
 
+    await this.reconcilePersistence(task);
     if (!task.persistent) {
       throw new Error(`Session is not persistent: ${sessionId}`);
     }

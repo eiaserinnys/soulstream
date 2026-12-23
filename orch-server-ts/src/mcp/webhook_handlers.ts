@@ -61,6 +61,7 @@ function webhookTool<Definition extends WebhookToolDefinition>(
         : null;
       const ownerEmail = normalizeWebhookOwnerEmail(owner?.ownerEmail);
       if (!ownerEmail) return errorResult("Verified session owner required");
+      if (owner?.access?.restricted !== false) return errorResult("Unrestricted session access required");
       const input = schema.parse(args);
       return await work(options.webhooks, ownerEmail, input);
     } catch (error) {

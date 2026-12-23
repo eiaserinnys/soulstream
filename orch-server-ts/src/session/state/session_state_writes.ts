@@ -238,6 +238,12 @@ export const SESSION_DIRECT_WRITES: SessionDirectWrite[] = [
     note: "agent_owner_user_id만 쓴다.",
   },
   {
+    file: "src/node/event_session_effect_applier.ts",
+    statement: "UPDATE",
+    writesStatus: false,
+    note: "영구 세션 표시를 저장하는 트랜잭션에서 agent_owner_user_id만 쓴다.",
+  },
+  {
     file: "src/control_plane/repositories/session_card_replacement.ts",
     statement: "UPDATE",
     writesStatus: false,

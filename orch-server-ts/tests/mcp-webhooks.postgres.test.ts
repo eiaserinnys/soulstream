@@ -142,8 +142,9 @@ beforeEach(async () => {
   options = {
     webhooks: { inbound, outbound },
     resolveSessionOwner: async (sessionId: string) => {
-      const email = owners[sessionId];
-      return email === undefined ? null : { ownerEmail: email, callerInfo: { source: "agent" } };
+      const email = sessionId === "restricted" ? owners[OWNER_CALLER] : owners[sessionId];
+      return email === undefined ? null : { ownerEmail: email, callerInfo: { source: "agent" },
+        access: { restricted: sessionId === "restricted", allowedFolderIds: [] } };
     },
     cluster: { logger: { warn: () => {} } },
   } as unknown as McpHostOptions;
@@ -443,6 +444,11 @@ describe("outbound webhook tools", () => {
 });
 
 describe("refusals", () => {
+  it("refuses a restricted session before accessing the owner’s webhooks", async () => {
+    expect(await fail("list_webhooks", { direction: "inbound" }, context("restricted")))
+      .toBe("Unrestricted session access required");
+  });
+
   it("refuses a session without a verified owner and creates nothing", async () => {
     expect(await fail("create_inbound_webhook", {
       target_session_id: TARGET, label: "주인 없음", auth_mode: "key",

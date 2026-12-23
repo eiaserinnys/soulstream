@@ -19,10 +19,10 @@ function setup() {
     reads: async () => ({ getSession: async (id: string) => rows.get(id) ?? null, listPersistentSessions: async () => [] }),
     access: {
       resolveAccess: async () => ({ restricted: false, allowedFolderIds: [] }) as never,
-      requireSessionAccess: async (input: { request: unknown; sessionId: string; accessEmail?: string | null }) => {
+      requireSessionAccess: async (input: { request: unknown; sessionId: string; verifiedAccess?: { restricted: boolean; allowedFolderIds?: readonly string[] } }) => {
         accessCalls.push(input);
         if (denyFolder) throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Folder access denied", 403);
-        if (input.request === SERVICE_CALLER && input.accessEmail !== "owner@example.com") {
+        if (input.request === SERVICE_CALLER && input.verifiedAccess?.allowedFolderIds?.includes("folder-1") !== true) {
           throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Folder access denied", 403);
         }
       },
@@ -38,7 +38,7 @@ function setup() {
     profiles: { listAgentProfiles: async () => ({ "agent-1": { name: "Agent One" } }) },
   } as never);
   const resolveSessionOwner = vi.fn(async (id: string) => id === "caller-session" && ownerEmail
-    ? { ownerEmail, callerInfo: { email: ownerEmail } }
+    ? { ownerEmail, callerInfo: { email: ownerEmail }, access: { restricted: true, allowedFolderIds: ["folder-1"] } }
     : null);
   let providerCalls = 0;
   const options = {
@@ -71,7 +71,7 @@ function session(id: string, persistent = true) {
 }
 
 describe("list_persistent_session_history MCP access", () => {
-  it("uses the trusted caller by default and passes the verified owner through existing PAS access", async () => {
+  it("uses the trusted caller's effective view access for history", async () => {
     const h = setup();
     h.rows.set("caller-session", session("caller-session"));
     const result = await h.call(period);
@@ -82,7 +82,10 @@ describe("list_persistent_session_history MCP access", () => {
       since: "2026-10-04T15:00:00.000Z", until: "2026-10-05T15:00:00.000Z",
       time_zone: "UTC", entries: [], returned_count: 0, next_cursor: null,
     });
-    expect(h.accessCalls.at(-1)).toMatchObject({ request: SERVICE_CALLER, sessionId: "caller-session", accessEmail: "owner@example.com" });
+    expect(h.accessCalls.at(-1)).toMatchObject({
+      request: SERVICE_CALLER, sessionId: "caller-session", action: "view",
+      verifiedAccess: { restricted: true, allowedFolderIds: ["folder-1"] },
+    });
     expect(h.readPersistentSessionHistory).toHaveBeenCalledWith(expect.objectContaining({
       sessionId: "caller-session", since: new Date("2026-10-04T15:00:00.000Z"), limit: 20, cursor: 0,
     }));
@@ -96,7 +99,7 @@ describe("list_persistent_session_history MCP access", () => {
     expect(h.readPersistentSessionHistory).toHaveBeenCalledWith(expect.objectContaining({
       sessionId: "other-pas", cursor: 4, limit: 3,
     }));
-    expect(h.accessCalls.at(-1)).toMatchObject({ sessionId: "other-pas", accessEmail: "owner@example.com" });
+    expect(h.accessCalls.at(-1)).toMatchObject({ sessionId: "other-pas", verifiedAccess: { restricted: true, allowedFolderIds: ["folder-1"] } });
   });
 
   it("returns projected entries and the repository continuation without exposing stored context", async () => {

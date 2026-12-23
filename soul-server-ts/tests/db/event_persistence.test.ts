@@ -399,6 +399,21 @@ describe("EventPersistence durable ingress", () => {
     });
   });
 
+  it("accepts a legacy persistence ACK and rejects an explicit denial", async () => {
+    const ingress = makeMockIngress();
+    const ep = new EventPersistence(silentLogger, ingress.outbox, ingress.pump);
+    const enable = () => ep.enqueueMetadataEffect("sess-1", {
+      type: "persistent_session", value: { enabled: true },
+    }, { waitForAck: true });
+
+    ingress.waitForAcknowledgementResult.mockResolvedValueOnce({ source_seq: 7, event_id: 42 });
+    await expect(enable()).resolves.toBe(42);
+    ingress.waitForAcknowledgementResult.mockResolvedValueOnce({
+      source_seq: 7, event_id: 43, effect_application: { applied: false },
+    });
+    await expect(enable()).rejects.toThrow("requires an active owner");
+  });
+
   it("maps runner snapshot correlation to semantic dedupe without leaking it into payload", async () => {
     const ingress = makeMockIngress();
     const ep = new EventPersistence(

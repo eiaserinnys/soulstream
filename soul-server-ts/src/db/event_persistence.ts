@@ -208,6 +208,7 @@ export class EventPersistence extends EventTransitionPublisher {
     entry: Record<string, unknown>,
     options: {
       replaceExistingType?: string;
+      ownerUserId?: string;
       waitForAck?: boolean;
       semanticDedupeKey?: string;
       registrationId?: string;
@@ -227,12 +228,22 @@ export class EventPersistence extends EventTransitionPublisher {
     const effect: EventOutboxSessionEffect = {
       kind: "append_metadata",
       entry: sanitizeJsonValue(entry) as Record<string, unknown>,
+      ...(options.ownerUserId === undefined ? {} : { owner_user_id: options.ownerUserId }),
       updated_at: timestamp,
       ...(options.replaceExistingType
         ? { replace_existing_type: options.replaceExistingType }
         : {}),
     };
     if (options.waitForAck) {
+      if (entry.type === "persistent_session") {
+        const record = await this.enqueueEvent(sessionId, event, effect, options.registrationId);
+        const acknowledgement = await this.outboxPump.waitForAcknowledgementResult(record);
+        this.clearPendingAckTarget(sessionId, record.source_seq);
+        if (acknowledgement.effect_application?.applied === false) {
+          throw new Error("Persistence change was not applied. Enabling persistence requires an active owner.");
+        }
+        return acknowledgement.event_id;
+      }
       return (await this.enqueueEventAndWaitForSessionAck(
         sessionId,
         event,

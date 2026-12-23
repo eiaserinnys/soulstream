@@ -27,13 +27,13 @@ import { closeNodeSocketsForHandover } from "./websocket_plugin.js";
 import { createConversationMessagePorts } from "./conversation/conversation_message_ports.js";
 import { ConversationService } from "./conversation/conversation_service.js";
 import { ConversationCatalog } from "./conversation/conversation_catalog.js";
-import { isWorkerRequest, systemBearer, verifyServiceBearerAuthorization } from "./auth/service_bearer.js";
+import { isWorkerRequest, sessionCredentialMatchesNode, systemBearer, verifyServiceBearerAuthorization } from "./auth/service_bearer.js";
 import { SqlOwnedAgentRepository } from "./owned-agents/repository.js";
 import type { PublishPersistentReports } from "./session/persistent_report_service.js";
 import { createReportTimelineAppender, type AppendReportTimeline } from "./session/report_timeline_publisher.js";
 import { OwnedAgentService } from "./owned-agents/service.js";
-import { createSessionOwnerResolver, type SessionOwnerResolver } from "./session/session_owner.js";
-import { createUserEmailRepository } from "./auth/user_email_repository.js";
+import type { SessionOwnerResolver } from "./session/session_owner.js";
+import { resolveAgentEffectivePermission } from "./session/agent_effective_permission.js";
 import { ExternalEventsService, credentialOwner } from "./external_events/service.js";
 import type { McpHostOptions } from "./mcp/types.js";
 import {DashboardBuildInfo,OrchestratorLifecycle} from "./runtime/orchestrator_lifecycle.js";
@@ -978,16 +978,16 @@ export async function createLiveProductionApplication(
     dbCatalogRepository.adminUsersRepository.findUserByEmail, config.mcp_external_ingress_bearer_token);
   const cardExecutionOwnerResolver = new FolderContentSqlResolver(sqlResolver);
   const cardExecutionOwnerRepository = new CardDispatchRepository(() => cardExecutionOwnerResolver.resolveSql());
-  const resolveSessionOwner = createSessionOwnerResolver({
-    findOwnerEmail: async id => (await (await sqlResolver.resolveSql())<{email:string}[]>`SELECT email FROM users WHERE id=${id} AND NOT disabled`)[0]?.email ?? null,
-    getSession: async id => (await persistenceRepositoryProvider()).sessionReads.getSession(id),
-    findUserByEmail: dbCatalogRepository.adminUsersRepository.findUserByEmail,
-    resolveOwnerAlias: createUserEmailRepository(sqlResolver).resolveOwnerEmail,
-    findExternalAgent: ownedAgentService.findAgent,
-    findCardExecutionUser: id => cardExecutionOwnerRepository.cardExecutionActorUser(id),
-  });
+  const resolveSessionOwner: SessionOwnerResolver = async id => {
+    const {ownerEmail, access, agentProfileId, agentOwnerUserId, invokerChain} =
+      await resolveAgentEffectivePermission(await sqlResolver.resolveSql(), id);
+    return ownerEmail ? {ownerEmail, access, agentProfileId, agentOwnerUserId, invokerChain,
+      callerInfo: {source: "agent", email: ownerEmail}} : null;
+  };
   const adminAccess = createAgentAccessProvider({ provider: providers.adminUsersRoutes.provider,
-    auth: { configuredToken: config.auth_bearer_token, environment: config.environment, nodeCredentials: nodeCredentialStore }, resolveSessionOwner });
+    auth: { configuredToken: config.auth_bearer_token, environment: config.environment, nodeCredentials: nodeCredentialStore },
+    resolveSessionOwner,
+    readSessionNode: async id => (await (await persistenceRepositoryProvider()).sessionReads.getSession(id))?.node_id });
   cardDispatchRuntime=await createCardDispatchRuntime({sqlResolver,router:runtimeServices.sessionRouter,bridge:runtimeServices.sessionBridge,
     isInventoryPending: sessionReconciliation.isInventoryPending,
     resolveAccountLanguage: email => resolveAccountLanguage(dbCatalogRepository.userPreferencesRepository, email),
@@ -1342,7 +1342,9 @@ export async function createLiveProductionApplication(
         const session = await (await persistenceRepositoryProvider()).sessionReads.getSession(id);
         if (!session || session.node_id !== node) return null;
         const owner = await resolveSessionOwner(id);
-        return owner && {actorId:id, ownerEmail:owner.ownerEmail, callerInfo:owner.callerInfo, source:"agent"};
+        return owner?.access?.restricted === false
+          ? {actorId:id, ownerEmail:owner.ownerEmail, callerInfo:owner.callerInfo, source:"agent"}
+          : null;
       },
     },
     skillGuidesRoutes: {
@@ -2012,6 +2014,7 @@ export function buildProductionRouteOptions({
     provider: providers.adminUsersRoutes.provider,
     auth: { configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials },
     resolveSessionOwner: resolveMcpSessionOwner,
+    readSessionNode: async id => (await (await persistenceRepositoryProvider()).sessionReads.getSession(id))?.node_id,
   });
   const sessionAccessProvider = providers.sessionCatalogRoutes.accessProvider;
   if (scheduleRepositoryProvider !== undefined && sessionAccessProvider === undefined) {
@@ -2060,6 +2063,24 @@ export function buildProductionRouteOptions({
     modelCatalog: providers.modelCatalog,
     defaultExecutionNodeId,
     connectedNodeIds: () => runtime.registry.listConnectedNodes().map(node => node.nodeId),
+    ...(conversationSql === undefined ? {} : {
+      resolveOwnerUserId: async (email: string) => {
+        const normalizedEmail = email.trim().toLowerCase();
+        const [owner] = await conversationSql<{ id: string }[]>`
+          SELECT id FROM users WHERE NOT disabled AND id = COALESCE(
+            (SELECT user_id FROM user_email_aliases WHERE email = ${normalizedEmail}),
+            (SELECT id FROM users WHERE email = ${normalizedEmail})
+          )
+        `;
+        return owner?.id ?? null;
+      },
+      isAuthenticatedServiceRequest: (request: FastifyRequest) => {
+        const auth = verifyServiceBearerAuthorization(request.headers.authorization, {
+          configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
+        });
+        return auth.ok && !auth.developmentBypass;
+      },
+    }),
     ...(defaultPasAgentId === undefined ? {} : { defaultPasAgentId }),
     ...(persistentSessionBootstrap === undefined ? {} : { bootstrapEnabled: persistentSessionBootstrap }),
     ...(providers.runtime.sessionCommandRoutes.installLanguage === undefined
@@ -2270,11 +2291,12 @@ export function buildProductionRouteOptions({
             });
             if (auth.ok && !auth.developmentBypass) {
               const sessionId = id.trim();
-              if (auth.principal && (await (await persistenceRepositoryProvider()).sessionReads.getSession(sessionId))?.node_id !== auth.principal.node_id)
+              const session = await (await persistenceRepositoryProvider()).sessionReads.getSession(sessionId);
+              if (!sessionCredentialMatchesNode(auth, session?.node_id, request.headers["x-soulstream-node-id"]))
                 return { restricted: true, allowedFolderIds: [] };
               const owner = await resolveMcpSessionOwner?.(sessionId);
               if (!owner) return { restricted: true, allowedFolderIds: [] };
-              return sessionAccessProvider.resolveAccess({ request: SERVICE_CALLER, accessEmail: owner.ownerEmail });
+              return owner.access ?? sessionAccessProvider.resolveAccess({ request: SERVICE_CALLER, accessEmail: owner.ownerEmail });
             }
           }
           return providers.folderRoutes.accessProvider.resolveAccess(request);
@@ -2322,7 +2344,7 @@ export function buildProductionRouteOptions({
         if (!session || (nodeId && session.node_id !== nodeId)) throw new Error("Session unavailable for turn access");
         const owner = await resolveMcpSessionOwner?.(id);
         const profile = typeof session.agent_id === "string" ? await providers.agentProfileRoutes.repository.get(session.agent_id) : null;
-        const isAdmin = owner !== null && owner !== undefined && await adminAccess.isAdminEmail(owner.ownerEmail);
+        const isAdmin = owner && (owner.access ? !owner.access.restricted : await adminAccess.isAdminEmail(owner.ownerEmail));
         return {
           nonAdminOwner: !isAdmin,
           ...(isAdmin ? { adminOwnerEmail: owner.ownerEmail } : {}),

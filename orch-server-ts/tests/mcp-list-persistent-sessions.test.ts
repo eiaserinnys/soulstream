@@ -62,7 +62,7 @@ const HIDDEN_FOLDER_PAS = makeRow({
 });
 
 function setup() {
-  const folderAccessCalls: Array<{ request: unknown; folderId: string | null; accessEmail?: string | null }> = [];
+  const folderAccessCalls: Array<{ request: unknown; folderId: string | null; verifiedAccess?: { restricted: boolean; allowedFolderIds?: readonly string[] } }> = [];
   const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>"node-a", connectedNodeIds: () => ["node-m"],
     modelCatalog: sampleModelCatalogStore(),
     reads: async () => ({
@@ -72,7 +72,7 @@ function setup() {
     access: {
       resolveAccess: async () => ({ restricted: false, allowedFolderIds: [] }) as never,
       requireSessionAccess: async () => undefined,
-      requireFolderAccess: async (input: { request: unknown; folderId: string | null; accessEmail?: string | null }) => {
+      requireFolderAccess: async (input: { request: unknown; folderId: string | null; verifiedAccess?: { restricted: boolean; allowedFolderIds?: readonly string[] } }) => {
         folderAccessCalls.push(input);
         if (input.folderId === "folder-hidden") {
           throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Folder access denied", 403);
@@ -91,7 +91,7 @@ function setup() {
     },
   } as never);
   const resolveSessionOwner = vi.fn(async (id: string) => id === "caller-session"
-    ? { ownerEmail: "owner@example.com", callerInfo: {} }
+    ? { ownerEmail: "owner@example.com", callerInfo: {}, access: { restricted: true, allowedFolderIds: ["folder-1", "folder-2"] } }
     : null);
   const options = { persistentSessionSettings: service, resolveSessionOwner } as unknown as McpHostOptions;
   const call = (args: Record<string, unknown>) =>
@@ -141,7 +141,7 @@ describe("list_persistent_sessions MCP tool", () => {
     expect(h.folderAccessCalls).toContainEqual({
       request: SERVICE_CALLER,
       folderId: "folder-1",
-      accessEmail: "owner@example.com",
+      verifiedAccess: { restricted: true, allowedFolderIds: ["folder-1", "folder-2"] },
     });
   });
 

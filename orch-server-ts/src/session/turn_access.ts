@@ -4,7 +4,7 @@ import { isLegacySystemRequest, systemBearer, isWorkerRequest, verifyServiceBear
 import { SERVICE_CALLER } from "../auth/service_caller.js";
 import { folderPolicy, type BoardAccess } from "../board/board_access.js";
 import type { SessionReadRepository } from "../control_plane/repositories/session_read_repository.js";
-import type { SessionOwnerResolver } from "./session_owner.js";
+import type { SessionOwner, SessionOwnerResolver } from "./session_owner.js";
 import { SessionResourceAccessError, type SessionResourceAccessProvider } from "./session_resource_access.js";
 
 type Reads = Pick<SessionReadRepository, "getSession" | "getSessionCallerChain">;
@@ -39,6 +39,7 @@ export function createTurnAccess(options: {
     const credential = verifyServiceBearerAuthorization(request.headers.authorization, options.auth);
     let callerId: string | undefined;
     let email: string | undefined;
+    let owner: SessionOwner | null | undefined;
     if (credential.ok && !credential.developmentBypass) {
       const relay = request.method === "POST" && request.routeOptions.url === "/api/sessions/:session_id/intervene"
         && isWorkerRequest(request.headers, credential);
@@ -54,10 +55,11 @@ export function createTurnAccess(options: {
       )
         denied();
       callerId = id;
-      email = (await options.resolveOwner?.(id))?.ownerEmail;
+      owner = await options.resolveOwner?.(id);
+      email = owner?.ownerEmail;
       if (!email) denied();
     }
-    const access = await options.access.resolveAccess({
+    const access = owner?.access ?? await options.access.resolveAccess({
       request: email ? SERVICE_CALLER : request,
       accessEmail: email ?? null,
     });

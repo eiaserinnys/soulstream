@@ -92,6 +92,7 @@ interface SetPersistentSessionSettingsCmd extends CommandLike {
   type: "set_persistent_session_settings";
   agentSessionId?: string;
   enabled?: unknown;
+  ownerUserId?: unknown;
   settings?: unknown;
 }
 
@@ -184,6 +185,9 @@ async function handleSetPersistentSessionSettings(
   if (cmd.enabled !== undefined && typeof cmd.enabled !== "boolean") {
     throw new CommandDispatchError("enabled must be a boolean", "INVALID_REQUEST");
   }
+  if (cmd.ownerUserId !== undefined && (cmd.enabled !== true || typeof cmd.ownerUserId !== "string")) {
+    throw new CommandDispatchError("ownerUserId requires enabled persistence", "INVALID_REQUEST");
+  }
   let settings: PersistentSettingsPatch | undefined;
   if (cmd.settings !== undefined) {
     const parsed = parsePersistentSettingsPatch(cmd.settings);
@@ -194,6 +198,7 @@ async function handleSetPersistentSessionSettings(
   try {
     result = await deps.taskManager.persistentSessions.applySettings(sessionId, {
       ...(cmd.enabled === undefined ? {} : { enabled: cmd.enabled }),
+      ...(cmd.ownerUserId === undefined ? {} : { ownerUserId: cmd.ownerUserId }),
       ...(settings === undefined ? {} : { settings }),
     });
   } catch (err) {

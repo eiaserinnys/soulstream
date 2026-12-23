@@ -28,6 +28,7 @@ export function registerBoardHttpAudit(
   app: FastifyInstance,
   audit: NonNullable<AuthRouteOptions["audit"]>,
   resolveUser?: (request: FastifyRequest) => string | null | Promise<string | null>,
+  resolveSessionId?: (request: FastifyRequest) => Promise<string | undefined>,
 ): void {
   app.addHook("preSerialization", async (request, reply, payload) => {
     const route = request.routeOptions.url;
@@ -66,8 +67,10 @@ export function registerBoardHttpAudit(
           : undefined,
       requestId: request.id,
     };
-    void Promise.resolve().then(() => resolveUser?.(request)).then(identity => {
-      record(entry, identity ?? undefined);
+    void Promise.resolve().then(async () => {
+      const agentSessionId = await resolveSessionId?.(request);
+      record({ ...entry, ...(agentSessionId && {agentSessionId}) },
+        agentSessionId ? undefined : await resolveUser?.(request) ?? undefined);
     }).catch(err => request.log.error({ err }, "Board audit actor lookup failed"));
     return payload;
   });

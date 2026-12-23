@@ -294,6 +294,8 @@ function parseSessionEffect(value: unknown, index: number): EventSessionEffect |
     return {
       kind: value.kind,
       entry: recordValue(value.entry, `${field}.entry`),
+      ...(value.owner_user_id === undefined ? {}
+        : { owner_user_id: nonEmptyString(value.owner_user_id, `${field}.owner_user_id`) }),
       updated_at: isoTimestamp(value.updated_at, `${field}.updated_at`),
       ...(value.replace_existing_type === undefined
         ? {}

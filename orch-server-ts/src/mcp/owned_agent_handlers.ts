@@ -11,6 +11,7 @@ export const ownedAgentHandlers = {
     try {
       const owner = await options.resolveSessionOwner(id);
       if (!owner) return errorResult("Verified session owner required");
+      if (owner.access?.restricted !== false) return errorResult("Unrestricted session access required");
       return jsonResult(await options.ownedAgents.registerExisting(owner.ownerEmail, args.name as string | undefined, true));
     } catch (error) { return errorResult(error instanceof OwnedAgentError ? `${error.statusCode}: ${error.message}` : "Existing connection registration temporarily unavailable"); }
   },

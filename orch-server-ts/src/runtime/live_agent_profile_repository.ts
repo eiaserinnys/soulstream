@@ -55,6 +55,26 @@ export function createLiveAgentProfileRepository(
       const row = await sql.begin(async (tx) => {
         const rows = input.expectedVersion === null ? await insertProfile(tx, input, actor?.userId ?? null) : await updateProfile(tx, input);
         if (!rows[0]) throw new AgentProfileVersionConflictError(input.agentId);
+        if (input.expectedVersion === null && actor?.userId) {
+          await tx`
+            INSERT INTO role_assignments (role_id, principal_kind, principal_id)
+            SELECT r.id, 'agent_profile', p.principal_id
+            FROM agent_profiles p
+            JOIN users u ON u.id = ${actor.userId} AND NOT u.disabled
+            CROSS JOIN roles r
+            WHERE p.agent_id = ${input.agentId}
+              AND CASE WHEN u.is_admin THEN r.system_key = 'admin'
+                ELSE r.id IN (
+                  SELECT a.role_id FROM role_assignments a
+                  WHERE a.principal_kind = 'user' AND a.principal_id = u.id
+                  UNION
+                  SELECT a.role_id FROM role_assignments a
+                  JOIN group_members g ON a.principal_kind = 'group' AND a.principal_id = g.group_id
+                  WHERE g.user_id = u.id
+                )
+              END
+          `;
+        }
         await tx`DELETE FROM agent_profile_node_bindings WHERE agent_id = ${input.agentId}
           AND node_id NOT IN (SELECT jsonb_array_elements_text(${tx.json(input.node_bindings.map((binding) => binding.node_id))}::jsonb))`;
         for (const binding of input.node_bindings) {

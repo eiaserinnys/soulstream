@@ -1,7 +1,14 @@
 import { isRecord } from "@soulstream/wire-schema/json-record";
-import type { DashboardUserRepository } from "../runtime/live_dashboard_access_provider.js";
+import type { DashboardAccess, DashboardUserRepository } from "../runtime/live_dashboard_access_provider.js";
 
-export type SessionOwner = { ownerEmail: string; callerInfo: Record<string, unknown> };
+export type SessionOwner = {
+  ownerEmail: string;
+  callerInfo: Record<string, unknown>;
+  access?: DashboardAccess;
+  agentProfileId?: string | null;
+  agentOwnerUserId?: string | null;
+  invokerChain?: {sessionId: string; userId?: string}[];
+};
 export type SessionOwnerResolver = (sessionId: string) => Promise<SessionOwner | null>;
 export function createSessionOwnerResolver(options: {
   findOwnerEmail?: (userId: string) => Promise<string | null>;

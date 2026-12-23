@@ -14,11 +14,11 @@ export const persistentSessionSettingsHandlers = {
     }
 
     const owner = await options.resolveSessionOwner(callerSessionId);
-    if (!owner) return errorResult("The trusted caller session has no verified owner email for persistent session settings.");
+    if (!owner?.access) return errorResult("Verified session access required");
     const query = args.query as string | undefined;
     const result = await options.persistentSessionSettings.listForMcp(
       query === undefined ? {} : { query },
-      owner.ownerEmail,
+      owner.access,
     );
     return jsonResult(result);
   },
@@ -33,13 +33,13 @@ export const persistentSessionSettingsHandlers = {
     }
 
     const owner = await options.resolveSessionOwner(callerSessionId);
-    if (!owner) return errorResult("The trusted caller session has no verified owner email for persistent session settings.");
+    if (!owner?.access) return errorResult("Verified session access required");
     const { session_id: sessionId, ...settings } = args;
     const result = await options.persistentSessionSettings.update(
       SERVICE_CALLER,
       sessionId as string,
       { settings },
-      owner.ownerEmail,
+      owner.access,
     );
     return jsonResult({ session_id: sessionId, settings: result.session.settings });
   },

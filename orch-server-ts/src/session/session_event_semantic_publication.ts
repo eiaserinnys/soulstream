@@ -7,7 +7,7 @@ export function shouldPublishSessionEventSemantically(
   publication: SessionEventSemanticPublication,
 ): boolean {
   return !(
-    publication.eventType === "session_ended"
+    (publication.eventType === "session_ended" || publication.eventType === "metadata")
     && publication.sessionEffectApplied === false
   );
 }

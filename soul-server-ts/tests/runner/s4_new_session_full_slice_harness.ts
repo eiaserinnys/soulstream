@@ -55,6 +55,7 @@ const SYSTEM_TOKEN = "full-slice-system-token";
 const AUTH_TOKEN = "full-slice-service-token";
 const NODE_ID = "full-slice-production-node";
 const AGENT_ID = "full-slice-agent";
+const CALLER_AGENT_ID = "full-slice-caller";
 const CALLER_SESSION_ID = "full-slice-offline-caller";
 const WORKER_ROLE = "--full-slice-worker-child";
 const POLL_BUDGET_MS = 60_000;
@@ -148,6 +149,20 @@ export class ProductionFullSliceHarness {
   }
 
   async run(beforeActiveIntervention?: (sessionId: string) => Promise<void>): Promise<FullSliceObservation> {
+    const agentIds = this.scenario === "S8" ? [AGENT_ID, CALLER_AGENT_ID] : [AGENT_ID];
+    // These production slices model Admin-owned agents invoked by an Admin.
+    await this.postgres.sql`
+      WITH profiles AS (
+        INSERT INTO agent_profiles (agent_id, name, owner_user_id)
+        SELECT agent_id, agent_id, creation_owner(NULL, NULL)
+        FROM unnest(${agentIds}::text[]) AS agents(agent_id)
+        RETURNING principal_id
+      )
+      INSERT INTO role_assignments (role_id, principal_kind, principal_id)
+      SELECT roles.id, 'agent_profile', profiles.principal_id
+      FROM profiles CROSS JOIN roles
+      WHERE roles.system_key = 'admin'
+    `;
     await this.postgres.sql`INSERT INTO system_settings (setting_key, value, version, updated_at, updated_by)
       VALUES ('model_catalog', ${this.postgres.sql.json(sampleModelCatalog())}, 1, NOW(), 'test')
       ON CONFLICT (setting_key) DO UPDATE SET value = EXCLUDED.value`;
@@ -184,7 +199,7 @@ export class ProductionFullSliceHarness {
           created_by_user_id, session_id, node_id, session_type, status, agent_id
         ) VALUES (
           creation_owner(NULL, NULL), ${CALLER_SESSION_ID}, 'full-slice-offline-node', 'codex',
-          'completed', 'full-slice-caller'
+          'completed', ${CALLER_AGENT_ID}
         )
       `;
     }

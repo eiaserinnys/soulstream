@@ -67,6 +67,7 @@ export type CreateLiveDashboardAccessProviderOptions = {
   readonly resolveOAuthAccess?: (request: FastifyRequest) => Promise<OAuthResourceAccess | null>;
   /** Node pairing credentials; `null` is explicit outside production composition. */
   readonly nodeCredentials: NodeCredentialResolver | null;
+  readonly resolveAgentAccess?: (sessionId: string, nodeId?: string) => Promise<DashboardAccess | null>;
 };
 
 export type DashboardAccessResolveContext = {
@@ -89,6 +90,7 @@ export type LiveDashboardAccessProvider =
 
 type AccessIdentity =
   | { readonly mode: "service_token"; readonly systemCaller?: boolean; readonly accessEmail: string | null }
+  | { readonly mode: "agent"; readonly sessionId: string; readonly nodeId?: string }
   | { readonly mode: "dashboard"; readonly email: string };
 
 export class DashboardAccessError extends Error {
@@ -134,7 +136,11 @@ export function createLiveDashboardAccessProvider(
         single: options.single,
         hasOidc: options.hasOidc,
         resolveOwnerAlias: options.resolveOwnerAlias,
+        agentAccessEnabled: options.resolveAgentAccess !== undefined,
       });
+      if (identity.mode === "agent") {
+        return await options.resolveAgentAccess?.(identity.sessionId, identity.nodeId) ?? restrictedAccess([]);
+      }
       if (identity.mode === "service_token" && identity.accessEmail === null) {
         return identity.systemCaller ? unrestrictedAccess() : restrictedAccess([]);
       }
@@ -174,6 +180,7 @@ async function resolveAccessIdentity(input: {
   readonly cookieName: string;
   readonly accessEmail?: string | null;
   readonly nodeCredentials: NodeCredentialResolver | null;
+  readonly agentAccessEnabled: boolean;
 }): Promise<AccessIdentity> {
   if (isServiceCaller(input.request)) return { mode: "service_token", accessEmail: input.accessEmail ?? null };
   const snapshot = await input.configProvider.getConfig();
@@ -182,6 +189,19 @@ async function resolveAccessIdentity(input: {
   if (system) return { mode: "service_token", accessEmail: null, systemCaller: true };
   const configuredBearer = optionalConfigString(snapshot, "auth_bearer_token");
   const environment = requiredSnapshotString(snapshot, "environment");
+  const sessionId = input.request.headers["x-soulstream-agent-session-id"];
+  if (input.agentAccessEnabled && sessionId !== undefined) {
+    const credential = verifyServiceBearerAuthorization(input.request.headers.authorization, {
+      configuredToken: configuredBearer ?? "", environment, nodeCredentials: input.nodeCredentials,
+    });
+    const claimedNode = input.request.headers["x-soulstream-node-id"];
+    if (!credential.ok || credential.developmentBypass || typeof sessionId !== "string" || !sessionId.trim()
+      || (claimedNode !== undefined && (typeof claimedNode !== "string" || !claimedNode.trim()))
+      || (credential.principal && claimedNode !== undefined && claimedNode !== credential.principal.node_id)) {
+      throw new DashboardAccessError("AUTHENTICATION_REQUIRED", "Session requires a node credential", 403);
+    }
+    return { mode: "agent", sessionId: sessionId.trim(), nodeId: credential.principal?.node_id ?? claimedNode };
+  }
   const oidcEnabled = await input.hasOidc?.() ?? false;
   const loginMethods = resolveEnabledLoginMethods({
     tailscale_auth_enabled: snapshot.tailscale_auth_enabled === true,

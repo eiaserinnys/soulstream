@@ -158,6 +158,7 @@ describe("live agent profile repository", () => {
     const owned = { ...row, owner_user_id: creator };
     const { repository, queries, parameters } = harness([
       [{ ...owned, version: 1 }],
+      [], // Insert the creator's role assignments.
       [{ display_name: "Creator" }],
       [{ ...owned, version: 2 }],
       [{ display_name: "Creator" }],
