@@ -85,7 +85,8 @@ export interface FollowupContext {
 export interface AtomConfig {
   enabled: boolean;
   serverUrl: string;
-  apiKey: string;
+  apiKey?: string;
+  resolveApiKey?: () => Promise<string>;
   ruleRootIds?: readonly string[];
 }
 

@@ -35,7 +35,8 @@ describe("installer configuration", () => {
       expect(Boolean(parsed.CLAUDE_AUTH_TOKEN_PATH)).toBe(backends.split(",").includes("claude"));
       expect(parsed.ATOM_ENABLED).toBe(true);
       expect(parsed.ATOM_SERVER_URL).toBe("http://127.0.0.1:4200");
-      expect(parsed.ATOM_API_KEY).toBe(API_KEY);
+      expect(Object.prototype.hasOwnProperty.call(parsed, "ATOM_API_KEY")).toBe(false);
+      expect(raw.ATOM_API_KEY).toBeUndefined();
       expect(raw.AGENT_COMMON_FILES_DIR).toBe(join(root, ".local", "agent-common"));
       expect(raw.CLAUDE_CODE_EXECPATH).toBeUndefined();
       expect(raw.CODEX_CLI_PATH).toBeUndefined();
@@ -50,7 +51,7 @@ describe("installer configuration", () => {
         const servers = mcp.resolveMcpProfile({ id: "agent-a", name: "Agent A", backend: "claude", workspace_dir: home, mcp_profile })?.mcp_servers;
         expect(servers).toHaveLength(2);
         expect(servers?.[0]).toMatchObject({ type: "streamable_http", url: "http://127.0.0.1:4205/mcp", headers: { Authorization: raw.PORTABLE_LOCAL_MCP_AUTHORIZATION } });
-        expect(servers?.[1]).toMatchObject({ type: "streamable_http", url: "http://127.0.0.1:4200/mcp", headers: { "x-api-key": raw.ATOM_API_KEY } });
+        expect(servers?.[1]).toMatchObject({ type: "streamable_http", url: "http://127.0.0.1:4200/mcp", headers: { "x-api-key": API_KEY } });
       }
       for (const executable of ["claude", "codex", "agy"]) writeFileSync(join(dir, executable), "#!/bin/sh\n", { mode: 0o755 });
       const pathEnv = { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: home };

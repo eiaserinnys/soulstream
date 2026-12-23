@@ -105,7 +105,7 @@ export interface McpHostOptions {
   pages?: { service: PageYjsService; logger: Pick<FastifyBaseLogger, "error"> };
   /** 스킬 린트 보고 한 건의 저장소. 없는 host는 put_skill_lint_report에서만 오류를 낸다. */
   skillLintReport?: import("../skills/skill_lint_report_store.js").SkillLintReportStorePort;
-  skills?: { enabled: boolean; serverUrl: string; apiKey: string; nodeId: string; catalogsNodeId?: string; typesafeApiKey: string; httpClient: AtomHttpClient; logger?: Pick<FastifyBaseLogger, "warn"> };
+  skills?: { enabled: boolean; serverUrl: string; apiKey?: string; resolveApiKey?: () => Promise<string>; nodeId: string; catalogsNodeId?: string; typesafeApiKey: string; httpClient: AtomHttpClient; logger?: Pick<FastifyBaseLogger, "warn"> };
   cards: CardRouteBodyOptions & { resolveAccess: () => BoardAccess | Promise<BoardAccess>;
     cardExecutionServiceProvider?: NonNullable<import("../folders/folder_routes.js").FolderRouteOptions["cardExecutionServiceProvider"]>;
     workDispatchServiceProvider?: (authorizeFolder: (folderId: string, actor: DispatchWorkActor) => Promise<void>) => Promise<CardWorkDispatchService>;

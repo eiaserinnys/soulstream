@@ -43,7 +43,6 @@ export type OrchServerEnvironmentConfig = Partial<ExternalIngressEnvironmentConf
   readonly atom_enabled: boolean;
   readonly atom_server_url: string;
   readonly atom_public_url?: string;
-  readonly atom_api_key: string;
   readonly atom_root_node_id: string | null;
   readonly skill_catalog_node_id: string;
   readonly domain_catalog_node_id: string;
@@ -89,7 +88,6 @@ export const ORCH_SERVER_ENVIRONMENT_VARIABLES = [
   "ATOM_ENABLED",
   "ATOM_SERVER_URL",
   "ATOM_PUBLIC_URL",
-  "ATOM_API_KEY",
   "ATOM_ROOT_NODE_ID",
   "SKILL_CATALOG_NODE_ID",
   "DOMAIN_CATALOG_NODE_ID",
@@ -202,7 +200,6 @@ export function loadOrchServerEnvironment(
     atom_server_url: env.ATOM_SERVER_URL ?? "",
     ...(atomPublicUrl === null ? {} : { atom_public_url: atomPublicUrl }),
     ...(installLanguage === null ? {} : { install_language: installLanguage }),
-    atom_api_key: env.ATOM_API_KEY ?? "",
     atom_root_node_id: optionalString(env.ATOM_ROOT_NODE_ID),
     skill_catalog_node_id: env.SKILL_CATALOG_NODE_ID ?? "",
     domain_catalog_node_id: env.DOMAIN_CATALOG_NODE_ID ?? "",

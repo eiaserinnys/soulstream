@@ -5,6 +5,7 @@ import type { McpHostOptions } from "../mcp/types.js";
 import type { RecurringJobRouteActorResolver } from "../recurring-jobs/recurring_job_routes.js";
 import type { RecurringJobService } from "../recurring-jobs/service.js";
 import { RecurringJobError } from "../recurring-jobs/types.js";
+import { atomFetchConfigFromSkills, resolveAtomFetchConfig } from "./atom_fetch_config.js";
 import {
   loadAtomNodeBody,
   loadDomainCatalog,
@@ -27,10 +28,10 @@ export const skillGuidesRouteAuthRequirements = {
 } as const;
 
 export function registerSkillGuidesRoutes(app: FastifyInstance, options: SkillGuidesRouteOptions): void {
-  const atom = { enabled: options.skills.enabled, serverUrl: options.skills.serverUrl, apiKey: options.skills.apiKey };
   const logger = options.skills.logger ?? app.log;
 
   app.get("/api/skill-guides", async (_request, reply) => {
+    const atom = await resolveAtomFetchConfig(atomFetchConfigFromSkills(options.skills));
     try {
       if (!options.skills.nodeId || !options.skills.catalogsNodeId) throw new Error("설정 창 설치 환경 탭에서 카탈로그를 정하세요.");
       const [skills, catalogs, stored] = await Promise.all([
@@ -45,6 +46,7 @@ export function registerSkillGuidesRoutes(app: FastifyInstance, options: SkillGu
   });
 
   app.get<{ Params: { name: string } }>("/api/skill-guides/:name/body", async (request, reply) => {
+    const atom = await resolveAtomFetchConfig(atomFetchConfigFromSkills(options.skills));
     let skill;
     try {
       if (!options.skills.nodeId || !options.skills.catalogsNodeId) throw new Error("설정 창 설치 환경 탭에서 카탈로그를 정하세요.");

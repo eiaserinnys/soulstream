@@ -2,6 +2,7 @@ import type { Logger } from "pino";
 
 import {
   formatAtomContext,
+  resolveAtomFetchConfig,
   type AtomFetchConfig,
 } from "./atom_context.js";
 import {
@@ -40,8 +41,9 @@ export async function compilePageAtomCandidates(
       neverTruncate: false,
     },
   ));
+  const resolvedAtomConfig = await resolveAtomFetchConfig(atomConfig ?? DISABLED_ATOM_CONFIG);
   const compilation = await compileContextSources(
-    atomConfig ?? DISABLED_ATOM_CONFIG,
+    resolvedAtomConfig,
     sources,
     logger,
   );

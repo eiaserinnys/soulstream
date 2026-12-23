@@ -294,6 +294,7 @@ export function createLiveOrchestratorProviderBundle(
   const configProviders = createLiveConfigRouteProviders(
     configProvider,
     hasOidc,
+    dbSqlResolver,
   );
   const nodeClaudeAuthProviders = createLiveNodeClaudeAuthRouteProviders({
     configProvider: configProvider,

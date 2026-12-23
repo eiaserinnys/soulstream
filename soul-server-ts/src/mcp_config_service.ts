@@ -156,6 +156,22 @@ export class McpConfigService {
 
   waitForInitialCentralSync(timeoutMs: number): Promise<void> { return this.central.wait(timeoutMs); }
 
+  async resolveAtomApiKey(): Promise<string> {
+    try {
+      if (this.central.status().mode === "central") {
+        await this.waitForInitialCentralSync(5_000);
+      }
+      const server = this.readRegistry().servers.find((entry) => entry.id === "atom");
+      if (!server || !server.headers) return "";
+      const raw = server.headers["x-api-key"];
+      if (typeof raw === "string") return raw;
+      if (isSecretRef(raw)) return this.processEnv[raw.env] ?? "";
+      return "";
+    } catch {
+      return "";
+    }
+  }
+
   assertCentralReady(): void { this.central.assertReady(); }
 
   effectiveAgentMcpProfileId(profile: AgentProfile): string | undefined {

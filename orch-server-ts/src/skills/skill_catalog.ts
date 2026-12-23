@@ -3,10 +3,10 @@ import { parse as parseYaml } from "yaml";
 import { asRecord } from "@soulstream/wire-schema/json-record";
 
 import type { AtomHttpClient } from "../atom/atom_routes.js";
+import { resolveAtomFetchConfig, type AtomFetchConfig } from "./atom_fetch_config.js";
+export type { AtomFetchConfig } from "./atom_fetch_config.js";
 export { loadAtomNodeBody, loadAtomNodeMetadata } from "./skill_atom_reader.js";
 export type { AtomNodeMetadata, LoadedAtomBody, LoadAtomNodeBodyInput } from "./skill_atom_reader.js";
-
-export interface AtomFetchConfig { enabled: boolean; serverUrl: string; apiKey: string }
 
 export const DEFAULT_MIN_JEV_SCORE = 0.25;
 const CACHE_TTL_MS = 60_000;
@@ -270,12 +270,13 @@ async function fetchCatalogMarkdown(
   logLabel: string,
 ): Promise<CatalogFetch> {
   if (!nodeId) return { failure: "설정 창 설치 환경 탭에서 카탈로그를 정하세요." };
-  if (!atom.enabled || !atom.serverUrl) return { failure: "Atom is not configured" };
+  const resolvedAtom = await resolveAtomFetchConfig(atom);
+  if (!resolvedAtom.enabled || !resolvedAtom.serverUrl) return { failure: "Atom is not configured" };
   try {
-    const url = new URL(`${atom.serverUrl.replace(/\/$/, "")}/api/tree/${nodeId}/compile`);
+    const url = new URL(`${resolvedAtom.serverUrl.replace(/\/$/, "")}/api/tree/${nodeId}/compile`);
     url.searchParams.set("depth", "1");
     url.searchParams.set("include_ids", "true");
-    const response = await httpClient.get({ url: url.toString(), headers: { "x-api-key": atom.apiKey } });
+    const response = await httpClient.get({ url: url.toString(), headers: { "x-api-key": resolvedAtom.apiKey } });
     const body = response.body as { markdown?: string } | null;
     if (response.statusCode !== 200) return { failure: `HTTP ${response.statusCode}` };
     if (typeof body?.markdown !== "string" || body.markdown.length === 0) return { failure: "empty response" };
