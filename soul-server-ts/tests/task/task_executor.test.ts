@@ -35,6 +35,7 @@ import {
   type RunnerProcessRuntimeFactory,
   type TaskExecutorOptions,
 } from "../../src/task/task_executor.js";
+import { AutoResumeTransition } from "../../src/task/task_auto_resume_transition.js";
 import { TaskEngineTurnRunner } from "../../src/task/task_engine_turn_runner.js";
 import { hydrateEvictedTaskFromSessionRow } from "../../src/task/task_evicted_hydration.js";
 import { TaskDeliveryTurnReceipt } from
@@ -2735,6 +2736,78 @@ describe("TaskExecutor runner process boundary", () => {
     expect(resume).toHaveBeenCalledOnce();
     expect(resume).toHaveBeenCalledWith(task);
     expect(task.interventionQueue).toEqual([{ text: "queued", user: "u", deliveryId: "successor" }]);
+  });
+
+  it("records the replayed terminal before a message that arrives mid-replay resumes the session", async () => {
+    const mocks = makeMocks();
+    let releaseAck!: () => void;
+    const ackHeld = new Promise<void>((resolve) => { releaseAck = resolve; });
+    const { runner, dispatcher } = makeRunnerProcessRuntime([]);
+    // The replayed terminal is already applied in memory while the ACK drains,
+    // and session_ended is not written yet.
+    dispatcher.waitForSessionAck.mockImplementation(async () => {
+      await ackHeld;
+      return null;
+    });
+    const processFactory = (() => runner) as RunnerProcessRuntimeFactory;
+    processFactory.recover = vi.fn(() => runner);
+    const onResume = vi.fn();
+    const autoResume = new AutoResumeTransition({
+      logger: pino({ level: "silent" }),
+      persistence: mocks.persistence,
+    });
+    const executor = makeTaskExecutor({
+      engineFactory: () => makeFakeEngine([]),
+      ...mocks,
+      runnerProcessFactory: processFactory,
+      queuedTerminalResume: async (resumed) => {
+        await autoResume.resumeQueuedAfterTerminal(resumed, onResume);
+      },
+    });
+    const oldCommandId =
+      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const task = makeTask();
+    task.status = "running";
+    task.executionRegistration = {
+      registrationId: "registration-old",
+      executionCommandId: "command:11111111-1111-4111-8111-111111111111",
+    };
+    const queued = { text: "queued", user: "u", deliveryId: "queued-before" };
+    task.interventionQueue.push(queued);
+    const registration = {
+      config: { agent, sessionId: task.agentSessionId },
+      lifecycle: {
+        execution_command_id: oldCommandId,
+        execution_state: "completed",
+        terminal_error: null,
+      },
+    } as unknown as RunnerRegistration;
+
+    const replay = executor.recoverRegisteredRunner(task, registration, oldCommandId, "offline");
+    await waitFor(() => dispatcher.waitForSessionAck.mock.calls.length > 0);
+    expect(task.status).toBe("completed");
+    expect(task.terminationEventRecorded).not.toBe(true);
+
+    const resuming = autoResume.resume(
+      task,
+      { text: "arrived mid-replay", user: "u", deliveryId: "mid-replay" },
+      onResume,
+    );
+    releaseAck();
+    await Promise.all([replay, resuming]);
+
+    const ended = mocks.enqueueTerminalTransitionAndWaitForApplication;
+    const running = mocks.enqueueRunningTransitionAndWaitForApplication;
+    expect(ended).toHaveBeenCalledOnce();
+    expect(running).toHaveBeenCalledOnce();
+    expect(ended.mock.invocationCallOrder[0]!)
+      .toBeLessThan(running.mock.invocationCallOrder[0]!);
+    const { eventId } = await ended.mock.results[0]!.value;
+    expect(running.mock.calls[0]![1]).toMatchObject({ expectedTerminalEventId: eventId });
+    expect(onResume).toHaveBeenCalledOnce();
+    expect(task.executionRegistration).toBeUndefined();
+    expect(task.interventionQueue.map((message) => message.deliveryId))
+      .toEqual(["queued-before", "mid-replay"]);
   });
 
   it.each([

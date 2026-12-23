@@ -11,6 +11,7 @@ import {
 } from "../../src/runner/task_runner_runtime.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import { AutoResumeTransition } from "../../src/task/task_auto_resume_transition.js";
+import { TaskInterventionRoute } from "../../src/task/task_intervention_route.js";
 import { TaskExecutorFinalizer } from "../../src/task/task_executor_finalizer.js";
 import { TaskLifecycleTransition } from "../../src/task/task_lifecycle_transition.js";
 import { buildDeliveryInputUuid } from "@soulstream/wire-schema/delivery";
@@ -809,6 +810,58 @@ describe("AutoResumeTransition", () => {
     expect(task.completedAt?.toISOString()).toBe("2026-08-11T00:00:00.000Z");
     expect(onResume).not.toHaveBeenCalled();
     expect(observePersistentResume).not.toHaveBeenCalled();
+  });
+
+  it("resumes on the next message after a rejected resume leaves a running row with no runner", async () => {
+    const task = makeTerminalTask({
+      terminalEventId: undefined,
+      executionRegistration: {
+        registrationId: "registration-old",
+        executionCommandId: "execute-old",
+      },
+    });
+    const persistenceDouble = makeEventPersistenceTestDouble();
+    persistenceDouble.enqueueRunningTransitionAndWaitForApplication
+      .mockResolvedValueOnce({
+        eventId: 9,
+        applied: false,
+        canonicalSession: {
+          status: "running",
+          termination_reason: null,
+          termination_detail: null,
+          review_state: "not_required",
+          last_assistant_text: null,
+          termination_event_id: null,
+          updated_at: "2026-12-23T15:09:08.426Z",
+          last_event_id: 9,
+        },
+      });
+    const transition = new AutoResumeTransition({
+      logger: silentLogger,
+      persistence: persistenceDouble.persistence,
+    });
+    const deliver = vi.fn();
+    const route = new TaskInterventionRoute({
+      getTask: () => task,
+      loadEvictedTask: async () => null,
+      rememberTask: vi.fn(),
+      runningInterventionTransition: { deliver, queueOnly: vi.fn() },
+      autoResumeTransition: transition,
+    });
+    const onResume = vi.fn((_task: Task, activation?: Task["executionActivation"]) => {
+      activation?.resolve();
+    });
+    const send = (text: string) =>
+      route.addIntervention({ agentSessionId: "s1", text, user: "u" }, onResume);
+
+    await expect(send("first")).rejects.toThrow("auto-resume running transition rejected");
+    expect(task.status).toBe("running");
+
+    await expect(send("second")).resolves.toEqual({ autoResumed: true });
+    expect(deliver).not.toHaveBeenCalled();
+    expect(onResume).toHaveBeenCalledOnce();
+    expect(persistenceDouble.enqueueRunningTransitionAndWaitForApplication.mock.calls[1]![1])
+      .not.toHaveProperty("expectedTerminalEventId");
   });
 
   it("rejects auto-resume before changing task state when user_message persistence fails", async () => {
