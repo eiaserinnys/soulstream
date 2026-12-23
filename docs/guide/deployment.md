@@ -55,7 +55,7 @@ The one-line Linux installer installs the `beta` branch of both the Soulstream a
 2. **Check a new installation.** On a new VM, as `root`, download `install.sh` from the candidate commit and run it with both candidate SHAs:
    ```bash
    curl -fsSL "https://raw.githubusercontent.com/eiaserinnys/soulstream/${SOULSTREAM_SHA}/install/install.sh" -o /tmp/install.sh
-   bash /tmp/install.sh --backends claude,codex --ref "$SOULSTREAM_SHA" --atom-ref "$ATOM_SHA" --admin-password-file /root/.ss-pass
+   bash /tmp/install.sh --ref "$SOULSTREAM_SHA" --atom-ref "$ATOM_SHA" --admin-password-file /root/.ss-pass
    ```
    Confirm all of the following:
    - exit code `0`

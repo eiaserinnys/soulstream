@@ -25,10 +25,12 @@
 在全新的 Debian 13 (`x86_64`) 服务器上，以 `root` 身份运行安装程序。建议至少配备 2 vCPU、4 GB 内存和 40 GB 磁盘空间。安装程序会检查是否有至少 3.5 GiB 内存，以及 `/` 上是否有至少 20 GB 可用空间。
 
 ```bash
-bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex'
+bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp"'
 ```
 
-`--backends` 接受用逗号分隔的 `claude`、`codex`、`antigravity` 列表，默认值为 `claude,codex`。默认常驻会话的智能体是默认智能体组中的 PAS 智能体 Seo Soyoung (PAS) (`seosoyoung-pas`)。省略 `--ref` 和 `--atom-ref` 时，Soulstream 和 atom 都从经过验证的 `origin/beta` 分支安装。要使用最新的开发提交，请用 `main` 上的 `install.sh` 替换 `beta` 的安装脚本，并同时传入 `--ref main --atom-ref main`。也可以用 `--ref <ref>` 固定 Soulstream 的版本，用 `--atom-ref <ref>` 固定 atom 的版本，参数接受分支、标签或提交。
+`--backends` 接受用逗号分隔的 `claude`、`codex`、`antigravity` 列表，默认值为 `claude,codex,antigravity`。默认常驻会话的智能体是默认智能体组中的 PAS 智能体 Seo Soyoung (PAS) (`seosoyoung-pas`)。省略 `--ref` 和 `--atom-ref` 时，Soulstream 和 atom 都从经过验证的 `origin/beta` 分支安装。要使用最新的开发提交，请用 `main` 上的 `install.sh` 替换 `beta` 的安装脚本，并同时传入 `--ref main --atom-ref main`。也可以用 `--ref <ref>` 固定 Soulstream 的版本，用 `--atom-ref <ref>` 固定 atom 的版本，参数接受分支、标签或提交。
+
+Linux 安装程序默认下载 Antigravity CLI。在仪表板中输入同意短语并接受条款之前，Antigravity 保持关闭。
 
 `--worker-port <port>`（范围 1024 至 65534，默认 `4205`）用于更改工作进程的环回端口。MCP 端口是紧接着的下一个端口（默认为 `4206`）。如果同一台计算机上的其他 Soulstream 工作进程已占用 `4205`，例如在 WSL 中运行的工作进程，请使用此选项。重新运行安装程序时省略此选项会沿用上次的端口。
 
@@ -84,7 +86,7 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 <a id="updating"></a>
 ### 更新
 
-重新运行同一条单行命令即可更新。如果省略 `--ref` 和 `--atom-ref`，两个仓库都会切换到已验证渠道的最新 `origin/beta` 提交。传入安装时使用的 `--backends` 值，省略时使用 `claude,codex`。如果已有安装缺少 atom，同一条命令也会安装 atom。
+重新运行同一条单行命令即可更新。如果省略 `--ref` 和 `--atom-ref`，两个仓库都会切换到已验证渠道的最新 `origin/beta` 提交。省略 `--backends` 会保留已保存的后端列表。如果已有安装缺少 atom，同一条命令也会安装 atom。
 
 安装程序会在停止任何服务前检查两个仓库。遇到以下情况会中止，服务继续运行：有未提交的改动、目录不是 Git 仓库、无法解析版本、`origin` 中没有本地提交、Soulstream 版本早于对 atom 的支持、当前 `HEAD` 不是目标版本的祖先（包括从领先于 `beta` 的 `main` 安装的服务器），或者运行中的安装程序与目标版本的 `install/install.sh` 不同。对已有安装，两项祖先检查和安装程序比较会在更改软件包、Node.js 或 CLI 之前执行。从 `main` 安装的服务器应继续用 `main` 上的安装程序并传入 `--ref main --atom-ref main`，直到 `beta` 追上。这两类检查只在省略 `--ref` 和 `--atom-ref` 时执行。未跟踪的安装文件（配置文件和 `.env`）不会阻止更新。
 
@@ -95,16 +97,16 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 <a id="changing-the-administrator-password"></a>
 ### 更改管理员密码
 
-在交互式 SSH 会话中，用 `--set-admin-password` 重新运行同一条单行安装命令。非交互式更改请传入 `--admin-password-file <path>`。沿用安装时的 `--backends` 值，如果服务器采用 Tailscale 模式，也带上 `--tailscale`。
+在交互式 SSH 会话中，用 `--set-admin-password` 重新运行同一条单行安装命令。非交互式更改请传入 `--admin-password-file <path>`。省略 `--backends` 即可保留已保存的后端列表。如果服务器采用 Tailscale 模式，也带上 `--tailscale`。
 
 ```bash
-bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex --set-admin-password'
+bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'
 ```
 
 以下命令从 root 拥有、权限为 `0600` 的文件读取新密码，无需交互。
 
 ```bash
-bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex --admin-password-file /root/.soulstream-pass'
+bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --admin-password-file /root/.soulstream-pass'
 ```
 
 如果省略 `--ref` 和 `--atom-ref`，这条命令也会把服务器更新到 `beta` 渠道最新的已验证版本。新密码立即用于仪表盘和 atom。安装程序会在停止服务前验证新密码。服务停止后，安装程序先写入 `/home/soulstream/soulstream/.admin-password`，再更新 `/home/soulstream/atom/.env`，重启 `soulstream-atom` 并验证能否访问 atom 的初始数据。在密码模式下，还会更新 `/home/soulstream/soulstream/.env.orch`，重启 `soulstream-orch` 并验证仪表盘登录。如果后续步骤失败，重新运行安装程序，它会从 `.admin-password` 读取新密码并更新其余文件。单独手动编辑其中一个 `.env` 文件会让两个服务的密码不一致。
@@ -115,7 +117,7 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 要使用获准的 Tailscale 账号免密访问 Soulstream，请在安装命令中加入 `--tailscale`。在 tailnet 中启用 MagicDNS 和 HTTPS。如果出现登录网址，请在 10 分钟内批准。已经连接的设备会跳过此步骤。
 
 ```bash
-bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex --tailscale --tailscale-user owner@example.com'
+bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --tailscale --tailscale-user owner@example.com'
 ```
 
 如果运行的是本地副本，例如 `bash install/install.sh`，请同时传入 `--ref` 和 `--atom-ref`。省略时，本地文件一旦与 `origin/beta` 上的 `install/install.sh` 不同，安装程序就会停止。

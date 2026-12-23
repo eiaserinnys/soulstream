@@ -44,12 +44,14 @@ flowchart LR
 在全新的 Debian 13 (`x86_64`) 服务器上，以 `root` 身份运行以下单行安装命令。建议至少配备 2 vCPU、4 GB 内存和 40 GB 磁盘空间。
 
 ```bash
-bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex'
+bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp"'
 ```
 
 默认安装经过验证的 Soulstream 和 atom 的 `beta` 渠道版本。要使用最新的开发提交，请将 `install.sh` 的下载来源从 `beta` 改为 `main`，并传入 `--ref main --atom-ref main`。
 
-`--backends` 接受用逗号分隔的 `claude`、`codex`、`antigravity` 列表，默认值为 `claude,codex`。第一项是默认配置使用的后端。有关 `--ref`、`--atom-ref`、`--tailscale` 等选项，请参阅[安装指南](docs/guide/installation.zh-Hans.md)。
+`--backends` 接受用逗号分隔的 `claude`、`codex`、`antigravity` 列表，默认值为 `claude,codex,antigravity`。第一项是默认配置使用的后端。有关 `--ref`、`--atom-ref`、`--tailscale` 等选项，请参阅[安装指南](docs/guide/installation.zh-Hans.md)。
+
+Linux 安装程序默认下载 Antigravity CLI。在仪表板中输入同意短语并接受条款之前，Antigravity 保持关闭。
 
 在交互式终端中，安装程序会要求设置 Soulstream 和 atom 共用的管理员密码。按 Enter 可生成密码，并在安装结束时显示一次。非交互式安装请传入 `--admin-password-file <path>`。安装后可按[更改管理员密码](docs/guide/installation.zh-Hans.md#changing-the-administrator-password)中的步骤修改。
 
@@ -77,7 +79,7 @@ sudo cat /home/soulstream/soulstream/.admin-password
 之后要改管理员密码时，请在交互式 SSH 会话中以 `root` 身份运行以下命令。终端会要求输入新密码。
 
 ```bash
-bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex --set-admin-password'
+bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'
 ```
 
 这条命令也会把服务器更新到 `beta` 渠道最新的已验证版本，并立即将新密码用于仪表盘和 atom。没有终端时，用 `--admin-password-file <path>` 代替 `--set-admin-password`。详情见[更改管理员密码](docs/guide/installation.zh-Hans.md#changing-the-administrator-password)。

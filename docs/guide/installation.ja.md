@@ -25,10 +25,12 @@ Linuxの1行インストーラーによるインストール、更新、Tailscal
 新規Debian 13（`x86_64`）サーバーで、`root`としてインストーラーを実行してください。推奨構成は2 vCPU以上、RAM 4 GB以上、ディスク40 GB以上です。インストーラーはRAMが3.5 GiB以上あり、`/`に20 GB以上の空きがあることを確認します。
 
 ```bash
-bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex'
+bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp"'
 ```
 
-`--backends`には、`claude`、`codex`、`antigravity`から使うバックエンドをカンマ区切りで指定します（既定値は`claude,codex`）。既定の常駐セッションのエージェントは、既定のエージェントセットのPASエージェントであるソ・ソヨン(PAS)（`seosoyoung-pas`）です。`--ref`と`--atom-ref`を省略すると、Soulstreamとatomはいずれも検証済みの`origin/beta`ブランチからインストールされます。最新の開発コミットを使うには、`beta`の代わりに`main`から`install.sh`をダウンロードし、`--ref main --atom-ref main`を指定してください。Soulstreamには`--ref <ref>`、atomには`--atom-ref <ref>`を指定して、ブランチ、タグ、コミットを固定できます。
+`--backends`には、`claude`、`codex`、`antigravity`から使うバックエンドをカンマ区切りで指定します（既定値は`claude,codex,antigravity`）。既定の常駐セッションのエージェントは、既定のエージェントセットのPASエージェントであるソ・ソヨン(PAS)（`seosoyoung-pas`）です。`--ref`と`--atom-ref`を省略すると、Soulstreamとatomはいずれも検証済みの`origin/beta`ブランチからインストールされます。最新の開発コミットを使うには、`beta`の代わりに`main`から`install.sh`をダウンロードし、`--ref main --atom-ref main`を指定してください。Soulstreamには`--ref <ref>`、atomには`--atom-ref <ref>`を指定して、ブランチ、タグ、コミットを固定できます。
+
+Linux では既定でインストール時に Antigravity CLI をダウンロードします。ダッシュボードで同意フレーズを入力して利用規約に同意するまで、Antigravity は無効です。
 
 `--worker-port <port>`（1024～65534、既定値は`4205`）は、ワーカーのループバックポートを変更します。MCPポートはその次の番号（既定では`4206`）になります。WSLなど、同じコンピューター上の別のSoulstreamワーカーがすでに`4205`を使っている場合に指定してください。このオプションを省略して再実行すると、前回のポートを維持します。
 
@@ -84,7 +86,7 @@ Soulstreamを`http://127.0.0.1:5200`、atomを`http://127.0.0.1:4200`で開き�
 <a id="updating"></a>
 ### 更新
 
-同じ1行コマンドを再実行してください。`--ref`と`--atom-ref`を省略すると、両方のリポジトリが検証済みチャンネルの最新の`origin/beta`コミットに移ります。インストール時と同じ`--backends`の値を指定してください。省略時は`claude,codex`です。既存のインストールにatomがなければ、同じコマンドで追加します。
+同じ1行コマンドを再実行してください。`--ref`と`--atom-ref`を省略すると、両方のリポジトリが検証済みチャンネルの最新の`origin/beta`コミットに移ります。`--backends`を省略すると、保存済みのバックエンド設定を引き継ぎます。既存のインストールにatomがなければ、同じコマンドで追加します。
 
 インストーラーはサービス停止前に両リポジトリを確認します。未コミットの変更、Gitリポジトリでないディレクトリー、解決できないリビジョン、`origin`にないローカルコミット、atom対応前のSoulstreamリビジョン、更新先の祖先でない現在の`HEAD`（`beta`より進んでいる`main`からのインストールを含む）、または対象リビジョンの`install/install.sh`と実行中のインストーラーの不一致を検出すると、サービスを止めずに中断します。既存の環境では、パッケージ、Node.js、CLIを変更する前に、2つの祖先関係の確認とインストーラーの比較を行います。`main`からインストールしたサーバーは、`beta`が追いつくまで`main`のインストーラーと`--ref main --atom-ref main`を使ってください。この2種類の確認は、`--ref`と`--atom-ref`を省略した場合に限ります。Gitの追跡対象外のインストールファイル（設定ファイルと`.env`）は更新を妨げません。
 
@@ -95,16 +97,16 @@ Soulstreamを`http://127.0.0.1:5200`、atomを`http://127.0.0.1:4200`で開き�
 <a id="changing-the-administrator-password"></a>
 ### 管理者パスワードの変更
 
-対話型SSHセッションで、同じ1行インストールコマンドに`--set-admin-password`を付けて再実行してください。非対話で変更する場合は`--admin-password-file <path>`を指定してください。`--backends`は前回と同じ値を使い、Tailscaleモードの場合は`--tailscale`も指定します。
+対話型SSHセッションで、同じ1行インストールコマンドに`--set-admin-password`を付けて再実行してください。非対話で変更する場合は`--admin-password-file <path>`を指定してください。`--backends`を省略すると、保存済みの設定が維持されます。Tailscaleモードの場合は`--tailscale`も指定します。
 
 ```bash
-bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex --set-admin-password'
+bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'
 ```
 
 rootが所有する`0600`のファイルから、非対話で変更する手順です。
 
 ```bash
-bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex --admin-password-file /root/.soulstream-pass'
+bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --admin-password-file /root/.soulstream-pass'
 ```
 
 `--ref`と`--atom-ref`を指定しない場合、このコマンドはサーバーを`beta`チャンネルの最新の検証済みバージョンにも更新します。新しいパスワードはダッシュボードとatomにすぐ適用されます。インストーラーは停止前にパスワードを検証します。サービスを停止したら、まず`/home/soulstream/soulstream/.admin-password`に書き込み、`/home/soulstream/atom/.env`を更新して`soulstream-atom`を再起動し、atomのシードにアクセスできるか確認します。パスワードモードでは続けて`/home/soulstream/soulstream/.env.orch`を更新し、`soulstream-orch`を再起動してダッシュボードのログインを確認します。後の手順で失敗した場合はインストーラーを再実行してください。`.admin-password`から新しいパスワードを読み直し、残りのファイルを更新します。`.env`を1ファイルだけ手で編集すると、両サービスのパスワードが食い違うおそれがあります。
@@ -115,7 +117,7 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 許可されたTailscaleアカウントでパスワードなしでSoulstreamにアクセスするには、インストールコマンドに`--tailscale`を追加してください。tailnetでMagicDNSとHTTPSを有効にします。ログインURLが表示されたら10分以内に承認してください。接続済みのデバイスは承認を省略します。
 
 ```bash
-bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex --tailscale --tailscale-user owner@example.com'
+bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --tailscale --tailscale-user owner@example.com'
 ```
 
 `bash install/install.sh`のようにローカルファイルを使う場合は、`--ref`と`--atom-ref`も指定してください。省略時は、ローカルファイルと`origin/beta`の`install/install.sh`が異なるとインストーラーが中断します。

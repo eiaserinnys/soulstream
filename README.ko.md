@@ -44,12 +44,14 @@ flowchart LR
 새 Debian 13 (`x86_64`) 서버에서 `root`로 한 줄 설치 명령을 실행하세요. 2 vCPU, RAM 4 GB, 디스크 40 GB 이상을 권장합니다.
 
 ```bash
-bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex'
+bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp"'
 ```
 
 기본값은 검증된 Soulstream과 atom의 `beta` 채널입니다. 최신 개발 커밋을 설치하려면 `beta` 대신 `main`에서 `install.sh`를 내려받고 `--ref main --atom-ref main`을 넘기세요.
 
-`--backends`에는 `claude`, `codex`, `antigravity` 중 사용할 백엔드를 쉼표로 구분해 적습니다 (기본값은 `claude,codex`). 첫 번째 백엔드가 기본 프로필에 쓰입니다. `--ref`, `--atom-ref`, `--tailscale` 등은 [설치 안내](docs/guide/installation.ko.md)를 참고하세요.
+`--backends`에는 `claude`, `codex`, `antigravity` 중 사용할 백엔드를 쉼표로 구분해 적습니다 (기본값은 `claude,codex,antigravity`). 첫 번째 백엔드가 기본 프로필에 쓰입니다. `--ref`, `--atom-ref`, `--tailscale` 등은 [설치 안내](docs/guide/installation.ko.md)를 참고하세요.
+
+Linux 설치 시 기본적으로 Antigravity CLI를 내려받습니다. 대시보드에서 동의 문구를 입력해 약관에 동의할 때까지 Antigravity는 꺼져 있습니다.
 
 대화형 터미널에서는 Soulstream과 atom이 함께 쓰는 관리자 비밀번호를 묻습니다. Enter를 누르면 비밀번호를 만들고 설치 끝에 한 번 표시합니다. 비대화형으로 설치할 때는 `--admin-password-file <path>`를 넘기세요. 설치 뒤에는 [관리자 비밀번호 변경](docs/guide/installation.ko.md#changing-the-administrator-password) 절을 참고하세요.
 
@@ -77,7 +79,7 @@ sudo cat /home/soulstream/soulstream/.admin-password
 나중에 관리자 비밀번호를 바꾸려면 대화형 SSH 세션에서 `root`로 다음 명령을 실행하세요. 터미널에 새 비밀번호 입력창이 나옵니다.
 
 ```bash
-bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex --set-admin-password'
+bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'
 ```
 
 이 명령은 서버를 `beta` 채널의 최신 검증 버전으로 업데이트하고, 두 서비스에 새 비밀번호를 바로 적용합니다. 터미널 없이 바꾸려면 `--set-admin-password` 대신 `--admin-password-file <path>`를 넘기세요. 자세한 내용은 [관리자 비밀번호 변경](docs/guide/installation.ko.md#changing-the-administrator-password)을 참고하세요.

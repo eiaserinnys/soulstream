@@ -223,3 +223,68 @@ test('system token stays orch-only across new installs and upgrades', () => {
   assert.equal(check("on"),upgraded);
  } finally { rmSync(dir,{recursive:true,force:true}); }
 });
+
+test('CLI selection and rendered backends agree on re-run and download failure', () => {
+ const dir = mkdtempSync(join(tmpdir(), 'install-selection-'));
+ const home = join(dir, 'home'), root = join(home, 'soulstream');
+ try {
+  const fake = prepareRoot(dir, root);
+  const worker = join(root, '.env.soul-server-ts');
+  const run = (...args) => spawnSync('bash', ['-c', `
+    set -Eeuo pipefail
+    source "$1"
+    home=$2 root=$3
+    shift 3
+    parse_args "$@"
+    LOG="$home/install.log"
+    exec 5>&1
+    as_soul() {
+      echo "$*" >&5
+      case "$*" in
+        *curl*|*"command -v agy"*) return 1 ;;
+        *"command -v claude"*) [[ "$BACKENDS" != claude ]] ;;
+      esac
+    }
+    install_codex_global() { :; }
+    grep() {
+      [[ "$*" == *"/home/soulstream/.codex/config.toml"* ]] || command grep "$@"
+    }
+    # Run the installer sequence with only CLI selection, secrets and rendering active.
+    run_step() {
+      case "$2" in
+        install_clis) install_clis >> "$LOG" 2>&1 ;;
+        setup_secrets) setup_secrets "$root" "$home/atom" ;;
+        write_configuration) INSTALL_SOURCE="$PWD/install"; render_config "$home" "$root" ;;
+      esac
+    }
+    resolve_install_language() { echo en; }
+    write_install_state() { :; }
+    run_install "$home" "$root" "$home/atom"
+  `, 'bash', script, home, root, ...args], { encoding: 'utf8', env: fake.env() });
+  const fresh = run();
+  assert.equal(fresh.status, 0, fresh.stderr);
+  assert.match(fresh.stdout, /curl .*antigravity/);
+  assert.match(fresh.stderr, /Warning: installation continues/);
+  assert.match(fresh.stdout, /Antigravity CLI .*unavailable.*[Rr]e-run/);
+  assert.doesNotMatch(fresh.stdout, /~\/\.local\/bin\/agy|connect .*Antigravity/);
+  assert.match(fresh.stdout, /SSH alternative: Codex/);
+  assert.equal(env(worker).SOULSTREAM_BACKENDS, "claude,codex,antigravity");
+  writeFileSync(worker, 'SOULSTREAM_BACKENDS=claude,codex\n');
+  const rerun = run();
+  assert.equal(rerun.status, 0, rerun.stderr);
+  assert.doesNotMatch(rerun.stdout, /agy/);
+  assert.equal(env(worker).SOULSTREAM_BACKENDS, 'claude,codex');
+  const agy = run('--backends', 'antigravity');
+  assert.equal(agy.status, 1, agy.stderr);
+  assert.match(agy.stdout, /curl .*antigravity/);
+  assert.doesNotMatch(agy.stdout, /Installed .*backends:/);
+  assert.match(agy.stderr, /Antigravity.*only selected backend.*[Rr]e-run/);
+  assert.doesNotMatch(agy.stderr, /installation continues/);
+  assert.equal(env(worker).SOULSTREAM_BACKENDS, "claude,codex");
+  const claude = run('--backends', 'claude');
+  assert.match(claude.stdout, /curl .*claude/);
+  assert.equal(claude.status, 1);
+  writeFileSync(worker, 'SOULSTREAM_BACKENDS=unknown\n');
+  assert.equal(run().status, 2);
+ } finally { rmSync(dir, {recursive:true, force:true}); }
+});

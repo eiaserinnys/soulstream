@@ -86,7 +86,7 @@ cleanup_temp_files() {
 
 usage() {
   printf 'Usage: install.sh [--backends claude,codex,antigravity] [--lang language] [--ref git-ref] [--atom-ref git-ref] [--worker-port port] [--public-url url] [--atom-public-url url] [--admin-password-file path | --set-admin-password] [--tailscale [--tailscale-auth-key-file path] [--tailscale-user login]] [--help]\n'
-  printf '  --backends  comma-separated list of claude, codex, antigravity (default: claude,codex)\n'
+  printf '  --backends  comma-separated list of claude, codex, antigravity (new install: claude,codex,antigravity; re-run: keep saved list)\n'
   printf '  --lang  installation language: ko|en|ja|zh-Hans when available (default: saved language or LC_ALL, LC_MESSAGES, then LANG, with English then Korean as fallbacks)\n'
   printf '  --worker-port  loopback port of the worker, 1024-65534; its MCP port is the next one (default: 4205, or the port of the previous install)\n'
   printf '  --public-url  address the browser opens the dashboard at, such as http://127.0.0.1:15200 (password mode; default: the current address, or http://127.0.0.1:5200)\n'
@@ -173,7 +173,8 @@ resolve_worker_port() {
 
 parse_args() {
   disable_xtrace
-  BACKENDS=claude,codex
+  BACKENDS=claude,codex,antigravity
+  BACKENDS_SET=false
   REQUESTED_LANG=
   REF=
   REF_SET=false
@@ -205,7 +206,7 @@ parse_args() {
           --worker-port) valid_worker_port "$2" || arg_error "invalid --worker-port value \"$2\": use an integer from 1024 to 65534"; WORKER_PORT=$2; WORKER_PORT_SET=true ;;
           --public-url) valid_origin "$2" || arg_error "invalid --public-url value \"$2\": use http:// or https:// followed by a host and an optional port, without a path"; PUBLIC_URL=$2 ;;
           --atom-public-url) valid_origin "$2" || arg_error "invalid --atom-public-url value \"$2\": use http:// or https:// followed by a host and an optional port, without a path"; ATOM_PUBLIC_URL_OPT=$2 ;;
-          --backends) BACKENDS=$2 ;;
+          --backends) BACKENDS=$2; BACKENDS_SET=true ;;
           --lang) REQUESTED_LANG=$2 ;;
           --admin-password-file) ADMIN_PASSWORD_FILE=$2 ;;
           --tailscale-auth-key) TAILSCALE_AUTH_KEY=$2 ;;
@@ -230,6 +231,19 @@ parse_args() {
     # The installer changes to / before Tailscale starts, so keep the path absolute.
     [[ "$TAILSCALE_AUTH_KEY_FILE" == /* ]] || TAILSCALE_AUTH_KEY_FILE=$PWD/$TAILSCALE_AUTH_KEY_FILE
   fi
+  normalize_backends
+}
+
+resolve_backends() {
+  local existing
+  [[ "$BACKENDS_SET" == true ]] && return 0
+  existing=$(read_env_value "$1/.env.soul-server-ts" SOULSTREAM_BACKENDS) || return 1
+  [[ -n "$existing" ]] || return 0
+  BACKENDS=$existing
+  normalize_backends
+}
+
+normalize_backends() {
   local item normalized= remaining=$BACKENDS
   while :; do
     item=${remaining%%,*}
@@ -985,6 +999,7 @@ install_codex_global() {
   fi
 }
 install_clis() {
+  AGY_UNAVAILABLE=false
   if has_backend claude; then
     if ! as_soul bash -c 'command -v claude >/dev/null'; then as_soul bash -o pipefail -c 'curl -fsSL https://claude.ai/install.sh | bash'; fi
     as_soul claude --version
@@ -999,8 +1014,16 @@ install_clis() {
     fi
   fi
   if has_backend antigravity; then
-    if ! as_soul bash -c 'command -v agy >/dev/null'; then as_soul bash -o pipefail -c 'curl -fsSL https://antigravity.google/cli/install.sh | bash'; fi
-    as_soul agy --version
+    if ! { as_soul bash -c 'command -v agy >/dev/null' ||
+           as_soul bash -o pipefail -c 'curl -fsSL https://antigravity.google/cli/install.sh | bash'; } ||
+       ! as_soul agy --version; then
+      if [[ "$BACKENDS" == antigravity ]]; then
+        printf "Antigravity CLI is unavailable and Antigravity is the only selected backend. Re-run the installer to retry.\n" >&"${CLI_WARNING_FD:-2}"
+        return 1
+      fi
+      AGY_UNAVAILABLE=true
+      printf "Warning: installation continues, but Antigravity is unavailable. Re-run the installer to retry.\n" >&"${CLI_WARNING_FD:-2}"
+    fi
   fi
 }
 # The branch a repository follows when its ref is not given.
@@ -1740,13 +1763,18 @@ finish_message() {
       if [[ -n "$line" ]]; then printf '  %s\n' "$line"; fi
     done <<< "$MANAGED_CONFIG_WARNINGS"
   fi
-  if has_backend antigravity; then
+  if [[ "${AGY_UNAVAILABLE:-false}" == true ]]; then
+    printf 'Antigravity CLI (agy) is unavailable. Re-run the installer to retry installation.\n'
+    if has_backend claude; then printf 'Login: connect Claude in the dashboard under %s.\n' "$coding_agents_path"; fi
+    if has_backend codex; then printf 'Login: connect Codex in the dashboard under %s.\n' "$coding_agents_path"; fi
+  elif ! has_backend antigravity; then
+    printf 'Login: connect Claude and Codex in the dashboard under %s.\n' "$coding_agents_path"
+  fi
+  if has_backend antigravity && [[ "${AGY_UNAVAILABLE:-false}" != true ]]; then
     printf 'Login: connect Claude, Codex, and Antigravity in the dashboard under %s.\n' "$coding_agents_path"
     printf "Antigravity stays off until you turn it on under %s and accept Google's terms.\n" "$coding_agents_path"
     printf 'SSH alternative: Codex with "sudo -Hu soulstream /usr/local/bin/codex login --device-auth" (enable device code login in ChatGPT security settings), Antigravity by running ~/.local/bin/agy as the soulstream user.\n'
-  else
-    printf 'Login: connect Claude and Codex in the dashboard under %s.\n' "$coding_agents_path"
-    if has_backend codex; then printf 'SSH alternative: Codex with "sudo -Hu soulstream /usr/local/bin/codex login --device-auth" (enable device code login in ChatGPT security settings).\n'; fi
+  elif has_backend codex; then printf 'SSH alternative: Codex with "sudo -Hu soulstream /usr/local/bin/codex login --device-auth" (enable device code login in ChatGPT security settings).\n'
   fi
   printf 'After login, presets update within five minutes. To refresh now as root:\n'
   printf '%s\n' "awk -F= '/^AUTH_BEARER_TOKEN=/{print \"Authorization: Bearer \" substr(\$0,index(\$0,\"=\")+1)}' $root/.env.orch | curl -fsS -X POST -H @- http://127.0.0.1:5200/api/usage/refresh"
@@ -1798,6 +1826,7 @@ run_install() {
   disable_xtrace
   local home=$1 root=$2 atom_root=$3
   INSTALL_ROOT=$root
+  resolve_backends "$root" || return 1
   # An existing server is checked against the default channel before anything on it changes, not only before the services stop.
   if [[ -d "$root/.git" && -d "$atom_root/.git" ]]; then
     STEP='Checking repositories'
@@ -1807,7 +1836,8 @@ run_install() {
   if [[ "$TAILSCALE" == true ]]; then STEP='Setting up Tailscale'; printf '%s\n' "$STEP"; setup_tailscale; fi
   run_step 'Setting up account' setup_account
   run_step 'Installing Node.js' install_node
-  run_step 'Installing selected CLIs' install_clis
+  # Preserve stderr for warnings while run_step logs command output.
+  CLI_WARNING_FD=4 run_step 'Installing selected CLIs' install_clis 4>&2
   run_step 'Checking repositories' check_repositories "$root" "$atom_root"
   STEP='Choosing installation language'
   INSTALL_LANG=$(resolve_install_language "$root")
