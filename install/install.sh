@@ -1017,6 +1017,10 @@ install_clis() {
     if ! { as_soul bash -c 'command -v agy >/dev/null' ||
            as_soul bash -o pipefail -c 'curl -fsSL https://antigravity.google/cli/install.sh | bash'; } ||
        ! as_soul agy --version; then
+      if [[ "$BACKENDS" == antigravity ]]; then
+        printf "Antigravity CLI is unavailable and Antigravity is the only selected backend. Re-run the installer to retry.\n" >&"${CLI_WARNING_FD:-2}"
+        return 1
+      fi
       AGY_UNAVAILABLE=true
       printf "Warning: installation continues, but Antigravity is unavailable. Re-run the installer to retry.\n" >&"${CLI_WARNING_FD:-2}"
     fi

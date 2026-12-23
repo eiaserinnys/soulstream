@@ -275,11 +275,12 @@ test('CLI selection and rendered backends agree on re-run and download failure',
   assert.doesNotMatch(rerun.stdout, /agy/);
   assert.equal(env(worker).SOULSTREAM_BACKENDS, 'claude,codex');
   const agy = run('--backends', 'antigravity');
-  assert.equal(agy.status, 0, agy.stderr);
-  assert.match(agy.stdout, /Installed .*backends: antigravity/);
+  assert.equal(agy.status, 1, agy.stderr);
   assert.match(agy.stdout, /curl .*antigravity/);
-  assert.match(agy.stderr, /warning.*continu.*Antigravity.*unavailable.*re-run/i);
-  assert.equal(env(worker).SOULSTREAM_BACKENDS, 'antigravity');
+  assert.doesNotMatch(agy.stdout, /Installed .*backends:/);
+  assert.match(agy.stderr, /Antigravity.*only selected backend.*[Rr]e-run/);
+  assert.doesNotMatch(agy.stderr, /installation continues/);
+  assert.equal(env(worker).SOULSTREAM_BACKENDS, "claude,codex");
   const claude = run('--backends', 'claude');
   assert.match(claude.stdout, /curl .*claude/);
   assert.equal(claude.status, 1);
