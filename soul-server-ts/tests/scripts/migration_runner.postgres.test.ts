@@ -1,3 +1,4 @@
+import { checkAtomConstraints, expectEmptyAtomTables } from "./atom_schema_checks.js";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -461,6 +462,7 @@ describe.sequential("versioned migration runner", () => {
       expect(eventTypeIndex!.definition).toContain("INCLUDE (session_id, id, created_at)");
 
       await sql`ALTER TABLE session_deliveries DROP COLUMN closed_at, DROP COLUMN close_outcome`;
+      await sql`DROP TABLE atom_import_handovers, atom_profile_keys, atom_branch_mappings, atom_connection`;
       await seedLegacyV1Ledger(sql);
       const ledgerRows = async () => [...await sql<MigrationLedgerRow[]>`
         SELECT ordinal, migration_id, checksum, release_id, applied_at::text AS applied_at, applied_kind
@@ -521,6 +523,12 @@ describe.sequential("versioned migration runner", () => {
         pending_additive_only: false,
       });
       expect(phase("apply")).toMatchObject({ status: "applied" });
+      await expectEmptyAtomTables(sql);
+      const ledger = await sql`SELECT * FROM schema_migrations ORDER BY ordinal`;
+      expect(phase("apply")).toMatchObject({ status: "applied" });
+      expect(await sql`SELECT * FROM schema_migrations ORDER BY ordinal`).toEqual(ledger);
+      await expectEmptyAtomTables(sql);
+      await checkAtomConstraints(sql);
       expect(phase("verify")).toMatchObject({ status: "verified" });
 
       const [baseline, ...later] = migrationManifest.migrations;

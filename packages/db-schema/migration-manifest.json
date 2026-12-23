@@ -152,6 +152,10 @@
     {
       "id": "038_backend_permissions.sql",
       "sha256": "4c220535996ea66969e1fb22d21a3a1c0ef4cfb440d90dc49cfd031168627bc7"
+    },
+    {
+      "id": "039_atom_connection.sql",
+      "sha256": "bc14b29687669ce3c3269fdca38e4af0589e36c6b1f265675ea28893cdf1f92f"
     }
   ]
 }
