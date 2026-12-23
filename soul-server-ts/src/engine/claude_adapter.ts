@@ -552,11 +552,11 @@ export class ClaudeEngineAdapter
             const next = await claimNextAccountAttempt({
               signal,
               resumeSessionId: request.sessionId,
-              rateLimitType: request.info.rateLimitType,
             });
             if (next.kind === "switch") return next;
             if (next.kind === "cancelled") return { kind: "cancelled" };
-            return { kind: "exhausted", resetsAt: next.earliestAvailableAt };
+            if (next.pool.reason) throw new ClaudePoolError(next.pool, request.info.rateLimitType);
+            return { kind: "exhausted", resetsAt: next.pool.earliest_available_at };
           };
           if (account.source === "central") {
             // 중앙 계정만 턴 도중 인증 실패를 다음 후보로 넘긴다. 로컬 계정은
@@ -590,10 +590,9 @@ export class ClaudeEngineAdapter
         const claimNextAccountAttempt = async (params: {
           signal: AbortSignal;
           resumeSessionId: string | undefined;
-          rateLimitType?: string | undefined;
         }): Promise<
           | { kind: "cancelled" }
-          | { kind: "exhausted"; earliestAvailableAt: string | null }
+          | { kind: "exhausted"; pool: ClaudeAccountSelectionExhausted }
           | { kind: "switch"; options: ClaudeRunOptions }
         > => {
           const { signal } = params;
@@ -615,12 +614,14 @@ export class ClaudeEngineAdapter
             return { kind: "cancelled" };
           }
           if (isAccountPoolExhausted(nextAccount)) {
-            if (nextAccount.reason) throw new ClaudePoolError(nextAccount, params.rateLimitType);
-            return { kind: "exhausted", earliestAvailableAt: nextAccount.earliest_available_at };
+            return { kind: "exhausted", pool: nextAccount };
           }
           if (attemptedAccountIds.size >= maxAccountAttempts) {
             await releaseAccount(nextAccount.account_id);
-            return { kind: "exhausted", earliestAvailableAt: null };
+            return {
+              kind: "exhausted",
+              pool: { pool_exhausted: true, available_count: 0, earliest_available_at: null },
+            };
           }
 
           selectedAccount = nextAccount;
