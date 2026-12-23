@@ -61,7 +61,11 @@ import {
   SessionIsolationUnavailableError,
   isolationPreparationFailureDetail,
 } from "../runner/session_filesystem_errors.js";
-import type { ExecutionSecurityDecision } from "../security/session_isolation_contract.js";
+import {
+  executionPolicyDigest,
+  isEffectivePermissionIsolation,
+  type ExecutionSecurityDecision,
+} from "../security/session_isolation_contract.js";
 import {
   desiredRunnerIsolation,
   fullRunnerIsolation,
@@ -346,6 +350,7 @@ interface PersistentDecisionRuntime {
 
 export interface TaskExecutorOptions {
   turnAccess?: (sessionId: string) => Promise<import("../security/host_access.js").HostDecision>;
+  reportIsolationRefusal?: (sessionId: string) => void;
   engineFactory: EngineFactory;
   db: SessionDB;
   persistence: EventPersistence;
@@ -452,7 +457,10 @@ export class TaskExecutor {
         ? { transientEventLogAggregator: options.transientEventLogAggregator }
         : {}),
     });
-    this.engineFailureRecovery = new TaskEngineFailureRecovery({ logger });
+    this.engineFailureRecovery = new TaskEngineFailureRecovery({
+      logger,
+      reportIsolationRefusal: options.reportIsolationRefusal,
+    });
     this.initialMessagePublisher = new TaskInitialMessagePublisher({
       broadcaster,
       logger,
@@ -996,13 +1004,30 @@ export class TaskExecutor {
     retainedRunner: TaskRunnerRuntime | undefined,
   ): Promise<TaskRunnerRuntime> {
     const previousTools = task.explicitTools;
-    if (this.options.turnAccess) {
-      const decision = await this.options.turnAccess(task.agentSessionId);
-      const tools = explicitTools(decision, backend, agent, task);
+    const decision = await this.options.turnAccess?.(task.agentSessionId);
+    const requiresIsolation = task.requiredExecutionTier === "restricted" || decision?.requiredTier === "restricted";
+    if (requiresIsolation) {
+      if (process.platform !== "linux") {
+        throw new SessionIsolationUnavailableError("Non-Admin sessions require a Linux sandbox");
+      }
+      if (!this.options.sessionIsolation) {
+        throw new SessionIsolationUnavailableError("Non-Admin sessions require SESSION_ISOLATION_MODE=enforce");
+      }
+      if (backend !== "claude" || (task.sessionType ?? "claude") !== "claude") {
+        throw new SessionIsolationUnavailableError("Non-Admin sessions require the Claude sandbox runner");
+      }
+    }
+    if (decision || requiresIsolation) {
+      const tools = explicitTools(
+        requiresIsolation
+          ? { nonAdminOwner: true, profileAllowListed: false, requiredTier: "restricted" }
+          : decision!,
+        backend, agent, task,
+      );
       if (tools) task.explicitTools = tools;
       else delete task.explicitTools;
     }
-    const desiredIsolation = await this.resolveRunnerIsolation(task);
+    const desiredIsolation = await this.resolveRunnerIsolation(task, requiresIsolation);
     let reusableRunner = retainedRunner;
     if (reusableRunner && (
       JSON.stringify(previousTools) !== JSON.stringify(task.explicitTools) ||
@@ -1044,7 +1069,7 @@ export class TaskExecutor {
    * 이번 턴의 격리 판정과 러너 재사용 기준. off(포트 미주입)와 LLM 세션은
    * 판정 호출 0회다. enforce + CLI 세션이면 정확히 한 번 부른다.
    */
-  private async resolveRunnerIsolation(task: Task): Promise<RunnerIsolationIdentity> {
+  private async resolveRunnerIsolation(task: Task, requiresIsolation: boolean): Promise<RunnerIsolationIdentity> {
     const gate = this.options.sessionIsolation;
     if (!gate) return fullRunnerIsolation();
     if ((task.sessionType ?? "claude") !== "claude") {
@@ -1060,6 +1085,15 @@ export class TaskExecutor {
     } catch (error) {
       throw isolateGateFailure(error);
     }
+    if (requiresIsolation) {
+      decision = {
+        sessionId: task.agentSessionId,
+        tier: "restricted",
+        policyVersion: 1,
+        reason: "effective-permission",
+        presetId: task.modelPreset ?? null,
+      };
+    }
     task.executionSecurity = decision ?? undefined;
     if (decision?.tier !== "restricted") return fullRunnerIsolation();
     try {
@@ -1067,7 +1101,11 @@ export class TaskExecutor {
         task.agentSessionId,
         task.worktreeId,
       );
-      return desiredRunnerIsolation(decision, gate.policyDigest(), attachedWorktreeIds);
+      return desiredRunnerIsolation(
+        decision,
+        executionPolicyDigest(gate.policyDigest(), decision),
+        attachedWorktreeIds,
+      );
     } catch (error) {
       throw isolateGateFailure(error);
     }
@@ -1163,6 +1201,9 @@ export class TaskExecutor {
     },
   ): Promise<void> {
     const preparationFailure = executionPreparationFailure(error);
+    if (isolationPreparationFailureDetail(error) !== undefined) {
+      this.options.reportIsolationRefusal?.(task.agentSessionId);
+    }
     try {
       if (restsOnPriorTerminal) {
         await activation?.reject(error);
@@ -2123,6 +2164,11 @@ export class TaskExecutor {
       }
       if (!firstTurn && this.options.turnAccess) {
         const decision = await this.options.turnAccess(task.agentSessionId);
+        if (decision.requiredTier === "restricted" &&
+            (runner.engine.backendId !== "claude" ||
+              !isEffectivePermissionIsolation(runner.isolation))) {
+          throw new SessionIsolationUnavailableError("The session now requires the Claude sandbox runner");
+        }
         const next = explicitTools(decision, runner.engine.backendId, agent, task);
         if (JSON.stringify(next) !== JSON.stringify(task.explicitTools)) {
           throw new Error(hostMessages(task.replyLanguage).hostChanged);

@@ -32,6 +32,7 @@ export interface UpstreamConfig {
   userPortraitPath: string;
   isProduction: boolean;
   runnerProcessEnabled?: boolean;
+  nonAdminSandboxEnabled?: boolean;
   worktreeMcpEnabled?: boolean;
   claudeAccountPoolEnabled?: boolean;
   runnerStateDir?: string;

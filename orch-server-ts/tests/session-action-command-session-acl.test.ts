@@ -247,8 +247,8 @@ describe("session folder ACL on session action, background, and respond routes",
     try {
       const decide = options.agentProfileRoutes!.turnAccess!;
       await expect(decide("admin", "node-1")).resolves.toEqual({ nonAdminOwner: false, profileAllowListed: false, adminOwnerEmail: "admin@example.com" });
-      await expect(decide("member", "node-1")).resolves.toEqual({ nonAdminOwner: true, profileAllowListed: true });
-      await expect(decide("ownerless", "node-1")).resolves.toEqual({ nonAdminOwner: true, profileAllowListed: false });
+      await expect(decide("member", "node-1")).resolves.toEqual({ nonAdminOwner: true, profileAllowListed: true, requiredTier: "restricted" });
+      await expect(decide("ownerless", "node-1")).resolves.toEqual({ nonAdminOwner: true, profileAllowListed: false, requiredTier: "restricted" });
       await expect(decide("admin", "other-node")).rejects.toThrow("Session unavailable for turn access");
     } finally {
       await app.close();

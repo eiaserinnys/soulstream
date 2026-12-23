@@ -1,5 +1,6 @@
 import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
+import { explicitTools } from "../../src/security/host_access.js";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { SessionDB } from "../../src/db/session_db.js";
@@ -246,6 +247,52 @@ function makeQueuedNextTurn() {
 
 describe("TaskExecutor turn isolation gate", () => {
   it.each([
+    { policyDigest: "digest-1:non-admin", accepted: true },
+    { policyDigest: "digest-1", accepted: false },
+  ])(
+    "checks the recovered runner isolation before consuming the next turn (%s)",
+    async ({ policyDigest, accepted }) => {
+      const turns: EngineExecuteParams[] = [];
+      const recovered = makeAdoptableRunner(makeEngine(turns), {
+        tier: "restricted",
+        policyDigest,
+        attachedWorktreeIds: [],
+      });
+      const task = makeTask({ interventionQueue: [makeQueuedNextTurn()] });
+      const decision = {
+        nonAdminOwner: true,
+        profileAllowListed: false,
+        requiredTier: "restricted",
+      } as const;
+      task.explicitTools = explicitTools(decision, "claude", claudeAgent, task);
+      const runnerProcessFactory = Object.assign(
+        vi.fn(() => { throw new Error("adoption must reuse the runner"); }),
+        { recover: vi.fn(() => recovered.runner), isolationSupported: true },
+      );
+      const executor = makeTaskExecutor({
+        ...makeMocks(),
+        engineFactory: () => makeEngine([]),
+        runnerProcessFactory,
+        turnAccess: vi.fn().mockResolvedValue(decision),
+      });
+
+      const completion = executor.recoverRegisteredRunner(
+        task, makeRestrictedRegistration(), "execute-old", "adopt",
+      );
+      if (accepted) {
+        await expect(completion).resolves.toBeUndefined();
+      } else {
+        await expect(completion).rejects.toMatchObject({ code: "SESSION_ISOLATION_UNAVAILABLE" });
+      }
+
+      expect(task.executionSecurity).toBeUndefined();
+      expect(turns.map(turn => turn.prompt)).toEqual(
+        accepted ? ["queued next turn"] : [],
+      );
+    },
+  );
+
+  it.each([
     { name: "no gate (mode off)", decision: undefined },
     {
       name: "the turn now decides full",
@@ -441,6 +488,110 @@ describe("TaskExecutor turn isolation gate", () => {
     expect(task.executionSecurity).toBeUndefined();
     expect(turns).toHaveLength(1);
   });
+
+  it("requires isolation for an allow-listed session even with a trusted preset", async () => {
+    const turns: EngineExecuteParams[] = [];
+    const gate = makeGate({
+      sessionId: "sess-1",
+      tier: "full",
+      policyVersion: 1,
+      reason: "trusted",
+      presetId: "claude-sigma",
+    });
+    const executor = makeTaskExecutor({
+      ...makeMocks(),
+      engineFactory: () => makeEngine(turns),
+      sessionIsolation: gate,
+      turnAccess: async () => ({
+        nonAdminOwner: true,
+        profileAllowListed: true,
+      }),
+    });
+    const task = makeTask({
+      modelPreset: "claude-sigma",
+      modelPresetBackend: "claude",
+      requiredExecutionTier: "restricted",
+    });
+
+    await runExecution(executor, task, claudeAgent);
+
+    expect(task.executionSecurity).toMatchObject({
+      tier: "restricted",
+      reason: "effective-permission",
+    });
+    expect(turns).toHaveLength(0);
+    expect(task.error).toContain("SESSION_ISOLATION_UNAVAILABLE");
+  });
+
+  it("refuses a sandbox-required session on Windows", async () => {
+    const turns: EngineExecuteParams[] = [];
+    const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    Object.defineProperty(process, "platform", { ...originalPlatform, value: "win32" });
+    try {
+      const executor = makeExecutor(makeEngine(turns), makeGate(null));
+      const task = makeTask({ requiredExecutionTier: "restricted" });
+      await runExecution(executor, task, claudeAgent);
+      expect(turns).toHaveLength(0);
+      expect(task.error).toContain("require a Linux sandbox");
+    } finally {
+      Object.defineProperty(process, "platform", originalPlatform);
+    }
+  });
+
+  it("refuses a sandbox-required LLM session", async () => {
+    const turns: EngineExecuteParams[] = [];
+    const executor = makeExecutor(makeEngine(turns), makeGate(null));
+    const task = makeTask({ requiredExecutionTier: "restricted", sessionType: "llm" });
+    await runExecution(executor, task, claudeAgent);
+    expect(turns).toHaveLength(0);
+    expect(task.error).toContain("Claude sandbox runner");
+  });
+
+  it("refuses a non-Admin session before launch when isolation is off", async () => {
+    const turns: EngineExecuteParams[] = [];
+    const reportIsolationRefusal = vi.fn();
+    const executor = makeTaskExecutor({
+      ...makeMocks(),
+      engineFactory: () => makeEngine(turns),
+      reportIsolationRefusal,
+      turnAccess: async () => ({
+        nonAdminOwner: true,
+        profileAllowListed: true,
+        requiredTier: "restricted",
+      }),
+    });
+    const task = makeTask();
+
+    await runExecution(executor, task, claudeAgent);
+
+    expect(turns).toHaveLength(0);
+    expect(task.error).toContain("SESSION_ISOLATION_MODE=enforce");
+    expect(reportIsolationRefusal).toHaveBeenCalledWith(task.agentSessionId);
+  });
+
+  it.each(["codex", "antigravity"] as const)(
+    "refuses a non-Admin session on the %s backend",
+    async backend => {
+      const turns: EngineExecuteParams[] = [];
+      const executor = makeTaskExecutor({
+        ...makeMocks(),
+        engineFactory: () => makeEngine(turns),
+        sessionIsolation: makeGate(null),
+        turnAccess: async () => ({
+          nonAdminOwner: true,
+          profileAllowListed: true,
+          requiredTier: "restricted",
+        }),
+      });
+      const task = makeTask({ modelPresetBackend: backend });
+      const profile: AgentProfile = { ...claudeAgent, backend };
+
+      await runExecution(executor, task, profile);
+
+      expect(turns).toHaveLength(0);
+      expect(task.error).toContain("Claude sandbox runner");
+    },
+  );
 
   it("fails the turn with the isolation code instead of falling back to full", async () => {
     const turns: EngineExecuteParams[] = [];

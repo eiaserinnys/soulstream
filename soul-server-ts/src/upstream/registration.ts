@@ -21,6 +21,7 @@ export interface RegistrationParams {
   agentRegistry: AgentRegistry;
   modelCatalog?: Pick<ModelCatalog, "advertise"> & Partial<Pick<ModelCatalog, "presetSecrets">>;
   runnerProcessEnabled?: boolean;
+  nonAdminSandboxEnabled?: boolean;
   worktreeMcpEnabled?: boolean;
   claudeAccountPoolEnabled?: boolean;
   controlChannelEnabled?: boolean;
@@ -76,6 +77,9 @@ export function buildRegistrationMsg(params: RegistrationParams): NodeRegister {
       app_heartbeat_v1: true,
       attachment_import_v1: true,
       runner_inventory_v1: true,
+      ...(params.nonAdminSandboxEnabled === undefined
+        ? {}
+        : { non_admin_sandbox_v1: params.nonAdminSandboxEnabled && supportedBackends.includes("claude") }),
       ...(params.claudeAccountPoolEnabled ? { claude_account_pool_v1: true } : {}),
       ...(supportsAgentLogin(supportedBackends) ? { agent_login_v1: true } : {}),
       node_git_setup_v1: true,

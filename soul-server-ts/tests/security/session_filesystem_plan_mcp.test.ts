@@ -1,9 +1,11 @@
-import { mkdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
 import { restrictedChildEnv } from "../../src/engine/isolated_session_launch.js";
+import { buildBwrapFlags } from "../../src/engine/session_isolation.js";
 import { buildRestrictedRunnerChildEnv, isolationChildConfigFromPlan } from "../../src/runner/runner_process_isolation.js";
 import { HEAVY_WORK_LOCK_PATHS } from "../../src/runner/session_filesystem_locks.js";
 import { prepareIsolationPlan } from "../../src/runner/session_filesystem_plan.js";
@@ -16,7 +18,7 @@ describe("isolated session internal MCP environment", () => {
     const root = await makeTempDir("mcp-env-");
     const workspace = join(root, "workspace");
     const home = join(root, "home");
-    const sessionDirectory = join(root, "session");
+    const sessionDirectory = join(root, "runner-state", "session");
     const codex = join(home, "credentials");
     for (const dir of [workspace, home, sessionDirectory, codex]) {
       mkdirSync(dir, { recursive: true });
@@ -30,7 +32,12 @@ describe("isolated session internal MCP environment", () => {
       root,
       nodeId: "node-a",
       lockFilePaths,
-      systemFacts: { "/etc/resolv.conf": { kind: "file" }, "/proc/locks": { kind: "file" } },
+      systemFacts: {
+        "/etc/resolv.conf": existsSync("/etc/resolv.conf")
+          ? { kind: "symlink", realPath: realpathSync("/etc/resolv.conf") }
+          : { kind: "file" },
+        "/proc/locks": { kind: "file" },
+      },
     });
     const input: IsolationPreparationInput = {
       decision: { sessionId: "s1", tier: "restricted", policyVersion: 1, reason: "untrusted-preset", presetId: "codex" },
@@ -78,6 +85,50 @@ describe("isolated session internal MCP environment", () => {
       expect(Object.values(env)).not.toContain(serviceToken);
     } finally {
       vi.unstubAllEnvs();
+    }
+
+    const freshWorkspace = join(root, "fresh-workspace");
+    mkdirSync(freshWorkspace);
+    const siblingWorkspace = join(freshWorkspace, "other-session");
+    mkdirSync(siblingWorkspace);
+    const siblingFile = touch(root, join(siblingWorkspace, "private.txt"), "fixture");
+    const homeFile = touch(root, join(home, "private.txt"), "fixture");
+    const serviceEnv = touch(root, join(freshWorkspace, ".env"), "DATABASE_URL=fixture");
+    expect(existsSync(join(freshWorkspace, ".local"))).toBe(false);
+    const restricted = await prepareIsolationPlan({
+      ...input,
+      decision: { ...input.decision, reason: "effective-permission" },
+      workspaceDir: freshWorkspace,
+      hostWorkspaceRoot: freshWorkspace,
+      scratchWorkspaceDir: freshWorkspace,
+      agentWorkspaceDirs: [freshWorkspace, siblingWorkspace],
+    }, ports);
+    expect(restricted.spec.masks).toEqual(expect.arrayContaining([
+      { path: home, kind: "directory" },
+      { path: join(freshWorkspace, ".local"), kind: "directory" },
+      { path: siblingWorkspace, kind: "directory" },
+      { path: serviceEnv, kind: "file" },
+    ]));
+    expect(restricted.spec.bindings).toEqual(expect.arrayContaining([
+      {
+        source: join(freshWorkspace, ".local/tmp/s1"),
+        destination: join(freshWorkspace, ".local/tmp/s1"),
+        writable: true,
+      },
+      {
+        source: join(freshWorkspace, ".local/artifacts/s1"),
+        destination: join(freshWorkspace, ".local/artifacts/s1"),
+        writable: true,
+      },
+    ]));
+    expect(buildBwrapFlags(restricted.spec).join(" ")).not.toContain("--ro-bind / /");
+    if (process.platform === "linux" && existsSync("/usr/bin/bwrap")) {
+      const result = spawnSync("/usr/bin/bwrap", [
+        ...buildBwrapFlags(restricted.spec), "--", "/bin/sh", "-c",
+        'test ! -e "$1" && test ! -e "$2" && test ! -s "$3"',
+        "check-private-fixtures", siblingFile, homeFile, serviceEnv,
+      ], { encoding: "utf8" });
+      expect(result.status, result.stderr).toBe(0);
     }
   });
 });

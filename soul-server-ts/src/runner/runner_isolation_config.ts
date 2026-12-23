@@ -25,6 +25,7 @@ const IsolationMaskSchema = z.object({
 export const SessionIsolationSpecSchema = z.object({
   version: z.literal(1),
   enabled: z.boolean(),
+  systemFilesOnly: z.boolean().optional(),
   sessionId: z.string().min(1),
   backend: z.enum(["claude", "codex", "antigravity"]),
   workspaceDir: z.string().min(1),

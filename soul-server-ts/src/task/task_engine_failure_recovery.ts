@@ -1,10 +1,12 @@
 import type { Logger } from "pino";
 
+import { isolationPreparationFailureDetail } from "../runner/session_filesystem_errors.js";
 import type { InterventionMessage, Task } from "./task_models.js";
 import { recordTerminationHint } from "./task_termination.js";
 
 export interface TaskEngineFailureRecoveryDeps {
   logger: Logger;
+  reportIsolationRefusal?: (sessionId: string) => void;
 }
 
 export type ExecuteFailureDisposition =
@@ -28,6 +30,9 @@ export class TaskEngineFailureRecovery {
     activeInterventions: readonly InterventionMessage[] = [],
   ): Promise<ExecuteFailureDisposition> {
     const message = this.errorMessage(err);
+    if (isolationPreparationFailureDetail(err) !== undefined) {
+      this.deps.reportIsolationRefusal?.(task.agentSessionId);
+    }
     const successorOwner = task.runnerIsOfflineReplay
       ? undefined
       : distinctAcceptedSuccessorOwner(task, activeInterventions);

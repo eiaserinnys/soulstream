@@ -266,6 +266,26 @@ async function expectErrorCode(
 }
 
 describe("prepareIsolationPlan", () => {
+  it("excludes host GitHub credentials and mounts shared Git state read-only for effective permissions", async () => {
+    const fixture = await makeFixture({
+      backend: "claude",
+      authPreparation: { kind: "claude-oauth-token" },
+    });
+    fixture.input.decision.reason = "effective-permission";
+
+    const prepared = await prepareIsolationPlan(fixture.input, fixture.ports);
+
+    expect(prepared.env).not.toHaveProperty("GH_TOKEN");
+    for (const name of ["objects", "refs", "logs", "worktrees"]) {
+      const path = join(fixture.commonDir, name);
+      expect(bindingOf(prepared.spec.bindings, path)).toMatchObject({
+        source: path,
+        writable: false,
+      });
+    }
+    expect(bindingOf(prepared.spec.bindings, fixture.worktree)).toMatchObject({ writable: true });
+  });
+
   it("fills the spec from host facts with canonical absolute paths", async () => {
     const fixture = await makeFixture({
       testDatabaseUrl: "postgres://tester:db-secret@127.0.0.1:55432/soulstream_test",

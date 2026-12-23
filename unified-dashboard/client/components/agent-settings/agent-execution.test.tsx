@@ -2,6 +2,8 @@
  * @vitest-environment jsdom
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createI18n } from "@soulstream/i18n";
+import { getI18n, setI18n } from "react-i18next";
 
 import { jsonResponse } from "../../tests/dom_test_helpers";
 import {
@@ -91,9 +93,9 @@ it("warns before saving host access", async () => {
   vi.stubGlobal("PointerEvent", MouseEvent);
   const writes = stubExecutionProfile();
   await renderEditor("실행");
-  const toggle = document.querySelector<HTMLButtonElement>('[role="switch"][aria-label="호스트·지식 접근 허용"]')!;
+  const toggle = document.querySelector<HTMLButtonElement>('[role="switch"][aria-label="관리자 실행 전용"]')!;
   expect(toggle.getAttribute("aria-checked")).toBe("false");
-  const warning = "에이전트 샌드박스가 도입되기 전에 이 설정을 켜면 이 에이전트를 실행하는 멤버가 샌드박스 밖의 노드 파일과 셸에 접근할 수 있습니다. 이를 통해 Haniel과 설치된 시스템 전체에도 접근할 수 있습니다. 이 권한은 관리자에게만 주세요. 멤버가 쓰는 에이전트에서 이 설정을 켜지 말고, 권한이 필요한 사람을 관리자로 지정해 주세요.";
+  const warning = "관리자 실행에서 지식, 파일, 셸에 접근할 수 있습니다.";
   expect(toggle.closest(".agent-form-control")?.querySelector("p")?.textContent).toBe(warning);
   expect(toggle.closest(".agent-form-control")?.querySelector("p")?.hasAttribute("role")).toBe(false);
   toggle.click();
@@ -103,4 +105,16 @@ it("warns before saving host access", async () => {
   expect(toggle.closest(".agent-form-control")?.querySelector("p")?.getAttribute("role")).toBe("alert");
   await save();
   expect(writes[0]).toMatchObject({ allow_host_and_knowledge: true });
+});
+
+it("labels host and knowledge access Admin runs only", async () => {
+  const previous = getI18n();
+  setI18n(createI18n("en"));
+  try {
+    stubExecutionProfile();
+    await renderEditor("Execution");
+    expect(document.querySelector('[role="switch"][aria-label="Admin runs only"]')).not.toBeNull();
+  } finally {
+    setI18n(previous);
+  }
 });

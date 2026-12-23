@@ -123,6 +123,8 @@ export function composeWorkerUpstreamAdapter({
       userPortraitPath: env.DASH_USER_PORTRAIT,
       isProduction: env.ENVIRONMENT === "production",
       runnerProcessEnabled: env.SOUL_RUNNER_PROCESS_ENABLED,
+      nonAdminSandboxEnabled: process.platform === "linux" &&
+        sessionIsolation !== undefined && runnerProcess !== undefined,
       worktreeMcpEnabled: env.WORKTREE_MCP_ENABLED,
       claudeAccountPoolEnabled: env.CLAUDE_ACCOUNT_POOL_ENABLED,
       ...(env.SOUL_RUNNER_STATE_DIR

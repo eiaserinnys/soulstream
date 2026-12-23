@@ -15,12 +15,18 @@ import {
   type SessionCreateNodeSelection,
 } from "./session_create_node_selector.js";
 import { DEFAULT_SESSION_CREATE_RECONCILE_TIMEOUT_MS } from "../node/node_timeouts.js";
+import { isRecord } from "@soulstream/wire-schema/json-record";
+import type { AgentLaunchProjection } from "./agent_effective_permission.js";
+
+type ExecutionTier = "full" | "restricted";
 
 export type SessionCommandRouterOptions = {
   registry: InMemoryNodeRegistry;
   findSessionOwnerNodeId?: SessionOwnerNodeIdLookup;
   findRescuableSessionOwnerNodeId?: SessionOwnerNodeIdLookup;
   agentProfiles?: () => readonly AgentProfileRecord[];
+  resolveExecutionTier?: (id: string, launch?: AgentLaunchProjection) => Promise<ExecutionTier>;
+  reportIsolationRefusal?: (id: string, launch?: AgentLaunchProjection) => void;
 };
 
 export type SessionOwnerNodeIdLookup = (
@@ -52,7 +58,8 @@ export type SessionRouteErrorCode =
   | "NO_AVAILABLE_NODE"
   | "SESSION_OWNER_MISSING"
   | "SESSION_OWNER_STALE"
-  | "NODE_UNAVAILABLE";
+  | "NODE_UNAVAILABLE"
+  | "SESSION_ISOLATION_UNAVAILABLE";
 
 export class SessionCommandRouteError extends Error {
   readonly code: SessionRouteErrorCode;
@@ -145,12 +152,16 @@ export class SessionCommandRouter {
   private readonly findSessionOwnerNodeId: SessionOwnerNodeIdLookup | undefined;
   private readonly findRescuableSessionOwnerNodeId: SessionOwnerNodeIdLookup | undefined;
   private readonly agentProfiles: () => readonly AgentProfileRecord[];
+  private readonly resolveExecutionTier: SessionCommandRouterOptions["resolveExecutionTier"];
+  private readonly reportIsolationRefusal: SessionCommandRouterOptions["reportIsolationRefusal"];
 
   constructor(options: SessionCommandRouterOptions) {
     this.registry = options.registry;
     this.findSessionOwnerNodeId = options.findSessionOwnerNodeId;
     this.findRescuableSessionOwnerNodeId = options.findRescuableSessionOwnerNodeId;
     this.agentProfiles = options.agentProfiles ?? (() => []);
+    this.resolveExecutionTier = options.resolveExecutionTier;
+    this.reportIsolationRefusal = options.reportIsolationRefusal;
   }
 
   selectNodeForCreate(
@@ -167,6 +178,57 @@ export class SessionCommandRouter {
     return !!this.registry.getConnectedNode(nodeId);
   }
   async waitForNode(nodeId?: string): Promise<void> { await this.registry.waitForNode(nodeId); }
+
+  async prepareExecutionCommand(
+    node: NodeConnectionSnapshot,
+    payload: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    if (!this.resolveExecutionTier) return payload;
+    const id = optionalNonEmptyString(payload.agentSessionId);
+    if (!id) return payload;
+    if (payload.type === "intervene" || payload.type === "ensure_session_running") {
+      const tier = await this.resolveExecutionTier(id);
+      this.requireExecutionCapability(node, id, tier);
+      return { ...payload, required_execution_tier: tier };
+    }
+    if (payload.type !== "create_session") return payload;
+    const selection = this.selectNodeForCreate({
+      nodeId: node.nodeId,
+      profileId: optionalNonEmptyString(payload.profile),
+      modelPresetId: optionalNonEmptyString(payload.model_preset),
+      legacyModelSpecified: optionalNonEmptyString(payload.model) !== undefined,
+      worktreeRequired: optionalNonEmptyString(payload.worktree_id) !== undefined,
+    });
+    const caller = isRecord(payload.caller_info) ? payload.caller_info : undefined;
+    const launch = {
+      profileId: selection.profileId,
+      callerEmail: optionalNonEmptyString(caller?.email) ?? null,
+      callerSessionId: optionalNonEmptyString(payload.caller_session_id) ?? null,
+      predecessorSessionId: optionalNonEmptyString(payload.predecessor_session_id) ?? null,
+      cardId: optionalNonEmptyString(payload.cardId) ?? null,
+    };
+    const required_execution_tier = await this.resolveExecutionTier(id, launch);
+    this.requireExecutionCapability(node, id, required_execution_tier, selection.backend, launch);
+    return { ...payload, required_execution_tier };
+  }
+
+  private requireExecutionCapability(
+    node: NodeConnectionSnapshot,
+    agentSessionId: string,
+    tier: ExecutionTier,
+    backend?: string,
+    launch?: AgentLaunchProjection,
+  ): void {
+    if (tier !== "restricted") return;
+    if (node.capabilities.non_admin_sandbox_v1 === true && (backend === undefined || backend === "claude")) return;
+    this.reportIsolationRefusal?.(agentSessionId, launch);
+    throw new SessionCommandRouteError({
+      code: "SESSION_ISOLATION_UNAVAILABLE",
+      message: "Non-Admin sessions require a Linux node with the Claude sandbox enabled",
+      agentSessionId,
+      nodeId: node.nodeId,
+    });
+  }
 
   createSession<
     TPayload extends CreateSessionNodeCommandPayload,

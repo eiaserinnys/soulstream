@@ -303,6 +303,7 @@ describe("session isolation contract", () => {
       "security/session_isolation_runtime.ts",
       "security/session_isolation_turn.ts",
       "task/task_executor.ts",
+      "task/task_intervention_route.ts",
       "task/task_manager.ts",
       "task/task_models.ts",
       "upstream/mcp_config_commands.ts",

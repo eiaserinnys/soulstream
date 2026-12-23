@@ -19,11 +19,12 @@ import {
   type RunnerIsolationHost,
   type RunnerIsolationPreparationRequest,
 } from "../runner/runner_process_isolation.js";
-import type {
-  IsolationMask,
-  IsolationPreparationInput,
-  RegisteredRepository,
-  WorktreeAttachment,
+import {
+  executionPolicyDigest,
+  type IsolationMask,
+  type IsolationPreparationInput,
+  type RegisteredRepository,
+  type WorktreeAttachment,
 } from "../security/session_isolation_contract.js";
 import {
   createSessionIsolationRuntime,
@@ -172,7 +173,7 @@ async function prepareRunnerIsolation(
     homeDirectory,
     uid,
     policy: loaded.policy,
-    policyDigest: loaded.digest,
+    policyDigest: executionPolicyDigest(loaded.digest, decision),
     resolvedServers: deps.mcpConfigService.resolveMcpProfile(request.agent)?.mcp_servers ?? [],
     actualInternalMcpUrl,
     ownedWorktrees: worktrees.owned,
@@ -189,7 +190,7 @@ async function prepareRunnerIsolation(
     ...(runtime.settings.claudeAccountsDir !== null
       ? { claudeAccountsDir: runtime.settings.claudeAccountsDir }
       : {}),
-    ...(runtime.settings.testDatabaseUrl !== null
+    ...(decision.reason !== "effective-permission" && runtime.settings.testDatabaseUrl !== null
       ? { testDatabaseUrl: runtime.settings.testDatabaseUrl }
       : {}),
     scratchWorkspaceDir: request.agent.workspace_dir,

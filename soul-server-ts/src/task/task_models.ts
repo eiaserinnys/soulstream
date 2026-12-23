@@ -525,6 +525,7 @@ export interface Task {
    * persisted and not part of the persistence wire.
    */
   executionSecurity?: ExecutionSecurityDecision;
+  requiredExecutionTier?: ExecutionSecurityDecision["tier"];
   /** Legacy per-task Claude OAuth token. Claude Code now resolves auth from its own config. */
   oauthToken?: string;
   /** 추론 모델 effort override. Codex는 ThreadOptions.modelReasoningEffort로 전달. */

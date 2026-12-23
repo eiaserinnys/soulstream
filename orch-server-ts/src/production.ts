@@ -685,6 +685,16 @@ export async function createLiveProductionApplication(
     findRescuableSessionOwnerNodeId:
       dbCatalogRepository.findRescuableSessionOwnerNodeId,
     agentProfiles: dbCatalogRepository.agentProfileRepository.snapshot,
+    resolveExecutionTier: async (id, launch) =>
+      (await resolveAgentEffectivePermission(await sqlResolver.resolveSql(), id, launch)).access.restricted
+        ? "restricted" : "full",
+    reportIsolationRefusal: (id, launch) => providers.authRoutes.audit?.recordRefusal?.({
+      action: "session.execution",
+      channel: "worker",
+      agentSessionId: id,
+      agentProfileId: launch?.profileId,
+      reason: "sandbox_unavailable",
+    }, launch?.callerEmail ?? undefined),
     agentPortraitUrl: (agentId) => agentPortraitUrlFor(dbCatalogRepository.agentPortraitRepository, agentId),
     enableSessionActionCommandRoutes: true,
     enableSessionBackgroundScheduleRoutes: true,
@@ -2358,6 +2368,7 @@ export function buildProductionRouteOptions({
         const isAdmin = owner && (owner.access ? !owner.access.restricted : await adminAccess.isAdminEmail(owner.ownerEmail));
         return {
           nonAdminOwner: !isAdmin,
+          ...(!isAdmin ? { requiredTier: "restricted" as const } : {}),
           ...(isAdmin ? { adminOwnerEmail: owner.ownerEmail } : {}),
           profileAllowListed: profile?.allow_host_and_knowledge === true,
         };

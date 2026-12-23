@@ -85,6 +85,7 @@ export const ExecutionSecurityDecisionSchema: z.ZodType<ExecutionSecurityDecisio
     "inherited",
     "unresolved-ancestry",
     "windows",
+    "effective-permission",
   ]),
   presetId: z.string().nullable(),
 });

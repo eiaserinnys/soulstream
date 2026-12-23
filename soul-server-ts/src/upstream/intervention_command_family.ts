@@ -1,4 +1,5 @@
 import type { AttachmentPathBinding } from "@soulstream/wire-schema/attachments";
+import { SessionIsolationUnavailableError } from "../runner/session_filesystem_errors.js";
 import type { ContextItem } from "@soulstream/wire-schema";
 import type { CallerInfo } from "../task/task_models.js";
 import type { DeliveryMetadataWireFields } from "@soulstream/wire-schema/session-delivery";
@@ -26,6 +27,7 @@ import {
 import { hasPromptInput } from "./session_command_family.js";
 
 interface InterveneCmd extends CommandLike, DeliveryMetadataWireFields {
+  required_execution_tier?: "full" | "restricted";
   type: "intervene";
   agentSessionId?: string;
   text: string;
@@ -58,7 +60,7 @@ export function createInterventionCommandFamily(
     ensure_session_running: async (command) => {
       const cmd=command as unknown as InterveneCmd;
       if (!cmd.agentSessionId || !hasPromptInput(cmd.text, cmd.attachment_ids, cmd.attachment_paths) || !cmd.delivery_id) throw new CommandDispatchError("ensure_session_running requires session, text and delivery_id");
-      const result=await deps.taskRuntimeCommands.ensureSessionRunning({agentSessionId:cmd.agentSessionId,text:cmd.text,deliveryId:cmd.delivery_id,callerInfo:cmd.caller_info,attachmentPaths:cmd.attachment_paths,attachmentIds:cmd.attachment_ids,attachmentBindings:cmd.attachment_bindings});
+      const result=await deps.taskRuntimeCommands.ensureSessionRunning({agentSessionId:cmd.agentSessionId,text:cmd.text,deliveryId:cmd.delivery_id,callerInfo:cmd.caller_info,attachmentPaths:cmd.attachment_paths,attachmentIds:cmd.attachment_ids,attachmentBindings:cmd.attachment_bindings,requiredExecutionTier:cmd.required_execution_tier});
       const requestId=cmd.requestId ?? cmd.request_id;
       if(requestId) await deps.send({type:"ensure_session_running_ack",requestId,agentSessionId:cmd.agentSessionId,status:"ok",...result});
     },
@@ -85,6 +87,7 @@ async function handleIntervene(
   try {
     result = await deps.taskRuntimeCommands.intervene({
       agentSessionId: sessionId,
+      requiredExecutionTier: cmd.required_execution_tier,
       text: cmd.text,
       user: cmd.user,
       callerInfo: cmd.caller_info,
@@ -117,6 +120,9 @@ async function handleIntervene(
         cell: verdict.decision.cell,
         intents: verdict.decision.intents,
       });
+    }
+    if (err instanceof SessionIsolationUnavailableError) {
+      throw new CommandDispatchError(err.message, err.code);
     }
     if (err instanceof ResumeRejectedError) {
       throw new CommandDispatchError(err.message, RESUME_REJECTED_CODE);

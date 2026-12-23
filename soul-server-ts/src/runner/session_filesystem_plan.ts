@@ -294,8 +294,7 @@ function composeBindings(args: {
   sandbox: string;
   sessionWorktreeRoot: string;
   incomingSession: MountBinding;
-  localTmp: string;
-  artifacts: string;
+  scratchBindings: readonly MountBinding[];
   cacheBindings: readonly MountBinding[];
   authBindings: readonly MountBinding[];
   maskRebindings: readonly MountBinding[];
@@ -325,16 +324,7 @@ function composeBindings(args: {
       writable: false,
     });
   }
-  push({
-    source: args.localTmp,
-    destination: join(args.hostWorkspaceReal, ".local/tmp"),
-    writable: true,
-  });
-  push({
-    source: args.artifacts,
-    destination: join(args.hostWorkspaceReal, ".local/artifacts"),
-    writable: true,
-  });
+  for (const binding of args.scratchBindings) push(binding);
   for (const worktree of args.worktrees) {
     push({ source: worktree, destination: worktree, writable: true });
   }
@@ -407,6 +397,11 @@ export async function prepareIsolationPlan(
     "incoming 세션",
   );
 
+  const strictFilesystem = input.decision.reason === "effective-permission";
+  if (strictFilesystem) {
+    // The mask scan only includes existing directories.
+    await ports.ensureDirectory(join(hostWorkspaceReal, ".local"), 0o700);
+  }
   const auth = await prepareRestrictedAuth(input, ports, sandbox);
   const wsl = await ports.detectWsl();
   const maskPlan = await prepareIsolationMasks({
@@ -430,21 +425,22 @@ export async function prepareIsolationPlan(
   });
   const locks = await prepareHeavyWorkLocks(ports);
 
-  const localTmp = await ensureRealDirectory(
-    ports,
-    join(hostWorkspaceReal, ".local/tmp"),
-    "workspace .local/tmp",
-  );
-  const artifacts = await ensureRealDirectory(
-    ports,
-    join(hostWorkspaceReal, ".local/artifacts"),
-    "workspace .local/artifacts",
+  const scratchBindings = await Promise.all(
+    input.policy.filesystem.writableWorkspaceRelativeDirectories.map(async relativePath => {
+      const root = join(hostWorkspaceReal, relativePath);
+      const destination = strictFilesystem ? join(root, input.decision.sessionId) : root;
+      const source = await ensureRealDirectory(ports, destination, `workspace ${relativePath}`);
+      if (strictFilesystem && source !== destination) {
+        throw new SessionIsolationUnavailableError("Session scratch paths must not resolve through symlinks");
+      }
+      return { source, destination, writable: true };
+    }),
   );
 
   const restrictedCredential = await ports.issueRestrictedCredential(
     input.decision.sessionId,
   );
-  const githubEnvironment = await ports.prepareGitHubCredential();
+  const githubEnvironment = strictFilesystem ? {} : await ports.prepareGitHubCredential();
   const ghConfigDirectory = join(sandbox, "gh");
   await ports.ensureDirectory(ghConfigDirectory, 0o700);
 
@@ -483,8 +479,7 @@ export async function prepareIsolationPlan(
       destination: incomingSessionPath,
       writable: false,
     },
-    localTmp,
-    artifacts,
+    scratchBindings,
     cacheBindings: cache.bindings,
     authBindings: auth.bindings,
     maskRebindings: maskPlan.rebindings,
@@ -503,6 +498,7 @@ export async function prepareIsolationPlan(
   const spec: SessionIsolationSpec = {
     version: 1,
     enabled: true,
+    ...(strictFilesystem ? { systemFilesOnly: true } : {}),
     sessionId: input.decision.sessionId,
     backend: input.backend,
     workspaceDir: workspaceReal,
@@ -522,8 +518,7 @@ export async function prepareIsolationPlan(
   const contextNotice = buildIsolationContextNotice({
     scratchWorkspaceDir: input.scratchWorkspaceDir,
     writeRoots: [
-      localTmp,
-      artifacts,
+      ...scratchBindings.map(binding => binding.destination),
       sessionWorktreeRoot,
       ...worktrees.canonical,
       cache.root,

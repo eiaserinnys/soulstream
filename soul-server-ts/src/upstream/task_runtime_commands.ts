@@ -39,6 +39,7 @@ export interface CreateSessionRuntimeParams {
   agentSessionId: string;
   prompt: string;
   profileId: string;
+  requiredExecutionTier?: Task["requiredExecutionTier"];
   callerSessionId?: string | null;
   predecessorSessionId?: string | null;
   callerInfo?: CallerInfo;
@@ -66,6 +67,7 @@ export interface CreateSessionRuntimeParams {
 }
 
 export interface InterveneRuntimeParams {
+  requiredExecutionTier?: Task["requiredExecutionTier"];
   agentSessionId: string;
   text: string;
   user?: string;
@@ -241,6 +243,7 @@ export class TaskRuntimeCommands {
       pageAnchor: params.pageAnchor,
     });
 
+    task.requiredExecutionTier = params.requiredExecutionTier;
     this.deps.taskExecutor.startNewExecution(task, agent);
     return task;
   }
@@ -249,6 +252,7 @@ export class TaskRuntimeCommands {
     return await this.deps.taskManager.addIntervention(
       {
         agentSessionId: params.agentSessionId,
+        requiredExecutionTier: params.requiredExecutionTier,
         text: params.deliveryPreDispatched || (params.attachmentIds && params.attachmentIds.length > 0)
           ? params.text
           : appendAttachmentPathNotes(params.text, params.attachmentPaths),
@@ -275,7 +279,7 @@ export class TaskRuntimeCommands {
         rateLimitType: params.rateLimitType,
         resetsAt: params.resetsAt,
       },
-      (task, activation) => this.startResumedTask(task, activation),
+      (task, activation) => this.startResumedTask(task, activation, params.requiredExecutionTier),
     );
   }
 
@@ -291,7 +295,7 @@ export class TaskRuntimeCommands {
       attachmentIds:params.attachmentIds,attachmentBindings:params.attachmentBindings,
       deliveryIntent:"durable_next_turn",source:"card_execution",
       completionId:params.deliveryId,relationKey:params.deliveryId,
-    }, (task,activation)=>this.startResumedTask(task,activation));
+    }, (task,activation)=>this.startResumedTask(task,activation,params.requiredExecutionTier));
   }
 
   private async waitForMcpSync(): Promise<void> {
@@ -336,6 +340,7 @@ export class TaskRuntimeCommands {
   private startResumedTask(
     task: Task,
     activation?: Task["executionActivation"],
+    requiredExecutionTier?: Task["requiredExecutionTier"],
   ): void {
     if (!task.profileId) {
       throw new Error(
@@ -343,6 +348,7 @@ export class TaskRuntimeCommands {
       );
     }
     const agent = task.agentProfileSnapshot ?? this.requireAgent(task.profileId);
+    if (requiredExecutionTier !== undefined) task.requiredExecutionTier = requiredExecutionTier;
     if (activation) this.deps.taskExecutor.startNewExecution(task, agent, activation);
     else this.deps.taskExecutor.startNewExecution(task, agent);
   }

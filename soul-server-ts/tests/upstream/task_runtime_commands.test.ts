@@ -687,6 +687,42 @@ describe("TaskRuntimeCommands.intervene", () => {
 });
 
 describe("pre-dispatched intervene command", () => {
+  it("rejects a restricted intervene command before delivery to a full runner", async () => {
+    const task = makeTask({
+      agentSessionId: "sess-full",
+      status: "running",
+      runner: { dispatcher: { hasActiveExecution: () => true } } as never,
+    });
+    const deliver = vi.fn();
+    const queueOnly = vi.fn();
+    const route = new TaskInterventionRoute({
+      getTask: () => task,
+      loadEvictedTask: async () => null,
+      rememberTask: () => undefined,
+      runningInterventionTransition: { deliver, queueOnly },
+      autoResumeTransition: { resume: vi.fn() },
+    });
+    const { runtime } = createRuntime({ addIntervention: route.addIntervention.bind(route) });
+    const send = vi.fn();
+    const handlers = createInterventionCommandFamily({
+      send,
+      deliveryCommands: {} as never,
+      taskRuntimeCommands: runtime,
+    });
+
+    const command = {
+      type: "intervene",
+      requestId: "req-restricted",
+      agentSessionId: task.agentSessionId,
+      text: "continue",
+      required_execution_tier: "restricted",
+    };
+    await expect(handlers.intervene!(command)).rejects.toMatchObject({ code: "SESSION_ISOLATION_UNAVAILABLE" });
+    expect(deliver).not.toHaveBeenCalled();
+    expect(queueOnly).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("delivers without ledger round trips and defers the record to the host", async () => {
     const repository = {
       get: vi.fn(), register: vi.fn(), claimAttemptForTarget: vi.fn(), beginDispatch: vi.fn(),

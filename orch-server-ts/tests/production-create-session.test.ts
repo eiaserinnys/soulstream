@@ -461,7 +461,7 @@ async function connectNode(
     type: "node_register",
     node_id: registration.nodeId,
     agents: registration.agents,
-    capabilities: { max_concurrent: 8, runner_inventory_v1: true },
+    capabilities: { max_concurrent: 8, runner_inventory_v1: true, non_admin_sandbox_v1: true },
     supported_backends: registration.supportedBackends,
     user: { email: "dashboard@example.com" },
   }));

@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import type {
   MountBinding,
   SessionCommand,
@@ -9,13 +10,13 @@ import type {
  * user namespace는 pasta가 붙을 수 있도록 host가 소유한다. 그래서 여기서는
  * `--unshare-net`·`--unshare-user`·`--unshare-all`을 쓰지 않는다.
  */
-export const BWRAP_BASE_FLAGS: readonly string[] = Object.freeze([
+const NAMESPACE_FLAGS = [
   "--unshare-pid",
   "--die-with-parent",
   "--new-session",
-  "--ro-bind",
-  "/",
-  "/",
+];
+
+const PRIVATE_SYSTEM_MOUNTS = [
   "--dev",
   "/dev",
   "--proc",
@@ -28,7 +29,13 @@ export const BWRAP_BASE_FLAGS: readonly string[] = Object.freeze([
   "1777",
   "--tmpfs",
   "/var/tmp",
+];
+
+export const BWRAP_BASE_FLAGS: readonly string[] = Object.freeze([
+  ...NAMESPACE_FLAGS, "--ro-bind", "/", "/", ...PRIVATE_SYSTEM_MOUNTS,
 ]);
+
+const SYSTEM_PATHS = ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc"];
 
 /**
  * §11의 mount 순서를 만든다.
@@ -55,15 +62,21 @@ export function buildBwrapFlags(
   plan: SessionIsolationSpec,
   additionalMounts: readonly MountBinding[] = [],
 ): string[] {
-  const flags: string[] = [...BWRAP_BASE_FLAGS];
+  const flags: string[] = plan.systemFilesOnly
+    ? [
+        ...NAMESPACE_FLAGS,
+        ...SYSTEM_PATHS.flatMap(path => ["--ro-bind-try", path, path]),
+        ...PRIVATE_SYSTEM_MOUNTS,
+      ]
+    : [...BWRAP_BASE_FLAGS];
 
   const plannedDestinations = new Set<string>([
     ...plan.bindings.map((binding) => binding.destination),
     ...plan.heavyWorkLockBindings.map((binding) => binding.destination),
   ]);
-  for (const mount of additionalMounts) {
-    if (plannedDestinations.has(mount.destination)) continue;
-    flags.push(...renderMount(mount));
+  const extraMounts = additionalMounts.filter(mount => !plannedDestinations.has(mount.destination));
+  if (!plan.systemFilesOnly) {
+    for (const mount of extraMounts) flags.push(...renderMount(mount));
   }
 
   const directoryMasks = plan.masks.filter((mask) => mask.kind === "directory");
@@ -71,6 +84,7 @@ export function buildBwrapFlags(
     ...directoryMasks.map((mask) => ({ path: mask.path, binding: null })),
     ...plan.bindings.map((binding) => ({ path: binding.destination, binding })),
     ...plan.heavyWorkLockBindings.map((binding) => ({ path: binding.destination, binding })),
+    ...(plan.systemFilesOnly ? extraMounts.map(binding => ({ path: binding.destination, binding })) : []),
   ];
   mounts.sort(comparePlannedMounts);
   for (const mount of mounts) {
@@ -136,9 +150,12 @@ export function buildBwrapCommand(
   original: SessionCommand,
   additionalMounts: readonly MountBinding[] = [],
 ): SessionCommand {
+  const executable = plan.systemFilesOnly && isAbsolute(original.command)
+    ? [{ source: original.command, destination: original.command, writable: false }]
+    : [];
   return {
     command: bwrapPath,
-    args: [...buildBwrapFlags(plan, additionalMounts), "--", original.command, ...original.args],
+    args: [...buildBwrapFlags(plan, [...additionalMounts, ...executable]), "--", original.command, ...original.args],
   };
 }
 

@@ -134,7 +134,7 @@ export async function authorizeLocalTool(
 }
 
 export function reportWorkerRefusal(
-  runtime: McpRuntime,
+  runtime: Pick<McpRuntime, "orch" | "nodeId" | "logger">,
   sessionId: string,
   tool: string,
   check: "isolation_policy" | "isolation_guard" | "session_profile",

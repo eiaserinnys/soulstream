@@ -564,6 +564,43 @@ describe("execution preparation failure", () => {
     expect(task.queuedTerminalResumeBlocked).toBeUndefined();
   });
 
+  it("retains the orchestrator's tier on resume and retry", async () => {
+    const { executor, turns, mocks, gate } = makeFailureExecutor({
+      failure: new IsolationPreparationPolicyError("policy unavailable"),
+      ledger: makeLedger(),
+    });
+    gate.resolveDecision.mockResolvedValue({
+      sessionId: "sess-1",
+      tier: "full",
+      policyVersion: 1,
+      reason: "trusted",
+      presetId: null,
+    });
+    const task = makeTask({
+      requiredExecutionTier: "restricted",
+      modelPresetBackend: "claude",
+    });
+    const sandboxAgent: AgentProfile = { ...restoredAgent, backend: "claude" };
+    prepareRecoveredTask(task, makeRegistration());
+    const transition = new AutoResumeTransition({ logger: silentLogger, persistence: mocks.persistence });
+    let activation: ReturnType<typeof createExecutionActivation> | undefined;
+    await transition.resume(task, userMessage({ deliveryId: "restricted-resume" }), (resumed, resumedActivation) => {
+      activation = resumedActivation;
+      return executor.startNewExecution(resumed, sandboxAgent, resumedActivation);
+    });
+    await expect(activation!.promise).rejects.toThrow("policy unavailable");
+    expect(task.executionSecurity?.tier).toBe("restricted");
+    await flushDrain();
+
+    const retryActivation = createExecutionActivation();
+    await executor.startNewExecution(task, sandboxAgent, retryActivation);
+    await expect(retryActivation.promise).rejects.toThrow("policy unavailable");
+    await flushDrain();
+    expect(gate.resolveDecision).toHaveBeenCalledTimes(2);
+    expect(task.executionSecurity?.tier).toBe("restricted");
+    expect(turns).toHaveLength(0);
+  });
+
   it("reopens the drain on an explicit retry", async () => {
     const failure = new IsolationPreparationPolicyError("policy unavailable");
     const ledger = makeLedger();

@@ -73,6 +73,8 @@ export type OrchestratorRuntimeCompositionOptions = {
   findRescuableSessionOwnerNodeId?:
     SessionCommandRouterOptions["findRescuableSessionOwnerNodeId"];
   agentProfiles?: SessionCommandRouterOptions["agentProfiles"];
+  resolveExecutionTier?: SessionCommandRouterOptions["resolveExecutionTier"];
+  reportIsolationRefusal?: SessionCommandRouterOptions["reportIsolationRefusal"];
   agentPortraitUrl?: AgentPortraitUrlResolver;
   commandTimeoutMs?: number;
   enableSessionActionCommandRoutes?: boolean;
@@ -143,10 +145,13 @@ export function createOrchestratorRuntimeServices(
     findSessionOwnerNodeId: options.findSessionOwnerNodeId,
     findRescuableSessionOwnerNodeId: options.findRescuableSessionOwnerNodeId,
     agentProfiles: options.agentProfiles,
+    resolveExecutionTier: options.resolveExecutionTier,
+    reportIsolationRefusal: options.reportIsolationRefusal,
   } satisfies SessionCommandRouterOptions);
   const sessionBridge = new SessionCommandTransportBridge({
     registry,
     transports,
+    prepareExecutionCommand: (node, message) => sessionRouter.prepareExecutionCommand(node, message),
   } satisfies SessionCommandTransportBridgeOptions);
   const nodeSnapshotService = new NodeSnapshotService({ registry });
   const nodeStreamBroadcaster = new InMemoryNodeStreamBroadcaster({
