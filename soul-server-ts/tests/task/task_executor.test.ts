@@ -4569,6 +4569,57 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     });
   });
 
+  it("transcript_missing rollover 재시도가 오류로 실패하면 pending을 지우고 다음 턴은 원래 세션으로 재개한다", async () => {
+    const mocks = makeMocks();
+    const task = makeTask();
+    task.profileId = claudeAgent.id;
+    task.codexThreadId = "claude-missing-transcript";
+    task.interventionQueue.push({ text: "이어서 작업해", user: "u" });
+    const captured: EngineExecuteParams[] = [];
+    const successor: InterventionMessage = {
+      text: "successor work",
+      user: "u",
+      deliveryId: "delivery-successor-1",
+      runnerInterventionId: "delivery-successor-1",
+    };
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      captured.push(params);
+      if (captured.length === 1) {
+        yield {
+          type: "error",
+          message: "이전 Claude 대화 기록 파일이 없어 새 대화로 이어 갑니다. 세션 스토리를 첫 입력에 넣습니다.",
+          fatal: false,
+          error_code: "claude_resume_transcript_missing",
+        } as SSEEventPayload;
+        return;
+      }
+      if (captured.length === 2) {
+        task.interventionQueue.push(successor);
+        throw new Error("isolation launch failed");
+      }
+      yield { type: "complete", result: "resumed", timestamp: 2 } as SSEEventPayload;
+    });
+    const fakeBuilder = {
+      buildFollowupContext: vi.fn(async () => ({ contextItems: [] })),
+      buildBackendRolloverContext: vi.fn(async () => ({ contextItems: [] })),
+    };
+    const executor = makeContextExecutor(mocks, fakeBuilder, engine);
+
+    await runExecution(executor, task, claudeAgent);
+
+    expect(captured).toHaveLength(3);
+    expect(captured[0]).toMatchObject({ resumeSessionId: "claude-missing-transcript" });
+    expect(captured[1]).toMatchObject({ backendSessionRolloverFrom: "claude-missing-transcript" });
+    expect(captured[1]).not.toHaveProperty("resumeSessionId");
+    expect(captured[2]).toMatchObject({ resumeSessionId: "claude-missing-transcript" });
+    expect(captured[2]).not.toHaveProperty("backendSessionRolloverFrom");
+    expect(task.pendingClaudeBackendRolloverFrom).toBeUndefined();
+    expect(task.claudeBackendRolloverReason).toBeUndefined();
+    expect(task.claudeBackendRolloverCycleFrom).toBeUndefined();
+    expect(task.claudeBackendRolloverAttempts).toBe(0);
+    expect(task.status).toBe("completed");
+  });
+
   it("ACK 뒤 rotate 전 재시작한 rollover cycle을 predecessor resume 없이 이어간다", async () => {
     const mocks = makeMocks();
     const task = makeTask();

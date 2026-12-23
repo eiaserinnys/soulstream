@@ -217,6 +217,7 @@ export interface ClaudeRunOptions {
   isolation?: RunnerIsolationChildConfig;
   /** 격리 러너가 CLI 시작 전에 실패했을 때 그 턴을 실패시킨다. */
   onIsolationFailure?: (error: Error) => void;
+  onIsolationReady?: (ready: Promise<void>) => void;
   /** claude CLI의 --mcp-config 파일을 둘 0700 폴더. 격리 상자에서는 sandbox가 우선. */
   mcpConfigDirectory?: string;
 }

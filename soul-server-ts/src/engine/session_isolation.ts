@@ -37,6 +37,10 @@ export const BWRAP_BASE_FLAGS: readonly string[] = Object.freeze([
 
 const SYSTEM_PATHS = ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc"];
 
+function isUnderSystemPath(filePath: string): boolean {
+  return SYSTEM_PATHS.some((root) => filePath === root || filePath.startsWith(`${root}/`));
+}
+
 /**
  * §11의 mount 순서를 만든다.
  *
@@ -150,7 +154,9 @@ export function buildBwrapCommand(
   original: SessionCommand,
   additionalMounts: readonly MountBinding[] = [],
 ): SessionCommand {
-  const executable = plan.systemFilesOnly && isAbsolute(original.command)
+  const executable = plan.systemFilesOnly
+    && isAbsolute(original.command)
+    && !isUnderSystemPath(original.command)
     ? [{ source: original.command, destination: original.command, writable: false }]
     : [];
   return {

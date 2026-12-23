@@ -2325,6 +2325,15 @@ export class TaskExecutor {
           }
         } catch (err) {
           await task.interruptRequest;
+          if (
+            task.claudeBackendRolloverReason === "transcript_missing"
+            && task.pendingClaudeBackendRolloverFrom !== undefined
+          ) {
+            task.pendingClaudeBackendRolloverFrom = undefined;
+            task.claudeBackendRolloverReason = undefined;
+            task.claudeBackendRolloverCycleFrom = undefined;
+            task.claudeBackendRolloverAttempts = 0;
+          }
           const disposition = await this.engineFailureRecovery.recoverFromExecuteFailure(
             task,
             err,

@@ -1,9 +1,10 @@
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import {
   networkInterfaces as readHostNetworkInterfaces,
   type NetworkInterfaceInfo,
 } from "node:os";
+import { isAbsolute } from "node:path";
 
 import type {
   IsolationLaunchInput,
@@ -78,6 +79,7 @@ export interface IsolationLaunchDependencies {
   preflight(input: IsolationLaunchInput): void;
   networkInterfaces(): NodeJS.Dict<NetworkInterfaceInfo[]>;
   readTextFile(path: string): string | null;
+  resolveRealPath?(path: string): string | undefined;
   /** 이 프로세스가 지금 있는 network namespace의 inode. helper가 자기 것과 비교한다. */
   hostNetnsInode(): number;
   handshakeTimeoutMs: number;
@@ -97,6 +99,13 @@ export const defaultIsolationLaunchDependencies: IsolationLaunchDependencies = {
       return readFileSync(path, "utf8");
     } catch {
       return null;
+    }
+  },
+  resolveRealPath(path: string): string | undefined {
+    try {
+      return realpathSync(path);
+    } catch {
+      return undefined;
     }
   },
   hostNetnsInode(): number {
@@ -171,7 +180,16 @@ export function launchIsolatedSession(
   });
   const forwardedPorts = computePastaForwardedPorts(input.plan);
 
-  const bwrapCommand = buildBwrapCommand(input.tools.bwrap, input.plan, input.original);
+  let original = input.original;
+  if (input.plan.systemFilesOnly && isAbsolute(original.command)) {
+    const resolveRealPath = dependencies.resolveRealPath
+      ?? defaultIsolationLaunchDependencies.resolveRealPath;
+    const resolvedCommand = resolveRealPath?.(original.command);
+    if (resolvedCommand !== undefined && isAbsolute(resolvedCommand)) {
+      original = { ...original, command: resolvedCommand };
+    }
+  }
+  const bwrapCommand = buildBwrapCommand(input.tools.bwrap, input.plan, original);
   const launchArgv = [
     input.tools.setpriv,
     "--inh-caps=-all",

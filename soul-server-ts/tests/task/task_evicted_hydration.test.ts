@@ -541,7 +541,7 @@ describe("hydrateEvictedTaskFromSessionRow", () => {
     expect(task?.pendingClaudeBackendRolloverFrom).toBe("thread-1");
   });
 
-  it("restores the transcript_missing rollover reason for a pending cycle", () => {
+  it("does not restore a pending transcript_missing rollover cycle", () => {
     const task = hydrateEvictedTaskFromSessionRow(
       makeRow({
         claude_session_id: "thread-1",
@@ -560,9 +560,10 @@ describe("hydrateEvictedTaskFromSessionRow", () => {
       makeLogger(),
     );
 
-    expect(task?.claudeBackendRolloverAttempts).toBe(1);
-    expect(task?.claudeBackendRolloverReason).toBe("transcript_missing");
-    expect(task?.claudeBackendRolloverCycleFrom).toBe("thread-1");
+    expect(task?.claudeBackendRolloverAttempts).toBe(0);
+    expect(task?.claudeBackendRolloverReason).toBeUndefined();
+    expect(task?.claudeBackendRolloverCycleFrom).toBeUndefined();
+    expect(task?.pendingClaudeBackendRolloverFrom).toBeUndefined();
   });
 
   it("keeps an already-rotated recovery cycle armed without replaying the predecessor", () => {

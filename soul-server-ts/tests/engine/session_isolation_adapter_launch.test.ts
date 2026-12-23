@@ -1,11 +1,13 @@
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 
+import type { Query as ClaudeSdkQuery } from "@anthropic-ai/claude-agent-sdk";
 import pino from "pino";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { launchAntigravityProcess } from "../../src/engine/antigravity/process.js";
 import type { ClaudeRunOptions } from "../../src/engine/claude_adapter.js";
+import { ClaudeSdkClient, type ClaudeSdkQueryFn } from "../../src/engine/claude_sdk_client.js";
 import { buildClaudeSdkOptions } from "../../src/engine/claude_sdk_options.js";
 import { createStdioAppServerTransport } from
   "../../src/engine/codex_app_server/stdio_transport.js";
@@ -238,6 +240,70 @@ describe("claude adapter isolated launch", () => {
       undefined,
     );
     expect(mocks.launchIsolatedSession).not.toHaveBeenCalled();
+  });
+});
+
+describe("claude sdk client isolated launch failure", () => {
+  it("propagates SESSION_ISOLATION_UNAVAILABLE when the child exits before launch.ready settles", async () => {
+    const child = new FakeChild();
+    let rejectReady!: (error: Error) => void;
+    const ready = new Promise<void>((_resolve, reject) => {
+      rejectReady = reject;
+    });
+    mocks.launchIsolatedSession.mockReturnValue(fakeLaunch(child, ready));
+
+    const queryFn: ClaudeSdkQueryFn = (params) => {
+      const spawnHook = (params.options as {
+        spawnClaudeCodeProcess?: (options: {
+          command: string;
+          args: string[];
+          cwd: string;
+          env: Record<string, string>;
+        }) => unknown;
+      }).spawnClaudeCodeProcess;
+      const spawned = spawnHook!({
+        command: "/usr/local/bin/claude",
+        args: ["--print"],
+        cwd: "/workspace/agent",
+        env: hostEnv(),
+      });
+      expect(spawned).toBe(child);
+      return {
+        interrupt: vi.fn(async () => undefined),
+        close: vi.fn(),
+        [Symbol.asyncIterator]: () => (async function* () {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          throw new Error("Claude Code process exited with code 1");
+        })(),
+      } as unknown as ClaudeSdkQuery;
+    };
+    const client = new ClaudeSdkClient({
+      query: queryFn,
+      resolveClaudeExecutablePath: () => undefined,
+      postResultDrainMs: 1,
+    }, logger);
+
+    setTimeout(() => {
+      rejectReady(new Error(
+        "bwrap: Can't create file at /usr/bin/claude: No such file or directory",
+      ));
+    }, 30);
+
+    try {
+      await expect((async () => {
+        for await (const _event of client.runPersistent({
+          agentSessionId: "agent-session-isolation",
+          prompt: "hello",
+          workspaceDir: "/workspace/agent",
+          isolation: isolationConfig(),
+        }, new AbortController().signal)) {
+          // 이벤트 없이 오류만 기대한다.
+        }
+      })()).rejects.toThrow("SESSION_ISOLATION_UNAVAILABLE");
+      expect(mocks.launchIsolatedSession).toHaveBeenCalledTimes(1);
+    } finally {
+      await client.close();
+    }
   });
 });
 
