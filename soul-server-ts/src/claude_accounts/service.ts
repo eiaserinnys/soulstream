@@ -480,7 +480,9 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
         });
         if (token !== null) tokens.set(candidate.id, token);
       }
-      if (tokens.size === 0) {
+      if (tokens.size === 0 && countSelectableCandidates({
+        candidates: credentialEligible, model: input.model, usageModelId: input.usage_model_id, nowMs,
+      }) > 0) {
         throw new IsolationAuthUnavailableError(
           "격리 Claude에서 사용할 수 있는 계정 자격이 없습니다. 호스트 자격 갱신에 실패했습니다.",
         );
@@ -507,20 +509,23 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
         this.sessionActivity.clearAssignment(input.session_id, previousActiveAccountId);
         this.maybeFinalizeDeferredRetire(previousActiveAccountId);
       }
-      const enabledCandidates = candidates.filter((candidate) => candidate.enabled);
+      // Central accounts awaiting sign-in were filtered out before token selection.
+      const enabledCandidates = candidates.filter(candidate => candidate.enabled);
       const allEnabledNeedRelogin =
-        enabledCandidates.length > 0 &&
-        enabledCandidates.every((candidate) => candidate.auth_state === "needs_relogin");
+        enabledCandidates.every(candidate => candidate.auth_state === "needs_relogin") &&
+        (enabledCandidates.length > 0 || this.centralAccounts.some(account =>
+          account.enabled && (account.auth_state === "needs_relogin" || this.isCentralExcluded(account, nowMs))
+        ));
       return {
         pool_exhausted: true,
         available_count: 0,
         earliest_available_at: computeEarliestAvailableAt(
-          selectionCandidates,
+          candidates,
           blocks,
           selectionScopeKeys(selectionParams),
           nowMs,
         ),
-        ...(allEnabledNeedRelogin ? { reason: "needs_relogin" as const } : {}),
+        reason: allEnabledNeedRelogin ? "needs_relogin" : "rate_limited",
       };
     }
 

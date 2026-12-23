@@ -6,7 +6,7 @@ import {
   type EventSideEffectOptions,
   type EventPersistence,
 } from "../db/event_persistence.js";
-import { isUsageLimitStopErrorCode } from "../engine/usage_limit_stop.js";
+import { CLAUDE_RELOGIN_ERROR_CODE, claudeReloginMessage, isUsageLimitStopErrorCode } from "../engine/usage_limit_stop.js";
 import type { BackendId, SSEEventPayload } from "../engine/protocol.js";
 import type { SessionBroadcaster } from "../upstream/session_broadcaster.js";
 import type { EventOutboxSessionEffect } from "../upstream/event_outbox.js";
@@ -45,6 +45,16 @@ export class TaskEngineEventPublisher {
     options: { alreadyPersisted?: boolean; backend?: BackendId } & EventSideEffectOptions = {},
   ): Promise<void> {
     const eventType = (event as { type: string }).type;
+
+    if (eventType === "error" && (event as { error_code?: string }).error_code === CLAUDE_RELOGIN_ERROR_CODE) {
+      const message = claudeReloginMessage(task.replyLanguage);
+      event = { ...event, message } as SSEEventPayload;
+      if (task.pendingTerminationHint === "limit_hit") {
+        delete task.pendingTerminationHint;
+        delete task.rateLimitStopInfo;
+      }
+      recordTerminationHint(task, "error_aborted", message);
+    }
 
     const sessionEffect = this.captureSessionId(task, event, eventType);
     this.captureGenerationFirstCall(task, event, eventType);

@@ -150,6 +150,18 @@ describe("ClaudeAccountService needs_relogin pool exclusion", () => {
     });
   });
 
+  it.each([true, false])("distinguishes sign-in from mixed pools (restricted=%s)", async (requireAccessTokenCredential) => {
+    const svc = createService();
+    await register(svc, ACC_A, nowMs + 7200_000, 1);
+    await svc.endRelogin(ACC_A, "needs_relogin");
+    const select = () => svc.select(selectInput("s1"), { requireAccessTokenCredential });
+    expect(await select()).toMatchObject({ reason: "needs_relogin", earliest_available_at: null });
+    await register(svc, ACC_B, nowMs + 7200_000, 2);
+    const resets_at = new Date(nowMs + 3600_000).toISOString();
+    await svc.reject({ account_id: ACC_B, scope: "all", resets_at, observed_at: new Date(nowMs).toISOString() });
+    expect(await select()).toMatchObject({ reason: "rate_limited", earliest_available_at: resets_at });
+  });
+
   it("takes an account reported with a session authentication failure out of selection", async () => {
     const svc = createService();
     await register(svc, ACC_A, nowMs + 7200_000, 1);

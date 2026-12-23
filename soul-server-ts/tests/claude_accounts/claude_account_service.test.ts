@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { IsolationAuthUnavailableError } from "../../src/runner/session_filesystem_errors.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ClaudeAccountProfileSymlinkConflictError,
@@ -1232,10 +1233,32 @@ describe("ClaudeAccountService restricted credential selection", () => {
       exclude_ids: [ACC_C],
     }, { requireAccessTokenCredential: true });
     expect(exhausted).toEqual({
+      reason: "rate_limited",
       pool_exhausted: true,
       available_count: 0,
       earliest_available_at: "2026-11-10T05:00:00.000Z",
     });
+  });
+
+  it("returns the first reset when all restricted accounts are blocked", async () => {
+    const service = await createService({
+      accounts: [ACC_A, ACC_B].map(id => ({ id, credentials: { accessToken: id, expiresAt: nowMs + 7200_000 } })),
+    });
+    for (const [id, hours] of [[ACC_A, 2], [ACC_B, 1]] as const) {
+      await service.reject({ account_id: id, scope: "all", observed_at: new Date(nowMs).toISOString(),
+        resets_at: new Date(nowMs + hours * 3600_000).toISOString() });
+    }
+    expect(await service.select({ session_id: "s", turn_id: "t" }, { requireAccessTokenCredential: true }))
+      .toMatchObject({ reason: "rate_limited", earliest_available_at: new Date(nowMs + 3600_000).toISOString() });
+  });
+
+  it("keeps a failed renewal on an unblocked account distinct from a limit", async () => {
+    const service = await createService({
+      accounts: [{ id: ACC_A, credentials: { accessToken: "expired", expiresAt: nowMs - 1000 } }],
+      renewalWrites: () => undefined,
+    });
+    await expect(service.select({ session_id: "s", turn_id: "t" }, { requireAccessTokenCredential: true }))
+      .rejects.toBeInstanceOf(IsolationAuthUnavailableError);
   });
 
   it("fails closed before selection when no candidate has a usable access token", async () => {

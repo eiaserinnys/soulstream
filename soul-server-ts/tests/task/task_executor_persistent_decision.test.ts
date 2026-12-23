@@ -825,6 +825,24 @@ describe("TaskExecutor persistent decision wiring", () => {
     expect(task.terminationReason).toBe("limit_hit");
   });
 
+  it("aborts for sign-in without a decision, fallback or resume", async () => {
+    const task = makeTask();
+    const runtime = makeRuntime(task, []);
+    const rollover = vi.spyOn(runtime.persistentSessions, "requestGenerationRollover");
+    const engine = makeClaudeEngine(async function* () {
+      yield { type: "error", error_code: "claude_accounts_need_relogin", message: "Sign in again", fatal: true,
+        timestamp: Date.now() / 1000 } as SSEEventPayload;
+      throw new Error("Sign in again");
+    }, { workspaceDir: "/tmp/claude-default" });
+    await runTurn(taskExecutor(task, runtime, () => engine), task);
+    expect(task.terminationReason).toBe("error_aborted");
+    expect(runtime.persistenceDouble.enqueueEvent.mock.calls.some(
+      call => (call[1] as Record<string, unknown>).kind === "persistent_decision",
+    )).toBe(false);
+    expect(rollover).not.toHaveBeenCalled();
+    expect(runtime.scheduleService.scheduleResumeAfterLimit).not.toHaveBeenCalled();
+  });
+
   it("switches a Claude pool-only rate-limit error to Argon and schedules its resume", async () => {
     const task = makeTask();
     task.metadata = [{

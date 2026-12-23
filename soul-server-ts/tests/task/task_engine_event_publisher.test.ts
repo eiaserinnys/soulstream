@@ -63,6 +63,20 @@ function makePublisherDeps() {
 }
 
 describe("TaskEngineEventPublisher", () => {
+  it.each([["en", "sign in again"], ["ko", "로그인"], ["ja", "ログイン"], ["zh-Hans", "登录"]] as const)(
+    "records sign-in in %s even after a rejected alert", async (replyLanguage, text) => {
+      const publisher = new TaskEngineEventPublisher(makePublisherDeps());
+      const task = makeTask({ replyLanguage });
+      await publisher.publishEngineEvent(task, { type: "credential_alert", status: "rejected" } as SSEEventPayload);
+      await publisher.publishEngineEvent(task, {
+        type: "error", error_code: "claude_accounts_need_relogin", fatal: true,
+      } as SSEEventPayload);
+      expect(task.pendingTerminationHint).toBe("error_aborted");
+      expect(task.pendingTerminationDetail).toContain(text);
+      expect(task.rateLimitStopInfo).toBeUndefined();
+    },
+  );
+
   it("captures terminal rate-limit metadata for the completion notification", async () => {
     const deps = makePublisherDeps();
     const publisher = new TaskEngineEventPublisher(deps);

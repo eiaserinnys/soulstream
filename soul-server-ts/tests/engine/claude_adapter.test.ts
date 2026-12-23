@@ -809,7 +809,7 @@ describe("ClaudeEngineAdapter options parity", () => {
       }));
   });
 
-  it("keeps the pool exhaustion code but asks for relogin when every account needs it", async () => {
+  it("uses its own code and asks for relogin when every account needs it", async () => {
     const { client, accountTurnPort, engine } = exhaustedPoolEngine({
       pool_exhausted: true as const,
       available_count: 0 as const,
@@ -827,7 +827,7 @@ describe("ClaudeEngineAdapter options parity", () => {
     expect(enginePayloads(frames))
       .toContainEqual(expect.objectContaining({
         type: "error",
-        error_code: "claude_rate_limit_stop_failure",
+        error_code: "claude_accounts_need_relogin",
         message: expect.stringContaining("sign in again"),
       }));
   });

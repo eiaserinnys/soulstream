@@ -122,6 +122,34 @@ describe("Claude account pool environment", () => {
 });
 
 describe("Claude account pool without a model", () => {
+  it.each(["needs_relogin", "rate_limited"] as const)("preserves %s on start, switch and compact", async reason => {
+    const reset = reason === "rate_limited" ? "2027-01-01T00:00:00.000Z" : null;
+    const code = reset ? "claude_rate_limit_stop_failure" : "claude_accounts_need_relogin";
+    const select = vi.fn().mockResolvedValue({ pool_exhausted: true, available_count: 0, reason, earliest_available_at: reset });
+    const client: ClaudeClient = {
+      async *runPersistent(options, signal) {
+        await options.onAccountRateLimit!({ info: {}, inputUuid: "t", inputDelivery: "not_sent" }, signal);
+        yield { type: "complete", result: "unexpected" };
+      },
+      async close() {},
+    };
+    const engine = () => new ClaudeEngineAdapter({
+      workspaceDir: "/tmp/claude-work", client, processEnv: {}, claudeAccountPoolEnabled: true,
+      claudeAccountTurnPort: { select, reject: vi.fn(), release: vi.fn(), reportAuthFailure: vi.fn() },
+      persistentSessionRegistry: { acquire: () => client, release: vi.fn(), reserve: vi.fn(), close: vi.fn() } as never,
+    }, pino({ level: "silent" }));
+    const params = { agentSessionId: "s", prompt: "hello", inputUuid: "t", claudeAccountPoolTarget: true };
+    for (const switching of [false, true]) {
+      if (switching) select.mockResolvedValueOnce({ account_id: "a", config_dir: "/accounts/a", available_count: 1 });
+      const events: unknown[] = [];
+      await expect((async () => {
+        for await (const event of engine().execute(params)) events.push(event);
+      })()).rejects.toThrow();
+      expect(events).toContainEqual(expect.objectContaining({ error_code: code, ...(reset ? { resets_at: reset } : {}) }));
+    }
+    await expect(engine().compact("backend", params)).rejects.toMatchObject({ reason, error_code: code, resets_at: reset });
+  });
+
   it("selects an account for the turn and compact and passes no model to the SDK", async () => {
     const captured: Array<ClaudeRunOptions | undefined> = [];
     async function* complete(options: ClaudeRunOptions) {
