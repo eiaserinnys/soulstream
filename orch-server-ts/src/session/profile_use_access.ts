@@ -1,3 +1,4 @@
+import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
 import type { AuditEntry } from "../audit/audit_writer.js";
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import { isTerminalSessionStatus } from "./session_status.js";
@@ -54,18 +55,41 @@ export function createProfileUseAccess(
     throw new ProfileUseDenied(agentId);
   }
 
+  async function requireResume(
+    sessionId: string,
+    authorize: (agentId: string) => Promise<void> = agentId => require({ sessionId }, agentId, "system"),
+  ) {
+    const sql = await db.resolveSql();
+    const [session] = await sql<{ agent_id: string | null; status: string }[]>`
+      SELECT agent_id, status FROM sessions WHERE session_id = ${sessionId}
+    `;
+    if (session?.agent_id && isTerminalSessionStatus(session.status)) await authorize(session.agent_id);
+  }
+
   return {
     resolve,
     require,
-    async requireResume(
+    requireResume,
+    async requireDeliveryResume(
+      row: Pick<SessionDeliveryRow, "delivery_id" | "source_session_id">,
       sessionId: string,
-      authorize: (agentId: string) => Promise<void> = agentId => require({ sessionId }, agentId, "system"),
     ) {
-      const sql = await db.resolveSql();
-      const [session] = await sql<{ agent_id: string | null; status: string }[]>`
-        SELECT agent_id, status FROM sessions WHERE session_id = ${sessionId}
-      `;
-      if (session?.agent_id && isTerminalSessionStatus(session.status)) await authorize(session.agent_id);
+      await requireResume(sessionId, async agentId => {
+        let actor: ProfileUseActor = { sessionId: row.source_session_id ?? sessionId };
+        if (!row.source_session_id) {
+          const sql = await db.resolveSql();
+          // The server writes acceptance in the same transaction as registration.
+          const [accepted] = await sql<{ user_id: string | null; agent_session_id: string | null }[]>`
+            SELECT user_id, agent_session_id FROM audit_entries
+            WHERE action = 'session.steer.accepted' AND request_id = ${"delivery:" + row.delivery_id}
+              AND item_kind = 'session' AND item_id = ${sessionId}
+            ORDER BY occurred_at DESC, id DESC LIMIT 1
+          `;
+          if (accepted?.agent_session_id) actor = { sessionId: accepted.agent_session_id };
+          else if (accepted?.user_id) actor = { user: accepted.user_id };
+        }
+        await require(actor, agentId, "system");
+      });
     },
   };
 }

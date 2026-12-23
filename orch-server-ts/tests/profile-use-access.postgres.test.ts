@@ -4,6 +4,10 @@ import { createAuditWriter } from "../src/audit/audit_writer.js";
 import { createProfileUseAccess } from "../src/session/profile_use_access.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import Fastify from "fastify";
+import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
+import { SessionDeliveryRepository } from "../src/control_plane/repositories/session_delivery_repository.js";
+import { deliveryHandlers } from "../src/mcp/delivery_handlers.js";
+import { replayPendingImmediateDeliveriesForNode } from "../src/production.js";
 import { createCardDispatchRuntime } from "../src/cards/card_dispatch_runtime.js";
 import { InMemoryNodeRegistry } from "../src/node/registry.js";
 import { RecurringJobService } from "../src/recurring-jobs/service.js";
@@ -169,12 +173,77 @@ it("preserves existing launch access and audits profile denials for users and ag
     expect(deniedResume.json().error.message).toContain("restricted");
     expect(sendPendingCommand).not.toHaveBeenCalled();
 
+    const ledger = new SessionDeliveryRepository(sql);
+    const deliveryId = "74ce6a74-2d92-4e33-aa73-97c7e2f05593";
+    const source = "coordinator_request";
+    const canonical = buildCanonicalDeliveryPayload({
+      text: "Replay", user: "agent", source, relationKey: deliveryId, completionId: deliveryId,
+    });
+    await ledger.register({
+      deliveryId, targetSessionId: targetId, sourceSessionId: sessionId, source,
+      relationKey: deliveryId, completionId: deliveryId, intent: "durable_next_turn", ...canonical,
+    });
+    const humanTarget = "ec789a5b-49bf-4602-9ed3-767d1bb27db1";
+    const humanDelivery = "4a13e109-0243-4ec8-adfc-d660f3993177";
+    await sql`INSERT INTO sessions (session_id, node_id, agent_id, status, created_by_user_id)
+      VALUES (${humanTarget}, 'local', 'restricted', 'completed', ${owner!.id})`;
+    await ledger.register({
+      deliveryId: humanDelivery, targetSessionId: humanTarget, source: "user_message", intent: "human_live_steer",
+      relationKey: humanDelivery, completionId: humanDelivery,
+      ...buildCanonicalDeliveryPayload({
+        text: "Replay human input", user: "human", source: "user_message",
+        relationKey: humanDelivery, completionId: humanDelivery,
+      }),
+    });
+    await sql`INSERT INTO audit_entries (occurred_at, entry_type, action, result, channel, user_id, item_kind, item_id, request_id)
+      VALUES (NOW(), 'change', 'session.steer.accepted', 'allowed', 'web',
+        ${member!.id}, 'session', ${humanTarget}, ${"delivery:" + humanDelivery})`;
+    const cardDeliveryId = "dc7c664e-1fd2-4a91-94c5-a2012511106e";
+    const cardDelivery = await ledger.register({
+      deliveryId: cardDeliveryId, targetSessionId: targetId, sourceSessionId: sessionId,
+      source: "card_change", intent: "durable_next_turn", relationKey: cardDeliveryId, completionId: cardDeliveryId,
+      ...buildCanonicalDeliveryPayload({
+        text: "Resume card", user: "agent", source: "card_change",
+        relationKey: cardDeliveryId, completionId: cardDeliveryId,
+      }),
+    });
+    await expect(runtime.sendWorkDelivery(cardDelivery.row)).rejects.toMatchObject({ code: "PROFILE_USE_DENIED" });
+    const replay = () => replayPendingImmediateDeliveriesForNode({
+      nodeId: "local", connectionId: "test", deliveries: ledger,
+      sessionRouter: router, sessionBridge: bridge, profileUse: access, warn: vi.fn(),
+    });
+    await replay();
+    await replay();
+    for (const id of [deliveryId, humanDelivery, cardDeliveryId]) expect(await ledger.get(id)).toMatchObject({
+      state: "uncertain", aggregate_state: "dead_letter", attempt_count: 1,
+      dead_letter_reason: expect.stringContaining("restricted"),
+    });
+
+    const repositoryProvider = vi.fn(async () => ledger);
+    const coordinator = await deliveryHandlers.send_message_to_coordinator({
+      deliveries: { coordinatorSessionId: async () => targetId },
+      sessionMessages: {
+        deliveryRepositoryProvider: repositoryProvider,
+        requireResumeProfile: (_caller: unknown, id: string, callerSessionId: string) =>
+          access.requireResume(id, agentId => access.require({ sessionId: callerSessionId }, agentId, "mcp")),
+      },
+    } as never, { text: "Continue" }, { callerSessionId: sessionId } as never);
+    expect(coordinator).toMatchObject({
+      isError: true, structuredContent: { code: "PROFILE_USE_DENIED", error: expect.stringContaining("restricted") },
+    });
+    expect(repositoryProvider).not.toHaveBeenCalled();
+    expect(sendPendingCommand).not.toHaveBeenCalled();
+
     await audit.flush();
     expect(await sql`
       SELECT channel, item_id, result FROM audit_entries
       WHERE action = 'agent_profile.use' ORDER BY channel
     `).toEqual([
       { channel: "mcp", item_id: "restricted", result: "refused" },
+      { channel: "mcp", item_id: "restricted", result: "refused" },
+      { channel: "system", item_id: "restricted", result: "refused" },
+      { channel: "system", item_id: "restricted", result: "refused" },
+      { channel: "system", item_id: "restricted", result: "refused" },
       { channel: "system", item_id: "restricted", result: "refused" },
       { channel: "system", item_id: "restricted", result: "refused" },
       ...Array.from({ length: 5 }, () => ({ channel: "web", item_id: "restricted", result: "refused" })),

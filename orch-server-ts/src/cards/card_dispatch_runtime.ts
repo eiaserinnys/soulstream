@@ -251,7 +251,6 @@ export async function createCardDispatchRuntime(options: {
         },
         {
           ...input,
-          ...(actor?.actor_session_id ? { callerSessionId: actor.actor_session_id } : {}),
           attachmentPaths: attachments.attachment_paths,
           attachmentIds: attachments.attachment_ids,
           attachmentBindings: attachments.attachment_bindings,
@@ -263,7 +262,7 @@ export async function createCardDispatchRuntime(options: {
       );
     },
     sendMessage: async (sessionId, text, changeDelivery?:import("./card_change_notification.js").CardChangeDelivery, attachments?:readonly CardAttachment[]) => {
-      await options.profileUse?.requireResume(sessionId);
+      if (!changeDelivery) await options.profileUse?.requireResume(sessionId);
       const parsed = changeDelivery ? cardChangeIntervenePayload(sessionId, text, changeDelivery) : intervenePayload(sessionId, {
         text,
         caller_info: { source: "system" },
@@ -303,7 +302,8 @@ export async function createCardDispatchRuntime(options: {
           });
           if (!registered) throw new VerificationWakeChanged();
         }
-        return sendCardChangeOnce(repository, payload, send, registered);
+        return sendCardChangeOnce(repository, payload, send, registered,
+          async row => await options.profileUse?.requireDeliveryResume(row, sessionId));
       }
       const response = await send(payload);
       if (response.status === "error" || response.type === "error")
@@ -331,11 +331,8 @@ export async function createCardDispatchRuntime(options: {
       return response;
     };
     try {
-      const sourceId = row.source_session_id;
-      await options.profileUse?.requireResume(parsed.value.agentSessionId, sourceId
-        ? agentId => options.profileUse!.require({ sessionId: sourceId }, agentId, "mcp")
-        : undefined);
-      await sendCardChangeOnce(repository, parsed.value, send, row);
+      await sendCardChangeOnce(repository, parsed.value, send, row,
+        async claimed => await options.profileUse?.requireDeliveryResume(claimed, parsed.value.agentSessionId));
     } catch (error) {
       const current = await repository.get(row.delivery_id);
       if (isAcceptedDelivery(current)) return;

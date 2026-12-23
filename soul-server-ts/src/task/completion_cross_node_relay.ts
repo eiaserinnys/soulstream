@@ -1,4 +1,5 @@
 import type { Logger } from "pino";
+import { isRecord } from "@soulstream/wire-schema/json-record";
 
 import type { CompletionDeliveryVerdict } from "./completion_delivery_verdict.js";
 import { OrchInterveneClient, OrchInterveneRequestError } from "./orch_intervene_client.js";
@@ -75,6 +76,14 @@ export async function relayCompletionCrossNode(
         },
         "Cross-node completion notification: orch returned non-2xx",
       );
+      if (err.status === 403) {
+        let body: unknown;
+        try { body = JSON.parse(err.responseBody); } catch { body = null; }
+        const error = isRecord(body) && isRecord(body.error) ? body.error : null;
+        if (error?.code === "PROFILE_USE_DENIED" && typeof error.message === "string") {
+          return { kind: "failed", permanent: true, reason: error.message };
+        }
+      }
       return { kind: "failed", reason: `orch_http_${err.status}` };
     }
     logger.error(

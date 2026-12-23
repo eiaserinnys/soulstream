@@ -46,6 +46,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { FastifyInstance, FastifyListenOptions, FastifyRequest } from "fastify";
+import type { ProfileUseAccess } from "./session/profile_use_access.js";
 import { SERVICE_CALLER, isServiceCaller, type ServiceCaller } from "./auth/service_caller.js";
 
 import { createApp, type CreateAppOptions } from "./app.js";
@@ -552,6 +553,7 @@ export async function createLiveProductionApplication(
         await replayPendingImmediateDeliveriesForNode({
           nodeId,
           connectionId,
+          profileUse: providers.profileUse,
           deliveries: (await persistenceRepositoryProvider()).deliveries,
           sessionRouter: runtimeServices.sessionRouter,
           sessionBridge: runtimeServices.sessionBridge,
@@ -1490,6 +1492,7 @@ export async function createLiveProductionApplication(
           await replayPendingImmediateDeliveriesForNode({
             nodeId: node.nodeId,
             connectionId: node.connectionId,
+            profileUse: providers.profileUse,
             deliveries,
             sessionRouter: runtimeServices.sessionRouter,
             sessionBridge: runtimeServices.sessionBridge,
@@ -1762,6 +1765,7 @@ export async function replayPendingImmediateDeliveriesForNode(input: {
   sessionBridge: OrchestratorRuntimeServices["sessionBridge"];
   warn(message: string): void;
   moveToPersistentRunNode?(sessionId: string): Promise<void>;
+  profileUse?: ProfileUseAccess;
   attemptTokenPrefix?: "node-ready" | "maintenance";
 }): Promise<void> {
   const attemptTokenPrefix = input.attemptTokenPrefix ?? "node-ready";
@@ -1793,6 +1797,7 @@ export async function replayPendingImmediateDeliveriesForNode(input: {
     try {
       const parsed = sessionDeliveryInterventionPayload(row, attemptToken);
       if (!parsed.ok) throw new Error(parsed.message);
+      await input.profileUse?.requireDeliveryResume(row, parsed.value.agentSessionId);
       if (row.source === "card_created" || row.source === "card_link_unbound" || row.source === "coordinator_request") {
         await input.moveToPersistentRunNode?.(parsed.value.agentSessionId);
       }
@@ -2128,6 +2133,7 @@ export function buildProductionRouteOptions({
     config,
     corsAllowedOrigins,
     ...(conversationService ? { conversationRoutes: { service: conversationService,
+      resolveProfileUse: providers.nodeAgentProfileRoutes.resolveProfileUse,
       messages: new ConversationMessageService(conversationSql!, conversationPorts!), liveEvents: providers.runtime.sessionHistoryRoutes.liveEvents, closeAfterHistorySync: providers.runtime.sessionHistoryRoutes.closeAfterHistorySync, resolveAccount: async (request) => {
       const service = verifyServiceBearerAuthorization(request.headers.authorization, {
         configuredToken: config.authBearerToken,

@@ -1,3 +1,4 @@
+import { ProfileUseDenied } from "../session/profile_use_access.js";
 import { randomUUID } from "node:crypto";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
 import {
@@ -56,6 +57,7 @@ export async function sendCardChangeOnce(
   payload: InterveneNodeCommandPayload,
   send: (payload: InterveneNodeCommandPayload) => Promise<Record<string, unknown>>,
   registeredRow?: SessionDeliveryRow,
+  authorize?: (row: SessionDeliveryRow) => Promise<void>,
 ): Promise<void> {
   const id = payload.delivery_id!;
   if(registeredRow&&registeredRow.delivery_id!==id)throw new Error(`Card delivery identity mismatch: ${id}`);
@@ -73,6 +75,7 @@ export async function sendCardChangeOnce(
     throw new Error(`Card delivery has no confirmed acceptance: ${id}`);
   }
   try {
+    await authorize?.(claimed);
     const response = await send({ ...payload, delivery_attempt_token: token });
     // Ack alone is insufficient: unknown/deferred and transport failures are not success.
     if (response.status === "error" || response.type === "error") {
@@ -85,7 +88,7 @@ export async function sendCardChangeOnce(
   } catch (error) {
     // Only a rejection the node answered explicitly releases the claim. Timeouts,
     // response-less rejections and unconfirmed acceptance still wait for expiry.
-    if (isExplicitNodeRejection(error)) {
+    if (error instanceof ProfileUseDenied || isExplicitNodeRejection(error)) {
       await releaseDeliveryAttemptAfterSendFailure({
         repository,
         deliveryId: id,
