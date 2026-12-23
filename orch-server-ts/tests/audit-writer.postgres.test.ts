@@ -62,6 +62,31 @@ it("expires old partitions, keeps the current one and logs the run", async () =>
   }
 });
 
+it("fails audit expiry on lock contention without logging a run or blocking writes", async () => {
+  const db = await openIsolatedPostgres({ max: 3 });
+  const sql = db.sql as unknown as LivePostgresSql;
+  try {
+    const lockConnection = await db.sql.reserve();
+    try {
+      await lockConnection`BEGIN`;
+      await lockConnection`LOCK TABLE ONLY audit_entries IN ACCESS SHARE MODE`;
+      const startedAt = Date.now();
+      await expect(expireAuditPartitions(sql, 30, 100)).rejects.toMatchObject({ code: "55P03" });
+      expect(Date.now() - startedAt).toBeLessThan(1500);
+      expect(await db.sql`SELECT id FROM audit_entries WHERE action = 'audit.expire'`).toHaveLength(0);
+      await recordChange(sql, { channel: "system", action: "test.audit.write" });
+      expect(await db.sql`SELECT action FROM audit_entries WHERE action = 'test.audit.write'`).toEqual([
+        { action: "test.audit.write" },
+      ]);
+    } finally {
+      await lockConnection`ROLLBACK`.catch(() => undefined);
+      lockConnection.release();
+    }
+  } finally {
+    await db.cleanup();
+  }
+});
+
 it("records old and new retention values in the setting transaction", async () => {
   const db = await openIsolatedPostgres();
   try {

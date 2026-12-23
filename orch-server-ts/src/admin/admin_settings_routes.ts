@@ -34,9 +34,13 @@ export function registerAdminSettingsRoutes(
 ): void {
   const retention = provider.auditRetention;
   if (retention) {
-    const expire = () => retention.expire().catch(error => app.log.error({ err: error }, "Audit expiry failed"));
-    const timer = setInterval(() => void expire(), 24 * 60 * 60 * 1000);
-    app.addHook("onReady", expire);
+    const expire = () => {
+      void retention.expire().catch(error => app.log.error({ err: error }, "Audit expiry failed"));
+    };
+    const timer = setInterval(expire, 24 * 60 * 60 * 1000);
+    app.addHook("onReady", async () => {
+      expire();
+    });
     timer.unref();
     app.addHook("onClose", async () => clearInterval(timer));
   }
