@@ -85,6 +85,7 @@ export async function prepareGitView(
 ): Promise<MountBinding[]> {
   const { input, ports, sandboxDirectory } = args;
   const bindings: MountBinding[] = [];
+  const writableSharedGit = input.decision.reason !== "effective-permission";
   const registered = new Set<string>();
   const attachments = [...input.ownedWorktrees, ...input.attachedWorktrees];
 
@@ -143,6 +144,7 @@ export async function prepareGitView(
       const hostPath = join(commonDirectoryReal, name);
       const fact = await ports.lstatPath(hostPath);
       if (!fact) {
+        if (!writableSharedGit) continue;
         // 새 repo에는 logs/worktrees가 없을 수 있다. 원본에 미리 만든다.
         await ports.ensureDirectory(hostPath, 0o700);
       } else if (fact.kind !== "directory") {
@@ -153,8 +155,8 @@ export async function prepareGitView(
       const source = await ports.resolveRealPath(hostPath);
       bindings.push({
         source,
-        destination: join(commonDirectory, name),
-        writable: true,
+destination: join(commonDirectory, name),
+        writable: writableSharedGit,
       });
     }
 

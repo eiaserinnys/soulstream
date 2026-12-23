@@ -63,37 +63,47 @@ describe("RunnerCommandDispatcher", () => {
     });
   });
 
-  it("ACKs execute by commandId and runs the JSON-round-tripped DTO", async () => {
-    const executeToFrameChannel = vi.fn(async (params, channel) => {
-      expect(params).not.toBe(sourceParams);
-      await channel.emit(engineEventFrame({ type: "complete", timestamp: 1 }));
-    });
-    const dispatcher = new InProcessRunnerCommandDispatcher(makeEngine({ executeToFrameChannel }));
-    const sourceParams = {
-      agentSessionId: "session-1",
-      prompt: "hello",
-      sessionItems: [{ role: "user", content: "hello" }],
-    };
+  it.each([undefined, {
+    sessionId: "session-1",
+    tier: "restricted",
+    policyVersion: 1,
+    reason: "effective-permission",
+    presetId: null,
+  }] satisfies EngineExecuteParams["executionSecurity"][])(
+    "runs an ordinary execute turn through the frame dispatcher with security %j",
+    async (executionSecurity) => {
+      const executeToFrameChannel = vi.fn(async (params, channel) => {
+        expect(params).not.toBe(sourceParams);
+        await channel.emit(engineEventFrame({ type: "complete", timestamp: 1 }));
+      });
+      const dispatcher = new InProcessRunnerCommandDispatcher(makeEngine({ executeToFrameChannel }));
+      const sourceParams = {
+        agentSessionId: "session-1",
+        prompt: "hello",
+        sessionItems: [{ role: "user", content: "hello" }],
+        ...(executionSecurity ? { executionSecurity } : {}),
+      };
 
-    const result = await dispatcher.dispatch(executeCommandFrame("execute-1", sourceParams));
+      const result = await dispatcher.dispatch(executeCommandFrame("execute-1", sourceParams));
 
-    expect(result).toMatchObject({
-      kind: "command_result",
-      commandId: "execute-1",
-      result: { status: "ok" },
-    });
-    await expect(drain(dispatcher.events("execute-1"))).resolves.toEqual([
-      engineEventFrame({
-        type: "complete",
-        timestamp: 1,
-        output_command_id: "execute-1",
-      }),
-    ]);
-    expect(executeToFrameChannel).toHaveBeenCalledWith(
-      expect.objectContaining(sourceParams),
-      expect.anything(),
-    );
-  });
+      expect(result).toMatchObject({
+        kind: "command_result",
+        commandId: "execute-1",
+        result: { status: "ok" },
+      });
+      await expect(drain(dispatcher.events("execute-1"))).resolves.toEqual([
+        engineEventFrame({
+          type: "complete",
+          timestamp: 1,
+          output_command_id: "execute-1",
+        }),
+      ]);
+      expect(executeToFrameChannel).toHaveBeenCalledWith(
+        expect.objectContaining(sourceParams),
+        expect.anything(),
+      );
+    },
+  );
 
   it.each([
     {

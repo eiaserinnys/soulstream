@@ -440,7 +440,7 @@ export async function prepareIsolationPlan(
   const restrictedCredential = await ports.issueRestrictedCredential(
     input.decision.sessionId,
   );
-  const githubEnvironment = await ports.prepareGitHubCredential();
+const githubEnvironment = strictFilesystem ? {} : await ports.prepareGitHubCredential();
   const ghConfigDirectory = join(sandbox, "gh");
   await ports.ensureDirectory(ghConfigDirectory, 0o700);
 

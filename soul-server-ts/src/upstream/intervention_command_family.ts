@@ -1,4 +1,5 @@
 import type { AttachmentPathBinding } from "@soulstream/wire-schema/attachments";
+import { SessionIsolationUnavailableError } from "../runner/session_filesystem_errors.js";
 import type { ContextItem } from "@soulstream/wire-schema";
 import type { CallerInfo } from "../task/task_models.js";
 import type { DeliveryMetadataWireFields } from "@soulstream/wire-schema/session-delivery";
@@ -119,6 +120,9 @@ async function handleIntervene(
         cell: verdict.decision.cell,
         intents: verdict.decision.intents,
       });
+    }
+    if (err instanceof SessionIsolationUnavailableError) {
+      throw new CommandDispatchError(err.message, err.code);
     }
     if (err instanceof ResumeRejectedError) {
       throw new CommandDispatchError(err.message, RESUME_REJECTED_CODE);

@@ -158,6 +158,38 @@ function makeDeliveryGate(admission: ReturnType<typeof admitted>) {
 }
 
 describe("TaskInterventionRoute.addIntervention", () => {
+  it.each([undefined, "untrusted-preset", "effective-permission"] as const)(
+    "requires effective-permission isolation for restricted direct input (%s)",
+    async (reason) => {
+      const task = makeTask({ status: "running" });
+      if (reason) {
+        task.executionSecurity = {
+          sessionId: task.agentSessionId, tier: "restricted", policyVersion: 1, reason, presetId: null,
+        };
+        task.runner = {
+          ...activeRunner(),
+          isolation: { tier: "restricted", policyDigest: "test-policy", attachedWorktreeIds: [] },
+        };
+      }
+      const { route, runningInterventionTransition } = makeSubject([task]);
+      const result = route.addIntervention({
+        agentSessionId: task.agentSessionId,
+        requiredExecutionTier: "restricted",
+        text: "continue",
+        user: "test",
+      }, vi.fn());
+
+      if (reason === "effective-permission") {
+        await expect(result).resolves.toMatchObject({ queued: true });
+        expect(runningInterventionTransition.deliver).toHaveBeenCalledOnce();
+      } else {
+        await expect(result).rejects.toMatchObject({ code: "SESSION_ISOLATION_UNAVAILABLE" });
+        expect(runningInterventionTransition.deliver).not.toHaveBeenCalled();
+        expect(runningInterventionTransition.queueOnly).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it("delivers coordinator requests into the active turn", async () => {
     const task = makeTask({ status: "running", persistent: true });
     const { route, runningInterventionTransition } = makeSubject([task]);

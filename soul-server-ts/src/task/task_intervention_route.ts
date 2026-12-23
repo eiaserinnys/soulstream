@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { SessionIsolationUnavailableError } from "../runner/session_filesystem_errors.js";
 
 import type { AttachmentPathBinding } from "@soulstream/wire-schema/attachments";
 import type { Logger } from "pino";
@@ -74,6 +75,7 @@ type InterventionOutcome =
 
 /** addIntervention이 받는 메시지. dispatcher가 wire payload에서 조립. */
 export interface AddInterventionParams {
+  requiredExecutionTier?: Task["requiredExecutionTier"];
   agentSessionId: string;
   text: string;
   user: string;
@@ -319,6 +321,15 @@ export class TaskInterventionRoute {
         && !request.targetContentReceiptAbsent;
       let result: AddInterventionResult;
       const stopEnd = ensureOnly ? undefined : stopEndOf(task);
+      if (
+        request.requiredExecutionTier === "restricted"
+        && (isRunning || stopEnd)
+        && !(task.runner?.isolation?.tier === "restricted"
+          && task.executionSecurity?.tier === "restricted"
+          && task.executionSecurity.reason === "effective-permission")
+      ) {
+        throw new SessionIsolationUnavailableError("The active execution does not satisfy the required sandbox policy");
+      }
       if (stopEnd) {
         // 멈추는 중에는 끊길 턴에 넣지 않고 멈춤 장벽도 건드리지 않는다. 대기 줄에 쌓고
         // 멈춤이 끝나면 한 번 다시 띄운다(카드 #1266 U5b, 바깥 요청 칸 stopping/intervene).
