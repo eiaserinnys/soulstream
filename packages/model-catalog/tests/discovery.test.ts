@@ -39,3 +39,17 @@ test("prefixes a Claude automatic preset id once", () => {
   ]);
   assert.deepEqual(merged.presets.map((preset) => preset.id), ["claude-model-a-1m", "claude-model-b"]);
 });
+
+test("refreshes cached automatic metadata while retaining unmatched presets", () => {
+  const cached = { id: "claude-opus", label: "Opus 5.5", backend: "claude", model: "opus",
+    supported_efforts: ["low", "high"], default_effort: "low" };
+  const fallback = { id: "claude-sonnet", label: "Sonnet", backend: "claude", model: "sonnet" };
+  const source = document([cached, fallback]);
+  const found = [{ backend: "claude" as const, model: "opus", label: "Opus 5.6",
+    supported_efforts: ["high", "max"], default_effort: "high" }];
+  assert.deepEqual(mergeDiscoveredModels(source, found).presets, source.presets);
+  assert.deepEqual(mergeDiscoveredModels(source, found, { refreshAutomatic: true }).presets, [
+    { ...cached, label: "Opus 5.6", supported_efforts: ["high", "max"], default_effort: "high" },
+    fallback,
+  ]);
+});
