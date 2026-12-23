@@ -28,7 +28,8 @@ export function ProfileCategoryFields({ agentId, request }: { agentId: string; r
     const abort = new AbortController();
     request(url, { signal: abort.signal }).then(async response => {
       if (!response.ok) throw new Error(fallback);
-      const data = await response.json() as CategoryCatalog;
+      const data: CategoryCatalog | null = await response.json();
+      if (!data || !Array.isArray(data.agents) || !Array.isArray(data.categories)) throw new Error(fallback);
       if (!abort.signal.aborted) setCatalog(data);
     }).catch(() => {
       if (!abort.signal.aborted) setError(fallback);

@@ -63,6 +63,7 @@ export function stubEditorFetch({ profiles = [sampleProfile], bundles = [], hand
     if (call.url === "/api/config/settings") return jsonResponse({ categories: [] });
     if (call.url === "/api/context-bundles") return jsonResponse({ bundles });
     if (call.url === "/api/agent-profiles") return jsonResponse({ profiles });
+    if (call.url === "/api/admin/agent-categories") return jsonResponse({ agents: [], categories: [] });
     if (call.url.endsWith("/agents")) return jsonResponse({ agents: [] });
     if (call.url.endsWith("/model-presets")) return jsonResponse({ model_presets: [] });
     return jsonResponse({});
