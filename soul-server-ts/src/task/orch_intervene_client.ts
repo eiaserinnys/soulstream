@@ -38,12 +38,12 @@ export class OrchInterveneClient {
     private readonly fetchImpl?: typeof fetch,
   ) {}
 
-  async send(params: AddInterventionParams): Promise<OrchInterveneAck> {
+  async send(params: AddInterventionParams, sourceSessionId?: string): Promise<OrchInterveneAck> {
     const response = await fetchOrchResponse(
       this.orch,
       "POST",
       `/api/sessions/${params.agentSessionId}/intervene`,
-      buildBody(params),
+      buildBody(params, sourceSessionId),
       {
         timeoutMs: ORCH_HOST_REQUEST_TIMEOUT_MS,
         ...(this.fetchImpl ? { fetchImpl: this.fetchImpl } : {}),
@@ -81,10 +81,11 @@ export class OrchInterveneClient {
   }
 }
 
-function buildBody(params: AddInterventionParams): Record<string, unknown> {
+function buildBody(params: AddInterventionParams, sourceSessionId?: string): Record<string, unknown> {
   return {
     text: params.text,
     user: params.user,
+    ...(sourceSessionId ? { completion_source_session_id: sourceSessionId } : {}),
     ...(params.callerInfo !== undefined ? { caller_info: params.callerInfo } : {}),
     ...(params.rateLimitType !== undefined ? { rate_limit_type: params.rateLimitType } : {}),
     ...(params.resetsAt !== undefined ? { resets_at: params.resetsAt } : {}),

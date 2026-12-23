@@ -16,6 +16,10 @@ import {
   type SessionStreamEvent,
 } from "../src/index.js";
 import { PendingNodeCommandRejectedError } from "../src/node/pending_commands.js";
+import { ProfileUseDenied } from "../src/session/profile_use_access.js";
+import { SERVICE_CALLER } from "../src/auth/service_caller.js";
+import { createExternalInterventionDispatch } from "../src/external_access/external_input_service.js";
+import { sessionMessageHandlers } from "../src/mcp/session_message_handlers.js";
 import { isDirectHumanSessionInput } from "../src/session/session_action_command_routes.js";
 import {
   createActionHarness,
@@ -103,6 +107,54 @@ describe("session action command HTTP route harness", () => {
         true,
       ],
     ]);
+  });
+
+  it("authorizes external MCP messages and admitted external input as their verified owners", async () => {
+    const { router, bridge } = createHarnessCore();
+    const requireResumeProfile = vi.fn(async () => { throw new ProfileUseDenied("restricted"); });
+    const commands = { router, bridge, requireResumeProfile };
+    const result = await sessionMessageHandlers.send_message_to_session(
+      { sessionMessages: commands } as never,
+      { message: "continue", target_session_id: "target" },
+      { principal: "external", callerSessionId: null, nodeId: "local",
+        externalCaller: { source: "external", displayName: "External agent" },
+        ownedAgent: { agentId: "agent", credentialId: "credential", ownerEmail: "mcp-owner@example.test" },
+        callerInfo: { email: "display-only@example.test" } } as never,
+    );
+    expect(result).toMatchObject({ isError: true, structuredContent: { code: "PROFILE_USE_DENIED" } });
+    expect(requireResumeProfile).toHaveBeenLastCalledWith(SERVICE_CALLER, "target", null, "mcp-owner@example.test");
+
+    const dispatch = createExternalInterventionDispatch(commands);
+    expect(await dispatch("target", {
+      text: "continue", caller_info: { issued_by: "grant-owner@example.test", email: "display-only@example.test" },
+    })).toMatchObject({ status: 403 });
+    expect(requireResumeProfile).toHaveBeenLastCalledWith(SERVICE_CALLER, "target", undefined, "grant-owner@example.test");
+  });
+
+  it("authorizes a completion relay using the verified child session", async () => {
+    const harness = createActionHarness();
+    const requireResumeProfile = vi.fn(async () => { throw new ProfileUseDenied("restricted"); });
+    const resolveWorkerCompletionCaller = vi.fn()
+      .mockResolvedValueOnce("verified-child")
+      .mockResolvedValueOnce(null);
+    const app = createApp({ config });
+    registerSessionActionCommandRoutes(app, {
+      router: harness.router, bridge: harness.bridge, isWorkerRelay: () => true,
+      resolveWorkerCompletionCaller, requireResumeProfile,
+    });
+    try {
+      const request = { method: "POST" as const, url: "/api/sessions/sess-contract/intervene",
+        payload: { text: "Done", completion_source_session_id: "claimed-child" } };
+      expect((await app.inject(request)).statusCode).toBe(403);
+      expect(resolveWorkerCompletionCaller).toHaveBeenLastCalledWith(expect.anything(), "sess-contract", "claimed-child", undefined);
+      expect(requireResumeProfile).toHaveBeenLastCalledWith(SERVICE_CALLER, "sess-contract", "verified-child", undefined);
+      expect((await app.inject(request)).statusCode).toBe(403);
+      expect(requireResumeProfile).toHaveBeenLastCalledWith(SERVICE_CALLER, "sess-contract", null, null);
+      expect(harness.sent).toHaveLength(0);
+    } finally {
+      await app.close();
+      await harness.app.close();
+    }
   });
 
   it("normalizes intervene body and prevents command envelope override", async () => {

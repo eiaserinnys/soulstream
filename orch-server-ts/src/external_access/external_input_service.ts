@@ -543,6 +543,8 @@ export function createExternalInterventionDispatch(
       SERVICE_CALLER,
       targetSessionId,
       body,
+      undefined,
+      typeof callerInfo.issued_by === "string" ? callerInfo.issued_by : null,
     );
   };
 }

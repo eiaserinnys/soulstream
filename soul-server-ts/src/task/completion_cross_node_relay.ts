@@ -30,7 +30,7 @@ export async function relayCompletionCrossNode(
   }
   const callerSessionId = params.agentSessionId;
   try {
-    const { verdict } = await client.send(params);
+    const { verdict } = await client.send(params, sourceSessionId);
     if (verdict.kind === "accepted") {
       logger.info(
         {

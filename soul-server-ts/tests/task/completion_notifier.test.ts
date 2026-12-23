@@ -615,6 +615,7 @@ describe("TaskCompletionNotifier.notify", () => {
     expect(receiverAddIntervention).toHaveBeenCalledTimes(2);
     expect(accepted).toHaveLength(1);
     expect(relayedBodies[0]).toEqual(relayedBodies[1]);
+    expect(relayedBodies[0]).toMatchObject({ completion_source_session_id: "child-sess-1" });
     expect(accepted[0]).toMatchObject({
       agentSessionId: "ordinary-agent-caller-new",
       user: "agent",

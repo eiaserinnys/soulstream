@@ -573,8 +573,11 @@ export function createLiveOrchestratorProviderBundle(
       });
 
   const requireResumeProfile = profileUse
-    ? async (request: FastifyRequest | ServiceCaller | undefined, sessionId: string, callerSessionId?: string | null) => {
-        if (callerSessionId && isServiceCaller(request)) {
+    ? async (request: FastifyRequest | ServiceCaller | undefined, sessionId: string, callerSessionId?: string | null, verifiedOwner?: string | null) => {
+        if (verifiedOwner !== undefined && isServiceCaller(request)) {
+          await profileUse.requireResume(sessionId, agentId =>
+            profileUse.require({ user: verifiedOwner ?? "" }, agentId, "mcp"));
+        } else if (callerSessionId && isServiceCaller(request)) {
           await profileUse.requireResume(sessionId, agentId =>
             profileUse.require({ sessionId: callerSessionId }, agentId, "mcp"));
         } else if (request && !isServiceCaller(request)) {

@@ -1083,6 +1083,10 @@ export class CardControlPlaneService {
     await patchCardContentTx(sql,card,fields,actor,eventId);
   }
   private async patchDecided(sql:RepositorySql,card:CardRow,write:DecodedCardWrite,actor:FolderActorParams,eventId:number | null,outcome?:string) {
+    const agentId = write.fields.assignee_agent_id;
+    if (card.status === "queued" && typeof agentId === "string" && agentId !== card.assignee_agent_id) {
+      await this.control?.requireProfile?.(actor, agentId, sql);
+    }
     await patchDecidedCardTx(sql,card,write,actor,eventId,outcome);
     // Ordinary, bulk and merge-source status writes all pass here with the card locked.
     const status=write.fields.status;

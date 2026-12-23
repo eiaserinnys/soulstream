@@ -2222,7 +2222,10 @@ export function buildProductionRouteOptions({
           },
         }),
         ...(webhooks === undefined ? {} : { webhooks }),
-        sessionMessages: providers.runtime.sessionActionCommandRoutes,
+        sessionMessages: {
+          ...providers.runtime.sessionActionCommandRoutes,
+          ...auditSessionCommands,
+        },
         persistentSessionSettings: persistentSessionSettingsService,
         authBearerToken: config.authBearerToken,
         nodeCredentials,
@@ -2411,6 +2414,20 @@ export function buildProductionRouteOptions({
           configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
         })),
       ...providers.runtime.sessionActionCommandRoutes,
+      resolveWorkerCompletionCaller: async (request, targetSessionId, claimedChildId, deliveryId) => {
+        const repositories = await persistenceRepositoryProvider();
+        let childSessionId = claimedChildId;
+        if (deliveryId) {
+          const delivery = await repositories.deliveries.get(deliveryId);
+          if (delivery?.target_session_id !== targetSessionId || delivery.intent !== "completion_notification") return null;
+          if (!delivery.source_session_id || (claimedChildId && claimedChildId !== delivery.source_session_id)) return null;
+          childSessionId = delivery.source_session_id;
+        }
+        if (!childSessionId) return null;
+        const child = await repositories.sessionReads.getSession(childSessionId);
+        return child?.caller_session_id === targetSessionId
+          && child.node_id === request.headers["x-soulstream-node-id"] ? childSessionId : null;
+      },
       accessProvider: sessionRequestAccess,
       ...(uploadInlineAttachment === undefined ? {} : { uploadInlineAttachment }),
       onHumanSessionInput: async (targetSessionId, text, callerInfo) => {

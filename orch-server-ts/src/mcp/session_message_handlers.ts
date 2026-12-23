@@ -31,7 +31,7 @@ export const sessionMessageHandlers = {
       ...(callerInfo !== undefined ? { caller_info: callerInfo } : {}),
       delivery_id: deliveryId,
       delivery_intent: "human_live_steer",
-      source: "user_message",
+      source: external ? "external_mcp" : "user_message",
       completion_id: `message:${deliveryId}`,
       relation_key: `user_message:${targetSessionId}:${deliveryId}`,
       created_at: new Date().toISOString(),
@@ -39,7 +39,8 @@ export const sessionMessageHandlers = {
     let fallbackError = "orch relay failed";
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       try {
-        const response = await executeSessionIntervention(options.sessionMessages!, SERVICE_CALLER, targetSessionId, body, context.callerSessionId);
+        const response = await executeSessionIntervention(options.sessionMessages!, SERVICE_CALLER, targetSessionId, body, context.callerSessionId,
+          external ? context.ownedAgent?.ownerEmail ?? null : undefined);
         if (response.status < 200 || response.status >= 300) {
           const refusal = isRecord(response.body) ? response.body.error : undefined;
           if (response.status === 403 && isRecord(refusal)

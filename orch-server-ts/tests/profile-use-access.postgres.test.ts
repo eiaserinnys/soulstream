@@ -93,8 +93,12 @@ it("preserves existing launch access and audits profile denials for users and ag
     await sql`INSERT INTO folders (id, name) VALUES ('profile-use', 'Profile use')`;
     const cardId = (await cards.createCard(cardInput)).operation.target_id;
     const queuedId = (await cards.createCard(cardInput)).operation.target_id;
+    const openQueuedId = (await cards.createCard({
+      ...cardInput, assignee: { kind: "agent", agentId: "open" },
+    })).operation.target_id;
     await runtime.dispatcher.pause();
     await cards.setCardStatus({ ...actor, cardId: queuedId, status: "queued" });
+    await cards.setCardStatus({ ...actor, cardId: openQueuedId, status: "queued" });
 
     const timerLaunch = vi.fn();
     let now = new Date("2026-12-23T00:00:00Z");
@@ -150,6 +154,29 @@ it("preserves existing launch access and audits profile denials for users and ag
     } });
     await access.require({ sessionId }, "open", "mcp");
     await access.require({ user: owner!.id }, "restricted", "web");
+
+    const queuedActor = { ...actor, cardId: openQueuedId };
+    const settings = { folderId: "profile-use", nodeId: "local", modelPreset: "model" };
+    const denied = { code: "PROFILE_USE_DENIED", statusCode: 403 };
+    await expect(cards.patchCard({
+      ...queuedActor, assignee: { kind: "agent", agentId: "restricted" },
+    })).rejects.toMatchObject(denied);
+    await expect(cards.saveExecutionSettings({
+      ...queuedActor, ...settings, agentId: "restricted",
+    })).rejects.toMatchObject(denied);
+    await expect(cards.updateUnstartedCard({
+      ...queuedActor, actorKind: "agent", actorSessionId: sessionId, actorUserId: null,
+      agentId: "restricted", idempotencyKey: "profile-queued-update",
+    }, async () => {})).rejects.toMatchObject(denied);
+    expect((await cards.getCard(openQueuedId))?.card).toMatchObject({
+      status: "queued", assignee_agent_id: "open",
+    });
+    await cards.saveExecutionSettings({ ...actor, cardId: queuedId, ...settings, agentId: "restricted" });
+    await cards.patchCard({
+      ...queuedActor, actorUserId: owner!.id, assignee: { kind: "agent", agentId: "restricted" },
+    });
+    expect((await cards.getCard(openQueuedId))?.card.assignee_agent_id).toBe("restricted");
+    await cards.setCardStatus({ ...queuedActor, status: "on_hold" });
 
     const deniedStart = await app.inject({ method: "POST", url: "/api/sessions", payload: {
       nodeId: "local", profile: "restricted-alias", prompt: "Start",
@@ -250,12 +277,13 @@ it("preserves existing launch access and audits profile denials for users and ag
     `).toEqual([
       { channel: "mcp", item_id: "restricted", result: "refused" },
       { channel: "mcp", item_id: "restricted", result: "refused" },
+      { channel: "mcp", item_id: "restricted", result: "refused" },
       { channel: "system", item_id: "restricted", result: "refused" },
       { channel: "system", item_id: "restricted", result: "refused" },
       { channel: "system", item_id: "restricted", result: "refused" },
       { channel: "system", item_id: "restricted", result: "refused" },
       { channel: "system", item_id: "restricted", result: "refused" },
-      ...Array.from({ length: 5 }, () => ({ channel: "web", item_id: "restricted", result: "refused" })),
+      ...Array.from({ length: 7 }, () => ({ channel: "web", item_id: "restricted", result: "refused" })),
     ]);
   } finally {
     await app.close();

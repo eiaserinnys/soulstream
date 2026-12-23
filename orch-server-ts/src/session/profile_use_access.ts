@@ -71,7 +71,7 @@ export function createProfileUseAccess(
     require,
     requireResume,
     async requireDeliveryResume(
-      row: Pick<SessionDeliveryRow, "delivery_id" | "source_session_id">,
+      row: Pick<SessionDeliveryRow, "delivery_id" | "source_session_id"> & Partial<Pick<SessionDeliveryRow, "source">>,
       sessionId: string,
     ) {
       await requireResume(sessionId, async agentId => {
@@ -87,6 +87,16 @@ export function createProfileUseAccess(
           `;
           if (accepted?.agent_session_id) actor = { sessionId: accepted.agent_session_id };
           else if (accepted?.user_id) actor = { user: accepted.user_id };
+          else if (row.source === "external_mcp") actor = { user: "" };
+          else if (row.source === "external") {
+            // External input registers its delivery and authenticated grant receipt together.
+            const [receipt] = await sql<{ owner_email: string }[]>`
+              SELECT grants.owner_email FROM external_input_receipts receipt
+              JOIN external_access_grants grants ON grants.id = receipt.grant_id
+              WHERE receipt.delivery_id = ${row.delivery_id} AND receipt.target_session_id = ${sessionId}
+            `;
+            actor = { user: receipt?.owner_email ?? "" };
+          }
         }
         await require(actor, agentId, "system");
       });

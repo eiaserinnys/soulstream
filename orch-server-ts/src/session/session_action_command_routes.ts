@@ -76,7 +76,8 @@ export type SessionActionInlineAttachmentUpload = (
 
 export type SessionActionCommandRouteOptions =
   SessionActionCommandDispatchOptions & {
-    requireResumeProfile?: (request: FastifyRequest | ServiceCaller, sessionId: string, callerSessionId?: string | null) => Promise<void>;
+    requireResumeProfile?: (request: FastifyRequest | ServiceCaller, sessionId: string, callerSessionId?: string | null, verifiedOwner?: string | null) => Promise<void>;
+    resolveWorkerCompletionCaller?: (request: FastifyRequest, targetSessionId: string, childSessionId: string | undefined, deliveryId: string | undefined) => Promise<string | null>;
     resolveCallerInfo?: SessionActionCallerInfoResolver;
     isWorkerRelay?: (request: FastifyRequest) => boolean;
     admitAttachmentInput?: SessionActionAttachmentAdmission;
@@ -309,6 +310,7 @@ export async function executeSessionIntervention(
   targetSessionId: string,
   input: unknown,
   auditSessionId?: string | null,
+  verifiedOwner?: string | null,
 ): Promise<SessionActionResponse> {
   const body = parseObjectBody(input);
   if (!body.ok) return { status: 400, body: { error: { code: "INVALID_REQUEST", message: body.message } } };
@@ -337,7 +339,14 @@ export async function executeSessionIntervention(
   }
   const workerRelay = !isServiceCaller(caller) && options.isWorkerRelay?.(caller) === true;
   try {
-    await options.requireResumeProfile?.(workerRelay ? SERVICE_CALLER : caller, targetSessionId, auditSessionId);
+    const relaySource = body.value.completion_source_session_id;
+    if (workerRelay && (typeof relaySource === "string" || payload.value.source === "completion_notifier")) {
+      auditSessionId = await options.resolveWorkerCompletionCaller?.(
+        caller, targetSessionId, typeof relaySource === "string" ? relaySource : undefined, payload.value.delivery_id,
+      ) ?? null;
+      if (!auditSessionId) verifiedOwner = null;
+    }
+    await options.requireResumeProfile?.(workerRelay ? SERVICE_CALLER : caller, targetSessionId, auditSessionId, verifiedOwner);
   } catch (error) {
     if (error instanceof ProfileUseDenied) {
       return { status: error.statusCode, body: { error: { code: error.code, message: error.message } } };
@@ -349,7 +358,7 @@ export async function executeSessionIntervention(
   const admitted = await admitAttachmentInput(options, caller, payload.value);
   if ("response" in admitted) return admitted.response;
   await options.moveToPersistentRunNode?.(targetSessionId);
-  const audit = await options.commandAudit?.(caller, targetSessionId, "steer", auditSessionId);
+  const audit = await options.commandAudit?.(caller, targetSessionId, "steer", auditSessionId, verifiedOwner);
   const durable = await admitDurableHumanIntervention(options, admitted.payload, workerRelay, audit?.accepted);
   if (durable.conflict) return { status: 409, body: { error: {
     code: "DELIVERY_IDENTITY_CONFLICT", message: `Delivery identity conflict: ${durable.deliveryId}`, deliveryId: durable.deliveryId,
