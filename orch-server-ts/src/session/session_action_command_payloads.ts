@@ -40,7 +40,7 @@ export type InterveneNodeCommandPayload =
   };
 
 export type InterruptNodeCommandPayload =
-  ExistingSessionActionPayload<"interrupt_session">;
+  ExistingSessionActionPayload<"interrupt_session"> & { reason?: string };
 
 export type AcknowledgeSessionReviewNodeCommandPayload =
   ExistingSessionActionPayload<"acknowledge_session_review">;

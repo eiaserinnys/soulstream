@@ -62,7 +62,8 @@ function makeMocks(completionNotifier?: { notify(task: Task): Promise<void> }) {
 }
 
 describe("TaskLifecycleTransition.cancelRunningTask", () => {
-  it("marks a running task interrupted once and treats repeated stop as success", async () => {
+  const stopReasons = [undefined, "owner disabled", "owner access changed"];
+  it.each(stopReasons)("marks a running task interrupted once with reason %s", async reason => {
     const { transition, enqueueTerminalTransitionAndWaitForApplication } = makeMocks();
     const task = makeTask();
     const interrupt = vi.fn(async () => {
@@ -74,7 +75,7 @@ describe("TaskLifecycleTransition.cancelRunningTask", () => {
     const dispatch = vi.spyOn(runnerCommandDispatcher, "dispatch");
     task.runner = { eventPersistence: "host",  engine, dispatcher: runnerCommandDispatcher };
 
-    await expect(transition.cancelRunningTask(task)).resolves.toBe(true);
+    await expect(transition.cancelRunningTask(task, { reason })).resolves.toBe(true);
     await expect(transition.cancelRunningTask(task)).resolves.toBe(true);
 
     expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
@@ -85,6 +86,7 @@ describe("TaskLifecycleTransition.cancelRunningTask", () => {
     expect(interrupt).toHaveBeenCalledOnce();
     expect(enqueueTerminalTransitionAndWaitForApplication).toHaveBeenCalledOnce();
     expect(task.status).toBe("interrupted");
+    expect(task.terminationDetail).toBe(reason ?? "user_stop");
   });
 
   it("registers a completion notification for a user requested stop", async () => {

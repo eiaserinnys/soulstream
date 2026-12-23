@@ -4,6 +4,7 @@ import { parseSlackId } from "../auth/slack_id.js";
 import { PasswordLoginEnabledError } from "../settings/password_login_settings.js";
 import { ContradictionsFound, registerRoleRoutes, roleCatalog, roleRequirements, userRoleEdit } from "./role_routes.js";
 import type {LivePostgresSql} from "../runtime/live_db_sql.js";
+import type { AgentOwnerAccessChange } from "./agent_owner_access_change.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   adminSettingsRouteAuthRequirements,
@@ -47,6 +48,7 @@ export type AdminUserUpdateInput = {
 };
 
 export type AdminUsersRouteProvider = {
+  agentOwnerAccessChange?: AgentOwnerAccessChange;
   roleSql?: () => Promise<LivePostgresSql>;
   agentActor?: AdminAccessProvider["agentActor"];
   currentEmail: AdminAccessProvider["currentEmail"];
@@ -57,6 +59,7 @@ export type AdminUsersRouteProvider = {
     email: string,
     update: AdminUserUpdateInput,
     actor?: string,
+    agentOwnerAccessChange?: AgentOwnerAccessChange,
   ) => Promise<AdminDashboardUser>;
   deleteUser: (email: string, actor?: string) => Promise<void>;
   canRemoveAdmin: (email: string) => Promise<boolean> | boolean;
@@ -177,7 +180,10 @@ export function registerAdminUsersRoutes(
       }
 
       try {
-        const user = await options.provider.updateUser(targetEmail.value, update.value, adminEmail);
+        const provider = options.provider;
+        const user = provider.agentOwnerAccessChange
+          ? await provider.updateUser(targetEmail.value, update.value, adminEmail, provider.agentOwnerAccessChange)
+          : await provider.updateUser(targetEmail.value, update.value, adminEmail);
         await options.provider.broadcastAccessChange();
         return reply.send({ user });
       } catch (error) {

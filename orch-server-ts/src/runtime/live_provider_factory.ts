@@ -103,6 +103,8 @@ import {
 } from "./live_system_config_route_provider.js";
 import type { AuthRouteOptions } from "../auth/auth_routes.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
+import { SessionDeliveryRepository } from "../control_plane/repositories/session_delivery_repository.js";
+import { createAgentOwnerAccessChange } from "../admin/agent_owner_access_change.js";
 import { createOAuthAccessTokenResolver, type OAuthAccessTokenResolver } from "../oauth/oauth_access.js";
 import { systemBearer, verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
 import { type LiveProviderDependencies, liveProviderDependencyCategories } from "./live_provider_dependencies.js";
@@ -272,7 +274,15 @@ export function createLiveOrchestratorProviderBundle(
   const access = dbSqlResolver && passwordSettings ? installAccess(dbSqlResolver, passwordSettings.configured) : undefined;
   const legacy = async () => (await configProvider.getConfig()).legacy_service_access === "on";
   const invites = dbSqlResolver && passwordSettings ? invitations(dbSqlResolver, passwordSettings, legacy) : undefined;
-  const directory = dbSqlResolver ? createDirectory(dbSqlResolver, undefined, invites) : undefined;
+  const commands = options.runtimeServices.routeOptions.sessionActionCommandRoutes;
+  const agentOwnerAccessChange = dbSqlResolver && commands ? createAgentOwnerAccessChange({
+    ...commands,
+    deliveryRepositoryProvider: async () => new SessionDeliveryRepository(
+      await dbSqlResolver.resolveSql() as unknown as SqlClient,
+    ),
+    moveToPersistentRunNode: async sessionId => { await moveToPersistentRunNode?.(sessionId); },
+  }) : undefined;
+  const directory = dbSqlResolver ? createDirectory(dbSqlResolver, undefined, invites, agentOwnerAccessChange) : undefined;
   const hasOidc = async () => (await directory?.config())?.enabled || (await oidcProviders?.list() ?? []).some(provider => provider.enabled);
 
   const systemConfigProviders = createLiveSystemConfigRouteProviders({
@@ -647,6 +657,7 @@ export function createLiveOrchestratorProviderBundle(
     adminUsersRoutes: {
       invitations: invites,
       provider: {
+        ...(agentOwnerAccessChange ? { agentOwnerAccessChange } : {}),
         ...(dbSqlResolver ? { auditRetention: createAuditRetention(dbSqlResolver) } : {}),
         ...createLiveAdminUsersRouteProvider({
           async checkEnable(email) {

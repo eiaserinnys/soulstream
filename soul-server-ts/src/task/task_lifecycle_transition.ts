@@ -298,7 +298,7 @@ export class TaskLifecycleTransition {
 
   async cancelRunningTask(
     task: Task | undefined,
-    options: { forDelete?: boolean } = {},
+    options: { forDelete?: boolean; reason?: string } = {},
   ): Promise<boolean> {
     const forDelete = options.forDelete === true;
     if (!task) return false;
@@ -342,6 +342,7 @@ export class TaskLifecycleTransition {
         undefined,
         true,
         forDelete,
+        options.reason,
       );
       applyNodeBarrier(task, "STOP_REQUESTED", stopWithoutRunner);
       return await stopWithoutRunner;
@@ -365,6 +366,7 @@ export class TaskLifecycleTransition {
         executionPromise,
         interrupted,
         forDelete,
+        options.reason,
       );
     })();
     applyNodeBarrier(task, "STOP_REQUESTED", request);
@@ -390,6 +392,7 @@ export class TaskLifecycleTransition {
     executionPromise: Promise<void> | undefined,
     interrupted: boolean,
     forDelete: boolean,
+    reason?: string,
   ): Promise<boolean> {
     if (isActiveTaskStatus(task.status)) {
       const projection = USER_STOP_PROJECTION[String(interrupted) as "true" | "false"];
@@ -399,7 +402,7 @@ export class TaskLifecycleTransition {
       recordTerminationHint(
         task,
         projection.terminationReason,
-        projection.terminationDetail,
+        interrupted && reason ? reason : projection.terminationDetail,
       );
     }
 

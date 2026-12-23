@@ -190,5 +190,6 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
     })));
     return (agentId: string) => canUseProfile(policies, agentId);
   }
-  return {access, explain, ownerEmail, agentProfileId, agentOwnerUserId, invokerChain, resolveProfileUse};
+  const ownerUserIds = terms.flatMap(term => term.kind === "owner" && term.principalId ? [term.principalId] : []);
+  return {access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain, resolveProfileUse};
 }

@@ -2494,6 +2494,7 @@ export interface EnsureSessionRunningAck {
 export interface InterruptSession {
   type: "interrupt_session";
   agentSessionId: string;
+  reason?: string;
   requestId?: string;
   request_id?: string;
   [k: string]: unknown;
