@@ -1,4 +1,26 @@
 {
+  "accessExplain": {
+    "profileItem": "要检查的配置",
+    "canUse": "可以使用此配置",
+    "cannotUse": "无权使用此配置",
+    "agentProfile": "智能体配置",
+    "pickAgentProfile": "选择智能体配置",
+    "session": "运行中的会话",
+    "pickSession": "选择运行中的会话",
+    "ownerDisabled": "所有者已停用",
+    "ownerMissing": "没有有效的所有者",
+    "currentSessionSource": "所选会话（{{name}}）",
+    "parentSessionSource": "上级会话（{{name}}）",
+    "limitsAccess": "访问限制来自",
+    "owner": "所有者",
+    "profile": "智能体角色",
+    "card": "卡片请求者",
+    "timer": "定时任务所有者",
+    "starter": "会话发起者",
+    "parent": "父会话",
+    "invokerChain": "调用链",
+    "agentReach": "有权访问的智能体配置"
+  },
   "agentOwners": {
     "empty": "没有需要新所有者的智能体。",
     "profile": "智能体配置",

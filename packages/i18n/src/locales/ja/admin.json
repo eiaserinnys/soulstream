@@ -1,4 +1,26 @@
 {
+  "accessExplain": {
+    "profileItem": "確認するプロファイル",
+    "canUse": "このプロファイルを使用できます",
+    "cannotUse": "このプロファイルを使用できません",
+    "agentProfile": "エージェントプロファイル",
+    "pickAgentProfile": "エージェントプロファイルを選択",
+    "session": "実行中のセッション",
+    "pickSession": "実行中のセッションを選択",
+    "ownerDisabled": "所有者が無効です",
+    "ownerMissing": "有効な所有者がいません",
+    "currentSessionSource": "選択したセッション（{{name}}）",
+    "parentSessionSource": "上位セッション（{{name}}）",
+    "limitsAccess": "アクセスを制限する項目",
+    "owner": "所有者",
+    "profile": "エージェントのロール",
+    "card": "カードの依頼者",
+    "timer": "タイマーの所有者",
+    "starter": "セッションの開始者",
+    "parent": "親セッション",
+    "invokerChain": "呼び出し元の連鎖",
+    "agentReach": "アクセス可能なエージェントプロファイル"
+  },
   "agentOwners": {
     "empty": "新しい所有者が必要なエージェントはありません。",
     "profile": "エージェントプロフィール",

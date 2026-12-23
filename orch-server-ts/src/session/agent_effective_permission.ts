@@ -8,7 +8,10 @@ type Term = {
   kind: "owner" | "profile" | "card" | "timer" | "starter" | "parent";
   principalId: string | null;
   admin: boolean;
+  sessionId?: string;
   policy?: FolderPolicy;
+  email?: string;
+  unavailable?: "disabled" | "missing";
 };
 type SessionTerms = {
   personal: boolean;
@@ -25,6 +28,90 @@ type SessionTerms = {
   job_user_id: string | null;
 };
 
+async function userTerm(sql: Query, folders: Folder[], kind: Term["kind"], id: string | null): Promise<Term> {
+  if (!id) return { kind, principalId: id, admin: false, unavailable: "missing" };
+  const [user] = await sql<{id: string; email: string; is_admin: boolean; disabled: boolean}[]>`
+    SELECT id, email, is_admin, disabled FROM users WHERE (
+      id::text = ${id} OR email = ${id} OR id IN (
+        SELECT user_id FROM user_email_aliases WHERE email = ${id}
+      )
+    ) ORDER BY disabled, (id::text = ${id}) DESC LIMIT 1`;
+  if (!user) return { kind, principalId: id, admin: false, unavailable: "missing" };
+  if (user.disabled) return { kind, principalId: id, admin: false, unavailable: "disabled" };
+
+  return {
+    kind, principalId: user.id, admin: user.is_admin, email: user.email,
+    policy: evaluateFolders(user.id, folders, await readFolderGrants(sql, user.id)),
+  };
+}
+
+async function profileTerm(sql: Query, folders: Folder[], id: string | null): Promise<Term> {
+  if (!id) return { kind: "profile", principalId: id, admin: false };
+  const [admin] = await sql<{is_admin: boolean}[]>`
+    SELECT EXISTS (
+      SELECT 1 FROM role_assignments a JOIN roles r ON r.id = a.role_id
+      WHERE a.principal_kind = 'agent_profile' AND a.principal_id = ${id} AND r.system_key = 'admin'
+    ) AS is_admin`;
+  const grants = await sql<Grant[]>`
+    SELECT e.role_id, e.resource_id, e.effect, e.level FROM role_entries e
+    JOIN role_assignments a ON a.role_id = e.role_id
+    WHERE a.principal_kind = 'agent_profile' AND a.principal_id = ${id}
+      AND e.resource_kind IN ('folder', 'folder_root')
+    ORDER BY e.role_id`;
+  return { kind: "profile", principalId: id, admin: admin?.is_admin === true, policy: evaluateFolders(id, folders, grants) };
+}
+
+function explainTerms(terms: Term[], id: string | null) {
+  let decidingTerm: Term | undefined;
+  let entry: FolderDecision | undefined;
+  let rank = levels.indexOf("manage");
+  for (const term of terms) {
+    if (term.admin) continue;
+    const candidate = term.policy?.explain(id);
+    const candidateRank = levels.indexOf(candidate?.level ?? "none");
+    if (!decidingTerm || candidateRank < rank) {
+      decidingTerm = term;
+      entry = candidate;
+      rank = candidateRank;
+    }
+  }
+  return { level: levels[rank]!, decidingTerm: decidingTerm?.kind ?? null,
+    decidingSessionId: decidingTerm?.sessionId,
+    principalId: decidingTerm?.principalId ?? null, decidingEntry: entry?.decidingEntry ?? null,
+    nearestEntries: entry?.nearestEntries ?? [], denyingEntries: entry?.denyingEntries ?? [],
+    unavailable: decidingTerm?.unavailable ?? null,
+    terms: terms.map(term => {
+      const decision = term.policy?.explain(id);
+      return { kind: term.kind, principalId: term.principalId, email: term.email, sessionId: term.sessionId,
+        level: term.admin ? "manage" : decision?.level ?? "none",
+        decidingEntry: term.admin ? null : decision?.decidingEntry ?? null };
+    }) };
+}
+
+async function resolveProfileUse(sql: Query, terms: Term[]) {
+  const resources = await readProfileUseResources(sql);
+  const policies = await Promise.all(terms.map(async term => ({
+    admin: term.admin,
+    policy: term.admin || !term.principalId || !term.policy
+      ? undefined
+      : await readProfileUsePolicy(sql, resources, {
+        kind: term.kind === "profile" ? "agent_profile" : "user",
+        id: term.principalId,
+      }),
+  })));
+  return (agentId: string) => canUseProfile(policies, agentId);
+}
+
+export async function resolveAgentProfilePermission(sql: Query, agentId: string) {
+  const [profile] = await sql<{principal_id: string; owner_user_id: string | null}[]>`
+    SELECT principal_id, owner_user_id FROM agent_profiles WHERE agent_id = ${agentId}`;
+  if (!profile) return null;
+  const folders = await sql<Folder[]>`SELECT id, parent_folder_id FROM folders`;
+  const terms = await Promise.all([userTerm(sql, folders, "owner", profile.owner_user_id),
+    profileTerm(sql, folders, profile.principal_id)]);
+  return { explain: (id: string) => explainTerms(terms, id), resolveProfileUse: () => resolveProfileUse(sql, terms) };
+}
+
 export async function resolveAgentEffectivePermission(sql: Query, sessionId: string) {
   const folders = await sql<Folder[]>`SELECT id, parent_folder_id FROM folders`;
   const visited = new Set<string>();
@@ -33,40 +120,8 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
   let agentOwnerUserId: string | null = null;
   let ownerEmail: string | null = null;
 
-  async function userTerm(kind: Term["kind"], id: string | null): Promise<Term> {
-    if (!id) return { kind, principalId: id, admin: false };
-    const [user] = await sql<{id: string; email: string; is_admin: boolean}[]>`
-      SELECT id, email, is_admin FROM users WHERE NOT disabled AND (
-        id::text = ${id} OR email = ${id} OR id IN (
-          SELECT user_id FROM user_email_aliases WHERE email = ${id}
-        )
-      ) ORDER BY (id::text = ${id}) DESC LIMIT 1`;
-    if (!user) return { kind, principalId: id, admin: false };
-    if (kind === "owner" && visited.size === 1) ownerEmail = user.email;
-    return {
-      kind, principalId: user.id, admin: user.is_admin,
-      policy: evaluateFolders(user.id, folders, await readFolderGrants(sql, user.id)),
-    };
-  }
-
-  async function profileTerm(id: string | null): Promise<Term> {
-    if (!id) return { kind: "profile", principalId: id, admin: false };
-    const [admin] = await sql<{is_admin: boolean}[]>`
-      SELECT EXISTS (
-        SELECT 1 FROM role_assignments a JOIN roles r ON r.id = a.role_id
-        WHERE a.principal_kind = 'agent_profile' AND a.principal_id = ${id} AND r.system_key = 'admin'
-      ) AS is_admin`;
-    const grants = await sql<Grant[]>`
-      SELECT e.role_id, e.resource_id, e.effect, e.level FROM role_entries e
-      JOIN role_assignments a ON a.role_id = e.role_id
-      WHERE a.principal_kind = 'agent_profile' AND a.principal_id = ${id}
-        AND e.resource_kind IN ('folder', 'folder_root')
-      ORDER BY e.role_id`;
-    return { kind: "profile", principalId: id, admin: admin?.is_admin === true, policy: evaluateFolders(id, folders, grants) };
-  }
-
   async function collect(id: string): Promise<Term[]> {
-    if (visited.has(id)) return [{ kind: "parent", principalId: id, admin: false }];
+    if (visited.has(id)) return [{ kind: "parent", principalId: id, admin: false, sessionId: id }];
     visited.add(id);
     // An agent-issued resume has no new human invoker. Keep the original
     // run or queue identity and the session's stored caller chain.
@@ -124,48 +179,34 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
         ORDER BY r.created_at DESC, r.run_id DESC LIMIT 1
       ) j ON true
       WHERE s.session_id = ${id}`;
-    if (!row) return [{ kind: "parent", principalId: id, admin: false }];
+    if (!row) return [{ kind: "parent", principalId: id, admin: false, sessionId: id }];
     if (id === sessionId) {
       agentProfileId = row.profile_id;
       agentOwnerUserId = row.owner_id;
     }
     const parentId = row.parent_id ?? row.queued_session_id;
     const cardUserId = row.card_user_id ?? row.queued_user_id;
-    const terms = [await userTerm("owner", row.owner_id)];
-    if (!row.personal) terms.push(await profileTerm(row.principal_id));
+    const terms = [await userTerm(sql, folders, "owner", row.owner_id)];
+    if (id === sessionId) ownerEmail = terms[0]?.email ?? null;
+    if (!row.personal) terms.push(await profileTerm(sql, folders, row.principal_id));
     const invoker = cardUserId || (row.card_request_id && !parentId)
-      ? await userTerm("card", cardUserId)
-      : row.job_id ? await userTerm("timer", row.job_user_id)
-        : parentId ? null : await userTerm("starter", row.starter_id);
+      ? await userTerm(sql, folders, "card", cardUserId)
+      : row.job_id ? await userTerm(sql, folders, "timer", row.job_user_id)
+        : parentId ? null : await userTerm(sql, folders, "starter", row.starter_id);
     invokerChain.push({sessionId: id, ...(invoker?.policy && invoker.principalId ? {userId: invoker.principalId} : {})});
     if (invoker) terms.push(invoker);
-    if (parentId) terms.push(...await collect(parentId));
-    return terms;
+    const sessionTerms = terms.map(term => ({ ...term, sessionId: id }));
+    return parentId ? [...sessionTerms, ...await collect(parentId)] : sessionTerms;
   }
 
   const terms = await collect(sessionId);
   const admin = terms.every(term => term.admin);
   const decisions = new Map([null, ...folders.map(folder => folder.id)].map(id => {
-    let decidingTerm: Term | undefined;
-    let entry: FolderDecision | undefined;
-    let rank = levels.indexOf("manage");
-    for (const term of terms) {
-      if (term.admin) continue;
-      const candidate = term.policy?.explain(id);
-      const candidateRank = levels.indexOf(candidate?.level ?? "none");
-      if (!decidingTerm || candidateRank < rank) {
-        decidingTerm = term;
-        entry = candidate;
-        rank = candidateRank;
-      }
-    }
-    return [id, { level: levels[rank]!, decidingTerm: decidingTerm?.kind ?? null,
-      principalId: decidingTerm?.principalId ?? null, decidingEntry: entry?.decidingEntry ?? null,
-      nearestEntries: entry?.nearestEntries ?? [], denyingEntries: entry?.denyingEntries ?? [] }] as const;
+    return [id, explainTerms(terms, id)] as const;
   }));
   const visible = [...decisions].filter(([, decision]) => decision.level !== "none").map(([id]) => id ?? "");
   const explain = (id: string | null) => decisions.get(id) ?? {
-    level: "none" as const, decidingTerm: null, principalId: null, decidingEntry: null, nearestEntries: [], denyingEntries: [],
+    level: "none" as const, decidingTerm: null, decidingSessionId: undefined, principalId: null, decidingEntry: null, nearestEntries: [], denyingEntries: [], unavailable: null, terms: [],
   };
   const access: DashboardAccess = {
     restricted: !admin,
@@ -177,19 +218,6 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
       allows: (id, action) => levels.indexOf(explain(id).level) >= levels.indexOf(action),
     },
   };
-  async function resolveProfileUse() {
-    const resources = await readProfileUseResources(sql);
-    const policies = await Promise.all(terms.map(async term => ({
-      admin: term.admin,
-      policy: term.admin || !term.principalId || !term.policy
-        ? undefined
-        : await readProfileUsePolicy(sql, resources, {
-          kind: term.kind === "profile" ? "agent_profile" : "user",
-          id: term.principalId,
-        }),
-    })));
-    return (agentId: string) => canUseProfile(policies, agentId);
-  }
   const ownerUserIds = terms.flatMap(term => term.kind === "owner" && term.principalId ? [term.principalId] : []);
-  return {access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain, resolveProfileUse};
+  return {access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain, resolveProfileUse: () => resolveProfileUse(sql, terms)};
 }
