@@ -35,7 +35,7 @@ import { OwnedAgentService } from "./owned-agents/service.js";
 import type { SessionOwnerResolver } from "./session/session_owner.js";
 import { resolveAgentEffectivePermission } from "./session/agent_effective_permission.js";
 import { knownModelPresets } from "./model/model_catalog_source.js";
-import { readSteeringDeliveryInvokers, setSteeringExecutionTurn } from "./session/steering_delivery_invoker.js";
+import { captureSteeringLaunchInvokers, readSteeringDeliveryInvokers, setSteeringExecutionTurn } from "./session/steering_delivery_invoker.js";
 import { ExternalEventsService, credentialOwner } from "./external_events/service.js";
 import type { McpHostOptions } from "./mcp/types.js";
 import {DashboardBuildInfo,OrchestratorLifecycle} from "./runtime/orchestrator_lifecycle.js";
@@ -689,6 +689,9 @@ export async function createLiveProductionApplication(
     agentProfiles: dbCatalogRepository.agentProfileRepository.snapshot,
     resolveExecutionTier: async (id, launch, deliveryId) => {
       const sql = await sqlResolver.resolveSql();
+      if (launch?.callerSessionId) {
+        await captureSteeringLaunchInvokers(sql as unknown as SqlClient, "session", id, launch.callerSessionId);
+      }
       const invokers = deliveryId ? await readSteeringDeliveryInvokers(sql as unknown as SqlClient, id, [deliveryId]) : [];
       const permission = await resolveAgentEffectivePermission(sql, id, launch, invokers);
       if (!invokers.length) return permission.access.restricted ? "restricted" : "full";

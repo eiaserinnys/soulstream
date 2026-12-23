@@ -3,6 +3,8 @@ import { type AppendFolderOperationTxParams, normalizeOperation, requireOne } fr
 import { asPostgresJsonValue } from "../cards/control_plane/repository_helpers.js";
 import { recordChange } from "../audit/audit_writer.js";
 import { boardAuditActor } from "../audit/board_audit_actor.js";
+import { captureSteeringLaunchInvokers } from "../session/steering_delivery_invoker.js";
+import type { SqlClient } from "../control_plane/control_plane_types.js";
 
 export async function appendFolderOperation(sql: RepositorySql, params: AppendFolderOperationTxParams): Promise<FolderOperationRow> {
     const rows = await sql<FolderOperationRow[]>`
@@ -20,6 +22,12 @@ export async function appendFolderOperation(sql: RepositorySql, params: AppendFo
       RETURNING *
     `;
     const operation = normalizeOperation(requireOne(rows, "appendOperationTx"));
+    if (params.actorKind === "agent" && params.actorSessionId && params.targetKind === "card" &&
+        (params.operationType === "execute_card" ||
+          params.operationType === "create_card" && operation.payload_json.queue === true ||
+          params.operationType === "set_card_status" && operation.payload_json.status === "queued")) {
+      await captureSteeringLaunchInvokers(sql as unknown as SqlClient, "card_operation", operation.id, params.actorSessionId);
+    }
     const kind = params.targetKind;
     const [item] = kind === "card"
       ? await sql`SELECT title, folder_id, version FROM cards WHERE id = ${params.targetId}`

@@ -448,6 +448,14 @@ CREATE TABLE IF NOT EXISTS steering_active_turns (
     delivery_ids TEXT[] NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS steering_launch_invokers (
+    launch_kind TEXT NOT NULL CHECK (launch_kind IN ('session', 'card_operation', 'card_request')),
+    launch_id TEXT NOT NULL,
+    user_ids UUID[] NOT NULL,
+    sender_session_ids TEXT[] NOT NULL,
+    PRIMARY KEY (launch_kind, launch_id)
+);
+
 CREATE TABLE IF NOT EXISTS session_delivery_relation_consumptions (
     relation_key       TEXT PRIMARY KEY,
     completion_id      TEXT NOT NULL,

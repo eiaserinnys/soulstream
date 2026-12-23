@@ -2149,6 +2149,7 @@ export class TaskExecutor {
   ): Promise<void> {
     let turnInput = initialTurnInput;
     let firstTurn = checkedAtLaunch;
+    let previousTurnWasScoped = false;
     const prepareFollowup = (interventions: InterventionMessage[]): Promise<TaskTurnInput> =>
       this.turnInputBuilder.prepareFollowupTurnInput(task, agent, interventions);
     const replayedUnconsumedRuntimeFollowups = new Set<string | InterventionMessage>();
@@ -2201,7 +2202,7 @@ export class TaskExecutor {
         }
         const next = explicitTools(decision, runner.engine.backendId, agent, task);
         if (JSON.stringify(next) !== JSON.stringify(task.explicitTools)) {
-          if (!firstTurn && scopedSteering) {
+          if (!firstTurn && (scopedSteering || previousTurnWasScoped)) {
             task.interventionQueue = [...(turnInput.interventions ?? []), ...task.interventionQueue];
             task.status = "completed";
             break;
@@ -2210,6 +2211,7 @@ export class TaskExecutor {
         }
       }
       firstTurn = false;
+      previousTurnWasScoped = scopedSteering;
       const previousAssistantText = normalizeAssistantText(task.lastAssistantText);
       const isCacheKeepaliveTurn = currentTurnInterventions.some(isCacheKeepaliveInput);
       const turnReceipt = this.beginDeliveryTurn(task, currentTurnInterventions);
@@ -2268,7 +2270,7 @@ export class TaskExecutor {
       };
       const scopedDeliveryIds = currentTurnInterventions.flatMap(message => message.deliveryId ? [message.deliveryId] : []);
       const turnId = scopedSteering && scopedDeliveryIds.length ? randomUUID() : undefined;
-      const registrationId = task.executionRegistration?.registrationId;
+      const registrationId = task.executionRegistration?.registrationId ?? runner.dispatcher.registrationId();
       try {
         if (turnId) {
           if (!registrationId || !this.options.setSteeringTurn) throw new Error("Steering turn requires an execution registration");
@@ -2468,6 +2470,7 @@ export class TaskExecutor {
         if (turnId && registrationId && this.options.setSteeringTurn) {
           await this.options.setSteeringTurn(task.agentSessionId, registrationId, turnId, null)
             .catch(error => this.warnTask(task, error, "Could not clear steering turn"));
+          delete task.requiredExecutionTier;
         }
         if (turnReceipt) endedTurnReceipts.push(turnReceipt);
         this.releaseDeliveryTurn(task, turnReceipt);

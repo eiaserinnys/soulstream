@@ -11,7 +11,9 @@ import { createAuthAudit } from "../src/audit/auth_audit.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { resolveAgentEffectivePermission } from "../src/session/agent_effective_permission.js";
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
-import { recordSteeringDeliveryInvoker, setSteeringExecutionTurn } from "../src/session/steering_delivery_invoker.js";
+import { captureSteeringLaunchInvokers, recordSteeringDeliveryInvoker, setSteeringExecutionTurn } from "../src/session/steering_delivery_invoker.js";
+import { appendFolderOperation } from "../src/folders/folder_operation_store.js";
+import type { RepositorySql } from "../src/cards/control_plane/card_types.js";
 
 const actor = { principal: "internal", callerSessionId: "A", nodeId: "local" } as const;
 const folders = ["A", "B"].map(id => ({ id, parent_folder_id: null }));
@@ -168,8 +170,25 @@ it("caps MCP for an active editor delivery and attributes the refusal to its sen
     await sql`INSERT INTO session_deliveries (delivery_id, target_session_id, intent, source, relation_key, payload_hash)
       VALUES ('forwarded', 'recipient', 'human_live_steer', 'user_message', 'forwarded', 'fixture')`;
     await recordSteeringDeliveryInvoker(dbPort, "forwarded", { actorSessionId: "A" });
+    await captureSteeringLaunchInvokers(dbPort, "session", "child", "A");
+    await sql`INSERT INTO cards (id, title, folder_id, position_key) VALUES ('queued-card', 'Queued', 'A', 'a')`;
+    await appendFolderOperation(sql as unknown as RepositorySql, {
+      id: "queue", folderId: "A", targetKind: "card", targetId: "queued-card",
+      operationType: "set_card_status", actorKind: "agent", actorSessionId: "A", actorEventId: null,
+      payload: { status: "queued" },
+    });
     expect(await setSteeringExecutionTurn(dbPort, { ...turn, deliveryIds: null })).toBe(true);
     expect(await read("B")).not.toMatchObject({ isError: true });
+    await sql`INSERT INTO sessions (session_id, agent_id, folder_id, created_by_user_id, caller_session_id)
+      VALUES ('child', 'admin-profile', 'A', ${owner!.id}, 'A')`;
+    await sql`INSERT INTO folder_operations (id, folder_id, target_kind, target_id, operation_type, actor_kind, payload_json)
+      VALUES ('dispatch', 'A', 'card', 'queued-card', 'dispatch_card', 'system', '{"session_id":"queued-session"}')`;
+    const queued = await resolveAgentEffectivePermission(sql, "queued-session", {
+      profileId: "admin-profile", callerEmail: null, callerSessionId: null,
+      predecessorSessionId: null, cardId: "queued-card",
+    });
+    expect(queued.explain("B").level).toBe("none");
+    expect((await resolveAgentEffectivePermission(sql, "child")).explain("B").level).toBe("none");
     expect(await setSteeringExecutionTurn(dbPort, {
       ...turn, sessionId: "recipient", registrationId: "recipient-execution", deliveryIds: ["forwarded"],
     })).toBe(true);

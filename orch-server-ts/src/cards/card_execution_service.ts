@@ -1,3 +1,5 @@
+import { captureSteeringLaunchInvokers } from "../session/steering_delivery_invoker.js";
+import type { SqlClient as SteeringSqlClient } from "../control_plane/control_plane_types.js";
 import { ProfileUseDenied } from "../session/profile_use_access.js";
 import { randomUUID } from "node:crypto";
 import { PendingNodeCommandRejectedError, PendingNodeCommandTimeoutError, type NodeCommandResponse } from "../node/pending_commands.js";
@@ -124,8 +126,12 @@ export class CardExecutionService {
       const selected=owner ? {folderId:card.folder_id,nodeId:String(owner.node_id),agentId:String(owner.agent_id),modelPreset:owner.model_preset as string|null}:{...target!,folderId:card.folder_id};
       const mode=automatic ? "observe" : owner ? "resume" : "create";
       if (mode !== "observe" && selected.agentId) await this.options.requireProfile?.(params, selected.agentId, sql);
-      return (await sql<CardExecutionRequest[]>`INSERT INTO card_execution_requests(id,idempotency_key,keys,card_id,session_id,mode,target,previous_status,baseline_event_id,actor_user_id)
+      const reservation = (await sql<CardExecutionRequest[]>`INSERT INTO card_execution_requests(id,idempotency_key,keys,card_id,session_id,mode,target,previous_status,baseline_event_id,actor_user_id)
         VALUES(${randomUUID()},${params.idempotencyKey},${sql.json({[params.idempotencyKey]:payload})},${card.id},${sessionId},${mode},${sql.json(selected)},${card.status},${mode==='observe'?0:Number(owner?.last_event_id ?? 0)},${params.actorUserId ?? null}) RETURNING *`)[0]!;
+      if (params.actorKind === "agent" && params.actorSessionId && mode !== "observe") {
+        await captureSteeringLaunchInvokers(sql as unknown as SteeringSqlClient, "card_request", reservation.id, params.actorSessionId);
+      }
+      return reservation;
   }
   async startReserved(requestId:string,actor:FolderActorParams & {attemptId?:string}) {
     const {attemptId}=actor;

@@ -1,6 +1,58 @@
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import type { SteeringInvoker } from "./agent_effective_permission.js";
 
+export async function captureSteeringLaunchInvokers(
+  sql: SqlClient,
+  kind: "session" | "card_operation" | "card_request",
+  id: string,
+  sourceSessionId: string,
+): Promise<void> {
+  await sql`
+    WITH active AS (
+      SELECT invoker.user_id, invoker.sender_session_id
+      FROM steering_active_turns turn
+      JOIN sessions source USING (session_id)
+      JOIN session_deliveries delivery ON delivery.target_session_id = turn.session_id
+        AND delivery.delivery_id = ANY(turn.delivery_ids)
+      JOIN steering_delivery_invokers invoker USING (delivery_id)
+      WHERE turn.session_id = ${sourceSessionId} AND turn.registration_id = source.execution_registration_id
+    ), previous AS (
+      SELECT user_ids, sender_session_ids FROM steering_launch_invokers
+      WHERE launch_kind = 'session' AND launch_id = ${sourceSessionId}
+    ), actors AS (
+      SELECT user_id, sender_session_id FROM active
+      UNION ALL SELECT unnest(user_ids), NULL::text FROM previous
+      UNION ALL SELECT NULL::uuid, unnest(sender_session_ids) FROM previous
+    )
+    INSERT INTO steering_launch_invokers (launch_kind, launch_id, user_ids, sender_session_ids)
+    SELECT ${kind}, ${id}, COALESCE(array_agg(DISTINCT user_id) FILTER (WHERE user_id IS NOT NULL), '{}'),
+      COALESCE(array_agg(DISTINCT sender_session_id) FILTER (WHERE sender_session_id IS NOT NULL), '{}')
+    FROM actors HAVING count(*) > 0
+    ON CONFLICT (launch_kind, launch_id) DO UPDATE
+      SET user_ids = ARRAY(SELECT DISTINCT unnest(steering_launch_invokers.user_ids || EXCLUDED.user_ids)),
+        sender_session_ids = ARRAY(SELECT DISTINCT unnest(steering_launch_invokers.sender_session_ids || EXCLUDED.sender_session_ids))
+  `;
+}
+
+export async function readSteeringLaunchInvokers(
+  sql: SqlClient,
+  sessionId: string,
+  operationIds: string[],
+): Promise<SteeringInvoker[]> {
+  const rows = await sql<{ user_ids: string[]; sender_session_ids: string[] }[]>`
+    SELECT user_ids, sender_session_ids FROM steering_launch_invokers
+    WHERE (launch_kind = 'session' AND launch_id = ${sessionId})
+      OR (launch_kind = 'card_request' AND launch_id IN (
+        SELECT id FROM card_execution_requests WHERE session_id = ${sessionId}
+      ))
+      OR (launch_kind = 'card_operation' AND launch_id = ANY(${operationIds}::text[]))
+  `;
+  return rows.flatMap(row => [
+    ...row.user_ids.map(userId => ({ kind: "user" as const, userId })),
+    ...row.sender_session_ids.map(sessionId => ({ kind: "session" as const, sessionId })),
+  ]);
+}
+
 export async function readSteeringDeliveryInvokers(
   sql: SqlClient,
   targetSessionId: string,
