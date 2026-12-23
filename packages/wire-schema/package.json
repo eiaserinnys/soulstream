@@ -15,6 +15,7 @@
     "./schema": "./src/upstream.schema.json",
     "./catalog": "./src/catalog.ts",
     "./json-record": "./src/json_record.ts",
+    "./account-scope": "./src/account_scope.ts",
     "./caller-info": "./src/caller_info.ts",
     "./claude-oauth": "./src/claude_oauth.ts",
     "./claude-account-usage": "./src/claude_account_usage.ts",
