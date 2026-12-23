@@ -17,7 +17,7 @@ import { isRecord } from "@soulstream/wire-schema/json-record";
 import {
   extractBearerToken,
   isRestrictedMcpToken,
-} from "../security/restricted_mcp_auth.js";
+} from "@soulstream/mcp-contract";
 
 export const NOTIFICATION_DLQ_ROUTE_SEGMENT = "notification-dlq";
 const DEFAULT_LIMIT = 100;

@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { buildInternalMcpServer, buildServer } from "../../src/server.js";
-import { createFullSessionMcpToken } from "../../src/security/restricted_mcp_auth.js";
+import { createFullSessionMcpToken } from "@soulstream/mcp-contract";
 import type { McpRuntime } from "../../src/mcp/runtime.js";
 import { CatalogService } from "../../src/catalog/catalog_service.js";
 import { SessionDB } from "../../src/db/session_db.js";

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildInternalMcpServer } from "../../src/server.js";
 import type { McpRuntime } from "../../src/mcp/runtime.js";
 import { SessionDB } from "../../src/db/session_db.js";
-import { createRestrictedMcpToken } from "../../src/security/restricted_mcp_auth.js";
+import { createRestrictedMcpToken } from "@soulstream/mcp-contract";
 import { loadIsolationPolicyFile } from "../../src/security/session_isolation_policy.js";
 import type { McpRestrictedAuthConfig } from "../../src/mcp/auth.js";
 

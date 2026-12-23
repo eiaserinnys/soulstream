@@ -3,7 +3,6 @@ import { internalMcpPath } from "../mcp/endpoint_paths.js";
 import { SOULSTREAM_AGENT_SESSION_HEADER } from "../mcp/request_context.js";
 
 import { isSoulstreamMcpServerName } from "@soulstream/mcp-contract";
-export { isSoulstreamMcpServerName };
 
 /** 서버 이름 정규화. registry 이름에 섞인 앞뒤 공백을 판정에서 무시한다. */
 export function normalizeSoulstreamMcpServerName(serverName: string): string {

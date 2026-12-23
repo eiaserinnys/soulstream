@@ -17,7 +17,7 @@ import { createEngineFactory } from "../../src/runtime/engine_factory.js";
 import {
   FULL_SESSION_MCP_TOKEN_PREFIX,
   verifyFullSessionMcpToken,
-} from "../../src/security/restricted_mcp_auth.js";
+} from "@soulstream/mcp-contract";
 
 import { makeTempDirSync } from "../helpers/temp_dir.js";
 

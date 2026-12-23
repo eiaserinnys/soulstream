@@ -12,7 +12,7 @@ import {
   createIsolationHostPorts,
   resetMainPackageStorePathCacheForTests,
 } from "../../src/runner/session_isolation_host_ports.js";
-import { createRestrictedMcpToken } from "../../src/security/restricted_mcp_auth.js";
+import { createRestrictedMcpToken } from "@soulstream/mcp-contract";
 import type { IsolationPolicy } from "../../src/security/session_isolation_contract.js";
 import { makeTempDir } from "../helpers/temp_dir.js";
 import { touch } from "../helpers/session_isolation_host_fakes.js";

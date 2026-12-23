@@ -15,7 +15,7 @@ import {
   isRestrictedMcpToken,
   RESTRICTED_MCP_TOKEN_PREFIX,
   verifyRestrictedMcpToken,
-} from "../../src/security/restricted_mcp_auth.js";
+} from "@soulstream/mcp-contract";
 import { loadIsolationPolicyFile } from "../../src/security/session_isolation_policy.js";
 import {
   resolveMcpPrincipal,

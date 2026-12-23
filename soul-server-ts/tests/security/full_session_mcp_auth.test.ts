@@ -16,7 +16,7 @@ import {
   RESTRICTED_MCP_TOKEN_PREFIX,
   verifyFullSessionMcpToken,
   verifyRestrictedMcpToken,
-} from "../../src/security/restricted_mcp_auth.js";
+} from "@soulstream/mcp-contract";
 import { resolveMcpPrincipal } from "../../src/mcp/auth.js";
 import type { McpAuthConfig } from "@soulstream/mcp-contract";
 

@@ -13,9 +13,9 @@ import type { ClaudeRunOptions } from "./claude_adapter.js";
 import {
   asString,
 } from "./claude_sdk_helpers.js";
+import { isSoulstreamMcpServerName } from "@soulstream/mcp-contract";
 import {
   isSoulstreamInternalMcpServer,
-  isSoulstreamMcpServerName,
   mergeSoulstreamAgentSessionHeader,
   normalizeSoulstreamInternalMcpUrl,
 } from "./soulstream_internal_mcp.js";

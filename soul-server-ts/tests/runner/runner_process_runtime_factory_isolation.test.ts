@@ -20,7 +20,7 @@ import {
   type SpawnRunnerProcessInput,
   parseRunnerChildConfig,
 } from "../../src/runner/runner_process_spawn.js";
-import { verifyFullSessionMcpToken } from "../../src/security/restricted_mcp_auth.js";
+import { verifyFullSessionMcpToken } from "@soulstream/mcp-contract";
 import type { SessionIsolationSpec } from
   "../../src/security/session_isolation_contract.js";
 import type { Task } from "../../src/task/task_models.js";

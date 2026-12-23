@@ -6,9 +6,9 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { isSoulstreamMcpServerName } from "@soulstream/mcp-contract";
 import {
   isSoulstreamInternalMcpServer,
-  isSoulstreamMcpServerName,
   normalizeSoulstreamMcpServerName,
 } from "../../src/engine/soulstream_internal_mcp.js";
 

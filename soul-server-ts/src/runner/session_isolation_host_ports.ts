@@ -35,8 +35,7 @@ import type {
   IsolationHostPorts,
   IsolationPolicy,
 } from "../security/session_isolation_contract.js";
-import { createSandboxSessionMcpToken } from "@soulstream/mcp-contract";
-import { createRestrictedMcpToken } from "../security/restricted_mcp_auth.js";
+import { createRestrictedMcpToken, createSandboxSessionMcpToken } from "@soulstream/mcp-contract";
 import { sanitizeRestrictedMcpServers } from "../security/restricted_mcp_config.js";
 import {
   IsolationAuthUnavailableError,

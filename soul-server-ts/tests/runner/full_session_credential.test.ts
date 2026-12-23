@@ -17,7 +17,7 @@ import {
 import {
   FULL_SESSION_MCP_TOKEN_PREFIX,
   verifyFullSessionMcpToken,
-} from "../../src/security/restricted_mcp_auth.js";
+} from "@soulstream/mcp-contract";
 
 const HOST_TOKEN = "host-service-token-0001";
 const SESSION = "11111111-1111-4111-8111-111111111111";
