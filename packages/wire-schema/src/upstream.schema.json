@@ -2028,6 +2028,7 @@
       "properties": {
         "type": { "const": "interrupt_session" },
         "agentSessionId": { "type": "string" },
+        "reason": { "type": "string" },
         "requestId": { "type": "string" },
         "request_id": { "type": "string" }
       }
