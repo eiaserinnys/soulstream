@@ -1,3 +1,4 @@
+import { createSandboxSessionMcpToken, extractBearerToken } from "@soulstream/mcp-contract";
 import type { OrchProxyConfig } from "./runtime.js";
 
 /**
@@ -43,4 +44,17 @@ export function buildOrchProxyConfig(env: {
     headers["authorization"] = `Bearer ${env.AUTH_BEARER_TOKEN}`;
   }
   return { baseUrl, headers };
+}
+
+/** Attach session proof to the authenticated worker relay. */
+export function sandboxOrchProxyConfig(orch: OrchProxyConfig, sessionId: string): OrchProxyConfig {
+  const bearer = extractBearerToken(orch.headers.authorization);
+  if (!bearer) throw new Error("Sandbox relay requires orchestrator credentials");
+  return {
+    ...orch,
+    headers: {
+      ...orch.headers,
+      "x-soulstream-session-authorization": `Bearer ${createSandboxSessionMcpToken(sessionId, bearer)}`,
+    },
+  };
 }

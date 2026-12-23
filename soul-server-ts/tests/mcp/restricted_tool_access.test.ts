@@ -15,7 +15,7 @@ import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { McpRuntime } from "../../src/mcp/runtime.js";
 import { SessionDB } from "../../src/db/session_db.js";
 import type { SessionExecutionChain } from "../../src/db/session_db_types.js";
-import { createRestrictedMcpToken } from "../../src/security/restricted_mcp_auth.js";
+import { createRestrictedMcpToken } from "@soulstream/mcp-contract";
 import { loadIsolationPolicyFile } from "../../src/security/session_isolation_policy.js";
 import type { McpRestrictedAuthConfig } from "../../src/mcp/auth.js";
 

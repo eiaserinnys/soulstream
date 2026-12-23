@@ -120,7 +120,8 @@ export function buildRestrictedRunnerChildEnv(input: {
   wsl: boolean;
   sessionKeys?: readonly string[];
 }): NodeJS.ProcessEnv {
-  const restrictedCredential = input.plan.env.AUTH_BEARER_TOKEN;
+  const nonAdmin = input.plan.spec.systemFilesOnly === true;
+  const restrictedCredential = input.plan.env[nonAdmin ? "SOULSTREAM_SESSION_CREDENTIAL" : "AUTH_BEARER_TOKEN"];
   if (!restrictedCredential) {
     throw new SessionIsolationUnavailableError(
       "SESSION_ISOLATION_UNAVAILABLE: prepared isolation plan is missing its restricted credential",
@@ -131,6 +132,7 @@ export function buildRestrictedRunnerChildEnv(input: {
     sessionKeys: input.sessionKeys ?? [],
     additions: input.plan.env,
     restrictedCredential,
+    nonAdmin,
     fullSecrets: fullManagementSecrets(input.baseEnv),
     wsl: input.wsl,
   });

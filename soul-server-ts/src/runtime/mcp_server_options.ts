@@ -33,5 +33,9 @@ export function buildRestrictedAuth(runtime: McpRuntime): McpRestrictedAuthConfi
   return {
     policyProvider: createIsolationPolicyProvider(),
     sessionExists: async (sessionId) => (await runtime.db.getSession(sessionId)) !== null,
+    sessionActive: async (sessionId) => {
+      const session = await runtime.db.getSession(sessionId);
+      return session?.status === "running" || session?.status === "initializing";
+    },
   };
 }

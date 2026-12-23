@@ -8,8 +8,9 @@ import {
   readOrchErrorEnvelope,
   SESSION_START_RESTART_WINDOW,
 } from "../control_plane/persistence_host_transport.js";
-import { getCurrentMcpCallerSessionId } from "./request_context.js";
+import { getCurrentMcpCallerSessionId, getCurrentMcpPrincipal } from "./request_context.js";
 import type { McpRuntime } from "./runtime.js";
+import { sandboxOrchProxyConfig } from "./orch_proxy.js";
 import { z } from "zod";
 
 export type McpForwardContext = { callerInfo?: Record<string, unknown>; execution?: { registrationId: string; executionCommandId: string } };
@@ -54,6 +55,9 @@ export async function forwardOrchestratorTool(
   restartWindow?: Pick<typeof SESSION_START_RESTART_WINDOW, "totalBudgetMs" | "retryDelaysMs">,
 ): Promise<CallToolResult> {
   if (!runtime.orch) return errorResult("orchestrator is not configured");
+  const principal = getCurrentMcpPrincipal();
+  const orch = principal.tier === "restricted" && principal.sandbox
+    ? sandboxOrchProxyConfig(runtime.orch, principal.sessionId) : runtime.orch;
   const body = {
     args,
     context: {
@@ -68,7 +72,7 @@ export async function forwardOrchestratorTool(
   let response: Response;
   for (;;) {
     try {
-      response = await fetchOrchResponse(runtime.orch, "POST", `/api/mcp/host/${definition.name}`, body, {
+      response = await fetchOrchResponse(orch, "POST", `/api/mcp/host/${definition.name}`, body, {
         timeoutMs: retries === 0
           ? definition.timeoutMs
           : Math.max(1, Math.min(definition.timeoutMs ?? ORCH_HOST_REQUEST_TIMEOUT_MS, deadline - Date.now())),

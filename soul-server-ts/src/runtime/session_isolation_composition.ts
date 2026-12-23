@@ -138,6 +138,7 @@ async function prepareRunnerIsolation(
   }
   const ports = createIsolationHostPorts({
     sessionId: decision.sessionId,
+    nonAdmin: decision.reason === "effective-permission",
     nodeId: env.SOULSTREAM_NODE_ID,
     hostBearerToken: env.AUTH_BEARER_TOKEN,
     actualInternalMcpUrl,

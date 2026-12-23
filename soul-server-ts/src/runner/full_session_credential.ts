@@ -1,6 +1,6 @@
 import type { ResolvedMcpServer } from "../mcp_config_service.js";
 import { isSoulstreamInternalMcpServer } from "../engine/soulstream_internal_mcp.js";
-import { createFullSessionMcpToken } from "../security/restricted_mcp_auth.js";
+import { createFullSessionMcpToken } from "@soulstream/mcp-contract";
 
 /**
  * full(상자 밖) 세션의 러너 자식에게 서비스 토큰 대신 줄 세션 범위 자격 증명.

@@ -116,6 +116,10 @@ function restrictedPolicyAccess(access: McpToolAccess | undefined): RestrictedPo
 
 /** 세션 프로필 금지 도구와 restricted 정책을 모두 통과해야 도구가 남는다. */
 export function isToolAllowed(access: McpToolAccess, toolName: string): boolean {
+  if (access.principal.tier === "restricted" && access.principal.sandbox) {
+    const rule = access.policy?.tools[toolName];
+    if (rule?.category !== "allow" || rule.unlisted !== true) return false;
+  }
   if (access.explicitTools && !access.explicitTools.includes(toolName)) return false;
   if (access.disallowedTools?.has(toolName)) return false;
   if (access.policy) return isAllowedForRestricted(access.policy, toolName);

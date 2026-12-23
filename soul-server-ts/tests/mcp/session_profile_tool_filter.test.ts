@@ -17,7 +17,7 @@ import type { McpRuntime } from "../../src/mcp/runtime.js";
 import {
   createFullSessionMcpToken,
   createRestrictedMcpToken,
-} from "../../src/security/restricted_mcp_auth.js";
+} from "@soulstream/mcp-contract";
 import { loadIsolationPolicyFile } from "../../src/security/session_isolation_policy.js";
 import { buildInternalMcpServer } from "../../src/server.js";
 

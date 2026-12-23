@@ -79,6 +79,18 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("restricted child environment", () => {
+  it("exposes only a session credential to a non-Admin child", () => {
+    vi.stubEnv("SOULSTREAM_SESSION_CREDENTIAL", "ssr1.session.signature");
+    vi.stubEnv("AUTH_BEARER_TOKEN", "host-token");
+    const options = { ...isolation, spec: { ...isolation.spec, systemFilesOnly: true },
+      envKeys: [...isolation.envKeys, "ATOM_API_KEY"] };
+    vi.stubEnv("ATOM_API_KEY", "host-atom-key");
+    const env = restrictedChildEnv(options, process.env, ["AUTH_BEARER_TOKEN", "ATOM_API_KEY"]);
+    expect(env.SOULSTREAM_SESSION_CREDENTIAL).toBe("ssr1.session.signature");
+    expect(env).not.toHaveProperty("AUTH_BEARER_TOKEN");
+    expect(env).not.toHaveProperty("ATOM_API_KEY");
+  });
+
   it("keeps the selected account token only when explicitly allowed", () => {
     const env = restrictedChildEnv(isolation, accountEnv, ["CLAUDE_CODE_OAUTH_TOKEN"]);
 

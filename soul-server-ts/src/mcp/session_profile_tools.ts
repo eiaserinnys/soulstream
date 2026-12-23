@@ -18,7 +18,7 @@
  * 기억한다. 프로필 내용은 매번 registry에서 꺼내 프로필 수정이 곧바로 반영되게 한다.
  */
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
-import { isSoulstreamMcpServerName } from "../engine/soulstream_internal_mcp.js";
+import { isSoulstreamMcpServerName } from "@soulstream/mcp-contract";
 import type { McpRuntime } from "./runtime.js";
 
 const MCP_TOOL_PREFIX = "mcp__";

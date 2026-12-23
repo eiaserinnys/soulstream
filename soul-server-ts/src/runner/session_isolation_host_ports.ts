@@ -35,7 +35,7 @@ import type {
   IsolationHostPorts,
   IsolationPolicy,
 } from "../security/session_isolation_contract.js";
-import { createRestrictedMcpToken } from "../security/restricted_mcp_auth.js";
+import { createRestrictedMcpToken, createSandboxSessionMcpToken } from "@soulstream/mcp-contract";
 import { sanitizeRestrictedMcpServers } from "../security/restricted_mcp_config.js";
 import {
   IsolationAuthUnavailableError,
@@ -69,6 +69,7 @@ export type IsolationHostRunCommand = (
 
 export interface IsolationHostPortDependencies {
   sessionId: string;
+  nonAdmin?: boolean;
   nodeId: string;
   /** host full AUTH_BEARER_TOKEN. ssr1 파생에만 쓰고 반환, 저장, 로그에 넣지 않는다 */
   hostBearerToken: string;
@@ -269,7 +270,8 @@ export function createIsolationHostPorts(
           "다른 세션의 restricted 자격 증명은 발급하지 않습니다",
         );
       }
-      return createRestrictedMcpToken(sessionId, deps.hostBearerToken);
+      const issue = deps.nonAdmin ? createSandboxSessionMcpToken : createRestrictedMcpToken;
+      return issue(sessionId, deps.hostBearerToken);
     },
 
     async sanitizeMcpServers(
@@ -279,7 +281,9 @@ export function createIsolationHostPorts(
       const { sanitizedServers } = sanitizeRestrictedMcpServers({
         resolvedServers: servers,
         authenticatedSessionId: deps.sessionId,
-        restrictedToken: createRestrictedMcpToken(deps.sessionId, deps.hostBearerToken),
+        restrictedToken: (deps.nonAdmin ? createSandboxSessionMcpToken : createRestrictedMcpToken)(
+          deps.sessionId, deps.hostBearerToken,
+        ),
         localMcpPolicy: policy.localMcp,
         actualInternalMcpUrl: deps.actualInternalMcpUrl,
         nodeId: deps.nodeId,

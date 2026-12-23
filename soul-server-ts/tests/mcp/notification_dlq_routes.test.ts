@@ -6,7 +6,7 @@ import type { McpRuntime } from "../../src/mcp/runtime.js";
 import {
   createFullSessionMcpToken,
   createRestrictedMcpToken,
-} from "../../src/security/restricted_mcp_auth.js";
+} from "@soulstream/mcp-contract";
 import { buildServer } from "../../src/server.js";
 import { createNotificationDlqClient } from "../../scripts/notification_dlq_cli_common.js";
 

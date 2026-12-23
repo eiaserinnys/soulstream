@@ -1,11 +1,11 @@
 import { createHmac } from "node:crypto";
 
-import { constantTimeStringEqual } from "@soulstream/mcp-contract";
+import { constantTimeStringEqual } from "./constant_time_string_equal.js";
 
 /**
  * 내부 MCP 세션 자격 증명.
  *
- * restricted(ssr1)와 full 세션(ssf1)은 같은 형식과 HMAC, 상수 시간 비교를
+ * sandbox(sss1), restricted(ssr1), full 세션(ssf1)은 같은 형식과 HMAC, 상수 시간 비교를
  * 쓰고 접두사와 서명 컨텍스트만 다르다. 접두사로 인증 계층이 tier를 가른다.
  *
  * 형식: `<prefix><session_id>.<base64url(HMAC-SHA256(key=AUTH_BEARER_TOKEN, message))>`
@@ -15,6 +15,7 @@ import { constantTimeStringEqual } from "@soulstream/mcp-contract";
  */
 export const RESTRICTED_MCP_TOKEN_PREFIX = "ssr1.";
 export const FULL_SESSION_MCP_TOKEN_PREFIX = "ssf1.";
+export const SANDBOX_SESSION_MCP_TOKEN_PREFIX = "sss1.";
 
 interface SessionMcpTokenSpec {
   prefix: string;
@@ -25,6 +26,23 @@ const RESTRICTED_TOKEN: SessionMcpTokenSpec = {
   prefix: RESTRICTED_MCP_TOKEN_PREFIX,
   context: "soulstream/internal-mcp/restricted/v1\n",
 };
+
+const SANDBOX_SESSION_TOKEN: SessionMcpTokenSpec = {
+  prefix: SANDBOX_SESSION_MCP_TOKEN_PREFIX,
+  context: "soulstream/internal-mcp/sandbox-session/v1\n",
+};
+
+export function isSandboxSessionMcpToken(token: string | undefined): token is string {
+  return typeof token === "string" && token.startsWith(SANDBOX_SESSION_MCP_TOKEN_PREFIX);
+}
+
+export function createSandboxSessionMcpToken(sessionId: string, bearerToken: string): string {
+  return createSessionMcpToken(SANDBOX_SESSION_TOKEN, sessionId, bearerToken);
+}
+
+export function verifySandboxSessionMcpToken(token: string, bearerToken: string): SessionMcpTokenVerification {
+  return verifySessionMcpToken(SANDBOX_SESSION_TOKEN, token, bearerToken);
+}
 
 const FULL_SESSION_TOKEN: SessionMcpTokenSpec = {
   prefix: FULL_SESSION_MCP_TOKEN_PREFIX,

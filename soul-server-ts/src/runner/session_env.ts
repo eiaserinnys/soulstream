@@ -120,6 +120,7 @@ export function selectRestrictedBaseEnv(
  */
 export const RESTRICTED_ENV_REMOVED_KEYS = [
   "AUTH_BEARER_TOKEN",
+  "SOULSTREAM_SESSION_CREDENTIAL",
   "DATABASE_URL",
   "TEST_DATABASE_URL",
   "SSH_AUTH_SOCK",
@@ -153,6 +154,7 @@ export interface RestrictedSessionEnvInput {
   additions: Readonly<Record<string, string>>;
   /** 현재 세션의 ssr1. AUTH_BEARER_TOKEN 자리를 대체한다. */
   restrictedCredential: string;
+  nonAdmin?: boolean;
   /** host full 비밀값. 다른 키에 복제되었는지 값 비교에만 쓴다. */
   fullSecrets: readonly string[];
   wsl: boolean;
@@ -222,7 +224,14 @@ export function buildRestrictedSessionEnv(
     delete env[key];
   }
 
-  env.AUTH_BEARER_TOKEN = input.restrictedCredential;
+  if (input.nonAdmin) {
+    for (const key of Object.keys(env)) {
+      if (key.toUpperCase() === "ATOM_API_KEY") delete env[key];
+    }
+    env.SOULSTREAM_SESSION_CREDENTIAL = input.restrictedCredential;
+  } else {
+    env.AUTH_BEARER_TOKEN = input.restrictedCredential;
+  }
   if (input.wsl) delete env.WSL_INTEROP;
 
   mergeRestrictedGitConfiguration(env);

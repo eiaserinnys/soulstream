@@ -10,17 +10,18 @@ import { describe, expect, it } from "vitest";
 
 import {
   createRestrictedMcpToken,
+  createSandboxSessionMcpToken,
   extractBearerToken,
   isRestrictedMcpToken,
   RESTRICTED_MCP_TOKEN_PREFIX,
   verifyRestrictedMcpToken,
-} from "../../src/security/restricted_mcp_auth.js";
+  type McpAuthConfig,
+} from "@soulstream/mcp-contract";
 import { loadIsolationPolicyFile } from "../../src/security/session_isolation_policy.js";
 import {
   resolveMcpPrincipal,
   type McpRestrictedAuthConfig,
 } from "../../src/mcp/auth.js";
-import type { McpAuthConfig } from "@soulstream/mcp-contract";
 
 const KEY = "test-bearer-key-0001";
 const SESSION_A = "11111111-1111-4111-8111-111111111111";
@@ -235,4 +236,15 @@ describe("resolveMcpPrincipal", () => {
       expect(serialized).not.toContain(KEY);
     }
   });
+});
+
+it("requires an active session for the sandbox credential", async () => {
+  const authorization = `Bearer ${createSandboxSessionMcpToken(SESSION_A, KEY)}`;
+  const request = (active: boolean) => resolveMcpPrincipal(authConfig(), {
+    host: "localhost", authorization,
+  }, restrictedConfig({ sessionActive: async id => active && id === SESSION_A }));
+  await expect(request(true)).resolves.toMatchObject({
+    ok: true, principal: { tier: "restricted", sessionId: SESSION_A, sandbox: true },
+  });
+  await expect(request(false)).resolves.toMatchObject({ ok: false, status: 401 });
 });
