@@ -27,7 +27,6 @@ export interface FolderCardClassification {
 }
 
 const WAITING_STATUSES = new Set(["queued", "todo"]);
-const ACCEPT_STATUSES = new Set(["review", "supervisor_review", "awaiting_verification"]);
 const INACTIVE_STATUSES = new Set(["done", "cancelled", "on_hold"]);
 
 function assignedNodeId(card: CardRow): string | null {
@@ -52,8 +51,8 @@ function classifyActiveCard(
     && !nodeConnectivity.connectedNodeIds.has(nodeId!)
     && (card.status === "running" || card.status === "blocked");
   if (nodeDown || (card.status === "blocked" && card.blockedKind === "no_report")) return "incidents";
+  if (card.status === "review") return "accept";
   if ((card.status === "blocked" && card.blockedKind === "question") || card.now?.turn === "user") return "ask";
-  if (ACCEPT_STATUSES.has(card.status)) return "accept";
   if (card.status === "blocked") return "blocked";
   return "work";
 }
