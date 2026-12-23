@@ -69,6 +69,7 @@ describe("production orchestrator entrypoint", () => {
       if (statement.includes("FROM system_settings") && args[0] === "audit_retention_days") return [];
       if (
         statement.includes("expire_audit_entries_partitions") ||
+        statement.includes("set_config('lock_timeout'") ||
         statement.includes("ensure_audit_entries_partition") ||
         statement.includes("INSERT INTO audit_entries")
       ) return [];
@@ -141,15 +142,16 @@ describe("production orchestrator entrypoint", () => {
     expect(rewrites).toHaveLength(4);
     const cleanup = schemaQuery.mock.calls.filter(([strings]) => strings.join(" ").includes("DELETE FROM oauth_entities"));
     expect(cleanup).toHaveLength(1);
-    const auditExpiry = schemaQuery.mock.calls.filter(([strings, ...args]) => {
+    const auditExpiryCalls = () => schemaQuery.mock.calls.filter(([strings, ...args]) => {
       const statement = strings.join(" ");
       return args[0] === "audit_retention_days" ||
         statement.includes("expire_audit_entries_partitions") ||
+        statement.includes("set_config('lock_timeout'") ||
         statement.includes("ensure_audit_entries_partition") ||
         statement.includes("INSERT INTO audit_entries");
     });
-    expect(auditExpiry).toHaveLength(4);
-    expect(schemaQuery).toHaveBeenCalledTimes(10 + rewrites.length + cleanup.length + auditExpiry.length);
+    await vi.waitFor(() => expect(auditExpiryCalls()).toHaveLength(5));
+    expect(schemaQuery).toHaveBeenCalledTimes(10 + rewrites.length + cleanup.length + auditExpiryCalls().length);
     expect(schemaQuery.mock.calls.some(([, ...args]) => args[0] === "persistent_defaults")).toBe(true);
     expect(application.app.hasRoute({
       method: "GET",
