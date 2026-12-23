@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
+
 import { expect, it } from "vitest";
 import { createSessionOwnerResolver } from "../src/session/session_owner.js";
 import { fixture, owners } from "./p2_fixture.js";
@@ -99,3 +102,111 @@ it("deletes a restricted user with only a migrated role and group membership", a
     await cleanup();
   }
 }, 60000);
+
+it("seeds only Claude use on fresh installs and upgrades and keeps resource constraints", async () => {
+  const {
+    sql,
+    cleanup,
+    schema: fresh,
+  } = await openIsolatedPostgres({ max: 1 });
+  const upgrade = fresh + "_upgrade";
+  try {
+    async function checkSeeds() {
+      const roles = await sql`SELECT id, system_key FROM roles`;
+      expect(roles.map((r) => r.system_key)).toEqual(
+        expect.arrayContaining([
+          "admin",
+          "default_users",
+          "existing_profile_access",
+        ]),
+      );
+      for (const role of roles) {
+        expect(
+          await sql`SELECT resource_kind,backend_id,effect,level FROM role_entries
+          WHERE role_id=${role.id} AND resource_kind LIKE 'backend%'`,
+        ).toEqual(
+          role.system_key === "admin"
+            ? []
+            : [
+                {
+                  resource_kind: "backend",
+                  backend_id: "claude",
+                  effect: "allow",
+                  level: "use",
+                },
+              ],
+        );
+      }
+    }
+    await checkSeeds();
+    const schema = readFileSync(
+      new URL("../../packages/db-schema/sql/schema.sql", import.meta.url),
+      "utf8",
+    );
+    await sql`CREATE SCHEMA ${sql(upgrade)}`;
+    await sql.begin(async (tx) => {
+      await tx`SET LOCAL search_path TO ${tx(upgrade)}`;
+      await tx.unsafe(
+        schema.split("-- Backend permissions are independent")[0]!,
+      );
+      await tx`INSERT INTO roles(name) VALUES ('Migrated folders'),('Custom')`;
+      await tx.unsafe(
+        readFileSync(
+          new URL(
+            "../../packages/db-schema/sql/migrations/038_backend_permissions.sql",
+            import.meta.url,
+          ),
+          "utf8",
+        ),
+      );
+    });
+    await sql`SET search_path TO ${sql(upgrade)}`;
+    await checkSeeds();
+    const [role] = await sql`SELECT id FROM roles WHERE name='Custom'`;
+    const add = (
+      kind: string,
+      backend: string | null,
+      key: string | null,
+      level: string | null = "use",
+      effect = "allow",
+      hash: string | null = null,
+    ) =>
+      sql`INSERT INTO role_entries(role_id,resource_kind,backend_id,account_key,level,effect,account_identity_hash)
+      VALUES(${role!.id},${kind},${backend},${key},${level},${effect},${hash})`;
+    for (const invalid of [
+      add("backend_root", "claude", null),
+      add("backend", null, null),
+      add("backend", "codex", "node:x"),
+      add("backend_account", "codex", null),
+      add("backend_account", null, "node:x"),
+      add("backend_account", "codex", "node:x", "use", "deny", "identity"),
+      add("folder_root", null, null, null, "deny"),
+      add("agent_profile_root", null, null, null, "deny"),
+      add("folder", null, null),
+      add("agent_profile", null, null),
+      add("agent_profile_root", "codex", null),
+    ])
+      await expect(invalid).rejects.toMatchObject({ code: "23514" });
+    for (const [kind, backend, key] of [
+      ["backend_root", null, null],
+      ["backend", "codex", null],
+      ["backend_account", "codex", "node:x"],
+    ] as const) {
+      for (const level of ["view", "edit", "none", null])
+        await expect(add(kind, backend, key, level)).rejects.toMatchObject({
+          code: "23514",
+        });
+      await add(kind, backend, key);
+      await add(kind, backend, key, "manage", "deny");
+      await expect(
+        add(kind, backend, key, "use", "deny"),
+      ).rejects.toMatchObject({ code: "23505" });
+    }
+  } finally {
+    try {
+      await sql`DROP SCHEMA IF EXISTS ${sql(upgrade)} CASCADE`;
+    } finally {
+      await cleanup();
+    }
+  }
+});

@@ -43,11 +43,13 @@ const role = named.extend({
     z.union([
       agentEntry,
       z.object({
+        kind: z.never().optional(),
         folderId: z.string().min(1).nullable(),
         effect: z.literal("allow").default("allow"),
         level: z.enum(levels),
       }),
       z.object({
+        kind: z.never().optional(),
         folderId: z.string().min(1),
         effect: z.literal("deny"),
         level: z.never().optional(),
@@ -94,7 +96,7 @@ export async function roleCatalog(sql: LivePostgresSql) {
       ELSE jsonb_build_object('folderId',resource_id) END) || jsonb_build_object('effect',effect)
       || jsonb_strip_nulls(jsonb_build_object('level',level)) ORDER BY CASE WHEN resource_kind IN ('folder_root','agent_profile_root') THEN 0 ELSE 1 END,
       resource_kind, resource_id, category_id, agent_profile_id)
-      FROM role_entries e WHERE e.role_id=r.id),'[]') AS entries
+      FROM role_entries e WHERE e.role_id=r.id AND resource_kind IN ('folder','folder_root','agent_profile_root','agent_category','agent_profile')),'[]') AS entries
     FROM roles r WHERE system_key IS DISTINCT FROM 'admin' ORDER BY r.name`;
   const groups =
     await sql`SELECT g.id,g.name,ARRAY(SELECT user_id FROM group_members WHERE group_id=g.id AND source='manual') AS "memberIds"
@@ -254,6 +256,8 @@ export function registerRoleRoutes(
       : await tx`INSERT INTO roles(name) VALUES(${b.name}) RETURNING id`;
     if (!row) throw new RangeError("Role unavailable");
     const roleId = String(row.id);
+    if (!b.id) await tx`INSERT INTO role_entries(role_id,resource_kind,backend_id,level)
+      VALUES(${roleId},'backend','claude','use')`;
     const existing = new Set((await tx<{ principal_id: string }[]>`
       SELECT principal_id FROM role_assignments WHERE role_id=${roleId} AND principal_kind='agent_profile'`
     ).map(agent => agent.principal_id));
@@ -262,7 +266,8 @@ export function registerRoleRoutes(
       ? await readAgentRoleGrants(tx, [roleId]) : undefined;
     const replaceAgentEntries = b.replaceAgentEntries || b.entries.some(e => "kind" in e);
     await tx`DELETE FROM role_entries WHERE role_id=${row.id}
-      AND (resource_kind IN ('folder','folder_root') OR ${replaceAgentEntries === true})`;
+      AND (resource_kind IN ('folder','folder_root') OR (
+        ${replaceAgentEntries === true} AND resource_kind IN ('agent_profile_root','agent_category','agent_profile')))`;
     for (const e of b.entries) {
       const kind = "kind" in e ? e.kind : e.folderId === null ? "folder_root" : "folder";
       await tx`INSERT INTO role_entries(role_id,resource_kind,resource_id,category_id,agent_profile_id,effect,level)

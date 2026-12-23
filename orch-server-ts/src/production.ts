@@ -1,3 +1,4 @@
+import { createBackendPermissionResolver } from "./session/backend_permission.js";
 import { installAccess } from "./auth/install_access.js";
 import { createSessionCommandAudit } from "./audit/session_command_audit.js";
 import { createTurnAccess, requireTurn } from "./session/turn_access.js";
@@ -232,6 +233,7 @@ import { resolveAntigravityCliPath, resolveCodexCliPath } from "@soulstream/exec
 import { anyStringOrEmpty } from "./http/input_helpers.js";
 
 export type ProductionApplication = {
+  readonly backendPermissions?: ReturnType<typeof createBackendPermissionResolver>;
   readonly app: FastifyInstance;
   readonly startBackground: () => Promise<void>;
   readonly closeResources: () => Promise<void>;
@@ -1781,6 +1783,7 @@ export async function createLiveProductionApplication(
     await runShutdownStep("db_catalog_close", () => dbCatalogRepository.close());
   };
   return {
+    backendPermissions: createBackendPermissionResolver(() => sqlResolver.resolveSql(), async () => null),
     app,
     beginShutdown:()=>lifecycle.beginShutdown(),
     startBackground,

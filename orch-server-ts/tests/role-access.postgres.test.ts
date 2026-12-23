@@ -107,6 +107,24 @@ it("changes direct and group permissions on the next request, including hidden s
         { folderId: "b", level: "none" },
       ],
     });
+    // Capture every backend row, including hidden fields, across ordinary and full editor saves.
+    const hidden = () => sql`SELECT * FROM role_entries WHERE role_id=${roleId} AND resource_kind LIKE 'backend%' ORDER BY id`;
+    expect(await hidden()).toMatchObject([{resource_kind:"backend", backend_id:"claude", level:"use", effect:"allow"}]);
+    await sql`INSERT INTO role_entries(role_id,resource_kind,backend_id,account_key,effect,level) VALUES
+      (${roleId},'backend_root',null,null,'deny','manage'),
+      (${roleId},'backend_root',null,null,'allow','use'),
+      (${roleId},'backend','codex',null,'deny','use'),
+      (${roleId},'backend_account','antigravity','node:local','allow','manage'),
+      (${roleId},'backend_account','codex','node:local','deny','use')`;
+    const saved = await hidden();
+    const editor = async () => (await app.inject({method:"GET",url:"/api/admin/roles"})).json().roles
+      .find((r: {id:string})=>r.id===roleId).entries;
+    const entries = await editor();
+    expect(entries).toMatchObject([{folderId:null,level:"manage"},{folderId:"b",level:"none"}]);
+    const invalid = await app.inject({method:"POST",url:"/api/admin/roles",payload:{id:roleId,name,
+      entries:[{kind:"backend",backendId:"codex",level:"use",folderId:null}]}});
+    expect(invalid.statusCode).toBe(400);
+    expect(await hidden()).toEqual(saved);
     const groupId = await put("groups", { name, memberIds: [member!.id] });
     await put("role-assignments", {
       principalKind: "group",
@@ -207,6 +225,12 @@ it("changes direct and group permissions on the next request, including hidden s
     expect(
       await sql`SELECT d.created_by_user_id AS doc,b.created_by_user_id AS item FROM markdown_documents d JOIN board_items b ON b.item_id=d.id WHERE d.id='d'`,
     ).toEqual([{ doc: member!.id, item: member!.id }]);
+    const beforeFolders = await list();
+    const beforeEdit = await editor();
+    await put("roles",{id:roleId,name,entries:beforeEdit,replaceAgentEntries:true});
+    expect(await editor()).toEqual(beforeEdit);
+    expect(await list()).toEqual(beforeFolders);
+    expect(await hidden()).toEqual(saved);
     const denyId = await put("roles", { name: "Hide B", entries: [] });
     await put("role-assignments", {
       principalKind: "user", principalId: member!.id, roleIds: [roleId, denyId],
@@ -225,7 +249,8 @@ it("changes direct and group permissions on the next request, including hidden s
     expect(preview.json().contradictions).toMatchObject([{
       kind: "deny", roleName: name, winnerRoleName: "Hide B", person: { email: member!.email },
     }]);
-    expect(await sql`SELECT effect FROM role_entries WHERE role_id=${denyId}`).toEqual([]);
+    expect(await sql`SELECT resource_kind,backend_id,effect,level FROM role_entries WHERE role_id=${denyId}`)
+      .toEqual([{ resource_kind: 'backend', backend_id: 'claude', effect: 'allow', level: 'use' }]);
     expect(await sql`SELECT id FROM audit_entries WHERE action='permissions.contradictions.confirm'`).toEqual([]);
     expect(await list()).toEqual(["a", "b", "c"]);
     await put("roles", { ...change, confirmContradictions: true });

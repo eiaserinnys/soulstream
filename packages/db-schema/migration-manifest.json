@@ -148,6 +148,10 @@
     {
       "id": "037_steering_delivery_invokers.sql",
       "sha256": "c45cd19f71697eec01f0a2955e6bcd3b7bfca6a446536786d575190377157764"
+    },
+    {
+      "id": "038_backend_permissions.sql",
+      "sha256": "4c220535996ea66969e1fb22d21a3a1c0ef4cfb440d90dc49cfd031168627bc7"
     }
   ]
 }
