@@ -27,7 +27,7 @@ import { closeNodeSocketsForHandover } from "./websocket_plugin.js";
 import { createConversationMessagePorts } from "./conversation/conversation_message_ports.js";
 import { ConversationService } from "./conversation/conversation_service.js";
 import { ConversationCatalog } from "./conversation/conversation_catalog.js";
-import { isWorkerRequest, sessionCredentialMatchesNode, systemBearer, verifyServiceBearerAuthorization } from "./auth/service_bearer.js";
+import { isLegacySystemRequest, isWorkerRequest, sessionCredentialMatchesNode, systemBearer, verifyServiceBearerAuthorization } from "./auth/service_bearer.js";
 import { SqlOwnedAgentRepository } from "./owned-agents/repository.js";
 import type { PublishPersistentReports } from "./session/persistent_report_service.js";
 import { createReportTimelineAppender, type AppendReportTimeline } from "./session/report_timeline_publisher.js";
@@ -2048,6 +2048,13 @@ export function buildProductionRouteOptions({
     commandAudit: createSessionCommandAudit(resolveAuditSql,
       request => providers.folderRoutes.resolveDashboardUserId?.(request) ?? null,
       request => steeringAgents.get(request)),
+    async allowUnattributedSteering(request: FastifyRequest) {
+      if (systemBearer(request, config.systemBearerToken) === "system") return true;
+      const auth = verifyServiceBearerAuthorization(request.headers.authorization, {
+        configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
+      });
+      return auth.ok && await isLegacySystemRequest(request, auth, config.legacyServiceAccess, single);
+    },
   } : {};
   const adminAccess = resolveMcpSessionOwner === undefined ? providers.adminUsersRoutes.provider : createAgentAccessProvider({
     provider: providers.adminUsersRoutes.provider,
@@ -2512,7 +2519,7 @@ export function buildProductionRouteOptions({
         try {
           const failure = await applyCardQuestionReply(decision, {
             sessionId, request,
-            requireSessionAccess: input => sessionAccessProvider.requireSessionAccess(input),
+            requireSessionAccess: input => turnAccess(request, input.sessionId, false, true),
             cardOptions: { cardServiceProvider, provider: providers.folderRoutes.provider },
             resolveAccess: () => providers.folderRoutes.accessProvider.resolveAccess(request),
             resolveActor: () => dashboardFolderActor(request, providers.folderRoutes),

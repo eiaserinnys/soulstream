@@ -428,10 +428,6 @@ CREATE INDEX IF NOT EXISTS idx_session_deliveries_runtime_followup_latest
     WHERE intent = 'runtime_followup'
       AND source = 'claude_runtime_task_followup';
 
--- Semantic completion consumption is intentionally independent from the
--- delivery row. A caller can consume an inline child result before the
--- notifier creates session_deliveries, and target session deletion must not
--- erase that exactly-once fact.
 CREATE TABLE IF NOT EXISTS steering_delivery_invokers (
     delivery_id TEXT NOT NULL REFERENCES session_deliveries(delivery_id) ON DELETE CASCADE,
     ordinal INTEGER NOT NULL DEFAULT 0,
@@ -456,6 +452,10 @@ CREATE TABLE IF NOT EXISTS steering_launch_invokers (
     PRIMARY KEY (launch_kind, launch_id)
 );
 
+-- Semantic completion consumption is intentionally independent from the
+-- delivery row. A caller can consume an inline child result before the
+-- notifier creates session_deliveries, and target session deletion must not
+-- erase that exactly-once fact.
 CREATE TABLE IF NOT EXISTS session_delivery_relation_consumptions (
     relation_key       TEXT PRIMARY KEY,
     completion_id      TEXT NOT NULL,
@@ -4400,6 +4400,20 @@ CREATE TABLE IF NOT EXISTS card_execution_requests (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_card_execution_pending ON card_execution_requests(card_id) WHERE state='pending';
+
+CREATE OR REPLACE VIEW steering_delivery_scope AS
+SELECT delivery.target_session_id, invoker.delivery_id, invoker.user_id, invoker.sender_session_id
+FROM steering_delivery_invokers invoker
+JOIN session_deliveries delivery USING (delivery_id)
+UNION ALL
+SELECT request.session_id, 'card-execution:' || request.id, actor.user_id, actor.sender_session_id
+FROM card_execution_requests request
+JOIN steering_launch_invokers invokers ON invokers.launch_kind = 'card_request' AND invokers.launch_id = request.id
+CROSS JOIN LATERAL (
+  SELECT unnest(invokers.user_ids) AS user_id, NULL::text AS sender_session_id
+  UNION ALL SELECT NULL::uuid, unnest(invokers.sender_session_ids)
+) actor
+WHERE request.mode = 'resume';
 
 CREATE TABLE IF NOT EXISTS external_agents (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

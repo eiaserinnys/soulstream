@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import type { FolderDbPort } from "../src/cards/control_plane/card_types.js";
 import type { CardWorkExecution } from "../src/cards/card_work_lifecycle.js";
 import type { PagePostgresHarness } from "./page/page_postgres_harness.js";
+import { prepareCardDeliverySchema } from "./card-reminder-postgres-fixture.js";
 
 export const appendCardEventTx: FolderDbPort["appendEventTx"] = async (tx,p) => {
   const rows=await tx<{id:number}[]>`SELECT event_append(${p.sessionId},${p.eventType},${p.payload},${p.searchableText},${p.createdAt},${p.dedupeKey ?? null}) AS id`;
@@ -15,14 +16,10 @@ export async function prepareCardWorkSchema(h:PagePostgresHarness) {
   await h.sql`ALTER TABLE sessions ADD COLUMN execution_registration_id TEXT, ADD COLUMN execution_command_id TEXT,
     ADD COLUMN model_preset TEXT, ADD COLUMN termination_reason TEXT, ADD COLUMN termination_detail TEXT, ADD COLUMN termination_event_id INTEGER`;
   const schema=await readFile(new URL("../../packages/db-schema/sql/schema.sql",import.meta.url),"utf8");
-  for (const table of ["session_deliveries","session_delivery_relation_consumptions","event_ingress_receipts","session_statistics_facts"]) {
-    const ddl=schema.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\([\\s\\S]*?\\n\\);`))?.[0];
-    if (!ddl) throw new Error(`Actual schema is missing ${table}`);
-    await h.sql.unsafe(ddl);
-  }
-  const projection=schema.match(/ALTER TABLE session_deliveries\n    ADD COLUMN IF NOT EXISTS aggregate_state[\s\S]*?;/)?.[0];
-  if (!projection) throw new Error("Actual delivery receipt projection is missing");
-  await h.sql.unsafe(projection);
+  await prepareCardDeliverySchema(h);
+  const facts = schema.match(/CREATE TABLE IF NOT EXISTS session_statistics_facts \([\s\S]*?\n\);/)?.[0];
+  if (!facts) throw new Error("Actual schema is missing session_statistics_facts");
+  await h.sql.unsafe(facts);
   const aggregateCheck=schema.match(/ALTER TABLE session_deliveries\n    ADD CONSTRAINT session_deliveries_aggregate_state_check[\s\S]*?;/)?.[0];
   if (!aggregateCheck) throw new Error("Actual delivery aggregate constraint is missing");
   await h.sql.unsafe(aggregateCheck);

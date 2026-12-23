@@ -30,6 +30,7 @@ export type CardNoticeChange = {
   previousStatus?: CardStatus;
   previousAssigneeSessionId?: string | null;
   committedCard?: CardRow;
+  requireSteeringAttribution?: boolean;
 };
 type PlannedNotice = Omit<RegisteredCardNotice, "delivery"> & { delivery: CardChangeDelivery };
 type QuestionRow = { id: string; session_id: string | null; text: string; title: string | null; answer: string | null; selected_option: string | null };
@@ -72,7 +73,7 @@ export async function registerCardNoticesTx(sql: RepositorySql, change: CardNoti
       notice.kind === "answer" ? (tx, id) => recordSteeringDeliveryInvoker(tx, id, {
         actorUserId: operation.actor_user_id,
         actorSessionId: operation.actor_session_id,
-      }) : undefined);
+      }, change.requireSteeringAttribution) : undefined);
     registered.push({ ...notice, delivery: { ...notice.delivery, registeredRow: row } });
   }
   return { deliveries: registered, queueTargets };

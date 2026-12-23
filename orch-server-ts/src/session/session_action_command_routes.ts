@@ -29,7 +29,8 @@ import {
   type SessionActionCommandDispatchOptions,
 } from "./session_action_command_errors.js";
 import { parseObjectBody, type JsonObject } from "../http/route_validation.js";
-import { recordSteeringDeliveryInvoker } from "./steering_delivery_invoker.js";
+import { recordSteeringDeliveryInvoker, requireMatchingSteeringDeliveryInvoker } from "./steering_delivery_invoker.js";
+import { SessionResourceAccessError } from "./session_resource_access.js";
 import {
   intervenePayload,
   realtimeCreateCallPayload,
@@ -81,6 +82,7 @@ export type SessionActionCommandRouteOptions =
     resolveWorkerCompletionCaller?: (request: FastifyRequest, targetSessionId: string, childSessionId: string | undefined, deliveryId: string | undefined) => Promise<string | null>;
     resolveCallerInfo?: SessionActionCallerInfoResolver;
     isWorkerRelay?: (request: FastifyRequest) => boolean;
+    allowUnattributedSteering?: (request: FastifyRequest) => boolean | Promise<boolean>;
     admitAttachmentInput?: SessionActionAttachmentAdmission;
     uploadInlineAttachment?: SessionActionInlineAttachmentUpload;
     reviewAcknowledgeFallback?: SessionReviewAcknowledgeFallback;
@@ -354,16 +356,39 @@ export async function executeSessionIntervention(
     }
     throw error;
   }
+  const audit = await options.commandAudit?.(caller, targetSessionId, "steer", auditSessionId, verifiedOwner);
+  const attributionRequired = !workerRelay && (Boolean(auditSessionId || verifiedOwner) ||
+    (!isServiceCaller(caller) && Boolean(options.commandAudit || options.allowUnattributedSteering) &&
+      !await options.allowUnattributedSteering?.(caller)));
+  const actor = audit?.actor ?? (auditSessionId || verifiedOwner ? {
+    actorSessionId: auditSessionId, actorUserId: verifiedOwner,
+  } : undefined);
+  if (attributionRequired) {
+    if (!actor || !(actor.actorSessionId || actor.actorUserId) || !options.deliveryRepositoryProvider) {
+      return { status: 403, body: { error: { code: "SESSION_ACCESS_DENIED", message: "Authenticated steering sender required" } } };
+    }
+    if (payload.value.delivery_intent && payload.value.delivery_intent !== "human_live_steer") {
+      return { status: 403, body: { error: { code: "SESSION_ACCESS_DENIED", message: "Authenticated steering requires an ordinary message delivery" } } };
+    }
+  }
   // Attachments were uploaded to the node the session is on now, so resolve them to file ids there first.
   // Then move a resting PAS to its saved run node, before routing picks the node the message goes to.
   const admitted = await admitAttachmentInput(options, caller, payload.value);
   if ("response" in admitted) return admitted.response;
   await options.moveToPersistentRunNode?.(targetSessionId);
-  const audit = await options.commandAudit?.(caller, targetSessionId, "steer", auditSessionId, verifiedOwner);
-  const durable = await admitDurableHumanIntervention(options, admitted.payload, workerRelay, audit && (async (tx, id) => {
-    await recordSteeringDeliveryInvoker(tx, id, audit.actor);
-    await audit.accepted(tx, id);
-  }));
+  let durable: Awaited<ReturnType<typeof admitDurableHumanIntervention>>;
+  try {
+    durable = await admitDurableHumanIntervention(options, admitted.payload, workerRelay, (audit || attributionRequired) ? (async (tx, id) => {
+      if (actor && attributionRequired) await recordSteeringDeliveryInvoker(tx, id, actor, true);
+      await audit?.accepted(tx, id);
+    }) : undefined, attributionRequired && actor
+      ? (tx, id) => requireMatchingSteeringDeliveryInvoker(tx, id, targetSessionId, actor) : undefined);
+  } catch (error) {
+    if (error instanceof SessionResourceAccessError) {
+      return { status: error.statusCode, body: { error: { code: error.code, message: error.message } } };
+    }
+    throw error;
+  }
   if (durable.conflict) return { status: 409, body: { error: {
     code: "DELIVERY_IDENTITY_CONFLICT", message: `Delivery identity conflict: ${durable.deliveryId}`, deliveryId: durable.deliveryId,
   } } };

@@ -27,6 +27,7 @@ import {
 import { isTerminalSessionStatus } from "../../session/session_status.js";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import { assertMessageRecipient } from "../../settings/messaging_policy.js";
+import { SessionResourceAccessError } from "../../session/session_resource_access.js";
 import {
   insertSessionDeliveryRow,
   markDeliveryIdentityConflict,
@@ -40,10 +41,14 @@ export async function registerSessionDelivery(
   params: RegisterSessionDeliveryRequest,
   authenticatedWorkerDelivery = false,
   onInserted?: (sql: SqlClient, deliveryId: string) => Promise<void>,
+  onMatched?: (sql: SqlClient, deliveryId: string) => Promise<void>,
 ): Promise<RegisterSessionDeliveryResult> {
   return await withTransaction(sql, async (transaction) => {
     const runtimeFollowup = readRuntimeFollowupCandidate(params);
     if (runtimeFollowup) {
+      if (onMatched) {
+        throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Attributed steering requires an ordinary delivery", 403);
+      }
       return await registerRuntimeFollowupDelivery(
         transaction,
         params,
@@ -121,6 +126,7 @@ export async function registerSessionDelivery(
           params.payload,
         ));
     const revive = params.reviveDeadLetter === true;
+    if (onMatched && !conflict) await onMatched(transaction, existing.delivery_id);
     if (!conflict && !(revive && isDeadLetterRow(existing))) {
       return { row: existing, inserted: false, conflict: false };
     }

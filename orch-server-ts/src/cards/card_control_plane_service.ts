@@ -1006,7 +1006,8 @@ export class CardControlPlaneService {
         return typeof applied === "string" ? applied : undefined;
       },
       ...(notifyMutation && {inTx:async(sql:RepositorySql,operation:FolderOperationRow)=>{
-        ({ deliveries, queueTargets } = await registerCardNoticesTx(sql,{operation,previousStatus,previousAssigneeSessionId,committedCard}));
+        ({ deliveries, queueTargets } = await registerCardNoticesTx(sql,{operation,previousStatus,previousAssigneeSessionId,committedCard,
+          requireSteeringAttribution: params.requireSteeringAttribution === true}));
       }}),
       afterCommit: async () => {
         const questionChanged = applyQuestionChanged || operationType === "ask_card_question" || operationType === "answer_card_question"

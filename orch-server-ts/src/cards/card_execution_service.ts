@@ -129,7 +129,9 @@ export class CardExecutionService {
       const reservation = (await sql<CardExecutionRequest[]>`INSERT INTO card_execution_requests(id,idempotency_key,keys,card_id,session_id,mode,target,previous_status,baseline_event_id,actor_user_id)
         VALUES(${randomUUID()},${params.idempotencyKey},${sql.json({[params.idempotencyKey]:payload})},${card.id},${sessionId},${mode},${sql.json(selected)},${card.status},${mode==='observe'?0:Number(owner?.last_event_id ?? 0)},${params.actorUserId ?? null}) RETURNING *`)[0]!;
       if (params.actorKind === "agent" && params.actorSessionId && mode !== "observe") {
-        await captureSteeringLaunchInvokers(sql as unknown as SteeringSqlClient, "card_request", reservation.id, params.actorSessionId);
+        await captureSteeringLaunchInvokers(sql as unknown as SteeringSqlClient,
+          mode === "create" ? "session" : "card_request",
+          mode === "create" ? reservation.session_id : reservation.id, params.actorSessionId);
       }
       return reservation;
   }

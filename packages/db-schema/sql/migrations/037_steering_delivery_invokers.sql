@@ -21,3 +21,17 @@ CREATE TABLE IF NOT EXISTS steering_launch_invokers (
     sender_session_ids TEXT[] NOT NULL,
     PRIMARY KEY (launch_kind, launch_id)
 );
+
+CREATE OR REPLACE VIEW steering_delivery_scope AS
+SELECT delivery.target_session_id, invoker.delivery_id, invoker.user_id, invoker.sender_session_id
+FROM steering_delivery_invokers invoker
+JOIN session_deliveries delivery USING (delivery_id)
+UNION ALL
+SELECT request.session_id, 'card-execution:' || request.id, actor.user_id, actor.sender_session_id
+FROM card_execution_requests request
+JOIN steering_launch_invokers invokers ON invokers.launch_kind = 'card_request' AND invokers.launch_id = request.id
+CROSS JOIN LATERAL (
+  SELECT unnest(invokers.user_ids) AS user_id, NULL::text AS sender_session_id
+  UNION ALL SELECT NULL::uuid, unnest(invokers.sender_session_ids)
+) actor
+WHERE request.mode = 'resume';

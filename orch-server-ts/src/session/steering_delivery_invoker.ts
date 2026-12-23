@@ -1,5 +1,40 @@
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import type { SteeringInvoker } from "./agent_effective_permission.js";
+import { SessionResourceAccessError } from "./session_resource_access.js";
+
+type SteeringActor = { actorUserId?: string | null; actorSessionId?: string | null };
+
+function attributionDenied(): never {
+  throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Authenticated steering sender required", 403);
+}
+
+async function resolveSteeringActor(sql: SqlClient, actor: SteeringActor): Promise<SteeringInvoker | null> {
+  if (actor.actorSessionId) {
+    const [session] = await sql`SELECT session_id FROM sessions WHERE session_id = ${actor.actorSessionId}`;
+    return session ? { kind: "session", sessionId: actor.actorSessionId } : null;
+  }
+  const user = actor.actorUserId;
+  if (!user) return null;
+  const [row] = await sql<{ id: string }[]>`
+    SELECT id FROM users WHERE NOT disabled AND (id::text = ${user} OR email = lower(btrim(${user})) OR id IN (
+      SELECT user_id FROM user_email_aliases WHERE email = lower(btrim(${user}))
+    ))
+    ORDER BY (id::text = ${user}) DESC, (email = lower(btrim(${user}))) DESC LIMIT 1
+  `;
+  return row ? { kind: "user", userId: row.id } : null;
+}
+
+export async function requireMatchingSteeringDeliveryInvoker(sql: SqlClient, deliveryId: string, targetSessionId: string, actor: SteeringActor) {
+  const sender = await resolveSteeringActor(sql, actor);
+  if (!sender) attributionDenied();
+  const [row] = await sql`
+    SELECT delivery_id FROM steering_delivery_invokers JOIN session_deliveries USING (delivery_id)
+    WHERE delivery_id = ${deliveryId} AND target_session_id = ${targetSessionId} AND ordinal = 0
+      AND user_id IS NOT DISTINCT FROM ${sender.kind === "user" ? sender.userId : null}::uuid
+      AND sender_session_id IS NOT DISTINCT FROM ${sender.kind === "session" ? sender.sessionId : null}::text
+  `;
+  if (!row) attributionDenied();
+}
 
 export async function captureSteeringLaunchInvokers(
   sql: SqlClient,
@@ -12,9 +47,8 @@ export async function captureSteeringLaunchInvokers(
       SELECT invoker.user_id, invoker.sender_session_id
       FROM steering_active_turns turn
       JOIN sessions source USING (session_id)
-      JOIN session_deliveries delivery ON delivery.target_session_id = turn.session_id
-        AND delivery.delivery_id = ANY(turn.delivery_ids)
-      JOIN steering_delivery_invokers invoker USING (delivery_id)
+      JOIN steering_delivery_scope invoker ON invoker.target_session_id = turn.session_id
+        AND invoker.delivery_id = ANY(turn.delivery_ids)
       WHERE turn.session_id = ${sourceSessionId} AND turn.registration_id = source.execution_registration_id
     ), previous AS (
       SELECT user_ids, sender_session_ids FROM steering_launch_invokers
@@ -43,7 +77,7 @@ export async function readSteeringLaunchInvokers(
     SELECT user_ids, sender_session_ids FROM steering_launch_invokers
     WHERE (launch_kind = 'session' AND launch_id = ${sessionId})
       OR (launch_kind = 'card_request' AND launch_id IN (
-        SELECT id FROM card_execution_requests WHERE session_id = ${sessionId}
+        SELECT id FROM card_execution_requests WHERE session_id = ${sessionId} AND mode = 'create'
       ))
       OR (launch_kind = 'card_operation' AND launch_id = ANY(${operationIds}::text[]))
   `;
@@ -60,12 +94,10 @@ export async function readSteeringDeliveryInvokers(
 ): Promise<SteeringInvoker[]> {
   if (deliveryIds.length === 0) return [];
   const rows = await sql<{ user_id: string | null; sender_session_id: string | null }[]>`
-    SELECT invoker.user_id, invoker.sender_session_id
-    FROM steering_delivery_invokers invoker
-    JOIN session_deliveries delivery USING (delivery_id)
-    WHERE delivery.target_session_id = ${targetSessionId}
-      AND invoker.delivery_id = ANY(${[...deliveryIds]}::text[])
-    ORDER BY delivery.enqueue_sequence, invoker.ordinal
+    SELECT DISTINCT user_id, sender_session_id FROM steering_delivery_scope
+    WHERE target_session_id = ${targetSessionId}
+      AND delivery_id = ANY(${[...deliveryIds]}::text[])
+    ORDER BY user_id, sender_session_id
   `;
   return rows.flatMap((row): SteeringInvoker[] => row.user_id
     ? [{ kind: "user", userId: row.user_id }]
@@ -112,10 +144,16 @@ export async function readActiveSteeringInvokers(sql: SqlClient, sessionId: stri
 export async function recordSteeringDeliveryInvoker(
   sql: SqlClient,
   deliveryId: string,
-  actor: { actorUserId?: string | null; actorSessionId?: string | null },
+  actor: SteeringActor,
+  required = false,
 ): Promise<void> {
-  const sessionId = actor.actorSessionId;
-  if (sessionId) {
+  const sender = await resolveSteeringActor(sql, actor);
+  if (!sender) {
+    if (required) attributionDenied();
+    return;
+  }
+  if (sender.kind === "session") {
+    const sessionId = sender.sessionId;
     await sql`
       INSERT INTO steering_delivery_invokers (delivery_id, sender_session_id)
       VALUES (${deliveryId}, ${sessionId}) ON CONFLICT DO NOTHING
@@ -128,25 +166,17 @@ export async function recordSteeringDeliveryInvoker(
         SELECT DISTINCT invoker.user_id, invoker.sender_session_id
         FROM steering_active_turns turn
         JOIN sessions session USING (session_id)
-        JOIN session_deliveries delivery ON delivery.target_session_id = turn.session_id
-          AND delivery.delivery_id = ANY(turn.delivery_ids)
-        JOIN steering_delivery_invokers invoker USING (delivery_id)
+        JOIN steering_delivery_scope invoker ON invoker.target_session_id = turn.session_id
+          AND invoker.delivery_id = ANY(turn.delivery_ids)
         WHERE turn.session_id = ${sessionId} AND turn.registration_id = session.execution_registration_id
           AND invoker.sender_session_id IS DISTINCT FROM ${sessionId}
       ) inherited ON CONFLICT DO NOTHING
     `;
     return;
   }
-  const user = actor.actorUserId;
-  if (!user) return;
   await sql`
     INSERT INTO steering_delivery_invokers (delivery_id, user_id)
-    SELECT ${deliveryId}, id FROM users
-    WHERE id::text = ${user} OR email = lower(btrim(${user})) OR id IN (
-      SELECT user_id FROM user_email_aliases WHERE email = lower(btrim(${user}))
-    )
-    ORDER BY (id::text = ${user}) DESC, (email = lower(btrim(${user}))) DESC
-    LIMIT 1
+    VALUES (${deliveryId}, ${sender.userId})
     ON CONFLICT DO NOTHING
   `;
 }

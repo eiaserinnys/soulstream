@@ -142,6 +142,7 @@ export async function resolveAgentEffectivePermission(
   let ownerEmail: string | null = null;
   const db = sql as unknown as SqlClient;
   let originalInvoker = "";
+  let creatorShortcutAllowed = true;
 
   async function collect(id: string, ancestors: ReadonlySet<string> = new Set(), receiving = false): Promise<Term[]> {
     if (ancestors.has(id)) return [{ kind: "parent", principalId: id, admin: false, sessionId: id }];
@@ -164,7 +165,8 @@ export async function resolveAgentEffectivePermission(
         CASE WHEN pas.enabled THEN s.agent_owner_user_id ELSE p.owner_user_id END AS owner_id,
         COALESCE(s.caller_session_id, legacy.actor_session_id) AS parent_id,
         s.created_by_user_id AS starter_id,
-        c.id AS card_request_id, c.actor_user_id AS card_user_id, legacy.id AS card_operation_id,
+        c.id AS card_request_id, c.actor_user_id AS card_user_id,
+        CASE WHEN c.mode = 'create' THEN legacy.id END AS card_operation_id,
         q.actor_user_id AS queued_user_id, q.actor_session_id AS queued_session_id, q.id AS queued_operation_id,
         j.job_id, j.owner_user_id AS job_user_id
       FROM session_input s
@@ -177,7 +179,7 @@ export async function resolveAgentEffectivePermission(
         ORDER BY position DESC LIMIT 1
       ) pas ON true
       LEFT JOIN LATERAL (
-        SELECT r.id, r.actor_user_id, r.idempotency_key, r.card_id FROM card_execution_requests r
+        SELECT r.id, r.mode, r.actor_user_id, r.idempotency_key, r.card_id FROM card_execution_requests r
         WHERE r.session_id = s.session_id AND r.state <> 'failed'
           AND (r.mode = 'create' OR (r.mode = 'resume' AND r.actor_user_id IS NOT NULL))
         ORDER BY r.created_at DESC, r.id DESC LIMIT 1
@@ -244,10 +246,12 @@ export async function resolveAgentEffectivePermission(
     for (const invoker of invokers) {
       if (invoker.kind === "user") {
         const term = await userTerm(sql, folders, "steering", invoker.userId);
+        if (!term.policy || term.principalId !== originalInvoker) creatorShortcutAllowed = false;
         terms.push({ ...term, sessionId: id });
         invokerChain.push({ sessionId: id, userId: term.principalId ?? invoker.userId });
-      } else if (!seen.has(invoker.sessionId)) {
-        terms.push(...await collect(invoker.sessionId, seen));
+      } else if (invoker.sessionId !== id) {
+        creatorShortcutAllowed = false;
+        if (!seen.has(invoker.sessionId)) terms.push(...await collect(invoker.sessionId, seen));
       }
     }
     return terms;
@@ -267,7 +271,7 @@ export async function resolveAgentEffectivePermission(
     restricted: !admin,
     allowedFolderIds: admin ? [] : visible,
     policy: {
-      userId: originalInvoker,
+      userId: creatorShortcutAllowed ? originalInvoker : "",
       visible,
       explain,
       allows: (id, action) => levels.indexOf(explain(id).level) >= levels.indexOf(action),

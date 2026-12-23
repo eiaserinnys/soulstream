@@ -120,6 +120,7 @@ const SCHEMA_BLOCKS = {
   externalReplies: /CREATE TABLE IF NOT EXISTS external_replies \([\s\S]*?\n\);/,
   externalRepliesFinalIndex: /CREATE UNIQUE INDEX IF NOT EXISTS uq_external_replies_final[\s\S]*?;/,
   sessionDeliveries: /CREATE TABLE IF NOT EXISTS session_deliveries \([\s\S]*?\n\);/,
+  steeringDeliveryInvokers: /CREATE TABLE IF NOT EXISTS steering_delivery_invokers \([\s\S]*?\n\);/,
   sessionDeliveriesAggregateState:
     /ALTER TABLE session_deliveries\n    ADD COLUMN IF NOT EXISTS aggregate_state[\s\S]*?;/,
   sessionDeliveriesAggregateStateCheck:
@@ -138,6 +139,7 @@ export const EXTERNAL_DELIVERY_SCHEMA_BLOCKS: readonly SchemaBlockName[] = [
   "externalReplies",
   "externalRepliesFinalIndex",
   "sessionDeliveries",
+  "steeringDeliveryInvokers",
   "sessionDeliveriesAggregateState",
   "sessionDeliveriesAggregateStateCheck",
   "sessionDeliveryAttempts",

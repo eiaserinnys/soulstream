@@ -130,7 +130,10 @@ async function applyCardRouteMutation(options: CardRouteBodyOptions, operation: 
   }
   if (operation === "move_card") await assertBodyFolder();
   // Laziness preserves the existing request's access checks before actor authentication.
-  const actor = await resolveActor();
+  const resolvedActor = await resolveActor();
+  const actor = operation === "answer_card_question" && verifiedAnswer
+    ? { ...resolvedActor, requireSteeringAttribution: true }
+    : resolvedActor;
   if (operation === "start_card_work" && actor.actorKind !== "agent")
     throw Object.assign(new Error("Trusted assignee session required"), { statusCode: 403 });
   let operationBody = operation === "answer_card_question" || operation === "withdraw_card_question" ? { ...body, ...(questionId === undefined ? {} : { questionId }) }
