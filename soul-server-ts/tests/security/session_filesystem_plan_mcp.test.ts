@@ -87,30 +87,37 @@ describe("isolated session internal MCP environment", () => {
       vi.unstubAllEnvs();
     }
 
-    const siblingWorkspace = join(workspace, "other-session");
+    const freshWorkspace = join(root, "fresh-workspace");
+    mkdirSync(freshWorkspace);
+    const siblingWorkspace = join(freshWorkspace, "other-session");
     mkdirSync(siblingWorkspace);
     const siblingFile = touch(root, join(siblingWorkspace, "private.txt"), "fixture");
     const homeFile = touch(root, join(home, "private.txt"), "fixture");
-    const serviceEnv = touch(root, join(workspace, ".env"), "DATABASE_URL=fixture");
+    const serviceEnv = touch(root, join(freshWorkspace, ".env"), "DATABASE_URL=fixture");
+    expect(existsSync(join(freshWorkspace, ".local"))).toBe(false);
     const restricted = await prepareIsolationPlan({
       ...input,
       decision: { ...input.decision, reason: "effective-permission" },
-      agentWorkspaceDirs: [workspace, siblingWorkspace],
+      workspaceDir: freshWorkspace,
+      hostWorkspaceRoot: freshWorkspace,
+      scratchWorkspaceDir: freshWorkspace,
+      agentWorkspaceDirs: [freshWorkspace, siblingWorkspace],
     }, ports);
     expect(restricted.spec.masks).toEqual(expect.arrayContaining([
       { path: home, kind: "directory" },
+      { path: join(freshWorkspace, ".local"), kind: "directory" },
       { path: siblingWorkspace, kind: "directory" },
       { path: serviceEnv, kind: "file" },
     ]));
     expect(restricted.spec.bindings).toEqual(expect.arrayContaining([
       {
-        source: join(workspace, ".local/tmp/s1"),
-        destination: join(workspace, ".local/tmp/s1"),
+        source: join(freshWorkspace, ".local/tmp/s1"),
+        destination: join(freshWorkspace, ".local/tmp/s1"),
         writable: true,
       },
       {
-        source: join(workspace, ".local/artifacts/s1"),
-        destination: join(workspace, ".local/artifacts/s1"),
+        source: join(freshWorkspace, ".local/artifacts/s1"),
+        destination: join(freshWorkspace, ".local/artifacts/s1"),
         writable: true,
       },
     ]));

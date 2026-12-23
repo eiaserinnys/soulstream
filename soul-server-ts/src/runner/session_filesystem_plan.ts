@@ -397,6 +397,11 @@ export async function prepareIsolationPlan(
     "incoming 세션",
   );
 
+  const strictFilesystem = input.decision.reason === "effective-permission";
+  if (strictFilesystem) {
+    // The mask scan only includes existing directories.
+    await ports.ensureDirectory(join(hostWorkspaceReal, ".local"), 0o700);
+  }
   const auth = await prepareRestrictedAuth(input, ports, sandbox);
   const wsl = await ports.detectWsl();
   const maskPlan = await prepareIsolationMasks({
@@ -420,7 +425,6 @@ export async function prepareIsolationPlan(
   });
   const locks = await prepareHeavyWorkLocks(ports);
 
-  const strictFilesystem = input.decision.reason === "effective-permission";
   const scratchBindings = await Promise.all(
     input.policy.filesystem.writableWorkspaceRelativeDirectories.map(async relativePath => {
       const root = join(hostWorkspaceReal, relativePath);
