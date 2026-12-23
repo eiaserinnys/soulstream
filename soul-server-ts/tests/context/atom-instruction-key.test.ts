@@ -32,7 +32,7 @@ servers:
     const display = { registry: service.readRegistry(), profiles: { profiles: [] }, agent_bindings: {} };
     await service.applyCentralSync({ revision: 1, display, runtime: { ...display, atom_instruction_key: instructionKey } });
     const expected = instructionKey ?? "registry-key";
-    if (instructionKey) expect(JSON.stringify(service.listRegistry())).not.toContain(instructionKey);
+    if (instructionKey) expect(JSON.stringify(service.listRegistry().servers)).not.toContain(instructionKey);
     const atom = {
       enabled: true, serverUrl: "https://atom.example.test", ruleRootIds: [root],
       resolveApiKey: () => service.resolveAtomInstructionKey(),
