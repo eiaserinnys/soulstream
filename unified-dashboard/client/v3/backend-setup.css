@@ -23,7 +23,7 @@
   color: var(--muted-foreground);
   font: var(--v3-type-meta) var(--v3-font-family);
 }
-.backend-setup-panel .c724-account-top > div { max-width: 100%; }
+.backend-setup-panel .c724-account-top > div { width: 100%; min-width: 0; }
 @media (max-width: 600px) {
   .backend-setup-panel { padding: var(--v3-space-4); }
   .backend-setup-panel .c724-account-top { flex-direction: column; align-items: flex-start; }

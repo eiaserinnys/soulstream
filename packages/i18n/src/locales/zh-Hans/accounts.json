@@ -1,6 +1,8 @@
 {
   "setup": {
     "title": "设置 AI 后端",
+    "ready": "继续或连接另一个账号。",
+    "windows": "请改用 Linux 计算机连接。",
     "intro": "请至少连接一个账号以启动会话。",
     "connected": "已连接",
     "not_connected": "未连接",

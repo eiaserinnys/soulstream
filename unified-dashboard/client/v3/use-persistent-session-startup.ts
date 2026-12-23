@@ -45,5 +45,6 @@ export function usePersistentSessionStartup(pathname: string) {
     });
     return () => { current = false; };
   }, [api, isAuthenticated, isLoading, notify, pathname, user?.email]);
-  return toast;
+  const setupAdmin = isAuthenticated && user?.isAdmin ? user.email : undefined;
+  return setupAdmin || toast ? { setupAdmin, toast } : null;
 }

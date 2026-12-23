@@ -1,6 +1,8 @@
 {
   "setup": {
     "title": "Set up AI backends",
+    "ready": "Continue or connect another account.",
+    "windows": "Connect on a Linux computer instead.",
     "intro": "Connect at least one account to start a session.",
     "connected": "Connected",
     "not_connected": "Not connected",

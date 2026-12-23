@@ -1,7 +1,8 @@
+import { BackendSetupPending } from "./PersistentSessionEmptyState";
 import "./backend-setup.css";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@seosoyoung/soul-ui";
+import { Button, FrameLoading } from "@seosoyoung/soul-ui";
 import type { ClaudeAuthLoginFlow } from "../../../packages/wire-schema/generated/typescript/index";
 import { ClaudeAuthLoginSheet } from "../components/claude-accounts/ClaudeAuthLoginSheet";
 import { AgentLoginSheet } from "../components/claude-accounts/AgentLoginSheet";
@@ -22,8 +23,8 @@ async function readSetup(): Promise<Snapshot> {
   return response.json();
 }
 
-export function BackendSetupGate({ children }: { children: ReactNode }) {
-  const [nodes, setNodes] = useState<SetupComputer[] | null>();
+export function BackendSetupGate({ children, pendingDashboard }: { children: ReactNode; pendingDashboard?: ReactNode }) {
+  const [nodes, setNodes] = useState<SetupComputer[] | "pending" | null>();
   const [error, setError] = useState(false);
   const { t } = useTranslation();
   useEffect(() => {
@@ -34,10 +35,9 @@ export function BackendSetupGate({ children }: { children: ReactNode }) {
         const snapshot = await readSetup();
         if (!active) return;
         if (snapshot.pending) {
-          if (!snapshot.nodes.length) setNodes(null);
+          setNodes("pending");
           timer = setTimeout(check, 2000);
-        }
-        else setNodes(snapshot.show ? snapshot.nodes : null);
+        } else setNodes(snapshot.show ? snapshot.nodes : null);
       } catch {
         if (active) setNodes(null);
       }
@@ -63,10 +63,13 @@ export function BackendSetupGate({ children }: { children: ReactNode }) {
     } catch { setError(true); }
   }
   if (nodes === null) return children;
+  if (nodes === "pending" && pendingDashboard) {
+    return <BackendSetupPending.Provider value={true}>{pendingDashboard}</BackendSetupPending.Provider>;
+  }
   return <div className="v3-surface backend-setup">
     <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-center p-2 sm:p-8">
-      {nodes ? <BackendSetupScreen nodes={nodes} refresh={refresh} onSkip={skip} onContinue={() => setNodes(null)} />
-        : <p role="status">{t("accounts.setup.loading")}</p>}
+      {Array.isArray(nodes) ? <BackendSetupScreen nodes={nodes} refresh={refresh} onSkip={skip} onContinue={() => setNodes(null)} />
+        : <FrameLoading label={t("accounts.setup.loading")} />}
       {error && <div role="alert">{t("accounts.providers.loadError")} <Button onClick={refresh}>{t("accounts.common.retry")}</Button></div>}
     </div>
   </div>;
@@ -80,12 +83,12 @@ export function BackendSetupScreen({ nodes, refresh, onSkip, onContinue }: {
   return <section className="backend-setup-panel">
     <strong>Soulstream</strong>
     <div><h1>{t("accounts.setup.title")}</h1>
-      <p className="text-muted-foreground">{t("accounts.setup.intro")}</p></div>
+      <p className="text-muted-foreground">{t(connected ? "accounts.setup.ready" : "accounts.setup.intro")}</p></div>
     {nodes.map(node => <div className="c724-account-list" key={node.name}>
       {nodes.length > 1 && <h2 className="font-semibold break-words">{node.name} · {({ linux: "Linux", win32: "Windows", darwin: "macOS" } as Record<string,string>)[node.system] ?? t("accounts.setup.unknown")}</h2>}
       {node.backends.map(row => <SetupRow key={row.id} node={node} row={row} refresh={refresh} />)}
     </div>)}
-    <footer className="flex flex-wrap justify-end gap-2">
+    <footer className="flex flex-wrap justify-between gap-2">
       <Button variant="outline" onClick={onSkip}>{t("accounts.setup.skip")}</Button>
       <Button disabled={!connected} onClick={onContinue}>{t("accounts.setup.next")}</Button>
     </footer>
@@ -94,6 +97,14 @@ export function BackendSetupScreen({ nodes, refresh, onSkip, onContinue }: {
 
 function SetupRow({ node, row, refresh }: { node: SetupComputer; row: Backend; refresh: () => Promise<void> }) {
   const { t } = useTranslation();
+  const trigger = useRef<HTMLButtonElement>(null);
+  function closeLogin() {
+    setAgent(false);
+    setFlow(null);
+    setConsent(false);
+    setError(null);
+    requestAnimationFrame(() => trigger.current?.focus());
+  }
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [agent, setAgent] = useState(false);
@@ -138,34 +149,34 @@ function SetupRow({ node, row, refresh }: { node: SetupComputer; row: Backend; r
   }
   const connected = row.state === "connected";
   const count = row.accounts.length;
-  const command = "npm install -g @anthropic-ai/claude-code";
+  const command = "curl -fsSL https://claude.ai/install.sh | bash";
   return <div className="c724-account-row" data-provider-id={row.id}>
     <div className="c724-account-top">
-      <div className="min-w-0 [overflow-wrap:anywhere]">
+      <div className="min-w-0 grow [overflow-wrap:anywhere]">
         <div className="flex flex-wrap items-center gap-2">
           <span className="c724-status-dot" style={{ background: connected ? "var(--color-emerald-400)" : row.state === "terms_required" ? "var(--color-amber-500)" : "var(--muted-foreground)" }} />
           <strong>{labels[row.id]}</strong>
-          <span className="c724-meta-inline">{t(`accounts.setup.${row.state}`)}</span>
+          {!agent && !flow && !error && <span className="c724-meta-inline ml-auto">{t(`accounts.setup.${row.state}`)}</span>}
         </div>
-        {count > 0 && <div>{count === 1 ? row.accounts[0] : t("accounts.setup.count", { total: count, email: row.accounts[0], more: count - 1 })}</div>}
+        {count > 0 && <div className="pl-4">{count === 1 ? row.accounts[0] : t("accounts.setup.count", { total: count, email: row.accounts[0], more: count - 1 })}</div>}
         <div className="setup-access">
-          {row.id === "antigravity" && <div>{t("accounts.setup.linux")}</div>}
+          {row.id === "antigravity" && <div>{t(row.state === "unsupported" ? "accounts.setup.windows" : "accounts.setup.linux")}</div>}
           {t(row.id === "claude" && node.sandbox ? "accounts.setup.anyone" : "accounts.setup.admin")}
         </div>
       </div>
       {!flow && !agent && !error && (row.state === "not_connected" || row.state === "terms_required" || (connected && row.id === "claude")) &&
-        <Button variant="outline" size="sm" disabled={busy} onClick={connect}>{t(connected ? "accounts.setup.add" : row.state === "terms_required" ? "accounts.setup.enable" : "accounts.common.connect")}</Button>}
+        <Button ref={trigger} variant="outline" size="sm" disabled={busy} onClick={connect}>{t(connected ? "accounts.setup.add" : row.state === "terms_required" ? "accounts.setup.enable" : "accounts.common.connect")}</Button>}
     </div>
     {error && !consent && <div role="alert" className="flex flex-wrap gap-2">
       <span className="c724-login-error">{error}</span>
       {missing && <><code className="break-all">{command}</code><Button onClick={() => navigator.clipboard.writeText(command)}>{t("accounts.common.copy")}</Button></>}
       <Button onClick={connect}>{t("accounts.common.retry")}</Button>
-      <Button variant="outline" onClick={() => setError(null)}>{t("accounts.common.cancel")}</Button>
+      <Button variant="outline" onClick={closeLogin}>{t("accounts.common.cancel")}</Button>
     </div>}
-    {consent && <AntigravityConsentDialog open pending={busy} error={error} onOpenChange={setConsent} onConfirm={enable} />}
-    {agent && row.id !== "claude" && <AgentLoginSheet nodeId={node.name} provider={row.id} request={fetch} onClose={() => setAgent(false)} onDone={complete}
+    {consent && <AntigravityConsentDialog open pending={busy} error={error} onOpenChange={open => { if (!open) closeLogin(); }} onConfirm={enable} />}
+    {agent && row.id !== "claude" && <AgentLoginSheet nodeId={node.name} provider={row.id} request={fetch} onClose={closeLogin} onDone={complete}
       installCommand={row.id === "codex" ? "npm install -g @openai/codex" : "curl -fsSL https://antigravity.google/cli/install.sh | bash"} />}
     {flow && <ClaudeAuthLoginSheet retryLabel={t("accounts.common.retry")} target={target} account={null} request={fetch} initialFlow={flow} isAdditionalAccount={connected}
-      onClose={() => setFlow(null)} onComplete={complete} onExistingAccount={complete} onRestart={startClaude} />}
+      onClose={closeLogin} onComplete={complete} onExistingAccount={complete} onRestart={startClaude} />}
   </div>;
 }
