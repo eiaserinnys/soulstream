@@ -259,12 +259,13 @@ describe("sendMessageToSession relay verdict", () => {
   });
 
   it.each([502, 503, 504])("queues a message after two HTTP %i responses", async status => {
-    const callerInfo = { source: "agent", caller_session_id: "sender" };
+    const callerInfo = { source: "agent", caller_session_id: "sender", steering_turn_id: "sender-turn" };
     const fetchImpl = vi.fn(async (_url: unknown, _init?: RequestInit) => new Response("restart", { status }));
     const append = vi.fn();
+    const addIntervention = vi.fn();
     const result = await sendMessageToSession(
-      { ...relayingDeps(() => new Response()), fetchImpl, outbox: { append } },
-      { targetSessionId: "session-1", message: "steer", callerInfo },
+      { ...relayingDeps(() => new Response()), taskManager: { addIntervention }, fetchImpl, outbox: { append } },
+      { targetSessionId: "session-1", message: "steer", callerInfo, centralOnly: true },
     );
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     const body = fetchImpl.mock.calls[0]![1]?.body as string;
@@ -274,6 +275,22 @@ describe("sendMessageToSession relay verdict", () => {
     expect(append).toHaveBeenCalledWith(expect.objectContaining({
       payload: { delivery_id, completion_id, relation_key, text: "steer", caller_info: callerInfo },
     }));
+    expect(addIntervention).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { code: "PROFILE_USE_DENIED", status: 403 },
+    { code: "SESSION_ISOLATION_UNAVAILABLE", status: 503 },
+  ])("preserves a forwarded resume refusal without queuing it ($code)", async ({ code, status }) => {
+    const append = vi.fn();
+    const deps = relayingDeps(() => Response.json({ error: {
+      code, message: "Resume unavailable",
+    } }, { status }));
+    expect(await sendMessageToSession({ ...deps, outbox: { append } }, {
+      centralOnly: true, targetSessionId: "session-1", message: "continue",
+      callerInfo: { source: "agent", caller_session_id: "sender" },
+    })).toMatchObject({ ok: false, code, error: "Resume unavailable" });
+    expect(append).not.toHaveBeenCalled();
   });
 
   it.each([undefined, {}])("does not queue a proxy failure without caller attribution (%j)", async callerInfo => {

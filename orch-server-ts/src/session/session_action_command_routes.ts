@@ -31,6 +31,7 @@ import {
 import { parseObjectBody, type JsonObject } from "../http/route_validation.js";
 import { recordSteeringDeliveryInvoker, requireMatchingSteeringDeliveryInvoker } from "./steering_delivery_invoker.js";
 import { SessionResourceAccessError } from "./session_resource_access.js";
+import type { WorkerSteeringSender } from "./worker_agent_steering.js";
 import {
   intervenePayload,
   realtimeCreateCallPayload,
@@ -80,6 +81,7 @@ export type SessionActionCommandRouteOptions =
   SessionActionCommandDispatchOptions & {
     requireResumeProfile?: (request: FastifyRequest | ServiceCaller, sessionId: string, callerSessionId?: string | null, verifiedOwner?: string | null) => Promise<void>;
     resolveWorkerCompletionCaller?: (request: FastifyRequest, targetSessionId: string, childSessionId: string | undefined, deliveryId: string | undefined) => Promise<string | null>;
+    resolveWorkerSteeringSender?: (request: FastifyRequest, targetSessionId: string, callerInfo: JsonObject) => Promise<WorkerSteeringSender>;
     resolveCallerInfo?: SessionActionCallerInfoResolver;
     isWorkerRelay?: (request: FastifyRequest) => boolean;
     allowUnattributedSteering?: (request: FastifyRequest) => boolean | Promise<boolean>;
@@ -341,6 +343,7 @@ export async function executeSessionIntervention(
     if (reply?.handled) return cardQuestionAnsweredResponse(targetSessionId);
   }
   const workerRelay = !isServiceCaller(caller) && options.isWorkerRelay?.(caller) === true;
+  let workerSender: WorkerSteeringSender | undefined;
   try {
     const relaySource = body.value.completion_source_session_id;
     if (workerRelay && (typeof relaySource === "string" || payload.value.source === "completion_notifier")) {
@@ -348,16 +351,20 @@ export async function executeSessionIntervention(
         caller, targetSessionId, typeof relaySource === "string" ? relaySource : undefined, payload.value.delivery_id,
       ) ?? null;
       if (!auditSessionId) verifiedOwner = null;
+    } else if (workerRelay && payload.value.caller_info?.source === "agent") {
+      workerSender = await options.resolveWorkerSteeringSender?.(caller, targetSessionId, payload.value.caller_info);
+      if (!workerSender) throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Authenticated steering sender required", 403);
+      auditSessionId = workerSender.sessionId;
     }
     await options.requireResumeProfile?.(workerRelay ? SERVICE_CALLER : caller, targetSessionId, auditSessionId, verifiedOwner);
   } catch (error) {
-    if (error instanceof ProfileUseDenied) {
+    if (error instanceof ProfileUseDenied || error instanceof SessionResourceAccessError) {
       return { status: error.statusCode, body: { error: { code: error.code, message: error.message } } };
     }
     throw error;
   }
   const audit = await options.commandAudit?.(caller, targetSessionId, "steer", auditSessionId, verifiedOwner);
-  const attributionRequired = !workerRelay && (Boolean(auditSessionId || verifiedOwner) ||
+  const attributionRequired = Boolean(workerSender) || !workerRelay && (Boolean(auditSessionId || verifiedOwner) ||
     (!isServiceCaller(caller) && Boolean(options.commandAudit || options.allowUnattributedSteering) &&
       !await options.allowUnattributedSteering?.(caller)));
   const actor = audit?.actor ?? (auditSessionId || verifiedOwner ? {
@@ -379,10 +386,10 @@ export async function executeSessionIntervention(
   let durable: Awaited<ReturnType<typeof admitDurableHumanIntervention>>;
   try {
     durable = await admitDurableHumanIntervention(options, admitted.payload, workerRelay, (audit || attributionRequired) ? (async (tx, id) => {
-      if (actor && attributionRequired) await recordSteeringDeliveryInvoker(tx, id, actor, true);
+      if (actor && attributionRequired) await recordSteeringDeliveryInvoker(tx, id, actor, true, workerSender?.turnId);
       await audit?.accepted(tx, id);
     }) : undefined, attributionRequired && actor
-      ? (tx, id) => requireMatchingSteeringDeliveryInvoker(tx, id, targetSessionId, actor) : undefined);
+      ? (tx, id) => requireMatchingSteeringDeliveryInvoker(tx, id, targetSessionId, actor) : undefined, workerSender?.sessionId);
   } catch (error) {
     if (error instanceof SessionResourceAccessError) {
       return { status: error.statusCode, body: { error: { code: error.code, message: error.message } } };

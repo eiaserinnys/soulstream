@@ -444,6 +444,14 @@ CREATE TABLE IF NOT EXISTS steering_active_turns (
     delivery_ids TEXT[] NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS steering_turn_history (
+    session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+    turn_id TEXT NOT NULL,
+    user_ids UUID[] NOT NULL,
+    sender_session_ids TEXT[] NOT NULL,
+    PRIMARY KEY (session_id, turn_id)
+);
+
 CREATE TABLE IF NOT EXISTS steering_launch_invokers (
     launch_kind TEXT NOT NULL CHECK (launch_kind IN ('session', 'card_operation', 'card_request')),
     launch_id TEXT NOT NULL,

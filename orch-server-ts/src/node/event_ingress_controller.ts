@@ -23,7 +23,7 @@ const TRANSIENT_FAILURE_REJECTION_CODE: EventIngressRejectionCode =
 const INVALID_EVENT_REJECTION_CODE: EventIngressRejectionCode = "EVENT_INGRESS_INVALID";
 
 export type NodeEventIngressCommitter = Pick<EventIngressRepository, "commitBatch"> & {
-  registerDeferredMessage?(envelope: EventIngressEnvelope): Promise<"registered" | "rejected">;
+  registerDeferredMessage?(envelope: EventIngressEnvelope, nodeId: string): Promise<"registered" | "rejected">;
 };
 
 export type NodeEventIngressControllerOptions = {
@@ -123,7 +123,7 @@ export class NodeEventIngressController {
       if (!register) throw new Error("Deferred message registration is unavailable");
       registrations.push({
         source_seq: event.source_seq,
-        message_registration: await register(event),
+        message_registration: await register(event, this.options.nodeId),
       });
     }
     const results = regularEvents.length === 0 ? [] : await this.options.committer.commitBatch(

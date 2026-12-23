@@ -2275,6 +2275,7 @@ export class TaskExecutor {
         if (turnId) {
           if (!registrationId || !this.options.setSteeringTurn) throw new Error("Steering turn requires an execution registration");
           await this.options.setSteeringTurn(task.agentSessionId, registrationId, turnId, scopedDeliveryIds);
+          task.activeSteeringTurnId = turnId;
         }
         try {
           await this.deliveryConsumption?.recordRunnerHandoff(task, currentTurnInterventions);
@@ -2468,6 +2469,7 @@ export class TaskExecutor {
       );
       } finally {
         if (turnId && registrationId && this.options.setSteeringTurn) {
+          if (task.activeSteeringTurnId === turnId) delete task.activeSteeringTurnId;
           await this.options.setSteeringTurn(task.agentSessionId, registrationId, turnId, null)
             .catch(error => this.warnTask(task, error, "Could not clear steering turn"));
           delete task.requiredExecutionTier;

@@ -1,4 +1,4 @@
-import { forwardOrchestratorTool, registerOrchestratorTools } from "../orchestrator_tools.js";
+import { registerOrchestratorTools } from "../orchestrator_tools.js";
 import { sessionMessageTools, sessionTools, errorResult, errorResultFromError, jsonResult, MESSAGE_RECIPIENT_DENIED } from "@soulstream/mcp-contract";
 /**
  * session_mgmt 도구 — Python `mcp_session_mgmt.py` 정합 (키 호환).
@@ -258,15 +258,16 @@ export function registerSessionMgmtTools(
     "send_message_to_session",
     sessionMessageTools.send_message_to_session.config,
     async ({ target_session_id, message, caller_session_id }) => {
-      const attribution = resolveMcpCallerAttribution(runtime, caller_session_id);
       const principal = getCurrentMcpPrincipal();
-      const sender = principal.sessionId ?? getCurrentMcpCallerSessionId() ?? attribution.callerSessionId;
+      const authenticatedSender = principal.sessionId ?? getCurrentMcpCallerSessionId();
+      const attribution = resolveMcpCallerAttribution(runtime, authenticatedSender ?? caller_session_id);
+      const sender = authenticatedSender ?? attribution.callerSessionId;
+      const centralOnly = Boolean(runtime.orch && authenticatedSender);
+      const steeringTurnId = authenticatedSender
+        ? runtime.taskManager.getTask?.(authenticatedSender)?.activeSteeringTurnId
+        : undefined;
 
-      if (runtime.orch && getCurrentMcpCallerSessionId()) {
-        return forwardOrchestratorTool(runtime, sessionMessageTools.send_message_to_session, { target_session_id, message });
-      }
-
-      if (runtime.orch && sender) {
+      if (runtime.orch && sender && !centralOnly) {
         try {
           const target = await runtime.db.getSession(target_session_id);
           if (target?.agent_id && ["completed", "error", "interrupted"].includes(target.status ?? "")) {
@@ -291,15 +292,18 @@ export function registerSessionMgmtTools(
         {
           targetSessionId: target_session_id,
           message,
-          callerInfo: attribution.callerInfo && {
+          centralOnly,
+          callerInfo: (authenticatedSender || attribution.callerInfo) ? {
             ...attribution.callerInfo,
+            ...(authenticatedSender ? { source: "agent" } : {}),
             caller_session_id: sender,
+            ...(steeringTurnId ? { steering_turn_id: steeringTurnId } : {}),
             ...(principal.tier === "restricted" && runtime.taskManager.getDeliveryConsumptionRecorder?.()
               ? { restricted_messaging: true } : {}),
-          },
+          } : undefined,
         },
       );
-      if (!result.ok && result.code) return errorResult(MESSAGE_RECIPIENT_DENIED, { code: result.code });
+      if (!result.ok && result.code) return errorResult(result.error ?? MESSAGE_RECIPIENT_DENIED, { code: result.code });
       return jsonResult(result);
     },
   );

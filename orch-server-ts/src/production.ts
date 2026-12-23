@@ -217,6 +217,7 @@ import { sessionDeliveryInterventionPayload } from
 import { PersistentSessionSettingsService } from "./session/persistent_session_settings_service.js";
 import { executeCreateSessionRoute } from "./session/session_command_routes.js";
 import { registerDeferredAgentMessage } from "./session/deferred_agent_message.js";
+import { authorizeWorkerAgentSteering } from "./session/worker_agent_steering.js";
 import {
   executeSessionIntervention,
   type SessionActionInlineAttachmentUpload,
@@ -676,9 +677,13 @@ export async function createLiveProductionApplication(
     ...(config.install_language === undefined ? {} : { installLanguage: config.install_language }),
     eventIngress: {
       ...eventIngressCommitter,
-      registerDeferredMessage: async (event) => {
+      registerDeferredMessage: async (event, nodeId) => {
         const repositories = await persistenceRepositoryProvider();
-        return await registerDeferredAgentMessage(event, repositories.deliveries, repositories.sessionReads, eventIngressWarn);
+        return await registerDeferredAgentMessage(event, repositories.deliveries, repositories.sessionReads, eventIngressWarn,
+          async (targetId, callerInfo) => authorizeWorkerAgentSteering({
+            sql: await sqlResolver.resolveSql(), sessions: repositories.sessionReads,
+            ...(providers.profileUse ? { profileUse: providers.profileUse } : {}),
+          }, nodeId, targetId, callerInfo));
       },
     },
     onCommittedProviderEvent: (input) => usageSummaryService!.observeProviderExecution(input),
@@ -2471,6 +2476,17 @@ export function buildProductionRouteOptions({
           configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
         })),
       ...providers.runtime.sessionActionCommandRoutes,
+      resolveWorkerSteeringSender: async (request, targetId, callerInfo) => {
+        const nodeId = request.headers["x-soulstream-node-id"];
+        if (typeof nodeId !== "string" || !conversationSql) {
+          throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Worker identity required", 403);
+        }
+        return authorizeWorkerAgentSteering({
+          sql: conversationSql as unknown as Parameters<typeof resolveAgentEffectivePermission>[0],
+          sessions: (await persistenceRepositoryProvider()).sessionReads,
+          ...(providers.profileUse ? { profileUse: providers.profileUse } : {}),
+        }, nodeId, targetId, callerInfo);
+      },
       resolveWorkerCompletionCaller: async (request, targetSessionId, claimedChildId, deliveryId) => {
         const repositories = await persistenceRepositoryProvider();
         let childSessionId = claimedChildId;

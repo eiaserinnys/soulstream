@@ -121,6 +121,15 @@ export async function setSteeringExecutionTurn(
           AND turn_id = ${input.turnId}
       `;
     } else {
+      const invokers = await readSteeringDeliveryInvokers(tx as unknown as SqlClient, input.sessionId, input.deliveryIds);
+      if (!invokers.length) return false;
+      await tx`
+        INSERT INTO steering_turn_history (session_id, turn_id, user_ids, sender_session_ids)
+        VALUES (${input.sessionId}, ${input.turnId},
+          ${invokers.flatMap(invoker => invoker.kind === "user" ? [invoker.userId] : [])}::uuid[],
+          ${invokers.flatMap(invoker => invoker.kind === "session" ? [invoker.sessionId] : [])}::text[])
+        ON CONFLICT DO NOTHING
+      `;
       await tx`
         INSERT INTO steering_active_turns (session_id, registration_id, turn_id, delivery_ids)
         VALUES (${input.sessionId}, ${input.registrationId}, ${input.turnId}, ${input.deliveryIds}::text[])
@@ -130,6 +139,18 @@ export async function setSteeringExecutionTurn(
     }
     return true;
   });
+}
+
+export async function readSteeringTurnInvokers(sql: SqlClient, sessionId: string, turnId: string): Promise<SteeringInvoker[]> {
+  const [turn] = await sql<{ user_ids: string[]; sender_session_ids: string[] }[]>`
+    SELECT user_ids, sender_session_ids FROM steering_turn_history
+    WHERE session_id = ${sessionId} AND turn_id = ${turnId}
+  `;
+  if (!turn) attributionDenied();
+  return [
+    ...turn.user_ids.map(userId => ({ kind: "user" as const, userId })),
+    ...turn.sender_session_ids.map(sessionId => ({ kind: "session" as const, sessionId })),
+  ];
 }
 
 export async function readActiveSteeringInvokers(sql: SqlClient, sessionId: string): Promise<SteeringInvoker[]> {
@@ -146,6 +167,7 @@ export async function recordSteeringDeliveryInvoker(
   deliveryId: string,
   actor: SteeringActor,
   required = false,
+  steeringTurnId?: string,
 ): Promise<void> {
   const sender = await resolveSteeringActor(sql, actor);
   if (!sender) {
@@ -158,20 +180,17 @@ export async function recordSteeringDeliveryInvoker(
       INSERT INTO steering_delivery_invokers (delivery_id, sender_session_id)
       VALUES (${deliveryId}, ${sessionId}) ON CONFLICT DO NOTHING
     `;
-    await sql`
-      INSERT INTO steering_delivery_invokers (delivery_id, ordinal, user_id, sender_session_id)
-      SELECT ${deliveryId}, row_number() OVER (ORDER BY inherited.user_id, inherited.sender_session_id)::integer,
-        inherited.user_id, inherited.sender_session_id
-      FROM (
-        SELECT DISTINCT invoker.user_id, invoker.sender_session_id
-        FROM steering_active_turns turn
-        JOIN sessions session USING (session_id)
-        JOIN steering_delivery_scope invoker ON invoker.target_session_id = turn.session_id
-          AND invoker.delivery_id = ANY(turn.delivery_ids)
-        WHERE turn.session_id = ${sessionId} AND turn.registration_id = session.execution_registration_id
-          AND invoker.sender_session_id IS DISTINCT FROM ${sessionId}
-      ) inherited ON CONFLICT DO NOTHING
-    `;
+    const inherited = steeringTurnId
+      ? await readSteeringTurnInvokers(sql, sessionId, steeringTurnId)
+      : await readActiveSteeringInvokers(sql, sessionId);
+    for (const [index, invoker] of inherited.entries()) {
+      if (invoker.kind === "session" && invoker.sessionId === sessionId) continue;
+      await sql`
+        INSERT INTO steering_delivery_invokers (delivery_id, ordinal, user_id, sender_session_id)
+        VALUES (${deliveryId}, ${index + 1}, ${invoker.kind === "user" ? invoker.userId : null},
+          ${invoker.kind === "session" ? invoker.sessionId : null}) ON CONFLICT DO NOTHING
+      `;
+    }
     return;
   }
   await sql`
