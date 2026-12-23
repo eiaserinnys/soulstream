@@ -825,14 +825,15 @@ describe("TaskExecutor persistent decision wiring", () => {
     expect(task.terminationReason).toBe("limit_hit");
   });
 
-  it("aborts for sign-in without a decision, fallback or resume", async () => {
+  it.each(["claude_accounts_need_relogin", "claude_account_unavailable"])(
+    "aborts for %s without a decision, fallback or resume", async (error_code) => {
     const task = makeTask();
     const runtime = makeRuntime(task, []);
     const rollover = vi.spyOn(runtime.persistentSessions, "requestGenerationRollover");
     const engine = makeClaudeEngine(async function* () {
-      yield { type: "error", error_code: "claude_accounts_need_relogin", message: "Sign in again", fatal: true,
+      yield { type: "error", error_code, message: "Account error", fatal: true,
         timestamp: Date.now() / 1000 } as SSEEventPayload;
-      throw new Error("Sign in again");
+      throw new Error("Account error");
     }, { workspaceDir: "/tmp/claude-default" });
     await runTurn(taskExecutor(task, runtime, () => engine), task);
     expect(task.terminationReason).toBe("error_aborted");

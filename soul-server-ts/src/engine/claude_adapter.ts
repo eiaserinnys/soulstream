@@ -60,7 +60,7 @@ import {
   isTransientClaude429ErrorMessage,
   parseTransient429RetryDelayMs,
 } from "./claude_transient_rate_limit_retry.js";
-import { CLAUDE_GATEWAY_USAGE_LIMIT_ERROR_CODE, CLAUDE_RELOGIN_ERROR_CODE, claudeReloginMessage } from "./usage_limit_stop.js";
+import { CLAUDE_GATEWAY_USAGE_LIMIT_ERROR_CODE, CLAUDE_RELOGIN_ERROR_CODE, CLAUDE_UNAVAILABLE_ERROR_CODE, claudeAccountErrorMessage } from "./usage_limit_stop.js";
 import {
   accountScopeForRateLimit, accountSelectionModel, assertClaudeAccountPoolOverrides,
   buildClaudeAccountPoolEnvironment,
@@ -97,8 +97,10 @@ class ClaudePoolError extends Error {
   readonly terminal: Extract<ClaudeClientEvent, { type: "error" }>;
 
   constructor(pool: ClaudeAccountSelectionExhausted, rateLimitType?: string) {
-    const terminal = pool.reason === "needs_relogin"
-      ? { type: "error" as const, fatal: true, errorCode: CLAUDE_RELOGIN_ERROR_CODE, message: claudeReloginMessage() }
+    const errorCode = pool.reason === "needs_relogin" ? CLAUDE_RELOGIN_ERROR_CODE
+      : pool.reason === "account_unavailable" ? CLAUDE_UNAVAILABLE_ERROR_CODE : undefined;
+    const terminal = errorCode
+      ? { type: "error" as const, fatal: true, errorCode, message: claudeAccountErrorMessage(errorCode)! }
       : makeStopFailureError({
           ...(rateLimitType ? { rateLimitType } : {}),
           ...(pool.earliest_available_at ? { resetsAt: pool.earliest_available_at } : {}),

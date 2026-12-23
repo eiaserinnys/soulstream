@@ -11,6 +11,7 @@ import {
 import {
   countSelectableCandidates,
   getCredentialEligibleCandidates,
+  isCandidateLimited,
   projectPublicBlockView,
   selectBestCandidate, selectionScopeKey, selectionScopeKeys,
   type SelectableAccountCandidate,
@@ -509,23 +510,25 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
         this.sessionActivity.clearAssignment(input.session_id, previousActiveAccountId);
         this.maybeFinalizeDeferredRetire(previousActiveAccountId);
       }
-      // Central accounts awaiting sign-in were filtered out before token selection.
-      const enabledCandidates = candidates.filter(candidate => candidate.enabled);
-      const allEnabledNeedRelogin =
-        enabledCandidates.every(candidate => candidate.auth_state === "needs_relogin") &&
-        (enabledCandidates.length > 0 || this.centralAccounts.some(account =>
-          account.enabled && (account.auth_state === "needs_relogin" || this.isCentralExcluded(account, nowMs))
-        ));
+      // Include the account just rejected on this turn, even if excluded from the retry.
+      const scopes = selectionScopeKeys({ ...selectionParams, candidates });
+      const limited = candidates.some(candidate =>
+        candidate.enabled && (candidate.auth_state === "ok" || candidate.auth_state === "idle") &&
+        isCandidateLimited(candidate, scopes, nowMs)
+      );
+      // Central tokens can be temporarily unusable while their accounts remain signed in.
+      const enabled = [
+        ...candidates.filter(candidate => candidate.source !== "central"),
+        ...this.centralAccounts,
+      ].filter(account => account.enabled);
+      const needsRelogin = enabled.length > 0 && enabled.every(account =>
+        account.auth_state === "needs_relogin" || account.auth_state === "logging_in"
+      );
       return {
         pool_exhausted: true,
         available_count: 0,
-        earliest_available_at: computeEarliestAvailableAt(
-          candidates,
-          blocks,
-          selectionScopeKeys(selectionParams),
-          nowMs,
-        ),
-        reason: allEnabledNeedRelogin ? "needs_relogin" : "rate_limited",
+        earliest_available_at: limited ? computeEarliestAvailableAt(candidates, blocks, scopes, nowMs) : null,
+        reason: limited ? "rate_limited" : needsRelogin ? "needs_relogin" : "account_unavailable",
       };
     }
 

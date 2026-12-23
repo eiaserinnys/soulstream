@@ -119,7 +119,7 @@ export interface ClaudeAccountSelectionExhausted {
   pool_exhausted: true;
   available_count: 0;
   earliest_available_at: string | null;
-  reason?: "needs_relogin" | "rate_limited";
+  reason?: "needs_relogin" | "rate_limited" | "account_unavailable";
 }
 
 /** restricted(격리) 선택 응답에만 붙는 접근 토큰. 호스트 내부 전달용이다. */

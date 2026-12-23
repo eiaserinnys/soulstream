@@ -122,9 +122,12 @@ describe("Claude account pool environment", () => {
 });
 
 describe("Claude account pool without a model", () => {
-  it.each(["needs_relogin", "rate_limited"] as const)("preserves %s on start, switch and compact", async reason => {
+  it.each([
+    ["needs_relogin", "claude_accounts_need_relogin"],
+    ["rate_limited", "claude_rate_limit_stop_failure"],
+    ["account_unavailable", "claude_account_unavailable"],
+  ] as const)("preserves %s on start, switch and compact", async (reason, code) => {
     const reset = reason === "rate_limited" ? "2027-01-01T00:00:00.000Z" : null;
-    const code = reset ? "claude_rate_limit_stop_failure" : "claude_accounts_need_relogin";
     const select = vi.fn().mockResolvedValue({ pool_exhausted: true, available_count: 0, reason, earliest_available_at: reset });
     const client: ClaudeClient = {
       async *runPersistent(options, signal) {
@@ -145,6 +148,7 @@ describe("Claude account pool without a model", () => {
       await expect((async () => {
         for await (const event of engine().execute(params)) events.push(event);
       })()).rejects.toThrow();
+      if (!reset) expect(events).not.toContainEqual(expect.objectContaining({ resets_at: expect.anything() }));
       expect(events).toContainEqual(expect.objectContaining({ error_code: code, ...(reset ? { resets_at: reset } : {}) }));
     }
     await expect(engine().compact("backend", params)).rejects.toMatchObject({ reason, error_code: code, resets_at: reset });

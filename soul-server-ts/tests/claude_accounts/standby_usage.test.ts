@@ -118,7 +118,7 @@ describe("standby account usage", () => {
     if (first === "select") {
       const beforeRenewal = await select();
       expect(beforeRenewal).toMatchObject({ pool_exhausted: true, available_count: 0, earliest_available_at: reset });
-      expect(beforeRenewal).not.toHaveProperty("reason");
+      expect(beforeRenewal).toHaveProperty("reason", "rate_limited");
       expect(renew).not.toHaveBeenCalled();
     }
     const expired = await list();

@@ -150,6 +150,39 @@ describe("ClaudeAccountService needs_relogin pool exclusion", () => {
     });
   });
 
+  it.each([true, false])("ignores disabled accounts when classifying an empty pool (restricted=%s)", async (requireAccessTokenCredential) => {
+    const svc = createService();
+    const select = () => svc.select(selectInput("empty"), { requireAccessTokenCredential });
+    const unavailable = { reason: "account_unavailable", earliest_available_at: null };
+    expect(await select()).toMatchObject(unavailable);
+    await register(svc, ACC_A, nowMs + 7200_000, 1);
+    await svc.updateAccount(ACC_A, { enabled: false });
+    expect(await select()).toMatchObject(unavailable);
+    await register(svc, ACC_B, nowMs + 7200_000, 2);
+    await svc.endRelogin(ACC_B, "needs_relogin");
+    expect(await select()).toMatchObject({ reason: "needs_relogin" });
+  });
+
+  it.each([true, false])("keeps sign-in in progress out of limit recovery (restricted=%s)", async (requireAccessTokenCredential) => {
+    const svc = createService();
+    await register(svc, ACC_A, nowMs + 7200_000, 1);
+    await svc.endRelogin(ACC_A, "needs_relogin");
+    await svc.beginRelogin(ACC_A, new Date(nowMs + 600_000).toISOString());
+    const select = () => svc.select(selectInput("signing-in"), { requireAccessTokenCredential });
+    expect(await select()).toMatchObject({ reason: "needs_relogin", earliest_available_at: null });
+    await register(svc, ACC_B, nowMs + 7200_000, 2);
+    await svc.endRelogin(ACC_B, "needs_relogin");
+    expect(await select()).toMatchObject({ reason: "needs_relogin", earliest_available_at: null });
+  });
+
+  it.each([true, false])("keeps a real block without a reset distinct from sign-in (restricted=%s)", async (requireAccessTokenCredential) => {
+    const svc = createService();
+    await register(svc, ACC_A, nowMs + 7200_000, 1);
+    await svc.reject({ account_id: ACC_A, scope: "all", resets_at: null, observed_at: new Date(nowMs).toISOString() });
+    expect(await svc.select(selectInput("blocked"), { requireAccessTokenCredential }))
+      .toMatchObject({ reason: "rate_limited", earliest_available_at: null });
+  });
+
   it.each([true, false])("distinguishes sign-in from mixed pools (restricted=%s)", async (requireAccessTokenCredential) => {
     const svc = createService();
     await register(svc, ACC_A, nowMs + 7200_000, 1);
