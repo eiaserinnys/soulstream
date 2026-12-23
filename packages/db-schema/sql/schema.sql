@@ -5581,15 +5581,18 @@ ALTER TABLE role_entries
     DROP CONSTRAINT IF EXISTS role_entries_check,
     DROP CONSTRAINT IF EXISTS role_entries_resource_columns_check,
     DROP CONSTRAINT IF EXISTS role_entries_deny_folder_check,
+    -- Reapplying the schema can encounter backend grants and denies before the backend columns block.
     ADD CONSTRAINT role_entries_resource_kind_check
-        CHECK (resource_kind IN ('folder_root', 'folder', 'agent_profile_root', 'agent_category', 'agent_profile')),
+        CHECK (resource_kind IN ('folder_root', 'folder', 'agent_profile_root', 'agent_category', 'agent_profile',
+                                 'backend_root', 'backend', 'backend_account')),
     ADD CONSTRAINT role_entries_resource_columns_check CHECK (
         (resource_id IS NOT NULL) = (resource_kind = 'folder')
         AND (category_id IS NOT NULL) = (resource_kind = 'agent_category')
         AND (agent_profile_id IS NOT NULL) = (resource_kind = 'agent_profile')
     ),
     ADD CONSTRAINT role_entries_deny_folder_check
-        CHECK (effect <> 'deny' OR resource_kind IN ('folder', 'agent_category', 'agent_profile'));
+        CHECK (effect <> 'deny' OR resource_kind IN ('folder', 'agent_category', 'agent_profile',
+                                                    'backend_root', 'backend', 'backend_account'));
 
 CREATE UNIQUE INDEX IF NOT EXISTS role_agent_profile_root ON role_entries(role_id)
     WHERE resource_kind = 'agent_profile_root';
