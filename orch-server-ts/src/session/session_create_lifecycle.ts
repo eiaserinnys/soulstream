@@ -11,6 +11,7 @@ import {
   firstAllowedSessionFolderId,
   type SessionResourceAccessProvider,
 } from "./session_resource_access.js";
+import type { ProfileUseAccess, ProfileUseActor } from "./profile_use_access.js";
 import { nonEmptyStringOrNull } from "../http/input_helpers.js";
 
 export type SessionCallerInfoResolver = (
@@ -21,11 +22,13 @@ export type SessionCallerInfoResolver = (
 
 export type PreparedSessionCreate = {
   readonly payload: JsonObject;
+  readonly requireProfileUse?: (agentId: string) => Promise<void>;
 };
 
 export type PrepareSessionCreateInput = {
   readonly request: FastifyRequest | ServiceCaller;
   readonly body: JsonObject;
+  readonly verifiedProfileActor?: ProfileUseActor;
 };
 
 export type SessionCreateLifecycle = {
@@ -38,6 +41,7 @@ export type CreateSessionCreateLifecycleOptions = {
   readonly resolveCallerInfo: SessionCallerInfoResolver;
   readonly boardItems: BoardItemRouteProvider;
   readonly access: SessionResourceAccessProvider;
+  readonly profileUse?: ProfileUseAccess;
 };
 
 export class SessionCreateLifecycleError extends Error {
@@ -111,7 +115,12 @@ async function prepareSessionCreate(
     bodyCallerInfo,
     nodeId,
   );
-  return { payload };
+  const { verifiedProfileActor } = input;
+  const profileUse = options.profileUse;
+  const requireProfileUse = verifiedProfileActor && profileUse
+    ? (agentId: string) => profileUse.require(verifiedProfileActor, agentId, "mcp")
+    : access.requireProfileUse;
+  return { payload, ...(requireProfileUse ? { requireProfileUse } : {}) };
 }
 
 function optionalObject(

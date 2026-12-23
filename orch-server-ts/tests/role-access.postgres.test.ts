@@ -237,7 +237,7 @@ it("changes direct and group permissions on the next request, including hidden s
       .toMatchObject(preview.json().contradictions);
     const catalog = (await app.inject({ url: "/api/admin/roles" })).json();
     expect(catalog.roles.find((r: { id: string }) => r.id === roleId).entries)
-      .toEqual([{ folderId: "a", effect: "allow", level: "manage" }, { folderId: "c", effect: "allow", level: "edit" }]);
+      .toEqual([{ kind: "agent_profile_root", effect: "allow", level: "use" }, { folderId: "a", effect: "allow", level: "manage" }, { folderId: "c", effect: "allow", level: "edit" }]);
     expect(catalog.roles.find((r: { id: string }) => r.id === denyId).entries)
       .toEqual([{ folderId: "b", effect: "deny" }]);
     expect(await list()).toEqual(["a"]);
@@ -326,3 +326,161 @@ it("lists conflicts from manual and directory group membership for Admins only",
     await cleanup();
   }
 }, 60000);
+
+it("applies agent roles on the next request and refuses grants above the owner's level", async () => {
+  const { agentRolesTestApp } = await import("./helpers/agent_roles_test_app.js");
+  const { resolveAgentEffectivePermission } = await import("../src/session/agent_effective_permission.js");
+  const { app, sql, adminId, ownerId, principalId, close } = await agentRolesTestApp();
+  try {
+    await sql`INSERT INTO folders(id,name) VALUES ('b','Folder B')`;
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id) VALUES ('agent-run','test-agent',${adminId})`;
+    const create = async (name: string, entries: object[]) => {
+      const response = await app.inject({ method: "POST", url: "/api/admin/roles", payload: { name, entries } });
+      expect(response.statusCode, response.body).toBe(200);
+      return response.json().id as string;
+    };
+    const ownerView = await create("Owner views B", [{ folderId: "b", level: "view" }]);
+    const view = await create("View B", [{ folderId: "b", level: "view" }]);
+    const edit = await create("Edit B", [{ folderId: "b", level: "edit" }]);
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES(${ownerView},'user',${ownerId})`;
+    const assign = (...roleIds: string[]) => app.inject({ method: "PUT", url: "/api/admin/role-assignments",
+      payload: { principalKind: "agent_profile", principalId, roleIds } });
+    const resolve = async () => (await resolveAgentEffectivePermission(sql, "agent-run")).explain("b").level;
+    expect(await resolve()).toBe("none");
+    const allowed = await assign(view);
+    expect(allowed.statusCode, allowed.body).toBe(200);
+    expect(await resolve()).toBe("view");
+    const refused = await assign(edit);
+    expect(refused.statusCode, refused.body).toBe(409);
+    expect(refused.json().detail).toContain("above the agent owner's view level");
+    expect(await resolve()).toBe("view");
+    const raised = await app.inject({ method: "POST", url: "/api/admin/roles",
+      payload: { id: view, name: "View B", entries: [{ folderId: "b", level: "edit" }] } });
+    expect(raised.statusCode, raised.body).toBe(409);
+    expect(await resolve()).toBe("view");
+    await sql`UPDATE users SET is_admin=true WHERE id=${ownerId}`;
+    expect((await assign(edit)).statusCode).toBe(200);
+    expect(await resolve()).toBe("edit");
+    const [category] = await sql`INSERT INTO categories(kind,name) VALUES('agent_profile','Private') RETURNING id`;
+    const entry = { kind: "agent_category", categoryId: category!.id, effect: "deny" };
+    const denied = await create("Deny profile category", [entry]);
+    const roles = (await app.inject({ url: "/api/admin/roles" })).json().roles;
+    expect(roles).toContainEqual(expect.objectContaining({ id: denied, entries: [entry] }));
+    await sql`UPDATE agent_profiles SET category_id=${category!.id} WHERE agent_id='test-agent'`;
+    const profileRole = await create("Use test agent", [{ kind: "agent_profile", agentProfileId: "test-agent", level: "use" }]);
+    const conflicting = await app.inject({ method: "PUT", url: "/api/admin/role-assignments",
+      payload: { principalKind: "agent_profile", principalId, roleIds: [edit, denied, profileRole] } });
+    expect(conflicting.statusCode, conflicting.body).toBe(409);
+    expect(conflicting.json().contradictions).toMatchObject([{ kind: "deny",
+      person: { id: principalId }, folderName: "Test agent", winnerFolderName: "Private" }]);
+    expect((await assign(edit, denied)).statusCode).toBe(200);
+    await sql`UPDATE users SET is_admin=false WHERE id=${ownerId}`;
+    const reduced = await assign(edit);
+    expect(reduced.statusCode, reduced.body).toBe(200);
+    expect(await resolve()).toBe("view");
+
+    const replacement = await create("Another edit role", [{ folderId: "b", level: "edit" }]);
+    expect((await assign(replacement)).statusCode).toBe(409);
+    expect(await sql`SELECT role_id FROM role_assignments
+      WHERE principal_kind='agent_profile' AND principal_id=${principalId}`).toEqual([{ role_id: edit }]);
+  } finally {
+    await close();
+  }
+});
+
+it("allows harmless edits to inherited agent roles while capping new grants and members", async () => {
+  const { agentRolesTestApp } = await import("./helpers/agent_roles_test_app.js");
+  const { app, sql, ownerId, principalId, close } = await agentRolesTestApp();
+  try {
+    await sql`INSERT INTO folders(id,name,parent_folder_id) VALUES
+      ('a','Team',null),('b','Private','a')`;
+    const save = (payload: object) => app.inject({ method: "POST", url: "/api/admin/roles", payload });
+    const edit = { folderId: "a", level: "edit" };
+    const view = { folderId: "a", level: "view" };
+    const team = await save({ name: "Team", entries: [edit, { folderId: "b", level: "none" }] });
+    const deny = await save({ name: "Private folder", entries: [{ folderId: "a", effect: "deny" }] });
+    expect(team.statusCode, team.body).toBe(200);
+    expect(deny.statusCode, deny.body).toBe(200);
+    const id = team.json().id;
+    // Profiles inherit their creator's roles, including independently assigned denies.
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES
+      (${id},'user',${ownerId}),(${id},'agent_profile',${principalId}),
+      (${deny.json().id},'user',${ownerId}),(${deny.json().id},'agent_profile',${principalId})`;
+    const rename = await save({ id, name: "Team renamed", entries: [edit, { folderId: "b", level: "none" }],
+      agentPrincipalIds: [principalId] });
+    expect(rename.statusCode, rename.body).toBe(200);
+    const use = { folderId: "a", level: "use" };
+    const overlapReduced = await save({ id, name: "Team renamed", entries: [use, { folderId: "b", level: "none" }],
+      confirmContradictions: true });
+    expect(overlapReduced.statusCode, overlapReduced.body).toBe(200);
+
+    await sql`DELETE FROM role_assignments WHERE role_id=${deny.json().id}
+      AND principal_kind='agent_profile' AND principal_id=${principalId}`;
+    await sql`UPDATE users SET disabled=true WHERE id=${ownerId}`;
+    const disabledRename = await save({ id, name: "Team archived", entries: [use, { folderId: "b", level: "none" }] });
+    expect(disabledRename.statusCode, disabledRename.body).toBe(200);
+    const reduced = await save({ id, name: "Team archived", entries: [view, { folderId: "b", level: "none" }] });
+    expect(reduced.statusCode, reduced.body).toBe(200);
+
+    // Removing the child override raises B through inheritance even though A's entry is unchanged.
+    const inheritedIncrease = await save({ id, name: "Invalid", entries: [view] });
+    expect(inheritedIncrease.statusCode, inheritedIncrease.body).toBe(409);
+    expect(inheritedIncrease.json().detail).toContain("Test agent (test-agent)");
+    expect(inheritedIncrease.json().detail).toContain("view on b");
+    expect(await sql`SELECT name FROM roles WHERE id=${id}`).toEqual([{ name: "Team archived" }]);
+
+    const [newAgent] = await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id)
+      VALUES ('new-agent','New agent',${ownerId}) RETURNING principal_id`;
+    const newMember = await save({ id, name: "Team archived", entries: [view, { folderId: "b", level: "none" }],
+      agentPrincipalIds: [principalId, newAgent!.principal_id] });
+    expect(newMember.statusCode, newMember.body).toBe(409);
+    expect(newMember.json().detail).toContain("New agent (new-agent)");
+    expect(await sql`SELECT principal_id FROM role_assignments WHERE role_id=${id} AND principal_kind='agent_profile'`)
+      .toEqual([{ principal_id: principalId }]);
+  } finally {
+    await close();
+  }
+});
+
+it("narrows an agent with built-in Admin access only on explicit Admin request", async () => {
+  const { agentRolesTestApp } = await import("./helpers/agent_roles_test_app.js");
+  const { resolveAgentEffectivePermission } = await import("../src/session/agent_effective_permission.js");
+  const { app, sql, adminId, principalId, close, denyAdmin } = await agentRolesTestApp();
+  try {
+    await sql`UPDATE agent_profiles SET owner_user_id=${adminId} WHERE principal_id=${principalId}`;
+    await sql`INSERT INTO role_assignments (role_id,principal_kind,principal_id)
+      SELECT id,'agent_profile',${principalId} FROM roles WHERE system_key='admin'`;
+    await sql`INSERT INTO folders(id,name) VALUES ('a','Allowed'),('b','Private')`;
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id) VALUES ('agent-run','test-agent',${adminId})`;
+    const resolve = () => resolveAgentEffectivePermission(sql, "agent-run");
+    const catalog = async () => (await app.inject({ url: "/api/admin/agent-categories" })).json().agents[0];
+    expect((await resolve()).access.restricted).toBe(false);
+    expect(await catalog()).toMatchObject({ id: principalId, builtInAdmin: true });
+
+    const role = await app.inject({ method: "POST", url: "/api/admin/roles",
+      payload: { name: "View allowed", entries: [{ folderId: "a", level: "view" }], agentPrincipalIds: [principalId] } });
+    expect(role.statusCode, role.body).toBe(200);
+    expect((await resolve()).access.restricted).toBe(false);
+
+    const narrow = () => app.inject({ method: "PUT", url: "/api/admin/role-assignments",
+      payload: { principalKind: "agent_profile", principalId, removeBuiltInAdmin: true } });
+    const response = await narrow();
+    expect(response.statusCode, response.body).toBe(200);
+    expect(await catalog()).toMatchObject({ id: principalId, builtInAdmin: false });
+    const effective = await resolve();
+    expect(effective.access).toMatchObject({ restricted: true, allowedFolderIds: ["a"] });
+    expect(effective.explain("a").level).toBe("view");
+    expect(effective.explain("b").level).toBe("none");
+
+    await sql`UPDATE users SET is_admin=false WHERE id=${adminId}`;
+    expect((await resolve()).access.allowedFolderIds).toEqual([]);
+    expect((await narrow()).statusCode).toBe(200);
+    expect(await sql`SELECT user_id,item_id FROM audit_entries WHERE action='role.assign'
+      AND reason='Removed built-in Admin role'`).toEqual([{ user_id: adminId, item_id: principalId }]);
+
+    denyAdmin();
+    expect((await narrow()).statusCode).toBe(403);
+  } finally {
+    await close();
+  }
+});

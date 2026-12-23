@@ -19,7 +19,9 @@
  *   3. 양쪽 모두 실패해도 *notify는 resolve* — child finalize에 throw 전파 금지
  *      (Python `task_manager.py:512-519` try/except 정합).
  */
+import { requestProfileUse } from "../control_plane/profile_use_client.js";
 import { createHash } from "node:crypto";
+import { isExplicitSessionStop } from "@soulstream/wire-schema/session-stop";
 
 import type { Logger } from "pino";
 
@@ -105,7 +107,7 @@ export class TaskCompletionNotifier implements CompletionNotifier {
     private readonly onResume: StartExecutionCallback,
     private readonly logger: Logger,
     private readonly orch?: OrchProxyConfig,
-    fetchImpl?: typeof fetch,
+    private readonly fetchImpl?: typeof fetch,
     private readonly sessionLookup?: Pick<
       SessionDB,
       "getSession" | "getSessionOwnerNode" | "readEvents"
@@ -118,9 +120,13 @@ export class TaskCompletionNotifier implements CompletionNotifier {
     if (deliveryV2Enabled && deliveryRepository) {
       this.durableCoordinator = new CompletionDeliveryCoordinator({
         repository: deliveryRepository,
-        dispatch: async (params) => {
-          const verdict = await this._deliver(params);
+        dispatch: async (params, sourceSessionId) => {
+          const verdict = await this._deliver(params, sourceSessionId);
           if (verdict.kind === "failed") {
+            if (verdict.permanent && params.deliveryId && params.deliveryAttemptToken) {
+              await deliveryRepository.markUncertain(params.deliveryId, params.deliveryAttemptToken, verdict.reason);
+              return;
+            }
             throw new Error("Completion delivery exhausted local and cross-node routes");
           }
           if (verdict.kind === "unknown") {
@@ -292,6 +298,19 @@ export class TaskCompletionNotifier implements CompletionNotifier {
     const callerSessionId = params.agentSessionId;
     // Gate OFF is the pre-v2 local-first contract: no DB attempt scheduling point.
     if (!this.deliveryV2Enabled || await this._isLocalTarget(callerSessionId)) {
+      const refusal = await this._checkLocalResume(callerSessionId, sourceSessionId);
+      if (refusal) {
+        this.logger.warn({
+          childId: sourceSessionId,
+          callerSessionId,
+          deliveryId: params.deliveryId,
+          reason: refusal.reason,
+        }, this.deliveryV2Enabled
+          ? "Completion delivery blocked by profile authorization"
+          : "Legacy completion notice withheld by profile authorization and will not retry");
+        // A relay with a different actor cannot substitute for an unverified local check.
+        return refusal;
+      }
       try {
         const result = await this.taskManager.addIntervention(params, this.onResume);
         const verdict = classifyCompletionDeliveryResult(result);
@@ -352,6 +371,28 @@ export class TaskCompletionNotifier implements CompletionNotifier {
     return await relayCompletionCrossNode(this.interveneClient, this.logger, params, sourceSessionId);
   }
 
+  private async _checkLocalResume(
+    targetId: string,
+    sourceId?: string,
+  ): Promise<Extract<CompletionDeliveryVerdict, { kind: "failed" | "unknown" }> | undefined> {
+    if (!this.orch || !this.sessionLookup) return;
+    try {
+      const target = await this.sessionLookup.getSession(targetId);
+      if (!target?.agent_id || !["completed", "error", "interrupted"].includes(target.status ?? "")) return;
+      const response = await requestProfileUse(
+        this.orch, this.nodeId, sourceId ?? targetId, target.agent_id, this.fetchImpl,
+      );
+      if (response.ok) return;
+      const body = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
+      if (response.status === 403 && body?.error?.code === "PROFILE_USE_DENIED") {
+        return { kind: "failed", permanent: true, reason: body.error.message ?? `Profile use denied: ${target.agent_id}` };
+      }
+      return { kind: "unknown", reason: `Profile use check returned HTTP ${response.status}` };
+    } catch (error) {
+      return { kind: "unknown", reason: String(error) };
+    }
+  }
+
   private async _isLocalTarget(callerSessionId: string): Promise<boolean> {
     if (!this.sessionLookup) return true;
     try {
@@ -401,9 +442,12 @@ export class TaskCompletionNotifier implements CompletionNotifier {
 
   private _buildCompletionBody(task: Task): string {
     const sid = task.agentSessionId;
-    if (task.terminationDetail === "user_stop") {
+    if (isExplicitSessionStop(task.terminationDetail)) {
       const resultText = task.lastAssistantText?.trim() || "(빈 응답)";
-      return `⏹️ 에이전트 세션을 사람이 멈춤 (ID: \`${sid}\`)\n\n${resultText}`;
+      const title = task.terminationDetail === "user_stop"
+        ? "에이전트 세션을 사람이 멈춤"
+        : `에이전트 세션 중단 (${task.terminationDetail})`;
+      return `⏹️ ${title} (ID: \`${sid}\`)\n\n${resultText}`;
     }
     if (task.status === "interrupted") {
       return `⚠️ 에이전트 세션 중단 (ID: \`${sid}\`)`;

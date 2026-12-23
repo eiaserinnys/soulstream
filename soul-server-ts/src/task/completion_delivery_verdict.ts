@@ -8,7 +8,7 @@ export type CompletionDeliveryVerdict =
     }
   | { kind: "settled"; disposition: "superseded" }
   | { kind: "unknown"; reason: string }
-  | { kind: "failed"; reason: string };
+  | { kind: "failed"; reason: string; permanent?: true };
 
 export function classifyCompletionDeliveryResult(
   result: AddInterventionResult,

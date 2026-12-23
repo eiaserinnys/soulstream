@@ -1,6 +1,7 @@
 // Over 500 lines on purpose: the execute proxy's new/resume paths, the shared attachment
 // admission step and the error mapping stay together until the production admission
 // callback lands (#245); splitting them earlier would only move the pieces apart.
+import { ProfileUseDenied } from "../session/profile_use_access.js";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
@@ -66,6 +67,8 @@ export type ExecuteAttachmentAdmission = (
 ) => Promise<AdmittedAttachmentInput>;
 
 export type LiveExecuteProxyRouteProviderOptions = {
+  readonly requireProfileUse?: (request: FastifyRequest | undefined, agentId: string) => Promise<void>;
+  readonly requireResumeProfile?: (request: FastifyRequest | undefined, sessionId: string) => Promise<void>;
   readonly registry: InMemoryNodeRegistry;
   readonly router: SessionCommandRouter;
   readonly bridge: SessionCommandTransportBridge;
@@ -115,6 +118,7 @@ export function createLiveExecuteProxyRouteProvider(
           modelPresetId: payload.model_preset,
           legacyModelSpecified: (payload.model?.trim().length ?? 0) > 0,
         });
+        await options.requireProfileUse?.(request, selected.profileId);
         const initialModelPresetId = selected.modelPresetId;
         if (
           payload.model_preset_fallbacks !== undefined
@@ -218,6 +222,7 @@ export function createLiveExecuteProxyRouteProvider(
         payload.agent_session_id,
       );
       try {
+        await options.requireResumeProfile?.(request, payload.agent_session_id);
         let persistentTarget: { nodeId: string } | undefined;
         const row = await options.persistentResume?.getSession(payload.agent_session_id);
         const stored = row && readPersistentEnabled(row.metadata) && isTerminalSessionStatus(row.status)
@@ -639,7 +644,7 @@ function interveneCommandPayload(
 
 function mapCommandError(error: unknown, ackErrorStatus: number): ExecuteProxyRouteError {
   if (error instanceof ExecuteProxyRouteError) return error;
-  if (error instanceof ModelPresetAvailabilityError) {
+  if (error instanceof ModelPresetAvailabilityError || error instanceof ProfileUseDenied) {
     return new ExecuteProxyRouteError(error.statusCode, {
       error: {
         code: error.code,

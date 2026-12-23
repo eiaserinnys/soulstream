@@ -316,6 +316,8 @@ describe("card dispatch and session lifecycle", () => {
                 title:'대기열 주인',request:'실행',queue:true,assignee:{kind:'agent',agentId:'agent-q'},nodeId:'node-m',modelPreset:'sol',idempotencyKey:key()});
             await runtime.dispatcher.drain();
             expect(createSession).toHaveBeenCalledWith(expect.objectContaining({caller_info:{source:'system',email,card_launch:true}}),expect.anything());
+            expect(createSession.mock.calls[0]?.[0].caller_session_id).toBeUndefined();
+            expect(createSession.mock.calls[0]?.[0].notify_completion).toBeUndefined();
         }finally{await runtime.dispatcher.drain();}
     });
     it("includes user comments and spoken instructions but excludes agent replies from dispatch input", async () => {

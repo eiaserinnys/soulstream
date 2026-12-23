@@ -63,7 +63,7 @@ type CompletionDeliveryRepository = Pick<
 
 export interface CompletionDeliveryCoordinatorDeps {
   repository: CompletionDeliveryRepository;
-  dispatch(params: AddInterventionParams): Promise<void>;
+  dispatch(params: AddInterventionParams, sourceSessionId?: string): Promise<void>;
   logger: Pick<Logger, "error" | "warn" | "info">;
 }
 
@@ -306,7 +306,7 @@ export class CompletionDeliveryCoordinator {
     }
     try {
       await withDeadline(
-        this.deps.dispatch(deliveryRowToInterventionParams(row, attemptToken)),
+        this.deps.dispatch(deliveryRowToInterventionParams(row, attemptToken), row.source_session_id ?? undefined),
         this.dispatchTimeoutMs,
         () => new DeliveryDispatchTimeoutError(
           row.delivery_id,

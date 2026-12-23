@@ -14,6 +14,7 @@ import { InstructionsTab } from "./InstructionsTab";
 import { useFieldScope } from "./NodeOverrideRows";
 import { NodesTab } from "./NodesTab";
 import { ModelPresetPicker } from "./ModelPresetPicker";
+import { ProfileCategoryFields } from "./ProfileCategoryFields";
 import { OverviewTab } from "./OverviewTab";
 import type { ModelPresetUnion } from "./model-preset-union";
 import type { AgentProfileEditor } from "./useAgentProfileEditor";
@@ -72,7 +73,10 @@ export function AgentDetail({ editor, union, request, onEditMcpProfile, onOpenBu
       />
       <AgentTabs value={tab} changes={editor.changes} enabled={editor.tabEnabled} onChange={editor.setTab} />
       <div key={tab} id="agent-profile-pane-panel" role="tabpanel" aria-labelledby={`agent-profile-pane-${tab}`} className="agent-panel">
-        {tab === "overview" && <OverviewTab editor={editor} union={union} />}
+        {tab === "overview" && <>
+          <OverviewTab editor={editor} union={union} />
+          {saved && !nodeAgent && <ProfileCategoryFields key={id} agentId={id} request={request} />}
+        </>}
         {tab === "execution" && draft && (
           <>
             <AgentFormRow label={t("agents.profile.execution.model")} scope={scope("default_preset")}>

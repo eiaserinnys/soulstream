@@ -249,10 +249,15 @@ def capture_access_explain(browser, base, out: Path):
     parent = {"id": "parent", "name": "Customer Operations — Restricted Records"}
     child = {"id": "child", "name": "Customer Operations — North America onboarding materials"}
     entry = {"role_id": "restricted", "resource_id": "parent", "effect": "deny"}
+    profile = {"id": "support", "name": "Customer Operations and Regional Support"}
+    session = {"id": "running", "name": "Review regional onboarding materials"}
     tab = "폴더 접근 권한 확인"
     for width in (1280, 360):
         context, page = open_dashboard(browser, base, True, width)
         page.route("**/api/admin/users", lambda route: route.fulfill(json={"users": [person], "folders": [parent, child]}))
+        page.route("**/api/admin/access/subjects", lambda route: route.fulfill(json={
+            "agentProfiles": [profile], "sessions": [session],
+        }))
         page.route("**/api/admin/access/reach?*", lambda route: route.fulfill(json={"users": [], "folders": []}))
         answer = page.get_by_role("heading", name="실제 접근 권한", exact=True).locator("..")
         intercepted = []
@@ -260,11 +265,16 @@ def capture_access_explain(browser, base, out: Path):
         open_settings(page)
         page.get_by_role("button", name=tab, exact=True).click()
         user_picker = page.get_by_label("사용자", exact=True)
+        agent_picker = page.get_by_label("에이전트 프로필", exact=True)
+        session_picker = page.get_by_label("실행 중인 세션", exact=True)
         folder_picker = page.get_by_label("폴더", exact=True)
+        profile_picker = page.get_by_label("확인할 프로필", exact=True)
         expect(user_picker).to_be_enabled()
+        expect(agent_picker).to_be_enabled()
         user_picker.focus()
-        page.keyboard.press("Tab")
-        expect(folder_picker).to_be_focused()
+        for picker in (agent_picker, session_picker, folder_picker, profile_picker):
+            page.keyboard.press("Tab")
+            expect(picker).to_be_focused()
         user_picker.select_option("person")
         folder_picker.select_option("child")
         expect(answer.locator('[role="status"][aria-label="불러오는 중…"]')).to_be_visible()
@@ -277,6 +287,7 @@ def capture_access_explain(browser, base, out: Path):
         intercepted.pop().fulfill(json={"level": "none", "decidingEntry": entry, "roles": [
             {"id": "restricted", "name": "Restricted records", "nearestEntry": entry}]})
         expect(page.get_by_text("결정한 항목", exact=True)).to_be_visible()
+        answer.scroll_into_view_if_needed()
         save(page, out, f"access-result-{width}.png", width, "접근 권한 결과", page.locator(DIALOG))
         bounds = page.locator(DIALOG).evaluate("""dialog => {
             const frame = dialog.getBoundingClientRect();
@@ -288,8 +299,9 @@ def capture_access_explain(browser, base, out: Path):
                      viewport: innerWidth, scrollWidth: document.documentElement.scrollWidth };
         }""")
         check(f"{width}px: picker alignment and no horizontal overflow",
-              bounds["scrollWidth"] <= bounds["viewport"] and len(bounds["controls"]) == 2
-              and abs(bounds["controls"][0]["left"] - bounds["controls"][1]["left"]) <= 1
+              bounds["scrollWidth"] <= bounds["viewport"] and len(bounds["controls"]) == 5
+              and all(abs(control["left"] - bounds["controls"][0]["left"]) <= 1
+                      for control in bounds["controls"])
               and all(bounds["left"] <= control["left"] < control["right"] <= bounds["right"]
                       and control["width"] >= 140 for control in bounds["controls"]), bounds)
         if width == 360:
@@ -305,10 +317,12 @@ def capture_access_explain(browser, base, out: Path):
         "# Access explanation interactions\n\n"
         "| Check | Result | Evidence |\n| --- | --- | --- |\n"
         "| 14 | Pass | Esc restores focus to the Settings button at both widths |\n"
-        "| 15 | Pass | Tab moves from the person picker to the folder picker and Esc closes Settings |\n"
-        "| 16 | Pass | Both aligned pickers fit the entire Settings frame at 360px and 1280px |\n"
+        "| 15 | Pass | Tab visits the person, agent, session, folder, and profile-item pickers in order. Esc closes Settings. |\n"
+        "| 16 | Pass | All five aligned pickers fit the Settings frame at 360px and 1280px |\n"
         "| 17 | Pass | A failed explanation shows an error and retry loads the deciding entry |\n"
         "| 18 | Pass | Resizing preserves both selections and the explanation |\n\n"
-        "The pickers are native selects. The containing Settings dialog opens from the dashboard button.\n\n"
+        "| Dialog | Open | Enter | Esc | Focus after closing |\n"
+        "| --- | --- | --- | --- | --- |\n"
+        "| Settings | Dashboard Settings button | Native picker interaction | Closes Settings | Dashboard Settings button |\n\n"
         "Run with `settings_toolbar.py --only-access-explain --output <capture directory>`.\n",
         encoding="utf-8")

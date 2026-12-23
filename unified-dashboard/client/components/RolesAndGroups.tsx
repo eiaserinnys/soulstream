@@ -6,17 +6,31 @@ import { Button, Checkbox, Input } from "@seosoyoung/soul-ui";
 import { checkContradictionResponse, ContradictionDialog, ContradictionWarning } from "./ContradictionsTab";
 
 type Named = { id: string; name: string };
-type Entry =
-  | { folderId: string | null; effect?: "allow"; level: string }
-  | { folderId: string; effect: "deny" };
+type Resource =
+  | { folderId: string | null }
+  | { kind: "agent_profile_root" }
+  | { kind: "agent_category"; categoryId: string }
+  | { kind: "agent_profile"; agentProfileId: string };
+type Entry = Resource & ({ effect?: "allow"; level: string } | { effect: "deny" });
+type Agent = Named & { agentId: string; categoryId: string | null; builtInAdmin?: boolean };
+type Category = Named & { parentId: string | null };
+function resourceKey(resource: Resource) {
+  if ("folderId" in resource) return "folder:" + (resource.folderId ?? "");
+  if (resource.kind === "agent_category") return "category:" + resource.categoryId;
+  if (resource.kind === "agent_profile") return "profile:" + resource.agentProfileId;
+  return resource.kind;
+}
+
 export interface Catalog {
   roles: (Named & { entries: Entry[] })[];
   groups: (Named & { memberIds: string[] })[];
+  agents?: Agent[];
+  categories?: Category[];
   assignments: { principalKind: string; principalId: string; roleId: string }[];
 }
 export async function saveAssignments(
   request: typeof fetch,
-  principalKind: "user" | "group",
+  principalKind: "user" | "group" | "agent_profile",
   principalId: string,
   roleIds: string[],
   fallback: string,
@@ -52,11 +66,39 @@ export function RolesAndGroups({
   const [name, setName] = useState("");
   const [entries, setEntries] = useState<Entry[]>([]);
   const [members, setMembers] = useState<string[]>([]);
+  const [agentMembers, setAgentMembers] = useState<string[]>([]);
+  const [adminAgentId, setAdminAgentId] = useState("");
   const [roles, setRoles] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const saveButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [warning, setWarning] = useState<ContradictionWarning | null>(null);
+  const adminAgents = catalog.agents?.filter(agent => agent.builtInAdmin) ?? [];
+  const adminAgent = adminAgents.find(agent => agent.id === adminAgentId);
+
+  async function narrowAgent() {
+    if (!adminAgent) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await request("/api/admin/role-assignments", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          principalKind: "agent_profile", principalId: adminAgent.id, removeBuiltInAdmin: true,
+        }),
+      });
+      if (!response.ok) throw new Error();
+      await reload();
+      setAdminAgentId("");
+      heading.current?.focus();
+    } catch {
+      setError(t("admin.users.saveChangesError"));
+    } finally {
+      setBusy(false);
+    }
+  }
   function select(isGroup: boolean, key: string) {
     const item = (isGroup ? catalog.groups : catalog.roles).find(
       (r) => r.id === key,
@@ -66,6 +108,7 @@ export function RolesAndGroups({
     setName(item?.name ?? "");
     setError("");
     setEntries(item && "entries" in item ? item.entries : []);
+    setAgentMembers(catalog.assignments.filter(a => a.principalKind === "agent_profile" && a.roleId === key).map(a => a.principalId));
     setMembers(item && "memberIds" in item ? item.memberIds : []);
     setRoles(
       catalog.assignments
@@ -85,14 +128,14 @@ export function RolesAndGroups({
           body: JSON.stringify({
             id: id || undefined,
             name,
-            ...(group ? { memberIds: members, roleIds: roles } : { entries }),
+            ...(group ? { memberIds: members, roleIds: roles } : { entries, replaceAgentEntries: true, agentPrincipalIds: agentMembers }),
             confirmContradictions,
           }),
         },
       );
       const data = await result.json();
       checkContradictionResponse(result.status, data);
-      if (!result.ok) throw new Error(t("admin.users.saveChangesError"));
+      if (!result.ok) throw new Error(result.status === 409 && typeof data.detail === "string" ? data.detail : t("admin.users.saveChangesError"));
       setId(data.id);
       setWarning(null);
       await reload();
@@ -100,7 +143,7 @@ export function RolesAndGroups({
       if (e instanceof ContradictionWarning) setWarning(e);
       else {
         setWarning(null);
-        setError(t("admin.users.saveChangesError"));
+        setError(e instanceof Error ? e.message : t("admin.users.saveChangesError"));
       }
     } finally {
       setBusy(false);
@@ -133,10 +176,26 @@ export function RolesAndGroups({
       </fieldset>
     );
   }
+  const memberAssignments = catalog.assignments.filter(a => a.roleId === id);
+  const people = users.filter(user => memberAssignments.some(a => a.principalKind === "user" && a.principalId === user.id));
+  const groups = catalog.groups.filter(item => memberAssignments.some(a => a.principalKind === "group" && a.principalId === item.id));
+  const resources: Array<{ name: string; resource: Resource; root?: boolean }> = [
+    { name: t("admin.users.root"), resource: { folderId: null }, root: true },
+    ...folders.map(f => ({ name: f.name, resource: { folderId: f.id } })),
+    { name: t("admin.users.allAgentProfiles"), resource: { kind: "agent_profile_root" }, root: true },
+    ...(catalog.categories ?? []).map(c => ({
+      name: t("admin.users.categoryEntry", { name: c.name }),
+      resource: { kind: "agent_category" as const, categoryId: c.id },
+    })),
+    ...(catalog.agents ?? []).map(a => ({
+      name: t("admin.users.profileEntry", { name: a.name }),
+      resource: { kind: "agent_profile" as const, agentProfileId: a.agentId },
+    })),
+  ];
   return (
     <section className="space-y-4 rounded-floor border border-border p-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="mr-auto font-semibold">{t("admin.users.titleRoles")}</h3>
+        <h3 ref={heading} tabIndex={-1} className="mr-auto font-semibold">{t("admin.users.titleRoles")}</h3>
         {[false, true].map((g) => (
           <Button
             key={String(g)}
@@ -194,22 +253,59 @@ export function RolesAndGroups({
         </div>
       ) : (
         <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(people.length > 0 || groups.length > 0) && (
+              <div>
+                <h4 className="font-medium">{t("admin.users.members")}</h4>
+                <ul>
+                  {people.map(person => <li key={person.id}>{person.email}</li>)}
+                  {groups.map(item => <li key={item.id}>{item.name}</li>)}
+                </ul>
+              </div>
+            )}
+            {(catalog.agents?.length ?? 0) > 0 && choices(t("admin.users.agentMembers"), catalog.agents ?? [], agentMembers, setAgentMembers)}
+          </div>
+          {adminAgents.length > 0 && (
+            <div className="space-y-2">
+              <CatalogSelectionField
+                label={t("admin.users.agentBuiltInAdmin")}
+                ariaLabel={t("admin.users.agentBuiltInAdmin")}
+                value={adminAgent?.id ?? ""}
+                selectedLabel={adminAgent?.name ?? t("admin.users.choose")}
+                options={[
+                  { value: "", label: t("admin.users.choose") },
+                  ...adminAgents.map(agent => ({ value: agent.id, label: agent.name })),
+                ]}
+                disabled={busy}
+                onValueChange={setAdminAgentId}
+              />
+              {adminAgent && (
+                <>
+                  <p className="text-muted-foreground">{t("admin.users.agentAssignedRolesOnly")}</p>
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void narrowAgent()}>
+                    {t("admin.users.removeAgentBuiltInAdmin")}
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
           <p className="text-muted-foreground">
             {t("admin.users.inheritHint")}
           </p>
           <div className="max-h-64 divide-y divide-border overflow-auto">
-            {[{ id: null, name: t("admin.users.root") }, ...folders].map(
+            {resources.map(
               (f) => {
-                const entry = entries.find((e) => e.folderId === f.id);
+                const key = resourceKey(f.resource);
+                const entry = entries.find(e => resourceKey(e) === key);
                 const value = entry?.effect === "deny" ? "deny" : entry?.level ?? "";
                 const options = [
                   {
                     value: "",
                     label: t(
-                      f.id ? "admin.users.inherit" : "admin.users.noEntry",
+                      f.root ? "admin.users.noEntry" : "admin.users.inherit",
                     ),
                   },
-                  ...["none", "view", "use", "edit", "manage", ...(f.id === null ? [] : ["deny"])].map((level) => ({
+                  ...["none", "view", "use", "edit", "manage", ...(f.root ? [] : ["deny"])].map((level) => ({
                     value: level,
                     label: t("admin.users.levels." + level),
                   })),
@@ -217,7 +313,7 @@ export function RolesAndGroups({
                 return (
                   <div
                     className="flex items-center justify-between gap-2 py-2"
-                    key={f.id ?? "root"}
+                    key={key}
                   >
                     <span className="truncate">{f.name}</span>
                     <CatalogSelectionField
@@ -231,10 +327,10 @@ export function RolesAndGroups({
                       }
                       onValueChange={(level) => {
                         setEntries((prev) => [
-                          ...prev.filter((e) => e.folderId !== f.id),
-                          ...(level === "deny" && f.id !== null
-                            ? [{ folderId: f.id, effect: "deny" as const }]
-                            : level ? [{ folderId: f.id, level }] : []),
+                          ...prev.filter(e => resourceKey(e) !== key),
+                          ...(level === "deny" && !f.root
+                            ? [{ ...f.resource, effect: "deny" as const }]
+                            : level ? [{ ...f.resource, level }] : []),
                         ]);
                       }}
                     />

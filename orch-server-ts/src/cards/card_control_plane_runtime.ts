@@ -2,6 +2,7 @@ import { FolderContentSqlResolver } from "../board/folder_content_sql.js";
 import type { CardAttachmentSourceStoreDeps } from "../attachments/card_attachment_source_import.js";
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import type { InMemorySseReplayBroadcaster, SessionStreamEvent } from "../sse/replay_broadcaster.js";
+import type { RepositorySql } from "./control_plane/card_types.js";
 import { CardControlPlaneService, type CardMutationChange } from "./card_control_plane_service.js";
 import type { PublishPersistentReports } from "../session/persistent_report_service.js";
 import type { AppendReportTimeline } from "../session/report_timeline_publisher.js";
@@ -43,6 +44,7 @@ export function createCardControlPlaneServiceProvider(options: {
   corsAllowedOrigins?: readonly string[];
   onQuestionAsked?: (input:{cardId:string;questionId:string})=>void | Promise<void>;
   attachmentPreparation?: CardAttachmentSourceStoreDeps;
+  requireProfile?: (actor: import('./control_plane/card_types.js').FolderActorParams, agentId: string, tx: RepositorySql) => Promise<void>;
 }): () => Promise<CardControlPlaneService> {
   const resolver=new FolderContentSqlResolver(options.sqlResolver);
   let service: CardControlPlaneService | undefined;
@@ -65,7 +67,7 @@ export function createCardControlPlaneServiceProvider(options: {
         await appendCardUpdated(options, service!, cardId, folderId);
       },
     },options.onMutation,options.onReportsChanged,options.warn,options.corsAllowedOrigins,options.onQuestionAsked,options.appendTimeline,
-      options.attachmentPreparation,{systemTimezone:options.systemTimezone,presets:options.presets,validateReviewer:options.validateReviewer});
+      options.attachmentPreparation,{systemTimezone:options.systemTimezone,presets:options.presets,validateReviewer:options.validateReviewer,requireProfile:options.requireProfile});
     return service;
   };
 }

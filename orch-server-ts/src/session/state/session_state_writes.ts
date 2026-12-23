@@ -279,6 +279,8 @@ export interface SessionStatusLiteralFile {
 
 /** 새 줄이 생기면 시험이 깨진다. 다른 뜻이면 note에 적는다. */
 export const SESSION_STATUS_LITERAL_ALLOWLIST: SessionStatusLiteralFile[] = [
+  { file: "src/admin/access_explain_routes.ts", comparisons: 0, lists: 0, sql: 1, note: "권한 설명의 선택 목록에 실행 중인 세션을 조회한다." },
+  { file: "src/admin/agent_owner_access_change.ts", comparisons: 0, lists: 0, sql: 1, note: "소유자 권한이 바뀔 때 중단할 활성 세션을 조회한다." },
   { file: "src/archive/archive_run.ts", comparisons: 0, lists: 0, sql: 1, note: "archive_runs 실행 기록 상태이며 세션 상태가 아니다" },
   { file: "src/archive/run_schedule.ts", comparisons: 2, lists: 0, sql: 0, note: "보관 스케줄 판정이 archive_runs 행의 interrupted 상태를 본다. 세션 상태가 아니다." },
   { file: "src/archive/run_service.ts", comparisons: 1, lists: 0, sql: 1, note: "보관 실행 서비스가 archive_runs 최신 행의 running, interrupted 상태를 읽는다. 세션 상태가 아니다." },

@@ -200,6 +200,15 @@ it('keeps 기본 모델 and no invalid mark when the settings are only saved',as
  expect(summary.textContent).not.toContain('선택을 확인하세요');
 });
 
+it('preserves the assigned profile when the available profile list omits it', async () => {
+ const onSave=vi.fn().mockResolvedValue(undefined);
+ const assignment={...executionAssignment(),agents:[{id:'other',name:'다른 에이전트',backend:'codex',default_preset:''}]};
+ const settings=await renderExecutionSettings({assignment,onSave});
+ expect(settings.button().disabled).toBe(false);
+ await act(async()=>{settings.button().click();});
+ expect(onSave).toHaveBeenCalledWith(expect.objectContaining({agentId:'a'}),expect.any(String));
+});
+
 it('turns 저장 후 실행 on once the card has a usable model',async()=>{
  const chosen=await renderExecutionSettings({startAfterSave:true,modelPreset:'sol'});
  expect(chosen.button().disabled).toBe(false);

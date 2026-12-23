@@ -1,3 +1,5 @@
+import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
+import { createProfileUseAccess, type ProfileUseAccess } from "../session/profile_use_access.js";
 import { createAuthAudit } from "../audit/auth_audit.js";
 import { createAuditRetention } from "../audit/audit_retention.js";
 import { createOidcClientRepository } from "../auth/oidc_client_repository.js";
@@ -101,6 +103,8 @@ import {
 } from "./live_system_config_route_provider.js";
 import type { AuthRouteOptions } from "../auth/auth_routes.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
+import { SessionDeliveryRepository } from "../control_plane/repositories/session_delivery_repository.js";
+import { createAgentOwnerAccessChange } from "../admin/agent_owner_access_change.js";
 import { createOAuthAccessTokenResolver, type OAuthAccessTokenResolver } from "../oauth/oauth_access.js";
 import { systemBearer, verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
 import { type LiveProviderDependencies, liveProviderDependencyCategories } from "./live_provider_dependencies.js";
@@ -149,6 +153,7 @@ export {
 } from "./live_runtime_provider_bundle.js";
 
 export type LiveOrchestratorProviderBundle = {
+  readonly profileUse?: ProfileUseAccess;
   readonly authenticatedUserResolvers: LiveAuthenticatedUserResolvers;
   readonly modelPresetAvailability: ModelPresetAvailabilityService;
   /** The same open store the entrypoint passed in, for consumers outside this factory. */
@@ -177,6 +182,7 @@ export type LiveOrchestratorProviderBundle = {
     | "ensureLocalOwner"
     | "resolveNoLoginUser"
     | "resolveAuthenticatedUser"
+    | "audit"
   >;
   readonly folderRoutes: Pick<
     FolderRouteOptions,
@@ -269,7 +275,15 @@ export function createLiveOrchestratorProviderBundle(
   const access = dbSqlResolver && passwordSettings ? installAccess(dbSqlResolver, passwordSettings.configured) : undefined;
   const legacy = async () => (await configProvider.getConfig()).legacy_service_access === "on";
   const invites = dbSqlResolver && passwordSettings ? invitations(dbSqlResolver, passwordSettings, legacy) : undefined;
-  const directory = dbSqlResolver ? createDirectory(dbSqlResolver, undefined, invites) : undefined;
+  const commands = options.runtimeServices.routeOptions.sessionActionCommandRoutes;
+  const agentOwnerAccessChange = dbSqlResolver && commands ? createAgentOwnerAccessChange({
+    ...commands,
+    deliveryRepositoryProvider: async () => new SessionDeliveryRepository(
+      await dbSqlResolver.resolveSql() as unknown as SqlClient,
+    ),
+    moveToPersistentRunNode: async sessionId => { await moveToPersistentRunNode?.(sessionId); },
+  }) : undefined;
+  const directory = dbSqlResolver ? createDirectory(dbSqlResolver, undefined, invites, agentOwnerAccessChange) : undefined;
   const hasOidc = async () => (await directory?.config())?.enabled || (await oidcProviders?.list() ?? []).some(provider => provider.enabled);
 
   const systemConfigProviders = createLiveSystemConfigRouteProviders({
@@ -351,7 +365,17 @@ export function createLiveOrchestratorProviderBundle(
       signJwt,
     },
   });
+  const authAudit = dbSqlResolver ? createAuthAudit(dbSqlResolver, async () => {
+    if (!options.notifyAuditFailure) return;
+    const sql = await dbSqlResolver.resolveSql();
+    const admins = await sql`SELECT email FROM users WHERE is_admin AND NOT disabled`;
+    await Promise.all(admins.map(admin => options.notifyAuditFailure!(String(admin.email))));
+  }) : undefined;
+  const profileUse = dbSqlResolver && authAudit
+    ? createProfileUseAccess(dbSqlResolver, authAudit.recordRefusal)
+    : undefined;
   const dashboardAccessProvider = createLiveDashboardAccessProvider({
+    profileUse,
     hasOidc,
     single: access?.single,
     ...(resolveOwnerAlias ? { resolveOwnerAlias } : {}),
@@ -513,6 +537,7 @@ export function createLiveOrchestratorProviderBundle(
     resolveCallerInfo: authenticatedUserResolvers.resolveCallerInfo,
     boardItems: dbCatalogRepository.boardItemRouteProvider,
     access: sessionResourceAccessProvider,
+    profileUse,
   });
   const sessionStatisticsProvider = createLiveSessionStatisticsProvider({
     repositoryProvider: options.sessionStatisticsRepositoryProvider,
@@ -548,6 +573,22 @@ export function createLiveOrchestratorProviderBundle(
         },
       });
 
+  const requireResumeProfile = profileUse
+    ? async (request: FastifyRequest | ServiceCaller | undefined, sessionId: string, callerSessionId?: string | null, verifiedOwner?: string | null) => {
+        if (verifiedOwner !== undefined && isServiceCaller(request)) {
+          await profileUse.requireResume(sessionId, agentId =>
+            profileUse.require({ user: verifiedOwner ?? "" }, agentId, "mcp"));
+        } else if (callerSessionId && isServiceCaller(request)) {
+          await profileUse.requireResume(sessionId, agentId =>
+            profileUse.require({ sessionId: callerSessionId }, agentId, "mcp"));
+        } else if (request && !isServiceCaller(request)) {
+          await profileUse.requireResume(sessionId, async agentId =>
+            await (await dashboardAccessProvider.resolveAccess(request)).requireProfileUse?.(agentId));
+        } else {
+          await profileUse.requireResume(sessionId);
+        }
+      }
+    : undefined;
   const executeProxyOptions: LiveExecuteProxyRouteProviderOptions = {
     registry,
     router: options.runtimeServices.sessionRouter,
@@ -555,6 +596,10 @@ export function createLiveOrchestratorProviderBundle(
     sessionEventHub: options.runtimeServices.sessionEventHub,
     modelPresetAvailability,
     modelCatalog: options.modelCatalog,
+    requireResumeProfile,
+    requireProfileUse: async (request, agentId) => {
+      if (request) await (await dashboardAccessProvider.resolveAccess(request)).requireProfileUse?.(agentId);
+    },
     ...(dbSqlResolver === undefined ? {} : {
       persistentResume: {
         getSession: async (sessionId: string) => {
@@ -592,6 +637,7 @@ export function createLiveOrchestratorProviderBundle(
 
   const findActorId = async (email: string) => (await dbCatalogRepository.adminUsersRepository.findUserByEmail(email))?.id;
   return {
+    profileUse,
     agentProfileRoutes: {
       findActorId,
       resolveActorId: async (request, agentActor) => {
@@ -615,6 +661,7 @@ export function createLiveOrchestratorProviderBundle(
     adminUsersRoutes: {
       invitations: invites,
       provider: {
+        ...(agentOwnerAccessChange ? { agentOwnerAccessChange } : {}),
         ...(dbSqlResolver ? { auditRetention: createAuditRetention(dbSqlResolver) } : {}),
         ...createLiveAdminUsersRouteProvider({
           async checkEnable(email) {
@@ -650,12 +697,7 @@ export function createLiveOrchestratorProviderBundle(
     ...(agentAttachmentRoutes === undefined ? {} : { agentAttachmentRoutes }),
     ...(workerAttachmentRoutes === undefined ? {} : { workerAttachmentRoutes }),
     authRoutes: {
-      ...(dbSqlResolver ? { audit: createAuthAudit(dbSqlResolver, async () => {
-        if (!options.notifyAuditFailure) return;
-        const sql = await dbSqlResolver.resolveSql();
-        const admins = await sql`SELECT email FROM users WHERE is_admin AND NOT disabled`;
-        await Promise.all(admins.map(admin => options.notifyAuditFailure!(String(admin.email))));
-      }) } : {}),
+      audit: authAudit,
       ...(passwordSettings ? { passwordSettings: {
         ...passwordSettings,
         legacy,
@@ -792,6 +834,7 @@ export function createLiveOrchestratorProviderBundle(
       },
       attachmentInputAdmission?.forRequest,
       moveToPersistentRunNode,
+      requireResumeProfile,
     ),
     cogitoRoutes: {
       ...cogitoProviders.cogitoRoutes,
@@ -803,6 +846,7 @@ export function createLiveOrchestratorProviderBundle(
     },
     nodeAgentProfileRoutes: {
       ...nodeAgentProfileProviders.nodeAgentProfileRoutes,
+      resolveProfileUse: async request => (await dashboardAccessProvider.resolveAccess(request)).resolveProfileUse?.(),
       portraits: dbCatalogRepository.agentPortraitRepository,
       modelPresetProvider: modelPresetAvailability,
       usageSample: options.usageSummaryRoutes.service,

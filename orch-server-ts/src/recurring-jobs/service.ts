@@ -53,6 +53,13 @@ export type RecurringJobServiceOptions = {
   readonly validateTarget?: ValidateRecurringJobTarget;
 };
 
+function manualRunResult(run: RecurringJobRun): RecurringJobRun {
+  if (run.reasonCode === "PROFILE_USE_DENIED" && run.reasonMessage) {
+    throw new RecurringJobError(run.reasonCode, run.reasonMessage, 403);
+  }
+  return run;
+}
+
 export class RecurringJobService {
   private readonly now: () => Date;
   private readonly newId: () => string;
@@ -200,7 +207,7 @@ export class RecurringJobService {
     const job = await this.requireJob(actor, jobId);
     const key = requiredText(idempotencyKey, "idempotency key");
     const repeated = await this.options.repository.findRunByManualIdempotency(jobId, key);
-    if (repeated) return repeated;
+    if (repeated) return manualRunResult(repeated);
     const active = await this.options.repository.findActiveRun(jobId);
     const now = this.now();
     const run = makeRecurringRun(job, {
@@ -216,8 +223,8 @@ export class RecurringJobService {
       } : {}),
     }, this.newId);
     const created = await this.options.repository.createManualRun(run);
-    if (!created.created || created.run.state !== "queued") return created.run;
-    return await this.dispatchRun(job, created.run);
+    if (!created.created || created.run.state !== "queued") return manualRunResult(created.run);
+    return manualRunResult(await this.dispatchRun(job, created.run));
   }
 
   /** Called by the central scheduler for one due job. */
@@ -329,7 +336,8 @@ export class RecurringJobService {
         });
       }
       return await saveRecurringRun(this.options.repository, run, "error", now, {
-        code: "TARGET_INVALID_AT_DISPATCH",
+        code: error instanceof RecurringJobError && error.code === "PROFILE_USE_DENIED"
+          ? error.code : "TARGET_INVALID_AT_DISPATCH",
         message: error instanceof Error ? error.message : "Recurring run target is no longer valid.",
       });
     }

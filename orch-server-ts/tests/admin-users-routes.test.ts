@@ -124,9 +124,13 @@ describe("admin users route harness", () => {
   it("registers Python auth contract rows for route inventory order 49-52", () => {
     expect(adminUsersRouteAuthRequirements).toEqual({
       "GET /api/admin/access/explain": true,
+      "GET /api/admin/access/subjects": true,
       "GET /api/admin/access/reach": true,
       "GET /api/admin/agent-owners": true,
       "POST /api/admin/agent-owners/hand-over": true,
+      "GET /api/admin/agent-categories": true,
+      "POST /api/admin/agent-categories": true,
+      "POST /api/admin/agent-profile-category": true,
       "PUT /api/admin/settings/audit-retention": true,
       "GET /api/admin/settings/session-review-policy": true,
       "PUT /api/admin/settings/session-review-policy": true,

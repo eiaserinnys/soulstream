@@ -1,3 +1,4 @@
+import { ProfileUseDenied } from "../session/profile_use_access.js";
 import {
   PendingNodeCommandRejectedError,
   type NodeCommandResponse,
@@ -62,7 +63,7 @@ export async function releaseDeliveryAttemptAfterSendFailure(input: {
   ) {
     return "unchanged";
   }
-  if (isPermanentNodeRejection(input.error)) {
+  if (input.error instanceof ProfileUseDenied || isPermanentNodeRejection(input.error)) {
     await input.repository.markUncertain(
       input.deliveryId,
       input.attemptToken,

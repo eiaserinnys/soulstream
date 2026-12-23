@@ -25,7 +25,7 @@ export const conversationRouteAuthRequirements = {
   "GET /api/conversations/v1/threads/:id/messages/:request_id": true,
   "GET /api/conversations/v1/threads/:id/items/:item_id/attachments/:attachment_id": true,
 } as const;
-export type ConversationRouteOptions = { messages?: ConversationMessageService; service: ConversationService; resolveAccount(request: FastifyRequest): Promise<string | null>; liveEvents?: SessionHistoryLiveEventSource; closeAfterHistorySync?: boolean };
+export type ConversationRouteOptions = { messages?: ConversationMessageService; service: ConversationService; resolveAccount(request: FastifyRequest): Promise<string | null>; resolveProfileUse?(request: FastifyRequest): Promise<((id: string) => boolean) | undefined>; liveEvents?: SessionHistoryLiveEventSource; closeAfterHistorySync?: boolean };
 export function registerConversationRoutes(app: FastifyInstance, options: ConversationRouteOptions): void {
   const history = new ConversationHistory(options.service.historySql, app.log);
   const wrap = (handler: (request: FastifyRequest, account: string, reply: FastifyReply) => Promise<unknown> | unknown) =>
@@ -41,7 +41,11 @@ export function registerConversationRoutes(app: FastifyInstance, options: Conver
       }
     };
   app.get("/api/conversations/v1/models", wrap(r => options.service.models(optionalQuery(r, "profile"))));
-  app.get("/api/conversations/v1/profiles", wrap(() => options.service.profiles()));
+  app.get("/api/conversations/v1/profiles", wrap(async request => {
+    const allows = await options.resolveProfileUse?.(request);
+    const catalog = await options.service.profiles();
+    return allows ? { profiles: catalog.profiles.filter(profile => allows(profile.id)) } : catalog;
+  }));
   app.get("/api/conversations/v1/threads", wrap((r, a) => options.service.list(r, a, query(r, "namespace"), optionalQuery(r, "cursor"))));
   app.get("/api/conversations/v1/threads/adoptable", wrap((r, a) => options.service.adoptable(r, a)));
   app.get("/api/conversations/v1/threads/by-key", wrap((r, a) => options.service.byKey(r, a, query(r, "namespace"), query(r, "key"))));

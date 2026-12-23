@@ -116,10 +116,12 @@ export type InterruptCommandOutcome =
 export async function executeInterruptCommand(
   options: SessionActionCommandDispatchOptions,
   agentSessionId: string,
+  reason?: string,
 ): Promise<InterruptCommandOutcome> {
   const payload: InterruptNodeCommandPayload = {
     type: "interrupt_session",
     agentSessionId,
+    ...(reason ? { reason } : {}),
   };
   try {
     const response = await dispatchActionCommand(options, payload);

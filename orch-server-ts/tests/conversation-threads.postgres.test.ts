@@ -363,6 +363,21 @@ describe("conversation thread API", () => {
       { id: "agent-q", label: "라온빈", available: true },
     ]);
   });
+  it("offers only profiles the authenticated account may use", async () => {
+    const restricted = Fastify();
+    registerConversationRoutes(restricted, {
+      service, resolveAccount: async () => "account-a",
+      resolveProfileUse: async () => id => id === "agent-q",
+    });
+    try {
+      const response = await restricted.inject({ url: "/api/conversations/v1/profiles" });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().profiles).toEqual([{ id: "agent-q", label: "라온빈", available: true }]);
+    } finally {
+      await restricted.close();
+    }
+  });
+
   it("creates a selected secondary-node model with its selected profile", async () => {
     const payload = { ...request, selected_model: "n1:node-b:remote", model_order: ["n1:node-b:remote"], profile: "agent-q" };
     const response = await ensureOk("remote-model", payload);

@@ -105,3 +105,25 @@ it("limits Admin notices while logging each buffered audit failure", async () =>
     log.mockRestore();
   }
 });
+
+it("audits agent role assignments and category changes through the Admin routes", async () => {
+  const { agentRolesTestApp } = await import("./helpers/agent_roles_test_app.js");
+  const { app, sql, adminId, principalId, close } = await agentRolesTestApp();
+  try {
+    const role = await app.inject({ method: "POST", url: "/api/admin/roles", payload: { name: "Agent role", entries: [] } });
+    expect(role.statusCode, role.body).toBe(200);
+    const assignment = await app.inject({ method: "PUT", url: "/api/admin/role-assignments",
+      payload: { principalKind: "agent_profile", principalId, roleIds: [role.json().id] } });
+    expect(assignment.statusCode, assignment.body).toBe(200);
+    const category = await app.inject({ method: "POST", url: "/api/admin/agent-categories",
+      payload: { action: "save", name: "Private", parentId: null } });
+    expect(category.statusCode, category.body).toBe(200);
+    expect(await sql`SELECT action,user_id,item_kind,item_id FROM audit_entries
+      WHERE action IN ('agent_category.create','role.assign') ORDER BY action`).toEqual([
+      { action: "agent_category.create", user_id: adminId, item_kind: "agent_category", item_id: category.json().id },
+      { action: "role.assign", user_id: adminId, item_kind: "agent_profile", item_id: principalId },
+    ]);
+  } finally {
+    await close();
+  }
+});

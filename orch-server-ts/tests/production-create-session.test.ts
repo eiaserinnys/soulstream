@@ -90,6 +90,46 @@ describe("production create-session route", () => {
     }
   });
 
+  it.each([
+    ["system", undefined, "dispatched"],
+    ["system", "node-session-id", "denied"],
+    ["invalid-service-token", undefined, "denied"],
+    ["production-service-token", undefined, "shared-bearer"],
+  ] as const)("checks execute-proxy credentials with legacy access off (%s, %s)", async (token, sessionId, expected) => {
+    const harness = await createProductionHarness("off");
+    try {
+      const node = await connectNode(harness, {
+        nodeId: "node-a", agents: [{ id: "agent-q_codex", backend: "claude" }], supportedBackends: ["claude"],
+      });
+      const command = waitForMessageType(node.ws, "create_session");
+      const response = harness.application.app.inject({
+        method: "POST", url: "/api/execute",
+        headers: { authorization: "Bearer " + token, ...(sessionId && { "x-soulstream-agent-session-id": sessionId }) },
+        payload: { prompt: "hello", profile: "agent-q_codex", folderId: "folder-a" },
+      });
+      const result = await Promise.race([
+        response.then(reply => ({ reply })),
+        command.then(message => ({ message })),
+      ]);
+      if ("message" in result) {
+        node.ws.send(JSON.stringify({ type: "error", requestId: result.message.requestId,
+          code: "TEST_WORKER_STOP", message: "Stopped at the worker boundary" }));
+        expect((await response).statusCode).toBe(503);
+        expect(result.message.profile).toBe("agent-q_codex");
+        expect(expected).toBe("dispatched");
+      } else {
+        expect(expected).not.toBe("dispatched");
+        expect([401, 403]).toContain(result.reply.statusCode);
+        if (expected === "shared-bearer") {
+          expect(result.reply.statusCode).toBe(403);
+          expect(result.reply.json()).toMatchObject({ detail: { error: { code: "PROFILE_USE_DENIED" } } });
+        }
+      }
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+
   it("generates one immutable agentSessionId before dispatching create_session", async () => {
     const harness = await createProductionHarness();
     try {
@@ -367,9 +407,10 @@ describe("production create-session route", () => {
 
 async function createProductionHarness(mode: "on" | "off" = "off") {
   const sql = Object.assign(
-    vi.fn(async (strings: TemplateStringsArray) => {
+    vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
       const query = strings.join(" ");
       if (query.includes("AS people")) return [{ people: 1 }];
+      if (query.includes("FROM users") && query.includes("id::text") && values[0] === "") return [];
       if (query.includes("FROM users")) return [dashboardAdmin];
       if (query.includes("FROM system_settings") && query.includes("model_catalog")) {
         return [{ value: catalog.snapshot(), version: 1 }];

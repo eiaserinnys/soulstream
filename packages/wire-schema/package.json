@@ -19,6 +19,7 @@
     "./claude-oauth": "./src/claude_oauth.ts",
     "./claude-account-usage": "./src/claude_account_usage.ts",
     "./session-delivery": "./src/session_delivery.ts",
+    "./session-stop": "./src/session_stop.ts",
     "./persistent-jev-candidates": "./src/persistent_jev_candidates.ts",
     "./card-attachments": "./src/card_attachments.ts",
     "./attachments": "./src/attachments.ts",

@@ -143,6 +143,7 @@ export class RecurringJobError extends Error {
     readonly code:
       | "NOT_FOUND"
       | "FORBIDDEN"
+      | "PROFILE_USE_DENIED"
       | "VALIDATION"
       | "VERSION_CONFLICT"
       | "ARCHIVED"

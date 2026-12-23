@@ -75,8 +75,10 @@ describe("worker composition boundary", () => {
       EVENT_OUTBOX_DIR: "/tmp/soulstream-event-outbox-test",
       CLAUDE_SESSION_RUNTIME_V2_ENABLED: "false",
     });
-    const getSession = vi.fn(async () => {
-      throw new Error("gate-off completion delivery must not touch SessionDB");
+    const getSession = vi.fn(async (sessionId: string) => {
+      if (sessionId === "child-session") throw new Error("child session lookup failed");
+      expect(sessionId).toBe("caller-session");
+      return { agent_id: "caller-agent", status: "running" };
     });
     const sessionDeliveries = vi.fn(() => {
       throw new Error("gate-off completion delivery must not create its repository");
@@ -145,6 +147,7 @@ describe("worker composition boundary", () => {
 
       expect(env.CLAUDE_SESSION_RUNTIME_V2_ENABLED).toBe(false);
       expect(getSession).toHaveBeenCalledWith("child-session");
+      expect(getSession).toHaveBeenCalledWith("caller-session");
       expect(sessionDeliveries).not.toHaveBeenCalled();
       expect(getDeliveryConsumptionRecorder).not.toHaveBeenCalled();
       expect(addIntervention).toHaveBeenCalledTimes(1);

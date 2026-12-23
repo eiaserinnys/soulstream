@@ -600,8 +600,8 @@ export class TaskManager {
    * 사용자 중단 상태와 terminal persistence를 확정한다. interrupt 결과에 따라
    * interrupted 또는 stop_failed로 기록되며, TaskExecutorFinalizer가 terminal event를 반영한다.
    */
-  async cancelTask(sessionId: string): Promise<boolean> {
-    return await this.lifecycleRoute.cancelTask(sessionId);
+  async cancelTask(sessionId: string, reason?: string): Promise<boolean> {
+    return await this.lifecycleRoute.cancelTask(sessionId, reason);
   }
 
   /**

@@ -69,6 +69,7 @@ export function buildLiveRuntimeProviderBundle(
   loadSessionSnapshot: (request: FastifyRequest) => Promise<SessionStreamSnapshot>,
   admitAttachmentInput?: LiveAttachmentInputAdmission["forRequest"],
   moveToPersistentRunNode?: (sessionId: string) => Promise<void>,
+  requireResumeProfile?: NonNullable<OrchestratorRuntimeServices["routeOptions"]["sessionActionCommandRoutes"]>["requireResumeProfile"],
 ): LiveRuntimeProviderBundle {
   const sessionHistoryRoutes = requireRuntimeRouteOption(
     services.routeOptions.sessionHistoryRoutes,
@@ -97,6 +98,7 @@ export function buildLiveRuntimeProviderBundle(
         ),
       ...(admitAttachmentInput === undefined ? {} : { admitAttachmentInput }),
       ...(moveToPersistentRunNode === undefined ? {} : { moveToPersistentRunNode }),
+      ...(requireResumeProfile === undefined ? {} : { requireResumeProfile }),
     },
     sessionBackgroundScheduleRoutes: requireRuntimeRouteOption(
       services.routeOptions.sessionBackgroundScheduleRoutes,

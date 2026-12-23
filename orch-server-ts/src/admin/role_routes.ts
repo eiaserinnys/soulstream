@@ -1,3 +1,4 @@
+import { AgentOwnerCapConflict, checkAgentRoleCap, readAgentRoleGrants } from "./agent_role_policy.js";
 import { readContradictions, type NamedConflict } from "./contradictions.js";
 import { recordChange } from "../audit/audit_writer.js";
 import type { FastifyInstance } from "fastify";
@@ -13,6 +14,8 @@ export class ContradictionsFound extends Error {
   }
 }
 
+class CategoryNotEmpty extends Error {}
+
 const uuid = z.string().uuid();
 export const userRoleEdit = z.object({
   roleIds: z.array(uuid).optional(),
@@ -22,9 +25,23 @@ const named = z.object({
   id: uuid.optional(),
   name: z.string().trim().min(1).max(120),
 });
+const agentProfileRoot = z.object({ kind: z.literal("agent_profile_root") });
+const agentResource = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("agent_category"), categoryId: uuid }),
+  z.object({ kind: z.literal("agent_profile"), agentProfileId: z.string().min(1) }),
+]);
+const agentEntry = z.union([
+  z.union([agentProfileRoot, agentResource]).and(z.object({
+    effect: z.literal("allow").default("allow"), level: z.enum(levels),
+  })),
+  agentResource.and(z.object({ effect: z.literal("deny"), level: z.never().optional() })),
+]);
 const role = named.extend({
+  agentPrincipalIds: z.array(uuid).optional(),
+  replaceAgentEntries: z.boolean().optional(),
   entries: z.array(
     z.union([
+      agentEntry,
       z.object({
         folderId: z.string().min(1).nullable(),
         effect: z.literal("allow").default("allow"),
@@ -39,15 +56,27 @@ const role = named.extend({
   ),
 });
 const group = named.extend({ memberIds: z.array(uuid), roleIds: z.array(uuid).optional() });
-const assignment = z.object({
-  principalKind: z.enum(["user", "group"]),
-  principalId: uuid,
-  roleIds: z.array(uuid),
-});
+const assignment = z.union([
+  z.object({
+    principalKind: z.enum(["user", "group", "agent_profile"]),
+    principalId: uuid,
+    roleIds: z.array(uuid),
+    removeBuiltInAdmin: z.never().optional(),
+  }),
+  z.object({
+    principalKind: z.literal("agent_profile"),
+    principalId: uuid,
+    removeBuiltInAdmin: z.literal(true),
+    roleIds: z.never().optional(),
+  }),
+]);
 export const roleRequirements = {
   "GET /api/admin/contradictions": true,
   "GET /api/admin/contradictions/audit/:id": true,
   "GET /api/admin/roles": true,
+  "GET /api/admin/agent-categories": true,
+  "POST /api/admin/agent-categories": true,
+  "POST /api/admin/agent-profile-category": true,
   "POST /api/admin/roles": true,
   "GET /api/admin/groups": true,
   "POST /api/admin/groups": true,
@@ -58,9 +87,14 @@ export const roleRequirements = {
 export async function roleCatalog(sql: LivePostgresSql) {
   const roles =
     await sql`SELECT r.id,r.name,r.system_key AS "systemKey",coalesce(
-    (SELECT jsonb_agg(jsonb_build_object('folderId',resource_id,'effect',effect)
-      || jsonb_strip_nulls(jsonb_build_object('level',level)) ORDER BY resource_id NULLS FIRST)
-      FROM role_entries e WHERE e.role_id=r.id AND e.resource_kind IN ('folder', 'folder_root')),'[]') AS entries
+    (SELECT jsonb_agg((CASE resource_kind
+      WHEN 'agent_profile_root' THEN jsonb_build_object('kind',resource_kind)
+      WHEN 'agent_category' THEN jsonb_build_object('kind',resource_kind,'categoryId',category_id)
+      WHEN 'agent_profile' THEN jsonb_build_object('kind',resource_kind,'agentProfileId',agent_profile_id)
+      ELSE jsonb_build_object('folderId',resource_id) END) || jsonb_build_object('effect',effect)
+      || jsonb_strip_nulls(jsonb_build_object('level',level)) ORDER BY CASE WHEN resource_kind IN ('folder_root','agent_profile_root') THEN 0 ELSE 1 END,
+      resource_kind, resource_id, category_id, agent_profile_id)
+      FROM role_entries e WHERE e.role_id=r.id),'[]') AS entries
     FROM roles r WHERE system_key IS DISTINCT FROM 'admin' ORDER BY r.name`;
   const groups =
     await sql`SELECT g.id,g.name,ARRAY(SELECT user_id FROM group_members WHERE group_id=g.id AND source='manual') AS "memberIds"
@@ -68,11 +102,16 @@ export async function roleCatalog(sql: LivePostgresSql) {
   const assignments =
     await sql`SELECT principal_kind AS "principalKind", principal_id AS "principalId",role_id AS "roleId"
     FROM role_assignments JOIN roles ON roles.id=role_id WHERE system_key IS DISTINCT FROM 'admin'
-      AND principal_kind IN ('user', 'group')`;
-  return { roles, groups, assignments };
+      AND principal_kind IN ('user', 'group', 'agent_profile')`;
+  const agents = await sql`SELECT p.agent_id AS "agentId", p.principal_id AS id, p.name, p.category_id AS "categoryId",
+    EXISTS (SELECT 1 FROM role_assignments a JOIN roles r ON r.id=a.role_id
+      WHERE a.principal_kind='agent_profile' AND a.principal_id=p.principal_id AND r.system_key='admin') AS "builtInAdmin"
+    FROM agent_profiles p ORDER BY p.name`;
+  const categories = await sql`SELECT id,name,parent_id AS "parentId" FROM categories WHERE kind='agent_profile' ORDER BY name`;
+  return { roles, groups, assignments, agents, categories };
 }
 
-export async function replaceAssignments(tx: LivePostgresSql, principalKind: "group" | "user", principalId: string, roleIds: string[]) {
+export async function replaceAssignments(tx: LivePostgresSql, principalKind: "group" | "user" | "agent_profile", principalId: string, roleIds: string[]) {
   await tx`DELETE FROM role_assignments a USING roles r WHERE r.id=a.role_id AND r.system_key IS DISTINCT FROM 'admin'
     AND a.principal_id=${principalId} AND a.principal_kind=${principalKind}`;
   for (const id of new Set(roleIds)) {
@@ -106,7 +145,7 @@ export async function saveWithContradictionCheck<T>(
 
 export function registerRoleRoutes(
   app: FastifyInstance,
-  provider: AdminUsersRouteProvider,
+  provider: Pick<AdminUsersRouteProvider, "agentActor" | "currentEmail" | "isAdminEmail" | "roleSql" | "broadcastAccessChange" | "agentOwnerAccessChange">,
 ) {
   for (const [path, key] of [
     ["roles", "roles"],
@@ -119,6 +158,13 @@ export function registerRoleRoutes(
       return { [key]: (await roleCatalog(await provider.roleSql()))[key] };
     });
   }
+  app.get("/api/admin/agent-categories", async (request, reply) => {
+    if (!(await requireAdmin(request, reply, provider))) return reply;
+    const sql = await provider.roleSql?.();
+    if (!sql) return reply.code(503).send();
+    const { categories, agents } = await roleCatalog(sql);
+    return { categories, agents };
+  });
   app.get("/api/admin/contradictions", async (request, reply) => {
     if (await requireAdmin(request, reply, provider) === undefined) return reply;
     const sql = await provider.roleSql?.();
@@ -170,17 +216,23 @@ export function registerRoleRoutes(
         const sql = await provider.roleSql?.();
         if (!sql?.begin) return reply.code(503).send();
         try {
-          const result = await sql.begin(async (tx) => {
+          const { result, change } = await sql.begin(async (tx) => {
             const [actor] = await tx`SELECT id FROM users WHERE email = ${email}`;
             if (!actor) throw new Error("Audit actor is unavailable");
-            return saveWithContradictionCheck(tx, String(actor.id), confirmation.data.confirmContradictions,
+            const before = await provider.agentOwnerAccessChange?.snapshot(tx);
+            const result = await saveWithContradictionCheck(tx, String(actor.id), confirmation.data.confirmContradictions,
               () => save(tx, parsed.data, String(actor.id)));
+            const change = before && await provider.agentOwnerAccessChange?.compare(tx, before);
+            return { result, change };
           });
+          if (change) await provider.agentOwnerAccessChange?.apply(sql, change);
           await provider.broadcastAccessChange();
           return result;
         } catch (error) {
           if (error instanceof ContradictionsFound)
             return reply.code(409).send({ detail: error.message, contradictions: error.contradictions });
+          if (error instanceof AgentOwnerCapConflict || error instanceof CategoryNotEmpty)
+            return reply.code(409).send({ detail: error.message });
           if (error instanceof RangeError)
             return reply.code(400).send({ detail: error.message });
           if (
@@ -201,12 +253,83 @@ export function registerRoleRoutes(
       ? await tx`UPDATE roles SET name=${b.name} WHERE id=${b.id} AND system_key IS DISTINCT FROM 'admin' RETURNING id`
       : await tx`INSERT INTO roles(name) VALUES(${b.name}) RETURNING id`;
     if (!row) throw new RangeError("Role unavailable");
-    await tx`DELETE FROM role_entries WHERE role_id=${row.id} AND resource_kind IN ('folder', 'folder_root')`;
-    for (const e of b.entries)
-      await tx`INSERT INTO role_entries(role_id,resource_kind,resource_id,effect,level)
-      VALUES(${row.id},${e.folderId === null ? "folder_root" : "folder"},${e.folderId},${e.effect},${e.level ?? null})`;
+    const roleId = String(row.id);
+    const existing = new Set((await tx<{ principal_id: string }[]>`
+      SELECT principal_id FROM role_assignments WHERE role_id=${roleId} AND principal_kind='agent_profile'`
+    ).map(agent => agent.principal_id));
+    const selected = b.agentPrincipalIds ? new Set(b.agentPrincipalIds) : existing;
+    const previousGrants = [...selected].some(id => existing.has(id))
+      ? await readAgentRoleGrants(tx, [roleId]) : undefined;
+    const replaceAgentEntries = b.replaceAgentEntries || b.entries.some(e => "kind" in e);
+    await tx`DELETE FROM role_entries WHERE role_id=${row.id}
+      AND (resource_kind IN ('folder','folder_root') OR ${replaceAgentEntries === true})`;
+    for (const e of b.entries) {
+      const kind = "kind" in e ? e.kind : e.folderId === null ? "folder_root" : "folder";
+      await tx`INSERT INTO role_entries(role_id,resource_kind,resource_id,category_id,agent_profile_id,effect,level)
+        VALUES(${row.id},${kind},${"folderId" in e ? e.folderId : null},
+          ${"categoryId" in e ? e.categoryId : null},${"agentProfileId" in e ? e.agentProfileId : null},
+          ${e.effect},${e.level ?? null})`;
+    }
+    if (b.agentPrincipalIds) {
+      for (const id of new Set([...selected, ...existing])) {
+        if (existing.has(id) === selected.has(id)) continue;
+        if (selected.has(id)) {
+          await tx`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+            VALUES(${row.id},'agent_profile',${id})`;
+        } else {
+          await tx`DELETE FROM role_assignments WHERE role_id=${row.id}
+            AND principal_kind='agent_profile' AND principal_id=${id}`;
+        }
+        await recordChange(tx, { action: "role.assign", channel: "web", userId, itemKind: "agent_profile", itemId: id });
+      }
+    }
+    for (const id of selected) {
+      await checkAgentRoleCap(tx, id, [roleId], existing.has(id) ? previousGrants : undefined);
+    }
     await recordChange(tx, { action: b.id ? "role.edit" : "role.create", channel: "web", userId, itemKind: "role", itemId: String(row.id) });
-    return row;
+    const catalog = await roleCatalog(tx);
+    return catalog.roles.find(saved => saved.id === row.id)!;
+  });
+  write("agent-categories", z.discriminatedUnion("action", [
+    named.extend({ action: z.literal("save"), parentId: uuid.nullable() }),
+    z.object({ action: z.literal("delete"), id: uuid }),
+  ]), async (tx, body, userId) => {
+    let id = body.id;
+    if (body.action === "delete") {
+      const [used] = await tx`SELECT EXISTS (SELECT 1 FROM categories WHERE parent_id=${id})
+        OR EXISTS (SELECT 1 FROM agent_profiles WHERE category_id=${id}) AS occupied`;
+      if (used?.occupied) throw new CategoryNotEmpty("Category still contains profiles or categories");
+      const [row] = await tx`DELETE FROM categories WHERE id=${id} AND kind='agent_profile' RETURNING id`;
+      if (!row) throw new RangeError("Unknown category");
+    } else {
+      if (id && body.parentId) {
+        const [cycle] = await tx`WITH RECURSIVE ancestors AS (
+          SELECT id,parent_id FROM categories WHERE id=${body.parentId}
+          UNION SELECT c.id,c.parent_id FROM categories c JOIN ancestors a ON c.id=a.parent_id
+        ) SELECT id FROM ancestors WHERE id=${id}`;
+        if (cycle) throw new RangeError("A category cannot contain itself");
+      }
+      const [row] = id
+        ? await tx`UPDATE categories SET name=${body.name},parent_id=${body.parentId}
+          WHERE id=${id} AND kind='agent_profile' RETURNING id`
+        : await tx`INSERT INTO categories(kind,name,parent_id)
+          VALUES('agent_profile',${body.name},${body.parentId}) RETURNING id`;
+      if (!row) throw new RangeError("Unknown category");
+      id = String(row.id);
+    }
+    const action = body.action === "delete" ? "delete" : body.id ? "edit" : "create";
+    await recordChange(tx, { action: "agent_category." + action, channel: "web", userId, itemKind: "agent_category", itemId: id });
+    return { id };
+  });
+  write("agent-profile-category", z.object({
+    agentId: z.string().min(1), categoryId: uuid.nullable(),
+  }), async (tx, body, userId) => {
+    const [row] = await tx`UPDATE agent_profiles SET category_id=${body.categoryId}
+      WHERE agent_id=${body.agentId} RETURNING agent_id`;
+    if (!row) throw new RangeError("Unknown agent profile");
+    await recordChange(tx, { action: "agent_profile.category.change", channel: "web", userId,
+      itemKind: "agent_profile", itemId: body.agentId });
+    return { success: true };
   });
   write("groups", group, async (tx, b, userId) => {
     const [row] = b.id
@@ -227,8 +350,27 @@ export function registerRoleRoutes(
     const [principal] =
       b.principalKind === "user"
         ? await tx`SELECT id FROM users WHERE id=${b.principalId} FOR UPDATE`
+        : b.principalKind === "agent_profile"
+        ? await tx`SELECT principal_id FROM agent_profiles WHERE principal_id=${b.principalId} FOR UPDATE`
         : await tx`SELECT id FROM groups WHERE id=${b.principalId} FOR UPDATE`;
-    if (!principal) throw new RangeError("Unknown user or group");
+    if (!principal) throw new RangeError("Unknown role member");
+    if (b.removeBuiltInAdmin) {
+      const removed = await tx`DELETE FROM role_assignments a USING roles r
+        WHERE a.role_id=r.id AND r.system_key='admin' AND a.principal_kind='agent_profile'
+          AND a.principal_id=${b.principalId} RETURNING a.role_id`;
+      if (removed.length) {
+        await recordChange(tx, { action: "role.assign", channel: "web", userId,
+          itemKind: b.principalKind, itemId: b.principalId, reason: "Removed built-in Admin role" });
+      }
+      return { success: true };
+    }
+    if (b.principalKind === "agent_profile") {
+      const assigned = await tx<{ role_id: string }[]>`
+        SELECT role_id FROM role_assignments
+        WHERE principal_kind='agent_profile' AND principal_id=${b.principalId}`;
+      const previous = await readAgentRoleGrants(tx, assigned.map(row => row.role_id));
+      await checkAgentRoleCap(tx, b.principalId, b.roleIds, previous);
+    }
     await replaceAssignments(tx, b.principalKind, b.principalId, b.roleIds);
     await recordChange(tx, { action: "role.assign", channel: "web", userId, itemKind: b.principalKind, itemId: b.principalId });
     return { success: true };

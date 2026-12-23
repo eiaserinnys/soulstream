@@ -39,6 +39,7 @@ describe("run_tool_sequence dispatch steps", () => {
     { label: "inherits the sequence card", stepArgs: {}, expectedCard: "card-A" },
     { label: "preserves the step card", stepArgs: { card_id: "card-B" }, expectedCard: "card-B" },
   ])("$label when creating an agent session", async ({ stepArgs, expectedCard }) => {
+    const calls = stubHost(() => Response.json({}));
     const invoke = vi.spyOn(sequenceInvoke, "callRegisteredTool");
     const createTask = vi.fn(async (params: any) => ({ agentSessionId: params.agentSessionId, status: "running" }));
     const runtime = makeRuntime({
@@ -57,6 +58,7 @@ describe("run_tool_sequence dispatch steps", () => {
     expect(dispatched).toMatchObject({ card_id: expectedCard });
     expect(dispatched).not.toHaveProperty("expected_version");
     expect(createTask).toHaveBeenCalledWith(expect.objectContaining({ cardId: expectedCard }));
+    expect(calls).toEqual([{ tool: "/api/agent-profiles/agent-test/use", args: {} }]);
   });
 
   it("feeds the seal hash and the worktree into the new agent session", async () => {
@@ -86,7 +88,7 @@ describe("run_tool_sequence dispatch steps", () => {
       prompt: `해시 ${"a".repeat(64)} 워크트리 /tmp/wt-unit-x`,
     }));
     expect(result.structuredContent.steps[0].output).toMatchObject({ sha256: "a".repeat(64), exit_code: 0 });
-    expect(calls).toEqual([]);
+    expect(calls).toEqual([{ tool: "/api/agent-profiles/agent-q/use", args: {} }]);
   });
 
   it.each([
@@ -97,7 +99,10 @@ describe("run_tool_sequence dispatch steps", () => {
       ? cardAt(5)
       : Response.json(body, { status }));
     const runtime = makeRuntime({
-      db: { getSessionOwnerNode: vi.fn(async () => ({ node_id: "node-b" })) },
+      db: {
+        getSession: vi.fn(async () => ({ agent_id: "agent-q", status: "running" })),
+        getSessionOwnerNode: vi.fn(async () => ({ node_id: "node-b" })),
+      },
     });
     const result = await runSequence(runtime, {
       card_id: "card-1",
