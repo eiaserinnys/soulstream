@@ -14,6 +14,7 @@ type Explanation = {
   disabled?: boolean;
   decidingEntry: Entry | null;
   entryFolders?: Folder[];
+  entryRoles?: Folder[];
   decidingTerm?: string;
   unavailable?: string;
   terms?: { kind: string; email?: string; level: string; decidingEntry: Entry | null }[];
@@ -133,11 +134,15 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
         {answer.disabled && <p>{label("disabled")}</p>}
         {answer.unavailable && answer.decidingTerm === "owner"
           ? <p>{adminLabel(answer.unavailable === "disabled" ? "ownerDisabled" : "ownerMissing")}</p>
-          : answer.decidingTerm && <p><strong>{adminLabel("limitsAccess")}</strong>{" "}{adminLabel(answer.decidingTerm)}</p>}
+          : answer.decidingTerm && answer.level !== "manage" &&
+            <p><strong>{adminLabel("limitsAccess")}</strong>{" "}{adminLabel(answer.decidingTerm)}</p>}
         {answer.terms && <ul className="space-y-2">
           {answer.terms.map((term, index) => <li key={index}>
             {adminLabel(term.kind)}{term.email ? " · " + term.email : ""} · {label(term.level)}
-            {term.decidingEntry && <> · {entryText(term.decidingEntry)}</>}
+            {term.decidingEntry && <> · {[
+              answer.entryRoles?.find(role => role.id === term.decidingEntry?.role_id)?.name,
+              entryText(term.decidingEntry),
+            ].filter(Boolean).join(" · ")}</>}
           </li>)}
         </ul>}
         {answer.invokerChain && <p>{adminLabel("invokerChain")}{" "}

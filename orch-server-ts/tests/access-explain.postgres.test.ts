@@ -122,7 +122,7 @@ it("explains owner and starter limits using the enforced decisions", async () =>
   const agent = await app.inject({url: explain, query: {...profileQuery, folderId: folders[2]}});
   expect(agent.json()).toMatchObject({level: "view", decidingTerm: "owner", terms: [
     {kind: "owner", level: "view"}, {kind: "profile", level: "manage", decidingEntry: {role_id: manage!.id}},
-  ]});
+  ], entryRoles: expect.arrayContaining([{id: manage!.id, name: "Profile manage"}])});
   const byFolder = await app.inject({url: reach, query: {folderId: folders[2]}});
   expect(byFolder.json().agentProfiles).toContainEqual({id: "limited-agent", name: "Limited agent", level: "view"});
   const subjects = await app.inject({url: "/api/admin/access/subjects"});
@@ -144,6 +144,12 @@ it("explains owner and starter limits using the enforced decisions", async () =>
   await sql`UPDATE users SET disabled=true WHERE id=${owner!.id}`;
   const disabled = await app.inject({url: explain, query: {...sessionQuery, folderId: folders[2]}});
   expect(disabled.json()).toMatchObject({level: "none", decidingTerm: "owner", unavailable: "disabled"});
+  const reads = await sql`SELECT reason, item_id FROM audit_entries
+    WHERE entry_type='read' AND action='access.explain' AND user_id=${admin} AND reason IS NOT NULL`;
+  expect(reads).toEqual(expect.arrayContaining([
+    {reason: "Explained agent profile limited-agent", item_id: folders[2]},
+    {reason: "Explained session limited-session", item_id: folders[2]},
+  ]));
 });
 
 it("evaluates access to a profile item through the profile-use policy", async () => {
@@ -160,4 +166,6 @@ it("evaluates access to a profile item through the profile-use policy", async ()
     VALUES (${role!.id},'agent_profile','profile-item','use')`;
   const granted = await app.inject({url: explain, query});
   expect(granted.json()).toEqual({profileItemId: "profile-item", allowed: true});
+  const unknown = await app.inject({url: explain, query: {sessionId: "unknown", profileItemId: "profile-item"}});
+  expect(unknown.statusCode).toBe(404);
 });

@@ -24,6 +24,21 @@ const reachQuery = subjectQuery.pick({ userId: true, folderId: true })
 
 type Person = { id: string; isAdmin: boolean; disabled: boolean };
 type Folder = { id: string; name: string };
+type AgentFolderExplanation = ReturnType<NonNullable<Awaited<ReturnType<typeof resolveAgentProfilePermission>>>["explain"]>;
+
+async function describeAgentEntries(
+  sql: Parameters<typeof resolveAgentProfilePermission>[0],
+  result: AgentFolderExplanation,
+) {
+  const entries = result.terms.flatMap(term => term.decidingEntry ? [term.decidingEntry] : []);
+  const roleIds = entries.map(entry => entry.role_id);
+  const folderIds = entries.flatMap(entry => entry.resource_id === null ? [] : [entry.resource_id]);
+  const entryRoles = roleIds.length ? await sql<Folder[]>`
+    SELECT id, name FROM roles WHERE id = ANY(${roleIds}::uuid[])` : [];
+  const entryFolders = folderIds.length ? await sql<Folder[]>`
+    SELECT id, name FROM folders WHERE id = ANY(${folderIds}::text[])` : [];
+  return { ...result, entryRoles, entryFolders };
+}
 
 export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick<AdminUsersRouteProvider, "roleSql" | "agentActor" | "currentEmail" | "isAdminEmail">) {
   app.get("/api/admin/access/subjects", async (request, reply) => {
@@ -75,6 +90,11 @@ export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick
         ORDER BY email`;
       const person = people[0];
       if (subjectId && !person) return reply.code(404).send({ detail: "Person not found" });
+      if (sessionId) {
+        const [session] = await sql<{ session_id: string }[]>`
+          SELECT session_id FROM sessions WHERE session_id = ${sessionId}`;
+        if (!session) return reply.code(404).send({ detail: "Session not found" });
+      }
 
       const [actorRow] = await sql<{ id: string }[]>`SELECT id FROM users WHERE email = ${actor}`;
       await recordRead(sql, {
@@ -84,6 +104,8 @@ export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick
         subjectUserId: subjectId,
         itemKind: profileItemId ? "agent_profile" : targetFolder ? "folder" : undefined,
         itemId: profileItemId ?? targetFolder,
+        reason: sessionId ? "Explained session " + sessionId
+          : agentProfileId ? "Explained agent profile " + agentProfileId : undefined,
       });
 
       if (profileItemId) {
@@ -110,14 +132,12 @@ export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick
       if (agentProfileId && targetFolder) {
         const profile = await resolveAgentProfilePermission(sql, agentProfileId);
         if (!profile) return reply.code(404).send({ detail: "Agent profile not found" });
-        return { folderId: targetFolder, ...profile.explain(targetFolder) };
+        return { folderId: targetFolder, ...await describeAgentEntries(sql, profile.explain(targetFolder)) };
       }
       if (sessionId && targetFolder) {
-        const [session] = await sql<{ session_id: string }[]>`
-          SELECT session_id FROM sessions WHERE session_id = ${sessionId}`;
-        if (!session) return reply.code(404).send({ detail: "Session not found" });
         const permission = await resolveAgentEffectivePermission(sql, sessionId);
-        return { folderId: targetFolder, ...permission.explain(targetFolder), invokerChain: permission.invokerChain };
+        const result = await describeAgentEntries(sql, permission.explain(targetFolder));
+        return { folderId: targetFolder, ...result, invokerChain: permission.invokerChain };
       }
 
       if (action === "explain" && person && targetFolder) {
