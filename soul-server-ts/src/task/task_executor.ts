@@ -2270,7 +2270,9 @@ export class TaskExecutor {
       };
       const scopedDeliveryIds = currentTurnInterventions.flatMap(message => message.deliveryId ? [message.deliveryId] : []);
       const turnId = scopedSteering && scopedDeliveryIds.length ? randomUUID() : undefined;
-      const registrationId = task.executionRegistration?.registrationId ?? runner.dispatcher.registrationId();
+      const registrationId = turnId
+        ? task.executionRegistration?.registrationId ?? runner.dispatcher.registrationId()
+        : undefined;
       try {
         if (turnId) {
           if (!registrationId || !this.options.setSteeringTurn) throw new Error("Steering turn requires an execution registration");

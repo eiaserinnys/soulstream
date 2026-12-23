@@ -163,7 +163,7 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
           body, () => answer?.access ?? options.accessProvider.resolveAccess(request),
           () => answer?.email ? { actorKind: "user", actorUserId: answer.email, actorSessionId: answer.callerId ?? null }
             : cardActor(request, options, clientMutationId), request.params.qid, itemId,
-          uploadCommentAttachment, true, !!answer);
+          uploadCommentAttachment, true, answer ? "question-session" : undefined);
         return reply.code(result.status).send(echoClientMutationId(result.body, clientMutationId));
       } catch (error) {
         const failure = await cardMutationErrorResponse(options, () => options.accessProvider.resolveAccess(request), error);

@@ -35,7 +35,7 @@ import { OwnedAgentService } from "./owned-agents/service.js";
 import type { SessionOwnerResolver } from "./session/session_owner.js";
 import { resolveAgentEffectivePermission } from "./session/agent_effective_permission.js";
 import { knownModelPresets } from "./model/model_catalog_source.js";
-import { captureSteeringLaunchInvokers, readSteeringDeliveryInvokers, setSteeringExecutionTurn } from "./session/steering_delivery_invoker.js";
+import { captureSteeringLaunchInvokers, readSteeringDeliveryInvokers, readSteeringLaunchInvokers, setSteeringExecutionTurn } from "./session/steering_delivery_invoker.js";
 import { ExternalEventsService, credentialOwner } from "./external_events/service.js";
 import type { McpHostOptions } from "./mcp/types.js";
 import {DashboardBuildInfo,OrchestratorLifecycle} from "./runtime/orchestrator_lifecycle.js";
@@ -2419,6 +2419,8 @@ export function buildProductionRouteOptions({
         return {
           nonAdminOwner: !isAdmin,
           ...(owner?.scopedSteering ? { scopedSteering: true } : {}),
+          ...(resolveAuditSql && (await readSteeringLaunchInvokers(await resolveAuditSql(), id, [])).length
+            ? { scopedLaunch: true } : {}),
           ...(!isAdmin ? { requiredTier: "restricted" as const } : {}),
           ...(isAdmin ? { adminOwnerEmail: owner.ownerEmail } : {}),
           profileAllowListed: profile?.allow_host_and_knowledge === true,

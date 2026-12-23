@@ -1,3 +1,4 @@
+import { captureSteeringLaunchInvokers } from "../../session/steering_delivery_invoker.js";
 import type {
   ClaudeBackgroundTaskGenerationRow,
   ObserveClaudeBackgroundTaskGenerationParams,
@@ -147,6 +148,14 @@ export class ClaudeBackgroundTaskGenerationRepository {
         )
       )
     `;
+    const [existing] = await transaction`
+      SELECT 1 FROM claude_background_task_generations
+      WHERE source_node = ${params.sourceNode}
+        AND session_id = ${params.sessionId}
+        AND sdk_session_id = ${params.sdkSessionId}
+        AND task_id = ${params.taskId}
+        AND initiating_tool_use_id = ${params.initiatingToolUseId}
+    `;
     const observedAt = params.observedAt ?? new Date();
     const rows = await transaction<ClaudeBackgroundTaskGenerationRow[]>`
       INSERT INTO claude_background_task_generations (
@@ -197,6 +206,11 @@ export class ClaudeBackgroundTaskGenerationRepository {
     const skipOwnerCheck = options?.skipOwnerCheckWhenTerminal === true && !written;
     if (!skipOwnerCheck) {
       this.assertExecutionOwner(row, params);
+    }
+    if (!existing) {
+      // A terminal event can be the first persisted observation after its originating turn ended.
+      await captureSteeringLaunchInvokers(transaction, "runtime_followup", row.relation_key, row.session_id,
+        options?.skipOwnerCheckWhenTerminal === true);
     }
     await this.projectLegacy(transaction, row);
     return row;

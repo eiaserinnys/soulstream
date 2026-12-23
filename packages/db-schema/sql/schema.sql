@@ -453,7 +453,7 @@ CREATE TABLE IF NOT EXISTS steering_turn_history (
 );
 
 CREATE TABLE IF NOT EXISTS steering_launch_invokers (
-    launch_kind TEXT NOT NULL CHECK (launch_kind IN ('session', 'card_operation', 'card_request')),
+    launch_kind TEXT NOT NULL CHECK (launch_kind IN ('session', 'card_operation', 'card_request', 'runtime_followup')),
     launch_id TEXT NOT NULL,
     user_ids UUID[] NOT NULL,
     sender_session_ids TEXT[] NOT NULL,
@@ -4421,7 +4421,19 @@ CROSS JOIN LATERAL (
   SELECT unnest(invokers.user_ids) AS user_id, NULL::text AS sender_session_id
   UNION ALL SELECT NULL::uuid, unnest(invokers.sender_session_ids)
 ) actor
-WHERE request.mode = 'resume';
+WHERE request.mode = 'resume'
+UNION ALL
+SELECT delivery.target_session_id, delivery.delivery_id, actor.user_id, actor.sender_session_id
+FROM session_deliveries delivery
+JOIN steering_launch_invokers invokers ON
+  (delivery.intent = 'completion_notification' AND invokers.launch_kind = 'session'
+    AND delivery.producer_kind = 'child_session' AND invokers.launch_id = delivery.producer_id)
+  OR (delivery.intent = 'runtime_followup' AND invokers.launch_kind = 'runtime_followup'
+    AND invokers.launch_id = delivery.relation_key)
+CROSS JOIN LATERAL (
+  SELECT unnest(invokers.user_ids) AS user_id, NULL::text AS sender_session_id
+  UNION ALL SELECT NULL::uuid, unnest(invokers.sender_session_ids)
+) actor;
 
 CREATE TABLE IF NOT EXISTS external_agents (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

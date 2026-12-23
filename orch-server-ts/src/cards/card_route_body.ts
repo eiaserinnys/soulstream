@@ -107,7 +107,7 @@ export async function mutateCardRouteBody(...args: Parameters<typeof applyCardRo
 async function applyCardRouteMutation(options: CardRouteBodyOptions, operation: CardOperation,
   cardId: string | undefined, input: unknown, resolveAccess: ResolveAccess,
   resolveActor: () => FolderActorParams | Promise<FolderActorParams>, questionId?: string, itemIdPath?: string | number,
-  uploadCommentAttachment?: BoundCommentAttachmentUpload, userFields = false, verifiedAnswer = false) {
+  uploadCommentAttachment?: BoundCommentAttachmentUpload, userFields = false, verifiedAnswer?: "question-session" | { reportFolderId: string | null | undefined }) {
   const service = await options.cardServiceProvider!();
   const body = z.record(z.string(), z.unknown()).parse(input);
   let loading: Promise<FolderAccess> | undefined;
@@ -122,9 +122,13 @@ async function applyCardRouteMutation(options: CardRouteBodyOptions, operation: 
     target = await readCardTarget(service, cardId!);
     if (!target) throw new CardNotFoundError();
     const scope = await folderAccess();
-    const own = (operation === "answer_card_question" && verifiedAnswer) ||
-      (!!target.created_by_user_id && target.created_by_user_id === folderPolicy(scope.access)?.userId);
-    if (operation==="answer_card_question" && scope.access.restricted && !own) throw folderAccessDeniedError();
+    const policy = folderPolicy(scope.access);
+    const reportAnswer = typeof verifiedAnswer === "object";
+    const sameReportFolder = reportAnswer && verifiedAnswer.reportFolderId === target.folder_id;
+    const own = (operation === "answer_card_question" && (verifiedAnswer === "question-session" || sameReportFolder)) ||
+      (!!target.created_by_user_id && target.created_by_user_id === policy?.userId);
+    if (operation==="answer_card_question" && scope.access.restricted && !own && !reportAnswer) throw folderAccessDeniedError();
+    if (reportAnswer && scope.access.restricted && !own && !policy) throw folderAccessDeniedError();
     const control = ["set_card_status","answer_card_question","add_card_comment","start_card_work"].includes(operation);
     assertCardFolder(scope,target.folder_id,operation==="move_card" || body.archived===true ? "manage" : own && control ? "use":"edit");
   }

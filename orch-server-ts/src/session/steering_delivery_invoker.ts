@@ -38,9 +38,10 @@ export async function requireMatchingSteeringDeliveryInvoker(sql: SqlClient, del
 
 export async function captureSteeringLaunchInvokers(
   sql: SqlClient,
-  kind: "session" | "card_operation" | "card_request",
+  kind: "session" | "card_operation" | "card_request" | "runtime_followup",
   id: string,
   sourceSessionId: string,
+  missingRuntimeStart = false,
 ): Promise<void> {
   await sql`
     WITH active AS (
@@ -53,8 +54,13 @@ export async function captureSteeringLaunchInvokers(
     ), previous AS (
       SELECT user_ids, sender_session_ids FROM steering_launch_invokers
       WHERE launch_kind = 'session' AND launch_id = ${sourceSessionId}
+    ), history AS (
+      SELECT user_ids, sender_session_ids FROM steering_turn_history
+      WHERE ${missingRuntimeStart} AND session_id = ${sourceSessionId}
     ), actors AS (
       SELECT user_id, sender_session_id FROM active
+      UNION ALL SELECT unnest(user_ids), NULL::text FROM history
+      UNION ALL SELECT NULL::uuid, unnest(sender_session_ids) FROM history
       UNION ALL SELECT unnest(user_ids), NULL::text FROM previous
       UNION ALL SELECT NULL::uuid, unnest(sender_session_ids) FROM previous
     )

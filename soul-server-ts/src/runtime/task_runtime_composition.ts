@@ -159,6 +159,14 @@ export function composeTaskRuntime(
     env.CLAUDE_SESSION_RUNTIME_V2_ENABLED,
     completionDeliveryRepository,
     env.CLAUDE_BACKGROUND_RETENTION_CAP_MS,
+    async sessionId => {
+      const query = new URLSearchParams({ turn_session: sessionId });
+      const response = await fetchOrchResponse(orchProxyConfig, "GET", `/api/agent-profiles/runtime?${query}`,
+        undefined, { timeoutMs: 2000 });
+      if (!response.ok) throw new Error(hostMessages().hostUnavailable);
+      const access = await response.json() as { scopedLaunch?: boolean };
+      return access.scopedLaunch === true;
+    },
   );
   const completionDeliveryRecoveryWorker = env.CLAUDE_SESSION_RUNTIME_V2_ENABLED
     ? new CompletionDeliveryRecoveryWorker({
@@ -235,6 +243,9 @@ export function composeTaskRuntime(
       }
       if (requiredTier !== undefined && requiredTier !== "restricted") {
         throw new Error(hostMessages().hostUnavailable);
+      }
+      if (scopedSteering === true && !env.CLAUDE_SESSION_RUNTIME_V2_ENABLED) {
+        throw new Error("Steering with sender permissions requires Claude session runtime v2");
       }
       return {
         nonAdminOwner,

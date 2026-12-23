@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { captureSteeringLaunchInvokers, readSteeringDeliveryInvokers, setSteeringExecutionTurn } from "../src/session/steering_delivery_invoker.js";
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 import type {
   ObserveClaudeBackgroundTaskGenerationParams,
@@ -165,6 +166,41 @@ function expectConflict(error: unknown): void {
 }
 
 describePostgres("Claude background generation terminal owner", () => {
+  it("retains a steering sender on automatic follow-ups after the original turn ends", async () => {
+    const { sql } = harness;
+    const steeringSql = sql as unknown as SqlClient;
+    const child = "scoped-child";
+    const registration = OWNER_ORIGINAL.registrationId;
+    const [sender] = await sql<{id: string}[]>`INSERT INTO users(email) VALUES ('scoped@example.test') RETURNING id`;
+    await sql`INSERT INTO sessions(session_id, node_id, execution_registration_id)
+      VALUES (${SESSION_ID}, ${SOURCE_NODE}, ${registration}), (${child}, ${SOURCE_NODE}, NULL)`;
+    await sql`INSERT INTO session_deliveries(delivery_id, target_session_id, relation_key, intent, source, payload_hash)
+      VALUES ('steering-origin', ${SESSION_ID}, 'steering-origin', 'human_live_steer', 'user_message', 'origin-hash')`;
+    await sql`INSERT INTO steering_delivery_invokers(delivery_id, user_id)
+      VALUES ('steering-origin', ${sender!.id})`;
+    const turn = { sessionId: SESSION_ID, nodeId: SOURCE_NODE, registrationId: registration, turnId: "original-steering-turn" };
+    await expect(setSteeringExecutionTurn(steeringSql, { ...turn, deliveryIds: ["steering-origin"] })).resolves.toBe(true);
+    const toolUse = "scoped-tool-use";
+    await repository.observe(observeParams(toolUse, OWNER_ORIGINAL));
+    await captureSteeringLaunchInvokers(steeringSql, "session", child, SESSION_ID);
+    await expect(setSteeringExecutionTurn(steeringSql, { ...turn, deliveryIds: null })).resolves.toBe(true);
+
+    const terminal = terminalizeParams(toolUse, OWNER_ORIGINAL);
+    const followup = await repository.terminalize({ ...terminal, delivery: { ...terminal.delivery!, targetSessionId: SESSION_ID } });
+    expect(followup).toMatchObject({ accepted: true });
+    await sql`INSERT INTO session_deliveries(delivery_id, target_session_id, relation_key, intent,
+      source, producer_kind, producer_id, payload_hash)
+      VALUES ('child-completion', ${SESSION_ID}, 'child_session:scoped-child:1', 'completion_notification',
+        'completion_notifier', 'child_session', ${child}, 'completion-hash')`;
+
+    for (const deliveryId of [terminal.delivery!.deliveryId, "child-completion"]) {
+      await expect(readSteeringDeliveryInvokers(steeringSql, SESSION_ID, [deliveryId]))
+        .resolves.toEqual([{ kind: "user", userId: sender!.id }]);
+    }
+    await expect(readSteeringDeliveryInvokers(steeringSql, child, [terminal.delivery!.deliveryId]))
+      .resolves.toEqual([]);
+  });
+
   it(
     "accepts a terminal generation whose next turn carries a new command without a false conflict",
     async () => {

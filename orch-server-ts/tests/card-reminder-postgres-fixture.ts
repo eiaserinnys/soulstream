@@ -14,7 +14,7 @@ export async function prepareCardDeliverySchema(h: Pick<PagePostgresHarness, "sq
   const schema = await readFile(new URL("../../packages/db-schema/sql/schema.sql", import.meta.url), "utf8");
   await h.sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS execution_registration_id TEXT`;
   for (const table of ["worktrees", "session_deliveries", "steering_delivery_invokers", "steering_active_turns",
-    "steering_launch_invokers", "session_delivery_relation_consumptions", "event_ingress_receipts"]) {
+    "steering_turn_history", "steering_launch_invokers", "session_delivery_relation_consumptions", "event_ingress_receipts"]) {
     const ddl = schema.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\([\\s\\S]*?\\n\\);`))?.[0];
     if (!ddl) throw new Error(`Actual schema is missing ${table}`);
     await h.sql.unsafe(ddl);

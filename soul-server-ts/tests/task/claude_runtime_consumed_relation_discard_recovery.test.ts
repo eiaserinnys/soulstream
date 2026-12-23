@@ -88,7 +88,6 @@ describe("queued Claude runtime delivery consumption", () => {
         );
         yield engineEventFrame({ type: "complete", result: "follow-up handled" });
       })()),
-      registrationId: vi.fn(() => undefined),
       prepareSession: vi.fn(async () => undefined),
       waitForSessionAck: vi.fn(async () => null),
       interrupt: vi.fn(async () => true),
