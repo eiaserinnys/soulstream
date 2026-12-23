@@ -86,7 +86,11 @@ async function checkStartup() {
     if (path === "/api/backend-setup") {
       checks++;
       return json({ show: !pending, pending, nodes: [{ name: "Studio", system: "linux", sandbox: true,
-        backends: [{ id: "codex", state: pending ? "unknown" : "not_connected", accounts: [] }] }] });
+        backends: [
+          { id: "claude", state: "not_connected", accounts: [] },
+          { id: "codex", state: pending ? "unknown" : "not_connected", accounts: [] },
+          { id: "antigravity", state: "terms_required", accounts: [] },
+        ] }] });
     }
     return route.fulfill({ status: 404, json: {} });
   });
@@ -109,7 +113,7 @@ async function checkStartup() {
   pending = false;
   await page.getByText("Set up AI backends").waitFor();
   assert.equal(bootstrap, 0);
-  operations.push("Real main.tsx with default preferences redirected to /persistent. [Setup](startup.png) appeared before bootstrap. [Board](unknown.png) remained available through repeated unknown results. Setup opened after polling with zero bootstrap requests.", "");
+  operations.push("Real main.tsx with default preferences redirected to /persistent. [Setup](startup.png) appeared before bootstrap. [Board](unknown.png) remained available through repeated unknown results. Setup opened after polling with zero bootstrap requests. Unrelated card and folder APIs return 404 in this fixture.", "");
   await page.close();
 }
 

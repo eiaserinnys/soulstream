@@ -7,7 +7,7 @@ import { advance, click, createDomView, enableReactAct } from "./tests/dom_test_
 import { PersistentSessionEmptyState } from "./v3/PersistentSessionEmptyState";
 import type { PersistentCreateDefaults } from "./lib/persistent-sessions";
 
-const bootstrap = vi.hoisted(() => vi.fn(async () => ({ session_id: "first" })));
+const bootstrap = vi.hoisted(() => vi.fn(async () => ({ created: true, session_id: "first" })));
 vi.mock("@seosoyoung/soul-ui", async importOriginal => ({
   ...await importOriginal<typeof import("@seosoyoung/soul-ui")>(),
   useAuth: () => ({ user: { email: "admin@example.test", isAdmin: true }, isAuthenticated: true, isLoading: false }),
