@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
 import { isRecord } from "@soulstream/wire-schema/json-record";
+import type { OwnerAccessStopReason } from "@soulstream/wire-schema/session-stop";
 import { recordChange } from "../audit/audit_writer.js";
 import { levels, readFolderPolicy } from "../board/folder_policy.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
@@ -12,12 +13,11 @@ import type { SessionActionCommandRouteOptions } from "../session/session_action
 import { sessionDeliveryInterventionPayload } from "../session/session_delivery_intervention_payload.js";
 import type { AdminDashboardUser } from "./admin_users_routes.js";
 
-type StopReason = "owner disabled" | "owner access changed";
 type OwnerAccess = { admin: boolean; ranks: Map<string, number> };
 type ActiveSession = { id: string; owner: string | null; invokers: string[] };
 type Snapshot = { sessions: ActiveSession[]; access: Map<string, OwnerAccess> };
 type Change = {
-  stops: Array<{ session: ActiveSession; reason: StopReason }>;
+  stops: Array<{ session: ActiveSession; reason: OwnerAccessStopReason }>;
   disabledUserId?: string;
   notice?: { user: AdminDashboardUser; names: string[]; disabledAt: string };
 };
