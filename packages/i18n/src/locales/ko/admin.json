@@ -9,6 +9,8 @@
     "pickSession": "실행 중인 세션 선택",
     "ownerDisabled": "소유자가 비활성화되었습니다",
     "ownerMissing": "프로필 또는 세션에 활성 소유자가 없습니다",
+    "currentSessionSource": "선택한 세션 ({{name}})",
+    "parentSessionSource": "상위 세션 ({{name}})",
     "limitsAccess": "접근을 제한하는 항목",
     "owner": "소유자",
     "profile": "에이전트 역할",

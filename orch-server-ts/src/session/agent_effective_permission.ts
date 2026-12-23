@@ -8,6 +8,7 @@ type Term = {
   kind: "owner" | "profile" | "card" | "timer" | "starter" | "parent";
   principalId: string | null;
   admin: boolean;
+  sessionId?: string;
   policy?: FolderPolicy;
   email?: string;
   unavailable?: "disabled" | "missing";
@@ -75,12 +76,13 @@ function explainTerms(terms: Term[], id: string | null) {
     }
   }
   return { level: levels[rank]!, decidingTerm: decidingTerm?.kind ?? null,
+    decidingSessionId: decidingTerm?.sessionId,
     principalId: decidingTerm?.principalId ?? null, decidingEntry: entry?.decidingEntry ?? null,
     nearestEntries: entry?.nearestEntries ?? [], denyingEntries: entry?.denyingEntries ?? [],
     unavailable: decidingTerm?.unavailable ?? null,
     terms: terms.map(term => {
       const decision = term.policy?.explain(id);
-      return { kind: term.kind, principalId: term.principalId, email: term.email,
+      return { kind: term.kind, principalId: term.principalId, email: term.email, sessionId: term.sessionId,
         level: term.admin ? "manage" : decision?.level ?? "none",
         decidingEntry: term.admin ? null : decision?.decidingEntry ?? null };
     }) };
@@ -119,7 +121,7 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
   let ownerEmail: string | null = null;
 
   async function collect(id: string): Promise<Term[]> {
-    if (visited.has(id)) return [{ kind: "parent", principalId: id, admin: false }];
+    if (visited.has(id)) return [{ kind: "parent", principalId: id, admin: false, sessionId: id }];
     visited.add(id);
     // An agent-issued resume has no new human invoker. Keep the original
     // run or queue identity and the session's stored caller chain.
@@ -177,7 +179,7 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
         ORDER BY r.created_at DESC, r.run_id DESC LIMIT 1
       ) j ON true
       WHERE s.session_id = ${id}`;
-    if (!row) return [{ kind: "parent", principalId: id, admin: false }];
+    if (!row) return [{ kind: "parent", principalId: id, admin: false, sessionId: id }];
     if (id === sessionId) {
       agentProfileId = row.profile_id;
       agentOwnerUserId = row.owner_id;
@@ -193,8 +195,8 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
         : parentId ? null : await userTerm(sql, folders, "starter", row.starter_id);
     invokerChain.push({sessionId: id, ...(invoker?.policy && invoker.principalId ? {userId: invoker.principalId} : {})});
     if (invoker) terms.push(invoker);
-    if (parentId) terms.push(...await collect(parentId));
-    return terms;
+    const sessionTerms = terms.map(term => ({ ...term, sessionId: id }));
+    return parentId ? [...sessionTerms, ...await collect(parentId)] : sessionTerms;
   }
 
   const terms = await collect(sessionId);
@@ -204,7 +206,7 @@ export async function resolveAgentEffectivePermission(sql: Query, sessionId: str
   }));
   const visible = [...decisions].filter(([, decision]) => decision.level !== "none").map(([id]) => id ?? "");
   const explain = (id: string | null) => decisions.get(id) ?? {
-    level: "none" as const, decidingTerm: null, principalId: null, decidingEntry: null, nearestEntries: [], denyingEntries: [], unavailable: null, terms: [],
+    level: "none" as const, decidingTerm: null, decidingSessionId: undefined, principalId: null, decidingEntry: null, nearestEntries: [], denyingEntries: [], unavailable: null, terms: [],
   };
   const access: DashboardAccess = {
     restricted: !admin,

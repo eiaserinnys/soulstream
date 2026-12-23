@@ -55,10 +55,17 @@ it("shows the deciding term for a selected agent profile and running session", a
   const request = (async (url: string) => {
     if (url === "/api/admin/users") return Response.json({ users: [], folders: [{id: "F", name: "Folder"}] });
     if (url === "/api/admin/access/subjects") return Response.json({
-      agentProfiles: [{id: "a", name: "Agent"}], sessions: [{id: "s", name: "Running session"}],
+      agentProfiles: [{id: "a", name: "Agent"}], sessions: [{id: "s", name: "Running session"}, {id: "d", name: "Delegate"}],
     });
     if (url.includes("agentProfileId=a")) return Response.json({ level: "view", decidingTerm: "owner" });
     if (url.includes("sessionId=s")) return Response.json({ level: "use", decidingTerm: "starter" });
+    if (url.includes("sessionId=d")) return Response.json({
+      level: "view", decidingTerm: "owner", decidingSessionId: "s",
+      terms: [
+        {kind: "owner", level: "manage", sessionId: "d"},
+        {kind: "owner", level: "view", sessionId: "s"},
+      ],
+    });
     return Response.json({ users: [] });
   }) as typeof fetch;
   const { container, root } = createDomView();
@@ -79,6 +86,14 @@ it("shows the deciding term for a selected agent profile and running session", a
     await select(session!, "s");
     expect(profile!.value).toBe("");
     expect(container.querySelector("section strong")?.parentElement?.textContent).toContain("Access is limited by Session starter");
+    await select(session!, "d");
+    expect(container.querySelector("section strong")?.parentElement?.textContent)
+      .toContain("Access is limited by Owner · Ancestor session (Running session)");
+    const rows = [...container.querySelectorAll("section li")].map(row => row.textContent);
+    expect(rows).toEqual([
+      expect.stringContaining("Owner · Selected session (Delegate)"),
+      expect.stringContaining("Owner · Ancestor session (Running session)"),
+    ]);
   } finally {
     await act(async () => root.unmount());
   }

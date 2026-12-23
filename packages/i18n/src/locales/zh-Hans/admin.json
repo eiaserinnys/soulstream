@@ -9,6 +9,8 @@
     "pickSession": "选择运行中的会话",
     "ownerDisabled": "所有者已停用",
     "ownerMissing": "没有有效的所有者",
+    "currentSessionSource": "所选会话（{{name}}）",
+    "parentSessionSource": "上级会话（{{name}}）",
     "limitsAccess": "访问限制来自",
     "owner": "所有者",
     "profile": "智能体角色",

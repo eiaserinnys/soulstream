@@ -132,6 +132,25 @@ it("explains owner and starter limits using the enforced decisions", async () =>
   });
   const denied = await app.inject({url: explain, headers: {"x-member": "1"}, query: {...sessionQuery, folderId: folders[2]}});
   expect(denied.statusCode).toBe(403);
+  const [delegate] = await sql`
+    INSERT INTO agent_profiles(agent_id,name,owner_user_id)
+    VALUES ('delegate-agent','Delegate agent',${admin}) RETURNING principal_id`;
+  await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+    VALUES (${manage!.id},'agent_profile',${delegate!.principal_id})`;
+  await sql`INSERT INTO sessions(session_id,agent_id,caller_session_id,status)
+    VALUES ('delegate-session','delegate-agent','limited-session','running')`;
+  const delegated = await app.inject({url: explain, query: {sessionId: "delegate-session", folderId: folders[2]}});
+  expect(delegated.statusCode).toBe(200);
+  expect(delegated.json()).toMatchObject({
+    level: "view", decidingTerm: "owner", decidingSessionId: "limited-session",
+    terms: [
+      {kind: "owner", level: "manage", sessionId: "delegate-session"},
+      {kind: "profile", level: "manage", sessionId: "delegate-session"},
+      {kind: "owner", level: "view", sessionId: "limited-session"},
+      {kind: "profile", level: "manage", sessionId: "limited-session"},
+      {kind: "starter", level: "use", sessionId: "limited-session"},
+    ],
+  });
   await sql`UPDATE role_entries SET level='manage' WHERE role_id=${view!.id}`;
   const enforcement = await resolveAgentEffectivePermission(sql, "limited-session");
   for (const folderId of folders) {

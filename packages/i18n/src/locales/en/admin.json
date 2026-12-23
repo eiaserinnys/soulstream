@@ -9,6 +9,8 @@
     "pickSession": "Pick a running session",
     "ownerDisabled": "The owner is disabled",
     "ownerMissing": "The profile or session has no active owner",
+    "currentSessionSource": "Selected session ({{name}})",
+    "parentSessionSource": "Ancestor session ({{name}})",
     "limitsAccess": "Access is limited by",
     "owner": "Owner",
     "profile": "Agent roles",

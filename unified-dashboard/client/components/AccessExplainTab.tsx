@@ -16,8 +16,9 @@ type Explanation = {
   entryFolders?: Folder[];
   entryRoles?: Folder[];
   decidingTerm?: string;
+  decidingSessionId?: string;
   unavailable?: string;
-  terms?: { kind: string; email?: string; level: string; decidingEntry: Entry | null }[];
+  terms?: { kind: string; sessionId?: string; email?: string; level: string; decidingEntry: Entry | null }[];
   invokerChain?: { sessionId: string; userId?: string }[];
   roles?: { id: string; name: string; nearestEntry: Entry | null }[];
 };
@@ -90,6 +91,13 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
     </ul> : <p>{label("empty")}</p>;
   }
   const answer = explanation.data;
+  const delegated = answer?.terms?.some(term => term.sessionId && term.sessionId !== sessionId);
+  function sessionSource(id?: string) {
+    if (!delegated || !id) return "";
+    const name = subjects.data?.sessions.find(session => session.id === id)?.name ?? id;
+    const key = id === sessionId ? "currentSessionSource" : "parentSessionSource";
+    return " · " + t("admin.accessExplain." + key, { name });
+  }
   return <div className="space-y-4 min-w-0">
     <SettingSelectRow label={label("person")}>{id => <select id={id} className={inputClassName}
       value={userId} onChange={event => { setUserId(event.target.value); setAgentProfileId(""); setSessionId(""); }} disabled={!catalog.data}>
@@ -133,12 +141,12 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
         {answer.adminSkipsEvaluation && <p>{label("adminSkipsEvaluation")}</p>}
         {answer.disabled && <p>{label("disabled")}</p>}
         {answer.unavailable && answer.decidingTerm === "owner"
-          ? <p>{adminLabel(answer.unavailable === "disabled" ? "ownerDisabled" : "ownerMissing")}</p>
+          ? <p>{adminLabel(answer.unavailable === "disabled" ? "ownerDisabled" : "ownerMissing")}{sessionSource(answer.decidingSessionId)}</p>
           : answer.decidingTerm && answer.level !== "manage" &&
-            <p><strong>{adminLabel("limitsAccess")}</strong>{" "}{adminLabel(answer.decidingTerm)}</p>}
+            <p><strong>{adminLabel("limitsAccess")}</strong>{" "}{adminLabel(answer.decidingTerm)}{sessionSource(answer.decidingSessionId)}</p>}
         {answer.terms && <ul className="space-y-2">
           {answer.terms.map((term, index) => <li key={index}>
-            {adminLabel(term.kind)}{term.email ? " · " + term.email : ""} · {label(term.level)}
+            {adminLabel(term.kind)}{sessionSource(term.sessionId)}{term.email ? " · " + term.email : ""} · {label(term.level)}
             {term.decidingEntry && <> · {[
               answer.entryRoles?.find(role => role.id === term.decidingEntry?.role_id)?.name,
               entryText(term.decidingEntry),

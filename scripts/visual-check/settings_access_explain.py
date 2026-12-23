@@ -19,7 +19,10 @@ def exercise(browser, base, output):
     }))
     page.route("**/api/admin/access/subjects", lambda route: route.fulfill(json={
         "agentProfiles": [{"id": "agent", "name": "긴 이름을 사용하는 에이전트 프로필" * 4}],
-        "sessions": [{"id": "session", "name": "실행 중인 작업"}],
+        "sessions": [
+            {"id": "session", "name": "실행 중인 작업"},
+            {"id": "delegate", "name": "위임받은 작업"},
+        ],
     }))
     page.route("**/api/admin/access/reach?*", lambda route: route.fulfill(json={"users": []}))
     requests = []
@@ -66,6 +69,24 @@ def exercise(browser, base, output):
     answer.scroll_into_view_if_needed()
     expect(detail.get_by_text("접근을 제한하는 항목 세션 시작자")).to_be_in_viewport()
     page.screenshot(path=output / "session-answer-360.png", animations="disabled")
+    requests.clear()
+    session.select_option("delegate")
+    expect(answer.get_by_role("status")).to_be_visible()
+    requests.pop().fulfill(json={
+        "level": "view", "decidingTerm": "owner", "decidingSessionId": "session",
+        "terms": [
+            {"kind": "owner", "level": "manage", "sessionId": "delegate"},
+            {"kind": "owner", "level": "view", "sessionId": "session"},
+        ],
+    })
+    expect(answer.get_by_text("접근을 제한하는 항목 소유자 · 상위 세션 (실행 중인 작업)")).to_be_visible()
+    expect(answer.get_by_text("소유자 · 선택한 세션 (위임받은 작업)", exact=False)).to_be_visible()
+    assert detail.evaluate("(node) => node.scrollWidth <= node.clientWidth")
+    answer.scroll_into_view_if_needed()
+    page.screenshot(path=output / "delegated-answer-360.png", animations="disabled")
+    page.set_viewport_size({"width": 1280, "height": 900})
+    expect(session).to_have_value("delegate")
+    page.screenshot(path=output / "delegated-answer-1280.png", animations="disabled")
     page.keyboard.press("Escape")
     expect(settings).not_to_be_visible()
     context.close()
@@ -89,6 +110,7 @@ def main():
         "- Selecting a session kept focus on its picker. Tab moved from the profile picker to the session picker. Escape closed Settings.\n"
         "- The settings panel fit the 360 px viewport with long profile and folder names.\n"
         "- An explanation error appeared in the results area and retry restored the answer.\n"
+        "- The delegated answer identified the ancestor in the limit reason and the selected session in the list.\n"
         "- Resizing preserved the selected profile and folder.\n",
         encoding="utf-8",
     )
