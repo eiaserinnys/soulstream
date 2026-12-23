@@ -127,11 +127,13 @@ export function createLiveAdminUsersRouteProvider(
     isAdminEmail: options.isAdminEmail,
     listUsers: options.repository.listUsers,
     listFolders: options.listFolders,
-    async updateUser(email, update, actor) {
+    async updateUser(email, update, actor, agentOwnerAccessChange) {
       if (update.disabled === false && (await options.repository.findUserByEmail(email))?.disabled) {
         await options.checkEnable?.(normalizeEmailOrEmpty(email));
       }
-      return options.repository.updateUser(email, update, actor);
+      return agentOwnerAccessChange
+        ? options.repository.updateUser(email, update, actor, agentOwnerAccessChange)
+        : options.repository.updateUser(email, update, actor);
     },
     deleteUser: options.repository.deleteUser,
     canRemoveAdmin: options.repository.canRemoveAdmin,
@@ -172,7 +174,7 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
         });
       });
     },
-    async updateUser(email, update, actor) {
+    async updateUser(email, update, actor, agentOwnerAccessChange) {
       const sql = await options.sqlResolver.resolveSql() as unknown as SqlClient;
       const roleIds = update.roleIds;
       async function save(tx: TransactionSql, actorId?: string) {
@@ -180,6 +182,12 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
           SELECT id, is_admin, disabled FROM users WHERE email = ${normalizeEmailOrEmpty(email)} FOR UPDATE
         `;
         if (!previous) throw userNotFoundError();
+        const disabling = update.disabled === true && previous.disabled !== true;
+        const demoting = previous.is_admin === true && update.isAdmin !== undefined && update.isAdmin !== true;
+        const changeSql = tx as unknown as LivePostgresSql;
+        const before = disabling || demoting || (roleIds !== undefined && previous.is_admin !== true)
+          ? await agentOwnerAccessChange?.snapshot(changeSql, String(previous.id), disabling)
+          : undefined;
         const [row] = await tx`
           UPDATE users SET
             disabled = COALESCE(${update.disabled ?? null}, disabled),
@@ -216,9 +224,11 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
             action: "role.assign", channel: "web", userId: actorId, itemKind: "user", itemId: String(row.id),
           });
         }
-        return { ...adminUserFromRow(row), slackId: anyStringOrNull(row.slack_id), disabled: row.disabled === true };
+        const user = { ...adminUserFromRow(row), slackId: anyStringOrNull(row.slack_id), disabled: row.disabled === true };
+        const change = before && await agentOwnerAccessChange?.compare(changeSql, before, disabling ? user : undefined);
+        return { user, change };
       }
-      return sql.begin(async tx => {
+      const { user, change } = await sql.begin(async tx => {
         if (roleIds === undefined) return save(tx);
         const [admin] = actor ? await tx`SELECT id FROM users WHERE email = ${actor}` : [];
         if (!admin) throw new Error("Audit actor is unavailable");
@@ -226,6 +236,8 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
         return saveWithContradictionCheck(tx as unknown as LivePostgresSql, actorId, update.confirmContradictions,
           () => save(tx, actorId));
       });
+      if (change) await agentOwnerAccessChange?.apply(sql as unknown as LivePostgresSql, change);
+      return user;
     },
     async canRemoveAdmin(email) {
       const rows = await (await options.sqlResolver.resolveSql())`SELECT COUNT(*) AS count FROM users WHERE is_admin = TRUE AND disabled = FALSE AND email <> ${normalizeEmailOrEmpty(email)}`;

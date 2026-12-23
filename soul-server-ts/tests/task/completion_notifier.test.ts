@@ -1195,6 +1195,14 @@ describe("completion seal summaries", () => {
     expect(text).toContain("## 봉인 꾸러미");
   });
 
+  it.each(["owner disabled", "owner access changed"])("retains the last response and seal after %s", async reason => {
+    const child = makeChild({ status: "interrupted", terminationReason: "killed", terminationDetail: reason });
+    const { text } = await notifyWithEvents([event(line(summary))], child);
+    expect(text).toContain(`⏹️ 에이전트 세션 중단 (${reason})`);
+    expect(text).toContain("hello world from child");
+    expect(text).toContain("## 봉인 꾸러미");
+  });
+
   it("reports a lookup failure without dropping the notification", async () => {
     const tm = makeTaskManagerStub();
     const notifier = new TaskCompletionNotifier(

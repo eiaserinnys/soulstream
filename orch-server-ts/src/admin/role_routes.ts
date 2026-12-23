@@ -216,12 +216,16 @@ export function registerRoleRoutes(
         const sql = await provider.roleSql?.();
         if (!sql?.begin) return reply.code(503).send();
         try {
-          const result = await sql.begin(async (tx) => {
+          const { result, change } = await sql.begin(async (tx) => {
             const [actor] = await tx`SELECT id FROM users WHERE email = ${email}`;
             if (!actor) throw new Error("Audit actor is unavailable");
-            return saveWithContradictionCheck(tx, String(actor.id), confirmation.data.confirmContradictions,
+            const before = await provider.agentOwnerAccessChange?.snapshot(tx);
+            const result = await saveWithContradictionCheck(tx, String(actor.id), confirmation.data.confirmContradictions,
               () => save(tx, parsed.data, String(actor.id)));
+            const change = before && await provider.agentOwnerAccessChange?.compare(tx, before);
+            return { result, change };
           });
+          if (change) await provider.agentOwnerAccessChange?.apply(sql, change);
           await provider.broadcastAccessChange();
           return result;
         } catch (error) {

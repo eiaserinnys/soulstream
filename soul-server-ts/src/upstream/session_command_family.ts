@@ -69,6 +69,7 @@ interface CreateSessionCmd extends CommandLike {
 interface InterruptSessionCmd extends CommandLike {
   type: "interrupt_session";
   agentSessionId?: string;
+  reason?: string;
 }
 
 interface DeleteSessionCmd extends CommandLike {
@@ -373,7 +374,9 @@ async function handleInterruptSession(
     throw new CommandDispatchError("interrupt_session requires agentSessionId");
   }
 
-  const interrupted = await deps.taskManager.cancelTask(sessionId);
+  const interrupted = typeof cmd.reason === "string"
+    ? await deps.taskManager.cancelTask(sessionId, cmd.reason)
+    : await deps.taskManager.cancelTask(sessionId);
   const requestId = cmd.requestId ?? cmd.request_id ?? "";
   if (!requestId) return;
   if (!interrupted) {
