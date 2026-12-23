@@ -12,18 +12,29 @@ export type DiscoveredModel = {
 export function mergeDiscoveredModels(
   catalog: ModelCatalogConfig,
   discovered: readonly DiscoveredModel[],
+  { refreshAutomatic = false }: { refreshAutomatic?: boolean } = {},
 ): ModelCatalogConfig {
   const takenIds = new Set(["default", ...catalog.presets.map((preset) => preset.id), ...(catalog.preset_aliases ?? []).map((alias) => alias.id)]);
+  const presets = [...catalog.presets];
   const automatic: ModelPreset[] = [];
   for (const found of discovered) {
     if (found.backend === "claude" && found.model === "default") continue;
-    if (catalog.presets.some((preset) => runsDiscoveredModel(preset, found))) continue;
     const id = automaticPresetId(found);
+    const existing = presets.findIndex((preset) => runsDiscoveredModel(preset, found));
+    if (existing !== -1) {
+      const preset = presets[existing]!;
+      // Legacy effective caches have no provenance marker for generated presets.
+      if (refreshAutomatic && preset.id === id && preset.model === found.model) {
+        const { supported_efforts: _efforts, default_effort: _default, ...rest } = preset;
+        presets[existing] = { ...rest, ...automaticPreset(id, found) };
+      }
+      continue;
+    }
     if (!id || takenIds.has(id)) continue;
     takenIds.add(id);
     automatic.push(automaticPreset(id, found));
   }
-  return { ...catalog, presets: [...catalog.presets, ...automatic] };
+  return { ...catalog, presets: [...presets, ...automatic] };
 }
 
 function runsDiscoveredModel(preset: ModelPreset, found: DiscoveredModel): boolean {

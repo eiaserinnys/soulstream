@@ -25,11 +25,11 @@ function catalog() {
     provider_model_prefixes: [],
   };
 }
-function fixture(fetchRuntime: () => Promise<unknown>) {
+function fixture(fetchRuntime: () => Promise<unknown>, discovered?: ConstructorParameters<typeof ModelCatalogCentralSource>[0]["discovered"]) {
   const dir = makeTempDirSync("model-catalog-central-");
   const effectivePath = path.join(dir, "cache", "effective.json");
   const source = new ModelCatalogCentralSource({ effectivePath, runtimeUrl: "http://localhost/runtime",
-    logger, enabledGroups: "group-a", effortCapabilities: {}, fetchRuntime });
+    logger, enabledGroups: "group-a", effortCapabilities: {}, fetchRuntime, discovered });
   return { dir, effectivePath, source, cleanup: () => { source.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
 }
 
@@ -119,4 +119,30 @@ describe("central model catalog delivery", () => {
       expect(openModelCatalogFile({ path: f.effectivePath }).snapshot().presets.map(p => p.id)).toEqual(["preset-a", "preset-b"]);
     } finally { f.cleanup(); }
   });
+});
+
+it.each(["absent", "admin", "offline"] as const)("respects %s central catalog when discovery changes", async (state) => {
+  const cached = catalog();
+  cached.presets.push({ id: "claude-opus", label: state === "admin" ? "Custom Opus" : "Opus 5.5",
+    backend: "claude", model: "opus" });
+  let discovered = { backend: "claude" as const, model: "opus", label: "Opus 5.5" };
+  const f = fixture(async () => {
+    if (state === "offline") throw new Error("offline");
+    return state === "admin" ? { value: cached, version: 1 } : { value: null, version: 0 };
+  }, () => [discovered]);
+  fs.mkdirSync(path.dirname(f.effectivePath), { recursive: true });
+  fs.writeFileSync(f.effectivePath, JSON.stringify(cached));
+  try {
+    await f.source.initialize();
+    const store = openModelCatalogFile({ path: f.effectivePath });
+    const adapter = { reannounceAgentCatalog: vi.fn(async () => {}) };
+    subscribeModelCatalogReannounce({ store, currentAdapter: () => adapter, logger });
+    discovered = { ...discovered, label: "Opus 5.6" };
+    await f.source.applyDiscovered();
+    expect(store.snapshot().presets.find(preset => preset.id === "claude-opus")?.label)
+      .toBe(state === "absent" ? "Opus 5.6" : cached.presets[1]!.label);
+    if (state === "absent") {
+      await vi.waitFor(() => expect(adapter.reannounceAgentCatalog).toHaveBeenCalledTimes(1));
+    }
+  } finally { f.cleanup(); }
 });

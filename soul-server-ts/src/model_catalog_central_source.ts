@@ -23,6 +23,7 @@ export class ModelCatalogCentralSource {
   private timer: NodeJS.Timeout | undefined;
   private inFlight: Promise<void> | undefined;
   private document: ModelCatalogConfig | undefined;
+  private centralAbsent = false;
   private writing: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: Options) {}
@@ -35,6 +36,7 @@ export class ModelCatalogCentralSource {
     } catch {
       await this.writeCatalog(EMPTY_MODEL_CATALOG);
     }
+    if (this.centralAbsent) await this.applyDiscovered();
     this.timer = setInterval(() => { void this.refresh(); }, 30_000);
     this.timer.unref();
   }
@@ -53,7 +55,14 @@ export class ModelCatalogCentralSource {
     try {
       const payload = this.options.fetchRuntime ? await this.options.fetchRuntime() : await this.fetchRuntime();
       const response = RuntimeResponseSchema.parse(payload);
-      if (response.value !== null) await this.writeCatalog(this.validate(response.value));
+      if (response.value !== null) {
+        const document = this.validate(response.value);
+        this.centralAbsent = false;
+        await this.writeCatalog(document);
+      } else if (!this.centralAbsent) {
+        this.centralAbsent = true;
+        await this.applyDiscovered();
+      }
     } catch (error) {
       this.options.logger.warn({ err: error }, "Central model catalog unavailable or invalid; keeping the last successful catalog");
     }
@@ -88,7 +97,7 @@ export class ModelCatalogCentralSource {
 
   private async writeEffective(): Promise<void> {
     if (!this.document) return;
-    const catalog = mergeDiscoveredModels(this.document, this.deliverableDiscovered());
+    const catalog = mergeDiscoveredModels(this.document, this.deliverableDiscovered(), { refreshAutomatic: this.centralAbsent });
     try {
       if (isDeepStrictEqual(await this.readCatalog(this.options.effectivePath), catalog)) return;
     } catch {}
