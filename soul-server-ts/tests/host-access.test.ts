@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { explicitTools, withoutAtomKey } from "../src/security/host_access.js";
+import { explicitTools } from "../src/security/host_access.js";
 import { resolveExecutionSecurityDecision } from "../src/security/session_execution_policy.js";
 import { readAtomRule } from "../src/context/atom_rules.js";
 import { keepAliveFetch } from "../src/control_plane/keep_alive_fetch.js";
@@ -25,10 +25,8 @@ it.each(["codex", "antigravity", "gemini"])("rejects only unlisted non-admin lau
   expect(explicitTools({ ...decision, nonAdminOwner: false }, backend, agent, {})).toBeUndefined();
   expect(explicitTools({ ...decision, profileAllowListed: true }, backend, agent, {})).toBeUndefined();
 });
-it("keeps the Atom credential on the worker only and validates branch membership before compilation", async () => {
-  const env = { ATOM_API_KEY: "test", OTHER: "kept" };
-  expect(withoutAtomKey(env)).toEqual({ OTHER: "kept" });
-  const config = { enabled: true, apiKey: env.ATOM_API_KEY, serverUrl: "http://atom.invalid", ruleRootIds: ["root"] };
+it("validates branch membership before compilation", async () => {
+  const config = { enabled: true, apiKey: "test", serverUrl: "http://atom.invalid", ruleRootIds: ["root"] };
   vi.stubGlobal("fetch", async (url: URL) => Response.json({
     canonical_node_id: url.searchParams.get("node_id"), nodes: [{ id: "rule", children: [] }],
   }));

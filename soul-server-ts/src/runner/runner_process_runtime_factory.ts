@@ -1,4 +1,3 @@
-import { withoutAtomKey } from "../security/host_access.js";
 import { isSoulstreamInternalMcpServer } from "../engine/soulstream_internal_mcp.js";
 import { homedir } from "node:os";
 import { existsSync, readFileSync } from "node:fs";
@@ -189,8 +188,7 @@ export function createRunnerProcessRuntimeFactory(
     if (backend === "opencode") {
       throw new Error(`Agent ${agent.id}: the OpenCode backend ("opencode") is no longer supported`);
     }
-    const baseEnv = options.buildChildProcessEnv();
-    const childProcessEnv = task.explicitTools ? withoutAtomKey(baseEnv) : baseEnv;
+    const childProcessEnv = options.buildChildProcessEnv();
     const mcp = resolveRuntimeMcpConfig(options, agent);
     const codexHome = backend === "codex"
       ? childProcessEnv.CODEX_HOME?.trim() || join(homedir(), ".codex")
