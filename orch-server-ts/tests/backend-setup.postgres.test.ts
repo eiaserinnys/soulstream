@@ -34,6 +34,7 @@ it("decides from advertised computers, usage, session history and individual pre
     expect((await read()).show).toBe(false);
     registry.registerNode(computer);
     expect(await read()).toMatchObject({ pending: true, show: false });
+    expect((await read()).usageError).toBe(true);
     status = "auto";
     expect((await read()).show).toBe(false);
     status = "not_configured";
@@ -46,6 +47,7 @@ it("decides from advertised computers, usage, session history and individual pre
     expect(result.nodes[1].system).toBe("unknown");
     expect(result.nodes[1].backends[2].state).toBe("not_available");
     expect(result.pending).toBe(true);
+    expect(result.usageError).toBe(false);
     sampled.push("old");
     expect((await read()).show).toBe(true);
     expect((await app.inject({ method: "POST", url: url + "/skip" })).statusCode).toBe(200);

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setI18n } from "react-i18next";
 import { createI18n } from "@soulstream/i18n";
@@ -94,4 +95,74 @@ it("opens Google sign-in after consent and only then explains a missing CLI", as
   expect(row("antigravity").textContent).toContain("curl -fsSL https://antigravity.google/cli/install.sh | bash");
   expect(button("Copy")).toBeTruthy();
   expect(button("Retry")).toBeTruthy();
+});
+
+function successfulLogin(id: string, refresh: () => Promise<Response>) {
+  let signedIn = false;
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === "/api/backend-setup") return Response.json({
+      show: !signedIn, pending: false, nodes: [{ name: "desk", system: "linux", sandbox: true,
+        backends: ["claude", "codex", "antigravity"].map(provider => ({
+          id: provider, state: signedIn && id === provider ? "connected" : "not_connected",
+          accounts: signedIn && id === "claude" && provider === id ? ["user@example.test"] : [],
+        })) }],
+    });
+    if (path === "/api/usage/refresh") return refresh();
+    if (path.endsWith("/claude-auth/logins")) return Response.json({ state: "url_ready", login_id: "fake" });
+    signedIn = true;
+    return Response.json({ provider: id, login_id: "fake", state: "done" });
+  });
+}
+
+async function signIn(id: string) {
+  await start();
+  await click(button("Connect", row(id)));
+  if (id === "claude") {
+    await typeInto(row(id).querySelector("input")!, "fake-code");
+    await click(button("Confirm", row(id)));
+  }
+}
+
+for (const [id, label] of [["claude", "Claude"], ["codex", "Codex"], ["antigravity", "Antigravity"]] as const) {
+  it(`blocks a second ${label} login while refreshing usage`, async () => {
+    let finish!: (response: Response) => void;
+    successfulLogin(id, () => new Promise(resolve => { finish = resolve; }));
+    await signIn(id);
+    expect(row(id).textContent).toContain(`Checking ${label} usage…`);
+    expect(row(id).textContent).not.toContain("Not connected");
+    expect(button("Connect", row(id))).toBeUndefined();
+    expect(button("Connect", row(id === "claude" ? "codex" : "claude")).disabled).toBe(false);
+    await act(async () => finish(Response.json({})));
+    expect(row(id).textContent).toContain("Connected");
+    expect(button("Continue").disabled).toBe(false);
+  });
+
+  it(`restores keyboard focus after ${label} sign-in`, async () => {
+    successfulLogin(id, async () => Response.json({}));
+    await signIn(id);
+    expect(document.activeElement === button(id === "claude" ? "Add account" : "Continue")).toBe(true);
+  });
+}
+
+it("leaves checking after refresh failure and retries usage without another sign-in", async () => {
+  let finish!: (response: Response) => void;
+  const refresh = vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce(Response.json({}));
+  successfulLogin("codex", refresh);
+  await signIn("codex");
+  expect(row("codex").textContent).toContain("Checking Codex usage…");
+  await act(async () => finish(new Response(null, { status: 503 })));
+  expect(row("codex").textContent).not.toContain("Checking");
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("Load error");
+  await click(button("Retry"));
+  expect(refresh).toHaveBeenCalledTimes(2);
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+  expect(row("codex").textContent).toContain("Connected");
+});
+
+it("focuses Retry when Claude reports a missing CLI", async () => {
+  await start();
+  vi.stubGlobal("fetch", async () => Response.json({ code: "cli_not_installed" }, { status: 409 }));
+  await click(button("Connect", row("claude")));
+  expect(document.activeElement === button("Retry", row("claude"))).toBe(true);
 });

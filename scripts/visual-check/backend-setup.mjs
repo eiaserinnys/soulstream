@@ -20,13 +20,20 @@ try {
   await checkStartup();
   for (const theme of ["light","dark"]) for (const width of [1280,360]) {
     const page = await browser.newPage({ viewport: { width, height: width === 360 ? 800 : 900 }, colorScheme: theme });
-    let state;
-    await page.route("**/api/**", route => {
+    let state, releaseRefresh;
+    let refreshed = false;
+    await page.route("**/api/**", async route => {
       const url = route.request().url();
+      if (url.endsWith("/claude-auth/logins/fake/code")) return route.fulfill({ json: { state: "done", login_id: "fake" } });
+      if (state === "checking" && url.endsWith("/usage/refresh")) {
+        await new Promise(resolve => { releaseRefresh = resolve; });
+        refreshed = true;
+        return route.fulfill({ json: {} });
+      }
       if (url.endsWith("/claude-auth/logins")) return route.fulfill({ json: { state: "url_ready", login_id: "fake", auth_url: "https://example.test/" } });
       if (url.endsWith("/codex")) return route.fulfill({ json: { state: "failed", provider: "codex", error: { code: "timeout" } } });
       if (url.endsWith("/antigravity")) return route.fulfill({ status: 409, json: { code: "cli_not_installed" } });
-      const accounts = state === "accounts" ? ["alex@example.test","mina@example.test"] : [];
+      const accounts = state === "accounts" ? ["alex@example.test","mina@example.test"] : refreshed ? ["alex@example.test"] : [];
       const nodes = (state === "computers" ? ["linux","win32"] : ["linux"]).map(system => ({
         name: system === "linux" ? "Studio" : "Office", system, sandbox: system === "linux",
         backends: [
@@ -37,13 +44,21 @@ try {
       }));
       return route.fulfill({ json: { show: true, pending: state === "loading", nodes } });
     });
-    for (state of ["first","accounts","failed","missing","computers","loading"]) {
+    for (state of ["first","accounts","failed","missing","computers","loading","checking"]) {
       await page.goto(server.resolvedUrls.local[0] + "mockups/backend-setup/frame.html?" + theme);
       await page.getByText(state === "loading" ? "Checking AI backends…" : "Set up AI backends").waitFor();
       if (state === "failed" || state === "missing") {
         const id = state === "failed" ? "codex" : "antigravity";
         await page.locator('[data-provider-id="' + id + '"] button').first().click();
         await page.getByText(state === "failed" ? /timed out/ : /curl -fsSL/).waitFor();
+      }
+      if (state === "checking") {
+        const row = page.locator('[data-provider-id="claude"]');
+        await row.getByRole("button").click();
+        await page.getByLabel("Claude verification code").fill("fake");
+        await page.getByRole("button", { name: "Confirm", exact: true }).click();
+        await row.getByText("Checking Claude usage…").waitFor();
+        assert.equal(await row.getByRole("button").count(), 0);
       }
       await page.evaluate(() => document.fonts.ready);
       const file = [state,theme,width].join("-") + ".png";
@@ -55,6 +70,11 @@ try {
         await page.locator(".backend-setup").evaluate(el => { el.scrollTop = 0; });
       }
       await page.screenshot({ path: resolve(out,file) });
+      if (state === "checking") {
+        releaseRefresh();
+        await page.waitForFunction(() => document.activeElement?.textContent.trim() === "Add account");
+        operations.push("Sign in with fake Claude code. Connect unavailable during refresh. Focus returned to Add account.");
+      }
       if (state === "first" && width === 1280 && theme === "light") await checkKeyboard(page);
       if (state === "missing") {
         await page.locator("[data-retry]").focus();
@@ -66,7 +86,7 @@ try {
     await page.close();
   }
   await writeFile(resolve(out,"operations.md"),operations.join("\n") + "\n");
-  console.log("24 captures passed");
+  console.log("28 captures passed");
 } finally { await browser.close(); await server.close(); }
 
 async function checkStartup() {

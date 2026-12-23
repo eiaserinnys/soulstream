@@ -70,9 +70,10 @@ export function App() {
 
   // All three startup surfaces can create the first session from an empty dock.
   const constellation = pathname === "/constellation" || pathname === "/constellation/";
-  const setupAdmin = (constellation || pathname === "/" || /^\/persistent\/?$/.test(pathname)) && startup?.setupAdmin;
+  const persistent = /^\/persistent(?:\/[^/]+)?\/?$/.test(pathname);
+  const setupAdmin = (constellation || pathname === "/" || persistent) && startup?.setupAdmin;
   const screen = (
-    /^\/persistent(?:\/[^/]+)?\/?$/.test(pathname)
+    persistent
       ? <PersistentSessionScreen sessionId={pathname.split('/')[2] ? decodeURIComponent(pathname.split('/')[2]!) : undefined}/>
       : pathname === "/oauth/consent" ? <OAuthConsentPage />
       : pathname === "/dialogues/ios" || pathname === "/dialogues/ios/"

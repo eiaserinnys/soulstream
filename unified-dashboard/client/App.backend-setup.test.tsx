@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import { act } from "react";
+import { navigateDashboard } from "./dashboard-navigation";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setI18n } from "react-i18next";
 import { createI18n } from "@soulstream/i18n";
@@ -74,4 +76,56 @@ it.each(["default", "board"])("keeps the board reachable while unknown with %s p
   await advance(2000);
   expect(view.container.textContent).toContain("Set up AI backends");
   expect(bootstrap).not.toHaveBeenCalled();
+});
+
+it("keeps the existing screen mounted across the initial setup read and session navigation", async () => {
+  history.replaceState(null, "", "/persistent/existing");
+  let finish!: (response: Response) => void;
+  const read = vi.fn(() => new Promise<Response>(resolve => { finish = resolve; }));
+  vi.stubGlobal("fetch", read);
+  await view.render(<App />);
+  const existing = view.container.querySelector("main");
+  expect(existing?.textContent).toBe("existing");
+  await act(async () => finish(Response.json({ show: false, pending: false, nodes: [] })));
+  expect(view.container.querySelector("main")).toBe(existing);
+  await act(async () => navigateDashboard("/persistent"));
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+it("renders the board immediately without remounting when setup is unnecessary", async () => {
+  // Hold the fake automatic navigation so we compare the board on the same route.
+  bootstrap.mockImplementationOnce(() => new Promise(() => {}));
+  localStorage.setItem("soulstream-pas-device:admin@example.test", JSON.stringify({ startScreen: "board" }));
+  let finish!: (response: Response) => void;
+  vi.stubGlobal("fetch", () => new Promise<Response>(resolve => { finish = resolve; }));
+  await view.render(<App />);
+  const board = view.container.querySelector("main");
+  expect(board?.textContent).toContain("Board");
+  expect(bootstrap).not.toHaveBeenCalled();
+  await act(async () => finish(Response.json({ show: false, pending: false, nodes: [] })));
+  expect(view.container.querySelector("main")).toBe(board);
+  expect(bootstrap).toHaveBeenCalledTimes(1);
+});
+
+it("stops polling on repeated provider errors and offers manual setup and Skip", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path !== "/api/backend-setup") return Response.json({ sessions: [] });
+    checks++;
+    return Response.json({ show: false, pending: true, usageError: true, nodes: [{
+      name: "desk", system: "linux", sandbox: true, backends: [
+        { id: "claude", state: "not_connected", accounts: [] },
+        { id: "codex", state: "unknown", accounts: [] },
+      ],
+    }] });
+  });
+  await view.render(<App />);
+  for (let i = 0; i < 6; i++) await advance(2000);
+  expect(checks).toBe(3);
+  expect(bootstrap).not.toHaveBeenCalled();
+  const find = (label: string) => Array.from(view.container.querySelectorAll("button")).find(b => b.textContent === label)!;
+  await click(find("Set up AI backends"));
+  expect(find("Connect").disabled).toBe(false);
+  await click(find("Skip for now"));
+  expect(bootstrap).toHaveBeenCalledTimes(1);
 });

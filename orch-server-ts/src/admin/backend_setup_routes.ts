@@ -29,6 +29,7 @@ export function registerBackendSetupRoutes(app: FastifyInstance, options: Backen
     const email = await requireAdmin(request, reply, options);
     if (!email) return reply;
     const summary = options.summary();
+    let usageError = false;
     const nodes = options.nodes().map(node => {
       const usage = summary.nodes.find(row => row.nodeId === node.nodeId)?.providers;
       const backends = (["claude", "codex", "antigravity"] as const).map(id => {
@@ -38,6 +39,7 @@ export function registerBackendSetupRoutes(app: FastifyInstance, options: Backen
           : id === "antigravity" && !options.enabled() ? "terms_required"
           : provider?.status === "auto" ? "connected"
           : provider?.status === "not_configured" ? "not_connected" : "unknown";
+        if (id !== "antigravity" && state === "unknown" && provider?.status === "error") usageError = true;
         return { id, state, accounts: id === "claude" && state === "connected"
           ? provider?.accounts?.map(account => account.email) ?? [] : [] };
       });
@@ -49,6 +51,6 @@ export function registerBackendSetupRoutes(app: FastifyInstance, options: Backen
       && !await options.hasSessions() && !(await prefs(email)).backendSetupSkipped;
     const pending = eligible && (!nodes.length || rows.some(row => row.id !== "antigravity" && row.state === "unknown"));
     const show = eligible && !pending && rows.some(row => ["terms_required", "not_connected"].includes(row.state));
-    return { show, pending, nodes };
+    return { show, pending, usageError, nodes };
   });
 }
