@@ -12,6 +12,7 @@ import {
   type SessionResourceAccessProvider,
 } from "../src/index.js";
 import type { NodeCredentialResolver } from "../src/node_credentials/types.js";
+import { createSessionCommandAudit } from "../src/audit/session_command_audit.js";
 
 const config = parseOrchServerConfig({
   environment: "test",
@@ -423,6 +424,24 @@ describe("session folder ACL on session action, background, and respond routes",
     expect(result.status).toBe(200);
     expect(requireSessionAccess).not.toHaveBeenCalled();
     expect(fixture.routeExistingSessionPendingCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { user: "editor@example.test", intent: "durable_next_turn" },
+    { user: "editor@example.test", intent: "completion_notification" },
+    { user: null, intent: "human_live_steer" },
+  ])("refuses a request without an attributable ordinary steering delivery", async ({ user, intent }) => {
+    const fixture = createAclFixture();
+    const register = vi.fn();
+    const response = await executeSessionIntervention({
+      router: fixture.router,
+      bridge: fixture.bridge,
+      commandAudit: createSessionCommandAudit(async () => { throw new Error("Unexpected audit write"); }, () => user),
+      deliveryRepositoryProvider: async () => ({ register }),
+    }, { id: "http" } as FastifyRequest, "sess-denied", { text: "continue", delivery_intent: intent });
+    expect(response).toMatchObject({ status: 403, body: { error: { code: "SESSION_ACCESS_DENIED" } } });
+    expect(register).not.toHaveBeenCalled();
+    expect(fixture.routeExistingSessionPendingCommand).not.toHaveBeenCalled();
   });
 
   it("wires the service-bearer bypass wrapper into the three HTTP route option groups", () => {

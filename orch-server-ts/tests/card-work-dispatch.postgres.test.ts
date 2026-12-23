@@ -25,6 +25,8 @@ import { AttachmentTransportConnectionError } from "../src/attachments/attachmen
 import { createLiveAttachmentCommitRepository } from "../src/runtime/live_attachment_commit_repository.js";
 import { createLiveDbSqlResolver } from "../src/runtime/live_db_sql.js";
 import { serializeCardDetail } from "../src/cards/card_operations.js";
+import { recordSteeringDeliveryInvoker, setSteeringExecutionTurn } from "../src/session/steering_delivery_invoker.js";
+import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 
 const actor = { actorKind: "agent" as const, actorSessionId: "caller-session" };
 const createInput = (idempotencyKey: string, overrides: Partial<Extract<DispatchWorkInput, { kind: "create" }>> = {}): Extract<DispatchWorkInput, { kind: "create" }> => ({
@@ -488,7 +490,17 @@ describe("card work dispatch transaction contracts", () => {
     await h.sql`UPDATE cards SET assignee_kind='session',assignee_agent_id=NULL,assignee_session_id='owner-session' WHERE id=${cardId}`;
 
     const input = { kind: "followup" as const, cardId, request: "다음 지시", brief: "확인할 결과", idempotencyKey: "followup-replay" };
-    const receipt = await stack.service.accept(input, actor);
+    const [editor] = await h.sql`INSERT INTO users(email) VALUES ('followup-editor@example.test') RETURNING id`;
+    await h.sql`INSERT INTO session_deliveries (delivery_id, target_session_id, relation_key, intent, source, payload_hash)
+      VALUES ('editor-input', 'caller-session', 'editor-input', 'human_live_steer', 'user_message', 'fixture')`;
+    await h.sql`UPDATE sessions SET execution_registration_id = 'editor-execution' WHERE session_id = 'caller-session'`;
+    const db = stack.sql as unknown as SqlClient;
+    const turn = { sessionId: "caller-session", nodeId: "node-a", registrationId: "editor-execution", turnId: "editor-turn" };
+    await recordSteeringDeliveryInvoker(db, "editor-input", { actorUserId: editor!.id }, true);
+    expect(await setSteeringExecutionTurn(db, { ...turn, deliveryIds: ["editor-input"] })).toBe(true);
+    const receipt = await stack.service.accept(input, actor).finally(async () => {
+      await setSteeringExecutionTurn(db, { ...turn, deliveryIds: null });
+    });
     expect(receipt).toMatchObject({ accepted: true, idempotent: false, work: { kind: "delivery", sessionId: "owner-session" } });
     if (receipt.work.kind !== "delivery") throw new Error("Expected delivery receipt");
     const expectedComment = "요청 원문:\n다음 지시\n\n필요한 맥락과 완료기준:\n확인할 결과";
@@ -499,6 +511,11 @@ describe("card work dispatch transaction contracts", () => {
     expect(deliveryRows[0]).toMatchObject({ target_session_id: "owner-session", source_session_id: "caller-session", producer_id: receipt.operationId, source: "card_change", intent: "durable_next_turn", state: "pending" });
     expect(deliveryRows[0]!.payload.text).toContain(expectedComment);
     expect(deliveryRows[0]!.payload.caller_info).toEqual({ source: "agent", session_id: "caller-session" });
+    expect(await h.sql`SELECT user_id, sender_session_id FROM steering_delivery_scope WHERE delivery_id = ${receipt.work.deliveryId}`)
+      .toEqual(expect.arrayContaining([
+        { user_id: null, sender_session_id: "caller-session" },
+        { user_id: editor!.id, sender_session_id: null },
+      ]));
     expect(stack.optionsForService.emitCardUpdated).toHaveBeenCalledTimes(1);
 
     const replay = await stack.service.accept(input, actor);

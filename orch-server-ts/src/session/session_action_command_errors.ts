@@ -66,6 +66,10 @@ export async function executeInterveneCommand(
       ? response
       : { ...response, deliveryId: durableDeliveryId } };
   } catch (error) {
+    if (error instanceof SessionCommandRouteError && error.code === "SESSION_ISOLATION_UNAVAILABLE") {
+      await settleDelivery?.({ resumeRejected: error.message });
+      return sessionCommandRouteErrorResponse(error);
+    }
     if (isResumeRejected(error)) {
       // 노드가 영구로 거절했다. durable로 접수됐어도 사용자는 다음 턴을 기다릴 필요가 없다.
       await settleDelivery?.({ resumeRejected: stringField(error.response.message, "Node command failed") });

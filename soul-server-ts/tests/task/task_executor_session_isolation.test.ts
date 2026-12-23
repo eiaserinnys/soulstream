@@ -292,6 +292,67 @@ describe("TaskExecutor turn isolation gate", () => {
     },
   );
 
+  it.each(["held-retry", "admission-conflict"])(
+    "binds recovered queued delivery scope before execution without a stored tier (%s)",
+    async deliveryId => {
+      const turns: EngineExecuteParams[] = [];
+      const recovered = makeAdoptableRunner(makeEngine(turns), {
+        tier: "restricted", policyDigest: "digest-1:non-admin", attachedWorktreeIds: [],
+      });
+      const decision = { nonAdminOwner: true, profileAllowListed: false, requiredTier: "restricted", scopedSteering: true } as const;
+      const task = makeTask({ interventionQueue: [{ ...makeQueuedNextTurn(), deliveryId }] });
+      task.explicitTools = explicitTools(decision, "claude", claudeAgent, task);
+      const bind = vi.fn(async (_sessionId: string, _registration: string, _turn: string, ids: string[] | null) => {
+        expect(turns).toHaveLength(ids === null ? 1 : 0);
+      });
+      const turnAccess = vi.fn().mockResolvedValue(decision);
+      const runnerProcessFactory = Object.assign(
+        vi.fn(() => { throw new Error("adoption must reuse the runner"); }),
+        { recover: vi.fn(() => recovered.runner), isolationSupported: true },
+      );
+      const executor = makeTaskExecutor({
+        ...makeMocks(), engineFactory: () => makeEngine([]), runnerProcessFactory,
+        turnAccess, setSteeringTurn: bind,
+      });
+      await executor.recoverRegisteredRunner(task, makeRestrictedRegistration(), "execute-old", "adopt");
+      expect(turnAccess).toHaveBeenCalledWith(task.agentSessionId, [deliveryId]);
+      expect(bind).toHaveBeenCalledTimes(2);
+      const [sessionId, registrationId, turnId] = bind.mock.calls[0]!;
+      expect(bind).toHaveBeenNthCalledWith(1, sessionId, registrationId, turnId, [deliveryId]);
+      expect(bind).toHaveBeenNthCalledWith(2, sessionId, registrationId, turnId, null);
+    },
+  );
+
+  it("clears the saved completion scope before an unscoped turn on the same runner", async () => {
+    const turns: EngineExecuteParams[] = [];
+    const scopedDelivery = makeQueuedNextTurn();
+    const task = makeTask({ interventionQueue: [scopedDelivery] });
+    const engine = makeEngine(turns, () => {
+      if (turns.length === 1) task.interventionQueue.push({ text: "ordinary turn", user: "user" });
+    });
+    const recovered = makeAdoptableRunner(engine, {
+      tier: "restricted", policyDigest: "digest-1:non-admin", attachedWorktreeIds: [],
+    });
+    const decision = { nonAdminOwner: true, profileAllowListed: false, requiredTier: "restricted" } as const;
+    task.explicitTools = explicitTools(decision, "claude", claudeAgent, task);
+    const bind = vi.fn(async (_session: string, _registration: string, _turn: string, ids: string[] | null) => {
+      expect(turns).toHaveLength(ids && ids.length > 0 ? 0 : 1);
+    });
+    const executor = makeTaskExecutor({
+      ...makeMocks(),
+      engineFactory: () => engine,
+      runnerProcessFactory: Object.assign(
+        vi.fn(() => { throw new Error("adoption must reuse the runner"); }),
+        { recover: vi.fn(() => recovered.runner), isolationSupported: true },
+      ),
+      turnAccess: vi.fn(async (_id, ids) => ({ ...decision, scopedSteering: ids?.includes(scopedDelivery.deliveryId) })),
+      setSteeringTurn: bind,
+    });
+    await executor.recoverRegisteredRunner(task, makeRestrictedRegistration(), "execute-old", "adopt");
+    expect(turns.map(turn => turn.prompt)).toEqual(["queued next turn", "ordinary turn"]);
+    expect(bind.mock.calls.map(([, , , ids]) => ids)).toEqual([[scopedDelivery.deliveryId], null, []]);
+  });
+
   it.each([
     { name: "no gate (mode off)", decision: undefined },
     {

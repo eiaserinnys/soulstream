@@ -1,17 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FastifyRequest } from "fastify";
+import { evaluateFolders } from "../src/board/folder_policy.js";
 import { applyCardQuestionReply } from "../src/session/card_question_reply.js";
 
 const request = { log: {} } as unknown as FastifyRequest;
-const detail = (folderId: string) => ({
-  card: { id: "card-1", folder_id: folderId }, reports: [], questions: [], comments: [], sessions: [], notes: [], nowHistory: [],
+const detail = (folderId: string, createdBy?: string) => ({
+  card: { id: "card-1", folder_id: folderId, created_by_user_id: createdBy }, reports: [], questions: [], comments: [], sessions: [], notes: [], nowHistory: [],
 });
-const cardOptions = (folderId: string, answer = vi.fn(async () => ({
-  operation: { target_kind: "card", target_id: "card-1" },
-  snapshot: { folder: { id: folderId }, card: { id: "card-1" } },
-  idempotent: false,
-}))) => {
-  const service = { getCard: async () => detail(folderId), answerQuestion: answer };
+const cardOptions = (folderId: string, createdBy?: string) => {
+  const answer = vi.fn(async () => ({
+    operation: { target_kind: "card", target_id: "card-1" },
+    snapshot: { folder: { id: folderId }, card: { id: "card-1" } },
+    idempotent: false,
+  }));
+  const service = { getCard: async () => detail(folderId, createdBy), projectCards: async (cards: unknown[]) => cards, answerQuestion: answer };
   return {
     answer,
     options: {
@@ -52,7 +54,38 @@ describe("board answers reach the card only through the same access checks", () 
     })).rejects.toMatchObject({ statusCode: 403 });
     expect(order).toEqual(["session"]);
   });
-  it("saves the answer when the caller may read the card folder", async () => {
+  it.each([
+    { level: "use", reportFolderId: "report-folder", allowed: false },
+    { level: "edit", reportFolderId: "report-folder", allowed: true },
+    { level: "use", reportFolderId: "card-folder", allowed: false },
+    { level: "edit", reportFolderId: "card-folder", allowed: true },
+    { level: "use", reportFolderId: "card-folder", author: true, allowed: true },
+  ] as const)("checks report answer with $level from $reportFolderId (allowed: $allowed)", async testCase => {
+    const { level, reportFolderId, allowed } = testCase;
+    const { options, answer } = cardOptions("card-folder", "author" in testCase ? "editor" : undefined);
+    const policy = evaluateFolders("editor", [
+      { id: "report-folder", parent_folder_id: null },
+      { id: "card-folder", parent_folder_id: null },
+    ], [
+      { role_id: "editor-role", resource_id: "report-folder", level: "edit" },
+      { role_id: "editor-role", resource_id: "card-folder", level },
+    ]);
+    const requireSessionAccess = vi.fn(async () => ({ folderId: reportFolderId }));
+    const reply = applyCardQuestionReply({ action: "card", cardId: "card-1", questionId: "q-1", option: "진행" }, {
+      sessionId: "pas", request, requireSessionAccess, cardOptions: options,
+      resolveAccess: () => ({ restricted: true, policy }),
+      resolveActor: () => ({ actorKind: "user", actorUserId: "editor@example.test", actorSessionId: null }),
+    });
+    if (!allowed) {
+      await expect(reply).rejects.toMatchObject({ statusCode: 403, code: "FOLDER_ACCESS_DENIED" });
+      expect(answer).not.toHaveBeenCalled();
+    } else {
+      await expect(reply).resolves.toBeUndefined();
+      expect(answer).toHaveBeenCalledOnce();
+    }
+    expect(requireSessionAccess).toHaveBeenCalledWith({ request, sessionId: "pas" });
+  });
+  it("saves the answer for unrestricted access", async () => {
     const { options, answer } = cardOptions("report-folder");
     await applyCardQuestionReply({ action: "card", cardId: "card-1", questionId: "q-1", option: "진행" }, {
       sessionId: "pas", request, requireSessionAccess: async () => undefined, cardOptions: options,

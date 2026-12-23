@@ -25,7 +25,7 @@ export const conversationRouteAuthRequirements = {
   "GET /api/conversations/v1/threads/:id/messages/:request_id": true,
   "GET /api/conversations/v1/threads/:id/items/:item_id/attachments/:attachment_id": true,
 } as const;
-export type ConversationRouteOptions = { messages?: ConversationMessageService; service: ConversationService; resolveAccount(request: FastifyRequest): Promise<string | null>; resolveProfileUse?(request: FastifyRequest): Promise<((id: string) => boolean) | undefined>; liveEvents?: SessionHistoryLiveEventSource; closeAfterHistorySync?: boolean };
+export type ConversationRouteOptions = { messages?: ConversationMessageService; service: ConversationService; resolveAccount(request: FastifyRequest): Promise<string | null>; requireSteeringAccess?(request: FastifyRequest, sessionId: string): Promise<void>; resolveProfileUse?(request: FastifyRequest): Promise<((id: string) => boolean) | undefined>; liveEvents?: SessionHistoryLiveEventSource; closeAfterHistorySync?: boolean };
 export function registerConversationRoutes(app: FastifyInstance, options: ConversationRouteOptions): void {
   const history = new ConversationHistory(options.service.historySql, app.log);
   const wrap = (handler: (request: FastifyRequest, account: string, reply: FastifyReply) => Promise<unknown> | unknown) =>
@@ -89,7 +89,7 @@ export function registerConversationRoutes(app: FastifyInstance, options: Conver
   } }, wrap(async (r,a) => {
     const id=param(r);
     const admitted = await options.service.withThread(r,a,id,binding => messageService().admit(r,id,r.body,binding.active_session_id ?? id,
-      target => options.service.requireExecutionAccess(r,target)));
+      target => options.requireSteeringAccess?.(r,target) ?? options.service.requireExecutionAccess(r,target)));
     return admitted.result;
   }));
   app.get("/api/conversations/v1/threads/:id/messages/:request_id", wrap(async (r,a) => {

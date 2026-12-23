@@ -12,10 +12,15 @@ export async function prepareCardReminderSchema(h: PagePostgresHarness) {
 /** The canonical delivery ledger tables that card mutations write notices into. */
 export async function prepareCardDeliverySchema(h: Pick<PagePostgresHarness, "sql">) {
   const schema = await readFile(new URL("../../packages/db-schema/sql/schema.sql", import.meta.url), "utf8");
-  for (const table of ["worktrees", "session_deliveries", "session_delivery_relation_consumptions", "event_ingress_receipts"]) {
+  await h.sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS execution_registration_id TEXT`;
+  for (const table of ["worktrees", "session_deliveries", "steering_delivery_invokers", "steering_active_turns",
+    "steering_turn_history", "steering_launch_invokers", "session_delivery_relation_consumptions", "event_ingress_receipts"]) {
     const ddl = schema.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\([\\s\\S]*?\\n\\);`))?.[0];
     if (!ddl) throw new Error(`Actual schema is missing ${table}`);
     await h.sql.unsafe(ddl);
   }
+  const steeringScope = schema.match(/CREATE OR REPLACE VIEW steering_delivery_scope AS[\s\S]*?;/)?.[0];
+  if (!steeringScope) throw new Error("Actual schema is missing steering_delivery_scope");
+  await h.sql.unsafe(steeringScope);
   await h.sql.unsafe(schema.match(/ALTER TABLE session_deliveries\n    ADD COLUMN IF NOT EXISTS aggregate_state[\s\S]*?;/)![0]);
 }

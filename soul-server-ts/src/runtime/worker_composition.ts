@@ -42,7 +42,7 @@ import { EventOutbox } from "../upstream/event_outbox.js";
 import { EventOutboxPump } from "../upstream/event_outbox_pump.js";
 import { EventOutboxPumpMux } from "../upstream/event_outbox_pump_mux.js";
 import { RunnerRegistrationScanCache } from "../runner/runner_registration_scan_cache.js";
-import { composeTaskRuntime, createWorkerAttachmentRuntime, type TaskRuntimeComposition } from "./task_runtime_composition.js";
+import { composeTaskRuntime, createWorkerAttachmentRuntime, readWorkerTurnAccess, type TaskRuntimeComposition } from "./task_runtime_composition.js";
 import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
 import { composeClaudeRuntime, composeClaudeAccountServices, composeQueuedDeliveryStartupRecovery, createClaudeForegroundRegistry } from "./claude_runtime_composition.js";
 import { composeClaudeLoginService, seedLegacyClaudeAccount } from "./claude_login_runtime_composition.js";
@@ -230,6 +230,8 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     modelCatalog,
     sessionMutations,
     observePersistentResume, attachmentRuntime.taskRuntime.prepareAttachmentInput,
+    async (sessionId, deliveryId) =>
+      (await readWorkerTurnAccess(orchProxyConfig, sessionId, [deliveryId])).scopedSteering === true,
   );
   worktreeService = composeWorktreeService(env, orchHostClientDeps,
     () => listActiveTaskWorkspaceDirs(taskManager.listTasks(), (profileId) => agentRegistry.get(profileId)?.workspace_dir),

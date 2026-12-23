@@ -64,8 +64,9 @@ export class SessionDeliveryRepository {
     params: RegisterSessionDeliveryRequest,
     authenticatedWorkerDelivery = false,
     onInserted?: (sql: SqlClient, deliveryId: string) => Promise<void>,
+    onMatched?: (sql: SqlClient, deliveryId: string) => Promise<void>,
   ): Promise<RegisterSessionDeliveryResult> {
-    return await registerSessionDelivery(this.sql, params, authenticatedWorkerDelivery, onInserted);
+    return await registerSessionDelivery(this.sql, params, authenticatedWorkerDelivery, onInserted, onMatched);
   }
 
   async get(deliveryId: string): Promise<SessionDeliveryRow | null> {

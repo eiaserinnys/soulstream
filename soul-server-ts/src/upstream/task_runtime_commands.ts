@@ -68,6 +68,7 @@ export interface CreateSessionRuntimeParams {
 
 export interface InterveneRuntimeParams {
   requiredExecutionTier?: Task["requiredExecutionTier"];
+  steeringNextTurn?: boolean;
   agentSessionId: string;
   text: string;
   user?: string;
@@ -253,6 +254,7 @@ export class TaskRuntimeCommands {
       {
         agentSessionId: params.agentSessionId,
         requiredExecutionTier: params.requiredExecutionTier,
+        ...(params.steeringNextTurn ? { steeringNextTurn: true } : {}),
         text: params.deliveryPreDispatched || (params.attachmentIds && params.attachmentIds.length > 0)
           ? params.text
           : appendAttachmentPathNotes(params.text, params.attachmentPaths),

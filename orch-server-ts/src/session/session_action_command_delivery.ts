@@ -43,6 +43,7 @@ const PRE_CLAIM_LEASE_MS = 120_000;
 
 export interface DurableHumanInterventionInput {
   agentSessionId: string;
+  sourceSessionId?: string | undefined;
   text: string;
   user: string;
   conversationText?: string;
@@ -96,6 +97,7 @@ export async function registerDurableHumanIntervention(
   const registered = await register({
     deliveryId,
     targetSessionId: input.agentSessionId,
+    ...(input.sourceSessionId ? { sourceSessionId: input.sourceSessionId } : {}),
     relationKey,
     completionId,
     intent: "human_live_steer",
@@ -124,6 +126,8 @@ export async function admitDurableHumanIntervention(
   payload: InterveneNodeCommandPayload,
   workerRelay = false,
   onInserted?: Parameters<SessionActionDeliveryRepository["register"]>[2],
+  onMatched?: Parameters<SessionActionDeliveryRepository["register"]>[3],
+  sourceSessionId?: string,
 ): Promise<{
   payload: InterveneNodeCommandPayload;
   deliveryId?: string;
@@ -142,11 +146,12 @@ export async function admitDurableHumanIntervention(
   const repository = await options.deliveryRepositoryProvider();
   let stored: RegisterSessionDeliveryResult | undefined;
   const registered = await registerDurableHumanIntervention(
-    async (params) => (stored = await (onInserted
-      ? repository.register(params, workerRelay, onInserted)
+    async (params) => (stored = await (onInserted || onMatched
+      ? repository.register(params, workerRelay, onInserted, onMatched)
       : workerRelay ? repository.register(params, true) : repository.register(params))),
     {
       agentSessionId: payload.agentSessionId,
+      sourceSessionId,
       text: payload.text,
       user: payload.user,
       conversationText: payload._conversation_text,

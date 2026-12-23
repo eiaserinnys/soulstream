@@ -107,7 +107,7 @@ export async function mutateCardRouteBody(...args: Parameters<typeof applyCardRo
 async function applyCardRouteMutation(options: CardRouteBodyOptions, operation: CardOperation,
   cardId: string | undefined, input: unknown, resolveAccess: ResolveAccess,
   resolveActor: () => FolderActorParams | Promise<FolderActorParams>, questionId?: string, itemIdPath?: string | number,
-  uploadCommentAttachment?: BoundCommentAttachmentUpload, userFields = false, verifiedAnswer = false) {
+  uploadCommentAttachment?: BoundCommentAttachmentUpload, userFields = false, verifiedAnswer?: "question-session" | "report") {
   const service = await options.cardServiceProvider!();
   const body = z.record(z.string(), z.unknown()).parse(input);
   let loading: Promise<FolderAccess> | undefined;
@@ -122,15 +122,21 @@ async function applyCardRouteMutation(options: CardRouteBodyOptions, operation: 
     target = await readCardTarget(service, cardId!);
     if (!target) throw new CardNotFoundError();
     const scope = await folderAccess();
-    const own = (operation === "answer_card_question" && verifiedAnswer) ||
-      (!!target.created_by_user_id && target.created_by_user_id === folderPolicy(scope.access)?.userId);
-    if (operation==="answer_card_question" && scope.access.restricted && !own) throw folderAccessDeniedError();
+    const policy = folderPolicy(scope.access);
+    const reportAnswer = verifiedAnswer === "report";
+    const own = (operation === "answer_card_question" && verifiedAnswer === "question-session") ||
+      (!!target.created_by_user_id && target.created_by_user_id === policy?.userId);
+    if (operation==="answer_card_question" && scope.access.restricted && !own && !reportAnswer) throw folderAccessDeniedError();
+    if (reportAnswer && scope.access.restricted && !own && !policy) throw folderAccessDeniedError();
     const control = ["set_card_status","answer_card_question","add_card_comment","start_card_work"].includes(operation);
     assertCardFolder(scope,target.folder_id,operation==="move_card" || body.archived===true ? "manage" : own && control ? "use":"edit");
   }
   if (operation === "move_card") await assertBodyFolder();
   // Laziness preserves the existing request's access checks before actor authentication.
-  const actor = await resolveActor();
+  const resolvedActor = await resolveActor();
+  const actor = operation === "answer_card_question" && verifiedAnswer
+    ? { ...resolvedActor, requireSteeringAttribution: true }
+    : resolvedActor;
   if (operation === "start_card_work" && actor.actorKind !== "agent")
     throw Object.assign(new Error("Trusted assignee session required"), { statusCode: 403 });
   let operationBody = operation === "answer_card_question" || operation === "withdraw_card_question" ? { ...body, ...(questionId === undefined ? {} : { questionId }) }

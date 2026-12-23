@@ -96,6 +96,18 @@ function makeOrch(): OrchProxyConfig {
 }
 
 describe("TaskCompletionNotifier.notify", () => {
+  it("withholds a legacy notice when the child’s terminal revision has a steering cap", async () => {
+    const tm = makeTaskManagerStub();
+    const isScopedCompletion = vi.fn(async () => true);
+    const notifier = new TaskCompletionNotifier(
+      NODE_ID, tm.taskManager, makeAgentRegistry(), vi.fn(), silentLogger, undefined, undefined,
+      undefined, false, undefined, undefined, isScopedCompletion,
+    );
+    await expect(notifier.notifyForDelete({ ...makeChild(), terminalEventId: 47 })).resolves.toBe(true);
+    expect(isScopedCompletion).toHaveBeenCalledExactlyOnceWith("child-sess-1", 47);
+    expect(tm.addIntervention).not.toHaveBeenCalled();
+  });
+
   it.each([true, false])("checks profile use before local completion can resume (allowed: %s)", async allowed => {
     const tm = makeTaskManagerStub();
     const fetchImpl = vi.fn().mockResolvedValue(allowed ? new Response(null, { status: 204 }) :

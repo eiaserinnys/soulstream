@@ -8,6 +8,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
+import type { SessionDeliveryRepository } from "../src/control_plane/repositories/session_delivery_repository.js";
 import { registerSessionDelivery } from
   "../src/control_plane/repositories/session_delivery_relation_repository.js";
 import {
@@ -58,6 +59,7 @@ describe("ExternalInputService.admit", () => {
       "externalInputReceipts",
       "externalReplies",
       "sessionDeliveries",
+      "steeringDeliveryInvokers",
       "sessionDeliveriesAggregateState",
       "sessionDeliveriesAggregateStateCheck",
       "sessionDeliveryAttempts",
@@ -219,8 +221,8 @@ describe("ExternalInputService.admit", () => {
       router,
       bridge,
       deliveryRepositoryProvider: async () => ({
-        register: async (params: Parameters<typeof registerSessionDelivery>[1]) =>
-          await registerSessionDelivery(harness.sql as unknown as SqlClient, params),
+        register: async (...args: Parameters<SessionDeliveryRepository["register"]>) =>
+          await registerSessionDelivery(harness.sql as unknown as SqlClient, ...args),
       }),
     } as unknown as SessionActionCommandRouteOptions;
     const service = createService({

@@ -49,6 +49,7 @@ export interface SendMessageToSessionParams {
   callerTurnId?: string;
   deliveryCreatedAt?: string;
   deliveryAttemptToken?: string;
+  centralOnly?: boolean;
 }
 
 /**
@@ -87,7 +88,7 @@ export type SendMessageToSessionResult =
       fallback_error: string;
       /** Next step for the caller when the failure is a missing target session. */
       hint?: string;
-      code?: "MCP_POLICY_DENIED";
+      code?: "MCP_POLICY_DENIED" | "PROFILE_USE_DENIED" | "SESSION_ISOLATION_UNAVAILABLE";
     };
 
 export async function sendMessageToSession(
@@ -98,6 +99,7 @@ export async function sendMessageToSession(
     targetSessionId,
     message,
     callerInfo,
+    centralOnly,
     ...deliveryMetadata
   } = params;
   const request = ensureHumanDeliveryIdentity({
@@ -107,6 +109,7 @@ export async function sendMessageToSession(
     callerInfo,
     ...deliveryMetadata,
   });
+  if (centralOnly) return relayThroughOrch(deps, request, null);
 
   let ownerNodeId: string | null;
   try {
@@ -243,9 +246,14 @@ async function relayThroughOrch(
         },
       };
     } catch (err) {
-      if (err instanceof OrchInterveneRequestError
-        && readOrchErrorEnvelopeText({ status: err.status, statusText: "" }, err.responseBody).code === "MCP_POLICY_DENIED") {
-        return { ok: false, code: "MCP_POLICY_DENIED", error: MESSAGE_RECIPIENT_DENIED, fallback_error: MESSAGE_RECIPIENT_DENIED };
+      if (err instanceof OrchInterveneRequestError) {
+        const refusal = readOrchErrorEnvelopeText({ status: err.status, statusText: "" }, err.responseBody);
+        if (refusal.code === "MCP_POLICY_DENIED") {
+          return { ok: false, code: "MCP_POLICY_DENIED", error: MESSAGE_RECIPIENT_DENIED, fallback_error: MESSAGE_RECIPIENT_DENIED };
+        }
+        if (refusal.code === "PROFILE_USE_DENIED" || refusal.code === "SESSION_ISOLATION_UNAVAILABLE") {
+          return { ok: false, code: refusal.code, error: refusal.message, fallback_error: refusal.message };
+        }
       }
       const status = err instanceof OrchInterveneRequestError ? err.status : undefined;
       const retryable = status === undefined || status >= 500;

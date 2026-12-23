@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
+import { prepareCardDeliverySchema } from "./card-reminder-postgres-fixture.js";
 import { appendCardEventTx } from "./card-work-postgres-fixture.js";
 
 // bulk_set_card_status moves many cards with one key, reporting each card separately.
@@ -15,10 +16,11 @@ describe("bulk_set_card_status", () => {
 
   beforeAll(async () => {
     h = await createPagePostgresHarness();
-    await h.sql`CREATE TABLE worktrees(id TEXT PRIMARY KEY)`;
+    await prepareCardDeliverySchema(h);
     await h.sql`ALTER TABLE sessions ADD COLUMN worktree_id TEXT REFERENCES worktrees(id)`;
     await h.sql`ALTER TABLE sessions ADD COLUMN model_preset TEXT`;
-    await h.sql`INSERT INTO worktrees(id) VALUES('wt-1')`;
+    await h.sql`INSERT INTO worktrees(id,node_id,repo_id,canonical_path,branch,created_from_sha,created_by_session_id,worktree_identity)
+      VALUES('wt-1','node-1','repo-1','/worktrees/wt-1','test-branch','test-sha','pas','wt-1-test')`;
     await h.sql`INSERT INTO folders(id,name) VALUES('bulk','일괄')`;
     await h.sql`INSERT INTO sessions(session_id,status,agent_id) VALUES('pas','idle','pas-agent')`;
     await h.sql`INSERT INTO sessions(session_id,status) VALUES('worker','idle'),('busy','idle'),('spare','idle')`;

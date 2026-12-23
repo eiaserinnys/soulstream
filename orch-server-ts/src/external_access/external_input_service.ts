@@ -2,6 +2,7 @@ import { isDeepStrictEqual as reactionValuesEqual } from "node:util";
 import { createHash, randomUUID } from "node:crypto";
 
 import { SERVICE_CALLER } from "../auth/service_caller.js";
+import { recordSteeringDeliveryInvoker, requireMatchingSteeringDeliveryInvoker } from "../session/steering_delivery_invoker.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { asPostgresJsonValue } from "../control_plane/repository_helpers.js";
 import { deliveryVisibleStatus } from "../control_plane/delivery_visible_status.js";
@@ -287,10 +288,14 @@ export class ExternalInputService {
       if (receipt.filtered) return { conflict: false, receipt };
       // Same assembly as the HTTP intervention path: the retry after this
       // commit must produce the same normalized payload hash.
+      const actor = { actorUserId: grant.owner_email };
       const registered = await registerDurableHumanIntervention(
         async (params) => await registerSessionDelivery(
           tx as unknown as SqlClient,
           params,
+          false,
+          (deliveryTx, id) => recordSteeringDeliveryInvoker(deliveryTx, id, actor, true),
+          (deliveryTx, id) => requireMatchingSteeringDeliveryInvoker(deliveryTx, id, receipt.target_session_id, actor),
         ),
         {
           agentSessionId: receipt.target_session_id,

@@ -3,13 +3,13 @@ import { evaluateFolders } from "../src/board/folder_policy.js";
 import { createTurnAccess } from "../src/session/turn_access.js";
 import type { FastifyRequest } from "fastify";
 
-const edit = (userId: string) => ({
+const edit = (userId: string, level: "use" | "edit" = "edit") => ({
   restricted: true,
   allowedFolderIds: ["f"],
   policy: evaluateFolders(
     userId,
     [{ id: "f", parent_folder_id: null }],
-    [{ role_id: "r", resource_id: "f", level: "edit" }],
+    [{ role_id: "r", resource_id: "f", level }],
   ),
 });
 const root = { session_id: "parent", caller_session_id: null };
@@ -27,15 +27,16 @@ const read = async () => ({
       : { root: { session_id: id, caller_session_id: null }, ancestors: [] },
 });
 
-it("lets an editor interrupt but reserves turns and answers for owner, Admin and paired caller chain", async () => {
+it("lets editors steer and answer while preserving owner, Admin and paired caller access", async () => {
   const guard = createTurnAccess({
     auth: { configuredToken: "service", nodeCredentials: { resolve: () => ({ node_id: "n" }) } },
     read,
-    resolveOwner: async () => ({ ownerEmail: "editor", callerInfo: {} }),
+    resolveOwner: async (id: string) => ({ ownerEmail: id === "editor-session" ? "editor" : "use", callerInfo: {} }),
     access: {
       resolveAccess: async ({ request, accessEmail }: { request: FastifyRequest; accessEmail?: string }) => {
         const user = accessEmail ?? request.headers.user;
-        return user === "admin" ? { restricted: false, allowedFolderIds: [] } : edit(String(user));
+        return user === "admin" ? { restricted: false, allowedFolderIds: [] }
+          : edit(String(user), user === "use" || user === "owner" ? "use" : "edit");
       },
     },
   } as unknown as Parameters<typeof createTurnAccess>[0]);
@@ -52,19 +53,22 @@ it("lets an editor interrupt but reserves turns and answers for owner, Admin and
       } as unknown as FastifyRequest,
       "target",
       route.endsWith("/interrupt"),
+      !route.endsWith("/respond"),
     );
   await expect(submit("editor", "/api/sessions/target/interrupt")).resolves.toBeDefined();
   for (const route of [
     "/api/sessions/target/intervene",
     "/api/sessions/target/message",
-    "/api/sessions/target/respond",
     "/api/cards/c/questions/q/answer",
   ]) {
-    await expect(submit("editor", route)).rejects.toMatchObject({ statusCode: 403 });
-    await expect(submit("editor", route, "unrelated")).rejects.toMatchObject({ statusCode: 403 });
-    await expect(submit("editor", route, "parent")).resolves.toMatchObject({ email: "editor" });
+    await expect(submit("editor", route)).resolves.toBeDefined();
+    await expect(submit("use", route)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(submit("editor", route, "editor-session")).resolves.toMatchObject({ email: "editor" });
+    await expect(submit("use", route, "unrelated")).rejects.toMatchObject({ statusCode: 403 });
+    await expect(submit("use", route, "parent")).resolves.toMatchObject({ email: "use" });
     for (const user of ["owner", "admin"]) await expect(submit(user, route)).resolves.toBeDefined();
   }
+  await expect(submit("editor", "/api/sessions/target/respond")).rejects.toMatchObject({ statusCode: 403 });
 });
 
 it("accepts worker relays only on intervene with matching node identity", async () => {

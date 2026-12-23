@@ -1,5 +1,5 @@
 import { fetchOrchResponse } from "../control_plane/persistence_host_transport.js";
-import { hostMessages } from "../security/host_access.js";
+import { hostMessages, type HostDecision } from "../security/host_access.js";
 import { randomUUID } from "node:crypto";
 
 import type { Logger } from "pino";
@@ -66,6 +66,40 @@ export interface TaskRuntimeCompositionParams {
   worktreeResolver?: WorktreeExecutionResolver;
   sessionMutations?: Pick<SessionMutationHost, "setModelSelection">;
   sessionIsolation?: SessionIsolationComposition;
+}
+
+export async function readWorkerTurnAccess(
+  orchProxyConfig: OrchProxyConfig,
+  sessionId: string,
+  deliveryIds: readonly string[] | undefined,
+): Promise<HostDecision> {
+  const query = new URLSearchParams({ turn_session: sessionId });
+  for (const id of new Set(deliveryIds)) query.append("delivery_id", id);
+  const path = `/api/agent-profiles/runtime?${query}`;
+  const fetchDecision = () => fetchOrchResponse(orchProxyConfig, "GET", path, undefined, { timeoutMs: 2000 });
+  let response = await fetchDecision().catch(() => undefined);
+  if (!response || response.status >= 500) {
+    await new Promise(resolve => setTimeout(resolve, 250));
+    response = await fetchDecision().catch(() => undefined);
+  }
+  if (!response?.ok) throw new Error(hostMessages().hostUnavailable);
+  const { nonAdminOwner, profileAllowListed, requiredTier, scopedSteering, profiles } = await response.json() as Record<string, unknown>;
+  // Older orchestrators return the normal catalog for an unknown query parameter.
+  if (nonAdminOwner === undefined && profileAllowListed === undefined && Array.isArray(profiles)) {
+    return { nonAdminOwner: true, profileAllowListed: false, requiredTier: "restricted" };
+  }
+  if (typeof nonAdminOwner !== "boolean" || typeof profileAllowListed !== "boolean") {
+    throw new Error(hostMessages().hostUnavailable);
+  }
+  if (requiredTier !== undefined && requiredTier !== "restricted") {
+    throw new Error(hostMessages().hostUnavailable);
+  }
+  return {
+    nonAdminOwner,
+    profileAllowListed,
+    ...(scopedSteering === true ? { scopedSteering: true } : {}),
+    requiredTier: nonAdminOwner ? "restricted" : requiredTier,
+  };
 }
 
 export function createWorkerAttachmentRuntime(
@@ -159,6 +193,17 @@ export function composeTaskRuntime(
     env.CLAUDE_SESSION_RUNTIME_V2_ENABLED,
     completionDeliveryRepository,
     env.CLAUDE_BACKGROUND_RETENTION_CAP_MS,
+    async (sessionId, terminalEventId) => {
+      const query = new URLSearchParams({
+        turn_session: sessionId,
+        completion_revision: terminalEventId === undefined ? "" : String(terminalEventId),
+      });
+      const response = await fetchOrchResponse(orchProxyConfig, "GET", `/api/agent-profiles/runtime?${query}`,
+        undefined, { timeoutMs: 2000 });
+      if (!response.ok) throw new Error(hostMessages().hostUnavailable);
+      const access = await response.json() as { scopedCompletion?: boolean };
+      return access.scopedCompletion === true;
+    },
   );
   const completionDeliveryRecoveryWorker = env.CLAUDE_SESSION_RUNTIME_V2_ENABLED
     ? new CompletionDeliveryRecoveryWorker({
@@ -200,6 +245,11 @@ export function composeTaskRuntime(
       }
     : undefined;
   taskExecutor = new TaskExecutor({
+    async setSteeringTurn(sessionId, registrationId, turnId, deliveryIds) {
+      const response = await fetchOrchResponse(orchProxyConfig, "POST", "/api/agent-profiles/runtime/steering-turn",
+        { sessionId, registrationId, turnId, deliveryIds }, { timeoutMs: 2000 });
+      if (!response.ok) throw new Error(hostMessages().hostUnavailable);
+    },
     reportIsolationRefusal(sessionId) {
       reportWorkerRefusal(
         { orch: orchProxyConfig, nodeId: env.SOULSTREAM_NODE_ID, logger },
@@ -208,32 +258,13 @@ export function composeTaskRuntime(
         "isolation_policy",
       );
     },
-    async turnAccess(sessionId) {
+    async turnAccess(sessionId, deliveryIds) {
       await persistence.waitForSessionAck(sessionId);
-      const path = `/api/agent-profiles/runtime?turn_session=${encodeURIComponent(sessionId)}`;
-      const fetchDecision = () => fetchOrchResponse(orchProxyConfig, "GET", path, undefined, { timeoutMs: 2000 });
-      let response = await fetchDecision().catch(() => undefined);
-      if (!response || response.status >= 500) {
-        await new Promise(resolve => setTimeout(resolve, 250));
-        response = await fetchDecision().catch(() => undefined);
+      const decision = await readWorkerTurnAccess(orchProxyConfig, sessionId, deliveryIds);
+      if (decision.scopedSteering && !env.CLAUDE_SESSION_RUNTIME_V2_ENABLED) {
+        throw new Error("Steering with sender permissions requires Claude session runtime v2");
       }
-      if (!response?.ok) throw new Error(hostMessages().hostUnavailable);
-      const { nonAdminOwner, profileAllowListed, requiredTier, profiles } = await response.json() as Record<string, unknown>;
-      // Older orchestrators return the normal catalog for an unknown query parameter.
-      if (nonAdminOwner === undefined && profileAllowListed === undefined && Array.isArray(profiles)) {
-        return { nonAdminOwner: true, profileAllowListed: false, requiredTier: "restricted" };
-      }
-      if (typeof nonAdminOwner !== "boolean" || typeof profileAllowListed !== "boolean") {
-        throw new Error(hostMessages().hostUnavailable);
-      }
-      if (requiredTier !== undefined && requiredTier !== "restricted") {
-        throw new Error(hostMessages().hostUnavailable);
-      }
-      return {
-        nonAdminOwner,
-        profileAllowListed,
-        requiredTier: nonAdminOwner ? "restricted" : requiredTier,
-      };
+      return decision;
     },
     engineFactory,
     db,

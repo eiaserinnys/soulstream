@@ -212,6 +212,26 @@ describe("TaskInterventionRoute.addIntervention", () => {
     },
   );
 
+  it("queues cross-owner steering without sending it to the live full runner", async () => {
+    const task = makeTask({
+      status: "running",
+      runner: { ...activeRunner(), engine: { backendId: "claude" } as NonNullable<Task["runner"]>["engine"] },
+    });
+    const { route, runningInterventionTransition } = makeSubject([task]);
+    await expect(route.addIntervention({
+      agentSessionId: task.agentSessionId,
+      requiredExecutionTier: "restricted",
+      steeringNextTurn: true,
+      deliveryId: "steering-delivery",
+      text: "continue",
+      user: "editor",
+    }, vi.fn())).resolves.toMatchObject({ queued: true, consumeWhen: "next_turn" });
+    expect(runningInterventionTransition.deliver).not.toHaveBeenCalled();
+    expect(runningInterventionTransition.queueOnly).toHaveBeenCalledWith(
+      task, expect.objectContaining({ deliveryId: "steering-delivery" }),
+    );
+  });
+
   it("delivers coordinator requests into the active turn", async () => {
     const task = makeTask({ status: "running", persistent: true });
     const { route, runningInterventionTransition } = makeSubject([task]);
@@ -711,6 +731,48 @@ describe("TaskInterventionRoute.addIntervention", () => {
     );
     const resumeOptions = vi.mocked(autoResumeTransition.resume).mock.calls[0]?.[3];
     expect(resumeOptions).not.toHaveProperty("publishUserMessage", false);
+  });
+
+  it.each([
+    { intent: "completion_notification", scoped: true },
+    { intent: "completion_notification", scoped: false },
+    { intent: "runtime_followup", scoped: true },
+    { intent: "runtime_followup", scoped: false },
+  ] as const)("routes local $intent to an active runner (scoped: $scoped)", async ({ intent, scoped }) => {
+    const deliveryId = "71828df1-b53a-4728-bd40-70051447c40c";
+    const gate = makeDeliveryGate(admitted(deliveryId, intent));
+    const resolveNotificationScope = vi.fn(async () => scoped);
+    const task = makeTask({
+      status: "running",
+      runner: { ...activeRunner(), engine: { backendId: "claude" } } as NonNullable<Task["runner"]>,
+    });
+    const { route, runningInterventionTransition, sessionNotificationPublisher } =
+      makeSubject([task], gate, { resolveNotificationScope });
+    const result = { delivered: true, reason: "accepted" } as const;
+    vi.mocked(runningInterventionTransition.deliver).mockResolvedValue(result);
+
+    const delivered = await route.addIntervention({
+      agentSessionId: task.agentSessionId, text: "automatic follow-up", user: "system",
+      deliveryId, deliveryIntent: intent, completionId: `completion:${deliveryId}`,
+      relationKey: `delivery:${deliveryId}`,
+    }, vi.fn());
+
+    expect(resolveNotificationScope).toHaveBeenCalledExactlyOnceWith(task.agentSessionId, deliveryId);
+    expect(gate.admit).toHaveBeenCalledBefore(resolveNotificationScope);
+    if (scoped) {
+      expect(runningInterventionTransition.deliver).not.toHaveBeenCalled();
+      expect(runningInterventionTransition.queueOnly).toHaveBeenCalledExactlyOnceWith(
+        task, expect.objectContaining({ deliveryId }),
+      );
+      expect(delivered).toMatchObject({ queued: true, consumeWhen: "next_turn" });
+      expect(sessionNotificationPublisher.publish).toHaveBeenCalledWith(
+        task, expect.objectContaining({ deliveryId }), "queued",
+      );
+    } else {
+      expect(runningInterventionTransition.queueOnly).not.toHaveBeenCalled();
+      expect(runningInterventionTransition.deliver).toHaveBeenCalledOnce();
+      expect(delivered).toEqual(result);
+    }
   });
 
   it.each([

@@ -27,6 +27,10 @@ export async function ownerScope(options: McpHostOptions, context: McpCallContex
   const cogito = options.sessions?.cogito;
   return {
     ...options,
+    ...(session && { resolveSessionOwner: async (id: string, deliveryIds?: readonly string[]) =>
+      id === context.callerSessionId && !deliveryIds?.length
+        ? session
+        : await options.resolveSessionOwner?.(id, deliveryIds) ?? null }),
     cards: {
       ...options.cards, resolveAccess,
       auditRefusal: (operation: import("../cards/card_operations.js").CardOperation, itemId: string | undefined, reason: string) =>
@@ -89,13 +93,14 @@ async function checkTool(
     check(row.folder_id, action);
     return row;
   };
-  const turn = async (id: string) => {
+  const turn = async (id: string, allowEditor = false) => {
     if (!options.sessions) deny();
     await requireTurn(
       access,
       (await options.sessions.repositoryProvider()).sessionReads,
       id,
       context.callerSessionId ?? undefined,
+      allowEditor,
     );
   };
   const worktrees = async (action: "view" | "use") => {
@@ -207,7 +212,7 @@ async function checkTool(
       break;
     }
     case "send_message_to_session":
-      return turn(String(args.target_session_id));
+      return turn(String(args.target_session_id), true);
     case "set_session_name":
       await session(args.session_id, "edit");
       break;

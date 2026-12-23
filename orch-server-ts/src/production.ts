@@ -28,13 +28,15 @@ import { closeNodeSocketsForHandover } from "./websocket_plugin.js";
 import { createConversationMessagePorts } from "./conversation/conversation_message_ports.js";
 import { ConversationService } from "./conversation/conversation_service.js";
 import { ConversationCatalog } from "./conversation/conversation_catalog.js";
-import { isWorkerRequest, sessionCredentialMatchesNode, systemBearer, verifyServiceBearerAuthorization } from "./auth/service_bearer.js";
+import { isLegacySystemRequest, isWorkerRequest, sessionCredentialMatchesNode, systemBearer, verifyServiceBearerAuthorization } from "./auth/service_bearer.js";
 import { SqlOwnedAgentRepository } from "./owned-agents/repository.js";
 import type { PublishPersistentReports } from "./session/persistent_report_service.js";
 import { createReportTimelineAppender, type AppendReportTimeline } from "./session/report_timeline_publisher.js";
 import { OwnedAgentService } from "./owned-agents/service.js";
 import type { SessionOwnerResolver } from "./session/session_owner.js";
 import { resolveAgentEffectivePermission } from "./session/agent_effective_permission.js";
+import { knownModelPresets } from "./model/model_catalog_source.js";
+import { captureSteeringLaunchInvokers, readSteeringDeliveryInvokers, hasSteeringCompletionScope, setSteeringExecutionTurn } from "./session/steering_delivery_invoker.js";
 import { ExternalEventsService, credentialOwner } from "./external_events/service.js";
 import type { McpHostOptions } from "./mcp/types.js";
 import {DashboardBuildInfo,OrchestratorLifecycle} from "./runtime/orchestrator_lifecycle.js";
@@ -216,6 +218,7 @@ import { sessionDeliveryInterventionPayload } from
 import { PersistentSessionSettingsService } from "./session/persistent_session_settings_service.js";
 import { executeCreateSessionRoute } from "./session/session_command_routes.js";
 import { registerDeferredAgentMessage } from "./session/deferred_agent_message.js";
+import { authorizeWorkerAgentSteering } from "./session/worker_agent_steering.js";
 import {
   executeSessionIntervention,
   type SessionActionInlineAttachmentUpload,
@@ -675,9 +678,13 @@ export async function createLiveProductionApplication(
     ...(config.install_language === undefined ? {} : { installLanguage: config.install_language }),
     eventIngress: {
       ...eventIngressCommitter,
-      registerDeferredMessage: async (event) => {
+      registerDeferredMessage: async (event, nodeId) => {
         const repositories = await persistenceRepositoryProvider();
-        return await registerDeferredAgentMessage(event, repositories.deliveries, repositories.sessionReads, eventIngressWarn);
+        return await registerDeferredAgentMessage(event, repositories.deliveries, repositories.sessionReads, eventIngressWarn,
+          async (targetId, callerInfo) => authorizeWorkerAgentSteering({
+            sql: await sqlResolver.resolveSql(), sessions: repositories.sessionReads,
+            ...(providers.profileUse ? { profileUse: providers.profileUse } : {}),
+          }, nodeId, targetId, callerInfo));
       },
     },
     onCommittedProviderEvent: (input) => usageSummaryService!.observeProviderExecution(input),
@@ -686,9 +693,23 @@ export async function createLiveProductionApplication(
     findRescuableSessionOwnerNodeId:
       dbCatalogRepository.findRescuableSessionOwnerNodeId,
     agentProfiles: dbCatalogRepository.agentProfileRepository.snapshot,
-    resolveExecutionTier: async (id, launch) =>
-      (await resolveAgentEffectivePermission(await sqlResolver.resolveSql(), id, launch)).access.restricted
-        ? "restricted" : "full",
+    resolveExecutionTier: async (id, launch, deliveryId) => {
+      const sql = await sqlResolver.resolveSql();
+      if (launch?.callerSessionId) {
+        await captureSteeringLaunchInvokers(sql as unknown as SqlClient, "session", id, launch.callerSessionId);
+      }
+      const invokers = deliveryId ? await readSteeringDeliveryInvokers(sql as unknown as SqlClient, id, [deliveryId]) : [];
+      const permission = await resolveAgentEffectivePermission(sql, id, launch, invokers);
+      if (!invokers.length) return permission.access.restricted ? "restricted" : "full";
+      const [session] = await sql<{ created_by_user_id: string | null; model_preset: string | null; session_type: string | null }[]>`
+        SELECT created_by_user_id, model_preset, session_type FROM sessions WHERE session_id = ${id}
+      `;
+      const steeringNextTurn = permission.access.restricted && invokers.some(invoker => invoker.kind === "session"
+        ? invoker.sessionId !== id : invoker.userId !== session?.created_by_user_id);
+      const backend = steeringNextTurn && (session?.session_type === "llm" ? "llm"
+        : knownModelPresets(providers.modelCatalog).find(preset => preset.id === session?.model_preset)?.backend);
+      return { tier: permission.access.restricted ? "restricted" : "full", steeringNextTurn, ...(backend ? { backend } : {}) };
+    },
     reportIsolationRefusal: (id, launch) => providers.authRoutes.audit?.recordRefusal?.({
       action: "session.execution",
       channel: "worker",
@@ -991,10 +1012,13 @@ export async function createLiveProductionApplication(
     dbCatalogRepository.adminUsersRepository.findUserByEmail, config.mcp_external_ingress_bearer_token);
   const cardExecutionOwnerResolver = new FolderContentSqlResolver(sqlResolver);
   const cardExecutionOwnerRepository = new CardDispatchRepository(() => cardExecutionOwnerResolver.resolveSql());
-  const resolveSessionOwner: SessionOwnerResolver = async id => {
+  const resolveSessionOwner: SessionOwnerResolver = async (id, deliveryIds) => {
+    const sql = await sqlResolver.resolveSql();
+    const invokers = deliveryIds?.length ? await readSteeringDeliveryInvokers(sql as unknown as SqlClient, id, deliveryIds) : [];
     const {ownerEmail, access, agentProfileId, agentOwnerUserId, invokerChain} =
-      await resolveAgentEffectivePermission(await sqlResolver.resolveSql(), id);
+      await resolveAgentEffectivePermission(sql, id, undefined, invokers);
     return ownerEmail ? {ownerEmail, access, agentProfileId, agentOwnerUserId, invokerChain,
+      scopedSteering: invokers.length > 0 && access.restricted,
       callerInfo: {source: "agent", email: ownerEmail}} : null;
   };
   const adminAccess = createAgentAccessProvider({ provider: providers.adminUsersRoutes.provider,
@@ -2037,8 +2061,18 @@ export function buildProductionRouteOptions({
   publishOrigins,
   systemTimezone,
 }: ProductionRouteOptionDeps): CreateAppOptions {
+  const steeringAgents = new WeakMap<FastifyRequest, string>();
   const auditSessionCommands = resolveAuditSql ? {
-    commandAudit: createSessionCommandAudit(resolveAuditSql, request => providers.folderRoutes.resolveDashboardUserId?.(request) ?? null),
+    commandAudit: createSessionCommandAudit(resolveAuditSql,
+      request => providers.folderRoutes.resolveDashboardUserId?.(request) ?? null,
+      request => steeringAgents.get(request)),
+    async allowUnattributedSteering(request: FastifyRequest) {
+      if (systemBearer(request, config.systemBearerToken) === "system") return true;
+      const auth = verifyServiceBearerAuthorization(request.headers.authorization, {
+        configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
+      });
+      return auth.ok && await isLegacySystemRequest(request, auth, config.legacyServiceAccess, single);
+    },
   } : {};
   const adminAccess = resolveMcpSessionOwner === undefined ? providers.adminUsersRoutes.provider : createAgentAccessProvider({
     provider: providers.adminUsersRoutes.provider,
@@ -2066,7 +2100,9 @@ export function buildProductionRouteOptions({
       if (isServiceCaller(input.request)) return;
       const route = input.request.routeOptions?.url ?? "";
       if (input.request.method === "POST" && /\/(intervene|message|messages|respond|interrupt)$/.test(route)) {
-        await turnAccess(input.request, input.sessionId, route.endsWith("/interrupt"));
+        const interrupt = route.endsWith("/interrupt");
+        const result = await turnAccess(input.request, input.sessionId, interrupt, !interrupt && !route.endsWith("/respond"));
+        if (result.callerId) steeringAgents.set(input.request, result.callerId);
         return;
       }
       const service = verifyServiceBearerAuthorization(
@@ -2138,6 +2174,7 @@ export function buildProductionRouteOptions({
   }) : undefined;
   const conversationPorts = conversationSql ? createConversationMessagePorts(conversationSql, providers.attachmentRoutes, {
     ...providers.runtime.sessionActionCommandRoutes,
+    ...auditSessionCommands,
     deliveryRepositoryProvider: async () => (await persistenceRepositoryProvider()).deliveries,
     onSessionDeliveryFailed: sessionDeliveryFailedBroadcaster(runtime.sessionBroadcaster),
   }) : undefined;
@@ -2156,6 +2193,10 @@ export function buildProductionRouteOptions({
     config,
     corsAllowedOrigins,
     ...(conversationService ? { conversationRoutes: { service: conversationService,
+      async requireSteeringAccess(request, sessionId) {
+        const result = await turnAccess(request, sessionId, false, true);
+        if (result.callerId) steeringAgents.set(request, result.callerId);
+      },
       resolveProfileUse: providers.nodeAgentProfileRoutes.resolveProfileUse,
       messages: new ConversationMessageService(conversationSql!, conversationPorts!), liveEvents: providers.runtime.sessionHistoryRoutes.liveEvents, closeAfterHistorySync: providers.runtime.sessionHistoryRoutes.closeAfterHistorySync, resolveAccount: async (request) => {
       const service = verifyServiceBearerAuthorization(request.headers.authorization, {
@@ -2340,7 +2381,7 @@ export function buildProductionRouteOptions({
         const [question] = await conversationSql<{session_id:string|null}[]>
           `SELECT session_id FROM card_questions WHERE card_id=${cardId} AND id=${questionId}`;
         if (!question?.session_id) return null;
-        return turnAccess(request, question.session_id);
+        return turnAccess(request, question.session_id, false, true);
       } }),
       nodeCredentials,
       ...(cardExecutionServiceProvider ? {cardExecutionServiceProvider} : {}),
@@ -2373,14 +2414,27 @@ export function buildProductionRouteOptions({
     agentProfileRoutes: {
       ...providers.agentProfileRoutes,
       resolveActorId: request => providers.agentProfileRoutes.resolveActorId(request, adminAccess.agentActor),
-      async turnAccess(id, nodeId) {
+      async setSteeringTurn(request, turn) {
+        const auth = verifyServiceBearerAuthorization(request.headers.authorization, {
+          configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
+        });
+        if (!auth.ok || !isWorkerRequest(request.headers, auth)) return false;
+        const claimedNode = request.headers["x-soulstream-node-id"];
+        const nodeId = auth.principal?.node_id ?? (typeof claimedNode === "string" ? claimedNode : undefined);
+        return nodeId && resolveAuditSql ? setSteeringExecutionTurn(await resolveAuditSql(), { ...turn, nodeId }) : false;
+      },
+      async turnAccess(id, nodeId, deliveryIds, completionRevision) {
         const session = await (await persistenceRepositoryProvider()).sessionReads.getSession(id);
         if (!session || (nodeId && session.node_id !== nodeId)) throw new Error("Session unavailable for turn access");
-        const owner = await resolveMcpSessionOwner?.(id);
+        const owner = await resolveMcpSessionOwner?.(id, deliveryIds);
         const profile = typeof session.agent_id === "string" ? await providers.agentProfileRoutes.repository.get(session.agent_id) : null;
         const isAdmin = owner && (owner.access ? !owner.access.restricted : await adminAccess.isAdminEmail(owner.ownerEmail));
         return {
           nonAdminOwner: !isAdmin,
+          ...(owner?.scopedSteering ? { scopedSteering: true } : {}),
+          ...(completionRevision !== undefined && resolveAuditSql
+            ? { scopedCompletion: await hasSteeringCompletionScope(await resolveAuditSql(), id, completionRevision) }
+            : {}),
           ...(!isAdmin ? { requiredTier: "restricted" as const } : {}),
           ...(isAdmin ? { adminOwnerEmail: owner.ownerEmail } : {}),
           profileAllowListed: profile?.allow_host_and_knowledge === true,
@@ -2438,6 +2492,17 @@ export function buildProductionRouteOptions({
           configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
         })),
       ...providers.runtime.sessionActionCommandRoutes,
+      resolveWorkerSteeringSender: async (request, targetId, callerInfo) => {
+        const nodeId = request.headers["x-soulstream-node-id"];
+        if (typeof nodeId !== "string" || !conversationSql) {
+          throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Worker identity required", 403);
+        }
+        return authorizeWorkerAgentSteering({
+          sql: conversationSql as unknown as Parameters<typeof resolveAgentEffectivePermission>[0],
+          sessions: (await persistenceRepositoryProvider()).sessionReads,
+          ...(providers.profileUse ? { profileUse: providers.profileUse } : {}),
+        }, nodeId, targetId, callerInfo);
+      },
       resolveWorkerCompletionCaller: async (request, targetSessionId, claimedChildId, deliveryId) => {
         const repositories = await persistenceRepositoryProvider();
         let childSessionId = claimedChildId;
@@ -2486,7 +2551,7 @@ export function buildProductionRouteOptions({
         try {
           const failure = await applyCardQuestionReply(decision, {
             sessionId, request,
-            requireSessionAccess: input => sessionAccessProvider.requireSessionAccess(input),
+            requireSessionAccess: input => turnAccess(request, input.sessionId, false, true),
             cardOptions: { cardServiceProvider, provider: providers.folderRoutes.provider },
             resolveAccess: () => providers.folderRoutes.accessProvider.resolveAccess(request),
             resolveActor: () => dashboardFolderActor(request, providers.folderRoutes),

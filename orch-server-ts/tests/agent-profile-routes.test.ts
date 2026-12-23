@@ -92,7 +92,11 @@ function registerRoutes(
 describe("agent profile DB routes", () => {
   it("declares every CRUD and runtime route as protected", () => {
     expect(Object.values(agentProfileRouteAuthRequirements).every(Boolean)).toBe(true);
-    expect(Object.keys(agentProfileRouteAuthRequirements)).toHaveLength(8);
+    expect(Object.keys(agentProfileRouteAuthRequirements)).toHaveLength(9);
+    expect(resolveProductionRouteAuthRequirement({
+      method: "POST",
+      routeUrl: "/api/agent-profiles/runtime/steering-turn",
+    })).toBe(true);
     expect(resolveProductionRouteAuthRequirement({
       method: "PUT",
       routeUrl: "/api/agent-profiles/:agent_id",

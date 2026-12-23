@@ -340,7 +340,7 @@ describe("recovered isolated execution workspace", () => {
       });
       const turnAccess = vi.spyOn(orchTransport, "fetchOrchResponse").mockImplementation(async (_config, method, path) => {
         expect(method).toBe("GET");
-        expect(path).toBe(`/api/agent-profiles/runtime?turn_session=${task.agentSessionId}`);
+        expect(path).toBe(`/api/agent-profiles/runtime?turn_session=${task.agentSessionId}&delivery_id=${message.deliveryId}`);
         return Response.json({ nonAdminOwner: false, profileAllowListed: false });
       });
       if (runtimeFollowup) turnAccess.mockResolvedValueOnce(new Response(null, { status: 503 }));
@@ -356,7 +356,7 @@ describe("recovered isolated execution workspace", () => {
         await task.executionPromise;
         await flushDrain();
         await preparations[0];
-        expect(turnAccess).toHaveBeenCalledTimes(runtimeFollowup ? 2 : 1);
+        expect(turnAccess).toHaveBeenCalledTimes(runtimeFollowup ? 3 : 2);
       } finally {
         turnAccess.mockRestore();
         composition.scheduleDispatcher.stop();

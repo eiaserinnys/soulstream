@@ -1,3 +1,4 @@
+import { captureSteeringLaunchInvokers } from "../../session/steering_delivery_invoker.js";
 import {
   captureNodeStartupTargets, reconcileNodeStartup, mapReconciledSessionRow,
   type NodeStartupTarget, type ReconciledSessionRow,
@@ -161,6 +162,9 @@ export class SessionMutationRepository {
             ${sanitizedInput.callerInfo?.email ?? null}::text
         )
       `;
+      if (sanitizedInput.callerSessionId) {
+        await captureSteeringLaunchInvokers(sql, "session", sanitizedInput.sessionId, sanitizedInput.callerSessionId);
+      }
       if (sanitizedInput.cardId !== undefined) await sql`UPDATE sessions SET card_id=${sanitizedInput.cardId} WHERE session_id=${sanitizedInput.sessionId}`;
       await applySessionCardReplacement(sql,sanitizedInput.sessionId);
       await auditSessionCreation(sql as unknown as PostgresQuerySql, sanitizedInput.sessionId, sanitizedInput.callerSessionId);
@@ -272,6 +276,9 @@ export class SessionMutationRepository {
           UPDATE sessions SET worktree_id = ${sanitizedInput.worktreeId},card_id=${sanitizedInput.cardId ?? null}
           WHERE session_id = ${sanitizedInput.sessionId}
         `;
+        if (sanitizedInput.callerSessionId) {
+          await captureSteeringLaunchInvokers(sql, "session", sanitizedInput.sessionId, sanitizedInput.callerSessionId);
+        }
         await applySessionCardReplacement(sql,sanitizedInput.sessionId);
         await auditSessionCreation(sql as unknown as PostgresQuerySql, sanitizedInput.sessionId, sanitizedInput.callerSessionId);
         return {

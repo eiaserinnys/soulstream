@@ -77,6 +77,7 @@ type InterventionOutcome =
 /** addIntervention이 받는 메시지. dispatcher가 wire payload에서 조립. */
 export interface AddInterventionParams {
   requiredExecutionTier?: Task["requiredExecutionTier"];
+  steeringNextTurn?: boolean;
   agentSessionId: string;
   text: string;
   user: string;
@@ -142,6 +143,7 @@ export interface TaskInterventionRouteDeps {
       | "recordNotificationPublished" | "recordNotificationFailure"
   >;
   sessionNotificationPublisher?: Pick<SessionNotificationPublisher, "publish">;
+  resolveNotificationScope?: (sessionId: string, deliveryId: string) => Promise<boolean>;
   /**
    * Stored session row read used only to tell whether the previous turn ended
    * for a system reason while the in-memory task still looks active. Optional
@@ -205,8 +207,8 @@ export class TaskInterventionRoute {
       ? ensureHumanDeliveryIdentity(params)
       : params;
     // Every session-directed message enters through the same delivery admission check.
-    // Producer intent affects durable identity and notification projection only,
-    // never whether an active conversation hears the message.
+    // The admitted delivery identifies the recorded sender permissions for notifications,
+    // including locally produced and recovered notifications that bypass the orchestrator router.
     const task = await this.resolveTask(params.agentSessionId);
     const admission = this.deps.deliveryLedgerGate
       ? await this.deps.deliveryLedgerGate.admit(request)
@@ -293,6 +295,10 @@ export class TaskInterventionRoute {
           };
         }
       }
+      const scopedNotification = !request.steeringNextTurn && admission.kind === "admitted"
+        && isNotificationDeliveryIntent(admission.row.intent)
+        && await this.deps.resolveNotificationScope?.(task.agentSessionId, admission.row.delivery_id);
+      const steeringNextTurn = request.steeringNextTurn || scopedNotification;
       // Read before the activation wait so a concurrent resume that starts
       // while this read is in flight is still caught by the loop below.
       await appendSystemAbortNotice(task, message, {
@@ -323,9 +329,10 @@ export class TaskInterventionRoute {
       let result: AddInterventionResult;
       const stopEnd = ensureOnly ? undefined : stopEndOf(task);
       if (
-        request.requiredExecutionTier === "restricted"
+        (request.requiredExecutionTier === "restricted" || scopedNotification)
         && (isRunning || stopEnd)
         && !isEffectivePermissionIsolation(task.runner?.isolation)
+        && !(steeringNextTurn && task.runner?.engine.backendId === "claude")
       ) {
         throw new SessionIsolationUnavailableError("The active execution does not satisfy the required sandbox policy");
       }
@@ -340,7 +347,7 @@ export class TaskInterventionRoute {
       } else if (isRunning && ensureOnly) {
         result = {suppressed:true,deliveryId:request.deliveryId ?? "",reason:"already_running"};
       } else if (isRunning) {
-        result = heldHumanRetry
+        result = heldHumanRetry || steeringNextTurn
           ? await this.deps.runningInterventionTransition.queueOnly(task, message)
           : await this.deps.runningInterventionTransition.deliver(task, message, {
               queueIfUndelivered: request.queueIfRunning ?? true,

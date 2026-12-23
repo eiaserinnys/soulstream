@@ -93,7 +93,8 @@ export class AgentProfileVersionConflictError extends Error {
 }
 
 export type AgentProfileRouteOptions = {
-  turnAccess?: (id: string, nodeId: string | undefined) => Promise<{ nonAdminOwner: boolean; profileAllowListed: boolean; requiredTier?: "restricted"; adminOwnerEmail?: string }>;
+  setSteeringTurn?: (request: FastifyRequest, input: { sessionId: string; registrationId: string; turnId: string; deliveryIds: string[] | null }) => Promise<boolean>;
+  turnAccess?: (id: string, nodeId: string | undefined, deliveryIds?: readonly string[], completionRevision?: string) => Promise<{ nonAdminOwner: boolean; profileAllowListed: boolean; scopedSteering?: boolean; scopedCompletion?: boolean; requiredTier?: "restricted"; adminOwnerEmail?: string }>;
   readonly repository: AgentProfileRepository;
   readonly resolveActorId?: (request: FastifyRequest) => Promise<string | undefined>;
   readonly bundleRepository: ContextBundleRepository;
@@ -112,6 +113,7 @@ export type SupportedPortraitMime = (typeof supportedPortraitMimes)[number];
 export const agentProfileRouteAuthRequirements = {
   "GET /api/agent-profiles": true,
   "GET /api/agent-profiles/runtime": true,
+  "POST /api/agent-profiles/runtime/steering-turn": true,
   "GET /api/agent-profiles/:agent_id": true,
   "PUT /api/agent-profiles/:agent_id": true,
   "DELETE /api/agent-profiles/:agent_id": true,
@@ -145,9 +147,21 @@ export function registerAgentProfileRoutes(
     const headerNodeId = request.headers["x-soulstream-node-id"];
     const nodeId = request.nodeCredentialPrincipal?.node_id
       ?? (typeof headerNodeId === "string" ? headerNodeId.trim() || undefined : undefined);
-    const session = (request.query as { turn_session?: unknown }).turn_session;
+    const { turn_session: session, delivery_id: deliveryId, completion_revision: completionRevision } = request.query as {
+      turn_session?: unknown; delivery_id?: unknown; completion_revision?: unknown;
+    };
     if (typeof session === "string" && options.turnAccess) {
-      return reply.send(await options.turnAccess(session, nodeId));
+      const ids = Array.isArray(deliveryId) ? deliveryId : deliveryId === undefined ? [] : [deliveryId];
+      if (ids.some(id => typeof id !== "string" || !id)) {
+        return reply.code(400).send({ detail: "Invalid delivery id" });
+      }
+      if (completionRevision !== undefined &&
+          (typeof completionRevision !== "string" || !/^(?:[1-9][0-9]*)?$/.test(completionRevision))) {
+        return reply.code(400).send({ detail: "Invalid completion revision" });
+      }
+      return reply.send(completionRevision === undefined
+        ? await options.turnAccess(session, nodeId, ids)
+        : await options.turnAccess(session, nodeId, ids, completionRevision));
     }
     const [profiles, bundlesById] = await Promise.all([
       options.repository.list(),
@@ -156,6 +170,20 @@ export function registerAgentProfileRoutes(
     return reply.send({
       profiles: profiles.map((profile) => projectRuntimeProfile(profile, bundlesById, includePortrait, nodeId)),
     });
+  });
+
+  app.post("/api/agent-profiles/runtime/steering-turn", async (request, reply) => {
+    const input = request.body;
+    if (!isRecord(input) || typeof input.sessionId !== "string" || typeof input.registrationId !== "string"
+      || typeof input.turnId !== "string" || !(input.deliveryIds === null ||
+        Array.isArray(input.deliveryIds) && input.deliveryIds.every(id => typeof id === "string" && !!id))) {
+      return reply.code(400).send({ detail: "Invalid steering turn" });
+    }
+    const accepted = await options.setSteeringTurn?.(request, {
+      sessionId: input.sessionId, registrationId: input.registrationId, turnId: input.turnId,
+      deliveryIds: input.deliveryIds as string[] | null,
+    });
+    return accepted ? reply.code(204).send() : reply.code(403).send({ detail: "Steering turn not accepted" });
   });
 
   app.get<{ Params: AgentParams }>("/api/agent-profiles/:agent_id", async (request, reply) => {

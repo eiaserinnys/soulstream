@@ -4,6 +4,8 @@ import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import { isTerminalSessionStatus } from "./session_status.js";
 import { resolveAgentEffectivePermission } from "./agent_effective_permission.js";
 import { canUseProfile, readProfileUsePolicy, readProfileUseResources } from "./profile_use_policy.js";
+import type { SqlClient } from "../control_plane/control_plane_types.js";
+import { readSteeringDeliveryInvokers } from "./steering_delivery_invoker.js";
 
 type ProfileUseQuery = Parameters<typeof readProfileUseResources>[0];
 
@@ -76,6 +78,19 @@ export function createProfileUseAccess(
     ) {
       await requireResume(sessionId, async agentId => {
         let actor: ProfileUseActor = { sessionId: row.source_session_id ?? sessionId };
+        if (row.source_session_id) {
+          const sql = await db.resolveSql();
+          const invokers = await readSteeringDeliveryInvokers(sql as unknown as SqlClient, sessionId, [row.delivery_id]);
+          if (invokers.length) {
+            const effective = await resolveAgentEffectivePermission(sql, row.source_session_id, undefined, invokers);
+            if (!(await effective.resolveProfileUse())(agentId)) {
+              auditRefusal({ action: "agent_profile.use", channel: "system", agentSessionId: row.source_session_id,
+                invokerChain: effective.invokerChain, itemKind: "agent_profile", itemId: agentId, reason: "profile_use_denied" });
+              throw new ProfileUseDenied(agentId);
+            }
+            return;
+          }
+        }
         if (!row.source_session_id) {
           const sql = await db.resolveSql();
           // The server writes acceptance in the same transaction as registration.

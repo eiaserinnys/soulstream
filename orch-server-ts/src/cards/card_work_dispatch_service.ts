@@ -10,6 +10,8 @@ import { buildCardChangeNotification } from "./card_change_notification.js";
 import { CARD_EXECUTION_START_TIMEOUT_MS, type CardExecutionService, type CardExecutionRequest, type ExecutionTarget } from "./card_execution_service.js";
 import type { CardRow, FolderOperationRow, RepositorySql, SqlClient } from "./control_plane/card_types.js";
 import { appendFolderOperation } from "../folders/folder_operation_store.js";
+import { captureSteeringLaunchInvokers, recordSteeringDeliveryInvoker } from "../session/steering_delivery_invoker.js";
+import type { SqlClient as SteeringSqlClient } from "../control_plane/control_plane_types.js";
 
 export type DispatchWorkInput = {
   request: string;
@@ -189,7 +191,7 @@ export class CardWorkDispatchService {
         payloadHash: canonical.payloadHash,
         payload: canonical.payload,
         createdAt: new Date(),
-      });
+      }, false, (tx, id) => recordSteeringDeliveryInvoker(tx, id, actor, true));
       if (registered.conflict) throw failure("Followup delivery identity conflict", 409);
       return {
         receipt: {
@@ -317,6 +319,7 @@ export class CardWorkDispatchService {
     const reservationKey=`dispatch-work-replace:${operationId}`;
     await sql`INSERT INTO card_execution_requests(id,idempotency_key,keys,card_id,session_id,mode,target,previous_status,baseline_event_id)
       VALUES(${requestId},${reservationKey},${sql.json({})},${card.id},${sessionId},'create',${sql.json(target)},${card.status},0)`;
+    await captureSteeringLaunchInvokers(sql as unknown as SteeringSqlClient, "session", sessionId, actor.actorSessionId);
     return {receipt:{accepted:true,idempotent:false,operationId,card:{id:card.id,number:card.number},
       work:{kind:"execution",requestId,sessionId}},folderId:card.folder_id};
   }

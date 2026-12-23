@@ -5,12 +5,15 @@ import { isUuid } from "../http/uuid.js";
 import type { EventIngressWarnSink } from "../node/event_ingress_repository.js";
 import type { EventIngressEnvelope } from "../node/event_ingress_types.js";
 import { registerDurableHumanIntervention } from "./session_action_command_delivery.js";
+import { recordSteeringDeliveryInvoker, requireMatchingSteeringDeliveryInvoker } from "./steering_delivery_invoker.js";
+import type { WorkerSteeringSender } from "./worker_agent_steering.js";
 
 export async function registerDeferredAgentMessage(
   event: EventIngressEnvelope,
   deliveries: Pick<SessionDeliveryRepository, "register">,
   sessions: Pick<SessionReadRepository, "getSessionOwnerNode">,
   warn: EventIngressWarnSink,
+  authorize: (targetId: string, callerInfo: Record<string, unknown>) => Promise<WorkerSteeringSender>,
 ): Promise<"registered" | "rejected"> {
   const payload = event.payload;
   if (!isRecord(payload) || typeof payload.delivery_id !== "string"
@@ -23,17 +26,22 @@ export async function registerDeferredAgentMessage(
     return "rejected";
   };
   if (typeof payload.text !== "string"
-    || (payload.caller_info !== undefined && !isRecord(payload.caller_info))
+    || !isRecord(payload.caller_info) || payload.caller_info.source !== "agent"
     || (payload.completion_id !== undefined && typeof payload.completion_id !== "string")
     || (payload.relation_key !== undefined && typeof payload.relation_key !== "string")) {
     return reject("invalid_payload");
   }
   if (!await sessions.getSessionOwnerNode(event.session_id)) return reject("recipient_missing");
   try {
+    const sender = await authorize(event.session_id, payload.caller_info);
+    const actor = { actorSessionId: sender.sessionId };
     const result = await registerDurableHumanIntervention(
-      params => deliveries.register(params, true),
+      params => deliveries.register(params, true,
+        (tx, id) => recordSteeringDeliveryInvoker(tx, id, actor, true, sender.turnId),
+        (tx, id) => requireMatchingSteeringDeliveryInvoker(tx, id, event.session_id, actor)),
       {
         agentSessionId: event.session_id,
+        sourceSessionId: sender.sessionId,
         text: payload.text,
         user: "agent",
         callerInfo: payload.caller_info,
@@ -46,6 +54,8 @@ export async function registerDeferredAgentMessage(
     return result.conflict ? reject("delivery_identity_conflict") : "registered";
   } catch (error) {
     if (isRecord(error) && error.code === "MCP_POLICY_DENIED") return reject("recipient_denied");
+    if (isRecord(error) && error.code === "PROFILE_USE_DENIED") return reject("profile_use_denied");
+    if (isRecord(error) && error.code === "SESSION_ACCESS_DENIED") return reject("sender_denied");
     throw error;
   }
 }
