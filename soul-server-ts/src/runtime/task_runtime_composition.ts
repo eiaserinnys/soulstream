@@ -1,5 +1,5 @@
 import { fetchOrchResponse } from "../control_plane/persistence_host_transport.js";
-import { hostMessages } from "../security/host_access.js";
+import { hostMessages, type HostDecision } from "../security/host_access.js";
 import { randomUUID } from "node:crypto";
 
 import type { Logger } from "pino";
@@ -66,6 +66,40 @@ export interface TaskRuntimeCompositionParams {
   worktreeResolver?: WorktreeExecutionResolver;
   sessionMutations?: Pick<SessionMutationHost, "setModelSelection">;
   sessionIsolation?: SessionIsolationComposition;
+}
+
+export async function readWorkerTurnAccess(
+  orchProxyConfig: OrchProxyConfig,
+  sessionId: string,
+  deliveryIds: readonly string[] | undefined,
+): Promise<HostDecision> {
+  const query = new URLSearchParams({ turn_session: sessionId });
+  for (const id of new Set(deliveryIds)) query.append("delivery_id", id);
+  const path = `/api/agent-profiles/runtime?${query}`;
+  const fetchDecision = () => fetchOrchResponse(orchProxyConfig, "GET", path, undefined, { timeoutMs: 2000 });
+  let response = await fetchDecision().catch(() => undefined);
+  if (!response || response.status >= 500) {
+    await new Promise(resolve => setTimeout(resolve, 250));
+    response = await fetchDecision().catch(() => undefined);
+  }
+  if (!response?.ok) throw new Error(hostMessages().hostUnavailable);
+  const { nonAdminOwner, profileAllowListed, requiredTier, scopedSteering, profiles } = await response.json() as Record<string, unknown>;
+  // Older orchestrators return the normal catalog for an unknown query parameter.
+  if (nonAdminOwner === undefined && profileAllowListed === undefined && Array.isArray(profiles)) {
+    return { nonAdminOwner: true, profileAllowListed: false, requiredTier: "restricted" };
+  }
+  if (typeof nonAdminOwner !== "boolean" || typeof profileAllowListed !== "boolean") {
+    throw new Error(hostMessages().hostUnavailable);
+  }
+  if (requiredTier !== undefined && requiredTier !== "restricted") {
+    throw new Error(hostMessages().hostUnavailable);
+  }
+  return {
+    nonAdminOwner,
+    profileAllowListed,
+    ...(scopedSteering === true ? { scopedSteering: true } : {}),
+    requiredTier: nonAdminOwner ? "restricted" : requiredTier,
+  };
 }
 
 export function createWorkerAttachmentRuntime(
@@ -226,36 +260,11 @@ export function composeTaskRuntime(
     },
     async turnAccess(sessionId, deliveryIds) {
       await persistence.waitForSessionAck(sessionId);
-      const query = new URLSearchParams({ turn_session: sessionId });
-      for (const id of new Set(deliveryIds)) query.append("delivery_id", id);
-      const path = `/api/agent-profiles/runtime?${query}`;
-      const fetchDecision = () => fetchOrchResponse(orchProxyConfig, "GET", path, undefined, { timeoutMs: 2000 });
-      let response = await fetchDecision().catch(() => undefined);
-      if (!response || response.status >= 500) {
-        await new Promise(resolve => setTimeout(resolve, 250));
-        response = await fetchDecision().catch(() => undefined);
-      }
-      if (!response?.ok) throw new Error(hostMessages().hostUnavailable);
-      const { nonAdminOwner, profileAllowListed, requiredTier, scopedSteering, profiles } = await response.json() as Record<string, unknown>;
-      // Older orchestrators return the normal catalog for an unknown query parameter.
-      if (nonAdminOwner === undefined && profileAllowListed === undefined && Array.isArray(profiles)) {
-        return { nonAdminOwner: true, profileAllowListed: false, requiredTier: "restricted" };
-      }
-      if (typeof nonAdminOwner !== "boolean" || typeof profileAllowListed !== "boolean") {
-        throw new Error(hostMessages().hostUnavailable);
-      }
-      if (requiredTier !== undefined && requiredTier !== "restricted") {
-        throw new Error(hostMessages().hostUnavailable);
-      }
-      if (scopedSteering === true && !env.CLAUDE_SESSION_RUNTIME_V2_ENABLED) {
+      const decision = await readWorkerTurnAccess(orchProxyConfig, sessionId, deliveryIds);
+      if (decision.scopedSteering && !env.CLAUDE_SESSION_RUNTIME_V2_ENABLED) {
         throw new Error("Steering with sender permissions requires Claude session runtime v2");
       }
-      return {
-        nonAdminOwner,
-        profileAllowListed,
-        ...(scopedSteering === true ? { scopedSteering: true } : {}),
-        requiredTier: nonAdminOwner ? "restricted" : requiredTier,
-      };
+      return decision;
     },
     engineFactory,
     db,

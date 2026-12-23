@@ -42,6 +42,7 @@ import {
   type AddInterventionParams,
   type AddInterventionResult,
   type StartExecutionCallback,
+  type TaskInterventionRouteDeps,
 } from "./task_intervention_route.js";
 import { ResponseEventPublisher } from "./task_response_event_publisher.js";
 import { TaskDeliveryLedgerGate } from "./task_delivery_ledger_gate.js";
@@ -130,6 +131,7 @@ export class TaskManager {
     sessionMutations?: SessionMutationHost,
     observePersistentResume?: PersistentResumeObserver,
     prepareAttachmentInput?: PrepareAttachmentInput,
+    resolveNotificationScope?: TaskInterventionRouteDeps["resolveNotificationScope"],
   ) {
     this.sessionMutations = sessionMutations ?? createMissingSessionMutationHost();
     const loadEvictedTask = createEvictedTaskLoader({ db, logger, nodeId, agentRegistry });
@@ -307,6 +309,7 @@ export class TaskManager {
       runningInterventionTransition,
       autoResumeTransition: this.autoResumeTransition,
       deliveryLedgerGate: deliveryRuntimeV2Enabled ? this.deliveryLedgerGate : undefined,
+      resolveNotificationScope,
       sessionNotificationPublisher: deliveryRuntimeV2Enabled
         ? this.sessionNotificationPublisher
         : undefined,

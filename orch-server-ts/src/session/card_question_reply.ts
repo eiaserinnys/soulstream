@@ -10,7 +10,7 @@ export type CardQuestionReplyFailure = { status: number; body: unknown };
 export type CardQuestionReplyDeps = {
   sessionId: string;
   request: FastifyRequest;
-  requireSessionAccess: (input: { request: FastifyRequest; sessionId: string }) => Promise<{ folderId?: string | null } | void>;
+  requireSessionAccess: (input: { request: FastifyRequest; sessionId: string }) => Promise<unknown>;
   cardOptions: CardRouteBodyOptions;
   resolveAccess: () => BoardAccess | Promise<BoardAccess>;
   resolveActor: () => FolderActorParams | Promise<FolderActorParams>;
@@ -22,14 +22,14 @@ export type CardQuestionReplyDeps = {
  * 거절이면 라우트가 그대로 돌려줄 실패 응답을 반환하고, 그 외에는 undefined를 반환한다.
  */
 export async function applyCardQuestionReply(decision: CardQuestionReply, deps: CardQuestionReplyDeps): Promise<CardQuestionReplyFailure | undefined> {
-  const reportAccess = await deps.requireSessionAccess({ request: deps.request, sessionId: deps.sessionId });
+  await deps.requireSessionAccess({ request: deps.request, sessionId: deps.sessionId });
   if (decision.action === "card") {
     const body = decision.mode === "text"
       ? { mode: "text", answer: decision.text, idempotencyKey: `report-answer:${decision.questionId}` }
       : { mode: "choice", option: decision.option, ...(decision.text === undefined ? {} : { answer: decision.text }),
           idempotencyKey: `report-answer:${decision.questionId}` };
     await mutateCardRouteBody(deps.cardOptions, "answer_card_question", decision.cardId,
-      body, deps.resolveAccess, deps.resolveActor, decision.questionId, undefined, undefined, false, { reportFolderId: reportAccess?.folderId });
+      body, deps.resolveAccess, deps.resolveActor, decision.questionId, undefined, undefined, false, "report");
     return undefined;
   }
   if (decision.cardId !== null) await readCardRouteBody(deps.cardOptions, decision.cardId, deps.resolveAccess);

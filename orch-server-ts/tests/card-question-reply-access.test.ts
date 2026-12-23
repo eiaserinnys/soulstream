@@ -4,15 +4,16 @@ import { evaluateFolders } from "../src/board/folder_policy.js";
 import { applyCardQuestionReply } from "../src/session/card_question_reply.js";
 
 const request = { log: {} } as unknown as FastifyRequest;
-const detail = (folderId: string) => ({
-  card: { id: "card-1", folder_id: folderId }, reports: [], questions: [], comments: [], sessions: [], notes: [], nowHistory: [],
+const detail = (folderId: string, createdBy?: string) => ({
+  card: { id: "card-1", folder_id: folderId, created_by_user_id: createdBy }, reports: [], questions: [], comments: [], sessions: [], notes: [], nowHistory: [],
 });
-const cardOptions = (folderId: string, answer = vi.fn(async () => ({
-  operation: { target_kind: "card", target_id: "card-1" },
-  snapshot: { folder: { id: folderId }, card: { id: "card-1" } },
-  idempotent: false,
-}))) => {
-  const service = { getCard: async () => detail(folderId), projectCards: async (cards: unknown[]) => cards, answerQuestion: answer };
+const cardOptions = (folderId: string, createdBy?: string) => {
+  const answer = vi.fn(async () => ({
+    operation: { target_kind: "card", target_id: "card-1" },
+    snapshot: { folder: { id: folderId }, card: { id: "card-1" } },
+    idempotent: false,
+  }));
+  const service = { getCard: async () => detail(folderId, createdBy), projectCards: async (cards: unknown[]) => cards, answerQuestion: answer };
   return {
     answer,
     options: {
@@ -56,9 +57,12 @@ describe("board answers reach the card only through the same access checks", () 
   it.each([
     { level: "use", reportFolderId: "report-folder", allowed: false },
     { level: "edit", reportFolderId: "report-folder", allowed: true },
-    { level: "use", reportFolderId: "card-folder", allowed: true },
-  ] as const)("checks non-author answer with $level from $reportFolderId", async ({ level, reportFolderId, allowed }) => {
-    const { options, answer } = cardOptions("card-folder");
+    { level: "use", reportFolderId: "card-folder", allowed: false },
+    { level: "edit", reportFolderId: "card-folder", allowed: true },
+    { level: "use", reportFolderId: "card-folder", author: true, allowed: true },
+  ] as const)("checks report answer with $level from $reportFolderId (allowed: $allowed)", async testCase => {
+    const { level, reportFolderId, allowed } = testCase;
+    const { options, answer } = cardOptions("card-folder", "author" in testCase ? "editor" : undefined);
     const policy = evaluateFolders("editor", [
       { id: "report-folder", parent_folder_id: null },
       { id: "card-folder", parent_folder_id: null },

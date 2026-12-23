@@ -107,7 +107,7 @@ export async function mutateCardRouteBody(...args: Parameters<typeof applyCardRo
 async function applyCardRouteMutation(options: CardRouteBodyOptions, operation: CardOperation,
   cardId: string | undefined, input: unknown, resolveAccess: ResolveAccess,
   resolveActor: () => FolderActorParams | Promise<FolderActorParams>, questionId?: string, itemIdPath?: string | number,
-  uploadCommentAttachment?: BoundCommentAttachmentUpload, userFields = false, verifiedAnswer?: "question-session" | { reportFolderId: string | null | undefined }) {
+  uploadCommentAttachment?: BoundCommentAttachmentUpload, userFields = false, verifiedAnswer?: "question-session" | "report") {
   const service = await options.cardServiceProvider!();
   const body = z.record(z.string(), z.unknown()).parse(input);
   let loading: Promise<FolderAccess> | undefined;
@@ -123,9 +123,8 @@ async function applyCardRouteMutation(options: CardRouteBodyOptions, operation: 
     if (!target) throw new CardNotFoundError();
     const scope = await folderAccess();
     const policy = folderPolicy(scope.access);
-    const reportAnswer = typeof verifiedAnswer === "object";
-    const sameReportFolder = reportAnswer && verifiedAnswer.reportFolderId === target.folder_id;
-    const own = (operation === "answer_card_question" && (verifiedAnswer === "question-session" || sameReportFolder)) ||
+    const reportAnswer = verifiedAnswer === "report";
+    const own = (operation === "answer_card_question" && verifiedAnswer === "question-session") ||
       (!!target.created_by_user_id && target.created_by_user_id === policy?.userId);
     if (operation==="answer_card_question" && scope.access.restricted && !own && !reportAnswer) throw folderAccessDeniedError();
     if (reportAnswer && scope.access.restricted && !own && !policy) throw folderAccessDeniedError();

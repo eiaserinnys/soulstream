@@ -734,6 +734,48 @@ describe("TaskInterventionRoute.addIntervention", () => {
   });
 
   it.each([
+    { intent: "completion_notification", scoped: true },
+    { intent: "completion_notification", scoped: false },
+    { intent: "runtime_followup", scoped: true },
+    { intent: "runtime_followup", scoped: false },
+  ] as const)("routes local $intent to an active runner (scoped: $scoped)", async ({ intent, scoped }) => {
+    const deliveryId = "71828df1-b53a-4728-bd40-70051447c40c";
+    const gate = makeDeliveryGate(admitted(deliveryId, intent));
+    const resolveNotificationScope = vi.fn(async () => scoped);
+    const task = makeTask({
+      status: "running",
+      runner: { ...activeRunner(), engine: { backendId: "claude" } } as NonNullable<Task["runner"]>,
+    });
+    const { route, runningInterventionTransition, sessionNotificationPublisher } =
+      makeSubject([task], gate, { resolveNotificationScope });
+    const result = { delivered: true, reason: "accepted" } as const;
+    vi.mocked(runningInterventionTransition.deliver).mockResolvedValue(result);
+
+    const delivered = await route.addIntervention({
+      agentSessionId: task.agentSessionId, text: "automatic follow-up", user: "system",
+      deliveryId, deliveryIntent: intent, completionId: `completion:${deliveryId}`,
+      relationKey: `delivery:${deliveryId}`,
+    }, vi.fn());
+
+    expect(resolveNotificationScope).toHaveBeenCalledExactlyOnceWith(task.agentSessionId, deliveryId);
+    expect(gate.admit).toHaveBeenCalledBefore(resolveNotificationScope);
+    if (scoped) {
+      expect(runningInterventionTransition.deliver).not.toHaveBeenCalled();
+      expect(runningInterventionTransition.queueOnly).toHaveBeenCalledExactlyOnceWith(
+        task, expect.objectContaining({ deliveryId }),
+      );
+      expect(delivered).toMatchObject({ queued: true, consumeWhen: "next_turn" });
+      expect(sessionNotificationPublisher.publish).toHaveBeenCalledWith(
+        task, expect.objectContaining({ deliveryId }), "queued",
+      );
+    } else {
+      expect(runningInterventionTransition.queueOnly).not.toHaveBeenCalled();
+      expect(runningInterventionTransition.deliver).toHaveBeenCalledOnce();
+      expect(delivered).toEqual(result);
+    }
+  });
+
+  it.each([
     "human_live_steer",
     "durable_next_turn",
     "completion_notification",

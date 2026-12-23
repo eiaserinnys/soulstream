@@ -17,12 +17,10 @@ export async function requireTurn(access: BoardAccess, reads: Reads, targetId: s
   const policy = folderPolicy(access);
   const target = await reads.getSession(targetId);
   if (!target || !policy?.allows(target.folder_id, "use")) denied();
-  if (target.created_by_user_id === policy.userId || (allowEditor && policy.allows(target.folder_id, "edit"))) {
-    return target.folder_id;
-  }
+  if (target.created_by_user_id === policy.userId) return;
+  if (allowEditor && policy.allows(target.folder_id, "edit")) return;
   if (!callerId || !(await isCallerChainRecipient((id) => reads.getSessionCallerChain(id), callerId, targetId)))
     denied();
-  return target.folder_id;
 }
 
 export function createTurnAccess(options: {
@@ -66,7 +64,6 @@ export function createTurnAccess(options: {
       request: email ? SERVICE_CALLER : request,
       accessEmail: email ?? null,
     });
-    let folderId: string | null | undefined;
     if (interrupt && access.restricted) {
       const target = await reads.getSession(targetId);
       const policy = folderPolicy(access);
@@ -75,7 +72,7 @@ export function createTurnAccess(options: {
         !policy?.allows(target.folder_id, policy.userId === target.created_by_user_id ? "use" : "edit")
       )
         denied();
-    } else folderId = await requireTurn(access, reads, targetId, callerId, allowEditor);
-    return { access, email, callerId, folderId };
+    } else await requireTurn(access, reads, targetId, callerId, allowEditor);
+    return { access, email, callerId };
   };
 }
