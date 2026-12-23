@@ -19,6 +19,8 @@ describe("route family classification", () => {
     ["/api/planner/today", "page_yjs"],
     ["/api/folders/{folder_id}", "folder"],
     ["/api/admin/users", "admin_or_user"],
+    ["/api/backend-setup", "admin_or_user"],
+    ["/api/backend-setup/skip", "admin_or_user"],
     ["/api/sessions/{session_id}/messages", "session"],
     ["/api/health", "public_config"],
     ["/api/config", "public_config"],

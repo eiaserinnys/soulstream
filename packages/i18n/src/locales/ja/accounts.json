@@ -1,4 +1,23 @@
 {
+  "setup": {
+    "title": "AI バックエンドの設定",
+    "intro": "セッションを開始するにはアカウントを1つ以上接続してください。",
+    "connected": "接続済み",
+    "not_connected": "未接続",
+    "terms_required": "規約への同意が必要",
+    "not_available": "利用不可",
+    "unsupported": "非対応",
+    "unknown": "不明",
+    "linux": "Linux コンピューターごとに1アカウント",
+    "admin": "管理者のみセッションを実行できます",
+    "anyone": "権限があれば誰でも利用可能",
+    "enable": "有効にして接続",
+    "add": "アカウントを追加",
+    "count": "{{total}} アカウント · {{email}} ほか{{more}}件",
+    "skip": "今はスキップ",
+    "next": "続行",
+    "loading": "AI バックエンドを確認中…"
+  },
   "common": {
     "reconnect": "再接続",
     "connect": "接続",

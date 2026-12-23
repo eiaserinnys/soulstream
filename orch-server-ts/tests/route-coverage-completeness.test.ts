@@ -230,6 +230,7 @@ function createAllOptInRouteApp() {
     persistentDefaultsRoutes: inert,
     modelCatalogRoutes: inert,
     antigravityBackendRoutes: inert,
+    backendSetupRoutes: inert,
     sessionIsolationRoutes: inert,
     defaultExecutionNodeRoutes: inert,
     installationSettingsRoutes: inert,

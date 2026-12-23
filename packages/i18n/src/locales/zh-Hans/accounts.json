@@ -1,4 +1,23 @@
 {
+  "setup": {
+    "title": "设置 AI 后端",
+    "intro": "请至少连接一个账号以启动会话。",
+    "connected": "已连接",
+    "not_connected": "未连接",
+    "terms_required": "需同意条款",
+    "not_available": "不可用",
+    "unsupported": "不支持",
+    "unknown": "未知",
+    "linux": "每台 Linux 计算机限一个账号",
+    "admin": "仅管理员可以在这里运行会话",
+    "anyone": "所有有权限的人均可使用",
+    "enable": "启用并连接",
+    "add": "添加账号",
+    "count": "共 {{total}} 个账号 · {{email}} 和另外 {{more}} 个",
+    "skip": "暂时跳过",
+    "next": "继续",
+    "loading": "正在检查 AI 后端…"
+  },
   "common": {
     "reconnect": "重新连接",
     "connect": "连接",

@@ -25,6 +25,7 @@ const GLASS_NUMERIC_LIMITS = {
 } as const;
 
 export type NormalizedUserPreferences = {
+  backendSetupSkipped?: boolean;
   language?: "ko" | "en" | "ja" | "zh-Hans";
   appearance: "system" | "light" | "dark" | "solarized-light";
   chatFontSize: 14 | 15 | 16 | 17 | 18;
@@ -194,6 +195,7 @@ export function normalizeUserPreferences(value: unknown): NormalizedUserPreferen
   }
 
   return {
+    ...(source.backendSetupSkipped === true ? { backendSetupSkipped: true } : {}),
     ...(source.language === "ko" || source.language === "en" || source.language === "ja" || source.language === "zh-Hans"
       ? { language: source.language } : {}),
     appearance,
@@ -218,6 +220,7 @@ export function preferencesFromPayload(
     }
   }
   return normalizeUserPreferences({
+    backendSetupSkipped: existing.backendSetupSkipped,
     language: Object.hasOwn(patch, "language") ? patch.language : existing.language,
     appearance: Object.hasOwn(patch, "appearance") ? patch.appearance : existing.appearance,
     chatFontSize: Object.hasOwn(patch, "chatFontSize") ? patch.chatFontSize : existing.chatFontSize,

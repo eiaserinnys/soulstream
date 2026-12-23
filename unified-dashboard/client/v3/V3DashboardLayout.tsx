@@ -1,3 +1,4 @@
+import { BackendSetupGate } from "./BackendSetupScreen";
 import { FolderSessionHistory } from "./FolderSessionHistory";
 import { FolderCardSection } from "./FolderCardSection";
 import { useTranslation } from "react-i18next";
@@ -84,7 +85,9 @@ export function useDashboardCatalog(): CatalogState | null {
     && { folders: catalog.folders, sessions: catalog.sessions, sessionList: catalog.sessionList }));
 }
 export function V3DashboardLayout() {
-  return <LiquidGlassProvider renderDefaultCanvas={false}><V3DashboardContent /></LiquidGlassProvider>;
+  const { user, isLoading } = useAuth();
+  if (isLoading) return null;
+  return <LiquidGlassProvider renderDefaultCanvas={false}>{user?.isAdmin ? <BackendSetupGate key={user.email}><V3DashboardContent /></BackendSetupGate> : <V3DashboardContent />}</LiquidGlassProvider>;
 }
 function V3DashboardContent() {
   const { t } = useTranslation();

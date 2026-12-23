@@ -67,6 +67,7 @@ export function buildRegistrationMsg(params: RegistrationParams): NodeRegister {
   ]));
   const msg: NodeRegister = {
     type: "node_register",
+    os_platform: process.platform,
     node_id: params.nodeId,
     host: params.host,
     port: params.port,

@@ -1,0 +1,30 @@
+.backend-setup {
+  height: 100dvh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  background: var(--background);
+  color: var(--foreground);
+  font: var(--v3-type-body) var(--v3-font-family);
+}
+.backend-setup-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-4);
+  padding: var(--v3-space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--v3-space-6);
+  background: var(--card);
+  box-shadow: 0 var(--v3-space-4) 48px color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+.backend-setup-panel h1 { font: var(--v3-type-page) var(--v3-font-family); }
+.backend-setup-panel .setup-access {
+  padding-inline-start: var(--v3-space-4);
+  color: var(--muted-foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
+}
+.backend-setup-panel .c724-account-top > div { max-width: 100%; }
+@media (max-width: 600px) {
+  .backend-setup-panel { padding: var(--v3-space-4); }
+  .backend-setup-panel .c724-account-top { flex-direction: column; align-items: flex-start; }
+}

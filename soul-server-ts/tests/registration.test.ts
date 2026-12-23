@@ -70,6 +70,7 @@ describe("buildRegistrationMsg (Phase B-3 yaml-driven)", () => {
     expect(msg.type).toBe("node_register");
     expect(msg.node_id).toBe("node-l-ts");
     expect(msg.host).toBe("127.0.0.1");
+    expect(msg.os_platform).toBe(process.platform);
     expect(msg.port).toBe(4205);
     expect(msg.capabilities).toEqual({
       max_concurrent: 1,

@@ -1,3 +1,4 @@
+import { ClaudeAuthRequestError } from "../../lib/claude-auth-api";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { retainEqualValue } from "@seosoyoung/soul-ui/lib/structural-sharing";
@@ -18,6 +19,7 @@ import {
 import type { AgentLoginFlow } from "../../../../packages/wire-schema/generated/typescript/index";
 
 type Props = {
+  installCommand?: string;
   nodeId: string;
   provider: AgentLoginProvider;
   request: typeof fetch;
@@ -34,7 +36,7 @@ const POLL_INTERVAL_MS = 1000;
  * 열면 로그인을 시작하고, 끝나기 전에는 1초마다 상태를 읽으며, 닫거나 사라지면 진행 중인 로그인을 취소한다.
  * 일회용 코드, 인증 주소, 붙여 넣은 코드는 화면 밖(콘솔, 로그, 오류 보고)에 내보내지 않는다.
  */
-export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone, scrollOnStepChange = true }: Props) {
+export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone, installCommand, scrollOnStepChange = true }: Props) {
   const { t } = useTranslation();
   const label = AGENT_LOGIN_PROVIDER_LABEL[provider];
   const [flow, setFlow] = useState<AgentLoginFlow | null>(null);
@@ -217,7 +219,7 @@ export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone, sc
   >
     <div className="c724-auth-sheet-header">
       <span className="c724-auth-sheet-title">{t("accounts.login.connectTitle", { label })}</span>
-      <Button variant="outline" size="sm" disabled={busy && !terminal} onClick={() => void cancel()}>{terminal ? t("accounts.common.close") : t("accounts.common.cancel")}</Button>
+      <Button variant="outline" size="sm" disabled={busy && !terminal} onClick={() => void cancel()}>{terminal && !installCommand ? t("accounts.common.close") : t("accounts.common.cancel")}</Button>
     </div>
 
     {flow === null && !message ? <div className="c724-login-state-row" role="status">
@@ -271,6 +273,9 @@ export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone, sc
       <span data-v3-selectable-content="true">{visibleError}</span>
     </div> : null}
 
+    {installCommand && (flow?.error?.code === "cli_not_installed" || (requestError?.cause instanceof ClaudeAuthRequestError && requestError.cause.apiError?.code === "cli_not_installed")) &&
+      <div className="flex flex-wrap items-center gap-2"><code className="break-all">{installCommand}</code>
+        <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(installCommand)}>{t("accounts.common.copy")}</Button></div>}
     {(flow === null && message) || (flow !== null && (flow.state === "failed" || flow.state === "cancelled")) ? <div className="c724-login-actions">
       <Button data-retry variant="outline" size="sm" disabled={busy} onClick={() => void start()}>
         <RotateCcw className="size-4" aria-hidden="true" />{" "}{t("accounts.common.retry")}

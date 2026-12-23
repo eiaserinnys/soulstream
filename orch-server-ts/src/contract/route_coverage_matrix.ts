@@ -1,3 +1,4 @@
+import { backendSetupAuthRequirements } from "../admin/backend_setup_routes.js";
 import { auditRouteAuthRequirements } from "../audit/audit_routes.js";
 import { installationSettingsRouteAuthRequirements } from "../admin/installation_settings_routes.js";
 import { modelCatalogRouteAuthRequirements } from "../admin/model_catalog_routes.js";
@@ -95,6 +96,7 @@ export const routeCoverageOwners = [
   {owner:"admin.persistent-defaults",authRequirements:persistentDefaultsRouteAuthRequirements},
   {owner:"admin.model-catalog",authRequirements:modelCatalogRouteAuthRequirements},
   {owner:"admin.antigravity-backend",authRequirements:antigravityBackendRouteAuthRequirements},
+  {owner:"admin.backend-setup",authRequirements:backendSetupAuthRequirements},
   {owner:"admin.session-isolation",authRequirements:sessionIsolationRouteAuthRequirements},
   {owner:"admin.installation-settings",authRequirements:installationSettingsRouteAuthRequirements},
   {owner:"admin.default-execution-node",authRequirements:defaultExecutionNodeRouteAuthRequirements},

@@ -61,6 +61,8 @@ export function safeAuthUrl(value: string | null): string | null {
 export function agentLoginFailureMessage(provider: AgentLoginProvider, code: string | null | undefined, t: Translate): string {
   const label = AGENT_LOGIN_PROVIDER_LABEL[provider];
   switch (code) {
+    case "cli_not_installed":
+      return t("accounts.login.cliMissing", { value: label });
     case "device_code_disabled":
       return t("accounts.login.deviceCodeDisabled");
     case "invalid_code":
