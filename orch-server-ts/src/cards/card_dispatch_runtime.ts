@@ -51,7 +51,7 @@ import {
 import { CARD_LAUNCH_CALLER_FIELD } from "../system/session_review_policy.js";
 import { CardWorkDispatchService, type DispatchWorkActor } from "./card_work_dispatch_service.js";
 import { canonicalWorkErrorDeliveryId, recordConfirmedErrorTx } from "./card_work_error_delivery.js";
-import type { RepositorySql } from "./control_plane/card_types.js";
+import type { FolderActorParams, RepositorySql } from "./control_plane/card_types.js";
 import type { DefaultExecutionNodeLookup } from "../settings/default_execution_node_settings.js";
 import type { PublishPersistentReports } from "../session/persistent_report_service.js";
 
@@ -60,7 +60,6 @@ function systemCallerInfo(ownerEmail:string|null) {
 }
 
 import type { ProfileUseAccess } from "../session/profile_use_access.js";
-import type { FolderActorParams } from "./control_plane/card_types.js";
 
 export async function createCardDispatchRuntime(options: {
   profileUse?: ProfileUseAccess;
