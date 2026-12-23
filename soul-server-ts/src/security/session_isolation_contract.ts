@@ -7,11 +7,23 @@ export type { ResolvedMcpServer } from "../mcp_config_service.js";
 /** `full`은 기존 권한 그대로, `restricted`만 격리 실행기(B1/B2)로 보낸다. */
 export type ExecutionTier = "full" | "restricted";
 
+const EFFECTIVE_PERMISSION_DIGEST_SUFFIX = ":non-admin";
+
 export function executionPolicyDigest(
   digest: string,
   decision: ExecutionSecurityDecision,
 ): string {
-  return decision.reason === "effective-permission" ? `${digest}:non-admin` : digest;
+  return decision.reason === "effective-permission"
+    ? `${digest}${EFFECTIVE_PERMISSION_DIGEST_SUFFIX}`
+    : digest;
+}
+
+/** The recorded runner identity survives worker recovery. */
+export function isEffectivePermissionIsolation(
+  isolation: { tier: ExecutionTier; policyDigest: string | null } | undefined,
+): boolean {
+  return isolation?.tier === "restricted"
+    && isolation.policyDigest?.endsWith(EFFECTIVE_PERMISSION_DIGEST_SUFFIX) === true;
 }
 
 export type ExecutionDecisionReason =

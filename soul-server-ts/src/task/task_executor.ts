@@ -61,7 +61,11 @@ import {
   SessionIsolationUnavailableError,
   isolationPreparationFailureDetail,
 } from "../runner/session_filesystem_errors.js";
-import { executionPolicyDigest, type ExecutionSecurityDecision } from "../security/session_isolation_contract.js";
+import {
+  executionPolicyDigest,
+  isEffectivePermissionIsolation,
+  type ExecutionSecurityDecision,
+} from "../security/session_isolation_contract.js";
 import {
   desiredRunnerIsolation,
   fullRunnerIsolation,
@@ -2162,8 +2166,7 @@ export class TaskExecutor {
         const decision = await this.options.turnAccess(task.agentSessionId);
         if (decision.requiredTier === "restricted" &&
             (runner.engine.backendId !== "claude" ||
-              runner.isolation?.tier !== "restricted" ||
-              task.executionSecurity?.reason !== "effective-permission")) {
+              !isEffectivePermissionIsolation(runner.isolation))) {
           throw new SessionIsolationUnavailableError("The session now requires the Claude sandbox runner");
         }
         const next = explicitTools(decision, runner.engine.backendId, agent, task);

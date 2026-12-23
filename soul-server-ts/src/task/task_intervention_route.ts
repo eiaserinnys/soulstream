@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { SessionIsolationUnavailableError } from "../runner/session_filesystem_errors.js";
+import { isEffectivePermissionIsolation } from "../security/session_isolation_contract.js";
 
 import type { AttachmentPathBinding } from "@soulstream/wire-schema/attachments";
 import type { Logger } from "pino";
@@ -324,9 +325,7 @@ export class TaskInterventionRoute {
       if (
         request.requiredExecutionTier === "restricted"
         && (isRunning || stopEnd)
-        && !(task.runner?.isolation?.tier === "restricted"
-          && task.executionSecurity?.tier === "restricted"
-          && task.executionSecurity.reason === "effective-permission")
+        && !isEffectivePermissionIsolation(task.runner?.isolation)
       ) {
         throw new SessionIsolationUnavailableError("The active execution does not satisfy the required sandbox policy");
       }

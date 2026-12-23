@@ -1,5 +1,6 @@
 import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
+import { explicitTools } from "../../src/security/host_access.js";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { SessionDB } from "../../src/db/session_db.js";
@@ -245,6 +246,52 @@ function makeQueuedNextTurn() {
 }
 
 describe("TaskExecutor turn isolation gate", () => {
+  it.each([
+    { policyDigest: "digest-1:non-admin", accepted: true },
+    { policyDigest: "digest-1", accepted: false },
+  ])(
+    "checks the recovered runner isolation before consuming the next turn (%s)",
+    async ({ policyDigest, accepted }) => {
+      const turns: EngineExecuteParams[] = [];
+      const recovered = makeAdoptableRunner(makeEngine(turns), {
+        tier: "restricted",
+        policyDigest,
+        attachedWorktreeIds: [],
+      });
+      const task = makeTask({ interventionQueue: [makeQueuedNextTurn()] });
+      const decision = {
+        nonAdminOwner: true,
+        profileAllowListed: false,
+        requiredTier: "restricted",
+      } as const;
+      task.explicitTools = explicitTools(decision, "claude", claudeAgent, task);
+      const runnerProcessFactory = Object.assign(
+        vi.fn(() => { throw new Error("adoption must reuse the runner"); }),
+        { recover: vi.fn(() => recovered.runner), isolationSupported: true },
+      );
+      const executor = makeTaskExecutor({
+        ...makeMocks(),
+        engineFactory: () => makeEngine([]),
+        runnerProcessFactory,
+        turnAccess: vi.fn().mockResolvedValue(decision),
+      });
+
+      const completion = executor.recoverRegisteredRunner(
+        task, makeRestrictedRegistration(), "execute-old", "adopt",
+      );
+      if (accepted) {
+        await expect(completion).resolves.toBeUndefined();
+      } else {
+        await expect(completion).rejects.toMatchObject({ code: "SESSION_ISOLATION_UNAVAILABLE" });
+      }
+
+      expect(task.executionSecurity).toBeUndefined();
+      expect(turns.map(turn => turn.prompt)).toEqual(
+        accepted ? ["queued next turn"] : [],
+      );
+    },
+  );
+
   it.each([
     { name: "no gate (mode off)", decision: undefined },
     {

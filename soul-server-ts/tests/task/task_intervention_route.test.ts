@@ -22,6 +22,9 @@ import { ResumeRejectedError } from "../../src/task/resume_rejected_error.js";
 import type { SessionNotificationPublisher } from "../../src/task/task_session_notification.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskFixture } from "../helpers/task_fixture.js";
+import { isolationSpec, launchInput } from "../helpers/session_isolation_fixtures.js";
+import { withRecoveredRunnerIsolation } from "../../src/runner/runner_process_isolation.js";
+import { executionPolicyDigest } from "../../src/security/session_isolation_contract.js";
 
 function activeRunner(): NonNullable<Task["runner"]> {
   return {
@@ -158,18 +161,37 @@ function makeDeliveryGate(admission: ReturnType<typeof admitted>) {
 }
 
 describe("TaskInterventionRoute.addIntervention", () => {
-  it.each([undefined, "untrusted-preset", "effective-permission"] as const)(
+  it.each([undefined, "untrusted-preset", "effective-permission", "recovered"] as const)(
     "requires effective-permission isolation for restricted direct input (%s)",
     async (reason) => {
       const task = makeTask({ status: "running" });
       if (reason) {
-        task.executionSecurity = {
-          sessionId: task.agentSessionId, tier: "restricted", policyVersion: 1, reason, presetId: null,
-        };
-        task.runner = {
-          ...activeRunner(),
-          isolation: { tier: "restricted", policyDigest: "test-policy", attachedWorktreeIds: [] },
-        };
+        const decision = {
+          sessionId: task.agentSessionId,
+          tier: "restricted",
+          policyVersion: 1,
+          reason: reason === "recovered" ? "effective-permission" : reason,
+          presetId: null,
+        } as const;
+        const policyDigest = executionPolicyDigest("test-policy", decision);
+        if (reason === "recovered") {
+          task.runner = withRecoveredRunnerIsolation(activeRunner(), {
+            spec: isolationSpec({ policyDigest }),
+            resolvConfPath: launchInput().resolvConfPath,
+            tools: launchInput().tools,
+            wsl: false,
+            envKeys: [],
+            contextNotice: "",
+            attachedWorktreeIds: [],
+          });
+          expect(task.executionSecurity).toBeUndefined();
+        } else {
+          task.executionSecurity = decision;
+          task.runner = {
+            ...activeRunner(),
+            isolation: { tier: "restricted", policyDigest, attachedWorktreeIds: [] },
+          };
+        }
       }
       const { route, runningInterventionTransition } = makeSubject([task]);
       const result = route.addIntervention({
@@ -179,7 +201,7 @@ describe("TaskInterventionRoute.addIntervention", () => {
         user: "test",
       }, vi.fn());
 
-      if (reason === "effective-permission") {
+      if (reason === "effective-permission" || reason === "recovered") {
         await expect(result).resolves.toMatchObject({ queued: true });
         expect(runningInterventionTransition.deliver).toHaveBeenCalledOnce();
       } else {

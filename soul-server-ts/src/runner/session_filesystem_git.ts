@@ -155,7 +155,7 @@ export async function prepareGitView(
       const source = await ports.resolveRealPath(hostPath);
       bindings.push({
         source,
-destination: join(commonDirectory, name),
+        destination: join(commonDirectory, name),
         writable: writableSharedGit,
       });
     }
