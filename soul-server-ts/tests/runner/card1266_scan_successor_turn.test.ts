@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { TaskRunnerRuntime } from "../../src/runner/task_runner_runtime.js";
+import { AutoResumeTransition } from "../../src/task/task_auto_resume_transition.js";
 import {
   appliedExecutionRegistration,
   codexDefaultAgent,
@@ -8,6 +10,7 @@ import {
   deferred,
   makeAttachedRunnerExecutor,
   makeRecoveryScanSubject,
+  makeRunnerRuntime,
 } from "../helpers/claude_runner_test_helpers.js";
 
 /**
@@ -23,23 +26,28 @@ const REGISTRATION_ID = "registration-a";
 const SCAN_BUDGET_MS = 1_000;
 const agent = codexDefaultAgent();
 
-function setup() {
+function setup(options: {
+  retireAfterCallback?: () => Promise<void>;
+  spawnRunner?: () => TaskRunnerRuntime;
+} = {}) {
   // 새 실행 등록을 중앙이 받기 전에 멈춰 세운다. 이 구간이 사건의 상태다.
   const registrationGate = deferred();
   const registrationRequested = deferred();
   const turnGate = deferred();
   const attached = makeAttachedRunnerExecutor({
     executeFrames: async function* () { await turnGate.promise; },
-    recordExecutionRegistration: async () => {
+    recordExecutionRegistration: async (_sessionId, input) => {
       registrationRequested.resolve();
       await registrationGate.promise;
-      return appliedExecutionRegistration(REGISTRATION_ID, "execute-next");
+      return appliedExecutionRegistration(input.registrationId, input.executionCommandId);
     },
     spawnRefusal: "a fresh runner must not be spawned; the attached runner is reused",
+    spawnRunner: options.spawnRunner,
   });
   const retireTerminalRegistration = vi.fn(
     async (beforeRegistrationRetired?: () => Promise<void>) => {
       await beforeRegistrationRetired?.();
+      await options.retireAfterCallback?.();
     },
   );
   Object.assign(attached.dispatcher, {
@@ -78,7 +86,8 @@ function setup() {
 
   return {
     executor: attached.executor, runner: attached.runner, dispatcher, task,
-    coordinator: scanning.coordinator, terminate: scanning.terminate,
+    coordinator: scanning.coordinator, terminate: scanning.terminate, logger: scanning.logger,
+    persistence: attached.persistenceDouble.persistence, factory: attached.factory,
     spawnerRetire: scanning.retireTerminalRegistration, retireTerminalRegistration,
     registrationAsked: registrationRequested.promise,
     openRegistration: () => registrationGate.resolve(),
@@ -101,6 +110,38 @@ async function scanWithin(
   } finally {
     if (timer) clearTimeout(timer);
   }
+}
+
+async function waitWithin(promise: Promise<unknown>, budgetMs: number): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise.then(() => true),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), budgetMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function makeFreshRunner(options: {
+  executeFrames: () => AsyncGenerator<never>;
+}) {
+  const fresh = makeRunnerRuntime({
+    registrationId: "registration-fresh",
+    executionCommandId: "execute-fresh",
+    executeFrames: options.executeFrames,
+  });
+  Object.assign(fresh.dispatcher, {
+    isClosed: vi.fn(() => false),
+    hasActiveExecution: vi.fn(() => false),
+    activeExecutionCommandId: vi.fn(() => undefined),
+    dispatcherId: vi.fn(() => "dispatcher-fresh"),
+    retireTerminalRegistration: vi.fn(async () => {}),
+  });
+  return fresh;
 }
 
 describe("card #1266 U6 scan and a successor turn on a recorded-terminal registration", () => {
@@ -181,5 +222,159 @@ describe("card #1266 U6 scan and a successor turn on a recorded-terminal registr
     await vi.waitFor(() => expect(subject.retireTerminalRegistration).toHaveBeenCalledOnce());
     settle();
     await scan;
+  });
+
+  it("defers retirement when a successor turn starts while the scan waits for the old execution", async () => {
+    const subject = setup();
+    const oldExecution = deferred();
+    subject.task.executionPromise = oldExecution.promise.finally(() => {
+      subject.task.executionPromise = undefined;
+    });
+    const scan = subject.coordinator.scanOnce();
+    await vi.waitFor(() => expect(subject.retireTerminalRegistration).toHaveBeenCalledOnce());
+
+    const transition = new AutoResumeTransition({
+      logger: subject.logger as never,
+      persistence: subject.persistence,
+    });
+    let turn!: Promise<void>;
+    const resuming = transition.resume(
+      subject.task,
+      { text: "next message", user: "human" },
+      (task, activation) => {
+        turn = subject.executor.startNewExecution(task, agent, activation);
+      },
+    );
+    oldExecution.resolve();
+    await resuming;
+    await scan;
+
+    expect(subject.logger.info).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: subject.task.agentSessionId }),
+      "runner recovery action deferred: successor turn started",
+    );
+    expect(subject.logger.error).not.toHaveBeenCalled();
+    expect(subject.terminate).not.toHaveBeenCalled();
+    expect(subject.dispatcher.detachHost).not.toHaveBeenCalled();
+    expect(subject.dispatcher.close).not.toHaveBeenCalled();
+    expect(subject.factory).not.toHaveBeenCalled();
+    expect(subject.task.runner).toBe(subject.runner);
+
+    await subject.registrationAsked;
+    expect(subject.task.runner).toBe(subject.runner);
+    subject.openRegistration();
+    await vi.waitFor(() => expect(subject.dispatcher.executeFrames).toHaveBeenCalledOnce());
+    subject.releaseTurn();
+    await turn;
+    await subject.task.executionPromise;
+
+    expect(subject.factory).not.toHaveBeenCalled();
+    expect(subject.dispatcher.executeFrames).toHaveBeenCalledOnce();
+  });
+
+  it("starts a new turn during retirement on a fresh runner once retirement finishes", async () => {
+    const retireEntered = deferred();
+    const retireGate = deferred();
+    const freshStarted = deferred();
+    const freshGate = deferred();
+    const fresh = makeFreshRunner({
+      executeFrames: async function* () {
+        freshStarted.resolve();
+        await freshGate.promise;
+      },
+    });
+    const subject = setup({
+      spawnRunner: () => fresh.runner,
+      retireAfterCallback: async () => {
+        retireEntered.resolve();
+        await retireGate.promise;
+      },
+    });
+    const oldExecution = deferred();
+    subject.task.executionPromise = oldExecution.promise.finally(() => {
+      subject.task.executionPromise = undefined;
+    });
+    const scan = subject.coordinator.scanOnce();
+    await vi.waitFor(() => expect(subject.retireTerminalRegistration).toHaveBeenCalledOnce());
+    oldExecution.resolve();
+    await retireEntered.promise;
+
+    const turn = subject.executor.startNewExecution(subject.task, agent);
+    subject.openRegistration();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(subject.dispatcher.executeFrames).not.toHaveBeenCalled();
+    expect(fresh.dispatcher.executeFrames).not.toHaveBeenCalled();
+    expect(subject.factory).not.toHaveBeenCalled();
+
+    retireGate.resolve();
+    await scan;
+
+    expect(await waitWithin(freshStarted.promise, SCAN_BUDGET_MS)).toBe(true);
+    expect(subject.factory).toHaveBeenCalledOnce();
+    expect(fresh.dispatcher.executeFrames).toHaveBeenCalledOnce();
+    expect(subject.dispatcher.executeFrames).not.toHaveBeenCalled();
+    expect(subject.logger.error).not.toHaveBeenCalled();
+    expect(subject.logger.info).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: subject.task.agentSessionId }),
+      "recorded terminal runner registration retired without replay",
+    );
+
+    freshGate.resolve();
+    await turn;
+    await subject.task.executionPromise;
+  });
+
+  it("starts a waiting new turn on a fresh runner when retirement fails after the callback", async () => {
+    const retireEntered = deferred();
+    const retireGate = deferred();
+    const freshStarted = deferred();
+    const freshGate = deferred();
+    const fresh = makeFreshRunner({
+      executeFrames: async function* () {
+        freshStarted.resolve();
+        await freshGate.promise;
+      },
+    });
+    const subject = setup({
+      spawnRunner: () => fresh.runner,
+      retireAfterCallback: async () => {
+        retireEntered.resolve();
+        await retireGate.promise;
+        throw new Error("retire failed");
+      },
+    });
+    const oldExecution = deferred();
+    subject.task.executionPromise = oldExecution.promise.finally(() => {
+      subject.task.executionPromise = undefined;
+    });
+    const scan = subject.coordinator.scanOnce();
+    await vi.waitFor(() => expect(subject.retireTerminalRegistration).toHaveBeenCalledOnce());
+    oldExecution.resolve();
+    await retireEntered.promise;
+
+    const turn = subject.executor.startNewExecution(subject.task, agent);
+    subject.openRegistration();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(subject.dispatcher.executeFrames).not.toHaveBeenCalled();
+    expect(subject.factory).not.toHaveBeenCalled();
+
+    retireGate.resolve();
+    await scan;
+
+    expect(subject.logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        err: expect.objectContaining({ message: "retire failed" }),
+        sessionId: subject.task.agentSessionId,
+      }),
+      "runner recovery action failed",
+    );
+    expect(await waitWithin(freshStarted.promise, SCAN_BUDGET_MS)).toBe(true);
+    expect(subject.factory).toHaveBeenCalledOnce();
+    expect(fresh.dispatcher.executeFrames).toHaveBeenCalledOnce();
+    expect(subject.dispatcher.executeFrames).not.toHaveBeenCalled();
+
+    freshGate.resolve();
+    await turn;
+    await subject.task.executionPromise;
   });
 });
