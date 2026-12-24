@@ -833,3 +833,12 @@ describe("Claude endpoint environment precedence", () => {
     await expect(dispatch()).resolves.toMatchObject({ required_execution_tier: "restricted" });
   });
 });
+
+it("holds a restricted teammate for either owner and keeps self and Admin steering live", async () => {
+  const { steeringNextTurn } = await import("../src/session/session_command_router.js");
+  const teammate = [{ kind: "user" as const, userId: "teammate" }];
+  expect(steeringNextTurn(true, "session", "member", teammate)).toBe(true);
+  expect(steeringNextTurn(true, "session", "admin", teammate)).toBe(true);
+  expect(steeringNextTurn(true, "session", "teammate", teammate)).toBe(false);
+  expect(steeringNextTurn(false, "session", "admin", [{ kind: "user", userId: "admin2" }])).toBe(false);
+});

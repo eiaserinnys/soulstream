@@ -96,7 +96,7 @@ export class AgentProfileVersionConflictError extends Error {
 
 export type AgentProfileRouteOptions = {
   setSteeringTurn?: (request: FastifyRequest, input: { sessionId: string; registrationId: string; turnId: string; deliveryIds: string[] | null }) => Promise<boolean>;
-  turnAccess?: (id: string, nodeId: string | undefined, deliveryIds?: readonly string[], completionRevision?: string) => Promise<{ accountScopeByBackend?: AccountScopes; nonAdminOwner: boolean; profileAllowListed: boolean; scopedSteering?: boolean; scopedCompletion?: boolean; requiredTier?: "restricted"; adminOwnerEmail?: string }>;
+  turnAccess?: (id: string, nodeId: string | undefined, deliveryIds?: readonly string[], completionRevision?: string) => Promise<{ deniedDeliveryIds?: string[]; accountScopeByBackend?: AccountScopes; nonAdminOwner: boolean; profileAllowListed: boolean; scopedSteering?: boolean; scopedCompletion?: boolean; requiredTier?: "restricted"; adminOwnerEmail?: string }>;
   readonly repository: AgentProfileRepository;
   readonly resolveActorId?: (request: FastifyRequest) => Promise<string | undefined>;
   readonly bundleRepository: ContextBundleRepository;

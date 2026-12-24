@@ -78,6 +78,7 @@ export function buildRegistrationMsg(params: RegistrationParams): NodeRegister {
       app_heartbeat_v1: true,
       attachment_import_v1: true,
       runner_inventory_v1: true,
+      steering_denial_v1: true,
       ...(params.nonAdminSandboxEnabled === undefined
         ? {}
         : {
