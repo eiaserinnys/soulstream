@@ -1,3 +1,4 @@
+import { request as httpRequest } from "node:http";
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { openIsolatedPostgres, type IsolatedPostgres } from "./isolated_postgres_harness.js";
@@ -47,6 +48,8 @@ const exchange = vi.fn(async () => ({
 const forwarded = vi.fn();
 const cancel = vi.fn();
 const updatedBy = vi.fn();
+let unavailable = false, deferred = false, refreshFailed = false;
+let startGate: (() => Promise<void>) | undefined;
 beforeAll(async () => {
   db = await openIsolatedPostgres();
   const [r] = await db.sql`INSERT INTO roles(name) VALUES ('Setup') RETURNING id`;
@@ -80,6 +83,8 @@ beforeEach(async () => {
   connected.clear();
   profile = b;
   duplicate = false;
+  unavailable = deferred = refreshFailed = false;
+  startGate = undefined;
   await db.sql`DELETE FROM role_entries WHERE role_id=${role}`;
   await db.sql`DELETE FROM claude_central_accounts`;
   await db.sql`UPDATE users SET disabled=false WHERE email=${user}`;
@@ -124,7 +129,10 @@ beforeEach(async () => {
       listConnectedNodes: () => nodes,
       createCommand: (nodeId: string, cmd: object) => ({ ...cmd, nodeId }),
     },
-    usageSummary: { refreshNode: async () => ({ nodes: [] }) },
+    usageSummary: { refreshNode: async () => {
+      if (refreshFailed) throw new Error("Usage unavailable");
+      return { nodes: [] };
+    } },
     bridge: {
       async sendPendingCommand({
         command: c,
@@ -132,10 +140,15 @@ beforeEach(async () => {
         command: { type: string; login_id: string; nodeId: string };
       }) {
         if (c.type.endsWith("_start")) {
+          await startGate?.();
           const id = crypto.randomUUID();
           flows.set(id, { login_id: id, state: "url_ready" });
           return { success: true, data: flows.get(id) };
         }
+        if (c.type === "claude_auth_accounts_list" && c.nodeId === "m" && unavailable)
+          throw new Error("Worker timed out");
+        if (c.type === "claude_auth_account_delete" && deferred)
+          return { success: true, data: { deferred: true } };
         if (c.type.includes("_account"))
           return { success: true, data: { accounts: connected.has(c.nodeId) ? [{ id: a }] : [] } };
         const flow = flows.get(c.login_id);
@@ -418,4 +431,60 @@ it("checks an individual computer grant independently of backend setup", async (
   expect((await call(agent + "/antigravity", "POST")).statusCode).toBe(202);
   expect((await call(agent.replace("/n/", "/m/") + "/antigravity", "POST")).statusCode).toBe(403);
   expect((await call(terms)).statusCode).toBe(403);
+});
+
+it("releases a disconnected socket's start only after the worker settles", async () => {
+  await grant();
+  let enter!: () => void, finish!: () => void, closed!: () => void;
+  const entered = new Promise<void>(resolve => { enter = resolve; });
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  const disconnected = new Promise<void>(resolve => { closed = resolve; });
+  startGate = () => { enter(); return gate; };
+  app.server.once("request", (_request, response) => response.once("close", closed));
+  const address = await app.listen({ port: 0, host: "127.0.0.1" });
+  const url = agent + "/codex";
+  const client = httpRequest(address + url, { method: "POST", headers: { user } });
+  client.on("error", () => {}).end();
+  await entered;
+  client.destroy();
+  await disconnected;
+  try {
+    expect((await call(url, "POST", admin)).statusCode).toBe(409);
+  } finally {
+    finish();
+  }
+  await vi.waitFor(async () => {
+    expect((await call(url, "POST", user)).statusCode).toBe(202);
+  });
+  expect((await call(url, "POST", other)).statusCode).toBe(409);
+  expect((await call(url, "POST", admin)).statusCode).toBe(202);
+});
+
+for (const mode of ["unavailable worker", "deferred removal"]) {
+  it("audits successful deletion and retries cleanup after " + mode, async () => {
+    await grant("claude", a);
+    await grant("claude", a, "deny", "use");
+    deferred = mode === "deferred removal";
+    unavailable = !deferred;
+    if (deferred) connected.add("n");
+    const rules = () => db.sql`SELECT effect FROM role_entries WHERE role_id=${role} AND account_key=${a}`;
+    const audits = () => db.sql`SELECT action FROM audit_entries WHERE action='backend.setup.delete'`;
+    const before = (await audits()).length;
+    const response = await call((deferred ? local : central) + "/accounts/" + a, "DELETE", admin);
+    expect(response.statusCode, response.body).toBe(200);
+    expect(await audits()).toHaveLength(before + 1);
+    expect(await rules()).toHaveLength(2);
+    unavailable = false;
+    connected.clear();
+    await vi.waitFor(async () => expect(await rules()).toEqual([{ effect: "deny" }]), { timeout: 2500 });
+  });
+}
+
+it("keeps the successful worker delete when its usage refresh fails", async () => {
+  await grant("claude", a);
+  refreshFailed = true;
+  const result = await call(local + "/accounts/" + a, "DELETE", admin);
+  expect(result.statusCode).toBe(200);
+  expect(result.json().accounts).toEqual([]);
+  expect(await db.sql`SELECT effect FROM role_entries WHERE role_id=${role} AND account_key=${a}`).toHaveLength(0);
 });

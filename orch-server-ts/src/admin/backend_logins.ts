@@ -47,14 +47,57 @@ export class BackendLogins {
     throw new Error("Account command failed");
   }
 
-  async stillConnected(key: string) {
-    for (const node of this.routes.nodeClaudeAuthRoutes?.registry.listConnectedNodes() ?? []) {
-      if (!supportsClaudeAccountPool(node.capabilities)) continue;
-      const data = await this.command(node.nodeId, { type: "claude_auth_accounts_list" });
-      if (!isRecord(data) || !Array.isArray(data.accounts)) throw new Error("Account list unavailable");
-      if (data.accounts.some((a) => String(a.id ?? a.account_id).toLowerCase() === key)) return true;
-    }
-    return false;
+  private readonly removals = new Map<string, { timer?: NodeJS.Timeout }>();
+
+  close() {
+    for (const pending of this.removals.values()) clearTimeout(pending.timer);
+    this.removals.clear();
+  }
+
+  // A successful delete cannot be replayed. Keep checking inconclusive inventories
+  // without treating an unreachable node as proof that its account disappeared.
+  async afterRemoval(key: string, userId: string, deferredNode?: string) {
+    const pending: { timer?: NodeJS.Timeout } = {};
+    clearTimeout(this.removals.get(key)?.timer);
+    this.removals.set(key, pending);
+    const required = new Set<string>();
+    if (deferredNode) required.add(deferredNode);
+    let delay = 1000;
+    const check = async () => {
+      if (this.removals.get(key) !== pending) return;
+      try {
+        const nodes = this.routes.nodeClaudeAuthRoutes?.registry.listConnectedNodes() ?? [];
+        for (const node of nodes) {
+          if (supportsClaudeAccountPool(node.capabilities)) required.add(node.nodeId);
+        }
+        let waiting = false;
+        for (const nodeId of required) {
+          const data = await this.command(nodeId, { type: "claude_auth_accounts_list" });
+          if (!isRecord(data) || !Array.isArray(data.accounts)) throw new Error("Account list unavailable");
+          const present = data.accounts.some((a) => String(a.id ?? a.account_id).toLowerCase() === key);
+          if (present && nodeId === deferredNode) {
+            waiting = true;
+            continue;
+          }
+          if (present) {
+            if (this.removals.get(key) === pending) this.removals.delete(key);
+            return;
+          }
+          required.delete(nodeId);
+        }
+        if (!waiting && this.removals.get(key) === pending) {
+          await this.setup.removeAllows(key, userId);
+          if (this.removals.get(key) === pending) this.removals.delete(key);
+          return;
+        }
+      } catch {
+        if (delay === 1000) console.warn("Claude account cleanup pending, retrying inventory");
+      }
+      if (this.removals.get(key) !== pending) return;
+      pending.timer = setTimeout(check, delay).unref();
+      delay = Math.min(delay * 2, 60000);
+    };
+    await check();
   }
 
   private async step(login: Login, cancel: boolean) {

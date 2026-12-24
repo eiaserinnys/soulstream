@@ -41,6 +41,7 @@ export function registerSetupChecks(
   const off = setup?.onAccessChange(() => logins!.accessChanged());
   app.addHook("onClose", async () => {
     off?.();
+    logins?.close();
   });
 
   app.addHook("preHandler", async (request, reply) => {
@@ -144,14 +145,17 @@ export function registerSetupChecks(
     if (reply.statusCode < 300) {
       if (ctx.start) await logins.remember(slot, ctx.start, payload);
       if (loginId && (request.method === "DELETE" || finished(payload))) logins.drop(slot, loginId);
-      if (removed && !(isRecord(payload) && payload.deferred) && !(await logins.stillConnected(removed)))
-        await setup.removeAllows(removed, policy.id);
       if (!["GET", "HEAD"].includes(request.method))
         await setup.change(
           "backend.setup." + request.method.toLowerCase(),
           policy.id,
           ctx.backend ?? "agent",
         );
+      if (removed) {
+        const deferredNode = isRecord(payload) && payload.deferred
+          ? (request.params as { node_id: string }).node_id : undefined;
+        await logins.afterRemoval(removed, policy.id, deferredNode);
+      }
     } else if (isRecord(payload) && typeof payload.code === "string") {
       setup.refusal(ctx.email, payload.code);
     }
@@ -177,8 +181,11 @@ export function registerSetupChecks(
       return redact({ ...payload, error: redact(payload.error) });
     return redact(payload);
   });
-  app.addHook("onResponse", async (request) => {
+  // onSend runs after the start settles, even if the socket has already closed.
+  // A disconnected client may never produce an onResponse event.
+  app.addHook("onSend", async (request, _reply, payload) => {
     const ctx = checked.get(request);
     if (ctx?.start) logins?.release(ctx.slot);
+    return payload;
   });
 }
