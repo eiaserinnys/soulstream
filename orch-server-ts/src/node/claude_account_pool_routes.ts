@@ -201,9 +201,16 @@ async function sendPoolCommand(
     const shouldRefresh = action.refresh === true && (
       action.successAction !== "login_flow_done" || flowDone
     );
-    const refreshedList = shouldRefresh
-      ? accountListFromSummary(await options.usageSummary.refreshNode(nodeId), nodeId)
-      : null;
+    let refreshedList = null;
+    if (shouldRefresh) {
+      try {
+        refreshedList = accountListFromSummary(await options.usageSummary.refreshNode(nodeId), nodeId);
+      } catch (error) {
+        if (action.successAction !== "account_delete") throw error;
+        // The worker already removed the account. Its reply contains the updated list.
+        reply.log.warn({ nodeId }, "Usage refresh after Claude account removal failed");
+      }
+    }
     const data = action.successAction === "account_list"
       ? refreshedList ?? response.data
       : action.successAction === "account_delete" && refreshedList !== null

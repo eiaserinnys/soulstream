@@ -359,7 +359,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
 
   if (options.adminUsersRoutes) registerAdminSurfaces(app, options.adminUsersRoutes.provider, {
     configuredToken: options.config.authBearerToken, nodeCredentials: options.productionAuth?.nodeCredentials ?? null,
-  });
+  }, options);
   if (options.exposeLocalHealthRoute) {
     app.get("/__orch_server_ts/health", async () => ({
       ok: true,
