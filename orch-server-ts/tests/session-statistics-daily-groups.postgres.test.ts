@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFullSchemaPostgresHarness, type FullSchemaPostgresHarness } from "./board_yjs_postgres_harness.js";
 import { SessionStatisticsRepository } from "../src/usage/session_statistics_repository.js";
+import { SessionStatisticsDailyRepository } from "../src/usage/session_statistics_daily_repository.js";
 import { SessionStatisticsDailyService } from "../src/usage/session_statistics_daily_service.js";
 import { sessionStatisticsSourceKey } from "../src/usage/session_statistics_aggregate.js";
 import { buildDailyOverview } from "../src/usage/session_statistics_daily_merge.js";
@@ -121,4 +122,40 @@ describe("daily groups PostgreSQL membership and fallback", () => {
     const keys = await harness.sql`SELECT folder_id, card_folder_id FROM session_statistics_daily_sessions ORDER BY session_id`;
     expect(keys).toEqual([{ folder_id: null, card_folder_id: "f2" }, { folder_id: "f1", card_folder_id: null }]);
   });
+
+  it("waits for in-flight work before rejecting when the lock connection closes", async () => {
+    const worker = harness.connect();
+    const admin = harness.connect();
+    let releaseWork = () => {};
+    try {
+      const [pidRow] = await worker<readonly { pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      const dailyRepository = new SessionStatisticsDailyRepository(worker as unknown as FolderContentSql);
+      let workStarted!: () => void;
+      const started = new Promise<void>((resolve) => { workStarted = resolve; });
+      const gate = new Promise<void>((resolve) => { releaseWork = resolve; });
+      let workFinished = false;
+      const locked = dailyRepository.withLock(async () => {
+        workStarted();
+        await gate;
+        workFinished = true;
+      });
+      await started;
+      const [terminated] = await admin<readonly { terminated: boolean }[]>`
+        SELECT pg_terminate_backend(${pidRow!.pid}) AS terminated
+      `;
+      expect(terminated?.terminated).toBe(true);
+      const outcome = await Promise.race([
+        locked.then(() => "resolved", (error: { code?: string }) => `rejected:${error.code ?? error}`),
+        new Promise<string>((resolve) => setTimeout(() => resolve("pending"), 500)),
+      ]);
+      expect(outcome).toBe("pending");
+      releaseWork();
+      await expect(locked).rejects.toMatchObject({ code: "CONNECTION_CLOSED" });
+      expect(workFinished).toBe(true);
+    } finally {
+      releaseWork();
+      await worker.end({ timeout: 2 }).catch(() => {});
+      await admin.end({ timeout: 2 });
+    }
+  }, 30_000);
 });
