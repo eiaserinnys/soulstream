@@ -109,6 +109,7 @@ export interface AddInterventionParams {
   /** Exact JSONB/hash read back from a durable delivery row. Internal; never wire-forwarded. */
   storedDeliveryPayload?: Record<string, unknown>;
   storedDeliveryPayloadHash?: string;
+  closeOnWorktreeBusy?: true;
   /** Durable observer proved the prior attempt never exposed content to the target. */
   targetContentReceiptAbsent?: boolean;
   /**
@@ -474,7 +475,11 @@ export class TaskInterventionRoute {
       }
       if (this.deps.deliveryLedgerGate && !ledgerResultRecorded) {
         try {
-          await this.deps.deliveryLedgerGate.deferFailureToCoordinator(admission, err);
+          await this.deps.deliveryLedgerGate.deferFailureToCoordinator(
+            admission,
+            err,
+            request.closeOnWorktreeBusy,
+          );
         } catch (deferFailureToCoordinatorError) {
           recoveryError ??= deferFailureToCoordinatorError;
         }

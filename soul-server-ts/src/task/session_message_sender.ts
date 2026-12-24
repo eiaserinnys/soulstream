@@ -103,13 +103,16 @@ export async function sendMessageToSession(
     centralOnly,
     ...deliveryMetadata
   } = params;
-  const request = ensureHumanDeliveryIdentity({
-    agentSessionId: targetSessionId,
-    text: message,
-    user: "agent",
-    callerInfo,
-    ...deliveryMetadata,
-  });
+  const request = {
+    ...ensureHumanDeliveryIdentity({
+      agentSessionId: targetSessionId,
+      text: message,
+      user: "agent",
+      callerInfo,
+      ...deliveryMetadata,
+    }),
+    closeOnWorktreeBusy: true as const,
+  };
   if (centralOnly) return relayThroughOrch(deps, request, null);
 
   let ownerNodeId: string | null;
