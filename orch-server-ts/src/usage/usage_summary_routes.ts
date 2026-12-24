@@ -1,3 +1,5 @@
+import { projectSummary, type ResolveViewer } from "./account_visibility.js";
+import { onAccessChange } from "../runtime/access_change_notifier.js";
 import type { FastifyInstance } from "fastify";
 
 import { createSseStream } from "../sse/sse_stream.js";
@@ -5,6 +7,7 @@ import type { SessionStatisticsUpdateNotifier } from "./session_statistics_updat
 import type { UsageSummaryService } from "./usage_summary_service.js";
 
 export type UsageSummaryRouteOptions = {
+  readonly viewer?: ResolveViewer;
   readonly service: Pick<UsageSummaryService, "getSummary" | "collectOnce"> &
     Partial<Pick<UsageSummaryService, "subscribe">>;
   /** Session statistics changed; the stream emits a refetch hint to listeners. */
@@ -18,31 +21,55 @@ export const usageSummaryRouteAuthRequirements = {
   "POST /api/usage/refresh": true,
 } as const;
 
-export function registerUsageSummaryRoutes(
-  app: FastifyInstance,
-  options: UsageSummaryRouteOptions,
-): void {
-  app.get("/api/usage/summary", async () => options.service.getSummary());
+export function registerUsageSummaryRoutes(app: FastifyInstance, options: UsageSummaryRouteOptions): void {
+  app.get("/api/usage/summary", async (request, reply) => {
+    const viewer = options.viewer ? await options.viewer(request) : "admin";
+    return viewer ? projectSummary(options.service.getSummary(), viewer, Date.now()) : reply.code(401).send();
+  });
 
-  app.post("/api/usage/refresh", async () => {
+  app.post("/api/usage/refresh", async (request, reply) => {
     await options.service.collectOnce();
-    return options.service.getSummary();
+    const viewer = options.viewer ? await options.viewer(request) : "admin";
+    return viewer ? projectSummary(options.service.getSummary(), viewer, Date.now()) : reply.code(401).send();
   });
 
   app.get("/api/usage/stream", async (request, reply) => {
+    const resolve = () => (options.viewer ? options.viewer(request) : ("admin" as const));
+    const viewer = await resolve();
+    if (!viewer) return reply.code(401).send();
     reply
       .header("content-type", "text/event-stream; charset=utf-8")
       .header("cache-control", "no-cache")
       .header("connection", "keep-alive");
     if (options.replayOnlyForTests) {
-      return reply.send(formatUsageSummaryFrame(options.service.getSummary()));
+      return reply.send(
+        formatUsageSummaryFrame(projectSummary(options.service.getSummary(), viewer, Date.now())),
+      );
     }
 
     const { stream, push } = createSseStream();
     let closed = false;
-    const unsubscribe = options.service.subscribe?.((snapshot) => {
-      push(formatUsageSummaryFrame(snapshot));
-    });
+    let pending = Promise.resolve();
+    const enqueue = (snapshot: ReturnType<UsageSummaryService["getSummary"]>) => {
+      pending = pending
+        .then(async () => {
+          if (closed) return;
+          const access = await resolve();
+          if (!access) {
+            cleanup();
+            stream.push(null);
+            return;
+          }
+          if (!closed) push(formatUsageSummaryFrame(projectSummary(snapshot, access, Date.now())));
+        })
+        .catch((error) => {
+          request.log.error(error);
+          cleanup();
+          stream.push(null);
+        });
+    };
+    const unsubscribe = options.service.subscribe?.(enqueue);
+    const off = onAccessChange(() => enqueue(options.service.getSummary()));
     const unsubscribeStatistics = options.statisticsUpdates?.subscribe(() => {
       push(formatSessionStatisticsUpdatedFrame());
     });
@@ -50,11 +77,12 @@ export function registerUsageSummaryRoutes(
       if (closed) return;
       closed = true;
       clearInterval(keepalive);
+      off();
       unsubscribe?.();
       unsubscribeStatistics?.();
     };
     const keepalive = setInterval(() => push(": keepalive\n\n"), 30_000);
-    push(formatUsageSummaryFrame(options.service.getSummary()));
+    push(formatUsageSummaryFrame(projectSummary(options.service.getSummary(), viewer, Date.now())));
     request.raw.on("close", cleanup);
     stream.on("close", cleanup);
     return reply.send(stream);

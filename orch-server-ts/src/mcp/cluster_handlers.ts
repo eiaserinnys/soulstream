@@ -158,7 +158,11 @@ export const clusterHandlers = {
   list_node_agents: (o, a) => run(() => nodeRequest(o, a, "agents")),
   list_node_model_presets: (o, a) => run(async () => projectModelPresets(
     await nodeRequest(o, a, "model-presets"),
-    { ...(Array.isArray(a.preset_ids) ? { presetIds: a.preset_ids.map(String) } : {}), detail: a.detail === true },
+    {
+      hideAccounts: o.cards || o.resolveOwnerAccess ? (await o.cards.resolveAccess()).restricted : false,
+      ...(Array.isArray(a.preset_ids) ? { presetIds: a.preset_ids.map(String) } : {}),
+      detail: a.detail === true,
+    },
   )),
   get_central_agent_profile: (o, a) => run(async () => {
     const { repository } = o.cluster.centralAgentProfiles;

@@ -1,3 +1,4 @@
+import { claudePermissions, type Viewer } from "./usage/account_visibility.js";
 import { createBackendPermissionResolver } from "./session/backend_permission.js";
 import { installAccess } from "./auth/install_access.js";
 import { createSessionCommandAudit } from "./audit/session_command_audit.js";
@@ -579,7 +580,22 @@ export async function createLiveProductionApplication(
       return task;
     },
   });
+  const backendPermissions = createBackendPermissionResolver(() => sqlResolver.resolveSql(), async () => null);
+  const accountViewer = async (email: string): Promise<Viewer | null> => {
+    const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
+    if (!user || user.disabled) return null;
+    if (user.isAdmin) return "admin";
+    if (!user.id) throw new Error("Backend permissions unavailable");
+    return backendPermissions({ kind: "user", id: user.id });
+  };
   const pushNotifier = new PushNotifier({
+    canSeeClaudeAccount: async (email, id) => {
+      const viewer = await accountViewer(email);
+      if (!viewer) return false;
+      if (viewer === "admin") return true;
+      const { can_use, can_manage } = claudePermissions(viewer, id);
+      return can_use || can_manage;
+    },
     provider: createExpoPushProvider(),
     repository: pushRepository,
     catalog: dbCatalogRepository.folderRouteProvider,
@@ -900,6 +916,7 @@ export async function createLiveProductionApplication(
     const resolveAttachmentBinding = () =>
       attachmentStorageResolver.resolveBinding("attachment");
     providers = createLiveOrchestratorProviderBundle({
+      accountViewer,
       notifyAuditFailure: email => pushNotifier.notifyAuditFailure(email),
       dependencies,
       runtimeServices,
@@ -1783,7 +1800,7 @@ export async function createLiveProductionApplication(
     await runShutdownStep("db_catalog_close", () => dbCatalogRepository.close());
   };
   return {
-    backendPermissions: createBackendPermissionResolver(() => sqlResolver.resolveSql(), async () => null),
+    backendPermissions,
     app,
     beginShutdown:()=>lifecycle.beginShutdown(),
     startBackground,
@@ -2448,6 +2465,7 @@ export function buildProductionRouteOptions({
     contextBundleRoutes: providers.contextBundleRoutes,
     nodeClaudeAuthRoutes: {
       ...providers.nodeClaudeAuthRoutes,
+      viewer: providers.usageSummaryRoutes.viewer,
       registry: runtime.registry,
       bridge: runtime.sessionBridge,
       usageSummary,
@@ -2636,7 +2654,7 @@ export function buildProductionRouteOptions({
     } }),
     ...(claudeCentral === undefined
       ? {}
-      : { claudeCentralRoutes: { service: claudeCentral } }),
+      : { claudeCentralRoutes: { service: claudeCentral, viewer: providers.usageSummaryRoutes.viewer } }),
   };
 }
 

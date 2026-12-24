@@ -56,6 +56,8 @@ export type UsageSummaryQuota = {
 };
 
 export type UsageSummaryProvider = {
+  readonly can_use?: boolean;
+  readonly can_manage?: boolean;
   readonly status: "auto" | "not_configured" | "error";
   readonly mode?: "legacy" | "pool";
   readonly accounts?: readonly UsageSummaryClaudeAccount[];
@@ -662,7 +664,7 @@ function summarizeNode(
   };
 }
 
-function summarizeProvider(
+export function summarizeProvider(
   limits: ProviderLimits,
   fetchedAt: string | null,
   stale: boolean,

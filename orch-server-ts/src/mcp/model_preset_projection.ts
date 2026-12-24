@@ -3,6 +3,7 @@ import { isRecord } from "@soulstream/wire-schema/json-record";
 export interface ModelPresetProjection {
   presetIds?: string[];
   detail: boolean;
+  hideAccounts?: boolean;
 }
 
 const COMPACT_FIELDS = [
@@ -31,13 +32,18 @@ function compactPreset(preset: Record<string, unknown>): Record<string, unknown>
   return compact;
 }
 
-export function projectModelPresets(body: unknown, { presetIds, detail }: ModelPresetProjection): unknown {
+export function projectModelPresets(body: unknown, { presetIds, detail, hideAccounts }: ModelPresetProjection): unknown {
   if (!isRecord(body) || !Array.isArray(body.model_presets)) return body;
   const idOf = (preset: unknown) => isRecord(preset) && typeof preset.id === "string" ? preset.id : undefined;
   const wanted = presetIds === undefined ? undefined : new Set(presetIds);
-  const selected = wanted === undefined
+  const rows = wanted === undefined
     ? body.model_presets
     : body.model_presets.filter((preset) => wanted.has(idOf(preset) ?? ""));
+  const selected = hideAccounts ? rows.map(row => {
+    if (!isRecord(row)) return row;
+    const { account_pool: _pool, ...rest } = row;
+    return rest;
+  }) : rows;
   const found = new Set(selected.map(idOf));
   const unknownPresetIds = (presetIds ?? []).filter((id) => !found.has(id));
   return {

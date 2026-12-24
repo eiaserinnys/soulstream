@@ -110,6 +110,14 @@ function fixture() {
 }
 
 describe("list_node_model_presets", () => {
+  it.each([false, true])("omits account rows and counts for restricted sessions, detail %s", async detail => {
+    const f = fixture();
+    Object.assign(f.options, { cards: { resolveAccess: () => ({ restricted: true }) } });
+    f.options.cluster.nodeAgentProfiles.modelPresetProvider = { listForNode: () => fullPresets() as never };
+    const result = await f.call("list_node_model_presets", { node_id: "node-remote", detail });
+    expect(JSON.stringify(result)).toContain("claude-sigma");
+    expect(JSON.stringify(result)).not.toMatch(/account_pool|x@y|total_count/);
+  });
   const fullPresets = () => [
     { id: "kimi-whiskey", label: "Kimi - 3", backend: "claude", available: false, reason: "env_unresolved", reason_label: "키 미설정", resets_at: null, usage_warning: false, weekly_headroom: null },
     { id: "claude-sigma", label: "Claude - Opus", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: true, supported_efforts: ["low", "high"], default_effort: "high", weekly_headroom: { status: "ok", headroom: -10.5, remaining_percent: 83, window_remaining_percent: 93.5, resets_at: "2026-08-03T16:00:00.000Z", observed_at: "2026-07-28T03:00:00.000Z", quota_label: "7일", blocking_quota: null }, account_pool: { available_count: 3, total_count: 3, accounts: [{ id: "a", email: "x@y" }] } },

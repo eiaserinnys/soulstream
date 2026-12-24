@@ -6,6 +6,8 @@ import type {
 } from "./usage_summary_service.js";
 
 export type UsageSummaryClaudeAccount = {
+  readonly can_use?: boolean;
+  readonly can_manage?: boolean;
   readonly id: string;
   readonly email: string;
   readonly plan: string | null;
