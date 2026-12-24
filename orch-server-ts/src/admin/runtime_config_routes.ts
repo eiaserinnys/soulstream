@@ -160,6 +160,7 @@ export function registerRuntimeConfigRoutes(
           config,
           expectedVersion,
           email,
+          isRecord(request.body) ? request.body.unsetOverrides : undefined,
         );
         return {
           version: result.version,

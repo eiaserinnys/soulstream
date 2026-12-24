@@ -11,6 +11,6 @@ export function sendRuntimeConfigError(reply: FastifyReply, error: unknown) {
       "Runtime configuration is unavailable.",
     );
   return reply.code(known.statusCode).send({
-    detail: { error: { code: known.code, message: known.message } },
+    detail: { error: { code: known.code, message: known.message, issues: known.issues } },
   });
 }

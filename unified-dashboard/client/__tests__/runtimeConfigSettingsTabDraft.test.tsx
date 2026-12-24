@@ -151,9 +151,9 @@ describe("runtime config draft and validation notice", () => {
 
     await click(rowButton("sample-node", view.container));
     await settle();
-    await typeInto(fieldInput(view.container, "대시 사용자 초상") as HTMLInputElement, "portrait-edited");
+    await typeInto(fieldInput(view.container, "대시보드 사용자 초상화") as HTMLInputElement, "portrait-edited");
 
-    await click(rowButton("작업자 기본값", view.container));
+    await click(rowButton("노드 기본값", view.container));
     await settle();
     const logLevel = view.container.querySelector<HTMLSelectElement>("select")!;
     selectOptionSync(logLevel, "debug");
@@ -175,7 +175,7 @@ describe("runtime config draft and validation notice", () => {
     expect([...logLevel.options].map(option => option.value)).toEqual(["fatal", "error", "warn", "info", "debug", "trace"]);
   });
 
-  it("shows the server message beneath the generic invalid notice in the same alert", async () => {
+  it("shows localized field labels beneath the generic invalid notice in the same alert", async () => {
     const serverMessage = "NODE_NAME is required when MCP_EXTERNAL_INGRESS_ENABLED=true";
     const { request } = fakeRequest((path, method) => {
       if (method === "GET" && path === "/api/admin/settings/runtime-config") {
@@ -185,7 +185,7 @@ describe("runtime config draft and validation notice", () => {
         return jsonResponse({ version: 5, nodes: {} });
       }
       if (method === "PUT") {
-        return jsonResponse({ detail: { error: { code: "RUNTIME_CONFIG_INVALID", message: serverMessage } } }, 422);
+        return jsonResponse({ detail: { error: { code: "RUNTIME_CONFIG_INVALID", message: serverMessage, issues: [{ field: "externalIngress.nodeName", code: "required", relatedField: "externalIngress.enabled" }] } } }, 422);
       }
       throw new Error(`Unexpected request: ${method} ${path}`);
     });
@@ -197,7 +197,26 @@ describe("runtime config draft and validation notice", () => {
     const alerts = view.container.querySelectorAll<HTMLElement>('[role="alert"]');
     expect(alerts).toHaveLength(1);
     expect(alerts[0]!.textContent).toContain("입력한 런타임 설정 값이 올바르지 않습니다.");
-    expect(alerts[0]!.textContent).toContain(serverMessage);
+    expect(alerts[0]!.textContent).not.toContain(serverMessage);
+    expect(alerts[0]!.textContent).toContain("노드 이름");
+    expect(alerts[0]!.textContent).toContain("외부 MCP 접속");
     expect(alerts[0]!.dataset.v3SelectableContent).toBe("true");
   });
+});
+
+it("only sends resets for explicit overrides", async () => {
+  const nodes = { inherited: nodeConfig(), custom: { ...nodeConfig(), overrides: { hanielOrchTokenConfigured: true } } };
+  const { request, calls } = fakeRequest((path, method) => jsonResponse(method === "PUT"
+    ? { version: 2, nodeId: "custom", config: nodeConfig() }
+    : path.endsWith("runtime-config") ? { version: 1, exists: true, config: centralConfig() } : { version: 1, nodes }));
+  const { container } = await renderTab(request);
+  await settle();
+  await click(rowButton("inherited", container));
+  expect(container.textContent).toContain("전역 값 사용");
+  expect(container.textContent).not.toContain("전역 값으로 되돌리기");
+  await click(rowButton("custom", container));
+  const reset = [...container.querySelectorAll("label")].find(label => label.textContent?.includes("전역 값으로 되돌리기"))!;
+  await click(reset.querySelector("input")!);
+  await click(buttonByText("저장", container));
+  expect(calls.find(call => call.method === "PUT")?.body).toEqual({ expectedVersion: 1, config: {}, unsetOverrides: ["hanielOrchToken"] });
 });

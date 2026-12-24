@@ -116,6 +116,7 @@ describe("central runtime config save validation", () => {
         detail: {
           error: {
             code: "RUNTIME_CONFIG_INVALID",
+            issues: [{ field: "externalIngress.nodeName", code: "required", relatedField: "externalIngress.enabled" }],
             message: expect.stringContaining("NODE_NAME is required when MCP_EXTERNAL_INGRESS_ENABLED=true"),
           },
         },
@@ -219,4 +220,22 @@ describe("central runtime config save validation", () => {
       await app.close();
     }
   });
+});
+
+it("returns format issues and preserves the version on validation infrastructure failure", async () => {
+  const bootstrap = bootstrapConfig();
+  const { sql, values } = database({ [CENTRAL_RUNTIME_CONFIG_KEY]: extractCentralRuntimeSeedFromEnv(bootstrap) });
+  const app = adminApp(sql, createCentralRuntimeConfigValidator(bootstrap, {
+    ...resolverFor(sql), resolveSql: async () => { throw new Error("offline"); },
+  }));
+  try {
+    const put = (config: object) => app.inject({ method: "PUT", url: "/api/admin/settings/runtime-config", payload: { expectedVersion: 1, config } });
+    const invalid = await put({ atom: { enabled: 1 } });
+    expect(invalid.statusCode).toBe(422);
+    expect(invalid.json().detail.error.issues).toContainEqual({ field: "atom.enabled", code: "format" });
+    expect((await put({ authBoundary: { legacyServiceAccess: "on" } })).statusCode).toBe(503);
+    expect(values.get(CENTRAL_RUNTIME_CONFIG_KEY)?.version).toBe(1);
+  } finally {
+    await app.close();
+  }
 });

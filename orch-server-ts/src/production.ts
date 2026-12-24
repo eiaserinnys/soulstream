@@ -1,3 +1,4 @@
+import { RuntimeConfigRuleError } from "./system/runtime_config_issue.js";
 import { claudePermissions, type Viewer } from "./usage/account_visibility.js";
 import { createBackendPermissionResolver } from "./session/backend_permission.js";
 import { installAccess } from "./auth/install_access.js";
@@ -1853,12 +1854,8 @@ export function createCentralRuntimeConfigValidator(
         ).checkStartup();
       }
     } catch (error) {
-      if (error instanceof RuntimeConfigError) throw error;
-      throw new RuntimeConfigError(
-        422,
-        "RUNTIME_CONFIG_INVALID",
-        error instanceof Error ? error.message : String(error),
-      );
+      if (!(error instanceof RuntimeConfigRuleError)) throw error;
+      throw new RuntimeConfigError(422, "RUNTIME_CONFIG_INVALID", error.message, [error.issue]);
     }
   };
 }

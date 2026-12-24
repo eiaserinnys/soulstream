@@ -239,7 +239,7 @@
     "invitationNormalSignIn": "已接受邀请？前往登录",
     "tailscale": "Tailscale",
     "single": "仅限单用户安装",
-    "legacy": "邀请或启用其他用户前，请在 .env.orch 中设置 LEGACY_SERVICE_ACCESS=off 并重启编排器。",
+    "legacy": "邀请或启用其他用户前，请在运行时设置中将旧版服务访问设为 off，保存并重启服务。",
     "external": "请先通过 OIDC 或 LDAP 登录。",
     "passwordOff": "请先关闭密码登录。",
     "inUse": "此邮箱已被使用。"
@@ -639,12 +639,12 @@
     "areas": {
       "atom": "Atom",
       "authBoundary": "认证边界",
-      "externalIngress": "外部入口",
+      "externalIngress": "外部 MCP 访问",
       "claudeOauth": "Claude OAuth",
       "integrations": "外部集成",
       "usageSummary": "用量摘要",
       "orchestrator": "编排器",
-      "workerDefaults": "工作进程默认值"
+      "workerDefaults": "节点默认值"
     },
     "fields": {
       "atom": {
@@ -695,8 +695,8 @@
       "orchestrator": {
         "dashboardDir": "仪表盘目录",
         "agentCharactersDir": "代理角色目录",
-        "portableNodeReleasesDir": "可移植节点发布目录",
-        "agyCliPath": "Agy CLI路径",
+        "portableNodeReleasesDir": "便携节点发布文件夹",
+        "agyCliPath": "Antigravity(agy) CLI路径",
         "codexCliPath": "Codex CLI路径",
         "defaultPasAgentId": "默认PAS代理ID",
         "persistentSessionBootstrap": "持久会话引导",
@@ -736,7 +736,7 @@
         "sessionIsolationMode": "会话隔离模式",
         "agentsConfigPath": "代理配置路径",
         "agentCommonFilesDir": "代理公共文件目录",
-        "agyCliPath": "Agy CLI路径",
+        "agyCliPath": "Antigravity(agy) CLI路径",
         "codexCliPath": "Codex CLI路径",
         "claudeAccountsDir": "Claude账户目录",
         "claudeAuthTokenPath": "Claude认证令牌路径",
@@ -753,11 +753,11 @@
         "hanielDashboardToken": "Haniel仪表盘令牌"
       },
       "overrides": {
-        "atomEnabled": "覆盖Atom启用",
-        "atomServerUrl": "覆盖Atom服务器URL",
-        "atomRuleRootIds": "覆盖Atom规则根ID",
-        "hanielOrchUrl": "覆盖Haniel编排器URL",
-        "hanielOrchToken": "覆盖Haniel编排器令牌"
+        "atomEnabled": "Atom启用",
+        "atomServerUrl": "Atom服务器URL",
+        "atomRuleRootIds": "Atom规则根ID",
+        "hanielOrchUrl": "Haniel编排器URL",
+        "hanielOrchToken": "Haniel编排器令牌"
       }
     },
     "status": {
@@ -768,20 +768,35 @@
     "globalSection": "全局设置",
     "nodeSection": "节点设置",
     "nodeFields": "节点运行时设置",
-    "overridesSection": "节点覆盖",
-    "overridesWorker": "覆盖工作进程默认值",
+    "overridesSection": "覆盖全局值",
+    "overridesWorker": "节点默认值",
     "addNode": "添加新节点",
     "newNode": "新节点",
     "nodeId": "节点ID",
     "emptyNodes": "没有已注册的节点。",
     "deleteNode": "删除节点设置",
-    "deleteConfirm": "要删除此节点的运行时设置吗？",
+    "deleteConfirm": "删除 {{nodeId}} 的运行时设置？",
     "deleting": "删除中…",
     "nodeIdInvalid": "节点ID不能包含空格。",
     "nodeIdTaken": "该节点ID已注册。",
     "loadError": "无法加载运行时设置。",
     "saveError": "无法保存运行时设置。",
     "invalidError": "输入的运行时设置值无效。",
-    "unavailableError": "运行时设置服务不可用。请稍后重试。"
+    "unavailableError": "运行时设置服务不可用。请稍后重试。",
+    "deleted": "已删除。",
+    "local": "此节点的值",
+    "inherited": "使用全局值",
+    "reset": "恢复全局值",
+    "issues": {
+      "format": "请检查“{{field}}”的格式。",
+      "required": "请填写“{{field}}”。",
+      "depends": "“{{related}}”需要“{{field}}”。",
+      "different": "请为“{{field}}”使用其他值。",
+      "reserved": "“{{field}}”不能使用保留名称。",
+      "absolute": "请为“{{field}}”输入绝对路径。",
+      "tooLong": "“{{field}}”最多 120 个字符。",
+      "unsafe": "多用户时请关闭“{{field}}”。",
+      "loopback": "“{{field}}”需要环回主机。"
+    }
   }
 }

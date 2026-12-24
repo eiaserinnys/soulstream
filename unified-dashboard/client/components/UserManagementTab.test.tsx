@@ -64,7 +64,7 @@ it.each([true,false])("offers invitations without direct account creation, legac
   try {
     await act(async()=>root.render(<UserManagementTab request={request}/>));
     await settle();
-    expect(container.textContent?.includes("LEGACY_SERVICE_ACCESS")).toBe(legacy);
+    expect(container.textContent?.includes("레거시 서비스 접근")).toBe(legacy);
     expect(Array.from(container.querySelectorAll("button")).some(b=>b.textContent==="추가")).toBe(false);
     expect(container.querySelector<HTMLButtonElement>('form button[type="submit"]')?.disabled).toBe(legacy);
     const revoke = [...container.querySelectorAll('button')].find(button => button.textContent === '철회');

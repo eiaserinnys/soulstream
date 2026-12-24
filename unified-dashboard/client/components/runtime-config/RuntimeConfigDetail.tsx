@@ -1,4 +1,4 @@
-import type { FocusEvent, RefObject } from "react";
+import { useRef, type FocusEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { FrameLoading } from "../../../../packages/soul-ui/src/components/FrameLoading";
 import { Button } from "../../../../packages/soul-ui/src/components/ui/button";
@@ -31,7 +31,7 @@ export interface RuntimeConfigDetailProps {
   currentDraft: FieldDraft | null;
   newNodeId: string;
   pending: "save" | "delete" | null;
-  saved: boolean;
+  saved: boolean | "deleted";
   canSave: boolean;
   conflict: boolean;
   error: RuntimeConfigErrorNotice | null;
@@ -85,6 +85,7 @@ export function RuntimeConfigDetail({
   onDeleteConfirm,
 }: RuntimeConfigDetailProps) {
   const { t } = useTranslation();
+  const deleteRef = useRef<HTMLButtonElement>(null);
   const disabled = pending !== null || loading;
 
   const reloadButton = (
@@ -114,20 +115,29 @@ export function RuntimeConfigDetail({
   }
 
   const actionRow = (
-    <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-      {saved ? <p role="status" className="mr-auto text-sm text-foreground">{t("jobs.common.saved")}</p> : null}
-      {reloadButton}
-      <Button
-        ref={saveRef}
-        type="submit"
-        size="sm"
-        className={busyButtonClassName}
-        disabled={pending === null && (!canSave || conflict || loading)}
-        aria-disabled={pending !== null || undefined}
-      >
-        {pending === "save" ? t("jobs.common.saving") : t("jobs.common.save")}
-      </Button>
-    </div>
+    <>
+      {conflict ? <SettingsAlert scrollIntoView>{t("jobs.common.conflict")}</SettingsAlert> : null}
+      {error ? (
+        <SettingsAlert scrollIntoView>
+          <div>{error.message}</div>
+          {error.detail ? <div className="mt-1">{error.detail}</div> : null}
+        </SettingsAlert>
+      ) : null}
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+        {saved === true ? <p ref={el => { el?.scrollIntoView?.({ block: "nearest" }); }} role="status" className="mr-auto text-sm text-foreground">{t("jobs.common.saved")}</p> : null}
+        {reloadButton}
+        <Button
+          ref={saveRef}
+          type="submit"
+          size="sm"
+          className={busyButtonClassName}
+          disabled={pending === null && (!canSave || conflict || loading)}
+          aria-disabled={pending !== null || undefined}
+        >
+          {pending === "save" ? t("jobs.common.saving") : t("jobs.common.save")}
+        </Button>
+      </div>
+    </>
   );
 
   const deleteButton = selectedNodeExists ? (
@@ -138,6 +148,7 @@ export function RuntimeConfigDetail({
       className={busyButtonClassName}
       disabled={pending !== null || loading || conflict}
       aria-disabled={pending !== null || undefined}
+      ref={deleteRef}
       onClick={onDeleteStart}
     >
       {t("admin.runtimeConfig.deleteNode")}
@@ -161,6 +172,7 @@ export function RuntimeConfigDetail({
       field={nodeIdField}
       value={newNodeId}
       onChange={onNodeIdChange}
+      statusSlot={nodeIdError && <SettingsAlert>{nodeIdError}</SettingsAlert>}
     />
   ) : undefined;
   const fieldProps = {
@@ -174,6 +186,7 @@ export function RuntimeConfigDetail({
   return (
     <>
       <SettingsDetailHeader title={selectionTitle} selectableTitle={selection.kind !== "central"} actions={deleteButton} />
+      {saved === "deleted" && <p role="status" ref={el => { el?.scrollIntoView?.({ block: "center" }); }}>{t("admin.runtimeConfig.deleted")}</p>}
       <form
         ref={formRef}
         className="space-y-4"
@@ -184,19 +197,11 @@ export function RuntimeConfigDetail({
           onSave();
         }}
       >
-        {conflict ? <SettingsAlert>{t("jobs.common.conflict")}</SettingsAlert> : null}
-        {error ? (
-          <SettingsAlert>
-            <div>{error.message}</div>
-            {error.detail ? <div className="mt-1">{error.detail}</div> : null}
-          </SettingsAlert>
-        ) : null}
-        {nodeIdError ? <SettingsAlert>{nodeIdError}</SettingsAlert> : null}
         {deleteArmed ? (
-          <SettingsAlert>
-            {t("admin.runtimeConfig.deleteConfirm")}
+          <SettingsAlert scrollIntoView>
+            {t("admin.runtimeConfig.deleteConfirm", { nodeId: selectionTitle })}
             <div className="mt-2 flex flex-wrap justify-end gap-2">
-              <Button type="button" size="sm" variant="outline" disabled={pending !== null} onClick={onDeleteCancel}>
+              <Button type="button" size="sm" variant="outline" disabled={pending !== null} onClick={() => { onDeleteCancel(); deleteRef.current?.focus(); }}>
                 {t("jobs.common.cancel")}
               </Button>
               <Button

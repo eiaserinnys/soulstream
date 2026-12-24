@@ -239,7 +239,7 @@
     "invitationNormalSignIn": "Already accepted? Go to sign in",
     "tailscale": "Tailscale",
     "single": "Single-user installs only",
-    "legacy": "Set LEGACY_SERVICE_ACCESS=off in .env.orch and restart the orchestrator before inviting or enabling another user.",
+    "legacy": "Before inviting or enabling another user, set legacy service access to off under Runtime settings → Authentication boundary and restart the service.",
     "external": "Sign in through OIDC or LDAP first.",
     "passwordOff": "Turn off password login first.",
     "inUse": "This email is already in use."
@@ -639,12 +639,12 @@
     "areas": {
       "atom": "Atom",
       "authBoundary": "Auth boundary",
-      "externalIngress": "External ingress",
+      "externalIngress": "External MCP access",
       "claudeOauth": "Claude OAuth",
       "integrations": "Integrations",
       "usageSummary": "Usage summary",
       "orchestrator": "Orchestrator",
-      "workerDefaults": "Worker defaults"
+      "workerDefaults": "Node defaults"
     },
     "fields": {
       "atom": {
@@ -695,8 +695,8 @@
       "orchestrator": {
         "dashboardDir": "Dashboard directory",
         "agentCharactersDir": "Agent characters directory",
-        "portableNodeReleasesDir": "Portable node releases directory",
-        "agyCliPath": "Agy CLI path",
+        "portableNodeReleasesDir": "Portable node releases folder",
+        "agyCliPath": "Antigravity(agy) CLI path",
         "codexCliPath": "Codex CLI path",
         "defaultPasAgentId": "Default PAS agent ID",
         "persistentSessionBootstrap": "Persistent session bootstrap",
@@ -706,7 +706,7 @@
       },
       "workerDefaults": {
         "logLevel": "Log level",
-        "dashUserName": "Dash user name",
+        "dashUserName": "Dashboard username",
         "mcpEnabled": "Enable MCP",
         "mcpPath": "MCP path",
         "mcpRequireAuth": "Require MCP auth",
@@ -736,12 +736,12 @@
         "sessionIsolationMode": "Session isolation mode",
         "agentsConfigPath": "Agents config path",
         "agentCommonFilesDir": "Agent common files directory",
-        "agyCliPath": "Agy CLI path",
+        "agyCliPath": "Antigravity(agy) CLI path",
         "codexCliPath": "Codex CLI path",
         "claudeAccountsDir": "Claude accounts directory",
         "claudeAuthTokenPath": "Claude auth token path",
         "claudeSharedHomeDir": "Claude shared home directory",
-        "dashUserPortrait": "Dash user portrait",
+        "dashUserPortrait": "Dashboard user portrait",
         "incomingFileDir": "Incoming file directory",
         "soulRunnerStateDir": "Soul Runner state directory",
         "soulRunnerArtifactDir": "Soul Runner artifact directory",
@@ -753,11 +753,11 @@
         "hanielDashboardToken": "Haniel dashboard token"
       },
       "overrides": {
-        "atomEnabled": "Override Atom enabled",
-        "atomServerUrl": "Override Atom server URL",
-        "atomRuleRootIds": "Override Atom rule root IDs",
-        "hanielOrchUrl": "Override Haniel orchestrator URL",
-        "hanielOrchToken": "Override Haniel orchestrator token"
+        "atomEnabled": "Atom enabled",
+        "atomServerUrl": "Atom server URL",
+        "atomRuleRootIds": "Atom rule root IDs",
+        "hanielOrchUrl": "Haniel orchestrator URL",
+        "hanielOrchToken": "Haniel orchestrator token"
       }
     },
     "status": {
@@ -768,20 +768,35 @@
     "globalSection": "Global settings",
     "nodeSection": "Node settings",
     "nodeFields": "Node runtime settings",
-    "overridesSection": "Node overrides",
-    "overridesWorker": "Worker defaults overrides",
+    "overridesSection": "Global overrides",
+    "overridesWorker": "Node defaults",
     "addNode": "Add new node",
     "newNode": "New node",
     "nodeId": "Node ID",
     "emptyNodes": "No nodes are registered.",
     "deleteNode": "Delete node settings",
-    "deleteConfirm": "Delete this node's runtime settings?",
+    "deleteConfirm": "Delete runtime settings for {{nodeId}}?",
     "deleting": "Deleting…",
     "nodeIdInvalid": "Node ID cannot contain spaces.",
     "nodeIdTaken": "This node ID is already registered.",
     "loadError": "Could not load runtime settings.",
     "saveError": "Could not save runtime settings.",
     "invalidError": "The runtime settings values are invalid.",
-    "unavailableError": "Runtime settings service is unavailable. Try again later."
+    "unavailableError": "Runtime settings service is unavailable. Try again later.",
+    "deleted": "Deleted.",
+    "local": "Node value",
+    "inherited": "Using global value",
+    "reset": "Restore global value",
+    "issues": {
+      "format": "Check the format of {{field}}.",
+      "required": "{{field}} is required.",
+      "depends": "{{related}} requires {{field}}.",
+      "different": "Use a different value for {{field}}.",
+      "reserved": "The name in {{field}} is reserved.",
+      "absolute": "Enter an absolute path for {{field}}.",
+      "tooLong": "Limit {{field}} to 120 characters.",
+      "unsafe": "Turn off {{field}} for multiple users.",
+      "loopback": "{{field}} requires a loopback host."
+    }
   }
 }

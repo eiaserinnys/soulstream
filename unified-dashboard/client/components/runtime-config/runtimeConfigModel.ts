@@ -62,6 +62,8 @@ export interface SecretDraft {
 }
 
 export interface FieldDraft {
+  overridden: Set<string>;
+  resets: string[];
   values: Record<string, string>;
   secrets: Record<string, SecretDraft>;
 }
@@ -72,6 +74,7 @@ export interface SecretChange {
 }
 
 export interface FieldDraftChanges {
+  resets?: string[];
   values: Record<string, string>;
   secrets: Record<string, SecretChange>;
 }
@@ -354,7 +357,8 @@ export function baselineForFields(
     }
     values[field.key] = displayValue(field, getPath(source, field.key));
   }
-  return { values, secrets };
+  const overridden = new Set(fields.filter(field => field.override && hasPath(source, field.configuredKey ?? field.key)).map(field => field.key));
+  return { values, secrets, overridden, resets: [] };
 }
 
 export function overlayFieldChanges(
@@ -368,7 +372,7 @@ export function overlayFieldChanges(
     if (!base) continue;
     secrets[key] = { ...base, value: change.value, remove: change.remove };
   }
-  return { values: { ...baseline.values, ...changes.values }, secrets };
+  return { ...baseline, resets: changes.resets ?? [], values: { ...baseline.values, ...changes.values }, secrets };
 }
 
 export function changedFieldValue(
@@ -408,6 +412,7 @@ export function changedSecretRemove(
 }
 
 export function draftChanged(fields: readonly RuntimeField[], baseline: FieldDraft, current: FieldDraft): boolean {
+  if (current.resets.length) return true;
   for (const field of fields) {
     if (field.secret) {
       const secret = current.secrets[field.key];
@@ -447,11 +452,12 @@ function convertFieldValue(field: RuntimeField, value: string): unknown {
 export function buildPayload(fields: readonly RuntimeField[], baseline: FieldDraft, current: FieldDraft): RuntimeConfigRecord {
   const payload: RuntimeConfigRecord = {};
   for (const field of fields) {
+    if (current.resets.includes(field.key)) continue;
     if (field.secret) {
       const secret = current.secrets[field.key];
       if (!secret) continue;
       if (secret.remove) {
-        if (secret.configured || secret.value === "") setPath(payload, field.key, "");
+        if (!field.override && (secret.configured || secret.value === "")) setPath(payload, field.key, "");
       } else if (secret.value !== "") {
         setPath(payload, field.key, secret.value);
       }

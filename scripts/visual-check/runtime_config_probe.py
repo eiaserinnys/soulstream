@@ -38,7 +38,7 @@ def stop(process):
 _PAGE_SETUP = {}
 
 
-def open_tab(page, ctx, query: str = "", wait: str = "form"):
+def open_tab(page, ctx, query: str = "", wait: str = "form", language="ko", title="런타임 설정"):
     key = (ctx["width"], ctx["theme"])
     entry = _PAGE_SETUP.get(key)
     if entry is None or entry["page"] is not page:
@@ -49,7 +49,7 @@ def open_tab(page, ctx, query: str = "", wait: str = "form"):
 
         page.route("**/api/**", handle)
         page.route("**/cogito/**", handle)
-        page.add_init_script("localStorage.setItem('soul-language', 'ko'); localStorage.setItem('ls.webglGlass', '0');")
+        page.add_init_script("localStorage.setItem('ls.webglGlass', '0');")
         page.add_init_script("""Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
           addEventListener() {}, removeEventListener() {}, register: async () => ({ update: async () => {}, addEventListener() {} })
         }});""")
@@ -58,10 +58,14 @@ def open_tab(page, ctx, query: str = "", wait: str = "form"):
         _PAGE_SETUP[key] = entry
     entry["holder"]["fake"] = Fake(user_prefs={"wallpaper": {"mode": "bokeh"}, "uploaded": False})
     page.bring_to_front()
+    if page.url == "about:blank":
+        page.add_init_script("if (!localStorage.getItem('soul-language')) localStorage.setItem('soul-language', 'ko')")
+    else:
+        page.evaluate("lang => localStorage.setItem('soul-language', lang)", language)
     page.goto(f"{ctx['base_url']}/dialogues?sample=settings{query}", wait_until="domcontentloaded")
     nav = page.get_by_test_id("config-category-nav")
     expect(nav).to_be_visible(timeout=30000)
-    nav.get_by_role("button", name="런타임 설정", exact=True).click()
+    nav.get_by_role("button", name=title, exact=True).click()
     tab = page.locator(TAB)
     expect(tab).to_be_visible(timeout=30000)
     if wait == "form":
@@ -110,7 +114,7 @@ def loading(page, ctx):
 
 def global_settings(page, ctx):
     tab = open_tab(page, ctx)
-    aside_button(tab, "작업자 기본값").click()
+    aside_button(tab, "노드 기본값").click()
     expect(tab.get_by_label("로그 수준", exact=True)).to_have_value("info")
     expect(tab.get_by_role("switch", name="MCP 사용", exact=True)).to_have_attribute("aria-checked", "true")
     return dialog_shot(page, ctx, tab.get_by_label("로그 수준", exact=True))
@@ -144,7 +148,7 @@ def node_switch(page, ctx):
     expect(tab.get_by_label("워크트리 생성 제한 시간(ms)", exact=True)).to_have_value("120000")
     aside_button(tab, "sample-usage-node").click()
     expect(tab.get_by_label("세션 격리 모드", exact=True)).to_have_value("off")
-    expect(tab.get_by_label("Atom 서버 URL 덮어쓰기", exact=True)).to_have_value("https://atom.example.test")
+    expect(tab.get_by_label("Atom 서버 URL", exact=True)).to_have_value("https://atom.example.test")
     aside_button(tab, "sample-node").click()
     expect(tab.get_by_label("세션 격리 모드", exact=True)).to_have_value("enforce")
     return dialog_shot(page, ctx, tab.get_by_label("세션 격리 모드", exact=True))
@@ -213,7 +217,8 @@ def invalid(page, ctx):
     tab.get_by_role("button", name="저장", exact=True).click()
     alert = tab.get_by_role("alert")
     expect(alert).to_contain_text("입력한 런타임 설정 값이 올바르지 않습니다.")
-    expect(alert).to_contain_text("NODE_NAME is required when MCP_EXTERNAL_INGRESS_ENABLED=true")
+    expect(alert).to_contain_text("노드 이름")
+    expect(alert).not_to_contain_text("NODE_NAME")
     expect(alert).to_have_attribute("data-v3-selectable-content", "true")
     alert.dblclick()
     assert page.evaluate("() => getSelection().toString().length") > 0
@@ -292,6 +297,61 @@ def resize(page, ctx):
     return dialog_shot(page, ctx, server)
 
 
+def fully_visible(item):
+    expect(item).to_be_in_viewport(ratio=0.99)
+
+
+def outcomes(page, ctx):
+    for mode in ["invalid", "conflict", "failure", "success"]:
+        tab = open_tab(page, ctx, f"&runtimeSave={mode}")
+        for target, label in [("노드 기본값", "대시보드 사용자 이름"), ("sample-node", "대시보드 사용자 초상화")]:
+            aside_button(tab, target).click()
+            field = tab.get_by_label(label, exact=True)
+            save = tab.locator("button[type=submit]")
+            result = tab.get_by_role("status" if mode == "success" else "alert")
+            field.fill("sample-edit")
+            save.click()
+            fully_visible(result)
+            fully_visible(save)
+            if mode == "conflict":
+                tab.get_by_role("button", name="다시 불러오기", exact=True).click()
+            elif mode == "success":
+                field.fill("sample-enter")
+                field.press("Enter")
+                fully_visible(result)
+    return dialog_shot(page, ctx)
+
+
+def overrides(page, ctx):
+    tab = open_tab(page, ctx)
+    aside_button(tab, "sample-usage-node").click()
+    expect(tab.get_by_text("전역 값 사용", exact=True).first).to_be_visible()
+    expect(tab.get_by_text("전역 값으로 되돌리기")).to_have_count(0)
+    expect(tab.get_by_text("저장된 값 삭제")).to_have_count(1)
+    delete = tab.get_by_role("button", name="노드 설정 삭제")
+    delete.click()
+    fully_visible(tab.get_by_role("alert"))
+    tab.get_by_role("button", name="취소", exact=True).click()
+    expect(delete).to_be_focused()
+    aside_button(tab, "sample-node").click()
+    return dialog_shot(page, ctx, tab.get_by_text("전역 값 덮어쓰기", exact=True))
+
+
+def labels(page, ctx):
+    import json
+    for lang in ["ko", "en", "ja", "zh-Hans"]:
+        root = Path(__file__).resolve().parents[2] / "packages/i18n/src/locales" / lang
+        title = json.loads((root / "settings.json").read_text())["tabs"]["runtime_config"]["label"]
+        areas = json.loads((root / "admin.json").read_text())["runtimeConfig"]["areas"]
+        tab = open_tab(page, ctx, language=lang, title=title)
+        for name in [*areas.values(), "sample-node"]:
+            aside_button(tab, name).click()
+            clipped = tab.locator(FIELD_ROW).locator("label, span.font-medium").evaluate_all(
+                "els => els.filter(e => e.clientWidth && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)")
+            assert not clipped, (lang, clipped)
+    return dialog_shot(page, ctx)
+
+
 def checked(fn):
     def run(page, ctx):
         result = fn(page, ctx)
@@ -320,6 +380,9 @@ def scenario(probe):
         {"rule": "small-target", "selector": f"{TAB} {FIELD_ROW} button[role='switch']", "why": "대상 밖 기존 SettingFieldWidget 스위치의 36×20px 누름 자리"},
     ]
     states = [
+        ("outcomes", outcomes, [390, 1440], ["light"]),
+        ("overrides", overrides, [1440, 390], ["dark"]),
+        ("labels", labels, [1440, 390], ["light"]),
         ("reference", reference, [1440, 390], ["light", "dark"]),
         ("loading", loading, [1440, 390], ["light"]),
         ("global", global_settings, [1440], ["light", "dark"]),

@@ -239,7 +239,7 @@
     "invitationNormalSignIn": "이미 수락하셨나요? 로그인으로 이동",
     "tailscale": "Tailscale",
     "single": "단독 설치 전용",
-    "legacy": "다른 사용자를 초대하거나 활성화하려면 .env.orch에서 LEGACY_SERVICE_ACCESS=off로 설정하고 오케스트레이터를 다시 시작하세요.",
+    "legacy": "다른 사용자를 초대하거나 활성화하려면 런타임 설정의 인증 경계에서 레거시 서비스 접근을 off로 저장하고 서비스를 다시 시작하세요.",
     "external": "먼저 OIDC 또는 LDAP로 로그인해 주세요.",
     "passwordOff": "먼저 비밀번호 로그인을 꺼 주세요",
     "inUse": "이미 사용 중인 이메일입니다."
@@ -639,12 +639,12 @@
     "areas": {
       "atom": "Atom",
       "authBoundary": "인증 경계",
-      "externalIngress": "외부 인그레스",
+      "externalIngress": "외부 MCP 접속",
       "claudeOauth": "Claude OAuth",
       "integrations": "외부 연동",
       "usageSummary": "사용량 요약",
       "orchestrator": "오케스트레이터",
-      "workerDefaults": "작업자 기본값"
+      "workerDefaults": "노드 기본값"
     },
     "fields": {
       "atom": {
@@ -695,8 +695,8 @@
       "orchestrator": {
         "dashboardDir": "대시보드 폴더",
         "agentCharactersDir": "에이전트 캐릭터 폴더",
-        "portableNodeReleasesDir": "이식 노드 릴리스 폴더",
-        "agyCliPath": "Agy CLI 경로",
+        "portableNodeReleasesDir": "포터블 노드 릴리스 폴더",
+        "agyCliPath": "Antigravity(agy) CLI 경로",
         "codexCliPath": "Codex CLI 경로",
         "defaultPasAgentId": "기본 PAS 에이전트 ID",
         "persistentSessionBootstrap": "영구 세션 부트스트랩",
@@ -706,7 +706,7 @@
       },
       "workerDefaults": {
         "logLevel": "로그 수준",
-        "dashUserName": "대시 사용자 이름",
+        "dashUserName": "대시보드 사용자 이름",
         "mcpEnabled": "MCP 사용",
         "mcpPath": "MCP 경로",
         "mcpRequireAuth": "MCP 인증 필수",
@@ -736,12 +736,12 @@
         "sessionIsolationMode": "세션 격리 모드",
         "agentsConfigPath": "에이전트 설정 경로",
         "agentCommonFilesDir": "에이전트 공통 파일 폴더",
-        "agyCliPath": "Agy CLI 경로",
+        "agyCliPath": "Antigravity(agy) CLI 경로",
         "codexCliPath": "Codex CLI 경로",
         "claudeAccountsDir": "Claude 계정 폴더",
         "claudeAuthTokenPath": "Claude 인증 토큰 경로",
         "claudeSharedHomeDir": "Claude 공유 홈 폴더",
-        "dashUserPortrait": "대시 사용자 초상",
+        "dashUserPortrait": "대시보드 사용자 초상화",
         "incomingFileDir": "수신 파일 폴더",
         "soulRunnerStateDir": "Soul Runner 상태 폴더",
         "soulRunnerArtifactDir": "Soul Runner 산출물 폴더",
@@ -753,11 +753,11 @@
         "hanielDashboardToken": "Haniel 대시보드 토큰"
       },
       "overrides": {
-        "atomEnabled": "Atom 사용 덮어쓰기",
-        "atomServerUrl": "Atom 서버 URL 덮어쓰기",
-        "atomRuleRootIds": "Atom 규칙 루트 ID 덮어쓰기",
-        "hanielOrchUrl": "Haniel 오케스트레이터 URL 덮어쓰기",
-        "hanielOrchToken": "Haniel 오케스트레이터 토큰 덮어쓰기"
+        "atomEnabled": "Atom 사용",
+        "atomServerUrl": "Atom 서버 URL",
+        "atomRuleRootIds": "Atom 규칙 루트 ID",
+        "hanielOrchUrl": "Haniel 오케스트레이터 URL",
+        "hanielOrchToken": "Haniel 오케스트레이터 토큰"
       }
     },
     "status": {
@@ -768,20 +768,35 @@
     "globalSection": "전역 설정",
     "nodeSection": "노드 설정",
     "nodeFields": "노드 런타임 설정",
-    "overridesSection": "노드 덮어쓰기",
-    "overridesWorker": "작업자 기본값 덮어쓰기",
+    "overridesSection": "전역 값 덮어쓰기",
+    "overridesWorker": "노드 기본값",
     "addNode": "새 노드 추가",
     "newNode": "새 노드",
     "nodeId": "노드 ID",
     "emptyNodes": "등록된 노드가 없습니다.",
     "deleteNode": "노드 설정 삭제",
-    "deleteConfirm": "이 노드의 런타임 설정을 삭제할까요?",
+    "deleteConfirm": "{{nodeId}}의 런타임 설정을 삭제할까요?",
     "deleting": "삭제 중…",
     "nodeIdInvalid": "노드 ID에는 공백을 쓸 수 없습니다.",
     "nodeIdTaken": "이미 등록된 노드 ID입니다.",
     "loadError": "런타임 설정을 불러오지 못했습니다.",
     "saveError": "런타임 설정을 저장하지 못했습니다.",
     "invalidError": "입력한 런타임 설정 값이 올바르지 않습니다.",
-    "unavailableError": "런타임 설정 서비스를 사용할 수 없습니다. 잠시 뒤 다시 시도해 주세요."
+    "unavailableError": "런타임 설정 서비스를 사용할 수 없습니다. 잠시 뒤 다시 시도해 주세요.",
+    "deleted": "삭제했습니다.",
+    "local": "이 노드 값",
+    "inherited": "전역 값 사용",
+    "reset": "전역 값으로 되돌리기",
+    "issues": {
+      "format": "「{{field}}」의 형식을 확인하세요.",
+      "required": "「{{field}}」이 비었습니다.",
+      "depends": "「{{related}}」 설정에 「{{field}}」이 필요합니다.",
+      "different": "「{{field}}」에 다른 값을 사용하세요.",
+      "reserved": "「{{field}}」에 예약된 이름을 쓸 수 없습니다.",
+      "absolute": "「{{field}}」에 절대 경로를 입력하세요.",
+      "tooLong": "「{{field}}」은 120자까지 입력할 수 있습니다.",
+      "unsafe": "사용자가 여럿이면 「{{field}}」을 꺼야 합니다.",
+      "loopback": "「{{field}}」에는 루프백 호스트가 필요합니다."
+    }
   }
 }

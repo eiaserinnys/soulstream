@@ -63,7 +63,7 @@ export function RuntimeConfigSettingsTab({ request = fetch }: { request?: typeof
   const [pending, setPending] = useState<"save" | "delete" | null>(null);
   const [error, setError] = useState<RuntimeConfigErrorNotice | null>(null);
   const [conflict, setConflict] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<false | true | "deleted">(false);
   const [deleteArmed, setDeleteArmed] = useState(false);
 
   const fieldRef = useRef<HTMLElement | null>(null);
@@ -93,6 +93,7 @@ export function RuntimeConfigSettingsTab({ request = fetch }: { request?: typeof
     save: saveRef,
     form: formRef,
     getField: findField,
+    preventScroll: true,
   });
 
   async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -177,7 +178,22 @@ export function RuntimeConfigSettingsTab({ request = fetch }: { request?: typeof
     const key = failureKey(caught, fallbackKey);
     const message = t(key);
     const detail = key === "admin.runtimeConfig.invalidError" && caught instanceof ServerHttpError
-      ? caught.failure.message
+      ? caught.failure.issues?.map(issue => {
+          if (!isRecord(issue) || typeof issue.field !== "string") return "";
+          const label = (path: string) => {
+            const [group, name] = path.split(".");
+            const area = CENTRAL_AREAS.find(item => item.key === group);
+            const field = area?.fields.find(item => item.key === name) ?? NODE_ALL_FIELDS.find(item => item.key === path);
+            if (area && name === "enabled") return t(area.labelKey);
+            return field ? t(field.labelKey) : "";
+          };
+          const field = label(issue.field);
+          if (!field) return "";
+          const related = typeof issue.relatedField === "string" ? label(issue.relatedField) : "";
+          const code = issue.code === "required" && related ? "depends" : issue.code;
+          const reason = typeof code === "string" && ["required", "depends", "different", "reserved", "absolute", "tooLong", "unsafe", "loopback"].includes(code) ? code : "format";
+          return t(`admin.runtimeConfig.issues.${reason}`, { field, related });
+        }).filter(Boolean).join(" ")
       : "";
     return detail ? { message, detail } : { message };
   }
@@ -203,6 +219,15 @@ export function RuntimeConfigSettingsTab({ request = fetch }: { request?: typeof
     mutateDraft((changes, base) => changedSecretValue(base, changes, field.key, value));
   };
   const onSecretRemove = (field: RuntimeField, remove: boolean) => {
+    if (field.override) {
+      mutateDraft(changes => {
+        const resets = new Set(changes.resets);
+        if (remove) resets.add(field.key);
+        else resets.delete(field.key);
+        return { ...changes, resets: [...resets] };
+      });
+      return;
+    }
     mutateDraft((changes, base) => changedSecretRemove(base, changes, field.key, remove));
   };
 
@@ -253,7 +278,8 @@ export function RuntimeConfigSettingsTab({ request = fetch }: { request?: typeof
         const next = await requestJson<NodeRuntimeConfigSaveResponse>(`/api/admin/settings/node-runtime-configs/${encodeURIComponent(nodeId)}`, {
           method: "PUT",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ expectedVersion: nodesDoc.version, config: payload }),
+          body: JSON.stringify({ expectedVersion: nodesDoc.version, config: payload,
+            unsetOverrides: currentDraft.resets.length ? currentDraft.resets.map(key => key.slice("overrides.".length)) : undefined }),
         });
         setNodesDoc(previous => ({ version: next.version, nodes: { ...(previous?.nodes ?? {}), [next.nodeId]: next.config } }));
         setDrafts(previous => omitDrafts(previous, [targetKey]));
@@ -309,7 +335,7 @@ export function RuntimeConfigSettingsTab({ request = fetch }: { request?: typeof
       setDrafts(previous => omitDrafts(previous, [`node:${nodeId}`]));
       lastField.current = null;
       setSelection(remaining.length > 0 ? { kind: "node", nodeId: remaining[0]! } : { kind: "central", area: "atom" });
-      setSaved(true);
+      setSaved("deleted");
     } catch (caught) {
       if (isConflictError(caught)) {
         setConflict(true);

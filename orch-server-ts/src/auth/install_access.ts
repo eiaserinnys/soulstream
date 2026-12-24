@@ -1,4 +1,4 @@
-import { StartupPreflightError } from "../runtime/startup_preflight.js";
+import { RuntimeConfigRuleError } from "../system/runtime_config_issue.js";
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import { createPasswordLoginSettings } from "../settings/password_login_settings.js";
 
@@ -29,8 +29,9 @@ export function installAccess(
     async checkStartup() {
       const people = await count();
       if (people > 1)
-        throw new StartupPreflightError(
-          `LEGACY_SERVICE_ACCESS=on is unsafe with ${people} active users and pending invitations. Set LEGACY_SERVICE_ACCESS=off in .env.orch, point system callers at SYSTEM_BEARER_TOKEN and restart the orchestrator.`,
+        throw new RuntimeConfigRuleError(
+          { field: "authBoundary.legacyServiceAccess", code: "unsafe" },
+          `LEGACY_SERVICE_ACCESS=on is unsafe with ${people} active users and pending invitations. Set legacy service access to off in runtime settings or use runtime-config:recover, point system callers at SYSTEM_BEARER_TOKEN and restart the orchestrator.`,
         );
     },
   };

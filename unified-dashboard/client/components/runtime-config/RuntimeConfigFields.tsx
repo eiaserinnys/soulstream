@@ -1,7 +1,7 @@
 import { inputControlClassName, inputFieldClassName } from "@seosoyoung/soul-ui/components/ui/input";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { SettingFieldWidget, SettingSelectRow, type SettingField } from "../config/SettingFieldWidget";
+import { SettingFieldWidget, type SettingField } from "../config/SettingFieldWidget";
 import { SettingsMultilineField } from "../config/SettingsListDetail";
 import type { FieldDraft, RuntimeField } from "./runtimeConfigModel";
 
@@ -37,6 +37,20 @@ function RuntimeConfigField({
   const { t } = useTranslation();
   const label = t(field.labelKey);
 
+  const overridden = draft.overridden.has(field.key);
+  const reset = draft.resets.includes(field.key);
+  const overrideStatus = overridden || (field.override && field.secret) ? (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground">
+      <span className="text-xs">{t(overridden ? "admin.runtimeConfig.local" : "admin.runtimeConfig.inherited")}</span>
+      {overridden && (
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={reset} disabled={disabled} onChange={event => onSecretRemove(field, event.target.checked)} />
+          {t("admin.runtimeConfig.reset")}
+        </label>
+      )}
+    </div>
+  ) : null;
+  disabled = disabled || reset;
   if (field.secret) {
     const secret = draft.secrets[field.key] ?? { value: "", remove: false, configured: false };
     const settingField: SettingField = {
@@ -48,9 +62,9 @@ function RuntimeConfigField({
         field={settingField}
         value={secret.value}
         onChange={value => onSecretChange(field, value)}
-        statusSlot={
+        statusSlot={overrideStatus ??
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground">
-            <span data-v3-selectable-content="true">
+            <span className="text-xs" data-v3-selectable-content="true">
               {t(secret.configured ? "admin.runtimeConfig.status.configured" : "admin.runtimeConfig.status.unconfigured")}
             </span>
             <label className="flex items-center gap-1.5">
@@ -72,25 +86,32 @@ function RuntimeConfigField({
 
   if (field.kind === "enum") {
     return (
-      <SettingSelectRow label={label}>
-        {controlId => (
-          <span className={inputControlClassName}>
-            <select
-              id={controlId}
-              value={value}
-              disabled={disabled}
-              onChange={event => onValueChange(field, event.target.value)}
-              className={`${inputFieldClassName} h-8.5 bg-transparent sm:h-7.5 disabled:opacity-60`}
-            >
-              {(field.options ?? []).map(option => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </span>
-        )}
-      </SettingSelectRow>
+      <SettingFieldWidget
+        field={baseSettingField(field, label, disabled)}
+        statusSlot={overrideStatus}
+        controlId={field.key}
+        value={value}
+        onChange={next => onValueChange(field, next)}
+        controlSlot={
+          <div className="min-w-0">
+            <span className={inputControlClassName}>
+              <select
+                id={field.key}
+                value={value}
+                disabled={disabled}
+                onChange={event => onValueChange(field, event.target.value)}
+                className={`${inputFieldClassName} h-8.5 bg-transparent sm:h-7.5 disabled:opacity-60`}
+              >
+                {(field.options ?? []).map(option => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </span>
+          </div>
+        }
+      />
     );
   }
 
@@ -98,12 +119,14 @@ function RuntimeConfigField({
     return (
       <SettingFieldWidget
         field={baseSettingField(field, label, disabled)}
+        statusSlot={overrideStatus}
         value=""
         onChange={() => undefined}
         controlSlot={
           <div className="min-w-0">
             <SettingsMultilineField
               label={label}
+              placeholder={field.kind === "sharedAccounts" ? "claude, node-a, node-b" : undefined}
               labelHidden
               rows={3}
               value={value}
@@ -121,6 +144,7 @@ function RuntimeConfigField({
       field={baseSettingField(field, label, disabled)}
       value={value}
       onChange={next => onValueChange(field, next)}
+      statusSlot={overrideStatus}
       interactionBlocked={disabled}
     />
   );

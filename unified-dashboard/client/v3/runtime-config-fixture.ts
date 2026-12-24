@@ -67,7 +67,7 @@ function createCentralConfig(long: boolean): JsonRecord {
         : ["root-node", "rules-root"],
     },
     authBoundary: {
-      allowedEmail: "director@example.test",
+      allowedEmail: "sample-user@example.test",
       corsAllowedOrigins: ["https://soulstream.example.test"],
       soulstreamPublicUrl: long
         ? "https://soulstream-runtime-configuration-public-endpoint-for-layout-verification.example.test/runtime/configuration"
@@ -121,7 +121,7 @@ function createCentralConfig(long: boolean): JsonRecord {
       portableNodeReleasesDir: "/srv/soulstream/releases",
       agyCliPath: null,
       codexCliPath: "/usr/local/bin/codex",
-      defaultPasAgentId: "seosoyoung-pas",
+      defaultPasAgentId: "sample-pas",
       persistentSessionBootstrap: true,
       installLanguage: "ko",
       soulRunnerProcessEnabled: true,
@@ -129,7 +129,7 @@ function createCentralConfig(long: boolean): JsonRecord {
     },
     workerDefaults: {
       logLevel: "info",
-      dashUserName: "director",
+      dashUserName: "sample-user",
       mcpEnabled: true,
       mcpPath: "/mcp",
       mcpRequireAuth: false,
@@ -241,7 +241,7 @@ function createNodeConfigs(long: boolean): Record<string, JsonRecord> {
 
 const ERROR_BODIES = {
   conflict: { detail: { error: { code: "RUNTIME_CONFIG_CONFLICT", message: "Runtime configuration changed. Reload before saving." } } },
-  invalid: { detail: { error: { code: "RUNTIME_CONFIG_INVALID", message: "NODE_NAME is required when MCP_EXTERNAL_INGRESS_ENABLED=true" } } },
+  invalid: { detail: { error: { code: "RUNTIME_CONFIG_INVALID", issues: [{ field: "externalIngress.nodeName", code: "required", relatedField: "externalIngress.enabled" }], message: "NODE_NAME is required when MCP_EXTERNAL_INGRESS_ENABLED=true" } } },
   unavailable: { detail: { error: { code: "RUNTIME_CONFIG_UNAVAILABLE", message: "Runtime configuration is unavailable" } } },
   notFound: { detail: { error: { code: "RUNTIME_CONFIG_NODE_NOT_FOUND", message: "Node runtime configuration was not found" } } },
 };
@@ -308,6 +308,12 @@ export function createRuntimeConfigFixture(search: string): RuntimeConfigFixture
     }
     const base = nodes[nodeId] ?? createDefaultNodeConfig();
     const next = applyMaskedInput(base, request.config, NODE_SECRETS);
+    if (Array.isArray(request.unsetOverrides)) {
+      for (const name of request.unsetOverrides) {
+        const path = `overrides.${name}`;
+        deletePath(next, NODE_SECRETS.find(([key]) => key === path)?.[1] ?? path);
+      }
+    }
     nodes = { ...nodes, [nodeId]: next };
     nodesVersion += 1;
     return Response.json({ version: nodesVersion, nodeId, config: next });

@@ -340,7 +340,7 @@ describe("runtime config settings tab", () => {
     await settle();
     await typeInto(fieldInput(view.container, "Haniel 대시보드 URL") as HTMLInputElement, "");
     await typeInto(fieldInput(view.container, "Codex 앱 서버 요청 제한 시간(ms)") as HTMLInputElement, "");
-    const overrideSwitch = view.container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Atom 사용 덮어쓰기"]')!;
+    const overrideSwitch = view.container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Atom 사용"]')!;
     await click(overrideSwitch);
     await click(buttonByText("저장", view.container));
     await waitFor(() => expect(calls.filter(call => call.method === "PUT")).toHaveLength(4));

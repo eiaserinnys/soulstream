@@ -239,7 +239,7 @@
     "invitationNormalSignIn": "すでに招待を受けた方はログインへ",
     "tailscale": "Tailscale",
     "single": "単独利用専用",
-    "legacy": "他のユーザーを招待または有効化する前に .env.orch で LEGACY_SERVICE_ACCESS=off を設定し、オーケストレーターを再起動してください。",
+    "legacy": "他のユーザーを招待または有効化するには、ランタイム設定でレガシーサービスアクセスを off にして保存し、サービスを再起動してください。",
     "external": "先に OIDC または LDAP でログインしてください。",
     "passwordOff": "先にパスワードログインを無効にしてください。",
     "inUse": "このメールアドレスは使用中です。"
@@ -639,12 +639,12 @@
     "areas": {
       "atom": "Atom",
       "authBoundary": "認証境界",
-      "externalIngress": "外部イングレス",
+      "externalIngress": "外部 MCP 接続",
       "claudeOauth": "Claude OAuth",
       "integrations": "外部連携",
       "usageSummary": "使用量概要",
       "orchestrator": "オーケストレーター",
-      "workerDefaults": "ワーカー既定値"
+      "workerDefaults": "ノードの既定値"
     },
     "fields": {
       "atom": {
@@ -695,8 +695,8 @@
       "orchestrator": {
         "dashboardDir": "ダッシュボードディレクトリ",
         "agentCharactersDir": "エージェントキャラクターディレクトリ",
-        "portableNodeReleasesDir": "ポータブルノードリリースディレクトリ",
-        "agyCliPath": "Agy CLIパス",
+        "portableNodeReleasesDir": "ポータブルノードのリリースフォルダー",
+        "agyCliPath": "Antigravity(agy) CLIパス",
         "codexCliPath": "Codex CLIパス",
         "defaultPasAgentId": "既定PASエージェントID",
         "persistentSessionBootstrap": "永続セッションブートストラップ",
@@ -706,7 +706,7 @@
       },
       "workerDefaults": {
         "logLevel": "ログレベル",
-        "dashUserName": "ダッシュユーザー名",
+        "dashUserName": "ダッシュボードのユーザー名",
         "mcpEnabled": "MCPを使用",
         "mcpPath": "MCPパス",
         "mcpRequireAuth": "MCP認証必須",
@@ -736,12 +736,12 @@
         "sessionIsolationMode": "セッション分離モード",
         "agentsConfigPath": "エージェント設定パス",
         "agentCommonFilesDir": "エージェント共通ファイルディレクトリ",
-        "agyCliPath": "Agy CLIパス",
+        "agyCliPath": "Antigravity(agy) CLIパス",
         "codexCliPath": "Codex CLIパス",
         "claudeAccountsDir": "Claudeアカウントディレクトリ",
         "claudeAuthTokenPath": "Claude認証トークンパス",
         "claudeSharedHomeDir": "Claude共有ホームディレクトリ",
-        "dashUserPortrait": "ダッシュユーザーポートレート",
+        "dashUserPortrait": "ダッシュボードのユーザー画像",
         "incomingFileDir": "受信ファイルディレクトリ",
         "soulRunnerStateDir": "Soul Runner状態ディレクトリ",
         "soulRunnerArtifactDir": "Soul Runner成果物ディレクトリ",
@@ -753,11 +753,11 @@
         "hanielDashboardToken": "Hanielダッシュボードトークン"
       },
       "overrides": {
-        "atomEnabled": "Atom有効を上書き",
-        "atomServerUrl": "AtomサーバーURLを上書き",
-        "atomRuleRootIds": "AtomルールルートIDを上書き",
-        "hanielOrchUrl": "HanielオーケストレーターURLを上書き",
-        "hanielOrchToken": "Hanielオーケストレータートークンを上書き"
+        "atomEnabled": "Atom有効",
+        "atomServerUrl": "AtomサーバーURL",
+        "atomRuleRootIds": "AtomルールルートID",
+        "hanielOrchUrl": "HanielオーケストレーターURL",
+        "hanielOrchToken": "Hanielオーケストレータートークン"
       }
     },
     "status": {
@@ -768,20 +768,35 @@
     "globalSection": "グローバル設定",
     "nodeSection": "ノード設定",
     "nodeFields": "ノードランタイム設定",
-    "overridesSection": "ノード上書き",
-    "overridesWorker": "ワーカー既定値の上書き",
+    "overridesSection": "グローバル値の上書き",
+    "overridesWorker": "ノードの既定値",
     "addNode": "新しいノードを追加",
     "newNode": "新しいノード",
     "nodeId": "ノードID",
     "emptyNodes": "登録されたノードはありません。",
     "deleteNode": "ノード設定を削除",
-    "deleteConfirm": "このノードのランタイム設定を削除しますか？",
+    "deleteConfirm": "{{nodeId}} のランタイム設定を削除しますか？",
     "deleting": "削除中…",
     "nodeIdInvalid": "ノードIDには空白を使用できません。",
     "nodeIdTaken": "すでに登録されているノードIDです。",
     "loadError": "ランタイム設定を読み込めませんでした。",
     "saveError": "ランタイム設定を保存できませんでした。",
     "invalidError": "入力したランタイム設定の値が正しくありません。",
-    "unavailableError": "ランタイム設定サービスを利用できません。しばらくしてから再試行してください。"
+    "unavailableError": "ランタイム設定サービスを利用できません。しばらくしてから再試行してください。",
+    "deleted": "削除しました。",
+    "local": "このノードの値",
+    "inherited": "グローバル値を使用",
+    "reset": "グローバル値に戻す",
+    "issues": {
+      "format": "「{{field}}」の形式を確認してください。",
+      "required": "「{{field}}」は必須です。",
+      "depends": "「{{related}}」には「{{field}}」が必要です。",
+      "different": "「{{field}}」に別の値を指定してください。",
+      "reserved": "「{{field}}」は予約名です。",
+      "absolute": "「{{field}}」に絶対パスを入力してください。",
+      "tooLong": "「{{field}}」は120文字以内です。",
+      "unsafe": "複数ユーザーの場合は「{{field}}」を無効にしてください。",
+      "loopback": "「{{field}}」にはループバックホストが必要です。"
+    }
   }
 }
