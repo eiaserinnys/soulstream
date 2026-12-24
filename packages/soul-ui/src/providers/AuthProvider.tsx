@@ -36,6 +36,8 @@ export interface AuthUser {
   name: string;
   picture?: string;
   isAdmin?: boolean;
+  manageableBackends?: ("claude" | "codex" | "antigravity")[];
+  canManageAccounts?: boolean;
   dashboardAccess?: DashboardAccess;
 }
 

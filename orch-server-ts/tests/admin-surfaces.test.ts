@@ -1,3 +1,5 @@
+import { registerNodeClaudeAuthRoutes, type NodeClaudeAuthRouteOptions } from "../src/node/node_claude_auth_routes.js";
+import { registerClaudeCentralRoutes, type ClaudeCentralRouteService } from "../src/claude_central/routes.js";
 import Fastify from "fastify";
 import { expect, it } from "vitest";
 import { registerAdminSurfaces } from "../src/admin/admin_access.js";
@@ -66,5 +68,43 @@ it("refuses a non-admin change to the host allow-list", async () => {
   try {
     const result = await app.inject({ method: "PUT", url: "/api/agent-profiles/a", payload: { allow_host_and_knowledge: true } });
     expect(result.statusCode).toBe(403);
+  } finally { await app.close(); }
+});
+
+it("covers the complete Claude route inventory with setup or legacy Admin checks", async () => {
+  const app = Fastify();
+  const actual: string[] = [];
+  app.addHook("onRoute", route => {
+    if (route.method !== "HEAD" && route.url.includes("/claude-auth/"))
+      actual.push(route.method + " " + route.url);
+  });
+  registerAdminSurfaces(app, { currentEmail: () => "member", isAdminEmail: () => false });
+  registerNodeClaudeAuthRoutes(app, {} as NodeClaudeAuthRouteOptions);
+  registerClaudeCentralRoutes(app, { service: {} as ClaudeCentralRouteService });
+  const node = "/api/nodes/:node_id/claude-auth";
+  const central = "/api/claude-auth/central";
+  const setup = [node, central].flatMap(prefix => [
+    "GET " + prefix + "/accounts",
+    "PATCH " + prefix + "/accounts/:id",
+    "DELETE " + prefix + "/accounts/:id",
+    "POST " + prefix + "/logins",
+    "GET " + prefix + "/logins/:login_id",
+    "POST " + prefix + "/logins/:login_id/code",
+    "DELETE " + prefix + "/logins/:login_id",
+  ]);
+  setup.push("GET " + central + "/settings", "PUT " + central + "/settings");
+  const legacy = [
+    ...["start","status","usage","profile","profiles","headless/start"].map(path => "GET " + node + "/" + path),
+    "GET /api/nodes/claude-auth/callback",
+    "DELETE " + node + "/token",
+    "POST " + node + "/headless/submit-code",
+  ];
+  try {
+    expect(actual.sort()).toEqual([...setup, ...legacy].sort());
+    for (const entry of actual) {
+      const [method, template] = entry.split(" ");
+      const url = template!.replace(/:[a-z_]+/g, "test");
+      expect((await app.inject({method: method as "GET"|"POST"|"PUT"|"PATCH"|"DELETE",url})).statusCode,entry).toBe(403);
+    }
   } finally { await app.close(); }
 });

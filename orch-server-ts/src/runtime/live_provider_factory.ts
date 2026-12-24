@@ -1,3 +1,4 @@
+import { createBackendSetup } from "../admin/backend_setup.js";
 import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
 import { createProfileUseAccess, type ProfileUseAccess } from "../session/profile_use_access.js";
 import { createAuthAudit } from "../audit/auth_audit.js";
@@ -375,7 +376,9 @@ export function createLiveOrchestratorProviderBundle(
   const profileUse = dbSqlResolver && authAudit
     ? createProfileUseAccess(dbSqlResolver, authAudit.recordRefusal)
     : undefined;
+  const backendSetup = dbSqlResolver && authAudit ? createBackendSetup(dbSqlResolver, authAudit) : undefined;
   const dashboardAccessProvider = createLiveDashboardAccessProvider({
+    backendSetup,
     profileUse,
     hasOidc,
     single: access?.single,
@@ -662,6 +665,7 @@ export function createLiveOrchestratorProviderBundle(
     adminUsersRoutes: {
       invitations: invites,
       provider: {
+        backendSetup,
         ...(agentOwnerAccessChange ? { agentOwnerAccessChange } : {}),
         ...(dbSqlResolver ? { auditRetention: createAuditRetention(dbSqlResolver) } : {}),
         ...createLiveAdminUsersRouteProvider({
@@ -673,6 +677,7 @@ export function createLiveOrchestratorProviderBundle(
           isAdminEmail: dashboardAccessProvider.isAdminEmail,
           listFolders: dbCatalogRepository.folderRouteProvider.listFolders,
           broadcastAccessChange: async () => {
+            await backendSetup?.notify();
             await Promise.all([broadcastCatalogSnapshot(
               dbCatalogRepository.folderRouteProvider,
               options.runtimeServices.sessionBroadcaster,
