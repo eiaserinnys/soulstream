@@ -314,6 +314,27 @@ describe("sendMessageToSession relay verdict", () => {
     expect(append).not.toHaveBeenCalled();
   });
 
+  it("forwards a removed-worktree refusal without queuing it", async () => {
+    const append = vi.fn();
+    const message =
+      "이 세션이 쓰던 워크트리가 정리되어 세션을 다시 깨울 수 없습니다. 메시지는 전달되지 않았습니다. 같은 일을 맡은 다른 세션에 보내거나 새 세션을 만들어 보내세요.";
+    const fetchImpl = vi.fn(async () => Response.json({ error: {
+      code: "WORKTREE_REMOVED", message,
+    } }, { status: 422 }));
+    const result = await sendMessageToSession({
+      ...relayingDeps(() => new Response()),
+      outbox: { append },
+      fetchImpl,
+    }, {
+      centralOnly: true, targetSessionId: "session-1", message: "continue",
+      callerInfo: { source: "agent", caller_session_id: "sender" },
+    });
+
+    expect(result).toMatchObject({ ok: false, code: "WORKTREE_REMOVED", error: message });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(append).not.toHaveBeenCalled();
+  });
+
   it.each([undefined, {}])("does not queue a proxy failure without caller attribution (%j)", async callerInfo => {
     const append = vi.fn();
     const result = await sendMessageToSession(
