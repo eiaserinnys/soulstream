@@ -1,3 +1,5 @@
+import { intersectAccountScopes, type AccountScope } from "@soulstream/wire-schema/account-scope";
+import type { createBackendPermissionResolver } from "./backend_permission.js";
 import { evaluateFolders, levels, readFolderGrants, type Folder, type FolderPolicy, type Grant } from "../board/folder_policy.js";
 import type { DashboardAccess } from "../runtime/live_dashboard_access_provider.js";
 import { canUseProfile, readProfileUsePolicy, readProfileUseResources } from "./profile_use_policy.js";
@@ -92,6 +94,25 @@ function explainTerms(terms: Term[], id: string | null) {
     }) };
 }
 
+export type AccountScopes = Record<"claude" | "codex" | "antigravity", AccountScope>;
+
+async function resolveAccountScopes(terms: Term[], resolve: ReturnType<typeof createBackendPermissionResolver>): Promise<AccountScopes> {
+  const scopes: AccountScopes = { claude: {kind:"all"}, codex: {kind:"all"}, antigravity: {kind:"all"} };
+  const seen = new Set<string>();
+  for (const term of terms) {
+    if (term.admin) continue;
+    const kind = term.kind === "profile" ? "agent_profile" : "user";
+    const key = kind + ":" + term.principalId;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const policy = term.principalId && term.policy ? await resolve({kind, id:term.principalId}) : null;
+    for (const backend of ["claude", "codex", "antigravity"] as const) {
+      scopes[backend] = intersectAccountScopes(scopes[backend], policy?.useScope(backend) ?? {kind:"accounts", accountIds:[]});
+    }
+  }
+  return scopes;
+}
+
 async function resolveProfileUse(sql: Query, terms: Term[]) {
   const resources = await readProfileUseResources(sql);
   const policies = await Promise.all(terms.map(async term => ({
@@ -117,6 +138,7 @@ export async function resolveAgentProfilePermission(sql: Query, agentId: string)
 }
 
 export interface AgentLaunchProjection {
+  model?: string;
   profileId: string;
   callerEmail: string | null;
   callerSessionId: string | null;
@@ -281,5 +303,7 @@ export async function resolveAgentEffectivePermission(
     },
   };
   const ownerUserIds = terms.flatMap(term => term.kind === "owner" && term.principalId ? [term.principalId] : []);
-  return {access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain, resolveProfileUse: () => resolveProfileUse(sql, terms)};
+  return {access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain,
+    resolveAccountScopes: (resolve: ReturnType<typeof createBackendPermissionResolver>) => resolveAccountScopes(terms, resolve),
+    resolveProfileUse: () => resolveProfileUse(sql, terms)};
 }

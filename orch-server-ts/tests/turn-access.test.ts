@@ -86,3 +86,33 @@ it("accepts worker relays only on intervene with matching node identity", async 
   }
   await expect(send("paired", "other", "intervene")).rejects.toMatchObject({ statusCode: 403 });
 });
+
+it("refreshes all three backend scopes on every turn and gates only the session backend", async () => {
+  const {resolveAgentEffectivePermission} = await import("../src/session/agent_effective_permission.js");
+  const {createBackendPermissionResolver} = await import("../src/session/backend_permission.js");
+  const {requireWorkerScope} = await import("../src/session/session_command_router.js");
+  const {openIsolatedPostgres} = await import("./isolated_postgres_harness.js");
+  const db = await openIsolatedPostgres();
+  try {
+    const {sql} = db;
+    const [user] = await sql`INSERT INTO users(email,is_admin) VALUES('turn@test',true) RETURNING id`;
+    const [profile] = await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES('turn','Turn',${user!.id}) RETURNING principal_id`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+      SELECT id,'agent_profile',${profile!.principal_id} FROM roles WHERE system_key='admin'`;
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id) VALUES('turn','turn',${user!.id})`;
+    const resolve = createBackendPermissionResolver(async()=>sql as unknown as import("../src/runtime/live_db_sql.js").LivePostgresSql,async()=>null);
+    async function turn() {
+      const scopes = await (await resolveAgentEffectivePermission(sql,"turn")).resolveAccountScopes(resolve);
+      requireWorkerScope({scopes,customEndpoint:()=>false,reportDenied:()=>{}},"claude",{nodeId:"old",capabilities:{}});
+      return scopes;
+    }
+    expect(await turn()).toEqual({claude:{kind:"all"},codex:{kind:"all"},antigravity:{kind:"all"}});
+    await sql`UPDATE users SET is_admin=false WHERE id=${user!.id}`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+      SELECT id,'user',${user!.id} FROM roles WHERE system_key='default_users'`;
+    expect(await turn()).toEqual({claude:{kind:"all"},codex:{kind:"accounts",accountIds:[]},antigravity:{kind:"accounts",accountIds:[]}});
+    await sql`INSERT INTO role_entries(role_id,resource_kind,backend_id,level,effect,account_key)
+      SELECT id,'backend_account','claude','use','deny','b' FROM roles WHERE system_key='default_users'`;
+    await expect(turn()).rejects.toMatchObject({code:"WORKER_ACCOUNT_SCOPE_UNSUPPORTED"});
+  } finally {await db.cleanup();}
+});

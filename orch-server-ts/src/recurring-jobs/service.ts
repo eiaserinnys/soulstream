@@ -1,3 +1,4 @@
+import { isExecutionRefusalCode, SessionCommandRouteError } from "../session/session_command_router.js";
 import { randomUUID } from "node:crypto";
 import { isTerminalSessionStatus } from "../session/session_status.js";
 
@@ -387,7 +388,9 @@ export class RecurringJobService {
         });
       }
       return await saveRecurringRun(this.options.repository, dispatching, "error", this.now(), {
-        code: isConfirmedNodeReject(error) ? "CREATE_SESSION_REJECTED" : "CREATE_SESSION_BEFORE_SEND_FAILED",
+        code: error instanceof SessionCommandRouteError && isExecutionRefusalCode(error.code)
+          ? error.code
+          : isConfirmedNodeReject(error) ? "CREATE_SESSION_REJECTED" : "CREATE_SESSION_BEFORE_SEND_FAILED",
         message: error instanceof Error ? error.message : String(error),
       });
     }

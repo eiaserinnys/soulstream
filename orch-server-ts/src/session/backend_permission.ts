@@ -55,6 +55,7 @@ export function createBackendPermissionResolver(
         e.account_label,e.level,e.effect,e.account_identity_hash
       FROM sources s JOIN roles r ON r.id=s.role_id JOIN role_entries e ON e.role_id=r.id
       WHERE e.resource_kind IN ('backend_root','backend','backend_account')
+        AND NOT (e.resource_kind='backend_root' AND e.effect='deny')
       ORDER BY e.account_key IS NULL,e.backend_id IS NULL,r.name,s.group_name NULLS FIRST`;
     const rules: Rule[] = [];
     const identities = new Map<string, string | null>();
@@ -125,10 +126,7 @@ export function createBackendPermissionResolver(
         explain(backend, "manage", key).allowed,
       canManageAny: (backend: Backend) => explain(backend, "manage").allowed ||
         matching(backend, "manage").some(r => r.account_key !== null && explain(backend, "manage", r.account_key).allowed),
-      canUseCustomEndpoint: () => {
-        const scope = useScope("claude");
-        return scope.kind !== "accounts" || scope.accountIds.length > 0;
-      },
+      canUseCustomEndpoint: () => explain("claude", "use").allowed,
     };
   };
 }

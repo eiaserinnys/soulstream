@@ -1,3 +1,4 @@
+import { isExecutionRefusalCode } from "../session/session_command_router.js";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import { randomUUID } from "node:crypto";
 import { STATUS_CODES } from "node:http";
@@ -43,8 +44,8 @@ export const sessionMessageHandlers = {
           external ? context.ownedAgent?.ownerEmail ?? null : undefined);
         if (response.status < 200 || response.status >= 300) {
           const refusal = isRecord(response.body) ? response.body.error : undefined;
-          if (response.status === 403 && isRecord(refusal)
-            && refusal.code === "PROFILE_USE_DENIED" && typeof refusal.message === "string") {
+          if (isRecord(refusal) && typeof refusal.message === "string" &&
+            ((response.status === 403 && refusal.code === "PROFILE_USE_DENIED") || isExecutionRefusalCode(refusal.code))) {
             return errorResult(refusal.message, { code: refusal.code });
           }
           fallbackError = `orch POST /api/sessions/${targetSessionId}/intervene failed: ${response.status} ${STATUS_CODES[response.status] ?? ""}`;

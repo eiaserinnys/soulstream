@@ -186,3 +186,21 @@ function reportRunningSessions(
     ),
   });
 }
+
+it("routes limited sessions to the compatible worker before comparing load", async () => {
+  const { SessionCommandRouter } = await import("../src/session/session_command_router.js");
+  const registry = new InMemoryNodeRegistry();
+  for (const node_id of ["old","new"]) {
+    registry.registerNode({type:"node_register", node_id, supported_backends:["claude"],
+      agents:[{id:"agent",backend:"claude"}],
+      capabilities:{runner_inventory_v1:true,max_concurrent:8,account_scope_v1:node_id === "new"}});
+    reportRunningSessions(registry,node_id,node_id === "old" ? 0 : 4);
+  }
+  const router = new SessionCommandRouter({registry, resolveExecutionTier:async () => ({
+    tier:"restricted", steeringNextTurn:false,
+    accounts:{scopes:{claude:{kind:"accounts",accountIds:["a"]},codex:{kind:"all"},antigravity:{kind:"all"}},
+      customEndpoint:()=>false,reportDenied:()=>{}},
+  })});
+  expect(router.selectNodeForCreate({profileId:"agent"}).node.nodeId).toBe("old");
+  expect((await router.selectLaunchNode({profileId:"agent"},"s",{})).node.nodeId).toBe("new");
+});
