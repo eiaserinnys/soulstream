@@ -1,5 +1,7 @@
+import { selectTaskAccount } from "../runner/runner_process_runtime_factory.js";
+import { hostMessages } from "../security/host_access.js";
 import { fetchOrchResponse } from "../control_plane/persistence_host_transport.js";
-import { withoutHanielEnvironment } from "../engine/agent_environment.js";
+import { buildRunnerChildProcessEnv, buildWorkerProcessEnv } from "./worker_process_env.js";
 import { readAtomRule } from "../context/atom_rules.js";
 import { startupScope } from "../mcp/worker_scope.js";
 import path from "node:path";
@@ -59,6 +61,7 @@ import { buildMcpServerOptions } from "./mcp_server_options.js";
 import { composeWorktreeService, composeWorktreeSweeper, resolveWorktreeWorkspace } from "./worktree_runtime_composition.js";
 import { listActiveTaskWorkspaceDirs } from "./task_active_workspace_dirs.js";
 export type { WorkerComposition, WorkerCompositionParams } from "./worker_composition_types.js";
+
 export async function composeWorkerRuntime(params: WorkerCompositionParams): Promise<WorkerComposition> {
   const { env, logger, agentRegistry, mcpConfigService, codexCliPath, antigravityCliPath, agentProfileSource } = params;
   const modelCatalog = params.modelCatalog;
@@ -70,9 +73,9 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const { claudeAuth, claudeAccounts } = composeClaudeAccountServices(env, logger);
   if (claudeAccounts) await seedLegacyClaudeAccount({ env, accounts: claudeAccounts, claudeAuth, logger });
   const claudeLoginService = claudeAccounts ? composeClaudeLoginService({ accounts: claudeAccounts, claudeAuth, logger }) : undefined;
-  const agentLoginService = composeAgentLoginService({ logger, codexCliPath: env.CODEX_CLI_PATH, fetchUsage: (provider) => providerUsage.fetchProvider(provider) });
+  const agentLoginService = composeAgentLoginService({ logger, codexCliPath: env.CODEX_CLI_PATH, antigravityCliPath: env.AGY_CLI_PATH, fetchUsage: (provider) => providerUsage.fetchProvider(provider) });
   const providerUsage = new ProviderUsageService({
-    claudeAuth, claudeAccounts, modelCatalog, logger, enabledBackends: env.SOULSTREAM_BACKENDS, codexHome: codexHomeDir(process.env), opencodeGo: { apiKey: process.env.OPENCODE_GO_API_KEY },
+    claudeAuth, claudeAccounts, modelCatalog, logger, enabledBackends: env.SOULSTREAM_BACKENDS, codexHome: codexHomeDir(process.env), opencodeGo: { apiKey: env.opencodeGoApiKey ?? process.env.OPENCODE_GO_API_KEY },
     antigravity: {
       cliPath: antigravityCliPath?.path,
       environment: antigravityEnvironment(process.env),
@@ -109,7 +112,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     persistence,
     broadcaster,
     logger,
-    processEnv: withoutHanielEnvironment(process.env),
+    processEnv: buildWorkerProcessEnv(env, process.env),
     modelCatalog,
   });
   const orchProxyConfig = buildOrchProxyConfig(env), attachmentRuntime = createWorkerAttachmentRuntime(env, orchProxyConfig, persistence);
@@ -152,10 +155,16 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   );
   const nodeContextConfig = { baseUrl: orchProxyConfig.baseUrl, headers: orchProxyConfig.headers, ...DEFAULT_COGITO_CONTEXT_LIMITS };
   const atom = {
-    enabled: Boolean(env.ATOM_ENABLED),
-    serverUrl: env.ATOM_SERVER_URL ?? "",
-    resolveApiKey: () => params.mcpConfigService.resolveAtomApiKey(),
-    ruleRootIds: env.ATOM_RULE_ROOT_IDS,
+    get enabled() {
+      return params.workerRuntimeConfigSource?.get()?.atom.enabled ?? Boolean(env.ATOM_ENABLED);
+    },
+    get serverUrl() {
+      return params.workerRuntimeConfigSource?.get()?.atom.serverUrl ?? env.ATOM_SERVER_URL ?? "";
+    },
+    resolveApiKey: () => params.mcpConfigService.resolveAtomInstructionKey(),
+    get ruleRootIds() {
+      return params.workerRuntimeConfigSource?.get()?.atom.ruleRootIds ?? env.ATOM_RULE_ROOT_IDS;
+    },
   };
   const contextBuilder = new ExecutionContextBuilder(
     db,
@@ -242,15 +251,25 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const nodeServicesObservation = resolveNodeServicesObservation(env);
   db.configureScheduleHost(new ScheduleHostClient(orchHostClientDeps));
   const scheduleService = new SoulstreamScheduleService(db.schedules(), broadcaster, persistence, logger);
+  const turnAccess = (sessionId: string) => readWorkerTurnAccess(orchProxyConfig, sessionId, []);
   const engineFactory = createEngineFactory({
     env,
     logger,
     codexCliPath,
     antigravityCliPath,
-    antigravityProcessEnv: withoutHanielEnvironment(process.env),
-    codexProcessEnv: withoutHanielEnvironment(process.env),
-    buildClaudeProcessEnv: () => claudeAuth.buildProcessEnv(withoutHanielEnvironment(process.env)), hostAuthBearerToken: process.env.AUTH_BEARER_TOKEN,
-    ...(claudeAccounts ? { claudeAccountTurnPort: claudeAccounts } : {}),
+    antigravityProcessEnv: buildWorkerProcessEnv(env, process.env),
+    codexProcessEnv: buildWorkerProcessEnv(env, process.env),
+    buildClaudeProcessEnv: () => claudeAuth.buildProcessEnv(buildWorkerProcessEnv(env, process.env)), hostAuthBearerToken: env.AUTH_BEARER_TOKEN,
+    ...(claudeAccounts ? { claudeAccountTurnPort: {
+      select: async input => {
+        const task = taskManager.getTask(input.session_id);
+        if (!task) throw new Error(hostMessages().hostUnavailable);
+        return selectTaskAccount(claudeAccounts, task, input, turnAccess, false);
+      },
+      reject: input => claudeAccounts.reject(input),
+      release: input => claudeAccounts.release(input),
+      reportAuthFailure: input => claudeAccounts.reportAuthFailure(input),
+    } } : {}),
     mcpConfigService,
     getModelCatalog: () => modelCatalog.snapshot(),
     claudeSessionClientRegistry,
@@ -258,10 +277,14 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const runnerProcess = await composeRunnerProcessRuntime(env.SOUL_RUNNER_PROCESS_ENABLED, {
     env, logger, mcpConfigService, codexCliPath, antigravityCliPath,
     ...(params.nodeStallMonitor ? { nodeStallMonitor: params.nodeStallMonitor } : {}),
+    turnAccess,
     pumpMux: eventOutboxPumpMux,
     claudeAccounts,
     producedAttachments: attachmentRuntime.mcpRuntime.producedAttachments,
-    buildChildProcessEnv: () => claudeAuth.buildProcessEnv(withoutHanielEnvironment(process.env)), publishDetachedClaudeEvent,
+    buildChildProcessEnv: () => buildRunnerChildProcessEnv(
+      claudeAuth.buildProcessEnv(buildWorkerProcessEnv(env, process.env)),
+      env,
+    ), publishDetachedClaudeEvent,
     observeClaudeRuntime: backgroundLifecycleObserver(claudeRuntime.backgroundLifecycle),
     releaseManifest: params.releaseActivationState.manifest,
     modelCatalogPath: params.modelCatalogPath,
@@ -344,6 +367,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     ...attachmentRuntime.mcpRuntime,
     nodeId: env.SOULSTREAM_NODE_ID,
     agentsConfigPath: path.resolve(env.AGENTS_CONFIG_PATH),
+    effectiveEnv: env,
     db,
     taskManager,
     taskExecutor: taskRuntime.taskExecutor,

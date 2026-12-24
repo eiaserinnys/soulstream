@@ -102,6 +102,7 @@ export interface ClaudeAccountSelectionInput {
 
 /** restricted(격리) 선택 옵션. 러너 요청 필드가 아니라 호스트 내부에서만 쓴다. */
 export interface ClaudeAccountSelectionOptions {
+  accountScope?: import("@soulstream/wire-schema/account-scope").AccountScope;
   requireAccessTokenCredential?: boolean;
 }
 
@@ -119,7 +120,8 @@ export interface ClaudeAccountSelectionExhausted {
   pool_exhausted: true;
   available_count: 0;
   earliest_available_at: string | null;
-  reason?: "needs_relogin" | "rate_limited" | "account_unavailable";
+  replyLanguage?: string;
+  reason?: "no_permitted_account" | "needs_relogin" | "rate_limited" | "account_unavailable";
 }
 
 /** restricted(격리) 선택 응답에만 붙는 접근 토큰. 호스트 내부 전달용이다. */

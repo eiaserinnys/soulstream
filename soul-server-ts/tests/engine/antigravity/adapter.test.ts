@@ -125,12 +125,11 @@ describe("AntigravityEngineAdapter", () => {
   });
 
   it.each([undefined, "fixture-conversation"])("passes agent workspace env and strips Google API routing keys (resume: %s)", async resumeSessionId => {
-    vi.stubEnv("AGENT_COMMON_FILES_DIR", "/fixture/worker-common");
     const processEnv = {
       ...process.env,
       SCRATCH_WORKSPACE_DIR: undefined,
       SOULSTREAM_AGENT_ID: undefined,
-      AGENT_COMMON_FILES_DIR: "/fixture/stale-common",
+      AGENT_COMMON_FILES_DIR: "/fixture/worker-common",
       GEMINI_API_KEY: "fixture-gemini-key",
       GOOGLE_API_KEY: "fixture-google-key",
       GOOGLE_GEMINI_BASE_URL: "https://fixture.invalid",
@@ -147,7 +146,7 @@ describe("AntigravityEngineAdapter", () => {
         AGENT_COMMON_FILES_DIR: "/fixture/worker-common",
       });
       expect(processEnv).toMatchObject({
-        AGENT_COMMON_FILES_DIR: "/fixture/stale-common",
+        AGENT_COMMON_FILES_DIR: "/fixture/worker-common",
         GEMINI_API_KEY: "fixture-gemini-key",
         GOOGLE_API_KEY: "fixture-google-key",
         GOOGLE_GEMINI_BASE_URL: "https://fixture.invalid",

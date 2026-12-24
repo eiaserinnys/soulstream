@@ -184,7 +184,10 @@ describe("live config route provider adapters", () => {
         config: { url: "https://atom.example.test/mcp", headers: { "x-api-key": "{{secret:atom-key}}" } },
         node_scope: ["local"], node_overrides: {}, icon: null, version: 1,
       }];
-      if (text.includes("FROM mcp_secrets")) return [{ name: "atom-key", value: "secret" }];
+      if (text.includes("FROM mcp_secrets")) {
+        const requestedNames = Array.isArray(values[0]) ? values[0] : [values[0]];
+        return requestedNames.includes("atom-key") ? [{ name: "atom-key", value: "secret" }] : [];
+      }
       throw new Error(`unexpected SQL: ${text} ${String(values[0])}`);
     }) as unknown as Sql;
     const providers = createLiveConfigRouteProviders(configProvider, async () => false, {

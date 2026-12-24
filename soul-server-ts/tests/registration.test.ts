@@ -348,6 +348,7 @@ describe("Claude account pool registration capability", () => {
 
     expect(disabled).toEqual(baseline);
     expect(disabled.capabilities).not.toHaveProperty("claude_account_pool_v1");
+    expect(disabled.capabilities).not.toHaveProperty("account_scope_v1");
   });
 
   it("advertises the pool capability only when enabled", () => {
@@ -365,6 +366,7 @@ describe("Claude account pool registration capability", () => {
       runner_inventory_v1: true,
       node_git_setup_v1: true,
       claude_account_pool_v1: true,
+      account_scope_v1: true,
     });
   });
 });

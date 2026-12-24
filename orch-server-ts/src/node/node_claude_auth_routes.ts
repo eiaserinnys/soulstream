@@ -1,3 +1,4 @@
+import { accountResponse, providerResponse } from "../usage/account_visibility.js";
 import { NOT_CONFIGURED_PROVIDER_LIMITS } from "../usage/provider_usage_wire.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
@@ -256,7 +257,7 @@ export function registerNodeClaudeAuthRoutes(
           node,
         });
         if (response.statusCode !== 200) return reply.code(response.statusCode).send();
-        return reply.send(response.body);
+        return reply.send(await accountResponse(reply, options.viewer, response.body));
       } catch {
         return reply.code(502).send();
       }
@@ -405,7 +406,9 @@ async function sendDataCommand(
   if (isUnsuccessfulAck(result.response)) {
     return detail(reply, 400, ackErrorDetail(result.response));
   }
-  return reply.send(result.response.data);
+  if (payload.type !== "provider_usage_get") return reply.send(result.response.data);
+  const provider = typeof payload.provider === "string" ? payload.provider : undefined;
+  return reply.send(await providerResponse(reply, options.viewer, nodeId, result.response.data, provider));
 }
 
 /** The node's full snapshot would probe Antigravity, so ask for the other providers one by one. */
@@ -421,7 +424,7 @@ async function sendSnapshotWithoutAntigravity(
     if (isUnsuccessfulAck(result.response)) return detail(reply, 400, ackErrorDetail(result.response));
     providers[provider] = result.response.data;
   }
-  return reply.send({ generatedAt: new Date().toISOString(), providers });
+  return reply.send(await providerResponse(reply, options.viewer, nodeId, { generatedAt: new Date().toISOString(), providers }));
 }
 
 async function dispatchNodeCommandResult(

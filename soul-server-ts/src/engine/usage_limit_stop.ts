@@ -2,8 +2,16 @@ export const CLAUDE_RELOGIN_ERROR_CODE = "claude_accounts_need_relogin";
 
 export const CLAUDE_UNAVAILABLE_ERROR_CODE = "claude_account_unavailable";
 
-export function claudeAccountErrorMessage(code: unknown, language?: string): string | undefined {
+export function claudeAccountErrorMessage(code: unknown, language?: string, reason?: unknown): string | undefined {
   if (code === CLAUDE_UNAVAILABLE_ERROR_CODE) {
+    if (reason === "no_permitted_account") {
+      switch (language) {
+        case "ko": return "사용 권한이 있는 Claude 계정 중 이 컴퓨터에 연결되어 켜진 계정이 없습니다.";
+        case "ja": return "使用を許可されたClaudeアカウントのうち、このコンピューターに接続され有効になっているものはありません。";
+        case "zh-Hans": return "你有权使用的 Claude 账号中，没有已连接到此电脑并启用的账号。";
+        default: return "None of the Claude accounts you can use are connected and turned on on this computer.";
+      }
+    }
     switch (language) {
       case "ko": return "지금 사용할 수 있는 Claude 계정이 없습니다. 설정에서 Claude 계정을 확인한 뒤 메시지를 다시 보내세요.";
       case "ja": return "現在使用できるClaudeアカウントがありません。設定でClaudeアカウントを確認してから、もう一度メッセージを送信してください。";

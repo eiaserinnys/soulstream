@@ -56,7 +56,9 @@ async function fetchParentNodeId(
       logger.warn({ status: response.status, nodeId }, "[atom] parent lookup failed");
       return null;
     }
-    return parentNodeIdFromEnvelope(await response.text());
+    const parentNodeId = parentNodeIdFromEnvelope(await response.text());
+    if (parentNodeId === undefined) logger.warn({ nodeId }, "[atom] parent lookup returned an Atom error");
+    return parentNodeId ?? null;
   } catch (err) {
     logger.warn({ err, nodeId }, "[atom] parent lookup error");
     return null;
@@ -66,15 +68,17 @@ async function fetchParentNodeId(
 }
 
 /** 응답은 SSE(`data: {json}`)나 일반 JSON이다. */
-function parentNodeIdFromEnvelope(body: string): string | null {
+function parentNodeIdFromEnvelope(body: string): string | null | undefined {
   const dataLines = body.split("\n")
     .filter((line) => line.startsWith("data:"))
     .map((line) => line.slice(5).trim());
   for (const candidate of dataLines.length > 0 ? dataLines : [body]) {
     try {
       const envelope = JSON.parse(candidate) as {
-        result?: { content?: Array<{ text?: unknown }> };
+        result?: { content?: Array<{ text?: unknown }>; isError?: boolean };
+        error?: unknown;
       };
+      if (envelope.result?.isError || envelope.error != null) return undefined;
       const text = envelope.result?.content?.find((item) => typeof item.text === "string")?.text;
       if (typeof text !== "string") continue;
       const node = JSON.parse(text) as { parent_node_id?: unknown };

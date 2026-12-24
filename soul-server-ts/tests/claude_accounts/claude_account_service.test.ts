@@ -119,6 +119,29 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
     return svc;
   }
 
+  it("filters central and local accounts before binding, ranking and exhaustion", async () => {
+    const svc = await createSelectorService({ [`tok-${ACC_A}`]: {} }, [ACC_A]);
+    const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const input = { session_id: "scope", turn_id: "t", model: "claude-sonnet-4-6" };
+    expect(await svc.select(input)).toMatchObject({ account_id: ACC_A });
+    svc.applyCentralPoolSync({ revision: 1, receive: true, accounts: [{
+      id, email: "central@example.com", plan: "max", enabled: true, priority: 1,
+      auth_state: "ok", relogin_reason: null, access_token: "fake", usage_raw: null,
+      usage_fetched_at: null, expires_at: new Date(nowMs + 3600000).toISOString(),
+    }] });
+    expect(await svc.select(input, { accountScope: { kind: "accounts", accountIds: [id.toUpperCase()] } }))
+      .toMatchObject({ account_id: id, available_count: 1 });
+    expect(await svc.select(input, { accountScope: { kind: "all_except", deniedAccountIds: [id.toUpperCase()] } }))
+      .toMatchObject({ account_id: ACC_A, available_count: 1 });
+    expect(await svc.select(input, { accountScope: { kind: "accounts", accountIds: [ACC_B] } }))
+      .toMatchObject({ reason: "no_permitted_account", earliest_available_at: null });
+    expect(await svc.select(input, { accountScope: { kind: "all_except", deniedAccountIds: [ACC_A, id] } }))
+      .toMatchObject({ reason: "no_permitted_account" });
+    nowMs += 55 * 60_000;
+    expect(await svc.select(input, { accountScope: { kind: "accounts", accountIds: [id] } }))
+      .toMatchObject({ reason: "account_unavailable" });
+  });
+
   it("uses the earlier applicable weekly reset before usage and scoped window headroom", async () => {
     const svc = await createSelectorService({
       [`tok-${ACC_A}`]: {

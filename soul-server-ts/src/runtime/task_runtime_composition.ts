@@ -1,5 +1,5 @@
 import { fetchOrchResponse } from "../control_plane/persistence_host_transport.js";
-import { hostMessages, type HostDecision } from "../security/host_access.js";
+import { readAccountScopes, hostMessages, type HostDecision } from "../security/host_access.js";
 import { randomUUID } from "node:crypto";
 
 import type { Logger } from "pino";
@@ -83,10 +83,11 @@ export async function readWorkerTurnAccess(
     response = await fetchDecision().catch(() => undefined);
   }
   if (!response?.ok) throw new Error(hostMessages().hostUnavailable);
-  const { nonAdminOwner, profileAllowListed, requiredTier, scopedSteering, profiles } = await response.json() as Record<string, unknown>;
+  const { nonAdminOwner, profileAllowListed, requiredTier, scopedSteering, profiles, accountScopeByBackend } = await response.json() as Record<string, unknown>;
+  const scopes = accountScopeByBackend === undefined ? {} : { accountScopeByBackend: readAccountScopes(accountScopeByBackend) };
   // Older orchestrators return the normal catalog for an unknown query parameter.
   if (nonAdminOwner === undefined && profileAllowListed === undefined && Array.isArray(profiles)) {
-    return { nonAdminOwner: true, profileAllowListed: false, requiredTier: "restricted" };
+    return { ...scopes, nonAdminOwner: true, profileAllowListed: false, requiredTier: "restricted" };
   }
   if (typeof nonAdminOwner !== "boolean" || typeof profileAllowListed !== "boolean") {
     throw new Error(hostMessages().hostUnavailable);
@@ -95,6 +96,7 @@ export async function readWorkerTurnAccess(
     throw new Error(hostMessages().hostUnavailable);
   }
   return {
+    ...scopes,
     nonAdminOwner,
     profileAllowListed,
     ...(scopedSteering === true ? { scopedSteering: true } : {}),
@@ -258,6 +260,7 @@ export function composeTaskRuntime(
         "isolation_policy",
       );
     },
+    nodeId: env.SOULSTREAM_NODE_ID,
     async turnAccess(sessionId, deliveryIds) {
       await persistence.waitForSessionAck(sessionId);
       const decision = await readWorkerTurnAccess(orchProxyConfig, sessionId, deliveryIds);

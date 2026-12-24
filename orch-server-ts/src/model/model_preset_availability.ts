@@ -1,3 +1,5 @@
+import { projectSummary, type Viewer } from "../usage/account_visibility.js";
+import { allowsAccount } from "@soulstream/wire-schema/account-scope";
 import type { NodeConnectionSnapshot } from "../node/registry_types.js";
 import {
   resolveModelPreset,
@@ -62,6 +64,7 @@ export type ModelPresetAvailability = {
   readonly backend: StaticModelPreset["backend"];
   readonly available: boolean;
   readonly reason:
+    | "no_account_permission"
     | "env_unresolved"
     | "not_authenticated"
     | "quota_exhausted"
@@ -136,17 +139,44 @@ export class ModelPresetAvailabilityService {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  listForNode(nodeId: string): ModelPresetAvailability[] | undefined {
+  listForNode(nodeId: string, viewer: Viewer = "admin"): ModelPresetAvailability[] | undefined {
     const node = this.registry.getConnectedNode(nodeId);
     if (!node) return undefined;
-    const summary = this.usageSummary.getSummary();
-    return staticPresets(node).map((preset) => this.resolveAvailability(nodeId, preset, summary));
+    const summary = projectSummary(this.usageSummary.getSummary(), viewer, this.now().getTime(), true);
+    const claude = summary.nodes.find(row => row.nodeId === nodeId)?.providers.claude;
+    return staticPresets(node).map((preset) => {
+      const backend = preset.backend;
+      if (viewer !== "admin" && (backend === "claude" || backend === "codex" || backend === "antigravity")) {
+        const scope = viewer.useScope(backend);
+        const custom = backend === "claude" && this.isCustomEndpoint(preset.id);
+        const allowed = backend !== "claude" ? allowsAccount(scope, "node:" + nodeId)
+          : custom ? scope.kind !== "accounts"
+          : claude?.mode === "pool" ? Boolean(claude.accounts?.length)
+          : scope.kind === "all";
+        if (!allowed) return {
+          ...publicPreset(preset), available: false, reason: "no_account_permission" as const,
+          reason_label: "계정 사용 권한 없음", weekly_headroom: null, resets_at: null, usage_warning: false,
+        };
+        if (custom) return resolvePresetAvailability(nodeId, { ...preset, usage_provider: null }, summary, this.now());
+      }
+      return this.resolveAvailability(nodeId, preset, summary);
+    });
+  }
+
+  private isCustomEndpoint(id: string): boolean {
+    try {
+      const entry = resolveModelPreset(this.modelCatalog.snapshot(), id);
+      return Boolean(entry.env?.ANTHROPIC_BASE_URL) || entry.provider === "kimi";
+    } catch (error) {
+      if (!(error instanceof UnknownModelPresetError)) throw error;
+      return false;
+    }
   }
 
   /** Last advertised presets are retained for display when a node disconnects. */
-  listKnownForNode(nodeId: string): ModelPresetAvailability[] | undefined {
+  listKnownForNode(nodeId: string, viewer: Viewer = "admin"): ModelPresetAvailability[] | undefined {
     const connected = this.registry.getConnectedNode(nodeId);
-    if (connected) return this.listForNode(nodeId);
+    if (connected) return this.listForNode(nodeId, viewer);
     const node = this.registry.getNodeState?.(nodeId);
     if (!node) return undefined;
     return staticPresets(node).map((preset) => ({

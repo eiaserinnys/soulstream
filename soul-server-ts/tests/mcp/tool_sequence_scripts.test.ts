@@ -38,13 +38,14 @@ async function approve(deployId: string, expectHead = HEAD, budgetMs?: number, o
   const scripts = join(root, "common", "skills", "seal", "scripts");
   mkdirSync(scripts, { recursive: true });
   writeFileSync(join(scripts, "haniel_approve.py"), FAKE_APPROVE);
-  vi.stubEnv("AGENT_COMMON_FILES_DIR", join(root, "common"));
+  const commonFilesDir = join(root, "common");
   const calls = stubHost((tool) => cardAt(tool === "get_card" ? 20 : 21));
   const runtime = makeRuntime({
     taskManager: { listTasks: () => [], getTask: () => ({ resolvedWorkspaceDir: root, profileId: "release-agent" }) },
     getSessionOwnerAdmin: async (id: string) => id === "automated-card-run" && ownerIsAdmin
       ? (ownerEmail === null ? {} : { email: ownerEmail }) : undefined,
     ...(budgetMs === undefined ? {} : { toolSequenceBudgetMs: budgetMs }),
+    effectiveEnv: { agentCommonFilesDir: commonFilesDir },
   });
   const result = await withMcpRequestContext(
     requestContextForPrincipal({ tier: "full", sessionId: "automated-card-run" }, undefined),
@@ -107,8 +108,10 @@ describe("run_tool_sequence script steps", () => {
     mkdirSync(join(root, ".local", "tmp", "card1", "unit"), { recursive: true });
     writeFileSync(spec, "spec");
     writeFileSync(join(scripts, "seal.py"), `import sys\nfor i in range(7):\n    print("빠진 검사: " + str(i) + " " + "x" * 220)\nprint("마지막 오류")\nsys.exit(1)\n`);
-    vi.stubEnv("AGENT_COMMON_FILES_DIR", join(root, "common"));
-    const runtime = makeRuntime({ taskManager: { listTasks: () => [], getTask: () => ({ resolvedWorkspaceDir: root }) } });
+    const runtime = makeRuntime({
+      taskManager: { listTasks: () => [], getTask: () => ({ resolvedWorkspaceDir: root }) },
+      effectiveEnv: { agentCommonFilesDir: join(root, "common") },
+    });
     const result = await runSequence(runtime, { steps: [{ id: "seal", tool: "seal_spec", args: { spec } }] });
     const error = result.structuredContent.steps[0].error;
     expect(error.message).toContain("빠진 검사: 0 " + "x".repeat(220));

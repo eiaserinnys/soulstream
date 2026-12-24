@@ -48,6 +48,7 @@ export type AdminUserUpdateInput = {
 };
 
 export type AdminUsersRouteProvider = {
+  backendSetup?: AdminAccessProvider["backendSetup"];
   agentOwnerAccessChange?: AgentOwnerAccessChange;
   roleSql?: () => Promise<LivePostgresSql>;
   agentActor?: AdminAccessProvider["agentActor"];

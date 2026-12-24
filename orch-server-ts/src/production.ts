@@ -1,3 +1,4 @@
+import { claudePermissions, type Viewer } from "./usage/account_visibility.js";
 import { createBackendPermissionResolver } from "./session/backend_permission.js";
 import { installAccess } from "./auth/install_access.js";
 import { createSessionCommandAudit } from "./audit/session_command_audit.js";
@@ -15,7 +16,7 @@ import { DefaultExecutionNodeSettings, type DefaultExecutionNodeLookup } from ".
 import { SummarySettings, seedSummarySettings } from "./settings/summary_settings.js";
 import { readSummarySettingsSeed } from "./turn-summary/turn_summary_config.js";
 import { McpCentralSyncService } from "./mcp_central/sync_service.js";
-import { resolveAtomApiKey } from "./mcp_central/atom_api_key.js";
+import { resolveAtomInstructionCredential } from "./mcp_central/atom_api_key.js";
 import { createMcpTestPreviewService } from "./mcp_central/test_preview_service.js";
 import { createMcpCentralRepository } from "./mcp_central/repository.js";
 import { buildNodeSnapshot } from "./mcp_central/node_snapshot.js";
@@ -144,6 +145,16 @@ import { createArchiveStorageSettings } from "./archive/settings.js";
 import { createArchiveThawService, type ThawService } from "./archive/thaw_service.js";
 import { createR2StorageResolver } from "./runtime/r2_storage_resolver.js";
 import { readR2Settings, updateR2Settings } from "./system/r2_settings.js";
+import { registerRuntimeConfigRoutes } from "./admin/runtime_config_routes.js";
+import { registerWorkerRuntimeConfigRoutes } from "./runtime/worker_runtime_config_routes.js";
+import {
+  extractCentralRuntimeSeedFromEnv,
+  mergeCentralRuntimeConfigIntoOrchConfig,
+} from "./system/runtime_config_resolver.js";
+import {
+  getCentralRuntimeConfig,
+  seedCentralRuntimeConfigIfAbsent,
+} from "./system/runtime_config_store.js";
 import { OrchestratorMaintenanceService } from "./runtime/orchestrator_maintenance_service.js";
 import { createOrchestratorMemoryStatsCollector } from "./runtime/orchestrator_memory_stats.js";
 import { createLiveDbCatalogRepository } from "./runtime/live_db_catalog_repository.js";
@@ -239,6 +250,7 @@ import { anyStringOrEmpty } from "./http/input_helpers.js";
 export type ProductionApplication = {
   readonly backendPermissions?: ReturnType<typeof createBackendPermissionResolver>;
   readonly app: FastifyInstance;
+  readonly effectiveConfig?: OrchServerEnvironmentConfig;
   readonly startBackground: () => Promise<void>;
   readonly closeResources: () => Promise<void>;
   readonly closeHandoverResources?: () => Promise<void>;
@@ -339,7 +351,7 @@ export async function createProductionOrchestrator(
     for (const message of startupWarnings) warningSink(message);
   }
   await registerDashboardServing(application.app, {
-    dashboardDir: options.config.dashboard_dir,
+    dashboardDir: application.effectiveConfig?.dashboard_dir ?? options.config.dashboard_dir,
     warn,
   });
 
@@ -415,19 +427,20 @@ export function claudeEndpointClassifier(
 }
 
 export async function createLiveProductionApplication(
-  config: OrchServerEnvironmentConfig,
+  bootstrapConfig: OrchServerEnvironmentConfig,
   context: {
     readonly warn: (message: string) => void;
     readonly onShutdownStage?: ShutdownStageReporter;
   },
   overrides: LiveProductionApplicationOverrides,
 ): Promise<ProductionApplication> {
+  const sqlResolver = overrides.sqlResolver ??
+    createLiveDbSqlResolver({ databaseUrl: bootstrapConfig.database_url });
+  const resolveSqlClient = async () => await sqlResolver.resolveSql() as unknown as SqlClient;
+  const config = await loadEffectiveRuntimeConfig(bootstrapConfig, resolveSqlClient);
   const buildInfo=await DashboardBuildInfo.open(config.dashboard_dir,config.environment);
   const appConfig = toOrchServerTsConfig(config);
   const configProvider = createEnvironmentConfigProvider(config);
-  const sqlResolver = overrides.sqlResolver ??
-    createLiveDbSqlResolver({ databaseUrl: config.database_url });
-  const resolveSqlClient = async () => await sqlResolver.resolveSql() as unknown as SqlClient;
   const registry = new InMemoryNodeRegistry({ antigravityEnabled: () => antigravityBackend.enabled() });
   const modelCatalog = new ModelCatalogSettings(
     resolveSqlClient, context.warn,
@@ -603,7 +616,22 @@ export async function createLiveProductionApplication(
       return task;
     },
   });
+  const backendPermissions = createBackendPermissionResolver(() => sqlResolver.resolveSql(), async () => null);
+  const accountViewer = async (email: string): Promise<Viewer | null> => {
+    const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
+    if (!user || user.disabled) return null;
+    if (user.isAdmin) return "admin";
+    if (!user.id) throw new Error("Backend permissions unavailable");
+    return backendPermissions({ kind: "user", id: user.id });
+  };
   const pushNotifier = new PushNotifier({
+    canSeeClaudeAccount: async (email, id) => {
+      const viewer = await accountViewer(email);
+      if (!viewer) return false;
+      if (viewer === "admin") return true;
+      const { can_use, can_manage } = claudePermissions(viewer, id);
+      return can_use || can_manage;
+    },
     provider: createExpoPushProvider(),
     repository: pushRepository,
     catalog: dbCatalogRepository.folderRouteProvider,
@@ -943,6 +971,7 @@ export async function createLiveProductionApplication(
     const resolveAttachmentBinding = () =>
       attachmentStorageResolver.resolveBinding("attachment");
     providers = createLiveOrchestratorProviderBundle({
+      accountViewer,
       notifyAuditFailure: email => pushNotifier.notifyAuditFailure(email),
       dependencies,
       runtimeServices,
@@ -1240,13 +1269,7 @@ export async function createLiveProductionApplication(
     sessionAccess: outboundSessionAccess,
   };
   const mcpSkills = { enabled: config.atom_enabled, serverUrl: config.atom_server_url,
-    resolveApiKey: async () => {
-      try {
-        return await resolveAtomApiKey(await sqlResolver.resolveSql());
-      } catch {
-        return "";
-      }
-    },
+    resolveApiKey: async () => (await resolveAtomInstructionCredential(() => sqlResolver.resolveSql())).key,
     get nodeId() { return installationSettings.skillCatalogs().skillCatalogNodeId ?? ""; },
     get catalogsNodeId() { return installationSettings.skillCatalogs().domainCatalogNodeId ?? ""; },
     typesafeApiKey: config.typesafe_api_key, httpClient: createLiveAtomHttpClient({ timeoutMs: 30_000 }) };
@@ -1478,6 +1501,8 @@ export async function createLiveProductionApplication(
     coordinatorSettingsRoutes: { ...adminAccess, resolveSql: resolveSqlClient },
     cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
   });
+  registerRuntimeConfigRoutes(app, { ...adminAccess, sql: resolveSqlClient });
+  registerWorkerRuntimeConfigRoutes(app, { sql: resolveSqlClient });
   if (overrides.pageGate) app.addHook("preHandler", async request => {
     const params = request.params as Record<string, unknown> | undefined;
     const nodeId = params?.node_id ?? params?.nodeId;
@@ -1839,6 +1864,7 @@ export async function createLiveProductionApplication(
   return {
     backendPermissions,
     app,
+    effectiveConfig: config,
     beginShutdown:()=>lifecycle.beginShutdown(),
     startBackground,
     stopBackground,
@@ -1860,6 +1886,20 @@ export async function createLiveProductionApplication(
 
 /** 한 번의 재생에서 처리하는 배달 수 상한. 예전 100건 일괄 claim과 같은 값이다. */
 const REPLAY_PENDING_DELIVERY_LIMIT = 100;
+
+async function loadEffectiveRuntimeConfig(
+  bootstrapConfig: OrchServerEnvironmentConfig,
+  resolveSqlClient: () => Promise<SqlClient>,
+): Promise<OrchServerEnvironmentConfig> {
+  const sql = await resolveSqlClient();
+  await seedCentralRuntimeConfigIfAbsent(
+    sql,
+    extractCentralRuntimeSeedFromEnv(bootstrapConfig),
+    "system:env-seed",
+  );
+  const central = await getCentralRuntimeConfig(sql);
+  return mergeCentralRuntimeConfigIntoOrchConfig(bootstrapConfig, central.config);
+}
 
 export async function replayPendingImmediateDeliveriesForNode(input: {
   nodeId: string;
@@ -2222,7 +2262,7 @@ export function buildProductionRouteOptions({
       get defaultNodeId() { return defaultExecutionNodeId() ?? ""; },
       modelCatalog: providers.modelCatalog,
       listNodes: () => runtime.registry.listAllNodes().map(node => ({ nodeId: node.nodeId, connected: node.connected })),
-      listKnownForNode: nodeId => providers.modelPresetAvailability.listKnownForNode(nodeId),
+      listKnownForNode: (nodeId, viewer) => providers.modelPresetAvailability.listKnownForNode(nodeId, viewer),
       listAgentProfiles: nodeId => providers.nodeAgentProfileRoutes.provider.listAgentProfiles(nodeId),
     }),
     create: (request, body, id, logger) => executeCreateSessionRoute(providers.runtime.sessionCommandRoutes, request, body, logger, id),
@@ -2256,6 +2296,7 @@ export function buildProductionRouteOptions({
         const result = await turnAccess(request, sessionId, false, true);
         if (result.callerId) steeringAgents.set(request, result.callerId);
       },
+      viewer: providers.nodeAgentProfileRoutes.viewer,
       resolveProfileUse: providers.nodeAgentProfileRoutes.resolveProfileUse,
       messages: new ConversationMessageService(conversationSql!, conversationPorts!), liveEvents: providers.runtime.sessionHistoryRoutes.liveEvents, closeAfterHistorySync: providers.runtime.sessionHistoryRoutes.closeAfterHistorySync, resolveAccount: async (request) => {
       const service = verifyServiceBearerAuthorization(request.headers.authorization, {
@@ -2506,6 +2547,7 @@ export function buildProductionRouteOptions({
     contextBundleRoutes: providers.contextBundleRoutes,
     nodeClaudeAuthRoutes: {
       ...providers.nodeClaudeAuthRoutes,
+      viewer: providers.usageSummaryRoutes.viewer,
       registry: runtime.registry,
       bridge: runtime.sessionBridge,
       usageSummary,
@@ -2694,7 +2736,7 @@ export function buildProductionRouteOptions({
     } }),
     ...(claudeCentral === undefined
       ? {}
-      : { claudeCentralRoutes: { service: claudeCentral } }),
+      : { claudeCentralRoutes: { service: claudeCentral, viewer: providers.usageSummaryRoutes.viewer } }),
   };
 }
 

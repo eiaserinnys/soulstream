@@ -351,7 +351,16 @@ describe("PushNotifier", () => {
   });
 });
 
+it("withholds re-login email and id from a recipient without account access", async () => {
+  const harness = createHarness({ canSeeClaudeAccount: async () => false });
+  const account = { accountId: "private", accountEmail: "secret@example.org" };
+  await harness.notifier.notifyClaudeAccountRelogin({ ...account, nodeId: "local" });
+  await harness.notifier.notifyCentralClaudeAccountRelogin({ ...account, ownerEmail: "owner@example.com" });
+  expect(harness.provider.send).not.toHaveBeenCalled();
+});
+
 function createHarness(options: {
+  canSeeClaudeAccount?: PushNotifierOptions["canSeeClaudeAccount"];
   repository?: ReturnType<typeof createRepository>;
   provider?: ReturnType<typeof createProvider>;
   catalog?: PushNotificationCatalog;
@@ -368,6 +377,7 @@ function createHarness(options: {
     provider,
     warn,
     notifier: new PushNotifier({
+      canSeeClaudeAccount: options.canSeeClaudeAccount,
       provider,
       repository,
       catalog: options.catalog ?? createCatalog(),

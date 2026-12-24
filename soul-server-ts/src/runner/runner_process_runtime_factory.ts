@@ -1,3 +1,4 @@
+import { hostMessages, readAccountScopes } from "../security/host_access.js";
 import { isSoulstreamInternalMcpServer } from "../engine/soulstream_internal_mcp.js";
 import { homedir } from "node:os";
 import { existsSync, readFileSync } from "node:fs";
@@ -83,10 +84,7 @@ type RunnerEnv = Pick<Env,
   | "MCP_PATH"
 > & Partial<Pick<Env, "AUTH_BEARER_TOKEN">>;
 
-/**
- * 호스트가 restricted(격리) 선택을 부를 때만 쓰는 확장 계약. 이 옵션은
- * 러너 IPC 요청 필드가 아니며, 전체(full) 러너 경로에는 나타나지 않는다.
- */
+/** Account permissions and credential requirements are host-only selection options. */
 export type HostClaudeAccountService = ClaudeAccountTurnPort & {
   select(
     input: ClaudeAccountSelectionInput,
@@ -95,6 +93,7 @@ export type HostClaudeAccountService = ClaudeAccountTurnPort & {
 };
 
 export interface RunnerProcessRuntimeFactoryOptions {
+  turnAccess?: (sessionId: string) => Promise<import("../security/host_access.js").HostDecision>;
   env: RunnerEnv;
   logger: Logger;
   pumpMux: EventOutboxPumpMux;
@@ -449,6 +448,27 @@ async function resolveRestrictedClaudeAccountContext(
   };
 }
 
+export async function selectTaskAccount(
+  service: HostClaudeAccountService,
+  task: Task,
+  input: ClaudeAccountSelectionInput,
+  turnAccess: RunnerProcessRuntimeFactoryOptions["turnAccess"],
+  restricted: boolean,
+): Promise<ClaudeAccountTurnResponse> {
+  if (!turnAccess) throw new Error(hostMessages(task.replyLanguage).hostUnavailable);
+  const decision = await turnAccess(task.agentSessionId);
+  const scopes = readAccountScopes(decision.accountScopeByBackend);
+  task.accountScopeByBackend = scopes;
+  const scope = scopes.claude;
+  const selection = scope.kind === "all" && !restricted
+    ? await service.select(input)
+    : await service.select(input, {
+        ...(scope.kind === "all" ? {} : { accountScope: scope }),
+        ...(restricted ? { requireAccessTokenCredential: true } : {}),
+      });
+  return "pool_exhausted" in selection ? { ...selection, replyLanguage: task.replyLanguage } : selection;
+}
+
 export async function applyRunnerHostCall(
   call: RunnerHostCall,
   task: Task,
@@ -475,11 +495,10 @@ export async function applyRunnerHostCall(
     switch (call.operation) {
       case "select": {
         const selectInput = input as unknown as Parameters<ClaudeAccountTurnPort["select"]>[0];
-        if (!restrictedClaudeAccount) return await service.select(selectInput);
-        const selection = await service.select(selectInput, {
-          requireAccessTokenCredential: true,
-        });
-        if ("pool_exhausted" in selection) return selection;
+        const selection = await selectTaskAccount(
+          service, task, selectInput, options.turnAccess, !!restrictedClaudeAccount,
+        );
+        if ("pool_exhausted" in selection || !restrictedClaudeAccount) return selection;
         // 호스트 프로필 경로 대신 이 세션 sandbox의 쓰기 가능한 설정을 쓴다.
         return {
           ...selection,

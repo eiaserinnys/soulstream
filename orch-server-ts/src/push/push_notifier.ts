@@ -55,6 +55,7 @@ export type ClaudeCentralAccountReloginPushData = {
 };
 
 export type PushNotifierOptions = {
+  readonly canSeeClaudeAccount?: (email: string, id: string) => Promise<boolean>;
   readonly provider: PushNotificationProvider;
   readonly repository: PushNotificationRepository;
   readonly catalog: PushNotificationCatalog;
@@ -315,6 +316,8 @@ export class PushNotifier {
   ): Promise<boolean> {
     let tokens: readonly PushDeviceToken[];
     try {
+      if (data.kind === "claude_account_relogin" && this.options.canSeeClaudeAccount &&
+          !await this.options.canSeeClaudeAccount(email, data.accountId)) return false;
       tokens = await this.options.repository.listTokens(email);
     } catch (error) {
       this.warn(`Push token lookup failed for ${email}`, error);

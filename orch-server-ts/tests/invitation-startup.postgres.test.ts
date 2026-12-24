@@ -63,7 +63,11 @@ it("exits 1 before listening for legacy multi-user installs and listens for allo
     );
     await db.sql`CREATE TABLE schema_migrations (id text PRIMARY KEY)`;
     await db.sql`INSERT INTO users(email,is_admin) VALUES ('owner@local',true),('guest@example.org',false)`;
+    async function resetCentralRuntimeConfig() {
+      await db.sql`DELETE FROM system_settings WHERE setting_key = 'central_runtime_config'`;
+    }
     async function refused() {
+      await resetCentralRuntimeConfig();
       const result = await boot(db.url, dashboard, "on");
       expect(result.log).toContain("LEGACY_SERVICE_ACCESS=on is unsafe with 2");
       expect(result.log).toContain("LEGACY_SERVICE_ACCESS=off in .env.orch");
@@ -72,9 +76,11 @@ it("exits 1 before listening for legacy multi-user installs and listens for allo
       expect(result.code).toBe(1);
     }
     await refused();
+    await resetCentralRuntimeConfig();
     const off = await boot(db.url, dashboard, "off");
     expect(off.listening, off.log).toBe(true);
     await db.sql`UPDATE users SET disabled=true WHERE email='guest@example.org'`;
+    await resetCentralRuntimeConfig();
     const single = await boot(db.url, dashboard, "on");
     expect(single.listening, single.log).toBe(true);
     await db.sql`INSERT INTO invitations(email,created_by,token_hash)

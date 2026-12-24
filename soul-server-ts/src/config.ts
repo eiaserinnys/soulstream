@@ -1,11 +1,7 @@
 import { z } from "zod";
-import { statSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 
-import {
-  assertRunnerStateDirectoryCompatible,
-} from "./runner/runner_process_paths.js";
 import {
   DEFAULT_APP_SERVER_REQUEST_TIMEOUT_MS,
   DEFAULT_APP_SERVER_STARTUP_TIMEOUT_MS,
@@ -14,16 +10,13 @@ import {
   WORKTREE_CREATE_TIMEOUT_DEFAULT_MS,
   WORKTREE_CREATE_TIMEOUT_MAX_MS,
 } from "./worktree/worktree_timeouts.js";
-import {
-  parseIsolationLocalMcpList,
-  parseIsolationTestDatabasePair,
-} from "./security/session_isolation_runtime.js";
+import { collectWorkerEnvCrossIssues } from "./runtime/worker_env_cross_validation.js";
 
 /**
  * 환경 변수 스키마. design-principles §4(명시적 실패) — 필수 키 default 없음.
  * 선택 키는 zod default로 명시. 코드의 `process.env.X ?? "default"` 안티패턴 금지.
  */
-export const EnvSchema = z
+const WorkerEnvFieldsSchema = z
   .object({
     SOULSTREAM_NODE_ID: z.string().min(1, "SOULSTREAM_NODE_ID required"),
     SOULSTREAM_UPSTREAM_URL: z
@@ -257,221 +250,69 @@ export const EnvSchema = z
     HANIEL_ORCH_VAULT_ENV_FILE: z.string().optional(),
     HANIEL_ORCH_VAULT_SECRET_PATH: z.string().optional(),
     HANIEL_ORCH_VAULT_SECRET_KEY: z.string().optional(),
-  })
-  .superRefine((env, ctx) => {
-    const internalMcpPort = env.MCP_INTERNAL_PORT ?? env.PORT + 1;
-    if (internalMcpPort > 65_535) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["MCP_INTERNAL_PORT"],
-        message: "MCP_INTERNAL_PORT or derived PORT+1 must be at most 65535",
-      });
-    }
-    if (internalMcpPort === env.PORT) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["MCP_INTERNAL_PORT"],
-        message: "MCP_INTERNAL_PORT must differ from PORT",
-      });
-    }
-    // 1) production에서는 AUTH_BEARER_TOKEN 강제 (기존, 유지). design-principles §4.
-    if (env.ENVIRONMENT === "production" && !env.AUTH_BEARER_TOKEN) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["AUTH_BEARER_TOKEN"],
-        message: "AUTH_BEARER_TOKEN is required when ENVIRONMENT=production",
-      });
-    }
-    // 2) production + MCP_ENABLED → MCP_REQUIRE_AUTH 강제. (1)과 path 다름 → 중복 발화 없음.
-    if (
-      env.ENVIRONMENT === "production" &&
-      env.MCP_ENABLED &&
-      !env.MCP_REQUIRE_AUTH
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["MCP_REQUIRE_AUTH"],
-        message:
-          "MCP_REQUIRE_AUTH must be true when ENVIRONMENT=production and MCP_ENABLED",
-      });
-    }
-    if (env.SESSION_ISOLATION_MODE === "enforce" && !env.MCP_REQUIRE_AUTH) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["SESSION_ISOLATION_MODE"],
-        message: "SESSION_ISOLATION_MODE=enforce requires MCP_REQUIRE_AUTH=true",
-      });
-    }
-    // 3) 비-loopback HOST + MCP_ENABLED → REQUIRE_AUTH 또는 ALLOWED_HOSTS 강제. path 다름.
-    const isLoopback = env.HOST === "127.0.0.1" || env.HOST === "localhost";
-    if (
-      env.MCP_ENABLED &&
-      !isLoopback &&
-      !env.MCP_REQUIRE_AUTH &&
-      env.MCP_ALLOWED_HOSTS.length === 0
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["MCP_ALLOWED_HOSTS"],
-        message:
-          "MCP_ALLOWED_HOSTS or MCP_REQUIRE_AUTH required when HOST is non-loopback and MCP_ENABLED",
-      });
-    }
-    if (env.CLAUDE_ACCOUNT_POOL_ENABLED) {
-      if (env.CLAUDE_ACCOUNTS_DIR !== undefined && !isAbsolute(env.CLAUDE_ACCOUNTS_DIR)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["CLAUDE_ACCOUNTS_DIR"],
-          message: "CLAUDE_ACCOUNTS_DIR must be an absolute path when account pool is enabled",
-        });
-      }
-      if (env.CLAUDE_SHARED_HOME_DIR !== undefined && !isAbsolute(env.CLAUDE_SHARED_HOME_DIR)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["CLAUDE_SHARED_HOME_DIR"],
-          message: "CLAUDE_SHARED_HOME_DIR must be an absolute path when account pool is enabled",
-        });
-      }
-    }
-    if (env.SOUL_RUNNER_PROCESS_ENABLED) {
-      for (const key of [
-        "SOUL_RUNNER_STATE_DIR",
-        "SOUL_RUNNER_ARTIFACT_DIR",
-        "SOUL_RUNNER_RELEASES_DIR",
-      ] as const) {
-        if (!env[key]) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: [key],
-            message: `${key} is required when SOUL_RUNNER_PROCESS_ENABLED=true`,
-          });
-        }
-      }
-      if (env.SOUL_RUNNER_STATE_DIR && process.platform !== "win32") {
-        try {
-          assertRunnerStateDirectoryCompatible(env.SOUL_RUNNER_STATE_DIR);
-        } catch (error) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ["SOUL_RUNNER_STATE_DIR"],
-            message: error instanceof Error ? error.message : String(error),
-          });
-        }
-      }
-    }
-    if (env.WORKTREE_MCP_ENABLED) {
-      if (!env.WORKTREE_PROJECTS_ROOT) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["WORKTREE_PROJECTS_ROOT"],
-          message: "WORKTREE_PROJECTS_ROOT is required when WORKTREE_MCP_ENABLED=true",
-        });
-      } else {
-        let existingDirectory = false;
-        try {
-          existingDirectory = statSync(env.WORKTREE_PROJECTS_ROOT).isDirectory();
-        } catch {
-          existingDirectory = false;
-        }
-        if (!isAbsolute(env.WORKTREE_PROJECTS_ROOT) || !existingDirectory) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ["WORKTREE_PROJECTS_ROOT"],
-            message: "WORKTREE_PROJECTS_ROOT must be an absolute existing directory",
-          });
-        }
-      }
-    }
-    // restricted 실행 스위치. Windows는 스위치를 무시하므로 경로를 요구하지 않는다.
-    if (env.SESSION_ISOLATION_MODE === "enforce" && process.platform !== "win32") {
-      if (!env.SESSION_ISOLATION_PASTA_PATH) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["SESSION_ISOLATION_PASTA_PATH"],
-          message:
-            "SESSION_ISOLATION_PASTA_PATH is required when SESSION_ISOLATION_MODE=enforce",
-        });
-      } else if (!isAbsolute(env.SESSION_ISOLATION_PASTA_PATH)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["SESSION_ISOLATION_PASTA_PATH"],
-          message: "SESSION_ISOLATION_PASTA_PATH must be an absolute path",
-        });
-      }
-    }
-    for (const [left, right] of [
-      ["SESSION_ISOLATION_TEST_DATABASE", "SESSION_ISOLATION_TEST_DATABASE_URL"],
-      ["HANIEL_DASHBOARD_URL", "HANIEL_DASHBOARD_TOKEN_FILE"],
-    ] as const) {
-      const hasLeft = env[left] !== undefined && env[left] !== "";
-      const hasRight = env[right] !== undefined && env[right] !== "";
-      if (hasLeft !== hasRight) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: [hasLeft ? right : left],
-          message: `${left} and ${right} must be set together`,
-        });
-      }
-    }
-    // orch는 URL에 토큰 출처가 정확히 하나 붙는다: 토큰 파일 또는 볼트 env 파일.
-    const orchSources = [
-      ["HANIEL_ORCH_TOKEN_FILE", env.HANIEL_ORCH_TOKEN_FILE],
-      ["HANIEL_ORCH_VAULT_ENV_FILE", env.HANIEL_ORCH_VAULT_ENV_FILE],
-    ] as const;
-    const orchSourceKeys = orchSources
-      .filter(([, value]) => value !== undefined && value !== "")
-      .map(([key]) => key);
-    const hasOrchUrl = env.HANIEL_ORCH_URL !== undefined && env.HANIEL_ORCH_URL !== "";
-    if (orchSourceKeys.length > 1) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["HANIEL_ORCH_VAULT_ENV_FILE"],
-        message:
-          "HANIEL_ORCH_TOKEN_FILE and HANIEL_ORCH_VAULT_ENV_FILE are mutually exclusive; set exactly one of them with HANIEL_ORCH_URL",
-      });
-    } else if (hasOrchUrl !== (orchSourceKeys.length === 1)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: [hasOrchUrl ? (orchSourceKeys[0] ?? "HANIEL_ORCH_TOKEN_FILE") : "HANIEL_ORCH_URL"],
-        message: hasOrchUrl
-          ? "HANIEL_ORCH_URL must be set together with exactly one of HANIEL_ORCH_TOKEN_FILE or HANIEL_ORCH_VAULT_ENV_FILE"
-          : "HANIEL_ORCH_URL must be set together with HANIEL_ORCH_TOKEN_FILE or HANIEL_ORCH_VAULT_ENV_FILE",
-      });
-    }
-    try {
-      parseIsolationLocalMcpList(env.SESSION_ISOLATION_LOCAL_MCP);
-    } catch (error) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["SESSION_ISOLATION_LOCAL_MCP"],
-        message: error instanceof Error ? error.message : String(error),
-      });
-    }
-    try {
-      parseIsolationTestDatabasePair(env.SESSION_ISOLATION_TEST_DATABASE);
-    } catch (error) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["SESSION_ISOLATION_TEST_DATABASE"],
-        message: error instanceof Error ? error.message : String(error),
-      });
-    }
-  })
-  .transform((env) => ({
+  });
+
+type WorkerEnvFields = z.infer<typeof WorkerEnvFieldsSchema>;
+type WorkerEnvOutput = Omit<WorkerEnvFields, "MCP_INTERNAL_PORT"> & {
+  MCP_INTERNAL_PORT: number;
+};
+
+function applyWorkerEnvDefaults(env: WorkerEnvFields): WorkerEnvOutput {
+  return {
     ...env,
     MCP_INTERNAL_PORT: env.MCP_INTERNAL_PORT ?? env.PORT + 1,
     CLAUDE_ACCOUNTS_DIR: env.CLAUDE_ACCOUNT_POOL_ENABLED
       ? env.CLAUDE_ACCOUNTS_DIR ?? join(homedir(), ".claude-accounts")
       : env.CLAUDE_ACCOUNTS_DIR,
-  }));
+  };
+}
+
+export const EnvSchema = WorkerEnvFieldsSchema
+  .superRefine((env, ctx) => {
+    for (const issue of collectWorkerEnvCrossIssues(env)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: issue.path,
+        message: issue.message,
+      });
+    }
+  })
+  .transform(applyWorkerEnvDefaults);
+
+export const DeferredEnvSchema = WorkerEnvFieldsSchema.transform(applyWorkerEnvDefaults);
 
 export type Env = z.infer<typeof EnvSchema>;
+
+export type EffectiveWorkerEnvTokens = {
+  hanielDashboardToken?: string | undefined;
+  hanielOrchToken?: string | undefined;
+};
+
+export function validateEffectiveWorkerEnv<
+  T extends Env & EffectiveWorkerEnvTokens,
+>(env: T): T {
+  const issues = collectWorkerEnvCrossIssues(env);
+  if (issues.length > 0) {
+    throw new z.ZodError(issues.map((issue) => ({
+      code: "custom" as const,
+      path: issue.path,
+      message: issue.message,
+    })));
+  }
+  return env;
+}
 
 /**
  * 환경 변수 파싱. 실패 시 ZodError를 throw하여 main에서 명시 종료.
  *
  * @param raw - 보통 `process.env`. 테스트에서는 임의 객체 주입.
  */
-export function parseEnv(raw: NodeJS.ProcessEnv | Record<string, unknown>): Env {
+export function parseEnv(
+  raw: NodeJS.ProcessEnv | Record<string, unknown>,
+  options: { deferNonBootstrapValidation?: boolean } = {},
+): Env {
+  if (options.deferNonBootstrapValidation) {
+    return DeferredEnvSchema.parse(raw) as Env;
+  }
   return EnvSchema.parse(raw);
 }

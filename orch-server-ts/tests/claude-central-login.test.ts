@@ -101,6 +101,22 @@ describe("central Claude login", () => {
     });
   });
 
+  it.each([
+    [undefined, "account_exists"],
+    ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "account_identity_mismatch"],
+  ] as const)("rejects an unintended login target %s without saving", async (target, code) => {
+    const repository = new InMemoryClaudeCentralAccountRepository([
+      centralAccountRecord({ id: target ?? CENTRAL_ACCOUNT_ID }),
+    ]);
+    const save = vi.spyOn(repository, "upsertLogin");
+    const { service } = createLogin(repository);
+    const started = await service.start(target ? { account_id: target } : {});
+    await expect(service.submitCode(started.login_id, "the-code")).rejects.toMatchObject({
+      code, statusCode: 409,
+    });
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it("treats the same profile uuid as a re-login: no extra row, auth_state back to ok", async () => {
     const repository = new InMemoryClaudeCentralAccountRepository([
       centralAccountRecord({

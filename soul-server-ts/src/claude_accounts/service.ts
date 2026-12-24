@@ -1,3 +1,4 @@
+import { allowsAccount } from "@soulstream/wire-schema/account-scope";
 import * as fs from "node:fs";
 import type { ClaudeCentralPoolAccount } from "@soulstream/wire-schema";
 import type { Logger } from "pino";
@@ -415,7 +416,7 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
     options: ClaudeAccountSelectionOptions = {},
   ): Promise<ClaudeAccountSelectionResponse | ClaudeAccountSelectionWithCredential> {
     let nowMs = this.now();
-    let pool = this.buildSelectionPool(input, nowMs);
+    let pool = this.buildSelectionPool(input, nowMs, options.accountScope);
 
     // 카드 #1734: 재시작 직후에는 로컬 사용량 관측이 비어 로컬이 idle로 보이고, 늘 ok인 중앙이
     // ok>idle 규칙으로 이겼다. 아직 한 번도 재지 않은 적격 로컬이 있으면 그 측정(시작 측정이나
@@ -437,7 +438,7 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
       });
       await waitAtMost(measured, UNMEASURED_LOCAL_USAGE_WAIT_MS);
       nowMs = this.now();
-      pool = this.buildSelectionPool(input, nowMs);
+      pool = this.buildSelectionPool(input, nowMs, options.accountScope);
     }
 
     const {
@@ -519,7 +520,7 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
       // Central tokens can be temporarily unusable while their accounts remain signed in.
       const enabled = [
         ...candidates.filter(candidate => candidate.source !== "central"),
-        ...this.centralAccounts,
+        ...centralById.values(),
       ].filter(account => account.enabled);
       const needsRelogin = enabled.length > 0 && enabled.every(account =>
         account.auth_state === "needs_relogin" || account.auth_state === "logging_in"
@@ -528,7 +529,8 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
         pool_exhausted: true,
         available_count: 0,
         earliest_available_at: limited ? computeEarliestAvailableAt(candidates, blocks, scopes, nowMs) : null,
-        reason: limited ? "rate_limited" : needsRelogin ? "needs_relogin" : "account_unavailable",
+        reason: !enabled.length && options.accountScope && options.accountScope.kind !== "all"
+          ? "no_permitted_account" : limited ? "rate_limited" : needsRelogin ? "needs_relogin" : "account_unavailable",
       };
     }
 
@@ -586,15 +588,17 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
   }
 
   /** select의 후보와 바인딩. 측정을 기다린 뒤 다시 만들 수 있게 한곳에 모은다. */
-  private buildSelectionPool(input: ClaudeAccountSelectionInput, nowMs: number) {
-    const accounts = this.store.readAccounts();
+  private buildSelectionPool(input: ClaudeAccountSelectionInput, nowMs: number,
+    scope: ClaudeAccountSelectionOptions["accountScope"]) {
+    const allowed = ({ id }: { id: string }) => !scope || allowsAccount(scope, id);
+    const accounts = this.store.readAccounts().filter(allowed);
     const bindings = this.store.readBindings();
     const blocks = this.store.readBlocks();
     const relogin = this.store.readRelogin();
 
     // 중앙 스냅샷에 같은 id가 있으면 그 로컬 계정은 가린다(파일은 지우지 않는다).
     const centralById = new Map(
-      this.centralAccounts.map((account) => [account.id, account]),
+      this.centralAccounts.filter(allowed).map((account) => [account.id, account]),
     );
     const unmeasuredLocalIds = new Set<string>();
     const candidates: SelectableAccountCandidate[] = accounts
@@ -621,7 +625,7 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
     // 중앙 후보: 켜져 있고, 인증 ok이며, 10분 넘게 살아 있는 토큰을 가진 계정만.
     // 이 노드에서 실패한 (계정, 토큰 지문)은 잠시 뺀다.
     const centralTokens = new Map<string, string>();
-    for (const centralAccount of this.centralAccounts) {
+    for (const centralAccount of centralById.values()) {
       if (!isCentralAccountFresh(centralAccount, nowMs)) continue;
       if (this.isCentralExcluded(centralAccount, nowMs)) continue;
       if (this.isCredentialExcluded(centralAccount, input.exclude_credentials)) continue;
@@ -640,10 +644,11 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
     }
 
     const existingBinding = bindings[input.session_id];
-    const boundAccountId =
+    const assignedId =
       this.sessionActivity.assignment(input.session_id) ??
       existingBinding?.account_id ??
       null;
+    const boundAccountId = assignedId && allowed({ id: assignedId }) ? assignedId : null;
     const boundTurnId = existingBinding?.turn_id ?? null;
 
     return {

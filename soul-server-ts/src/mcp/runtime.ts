@@ -17,6 +17,7 @@ import type { McpConfigService } from "../mcp_config_service.js";
 import type { ModelCatalog } from "../model_catalog.js";
 import type { ChildCompletionConsumptionRecorder } from "../task/child_completion_consumption.js";
 import type { TaskExecutor } from "../task/task_executor.js";
+import type { EffectiveWorkerEnv } from "../runtime/worker_runtime_config_merge.js";
 import type {
   StartExecutionCallback,
   TaskManager,
@@ -44,6 +45,7 @@ export interface McpRuntime {
   attachmentMaterializer?: ReturnType<typeof createAttachmentMaterializer>;
   nodeId: string;
   agentsConfigPath: string;
+  effectiveEnv?: EffectiveWorkerEnv;
   db: SessionDB;
   taskManager: TaskManager;
   taskExecutor: TaskExecutor;
@@ -86,9 +88,11 @@ export interface McpRuntime {
 
 export interface NodeServicesObservationEndpointConfig {
   baseUrl: string;
-  /** 파일 출처: bearer가 든 토큰 파일. vaultEnvFile과 정확히 하나만 둔다. */
+  /** 중앙 설정에서 직접 받은 bearer 토큰. 있으면 파일·볼트를 읽지 않는다. */
+  token?: string;
+  /** 파일 출처: bearer가 든 토큰 파일. vaultEnvFile·token과 정확히 하나만 둔다. */
   tokenFile?: string;
-  /** 볼트 출처: VAULT_TOKEN·VAULT_ADDR이 든 dotenv 파일. tokenFile과 정확히 하나만 둔다. */
+  /** 볼트 출처: VAULT_TOKEN·VAULT_ADDR이 든 dotenv 파일. tokenFile·token과 정확히 하나만 둔다. */
   vaultEnvFile?: string;
   vaultSecretPath?: string;
   vaultSecretKey?: string;

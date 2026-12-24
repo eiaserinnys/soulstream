@@ -306,6 +306,7 @@ async function loadCatalog<Entry>(
     throw new Error(`${options.label === "skill" ? "Skill" : "Domain"} catalog response was truncated`);
   }
   if ("failure" in fetched) {
+    if (!cached) logger.warn({ nodeId, reason: fetched.failure }, `[skills] ${options.label} catalog fetch failed`);
     if (!cached) throw new CatalogFetchError(options.label, fetched.failure);
     logger.warn({ nodeId, reason: fetched.failure }, `[skills] ${options.label} catalog refresh failed; serving expired cache`);
     cached.expiresAt = now + CACHE_TTL_MS;

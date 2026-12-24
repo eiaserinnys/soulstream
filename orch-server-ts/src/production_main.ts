@@ -95,7 +95,9 @@ export function reportStartupFailure(
 }
 
 export async function runProductionMain(): Promise<void> {
-  const config = loadOrchServerEnvironment();
+  const config = loadOrchServerEnvironment(process.env, {
+    deferNonBootstrapValidation: true,
+  });
   await checkDatabaseReady(config.database_url);
   let shutdownStage = "shutdown_notice";
   const server = await createProductionOrchestrator({

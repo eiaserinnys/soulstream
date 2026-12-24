@@ -116,6 +116,7 @@
     "loadFailed": "Couldn’t load the model list ({{status}})"
   },
   "modelReason": {
+    "noAccountPermission": "No permission to use an account",
     "envUnresolved": "Key not set",
     "unavailable": "Unavailable",
     "limitRejected": "Rejected by usage limit",

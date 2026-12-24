@@ -8,6 +8,8 @@ import {
   registerProductionAuthGuard,
   type CreateAppOptions,
 } from "../src/index.js";
+import { registerRuntimeConfigRoutes } from "../src/admin/runtime_config_routes.js";
+import { registerWorkerRuntimeConfigRoutes } from "../src/runtime/worker_runtime_config_routes.js";
 import type {
   NodeCredentialResolver,
   NodePrincipal,
@@ -235,7 +237,7 @@ describe("node credential route allowlist", () => {
 
 function createRouteInventoryApp() {
   const inert = {} as Record<string, unknown>;
-  return createApp({
+  const app = createApp({
     config,
     oauthRoutes: { issuer: "https://dashboard.example.test", sql: { begin: async () => {} } as never },
     agentProfileRoutes: inert,
@@ -344,4 +346,11 @@ function createRouteInventoryApp() {
     sessionStatisticsRoutes: inert,
     uiEventRoutes: inert,
   } as unknown as CreateAppOptions);
+  registerRuntimeConfigRoutes(app, {
+    currentEmail: async () => null,
+    isAdminEmail: async () => false,
+    sql: async () => ({}) as never,
+  });
+  registerWorkerRuntimeConfigRoutes(app, { sql: async () => ({}) as never });
+  return app;
 }

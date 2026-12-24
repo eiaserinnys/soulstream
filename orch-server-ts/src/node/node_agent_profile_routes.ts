@@ -1,3 +1,4 @@
+import type { ResolveViewer, Viewer } from "../usage/account_visibility.js";
 import { MODEL_PRESET_WEEKLY_HEADROOM_FLOOR_PERCENT } from "@soulstream/model-catalog";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type {
@@ -62,6 +63,7 @@ export type NodeAgentProfileProvider = {
 };
 
 export type NodeAgentProfileRouteOptions = {
+  viewer?: ResolveViewer;
   provider: NodeAgentProfileProvider;
   resolveProfileUse?: (request: FastifyRequest) => Promise<((id: string) => boolean) | undefined>;
   /** 에이전트 목록의 portraitUrl을 중앙 초상 저장소의 버전 주소로 만든다. */
@@ -124,7 +126,9 @@ export function registerNodeAgentProfileRoutes(
       if ((request.query as { refresh?: unknown }).refresh === "1") {
         await refreshLimitedUsageSample(options, nodeId, request.log);
       }
-      const result = await executeNodeAgentProfileRoute(options, "model-presets", nodeId);
+      const viewer = options.viewer ? await options.viewer(request) : "admin";
+      if (!viewer) return reply.code(401).send();
+      const result = await executeNodeAgentProfileRoute(options, "model-presets", nodeId, undefined, viewer);
       return reply.code(result.status).send(result.body);
     },
     );
@@ -174,6 +178,7 @@ export async function executeNodeAgentProfileRoute(
   operation: "agents" | "model-presets",
   nodeId: string,
   canUseProfile?: (id: string) => boolean,
+  viewer?: Viewer,
 ): Promise<{ status: number; body: unknown }> {
   if (operation === "agents") {
     const profiles = await options.provider.listAgentProfiles(nodeId);
@@ -181,7 +186,9 @@ export async function executeNodeAgentProfileRoute(
     await options.portraits?.ready();
     return { status: 200, body: { agents: Object.entries(profiles).filter(([id]) => canUseProfile?.(id) ?? true).map(([id, profile]) => projectAgentProfile(options.portraits, id, profile)) } };
   }
-  const presets = options.modelPresetProvider?.listForNode(nodeId);
+  const presets = viewer
+    ? options.modelPresetProvider?.listForNode(nodeId, viewer)
+    : options.modelPresetProvider?.listForNode(nodeId);
   return !presets ? { status: 404, body: { detail: `Node ${nodeId} not connected` } }
     : { status: 200, body: { model_presets: presets } };
 }

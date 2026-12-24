@@ -1,3 +1,4 @@
+import { chooseSessionModelFallbackTarget } from "../../src/task/session_model_fallback.js";
 import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 import { explicitTools } from "../../src/security/host_access.js";
@@ -498,6 +499,93 @@ describe("TaskExecutor turn isolation gate", () => {
     expect(freshTurns).toHaveLength(reused ? 0 : 1);
     expect(factory).toHaveBeenCalledTimes(reused ? 0 : 1);
   });
+  it.each(["codex", "antigravity"] as const)("blocks a retained %s runner when this node is removed", async backend => {
+    const turns: EngineExecuteParams[] = [];
+    const engine = { ...makeEngine(turns), backendId: backend };
+    const task = makeTask({ modelPresetBackend: backend, runner: makeRecoveredRunner(engine, false),
+      runnerRetainedForDetachedWork: true });
+    const all = { kind: "all" } as const;
+    const executor = makeTaskExecutor({ ...makeMocks(), nodeId: "local", engineFactory: () => engine,
+      turnAccess: async () => ({ nonAdminOwner: false, profileAllowListed: true,
+        accountScopeByBackend: { claude: all, codex: all, antigravity: all,
+          [backend]: { kind: "all_except", deniedAccountIds: ["NODE:LOCAL"] } } }),
+    });
+    await runExecution(executor, task, { ...claudeAgent, backend });
+    expect(task.error).toContain("permission");
+    expect(turns).toHaveLength(0);
+  });
+
+  it.each([
+    [undefined, true],
+    [{ claude: { kind: "all" } }, false],
+    [{ claude: { kind: "accounts", accountIds: ["a"] }, codex: { kind: "all" }, antigravity: { kind: "all" } }, false],
+    [{ claude: { kind: "all_except", deniedAccountIds: ["a"] }, codex: { kind: "all" }, antigravity: { kind: "all" } }, true],
+  ] as const)("checks access before compact and custom endpoint execution (%j)", async (scope, runs) => {
+    const order: string[] = [];
+    const engine = Object.assign(makeEngine([], () => order.push("execute")), {
+      compact: async () => { order.push("compact"); },
+    });
+    const executor = makeTaskExecutor({ ...makeMocks(), engineFactory: () => engine,
+      turnAccess: async () => {
+        order.push("access");
+        return { nonAdminOwner: false, profileAllowListed: true, accountScopeByBackend: scope as Task["accountScopeByBackend"] };
+      },
+    });
+    const task = makeTask({ codexThreadId: "history", claudeContextUsage: { usedTokens: 199000, maxTokens: 200000 } });
+    await runExecution(executor, task, { ...claudeAgent, env: { ANTHROPIC_BASE_URL: "https://example.test", ANTHROPIC_AUTH_TOKEN: "fake" } });
+    expect(order, task.error ?? "").toEqual(runs ? ["access", "compact", "execute"] : ["access"]);
+    if (!runs) expect(task.error).toBeTruthy();
+  });
+
+  it.each(["offline", "denied"])("keeps a completed turn when optional compaction access is %s", async failure => {
+    const compact = vi.fn(async () => undefined);
+    const engine = makeClaudeEngine(async function* () {
+      yield { type: "context_usage", used_tokens: 199000, max_tokens: 200000, percent: 99.5, timestamp: 1 } as SSEEventPayload;
+      yield { type: "assistant_message", content: "done", timestamp: 2 } as SSEEventPayload;
+      yield { type: "complete", result: "done", timestamp: 3 } as SSEEventPayload;
+    }, { compact });
+    const decision = { nonAdminOwner: false, profileAllowListed: true };
+    const turnAccess = vi.fn().mockResolvedValueOnce(decision);
+    if (failure === "offline") turnAccess.mockRejectedValue(new Error("offline"));
+    else turnAccess.mockResolvedValue({ ...decision, accountScopeByBackend: {
+      claude: { kind: "accounts", accountIds: ["a"] }, codex: { kind: "all" }, antigravity: { kind: "all" },
+    } });
+    const executor = makeTaskExecutor({ ...makeMocks(), engineFactory: () => engine, turnAccess });
+    const task = makeTask({ codexThreadId: "history" });
+    await runExecution(executor, task, failure === "offline" ? claudeAgent : {
+      ...claudeAgent, env: { ANTHROPIC_BASE_URL: "https://example.test", ANTHROPIC_AUTH_TOKEN: "fake" },
+    });
+    expect(turnAccess).toHaveBeenCalledTimes(2);
+    expect(compact).not.toHaveBeenCalled();
+    expect(task.status).toBe("completed");
+    expect(task.terminationReason).toBe("completed_ok");
+  });
+
+  it("aborts an empty permission set without a resume or fallback", async () => {
+    const message = "None of the Claude accounts you can use are connected and turned on on this computer.";
+    const engine = makeClaudeEngine(async function* () {
+      yield { type: "error", error_code: "claude_account_unavailable", account_reason: "no_permitted_account",
+        message, fatal: true, timestamp: 1 } as SSEEventPayload;
+      throw new Error(message);
+    });
+    const queuedTerminalResume = vi.fn();
+    const requestSessionModelFallbackRollover = vi.fn();
+    const scheduleResumeAfterLimit = vi.fn();
+    const executor = makeTaskExecutor({ ...makeMocks(), engineFactory: () => engine, queuedTerminalResume,
+      sessionModelFallbackRuntime: {
+        chooseTarget: (task: Task) => chooseSessionModelFallbackTarget(task, {} as never),
+        persistentSessions: { requestSessionModelFallbackRollover }, scheduleService: { scheduleResumeAfterLimit },
+      } as never });
+    const task = makeTask();
+    await runExecution(executor, task, claudeAgent);
+    expect(task.terminationReason).toBe("error_aborted");
+    expect(task.terminationDetail).toContain(message);
+    expect(task.rateLimitStopInfo).toBeUndefined();
+    expect(requestSessionModelFallbackRollover).not.toHaveBeenCalled();
+    expect(scheduleResumeAfterLimit).not.toHaveBeenCalled();
+    expect(queuedTerminalResume).not.toHaveBeenCalled();
+  });
+
   it("does not resolve isolation when no gate is wired (mode off)", async () => {
     const turns: EngineExecuteParams[] = [];
     const executor = makeExecutor(makeEngine(turns));

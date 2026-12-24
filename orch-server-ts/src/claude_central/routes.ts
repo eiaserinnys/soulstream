@@ -1,3 +1,5 @@
+import { accountResponse, type ResolveViewer } from "../usage/account_visibility.js";
+import { setupCaller } from "../admin/backend_setup_checks.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 
 import { isRecord } from "@soulstream/wire-schema/json-record";
@@ -23,12 +25,13 @@ export type ClaudeCentralRouteService = {
     readonly nodes?: Readonly<Record<string, boolean | null>>;
   }): Promise<ClaudeCentralSettingsView>;
   startLogin(input: { account_id?: string }): Promise<ClaudeCentralLoginSnapshot>;
-  submitLoginCode(loginId: string, code: string): Promise<ClaudeCentralLoginSnapshot>;
+  submitLoginCode(loginId: string, code: string, authorize?: (id: string) => Promise<boolean>): Promise<ClaudeCentralLoginSnapshot>;
   getLogin(loginId: string): ClaudeCentralLoginSnapshot;
   cancelLogin(loginId: string): ClaudeCentralLoginSnapshot;
 };
 
 export type ClaudeCentralRouteOptions = {
+  viewer?: ResolveViewer;
   readonly service: ClaudeCentralRouteService;
 };
 
@@ -43,7 +46,7 @@ export function registerClaudeCentralRoutes(
     "/api/claude-auth/central/accounts",
     async (_request, reply) => {
       try {
-        return reply.send(await options.service.getAccountList());
+        return reply.send(await accountResponse(reply, options.viewer, await options.service.getAccountList()));
       } catch (error) {
         return sendServiceError(reply, error);
       }
@@ -57,7 +60,7 @@ export function registerClaudeCentralRoutes(
       const patch = parseAccountPatch(request.body);
       if (patch === null) return invalidRequestReply(reply, "올바르지 않은 Claude 계정 수정 요청입니다.");
       try {
-        return reply.send(await options.service.patchAccount(request.params.id, patch));
+        return reply.send(await accountResponse(reply, options.viewer, await options.service.patchAccount(request.params.id, patch)));
       } catch (error) {
         return sendServiceError(reply, error);
       }
@@ -110,7 +113,10 @@ export function registerClaudeCentralRoutes(
       const code = parseLoginCode(request.body);
       if (code === null) return invalidRequestReply(reply, "올바르지 않은 Claude 인증 코드입니다.");
       try {
-        return reply.send(await options.service.submitLoginCode(request.params.login_id, code));
+        const authorize = setupCaller(request)?.authorizeIdentity;
+        return reply.send(authorize
+          ? await options.service.submitLoginCode(request.params.login_id, code, authorize)
+          : await options.service.submitLoginCode(request.params.login_id, code));
       } catch (error) {
         return sendServiceError(reply, error);
       }
@@ -155,7 +161,8 @@ export function registerClaudeCentralRoutes(
 
 function sendServiceError(reply: FastifyReply, error: unknown): FastifyReply {
   if (error instanceof ClaudeCentralLoginError || error instanceof ClaudeCentralNotFoundError) {
-    return reply.code(error.statusCode).send({ code: error.code, message: error.message });
+    return reply.code(error.statusCode).send({ code: error.code, message: error.message,
+      ...(error instanceof ClaudeCentralLoginError && error.existing_account_id ? {existing_account_id:error.existing_account_id} : {}) });
   }
   return reply.code(500).send({
     code: "claude_central_error",

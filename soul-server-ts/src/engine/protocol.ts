@@ -212,6 +212,8 @@ export interface EngineExecuteParams {
   scheduleToolUseEnabled?: boolean;
   /** Resolved official Claude provider/model target for account pool selection. */
   claudeAccountPoolTarget?: boolean;
+  /** Reuse check only. Selection always uses the host task's permissions. */
+  claudeAccountScope?: import("@soulstream/wire-schema/account-scope").AccountScope;
   claudeUsageModelId?: string;
 }
 

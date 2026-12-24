@@ -25,7 +25,7 @@ function fillTestDatabaseUrl(env: Record<string, string>): void {
 
 export function withScratchWorkspaceEnv(
   env: Record<string, string> | undefined,
-  params: { workspaceDir: string; agentId?: string },
+  params: { workspaceDir: string; agentId?: string; agentCommonFilesDir?: string },
 ): Record<string, string> {
   const out: Record<string, string> = { ...(env ?? {}) };
   fillTestDatabaseUrl(out);
@@ -33,7 +33,7 @@ export function withScratchWorkspaceEnv(
   if (params.agentId !== undefined && params.agentId.trim().length > 0) {
     out[SOULSTREAM_AGENT_ID_ENV] = params.agentId;
   }
-  const commonFilesDir = process.env[AGENT_COMMON_FILES_DIR_ENV];
+  const commonFilesDir = params.agentCommonFilesDir;
   delete out[AGENT_COMMON_FILES_DIR_ENV];
   if (commonFilesDir !== undefined && commonFilesDir.trim().length > 0) {
     out[AGENT_COMMON_FILES_DIR_ENV] = commonFilesDir;

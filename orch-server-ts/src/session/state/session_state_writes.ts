@@ -304,6 +304,7 @@ export const SESSION_STATUS_LITERAL_ALLOWLIST: SessionStatusLiteralFile[] = [
   { file: "src/cards/control_plane/card_repository.ts", comparisons: 5, lists: 0, sql: 0, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
   { file: "src/cards/state/card_decision_facts.ts", comparisons: 0, lists: 2, sql: 0, note: "카드 결정 기계의 카드 상태 글자." },
   { file: "src/cards/state/card_decision_guards.ts", comparisons: 0, lists: 1, sql: 0, note: "카드 결정 기계의 카드 상태 글자." },
+  { file: "src/claude_central/login_service.ts", comparisons: 0, lists: 2, sql: 0, note: "Claude 로그인 스냅샷의 error 속성 타입 참조." },
   { file: "src/cards/state/card_machine_promises.ts", comparisons: 1, lists: 1, sql: 0, note: "카드 결정 기계의 카드 상태 글자." },
   { file: "src/cards/state/card_machine_world.ts", comparisons: 0, lists: 1, sql: 0, note: "카드 결정 기계의 카드 상태 글자." },
   { file: "src/cards/state/card_remaining_evidence.ts", comparisons: 0, lists: 1, sql: 0, note: "카드 결정 기계의 카드 상태 글자." },
