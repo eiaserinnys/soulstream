@@ -1,3 +1,7 @@
+import { createBackendPermissionResolver, type BackendTarget } from "../src/session/backend_permission.js";
+import { intersectAccountScopes } from "@soulstream/wire-schema/account-scope";
+import type { NodeConnectionSnapshot } from "../src/node/registry.js";
+
 import Fastify from "fastify";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { registerAccessExplainRoutes } from "../src/admin/access_explain_routes.js";
@@ -187,4 +191,165 @@ it("evaluates access to a profile item through the profile-use policy", async ()
   expect(granted.json()).toEqual({profileItemId: "profile-item", allowed: true});
   const unknown = await app.inject({url: explain, query: {sessionId: "unknown", profileItemId: "profile-item"}});
   expect(unknown.statusCode).toBe(404);
+});
+
+const resolve = createBackendPermissionResolver(async () => db.sql as unknown as LivePostgresSql, async () => "private-identity");
+const personal = "a0000000-0000-4000-8000-000000000001";
+const team = "b0000000-0000-4000-8000-000000000002";
+const use = {backendId: "claude", action: "use"} as const;
+const custom = {...use, customEndpoint: "1"} as const;
+const backendApp = Fastify();
+beforeAll(() => {
+  registerAccessExplainRoutes(backendApp, {
+    roleSql: async () => db.sql as unknown as LivePostgresSql,
+    currentEmail: req => req.headers["x-member"] ? "access-person@example.test" : "access-admin@example.test",
+    isAdminEmail: email => email === "access-admin@example.test",
+    backendPermissions: resolve,
+    connectedNodes: () => ["Studio", "Office", "Other"].map(nodeId => ({
+      nodeId, capabilities: {non_admin_sandbox_v1: nodeId !== "Office"},
+      supportedBackends: nodeId === "Other" ? ["codex"] : ["claude", "codex"],
+    } as unknown as NodeConnectionSnapshot)),
+  });
+});
+afterAll(async () => { await backendApp.close(); });
+
+async function fixture(name: string) {
+  const {sql} = db;
+  const [u] = await sql`INSERT INTO users(email) VALUES (${name+"@example.test"}) RETURNING id`;
+  const [r,g] = await sql`INSERT INTO roles(name) VALUES (${name}),(${name+" group"}) RETURNING id`;
+  const [group] = await sql`INSERT INTO groups(name) VALUES (${"Contractors "+name}) RETURNING id`;
+  const userId = u!.id as string;
+  await sql`INSERT INTO group_members(group_id,user_id) VALUES(${group!.id},${userId})`;
+  await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES
+    (${r!.id},'user',${userId}),(${g!.id},'group',${group!.id})`;
+  async function rule(effect: string, key: string | null = null, level = "use", viaGroup = false, root = false) {
+    await sql`INSERT INTO role_entries(role_id,resource_kind,backend_id,account_key,account_label,level,effect)
+      VALUES(${viaGroup ? g!.id : r!.id},${root ? "backend_root" : key ? "backend_account" : "backend"},
+        ${root ? null : "claude"},${key},${key ? key === personal ? "Personal" : "Team" : null},${level},${effect})`;
+  }
+  async function check(target: BackendTarget, expected: boolean, deciding: string | null) {
+    const result = await answer({userId, ...target});
+    const policy = await resolve({kind:"user",id:userId});
+    const actual = target.customEndpoint ? policy.canUseCustomEndpoint()
+      : target.action === "manage" ? target.accountKey ? policy.canSetUp("claude", target.accountKey) : policy.canManageAny("claude")
+      : target.accountKey ? policy.explain(target.backendId, "use", target.accountKey).allowed
+      : policy.useScope(target.backendId);
+    if (typeof actual === "boolean") expect(result.allowed).toBe(actual);
+    else expect(result.scope).toEqual(actual);
+    expect(result.allowed).toBe(expected);
+    expect(result.deciding?.role_name ?? null).toBe(deciding);
+    return result;
+  }
+  return {userId, rule, check, role:r!.id};
+}
+async function answer(query: Record<string,string>) {
+  const response = await backendApp.inject({url:explain,query});
+  expect(response.statusCode, response.body).toBe(200);
+  expect(response.body).not.toMatch(/private-identity|identity_hash/);
+  return response.json();
+}
+it.each([["team", team, true], ["personal", personal, false]] as const)("Engineering exception for %s", async (name,key,allowed) => {
+  const f = await fixture(name);
+  await f.rule("allow");
+  await f.rule("deny",personal);
+  const result = await f.check({...use, accountKey:key},allowed,name);
+  expect(result.deciding).toMatchObject({effect:allowed?"allow":"deny", account_key:allowed?null:personal});
+  expect((await f.check(use,true,name)).scope).toEqual({kind:"all_except",deniedAccountIds:[personal]});
+});
+it("shows the group Deny overriding direct all-backends Use", async () => {
+  const f = await fixture("direct");
+  await f.rule("allow",null,"use",false,true);
+  await f.rule("deny",personal,"use",true);
+  const result = await f.check({...use,accountKey:personal},false,"direct group");
+  expect(result.deciding.group_name).toBe("Contractors direct");
+  expect(result.roles).toMatchObject([{role_name:"direct",overridden:true},{role_name:"direct group",decided:true}]);
+  await f.check(custom,true,"direct");
+});
+it("honors Claude Deny above a single Allow, including custom endpoints", async () => {
+  const f = await fixture("ancestor");
+  await f.rule("deny");
+  await f.rule("allow",team,"use",true);
+  expect((await f.check({...use,accountKey:team},false,"ancestor")).roles[1].overridden).toBe(true);
+  await f.check(custom,false,"ancestor");
+});
+it("names the denied Set up exception", async () => {
+  const f = await fixture("setup");
+  await f.rule("allow",null,"manage");
+  await f.rule("deny",personal,"manage");
+  const setup = {...use,action:"manage"} as const;
+  expect((await f.check({...setup,accountKey:personal},false,"setup")).deciding.account_key).toBe(personal);
+  expect((await f.check(setup,true,"setup")).scope.deniedAccountIds).toEqual([personal]);
+});
+it("allows Set up independently of Use", async () => {
+  const f = await fixture("independent");
+  await f.rule("allow",null,"manage");
+  await f.rule("deny",personal);
+  expect((await f.check({...use,accountKey:personal,action:"manage"},true,"independent")).sandbox).toBeUndefined();
+  await f.check({...use,accountKey:personal},false,"independent");
+});
+it("distinguishes single-account grants from no grants and disabled people", async () => {
+  const f = await fixture("single");
+  await f.check(custom,false,null);
+  await f.rule("allow",team);
+  expect((await f.check(custom,false,null)).singleAccountOnly).toBe(true);
+  expect((await f.check(use,true,"single")).scope.accountIds).toEqual([team]);
+  await db.sql`UPDATE users SET disabled=true WHERE id=${f.userId}`;
+  expect(await f.check({...use,accountKey:team},false,null)).toMatchObject({disabled:true,sandbox:{computers:[]}});
+});
+it("allows custom Claude despite an account exception", async () => {
+  const f = await fixture("custom");
+  await f.rule("allow");
+  await f.rule("deny",personal);
+  await f.check(custom,true,"custom");
+});
+it("skips a group Deny for Admin and lists supported computers", async () => {
+  const f = await fixture("superuser");
+  await f.rule("deny",null,"use",true);
+  await db.sql`UPDATE users SET is_admin=true WHERE id=${f.userId}`;
+  expect(await f.check({...use,accountKey:personal},true,null)).toMatchObject({admin:true,sandbox:{computers:["Studio","Office"]}});
+});
+it("uses the teammate steering limit and the profile intersection", async () => {
+  const {sql} = db;
+  const f = await fixture("steerer");
+  await f.rule("allow");
+  await f.rule("deny",personal);
+  const [p] = await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES('backend-agent','Backend agent',${admin}) RETURNING principal_id`;
+  const [role] = await sql`INSERT INTO roles(name) VALUES ('Profile backend') RETURNING id`;
+  await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'agent_profile',${p!.principal_id})`;
+  await sql`INSERT INTO role_entries(role_id,resource_kind,backend_id,level,effect) VALUES (${role!.id},'backend','claude','use','allow')`;
+  await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,status) VALUES('backend-session','backend-agent',${admin},'running')`;
+  await sql`INSERT INTO steering_launch_invokers VALUES('session','backend-session',ARRAY[${f.userId}::uuid],'{}')`;
+  const sessionId = "backend-session";
+  const actual = await resolveAgentEffectivePermission(sql,sessionId);
+  const result = await answer({sessionId,...use,accountKey:personal});
+  expect(result).toMatchObject({allowed:false,deciding:{role_name:"steerer"},scope:(await actual.resolveAccountScopes(resolve)).claude});
+  expect(result.terms).toContainEqual(expect.objectContaining({kind:"steering",limits:true,allowed:false}));
+  const owner = await resolve({kind:"user",id:admin});
+  const profile = await resolve({kind:"agent_profile",id:p!.principal_id});
+  const agent = await answer({agentProfileId:"backend-agent",...use});
+  expect(agent.scope).toEqual(intersectAccountScopes(owner.useScope("claude"),profile.useScope("claude")));
+  expect(agent.terms[1].name).toBe("Backend agent");
+  await sql`UPDATE role_entries SET resource_kind='backend_account',account_key=${personal} WHERE role_id=${role!.id}`;
+  expect(await answer({sessionId,...use})).toMatchObject({noCommon:true,allowed:false,scope:(await actual.resolveAccountScopes(resolve)).claude});
+  await sql`INSERT INTO role_entries(role_id,resource_kind,backend_id,account_key,level,effect)
+    VALUES (${role!.id},'backend_account','claude',${team},'use','allow')`;
+  expect(await answer({sessionId,...use})).toMatchObject({allowed:true,deciding:{account_key:team},
+    scope:(await actual.resolveAccountScopes(resolve)).claude});
+});
+it("checks sandbox separately, protects identities and validates targets", async () => {
+  const f = await fixture("sandbox");
+  await db.sql`INSERT INTO role_entries(role_id,resource_kind,backend_id,account_key,account_identity_hash,level,effect)
+    VALUES(${f.role},'backend_account','codex','node:office','private-identity','use','allow')`;
+  expect((await f.check(use,false,null)).sandbox).toEqual({computers:["Studio"],adminOnly:false});
+  expect((await f.check({backendId:"codex",action:"use",accountKey:"node:office"},true,"sandbox")).sandbox.adminOnly).toBe(true);
+  const subjects = await backendApp.inject({url:"/api/admin/access/subjects"});
+  expect(subjects.body).not.toMatch(/private-identity|identity_hash/);
+  expect(subjects.json().savedAccounts).toContainEqual(expect.objectContaining({key:"node:office"}));
+  const query = {userId:f.userId,...use};
+  const invalid: Record<string,string>[] = [{folderId:"f"},{customEndpoint:"1",accountKey:team},{customEndpoint:"1",action:"manage"},{customEndpoint:"1",backendId:"codex"}];
+  for (const extra of invalid) {
+    expect((await backendApp.inject({url:explain,query:{...query,...extra}})).statusCode).toBe(400);
+  }
+  expect((await backendApp.inject({url:explain,query,headers:{"x-member":"1"}})).statusCode).toBe(403);
+  expect((await app.inject({url:explain,query})).statusCode).toBe(503);
 });

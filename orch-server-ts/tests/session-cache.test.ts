@@ -273,4 +273,35 @@ describe("PerNodeSessionCache retention", () => {
     expect(JSON.stringify(session?.payload).length).toBeLessThan(400);
     expect(cache.getStats()).toEqual({ nodes: 1, sessions: 1 });
   });
+
+  it("keeps the owner node when another node relays a schedule update", () => {
+    const cache = new PerNodeSessionCache();
+    cache.upsertFromSessionUpdated({
+      nodeId: "owner-node",
+      connectionId: "owner-connection",
+      message: { agent_session_id: "session-a", status: "running" },
+      nowMs: 1_000,
+    });
+
+    cache.upsertFromEventRelay({
+      nodeId: "other-node",
+      connectionId: "other-connection",
+      message: {
+        type: "event",
+        agentSessionId: "session-a",
+        event: { id: 77, type: "claude_runtime_schedule_updated" },
+      },
+      nowMs: 2_000,
+    });
+
+    expect(cache.findSession("session-a")).toMatchObject({
+      nodeId: "owner-node",
+      connectionId: "owner-connection",
+      status: "running",
+      lastEventId: 77,
+      updatedAtMs: 2_000,
+      payload: { last_event_id: 77 },
+    });
+    expect(cache.getSessionsForNode("other-node")).toEqual([]);
+  });
 });

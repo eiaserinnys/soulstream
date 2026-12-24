@@ -5,6 +5,7 @@ import type { McpCentralRepository } from "./repository.js";
 import { extractHostedToolSecrets } from "./secret_refs.js";
 import {
   assertProfileId,
+  assertProfileServerNames,
   bindingTargetId,
   profileSnapshot,
   uniqueProfileId,
@@ -48,6 +49,7 @@ export function createProfileService(options: {
           throw invalidInput(`profile.mcp_servers contains an unknown server: ${serverId}`);
         }
       }
+      assertProfileServerNames(servers, parsed.mcp_servers ?? []);
       for (const tool of parsed.hosted_tools ?? []) {
         if (!AgentsSdkHostedToolSchema.safeParse(tool).success) {
           throw invalidInput("profile.hosted_tools contains an invalid tool");

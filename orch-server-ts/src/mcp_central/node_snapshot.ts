@@ -1,4 +1,5 @@
-import { ATOM_INSTRUCTION_SECRET_NAME } from "./atom_api_key.js";
+import { ATOM_INSTRUCTION_SECRET_NAME, hostMcpCredentialValues, sandboxMcpRefusal } from "@soulstream/wire-schema/agent-profile-mcp";
+import type { McpServerRecord } from "./types.js";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { McpCentralSnapshot } from "@soulstream/wire-schema";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
@@ -33,7 +34,40 @@ export function mapValues(value: unknown, replace: (value: string) => string, ke
   return value;
 }
 
-export async function buildNodeSnapshot(sql: LivePostgresSql, nodeId: string): Promise<{
+export function secretResolver(secrets: ReadonlyMap<string, string>) {
+  return (value: string) => value.replace(SECRET_REF_PATTERN, (match, kind: string, name: string) =>
+    kind === "secret" ? secrets.get(name) ?? match : match);
+}
+
+export async function sandboxCredentials(
+  sql: LivePostgresSql,
+  shared: McpServerRecord | undefined,
+  hostSecretNames: readonly string[] = [],
+) {
+  const definitions = shared ? [shared, ...Object.values(shared.node_overrides)] : [];
+  const keys = definitions.map(definition => {
+    const headers = definition.config.headers;
+    return isRecord(headers)
+      ? Object.entries(headers).find(([name]) => name.toLowerCase() === "x-api-key")?.[1]
+      : undefined;
+  });
+  const names = new Set([ATOM_INSTRUCTION_SECRET_NAME, "ATOM_API_KEY", "ATOM_INSTRUCTION_KEY", ...hostSecretNames]);
+  collectSecretReferences(definitions.map(definition => definition.config), names);
+  const rows = await sql<{ name: string; value: string }[]>`
+    SELECT name, value FROM mcp_secrets WHERE name = ANY(${[...names]})
+  `;
+  const resolve = secretResolver(new Map(rows.map(row => [row.name, row.value])));
+  return {
+    names,
+    values: [
+      ...hostMcpCredentialValues(process.env),
+      ...rows.map(row => row.value.trim()),
+      ...keys.flatMap(key => typeof key === "string" ? [resolve(key)] : []),
+    ],
+  };
+}
+
+export async function buildNodeSnapshot(sql: LivePostgresSql, nodeId: string, hostSecretNames: readonly string[] = []): Promise<{
   revision: number; runtime: McpCentralSnapshot; display: McpCentralSnapshot;
 }> {
   if (!sql.begin) throw new Error("PostgreSQL client does not support transactions");
@@ -43,12 +77,13 @@ export async function buildNodeSnapshot(sql: LivePostgresSql, nodeId: string): P
     const revision = await repository.getState(tx);
     const bindings = (await repository.listBindings(tx)).filter(binding => binding.node_id === nodeId);
     const profileIds = new Set(bindings.map(binding => binding.mcp_profile_id));
-    const servers = (await repository.listServers(tx)).filter(server => server.node_scope.includes(nodeId));
+    const allServers = await repository.listServers(tx);
+    const servers = allServers.filter(server => server.node_scope.includes(nodeId));
     const serverIds = new Set(servers.map(server => server.id));
     const display: McpCentralSnapshot = {
       registry: { servers: servers.map(server => {
         const definition = server.node_overrides[nodeId] ?? { type: server.type, config: server.config, ...(server.name === null ? {} : { name: server.name }) };
-        return { id: server.id, type: definition.type, ...(definition.name === undefined ? {} : { name: definition.name }), ...definition.config };
+        return { ...definition.config, id: server.id, type: definition.type, name: definition.name };
       }) },
       profiles: { profiles: (await repository.listProfiles(tx)).filter(profile => profileIds.has(profile.id)).map(profile => ({
         id: profile.id, ...(profile.name ? { name: profile.name } : {}),
@@ -67,12 +102,22 @@ export async function buildNodeSnapshot(sql: LivePostgresSql, nodeId: string): P
     `;
     const secrets = new Map(rows.map(row => [row.name, row.value]));
     for (const name of names) if (!secrets.has(name)) throw new MissingMcpSecretError(name);
-    const resolve = (value: string) => value.replace(SECRET_REF_PATTERN, (match, kind: string, name: string) =>
-      kind === "secret" ? secrets.get(name)! : match);
+    const resolve = secretResolver(secrets);
+    const runtimeServers = display.registry.servers.map(server => mapValues(server, resolve) as Record<string, unknown>);
+    if (runtimeServers.some(server => server.allow_in_sandbox === true)) {
+      const protectedCredentials = await sandboxCredentials(tx, allServers.find(server => server.id === "atom"), hostSecretNames);
+      for (const [index, server] of runtimeServers.entries()) {
+        if (server.allow_in_sandbox === true &&
+          sandboxMcpRefusal(String(server.id), String(server.type), [display.registry.servers[index], server],
+            protectedCredentials.names, protectedCredentials.values)) {
+          delete server.allow_in_sandbox;
+        }
+      }
+    }
     const instructionKey = secrets.get(ATOM_INSTRUCTION_SECRET_NAME)?.trim();
     const runtime: McpCentralSnapshot = {
       ...(instructionKey ? { atom_instruction_key: instructionKey } : {}),
-      registry: { servers: mapValues(display.registry.servers, resolve) as object[] },
+      registry: { servers: runtimeServers },
       profiles: { profiles: profiles.map(profile => ({ ...profile, hosted_tools: mapValues(profile.hosted_tools, resolve) })) },
       agent_bindings: display.agent_bindings,
     };

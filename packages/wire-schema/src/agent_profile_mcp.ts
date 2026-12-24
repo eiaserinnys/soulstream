@@ -124,3 +124,44 @@ export function applyMcpBindingWrite(
     ?? { agent_id: agentId, node_id: nodeId, mcp_profile_id: profileId, version: (mcpBindingOf(base, agentId, nodeId)?.version ?? 0) + 1 }) : [];
   return { ...base, current_revision: response.current_revision, bindings: [...kept, ...written] };
 }
+
+export const ATOM_INSTRUCTION_SECRET_NAME = "atom-instruction-key";
+
+/** Returns a safe reason, never the credential or the matched field value. */
+export function sandboxMcpRefusal(
+  id: string,
+  type: string,
+  values: unknown,
+  reservedNames: ReadonlySet<string>,
+  reservedValues: readonly string[],
+): string | undefined {
+  if (type === "stdio") return "stdio transport";
+  if (id === "atom") return "shared Atom entry";
+
+  function hasHostCredential(value: unknown): boolean {
+    if (typeof value === "string") {
+      let decoded = value;
+      try { decoded = decodeURIComponent(value); } catch { /* Literal value. */ }
+      return [value, decoded].some(text =>
+        reservedNames.has(text) || /\{\{env:|\$\{[A-Za-z_][A-Za-z0-9_]*(?:[:}])/i.test(text) ||
+        [...text.matchAll(/\{\{secret:([^}]+)\}\}/g)].some(match => reservedNames.has(match[1]!)) ||
+        reservedValues.some(secret => secret.length > 0 && text.includes(secret)),
+      );
+    }
+    if (!value || typeof value !== "object") return false;
+    if ("env" in value && typeof value.env === "string") return true;
+    return Object.values(value).some(hasHostCredential);
+  }
+
+  return hasHostCredential(values) ? "contains or references a host credential" : undefined;
+}
+
+export function hostMcpCredentialValues(env: Record<string, string | undefined>): string[] {
+  return Object.entries(env).flatMap(([name, value]) =>
+    // Manual upgrades can retain this obsolete on/off setting in .env.orch.
+    value && name.toUpperCase() !== "LEGACY_SERVICE_TOKEN_ACCESS" &&
+    /token|secret|password|credential|authorization|database_url|(?:^|_)key(?:_|$)|apikey/i.test(name)
+      ? [value]
+      : [],
+  );
+}

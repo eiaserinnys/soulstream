@@ -73,6 +73,7 @@ export function createSandbox(prefix = 'uninstall-') {
     FAKE_HOME: home,
     FAKE_USRLOCAL: paths.usrLocal,
     FAKE_REAL_RM: REAL_RM,
+    FAKE_RM_PATH: process.env.PATH,
     FAKE_REAL_STAT: REAL_STAT,
     UNINSTALL_SH: uninstallScript,
     INSTALL_SH: installScript,

@@ -324,7 +324,7 @@ export class TaskInterventionRoute {
       const isRunning = taskRoute === "running";
       const heldHumanRetry = admission.kind === "admitted"
         && admission.row.intent === "human_live_steer"
-        && hasPriorDispatchAttempt(admission.row)
+        && hasAcceptedHumanInput(admission.row)
         && !request.targetContentReceiptAbsent;
       let result: AddInterventionResult;
       const stopEnd = ensureOnly ? undefined : stopEndOf(task);
@@ -545,10 +545,8 @@ export class TaskInterventionRoute {
   }
 }
 
-function hasPriorDispatchAttempt(row: SessionDeliveryRow): boolean {
-  return row.attempt_count > 0
-    || Boolean(row.dispatching_at)
-    || Boolean(row.queued_at);
+function hasAcceptedHumanInput(row: SessionDeliveryRow): boolean {
+  return Boolean(row.queued_at) || Boolean(row.dispatching_at);
 }
 
 /**

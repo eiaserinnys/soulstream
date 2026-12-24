@@ -21,6 +21,11 @@ import type { AgentLaunchProjection, AccountScopes } from "./agent_effective_per
 
 type ExecutionTier = "full" | "restricted";
 
+export function supportsExecutionTier(capabilities: NodeConnectionSnapshot["capabilities"], tier: ExecutionTier, backend?: string) {
+  return tier !== "restricted" ||
+    (capabilities.non_admin_sandbox_v1 === true && (backend === undefined || backend === "claude"));
+}
+
 export type ExecutionAccounts = {
   scopes: AccountScopes;
   customEndpoint: (nodeId: string, presetId?: string) => boolean;
@@ -343,8 +348,7 @@ export class SessionCommandRouter {
     backend?: string,
     launch?: AgentLaunchProjection,
   ): void {
-    if (tier !== "restricted") return;
-    if (node.capabilities.non_admin_sandbox_v1 === true && (backend === undefined || backend === "claude")) return;
+    if (supportsExecutionTier(node.capabilities, tier, backend)) return;
     this.reportIsolationRefusal?.(agentSessionId, launch);
     throw new SessionCommandRouteError({
       code: "SESSION_ISOLATION_UNAVAILABLE",
@@ -501,23 +505,23 @@ export class SessionCommandRouter {
     agentSessionId: string,
   ): Promise<NodeConnectionSnapshot> {
     const owner = this.registry.findSessionOwner(agentSessionId);
-    if (owner?.fresh) {
-      const connectedNode = this.registry.findConnectedNodeForSession(agentSessionId);
-      if (connectedNode !== undefined) return connectedNode;
-    }
-
     const durableNodeId = this.findSessionOwnerNodeId === undefined
       ? owner?.nodeId ?? null
       : await this.findSessionOwnerNodeId(agentSessionId);
-    if (durableNodeId === null) {
+    const nodeId = durableNodeId ?? (owner?.fresh ? owner.nodeId : null);
+    if (nodeId === null) {
       throw new SessionRouteSessionOwnerMissingError(agentSessionId);
     }
-    await this.registry.waitForNode(durableNodeId);
-    const durableNode = this.registry.getConnectedNode(durableNodeId);
+    if (owner?.fresh && owner.nodeId === nodeId) {
+      const connectedNode = this.registry.findConnectedNodeForSession(agentSessionId);
+      if (connectedNode !== undefined) return connectedNode;
+    }
+    await this.registry.waitForNode(nodeId);
+    const durableNode = this.registry.getConnectedNode(nodeId);
     if (durableNode === undefined) {
       throw new SessionRouteNodeUnavailableError({
         agentSessionId,
-        nodeId: durableNodeId,
+        nodeId,
       });
     }
     return durableNode;
