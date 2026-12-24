@@ -82,9 +82,40 @@ try {
   await page.setViewportSize({ width: 1280, height: 900 });
   assert.equal(await channel.inputValue(), "haniel");
 
+  const atomUrl = "https://atom.example.test/app";
+  for (const atomAvailable of [true, false]) {
+    await page.route("**/api/status", route => route.fulfill({ json: {
+      atom_enabled: atomAvailable, atom_public_url: atomAvailable ? atomUrl : null,
+    } }));
+    await page.goto(new URL("/dialogues?sample=settings&auditVisual=1", base).href);
+    await audit.click();
+    await actor.waitFor();
+    const atomLink = page.getByRole("link", { name: "Atom", exact: true });
+    if (atomAvailable) {
+      await atomLink.waitFor();
+      assert.equal(await atomLink.getAttribute("href"), atomUrl);
+      assert.equal(await atomLink.getAttribute("target"), "_blank");
+      await atomLink.focus();
+      await page.keyboard.press("Tab");
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("name")), "user_id");
+    } else {
+      assert.equal(await atomLink.count(), 0);
+    }
+
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 1300 : 900 });
+      assert(await panel.evaluate(node => node.scrollWidth <= node.clientWidth));
+      const state = atomAvailable ? "available" : "off";
+      await page.screenshot({ path: resolve(output, ["atom", state, width].join("-") + ".png") });
+    }
+    await page.unroute("**/api/status");
+  }
+
   await writeFile(resolve(output, "operations.md"), [
     "# Audit Settings checks",
     "",
+    "- The Atom link targets a new tab. Tab moved from Atom to person ID.",
+    "- Both Atom states stayed within the panel at 1440px and 390px.",
     "- Tab moved from person ID to agent ID. The panel uses native selects and has no custom menu.",
     "- The panel stayed within 360px and kept the filter after resizing back to 1280px.",
     "- A delayed response showed loading. A failed response was replaced after retry.",
