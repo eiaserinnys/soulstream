@@ -510,7 +510,8 @@ function accountForPreset(
   preset: string,
 ): AccountObservation | undefined {
   if (input.non_pool_claude_presets?.includes(preset)) return undefined;
-  return input.preset_accounts?.[preset] ?? input.accounts[input.preset_providers[preset]!];
+  if (input.preset_accounts) return input.preset_accounts[preset];
+  return input.accounts[input.preset_providers[preset]!];
 }
 
 function rankedCandidates(input: DecisionInput): string[] {

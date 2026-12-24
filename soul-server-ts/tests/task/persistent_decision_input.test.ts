@@ -1062,3 +1062,36 @@ it("recovers tried models after restart, clears at turn end and ignores unscoped
     expect(fetchUsage).not.toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); }
 });
+
+it.each([
+  ["not_authenticated", false],
+  ["env_unresolved", false],
+  ["no_account_permission", false],
+  ["quota_exhausted", true],
+  ["limit_rejected", true],
+] as const)("classifies %s on arrival without offering the unavailable model", async (reason, limited) => {
+  const task = makeTask();
+  const deps = {
+    ...decisionDependencies(vi.fn().mockResolvedValue([])),
+    lookup: { nodeId: "local", orch: { baseUrl: "http://orch", headers: {} } },
+  };
+  const target = "codex-6.1-quebec";
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ model_presets: [
+    { id: task.modelPreset, available: false, reason },
+    { id: target, available: true, weekly_headroom: {
+      remaining_percent: 80, headroom: 40, observed_at: now.toISOString(),
+    } },
+  ] })));
+  try {
+    const input = await buildPersistentDecisionInput({ task, trigger: "arrival", now }, deps);
+    expect(input.available_presets).toEqual([target]);
+    const decision = decidePersistentGeneration(input);
+    if (limited) {
+      expect(decision).toMatchObject({ rule: "arrival.current_exhausted", target_preset: target });
+    } else {
+      expect(decision.action).toBe("continue");
+    }
+    expect(decidePersistentGeneration({ ...input, trigger: "limit_hit", current_preset: target }).action)
+      .toBe("wait_until");
+  } finally { vi.unstubAllGlobals(); }
+});

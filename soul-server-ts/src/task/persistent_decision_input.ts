@@ -381,20 +381,21 @@ async function scopedUsage(lookup: ModelPresetLookup, sessionId: string, trigger
     const row = asRecord(raw);
     if (!row || typeof row.id !== "string" || !Object.hasOwn(providers, row.id)) continue;
     const provider = providers[row.id]!;
-    const usable = row.available === true && row.reason !== "quota_exhausted" && row.reason !== "limit_rejected";
-    if (usable) available.push(row.id);
-    if ((row.reason === "quota_exhausted" || row.reason === "limit_rejected") && typeof row.resets_at === "string") {
+    const limited = row.reason === "quota_exhausted" || row.reason === "limit_rejected";
+    if (!limited && row.available !== true) continue;
+    if (!limited) available.push(row.id);
+    if (limited && typeof row.resets_at === "string") {
       resets.push(row.resets_at);
     }
-    if (custom.has(row.id) || row.reason === "no_account_permission") continue;
+    if (custom.has(row.id)) continue;
     const weekly = asRecord(row.weekly_headroom);
     const observation = {
       weekly_headroom: typeof weekly?.headroom === "number" ? weekly.headroom : null,
-      weekly_remaining_percent: !usable ? 0 : typeof weekly?.remaining_percent === "number" ? weekly.remaining_percent : null,
-      short_remaining_percent: !usable ? 0 : typeof row.short_remaining_percent === "number" ? row.short_remaining_percent : null,
+      weekly_remaining_percent: limited ? 0 : typeof weekly?.remaining_percent === "number" ? weekly.remaining_percent : null,
+      short_remaining_percent: limited ? 0 : typeof row.short_remaining_percent === "number" ? row.short_remaining_percent : null,
       short_reset_at: typeof row.resets_at === "string" ? row.resets_at
         : typeof row.short_reset_at === "string" ? row.short_reset_at : null,
-      observed_at: !usable ? now.toISOString() : typeof weekly?.observed_at === "string" ? weekly.observed_at : null,
+      observed_at: limited ? now.toISOString() : typeof weekly?.observed_at === "string" ? weekly.observed_at : null,
     };
     byPreset[row.id] = observation;
     accounts[provider] ??= observation;
