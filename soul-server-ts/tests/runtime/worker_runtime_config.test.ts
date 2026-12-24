@@ -169,7 +169,7 @@ describe("WorkerRuntimeConfigSource", () => {
       fetchImpl,
       seedPayload: () => extractWorkerSeedPayloadFromEnv(
         parseEnv(bootstrapRaw, { deferNonBootstrapValidation: true }),
-        bootstrapRaw,
+        { ...bootstrapRaw, SOULSTREAM_BACKENDS: "" },
         { presentOnly: true },
       ),
     };
@@ -182,6 +182,7 @@ describe("WorkerRuntimeConfigSource", () => {
     expect(postBody.workerDefaults ?? {}).not.toHaveProperty("mcpEnabled");
     expect(postBody.workerDefaults ?? {}).not.toHaveProperty("logLevel");
     expect(postBody.atom ?? {}).not.toHaveProperty("enabled");
+    expect(postBody.nodeConfig ?? {}).not.toHaveProperty("soulstreamBackends");
     expect(source.get()).toEqual(centralConfig());
     expect((await stat(cachePath)).mode & 0o777).toBe(0o600);
     expect(JSON.parse(await readFile(cachePath, "utf8"))).toMatchObject({

@@ -58,7 +58,7 @@ export function extractWorkerSeedPayloadFromEnv(
   options: ExtractWorkerSeedPayloadOptions = {},
 ): WorkerSeedPayload {
   const presentOnly = options.presentOnly === true;
-  const present = (key: string): boolean => rawEnv[key] !== undefined;
+  const present = (key: string): boolean => nonEmpty(rawEnv[key]) !== undefined;
   const atomRuleRootIds = env.ATOM_RULE_ROOT_IDS;
   const atomServerUrl = nonEmpty(env.ATOM_SERVER_URL);
   const orchToken = nonEmpty(env.hanielOrchToken) ?? readTokenFile(env.HANIEL_ORCH_TOKEN_FILE);
