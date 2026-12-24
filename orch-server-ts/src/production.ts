@@ -1309,6 +1309,9 @@ export async function createLiveProductionApplication(
     },
     oauthRoutes: {
       issuer: config.soulstream_public_url,
+      ...(config.mcp_external_ingress_enabled ? {
+        mcpResource: new URL(config.mcp_external_ingress_path!, config.soulstream_public_url).href,
+      } : {}),
       sql: productionSql,
       dashboardAuth: {
         configProvider: providers.authRoutes.configProvider,

@@ -1,4 +1,3 @@
-import { isIP } from "node:net";
 import { createHash, generateKeyPairSync, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import middie from "@fastify/middie";
@@ -8,13 +7,13 @@ import { AUTH_COOKIE_NAME, registerDesktopHandoff, type AuthRouteOptions } from 
 import { deleteCookie } from "../auth/auth_cookie.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { oauthAdapter } from "./oauth_adapter.js";
-import { findOAuthUser, oauthScopes, persistOAuthProfile } from "./oauth_access.js";
+import { findOAuthUser, mcpOAuthScope, oauthScopes, persistOAuthProfile } from "./oauth_access.js";
 
 const oidcSessionCookie = "_session";
 const desktopId = "soul-desktop";
 const desktopName = "Soulstream Desktop";
 const identityScopes = ["openid", "profile", "email"];
-const scopeSet = new Set<string>(oauthScopes);
+const scopeSet = new Set<string>([mcpOAuthScope, ...oauthScopes]);
 export const oauthRouteAuthRequirements = {
   "GET /.well-known/openid-configuration": false,
   "GET /api/oauth/userinfo": false,
@@ -38,6 +37,7 @@ export const oauthRouteAuthRequirements = {
 type Interaction = (provider: Provider, req: IncomingMessage, res: ServerResponse) => Promise<void>;
 export type OAuthRouteOptions = {
   issuer: string;
+  mcpResource?: string;
   sql: SqlClient;
   jwks?: NonNullable<Configuration["jwks"]>;
   cookieKeys?: string[];
@@ -66,13 +66,13 @@ function validateClient(_ctx: unknown, _key: string, _value: unknown, metadata: 
   }
   if (!Array.isArray(metadata.redirect_uris) || !metadata.redirect_uris.length ||
       !metadata.redirect_uris.every(loopbackCallback)) {
-    throw new errors.InvalidClientMetadata("redirect URIs must be loopback IP callback URLs");
+    throw new errors.InvalidClientMetadata("redirect URIs must be HTTP loopback callback URLs");
   }
   if (metadata.sector_identifier_uri || metadata.jwks_uri) {
     throw new errors.InvalidClientMetadata("remote client metadata is not supported");
   }
   if (metadata.client_id === desktopId && metadata.scope === "desktop") return;
-  if (metadata.scope === undefined) metadata.scope = oauthScopes.join(" ");
+  if (metadata.scope === undefined) metadata.scope = [...oauthScopes, mcpOAuthScope].join(" ");
   if (typeof metadata.scope !== "string" || metadata.scope.split(" ").some(scope => !scopeSet.has(scope))) {
     throw new errors.InvalidClientMetadata("unsupported scope");
   }
@@ -81,10 +81,8 @@ function loopbackCallback(value: unknown): boolean {
   if (typeof value !== "string") return false;
   try {
     const url = new URL(value);
-    const host = url.hostname.replace(/^\[|\]$/g, "");
-    const loopback = (isIP(host) === 4 && host.startsWith("127.")) || host === "::1";
-    return url.protocol === "http:" && loopback && url.pathname === "/callback" &&
-      !url.username && !url.password && !url.search && !url.hash;
+    return /^http:\/\/(?:127\.0\.0\.1|\[::1\]|localhost)(?::\d+)?(?:\/|$)/.test(value) &&
+      url.protocol === "http:" && !/[?#\\]/.test(value);
   } catch { return false; }
 }
 
@@ -305,6 +303,7 @@ async function interactionConsentView(
   }
   const requestedScopes = typeof details.params.scope === "string" ? details.params.scope.split(" ") : [];
   const permissions = [
+    ...(requestedScopes.includes(mcpOAuthScope) ? ["접근할 수 있는 폴더에서 이 계정으로 Soulstream MCP 도구 사용"] : []),
     ...(requestedScopes.includes("openid") ? ["사용자 ID와 관리자 여부"] : []),
     ...(requestedScopes.includes("profile") ? ["표시 이름"] : []),
     ...(requestedScopes.includes("email") ? ["이메일 주소"] : []),
@@ -437,7 +436,7 @@ async function initializeProvider(options: OAuthRouteOptions): Promise<Provider>
       token_endpoint_auth_method: "none", redirect_uris: ["http://127.0.0.1/callback"],
       grant_types: ["authorization_code"], response_types: ["code"], scope: "desktop",
     }],
-    scopes: [...oauthScopes, "desktop", ...identityScopes],
+    scopes: [...oauthScopes, mcpOAuthScope, "desktop", ...identityScopes],
     clientAuthMethods: ["none", "client_secret_basic", "client_secret_post"],
     claims: { openid: ["sub", "uid", "is_admin"], profile: ["name"], email: ["email"] },
     conformIdTokenClaims: false,
@@ -476,6 +475,28 @@ async function initializeProvider(options: OAuthRouteOptions): Promise<Provider>
       } };
     },
     features: {
+      resourceIndicators: {
+        enabled: true,
+        defaultResource(ctx, _client, candidates) {
+          if (candidates) return candidates.length === 1 ? candidates[0] : candidates;
+          if (!ctx.oidc.requestParamScopes.has(mcpOAuthScope)) return undefined;
+          if (!options.mcpResource) throw new errors.InvalidTarget("External MCP access is disabled");
+          return options.mcpResource;
+        },
+        getResourceServerInfo(ctx, resource, client) {
+          if (resource !== options.mcpResource) throw new errors.InvalidTarget();
+          if (client.applicationType !== "native" || client.clientId === desktopId ||
+              !client.scope?.split(" ").includes(mcpOAuthScope)) {
+            throw new errors.InvalidScope("This client cannot request MCP access", mcpOAuthScope);
+          }
+          const scopes = ctx.oidc.requestParamScopes;
+          if (scopes.size > 0 && (scopes.size !== 1 || !scopes.has(mcpOAuthScope))) {
+            throw new errors.InvalidScope("MCP access must be requested on its own", [...scopes].join(" "));
+          }
+          if (ctx.oidc.route !== "token" && ctx.oidc.params) ctx.oidc.params.scope = mcpOAuthScope;
+          return { scope: mcpOAuthScope, accessTokenFormat: "opaque" };
+        },
+      },
       devInteractions: { enabled: false },
       registration: { enabled: true, issueRegistrationAccessToken: false },
       revocation: { enabled: true },
@@ -538,7 +559,16 @@ export async function finishOAuthInteraction(provider: Provider, req: IncomingMe
   }
   if (details.prompt.name !== "consent" || details.session?.accountId !== accountId) throw new Error("OAuth interaction principal mismatch");
   const grant = new provider.Grant({ accountId, clientId: String(details.params.client_id) });
-  grant.addOIDCScope(String(details.params.scope ?? ""));
+  const scopes = String(details.params.scope ?? "");
+  if (scopes === mcpOAuthScope) {
+    // Record the consent decision without granting MCP on the OIDC scope plane.
+    grant.rejectOIDCScope(mcpOAuthScope);
+    for (const resource of [details.params.resource].flat()) {
+      if (typeof resource === "string") grant.addResourceScope(resource, mcpOAuthScope);
+    }
+  } else {
+    grant.addOIDCScope(scopes);
+  }
   const grantId = await grant.save();
   await provider.interactionFinished(req, res, { consent: { grantId } }, { mergeWithLastSubmission: true });
 }
