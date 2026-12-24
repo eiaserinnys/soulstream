@@ -94,7 +94,7 @@ it("removes built-ins and denies any tool outside the turn allow-list", async ()
       { type: "stdio", name: "new", command: "example" },
     ] });
   expect(Object.keys(built.mcpServers ?? {})).toEqual(["soulstream"]);
-  expect(built.env).toEqual({ ATOM_API_KEY: "test" });
+  expect(built.env).toEqual({ ATOM_API_KEY: "test", CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" });
   expect(built.allowedTools).toEqual(["mcp__soulstream__load_skill"]);
   expect(built.tools).toEqual([]);
   expect(built.permissionMode).toBe("default");
@@ -103,4 +103,14 @@ it("removes built-ins and denies any tool outside the turn allow-list", async ()
     expect(await built.canUseTool!(name, {}, {} as never)).toMatchObject({ behavior: "deny" });
   }
   expect(await built.canUseTool!("mcp__soulstream__load_skill", {}, {} as never)).toMatchObject({ behavior: "allow" });
+});
+
+it("disables automatic attachments when explicit tools are set and keeps caller env", () => {
+  const built = build({ explicitTools: ["load_skill"], env: { ATOM_API_KEY: "test" } });
+  expect(built.env).toEqual({ ATOM_API_KEY: "test", CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" });
+});
+
+it("does not disable automatic attachments when explicit tools are absent", () => {
+  const built = build({ env: { ATOM_API_KEY: "test" } });
+  expect(built.env).toEqual({ ATOM_API_KEY: "test" });
 });
