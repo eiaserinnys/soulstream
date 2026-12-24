@@ -406,6 +406,7 @@ read_env_value() {
 read_central_admin_password() {
   disable_xtrace
   local raw value exists table
+  ((EUID == 0)) || sudo -u postgres true </dev/null >/dev/null 2>&1 || return 0
   command -v psql >/dev/null 2>&1 || return 0
   exists=$(sudo -u postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -d postgres -c "SELECT 1 FROM pg_database WHERE datname='soulstream'") || return 1
   [[ "$exists" == 1 ]] || return 0
