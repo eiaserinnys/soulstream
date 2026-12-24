@@ -93,6 +93,17 @@ export class CardDispatchRepository {
           WHERE s.session_id = ${sessionId}`;
         return row?.state ?? "waiting";
     }
+    async terminationReceivedAfterStatus(cardId: string, sessionId: string, terminationEventId: number): Promise<boolean> {
+        const sql = await this.resolveSql();
+        const [row] = await sql<{ received: boolean }[]>`SELECT CASE
+          WHEN NOT EXISTS (SELECT 1 FROM event_ingress_receipts receipt
+            WHERE receipt.session_id=${sessionId} AND receipt.event_id=${terminationEventId}) THEN TRUE
+          ELSE EXISTS (SELECT 1 FROM event_ingress_receipts receipt JOIN cards c ON c.id=${cardId}
+            WHERE receipt.session_id=${sessionId} AND receipt.event_id=${terminationEventId}
+              AND receipt.created_at>c.status_changed_at)
+          END AS received`;
+        return row?.received ?? true;
+    }
     async limited(): Promise<DispatchCard[]> {
         const sql = await this.resolveSql();
         return sql<DispatchCard[]> `SELECT c.*,f.name AS folder_name FROM cards c JOIN folders f ON f.id=c.folder_id
