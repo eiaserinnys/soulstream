@@ -120,6 +120,12 @@ export type SessionRouteErrorCode =
   | "WORKER_ACCOUNT_SCOPE_UNSUPPORTED"
   | "SESSION_ISOLATION_UNAVAILABLE";
 
+export function isExecutionRefusalCode(code: unknown) {
+  return code === "SESSION_ISOLATION_UNAVAILABLE" ||
+    code === "BACKEND_ACCOUNT_USE_DENIED" ||
+    code === "WORKER_ACCOUNT_SCOPE_UNSUPPORTED";
+}
+
 export class SessionCommandRouteError extends Error {
   readonly code: SessionRouteErrorCode;
   readonly agentSessionId: string | undefined;

@@ -1,3 +1,4 @@
+import { SessionCommandRouteError } from "../src/session/session_command_router.js";
 import { evaluateFolders } from "../src/board/folder_policy.js";
 import { describe, expect, it, vi } from "vitest";
 
@@ -312,6 +313,26 @@ describe("RecurringJobService", () => {
     expect(reconciled).toMatchObject({ state: "completed" });
     expect(repository.jobs.has(job.jobId)).toBe(false);
     expect(repository.runs.size).toBe(0);
+  });
+
+  it("preserves the session refusal code and message on a failed run", async () => {
+    const repository = memoryRepository();
+    let now = new Date("2026-09-21T00:00:00.000Z");
+    const error = new SessionCommandRouteError({code:"BACKEND_ACCOUNT_USE_DENIED", message:"No Claude account"});
+    const service = new RecurringJobService({
+      repository, now: () => now, newId: sequentialIds(),
+      launcher: {
+        isNodeConnected: () => true,
+        createRecurringSession: async () => { throw error; },
+        findDurableSession: async () => null,
+      },
+    });
+    const job = await service.create(actor, onceInput({runAt:"2026-09-21T00:01:00Z"}));
+    now = new Date(job.runAt!);
+    const run = await service.reserveAndDispatchDueJob(job);
+    expect(repository.runs.get(run!.runId)).toMatchObject({
+      state:"error", reasonCode:error.code, reasonMessage:error.message,
+    });
   });
 
   it("retains failed and late once jobs with a null next run and an explained run", async () => {

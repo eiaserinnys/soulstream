@@ -8,6 +8,7 @@ import {
   type NodeCommandResponse,
 } from "../node/pending_commands.js";
 import {
+  isExecutionRefusalCode,
   SessionCommandRouteError,
   sessionCommandRouteErrorResponse,
   type SessionCommandRouter,
@@ -66,7 +67,7 @@ export async function executeInterveneCommand(
       ? response
       : { ...response, deliveryId: durableDeliveryId } };
   } catch (error) {
-    if (error instanceof SessionCommandRouteError && error.code === "SESSION_ISOLATION_UNAVAILABLE") {
+    if (error instanceof SessionCommandRouteError && isExecutionRefusalCode(error.code)) {
       await settleDelivery?.({ resumeRejected: error.message });
       return sessionCommandRouteErrorResponse(error);
     }

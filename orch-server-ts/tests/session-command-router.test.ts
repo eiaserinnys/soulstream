@@ -625,15 +625,24 @@ it("checks account permission before worker support and sandbox isolation", asyn
   }
 });
 
-it("settles only the refused durable message instead of acknowledging it as queued", async () => {
+it.each([
+  ["BACKEND_ACCOUNT_USE_DENIED", 403],
+  ["WORKER_ACCOUNT_SCOPE_UNSUPPORTED", 503],
+  ["NODE_UNAVAILABLE", 200],
+] as const)("handles durable intervention failure %s", async (code, status) => {
   const { executeInterveneCommand } = await import("../src/session/session_action_command_errors.js");
   const { SessionCommandRouteError } = await import("../src/session/session_command_router.js");
   const settle = vi.fn();
-  const error = new SessionCommandRouteError({code:"BACKEND_ACCOUNT_USE_DENIED",message:"No shared Claude account"});
+  const error = new SessionCommandRouteError({code, message:"Dispatch failed"});
   const response = await executeInterveneCommand({
     router:{routeExistingSessionPendingCommand:async()=>({})} as never,
     bridge:{sendPendingCommand:async()=>{throw error;}} as never,
   },{type:"intervene",agentSessionId:"s",user:"sender",text:"hi"},"rejected",settle);
-  expect(response).toMatchObject({status:403,body:{error:{code:error.code}}});
+  if (code === "NODE_UNAVAILABLE") {
+    expect(response).toMatchObject({status:200, body:{outcome:"queued"}});
+    expect(settle).not.toHaveBeenCalled();
+    return;
+  }
+  expect(response).toMatchObject({status,body:{error:{code:error.code}}});
   expect(settle).toHaveBeenCalledExactlyOnceWith({resumeRejected:error.message});
 });
