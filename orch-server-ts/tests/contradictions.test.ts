@@ -66,6 +66,9 @@ it("names direct and group roles, accounts and independent actions for people an
       account_key: null,
       account_label: null,
     };
+    const computer = { ...account, backend_id: "antigravity", account_key: "node:Local" };
+    const veto = { ...block, backend_id: "antigravity", account_key: "node:local" };
+    expect(findBackendContradictions(person, [computer, veto], rows, names)).toHaveLength(1);
     const result = findBackendContradictions(person, [account, block], rows, names);
     expect(result).toMatchObject([
       {

@@ -280,14 +280,15 @@ export function registerRoleRoutes(
     let codexAllow = false;
     for (const e of b.entries) {
       if (!e.kind?.startsWith("backend")) continue;
-      const key = JSON.stringify([e.kind, "backendId" in e && e.backendId, "accountKey" in e && e.accountKey, e.level]);
+      const key = JSON.stringify([e.kind, "backendId" in e && e.backendId, "accountKey" in e && e.accountKey.toLowerCase(), e.level]);
       if (targets.has(key)) throw new RangeError("Duplicate backend target and action");
       targets.add(key);
       if (e.kind === "backend_account" && e.backendId === "codex" && e.effect === "allow") codexAllow = true;
     }
     if (codexAllow) throw new CodexUnavailable();
     const replaceBackend = b.replaceBackendEntries || targets.size > 0;
-    const replaceFolders = !targets.size || b.entries.some(e => "folderId" in e);
+    // The full editor explicitly replaces agent rules even when its last folder grant was removed.
+    const replaceFolders = b.replaceAgentEntries === true || !replaceBackend || b.entries.some(e => "folderId" in e);
     if (!b.id && !replaceBackend) await tx`INSERT INTO role_entries(role_id,resource_kind,backend_id,level)
       VALUES(${roleId},'backend','claude','use')`;
     const existing = new Set((await tx<{ principal_id: string }[]>`

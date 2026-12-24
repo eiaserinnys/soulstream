@@ -75,7 +75,7 @@ export function findBackendContradictions(
             winner.effect === "deny" &&
             winner.level === entry.level &&
             winner.backend_id === entry.backend_id &&
-            (!winner.account_key || winner.account_key === entry.account_key),
+            (!winner.account_key || winner.account_key.toLowerCase() === entry.account_key?.toLowerCase()),
         )
         .map((winner) => ({
           key: JSON.stringify([id, "backend", entry, winner]),

@@ -566,6 +566,15 @@ it("round trips backend actions independently and keeps legacy edits safe", asyn
         ),
       ),
     );
+    const claude = { ...wide, backendId: "claude" };
+    const backendOnly = await post([claude], { id, replaceBackendEntries: true });
+    expect(backendOnly.json()).toMatchObject({ entries, backendEntries: [claude] });
+    const clearBackend = await post([], { id, replaceBackendEntries: true });
+    expect(clearBackend.json()).toMatchObject({ entries, backendEntries: [] });
+    const full = await post([claude], { id, replaceBackendEntries: true, replaceAgentEntries: true });
+    expect(full.statusCode, full.body).toBe(200);
+    const saved = (await app.inject(url)).json().roles.find((r: { id: string }) => r.id === id);
+    expect(saved).toMatchObject({ entries: [], backendEntries: [claude] });
     const [system] = await sql`SELECT id FROM roles WHERE system_key='admin'`;
     expect((await post([root], { id: system!.id })).statusCode).toBe(400);
     for (const invalid of [
@@ -578,6 +587,10 @@ it("round trips backend actions independently and keeps legacy edits safe", asyn
       [{ ...one, backendId: "codex" }],
       [{ ...one, backendId: "antigravity", accountKey: "node:" }],
       [one, { ...one, accountKey: "a", effect: "deny" }],
+      [
+        { ...one, backendId: "antigravity", accountKey: "node:Local" },
+        { ...one, backendId: "antigravity", accountKey: "node:local", effect: "deny" },
+      ],
       [wide, wide],
     ])
       expect((await post(invalid, { id })).statusCode).toBe(400);
