@@ -816,7 +816,10 @@ describe("TaskInterventionRoute.addIntervention", () => {
       });
       const gate = makeDeliveryGate(admitted(deliveryId, "completion_notification"));
       const { route, runningInterventionTransition } = makeSubject([task], gate, {
-        resolveNotificationScope: createNotificationScopeResolver({ baseUrl: "http://localhost:5200", headers: {} }),
+        resolveNotificationScope: createNotificationScopeResolver(
+          { baseUrl: "http://localhost:5200", headers: {} },
+          pino({ level: "silent" }),
+        ),
       });
       const result = await route.addIntervention({
         agentSessionId: task.agentSessionId, text: "completion", user: "system",

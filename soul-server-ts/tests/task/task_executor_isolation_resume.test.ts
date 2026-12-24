@@ -246,12 +246,19 @@ const emptyCentralDocument = {
 
 describe("recovered isolated execution workspace", () => {
   it.each([
-    { name: "user message", runtimeFollowup: false },
-    { name: "runtime followup during an orchestrator restart", runtimeFollowup: true },
+    { name: "user message", runtimeFollowup: false, slowCentral: false },
+    { name: "runtime followup during an orchestrator restart", runtimeFollowup: true, slowCentral: false },
+    { name: "user message after a 30-second slow central permission lookup", runtimeFollowup: false, slowCentral: true },
   ])(
     "resumes a $name on the profile workspace and the attached worktree",
-    async ({ runtimeFollowup }) => {
+    async ({ runtimeFollowup, slowCentral }) => {
       vi.clearAllMocks();
+      const logLines: string[] = [];
+      const logger = slowCentral
+        ? pino({ level: "info" }, { write: (line: string) => { logLines.push(line); } })
+        : silentLogger;
+      let virtualNow = 0;
+      const delays: number[] = [];
       const turns: EngineExecuteParams[] = [];
       const engine = makeEngine(turns);
       const mocks = makeMocks();
@@ -314,7 +321,7 @@ describe("recovered isolated execution workspace", () => {
       const composition = composeTaskRuntime({
         env: makeEnv(),
         db: mocks.db,
-        logger: silentLogger,
+        logger,
         agentRegistry: {
           get: vi.fn((id: string) => id === profileAgent.id ? profileAgent : undefined),
         } as never,
@@ -333,14 +340,35 @@ describe("recovered isolated execution workspace", () => {
         worktreeResolver: worktreeResolver as never,
         transientEventLogAggregator: new TransientEventLogAggregator(silentLogger),
         sessionIsolation: isolation,
+        ...(slowCentral ? {
+          turnAccessOptions: {
+            now: () => virtualNow,
+            delay: async (delayMs: number) => {
+              delays.push(delayMs);
+              virtualNow += delayMs;
+            },
+          },
+        } : {}),
       });
       const transition = new AutoResumeTransition({
         logger: silentLogger,
         persistence: mocks.persistence,
       });
-      const turnAccess = vi.spyOn(orchTransport, "fetchOrchResponse").mockImplementation(async (_config, method, path) => {
+      let fetchCalls = 0;
+      const turnAccess = vi.spyOn(orchTransport, "fetchOrchResponse").mockImplementation(async (_config, method, path, _body, options) => {
         expect(method).toBe("GET");
         expect(path).toBe(`/api/agent-profiles/runtime?turn_session=${task.agentSessionId}&delivery_id=${message.deliveryId}`);
+        fetchCalls += 1;
+        if (slowCentral) {
+          if (fetchCalls === 1 || fetchCalls === 3) {
+            virtualNow += options?.timeoutMs ?? 0;
+            throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+          }
+          if (fetchCalls === 2) {
+            virtualNow += options?.timeoutMs ?? 0;
+            return new Response(null, { status: 503 });
+          }
+        }
         return Response.json({ nonAdminOwner: false, profileAllowListed: false });
       });
       if (runtimeFollowup) turnAccess.mockResolvedValueOnce(new Response(null, { status: 503 }));
@@ -356,7 +384,18 @@ describe("recovered isolated execution workspace", () => {
         await task.executionPromise;
         await flushDrain();
         await preparations[0];
-        expect(turnAccess).toHaveBeenCalledTimes(runtimeFollowup ? 3 : 2);
+        expect(turnAccess).toHaveBeenCalledTimes(slowCentral ? 5 : runtimeFollowup ? 3 : 2);
+        if (slowCentral) {
+          expect(delays).toEqual([250, 500, 1_000]);
+          const logs = logLines.map((line) => JSON.parse(line) as Record<string, unknown>);
+          expect(logs.filter((entry) => entry.msg === "worker turn access recovered after retry"))
+            .toEqual([expect.objectContaining({
+              sessionId: task.agentSessionId,
+              policy: "turn-start",
+              attempts: 4,
+              elapsedMs: 31_750,
+            })]);
+        }
       } finally {
         turnAccess.mockRestore();
         composition.scheduleDispatcher.stop();
