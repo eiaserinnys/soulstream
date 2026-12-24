@@ -1,4 +1,6 @@
-import { explicitTools, hostMessages } from "../security/host_access.js";
+import { allowsAccount } from "@soulstream/wire-schema/account-scope";
+import { usageProviderForExecution, isClaudeAccountPoolTarget } from "./usage_provider.js";
+import { explicitTools, hostMessages, readAccountScopes, type HostDecision } from "../security/host_access.js";
 /**
  * TaskExecutor — Task 실행 흐름 (Phase B-3).
  * 500줄 예외: turn state machine의 단일 제어 경로를 보존한다. 이벤트 발행·종료 등
@@ -350,6 +352,7 @@ interface PersistentDecisionRuntime {
 }
 
 export interface TaskExecutorOptions {
+  nodeId?: string;
   turnAccess?: (sessionId: string, deliveryIds?: readonly string[]) => Promise<import("../security/host_access.js").HostDecision>;
   setSteeringTurn?: (sessionId: string, registrationId: string, turnId: string, deliveryIds: string[] | null) => Promise<void>;
   reportIsolationRefusal?: (sessionId: string) => void;
@@ -999,6 +1002,24 @@ export class TaskExecutor {
     }
   }
 
+  private applyAccountAccess(task: Task, agent: AgentProfile, backend: BackendId, decision: HostDecision): void {
+    const scopes = readAccountScopes(decision.accountScopeByBackend);
+    task.accountScopeByBackend = scopes;
+    if (backend === "codex" || backend === "antigravity") {
+      if (scopes[backend].kind !== "all" && (!this.options.nodeId ||
+          !allowsAccount(scopes[backend], "node:" + this.options.nodeId))) {
+        throw new Error(hostMessages(task.replyLanguage).accountDenied);
+      }
+    } else if (backend === "claude" && scopes.claude.kind === "accounts") {
+      const provider = usageProviderForExecution(backend, task.model ?? agent.model ?? null,
+        task.modelPreset, this.options.modelCatalog?.snapshot());
+      const env = task.modelPresetBackend !== undefined ? task.modelPresetEnv : agent.env;
+      if (!isClaudeAccountPoolTarget(backend, provider, env)) {
+        throw new Error(hostMessages(task.replyLanguage).accountDenied);
+      }
+    }
+  }
+
   private async takeOrCreateRunner(
     task: Task,
     agent: AgentProfile,
@@ -1010,6 +1031,7 @@ export class TaskExecutor {
     const admission = task.executionActivation?.admissionMessage?.deliveryId;
     if (admission && !deliveries.includes(admission)) deliveries.push(admission);
     const decision = await this.options.turnAccess?.(task.agentSessionId, deliveries);
+    if (decision) this.applyAccountAccess(task, agent, backend, decision);
     const requiresIsolation = task.requiredExecutionTier === "restricted" || decision?.requiredTier === "restricted";
     if (requiresIsolation) {
       if (process.platform !== "linux") {
@@ -2172,24 +2194,12 @@ export class TaskExecutor {
         ? undefined
         : task.claudeBackendRolloverCycleFrom ?? turnInput.backendSessionRolloverFrom;
       const contextRecovery = createClaudeContextRecoveryObservation();
-      let currentTurnInterventions = turnInput.interventions ?? [];
-      const compactedBeforeTurn = await this.compactClaudeContextIfNeeded(
-        task,
-        agent,
-        runner,
-        turnInput,
-      );
-      if (compactedBeforeTurn && currentTurnInterventions.length > 0) {
-        await task.interruptRequest;
-        turnInput = await prepareFollowup(
-          rejoinUnstartedInterventions(task, currentTurnInterventions),
-        );
-        currentTurnInterventions = turnInput.interventions ?? [];
-      }
+      const currentTurnInterventions = turnInput.interventions ?? [];
       const deliveries = turnInput.interventions?.flatMap(message => message.deliveryId ? [message.deliveryId] : []) ?? [];
       let scopedSteering = false;
       if ((!firstTurn || deliveries.length > 0) && this.options.turnAccess) {
         const decision = await this.options.turnAccess(task.agentSessionId, deliveries);
+        this.applyAccountAccess(task, agent, runner.engine.backendId, decision);
         scopedSteering = decision.scopedSteering === true;
         if (decision.requiredTier === "restricted" &&
             (runner.engine.backendId !== "claude" ||
@@ -2210,6 +2220,20 @@ export class TaskExecutor {
           }
           throw new Error(hostMessages(task.replyLanguage).hostChanged);
         }
+      }
+      const compactedBeforeTurn = await this.compactClaudeContextIfNeeded(
+        task,
+        agent,
+        runner,
+        turnInput,
+      );
+      if (compactedBeforeTurn && currentTurnInterventions.length > 0) {
+        await task.interruptRequest;
+        turnInput = await prepareFollowup(
+          rejoinUnstartedInterventions(task, currentTurnInterventions),
+        );
+        // Recheck the joined deliveries before executing them.
+        continue;
       }
       firstTurn = false;
       const previousAssistantText = normalizeAssistantText(task.lastAssistantText);
@@ -2680,9 +2704,16 @@ export class TaskExecutor {
     ) {
       return false;
     }
-    const compactParams = incoming === undefined
-      ? undefined
-      : this.engineTurnRunner.buildCompactExecuteParams(task, agent, incoming);
+    if (!incoming && this.options.turnAccess) {
+      const decision = await this.options.turnAccess(task.agentSessionId);
+      this.applyAccountAccess(task, agent, "claude", decision);
+    }
+    const scope = task.accountScopeByBackend?.claude;
+    const restricted = scope && scope.kind !== "all";
+    const compactParams = !incoming && !restricted ? undefined : {
+      ...this.engineTurnRunner.buildCompactExecuteParams(task, agent, incoming),
+      ...(restricted ? { compactAccountScope: scope } : {}),
+    };
     try {
       const compactedContextUsage = compactParams === undefined
         ? await (runner.engine as EnginePort & SupportsCompact).compact(task.codexThreadId)

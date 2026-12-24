@@ -1,3 +1,4 @@
+import { allowsAccount, type AccountScope } from "@soulstream/wire-schema/account-scope";
 import { isSoulstreamInternalMcpServer } from "../engine/soulstream_internal_mcp.js";
 import { randomUUID } from "node:crypto";
 import type { Logger } from "pino";
@@ -97,9 +98,9 @@ class ClaudePoolError extends Error {
 
   constructor(pool: ClaudeAccountSelectionExhausted, rateLimitType?: string) {
     const errorCode = pool.reason === "needs_relogin" ? CLAUDE_RELOGIN_ERROR_CODE
-      : pool.reason === "account_unavailable" ? CLAUDE_UNAVAILABLE_ERROR_CODE : undefined;
+      : pool.reason === "account_unavailable" || pool.reason === "no_permitted_account" ? CLAUDE_UNAVAILABLE_ERROR_CODE : undefined;
     const terminal = errorCode
-      ? { type: "error" as const, fatal: true, errorCode, message: claudeAccountErrorMessage(errorCode)! }
+      ? { type: "error" as const, fatal: true, errorCode, message: claudeAccountErrorMessage(errorCode, pool.replyLanguage, pool.reason)! }
       : makeStopFailureError({
           ...(rateLimitType ? { rateLimitType } : {}),
           ...(pool.earliest_available_at ? { resetsAt: pool.earliest_available_at } : {}),
@@ -318,6 +319,7 @@ export class ClaudeEngineAdapter
   public readonly detachedClaudeRuntime: true | undefined;
 
   private readonly client: ClaudeClient;
+  private activeAccountId?: string;
   private readonly logger: Logger;
   private readonly agentId?: string;
   private readonly processEnv?: NodeJS.ProcessEnv | Record<string, string | undefined>;
@@ -448,8 +450,6 @@ export class ClaudeEngineAdapter
           turn_id: accountTurnId,
         });
         const selectionModel = accountSelectionModel(options.model, params.claudeUsageModelId);
-        accountClient = await this.resolveClient(sessionId, true);
-        this.activeClient = accountClient;
         if (controller.signal.aborted || this.closed) return;
         accountTurnId = await this.resolveAccountTurnId(params);
         if (controller.signal.aborted || this.closed) return;
@@ -473,6 +473,11 @@ export class ClaudeEngineAdapter
           throw new ClaudePoolError(initialSelection);
         }
         selectedAccount = initialSelection;
+        if (controller.signal.aborted || this.closed) return;
+        if (this.activeAccountId && this.activeAccountId !== initialSelection.account_id) {
+          await this.resetPersistentClientForBackendRollover(sessionId);
+        }
+        accountClient = await this.resolveClient(sessionId, true);
         if (controller.signal.aborted || this.closed) return;
         maxAccountAttempts = attemptedAccountIds.size + selectedAccount.available_count;
         const baseOptions = { ...options };
@@ -504,6 +509,7 @@ export class ClaudeEngineAdapter
           account: ClaudeAccountSelectionResult,
           overrides: Partial<ClaudeRunOptions> = {},
         ): ClaudeRunOptions => {
+          this.activeAccountId = account.account_id;
           accountQueryStarted = false;
           accountQueryClosed = false;
           let queryBindingReleased = false;
@@ -849,7 +855,7 @@ export class ClaudeEngineAdapter
       }
       if (err instanceof ClaudePoolError) {
         for (const payload of mapClaudeClientEvent(err.terminal)) {
-          await emitPayload(channel, payload);
+          await emitPayload(channel, { ...payload, account_reason: err.reason } as SSEEventPayload);
         }
       } else if (!(err instanceof ClaudeClientFatalEventError)) {
         this.logger.warn({ err }, "Claude client stream error");
@@ -969,10 +975,16 @@ export class ClaudeEngineAdapter
 
   async compact(
     sessionId: string,
-    fallbackParams?: EngineExecuteParams,
+    fallbackParams?: EngineExecuteParams & { compactAccountScope?: AccountScope },
   ): Promise<CompactedContextUsage | undefined> {
     if (!sessionId) {
       throw new Error("ClaudeEngineAdapter.compact requires sessionId");
+    }
+    const scope = fallbackParams?.compactAccountScope;
+    if (scope && fallbackParams.claudeAccountPoolTarget &&
+        (!this.activeAccountId || !allowsAccount(scope, this.activeAccountId))) {
+      await this.resetPersistentClientForBackendRollover(fallbackParams.agentSessionId);
+      this.activeAccountId = undefined;
     }
     if (!this.activeClient && fallbackParams) {
       return await this.compactWithFallbackRun(sessionId, fallbackParams);
@@ -999,7 +1011,9 @@ export class ClaudeEngineAdapter
       if (!client.compact) {
         throw new Error("Claude client does not support compact");
       }
-      return await client.compact(sessionId, fallback.options);
+      const usage = await client.compact(sessionId, fallback.options);
+      this.activeAccountId = fallback.options.account?.id;
+      return usage;
     } finally {
       await fallback.release?.();
     }

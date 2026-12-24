@@ -365,6 +365,33 @@ function runnerEnv() {
 }
 
 describe("applyRunnerHostCall", () => {
+  function unrestrictedTask(): Task {
+    const all = { kind: "all" } as const;
+    return { agentSessionId: "session-a", accountScopeByBackend: { claude: all, codex: all, antigravity: all } } as Task;
+  }
+
+  it("recovers host permissions before selecting and ignores runner overrides on reuse", async () => {
+    const task = { agentSessionId: "s", replyLanguage: "ja" } as Task;
+    const select = vi.fn().mockResolvedValue({ pool_exhausted: true, reason: "no_permitted_account" });
+    const all = { kind: "all" } as const;
+    const claude = { kind: "accounts", accountIds: ["a"] } as const;
+    const turnAccess = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({
+      nonAdminOwner: false, profileAllowListed: true, accountScopeByBackend: { claude, codex: all, antigravity: all },
+    });
+    const call = () => applyRunnerHostCall({
+      service: "claude_accounts", operation: "select", correlationId: "request",
+      args: ["s", { session_id: "s", turn_id: "t", accountScope: all }],
+    }, task, { turnAccess, claudeAccounts: { select } } as never);
+    await expect(call()).rejects.toThrow("offline");
+    expect(select).not.toHaveBeenCalled();
+    await expect(call()).resolves.toMatchObject({ replyLanguage: "ja" });
+    expect(select.mock.calls[0]?.[1]).toEqual({ accountScope: claude });
+    task.accountScopeByBackend!.claude = { kind: "all_except", deniedAccountIds: ["a"] };
+    await call();
+    expect(select.mock.calls[1]?.[1]).toEqual({ accountScope: task.accountScopeByBackend!.claude });
+    expect(turnAccess).toHaveBeenCalledTimes(2);
+  });
+
   it("routes Claude account operations through the host service and fences session identity", async () => {
     const account = { account_id: "account-a", config_dir: "/accounts/a", available_count: 1 };
     const service = {
@@ -374,7 +401,7 @@ describe("applyRunnerHostCall", () => {
       release: vi.fn(async () => undefined),
     };
     const options = { claudeAccounts: service } as never;
-    const task = { agentSessionId: "session-a" } as Task;
+    const task = unrestrictedTask();
     const selectInput = {
       session_id: "session-a",
       turn_id: "turn-a",
@@ -455,7 +482,7 @@ describe("applyRunnerHostCall", () => {
       reportAuthFailure: vi.fn(async () => undefined),
       release: vi.fn(async () => undefined),
     };
-    const task = { agentSessionId: "session-a" } as Task;
+    const task = unrestrictedTask();
     const selectInput = {
       session_id: "session-a",
       turn_id: "turn-a",
@@ -499,7 +526,7 @@ describe("applyRunnerHostCall", () => {
       reportAuthFailure: vi.fn(async () => undefined),
       release: vi.fn(async () => undefined),
     };
-    const task = { agentSessionId: "session-a" } as Task;
+    const task = unrestrictedTask();
 
     await expect(applyRunnerHostCall({
       service: "claude_accounts",
@@ -524,7 +551,7 @@ describe("applyRunnerHostCall", () => {
       reportAuthFailure: vi.fn(async () => undefined),
       release: vi.fn(async () => undefined),
     };
-    const task = { agentSessionId: "session-a" } as Task;
+    const task = unrestrictedTask();
     const selectInput = {
       session_id: "session-a",
       turn_id: "turn-a",
