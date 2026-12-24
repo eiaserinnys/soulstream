@@ -1,6 +1,11 @@
 import { performance } from "node:perf_hooks";
-import { isActiveTaskStatus, isTerminalTaskStatus, type Task } from "../task/task_models.js";
-import { releaseTaskRunner } from "../task/task_runner_release.js";
+import { isActiveTaskStatus, isTerminalTaskStatus, type RunnerReleaseClaim, type Task } from "../task/task_models.js";
+import {
+  abandonTaskRunnerReleaseClaim,
+  completeTaskRunnerReleaseClaim,
+  createRunnerReleaseClaim,
+  releaseTaskRunner,
+} from "../task/task_runner_release.js";
 import {
   executionIsSuccessorTurn,
   registrationCommandIdFromLifecycle,
@@ -1543,23 +1548,45 @@ export class RunnerRecoveryCoordinator {
       );
     }
     const execution = task.executionPromise;
-    await retire.call(runner.dispatcher, async () => {
-      await execution?.catch(() => undefined);
-      if (task.executionPromise === execution && execution !== undefined) {
-        throw new Error(
-          `runner terminal retirement did not settle execution: ${registration.config.sessionId}`,
-        );
-      }
-      if (!hasRecordedTerminal(task)) {
-        if (!isTerminalTaskStatus(task.status)) {
-          throw new SuccessorTurnStartedError(`runner terminal retirement deferred: ${registration.config.sessionId}`);
+    let claim: RunnerReleaseClaim | undefined;
+    try {
+      await retire.call(runner.dispatcher, async () => {
+        await execution?.catch(() => undefined);
+        if (task.executionPromise === execution && execution !== undefined) {
+          throw new Error(
+            `runner terminal retirement did not settle execution: ${registration.config.sessionId}`,
+          );
         }
-        throw new Error(
-          `runner terminal retirement did not record session terminal: ${registration.config.sessionId}`,
-        );
+        if (!hasRecordedTerminal(task)) {
+          if (!isTerminalTaskStatus(task.status)) {
+            throw new SuccessorTurnStartedError(`runner terminal retirement deferred: ${registration.config.sessionId}`);
+          }
+          throw new Error(
+            `runner terminal retirement did not record session terminal: ${registration.config.sessionId}`,
+          );
+        }
+        if (task.runner !== runner) return;
+        if (task.executionActivation !== undefined || task.executionPromise !== undefined) {
+          throw new SuccessorTurnStartedError(
+            `runner terminal retirement deferred: ${registration.config.sessionId}`,
+          );
+        }
+        if (task.runnerReleaseClaim === undefined) {
+          claim = createRunnerReleaseClaim(runner, registration.registrationId);
+          task.runnerReleaseClaim = claim;
+        }
+      });
+    } catch (error) {
+      if (claim !== undefined) abandonTaskRunnerReleaseClaim(task, claim);
+      throw error;
+    }
+    if (claim !== undefined) {
+      if (!completeTaskRunnerReleaseClaim(task, claim)) {
+        abandonTaskRunnerReleaseClaim(task, claim);
       }
-    });
-    if (task.runner === runner) releaseTaskRunner(task, runner);
+    } else if (task.runner === runner) {
+      releaseTaskRunner(task, runner);
+    }
     this.options.logger.info(
       {
         sessionId: registration.config.sessionId,
@@ -1623,7 +1650,7 @@ function withoutProcess(registration: RunnerRegistration): RunnerRegistration {
 function registrationOwnsAttachedRunner(
   task: Task,
   registration: RunnerRegistration,
-): boolean {
+): registration is RunnerRegistration & { registrationId: string } {
   const attachedRegistrationId = task.runner?.dispatcher.registrationId();
   return attachedRegistrationId !== undefined
     && registration.registrationId === attachedRegistrationId;

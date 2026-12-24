@@ -148,13 +148,14 @@ export function makeRecoveryScanSubject(options: {
   const terminate = vi.fn(async () => {});
   const retireTerminalRegistration = options.retireTerminalRegistration ?? vi.fn(async () => {});
   const forgetRunnerRecoveryTask = vi.fn();
+  const logger = { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() };
   const coordinator = new RunnerRecoveryCoordinator({
     nodeId: "node-a",
     stateDirectory: "/runner",
     leaseTimeoutMs: 120_000,
     scanIntervalMs: 15_000,
     closedTailDrainer: { drain: vi.fn(async () => {}) },
-    logger: { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() },
+    logger,
     spawner: {
       terminate,
       invalidateRegistration: vi.fn(async () => {}),
@@ -177,7 +178,9 @@ export function makeRecoveryScanSubject(options: {
       completeRetainedRunnerReleaseAfterTermination: vi.fn(() => false),
     },
   } as never);
-  return { coordinator, terminate, retireTerminalRegistration, forgetRunnerRecoveryTask };
+  return {
+    coordinator, terminate, retireTerminalRegistration, forgetRunnerRecoveryTask, logger,
+  };
 }
 
 export async function scanAndSettle(
@@ -221,21 +224,23 @@ function idleCodexEngine(): EnginePort {
   };
 }
 
-export function makeAttachedRunnerExecutor(options: {
+export function makeRunnerRuntime(options: {
   executeFrames: () => AsyncGenerator<never>;
-  recordExecutionRegistration: () => Promise<unknown>;
-  spawnRefusal: string;
+  registrationId?: string;
+  executionCommandId?: string;
 }) {
+  const registrationId = options.registrationId ?? "registration-a";
+  const executionCommandId = options.executionCommandId ?? "execute-next";
   const dispatcher = {
     dispatch: vi.fn(),
     executeFrames: vi.fn(options.executeFrames),
     recoverFrames: vi.fn(async function* () {}),
-    registrationId: vi.fn(() => "registration-a"),
+    registrationId: vi.fn(() => registrationId),
     prepareExecutionIdentity: vi.fn(async () => ({
-      registrationId: "registration-a",
+      registrationId,
       pid: 4123,
       startIdentity: "start-4123",
-      executionCommandId: "execute-next",
+      executionCommandId,
     })),
     rollbackExecutionIdentity: vi.fn(async () => {}),
     prepareSession: vi.fn(async () => {}),
@@ -251,13 +256,28 @@ export function makeAttachedRunnerExecutor(options: {
     dispatcher: dispatcher as never,
     eventPersistence: "runner",
   } as TaskRunnerRuntime;
+  return { dispatcher, runner };
+}
+
+export function makeAttachedRunnerExecutor(options: {
+  executeFrames: () => AsyncGenerator<never>;
+  recordExecutionRegistration: (
+    sessionId: string,
+    input: { registrationId: string; executionCommandId: string },
+  ) => Promise<unknown>;
+  spawnRefusal: string;
+  spawnRunner?: () => TaskRunnerRuntime;
+}) {
+  const { dispatcher, runner } = makeRunnerRuntime({ executeFrames: options.executeFrames });
   const double = makeEventPersistenceTestDouble();
   Object.assign(double.persistence, {
     recordExecutionRegistrationAndWaitForApplication: vi.fn(options.recordExecutionRegistration),
   });
-  const factory = vi.fn(() => {
-    throw new Error(options.spawnRefusal);
-  }) as unknown as RunnerProcessRuntimeFactory;
+  const factory = vi.fn(
+    options.spawnRunner ?? (() => {
+      throw new Error(options.spawnRefusal);
+    }),
+  ) as unknown as RunnerProcessRuntimeFactory;
   const executor = makeTaskExecutor({
     engineFactory: () => idleCodexEngine(),
     db: { updateSession: vi.fn(), setClaudeSessionId: vi.fn(), getSession: vi.fn() } as unknown as SessionDB,
@@ -265,7 +285,7 @@ export function makeAttachedRunnerExecutor(options: {
     broadcaster: { emitEventEnvelope: vi.fn(), emitSessionUpdated: vi.fn() } as unknown as SessionBroadcaster,
     runnerProcessFactory: factory,
   });
-  return { dispatcher, runner, factory, executor };
+  return { dispatcher, runner, factory, executor, persistenceDouble: double };
 }
 
 export async function runThenCleanup(
