@@ -70,7 +70,8 @@ export function projectProviderUsageForScope(
     },
   }));
   const scopedPools = computeCentralScopedPools(rows, now);
-  const general = bestAccountForScope(rows, "all", now)?.account.usage;
+  const best = bestAccountForScope(rows, "all", now)?.account;
+  const general = best?.usage;
   function quota(
     value: { used_percent: number; resets_at: string | null } | null | undefined,
     id: string, label: string, window: string, model: string | null = null,
@@ -98,6 +99,8 @@ export function projectProviderUsageForScope(
   return {
     ...usage,
     accounts,
+    planType: best?.plan ?? accounts[0]?.plan ?? null,
+    observedAt: best?.observed_at ?? accounts.find(account => account.observed_at !== null)?.observed_at ?? null,
     pool: computeCentralPoolSummary(rows, "all", now),
     scoped_pools: scopedPools,
     quotas: [short, weekly, ...scoped].filter(q => q != null),

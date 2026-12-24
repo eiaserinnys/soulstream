@@ -132,3 +132,34 @@ it("preserves visible provider quota fields and clears hidden provider metadata"
   expect(await providerResponse(reply, resolve, "hidden", raw, "codex"))
     .toMatchObject({ source: null, sourceKind: "unknown", observedAt: null, planType: null, quotas: [] });
 });
+
+it("uses the visible Claude account's plan and observation in the provider response", async () => {
+  const visibleAt = "2026-01-01T00:00:00Z";
+  const hiddenAt = "2026-02-02T02:02:02Z";
+  const raw = {
+    ...usage,
+    planType: "max_20x",
+    observedAt: hiddenAt,
+    weeklyUsedPercent: 1,
+    shortUsedPercent: null,
+    pool: null,
+    accounts: [
+      { ...usage.accounts![0]!, plan: "pro", observed_at: visibleAt },
+      { ...usage.accounts![1]!, plan: "max_20x", observed_at: hiddenAt },
+    ],
+  };
+  const reply = { request: {} } as Parameters<typeof providerResponse>[0];
+  const resolve = async () => ({
+    useScope: () => ({ kind: "accounts" as const, accountIds: ["a"] }),
+    canSetUp: () => false,
+  });
+  const result = await providerResponse(reply, resolve, "local", raw, "claude");
+  expect(result).toMatchObject({
+    planType: "pro",
+    observedAt: visibleAt,
+    weeklyUsedPercent: 60,
+    quotas: [{ id: "claude:seven_day", usedPercent: 60, remainingPercent: 40 }],
+  });
+  expect(JSON.stringify(result)).not.toContain("max_20x");
+  expect(JSON.stringify(result)).not.toContain(hiddenAt);
+});

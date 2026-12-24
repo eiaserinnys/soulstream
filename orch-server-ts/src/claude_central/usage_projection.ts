@@ -118,12 +118,12 @@ function earliestAvailableAt(
   return earliestIso;
 }
 
-export function bestAccountForScope(
-  accounts: readonly ClaudeCentralSummaryAccount[],
+export function bestAccountForScope<Account extends ClaudeCentralSummaryAccount>(
+  accounts: readonly Account[],
   scope: string,
   nowMs: number,
 ) {
-  let best: { account: ClaudeCentralSummaryAccount; remainingPercent: number; resetsAt: string | null } | null = null;
+  let best: { account: Account; remainingPercent: number; resetsAt: string | null } | null = null;
   for (const account of accounts) {
     if (!accountAvailableForScope(account, scope, nowMs)) continue;
     const weekly = weeklyRemainingForScope(account, scope, nowMs);
