@@ -48,6 +48,8 @@ export type AdminUserUpdateInput = {
 };
 
 export type AdminUsersRouteProvider = {
+  backendPermissions?: ReturnType<typeof import("../session/backend_permission.js").createBackendPermissionResolver>;
+  connectedNodes?: () => import("../node/registry.js").NodeConnectionSnapshot[];
   backendSetup?: AdminAccessProvider["backendSetup"];
   agentOwnerAccessChange?: AgentOwnerAccessChange;
   roleSql?: () => Promise<LivePostgresSql>;

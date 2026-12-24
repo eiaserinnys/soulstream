@@ -181,3 +181,19 @@ it("pins Codex grants to a known matching identity, never denies", async () => {
   await rule("deny", key, "use", group, "codex");
   expect((await person()).explain("codex", "use", key).allowed).toBe(false);
 });
+
+it("explains direct and group rules independently for each action", async () => {
+  await rule("allow");
+  await rule("deny", personal, "use", group);
+  await rule("allow", null, "manage");
+  const policy = await person();
+  const use = await policy.describe("claude", "use", personal);
+  expect(use.allowed).toBe(false);
+  expect(use.roles).toEqual(expect.arrayContaining([
+    expect.objectContaining({ role_name: "Engineering", group_name: null, overridden: true }),
+    expect.objectContaining({ role_name: "Limited", group_name: "Contractors", decided: true }),
+  ]));
+  const setup = await policy.describe("claude", "manage", personal);
+  expect(setup.allowed).toBe(true);
+  expect(setup.roles.find(r => r.role_name === "Limited")?.rule).toBeNull();
+});

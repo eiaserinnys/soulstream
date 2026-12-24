@@ -4,6 +4,33 @@ import { Button } from "@seosoyoung/soul-ui";
 import { inputClassName } from "./AgentAtomContextFields";
 import { SettingSelectRow } from "./config/SettingFieldWidget";
 
+import { fetchUsageSummary } from "../lib/usage-summary";
+import { CENTRAL_CLAUDE_TARGET, getClaudeAccounts } from "../lib/claude-auth-api";
+import type { AccountScope } from "../../../packages/wire-schema/src/account_scope";
+
+const backendNames = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" };
+type Backend = keyof typeof backendNames;
+type Account = { backend: Backend; key: string; label: string | null };
+type Source = { role_name: string; group_name: string | null };
+type Rule = Source & {
+  account_key: string | null; account_label: string | null; backend_id: Backend | null;
+  level: "use" | "manage"; effect: "allow" | "deny";
+};
+type Decision = {
+  allowed: boolean; deciding: Rule | null; scope: AccountScope; admin?: boolean;
+  disabled?: boolean; unavailable?: string; singleAccountOnly?: boolean; accountRules?: Rule[];
+  roles?: (Source & { rule: Rule | null; decided: boolean; overridden: boolean })[];
+};
+type BackendAnswer = Decision & {
+  noCommon?: boolean;
+  sandbox?: { computers: string[]; adminOnly: boolean };
+  terms?: (Decision & { kind: string; principalId: string; email?: string; name?: string; limits: boolean })[];
+};
+
+async function centralAccounts(request: typeof fetch) {
+  return getClaudeAccounts(request, CENTRAL_CLAUDE_TARGET);
+}
+
 type Folder = { id: string; name: string };
 type Person = { id: string; email: string; displayName: string | null };
 type Entry = { role_id: string; resource_id: string | null; effect?: string; level?: string };
@@ -24,7 +51,7 @@ type Explanation = {
 };
 type Reach = { id: string; level: string }[];
 
-function useAccessData<T>(request: typeof fetch, url: string | null) {
+function useAccessData<T>(request: typeof fetch, url: string | null, load?: (request: typeof fetch) => Promise<T>) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ url: string; attempt: number; data?: T; error?: boolean }>();
   useEffect(() => {
@@ -32,16 +59,18 @@ function useAccessData<T>(request: typeof fetch, url: string | null) {
     const controller = new AbortController();
     void (async () => {
       try {
-        const response = await request(url, { signal: controller.signal });
-        if (!response.ok) throw new Error("Request failed");
-        const data: T = await response.json();
+        const fetchWithSignal: typeof fetch = (input, init) => request(input, { ...init, signal: controller.signal });
+        const data: T = load ? await load(fetchWithSignal) : await fetchWithSignal(url).then(response => {
+          if (!response.ok) throw new Error("Request failed");
+          return response.json();
+        });
         if (!controller.signal.aborted) setResult({ url, attempt, data });
       } catch {
         if (!controller.signal.aborted) setResult({ url, attempt, error: true });
       }
     })();
     return () => controller.abort();
-  }, [request, url, attempt]);
+  }, [request, url, attempt, load]);
   const current = result?.url === url && result.attempt === attempt ? result : undefined;
   return { ...current, loading: Boolean(url && !current), retry: () => setAttempt(value => value + 1) };
 }
@@ -53,14 +82,44 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
   const [sessionId, setSessionId] = useState("");
   const [folderId, setFolderId] = useState("");
   const [profileItemId, setProfileItemId] = useState("");
+  const [backend, setBackend] = useState<Backend | "">("");
+  const [account, setAccount] = useState("");
+  const [action, setAction] = useState("use");
+  function chooseBackend(value: Backend | "") {
+    setBackend(value);
+    setAccount("");
+    if (value) {
+      setFolderId("");
+      setProfileItemId("");
+    }
+  }
+  const usage = useAccessData(request, backend ? "usage" : null, fetchUsageSummary);
+  const central = useAccessData(request, backend === "claude" ? "central" : null, centralAccounts);
   const catalog = useAccessData<{ users: Person[]; folders: Folder[] }>(request, "/api/admin/users");
-  const subjects = useAccessData<{ agentProfiles: Folder[]; sessions: Folder[] }>(request, "/api/admin/access/subjects");
+  const subjects = useAccessData<{ agentProfiles: Folder[]; sessions: Folder[]; savedAccounts?: Account[] }>(request, "/api/admin/access/subjects");
+  const accounts = new Map<string, string>();
+  for (const item of subjects.data?.savedAccounts ?? []) {
+    if (item.backend === backend) accounts.set(item.key.toLowerCase(), item.label || item.key);
+  }
+  for (const item of central.data?.accounts ?? []) accounts.set(item.id.toLowerCase(), item.email || item.id);
+  for (const node of usage.data?.nodes ?? []) {
+    if (backend === "claude") {
+      for (const item of node.providers.claude?.accounts ?? []) accounts.set(item.id.toLowerCase(), item.email || item.id);
+    } else if (backend && node.providers[backend]?.status === "auto") {
+      accounts.set("node:" + node.nodeId.toLowerCase(), node.nodeId);
+    }
+  }
   const subjectKey = agentProfileId ? "agentProfileId" : sessionId ? "sessionId" : "userId";
   const subjectId = agentProfileId || sessionId || userId;
   const userQuery = new URLSearchParams({ userId });
   const folderQuery = new URLSearchParams({ folderId });
   const targetKey = profileItemId ? "profileItemId" : "folderId";
   const targetId = profileItemId || folderId;
+  const backendQuery = new URLSearchParams({ [subjectKey]: subjectId, backendId: backend, action });
+  if (account === "custom") backendQuery.set("customEndpoint", "1");
+  else if (account) backendQuery.set("accountKey", account);
+  const backendResult = useAccessData<BackendAnswer>(request, subjectId && backend
+    ? "/api/admin/access/explain?" + backendQuery : null);
   const explanation = useAccessData<Explanation>(request, subjectId && targetId
     ? `/api/admin/access/explain?${new URLSearchParams({ [subjectKey]: subjectId, [targetKey]: targetId })}` : null);
   const folders = useAccessData<{ folders: (Reach[number] & Folder)[] }>(request, userId ? `/api/admin/access/reach?${userQuery}` : null);
@@ -76,10 +135,10 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
   };
   const entryText = (entry: Entry) =>
     `${entry.resource_id === null ? label("allFolders") : folderName(entry.resource_id)} · ${label(entry.effect === "deny" ? "deny" : entry.level ?? "none")}`;
-  function status(result: { loading: boolean; error?: boolean; retry(): void }) {
+  function status(result: { loading: boolean; error?: boolean; retry(): void }, source?: string) {
     if (result.loading) return <div role="status" aria-label={label("loading")}><div className="v3-run-skeleton v3-run-skeleton--title" /></div>;
     if (result.error) return <div role="alert" className="space-y-2">
-      <p className="text-destructive-foreground">{label("error")}</p>
+      <p className="text-destructive-foreground">{source && source + " · "}{label("error")}</p>
       <Button variant="outline" onClick={result.retry}>{label("retry")}</Button>
     </div>;
   }
@@ -119,18 +178,46 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
     </select>}</SettingSelectRow>
     {status(subjects)}
     <SettingSelectRow label={label("folder")}>{id => <select id={id} className={inputClassName}
-      value={folderId} onChange={event => { setFolderId(event.target.value); setProfileItemId(""); }} disabled={!catalog.data}>
+      value={folderId} onChange={event => { chooseBackend(""); setFolderId(event.target.value); setProfileItemId(""); }} disabled={!catalog.data}>
       <option value="">{label("pickFolder")}</option>
       {catalog.data?.folders.map(folder =>
         <option key={folder.id} value={folder.id}>{folder.name}</option>)}
     </select>}</SettingSelectRow>
     <SettingSelectRow label={adminLabel("profileItem")}>{id => <select id={id} className={inputClassName}
       value={profileItemId} disabled={!subjects.data}
-      onChange={event => { setProfileItemId(event.target.value); setFolderId(""); }}>
+      onChange={event => { chooseBackend(""); setProfileItemId(event.target.value); setFolderId(""); }}>
       <option value="">{adminLabel("pickAgentProfile")}</option>
       {subjects.data?.agentProfiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
     </select>}</SettingSelectRow>
+    <SettingSelectRow label={adminLabel("backend")}>{id => <select id={id} className={inputClassName}
+      value={backend} onChange={event => chooseBackend(event.target.value as Backend | "")}>
+      <option value="">{adminLabel("pickBackend")}</option>
+      {Object.entries(backendNames).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+    </select>}</SettingSelectRow>
+    {backend && <>
+      <SettingSelectRow label={adminLabel("account")}>{id => <select id={id} className={inputClassName}
+        value={account} onChange={event => setAccount(event.target.value)}>
+        <option value="">{adminLabel("allAccounts")}</option>
+        {backend === "claude" && action === "use" && <option value="custom">{adminLabel("custom")}</option>}
+        {[...accounts].map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+      </select>}</SettingSelectRow>
+      <SettingSelectRow label={adminLabel("action")}>{id => <select id={id} className={inputClassName}
+        value={action} onChange={event => {
+          if (account === "custom") setAccount("");
+          setAction(event.target.value);
+        }}>
+        <option value="use">{label("use")}</option>
+        <option value="manage">{adminLabel("setup")}</option>
+      </select>}</SettingSelectRow>
+      {status(usage, adminLabel("usageSource"))}
+      {status(central, adminLabel("centralSource"))}
+    </>}
     {status(catalog)}
+    {subjectId && backend && <section className="space-y-3 break-words" data-v3-selectable-content="true">
+      <h3 className="font-medium">{label("answer")}</h3>
+      {status(backendResult)}
+      {backendResult.data && <BackendResult answer={backendResult.data} accounts={accounts} whole={!account} />}
+    </section>}
     {subjectId && targetId && <section className="space-y-2 break-words" data-v3-selectable-content="true">
       <h3 className="font-medium">{label("answer")}</h3>
       {status(explanation)}
@@ -165,7 +252,7 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
         </ul>}
       </>}
     </section>}
-    {userId && <section className="space-y-2" data-v3-selectable-content="true">
+    {userId && !backend && <section className="space-y-2" data-v3-selectable-content="true">
       <h3 className="font-medium">{label("folderReach")}</h3>
       {status(folders)}
       {folders.data && reachList(folders.data.folders, folder => folder.name)}
@@ -180,4 +267,66 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
       </>}
     </section>}
   </div>;
+}
+
+function BackendResult({answer, accounts, whole}: {answer: BackendAnswer; accounts: Map<string, string>; whole: boolean}) {
+  const { t } = useTranslation();
+  const label = (key: string) => t("admin.accessExplain." + key);
+  const settings = (key: string) => t("settings.accessExplain." + key);
+  const name = (key: string) => accounts.get(key) ?? key;
+  const source = (role: Source) => role.role_name + " · " +
+    (role.group_name ? t("admin.accessExplain.viaGroup", { name: role.group_name }) : label("direct"));
+  function ruleText(rule: Rule) {
+    const target = rule.account_key ? accounts.get(rule.account_key) || rule.account_label || rule.account_key
+      : rule.backend_id ? backendNames[rule.backend_id] : label("allBackends");
+    return [rule.effect === "deny" ? settings("deny") : label("allow"),
+      rule.level === "manage" ? label("setup") : settings("use"), target].join(" · ");
+  }
+  function reason(result: Decision) {
+    if (result.unavailable === "missing") return label("missing");
+    if (result.disabled || result.unavailable === "disabled") return settings("disabled");
+    if (result.admin) return settings("adminSkipsEvaluation");
+    if (result.singleAccountOnly) return label("singleOnly");
+    if (result.deciding) return source(result.deciding) + " · " + ruleText(result.deciding);
+    return label("nothing");
+  }
+  function coverage(scope: AccountScope) {
+    if (scope.kind === "all") return label("allAccounts");
+    if (scope.kind === "all_except") return label("except") + " · " + scope.deniedAccountIds.map(name).join(", ");
+    return scope.accountIds.length ? label("only") + " · " + scope.accountIds.map(name).join(", ") : label("none");
+  }
+  function additionalRules(result: Decision) {
+    return result.accountRules?.map(rule => rule.account_key !== result.deciding?.account_key &&
+      <p key={rule.account_key}>{source(rule)} · {ruleText(rule)}</p>);
+  }
+  const verdict = (result: Decision) => label(result.allowed ? "allowed" : "denied");
+  const sandbox = answer.sandbox;
+  return <>
+    <div className="space-y-2 rounded-floor border border-border p-3" aria-live="polite">
+      <strong className={answer.allowed ? "text-foreground" : "text-destructive-foreground"}>{verdict(answer)}</strong>
+      {whole && <p>{coverage(answer.scope)}</p>}
+      <p>{answer.noCommon ? label("noCommon") : reason(answer)}</p>
+      {sandbox && <p>{label("sandbox")} · {sandbox.adminOnly ? label("adminOnly")
+        : sandbox.computers.join(", ") || label("noComputer")}</p>}
+    </div>
+    {answer.terms ? <>
+      <h3 className="font-medium">{label("involved")}</h3>
+      <ul className="space-y-2">{answer.terms.map((term, index) => <li key={index}>
+        <strong>{label(term.kind)} · {term.email || term.name || term.principalId}</strong> · {verdict(term)}
+        {term.limits && <strong> · {label("limiting")}</strong>}
+        <p>{reason(term)}</p>
+        {whole && <><p>{coverage(term.scope)}</p>{additionalRules(term)}</>}
+      </li>)}</ul>
+    </> : <>
+      <h3 className="font-medium">{label("checked")}</h3>
+      <ul className="space-y-2">{answer.roles?.map((role, index) => <li key={index}>
+        <strong>{source(role)}</strong> · {role.rule ? ruleText(role.rule) : settings("noEntry")}
+        {role.decided && <strong> · {label("decided")}</strong>}
+        {role.overridden && <span> · {label("overridden")}</span>}
+      </li>)}</ul>
+      {!answer.roles?.length && <p>{settings("empty")}</p>}
+      {answer.accountRules?.map(rule => !answer.roles?.some(role => role.rule?.account_key === rule.account_key && role.decided) &&
+        <p key={rule.account_key}>{source(rule)} · {ruleText(rule)}</p>)}
+    </>}
+  </>;
 }

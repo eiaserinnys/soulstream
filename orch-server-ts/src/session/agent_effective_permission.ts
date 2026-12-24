@@ -1,5 +1,5 @@
 import { intersectAccountScopes, type AccountScope } from "@soulstream/wire-schema/account-scope";
-import type { createBackendPermissionResolver } from "./backend_permission.js";
+import type { BackendTarget, createBackendPermissionResolver } from "./backend_permission.js";
 import { evaluateFolders, levels, readFolderGrants, type Folder, type FolderPolicy, type Grant } from "../board/folder_policy.js";
 import type { DashboardAccess } from "../runtime/live_dashboard_access_provider.js";
 import { canUseProfile, readProfileUsePolicy, readProfileUseResources } from "./profile_use_policy.js";
@@ -113,6 +113,43 @@ async function resolveAccountScopes(terms: Term[], resolve: ReturnType<typeof cr
   return scopes;
 }
 
+function backendExplanation(sql: Query, terms: Term[]) {
+  return async (resolve: ReturnType<typeof createBackendPermissionResolver>, target: BackendTarget) => {
+    const profileIds = terms.flatMap(term => term.kind === "profile" && term.principalId ? [term.principalId] : []);
+    const profiles = profileIds.length ? await sql<{principal_id: string; name: string}[]>`
+      SELECT principal_id, name FROM agent_profiles WHERE principal_id = ANY(${profileIds}::uuid[])` : [];
+    const results = await Promise.all(terms.map(async term => {
+      const { kind, email, principalId, sessionId, unavailable } = term;
+      const policy = principalId && term.policy
+        ? await resolve({ kind: kind === "profile" ? "agent_profile" : "user", id: principalId })
+        : null;
+      const result = policy ? await policy.describeTarget(target) : {
+        allowed: false, admin: false, deciding: null, roles: [], accountRules: [],
+        scope: { kind: "accounts" as const, accountIds: [] },
+      };
+      const name = profiles.find(profile => profile.principal_id === principalId)?.name;
+      return { kind, email, name, principalId, sessionId, unavailable, ...result };
+    }));
+    const scope = results.reduce<AccountScope>((value, term) => intersectAccountScopes(value, term.scope), { kind: "all" });
+    const whole = !target.accountKey && !target.customEndpoint;
+    const noCommon = whole && scope.kind === "accounts" && !scope.accountIds.length && results.every(t => t.allowed);
+    const limiting = results.find(t => !t.allowed);
+    const commonKey = whole && scope.kind === "accounts" ? scope.accountIds[0] : undefined;
+    const commonRule = commonKey && results.flatMap(t => "accountRules" in t ? t.accountRules : [])
+      .find(rule => rule.account_key === commonKey);
+    const deciding = limiting ?? results.find(t => t.scope.kind !== "all") ?? results.find(t => !t.admin);
+    const restricted = terms.some(term => !term.admin);
+    return {
+      restricted, admin: !restricted, scope, noCommon,
+      allowed: !limiting && !noCommon,
+      unavailable: limiting?.unavailable,
+      singleAccountOnly: limiting && "singleAccountOnly" in limiting && limiting.singleAccountOnly,
+      deciding: noCommon ? null : commonRule || deciding?.deciding || null,
+      terms: results.map(term => ({ ...term, limits: !term.allowed || (whole && term.scope.kind !== "all") })),
+    };
+  };
+}
+
 async function resolveProfileUse(sql: Query, terms: Term[]) {
   const resources = await readProfileUseResources(sql);
   const policies = await Promise.all(terms.map(async term => ({
@@ -134,7 +171,7 @@ export async function resolveAgentProfilePermission(sql: Query, agentId: string)
   const folders = await sql<Folder[]>`SELECT id, parent_folder_id FROM folders`;
   const terms = await Promise.all([userTerm(sql, folders, "owner", profile.owner_user_id),
     profileTerm(sql, folders, profile.principal_id)]);
-  return { explain: (id: string) => explainTerms(terms, id), resolveProfileUse: () => resolveProfileUse(sql, terms) };
+  return { explainBackend: backendExplanation(sql, terms), explain: (id: string) => explainTerms(terms, id), resolveProfileUse: () => resolveProfileUse(sql, terms) };
 }
 
 export interface AgentLaunchProjection {
@@ -304,6 +341,7 @@ export async function resolveAgentEffectivePermission(
   };
   const ownerUserIds = terms.flatMap(term => term.kind === "owner" && term.principalId ? [term.principalId] : []);
   return {access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain,
+    explainBackend: backendExplanation(sql, terms),
     resolveAccountScopes: (resolve: ReturnType<typeof createBackendPermissionResolver>) => resolveAccountScopes(terms, resolve),
     resolveProfileUse: () => resolveProfileUse(sql, terms)};
 }
