@@ -37,6 +37,44 @@ const serveRoots = (s) => JSON.parse(readFileSync(join(s.dir, 'serve.json'), 'ut
 const GATED = [/^pkill /, /^pgrep /, /^crontab /, /^userdel /, /DROP /];
 const PLAIN_UNINSTALL = 'source "$UNINSTALL_SH"; parse_args "$@"; run_uninstall "$UN_HOME" "$UN_RECEIPT" "$UN_SYSTEMD" "$UN_USRLOCAL" "$UN_LOG"';
 
+test('sandbox rm preserves the host guard and its PATH lookup', () => withFixture(createSandbox, async (sandbox) => {
+  const guardDir = join(sandbox.dir, 'host-guard');
+  const guard = join(guardDir, 'rm');
+  writeFile(guard, `#!/usr/bin/env bash
+if [[ "$PATH" != "${'$'}{0%/*}:"* ]]; then
+  printf 'host guard received the wrong PATH\\n' >&2
+  exit 2
+fi
+export PATH="${'$'}{PATH#*:}"
+if [[ "$*" == *keep-me ]]; then
+  printf 'host guard refused deletion\\n' >&2
+  exit 1
+fi
+exec rm "$@"
+`, 0o755);
+  const removed = join(sandbox.dir, 'remove-me');
+  const kept = join(sandbox.dir, 'keep-me');
+  writeFile(removed);
+  writeFile(kept);
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { createSandbox, runBash } from './install/tests/support/uninstall_env.mjs';
+    const sandbox = createSandbox();
+    try {
+      const [removed, kept] = process.argv.slice(1);
+      const result = await runBash(sandbox, 'rm -- "$1"', [removed]);
+      assert.equal(result.status, 0, result.stderr);
+      const refused = await runBash(sandbox, 'rm -- "$1"', [kept]);
+      assert.equal(refused.status, 1, refused.stderr);
+      assert.match(refused.stderr, /host guard refused deletion/);
+    } finally {
+      sandbox.cleanup();
+    }
+  `, removed, kept], { env: { ...process.env, PATH: `${guardDir}:${process.env.PATH}` } });
+  assert.equal(present(removed), false);
+  assert.equal(present(kept), true);
+}));
+
 test('arguments: --yes and --help are accepted, everything else stops with usage and exit 2', () => withFixture(createSandbox, async (sandbox) => {
   const help = await runBash(sandbox, 'source "$UNINSTALL_SH"; parse_args "$@"; printf "after\\n"', ['--help']);
   assert.equal(help.status, 0);
