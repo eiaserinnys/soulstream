@@ -2119,9 +2119,9 @@ export class TaskExecutor {
       (activeOnEntry || task.activeGenerationRollover !== undefined)
       && !isActiveTaskStatus(task.status);
     const queued = task.interventionQueue.length > 0;
-    // Generation rollover needs the initial builder. Ordinary queued input can
-    // wait until the turn loop has checked the exact batch.
-    if (queued && task.activeGenerationRollover && !stoppedInGenerationWindow() && this.options.turnAccess) {
+    // Preserve the initial builder's queue ownership and the Stop check after
+    // preparation. Preview the batch without removing allowed messages.
+    if (queued && !stoppedInGenerationWindow() && this.options.turnAccess) {
       const batch = dequeueNextTurnInterventions({...task});
       const ids = batch.flatMap(message => message.deliveryId ? [message.deliveryId] : []);
       if (ids.length) {
@@ -2132,9 +2132,7 @@ export class TaskExecutor {
     }
     const empty = queued && task.interventionQueue.length === 0;
     if (empty && !stoppedInGenerationWindow()) task.status = "completed";
-    const queuedInput = !task.activeGenerationRollover && queued && !stoppedInGenerationWindow()
-      ? dequeueNextTurnInterventions(task) : undefined;
-    const initialTurnInput = queuedInput || empty || stoppedInGenerationWindow()
+    const initialTurnInput = empty || stoppedInGenerationWindow()
       ? undefined
       : await this.turnInputBuilder.prepareInitialTurnInput(task, agent);
     if (initialTurnInput?.generationRollover && !stoppedInGenerationWindow()) {
@@ -2149,18 +2147,17 @@ export class TaskExecutor {
     }
     const endedTurnReceipts: TaskDeliveryTurnReceipt[] = [];
     try {
-      const input = queuedInput ?? initialTurnInput;
-      if (input && !stoppedInGenerationWindow()) {
+      if (initialTurnInput && !stoppedInGenerationWindow()) {
         await this.consumeTurnLoop(
           task,
           agent,
           runner,
-          input,
+          initialTurnInput,
           endedTurnReceipts,
           true,
         );
       } else {
-        const unstarted = queuedInput ?? initialTurnInput?.interventions;
+        const unstarted = initialTurnInput?.interventions;
         if (unstarted?.length) {
           task.interventionQueue = [...unstarted, ...task.interventionQueue];
         }
@@ -2211,6 +2208,7 @@ export class TaskExecutor {
     const replayedUnconsumedRuntimeFollowups = new Set<string | InterventionMessage>();
     const pendingExactRuntimeFollowupReplays: InterventionMessage[] = [];
     while (true) {
+      const activeBeforePreparation = isActiveTaskStatus(task.status);
       let currentTurnInterventions = Array.isArray(pending) ? pending : pending.interventions ?? [];
       const deliveries = currentTurnInterventions.flatMap(message => message.deliveryId ? [message.deliveryId] : []);
       let scopedSteering = false;
@@ -2265,6 +2263,12 @@ export class TaskExecutor {
           task.pendingClaudeBackendRolloverFrom,
           task.claudeBackendRolloverReason ?? "prompt_too_long",
         );
+      }
+      currentTurnInterventions = turnInput.interventions ?? [];
+      if (activeBeforePreparation && !isActiveTaskStatus(task.status)) {
+        task.interventionQueue = [...currentTurnInterventions, ...task.interventionQueue];
+        await task.interruptRequest?.catch(() => false);
+        break;
       }
       const rolloverCycleFromForTurn = turnInput.generationRollover
         ? undefined
