@@ -17,6 +17,7 @@ import type { McpConfigService } from "../mcp_config_service.js";
 import type { ModelCatalog } from "../model_catalog.js";
 import type { ChildCompletionConsumptionRecorder } from "../task/child_completion_consumption.js";
 import type { TaskExecutor } from "../task/task_executor.js";
+import type { EffectiveWorkerEnv } from "../runtime/worker_runtime_config_merge.js";
 import type {
   StartExecutionCallback,
   TaskManager,
@@ -44,6 +45,7 @@ export interface McpRuntime {
   attachmentMaterializer?: ReturnType<typeof createAttachmentMaterializer>;
   nodeId: string;
   agentsConfigPath: string;
+  effectiveEnv?: EffectiveWorkerEnv;
   db: SessionDB;
   taskManager: TaskManager;
   taskExecutor: TaskExecutor;

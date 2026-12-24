@@ -71,8 +71,8 @@ export function declaredExecutablePath(
   declared: DeclaredDeploymentEnv,
   kind: ReleaseExecutableIdentity["kind"],
 ): string | undefined {
-  const slot = kind === "claude" ? "CLAUDE_CODE_EXECPATH" : "CODEX_CLI_PATH";
-  const raw = declaredValue(declared, slot);
+  if (kind === "codex") return undefined;
+  const raw = declaredValue(declared, "CLAUDE_CODE_EXECPATH");
   return raw && raw.length > 0 ? raw : undefined;
 }
 

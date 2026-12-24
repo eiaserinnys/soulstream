@@ -77,6 +77,16 @@ before(async () => {
   releaseDirectory = join(temporaryRoot, "release");
   await mkdir(releaseDirectory, { recursive: true });
   await execFileAsync("tar", ["-xzf", packSummary.tarball, "-C", releaseDirectory]);
+  await writeWorkerRuntimeConfigCache(join(appRoot, "worker-runtime-config"), {
+    nodeId: "portable-release-e2e",
+    logLevel: "error",
+    mcpEnabled: true,
+    mcpRequireAuth: true,
+    agentsConfigPath: join(appRoot, "agents.yaml"),
+    soulRunnerStateDir: join(appRoot, "runner-state"),
+    soulRunnerArtifactDir: join(releaseDirectory, "runner"),
+    soulRunnerReleasesDir: join(appRoot, "releases"),
+  });
   envFile = join(releaseDirectory, ".env.soul-server-ts");
   const port = await reservePort();
   const mcpInternalPort = await reservePort();
@@ -346,6 +356,14 @@ test("fetch_node_bundle downloads the release, binds it, and the swapped dist st
   // bind reads this document while the payload still sits at dist.next; startup
   // later reads the same bytes from dist, so a copy is enough for identity.
   await cp(join(appRoot, "agent-profile-cache.json"), join(serviceDirectory, "agent-profile-cache.json"));
+  await writeWorkerRuntimeConfigCache(join(serviceDirectory, "worker-runtime-config"), {
+    nodeId: "fetch-node-bundle-e2e",
+    logLevel: "error",
+    agentsConfigPath: join(appRoot, "agents.yaml"),
+    soulRunnerStateDir: join(serviceDirectory, "runner-state"),
+    soulRunnerArtifactDir: join(installDirectory, "runner"),
+    soulRunnerReleasesDir: join(serviceDirectory, "releases"),
+  });
   const fetchEnvFile = join(serviceDirectory, ".env.soul-server-ts");
   const port = await reservePort();
   const envLines = [
@@ -443,6 +461,78 @@ test("fetch_node_bundle downloads the release, binds it, and the swapped dist st
  * Serves a packed node.tar.gz as the GitHub Releases downloads the fetch script
  * expects: sidecar on 127.0.0.1, tarball behind a cross-host 302 to 127.0.0.2.
  */
+async function writeWorkerRuntimeConfigCache(directory, options) {
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  await writeFile(join(directory, "worker-runtime-config.json"), JSON.stringify({
+    schema_version: 1,
+    fetched_at: "2000-01-01T00:00:00Z",
+    nodeId: options.nodeId,
+    config: {
+      nodeId: options.nodeId,
+      atom: { enabled: false, serverUrl: "", publicUrl: null, rootNodeId: null, ruleRootIds: [] },
+      authBoundary: { jwtSecret: "" },
+      integrations: {
+        typesafeApiKey: "",
+        turnSummaryOpenaiKey: "",
+        llmOpenaiApiKey: "",
+        llmAnthropicApiKey: "",
+        codexApiKey: "",
+        hanielOrchUrl: null,
+        hanielOrchToken: "",
+        opencodeGoApiKey: "",
+      },
+      workerDefaults: {
+        logLevel: options.logLevel,
+        dashUserName: "",
+        mcpEnabled: options.mcpEnabled ?? false,
+        mcpPath: "/mcp",
+        mcpRequireAuth: options.mcpRequireAuth ?? false,
+        mcpAllowedHosts: ["localhost", "127.0.0.1"],
+        claudeAccountPoolEnabled: true,
+        claudeSessionRuntimeV2Enabled: true,
+        claudeSessionRuntimeIdleTtlMs: 300_000,
+        claudeSessionRuntimeMaxEntries: 16,
+        claudeSessionRuntimeTurnTimeoutMs: 1_200_000,
+        claudeBackgroundFollowupDeadlineMs: 120_000,
+        claudeBackgroundRetentionCapMs: 3_600_000,
+        codexAppServerRequestTimeoutMs: null,
+        codexAppServerStartupTimeoutMs: null,
+        codexDetachedResultRetentionMs: 1_800_000,
+        soulRunnerLeaseTimeoutMs: 1_800_000,
+        soulRunnerReaperIntervalMs: 15_000,
+        soulRunnerTerminalRetentionMs: 86_400_000,
+        sessionIsolationLocalMcp: null,
+        sessionIsolationTestDatabaseUrl: "",
+      },
+      node: {
+        soulstreamBackends: null,
+        modelCatalogGroups: [],
+        worktreeMcpEnabled: false,
+        worktreeCreateTimeoutMs: 120_000,
+        soulRunnerProcessEnabled: true,
+        sessionIsolationMode: "off",
+        agentsConfigPath: options.agentsConfigPath,
+        agentCommonFilesDir: null,
+        agyCliPath: null,
+        codexCliPath: null,
+        claudeAccountsDir: null,
+        claudeAuthTokenPath: null,
+        claudeSharedHomeDir: null,
+        dashUserPortrait: "",
+        incomingFileDir: null,
+        soulRunnerStateDir: options.soulRunnerStateDir,
+        soulRunnerArtifactDir: options.soulRunnerArtifactDir,
+        soulRunnerReleasesDir: options.soulRunnerReleasesDir,
+        worktreeProjectsRoot: null,
+        sessionIsolationPastaPath: null,
+        sessionIsolationTestDatabase: null,
+        hanielDashboardUrl: null,
+        hanielDashboardToken: "",
+      },
+    },
+  }), { mode: 0o600 });
+}
+
 async function startBundleReleaseServer(tarballPath) {
   const tarball = await readFile(tarballPath);
   const digest = sha256(tarball);

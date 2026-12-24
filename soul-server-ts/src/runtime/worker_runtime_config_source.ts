@@ -32,6 +32,7 @@ export interface WorkerRuntimeConfigSourceOptions {
   readonly fetchImpl?: typeof fetch;
   readonly seedPayload?: WorkerSeedPayload;
   readonly refreshIntervalMs?: number;
+  readonly retryIntervalMs?: number;
   readonly fetchTimeoutMs?: number;
   readonly now?: () => Date;
 }
@@ -41,20 +42,30 @@ export interface WorkerRuntimeConfigSourceOptions {
  * 노드 데이터 폴더의 last-known-good 캐시에 원자적으로 보존한다.
  * 중앙에 닿지 못하면 직전에 받은 설정(또는 캐시)을 그대로 유지한다.
  */
+type FetchOutcome = "ok" | "retryable" | "fatal";
+
 export class WorkerRuntimeConfigSource {
   private current: ResolvedWorkerRuntimeConfig | null = null;
   private timer: NodeJS.Timeout | null = null;
-  private refreshInFlight: Promise<boolean> | null = null;
+  private refreshInFlight: Promise<FetchOutcome> | null = null;
   private seeded = false;
+  private stopped = false;
+  private waitTimer: NodeJS.Timeout | null = null;
+  private waitResolve: (() => void) | null = null;
   private readonly listeners = new Set<() => void>();
 
   constructor(private readonly options: WorkerRuntimeConfigSourceOptions) {}
 
   async start(): Promise<void> {
     await this.loadCache();
-    await this.seedOnce();
-    await this.refresh();
-    if (!this.timer) {
+    const hasCache = this.current !== null;
+    await this.seedWithOutcome();
+    if (hasCache) {
+      await this.refreshOutcome();
+    } else {
+      await this.waitForInitialConfig();
+    }
+    if (!this.timer && !this.stopped) {
       this.timer = setInterval(() => {
         if (!this.refreshInFlight) void this.refresh();
       }, this.options.refreshIntervalMs ?? 60_000);
@@ -63,8 +74,14 @@ export class WorkerRuntimeConfigSource {
   }
 
   stop(): void {
+    this.stopped = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (this.waitTimer) clearTimeout(this.waitTimer);
+    this.waitTimer = null;
+    const resolve = this.waitResolve;
+    this.waitResolve = null;
+    resolve?.();
   }
 
   get(): ResolvedWorkerRuntimeConfig | null {
@@ -77,6 +94,10 @@ export class WorkerRuntimeConfigSource {
   }
 
   async refresh(): Promise<boolean> {
+    return (await this.refreshOutcome()) === "ok";
+  }
+
+  private async refreshOutcome(): Promise<FetchOutcome> {
     if (this.refreshInFlight) return await this.refreshInFlight;
     this.refreshInFlight = this.fetchRuntime();
     try {
@@ -86,7 +107,36 @@ export class WorkerRuntimeConfigSource {
     }
   }
 
-  private async fetchRuntime(): Promise<boolean> {
+  private async waitForInitialConfig(): Promise<void> {
+    const retryIntervalMs = this.options.retryIntervalMs ?? 5_000;
+    while (!this.stopped) {
+      if (!this.seeded) await this.seedWithOutcome();
+      const outcome = await this.refreshOutcome();
+      if (outcome === "ok" || outcome === "fatal") return;
+      this.options.logger.warn(
+        { retryIntervalMs },
+        "Worker runtime config is unavailable; waiting before retrying",
+      );
+      await this.wait(retryIntervalMs);
+    }
+  }
+
+  private wait(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      if (this.stopped) {
+        resolve();
+        return;
+      }
+      this.waitResolve = resolve;
+      this.waitTimer = setTimeout(() => {
+        this.waitTimer = null;
+        this.waitResolve = null;
+        resolve();
+      }, ms);
+    });
+  }
+
+  private async fetchRuntime(): Promise<FetchOutcome> {
     const { nodeId, runtimeUrl, fetchImpl = fetch, fetchTimeoutMs = 10_000 } = this.options;
     const url = new URL(runtimeUrl);
     url.searchParams.set("node_id", nodeId);
@@ -96,8 +146,24 @@ export class WorkerRuntimeConfigSource {
         headers: this.options.headers,
         signal: AbortSignal.timeout(fetchTimeoutMs),
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const parsed = workerRuntimeConfigResponseSchema.parse(await response.json());
+      if (!response.ok) {
+        const outcome: FetchOutcome = response.status >= 500 ? "retryable" : "fatal";
+        this.options.logger.warn(
+          { error: `HTTP ${response.status}` },
+          "Worker runtime config refresh failed; keeping last-known config",
+        );
+        return outcome;
+      }
+      let parsed: ReturnType<typeof workerRuntimeConfigResponseSchema.parse>;
+      try {
+        parsed = workerRuntimeConfigResponseSchema.parse(await response.json());
+      } catch (error) {
+        this.options.logger.warn(
+          { error: errorMessage(error) },
+          "Worker runtime config refresh failed; keeping last-known config",
+        );
+        return isAbortError(error) ? "retryable" : "fatal";
+      }
       const previous = this.current;
       this.current = parsed.config;
       try {
@@ -120,13 +186,13 @@ export class WorkerRuntimeConfigSource {
           }
         }
       }
-      return true;
+      return "ok";
     } catch (error) {
       this.options.logger.warn(
         { error: errorMessage(error) },
         "Worker runtime config refresh failed; keeping last-known config",
       );
-      return false;
+      return "retryable";
     }
   }
 
@@ -151,9 +217,8 @@ export class WorkerRuntimeConfigSource {
     }
   }
 
-  private async seedOnce(): Promise<void> {
-    if (this.seeded || !this.options.seedPayload) return;
-    this.seeded = true;
+  private async seedWithOutcome(): Promise<FetchOutcome> {
+    if (this.seeded || !this.options.seedPayload) return "ok";
     const { seedUrl, fetchImpl = fetch, fetchTimeoutMs = 10_000 } = this.options;
     try {
       const response = await fetchImpl(seedUrl, {
@@ -167,12 +232,18 @@ export class WorkerRuntimeConfigSource {
           { status: response.status },
           "Worker runtime config seed was not accepted; keeping the last known config or environment",
         );
+        if (response.status >= 500) return "retryable";
+        this.seeded = true;
+        return "fatal";
       }
+      this.seeded = true;
+      return "ok";
     } catch (error) {
       this.options.logger.warn(
         { error: errorMessage(error) },
         "Worker runtime config seed failed; keeping the last known config or environment",
       );
+      return "retryable";
     }
   }
 }
@@ -198,6 +269,11 @@ async function writeCache(
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function isAbortError(error: unknown): boolean {
+  const name = (error as { name?: unknown } | null)?.name;
+  return name === "TimeoutError" || name === "AbortError";
 }
 
 export type WorkerSeedEnv = Env & {

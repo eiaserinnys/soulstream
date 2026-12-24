@@ -75,7 +75,11 @@ export async function runScriptStep(
   const task = context.callerSessionId ? runtime.taskManager.getTask(context.callerSessionId) : undefined;
   const workspaceDir = task?.resolvedWorkspaceDir ?? task?.runner?.engine.workspaceDir;
   if (!workspaceDir) return failed("SCRIPT_UNAVAILABLE", "호출 세션의 작업 폴더를 알 수 없어 스크립트를 띄우지 않았습니다");
-  const env = withScratchWorkspaceEnv(processEnvironment(), { workspaceDir, agentId: task?.profileId });
+  const env = withScratchWorkspaceEnv(processEnvironment(), {
+    workspaceDir,
+    agentId: task?.profileId,
+    agentCommonFilesDir: runtime.effectiveEnv?.agentCommonFilesDir,
+  });
   const commonFilesDir = env[AGENT_COMMON_FILES_DIR_ENV];
   if (!commonFilesDir) return failed("SCRIPT_UNAVAILABLE", `${AGENT_COMMON_FILES_DIR_ENV}가 없어 스크립트를 띄우지 않았습니다`);
   for (const name of Object.keys(env)) {

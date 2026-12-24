@@ -48,28 +48,6 @@ const CONTINUATION_PROMPT =
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
-async function withProcessEnvValue(
-  key: string,
-  value: string | undefined,
-  fn: () => Promise<void> | void,
-): Promise<void> {
-  const previous = process.env[key];
-  try {
-    if (value === undefined) {
-      delete process.env[key];
-    } else {
-      process.env[key] = value;
-    }
-    await fn();
-  } finally {
-    if (previous === undefined) {
-      delete process.env[key];
-    } else {
-      process.env[key] = previous;
-    }
-  }
-}
-
 async function* clientEvents(events: ClaudeClientEvent[]): AsyncGenerator<ClaudeClientEvent> {
   for (const event of events) {
     yield event;
@@ -1325,26 +1303,25 @@ describe("ClaudeEngineAdapter options parity", () => {
   });
 
   it("어댑터가 SCRATCH_WORKSPACE_DIR를 extraEnv보다 마지막에 덮어쓴다", async () => {
-    await withProcessEnvValue(AGENT_COMMON_FILES_DIR_ENV, "/srv/agent-common", async () => {
-      const { captured, engine } = captureEngine({
-        workspaceDir: "/tmp/right-claude-work",
-        agentId: "claude-agent",
-      });
+    const { captured, engine } = captureEngine({
+      workspaceDir: "/tmp/right-claude-work",
+      agentId: "claude-agent",
+      processEnv: { [AGENT_COMMON_FILES_DIR_ENV]: "/srv/agent-common" },
+    });
 
-      await collect(engine.execute({
-        prompt: "hi",
-        extraEnv: {
-          [SCRATCH_WORKSPACE_DIR_ENV]: "/tmp/wrong-claude-work",
-          [SOULSTREAM_AGENT_ID_ENV]: "wrong-agent",
-          [AGENT_COMMON_FILES_DIR_ENV]: "/tmp/wrong-common",
-        },
-      }));
+    await collect(engine.execute({
+      prompt: "hi",
+      extraEnv: {
+        [SCRATCH_WORKSPACE_DIR_ENV]: "/tmp/wrong-claude-work",
+        [SOULSTREAM_AGENT_ID_ENV]: "wrong-agent",
+        [AGENT_COMMON_FILES_DIR_ENV]: "/tmp/wrong-common",
+      },
+    }));
 
-      expect(captured[0]!.env).toMatchObject({
-        [SCRATCH_WORKSPACE_DIR_ENV]: "/tmp/right-claude-work",
-        [SOULSTREAM_AGENT_ID_ENV]: "claude-agent",
-        [AGENT_COMMON_FILES_DIR_ENV]: "/srv/agent-common",
-      });
+    expect(captured[0]!.env).toMatchObject({
+      [SCRATCH_WORKSPACE_DIR_ENV]: "/tmp/right-claude-work",
+      [SOULSTREAM_AGENT_ID_ENV]: "claude-agent",
+      [AGENT_COMMON_FILES_DIR_ENV]: "/srv/agent-common",
     });
   });
 

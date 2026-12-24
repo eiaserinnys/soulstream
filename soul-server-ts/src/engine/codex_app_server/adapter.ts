@@ -10,7 +10,7 @@ import {
   type RunnerEventFrame,
 } from "../../runner/frame_protocol.js";
 import { sanitizeCodexEnv } from "../codex_env.js";
-import { withScratchWorkspaceEnv } from "../scratch_workspace_env.js";
+import { AGENT_COMMON_FILES_DIR_ENV, withScratchWorkspaceEnv } from "../scratch_workspace_env.js";
 import type {
   BackendId,
   CodexDetachedCommandRuntimeActivity,
@@ -535,7 +535,11 @@ export class CodexAppServerEngineAdapter implements EnginePort {
   ): CodexAppServerClientPort {
     const env = withScratchWorkspaceEnv(
       sanitizeCodexEnv(config.processEnv ?? process.env),
-      { workspaceDir: config.workspaceDir, agentId: config.agentId },
+      {
+        workspaceDir: config.workspaceDir,
+        agentId: config.agentId,
+        agentCommonFilesDir: (config.processEnv ?? process.env)[AGENT_COMMON_FILES_DIR_ENV],
+      },
     );
     if (config.apiKey && config.apiKey.trim()) {
       env.CODEX_API_KEY = config.apiKey;

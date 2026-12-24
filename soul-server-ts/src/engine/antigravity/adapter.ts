@@ -18,7 +18,7 @@ import type {
   EngineUserInput,
   SSEEventPayload,
 } from "../protocol.js";
-import { withScratchWorkspaceEnv } from "../scratch_workspace_env.js";
+import { AGENT_COMMON_FILES_DIR_ENV, withScratchWorkspaceEnv } from "../scratch_workspace_env.js";
 import { antigravityMcpGatewayUpstreams, writeAntigravityMcpGatewayConfig } from "./agent_definition.js";
 import { antigravityTurnCostUsd } from "../list_price.js";
 import { ANTIGRAVITY_QUOTA_ERROR_CODE } from "../usage_limit_stop.js";
@@ -224,7 +224,11 @@ export class AntigravityEngineAdapter implements EnginePort {
             )),
             ...(params.extraEnv ?? {}),
           },
-          { workspaceDir: this.workspaceDir, agentId: this.options.agentId },
+          {
+            workspaceDir: this.workspaceDir,
+            agentId: this.options.agentId,
+            agentCommonFilesDir: this.options.processEnv[AGENT_COMMON_FILES_DIR_ENV],
+          },
         ),
         input: antigravityUserMessage(params.prompt), logger: this.logger,
       });
