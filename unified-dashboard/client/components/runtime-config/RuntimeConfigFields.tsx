@@ -41,7 +41,7 @@ function RuntimeConfigField({
   const reset = draft.resets.includes(field.key);
   const overrideStatus = overridden || (field.override && field.secret) ? (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground">
-      <span className="text-xs">{t(overridden ? "admin.runtimeConfig.local" : "admin.runtimeConfig.inherited")}</span>
+      <p>{t(overridden ? "admin.runtimeConfig.local" : "admin.runtimeConfig.inherited")}</p>
       {overridden && (
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={reset} disabled={disabled} onChange={event => onSecretRemove(field, event.target.checked)} />
@@ -64,9 +64,9 @@ function RuntimeConfigField({
         onChange={value => onSecretChange(field, value)}
         statusSlot={overrideStatus ??
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground">
-            <span className="text-xs" data-v3-selectable-content="true">
+            <p data-v3-selectable-content="true">
               {t(secret.configured ? "admin.runtimeConfig.status.configured" : "admin.runtimeConfig.status.unconfigured")}
-            </span>
+            </p>
             <label className="flex items-center gap-1.5">
               <input
                 type="checkbox"

@@ -1,3 +1,4 @@
+import type { Logger } from "pino";
 import { selectTaskAccount } from "../runner/runner_process_runtime_factory.js";
 import { hostMessages } from "../security/host_access.js";
 import { fetchOrchResponse } from "../control_plane/persistence_host_transport.js";
@@ -44,7 +45,8 @@ import { EventOutbox } from "../upstream/event_outbox.js";
 import { EventOutboxPump } from "../upstream/event_outbox_pump.js";
 import { EventOutboxPumpMux } from "../upstream/event_outbox_pump_mux.js";
 import { RunnerRegistrationScanCache } from "../runner/runner_registration_scan_cache.js";
-import { composeTaskRuntime, createWorkerAttachmentRuntime, readWorkerTurnAccess, type TaskRuntimeComposition } from "./task_runtime_composition.js";
+import { composeTaskRuntime, createWorkerAttachmentRuntime, type TaskRuntimeComposition } from "./task_runtime_composition.js";
+import { WORKER_NOTIFICATION_ACCESS_POLICY, WORKER_TURN_START_ACCESS_POLICY, readWorkerTurnAccess } from "./worker_turn_access.js";
 import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
 import { composeClaudeRuntime, composeClaudeAccountServices, composeQueuedDeliveryStartupRecovery, createClaudeForegroundRegistry } from "./claude_runtime_composition.js";
 import { composeClaudeLoginService, seedLegacyClaudeAccount } from "./claude_login_runtime_composition.js";
@@ -62,10 +64,14 @@ import { composeWorktreeService, composeWorktreeSweeper, resolveWorktreeWorkspac
 import { listActiveTaskWorkspaceDirs } from "./task_active_workspace_dirs.js";
 export type { WorkerComposition, WorkerCompositionParams } from "./worker_composition_types.js";
 
-export function createNotificationScopeResolver(config: ReturnType<typeof buildOrchProxyConfig>) {
+export function createNotificationScopeResolver(
+  config: ReturnType<typeof buildOrchProxyConfig>,
+  logger: Pick<Logger, "warn" | "info">,
+) {
   return async (sessionId: string, deliveryId: string) => {
-    const decision = await readWorkerTurnAccess(config, sessionId, [deliveryId]);
-    // A refusal can leave an unscoped session. Queue it for the executor to settle.
+    const decision = await readWorkerTurnAccess(
+      config, sessionId, [deliveryId], WORKER_NOTIFICATION_ACCESS_POLICY, { logger },
+    );
     return decision.scopedSteering === true || decision.deniedDeliveryIds?.includes(deliveryId) === true;
   };
 }
@@ -247,7 +253,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     modelCatalog,
     sessionMutations,
     observePersistentResume, attachmentRuntime.taskRuntime.prepareAttachmentInput,
-    createNotificationScopeResolver(orchProxyConfig),
+    createNotificationScopeResolver(orchProxyConfig, logger),
   );
   worktreeService = composeWorktreeService(env, orchHostClientDeps,
     () => listActiveTaskWorkspaceDirs(taskManager.listTasks(), (profileId) => agentRegistry.get(profileId)?.workspace_dir),
@@ -258,7 +264,8 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const nodeServicesObservation = resolveNodeServicesObservation(env);
   db.configureScheduleHost(new ScheduleHostClient(orchHostClientDeps));
   const scheduleService = new SoulstreamScheduleService(db.schedules(), broadcaster, persistence, logger);
-  const turnAccess = (sessionId: string) => readWorkerTurnAccess(orchProxyConfig, sessionId, []);
+  const turnAccess = (sessionId: string) =>
+    readWorkerTurnAccess(orchProxyConfig, sessionId, [], WORKER_TURN_START_ACCESS_POLICY, { logger });
   const engineFactory = createEngineFactory({
     env,
     logger,

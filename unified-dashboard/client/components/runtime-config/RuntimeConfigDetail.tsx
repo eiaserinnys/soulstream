@@ -53,6 +53,9 @@ export interface RuntimeConfigDetailProps {
   onDeleteConfirm: () => void;
 }
 
+const revealSaved = (element: HTMLElement | null) => { element?.scrollIntoView?.({ block: "nearest" }); };
+const revealDeleted = (element: HTMLElement | null) => { element?.scrollIntoView?.({ block: "center" }); };
+
 export function RuntimeConfigDetail({
   selection,
   selectionTitle,
@@ -124,7 +127,7 @@ export function RuntimeConfigDetail({
         </SettingsAlert>
       ) : null}
       <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-        {saved === true ? <p ref={el => { el?.scrollIntoView?.({ block: "nearest" }); }} role="status" className="mr-auto text-sm text-foreground">{t("jobs.common.saved")}</p> : null}
+        {saved === true ? <p ref={revealSaved} role="status" className="mr-auto text-sm text-foreground">{t("jobs.common.saved")}</p> : null}
         {reloadButton}
         <Button
           ref={saveRef}
@@ -186,7 +189,7 @@ export function RuntimeConfigDetail({
   return (
     <>
       <SettingsDetailHeader title={selectionTitle} selectableTitle={selection.kind !== "central"} actions={deleteButton} />
-      {saved === "deleted" && <p role="status" ref={el => { el?.scrollIntoView?.({ block: "center" }); }}>{t("admin.runtimeConfig.deleted")}</p>}
+      {saved === "deleted" && <p role="status" ref={revealDeleted} className="text-sm text-foreground">{t("admin.runtimeConfig.deleted")}</p>}
       <form
         ref={formRef}
         className="space-y-4"

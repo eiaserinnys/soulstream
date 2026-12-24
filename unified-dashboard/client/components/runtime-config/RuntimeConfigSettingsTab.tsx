@@ -180,7 +180,8 @@ export function RuntimeConfigSettingsTab({ request = fetch }: { request?: typeof
     const detail = key === "admin.runtimeConfig.invalidError" && caught instanceof ServerHttpError
       ? caught.failure.issues?.map(issue => {
           if (!isRecord(issue) || typeof issue.field !== "string") return "";
-          const label = (path: string) => {
+          const label = (issuePath: string) => {
+            const path = issuePath.replace(/(\.\d+)+$/, "");
             const [group, name] = path.split(".");
             const area = CENTRAL_AREAS.find(item => item.key === group);
             const field = area?.fields.find(item => item.key === name) ?? NODE_ALL_FIELDS.find(item => item.key === path);

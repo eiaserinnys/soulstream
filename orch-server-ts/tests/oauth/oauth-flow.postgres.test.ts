@@ -2,7 +2,7 @@ import { createUserEmailRepository } from "../../src/auth/user_email_repository.
 import { AUTH_COOKIE_NAME } from "../../src/auth/auth_cookie.js";
 import { createHash, createSign, generateKeyPairSync } from "node:crypto";
 import { customFetch } from "openid-client";
-import { request as httpRequest } from "node:http";
+import { request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer } from "node:net";
 import Fastify from "fastify";
 import postgres from "postgres";
@@ -45,13 +45,17 @@ async function freePort(): Promise<number> {
   return port;
 }
 
+async function listen() {
+  app.server.prependListener("request", (_req: IncomingMessage, res: ServerResponse) => { res.shouldKeepAlive = false; });
+  await app.listen({ host: "127.0.0.1", port: Number(new URL(issuer).port) });
+}
 async function start() {
   app = Fastify();
   await registerOAuthRoutes(app, {
     issuer, sql,
     interaction: (provider, req, res) => finishOAuthInteraction(provider, req, res, accountId),
   });
-  await app.listen({ host: "127.0.0.1", port: Number(new URL(issuer).port) });
+  await listen();
 }
 async function register(redirect = "http://127.0.0.1:10001/callback", scope?: string) {
   const response = await fetch(`${issuer}/api/oauth/register`, {
@@ -187,7 +191,7 @@ async function startDashboardOAuthServer(state: DashboardOAuthTestState) {
       authorizeUser: dependencies.authorizeUser,
     },
   });
-  await app.listen({ host: "127.0.0.1", port: Number(new URL(issuer).port) });
+  await listen();
   return dependencies;
 }
 

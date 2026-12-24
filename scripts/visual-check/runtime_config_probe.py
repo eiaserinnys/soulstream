@@ -343,6 +343,42 @@ def outcomes(page, ctx):
     return dialog_shot(page, ctx)
 
 
+def stays_put(page, ctx):
+    original = page.viewport_size
+    crossed = {"width": 600 if original["width"] > 640 else 700, "height": original["height"]}
+    tab = open_tab(page, ctx)
+    aside_button(tab, "노드 기본값").click()
+    pane = page.locator(".config-detail")
+    status = tab.get_by_role("status")
+    save = tab.locator("button[type=submit]")
+    for value in ("/sample-first", "/sample-second"):
+        tab.get_by_label("MCP 경로", exact=True).fill(value)
+        save.click()
+        fully_visible(status)
+        fully_visible(save)
+    pane.evaluate("e => e.scrollTop = 0")
+    expect(status).not_to_be_in_viewport()
+    for size in (crossed, original):
+        page.set_viewport_size(size)
+        page.wait_for_timeout(600)
+        assert pane.evaluate("e => e.scrollTop") == 0, size
+
+    aside_button(tab, "sample-node").click()
+    for turn in range(2):
+        tab.get_by_role("button", name="노드 설정 삭제").click()
+        tab.get_by_role("alert").get_by_role("button", name="삭제", exact=True).click()
+        expect(status).to_contain_text("삭제했습니다.")
+        fully_visible(status)
+        if turn == 0:
+            pane.evaluate("e => e.scrollTop = e.scrollHeight")
+            expect(status).not_to_be_in_viewport()
+            for size in (crossed, original):
+                page.set_viewport_size(size)
+                page.wait_for_timeout(600)
+                expect(status).not_to_be_in_viewport()
+    return dialog_shot(page, ctx)
+
+
 def overrides(page, ctx):
     tab = open_tab(page, ctx)
     aside_button(tab, "sample-usage-node").click()
@@ -408,6 +444,7 @@ def scenario(probe):
         ("outcomes", outcomes, [390, 1440], ["light"]),
         ("overrides", overrides, [1440, 390], ["dark"]),
         ("labels", labels, [1440, 390], ["light"]),
+        ("stay", stays_put, [1440, 390], ["light"]),
         ("reference", reference, [1440, 390], ["light", "dark"]),
         ("loading", loading, [1440, 390], ["light"]),
         ("global", global_settings, [1440], ["light", "dark"]),
