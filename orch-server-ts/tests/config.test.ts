@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
-  ORCH_SERVER_ENVIRONMENT_VARIABLES,
   createApp,
   createEnvironmentConfigProvider,
   loadOrchServerEnvironment,
@@ -75,7 +74,7 @@ describe("orch-server-ts config scaffold", () => {
     );
   });
 
-  it("maps the supported environment surface and tracks the ignored folder setting", async () => {
+  it("maps the supported environment surface", async () => {
     const config = loadOrchServerEnvironment({
       NODE_NAME: "orch-primary",
       DEFAULT_EXECUTION_NODE_ID: "node-k",
@@ -84,13 +83,6 @@ describe("orch-server-ts config scaffold", () => {
       PORT: "5300",
       DATABASE_URL: "postgres://orch@localhost/orch",
       DASHBOARD_DIR: "/srv/dashboard",
-      DASHBOARD_USER_FOLDER_ACCESS: JSON.stringify({
-        " User@Example.com ": {
-          restricted: false,
-          allowed_folder_ids: [" alpha ", "", 12],
-        },
-        "legacy@example.com": ["beta"],
-      }),
       ATOM_ENABLED: "yes",
       ATOM_SERVER_URL: "https://atom.example.com",
       ATOM_ROOT_NODE_ID: "root-node",
@@ -127,7 +119,6 @@ describe("orch-server-ts config scaffold", () => {
       dashboard_dir: "/srv/dashboard",
       agent_characters_dir: null,
       soulstream_public_url: "https://dashboard.example.test",
-      dashboard_user_folder_access_configured: true,
       atom_enabled: true,
       atom_server_url: "https://atom.example.com",
       atom_root_node_id: "root-node",
@@ -196,7 +187,6 @@ describe("orch-server-ts config scaffold", () => {
       port: 5200,
       trusted_proxy: "loopback",
       dashboard_dir: "",
-      dashboard_user_folder_access_configured: false,
       atom_enabled: false,
       atom_root_node_id: null,
       domain_catalog_node_id: "",
@@ -323,10 +313,6 @@ describe("orch-server-ts config scaffold", () => {
       ...minimalEnvironment(),
       ATOM_ENABLED: "sometimes",
     })).toThrow(/ATOM_ENABLED/);
-    expect(loadOrchServerEnvironment({
-      ...minimalEnvironment(),
-      DASHBOARD_USER_FOLDER_ACCESS: "not-json",
-    }).dashboard_user_folder_access_configured).toBe(true);
     expect(() => loadOrchServerEnvironment({
       ...minimalEnvironment(),
       CORS_ALLOWED_ORIGINS: '["https://ok.example", 3]',
@@ -376,16 +362,31 @@ describe("orch-server-ts config scaffold", () => {
     }).auth_bearer_token).toBe("service-token");
   });
 
-  it("keeps the checked-in environment reference complete and value-free", () => {
-    const entries = readFileSync(new URL("../.env.example", import.meta.url), "utf8")
+  it("keeps the checked-in environment reference to bootstrap keys and first-connection values", () => {
+    const text = readFileSync(new URL("../.env.example", import.meta.url), "utf8");
+    const entries = text
       .split(/\r?\n/)
       .map((line) => /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line))
       .filter((match): match is RegExpExecArray => match !== null);
 
-    expect(entries.map((match) => match[1]).sort()).toEqual(
-      [...ORCH_SERVER_ENVIRONMENT_VARIABLES].sort(),
-    );
+    expect(entries.map((match) => match[1]).sort()).toEqual([
+      "HOST",
+      "PORT",
+      "DATABASE_URL",
+      "ENVIRONMENT",
+      "AUTH_BEARER_TOKEN",
+      "MIGRATION_DATABASE_URL",
+      "SOULSTREAM_PUBLIC_URL",
+      "CORS_ALLOWED_ORIGINS",
+      "JWT_SECRET",
+      "DASHBOARD_ADMIN_PASSWORD",
+      "SYSTEM_BEARER_TOKEN",
+      "DEFAULT_EXECUTION_NODE_ID",
+      "DASHBOARD_DIR",
+    ].sort());
     expect(entries.every((match) => match[2] === "")).toBe(true);
+    expect(text).toMatch(/first connection/i);
+    expect(text).toMatch(/runtime settings/i);
   });
 
   it("applies allowed-origin and preflight CORS semantics at the app boundary", async () => {

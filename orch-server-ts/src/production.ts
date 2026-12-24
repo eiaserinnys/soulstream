@@ -1,4 +1,5 @@
 import { RuntimeConfigRuleError } from "./system/runtime_config_issue.js";
+import { StartupPreflightError } from "./runtime/startup_preflight.js";
 import { claudePermissions, type Viewer } from "./usage/account_visibility.js";
 import { createBackendPermissionResolver } from "./session/backend_permission.js";
 import { installAccess } from "./auth/install_access.js";
@@ -339,11 +340,6 @@ export async function createProductionOrchestrator(
   let warningSink: (message: string) => void = options.warn
     ?? ((message) => startupWarnings.push(message));
   const warn = (message: string) => warningSink(message);
-  if (options.config.dashboard_user_folder_access_configured) {
-    warn(
-      "DASHBOARD_USER_FOLDER_ACCESS is configured but not enforced; manage folder permissions through the users table.",
-    );
-  }
   const application = await (
     options.applicationFactory === undefined
       ? (config: OrchServerEnvironmentConfig, context: {
@@ -453,7 +449,13 @@ export async function createLiveProductionApplication(
   const sqlResolver = overrides.sqlResolver ??
     createLiveDbSqlResolver({ databaseUrl: bootstrapConfig.database_url });
   const resolveSqlClient = async () => await sqlResolver.resolveSql() as unknown as SqlClient;
-  const config = await loadEffectiveRuntimeConfig(bootstrapConfig, resolveSqlClient);
+  const validateCentralRuntimeConfig = createCentralRuntimeConfigValidator(bootstrapConfig, sqlResolver);
+  const config = await loadEffectiveRuntimeConfig(
+    bootstrapConfig,
+    resolveSqlClient,
+    validateCentralRuntimeConfig,
+    (message) => context.warn(message),
+  );
   const buildInfo=await DashboardBuildInfo.open(config.dashboard_dir,config.environment);
   const appConfig = toOrchServerTsConfig(config);
   const configProvider = createEnvironmentConfigProvider(config);
@@ -1522,7 +1524,7 @@ export async function createLiveProductionApplication(
   registerRuntimeConfigRoutes(app, {
     ...adminAccess,
     sql: resolveSqlClient,
-    validateCentralRuntimeConfig: createCentralRuntimeConfigValidator(bootstrapConfig, sqlResolver),
+    validateCentralRuntimeConfig,
   });
   registerWorkerRuntimeConfigRoutes(app, { sql: resolveSqlClient });
   if (overrides.pageGate) app.addHook("preHandler", async request => {
@@ -1932,15 +1934,37 @@ export function createCentralRuntimeConfigValidator(
 async function loadEffectiveRuntimeConfig(
   bootstrapConfig: OrchServerEnvironmentConfig,
   resolveSqlClient: () => Promise<SqlClient>,
+  validateCentralRuntimeConfig: CentralRuntimeConfigValidator,
+  warn: (message: string) => void,
 ): Promise<OrchServerEnvironmentConfig> {
   const sql = await resolveSqlClient();
-  await seedCentralRuntimeConfigIfAbsent(
-    sql,
-    extractCentralRuntimeSeedFromEnv(bootstrapConfig),
-    "system:env-seed",
+  const existing = await getCentralRuntimeConfig(sql);
+  if (existing.config !== null) {
+    return mergeCentralRuntimeConfigIntoOrchConfig(bootstrapConfig, existing.config);
+  }
+  const candidate = extractCentralRuntimeSeedFromEnv(bootstrapConfig);
+  try {
+    await validateCentralRuntimeConfig(candidate);
+  } catch (error) {
+    warn(
+      `Central runtime config could not be seeded from env: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+    if (error instanceof RuntimeConfigError) {
+      throw new StartupPreflightError(error.message);
+    }
+    throw error;
+  }
+  const seeded = await seedCentralRuntimeConfigIfAbsent(sql, candidate, "system:env-seed");
+  if (seeded.seeded) {
+    return mergeCentralRuntimeConfigIntoOrchConfig(bootstrapConfig, candidate);
+  }
+  const stored = await getCentralRuntimeConfig(sql);
+  return mergeCentralRuntimeConfigIntoOrchConfig(
+    bootstrapConfig,
+    stored.config ?? candidate,
   );
-  const central = await getCentralRuntimeConfig(sql);
-  return mergeCentralRuntimeConfigIntoOrchConfig(bootstrapConfig, central.config);
 }
 
 export async function replayPendingImmediateDeliveriesForNode(input: {

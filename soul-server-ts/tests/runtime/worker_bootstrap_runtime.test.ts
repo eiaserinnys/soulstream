@@ -2,10 +2,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import pino from "pino";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { parseEnv } from "../../src/config.js";
+import { parseWorkerBootstrapEnv } from "../../src/config.js";
 import {
   AGENT_COMMON_FILES_DIR_ENV,
   SCRATCH_WORKSPACE_DIR_ENV,
@@ -141,7 +140,7 @@ describe("WorkerRuntimeConfigSource waiting without a cache", () => {
     await rm(directory, { recursive: true, force: true });
   });
 
-  it("waits with warnings and retries seed and fetch without a cache until central recovers", async () => {
+  it("waits with warnings and retries GET after 4xx and unreadable responses without a cache", async () => {
     const cachePath = join(directory, "worker-runtime-config.json");
     const warnings: string[] = [];
     const logger = {
@@ -150,9 +149,9 @@ describe("WorkerRuntimeConfigSource waiting without a cache", () => {
         warnings.push(message ?? String(details));
       }),
     } as never;
-    let releaseSecondGet!: () => void;
-    const secondGetGate = new Promise<void>((resolve) => {
-      releaseSecondGet = resolve;
+    let releaseFinalGet!: () => void;
+    const finalGetGate = new Promise<void>((resolve) => {
+      releaseFinalGet = resolve;
     });
     let seedPosts = 0;
     let gets = 0;
@@ -168,15 +167,13 @@ describe("WorkerRuntimeConfigSource waiting without a cache", () => {
       const method = init?.method ?? "GET";
       if (method === "POST" && url.endsWith("/api/worker-config/seed")) {
         seedPosts += 1;
-        if (seedPosts === 1) {
-          throw new DOMException("the operation was aborted due to timeout", "TimeoutError");
-        }
         return jsonResponse({ nodeId: "node-a", seeded: true });
       }
       if (method === "GET" && url.endsWith("/api/worker-config/runtime?node_id=node-a")) {
         gets += 1;
-        if (gets === 1) return new Response("busy", { status: 503 });
-        if (gets === 2) await secondGetGate;
+        if (gets === 1) return new Response("bad request", { status: 400 });
+        if (gets === 2) return new Response("not json", { status: 200 });
+        await finalGetGate;
         return jsonResponse(runtimeBody);
       }
       return new Response("not found", { status: 404 });
@@ -197,46 +194,23 @@ describe("WorkerRuntimeConfigSource waiting without a cache", () => {
     });
     try {
       const deadline = Date.now() + 2_000;
-      while (!settled && gets < 2 && Date.now() < deadline) {
+      while (!settled && gets < 3 && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
-      expect(gets).toBeGreaterThanOrEqual(2);
-      expect(seedPosts).toBeGreaterThanOrEqual(2);
+      expect(gets).toBeGreaterThanOrEqual(3);
+      expect(seedPosts).toBe(0);
       expect(settled).toBe(false);
       expect(source.get()).toBeNull();
       expect(warnings.some((message) => /waiting|retry/i.test(message))).toBe(true);
-      releaseSecondGet();
+      releaseFinalGet();
       await startPromise;
       expect(settled).toBe(true);
       expect(source.get()).toEqual(centralConfig());
     } finally {
-      releaseSecondGet();
+      releaseFinalGet();
       await startPromise;
       source.stop();
     }
-  });
-
-  it("keeps the immediate no-wait 404 behavior without retrying", async () => {
-    const cachePath = join(directory, "worker-runtime-config.json");
-    let calls = 0;
-    const fetchImpl = (async () => {
-      calls += 1;
-      return new Response("not found", { status: 404 });
-    }) as typeof fetch;
-    const source = new WorkerRuntimeConfigSource({
-      nodeId: "node-a",
-      runtimeUrl: "http://127.0.0.1:4900/api/worker-config/runtime",
-      seedUrl: "http://127.0.0.1:4900/api/worker-config/seed",
-      cachePath,
-      logger: pino({ level: "silent" }),
-      fetchImpl,
-      seedPayload: { nodeId: "node-a" },
-      retryIntervalMs: 5,
-    });
-    await source.start();
-    expect(calls).toBe(2);
-    expect(source.get()).toBeNull();
-    source.stop();
   });
 });
 
@@ -302,12 +276,12 @@ describe("bootstrap-only effective worker env", () => {
       const rawBootstrap = { PATH: "/usr/bin", ...bootstrapOnlyRaw };
       const rawFull = { PATH: "/usr/bin", ...fullRaw };
       const effectiveBootstrap = validateEffectiveWorkerEnv(applyCentralWorkerRuntimeConfig(
-        parseEnv(bootstrapOnlyRaw, { deferNonBootstrapValidation: true }),
+        parseWorkerBootstrapEnv(bootstrapOnlyRaw),
         central,
         rawBootstrap,
       ));
       const effectiveFull = validateEffectiveWorkerEnv(applyCentralWorkerRuntimeConfig(
-        parseEnv(fullRaw, { deferNonBootstrapValidation: true }),
+        parseWorkerBootstrapEnv(fullRaw),
         central,
         rawFull,
       ));
@@ -375,7 +349,7 @@ describe("bootstrap-only effective worker env", () => {
       const emptyCentral = centralConfig();
       emptyCentral.integrations.codexApiKey = "";
       const emptyEffective = validateEffectiveWorkerEnv(applyCentralWorkerRuntimeConfig(
-        parseEnv(bootstrapOnlyRaw, { deferNonBootstrapValidation: true }),
+        parseWorkerBootstrapEnv(bootstrapOnlyRaw),
         emptyCentral,
         rawBootstrap,
       ));

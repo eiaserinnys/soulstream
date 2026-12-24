@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import test from "node:test";
 
+import { tsImport } from "tsx/esm/api";
 import WebSocket from "ws";
 
 import { startReleaseActivationOrchStub } from "./test_install_release_activation_orch.mjs";
@@ -78,4 +79,46 @@ test("test-install orch stub rejects a registration whose manifest identities di
   const [code, reason] = await once(socket, "close");
   assert.equal(code, 1008);
   assert.match(reason.toString(), /manifest identity mismatch/);
+});
+
+test("test-install orch stub serves runtime config the worker parses and merges at the installed port", async (t) => {
+  const stub = await startReleaseActivationOrchStub({ host: "127.0.0.1", port: 0 });
+  t.after(async () => await stub.close());
+
+  const installedEnv = {
+    SOULSTREAM_NODE_ID: "worker-ts",
+    SOULSTREAM_UPSTREAM_URL: "ws://127.0.0.1:5200/ws/node",
+    AUTH_BEARER_TOKEN: "ci-test-token",
+    HOST: "127.0.0.1",
+    PORT: "3105",
+    ENVIRONMENT: "development",
+    EVENT_OUTBOX_DIR: "C:/soulstream-test/cache/event-outbox",
+  };
+  const response = await fetch(
+    `http://127.0.0.1:${stub.port}/api/worker-config/runtime?node_id=worker-ts`,
+    {
+      headers: {
+        authorization: "Bearer ci-test-token",
+        "x-soulstream-node-id": "worker-ts",
+      },
+    },
+  );
+  assert.equal(response.status, 200);
+
+  const { workerRuntimeConfigResponseSchema } = await tsImport(
+    "../src/runtime/worker_runtime_config_types.ts",
+    import.meta.url,
+  );
+  const { applyCentralWorkerRuntimeConfig, validateEffectiveWorkerEnv } = await tsImport(
+    "../src/runtime/worker_runtime_config_merge.ts",
+    import.meta.url,
+  );
+  const { parseWorkerBootstrapEnv } = await tsImport("../src/config.ts", import.meta.url);
+  const parsed = workerRuntimeConfigResponseSchema.parse(await response.json());
+  const effective = validateEffectiveWorkerEnv(applyCentralWorkerRuntimeConfig(
+    parseWorkerBootstrapEnv(installedEnv),
+    parsed.config,
+    installedEnv,
+  ));
+  assert.equal(effective.PORT, 3105);
 });

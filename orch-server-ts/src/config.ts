@@ -39,7 +39,6 @@ export type OrchServerEnvironmentConfig = Partial<ExternalIngressEnvironmentConf
   readonly dashboard_dir: string;
   readonly agent_characters_dir: string | null;
   readonly soulstream_public_url: string;
-  readonly dashboard_user_folder_access_configured: boolean;
   readonly atom_enabled: boolean;
   readonly atom_server_url: string;
   readonly atom_public_url?: string;
@@ -118,7 +117,6 @@ export type OrchServerEnvironmentVariable =
 
 export type EnvironmentSource = Readonly<
   Partial<Record<OrchServerEnvironmentVariable, string>> & {
-    DASHBOARD_USER_FOLDER_ACCESS?: string;
     SOULSTREAM_INSTALL_LANGUAGE?: string;
   }
 >;
@@ -227,8 +225,6 @@ export function loadOrchServerEnvironment(
     dashboard_dir: env.DASHBOARD_DIR ?? "",
     agent_characters_dir: optionalNonEmptyString(env.AGENT_CHARACTERS_DIR),
     soulstream_public_url: soulstreamPublicUrl,
-    dashboard_user_folder_access_configured:
-      (env.DASHBOARD_USER_FOLDER_ACCESS?.trim() ?? "").length > 0,
     atom_enabled: readBoolean(env, "ATOM_ENABLED", false, defer),
     atom_server_url: env.ATOM_SERVER_URL ?? "",
     ...(atomPublicUrl === null ? {} : { atom_public_url: atomPublicUrl }),

@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -7,7 +6,6 @@ import type { Logger } from "pino";
 import { z } from "zod";
 
 import { writeFileAtomically } from "@soulstream/atomic-file-rename";
-import type { Env } from "../config.js";
 import {
   resolvedWorkerRuntimeConfigSchema,
   workerRuntimeConfigResponseSchema,
@@ -30,11 +28,12 @@ export interface WorkerRuntimeConfigSourceOptions {
   readonly headers?: Readonly<Record<string, string>>;
   readonly logger: Pick<Logger, "info" | "warn">;
   readonly fetchImpl?: typeof fetch;
-  readonly seedPayload?: WorkerSeedPayload;
+  readonly seedPayload?: WorkerSeedPayload | (() => WorkerSeedPayload);
   readonly refreshIntervalMs?: number;
   readonly retryIntervalMs?: number;
   readonly fetchTimeoutMs?: number;
   readonly now?: () => Date;
+  readonly portable?: boolean;
 }
 
 /**
@@ -43,6 +42,14 @@ export interface WorkerRuntimeConfigSourceOptions {
  * 중앙에 닿지 못하면 직전에 받은 설정(또는 캐시)을 그대로 유지한다.
  */
 type FetchOutcome = "ok" | "retryable" | "fatal";
+
+type RuntimeRequestResult =
+  | { kind: "ok" }
+  | { kind: "missing-row" }
+  | { kind: "retryable" }
+  | { kind: "failed" };
+
+const MISSING_ROW_CODES = new Set(["RUNTIME_CONFIG_NODE_NOT_FOUND", "RUNTIME_CONFIG_NOT_FOUND"]);
 
 export class WorkerRuntimeConfigSource {
   private current: ResolvedWorkerRuntimeConfig | null = null;
@@ -58,12 +65,16 @@ export class WorkerRuntimeConfigSource {
 
   async start(): Promise<void> {
     await this.loadCache();
-    const hasCache = this.current !== null;
-    await this.seedWithOutcome();
-    if (hasCache) {
-      await this.refreshOutcome();
-    } else {
-      await this.waitForInitialConfig();
+    let outcome = await this.refreshOutcome(true);
+    while (outcome === "retryable" && this.current === null && !this.stopped) {
+      const retryIntervalMs = this.options.retryIntervalMs ?? 5_000;
+      this.options.logger.warn(
+        { retryIntervalMs },
+        "Worker runtime config is unavailable; waiting before retrying",
+      );
+      await this.wait(retryIntervalMs);
+      if (this.stopped) break;
+      outcome = await this.refreshOutcome(true);
     }
     if (!this.timer && !this.stopped) {
       this.timer = setInterval(() => {
@@ -94,30 +105,16 @@ export class WorkerRuntimeConfigSource {
   }
 
   async refresh(): Promise<boolean> {
-    return (await this.refreshOutcome()) === "ok";
+    return (await this.refreshOutcome(false)) === "ok";
   }
 
-  private async refreshOutcome(): Promise<FetchOutcome> {
+  private async refreshOutcome(allowSeed: boolean): Promise<FetchOutcome> {
     if (this.refreshInFlight) return await this.refreshInFlight;
-    this.refreshInFlight = this.fetchRuntime();
+    this.refreshInFlight = this.fetchRuntime(allowSeed);
     try {
       return await this.refreshInFlight;
     } finally {
       this.refreshInFlight = null;
-    }
-  }
-
-  private async waitForInitialConfig(): Promise<void> {
-    const retryIntervalMs = this.options.retryIntervalMs ?? 5_000;
-    while (!this.stopped) {
-      if (!this.seeded) await this.seedWithOutcome();
-      const outcome = await this.refreshOutcome();
-      if (outcome === "ok" || outcome === "fatal") return;
-      this.options.logger.warn(
-        { retryIntervalMs },
-        "Worker runtime config is unavailable; waiting before retrying",
-      );
-      await this.wait(retryIntervalMs);
     }
   }
 
@@ -136,7 +133,50 @@ export class WorkerRuntimeConfigSource {
     });
   }
 
-  private async fetchRuntime(): Promise<FetchOutcome> {
+  private async fetchRuntime(allowSeed: boolean): Promise<FetchOutcome> {
+    const first = await this.requestRuntime();
+    if (first.kind === "ok") return "ok";
+    if (first.kind !== "missing-row") return this.failureOutcome(first.kind);
+    if (!allowSeed) {
+      this.options.logger.warn(
+        { nodeId: this.options.nodeId },
+        this.current === null
+          ? "Worker runtime config row is missing during refresh"
+          : "Worker runtime config row is missing during refresh; keeping current config",
+      );
+      return this.failureOutcome("failed");
+    }
+    if (!this.seeded) {
+      if (!this.options.seedPayload) {
+        this.options.logger.warn(
+          { nodeId: this.options.nodeId },
+          "Worker runtime config row is missing and no seed payload is available",
+        );
+        return this.failureOutcome("failed");
+      }
+      const seedOutcome = await this.seedWithOutcome();
+      if (seedOutcome !== "ok") {
+        return this.failureOutcome(seedOutcome === "retryable" ? "retryable" : "failed");
+      }
+    }
+    const second = await this.requestRuntime();
+    if (second.kind === "ok") return "ok";
+    if (second.kind === "missing-row") {
+      this.options.logger.warn(
+        { nodeId: this.options.nodeId },
+        "Worker runtime config is still missing after seeding",
+      );
+      return this.failureOutcome("failed");
+    }
+    return this.failureOutcome(second.kind);
+  }
+
+  private failureOutcome(kind: "retryable" | "failed"): FetchOutcome {
+    if (kind === "retryable") return "retryable";
+    return this.options.portable === true ? "fatal" : "retryable";
+  }
+
+  private async requestRuntime(): Promise<RuntimeRequestResult> {
     const { nodeId, runtimeUrl, fetchImpl = fetch, fetchTimeoutMs = 10_000 } = this.options;
     const url = new URL(runtimeUrl);
     url.searchParams.set("node_id", nodeId);
@@ -147,12 +187,19 @@ export class WorkerRuntimeConfigSource {
         signal: AbortSignal.timeout(fetchTimeoutMs),
       });
       if (!response.ok) {
-        const outcome: FetchOutcome = response.status >= 500 ? "retryable" : "fatal";
+        if (response.status === 404 && await isMissingRowResponse(response)) {
+          return { kind: "missing-row" };
+        }
+        const result: RuntimeRequestResult = response.status >= 500
+          ? { kind: "retryable" }
+          : { kind: "failed" };
         this.options.logger.warn(
           { error: `HTTP ${response.status}` },
-          "Worker runtime config refresh failed; keeping last-known config",
+          this.current === null
+            ? "Worker runtime config refresh failed"
+            : "Worker runtime config refresh failed; keeping last-known config",
         );
-        return outcome;
+        return result;
       }
       let parsed: ReturnType<typeof workerRuntimeConfigResponseSchema.parse>;
       try {
@@ -160,9 +207,11 @@ export class WorkerRuntimeConfigSource {
       } catch (error) {
         this.options.logger.warn(
           { error: errorMessage(error) },
-          "Worker runtime config refresh failed; keeping last-known config",
+          this.current === null
+            ? "Worker runtime config refresh failed"
+            : "Worker runtime config refresh failed; keeping last-known config",
         );
-        return isAbortError(error) ? "retryable" : "fatal";
+        return { kind: isAbortError(error) ? "retryable" : "failed" };
       }
       const previous = this.current;
       this.current = parsed.config;
@@ -186,13 +235,15 @@ export class WorkerRuntimeConfigSource {
           }
         }
       }
-      return "ok";
+      return { kind: "ok" };
     } catch (error) {
       this.options.logger.warn(
         { error: errorMessage(error) },
-        "Worker runtime config refresh failed; keeping last-known config",
+        this.current === null
+          ? "Worker runtime config refresh failed"
+          : "Worker runtime config refresh failed; keeping last-known config",
       );
-      return "retryable";
+      return { kind: "retryable" };
     }
   }
 
@@ -218,33 +269,58 @@ export class WorkerRuntimeConfigSource {
   }
 
   private async seedWithOutcome(): Promise<FetchOutcome> {
-    if (this.seeded || !this.options.seedPayload) return "ok";
+    if (this.seeded) return "ok";
+    const seedSource = this.options.seedPayload;
+    if (!seedSource) return "ok";
     const { seedUrl, fetchImpl = fetch, fetchTimeoutMs = 10_000 } = this.options;
+    let payload: WorkerSeedPayload;
+    try {
+      payload = typeof seedSource === "function" ? seedSource() : seedSource;
+    } catch (error) {
+      this.options.logger.warn(
+        { error: errorMessage(error) },
+        "Worker runtime config seed payload could not be built",
+      );
+      return "fatal";
+    }
     try {
       const response = await fetchImpl(seedUrl, {
         method: "POST",
         headers: { "content-type": "application/json", ...this.options.headers },
-        body: JSON.stringify(this.options.seedPayload),
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(fetchTimeoutMs),
       });
       if (!response.ok) {
         this.options.logger.warn(
           { status: response.status },
-          "Worker runtime config seed was not accepted; keeping the last known config or environment",
+          "Worker runtime config seed was not accepted; retrying on the next attempt",
         );
-        if (response.status >= 500) return "retryable";
-        this.seeded = true;
-        return "fatal";
+        return response.status >= 500 ? "retryable" : "fatal";
       }
       this.seeded = true;
       return "ok";
     } catch (error) {
       this.options.logger.warn(
         { error: errorMessage(error) },
-        "Worker runtime config seed failed; keeping the last known config or environment",
+        "Worker runtime config seed failed; retrying on the next attempt",
       );
       return "retryable";
     }
+  }
+}
+
+async function isMissingRowResponse(response: Response): Promise<boolean> {
+  try {
+    const body = await response.json() as unknown;
+    if (body === null || typeof body !== "object") return false;
+    const detail = (body as { detail?: unknown }).detail;
+    if (detail === null || typeof detail !== "object") return false;
+    const error = (detail as { error?: unknown }).error;
+    if (error === null || typeof error !== "object") return false;
+    const code = (error as { code?: unknown }).code;
+    return typeof code === "string" && MISSING_ROW_CODES.has(code);
+  } catch {
+    return false;
   }
 }
 
@@ -274,124 +350,4 @@ function errorMessage(error: unknown): string {
 function isAbortError(error: unknown): boolean {
   const name = (error as { name?: unknown } | null)?.name;
   return name === "TimeoutError" || name === "AbortError";
-}
-
-export type WorkerSeedEnv = Env & {
-  hanielDashboardToken?: string | undefined;
-  hanielOrchToken?: string | undefined;
-};
-
-function nonEmpty(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : undefined;
-}
-
-function readTokenFile(path: string | undefined): string | undefined {
-  if (!path) return undefined;
-  try {
-    return nonEmpty(readFileSync(path, "utf8"));
-  } catch {
-    return undefined;
-  }
-}
-
-function parseCsv(value: string | undefined): string[] {
-  if (!value) return [];
-  return value.split(",").map((item) => item.trim()).filter(Boolean);
-}
-
-export type ExtractWorkerSeedPayloadOptions = {
-  portable?: boolean;
-};
-
-/**
- * 현재 env에 있는 노드별·워커 설정을 중앙 DB 시드 요청 본문으로 조립한다.
- * 중앙 대비 다른 값은 orch가 노드 overrides로 판정한다.
- */
-export function extractWorkerSeedPayloadFromEnv(
-  env: WorkerSeedEnv,
-  rawEnv: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
-  options: ExtractWorkerSeedPayloadOptions = {},
-): WorkerSeedPayload {
-  const atomRuleRootIds = env.ATOM_RULE_ROOT_IDS;
-  const atomServerUrl = nonEmpty(env.ATOM_SERVER_URL);
-  const orchToken = nonEmpty(env.hanielOrchToken) ?? readTokenFile(env.HANIEL_ORCH_TOKEN_FILE);
-  const dashboardToken =
-    nonEmpty(env.hanielDashboardToken) ?? readTokenFile(env.HANIEL_DASHBOARD_TOKEN_FILE) ?? "";
-  const hanielOrchUrl = nonEmpty(env.HANIEL_ORCH_URL);
-
-  const rawBackends = rawEnv.SOULSTREAM_BACKENDS;
-  const soulstreamBackends =
-    rawBackends && rawBackends.trim() ? [...env.SOULSTREAM_BACKENDS] : null;
-
-  const nodeConfig: NonNullable<WorkerSeedPayload["nodeConfig"]> = {
-    soulstreamBackends,
-    modelCatalogGroups: parseCsv(env.MODEL_CATALOG_GROUPS),
-    worktreeMcpEnabled: env.WORKTREE_MCP_ENABLED,
-    worktreeCreateTimeoutMs: env.WORKTREE_CREATE_TIMEOUT_MS,
-    soulRunnerProcessEnabled: env.SOUL_RUNNER_PROCESS_ENABLED,
-    sessionIsolationMode: env.SESSION_ISOLATION_MODE,
-    agentsConfigPath: nonEmpty(env.AGENTS_CONFIG_PATH) ?? null,
-    agentCommonFilesDir: nonEmpty(rawEnv.AGENT_COMMON_FILES_DIR) ?? null,
-    agyCliPath: nonEmpty(env.AGY_CLI_PATH) ?? null,
-    codexCliPath: nonEmpty(env.CODEX_CLI_PATH) ?? null,
-    claudeAccountsDir: nonEmpty(env.CLAUDE_ACCOUNTS_DIR) ?? null,
-    claudeAuthTokenPath: nonEmpty(env.CLAUDE_AUTH_TOKEN_PATH) ?? null,
-    claudeSharedHomeDir: nonEmpty(env.CLAUDE_SHARED_HOME_DIR) ?? null,
-    dashUserPortrait: env.DASH_USER_PORTRAIT,
-    incomingFileDir: nonEmpty(env.INCOMING_FILE_DIR) ?? null,
-    soulRunnerStateDir: nonEmpty(env.SOUL_RUNNER_STATE_DIR) ?? null,
-    soulRunnerArtifactDir: nonEmpty(env.SOUL_RUNNER_ARTIFACT_DIR) ?? null,
-    soulRunnerReleasesDir: nonEmpty(env.SOUL_RUNNER_RELEASES_DIR) ?? null,
-    worktreeProjectsRoot: nonEmpty(env.WORKTREE_PROJECTS_ROOT) ?? null,
-    sessionIsolationPastaPath: nonEmpty(env.SESSION_ISOLATION_PASTA_PATH) ?? null,
-    sessionIsolationTestDatabase: nonEmpty(env.SESSION_ISOLATION_TEST_DATABASE) ?? null,
-    hanielDashboardUrl: nonEmpty(env.HANIEL_DASHBOARD_URL) ?? null,
-    hanielDashboardToken: dashboardToken,
-  };
-  if (options.portable === true) {
-    delete nodeConfig.soulRunnerArtifactDir;
-    delete nodeConfig.codexCliPath;
-    delete nodeConfig.agentsConfigPath;
-  }
-
-  return {
-    nodeId: env.SOULSTREAM_NODE_ID,
-    workerDefaults: {
-      logLevel: env.LOG_LEVEL,
-      dashUserName: env.DASH_USER_NAME,
-      mcpEnabled: env.MCP_ENABLED,
-      mcpPath: env.MCP_PATH,
-      mcpRequireAuth: env.MCP_REQUIRE_AUTH,
-      mcpAllowedHosts: env.MCP_ALLOWED_HOSTS,
-      claudeAccountPoolEnabled: env.CLAUDE_ACCOUNT_POOL_ENABLED,
-      claudeSessionRuntimeV2Enabled: env.CLAUDE_SESSION_RUNTIME_V2_ENABLED,
-      claudeSessionRuntimeIdleTtlMs: env.CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS,
-      claudeSessionRuntimeMaxEntries: env.CLAUDE_SESSION_RUNTIME_MAX_ENTRIES,
-      claudeSessionRuntimeTurnTimeoutMs: env.CLAUDE_SESSION_RUNTIME_TURN_TIMEOUT_MS,
-      claudeBackgroundFollowupDeadlineMs: env.CLAUDE_BACKGROUND_FOLLOWUP_DEADLINE_MS,
-      claudeBackgroundRetentionCapMs: env.CLAUDE_BACKGROUND_RETENTION_CAP_MS,
-      codexAppServerRequestTimeoutMs: env.CODEX_APP_SERVER_REQUEST_TIMEOUT_MS,
-      codexAppServerStartupTimeoutMs: env.CODEX_APP_SERVER_STARTUP_TIMEOUT_MS,
-      codexDetachedResultRetentionMs: env.CODEX_DETACHED_RESULT_RETENTION_MS,
-      soulRunnerLeaseTimeoutMs: env.SOUL_RUNNER_LEASE_TIMEOUT_MS,
-      soulRunnerReaperIntervalMs: env.SOUL_RUNNER_REAPER_INTERVAL_MS,
-      soulRunnerTerminalRetentionMs: env.SOUL_RUNNER_TERMINAL_RETENTION_MS,
-      sessionIsolationLocalMcp: env.SESSION_ISOLATION_LOCAL_MCP ?? null,
-      sessionIsolationTestDatabaseUrl: env.SESSION_ISOLATION_TEST_DATABASE_URL ?? "",
-    },
-    atom: {
-      enabled: env.ATOM_ENABLED === true,
-      serverUrl: atomServerUrl ?? "",
-      ruleRootIds: [...atomRuleRootIds],
-    },
-    integrations: {
-      llmOpenaiApiKey: env.LLM_OPENAI_API_KEY ?? "",
-      llmAnthropicApiKey: env.LLM_ANTHROPIC_API_KEY ?? "",
-      codexApiKey: env.CODEX_API_KEY ?? "",
-      hanielOrchUrl: hanielOrchUrl ?? null,
-      hanielOrchToken: orchToken ?? "",
-    },
-    nodeConfig,
-  };
 }

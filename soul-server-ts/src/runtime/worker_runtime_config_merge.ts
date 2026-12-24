@@ -1,7 +1,9 @@
 import {
   DeferredEnvSchema,
+  parseEnv,
   validateEffectiveWorkerEnv,
   type Env,
+  type WorkerBootstrapEnv,
 } from "../config.js";
 import type { ResolvedWorkerRuntimeConfig } from "./worker_runtime_config_types.js";
 
@@ -79,83 +81,40 @@ function nonEmpty(value: string | null | undefined): string | undefined {
  * `central`이 있으면 부트스트랩 키만 env에서 유지하고 나머지 필드는 중앙 값을 정본으로 삼는다.
  */
 export function applyCentralWorkerRuntimeConfig(
-  bootstrapEnv: Env,
+  bootstrapEnv: WorkerBootstrapEnv,
   central: ResolvedWorkerRuntimeConfig | null,
   rawEnv: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
   options: ApplyCentralWorkerRuntimeConfigOptions = {},
 ): EffectiveWorkerEnv {
-  const rawOpencodeGoApiKey = rawEnv.OPENCODE_GO_API_KEY;
-  const rawAgentCommonFilesDir = rawEnv.AGENT_COMMON_FILES_DIR;
   if (central === null) {
+    if (options.portable !== true) {
+      throw new Error("Central worker runtime config is required for non-portable worker nodes");
+    }
     return {
-      ...bootstrapEnv,
-      ...(rawOpencodeGoApiKey !== undefined ? { opencodeGoApiKey: rawOpencodeGoApiKey } : {}),
-      ...(rawAgentCommonFilesDir !== undefined ? { agentCommonFilesDir: rawAgentCommonFilesDir } : {}),
+      ...parseEnv(rawEnv, { deferNonBootstrapValidation: true }),
+      ...(rawEnv.OPENCODE_GO_API_KEY !== undefined
+        ? { opencodeGoApiKey: rawEnv.OPENCODE_GO_API_KEY }
+        : {}),
+      ...(rawEnv.AGENT_COMMON_FILES_DIR !== undefined
+        ? { agentCommonFilesDir: rawEnv.AGENT_COMMON_FILES_DIR }
+        : {}),
     };
   }
   const { node, atom, integrations, authBoundary, workerDefaults } = central;
 
-  const envTokens = bootstrapEnv as Env & EffectiveWorkerEnv;
-  const envDashboardUrl = nonEmpty(bootstrapEnv.HANIEL_DASHBOARD_URL);
-  const envDashboardFile = nonEmpty(bootstrapEnv.HANIEL_DASHBOARD_TOKEN_FILE);
-  const envDashboardDirect = nonEmpty(envTokens.hanielDashboardToken);
-  const envDashboardTokenSource = envDashboardDirect ?? envDashboardFile;
-  const envDashboardComplete = envDashboardUrl !== undefined
-    && envDashboardTokenSource !== undefined;
-  const envOrchUrl = nonEmpty(bootstrapEnv.HANIEL_ORCH_URL);
-  const envOrchFile = nonEmpty(bootstrapEnv.HANIEL_ORCH_TOKEN_FILE);
-  const envOrchVaultFile = nonEmpty(bootstrapEnv.HANIEL_ORCH_VAULT_ENV_FILE);
-  const envOrchDirect = nonEmpty(envTokens.hanielOrchToken);
-  const envOrchSourceCount = [envOrchFile, envOrchVaultFile, envOrchDirect]
-    .filter((source) => source !== undefined).length;
-  const envOrchComplete = envOrchUrl !== undefined && envOrchSourceCount === 1;
-
   const centralDashboardUrl = nonEmpty(node.hanielDashboardUrl);
   const centralDashboardToken = nonEmpty(node.hanielDashboardToken);
-  const useCentralDashboard = centralDashboardUrl !== undefined
-    && centralDashboardToken !== undefined
-    && !(options.portable === true && envDashboardComplete);
-  let dashboardUrl: string | undefined;
-  let dashboardTokenFile: string | undefined;
-  let dashboardDirectToken: string | undefined;
-  if (useCentralDashboard) {
-    dashboardUrl = centralDashboardUrl;
-    dashboardDirectToken = centralDashboardToken;
-  } else if (envDashboardComplete) {
-    dashboardUrl = envDashboardUrl;
-    if (envDashboardDirect !== undefined) {
-      dashboardDirectToken = envDashboardDirect;
-    } else {
-      dashboardTokenFile = envDashboardFile;
-    }
-  }
+  const dashboardUrl = centralDashboardUrl !== undefined && centralDashboardToken !== undefined
+    ? centralDashboardUrl
+    : undefined;
+  const dashboardDirectToken = dashboardUrl !== undefined ? centralDashboardToken : undefined;
 
   const centralOrchUrl = nonEmpty(integrations.hanielOrchUrl);
   const centralOrchToken = nonEmpty(integrations.hanielOrchToken);
-  const useCentralOrch = centralOrchUrl !== undefined
-    && centralOrchToken !== undefined
-    && !(options.portable === true && envOrchComplete);
-  let orchUrl: string | undefined;
-  let orchTokenFile: string | undefined;
-  let orchVaultEnvFile: string | undefined;
-  let orchVaultSecretPath: string | undefined;
-  let orchVaultSecretKey: string | undefined;
-  let orchDirectToken: string | undefined;
-  if (useCentralOrch) {
-    orchUrl = centralOrchUrl;
-    orchDirectToken = centralOrchToken;
-  } else if (envOrchComplete) {
-    orchUrl = envOrchUrl;
-    if (envOrchDirect !== undefined) {
-      orchDirectToken = envOrchDirect;
-    } else if (envOrchVaultFile !== undefined) {
-      orchVaultEnvFile = envOrchVaultFile;
-      orchVaultSecretPath = nonEmpty(bootstrapEnv.HANIEL_ORCH_VAULT_SECRET_PATH);
-      orchVaultSecretKey = nonEmpty(bootstrapEnv.HANIEL_ORCH_VAULT_SECRET_KEY);
-    } else {
-      orchTokenFile = envOrchFile;
-    }
-  }
+  const orchUrl = centralOrchUrl !== undefined && centralOrchToken !== undefined
+    ? centralOrchUrl
+    : undefined;
+  const orchDirectToken = orchUrl !== undefined ? centralOrchToken : undefined;
 
   const raw: Record<string, unknown> = {
     SOULSTREAM_NODE_ID: bootstrapEnv.SOULSTREAM_NODE_ID,
@@ -222,12 +181,7 @@ export function applyCentralWorkerRuntimeConfig(
     SESSION_ISOLATION_TEST_DATABASE: node.sessionIsolationTestDatabase ?? undefined,
     SESSION_ISOLATION_TEST_DATABASE_URL: workerDefaults.sessionIsolationTestDatabaseUrl,
     HANIEL_DASHBOARD_URL: dashboardUrl,
-    HANIEL_DASHBOARD_TOKEN_FILE: dashboardTokenFile,
     HANIEL_ORCH_URL: orchUrl,
-    HANIEL_ORCH_TOKEN_FILE: orchTokenFile,
-    HANIEL_ORCH_VAULT_ENV_FILE: orchVaultEnvFile,
-    HANIEL_ORCH_VAULT_SECRET_PATH: orchVaultSecretPath,
-    HANIEL_ORCH_VAULT_SECRET_KEY: orchVaultSecretKey,
   };
   if (options.portable === true) {
     for (const key of PORTABLE_OVERRIDE_KEYS) {
@@ -236,7 +190,7 @@ export function applyCentralWorkerRuntimeConfig(
     }
   }
   const parsed = DeferredEnvSchema.parse(raw) as Env;
-  const agentCommonFilesDir = node.agentCommonFilesDir ?? rawAgentCommonFilesDir;
+  const agentCommonFilesDir = nonEmpty(node.agentCommonFilesDir);
   return {
     ...parsed,
     opencodeGoApiKey: integrations.opencodeGoApiKey,

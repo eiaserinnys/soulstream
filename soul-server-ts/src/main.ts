@@ -10,7 +10,12 @@ import { AgentProfileSource } from "./agent_profile_source.js";
 import { startNodeModelDiscovery } from "./model_discovery/node_discovery.js";
 import { DiscoveredModelStore } from "./model_discovery/store.js";
 import { ModelCatalogCentralSource } from "./model_catalog_central_source.js";
-import { parseEnv, type Env } from "./config.js";
+import {
+  parseEnv,
+  parseWorkerBootstrapEnv,
+  type Env,
+  type WorkerBootstrapEnv,
+} from "./config.js";
 import { resolveAntigravityCliPath, resolveCodexCliPath } from "@soulstream/executable-path";
 import { createLogger } from "./logger.js";
 import { McpConfigService } from "./mcp_config_service.js";
@@ -35,8 +40,9 @@ import {
 } from "./runtime/worker_runtime_config_merge.js";
 import {
   extractWorkerSeedPayloadFromEnv,
-  WorkerRuntimeConfigSource,
-} from "./runtime/worker_runtime_config_source.js";
+  parseWorkerSeedEnv,
+} from "./runtime/worker_seed_payload.js";
+import { WorkerRuntimeConfigSource } from "./runtime/worker_runtime_config_source.js";
 import type { ResolvedWorkerRuntimeConfig } from "./runtime/worker_runtime_config_types.js";
 import { assertRunnerNodeRuntime } from "./runner/runner_node_runtime_preflight.js";
 import { startInternalMcpServer, startServer } from "./server.js";
@@ -73,7 +79,15 @@ function exitOnEnvError(err: unknown): never {
   process.exit(1);
 }
 
-function parseBootstrapEnv(): Env {
+function parseBootstrapEnv(): WorkerBootstrapEnv {
+  try {
+    return parseWorkerBootstrapEnv(process.env);
+  } catch (err) {
+    return exitOnEnvError(err);
+  }
+}
+
+function parseFullEnv(): Env {
   try {
     return parseEnv(process.env, { deferNonBootstrapValidation: true });
   } catch (err) {
@@ -82,7 +96,7 @@ function parseBootstrapEnv(): Env {
 }
 
 function resolveEffectiveEnv(
-  bootstrapEnv: Env,
+  bootstrapEnv: WorkerBootstrapEnv,
   central: ResolvedWorkerRuntimeConfig | null,
   portable: boolean,
 ): EffectiveWorkerEnv {
@@ -98,7 +112,7 @@ function resolveEffectiveEnv(
 async function main(): Promise<void> {
   const bootstrapEnv = parseBootstrapEnv();
 
-  const logger = createLogger(bootstrapEnv.LOG_LEVEL);
+  const logger = createLogger();
   installProcessErrorHandlers({ component: "soul-server", logger });
   const nodeStallMonitor = startNodeStallMonitor({ logger });
 
@@ -106,13 +120,13 @@ async function main(): Promise<void> {
   const releaseManifest = await loadAndVerifyReleaseManifest({
     manifestPath: join(hostBundleDirectory, "release-manifest.json"),
     hostBundleDirectory,
-    runnerArtifactDirectory:
-      bootstrapEnv.SOUL_RUNNER_ARTIFACT_DIR ?? join(hostBundleDirectory, "runner"),
-    env: bootstrapEnv,
+    runnerArtifactDirectory: join(hostBundleDirectory, "runner"),
+    env: bootstrapEnv as unknown as Env,
     declaredEnv: declaredDeploymentEnv,
   });
   const releaseActivationState = new ReleaseActivationState(releaseManifest);
   const isPortableNode = isPortableMcpNode(process.env, releaseManifest);
+  const portableEnv = isPortableNode ? parseFullEnv() : null;
 
   const nodeDataDirectory = dirname(resolve(bootstrapEnv.AGENT_PROFILE_CACHE_PATH));
   const workerRuntimeConfigDirectory = join(nodeDataDirectory, "worker-runtime-config");
@@ -126,9 +140,12 @@ async function main(): Promise<void> {
     cachePath: join(workerRuntimeConfigDirectory, "worker-runtime-config.json"),
     headers: orchProxyConfig.headers,
     logger,
-    seedPayload: extractWorkerSeedPayloadFromEnv(bootstrapEnv, process.env, {
-      portable: isPortableNode,
-    }),
+    portable: isPortableNode,
+    seedPayload: () => extractWorkerSeedPayloadFromEnv(
+      portableEnv ?? parseWorkerSeedEnv(process.env),
+      process.env,
+      { portable: isPortableNode, presentOnly: !isPortableNode },
+    ),
   });
   await workerRuntimeConfigSource.start();
   const env: EffectiveWorkerEnv = resolveEffectiveEnv(

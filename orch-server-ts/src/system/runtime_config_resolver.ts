@@ -115,32 +115,6 @@ export function extractCentralRuntimeSeedFromEnv(
   });
 }
 
-function pickString(
-  dbValue: string | null | undefined,
-  envValue: string | null | undefined,
-): string {
-  if (typeof dbValue === "string") return dbValue;
-  if (typeof envValue === "string") return envValue;
-  return "";
-}
-
-function pickNullableString(
-  dbValue: string | null | undefined,
-  envValue: string | null | undefined,
-): string | null {
-  if (dbValue !== undefined) return dbValue;
-  if (typeof envValue === "string" && envValue.trim().length > 0) return envValue;
-  return null;
-}
-
-function pickList(
-  dbValue: readonly string[] | undefined,
-  envValue: readonly string[] | undefined,
-): string[] {
-  if (dbValue !== undefined) return [...dbValue];
-  return [...(envValue ?? [])];
-}
-
 function normalizePublicOrigin(value: string): string {
   if (value.trim().length === 0) throw new RuntimeConfigRuleError({ field: "authBoundary.soulstreamPublicUrl", code: "required" }, "SOULSTREAM_PUBLIC_URL must be set");
   let url: URL;
@@ -158,9 +132,9 @@ function normalizePublicOrigin(value: string): string {
 
 export function mergeCentralRuntimeConfigIntoOrchConfig(
   bootstrapEnv: OrchServerEnvironmentConfig,
-  dbConfig: CentralRuntimeConfig | null,
+  dbConfig: CentralRuntimeConfig,
 ): OrchServerEnvironmentConfig {
-  const db = dbConfig === null ? null : centralRuntimeConfigSchema.parse(dbConfig);
+  const db = centralRuntimeConfigSchema.parse(dbConfig);
   const environment = bootstrapEnv.environment;
   const isProduction = environment.toLowerCase() === "production";
   const authBearerToken = bootstrapEnv.auth_bearer_token;
@@ -168,41 +142,24 @@ export function mergeCentralRuntimeConfigIntoOrchConfig(
     throw new Error("AUTH_BEARER_TOKEN must be set in production");
   }
 
-  const soulstreamPublicUrl = normalizePublicOrigin(
-    pickString(db?.authBoundary.soulstreamPublicUrl, bootstrapEnv.soulstream_public_url),
-  );
-  const corsAllowedOrigins = pickList(
-    db?.authBoundary.corsAllowedOrigins,
-    bootstrapEnv.cors_allowed_origins,
-  );
+  const soulstreamPublicUrl = normalizePublicOrigin(db.authBoundary.soulstreamPublicUrl);
+  const corsAllowedOrigins = [...db.authBoundary.corsAllowedOrigins];
   if (isProduction && corsAllowedOrigins.length === 0) {
     throw new RuntimeConfigRuleError({ field: "authBoundary.corsAllowedOrigins", code: "required" }, "CORS_ALLOWED_ORIGINS must be set in production");
   }
-  const legacyRaw = db?.authBoundary.legacyServiceAccess ?? bootstrapEnv.legacy_service_access;
-  if (legacyRaw !== "on" && legacyRaw !== "off") {
+  const legacyServiceAccess = db.authBoundary.legacyServiceAccess;
+  if (legacyServiceAccess !== "on" && legacyServiceAccess !== "off") {
     throw new RuntimeConfigRuleError({ field: "authBoundary.legacyServiceAccess", code: "format" }, "LEGACY_SERVICE_ACCESS must be on or off");
   }
-  const legacyServiceAccess = legacyRaw;
 
-  const systemBearerToken = pickString(
-    db?.authBoundary.systemBearerToken,
-    bootstrapEnv.system_bearer_token,
-  ).trim();
+  const systemBearerToken = db.authBoundary.systemBearerToken.trim();
   if (systemBearerToken && systemBearerToken === authBearerToken.trim()) {
     throw new RuntimeConfigRuleError({ field: "authBoundary.systemBearerToken", code: "different" }, "SYSTEM_BEARER_TOKEN must differ from AUTH_BEARER_TOKEN");
   }
-  const jwtSecret = pickString(db?.authBoundary.jwtSecret, bootstrapEnv.jwt_secret);
-  const dashboardAdminPassword = pickString(
-    db?.authBoundary.dashboardAdminPassword,
-    bootstrapEnv.dashboard_admin_password,
-  );
-  const tailscaleAuthEnabled = db === null
-    ? bootstrapEnv.tailscale_auth_enabled === true
-    : db.authBoundary.tailscaleAuthEnabled;
-  const tailscaleLogin = pickString(
-    db?.authBoundary.tailscaleAllowedLogin,
-    bootstrapEnv.tailscale_allowed_login ?? "",
-  ).trim().toLowerCase();
+  const jwtSecret = db.authBoundary.jwtSecret;
+  const dashboardAdminPassword = db.authBoundary.dashboardAdminPassword;
+  const tailscaleAuthEnabled = db.authBoundary.tailscaleAuthEnabled;
+  const tailscaleLogin = db.authBoundary.tailscaleAllowedLogin.trim().toLowerCase();
   if (tailscaleAuthEnabled && (!tailscaleLogin || /\s/.test(tailscaleLogin))) {
     throw new RuntimeConfigRuleError({ field: "authBoundary.tailscaleAllowedLogin", code: "format" }, "TAILSCALE_ALLOWED_LOGIN must be a non-empty login without whitespace");
   }
@@ -213,26 +170,15 @@ export function mergeCentralRuntimeConfigIntoOrchConfig(
     throw new RuntimeConfigRuleError({ field: "authBoundary.jwtSecret", code: "required", relatedField: "authBoundary.dashboardAdminPassword" }, "JWT_SECRET must be set when DASHBOARD_ADMIN_PASSWORD enables password login");
   }
 
-  const dbIngress = db?.externalIngress;
-  const ingressEnabled = dbIngress === undefined
-    ? bootstrapEnv.mcp_external_ingress_enabled === true
-    : dbIngress.enabled;
-  const ingressPath = pickString(dbIngress?.path, bootstrapEnv.mcp_external_ingress_path);
-  const ingressSource = pickString(dbIngress?.source, bootstrapEnv.mcp_external_ingress_source);
-  const ingressDisplayName = pickString(
-    dbIngress?.displayName,
-    bootstrapEnv.mcp_external_ingress_display_name,
-  );
-  const ingressBearerToken = pickString(
-    dbIngress?.bearerToken,
-    bootstrapEnv.mcp_external_ingress_bearer_token,
-  );
-  const ingressNodeName = pickNullableString(dbIngress?.nodeName, bootstrapEnv.node_name);
-  const ingressEventsStateFile = pickNullableString(
-    dbIngress?.eventsStateFile,
-    bootstrapEnv.mcp_external_events_state_file,
-  );
-  const mcpAllowedHosts = pickList(dbIngress?.mcpAllowedHosts, bootstrapEnv.mcp_allowed_hosts);
+  const dbIngress = db.externalIngress;
+  const ingressEnabled = dbIngress.enabled;
+  const ingressPath = dbIngress.path;
+  const ingressSource = dbIngress.source;
+  const ingressDisplayName = dbIngress.displayName;
+  const ingressBearerToken = dbIngress.bearerToken;
+  const ingressNodeName = dbIngress.nodeName;
+  const ingressEventsStateFile = dbIngress.eventsStateFile;
+  const mcpAllowedHosts = [...dbIngress.mcpAllowedHosts];
   const hasEventsStateFile = ingressEventsStateFile !== null && ingressEventsStateFile.length > 0;
   if (hasEventsStateFile && !isAbsolute(ingressEventsStateFile)) {
     throw new RuntimeConfigRuleError({ field: "externalIngress.eventsStateFile", code: "absolute" }, "MCP_EXTERNAL_EVENTS_STATE_FILE must be absolute");
@@ -274,50 +220,35 @@ export function mergeCentralRuntimeConfigIntoOrchConfig(
     }
   }
 
-  const dbOrchestrator = db?.orchestrator;
-  const dbIntegrations = db?.integrations;
-  const usageSharedRows = db !== null ? db.usageSummary.sharedAccounts : null;
-  const usageSummarySharedAccounts: UsageSummarySharedAccountGroup[] = usageSharedRows === null
-    ? [...(bootstrapEnv.usage_summary_shared_accounts ?? [])]
-    : usageSharedRows.map((group) => {
+  const dbOrchestrator = db.orchestrator;
+  const dbIntegrations = db.integrations;
+  const usageSummarySharedAccounts: UsageSummarySharedAccountGroup[] =
+    db.usageSummary.sharedAccounts.map((group) => {
       const [provider, ...nodeIds] = group;
       return {
         provider: provider as UsageSummaryProviderName,
         nodeIds,
       };
     });
-  const atomPublicUrl = pickNullableString(db?.atom.publicUrl, bootstrapEnv.atom_public_url);
-  const installLanguage = pickNullableString(
-    dbOrchestrator?.installLanguage,
-    bootstrapEnv.install_language,
-  );
+  const atomPublicUrl = db.atom.publicUrl;
+  const installLanguage = dbOrchestrator.installLanguage;
 
   return {
     node_name: ingressNodeName,
     default_execution_node_id: bootstrapEnv.default_execution_node_id,
-    default_pas_agent_id: pickNullableString(
-      dbOrchestrator?.defaultPasAgentId,
-      bootstrapEnv.default_pas_agent_id,
-    ),
-    persistent_session_bootstrap: dbOrchestrator === undefined
-      ? bootstrapEnv.persistent_session_bootstrap
-      : dbOrchestrator.persistentSessionBootstrap,
+    default_pas_agent_id: dbOrchestrator.defaultPasAgentId,
+    persistent_session_bootstrap: dbOrchestrator.persistentSessionBootstrap,
     host: bootstrapEnv.host,
     port: bootstrapEnv.port,
     trusted_proxy: bootstrapEnv.trusted_proxy,
     database_url: bootstrapEnv.database_url,
-    dashboard_dir: pickString(dbOrchestrator?.dashboardDir, bootstrapEnv.dashboard_dir),
-    agent_characters_dir: pickNullableString(
-      dbOrchestrator?.agentCharactersDir,
-      bootstrapEnv.agent_characters_dir,
-    ),
+    dashboard_dir: dbOrchestrator.dashboardDir,
+    agent_characters_dir: dbOrchestrator.agentCharactersDir,
     soulstream_public_url: soulstreamPublicUrl,
-    dashboard_user_folder_access_configured:
-      bootstrapEnv.dashboard_user_folder_access_configured,
-    atom_enabled: db === null ? bootstrapEnv.atom_enabled : db.atom.enabled,
-    atom_server_url: pickString(db?.atom.serverUrl, bootstrapEnv.atom_server_url),
+    atom_enabled: db.atom.enabled,
+    atom_server_url: db.atom.serverUrl,
     ...(atomPublicUrl === null ? {} : { atom_public_url: atomPublicUrl }),
-    atom_root_node_id: pickNullableString(db?.atom.rootNodeId, bootstrapEnv.atom_root_node_id),
+    atom_root_node_id: db.atom.rootNodeId,
     skill_catalog_node_id: bootstrapEnv.skill_catalog_node_id,
     domain_catalog_node_id: bootstrapEnv.domain_catalog_node_id,
     system_timezone: bootstrapEnv.system_timezone,
@@ -325,45 +256,24 @@ export function mergeCentralRuntimeConfigIntoOrchConfig(
     system_bearer_token: systemBearerToken,
     auth_bearer_token: authBearerToken,
     cors_allowed_origins: corsAllowedOrigins,
-    allowed_email: pickString(db?.authBoundary.allowedEmail, bootstrapEnv.allowed_email),
+    allowed_email: db.authBoundary.allowedEmail,
     jwt_secret: jwtSecret,
     dashboard_admin_password: dashboardAdminPassword,
     ...(tailscaleAuthEnabled
       ? { tailscale_auth_enabled: true, tailscale_allowed_login: tailscaleLogin }
       : {}),
     environment,
-    claude_oauth_client_id: pickString(
-      db?.claudeOauth.clientId,
-      bootstrapEnv.claude_oauth_client_id,
-    ),
-    claude_oauth_callback_url: pickString(
-      db?.claudeOauth.callbackUrl,
-      bootstrapEnv.claude_oauth_callback_url,
-    ),
-    codex_cli_path: pickNullableString(dbOrchestrator?.codexCliPath, bootstrapEnv.codex_cli_path),
-    antigravity_cli_path: pickNullableString(
-      dbOrchestrator?.agyCliPath,
-      bootstrapEnv.antigravity_cli_path,
-    ),
-    typesafe_api_key: pickString(dbIntegrations?.typesafeApiKey, bootstrapEnv.typesafe_api_key),
-    turn_summary_openai_key: pickString(
-      dbIntegrations?.turnSummaryOpenaiKey,
-      bootstrapEnv.turn_summary_openai_key,
-    ),
-    usage_summary_poll_interval_seconds: db === null
-      ? bootstrapEnv.usage_summary_poll_interval_seconds
-      : db.usageSummary.pollIntervalSeconds,
+    claude_oauth_client_id: db.claudeOauth.clientId,
+    claude_oauth_callback_url: db.claudeOauth.callbackUrl,
+    codex_cli_path: dbOrchestrator.codexCliPath,
+    antigravity_cli_path: dbOrchestrator.agyCliPath,
+    typesafe_api_key: dbIntegrations.typesafeApiKey,
+    turn_summary_openai_key: dbIntegrations.turnSummaryOpenaiKey,
+    usage_summary_poll_interval_seconds: db.usageSummary.pollIntervalSeconds,
     usage_summary_shared_accounts: usageSummarySharedAccounts,
-    soul_runner_process_enabled: dbOrchestrator === undefined
-      ? bootstrapEnv.soul_runner_process_enabled
-      : dbOrchestrator.soulRunnerProcessEnabled,
-    soul_runner_lease_timeout_ms: dbOrchestrator === undefined
-      ? bootstrapEnv.soul_runner_lease_timeout_ms
-      : dbOrchestrator.soulRunnerLeaseTimeoutMs,
-    portable_node_releases_dir: pickNullableString(
-      dbOrchestrator?.portableNodeReleasesDir,
-      bootstrapEnv.portable_node_releases_dir,
-    ),
+    soul_runner_process_enabled: dbOrchestrator.soulRunnerProcessEnabled,
+    soul_runner_lease_timeout_ms: dbOrchestrator.soulRunnerLeaseTimeoutMs,
+    portable_node_releases_dir: dbOrchestrator.portableNodeReleasesDir,
     ...(installLanguage === null ? {} : { install_language: installLanguage }),
     mcp_external_ingress_enabled: ingressEnabled,
     mcp_external_ingress_path: ingressPath.length > 0 ? ingressPath : undefined,

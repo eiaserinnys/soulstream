@@ -9,17 +9,12 @@ import { resolveHanielAdminSession } from "./haniel_admin.js";
  *   dashboard: /api/status, /api/services, /api/services/{name}/logs
  *   orch:      /api/orch/pending, /api/orch/nodes
  * - redirect를 따라 다른 endpoint로 가지 않는다(redirect: "error").
- * - bearer는 각 endpoint의 tokenFile에서 읽거나, 볼트 출처면 vaultEnvFile의
- *   VAULT_TOKEN·VAULT_ADDR과 설정된 KV v2 위치·키로 Vault의 bearer를 읽어
- *   Authorization 헤더로만 쓰고, 반환값·로그·CLI env에 넣지 않는다.
- *   볼트 토큰·bearer·볼트 응답 본문도 오류 문구에 넣지 않는다.
+ * - bearer는 중앙 설정에서 직접 받은 토큰을 Authorization 헤더로만 쓰고,
+ *   반환값·로그·CLI env에 넣지 않는다.
  * - 한쪽 설정이 없으면 그쪽 결과만 NODE_SERVICES_OBSERVATION_NOT_CONFIGURED로
  *   표시하고 다른 쪽은 그대로 돌려준다. 둘 다 없으면 도구 전체가 NOT_CONFIGURED다.
  */
-import { readFile as defaultReadFile } from "node:fs/promises";
-
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import dotenv from "dotenv";
 import { z } from "zod";
 
 import type { ObservationOptions } from "../../security/session_isolation_contract.js";
@@ -110,13 +105,12 @@ export async function observeNodeServices(
   }
 
   const fetchImpl = config?.fetchImpl ?? fetch;
-  const readFileImpl = config?.readFileImpl ?? ((path: string) => defaultReadFile(path, "utf8"));
 
   try {
     const result: Record<string, unknown> = {};
 
     if (dashboard && dashboardBase) {
-      const client = createHanielReadClient(dashboard, dashboardBase, fetchImpl, readFileImpl);
+      const client = createHanielReadClient(dashboard, dashboardBase, fetchImpl);
       const status = await client.get({ kind: "status" });
       const dashboardResult: Record<string, unknown> = { status: projectStatus(status, service) };
 
@@ -139,19 +133,14 @@ export async function observeNodeServices(
     }
 
     if (orch && orchBase) {
-      const client = createHanielReadClient(orch, orchBase, fetchImpl, readFileImpl);
-      try {
-        const orchResult: Record<string, unknown> = {
-          nodes: projectNodeServices(await client.get({ kind: "nodes" }), service),
-        };
-        if (includePending) {
-          orchResult.pending = await client.get({ kind: "pending" });
-        }
-        result.orch = orchResult;
-      } catch (error) {
-        if (!(error instanceof VaultLocationNotConfiguredError)) throw error;
-        result.orch = notConfigured();
+      const client = createHanielReadClient(orch, orchBase, fetchImpl);
+      const orchResult: Record<string, unknown> = {
+        nodes: projectNodeServices(await client.get({ kind: "nodes" }), service),
+      };
+      if (includePending) {
+        orchResult.pending = await client.get({ kind: "pending" });
       }
+      result.orch = orchResult;
     } else {
       result.orch = notConfigured();
     }
@@ -164,8 +153,6 @@ export async function observeNodeServices(
   }
 }
 
-class VaultLocationNotConfiguredError extends Error {}
-
 interface HanielReadClient {
   get(request: HanielReadRequest): Promise<unknown>;
 }
@@ -174,11 +161,11 @@ function createHanielReadClient(
   endpoint: NodeServicesObservationEndpointConfig,
   baseUrl: string,
   fetchImpl: typeof fetch,
-  readFileImpl: (path: string) => Promise<string>,
 ): HanielReadClient {
+  const token = endpoint.token?.trim();
+  if (!token) throw new Error("Haniel endpoint has no token.");
   return {
     async get(request: HanielReadRequest): Promise<unknown> {
-      const token = await resolveBearer(endpoint, readFileImpl, fetchImpl);
       const path = fixedPath(request);
       const response = await fetchImpl(`${baseUrl}${path}`, {
         method: "GET",
@@ -216,94 +203,12 @@ function fixedPath(request: HanielReadRequest): string {
 function usableEndpoint(
   endpoint: NodeServicesObservationEndpointConfig | undefined,
 ): NodeServicesObservationEndpointConfig | undefined {
-  if (!endpoint || !endpoint.baseUrl) return undefined;
-  const sources = [endpoint.token?.trim(), endpoint.tokenFile, endpoint.vaultEnvFile]
-    .filter((value) => !!value);
-  if (sources.length !== 1) return undefined;
+  if (!endpoint || !endpoint.baseUrl || !endpoint.token?.trim()) return undefined;
   return endpoint;
 }
 
 function notConfigured(): { code: string } {
   return { code: NODE_SERVICES_OBSERVATION_NOT_CONFIGURED };
-}
-
-async function resolveBearer(
-  endpoint: NodeServicesObservationEndpointConfig,
-  readFileImpl: (path: string) => Promise<string>,
-  fetchImpl: typeof fetch,
-): Promise<string> {
-  const directToken = endpoint.token?.trim();
-  if (directToken) return directToken;
-  if (endpoint.vaultEnvFile) {
-    return readVaultBearer(endpoint, endpoint.vaultEnvFile, readFileImpl, fetchImpl);
-  }
-  if (!endpoint.tokenFile) {
-    throw new Error("Haniel endpoint has no token source.");
-  }
-  return readToken(endpoint.tokenFile, readFileImpl);
-}
-
-async function readToken(
-  tokenFile: string,
-  readFileImpl: (path: string) => Promise<string>,
-): Promise<string> {
-  const token = (await readFileImpl(tokenFile)).trim();
-  if (!token) {
-    throw new Error("Haniel API token file is empty.");
-  }
-  return token;
-}
-
-async function readVaultBearer(
-  endpoint: NodeServicesObservationEndpointConfig,
-  vaultEnvFile: string,
-  readFileImpl: (path: string) => Promise<string>,
-  fetchImpl: typeof fetch,
-): Promise<string> {
-  const credentials = dotenv.parse(await readFileImpl(vaultEnvFile));
-  const vaultAddr = credentials.VAULT_ADDR?.trim().replace(/\/+$/, "");
-  const [mount, ...segments] = (endpoint.vaultSecretPath ?? "").split("/");
-  const secretName = segments.join("/");
-  const secretKey = endpoint.vaultSecretKey;
-  if (!vaultAddr || !mount || !secretName || !secretKey) {
-    throw new VaultLocationNotConfiguredError();
-  }
-  const vaultToken = credentials.VAULT_TOKEN?.trim();
-  if (!vaultToken) {
-    throw new Error("Haniel vault env file has no VAULT_TOKEN.");
-  }
-  const secretPath = `/v1/${mount}/data/${secretName}`;
-  const response = await fetchImpl(`${vaultAddr}${secretPath}`, {
-    method: "GET",
-    headers: { "X-Vault-Token": vaultToken },
-    redirect: "error",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-  if (!response.ok) {
-    throw new Error(`Vault GET ${secretPath} failed with ${response.status}`);
-  }
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    // JSON.parse 오류 문구는 입력 조각을 담을 수 있으므로 본문을 그대로 싣지 않는다.
-    throw new Error(`Vault GET ${secretPath} returned a non-JSON body.`);
-  }
-  const bearer = vaultSecretValue(body, secretKey);
-  if (!bearer) {
-    throw new Error(`Vault secret ${secretName} has no ${secretKey}.`);
-  }
-  return bearer;
-}
-
-function vaultSecretValue(body: unknown, key: string): string | undefined {
-  if (body === null || typeof body !== "object") return undefined;
-  const data = (body as { data?: unknown }).data;
-  if (data === null || typeof data !== "object") return undefined;
-  const values = (data as { data?: unknown }).data;
-  if (values === null || typeof values !== "object") return undefined;
-  const bearer = (values as Record<string, unknown>)[key];
-  return typeof bearer === "string" && bearer.trim() ? bearer.trim() : undefined;
 }
 
 function normalizeBaseUrl(side: string, value: string): string {

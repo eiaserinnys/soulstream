@@ -19,6 +19,7 @@ import type {
   LivePostgresSql,
 } from "../src/runtime/live_db_sql.js";
 import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
+import { extractCentralRuntimeSeedFromEnv } from "../src/system/runtime_config_resolver.js";
 import { HandoverGate } from "../src/runtime/handover_gate.js";
 
 const catalog = sampleModelCatalogStore();
@@ -390,13 +391,7 @@ describe("production orchestrator entrypoint", () => {
     const dashboardDir = await createDashboardDirectory();
     await mkdir(join(dashboardDir, "assets"));
     await writeFile(join(dashboardDir, "assets", "app.js"), "window.dashboardReady = true;");
-    const sql = Object.assign(async (strings: TemplateStringsArray) =>
-      strings.join(" ").includes("FROM system_settings") && strings.join(" ").includes("model_catalog")
-        ? [{ value: catalog.snapshot(), version: 1 }] : [], {
-      json: (value: unknown) => value,
-      array: (values: readonly unknown[]) => values,
-      begin: async <T>(callback: (transaction: LivePostgresSql) => Promise<T>) => callback(sql),
-    }) as unknown as LivePostgresSql;
+    const { sql } = centralRuntimeSql();
     const sqlResolver: LiveDbSqlResolver = {
       resolveSql: vi.fn(async () => sql),
       close: vi.fn(async () => undefined),
@@ -436,15 +431,81 @@ describe("production orchestrator entrypoint", () => {
     }
   });
 
+  it("uses the stored central row over differing env values", async () => {
+    const seed = extractCentralRuntimeSeedFromEnv(loadOrchServerEnvironment(minimalEnvironment()));
+    seed.authBoundary.allowedEmail = "db@example.com";
+    seed.authBoundary.jwtSecret = "db-jwt-secret";
+    const { sql, inserts } = centralRuntimeSql({ value: seed, version: 2 });
+    const application = await createLiveProductionApplication(
+      loadOrchServerEnvironment({
+        ...minimalEnvironment(),
+        ALLOWED_EMAIL: "env@example.com",
+        JWT_SECRET: "env-jwt-secret",
+      }),
+      { warn: vi.fn() },
+      {
+        sqlResolver: {
+          resolveSql: vi.fn(async () => sql),
+          close: vi.fn(async () => undefined),
+        },
+      },
+    );
+    try {
+      expect(application.effectiveConfig?.allowed_email).toBe("db@example.com");
+      expect(application.effectiveConfig?.jwt_secret).toBe("db-jwt-secret");
+      expect(inserts).toHaveLength(0);
+    } finally {
+      await application.closeResources();
+      await application.app.close();
+    }
+  });
+
+  it("stops startup without saving when the env central seed candidate violates merge rules", async () => {
+    const { sql, inserts } = centralRuntimeSql();
+    const warn = vi.fn();
+    const env = loadOrchServerEnvironment(
+      { ...minimalEnvironment(), SOULSTREAM_PUBLIC_URL: "" },
+      { deferNonBootstrapValidation: true },
+    );
+    await expect(createLiveProductionApplication(
+      env,
+      { warn },
+      {
+        sqlResolver: {
+          resolveSql: vi.fn(async () => sql),
+          close: vi.fn(async () => undefined),
+        },
+      },
+    )).rejects.toThrow(/SOULSTREAM_PUBLIC_URL/);
+    expect(inserts).toHaveLength(0);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("SOULSTREAM_PUBLIC_URL"));
+  });
+
+  it("seeds the central row from env once and starts after the env is corrected", async () => {
+    const { sql, inserts } = centralRuntimeSql();
+    const application = await createLiveProductionApplication(
+      loadOrchServerEnvironment({ ...minimalEnvironment(), ALLOWED_EMAIL: "env@example.com" }),
+      { warn: vi.fn() },
+      {
+        sqlResolver: {
+          resolveSql: vi.fn(async () => sql),
+          close: vi.fn(async () => undefined),
+        },
+      },
+    );
+    try {
+      expect(inserts).toHaveLength(1);
+      expect(inserts[0]).toMatchObject({ authBoundary: { allowedEmail: "env@example.com" } });
+      expect(application.effectiveConfig?.allowed_email).toBe("env@example.com");
+    } finally {
+      await application.closeResources();
+      await application.app.close();
+    }
+  });
+
   it("reuses the running background stop instead of starting another one", async () => {
     const dashboardDir = await createDashboardDirectory();
-    const sql = Object.assign(async (strings: TemplateStringsArray) =>
-      strings.join(" ").includes("FROM system_settings") && strings.join(" ").includes("model_catalog")
-        ? [{ value: catalog.snapshot(), version: 1 }] : [], {
-      json: (value: unknown) => value,
-      array: (values: readonly unknown[]) => values,
-      begin: async <T>(callback: (transaction: LivePostgresSql) => Promise<T>) => callback(sql),
-    }) as unknown as LivePostgresSql;
+    const { sql } = centralRuntimeSql();
     const sqlResolver: LiveDbSqlResolver = {
       resolveSql: vi.fn(async () => sql),
       close: vi.fn(async () => undefined),
@@ -493,35 +554,7 @@ describe("production orchestrator entrypoint", () => {
     expect(closeResources).toHaveBeenCalledTimes(1);
   });
 
-  it("warns when the ignored dashboard folder access setting is configured", async () => {
-    const logWarn = vi.fn();
-    const server = await createProductionOrchestrator({
-      config: loadOrchServerEnvironment({
-        ...minimalEnvironment(),
-        DASHBOARD_USER_FOLDER_ACCESS: JSON.stringify({
-          "dashboard@example.com": ["folder-1"],
-        }),
-      }),
-      applicationFactory: async () => ({
-        app: createAppWithWarningLogger(logWarn),
-        startBackground: async () => undefined,
-        closeResources: async () => undefined,
-      }),
-    });
-
-    expect(logWarn).toHaveBeenCalledWith(
-      expect.stringContaining("DASHBOARD_USER_FOLDER_ACCESS is configured but not enforced"),
-    );
-    await server.close();
-  });
-
 });
-
-function createAppWithWarningLogger(warn: (...args: unknown[]) => void) {
-  const app = Fastify({ forceCloseConnections: true });
-  vi.spyOn(app.log, "warn").mockImplementation((...args) => warn(...args));
-  return app;
-}
 
 async function createDashboardDirectory(): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), "orch-production-dashboard-"));
@@ -529,6 +562,37 @@ async function createDashboardDirectory(): Promise<string> {
   await writeFile(join(directory, "index.html"), "production-dashboard");
   await writeFile(join(directory, "build-info.json"), JSON.stringify({build_id:"a".repeat(40)}));
   return directory;
+}
+
+function centralRuntimeSql(initialCentral?: { value: unknown; version: number }) {
+  const centralRow = initialCentral === undefined
+    ? undefined
+    : { value: structuredClone(initialCentral.value), version: initialCentral.version };
+  const inserts: unknown[] = [];
+  const sql = Object.assign(async (strings: TemplateStringsArray, ...args: unknown[]) => {
+    const statement = strings.join(" ");
+    if (statement.includes("INSERT INTO system_settings") && args[0] === "central_runtime_config") {
+      if (centralRow !== undefined) return [];
+      inserts.push(structuredClone(args[1]));
+      const row = { value: structuredClone(args[1]), version: 1 };
+      return [structuredClone(row)];
+    }
+    if (statement.includes("FROM system_settings") && args[0] === "central_runtime_config") {
+      return inserts.length > 0
+        ? [{ value: structuredClone(inserts[0]), version: 1 }]
+        : centralRow === undefined ? [] : [centralRow];
+    }
+    if (statement.includes("FROM system_settings") && args[0] === "model_catalog") {
+      return [{ value: catalog.snapshot(), version: 1 }];
+    }
+    return [];
+  }, {
+    json: (value: unknown) => value,
+    array: (values: readonly unknown[]) => values,
+    begin: async <T>(callback: (transaction: LivePostgresSql) => Promise<T>) =>
+      callback(sql as unknown as LivePostgresSql),
+  });
+  return { sql: sql as unknown as LivePostgresSql, inserts };
 }
 
 function minimalEnvironment(): Record<string, string> {
