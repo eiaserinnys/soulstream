@@ -3,7 +3,7 @@ import Fastify from "fastify";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startPostgresTestContainer } from "../../../packages/db-schema/scripts/postgres-test-container.mjs";
-import { createMcpOAuthAccessTokenResolver, createOAuthAccessTokenResolver, oauthScopeForRoute } from "../../src/oauth/oauth_access.js";
+import { createMcpOAuthAccessTokenResolver, createOAuthAccessTokenResolver, oauthScopeForRoute, oauthScopes } from "../../src/oauth/oauth_access.js";
 import { registerOAuthRoutes } from "../../src/oauth/oauth_routes.js";
 import { AUTH_COOKIE_NAME } from "../../src/auth/auth_cookie.js";
 import { registerProductionAuthGuard } from "../../src/runtime/production_auth_guard.js";
@@ -145,6 +145,22 @@ afterAll(async () => {
 });
 
 describe("MCP OAuth tokens", () => {
+  it.each([true, false])("signs in with the default registered scopes (External MCP: %s)", async enabled => {
+    const instance = enabled ? app : server();
+    try {
+      const registered = await register(instance);
+      expect(registered.statusCode, registered.body).toBe(201);
+      const { client_id: clientId, scope } = registered.json<{ client_id: string; scope: string }>();
+      const callback = await authorize(instance, clientId, redirect, { scope });
+      const tokens = await exchange(instance, clientId, callback);
+      expect(scope.split(" ")).toEqual([...oauthScopes]);
+      expect(tokens.scope.split(" ").sort()).toEqual([...oauthScopes].sort());
+      expect(await createMcpOAuthAccessTokenResolver(sql, resource)(tokens.access_token)).toBeNull();
+    } finally {
+      if (!enabled) await instance.close();
+    }
+  });
+
   it.each(mcpRequests)("issues and rotates an opaque MCP token for %o", async fields => {
     const registered = await register(app, redirect, "mcp");
     expect(registered.statusCode, registered.body).toBe(201);

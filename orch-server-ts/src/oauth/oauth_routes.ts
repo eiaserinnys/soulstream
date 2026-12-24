@@ -527,6 +527,10 @@ async function initializeProvider(options: OAuthRouteOptions): Promise<Provider>
       }
     }
     await next();
+    if (ctx.path === "/api/oauth/register" && ctx.status === 201 && ctx.oidc.body.scope === undefined) {
+      // Keep the default scopes usable together. An app can request MCP separately.
+      (ctx.body as Record<string, unknown>).scope = oauthScopes.join(" ");
+    }
     if (ctx.path === "/.well-known/openid-configuration" && ctx.status === 200 && ctx.body) {
       (ctx.body as Record<string, unknown>).scopes_supported = identityScopes;
     }
