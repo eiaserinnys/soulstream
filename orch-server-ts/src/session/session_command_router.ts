@@ -465,23 +465,23 @@ export class SessionCommandRouter {
     agentSessionId: string,
   ): Promise<NodeConnectionSnapshot> {
     const owner = this.registry.findSessionOwner(agentSessionId);
-    if (owner?.fresh) {
-      const connectedNode = this.registry.findConnectedNodeForSession(agentSessionId);
-      if (connectedNode !== undefined) return connectedNode;
-    }
-
     const durableNodeId = this.findSessionOwnerNodeId === undefined
       ? owner?.nodeId ?? null
       : await this.findSessionOwnerNodeId(agentSessionId);
-    if (durableNodeId === null) {
+    const nodeId = durableNodeId ?? (owner?.fresh ? owner.nodeId : null);
+    if (nodeId === null) {
       throw new SessionRouteSessionOwnerMissingError(agentSessionId);
     }
-    await this.registry.waitForNode(durableNodeId);
-    const durableNode = this.registry.getConnectedNode(durableNodeId);
+    if (owner?.fresh && owner.nodeId === nodeId) {
+      const connectedNode = this.registry.findConnectedNodeForSession(agentSessionId);
+      if (connectedNode !== undefined) return connectedNode;
+    }
+    await this.registry.waitForNode(nodeId);
+    const durableNode = this.registry.getConnectedNode(nodeId);
     if (durableNode === undefined) {
       throw new SessionRouteNodeUnavailableError({
         agentSessionId,
-        nodeId: durableNodeId,
+        nodeId,
       });
     }
     return durableNode;

@@ -734,6 +734,75 @@ describe("TaskInterventionRoute.addIntervention", () => {
   });
 
   it.each([
+    ["error", { status: "error", runner: undefined } as Partial<Task>],
+    ["running without a live execution", { status: "running", runner: undefined } as Partial<Task>],
+  ])(
+    "auto-resumes a human retry that was never accepted in a %s session",
+    async (_label, overrides) => {
+      const task = makeTask(overrides);
+      const deliveryId = "62626262-6262-4262-8262-626262626262";
+      const recovered = admitted(deliveryId, "human_live_steer");
+      recovered.row.attempt_count = 1;
+      recovered.row.queued_at = null;
+      recovered.row.dispatching_at = null;
+      const gate = makeDeliveryGate(recovered);
+      const { route, autoResumeTransition, runningInterventionTransition } =
+        makeSubject([task], gate);
+
+      await expect(route.addIntervention({
+        agentSessionId: task.agentSessionId,
+        text: "retry the message that was never accepted",
+        user: "alice",
+        deliveryId,
+        deliveryIntent: "human_live_steer",
+        completionId: `message:${deliveryId}`,
+        relationKey: `user_message:${task.agentSessionId}:${deliveryId}`,
+        deliveryAttemptToken: "coordinator-attempt-token",
+      }, vi.fn())).resolves.toEqual({ autoResumed: true });
+
+      expect(autoResumeTransition.resume).toHaveBeenCalledOnce();
+      expect(runningInterventionTransition.queueOnly).not.toHaveBeenCalled();
+      expect(gate.recordResult).toHaveBeenCalledWith(recovered, { autoResumed: true });
+    },
+  );
+
+  it.each([
+    ["queued", new Date("2026-07-26T00:00:01.000Z"), null],
+    ["dispatched", null, new Date("2026-07-26T00:00:01.000Z")],
+  ] as const)(
+    "keeps an already accepted (%s) human retry queued instead of re-executing it",
+    async (_label, queuedAt, dispatchingAt) => {
+      const task = makeTask({ status: "error", runner: undefined });
+      const deliveryId = "63636363-6363-4363-8363-636363636363";
+      const recovered = admitted(deliveryId, "human_live_steer");
+      recovered.row.attempt_count = 1;
+      recovered.row.queued_at = queuedAt;
+      recovered.row.dispatching_at = dispatchingAt;
+      const gate = makeDeliveryGate(recovered);
+      const { route, autoResumeTransition, runningInterventionTransition } =
+        makeSubject([task], gate);
+
+      await expect(route.addIntervention({
+        agentSessionId: task.agentSessionId,
+        text: "do not run the accepted message twice",
+        user: "alice",
+        deliveryId,
+        deliveryIntent: "human_live_steer",
+        completionId: `message:${deliveryId}`,
+        relationKey: `user_message:${task.agentSessionId}:${deliveryId}`,
+        deliveryAttemptToken: "coordinator-attempt-token",
+      }, vi.fn())).resolves.toMatchObject({
+        delivered: false,
+        queued: true,
+        reason: "queue_only_policy",
+      });
+
+      expect(runningInterventionTransition.queueOnly).toHaveBeenCalledOnce();
+      expect(autoResumeTransition.resume).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
     { intent: "completion_notification", scoped: true },
     { intent: "completion_notification", scoped: false },
     { intent: "runtime_followup", scoped: true },
