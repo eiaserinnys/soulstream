@@ -18,12 +18,13 @@ SPLIT_TOKEN_JS = """(el) => {
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   let node;
   while ((node = walker.nextNode())) {
-    const re = /\\S+/g; let m;
-    while ((m = re.exec(node.textContent))) {
+    const re = document.documentElement.lang.startsWith("zh")
+      ? /\\p{Script=Han}|[^\\s\\p{Script=Han}]+/gu : /\\S+/g;
+    for (const {index, 0: segment} of node.textContent.matchAll(re)) {
       const range = document.createRange();
-      range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length);
+      range.setStart(node, index); range.setEnd(node, index + segment.length);
       const lines = new Set([...range.getClientRects()].filter(r => r.width > 0 && r.height > 0).map(r => Math.round(r.top)));
-      if (lines.size > 1) broken.push(m[0]);
+      if (lines.size > 1) broken.push(segment);
     }
   }
   return broken;
