@@ -4,9 +4,7 @@
  * dashboard(status/services/logs)와 orch(pending/nodes)의 고정 GET 다섯 종류만
  * 나가는지, 입력 검증, 로그 상한, redirect 금지, bearer가 반환·로그에 새지 않는지,
  * 한쪽 미설정이면 그쪽만 NOT_CONFIGURED인지 확인한다.
- * orch의 볼트 출처는 가짜 Vault 응답으로 확인하며, 볼트 토큰·bearer·응답 본문이
- * 결과에 새지 않는지도 본다.
- * 실제 Haniel(9300)이나 운영 토큰 파일·Vault는 쓰지 않는다.
+ * 실제 Haniel(9300)이나 운영 토큰은 쓰지 않는다.
  */
 import { describe, expect, it, vi } from "vitest";
 import { requestContextForPrincipal, withMcpRequestContext } from "../../src/mcp/request_context.js";
@@ -26,15 +24,6 @@ const DASHBOARD_URL = "http://127.0.0.1:9399";
 const ORCH_URL = "http://127.0.0.1:9398";
 const DASHBOARD_TOKEN = "haniel-dashboard-fake-token-0001";
 const ORCH_TOKEN = "haniel-orch-fake-token-0001";
-const DASHBOARD_TOKEN_FILE = "/nonexistent/fake-dashboard-token";
-const ORCH_TOKEN_FILE = "/nonexistent/fake-orch-token";
-const ORCH_VAULT_ENV_FILE = "/nonexistent/fake-vault-env";
-const VAULT_URL = "https://vault.example.test";
-const VAULT_SECRET_LOCATION = "kv/node-a/haniel";
-const VAULT_SECRET_KEY = "node-key";
-const VAULT_SECRET_PATH = "/v1/kv/data/node-a/haniel";
-const VAULT_TOKEN = "vault-fake-token-0001";
-const VAULT_BEARER = "vault-fake-bearer-0001";
 
 interface RecordedCall {
   url: string;
@@ -45,7 +34,6 @@ function fakeHaniel(options: {
   services?: Record<string, unknown>;
   failPath?: string;
   status?: number;
-  vaultResponse?: () => Response;
 } = {}) {
   const calls: RecordedCall[] = [];
   const services = options.services ?? {
@@ -55,10 +43,6 @@ function fakeHaniel(options: {
   const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, init: init ?? {} });
-    if (url === `${VAULT_URL}${VAULT_SECRET_PATH}`) {
-      return options.vaultResponse?.()
-        ?? Response.json({ data: { data: { [VAULT_SECRET_KEY]: VAULT_BEARER } } });
-    }
     const path = url.startsWith(DASHBOARD_URL)
       ? url.slice(DASHBOARD_URL.length)
       : url.startsWith(ORCH_URL)
@@ -107,10 +91,9 @@ function fakeHaniel(options: {
 }
 
 interface RuntimeOptions {
-  /** null이면 그 side는 설정하지 않는다. 생략하면 기본 fake 주소·토큰 파일을 쓴다. */
+  /** null이면 그 side는 설정하지 않는다. 생략하면 기본 fake 주소·직접 토큰을 쓴다. */
   dashboard?: Partial<NodeServicesObservationEndpointConfig> | null;
   orch?: Partial<NodeServicesObservationEndpointConfig> | null;
-  readFileImpl?: (path: string) => Promise<string>;
 }
 
 function runtimeWith(
@@ -119,25 +102,15 @@ function runtimeWith(
 ): Pick<McpRuntime, "nodeServicesObservation"> {
   const dashboard = options.dashboard === null
     ? undefined
-    : { baseUrl: DASHBOARD_URL, tokenFile: DASHBOARD_TOKEN_FILE, ...options.dashboard };
+    : { baseUrl: DASHBOARD_URL, token: DASHBOARD_TOKEN, ...options.dashboard };
   const orch = options.orch === null
     ? undefined
-    : options.orch?.vaultEnvFile !== undefined
-      ? {
-        baseUrl: ORCH_URL,
-        vaultSecretPath: VAULT_SECRET_LOCATION,
-        vaultSecretKey: VAULT_SECRET_KEY,
-        ...options.orch,
-      }
-      : { baseUrl: ORCH_URL, tokenFile: ORCH_TOKEN_FILE, ...options.orch };
+    : { baseUrl: ORCH_URL, token: ORCH_TOKEN, ...options.orch };
   return {
     nodeServicesObservation: {
       ...(dashboard ? { dashboard } : {}),
       ...(orch ? { orch } : {}),
       fetchImpl: fetchImpl as unknown as typeof fetch,
-      readFileImpl: options.readFileImpl ?? (async (path: string) => (
-        path === ORCH_TOKEN_FILE ? `${ORCH_TOKEN}\n` : `${DASHBOARD_TOKEN}\n`
-      )),
     },
   };
 }
@@ -179,8 +152,8 @@ describe("observe_node_services configuration", () => {
     const configs: Array<NodeServicesObservationConfig | undefined> = [
       undefined,
       { fetchImpl: injectedFetch },
-      { dashboard: { baseUrl: "", tokenFile: DASHBOARD_TOKEN_FILE }, fetchImpl: injectedFetch },
-      { orch: { baseUrl: ORCH_URL, tokenFile: "" }, fetchImpl: injectedFetch },
+      { dashboard: { baseUrl: "", token: DASHBOARD_TOKEN }, fetchImpl: injectedFetch },
+      { orch: { baseUrl: ORCH_URL, token: "" }, fetchImpl: injectedFetch },
     ];
     for (const observation of configs) {
       const result = await observeNodeServices(
@@ -382,127 +355,6 @@ describe("observe_node_services fixed GET client", () => {
   });
 });
 
-describe("observe_node_services vault source", () => {
-  const vaultCredentials = async () => `VAULT_TOKEN=${VAULT_TOKEN}\nVAULT_ADDR=${VAULT_URL}\n`;
-
-  it("reads the bearer from Vault on every orch request", async () => {
-    const { fetchImpl, calls } = fakeHaniel();
-    const result = await observeNodeServices(
-      runtimeWith(fetchImpl, {
-        dashboard: null,
-        orch: { vaultEnvFile: ORCH_VAULT_ENV_FILE },
-        readFileImpl: vaultCredentials,
-      }),
-      { include_pending: true },
-    );
-    expect(result.isError).toBeUndefined();
-    expect(calls.map((call) => call.url)).toEqual([
-      `${VAULT_URL}${VAULT_SECRET_PATH}`,
-      `${ORCH_URL}/api/orch/nodes`,
-      `${VAULT_URL}${VAULT_SECRET_PATH}`,
-      `${ORCH_URL}/api/orch/pending`,
-    ]);
-    expect(calls[0]?.init.method).toBe("GET");
-    expect(calls[0]?.init.redirect).toBe("error");
-    expect(calls[0]?.init.headers).toEqual({ "X-Vault-Token": VAULT_TOKEN });
-    expect(calls[1]?.init.headers).toEqual({ Authorization: `Bearer ${VAULT_BEARER}` });
-    expect(JSON.stringify(result)).not.toContain(VAULT_TOKEN);
-    expect(JSON.stringify(result)).not.toContain(VAULT_BEARER);
-  });
-
-  it.each([
-    { missing: "VAULT_ADDR", orch: {}, credentials: `VAULT_TOKEN=${VAULT_TOKEN}\n` },
-    { missing: "secret path", orch: { vaultSecretPath: "" }, credentials: undefined },
-    { missing: "secret key", orch: { vaultSecretKey: "" }, credentials: undefined },
-  ])("marks only the orch side without a Vault request when $missing is absent", async ({ orch, credentials }) => {
-    const { fetchImpl, calls } = fakeHaniel();
-    const result = await observeNodeServices(
-      runtimeWith(fetchImpl, {
-        orch: { vaultEnvFile: ORCH_VAULT_ENV_FILE, ...orch },
-        readFileImpl: async (path) => (
-          path === ORCH_VAULT_ENV_FILE ? credentials ?? await vaultCredentials() : `${DASHBOARD_TOKEN}\n`
-        ),
-      }),
-      { include_pending: true },
-    );
-    expect(result.isError).toBeUndefined();
-    expect(calls.map((call) => call.url)).toEqual([`${DASHBOARD_URL}/api/status`]);
-    expect(result.structuredContent).toMatchObject({
-      dashboard: { status: { running: true } },
-      orch: { code: NODE_SERVICES_OBSERVATION_NOT_CONFIGURED },
-    });
-  });
-
-  it("reads the configured key at the configured address and KV location", async () => {
-    const { fetchImpl, calls } = fakeHaniel();
-    await observeNodeServices(
-      runtimeWith(fetchImpl, {
-        dashboard: null,
-        orch: { vaultEnvFile: ORCH_VAULT_ENV_FILE },
-        readFileImpl: async () => `VAULT_TOKEN=${VAULT_TOKEN}\nVAULT_ADDR=${VAULT_URL}/\n`,
-      }),
-      {},
-    );
-    expect(calls[0]?.url).toBe("https://vault.example.test/v1/kv/data/node-a/haniel");
-    expect(calls[1]?.init.headers).toEqual({ Authorization: `Bearer ${VAULT_BEARER}` });
-  });
-
-  it("reports vault failures as the orch endpoint error without leaking secrets", async () => {
-    const scenarios: Array<{
-      name: string;
-      readFileImpl: (path: string) => Promise<string>;
-      vaultResponse?: () => Response;
-      expectText: string;
-    }> = [
-      {
-        name: "missing file",
-        readFileImpl: async () => {
-          throw new Error("ENOENT: no such file or directory");
-        },
-        expectText: "ENOENT",
-      },
-      {
-        name: "missing VAULT_TOKEN",
-        readFileImpl: async () => `VAULT_ADDR=${VAULT_URL}\n`,
-        expectText: "VAULT_TOKEN",
-      },
-      {
-        name: "non-200",
-        readFileImpl: vaultCredentials,
-        vaultResponse: () => new Response("vault-error-body-marker", { status: 503 }),
-        expectText: "503",
-      },
-      {
-        name: "missing secret key value",
-        readFileImpl: vaultCredentials,
-        vaultResponse: () => Response.json({ data: { data: { [VAULT_SECRET_KEY]: "   " } } }),
-        expectText: VAULT_SECRET_KEY,
-      },
-    ];
-    for (const scenario of scenarios) {
-      const { fetchImpl } = fakeHaniel(
-        scenario.vaultResponse ? { vaultResponse: scenario.vaultResponse } : {},
-      );
-      const result = await observeNodeServices(
-        runtimeWith(fetchImpl, {
-          dashboard: null,
-          orch: { vaultEnvFile: ORCH_VAULT_ENV_FILE },
-          readFileImpl: scenario.readFileImpl,
-        }),
-        {},
-      );
-      expect(result.isError, scenario.name).toBe(true);
-      expect(result.structuredContent, scenario.name).toMatchObject({
-        code: "NODE_SERVICES_OBSERVATION_FAILED",
-      });
-      expect(String(result.structuredContent?.error), scenario.name).toContain(scenario.expectText);
-      expect(JSON.stringify(result), scenario.name).not.toContain(VAULT_TOKEN);
-      expect(JSON.stringify(result), scenario.name).not.toContain(VAULT_BEARER);
-      expect(JSON.stringify(result), scenario.name).not.toContain("vault-error-body-marker");
-    }
-  });
-});
-
 describe("observe_node_services failure handling", () => {
   it("reports FAILED for non-ok responses without leaking the bearer", async () => {
     const { fetchImpl } = fakeHaniel({ failPath: "/api/status", status: 502 });
@@ -521,23 +373,6 @@ describe("observe_node_services failure handling", () => {
     expect(String(result.structuredContent?.error)).toContain("503");
     expect(calls.map((call) => call.url)).toContain(`${ORCH_URL}/api/orch/nodes`);
     expect(JSON.stringify(result)).not.toContain(ORCH_TOKEN);
-  });
-
-  it("reports FAILED when the token file cannot be read or is empty", async () => {
-    const { fetchImpl } = fakeHaniel();
-    const unreadable = await observeNodeServices(
-      runtimeWith(fetchImpl, { readFileImpl: async () => { throw new Error("ENOENT"); } }),
-      {},
-    );
-    expect(unreadable.isError).toBe(true);
-    expect(unreadable.structuredContent).toMatchObject({ code: "NODE_SERVICES_OBSERVATION_FAILED" });
-
-    const empty = await observeNodeServices(
-      runtimeWith(fetchImpl, { readFileImpl: async () => "   \n" }),
-      {},
-    );
-    expect(empty.isError).toBe(true);
-    expect(empty.structuredContent).toMatchObject({ code: "NODE_SERVICES_OBSERVATION_FAILED" });
   });
 
   it("rejects invalid base urls before fetching", async () => {

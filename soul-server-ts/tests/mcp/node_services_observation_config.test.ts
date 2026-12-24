@@ -7,87 +7,51 @@ describe("resolveNodeServicesObservation", () => {
     expect(resolveNodeServicesObservation({})).toBeUndefined();
   });
 
-  it("builds an endpoint only when both members of the pair exist", () => {
+  it("builds an endpoint only when both URL and direct token exist", () => {
     expect(resolveNodeServicesObservation({
       HANIEL_DASHBOARD_URL: "http://127.0.0.1:9300",
     })).toBeUndefined();
     expect(resolveNodeServicesObservation({
-      HANIEL_ORCH_TOKEN_FILE: "/run/secrets/orch",
+      hanielOrchToken: "orch-token",
     })).toBeUndefined();
     expect(resolveNodeServicesObservation({
       HANIEL_DASHBOARD_URL: "http://127.0.0.1:9300",
-      HANIEL_DASHBOARD_TOKEN_FILE: "/run/secrets/dashboard",
-      HANIEL_ORCH_TOKEN_FILE: "/run/secrets/orch",
+      hanielDashboardToken: "dashboard-token",
+      hanielOrchToken: "orch-token",
     })).toEqual({
       dashboard: {
         baseUrl: "http://127.0.0.1:9300",
-        tokenFile: "/run/secrets/dashboard",
+        token: "dashboard-token",
       },
     });
   });
 
-  it("builds the orch endpoint from the vault env file source", () => {
+  it("ignores token file and vault sources", () => {
     expect(resolveNodeServicesObservation({
       HANIEL_ORCH_URL: "http://127.0.0.1:9400",
-      HANIEL_ORCH_VAULT_ENV_FILE: "/home/user/.local/share/haniel/vault.env",
-    })).toEqual({
-      orch: {
-        baseUrl: "http://127.0.0.1:9400",
-        vaultEnvFile: "/home/user/.local/share/haniel/vault.env",
-      },
-    });
-  });
-
-  it("carries the Vault KV location only with the vault env file source", () => {
-    const location = {
-      HANIEL_ORCH_URL: "http://127.0.0.1:9400",
-      HANIEL_ORCH_VAULT_SECRET_PATH: "kv/node-a",
-      HANIEL_ORCH_VAULT_SECRET_KEY: "node-key",
-    };
-    expect(resolveNodeServicesObservation({
-      ...location,
+      HANIEL_ORCH_TOKEN_FILE: "/run/secrets/orch",
       HANIEL_ORCH_VAULT_ENV_FILE: "/run/secrets/vault.env",
-    })).toEqual({
-      orch: {
-        baseUrl: "http://127.0.0.1:9400",
-        vaultEnvFile: "/run/secrets/vault.env",
-        vaultSecretPath: "kv/node-a",
-        vaultSecretKey: "node-key",
-      },
-    });
-    expect(resolveNodeServicesObservation({
-      ...location,
-      HANIEL_ORCH_TOKEN_FILE: "/run/secrets/orch",
-    })).toEqual({
-      orch: { baseUrl: "http://127.0.0.1:9400", tokenFile: "/run/secrets/orch" },
-    });
-  });
-
-  it("does not build the orch endpoint without exactly one token source", () => {
-    expect(resolveNodeServicesObservation({
-      HANIEL_ORCH_VAULT_ENV_FILE: "/home/user/.local/share/haniel/vault.env",
-    })).toBeUndefined();
-    expect(resolveNodeServicesObservation({
-      HANIEL_ORCH_URL: "http://127.0.0.1:9400",
-      HANIEL_ORCH_TOKEN_FILE: "/run/secrets/orch",
-      HANIEL_ORCH_VAULT_ENV_FILE: "/home/user/.local/share/haniel/vault.env",
-    })).toBeUndefined();
-  });
-
-  it("keeps both endpoints when both pairs are complete", () => {
+    } as unknown as Parameters<typeof resolveNodeServicesObservation>[0])).toBeUndefined();
     expect(resolveNodeServicesObservation({
       HANIEL_DASHBOARD_URL: "http://127.0.0.1:9300",
       HANIEL_DASHBOARD_TOKEN_FILE: "/run/secrets/dashboard",
+    } as unknown as Parameters<typeof resolveNodeServicesObservation>[0])).toBeUndefined();
+  });
+
+  it("keeps both endpoints when both direct token pairs are complete", () => {
+    expect(resolveNodeServicesObservation({
+      HANIEL_DASHBOARD_URL: "http://127.0.0.1:9300",
+      hanielDashboardToken: "dashboard-token",
       HANIEL_ORCH_URL: "http://127.0.0.1:9400",
-      HANIEL_ORCH_TOKEN_FILE: "/run/secrets/orch",
+      hanielOrchToken: "orch-token",
     })).toEqual({
       dashboard: {
         baseUrl: "http://127.0.0.1:9300",
-        tokenFile: "/run/secrets/dashboard",
+        token: "dashboard-token",
       },
       orch: {
         baseUrl: "http://127.0.0.1:9400",
-        tokenFile: "/run/secrets/orch",
+        token: "orch-token",
       },
     });
   });

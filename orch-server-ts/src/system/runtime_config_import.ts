@@ -151,7 +151,6 @@ export async function runRuntimeConfigImport(
     }
   }
   const installNodeId = nonEmpty(orchEnv.default_execution_node_id);
-  if (installNodeId === undefined) throw new Error("DEFAULT_EXECUTION_NODE_ID must be configured for the default execution node setting.");
   const skillCatalogNodeId = validateSkillNodeId("SKILL_CATALOG_NODE_ID", orchEnv.skill_catalog_node_id);
   const domainCatalogNodeId = validateSkillNodeId("DOMAIN_CATALOG_NODE_ID", orchEnv.domain_catalog_node_id);
   validateTimezone(orchEnv.system_timezone);
@@ -203,7 +202,7 @@ export async function runRuntimeConfigImport(
   const warnings: string[] = [];
   const sqlProvider = async () => sql;
   const warn = (message: string) => { warnings.push(message); };
-  const executionNode = new DefaultExecutionNodeSettings(sqlProvider, warn, installNodeId);
+  const executionNode = new DefaultExecutionNodeSettings(sqlProvider, warn, installNodeId ?? null);
   const installation = new InstallationSettings(
     sqlProvider,
     warn,
@@ -219,6 +218,9 @@ export async function runRuntimeConfigImport(
   }
   if (warnings.length > 0) {
     throw new Error(`Installation settings could not be saved: ${warnings.join("; ")}`);
+  }
+  if (executionNode.current() === null) {
+    throw new Error("DEFAULT_EXECUTION_NODE_ID must be configured for the default execution node setting.");
   }
 
   return {

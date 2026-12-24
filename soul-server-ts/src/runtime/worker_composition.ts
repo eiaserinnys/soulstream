@@ -83,7 +83,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const claudeLoginService = claudeAccounts ? composeClaudeLoginService({ accounts: claudeAccounts, claudeAuth, logger }) : undefined;
   const agentLoginService = composeAgentLoginService({ logger, codexCliPath: env.CODEX_CLI_PATH, antigravityCliPath: env.AGY_CLI_PATH, fetchUsage: (provider) => providerUsage.fetchProvider(provider) });
   const providerUsage = new ProviderUsageService({
-    claudeAuth, claudeAccounts, modelCatalog, logger, enabledBackends: env.SOULSTREAM_BACKENDS, codexHome: codexHomeDir(process.env), opencodeGo: { apiKey: env.opencodeGoApiKey ?? process.env.OPENCODE_GO_API_KEY },
+    claudeAuth, claudeAccounts, modelCatalog, logger, enabledBackends: env.SOULSTREAM_BACKENDS, codexHome: codexHomeDir(process.env), opencodeGo: { apiKey: env.opencodeGoApiKey },
     antigravity: {
       cliPath: antigravityCliPath?.path,
       environment: antigravityEnvironment(process.env),

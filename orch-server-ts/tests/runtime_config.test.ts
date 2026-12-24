@@ -715,8 +715,18 @@ describe("DB priority merge and bootstrap loading", () => {
     expect(raw.database_url).toBe("postgres://test@localhost/test_db");
   });
 
-  it("merges DB values over env fallback and passes production validation with bootstrap-only env", () => {
-    const raw = loadOrchServerEnvironment(minimalEnv, { deferNonBootstrapValidation: true });
+  it("uses DB values over differing env values and passes production validation", () => {
+    const raw = loadOrchServerEnvironment({
+      ...minimalEnv,
+      SOULSTREAM_PUBLIC_URL: "https://env.example",
+      CORS_ALLOWED_ORIGINS: "https://env-cors.example",
+      LEGACY_SERVICE_ACCESS: "off",
+      ALLOWED_EMAIL: "env@example.com",
+      JWT_SECRET: "env-jwt-secret",
+      DASHBOARD_ADMIN_PASSWORD: "env-password",
+      DASHBOARD_DIR: "/srv/env-dashboard",
+      ATOM_ENABLED: "true",
+    }, { deferNonBootstrapValidation: true });
     const db = createDefaultCentralRuntimeConfig();
     db.authBoundary.allowedEmail = "db@example.com";
     db.authBoundary.corsAllowedOrigins = ["https://db.example"];
@@ -724,6 +734,7 @@ describe("DB priority merge and bootstrap loading", () => {
     db.authBoundary.legacyServiceAccess = "on";
     db.authBoundary.jwtSecret = "db-jwt-secret";
     db.authBoundary.dashboardAdminPassword = "db-password";
+    db.atom.enabled = false;
     db.orchestrator.dashboardDir = "/srv/soulstream/dashboard";
     db.usageSummary.sharedAccounts = [["claude", "node-a", "node-b"]];
 
@@ -736,6 +747,8 @@ describe("DB priority merge and bootstrap loading", () => {
     expect(effective.soulstream_public_url).toBe("https://soulstream.example");
     expect(effective.legacy_service_access).toBe("on");
     expect(effective.jwt_secret).toBe("db-jwt-secret");
+    expect(effective.dashboard_admin_password).toBe("db-password");
+    expect(effective.atom_enabled).toBe(false);
     expect(effective.dashboard_dir).toBe("/srv/soulstream/dashboard");
     expect(effective.usage_summary_shared_accounts).toEqual([
       { provider: "claude", nodeIds: ["node-a", "node-b"] },
@@ -789,18 +802,9 @@ describe("DB priority merge and bootstrap loading", () => {
     expect(() => mergeCentralRuntimeConfigIntoOrchConfig(raw, emptyCorsDb))
       .toThrow(/CORS_ALLOWED_ORIGINS/);
 
-    const envFallback = mergeCentralRuntimeConfigIntoOrchConfig(raw, null);
-    expect(envFallback.allowed_email).toBe("env@example.com");
-    expect(envFallback.atom_server_url).toBe("https://env-atom.example");
-    expect(envFallback.atom_public_url).toBe("https://env-public.example");
-    expect(envFallback.mcp_allowed_hosts).toEqual(["env-host.example"]);
-    expect(envFallback.usage_summary_shared_accounts).toEqual([
-      { provider: "claude", nodeIds: ["env-node-a", "env-node-b"] },
-    ]);
-    expect(envFallback.install_language).toBe("ja");
   });
 
-  it("fails when login boundary values are missing from both DB and env", () => {
+  it("fails when login boundary values are missing from DB", () => {
     const raw = loadOrchServerEnvironment(minimalEnv, { deferNonBootstrapValidation: true });
     const db = createDefaultCentralRuntimeConfig();
     expect(() => mergeCentralRuntimeConfigIntoOrchConfig(raw, db)).toThrow(/SOULSTREAM_PUBLIC_URL/);

@@ -281,6 +281,23 @@ export const EnvSchema = WorkerEnvFieldsSchema
 
 export const DeferredEnvSchema = WorkerEnvFieldsSchema.transform(applyWorkerEnvDefaults);
 
+const WorkerBootstrapEnvSchema = WorkerEnvFieldsSchema.pick({
+  SOULSTREAM_NODE_ID: true,
+  SOULSTREAM_UPSTREAM_URL: true,
+  AUTH_BEARER_TOKEN: true,
+  HOST: true,
+  PORT: true,
+  ENVIRONMENT: true,
+  EVENT_OUTBOX_DIR: true,
+  AGENT_PROFILE_CACHE_PATH: true,
+  MCP_INTERNAL_PORT: true,
+}).transform((env) => ({
+  ...env,
+  MCP_INTERNAL_PORT: env.MCP_INTERNAL_PORT ?? env.PORT + 1,
+}));
+
+export type WorkerBootstrapEnv = z.infer<typeof WorkerBootstrapEnvSchema>;
+
 export type Env = z.infer<typeof EnvSchema>;
 
 export type EffectiveWorkerEnvTokens = {
@@ -315,4 +332,10 @@ export function parseEnv(
     return DeferredEnvSchema.parse(raw) as Env;
   }
   return EnvSchema.parse(raw);
+}
+
+export function parseWorkerBootstrapEnv(
+  raw: NodeJS.ProcessEnv | Record<string, unknown>,
+): WorkerBootstrapEnv {
+  return WorkerBootstrapEnvSchema.parse(raw);
 }

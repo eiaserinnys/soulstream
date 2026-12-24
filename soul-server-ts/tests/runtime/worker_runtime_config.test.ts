@@ -1,21 +1,19 @@
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import pino from "pino";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { parseEnv } from "../../src/config.js";
+import { parseEnv, parseWorkerBootstrapEnv } from "../../src/config.js";
 import { resolveNodeServicesObservation } from "../../src/mcp/node_services_observation_config.js";
 import { observeNodeServices } from "../../src/mcp/tools/node_services_observation.js";
 import {
   applyCentralWorkerRuntimeConfig,
   validateEffectiveWorkerEnv,
 } from "../../src/runtime/worker_runtime_config_merge.js";
-import {
-  extractWorkerSeedPayloadFromEnv,
-  WorkerRuntimeConfigSource,
-} from "../../src/runtime/worker_runtime_config_source.js";
+import { extractWorkerSeedPayloadFromEnv } from "../../src/runtime/worker_seed_payload.js";
+import { WorkerRuntimeConfigSource } from "../../src/runtime/worker_runtime_config_source.js";
 import type { ResolvedWorkerRuntimeConfig } from "../../src/runtime/worker_runtime_config_types.js";
 import {
   deriveInternalMcpHealthUrl,
@@ -106,9 +104,9 @@ function centralConfig(): ResolvedWorkerRuntimeConfig {
   };
 }
 
-function jsonResponse(body: unknown): Response {
+function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
-    status: 200,
+    status,
     headers: { "content-type": "application/json" },
   });
 }
@@ -124,19 +122,33 @@ describe("WorkerRuntimeConfigSource", () => {
     await rm(directory, { recursive: true, force: true });
   });
 
-  it("seeds once, fetches runtime config, writes a 0600 cache, and falls back to it offline", async () => {
+  it("starts a new node with GET 404 missing row, POST, and GET, seeding only env-present keys", async () => {
     const cachePath = join(directory, "worker-runtime-config.json");
-    const calls: Array<{ method: string; url: string }> = [];
+    const calls: Array<{ method: string; url: string; body?: Record<string, unknown> }> = [];
     let online = true;
+    let nodeSeeded = false;
     const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = typeof input === "string" ? input : input.toString();
       const method = init?.method ?? "GET";
-      calls.push({ method, url });
+      calls.push({
+        method,
+        url,
+        ...(typeof init?.body === "string"
+          ? { body: JSON.parse(init.body) as Record<string, unknown> }
+          : {}),
+      });
       if (!online) throw new Error("orchestrator offline");
       if (method === "POST" && url.endsWith("/api/worker-config/seed")) {
+        nodeSeeded = true;
         return jsonResponse({ nodeId: "node-a", seeded: true });
       }
       if (method === "GET" && url.endsWith("/api/worker-config/runtime?node_id=node-a")) {
+        if (!nodeSeeded) {
+          return jsonResponse(
+            { detail: { error: { code: "RUNTIME_CONFIG_NODE_NOT_FOUND", message: "missing" } } },
+            404,
+          );
+        }
         return jsonResponse({
           version: 3,
           centralVersion: 2,
@@ -155,16 +167,21 @@ describe("WorkerRuntimeConfigSource", () => {
       headers: { authorization: "Bearer node-token", "x-soulstream-node-id": "node-a" },
       logger: pino({ level: "silent" }),
       fetchImpl,
-      seedPayload: { nodeId: "node-a" },
+      seedPayload: () => extractWorkerSeedPayloadFromEnv(
+        parseEnv(bootstrapRaw, { deferNonBootstrapValidation: true }),
+        bootstrapRaw,
+        { presentOnly: true },
+      ),
     };
 
     const source = new WorkerRuntimeConfigSource(options);
     await source.start();
 
-    expect(calls).toEqual([
-      { method: "POST", url: "http://127.0.0.1:4900/api/worker-config/seed" },
-      { method: "GET", url: "http://127.0.0.1:4900/api/worker-config/runtime?node_id=node-a" },
-    ]);
+    expect(calls.map((call) => call.method)).toEqual(["GET", "POST", "GET"]);
+    const postBody = calls[1]?.body ?? {};
+    expect(postBody.workerDefaults ?? {}).not.toHaveProperty("mcpEnabled");
+    expect(postBody.workerDefaults ?? {}).not.toHaveProperty("logLevel");
+    expect(postBody.atom ?? {}).not.toHaveProperty("enabled");
     expect(source.get()).toEqual(centralConfig());
     expect((await stat(cachePath)).mode & 0o777).toBe(0o600);
     expect(JSON.parse(await readFile(cachePath, "utf8"))).toMatchObject({
@@ -182,6 +199,128 @@ describe("WorkerRuntimeConfigSource", () => {
     await offline.start();
     expect(offline.get()).toEqual(centralConfig());
     offline.stop();
+  });
+
+  it("does not POST when the node row exists and uses central values over differing env", async () => {
+    const cachePath = join(directory, "worker-runtime-config.json");
+    const calls: string[] = [];
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      calls.push(`${init?.method ?? "GET"} ${url}`);
+      return jsonResponse({
+        version: 3,
+        centralVersion: 2,
+        nodeConfigsVersion: 3,
+        nodeId: "node-a",
+        config: centralConfig(),
+      });
+    }) as typeof fetch;
+    const source = new WorkerRuntimeConfigSource({
+      nodeId: "node-a",
+      runtimeUrl: "http://127.0.0.1:4900/api/worker-config/runtime",
+      seedUrl: "http://127.0.0.1:4900/api/worker-config/seed",
+      cachePath,
+      logger: pino({ level: "silent" }),
+      fetchImpl,
+      seedPayload: () => {
+        throw new Error("seed must not be built when the node row exists");
+      },
+    });
+
+    await source.start();
+
+    expect(calls).toEqual([
+      "GET http://127.0.0.1:4900/api/worker-config/runtime?node_id=node-a",
+    ]);
+    const rawEnv = { ...bootstrapRaw, MCP_ENABLED: "false", LOG_LEVEL: "warn" };
+    const effective = validateEffectiveWorkerEnv(applyCentralWorkerRuntimeConfig(
+      parseWorkerBootstrapEnv(rawEnv),
+      source.get(),
+      rawEnv,
+    ));
+    expect(effective.MCP_ENABLED).toBe(true);
+    expect(effective.LOG_LEVEL).toBe("debug");
+    source.stop();
+  });
+
+  it("keeps the cached config when GET fails with 4xx or an unreadable body", async () => {
+    const cachePath = join(directory, "worker-runtime-config.json");
+    await writeFile(cachePath, JSON.stringify({
+      schema_version: 1,
+      fetched_at: "2026-01-01T00:00:00.000Z",
+      nodeId: "node-a",
+      config: centralConfig(),
+    }));
+    for (const respond of [
+      () => new Response("bad request", { status: 400 }),
+      () => new Response("not json", { status: 200 }),
+    ]) {
+      let calls = 0;
+      const source = new WorkerRuntimeConfigSource({
+        nodeId: "node-a",
+        runtimeUrl: "http://127.0.0.1:4900/api/worker-config/runtime",
+        seedUrl: "http://127.0.0.1:4900/api/worker-config/seed",
+        cachePath,
+        logger: pino({ level: "silent" }),
+        fetchImpl: (async () => {
+          calls += 1;
+          return respond();
+        }) as typeof fetch,
+        retryIntervalMs: 5,
+      });
+      await source.start();
+      expect(source.get()).toEqual(centralConfig());
+      expect(calls).toBe(1);
+      source.stop();
+    }
+  });
+
+  it("retries POST on the next attempt after a 4xx seed failure", async () => {
+    const cachePath = join(directory, "worker-runtime-config.json");
+    const calls: string[] = [];
+    let posts = 0;
+    let seeded = false;
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+      calls.push(method);
+      if (method === "POST" && url.endsWith("/api/worker-config/seed")) {
+        posts += 1;
+        if (posts === 1) return new Response("bad seed", { status: 400 });
+        seeded = true;
+        return jsonResponse({ nodeId: "node-a", seeded: true });
+      }
+      if (method === "GET" && url.endsWith("/api/worker-config/runtime?node_id=node-a")) {
+        if (!seeded) {
+          return jsonResponse({ detail: { error: { code: "RUNTIME_CONFIG_NODE_NOT_FOUND" } } }, 404);
+        }
+        return jsonResponse({
+          version: 3,
+          centralVersion: 2,
+          nodeConfigsVersion: 3,
+          nodeId: "node-a",
+          config: centralConfig(),
+        });
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+    const source = new WorkerRuntimeConfigSource({
+      nodeId: "node-a",
+      runtimeUrl: "http://127.0.0.1:4900/api/worker-config/runtime",
+      seedUrl: "http://127.0.0.1:4900/api/worker-config/seed",
+      cachePath,
+      logger: pino({ level: "silent" }),
+      fetchImpl,
+      seedPayload: { nodeId: "node-a" },
+      retryIntervalMs: 5,
+    });
+
+    await source.start();
+
+    expect(posts).toBe(2);
+    expect(calls).toEqual(["GET", "POST", "GET", "POST", "GET"]);
+    expect(source.get()).toEqual(centralConfig());
+    source.stop();
   });
 });
 
@@ -243,14 +382,15 @@ describe("applyCentralWorkerRuntimeConfig and validateEffectiveWorkerEnv", () =>
     expect(effective.agentCommonFilesDir).toBe("/central/agent-common-files");
   });
 
-  it("keeps the raw env keys when no central config is available", () => {
-    const bootstrapEnv = parseEnv(bootstrapRaw, { deferNonBootstrapValidation: true });
-    const effective = applyCentralWorkerRuntimeConfig(bootstrapEnv, null, {
-      OPENCODE_GO_API_KEY: "env-opencode-key",
-      AGENT_COMMON_FILES_DIR: "/env/agent-common-files",
-    });
-    expect(effective.opencodeGoApiKey).toBe("env-opencode-key");
-    expect(effective.agentCommonFilesDir).toBe("/env/agent-common-files");
+  it("ignores invalid legacy env keys when a central row exists", () => {
+    const rawEnv = { ...bootstrapRaw, MCP_ENABLED: "yes", ATOM_ENABLED: "yes" };
+    const effective = validateEffectiveWorkerEnv(applyCentralWorkerRuntimeConfig(
+      parseWorkerBootstrapEnv(rawEnv),
+      centralConfig(),
+      rawEnv,
+    ));
+    expect(effective.MCP_ENABLED).toBe(true);
+    expect(effective.ATOM_ENABLED).toBe(false);
   });
 
   it("still rejects production cross-rule violations after the merge", () => {
@@ -258,45 +398,6 @@ describe("applyCentralWorkerRuntimeConfig and validateEffectiveWorkerEnv", () =>
     const effective = applyCentralWorkerRuntimeConfig(bootstrapEnv, centralConfig(), bootstrapRaw);
     expect(() => validateEffectiveWorkerEnv({ ...effective, MCP_REQUIRE_AUTH: false }))
       .toThrow(/MCP_REQUIRE_AUTH/);
-  });
-
-  it("keeps env Haniel sources when the central pair is incomplete", () => {
-    const envRaw = {
-      ...bootstrapRaw,
-      HANIEL_DASHBOARD_URL: "http://127.0.0.1:9300",
-      HANIEL_DASHBOARD_TOKEN_FILE: "/srv/haniel/dashboard-token",
-      HANIEL_ORCH_URL: "http://127.0.0.1:9400",
-      HANIEL_ORCH_VAULT_ENV_FILE: "/srv/haniel/orch-vault.env",
-      HANIEL_ORCH_VAULT_SECRET_PATH: "secret/data/orch",
-      HANIEL_ORCH_VAULT_SECRET_KEY: "token",
-    };
-    const bootstrapEnv = parseEnv(envRaw, { deferNonBootstrapValidation: true });
-    const central = centralConfig();
-    central.integrations.hanielOrchUrl = "http://127.0.0.1:9400";
-    central.integrations.hanielOrchToken = "";
-    central.node.hanielDashboardUrl = "http://127.0.0.1:9300";
-    central.node.hanielDashboardToken = "";
-
-    const effective = applyCentralWorkerRuntimeConfig(bootstrapEnv, central, envRaw);
-    expect(() => validateEffectiveWorkerEnv(effective)).not.toThrow();
-    expect(effective.HANIEL_ORCH_URL).toBe("http://127.0.0.1:9400");
-    expect(effective.HANIEL_ORCH_VAULT_ENV_FILE).toBe("/srv/haniel/orch-vault.env");
-    expect(effective.HANIEL_ORCH_VAULT_SECRET_PATH).toBe("secret/data/orch");
-    expect(effective.HANIEL_ORCH_VAULT_SECRET_KEY).toBe("token");
-    expect(effective.HANIEL_ORCH_TOKEN_FILE).toBeUndefined();
-    expect(effective.HANIEL_DASHBOARD_URL).toBe("http://127.0.0.1:9300");
-    expect(effective.HANIEL_DASHBOARD_TOKEN_FILE).toBe("/srv/haniel/dashboard-token");
-    expect(effective.hanielOrchToken).toBeUndefined();
-    expect(effective.hanielDashboardToken).toBeUndefined();
-
-    const bareBootstrap = parseEnv(bootstrapRaw, { deferNonBootstrapValidation: true });
-    const unconfigured = applyCentralWorkerRuntimeConfig(bareBootstrap, central, bootstrapRaw);
-    expect(unconfigured.HANIEL_ORCH_URL).toBeUndefined();
-    expect(unconfigured.HANIEL_ORCH_TOKEN_FILE).toBeUndefined();
-    expect(unconfigured.HANIEL_ORCH_VAULT_ENV_FILE).toBeUndefined();
-    expect(unconfigured.HANIEL_DASHBOARD_URL).toBeUndefined();
-    expect(unconfigured.HANIEL_DASHBOARD_TOKEN_FILE).toBeUndefined();
-    expect(() => validateEffectiveWorkerEnv(unconfigured)).not.toThrow();
   });
 
   it("lets the launcher env beat central paths on portable nodes and omits them from the seed", () => {
@@ -355,9 +456,6 @@ describe("Haniel observation direct tokens", () => {
         ? { running: true, services: {} }
         : { nodes: [] });
     }) as typeof fetch;
-    const readFileImpl = vi.fn(async () => {
-      throw new Error("readFile must not be called for direct tokens");
-    });
     const config = resolveNodeServicesObservation({
       HANIEL_DASHBOARD_URL: "http://127.0.0.1:9300",
       hanielDashboardToken: "dashboard-token",
@@ -366,12 +464,11 @@ describe("Haniel observation direct tokens", () => {
     });
 
     const result = await observeNodeServices(
-      { nodeServicesObservation: { ...config, fetchImpl, readFileImpl } },
+      { nodeServicesObservation: { ...config, fetchImpl } },
       {},
     );
 
     expect(result.isError).toBeUndefined();
-    expect(readFileImpl).not.toHaveBeenCalled();
     expect(requests).toEqual([
       { url: "http://127.0.0.1:9300/api/status", authorization: "Bearer dashboard-token" },
       { url: "http://127.0.0.1:9400/api/orch/nodes", authorization: "Bearer orch-token" },

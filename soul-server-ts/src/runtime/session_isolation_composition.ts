@@ -144,7 +144,7 @@ async function prepareRunnerIsolation(
     actualInternalMcpUrl,
     homeDirectory,
     uid,
-    agentCommonFilesDirectory: env.agentCommonFilesDir ?? process.env.AGENT_COMMON_FILES_DIR ?? null,
+    agentCommonFilesDirectory: env.agentCommonFilesDir ?? null,
     // dotenv가 읽는 디렉터리는 프로세스 cwd다(main.ts의 상대 경로 계약).
     serviceEnvironmentDirectory: process.cwd(),
     codexExecutable,
