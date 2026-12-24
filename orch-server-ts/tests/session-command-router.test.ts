@@ -435,6 +435,56 @@ describe("Session command router primitive", () => {
     });
   });
 
+  it("routes through the durable owner when a fresh cache entry names another node", async () => {
+    const { registry } = createRegistry();
+    registerNode(registry, "cached-node");
+    await createExistingSession(registry, "cached-node");
+    const durableConnectionId = registerNode(registry, "durable-node");
+    const findSessionOwnerNodeId = vi.fn(async (agentSessionId: string) =>
+      agentSessionId === "sess-contract" ? "durable-node" : null
+    );
+    const router = new SessionCommandRouter({
+      registry,
+      findSessionOwnerNodeId,
+    });
+
+    const routed = await router.respond({
+      type: "respond",
+      agentSessionId: "sess-contract",
+      inputRequestId: "input-req-contract",
+      answers: { choice: "yes" },
+    });
+
+    expect(findSessionOwnerNodeId).toHaveBeenCalledWith("sess-contract");
+    expect(routed.node).toMatchObject({
+      nodeId: "durable-node",
+      connectionId: durableConnectionId,
+    });
+  });
+
+  it("falls back to the fresh cache owner when the database has no session row", async () => {
+    const { registry } = createRegistry();
+    const cachedConnectionId = registerNode(registry, "cached-node");
+    await createExistingSession(registry, "cached-node");
+    const findSessionOwnerNodeId = vi.fn(async () => null);
+    const router = new SessionCommandRouter({
+      registry,
+      findSessionOwnerNodeId,
+    });
+
+    const routed = await router.subscribeEvents({
+      type: "subscribe_events",
+      agentSessionId: upstream.outbound.subscribeEvents.agentSessionId,
+      subscribeId: upstream.outbound.subscribeEvents.subscribeId,
+    });
+
+    expect(findSessionOwnerNodeId).toHaveBeenCalledWith("sess-contract");
+    expect(routed.node).toMatchObject({
+      nodeId: "cached-node",
+      connectionId: cachedConnectionId,
+    });
+  });
+
   it("reports the durable owner node as unavailable when a stale cache entry cannot route to it", async () => {
     const { registry } = createRegistry();
     registerNode(registry, "cached-node");
