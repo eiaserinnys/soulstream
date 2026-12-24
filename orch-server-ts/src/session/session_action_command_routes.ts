@@ -324,6 +324,8 @@ export async function executeSessionIntervention(
   if (options.resolveCallerInfo !== undefined) {
     payload.value.caller_info = await options.resolveCallerInfo(caller, payload.value.caller_info, targetSessionId);
   }
+  const automaticNotification = payload.value.caller_info?.source === "system"
+    || typeof body.value.completion_source_session_id === "string";
   // 카드 질문 장에 대한 답이면 본문을 담당 세션으로 보내지 않고 카드 답으로 접수한다. 첨부 수락과 durable 등록보다 먼저 끝낸다.
   if (options.acceptPersistentReportReply !== undefined) {
     let reply: { handled: boolean; failure?: { status: number; body: unknown } } | undefined;
@@ -411,7 +413,7 @@ export async function executeSessionIntervention(
       durable.deliveryId === undefined ? undefined : async (verdict) => await settleInterventionDelivery({
         verdict, preClaim: durable.preClaim, agentSessionId: targetSessionId, deliveryId: durable.deliveryId!,
         detached, onSessionDeliveryFailed: options.onSessionDeliveryFailed, warn,
-      }));
+      }), automaticNotification);
     const result = parseObjectBody(response.body);
     const reason = result.ok ? result.value.reason : undefined;
     await audit?.outcome(response.status, {

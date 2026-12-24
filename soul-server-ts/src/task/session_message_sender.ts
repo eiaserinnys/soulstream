@@ -9,6 +9,7 @@ import {
 } from "./task_intervention_route.js";
 import { OrchInterveneClient, OrchInterveneRequestError } from "./orch_intervene_client.js";
 import { TaskOwnedByAnotherNodeError } from "./task_hydration_errors.js";
+import { NodeResponseRejectedError } from "./state/node_response_handling.js";
 import type { DeliveryIntent } from "@soulstream/wire-schema/session-delivery";
 import type { CallerInfo } from "./task_models.js";
 import type {
@@ -88,7 +89,7 @@ export type SendMessageToSessionResult =
       fallback_error: string;
       /** Next step for the caller when the failure is a missing target session. */
       hint?: string;
-      code?: "MCP_POLICY_DENIED" | "PROFILE_USE_DENIED" | "SESSION_ISOLATION_UNAVAILABLE";
+      code?: "MCP_POLICY_DENIED" | "PROFILE_USE_DENIED" | "SESSION_ISOLATION_UNAVAILABLE" | "WORKTREE_BUSY";
     };
 
 export async function sendMessageToSession(
@@ -142,6 +143,9 @@ export async function sendMessageToSession(
   } catch (err) {
     if (err instanceof PersistenceHostRequestError && err.code === "MCP_POLICY_DENIED") {
       return { ok: false, code: err.code, error: MESSAGE_RECIPIENT_DENIED, fallback_error: MESSAGE_RECIPIENT_DENIED };
+    }
+    if (err instanceof NodeResponseRejectedError && err.verdict.facts.reason === "worktree_busy") {
+      return { ok: false, code: "WORKTREE_BUSY", error: WORKTREE_BUSY_MESSAGE, fallback_error: WORKTREE_BUSY_MESSAGE };
     }
     localError = err instanceof Error ? err.message : String(err);
     deps.logger.warn(
@@ -251,7 +255,8 @@ async function relayThroughOrch(
         if (refusal.code === "MCP_POLICY_DENIED") {
           return { ok: false, code: "MCP_POLICY_DENIED", error: MESSAGE_RECIPIENT_DENIED, fallback_error: MESSAGE_RECIPIENT_DENIED };
         }
-        if (refusal.code === "PROFILE_USE_DENIED" || refusal.code === "SESSION_ISOLATION_UNAVAILABLE") {
+        if (refusal.code === "PROFILE_USE_DENIED" || refusal.code === "SESSION_ISOLATION_UNAVAILABLE"
+          || refusal.code === "WORKTREE_BUSY") {
           return { ok: false, code: refusal.code, error: refusal.message, fallback_error: refusal.message };
         }
       }
@@ -290,6 +295,9 @@ async function relayThroughOrch(
     }
   }
 }
+
+const WORKTREE_BUSY_MESSAGE =
+  "같은 워크트리를 다른 세션이 쓰는 중이라 이 세션을 깨우지 못했습니다. 메시지는 전달되지 않았습니다. 그 세션이 끝난 뒤 다시 보내세요.";
 
 function deliveryNumber(request: AddInterventionParams): DeliveryNumber {
   return request.deliveryId ? { delivery_id: request.deliveryId } : {};
