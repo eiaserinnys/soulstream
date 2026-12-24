@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -27,6 +29,94 @@ describe("McpConfigService", () => {
 
   afterEach(() => {
     fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  const profile = (id: string) => AgentProfileSchema.parse({
+    id, name: id, backend: "claude", workspace_dir: "/tmp", mcp_profile: id,
+  });
+  const httpEntry = (id: string, config: Record<string, unknown> = {}) => ({
+    id, type: "streamable_http", url: "https://mcp.example.test/mcp", ...config,
+  });
+
+  it("filters registry servers on sandbox launch and keeps the configured keys per profile", async () => {
+    const requests: Array<string | undefined> = [];
+    const fakeAtom = createServer((request, response) => {
+      requests.push(request.headers["x-api-key"] as string | undefined);
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ tools: [{ name: "get_card" }] }));
+    });
+    fakeAtom.listen(0, "127.0.0.1");
+    try {
+      await once(fakeAtom, "listening");
+      const address = fakeAtom.address();
+      if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
+      const url = "http://127.0.0.1:" + address.port;
+      const atom = (id: string, key: string) => httpEntry(id, {
+        name: "atom", allow_in_sandbox: true, url, headers: { "x-api-key": key },
+      });
+      fs.writeFileSync(registryPath, JSON.stringify({ servers: [
+        atom("atom-a", "fake-branch-a"), atom("atom-b", "fake-branch-b"),
+        httpEntry("atom", { headers: { "x-api-key": "fake-shared-key" } }),
+        httpEntry("default-off"), httpEntry("explicit-off", { allow_in_sandbox: false }),
+      ] }));
+      fs.writeFileSync(profilesPath, JSON.stringify({ profiles: [
+        { id: "agent-a", mcp_servers: ["atom-a", "atom", "default-off"] },
+        { id: "agent-b", mcp_servers: ["atom-b", "explicit-off"] },
+        { id: "agent-c", mcp_servers: ["default-off", "explicit-off", "atom"] },
+      ] }));
+      const service = new McpConfigService({ agentsConfigPath, processEnv: {} });
+      expect(service.resolveMcpProfile(profile("agent-c"), true)?.mcp_servers).toEqual([]);
+      expect(service.resolveMcpProfile(profile("agent-a"))?.mcp_servers).toHaveLength(3);
+      for (const id of ["agent-a", "agent-b"]) {
+        const servers = service.resolveMcpProfile(profile(id), true)?.mcp_servers;
+        expect(servers?.map(server => server.name)).toEqual(["atom"]);
+        const server = servers![0]!;
+        if (server.type === "stdio") throw new Error("Expected an HTTP server");
+        const result = await fetch(server.url, { headers: server.headers });
+        expect(await result.json()).toEqual({ tools: [{ name: "get_card" }] });
+      }
+      expect(requests).toEqual(["fake-branch-a", "fake-branch-b"]);
+    } finally {
+      fakeAtom.close();
+    }
+  });
+
+  it.each([
+    ["shared entry", "atom", {}],
+    ["stdio", "candidate", { type: "stdio", command: "node" }],
+    ["shared literal", "candidate", { headers: { authorization: "Bearer fake-shared-key" } }],
+    ["instruction reference", "candidate", { headers: { authorization: "{{secret:atom-instruction-key}}" } }],
+    ["instruction name reference", "candidate", { headers: { authorization: "{{env:ATOM_INSTRUCTION_KEY}}" } }],
+    ["shared name reference", "candidate", { headers: { authorization: { env: "ATOM_API_KEY" } } }],
+    ["worker reference", "candidate", { url: "https://example.test/?key=%7B%7Benv%3AWORKER_TOKEN%7D%7D" }],
+    ["SDK env reference", "candidate", { headers: { authorization: "${SOULSTREAM_SESSION_CREDENTIAL}" } }],
+    ["worker literal", "candidate", { headers: { authorization: "fake-worker-token" } }],
+  ] as const)("refuses sandbox opt-in for %s without disclosing a value", (_label, id, overrides) => {
+    const unsafe = httpEntry(id, { ...overrides, allow_in_sandbox: true });
+    const servers = id === "atom" ? [unsafe] : [unsafe,
+      httpEntry("atom", { headers: { "x-api-key": "fake-shared-key" } })];
+    fs.writeFileSync(registryPath, JSON.stringify({ servers }));
+    fs.writeFileSync(profilesPath, JSON.stringify({ profiles: [{ id: "agent", mcp_servers: [id] }] }));
+    const service = new McpConfigService({ agentsConfigPath, processEnv: { WORKER_TOKEN: "fake-worker-token" } });
+    expect(() => service.resolveMcpProfile(profile("agent"), true)).toThrow(
+      new RegExp("^MCP server " + id + " cannot be allowed in sandboxed sessions: (stdio transport|shared Atom entry|contains or references a host credential)$"),
+    );
+  });
+
+  it("refuses the dedicated instruction key by value in an incoming central snapshot", async () => {
+    const service = new McpConfigService({ agentsConfigPath, processEnv: {} });
+    const snapshot = {
+      atom_instruction_key: "fake-instruction-value",
+      registry: { servers: [httpEntry("candidate", {
+        allow_in_sandbox: true, headers: { authorization: "fake-instruction-value" },
+      })] },
+      profiles: { profiles: [{ id: "agent", mcp_servers: ["candidate"] }] },
+      agent_bindings: { agent: "agent" },
+    };
+    await service.applyCentralSync({ revision: 1, runtime: snapshot, display: snapshot });
+    expect(() => service.resolveMcpProfile(profile("agent"), true)).toThrow(
+      "MCP server candidate cannot be allowed in sandboxed sessions: contains or references a host credential",
+    );
   });
 
   it("derives default registry/profile paths beside agents.yaml", () => {

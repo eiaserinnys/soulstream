@@ -175,7 +175,7 @@ async function prepareRunnerIsolation(
     uid,
     policy: loaded.policy,
     policyDigest: executionPolicyDigest(loaded.digest, decision),
-    resolvedServers: deps.mcpConfigService.resolveMcpProfile(request.agent)?.mcp_servers ?? [],
+    resolvedServers: deps.mcpConfigService.resolveMcpProfile(request.agent, decision.reason === "effective-permission")?.mcp_servers ?? [],
     actualInternalMcpUrl,
     ownedWorktrees: worktrees.owned,
     attachedWorktrees: worktrees.attached,

@@ -38,3 +38,35 @@ it("enforces the member's host decision at launch and during the turn", async ()
     expect(launched.mock.calls[1]![0].explicitTools).toBeUndefined();
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+it("exposes only opted-in HTTP servers alongside Soulstream and filters their tools", async () => {
+  const defaultOff = { name: "default-off", type: "streamable_http" as const, url: "https://off.example.test/mcp" };
+  const atom = { name: "atom", type: "streamable_http" as const, url: "https://atom.example.test/mcp",
+    allow_in_sandbox: true, headers: { "x-api-key": "fake-branch-key" } };
+  const internal = { name: "soulstream", type: "streamable_http" as const, url: "http://127.0.0.1:4205/mcp/internal" };
+  const sdkFor = (allowInSandbox: boolean) => buildClaudeSdkOptions({
+    options: {
+      prompt: "", workspaceDir: "/tmp", internalMcpUrl: internal.url, explicitTools: ["load_skill"],
+      isolation: { spec: { systemFilesOnly: true } } as ClaudeRunOptions["isolation"],
+      resolvedMcpServers: [
+        internal, defaultOff, { ...atom, allow_in_sandbox: allowInSandbox },
+      ],
+      sandboxAllowedTools: ["mcp__atom__get_card", "mcp__atom__delete_card"],
+      disallowedTools: ["mcp__atom__delete_card"],
+    },
+    abortController: new AbortController(),
+    output: { push() {}, close() {} } as never, logger: { debug() {}, info() {}, warn() {}, error() {} } as never,
+    resolveClaudeExecutablePath: () => undefined, eventMapper: {} as never, runtimeState: {} as never,
+    toolPermissionController: { makeCanUseTool: () => () => undefined } as never,
+  });
+  const optedIn = sdkFor(true);
+  expect(Object.keys(optedIn.mcpServers ?? {})).toEqual(["soulstream", "atom"]);
+  expect(optedIn.mcpServers?.atom).toMatchObject({ alwaysLoad: true, headers: { "x-api-key": "fake-branch-key" } });
+  expect(await optedIn.canUseTool!("mcp__atom__get_card", {}, {} as never)).toMatchObject({ behavior: "allow" });
+  for (const name of ["mcp__atom__update_card", "mcp__atom__delete_card", "mcp__default-off__get_card", "Bash"]) {
+    expect(await optedIn.canUseTool!(name, {}, {} as never)).toMatchObject({ behavior: "deny" });
+  }
+  const optedOut = sdkFor(false);
+  expect(Object.keys(optedOut.mcpServers ?? {})).toEqual(["soulstream"]);
+  expect(await optedOut.canUseTool!("mcp__atom__get_card", {}, {} as never)).toMatchObject({ behavior: "deny" });
+});

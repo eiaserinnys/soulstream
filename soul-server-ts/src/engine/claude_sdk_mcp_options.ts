@@ -33,7 +33,8 @@ export function buildMcpOptions(
       : {};
   }
   const mcpServers = strictMcpConfig
-    ? toClaudeMcpServers(options.resolvedMcpServers ?? [])
+    ? toClaudeMcpServers(options.resolvedMcpServers ?? [],
+      options.explicitTools !== undefined && options.isolation?.spec.systemFilesOnly === true)
     : loadMcpServers(options.workspaceDir, logger);
   if (mcpServers === undefined) return {};
   return {
@@ -61,6 +62,7 @@ function sessionBearerToken(
 
 function toClaudeMcpServers(
   servers: ResolvedMcpServer[],
+  sandboxed: boolean,
 ): Record<string, McpServerConfig> {
   const resolved: Record<string, McpServerConfig> = {};
   for (const server of servers) {
@@ -93,6 +95,8 @@ function toClaudeMcpServers(
     resolved[name] = {
       type: server.type === "streamable_http" ? "http" : "sse",
       url: server.url,
+      // Explicit-tool sandboxes have no ToolSearch. Load the opted-in tools at startup.
+      ...(sandboxed && server.allow_in_sandbox === true ? { alwaysLoad: true } : {}),
       ...(server.headers ? { headers: server.headers } : {}),
       ...(server.timeout ? { timeout: server.timeout } : {}),
     };

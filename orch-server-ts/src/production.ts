@@ -23,6 +23,7 @@ import { buildNodeSnapshot } from "./mcp_central/node_snapshot.js";
 import { createAgentAccessProvider } from "./admin/agent_access.js";
 import { createMcpCentralService, type McpCentralService } from "./mcp_central/service.js";
 import { ModelPresetSecretSyncService } from "./model/model_preset_secret_sync_service.js";
+import { modelPresetSecretReferences } from "./model/model_preset_secret_refs.js";
 import { ConversationMessageService } from "./conversation/conversation_messages.js";
 import { EventSearchOutboxWorker } from "./search/event_search_outbox_worker.js";
 import { HandoverGate, guardMethods } from "./runtime/handover_gate.js";
@@ -858,7 +859,8 @@ export async function createLiveProductionApplication(
       managed: (await mcpRepository.listManagedNodes(sql)).find(node => node.node_id === nodeId) ?? null,
       hasBindings: (await mcpRepository.listBindings(sql)).some(binding => binding.node_id === nodeId),
     })),
-    buildSnapshot: async nodeId => buildNodeSnapshot(await sqlResolver.resolveSql(), nodeId),
+    buildSnapshot: async nodeId => buildNodeSnapshot(await sqlResolver.resolveSql(), nodeId,
+      modelPresetSecretReferences(modelCatalog).map(reference => reference.secretName)),
     updateAck: (nodeId, ack) => mcpCentralService.updateManagedNodeAck(nodeId, ack),
     listManagedNodes: () => mcpRepository.read(async sql => (await mcpRepository.listManagedNodes(sql)).map(node => node.node_id)),
     currentRevision: () => mcpRepository.read(sql => mcpRepository.getState(sql)),
