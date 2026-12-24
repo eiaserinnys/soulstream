@@ -132,17 +132,23 @@ describe("deployment env identity", () => {
     }
   });
 
-  it("still moves when the declared document itself changes", () => {
-    const changed = buildSideIdentity({ ...DECLARED_ENV, AGENTS_CONFIG_PATH: "config/other.yaml" });
-    const declaredCredential = buildSideIdentity({ ...DECLARED_ENV, JWT_SECRET: "declared" });
+  it("still moves when a bootstrap declaration changes and ignores central-owned declarations", () => {
+    const changed = buildSideIdentity({ ...DECLARED_ENV, PORT: "4305" });
+    const centralOnly = buildSideIdentity({
+      ...DECLARED_ENV,
+      AGENTS_CONFIG_PATH: "config/other.yaml",
+      JWT_SECRET: "declared",
+      MCP_ENABLED: "true",
+      MCP_REQUIRE_AUTH: "true",
+    });
 
     expect(changed).not.toBe(buildSideIdentity());
-    expect(declaredCredential).not.toBe(buildSideIdentity());
+    expect(centralOnly).toBe(buildSideIdentity());
   });
 
   it("keeps declared credential values out of the digest", () => {
-    const first = buildSideIdentity({ ...DECLARED_ENV, JWT_SECRET: "first-secret" });
-    const rotated = buildSideIdentity({ ...DECLARED_ENV, JWT_SECRET: "rotated-secret" });
+    const first = buildSideIdentity({ ...DECLARED_ENV, AUTH_BEARER_TOKEN: "first-secret" });
+    const rotated = buildSideIdentity({ ...DECLARED_ENV, AUTH_BEARER_TOKEN: "rotated-secret" });
 
     expect(first).toBe(rotated);
     expect(first).not.toContain("secret");
@@ -155,6 +161,8 @@ describe("deployment env identity", () => {
     expect(declaredExecutablePath({ ...DECLARED_ENV }, "codex")).toBeUndefined();
     expect(declaredExecutablePath({ ...DECLARED_ENV, CODEX_CLI_PATH: "" }, "codex"))
       .toBeUndefined();
+    expect(declaredExecutablePath({ ...DECLARED_ENV, CODEX_CLI_PATH: "/runtime/codex" }, "codex"))
+      .toBeUndefined();
   });
 
   it("splits allowlist duty: every entry is inventoried, only declared ones are hashed", () => {
@@ -162,7 +170,25 @@ describe("deployment env identity", () => {
       .filter((key) => releaseEnvAllowlistEntry(key)!.identity_scope === "ambient");
     const hashed = new Set(deploymentIdentityKeys());
 
-    expect(ambient).toEqual(["APPDATA", "CODEX_HOME", "HOME", "PATH", "PATHEXT", "SOUL_RUNNER_OWNER", "USERPROFILE"]);
+    expect(ambient).toEqual([
+      "AGENTS_CONFIG_PATH", "AGENT_COMMON_FILES_DIR", "AGY_CLI_PATH", "APPDATA", "ATOM_ENABLED",
+      "ATOM_RULE_ROOT_IDS", "ATOM_SERVER_URL", "CLAUDE_ACCOUNTS_DIR", "CLAUDE_ACCOUNT_POOL_ENABLED",
+      "CLAUDE_AUTH_TOKEN_PATH", "CLAUDE_BACKGROUND_FOLLOWUP_DEADLINE_MS",
+      "CLAUDE_BACKGROUND_RETENTION_CAP_MS", "CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS",
+      "CLAUDE_SESSION_RUNTIME_MAX_ENTRIES", "CLAUDE_SESSION_RUNTIME_TURN_TIMEOUT_MS",
+      "CLAUDE_SESSION_RUNTIME_V2_ENABLED", "CLAUDE_SHARED_HOME_DIR", "CODEX_API_KEY",
+      "CODEX_APP_SERVER_REQUEST_TIMEOUT_MS", "CODEX_APP_SERVER_STARTUP_TIMEOUT_MS", "CODEX_CLI_PATH",
+      "CODEX_DETACHED_RESULT_RETENTION_MS", "CODEX_HOME", "DASH_USER_NAME", "DASH_USER_PORTRAIT",
+      "HANIEL_DASHBOARD_URL", "HANIEL_ORCH_URL", "HOME", "INCOMING_FILE_DIR", "JWT_SECRET",
+      "LLM_ANTHROPIC_API_KEY", "LLM_OPENAI_API_KEY", "LOG_LEVEL", "MCP_ALLOWED_HOSTS", "MCP_ENABLED",
+      "MCP_PATH", "MCP_REQUIRE_AUTH", "MODEL_CATALOG_GROUPS", "OPENCODE_GO_API_KEY", "PATH", "PATHEXT",
+      "SESSION_ISOLATION_LOCAL_MCP", "SESSION_ISOLATION_MODE", "SESSION_ISOLATION_PASTA_PATH",
+      "SESSION_ISOLATION_TEST_DATABASE", "SESSION_ISOLATION_TEST_DATABASE_URL", "SOULSTREAM_BACKENDS",
+      "SOUL_RUNNER_ARTIFACT_DIR", "SOUL_RUNNER_LEASE_TIMEOUT_MS", "SOUL_RUNNER_OWNER",
+      "SOUL_RUNNER_PROCESS_ENABLED", "SOUL_RUNNER_REAPER_INTERVAL_MS", "SOUL_RUNNER_RELEASES_DIR",
+      "SOUL_RUNNER_STATE_DIR", "SOUL_RUNNER_TERMINAL_RETENTION_MS", "USERPROFILE",
+      "WORKTREE_CREATE_TIMEOUT_MS", "WORKTREE_MCP_ENABLED", "WORKTREE_PROJECTS_ROOT",
+    ]);
     expect(ambient.filter((key) => hashed.has(key))).toEqual([]);
     for (const key of releaseEnvAllowlistKeys()) {
       const entry = releaseEnvAllowlistEntry(key)!;

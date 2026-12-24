@@ -30,8 +30,7 @@ function sealWorkspace() {
   for (const directory of [unit, scripts, join(root, ".projects")]) mkdirSync(directory, { recursive: true });
   writeFileSync(join(unit, "spec.yaml"), "unit: unit-x\n");
   writeFileSync(join(scripts, "seal.py"), `print("sha256 ${"a".repeat(64)}")\nprint("unit: unit-x")\n`);
-  vi.stubEnv("AGENT_COMMON_FILES_DIR", join(root, "common"));
-  return { root, spec: join(unit, "spec.yaml") };
+  return { root, commonFilesDir: join(root, "common"), spec: join(unit, "spec.yaml") };
 }
 
 describe("run_tool_sequence dispatch steps", () => {
@@ -62,7 +61,7 @@ describe("run_tool_sequence dispatch steps", () => {
   });
 
   it("feeds the seal hash and the worktree into the new agent session", async () => {
-    const { root, spec } = sealWorkspace();
+    const { root, commonFilesDir, spec } = sealWorkspace();
     const calls = stubHost(() => accepted({}));
     const createTask = vi.fn(async (params: any) => ({ agentSessionId: params.agentSessionId, status: "running" }));
     const runtime = makeRuntime({
@@ -71,6 +70,7 @@ describe("run_tool_sequence dispatch steps", () => {
       taskManager: { listTasks: () => [], getTask: () => ({ resolvedWorkspaceDir: root }), createTask },
       taskExecutor: { startNewExecution: vi.fn() },
       worktreeService: { create: vi.fn(async () => ({ worktreeId: WORKTREE_ID, path: "/tmp/wt-unit-x", reused: false })) },
+      effectiveEnv: { agentCommonFilesDir: commonFilesDir },
     });
     const result = await runSequence(runtime, {
       steps: [

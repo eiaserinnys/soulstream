@@ -50,7 +50,7 @@ if (!envDocument.present) {
   process.stdout.write(`release manifest: no deployment env document at ${envFilePath}\n`);
 }
 const declaredEnv = envDocument.declared;
-const env = parseEnv({ ...process.env, ...declaredEnv });
+const env = parseEnv({ ...process.env, ...declaredEnv }, { deferNonBootstrapValidation: true });
 const runnerReleaseId = await hashArtifactSet(runnerRoot);
 
 const manifest = buildReleaseManifest({

@@ -70,7 +70,7 @@ export async function bindPortableRelease(
   await verifyPortableReleasePayload(releaseDirectory, metadata);
 
   const { declared, present } = await readDeclaredEnvDocument(resolve(input.envFile));
-  const env = parseEnv({ ...process.env, ...declared });
+  const env = parseEnv({ ...process.env, ...declared }, { deferNonBootstrapValidation: true });
   if (input.catalogPath !== undefined && !isAbsolute(input.catalogPath)) {
     throw new Error(`--catalog-path must be absolute: ${input.catalogPath}`);
   }

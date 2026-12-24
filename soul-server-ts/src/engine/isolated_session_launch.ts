@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 
@@ -76,7 +77,7 @@ export function launchIsolatedChild(input: LaunchIsolatedChildInput): IsolatedCh
   try {
     result = launchIsolatedSession({
       original: { command: input.command, args: [...input.args] },
-      plan: input.isolation.spec,
+      plan: filterExistingFileMasks(input.isolation.spec),
       resolvConfPath: input.isolation.resolvConfPath,
       cwd: input.cwd ?? process.cwd(),
       env: restrictedChildEnv(
@@ -105,6 +106,26 @@ export function launchIsolatedChild(input: LaunchIsolatedChildInput): IsolatedCh
     dispose: result.dispose,
     failure: () => failure,
   };
+}
+
+function filterExistingFileMasks(
+  spec: RunnerIsolationChildConfig["spec"],
+): RunnerIsolationChildConfig["spec"] {
+  let filtered = false;
+  const masks = spec.masks.filter((mask) => {
+    if (mask.kind !== "file") return true;
+    try {
+      statSync(mask.path);
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        filtered = true;
+        return false;
+      }
+      return true;
+    }
+  });
+  return filtered ? { ...spec, masks } : spec;
 }
 
 function requirePipedChild(child: ChildProcess): IsolatedChildProcess {

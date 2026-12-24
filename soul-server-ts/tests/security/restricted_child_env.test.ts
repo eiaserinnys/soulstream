@@ -1,3 +1,6 @@
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -127,5 +130,47 @@ describe("restricted child environment", () => {
 
     expect(mocks.launchIsolatedSession.mock.calls[0]![0].env)
       .not.toHaveProperty("CLAUDE_CODE_OAUTH_TOKEN");
+  });
+
+  it("skips vanished file masks while keeping existing files, directories and other stat errors", async () => {
+    const root = await mkdtemp(join(tmpdir(), "restricted-mask-"));
+    try {
+      const existingFile = join(root, "existing.env");
+      const missingFile = join(root, "missing.env");
+      const directoryMask = join(root, "config-dir");
+      const loopPath = join(root, "loop");
+      await writeFile(existingFile, "SECRET=1\n", "utf8");
+      await mkdir(directoryMask, { recursive: true });
+      await symlink(join(root, "loop-b"), loopPath);
+      await symlink(loopPath, join(root, "loop-b"));
+      const masks = [
+        { path: existingFile, kind: "file" as const },
+        { path: missingFile, kind: "file" as const },
+        { path: directoryMask, kind: "directory" as const },
+        { path: loopPath, kind: "file" as const },
+      ];
+      const isolationWithMasks = { ...isolation, spec: { ...isolation.spec, masks } };
+
+      launchIsolatedChild({
+        isolation: isolationWithMasks,
+        command: "claude",
+        args: [],
+        env: accountEnv,
+        stdio: "pipe",
+        logger: { warn: vi.fn() },
+      });
+
+      const plan = mocks.launchIsolatedSession.mock.calls[0]![0].plan as {
+        masks: Array<{ path: string; kind: string }>;
+      };
+      expect(plan.masks.map((mask) => mask.path)).toEqual([
+        existingFile,
+        directoryMask,
+        loopPath,
+      ]);
+      expect(isolationWithMasks.spec.masks).toEqual(masks);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
