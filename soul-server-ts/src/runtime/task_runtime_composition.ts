@@ -1,5 +1,5 @@
 import { fetchOrchResponse } from "../control_plane/persistence_host_transport.js";
-import { readAccountScopes, hostMessages, type HostDecision } from "../security/host_access.js";
+import { hostMessages } from "../security/host_access.js";
 import { randomUUID } from "node:crypto";
 
 import type { Logger } from "pino";
@@ -28,6 +28,11 @@ import type { StartExecutionCallback, TaskManager } from "../task/task_manager.j
 import type { TransientEventLogAggregator } from
   "../task/transient_event_log_aggregator.js";
 import type { SessionIsolationComposition } from "./session_isolation_composition.js";
+import {
+  WORKER_TURN_START_ACCESS_POLICY,
+  readWorkerTurnAccess,
+  type WorkerTurnAccessOptions,
+} from "./worker_turn_access.js";
 import type { SessionIsolationTurnGate } from "../security/session_isolation_turn.js";
 import type { SessionBroadcaster } from "../upstream/session_broadcaster.js";
 import { ScheduleDispatcher } from "../schedule/schedule_dispatcher.js";
@@ -66,47 +71,7 @@ export interface TaskRuntimeCompositionParams {
   worktreeResolver?: WorktreeExecutionResolver;
   sessionMutations?: Pick<SessionMutationHost, "setModelSelection">;
   sessionIsolation?: SessionIsolationComposition;
-}
-
-export async function readWorkerTurnAccess(
-  orchProxyConfig: OrchProxyConfig,
-  sessionId: string,
-  deliveryIds: readonly string[] | undefined,
-): Promise<HostDecision> {
-  const query = new URLSearchParams({ turn_session: sessionId });
-  for (const id of new Set(deliveryIds)) query.append("delivery_id", id);
-  const path = `/api/agent-profiles/runtime?${query}`;
-  const fetchDecision = () => fetchOrchResponse(orchProxyConfig, "GET", path, undefined, { timeoutMs: 2000 });
-  let response = await fetchDecision().catch(() => undefined);
-  if (!response || response.status >= 500) {
-    await new Promise(resolve => setTimeout(resolve, 250));
-    response = await fetchDecision().catch(() => undefined);
-  }
-  if (!response?.ok) throw new Error(hostMessages().hostUnavailable);
-  const { nonAdminOwner, profileAllowListed, requiredTier, scopedSteering, profiles, deniedDeliveryIds, accountScopeByBackend } = await response.json() as Record<string, unknown>;
-  if (deniedDeliveryIds !== undefined && (!Array.isArray(deniedDeliveryIds) ||
-      !deniedDeliveryIds.every(id => typeof id === "string" && deliveryIds?.includes(id)))) {
-    throw new Error(hostMessages().hostUnavailable);
-  }
-  const scopes = accountScopeByBackend === undefined ? {} : { accountScopeByBackend: readAccountScopes(accountScopeByBackend) };
-  // Older orchestrators return the normal catalog for an unknown query parameter.
-  if (nonAdminOwner === undefined && profileAllowListed === undefined && Array.isArray(profiles)) {
-    return { ...scopes, nonAdminOwner: true, profileAllowListed: false, requiredTier: "restricted" };
-  }
-  if (typeof nonAdminOwner !== "boolean" || typeof profileAllowListed !== "boolean") {
-    throw new Error(hostMessages().hostUnavailable);
-  }
-  if (requiredTier !== undefined && requiredTier !== "restricted") {
-    throw new Error(hostMessages().hostUnavailable);
-  }
-  return {
-    ...scopes,
-    ...(deniedDeliveryIds ? { deniedDeliveryIds } : {}),
-    nonAdminOwner,
-    profileAllowListed,
-    ...(scopedSteering === true ? { scopedSteering: true } : {}),
-    requiredTier: nonAdminOwner ? "restricted" : requiredTier,
-  };
+  turnAccessOptions?: Pick<WorkerTurnAccessOptions, "now" | "delay">;
 }
 
 export function createWorkerAttachmentRuntime(
@@ -254,7 +219,7 @@ export function composeTaskRuntime(
   taskExecutor = new TaskExecutor({
     async setSteeringTurn(sessionId, registrationId, turnId, deliveryIds) {
       const response = await fetchOrchResponse(orchProxyConfig, "POST", "/api/agent-profiles/runtime/steering-turn",
-        { sessionId, registrationId, turnId, deliveryIds }, { timeoutMs: 2000 });
+        { sessionId, registrationId, turnId, deliveryIds }, { timeoutMs: 10_000 });
       if (!response.ok) throw new Error(hostMessages().hostUnavailable);
     },
     reportIsolationRefusal(sessionId) {
@@ -268,7 +233,13 @@ export function composeTaskRuntime(
     nodeId: env.SOULSTREAM_NODE_ID,
     async turnAccess(sessionId, deliveryIds) {
       await persistence.waitForSessionAck(sessionId);
-      const decision = await readWorkerTurnAccess(orchProxyConfig, sessionId, deliveryIds);
+      const decision = await readWorkerTurnAccess(
+        orchProxyConfig,
+        sessionId,
+        deliveryIds,
+        WORKER_TURN_START_ACCESS_POLICY,
+        { logger, ...(params.turnAccessOptions ?? {}) },
+      );
       if (decision.scopedSteering && !env.CLAUDE_SESSION_RUNTIME_V2_ENABLED) {
         throw new Error("Steering with sender permissions requires Claude session runtime v2");
       }
