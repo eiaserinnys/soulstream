@@ -1,4 +1,5 @@
 import { RuntimeConfigRuleError } from "./system/runtime_config_issue.js";
+import { StartupPreflightError } from "./runtime/startup_preflight.js";
 import { claudePermissions, type Viewer } from "./usage/account_visibility.js";
 import { createBackendPermissionResolver } from "./session/backend_permission.js";
 import { installAccess } from "./auth/install_access.js";
@@ -1948,6 +1949,9 @@ async function loadEffectiveRuntimeConfig(
         error instanceof Error ? error.message : String(error)
       }`,
     );
+    if (error instanceof RuntimeConfigError) {
+      throw new StartupPreflightError(error.message);
+    }
     throw error;
   }
   const seeded = await seedCentralRuntimeConfigIfAbsent(sql, candidate, "system:env-seed");
