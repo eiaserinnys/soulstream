@@ -46,6 +46,23 @@ export function effectiveName(server: McpServerRecord, nodeId: string): string {
   return definition.name ?? server.id;
 }
 
+export function assertProfileServerNames(servers: readonly McpServerRecord[], ids: readonly string[]): void {
+  const namesByNode = new Map<string, Set<string>>();
+  for (const server of servers) {
+    if (!ids.includes(server.id)) continue;
+    for (const nodeId of server.node_scope) {
+      const names = namesByNode.get(nodeId) ?? new Set<string>();
+      const name = effectiveName(server, nodeId).trim();
+      if (names.has(name)) {
+        throw new McpCentralError("MCP_DUPLICATE_SERVER_NAME", 409,
+          `server name is already used by this profile on node ${nodeId}: ${name}`);
+      }
+      names.add(name);
+      namesByNode.set(nodeId, names);
+    }
+  }
+}
+
 export function assertTransportNames(server: McpServerRecord): void {
   for (const nodeId of server.node_scope) {
     const name = effectiveName(server, nodeId);

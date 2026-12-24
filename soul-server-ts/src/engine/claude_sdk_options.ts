@@ -6,6 +6,7 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { Logger } from "pino";
 
+import { normalizeMcpToolRule } from "../security/host_access.js";
 import type { RunnerIsolationChildConfig } from "../runner/runner_isolation_config.js";
 import type { ClaudeRunOptions } from "./claude_adapter.js";
 import type { ClaudeClientEvent } from "./claude_client_event.js";
@@ -112,10 +113,23 @@ export function buildClaudeSdkOptions({
   getQuery,
   getInternalMcpTarget,
 }: BuildClaudeSdkOptionsParams): ClaudeSdkOptions {
+  const externalAllowed = options.sandboxAllowedTools;
+  const externalDenied = options.disallowedTools;
+  const externalPrefixes: string[] = [];
   if (options.explicitTools) {
     const servers = (options.resolvedMcpServers ?? []).filter(isSoulstreamInternalMcpServer);
+    const optedIn = options.useMcp !== false && options.isolation?.spec.systemFilesOnly === true
+      ? (options.resolvedMcpServers ?? []).filter(server => !isSoulstreamInternalMcpServer(server) &&
+          server.type !== "stdio" && server.allow_in_sandbox === true)
+      : [];
+    for (const server of optedIn) {
+      const toolNamespace = server.name?.trim().replace(/[^A-Za-z0-9_-]/g, "_");
+      if (toolNamespace) externalPrefixes.push("mcp__" + toolNamespace + "__");
+    }
     const tools = options.explicitTools;
-    options = { ...options, resolvedMcpServers: servers, env: options.env ?? {},
+    // 내장 도구가 없어도 CLI가 사용자 글의 @경로 파일·폴더를 읽어 대화에 붙이므로 자동 첨부를 끈다.
+    options = { ...options, resolvedMcpServers: [...servers, ...optedIn],
+      env: { ...(options.env ?? {}), CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" },
       allowedTools: servers.flatMap(server => tools.map(tool => `mcp__${server.name?.trim()}__${tool}`)) };
   }
   const executablePath =
@@ -205,9 +219,18 @@ export function buildClaudeSdkOptions({
       settingSources: [],
       settings: { autoMemoryEnabled: false },
       canUseTool: (name: string, input: Record<string, unknown>) =>
-        Promise.resolve(options.allowedTools?.includes(name)
+        Promise.resolve((options.allowedTools?.includes(name) ||
+          (externalPrefixes.some(prefix => name.startsWith(prefix)) &&
+            (!externalAllowed || externalAllowed.some(rule => matchesExternalTool(rule, name))) &&
+            !externalDenied?.some(rule => matchesExternalTool(rule, name))))
           ? { behavior: "allow" as const, updatedInput: input }
           : { behavior: "deny" as const, message: "HOST_TOOL_DENIED" }),
     } : {}),
   };
+}
+
+function matchesExternalTool(rule: string, name: string): boolean {
+  const normalized = normalizeMcpToolRule(rule);
+  return normalized === name ||
+    (normalized.endsWith("*") && name.startsWith(normalized.slice(0, -1)));
 }

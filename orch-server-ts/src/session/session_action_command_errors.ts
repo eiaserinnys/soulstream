@@ -56,6 +56,7 @@ export async function executeInterveneCommand(
   payload: InterveneNodeCommandPayload,
   durableDeliveryId?: string,
   settleDelivery?: (verdict: InterventionVerdict) => Promise<void>,
+  automaticNotification = false,
 ): Promise<SessionActionResponse> {
   try {
     const { deliveryLedgerDeferred, ...response } = await dispatchActionCommand(options, payload);
@@ -75,6 +76,13 @@ export async function executeInterveneCommand(
       // 노드가 영구로 거절했다. durable로 접수됐어도 사용자는 다음 턴을 기다릴 필요가 없다.
       await settleDelivery?.({ resumeRejected: stringField(error.response.message, "Node command failed") });
       return genericStatusErrorResponse(error.response);
+    }
+    if (!automaticNotification && settleDelivery !== undefined && isWorktreeBusyRejection(error)) {
+      await settleDelivery({ resumeRejected: WORKTREE_BUSY_MESSAGE });
+      return { status: 422, body: { error: {
+        code: WORKTREE_BUSY_CODE,
+        message: WORKTREE_BUSY_MESSAGE,
+      } } };
     }
     if (durableDeliveryId !== undefined) {
       return { status: 200, body: {
@@ -194,12 +202,24 @@ export function invalidRequest(reply: FastifyReply, message: string): FastifyRep
 }
 
 const RESUME_REJECTED_CODE = "RESUME_REJECTED";
+const WORKTREE_BUSY_CODE = "WORKTREE_BUSY";
+const WORKTREE_BUSY_MESSAGE =
+  "같은 워크트리를 다른 세션이 쓰는 중이라 이 세션을 깨우지 못했습니다. 메시지는 전달되지 않았습니다. 그 세션이 끝난 뒤 다시 보내세요.";
 
 function isResumeRejected(
   error: unknown,
 ): error is PendingNodeCommandRejectedError & { response: NodeCommandResponse } {
   return error instanceof PendingNodeCommandRejectedError
     && error.response?.code === RESUME_REJECTED_CODE;
+}
+
+function isWorktreeBusyRejection(error: unknown): boolean {
+  if (!(error instanceof PendingNodeCommandRejectedError)) return false;
+  const response = error.response;
+  if (response?.code !== "NODE_RESPONSE_REJECTED") return false;
+  const details = response.details;
+  return typeof details === "object" && details !== null && !Array.isArray(details)
+    && (details as Record<string, unknown>).reason === "worktree_busy";
 }
 
 function genericStatusErrorResponse(response: NodeCommandResponse): SessionActionResponse {

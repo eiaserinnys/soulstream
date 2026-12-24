@@ -48,6 +48,10 @@ export const sessionMessageHandlers = {
             ((response.status === 403 && refusal.code === "PROFILE_USE_DENIED") || isExecutionRefusalCode(refusal.code))) {
             return errorResult(refusal.message, { code: refusal.code });
           }
+          if (response.status === 422 && isRecord(refusal)
+            && refusal.code === "WORKTREE_BUSY" && typeof refusal.message === "string") {
+            return errorResult(refusal.message, { code: refusal.code });
+          }
           fallbackError = `orch POST /api/sessions/${targetSessionId}/intervene failed: ${response.status} ${STATUS_CODES[response.status] ?? ""}`;
           if (response.status >= 500 && attempt < 2) continue;
           break;

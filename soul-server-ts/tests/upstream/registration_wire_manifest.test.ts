@@ -54,6 +54,7 @@ function buildFrame(withCatalogPath: boolean) {
 describe("node registration frame release_manifest", () => {
   it("carries exactly the wire keys and never the node-local model_catalog_path", () => {
     const { manifest, msg } = buildFrame(true);
+    expect(msg.capabilities).toHaveProperty('steering_denial_v1', true);
     expect(manifest.model_catalog_path).toBe(catalogPath);
     const releaseManifest = msg.release_manifest!;
 

@@ -169,6 +169,8 @@ When you update an installation that used `config/agents.yaml`, enter again in t
 
 The Linux installer registers two MCP servers in `config/mcp-registry.yaml`: `soulstream` (`http://127.0.0.1:4205/mcp`, `Authorization` from `PORTABLE_LOCAL_MCP_AUTHORIZATION`) and `atom` (`http://127.0.0.1:4200/mcp`, literal `x-api-key` from the issued `.atom-api-key`). `config/mcp-profiles.yaml` defines `default` and `pas`, which both use `mcp_servers: [soulstream, atom]`.
 
+To allow a registry entry in sandboxed non-Admin Claude sessions, add `allow_in_sandbox: true` to its HTTP or SSE definition. Leave the field out or set it to `false` to keep the entry out of the sandbox. Use separate server IDs and limited keys for each agent. See [Atom tools for sandboxed agents](../mcp.md#atom-tools-for-sandboxed-agents) for central settings and profile setup.
+
 Portable nodes use `SOULSTREAM_PORTABLE_NODE=1`. For older launchers, a node is also portable when the local MCP authorization variable is present and the release manifest contains `model_catalog_path`.
 
 ## Files the Linux installer manages

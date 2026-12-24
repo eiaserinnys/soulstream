@@ -71,6 +71,7 @@ export class AntigravityEventMapper {
   private readonly text = new Map<number, string>();
   private completedResponse: string | undefined;
   private sawErrorMessage = false;
+  private forcedFailureMessage: string | undefined;
   /** First model step with input tokens; priced from the whole input incl. cache. */
   firstCall: AntigravityFirstCall | null = null;
   lastContextTokens = 0;
@@ -97,7 +98,10 @@ export class AntigravityEventMapper {
         ...(this.resumeSessionId && this.resumeSessionId !== raw.conversation_id ? { resume_lost_from: this.resumeSessionId } : {}),
         ...(this.model ? { model: this.model } : {}), timestamp }];
     }
-    if (raw.event === "result") { this.result = raw.result; return []; }
+    if (raw.event === "result") {
+      if (this.forcedFailureMessage === undefined) this.result = raw.result;
+      return [];
+    }
     const step = raw.step_update;
     if (raw.event !== "step_update" || !step) return [];
     if (step.step_type === "error_message") this.sawErrorMessage = true;
@@ -181,9 +185,15 @@ export class AntigravityEventMapper {
     return events;
   }
 
+  forceFailure(message: string): void {
+    this.forcedFailureMessage = message;
+    this.sawErrorMessage = true;
+  }
+
   terminal(exit: AntigravityExit, expectedInterrupt: boolean): SSEEventPayload[] {
     if (expectedInterrupt) return [];
-    const result = this.result;
+    const forcedFailure = this.forcedFailureMessage;
+    const result = forcedFailure !== undefined ? { status: "ERROR", error: forcedFailure } : this.result;
     const common = { timestamp: Date.now() / 1000, raw_event_type: "antigravity/result",
       ...(this.model !== undefined ? { model: this.model } : {}),
     };
@@ -220,7 +230,7 @@ export class AntigravityEventMapper {
     const registryError = result?.error?.includes("not found in registry");
     const message = registryError
       ? "안티그라비티 도구 구성이 현재 CLI와 맞지 않아 실행을 시작하지 못했습니다."
-      : exit.error ?? result?.error ?? `Antigravity exited without a successful result (${exit.signal ?? exit.code})`;
+      : forcedFailure ?? exit.error ?? result?.error ?? `Antigravity exited without a successful result (${exit.signal ?? exit.code})`;
     const quotaMessage = result?.error ?? exit.error;
     if (quotaMessage && /quota reached/i.test(quotaMessage)) {
       const resetsAt = parseAntigravityResetsAt(quotaMessage);

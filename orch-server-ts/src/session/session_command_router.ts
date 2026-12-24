@@ -21,6 +21,11 @@ import type { AgentLaunchProjection, AccountScopes } from "./agent_effective_per
 
 type ExecutionTier = "full" | "restricted";
 
+export function supportsExecutionTier(capabilities: NodeConnectionSnapshot["capabilities"], tier: ExecutionTier, backend?: string) {
+  return tier !== "restricted" ||
+    (capabilities.non_admin_sandbox_v1 === true && (backend === undefined || backend === "claude"));
+}
+
 export type ExecutionAccounts = {
   scopes: AccountScopes;
   customEndpoint: (nodeId: string, presetId?: string) => boolean;
@@ -46,14 +51,50 @@ export function requireWorkerScope(accounts: ExecutionAccounts, backend: string 
     message:"This computer needs a newer Soulstream worker to apply account permissions."});
 }
 
+function canUseAccount(accounts: ExecutionAccounts, backend: keyof AccountScopes, nodeId: string, presetId?: string) {
+  const scope = accounts.scopes[backend];
+  const custom = backend === "claude" && accounts.customEndpoint(nodeId, presetId);
+  return backend === "claude"
+    ? scope.kind !== "accounts" || (!custom && scope.accountIds.length > 0)
+    : allowsAccount(scope, "node:" + nodeId);
+}
+
+export function steeringNextTurn(restricted: boolean, id: string, owner: string | null | undefined,
+  invokers: readonly ({kind:"session";sessionId:string}|{kind:"user";userId:string})[]) {
+  return restricted && invokers.some(invoker => invoker.kind === "session"
+    ? invoker.sessionId !== id : invoker.userId !== owner);
+}
+
+export async function selectTurnAccounts<T extends {accounts: ExecutionAccounts; backend: string | undefined}>(
+  ids: readonly string[], node: Pick<NodeConnectionSnapshot,"nodeId"|"capabilities">,
+  resolve: (batch: readonly string[]) => Promise<T>,
+): Promise<T & {deniedDeliveryIds?: string[]}> {
+  const full = await resolve(ids);
+  const usable = ({accounts,backend}: T) => !knownBackend(backend) || canUseAccount(accounts,backend,node.nodeId);
+  if (!ids.length || node.capabilities.steering_denial_v1 !== true || usable(full)) return full;
+  const base = await resolve([]);
+  if (!usable(base)) return full;
+
+  const kept: string[] = [];
+  const denied = new Set<string>();
+  for (const id of ids) {
+    if (usable(await resolve([id]))) kept.push(id);
+    else denied.add(id);
+  }
+  // Individually valid senders may have disjoint grants. Preserve the oldest prefix.
+  let result = kept.length === ids.length ? full : kept.length ? await resolve(kept) : base;
+  while (kept.length && !usable(result)) {
+    denied.add(kept.pop()!);
+    result = kept.length ? await resolve(kept) : base;
+  }
+  return {...result, deniedDeliveryIds: ids.filter(id => denied.has(id))};
+}
+
 function requireAccount(accounts: ExecutionAccounts | undefined, backend: string | undefined,
   node: NodeConnectionSnapshot, id: string, steering: boolean, presetId?: string) {
   if (!accounts || !knownBackend(backend)) return;
-  const scope = accounts.scopes[backend];
   const custom = backend === "claude" && accounts.customEndpoint(node.nodeId, presetId);
-  const allowed = backend === "claude"
-    ? scope.kind !== "accounts" || (!custom && scope.accountIds.length > 0)
-    : allowsAccount(scope, "node:" + node.nodeId);
+  const allowed = canUseAccount(accounts, backend, node.nodeId, presetId);
   if (!allowed) {
     accounts.reportDenied(backend);
     throw new SessionCommandRouteError({code:"BACKEND_ACCOUNT_USE_DENIED", nodeId:node.nodeId, agentSessionId:id,
@@ -307,8 +348,7 @@ export class SessionCommandRouter {
     backend?: string,
     launch?: AgentLaunchProjection,
   ): void {
-    if (tier !== "restricted") return;
-    if (node.capabilities.non_admin_sandbox_v1 === true && (backend === undefined || backend === "claude")) return;
+    if (supportsExecutionTier(node.capabilities, tier, backend)) return;
     this.reportIsolationRefusal?.(agentSessionId, launch);
     throw new SessionCommandRouteError({
       code: "SESSION_ISOLATION_UNAVAILABLE",
@@ -465,23 +505,23 @@ export class SessionCommandRouter {
     agentSessionId: string,
   ): Promise<NodeConnectionSnapshot> {
     const owner = this.registry.findSessionOwner(agentSessionId);
-    if (owner?.fresh) {
-      const connectedNode = this.registry.findConnectedNodeForSession(agentSessionId);
-      if (connectedNode !== undefined) return connectedNode;
-    }
-
     const durableNodeId = this.findSessionOwnerNodeId === undefined
       ? owner?.nodeId ?? null
       : await this.findSessionOwnerNodeId(agentSessionId);
-    if (durableNodeId === null) {
+    const nodeId = durableNodeId ?? (owner?.fresh ? owner.nodeId : null);
+    if (nodeId === null) {
       throw new SessionRouteSessionOwnerMissingError(agentSessionId);
     }
-    await this.registry.waitForNode(durableNodeId);
-    const durableNode = this.registry.getConnectedNode(durableNodeId);
+    if (owner?.fresh && owner.nodeId === nodeId) {
+      const connectedNode = this.registry.findConnectedNodeForSession(agentSessionId);
+      if (connectedNode !== undefined) return connectedNode;
+    }
+    await this.registry.waitForNode(nodeId);
+    const durableNode = this.registry.getConnectedNode(nodeId);
     if (durableNode === undefined) {
       throw new SessionRouteNodeUnavailableError({
         agentSessionId,
-        nodeId: durableNodeId,
+        nodeId,
       });
     }
     return durableNode;

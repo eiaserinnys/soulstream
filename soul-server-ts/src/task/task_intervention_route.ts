@@ -109,6 +109,7 @@ export interface AddInterventionParams {
   /** Exact JSONB/hash read back from a durable delivery row. Internal; never wire-forwarded. */
   storedDeliveryPayload?: Record<string, unknown>;
   storedDeliveryPayloadHash?: string;
+  closeOnWorktreeBusy?: true;
   /** Durable observer proved the prior attempt never exposed content to the target. */
   targetContentReceiptAbsent?: boolean;
   /**
@@ -324,7 +325,7 @@ export class TaskInterventionRoute {
       const isRunning = taskRoute === "running";
       const heldHumanRetry = admission.kind === "admitted"
         && admission.row.intent === "human_live_steer"
-        && hasPriorDispatchAttempt(admission.row)
+        && hasAcceptedHumanInput(admission.row)
         && !request.targetContentReceiptAbsent;
       let result: AddInterventionResult;
       const stopEnd = ensureOnly ? undefined : stopEndOf(task);
@@ -474,7 +475,11 @@ export class TaskInterventionRoute {
       }
       if (this.deps.deliveryLedgerGate && !ledgerResultRecorded) {
         try {
-          await this.deps.deliveryLedgerGate.deferFailureToCoordinator(admission, err);
+          await this.deps.deliveryLedgerGate.deferFailureToCoordinator(
+            admission,
+            err,
+            request.closeOnWorktreeBusy,
+          );
         } catch (deferFailureToCoordinatorError) {
           recoveryError ??= deferFailureToCoordinatorError;
         }
@@ -545,10 +550,8 @@ export class TaskInterventionRoute {
   }
 }
 
-function hasPriorDispatchAttempt(row: SessionDeliveryRow): boolean {
-  return row.attempt_count > 0
-    || Boolean(row.dispatching_at)
-    || Boolean(row.queued_at);
+function hasAcceptedHumanInput(row: SessionDeliveryRow): boolean {
+  return Boolean(row.queued_at) || Boolean(row.dispatching_at);
 }
 
 /**

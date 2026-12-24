@@ -47,6 +47,7 @@
       "contextScope": "Context scope",
       "autoMemory": "Auto memory",
       "hostRequired": "This backend requires a profile on the host and knowledge allow-list.",
+      "steeringDenied": "This session has no account that everyone involved may use.",
       "accountDenied": "You do not have permission to use this backend on this computer.",
       "hostChanged": "The host allow-list changed. Start a new turn.",
       "hostUnavailable": "The host allow-list is unavailable.",

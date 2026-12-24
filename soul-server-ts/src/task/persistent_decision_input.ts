@@ -1,3 +1,4 @@
+import { loadAdvertisedPresets, type ModelPresetLookup } from "../mcp/tools/model_preset_preflight.js";
 import type { Logger } from "pino";
 
 import { readStoredPersistentSettings } from "@soulstream/wire-schema/persistent-session-settings";
@@ -47,6 +48,7 @@ const generationMetadataCache = new WeakMap<Task, GenerationMetadataCacheEntry>(
 export interface PersistentDecisionInputDependencies {
   db: Pick<SessionDB, "readEvents">;
   modelCatalog: Pick<ModelCatalog, "resolve" | "snapshot">;
+  lookup?: ModelPresetLookup;
   providerUsage: ProviderUsageCommandHandler;
   logger: Pick<Logger, "warn">;
 }
@@ -117,7 +119,9 @@ export async function buildPersistentDecisionInput(
     ?? lastComplete?.created_at.toISOString()
     ?? task.completedAt?.toISOString()
     ?? now.toISOString();
-  const accounts = await collectAccounts(
+  const scoped = deps.lookup ? await scopedUsage(deps.lookup, task.agentSessionId, trigger,
+    presetProviders, nonPoolClaudePresets, now) : undefined;
+  const accounts = scoped?.accounts ?? await collectAccounts(
     task.agentSessionId,
     now,
     trigger === "limit_hit",
@@ -125,6 +129,31 @@ export async function buildPersistentDecisionInput(
     deps.providerUsage,
     deps.logger,
   );
+  const history = trigger === "turn_end" ? undefined : await previousAttempts(orderedEvents, task, deps);
+  const triedPresets: string[] = [];
+  const triedPresetResets: Record<string, string> = {};
+  for (const preset of history?.tried ?? []) {
+    const resetAt = history?.presetResets && Object.hasOwn(history.presetResets, preset)
+      ? history.presetResets[preset] : undefined;
+    if (typeof resetAt === "string" && Date.parse(resetAt) <= now.getTime()) continue;
+    triedPresets.push(preset);
+    const knownReset = resetAt ?? scoped?.resetsByPreset.get(preset);
+    if (typeof knownReset === "string") triedPresetResets[preset] = knownReset;
+  }
+  if (trigger === "limit_hit") {
+    const ownReset = options.limitResetAt ?? scoped?.resetsByPreset.get(currentPreset);
+    if (ownReset && Number.isFinite(Date.parse(ownReset))) {
+      triedPresetResets[currentPreset] = ownReset;
+    } else {
+      delete triedPresetResets[currentPreset];
+    }
+  }
+  const reset = [
+    options.limitResetAt, history?.reset, ...Object.values(triedPresetResets),
+    ...(scoped?.resetsByPreset.values() ?? []),
+  ]
+    .filter((value): value is string => !!value && Date.parse(value) > now.getTime())
+    .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? options.limitResetAt;
   const generationCosts: Record<string, GenerationCostProfile | undefined> = {};
   const cacheFractions: Record<string, number | null> = {};
   const cacheBins: Record<string, FirstCallCacheBin[] | undefined> = {};
@@ -206,10 +235,17 @@ export async function buildPersistentDecisionInput(
     first_call_cache_bins_by_preset: cacheBins,
     context_max_tokens: task.claudeContextUsage?.maxTokens ?? contextUsage?.maxTokens ?? 1_000_000,
     accounts,
-    ...(nonPoolClaudePresets.size > 0 && readProviderUsageObservation("claude")?.result.mode === "pool"
+    ...(scoped ? {
+      available_presets: scoped.available,
+      unavailable_non_limit_presets: scoped.unavailableNonLimit,
+      preset_accounts: scoped.byPreset,
+    } : {}),
+    tried_presets: triedPresets,
+    ...(Object.keys(triedPresetResets).length ? { tried_preset_resets: triedPresetResets } : {}),
+    ...(nonPoolClaudePresets.size > 0 && (scoped || readProviderUsageObservation("claude")?.result.mode === "pool")
       ? { non_pool_claude_presets: [...nonPoolClaudePresets] }
       : {}),
-    ...(options.limitResetAt ? { limit_reset_at: options.limitResetAt } : {}),
+    ...(reset && (trigger === "limit_hit" || history?.reset) ? { limit_reset_at: reset } : {}),
   };
 }
 
@@ -340,6 +376,66 @@ function collectCheckpointTokensByPreset(
     checkpoints[currentFirstCall.modelPreset] = currentFirstCall.inputTokens;
   }
   return checkpoints;
+}
+
+// Each decision carries the preceding attempts, including across generation boundaries.
+async function previousAttempts(events: SessionEventRow[], task: Task, deps: PersistentDecisionInputDependencies) {
+  const latest = (rows: SessionEventRow[]) => [...rows].reverse().find(row => row.payload.kind === "persistent_decision");
+  let previous = latest(events);
+  if (deps.lookup && !previous && task.lastEventId > DECISION_EVENT_WINDOW) {
+    const debug = await deps.db.readEvents(task.agentSessionId, 0, DECISION_EVENT_WINDOW, ["debug"], undefined, undefined, "desc");
+    previous = debug.find(row => row.payload.kind === "persistent_decision");
+  }
+  if (!previous || previous.payload.trigger === "turn_end") return undefined;
+  const snapshot = asRecord(previous.payload.inputs_snapshot);
+  const tried = new Set<string>(Array.isArray(snapshot?.tried_presets)
+    ? snapshot.tried_presets.filter((id): id is string => typeof id === "string") : []);
+  if (previous.payload.trigger === "limit_hit" && typeof snapshot?.current_preset === "string") {
+    tried.add(snapshot.current_preset);
+  }
+  return {
+    tried: [...tried],
+    // The session wake time may belong to another preset. Only use per-preset resets for expiry.
+    presetResets: asRecord(snapshot?.tried_preset_resets),
+    reset: typeof snapshot?.limit_reset_at === "string" ? snapshot.limit_reset_at : undefined,
+  };
+}
+
+async function scopedUsage(lookup: ModelPresetLookup, sessionId: string, trigger: DecisionTrigger,
+  providers: Record<string, DecisionProvider>, custom: Set<string>, now: Date) {
+  const rows = await loadAdvertisedPresets({ ...lookup, sessionId, refresh: trigger === "limit_hit" });
+  const available: string[] = [];
+  const unavailableNonLimit: string[] = [];
+  const resetsByPreset = new Map<string, string>();
+  const byPreset: Record<string, AccountObservation> = {};
+  const accounts: DecisionInput["accounts"] = {};
+  for (const raw of rows ?? []) {
+    const row = asRecord(raw);
+    if (!row || typeof row.id !== "string" || !Object.hasOwn(providers, row.id)) continue;
+    const provider = providers[row.id]!;
+    const limited = row.reason === "quota_exhausted" || row.reason === "limit_rejected";
+    if (!limited && row.available !== true) {
+      unavailableNonLimit.push(row.id);
+      continue;
+    }
+    if (!limited) available.push(row.id);
+    if (limited && typeof row.resets_at === "string") {
+      resetsByPreset.set(row.id, row.resets_at);
+    }
+    if (custom.has(row.id)) continue;
+    const weekly = asRecord(row.weekly_headroom);
+    const observation = {
+      weekly_headroom: typeof weekly?.headroom === "number" ? weekly.headroom : null,
+      weekly_remaining_percent: limited ? 0 : typeof weekly?.remaining_percent === "number" ? weekly.remaining_percent : null,
+      short_remaining_percent: limited ? 0 : typeof row.short_remaining_percent === "number" ? row.short_remaining_percent : null,
+      short_reset_at: typeof row.resets_at === "string" ? row.resets_at
+        : typeof row.short_reset_at === "string" ? row.short_reset_at : null,
+      observed_at: limited ? now.toISOString() : typeof weekly?.observed_at === "string" ? weekly.observed_at : null,
+    };
+    byPreset[row.id] = observation;
+    accounts[provider] ??= observation;
+  }
+  return { available, unavailableNonLimit, accounts, byPreset, resetsByPreset };
 }
 
 async function collectAccounts(

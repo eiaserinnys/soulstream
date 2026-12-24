@@ -147,6 +147,7 @@ export class CardDispatcher {
         await this.blockUnlessRecoverable(cards, detail.card, session, sessionId);
     }
     private async blockUnlessRecoverable(cards: CardControlPlaneService, card: CardRow, session: Readonly<Record<string, unknown>>, sessionId: string): Promise<void> {
+        if (!(await this.options.repository.terminationReceivedAfterStatus(card.id, sessionId, Number(session.termination_event_id)))) return;
         if (isRecoverableAssigneeInterruption(session)
             && await this.options.repository.recoveryDeliveryState(sessionId, recoveryDeliveryId(card.id, sessionId)) !== "exhausted") return;
         await blockAssigneeError(cards, card, session, this.options.warn);
@@ -180,10 +181,15 @@ export class CardDispatcher {
             termination_detail: facts.rootTerminationDetail, termination_event_id: facts.rootTerminationEventId,
         })) return false;
         if(!rootEnded && isRunningStatus(facts.cardStatus) && !hasLiveWork(facts) && facts.rootTerminationReason!=="limit_hit"){
+            const assigneeError = isAssigneeError({status:facts.rootStatus,termination_reason:facts.rootTerminationReason,termination_event_id:facts.rootTerminationEventId});
             const detail = facts.rootStatus==="missing" && facts.statusGraceElapsed ? "담당 세션 없이 실행 중 상태가 유지되어 중단되었습니다."
                 : isTerminalSessionStatus(facts.rootStatus) && facts.rootTerminationReason==="killed" && isExplicitSessionStop(facts.rootTerminationDetail) ? "담당 세션이 중단되어 작업이 멈췄습니다."
-                : isAssigneeError({status:facts.rootStatus,termination_reason:facts.rootTerminationReason,termination_event_id:facts.rootTerminationEventId}) ? "담당 세션이 오류로 끝났습니다." : null;
+                : assigneeError ? "담당 세션이 오류로 끝났습니다." : null;
             if (detail) {
+                if (!facts.rootEndedAfterStatus && assigneeError) {
+                    if (now - Math.floor(Number(facts.statusEpochUs) / 1000) < CARD_EXECUTION_START_TIMEOUT_MS) return false;
+                    return this.blockSilentOwner(facts, "담당 세션 재개가 확인되지 않았습니다.", "stalledNoReport");
+                }
                 if (facts.rootSessionId && (!facts.rootEndedAfterStatus || !facts.lastRootTurnEndedAt
                     || now - facts.lastRootTurnEndedAt.getTime() < CARD_EXECUTION_START_TIMEOUT_MS)) return false;
                 return this.blockSilentOwner(facts, detail, "stalledNoReport");

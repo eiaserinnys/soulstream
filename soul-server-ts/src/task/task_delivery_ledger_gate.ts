@@ -26,6 +26,7 @@ import { buildNotificationOutboxPayload, isNotificationDeliveryIntent } from
   "./session_delivery_notification_payload.js";
 import { projectNotificationReceipt } from "./notification_receipt_projection.js";
 import { RESUME_REJECTED_CODE, ResumeRejectedError } from "./resume_rejected_error.js";
+import { NodeResponseRejectedError } from "./state/node_response_handling.js";
 import { INSTRUCTION_UNCERTAIN_REASON } from "./state/node_instruction_decision.js";
 import {
   discardConsumedRunnerIntervention,
@@ -295,6 +296,7 @@ export class TaskDeliveryLedgerGate {
   async deferFailureToCoordinator(
     admission: DeliveryLedgerAdmission,
     error?: unknown,
+    closeOnWorktreeBusy?: true,
   ): Promise<void> {
     if (admission.kind !== "admitted" || admission.preDispatched) return;
     if (error instanceof ResumeRejectedError) {
@@ -307,6 +309,22 @@ export class TaskDeliveryLedgerGate {
         admission.deliveryId,
         attemptToken,
         `${RESUME_REJECTED_CODE}: ${error.message}`,
+      );
+      return;
+    }
+    if (
+      closeOnWorktreeBusy
+      && error instanceof NodeResponseRejectedError
+      && error.verdict.facts.reason === "worktree_busy"
+    ) {
+      const attemptToken = admission.row.attempt_token;
+      if (!attemptToken) {
+        throw new Error(`Delivery ${admission.deliveryId} lost its attempt token`);
+      }
+      await this.requireRepository().markUncertain(
+        admission.deliveryId,
+        attemptToken,
+        `worktree_busy: ${error.message}`,
       );
       return;
     }

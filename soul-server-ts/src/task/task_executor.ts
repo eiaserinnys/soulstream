@@ -132,6 +132,7 @@ import {
 } from "./task_models.js";
 import { buildClaudeContextUsageMetadataEntry, buildModelBackendMetadataEntry } from "./task_metadata.js";
 import {
+  dequeueNextTurnInterventions,
   dequeueInterventionsInLane,
   prependCarriedDeliveries,
   requeueAfterHandoffAttempt,
@@ -343,6 +344,7 @@ export interface SessionModelFallbackRuntime {
 }
 
 interface PersistentDecisionRuntime {
+  lookup?: import("../mcp/tools/model_preset_preflight.js").ModelPresetLookup;
   persistentSessions: Pick<PersistentSessionControl, "requestGenerationRollover">;
   providerUsage: ProviderUsageCommandHandler;
   scheduleService: Pick<
@@ -846,6 +848,7 @@ export class TaskExecutor {
       const input = await buildPersistentDecisionInput(request, {
         db: this.options.db,
         modelCatalog: this.options.modelCatalog!,
+        ...(runtime.lookup ? { lookup: runtime.lookup } : {}),
         providerUsage: runtime.providerUsage,
         logger: this.options.logger,
       });
@@ -2117,7 +2120,25 @@ export class TaskExecutor {
     const stoppedInGenerationWindow = (): boolean =>
       (activeOnEntry || task.activeGenerationRollover !== undefined)
       && !isActiveTaskStatus(task.status);
-    const initialTurnInput = stoppedInGenerationWindow()
+    let preview: { ids: string[]; decision: HostDecision } | undefined;
+    const queued = task.interventionQueue.length > 0;
+    // Preserve the initial builder's queue ownership and the Stop check after
+    // preparation. Preview the batch without removing allowed messages.
+    if (queued && !stoppedInGenerationWindow() && this.options.turnAccess) {
+      const batch = dequeueNextTurnInterventions({...task});
+      const ids = batch.flatMap(message => message.deliveryId ? [message.deliveryId] : []);
+      if (ids.length) {
+        const decision = await this.options.turnAccess(task.agentSessionId, ids);
+        const kept = await this.filterDeniedDeliveries(task, batch, decision);
+        preview = { ids: kept.flatMap(message => message.deliveryId ? [message.deliveryId] : []), decision };
+        if (kept.length !== batch.length) {
+          task.interventionQueue = task.interventionQueue.filter(message => !batch.includes(message) || kept.includes(message));
+        }
+      }
+    }
+    const empty = queued && task.interventionQueue.length === 0;
+    if (empty && !stoppedInGenerationWindow()) task.status = "completed";
+    const initialTurnInput = empty || stoppedInGenerationWindow()
       ? undefined
       : await this.turnInputBuilder.prepareInitialTurnInput(task, agent);
     if (initialTurnInput?.generationRollover && !stoppedInGenerationWindow()) {
@@ -2140,10 +2161,12 @@ export class TaskExecutor {
           initialTurnInput,
           endedTurnReceipts,
           true,
+          preview,
         );
       } else {
-        if (initialTurnInput?.interventions?.length) {
-          task.interventionQueue = [...initialTurnInput.interventions, ...task.interventionQueue];
+        const unstarted = initialTurnInput?.interventions;
+        if (unstarted?.length) {
+          task.interventionQueue = [...unstarted, ...task.interventionQueue];
         }
         // 멈춤이 종료를 올리는 중이면 그 마무리를 기다린다. 먼저 마무리하면 종료가 두 번 오른다.
         await task.interruptRequest?.catch(() => false);
@@ -2162,22 +2185,87 @@ export class TaskExecutor {
     }
   }
 
+  private async filterDeniedDeliveries(task: Task, messages: InterventionMessage[], decision: HostDecision) {
+    const denied = new Set(decision.deniedDeliveryIds);
+    if (!denied.size) return messages;
+    const remaining: InterventionMessage[] = [];
+    for (const message of messages) {
+      if (!message.deliveryId || !denied.has(message.deliveryId)) {
+        remaining.push(message);
+        continue;
+      }
+      await this.deliveryConsumption?.recordAdmissionFailure(task, message,
+        "BACKEND_ACCOUNT_USE_DENIED: " + hostMessages(task.replyLanguage).steeringDenied);
+    }
+    return remaining;
+  }
+
   private async consumeTurnLoop(
     task: Task,
     agent: AgentProfile,
     runner: TaskRunnerRuntime,
-    initialTurnInput: TaskTurnInput,
+    initialTurnInput: TaskTurnInput | InterventionMessage[],
     endedTurnReceipts: TaskDeliveryTurnReceipt[],
     checkedAtLaunch = false,
+    preview?: { ids: string[]; decision: HostDecision },
   ): Promise<void> {
-    let turnInput = initialTurnInput;
+    let pending = initialTurnInput;
     let firstTurn = checkedAtLaunch;
     let previousScopedTurn: { turnId: string; registrationId: string } | undefined;
-    const prepareFollowup = (interventions: InterventionMessage[]): Promise<TaskTurnInput> =>
-      this.turnInputBuilder.prepareFollowupTurnInput(task, agent, interventions);
+
     const replayedUnconsumedRuntimeFollowups = new Set<string | InterventionMessage>();
     const pendingExactRuntimeFollowupReplays: InterventionMessage[] = [];
     while (true) {
+      const activeBeforePreparation = isActiveTaskStatus(task.status);
+      let currentTurnInterventions = Array.isArray(pending) ? pending : pending.interventions ?? [];
+      const deliveries = currentTurnInterventions.flatMap(message => message.deliveryId ? [message.deliveryId] : []);
+      let scopedSteering = false;
+      if ((!firstTurn || deliveries.length > 0) && this.options.turnAccess) {
+        // A delivery may have arrived while preparing input. Only reuse the
+        // preflight for the exact ordered batch, and only on the first attempt.
+        const decision = preview && preview.ids.length === deliveries.length &&
+          preview.ids.every((id, index) => id === deliveries[index])
+          ? preview.decision
+          : await this.options.turnAccess(task.agentSessionId, deliveries);
+        preview = undefined;
+        const kept = await this.filterDeniedDeliveries(task, currentTurnInterventions, decision);
+        if (kept.length !== currentTurnInterventions.length) {
+          if (!kept.length) {
+            if (task.interventionQueue.length) {
+              pending = dequeueNextTurnInterventions(task);
+              continue;
+            }
+            task.status = "completed";
+            break;
+          }
+          currentTurnInterventions = kept;
+          pending = kept;
+        }
+        this.applyAccountAccess(task, agent, runner.engine.backendId, decision);
+        scopedSteering = decision.scopedSteering === true;
+        if (decision.requiredTier === "restricted" &&
+            (runner.engine.backendId !== "claude" ||
+              !isEffectivePermissionIsolation(runner.isolation))) {
+          if (!firstTurn && runner.engine.backendId === "claude" && scopedSteering) {
+            task.interventionQueue = [...currentTurnInterventions, ...task.interventionQueue];
+            task.status = "completed";
+            break;
+          }
+          throw new SessionIsolationUnavailableError("The session now requires the Claude sandbox runner");
+        }
+        const next = explicitTools(decision, runner.engine.backendId, agent, task);
+        if (JSON.stringify(next) !== JSON.stringify(task.explicitTools)) {
+          if (!firstTurn && (scopedSteering || previousScopedTurn)) {
+            task.interventionQueue = [...currentTurnInterventions, ...task.interventionQueue];
+            task.status = "completed";
+            break;
+          }
+          throw new Error(hostMessages(task.replyLanguage).hostChanged);
+        }
+      }
+      let turnInput: TaskTurnInput = Array.isArray(pending)
+        ? await this.turnInputBuilder.prepareFollowupTurnInput(task, agent, pending)
+        : pending;
       if (
         task.pendingClaudeBackendRolloverFrom !== undefined
         && turnInput.backendSessionRolloverFrom === undefined
@@ -2190,37 +2278,16 @@ export class TaskExecutor {
           task.claudeBackendRolloverReason ?? "prompt_too_long",
         );
       }
+      currentTurnInterventions = turnInput.interventions ?? [];
+      if (activeBeforePreparation && !isActiveTaskStatus(task.status)) {
+        task.interventionQueue = [...currentTurnInterventions, ...task.interventionQueue];
+        await task.interruptRequest?.catch(() => false);
+        break;
+      }
       const rolloverCycleFromForTurn = turnInput.generationRollover
         ? undefined
         : task.claudeBackendRolloverCycleFrom ?? turnInput.backendSessionRolloverFrom;
       const contextRecovery = createClaudeContextRecoveryObservation();
-      const currentTurnInterventions = turnInput.interventions ?? [];
-      const deliveries = turnInput.interventions?.flatMap(message => message.deliveryId ? [message.deliveryId] : []) ?? [];
-      let scopedSteering = false;
-      if ((!firstTurn || deliveries.length > 0) && this.options.turnAccess) {
-        const decision = await this.options.turnAccess(task.agentSessionId, deliveries);
-        this.applyAccountAccess(task, agent, runner.engine.backendId, decision);
-        scopedSteering = decision.scopedSteering === true;
-        if (decision.requiredTier === "restricted" &&
-            (runner.engine.backendId !== "claude" ||
-              !isEffectivePermissionIsolation(runner.isolation))) {
-          if (!firstTurn && runner.engine.backendId === "claude" && scopedSteering) {
-            task.interventionQueue = [...(turnInput.interventions ?? []), ...task.interventionQueue];
-            task.status = "completed";
-            break;
-          }
-          throw new SessionIsolationUnavailableError("The session now requires the Claude sandbox runner");
-        }
-        const next = explicitTools(decision, runner.engine.backendId, agent, task);
-        if (JSON.stringify(next) !== JSON.stringify(task.explicitTools)) {
-          if (!firstTurn && (scopedSteering || previousScopedTurn)) {
-            task.interventionQueue = [...(turnInput.interventions ?? []), ...task.interventionQueue];
-            task.status = "completed";
-            break;
-          }
-          throw new Error(hostMessages(task.replyLanguage).hostChanged);
-        }
-      }
       const compactedBeforeTurn = await this.compactClaudeContextIfNeeded(
         task,
         agent,
@@ -2229,9 +2296,7 @@ export class TaskExecutor {
       );
       if (compactedBeforeTurn && currentTurnInterventions.length > 0) {
         await task.interruptRequest;
-        turnInput = await prepareFollowup(
-          rejoinUnstartedInterventions(task, currentTurnInterventions),
-        );
+        pending = rejoinUnstartedInterventions(task, currentTurnInterventions);
         // Recheck the joined deliveries before executing them.
         continue;
       }
@@ -2370,9 +2435,7 @@ export class TaskExecutor {
             await recordTerminalEvent(() => !acceptedMidTurnSuccessor && willCompleteGeneration());
           }
           if (transition?.kind === "continue") {
-            turnInput = await prepareFollowup(
-              this.withCarriedDeliveries(task, turnReceipt, transition.interventions),
-            );
+            pending = this.withCarriedDeliveries(task, turnReceipt, transition.interventions);
             continue;
           }
           if (turnInput.generationRollover) {
@@ -2423,6 +2486,7 @@ export class TaskExecutor {
             previousSessionId,
             rolloverReason,
           );
+          pending = turnInput;
           continue;
         }
         const fatalMessage = contextRecovery.promptTooLongMessage
@@ -2448,7 +2512,7 @@ export class TaskExecutor {
       if (turnInput.generationRollover) {
         await completeGenerationRollover(task, this.options.persistence);
       }
-      if (turnCompletedEvent) {
+      if (turnCompletedEvent && task.pendingTerminationHint !== "limit_hit" && task.terminationReason !== "limit_hit") {
         await this.decidePersistentTurnEnd(task, turnCompletedEvent, currentTurnInterventions);
       }
       if (
@@ -2485,14 +2549,14 @@ export class TaskExecutor {
         const highPriorityInterventions = dequeueInterventionsInLane(task, "high");
         if (highPriorityInterventions.length > 0) {
           await turnReceipt?.consume(task);
-          turnInput = await prepareFollowup(highPriorityInterventions);
+          pending = highPriorityInterventions;
           continue;
         }
       }
       const exactRuntimeFollowupReplay = pendingExactRuntimeFollowupReplays.shift();
       if (exactRuntimeFollowupReplay && task.status === "running") {
         await turnReceipt?.consume(task);
-        turnInput = await prepareFollowup([exactRuntimeFollowupReplay]);
+        pending = [exactRuntimeFollowupReplay];
         continue;
       }
       if (wouldCompleteWithoutResponse(task, currentTurnInterventions, turnResponded)) {
@@ -2509,9 +2573,7 @@ export class TaskExecutor {
         endedTurnReceipts,
       );
       if (transition.kind !== "continue") break;
-      turnInput = await prepareFollowup(
-        this.withCarriedDeliveries(task, turnReceipt, transition.interventions),
-      );
+      pending = this.withCarriedDeliveries(task, turnReceipt, transition.interventions);
       } finally {
         if (turnId && registrationId && this.options.setSteeringTurn) {
           if (task.activeSteeringTurnId === turnId) delete task.activeSteeringTurnId;
@@ -2827,16 +2889,11 @@ export class TaskExecutor {
           if (transition.kind === "continue") {
             this.releaseDeliveryTurn(task, turnReceipt);
             turnReceiptReleased = true;
-            const followupTurnInput = await this.turnInputBuilder.prepareFollowupTurnInput(
-              task,
-              agent,
-              transition.interventions,
-            );
             await this.consumeTurnLoop(
               task,
               agent,
               runner,
-              followupTurnInput,
+              transition.interventions,
               terminalTurnReceipts,
             );
           }

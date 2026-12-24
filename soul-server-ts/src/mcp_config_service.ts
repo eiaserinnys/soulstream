@@ -15,6 +15,7 @@ import { CentralMcpState, type CentralSync } from "./mcp_central/state.js";
 import { sanitizeServer, sanitizeHostedTool } from "./mcp_central/display.js";
 import { resolveCentralTemplate, resolveHostedTool } from "./mcp_central/templates.js";
 
+import { ATOM_INSTRUCTION_SECRET_NAME, hostMcpCredentialValues, sandboxMcpRefusal } from "@soulstream/wire-schema/agent-profile-mcp";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 
 export const DEFAULT_MCP_REGISTRY_BASENAME = "mcp-registry.yaml";
@@ -28,6 +29,7 @@ const SecretRecordSchema = z.record(z.string(), SecretValueSchema);
 const RegistryStdioServerSchema = z.object({
   id: z.string().min(1),
   type: z.literal("stdio"),
+  allow_in_sandbox: z.boolean().optional(),
   name: z.string().min(1).optional(),
   command: z.string().min(1).optional(),
   args: z.array(z.string()).optional(),
@@ -50,6 +52,7 @@ const RegistryStdioServerSchema = z.object({
 const RegistryStreamableHttpServerSchema = z.object({
   id: z.string().min(1),
   type: z.literal("streamable_http"),
+  allow_in_sandbox: z.boolean().optional(),
   name: z.string().min(1).optional(),
   url: z.string().min(1, "streamable_http mcp registry server url required"),
   headers: SecretRecordSchema.optional(),
@@ -61,6 +64,7 @@ const RegistryStreamableHttpServerSchema = z.object({
 const RegistrySseServerSchema = z.object({
   id: z.string().min(1),
   type: z.literal("sse"),
+  allow_in_sandbox: z.boolean().optional(),
   name: z.string().min(1).optional(),
   url: z.string().min(1, "sse mcp registry server url required"),
   headers: SecretRecordSchema.optional(),
@@ -226,7 +230,7 @@ export class McpConfigService {
     };
   }
 
-  resolveMcpProfile(profile: AgentProfile): ResolvedMcpProfile | undefined {
+  resolveMcpProfile(profile: AgentProfile, sandboxed = false): ResolvedMcpProfile | undefined {
     const profileId = this.effectiveAgentMcpProfileId(profile);
     if (!profileId) return undefined;
 
@@ -237,11 +241,26 @@ export class McpConfigService {
       throw new Error(`MCP profile not found: ${profileId}`);
     }
     const alwaysLoadTools = alwaysLoadExternalTools(profile);
+    const shared = sandboxed ? registry.servers.find(server => server.id === "atom") : undefined;
+    const sharedKey = Object.entries(shared?.headers ?? {}).find(([name]) => name.toLowerCase() === "x-api-key")?.[1];
+    const reserved = sandboxed ? [
+      ...hostMcpCredentialValues(this.processEnv),
+      this.central.current("runtime")?.atom_instruction_key ?? "",
+      typeof sharedKey === "string" ? sharedKey : sharedKey ? this.processEnv[sharedKey.env] ?? "" : "",
+    ] : [];
+    const reservedNames = new Set([ATOM_INSTRUCTION_SECRET_NAME, "ATOM_API_KEY", "ATOM_INSTRUCTION_KEY"]);
     return {
-      mcp_servers: mcpProfile.mcp_servers.map((serverId) =>
-        withAlwaysLoadHeader(this.resolveRegistryServer(serverId, registry), alwaysLoadTools)
-      ),
-      hosted_tools: this.central.status().mode === "central"
+      mcp_servers: mcpProfile.mcp_servers.flatMap(serverId => {
+        const entry = registry.servers.find(server => server.id === serverId)!;
+        if (sandboxed && entry.allow_in_sandbox !== true) return [];
+        if (sandboxed) {
+          const reason = sandboxMcpRefusal(serverId, entry.type, entry, reservedNames, reserved)
+            ?? (entry.name?.includes("__") ? "invalid transport name" : undefined);
+          if (reason) throw new Error(`MCP server ${serverId} cannot be allowed in sandboxed sessions: ${reason}`);
+        }
+        return [withAlwaysLoadHeader(this.resolveRegistryServer(serverId, registry), alwaysLoadTools)];
+      }),
+      hosted_tools: sandboxed ? [] : this.central.status().mode === "central"
         ? mcpProfile.hosted_tools.map((tool) => resolveHostedTool(tool, this.processEnv))
         : mcpProfile.hosted_tools,
     };

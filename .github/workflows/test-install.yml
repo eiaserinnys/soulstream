@@ -769,6 +769,27 @@ jobs:
           $bearer = (Select-String -LiteralPath (Join-Path $soul ".env.orch") -Pattern "^AUTH_BEARER_TOKEN=(.+)$").Matches[0].Groups[1].Value
           $nodes = Invoke-RestMethod -Uri "http://127.0.0.1:5200/api/nodes" -Headers @{ Authorization = "Bearer $bearer" }
           if (@($nodes.nodes | Where-Object { $_.nodeId -eq "local" -and $_.connected }).Count -ne 1) { throw "The local node is not connected." }
+          $orchEnv = Get-Content -Raw -LiteralPath (Join-Path $soul ".env.orch")
+          foreach ($key in @("SOULSTREAM_PUBLIC_URL", "CORS_ALLOWED_ORIGINS", "LEGACY_SERVICE_ACCESS", "JWT_SECRET", "DASHBOARD_ADMIN_PASSWORD", "SYSTEM_BEARER_TOKEN")) {
+            if ($orchEnv -match ("(?m)^" + $key + "=")) { throw "$key is still in .env.orch after the central import." }
+          }
+          if ($orchEnv -notmatch "(?m)^AUTH_BEARER_TOKEN=" -or $orchEnv -notmatch "(?m)^DATABASE_URL=") { throw ".env.orch is missing bootstrap keys." }
+          $workerEnv = Get-Content -Raw -LiteralPath (Join-Path $soul ".env.soul-server-ts")
+          foreach ($key in @("SOULSTREAM_BACKENDS", "JWT_SECRET", "WORKTREE_PROJECTS_ROOT", "CLAUDE_AUTH_TOKEN_PATH")) {
+            if ($workerEnv -match ("(?m)^" + $key + "=")) { throw "$key is still in .env.soul-server-ts after the central import." }
+          }
+          foreach ($key in @("SOULSTREAM_NODE_ID", "AUTH_BEARER_TOKEN", "EVENT_OUTBOX_DIR", "MCP_INTERNAL_PORT", "PORTABLE_LOCAL_MCP_AUTHORIZATION", "CODEX_HOME", "CLAUDE_CONFIG_DIR")) {
+            if ($workerEnv -notmatch ("(?m)^" + $key + "=")) { throw ".env.soul-server-ts is missing $key." }
+          }
+          $env:PGPASSWORD = (Get-Content -LiteralPath (Join-Path $root ".postgres-superuser-password") | Select-Object -First 1).Trim()
+          $psql = "C:\Program Files\PostgreSQL\17\bin\psql.exe"
+          $settings = & $psql -h 127.0.0.1 -p 5432 -U postgres -d soulstream -tA -c "SELECT count(*) FROM system_settings WHERE setting_key IN ('central_runtime_config','node_runtime_configs','default_execution_node')"
+          if ("$settings".Trim() -ne "3") { throw "Central seed settings: $settings of 3." }
+          $nodeCount = & $psql -h 127.0.0.1 -p 5432 -U postgres -d soulstream -tA -c "SELECT count(*) FROM system_settings, jsonb_object_keys(value->'nodes') WHERE setting_key='node_runtime_configs'"
+          if ("$nodeCount".Trim() -ne "1") { throw "Node runtime configs: $nodeCount." }
+          $defaultNode = & $psql -h 127.0.0.1 -p 5432 -U postgres -d soulstream -tA -c "SELECT value->>'nodeId' FROM system_settings WHERE setting_key='default_execution_node'"
+          if ("$defaultNode".Trim() -ne "local") { throw "Default execution node: $defaultNode." }
+          Write-Host "Central seed rows and trimmed env files verified."
           if (-not (Get-ScheduledTask -TaskName "SoulstreamServer" -ErrorAction SilentlyContinue)) { throw "The SoulstreamServer logon task is missing." }
           if (Test-Path (Join-Path $root "runner.pid")) { Write-Host "Haniel start path: direct start (the logon task did not start it)" } else { Write-Host "Haniel start path: logon task" }
           $workerLog = Join-Path $root "logs\worker.log"
@@ -1006,6 +1027,12 @@ jobs:
             $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 10
             if ($response.StatusCode -ne 200) { throw "$url answered $($response.StatusCode)" }
           }
+          $orchEnv = Get-Content -Raw -LiteralPath (Join-Path $soul ".env.orch")
+          if ($orchEnv -match "(?m)^SOULSTREAM_PUBLIC_URL=" -or $orchEnv -notmatch "(?m)^AUTH_BEARER_TOKEN=") { throw "The upgraded .env.orch was not trimmed to bootstrap keys." }
+          $workerEnv = Get-Content -Raw -LiteralPath (Join-Path $soul ".env.soul-server-ts")
+          if ($workerEnv -match "(?m)^SOULSTREAM_BACKENDS=" -or $workerEnv -notmatch "(?m)^SOULSTREAM_NODE_ID=") { throw "The upgraded .env.soul-server-ts was not trimmed to bootstrap keys." }
+          $settings = & $psql -h 127.0.0.1 -p 5432 -U postgres -d soulstream -tA -c "SELECT count(*) FROM system_settings WHERE setting_key IN ('central_runtime_config','node_runtime_configs','default_execution_node')"
+          if ("$settings".Trim() -ne "3") { throw "Central seed settings after upgrade: $settings of 3." }
 
       - name: Refuse to move the installation back to beta (Windows PowerShell 5.1)
         shell: powershell

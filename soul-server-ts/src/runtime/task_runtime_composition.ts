@@ -83,7 +83,11 @@ export async function readWorkerTurnAccess(
     response = await fetchDecision().catch(() => undefined);
   }
   if (!response?.ok) throw new Error(hostMessages().hostUnavailable);
-  const { nonAdminOwner, profileAllowListed, requiredTier, scopedSteering, profiles, accountScopeByBackend } = await response.json() as Record<string, unknown>;
+  const { nonAdminOwner, profileAllowListed, requiredTier, scopedSteering, profiles, deniedDeliveryIds, accountScopeByBackend } = await response.json() as Record<string, unknown>;
+  if (deniedDeliveryIds !== undefined && (!Array.isArray(deniedDeliveryIds) ||
+      !deniedDeliveryIds.every(id => typeof id === "string" && deliveryIds?.includes(id)))) {
+    throw new Error(hostMessages().hostUnavailable);
+  }
   const scopes = accountScopeByBackend === undefined ? {} : { accountScopeByBackend: readAccountScopes(accountScopeByBackend) };
   // Older orchestrators return the normal catalog for an unknown query parameter.
   if (nonAdminOwner === undefined && profileAllowListed === undefined && Array.isArray(profiles)) {
@@ -97,6 +101,7 @@ export async function readWorkerTurnAccess(
   }
   return {
     ...scopes,
+    ...(deniedDeliveryIds ? { deniedDeliveryIds } : {}),
     nonAdminOwner,
     profileAllowListed,
     ...(scopedSteering === true ? { scopedSteering: true } : {}),
@@ -292,6 +297,7 @@ export function composeTaskRuntime(
     persistentDecisionRuntime: params.providerUsage
       ? {
           persistentSessions: taskManager.persistentSessions,
+          lookup: { nodeId: env.SOULSTREAM_NODE_ID, orch: orchProxyConfig },
           providerUsage: params.providerUsage,
           scheduleService,
         }

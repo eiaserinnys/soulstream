@@ -178,3 +178,38 @@ it.each([
     vi.unstubAllGlobals();
   }
 });
+
+it("opts HTTP entries in explicitly and clears the opt-in when switching to stdio", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  const { container, root } = createDomView();
+  const changed = vi.fn();
+  function Sample() {
+    const [draft, setDraft] = useState(() => readDefinition({
+      type: "streamable_http", config: { url: "https://atom.example.test/mcp" },
+    }));
+    return <DefinitionEditor value={draft} secretNames={[]} onChange={next => {
+      changed(next);
+      setDraft(next);
+    }} onSecretValue={() => {}} />;
+  }
+  try {
+    await act(async () => root.render(<Sample />));
+    const optIn = () => container.querySelector<HTMLElement>('[role="switch"]')!;
+    expect(optIn().getAttribute("aria-checked")).toBe("false");
+    await act(async () => optIn().click());
+    expect(optIn().getAttribute("aria-checked")).toBe("true");
+    expect(changed.mock.lastCall?.[0].config.allow_in_sandbox).toBe(true);
+    const transport = container.querySelector("select")!;
+    await act(async () => {
+      transport.value = "stdio";
+      transport.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(optIn().hasAttribute("data-disabled")).toBe(true);
+    expect(optIn().getAttribute("aria-checked")).toBe("false");
+    expect(changed.mock.lastCall?.[0].config.allow_in_sandbox).toBeUndefined();
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

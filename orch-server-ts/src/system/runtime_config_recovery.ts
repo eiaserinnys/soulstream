@@ -15,10 +15,22 @@ import {
 
 export type RuntimeConfigSetEntry = { path: string; value: string };
 
+export type RuntimeConfigImportOverwrite = {
+  publicUrl: boolean;
+  atomPublicUrl: boolean;
+  tailscale: boolean;
+  backends: boolean;
+  adminPassword: boolean;
+};
+
 export type ParsedRuntimeConfigRecoveryArgs = {
   show: boolean;
   envFile?: string;
   sets: RuntimeConfigSetEntry[];
+  importEnv: boolean;
+  workerSeedFile?: string;
+  workerSeedStdin: boolean;
+  overwrite: RuntimeConfigImportOverwrite;
 };
 
 const NULLABLE_STRING_PATHS = new Set([
@@ -52,7 +64,18 @@ export function parseRuntimeConfigSetPair(input: string): RuntimeConfigSetEntry 
 export function parseRuntimeConfigRecoveryArgs(
   argv: readonly string[],
 ): ParsedRuntimeConfigRecoveryArgs {
-  const parsed: ParsedRuntimeConfigRecoveryArgs = { show: false, sets: [] };
+  const parsed: ParsedRuntimeConfigRecoveryArgs = {
+    show: false,
+    sets: [],
+    importEnv: false,
+    workerSeedStdin: false,
+    overwrite: { publicUrl: false, atomPublicUrl: false, tailscale: false, backends: false, adminPassword: false },
+  };
+  const valueAfter = (index: number, name: string): string => {
+    const value = argv[index + 1];
+    if (value === undefined || value.trim().length === 0) throw new Error(`${name} requires a value`);
+    return value;
+  };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--show") {
@@ -60,11 +83,7 @@ export function parseRuntimeConfigRecoveryArgs(
       continue;
     }
     if (arg === "--env-file") {
-      const value = argv[index + 1];
-      if (value === undefined || value.trim().length === 0) {
-        throw new Error("--env-file requires a path");
-      }
-      parsed.envFile = value;
+      parsed.envFile = valueAfter(index, "--env-file");
       index += 1;
       continue;
     }
@@ -75,11 +94,56 @@ export function parseRuntimeConfigRecoveryArgs(
       index += 1;
       continue;
     }
+    if (arg === "--import-env") {
+      parsed.importEnv = true;
+      continue;
+    }
+    if (arg === "--worker-seed-file") {
+      parsed.workerSeedFile = valueAfter(index, "--worker-seed-file");
+      index += 1;
+      continue;
+    }
+    if (arg === "--worker-seed-stdin") {
+      parsed.workerSeedStdin = true;
+      continue;
+    }
+    if (arg === "--overwrite-public-url") {
+      parsed.overwrite.publicUrl = true;
+      continue;
+    }
+    if (arg === "--overwrite-atom-public-url") {
+      parsed.overwrite.atomPublicUrl = true;
+      continue;
+    }
+    if (arg === "--overwrite-tailscale") {
+      parsed.overwrite.tailscale = true;
+      continue;
+    }
+    if (arg === "--overwrite-backends") {
+      parsed.overwrite.backends = true;
+      continue;
+    }
+    if (arg === "--overwrite-admin-password") {
+      parsed.overwrite.adminPassword = true;
+      continue;
+    }
     throw new Error(`Unknown argument: ${arg ?? ""}`);
   }
-  if (!parsed.show && parsed.sets.length === 0) {
-    throw new Error("Specify --show or at least one --set.");
+  const overwriteUsed = Object.values(parsed.overwrite).some(Boolean)
+    || parsed.workerSeedFile !== undefined || parsed.workerSeedStdin;
+  if (!parsed.importEnv) {
+    if (overwriteUsed) throw new Error("Import options require --import-env.");
+    if (!parsed.show && parsed.sets.length === 0) {
+      throw new Error("Specify --show or at least one --set.");
+    }
+    return parsed;
   }
+  if (parsed.show || parsed.sets.length > 0) {
+    throw new Error("--import-env cannot be combined with --show or --set.");
+  }
+  if (parsed.envFile === undefined) throw new Error("--import-env requires --env-file.");
+  const sources = Number(parsed.workerSeedFile !== undefined) + Number(parsed.workerSeedStdin);
+  if (sources !== 1) throw new Error("--import-env requires one of --worker-seed-file or --worker-seed-stdin.");
   return parsed;
 }
 

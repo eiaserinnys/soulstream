@@ -868,3 +868,26 @@ describe("TaskExecutor turn isolation gate", () => {
     expect(freshTurns).toHaveLength(1);
   });
 });
+
+it.each([true,false])("refuses a delivery once and preserves the next input (mixed %s)", async mixed => {
+  const {makeDeliveryRecorder} = await import("../helpers/task_fixture.js");
+  const turns: EngineExecuteParams[] = [];
+  const refused = vi.fn().mockResolvedValue(undefined);
+  const own = {text:"allowed text",user:"user",deliveryId:"own"};
+  const task = makeTask({interventionQueue:[{...makeQueuedNextTurn(),text:"forbidden text"},...(mixed?[own]:[])]});
+  const executor = makeTaskExecutor({...makeMocks(),engineFactory:()=>makeEngine(turns),
+    deliveryConsumptionRecorder:makeDeliveryRecorder({recordAdmissionFailure:refused}),
+    turnAccess:async (_,ids)=>({nonAdminOwner:false,profileAllowListed:true,deniedDeliveryIds:ids?.filter(id=>id==="delivery-next-turn")})});
+  await runExecution(executor,task,claudeAgent);
+  expect(turns).toHaveLength(mixed?1:0);
+  expect(task.interventionQueue).toEqual([]);
+  if (!mixed) {
+    task.interventionQueue.push(own);
+    await runExecution(executor,task,claudeAgent);
+  }
+  expect(turns).toHaveLength(1);
+  expect(JSON.stringify(turns)).toContain("allowed text");
+  expect(JSON.stringify(turns)).not.toContain("forbidden text");
+  expect(refused).toHaveBeenCalledTimes(1);
+  expect(refused).toHaveBeenCalledWith(expect.objectContaining({deliveryId:"delivery-next-turn"}),expect.stringContaining("BACKEND_ACCOUNT_USE_DENIED"));
+});

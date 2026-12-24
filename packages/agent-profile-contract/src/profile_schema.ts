@@ -129,6 +129,7 @@ export const AgentsSdkMcpServerSchema = z.union([
   }),
   z.object({
     type: z.literal("streamable_http"),
+    allow_in_sandbox: z.boolean().optional(),
     name: z.string().min(1).optional(),
     url: z.string().min(1, "streamable_http mcp server url required"),
     headers: z.record(z.string(), z.string()).optional(),
@@ -138,6 +139,7 @@ export const AgentsSdkMcpServerSchema = z.union([
   }),
   z.object({
     type: z.literal("sse"),
+    allow_in_sandbox: z.boolean().optional(),
     name: z.string().min(1).optional(),
     url: z.string().min(1, "sse mcp server url required"),
     headers: z.record(z.string(), z.string()).optional(),
