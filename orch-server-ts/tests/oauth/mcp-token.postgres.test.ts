@@ -1,14 +1,11 @@
 import { createHash } from "node:crypto";
 import Fastify from "fastify";
-import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { startPostgresTestContainer } from "../../../packages/db-schema/scripts/postgres-test-container.mjs";
 import { createMcpOAuthAccessTokenResolver, createOAuthAccessTokenResolver, oauthScopeForRoute, oauthScopes } from "../../src/oauth/oauth_access.js";
 import { registerOAuthRoutes } from "../../src/oauth/oauth_routes.js";
 import { AUTH_COOKIE_NAME } from "../../src/auth/auth_cookie.js";
 import { registerProductionAuthGuard } from "../../src/runtime/production_auth_guard.js";
-import { installCurrentSchema } from "../helpers/schema_test_setup.js";
-import { waitForPostgres } from "../persistent-session-settings-world.js";
+import { openIsolatedPostgres, type IsolatedPostgres } from "../isolated_postgres_harness.js";
 
 const issuer = "http://oauth.example.test";
 const resource = issuer + "/external/mcp";
@@ -26,8 +23,8 @@ const routes = [
   ["POST", "/api/sessions"],
   ["GET", "/api/nodes"],
 ] as const;
-let sql: ReturnType<typeof postgres>;
-let stop: (() => void) | undefined;
+let db: IsolatedPostgres | undefined;
+let sql: IsolatedPostgres["sql"];
 let accountId: string;
 
 function server(mcpResource?: string) {
@@ -125,24 +122,20 @@ async function exchange(app: App, clientId: string, callback: URL, extra: Record
 }
 
 beforeAll(async () => {
-  const container = startPostgresTestContainer({ user: "oauth_test", password: "oauth_test", database: "oauth_test_db" });
-  stop = container.stop;
-  sql = postgres(`postgres://oauth_test:oauth_test@127.0.0.1:${container.port}/oauth_test_db`, { onnotice: () => {} });
-  await waitForPostgres(sql);
-  await installCurrentSchema(sql);
+  db = await openIsolatedPostgres();
+  sql = db.sql;
   const [user] = await sql<{ id: string }[]>`INSERT INTO users(email) VALUES (${email}) RETURNING id`;
   accountId = user!.id;
   app = server(resource);
-}, 60_000);
+}, 120_000);
 
 afterAll(async () => {
   try {
     await app?.close();
-    await sql?.end({ timeout: 2 });
   } finally {
-    stop?.();
+    await db?.cleanup();
   }
-});
+}, 30_000);
 
 describe("MCP OAuth tokens", () => {
   it.each([true, false])("signs in with the default registered scopes (External MCP: %s)", async enabled => {
