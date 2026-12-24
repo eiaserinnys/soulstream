@@ -39,7 +39,7 @@ export class AntigravityQuotaStallWatch {
       if (this.pending !== undefined) return;
       this.pending = this.poll()
         .catch((error: unknown) => {
-          this.options.logger.warn({ error }, "Antigravity quota stall watch failed");
+          this.options.logger.warn({ err: error }, "Antigravity quota stall watch failed");
         })
         .finally(() => { this.pending = undefined; });
     }, this.options.pollIntervalMs);
