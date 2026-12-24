@@ -38,7 +38,10 @@ import {
   validateEffectiveWorkerEnv,
   type EffectiveWorkerEnv,
 } from "./runtime/worker_runtime_config_merge.js";
-import { extractWorkerSeedPayloadFromEnv } from "./runtime/worker_seed_payload.js";
+import {
+  extractWorkerSeedPayloadFromEnv,
+  parseWorkerSeedEnv,
+} from "./runtime/worker_seed_payload.js";
 import { WorkerRuntimeConfigSource } from "./runtime/worker_runtime_config_source.js";
 import type { ResolvedWorkerRuntimeConfig } from "./runtime/worker_runtime_config_types.js";
 import { assertRunnerNodeRuntime } from "./runner/runner_node_runtime_preflight.js";
@@ -139,7 +142,7 @@ async function main(): Promise<void> {
     logger,
     portable: isPortableNode,
     seedPayload: () => extractWorkerSeedPayloadFromEnv(
-      portableEnv ?? parseFullEnv(),
+      portableEnv ?? parseWorkerSeedEnv(process.env),
       process.env,
       { portable: isPortableNode, presentOnly: !isPortableNode },
     ),

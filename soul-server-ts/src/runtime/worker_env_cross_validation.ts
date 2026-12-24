@@ -34,9 +34,6 @@ export type WorkerEnvCrossValidationInput = {
   HANIEL_DASHBOARD_TOKEN_FILE?: string | undefined;
   HANIEL_ORCH_URL?: string | undefined;
   HANIEL_ORCH_TOKEN_FILE?: string | undefined;
-  HANIEL_ORCH_VAULT_ENV_FILE?: string | undefined;
-  HANIEL_ORCH_VAULT_SECRET_PATH?: string | undefined;
-  HANIEL_ORCH_VAULT_SECRET_KEY?: string | undefined;
   hanielDashboardToken?: string | undefined;
   hanielOrchToken?: string | undefined;
 };
@@ -186,7 +183,6 @@ export function collectWorkerEnvCrossIssues(
   }
   const orchSources = [
     ["HANIEL_ORCH_TOKEN_FILE", nonEmpty(env.HANIEL_ORCH_TOKEN_FILE)],
-    ["HANIEL_ORCH_VAULT_ENV_FILE", nonEmpty(env.HANIEL_ORCH_VAULT_ENV_FILE)],
     ["hanielOrchToken", nonEmpty(env.hanielOrchToken)],
   ] as const;
   const orchSourceKeys = orchSources
@@ -195,15 +191,15 @@ export function collectWorkerEnvCrossIssues(
   const hasOrchUrl = nonEmpty(env.HANIEL_ORCH_URL);
   if (orchSourceKeys.length > 1) {
     add(
-      ["HANIEL_ORCH_VAULT_ENV_FILE"],
-      "HANIEL_ORCH_TOKEN_FILE and HANIEL_ORCH_VAULT_ENV_FILE are mutually exclusive; set exactly one of them with HANIEL_ORCH_URL",
+      ["hanielOrchToken"],
+      "HANIEL_ORCH_TOKEN_FILE and the central orch token are mutually exclusive; set exactly one of them with HANIEL_ORCH_URL",
     );
   } else if (hasOrchUrl !== (orchSourceKeys.length === 1)) {
     add(
       [hasOrchUrl ? (orchSourceKeys[0] ?? "HANIEL_ORCH_TOKEN_FILE") : "HANIEL_ORCH_URL"],
       hasOrchUrl
-        ? "HANIEL_ORCH_URL must be set together with exactly one of HANIEL_ORCH_TOKEN_FILE or HANIEL_ORCH_VAULT_ENV_FILE"
-        : "HANIEL_ORCH_URL must be set together with HANIEL_ORCH_TOKEN_FILE or HANIEL_ORCH_VAULT_ENV_FILE",
+        ? "HANIEL_ORCH_URL must be set together with exactly one of HANIEL_ORCH_TOKEN_FILE or the central orch token"
+        : "HANIEL_ORCH_URL must be set together with HANIEL_ORCH_TOKEN_FILE or the central orch token",
     );
   }
   try {

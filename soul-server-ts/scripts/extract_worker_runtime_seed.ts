@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 import { parseEnv as parseDotenv } from "node:util";
 
 import { parseEnv } from "../src/config.js";
-import { extractWorkerSeedPayloadFromEnv } from "../src/runtime/worker_runtime_config_source.js";
+import { extractWorkerSeedPayloadFromEnv } from "../src/runtime/worker_seed_payload.js";
 
 export function extractWorkerSeedPayloadJson(rawEnv: Record<string, string | undefined>): string {
   const env = parseEnv(rawEnv, { deferNonBootstrapValidation: true });

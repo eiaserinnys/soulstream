@@ -322,6 +322,139 @@ describe("WorkerRuntimeConfigSource", () => {
     expect(source.get()).toEqual(centralConfig());
     source.stop();
   });
+
+  it("does not POST when a 404 carries a code other than missing row", async () => {
+    const cachePath = join(directory, "worker-runtime-config.json");
+    await writeFile(cachePath, JSON.stringify({
+      schema_version: 1,
+      fetched_at: "2026-01-01T00:00:00.000Z",
+      nodeId: "node-a",
+      config: centralConfig(),
+    }));
+    const calls: string[] = [];
+    const source = new WorkerRuntimeConfigSource({
+      nodeId: "node-a",
+      runtimeUrl: "http://127.0.0.1:4900/api/worker-config/runtime",
+      seedUrl: "http://127.0.0.1:4900/api/worker-config/seed",
+      cachePath,
+      logger: pino({ level: "silent" }),
+      fetchImpl: (async (_input: string | URL | Request, init?: RequestInit) => {
+        calls.push(init?.method ?? "GET");
+        return jsonResponse(
+          { detail: { error: { code: "RUNTIME_CONFIG_VERSION_CONFLICT", message: "other" } } },
+          404,
+        );
+      }) as typeof fetch,
+      seedPayload: () => {
+        throw new Error("seed must not run for a different 404 code");
+      },
+      retryIntervalMs: 5,
+    });
+
+    await source.start();
+
+    expect(calls).toEqual(["GET"]);
+    expect(source.get()).toEqual(centralConfig());
+    source.stop();
+  });
+
+  it("keeps the current config without POST when the row disappears during a periodic refresh", async () => {
+    const cachePath = join(directory, "worker-runtime-config.json");
+    const calls: string[] = [];
+    let rowMissing = false;
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+      calls.push(method);
+      if (method === "GET" && url.endsWith("/api/worker-config/runtime?node_id=node-a")) {
+        if (rowMissing) {
+          return jsonResponse(
+            { detail: { error: { code: "RUNTIME_CONFIG_NODE_NOT_FOUND", message: "missing" } } },
+            404,
+          );
+        }
+        return jsonResponse({
+          version: 3,
+          centralVersion: 2,
+          nodeConfigsVersion: 3,
+          nodeId: "node-a",
+          config: centralConfig(),
+        });
+      }
+      return jsonResponse({ nodeId: "node-a", seeded: true });
+    }) as typeof fetch;
+    const source = new WorkerRuntimeConfigSource({
+      nodeId: "node-a",
+      runtimeUrl: "http://127.0.0.1:4900/api/worker-config/runtime",
+      seedUrl: "http://127.0.0.1:4900/api/worker-config/seed",
+      cachePath,
+      logger: pino({ level: "silent" }),
+      fetchImpl,
+      seedPayload: { nodeId: "node-a" },
+      retryIntervalMs: 5,
+    });
+
+    await source.start();
+    expect(calls).toEqual(["GET"]);
+    rowMissing = true;
+    await source.refresh();
+
+    expect(calls).toEqual(["GET", "GET"]);
+    expect(source.get()).toEqual(centralConfig());
+    source.stop();
+  });
+
+  it("logs the invalid key and keeps the cached config when the seed env cannot be parsed", async () => {
+    const cachePath = join(directory, "worker-runtime-config.json");
+    await writeFile(cachePath, JSON.stringify({
+      schema_version: 1,
+      fetched_at: "2026-01-01T00:00:00.000Z",
+      nodeId: "node-a",
+      config: centralConfig(),
+    }));
+    const calls: string[] = [];
+    const warn = vi.fn();
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+      throw new Error(`process.exit(${code})`);
+    }) as never);
+    try {
+      const { parseWorkerSeedEnv } = await import("../../src/runtime/worker_seed_payload.js") as unknown as {
+        parseWorkerSeedEnv?: (raw: Record<string, string>) => ReturnType<typeof parseEnv>;
+      };
+      if (!parseWorkerSeedEnv) throw new Error("parseWorkerSeedEnv is not exported");
+      const invalidRaw = { ...bootstrapRaw, MCP_ENABLED: "yes" };
+      const source = new WorkerRuntimeConfigSource({
+        nodeId: "node-a",
+        runtimeUrl: "http://127.0.0.1:4900/api/worker-config/runtime",
+        seedUrl: "http://127.0.0.1:4900/api/worker-config/seed",
+        cachePath,
+        logger: { info: vi.fn(), warn } as never,
+        fetchImpl: (async (_input: string | URL | Request, init?: RequestInit) => {
+          calls.push(init?.method ?? "GET");
+          return jsonResponse(
+            { detail: { error: { code: "RUNTIME_CONFIG_NODE_NOT_FOUND", message: "missing" } } },
+            404,
+          );
+        }) as typeof fetch,
+        seedPayload: () => extractWorkerSeedPayloadFromEnv(
+          parseWorkerSeedEnv(invalidRaw),
+          invalidRaw,
+          { presentOnly: true },
+        ),
+        retryIntervalMs: 5,
+      });
+
+      await source.start();
+
+      expect(exitSpy).not.toHaveBeenCalled();
+      expect(calls).toEqual(["GET"]);
+      expect(source.get()).toEqual(centralConfig());
+      expect(JSON.stringify(warn.mock.calls)).toContain("MCP_ENABLED");
+      source.stop();
+    } finally {
+      exitSpy.mockRestore();
+    }
+  });
 });
 
 describe("applyCentralWorkerRuntimeConfig and validateEffectiveWorkerEnv", () => {

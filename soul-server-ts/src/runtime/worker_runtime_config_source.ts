@@ -65,7 +65,7 @@ export class WorkerRuntimeConfigSource {
 
   async start(): Promise<void> {
     await this.loadCache();
-    let outcome = await this.refreshOutcome();
+    let outcome = await this.refreshOutcome(true);
     while (outcome === "retryable" && this.current === null && !this.stopped) {
       const retryIntervalMs = this.options.retryIntervalMs ?? 5_000;
       this.options.logger.warn(
@@ -74,7 +74,7 @@ export class WorkerRuntimeConfigSource {
       );
       await this.wait(retryIntervalMs);
       if (this.stopped) break;
-      outcome = await this.refreshOutcome();
+      outcome = await this.refreshOutcome(true);
     }
     if (!this.timer && !this.stopped) {
       this.timer = setInterval(() => {
@@ -105,12 +105,12 @@ export class WorkerRuntimeConfigSource {
   }
 
   async refresh(): Promise<boolean> {
-    return (await this.refreshOutcome()) === "ok";
+    return (await this.refreshOutcome(false)) === "ok";
   }
 
-  private async refreshOutcome(): Promise<FetchOutcome> {
+  private async refreshOutcome(allowSeed: boolean): Promise<FetchOutcome> {
     if (this.refreshInFlight) return await this.refreshInFlight;
-    this.refreshInFlight = this.fetchRuntime();
+    this.refreshInFlight = this.fetchRuntime(allowSeed);
     try {
       return await this.refreshInFlight;
     } finally {
@@ -133,10 +133,19 @@ export class WorkerRuntimeConfigSource {
     });
   }
 
-  private async fetchRuntime(): Promise<FetchOutcome> {
+  private async fetchRuntime(allowSeed: boolean): Promise<FetchOutcome> {
     const first = await this.requestRuntime();
     if (first.kind === "ok") return "ok";
     if (first.kind !== "missing-row") return this.failureOutcome(first.kind);
+    if (!allowSeed) {
+      this.options.logger.warn(
+        { nodeId: this.options.nodeId },
+        this.current === null
+          ? "Worker runtime config row is missing during refresh"
+          : "Worker runtime config row is missing during refresh; keeping current config",
+      );
+      return this.failureOutcome("failed");
+    }
     if (!this.seeded) {
       if (!this.options.seedPayload) {
         this.options.logger.warn(
@@ -186,7 +195,9 @@ export class WorkerRuntimeConfigSource {
           : { kind: "failed" };
         this.options.logger.warn(
           { error: `HTTP ${response.status}` },
-          "Worker runtime config refresh failed; keeping last-known config",
+          this.current === null
+            ? "Worker runtime config refresh failed"
+            : "Worker runtime config refresh failed; keeping last-known config",
         );
         return result;
       }
@@ -196,7 +207,9 @@ export class WorkerRuntimeConfigSource {
       } catch (error) {
         this.options.logger.warn(
           { error: errorMessage(error) },
-          "Worker runtime config refresh failed; keeping last-known config",
+          this.current === null
+            ? "Worker runtime config refresh failed"
+            : "Worker runtime config refresh failed; keeping last-known config",
         );
         return { kind: isAbortError(error) ? "retryable" : "failed" };
       }
@@ -226,7 +239,9 @@ export class WorkerRuntimeConfigSource {
     } catch (error) {
       this.options.logger.warn(
         { error: errorMessage(error) },
-        "Worker runtime config refresh failed; keeping last-known config",
+        this.current === null
+          ? "Worker runtime config refresh failed"
+          : "Worker runtime config refresh failed; keeping last-known config",
       );
       return { kind: "retryable" };
     }

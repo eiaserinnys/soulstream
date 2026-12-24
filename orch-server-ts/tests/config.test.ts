@@ -382,6 +382,7 @@ describe("orch-server-ts config scaffold", () => {
       "DASHBOARD_ADMIN_PASSWORD",
       "SYSTEM_BEARER_TOKEN",
       "DEFAULT_EXECUTION_NODE_ID",
+      "DASHBOARD_DIR",
     ].sort());
     expect(entries.every((match) => match[2] === "")).toBe(true);
     expect(text).toMatch(/first connection/i);

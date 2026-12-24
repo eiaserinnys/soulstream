@@ -1,7 +1,23 @@
 import { readFileSync } from "node:fs";
 
-import type { Env } from "../config.js";
+import { ZodError } from "zod";
+
+import { parseEnv, type Env } from "../config.js";
 import type { WorkerSeedPayload } from "./worker_runtime_config_types.js";
+
+export function parseWorkerSeedEnv(
+  raw: NodeJS.ProcessEnv | Record<string, unknown>,
+): Env {
+  try {
+    return parseEnv(raw, { deferNonBootstrapValidation: true });
+  } catch (error) {
+    if (!(error instanceof ZodError)) throw error;
+    const details = error.issues
+      .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
+      .join("; ");
+    throw new Error(`Environment validation failed: ${details}`);
+  }
+}
 
 export type WorkerSeedEnv = Env & {
   hanielDashboardToken?: string | undefined;
