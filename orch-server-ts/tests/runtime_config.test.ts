@@ -904,6 +904,24 @@ describe("worker runtime config and route allowlist", () => {
           },
         },
       });
+      const admin = adminApp(sql);
+      try {
+        const unset = (unsetOverrides: string[]) => admin.inject({
+          method: "PUT", url: "/api/admin/settings/node-runtime-configs/node-a",
+          payload: { expectedVersion: 1, config: { overrides: { atomServerUrl: "https://ignored.example" } }, unsetOverrides },
+        });
+        expect((await unset(["workerDefaults.unknown"])).statusCode).toBe(422);
+        expect((await getNodeRuntimeConfigs(sql)).nodes["node-a"]?.overrides).toEqual(node.overrides);
+        expect((await unset(["atomServerUrl", "workerDefaults.logLevel", "hanielOrchToken"])).statusCode).toBe(200);
+        const updated = await app.inject({ method: "GET", url: "/api/worker-config/runtime?node_id=node-a" });
+        expect(updated.json().config).toMatchObject({
+          atom: { serverUrl: central.atom.serverUrl },
+          workerDefaults: { logLevel: central.workerDefaults.logLevel, claudeSessionRuntimeMaxEntries: 32 },
+          integrations: { hanielOrchToken: central.integrations.hanielOrchToken },
+        });
+      } finally {
+        await admin.close();
+      }
       expect(body.config.integrations).not.toHaveProperty("openaiKey");
     } finally {
       await app.close();

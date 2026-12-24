@@ -16,7 +16,7 @@ it("disables password login and explains when no password is configured", async 
     const toggle = container.querySelector<HTMLButtonElement>('[role="switch"]')!;
     expect(toggle.hasAttribute("data-disabled")).toBe(true);
     expect(toggle.getAttribute("aria-checked")).toBe("false");
-    expect(container.textContent).toContain("DASHBOARD_ADMIN_PASSWORD");
+    expect(container.textContent).toContain("대시보드 관리자 비밀번호");
     await act(async () => toggle.click());
     expect(request.mock.calls).toHaveLength(2);
   } finally { await act(async () => root.unmount()); container.remove(); }
@@ -121,7 +121,7 @@ it.each([[true,true],[true,false],[false,true]])("legacy notice follows admin=%s
   const request = async () => Response.json({legacyServiceAccess:legacy,password_configured:true,password_login_enabled:false,providers:[]});
   try {
     await act(async () => root.render(<LoginSettingsTab request={request} isAdmin={admin} />));
-    expect(container.textContent?.includes("LEGACY_SERVICE_ACCESS")).toBe(admin && legacy);
+    expect(container.textContent?.includes("레거시 서비스 접근")).toBe(admin && legacy);
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
 

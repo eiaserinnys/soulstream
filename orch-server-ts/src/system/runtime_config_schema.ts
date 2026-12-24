@@ -148,6 +148,11 @@ const nodeRuntimeConfigOverridesSchema = z.object({
   workerDefaults: workerDefaultsSchema.partial().optional(),
 });
 
+export const overridePaths = new Set([
+  ...Object.keys(nodeRuntimeConfigOverridesSchema.shape).filter(key => key !== "workerDefaults"),
+  ...Object.keys(workerDefaultsSchema.shape).map(key => `workerDefaults.${key}`),
+]);
+
 export type NodeRuntimeConfigOverrides = z.infer<typeof nodeRuntimeConfigOverridesSchema>;
 
 export const nodeRuntimeConfigSchema = z.object({

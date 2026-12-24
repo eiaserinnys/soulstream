@@ -270,7 +270,7 @@
     "invitationNormalSignIn": "已接受邀请？前往登录",
     "tailscale": "Tailscale",
     "single": "仅限单用户安装",
-    "legacy": "邀请或启用其他用户前，请在 .env.orch 中设置 LEGACY_SERVICE_ACCESS=off 并重启编排器。",
+    "legacy": "邀请或启用其他用户前，请在运行时设置中将旧版服务访问设为 off，保存并重启服务。",
     "external": "请先通过 OIDC 或 LDAP 登录。",
     "passwordOff": "请先关闭密码登录。",
     "inUse": "此邮箱已被使用。"
@@ -665,5 +665,169 @@
     "invalid": "请检查输入格式。",
     "invalidOriginLine": "第 {{line}} 行：请输入 https://主机[:端口] 格式，不含路径或查询参数。",
     "invalidCatalog": "请输入 UUID 格式。"
+  },
+  "runtimeConfig": {
+    "areas": {
+      "atom": "Atom",
+      "authBoundary": "认证边界",
+      "externalIngress": "外部 MCP 访问",
+      "claudeOauth": "Claude OAuth",
+      "integrations": "外部集成",
+      "usageSummary": "用量摘要",
+      "orchestrator": "编排器",
+      "workerDefaults": "节点默认值"
+    },
+    "fields": {
+      "atom": {
+        "enabled": "启用",
+        "serverUrl": "服务器URL",
+        "publicUrl": "公开URL",
+        "rootNodeId": "根节点ID",
+        "ruleRootIds": "规则根ID"
+      },
+      "authBoundary": {
+        "allowedEmail": "允许的邮箱",
+        "corsAllowedOrigins": "CORS允许来源",
+        "soulstreamPublicUrl": "Soulstream公开URL",
+        "legacyServiceAccess": "旧版服务访问",
+        "jwtSecret": "JWT密钥",
+        "systemBearerToken": "系统Bearer令牌",
+        "dashboardAdminPassword": "仪表盘管理员密码",
+        "tailscaleAuthEnabled": "使用Tailscale认证",
+        "tailscaleAllowedLogin": "允许的Tailscale登录"
+      },
+      "externalIngress": {
+        "enabled": "启用",
+        "path": "路径",
+        "source": "来源",
+        "displayName": "显示名称",
+        "bearerToken": "Bearer令牌",
+        "nodeName": "节点名称",
+        "mcpAllowedHosts": "MCP允许主机",
+        "eventsStateFile": "事件状态文件"
+      },
+      "claudeOauth": {
+        "clientId": "客户端ID",
+        "callbackUrl": "回调URL"
+      },
+      "integrations": {
+        "typesafeApiKey": "Typesafe API密钥",
+        "turnSummaryOpenaiKey": "回合摘要OpenAI密钥",
+        "llmOpenaiApiKey": "LLM OpenAI API密钥",
+        "llmAnthropicApiKey": "LLM Anthropic API密钥",
+        "codexApiKey": "Codex API密钥",
+        "hanielOrchUrl": "Haniel编排器URL",
+        "hanielOrchToken": "Haniel编排器令牌"
+      },
+      "usageSummary": {
+        "pollIntervalSeconds": "轮询间隔(秒)",
+        "sharedAccounts": "共享账户"
+      },
+      "orchestrator": {
+        "dashboardDir": "仪表盘目录",
+        "agentCharactersDir": "代理角色目录",
+        "portableNodeReleasesDir": "便携节点发布文件夹",
+        "agyCliPath": "Antigravity(agy) CLI路径",
+        "codexCliPath": "Codex CLI路径",
+        "defaultPasAgentId": "默认PAS代理ID",
+        "persistentSessionBootstrap": "持久会话引导",
+        "installLanguage": "安装语言",
+        "soulRunnerProcessEnabled": "启用Soul Runner进程",
+        "soulRunnerLeaseTimeoutMs": "Soul Runner租约超时(ms)"
+      },
+      "workerDefaults": {
+        "logLevel": "日志级别",
+        "dashUserName": "仪表盘用户名",
+        "mcpEnabled": "启用MCP",
+        "mcpPath": "MCP路径",
+        "mcpRequireAuth": "要求MCP认证",
+        "mcpAllowedHosts": "MCP允许主机",
+        "claudeAccountPoolEnabled": "启用Claude账户池",
+        "claudeSessionRuntimeV2Enabled": "启用Claude会话运行时v2",
+        "claudeSessionRuntimeIdleTtlMs": "Claude会话空闲TTL(ms)",
+        "claudeSessionRuntimeMaxEntries": "Claude会话最大条目数",
+        "claudeSessionRuntimeTurnTimeoutMs": "Claude会话回合超时(ms)",
+        "claudeBackgroundFollowupDeadlineMs": "Claude后台后续截止(ms)",
+        "claudeBackgroundRetentionCapMs": "Claude后台保留上限(ms)",
+        "codexAppServerRequestTimeoutMs": "Codex应用服务器请求超时(ms)",
+        "codexAppServerStartupTimeoutMs": "Codex应用服务器启动超时(ms)",
+        "codexDetachedResultRetentionMs": "Codex分离结果保留时间(ms)",
+        "soulRunnerLeaseTimeoutMs": "Soul Runner租约超时(ms)",
+        "soulRunnerReaperIntervalMs": "Soul Runner清理间隔(ms)",
+        "soulRunnerTerminalRetentionMs": "Soul Runner终止保留时间(ms)",
+        "sessionIsolationLocalMcp": "会话隔离本地MCP",
+        "sessionIsolationTestDatabaseUrl": "会话隔离测试数据库URL"
+      },
+      "node": {
+        "soulstreamBackends": "Soulstream后端",
+        "modelCatalogGroups": "模型目录分组",
+        "worktreeMcpEnabled": "启用工作树MCP",
+        "worktreeCreateTimeoutMs": "工作树创建超时(ms)",
+        "soulRunnerProcessEnabled": "启用Soul Runner进程",
+        "sessionIsolationMode": "会话隔离模式",
+        "agentsConfigPath": "代理配置路径",
+        "agentCommonFilesDir": "代理公共文件目录",
+        "agyCliPath": "Antigravity(agy) CLI路径",
+        "codexCliPath": "Codex CLI路径",
+        "claudeAccountsDir": "Claude账户目录",
+        "claudeAuthTokenPath": "Claude认证令牌路径",
+        "claudeSharedHomeDir": "Claude共享主目录",
+        "dashUserPortrait": "仪表盘用户头像",
+        "incomingFileDir": "接收文件目录",
+        "soulRunnerStateDir": "Soul Runner状态目录",
+        "soulRunnerArtifactDir": "Soul Runner产物目录",
+        "soulRunnerReleasesDir": "Soul Runner发布目录",
+        "worktreeProjectsRoot": "工作树项目根目录",
+        "sessionIsolationPastaPath": "会话隔离Pasta路径",
+        "sessionIsolationTestDatabase": "会话隔离测试数据库",
+        "hanielDashboardUrl": "Haniel仪表盘URL",
+        "hanielDashboardToken": "Haniel仪表盘令牌"
+      },
+      "overrides": {
+        "atomEnabled": "Atom启用",
+        "atomServerUrl": "Atom服务器URL",
+        "atomRuleRootIds": "Atom规则根ID",
+        "hanielOrchUrl": "Haniel编排器URL",
+        "hanielOrchToken": "Haniel编排器令牌"
+      }
+    },
+    "status": {
+      "configured": "已保存",
+      "unconfigured": "未配置"
+    },
+    "removeSecret": "删除已保存的值",
+    "globalSection": "全局设置",
+    "nodeSection": "节点设置",
+    "nodeFields": "节点运行时设置",
+    "overridesSection": "覆盖全局值",
+    "overridesWorker": "节点默认值",
+    "addNode": "添加新节点",
+    "newNode": "新节点",
+    "nodeId": "节点ID",
+    "emptyNodes": "没有已注册的节点。",
+    "deleteNode": "删除节点设置",
+    "deleteConfirm": "删除 {{nodeId}} 的运行时设置？",
+    "deleting": "删除中…",
+    "nodeIdInvalid": "节点ID不能包含空格。",
+    "nodeIdTaken": "该节点ID已注册。",
+    "loadError": "无法加载运行时设置。",
+    "saveError": "无法保存运行时设置。",
+    "invalidError": "输入的运行时设置值无效。",
+    "unavailableError": "运行时设置服务不可用。请稍后重试。",
+    "deleted": "已删除。",
+    "local": "此节点的值",
+    "inherited": "使用全局值",
+    "reset": "恢复全局值",
+    "issues": {
+      "format": "请检查“{{field}}”的格式。",
+      "required": "请填写“{{field}}”。",
+      "depends": "“{{related}}”需要“{{field}}”。",
+      "different": "请为“{{field}}”使用其他值。",
+      "reserved": "“{{field}}”不能使用保留名称。",
+      "absolute": "请为“{{field}}”输入绝对路径。",
+      "tooLong": "“{{field}}”最多 120 个字符。",
+      "unsafe": "多用户时请关闭“{{field}}”。",
+      "loopback": "“{{field}}”需要环回主机。"
+    }
   }
 }
