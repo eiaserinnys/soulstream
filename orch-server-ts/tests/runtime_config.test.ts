@@ -1007,6 +1007,11 @@ describe("recovery CLI helpers", () => {
         { path: "authBoundary.allowedEmail", value: "ops@example.com" },
         { path: "authBoundary.tailscaleAuthEnabled", value: "false" },
       ],
+      importEnv: false,
+      workerSeedFile: undefined,
+      workerSeedStdin: false,
+      adminPasswordEnvFile: undefined,
+      overwrite: { publicUrl: false, atomPublicUrl: false, tailscale: false, backends: false, adminPassword: false },
     });
     expect(parseRuntimeConfigRecoveryArgs(["--show"])).toMatchObject({ show: true, sets: [] });
 

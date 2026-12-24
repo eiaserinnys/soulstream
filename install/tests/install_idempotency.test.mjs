@@ -218,6 +218,7 @@ test('system token stays orch-only across new installs and upgrades', () => {
   };
   const fresh=check("off");
   assert.equal(check("off"),fresh);
+  rmSync(join(root,'.soulstream-install-state.json'),{force:true});
   writeFileSync(orch,readFileSync(orch,'utf8').replace(/^SYSTEM_BEARER_TOKEN=.*\n/m,'').replace(/^LEGACY_SERVICE_ACCESS=.*/m,'LEGACY_SERVICE_TOKEN_ACCESS=off'));
   const upgraded=check("on");
   assert.equal(check("on"),upgraded);

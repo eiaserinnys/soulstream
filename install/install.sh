@@ -141,20 +141,73 @@ read_admin_password_file() {
 # An origin: http or https, a host and an optional port; no path and no trailing slash.
 valid_origin() { [[ "$1" =~ ^https?://([A-Za-z0-9._-]+|\[[0-9A-Fa-f:]+\])(:[0-9]{1,5})?$ ]]; }
 
-# Succeeds for a password-mode run over an existing password-mode installation, whose addresses may then be kept: the
-# installation's mode is TAILSCALE_AUTH_ENABLED in its .env.orch. A Tailscale run never keeps them, because its
-# addresses come from the current tailnet name. Reads before the env files are rewritten.
-keeps_installed_addresses() {
-  local file=$1/.env.orch
-  [[ "${TAILSCALE:-false}" != true && -f "$file" ]] || return 1
-  [[ "$(read_env_value "$file" TAILSCALE_AUTH_ENABLED)" != true ]]
+state_choice_value() {
+  local root=$1 key=$2 file value=
+  if [[ -f "$root/.local/install-state.json" ]]; then
+    file=$root/.local/install-state.json
+    value=$(jq -r --arg k "$key" 'if ((.choices? | type) == "object") and (.choices | has($k)) and (.choices[$k] != null) then (.choices[$k] | tostring) else empty end' "$file" 2>/dev/null) || return 1
+  fi
+  if [[ -z "$value" && -f "$root/.soulstream-install-state.json" ]]; then
+    value=$(jq -r --arg k "$key" 'if ((.choices? | type) == "object") and (.choices | has($k)) and (.choices[$k] != null) then (.choices[$k] | tostring) else empty end' "$root/.soulstream-install-state.json" 2>/dev/null) || return 1
+  fi
+  printf '%s' "$value"
 }
 
-# Prints the first of: the given value, the value in file (when keeps_installed_addresses holds for root), the mode default.
+write_install_choices() {
+  local root=$1 backends=$2 public_url=$3 cors=$4 atom_public_url=$5 legacy=$6 tailscale=$7 worktree=$8
+  local state="$root/.soulstream-install-state.json" temp jq_choices
+  if [[ ! -d "$root/.local" ]]; then
+    mkdir -p "$root/.local" && chown soulstream:soulstream "$root/.local" || return 1
+  fi
+  if [[ -f "$root/.local/install-state.json" ]]; then
+    state="$root/.local/install-state.json"
+    jq_choices='.choices = {backends:$backends, publicUrl:$publicUrl, corsAllowedOrigins:$corsAllowedOrigins, atomPublicUrl:$atomPublicUrl, legacyServiceAccess:$legacyServiceAccess, tailscaleAuthEnabled:($tailscale == "true"), worktreeProjectsRoot:$worktreeProjectsRoot}'
+    temp=$(mktemp "$state.XXXXXX") || return 1
+    register_temp_file "$temp"
+    if ! jq --arg backends "$backends" --arg publicUrl "$public_url" --arg corsAllowedOrigins "$cors" \
+        --arg atomPublicUrl "$atom_public_url" --arg legacyServiceAccess "$legacy" --arg tailscale "$tailscale" \
+        --arg worktreeProjectsRoot "$worktree" "$jq_choices" "$state" > "$temp" ||
+       ! chmod 600 "$temp" || ! mv "$temp" "$state"; then
+      rm -f "$temp"; return 1
+    fi
+    return 0
+  fi
+  jq_choices='{choices: {backends:$backends, publicUrl:$publicUrl, corsAllowedOrigins:$corsAllowedOrigins, atomPublicUrl:$atomPublicUrl, legacyServiceAccess:$legacyServiceAccess, tailscaleAuthEnabled:($tailscale == "true"), worktreeProjectsRoot:$worktreeProjectsRoot}}'
+  temp=$(mktemp "$state.XXXXXX") || return 1
+  register_temp_file "$temp"
+  if ! jq -n --arg backends "$backends" --arg publicUrl "$public_url" --arg corsAllowedOrigins "$cors" \
+      --arg atomPublicUrl "$atom_public_url" --arg legacyServiceAccess "$legacy" --arg tailscale "$tailscale" \
+      --arg worktreeProjectsRoot "$worktree" "$jq_choices" > "$temp" ||
+     ! chmod 600 "$temp" || ! mv "$temp" "$state"; then
+    rm -f "$temp"; return 1
+  fi
+}
+
+# Succeeds for a password-mode run over an existing password-mode installation, whose addresses may then be kept: the
+# installation's mode is TAILSCALE_AUTH_ENABLED in its .env.orch, else the saved installer choice, else old-install
+# default. A Tailscale run never keeps them, because its addresses come from the current tailnet name.
+keeps_installed_addresses() {
+  local root=$1 file=$1/.env.orch flag
+  [[ "${TAILSCALE:-false}" != true && -f "$file" ]] || return 1
+  flag=$(read_env_value "$file" TAILSCALE_AUTH_ENABLED) || return 1
+  if [[ -z "$flag" ]]; then flag=$(state_choice_value "$root" tailscaleAuthEnabled) || return 1; fi
+  [[ "$flag" != true ]]
+}
+
+# Prints the first of: the given value, the value in file (when keeps_installed_addresses holds for root), the saved
+# choice, the mode default.
 pick_address() {
-  local given=$1 root=$2 file=$3 key=$4 default=$5 kept=
+  local given=$1 root=$2 file=$3 key=$4 default=$5 kept= choice=
   if [[ -n "$given" ]]; then printf '%s' "$given"; return 0; fi
-  if [[ -n "$root" ]] && keeps_installed_addresses "$root"; then kept=$(read_env_value "$file" "$key") || return 1; fi
+  case "$key" in
+    SOULSTREAM_PUBLIC_URL) choice=publicUrl ;;
+    ATOM_PUBLIC_URL|FRONTEND_URL) choice=atomPublicUrl ;;
+    CORS_ALLOWED_ORIGINS) choice=corsAllowedOrigins ;;
+  esac
+  if [[ -n "$root" ]] && keeps_installed_addresses "$root"; then
+    kept=$(read_env_value "$file" "$key") || return 1
+    if [[ -z "$kept" && -n "$choice" ]]; then kept=$(state_choice_value "$root" "$choice") || return 1; fi
+  fi
   printf '%s' "${kept:-$default}"
 }
 
@@ -238,6 +291,7 @@ resolve_backends() {
   local existing
   [[ "$BACKENDS_SET" == true ]] && return 0
   existing=$(read_env_value "$1/.env.soul-server-ts" SOULSTREAM_BACKENDS) || return 1
+  if [[ -z "$existing" ]]; then existing=$(state_choice_value "$1" backends) || return 1; fi
   [[ -n "$existing" ]] || return 0
   BACKENDS=$existing
   normalize_backends
@@ -625,7 +679,8 @@ render_config() {
     if grep -q '^LEGACY_SERVICE_ACCESS=' "$root/.env.orch"; then
       legacy_access=$(read_env_value "$root/.env.orch" LEGACY_SERVICE_ACCESS) || return 1
     else
-      legacy_access=on
+      legacy_access=$(state_choice_value "$root" legacyServiceAccess) || return 1
+      if [[ -z "$legacy_access" ]]; then legacy_access=on; fi
     fi
   fi
   local system_token
@@ -713,6 +768,9 @@ ENV
     return 1
   fi
   rm -f "$fresh_orch" "$fresh_worker"
+  local tailscale_choice=false
+  if [[ "${TAILSCALE:-false}" == true ]]; then tailscale_choice=true; fi
+  write_install_choices "$root" "$BACKENDS" "$DASHBOARD_URL" "$DASHBOARD_CORS" "$ATOM_URL_FOR_BROWSER" "$legacy_access" "$tailscale_choice" "$home/workspace/.projects" || return 1
   work=$(mktemp -d)
   cat > "$work/mcp-registry" <<YAML
 servers:
@@ -1182,18 +1240,24 @@ backups_state_json() {
 }
 # write_install_state root status step [units-json]
 write_install_state() {
-  local root=$1 status=$2 step=$3 units=${4-} dir=$1/.local soulstream atom backups temp
+  local root=$1 status=$2 step=$3 units=${4-} dir=$1/.local soulstream atom backups temp choices=null
   if [[ ! -d "$dir" ]]; then
     { mkdir -p "$dir" && chown soulstream:soulstream "$dir"; } || return 1
+  fi
+  if [[ -f "$dir/install-state.json" ]] && jq -e '(.choices? | type) == "object"' "$dir/install-state.json" >/dev/null 2>&1; then
+    choices=$(jq -c '.choices' "$dir/install-state.json") || return 1
+  elif [[ -f "$root/.soulstream-install-state.json" ]] && jq -e '(.choices? | type) == "object"' "$root/.soulstream-install-state.json" >/dev/null 2>&1; then
+    choices=$(jq -c '.choices' "$root/.soulstream-install-state.json") || return 1
   fi
   soulstream=$(repo_state_json soulstream) || return 1
   atom=$(repo_state_json atom) || return 1
   backups=$(backups_state_json) || return 1
   temp=$(mktemp "$dir/install-state.json.XXXXXX") || return 1
   if ! jq -n --arg status "$status" --arg step "$step" --arg updated_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-      --argjson soulstream "$soulstream" --argjson atom "$atom" --argjson backups "$backups" --arg units "$units" \
+      --argjson soulstream "$soulstream" --argjson atom "$atom" --argjson backups "$backups" --arg units "$units" --argjson choices "$choices" \
       '{status: $status, step: $step, updated_at: $updated_at, repositories: {soulstream: $soulstream, atom: $atom}, backups: $backups}
-        + (if $units == "" then {} else {units: ($units | fromjson)} end)' > "$temp" ||
+        + (if $units == "" then {} else {units: ($units | fromjson)} end)
+        + (if $choices == null then {} else {choices: $choices} end)' > "$temp" ||
      ! chmod 600 "$temp" || ! mv "$temp" "$dir/install-state.json"; then
     rm -f "$temp"; return 1
   fi
@@ -1432,6 +1496,53 @@ exec node packages/db-schema/scripts/release-executor.mjs "$3" --manifest instal
   RELEASE_RESULT=$(tail -n 1 <<< "$RELEASE_RESULT")
   return "$status"
 }
+TRIM_ORCH_KEEP='ENVIRONMENT HOST PORT DATABASE_URL AUTH_BEARER_TOKEN MIGRATION_DATABASE_URL'
+TRIM_WORKER_KEEP='ENVIRONMENT DATABASE_URL HOST PORT SOULSTREAM_NODE_ID SOULSTREAM_UPSTREAM_URL AUTH_BEARER_TOKEN EVENT_OUTBOX_DIR AGENT_PROFILE_CACHE_PATH MCP_INTERNAL_PORT'
+TRIM_ORCH_KNOWN='ENVIRONMENT HOST PORT DATABASE_URL AUTH_BEARER_TOKEN JWT_SECRET SYSTEM_BEARER_TOKEN DASHBOARD_ADMIN_PASSWORD SOULSTREAM_PUBLIC_URL CORS_ALLOWED_ORIGINS ATOM_PUBLIC_URL LEGACY_SERVICE_ACCESS LEGACY_SERVICE_TOKEN_ACCESS DEFAULT_EXECUTION_NODE_ID DEFAULT_PAS_AGENT_ID PERSISTENT_SESSION_BOOTSTRAP SOULSTREAM_INSTALL_LANGUAGE DASHBOARD_DIR SKILL_CATALOG_NODE_ID DOMAIN_CATALOG_NODE_ID ATOM_ENABLED ATOM_SERVER_URL AGY_CLI_PATH TAILSCALE_AUTH_ENABLED TAILSCALE_ALLOWED_LOGIN MIGRATION_DATABASE_URL NODE_NAME AGENT_CHARACTERS_DIR ATOM_ROOT_NODE_ID SYSTEM_TIMEZONE ALLOWED_EMAIL CLAUDE_OAUTH_CLIENT_ID CLAUDE_OAUTH_CALLBACK_URL CODEX_CLI_PATH TYPESAFE_API_KEY TURN_SUMMARY_OPENAI_KEY USAGE_SUMMARY_POLL_INTERVAL_SECONDS USAGE_SUMMARY_SHARED_ACCOUNTS SOUL_RUNNER_PROCESS_ENABLED SOUL_RUNNER_LEASE_TIMEOUT_MS PORTABLE_NODE_RELEASES_DIR DASHBOARD_USER_FOLDER_ACCESS MCP_EXTERNAL_INGRESS_ENABLED MCP_EXTERNAL_INGRESS_PATH MCP_EXTERNAL_INGRESS_SOURCE MCP_EXTERNAL_INGRESS_DISPLAY_NAME MCP_EXTERNAL_INGRESS_BEARER_TOKEN MCP_EXTERNAL_EVENTS_STATE_FILE MCP_ALLOWED_HOSTS'
+TRIM_WORKER_KNOWN='ENVIRONMENT DATABASE_URL HOST PORT SOULSTREAM_NODE_ID SOULSTREAM_UPSTREAM_URL SOULSTREAM_BACKENDS AUTH_BEARER_TOKEN JWT_SECRET EVENT_OUTBOX_DIR AGENT_PROFILE_CACHE_PATH MCP_INTERNAL_PORT LOG_LEVEL DASH_USER_NAME DASH_USER_PORTRAIT LLM_OPENAI_API_KEY LLM_ANTHROPIC_API_KEY CODEX_API_KEY CODEX_CLI_PATH AGY_CLI_PATH CODEX_ADAPTER_MODE CODEX_APP_SERVER_REQUEST_TIMEOUT_MS CODEX_APP_SERVER_STARTUP_TIMEOUT_MS CODEX_DETACHED_RESULT_RETENTION_MS SOUL_RUNNER_PROCESS_ENABLED SOUL_RUNNER_STATE_DIR SOUL_RUNNER_ARTIFACT_DIR SOUL_RUNNER_RELEASES_DIR SOUL_RUNNER_LEASE_TIMEOUT_MS SOUL_RUNNER_REAPER_INTERVAL_MS SOUL_RUNNER_TERMINAL_RETENTION_MS AGENTS_CONFIG_PATH MODEL_CATALOG_GROUPS INCOMING_FILE_DIR CLAUDE_AUTH_TOKEN_PATH CLAUDE_ACCOUNT_POOL_ENABLED CLAUDE_ACCOUNTS_DIR CLAUDE_SHARED_HOME_DIR CLAUDE_SESSION_RUNTIME_V2_ENABLED CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS CLAUDE_SESSION_RUNTIME_MAX_ENTRIES CLAUDE_SESSION_RUNTIME_TURN_TIMEOUT_MS CLAUDE_BACKGROUND_FOLLOWUP_DEADLINE_MS CLAUDE_BACKGROUND_RETENTION_CAP_MS ATOM_ENABLED ATOM_SERVER_URL ATOM_RULE_ROOT_IDS MCP_ENABLED MCP_PATH MCP_REQUIRE_AUTH MCP_ALLOWED_HOSTS WORKTREE_MCP_ENABLED WORKTREE_CREATE_TIMEOUT_MS WORKTREE_PROJECTS_ROOT SESSION_ISOLATION_MODE SESSION_ISOLATION_PASTA_PATH SESSION_ISOLATION_LOCAL_MCP SESSION_ISOLATION_TEST_DATABASE SESSION_ISOLATION_TEST_DATABASE_URL HANIEL_DASHBOARD_URL HANIEL_DASHBOARD_TOKEN_FILE HANIEL_ORCH_URL HANIEL_ORCH_TOKEN_FILE HANIEL_ORCH_VAULT_ENV_FILE HANIEL_ORCH_VAULT_SECRET_PATH HANIEL_ORCH_VAULT_SECRET_KEY HANIEL_DASHBOARD_TOKEN HANIEL_ORCH_TOKEN AGENT_COMMON_FILES_DIR PORTABLE_LOCAL_MCP_AUTHORIZATION CLAUDE_CODE_EXECPATH DISABLE_AUTOUPDATER CODEX_HOME CLAUDE_CONFIG_DIR'
+
+trim_env_file() {
+  local target=$1 keep=$2 known=$3 temp
+  [[ -f "$target" ]] || { printf 'Missing env file: %s\n' "$target" >&2; return 1; }
+  temp=$(mktemp "${target}.XXXXXX") || return 1
+  register_temp_file "$temp"
+  if ! awk -v keep="$keep" -v known="$known" '
+      BEGIN { n=split(keep,a," "); for (i=1;i<=n;i++) K[a[i]]=1; n=split(known,b," "); for (i=1;i<=n;i++) O[b[i]]=1 }
+      {
+        if ($0 ~ /^[A-Za-z_][A-Za-z0-9_]*=/) {
+          key=$0; sub(/=.*/, "", key);
+          if (key in K) { print; next }
+          if (key in O) next
+        }
+        print
+      }' "$target" > "$temp"; then
+    rm -f "$temp"; return 1
+  fi
+  if ! { chmod 600 "$temp" && chown soulstream:soulstream "$temp" && mv "$temp" "$target"; }; then
+    rm -f "$temp"; return 1
+  fi
+}
+
+trim_env_files() {
+  local root=$1
+  trim_env_file "$root/.env.orch" "$TRIM_ORCH_KEEP" "$TRIM_ORCH_KNOWN" || return 1
+  trim_env_file "$root/.env.soul-server-ts" "$TRIM_WORKER_KEEP" "$TRIM_WORKER_KNOWN" || return 1
+}
+
+import_config() {
+  local root=$1 atom_root=$2 flags=() flag
+  [[ -f "$root/.env.orch" && -f "$root/.env.soul-server-ts" ]] || {
+    printf 'Missing orchestrator or worker env file for configuration import.\n' >&2; return 1
+  }
+  [[ -n "${PUBLIC_URL:-}" ]] && flags+=(--overwrite-public-url)
+  [[ -n "${ATOM_PUBLIC_URL_OPT:-}" ]] && flags+=(--overwrite-atom-public-url)
+  [[ "${TAILSCALE:-false}" == true ]] && flags+=(--overwrite-tailscale)
+  [[ "${BACKENDS_SET:-false}" == true ]] && flags+=(--overwrite-backends)
+  [[ "${SET_ADMIN_PASSWORD:-false}" == true || -n "${ADMIN_PASSWORD_FILE:-}" ]] && flags+=(--overwrite-admin-password)
+  as_soul bash -ec 'set -o pipefail; root=$1; admin=$2; shift 2; cd "$root"; corepack pnpm --dir "$root/soul-server-ts" exec tsx scripts/extract_worker_runtime_seed.ts --env-file "$root/.env.soul-server-ts" | corepack pnpm --dir "$root/orch-server-ts" exec tsx scripts/runtime-config-recovery.ts --import-env --env-file "$root/.env.orch" --worker-seed-stdin --admin-password-env-file "$admin" "$@"' bash "$root" "$atom_root/.env" ${flags[@]+"${flags[@]}"} || return 1
+  trim_env_files "$root" || return 1
+}
+
 setup_schema() {
   local root=$1 head fields operation status pending additive
   head=$(as_soul git -C "$root" rev-parse HEAD) || return 1
@@ -1529,6 +1640,7 @@ register_default_agents() {
   local ATOM_SEED_WARNINGS= projects backend name contexts body status
   read_atom_seed_map "$root/config/.atom-seed-map.json" || return 1
   projects=$(read_env_value "$root/.env.soul-server-ts" WORKTREE_PROJECTS_ROOT) || return 1
+  if [[ -z "$projects" ]]; then projects=$(state_choice_value "$root" worktreeProjectsRoot) || return 1; fi
   for backend in ${BACKENDS//,/ }; do
     case "$backend" in
       claude) name=Claude ;;
@@ -1735,7 +1847,9 @@ finish_message() {
   else
     local dashboard_url atom_url
     dashboard_url=$(read_env_value "$root/.env.orch" SOULSTREAM_PUBLIC_URL) || dashboard_url=
+    if [[ -z "$dashboard_url" ]]; then dashboard_url=$(state_choice_value "$root" publicUrl) || return 1; fi
     atom_url=$(read_env_value "$root/.env.orch" ATOM_PUBLIC_URL) || atom_url=
+    if [[ -z "$atom_url" ]]; then atom_url=$(state_choice_value "$root" atomPublicUrl) || return 1; fi
     dashboard_url=${dashboard_url:-http://127.0.0.1:5200}
     atom_url=${atom_url:-http://127.0.0.1:4200}
     printf 'Connect: ssh -L 127.0.0.1:%s:127.0.0.1:5200 -L 127.0.0.1:%s:127.0.0.1:4200 <user>@<server>\n' "$(tunnel_local_port "$dashboard_url" 5200)" "$(tunnel_local_port "$atom_url" 4200)"
@@ -1866,6 +1980,7 @@ run_install() {
   run_step 'Writing configuration' write_configuration "$home" "$root"
   run_step 'Building Soulstream' build_project "$root"
   run_step 'Initializing schema' setup_schema "$root"
+  run_step 'Importing configuration' import_config "$root" "$atom_root"
   run_step 'Starting services' install_units "$root"
   if [[ "$TAILSCALE" == true ]]; then run_step 'Enabling Tailscale Serve' setup_tailscale_serve; fi
   run_step 'Checking services and workspace' wait_and_create_workspace "$root"

@@ -127,7 +127,7 @@ function buildWorkerSeedOverrides(
   return { overrides, conflictKeys };
 }
 
-async function seedWorkerConfig(
+export async function seedWorkerConfig(
   sql: SqlClient,
   body: Record<string, unknown>,
   nodeId: string,

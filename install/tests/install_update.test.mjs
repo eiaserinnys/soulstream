@@ -266,7 +266,7 @@ test('a failed clone leaves no directory behind', () => withFixture(setup, async
 // checks, the maintenance stop, the state file and on_error are the real functions.
 const FAKE_STEPS = ['install_packages', 'setup_account', 'install_node', 'install_clis', 'setup_secrets', 'setup_database',
   'build_atom', 'init_atom', 'start_atom', 'issue_atom_api_key', 'load_atom_instructions', 'write_configuration',
-  'build_project', 'setup_schema', 'install_units', 'setup_tailscale_serve', 'wait_and_create_workspace', 'refresh_model_presets'];
+  'build_project', 'setup_schema', 'import_config', 'install_units', 'setup_tailscale_serve', 'wait_and_create_workspace', 'refresh_model_presets'];
 const FLOW = `fake_step() { printf '== step\\n%s\\n' "$1" >> "$FAKE_ARGV_LOG"; [[ "$1" != "\${FAIL_STEP:-}" ]]; }
 ${FAKE_STEPS.map((name) => `${name}() { fake_step ${name}; }`).join('\n')}
 parse_args

@@ -287,6 +287,9 @@ test('upgrade preserves the switch and keeps the system token', () => {
     const token = envValue(orch, 'SYSTEM_BEARER_TOKEN');
     assert.match(token, /^[a-f0-9]{64}$/);
     assert.equal(envValue(orch, 'LEGACY_SERVICE_ACCESS'), 'off');
+    // An old installer left no state file: without the key the existing env counts as a legacy install.
+    rmSync(join(options.root, '.soulstream-install-state.json'), { force: true });
+    rmSync(join(options.root, '.local', 'install-state.json'), { force: true });
     writeFileSync(orch, readFileSync(orch, 'utf8').replace(/^LEGACY_SERVICE_ACCESS=.*\n/m, ''));
     renderConfig(options);
     assert.equal(envValue(orch, 'SYSTEM_BEARER_TOKEN'), token);
