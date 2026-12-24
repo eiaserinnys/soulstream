@@ -128,6 +128,25 @@ it("checks and audits create, resume and message with grants and a cross-role ve
   const rows = await db.sql`SELECT * FROM audit_entries WHERE reason='backend_account_use_denied'`;
   expect(rows).toHaveLength(6);
 });
+it("applies profile account permissions to an unbound launch under the existing system owner", async () => {
+  const { sql } = db;
+  await sql`UPDATE users SET is_admin=true WHERE id=${owner}`;
+  await sql`UPDATE role_assignments SET role_id=${secondary} WHERE principal_id=${profile}`;
+
+  const launch = {
+    profileId: "test",
+    callerEmail: null,
+    callerSessionId: null,
+    predecessorSessionId: null,
+    cardId: null,
+  };
+  const permission = await resolveAgentEffectivePermission(sql, "unbound", launch);
+  expect(permission.invokerChain).toEqual([{ sessionId: "unbound", userId: owner }]);
+  expect((await permission.resolveAccountScopes(resolve)).claude).toEqual({ kind: "accounts", accountIds: [] });
+
+  await rule(secondary, null);
+  expect((await permission.resolveAccountScopes(resolve)).claude).toEqual({ kind: "all" });
+});
 it.each(["profile", "parent", "sender"])("intersects the %s with the owner", async (kind) => {
   const { sql } = db;
   if (kind === "profile")

@@ -1,10 +1,9 @@
-import { SessionCommandRouteError } from "../src/session/session_command_router.js";
 import { evaluateFolders } from "../src/board/folder_policy.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { InMemoryNodeRegistry } from "../src/node/registry.js";
 import { ModelPresetAvailabilityError } from "../src/model/model_preset_availability.js";
-import { SessionCommandRouter } from "../src/session/session_command_router.js";
+import { SessionCommandRouteError, SessionCommandRouter } from "../src/session/session_command_router.js";
 import { createRecurringSession } from "../src/session/recurring_session_creation.js";
 import { recurringSessionCreateInput } from "../src/production.js";
 import { RecurringJobService } from "../src/recurring-jobs/service.js";

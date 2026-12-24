@@ -409,6 +409,12 @@ async function createProductionHarness(mode: "on" | "off" = "off") {
   const sql = Object.assign(
     vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
       const query = strings.join(" ");
+      if (query.includes("WITH session_input AS") && typeof values[2] === "string") {
+        // The production schema resolves an unbound launch starter through creation_owner.
+        return [{ profile_id: values[2], principal_id: "00000000-0000-4000-8000-000000000002",
+          owner_id: dashboardAdmin.id, starter_id: dashboardAdmin.id, personal: false }];
+      }
+      if (query.includes("a.principal_kind = 'agent_profile'") && query.includes("r.system_key = 'admin'")) return [{ is_admin: true }];
       if (query.includes("AS people")) return [{ people: 1 }];
       if (query.includes("FROM users") && query.includes("id::text") && values[0] === "") return [];
       if (query.includes("FROM users")) return [dashboardAdmin];

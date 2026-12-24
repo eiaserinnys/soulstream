@@ -92,6 +92,7 @@ function seedCentralProfile(store: CentralProfileStore, overrides: Partial<Agent
 function fixture() {
   const prepare = vi.fn(async ({ body }: { body: Record<string, unknown> }) => ({ payload: body }));
   const createSession = vi.fn((_payload: unknown) => ({ node: { nodeId: "node-remote" } }));
+  const selectLaunchNode = async (request: { profileId?: string }) => ({ node: { nodeId: "node-remote" }, profileId: request.profileId });
   const send = vi.fn(async () => ({ type: "session_created" }));
   const profiles = {
     listAgentProfiles: vi.fn(async () => ({})),
@@ -100,7 +101,7 @@ function fixture() {
   const readSession = vi.fn(async () => ({ folder_id: "caller-folder" }));
   const waitForNode = vi.fn(async (_nodeId: string) => {});
   const options = { cluster: {
-    sessions: { router: { createSession, waitForNode }, bridge: { sendPendingCommand: send }, createSessionLifecycle: { prepare } },
+    sessions: { router: { createSession, selectLaunchNode, waitForNode }, bridge: { sendPendingCommand: send }, createSessionLifecycle: { prepare } },
     nodeAgentProfiles: { provider: profiles, modelPresetProvider: { listForNode: vi.fn(() => undefined) } },
     centralAgentProfiles: central.deps,
     readSession, logger: { warn: vi.fn() },
