@@ -23,6 +23,7 @@ import {
   advanceSessionFeedLastEventId,
   hasFeedSemanticIngressChange,
 } from "./event_feed_semantic_watermark.js";
+import { EventIngressTransientRetryTrace } from "./event_ingress_transient_trace.js";
 import { applySessionStatisticsProjection } from "../usage/session_statistics_projection.js";
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 import {
@@ -141,6 +142,7 @@ type IngressBatchState = {
   readonly results: Array<EventIngressResult | undefined>;
   /** 재시도 중 실패 기록이 있던 사건. 커밋이 성공하면 기록 파일을 지운다. */
   readonly retryingRecords: Set<number>;
+  readonly transientTrace: EventIngressTransientRetryTrace;
 };
 
 type SharedAttempt = { readonly item: PendingIngressEntry } & (
@@ -199,6 +201,7 @@ export class EventIngressRepository {
       streamId: batch.stream_id,
       results,
       retryingRecords: new Set<number>(),
+      transientTrace: new EventIngressTransientRetryTrace(),
     };
     let pending: PendingIngressEntry[] = [];
     for (let index = 0; index < batch.events.length; index += 1) {
@@ -208,6 +211,7 @@ export class EventIngressRepository {
         results[index] = deadLetterResult(envelope, existing);
       } else {
         if (existing) state.retryingRecords.add(index);
+        state.transientTrace.start(index);
         pending.push({ index, envelope, failureCount: 0, transientAttempts: 0 });
       }
     }
@@ -347,9 +351,16 @@ export class EventIngressRepository {
     if (!this.deadLetterStore) throw error;
     await this.retryPolicy.assertDatabaseReachable(sql, error);
     if (classifyEventIngressFailure(error) === "transient") {
-      // Transient failures never advance the poison count; they keep the
-      // envelope in the retry loop on the existing delay stages.
-      return { ...item, transientAttempts: item.transientAttempts + 1 };
+      const transientAttempts = item.transientAttempts + 1;
+      state.transientTrace.record(item.index, {
+        nodeId: state.nodeId,
+        streamId: state.streamId,
+        sessionId: item.envelope.session_id,
+        sourceSeq: item.envelope.source_seq,
+        attempts: transientAttempts,
+        error,
+      }, this.warn);
+      return { ...item, transientAttempts };
     }
     const decision = await this.deadLetterStore.recordFailure({
       nodeId: state.nodeId,

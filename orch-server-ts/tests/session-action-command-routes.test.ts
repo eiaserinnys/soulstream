@@ -1,3 +1,4 @@
+import { SessionCommandRouteError } from "../src/session/session_command_router.js";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -108,6 +109,22 @@ describe("session action command HTTP route harness", () => {
       ],
     ]);
   });
+
+  it.each(["BACKEND_ACCOUNT_USE_DENIED", "WORKER_ACCOUNT_SCOPE_UNSUPPORTED"] as const)(
+    "returns MCP refusal %s without retrying", async code => {
+      const { router, bridge } = createHarnessCore();
+      const message = "Cannot run this session";
+      const attempt = vi.spyOn(router, "routeExistingSessionPendingCommand")
+        .mockRejectedValue(new SessionCommandRouteError({code, message}));
+      const result = await sessionMessageHandlers.send_message_to_session(
+        { sessionMessages: { router, bridge } } as never,
+        { message: "continue", target_session_id: "target" },
+        { principal: "internal", callerSessionId: null, nodeId: "local" } as never,
+      );
+      expect(result).toMatchObject({ isError: true, structuredContent: { code, error: message } });
+      expect(attempt).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("authorizes external MCP messages and admitted external input as their verified owners", async () => {
     const { router, bridge } = createHarnessCore();
@@ -1184,6 +1201,21 @@ describe("pre-claimed intervention delivery", () => {
     expect(repository.markQueued).toHaveBeenCalledWith(deliveryId, token);
     expect(repository.markRunnerHandoff).toHaveBeenCalledWith([deliveryId]);
     await app.close();
+  });
+
+  it("reports a detached account refusal once for the rejected delivery", async () => {
+    const { app, onSessionDeliveryFailed, intervene } = makeApp(async () => {
+      throw new SessionCommandRouteError({code:"BACKEND_ACCOUNT_USE_DENIED", message:"No shared Claude account"});
+    });
+    try {
+      expect((await intervene({ ack_mode:"durable" })).statusCode).toBe(200);
+      await vi.waitFor(() => expect(onSessionDeliveryFailed).toHaveBeenCalledTimes(1));
+      expect(onSessionDeliveryFailed).toHaveBeenCalledWith({
+        agentSessionId:"sess-pre", deliveryId, reason:"RESUME_REJECTED: No shared Claude account",
+      });
+    } finally {
+      await app.close();
+    }
   });
 
   it("answers a durable ack before the node does and reports a later resume rejection", async () => {

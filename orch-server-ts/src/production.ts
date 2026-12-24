@@ -38,7 +38,11 @@ import { createReportTimelineAppender, type AppendReportTimeline } from "./sessi
 import { OwnedAgentService } from "./owned-agents/service.js";
 import type { SessionOwnerResolver } from "./session/session_owner.js";
 import { resolveAgentEffectivePermission } from "./session/agent_effective_permission.js";
-import { knownModelPresets } from "./model/model_catalog_source.js";
+import type { AgentProfileRecord } from "./node/agent_profile_routes.js";
+import { findModelProvider, resolvePresetProvider, type ModelPreset, type ModelCatalogConfig } from "@soulstream/model-catalog";
+import { projectRuntimeExecution } from "./node/agent_profile_execution.js";
+import { requireWorkerScope, type ExecutionAccounts } from "./session/session_command_router.js";
+import { knownModelPresetsAndAliases } from "./model/model_catalog_source.js";
 import { captureSteeringLaunchInvokers, readSteeringDeliveryInvokers, hasSteeringCompletionScope, setSteeringExecutionTurn } from "./session/steering_delivery_invoker.js";
 import { ExternalEventsService, credentialOwner } from "./external_events/service.js";
 import type { McpHostOptions } from "./mcp/types.js";
@@ -405,6 +409,36 @@ const SESSION_DOCUMENT_INDEX_WARMUP_DELAY_MS = 10_000;
 const HANDOVER_BACKGROUND_STOP_WAIT_MS = 5_000;
 function unrestrictedPageGate(): HandoverGate { const gate = new HandoverGate(); gate.open(); return gate; }
 
+export function resolveExecutionBackend(
+  presets: readonly Pick<ModelPreset, "id" | "backend">[],
+  storedPreset: string | null | undefined,
+  profileBackend: string | null | undefined,
+  sessionType: string | null | undefined,
+): string | undefined {
+  if (sessionType === "llm") return "llm";
+  return presets.find(preset => preset.id === storedPreset)?.backend ?? profileBackend ?? undefined;
+}
+
+export function claudeEndpointClassifier(
+  presets: readonly ModelPreset[],
+  catalog: ModelCatalogConfig,
+  profile: Pick<AgentProfileRecord, "defaultPreset" | "env" | "node_bindings"> | null,
+  storedPreset?: string | null,
+  model?: string | null,
+): ExecutionAccounts["customEndpoint"] {
+  const literalModel = model?.trim();
+  return (nodeId, selected) => {
+    const presetId = selected ?? storedPreset ?? (literalModel ? undefined : profile?.defaultPreset);
+    const preset = presets.find(p => p.id === presetId);
+    // A resolved preset replaces the profile environment, even when its own env is absent.
+    if (preset) {
+      return resolvePresetProvider(preset, catalog) === "kimi" || preset.env?.ANTHROPIC_BASE_URL !== undefined;
+    }
+    return (literalModel != null && literalModel !== "" && findModelProvider(catalog, literalModel) === "kimi")
+      || (profile != null && projectRuntimeExecution(profile, nodeId).env?.ANTHROPIC_BASE_URL !== undefined);
+  };
+}
+
 export async function createLiveProductionApplication(
   bootstrapConfig: OrchServerEnvironmentConfig,
   context: {
@@ -704,6 +738,21 @@ export async function createLiveProductionApplication(
       nodeCredentialInit.error,
     ));
   }
+  async function executionAccounts(permission: Awaited<ReturnType<typeof resolveAgentEffectivePermission>>,
+    id: string, storedPreset?: string | null, sessionType?: string | null, model?: string | null) {
+    const profile = permission.agentProfileId ? await providers.agentProfileRoutes.repository.get(permission.agentProfileId) : null;
+    const presets = knownModelPresetsAndAliases(providers.modelCatalog);
+    const backend = resolveExecutionBackend(presets, storedPreset, profile?.backend, sessionType);
+    const accounts: ExecutionAccounts = {
+      scopes: await permission.resolveAccountScopes(backendPermissions),
+      customEndpoint: claudeEndpointClassifier(presets, providers.modelCatalog.snapshot(), profile, storedPreset, model),
+      reportDenied: backendId => providers.authRoutes.audit?.recordRefusal?.({
+        action:"backend.use", channel:"worker", agentSessionId:id, agentProfileId:permission.agentProfileId ?? undefined,
+        invokerChain:permission.invokerChain, itemKind:"backend", itemId:backendId, reason:"backend_account_use_denied",
+      }, permission.ownerEmail ?? undefined),
+    };
+    return {accounts, backend};
+  }
   const runtimeServices = createOrchestratorRuntimeServices({
     config: appConfig,
     registry,
@@ -726,22 +775,24 @@ export async function createLiveProductionApplication(
     findRescuableSessionOwnerNodeId:
       dbCatalogRepository.findRescuableSessionOwnerNodeId,
     agentProfiles: dbCatalogRepository.agentProfileRepository.snapshot,
-    resolveExecutionTier: async (id, launch, deliveryId) => {
+    resolveExecutionTier: async (id, launch, deliveryId, preview) => {
       const sql = await sqlResolver.resolveSql();
-      if (launch?.callerSessionId) {
+      if (!preview && launch?.callerSessionId) {
         await captureSteeringLaunchInvokers(sql as unknown as SqlClient, "session", id, launch.callerSessionId);
       }
       const invokers = deliveryId ? await readSteeringDeliveryInvokers(sql as unknown as SqlClient, id, [deliveryId]) : [];
       const permission = await resolveAgentEffectivePermission(sql, id, launch, invokers);
-      if (!invokers.length) return permission.access.restricted ? "restricted" : "full";
-      const [session] = await sql<{ created_by_user_id: string | null; model_preset: string | null; session_type: string | null }[]>`
-        SELECT created_by_user_id, model_preset, session_type FROM sessions WHERE session_id = ${id}
+      const [session] = launch ? [] : await sql<{ created_by_user_id: string | null; model_preset: string | null; model: string | null; session_type: string | null }[]>`
+        SELECT created_by_user_id, model_preset, model, session_type FROM sessions WHERE session_id = ${id}
       `;
       const steeringNextTurn = permission.access.restricted && invokers.some(invoker => invoker.kind === "session"
         ? invoker.sessionId !== id : invoker.userId !== session?.created_by_user_id);
-      const backend = steeringNextTurn && (session?.session_type === "llm" ? "llm"
-        : knownModelPresets(providers.modelCatalog).find(preset => preset.id === session?.model_preset)?.backend);
-      return { tier: permission.access.restricted ? "restricted" : "full", steeringNextTurn, ...(backend ? { backend } : {}) };
+      const result = await executionAccounts(permission, id, session?.model_preset, session?.session_type, launch?.model ?? session?.model);
+      return {
+        tier: permission.access.restricted ? "restricted" : "full", steeringNextTurn,
+        accounts: result.accounts,
+        backend: result.backend === "llm" && !steeringNextTurn ? undefined : result.backend,
+      };
     },
     reportIsolationRefusal: (id, launch) => providers.authRoutes.audit?.recordRefusal?.({
       action: "session.execution",
@@ -1046,15 +1097,18 @@ export async function createLiveProductionApplication(
     dbCatalogRepository.adminUsersRepository.findUserByEmail, config.mcp_external_ingress_bearer_token);
   const cardExecutionOwnerResolver = new FolderContentSqlResolver(sqlResolver);
   const cardExecutionOwnerRepository = new CardDispatchRepository(() => cardExecutionOwnerResolver.resolveSql());
-  const resolveSessionOwner: SessionOwnerResolver = async (id, deliveryIds) => {
+  async function readSessionPermission(id: string, deliveryIds?: readonly string[]) {
     const sql = await sqlResolver.resolveSql();
     const invokers = deliveryIds?.length ? await readSteeringDeliveryInvokers(sql as unknown as SqlClient, id, deliveryIds) : [];
-    const {ownerEmail, access, agentProfileId, agentOwnerUserId, invokerChain} =
-      await resolveAgentEffectivePermission(sql, id, undefined, invokers);
-    return ownerEmail ? {ownerEmail, access, agentProfileId, agentOwnerUserId, invokerChain,
+    const permission = await resolveAgentEffectivePermission(sql, id, undefined, invokers);
+    const {ownerEmail, access, agentProfileId, agentOwnerUserId, invokerChain} = permission;
+    const owner = ownerEmail ? {ownerEmail, access, agentProfileId, agentOwnerUserId, invokerChain,
       scopedSteering: invokers.length > 0 && access.restricted,
       callerInfo: {source: "agent", email: ownerEmail}} : null;
-  };
+    return {permission, owner};
+  }
+  const resolveSessionOwner: SessionOwnerResolver = async (id, deliveryIds) =>
+    (await readSessionPermission(id, deliveryIds)).owner;
   const adminAccess = createAgentAccessProvider({ provider: providers.adminUsersRoutes.provider,
     auth: { configuredToken: config.auth_bearer_token, environment: config.environment, nodeCredentials: nodeCredentialStore },
     resolveSessionOwner,
@@ -1316,6 +1370,14 @@ export async function createLiveProductionApplication(
     } } : {}),
     ...buildProductionRouteOptions({
       resolveAuditSql: resolveSqlClient,
+      async turnAccounts(id, nodeId, deliveryIds) {
+        const sql = await sqlResolver.resolveSql();
+        const {permission, owner} = await readSessionPermission(id, deliveryIds);
+        const [row] = await sql<{model_preset:string|null;model:string|null;session_type:string|null}[]>`SELECT model_preset,model,session_type FROM sessions WHERE session_id = ${id}`;
+        const {accounts, backend} = await executionAccounts(permission, id, row?.model_preset, row?.session_type, row?.model);
+        requireWorkerScope(accounts, backend, registry.getConnectedNode(nodeId) ?? {nodeId, capabilities:{}});
+        return {owner, scopes: accounts.scopes};
+      },
       config: appConfig,
       runtime: runtimeServices,
       providers,
@@ -2051,6 +2113,7 @@ function warningMessage(message: string, error: unknown): string {
 }
 
 type ProductionRouteOptionDeps = {
+  readonly turnAccounts?: (id:string, nodeId:string, deliveries?:readonly string[]) => Promise<{owner: Awaited<ReturnType<SessionOwnerResolver>>; scopes: ExecutionAccounts["scopes"]}>;
   readonly resolveAuditSql?: () => Promise<SqlClient>;
   readonly config: CreateAppOptions["config"];
   readonly runtime: OrchestratorRuntimeServices;
@@ -2093,6 +2156,7 @@ type ProductionRouteOptionDeps = {
 };
 
 export function buildProductionRouteOptions({
+  turnAccounts,
   resolveAuditSql,
   config,
   runtime,
@@ -2497,10 +2561,12 @@ export function buildProductionRouteOptions({
       async turnAccess(id, nodeId, deliveryIds, completionRevision) {
         const session = await (await persistenceRepositoryProvider()).sessionReads.getSession(id);
         if (!session || (nodeId && session.node_id !== nodeId)) throw new Error("Session unavailable for turn access");
-        const owner = await resolveMcpSessionOwner?.(id, deliveryIds);
+        const turn = await turnAccounts?.(id, nodeId ?? String(session.node_id), deliveryIds);
+        const owner = turn ? turn.owner : await resolveMcpSessionOwner?.(id, deliveryIds);
         const profile = typeof session.agent_id === "string" ? await providers.agentProfileRoutes.repository.get(session.agent_id) : null;
         const isAdmin = owner && (owner.access ? !owner.access.restricted : await adminAccess.isAdminEmail(owner.ownerEmail));
         return {
+          accountScopeByBackend: turn?.scopes,
           nonAdminOwner: !isAdmin,
           ...(owner?.scopedSteering ? { scopedSteering: true } : {}),
           ...(completionRevision !== undefined && resolveAuditSql

@@ -1,3 +1,5 @@
+import { SessionCommandRouteError, sessionCommandRouteErrorResponse } from "../session/session_command_router.js";
+import type { AccountScopes } from "../session/agent_effective_permission.js";
 import { createHash } from "node:crypto";
 
 import { PRIVATE_NO_CACHE, ifNoneMatchHit } from "../http/conditional_cache.js";
@@ -94,7 +96,7 @@ export class AgentProfileVersionConflictError extends Error {
 
 export type AgentProfileRouteOptions = {
   setSteeringTurn?: (request: FastifyRequest, input: { sessionId: string; registrationId: string; turnId: string; deliveryIds: string[] | null }) => Promise<boolean>;
-  turnAccess?: (id: string, nodeId: string | undefined, deliveryIds?: readonly string[], completionRevision?: string) => Promise<{ nonAdminOwner: boolean; profileAllowListed: boolean; scopedSteering?: boolean; scopedCompletion?: boolean; requiredTier?: "restricted"; adminOwnerEmail?: string }>;
+  turnAccess?: (id: string, nodeId: string | undefined, deliveryIds?: readonly string[], completionRevision?: string) => Promise<{ accountScopeByBackend?: AccountScopes; nonAdminOwner: boolean; profileAllowListed: boolean; scopedSteering?: boolean; scopedCompletion?: boolean; requiredTier?: "restricted"; adminOwnerEmail?: string }>;
   readonly repository: AgentProfileRepository;
   readonly resolveActorId?: (request: FastifyRequest) => Promise<string | undefined>;
   readonly bundleRepository: ContextBundleRepository;
@@ -159,9 +161,15 @@ export function registerAgentProfileRoutes(
           (typeof completionRevision !== "string" || !/^(?:[1-9][0-9]*)?$/.test(completionRevision))) {
         return reply.code(400).send({ detail: "Invalid completion revision" });
       }
-      return reply.send(completionRevision === undefined
-        ? await options.turnAccess(session, nodeId, ids)
-        : await options.turnAccess(session, nodeId, ids, completionRevision));
+      try {
+        return reply.send(completionRevision === undefined
+          ? await options.turnAccess(session, nodeId, ids)
+          : await options.turnAccess(session, nodeId, ids, completionRevision));
+      } catch (error) {
+        if (!(error instanceof SessionCommandRouteError)) throw error;
+        const response = sessionCommandRouteErrorResponse(error);
+        return reply.code(response.status).send(response.body);
+      }
     }
     const [profiles, bundlesById] = await Promise.all([
       options.repository.list(),

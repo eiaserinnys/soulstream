@@ -1,3 +1,4 @@
+import { EMPTY_MODEL_CATALOG } from "@soulstream/model-catalog";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -155,6 +156,41 @@ describe("Session command router primitive", () => {
       nodeId: "legacy-node",
       worktree_id: "worktree-1",
     })).toThrowError(/does not support worktree-bound sessions/);
+  });
+
+  it("keeps the alias default preset when selecting again with account scopes", async () => {
+    const { registry } = createRegistry();
+    registry.registerNode({
+      type: "node_register",
+      node_id: "db-node",
+      capabilities: { runner_inventory_v1: true, max_concurrent: 8 },
+      agents: [{ id: "fake-agent", name: "YAML Agent", backend: "codex" }],
+      supported_backends: ["codex"],
+      model_presets: [
+        { id: "db-preset", backend: "codex", available: true },
+        { id: "alias-preset", backend: "codex", available: true },
+      ],
+    });
+    registry.receiveNodeMessage("db-node", { type: "runner_inventory", running_session_ids: [] });
+    const resolveExecutionTier = vi.fn(async () => ({
+      tier: "full" as const,
+      steeringNextTurn: false,
+      backend: "codex",
+      accounts: {
+        scopes: { claude: { kind: "all" }, codex: { kind: "all" }, antigravity: { kind: "all" } } as const,
+        customEndpoint: () => false,
+        reportDenied: vi.fn(),
+      },
+    }));
+    const router = new SessionCommandRouter({
+      registry,
+      agentProfiles: () => [dbProfile],
+      resolveExecutionTier,
+    });
+
+    await expect(router.selectLaunchNode({ profileId: "db-alias" }, "alias-session", {}))
+      .resolves.toMatchObject({ profileId: "fake-agent", modelPresetId: "alias-preset" });
+    expect(resolveExecutionTier).toHaveBeenCalledOnce();
   });
 
   it("uses DB aliases and default presets over the node YAML registration", () => {
@@ -591,5 +627,159 @@ describe("Session command router primitive", () => {
     expect(registry.getConnectedNode("fake-node")).toMatchObject({
       pendingCommandCount: 0,
     });
+  });
+});
+
+it("checks account permission before worker support and sandbox isolation", async () => {
+  const registry = new InMemoryNodeRegistry();
+  registry.registerNode({type:"node_register", node_id:"local", supported_backends:["claude","codex","antigravity"]});
+  const node = registry.getConnectedNode("local")!;
+  const payload = {type:"ensure_session_running", agentSessionId:"test"};
+  const run = (backend:string, scope:import("@soulstream/wire-schema/account-scope").AccountScope, admin=false, custom=false) =>
+    new SessionCommandRouter({registry, resolveExecutionTier:async () => ({
+      backend, tier:admin ? "full" : "restricted", steeringNextTurn:false,
+      accounts:{scopes:{claude:scope,codex:scope,antigravity:scope}, customEndpoint:()=>custom, reportDenied:vi.fn()},
+    })}).prepareExecutionCommand(node,payload);
+  node.capabilities.non_admin_sandbox_v1 = true;
+  const except = {kind:"all_except" as const, deniedAccountIds:["b"]};
+  const list = {kind:"accounts" as const, accountIds:["a"]};
+  for (const scope of [except,list]) {
+    await expect(run("claude",scope)).rejects.toMatchObject({code:"WORKER_ACCOUNT_SCOPE_UNSUPPORTED"});
+  }
+  await expect(run("claude",except,false,true)).resolves.toBeDefined();
+  await expect(run("claude",list,false,true)).rejects.toMatchObject({code:"BACKEND_ACCOUNT_USE_DENIED"});
+  await expect(run("claude",{kind:"all"})).resolves.toBeDefined();
+  for (const backend of ["claude","codex","antigravity"]) {
+    await expect(run(backend,{kind:"all"},true)).resolves.toBeDefined();
+  }
+  node.capabilities.account_scope_v1 = true;
+  for (const backend of ["codex","antigravity"]) {
+    await expect(run(backend,{kind:"accounts",accountIds:["node:other"]})).rejects.toMatchObject({code:"BACKEND_ACCOUNT_USE_DENIED"});
+    await expect(run(backend,{kind:"accounts",accountIds:["node:local"]})).rejects.toMatchObject({
+      code:"SESSION_ISOLATION_UNAVAILABLE",message:expect.stringMatching(/permission.*sandbox/),
+    });
+  }
+});
+
+it.each([
+  ["BACKEND_ACCOUNT_USE_DENIED", 403],
+  ["WORKER_ACCOUNT_SCOPE_UNSUPPORTED", 503],
+  ["NODE_UNAVAILABLE", 200],
+] as const)("handles durable intervention failure %s", async (code, status) => {
+  const { executeInterveneCommand } = await import("../src/session/session_action_command_errors.js");
+  const { SessionCommandRouteError } = await import("../src/session/session_command_router.js");
+  const settle = vi.fn();
+  const error = new SessionCommandRouteError({code, message:"Dispatch failed"});
+  const response = await executeInterveneCommand({
+    router:{routeExistingSessionPendingCommand:async()=>({})} as never,
+    bridge:{sendPendingCommand:async()=>{throw error;}} as never,
+  },{type:"intervene",agentSessionId:"s",user:"sender",text:"hi"},"rejected",settle);
+  if (code === "NODE_UNAVAILABLE") {
+    expect(response).toMatchObject({status:200, body:{outcome:"queued"}});
+    expect(settle).not.toHaveBeenCalled();
+    return;
+  }
+  expect(response).toMatchObject({status,body:{error:{code:error.code}}});
+  expect(settle).toHaveBeenCalledExactlyOnceWith({resumeRejected:error.message});
+});
+
+describe("Claude endpoint environment precedence", () => {
+  const pool = { id: "pool", label: "Pool", backend: "claude" as const, model: "claude-test" };
+  const env = { ANTHROPIC_BASE_URL: "https://example.test" };
+  const presets = [pool, { ...pool, id: "empty", env: {} }, { ...pool, id: "custom", env },
+    { ...pool, id: "kimi", provider: "kimi" as const }];
+
+  it("uses only the resolved preset environment for selected, stored and default presets", async () => {
+    const { claudeEndpointClassifier } = await import("../src/production.js");
+    const profile = { env, defaultPreset: "custom" };
+    const selected = claudeEndpointClassifier(presets, EMPTY_MODEL_CATALOG, profile, "custom");
+    expect(selected("local", "pool")).toBe(false);
+    expect(selected("local", "empty")).toBe(false);
+    expect(claudeEndpointClassifier(presets, EMPTY_MODEL_CATALOG, profile, "pool")("local")).toBe(false);
+    expect(claudeEndpointClassifier(presets, EMPTY_MODEL_CATALOG, { env, defaultPreset: "pool" })("local")).toBe(false);
+  });
+
+  it("uses profile environment without a preset and honors preset endpoints and Kimi", async () => {
+    const { claudeEndpointClassifier } = await import("../src/production.js");
+    const plain = claudeEndpointClassifier(presets, EMPTY_MODEL_CATALOG, { defaultPreset: null });
+    expect(plain("local")).toBe(false);
+    expect(plain("local", "custom")).toBe(true);
+    expect(plain("local", "kimi")).toBe(true);
+    expect(claudeEndpointClassifier(presets, EMPTY_MODEL_CATALOG, { env, defaultPreset: null })("local")).toBe(true);
+  });
+
+  it("uses a literal model ahead of the default, while keeping explicit and stored presets", async () => {
+    const { claudeEndpointClassifier } = await import("../src/production.js");
+    const catalog = { ...EMPTY_MODEL_CATALOG, presets: [{ ...presets[3]!, model: "kimi-literal" }] };
+    const profile = { defaultPreset: "custom" };
+    const literal = claudeEndpointClassifier(presets, catalog, profile, null, "claude-test");
+    expect(literal("local")).toBe(false);
+    expect(literal("local", "custom")).toBe(true);
+    expect(claudeEndpointClassifier(presets, catalog, profile, "custom", "claude-test")("local")).toBe(true);
+    expect(claudeEndpointClassifier(presets, catalog, profile, null, "kimi-literal")("local")).toBe(true);
+  });
+
+  it("checks literal models on create, existing dispatch and turn access", async () => {
+    const { claudeEndpointClassifier } = await import("../src/production.js");
+    const { requireWorkerScope } = await import("../src/session/session_command_router.js");
+    const registry = new InMemoryNodeRegistry();
+    registry.registerNode({
+      type: "node_register", node_id: "local", supported_backends: ["claude"],
+      agents: [{ id: "profile", name: "Profile", backend: "claude" }],
+    });
+    const node = registry.getConnectedNode("local")!;
+    node.capabilities.non_admin_sandbox_v1 = true;
+    const model = "claude-test";
+    const makeAccounts = (literalModel?: string) => ({
+      scopes,
+      customEndpoint: claudeEndpointClassifier(presets, EMPTY_MODEL_CATALOG, profile, null, literalModel),
+      reportDenied: vi.fn(),
+    });
+    let profile: { defaultPreset: string; env?: Record<string, string> } = { defaultPreset: "custom" };
+    const scopes: import("../src/session/session_command_router.js").ExecutionAccounts["scopes"] = {
+      claude: { kind: "all_except", deniedAccountIds: ["b"] },
+      codex: { kind: "all" },
+      antigravity: { kind: "all" },
+    };
+    const router = new SessionCommandRouter({ registry, resolveExecutionTier: async (_id, launch) => ({
+      tier: "restricted", backend: "claude", steeringNextTurn: false,
+      accounts: makeAccounts(launch ? launch.model : model),
+    }) });
+    const create = () => router.prepareExecutionCommand(node, { type: "create_session", agentSessionId: "s", profile: "profile", model });
+    const unsupported = { code: "WORKER_ACCOUNT_SCOPE_UNSUPPORTED" };
+    await expect(create()).rejects.toMatchObject(unsupported);
+    await expect(router.prepareExecutionCommand(node, { type: "intervene", agentSessionId: "s" }))
+      .rejects.toMatchObject(unsupported);
+    expect(() => requireWorkerScope(makeAccounts(model), "claude", node)).toThrow(expect.objectContaining(unsupported));
+
+    node.capabilities.account_scope_v1 = true;
+    profile = { defaultPreset: "pool", env };
+    scopes.claude = { kind: "accounts", accountIds: ["a"] };
+    await expect(create()).rejects.toMatchObject({ code: "BACKEND_ACCOUNT_USE_DENIED" });
+  });
+
+  it("enforces pool limits at dispatch and turn access despite a profile endpoint", async () => {
+    const { claudeEndpointClassifier } = await import("../src/production.js");
+    const { requireWorkerScope, sessionCommandRouteErrorResponse } = await import("../src/session/session_command_router.js");
+    const registry = new InMemoryNodeRegistry();
+    registry.registerNode({ type: "node_register", node_id: "local", supported_backends: ["claude"] });
+    const node = registry.getConnectedNode("local")!;
+    node.capabilities.non_admin_sandbox_v1 = true;
+    const accounts: import("../src/session/session_command_router.js").ExecutionAccounts = {
+      scopes: { claude: { kind: "all_except", deniedAccountIds: ["b"] }, codex: { kind: "all" }, antigravity: { kind: "all" } },
+      customEndpoint: claudeEndpointClassifier(presets, EMPTY_MODEL_CATALOG, { env, defaultPreset: null }, "pool"),
+      reportDenied: vi.fn(),
+    };
+    const router = new SessionCommandRouter({ registry, resolveExecutionTier: async () => ({
+      tier: "restricted", backend: "claude", steeringNextTurn: false, accounts,
+    }) });
+    const dispatch = () => router.prepareExecutionCommand(node, { type: "intervene", agentSessionId: "s" });
+    const refusal = { status: 503, body: { error: { code: "WORKER_ACCOUNT_SCOPE_UNSUPPORTED" } } };
+    expect(await dispatch().catch(sessionCommandRouteErrorResponse)).toMatchObject(refusal);
+    expect(await Promise.resolve().then(() => requireWorkerScope(accounts, "claude", node))
+      .catch(sessionCommandRouteErrorResponse)).toMatchObject(refusal);
+    node.capabilities.account_scope_v1 = true;
+    accounts.scopes.claude = { kind: "accounts", accountIds: ["a"] };
+    await expect(dispatch()).resolves.toMatchObject({ required_execution_tier: "restricted" });
   });
 });

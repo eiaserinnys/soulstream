@@ -17,6 +17,10 @@ import {
   type EventIngressEnvelope,
   type EventSessionEffectResult,
 } from "./event_ingress_types.js";
+import {
+  EventIngressFrameWatchdog,
+  type EventIngressFrameTimeout,
+} from "./event_ingress_watchdog.js";
 
 const TRANSIENT_FAILURE_REJECTION_CODE: EventIngressRejectionCode =
   "EVENT_INGRESS_TRANSIENT_FAILURE";
@@ -37,6 +41,7 @@ export type NodeEventIngressControllerOptions = {
   close(code: number, reason: string): void;
   logError(error: unknown, message: string): void;
   logWarn(context: Record<string, unknown>, message: string): void;
+  logFrameTimeout?(context: EventIngressFrameTimeout, message: string): void;
   /**
    * 정보 등급 로그. 조립 지점(ws_route)만 연결하면 되도록 두고, 연결이 빠진
    * 생성자는 경고로 남겨 줄이 사라지지 않게 한다.
@@ -53,8 +58,13 @@ export type NodeEventIngressControllerOptions = {
 export class NodeEventIngressController {
   private tail: Promise<void> = Promise.resolve();
   private accepting = true;
+  private readonly watchdog: EventIngressFrameWatchdog;
 
-  constructor(private readonly options: NodeEventIngressControllerOptions) {}
+  constructor(private readonly options: NodeEventIngressControllerOptions) {
+    this.watchdog = new EventIngressFrameWatchdog({
+      onTimeout: (timeout) => this.handleFrameTimeout(timeout),
+    });
+  }
 
   /**
    * A received frame is processed exactly once.
@@ -86,6 +96,7 @@ export class NodeEventIngressController {
 
   stop(): void {
     this.accepting = false;
+    this.watchdog.end();
   }
 
   async drain(): Promise<void> {
@@ -94,6 +105,26 @@ export class NodeEventIngressController {
 
   private async process(frame: Record<string, unknown>): Promise<void> {
     if (!this.accepting || !this.options.isCurrentConnection()) return;
+    this.watchdog.begin(this.options.nodeId, this.options.connectionId, frame);
+    try {
+      await this.processFrame(frame);
+    } finally {
+      this.watchdog.end();
+    }
+  }
+
+  private handleFrameTimeout(timeout: EventIngressFrameTimeout): void {
+    const message = "Event ingress frame processing timed out";
+    if (this.options.logFrameTimeout) {
+      this.options.logFrameTimeout(timeout, message);
+    } else {
+      this.options.logError(Object.assign(new Error(message), timeout), message);
+    }
+    this.stop();
+    this.options.close(1011, "event_ingress:FRAME_TIMEOUT");
+  }
+
+  private async processFrame(frame: Record<string, unknown>): Promise<void> {
     let batch;
     try {
       batch = parseEventAppendBatch(frame);

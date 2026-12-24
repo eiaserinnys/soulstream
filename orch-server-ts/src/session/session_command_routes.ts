@@ -262,23 +262,24 @@ export async function executeCreateSessionRoute(
     try {
       await options.router.waitForNode(firstNonEmptyString(body.node_id, body.nodeId));
       const prepared = await prepareCreateSession(options.createSessionLifecycle, request, body, verifiedProfileActor);
-      if (prepared.requireProfileUse) {
-        const selection = options.router.selectNodeForCreate({
+      const command = createSessionPayload(prepared.payload, prompt, reservedSessionId);
+      {
+        const selection = await options.router.selectLaunchNode({
           nodeId: firstNonEmptyString(prepared.payload.nodeId),
           profileId: firstNonEmptyString(prepared.payload.profile, prepared.payload.agentId),
           modelPresetId: firstNonEmptyString(prepared.payload.model_preset),
           legacyModelSpecified: firstNonEmptyString(prepared.payload.model) !== undefined,
           worktreeRequired: firstNonEmptyString(prepared.payload.worktree_id) !== undefined,
-        });
-        await prepared.requireProfileUse(selection.profileId);
-        prepared.payload.nodeId = selection.node.nodeId;
-        prepared.payload.profile = selection.profileId;
-        if (selection.modelPresetId) prepared.payload.model_preset = selection.modelPresetId;
+        }, command.agentSessionId, command);
+        await prepared.requireProfileUse?.(selection.profileId);
+        command.nodeId = selection.node.nodeId;
+        command.profile = selection.profileId;
+        if (selection.modelPresetId) command.model_preset = selection.modelPresetId;
       }
       const admission = await admitCreateAttachments(
         options,
         request,
-        createSessionPayload(prepared.payload, prompt, reservedSessionId),
+        command,
         attachmentIds.value,
       );
       if ("response" in admission) return admission.response;
