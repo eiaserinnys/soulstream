@@ -2118,6 +2118,7 @@ export class TaskExecutor {
     const stoppedInGenerationWindow = (): boolean =>
       (activeOnEntry || task.activeGenerationRollover !== undefined)
       && !isActiveTaskStatus(task.status);
+    let preview: { ids: string[]; decision: HostDecision } | undefined;
     const queued = task.interventionQueue.length > 0;
     // Preserve the initial builder's queue ownership and the Stop check after
     // preparation. Preview the batch without removing allowed messages.
@@ -2127,7 +2128,10 @@ export class TaskExecutor {
       if (ids.length) {
         const decision = await this.options.turnAccess(task.agentSessionId, ids);
         const kept = await this.filterDeniedDeliveries(task, batch, decision);
-        task.interventionQueue = task.interventionQueue.filter(message => !batch.includes(message) || kept.includes(message));
+        preview = { ids: kept.flatMap(message => message.deliveryId ? [message.deliveryId] : []), decision };
+        if (kept.length !== batch.length) {
+          task.interventionQueue = task.interventionQueue.filter(message => !batch.includes(message) || kept.includes(message));
+        }
       }
     }
     const empty = queued && task.interventionQueue.length === 0;
@@ -2155,6 +2159,7 @@ export class TaskExecutor {
           initialTurnInput,
           endedTurnReceipts,
           true,
+          preview,
         );
       } else {
         const unstarted = initialTurnInput?.interventions;
@@ -2200,6 +2205,7 @@ export class TaskExecutor {
     initialTurnInput: TaskTurnInput | InterventionMessage[],
     endedTurnReceipts: TaskDeliveryTurnReceipt[],
     checkedAtLaunch = false,
+    preview?: { ids: string[]; decision: HostDecision },
   ): Promise<void> {
     let pending = initialTurnInput;
     let firstTurn = checkedAtLaunch;
@@ -2213,7 +2219,13 @@ export class TaskExecutor {
       const deliveries = currentTurnInterventions.flatMap(message => message.deliveryId ? [message.deliveryId] : []);
       let scopedSteering = false;
       if ((!firstTurn || deliveries.length > 0) && this.options.turnAccess) {
-        const decision = await this.options.turnAccess(task.agentSessionId, deliveries);
+        // A delivery may have arrived while preparing input. Only reuse the
+        // preflight for the exact ordered batch, and only on the first attempt.
+        const decision = preview && preview.ids.length === deliveries.length &&
+          preview.ids.every((id, index) => id === deliveries[index])
+          ? preview.decision
+          : await this.options.turnAccess(task.agentSessionId, deliveries);
+        preview = undefined;
         const kept = await this.filterDeniedDeliveries(task, currentTurnInterventions, decision);
         if (kept.length !== currentTurnInterventions.length) {
           if (!kept.length) {
