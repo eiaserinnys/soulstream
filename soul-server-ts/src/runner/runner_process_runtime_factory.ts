@@ -455,12 +455,11 @@ export async function selectTaskAccount(
   turnAccess: RunnerProcessRuntimeFactoryOptions["turnAccess"],
   restricted: boolean,
 ): Promise<ClaudeAccountTurnResponse> {
-  if (!task.accountScopeByBackend) {
-    if (!turnAccess) throw new Error(hostMessages(task.replyLanguage).hostUnavailable);
-    const decision = await turnAccess(task.agentSessionId);
-    task.accountScopeByBackend = readAccountScopes(decision.accountScopeByBackend);
-  }
-  const scope = task.accountScopeByBackend.claude;
+  if (!turnAccess) throw new Error(hostMessages(task.replyLanguage).hostUnavailable);
+  const decision = await turnAccess(task.agentSessionId);
+  const scopes = readAccountScopes(decision.accountScopeByBackend);
+  task.accountScopeByBackend = scopes;
+  const scope = scopes.claude;
   const selection = scope.kind === "all" && !restricted
     ? await service.select(input)
     : await service.select(input, {
