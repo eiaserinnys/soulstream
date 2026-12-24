@@ -59,6 +59,14 @@ import { buildMcpServerOptions } from "./mcp_server_options.js";
 import { composeWorktreeService, composeWorktreeSweeper, resolveWorktreeWorkspace } from "./worktree_runtime_composition.js";
 import { listActiveTaskWorkspaceDirs } from "./task_active_workspace_dirs.js";
 export type { WorkerComposition, WorkerCompositionParams } from "./worker_composition_types.js";
+
+function workerProcessEnv(env: WorkerCompositionParams["env"]): NodeJS.ProcessEnv {
+  const base = withoutHanielEnvironment(process.env);
+  return !base.AGENT_COMMON_FILES_DIR && env.agentCommonFilesDir
+    ? { ...base, AGENT_COMMON_FILES_DIR: env.agentCommonFilesDir }
+    : base;
+}
+
 export async function composeWorkerRuntime(params: WorkerCompositionParams): Promise<WorkerComposition> {
   const { env, logger, agentRegistry, mcpConfigService, codexCliPath, antigravityCliPath, agentProfileSource } = params;
   const modelCatalog = params.modelCatalog;
@@ -72,7 +80,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const claudeLoginService = claudeAccounts ? composeClaudeLoginService({ accounts: claudeAccounts, claudeAuth, logger }) : undefined;
   const agentLoginService = composeAgentLoginService({ logger, codexCliPath: env.CODEX_CLI_PATH, fetchUsage: (provider) => providerUsage.fetchProvider(provider) });
   const providerUsage = new ProviderUsageService({
-    claudeAuth, claudeAccounts, modelCatalog, logger, enabledBackends: env.SOULSTREAM_BACKENDS, codexHome: codexHomeDir(process.env), opencodeGo: { apiKey: process.env.OPENCODE_GO_API_KEY },
+    claudeAuth, claudeAccounts, modelCatalog, logger, enabledBackends: env.SOULSTREAM_BACKENDS, codexHome: codexHomeDir(process.env), opencodeGo: { apiKey: env.opencodeGoApiKey ?? process.env.OPENCODE_GO_API_KEY },
     antigravity: {
       cliPath: antigravityCliPath?.path,
       environment: antigravityEnvironment(process.env),
@@ -109,7 +117,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     persistence,
     broadcaster,
     logger,
-    processEnv: withoutHanielEnvironment(process.env),
+    processEnv: workerProcessEnv(env),
     modelCatalog,
   });
   const orchProxyConfig = buildOrchProxyConfig(env), attachmentRuntime = createWorkerAttachmentRuntime(env, orchProxyConfig, persistence);
@@ -152,10 +160,16 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   );
   const nodeContextConfig = { baseUrl: orchProxyConfig.baseUrl, headers: orchProxyConfig.headers, ...DEFAULT_COGITO_CONTEXT_LIMITS };
   const atom = {
-    enabled: Boolean(env.ATOM_ENABLED),
-    serverUrl: env.ATOM_SERVER_URL ?? "",
+    get enabled() {
+      return params.workerRuntimeConfigSource?.get()?.atom.enabled ?? Boolean(env.ATOM_ENABLED);
+    },
+    get serverUrl() {
+      return params.workerRuntimeConfigSource?.get()?.atom.serverUrl ?? env.ATOM_SERVER_URL ?? "";
+    },
     resolveApiKey: () => params.mcpConfigService.resolveAtomInstructionKey(),
-    ruleRootIds: env.ATOM_RULE_ROOT_IDS,
+    get ruleRootIds() {
+      return params.workerRuntimeConfigSource?.get()?.atom.ruleRootIds ?? env.ATOM_RULE_ROOT_IDS;
+    },
   };
   const contextBuilder = new ExecutionContextBuilder(
     db,
@@ -247,9 +261,9 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     logger,
     codexCliPath,
     antigravityCliPath,
-    antigravityProcessEnv: withoutHanielEnvironment(process.env),
-    codexProcessEnv: withoutHanielEnvironment(process.env),
-    buildClaudeProcessEnv: () => claudeAuth.buildProcessEnv(withoutHanielEnvironment(process.env)), hostAuthBearerToken: process.env.AUTH_BEARER_TOKEN,
+    antigravityProcessEnv: workerProcessEnv(env),
+    codexProcessEnv: workerProcessEnv(env),
+    buildClaudeProcessEnv: () => claudeAuth.buildProcessEnv(workerProcessEnv(env)), hostAuthBearerToken: env.AUTH_BEARER_TOKEN,
     ...(claudeAccounts ? { claudeAccountTurnPort: claudeAccounts } : {}),
     mcpConfigService,
     getModelCatalog: () => modelCatalog.snapshot(),
@@ -261,7 +275,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     pumpMux: eventOutboxPumpMux,
     claudeAccounts,
     producedAttachments: attachmentRuntime.mcpRuntime.producedAttachments,
-    buildChildProcessEnv: () => claudeAuth.buildProcessEnv(withoutHanielEnvironment(process.env)), publishDetachedClaudeEvent,
+    buildChildProcessEnv: () => claudeAuth.buildProcessEnv(workerProcessEnv(env)), publishDetachedClaudeEvent,
     observeClaudeRuntime: backgroundLifecycleObserver(claudeRuntime.backgroundLifecycle),
     releaseManifest: params.releaseActivationState.manifest,
     modelCatalogPath: params.modelCatalogPath,

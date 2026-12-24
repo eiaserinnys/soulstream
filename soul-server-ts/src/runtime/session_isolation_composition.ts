@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
 import type { AgentRegistry } from "../agent_registry.js";
-import type { Env } from "../config.js";
+import type { EffectiveWorkerEnv } from "./worker_runtime_config_merge.js";
 import type { CodexCliPathResolution } from "@soulstream/executable-path";
 import { createLogger } from "../logger.js";
 import { localInternalMcpUrl } from "../mcp/endpoint_paths.js";
@@ -35,7 +35,7 @@ import type { SessionIsolationCentralDocument } from "../security/session_isolat
 import type { WorktreeService } from "../worktree/worktree_service.js";
 
 export interface SessionIsolationCompositionDeps {
-  env: Env;
+  env: EffectiveWorkerEnv;
   worktreeService?: Pick<
     WorktreeService,
     "listSessionAttachments" | "listRepositoryIds"
@@ -144,7 +144,7 @@ async function prepareRunnerIsolation(
     actualInternalMcpUrl,
     homeDirectory,
     uid,
-    agentCommonFilesDirectory: process.env.AGENT_COMMON_FILES_DIR ?? null,
+    agentCommonFilesDirectory: env.agentCommonFilesDir ?? process.env.AGENT_COMMON_FILES_DIR ?? null,
     // dotenv가 읽는 디렉터리는 프로세스 cwd다(main.ts의 상대 경로 계약).
     serviceEnvironmentDirectory: process.cwd(),
     codexExecutable,
