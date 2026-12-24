@@ -1034,3 +1034,133 @@ describe("buildPersistentDecisionInput", () => {
     );
   });
 });
+
+it("recovers tried models after restart, clears at turn end and ignores unscoped usage", async () => {
+  const task = makeTask();
+  const event = persistedEvent(task, 490, "debug", {
+    kind: "persistent_decision", trigger: "limit_hit",
+    inputs_snapshot: { current_preset: "claude-tango", tried_presets: ["kimi-victor"], limit_reset_at: "2026-10-06T01:00:00Z" },
+  }, now);
+  const fetchUsage = vi.fn().mockResolvedValue(makeUsage(0, 0));
+  const deps = { ...decisionDependencies(vi.fn().mockResolvedValue([event]), fetchUsage),
+    lookup: { nodeId: "local", orch: { baseUrl: "http://orch", headers: {} } } };
+  const request = vi.fn().mockResolvedValue(Response.json({ model_presets: [
+    { id: "claude-sigma", available: false, reason: "quota_exhausted" },
+  ] }));
+  vi.stubGlobal("fetch", request);
+  try {
+    const input = await buildPersistentDecisionInput({ task: makeTask(), trigger: "limit_hit", now, limitResetAt: "2026-10-06T02:00:00Z" }, deps);
+    expect(input.limit_reset_at).toBe("2026-10-06T01:00:00Z");
+    expect(request.mock.calls[0]?.[0]).toContain("refresh=1&session_id=session-1");
+    expect(input.tried_presets).toEqual(["kimi-victor", "claude-tango"]);
+    expect(input.accounts.claude?.short_remaining_percent).toBe(0);
+    expect(input.available_presets).toEqual([]);
+    request.mockRejectedValue(new Error("offline"));
+    const cleared = await buildPersistentDecisionInput({ task, trigger: "turn_end", now }, deps);
+    expect(cleared.tried_presets).toEqual([]);
+    expect(cleared.available_presets).toEqual([]);
+    expect(fetchUsage).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it.each([
+  ["not_authenticated", false],
+  ["env_unresolved", false],
+  ["no_account_permission", false],
+  ["quota_exhausted", true],
+  ["limit_rejected", true],
+] as const)("classifies %s on arrival without offering the unavailable model", async (reason, limited) => {
+  const task = makeTask();
+  const deps = {
+    ...decisionDependencies(vi.fn().mockResolvedValue([])),
+    lookup: { nodeId: "local", orch: { baseUrl: "http://orch", headers: {} } },
+  };
+  const target = "codex-6.1-quebec";
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ model_presets: [
+    { id: task.modelPreset, available: false, reason },
+    { id: target, available: true, weekly_headroom: {
+      remaining_percent: 80, headroom: 40, observed_at: now.toISOString(),
+    } },
+  ] })));
+  try {
+    const input = await buildPersistentDecisionInput({ task, trigger: "arrival", now }, deps);
+    expect(input.available_presets).toEqual([target]);
+    const decision = decidePersistentGeneration(input);
+    if (limited) {
+      expect(decision).toMatchObject({ rule: "arrival.current_exhausted", target_preset: target });
+    } else {
+      expect(decision.action).toBe("continue");
+    }
+    for (const [rule, idleHours] of [
+      ["arrival.warm.over_budget", 0],
+      ["arrival.cold.over_ratio", 48],
+    ] as const) {
+      const rollover = decidePersistentGeneration({
+        ...input,
+        context_tokens: 150_000,
+        checkpoint_tokens_by_preset: {},
+        last_call_ended_at: new Date(now.getTime() - idleHours * 3_600_000).toISOString(),
+      });
+      expect(rollover).toMatchObject({
+        action: "new_generation",
+        rule: limited ? "arrival.current_exhausted" : rule,
+        target_preset: limited ? target : task.modelPreset,
+      });
+    }
+    expect(decidePersistentGeneration({ ...input, trigger: "limit_hit", current_preset: target }).action)
+      .toBe("wait_until");
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("returns to a previously tried model after its own reset without a successful turn", async () => {
+  const a = "claude-sigma";
+  const b = "codex-6.1-quebec";
+  const aReset = "2026-10-06T01:00:00.000Z";
+  const bReset = "2026-10-06T02:00:00.000Z";
+  const events: ReturnType<typeof persistedEvent>[] = [];
+  const deps = {
+    ...decisionDependencies(vi.fn().mockImplementation(async () => events)),
+    lookup: { nodeId: "local", orch: { baseUrl: "http://orch", headers: {} } },
+  };
+  const available = (id: string, at: Date) => ({
+    id, available: true,
+    weekly_headroom: { remaining_percent: 80, headroom: 40, observed_at: at.toISOString() },
+  });
+  const limited = (id: string, resets_at: string) => ({
+    id, available: false, reason: "quota_exhausted", resets_at,
+  });
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  try {
+    const first = makeTask();
+    request.mockImplementation(async () => Response.json({ model_presets: [limited(a, aReset), available(b, now)] }));
+    const firstDecision = decidePersistentGeneration(await buildPersistentDecisionInput({
+      task: first, trigger: "limit_hit", now,
+    }, deps));
+    expect(firstDecision).toMatchObject({ action: "new_generation", target_preset: b });
+    events.push(persistedEvent(first, 490, "debug", {
+      kind: "persistent_decision", trigger: "limit_hit", ...firstDecision,
+    }, now));
+
+    const second = { ...makeTask(), modelPreset: b };
+    const beforeReset = new Date("2026-10-06T00:30:00.000Z");
+    request.mockImplementation(async () => Response.json({ model_presets: [limited(a, aReset), limited(b, bReset)] }));
+    const secondDecision = decidePersistentGeneration(await buildPersistentDecisionInput({
+      task: second, trigger: "limit_hit", now: beforeReset, limitResetAt: bReset,
+    }, deps));
+    expect(secondDecision).toMatchObject({ action: "wait_until", wake_at: aReset });
+    events.push(persistedEvent(second, 491, "debug", {
+      kind: "persistent_decision", trigger: "limit_hit", ...secondDecision,
+    }, beforeReset));
+
+    const afterReset = new Date(aReset);
+    request.mockImplementation(async () => Response.json({ model_presets: [available(a, afterReset), limited(b, bReset)] }));
+    const input = await buildPersistentDecisionInput({ task: second, trigger: "arrival", now: afterReset }, deps);
+    expect(input.tried_presets).toEqual([b]);
+    expect(decidePersistentGeneration(input)).toMatchObject({
+      action: "new_generation", rule: "arrival.current_exhausted", target_preset: a,
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

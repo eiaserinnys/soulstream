@@ -343,6 +343,7 @@ export interface SessionModelFallbackRuntime {
 }
 
 interface PersistentDecisionRuntime {
+  lookup?: import("../mcp/tools/model_preset_preflight.js").ModelPresetLookup;
   persistentSessions: Pick<PersistentSessionControl, "requestGenerationRollover">;
   providerUsage: ProviderUsageCommandHandler;
   scheduleService: Pick<
@@ -846,6 +847,7 @@ export class TaskExecutor {
       const input = await buildPersistentDecisionInput(request, {
         db: this.options.db,
         modelCatalog: this.options.modelCatalog!,
+        ...(runtime.lookup ? { lookup: runtime.lookup } : {}),
         providerUsage: runtime.providerUsage,
         logger: this.options.logger,
       });
@@ -2448,7 +2450,7 @@ export class TaskExecutor {
       if (turnInput.generationRollover) {
         await completeGenerationRollover(task, this.options.persistence);
       }
-      if (turnCompletedEvent) {
+      if (turnCompletedEvent && task.pendingTerminationHint !== "limit_hit" && task.terminationReason !== "limit_hit") {
         await this.decidePersistentTurnEnd(task, turnCompletedEvent, currentTurnInterventions);
       }
       if (

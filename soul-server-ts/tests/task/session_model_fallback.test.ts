@@ -73,6 +73,7 @@ describe("chooseSessionModelFallbackTarget", () => {
       orch,
       modelCatalog: makeCatalog(),
     })).resolves.toEqual({ modelPreset: "claude-sigma" });
+    expect(vi.mocked(fetch).mock.calls[0]?.[0]).toContain("session_id=session-1");
   });
 
   it("skips an exhausted Codex preset advertised as available and picks the next fallback", async () => {

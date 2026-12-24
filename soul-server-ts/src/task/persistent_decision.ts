@@ -21,6 +21,11 @@ export interface AccountObservation {
 }
 
 export interface DecisionInput {
+  tried_presets?: string[];
+  tried_preset_resets?: Record<string, string>;
+  available_presets?: string[];
+  unavailable_non_limit_presets?: string[];
+  preset_accounts?: Record<string, AccountObservation>;
   trigger: DecisionTrigger;
   now: string;
   context_tokens: number;
@@ -358,7 +363,10 @@ function newGenerationResult(
   config: PersistentDecisionConfig,
   snapshotExtras: Record<string, unknown> = {},
 ): DecisionResult {
-  const selection = selectPreset(context.input, config);
+  const { input } = context;
+  const selection = input.unavailable_non_limit_presets?.includes(input.current_preset)
+    ? { targetPreset: input.current_preset, rule: "preset.keep_current" }
+    : selectPreset(input, config);
   return createResult(
     context,
     "new_generation",
@@ -507,11 +515,13 @@ function accountForPreset(
   preset: string,
 ): AccountObservation | undefined {
   if (input.non_pool_claude_presets?.includes(preset)) return undefined;
+  if (input.preset_accounts) return input.preset_accounts[preset];
   return input.accounts[input.preset_providers[preset]!];
 }
 
 function rankedCandidates(input: DecisionInput): string[] {
-  return [...new Set([input.default_model, ...input.fallback_models])];
+  return [...new Set([input.default_model, ...input.fallback_models])]
+    .filter(id => !input.tried_presets?.includes(id) && (input.available_presets?.includes(id) ?? true));
 }
 
 function copyInput(input: DecisionInput): DecisionInput {

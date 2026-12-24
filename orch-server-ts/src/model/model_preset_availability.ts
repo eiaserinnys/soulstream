@@ -153,13 +153,23 @@ export class ModelPresetAvailabilityService {
           : custom ? scope.kind !== "accounts"
           : claude?.mode === "pool" ? Boolean(claude.accounts?.length)
           : scope.kind === "all";
-        if (!allowed) return {
+        const sandboxDenied = viewer.restricted && (backend !== "claude" || node.capabilities.non_admin_sandbox_v1 !== true);
+        if (!allowed || sandboxDenied) return {
           ...publicPreset(preset), available: false, reason: "no_account_permission" as const,
           reason_label: "계정 사용 권한 없음", weekly_headroom: null, resets_at: null, usage_warning: false,
         };
         if (custom) return resolvePresetAvailability(nodeId, { ...preset, usage_provider: null }, summary, this.now());
       }
-      return this.resolveAvailability(nodeId, preset, summary);
+      const result = this.resolveAvailability(nodeId, preset, summary);
+      if (viewer === "admin" || viewer.restricted === undefined || !preset.usage_provider) return result;
+      const usage = summary.nodes.find(row => row.nodeId === nodeId)?.providers[preset.usage_provider];
+      const short = usage?.quotas.find(q => quotaWindow(q.window) === "five_hour" && isQuotaApplicable(preset, q));
+      const reset = short?.resetAt ?? usage?.shortResetAt;
+      return {
+        ...result,
+        short_remaining_percent: short?.remainingPercent ?? usage?.shortRemainingPercent ?? null,
+        short_reset_at: reset ? new Date(reset * 1000).toISOString() : null,
+      };
     });
   }
 

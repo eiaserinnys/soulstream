@@ -68,6 +68,11 @@ export type NodeAgentProfileRouteOptions = {
   resolveProfileUse?: (request: FastifyRequest) => Promise<((id: string) => boolean) | undefined>;
   /** 에이전트 목록의 portraitUrl을 중앙 초상 저장소의 버전 주소로 만든다. */
   portraits?: Pick<AgentPortraitRepository, "ready" | "summary">;
+  sessionAccess?: {
+    worker: (request: FastifyRequest) => string | undefined;
+    node: (id: string) => Promise<unknown>;
+    viewer: (id: string, nodeId: string) => Promise<Viewer>;
+  };
   modelPresetProvider?: Pick<ModelPresetAvailabilityService, "listForNode">;
   /** 한도 표시가 남은 노드의 사용량 표본을 refresh=1 질의에서 다시 읽는다. */
   usageSample?: Pick<UsageSummaryService, "getSummary"> &
@@ -123,10 +128,20 @@ export function registerNodeAgentProfileRoutes(
       "/api/nodes/:node_id/model-presets",
       async (request, reply) => {
       const { node_id: nodeId } = nodeParams(request);
+      const { session_id } = request.query as { session_id?: unknown };
+      let scoped: Viewer | undefined;
+      if (session_id !== undefined) {
+        const access = options.sessionAccess;
+        if (!access || access.worker(request) !== nodeId || typeof session_id !== "string") return reply.code(403).send();
+        const host = await access.node(session_id);
+        if (host == null) return reply.code(404).send();
+        if (host !== nodeId) return reply.code(403).send();
+        scoped = await access.viewer(session_id, nodeId);
+      }
       if ((request.query as { refresh?: unknown }).refresh === "1") {
         await refreshLimitedUsageSample(options, nodeId, request.log);
       }
-      const viewer = options.viewer ? await options.viewer(request) : "admin";
+      const viewer = scoped ?? (options.viewer ? await options.viewer(request) : "admin");
       if (!viewer) return reply.code(401).send();
       const result = await executeNodeAgentProfileRoute(options, "model-presets", nodeId, undefined, viewer);
       return reply.code(result.status).send(result.body);
