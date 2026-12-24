@@ -4,7 +4,7 @@ Soulstream equips running agent sessions with structured profiles, on-demand ski
 
 ## Agent profiles and model presets
 
-Each worker loads bound agent profiles and model presets from central settings, cached in the node data directory. Presets in the `china` group are advertised only on nodes that set `MODEL_CATALOG_GROUPS=china`.
+Each worker loads bound agent profiles and model presets from central settings, cached in the node data directory. Presets in the `china` group are advertised only on nodes whose **Model catalog groups** setting under **Settings → Runtime settings → Node settings** includes `china`.
 
 - **Agent profiles**: the central database is the source for all profile fields. A worker uses only profiles bound to that node with a backend configured.
 - **Profile management**: operators can inspect and update the central row from the web dashboard (`AgentProfileEditorTab`) or with the orchestrator MCP tools `get_central_agent_profile`, `update_central_agent_profile`, and `delete_central_agent_profile`. Agents can also reach the same central HTTP API through `call_settings_api` with paths at or under `/api/agent-profiles` (including `/api/agent-profiles/:agent_id` and its `/portrait`).
@@ -65,7 +65,7 @@ Major MCP tool groups include:
 
 ## Worktrees
 
-When `WORKTREE_MCP_ENABLED=true` and `WORKTREE_PROJECTS_ROOT` is configured on a worker, agents can isolate repository edits in dedicated git worktrees rather than mutating shared base checkouts:
+When **Enable worktree MCP** is on and **Worktree projects root** is configured for a node under **Settings → Runtime settings → Node settings**, agents can isolate repository edits in dedicated git worktrees rather than mutating shared base checkouts:
 
 - `list_worktrees`: list active worktrees tracked by the control plane. Removed records are excluded by default and the result is paged 20 at a time with `nextCursor` and a post-filter `total`; pass `repo_id` for one repository, `worktree_id` for one entry (removed records included), `include_removed=true` to include removed records, and `limit` (1–50) with `cursor` for other page sizes.
 - `create_worktree`: create a branch and checkout under `.projects/{repo}--{branch-slug}` and bind worktree ownership to the session.
@@ -101,7 +101,7 @@ Agents can create sandboxed HTML widgets on folder boards using `create_custom_v
 `orch-server-ts` hosts authenticated routes for bots and external LLM connectors:
 
 - **Bot and ephemeral LLM API**: REST and SSE endpoints for creating, observing, and continuing sessions, plus `list_external_llm_recipients` and `send_to_external_llm`. See [`docs/bot-client-api.md`](../bot-client-api.md).
-- **Credential-bound external MCP ingress**: when `MCP_EXTERNAL_INGRESS_ENABLED=true`, external connectors connect to the orchestrator's dedicated MCP ingress route, which owns tool filtering, event subscriptions, and outbound webhook delivery.
+- **Credential-bound external MCP ingress**: when **Enabled** is turned on under **Settings → Runtime settings → External MCP access**, external connectors connect to the orchestrator's dedicated MCP ingress route, which owns tool filtering, event subscriptions, and outbound webhook delivery.
 
 ## Attachments
 
@@ -112,4 +112,4 @@ Users and agents can exchange files within sessions (`register_attachment`, `att
 Soulstream tracks two distinct usage layers:
 
 - **Session token and cost statistics**: `list_turn_usage` and `summarize_turn_usage` (and the dashboard's `UsageStatsTab` via `/api/usage/...` statistics routes) aggregate per-turn input tokens, cached tokens, output tokens, and list-price cost estimates across sessions, agents, and models.
-- **Provider quota headroom**: `orch-server-ts` polls connected nodes (`provider_usage_get`) at `USAGE_SUMMARY_POLL_INTERVAL_SECONDS` and serves `GET /api/usage/summary` to display Claude, Codex, Antigravity, and OpenCode Go weekly quota percentages and reset times in the settings view, persistent assistant session, and iOS widget.
+- **Provider quota headroom**: `orch-server-ts` polls connected nodes (`provider_usage_get`) at the interval in **Poll interval (seconds)** under **Settings → Runtime settings → Usage summary** and serves `GET /api/usage/summary` to display Claude, Codex, Antigravity, and OpenCode Go weekly quota percentages and reset times in the settings view, persistent assistant session, and iOS widget.

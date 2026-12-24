@@ -93,15 +93,15 @@ launchctl print gui/$(id -u)/com.haniel.runner | head -40
 
 `haniel.macos.example.yaml`의 `repos`, `services`, `install.configs` 조각을 운영 `haniel.yaml`에 복사하고 계정 이름과 경로를 실제 값으로 바꾼다. 서비스 이름은 `soulstream-soul-server-ts`이고 `post_pull`은 `bash src/soulstream/deploy/haniel/build-core.sh`를 부른다.
 
-필수 환경 변수는 `.env.soul-server-ts`에 둔다.
+`.env.soul-server-ts`에는 부트스트랩 키만 둔다. `install.configs`가 만드는 나머지 값은 처음 연결할 때 중앙 런타임 설정으로 옮겨지며, 이후에는 **설정 → 런타임 설정 → 노드 설정**에서 바꾼다. 노드 런타임 설정에서 지정할 값은 다음과 같다.
 
-- `SOUL_RUNNER_PROCESS_ENABLED=true`
-- `SOUL_RUNNER_STATE_DIR=/tmp/ss-run`처럼 짧은 절대 경로. 서비스 계정이 읽기, 쓰기, 실행 권한을 가진다
-- `SOUL_RUNNER_ARTIFACT_DIR`, `SOUL_RUNNER_RELEASES_DIR`. live checkout 밖의 절대 경로
-- `PORT`, `MCP_INTERNAL_PORT`는 `PORT + 1` 충돌 여부를 먼저 실측한다
+- **Soul Runner 프로세스 사용**을 켠다
+- **Soul Runner 상태 폴더**를 `/tmp/ss-run`처럼 짧은 절대 경로로. 서비스 계정이 읽기, 쓰기, 실행 권한을 가진다
+- **Soul Runner 산출물 폴더**와 **Soul Runner 릴리스 폴더**는 live checkout 밖의 절대 경로
+- `PORT`, `MCP_INTERNAL_PORT`는 부트스트랩 env에 두고 `PORT + 1` 충돌 여부를 먼저 실측한다
 - `PATH` 계열은 plist의 `EnvironmentVariables`가 정본이다. 서버 코드는 전역 `process.env.PATH`를 재작성하지 않는다
 
-러너가 켜져 있으면 기동 시 `node:sqlite` 프로브를 통과해야 한다. 점검 스크립트가 같은 프로브를 미리 수행한다.
+저장한 런타임 설정은 워커를 다시 시작하면 적용된다. 러너가 켜져 있으면 기동 시 `node:sqlite` 프로브를 통과해야 한다. 점검 스크립트가 같은 프로브를 미리 수행한다.
 
 ## 4. 빌드 훅
 
@@ -127,7 +127,7 @@ Python 실행기는 Linux 훅과 같은 일을 한다.
 
 남아 있는 빈 파일은 잠금이 아니므로 그 자체로 문제가 되지 않는다. 잠금 이상이 의심되면 파일을 지우지 말고, 그 락을 쥔 프로세스가 살아 있는지 확인한다.
 
-`SOUL_RUNNER_STATE_DIR`을 지우는 것도 같은 이유로 금지한다. 러너 세션 상태와 SQLite, socket이 그 안에 있다.
+**Soul Runner 상태 폴더**를 지우는 것도 같은 이유로 금지한다. 러너 세션 상태와 SQLite, socket이 그 안에 있다.
 
 ## 6. 실기기 미확인
 

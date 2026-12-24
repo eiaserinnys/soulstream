@@ -34,7 +34,7 @@ Linux 安装程序默认下载 Antigravity CLI。在仪表板中输入同意短�
 
 `--worker-port <port>`（范围 1024 至 65534，默认 `4205`）用于更改工作进程的环回端口。MCP 端口是紧接着的下一个端口（默认为 `4206`）。如果同一台计算机上的其他 Soulstream 工作进程已占用 `4205`，例如在 WSL 中运行的工作进程，请使用此选项。重新运行安装程序时省略此选项会沿用上次的端口。
 
-`--public-url <url>` 和 `--atom-public-url <url>` 设置浏览器打开仪表盘和 atom 时使用的地址，对应 `SOULSTREAM_PUBLIC_URL` 和 `ATOM_PUBLIC_URL`。这两个选项仅适用于密码模式，不能与 `--tailscale` 一起使用。如果浏览器使用的地址与默认地址 `http://127.0.0.1:5200` 和 `http://127.0.0.1:4200` 不同，例如通过其他本机端口建立 SSH 隧道，或者使用自行配置的反向代理，请指定这两个地址。每个值都必须是没有路径的 `http://` 或 `https://` 源，例如 `http://127.0.0.1:15200`。在密码模式下重新运行时，安装程序会保留当前地址，包括手动修改过的地址。在 Tailscale 模式下，每次运行都会根据当前的 tailnet 名称重新写入地址。
+`--public-url <url>` 和 `--atom-public-url <url>` 设置浏览器打开仪表盘和 atom 时使用的地址，分别是**设置 → 运行时设置 → 认证边界**中的**Soulstream公开URL**和**设置 → 运行时设置 → Atom**中的**公开URL**。这两个选项仅适用于密码模式，不能与 `--tailscale` 一起使用。如果浏览器使用的地址与默认地址 `http://127.0.0.1:5200` 和 `http://127.0.0.1:4200` 不同，例如通过其他本机端口建立 SSH 隧道，或者使用自行配置的反向代理，请指定这两个地址。每个值都必须是没有路径的 `http://` 或 `https://` 源，例如 `http://127.0.0.1:15200`。在密码模式下重新运行时，安装程序会保留运行时设置中已保存的地址，包括你在仪表板中改过的值。在 Tailscale 模式下，每次运行都会根据当前的 tailnet 名称重新写入地址。保存的值将在服务重启后生效。
 
 Soulstream 仪表盘和 atom 共用管理员密码。
 
@@ -79,9 +79,9 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 
 如果本机的 5200 或 4200 端口已被占用，请在其他本机端口上开设隧道，例如 `-L 127.0.0.1:15200:127.0.0.1:5200 -L 127.0.0.1:14200:127.0.0.1:4200`，然后带上 `--public-url http://127.0.0.1:15200 --atom-public-url http://127.0.0.1:14200` 重新运行安装命令。
 
-在 `http://127.0.0.1:5200` 打开 Soulstream，在 `http://127.0.0.1:4200` 打开 atom，两处都使用同一管理员密码。使用安装时输入的密码，或者在终端上显示过一次的生成密码。如果是非交互式安装，或之后需要查看密码，请在服务器上运行 `sudo cat /home/soulstream/soulstream/.admin-password`。选择仪表盘工具栏中的**打开 atom**，可在新标签页打开 atom (`ATOM_PUBLIC_URL`)。
+在 `http://127.0.0.1:5200` 打开 Soulstream，在 `http://127.0.0.1:4200` 打开 atom，两处都使用同一管理员密码。使用安装时输入的密码，或者在终端上显示过一次的生成密码。如果是非交互式安装，或之后需要查看密码，请在服务器上运行 `sudo cat /home/soulstream/soulstream/.admin-password`。选择仪表盘工具栏中的**打开 atom**，可在新标签页以**设置 → 运行时设置 → Atom**中的**公开URL**打开 atom。
 
-在新的浏览器中，仪表盘默认打开常驻助手会话页面 (`/persistent`)。可在**设置 → 外观与阅读**中更改此行为。安装程序设置了 `PERSISTENT_SESSION_BOOTSTRAP=true`，因此连接第一个编程智能体时，仪表盘会用默认智能体组中的 PAS 智能体 Seo Soyoung (PAS) (`seosoyoung-pas`) 创建并打开一个默认的常驻会话。
+在新的浏览器中，仪表盘默认打开常驻助手会话页面 (`/persistent`)。可在**设置 → 外观与阅读**中更改此行为。安装程序在**设置 → 运行时设置 → 编排器**中开启**持久会话引导**，因此连接第一个编程智能体时，仪表盘会用默认智能体组中的 PAS 智能体 Seo Soyoung (PAS) (`seosoyoung-pas`) 创建并打开一个默认的常驻会话。
 
 <a id="updating"></a>
 ### 更新
@@ -97,7 +97,7 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 <a id="changing-the-administrator-password"></a>
 ### 更改管理员密码
 
-在交互式 SSH 会话中，用 `--set-admin-password` 重新运行同一条单行安装命令。非交互式更改请传入 `--admin-password-file <path>`。省略 `--backends` 即可保留已保存的后端列表。如果服务器采用 Tailscale 模式，也带上 `--tailscale`。
+如果只更改仪表板的管理员密码，请打开**设置 → 运行时设置 → 认证边界**，在**仪表盘管理员密码**中输入新值并保存，然后重启 `soulstream-orch`。如果要更改 Soulstream 仪表板与 atom 共用的管理员密码，并使 `/home/soulstream/soulstream/.admin-password` 保持同步，请在交互式 SSH 会话中用 `--set-admin-password` 重新运行同一条单行安装命令；非交互式更改请传入 `--admin-password-file <path>`。省略 `--backends` 即可保留已保存的后端列表。如果服务器采用 Tailscale 模式，也带上 `--tailscale`。
 
 ```bash
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'
@@ -109,7 +109,7 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --admin-password-file /root/.soulstream-pass'
 ```
 
-如果省略 `--ref` 和 `--atom-ref`，这条命令也会把服务器更新到 `beta` 渠道最新的已验证版本。新密码立即用于仪表盘和 atom。安装程序会在停止服务前验证新密码。服务停止后，安装程序先写入 `/home/soulstream/soulstream/.admin-password`，再更新 `/home/soulstream/atom/.env`，重启 `soulstream-atom` 并验证能否访问 atom 的初始数据。在密码模式下，还会更新 `/home/soulstream/soulstream/.env.orch`，重启 `soulstream-orch` 并验证仪表盘登录。如果后续步骤失败，重新运行安装程序，它会从 `.admin-password` 读取新密码并更新其余文件。单独手动编辑其中一个 `.env` 文件会让两个服务的密码不一致。
+如果省略 `--ref` 和 `--atom-ref`，这条命令也会把服务器更新到 `beta` 渠道最新的已验证版本。新密码立即用于仪表盘和 atom。安装程序会在停止服务前验证新密码。服务停止后，安装程序先写入 `/home/soulstream/soulstream/.admin-password`，再更新 `/home/soulstream/atom/.env`，重启 `soulstream-atom` 并验证能否访问 atom 的初始数据。在密码模式下，还会更新**仪表盘管理员密码**运行时设置，重启 `soulstream-orch` 并验证仪表盘登录。如果后续步骤失败，重新运行安装程序，它会从 `.admin-password` 读取新密码并更新其余文件。请勿单独手动更改其中一个服务的密码。
 
 <a id="tailscale-serve"></a>
 ### Tailscale Serve
@@ -176,22 +176,22 @@ Linux 安装程序会配置个人自动化环境，编程智能体可以直接�
 
 - 三个服务都以 `soulstream` 用户身份运行，无需 `root` 权限。
 - 编排服务器（端口 `5200`）、工作进程 (`4205`) 和 atom (`4200`) 只监听 `127.0.0.1`。安装程序不配置防火墙，服务器上的其他服务使用你自己的网络规则。
-- 在默认密码模式下，仪表盘和 atom 都要求输入共用的管理员密码。工作进程的 MCP 端点需要 `Authorization: Bearer` 令牌 (`MCP_REQUIRE_AUTH=true`)。
+- 在默认密码模式下，仪表盘和 atom 都要求输入共用的管理员密码。工作进程的 MCP 端点需要 `Authorization: Bearer` 令牌；安装程序在**设置 → 运行时设置 → 节点默认值**中开启**要求MCP认证**。
 - 安装程序通过 `useradd -m -d /home/soulstream -s /bin/bash soulstream` 创建 `soulstream` 用户，未传入组相关选项。它不会把该用户加入 `sudo` 组，也不会写入 sudoers 条目。
 - 如果 `/root/.ssh/authorized_keys` 存在，而 `soulstream` 用户还没有 `authorized_keys`，安装程序会把文件复制到 `/home/soulstream/.ssh/authorized_keys`。任何能够登录 `root` 的密钥都能登录 `soulstream`。
 
 <a id="what-agents-can-do"></a>
 ### 智能体可以执行的操作
 
-安装程序会在 `/home/soulstream/soulstream/.env.soul-server-ts` 中设置 `SESSION_ISOLATION_MODE=off`，因此会话在没有隔离的情况下运行。各后端使用以下设置，无需审批即可执行。
+安装后的工作进程配置在**设置 → 运行时设置**中将本地节点的**会话隔离模式**设为 `off`，因此会话在没有隔离的情况下运行。本指南不介绍如何开启隔离。各后端使用以下设置，无需审批即可执行。
 
 - **Claude** 的默认权限模式为 `bypassPermissions`，并启用 SDK 选项 `allowDangerouslySkipPermissions`。可以在智能体配置中用 `claude_permission_mode` 更改，安装程序不设置该值。
-- 选择 `codex` 时，安装程序设置 `CODEX_ADAPTER_MODE=app-server`。线程以 `approvalPolicy: "never"` 和 `sandbox: "danger-full-access"` 启动，每轮使用 `sandboxPolicy: { type: "dangerFullAccess" }`。
+- **Codex**：Codex 使用应用服务器适配器运行。线程以 `approvalPolicy: "never"` 和 `sandbox: "danger-full-access"` 启动，每轮使用 `sandboxPolicy: { type: "dangerFullAccess" }`。
 - **Antigravity** 的 `agy` 以 `--dangerously-skip-permissions` 启动。
 
 智能体可以 `soulstream` 用户身份，在该账号有权限的范围内编辑文件和运行命令。安装程序为服务创建的文件归 `soulstream` 用户所有，因此智能体可以读取。`0600` 权限会限制其他用户访问。
 
-- `/home/soulstream/soulstream/.env.orch` 和 `.env.soul-server-ts`（权限 `0600`）包含数据库密码、Bearer 令牌、JWT 密钥和 atom API 密钥。在密码模式下，`.env.orch` 也包含管理员密码。
+- `/home/soulstream/soulstream/.env.orch` 和 `.env.soul-server-ts`（权限 `0600`）包含数据库密码和服务 Bearer 令牌，以及安装程序所建工作进程的本地 MCP 授权值。JWT 密钥、管理员密码等其他密钥保存在 PostgreSQL 的中央运行时设置中。
 - `/home/soulstream/atom/.env`（权限 `0600`）包含 atom 数据库 URL、JWT 密钥和管理员密码。
 - `/home/soulstream/soulstream/.admin-password` 和 `.atom-api-key`（权限 `0600`）。
 - `/home/soulstream/soulstream/.local/backups/` 中的更新备份包含会话历史、卡片和 atom 文档。目录权限为 `0700`，转储文件权限为 `0600`。
@@ -251,7 +251,7 @@ Soulstream 把自己的 Claude 和 Codex 登录凭据保存在 `<InstallRoot>\ag
 
 你登录 Windows 时，Soulstream 通过名为 `SoulstreamServer` 的计划任务启动。任务不保存 Windows 密码，因此只在你登录期间运行。安装程序会立即启动任务。如果在当前会话中任务未启动，安装程序会说明这一情况并直接启动 Soulstream。下一次登录时由计划任务接管。
 
-重新运行同一命令会重新构建服务。安装程序会保留密钥、管理员密码和数据库，重写配置后重启服务。除非传入 `-PublicUrl` 或 `-AtomPublicUrl`，否则会保留公开地址，包括手动编辑过的值（`.env.orch` 中的 `SOULSTREAM_PUBLIC_URL`、`CORS_ALLOWED_ORIGINS`、`ATOM_PUBLIC_URL`，以及 atom 的 `.env` 中的 `FRONTEND_URL`）。`config\` 下手动改过的文件会保留，新版本会以 `.installer-new` 为后缀写在同一目录。如果现有数据库版本落后于要安装的版本，安装程序会中止并说明情况，现有数据库版本保持原样。
+重新运行同一命令会重新构建服务。安装程序会保留密钥、管理员密码和数据库，重写配置后重启服务。除非传入 `-PublicUrl` 或 `-AtomPublicUrl`，否则运行时设置中保存的公开地址（**设置 → 运行时设置 → 认证边界**中的**Soulstream公开URL**和**CORS允许来源**，以及**设置 → 运行时设置 → Atom**中的**公开URL**）和 atom 的 `FRONTEND_URL` 都会保留，包括你在仪表板中修改过的值。`config\` 下手动改过的文件会保留，新版本会以 `.installer-new` 为后缀写在同一目录。如果现有数据库版本落后于要安装的版本，安装程序会中止并说明情况，现有数据库版本保持原样。
 
 Windows 默认关闭会话隔离，会话直接在工作进程内运行。Antigravity 和 Tailscale 不受支持。
 
@@ -315,9 +315,8 @@ pnpm install --frozen-lockfile
 SOULSTREAM_NODE_ID=local-worker
 SOULSTREAM_UPSTREAM_URL=ws://127.0.0.1:5200/ws/node
 EVENT_OUTBOX_DIR=.local/event-outbox
-AGENTS_CONFIG_PATH=config/agents.yaml
-MCP_ENABLED=true
-MCP_PATH=/mcp
+HOST=127.0.0.1
+PORT=4205
 MCP_INTERNAL_PORT=4206
 ENVIRONMENT=development
 ```
@@ -344,6 +343,14 @@ SOULSTREAM_RELEASE_ID=local-1 node packages/db-schema/scripts/migrate.mjs fresh-
 
 `SOULSTREAM_RELEASE_ID` 是此次安装的发布名称，必填，可以是任意非空值。命令会输出一行 JSON 结果，可能在仓库根目录留下未跟踪的 `.haniel/` 文件夹，用于保存数据库备份记录。Git 会忽略该文件夹。
 
+启动编排服务器前，先在运行时设置中设定公开 URL 和仪表盘目录。上面的 `fresh-install` 命令已在当前 shell 中设置 `DATABASE_URL`。
+
+```bash
+DATABASE_URL="$DATABASE_URL" corepack pnpm --dir orch-server-ts runtime-config:recover \
+  --set authBoundary.soulstreamPublicUrl=http://127.0.0.1:5200 \
+  --set orchestrator.dashboardDir="$PWD/unified-dashboard/dist"
+```
+
 启动编排服务器。
 
 ```bash
@@ -351,20 +358,20 @@ ENVIRONMENT=development \
 HOST=127.0.0.1 \
 PORT=5200 \
 DATABASE_URL="$DATABASE_URL" \
-SOULSTREAM_PUBLIC_URL="http://127.0.0.1:5200" \
-DASHBOARD_DIR="$PWD/unified-dashboard/dist" \
 pnpm --dir orch-server-ts start
 ```
 
-`CLAUDE_OAUTH_CLIENT_ID` 和 `CLAUDE_OAUTH_CALLBACK_URL` 为可选项。省略时只会关闭从浏览器连接 Claude 账号的流程，编排服务器和其他功能照常运行。如果你有 OAuth 应用，请在上面的命令中设置这两个变量，并在应用中登记回调 URL，例如 `http://127.0.0.1:5200/api/nodes/claude-auth/callback`。
+**设置 → 运行时设置**中的 **Claude OAuth** 包含可选的 OAuth**客户端ID**和**回调URL**。将两者留空时，只会关闭从浏览器连接 Claude 账号的流程，编排服务器和其他功能照常运行。如果你有 OAuth 应用，请在那里设置这两个值，并在应用中登记回调 URL，例如 `http://127.0.0.1:5200/api/nodes/claude-auth/callback`。
 
-如果 `DASHBOARD_DIR` 为空，编排服务器不会提供仪表盘，`GET /` 会返回 `404`。先构建仪表盘（第 4 步），再将 `DASHBOARD_DIR` 指向 `unified-dashboard/dist`。
+如果**设置 → 运行时设置 → 编排器**中的**仪表盘目录**为空，编排服务器不会提供仪表板，`GET /` 会返回 `404`。先构建仪表板（第 4 步），再将**仪表盘目录**设为 `unified-dashboard/dist`。
 
 在另一个终端中，从仓库根目录启动工作进程，使它能加载 `.env.soul-server-ts`。
 
 ```bash
 node soul-server-ts/dist/main.js
 ```
+
+要让智能体使用工作进程的 MCP 服务器，请在**设置 → 运行时设置 → 节点默认值**中开启**启用MCP**并保存，然后重启工作进程。**MCP路径**默认为 `/mcp`。其他工作进程设置也在**设置 → 运行时设置**中，重启工作进程后生效。
 
 开发工作进程时，如果无需打包，也可以运行以下命令。
 
@@ -375,7 +382,7 @@ pnpm --dir soul-server-ts dev
 默认的本地端点如下。
 
 - Web 仪表盘：`http://127.0.0.1:5200/`。
-- 编排服务器健康检查：`http://127.0.0.1:5200/api/health`。编排服务器没有返回 JSON 的 `/health` 路由。设置 `DASHBOARD_DIR` 后，`/health` 返回仪表盘页面。
+- 编排服务器健康检查：`http://127.0.0.1:5200/api/health`。编排服务器没有返回 JSON 的 `/health` 路由。设置**仪表盘目录**后，`/health` 返回仪表盘页面。
 - 工作进程健康检查：`http://127.0.0.1:4205/health`。`source_commit` 是构建时检出的 `HEAD`。执行 `git pull` 后会继续显示旧提交，直到重新构建。
 - 节点内部 MCP 端点：`http://127.0.0.1:4206/mcp/internal`。它绑定到 `127.0.0.1`，工作进程的公开监听端口没有 MCP 路由。
 

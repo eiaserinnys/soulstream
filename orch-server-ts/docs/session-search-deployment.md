@@ -4,7 +4,7 @@ Expanded session search uses title metadata candidates plus an in-memory session
 
 ## Runtime configuration
 
-Set `TYPESAFE_API_KEY` in the Orch service environment to enable Jev reranking. It is optional at startup. If absent, expanded search returns locally ranked results with `relevance: null` and `search_status.session_sources.rerank.status = "skipped"`. Zero-score document candidates are excluded and metadata matches are kept. Orch emits one startup warning. Do not place the key in a Codex child process environment.
+Set **Typesafe API key** under **Settings → Runtime settings → Integrations** to enable Jev reranking. Saved values apply after the orchestrator restarts. It is optional at startup. If absent, expanded search returns locally ranked results with `relevance: null` and `search_status.session_sources.rerank.status = "skipped"`. Zero-score document candidates are excluded and metadata matches are kept. Orch emits one startup warning. Do not place the key in a Codex child process environment.
 
 The request payload uses `jev-latest` at `https://api.typesafe.ai/v1/systemone`. It contains the frozen N prompt and C3 cards. Requests time out after 8 seconds and are not retried. If the JSON state exceeds 50,000 UTF-8 bytes or the body exceeds 100,000 bytes, the pool is split into exactly two concurrent requests.
 
@@ -16,7 +16,7 @@ Each expanded request refreshes only changed documents. A small changed-ID query
 
 ## Release checks
 
-1. Set `TYPESAFE_API_KEY` in the Orch service environment through the normal configuration workflow.
+1. Set **Typesafe API key** under **Settings → Runtime settings → Integrations**.
 2. Deploy Orch through the approved release workflow. This change adds no database migration.
 3. Search a known session in expanded mode. Confirm `query_expansion` remains skipped, `session_document` is complete, and `rerank` is complete. If Jev times out or fails, confirm the result remains in RRF order with null relevance and a semantic partial status.
 4. Confirm lexical search and event-history search retain their existing behavior.
