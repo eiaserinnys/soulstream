@@ -1,9 +1,8 @@
-import { ClaudeCentralLoginService } from "../src/claude_central/login_service.js";
 import { InMemoryClaudeCentralAccountRepository, centralAccountRecord } from "./claude-central-test-support.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApp } from "../src/index.js";
-import { ClaudeCentralLoginError } from "../src/claude_central/login_service.js";
+import { ClaudeCentralLoginError, ClaudeCentralLoginService } from "../src/claude_central/login_service.js";
 import { ClaudeCentralNotFoundError } from "../src/claude_central/service.js";
 import type { ClaudeCentralRouteService } from "../src/claude_central/routes.js";
 import type { ClaudeCentralAccountList } from "../src/claude_central/types.js";
