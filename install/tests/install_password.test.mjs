@@ -88,8 +88,9 @@ function setup() {
     const file = join(dir, `pty-${++t.seq}.sh`);
     writeFileSync(file, inner ? body : PTY_PRELUDE + body);
     const child = spawn(REAL_SCRIPT, ['-qefc', `${prefix}${REAL_BASH} ${file}${shell}`, '/dev/null'], { env: { ...t.env(extra), SHELL: '/bin/sh' }, stdio: ['pipe', 'pipe', 'pipe'] });
-    let from = 0, answered = 0;
+    let from = 0, answered = 0, printed = '', again;
     const onStdout = (output) => {
+      printed = output;
       while (answered < steps.length) {
         const [pattern, text] = steps[answered];
         const hit = pattern.exec(output.slice(from));
@@ -97,9 +98,12 @@ function setup() {
         from += hit.index + hit[0].length;
         answered += 1;
         child.stdin.write(text);
+        // bash keeps a Ctrl-C that arrives just before read() blocks until the next input, so send it again.
+        if (text === '\x03') again = setInterval(() => printed.includes('Aborted.') || child.stdin.write(text), 1000);
       }
     };
     const { status, signal, stdout } = await collectOutput(child, { timeout: 30000, onStdout });
+    clearInterval(again);
     fake.assertNoProtectedRequests();
     return { status, signal, output: stdout, answered, steps: steps.length };
   };
@@ -250,8 +254,7 @@ const orchEnv = (t, orch) => ({
   FAKE_BIN_CURL: join(t.fake.bin, 'curl'),
   PATH: t.pathWith(writeCommands(join(t.dir, 'orch-bin'), { curl: `args=()
 for arg in "$@"; do
-  arg=\${arg/#http:\\/\\/127.0.0.1:5200/$FAKE_ORCH_URL}
-  arg=\${arg/#http:\\/\\/127.0.0.1:4205/$FAKE_ORCH_URL}
+  [[ "$arg" =~ ^http://127\\.0\\.0\\.1:(5200|4205)([/?#].*)?$ ]] && arg=$FAKE_ORCH_URL\${BASH_REMATCH[2]}
   args+=("$arg")
 done
 exec "$FAKE_BIN_CURL" "\${args[@]}"` })),
