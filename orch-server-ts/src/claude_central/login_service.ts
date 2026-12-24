@@ -122,7 +122,7 @@ export class ClaudeCentralLoginService {
 
   async start(input: { account_id?: string } = {}): Promise<ClaudeCentralLoginSnapshot> {
     if (input.account_id !== undefined) {
-      const existing = await this.repository.findById(input.account_id);
+      const existing = await this.repository.findById(input.account_id.toLowerCase());
       if (existing === null) {
         throw new ClaudeCentralLoginError(
           "account_not_found",
@@ -147,7 +147,7 @@ export class ClaudeCentralLoginService {
     const loginId = crypto.randomUUID();
     const flow: LoginFlow = {
       loginId,
-      accountId: input.account_id ?? null,
+      accountId: input.account_id?.toLowerCase() ?? null,
       state: "url_ready",
       authUrl: buildAuthorizeUrl({
         clientId,
@@ -260,6 +260,21 @@ export class ClaudeCentralLoginService {
       }, 502);
     }
 
+    const accountId = identity.accountUuid.toLowerCase();
+    if (flow.accountId !== null && flow.accountId !== accountId) {
+      throw this.failFlow(flow, {
+        code: "account_identity_mismatch",
+        message: "Logged-in Claude account does not match the target account",
+      }, 409);
+    }
+    if (flow.accountId === null && await this.repository.findById(accountId)) {
+      throw this.failFlow(flow, {
+        code: "account_exists",
+        message: "Claude account already exists",
+      }, 409);
+    }
+    if (isTerminal(flow.state)) return snapshot(flow);
+
     const nowMs = this.now();
     const expiresIn = token.expiresIn;
     const tokenLifetimeSec =
@@ -267,7 +282,7 @@ export class ClaudeCentralLoginService {
         ? Math.trunc(expiresIn)
         : null;
     const record = await this.repository.upsertLogin({
-      id: identity.accountUuid.toLowerCase(),
+      id: accountId,
       email: identity.email,
       plan: identity.plan,
       accessToken: token.accessToken,
