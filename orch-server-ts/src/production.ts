@@ -40,7 +40,7 @@ import { resolveAgentEffectivePermission } from "./session/agent_effective_permi
 import type { AgentProfileRecord } from "./node/agent_profile_routes.js";
 import { findModelProvider, resolvePresetProvider, type ModelPreset, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import { projectRuntimeExecution } from "./node/agent_profile_execution.js";
-import { selectTurnAccounts, steeringNextTurn as shouldHoldSteering, requireWorkerScope, type ExecutionAccounts } from "./session/session_command_router.js";
+import { selectTurnAccounts, steeringNextTurn, requireWorkerScope, type ExecutionAccounts } from "./session/session_command_router.js";
 import { knownModelPresetsAndAliases } from "./model/model_catalog_source.js";
 import { captureSteeringLaunchInvokers, readSteeringDeliveryInvokers, hasSteeringCompletionScope, setSteeringExecutionTurn } from "./session/steering_delivery_invoker.js";
 import { ExternalEventsService, credentialOwner } from "./external_events/service.js";
@@ -782,12 +782,12 @@ export async function createLiveProductionApplication(
       const [session] = launch ? [] : await sql<{ created_by_user_id: string | null; model_preset: string | null; model: string | null; session_type: string | null }[]>`
         SELECT created_by_user_id, model_preset, model, session_type FROM sessions WHERE session_id = ${id}
       `;
-      const steeringNextTurn = shouldHoldSteering(permission.access.restricted, id, session?.created_by_user_id, invokers);
+      const holdForNextTurn = steeringNextTurn(permission.access.restricted, id, session?.created_by_user_id, invokers);
       const result = await executionAccounts(permission, id, session?.model_preset, session?.session_type, launch?.model ?? session?.model);
       return {
-        tier: permission.access.restricted ? "restricted" : "full", steeringNextTurn,
+        tier: permission.access.restricted ? "restricted" : "full", steeringNextTurn: holdForNextTurn,
         accounts: result.accounts,
-        backend: result.backend === "llm" && !steeringNextTurn ? undefined : result.backend,
+        backend: result.backend === "llm" && !holdForNextTurn ? undefined : result.backend,
       };
     },
     reportIsolationRefusal: (id, launch) => providers.authRoutes.audit?.recordRefusal?.({
