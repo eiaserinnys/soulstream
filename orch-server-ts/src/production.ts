@@ -2518,7 +2518,29 @@ export function buildProductionRouteOptions({
       ...providers.markdownDocumentRoutes,
       serviceProvider: () => providers.runtime.flatFolderContentRoutes.host.documents,
     },
-    nodeAgentProfileRoutes: providers.nodeAgentProfileRoutes,
+    nodeAgentProfileRoutes: {
+      ...providers.nodeAgentProfileRoutes,
+      ...(turnAccounts ? { sessionAccess: {
+        worker(request) {
+          const auth = verifyServiceBearerAuthorization(request.headers.authorization, {
+            configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
+          });
+          const node = request.headers["x-soulstream-node-id"];
+          return isWorkerRequest(request.headers, auth) && typeof node === "string" ? node : undefined;
+        },
+        async node(id) {
+          return (await (await persistenceRepositoryProvider()).sessionReads.getSession(id))?.node_id;
+        },
+        async viewer(id, nodeId) {
+          const { scopes, owner } = await turnAccounts(id, nodeId);
+          return {
+            useScope: backend => scopes[backend],
+            canSetUp: () => false,
+            restricted: owner?.access?.restricted ?? true,
+          };
+        },
+      } } : {}),
+    },
     agentProfileRoutes: {
       ...providers.agentProfileRoutes,
       resolveActorId: request => providers.agentProfileRoutes.resolveActorId(request, adminAccess.agentActor),

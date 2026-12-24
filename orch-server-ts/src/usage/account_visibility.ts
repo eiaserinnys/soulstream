@@ -111,7 +111,7 @@ export function projectProviderUsageForScope(
   };
 }
 
-export type Viewer = UsageAccess | "admin";
+export type Viewer = (UsageAccess & { restricted?: boolean }) | "admin";
 export type ResolveViewer = (request: FastifyRequest) => Promise<Viewer | null>;
 
 export function projectSummary(

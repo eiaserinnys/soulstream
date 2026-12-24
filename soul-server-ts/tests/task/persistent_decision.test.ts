@@ -1043,3 +1043,15 @@ describe("ranked persistent fallback models", () => {
     expect(result).toMatchObject({ action, rule });
   });
 });
+
+it("tries each custom endpoint once before waiting for reset", () => {
+  const input = makeInput({
+    trigger: "limit_hit", fallback_models: ["claude-tango"],
+    non_pool_claude_presets: ["claude-sigma", "claude-tango"],
+    limit_reset_at: "2026-10-07T00:00:00Z",
+  });
+  expect(decidePersistentGeneration(input).target_preset).toBe("claude-tango");
+  const next = { ...input, current_preset: "claude-tango", tried_presets: ["claude-sigma"] };
+  expect(decidePersistentGeneration(next)).toMatchObject({ action: "wait_until", wake_at: input.limit_reset_at });
+  expect(decidePersistentGeneration({ ...next, tried_presets: [] }).target_preset).toBe("claude-sigma");
+});

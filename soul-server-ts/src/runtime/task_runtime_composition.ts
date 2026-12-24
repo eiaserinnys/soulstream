@@ -292,6 +292,7 @@ export function composeTaskRuntime(
     persistentDecisionRuntime: params.providerUsage
       ? {
           persistentSessions: taskManager.persistentSessions,
+          lookup: { nodeId: env.SOULSTREAM_NODE_ID, orch: orchProxyConfig },
           providerUsage: params.providerUsage,
           scheduleService,
         }

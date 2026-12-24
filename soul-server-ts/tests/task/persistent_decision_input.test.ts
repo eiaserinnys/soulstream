@@ -1034,3 +1034,31 @@ describe("buildPersistentDecisionInput", () => {
     );
   });
 });
+
+it("recovers tried models after restart, clears at turn end and ignores unscoped usage", async () => {
+  const task = makeTask();
+  const event = persistedEvent(task, 490, "debug", {
+    kind: "persistent_decision", trigger: "limit_hit",
+    inputs_snapshot: { current_preset: "claude-tango", tried_presets: ["kimi-victor"], limit_reset_at: "2026-10-06T01:00:00Z" },
+  }, now);
+  const fetchUsage = vi.fn().mockResolvedValue(makeUsage(0, 0));
+  const deps = { ...decisionDependencies(vi.fn().mockResolvedValue([event]), fetchUsage),
+    lookup: { nodeId: "local", orch: { baseUrl: "http://orch", headers: {} } } };
+  const request = vi.fn().mockResolvedValue(Response.json({ model_presets: [
+    { id: "claude-sigma", available: false, reason: "quota_exhausted" },
+  ] }));
+  vi.stubGlobal("fetch", request);
+  try {
+    const input = await buildPersistentDecisionInput({ task: makeTask(), trigger: "limit_hit", now, limitResetAt: "2026-10-06T02:00:00Z" }, deps);
+    expect(input.limit_reset_at).toBe("2026-10-06T01:00:00Z");
+    expect(request.mock.calls[0]?.[0]).toContain("refresh=1&session_id=session-1");
+    expect(input.tried_presets).toEqual(["kimi-victor", "claude-tango"]);
+    expect(input.accounts.claude?.short_remaining_percent).toBe(0);
+    expect(input.available_presets).toEqual([]);
+    request.mockRejectedValue(new Error("offline"));
+    const cleared = await buildPersistentDecisionInput({ task, trigger: "turn_end", now }, deps);
+    expect(cleared.tried_presets).toEqual([]);
+    expect(cleared.available_presets).toEqual([]);
+    expect(fetchUsage).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});

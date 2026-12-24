@@ -21,6 +21,9 @@ export interface AccountObservation {
 }
 
 export interface DecisionInput {
+  tried_presets?: string[];
+  available_presets?: string[];
+  preset_accounts?: Record<string, AccountObservation>;
   trigger: DecisionTrigger;
   now: string;
   context_tokens: number;
@@ -507,11 +510,12 @@ function accountForPreset(
   preset: string,
 ): AccountObservation | undefined {
   if (input.non_pool_claude_presets?.includes(preset)) return undefined;
-  return input.accounts[input.preset_providers[preset]!];
+  return input.preset_accounts?.[preset] ?? input.accounts[input.preset_providers[preset]!];
 }
 
 function rankedCandidates(input: DecisionInput): string[] {
-  return [...new Set([input.default_model, ...input.fallback_models])];
+  return [...new Set([input.default_model, ...input.fallback_models])]
+    .filter(id => !input.tried_presets?.includes(id) && (input.available_presets?.includes(id) ?? true));
 }
 
 function copyInput(input: DecisionInput): DecisionInput {
