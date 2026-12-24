@@ -30,6 +30,7 @@ export function readAccountScopes(value: unknown): BackendScopes {
 }
 
 export interface HostDecision {
+  deniedDeliveryIds?: string[];
   accountScopeByBackend?: BackendScopes;
   nonAdminOwner: boolean;
   profileAllowListed: boolean;
@@ -46,4 +47,12 @@ export function explicitTools(decision: HostDecision, backend: string, agent: Ag
     && [agent.allowed_tools, task.allowedTools].every(list => !list || list.some(t => matchesSoulstreamMcpTool(t, name)))
     && ![agent.disallowed_tools, task.disallowedTools].some(list => list?.some(t => matchesSoulstreamMcpTool(t, name)))
   ).map(([name]) => name);
+}
+
+/** Claude accepts both the bare server name and the server wildcard as MCP rules. */
+export function normalizeMcpToolRule(rule: string): string {
+  const name = rule.trim();
+  return /^mcp__[A-Za-z0-9_-]+$/.test(name) && !name.slice("mcp__".length).includes("__")
+    ? name + "__*"
+    : name;
 }

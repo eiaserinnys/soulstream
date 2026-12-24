@@ -10,6 +10,7 @@ import { verifyServiceBearerAuthorization } from "../src/auth/service_bearer.js"
 import { createPasswordLoginSettings, requirePasswordLoginDisabled } from "../src/settings/password_login_settings.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { openIsolatedPostgres, type IsolatedPostgres } from "./isolated_postgres_harness.js";
+import { createDefaultCentralRuntimeConfig } from "../src/system/runtime_config_schema.js";
 
 describe("password login switch", () => {
   let db: IsolatedPostgres;
@@ -67,8 +68,15 @@ describe("password login switch", () => {
       const beforeUsers = await db.sql`SELECT * FROM users ORDER BY email`;
       const beforeIdentities = await db.sql`SELECT * FROM user_identities ORDER BY subject`;
       const root = fileURLToPath(new URL("../..", import.meta.url));
-      expect(() => execFileSync("corepack", ["pnpm", "--filter", "orch-server-ts", "auth:enable-password"], { cwd: root, env: { ...process.env, DATABASE_URL: db.url, DASHBOARD_ADMIN_PASSWORD: "", SOULSTREAM_ENV_FILE: "/nonexistent" }, encoding: "utf8", stdio: "pipe" })).toThrow(/DASHBOARD_ADMIN_PASSWORD must be configured/);
-      const output = execFileSync("corepack", ["pnpm", "--filter", "orch-server-ts", "auth:enable-password"], { cwd: root, env: { ...process.env, DATABASE_URL: db.url, DASHBOARD_ADMIN_PASSWORD: "secret" }, encoding: "utf8" });
+      await db.sql`DELETE FROM system_settings WHERE setting_key = 'central_runtime_config'`;
+      expect(() => execFileSync("corepack", ["pnpm", "--filter", "orch-server-ts", "auth:enable-password"], { cwd: root, env: { ...process.env, DATABASE_URL: db.url, DASHBOARD_ADMIN_PASSWORD: "secret", SOULSTREAM_ENV_FILE: "/nonexistent" }, encoding: "utf8", stdio: "pipe" })).toThrow(/DASHBOARD_ADMIN_PASSWORD must be configured/);
+      const centralWithoutPassword = createDefaultCentralRuntimeConfig();
+      await db.sql`INSERT INTO system_settings (setting_key, value, version, updated_at, updated_by) VALUES ('central_runtime_config', ${db.sql.json(centralWithoutPassword)}, 1, NOW(), 'test') ON CONFLICT (setting_key) DO UPDATE SET value = EXCLUDED.value`;
+      expect(() => execFileSync("corepack", ["pnpm", "--filter", "orch-server-ts", "auth:enable-password"], { cwd: root, env: { ...process.env, DATABASE_URL: db.url, DASHBOARD_ADMIN_PASSWORD: "secret", SOULSTREAM_ENV_FILE: "/nonexistent" }, encoding: "utf8", stdio: "pipe" })).toThrow(/DASHBOARD_ADMIN_PASSWORD must be configured/);
+      const centralWithPassword = createDefaultCentralRuntimeConfig();
+      centralWithPassword.authBoundary.dashboardAdminPassword = "secret";
+      await db.sql`UPDATE system_settings SET value = ${db.sql.json(centralWithPassword)}, version = version + 1 WHERE setting_key = 'central_runtime_config'`;
+      const output = execFileSync("corepack", ["pnpm", "--filter", "orch-server-ts", "auth:enable-password"], { cwd: root, env: { ...process.env, DATABASE_URL: db.url, DASHBOARD_ADMIN_PASSWORD: "", SOULSTREAM_ENV_FILE: "/nonexistent" }, encoding: "utf8" });
       expect(output).toContain("Password login enabled.");
       expect(await settings.enabled()).toBe(true);
       expect((await app.inject({ method: "GET", url: "/api/internal/auth/password-status", headers: { authorization: "Bearer service-secret" } })).json()).toEqual({ password_login_enabled: true });

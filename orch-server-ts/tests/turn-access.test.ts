@@ -86,3 +86,24 @@ it("accepts worker relays only on intervene with matching node identity", async 
   }
   await expect(send("paired", "other", "intervene")).rejects.toMatchObject({ statusCode: 403 });
 });
+
+it("refuses revoked and conflicting deliveries only on workers that can filter input", async () => {
+  const { selectTurnAccounts } = await import("../src/session/session_command_router.js");
+  const turn = (ids: string[], modern = true, custom = false) => selectTurnAccounts(ids,
+    { nodeId: "n", capabilities: { steering_denial_v1: modern } }, async batch => {
+      const accountIds = ["a", "b"].filter(key => batch.every(id => id === key));
+      const scopes: import("../src/session/agent_effective_permission.js").AccountScopes = {
+        claude: batch.length ? { kind: "accounts", accountIds } : { kind: "all" },
+        codex: { kind: "all" },
+        antigravity: { kind: "all" },
+      };
+      return { backend: "claude", accounts: { scopes, customEndpoint: () => custom, reportDenied: () => {} } };
+    });
+  expect(await turn(["revoked", "a", "b"])).toMatchObject({
+    deniedDeliveryIds: ["revoked", "b"], accounts: { scopes: { claude: { accountIds: ["a"] } } },
+  });
+  expect(await turn(["a"], true, true)).toMatchObject({ deniedDeliveryIds: ["a"] });
+  const legacy = await turn(["revoked", "a"], false);
+  expect(legacy).not.toHaveProperty("deniedDeliveryIds");
+  expect(legacy.accounts.scopes.claude).toEqual({ kind: "accounts", accountIds: [] });
+});

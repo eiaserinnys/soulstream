@@ -98,3 +98,76 @@ it("shows the deciding term for a selected agent profile and running session", a
     await act(async () => root.unmount());
   }
 });
+
+it("merges accounts, switches targets and explains Use separately from Set up", async () => {
+  const {container, root} = createDomView();
+  const calls: string[] = [];
+  const rule = {role_name:"Engineering",group_name:"Contractors",account_key:"saved",backend_id:"claude",effect:"deny",level:"use"};
+  let failed = true;
+  const request = (async (url: string) => {
+    if (url === "/api/admin/users") return Response.json({users:[{id:"u",email:"u@test"}],folders:[{id:"f",name:"Folder"}]});
+    if (url === "/api/admin/access/subjects") return Response.json({
+      agentProfiles:[{id:"a",name:"Agent"}],sessions:[],savedAccounts:[
+        {backend:"claude",key:"Saved",label:"Disconnected"},{backend:"claude",key:"saved",label:"Disconnected"},
+        {backend:"claude",key:"connected",label:"Stale name"},
+      ],
+    });
+    if (url === "/api/usage/summary") return Response.json({nodes:[{nodeId:"Studio",providers:{
+      claude:{accounts:[{id:"CONNECTED",email:"current@test"}]},codex:{status:"auto"},
+    }}]});
+    if (url.includes("central/accounts")) {
+      if (failed) return new Response(null,{status:503});
+      return Response.json({accounts:[{id:"central",email:"central@test"}]});
+    }
+    if (url.includes("/explain?")) {
+      calls.push(url);
+      if (!url.includes("backendId")) return Response.json({level:"edit"});
+      if (url.includes("action=manage")) return Response.json({allowed:false,deciding:null,roles:[],scope:{kind:"accounts",accountIds:[]}});
+      return Response.json({allowed:false,deciding:rule,scope:{kind:"all"},sandbox:{computers:["Studio"]},
+        roles:[{...rule,rule,decided:true},{...rule,role_name:"Research",group_name:null,rule:{...rule,effect:"allow"},overridden:true}]});
+    }
+    return Response.json({folders:[],users:[]});
+  }) as typeof fetch;
+  const picker = (index: number) => container.querySelectorAll("select")[index]!;
+  async function select(index: number,value: string) {
+    await act(async () => {
+      picker(index).value = value;
+      picker(index).dispatchEvent(new Event("change",{bubbles:true}));
+    });
+  }
+  try {
+    await act(async () => root.render(<I18nextProvider i18n={createI18n("en")}><AccessExplainTab request={request}/></I18nextProvider>));
+    await select(0,"u");
+    await select(3,"f");
+    await select(5,"claude");
+    expect(picker(3).value).toBe("");
+    expect(picker(6).textContent).toContain("current@test");
+    expect(picker(6).textContent).not.toContain("Stale name");
+    expect([...picker(6).options].filter(o => o.text === "Disconnected")).toHaveLength(1);
+    failed = false;
+    await act(async () => container.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+    expect(picker(6).textContent).toContain("central@test");
+    await select(6,"saved");
+    expect(calls.at(-1)).toContain("backendId=claude&action=use&accountKey=saved");
+    for (const value of ["Denied","Engineering","via group Contractors","Sandbox · Studio","Roles checked","Deciding rule","overridden by Deny"])
+      expect(container.textContent).toContain(value);
+    await select(6,"custom");
+    expect(calls.at(-1)).toContain("customEndpoint=1");
+    await select(7,"manage");
+    expect(picker(6).value).toBe("");
+    expect(calls.at(-1)).toMatch(/action=manage$/);
+    await select(6,"saved");
+    expect(calls.at(-1)).toContain("action=manage&accountKey=saved");
+    expect(container.textContent).toContain("Nothing allows this action.");
+    await select(4,"a");
+    expect(picker(5).value).toBe("");
+    await select(5,"codex");
+    expect(picker(4).value).toBe("");
+    expect(picker(6).textContent).toContain("Studio");
+    await select(3,"f");
+    expect(picker(5).value).toBe("");
+    expect(container.querySelector("section")?.textContent).toContain("Edit");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});

@@ -139,12 +139,22 @@ describe("durable card status reminders", () => {
     await tick();
     await unchanged(id,"blocked");
   });
-  it.each(["interrupted","error"])("ignores %s termination before the current run",async status=>{
-    const id=await seed("running",undefined,status,status==="error"?"error_aborted":"killed");
-    if(status==="interrupted")await h.sql`UPDATE sessions SET termination_detail='user_stop' WHERE session_id='root'`;
+  it("ignores an interrupted termination before the current run", async () => {
+    const id=await seed("running",undefined,"interrupted","killed");
+    await h.sql`UPDATE sessions SET termination_detail='user_stop' WHERE session_id='root'`;
     await h.sql`UPDATE event_ingress_receipts SET created_at=${new Date(now-7200000)} WHERE session_id='root'`;
     await tick();
     await unchanged(id,"running");
+  });
+  it("ignores a stale error termination and blocks an unconfirmed re-run after ten minutes", async () => {
+    const id=await seed("running",undefined,"error","error_aborted");
+    await h.sql`UPDATE event_ingress_receipts SET created_at=${new Date(now-7200000)} WHERE session_id='root'`;
+    await dispatcher.sessionEnded("root");
+    await unchanged(id,"running");
+    await tick();
+    expect((await cards.getCard(id))!.card).toMatchObject({ status: "blocked", blocked_kind: "no_report",
+      blocked_detail: "담당 세션 재개가 확인되지 않았습니다." });
+    expect(messages).not.toHaveBeenCalled();
   });
   it("wakes then blocks a manual reopen after grace",async()=>{
     const id=await seed("on_hold");

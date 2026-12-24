@@ -2,12 +2,12 @@ import { existsSync, readFileSync, writeFileSync, chmodSync, readdirSync, statSy
 import { join } from "node:path";
 import pino from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AntigravityEngineAdapter } from "../../../src/engine/antigravity/adapter.js";
+import { AntigravityEngineAdapter, type AntigravityAdapterOptions } from "../../../src/engine/antigravity/adapter.js";
 import { makeTempDirSync } from "../../helpers/temp_dir.js";
 
 // Like the existing stdio transport tests, use an isolated Node fixture process.
 // This verifies stdin EOF, process close, SIGINT and file lifetime without calling agy.
-function fixture(processEnv: NodeJS.ProcessEnv = process.env, resolvedMcpServers: import("../../../src/mcp_config_service.js").ResolvedMcpServer[] = []) {
+function fixture(processEnv: NodeJS.ProcessEnv = process.env, resolvedMcpServers: import("../../../src/mcp_config_service.js").ResolvedMcpServer[] = [], overrides: Partial<AntigravityAdapterOptions> = {}) {
   const directory = makeTempDirSync("agy-adapter-");
   const executable = join(directory, "fake-agy.mjs");
   writeFileSync(executable, `#!/usr/bin/env node
@@ -16,6 +16,9 @@ const args=process.argv.slice(2);
 const value=(key)=>args[args.indexOf(key)+1];
 const emit=(x)=>console.log(JSON.stringify(x));
 const model=value('--model');
+const logFile=value('--log-file');
+const appendLog=(line)=>writeFileSync(logFile,line+'\\n',{flag:'a'});
+const quotaLine=(pid)=>'E1224 15:23:20.664242 '+pid+' errorreport.go:271] agent executor error: generating and executing: transport error (ResourceExhausted, HTTP 429): Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 6m57s.: RESOURCE_EXHAUSTED (code 429): Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 6m57s.';
 if(model==='pre-init-exit'){
  writeFileSync('pre-init-started','');
  await new Promise(resolve=>setTimeout(resolve,500));
@@ -63,7 +66,19 @@ if(model==='invalid-arg-400-resume'){
 }else if(model==='blocking'){
  process.on('SIGINT',()=>{emit({event:'result',result:{status:'ERROR',error:'interrupted'}});process.exit(1)});
  setInterval(()=>{},1000);
-}else if(model==='missing-result'){process.exit(0)}else{
+}else if(model==='missing-result'){process.exit(0)}else if(model==='quota-stall'){
+ writeFileSync('quota-stall.pid',String(process.pid));
+ emit({event:'step_update',step_update:{conversation_id:id,step_index:1,state:'DONE',step_type:'tool',tool_info:{name:'run_command',output:'ok'}}});
+ appendLog(quotaLine('2813'));
+ appendLog(quotaLine('3499'));
+ setInterval(()=>{},1000); setTimeout(()=>process.exit(0),5000);
+}else if(model==='quota-recover'){
+ appendLog(quotaLine('2813'));
+ appendLog('I1224 15:23:06.858494 2813 http_helpers.go:974] URL: https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse Trace: 0xc29691f256d77b76 ResponseID: Rrosa-7yJZmZ0-kP1cu6OA');
+ setTimeout(()=>{emit({event:'result',result:{status:'SUCCESS',response:prompt}});process.exit(0);},800);
+}else if(model==='quiet-success'){
+ setTimeout(()=>{emit({event:'result',result:{status:'SUCCESS',response:prompt}});process.exit(0);},800);
+}else{
  if(model==='stale-quota'||model==='current-quota'||model==='long-quota'){
   if(model==='current-quota') emit({event:'step_update',step_update:{conversation_id:id,step_index:1,state:'DONE',step_type:'error_message'}});
   const error=model==='long-quota'?'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 54h42m58s.':'Individual quota reached. Resets in 6m57s.';
@@ -77,7 +92,7 @@ if(model==='invalid-arg-400-resume'){
   chmodSync(executable, 0o700);
   const state = makeTempDirSync("agy-adapter-state-");
   const engine = new AntigravityEngineAdapter({ workspaceDir: directory, agentId: "test", sessionDirectory: state,
-    executablePath: executable, processEnv, resolvedMcpServers }, pino({ level: "silent" }));
+    executablePath: executable, processEnv, resolvedMcpServers, ...overrides }, pino({ level: "silent" }));
   return { directory, state, engine };
 }
 const testHome = makeTempDirSync("agy-adapter-home-");
@@ -87,6 +102,10 @@ const definitions = () => existsSync(agents) ? readdirSync(agents).filter(name =
 const input = { agentSessionId: "test-session", prompt: "요청", systemPrompt: "지시", model: "normal" };
 async function collect(engine: AntigravityEngineAdapter, params: Parameters<AntigravityEngineAdapter["execute"]>[0] = input) {
   const events = []; for await (const event of engine.execute(params)) events.push(event); return events;
+}
+function processAlive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; }
+  catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
 }
 
 describe("AntigravityEngineAdapter", () => {
@@ -211,6 +230,40 @@ describe("AntigravityEngineAdapter", () => {
     } finally {
       await engine.close();
     }
+  });
+  it("ends a 429-stalled turn with the quota alert and error and leaves no process", async () => {
+    const { engine, directory } = fixture(process.env, [], { quotaStallMs: 250, quotaStallPollIntervalMs: 25 });
+    try {
+      const events = await collect(engine, { ...input, model: "quota-stall" });
+      const alerts = events.filter(event => event.type === "credential_alert");
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0]).toMatchObject({ type: "credential_alert", status: "rejected" });
+      const errors = events.filter(event => event.type === "error");
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toMatchObject({ type: "error", fatal: true, error_code: "antigravity_quota_exceeded" });
+      expect((errors[0] as unknown as Record<string, unknown>).resets_at).toEqual(expect.any(String));
+      expect(events.filter(event => event.type === "complete")).toEqual([]);
+      expect(events.filter(event => event.type === "progress")).toEqual([]);
+      const pid = Number(readFileSync(join(directory, "quota-stall.pid"), "utf8"));
+      await vi.waitFor(() => expect(processAlive(pid)).toBe(false));
+    } finally { await engine.close(); }
+  });
+  it("does not stall a turn that resumes generation after a 429 log line", async () => {
+    const { engine } = fixture(process.env, [], { quotaStallMs: 250, quotaStallPollIntervalMs: 25 });
+    try {
+      const events = await collect(engine, { ...input, model: "quota-recover" });
+      expect(events.filter(event => event.type === "error")).toEqual([]);
+      expect(events.filter(event => event.type === "credential_alert")).toEqual([]);
+      expect(events.filter(event => event.type === "complete")).toHaveLength(1);
+    } finally { await engine.close(); }
+  });
+  it("does not stall a quiet turn that has no 429 log line", async () => {
+    const { engine } = fixture(process.env, [], { quotaStallMs: 250, quotaStallPollIntervalMs: 25 });
+    try {
+      const events = await collect(engine, { ...input, model: "quiet-success" });
+      expect(events.filter(event => event.type === "error")).toEqual([]);
+      expect(events.filter(event => event.type === "complete")).toHaveLength(1);
+    } finally { await engine.close(); }
   });
   it("interrupts without a terminal, resumes same ID, adds usage carry exactly once", async () => {
     const { engine, state } = fixture();

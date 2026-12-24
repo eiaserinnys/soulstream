@@ -1,6 +1,6 @@
 import { createSandboxSessionMcpToken } from "@soulstream/mcp-contract";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
@@ -14,6 +14,19 @@ import { sanitizeRestrictedMcpServers } from "../../src/security/restricted_mcp_
 import type { IsolationPreparationInput } from "../../src/security/session_isolation_contract.js";
 import { createFakeHostPorts, touch } from "../helpers/session_isolation_host_fakes.js";
 import { makeTempDir } from "../helpers/temp_dir.js";
+
+function insideIsolationBox(): boolean {
+  if (process.platform !== "linux" || !existsSync("/proc/self/mountinfo")) return false;
+  return readFileSync("/proc/self/mountinfo", "utf8").split("\n")
+    .some(line => line.split(" ")[4] === "/proc/locks");
+}
+
+function bwrapExecutionFlags(flags: readonly string[]): string[] {
+  if (!insideIsolationBox()) return [...flags];
+  const index = flags.findIndex((flag, position) => flag === "--proc" && flags[position + 1] === "/proc");
+  if (index < 0) throw new Error("bwrap flags are missing --proc /proc");
+  return [...flags.slice(0, index), "--ro-bind", "/proc", "/proc", ...flags.slice(index + 2)];
+}
 
 describe("isolated session internal MCP environment", () => {
   it("carries the plan's internal MCP address through both env boundaries without the service token", async () => {
@@ -138,14 +151,21 @@ describe("isolated session internal MCP environment", () => {
       name: "soulstream", headers: { Authorization: `Bearer ${credential}` },
     }]);
     expect(restricted.env).not.toHaveProperty("AUTH_BEARER_TOKEN");
-    expect(buildBwrapFlags(restricted.spec).join(" ")).not.toContain("--ro-bind / /");
-    if (process.platform === "linux" && existsSync("/usr/bin/bwrap")) {
-      const result = spawnSync("/usr/bin/bwrap", [
-        ...buildBwrapFlags(restricted.spec), "--", "/bin/sh", "-c",
-        'test ! -e "$1" && test ! -e "$2" && test ! -s "$3"',
-        "check-private-fixtures", siblingFile, homeFile, serviceEnv,
-      ], { encoding: "utf8" });
-      expect(result.status, result.stderr).toBe(0);
+    const flags = buildBwrapFlags(restricted.spec);
+    expect(flags.join(" ")).not.toContain("--ro-bind / /");
+    expect(flags.some((flag, position) => flag === "--proc" && flags[position + 1] === "/proc")).toBe(true);
+    if (process.platform === "linux") {
+      if (process.env.GITHUB_ACTIONS) {
+        expect(existsSync("/usr/bin/bwrap"), "GitHub Actions must install bubblewrap").toBe(true);
+      }
+      if (existsSync("/usr/bin/bwrap")) {
+        const result = spawnSync("/usr/bin/bwrap", [
+          ...bwrapExecutionFlags(flags), "--", "/bin/sh", "-c",
+          'test ! -e "$1" && test ! -e "$2" && test ! -s "$3"',
+          "check-private-fixtures", siblingFile, homeFile, serviceEnv,
+        ], { encoding: "utf8" });
+        expect(result.status, result.stderr).toBe(0);
+      }
     }
   });
 });

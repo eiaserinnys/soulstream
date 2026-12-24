@@ -52,14 +52,14 @@ export async function chooseSessionModelFallbackTarget(
   if (task.persistent === true) return null;
   // pending 저장은 finalize(terminationReason 확정)보다 먼저 일어난다. 그 시점에
   // 한도 판정의 정본은 event publisher가 기록한 pendingTerminationHint다.
-  if (task.terminationReason !== "limit_hit"
-    && task.pendingTerminationHint !== "limit_hit") return null;
+  if ((task.terminationReason ?? task.pendingTerminationHint) !== "limit_hit") return null;
   const policy = readModelPresetFallbackPolicy(task.metadata);
   if (policy === null) return null;
   const remaining = remainingModelPresetFallbacks(policy, task.modelPreset?.trim());
   if (remaining.length === 0) return null;
 
   const presets = await loadAdvertisedPresets({
+    sessionId: task.agentSessionId,
     nodeId: lookup.nodeId,
     orch: lookup.orch,
   });

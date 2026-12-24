@@ -429,7 +429,7 @@ test('main runs the installation steps in order', () => {
     'Checking repositories', 'Stopping services', 'Checking out revisions',
     'Preparing secrets', 'Preparing databases', 'Building atom', 'Initializing atom',
     'Starting atom', 'Issuing atom API key', 'Loading atom instructions',
-    'Writing configuration', 'Building Soulstream', 'Initializing schema', 'Starting services',
+    'Writing configuration', 'Building Soulstream', 'Initializing schema', 'Importing configuration', 'Starting services',
     'Enabling Tailscale Serve', 'Checking services and workspace', 'Checking model presets',
   ]);
 });

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { CardDispatcher } from "../src/cards/card_dispatcher.js";
+import { CARD_EXECUTION_START_TIMEOUT_MS } from "../src/cards/card_execution_service.js";
+import type { CardReminderFacts } from "../src/cards/card_status_reminder.js";
 
 const SESSION_ID = "session-1";
 const CARD_ID = "card-1";
@@ -20,6 +22,8 @@ type Options = {
   unlinked?: boolean;
   attachments?: boolean;
   terminationEventId?: number | null;
+  now?: () => number;
+  facts?: Partial<CardReminderFacts>;
 };
 function makeDispatcher(options: Options = {}) {
   const terminal = {
@@ -40,11 +44,13 @@ function makeDispatcher(options: Options = {}) {
   const sendMessage = vi.fn(async (_id: string, text: string) => { events.push(text); });
   const deliveryExists = vi.fn(async (_id: string) => false);
   const recoveryDeliveryState = vi.fn(async (_sessionId: string, _deliveryId: string) => "missing");
+  const terminationReceivedAfterStatus = vi.fn(async (_cardId: string, _sessionId: string, _eventId: number) => true);
   const isInventoryPending = vi.fn(() => false);
   const resolveTarget = vi.fn(() => ({ available: false }));
   const repository = {
     recoveryCandidates: vi.fn(async () => options.recovery ? [card] : []),
     recoveryDeliveryState,
+    terminationReceivedAfterStatus,
     hasPendingExecution: vi.fn(async () => false),
     limited: vi.fn(async () => []),
     awaitingVerification: vi.fn(async () => []),
@@ -61,6 +67,7 @@ function makeDispatcher(options: Options = {}) {
       activeDescendants: false, activeTree: false, pendingDeliveries: false, unhandledCommentId: null,
       unregisteredCompletions: false, rootEndedAfterStatus: true, pendingExecution: false,
       unclaimed: false, lastRootTurnEndedAt: new Date(), latestRootDeliveryId: null, latestRootDeliveryConsumed: null,
+      ...options.facts,
     }]; }),
     settings: vi.fn(async () => ({ nodeConcurrency: { default: 1 } })),
     queued: vi.fn(async () => []),
@@ -69,9 +76,9 @@ function makeDispatcher(options: Options = {}) {
     cards: async () => ({ getCard, setCardStatus, updateCardNow, blockCardForLimit }) as never,
     resolveTarget: resolveTarget as never, launch: vi.fn(async () => {}), sendMessage,
     deliveryExists, isInventoryPending, abandonDelivery: vi.fn(async () => {}),
-    notify: vi.fn(async () => {}), warn: vi.fn(),
+    notify: vi.fn(async () => {}), warn: vi.fn(), now: options.now,
   });
-  return { card, terminal, dispatcher, setCardStatus, updateCardNow, blockCardForLimit, sendMessage, events, resolveTarget, deliveryExists, recoveryDeliveryState, isInventoryPending };
+  return { card, terminal, dispatcher, setCardStatus, updateCardNow, blockCardForLimit, sendMessage, events, resolveTarget, deliveryExists, recoveryDeliveryState, terminationReceivedAfterStatus, isInventoryPending };
 }
 
 describe.each([false, true])("담당 오류 종료 (작업 맡기기: %s)", work => {
@@ -232,5 +239,67 @@ describe("interrupted card recovery", () => {
     resolveTarget.mockReturnValue({ available: true });
     await dispatcher.tick();
     expect(sendMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("stale assignee termination", () => {
+  it("keeps a re-run card running for an older termination and blocks a new one", async () => {
+    const { card, terminal, dispatcher, setCardStatus, sendMessage, terminationReceivedAfterStatus } =
+      makeDispatcher({ work: true, facts: { rootEndedAfterStatus: false } });
+    terminationReceivedAfterStatus.mockResolvedValue(false);
+    dispatcher.accept([{ type: "node_session_session_updated", nodeId: "node", committedIngress: true, data: { agentSessionId: SESSION_ID } }]);
+    await dispatcher.drain();
+    expect(terminationReceivedAfterStatus).toHaveBeenCalledWith(CARD_ID, SESSION_ID, 17);
+    expect(setCardStatus).not.toHaveBeenCalled();
+    expect(card.status).toBe("running");
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    terminal.termination_event_id = 18;
+    terminationReceivedAfterStatus.mockResolvedValue(true);
+    await dispatcher.sessionEnded(SESSION_ID);
+    expect(setCardStatus).toHaveBeenCalledOnce();
+    expect(setCardStatus).toHaveBeenCalledWith(expect.objectContaining({
+      cardId: CARD_ID, status: "blocked", blockedKind: "no_report", expectedVersion: 3,
+      blockedDetail: "담당 세션이 오류로 끝났습니다(error_aborted)",
+    }));
+  });
+});
+
+describe("unconfirmed assignee error re-run", () => {
+  const statusChangedAt = Date.parse("2026-12-24T12:01:39Z");
+  const staleErrorFacts: Partial<CardReminderFacts> = {
+    rootEndedAfterStatus: false, statusEpochUs: String(statusChangedAt * 1000),
+    rootStatus: "error", rootTerminationReason: "error_aborted", rootTerminationEventId: 17,
+    lastRootTurnEndedAt: new Date(statusChangedAt - 15 * 60000),
+  };
+
+  it("does not block before ten minutes from the status change", async () => {
+    const now = statusChangedAt + CARD_EXECUTION_START_TIMEOUT_MS - 1;
+    const { dispatcher, setCardStatus, sendMessage } = makeDispatcher({
+      work: true, now: () => now, facts: staleErrorFacts,
+    });
+    await dispatcher.tick();
+    await dispatcher.drain();
+    expect(setCardStatus).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("blocks a running card after ten minutes without a new execution or termination", async () => {
+    const now = statusChangedAt + CARD_EXECUTION_START_TIMEOUT_MS;
+    const { dispatcher, setCardStatus, updateCardNow } = makeDispatcher({
+      work: true, now: () => now, facts: staleErrorFacts,
+    });
+    await dispatcher.tick();
+    await dispatcher.drain();
+    expect(setCardStatus).toHaveBeenCalledOnce();
+    expect(setCardStatus).toHaveBeenCalledWith({
+      actorKind: "system", actorSessionId: null, cardId: CARD_ID, status: "blocked", blockedKind: "no_report",
+      blockedDetail: "담당 세션 재개가 확인되지 않았습니다.", expectedVersion: 3,
+      liveness: { now, root: SESSION_ID, terminationEventId: 17 },
+    });
+    expect(updateCardNow).toHaveBeenCalledWith({
+      actorKind: "system", actorSessionId: null, cardId: CARD_ID,
+      now: "담당 세션 재개가 확인되지 않았습니다.", turn: "outside", system: { code: "stalledNoReport" },
+    });
   });
 });

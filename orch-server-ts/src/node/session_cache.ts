@@ -149,19 +149,22 @@ export class PerNodeSessionCache {
     if (agentSessionId === undefined) return undefined;
 
     const previous = this.findSession(agentSessionId);
+    const lastEventId =
+      lastEventIdFromEventRelay(params.message) ?? previous?.lastEventId;
+    const keepsOwner = previous !== undefined
+      && previous.nodeId !== params.nodeId
+      && eventTypeFromEventRelay(params.message) === "claude_runtime_schedule_updated";
     return this.storeSession({
-      nodeId: params.nodeId,
-      connectionId: params.connectionId,
+      nodeId: keepsOwner ? previous.nodeId : params.nodeId,
+      connectionId: keepsOwner ? previous.connectionId : params.connectionId,
       agentSessionId,
       status: previous?.status,
-      lastEventId:
-        lastEventIdFromEventRelay(params.message) ?? previous?.lastEventId,
-      fresh: true,
-      disconnectedAtMs: undefined,
+      lastEventId,
+      fresh: keepsOwner ? previous.fresh : true,
+      disconnectedAtMs: keepsOwner ? previous.disconnectedAtMs : undefined,
       payload: {
         ...projectSessionPayload(previous?.payload),
-        last_event_id:
-          lastEventIdFromEventRelay(params.message) ?? previous?.lastEventId,
+        last_event_id: lastEventId,
       },
       updatedAtMs: params.nowMs,
     });
@@ -446,6 +449,14 @@ export class PerNodeSessionCache {
     this.nodeBySession.delete(agentSessionId);
     return copySession(stored);
   }
+}
+
+function eventTypeFromEventRelay(
+  message: Record<string, unknown>,
+): string | undefined {
+  const event = message.event;
+  if (!isRecord(event) || typeof event.type !== "string") return undefined;
+  return event.type;
 }
 
 function copySession(session: CachedNodeSession): CachedNodeSession {

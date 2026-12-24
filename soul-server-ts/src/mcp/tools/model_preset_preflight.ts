@@ -26,7 +26,8 @@ export function describePresetSelection(
   };
 }
 
-type ModelPresetLookup = {
+export type ModelPresetLookup = {
+  sessionId?: string;
   nodeId: string;
   orch: OrchProxyConfig | undefined;
 };
@@ -84,16 +85,20 @@ export function normalizeAdvertisedPresets(
 export async function loadAdvertisedPresets({
   nodeId,
   orch,
+  sessionId,
   refresh = false,
 }: ModelPresetLookup & { refresh?: boolean }): Promise<unknown[] | null> {
   if (!orch) return null;
   try {
+    const query = new URLSearchParams();
+    if (refresh) query.set("refresh", "1");
+    if (sessionId !== undefined) query.set("session_id", sessionId);
     const response = await fetchOrchResponse(
       orch,
       "GET",
-      `/api/nodes/${encodeURIComponent(nodeId)}/model-presets${refresh ? "?refresh=1" : ""}`,
+      `/api/nodes/${encodeURIComponent(nodeId)}/model-presets${query.size ? "?" + query : ""}`,
       undefined,
-      { timeoutMs: refresh ? MODEL_PRESET_REFRESH_TIMEOUT_MS : MODEL_PRESET_PREFLIGHT_TIMEOUT_MS },
+      { ...(sessionId !== undefined ? { headers: { "x-soulstream-node-id": nodeId } } : {}), timeoutMs: refresh ? MODEL_PRESET_REFRESH_TIMEOUT_MS : MODEL_PRESET_PREFLIGHT_TIMEOUT_MS },
     );
     if (!response.ok) return null;
     const body: unknown = await response.json();

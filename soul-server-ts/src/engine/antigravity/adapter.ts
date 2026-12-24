@@ -34,6 +34,11 @@ import { antigravityGatewayServerName, antigravityInternalServerName } from "./m
 import { isSoulstreamInternalMcpServer } from "../soulstream_internal_mcp.js";
 import { antigravityArguments, antigravityUserMessage } from "./params.js";
 import { launchAntigravityProcess } from "./process.js";
+import {
+  ANTIGRAVITY_QUOTA_STALL_MS,
+  ANTIGRAVITY_QUOTA_STALL_POLL_MS,
+  AntigravityQuotaStallWatch,
+} from "./quota_stall_watch.js";
 import { antigravityWorkspacePaths, prepareAntigravityWorkspaceLink, writeAntigravityDefaultWorkspace } from "./default_workspace.js";
 
 const ANTIGRAVITY_INVALID_ARGUMENT_400 = /INVALID_ARGUMENT \(code 400\)/;
@@ -58,6 +63,9 @@ export interface AntigravityAdapterOptions {
   profileWorkspaceDir?: string;
   /** Latest catalogue snapshot; read once per terminal event. */
   getModelCatalog?: () => ModelCatalogConfig;
+  /** Test-only overrides for the 429 quota-stall watch. */
+  quotaStallMs?: number;
+  quotaStallPollIntervalMs?: number;
 }
 
 export class AntigravityEngineAdapter implements EnginePort {
@@ -159,11 +167,13 @@ export class AntigravityEngineAdapter implements EnginePort {
         : { alias: antigravityInternalServerName(this.options.agentId), name: internalServerName },
     );
     let process: ReturnType<typeof launchAntigravityProcess> | undefined;
+    let watch: AntigravityQuotaStallWatch | undefined;
     try {
       if (!this.options.executablePath) throw new Error("Antigravity CLI not found; configure AGY_CLI_PATH or install agy on this node");
       if (!params.agentSessionId) throw new Error("Antigravity agentSessionId is required");
       const sessionDirectory = this.options.sessionDirectory ?? runnerProcessPaths(this.options.stateDirectory!, params.agentSessionId).sessionDirectory;
-      antigravityArguments(params, join(sessionDirectory, "antigravity.log"), undefined, sessionDirectory);
+      const logPath = join(sessionDirectory, "antigravity.log");
+      antigravityArguments(params, logPath, undefined, sessionDirectory);
       await mkdir(sessionDirectory, { recursive: true, mode: 0o700 });
       const gatewayConfigPath = join(sessionDirectory, "antigravity-mcp-gateway.json");
       if (params.useMcp !== false) {
@@ -214,8 +224,9 @@ export class AntigravityEngineAdapter implements EnginePort {
         profileWorkspaceDir: this.options.profileWorkspaceDir ?? this.options.workspaceDir, logger: this.logger,
       });
       if (params.resumeSessionId) await writeFile(markerPath, params.resumeSessionId, { mode: 0o600 });
+      await rm(logPath, { force: true });
       process = launchAntigravityProcess({ executablePath: this.options.executablePath,
-        args: antigravityArguments(params, join(sessionDirectory, "antigravity.log"), undefined, workspaceDirectory),
+        args: antigravityArguments(params, logPath, undefined, workspaceDirectory),
         cwd: this.workspaceDir,
         env: withScratchWorkspaceEnv(
           {
@@ -234,12 +245,31 @@ export class AntigravityEngineAdapter implements EnginePort {
       });
       const cleanedUp = process.done;
       this.active = { process, cleanedUp };
-      for await (const raw of process.events) for (const event of mapper.accept(raw)) {
-        if (event.type === "session") await writeFile(markerPath, event.session_id, { mode: 0o600 });
-        yield engineEventFrame(event);
+      const launched = process;
+      watch = new AntigravityQuotaStallWatch({
+        logPath,
+        stallMs: this.options.quotaStallMs ?? ANTIGRAVITY_QUOTA_STALL_MS,
+        pollIntervalMs: this.options.quotaStallPollIntervalMs ?? ANTIGRAVITY_QUOTA_STALL_POLL_MS,
+        logger: this.logger,
+        onStall: (message, elapsedMs) => {
+          if (!launched.abort()) return;
+          mapper.forceFailure(message);
+          this.logger.warn({ agentSessionId: params.agentSessionId, elapsedMs },
+            "Antigravity quota stall after 429 error; aborting turn");
+        },
+      });
+      watch.start();
+      for await (const raw of process.events) {
+        watch.recordStdoutEvent();
+        for (const event of mapper.accept(raw)) {
+          watch.recordEvent(event);
+          if (event.type === "session") await writeFile(markerPath, event.session_id, { mode: 0o600 });
+          yield engineEventFrame(event);
+        }
       }
       const exit = await process.done;
       await cleanedUp;
+      await watch.stop();
       const terminalEvents = mapper.terminal(exit, process.interruptSignalled);
       const generationUsage = this.mergeGenerationUsage(mapper, resumeStructure);
       const lastTerminal = terminalEvents.at(-1);
@@ -286,6 +316,7 @@ export class AntigravityEngineAdapter implements EnginePort {
       }
       return resumable ? mapper.nativeSessionId : undefined;
     } catch (error) {
+      await watch?.stop();
       if (process) { process.interrupt(); await process.done; }
       const usage = addAntigravityUsage(this.usageCarry, mapper.usage);
       const firstCall = this.firstCallCarry ?? mapper.firstCall ?? undefined;
@@ -306,6 +337,7 @@ export class AntigravityEngineAdapter implements EnginePort {
       });
       return undefined;
     } finally {
+      await watch?.stop();
       // If a frame consumer stops early, keep ownership until the CLI closes.
       if (process) { process.interrupt(); await process.done; }
       this.active = undefined;

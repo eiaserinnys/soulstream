@@ -1055,3 +1055,45 @@ it("keeps an idle account usable and respects a worker block on the only usable 
     available: false, resets_at: T05,
   });
 });
+
+it("scopes worker requests to the session host and excludes setup rights", async () => {
+  const { default: fastify } = await import("fastify");
+  const { registerNodeAgentProfileRoutes } = await import("../src/node/node_agent_profile_routes.js");
+  const app = fastify();
+  const service = createService({
+    node: poolNode({ claude_account_pool_v1: true, non_admin_sandbox_v1: true },
+      [preset, tangoPreset, { ...preset, id: "kimi-victor" }, quebecPreset]),
+    usage: summary(poolProvider([poolAccount("a"), poolAccount("b", { scope: "all", until: T05 })])),
+  });
+  registerNodeAgentProfileRoutes(app, {
+    provider: { listAgentProfiles: vi.fn(), getUserPortrait: vi.fn(), previewAgentContext: vi.fn() },
+    modelPresetProvider: service,
+    sessionAccess: {
+      worker: request => request.headers.worker as string,
+      node: async id => id === "missing" ? undefined : id === "remote" ? "node-b" : "node-a",
+      viewer: async id => ({
+        restricted: id !== "admin",
+        canSetUp: () => true,
+        useScope: () => id === "admin" ? { kind: "all" } : id === "except"
+          ? { kind: "all_except", deniedAccountIds: ["a"] } : { kind: "accounts", accountIds: ["b"] },
+      }),
+    },
+  });
+  const get = (id = "", worker = "node-a") => app.inject({
+    url: "/api/nodes/node-a/model-presets" + (id ? "?refresh=1&session_id=" + id : ""), headers: { worker },
+  });
+  try {
+    expect((await get("b", "node-b")).statusCode).toBe(403);
+    expect((await get("b", "")).statusCode).toBe(403);
+    expect((await get("remote")).statusCode).toBe(403);
+    expect((await get("missing")).statusCode).toBe(404);
+    expect((await get()).json().model_presets).toEqual(service.listForNode("node-a"));
+    expect((await get("b")).json().model_presets).toMatchObject([
+      { available: false, resets_at: T05 }, { available: false, resets_at: T05 },
+      { available: false, reason: "no_account_permission" }, { available: false },
+    ]);
+    expect((await get("except")).json().model_presets[2].available).toBe(true);
+    expect((await get("admin")).json().model_presets.map((p: ModelPresetAvailability) => p.available))
+      .toEqual([true, true, true, true]);
+  } finally { await app.close(); }
+});

@@ -173,6 +173,7 @@ export interface ClaudeRunOptions {
   systemPromptBlocks?: string[];
   /** Python `agent profile.allowed_tools` → Claude SDK `ClaudeAgentOptions.allowedTools`. */
   explicitTools?: string[];
+  sandboxAllowedTools?: string[];
   allowedTools?: string[];
   /** Python `agent profile.disallowed_tools` → Claude SDK `disallowedTools`. */
   disallowedTools?: string[];
@@ -1232,6 +1233,7 @@ export class ClaudeEngineAdapter
       ...(params.explicitTools ? {
         explicitTools: params.explicitTools,
         allowedTools: params.explicitTools.map(name => "mcp__soulstream__" + name),
+        sandboxAllowedTools: params.allowedTools,
       } : params.allowedTools !== undefined ? { allowedTools: params.allowedTools } : {}),
       ...(params.disallowedTools !== undefined ? { disallowedTools: params.disallowedTools } : {}),
       ...(params.maxTurns !== undefined ? { maxTurns: params.maxTurns } : {}),
@@ -1247,7 +1249,8 @@ export class ClaudeEngineAdapter
         ? { autoMemoryEnabled: params.claudeAutoMemoryEnabled }
         : {}),
       ...(params.explicitTools ? {
-        resolvedMcpServers: (this.resolvedMcpServers ?? []).filter(isSoulstreamInternalMcpServer),
+        resolvedMcpServers: (this.resolvedMcpServers ?? []).filter(server => isSoulstreamInternalMcpServer(server) ||
+          (this.isolation?.spec.systemFilesOnly === true && server.type !== "stdio" && server.allow_in_sandbox === true)),
       } : {}),
       env,
       ...(params.scheduleToolUseEnabled && params.agentSessionId && channel && signal

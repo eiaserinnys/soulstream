@@ -1,13 +1,17 @@
 import { isRecord } from "@soulstream/wire-schema/json-record";
+import { sandboxMcpRefusal } from "@soulstream/wire-schema/agent-profile-mcp";
 import { z } from "zod";
 
-import { invalidInput } from "./errors.js";
-import { assertSecretName } from "./secret_refs.js";
+import { invalidInput, McpCentralError } from "./errors.js";
+import type { LivePostgresSql } from "../runtime/live_db_sql.js";
+import { mapValues, sandboxCredentials, secretResolver } from "./node_snapshot.js";
+import { assertSecretName, collectSecretReferences } from "./secret_refs.js";
 import type {
   McpBindingInput,
   McpProfileInput,
   McpServerDefinition,
   McpServerInput,
+  McpServerRecord,
   McpServerType,
   McpWriteOptions,
 } from "./types.js";
@@ -78,6 +82,9 @@ export function parseServerDefinition(value: unknown, label: string): McpServerD
     throw invalidInput(`${label}.name must be a non-empty string`);
   }
   if (!isRecord(value.config)) throw invalidInput(`${label}.config must be an object`);
+  if (value.config.allow_in_sandbox !== undefined && typeof value.config.allow_in_sandbox !== "boolean") {
+    throw invalidInput(`${label}.config.allow_in_sandbox must be a boolean`);
+  }
   const parsed = configSchema(type).safeParse(value.config);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
@@ -209,4 +216,31 @@ export function parseWriteOptions(value: unknown): McpWriteOptions {
     ...(expectedRevision === undefined ? {} : { expectedRevision }),
     ...(expectedVersion === undefined ? {} : { expectedVersion }),
   };
+}
+
+/** Checks staged secret values in the same transaction that saves the definition. */
+export async function assertSandboxServerWrite(
+  sql: LivePostgresSql,
+  server: McpServerRecord,
+  shared: McpServerRecord | undefined,
+  hostSecretNames: readonly string[],
+): Promise<void> {
+  const definitions = [server, ...Object.values(server.node_overrides)];
+  const enabled = definitions.filter(definition => definition.config.allow_in_sandbox === true);
+  if (enabled.length === 0) return;
+  const protectedCredentials = await sandboxCredentials(sql, shared, hostSecretNames);
+  const names = collectSecretReferences(enabled.map(definition => definition.config));
+  const rows = await sql<{ name: string; value: string }[]>`
+    SELECT name, value FROM mcp_secrets WHERE name = ANY(${[...names]})
+  `;
+  const resolve = secretResolver(new Map(rows.map(row => [row.name, row.value])));
+  for (const definition of enabled) {
+    const reason = sandboxMcpRefusal(server.id, definition.type,
+      [definition.config, mapValues(definition.config, resolve)],
+      protectedCredentials.names, protectedCredentials.values);
+    if (reason) {
+      throw new McpCentralError("MCP_SANDBOX_SERVER_INELIGIBLE", 400,
+        `MCP server ${server.id} cannot be allowed in sandboxed sessions: ${reason}`);
+    }
+  }
 }

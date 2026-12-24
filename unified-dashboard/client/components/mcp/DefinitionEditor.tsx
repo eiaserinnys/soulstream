@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useId, useRef, useState } from "react";
-import { Button, Checkbox, Input } from "@seosoyoung/soul-ui";
+import { Button, Checkbox, Input, Switch } from "@seosoyoung/soul-ui";
 import {
   inputControlClassName,
   inputFieldClassName,
@@ -265,7 +265,9 @@ export function DefinitionEditor({
               onChange={(event) => {
                 const type = event.target.value as DefinitionDraft["type"];
                 setNewKind(type === "stdio" ? "env" : "header");
-                onChange({ ...value, type });
+                const config = { ...value.config };
+                if (type === "stdio") delete config.allow_in_sandbox;
+                onChange({ ...value, type, config });
               }}
               className={selectClass}
             >
@@ -406,6 +408,15 @@ export function DefinitionEditor({
             }
           />
           {t("mcp.cacheToolList")}
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <Switch
+            aria-label={t("mcp.allowInSandbox")}
+            checked={value.config.allow_in_sandbox === true}
+            disabled={value.type === "stdio"}
+            onCheckedChange={(checked) => setConfig("allow_in_sandbox", checked === true)}
+          />
+          {t("mcp.allowInSandbox")}
         </label>
       </div>
     </SettingsGroupBox>

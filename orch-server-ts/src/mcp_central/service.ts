@@ -18,12 +18,12 @@ import {
   assertServerId,
   assertTransportNames,
   buildSecretMetas,
-  effectiveName,
+  assertProfileServerNames,
   resolveUploadIcon,
   secretReferences,
   serverView,
 } from "./service_shared.js";
-import { parseServerInput, parseWriteOptions } from "./server_validation.js";
+import { assertSandboxServerWrite, parseServerInput, parseWriteOptions } from "./server_validation.js";
 import {
   type McpConfigView,
   type McpManagedNodeAck,
@@ -49,7 +49,8 @@ export type McpCentralService = ReturnType<typeof createMcpCentralService>;
 export function createMcpCentralService(options: McpCentralServiceOptions) {
   const repository = createMcpCentralRepository({ resolveSql: options.resolveSql });
   const profileService = createProfileService({ repository });
-  const rollbackService = createRollbackService({ repository });
+  const hostSecretNames = () => modelPresetSecretReferences(options.modelCatalog).map(reference => reference.secretName);
+  const rollbackService = createRollbackService({ repository, hostSecretNames });
 
   async function getConfig(): Promise<McpConfigView> {
     const sql = await options.resolveSql();
@@ -107,17 +108,10 @@ export function createMcpCentralService(options: McpCentralServiceOptions) {
       };
       assertTransportNames(candidate);
 
-      const others = (await repository.listServers(tx)).filter((server) => server.id !== id);
-      for (const nodeId of candidate.node_scope) {
-        const name = effectiveName(candidate, nodeId);
-        for (const other of others) {
-          if (!other.node_scope.includes(nodeId)) continue;
-          if (effectiveName(other, nodeId) === name) {
-            throw conflict(
-              "MCP_DUPLICATE_SERVER_NAME",
-              `server name is already used on node ${nodeId}: ${name}`,
-            );
-          }
+      const others = (await repository.listServers(tx)).filter(server => server.id !== id);
+      for (const profile of await repository.listProfiles(tx)) {
+        if (profile.mcp_servers.includes(id)) {
+          assertProfileServerNames([...others, candidate], profile.mcp_servers);
         }
       }
 
@@ -128,6 +122,8 @@ export function createMcpCentralService(options: McpCentralServiceOptions) {
       for (const [name, value] of Object.entries(parsed.inline_secrets ?? {})) {
         await repository.upsertSecret(tx, name, value);
       }
+
+      await assertSandboxServerWrite(tx, candidate, others.find(server => server.id === "atom"), hostSecretNames());
 
       const nextIcon = await resolveUploadIcon(repository, tx, id, requestedIcon);
 

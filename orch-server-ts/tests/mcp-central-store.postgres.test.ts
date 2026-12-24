@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createMcpCentralService } from "../src/mcp_central/service.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
@@ -46,6 +46,103 @@ describePostgres("MCP central config store (PostgreSQL)", () => {
     await harness.sql`DELETE FROM mcp_secrets`;
     await harness.sql`DELETE FROM mcp_managed_nodes`;
     await harness.sql`DELETE FROM mcp_config_state`;
+  });
+
+  it("refuses sandbox entries that contain or reference central host credentials", async () => {
+    await service.addManagedNode("node-a");
+    const http = (headers: Record<string, unknown>) => ({
+      name: "atom", type: "streamable_http", node_scope: ["node-a"],
+      config: { url: "https://atom.example.test/mcp", headers },
+    });
+    await service.putServer("atom", http({ "x-api-key": "fake-shared-value" }));
+    await harness.sql`
+      INSERT INTO mcp_secrets (name, value) VALUES
+        ('atom-instruction-key', 'fake-instruction-value'),
+        ('alias-instruction', 'fake-instruction-value')
+    `;
+    const entries = [
+      ["atom", http({})],
+      ["candidate", { ...http({}), type: "stdio", config: { command: "node" } }],
+      ...[
+        "{{secret:srv-atom-hdr-x-api-key}}",
+        "Bearer fake-shared-value",
+        "{{secret:atom-instruction-key}}",
+        "{{secret:alias-instruction}}",
+        "fake-instruction-value",
+        "{{env:HOST_AUTH_TOKEN}}",
+        { env: "HOST_AUTH_TOKEN" },
+      ].map(value => ["candidate", http({ "x-api-key": value })] as const),
+    ] as const;
+    for (const [id, entry] of entries) {
+      await expect(service.putServer(id, {
+        ...entry, config: { ...entry.config, allow_in_sandbox: true },
+      })).rejects.toThrow(new RegExp("^MCP server " + id +
+        " cannot be allowed in sandboxed sessions: (stdio transport|shared Atom entry|contains or references a host credential)$"));
+    }
+    expect((await service.getConfig()).servers.map(server => server.id)).toEqual(["atom"]);
+  });
+
+  it("does not pass an opted-in server after its key changes to a host credential", async () => {
+    await service.addManagedNode("node-a");
+    await service.putSecret("atom-instruction-key", "fake-instruction-key");
+    await service.putSecret("branch-key", "fake-branch-key");
+    const payload = {
+      type: "streamable_http", node_scope: ["node-a"],
+      config: { url: "https://atom.example.test/mcp", allow_in_sandbox: true,
+        headers: { "x-api-key": "{{secret:branch-key}}" } },
+    };
+    await service.putServer("candidate", payload);
+    const revision = (await service.listRevisions({ target: "server", target_id: "candidate" }))[0]!;
+    await service.putSecret("branch-key", "fake-instruction-key");
+    const { buildNodeSnapshot } = await import("../src/mcp_central/node_snapshot.js");
+    const snapshot = await buildNodeSnapshot(harness.sql as unknown as LivePostgresSql, "node-a");
+    expect(snapshot.display.registry.servers[0]).toMatchObject({ allow_in_sandbox: true });
+    expect(snapshot.runtime.registry.servers[0]).not.toHaveProperty("allow_in_sandbox");
+    await expect(service.rollback(revision.id)).rejects.toMatchObject({
+      code: "MCP_SANDBOX_SERVER_INELIGIBLE",
+      message: "MCP server candidate cannot be allowed in sandboxed sessions: contains or references a host credential",
+    });
+  });
+
+  it("disregards the obsolete legacy access setting when checking credential values", async () => {
+    await service.addManagedNode("node-a");
+    vi.stubEnv("LEGACY_SERVICE_TOKEN_ACCESS", "off");
+    vi.stubEnv("SYSTEM_BEARER_TOKEN", "synthetic-system-token");
+    try {
+      const candidate = {
+        type: "streamable_http", node_scope: ["node-a"],
+        config: { allow_in_sandbox: true, url: "https://office.example.test/mcp" },
+      };
+      const { result } = await service.putServer("office", candidate);
+      expect(result.config.allow_in_sandbox).toBe(true);
+      const { buildNodeSnapshot } = await import("../src/mcp_central/node_snapshot.js");
+      const snapshot = await buildNodeSnapshot(harness.sql as unknown as LivePostgresSql, "node-a");
+      expect(snapshot.runtime.registry.servers[0]).toMatchObject({ allow_in_sandbox: true });
+      await expect(service.putServer("unsafe", {
+        ...candidate, config: { ...candidate.config, headers: { Authorization: "Bearer synthetic-system-token" } },
+      })).rejects.toMatchObject({ code: "MCP_SANDBOX_SERVER_INELIGIBLE" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("allows two Atom entries on one node in distinct profiles", async () => {
+    await service.addManagedNode("node-a");
+    for (const branch of ["a", "b"]) {
+      await service.putServer("atom-" + branch, {
+        name: "atom", type: "streamable_http", node_scope: ["node-a"],
+        config: {
+          url: "https://atom.example.test/mcp", allow_in_sandbox: true,
+          headers: { "x-api-key": "fake-branch-key-" + branch },
+        },
+      });
+      await service.putProfile("profile-" + branch, { mcp_servers: ["atom-" + branch] });
+    }
+    const config = await service.getConfig();
+    expect(config.servers.map(server => [server.name, server.config.allow_in_sandbox]))
+      .toEqual([["atom", true], ["atom", true]]);
+    await expect(service.putProfile("duplicate", { mcp_servers: ["atom-a", "atom-b"] }))
+      .rejects.toMatchObject({ code: "MCP_DUPLICATE_SERVER_NAME" });
   });
 
   it("moves fixed header, query and env values into mcp_secrets and keeps only references", async () => {
