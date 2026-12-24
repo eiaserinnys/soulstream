@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import pino from "pino";
 
+import { createNotificationScopeResolver } from "../../src/runtime/worker_composition.js";
+import * as transport from "../../src/control_plane/persistence_host_transport.js";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
 import {
   TaskInterventionRoute,
@@ -801,6 +803,36 @@ describe("TaskInterventionRoute.addIntervention", () => {
       expect(autoResumeTransition.resume).not.toHaveBeenCalled();
     },
   );
+
+  it("queues a denied same-node completion even when the remaining session is unscoped", async () => {
+    const deliveryId = "71828df1-b53a-4728-bd40-70051447c40c";
+    const access = vi.spyOn(transport, "fetchOrchResponse").mockResolvedValueOnce(Response.json({
+      nonAdminOwner: false, profileAllowListed: true, scopedSteering: false, deniedDeliveryIds: [deliveryId],
+    }));
+    try {
+      const task = makeTask({
+        status: "running",
+        runner: { ...activeRunner(), engine: { backendId: "claude" } } as NonNullable<Task["runner"]>,
+      });
+      const gate = makeDeliveryGate(admitted(deliveryId, "completion_notification"));
+      const { route, runningInterventionTransition } = makeSubject([task], gate, {
+        resolveNotificationScope: createNotificationScopeResolver({ baseUrl: "http://localhost:5200", headers: {} }),
+      });
+      const result = await route.addIntervention({
+        agentSessionId: task.agentSessionId, text: "completion", user: "system",
+        deliveryId, deliveryIntent: "completion_notification", completionId: "completion:" + deliveryId,
+        relationKey: "delivery:" + deliveryId,
+      }, vi.fn());
+
+      expect(runningInterventionTransition.deliver).not.toHaveBeenCalled();
+      expect(runningInterventionTransition.queueOnly).toHaveBeenCalledExactlyOnceWith(
+        task, expect.objectContaining({ deliveryId }),
+      );
+      expect(result).toMatchObject({ queued: true, consumeWhen: "next_turn" });
+    } finally {
+      access.mockRestore();
+    }
+  });
 
   it.each([
     { intent: "completion_notification", scoped: true },

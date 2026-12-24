@@ -62,6 +62,14 @@ import { composeWorktreeService, composeWorktreeSweeper, resolveWorktreeWorkspac
 import { listActiveTaskWorkspaceDirs } from "./task_active_workspace_dirs.js";
 export type { WorkerComposition, WorkerCompositionParams } from "./worker_composition_types.js";
 
+export function createNotificationScopeResolver(config: ReturnType<typeof buildOrchProxyConfig>) {
+  return async (sessionId: string, deliveryId: string) => {
+    const decision = await readWorkerTurnAccess(config, sessionId, [deliveryId]);
+    // A refusal can leave an unscoped session. Queue it for the executor to settle.
+    return decision.scopedSteering === true || decision.deniedDeliveryIds?.includes(deliveryId) === true;
+  };
+}
+
 export async function composeWorkerRuntime(params: WorkerCompositionParams): Promise<WorkerComposition> {
   const { env, logger, agentRegistry, mcpConfigService, codexCliPath, antigravityCliPath, agentProfileSource } = params;
   const modelCatalog = params.modelCatalog;
@@ -239,8 +247,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     modelCatalog,
     sessionMutations,
     observePersistentResume, attachmentRuntime.taskRuntime.prepareAttachmentInput,
-    async (sessionId, deliveryId) =>
-      (await readWorkerTurnAccess(orchProxyConfig, sessionId, [deliveryId])).scopedSteering === true,
+    createNotificationScopeResolver(orchProxyConfig),
   );
   worktreeService = composeWorktreeService(env, orchHostClientDeps,
     () => listActiveTaskWorkspaceDirs(taskManager.listTasks(), (profileId) => agentRegistry.get(profileId)?.workspace_dir),
