@@ -1366,6 +1366,7 @@ export async function createLiveProductionApplication(
       auth: { requireAuth: true, bearerToken: config.mcp_external_ingress_bearer_token!, allowedHosts: config.mcp_allowed_hosts! },
     } } : {}),
     ...buildProductionRouteOptions({
+      backendPermissions,
       resolveAuditSql: resolveSqlClient,
       async turnAccounts(id, nodeId, deliveryIds) {
         const sql = await sqlResolver.resolveSql();
@@ -2086,6 +2087,7 @@ function warningMessage(message: string, error: unknown): string {
 }
 
 type ProductionRouteOptionDeps = {
+  readonly backendPermissions?: ReturnType<typeof createBackendPermissionResolver>;
   readonly turnAccounts?: (id:string, nodeId:string, deliveries?:readonly string[]) => Promise<{owner: Awaited<ReturnType<SessionOwnerResolver>>; scopes: ExecutionAccounts["scopes"]}>;
   readonly resolveAuditSql?: () => Promise<SqlClient>;
   readonly config: CreateAppOptions["config"];
@@ -2129,6 +2131,7 @@ type ProductionRouteOptionDeps = {
 };
 
 export function buildProductionRouteOptions({
+  backendPermissions,
   turnAccounts,
   resolveAuditSql,
   config,
@@ -2322,7 +2325,8 @@ export function buildProductionRouteOptions({
       resolveOAuthAccess: providers.authenticatedUserResolvers.resolveOAuthAccess,
       nodeCredentials,
     },
-    adminUsersRoutes: { ...providers.adminUsersRoutes, provider: { ...providers.adminUsersRoutes.provider, ...adminAccess } },
+    adminUsersRoutes: { ...providers.adminUsersRoutes, provider: { ...providers.adminUsersRoutes.provider, ...adminAccess,
+      backendPermissions, connectedNodes: () => runtime.registry.listConnectedNodes() } },
     atomRoutes: providers.atomRoutes,
     authRoutes: providers.authRoutes,
     attachmentRoutes: providers.attachmentRoutes,

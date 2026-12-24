@@ -5,6 +5,12 @@ import {
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 
 export type Backend = "claude" | "codex" | "antigravity";
+export type BackendTarget = {
+  backendId: Backend;
+  action: "use" | "manage";
+  accountKey?: string;
+  customEndpoint?: "1";
+};
 type Principal = { kind: "user" | "agent_profile"; id: string };
 type Rule = {
   role_id: string;
@@ -103,13 +109,18 @@ export function createBackendPermissionResolver(
     }
     async function describe(backend: Backend, level: Rule["level"], key?: string) {
       const result = explain(backend, level, key);
-      const assignments = await sql<Pick<Rule, "role_id" | "role_name" | "group_name">[]>`${sources} SELECT s.role_id,r.name AS role_name,s.group_name FROM sources s JOIN roles r ON r.id=s.role_id ORDER BY r.name,s.group_name NULLS FIRST`;
+      const assignments = await sql<Pick<Rule, "role_id" | "role_name" | "group_name">[]>`
+        ${sources}
+        SELECT s.role_id,r.name AS role_name,s.group_name
+        FROM sources s JOIN roles r ON r.id=s.role_id
+        ORDER BY r.name,s.group_name NULLS FIRST`;
       const roles = assignments.map(source => {
         const sameSource = (r: Rule) =>
           r.role_id === source.role_id && r.group_name === source.group_name;
-        const rule = matching(backend, level).find(r => sameSource(r) &&
-          (r.account_key === null || r.account_key === key?.toLowerCase())) ?? null;
-        const decided = result.deciding !== null && sameSource(result.deciding);
+        const nearest = result.nearest.find(r => r.role_id === source.role_id);
+        const rule = nearest ? { ...nearest, ...source } : null;
+        const decided = result.deciding !== null && sameSource(result.deciding)
+          && result.deciding.effect === rule?.effect;
         return {
           ...source, rule, decided,
           overridden: rule?.effect === "allow" && result.deciding?.effect === "deny",
@@ -117,9 +128,9 @@ export function createBackendPermissionResolver(
       });
       return { ...result, roles };
     }
-    function useScope(backend: Backend): AccountScope {
-      const entries = matching(backend, "use");
-      const parent = explain(backend, "use");
+    function scopeFor(backend: Backend, action: Rule["level"]): AccountScope {
+      const entries = matching(backend, action);
+      const parent = explain(backend, action);
       if (parent.deciding?.effect === "deny")
         return { kind: "accounts", accountIds: [] };
       const denied = new Set<string>(),
@@ -136,9 +147,35 @@ export function createBackendPermissionResolver(
             },
       );
     }
+    async function describeTarget({backendId, action, accountKey, customEndpoint}: BackendTarget) {
+      const scope = scopeFor(backendId, action);
+      const whole = !accountKey && !customEndpoint;
+      const only = scope.kind === "accounts" && scope.accountIds.length > 0;
+      const result = await describe(backendId, action, accountKey);
+      if (!whole) return { ...result, scope, singleAccountOnly: Boolean(customEndpoint && only) };
+
+      // A backend may have several independently deciding account rules.
+      const keys = new Set(matching(backendId, action).flatMap(r => r.account_key ? [r.account_key] : []));
+      const accountRules = [...keys].flatMap(key => {
+        const rule = explain(backendId, action, key).deciding;
+        return rule?.account_key ? [rule] : [];
+      });
+      const deciding = result.deciding ?? accountRules.find(rule => rule.effect === "allow") ?? accountRules[0] ?? null;
+      const roles = result.roles.map(role => {
+        const decisions = accountRules.filter(rule =>
+          rule.role_id === role.role_id && rule.group_name === role.group_name);
+        const rule = role.rule ?? decisions[0] ?? matching(backendId, action).find(entry =>
+          entry.role_id === role.role_id && entry.group_name === role.group_name) ?? null;
+        return { ...role, rule, decided: role.decided || (rule !== null && decisions.includes(rule)),
+          overridden: role.overridden || (rule?.effect === "allow" && !!rule.account_key &&
+            explain(backendId, action, rule.account_key).deciding?.effect === "deny") };
+      });
+      return { ...result, roles, allowed: result.allowed || only, deciding, scope, accountRules };
+    }
     return {
       describe,
-      useScope,
+      describeTarget,
+      useScope: (backend: Backend) => scopeFor(backend, "use"),
       explain,
       canSetUp: (backend: Backend, key?: string) =>
         explain(backend, "manage", key).allowed,

@@ -21,6 +21,11 @@ import type { AgentLaunchProjection, AccountScopes } from "./agent_effective_per
 
 type ExecutionTier = "full" | "restricted";
 
+export function supportsExecutionTier(capabilities: NodeConnectionSnapshot["capabilities"], tier: ExecutionTier, backend?: string) {
+  return tier !== "restricted" ||
+    (capabilities.non_admin_sandbox_v1 === true && (backend === undefined || backend === "claude"));
+}
+
 export type ExecutionAccounts = {
   scopes: AccountScopes;
   customEndpoint: (nodeId: string, presetId?: string) => boolean;
@@ -307,8 +312,7 @@ export class SessionCommandRouter {
     backend?: string,
     launch?: AgentLaunchProjection,
   ): void {
-    if (tier !== "restricted") return;
-    if (node.capabilities.non_admin_sandbox_v1 === true && (backend === undefined || backend === "claude")) return;
+    if (supportsExecutionTier(node.capabilities, tier, backend)) return;
     this.reportIsolationRefusal?.(agentSessionId, launch);
     throw new SessionCommandRouteError({
       code: "SESSION_ISOLATION_UNAVAILABLE",

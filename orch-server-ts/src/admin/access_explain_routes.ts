@@ -1,3 +1,4 @@
+import { supportsExecutionTier } from "../session/session_command_router.js";
 import { canUseProfile, readProfileUsePolicy, readProfileUseResources } from "../session/profile_use_policy.js";
 import { resolveAgentEffectivePermission, resolveAgentProfilePermission } from "../session/agent_effective_permission.js";
 import type { FastifyInstance } from "fastify";
@@ -16,9 +17,18 @@ export const accessExplainRequirements = {
 const userId = z.string().uuid();
 const folderId = z.string().min(1);
 const subjectQuery = z.object({ userId: userId.optional(), agentProfileId: folderId.optional(), sessionId: folderId.optional(), folderId: folderId.optional(), itemId: folderId.optional(), profileItemId: folderId.optional() });
-const explainQuery = subjectQuery
+const targets = subjectQuery.extend({
+  backendId: z.enum(["claude", "codex", "antigravity"]).optional(),
+  accountKey: z.string().trim().min(1).optional(),
+  customEndpoint: z.literal("1").optional(),
+  action: z.enum(["use", "manage"]).optional(),
+});
+const explainQuery = targets
+  .refine(q => q.backendId
+    ? Boolean(q.action && (!q.customEndpoint || (q.backendId === "claude" && q.action === "use" && !q.accountKey)))
+    : !q.accountKey && !q.customEndpoint && !q.action)
   .refine(query => [query.userId, query.agentProfileId, query.sessionId].filter(Boolean).length === 1)
-  .refine(query => [query.folderId, query.itemId, query.profileItemId].filter(Boolean).length === 1);
+  .refine(query => [query.folderId, query.itemId, query.profileItemId, query.backendId].filter(Boolean).length === 1);
 const reachQuery = subjectQuery.pick({ userId: true, folderId: true })
   .refine(query => Boolean(query.userId) !== Boolean(query.folderId));
 
@@ -40,7 +50,7 @@ async function describeAgentEntries(
   return { ...result, entryRoles, entryFolders };
 }
 
-export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick<AdminUsersRouteProvider, "roleSql" | "agentActor" | "currentEmail" | "isAdminEmail">) {
+export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick<AdminUsersRouteProvider, "roleSql" | "backendPermissions" | "connectedNodes" | "agentActor" | "currentEmail" | "isAdminEmail">) {
   app.get("/api/admin/access/subjects", async (request, reply) => {
     const actor = await requireAdmin(request, reply, provider);
     if (!actor) return reply;
@@ -49,6 +59,8 @@ export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick
     const [actorRow] = await sql<{ id: string }[]>`SELECT id FROM users WHERE email = ${actor}`;
     await recordRead(sql, { action: "access.subjects", channel: "web", userId: actorRow?.id });
     return {
+      savedAccounts: await sql`SELECT DISTINCT backend_id AS backend, account_key AS key, account_label AS label
+        FROM role_entries WHERE resource_kind='backend_account' ORDER BY backend, key, label`,
       agentProfiles: await sql`SELECT agent_id AS id, name FROM agent_profiles ORDER BY name, agent_id`,
       sessions: await sql`SELECT session_id AS id, COALESCE(display_name, session_id) AS name
         FROM sessions WHERE status = 'running' ORDER BY name, session_id`,
@@ -64,7 +76,7 @@ export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick
 
       const sql = await provider.roleSql();
       const { userId: subjectId } = query.data;
-      const { agentProfileId, sessionId, profileItemId, itemId } = subjectQuery.parse(query.data);
+      const { agentProfileId, sessionId, profileItemId, itemId, backendId, accountKey, customEndpoint, action: backendAction } = targets.parse(query.data);
       let targetFolder = query.data.folderId;
       if (itemId) {
         const [item] = await sql<{ folder_id: string | null }[]>`
@@ -78,13 +90,13 @@ export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick
         targetFolder = item.folder_id;
       }
 
-      const folders = await sql<Folder[]>`
+      const folders = backendId ? [] : await sql<Folder[]>`
         SELECT id, name FROM folders
         WHERE ${targetFolder ?? null}::text IS NULL OR id = ${targetFolder ?? null}
         ORDER BY name, id`;
       if (targetFolder && !folders.length) return reply.code(404).send({ detail: "Folder not found" });
 
-      const people = await sql<Person[]>`
+      const people = backendId && !subjectId ? [] : await sql<Person[]>`
         SELECT id, is_admin AS "isAdmin", disabled FROM users
         WHERE ${subjectId ?? null}::uuid IS NULL OR id = ${subjectId ?? null}
         ORDER BY email`;
@@ -107,6 +119,26 @@ export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick
         reason: sessionId ? "Explained session " + sessionId
           : agentProfileId ? "Explained agent profile " + agentProfileId : undefined,
       });
+
+      if (backendId && backendAction) {
+        const { backendPermissions, connectedNodes } = provider;
+        if (!backendPermissions || !connectedNodes) return reply.code(503).send();
+        const target = { backendId, action: backendAction, accountKey, customEndpoint };
+        const permission = sessionId ? await resolveAgentEffectivePermission(sql, sessionId)
+          : agentProfileId ? await resolveAgentProfilePermission(sql, agentProfileId) : null;
+        if (!subjectId && !permission) return reply.code(404).send({ detail: "Profile not found" });
+        const result = permission ? await permission.explainBackend(backendPermissions, target)
+          : { ...await (await backendPermissions({kind: "user", id: subjectId!})).describeTarget(target),
+              disabled: person!.disabled, restricted: !person!.isAdmin || person!.disabled };
+        if (backendAction === "manage") return result;
+        const tier = result.restricted ? "restricted" : "full";
+        const disabled = "disabled" in result && result.disabled;
+        const computers = disabled ? [] : connectedNodes().filter(node =>
+          node.supportedBackends.includes(backendId) && supportsExecutionTier(node.capabilities, tier, backendId)
+        ).map(node => node.nodeId);
+        const adminOnly = !disabled && !supportsExecutionTier({non_admin_sandbox_v1: true}, tier, backendId);
+        return { ...result, sandbox: { computers, adminOnly } };
+      }
 
       if (profileItemId) {
         const resources = await readProfileUseResources(sql);
