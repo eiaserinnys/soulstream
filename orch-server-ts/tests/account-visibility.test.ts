@@ -48,3 +48,66 @@ it("recomputes pool and quotas without the denied account", () => {
   expect(JSON.stringify(result)).not.toContain("b@example.org");
   expect(result.accounts).toMatchObject([{ id: "a", can_use: true, can_manage: false }]);
 });
+
+const visible = usage.accounts![0]!;
+const until = "2030-01-01T00:00:00.000Z";
+function project(account: typeof visible) {
+  return projectProviderUsageForScope(
+    { ...usage, accounts: [account, usage.accounts![1]!] },
+    "claude",
+    "local",
+    { useScope: () => ({ kind: "accounts", accountIds: ["a"] }), canSetUp: () => false },
+    0,
+  );
+}
+
+it("counts idle accounts without using their weekly figures", () => {
+  expect(project({ ...visible, auth_state: "idle" })).toMatchObject({
+    pool: { available_count: 1, best_weekly_remaining_percent: null },
+    weeklyRemainingPercent: null,
+    quotas: [],
+  });
+});
+
+it("combines active blocks with usage resets and distinguishes scoped blocks", () => {
+  const blocked = project({ ...visible, blocked: { scope: "all", until } });
+  expect(blocked.pool).toMatchObject({ available_count: 0, earliest_available_at: until });
+  expect(blocked.quotas).toEqual([]);
+  const scoped = project({ ...visible, blocked: { scope: "mike", until } });
+  expect(scoped.pool?.available_count).toBe(1);
+  expect(scoped.scoped_pools?.mike).toMatchObject({ available_count: 0, earliest_available_at: until });
+  const later = "2031-01-01T00:00:00.000Z";
+  expect(
+    project({
+      ...visible,
+      blocked: { scope: "all", until },
+      usage: {
+        ...visible.usage,
+        five_hour: { used_percent: 100, resets_at: later },
+      },
+    }).pool?.earliest_available_at,
+  ).toBe(later);
+});
+
+it("returns the client quota IDs and windows from visible accounts only", () => {
+  const result = project({
+    ...visible,
+    usage: {
+      ...visible.usage,
+      five_hour: { used_percent: 30, resets_at: until },
+      scoped: [{ key: "mike", label: "Mike", used_percent: 75, resets_at: until }],
+    },
+  });
+  expect(result.quotas).toMatchObject([
+    { id: "claude:five_hour", window: "5h", remainingPercent: 70 },
+    { id: "claude:seven_day", window: "7d", remainingPercent: 40 },
+    {
+      id: "claude:weekly_scoped:mike",
+      window: "7d",
+      model: "Mike",
+      remainingPercent: 25,
+      resetAt: 1893456000,
+    },
+  ]);
+  expect(result.scoped_pools?.mike?.best_weekly_remaining_percent).toBe(25);
+});

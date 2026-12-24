@@ -1043,3 +1043,15 @@ it("limits quota to usable accounts and requires backend access for a custom end
     canSetUp: () => false,
   })?.[1]).toMatchObject({ available: true });
 });
+
+it("keeps an idle account usable and respects a worker block on the only usable account", () => {
+  const list = (account: UsageSummaryClaudeAccount) => createService({
+    node: poolNode(), usage: summary(poolProvider([account, poolAccount("other")])),
+  }).listForNode("node-a", {
+    useScope: () => ({ kind: "accounts", accountIds: ["a"] }), canSetUp: () => false,
+  })?.[0];
+  expect(list(poolAccount("a", null, "idle"))?.available).toBe(true);
+  expect(list(poolAccount("a", {scope: "all", until: T05}))).toMatchObject({
+    available: false, resets_at: T05,
+  });
+});

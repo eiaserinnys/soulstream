@@ -1,9 +1,9 @@
 import { allowsAccount } from "@soulstream/wire-schema/account-scope";
-import { effectiveWindowUsedPercent } from "@soulstream/wire-schema/claude-account-usage";
+import { parseClaudeUsageWindow, scopedWindowsOf } from "@soulstream/wire-schema/claude-account-usage";
 import {
   computeCentralPoolSummary,
   computeCentralScopedPools,
-  parseCentralUsagePayload,
+  bestAccountForScope,
 } from "../claude_central/usage_projection.js";
 import { accountKey, type createBackendPermissionResolver } from "../session/backend_permission.js";
 import type { UsageSummaryProvider, UsageSummaryProviderName } from "./usage_summary_service.js";
@@ -57,41 +57,43 @@ export function projectProviderUsageForScope(
   if (!accounts.length) return empty;
   const rows = accounts.map((a) => ({
     ...a,
-    auth_state: a.auth_state === "ok" ? ("ok" as const) : ("needs_relogin" as const),
-    usage: parseCentralUsagePayload(a.usage),
+    usage: {
+      five_hour: parseClaudeUsageWindow(a.usage.five_hour),
+      seven_day: parseClaudeUsageWindow(a.usage.seven_day),
+      scoped: [...(a.usage.scoped ?? [])],
+    },
   }));
-  function best(id: "five_hour" | "seven_day") {
-    let remainingPercent: number | null = null,
-      resetAt: number | null = null;
-    for (const row of rows) {
-      if (!row.enabled || row.auth_state !== "ok") continue;
-      const window = row.usage[id];
-      const used = effectiveWindowUsedPercent(window, now);
-      if (used === null || (remainingPercent !== null && 100 - used <= remainingPercent)) continue;
-      remainingPercent = 100 - used;
-      resetAt = window?.resets_at ? Date.parse(window.resets_at) / 1000 : null;
-    }
+  const scopedPools = computeCentralScopedPools(rows, now);
+  const general = bestAccountForScope(rows, "all", now)?.account.usage;
+  function quota(
+    value: { used_percent: number; resets_at: string | null } | null | undefined,
+    id: string, label: string, window: string, model: string | null = null,
+  ) {
+    if (!value) return null;
+    const ms = Date.parse(value.resets_at ?? "");
     return {
-      id,
-      label: id === "five_hour" ? "5h" : "7d",
-      window: id,
-      model: null,
-      remainingPercent,
-      resetAt,
+      id, label, window, model, source: usage.source ?? null,
+      remainingPercent: Math.min(100, Math.max(0, 100 - value.used_percent)),
+      resetAt: Number.isFinite(ms) ? Math.floor(ms / 1000) : null,
     };
   }
-  const short = best("five_hour"),
-    weekly = best("seven_day");
+  const short = quota(general?.five_hour, "claude:five_hour", "5시간", "5h");
+  const weekly = quota(general?.seven_day, "claude:seven_day", "7일", "7d");
+  const scoped = Object.keys(scopedPools).map(key => {
+    const best = bestAccountForScope(rows, key, now);
+    const value = scopedWindowsOf(best?.account.usage).find(w => w.key === key);
+    return value && quota(value, "claude:weekly_scoped:" + key, value.label, "7d", value.label);
+  });
   return {
     ...usage,
     accounts,
     pool: computeCentralPoolSummary(rows, "all", now),
-    scoped_pools: computeCentralScopedPools(rows, now),
-    quotas: [short, weekly].filter((q) => q.remainingPercent !== null),
-    weeklyRemainingPercent: weekly.remainingPercent,
-    weeklyResetAt: weekly.resetAt,
-    shortRemainingPercent: short.remainingPercent,
-    shortResetAt: short.resetAt,
+    scoped_pools: scopedPools,
+    quotas: [short, weekly, ...scoped].filter(q => q != null),
+    weeklyRemainingPercent: weekly?.remainingPercent ?? null,
+    weeklyResetAt: weekly?.resetAt ?? null,
+    shortRemainingPercent: short?.remainingPercent ?? null,
+    shortResetAt: short?.resetAt ?? null,
   };
 }
 
