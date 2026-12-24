@@ -66,7 +66,7 @@ function requireAccount(accounts: ExecutionAccounts | undefined, backend: string
 
 function launchFor(payload: Record<string, unknown>, profileId: string): AgentLaunchProjection {
   const caller = isRecord(payload.caller_info) ? payload.caller_info : undefined;
-  return {profileId, callerEmail:optionalNonEmptyString(caller?.email) ?? null,
+  return {profileId, model:optionalNonEmptyString(payload.model)?.trim() || undefined, callerEmail:optionalNonEmptyString(caller?.email) ?? null,
     callerSessionId:optionalNonEmptyString(payload.caller_session_id) ?? null,
     predecessorSessionId:optionalNonEmptyString(payload.predecessor_session_id) ?? null,
     cardId:optionalNonEmptyString(payload.cardId) ?? null};

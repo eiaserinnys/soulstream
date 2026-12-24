@@ -1,3 +1,4 @@
+import { EMPTY_MODEL_CATALOG } from "@soulstream/model-catalog";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -656,20 +657,70 @@ describe("Claude endpoint environment precedence", () => {
   it("uses only the resolved preset environment for selected, stored and default presets", async () => {
     const { claudeEndpointClassifier } = await import("../src/production.js");
     const profile = { env, defaultPreset: "custom" };
-    const selected = claudeEndpointClassifier(presets, { models: [] }, profile, "custom");
+    const selected = claudeEndpointClassifier(presets, EMPTY_MODEL_CATALOG, profile, "custom");
     expect(selected("local", "pool")).toBe(false);
     expect(selected("local", "empty")).toBe(false);
-    expect(claudeEndpointClassifier(presets, { models: [] }, profile, "pool")("local")).toBe(false);
-    expect(claudeEndpointClassifier(presets, { models: [] }, { env, defaultPreset: "pool" })("local")).toBe(false);
+    expect(claudeEndpointClassifier(presets, EMPTY_MODEL_CATALOG, profile, "pool")("local")).toBe(false);
+    expect(claudeEndpointClassifier(presets, EMPTY_MODEL_CATALOG, { env, defaultPreset: "pool" })("local")).toBe(false);
   });
 
   it("uses profile environment without a preset and honors preset endpoints and Kimi", async () => {
     const { claudeEndpointClassifier } = await import("../src/production.js");
-    const plain = claudeEndpointClassifier(presets, { models: [] }, { defaultPreset: null });
+    const plain = claudeEndpointClassifier(presets, EMPTY_MODEL_CATALOG, { defaultPreset: null });
     expect(plain("local")).toBe(false);
     expect(plain("local", "custom")).toBe(true);
     expect(plain("local", "kimi")).toBe(true);
-    expect(claudeEndpointClassifier(presets, { models: [] }, { env, defaultPreset: null })("local")).toBe(true);
+    expect(claudeEndpointClassifier(presets, EMPTY_MODEL_CATALOG, { env, defaultPreset: null })("local")).toBe(true);
+  });
+
+  it("uses a literal model ahead of the default, while keeping explicit and stored presets", async () => {
+    const { claudeEndpointClassifier } = await import("../src/production.js");
+    const catalog = { ...EMPTY_MODEL_CATALOG, presets: [{ ...presets[3]!, model: "kimi-literal" }] };
+    const profile = { defaultPreset: "custom" };
+    const literal = claudeEndpointClassifier(presets, catalog, profile, null, "claude-test");
+    expect(literal("local")).toBe(false);
+    expect(literal("local", "custom")).toBe(true);
+    expect(claudeEndpointClassifier(presets, catalog, profile, "custom", "claude-test")("local")).toBe(true);
+    expect(claudeEndpointClassifier(presets, catalog, profile, null, "kimi-literal")("local")).toBe(true);
+  });
+
+  it("checks literal models on create, existing dispatch and turn access", async () => {
+    const { claudeEndpointClassifier } = await import("../src/production.js");
+    const { requireWorkerScope } = await import("../src/session/session_command_router.js");
+    const registry = new InMemoryNodeRegistry();
+    registry.registerNode({
+      type: "node_register", node_id: "local", supported_backends: ["claude"],
+      agents: [{ id: "profile", name: "Profile", backend: "claude" }],
+    });
+    const node = registry.getConnectedNode("local")!;
+    node.capabilities.non_admin_sandbox_v1 = true;
+    const model = "claude-test";
+    const makeAccounts = (literalModel?: string) => ({
+      scopes,
+      customEndpoint: claudeEndpointClassifier(presets, EMPTY_MODEL_CATALOG, profile, null, literalModel),
+      reportDenied: vi.fn(),
+    });
+    let profile: { defaultPreset: string; env?: Record<string, string> } = { defaultPreset: "custom" };
+    const scopes: import("../src/session/session_command_router.js").ExecutionAccounts["scopes"] = {
+      claude: { kind: "all_except", deniedAccountIds: ["b"] },
+      codex: { kind: "all" },
+      antigravity: { kind: "all" },
+    };
+    const router = new SessionCommandRouter({ registry, resolveExecutionTier: async (_id, launch) => ({
+      tier: "restricted", backend: "claude", steeringNextTurn: false,
+      accounts: makeAccounts(launch ? launch.model : model),
+    }) });
+    const create = () => router.prepareExecutionCommand(node, { type: "create_session", agentSessionId: "s", profile: "profile", model });
+    const unsupported = { code: "WORKER_ACCOUNT_SCOPE_UNSUPPORTED" };
+    await expect(create()).rejects.toMatchObject(unsupported);
+    await expect(router.prepareExecutionCommand(node, { type: "intervene", agentSessionId: "s" }))
+      .rejects.toMatchObject(unsupported);
+    expect(() => requireWorkerScope(makeAccounts(model), "claude", node)).toThrow(expect.objectContaining(unsupported));
+
+    node.capabilities.account_scope_v1 = true;
+    profile = { defaultPreset: "pool", env };
+    scopes.claude = { kind: "accounts", accountIds: ["a"] };
+    await expect(create()).rejects.toMatchObject({ code: "BACKEND_ACCOUNT_USE_DENIED" });
   });
 
   it("enforces pool limits at dispatch and turn access despite a profile endpoint", async () => {
@@ -681,7 +732,7 @@ describe("Claude endpoint environment precedence", () => {
     node.capabilities.non_admin_sandbox_v1 = true;
     const accounts: import("../src/session/session_command_router.js").ExecutionAccounts = {
       scopes: { claude: { kind: "all_except", deniedAccountIds: ["b"] }, codex: { kind: "all" }, antigravity: { kind: "all" } },
-      customEndpoint: claudeEndpointClassifier(presets, { models: [] }, { env, defaultPreset: null }, "pool"),
+      customEndpoint: claudeEndpointClassifier(presets, EMPTY_MODEL_CATALOG, { env, defaultPreset: null }, "pool"),
       reportDenied: vi.fn(),
     };
     const router = new SessionCommandRouter({ registry, resolveExecutionTier: async () => ({

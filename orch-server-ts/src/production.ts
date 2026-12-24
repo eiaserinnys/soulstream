@@ -37,7 +37,7 @@ import { OwnedAgentService } from "./owned-agents/service.js";
 import type { SessionOwnerResolver } from "./session/session_owner.js";
 import { resolveAgentEffectivePermission } from "./session/agent_effective_permission.js";
 import type { AgentProfileRecord } from "./node/agent_profile_routes.js";
-import { resolvePresetProvider, type ModelPreset, type ModelCatalogConfig } from "@soulstream/model-catalog";
+import { findModelProvider, resolvePresetProvider, type ModelPreset, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import { projectRuntimeExecution } from "./node/agent_profile_execution.js";
 import { requireWorkerScope, type ExecutionAccounts } from "./session/session_command_router.js";
 import { knownModelPresetsAndAliases } from "./model/model_catalog_source.js";
@@ -396,17 +396,21 @@ function unrestrictedPageGate(): HandoverGate { const gate = new HandoverGate();
 
 export function claudeEndpointClassifier(
   presets: readonly ModelPreset[],
-  catalog: Pick<ModelCatalogConfig, "models">,
+  catalog: ModelCatalogConfig,
   profile: Pick<AgentProfileRecord, "defaultPreset" | "env" | "node_bindings"> | null,
   storedPreset?: string | null,
+  model?: string | null,
 ): ExecutionAccounts["customEndpoint"] {
+  const literalModel = model?.trim();
   return (nodeId, selected) => {
-    const preset = presets.find(p => p.id === (selected ?? storedPreset ?? profile?.defaultPreset));
+    const presetId = selected ?? storedPreset ?? (literalModel ? undefined : profile?.defaultPreset);
+    const preset = presets.find(p => p.id === presetId);
     // A resolved preset replaces the profile environment, even when its own env is absent.
     if (preset) {
       return resolvePresetProvider(preset, catalog) === "kimi" || preset.env?.ANTHROPIC_BASE_URL !== undefined;
     }
-    return profile != null && projectRuntimeExecution(profile, nodeId).env?.ANTHROPIC_BASE_URL !== undefined;
+    return (literalModel != null && literalModel !== "" && findModelProvider(catalog, literalModel) === "kimi")
+      || (profile != null && projectRuntimeExecution(profile, nodeId).env?.ANTHROPIC_BASE_URL !== undefined);
   };
 }
 
@@ -695,14 +699,14 @@ export async function createLiveProductionApplication(
   }
   const backendPermissions = createBackendPermissionResolver(() => sqlResolver.resolveSql(), async () => null);
   async function executionAccounts(permission: Awaited<ReturnType<typeof resolveAgentEffectivePermission>>,
-    id: string, storedPreset?: string | null, sessionType?: string | null) {
+    id: string, storedPreset?: string | null, sessionType?: string | null, model?: string | null) {
     const profile = permission.agentProfileId ? await providers.agentProfileRoutes.repository.get(permission.agentProfileId) : null;
     const presets = knownModelPresetsAndAliases(providers.modelCatalog);
     const backend = sessionType === "llm" ? "llm" : storedPreset
       ? presets.find(p => p.id === storedPreset)?.backend : profile?.backend ?? undefined;
     const accounts: ExecutionAccounts = {
       scopes: await permission.resolveAccountScopes(backendPermissions),
-      customEndpoint: claudeEndpointClassifier(presets, providers.modelCatalog.snapshot(), profile, storedPreset),
+      customEndpoint: claudeEndpointClassifier(presets, providers.modelCatalog.snapshot(), profile, storedPreset, model),
       reportDenied: backendId => providers.authRoutes.audit?.recordRefusal?.({
         action:"backend.use", channel:"worker", agentSessionId:id, agentProfileId:permission.agentProfileId ?? undefined,
         invokerChain:permission.invokerChain, itemKind:"backend", itemId:backendId, reason:"backend_account_use_denied",
@@ -739,12 +743,12 @@ export async function createLiveProductionApplication(
       }
       const invokers = deliveryId ? await readSteeringDeliveryInvokers(sql as unknown as SqlClient, id, [deliveryId]) : [];
       const permission = await resolveAgentEffectivePermission(sql, id, launch, invokers);
-      const [session] = launch ? [] : await sql<{ created_by_user_id: string | null; model_preset: string | null; session_type: string | null }[]>`
-        SELECT created_by_user_id, model_preset, session_type FROM sessions WHERE session_id = ${id}
+      const [session] = launch ? [] : await sql<{ created_by_user_id: string | null; model_preset: string | null; model: string | null; session_type: string | null }[]>`
+        SELECT created_by_user_id, model_preset, model, session_type FROM sessions WHERE session_id = ${id}
       `;
       const steeringNextTurn = permission.access.restricted && invokers.some(invoker => invoker.kind === "session"
         ? invoker.sessionId !== id : invoker.userId !== session?.created_by_user_id);
-      const result = await executionAccounts(permission, id, session?.model_preset, session?.session_type);
+      const result = await executionAccounts(permission, id, session?.model_preset, session?.session_type, launch?.model ?? session?.model);
       return {
         tier: permission.access.restricted ? "restricted" : "full", steeringNextTurn,
         accounts: result.accounts,
@@ -1335,8 +1339,8 @@ export async function createLiveProductionApplication(
       async turnAccounts(id, nodeId, deliveryIds) {
         const sql = await sqlResolver.resolveSql();
         const {permission, owner} = await readSessionPermission(id, deliveryIds);
-        const [row] = await sql<{model_preset:string|null;session_type:string|null}[]>`SELECT model_preset,session_type FROM sessions WHERE session_id = ${id}`;
-        const {accounts, backend} = await executionAccounts(permission, id, row?.model_preset, row?.session_type);
+        const [row] = await sql<{model_preset:string|null;model:string|null;session_type:string|null}[]>`SELECT model_preset,model,session_type FROM sessions WHERE session_id = ${id}`;
+        const {accounts, backend} = await executionAccounts(permission, id, row?.model_preset, row?.session_type, row?.model);
         requireWorkerScope(accounts, backend, registry.getConnectedNode(nodeId) ?? {nodeId, capabilities:{}});
         return {owner, scopes: accounts.scopes};
       },

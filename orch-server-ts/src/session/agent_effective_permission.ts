@@ -138,6 +138,7 @@ export async function resolveAgentProfilePermission(sql: Query, agentId: string)
 }
 
 export interface AgentLaunchProjection {
+  model?: string;
   profileId: string;
   callerEmail: string | null;
   callerSessionId: string | null;
