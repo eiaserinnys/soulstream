@@ -47,7 +47,7 @@ export class TaskEngineEventPublisher {
     const eventType = (event as { type: string }).type;
 
     const message = eventType === "error"
-      ? claudeAccountErrorMessage((event as { error_code?: string }).error_code, task.replyLanguage)
+      ? claudeAccountErrorMessage((event as { error_code?: string }).error_code, task.replyLanguage, (event as { account_reason?: string }).account_reason)
       : undefined;
     if (message) {
       event = { ...event, message } as SSEEventPayload;

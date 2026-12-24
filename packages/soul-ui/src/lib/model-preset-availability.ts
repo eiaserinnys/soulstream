@@ -52,6 +52,7 @@ export function providerQuotaName(quotaLabel: string | null | undefined): string
 function reasonText(preset: ModelPresetReason, t: Translate, language: Language): string {
   switch (preset.reason) {
     case "env_unresolved": return t("shared.modelReason.envUnresolved");
+    case "no_account_permission": return t("shared.modelReason.noAccountPermission");
     case "not_authenticated": return t("accounts.providers.unauthenticated");
     case "limit_rejected":
       if (preset.reason_window === "five_hour") return t("shared.modelReason.limitRejectedFiveHour");

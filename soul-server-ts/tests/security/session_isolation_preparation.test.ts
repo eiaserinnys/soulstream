@@ -87,6 +87,7 @@ interface Fixture {
   canonicalCodex: string;
   sensitive: string;
   agentCommonFiles: string;
+  workerRuntimeConfigDirectory: string;
   options: FakeHostPortsOptions;
   ports: FakeHostPorts;
   input: IsolationPreparationInput;
@@ -125,6 +126,7 @@ async function makeFixture(overrides: FixtureOverrides = {}): Promise<Fixture> {
     ".local/share/soulstream/credentials/codex",
   );
   const agentCommonFiles = join(sensitive, "agent-common-files");
+  const workerRuntimeConfigDirectory = join(root, "worker-runtime-config");
 
   for (const dir of [
     join(workspace, ".local/tmp"),
@@ -145,6 +147,7 @@ async function makeFixture(overrides: FixtureOverrides = {}): Promise<Fixture> {
     join(home, ".cache/ms-playwright"),
     canonicalCodex,
     agentCommonFiles,
+    workerRuntimeConfigDirectory,
     sessionDir,
   ]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -223,6 +226,7 @@ async function makeFixture(overrides: FixtureOverrides = {}): Promise<Fixture> {
     },
     testDatabaseUrl: overrides.testDatabaseUrl,
     scratchWorkspaceDir: join(workspace, ".local"),
+    workerRuntimeConfigDirectory,
   };
 
   return {
@@ -237,6 +241,7 @@ async function makeFixture(overrides: FixtureOverrides = {}): Promise<Fixture> {
     canonicalCodex,
     sensitive,
     agentCommonFiles,
+    workerRuntimeConfigDirectory,
     options,
     ports,
     input,
@@ -600,6 +605,19 @@ describe("prepareIsolationPlan", () => {
     expect(bindingOf(prepared.spec.bindings, incomingRoot)).toBeUndefined();
     expect(bindingOf(prepared.spec.bindings, join(incomingRoot, "other-session")))
       .toBeUndefined();
+  });
+
+  it("masks the worker runtime config cache directory", async () => {
+    const fixture = await makeFixture();
+    const cacheDirectory = fixture.workerRuntimeConfigDirectory;
+
+    const prepared = await prepareIsolationPlan(fixture.input, fixture.ports);
+
+    expect(prepared.spec.masks).toContainEqual({
+      path: cacheDirectory,
+      kind: "directory",
+    });
+    expect(bindingOf(prepared.spec.bindings, cacheDirectory)).toBeUndefined();
   });
 
   it("rejects a relative incoming root", async () => {

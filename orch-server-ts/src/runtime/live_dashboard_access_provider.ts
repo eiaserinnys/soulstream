@@ -1,3 +1,4 @@
+import { setupPayload, type BackendSetup } from "../admin/backend_setup.js";
 import type {FolderPolicy} from "../board/folder_policy.js";
 import type { ProfileUseAccess, ProfileUseActor } from "../session/profile_use_access.js";
 import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
@@ -57,6 +58,7 @@ export type DashboardUserRepository = {
 };
 
 export type CreateLiveDashboardAccessProviderOptions = {
+  readonly backendSetup?: BackendSetup;
   readonly profileUse?: ProfileUseAccess;
   readonly resolveOwnerAlias?: (email: string) => Promise<string | null>;
   readonly single?: (() => Promise<boolean>) | undefined;
@@ -165,6 +167,7 @@ export function createLiveDashboardAccessProvider(
       const user = await findUser(email);
       return {
         isAdmin: user?.isAdmin === true,
+        ...setupPayload(user?.isAdmin === true && !user.disabled, await options.backendSetup?.policy(email) ?? null),
         slackId: user?.slackId ?? null,
         dashboardAccess: accessPayload(accessForUser(user)),
       };

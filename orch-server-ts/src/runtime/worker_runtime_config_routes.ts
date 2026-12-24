@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 
@@ -5,6 +7,13 @@ import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { sendRuntimeConfigError } from "../system/runtime_config_http.js";
 import { resolveWorkerRuntimeConfig } from "../system/runtime_config_resolver.js";
 import {
+  runtimeConfigPatchSchema,
+  type CentralRuntimeConfig,
+  type NodeRuntimeConfigOverrides,
+  type RuntimeConfigPatch,
+} from "../system/runtime_config_schema.js";
+import {
+  GLOBAL_INTEGRATION_SECRET_KEYS,
   RuntimeConfigError,
   fillUnsetCentralWorkerDefaults,
   getCentralRuntimeConfig,
@@ -55,20 +64,110 @@ async function readOpencodeGoApiKey(sql: SqlClient): Promise<string> {
   }
 }
 
+function nonEmpty(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function buildWorkerSeedOverrides(
+  patch: RuntimeConfigPatch,
+  baseline: CentralRuntimeConfig,
+): { overrides: NodeRuntimeConfigOverrides; conflictKeys: string[] } {
+  const overrides: NodeRuntimeConfigOverrides = {};
+  if (patch.workerDefaults !== undefined) {
+    const differing: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(patch.workerDefaults)) {
+      if (value === undefined) continue;
+      const baselineValue = (baseline.workerDefaults as unknown as Record<string, unknown>)[key];
+      if (!isDeepStrictEqual(value, baselineValue)) differing[key] = value;
+    }
+    if (Object.keys(differing).length > 0) {
+      overrides.workerDefaults = differing as NodeRuntimeConfigOverrides["workerDefaults"];
+    }
+  }
+  if (patch.atom !== undefined) {
+    const { enabled, serverUrl, ruleRootIds } = patch.atom;
+    if (enabled !== undefined && enabled !== baseline.atom.enabled) {
+      overrides.atomEnabled = enabled;
+    }
+    if (serverUrl !== undefined && serverUrl !== baseline.atom.serverUrl) {
+      overrides.atomServerUrl = serverUrl;
+    }
+    if (ruleRootIds !== undefined && !isDeepStrictEqual(ruleRootIds, baseline.atom.ruleRootIds)) {
+      overrides.atomRuleRootIds = [...ruleRootIds];
+    }
+  }
+  const conflictKeys: string[] = [];
+  if (patch.integrations !== undefined) {
+    const integrations = patch.integrations;
+    const hasHanielValue = integrations.hanielOrchUrl !== undefined
+      || integrations.hanielOrchToken !== undefined;
+    if (hasHanielValue) {
+      const nodeUrl = nonEmpty(integrations.hanielOrchUrl);
+      const nodeToken = nonEmpty(integrations.hanielOrchToken);
+      if (nodeUrl === undefined) {
+        overrides.hanielOrchUrl = null;
+        overrides.hanielOrchToken = "";
+      } else {
+        if (nodeUrl !== nonEmpty(baseline.integrations.hanielOrchUrl)) {
+          overrides.hanielOrchUrl = nodeUrl;
+        }
+        if (nodeToken !== undefined
+          && nodeToken !== nonEmpty(baseline.integrations.hanielOrchToken)) {
+          overrides.hanielOrchToken = nodeToken;
+        }
+      }
+    }
+    for (const key of GLOBAL_INTEGRATION_SECRET_KEYS) {
+      const value = nonEmpty(integrations[key]);
+      if (value !== undefined && value !== baseline.integrations[key]) conflictKeys.push(key);
+    }
+  }
+  return { overrides, conflictKeys };
+}
+
 async function seedWorkerConfig(
   sql: SqlClient,
   body: Record<string, unknown>,
   nodeId: string,
-): Promise<{ fill: FillResult; nodeSeeded: boolean }> {
+): Promise<{ fill: FillResult; nodeSeeded: boolean; conflictKeys: string[] }> {
   const patch: Record<string, unknown> = {};
   if (body.workerDefaults !== undefined) patch.workerDefaults = body.workerDefaults;
   if (body.atom !== undefined) patch.atom = body.atom;
   if (body.integrations !== undefined) patch.integrations = body.integrations;
   const updatedBy = `worker:${nodeId}`;
   const fill = await fillUnsetCentralWorkerDefaults(sql, patch, updatedBy);
-  const nodeConfig = body.nodeConfig === undefined ? {} : body.nodeConfig;
+  let parsedPatch: RuntimeConfigPatch;
+  try {
+    parsedPatch = runtimeConfigPatchSchema.parse(patch);
+  } catch {
+    throw invalid("Runtime config patch is invalid");
+  }
+  const central = await getCentralRuntimeConfig(sql);
+  const baseline = central.config;
+  const nodeConfigInput = body.nodeConfig === undefined ? {} : body.nodeConfig;
+  let nodeWithoutOverrides: unknown = nodeConfigInput;
+  if (isRecord(nodeWithoutOverrides)) {
+    const copy = structuredClone(nodeWithoutOverrides);
+    delete copy.overrides;
+    nodeWithoutOverrides = copy;
+  }
+  let conflictKeys: string[] = [];
+  let nodeConfig = nodeWithoutOverrides;
+  if (baseline !== null) {
+    const seedOverrides = buildWorkerSeedOverrides(parsedPatch, baseline);
+    conflictKeys = seedOverrides.conflictKeys;
+    if (Object.keys(seedOverrides.overrides).length > 0 && isRecord(nodeConfig)) {
+      nodeConfig = { ...nodeConfig, overrides: seedOverrides.overrides };
+    }
+  }
   const nodeSeed = await seedNodeRuntimeConfigIfAbsent(sql, nodeId, nodeConfig, updatedBy);
-  return { fill, nodeSeeded: nodeSeed.seeded };
+  return {
+    fill,
+    nodeSeeded: nodeSeed.seeded,
+    conflictKeys: nodeSeed.seeded ? conflictKeys : [],
+  };
 }
 
 export function registerWorkerRuntimeConfigRoutes(
@@ -101,6 +200,13 @@ export function registerWorkerRuntimeConfigRoutes(
         });
       }
       const nodeConfigs = await getNodeRuntimeConfigs(sql);
+      if (!Object.hasOwn(nodeConfigs.nodes, resolvedNode.nodeId)) {
+        throw new RuntimeConfigError(
+          404,
+          "RUNTIME_CONFIG_NODE_NOT_FOUND",
+          "Node runtime config was not found.",
+        );
+      }
       const opencodeGoApiKey = await readOpencodeGoApiKey(sql);
       const config = resolveWorkerRuntimeConfig({
         centralConfig: central.config,
@@ -136,7 +242,17 @@ export function registerWorkerRuntimeConfigRoutes(
         });
       }
       const sql = await options.sql();
-      const { fill, nodeSeeded } = await seedWorkerConfig(sql, body, resolvedNode.nodeId);
+      const { fill, nodeSeeded, conflictKeys } = await seedWorkerConfig(
+        sql,
+        body,
+        resolvedNode.nodeId,
+      );
+      for (const key of conflictKeys) {
+        request.log.warn(
+          { nodeId: resolvedNode.nodeId, key },
+          "Worker seed skipped a differing global secret key; keeping the central value",
+        );
+      }
       const nodeConfigs = await getNodeRuntimeConfigs(sql);
       return {
         nodeId: resolvedNode.nodeId,

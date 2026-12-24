@@ -339,7 +339,7 @@ export class ClaudeLoginService {
       }
 
       if (flow.isRelogin) {
-        if (identity.accountUuid !== flow.accountId!) {
+        if (identity.accountUuid.toLowerCase() !== flow.accountId!.toLowerCase()) {
           await this.failFlow(flow, {
             code: "account_identity_mismatch",
             message: "Logged-in Claude account does not match the target account",

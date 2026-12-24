@@ -1,3 +1,4 @@
+import { accountResponse, type ResolveViewer } from "../usage/account_visibility.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 
 import { isRecord } from "@soulstream/wire-schema/json-record";
@@ -8,6 +9,7 @@ import type { SessionCommandTransportBridge } from "../session/session_command_t
 import type { UsageSummaryService } from "../usage/usage_summary_service.js";
 
 export type ClaudeAccountPoolRouteOptions = {
+  viewer?: ResolveViewer;
   readonly registry: InMemoryNodeRegistry;
   readonly bridge: SessionCommandTransportBridge;
   readonly usageSummary: Pick<UsageSummaryService, "refreshNode">;
@@ -201,15 +203,25 @@ async function sendPoolCommand(
     const shouldRefresh = action.refresh === true && (
       action.successAction !== "login_flow_done" || flowDone
     );
-    const refreshedList = shouldRefresh
-      ? accountListFromSummary(await options.usageSummary.refreshNode(nodeId), nodeId)
-      : null;
+    let refreshedList = null;
+    if (shouldRefresh) {
+      try {
+        refreshedList = accountListFromSummary(await options.usageSummary.refreshNode(nodeId), nodeId);
+      } catch (error) {
+        if (action.successAction !== "account_delete") throw error;
+        // The worker already removed the account. Its reply contains the updated list.
+        reply.log.warn({ nodeId }, "Usage refresh after Claude account removal failed");
+      }
+    }
     const data = action.successAction === "account_list"
       ? refreshedList ?? response.data
       : action.successAction === "account_delete" && refreshedList !== null
         ? mergeDeleteResult(response.data, refreshedList)
         : response.data;
-    return reply.code(action.successStatus ?? 200).send(data);
+    const returnsAccounts = action.successAction === "account_list" || action.successAction === "account_delete";
+    return reply.code(action.successStatus ?? 200).send(
+      returnsAccounts ? await accountResponse(reply, options.viewer, data) : data,
+    );
   } catch (error) {
     const code = error instanceof Error && error.name === "PendingNodeCommandTimeoutError"
       ? "node_command_timeout"

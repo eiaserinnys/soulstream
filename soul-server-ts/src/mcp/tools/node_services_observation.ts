@@ -217,7 +217,8 @@ function usableEndpoint(
   endpoint: NodeServicesObservationEndpointConfig | undefined,
 ): NodeServicesObservationEndpointConfig | undefined {
   if (!endpoint || !endpoint.baseUrl) return undefined;
-  const sources = [endpoint.tokenFile, endpoint.vaultEnvFile].filter((value) => !!value);
+  const sources = [endpoint.token?.trim(), endpoint.tokenFile, endpoint.vaultEnvFile]
+    .filter((value) => !!value);
   if (sources.length !== 1) return undefined;
   return endpoint;
 }
@@ -231,6 +232,8 @@ async function resolveBearer(
   readFileImpl: (path: string) => Promise<string>,
   fetchImpl: typeof fetch,
 ): Promise<string> {
+  const directToken = endpoint.token?.trim();
+  if (directToken) return directToken;
   if (endpoint.vaultEnvFile) {
     return readVaultBearer(endpoint, endpoint.vaultEnvFile, readFileImpl, fetchImpl);
   }

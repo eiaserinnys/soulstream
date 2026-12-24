@@ -116,6 +116,7 @@
     "loadFailed": "モデル一覧を読み込めませんでした（{{status}}）"
   },
   "modelReason": {
+    "noAccountPermission": "アカウントの使用権限がありません",
     "envUnresolved": "キー未設定",
     "unavailable": "利用不可",
     "limitRejected": "使用量の上限により拒否中",

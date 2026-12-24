@@ -1,3 +1,4 @@
+import type { ResolveViewer } from "../usage/account_visibility.js";
 import { ConversationMessageService, MESSAGE_BODY_LIMIT } from "./conversation_messages.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { sendCodedError } from "../http/route_validation.js";
@@ -25,7 +26,7 @@ export const conversationRouteAuthRequirements = {
   "GET /api/conversations/v1/threads/:id/messages/:request_id": true,
   "GET /api/conversations/v1/threads/:id/items/:item_id/attachments/:attachment_id": true,
 } as const;
-export type ConversationRouteOptions = { messages?: ConversationMessageService; service: ConversationService; resolveAccount(request: FastifyRequest): Promise<string | null>; requireSteeringAccess?(request: FastifyRequest, sessionId: string): Promise<void>; resolveProfileUse?(request: FastifyRequest): Promise<((id: string) => boolean) | undefined>; liveEvents?: SessionHistoryLiveEventSource; closeAfterHistorySync?: boolean };
+export type ConversationRouteOptions = { messages?: ConversationMessageService; service: ConversationService; resolveAccount(request: FastifyRequest): Promise<string | null>; requireSteeringAccess?(request: FastifyRequest, sessionId: string): Promise<void>; viewer?: ResolveViewer; resolveProfileUse?(request: FastifyRequest): Promise<((id: string) => boolean) | undefined>; liveEvents?: SessionHistoryLiveEventSource; closeAfterHistorySync?: boolean };
 export function registerConversationRoutes(app: FastifyInstance, options: ConversationRouteOptions): void {
   const history = new ConversationHistory(options.service.historySql, app.log);
   const wrap = (handler: (request: FastifyRequest, account: string, reply: FastifyReply) => Promise<unknown> | unknown) =>
@@ -40,7 +41,11 @@ export function registerConversationRoutes(app: FastifyInstance, options: Conver
         return sendConversationError(request, reply, error);
       }
     };
-  app.get("/api/conversations/v1/models", wrap(r => options.service.models(optionalQuery(r, "profile"))));
+  app.get("/api/conversations/v1/models", wrap(async request => {
+    const viewer = options.viewer ? await options.viewer(request) : "admin";
+    if (!viewer) throw new ConversationError(401, "login_required", "Authentication required");
+    return options.service.models(optionalQuery(request, "profile"), viewer);
+  }));
   app.get("/api/conversations/v1/profiles", wrap(async request => {
     const allows = await options.resolveProfileUse?.(request);
     const catalog = await options.service.profiles();

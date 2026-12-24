@@ -2,6 +2,10 @@ import { isRecord } from "@soulstream/wire-schema/json-record";
 
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import {
+  normalizeStoredCentralRuntimeConfig,
+  normalizeStoredNodeRuntimeConfig,
+} from "./runtime_config_resolver.js";
+import {
   CENTRAL_RUNTIME_CONFIG_KEY,
   NODE_RUNTIME_CONFIGS_KEY,
   centralRuntimeConfigSchema,
@@ -16,6 +20,9 @@ import {
 } from "./runtime_config_schema.js";
 
 const MAX_CAS_ATTEMPTS = 3;
+const ENV_SEED_UPDATED_BY = "system:env-seed";
+const WORKER_SEED_PHASE_UPDATED_BY = "system:worker-env-seed";
+export const GLOBAL_INTEGRATION_SECRET_KEYS = ["llmOpenaiApiKey", "llmAnthropicApiKey", "codexApiKey"] as const;
 
 export class RuntimeConfigError extends Error {
   constructor(
@@ -91,7 +98,9 @@ function validateInput<T>(schema: { parse(value: unknown): T }, value: unknown, 
 
 function parseStoredCentral(value: unknown): CentralRuntimeConfig {
   try {
-    const merged = mergeDefined(createDefaultCentralRuntimeConfig(), value);
+    const defaults = createDefaultCentralRuntimeConfig();
+    const normalized = normalizeStoredCentralRuntimeConfig(value, defaults);
+    const merged = mergeDefined(defaults, normalized);
     return centralRuntimeConfigSchema.parse(merged);
   } catch {
     throw runtimeConfigUnavailable();
@@ -105,7 +114,8 @@ function parseStoredNodeDocument(value: unknown): NodeRuntimeConfigsDocument {
     const nodes: Record<string, NodeRuntimeConfig> = {};
     for (const [nodeId, nodeValue] of Object.entries(nodeValues)) {
       if (nodeId.trim().length === 0) throw new Error("node id empty");
-      const merged = mergeDefined(createDefaultNodeRuntimeConfig(), nodeValue);
+      const normalized = normalizeStoredNodeRuntimeConfig(nodeValue);
+      const merged = mergeDefined(createDefaultNodeRuntimeConfig(), normalized);
       nodes[nodeId] = nodeRuntimeConfigSchema.parse(merged);
     }
     return { nodes };
@@ -281,16 +291,21 @@ function isUnsetOrDefault(current: unknown, defaultValue: unknown): boolean {
 function applyWorkerDefaultsPatch(
   current: CentralRuntimeConfig,
   patch: RuntimeConfigPatch,
+  globalSecretsOnly: boolean,
 ): CentralRuntimeConfig {
   const defaults = createDefaultCentralRuntimeConfig();
   const next = structuredClone(current);
   for (const group of ["atom", "integrations", "workerDefaults"] as const) {
+    if (globalSecretsOnly && group !== "integrations") continue;
     const provided = patch[group];
     if (provided === undefined) continue;
     const defaultGroup = defaults[group] as Record<string, unknown>;
     const target = next[group] as Record<string, unknown>;
     for (const [key, value] of Object.entries(provided)) {
       if (value === undefined || !(key in target)) continue;
+      if (globalSecretsOnly && !(GLOBAL_INTEGRATION_SECRET_KEYS as readonly string[]).includes(key)) {
+        continue;
+      }
       if (isUnsetOrDefault(target[key], defaultGroup[key])) {
         target[key] = structuredClone(value);
       }
@@ -309,20 +324,31 @@ export async function fillUnsetCentralWorkerDefaults(
   for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
     const row = await readSettingRow(sql, CENTRAL_RUNTIME_CONFIG_KEY);
     if (!row) return { updated: false, version: 0 };
-    if (row.updatedBy !== "system:env-seed") {
+    const isEnvSeed = row.updatedBy === ENV_SEED_UPDATED_BY;
+    const isWorkerSeed = row.updatedBy === WORKER_SEED_PHASE_UPDATED_BY;
+    if (!isEnvSeed && !isWorkerSeed) {
       return { updated: false, version: row.version };
     }
     const current = parseStoredCentral(row.value);
-    const next = applyWorkerDefaultsPatch(current, patch);
+    const next = applyWorkerDefaultsPatch(current, patch, !isEnvSeed);
     if (JSON.stringify(next) === JSON.stringify(current)) {
-      return { updated: false, version: row.version };
+      if (!isEnvSeed) return { updated: false, version: row.version };
+      const marked = await updateSettingRow(
+        sql,
+        CENTRAL_RUNTIME_CONFIG_KEY,
+        current,
+        row.version,
+        WORKER_SEED_PHASE_UPDATED_BY,
+      );
+      if (marked) return { updated: false, version: marked.version };
+      continue;
     }
     const updated = await updateSettingRow(
       sql,
       CENTRAL_RUNTIME_CONFIG_KEY,
       next,
       row.version,
-      "system:worker-env-seed",
+      WORKER_SEED_PHASE_UPDATED_BY,
     );
     if (updated) return { updated: true, version: updated.version };
   }

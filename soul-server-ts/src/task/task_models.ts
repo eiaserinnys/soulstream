@@ -437,6 +437,7 @@ export interface ObservedClaudeContextUsage {
  * event ingress effect로, 이벤트 없는 mutation은 명시 host operation으로 갱신한다.
  */
 export interface Task {
+  accountScopeByBackend?: import("../security/host_access.js").BackendScopes;
   explicitTools?: string[];
   agentSessionId: string;
   prompt: string;

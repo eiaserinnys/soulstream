@@ -1,11 +1,17 @@
 import { isAbsolute } from "node:path";
 
+import { isRecord } from "@soulstream/wire-schema/json-record";
+
 import type { OrchServerEnvironmentConfig } from "../config.js";
 import type {
   UsageSummaryProviderName,
   UsageSummarySharedAccountGroup,
 } from "../usage/usage_summary_service.js";
 import {
+  SESSION_ISOLATION_MODES,
+  SOULSTREAM_BACKENDS,
+  WORKER_LOG_LEVELS,
+  WORKTREE_CREATE_TIMEOUT_MS_MAX,
   centralRuntimeConfigSchema,
   createDefaultCentralRuntimeConfig,
   createDefaultNodeRuntimeConfig,
@@ -33,6 +39,12 @@ export type ResolveWorkerRuntimeConfigInput = {
   nodeId: string;
   opencodeGoApiKey: string;
 };
+
+function nonEmptyPathOrNull(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
 
 export function extractCentralRuntimeSeedFromEnv(
   env: OrchServerEnvironmentConfig,
@@ -67,7 +79,7 @@ export function extractCentralRuntimeSeedFromEnv(
       mcpAllowedHosts: env.mcp_allowed_hosts === undefined
         ? [...defaults.externalIngress.mcpAllowedHosts]
         : [...env.mcp_allowed_hosts],
-      eventsStateFile: env.mcp_external_events_state_file ?? null,
+      eventsStateFile: nonEmptyPathOrNull(env.mcp_external_events_state_file),
     },
     claudeOauth: {
       clientId: env.claude_oauth_client_id ?? "",
@@ -87,10 +99,10 @@ export function extractCentralRuntimeSeedFromEnv(
     },
     orchestrator: {
       dashboardDir: env.dashboard_dir ?? "",
-      agentCharactersDir: env.agent_characters_dir ?? null,
-      portableNodeReleasesDir: env.portable_node_releases_dir ?? null,
-      agyCliPath: env.antigravity_cli_path ?? null,
-      codexCliPath: env.codex_cli_path ?? null,
+      agentCharactersDir: nonEmptyPathOrNull(env.agent_characters_dir),
+      portableNodeReleasesDir: nonEmptyPathOrNull(env.portable_node_releases_dir),
+      agyCliPath: nonEmptyPathOrNull(env.antigravity_cli_path),
+      codexCliPath: nonEmptyPathOrNull(env.codex_cli_path),
       defaultPasAgentId: env.default_pas_agent_id ?? null,
       persistentSessionBootstrap: env.persistent_session_bootstrap ?? false,
       installLanguage: env.install_language ?? null,
@@ -405,4 +417,81 @@ export function resolveWorkerRuntimeConfig(
     workerDefaults,
     node: structuredClone(nodeConfig),
   };
+}
+
+const CENTRAL_NULLABLE_PATH_KEYS = {
+  externalIngress: ["eventsStateFile"],
+  orchestrator: ["agentCharactersDir", "portableNodeReleasesDir", "agyCliPath", "codexCliPath"],
+} as const;
+const NODE_NULLABLE_PATH_KEYS = ["agentsConfigPath", "agentCommonFilesDir", "agyCliPath", "codexCliPath", "claudeAccountsDir", "claudeAuthTokenPath", "claudeSharedHomeDir", "incomingFileDir", "soulRunnerStateDir", "soulRunnerArtifactDir", "soulRunnerReleasesDir", "worktreeProjectsRoot", "sessionIsolationPastaPath"] as const;
+const POSITIVE_WORKER_DEFAULT_KEYS = ["claudeSessionRuntimeIdleTtlMs", "claudeBackgroundFollowupDeadlineMs", "claudeBackgroundRetentionCapMs", "codexDetachedResultRetentionMs", "soulRunnerTerminalRetentionMs"] as const;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const isUuid = (value: unknown): value is string =>
+  typeof value === "string" && UUID_PATTERN.test(value);
+const isAllowedEnumValue = <T extends string>(values: readonly T[], value: unknown): value is T =>
+  typeof value === "string" && (values as readonly string[]).includes(value);
+
+function normalizeStoredWorkerDefaults(
+  target: Record<string, unknown>,
+  defaults: WorkerDefaults,
+  replaceInvalid: boolean,
+): void {
+  if (typeof target.logLevel === "string"
+    && !isAllowedEnumValue(WORKER_LOG_LEVELS, target.logLevel)) {
+    if (replaceInvalid) target.logLevel = defaults.logLevel;
+    else delete target.logLevel;
+  }
+  for (const key of POSITIVE_WORKER_DEFAULT_KEYS) {
+    const current = target[key];
+    if (typeof current !== "number" || (Number.isInteger(current) && current > 0)) continue;
+    if (replaceInvalid) target[key] = defaults[key];
+    else delete target[key];
+  }
+}
+
+export function normalizeStoredCentralRuntimeConfig(value: unknown, defaults: CentralRuntimeConfig): unknown {
+  if (!isRecord(value)) return value;
+  const next = structuredClone(value) as Record<string, unknown>;
+  for (const [group, keys] of Object.entries(CENTRAL_NULLABLE_PATH_KEYS)) {
+    const groupValue = next[group];
+    if (!isRecord(groupValue)) continue;
+    for (const key of keys) if (groupValue[key] === "") groupValue[key] = null;
+  }
+  if (isRecord(next.workerDefaults)) {
+    normalizeStoredWorkerDefaults(next.workerDefaults, defaults.workerDefaults, true);
+  }
+  if (isRecord(next.atom) && Array.isArray(next.atom.ruleRootIds)) {
+    next.atom.ruleRootIds = next.atom.ruleRootIds.filter(isUuid);
+  }
+  return next;
+}
+
+export function normalizeStoredNodeRuntimeConfig(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  const next = structuredClone(value) as Record<string, unknown>;
+  for (const key of NODE_NULLABLE_PATH_KEYS) if (next[key] === "") next[key] = null;
+  if (Array.isArray(next.soulstreamBackends)) {
+    next.soulstreamBackends = next.soulstreamBackends.filter((backend) =>
+      isAllowedEnumValue(SOULSTREAM_BACKENDS, backend));
+  }
+  if (typeof next.worktreeCreateTimeoutMs === "number"
+    && next.worktreeCreateTimeoutMs > WORKTREE_CREATE_TIMEOUT_MS_MAX) {
+    next.worktreeCreateTimeoutMs = WORKTREE_CREATE_TIMEOUT_MS_MAX;
+  }
+  if (typeof next.sessionIsolationMode === "string"
+    && !isAllowedEnumValue(SESSION_ISOLATION_MODES, next.sessionIsolationMode)) {
+    next.sessionIsolationMode = "off";
+  }
+  if (isRecord(next.overrides)) {
+    const overrides = next.overrides;
+    if (Array.isArray(overrides.atomRuleRootIds)) {
+      overrides.atomRuleRootIds = overrides.atomRuleRootIds.filter(isUuid);
+    }
+    if (isRecord(overrides.workerDefaults)) {
+      const defaults = createDefaultCentralRuntimeConfig().workerDefaults;
+      normalizeStoredWorkerDefaults(overrides.workerDefaults as Record<string, unknown>, defaults, false);
+    }
+  }
+  return next;
 }

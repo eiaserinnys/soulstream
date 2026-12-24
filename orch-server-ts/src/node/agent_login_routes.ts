@@ -1,3 +1,4 @@
+import { setupCaller } from "../admin/backend_setup_checks.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import { isRecord } from "@soulstream/wire-schema/json-record";
@@ -13,7 +14,7 @@ export type AgentLoginRouteOptions = {
   readonly bridge: SessionCommandTransportBridge;
   readonly usageSummary: Pick<UsageSummaryService, "refreshNode">;
   readonly timeoutMs?: number;
-  /** 주어지면 관리자만 부를 수 있다. 관리자 전용 설정 경로가 쓰는 판정(requireAdmin)과 같다. */
+  /** 공통 설정 권한 검사를 등록하지 않은 서버의 관리자 검사. */
   readonly adminAccess?: AdminAccessProvider;
 };
 
@@ -87,7 +88,7 @@ async function sendLoginCommand(
   payload: RequestResponseNodeCommandPayload,
   successStatus: number,
 ): Promise<FastifyReply> {
-  if (options.adminAccess !== undefined && await requireAdmin(request, reply, options.adminAccess) === undefined) {
+  if (!setupCaller(request) && options.adminAccess !== undefined && await requireAdmin(request, reply, options.adminAccess) === undefined) {
     return reply;
   }
   const node = options.registry.getConnectedNode(nodeId);

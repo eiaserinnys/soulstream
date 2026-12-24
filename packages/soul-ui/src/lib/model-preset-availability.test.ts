@@ -86,3 +86,13 @@ it("서버의 한국어 기본값은 한도 이름이 아니고 공급자 이름
   expect(providerQuotaName("Mike")).toBe("Mike");
   expect(providerQuotaName(null)).toBeNull();
 });
+
+it.each([
+  ["en", "No permission to use an account"],
+  ["ja", "アカウントの使用権限がありません"],
+  ["ko", "계정 사용 권한 없음"],
+  ["zh-Hans", "没有可用账号的使用权限"],
+] as const)("labels missing account permission in %s", (language, label) => {
+  const reason = preset({ reason: "no_account_permission", reason_label: "계정 사용 권한 없음" });
+  expect(modelPresetReasonLabel(reason, createI18n(language).t, language)).toBe(label);
+});

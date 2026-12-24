@@ -1,9 +1,9 @@
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 
 import type { AgentRegistry } from "../agent_registry.js";
-import type { Env } from "../config.js";
+import type { EffectiveWorkerEnv } from "./worker_runtime_config_merge.js";
 import type { CodexCliPathResolution } from "@soulstream/executable-path";
 import { createLogger } from "../logger.js";
 import { localInternalMcpUrl } from "../mcp/endpoint_paths.js";
@@ -35,7 +35,7 @@ import type { SessionIsolationCentralDocument } from "../security/session_isolat
 import type { WorktreeService } from "../worktree/worktree_service.js";
 
 export interface SessionIsolationCompositionDeps {
-  env: Env;
+  env: EffectiveWorkerEnv;
   worktreeService?: Pick<
     WorktreeService,
     "listSessionAttachments" | "listRepositoryIds"
@@ -144,7 +144,7 @@ async function prepareRunnerIsolation(
     actualInternalMcpUrl,
     homeDirectory,
     uid,
-    agentCommonFilesDirectory: process.env.AGENT_COMMON_FILES_DIR ?? null,
+    agentCommonFilesDirectory: env.agentCommonFilesDir ?? process.env.AGENT_COMMON_FILES_DIR ?? null,
     // dotenv가 읽는 디렉터리는 프로세스 cwd다(main.ts의 상대 경로 계약).
     serviceEnvironmentDirectory: process.cwd(),
     codexExecutable,
@@ -171,6 +171,14 @@ async function prepareRunnerIsolation(
     hostWorkspaceRoot: request.task.profileWorkspaceDir ?? request.agent.workspace_dir,
     // attachment materializer와 같은 해석(상대 경로는 서비스 cwd 기준)이다.
     incomingRoot: resolve(env.INCOMING_FILE_DIR),
+    ...(typeof env.AGENT_PROFILE_CACHE_PATH === "string" && env.AGENT_PROFILE_CACHE_PATH.length > 0
+      ? {
+          workerRuntimeConfigDirectory: join(
+            dirname(resolve(env.AGENT_PROFILE_CACHE_PATH)),
+            "worker-runtime-config",
+          ),
+        }
+      : {}),
     homeDirectory,
     uid,
     policy: loaded.policy,
