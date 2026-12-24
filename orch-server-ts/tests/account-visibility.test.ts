@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { projectProviderUsageForScope } from "../src/usage/account_visibility.js";
+import { projectProviderUsageForScope, providerResponse } from "../src/usage/account_visibility.js";
 import type { UsageSummaryProvider } from "../src/usage/usage_summary_service.js";
 
 const usage: UsageSummaryProvider = {
@@ -110,4 +110,25 @@ it("returns the client quota IDs and windows from visible accounts only", () => 
     },
   ]);
   expect(result.scoped_pools?.mike?.best_weekly_remaining_percent).toBe(25);
+});
+
+it("preserves visible provider quota fields and clears hidden provider metadata", async () => {
+  const quota = {
+    id: "weekly", label: "Weekly", window: "7d", model: null, resetAt: 1,
+    remainingPercent: 80, usedPercent: 20, unit: "tokens", used: 20, remaining: 80, limit: 100,
+  };
+  const raw = {
+    status: "auto", source: "/local/usage.json", sourceKind: "rollout",
+    observedAt: until, planType: "pro", weeklyUsedPercent: 20, weeklyResetAt: 1,
+    shortUsedPercent: null, shortResetAt: null, quotas: [quota],
+  };
+  const reply = { request: {} } as Parameters<typeof providerResponse>[0];
+  const resolve = async () => ({
+    useScope: () => ({ kind: "accounts" as const, accountIds: ["node:visible"] }),
+    canSetUp: () => false,
+  });
+  expect(await providerResponse(reply, resolve, "visible", raw, "codex"))
+    .toMatchObject({ planType: "pro", quotas: [quota] });
+  expect(await providerResponse(reply, resolve, "hidden", raw, "codex"))
+    .toMatchObject({ source: null, sourceKind: "unknown", observedAt: null, planType: null, quotas: [] });
 });

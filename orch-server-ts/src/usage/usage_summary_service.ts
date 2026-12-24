@@ -50,6 +50,11 @@ export type UsageSummaryQuota = {
   readonly window: string | null;
   readonly model: string | null;
   readonly remainingPercent: number | null;
+  readonly usedPercent?: number | null;
+  readonly unit?: string | null;
+  readonly used?: number | null;
+  readonly remaining?: number | null;
+  readonly limit?: number | null;
   readonly resetAt: number | null;
   readonly source?: string | null;
   readonly purpose?: "execution" | "code_review" | "other";
@@ -68,6 +73,7 @@ export type UsageSummaryProvider = {
   readonly source?: string | null;
   readonly sourceKind?: "remote" | "rollout" | "unknown";
   readonly observedAt?: string | null;
+  readonly planType?: string | null;
   readonly weeklyRemainingPercent: number | null;
   readonly weeklyResetAt: number | null;
   readonly shortRemainingPercent: number | null;
@@ -680,6 +686,7 @@ export function summarizeProvider(
     source: limits.source ?? null,
     sourceKind: limits.sourceKind ?? "unknown",
     observedAt: limits.observedAt ?? null,
+    planType: limits.planType ?? null,
     weeklyRemainingPercent: remainingPercent(limits.weeklyUsedPercent),
     weeklyResetAt: limits.weeklyResetAt,
     shortRemainingPercent: remainingPercent(limits.shortUsedPercent),

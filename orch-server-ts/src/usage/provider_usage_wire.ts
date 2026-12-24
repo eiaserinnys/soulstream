@@ -39,6 +39,7 @@ export type ProviderLimits = {
   readonly source?: string | null;
   readonly sourceKind?: "remote" | "rollout" | "unknown";
   readonly observedAt?: string | null;
+  readonly planType?: string | null;
   readonly weeklyUsedPercent: number | null;
   readonly weeklyResetAt: number | null;
   readonly shortUsedPercent: number | null;
@@ -93,6 +94,7 @@ export function parseProviderLimits(value: unknown, provider: string): ProviderL
     sourceKind: record.sourceKind === "remote" || record.sourceKind === "rollout"
       ? record.sourceKind : "unknown",
     observedAt: typeof record.observedAt === "string" ? record.observedAt : null,
+    planType: typeof record.planType === "string" ? record.planType : null,
     weeklyUsedPercent: nullableNumber(record.weeklyUsedPercent, `${provider}.weeklyUsedPercent`),
     weeklyResetAt: nullableNumber(record.weeklyResetAt, `${provider}.weeklyResetAt`),
     shortUsedPercent: nullableNumber(record.shortUsedPercent, `${provider}.shortUsedPercent`),
@@ -191,6 +193,11 @@ function parseQuota(value: unknown, provider: string, index: number): UsageSumma
       record.remainingPercent,
       `${provider}.quotas[${index}].remainingPercent`,
     ),
+    usedPercent: nullableNumber(record.usedPercent ?? null, `${provider}.quotas[${index}].usedPercent`),
+    unit: nullableString(record.unit ?? null, `${provider}.quotas[${index}].unit`),
+    used: nullableNumber(record.used ?? null, `${provider}.quotas[${index}].used`),
+    remaining: nullableNumber(record.remaining ?? null, `${provider}.quotas[${index}].remaining`),
+    limit: nullableNumber(record.limit ?? null, `${provider}.quotas[${index}].limit`),
     resetAt: nullableNumber(record.resetAt, `${provider}.quotas[${index}].resetAt`),
   };
 }

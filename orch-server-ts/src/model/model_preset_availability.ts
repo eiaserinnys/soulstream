@@ -174,9 +174,9 @@ export class ModelPresetAvailabilityService {
   }
 
   /** Last advertised presets are retained for display when a node disconnects. */
-  listKnownForNode(nodeId: string): ModelPresetAvailability[] | undefined {
+  listKnownForNode(nodeId: string, viewer: Viewer = "admin"): ModelPresetAvailability[] | undefined {
     const connected = this.registry.getConnectedNode(nodeId);
-    if (connected) return this.listForNode(nodeId);
+    if (connected) return this.listForNode(nodeId, viewer);
     const node = this.registry.getNodeState?.(nodeId);
     if (!node) return undefined;
     return staticPresets(node).map((preset) => ({

@@ -2183,7 +2183,7 @@ export function buildProductionRouteOptions({
       get defaultNodeId() { return defaultExecutionNodeId() ?? ""; },
       modelCatalog: providers.modelCatalog,
       listNodes: () => runtime.registry.listAllNodes().map(node => ({ nodeId: node.nodeId, connected: node.connected })),
-      listKnownForNode: nodeId => providers.modelPresetAvailability.listKnownForNode(nodeId),
+      listKnownForNode: (nodeId, viewer) => providers.modelPresetAvailability.listKnownForNode(nodeId, viewer),
       listAgentProfiles: nodeId => providers.nodeAgentProfileRoutes.provider.listAgentProfiles(nodeId),
     }),
     create: (request, body, id, logger) => executeCreateSessionRoute(providers.runtime.sessionCommandRoutes, request, body, logger, id),
@@ -2217,6 +2217,7 @@ export function buildProductionRouteOptions({
         const result = await turnAccess(request, sessionId, false, true);
         if (result.callerId) steeringAgents.set(request, result.callerId);
       },
+      viewer: providers.nodeAgentProfileRoutes.viewer,
       resolveProfileUse: providers.nodeAgentProfileRoutes.resolveProfileUse,
       messages: new ConversationMessageService(conversationSql!, conversationPorts!), liveEvents: providers.runtime.sessionHistoryRoutes.liveEvents, closeAfterHistorySync: providers.runtime.sessionHistoryRoutes.closeAfterHistorySync, resolveAccount: async (request) => {
       const service = verifyServiceBearerAuthorization(request.headers.authorization, {

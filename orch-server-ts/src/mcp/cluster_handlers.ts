@@ -159,7 +159,7 @@ export const clusterHandlers = {
   list_node_model_presets: (o, a) => run(async () => projectModelPresets(
     await nodeRequest(o, a, "model-presets"),
     {
-      hideAccounts: o.cards || o.resolveOwnerAccess ? (await o.cards.resolveAccess()).restricted : false,
+      hideAccounts: o.resolveOwnerAccess && (await o.cards.resolveAccess()).restricted,
       ...(Array.isArray(a.preset_ids) ? { presetIds: a.preset_ids.map(String) } : {}),
       detail: a.detail === true,
     },

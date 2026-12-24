@@ -37,6 +37,10 @@ export function projectProviderUsageForScope(
   const scope = access.useScope(backend);
   const empty = {
     ...usage,
+    source: null,
+    sourceKind: "unknown" as const,
+    observedAt: null,
+    planType: null,
     accounts: [],
     pool: null,
     scoped_pools: {},
@@ -76,6 +80,11 @@ export function projectProviderUsageForScope(
     return {
       id, label, window, model, source: usage.source ?? null,
       remainingPercent: Math.min(100, Math.max(0, 100 - value.used_percent)),
+      usedPercent: value.used_percent,
+      unit: null,
+      used: null,
+      remaining: null,
+      limit: null,
       resetAt: Number.isFinite(ms) ? Math.floor(ms / 1000) : null,
     };
   }

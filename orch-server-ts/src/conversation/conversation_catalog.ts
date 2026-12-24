@@ -1,3 +1,4 @@
+import type { Viewer } from "../usage/account_visibility.js";
 import type { ModelPresetAvailability } from "../model/model_preset_availability.js";
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 
@@ -23,7 +24,7 @@ type ConversationCatalogOptions = {
   defaultNodeId: string;
   modelCatalog: ModelCatalogSource;
   listNodes(): readonly ConversationCatalogNode[];
-  listKnownForNode(nodeId: string): ModelPresetAvailability[] | undefined;
+  listKnownForNode(nodeId: string, viewer?: Viewer): ModelPresetAvailability[] | undefined;
   listAgentProfiles(nodeId: string): Promise<Record<string, AgentProfile> | undefined>;
 };
 
@@ -35,12 +36,12 @@ export class ConversationCatalog {
     return this.options.defaultNodeId;
   }
 
-  async models(profile?: string): Promise<ConversationModelReply> {
-    const { models } = await this.modelsWithDefaults(profile);
+  async models(profile?: string, viewer?: Viewer): Promise<ConversationModelReply> {
+    const { models } = await this.modelsWithDefaults(profile, viewer);
     return { models };
   }
 
-  private async modelsWithDefaults(profile?: string): Promise<{ models: ConversationModel[]; defaults: ConversationModel[] }> {
+  private async modelsWithDefaults(profile?: string, viewer?: Viewer): Promise<{ models: ConversationModel[]; defaults: ConversationModel[] }> {
     const nodes = this.orderedNodes();
     const profileSets = profile === undefined
       ? undefined
@@ -50,7 +51,7 @@ export class ConversationCatalog {
         ] as const)));
     const models: ConversationModel[] = [];
     for (const node of nodes) {
-      const presets = this.options.listKnownForNode(node.nodeId);
+      const presets = this.options.listKnownForNode(node.nodeId, viewer);
       if (!presets) continue;
       for (const preset of presets) {
         const group = { id: node.nodeId, label: node.nodeId };
