@@ -406,6 +406,16 @@ const SESSION_DOCUMENT_INDEX_WARMUP_DELAY_MS = 10_000;
 const HANDOVER_BACKGROUND_STOP_WAIT_MS = 5_000;
 function unrestrictedPageGate(): HandoverGate { const gate = new HandoverGate(); gate.open(); return gate; }
 
+export function resolveExecutionBackend(
+  presets: readonly Pick<ModelPreset, "id" | "backend">[],
+  storedPreset: string | null | undefined,
+  profileBackend: string | null | undefined,
+  sessionType: string | null | undefined,
+): string | undefined {
+  if (sessionType === "llm") return "llm";
+  return presets.find(preset => preset.id === storedPreset)?.backend ?? profileBackend ?? undefined;
+}
+
 export function claudeEndpointClassifier(
   presets: readonly ModelPreset[],
   catalog: ModelCatalogConfig,
@@ -725,13 +735,11 @@ export async function createLiveProductionApplication(
       nodeCredentialInit.error,
     ));
   }
-  const backendPermissions = createBackendPermissionResolver(() => sqlResolver.resolveSql(), async () => null);
   async function executionAccounts(permission: Awaited<ReturnType<typeof resolveAgentEffectivePermission>>,
     id: string, storedPreset?: string | null, sessionType?: string | null, model?: string | null) {
     const profile = permission.agentProfileId ? await providers.agentProfileRoutes.repository.get(permission.agentProfileId) : null;
     const presets = knownModelPresetsAndAliases(providers.modelCatalog);
-    const backend = sessionType === "llm" ? "llm" : storedPreset
-      ? presets.find(p => p.id === storedPreset)?.backend : profile?.backend ?? undefined;
+    const backend = resolveExecutionBackend(presets, storedPreset, profile?.backend, sessionType);
     const accounts: ExecutionAccounts = {
       scopes: await permission.resolveAccountScopes(backendPermissions),
       customEndpoint: claudeEndpointClassifier(presets, providers.modelCatalog.snapshot(), profile, storedPreset, model),

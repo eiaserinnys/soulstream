@@ -246,7 +246,9 @@ export class SessionCommandRouter {
     const resolution = await this.resolveExecutionTier(id, launchFor(payload, first.profileId), undefined, true);
     const accounts = typeof resolution === "string" ? undefined : resolution.accounts;
     if (!accounts) return first;
-    return this.selectNodeForCreate({...request, profileId:first.profileId, supportsScope: ({node, backend, modelPresetId}) => {
+    return this.selectNodeForCreate({...request, profileId:first.profileId,
+      ...(first.modelPresetId ? { modelPresetId: first.modelPresetId } : {}),
+      supportsScope: ({node, backend, modelPresetId}) => {
       if (!knownBackend(backend)) return true;
       if (backend !== "claude" && !allowsAccount(accounts.scopes[backend], "node:" + node.nodeId)) return false;
       return supportsWorkerScope(accounts, backend, node, modelPresetId);

@@ -10,7 +10,21 @@ import {
 } from "../src/index.js";
 import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
+import { resolveExecutionBackend } from "../src/production.js";
+
 const catalog = sampleModelCatalogStore();
+
+describe("existing-session execution backend", () => {
+  const presets = [{ id: "current-preset", backend: "claude" }] as const;
+
+  it("falls back to the profile backend for a removed preset", () => {
+    expect(resolveExecutionBackend(presets, "removed-preset", "codex", "agent")).toBe("codex");
+  });
+
+  it("keeps the backend unresolved when the preset and profile supply none", () => {
+    expect(resolveExecutionBackend(presets, "removed-preset", undefined, "agent")).toBeUndefined();
+  });
+});
 
 type TestWebSocket = {
   send: (data: string) => void;

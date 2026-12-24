@@ -158,6 +158,41 @@ describe("Session command router primitive", () => {
     })).toThrowError(/does not support worktree-bound sessions/);
   });
 
+  it("keeps the alias default preset when selecting again with account scopes", async () => {
+    const { registry } = createRegistry();
+    registry.registerNode({
+      type: "node_register",
+      node_id: "db-node",
+      capabilities: { runner_inventory_v1: true, max_concurrent: 8 },
+      agents: [{ id: "fake-agent", name: "YAML Agent", backend: "codex" }],
+      supported_backends: ["codex"],
+      model_presets: [
+        { id: "db-preset", backend: "codex", available: true },
+        { id: "alias-preset", backend: "codex", available: true },
+      ],
+    });
+    registry.receiveNodeMessage("db-node", { type: "runner_inventory", running_session_ids: [] });
+    const resolveExecutionTier = vi.fn(async () => ({
+      tier: "full" as const,
+      steeringNextTurn: false,
+      backend: "codex",
+      accounts: {
+        scopes: { claude: { kind: "all" }, codex: { kind: "all" }, antigravity: { kind: "all" } } as const,
+        customEndpoint: () => false,
+        reportDenied: vi.fn(),
+      },
+    }));
+    const router = new SessionCommandRouter({
+      registry,
+      agentProfiles: () => [dbProfile],
+      resolveExecutionTier,
+    });
+
+    await expect(router.selectLaunchNode({ profileId: "db-alias" }, "alias-session", {}))
+      .resolves.toMatchObject({ profileId: "fake-agent", modelPresetId: "alias-preset" });
+    expect(resolveExecutionTier).toHaveBeenCalledOnce();
+  });
+
   it("uses DB aliases and default presets over the node YAML registration", () => {
     const { registry } = createRegistry();
     registry.registerNode({
