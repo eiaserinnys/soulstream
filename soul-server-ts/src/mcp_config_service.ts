@@ -1,4 +1,3 @@
-import { withoutAtomInstructionKey } from "./security/host_access.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -127,17 +126,14 @@ export class McpConfigService {
   readonly profilesPath: string;
 
   private readonly portableNode: boolean;
-  private readonly rawProcessEnv: Record<string, string | undefined>;
-
-  private get processEnv(): Record<string, string | undefined> {
-    return withoutAtomInstructionKey(this.rawProcessEnv);
-  }
+  private readonly processEnv: Record<string, string | undefined>;
   private readonly central: CentralMcpState<McpRegistryConfig, McpProfilesConfig>;
+
 
   constructor(options: McpConfigServiceOptions) {
     this.registryPath = options.registryPath ?? defaultMcpRegistryPath(options.agentsConfigPath);
     this.profilesPath = options.profilesPath ?? defaultMcpProfilesPath(options.agentsConfigPath);
-    this.rawProcessEnv = options.processEnv ?? process.env;
+    this.processEnv = options.processEnv ?? process.env;
     this.portableNode = options.isPortableNode ?? false;
     this.central = new CentralMcpState(options.modePath, (input) => {
       const raw = z.object({ registry: McpRegistryConfigSchema, profiles: McpProfilesConfigSchema,

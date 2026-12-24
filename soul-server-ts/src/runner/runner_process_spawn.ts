@@ -1,4 +1,3 @@
-import { withoutAtomInstructionKey } from "../security/host_access.js";
 import { withoutHanielEnvironment } from "../engine/agent_environment.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { access, chmod, mkdir, open, readFile } from "node:fs/promises";
@@ -191,7 +190,7 @@ export class RunnerProcessSpawner {
         detached: true,
         stdio: ["ignore", log.fd, log.fd],
         cwd: input.snapshotPath,
-        env: withoutAtomInstructionKey(withoutHanielEnvironment(input.childProcessEnv ?? process.env)),
+        env: withoutHanielEnvironment(input.childProcessEnv ?? process.env),
       });
     } catch (spawnError) {
       try {

@@ -119,7 +119,6 @@ export function selectRestrictedBaseEnv(
  * 상자 밖 세션용으로 채운 TEST_DATABASE_URL도 상자 안에서는 지우고 승인값만 남긴다.
  */
 export const RESTRICTED_ENV_REMOVED_KEYS = [
-  "ATOM_INSTRUCTION_KEY",
   "AUTH_BEARER_TOKEN",
   "SOULSTREAM_SESSION_CREDENTIAL",
   "DATABASE_URL",
@@ -162,7 +161,6 @@ export interface RestrictedSessionEnvInput {
 }
 
 function isRemovedKey(key: string): boolean {
-  if (key.toUpperCase() === "ATOM_INSTRUCTION_KEY") return true;
   if ((RESTRICTED_ENV_REMOVED_KEYS as readonly string[]).includes(key)) return true;
   return RESTRICTED_ENV_REMOVED_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
 }

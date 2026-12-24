@@ -28,11 +28,3 @@ export function explicitTools(decision: HostDecision, backend: string, agent: Ag
     && ![agent.disallowed_tools, task.disallowedTools].some(list => list?.some(t => matchesSoulstreamMcpTool(t, name)))
   ).map(([name]) => name);
 }
-
-export function withoutAtomInstructionKey<T extends Record<string, string | undefined>>(env: T): T {
-  const keys = Object.keys(env).filter((key) => key.toUpperCase() === "ATOM_INSTRUCTION_KEY");
-  if (keys.length === 0) return env;
-  const copy = { ...env };
-  for (const key of keys) delete copy[key];
-  return copy;
-}

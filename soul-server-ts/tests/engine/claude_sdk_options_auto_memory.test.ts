@@ -104,24 +104,3 @@ it("removes built-ins and denies any tool outside the turn allow-list", async ()
   }
   expect(await built.canUseTool!("mcp__soulstream__load_skill", {}, {} as never)).toMatchObject({ behavior: "allow" });
 });
-
-it.each([{ explicitTools: undefined }, { explicitTools: ["load_skill"] }])("omits the instruction key from SDK options and the Claude child (tools: $explicitTools)", async ({ explicitTools }) => {
-  const env = {
-    ATOM_INSTRUCTION_KEY: "synthetic-instruction-key",
-    ATOM_API_KEY: "legacy-value",
-  };
-  const built = build({ explicitTools, env });
-  expect(built.env).toEqual({ ATOM_API_KEY: "legacy-value" });
-  const child = built.spawnClaudeCodeProcess!({
-    command: process.execPath,
-    args: ["-e", "process.exit('ATOM_INSTRUCTION_KEY' in process.env || process.env.ATOM_API_KEY !== 'legacy-value' ? 1 : 0)"],
-    cwd: process.cwd(),
-    env,
-    signal: new AbortController().signal,
-  });
-  const exitCode = await new Promise<number | null>((resolve, reject) => {
-    child.once("error", reject);
-    child.once("exit", resolve);
-  });
-  expect(exitCode).toBe(0);
-});

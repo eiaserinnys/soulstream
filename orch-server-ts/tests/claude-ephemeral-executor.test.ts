@@ -22,7 +22,7 @@ function fakeClaude(name: string, body: string): { path: string; record: string 
   writeFileSync(path, [
     "#!/bin/sh",
     `cat > "${record}.stdin"`,
-    `printf '{"args":"%s","token":"%s","home":"%s","config":"%s","apiKey":"%s","autoUpdater":"%s","instructionKey":"%s"}' "$*" "$CLAUDE_CODE_OAUTH_TOKEN" "$HOME" "$CLAUDE_CONFIG_DIR" "$ANTHROPIC_API_KEY" "$DISABLE_AUTOUPDATER" "$ATOM_INSTRUCTION_KEY" > "${record}"`,
+    `printf '{"args":"%s","token":"%s","home":"%s","config":"%s","apiKey":"%s","autoUpdater":"%s"}' "$*" "$CLAUDE_CODE_OAUTH_TOKEN" "$HOME" "$CLAUDE_CONFIG_DIR" "$ANTHROPIC_API_KEY" "$DISABLE_AUTOUPDATER" > "${record}"`,
     body,
   ].join("\n"), "utf8");
   chmodSync(path, 0o755);
@@ -33,7 +33,7 @@ function executor(claudePath: string, token: string | null = "oauth-token-1") {
   return new ClaudeEphemeralExecutor({
     claudePath,
     oneShotToken: async () => token,
-    processEnv: { PATH: process.env.PATH, HOME: HOST_HOME, ANTHROPIC_API_KEY: "must-not-leak", CLAUDE_CONFIG_DIR: "/host-config", ATOM_INSTRUCTION_KEY: "synthetic-service-key" },
+    processEnv: { PATH: process.env.PATH, HOME: HOST_HOME, ANTHROPIC_API_KEY: "must-not-leak", CLAUDE_CONFIG_DIR: "/host-config" },
   });
 }
 
@@ -80,7 +80,6 @@ describe("Claude ephemeral executor", () => {
     const seen = JSON.parse(readFileSync(record, "utf8")) as Record<string, string>;
     const { home, config } = seen as { home: string; config: string };
     expect(seen.token).toBe("oauth-token-1");
-    expect(seen.instructionKey).toBe("");
     expect(seen.home).not.toBe(HOST_HOME);
     expect(seen.config).not.toBe("/host-config");
     expect(config.startsWith(home)).toBe(true);

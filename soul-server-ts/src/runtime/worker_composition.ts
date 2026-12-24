@@ -1,4 +1,3 @@
-import { withoutAtomInstructionKey } from "../security/host_access.js";
 import { fetchOrchResponse } from "../control_plane/persistence_host_transport.js";
 import { withoutHanielEnvironment } from "../engine/agent_environment.js";
 import { readAtomRule } from "../context/atom_rules.js";
@@ -110,7 +109,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     persistence,
     broadcaster,
     logger,
-    processEnv: withoutAtomInstructionKey(withoutHanielEnvironment(process.env)),
+    processEnv: withoutHanielEnvironment(process.env),
     modelCatalog,
   });
   const orchProxyConfig = buildOrchProxyConfig(env), attachmentRuntime = createWorkerAttachmentRuntime(env, orchProxyConfig, persistence);

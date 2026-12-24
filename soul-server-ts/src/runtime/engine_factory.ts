@@ -1,4 +1,3 @@
-import { withoutAtomInstructionKey } from "../security/host_access.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -84,7 +83,6 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
       processEnv: NodeJS.ProcessEnv,
       servers: ResolvedMcpServer[] | undefined,
     ): { processEnv: NodeJS.ProcessEnv; servers: ResolvedMcpServer[] | undefined } => {
-      processEnv = withoutAtomInstructionKey(processEnv);
       if (!agentSessionId) return { processEnv, servers };
       const transformed = withFullSessionCredential(
         {

@@ -38,7 +38,7 @@ describe("Antigravity ephemeral executor", () => {
         usage: { input_tokens: 11, output_tokens: 7, thinking_tokens: 4 } }), stderr: "", exitCode: 0 };
     });
     const executor = new AntigravityEphemeralExecutor({ agyPath: "/fake/agy", processPort: { execute },
-      processEnv: { PATH: "/bin", OPENAI_API_KEY: "blocked", atom_instruction_key: "synthetic-service-key" } });
+      processEnv: { PATH: "/bin", OPENAI_API_KEY: "blocked" } });
     await expect(executor.generate({ ...request, outputSchema: schema })).resolves.toMatchObject({
       content: '{"reply":"안녕"}', model: "resolved-argon", attempts: 1,
       usage: { input_tokens: 11, output_tokens: 7 }, peakConcurrentSpawns: 1,

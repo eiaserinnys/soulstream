@@ -1,4 +1,3 @@
-import { withoutAtomInstructionKey } from "../security/host_access.js";
 import { isSoulstreamInternalMcpServer } from "./soulstream_internal_mcp.js";
 import type {
   Options as ClaudeSdkOptions,
@@ -103,7 +102,6 @@ export function buildClaudeSdkOptions({
     abortController,
     cwd: options.workspaceDir,
     spawnClaudeCodeProcess: (spawnOptions) => {
-      const env = withoutAtomInstructionKey(spawnOptions.env);
       const mcpConfig = externalizeClaudeMcpConfig(
         spawnOptions.args,
         options.isolation?.spec.sandboxDirectory ?? options.mcpConfigDirectory,
@@ -116,7 +114,7 @@ export function buildClaudeSdkOptions({
             command: spawnOptions.command,
             args: mcpConfig.args,
             cwd: spawnOptions.cwd,
-            env,
+            env: spawnOptions.env,
             stdio: "pipe",
             ...(spawnOptions.signal ? { signal: spawnOptions.signal } : {}),
             logger,
@@ -127,7 +125,7 @@ export function buildClaudeSdkOptions({
           child = launch.child;
         } else {
           child = spawnClaudeSessionEngine(
-            { ...spawnOptions, args: mcpConfig.args, env },
+            { ...spawnOptions, args: mcpConfig.args },
             logger,
             options.trackChildExit ? onChildProcessClosed : undefined,
           );
@@ -140,7 +138,7 @@ export function buildClaudeSdkOptions({
       child.once("error", mcpConfig.cleanup);
       return child;
     },
-    ...(options.env !== undefined ? { env: withoutAtomInstructionKey(options.env) } : {}),
+    ...(options.env !== undefined ? { env: options.env } : {}),
     permissionMode,
     ...(permissionMode === "bypassPermissions" ? { allowDangerouslySkipPermissions: true } : {}),
     settingSources: ["project"],

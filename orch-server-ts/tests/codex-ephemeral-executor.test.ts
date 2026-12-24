@@ -53,12 +53,11 @@ describe("Codex ephemeral query-only execution", () => {
       workspaceDir: "/tmp/codex-search",
       model: "model-from-catalog",
       reasoningEffort: "max",
-      processEnv: { ATOM_INSTRUCTION_KEY: "synthetic-service-key" },
+      processEnv: {},
       disabledFeatures: ["shell_tool", "apps", "multi_agent"],
       disableWebSearch: true,
     });
 
-    expect(invocation.env).not.toHaveProperty("ATOM_INSTRUCTION_KEY");
     expect(invocation.args).toContain("model-from-catalog");
     expect(invocation.args).toContain('model_reasoning_effort="max"');
     expect(invocation.args).toEqual(expect.arrayContaining([
