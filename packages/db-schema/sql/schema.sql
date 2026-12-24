@@ -923,7 +923,10 @@ CREATE TABLE IF NOT EXISTS session_statistics_facts (
     PRIMARY KEY (session_id, event_id, part_key),
     CONSTRAINT session_statistics_facts_session_id_fkey
         FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
-);
+) WITH (autovacuum_analyze_scale_factor = 0,
+        autovacuum_analyze_threshold = 100000,
+        autovacuum_vacuum_insert_scale_factor = 0,
+        autovacuum_vacuum_insert_threshold = 200000);
 
 CREATE INDEX IF NOT EXISTS idx_session_statistics_facts_usage_input
     ON session_statistics_facts (session_id, input_id)

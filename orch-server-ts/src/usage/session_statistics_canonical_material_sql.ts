@@ -312,25 +312,42 @@ export function createSessionStatisticsDayMaterialScopeCtes(
       FROM day_material_seed_facts
       WHERE input_id IS NOT NULL
     ),
+    -- OFFSET 0 keeps each session's ANY(array) filter in one scan instead of probing once per key.
     day_material_related_facts AS (
       SELECT fact.*
-      FROM session_statistics_facts AS fact
+      FROM (
+        SELECT session_id, array_agg(accounting_key)::text[] AS keys
+        FROM day_material_command_keys
+        GROUP BY session_id
+      ) AS k
       JOIN authorized_sessions AS allowed USING (session_id)
-      JOIN day_material_command_keys AS command
-        ON command.session_id = fact.session_id
-       AND command.accounting_key = fact.accounting_key
-      WHERE fact.fact_kind IN ('boundary', 'input_material', 'tool_call')
-        AND fact.recorded_at < ${asOf}::timestamptz
+      JOIN LATERAL (
+        SELECT candidate.*
+        FROM session_statistics_facts AS candidate
+        WHERE candidate.session_id = k.session_id
+          AND candidate.accounting_key = ANY(k.keys)
+          AND candidate.fact_kind IN ('boundary', 'input_material', 'tool_call')
+          AND candidate.recorded_at < ${asOf}::timestamptz
+        OFFSET 0
+      ) AS fact ON true
       UNION
       SELECT fact.*
-      FROM session_statistics_facts AS fact
+      FROM (
+        SELECT session_id, array_agg(input_id)::text[] AS input_ids
+        FROM day_material_input_ids
+        GROUP BY session_id
+      ) AS k
       JOIN authorized_sessions AS allowed USING (session_id)
-      JOIN day_material_input_ids AS input
-        ON input.session_id = fact.session_id
-       AND input.input_id = fact.input_id
-      WHERE fact.fact_kind IN ('boundary', 'input_material', 'tool_call')
-        AND fact.accounting_key IS NULL
-        AND fact.recorded_at < ${asOf}::timestamptz
+      JOIN LATERAL (
+        SELECT candidate.*
+        FROM session_statistics_facts AS candidate
+        WHERE candidate.session_id = k.session_id
+          AND candidate.input_id = ANY(k.input_ids)
+          AND candidate.fact_kind IN ('boundary', 'input_material', 'tool_call')
+          AND candidate.accounting_key IS NULL
+          AND candidate.recorded_at < ${asOf}::timestamptz
+        OFFSET 0
+      ) AS fact ON true
     )
   `;
 }

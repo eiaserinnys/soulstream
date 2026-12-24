@@ -202,6 +202,59 @@ describePostgres("session statistics repository", () => {
     `;
     await expect(repository.read(request)).rejects.toThrow("normalization version is unsupported");
   }, 60_000);
+
+  it("gathers day material facts by command key and input id while excluding strangers and facts after asOf", async () => {
+    await sql`INSERT INTO sessions (session_id, status, session_type, created_at) VALUES
+      ('day-material-target', 'idle', 'claude', '2026-10-01T00:00:00Z'),
+      ('day-material-other', 'idle', 'claude', '2026-10-01T00:00:00Z')`;
+    await sql`
+      INSERT INTO session_statistics_facts (
+        session_id, event_id, part_key, fact_kind, recorded_at, source_event_type,
+        normalization_version, accounting_key, input_id, provider, boundary_type
+      ) VALUES
+        ('day-material-target', 2, 'boundary', 'boundary', '2026-10-17T01:00:00Z', 'user_message', 1, 'cmd-day', NULL, 'codex', 'command_started'),
+        ('day-material-target', 3, 'boundary', 'boundary', '2026-10-17T02:00:00Z', 'user_message', 1, NULL, 'input-day', 'codex', 'command_started'),
+        ('day-material-target', 5, 'tool:day', 'tool_call', '2026-10-19T01:10:00Z', 'tool_start', 1, 'cmd-day', 'input-day', 'codex', NULL),
+        ('day-material-target', 6, 'material:key', 'input_material', '2026-10-17T03:00:00Z', 'user_message', 1, 'cmd-day', NULL, 'codex', NULL),
+        ('day-material-target', 7, 'material:input', 'input_material', '2026-10-17T04:00:00Z', 'user_message', 1, NULL, 'input-day', 'codex', NULL),
+        ('day-material-target', 8, 'tool:input', 'tool_call', '2026-10-17T05:00:00Z', 'tool_start', 1, NULL, 'input-day', 'codex', NULL),
+        ('day-material-target', 9, 'tool:key', 'tool_call', '2026-10-17T06:00:00Z', 'tool_start', 1, 'cmd-day', NULL, 'codex', NULL),
+        ('day-material-target', 10, 'tool:stranger', 'tool_call', '2026-10-17T07:00:00Z', 'tool_start', 1, 'cmd-stranger', NULL, 'codex', NULL),
+        ('day-material-target', 11, 'tool:other-input', 'tool_call', '2026-10-17T07:10:00Z', 'tool_start', 1, NULL, 'input-other', 'codex', NULL),
+        ('day-material-target', 12, 'tool:wrong-owner', 'tool_call', '2026-10-17T07:20:00Z', 'tool_start', 1, 'cmd-stranger', 'input-day', 'codex', NULL),
+        ('day-material-target', 13, 'tool:future-key', 'tool_call', '2026-10-19T07:00:00Z', 'tool_start', 1, 'cmd-day', NULL, 'codex', NULL),
+        ('day-material-target', 14, 'tool:future-input', 'tool_call', '2026-10-19T07:10:00Z', 'tool_start', 1, NULL, 'input-day', 'codex', NULL),
+        ('day-material-other', 20, 'tool:other-session', 'tool_call', '2026-10-17T08:00:00Z', 'tool_start', 1, 'cmd-day', 'input-day', 'codex', NULL)
+    `;
+    await sql`
+      UPDATE system_settings
+      SET value = ${sql.json({
+        state: "ready", normalization_version: 1, covered_since: "2026-09-01T00:00:00.000Z",
+      })}, version = version + 1
+      WHERE setting_key = ${SESSION_STATISTICS_PROJECTION_SETTING_KEY}
+    `;
+    const repository = new SessionStatisticsRepository(sql as unknown as FolderContentSql);
+    const day = await repository.read({
+      query: { period: "week", anchor: "2026-10-19" },
+      timezone: "Asia/Seoul",
+      asOf: "2026-10-19T06:00:00.000Z",
+      access: { restricted: false, allowedFolderIds: [] },
+      visibleFolders: [],
+      day: "2026-10-19",
+    });
+
+    const dayFacts = day.rows.filter((row) => row.fact !== null);
+    const targetFacts = dayFacts.filter((row) => row.session_id === "day-material-target");
+    const eventIds = (kind: string) => targetFacts
+      .filter((row) => row.row_kind === kind)
+      .map((row) => Number(row.fact?.event_id))
+      .sort((left, right) => left - right);
+    expect(eventIds("boundary")).toEqual([2, 3]);
+    expect(eventIds("input_material")).toEqual([6, 7]);
+    expect(eventIds("tool_call")).toEqual([5, 8, 9]);
+    expect(targetFacts.some((row) => [10, 11, 12, 13, 14].includes(Number(row.fact?.event_id)))).toBe(false);
+    expect(dayFacts.some((row) => row.session_id === "day-material-other")).toBe(false);
+  }, 60_000);
 });
 
 async function insertSourceEvents(

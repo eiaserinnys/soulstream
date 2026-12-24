@@ -3,7 +3,7 @@ import type { UsageStatsOverview } from "@soulstream/wire-schema/session-statist
 import { buildDailyDay, buildDailyOverview } from "./session_statistics_daily_merge.js";
 import { createSessionStatisticsDailyState, SESSION_STATISTICS_DAILY_AGGREGATION_VERSION,
   type SessionStatisticsDailyState } from "./session_statistics_daily_state.js";
-import { calculateSessionStatisticsDay, statisticsLiveDays, statisticsShiftDay, type QuietTickMemory } from "./session_statistics_daily_calculator.js";
+import { calculateSessionStatisticsDay, sessionStatisticsFailureFields, statisticsLiveDays, statisticsShiftDay, type QuietTickMemory } from "./session_statistics_daily_calculator.js";
 import { resolveSessionStatisticsDay } from "./session_statistics_period.js";
 import { SessionStatisticsService } from "./session_statistics_service.js";
 import { clearSessionStatisticsDateCache } from "./session_statistics_scope.js";
@@ -11,8 +11,6 @@ import type { SessionStatisticsReadRequest, SessionStatisticsReadResult, Session
 
 /** Same shape as the event ingress warn sink: structured fields first, a sentence second. */
 export type SessionStatisticsWarnSink = (fields: Record<string, unknown>, message: string) => void;
-
-const MAX_FAILURE_MESSAGE_CHARS = 200;
 
 type LiveEntry = { value?: SessionStatisticsDailyState; refreshing?: Promise<SessionStatisticsDailyState> };
 
@@ -184,7 +182,7 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
       try {
         computed = await calculateSessionStatisticsDay(await this.dailyRepositoryProvider(), {
           ...input, day: null, asOf: this.now().toISOString(),
-        }, this.modelCatalog.snapshot(), quiet, error => this.reportFailure("probe", error));
+        }, this.modelCatalog.snapshot(), quiet, error => this.reportFailure("probe", error), this.warn);
       } catch (error) { this.reportFailure("tick", error); }
       if (!this.closed) {
         this.timer = setTimeout(run, computed ? 0 : 60_000);
@@ -198,15 +196,10 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
 
   /** One warning per failure; never the query text, bound values, or the stack. */
   private reportFailure(site: string, error: unknown): void {
-    const code = error !== null && typeof error === "object" && "code" in error && typeof error.code === "string"
-      ? error.code.slice(0, 32) : undefined;
-    const message = error instanceof Error ? error.message : String(error);
     this.warn({
       cause_code: "SESSION_STATISTICS_DAILY_REFRESH_FAILED",
       site,
-      error_name: error instanceof Error ? error.name : typeof error,
-      error_code: code,
-      message: message.slice(0, MAX_FAILURE_MESSAGE_CHARS),
+      ...sessionStatisticsFailureFields(error),
     }, "session statistics daily refresh failed");
   }
 }
