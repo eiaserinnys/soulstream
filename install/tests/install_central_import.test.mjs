@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createFakeCommands } from './support/fake_commands.mjs';
 import { copyCommonFiles } from './support/common_files.mjs';
+import { writeCommands } from './support/fixtures.mjs';
 
 const script = resolve('install/install.sh');
 const UUID = '11111111-2222-4333-8444-555555555555';
@@ -269,5 +270,67 @@ import_config "$root"`);
     assert.match(third.stdout, /LEGACY=off/);
     const thirdLog = readFileSync(log, 'utf8');
     for (const flag of ['--overwrite-public-url', '--overwrite-atom-public-url', '--overwrite-backends', '--overwrite-admin-password', '--overwrite-tailscale']) assert.ok(!thirdLog.includes(flag), `${flag} unexpectedly passed in ${thirdLog}`);
+  } finally { t.cleanup(); }
+});
+
+
+const CENTRAL_PSQL = ({ log = '' } = {}) => `q=""
+while (($#)); do
+  if [[ "$1" == -c ]]; then q=$2; shift 2; else shift; fi
+done
+${log ? `printf '%s\\n' "$q" >> "${log}"\n` : ''}case "$q" in
+  *pg_database*) printf '1\\n' ;;
+  *"to_regclass('public.system_settings')"*) printf 't\\n' ;;
+  *central_runtime_config*) printf '%s\\n' "$CENTRAL_ADMIN_PASSWORD" ;;
+esac`;
+
+function runExistingWithCentral(t, { central, state, log = '' }) {
+  const bin = join(t.dir, 'central-bin');
+  writeCommands(bin, { psql: CENTRAL_PSQL({ log }) });
+  const env = t.fake.env({ CENTRAL_ADMIN_PASSWORD: central });
+  return spawnSync('bash', ['-c', `set -Eeuo pipefail; source "$1"; read_existing_admin_password "$2" "$3"`, 'bash', script, t.root, t.atomRoot], {
+    encoding: 'utf8', env: { ...env, PATH: `${bin}:${env.PATH}` },
+  });
+}
+
+test('중앙 비밀번호가 .admin-password와 다르면 중앙 값을 쓴다', () => {
+  const t = fixture();
+  try {
+    writeFileSync(join(t.root, '.admin-password'), 'OldAdminPass1\n');
+    const result = runExistingWithCentral(t, { central: 'CentralPass9' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'CentralPass9');
+  } finally { t.cleanup(); }
+});
+
+test('pendingOverwrites에 adminPassword가 있으면 .admin-password를 쓴다', () => {
+  const t = fixture();
+  try {
+    writeFileSync(join(t.root, '.admin-password'), 'OldAdminPass1\n');
+    writeFileSync(join(t.root, '.soulstream-install-state.json'), JSON.stringify({ choices: { pendingOverwrites: ['adminPassword'] } }));
+    const log = join(t.dir, 'central-psql.log');
+    const result = runExistingWithCentral(t, { central: 'CentralPass9', log });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'OldAdminPass1');
+    assert.equal(existsSync(log), false);
+  } finally { t.cleanup(); }
+});
+
+test('.env.orch가 없으면 psql이 실패하는 환경에서도 .admin-password 값을 돌려주고 psql을 부르지 않는다', () => {
+  const t = fixture();
+  try {
+    rmSync(join(t.root, '.env.orch'));
+    writeFileSync(join(t.root, '.admin-password'), 'SavedAdminPass1\n');
+    const bin = join(t.dir, 'failing-central-bin');
+    const called = join(t.dir, 'central-psql-called');
+    writeCommands(bin, { psql: `printf called > "${called}"\nexit 3` });
+    const env = t.fake.env();
+    const result = spawnSync('bash', ['-c', `set -Eeuo pipefail; source "$1"; read_existing_admin_password "$2" "$3"`, 'bash', script, t.root, t.atomRoot], {
+      encoding: 'utf8', env: { ...env, PATH: `${bin}:${env.PATH}` },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'SavedAdminPass1');
+    assert.equal(existsSync(called), false);
+    assert.ok(!t.fake.argv().includes('== sudo'));
   } finally { t.cleanup(); }
 });

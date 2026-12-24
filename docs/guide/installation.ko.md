@@ -34,7 +34,7 @@ Linux 설치 시 기본적으로 Antigravity CLI를 내려받습니다. 대시�
 
 `--worker-port <port>` (1024~65534, 기본값 `4205`)는 워커가 로컬에서 연결을 받는 포트를 바꿉니다. MCP 포트는 바로 다음 번호 (`4206`이 기본값)입니다. WSL 등 같은 컴퓨터의 다른 Soulstream 워커가 `4205`를 이미 쓰고 있다면 이 옵션을 사용하세요. 이 옵션을 생략하고 다시 실행하면 이전 설치의 포트를 유지합니다.
 
-`--public-url <url>`과 `--atom-public-url <url>`은 브라우저에서 대시보드와 atom을 여는 주소 (`SOULSTREAM_PUBLIC_URL`, `ATOM_PUBLIC_URL`)를 설정합니다. 비밀번호 모드에서만 쓸 수 있으며 `--tailscale`과 함께 쓸 수 없습니다. 기본 주소 `http://127.0.0.1:5200`과 `http://127.0.0.1:4200` 대신 다른 로컬 포트를 사용하는 SSH 터널이나 직접 설정한 리버스 프록시로 접속할 때 사용하세요. 주소는 `http://127.0.0.1:15200`처럼 경로가 없는 `http://` 또는 `https://` 오리진이어야 합니다. 비밀번호 모드에서 다시 실행하면 직접 수정한 주소를 포함해 현재 주소를 유지합니다. Tailscale 모드에서는 실행할 때마다 현재 tailnet 이름으로 주소를 다시 씁니다.
+`--public-url <url>`과 `--atom-public-url <url>`은 브라우저에서 대시보드와 atom을 여는 주소를 설정합니다. 이 주소는 **설정 → 런타임 설정 → 인증 경계**의 **Soulstream 공개 URL**과 **설정 → 런타임 설정 → Atom**의 **공개 URL**입니다. 비밀번호 모드에서만 쓸 수 있으며 `--tailscale`과 함께 쓸 수 없습니다. 기본 주소 `http://127.0.0.1:5200`과 `http://127.0.0.1:4200` 대신 다른 로컬 포트를 사용하는 SSH 터널이나 직접 설정한 리버스 프록시로 접속할 때 사용하세요. 주소는 `http://127.0.0.1:15200`처럼 경로가 없는 `http://` 또는 `https://` 오리진이어야 합니다. 비밀번호 모드에서 다시 실행하면 대시보드에서 바꾼 값을 포함해 런타임 설정에 저장된 주소를 유지합니다. Tailscale 모드에서는 실행할 때마다 현재 tailnet 이름으로 주소를 다시 씁니다. 저장한 값은 서비스를 다시 시작하면 적용됩니다.
 
 Soulstream 대시보드와 atom은 관리자 비밀번호를 함께 씁니다.
 
@@ -79,9 +79,9 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 
 로컬 컴퓨터에서 포트 5200이나 4200을 이미 사용 중이면 다른 로컬 포트로 터널을 여세요 (예를 들어 `-L 127.0.0.1:15200:127.0.0.1:5200 -L 127.0.0.1:14200:127.0.0.1:4200`). 설치 명령을 `--public-url http://127.0.0.1:15200 --atom-public-url http://127.0.0.1:14200`을 붙여 다시 실행하세요.
 
-Soulstream은 `http://127.0.0.1:5200`, atom은 `http://127.0.0.1:4200`에서 같은 관리자 비밀번호로 엽니다. 설치 중 입력했거나 터미널에 한 번 표시된 생성 비밀번호를 쓰세요. 비대화형으로 설치했거나 나중에 비밀번호를 확인하려면 서버에서 `sudo cat /home/soulstream/soulstream/.admin-password`를 실행하세요. 대시보드 도구 모음의 **atom 열기**를 누르면 새 탭에서 atom (`ATOM_PUBLIC_URL`)이 열립니다.
+Soulstream은 `http://127.0.0.1:5200`, atom은 `http://127.0.0.1:4200`에서 같은 관리자 비밀번호로 엽니다. 설치 중 입력했거나 터미널에 한 번 표시된 생성 비밀번호를 쓰세요. 비대화형으로 설치했거나 나중에 비밀번호를 확인하려면 서버에서 `sudo cat /home/soulstream/soulstream/.admin-password`를 실행하세요. 대시보드 도구 모음의 **atom 열기**를 누르면 **설정 → 런타임 설정 → Atom**의 **공개 URL**로 새 탭에서 atom이 열립니다.
 
-새 브라우저에서는 대시보드가 기본적으로 영구 비서 세션 화면 (`/persistent`)을 엽니다. **설정 → 화면과 읽기**에서 바꿀 수 있습니다. 설치기가 `PERSISTENT_SESSION_BOOTSTRAP=true`로 설정하므로 첫 코딩 에이전트를 연결하면 대시보드가 기본 에이전트 세트의 PAS 에이전트인 서소영 (PAS) (`seosoyoung-pas`)로 기본 영구 세션을 하나 만들어 엽니다.
+새 브라우저에서는 대시보드가 기본적으로 영구 비서 세션 화면 (`/persistent`)을 엽니다. **설정 → 화면과 읽기**에서 바꿀 수 있습니다. 설치기가 **설정 → 런타임 설정 → 오케스트레이터**에서 **영구 세션 부트스트랩**을 켜므로 첫 코딩 에이전트를 연결하면 대시보드가 기본 에이전트 세트의 PAS 에이전트인 서소영 (PAS) (`seosoyoung-pas`)로 기본 영구 세션을 하나 만들어 엽니다.
 
 <a id="updating"></a>
 ### 업데이트
@@ -90,14 +90,14 @@ Soulstream은 `http://127.0.0.1:5200`, atom은 `http://127.0.0.1:4200`에서 같
 
 설치기는 서비스를 멈추기 전에 두 저장소를 확인합니다. 커밋하지 않은 변경, Git 저장소가 아닌 디렉터리, 찾을 수 없는 리비전, `origin`에 없는 로컬 커밋, atom 지원 전 Soulstream 리비전, 업데이트 대상의 조상이 아닌 현재 `HEAD` (`beta`보다 앞선 `main` 설치 포함), 또는 대상 리비전의 `install/install.sh`와 다른 실행 중 설치기를 발견하면 서비스를 멈추기 전에 중단합니다. 기존 설치에서는 조상 관계 검사 두 건과 설치기 비교를 패키지, Node.js, CLI를 바꾸기 전에 수행합니다. `main`에서 설치한 서버는 `beta`가 따라잡을 때까지 `main`의 설치기와 `--ref main --atom-ref main`을 계속 사용하세요. 이 두 검사는 `--ref` 또는 `--atom-ref`를 넘기지 않을 때만 적용합니다. 추적되지 않은 설치 파일 (설정과 `.env`)은 업데이트를 막지 않습니다.
 
-업데이트는 비밀값, 기존 관리자 비밀번호 (입력을 묻지 않고 `/home/soulstream/soulstream/.admin-password`를 먼저 읽음), 두 데이터베이스 (`soulstream`과 `atom`), 기존 작업 공간, 설치기가 관리하지 않는 `.env` 항목과 편집한 설정 파일을 보존합니다. 관리 대상이라도 편집한 파일은 그대로 두고 새 기본본을 옆에 `<file>.installer-new`로 씁니다. 이 파일은 설치가 끝날 때 `Configuration:` 아래에 표시됩니다 ([관리 대상 설정 파일](configuration.md#files-the-linux-installer-manages)).
+업데이트는 비밀값, 기존 관리자 비밀번호 (입력을 묻지 않고 런타임 설정의 **대시보드 관리자 비밀번호**를 먼저 읽고, 그 값이 비어 있으면 `/home/soulstream/soulstream/.admin-password`를 읽음), 두 데이터베이스 (`soulstream`과 `atom`), 기존 작업 공간, 설치기가 관리하지 않는 `.env` 항목과 편집한 설정 파일을 보존합니다. 관리 대상이라도 편집한 파일은 그대로 두고 새 기본본을 옆에 `<file>.installer-new`로 씁니다. 이 파일은 설치가 끝날 때 `Configuration:` 아래에 표시됩니다 ([관리 대상 설정 파일](configuration.md#files-the-linux-installer-manages)).
 
 검사를 통과하면 `soulstream-worker`, `soulstream-orch`, `soulstream-atom`을 멈춘 뒤 소스를 체크아웃하고 빌드와 마이그레이션을 거쳐 다시 시작합니다. 마지막에 두 저장소의 이전 리비전과 새 리비전을 표시합니다. 서비스가 멈춘 뒤 실패하면 세 서비스는 멈춘 상태로 남고 `/home/soulstream/soulstream/.local/install-state.json`에 실패 단계와 리비전을 기록합니다. 원인을 고친 뒤 다시 실행하세요. 체크아웃 리비전과 데이터베이스는 직접 복구해야 합니다. 추가만 하는 변경이 아닌 경우 스키마를 바꾸기 전에 `soulstream`을 덤프하고, 비어 있지 않은 `atom` 데이터베이스는 마이그레이션마다 미리 덤프합니다. 덤프는 `/home/soulstream/soulstream/.local/backups/`에 저장합니다 (권한 `0600`, 데이터베이스별 최근 3개). 실패한 업데이트를 다시 실행하는 동안에는 해당 업데이트의 첫 `atom` 백업을 유지합니다. 실패 출력과 `install-state.json` (`backups`)에서 백업 경로와 복원 명령을 확인할 수 있습니다. 새 리비전을 포기할 때만 복원하세요. 서비스를 멈춘 채로 호환 리비전을 체크아웃하고 `root` 셸에서 빈 데이터베이스에 복원하세요.
 
 <a id="changing-the-administrator-password"></a>
 ### 관리자 비밀번호 변경
 
-대화형 SSH 세션에서 같은 한 줄 설치 명령에 `--set-admin-password`를 붙여 다시 실행하세요. 비대화형으로 바꾸려면 `--admin-password-file <path>`를 사용하세요. `--backends`를 생략하면 기존 백엔드 설정이 유지됩니다. Tailscale 모드라면 `--tailscale`을 포함하세요.
+Soulstream 대시보드와 atom이 함께 쓰는 관리자 비밀번호를 바꾸고 `/home/soulstream/soulstream/.admin-password`도 맞추려면 대화형 SSH 세션에서 같은 한 줄 설치 명령에 `--set-admin-password`를 붙여 다시 실행하세요. 비대화형으로 바꾸려면 `--admin-password-file <path>`를 사용하세요. `--backends`를 생략하면 기존 백엔드 설정이 유지됩니다. Tailscale 모드라면 `--tailscale`을 포함하세요.
 
 ```bash
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'
@@ -109,7 +109,7 @@ root 소유의 `0600` 파일로 비대화형 변경을 실행하는 명령입니
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --admin-password-file /root/.soulstream-pass'
 ```
 
-`--ref`와 `--atom-ref`를 지정하지 않으면 이 명령은 서버를 `beta` 채널의 최신 검증 버전으로도 업데이트합니다. 새 비밀번호는 대시보드와 atom에 즉시 적용됩니다. 설치기는 서비스를 멈추기 전에 새 비밀번호를 확인합니다. 서비스를 멈춘 뒤에는 `/home/soulstream/soulstream/.admin-password`에 먼저 쓰고, `/home/soulstream/atom/.env`를 갱신한 뒤 `soulstream-atom`을 다시 시작해 atom 시드 접근을 확인합니다. 비밀번호 모드에서는 `/home/soulstream/soulstream/.env.orch`를 갱신하고 `soulstream-orch`를 다시 시작한 뒤 대시보드 로그인을 확인합니다. 이후 단계에서 실패하면 설치기를 다시 실행하세요. `.admin-password`의 새 비밀번호로 남은 파일을 맞춥니다. `.env` 파일 하나만 직접 편집하면 두 서비스의 비밀번호가 어긋날 수 있습니다.
+`--ref`와 `--atom-ref`를 지정하지 않으면 이 명령은 서버를 `beta` 채널의 최신 검증 버전으로도 업데이트합니다. 새 비밀번호는 대시보드와 atom에 즉시 적용됩니다. 설치기는 서비스를 멈추기 전에 새 비밀번호를 확인합니다. 서비스를 멈춘 뒤에는 `/home/soulstream/soulstream/.admin-password`에 먼저 쓰고, `/home/soulstream/atom/.env`를 갱신한 뒤 `soulstream-atom`을 다시 시작해 atom 시드 접근을 확인합니다. 비밀번호 모드에서는 **대시보드 관리자 비밀번호** 런타임 설정을 갱신하고 `soulstream-orch`를 다시 시작한 뒤 대시보드 로그인을 확인합니다. 이후 단계에서 실패하면 설치기를 다시 실행하세요. `.admin-password`의 새 비밀번호로 남은 파일을 맞춥니다. **설정 → 런타임 설정 → 인증 경계**에서 **대시보드 관리자 비밀번호**를 바꾸고 `soulstream-orch`를 다시 시작하면 대시보드 비밀번호만 바뀝니다. 다음에 설치기를 돌리면 그 값이 `.admin-password`와 atom에도 적용됩니다. atom의 비밀번호 파일을 손으로 고치지 마세요.
 
 <a id="tailscale-serve"></a>
 ### Tailscale Serve
@@ -176,22 +176,22 @@ Linux 설치기는 서버에서 매번 허락을 묻지 않고 파일을 편집�
 
 - 세 서비스는 `root` 대신 `soulstream` 사용자로 실행됩니다.
 - 오케스트레이터 (포트 `5200`), 워커 (`4205`), atom (`4200`)은 `127.0.0.1`에서만 연결을 받습니다. 설치기는 방화벽을 설정하지 않으므로 서버의 다른 서비스에는 직접 설정한 네트워크 규칙이 적용됩니다.
-- 기본 비밀번호 모드에서는 대시보드와 atom이 공용 관리자 비밀번호를 요구합니다. 워커의 MCP 엔드포인트는 `Authorization: Bearer` 토큰을 요구합니다 (`MCP_REQUIRE_AUTH=true`).
+- 기본 비밀번호 모드에서는 대시보드와 atom이 공용 관리자 비밀번호를 요구합니다. 워커의 MCP 엔드포인트는 `Authorization: Bearer` 토큰을 요구합니다. 설치기는 **설정 → 런타임 설정 → 노드 기본값**에서 **MCP 인증 필수**를 켭니다.
 - `soulstream` 사용자는 그룹 옵션 없이 `useradd -m -d /home/soulstream -s /bin/bash soulstream`으로 만듭니다. 설치기는 `sudo` 그룹에 이 사용자를 추가하거나 sudoers 항목을 쓰지 않습니다.
 - `/root/.ssh/authorized_keys`가 있고 `soulstream` 사용자에게 `authorized_keys`가 없으면 설치기는 그 파일을 `/home/soulstream/.ssh/authorized_keys`로 복사합니다. `root`로 로그인할 수 있는 모든 키로 `soulstream`에도 로그인할 수 있게 됩니다.
 
 <a id="what-agents-can-do"></a>
 ### 에이전트가 할 수 있는 일
 
-설치된 워커 설정은 `/home/soulstream/soulstream/.env.soul-server-ts`에 `SESSION_ISOLATION_MODE=off`를 설정하므로 세션은 격리 없이 실행됩니다. 다음 설정에서는 백엔드마다 승인 요청 없이 실행됩니다.
+설치된 워커는 **설정 → 런타임 설정**의 로컬 노드에서 **세션 격리 모드**가 `off`이므로 세션이 격리 없이 실행됩니다. 이 안내서는 격리를 켜는 방법을 다루지 않습니다. 다음 설정에서는 백엔드마다 승인 요청 없이 실행됩니다.
 
 - **Claude**의 권한 모드 기본값은 `bypassPermissions`이며 SDK 옵션 `allowDangerouslySkipPermissions`가 설정됩니다. 에이전트 프로필에서 `claude_permission_mode`로 바꿀 수 있습니다. 설치기는 이 값을 정하지 않습니다.
-- **Codex**를 쓰려면 `codex`를 선택합니다. 설치기는 `CODEX_ADAPTER_MODE=app-server`를 설정합니다. 스레드는 `approvalPolicy: "never"`와 `sandbox: "danger-full-access"`로 시작하고 턴은 `sandboxPolicy: { type: "dangerFullAccess" }`를 사용합니다.
+- **Codex**는 앱 서버 어댑터로 실행됩니다. 스레드는 `approvalPolicy: "never"`와 `sandbox: "danger-full-access"`로 시작하고 턴은 `sandboxPolicy: { type: "dangerFullAccess" }`를 사용합니다.
 - **Antigravity**의 `agy`는 `--dangerously-skip-permissions`로 시작합니다.
 
 에이전트는 `soulstream` 계정으로 접근할 수 있는 곳에서 파일을 편집하고 명령을 실행합니다. 설치기가 서비스에 만든 파일은 `soulstream` 소유이므로 에이전트가 읽을 수 있습니다. `0600` 권한은 다른 사용자의 접근을 차단합니다.
 
-- `/home/soulstream/soulstream/.env.orch`와 `.env.soul-server-ts` (`0600`)에는 데이터베이스 비밀번호, bearer 토큰, JWT 비밀값, atom API 키가 있습니다. 비밀번호 모드에서는 `.env.orch`에 관리자 비밀번호도 있습니다.
+- `/home/soulstream/soulstream/.env.orch`와 `.env.soul-server-ts` (`0600`)에는 데이터베이스 비밀번호와 서비스 bearer 토큰, 설치기가 만든 워커의 로컬 MCP 인가 값이 있습니다. JWT 비밀값과 관리자 비밀번호를 비롯한 다른 비밀값은 PostgreSQL의 중앙 런타임 설정에 있습니다.
 - `/home/soulstream/atom/.env` (`0600`)에는 atom 데이터베이스 URL, JWT 비밀값과 관리자 비밀번호가 있습니다.
 - `/home/soulstream/soulstream/.admin-password`와 `.atom-api-key` (`0600`).
 - `/home/soulstream/soulstream/.local/backups/` (디렉터리 `0700`, 덤프 `0600`)의 업데이트 백업에는 세션 기록, 카드, atom 문서가 들어 있습니다.
@@ -251,7 +251,7 @@ Soulstream은 `<InstallRoot>\agent-home`에 Claude와 Codex 로그인 정보를 
 
 Soulstream은 Windows에 로그인할 때 `SoulstreamServer` 예약 작업으로 시작합니다. Windows 비밀번호를 저장하지 않으므로 로그인 중에만 실행됩니다. 설치기는 예약 작업을 바로 시작합니다. 현재 세션에서 작업이 시작되지 않으면 안내를 표시하고 Soulstream을 직접 시작합니다. 다음 로그인부터 예약 작업이 시작을 맡습니다.
 
-같은 명령으로 다시 빌드하면 비밀값, 관리자 비밀번호, 데이터베이스는 보존됩니다. 설정을 다시 쓰고 서비스를 다시 시작합니다. `-PublicUrl` 또는 `-AtomPublicUrl`을 넘기지 않으면 직접 수정한 값을 포함해 공개 주소 (`.env.orch`의 `SOULSTREAM_PUBLIC_URL`, `CORS_ALLOWED_ORIGINS`, `ATOM_PUBLIC_URL`과 atom `.env`의 `FRONTEND_URL`)를 유지합니다. `config\`에서 편집한 파일은 그대로 두고 새 버전을 옆에 `.installer-new`로 저장합니다. 기존 데이터베이스의 버전이 설치할 버전보다 낮으면 업데이트 없이 중단하고 이유를 표시합니다.
+같은 명령으로 다시 빌드하면 비밀값, 관리자 비밀번호, 데이터베이스는 보존됩니다. 설정을 다시 쓰고 서비스를 다시 시작합니다. `-PublicUrl` 또는 `-AtomPublicUrl`을 넘기지 않으면 대시보드에서 바꾼 값을 포함해 런타임 설정에 저장된 공개 주소 (**설정 → 런타임 설정 → 인증 경계**의 **Soulstream 공개 URL**과 **CORS 허용 출처**, **설정 → 런타임 설정 → Atom**의 **공개 URL**)와 atom의 `FRONTEND_URL`을 유지합니다. `config\`에서 편집한 파일은 그대로 두고 새 버전을 옆에 `.installer-new`로 저장합니다. 기존 데이터베이스의 버전이 설치할 버전보다 낮으면 업데이트 없이 중단하고 이유를 표시합니다.
 
 Windows에서는 세션 격리가 꺼져 있으며 세션은 별도 러너가 아닌 워커 프로세스에서 실행됩니다. Antigravity와 Tailscale은 지원하지 않습니다.
 
@@ -315,9 +315,8 @@ pnpm install --frozen-lockfile
 SOULSTREAM_NODE_ID=local-worker
 SOULSTREAM_UPSTREAM_URL=ws://127.0.0.1:5200/ws/node
 EVENT_OUTBOX_DIR=.local/event-outbox
-AGENTS_CONFIG_PATH=config/agents.yaml
-MCP_ENABLED=true
-MCP_PATH=/mcp
+HOST=127.0.0.1
+PORT=4205
 MCP_INTERNAL_PORT=4206
 ENVIRONMENT=development
 ```
@@ -344,6 +343,14 @@ SOULSTREAM_RELEASE_ID=local-1 node packages/db-schema/scripts/migrate.mjs fresh-
 
 `SOULSTREAM_RELEASE_ID`는 이 설치의 릴리스 이름입니다. 비어 있지 않은 값을 지정해야 명령이 실행됩니다. 명령은 JSON 결과 한 줄을 출력합니다. 저장소 루트에 데이터베이스 백업 기록용 `.haniel/` 폴더가 생길 수 있습니다. Git은 이 폴더를 무시합니다.
 
+오케스트레이터를 시작하기 전에 런타임 설정에서 공개 URL과 대시보드 폴더를 지정하세요. 위 `fresh-install` 명령을 실행한 셸에는 `DATABASE_URL`이 설정되어 있습니다.
+
+```bash
+DATABASE_URL="$DATABASE_URL" corepack pnpm --dir orch-server-ts runtime-config:recover \
+  --set authBoundary.soulstreamPublicUrl=http://127.0.0.1:5200 \
+  --set orchestrator.dashboardDir="$PWD/unified-dashboard/dist"
+```
+
 오케스트레이터를 시작하세요.
 
 ```bash
@@ -351,20 +358,20 @@ ENVIRONMENT=development \
 HOST=127.0.0.1 \
 PORT=5200 \
 DATABASE_URL="$DATABASE_URL" \
-SOULSTREAM_PUBLIC_URL="http://127.0.0.1:5200" \
-DASHBOARD_DIR="$PWD/unified-dashboard/dist" \
 pnpm --dir orch-server-ts start
 ```
 
-`CLAUDE_OAUTH_CLIENT_ID`와 `CLAUDE_OAUTH_CALLBACK_URL`은 선택 사항입니다. 생략하면 브라우저에서 Claude 계정을 연결하는 절차만 꺼지고 오케스트레이터와 다른 기능은 동작합니다. OAuth 애플리케이션이 있다면 위 명령에 두 변수를 지정하고 해당 애플리케이션에 콜백 URL (예를 들어 `http://127.0.0.1:5200/api/nodes/claude-auth/callback`)을 등록하세요.
+**설정 → 런타임 설정**의 **Claude OAuth**에는 선택 항목인 OAuth **클라이언트 ID**와 **콜백 URL**이 있습니다. 둘 다 비워 두면 브라우저에서 Claude 계정을 연결하는 절차만 꺼지고 오케스트레이터와 다른 기능은 동작합니다. OAuth 애플리케이션이 있다면 그곳에 두 값을 입력하고 해당 애플리케이션에 콜백 URL (예를 들어 `http://127.0.0.1:5200/api/nodes/claude-auth/callback`)을 등록하세요.
 
-`DASHBOARD_DIR`을 비워 두면 오케스트레이터는 대시보드를 제공하지 않으며 `GET /`에 `404`를 반환합니다. 먼저 대시보드를 빌드하고 (4단계) `DASHBOARD_DIR`을 `unified-dashboard/dist`로 설정하세요.
+**설정 → 런타임 설정 → 오케스트레이터**의 **대시보드 폴더**를 비워 두면 오케스트레이터는 대시보드를 제공하지 않으며 `GET /`에 `404`를 반환합니다. 먼저 대시보드를 빌드하고 (4단계) **대시보드 폴더**를 `unified-dashboard/dist`로 설정하세요.
 
 두 번째 터미널에서 저장소 루트의 `.env.soul-server-ts`를 읽도록 그 위치에서 워커를 시작하세요.
 
 ```bash
 node soul-server-ts/dist/main.js
 ```
+
+에이전트가 워커의 MCP 서버를 쓰게 하려면 **설정 → 런타임 설정 → 노드 기본값**에서 **MCP 사용**을 켜고 저장한 뒤 워커를 다시 시작하세요. **MCP 경로**의 기본값은 `/mcp`입니다. 나머지 워커 설정도 **설정 → 런타임 설정**에 있으며 워커를 다시 시작하면 적용됩니다.
 
 번들링 없이 워커를 개발할 때는 다음 명령도 쓸 수 있습니다.
 
@@ -375,7 +382,7 @@ pnpm --dir soul-server-ts dev
 기본 로컬 엔드포인트는 다음과 같습니다.
 
 - 웹 대시보드 (`http://127.0.0.1:5200/`).
-- 오케스트레이터 상태 확인 (`http://127.0.0.1:5200/api/health`). 오케스트레이터는 `/health`에 JSON을 응답하지 않으며 `DASHBOARD_DIR`을 지정하면 `/health`가 대시보드 페이지를 반환합니다.
+- 오케스트레이터 상태 확인 (`http://127.0.0.1:5200/api/health`). 오케스트레이터는 `/health`에 JSON을 응답하지 않으며 **대시보드 폴더**를 지정하면 `/health`가 대시보드 페이지를 반환합니다.
 - 워커 상태 확인 (`http://127.0.0.1:4205/health`). `source_commit`은 빌드 때 체크아웃한 `HEAD`입니다. `git pull` 뒤에도 다시 빌드할 때까지 이전 커밋을 표시합니다.
 - 노드 내부 MCP 엔드포인트 (`http://127.0.0.1:4206/mcp/internal`). `127.0.0.1`에 바인딩되며 공개 워커 리스너에는 MCP 경로가 없습니다.
 

@@ -34,7 +34,7 @@ Linux では既定でインストール時に Antigravity CLI をダウンロー
 
 `--worker-port <port>`（1024～65534、既定値は`4205`）は、ワーカーのループバックポートを変更します。MCPポートはその次の番号（既定では`4206`）になります。WSLなど、同じコンピューター上の別のSoulstreamワーカーがすでに`4205`を使っている場合に指定してください。このオプションを省略して再実行すると、前回のポートを維持します。
 
-`--public-url <url>`と`--atom-public-url <url>`は、ブラウザーでダッシュボードとatomを開くアドレス（`SOULSTREAM_PUBLIC_URL`、`ATOM_PUBLIC_URL`）を設定します。パスワードモード専用で、`--tailscale`とは併用できません。既定の`http://127.0.0.1:5200`と`http://127.0.0.1:4200`とは異なるアドレスでアクセスする場合に使います。別のローカルポートを使うSSHトンネルや、自分で設定したリバースプロキシが該当します。`http://127.0.0.1:15200`のように、パスを含まない`http://`または`https://`のオリジンを指定してください。パスワードモードで再実行すると、手動で編集したものを含めて現在のアドレスを維持します。Tailscaleモードでは実行するたびに、現在のtailnet名からアドレスを書き直します。
+`--public-url <url>`と`--atom-public-url <url>`は、ブラウザーでダッシュボードとatomを開くアドレスを設定します。このアドレスは、**設定 → ランタイム設定 → 認証境界**の**Soulstream公開URL**と、**設定 → ランタイム設定 → Atom**の**公開URL**です。パスワードモード専用で、`--tailscale`とは併用できません。既定の`http://127.0.0.1:5200`と`http://127.0.0.1:4200`とは異なるアドレスでアクセスする場合に使います。別のローカルポートを使うSSHトンネルや、自分で設定したリバースプロキシが該当します。`http://127.0.0.1:15200`のように、パスを含まない`http://`または`https://`のオリジンを指定してください。パスワードモードで再実行すると、ダッシュボードで変更した値を含め、ランタイム設定に保存されたアドレスを維持します。Tailscaleモードでは実行するたびに、現在のtailnet名からアドレスを書き直します。保存した値はサービスの再起動後に適用されます。
 
 Soulstreamダッシュボードとatomは、同じ管理者パスワードを使います。
 
@@ -79,9 +79,9 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 
 手元のコンピューターでポート5200または4200をすでに使っている場合は、別のローカルポートでトンネルを開いてください（例：`-L 127.0.0.1:15200:127.0.0.1:5200 -L 127.0.0.1:14200:127.0.0.1:4200`）。`--public-url http://127.0.0.1:15200 --atom-public-url http://127.0.0.1:14200`を付けてインストールコマンドを再実行してください。
 
-Soulstreamを`http://127.0.0.1:5200`、atomを`http://127.0.0.1:4200`で開き、同じ管理者パスワードを使ってログインしてください。インストール中に入力したか、生成後に一度だけ端末に表示されたパスワードを使います。非対話でインストールした場合や後で確認する場合は、サーバー上で`sudo cat /home/soulstream/soulstream/.admin-password`を実行してください。ダッシュボードのツールバーで**atomを開く**を選ぶと、atom（`ATOM_PUBLIC_URL`）が新しいタブで開きます。
+Soulstreamを`http://127.0.0.1:5200`、atomを`http://127.0.0.1:4200`で開き、同じ管理者パスワードを使ってログインしてください。インストール中に入力したか、生成後に一度だけ端末に表示されたパスワードを使います。非対話でインストールした場合や後で確認する場合は、サーバー上で`sudo cat /home/soulstream/soulstream/.admin-password`を実行してください。ダッシュボードのツールバーで**atomを開く**を選ぶと、**設定 → ランタイム設定 → Atom**の**公開URL**でatomが新しいタブで開きます。
 
-新しいブラウザーでは、ダッシュボードは既定でアシスタント用の常駐セッション画面（`/persistent`）を開きます。**設定 → 画面と文字**で変更できます。インストーラーは`PERSISTENT_SESSION_BOOTSTRAP=true`を設定するので、最初のコーディングエージェントを接続すると、ダッシュボードが既定のエージェントセットのPASエージェントであるソ・ソヨン(PAS)（`seosoyoung-pas`）で既定の常駐セッションを1つ作成して開きます。
+新しいブラウザーでは、ダッシュボードは既定でアシスタント用の常駐セッション画面（`/persistent`）を開きます。**設定 → 画面と文字**で変更できます。インストーラーは**設定 → ランタイム設定 → オーケストレーター**で**永続セッションブートストラップ**を有効にするので、最初のコーディングエージェントを接続すると、ダッシュボードが既定のエージェントセットのPASエージェントであるソ・ソヨン(PAS)（`seosoyoung-pas`）で既定の常駐セッションを1つ作成して開きます。
 
 <a id="updating"></a>
 ### 更新
@@ -90,14 +90,14 @@ Soulstreamを`http://127.0.0.1:5200`、atomを`http://127.0.0.1:4200`で開き�
 
 インストーラーはサービス停止前に両リポジトリを確認します。未コミットの変更、Gitリポジトリでないディレクトリー、解決できないリビジョン、`origin`にないローカルコミット、atom対応前のSoulstreamリビジョン、更新先の祖先でない現在の`HEAD`（`beta`より進んでいる`main`からのインストールを含む）、または対象リビジョンの`install/install.sh`と実行中のインストーラーの不一致を検出すると、サービスを止めずに中断します。既存の環境では、パッケージ、Node.js、CLIを変更する前に、2つの祖先関係の確認とインストーラーの比較を行います。`main`からインストールしたサーバーは、`beta`が追いつくまで`main`のインストーラーと`--ref main --atom-ref main`を使ってください。この2種類の確認は、`--ref`と`--atom-ref`を省略した場合に限ります。Gitの追跡対象外のインストールファイル（設定ファイルと`.env`）は更新を妨げません。
 
-更新では、シークレット、既存の管理者パスワード（入力を求めずに`/home/soulstream/soulstream/.admin-password`を先に読み取る）、両方のデータベース（`soulstream`と`atom`）、既存のワークスペース、インストーラーが管理しない`.env`の行、編集した設定ファイルを保持します。管理対象でも編集済みなら変更を加えず、隣に新しい既定ファイル`<file>.installer-new`を書き出します。完了時に`Configuration:`の下に表示します（[管理対象の設定ファイル](configuration.md#files-the-linux-installer-manages)）。
+更新では、シークレット、既存の管理者パスワード（入力を求めずにランタイム設定の**ダッシュボード管理者パスワード**を先に読み取り、その値が空なら`/home/soulstream/soulstream/.admin-password`を読み取る）、両方のデータベース（`soulstream`と`atom`）、既存のワークスペース、インストーラーが管理しない`.env`の行、編集した設定ファイルを保持します。管理対象でも編集済みなら変更を加えず、隣に新しい既定ファイル`<file>.installer-new`を書き出します。完了時に`Configuration:`の下に表示します（[管理対象の設定ファイル](configuration.md#files-the-linux-installer-manages)）。
 
 確認が済むと、`soulstream-worker`、`soulstream-orch`、`soulstream-atom`を停止し、ソースのチェックアウト、ビルド、移行を行ってから再起動します。最後に両リポジトリの更新前と更新後のリビジョンを表示します。サービスを停止した後で失敗すると、3つとも停止したままになり、`/home/soulstream/soulstream/.local/install-state.json`に失敗した手順とリビジョンが記録されます。原因を直して再実行してください。チェックアウトしたリビジョンとデータベースの復元は手動です。追加だけでは済まないスキーマ変更の前に`soulstream`を、移行のたびに空でない`atom`データベースをダンプします。保存先は`/home/soulstream/soulstream/.local/backups/`です（パーミッションは`0600`、データベースごとに最新3件）。失敗した更新を再実行する間は、その更新で最初に作った`atom`バックアップを使い、新しいダンプは取りません。失敗時の出力と`install-state.json`（`backups`）に、保存先と復元コマンドが表示されます。復元するのは新しいリビジョンを破棄するときだけです。サービスを停止したまま互換性のあるリビジョンをチェックアウトし、`root`シェルから空のデータベースに復元してください。
 
 <a id="changing-the-administrator-password"></a>
 ### 管理者パスワードの変更
 
-対話型SSHセッションで、同じ1行インストールコマンドに`--set-admin-password`を付けて再実行してください。非対話で変更する場合は`--admin-password-file <path>`を指定してください。`--backends`を省略すると、保存済みの設定が維持されます。Tailscaleモードの場合は`--tailscale`も指定します。
+Soulstreamダッシュボードとatomで共有する管理者パスワードを変更し、`/home/soulstream/soulstream/.admin-password`も合わせるには、対話型SSHセッションで同じ1行インストールコマンドに`--set-admin-password`を付けて再実行してください。非対話で変更する場合は`--admin-password-file <path>`を指定してください。`--backends`を省略すると、保存済みの設定が維持されます。Tailscaleモードの場合は`--tailscale`も指定します。
 
 ```bash
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'
@@ -109,7 +109,7 @@ rootが所有する`0600`のファイルから、非対話で変更する手順�
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --admin-password-file /root/.soulstream-pass'
 ```
 
-`--ref`と`--atom-ref`を指定しない場合、このコマンドはサーバーを`beta`チャンネルの最新の検証済みバージョンにも更新します。新しいパスワードはダッシュボードとatomにすぐ適用されます。インストーラーは停止前にパスワードを検証します。サービスを停止したら、まず`/home/soulstream/soulstream/.admin-password`に書き込み、`/home/soulstream/atom/.env`を更新して`soulstream-atom`を再起動し、atomのシードにアクセスできるか確認します。パスワードモードでは続けて`/home/soulstream/soulstream/.env.orch`を更新し、`soulstream-orch`を再起動してダッシュボードのログインを確認します。後の手順で失敗した場合はインストーラーを再実行してください。`.admin-password`から新しいパスワードを読み直し、残りのファイルを更新します。`.env`を1ファイルだけ手で編集すると、両サービスのパスワードが食い違うおそれがあります。
+`--ref`と`--atom-ref`を指定しない場合、このコマンドはサーバーを`beta`チャンネルの最新の検証済みバージョンにも更新します。新しいパスワードはダッシュボードとatomにすぐ適用されます。インストーラーは停止前にパスワードを検証します。サービスを停止したら、まず`/home/soulstream/soulstream/.admin-password`に書き込み、`/home/soulstream/atom/.env`を更新して`soulstream-atom`を再起動し、atomのシードにアクセスできるか確認します。パスワードモードでは続けて**ダッシュボード管理者パスワード**のランタイム設定を更新し、`soulstream-orch`を再起動してダッシュボードのログインを確認します。後の手順で失敗した場合はインストーラーを再実行してください。`.admin-password`から新しいパスワードを読み直し、残りのファイルを更新します。**設定 → ランタイム設定 → 認証境界**で**ダッシュボード管理者パスワード**を変更して`soulstream-orch`を再起動すると、ダッシュボードのパスワードだけが変わります。次にインストーラーを実行すると、その値が`.admin-password`とatomにも適用されます。atomのパスワードファイルを手で編集しないでください。
 
 <a id="tailscale-serve"></a>
 ### Tailscale Serve
@@ -176,22 +176,22 @@ Linuxインストーラーは、事前の承認なしでコーディングエー
 
 - 3つのサービスの実行ユーザーは`soulstream`です。サービスの実行に`root`権限は不要です。
 - オーケストレーター（ポート`5200`）、ワーカー（`4205`）、atom（`4200`）は`127.0.0.1`でのみ接続を受け付けます。インストーラーはファイアウォールを設定しないため、サーバーのほかのサービスには既存のネットワークルールが適用されます。
-- 既定のパスワードモードでは、ダッシュボードとatomが共通の管理者パスワードを求めます。ワーカーのMCPエンドポイントには`Authorization: Bearer`トークンが必要です（`MCP_REQUIRE_AUTH=true`）。
+- 既定のパスワードモードでは、ダッシュボードとatomが共通の管理者パスワードを求めます。ワーカーのMCPエンドポイントには`Authorization: Bearer`トークンが必要です。インストーラーは**設定 → ランタイム設定 → ノードの既定値**で**MCP認証必須**を有効にします。
 - `soulstream`ユーザーは、グループのオプションを付けずに`useradd -m -d /home/soulstream -s /bin/bash soulstream`で作成します。`sudo`グループへの追加やsudoersへの登録は行いません。
 - `/root/.ssh/authorized_keys`が存在し、`soulstream`ユーザーに`authorized_keys`がなければ、インストーラーはそのファイルを`/home/soulstream/.ssh/authorized_keys`にコピーします。`root`にログインできるすべてのキーが`soulstream`にもログインできるようになります。
 
 <a id="what-agents-can-do"></a>
 ### エージェントができること
 
-インストール時に`/home/soulstream/soulstream/.env.soul-server-ts`の`SESSION_ISOLATION_MODE=off`を設定するため、ワーカーはセッションを隔離せずに実行します。各バックエンドは次の設定で承認を求めずに動作します。
+インストールされたワーカーでは、**設定 → ランタイム設定**のローカルノードの**セッション分離モード**が`off`のため、セッションは分離せずに実行されます。このガイドでは分離を有効にする方法を説明しません。各バックエンドは次の設定で承認を求めずに動作します。
 
 - **Claude**の権限モードは既定で`bypassPermissions`です。SDKオプション`allowDangerouslySkipPermissions`が設定されます。エージェントプロファイルの`claude_permission_mode`で変更できます。インストーラーはこの値を設定しません。
-- **Codex**では、`codex`を選ぶと`CODEX_ADAPTER_MODE=app-server`が設定されます。スレッドは`approvalPolicy: "never"`と`sandbox: "danger-full-access"`で開始し、ターンは`sandboxPolicy: { type: "dangerFullAccess" }`を使います。
+- **Codex**はアプリサーバーアダプターで実行されます。スレッドは`approvalPolicy: "never"`と`sandbox: "danger-full-access"`で開始し、ターンは`sandboxPolicy: { type: "dangerFullAccess" }`を使います。
 - **Antigravity**の`agy`は`--dangerously-skip-permissions`で起動します。
 
 エージェントは`soulstream`アカウントでアクセスできる範囲で、ファイルを編集し、コマンドを実行できます。インストーラーがサービス用に作ったファイルは`soulstream`ユーザーが所有するため、エージェントも読めます。`0600`はほかのユーザーからのアクセスを制限します。
 
-- `/home/soulstream/soulstream/.env.orch`と`.env.soul-server-ts`（`0600`）には、データベースのパスワード、Bearerトークン、JWTシークレット、atomのAPIキーが入ります。パスワードモードでは`.env.orch`に管理者パスワードも入ります。
+- `/home/soulstream/soulstream/.env.orch`と`.env.soul-server-ts`（`0600`）には、データベースのパスワードとサービスのBearerトークン、インストーラーが作成したワーカーのローカルMCP認可値が入ります。JWTシークレットや管理者パスワードをはじめとするその他のシークレットは、PostgreSQLの中央ランタイム設定に保存します。
 - `/home/soulstream/atom/.env`（`0600`）には、atomのデータベースURLとJWTシークレット、管理者パスワードが入ります。
 - `/home/soulstream/soulstream/.admin-password`と`.atom-api-key`（`0600`）。
 - `/home/soulstream/soulstream/.local/backups/`（ディレクトリーは`0700`、ダンプは`0600`）にある更新時のダンプには、セッション履歴、カード、atomの文書が含まれます。
@@ -251,7 +251,7 @@ SoulstreamはClaudeとCodexのログイン情報を`<InstallRoot>\agent-home`に
 
 SoulstreamはWindowsログオン時に、`SoulstreamServer`というスケジュールタスクから起動します。Windowsのパスワードは保存しないので、タスクはログオンしている間だけ実行されます。インストーラーはタスクをすぐに開始します。そのセッションでタスクが開始しない場合は、その旨を表示してSoulstreamを直接起動します。次回のログオン時からタスクが起動を引き継ぎます。
 
-同じコマンドを再実行すると再ビルドします。シークレット、管理者パスワード、データベースを保持し、設定を書き直してサービスを再起動します。`-PublicUrl`または`-AtomPublicUrl`を指定しなければ、手動編集した値も含め公開アドレス（`.env.orch`の`SOULSTREAM_PUBLIC_URL`、`CORS_ALLOWED_ORIGINS`、`ATOM_PUBLIC_URL`とatomの`.env`の`FRONTEND_URL`）を維持します。`config\`内で編集したファイルは保持し、隣に新しい版を`.installer-new`として書き出します。既存のデータベースのバージョンがインストールするバージョンより古いと、データベースを更新せずに中断して理由を表示します。
+同じコマンドを再実行すると再ビルドします。シークレット、管理者パスワード、データベースを保持し、設定を書き直してサービスを再起動します。`-PublicUrl`または`-AtomPublicUrl`を指定しなければ、ダッシュボードで変更した値を含め、ランタイム設定に保存された公開アドレス（**設定 → ランタイム設定 → 認証境界**の**Soulstream公開URL**と**CORS許可オリジン**、**設定 → ランタイム設定 → Atom**の**公開URL**）とatomの`FRONTEND_URL`を維持します。`config\`内で編集したファイルは保持し、隣に新しい版を`.installer-new`として書き出します。既存のデータベースのバージョンがインストールするバージョンより古いと、データベースを更新せずに中断して理由を表示します。
 
 Windowsではセッションを隔離せず、ワーカープロセス内で実行します。AntigravityとTailscaleには対応していません。
 
@@ -315,9 +315,8 @@ pnpm install --frozen-lockfile
 SOULSTREAM_NODE_ID=local-worker
 SOULSTREAM_UPSTREAM_URL=ws://127.0.0.1:5200/ws/node
 EVENT_OUTBOX_DIR=.local/event-outbox
-AGENTS_CONFIG_PATH=config/agents.yaml
-MCP_ENABLED=true
-MCP_PATH=/mcp
+HOST=127.0.0.1
+PORT=4205
 MCP_INTERNAL_PORT=4206
 ENVIRONMENT=development
 ```
@@ -344,6 +343,14 @@ SOULSTREAM_RELEASE_ID=local-1 node packages/db-schema/scripts/migrate.mjs fresh-
 
 `SOULSTREAM_RELEASE_ID`はこのインストールのリリース名です。空でない任意の値を指定してください。指定を省略するとコマンドは失敗します。コマンドはJSON形式の結果を1行表示します。リポジトリルートに、Gitの追跡対象外の`.haniel/`フォルダー（データベースのバックアップ履歴）が残ることがあります。
 
+オーケストレーターを起動する前に、ランタイム設定で公開URLとダッシュボードディレクトリを指定します。上の`fresh-install`コマンドを実行したシェルでは`DATABASE_URL`が設定されています。
+
+```bash
+DATABASE_URL="$DATABASE_URL" corepack pnpm --dir orch-server-ts runtime-config:recover \
+  --set authBoundary.soulstreamPublicUrl=http://127.0.0.1:5200 \
+  --set orchestrator.dashboardDir="$PWD/unified-dashboard/dist"
+```
+
 オーケストレーターを起動します。
 
 ```bash
@@ -351,20 +358,20 @@ ENVIRONMENT=development \
 HOST=127.0.0.1 \
 PORT=5200 \
 DATABASE_URL="$DATABASE_URL" \
-SOULSTREAM_PUBLIC_URL="http://127.0.0.1:5200" \
-DASHBOARD_DIR="$PWD/unified-dashboard/dist" \
 pnpm --dir orch-server-ts start
 ```
 
-`CLAUDE_OAUTH_CLIENT_ID`と`CLAUDE_OAUTH_CALLBACK_URL`は任意です。省略した場合は、ブラウザーからClaudeアカウントを接続する機能だけが無効になります。オーケストレーターとほかの機能は動作します。OAuthアプリケーションがある場合は、上のコマンドで両変数を設定し、そのアプリケーションにコールバックURL（例：`http://127.0.0.1:5200/api/nodes/claude-auth/callback`）を登録してください。
+**設定 → ランタイム設定**の**Claude OAuth**には、任意のOAuth**クライアントID**と**コールバックURL**があります。両方を空にすると、ブラウザーからClaudeアカウントを接続する機能だけが無効になり、オーケストレーターとほかの機能は動作します。OAuthアプリケーションがある場合は、そこに両方を設定し、そのアプリケーションにコールバックURL（例：`http://127.0.0.1:5200/api/nodes/claude-auth/callback`）を登録してください。
 
-`DASHBOARD_DIR`が空の場合、オーケストレーターはダッシュボードを提供せず、`GET /`は`404`を返します。先にダッシュボードをビルドし（ステップ4）、`DASHBOARD_DIR`を`unified-dashboard/dist`に設定してください。
+**設定 → ランタイム設定 → オーケストレーター**の**ダッシュボードディレクトリ**が空の場合、オーケストレーターはダッシュボードを提供せず、`GET /`は`404`を返します。先にダッシュボードをビルドし（ステップ4）、**ダッシュボードディレクトリ**を`unified-dashboard/dist`に設定してください。
 
 別の端末で、`.env.soul-server-ts`を読み込めるようリポジトリルートからワーカーを起動してください。
 
 ```bash
 node soul-server-ts/dist/main.js
 ```
+
+エージェントがワーカーのMCPサーバーを使えるようにするには、**設定 → ランタイム設定 → ノードの既定値**で**MCPを使用**を有効にして保存し、ワーカーを再起動してください。**MCPパス**の既定値は`/mcp`です。ほかのワーカー設定も**設定 → ランタイム設定**にあり、ワーカーを再起動すると適用されます。
 
 ワーカーをバンドルせずに開発する場合は、次のコマンドも使えます。
 
@@ -375,7 +382,7 @@ pnpm --dir soul-server-ts dev
 既定のローカルエンドポイントは以下のとおりです。
 
 - Webダッシュボードは`http://127.0.0.1:5200/`です。
-- オーケストレーターのヘルスチェックは`http://127.0.0.1:5200/api/health`です。`/health`はJSONを返しません。`DASHBOARD_DIR`を設定した場合、`/health`はダッシュボードページを返します。
+- オーケストレーターのヘルスチェックは`http://127.0.0.1:5200/api/health`です。`/health`はJSONを返しません。**ダッシュボードディレクトリ**を設定した場合、`/health`はダッシュボードページを返します。
 - ワーカーのヘルスチェックは`http://127.0.0.1:4205/health`です。`source_commit`はビルド時にチェックアウトした`HEAD`です。`git pull`を実行しても、再ビルドするまでは以前のコミットを表示します。
 - ノード内の内部MCPエンドポイントは`http://127.0.0.1:4206/mcp/internal`です。`127.0.0.1`で接続を受け付けます。ワーカーの公開リスナーにはMCPルートはありません。
 

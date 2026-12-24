@@ -1,133 +1,243 @@
 # Configuration
 
-Soulstream splits configuration between the central orchestrator (`orch-server-ts`) and node-local workers (`soul-server-ts`). Reference templates live in [`orch-server-ts/.env.example`](../../orch-server-ts/.env.example), [`.env.soul-server-ts.example`](../../.env.soul-server-ts.example).
+Soulstream keeps its settings and secrets in the orchestrator's PostgreSQL database as runtime settings. Administrators view and change global values and per-node values in **Settings > Runtime settings**; saved values apply after the service restarts. Environment files hold only the bootstrap keys that a process needs to start and reach the orchestrator database. Reference templates live in [`orch-server-ts/.env.example`](../../orch-server-ts/.env.example), [`.env.soul-server-ts.example`](../../.env.soul-server-ts.example).
 
 ## Orchestrator environment variables
 
-Defined in [`orch-server-ts/.env.example`](../../orch-server-ts/.env.example):
+The orchestrator reads these bootstrap keys from its environment or `.env.orch`:
 
-### Core runtime and database
+| Variable | Notes |
+|---|---|
+| `ENVIRONMENT` | Required runtime mode: `development`, `test`, or `production`. |
+| `HOST` | HTTP listener bind address (defaults to `127.0.0.1` in local setups). |
+| `PORT` | HTTP listener port (defaults to `5200`). |
+| `DATABASE_URL` | Required PostgreSQL connection URL. |
+| `AUTH_BEARER_TOKEN` | Shared service bearer token. Required in `production`; may be left empty in `development`. |
+| `MIGRATION_DATABASE_URL` | Optional PostgreSQL URL for schema migrations when the migration role differs from the runtime role. When empty or unset, migrations use `DATABASE_URL`. |
 
-- `ENVIRONMENT`: required runtime mode (`development`, `test`, or `production`).
-- `HOST`: required HTTP listener bind address (defaults to `127.0.0.1` in local setups).
-- `PORT`: HTTP listener port (defaults to `5200`).
-- `DATABASE_URL`: required PostgreSQL connection URL.
-- `SOULSTREAM_PUBLIC_URL`: required public HTTP origin for OAuth metadata and issuer (no path or query). The Linux installer writes `http://127.0.0.1:5200` in password mode (`--public-url` sets it) and keeps the value in the file when it runs again in password mode.
-- `DASHBOARD_DIR`: optional path to the built `unified-dashboard/dist` directory when serving the web UI from the orchestrator. Left empty, the orchestrator does not serve the dashboard and `GET /` answers `404`. Health checks use `/api/health` on the orchestrator and `/health` on a worker.
-- `AGENT_CHARACTERS_DIR`: optional server directory containing one character bundle per agent ID. Each bundle needs `still.png`; adding `index.html` enables motion. Replacing files takes effect without a deployment. Empty disables character bundles.
-- `NODE_NAME`: optional human-readable node label (required when external MCP ingress is enabled).
-- `DEFAULT_EXECUTION_NODE_ID`: first-install input for the default execution node, the node that runs cards, conversations, and persistent sessions that name no node. Central stores it once when no value exists yet and ignores it afterwards; change the value in the settings screen under Node placement and isolation (the Linux installer sets `local`). Without a value central still starts, and only the actions that need a node are refused. It is separate from `NODE_NAME`, which only labels the external MCP ingress caller.
-- `PERSISTENT_SESSION_BOOTSTRAP`: `true` or `false`, default `false`. When `true`, `GET /api/persistent-sessions` reports `create_defaults.bootstrap_enabled: true`, and once the first coding agent is connected the dashboard calls `POST /api/persistent-sessions/bootstrap` to create one default persistent session. The call creates nothing when the signed-in user already sees a persistent session (it answers `200 {"created": false, "session_id": ...}`), answers `409` with code `bootstrap_disabled` when the switch is off and `bootstrap_unavailable` while no usable model or agent exists, and creates through the ordinary create path (`201 {"created": true, "session_id": ...}`). Overlapping calls from one user create one session. The session is not created during installation because its first turn runs immediately and needs a logged-in coding agent. The Linux installer sets `true`.
-- `SOULSTREAM_INSTALL_LANGUAGE`: `ko`, `en`, `ja`, or `zh-Hans`; both installers write the installation language here. It selects the language of the default first instruction of a persistent session and of the line the orchestrator puts before any initial instruction. When it is empty or unknown, both are Korean.
+Other environment keys are not part of the bootstrap and belong to runtime settings. See [Moving configuration from environment files](deployment.md#moving-configuration-from-environment-files) for how existing environment files are moved and which keys can be deleted.
 
-Board and attachment Cloudflare R2 storage settings are managed in the central PostgreSQL database admin settings rather than environment variables.
+## Worker environment variables
 
-### Authentication and CORS
+The worker reads these bootstrap keys from its environment or `.env.soul-server-ts`:
 
-- `AUTH_BEARER_TOKEN`: shared service bearer token. Required in `production`; may be left empty in `development`.
-- `CORS_ALLOWED_ORIGINS`: explicit allowed CORS origins. Required in `production`. The Linux installer writes the mode's default origins plus the `--public-url` address, and keeps the value in the file when it runs again in password mode without `--public-url`.
-- `CLAUDE_OAUTH_CLIENT_ID`: optional OAuth client ID for browser-initiated Claude account connection. Empty turns off only that browser flow.
-- `CLAUDE_OAUTH_CALLBACK_URL`: optional OAuth callback URL registered with the Claude OAuth application. Set it together with the client ID.
-- `JWT_SECRET`: optional signing secret for dashboard authentication tokens.
-- `DASHBOARD_ADMIN_PASSWORD`: administrator password for dashboard password login (requires `JWT_SECRET`). On a Linux one-line installation, `/home/soulstream/soulstream/.admin-password` is the canonical password file shared with atom; change it by re-running the installer with `--set-admin-password` or `--admin-password-file <path>`.
-  To recover Soulstream password login, configure this password and run `corepack pnpm --filter orch-server-ts auth:enable-password` on the server.
+| Variable | Notes |
+|---|---|
+| `SOULSTREAM_NODE_ID` | Unique node identifier advertised to the orchestrator. |
+| `SOULSTREAM_UPSTREAM_URL` | `ws://` or `wss://` URL of the orchestrator's `/ws/node` endpoint. |
+| `HOST` | Local HTTP bind address (defaults to `127.0.0.1`). |
+| `PORT` | Local HTTP port for health and node-local routes (defaults to `4205`). The worker's `/health` reports `source_commit`, the `HEAD` of the checkout when `soul-server-ts` was last built; rebuild after pulling to refresh it. |
+| `ENVIRONMENT` | Runtime environment (`development`, `test`, or `production`). |
+| `DATABASE_URL` | PostgreSQL connection URL used by release and build tooling. The worker runtime itself does not connect to PostgreSQL. |
+| `AUTH_BEARER_TOKEN` | Shared service bearer token (required when `ENVIRONMENT=production`). |
+| `EVENT_OUTBOX_DIR` | Node-local directory for durable event buffering and retry. |
+| `AGENT_PROFILE_CACHE_PATH` | Local cache file path for agent profiles. |
+| `MCP_INTERNAL_PORT` | Loopback TCP port (`127.0.0.1`) for the stateless internal MCP listener (defaults to `PORT+1`, must differ from `PORT`). |
 
-Administrators can add OpenID Connect providers in Settings > Login. Enter the provider's HTTPS issuer, client ID and client secret, and register the callback URL shown in the form with the provider. Set `SOULSTREAM_PUBLIC_URL` to the public origin used to reach Soulstream so the callback points to the right address. Existing Google clients can be registered as an OIDC provider with the new callback URL.
+On installed workers the environment file may also contain `PORTABLE_LOCAL_MCP_AUTHORIZATION`, `CODEX_HOME`, and `CLAUDE_CONFIG_DIR`. The Linux installer writes the local MCP authorization; the Windows installer also writes the two agent home paths.
 
-Each provider can set its own callback domain in the Callback domain field. Leave it blank to use `SOULSTREAM_PUBLIC_URL`. After sign-in, users stay on this domain, so enter the address people normally open the dashboard with. Account linking and desktop app or MCP client sign-in started from another address will fail.
+Other worker environment keys are not part of the bootstrap and belong to runtime settings. See [Moving configuration from environment files](deployment.md#moving-configuration-from-environment-files) for how existing environment files are moved and which keys can be deleted.
+
+## Runtime settings
+
+Open **Settings > Runtime settings** in the dashboard. The page has a **Global settings** list and a **Node settings** entry for each registered node. Saved values apply after the affected service restarts.
+
+### Global settings
+
+Each area sets values that apply to the orchestrator and to every node unless the node overrides them.
+
+#### Atom
+
+| Setting | Notes |
+|---|---|
+| Enabled | Enables optional Atom knowledge tree integration. Default off; the Linux installer sets it on. |
+| Server URL | Base URL of the Atom server. The Linux installer sets `http://127.0.0.1:4200`. |
+| Public URL | Optional browser-facing address. `GET /api/status` returns it as `atom_public_url` (`string \| null`), and the dashboard uses it for "open in atom" links. It is empty when Enabled is off; otherwise it is this value when set, or Server URL when that host is not loopback (`localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`). Only absolute `http` or `https` URLs are accepted (a trailing `/` is removed); any other value is ignored with one log warning. The Linux installer sets `http://127.0.0.1:4200` in password mode and `https://<MagicDNS name>:8443` in Tailscale mode. |
+| Root node ID | Root node ID for Atom tree lookups. The Linux installer does not set it. |
+| Rule root IDs | Atom node IDs whose subtrees agents may load as rule context. |
+
+For server-side Atom instruction reads, create an MCP secret named `atom-instruction-key` in central MCP settings. Use an Atom key with read access to the instruction branches and branches referenced by folder pages. Managed workers receive the key with central MCP sync. Agent Atom MCP tools use the credentials on their MCP entries. Delete the secret to restore the existing Atom MCP credential lookup.
+
+The Atom API key: the Linux installer issues a write-scoped agent key and keeps it in `/home/soulstream/soulstream/.atom-api-key` (`0600`). It also seeds the key into the database (`mcp_secrets` and the `atom` row of `mcp_servers`), and the orchestrator and worker read it from there. It is not written to `.env` files.
+
+#### Auth boundary
+
+| Setting | Notes |
+|---|---|
+| Allowed email | Optional owner email used for account notifications. |
+| CORS allowed origins | Explicit allowed CORS origins. Required in `production`. The Linux installer writes the mode's default origins plus the `--public-url` address. |
+| Soulstream public URL | Required public HTTP origin for OAuth metadata and issuer (no path or query). The Linux installer writes `http://127.0.0.1:5200` in password mode (`--public-url` sets it); a rerun in password mode leaves the saved value. Tailscale mode writes the tailnet HTTPS address on every run. |
+| Legacy service access | `off` or `on`; default `off`. With `on`, verified legacy service credentials retain their existing access for calls without a session, subject to node credential route restrictions. Session-bound calls still require session authorization. With it on, the orchestrator refuses to start when active users plus pending, unexpired invitations exceed one. Set it to `off` before inviting a second person. |
+| JWT secret | Signing secret for dashboard authentication tokens. Required when Dashboard admin password enables password login. |
+| System bearer token | Separate secret for system callers. It differs from `AUTH_BEARER_TOKEN` and grants access to every folder. Keep it out of worker and agent environments and omit session identifiers from system requests. |
+| Dashboard admin password | Administrator password for dashboard password login (requires JWT secret). On a Linux one-line installation, `/home/soulstream/soulstream/.admin-password` is the canonical password file shared with atom; change it by re-running the installer with `--set-admin-password` or `--admin-password-file <path>`. To recover Soulstream password login, set this password and JWT secret and run `corepack pnpm --filter orch-server-ts auth:enable-password` on the server. |
+| Use Tailscale auth | Requires Tailscale Serve identity for dashboard login. Requires a loopback `HOST`. |
+| Tailscale allowed login | Tailscale account login allowed to sign in; required when Use Tailscale auth is on. |
+
+Administrators can add OpenID Connect providers in Settings > Login. Enter the provider's HTTPS issuer, client ID and client secret, and register the callback URL shown in the form with the provider. Set **Soulstream public URL** to the public origin used to reach Soulstream so the callback points to the right address. Existing Google clients can be registered as an OIDC provider with the new callback URL.
+
+Each provider can set its own callback domain in the Callback domain field. Leave it blank to use **Soulstream public URL**. After sign-in, users stay on this domain, so enter the address people normally open the dashboard with. Account linking and desktop app or MCP client sign-in started from another address will fail.
 
 The OAuth authorization server stores its signing and cookie keys in PostgreSQL.
 They persist across restarts and must be preserved with the database. Its interaction
 endpoint remains unavailable until login and consent are integrated.
 
-### Knowledge, search, usage, and runner controls
+#### External MCP access
 
-- `ATOM_ENABLED`: enables optional Atom knowledge tree integration. The Linux installer sets `true`.
-- `ATOM_SERVER_URL`: base URL of the Atom server. The Linux installer sets `http://127.0.0.1:4200`.
-- For server-side Atom instruction reads, create an MCP secret named `atom-instruction-key` in central MCP settings. Use an Atom key with read access to the instruction branches and branches referenced by folder pages. Managed workers receive the key with central MCP sync. Agent Atom MCP tools use the credentials on their MCP entries. Delete the secret to restore the existing Atom MCP credential lookup.
-- `ATOM_PUBLIC_URL`: optional address a browser can open to reach Atom. `GET /api/status` returns it as `atom_public_url` (`string | null`), and the dashboard uses it for "open in atom" links. It is chosen in this order: `null` when `ATOM_ENABLED` is not `true`; otherwise `ATOM_PUBLIC_URL` when it is not empty; otherwise `ATOM_SERVER_URL` when its host is not a loopback host (`localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`); otherwise `null`. Only `http` or `https` absolute URLs are accepted (a trailing `/` is removed); any other `ATOM_PUBLIC_URL` is ignored with one warning in the log. `ATOM_SERVER_URL` keeps its meaning as the server-to-server address. The Linux installer writes `http://127.0.0.1:4200` in password mode (the SSH tunnel forwards that port) and `https://<MagicDNS name>:8443` in Tailscale mode. In password mode `--atom-public-url` sets it, and rerunning the installer in password mode keeps the value now in the file, including one you edited by hand. In Tailscale mode every run writes it again from the current tailnet name.
-- The Atom API key: the Linux installer issues a write-scoped agent key and keeps it in `/home/soulstream/soulstream/.atom-api-key` (`0600`). It also seeds the key into the database (`mcp_secrets` and the `atom` row of `mcp_servers`), and the orchestrator and worker read it from there. It is not written to `.env` files.
-- `ATOM_ROOT_NODE_ID`: root node ID for Atom tree lookups. The Linux installer does not set it.
-- `SKILL_CATALOG_NODE_ID`: initial Atom node ID for the shared skill catalog.
-- `DOMAIN_CATALOG_NODE_ID`: initial Atom node ID for domain catalogs used by `load_skill`.
-- `SYSTEM_TIMEZONE`: optional initial IANA timezone; the saved installation setting takes precedence.
-- `TYPESAFE_API_KEY`: optional API key for Jev reranking in expanded session search (when absent, expanded search uses local ranking and reports reranking as skipped; see [`orch-server-ts/docs/session-search-deployment.md`](../../orch-server-ts/docs/session-search-deployment.md)).
-- `CODEX_CLI_PATH`: optional path override for the Codex CLI binary on ephemeral routes.
-- `AGY_CLI_PATH`: optional path override for the Antigravity (`agy`) CLI binary.
-- `TURN_SUMMARY_OPENAI_KEY`: optional OpenAI API key for generating turn summaries.
-- `USAGE_SUMMARY_POLL_INTERVAL_SECONDS`: polling interval in seconds for provider usage summaries (defaults to `300`).
-- `USAGE_SUMMARY_SHARED_ACCOUNTS`: optional shared account grouping configuration for provider usage aggregation.
-- `SOUL_RUNNER_PROCESS_ENABLED`: enables isolated runner child processes.
-- `SOUL_RUNNER_LEASE_TIMEOUT_MS`: lease timeout in milliseconds for runner processes.
+| Setting | Notes |
+|---|---|
+| Enabled | Enables the dedicated credential-bound external MCP ingress route (disabled by default; requires Node name and the other required fields). |
+| Path | HTTP path for external MCP ingress. It must be a normalized absolute HTTP path different from `/mcp` and `/mcp/internal`. |
+| Source | Caller source identifier attached to external ingress requests. Use a lowercase source ID other than `internal` or `browser`. |
+| Display name | Display name for the external ingress caller (at most 120 characters). |
+| Bearer token | Bearer token required by the external MCP connector. It differs from `AUTH_BEARER_TOKEN`. |
+| Node name | Human-readable node label; required when Enabled is on. |
+| MCP allowed hosts | Host allowlist for the dedicated external MCP connector. Defaults to `localhost` and `127.0.0.1`. |
+| Events state file | Absolute file path for persisting external MCP subscription state. Requires Enabled. |
 
-The installer writes these IDs from the seed map as initial inputs. When no catalog setting exists and either ID is set, the orchestrator copies them into central settings once. Later changes belong in Settings > Installation. If the catalogs are unset, catalog tools return an instruction to configure them.
+#### Claude OAuth
 
-### Orchestrator external MCP ingress
+| Setting | Notes |
+|---|---|
+| Client ID | Optional OAuth client ID for browser-initiated Claude account connection. Empty turns off only that browser flow. |
+| Callback URL | Optional OAuth callback URL registered with the Claude OAuth application. Set it together with Client ID. |
 
-- `MCP_EXTERNAL_INGRESS_ENABLED`: enables the dedicated credential-bound external MCP ingress route (disabled by default; requires `NODE_NAME`).
-- `MCP_EXTERNAL_INGRESS_PATH`: HTTP path for external MCP ingress.
-- `MCP_EXTERNAL_INGRESS_SOURCE`: caller source identifier attached to external ingress requests.
-- `MCP_EXTERNAL_INGRESS_DISPLAY_NAME`: display name for the external ingress caller.
-- `MCP_EXTERNAL_INGRESS_BEARER_TOKEN`: bearer token required by the external MCP connector.
-- `MCP_EXTERNAL_EVENTS_STATE_FILE`: file path for persisting external MCP subscription state.
-- `MCP_ALLOWED_HOSTS`: host allowlist for the dedicated external MCP connector.
+#### Integrations
 
-## Worker environment variables
+| Setting | Notes |
+|---|---|
+| Typesafe API key | Optional API key for Jev reranking in expanded session search. When absent, expanded search uses local ranking and reports reranking as skipped; see [`orch-server-ts/docs/session-search-deployment.md`](../../orch-server-ts/docs/session-search-deployment.md). |
+| Turn summary OpenAI key | Optional OpenAI API key for generating turn summaries. |
+| LLM OpenAI API key | Optional API key for OpenAI models in the worker LLM adapter. |
+| LLM Anthropic API key | Optional API key for Anthropic models in the worker LLM adapter. |
+| Codex API key | Optional API key passed to Codex processes and model discovery. |
+| Haniel orchestrator URL | Optional base URL of the Haniel orchestrator observed by node services tools. |
+| Haniel orchestrator token | Token for the Haniel orchestrator, entered directly. Set it together with Haniel orchestrator URL. |
 
-Defined in [`.env.soul-server-ts.example`](../../.env.soul-server-ts.example):
+The Haniel orchestrator token can also be overridden for an individual node under **Global overrides**.
 
-### Required identity and outbox
+#### Usage summary
 
-- `SOULSTREAM_NODE_ID`: unique node identifier advertised to `orch-server-ts`.
-- `SOULSTREAM_UPSTREAM_URL`: `ws://` or `wss://` URL of the orchestrator's `/ws/node` endpoint.
-- `EVENT_OUTBOX_DIR`: node-local directory for durable event buffering and retry.
+| Setting | Notes |
+|---|---|
+| Poll interval (seconds) | Polling interval for provider usage summaries; defaults to `300`. |
+| Shared accounts | Shared account groupings for usage aggregation, one group per line as `provider, nodeA, nodeB, ...`. The provider must be `claude`, `codex`, `antigravity`, or `opencode_go`, and each group needs at least two unique node IDs. |
 
-### Atom
+#### Orchestrator
 
-- `ATOM_ENABLED`: `true` or `false`; enables Atom context injection for agent profiles. The Linux installer sets `true`.
-- `ATOM_SERVER_URL`: base URL of the Atom server (`http://127.0.0.1:4200` on a Linux installation).
-- The Atom API key is not an environment variable. The worker resolves it from the database (`mcp_servers` id `atom` and `mcp_secrets`) or from the literal `x-api-key` header in `mcp-registry.yaml`.
+| Setting | Notes |
+|---|---|
+| Dashboard directory | Optional path to the built `unified-dashboard/dist` directory when serving the web UI from the orchestrator. Left empty, the orchestrator does not serve the dashboard and `GET /` answers `404`. Health checks use `/api/health` on the orchestrator and `/health` on a worker. |
+| Agent characters directory | Optional server directory containing one character bundle per agent ID. Each bundle needs `still.png`; adding `index.html` enables motion. Replacing files takes effect without a deployment. Empty disables character bundles. |
+| Portable node releases folder | Optional folder holding portable node releases; unset disables the release routes. |
+| Antigravity(agy) CLI path | Optional path override for the Antigravity (`agy`) CLI binary. |
+| Codex CLI path | Optional path override for the Codex CLI binary on ephemeral routes. |
+| Default PAS agent ID | Agent ID for persistent sessions that name no agent. Empty uses the catalog's `persistent_defaults` agent. The installer sets `seosoyoung-pas`. |
+| Persistent session bootstrap | `true` or `false`, default `false`. When on, `GET /api/persistent-sessions` reports `create_defaults.bootstrap_enabled: true`, and once the first coding agent is connected the dashboard creates one default persistent session. Overlapping calls from one user create one session. The Linux installer sets `true`. |
+| Install language | `ko`, `en`, `ja`, or `zh-Hans`; both installers write the installation language. It selects the language of the default first instruction of a persistent session and of the line the orchestrator puts before any initial instruction. When empty or unknown, both are Korean. |
+| Enable Soul Runner process | Enables isolated runner child processes. |
+| Soul Runner lease timeout (ms) | Lease timeout in milliseconds for runner processes; default `1800000`. |
 
-The worker build hashes `.env.soul-server-ts`, so the installer finalizes these values before building.
+#### Node defaults
 
-### Local HTTP listener and auth
+These values apply to every node unless the node overrides them under **Global overrides**.
 
-- `HOST`: local HTTP bind address (defaults to `127.0.0.1`).
-- `PORT`: local HTTP port for health and node-local routes (defaults to `4205`). The worker's `/health` reports `source_commit`, the `HEAD` of the checkout when `soul-server-ts` was last built; rebuild after pulling to refresh it.
-- `ENVIRONMENT`: runtime environment (`development`, `test`, or `production`).
-- `LOG_LEVEL`: logger verbosity (for example, `info`).
-- `AUTH_BEARER_TOKEN`: shared service bearer token (required when `ENVIRONMENT=production`).
-- `JWT_SECRET`: the orchestrator's `JWT_SECRET`, used to verify dashboard login cookies. The Linux installer writes the same value as in `.env.orch`.
+| Setting | Notes |
+|---|---|
+| Log level | Logger verbosity: `fatal`, `error`, `warn`, `info`, `debug`, or `trace`. Default `info`. |
+| Dashboard username | Optional user display name advertised to the orchestrator. |
+| Enable MCP | Enables the worker's built-in MCP server. Default off. |
+| MCP path | Base MCP path prefix (defaults to `/mcp`; the internal route mounts at `<MCP path>/internal`). |
+| Require MCP auth | Requires bearer authentication on MCP requests. Required when Enable MCP is on in `production`. |
+| MCP allowed hosts | Host allowlist for worker MCP requests. Defaults to `localhost` and `127.0.0.1`. Required when Enable MCP is on with a non-loopback listener unless Require MCP auth is on. |
+| Enable Claude account pool | Turns on the Claude account pool. The Linux installer sets it on for a fresh install; when a central value already exists, the value set in the dashboard remains. With the pool on, Claude accounts are connected from the dashboard (Settings → Connect coding agents) and the node advertises `claude_account_pool_v1`. A pool with no accounts is valid. |
+| Enable Claude session runtime v2 | Enables the persistent Claude session runtime; default on. Turning it off acts as an emergency kill switch. |
+| Claude session idle TTL (ms) | Idle time-to-live for cached Claude runtime entries; default `300000`. |
+| Claude session max entries | Maximum concurrent entries in the Claude session runtime pool; default `16`. |
+| Claude session turn timeout (ms) | Maximum inactivity gap during a turn; default `1200000`. |
+| Claude background followup deadline (ms) | How long a retained Claude session waits for the SDK's own background-completion notification turn to continue as a Soulstream turn before the completion is delivered as follow-up input anyway; default `120000`. |
+| Claude background retention cap (ms) | Maximum time a retained Claude session keeps running for background work after its turn ends; when it expires the session is stopped and the caller is told it will not report again; default `3600000`. |
+| Codex app server request timeout (ms) | JSON-RPC deadline for ordinary Codex app-server requests; default `30000` when empty. |
+| Codex app server startup timeout (ms) | Longer JSON-RPC deadline for `initialize`, `thread/start`, and `thread/resume`; default `120000` when empty. |
+| Codex detached result retention (ms) | Process-runner grace period for terminal results from detached Codex commands; default `1800000`. |
+| Soul Runner lease timeout (ms) | No-progress window before a live process is classified as hung; default `1800000`. |
+| Soul Runner reaper interval (ms) | Node-local registration scan cadence while process mode is on; default `15000`. |
+| Soul Runner terminal retention (ms) | Retention window before fully acknowledged terminal session state is deleted; default `86400000`. |
+| Session isolation local MCP | Comma-separated `serverId:port` list of local MCP servers for isolated sessions. |
+| Session isolation test DB URL | PostgreSQL URL for the isolated session test database. Set it together with the node's Session isolation test DB. |
 
-### Loopback MCP and git worktrees
+### Node settings
 
-- `MCP_ENABLED`: enables the worker's built-in MCP server (`true` or `false`).
-- `MCP_PATH`: base MCP path prefix (defaults to `/mcp`; internal route mounts at `${MCP_PATH}/internal`).
-- `MCP_INTERNAL_PORT`: loopback TCP port (`127.0.0.1`) for the stateless internal MCP listener (defaults to `PORT+1`, must differ from `PORT`).
-- `MCP_REQUIRE_AUTH`: requires bearer authentication on MCP requests (required when MCP is enabled in `production`).
-- `WORKTREE_MCP_ENABLED`: explicit node-local rollout gate for git worktree MCP tools (`false` by default).
-- `WORKTREE_CREATE_TIMEOUT_MS`: timeout in milliseconds for creating a git worktree (defaults to `120000`; can be raised to `1800000` on slow disks).
-- `WORKTREE_PROJECTS_ROOT`: absolute path to the shared repositories directory (required when `WORKTREE_MCP_ENABLED=true`).
+Each node page sets values for that node. **Node runtime settings** holds its own fields; **Global overrides** holds optional node-specific values for global settings. Each override can use the global value or a node value, and **Restore global value** clears the override.
 
-### Agent registry, model catalog, and runtime
+#### Node runtime settings
 
-- `AGENTS_CONFIG_PATH`: path whose parent directory contains `mcp-registry.yaml` and `mcp-profiles.yaml`.
-- `AGENT_PROFILE_CACHE_PATH`: local cache file path for agent profiles.
-- `MODEL_CATALOG_GROUPS`: comma-separated opt-in groups for node-local model presets (empty by default; set `china` only on nodes that should offer China-group models).
-- `CLAUDE_ACCOUNT_POOL_ENABLED`: turns on the Claude account pool (`false` when unset). The Linux installer writes `true`, and a rerun switches an existing install over. With the pool on, Claude accounts are connected from the dashboard (Settings → Connect coding agents) and the node advertises `claude_account_pool_v1`. A pool with no accounts is valid.
-- `CLAUDE_AUTH_TOKEN_PATH`: optional path to the node's Claude OAuth credentials JSON file (managed via the dashboard or mobile app Claude OAuth flow). With the pool on, the worker tries to move an existing credential at this path into the pool each time it starts while no pool store exists yet, and skips it when the account identity check fails. The installer leaves the path in place for that reason.
-- `CLAUDE_SHARED_HOME_DIR`: optional absolute folder whose `.claude` holds the session history (`projects`, `file-history`, and the like) that every Claude pool profile shares. Defaults to the OS user's home. The Windows installer sets it to `<InstallRoot>\agent-home`, together with `CLAUDE_ACCOUNTS_DIR`, `CLAUDE_AUTH_TOKEN_PATH`, and `CODEX_HOME`.
-- `AGY_CLI_PATH`: optional path to the Antigravity (`agy`) CLI executable.
-- Dashboard login for Codex and Antigravity needs no variable. A node that supports either backend advertises the capability `agent_login_v1` when it registers, and the orchestrator then accepts `POST /api/nodes/:node_id/agent-logins/:provider` for it. The usage summary (`GET /api/usage/summary`) reports `login_supported` on that node's `codex` and `antigravity` providers so the dashboard knows where to offer Connect. Antigravity's login screen needs a terminal, so the worker runs `agy` under `script` (util-linux); the node must have `/usr/bin/script` on the worker's `PATH`. Without it, Antigravity login is rejected with `cli_not_installed` while Codex login still works.
-- `INCOMING_FILE_DIR`: local directory for staging incoming session attachments.
-- `CLAUDE_SESSION_RUNTIME_V2_ENABLED`: enables the persistent Claude session runtime (`true` by default; `false` acts as an emergency kill switch).
-- `CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS`: idle time-to-live in milliseconds for cached Claude runtime entries (defaults to `300000`).
-- `CLAUDE_SESSION_RUNTIME_MAX_ENTRIES`: maximum concurrent entries in the Claude session runtime pool (defaults to `16`).
-- `CLAUDE_SESSION_RUNTIME_TURN_TIMEOUT_MS`: maximum inactivity gap in milliseconds during a turn (defaults to `1200000`).
-- `CLAUDE_BACKGROUND_FOLLOWUP_DEADLINE_MS`: how long a retained Claude session waits for the SDK's own background-completion notification turn to continue as a Soulstream turn before the completion is delivered as follow-up input anyway (defaults to `120000`).
-- `CLAUDE_BACKGROUND_RETENTION_CAP_MS`: maximum time a retained Claude session keeps running for background work after its turn ends; when it expires the session is stopped and the caller is told it will not report again (defaults to `3600000`).
-- `DASH_USER_NAME`: optional user display name advertised to the orchestrator.
-- `DASH_USER_PORTRAIT`: optional user portrait URL or path advertised to the orchestrator.
+| Setting | Notes |
+|---|---|
+| Soulstream backends | `claude`, `codex`, or `antigravity` enabled on the node. Empty enables every backend. |
+| Model catalog groups | Comma-separated opt-in groups for node-local model presets; empty by default. Set `china` only on nodes that should offer China-group models. |
+| Enable worktree MCP | Node-local rollout gate for git worktree MCP tools; default off. |
+| Worktree create timeout (ms) | Timeout for creating a git worktree; default `120000`, maximum `1800000`. |
+| Enable Soul Runner process | Enables isolated runner child processes on this node. |
+| Session isolation mode | `off` or `enforce`; default `off`. `enforce` requires Require MCP auth and Session isolation pasta path. |
+| Agents config path | Path whose parent directory contains `mcp-registry.yaml` and `mcp-profiles.yaml`. |
+| Agent common files directory | Shared directory for skill scripts and common agent files. The worker passes it to agents as `AGENT_COMMON_FILES_DIR`. |
+| Antigravity(agy) CLI path | Path to the Antigravity (`agy`) CLI executable. |
+| Codex CLI path | Path to the Codex CLI executable. |
+| Claude accounts directory | Directory for the Claude account pool. Defaults to `~/.claude-accounts` when the pool is on. |
+| Claude auth token path | Optional path to the node's Claude OAuth credentials JSON file. With the pool on, the worker tries to move an existing credential at this path into the pool each time it starts while no pool store exists yet, and skips it when the account identity check fails. The installer leaves the path in place for that reason. |
+| Claude shared home directory | Optional absolute folder whose `.claude` holds the session history (`projects`, `file-history`, and the like) that every Claude pool profile shares. Defaults to the OS user's home. The Windows installer sets it to `<InstallRoot>\agent-home`. |
+| Dashboard user portrait | Optional user portrait URL or path advertised to the orchestrator. |
+| Incoming file directory | Local directory for staging incoming session attachments. |
+| Soul Runner state directory | Per-session socket, SQLite, pid, and lock files. Required when Enable Soul Runner process is on. |
+| Soul Runner artifact directory | Self-contained runner build artifacts copied into immutable releases. Required when Enable Soul Runner process is on. |
+| Soul Runner releases directory | Parent of immutable release-id directories. Required when Enable Soul Runner process is on. |
+| Worktree projects root | Absolute path to the shared repositories directory. Required when Enable worktree MCP is on. |
+| Session isolation pasta path | Absolute path to the `pasta` helper used by isolated sessions. Required when Session isolation mode is `enforce` on non-Windows hosts. |
+| Session isolation test DB | `hostPort:sandboxPort` port mapping for the isolated session test database. Set it together with **Node defaults > Session isolation test DB URL**. |
+| Haniel dashboard URL | Optional URL of the Haniel dashboard observed by node services tools. Set it together with Haniel dashboard token. |
+| Haniel dashboard token | Token for the Haniel dashboard, entered directly. |
+
+Dashboard login for Codex and Antigravity needs no setting. A node that supports either backend advertises the capability `agent_login_v1` when it registers, and the orchestrator then accepts `POST /api/nodes/:node_id/agent-logins/:provider` for it. The usage summary (`GET /api/usage/summary`) reports `login_supported` on that node's `codex` and `antigravity` providers so the dashboard knows where to offer Connect. Antigravity's login screen needs a terminal, so the worker runs `agy` under `script` (util-linux); the node must have `/usr/bin/script` on the worker's `PATH`. Without it, Antigravity login is rejected with `cli_not_installed` while Codex login still works.
+
+#### Global overrides
+
+| Setting | Notes |
+|---|---|
+| Atom enabled | Overrides **Global settings > Atom > Enabled** for this node. |
+| Atom server URL | Overrides **Global settings > Atom > Server URL** for this node. |
+| Atom rule root IDs | Overrides **Global settings > Atom > Rule root IDs** for this node. |
+| Haniel orchestrator URL | Overrides **Global settings > Integrations > Haniel orchestrator URL** for this node. |
+| Haniel orchestrator token | Overrides **Global settings > Integrations > Haniel orchestrator token** for this node. |
+| Node defaults | Overrides any **Global settings > Node defaults** field for this node. |
+
+### Install inputs
+
+A few initial values are stored as installation settings:
+
+- `DEFAULT_EXECUTION_NODE_ID`: default execution node, the node that runs cards, conversations, and persistent sessions that name no node. Change it in **Settings > Node placement and isolation** (the Linux installer sets `local`). Without a value central still starts, and only the actions that need a node are refused. It is separate from **Node name**, which only labels the external MCP ingress caller.
+- `SKILL_CATALOG_NODE_ID` and `DOMAIN_CATALOG_NODE_ID`: initial Atom node IDs for the shared skill catalog and the domain catalogs used by `load_skill`. The installer writes these IDs from the seed map as initial inputs. Change them in **Settings > Installation**. If the catalogs are unset, catalog tools return an instruction to configure them.
+- `SYSTEM_TIMEZONE`: optional initial IANA timezone; the saved installation setting takes precedence and is managed in **Settings > Installation**.
+
+See [Moving configuration from environment files](deployment.md#moving-configuration-from-environment-files) for how environment values are moved and which keys can be deleted.
+
+Portable nodes use `SOULSTREAM_PORTABLE_NODE=1`. For older launchers, a node is also portable when the local MCP authorization variable is present and the release manifest contains `model_catalog_path`. On a portable node, environment values injected by the launcher take precedence over central runtime settings.
+
+### Recovering settings from the command line
+
+If you cannot open the dashboard, run `runtime-config:recover` from the repository root. It reads `DATABASE_URL` from the environment, or from the file given with `--env-file`:
+
+```bash
+corepack pnpm --dir orch-server-ts runtime-config:recover --show --env-file ../.env.orch
+```
+
+`--show` prints the saved configuration with secrets masked. `--set <path>=<value>` writes one value and can be repeated; it creates the central configuration with defaults when none exists yet. For example:
+
+```bash
+corepack pnpm --dir orch-server-ts runtime-config:recover --set authBoundary.soulstreamPublicUrl=http://127.0.0.1:5200 --set orchestrator.dashboardDir=/path/to/unified-dashboard/dist --env-file ../.env.orch
+```
+
+Use dot paths for nested settings (for example `authBoundary.legacyServiceAccess`, `authBoundary.dashboardAdminPassword`, `orchestrator.installLanguage`). Boolean values accept `true`/`false`, and list values accept a comma-separated list or a JSON array, except `usageSummary.sharedAccounts`, which accepts only a JSON array of `[provider, nodeA, nodeB, ...]` groups.
 
 ## Agent profiles
 
@@ -159,7 +269,7 @@ They also get the default agent set that goes with the default instructions. `in
 - `card-lead` works in `.local/agent-workspaces/card-lead` under the Soulstream checkout. The Linux installer fills it with its Claude settings, the `eye` subagent, and a `common-files` link to the shared agent files.
 - A newly created profile also gets its portrait.
 - The installers register the recurring job "Daily review" (in the installation language) once, switched off, with `seosoyoung` as its agent. Switch it on in the recurring jobs settings.
-- `DEFAULT_PAS_AGENT_ID` is `seosoyoung-pas`, and `config/mcp-profiles.yaml` has the `pas` profile it uses.
+- The default persistent session agent is `seosoyoung-pas` (**Settings > Runtime settings > Orchestrator > Default PAS agent ID**), and `config/mcp-profiles.yaml` has the `pas` profile it uses.
 
 The installers create only the profiles that central does not have. An existing profile is left as it is, with no portrait upload, and another refusal only prints a warning: create the agent in the dashboard settings. Edit agents in the dashboard settings afterwards.
 
@@ -170,8 +280,6 @@ When you update an installation that used `config/agents.yaml`, enter again in t
 The Linux installer registers two MCP servers in `config/mcp-registry.yaml`: `soulstream` (`http://127.0.0.1:4205/mcp`, `Authorization` from `PORTABLE_LOCAL_MCP_AUTHORIZATION`) and `atom` (`http://127.0.0.1:4200/mcp`, literal `x-api-key` from the issued `.atom-api-key`). `config/mcp-profiles.yaml` defines `default` and `pas`, which both use `mcp_servers: [soulstream, atom]`.
 
 To allow a registry entry in sandboxed non-Admin Claude sessions, add `allow_in_sandbox: true` to its HTTP or SSE definition. Leave the field out or set it to `false` to keep the entry out of the sandbox. Use separate server IDs and limited keys for each agent. See [Atom tools for sandboxed agents](../mcp.md#atom-tools-for-sandboxed-agents) for central settings and profile setup.
-
-Portable nodes use `SOULSTREAM_PORTABLE_NODE=1`. For older launchers, a node is also portable when the local MCP authorization variable is present and the release manifest contains `model_catalog_path`.
 
 ## Files the Linux installer manages
 
@@ -196,7 +304,7 @@ Model presets, usage rates, display names, and catalog persistent session defaul
 
 For new persistent sessions, the catalog's `persistent_defaults` supplies the agent, initial model preset, and fallback models. Administrators can override the default model and fallback order for new sessions (existing ones stay unchanged) in **Settings > Persistent session defaults** (`설정 > 영구 세션 기본 모델`) or with the MCP tools `get_persistent_session_defaults` and `update_persistent_session_defaults`. To create persistent sessions and manage each session's instructions, account and model, display, history, and session story, use **Settings > Persistent agent sessions** (`설정 > 영구 에이전트 세션`).
 
-- **Node groups**: a preset without `group` is advertised on every node. A preset with `group: china` is advertised only when the node sets `MODEL_CATALOG_GROUPS=china` (comma-separated; empty by default).
+- **Node groups**: a preset without `group` is advertised on every node. A preset with `group: china` is advertised only when the node sets **Model catalog groups** to `china` (**Settings > Runtime settings > Node settings**, comma-separated; empty by default).
 - **No restart**: nodes receive central changes and re-advertise their catalogs without restarting.
 - **Usage rates**: `orch-server-ts` prices new usage ingests with the central rates and assigns a price version when they change.
 - **Rate-compatible versions**: `price_snapshot.rate_compatible_price_versions` records earlier versions with compatible model rates.
@@ -218,15 +326,15 @@ The `enabled` and `preferred_model_presets` keys of `orch-server-ts/config/turn-
 
 ## Secrets guidance
 
-- Store service tokens (`AUTH_BEARER_TOKEN`, `MCP_EXTERNAL_INGRESS_BEARER_TOKEN`), OAuth credentials, `DATABASE_URL`, and provider API keys in untracked `.env` files or your process manager's secret store. Never commit secrets to git.
-- Place MCP configuration files and `CLAUDE_AUTH_TOKEN_PATH` in a persistent shared directory outside the release checkout so code deployments do not overwrite node configuration or OAuth tokens.
+- Store bootstrap secrets (`DATABASE_URL`, `AUTH_BEARER_TOKEN`, `MIGRATION_DATABASE_URL`) in untracked `.env` files or your process manager's secret store. Central runtime settings hold provider API keys, OAuth credentials, and other application secrets. Never commit secrets to git.
+- Place MCP configuration files and the file named by **Claude auth token path** in a persistent shared directory outside the release checkout so code deployments do not overwrite node configuration or OAuth tokens.
 - Never forward `MCP_INTERNAL_PORT` through nginx or any public reverse proxy; it must remain bound to `127.0.0.1` for node-local agent runners.
 
 ## Agent messaging policy
 
 The orchestrator reads `messaging_policy` in `system_settings`. Set its JSON value to `{"mode":"connected"}` to limit agent messages to the caller chain, the current assignees of linked cards, the coordinator, and enabled persistent sessions. Restricted sessions can message only sessions in their caller chain. A missing setting or `{"mode":"open"}` retains the default behavior. With `connected`, people can edit links via `PUT /api/cards/:id/links` and the coordinator can use `set_card_links`.
 
-Deploy the orchestrator before the workers. Enable `connected` only after all nodes run a version that supports it and the delivery ledger is enabled on every execution node. The orchestrator checks recipients at ledger admission. `dispatch_work` follow-ups and `send_message_to_coordinator` are exempt from this check. On nodes using emergency legacy mode (`CLAUDE_SESSION_RUNTIME_V2_ENABLED=false`), same-node sends bypass the ledger and therefore bypass the `connected` restriction.
+Deploy the orchestrator before the workers. Enable `connected` only after all nodes run a version that supports it and the delivery ledger is enabled on every execution node. The orchestrator checks recipients at ledger admission. `dispatch_work` follow-ups and `send_message_to_coordinator` are exempt from this check. On nodes with emergency legacy mode (**Enable Claude session runtime v2** turned off), same-node sends bypass the ledger and therefore bypass the `connected` restriction.
 
 ## Search index retention
 

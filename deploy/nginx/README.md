@@ -7,7 +7,7 @@
 | 값 | 틀의 자리표시 | 뜻 |
 |---|---|---|
 | `server_name` | `@SERVER_NAME@` | 대시보드를 받는 server 블록의 도메인 |
-| `dashboard_dist` | `@DASHBOARD_DIST@` | orch `DASHBOARD_DIR`의 절대 경로 |
+| `dashboard_dist` | `@DASHBOARD_DIST@` | orch 런타임 설정 **대시보드 폴더**의 절대 경로 |
 | `upstream_name` | `@UPSTREAM_NAME@` | orch를 가리키는 nginx `upstream` 이름 |
 | `proxy_snippet` | `@PROXY_SNIPPET@`, 파일 이름은 `@PROXY_SNIPPET_NAME@` | 공통 proxy 설정 조각의 절대 경로 |
 
@@ -43,7 +43,7 @@ sudo systemctl reload nginx   # 승인된 경우에만
     include /etc/nginx/snippets/soulstream-dashboard-connection-recovery.conf;
 ```
 
-정적 root와 index alias는 orch가 실제로 쓰는 `DASHBOARD_DIR`을 가리켜야 합니다. 배포된 index/assets/fonts 및 build-info.json은 같은 Vite 빌드 산출물입니다. 문서 요청의 502/503/504만 같은 index로 처리합니다. nginx는 원래 `/v3`와 query 요청을 HTTP redirect 없이 처리하고(앱의 기존 `/v3`→`/` history 정규화는 유지합니다), API/SSE/WS/yjs/auth 요청은 HTML fallback을 받지 않습니다. 오류 문구와 스타일은 실제 root ConnectionDialog 하나에서 렌더합니다.
+정적 root와 index alias는 orch의 **대시보드 폴더** 런타임 설정이 가리키는 경로여야 합니다. 배포된 index/assets/fonts 및 build-info.json은 같은 Vite 빌드 산출물입니다. 문서 요청의 502/503/504만 같은 index로 처리합니다. nginx는 원래 `/v3`와 query 요청을 HTTP redirect 없이 처리하고(앱의 기존 `/v3`→`/` history 정규화는 유지합니다), API/SSE/WS/yjs/auth 요청은 HTML fallback을 받지 않습니다. 오류 문구와 스타일은 실제 root ConnectionDialog 하나에서 렌더합니다.
 
 정적 파일을 nginx 사용자로 읽을 수 있어야 합니다.
 
