@@ -89,7 +89,7 @@ export type SendMessageToSessionResult =
       fallback_error: string;
       /** Next step for the caller when the failure is a missing target session. */
       hint?: string;
-      code?: "MCP_POLICY_DENIED" | "PROFILE_USE_DENIED" | "SESSION_ISOLATION_UNAVAILABLE" | "WORKTREE_BUSY";
+      code?: "MCP_POLICY_DENIED" | "PROFILE_USE_DENIED" | "SESSION_ISOLATION_UNAVAILABLE" | "WORKTREE_BUSY" | "WORKTREE_REMOVED";
     };
 
 export async function sendMessageToSession(
@@ -259,7 +259,7 @@ async function relayThroughOrch(
           return { ok: false, code: "MCP_POLICY_DENIED", error: MESSAGE_RECIPIENT_DENIED, fallback_error: MESSAGE_RECIPIENT_DENIED };
         }
         if (refusal.code === "PROFILE_USE_DENIED" || refusal.code === "SESSION_ISOLATION_UNAVAILABLE"
-          || refusal.code === "WORKTREE_BUSY") {
+          || refusal.code === "WORKTREE_BUSY" || refusal.code === "WORKTREE_REMOVED") {
           return { ok: false, code: refusal.code, error: refusal.message, fallback_error: refusal.message };
         }
       }

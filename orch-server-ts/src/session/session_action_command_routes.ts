@@ -27,7 +27,11 @@ import {
   sendRealtimeAckError,
   sendToolApprovalAckError,
   type SessionActionCommandDispatchOptions,
+  WORKTREE_REMOVED_CODE,
+  WORKTREE_REMOVED_MESSAGE,
 } from "./session_action_command_errors.js";
+import { isSessionActive } from "./state/session_state_classifiers.js";
+import { isRemovedTargetWorktree } from "../control_plane/repositories/session_delivery_recovery_repository.js";
 import { parseObjectBody, type JsonObject } from "../http/route_validation.js";
 import { recordSteeringDeliveryInvoker, requireMatchingSteeringDeliveryInvoker } from "./steering_delivery_invoker.js";
 import type { WorkerSteeringSender } from "./worker_agent_steering.js";
@@ -380,6 +384,15 @@ export async function executeSessionIntervention(
       return { status: 403, body: { error: { code: "SESSION_ACCESS_DENIED", message: "Authenticated steering requires an ordinary message delivery" } } };
     }
   }
+  const warn = (fields: Record<string, unknown>, message: string) => {
+    if ("log" in caller) caller.log.warn(fields, message);
+    else console.warn(message, fields);
+  };
+  if (!automaticNotification
+    && (payload.value.delivery_intent === undefined || payload.value.delivery_intent === "human_live_steer")) {
+    const removed = await removedWorktreeRefusal(options, targetSessionId, warn);
+    if (removed !== undefined) return removed;
+  }
   // Attachments were uploaded to the node the session is on now, so resolve them to file ids there first.
   // Then move a resting PAS to its saved run node, before routing picks the node the message goes to.
   const admitted = await admitAttachmentInput(options, caller, payload.value);
@@ -404,10 +417,6 @@ export async function executeSessionIntervention(
   if (durable.deliveryId === undefined) await audit?.accepted();
   const { ack_mode: ackMode, ...command } = durable.payload;
   const detached = ackMode === "durable" && durable.deliveryId !== undefined;
-  const warn = (fields: Record<string, unknown>, message: string) => {
-    if ("log" in caller) caller.log.warn(fields, message);
-    else console.warn(message, fields);
-  };
   const forward = async (): Promise<SessionActionResponse> => {
     const response = await executeInterveneCommand(options, command, durable.deliveryId,
       durable.deliveryId === undefined ? undefined : async (verdict) => await settleInterventionDelivery({
@@ -443,6 +452,28 @@ function durableAcceptedResponse(agentSessionId: string, deliveryId: string): Se
     type: "intervene_ack", status: "ok", outcome: "queued", agentSessionId, deliveryId,
     delivered: false, consumeWhen: "next_turn", reason: "durable_accepted",
   } };
+}
+
+async function removedWorktreeRefusal(
+  options: SessionActionCommandRouteOptions,
+  targetSessionId: string,
+  warn: (fields: Record<string, unknown>, message: string) => void,
+): Promise<SessionActionResponse | undefined> {
+  if (options.deliveryRepositoryProvider === undefined) return undefined;
+  try {
+    const repository = await options.deliveryRepositoryProvider();
+    if (repository.getSessionWorktreeState === undefined) return undefined;
+    const target = await repository.getSessionWorktreeState(targetSessionId);
+    if (target === null || isSessionActive({ status: target.sessionStatus })) return undefined;
+    if (!isRemovedTargetWorktree(target.worktreeId, target.worktreeState)) return undefined;
+    return { status: 422, body: { error: {
+      code: WORKTREE_REMOVED_CODE,
+      message: WORKTREE_REMOVED_MESSAGE,
+    } } };
+  } catch (error) {
+    warn({ error, targetSessionId }, "Target session worktree state lookup failed");
+    return undefined;
+  }
 }
 
 /** 카드 질문에 판에서 답한 경우. 담당 세션에는 보내지 않았지만 사용자 답변은 기록되었으니 전달 완료로 알린다. */

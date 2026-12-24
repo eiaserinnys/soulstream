@@ -32,7 +32,7 @@ By default, the Linux installer downloads the Antigravity CLI. Antigravity stays
 
 `--worker-port <port>` (1024 to 65534, default `4205`) moves the worker's loopback port, and its MCP port moves to the next one (`4206` by default). Use it when another Soulstream worker on the same computer already uses `4205`, for example in WSL. A rerun without the option keeps the port of the previous install.
 
-`--public-url <url>` and `--atom-public-url <url>` set the addresses the browser opens the dashboard and atom at (`SOULSTREAM_PUBLIC_URL` and `ATOM_PUBLIC_URL`). They are for password mode only and cannot be combined with `--tailscale`. Use them when the browser reaches the dashboard or atom at an address other than the default `http://127.0.0.1:5200` and `http://127.0.0.1:4200`, such as an SSH tunnel opened on other local ports or a reverse proxy you set up yourself. Each value is an `http://` or `https://` origin without a path, for example `http://127.0.0.1:15200`. Running the installer again in password mode keeps the addresses that are in place now, including ones you edited by hand. In Tailscale mode every run writes the addresses again from the current tailnet name.
+`--public-url <url>` and `--atom-public-url <url>` set the addresses the browser opens the dashboard and atom at: **Soulstream public URL** under **Settings → Runtime settings → Auth boundary** and **Public URL** under **Settings → Runtime settings → Atom**. They are for password mode only and cannot be combined with `--tailscale`. Use them when the browser reaches the dashboard or atom at an address other than the default `http://127.0.0.1:5200` and `http://127.0.0.1:4200`, such as an SSH tunnel opened on other local ports or a reverse proxy you set up yourself. Each value is an `http://` or `https://` origin without a path, for example `http://127.0.0.1:15200`. Running the installer again in password mode keeps the addresses saved in runtime settings, including values you changed in the dashboard. In Tailscale mode every run writes the addresses again from the current tailnet name. Saved values apply after the service restarts.
 
 Administrator password options (shared by the Soulstream dashboard and atom):
 
@@ -77,9 +77,9 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 
 If port 5200 or 4200 on your computer is already in use, open the tunnel on other local ports (for example `-L 127.0.0.1:15200:127.0.0.1:5200 -L 127.0.0.1:14200:127.0.0.1:4200`) and run the install command again with `--public-url http://127.0.0.1:15200 --atom-public-url http://127.0.0.1:14200`.
 
-Open Soulstream at `http://127.0.0.1:5200` and atom at `http://127.0.0.1:4200` with the same administrator password. Use the password you entered during installation (or the generated one shown once on your terminal); if you installed non-interactively or need to look it up later, read it on the server with `sudo cat /home/soulstream/soulstream/.admin-password`. Select **Open atom** in the dashboard toolbar to open atom (`ATOM_PUBLIC_URL`) in a new tab.
+Open Soulstream at `http://127.0.0.1:5200` and atom at `http://127.0.0.1:4200` with the same administrator password. Use the password you entered during installation (or the generated one shown once on your terminal); if you installed non-interactively or need to look it up later, read it on the server with `sudo cat /home/soulstream/soulstream/.admin-password`. Select **Open atom** in the dashboard toolbar to open atom at **Public URL** (**Settings → Runtime settings → Atom**) in a new tab.
 
-In a new browser, the dashboard opens the persistent assistant session view (`/persistent`) by default. You can change this in **Settings → Appearance**. The installer sets `PERSISTENT_SESSION_BOOTSTRAP=true`, so when you connect the first coding agent, the dashboard creates one default persistent session with the PAS agent of the default agent set, Seo Soyoung (PAS) (`seosoyoung-pas`), and opens it.
+In a new browser, the dashboard opens the persistent assistant session view (`/persistent`) by default. You can change this in **Settings → Appearance**. The installer turns on **Persistent session bootstrap** under **Settings → Runtime settings → Orchestrator**, so when you connect the first coding agent, the dashboard creates one default persistent session with the PAS agent of the default agent set, Seo Soyoung (PAS) (`seosoyoung-pas`), and opens it.
 
 ### Updating
 
@@ -87,13 +87,13 @@ Re-run the same one-line command to update. Without `--ref` or `--atom-ref`, bot
 
 Before it stops any service, the installer checks both repositories. If it finds uncommitted changes, a non-git directory, an unresolvable revision, local commits not on `origin`, a Soulstream revision predating atom support, a current `HEAD` that is not an ancestor of the target revision (this includes a server installed from `main` that is ahead of `beta`), or a running installer that differs from `install/install.sh` at the target revision, it aborts without stopping any service. For an existing installation the two ancestor checks and the installer comparison run before the installer changes packages, Node.js, or the CLIs. Servers installed from `main` should keep using the installer from `main` and `--ref main --atom-ref main` until `beta` catches up. These two checks apply only when you do not pass `--ref` or `--atom-ref`. Untracked installer files (config and `.env`) do not block updates.
 
-Updates preserve secrets, the existing administrator password (without prompting, reading `/home/soulstream/soulstream/.admin-password` first), both databases (`soulstream` and `atom`), the existing workspace, unmanaged `.env` lines, and edited config files. Edited managed files stay untouched; new defaults go beside them as `<file>.installer-new` and appear under `Configuration:` ([managed config files](configuration.md#files-the-linux-installer-manages)).
+Updates preserve secrets, the existing administrator password (without prompting, reading **Dashboard admin password** from runtime settings first and `/home/soulstream/soulstream/.admin-password` if that value is empty), both databases (`soulstream` and `atom`), the existing workspace, unmanaged `.env` lines, and edited config files. Edited managed files stay untouched; new defaults go beside them as `<file>.installer-new` and appear under `Configuration:` ([managed config files](configuration.md#files-the-linux-installer-manages)).
 
 After the checks pass, the installer stops `soulstream-worker`, `soulstream-orch`, and `soulstream-atom`, then checks out, builds, migrates, and restarts them. The finish output shows previous and new revisions for both repositories. If a step fails after stopping services, all three stay stopped and `/home/soulstream/soulstream/.local/install-state.json` records the failed step and revisions; fix the cause and re-run to recover. The installer does not roll anything back automatically, neither the checked-out revisions nor the databases. It dumps `soulstream` before non-additive schema changes and any non-empty `atom` database before every migration to `/home/soulstream/soulstream/.local/backups/` (mode `0600`, latest 3 per database). While you re-run a failed update, the installer keeps that update's first `atom` backup and takes no new one. Failure output and `install-state.json` (`backups`) list backup paths and restore commands. Restore only when discarding the new revision: keep services stopped, check out a compatible revision, and restore into an empty database from a `root` shell.
 
 ### Changing the administrator password
 
-Re-run the same one-line install command with `--set-admin-password` on an interactive SSH session, or pass `--admin-password-file <path>` for non-interactive rotation (omit `--backends` to keep the saved selection, and include `--tailscale` if your server uses Tailscale mode):
+To change the shared administrator password for both the Soulstream dashboard and atom and keep `/home/soulstream/soulstream/.admin-password` in sync, re-run the same one-line install command with `--set-admin-password` on an interactive SSH session, or pass `--admin-password-file <path>` for non-interactive rotation (omit `--backends` to keep the saved selection, and include `--tailscale` if your server uses Tailscale mode):
 
 ```bash
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'
@@ -105,7 +105,7 @@ Non-interactive rotation from a root-owned `0600` file:
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --admin-password-file /root/.soulstream-pass'
 ```
 
-The command also updates the server to the latest verified version on the `beta` channel (unless `--ref` and `--atom-ref` are set), and the new password applies to both the dashboard and atom right away. The installer validates the new password before stopping services. Once services stop, it writes `/home/soulstream/soulstream/.admin-password` first, then updates `/home/soulstream/atom/.env` and restarts `soulstream-atom`, verifies atom seed access, and in password mode updates `/home/soulstream/soulstream/.env.orch`, restarts `soulstream-orch`, and verifies dashboard login. If a later step fails, re-running the installer picks up the new password from `.admin-password` and finishes updating the remaining files. Do not edit only one `.env` file by hand.
+The command also updates the server to the latest verified version on the `beta` channel (unless `--ref` and `--atom-ref` are set), and the new password applies to both the dashboard and atom right away. The installer validates the new password before stopping services. Once services stop, it writes `/home/soulstream/soulstream/.admin-password` first, then updates `/home/soulstream/atom/.env` and restarts `soulstream-atom`, verifies atom seed access, and in password mode updates the **Dashboard admin password** runtime setting, restarts `soulstream-orch`, and verifies dashboard login. If a later step fails, re-running the installer picks up the new password from `.admin-password` and finishes updating the remaining files. Changing **Dashboard admin password** in **Settings → Runtime settings → Auth boundary** and restarting `soulstream-orch` changes only the dashboard password. The next installer run applies that value to `.admin-password` and atom as well. Do not edit atom's password file by hand.
 
 ### Tailscale Serve
 
@@ -168,21 +168,21 @@ The Linux installer sets up a personal automation environment: coding agents tha
 
 - The three services run as the `soulstream` user, not `root`.
 - The orchestrator (port `5200`), the worker (`4205`), and atom (`4200`) listen on `127.0.0.1` only. The installer does not configure a firewall, so anything else on the server follows your own network rules.
-- In the default password mode, the dashboard and atom ask for the shared administrator password. The worker's MCP endpoint requires an `Authorization: Bearer` token (`MCP_REQUIRE_AUTH=true`).
+- In the default password mode, the dashboard and atom ask for the shared administrator password. The worker's MCP endpoint requires an `Authorization: Bearer` token; the installer turns on **Require MCP auth** under **Settings → Runtime settings → Node defaults**.
 - The `soulstream` user is created with `useradd -m -d /home/soulstream -s /bin/bash soulstream` and no group options. The installer does not add it to the `sudo` group or write a sudoers entry.
 - If `/root/.ssh/authorized_keys` exists and the `soulstream` user has no `authorized_keys` yet, the installer copies the file to `/home/soulstream/.ssh/authorized_keys`. Every key that can log in as `root` can then log in as `soulstream` too.
 
 ### What agents can do
 
-The installed worker configuration sets `SESSION_ISOLATION_MODE=off` in `/home/soulstream/soulstream/.env.soul-server-ts`, so sessions run without isolation. This guide does not describe how to turn isolation on. Each backend runs without approval prompts:
+The installed worker configuration sets **Session isolation mode** to `off` for the local node under **Settings → Runtime settings**, so sessions run without isolation. This guide does not describe how to turn isolation on. Each backend runs without approval prompts:
 
 - **Claude**: the permission mode defaults to `bypassPermissions` (the SDK option `allowDangerouslySkipPermissions` is set). An agent profile can change it with `claude_permission_mode`, and the installer does not set it.
-- **Codex**: the installer sets `CODEX_ADAPTER_MODE=app-server` when you select `codex`. Threads start with `approvalPolicy: "never"` and `sandbox: "danger-full-access"`, and turns use `sandboxPolicy: { type: "dangerFullAccess" }`.
+- **Codex**: Codex runs with the app-server adapter. Threads start with `approvalPolicy: "never"` and `sandbox: "danger-full-access"`, and turns use `sandboxPolicy: { type: "dangerFullAccess" }`.
 - **Antigravity**: `agy` starts with `--dangerously-skip-permissions`.
 
 Agents therefore edit files and run commands as `soulstream`, anywhere that account has access. They can read the files the installer creates for the services, because the `soulstream` user owns them. Mode `0600` keeps other users out, not these agents:
 
-- `/home/soulstream/soulstream/.env.orch` and `.env.soul-server-ts` (`0600`): the database password, the bearer token, the JWT secret, and the atom API key between them. `.env.orch` also holds the administrator password in password mode.
+- `/home/soulstream/soulstream/.env.orch` and `.env.soul-server-ts` (`0600`): the database password and the service bearer token, and for installer-created workers the local MCP authorization. Other secrets, including the JWT secret and the administrator password, are stored in the central runtime settings in PostgreSQL.
 - `/home/soulstream/atom/.env` (`0600`): the atom database URL and JWT secret, and the administrator password.
 - `/home/soulstream/soulstream/.admin-password` and `.atom-api-key` (`0600`).
 - `/home/soulstream/soulstream/.local/backups/` (directory `0700`, dumps `0600`): database dumps from updates, which contain your session history, cards, and atom documents.
@@ -240,7 +240,7 @@ Soulstream keeps its own Claude and Codex logins in `<InstallRoot>\agent-home` a
 
 Soulstream starts from a scheduled task named `SoulstreamServer` that runs at your logon. It does not store your Windows password, so it runs only while you are signed in. The installer starts the task right away. If the task does not start in that session, the installer starts Soulstream directly and says so; the task takes over at your next logon.
 
-Run the same command again to rebuild: the secrets, the administrator password, and the databases stay, the configuration is rewritten, and the services restart. The public addresses (`SOULSTREAM_PUBLIC_URL`, `CORS_ALLOWED_ORIGINS`, `ATOM_PUBLIC_URL` in `.env.orch`, and `FRONTEND_URL` in atom's `.env`) are kept as they are, including values you edited by hand, unless you pass `-PublicUrl` or `-AtomPublicUrl`. Files you edited under `config\` are kept, and the new version is written next to them as `.installer-new`. The installer does not upgrade an existing database. If the database is behind the version you install, it stops and says so.
+Run the same command again to rebuild: the secrets, the administrator password, and the databases stay, the configuration is rewritten, and the services restart. The public addresses saved in runtime settings (**Soulstream public URL** and **CORS allowed origins** under **Settings → Runtime settings → Auth boundary**, and **Public URL** under **Settings → Runtime settings → Atom**) and atom's `FRONTEND_URL` are kept as they are, including values you edited in the dashboard, unless you pass `-PublicUrl` or `-AtomPublicUrl`. Files you edited under `config\` are kept, and the new version is written next to them as `.installer-new`. The installer does not upgrade an existing database. If the database is behind the version you install, it stops and says so.
 
 Limits on Windows: session isolation is off, and sessions run in the worker process instead of separate runner processes. Antigravity and Tailscale are not supported.
 
@@ -302,9 +302,8 @@ pnpm install --frozen-lockfile
 SOULSTREAM_NODE_ID=local-worker
 SOULSTREAM_UPSTREAM_URL=ws://127.0.0.1:5200/ws/node
 EVENT_OUTBOX_DIR=.local/event-outbox
-AGENTS_CONFIG_PATH=config/agents.yaml
-MCP_ENABLED=true
-MCP_PATH=/mcp
+HOST=127.0.0.1
+PORT=4205
 MCP_INTERNAL_PORT=4206
 ENVIRONMENT=development
 ```
@@ -330,6 +329,14 @@ SOULSTREAM_RELEASE_ID=local-1 node packages/db-schema/scripts/migrate.mjs fresh-
 
 `SOULSTREAM_RELEASE_ID` is a name for this installation's release; any non-empty value works, and the command fails without it. The command prints one JSON result line, and it may leave an untracked `.haniel/` folder (the database backup journal) in the repository root, which Git ignores.
 
+Set the public URL and dashboard directory in runtime settings before starting the orchestrator. The `fresh-install` command above leaves `DATABASE_URL` ready in the shell:
+
+```bash
+DATABASE_URL="$DATABASE_URL" corepack pnpm --dir orch-server-ts runtime-config:recover \
+  --set authBoundary.soulstreamPublicUrl=http://127.0.0.1:5200 \
+  --set orchestrator.dashboardDir="$PWD/unified-dashboard/dist"
+```
+
 Start the orchestrator:
 
 ```bash
@@ -337,20 +344,20 @@ ENVIRONMENT=development \
 HOST=127.0.0.1 \
 PORT=5200 \
 DATABASE_URL="$DATABASE_URL" \
-SOULSTREAM_PUBLIC_URL="http://127.0.0.1:5200" \
-DASHBOARD_DIR="$PWD/unified-dashboard/dist" \
 pnpm --dir orch-server-ts start
 ```
 
-`CLAUDE_OAUTH_CLIENT_ID` and `CLAUDE_OAUTH_CALLBACK_URL` are optional. Leave them out and only the browser flow that connects a Claude account is turned off; the orchestrator starts and everything else works. If you do have an OAuth application, set both variables on the command above, and register the callback URL (for example `http://127.0.0.1:5200/api/nodes/claude-auth/callback`) with that application.
+**Claude OAuth** under **Settings → Runtime settings** holds the optional OAuth **Client ID** and **Callback URL**. Leave both blank and only the browser flow that connects a Claude account is turned off; the orchestrator starts and everything else works. If you do have an OAuth application, set both there and register the callback URL (for example `http://127.0.0.1:5200/api/nodes/claude-auth/callback`) with that application.
 
-Leave `DASHBOARD_DIR` empty and the orchestrator does not serve the dashboard: `GET /` answers `404`. Build the dashboard first (step 4) and point `DASHBOARD_DIR` at `unified-dashboard/dist`.
+Leave **Dashboard directory** blank under **Settings → Runtime settings → Orchestrator** and the orchestrator does not serve the dashboard: `GET /` answers `404`. Build the dashboard first (step 4) and set **Dashboard directory** to `unified-dashboard/dist`.
 
 In a second terminal, start the worker from the repository root so it loads `.env.soul-server-ts`:
 
 ```bash
 node soul-server-ts/dist/main.js
 ```
+
+To let agents use the worker's MCP server, turn on **Enable MCP** under **Settings → Runtime settings → Node defaults**, save, and restart the worker. **MCP path** defaults to `/mcp`. Other worker settings are also in **Settings → Runtime settings** and apply after the worker restarts.
 
 For unbundled worker development, you can also run:
 
@@ -361,7 +368,7 @@ pnpm --dir soul-server-ts dev
 Default local endpoints:
 
 - Web dashboard: `http://127.0.0.1:5200/`
-- Orchestrator health check: `http://127.0.0.1:5200/api/health` (the orchestrator has no `/health` JSON route; with `DASHBOARD_DIR` set, `/health` returns the dashboard page)
+- Orchestrator health check: `http://127.0.0.1:5200/api/health` (the orchestrator has no `/health` JSON route; with **Dashboard directory** set, `/health` returns the dashboard page)
 - Worker health check: `http://127.0.0.1:4205/health`. Its `source_commit` is the `HEAD` of the checkout at build time, so after a `git pull` it shows the old commit until you rebuild.
 - Node-local internal MCP endpoint: `http://127.0.0.1:4206/mcp/internal` (bound to `127.0.0.1`; the public worker listener has no MCP route)
 

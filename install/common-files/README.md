@@ -1,6 +1,6 @@
 # 공용 스킬 스크립트 번들
 
-설치기가 이 폴더의 파일을 `<설치 루트>/.local/agent-common/`으로 복사하고, 워커의 `AGENT_COMMON_FILES_DIR`가 그 폴더를 가리킨다. 스킬 본문은 atom이 정본이고, 스킬이 부르는 스크립트와 자산은 `$AGENT_COMMON_FILES_DIR/skills/<스킬명>/`에서 읽는다.
+설치기가 이 폴더의 파일을 `<설치 루트>/.local/agent-common/`으로 복사하고, 노드 런타임 설정 **에이전트 공통 파일 폴더**가 그 폴더를 가리킨다. 워커는 이 값을 프로세스 환경 변수 `AGENT_COMMON_FILES_DIR`로 넘긴다. 스킬 본문은 atom이 정본이고, 스킬이 부르는 스크립트와 자산은 `$AGENT_COMMON_FILES_DIR/skills/<스킬명>/`에서 읽는다.
 
 ## 들어 있는 것
 

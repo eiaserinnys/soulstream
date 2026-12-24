@@ -49,7 +49,8 @@ export const sessionMessageHandlers = {
             return errorResult(refusal.message, { code: refusal.code });
           }
           if (response.status === 422 && isRecord(refusal)
-            && refusal.code === "WORKTREE_BUSY" && typeof refusal.message === "string") {
+            && (refusal.code === "WORKTREE_BUSY" || refusal.code === "WORKTREE_REMOVED")
+            && typeof refusal.message === "string") {
             return errorResult(refusal.message, { code: refusal.code });
           }
           fallbackError = `orch POST /api/sessions/${targetSessionId}/intervene failed: ${response.status} ${STATUS_CODES[response.status] ?? ""}`;

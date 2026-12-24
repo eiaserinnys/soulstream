@@ -35,6 +35,8 @@ const config = parseOrchServerConfig({
 
 const WORKTREE_BUSY_MESSAGE =
   "같은 워크트리를 다른 세션이 쓰는 중이라 이 세션을 깨우지 못했습니다. 메시지는 전달되지 않았습니다. 그 세션이 끝난 뒤 다시 보내세요.";
+const WORKTREE_REMOVED_MESSAGE =
+  "이 세션이 쓰던 워크트리가 정리되어 세션을 다시 깨울 수 없습니다. 메시지는 전달되지 않았습니다. 같은 일을 맡은 다른 세션에 보내거나 새 세션을 만들어 보내세요.";
 
 describe("session action command HTTP route harness", () => {
   const fixtures = loadContractFixtures();
@@ -188,6 +190,27 @@ describe("session action command HTTP route harness", () => {
       isError: true,
       structuredContent: { code: "WORKTREE_BUSY", error: WORKTREE_BUSY_MESSAGE },
     });
+  });
+
+  it("forwards a removed-worktree refusal through the session message tool", async () => {
+    const { router, bridge } = createHarnessCore();
+    const repository = {
+      getSessionWorktreeState: vi.fn(async () => ({
+        sessionStatus: "completed", worktreeId: "wt-1", worktreeState: "removed",
+      })),
+      register: vi.fn(),
+    };
+    const result = await sessionMessageHandlers.send_message_to_session(
+      { sessionMessages: { router, bridge, deliveryRepositoryProvider: async () => repository } } as never,
+      { message: "continue", target_session_id: "target" },
+      { principal: "internal", callerSessionId: "sender", nodeId: "local", callerInfo: { source: "agent" } } as never,
+    );
+
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: { code: "WORKTREE_REMOVED", error: WORKTREE_REMOVED_MESSAGE },
+    });
+    expect(repository.register).not.toHaveBeenCalled();
   });
 
   it("authorizes a completion relay using the verified child session", async () => {
@@ -1186,7 +1209,10 @@ describe("pre-claimed intervention delivery", () => {
       } as never,
     });
 
-  function makeApp(nodeResponse: () => Promise<unknown>) {
+  function makeApp(
+    nodeResponse: () => Promise<unknown>,
+    repositoryExtra: Record<string, unknown> = {},
+  ) {
     const { router, bridge } = createHarnessCore();
     const commands: Array<Record<string, unknown>> = [];
     vi.spyOn(router, "requireNodeForExistingSession").mockResolvedValue({} as never);
@@ -1211,6 +1237,7 @@ describe("pre-claimed intervention delivery", () => {
       markQueued: vi.fn(async () => ({ state: "queued" })),
       markRunnerHandoff: vi.fn(async () => 1),
       markUncertain: vi.fn(async () => null),
+      ...repositoryExtra,
     };
     const onSessionDeliveryFailed = vi.fn();
     const app = createApp({ config });
@@ -1225,7 +1252,7 @@ describe("pre-claimed intervention delivery", () => {
       url: "/api/sessions/sess-pre/intervene",
       payload: { text: "steer", user: "operator", delivery_id: deliveryId, ...extra },
     });
-    return { app, repository, commands, onSessionDeliveryFailed, intervene };
+    return { app, repository, commands, onSessionDeliveryFailed, intervene, router, bridge };
   }
 
   it("sends the claim with the command and records the deferred ledger result", async () => {
@@ -1344,6 +1371,76 @@ describe("pre-claimed intervention delivery", () => {
       reason: "next_turn_required",
     });
     expect(repository.markUncertain).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("answers 422 WORKTREE_REMOVED without touching the ledger or node for a removed worktree", async () => {
+    const getSessionWorktreeState = vi.fn(async () => ({
+      sessionStatus: "completed", worktreeId: "wt-1", worktreeState: "removed",
+    }));
+    const { app, repository, commands, router, bridge, intervene } = makeApp(
+      async () => ({
+        type: "intervene_ack", status: "ok", outcome: "delivered", delivered: true,
+        deliveryLedgerDeferred: true,
+      }),
+      { getSessionWorktreeState },
+    );
+
+    const response = await intervene();
+
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toEqual({
+      error: { code: "WORKTREE_REMOVED", message: WORKTREE_REMOVED_MESSAGE },
+    });
+    expect(getSessionWorktreeState).toHaveBeenCalledWith("sess-pre");
+    expect(repository.register).not.toHaveBeenCalled();
+    expect(router.requireNodeForExistingSession).not.toHaveBeenCalled();
+    expect(bridge.sendPendingCommand).not.toHaveBeenCalled();
+    expect(commands).toHaveLength(0);
+    await app.close();
+  });
+
+  it("keeps processing an automatic notification for a session whose worktree was removed", async () => {
+    const { app, repository, commands, intervene } = makeApp(
+      async () => ({
+        type: "intervene_ack", status: "ok", outcome: "delivered", delivered: true,
+        deliveryLedgerDeferred: true,
+      }),
+      {
+        getSessionWorktreeState: vi.fn(async () => ({
+          sessionStatus: "completed", worktreeId: "wt-1", worktreeState: "removed",
+        })),
+      },
+    );
+
+    const response = await intervene({ caller_info: { source: "system" } });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ delivered: true });
+    expect(repository.register).toHaveBeenCalledTimes(1);
+    expect(commands).toHaveLength(1);
+    await app.close();
+  });
+
+  it("delivers to a running session even when its worktree reads as removed", async () => {
+    const { app, repository, commands, intervene } = makeApp(
+      async () => ({
+        type: "intervene_ack", status: "ok", outcome: "delivered", delivered: true,
+        deliveryLedgerDeferred: true,
+      }),
+      {
+        getSessionWorktreeState: vi.fn(async () => ({
+          sessionStatus: "running", worktreeId: "wt-1", worktreeState: "removed",
+        })),
+      },
+    );
+
+    const response = await intervene();
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ delivered: true });
+    expect(repository.register).toHaveBeenCalledTimes(1);
+    expect(commands).toHaveLength(1);
     await app.close();
   });
 });

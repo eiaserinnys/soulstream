@@ -28,63 +28,51 @@ in [`docs/bot-client-api.md`](../docs/bot-client-api.md).
 
 ## Configuration
 
-The process loads `.env.soul-server-ts` from its working directory. Start from
-the repository example:
+The process loads `.env.soul-server-ts` from its working directory for
+bootstrap values. Start from the repository example:
 
 ```bash
 cp .env.soul-server-ts.example .env.soul-server-ts
 ```
 
-### Required settings
+At startup the worker fetches its remaining settings from the orchestrator's
+central runtime settings. Saved values apply after the worker restarts. See
+[Configuration](../docs/guide/configuration.md) for the runtime settings and
+their defaults.
 
-| Key | Description |
-|---|---|
-| `SOULSTREAM_NODE_ID` | Unique worker ID advertised to the orchestrator. |
-| `SOULSTREAM_UPSTREAM_URL` | Orchestrator node WebSocket URL using `ws://` or `wss://`. |
-| `EVENT_OUTBOX_DIR` | Node-local durable event retry directory. There is no code fallback. |
-
-### Conditional settings
-
-| Key | Required when | Description |
-|---|---|---|
-| `AUTH_BEARER_TOKEN` | `ENVIRONMENT=production` | Authenticates the node connection and protected orchestrator calls. |
-| `CLAUDE_AUTH_TOKEN_PATH` | The agent registry contains a Claude backend | Explicit worker-local Claude auth storage. The worker does not implicitly share another runtime's auth files. |
-| `MCP_REQUIRE_AUTH=true` | MCP is enabled in production | Protects the worker's Streamable HTTP MCP endpoint. |
-
-### Common optional settings
+### Bootstrap environment variables
 
 | Key | Default | Description |
 |---|---|---|
+| `SOULSTREAM_NODE_ID` | none | Unique worker ID advertised to the orchestrator. |
+| `SOULSTREAM_UPSTREAM_URL` | none | Orchestrator node WebSocket URL using `ws://` or `wss://`. |
 | `HOST` | `127.0.0.1` | Worker HTTP bind address. |
 | `PORT` | `4205` | Worker HTTP port. |
 | `ENVIRONMENT` | `development` | Runtime environment. |
-| `LOG_LEVEL` | `info` | Pino log level. |
-| `AGENTS_CONFIG_PATH` | `config/agents.yaml` | Path whose parent directory contains the MCP configuration files. |
+| `DATABASE_URL` | none | Used only by build and release tooling; the worker runtime does not connect to PostgreSQL. |
+| `AUTH_BEARER_TOKEN` | empty | Authenticates the node connection and protected orchestrator calls. Required in production. |
+| `EVENT_OUTBOX_DIR` | none | Node-local durable event retry directory. There is no code fallback. |
 | `AGENT_PROFILE_CACHE_PATH` | `.local/cache/agent-profiles.json` | Last-known-good central agent profiles. |
-| `MODEL_CATALOG_GROUPS` | empty | Comma-separated opt-in groups for node-local model presets (`china` advertises the China-group presets). Presets come from central settings and are cached in the node data directory. |
-| `INCOMING_FILE_DIR` | `.local/incoming` | Files delivered by the orchestrator for agent turns. |
-| `MCP_ENABLED` | `false` | Enables the worker MCP endpoint. |
-| `MCP_PATH` | `/mcp` | Base used to derive the internal route as `${MCP_PATH}/internal`. No public MCP route is mounted. |
 | `MCP_INTERNAL_PORT` | `PORT+1` | Node-local `127.0.0.1` listener for the privileged internal route. Never publish or proxy this port through nginx. |
-| `MCP_REQUIRE_AUTH` | `false` | Requires bearer authentication for MCP requests. |
-| `MCP_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated Host header allowlist. |
-| `CLAUDE_SESSION_RUNTIME_V2_ENABLED` | `true` | Persistent Claude Query runtime. Set `false` only as the emergency legacy kill switch. |
-| `CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS` | `300000` | Idle Query reclamation delay. |
-| `CLAUDE_SESSION_RUNTIME_MAX_ENTRIES` | `16` | Worker-local persistent Query cap. |
-| `CLAUDE_SESSION_RUNTIME_TURN_TIMEOUT_MS` | `1200000` | Foreground Claude turn inactivity timeout. |
-| `CODEX_APP_SERVER_REQUEST_TIMEOUT_MS` | `30000` | JSON-RPC timeout for ordinary Codex app-server requests. |
-| `CODEX_APP_SERVER_STARTUP_TIMEOUT_MS` | `120000` | JSON-RPC timeout for Codex app-server initialize, thread/start, and thread/resume. |
-| `CODEX_DETACHED_RESULT_RETENTION_MS` | `1800000` | Process-runner grace period for a detached Codex command's terminal result. |
+
+Installer-created workers also keep `PORTABLE_LOCAL_MCP_AUTHORIZATION` for
+local MCP authorization and, on Windows, `CODEX_HOME` and `CLAUDE_CONFIG_DIR`.
+Other worker settings, including **Enable MCP**, **MCP path**, **Require MCP
+auth**, **Log level**, **Model catalog groups**, **Agents config path**,
+**Agent common files directory**, Claude session runtime options, Codex
+app-server timeouts, worktree MCP, and session isolation, are in
+**Settings → Runtime settings**.
 
 Codex commands that outlive their root turn keep their process runner while
 running, with no running TTL. After completion, the runner is retained for the
-configured result grace period; in-process Codex sessions keep their existing
-immediate-close behavior.
+**Codex detached result retention (ms)** grace period (default `1800000`);
+in-process Codex sessions keep their existing immediate-close behavior.
 
-`DATABASE_URL` is intentionally absent from the worker `EnvSchema`. In a
-cluster, the central orchestrator deployment owns PostgreSQL credentials and
-migrations. The Windows installer configures a remote worker and does not set
-database credentials or run migrations.
+`DATABASE_URL` is not part of the worker runtime config schema. In a cluster,
+the central orchestrator deployment owns PostgreSQL credentials and
+migrations. A worker bootstrap env may keep `DATABASE_URL` for build and
+release tooling. The Windows installer configures a remote worker and does not
+set database credentials or run migrations.
 
 ## Local start
 
@@ -97,13 +85,15 @@ pnpm install --frozen-lockfile
 cp .env.soul-server-ts.example .env.soul-server-ts
 ```
 
-Configure agent profiles in the dashboard settings and point the worker at the MCP configuration folder:
+Configure agent profiles and worker settings in the dashboard:
 
 ```dotenv
 SOULSTREAM_NODE_ID=local-worker
 SOULSTREAM_UPSTREAM_URL=ws://127.0.0.1:5200/ws/node
 EVENT_OUTBOX_DIR=.local/event-outbox
-AGENTS_CONFIG_PATH=config/agents.yaml
+HOST=127.0.0.1
+PORT=4205
+MCP_INTERNAL_PORT=4206
 ENVIRONMENT=development
 ```
 
@@ -116,9 +106,11 @@ pnpm --dir soul-server-ts start
 
 The default health URL is `http://127.0.0.1:4205/health`. MCP is available only
 on `http://127.0.0.1:4206/mcp/internal` by default, using `MCP_INTERNAL_PORT`
-(or `PORT+1`) and the internal path derived from `MCP_PATH`. The public listener
-has no MCP route. Release readiness checks use this internal listener to ping,
-list tools, and perform a read forwarded to the orchestrator.
+(or `PORT+1`) and the internal path derived from **MCP path**. The public
+listener has no MCP route. To enable MCP, turn on **Enable MCP** under
+**Settings → Runtime settings → Node defaults** and restart the worker. Release
+readiness checks use this internal listener to ping, list tools, and perform a
+read forwarded to the orchestrator.
 
 ## Persistence and releases
 

@@ -13,6 +13,7 @@ import {
 } from "./task_models.js";
 import {
   completeTaskRunnerReleaseClaim,
+  createRunnerReleaseClaim,
   releaseTaskRunner,
 } from "./task_runner_release.js";
 import { hasRecordedTerminal } from "../runner/runner_central_check.js";
@@ -371,15 +372,4 @@ function codexActivityIsEmpty(
   return activity.activeForegroundCount === 0
     && activity.detachedRunningCount === 0
     && activity.retainedTerminalResultCount === 0;
-}
-
-function createRunnerReleaseClaim(
-  runner: NonNullable<Task["runner"]>,
-  registrationId: string,
-): RunnerReleaseClaim {
-  let resolve!: () => void;
-  const completion = new Promise<void>((resolvePromise) => {
-    resolve = resolvePromise;
-  });
-  return { runner, registrationId, completion, resolve };
 }

@@ -214,6 +214,8 @@ import {
 import type { RecurringJob, RecurringJobRun } from "./recurring-jobs/types.js";
 import type { SessionDeliveryRepository } from
   "./control_plane/repositories/session_delivery_repository.js";
+import { isRemovedTargetWorktree } from
+  "./control_plane/repositories/session_delivery_recovery_repository.js";
 import type { LiveSystemPortraitAssetBoundary } from "./runtime/live_system_config_route_provider.js";
 import { ClaudeAccountReloginNotifier } from "./usage/claude_account_relogin_notifier.js";
 import { SessionStatisticsUpdateNotifier } from "./usage/session_statistics_update_notifier.js";
@@ -1995,8 +1997,7 @@ export async function replayPendingImmediateDeliveriesForNode(input: {
     const row = claimed[0];
     if (!row) return;
     attemptedDeliveryIds.push(row.delivery_id);
-    if (row.target_worktree_id !== null
-      && (row.target_worktree_state === null || row.target_worktree_state === "removed")) {
+    if (isRemovedTargetWorktree(row.target_worktree_id, row.target_worktree_state)) {
       const failure = `target session worktree removed: ${row.target_worktree_id}`;
       await input.deliveries.markUncertain(row.delivery_id, attemptToken, failure);
       input.warn(failure);
