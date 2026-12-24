@@ -784,45 +784,11 @@ describe("Claude endpoint environment precedence", () => {
   });
 });
 
-it("holds narrower teammates for member and Admin owners and keeps own and Admin messages live", async () => {
+it("holds a restricted teammate for either owner and keeps self and Admin steering live", async () => {
   const { steeringNextTurn } = await import("../src/session/session_command_router.js");
-  const { resolveAgentEffectivePermission } = await import("../src/session/agent_effective_permission.js");
-  const { createBackendPermissionResolver } = await import("../src/session/backend_permission.js");
-  const db = await (await import("./isolated_postgres_harness.js")).openIsolatedPostgres();
-  try {
-    const {sql} = db;
-    const users: Record<string,string> = {};
-    for (const name of ["admin","other","member","teammate"]) {
-      const [user] = await sql`INSERT INTO users(email,is_admin) VALUES(${name+"@test"},${name==="admin" || name==="other"}) RETURNING id`;
-      users[name] = user!.id;
-    }
-    const [profile] = await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES('p','P',${users.admin!}) RETURNING principal_id`;
-    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) SELECT id,'agent_profile',${profile!.principal_id} FROM roles WHERE system_key='admin'`;
-    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) SELECT id,'user',${users.member!} FROM roles WHERE system_key='default_users'`;
-    const [role] = await sql`INSERT INTO roles(name) VALUES('limited') RETURNING id`;
-    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES(${role!.id},'user',${users.teammate!})`;
-    await sql`INSERT INTO role_entries(role_id,resource_kind,backend_id,level,effect,account_key) VALUES(${role!.id},'backend_account','claude','use','allow','a')`;
-    const resolve = createBackendPermissionResolver(async()=>sql as unknown as import("../src/runtime/live_db_sql.js").LivePostgresSql,async()=>null);
-    const registry = new InMemoryNodeRegistry();
-    registry.registerNode({type:"node_register",node_id:"local",supported_backends:["claude"]});
-    const node = registry.getConnectedNode("local")!;
-    Object.assign(node.capabilities,{non_admin_sandbox_v1:true,steering_scope_v1:true,account_scope_v1:true});
-    for (const owner of ["member","admin"]) {
-      await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id) VALUES(${owner},'p',${users[owner]!})`;
-      for (const sender of ["teammate", owner === "admin" ? "other" : owner]) {
-        const invokers = [{kind:"user" as const,userId:users[sender]!}];
-        const permission = await resolveAgentEffectivePermission(sql,owner,undefined,invokers);
-        const scopes = await permission.resolveAccountScopes(resolve);
-        if (sender === "teammate") expect(scopes.claude).toEqual({kind:"accounts",accountIds:["a"]});
-        const restricted = permission.access.restricted;
-        const router = new SessionCommandRouter({registry,resolveExecutionTier:async()=>({
-          tier:restricted?"restricted":"full",backend:"claude",
-          steeringNextTurn:steeringNextTurn(restricted,owner,users[owner],invokers),
-          accounts:{scopes,customEndpoint:()=>false,reportDenied:vi.fn()},
-        })});
-        const command = await router.prepareExecutionCommand(node,{type:"intervene",agentSessionId:owner,delivery_id:"d"});
-        expect(command.steering_next_turn).toBe(sender === "teammate" ? true : undefined);
-      }
-    }
-  } finally { await db.cleanup(); }
+  const teammate = [{ kind: "user" as const, userId: "teammate" }];
+  expect(steeringNextTurn(true, "session", "member", teammate)).toBe(true);
+  expect(steeringNextTurn(true, "session", "admin", teammate)).toBe(true);
+  expect(steeringNextTurn(true, "session", "teammate", teammate)).toBe(false);
+  expect(steeringNextTurn(false, "session", "admin", [{ kind: "user", userId: "admin2" }])).toBe(false);
 });

@@ -531,6 +531,9 @@ function createEventIngressController(input: {
     logWarn: (context, message) => {
       app.log.warn(context, message);
     },
+    logFrameTimeout: (context, message) => {
+      app.log.error(context, message);
+    },
     logInfo: (context, message) => {
       app.log.info(context, message);
     },
