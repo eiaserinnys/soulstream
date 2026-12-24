@@ -25,6 +25,8 @@ export const nodeCredentialRouteAllowlist: readonly NodeCredentialRouteAllowlist
   { method: "POST", routeUrl: "/api/agent-profiles/runtime/steering-turn" },
   { method: "GET", routeUrl: "/api/model-catalog/runtime" },
   { method: "GET", routeUrl: "/api/session-isolation/runtime" },
+  { method: "GET", routeUrl: "/api/worker-config/runtime" },
+  { method: "POST", routeUrl: "/api/worker-config/seed" },
   { method: "POST", routeUrl: "/api/mcp/host/:tool" },
   { method: "POST", routeUrl: "/api/sessions/:session_id/intervene" },
   { method: "POST", routeUrl: "/api/session-deliveries/host/:operation" },
