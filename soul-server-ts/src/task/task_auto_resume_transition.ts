@@ -108,6 +108,9 @@ export class AutoResumeTransition {
     onResume: AutoResumeCallback,
   ): Promise<boolean> {
     if (!isTerminalTaskStatus(task.status)) return false;
+    // A resume that is still draining the previous execution keeps the terminal
+    // status visible. It owns the start and its turn takes the queue with it.
+    if (task.executionActivation !== undefined) return false;
     const message = task.interventionQueue[0];
     if (!message) return false;
     // This path skips addIntervention, so annotate the original queued message
@@ -148,8 +151,14 @@ export class AutoResumeTransition {
     const activation = createExecutionActivation();
     // The executor settles this exact delivery if preparation fails before a turn.
     activation.admissionMessage = message;
-    task.status = "initializing";
     task.executionActivation = activation;
+    // A finished execution may not have written its session_ended yet, and its
+    // finalizer writes one only while the task reads as terminal. Overwriting
+    // the status here would drop that event: the central row would stay running
+    // and refuse this resume. The activation alone holds the start until then.
+    if (!(isTerminalTaskStatus(originalStatus) && task.executionPromise)) {
+      task.status = "initializing";
+    }
     void activation.promise.catch(() => undefined);
 
     try {
@@ -236,6 +245,13 @@ export class AutoResumeTransition {
       }
       if (!application.applied) {
         applyCanonicalSessionProjection(task, application.canonicalSession);
+        // The central row can still say running while nothing executes here (the
+        // drain above settled any execution). Keeping the old registration would
+        // pass for a live execution and park every later message in a queue no
+        // turn reads. Without it the next message resumes the ownerless session.
+        if (task.status === "running" && !task.runner && !task.executionPromise) {
+          task.executionRegistration = undefined;
+        }
         throw new NodeResponseRejectedError(
           await this.settle(
             task,
