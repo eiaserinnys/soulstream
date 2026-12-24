@@ -1,3 +1,5 @@
+import { ClaudeCentralLoginService } from "../src/claude_central/login_service.js";
+import { InMemoryClaudeCentralAccountRepository, centralAccountRecord } from "./claude-central-test-support.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApp } from "../src/index.js";
@@ -217,5 +219,40 @@ describe("central Claude HTTP routes", () => {
     } finally {
       await app.close();
     }
+  });
+});
+
+describe("central login identity before persistence", () => {
+  const target = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const other = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  function login(returned: string) {
+    const repository = new InMemoryClaudeCentralAccountRepository([centralAccountRecord({ id: target })]);
+    const save = vi.spyOn(repository, "upsertLogin");
+    const service = new ClaudeCentralLoginService({
+      repository, clientId: () => "fake",
+      tokenExchange: async () => ({statusCode: 200, body: {access_token: "fake"}}),
+      fetchProfile: async () => ({status: 200, body: {account: {uuid: returned}, email: "private@test"}}),
+    });
+    return { repository, save, service };
+  }
+  it("matches the requested and returned UUID without regard to case", async () => {
+    const {service, save} = login(target.toUpperCase());
+    const flow = await service.start({account_id: target.toUpperCase()});
+    expect((await service.submitCode(flow.login_id, "fake")).account_id).toBe(target);
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({id:target}));
+  });
+  it.each([
+    ["mismatch", other, "account_identity_mismatch", 409],
+    ["duplicate", target, "account_exists", 409],
+    ["denied", other, "BACKEND_SETUP_DENIED", 403],
+    ["removed", target, "BACKEND_SETUP_DENIED", 403],
+  ] as const)("saves nothing for a %s account", async (kind, returned, code, statusCode) => {
+    const {repository, service, save} = login(returned);
+    if (kind === "removed") repository.accounts.delete(target);
+    const flow = await service.start(kind === "mismatch" ? {account_id: target} : {});
+    await expect(service.submitCode(flow.login_id, "fake", async () => false))
+      .rejects.toMatchObject({code, statusCode});
+    expect(save).not.toHaveBeenCalled();
+    expect(JSON.stringify(service.status(flow.login_id))).not.toContain("private@test");
   });
 });

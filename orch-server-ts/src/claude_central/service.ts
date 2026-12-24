@@ -194,8 +194,8 @@ export class ClaudeCentralService {
     return this.logins.start(input);
   }
 
-  submitLoginCode(loginId: string, code: string): Promise<ClaudeCentralLoginSnapshot> {
-    return this.logins.submitCode(loginId, code);
+  submitLoginCode(loginId: string, code: string, authorize?: (id: string) => Promise<boolean>): Promise<ClaudeCentralLoginSnapshot> {
+    return this.logins.submitCode(loginId, code, authorize);
   }
 
   getLogin(loginId: string): ClaudeCentralLoginSnapshot {

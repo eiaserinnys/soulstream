@@ -1,0 +1,184 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { isRecord } from "@soulstream/wire-schema/json-record";
+import type { AdminAccessProvider } from "./admin_access.js";
+import { BackendLogins, finished, type LoginTarget, type SetupRoutes } from "./backend_logins.js";
+import type { SetupPolicy } from "./backend_setup.js";
+import type { Backend } from "../session/backend_permission.js";
+import { supportsClaudeAccountPool } from "../node/registry_helpers.js";
+
+type Checked = {
+  email: string;
+  policy: SetupPolicy;
+  slot: string;
+  backend: Backend;
+  start?: LoginTarget;
+  loginId?: string;
+  removed?: string;
+  authorizeIdentity?: (id: string) => Promise<boolean>;
+};
+const checked = new WeakMap<FastifyRequest, Checked>();
+export const setupCaller = (request: FastifyRequest) => checked.get(request);
+
+export function requireBackendManage(policy: SetupPolicy, backend: Backend) {
+  return policy?.canSetUp(backend) === true;
+}
+export function requireBackendAccountManage(policy: SetupPolicy, backend: Backend, key: string) {
+  return policy?.canSetUp(backend, key) === true;
+}
+
+const central = "/api/claude-auth/central";
+const computer = "/api/nodes/:node_id/claude-auth";
+const agents = "/api/nodes/:node_id/agent-logins";
+const terms = "/api/admin/settings/antigravity-backend";
+
+export function registerSetupChecks(
+  app: FastifyInstance,
+  provider: AdminAccessProvider,
+  routes: SetupRoutes,
+) {
+  const setup = provider.backendSetup;
+  const logins = setup && new BackendLogins(routes, setup);
+  const off = setup?.onAccessChange(() => logins!.accessChanged());
+  app.addHook("onClose", async () => {
+    off?.();
+  });
+
+  app.addHook("preHandler", async (request, reply) => {
+    const url = request.routeOptions.url ?? "";
+    const prefix = [central, computer, agents].find((p) => url.startsWith(p + "/"));
+    if (!prefix && url !== terms && url !== "/api/nodes/claude-auth/callback") return;
+    const actor = await provider.agentActor?.(request);
+    const email = (actor ?? (await provider.currentEmail(request)))?.trim().toLowerCase();
+    if (!email) {
+      setup?.refusal("", "authentication_required");
+      return reply.code(401).send({ detail: "Authentication required" });
+    }
+    const policy = (await setup?.policy(email)) ?? null;
+    const admin = setup
+      ? policy?.explain("claude", "manage").admin === true
+      : await provider.isAdminEmail(email);
+    function refuse(status = 403, code = "BACKEND_SETUP_DENIED") {
+      setup?.refusal(email!, code);
+      return reply.code(status).send({ code });
+    }
+    if (!admin && (!policy || actor || request.headers["x-soulstream-agent-session-id"])) return refuse();
+    const params = request.params as Record<string, string>;
+    const node = params.node_id;
+    const route = prefix ? url.slice(prefix.length) : "";
+    const agent = prefix === agents;
+    const slot = prefix === central ? "central" : (agent ? "agent:" : "claude:") + node;
+    const loginId = params.login_id;
+    const login = loginId && logins ? logins.lookup(slot, loginId) : undefined;
+    if (policy?.disabled) {
+      if (login?.userId === policy.id && request.method === "POST") await logins!.revoke(slot, login);
+      return refuse();
+    }
+    const backend = agent ? (login?.backend ?? params.provider) : url === terms ? "antigravity" : "claude";
+    const context: Checked = { email, policy, slot, backend: backend as Backend, loginId };
+    const method = request.method === "HEAD" ? "GET" : request.method;
+    if (loginId) {
+      if (!login && !admin) return refuse(404, "login_not_found");
+      if (login && !admin) {
+        if (login.userId !== policy?.id) return refuse();
+        if (method !== "DELETE" && (login.revoked || !policy.canSetUp(login.backend, login.key))) {
+          if (method === "POST") await logins!.revoke(slot, login);
+          return refuse();
+        }
+      }
+      if (prefix === central && method === "POST" && setup) {
+        context.authorizeIdentity = async (id) => {
+          const live = await setup.policy(email);
+          return (
+            live !== null &&
+            live.id === policy?.id &&
+            live.canSetUp("claude", id) &&
+            (live.explain("claude", "manage").admin ||
+              (login?.userId === live.id && !login.revoked && live.canSetUp("claude", login.key)))
+          );
+        };
+      }
+    } else if ((agent && method === "POST") || route === "/logins") {
+      const key = agent
+        ? "node:" + node
+        : isRecord(request.body) && typeof request.body.account_id === "string"
+          ? request.body.account_id.toLowerCase()
+          : undefined;
+      if (
+        !admin &&
+        ((agent && backend !== "codex" && backend !== "antigravity") ||
+          !(key
+            ? requireBackendAccountManage(policy, context.backend, key)
+            : requireBackendManage(policy, context.backend)))
+      )
+        return refuse();
+      if (logins && policy) {
+        const target = { backend: context.backend, node, key, email, userId: policy.id };
+        if (!(await logins.reserve(slot, target, admin))) return refuse(409, "login_in_progress");
+        context.start = target;
+      }
+    } else if (route === "/accounts/:id") {
+      const key = params.id!.toLowerCase();
+      if (!admin && !requireBackendAccountManage(policy, "claude", key)) return refuse();
+      if (method === "DELETE") context.removed = key;
+    } else if (
+      route === "/accounts" ||
+      (route === "/profiles" &&
+        node &&
+        supportsClaudeAccountPool(routes.nodeClaudeAuthRoutes?.registry.getConnectedNode(node)?.capabilities))
+    ) {
+      if (!admin && !policy?.canManageAny("claude")) return refuse();
+    } else if (url === terms || (prefix === central && route === "/settings")) {
+      if (!admin && !requireBackendManage(policy, context.backend)) return refuse();
+    } else {
+      // Legacy Claude auth (including token deletion and non-pool profiles).
+      if (!admin) return refuse();
+      return;
+    }
+    checked.set(request, context);
+  });
+
+  app.addHook("preSerialization", async (request, reply, payload) => {
+    const ctx = checked.get(request);
+    if (!ctx || !setup || !logins || !ctx.policy) return payload;
+    const { policy, slot, loginId, removed } = ctx;
+    if (reply.statusCode < 300) {
+      if (ctx.start) await logins.remember(slot, ctx.start, payload);
+      if (loginId && (request.method === "DELETE" || finished(payload))) logins.drop(slot, loginId);
+      if (removed && !(isRecord(payload) && payload.deferred) && !(await logins.stillConnected(removed)))
+        await setup.removeAllows(removed, policy.id);
+      if (!["GET", "HEAD"].includes(request.method))
+        await setup.change(
+          "backend.setup." + request.method.toLowerCase(),
+          policy.id,
+          ctx.backend ?? "agent",
+        );
+    } else if (isRecord(payload) && typeof payload.code === "string") {
+      setup.refusal(ctx.email, payload.code);
+    }
+    const duplicate =
+      isRecord(payload) &&
+      (payload.code === "account_exists" ||
+        (isRecord(payload.error) && payload.error.code === "account_exists"));
+    if (!duplicate) return payload;
+    const viewer = await setup.policy(ctx.email);
+    function redact(value: unknown) {
+      if (isRecord(value) && typeof value.existing_account_id === "string") {
+        const { existing_account_id: id, ...rest } = value;
+        if (
+          viewer?.id !== policy?.id ||
+          !viewer ||
+          (!viewer.canSetUp("claude", id) && !viewer.explain("claude", "use", id).allowed)
+        )
+          return rest;
+      }
+      return value;
+    }
+    if (isRecord(payload) && isRecord(payload.error))
+      return redact({ ...payload, error: redact(payload.error) });
+    return redact(payload);
+  });
+  app.addHook("onResponse", async (request) => {
+    const ctx = checked.get(request);
+    if (ctx?.start) logins?.release(ctx.slot);
+  });
+}

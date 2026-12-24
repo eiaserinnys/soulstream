@@ -35,7 +35,7 @@ export type ClaudeCentralLoginSnapshot = {
   readonly state: ClaudeCentralLoginState;
   readonly auth_url: string;
   readonly expires_at: string;
-  readonly error: { readonly code: string; readonly message: string } | null;
+  readonly error: { readonly code: string; readonly message: string; readonly existing_account_id?: string } | null;
 };
 
 export type ClaudeCentralTokenExchangeRequest = {
@@ -80,6 +80,7 @@ export class ClaudeCentralLoginError extends Error {
     readonly code: string,
     message: string,
     readonly statusCode: number = 400,
+    readonly existing_account_id?: string,
   ) {
     super(message);
     this.name = "ClaudeCentralLoginError";
@@ -95,7 +96,7 @@ type LoginFlow = {
   readonly verifier: string;
   readonly createdAtMs: number;
   readonly expiresAtMs: number;
-  error: { code: string; message: string } | null;
+  error: ClaudeCentralLoginSnapshot["error"];
 };
 
 export class ClaudeCentralLoginService {
@@ -171,7 +172,7 @@ export class ClaudeCentralLoginService {
     return snapshot(this.requireFlow(loginId));
   }
 
-  async submitCode(loginId: string, rawCode: string): Promise<ClaudeCentralLoginSnapshot> {
+  async submitCode(loginId: string, rawCode: string, authorize?: (id: string) => Promise<boolean>): Promise<ClaudeCentralLoginSnapshot> {
     const flow = this.requireFlow(loginId);
     if (isTerminal(flow.state)) return snapshot(flow);
     if (flow.state !== "url_ready") {
@@ -270,12 +271,17 @@ export class ClaudeCentralLoginService {
     if (flow.accountId === null && await this.repository.findById(accountId)) {
       throw this.failFlow(flow, {
         code: "account_exists",
+        existing_account_id: accountId,
         message: "Claude account already exists",
       }, 409);
     }
     if (isTerminal(flow.state)) return snapshot(flow);
 
     const nowMs = this.now();
+    if (authorize && !await authorize(accountId)) {
+      throw this.failFlow(flow, {code: "BACKEND_SETUP_DENIED", message: "Backend setup denied"}, 403);
+    }
+    if (isTerminal(flow.state)) return snapshot(flow);
     const expiresIn = token.expiresIn;
     const tokenLifetimeSec =
       typeof expiresIn === "number" && Number.isFinite(expiresIn) && expiresIn > 0
@@ -345,12 +351,12 @@ export class ClaudeCentralLoginService {
 
   private failFlow(
     flow: LoginFlow,
-    error: { code: string; message: string },
+    error: NonNullable<ClaudeCentralLoginSnapshot["error"]>,
     statusCode: number,
   ): ClaudeCentralLoginError {
     flow.state = "failed";
     flow.error = error;
-    return new ClaudeCentralLoginError(error.code, error.message, statusCode);
+    return new ClaudeCentralLoginError(error.code, error.message, statusCode, error.existing_account_id);
   }
 }
 
