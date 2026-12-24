@@ -13,18 +13,20 @@ function hasPendingAdminPassword(ctx) {
   return Array.isArray(pending) && pending.includes('adminPassword');
 }
 
+const CENTRAL_READ_FAILURE = 'Cannot read the runtime settings database. Make sure PostgreSQL is running, then rerun the installer.';
+
 function readCentralAdminPassword(ctx) {
-  let exists;
+  if (!existsSync(join(ctx.soulDir, '.env.orch'))) return '';
+  let exists, table, output;
   try {
     exists = psql(ctx, ['-c', "SELECT 1 FROM pg_database WHERE datname='soulstream'"]).trim();
+    if (exists !== '1') return '';
+    table = psql(ctx, ['-c', "SELECT to_regclass('public.system_settings') IS NOT NULL"], { db: 'soulstream' }).trim();
+    if (table !== 't') return '';
+    output = psql(ctx, ['-c', "SELECT value #>> '{authBoundary,dashboardAdminPassword}' FROM system_settings WHERE setting_key='central_runtime_config'"], { db: 'soulstream' });
   } catch (error) {
-    if (/ENOENT/.test(error.message)) return '';
-    throw error;
+    throw fail(`${error.message}\n${CENTRAL_READ_FAILURE}`);
   }
-  if (exists !== '1') return '';
-  const table = psql(ctx, ['-c', "SELECT to_regclass('public.system_settings') IS NOT NULL"], { db: 'soulstream' }).trim();
-  if (table !== 't') return '';
-  const output = psql(ctx, ['-c', "SELECT value #>> '{authBoundary,dashboardAdminPassword}' FROM system_settings WHERE setting_key='central_runtime_config'"], { db: 'soulstream' });
   const value = output.replace(/\r?\n$/, '');
   if (value === '') return '';
   if (!validateAdminPassword(value)) {

@@ -401,18 +401,19 @@ read_env_value() {
 }
 
 # Reads the dashboard administrator password from the central runtime settings in the soulstream database.
-# A missing psql, database, table or row, or an empty value, prints nothing; any error reading an existing
-# database stops the installer.
+# Only an installed server with <root>/.env.orch has central settings. A missing database, table or row, or an
+# empty value, prints nothing; any failure to read the database stops the installer.
 read_central_admin_password() {
   disable_xtrace
-  local raw value exists table
-  ((EUID == 0)) || sudo -u postgres true </dev/null >/dev/null 2>&1 || return 0
-  command -v psql >/dev/null 2>&1 || return 0
-  exists=$(sudo -u postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -d postgres -c "SELECT 1 FROM pg_database WHERE datname='soulstream'") || return 1
+  local root=$1 raw value exists table
+  local failure='Cannot read the runtime settings database. Make sure PostgreSQL is running, then rerun the installer.'
+  [[ -f "$root/.env.orch" ]] || return 0
+  command -v psql >/dev/null 2>&1 || { printf '%s\n' "$failure" >&2; return 1; }
+  exists=$(sudo -u postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -d postgres -c "SELECT 1 FROM pg_database WHERE datname='soulstream'") || { printf '%s\n' "$failure" >&2; return 1; }
   [[ "$exists" == 1 ]] || return 0
-  table=$(sudo -u postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -d soulstream -c "SELECT to_regclass('public.system_settings') IS NOT NULL") || return 1
+  table=$(sudo -u postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -d soulstream -c "SELECT to_regclass('public.system_settings') IS NOT NULL") || { printf '%s\n' "$failure" >&2; return 1; }
   [[ "$table" == t ]] || return 0
-  raw=$(sudo -u postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -d soulstream -c "SELECT value #>> '{authBoundary,dashboardAdminPassword}' FROM system_settings WHERE setting_key='central_runtime_config'" && printf x) || return 1
+  raw=$(sudo -u postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -d soulstream -c "SELECT value #>> '{authBoundary,dashboardAdminPassword}' FROM system_settings WHERE setting_key='central_runtime_config'" && printf x) || { printf '%s\n' "$failure" >&2; return 1; }
   value=${raw%x}
   value=${value%$'\n'}
   value=${value%$'\r'}
@@ -433,7 +434,7 @@ read_existing_admin_password() {
   local root=$1 atom_root=$2 existing= pending=
   pending=$(state_pending_overwrites "$root") || return 1
   if [[ $'\n'"$pending"$'\n' != *$'\n'adminPassword$'\n'* ]]; then
-    existing=$(read_central_admin_password) || return 1
+    existing=$(read_central_admin_password "$root") || return 1
   fi
   if [[ -z "$existing" && -f "$root/.admin-password" ]]; then
     existing=$(<"$root/.admin-password") || return 1

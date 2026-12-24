@@ -315,3 +315,22 @@ test('pendingOverwrites에 adminPassword가 있으면 .admin-password를 쓴다'
     assert.equal(existsSync(log), false);
   } finally { t.cleanup(); }
 });
+
+test('.env.orch가 없으면 psql이 실패하는 환경에서도 .admin-password 값을 돌려주고 psql을 부르지 않는다', () => {
+  const t = fixture();
+  try {
+    rmSync(join(t.root, '.env.orch'));
+    writeFileSync(join(t.root, '.admin-password'), 'SavedAdminPass1\n');
+    const bin = join(t.dir, 'failing-central-bin');
+    const called = join(t.dir, 'central-psql-called');
+    writeCommands(bin, { psql: `printf called > "${called}"\nexit 3` });
+    const env = t.fake.env();
+    const result = spawnSync('bash', ['-c', `set -Eeuo pipefail; source "$1"; read_existing_admin_password "$2" "$3"`, 'bash', script, t.root, t.atomRoot], {
+      encoding: 'utf8', env: { ...env, PATH: `${bin}:${env.PATH}` },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'SavedAdminPass1');
+    assert.equal(existsSync(called), false);
+    assert.ok(!t.fake.argv().includes('== sudo'));
+  } finally { t.cleanup(); }
+});

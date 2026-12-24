@@ -189,6 +189,7 @@ esac`;
 test('중앙 비밀번호가 .admin-password와 다르면 중앙 값을 쓴다', () => {
   const t = rootFixture('windows-central-password-');
   try {
+    writeFileSync(join(t.root, '.env.orch'), ORCH);
     writeFileSync(join(t.root, '.admin-password'), 'OldAdminPass1\n');
     const bin = join(t.dir, 'pg-bin');
     writeCommands(bin, { 'psql.exe': CENTRAL_PSQL });
