@@ -44,6 +44,7 @@ describe("production orchestrator entrypoint", () => {
     };
     const unexpectedSqlStatements: string[] = [];
     const nodeCredentialQueries: string[] = [];
+    const centralRuntimeRows: Array<{ value: unknown; version: number }> = [];
     const sqlTransactions: Promise<unknown>[] = [];
     const schemaQuery = vi.fn(async (strings: TemplateStringsArray, ...args: unknown[]) => {
       const statement = strings.join(" ");
@@ -73,6 +74,15 @@ describe("production orchestrator entrypoint", () => {
         statement.includes("ensure_audit_entries_partition") ||
         statement.includes("INSERT INTO audit_entries")
       ) return [];
+      if (statement.includes("INSERT INTO system_settings") && args[0] === "central_runtime_config") {
+        if (centralRuntimeRows.length > 0) return [];
+        const row = { value: args[1], version: 1 };
+        centralRuntimeRows.push(row);
+        return [row];
+      }
+      if (statement.includes("FROM system_settings") && args[0] === "central_runtime_config") {
+        return centralRuntimeRows.map((row) => ({ ...row }));
+      }
       if (statement.includes("FROM system_settings")) {
         return [{
           value: {
@@ -135,9 +145,9 @@ describe("production orchestrator entrypoint", () => {
     // composition, through the shared resolver.
     expect(nodeCredentialQueries).toHaveLength(1);
     expect(nodeCredentialQueries[0]).toContain("WHERE revoked_at IS NULL");
-    // The defaults cache, the Antigravity switch (seed and cache), the summary settings cache, the session isolation settings cache, the default execution node and installation settings caches and the node credential store load during composition.
+    // The defaults cache, the Antigravity switch (seed and cache), the summary settings cache, the session isolation settings cache, the default execution node and installation settings caches, the node credential store and the runtime config seed load during composition.
     // The audit retention job also resolves SQL once at startup.
-    expect(sqlResolver.resolveSql).toHaveBeenCalledTimes(16);
+    expect(sqlResolver.resolveSql).toHaveBeenCalledTimes(17);
     const rewrites = schemaQuery.mock.calls.filter(([strings]) => strings.join(" ").includes("UPDATE oauth_entities"));
     expect(rewrites).toHaveLength(4);
     const cleanup = schemaQuery.mock.calls.filter(([strings]) => strings.join(" ").includes("DELETE FROM oauth_entities"));
@@ -151,7 +161,7 @@ describe("production orchestrator entrypoint", () => {
         statement.includes("INSERT INTO audit_entries");
     });
     await vi.waitFor(() => expect(auditExpiryCalls()).toHaveLength(5));
-    expect(schemaQuery).toHaveBeenCalledTimes(10 + rewrites.length + cleanup.length + auditExpiryCalls().length);
+    expect(schemaQuery).toHaveBeenCalledTimes(12 + rewrites.length + cleanup.length + auditExpiryCalls().length);
     expect(schemaQuery.mock.calls.some(([, ...args]) => args[0] === "persistent_defaults")).toBe(true);
     expect(application.app.hasRoute({
       method: "GET",
@@ -160,6 +170,18 @@ describe("production orchestrator entrypoint", () => {
     expect(application.app.hasRoute({
       method: "GET",
       url: "/api/session-statistics/days/:date",
+    })).toBe(true);
+    expect(application.app.hasRoute({
+      method: "GET",
+      url: "/api/admin/settings/runtime-config",
+    })).toBe(true);
+    expect(application.app.hasRoute({
+      method: "GET",
+      url: "/api/worker-config/runtime",
+    })).toBe(true);
+    expect(application.app.hasRoute({
+      method: "POST",
+      url: "/api/worker-config/seed",
     })).toBe(true);
     const databaseCallsBeforeStatisticsAuth = vi.mocked(sqlResolver.resolveSql).mock.calls.length;
     for (const url of [

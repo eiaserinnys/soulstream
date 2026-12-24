@@ -263,7 +263,7 @@ export class ExecutionContextBuilder {
   private async scopeAtomSpecs(task: Task, specs: AtomContextSpec[]): Promise<AtomContextSpec[]> {
     if (task.explicitTools === undefined) return specs;
     const scoped = await Promise.all(specs.map(async spec => {
-      const permitted = await isAtomRuleNode(this.cfg.atom, spec.nodeId).catch(() => false);
+      const permitted = await isAtomRuleNode(this.cfg.atom, spec.nodeId, this.logger).catch(() => false);
       if (!permitted) return [];
       return [{ ...spec, mode: undefined, depth: 0 }];
     }));

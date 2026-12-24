@@ -6,7 +6,7 @@ import { registerNodeClaudeAuthRoutes } from "../src/node/node_claude_auth_route
 import { registerClaudeCentralRoutes, type ClaudeCentralRouteService } from "../src/claude_central/routes.js";
 import { registerUsageSummaryRoutes } from "../src/usage/usage_summary_routes.js";
 import { createBackendPermissionResolver } from "../src/session/backend_permission.js";
-import { notifyAccessChange } from "../src/runtime/access_change_notifier.js";
+import { createAccessChangeNotifier } from "../src/runtime/access_change_notifier.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { summarizeProvider } from "../src/usage/usage_summary_service.js";
 import { NOT_CONFIGURED_PROVIDER_LIMITS } from "../src/usage/provider_usage_wire.js";
@@ -85,7 +85,9 @@ registerClaudeCentralRoutes(app, {
   } as unknown as ClaudeCentralRouteService,
 });
 let publish: (() => void) | undefined;
+const accessChanges = createAccessChangeNotifier();
 registerUsageSummaryRoutes(app, {
+  accessChanges,
   viewer,
   service: {
     getSummary: () => snapshot,
@@ -211,10 +213,10 @@ it("reprojects immediately on revocation and closes on disable", async () => {
   publish!();
   expect((await event()).accounts).toHaveLength(2);
   await db.sql`DELETE FROM role_entries WHERE role_id=${role} AND account_key=${b}`;
-  notifyAccessChange();
+  await accessChanges.notify();
   onlyA(await event());
   await db.sql`UPDATE users SET disabled=true WHERE id=${user}`;
-  notifyAccessChange();
+  await accessChanges.notify();
   expect((await reader.read()).done).toBe(true);
   expect((await app.inject("/api/usage/stream")).statusCode).toBe(401);
 });

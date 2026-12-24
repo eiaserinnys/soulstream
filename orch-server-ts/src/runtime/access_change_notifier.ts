@@ -1,8 +1,12 @@
-const listeners = new Set<() => void>();
-export function onAccessChange(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-export function notifyAccessChange() {
-  for (const listener of listeners) listener();
+export function createAccessChangeNotifier() {
+  const listeners = new Set<() => Promise<void>>();
+  return {
+    onAccessChange(listener: () => Promise<void>) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    async notify() {
+      await Promise.all([...listeners].map((listener) => listener()));
+    },
+  };
 }

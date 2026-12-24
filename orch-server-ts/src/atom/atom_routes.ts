@@ -8,6 +8,7 @@ export type AtomRouteConfig = {
   atomEnabled: boolean;
   atomServerUrl: string;
   atomApiKey: string;
+  atomInstructionKeyConfigured?: boolean;
   atomRootNodeId?: string | null;
 };
 
@@ -74,7 +75,7 @@ export function registerAtomRoutes(app: FastifyInstance, options: AtomRouteOptio
         options.httpClient,
         config,
         `/api/tree/${encodePathSegment(request.params.node_id)}/children`,
-        { preserveNotFound: true },
+        { preserveNotFound: true, nodeId: request.params.node_id },
       );
     },
   );
@@ -85,7 +86,7 @@ async function fetchAtomChildren(
   httpClient: AtomHttpClient,
   config: AtomRouteConfig,
   path: string,
-  options: { preserveNotFound: boolean },
+  options: { preserveNotFound: boolean; nodeId?: string },
 ): Promise<FastifyReply | { children: unknown }> {
   try {
     const response = await httpClient.get({
@@ -93,7 +94,8 @@ async function fetchAtomChildren(
       headers: { "x-api-key": config.atomApiKey },
     });
 
-    if (options.preserveNotFound && response.statusCode === 404) {
+    if (options.preserveNotFound && (response.statusCode === 404 || (config.atomInstructionKeyConfigured && response.statusCode === 403))) {
+      reply.log.warn({ nodeId: options.nodeId, status: response.statusCode }, "[atom] node unavailable");
       return routeError(reply, 404, ATOM_NODE_NOT_FOUND_DETAIL);
     }
     if (!isSuccessStatus(response.statusCode) || response.body === undefined) {

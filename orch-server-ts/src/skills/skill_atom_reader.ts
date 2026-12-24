@@ -53,7 +53,7 @@ function atomUrl(atom: ResolvedAtomFetchConfig, path: string): string {
 }
 
 export async function loadAtomNodeMetadata(input: LoadAtomNodeBodyInput): Promise<AtomNodeMetadata> {
-  const { bodyNodeId, httpClient } = input;
+  const { bodyNodeId, httpClient, logger } = input;
   const atom = await resolveAtomFetchConfig(input.atom);
   if (!atom.enabled || !atom.serverUrl) throw new Error("Atom integration is not configured");
   const key = cacheKey(atom.serverUrl, bodyNodeId);
@@ -90,6 +90,7 @@ export async function loadAtomNodeMetadata(input: LoadAtomNodeBodyInput): Promis
     response.statusCode !== 200 || envelope?.error || envelope?.result?.isError === true ||
     typeof version !== "number" || !Number.isInteger(version)
   ) {
+    logger.warn({ nodeId: bodyNodeId, status: response.statusCode }, "[skills] Atom node metadata unavailable");
     throw new Error(`Failed to load Atom node metadata for ${bodyNodeId}`);
   }
   const metadata: AtomNodeMetadata = {
@@ -102,7 +103,7 @@ export async function loadAtomNodeMetadata(input: LoadAtomNodeBodyInput): Promis
 }
 
 export async function loadAtomNodeBody(input: LoadAtomNodeBodyInput): Promise<LoadedAtomBody> {
-  const { bodyNodeId, httpClient } = input;
+  const { bodyNodeId, httpClient, logger } = input;
   const atom = await resolveAtomFetchConfig(input.atom);
   if (!atom.enabled || !atom.serverUrl) throw new Error("Atom integration is not configured");
   const depth = input.depth ?? 0;
@@ -119,6 +120,7 @@ export async function loadAtomNodeBody(input: LoadAtomNodeBodyInput): Promise<Lo
       const response = await httpClient.get({ url: url.toString(), headers: atomHeaders(atom) });
       const result = response.body as { markdown?: unknown } | null;
       if (response.statusCode !== 200 || typeof result?.markdown !== "string") {
+        logger.warn({ nodeId: bodyNodeId, status: response.statusCode }, "[skills] Atom node compile failed");
         throw new Error(`Failed to compile Atom node ${bodyNodeId}`);
       }
       return result.markdown;
@@ -132,6 +134,7 @@ export async function loadAtomNodeBody(input: LoadAtomNodeBodyInput): Promise<Lo
   const outline = outlineResponse.body as { nodes?: Array<{ id?: unknown; child_count?: unknown }> } | null;
   const nodeInOutline = outline?.nodes?.find((node) => node.id === bodyNodeId);
   if (outlineResponse.statusCode !== 200 || typeof nodeInOutline?.child_count !== "number") {
+    logger.warn({ nodeId: bodyNodeId, status: outlineResponse.statusCode }, "[skills] Atom node outline unavailable");
     throw new Error(`Failed to read Atom node outline for ${bodyNodeId}`);
   }
 

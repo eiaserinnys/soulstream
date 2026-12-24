@@ -7,7 +7,7 @@ import {
 import { resolveEnabledLoginMethods } from "../auth/login_mode.js";
 import { createAtomPublicUrlResolver } from "../atom/atom_public_url.js";
 import type { AtomRouteConfigProvider } from "../atom/atom_routes.js";
-import { resolveAtomApiKey } from "../mcp_central/atom_api_key.js";
+import { resolveAtomInstructionCredential } from "../mcp_central/atom_api_key.js";
 import type { PublicStatusRouteConfigProvider } from "../public/public_status_routes.js";
 import type { LiveDbSqlResolver } from "./live_db_sql.js";
 import type { LiveConfigProviderBoundary } from "./live_provider_dependencies.js";
@@ -177,26 +177,18 @@ async function atomRouteConfig(
     };
   }
 
-  const [snapshot, atomServerUrl, atomApiKey] = await Promise.all([
+  const [snapshot, atomServerUrl] = await Promise.all([
     configProvider.getConfig(),
     requireString(configProvider, route, "atom_server_url"),
-    resolveAtomRouteApiKey(dbSqlResolver),
   ]);
+  const credential = await resolveAtomInstructionCredential(dbSqlResolver && (() => dbSqlResolver.resolveSql()));
   return {
     atomEnabled,
     atomServerUrl,
-    atomApiKey,
+    atomApiKey: credential.key,
+    ...(credential.dedicated ? { atomInstructionKeyConfigured: true } : {}),
     atomRootNodeId: optionalString(snapshot, route, "atom_root_node_id"),
   };
-}
-
-async function resolveAtomRouteApiKey(dbSqlResolver?: LiveDbSqlResolver): Promise<string> {
-  if (!dbSqlResolver) return "";
-  try {
-    return await resolveAtomApiKey(await dbSqlResolver.resolveSql());
-  } catch {
-    return "";
-  }
 }
 
 async function requireString(

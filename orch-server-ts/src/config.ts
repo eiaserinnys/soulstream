@@ -136,67 +136,100 @@ export function parseOrchServerConfig(input: unknown): OrchServerTsConfig {
   return ConfigSchema.parse(input);
 }
 
+export type LoadOrchServerEnvironmentOptions = {
+  readonly deferNonBootstrapValidation?: boolean;
+};
+
 // The production process environment is intentionally read only at this boundary.
 export function loadOrchServerEnvironment(
   env: EnvironmentSource = process.env,
+  options: LoadOrchServerEnvironmentOptions = {},
 ): OrchServerEnvironmentConfig {
+  const defer = options.deferNonBootstrapValidation === true;
   const environment = requiredEnvString(env, "ENVIRONMENT");
   const isProduction = environment.toLowerCase() === "production";
-  const corsAllowedOrigins = parseCorsOrigins(env.CORS_ALLOWED_ORIGINS);
-  if (isProduction && corsAllowedOrigins.length === 0) {
-    throw new Error("CORS_ALLOWED_ORIGINS must be set in production");
+  let corsAllowedOrigins: string[];
+  if (defer) {
+    try {
+      corsAllowedOrigins = parseCorsOrigins(env.CORS_ALLOWED_ORIGINS);
+    } catch {
+      corsAllowedOrigins = [];
+    }
+  } else {
+    corsAllowedOrigins = parseCorsOrigins(env.CORS_ALLOWED_ORIGINS);
+    if (isProduction && corsAllowedOrigins.length === 0) {
+      throw new Error("CORS_ALLOWED_ORIGINS must be set in production");
+    }
   }
-  const legacy = env.LEGACY_SERVICE_ACCESS;
-  if (legacy !== "on" && legacy !== "off") {
-    throw new Error("LEGACY_SERVICE_ACCESS must be on or off");
+  const legacyRaw = env.LEGACY_SERVICE_ACCESS;
+  let legacy: "on" | "off";
+  if (defer) {
+    legacy = legacyRaw === "on" || legacyRaw === "off" ? legacyRaw : ("" as "on" | "off");
+  } else {
+    if (legacyRaw !== "on" && legacyRaw !== "off") {
+      throw new Error("LEGACY_SERVICE_ACCESS must be on or off");
+    }
+    legacy = legacyRaw;
   }
   const authBearerToken = env.AUTH_BEARER_TOKEN ?? "";
   if (isProduction && authBearerToken.trim().length === 0) {
     throw new Error("AUTH_BEARER_TOKEN must be set in production");
   }
   const systemBearerToken = env.SYSTEM_BEARER_TOKEN?.trim() ?? "";
-  if (systemBearerToken && systemBearerToken === authBearerToken.trim()) {
+  if (!defer && systemBearerToken && systemBearerToken === authBearerToken.trim()) {
     throw new Error("SYSTEM_BEARER_TOKEN must differ from AUTH_BEARER_TOKEN");
   }
   const dashboardAdminPassword = env.DASHBOARD_ADMIN_PASSWORD ?? "";
   const jwtSecret = env.JWT_SECRET ?? "";
-  const tailscaleEnabled = parseBoolean(env.TAILSCALE_AUTH_ENABLED, "TAILSCALE_AUTH_ENABLED", false);
+  const tailscaleEnabled = readBoolean(env, "TAILSCALE_AUTH_ENABLED", false, defer);
   const tailscaleMode = tailscaleEnabled;
   const tailscaleLogin = (env.TAILSCALE_ALLOWED_LOGIN ?? "").trim().toLowerCase();
   const host = requiredEnvString(env, "HOST");
   const atomPublicUrl = optionalNonEmptyString(env.ATOM_PUBLIC_URL);
   const installLanguage = optionalNonEmptyString(env.SOULSTREAM_INSTALL_LANGUAGE);
-  if (tailscaleMode && (!tailscaleLogin || /\s/.test(tailscaleLogin))) {
-    throw new Error("TAILSCALE_ALLOWED_LOGIN must be a non-empty login without whitespace");
+  if (!defer) {
+    if (tailscaleMode && (!tailscaleLogin || /\s/.test(tailscaleLogin))) {
+      throw new Error("TAILSCALE_ALLOWED_LOGIN must be a non-empty login without whitespace");
+    }
+    if (tailscaleMode && !["127.0.0.1", "::1", "localhost"].includes(host)) {
+      throw new Error("HOST must be loopback in Tailscale mode");
+    }
+    if (
+      dashboardAdminPassword.length > 0 &&
+      jwtSecret.trim().length === 0
+    ) {
+      throw new Error(
+        "JWT_SECRET must be set when DASHBOARD_ADMIN_PASSWORD enables password login",
+      );
+    }
   }
-  if (tailscaleMode && !["127.0.0.1", "::1", "localhost"].includes(host)) {
-    throw new Error("HOST must be loopback in Tailscale mode");
-  }
-  if (
-    dashboardAdminPassword.length > 0 &&
-    jwtSecret.trim().length === 0
-  ) {
-    throw new Error(
-      "JWT_SECRET must be set when DASHBOARD_ADMIN_PASSWORD enables password login",
-    );
-  }
+  const soulstreamPublicUrl = defer
+    ? tryPublicOrigin(env.SOULSTREAM_PUBLIC_URL ?? "")
+    : publicOrigin(requiredEnvString(env, "SOULSTREAM_PUBLIC_URL"));
+  const externalIngress = defer
+    ? loadExternalIngressEnvironmentLenient(env)
+    : loadExternalIngressEnvironment(env);
   return {
-    ...loadExternalIngressEnvironment(env),
+    ...externalIngress,
     node_name: optionalString(env.NODE_NAME),
     default_execution_node_id: optionalNonEmptyString(env.DEFAULT_EXECUTION_NODE_ID),
     default_pas_agent_id: optionalNonEmptyString(env.DEFAULT_PAS_AGENT_ID),
-    persistent_session_bootstrap: parseBoolean(
-      env.PERSISTENT_SESSION_BOOTSTRAP, "PERSISTENT_SESSION_BOOTSTRAP", false),
+    persistent_session_bootstrap: readBoolean(
+      env,
+      "PERSISTENT_SESSION_BOOTSTRAP",
+      false,
+      defer,
+    ),
     host,
     port: parsePort(env.PORT),
     trusted_proxy: DEFAULT_TRUSTED_PROXY,
     database_url: requiredEnvString(env, "DATABASE_URL"),
     dashboard_dir: env.DASHBOARD_DIR ?? "",
     agent_characters_dir: optionalNonEmptyString(env.AGENT_CHARACTERS_DIR),
-    soulstream_public_url: publicOrigin(requiredEnvString(env, "SOULSTREAM_PUBLIC_URL")),
+    soulstream_public_url: soulstreamPublicUrl,
     dashboard_user_folder_access_configured:
       (env.DASHBOARD_USER_FOLDER_ACCESS?.trim() ?? "").length > 0,
-    atom_enabled: parseBoolean(env.ATOM_ENABLED, "ATOM_ENABLED", false),
+    atom_enabled: readBoolean(env, "ATOM_ENABLED", false, defer),
     atom_server_url: env.ATOM_SERVER_URL ?? "",
     ...(atomPublicUrl === null ? {} : { atom_public_url: atomPublicUrl }),
     ...(installLanguage === null ? {} : { install_language: installLanguage }),
@@ -219,26 +252,95 @@ export function loadOrchServerEnvironment(
     antigravity_cli_path: optionalString(env.AGY_CLI_PATH),
     typesafe_api_key: env.TYPESAFE_API_KEY ?? "",
     turn_summary_openai_key: env.TURN_SUMMARY_OPENAI_KEY ?? "",
-    usage_summary_poll_interval_seconds: parsePositiveInteger(
-      env.USAGE_SUMMARY_POLL_INTERVAL_SECONDS,
+    usage_summary_poll_interval_seconds: readPositiveInteger(
+      env,
       "USAGE_SUMMARY_POLL_INTERVAL_SECONDS",
       DEFAULT_USAGE_SUMMARY_POLL_INTERVAL_SECONDS,
+      defer,
     ),
-    usage_summary_shared_accounts: parseUsageSummarySharedAccounts(
-      env.USAGE_SUMMARY_SHARED_ACCOUNTS,
-    ),
-    soul_runner_process_enabled: parseBoolean(
-      env.SOUL_RUNNER_PROCESS_ENABLED,
+    usage_summary_shared_accounts: readSharedAccounts(env, defer),
+    soul_runner_process_enabled: readBoolean(
+      env,
       "SOUL_RUNNER_PROCESS_ENABLED",
       false,
+      defer,
     ),
-    soul_runner_lease_timeout_ms: parsePositiveInteger(
-      env.SOUL_RUNNER_LEASE_TIMEOUT_MS,
+    soul_runner_lease_timeout_ms: readPositiveInteger(
+      env,
       "SOUL_RUNNER_LEASE_TIMEOUT_MS",
       DEFAULT_SOUL_RUNNER_LEASE_TIMEOUT_MS,
+      defer,
     ),
     portable_node_releases_dir: optionalString(env.PORTABLE_NODE_RELEASES_DIR),
   };
+}
+
+function readBoolean(
+  env: EnvironmentSource,
+  key: OrchServerEnvironmentVariable,
+  defaultValue: boolean,
+  defer: boolean,
+): boolean {
+  if (!defer) return parseBoolean(env[key], key, defaultValue);
+  try {
+    return parseBoolean(env[key], key, defaultValue);
+  } catch {
+    return defaultValue;
+  }
+}
+
+function readPositiveInteger(
+  env: EnvironmentSource,
+  key: OrchServerEnvironmentVariable,
+  defaultValue: number,
+  defer: boolean,
+): number {
+  if (!defer) return parsePositiveInteger(env[key], key, defaultValue);
+  try {
+    return parsePositiveInteger(env[key], key, defaultValue);
+  } catch {
+    return defaultValue;
+  }
+}
+
+function readSharedAccounts(
+  env: EnvironmentSource,
+  defer: boolean,
+): ReturnType<typeof parseUsageSummarySharedAccounts> {
+  if (!defer) return parseUsageSummarySharedAccounts(env.USAGE_SUMMARY_SHARED_ACCOUNTS);
+  try {
+    return parseUsageSummarySharedAccounts(env.USAGE_SUMMARY_SHARED_ACCOUNTS);
+  } catch {
+    return [];
+  }
+}
+
+function tryPublicOrigin(value: string): string {
+  if (value.trim().length === 0) return "";
+  try {
+    return publicOrigin(value);
+  } catch {
+    return "";
+  }
+}
+
+function loadExternalIngressEnvironmentLenient(
+  env: EnvironmentSource,
+): ExternalIngressEnvironmentConfig {
+  try {
+    return loadExternalIngressEnvironment(env);
+  } catch {
+    const hostsSource = env.MCP_ALLOWED_HOSTS ?? "localhost,127.0.0.1";
+    return {
+      mcp_external_ingress_enabled: env.MCP_EXTERNAL_INGRESS_ENABLED === "true",
+      mcp_external_ingress_path: env.MCP_EXTERNAL_INGRESS_PATH,
+      mcp_external_ingress_source: env.MCP_EXTERNAL_INGRESS_SOURCE,
+      mcp_external_ingress_display_name: env.MCP_EXTERNAL_INGRESS_DISPLAY_NAME,
+      mcp_external_ingress_bearer_token: env.MCP_EXTERNAL_INGRESS_BEARER_TOKEN,
+      mcp_external_events_state_file: env.MCP_EXTERNAL_EVENTS_STATE_FILE,
+      mcp_allowed_hosts: hostsSource.split(",").map((item) => item.trim()).filter(Boolean),
+    };
+  }
 }
 
 export function toOrchServerTsConfig(

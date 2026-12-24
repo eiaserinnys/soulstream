@@ -764,10 +764,10 @@ if (args[0] === "auth" && args[1] === "login") {
     expect(invocations).not.toContain("logout");
   });
 
-  it("재로그인 시 activeSessions가 0이 될 때까지 requested 상태로 대기한 뒤 실행하고 UUID 일치 시 ok로 종료한다", async () => {
+  it.each([false, true])("재로그인 시 activeSessions가 0이 될 때까지 requested 상태로 대기한 뒤 실행하고 UUID 일치 시 ok로 종료한다 (uppercase=%s)", async (uppercase) => {
     const rootDir = await makeTempDir();
     const state = createFakePort(rootDir);
-    const accountId = "55555555-5555-4555-8555-555555555555";
+    const accountId = "abcdef55-5555-4555-8555-555555555555";
     state.accounts.set(accountId, {
       id: accountId,
       email: "relogin@example.com",
@@ -794,7 +794,7 @@ if (args[0] === "auth" && args[1] === "login") {
   process.stdout.write(JSON.stringify({
     loggedIn: true,
     email: "relogin@example.com",
-    accountUuid: "${accountId}",
+    accountUuid: "${uppercase ? accountId.toUpperCase() : accountId}",
   }));
   process.exit(0);
 }

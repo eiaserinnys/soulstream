@@ -1,5 +1,5 @@
 import { projectSummary, type ResolveViewer } from "./account_visibility.js";
-import { onAccessChange } from "../runtime/access_change_notifier.js";
+import type { createAccessChangeNotifier } from "../runtime/access_change_notifier.js";
 import type { FastifyInstance } from "fastify";
 
 import { createSseStream } from "../sse/sse_stream.js";
@@ -8,6 +8,7 @@ import type { UsageSummaryService } from "./usage_summary_service.js";
 
 export type UsageSummaryRouteOptions = {
   readonly viewer?: ResolveViewer;
+  readonly accessChanges?: Pick<ReturnType<typeof createAccessChangeNotifier>, "onAccessChange">;
   readonly service: Pick<UsageSummaryService, "getSummary" | "collectOnce"> &
     Partial<Pick<UsageSummaryService, "subscribe">>;
   /** Session statistics changed; the stream emits a refetch hint to listeners. */
@@ -69,7 +70,7 @@ export function registerUsageSummaryRoutes(app: FastifyInstance, options: UsageS
         });
     };
     const unsubscribe = options.service.subscribe?.(enqueue);
-    const off = onAccessChange(() => enqueue(options.service.getSummary()));
+    const off = options.accessChanges?.onAccessChange(async () => enqueue(options.service.getSummary()));
     const unsubscribeStatistics = options.statisticsUpdates?.subscribe(() => {
       push(formatSessionStatisticsUpdatedFrame());
     });
@@ -77,7 +78,7 @@ export function registerUsageSummaryRoutes(app: FastifyInstance, options: UsageS
       if (closed) return;
       closed = true;
       clearInterval(keepalive);
-      off();
+      off?.();
       unsubscribe?.();
       unsubscribeStatistics?.();
     };

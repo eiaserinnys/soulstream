@@ -4,7 +4,7 @@ import {
 } from "@soulstream/wire-schema/account-scope";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 
-type Backend = "claude" | "codex" | "antigravity";
+export type Backend = "claude" | "codex" | "antigravity";
 type Principal = { kind: "user" | "agent_profile"; id: string };
 type Rule = {
   role_id: string;
@@ -123,6 +123,8 @@ export function createBackendPermissionResolver(
       explain,
       canSetUp: (backend: Backend, key?: string) =>
         explain(backend, "manage", key).allowed,
+      canManageAny: (backend: Backend) => explain(backend, "manage").allowed ||
+        matching(backend, "manage").some(r => r.account_key !== null && explain(backend, "manage", r.account_key).allowed),
       canUseCustomEndpoint: () => {
         const scope = useScope("claude");
         return scope.kind !== "accounts" || scope.accountIds.length > 0;

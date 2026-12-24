@@ -1,5 +1,5 @@
-import { notifyAccessChange } from "./access_change_notifier.js";
 import type { ResolveViewer, Viewer } from "../usage/account_visibility.js";
+import { createBackendSetup } from "../admin/backend_setup.js";
 import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
 import { createProfileUseAccess, type ProfileUseAccess } from "../session/profile_use_access.js";
 import { createAuthAudit } from "../audit/auth_audit.js";
@@ -386,7 +386,9 @@ export function createLiveOrchestratorProviderBundle(
   const profileUse = dbSqlResolver && authAudit
     ? createProfileUseAccess(dbSqlResolver, authAudit.recordRefusal)
     : undefined;
+  const backendSetup = dbSqlResolver && authAudit ? createBackendSetup(dbSqlResolver, authAudit) : undefined;
   const dashboardAccessProvider = createLiveDashboardAccessProvider({
+    backendSetup,
     profileUse,
     hasOidc,
     single: access?.single,
@@ -673,6 +675,7 @@ export function createLiveOrchestratorProviderBundle(
     adminUsersRoutes: {
       invitations: invites,
       provider: {
+        backendSetup,
         ...(agentOwnerAccessChange ? { agentOwnerAccessChange } : {}),
         ...(dbSqlResolver ? { auditRetention: createAuditRetention(dbSqlResolver) } : {}),
         ...createLiveAdminUsersRouteProvider({
@@ -684,7 +687,7 @@ export function createLiveOrchestratorProviderBundle(
           isAdminEmail: dashboardAccessProvider.isAdminEmail,
           listFolders: dbCatalogRepository.folderRouteProvider.listFolders,
           broadcastAccessChange: async () => {
-            notifyAccessChange();
+            await backendSetup?.notify();
             await Promise.all([broadcastCatalogSnapshot(
               dbCatalogRepository.folderRouteProvider,
               options.runtimeServices.sessionBroadcaster,
@@ -867,7 +870,7 @@ export function createLiveOrchestratorProviderBundle(
     },
     nodeClaudeAuthRoutes: nodeClaudeAuthProviders.nodeClaudeAuthRoutes,
     systemConfigRoutes: systemConfigProviders.systemConfigRoutes,
-    usageSummaryRoutes: { ...options.usageSummaryRoutes, viewer },
+    usageSummaryRoutes: { ...options.usageSummaryRoutes, viewer, accessChanges: backendSetup },
     sessionStatisticsRoutes: sessionStatisticsProvider,
     uiEventRoutes: {
       repository: options.uiEventRepository,

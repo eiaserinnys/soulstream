@@ -1,3 +1,4 @@
+import { setupCaller } from "./backend_setup_checks.js";
 import type { FastifyInstance } from "fastify";
 import { requireAdmin, type AdminAccessProvider } from "./admin_access.js";
 import { AntigravityBackendError, type AntigravityBackendSettings } from "../settings/antigravity_backend_settings.js";
@@ -12,7 +13,7 @@ export const antigravityBackendRouteAuthRequirements = {
 export function registerAntigravityBackendRoutes(app: FastifyInstance, options: AntigravityBackendRoutes): void {
   for (const method of ["GET", "PUT"] as const) {
     app.route({ method, url: "/api/admin/settings/antigravity-backend", handler: async (request, reply) => {
-      const email = await requireAdmin(request, reply, options);
+      const email = setupCaller(request)?.email ?? await requireAdmin(request, reply, options);
       if (!email) return reply;
       try {
         if (method === "GET") return await options.service.get();

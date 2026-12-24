@@ -4,6 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { writeFileAtomically } from "@soulstream/atomic-file-rename";
 
 export interface CentralSnapshot<R, P> {
+  atom_instruction_key?: string;
   registry: R;
   profiles: P;
   agent_bindings: Record<string, string>;
