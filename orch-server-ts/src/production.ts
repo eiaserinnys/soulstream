@@ -140,6 +140,16 @@ import { createArchiveStorageSettings } from "./archive/settings.js";
 import { createArchiveThawService, type ThawService } from "./archive/thaw_service.js";
 import { createR2StorageResolver } from "./runtime/r2_storage_resolver.js";
 import { readR2Settings, updateR2Settings } from "./system/r2_settings.js";
+import { registerRuntimeConfigRoutes } from "./admin/runtime_config_routes.js";
+import { registerWorkerRuntimeConfigRoutes } from "./runtime/worker_runtime_config_routes.js";
+import {
+  extractCentralRuntimeSeedFromEnv,
+  mergeCentralRuntimeConfigIntoOrchConfig,
+} from "./system/runtime_config_resolver.js";
+import {
+  getCentralRuntimeConfig,
+  seedCentralRuntimeConfigIfAbsent,
+} from "./system/runtime_config_store.js";
 import { OrchestratorMaintenanceService } from "./runtime/orchestrator_maintenance_service.js";
 import { createOrchestratorMemoryStatsCollector } from "./runtime/orchestrator_memory_stats.js";
 import { createLiveDbCatalogRepository } from "./runtime/live_db_catalog_repository.js";
@@ -235,6 +245,7 @@ import { anyStringOrEmpty } from "./http/input_helpers.js";
 export type ProductionApplication = {
   readonly backendPermissions?: ReturnType<typeof createBackendPermissionResolver>;
   readonly app: FastifyInstance;
+  readonly effectiveConfig?: OrchServerEnvironmentConfig;
   readonly startBackground: () => Promise<void>;
   readonly closeResources: () => Promise<void>;
   readonly closeHandoverResources?: () => Promise<void>;
@@ -335,7 +346,7 @@ export async function createProductionOrchestrator(
     for (const message of startupWarnings) warningSink(message);
   }
   await registerDashboardServing(application.app, {
-    dashboardDir: options.config.dashboard_dir,
+    dashboardDir: application.effectiveConfig?.dashboard_dir ?? options.config.dashboard_dir,
     warn,
   });
 
@@ -391,19 +402,20 @@ const HANDOVER_BACKGROUND_STOP_WAIT_MS = 5_000;
 function unrestrictedPageGate(): HandoverGate { const gate = new HandoverGate(); gate.open(); return gate; }
 
 export async function createLiveProductionApplication(
-  config: OrchServerEnvironmentConfig,
+  bootstrapConfig: OrchServerEnvironmentConfig,
   context: {
     readonly warn: (message: string) => void;
     readonly onShutdownStage?: ShutdownStageReporter;
   },
   overrides: LiveProductionApplicationOverrides,
 ): Promise<ProductionApplication> {
+  const sqlResolver = overrides.sqlResolver ??
+    createLiveDbSqlResolver({ databaseUrl: bootstrapConfig.database_url });
+  const resolveSqlClient = async () => await sqlResolver.resolveSql() as unknown as SqlClient;
+  const config = await loadEffectiveRuntimeConfig(bootstrapConfig, resolveSqlClient);
   const buildInfo=await DashboardBuildInfo.open(config.dashboard_dir,config.environment);
   const appConfig = toOrchServerTsConfig(config);
   const configProvider = createEnvironmentConfigProvider(config);
-  const sqlResolver = overrides.sqlResolver ??
-    createLiveDbSqlResolver({ databaseUrl: config.database_url });
-  const resolveSqlClient = async () => await sqlResolver.resolveSql() as unknown as SqlClient;
   const registry = new InMemoryNodeRegistry({ antigravityEnabled: () => antigravityBackend.enabled() });
   const modelCatalog = new ModelCatalogSettings(
     resolveSqlClient, context.warn,
@@ -1424,6 +1436,8 @@ export async function createLiveProductionApplication(
     coordinatorSettingsRoutes: { ...adminAccess, resolveSql: resolveSqlClient },
     cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
   });
+  registerRuntimeConfigRoutes(app, { ...adminAccess, sql: resolveSqlClient });
+  registerWorkerRuntimeConfigRoutes(app, { sql: resolveSqlClient });
   if (overrides.pageGate) app.addHook("preHandler", async request => {
     const params = request.params as Record<string, unknown> | undefined;
     const nodeId = params?.node_id ?? params?.nodeId;
@@ -1785,6 +1799,7 @@ export async function createLiveProductionApplication(
   return {
     backendPermissions: createBackendPermissionResolver(() => sqlResolver.resolveSql(), async () => null),
     app,
+    effectiveConfig: config,
     beginShutdown:()=>lifecycle.beginShutdown(),
     startBackground,
     stopBackground,
@@ -1806,6 +1821,20 @@ export async function createLiveProductionApplication(
 
 /** 한 번의 재생에서 처리하는 배달 수 상한. 예전 100건 일괄 claim과 같은 값이다. */
 const REPLAY_PENDING_DELIVERY_LIMIT = 100;
+
+async function loadEffectiveRuntimeConfig(
+  bootstrapConfig: OrchServerEnvironmentConfig,
+  resolveSqlClient: () => Promise<SqlClient>,
+): Promise<OrchServerEnvironmentConfig> {
+  const sql = await resolveSqlClient();
+  await seedCentralRuntimeConfigIfAbsent(
+    sql,
+    extractCentralRuntimeSeedFromEnv(bootstrapConfig),
+    "system:env-seed",
+  );
+  const central = await getCentralRuntimeConfig(sql);
+  return mergeCentralRuntimeConfigIntoOrchConfig(bootstrapConfig, central.config);
+}
 
 export async function replayPendingImmediateDeliveriesForNode(input: {
   nodeId: string;
