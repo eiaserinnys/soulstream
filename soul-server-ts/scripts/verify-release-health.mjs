@@ -48,7 +48,7 @@ export function deriveInternalMcpHealthUrl(env) {
   const port = env.MCP_INTERNAL_PORT === undefined
     ? Number(required(env, "PORT")) + 1
     : Number(required(env, "MCP_INTERNAL_PORT"));
-  const path = required(env, "MCP_PATH");
+  const path = (env.MCP_PATH ?? "").trim() || "/mcp";
   const normalized = path.endsWith("/") ? path.slice(0, -1) : path;
   const url = new URL(`http://127.0.0.1:${port}`);
   url.pathname = normalized.endsWith("/internal") ? normalized : `${normalized}/internal`;
@@ -156,7 +156,7 @@ export async function verifyReleaseHealth(
     override: true,
     processEnv: env,
   });
-  if (required(env, "MCP_ENABLED") !== "true") {
+  if (((env.MCP_ENABLED ?? "").trim() || "true") !== "true") {
     throw new Error("MCP_ENABLED must be true for release health");
   }
   const base = localBaseUrl(env);

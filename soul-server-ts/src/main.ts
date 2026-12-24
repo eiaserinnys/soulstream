@@ -1,6 +1,7 @@
 import { isPortableMcpNode, resolveMcpCentralModePath } from "./mcp_central/state.js";
 import dotenv from "dotenv";
 import { ZodError } from "zod";
+import { chmodSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -9,7 +10,7 @@ import { AgentProfileSource } from "./agent_profile_source.js";
 import { startNodeModelDiscovery } from "./model_discovery/node_discovery.js";
 import { DiscoveredModelStore } from "./model_discovery/store.js";
 import { ModelCatalogCentralSource } from "./model_catalog_central_source.js";
-import { parseEnv } from "./config.js";
+import { parseEnv, type Env } from "./config.js";
 import { resolveAntigravityCliPath, resolveCodexCliPath } from "@soulstream/executable-path";
 import { createLogger } from "./logger.js";
 import { McpConfigService } from "./mcp_config_service.js";
@@ -27,6 +28,16 @@ import { composeWorkerRuntime } from "./runtime/worker_composition.js";
 import { configureWorkerClaudeExecutable, startWorkerRuntime } from "./runtime/worker_startup.js";
 import { startNodeStallMonitor } from "./runtime/node_stall_monitor.js";
 import { installProcessErrorHandlers } from "./runtime/process_error_handlers.js";
+import {
+  applyCentralWorkerRuntimeConfig,
+  validateEffectiveWorkerEnv,
+  type EffectiveWorkerEnv,
+} from "./runtime/worker_runtime_config_merge.js";
+import {
+  extractWorkerSeedPayloadFromEnv,
+  WorkerRuntimeConfigSource,
+} from "./runtime/worker_runtime_config_source.js";
+import type { ResolvedWorkerRuntimeConfig } from "./runtime/worker_runtime_config_types.js";
 import { assertRunnerNodeRuntime } from "./runner/runner_node_runtime_preflight.js";
 import { startInternalMcpServer, startServer } from "./server.js";
 import { drainMcpOnShutdown } from "./mcp/shutdown_drain.js";
@@ -50,28 +61,44 @@ if (dotenvResult.error) {
 // differ from the live service, so an ambient digest can never match at startup.
 const declaredDeploymentEnv = dotenvResult.parsed ?? {};
 
-async function main(): Promise<void> {
-  let env;
-  try {
-    env = parseEnv(process.env);
-  } catch (err) {
-    if (err instanceof ZodError) {
-      console.error("Environment validation failed:");
-      for (const issue of err.issues) {
-        console.error(`  - ${issue.path.join(".")}: ${issue.message}`);
-      }
-    } else {
-      console.error("Environment parse threw:", err);
+function exitOnEnvError(err: unknown): never {
+  if (err instanceof ZodError) {
+    console.error("Environment validation failed:");
+    for (const issue of err.issues) {
+      console.error(`  - ${issue.path.join(".")}: ${issue.message}`);
     }
-    process.exit(1);
+  } else {
+    console.error("Environment parse threw:", err);
   }
+  process.exit(1);
+}
 
-  await assertRunnerNodeRuntime({
-    runnerProcessEnabled: env.SOUL_RUNNER_PROCESS_ENABLED,
-    nodeVersion: process.versions.node,
-  });
+function parseBootstrapEnv(): Env {
+  try {
+    return parseEnv(process.env, { deferNonBootstrapValidation: true });
+  } catch (err) {
+    return exitOnEnvError(err);
+  }
+}
 
-  const logger = createLogger(env.LOG_LEVEL);
+function resolveEffectiveEnv(
+  bootstrapEnv: Env,
+  central: ResolvedWorkerRuntimeConfig | null,
+  portable: boolean,
+): EffectiveWorkerEnv {
+  try {
+    return validateEffectiveWorkerEnv(
+      applyCentralWorkerRuntimeConfig(bootstrapEnv, central, process.env, { portable }),
+    );
+  } catch (err) {
+    return exitOnEnvError(err);
+  }
+}
+
+async function main(): Promise<void> {
+  const bootstrapEnv = parseBootstrapEnv();
+
+  const logger = createLogger(bootstrapEnv.LOG_LEVEL);
   installProcessErrorHandlers({ component: "soul-server", logger });
   const nodeStallMonitor = startNodeStallMonitor({ logger });
 
@@ -80,17 +107,44 @@ async function main(): Promise<void> {
     manifestPath: join(hostBundleDirectory, "release-manifest.json"),
     hostBundleDirectory,
     runnerArtifactDirectory:
-      env.SOUL_RUNNER_ARTIFACT_DIR ?? join(hostBundleDirectory, "runner"),
-    env,
+      bootstrapEnv.SOUL_RUNNER_ARTIFACT_DIR ?? join(hostBundleDirectory, "runner"),
+    env: bootstrapEnv,
     declaredEnv: declaredDeploymentEnv,
   });
   const releaseActivationState = new ReleaseActivationState(releaseManifest);
   const isPortableNode = isPortableMcpNode(process.env, releaseManifest);
 
-  const nodeDataDirectory = dirname(resolve(env.AGENT_PROFILE_CACHE_PATH));
+  const nodeDataDirectory = dirname(resolve(bootstrapEnv.AGENT_PROFILE_CACHE_PATH));
+  const workerRuntimeConfigDirectory = join(nodeDataDirectory, "worker-runtime-config");
+  mkdirSync(workerRuntimeConfigDirectory, { recursive: true, mode: 0o700 });
+  chmodSync(workerRuntimeConfigDirectory, 0o700);
+  const orchProxyConfig = buildOrchProxyConfig(bootstrapEnv);
+  const workerRuntimeConfigSource = new WorkerRuntimeConfigSource({
+    nodeId: bootstrapEnv.SOULSTREAM_NODE_ID,
+    runtimeUrl: `${orchProxyConfig.baseUrl}/api/worker-config/runtime`,
+    seedUrl: `${orchProxyConfig.baseUrl}/api/worker-config/seed`,
+    cachePath: join(workerRuntimeConfigDirectory, "worker-runtime-config.json"),
+    headers: orchProxyConfig.headers,
+    logger,
+    seedPayload: extractWorkerSeedPayloadFromEnv(bootstrapEnv, process.env, {
+      portable: isPortableNode,
+    }),
+  });
+  await workerRuntimeConfigSource.start();
+  const env: EffectiveWorkerEnv = resolveEffectiveEnv(
+    bootstrapEnv,
+    workerRuntimeConfigSource.get(),
+    isPortableNode,
+  );
+  logger.level = env.LOG_LEVEL;
+
+  await assertRunnerNodeRuntime({
+    runnerProcessEnabled: env.SOUL_RUNNER_PROCESS_ENABLED,
+    nodeVersion: process.versions.node,
+  });
+
   const modelCatalogPath = join(nodeDataDirectory, "model-catalog.json");
   const discoveredModels = new DiscoveredModelStore(join(nodeDataDirectory, "discovered-models.json"), logger);
-  const orchProxyConfig = buildOrchProxyConfig(env);
   const effortCapabilities = nodeEffortCapabilities();
   const modelCatalogSource = new ModelCatalogCentralSource({
     effectivePath: modelCatalogPath,
@@ -233,6 +287,7 @@ async function main(): Promise<void> {
       agentProfileSource,
       nodeStallMonitor,
       releaseActivationState,
+      workerRuntimeConfigSource,
     }),
     listen: async (composed) => {
       if (composed.server.internalMcpServer) {
@@ -291,6 +346,7 @@ async function main(): Promise<void> {
     const mcpDrain = await drainMcpOnShutdown(runtime.server);
     logger.info({ outcome: mcpDrain }, "MCP request shutdown drain finished");
     agentProfileSource.close();
+    workerRuntimeConfigSource.stop();
     modelCatalogSource.close();
     modelDiscovery.close();
     if (runtime.claudeRuntimeStartupRecovery) {

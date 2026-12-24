@@ -6,7 +6,8 @@ import type { ClaudeAuthService } from "../auth/claude_auth.js";
 import type { ProviderUsageService } from "../auth/provider_usage.js";
 import type { ClaudeAccountService } from "../claude_accounts/index.js";
 import type { ClaudeLoginService } from "../claude_accounts/login_service.js";
-import type { Env } from "../config.js";
+import type { EffectiveWorkerEnv } from "./worker_runtime_config_merge.js";
+import type { WorkerRuntimeConfigSource } from "./worker_runtime_config_source.js";
 import type { ClaudeSessionClientRegistry } from "../engine/claude_session_client_registry.js";
 import type { AntigravityCliPathResolution, CodexCliPathResolution } from "@soulstream/executable-path";
 import type { McpRuntime } from "../mcp/runtime.js";
@@ -35,8 +36,10 @@ import type { ReleaseActivationState } from "../release/release_activation_state
 import type { WorktreeSweeper } from "../worktree/worktree_sweeper.js";
 
 export interface WorkerCompositionParams {
-  env: Env;
+  env: EffectiveWorkerEnv;
   logger: import("pino").Logger;
+  /** 중앙 DB 런타임 설정 최신값. main이 띄운 조회 루프를 읽는다. */
+  workerRuntimeConfigSource?: Pick<WorkerRuntimeConfigSource, "get">;
   agentRegistry: AgentRegistry;
   mcpConfigService: McpConfigService;
   codexCliPath?: CodexCliPathResolution;
