@@ -157,6 +157,10 @@
     "installation": {
       "label": "설치 환경",
       "description": "발행 출처, 카탈로그, 시스템 시간대를 정합니다."
+    },
+    "runtime_config": {
+      "label": "런타임 설정",
+      "description": "저장한 값은 서비스를 다시 시작하면 적용됩니다."
     }
   },
   "groups": {

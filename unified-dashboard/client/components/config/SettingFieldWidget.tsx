@@ -187,7 +187,7 @@ export function SettingFieldWidget({
     >
       <div className={cn("min-w-0", field.read_only && "opacity-60")}>
         <div className={cn("flex items-center gap-1", switchRow && "min-h-5")}>
-          <LabelElement htmlFor={controlId} onClick={controlId ? focusControl(controlId) : undefined} className={cn("text-xs font-medium text-foreground", switchRow ? "min-w-0 [overflow-wrap:anywhere] [word-break:var(--locale-word-break,keep-all)]" : "truncate")}>
+          <LabelElement htmlFor={controlId} onClick={controlId ? focusControl(controlId) : undefined} className="min-w-0 text-balance text-xs font-medium text-foreground [overflow-wrap:anywhere] [word-break:var(--locale-word-break,keep-all)]">
             {field.label}
           </LabelElement>
           {!field.hot_reloadable && !field.read_only && (

@@ -24,6 +24,21 @@ const RECEIPT_COMMIT_LAG_MS = 5 * 60_000;
 /** Receives the error of a failed probe; the tick carries on as if the facts had changed. */
 export type ProbeFailureSink = (error: unknown) => void;
 
+type DailyLogSink = (fields: Record<string, unknown>, message: string) => void;
+
+const MAX_FAILURE_MESSAGE_CHARS = 200;
+
+export function sessionStatisticsFailureFields(error: unknown): Record<string, unknown> {
+  const code = error !== null && typeof error === "object" && "code" in error && typeof error.code === "string"
+    ? error.code.slice(0, 32) : undefined;
+  const message = error instanceof Error ? error.message : String(error);
+  return {
+    error_name: error instanceof Error ? error.name : typeof error,
+    error_code: code,
+    message: message.slice(0, MAX_FAILURE_MESSAGE_CHARS),
+  };
+}
+
 /** What the last idle tick saw: the recent-days window and the database clock before it read the facts. */
 export type QuietTickMemory = { window: string; probedAt: Date } | undefined;
 
@@ -36,7 +51,8 @@ export type QuietTickMemory = { window: string; probedAt: Date } | undefined;
 export async function calculateSessionStatisticsDay(repository: SessionStatisticsRepositoryPort,
   input: SessionStatisticsReadRequest, catalog: ModelCatalogConfig,
   quiet: { memory: QuietTickMemory } = { memory: undefined },
-  onProbeFailure: ProbeFailureSink = () => {}): Promise<boolean> {
+  onProbeFailure: ProbeFailureSink = () => {},
+  log: DailyLogSink = () => {}): Promise<boolean> {
   if (!repository.daily || !repository.readMetadata || !repository.readSlice) return false;
   const daily = repository.daily;
   const readMetadata = repository.readMetadata.bind(repository);
@@ -79,9 +95,23 @@ export async function calculateSessionStatisticsDay(repository: SessionStatistic
     }
     const maximum = selected >= recentSince && maxima !== undefined ? maxima.get(selected) ?? "0"
       : (await daily.sourceMax(selected, statisticsShiftDay(selected, 1), input.timezone)).get(selected) ?? "0";
-    const read = await readSlice(globalInput, selected, { statementTimeoutMs: DAILY_SLICE_STATEMENT_TIMEOUT_MS });
-    await daily.save(createSessionStatisticsDailyState(read, selected, catalog), maximum);
-    computed = true;
+    const startedAt = Date.now();
+    try {
+      const read = await readSlice(globalInput, selected, { statementTimeoutMs: DAILY_SLICE_STATEMENT_TIMEOUT_MS });
+      await daily.save(createSessionStatisticsDailyState(read, selected, catalog), maximum);
+      computed = true;
+      log({ site: "calculate", day: selected, elapsed_ms: Math.max(0, Date.now() - startedAt) },
+        "session statistics daily calculation finished");
+    } catch (error) {
+      log({
+        cause_code: "SESSION_STATISTICS_DAILY_REFRESH_FAILED",
+        site: "calculate",
+        day: selected,
+        elapsed_ms: Math.max(0, Date.now() - startedAt),
+        ...sessionStatisticsFailureFields(error),
+      }, "session statistics daily calculation failed");
+      throw error;
+    }
   });
   return computed;
 }

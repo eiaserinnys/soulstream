@@ -1,4 +1,5 @@
 import { createInstallationSettingsFixture } from "./installation-settings-fixture";
+import { createRuntimeConfigFixture } from "./runtime-config-fixture";
 import type { ConfigModalApi } from "../components/ConfigModal";
 import { sampleCogitoBriefs } from "../components/CogitoNodeHealthSample";
 import { accessLinkSessions, createAccessLinksFixture } from "./access-links-fixture";
@@ -162,6 +163,7 @@ export function createDialoguesApi() {
   const nodePlacement = createNodePlacementFixture(window.location.search);
   const installation = createInstallationSettingsFixture(window.location.search);
   const sample = new URLSearchParams(window.location.search).get("sample");
+  const runtimeConfig = sample === "settings" ? createRuntimeConfigFixture(window.location.search) : null;
   const persistentState = new URLSearchParams(window.location.search).get("persistentState") ?? (
     sample === "persistent-settings-window-saving" ? "display-save-delayed"
       : sample === "persistent-settings-window-failure" ? "display-save-failure"
@@ -215,6 +217,8 @@ export function createDialoguesApi() {
     if (path === "/api/admin/settings/model-catalog" || path === "/api/admin/settings/model-catalog/discovered") return modelCatalog(input, init);
     if (/^\/api\/admin\/settings\/(default-execution-node|session-isolation)$/.test(path)) return nodePlacement(input, init);
     if (/^\/api\/admin\/settings\/(publish-origins|skill-catalogs|system-timezone)$/.test(path)) return installation(input, init);
+    const runtimeConfigResponse = runtimeConfig?.handle(path, method, body);
+    if (runtimeConfigResponse) return runtimeConfigResponse;
     if (path.startsWith("/api/persistent-sessions")) return persistentSessions(input, init);
     if (method === "GET" && /^\/api\/sessions\/[^/]+\/story$/.test(path) && sample?.startsWith("persistent-settings-window")) {
       persistentStoryRequestCount += 1;

@@ -1,3 +1,5 @@
+import { ZodError } from "zod";
+import type { RuntimeConfigIssue } from "./runtime_config_issue.js";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 
 import type { SqlClient } from "../control_plane/control_plane_types.js";
@@ -12,6 +14,7 @@ import {
   createDefaultCentralRuntimeConfig,
   createDefaultNodeRuntimeConfig,
   nodeRuntimeConfigSchema,
+  overridePaths,
   runtimeConfigPatchSchema,
   type CentralRuntimeConfig,
   type NodeRuntimeConfig,
@@ -29,6 +32,7 @@ export class RuntimeConfigError extends Error {
     readonly statusCode: 404 | 409 | 422 | 503,
     readonly code: string,
     message: string,
+    readonly issues?: RuntimeConfigIssue[],
   ) {
     super(message);
     this.name = "RuntimeConfigError";
@@ -45,6 +49,10 @@ export type CentralRuntimeConfigWriteResult = {
   version: number;
   config: CentralRuntimeConfig;
 };
+
+export type CentralRuntimeConfigValidator = (
+  config: CentralRuntimeConfig,
+) => void | Promise<void>;
 
 export type NodeRuntimeConfigsReadResult = {
   version: number;
@@ -91,8 +99,10 @@ function mergeDefined(base: unknown, input: unknown): unknown {
 function validateInput<T>(schema: { parse(value: unknown): T }, value: unknown, label: string): T {
   try {
     return schema.parse(value);
-  } catch {
-    throw invalid(`${label} is invalid`);
+  } catch (error) {
+    if (!(error instanceof ZodError)) throw error;
+    throw new RuntimeConfigError(422, "RUNTIME_CONFIG_INVALID", `${label} is invalid`,
+      error.issues.map(issue => ({ field: issue.path.join("."), code: "format" })));
   }
 }
 
@@ -129,8 +139,19 @@ function validateCentralInput(input: unknown, base: CentralRuntimeConfig): Centr
   return validateInput(centralRuntimeConfigSchema, merged, "Central runtime config");
 }
 
-function validateNodeInput(input: unknown, base: NodeRuntimeConfig): NodeRuntimeConfig {
+function validateNodeInput(input: unknown, base: NodeRuntimeConfig, unsetOverrides: unknown = []): NodeRuntimeConfig {
+  if (!Array.isArray(unsetOverrides) || unsetOverrides.some(path => !overridePaths.has(path))) {
+    throw invalid("Invalid unsetOverrides");
+  }
   const merged = mergeDefined(base, input ?? {});
+  const overrides = isRecord(merged) ? merged.overrides : undefined;
+  if (isRecord(overrides)) {
+    for (const path of unsetOverrides) {
+      const [group, key] = path.split(".");
+      if (!key) delete overrides[group];
+      else if (isRecord(overrides.workerDefaults)) delete overrides.workerDefaults[key];
+    }
+  }
   return validateInput(nodeRuntimeConfigSchema, merged, "Node runtime config");
 }
 
@@ -242,18 +263,26 @@ export async function upsertCentralRuntimeConfig(
   input: unknown,
   expectedVersion: number,
   updatedBy: string,
+  validateConfig?: CentralRuntimeConfigValidator,
 ): Promise<CentralRuntimeConfigWriteResult> {
   assertExpectedVersion(expectedVersion, true);
   assertUpdatedBy(updatedBy);
   if (expectedVersion === 0) {
     const config = validateCentralInput(input, createDefaultCentralRuntimeConfig());
+    if (validateConfig) {
+      const existing = await readSettingRow(sql, CENTRAL_RUNTIME_CONFIG_KEY);
+      if (existing) throw conflict("Central runtime config already exists. Reload before saving.");
+      await validateConfig(config);
+    }
     const inserted = await insertSettingRow(sql, CENTRAL_RUNTIME_CONFIG_KEY, config, updatedBy);
     if (!inserted) throw conflict("Central runtime config already exists. Reload before saving.");
     return { version: inserted.version, config };
   }
   const row = await readSettingRow(sql, CENTRAL_RUNTIME_CONFIG_KEY);
   if (!row) throw conflict("Central runtime config does not exist. Reload before saving.");
+  if (row.version !== expectedVersion) throw conflict();
   const config = validateCentralInput(input, parseStoredCentral(row.value));
+  if (validateConfig) await validateConfig(config);
   const updated = await updateSettingRow(
     sql,
     CENTRAL_RUNTIME_CONFIG_KEY,
@@ -370,12 +399,13 @@ export async function upsertNodeRuntimeConfig(
   input: unknown,
   expectedVersion: number,
   updatedBy: string,
+  unsetOverrides?: unknown,
 ): Promise<NodeRuntimeConfigWriteResult> {
   const id = normalizeNodeId(nodeId);
   assertExpectedVersion(expectedVersion, true);
   assertUpdatedBy(updatedBy);
   if (expectedVersion === 0) {
-    const config = validateNodeInput(input, createDefaultNodeRuntimeConfig());
+    const config = validateNodeInput(input, createDefaultNodeRuntimeConfig(), unsetOverrides);
     const inserted = await insertSettingRow(
       sql,
       NODE_RUNTIME_CONFIGS_KEY,
@@ -389,7 +419,7 @@ export async function upsertNodeRuntimeConfig(
   if (!row) throw conflict("Node runtime configs do not exist. Reload before saving.");
   const current = parseStoredNodeDocument(row.value);
   const base = current.nodes[id];
-  const config = validateNodeInput(input, base ?? createDefaultNodeRuntimeConfig());
+  const config = validateNodeInput(input, base ?? createDefaultNodeRuntimeConfig(), unsetOverrides);
   const next = { nodes: { ...current.nodes, [id]: config } };
   const updated = await updateSettingRow(
     sql,

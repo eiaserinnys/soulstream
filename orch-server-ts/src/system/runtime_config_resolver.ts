@@ -1,3 +1,4 @@
+import { RuntimeConfigRuleError } from "./runtime_config_issue.js";
 import { isAbsolute } from "node:path";
 
 import { isRecord } from "@soulstream/wire-schema/json-record";
@@ -141,16 +142,16 @@ function pickList(
 }
 
 function normalizePublicOrigin(value: string): string {
-  if (value.trim().length === 0) throw new Error("SOULSTREAM_PUBLIC_URL must be set");
+  if (value.trim().length === 0) throw new RuntimeConfigRuleError({ field: "authBoundary.soulstreamPublicUrl", code: "required" }, "SOULSTREAM_PUBLIC_URL must be set");
   let url: URL;
   try {
     url = new URL(value);
   } catch {
-    throw new Error("SOULSTREAM_PUBLIC_URL must be an absolute HTTP origin");
+    throw new RuntimeConfigRuleError({ field: "authBoundary.soulstreamPublicUrl", code: "format" }, "SOULSTREAM_PUBLIC_URL must be an absolute HTTP origin");
   }
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password
     || url.pathname !== "/" || url.search || url.hash) {
-    throw new Error("SOULSTREAM_PUBLIC_URL must be an absolute HTTP origin");
+    throw new RuntimeConfigRuleError({ field: "authBoundary.soulstreamPublicUrl", code: "format" }, "SOULSTREAM_PUBLIC_URL must be an absolute HTTP origin");
   }
   return url.origin;
 }
@@ -175,11 +176,11 @@ export function mergeCentralRuntimeConfigIntoOrchConfig(
     bootstrapEnv.cors_allowed_origins,
   );
   if (isProduction && corsAllowedOrigins.length === 0) {
-    throw new Error("CORS_ALLOWED_ORIGINS must be set in production");
+    throw new RuntimeConfigRuleError({ field: "authBoundary.corsAllowedOrigins", code: "required" }, "CORS_ALLOWED_ORIGINS must be set in production");
   }
   const legacyRaw = db?.authBoundary.legacyServiceAccess ?? bootstrapEnv.legacy_service_access;
   if (legacyRaw !== "on" && legacyRaw !== "off") {
-    throw new Error("LEGACY_SERVICE_ACCESS must be on or off");
+    throw new RuntimeConfigRuleError({ field: "authBoundary.legacyServiceAccess", code: "format" }, "LEGACY_SERVICE_ACCESS must be on or off");
   }
   const legacyServiceAccess = legacyRaw;
 
@@ -188,7 +189,7 @@ export function mergeCentralRuntimeConfigIntoOrchConfig(
     bootstrapEnv.system_bearer_token,
   ).trim();
   if (systemBearerToken && systemBearerToken === authBearerToken.trim()) {
-    throw new Error("SYSTEM_BEARER_TOKEN must differ from AUTH_BEARER_TOKEN");
+    throw new RuntimeConfigRuleError({ field: "authBoundary.systemBearerToken", code: "different" }, "SYSTEM_BEARER_TOKEN must differ from AUTH_BEARER_TOKEN");
   }
   const jwtSecret = pickString(db?.authBoundary.jwtSecret, bootstrapEnv.jwt_secret);
   const dashboardAdminPassword = pickString(
@@ -203,13 +204,13 @@ export function mergeCentralRuntimeConfigIntoOrchConfig(
     bootstrapEnv.tailscale_allowed_login ?? "",
   ).trim().toLowerCase();
   if (tailscaleAuthEnabled && (!tailscaleLogin || /\s/.test(tailscaleLogin))) {
-    throw new Error("TAILSCALE_ALLOWED_LOGIN must be a non-empty login without whitespace");
+    throw new RuntimeConfigRuleError({ field: "authBoundary.tailscaleAllowedLogin", code: "format" }, "TAILSCALE_ALLOWED_LOGIN must be a non-empty login without whitespace");
   }
   if (tailscaleAuthEnabled && !["127.0.0.1", "::1", "localhost"].includes(bootstrapEnv.host)) {
-    throw new Error("HOST must be loopback in Tailscale mode");
+    throw new RuntimeConfigRuleError({ field: "authBoundary.tailscaleAuthEnabled", code: "loopback" }, "HOST must be loopback in Tailscale mode");
   }
   if (dashboardAdminPassword.length > 0 && jwtSecret.trim().length === 0) {
-    throw new Error("JWT_SECRET must be set when DASHBOARD_ADMIN_PASSWORD enables password login");
+    throw new RuntimeConfigRuleError({ field: "authBoundary.jwtSecret", code: "required", relatedField: "authBoundary.dashboardAdminPassword" }, "JWT_SECRET must be set when DASHBOARD_ADMIN_PASSWORD enables password login");
   }
 
   const dbIngress = db?.externalIngress;
@@ -234,42 +235,42 @@ export function mergeCentralRuntimeConfigIntoOrchConfig(
   const mcpAllowedHosts = pickList(dbIngress?.mcpAllowedHosts, bootstrapEnv.mcp_allowed_hosts);
   const hasEventsStateFile = ingressEventsStateFile !== null && ingressEventsStateFile.length > 0;
   if (hasEventsStateFile && !isAbsolute(ingressEventsStateFile)) {
-    throw new Error("MCP_EXTERNAL_EVENTS_STATE_FILE must be absolute");
+    throw new RuntimeConfigRuleError({ field: "externalIngress.eventsStateFile", code: "absolute" }, "MCP_EXTERNAL_EVENTS_STATE_FILE must be absolute");
   }
   if (ingressPath.length > 0 && !MCP_EXTERNAL_INGRESS_PATH_PATTERN.test(ingressPath)) {
-    throw new Error("MCP_EXTERNAL_INGRESS_PATH must be a normalized absolute HTTP path");
+    throw new RuntimeConfigRuleError({ field: "externalIngress.path", code: "format" }, "MCP_EXTERNAL_INGRESS_PATH must be a normalized absolute HTTP path");
   }
   if (ingressSource.length > 0 && !MCP_EXTERNAL_INGRESS_SOURCE_PATTERN.test(ingressSource)) {
-    throw new Error("MCP_EXTERNAL_INGRESS_SOURCE must be a lowercase source ID");
+    throw new RuntimeConfigRuleError({ field: "externalIngress.source", code: "format" }, "MCP_EXTERNAL_INGRESS_SOURCE must be a lowercase source ID");
   }
   if (ingressDisplayName.trim().length > 120) {
-    throw new Error("MCP_EXTERNAL_INGRESS_DISPLAY_NAME must be at most 120 characters");
+    throw new RuntimeConfigRuleError({ field: "externalIngress.displayName", code: "tooLong" }, "MCP_EXTERNAL_INGRESS_DISPLAY_NAME must be at most 120 characters");
   }
   if (hasEventsStateFile && !ingressEnabled) {
-    throw new Error("MCP_EXTERNAL_INGRESS_ENABLED must be true when MCP_EXTERNAL_EVENTS_STATE_FILE is set");
+    throw new RuntimeConfigRuleError({ field: "externalIngress.enabled", code: "required", relatedField: "externalIngress.eventsStateFile" }, "MCP_EXTERNAL_INGRESS_ENABLED must be true when MCP_EXTERNAL_EVENTS_STATE_FILE is set");
   }
   if (ingressEnabled) {
     if (ingressNodeName === null || ingressNodeName.trim().length === 0) {
-      throw new Error("NODE_NAME is required when MCP_EXTERNAL_INGRESS_ENABLED=true");
+      throw new RuntimeConfigRuleError({ field: "externalIngress.nodeName", code: "required", relatedField: "externalIngress.enabled" }, "NODE_NAME is required when MCP_EXTERNAL_INGRESS_ENABLED=true");
     }
-    for (const [key, value] of [
-      ["MCP_EXTERNAL_INGRESS_PATH", ingressPath],
-      ["MCP_EXTERNAL_INGRESS_SOURCE", ingressSource],
-      ["MCP_EXTERNAL_INGRESS_DISPLAY_NAME", ingressDisplayName.trim()],
-      ["MCP_EXTERNAL_INGRESS_BEARER_TOKEN", ingressBearerToken],
+    for (const [key, field, value] of [
+      ["MCP_EXTERNAL_INGRESS_PATH", "externalIngress.path", ingressPath],
+      ["MCP_EXTERNAL_INGRESS_SOURCE", "externalIngress.source", ingressSource],
+      ["MCP_EXTERNAL_INGRESS_DISPLAY_NAME", "externalIngress.displayName", ingressDisplayName.trim()],
+      ["MCP_EXTERNAL_INGRESS_BEARER_TOKEN", "externalIngress.bearerToken", ingressBearerToken],
     ] as const) {
       if (value.length === 0) {
-        throw new Error(`${key} is required when MCP_EXTERNAL_INGRESS_ENABLED=true`);
+        throw new RuntimeConfigRuleError({ field, code: "required", relatedField: "externalIngress.enabled" }, `${key} is required when MCP_EXTERNAL_INGRESS_ENABLED=true`);
       }
     }
     if (["internal", "browser"].includes(ingressSource)) {
-      throw new Error("MCP_EXTERNAL_INGRESS_SOURCE cannot use the reserved internal or browser source");
+      throw new RuntimeConfigRuleError({ field: "externalIngress.source", code: "reserved" }, "MCP_EXTERNAL_INGRESS_SOURCE cannot use the reserved internal or browser source");
     }
     if (["/mcp", "/mcp/internal"].includes(ingressPath)) {
-      throw new Error("MCP_EXTERNAL_INGRESS_PATH must differ from the public and internal MCP paths");
+      throw new RuntimeConfigRuleError({ field: "externalIngress.path", code: "different" }, "MCP_EXTERNAL_INGRESS_PATH must differ from the public and internal MCP paths");
     }
     if (ingressBearerToken === authBearerToken) {
-      throw new Error("MCP_EXTERNAL_INGRESS_BEARER_TOKEN must differ from AUTH_BEARER_TOKEN");
+      throw new RuntimeConfigRuleError({ field: "externalIngress.bearerToken", code: "different" }, "MCP_EXTERNAL_INGRESS_BEARER_TOKEN must differ from AUTH_BEARER_TOKEN");
     }
   }
 

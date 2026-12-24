@@ -270,7 +270,7 @@
     "invitationNormalSignIn": "Already accepted? Go to sign in",
     "tailscale": "Tailscale",
     "single": "Single-user installs only",
-    "legacy": "Set LEGACY_SERVICE_ACCESS=off in .env.orch and restart the orchestrator before inviting or enabling another user.",
+    "legacy": "Before inviting or enabling another user, set legacy service access to off under Runtime settings → Auth boundary and restart the service.",
     "external": "Sign in through OIDC or LDAP first.",
     "passwordOff": "Turn off password login first.",
     "inUse": "This email is already in use."
@@ -665,5 +665,169 @@
     "invalid": "Check the input format.",
     "invalidOriginLine": "Line {{line}}: use https://host[:port], without a path or query.",
     "invalidCatalog": "Enter a UUID."
+  },
+  "runtimeConfig": {
+    "areas": {
+      "atom": "Atom",
+      "authBoundary": "Auth boundary",
+      "externalIngress": "External MCP access",
+      "claudeOauth": "Claude OAuth",
+      "integrations": "Integrations",
+      "usageSummary": "Usage summary",
+      "orchestrator": "Orchestrator",
+      "workerDefaults": "Node defaults"
+    },
+    "fields": {
+      "atom": {
+        "enabled": "Enabled",
+        "serverUrl": "Server URL",
+        "publicUrl": "Public URL",
+        "rootNodeId": "Root node ID",
+        "ruleRootIds": "Rule root IDs"
+      },
+      "authBoundary": {
+        "allowedEmail": "Allowed email",
+        "corsAllowedOrigins": "CORS allowed origins",
+        "soulstreamPublicUrl": "Soulstream public URL",
+        "legacyServiceAccess": "Legacy service access",
+        "jwtSecret": "JWT secret",
+        "systemBearerToken": "System bearer token",
+        "dashboardAdminPassword": "Dashboard admin password",
+        "tailscaleAuthEnabled": "Use Tailscale auth",
+        "tailscaleAllowedLogin": "Tailscale allowed login"
+      },
+      "externalIngress": {
+        "enabled": "Enabled",
+        "path": "Path",
+        "source": "Source",
+        "displayName": "Display name",
+        "bearerToken": "Bearer token",
+        "nodeName": "Node name",
+        "mcpAllowedHosts": "MCP allowed hosts",
+        "eventsStateFile": "Events state file"
+      },
+      "claudeOauth": {
+        "clientId": "Client ID",
+        "callbackUrl": "Callback URL"
+      },
+      "integrations": {
+        "typesafeApiKey": "Typesafe API key",
+        "turnSummaryOpenaiKey": "Turn summary OpenAI key",
+        "llmOpenaiApiKey": "LLM OpenAI API key",
+        "llmAnthropicApiKey": "LLM Anthropic API key",
+        "codexApiKey": "Codex API key",
+        "hanielOrchUrl": "Haniel orchestrator URL",
+        "hanielOrchToken": "Haniel orchestrator token"
+      },
+      "usageSummary": {
+        "pollIntervalSeconds": "Poll interval (seconds)",
+        "sharedAccounts": "Shared accounts"
+      },
+      "orchestrator": {
+        "dashboardDir": "Dashboard directory",
+        "agentCharactersDir": "Agent characters directory",
+        "portableNodeReleasesDir": "Portable node releases folder",
+        "agyCliPath": "Antigravity(agy) CLI path",
+        "codexCliPath": "Codex CLI path",
+        "defaultPasAgentId": "Default PAS agent ID",
+        "persistentSessionBootstrap": "Persistent session bootstrap",
+        "installLanguage": "Install language",
+        "soulRunnerProcessEnabled": "Enable Soul Runner process",
+        "soulRunnerLeaseTimeoutMs": "Soul Runner lease timeout (ms)"
+      },
+      "workerDefaults": {
+        "logLevel": "Log level",
+        "dashUserName": "Dashboard username",
+        "mcpEnabled": "Enable MCP",
+        "mcpPath": "MCP path",
+        "mcpRequireAuth": "Require MCP auth",
+        "mcpAllowedHosts": "MCP allowed hosts",
+        "claudeAccountPoolEnabled": "Enable Claude account pool",
+        "claudeSessionRuntimeV2Enabled": "Enable Claude session runtime v2",
+        "claudeSessionRuntimeIdleTtlMs": "Claude session idle TTL (ms)",
+        "claudeSessionRuntimeMaxEntries": "Claude session max entries",
+        "claudeSessionRuntimeTurnTimeoutMs": "Claude session turn timeout (ms)",
+        "claudeBackgroundFollowupDeadlineMs": "Claude background followup deadline (ms)",
+        "claudeBackgroundRetentionCapMs": "Claude background retention cap (ms)",
+        "codexAppServerRequestTimeoutMs": "Codex app server request timeout (ms)",
+        "codexAppServerStartupTimeoutMs": "Codex app server startup timeout (ms)",
+        "codexDetachedResultRetentionMs": "Codex detached result retention (ms)",
+        "soulRunnerLeaseTimeoutMs": "Soul Runner lease timeout (ms)",
+        "soulRunnerReaperIntervalMs": "Soul Runner reaper interval (ms)",
+        "soulRunnerTerminalRetentionMs": "Soul Runner terminal retention (ms)",
+        "sessionIsolationLocalMcp": "Session isolation local MCP",
+        "sessionIsolationTestDatabaseUrl": "Session isolation test DB URL"
+      },
+      "node": {
+        "soulstreamBackends": "Soulstream backends",
+        "modelCatalogGroups": "Model catalog groups",
+        "worktreeMcpEnabled": "Enable worktree MCP",
+        "worktreeCreateTimeoutMs": "Worktree create timeout (ms)",
+        "soulRunnerProcessEnabled": "Enable Soul Runner process",
+        "sessionIsolationMode": "Session isolation mode",
+        "agentsConfigPath": "Agents config path",
+        "agentCommonFilesDir": "Agent common files directory",
+        "agyCliPath": "Antigravity(agy) CLI path",
+        "codexCliPath": "Codex CLI path",
+        "claudeAccountsDir": "Claude accounts directory",
+        "claudeAuthTokenPath": "Claude auth token path",
+        "claudeSharedHomeDir": "Claude shared home directory",
+        "dashUserPortrait": "Dashboard user portrait",
+        "incomingFileDir": "Incoming file directory",
+        "soulRunnerStateDir": "Soul Runner state directory",
+        "soulRunnerArtifactDir": "Soul Runner artifact directory",
+        "soulRunnerReleasesDir": "Soul Runner releases directory",
+        "worktreeProjectsRoot": "Worktree projects root",
+        "sessionIsolationPastaPath": "Session isolation pasta path",
+        "sessionIsolationTestDatabase": "Session isolation test DB",
+        "hanielDashboardUrl": "Haniel dashboard URL",
+        "hanielDashboardToken": "Haniel dashboard token"
+      },
+      "overrides": {
+        "atomEnabled": "Atom enabled",
+        "atomServerUrl": "Atom server URL",
+        "atomRuleRootIds": "Atom rule root IDs",
+        "hanielOrchUrl": "Haniel orchestrator URL",
+        "hanielOrchToken": "Haniel orchestrator token"
+      }
+    },
+    "status": {
+      "configured": "Saved",
+      "unconfigured": "Not set"
+    },
+    "removeSecret": "Delete saved value",
+    "globalSection": "Global settings",
+    "nodeSection": "Node settings",
+    "nodeFields": "Node runtime settings",
+    "overridesSection": "Global overrides",
+    "overridesWorker": "Node defaults",
+    "addNode": "Add new node",
+    "newNode": "New node",
+    "nodeId": "Node ID",
+    "emptyNodes": "No nodes are registered.",
+    "deleteNode": "Delete node settings",
+    "deleteConfirm": "Delete runtime settings for {{nodeId}}?",
+    "deleting": "Deleting…",
+    "nodeIdInvalid": "Node ID cannot contain spaces.",
+    "nodeIdTaken": "This node ID is already registered.",
+    "loadError": "Could not load runtime settings.",
+    "saveError": "Could not save runtime settings.",
+    "invalidError": "The runtime settings values are invalid.",
+    "unavailableError": "Runtime settings service is unavailable. Try again later.",
+    "deleted": "Deleted.",
+    "local": "Node value",
+    "inherited": "Using global value",
+    "reset": "Restore global value",
+    "issues": {
+      "format": "Check the format of {{field}}.",
+      "required": "{{field}} is required.",
+      "depends": "{{related}} requires {{field}}.",
+      "different": "Use a different value for {{field}}.",
+      "reserved": "The name in {{field}} is reserved.",
+      "absolute": "Enter an absolute path for {{field}}.",
+      "tooLong": "Limit {{field}} to 120 characters.",
+      "unsafe": "Turn off {{field}} for multiple users.",
+      "loopback": "{{field}} requires a loopback host."
+    }
   }
 }

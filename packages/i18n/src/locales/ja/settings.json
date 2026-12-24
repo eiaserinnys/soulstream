@@ -157,6 +157,10 @@
     "installation": {
       "label": "インストール環境",
       "description": "公開元、カタログ、システムのタイムゾーンを設定します。"
+    },
+    "runtime_config": {
+      "label": "ランタイム設定",
+      "description": "保存した値はサービスの再起動後に適用されます。"
     }
   },
   "groups": {

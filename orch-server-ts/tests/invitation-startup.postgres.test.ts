@@ -70,7 +70,7 @@ it("exits 1 before listening for legacy multi-user installs and listens for allo
       await resetCentralRuntimeConfig();
       const result = await boot(db.url, dashboard, "on");
       expect(result.log).toContain("LEGACY_SERVICE_ACCESS=on is unsafe with 2");
-      expect(result.log).toContain("LEGACY_SERVICE_ACCESS=off in .env.orch");
+      expect(result.log).toContain("Set legacy service access to off in runtime settings or use runtime-config:recover");
       expect(result.log).toContain("SYSTEM_BEARER_TOKEN");
       expect(result.listening).toBe(false);
       expect(result.code).toBe(1);
