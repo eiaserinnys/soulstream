@@ -1,0 +1,341 @@
+from __future__ import annotations
+
+import atexit
+import sys
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from settings_i18n import start_vite
+from settings_toolbar_fakes import Fake
+
+TAB = '[data-testid="runtime-config-tab"]'
+DIALOG = '[data-slot="dialog-popup"]'
+FIELD_ROW = '[data-testid="config-field-row"]'
+SPLIT_TOKEN_JS = """(el) => {
+  const broken = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    const re = /\\S+/g; let m;
+    while ((m = re.exec(node.textContent))) {
+      const range = document.createRange();
+      range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length);
+      const lines = new Set([...range.getClientRects()].filter(r => r.width > 0 && r.height > 0).map(r => Math.round(r.top)));
+      if (lines.size > 1) broken.push(m[0]);
+    }
+  }
+  return broken;
+}"""
+
+
+def stop(process):
+    process.terminate()
+    process.wait(timeout=20)
+
+
+_PAGE_SETUP = {}
+
+
+def open_tab(page, ctx, query: str = "", wait: str = "form"):
+    key = (ctx["width"], ctx["theme"])
+    entry = _PAGE_SETUP.get(key)
+    if entry is None or entry["page"] is not page:
+        holder = {"fake": None}
+
+        def handle(route):
+            return holder["fake"].handle(route)
+
+        page.route("**/api/**", handle)
+        page.route("**/cogito/**", handle)
+        page.add_init_script("localStorage.setItem('soul-language', 'ko'); localStorage.setItem('ls.webglGlass', '0');")
+        page.add_init_script("""Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
+          addEventListener() {}, removeEventListener() {}, register: async () => ({ update: async () => {}, addEventListener() {} })
+        }});""")
+        page.add_init_script(f"localStorage.setItem('soul-dashboard-theme', '{ctx['theme']}')")
+        entry = {"page": page, "holder": holder}
+        _PAGE_SETUP[key] = entry
+    entry["holder"]["fake"] = Fake(user_prefs={"wallpaper": {"mode": "bokeh"}, "uploaded": False})
+    page.bring_to_front()
+    page.goto(f"{ctx['base_url']}/dialogues?sample=settings{query}", wait_until="domcontentloaded")
+    nav = page.get_by_test_id("config-category-nav")
+    expect(nav).to_be_visible(timeout=30000)
+    nav.get_by_role("button", name="런타임 설정", exact=True).click()
+    tab = page.locator(TAB)
+    expect(tab).to_be_visible(timeout=30000)
+    if wait == "form":
+        expect(tab.locator("form")).to_be_visible(timeout=30000)
+    elif wait == "loading":
+        expect(tab.locator('[data-slot="frame-loading"]')).to_be_visible(timeout=30000)
+    elif wait == "alert":
+        expect(tab.get_by_role("alert")).to_be_visible(timeout=30000)
+    return tab
+
+
+def aside_button(tab, name: str):
+    return tab.locator("aside").get_by_role("button", name=name, exact=True)
+
+
+def row(tab, label: str):
+    return tab.locator(FIELD_ROW).filter(has_text=label)
+
+
+def reveal(locator):
+    locator.scroll_into_view_if_needed()
+
+
+def dialog_shot(page, ctx, reveal_target=None):
+    if reveal_target is not None:
+        reveal(reveal_target)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    return page.locator(DIALOG)
+
+
+def reference(page, ctx):
+    tab = open_tab(page, ctx)
+    expect(tab.get_by_label("서버 URL", exact=True)).to_have_value("https://atom.example.test")
+    expect(aside_button(tab, "오케스트레이터")).to_be_visible()
+    return dialog_shot(page, ctx)
+
+
+def loading(page, ctx):
+    tab = open_tab(page, ctx, "&runtimeLoad=loading", wait="loading")
+    expect(tab).to_have_attribute("aria-busy", "true")
+    expect(tab.locator('[data-slot="frame-loading"]')).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    return page.locator(DIALOG)
+
+
+def global_settings(page, ctx):
+    tab = open_tab(page, ctx)
+    aside_button(tab, "작업자 기본값").click()
+    expect(tab.get_by_label("로그 수준", exact=True)).to_have_value("info")
+    expect(tab.get_by_role("switch", name="MCP 사용", exact=True)).to_have_attribute("aria-checked", "true")
+    return dialog_shot(page, ctx, tab.get_by_label("로그 수준", exact=True))
+
+
+def secrets(page, ctx):
+    tab = open_tab(page, ctx)
+    aside_button(tab, "인증 경계").click()
+    jwt = row(tab, "JWT 시크릿")
+    bearer = row(tab, "시스템 베어러 토큰")
+    admin = row(tab, "대시보드 관리자 비밀번호")
+    expect(jwt.get_by_text("저장됨", exact=True)).to_be_visible()
+    expect(bearer.get_by_text("미설정", exact=True)).to_be_visible()
+    expect(admin.get_by_text("저장됨", exact=True)).to_be_visible()
+    jwt_check = jwt.get_by_role("checkbox")
+    bearer_check = bearer.get_by_role("checkbox")
+    expect(jwt_check).to_be_enabled()
+    expect(bearer_check).to_be_disabled()
+    jwt_check.check()
+    expect(jwt.get_by_label("JWT 시크릿", exact=True)).to_be_disabled()
+    jwt_check.uncheck()
+    expect(jwt.get_by_label("JWT 시크릿", exact=True)).to_be_enabled()
+    return dialog_shot(page, ctx, jwt)
+
+
+def node_switch(page, ctx):
+    tab = open_tab(page, ctx)
+    aside_button(tab, "sample-node").click()
+    mode = tab.get_by_label("세션 격리 모드", exact=True)
+    expect(mode).to_have_value("enforce")
+    expect(tab.get_by_label("워크트리 생성 제한 시간(ms)", exact=True)).to_have_value("120000")
+    aside_button(tab, "sample-usage-node").click()
+    expect(tab.get_by_label("세션 격리 모드", exact=True)).to_have_value("off")
+    expect(tab.get_by_label("Atom 서버 URL 덮어쓰기", exact=True)).to_have_value("https://atom.example.test")
+    aside_button(tab, "sample-node").click()
+    expect(tab.get_by_label("세션 격리 모드", exact=True)).to_have_value("enforce")
+    return dialog_shot(page, ctx, tab.get_by_label("세션 격리 모드", exact=True))
+
+
+def node_add(page, ctx):
+    tab = open_tab(page, ctx)
+    aside_button(tab, "새 노드 추가").click()
+    node_id = tab.get_by_label("노드 ID", exact=True)
+    expect(node_id).to_be_visible()
+    node_id.fill("qa-runtime-node")
+    tab.get_by_label("워크트리 생성 제한 시간(ms)", exact=True).fill("90000")
+    tab.get_by_role("button", name="저장", exact=True).click()
+    expect(tab.get_by_role("status")).to_contain_text("저장했습니다.")
+    expect(aside_button(tab, "qa-runtime-node")).to_be_visible()
+    expect(tab.get_by_label("워크트리 생성 제한 시간(ms)", exact=True)).to_have_value("90000")
+    return dialog_shot(page, ctx, tab.get_by_label("워크트리 생성 제한 시간(ms)", exact=True))
+
+
+def saved(page, ctx):
+    tab = open_tab(page, ctx)
+    server = tab.get_by_label("서버 URL", exact=True)
+    server.fill("https://changed.example.test")
+    tab.get_by_role("button", name="저장", exact=True).click()
+    expect(tab.get_by_role("status")).to_contain_text("저장했습니다.")
+    expect(server).to_have_value("https://changed.example.test")
+    return dialog_shot(page, ctx, server)
+
+
+def load_failure(page, ctx):
+    tab = open_tab(page, ctx, "&runtimeLoad=failure", wait="alert")
+    alert = tab.get_by_role("alert")
+    expect(alert).to_contain_text("런타임 설정 서비스를 사용할 수 없습니다")
+    reload = tab.get_by_role("button", name="다시 불러오기", exact=True)
+    expect(reload).to_be_enabled()
+    return dialog_shot(page, ctx, alert)
+
+
+def save_failure(page, ctx):
+    tab = open_tab(page, ctx, "&runtimeSave=failure")
+    server = tab.get_by_label("서버 URL", exact=True)
+    server.fill("https://failed.example.test")
+    tab.get_by_role("button", name="저장", exact=True).click()
+    alert = tab.get_by_role("alert")
+    expect(alert).to_contain_text("런타임 설정 서비스를 사용할 수 없습니다")
+    expect(server).to_have_value("https://failed.example.test")
+    return dialog_shot(page, ctx, alert)
+
+
+def conflict(page, ctx):
+    tab = open_tab(page, ctx, "&runtimeSave=conflict")
+    server = tab.get_by_label("서버 URL", exact=True)
+    server.fill("https://conflict.example.test")
+    tab.get_by_role("button", name="저장", exact=True).click()
+    alert = tab.get_by_role("alert")
+    expect(alert).to_contain_text("다른 곳에서 먼저 바뀌었습니다")
+    expect(tab.get_by_role("button", name="다시 불러오기", exact=True)).to_be_focused(timeout=3000)
+    expect(tab.get_by_role("button", name="저장", exact=True)).to_be_disabled()
+    return dialog_shot(page, ctx, alert)
+
+
+def invalid(page, ctx):
+    tab = open_tab(page, ctx, "&runtimeSave=badrequest")
+    server = tab.get_by_label("서버 URL", exact=True)
+    server.fill("https://invalid.example.test")
+    tab.get_by_role("button", name="저장", exact=True).click()
+    alert = tab.get_by_role("alert")
+    expect(alert).to_contain_text("입력한 런타임 설정 값이 올바르지 않습니다.")
+    expect(alert).to_have_attribute("data-v3-selectable-content", "true")
+    alert.dblclick()
+    assert page.evaluate("() => getSelection().toString().length") > 0
+    return dialog_shot(page, ctx, alert)
+
+
+def empty_nodes(page, ctx):
+    tab = open_tab(page, ctx, "&runtimeNodes=empty")
+    expect(tab.locator("aside")).to_contain_text("등록된 노드가 없습니다.")
+    expect(aside_button(tab, "새 노드 추가")).to_be_visible()
+    return dialog_shot(page, ctx, tab.locator("aside"))
+
+
+def long_values(page, ctx):
+    tab = open_tab(page, ctx, "&runtimeValues=long")
+    aside_button(tab, "오케스트레이터").click()
+    dashboard_dir = tab.get_by_label("대시보드 폴더", exact=True)
+    expect(dashboard_dir).to_have_value(
+        "/srv/soulstream/runtime/very/long/directory/name/for/layout/verification/without/break/opportunities/dashboard-root"
+    )
+    return dialog_shot(page, ctx, dashboard_dir)
+
+
+def long_node_values(page, ctx):
+    tab = open_tab(page, ctx, "&runtimeValues=long")
+    aside_button(tab, "sample-node").click()
+    path_input = tab.get_by_label("에이전트 설정 경로", exact=True)
+    expect(path_input).to_have_value(
+        "/srv/soulstream/nodes/sample-node/agents/configuration/directory/with/a/very/long/path/without/break/opportunities"
+    )
+    return dialog_shot(page, ctx, path_input)
+
+
+def focus_after_action(page, ctx):
+    tab = open_tab(page, ctx)
+    server = tab.get_by_label("서버 URL", exact=True)
+    server.fill("https://focus.example.test")
+    tab.get_by_role("button", name="저장", exact=True).click()
+    expect(tab.get_by_role("status")).to_contain_text("저장했습니다.")
+    expect(server).to_be_focused(timeout=3000)
+    return dialog_shot(page, ctx, server)
+
+
+def keyboard(page, ctx):
+    tab = open_tab(page, ctx)
+    last = tab.get_by_label("규칙 루트 ID", exact=True)
+    last.focus()
+    page.keyboard.press("Tab")
+    expect(tab.get_by_role("button", name="다시 불러오기", exact=True)).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator(DIALOG)).to_have_count(0)
+    tab = open_tab(page, ctx)
+    return dialog_shot(page, ctx)
+
+
+def overflow(page, ctx):
+    tab = open_tab(page, ctx, "&runtimeValues=long")
+    aside_button(tab, "sample-node").click()
+    field = tab.get_by_label("에이전트 설정 경로", exact=True)
+    expect(field).to_be_visible()
+    for element in tab.locator("aside, section, input, textarea, select, button, p, h3").all():
+        box = element.bounding_box()
+        if box:
+            assert box["x"] >= -1 and box["x"] + box["width"] <= ctx["width"] + 1, box
+    return dialog_shot(page, ctx, field)
+
+
+def resize(page, ctx):
+    tab = open_tab(page, ctx)
+    server = tab.get_by_label("서버 URL", exact=True)
+    server.fill("https://draft.example.test")
+    for width in (390, 1440):
+        page.set_viewport_size({"width": width, "height": 900 if width > 640 else 800})
+        expect(server).to_have_value("https://draft.example.test")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    return dialog_shot(page, ctx, server)
+
+
+def checked(fn):
+    def run(page, ctx):
+        result = fn(page, ctx)
+        tab = page.locator(TAB)
+        if tab.is_visible():
+            broken = tab.evaluate(SPLIT_TOKEN_JS)
+            assert not broken, f"낱말 중간 줄바꿈: {broken}"
+        return result
+    return run
+
+
+def scenario(probe):
+    process, base = start_vite()
+    atexit.register(stop, process)
+    probe.base_url = probe.base_url or base
+    probe.context_options(locale="ko-KR", timezone_id="Asia/Seoul", reduced_motion="reduce", service_workers="block")
+    outside = "대상 밖 기존 설정 창과 공용 단추의 대비"
+    allow = [
+        {"rule": "contrast", "selector": "header p", "why": outside},
+        {"rule": "contrast", "selector": "aside p, aside button.text-muted-foreground span", "why": outside},
+        {"rule": "contrast", "selector": ".config-save-state", "why": outside},
+        {"rule": "contrast", "selector": f"{TAB} button[type=submit]", "why": "대상 밖 공용 Button 토큰의 대비"},
+        {"rule": "pill-shape", "selector": '[data-testid="config-category-nav"] button[aria-current="page"]', "why": "대상 밖 기존 ConfigCategoryNav 선택 탭의 공용 rounded-floor 곡률"},
+        {"rule": "pill-shape", "selector": f"{TAB} aside [data-settings-list-row]", "why": "대상 밖 기존 SettingsListRow 목록 행의 공용 rounded-floor 곡률"},
+        {"rule": "small-target", "selector": f"{TAB} {FIELD_ROW} button[title]", "why": "대상 밖 기존 SettingFieldWidget 비밀 입력 눈 아이콘 단추의 22px 누름 자리"},
+        {"rule": "small-target", "selector": f"{TAB} {FIELD_ROW} button[role='switch']", "why": "대상 밖 기존 SettingFieldWidget 스위치의 36×20px 누름 자리"},
+    ]
+    states = [
+        ("reference", reference, [1440, 390], ["light", "dark"]),
+        ("loading", loading, [1440, 390], ["light"]),
+        ("global", global_settings, [1440], ["light", "dark"]),
+        ("secrets", secrets, [390], ["light", "dark"]),
+        ("node-switch", node_switch, [390], ["dark"]),
+        ("node-add", node_add, [390], ["light"]),
+        ("save", saved, [1440], ["light"]),
+        ("load-failure", load_failure, [390], ["dark"]),
+        ("save-failure", save_failure, [1440], ["dark"]),
+        ("conflict", conflict, [390], ["light"]),
+        ("invalid", invalid, [390], ["dark"]),
+        ("empty-nodes", empty_nodes, [390], ["light"]),
+        ("long", long_values, [390], ["light"]),
+        ("long-node", long_node_values, [1440], ["dark"]),
+        ("focus-14", focus_after_action, [1440], ["light"]),
+        ("keyboard-15", keyboard, [390], ["dark"]),
+        ("overflow-16", overflow, [390], ["light"]),
+        ("resize-18", resize, [1440], ["light"]),
+    ]
+    for name, fn, widths, themes in states:
+        probe.state(name, checked(fn), widths=widths, themes=themes, allow=allow, reuse_key="runtime-config")

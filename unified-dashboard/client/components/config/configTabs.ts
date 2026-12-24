@@ -26,6 +26,7 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
+import { RUNTIME_CONFIG_TAB } from "../runtime-config/runtimeConfigTab";
 
 export type ConfigTabGroupId = "personal" | "sessions" | "agents" | "nodes" | "records";
 
@@ -74,6 +75,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "coding_agents", label: "settings.tabs.coding_agents.label", shortLabel: "settings.tabs.coding_agents.shortLabel", description: "settings.tabs.coding_agents.description", group: "nodes", adminOnly: true, icon: TerminalSquare },
   { id: "git_repos", label: "settings.tabs.git_repos.label", description: "settings.tabs.git_repos.description", group: "nodes", adminOnly: true, icon: GitBranch },
   { id: "installation", label: "settings.tabs.installation.label", description: "settings.tabs.installation.description", group: "nodes", adminOnly: true, icon: Wrench },
+  RUNTIME_CONFIG_TAB,
 
   { id: "usage_stats", label: "settings.tabs.usage_stats.label", description: "settings.tabs.usage_stats.description", group: "records", adminOnly: false, icon: ChartNoAxesColumnIncreasing },
   { id: "usage_log", label: "settings.tabs.usage_log.label", description: "settings.tabs.usage_log.description", group: "records", adminOnly: false, icon: Activity },

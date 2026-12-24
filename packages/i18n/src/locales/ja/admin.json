@@ -634,5 +634,154 @@
     "invalid": "入力形式を確認してください。",
     "invalidOriginLine": "{{line}}行目: https://ホスト[:ポート]形式で入力し、パスとクエリは含めないでください。",
     "invalidCatalog": "UUID形式で入力してください。"
+  },
+  "runtimeConfig": {
+    "areas": {
+      "atom": "Atom",
+      "authBoundary": "認証境界",
+      "externalIngress": "外部イングレス",
+      "claudeOauth": "Claude OAuth",
+      "integrations": "外部連携",
+      "usageSummary": "使用量概要",
+      "orchestrator": "オーケストレーター",
+      "workerDefaults": "ワーカー既定値"
+    },
+    "fields": {
+      "atom": {
+        "enabled": "有効",
+        "serverUrl": "サーバーURL",
+        "publicUrl": "公開URL",
+        "rootNodeId": "ルートノードID",
+        "ruleRootIds": "ルールルートID"
+      },
+      "authBoundary": {
+        "allowedEmail": "許可メール",
+        "corsAllowedOrigins": "CORS許可オリジン",
+        "soulstreamPublicUrl": "Soulstream公開URL",
+        "legacyServiceAccess": "レガシーサービスアクセス",
+        "jwtSecret": "JWTシークレット",
+        "systemBearerToken": "システムベアラートークン",
+        "dashboardAdminPassword": "ダッシュボード管理者パスワード",
+        "tailscaleAuthEnabled": "Tailscale認証を使用",
+        "tailscaleAllowedLogin": "Tailscale許可ログイン"
+      },
+      "externalIngress": {
+        "enabled": "有効",
+        "path": "パス",
+        "source": "ソース",
+        "displayName": "表示名",
+        "bearerToken": "ベアラートークン",
+        "nodeName": "ノード名",
+        "mcpAllowedHosts": "MCP許可ホスト",
+        "eventsStateFile": "イベント状態ファイル"
+      },
+      "claudeOauth": {
+        "clientId": "クライアントID",
+        "callbackUrl": "コールバックURL"
+      },
+      "integrations": {
+        "typesafeApiKey": "Typesafe APIキー",
+        "turnSummaryOpenaiKey": "ターン要約OpenAIキー",
+        "llmOpenaiApiKey": "LLM OpenAI APIキー",
+        "llmAnthropicApiKey": "LLM Anthropic APIキー",
+        "codexApiKey": "Codex APIキー",
+        "hanielOrchUrl": "HanielオーケストレーターURL",
+        "hanielOrchToken": "Hanielオーケストレータートークン"
+      },
+      "usageSummary": {
+        "pollIntervalSeconds": "ポーリング間隔(秒)",
+        "sharedAccounts": "共有アカウント"
+      },
+      "orchestrator": {
+        "dashboardDir": "ダッシュボードディレクトリ",
+        "agentCharactersDir": "エージェントキャラクターディレクトリ",
+        "portableNodeReleasesDir": "ポータブルノードリリースディレクトリ",
+        "agyCliPath": "Agy CLIパス",
+        "codexCliPath": "Codex CLIパス",
+        "defaultPasAgentId": "既定PASエージェントID",
+        "persistentSessionBootstrap": "永続セッションブートストラップ",
+        "installLanguage": "インストール言語",
+        "soulRunnerProcessEnabled": "Soul Runnerプロセスを使用",
+        "soulRunnerLeaseTimeoutMs": "Soul Runnerリース制限時間(ms)"
+      },
+      "workerDefaults": {
+        "logLevel": "ログレベル",
+        "dashUserName": "ダッシュユーザー名",
+        "mcpEnabled": "MCPを使用",
+        "mcpPath": "MCPパス",
+        "mcpRequireAuth": "MCP認証必須",
+        "mcpAllowedHosts": "MCP許可ホスト",
+        "claudeAccountPoolEnabled": "Claudeアカウントプールを使用",
+        "claudeSessionRuntimeV2Enabled": "Claudeセッションランタイムv2を使用",
+        "claudeSessionRuntimeIdleTtlMs": "ClaudeセッションアイドルTTL(ms)",
+        "claudeSessionRuntimeMaxEntries": "Claudeセッション最大エントリ数",
+        "claudeSessionRuntimeTurnTimeoutMs": "Claudeセッションターン制限時間(ms)",
+        "claudeBackgroundFollowupDeadlineMs": "Claudeバックグラウンドフォロー締切(ms)",
+        "claudeBackgroundRetentionCapMs": "Claudeバックグラウンド保持上限(ms)",
+        "codexAppServerRequestTimeoutMs": "Codexアプリサーバーリクエスト制限時間(ms)",
+        "codexAppServerStartupTimeoutMs": "Codexアプリサーバー起動制限時間(ms)",
+        "codexDetachedResultRetentionMs": "Codex分離結果保持時間(ms)",
+        "soulRunnerLeaseTimeoutMs": "Soul Runnerリース制限時間(ms)",
+        "soulRunnerReaperIntervalMs": "Soul Runnerリーパー間隔(ms)",
+        "soulRunnerTerminalRetentionMs": "Soul Runner終了保持時間(ms)",
+        "sessionIsolationLocalMcp": "セッション分離ローカルMCP",
+        "sessionIsolationTestDatabaseUrl": "セッション分離テストDB URL"
+      },
+      "node": {
+        "soulstreamBackends": "Soulstreamバックエンド",
+        "modelCatalogGroups": "モデルカタロググループ",
+        "worktreeMcpEnabled": "ワークツリーMCPを使用",
+        "worktreeCreateTimeoutMs": "ワークツリー作成制限時間(ms)",
+        "soulRunnerProcessEnabled": "Soul Runnerプロセスを使用",
+        "sessionIsolationMode": "セッション分離モード",
+        "agentsConfigPath": "エージェント設定パス",
+        "agentCommonFilesDir": "エージェント共通ファイルディレクトリ",
+        "agyCliPath": "Agy CLIパス",
+        "codexCliPath": "Codex CLIパス",
+        "claudeAccountsDir": "Claudeアカウントディレクトリ",
+        "claudeAuthTokenPath": "Claude認証トークンパス",
+        "claudeSharedHomeDir": "Claude共有ホームディレクトリ",
+        "dashUserPortrait": "ダッシュユーザーポートレート",
+        "incomingFileDir": "受信ファイルディレクトリ",
+        "soulRunnerStateDir": "Soul Runner状態ディレクトリ",
+        "soulRunnerArtifactDir": "Soul Runner成果物ディレクトリ",
+        "soulRunnerReleasesDir": "Soul Runnerリリースディレクトリ",
+        "worktreeProjectsRoot": "ワークツリープロジェクトルート",
+        "sessionIsolationPastaPath": "セッション分離Pastaパス",
+        "sessionIsolationTestDatabase": "セッション分離テストDB",
+        "hanielDashboardUrl": "HanielダッシュボードURL",
+        "hanielDashboardToken": "Hanielダッシュボードトークン"
+      },
+      "overrides": {
+        "atomEnabled": "Atom有効を上書き",
+        "atomServerUrl": "AtomサーバーURLを上書き",
+        "atomRuleRootIds": "AtomルールルートIDを上書き",
+        "hanielOrchUrl": "HanielオーケストレーターURLを上書き",
+        "hanielOrchToken": "Hanielオーケストレータートークンを上書き"
+      }
+    },
+    "status": {
+      "configured": "保存済み",
+      "unconfigured": "未設定"
+    },
+    "removeSecret": "保存済みの値を削除",
+    "globalSection": "グローバル設定",
+    "nodeSection": "ノード設定",
+    "nodeFields": "ノードランタイム設定",
+    "overridesSection": "ノード上書き",
+    "overridesWorker": "ワーカー既定値の上書き",
+    "addNode": "新しいノードを追加",
+    "newNode": "新しいノード",
+    "nodeId": "ノードID",
+    "emptyNodes": "登録されたノードはありません。",
+    "deleteNode": "ノード設定を削除",
+    "deleteConfirm": "このノードのランタイム設定を削除しますか？",
+    "deleting": "削除中…",
+    "nodeIdInvalid": "ノードIDには空白を使用できません。",
+    "nodeIdTaken": "すでに登録されているノードIDです。",
+    "loadError": "ランタイム設定を読み込めませんでした。",
+    "saveError": "ランタイム設定を保存できませんでした。",
+    "invalidError": "入力したランタイム設定の値が正しくありません。",
+    "unavailableError": "ランタイム設定サービスを利用できません。しばらくしてから再試行してください。"
   }
 }

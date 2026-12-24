@@ -1,5 +1,6 @@
 import { AuditEntriesTab } from "./AuditEntriesTab";
 import { InstallationSettingsTab } from "./installation/InstallationSettingsTab";
+import { RuntimeConfigSettingsTab } from "./runtime-config/RuntimeConfigSettingsTab";
 import "./config/config-layout.css";
 import "../v3/v3-card-board.css";
 import { DEFAULT_WALLPAPER_PHOTO_URL, WALLPAPER_PRESETS, fileToWallpaperDataUrl, type WallpaperSettings } from "@seosoyoung/soul-ui/lib/wallpaper-settings";
@@ -257,6 +258,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 <FileStorageTab request={api?.request} />
               ) : selectedDefinition?.id === "installation" ? (
                 <InstallationSettingsTab request={api?.request} />
+              ) : selectedDefinition?.id === "runtime_config" ? (
+                <RuntimeConfigSettingsTab request={api?.request} />
               ) : selectedDefinition?.id === "card_dispatch" ? (
                 <CardDispatchTab api={api?.cards} />
               ) : selectedDefinition?.id === "coding_agents" ? (

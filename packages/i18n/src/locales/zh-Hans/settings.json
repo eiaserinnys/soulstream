@@ -157,6 +157,10 @@
     "installation": {
       "label": "安装环境",
       "description": "设置发布来源、目录和系统时区。"
+    },
+    "runtime_config": {
+      "label": "运行时设置",
+      "description": "编辑全局和节点运行时设置。"
     }
   },
   "groups": {

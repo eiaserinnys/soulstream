@@ -634,5 +634,154 @@
     "invalid": "Check the input format.",
     "invalidOriginLine": "Line {{line}}: use https://host[:port], without a path or query.",
     "invalidCatalog": "Enter a UUID."
+  },
+  "runtimeConfig": {
+    "areas": {
+      "atom": "Atom",
+      "authBoundary": "Auth boundary",
+      "externalIngress": "External ingress",
+      "claudeOauth": "Claude OAuth",
+      "integrations": "Integrations",
+      "usageSummary": "Usage summary",
+      "orchestrator": "Orchestrator",
+      "workerDefaults": "Worker defaults"
+    },
+    "fields": {
+      "atom": {
+        "enabled": "Enabled",
+        "serverUrl": "Server URL",
+        "publicUrl": "Public URL",
+        "rootNodeId": "Root node ID",
+        "ruleRootIds": "Rule root IDs"
+      },
+      "authBoundary": {
+        "allowedEmail": "Allowed email",
+        "corsAllowedOrigins": "CORS allowed origins",
+        "soulstreamPublicUrl": "Soulstream public URL",
+        "legacyServiceAccess": "Legacy service access",
+        "jwtSecret": "JWT secret",
+        "systemBearerToken": "System bearer token",
+        "dashboardAdminPassword": "Dashboard admin password",
+        "tailscaleAuthEnabled": "Use Tailscale auth",
+        "tailscaleAllowedLogin": "Tailscale allowed login"
+      },
+      "externalIngress": {
+        "enabled": "Enabled",
+        "path": "Path",
+        "source": "Source",
+        "displayName": "Display name",
+        "bearerToken": "Bearer token",
+        "nodeName": "Node name",
+        "mcpAllowedHosts": "MCP allowed hosts",
+        "eventsStateFile": "Events state file"
+      },
+      "claudeOauth": {
+        "clientId": "Client ID",
+        "callbackUrl": "Callback URL"
+      },
+      "integrations": {
+        "typesafeApiKey": "Typesafe API key",
+        "turnSummaryOpenaiKey": "Turn summary OpenAI key",
+        "llmOpenaiApiKey": "LLM OpenAI API key",
+        "llmAnthropicApiKey": "LLM Anthropic API key",
+        "codexApiKey": "Codex API key",
+        "hanielOrchUrl": "Haniel orchestrator URL",
+        "hanielOrchToken": "Haniel orchestrator token"
+      },
+      "usageSummary": {
+        "pollIntervalSeconds": "Poll interval (seconds)",
+        "sharedAccounts": "Shared accounts"
+      },
+      "orchestrator": {
+        "dashboardDir": "Dashboard directory",
+        "agentCharactersDir": "Agent characters directory",
+        "portableNodeReleasesDir": "Portable node releases directory",
+        "agyCliPath": "Agy CLI path",
+        "codexCliPath": "Codex CLI path",
+        "defaultPasAgentId": "Default PAS agent ID",
+        "persistentSessionBootstrap": "Persistent session bootstrap",
+        "installLanguage": "Install language",
+        "soulRunnerProcessEnabled": "Enable Soul Runner process",
+        "soulRunnerLeaseTimeoutMs": "Soul Runner lease timeout (ms)"
+      },
+      "workerDefaults": {
+        "logLevel": "Log level",
+        "dashUserName": "Dash user name",
+        "mcpEnabled": "Enable MCP",
+        "mcpPath": "MCP path",
+        "mcpRequireAuth": "Require MCP auth",
+        "mcpAllowedHosts": "MCP allowed hosts",
+        "claudeAccountPoolEnabled": "Enable Claude account pool",
+        "claudeSessionRuntimeV2Enabled": "Enable Claude session runtime v2",
+        "claudeSessionRuntimeIdleTtlMs": "Claude session idle TTL (ms)",
+        "claudeSessionRuntimeMaxEntries": "Claude session max entries",
+        "claudeSessionRuntimeTurnTimeoutMs": "Claude session turn timeout (ms)",
+        "claudeBackgroundFollowupDeadlineMs": "Claude background followup deadline (ms)",
+        "claudeBackgroundRetentionCapMs": "Claude background retention cap (ms)",
+        "codexAppServerRequestTimeoutMs": "Codex app server request timeout (ms)",
+        "codexAppServerStartupTimeoutMs": "Codex app server startup timeout (ms)",
+        "codexDetachedResultRetentionMs": "Codex detached result retention (ms)",
+        "soulRunnerLeaseTimeoutMs": "Soul Runner lease timeout (ms)",
+        "soulRunnerReaperIntervalMs": "Soul Runner reaper interval (ms)",
+        "soulRunnerTerminalRetentionMs": "Soul Runner terminal retention (ms)",
+        "sessionIsolationLocalMcp": "Session isolation local MCP",
+        "sessionIsolationTestDatabaseUrl": "Session isolation test DB URL"
+      },
+      "node": {
+        "soulstreamBackends": "Soulstream backends",
+        "modelCatalogGroups": "Model catalog groups",
+        "worktreeMcpEnabled": "Enable worktree MCP",
+        "worktreeCreateTimeoutMs": "Worktree create timeout (ms)",
+        "soulRunnerProcessEnabled": "Enable Soul Runner process",
+        "sessionIsolationMode": "Session isolation mode",
+        "agentsConfigPath": "Agents config path",
+        "agentCommonFilesDir": "Agent common files directory",
+        "agyCliPath": "Agy CLI path",
+        "codexCliPath": "Codex CLI path",
+        "claudeAccountsDir": "Claude accounts directory",
+        "claudeAuthTokenPath": "Claude auth token path",
+        "claudeSharedHomeDir": "Claude shared home directory",
+        "dashUserPortrait": "Dash user portrait",
+        "incomingFileDir": "Incoming file directory",
+        "soulRunnerStateDir": "Soul Runner state directory",
+        "soulRunnerArtifactDir": "Soul Runner artifact directory",
+        "soulRunnerReleasesDir": "Soul Runner releases directory",
+        "worktreeProjectsRoot": "Worktree projects root",
+        "sessionIsolationPastaPath": "Session isolation pasta path",
+        "sessionIsolationTestDatabase": "Session isolation test DB",
+        "hanielDashboardUrl": "Haniel dashboard URL",
+        "hanielDashboardToken": "Haniel dashboard token"
+      },
+      "overrides": {
+        "atomEnabled": "Override Atom enabled",
+        "atomServerUrl": "Override Atom server URL",
+        "atomRuleRootIds": "Override Atom rule root IDs",
+        "hanielOrchUrl": "Override Haniel orchestrator URL",
+        "hanielOrchToken": "Override Haniel orchestrator token"
+      }
+    },
+    "status": {
+      "configured": "Saved",
+      "unconfigured": "Not set"
+    },
+    "removeSecret": "Delete saved value",
+    "globalSection": "Global settings",
+    "nodeSection": "Node settings",
+    "nodeFields": "Node runtime settings",
+    "overridesSection": "Node overrides",
+    "overridesWorker": "Worker defaults overrides",
+    "addNode": "Add new node",
+    "newNode": "New node",
+    "nodeId": "Node ID",
+    "emptyNodes": "No nodes are registered.",
+    "deleteNode": "Delete node settings",
+    "deleteConfirm": "Delete this node's runtime settings?",
+    "deleting": "Deleting…",
+    "nodeIdInvalid": "Node ID cannot contain spaces.",
+    "nodeIdTaken": "This node ID is already registered.",
+    "loadError": "Could not load runtime settings.",
+    "saveError": "Could not save runtime settings.",
+    "invalidError": "The runtime settings values are invalid.",
+    "unavailableError": "Runtime settings service is unavailable. Try again later."
   }
 }

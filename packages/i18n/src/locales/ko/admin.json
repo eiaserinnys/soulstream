@@ -634,5 +634,154 @@
     "invalid": "입력 형식을 확인하세요.",
     "invalidOriginLine": "{{line}}번째 줄: 출처는 https://호스트[:포트] 꼴로 적습니다. 경로와 쿼리는 넣지 않습니다.",
     "invalidCatalog": "UUID 형식으로 입력하세요."
+  },
+  "runtimeConfig": {
+    "areas": {
+      "atom": "Atom",
+      "authBoundary": "인증 경계",
+      "externalIngress": "외부 인그레스",
+      "claudeOauth": "Claude OAuth",
+      "integrations": "외부 연동",
+      "usageSummary": "사용량 요약",
+      "orchestrator": "오케스트레이터",
+      "workerDefaults": "작업자 기본값"
+    },
+    "fields": {
+      "atom": {
+        "enabled": "활성화",
+        "serverUrl": "서버 URL",
+        "publicUrl": "공개 URL",
+        "rootNodeId": "루트 노드 ID",
+        "ruleRootIds": "규칙 루트 ID"
+      },
+      "authBoundary": {
+        "allowedEmail": "허용 이메일",
+        "corsAllowedOrigins": "CORS 허용 출처",
+        "soulstreamPublicUrl": "Soulstream 공개 URL",
+        "legacyServiceAccess": "레거시 서비스 접근",
+        "jwtSecret": "JWT 시크릿",
+        "systemBearerToken": "시스템 베어러 토큰",
+        "dashboardAdminPassword": "대시보드 관리자 비밀번호",
+        "tailscaleAuthEnabled": "Tailscale 인증 사용",
+        "tailscaleAllowedLogin": "Tailscale 허용 로그인"
+      },
+      "externalIngress": {
+        "enabled": "활성화",
+        "path": "경로",
+        "source": "소스",
+        "displayName": "표시 이름",
+        "bearerToken": "베어러 토큰",
+        "nodeName": "노드 이름",
+        "mcpAllowedHosts": "MCP 허용 호스트",
+        "eventsStateFile": "이벤트 상태 파일"
+      },
+      "claudeOauth": {
+        "clientId": "클라이언트 ID",
+        "callbackUrl": "콜백 URL"
+      },
+      "integrations": {
+        "typesafeApiKey": "Typesafe API 키",
+        "turnSummaryOpenaiKey": "턴 요약 OpenAI 키",
+        "llmOpenaiApiKey": "LLM OpenAI API 키",
+        "llmAnthropicApiKey": "LLM Anthropic API 키",
+        "codexApiKey": "Codex API 키",
+        "hanielOrchUrl": "Haniel 오케스트레이터 URL",
+        "hanielOrchToken": "Haniel 오케스트레이터 토큰"
+      },
+      "usageSummary": {
+        "pollIntervalSeconds": "폴링 간격(초)",
+        "sharedAccounts": "공유 계정"
+      },
+      "orchestrator": {
+        "dashboardDir": "대시보드 폴더",
+        "agentCharactersDir": "에이전트 캐릭터 폴더",
+        "portableNodeReleasesDir": "이식 노드 릴리스 폴더",
+        "agyCliPath": "Agy CLI 경로",
+        "codexCliPath": "Codex CLI 경로",
+        "defaultPasAgentId": "기본 PAS 에이전트 ID",
+        "persistentSessionBootstrap": "영구 세션 부트스트랩",
+        "installLanguage": "설치 언어",
+        "soulRunnerProcessEnabled": "Soul Runner 프로세스 사용",
+        "soulRunnerLeaseTimeoutMs": "Soul Runner 리스 제한 시간(ms)"
+      },
+      "workerDefaults": {
+        "logLevel": "로그 수준",
+        "dashUserName": "대시 사용자 이름",
+        "mcpEnabled": "MCP 사용",
+        "mcpPath": "MCP 경로",
+        "mcpRequireAuth": "MCP 인증 필수",
+        "mcpAllowedHosts": "MCP 허용 호스트",
+        "claudeAccountPoolEnabled": "Claude 계정 풀 사용",
+        "claudeSessionRuntimeV2Enabled": "Claude 세션 런타임 v2 사용",
+        "claudeSessionRuntimeIdleTtlMs": "Claude 세션 유휴 TTL(ms)",
+        "claudeSessionRuntimeMaxEntries": "Claude 세션 최대 항목 수",
+        "claudeSessionRuntimeTurnTimeoutMs": "Claude 세션 턴 제한 시간(ms)",
+        "claudeBackgroundFollowupDeadlineMs": "Claude 백그라운드 후속 마감(ms)",
+        "claudeBackgroundRetentionCapMs": "Claude 백그라운드 보존 상한(ms)",
+        "codexAppServerRequestTimeoutMs": "Codex 앱 서버 요청 제한 시간(ms)",
+        "codexAppServerStartupTimeoutMs": "Codex 앱 서버 시작 제한 시간(ms)",
+        "codexDetachedResultRetentionMs": "Codex 분리 결과 보존 시간(ms)",
+        "soulRunnerLeaseTimeoutMs": "Soul Runner 리스 제한 시간(ms)",
+        "soulRunnerReaperIntervalMs": "Soul Runner 정리 주기(ms)",
+        "soulRunnerTerminalRetentionMs": "Soul Runner 종료 보존 시간(ms)",
+        "sessionIsolationLocalMcp": "세션 격리 로컬 MCP",
+        "sessionIsolationTestDatabaseUrl": "세션 격리 테스트 DB URL"
+      },
+      "node": {
+        "soulstreamBackends": "Soulstream 백엔드",
+        "modelCatalogGroups": "모델 카탈로그 그룹",
+        "worktreeMcpEnabled": "워크트리 MCP 사용",
+        "worktreeCreateTimeoutMs": "워크트리 생성 제한 시간(ms)",
+        "soulRunnerProcessEnabled": "Soul Runner 프로세스 사용",
+        "sessionIsolationMode": "세션 격리 모드",
+        "agentsConfigPath": "에이전트 설정 경로",
+        "agentCommonFilesDir": "에이전트 공통 파일 폴더",
+        "agyCliPath": "Agy CLI 경로",
+        "codexCliPath": "Codex CLI 경로",
+        "claudeAccountsDir": "Claude 계정 폴더",
+        "claudeAuthTokenPath": "Claude 인증 토큰 경로",
+        "claudeSharedHomeDir": "Claude 공유 홈 폴더",
+        "dashUserPortrait": "대시 사용자 초상",
+        "incomingFileDir": "수신 파일 폴더",
+        "soulRunnerStateDir": "Soul Runner 상태 폴더",
+        "soulRunnerArtifactDir": "Soul Runner 산출물 폴더",
+        "soulRunnerReleasesDir": "Soul Runner 릴리스 폴더",
+        "worktreeProjectsRoot": "워크트리 프로젝트 루트",
+        "sessionIsolationPastaPath": "세션 격리 Pasta 경로",
+        "sessionIsolationTestDatabase": "세션 격리 테스트 DB",
+        "hanielDashboardUrl": "Haniel 대시보드 URL",
+        "hanielDashboardToken": "Haniel 대시보드 토큰"
+      },
+      "overrides": {
+        "atomEnabled": "Atom 사용 덮어쓰기",
+        "atomServerUrl": "Atom 서버 URL 덮어쓰기",
+        "atomRuleRootIds": "Atom 규칙 루트 ID 덮어쓰기",
+        "hanielOrchUrl": "Haniel 오케스트레이터 URL 덮어쓰기",
+        "hanielOrchToken": "Haniel 오케스트레이터 토큰 덮어쓰기"
+      }
+    },
+    "status": {
+      "configured": "저장됨",
+      "unconfigured": "미설정"
+    },
+    "removeSecret": "저장된 값 삭제",
+    "globalSection": "전역 설정",
+    "nodeSection": "노드 설정",
+    "nodeFields": "노드 런타임 설정",
+    "overridesSection": "노드 덮어쓰기",
+    "overridesWorker": "작업자 기본값 덮어쓰기",
+    "addNode": "새 노드 추가",
+    "newNode": "새 노드",
+    "nodeId": "노드 ID",
+    "emptyNodes": "등록된 노드가 없습니다.",
+    "deleteNode": "노드 설정 삭제",
+    "deleteConfirm": "이 노드의 런타임 설정을 삭제할까요?",
+    "deleting": "삭제 중…",
+    "nodeIdInvalid": "노드 ID에는 공백을 쓸 수 없습니다.",
+    "nodeIdTaken": "이미 등록된 노드 ID입니다.",
+    "loadError": "런타임 설정을 불러오지 못했습니다.",
+    "saveError": "런타임 설정을 저장하지 못했습니다.",
+    "invalidError": "입력한 런타임 설정 값이 올바르지 않습니다.",
+    "unavailableError": "런타임 설정 서비스를 사용할 수 없습니다. 잠시 뒤 다시 시도해 주세요."
   }
 }

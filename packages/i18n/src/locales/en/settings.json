@@ -157,6 +157,10 @@
     "installation": {
       "label": "Installation",
       "description": "Set publish origins, catalogs, and the system timezone."
+    },
+    "runtime_config": {
+      "label": "Runtime settings",
+      "description": "Edit central and node runtime settings."
     }
   },
   "groups": {
