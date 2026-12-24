@@ -1,7 +1,7 @@
 import { selectTaskAccount } from "../runner/runner_process_runtime_factory.js";
 import { hostMessages } from "../security/host_access.js";
 import { fetchOrchResponse } from "../control_plane/persistence_host_transport.js";
-import { withoutHanielEnvironment } from "../engine/agent_environment.js";
+import { buildRunnerChildProcessEnv, buildWorkerProcessEnv } from "./worker_process_env.js";
 import { readAtomRule } from "../context/atom_rules.js";
 import { startupScope } from "../mcp/worker_scope.js";
 import path from "node:path";
@@ -62,13 +62,6 @@ import { composeWorktreeService, composeWorktreeSweeper, resolveWorktreeWorkspac
 import { listActiveTaskWorkspaceDirs } from "./task_active_workspace_dirs.js";
 export type { WorkerComposition, WorkerCompositionParams } from "./worker_composition_types.js";
 
-function workerProcessEnv(env: WorkerCompositionParams["env"]): NodeJS.ProcessEnv {
-  const base = withoutHanielEnvironment(process.env);
-  return env.agentCommonFilesDir
-    ? { ...base, AGENT_COMMON_FILES_DIR: env.agentCommonFilesDir }
-    : base;
-}
-
 export async function composeWorkerRuntime(params: WorkerCompositionParams): Promise<WorkerComposition> {
   const { env, logger, agentRegistry, mcpConfigService, codexCliPath, antigravityCliPath, agentProfileSource } = params;
   const modelCatalog = params.modelCatalog;
@@ -80,7 +73,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const { claudeAuth, claudeAccounts } = composeClaudeAccountServices(env, logger);
   if (claudeAccounts) await seedLegacyClaudeAccount({ env, accounts: claudeAccounts, claudeAuth, logger });
   const claudeLoginService = claudeAccounts ? composeClaudeLoginService({ accounts: claudeAccounts, claudeAuth, logger }) : undefined;
-  const agentLoginService = composeAgentLoginService({ logger, codexCliPath: env.CODEX_CLI_PATH, fetchUsage: (provider) => providerUsage.fetchProvider(provider) });
+  const agentLoginService = composeAgentLoginService({ logger, codexCliPath: env.CODEX_CLI_PATH, antigravityCliPath: env.AGY_CLI_PATH, fetchUsage: (provider) => providerUsage.fetchProvider(provider) });
   const providerUsage = new ProviderUsageService({
     claudeAuth, claudeAccounts, modelCatalog, logger, enabledBackends: env.SOULSTREAM_BACKENDS, codexHome: codexHomeDir(process.env), opencodeGo: { apiKey: env.opencodeGoApiKey ?? process.env.OPENCODE_GO_API_KEY },
     antigravity: {
@@ -119,7 +112,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     persistence,
     broadcaster,
     logger,
-    processEnv: workerProcessEnv(env),
+    processEnv: buildWorkerProcessEnv(env, process.env),
     modelCatalog,
   });
   const orchProxyConfig = buildOrchProxyConfig(env), attachmentRuntime = createWorkerAttachmentRuntime(env, orchProxyConfig, persistence);
@@ -264,9 +257,9 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     logger,
     codexCliPath,
     antigravityCliPath,
-    antigravityProcessEnv: workerProcessEnv(env),
-    codexProcessEnv: workerProcessEnv(env),
-    buildClaudeProcessEnv: () => claudeAuth.buildProcessEnv(workerProcessEnv(env)), hostAuthBearerToken: env.AUTH_BEARER_TOKEN,
+    antigravityProcessEnv: buildWorkerProcessEnv(env, process.env),
+    codexProcessEnv: buildWorkerProcessEnv(env, process.env),
+    buildClaudeProcessEnv: () => claudeAuth.buildProcessEnv(buildWorkerProcessEnv(env, process.env)), hostAuthBearerToken: env.AUTH_BEARER_TOKEN,
     ...(claudeAccounts ? { claudeAccountTurnPort: {
       select: async input => {
         const task = taskManager.getTask(input.session_id);
@@ -288,7 +281,10 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     pumpMux: eventOutboxPumpMux,
     claudeAccounts,
     producedAttachments: attachmentRuntime.mcpRuntime.producedAttachments,
-    buildChildProcessEnv: () => claudeAuth.buildProcessEnv(workerProcessEnv(env)), publishDetachedClaudeEvent,
+    buildChildProcessEnv: () => buildRunnerChildProcessEnv(
+      claudeAuth.buildProcessEnv(buildWorkerProcessEnv(env, process.env)),
+      env,
+    ), publishDetachedClaudeEvent,
     observeClaudeRuntime: backgroundLifecycleObserver(claudeRuntime.backgroundLifecycle),
     releaseManifest: params.releaseActivationState.manifest,
     modelCatalogPath: params.modelCatalogPath,
@@ -371,6 +367,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     ...attachmentRuntime.mcpRuntime,
     nodeId: env.SOULSTREAM_NODE_ID,
     agentsConfigPath: path.resolve(env.AGENTS_CONFIG_PATH),
+    effectiveEnv: env,
     db,
     taskManager,
     taskExecutor: taskRuntime.taskExecutor,

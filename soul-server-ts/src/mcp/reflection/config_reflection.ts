@@ -32,34 +32,34 @@ export function buildConfigReflection(runtime: McpRuntime): ConfigReflectionEntr
       sensitive: false,
       value: runtime.agentsConfigPath,
     },
-    envEntry("SOULSTREAM_UPSTREAM_URL", { required: true, sensitive: false }),
-    envEntry("CLAUDE_SESSION_RUNTIME_V2_ENABLED", {
+    envEntry(runtime, "SOULSTREAM_UPSTREAM_URL", { required: true, sensitive: false }),
+    envEntry(runtime, "CLAUDE_SESSION_RUNTIME_V2_ENABLED", {
       required: false,
       sensitive: false,
       defaultValue: "true",
     }),
-    envEntry("MCP_ENABLED", { required: false, sensitive: false, defaultValue: "false" }),
-    envEntry("WORKTREE_MCP_ENABLED", {
+    envEntry(runtime, "MCP_ENABLED", { required: false, sensitive: false, defaultValue: "false" }),
+    envEntry(runtime, "WORKTREE_MCP_ENABLED", {
       required: false,
       sensitive: false,
       defaultValue: "false",
     }),
-    envEntry("WORKTREE_CREATE_TIMEOUT_MS", {
+    envEntry(runtime, "WORKTREE_CREATE_TIMEOUT_MS", {
       required: false,
       sensitive: false,
       defaultValue: "120000",
     }),
-    envEntry("WORKTREE_PROJECTS_ROOT", {
+    envEntry(runtime, "WORKTREE_PROJECTS_ROOT", {
       required: false,
       sensitive: false,
     }),
-    envEntry("MCP_PATH", { required: false, sensitive: false, defaultValue: "/mcp" }),
-    envEntry("MCP_INTERNAL_PORT", {
+    envEntry(runtime, "MCP_PATH", { required: false, sensitive: false, defaultValue: "/mcp" }),
+    envEntry(runtime, "MCP_INTERNAL_PORT", {
       required: false,
       sensitive: false,
       defaultValue: "PORT+1 (derived)",
     }),
-    envEntry("MCP_REQUIRE_AUTH", {
+    envEntry(runtime, "MCP_REQUIRE_AUTH", {
       required: false,
       sensitive: false,
       defaultValue: "false",
@@ -86,12 +86,18 @@ export function buildConfigReflection(runtime: McpRuntime): ConfigReflectionEntr
   ];
 }
 
+type ConfigReflectionValue = string | number | boolean | string[];
+
 function envEntry(
+  runtime: McpRuntime,
   key: string,
   params: { required: boolean; sensitive: boolean; defaultValue?: string },
 ): ConfigReflectionEntry {
-  const value = process.env[key];
-  if (value && value.length > 0) {
+  const source = runtime.effectiveEnv
+    ? runtime.effectiveEnv as unknown as Readonly<Record<string, unknown>>
+    : process.env;
+  const value = source[key];
+  if (isReflectionValue(value)) {
     return {
       key,
       status: "present",
@@ -119,4 +125,10 @@ function envEntry(
     required: params.required,
     sensitive: params.sensitive,
   };
+}
+
+function isReflectionValue(value: unknown): value is ConfigReflectionValue {
+  if (typeof value === "string") return value.length > 0;
+  if (typeof value === "number" || typeof value === "boolean") return true;
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
 }

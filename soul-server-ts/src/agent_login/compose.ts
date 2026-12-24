@@ -20,6 +20,8 @@ export interface ComposeAgentLoginInput {
   env?: NodeJS.ProcessEnv;
   /** CODEX_CLI_PATH 설정값. */
   codexCliPath?: string;
+  /** AGY_CLI_PATH 설정값. */
+  antigravityCliPath?: string;
   /** 시험에서 제한 시간을 줄일 때만 쓴다. */
   timings?: Partial<AgentLoginTimings>;
   /** 그 공급자의 사용량 확인을 한 번 돌린 결과. */
@@ -58,7 +60,7 @@ export function composeAgentLoginService(input: ComposeAgentLoginInput): AgentLo
         verifyUsage: verifyUsage("codex"),
       }),
       antigravity: createAntigravityDriver({
-        resolveCliPath: () => resolveAntigravityCliPath(null, env)?.path,
+        resolveCliPath: () => resolveAntigravityCliPath(input.antigravityCliPath, env)?.path,
         resolveScriptPath: () => findScriptExecutable(env, process.platform),
         buildEnv: () => loginCliEnv(antigravityEnvironment(env), { TERM: "xterm-256color" }),
         verifyUsage: verifyUsage("antigravity"),

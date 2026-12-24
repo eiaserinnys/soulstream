@@ -75,7 +75,7 @@ import { ClaudeSdkClient } from "./claude_sdk_client.js";
 import type { ClaudeSessionClientRegistry } from "./claude_session_client_registry.js";
 import type { ClaudePersistentRuntimeActivity } from "./claude_session_runtime.js";
 import { toClaudeSdkEffort } from "./effort_boundary.js";
-import { withScratchWorkspaceEnv } from "./scratch_workspace_env.js";
+import { AGENT_COMMON_FILES_DIR_ENV, withScratchWorkspaceEnv } from "./scratch_workspace_env.js";
 import { centralTokenFingerprint } from "../claude_accounts/central_pool.js";
 import type {
   ClaudeAccountSelectionExhausted,
@@ -1203,7 +1203,11 @@ export class ClaudeEngineAdapter
         processEnv: this.processEnv,
         extraEnv: params.extraEnv,
       }),
-      { workspaceDir: this.workspaceDir, agentId: this.agentId },
+      {
+        workspaceDir: this.workspaceDir,
+        agentId: this.agentId,
+        agentCommonFilesDir: this.processEnv?.[AGENT_COMMON_FILES_DIR_ENV],
+      },
     );
     const mcpConfigDirectory = this.sessionDirectory
       ?? (this.stateDirectory !== undefined && params.agentSessionId

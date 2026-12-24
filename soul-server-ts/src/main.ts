@@ -264,7 +264,7 @@ async function main(): Promise<void> {
     }
   }
 
-  const antigravityCliPath = configuredBackends.has("antigravity") ? resolveAntigravityCliPath(null, process.env) : undefined;
+  const antigravityCliPath = configuredBackends.has("antigravity") ? resolveAntigravityCliPath(env.AGY_CLI_PATH, process.env) : undefined;
   if (configuredBackends.has("antigravity")) {
     if (antigravityCliPath) {
       logger.info({ source: antigravityCliPath.source, path: antigravityCliPath.path }, "Antigravity CLI path resolved");
