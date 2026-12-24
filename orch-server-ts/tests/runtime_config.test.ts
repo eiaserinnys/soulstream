@@ -910,9 +910,52 @@ describe("worker runtime config and route allowlist", () => {
     }
   });
 
+  it("returns 404 for an unseeded node until its seed creates the node config", async () => {
+    const { sql } = database();
+    await seedCentralRuntimeConfigIfAbsent(sql, createDefaultCentralRuntimeConfig(), "system:env-seed");
+    const app = workerApp(sql);
+
+    try {
+      const missing = await app.inject({
+        method: "GET",
+        url: "/api/worker-config/runtime?node_id=node-new",
+      });
+      expect(missing.statusCode).toBe(404);
+      expect(missing.json()).toMatchObject({
+        detail: { error: { code: "RUNTIME_CONFIG_NODE_NOT_FOUND" } },
+      });
+
+      const seeded = await app.inject({
+        method: "POST",
+        url: "/api/worker-config/seed",
+        payload: {
+          nodeId: "node-new",
+          nodeConfig: { sessionIsolationMode: "enforce", worktreeMcpEnabled: true },
+        },
+      });
+      expect(seeded.statusCode).toBe(200);
+      expect(seeded.json()).toMatchObject({ nodeId: "node-new", seeded: true });
+
+      const runtime = await app.inject({
+        method: "GET",
+        url: "/api/worker-config/runtime?node_id=node-new",
+      });
+      expect(runtime.statusCode).toBe(200);
+      expect(runtime.json()).toMatchObject({
+        nodeId: "node-new",
+        config: { node: { sessionIsolationMode: "enforce", worktreeMcpEnabled: true } },
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
   it("enforces node credential matching and registers both worker routes in the allowlist", async () => {
     const central = createDefaultCentralRuntimeConfig();
-    const { sql } = database({ [CENTRAL_RUNTIME_CONFIG_KEY]: central });
+    const { sql } = database({
+      [CENTRAL_RUNTIME_CONFIG_KEY]: central,
+      [NODE_RUNTIME_CONFIGS_KEY]: { nodes: { "node-a": createDefaultNodeRuntimeConfig() } },
+    });
     const app = workerApp(sql, { node_id: "node-a" });
     try {
       const allowed = await app.inject({

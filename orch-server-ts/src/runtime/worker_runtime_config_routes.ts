@@ -200,6 +200,13 @@ export function registerWorkerRuntimeConfigRoutes(
         });
       }
       const nodeConfigs = await getNodeRuntimeConfigs(sql);
+      if (!Object.hasOwn(nodeConfigs.nodes, resolvedNode.nodeId)) {
+        throw new RuntimeConfigError(
+          404,
+          "RUNTIME_CONFIG_NODE_NOT_FOUND",
+          "Node runtime config was not found.",
+        );
+      }
       const opencodeGoApiKey = await readOpencodeGoApiKey(sql);
       const config = resolveWorkerRuntimeConfig({
         centralConfig: central.config,

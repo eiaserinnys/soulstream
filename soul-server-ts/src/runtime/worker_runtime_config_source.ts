@@ -165,13 +165,13 @@ export class WorkerRuntimeConfigSource {
       if (!response.ok) {
         this.options.logger.warn(
           { status: response.status },
-          "Worker runtime config seed was not accepted; continuing with central config",
+          "Worker runtime config seed was not accepted; keeping the last known config or environment",
         );
       }
     } catch (error) {
       this.options.logger.warn(
         { error: errorMessage(error) },
-        "Worker runtime config seed failed; continuing with central config",
+        "Worker runtime config seed failed; keeping the last known config or environment",
       );
     }
   }
