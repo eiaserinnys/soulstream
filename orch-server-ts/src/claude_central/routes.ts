@@ -1,3 +1,4 @@
+import { accountResponse, type ResolveViewer } from "../usage/account_visibility.js";
 import { setupCaller } from "../admin/backend_setup_checks.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 
@@ -30,6 +31,7 @@ export type ClaudeCentralRouteService = {
 };
 
 export type ClaudeCentralRouteOptions = {
+  viewer?: ResolveViewer;
   readonly service: ClaudeCentralRouteService;
 };
 
@@ -44,7 +46,7 @@ export function registerClaudeCentralRoutes(
     "/api/claude-auth/central/accounts",
     async (_request, reply) => {
       try {
-        return reply.send(await options.service.getAccountList());
+        return reply.send(await accountResponse(reply, options.viewer, await options.service.getAccountList()));
       } catch (error) {
         return sendServiceError(reply, error);
       }
@@ -58,7 +60,7 @@ export function registerClaudeCentralRoutes(
       const patch = parseAccountPatch(request.body);
       if (patch === null) return invalidRequestReply(reply, "올바르지 않은 Claude 계정 수정 요청입니다.");
       try {
-        return reply.send(await options.service.patchAccount(request.params.id, patch));
+        return reply.send(await accountResponse(reply, options.viewer, await options.service.patchAccount(request.params.id, patch)));
       } catch (error) {
         return sendServiceError(reply, error);
       }

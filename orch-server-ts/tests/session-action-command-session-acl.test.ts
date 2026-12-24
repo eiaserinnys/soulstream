@@ -133,6 +133,7 @@ function createProductionProviders(
     sessionCatalogRoutes: { accessProvider, provider: {} },
     authRoutes: { resolveTokenAccess: async () => ({ ok: true as const }) },
     authenticatedUserResolvers: { resolveOAuthAccess: async () => null },
+    usageSummaryRoutes: { service: {}, viewer: async () => null },
     modelPresetAvailability: {},
     modelCatalog: {},
     nodeAgentProfileRoutes: { provider: {} },

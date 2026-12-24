@@ -1,3 +1,4 @@
+import type { Viewer } from "../usage/account_visibility.js";
 import { moveFolderPolicy } from "../board/board_access.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyRequest } from "fastify";
@@ -43,7 +44,7 @@ export class ConversationService {
       initialize:(request,binding,execution) => this.initialize(request,binding,execution) });
   }
 
-  models(profile?: string) { return this.deps.catalog.models(profile); }
+  models(profile?: string, viewer?: Viewer) { return this.deps.catalog.models(profile, viewer); }
   profiles() { return this.deps.catalog.profiles(); }
   private model(id: string) { return this.deps.catalog.model(id); }
   private async expandRequest(body: EnsureRequest): Promise<EnsureRequest> {

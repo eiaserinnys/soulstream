@@ -129,3 +129,14 @@ describe("usage summary route", () => {
     await app.close();
   });
 });
+
+it("does not send cached usage on access lookup failure", async () => {
+  const service = { getSummary: vi.fn(), collectOnce: vi.fn() };
+  const viewer = async () => { throw new Error("Access lookup failed"); };
+  const app = createApp({ config, usageSummaryRoutes: { service, viewer } });
+  for (const url of ["/api/usage/summary", "/api/usage/stream"]) {
+    expect((await app.inject(url)).statusCode).toBe(500);
+  }
+  expect(service.getSummary).not.toHaveBeenCalled();
+  await app.close();
+});

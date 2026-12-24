@@ -1022,3 +1022,36 @@ describe("OpenCode Go preset availability", () => {
     expect(availability.weekly_headroom).toMatchObject({ status: "unavailable", remaining_percent: null });
   });
 });
+
+it("limits quota to usable accounts and requires backend access for a custom endpoint", () => {
+  const service = createService({
+    node: poolNode(undefined, [preset, { ...preset, id: "kimi-victor" }]),
+    usage: summary(poolProvider([
+      { ...poolAccount("a"), usage: { five_hour: {used_percent: 100, resets_at: T05}, seven_day: null } },
+      poolAccount("b"),
+    ])),
+  });
+  const list = (ids: string[]) => service.listForNode("node-a", {
+    useScope: () => ({ kind: "accounts", accountIds: ids }),
+    canSetUp: () => true,
+  });
+  expect(list(["a"])?.[0]).toMatchObject({ available: false, account_pool: { total_count: 1 } });
+  expect(list([])?.[0]).toMatchObject({ available: false, reason: "no_account_permission" });
+  expect(list(["a"])?.[1]).toMatchObject({ available: false, reason: "no_account_permission" });
+  expect(service.listForNode("node-a", {
+    useScope: () => ({ kind: "all_except", deniedAccountIds: ["b"] }),
+    canSetUp: () => false,
+  })?.[1]).toMatchObject({ available: true });
+});
+
+it("keeps an idle account usable and respects a worker block on the only usable account", () => {
+  const list = (account: UsageSummaryClaudeAccount) => createService({
+    node: poolNode(), usage: summary(poolProvider([account, poolAccount("other")])),
+  }).listForNode("node-a", {
+    useScope: () => ({ kind: "accounts", accountIds: ["a"] }), canSetUp: () => false,
+  })?.[0];
+  expect(list(poolAccount("a", null, "idle"))?.available).toBe(true);
+  expect(list(poolAccount("a", {scope: "all", until: T05}))).toMatchObject({
+    available: false, resets_at: T05,
+  });
+});
