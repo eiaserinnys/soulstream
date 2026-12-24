@@ -109,7 +109,7 @@ it("seeds only Claude use on fresh installs and upgrades and keeps resource cons
     cleanup,
     schema: fresh,
   } = await openIsolatedPostgres({ max: 1 });
-  const upgrade = fresh + "_upgrade";
+  const upgrade = "upgrade_" + fresh;
   try {
     async function checkSeeds() {
       const roles = await sql`SELECT id, system_key FROM roles`;
