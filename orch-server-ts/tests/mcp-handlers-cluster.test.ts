@@ -1,3 +1,4 @@
+import { evaluateFolders } from "../src/board/folder_policy.js";
 import { describe, expect, it, vi } from "vitest";
 import { recurringJobTools, type McpToolName } from "@soulstream/mcp-contract";
 import { PendingNodeCommandTimeoutError } from "../src/node/pending_commands.js";
@@ -112,7 +113,13 @@ function fixture() {
 describe("list_node_model_presets", () => {
   it.each([false, true])("omits account rows and counts for restricted sessions, detail %s", async detail => {
     const f = fixture();
-    Object.assign(f.options, { cards: { resolveAccess: () => ({ restricted: true }) } });
+    f.options.resolveSessionOwner = async () => ({ ownerEmail: "owner@example.com", callerInfo });
+    f.options.resolveOwnerAccess = async () => ({
+      restricted: true,
+      policy: evaluateFolders("owner", [{ id: "caller-folder", parent_folder_id: null }], [
+        { role_id: "member", resource_id: "caller-folder", level: "use" },
+      ]),
+    });
     f.options.cluster.nodeAgentProfiles.modelPresetProvider = { listForNode: () => fullPresets() as never };
     const result = await f.call("list_node_model_presets", { node_id: "node-remote", detail });
     expect(JSON.stringify(result)).toContain("claude-sigma");
