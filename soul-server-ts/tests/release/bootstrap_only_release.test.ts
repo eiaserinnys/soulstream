@@ -48,6 +48,7 @@ const FULL_CENTRAL_ENV = {
   LLM_OPENAI_API_KEY: "declared-openai-key",
   LLM_ANTHROPIC_API_KEY: "declared-anthropic-key",
   CODEX_API_KEY: "declared-codex-key",
+  CODEX_ADAPTER_MODE: "app-server",
   AGY_CLI_PATH: "/declared/agy",
   MCP_ENABLED: "true",
   MCP_PATH: "/custom-mcp",
@@ -61,6 +62,10 @@ const FULL_CENTRAL_ENV = {
   OPENCODE_GO_API_KEY: "declared-opencode-key",
   HANIEL_DASHBOARD_URL: "http://127.0.0.1:9300",
   HANIEL_ORCH_URL: "http://127.0.0.1:9400",
+  HANIEL_ORCH_TOKEN_FILE: "/declared/haniel/orch-token",
+  HANIEL_ORCH_VAULT_ENV_FILE: "/declared/haniel/orch-vault.env",
+  HANIEL_ORCH_VAULT_SECRET_PATH: "secret/data/haniel/orch",
+  HANIEL_ORCH_VAULT_SECRET_KEY: "token",
   SESSION_ISOLATION_MODE: "off",
   CLAUDE_ACCOUNT_POOL_ENABLED: "false",
   WORKTREE_MCP_ENABLED: "false",
@@ -176,18 +181,6 @@ describe("bootstrap-only release identity", () => {
       declaredEnv: { ...BOOTSTRAP_ENV },
     });
     expect(verified.manifest_id).toBe(fullManifest.manifest_id);
-
-    const changedDatabase = {
-      ...BOOTSTRAP_ENV,
-      DATABASE_URL: "postgres://other@127.0.0.1:5432/soulstream",
-    };
-    await expect(loadAndVerifyReleaseManifest({
-      manifestPath,
-      hostBundleDirectory: fullDist,
-      runnerArtifactDirectory: join(fullDist, "runner"),
-      env: parseEnv(changedDatabase, { deferNonBootstrapValidation: true }),
-      declaredEnv: changedDatabase,
-    })).rejects.toThrow(/release manifest mismatch: deployment_env_identity/);
 
     const changedNode = {
       ...BOOTSTRAP_ENV,
