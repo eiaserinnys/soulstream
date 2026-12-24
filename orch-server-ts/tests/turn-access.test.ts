@@ -116,3 +116,38 @@ it("refreshes all three backend scopes on every turn and gates only the session 
     await expect(turn()).rejects.toMatchObject({code:"WORKER_ACCOUNT_SCOPE_UNSUPPORTED"});
   } finally {await db.cleanup();}
 });
+
+it("rechecks SQL grants, keeps the earlier sender and fails closed on old workers", async () => {
+  const { resolveAgentEffectivePermission } = await import("../src/session/agent_effective_permission.js");
+  const { createBackendPermissionResolver } = await import("../src/session/backend_permission.js");
+  const { selectTurnAccounts } = await import("../src/session/session_command_router.js");
+  const db = await (await import("./isolated_postgres_harness.js")).openIsolatedPostgres();
+  try {
+    const {sql} = db;
+    const [owner] = await sql`INSERT INTO users(email,is_admin) VALUES('owner@test',true) RETURNING id`;
+    const [profile] = await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES('turn','Turn',${owner!.id}) RETURNING principal_id`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) SELECT id,'agent_profile',${profile!.principal_id} FROM roles WHERE system_key='admin'`;
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id) VALUES('turn','turn',${owner!.id})`;
+    const users = new Map<string,string>();
+    for (const key of ["a","b"]) {
+      const [user] = await sql`INSERT INTO users(email) VALUES(${key+"@test"}) RETURNING id`;
+      users.set(key, user!.id);
+      const [role] = await sql`INSERT INTO roles(name) VALUES(${key}) RETURNING id`;
+      await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES(${role!.id},'user',${user!.id})`;
+      await sql`INSERT INTO role_entries(role_id,resource_kind,backend_id,level,effect,account_key) VALUES(${role!.id},'backend_account','claude','use','allow',${key})`;
+    }
+    const resolve = createBackendPermissionResolver(async()=>sql as unknown as import("../src/runtime/live_db_sql.js").LivePostgresSql,async()=>null);
+    const turn = (ids:string[], modern=true, custom=false) => selectTurnAccounts(ids,
+      {nodeId:"n",capabilities:{steering_denial_v1:modern}}, async batch => {
+        const permission = await resolveAgentEffectivePermission(sql,"turn",undefined,batch.map(id=>({kind:"user",userId:users.get(id)!})));
+        return {backend:"claude", accounts:{scopes:await permission.resolveAccountScopes(resolve),customEndpoint:()=>custom,reportDenied:()=>{}}};
+      });
+    expect(await turn(["b","a"])).toMatchObject({deniedDeliveryIds:["a"],accounts:{scopes:{claude:{accountIds:["b"]}}}});
+    expect(await turn(["a"],true,true)).toMatchObject({deniedDeliveryIds:["a"]});
+    await sql`DELETE FROM role_entries WHERE account_key='b'`;
+    expect(await turn(["b","a"])).toMatchObject({deniedDeliveryIds:["b"],accounts:{scopes:{claude:{accountIds:["a"]}}}});
+    const legacy = await turn(["b","a"],false);
+    expect(legacy).not.toHaveProperty("deniedDeliveryIds");
+    expect(legacy.accounts.scopes.claude).toEqual({kind:"accounts",accountIds:[]});
+  } finally { await db.cleanup(); }
+});

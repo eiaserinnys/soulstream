@@ -30,6 +30,7 @@ export function readAccountScopes(value: unknown): BackendScopes {
 }
 
 export interface HostDecision {
+  deniedDeliveryIds?: string[];
   accountScopeByBackend?: BackendScopes;
   nonAdminOwner: boolean;
   profileAllowListed: boolean;

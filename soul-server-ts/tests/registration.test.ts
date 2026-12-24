@@ -79,6 +79,7 @@ describe("buildRegistrationMsg (Phase B-3 yaml-driven)", () => {
       app_heartbeat_v1: true,
       attachment_import_v1: true,
       runner_inventory_v1: true,
+      steering_denial_v1: true,
       node_git_setup_v1: true,
       agent_login_v1: true,
     });
@@ -112,6 +113,7 @@ describe("buildRegistrationMsg (Phase B-3 yaml-driven)", () => {
       app_heartbeat_v1: true,
       attachment_import_v1: true,
       runner_inventory_v1: true,
+      steering_denial_v1: true,
       node_git_setup_v1: true,
       agent_login_v1: true,
       runner_process_v1: true,
@@ -172,6 +174,7 @@ describe("buildRegistrationMsg (Phase B-3 yaml-driven)", () => {
       app_heartbeat_v1: true,
       attachment_import_v1: true,
       runner_inventory_v1: true,
+      steering_denial_v1: true,
       node_git_setup_v1: true,
     });
     expect(msg.supported_backends).toEqual([]);
@@ -271,6 +274,7 @@ describe("buildRegistrationMsg (Phase B-3 yaml-driven)", () => {
       app_heartbeat_v1: true,
       attachment_import_v1: true,
       runner_inventory_v1: true,
+      steering_denial_v1: true,
       node_git_setup_v1: true,
       agent_login_v1: true,
     });
@@ -364,6 +368,7 @@ describe("Claude account pool registration capability", () => {
       app_heartbeat_v1: true,
       attachment_import_v1: true,
       runner_inventory_v1: true,
+      steering_denial_v1: true,
       node_git_setup_v1: true,
       claude_account_pool_v1: true,
       account_scope_v1: true,
