@@ -127,7 +127,9 @@ export function buildClaudeSdkOptions({
       if (toolNamespace) externalPrefixes.push("mcp__" + toolNamespace + "__");
     }
     const tools = options.explicitTools;
-    options = { ...options, resolvedMcpServers: [...servers, ...optedIn], env: options.env ?? {},
+    // 내장 도구가 없어도 CLI가 사용자 글의 @경로 파일·폴더를 읽어 대화에 붙이므로 자동 첨부를 끈다.
+    options = { ...options, resolvedMcpServers: [...servers, ...optedIn],
+      env: { ...(options.env ?? {}), CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" },
       allowedTools: servers.flatMap(server => tools.map(tool => `mcp__${server.name?.trim()}__${tool}`)) };
   }
   const executablePath =
