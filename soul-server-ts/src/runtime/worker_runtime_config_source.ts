@@ -12,7 +12,6 @@ import {
   resolvedWorkerRuntimeConfigSchema,
   workerRuntimeConfigResponseSchema,
   type ResolvedWorkerRuntimeConfig,
-  type WorkerRuntimeNodeConfig,
   type WorkerSeedPayload,
 } from "./worker_runtime_config_types.js";
 
@@ -225,31 +224,60 @@ function parseCsv(value: string | undefined): string[] {
   return value.split(",").map((item) => item.trim()).filter(Boolean);
 }
 
+export type ExtractWorkerSeedPayloadOptions = {
+  portable?: boolean;
+};
+
 /**
  * 현재 env에 있는 노드별·워커 설정을 중앙 DB 시드 요청 본문으로 조립한다.
- * 기본값과 다른 atom/orch/haniel 값은 `nodeConfig.overrides`에만 담는다.
+ * 중앙 대비 다른 값은 orch가 노드 overrides로 판정한다.
  */
 export function extractWorkerSeedPayloadFromEnv(
   env: WorkerSeedEnv,
   rawEnv: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
+  options: ExtractWorkerSeedPayloadOptions = {},
 ): WorkerSeedPayload {
   const atomRuleRootIds = env.ATOM_RULE_ROOT_IDS;
+  const atomServerUrl = nonEmpty(env.ATOM_SERVER_URL);
   const orchToken = nonEmpty(env.hanielOrchToken) ?? readTokenFile(env.HANIEL_ORCH_TOKEN_FILE);
   const dashboardToken =
     nonEmpty(env.hanielDashboardToken) ?? readTokenFile(env.HANIEL_DASHBOARD_TOKEN_FILE) ?? "";
-
-  const overrides: NonNullable<WorkerRuntimeNodeConfig["overrides"]> = {};
-  if (env.ATOM_ENABLED === true) overrides.atomEnabled = true;
-  const atomServerUrl = nonEmpty(env.ATOM_SERVER_URL);
-  if (atomServerUrl) overrides.atomServerUrl = atomServerUrl;
-  if (atomRuleRootIds.length > 0) overrides.atomRuleRootIds = [...atomRuleRootIds];
   const hanielOrchUrl = nonEmpty(env.HANIEL_ORCH_URL);
-  if (hanielOrchUrl) overrides.hanielOrchUrl = hanielOrchUrl;
-  if (orchToken) overrides.hanielOrchToken = orchToken;
 
   const rawBackends = rawEnv.SOULSTREAM_BACKENDS;
   const soulstreamBackends =
     rawBackends && rawBackends.trim() ? [...env.SOULSTREAM_BACKENDS] : null;
+
+  const nodeConfig: NonNullable<WorkerSeedPayload["nodeConfig"]> = {
+    soulstreamBackends,
+    modelCatalogGroups: parseCsv(env.MODEL_CATALOG_GROUPS),
+    worktreeMcpEnabled: env.WORKTREE_MCP_ENABLED,
+    worktreeCreateTimeoutMs: env.WORKTREE_CREATE_TIMEOUT_MS,
+    soulRunnerProcessEnabled: env.SOUL_RUNNER_PROCESS_ENABLED,
+    sessionIsolationMode: env.SESSION_ISOLATION_MODE,
+    agentsConfigPath: nonEmpty(env.AGENTS_CONFIG_PATH) ?? null,
+    agentCommonFilesDir: nonEmpty(rawEnv.AGENT_COMMON_FILES_DIR) ?? null,
+    agyCliPath: nonEmpty(env.AGY_CLI_PATH) ?? null,
+    codexCliPath: nonEmpty(env.CODEX_CLI_PATH) ?? null,
+    claudeAccountsDir: nonEmpty(env.CLAUDE_ACCOUNTS_DIR) ?? null,
+    claudeAuthTokenPath: nonEmpty(env.CLAUDE_AUTH_TOKEN_PATH) ?? null,
+    claudeSharedHomeDir: nonEmpty(env.CLAUDE_SHARED_HOME_DIR) ?? null,
+    dashUserPortrait: env.DASH_USER_PORTRAIT,
+    incomingFileDir: nonEmpty(env.INCOMING_FILE_DIR) ?? null,
+    soulRunnerStateDir: nonEmpty(env.SOUL_RUNNER_STATE_DIR) ?? null,
+    soulRunnerArtifactDir: nonEmpty(env.SOUL_RUNNER_ARTIFACT_DIR) ?? null,
+    soulRunnerReleasesDir: nonEmpty(env.SOUL_RUNNER_RELEASES_DIR) ?? null,
+    worktreeProjectsRoot: nonEmpty(env.WORKTREE_PROJECTS_ROOT) ?? null,
+    sessionIsolationPastaPath: nonEmpty(env.SESSION_ISOLATION_PASTA_PATH) ?? null,
+    sessionIsolationTestDatabase: nonEmpty(env.SESSION_ISOLATION_TEST_DATABASE) ?? null,
+    hanielDashboardUrl: nonEmpty(env.HANIEL_DASHBOARD_URL) ?? null,
+    hanielDashboardToken: dashboardToken,
+  };
+  if (options.portable === true) {
+    delete nodeConfig.soulRunnerArtifactDir;
+    delete nodeConfig.codexCliPath;
+    delete nodeConfig.agentsConfigPath;
+  }
 
   return {
     nodeId: env.SOULSTREAM_NODE_ID,
@@ -278,8 +306,8 @@ export function extractWorkerSeedPayloadFromEnv(
     },
     atom: {
       enabled: env.ATOM_ENABLED === true,
-      ...(atomServerUrl ? { serverUrl: atomServerUrl } : {}),
-      ...(atomRuleRootIds.length > 0 ? { ruleRootIds: [...atomRuleRootIds] } : {}),
+      serverUrl: atomServerUrl ?? "",
+      ruleRootIds: [...atomRuleRootIds],
     },
     integrations: {
       llmOpenaiApiKey: env.LLM_OPENAI_API_KEY ?? "",
@@ -288,31 +316,6 @@ export function extractWorkerSeedPayloadFromEnv(
       hanielOrchUrl: hanielOrchUrl ?? null,
       hanielOrchToken: orchToken ?? "",
     },
-    nodeConfig: {
-      soulstreamBackends,
-      modelCatalogGroups: parseCsv(env.MODEL_CATALOG_GROUPS),
-      worktreeMcpEnabled: env.WORKTREE_MCP_ENABLED,
-      worktreeCreateTimeoutMs: env.WORKTREE_CREATE_TIMEOUT_MS,
-      soulRunnerProcessEnabled: env.SOUL_RUNNER_PROCESS_ENABLED,
-      sessionIsolationMode: env.SESSION_ISOLATION_MODE,
-      agentsConfigPath: env.AGENTS_CONFIG_PATH,
-      agentCommonFilesDir: nonEmpty(rawEnv.AGENT_COMMON_FILES_DIR) ?? null,
-      agyCliPath: env.AGY_CLI_PATH ?? null,
-      codexCliPath: env.CODEX_CLI_PATH ?? null,
-      claudeAccountsDir: env.CLAUDE_ACCOUNTS_DIR ?? null,
-      claudeAuthTokenPath: env.CLAUDE_AUTH_TOKEN_PATH ?? null,
-      claudeSharedHomeDir: env.CLAUDE_SHARED_HOME_DIR ?? null,
-      dashUserPortrait: env.DASH_USER_PORTRAIT,
-      incomingFileDir: env.INCOMING_FILE_DIR,
-      soulRunnerStateDir: env.SOUL_RUNNER_STATE_DIR ?? null,
-      soulRunnerArtifactDir: env.SOUL_RUNNER_ARTIFACT_DIR ?? null,
-      soulRunnerReleasesDir: env.SOUL_RUNNER_RELEASES_DIR ?? null,
-      worktreeProjectsRoot: env.WORKTREE_PROJECTS_ROOT ?? null,
-      sessionIsolationPastaPath: env.SESSION_ISOLATION_PASTA_PATH ?? null,
-      sessionIsolationTestDatabase: env.SESSION_ISOLATION_TEST_DATABASE ?? null,
-      hanielDashboardUrl: nonEmpty(env.HANIEL_DASHBOARD_URL) ?? null,
-      hanielDashboardToken: dashboardToken,
-      ...(Object.keys(overrides).length > 0 ? { overrides } : {}),
-    },
+    nodeConfig,
   };
 }

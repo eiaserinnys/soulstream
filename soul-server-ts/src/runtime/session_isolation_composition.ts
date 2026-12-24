@@ -1,6 +1,6 @@
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 
 import type { AgentRegistry } from "../agent_registry.js";
 import type { EffectiveWorkerEnv } from "./worker_runtime_config_merge.js";
@@ -171,6 +171,10 @@ async function prepareRunnerIsolation(
     hostWorkspaceRoot: request.task.profileWorkspaceDir ?? request.agent.workspace_dir,
     // attachment materializer와 같은 해석(상대 경로는 서비스 cwd 기준)이다.
     incomingRoot: resolve(env.INCOMING_FILE_DIR),
+    workerRuntimeConfigDirectory: join(
+      dirname(resolve(env.AGENT_PROFILE_CACHE_PATH)),
+      "worker-runtime-config",
+    ),
     homeDirectory,
     uid,
     policy: loaded.policy,

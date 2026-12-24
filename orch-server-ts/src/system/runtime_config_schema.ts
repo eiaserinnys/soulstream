@@ -7,12 +7,19 @@ export const NODE_RUNTIME_CONFIGS_KEY = "node_runtime_configs";
 
 const DEFAULT_MCP_ALLOWED_HOSTS = ["localhost", "127.0.0.1"];
 
+export const WORKER_LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace"] as const;
+export const SOULSTREAM_BACKENDS = ["claude", "codex", "antigravity"] as const;
+export const SESSION_ISOLATION_MODES = ["off", "enforce"] as const;
+export const WORKTREE_CREATE_TIMEOUT_MS_MAX = 1_800_000;
+
+const nullablePathSchema = z.string().min(1).nullable();
+
 const atomConfigSchema = z.object({
   enabled: z.boolean(),
   serverUrl: z.string(),
   publicUrl: z.string().nullable(),
   rootNodeId: z.string().nullable(),
-  ruleRootIds: z.array(z.string()),
+  ruleRootIds: z.array(z.string().uuid()),
 });
 
 const authBoundarySchema = z.object({
@@ -35,7 +42,7 @@ const externalIngressSchema = z.object({
   bearerToken: z.string(),
   nodeName: z.string().nullable(),
   mcpAllowedHosts: z.array(z.string()),
-  eventsStateFile: z.string().nullable(),
+  eventsStateFile: nullablePathSchema,
 });
 
 const claudeOauthSchema = z.object({
@@ -72,10 +79,10 @@ const usageSummarySchema = z.object({
 
 const orchestratorSchema = z.object({
   dashboardDir: z.string(),
-  agentCharactersDir: z.string().nullable(),
-  portableNodeReleasesDir: z.string().nullable(),
-  agyCliPath: z.string().nullable(),
-  codexCliPath: z.string().nullable(),
+  agentCharactersDir: nullablePathSchema,
+  portableNodeReleasesDir: nullablePathSchema,
+  agyCliPath: nullablePathSchema,
+  codexCliPath: nullablePathSchema,
   defaultPasAgentId: z.string().nullable(),
   persistentSessionBootstrap: z.boolean(),
   installLanguage: z.string().nullable(),
@@ -84,7 +91,7 @@ const orchestratorSchema = z.object({
 });
 
 const workerDefaultsSchema = z.object({
-  logLevel: z.string(),
+  logLevel: z.enum(WORKER_LOG_LEVELS),
   dashUserName: z.string(),
   mcpEnabled: z.boolean(),
   mcpPath: z.string(),
@@ -92,17 +99,17 @@ const workerDefaultsSchema = z.object({
   mcpAllowedHosts: z.array(z.string()),
   claudeAccountPoolEnabled: z.boolean(),
   claudeSessionRuntimeV2Enabled: z.boolean(),
-  claudeSessionRuntimeIdleTtlMs: z.number().int().nonnegative(),
+  claudeSessionRuntimeIdleTtlMs: z.number().int().positive(),
   claudeSessionRuntimeMaxEntries: z.number().int().positive(),
   claudeSessionRuntimeTurnTimeoutMs: z.number().int().positive(),
-  claudeBackgroundFollowupDeadlineMs: z.number().int().nonnegative(),
-  claudeBackgroundRetentionCapMs: z.number().int().nonnegative(),
+  claudeBackgroundFollowupDeadlineMs: z.number().int().positive(),
+  claudeBackgroundRetentionCapMs: z.number().int().positive(),
   codexAppServerRequestTimeoutMs: z.number().int().positive().nullable(),
   codexAppServerStartupTimeoutMs: z.number().int().positive().nullable(),
-  codexDetachedResultRetentionMs: z.number().int().nonnegative(),
+  codexDetachedResultRetentionMs: z.number().int().positive(),
   soulRunnerLeaseTimeoutMs: z.number().int().positive(),
   soulRunnerReaperIntervalMs: z.number().int().positive(),
-  soulRunnerTerminalRetentionMs: z.number().int().nonnegative(),
+  soulRunnerTerminalRetentionMs: z.number().int().positive(),
   sessionIsolationLocalMcp: z.string().nullable(),
   sessionIsolationTestDatabaseUrl: z.string(),
 });
@@ -131,7 +138,7 @@ export type RuntimeConfigPatch = z.infer<typeof runtimeConfigPatchSchema>;
 const nodeRuntimeConfigOverridesSchema = z.object({
   atomEnabled: z.boolean().optional(),
   atomServerUrl: z.string().optional(),
-  atomRuleRootIds: z.array(z.string()).optional(),
+  atomRuleRootIds: z.array(z.string().uuid()).optional(),
   hanielOrchUrl: z.string().nullable().optional(),
   hanielOrchToken: z.string().optional(),
   workerDefaults: workerDefaultsSchema.partial().optional(),
@@ -140,26 +147,26 @@ const nodeRuntimeConfigOverridesSchema = z.object({
 export type NodeRuntimeConfigOverrides = z.infer<typeof nodeRuntimeConfigOverridesSchema>;
 
 export const nodeRuntimeConfigSchema = z.object({
-  soulstreamBackends: z.array(z.string()).nullable(),
+  soulstreamBackends: z.array(z.enum(SOULSTREAM_BACKENDS)).nullable(),
   modelCatalogGroups: z.array(z.string()),
   worktreeMcpEnabled: z.boolean(),
-  worktreeCreateTimeoutMs: z.number().int().positive(),
+  worktreeCreateTimeoutMs: z.number().int().positive().max(WORKTREE_CREATE_TIMEOUT_MS_MAX),
   soulRunnerProcessEnabled: z.boolean(),
-  sessionIsolationMode: z.enum(["off", "observe", "enforce"]),
-  agentsConfigPath: z.string().nullable(),
-  agentCommonFilesDir: z.string().nullable(),
-  agyCliPath: z.string().nullable(),
-  codexCliPath: z.string().nullable(),
-  claudeAccountsDir: z.string().nullable(),
-  claudeAuthTokenPath: z.string().nullable(),
-  claudeSharedHomeDir: z.string().nullable(),
+  sessionIsolationMode: z.enum(SESSION_ISOLATION_MODES),
+  agentsConfigPath: nullablePathSchema,
+  agentCommonFilesDir: nullablePathSchema,
+  agyCliPath: nullablePathSchema,
+  codexCliPath: nullablePathSchema,
+  claudeAccountsDir: nullablePathSchema,
+  claudeAuthTokenPath: nullablePathSchema,
+  claudeSharedHomeDir: nullablePathSchema,
   dashUserPortrait: z.string(),
-  incomingFileDir: z.string().nullable(),
-  soulRunnerStateDir: z.string().nullable(),
-  soulRunnerArtifactDir: z.string().nullable(),
-  soulRunnerReleasesDir: z.string().nullable(),
-  worktreeProjectsRoot: z.string().nullable(),
-  sessionIsolationPastaPath: z.string().nullable(),
+  incomingFileDir: nullablePathSchema,
+  soulRunnerStateDir: nullablePathSchema,
+  soulRunnerArtifactDir: nullablePathSchema,
+  soulRunnerReleasesDir: nullablePathSchema,
+  worktreeProjectsRoot: nullablePathSchema,
+  sessionIsolationPastaPath: nullablePathSchema,
   sessionIsolationTestDatabase: z.string().nullable(),
   hanielDashboardUrl: z.string().nullable(),
   hanielDashboardToken: z.string(),

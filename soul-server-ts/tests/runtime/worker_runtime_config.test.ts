@@ -12,7 +12,10 @@ import {
   applyCentralWorkerRuntimeConfig,
   validateEffectiveWorkerEnv,
 } from "../../src/runtime/worker_runtime_config_merge.js";
-import { WorkerRuntimeConfigSource } from "../../src/runtime/worker_runtime_config_source.js";
+import {
+  extractWorkerSeedPayloadFromEnv,
+  WorkerRuntimeConfigSource,
+} from "../../src/runtime/worker_runtime_config_source.js";
 import type { ResolvedWorkerRuntimeConfig } from "../../src/runtime/worker_runtime_config_types.js";
 import {
   deriveInternalMcpHealthUrl,
@@ -255,6 +258,77 @@ describe("applyCentralWorkerRuntimeConfig and validateEffectiveWorkerEnv", () =>
     const effective = applyCentralWorkerRuntimeConfig(bootstrapEnv, centralConfig(), bootstrapRaw);
     expect(() => validateEffectiveWorkerEnv({ ...effective, MCP_REQUIRE_AUTH: false }))
       .toThrow(/MCP_REQUIRE_AUTH/);
+  });
+
+  it("keeps env Haniel sources when the central pair is incomplete", () => {
+    const envRaw = {
+      ...bootstrapRaw,
+      HANIEL_DASHBOARD_URL: "http://127.0.0.1:9300",
+      HANIEL_DASHBOARD_TOKEN_FILE: "/srv/haniel/dashboard-token",
+      HANIEL_ORCH_URL: "http://127.0.0.1:9400",
+      HANIEL_ORCH_VAULT_ENV_FILE: "/srv/haniel/orch-vault.env",
+      HANIEL_ORCH_VAULT_SECRET_PATH: "secret/data/orch",
+      HANIEL_ORCH_VAULT_SECRET_KEY: "token",
+    };
+    const bootstrapEnv = parseEnv(envRaw, { deferNonBootstrapValidation: true });
+    const central = centralConfig();
+    central.integrations.hanielOrchUrl = "http://127.0.0.1:9400";
+    central.integrations.hanielOrchToken = "";
+    central.node.hanielDashboardUrl = "http://127.0.0.1:9300";
+    central.node.hanielDashboardToken = "";
+
+    const effective = applyCentralWorkerRuntimeConfig(bootstrapEnv, central, envRaw);
+    expect(() => validateEffectiveWorkerEnv(effective)).not.toThrow();
+    expect(effective.HANIEL_ORCH_URL).toBe("http://127.0.0.1:9400");
+    expect(effective.HANIEL_ORCH_VAULT_ENV_FILE).toBe("/srv/haniel/orch-vault.env");
+    expect(effective.HANIEL_ORCH_VAULT_SECRET_PATH).toBe("secret/data/orch");
+    expect(effective.HANIEL_ORCH_VAULT_SECRET_KEY).toBe("token");
+    expect(effective.HANIEL_ORCH_TOKEN_FILE).toBeUndefined();
+    expect(effective.HANIEL_DASHBOARD_URL).toBe("http://127.0.0.1:9300");
+    expect(effective.HANIEL_DASHBOARD_TOKEN_FILE).toBe("/srv/haniel/dashboard-token");
+    expect(effective.hanielOrchToken).toBeUndefined();
+    expect(effective.hanielDashboardToken).toBeUndefined();
+
+    const bareBootstrap = parseEnv(bootstrapRaw, { deferNonBootstrapValidation: true });
+    const unconfigured = applyCentralWorkerRuntimeConfig(bareBootstrap, central, bootstrapRaw);
+    expect(unconfigured.HANIEL_ORCH_URL).toBeUndefined();
+    expect(unconfigured.HANIEL_ORCH_TOKEN_FILE).toBeUndefined();
+    expect(unconfigured.HANIEL_ORCH_VAULT_ENV_FILE).toBeUndefined();
+    expect(unconfigured.HANIEL_DASHBOARD_URL).toBeUndefined();
+    expect(unconfigured.HANIEL_DASHBOARD_TOKEN_FILE).toBeUndefined();
+    expect(() => validateEffectiveWorkerEnv(unconfigured)).not.toThrow();
+  });
+
+  it("lets the launcher env beat central paths on portable nodes and omits them from the seed", () => {
+    const runtimeRaw = {
+      ...bootstrapRaw,
+      SOUL_RUNNER_ARTIFACT_DIR: "/new/runner-artifact",
+      CODEX_CLI_PATH: "/new/codex",
+      AGENTS_CONFIG_PATH: "/new/agents.yaml",
+      SOULSTREAM_PORTABLE_NODE: "1",
+      PORTABLE_LOCAL_MCP_AUTHORIZATION: "Bearer node-token",
+    };
+    const bootstrapEnv = parseEnv(runtimeRaw, { deferNonBootstrapValidation: true });
+    const central = centralConfig();
+    central.node.soulRunnerArtifactDir = "/old/runner-artifact";
+    central.node.codexCliPath = "/old/codex";
+    central.node.agentsConfigPath = "/old/agents.yaml";
+
+    const effective = applyCentralWorkerRuntimeConfig(
+      bootstrapEnv,
+      central,
+      runtimeRaw,
+      { portable: true },
+    );
+    expect(() => validateEffectiveWorkerEnv(effective)).not.toThrow();
+    expect(effective.SOUL_RUNNER_ARTIFACT_DIR).toBe("/new/runner-artifact");
+    expect(effective.CODEX_CLI_PATH).toBe("/new/codex");
+    expect(effective.AGENTS_CONFIG_PATH).toBe("/new/agents.yaml");
+
+    const seed = extractWorkerSeedPayloadFromEnv(bootstrapEnv, runtimeRaw, { portable: true });
+    expect(seed.nodeConfig).not.toHaveProperty("soulRunnerArtifactDir");
+    expect(seed.nodeConfig).not.toHaveProperty("codexCliPath");
+    expect(seed.nodeConfig).not.toHaveProperty("agentsConfigPath");
   });
 });
 

@@ -557,6 +557,145 @@ describe("idempotent seeds", () => {
       await app.close();
     }
   });
+
+  it("records per-node overrides for differing worker defaults, atom, and missing haniel orch", async () => {
+    const { sql } = database();
+    await seedCentralRuntimeConfigIfAbsent(sql, createDefaultCentralRuntimeConfig(), "system:env-seed");
+    const app = workerApp(sql);
+    const ruleRootIds = ["11111111-1111-4111-8111-111111111111"];
+
+    try {
+      const first = await app.inject({
+        method: "POST",
+        url: "/api/worker-config/seed",
+        payload: {
+          nodeId: "node-a",
+          workerDefaults: { logLevel: "debug", claudeSessionRuntimeIdleTtlMs: 600_000 },
+          atom: { enabled: true, serverUrl: "https://atom.example", ruleRootIds },
+          integrations: { hanielOrchUrl: "https://orch.example", hanielOrchToken: "orch-token" },
+          nodeConfig: { worktreeMcpEnabled: true },
+        },
+      });
+      expect(first.statusCode).toBe(200);
+      expect(first.json()).toMatchObject({ nodeId: "node-a", seeded: true });
+
+      const second = await app.inject({
+        method: "POST",
+        url: "/api/worker-config/seed",
+        payload: {
+          nodeId: "node-b",
+          workerDefaults: { logLevel: "error", claudeSessionRuntimeIdleTtlMs: 600_000 },
+          atom: { enabled: false, serverUrl: "https://atom.example", ruleRootIds },
+          integrations: { hanielOrchUrl: null, hanielOrchToken: "" },
+          nodeConfig: { worktreeMcpEnabled: false },
+        },
+      });
+      expect(second.statusCode).toBe(200);
+      expect(second.json()).toMatchObject({ nodeId: "node-b", seeded: true });
+
+      const runtime = await app.inject({
+        method: "GET",
+        url: "/api/worker-config/runtime?node_id=node-b",
+      });
+      expect(runtime.statusCode).toBe(200);
+      expect(runtime.json().config).toMatchObject({
+        atom: { enabled: false, serverUrl: "https://atom.example", ruleRootIds },
+        integrations: { hanielOrchUrl: null, hanielOrchToken: "" },
+        workerDefaults: { logLevel: "error", claudeSessionRuntimeIdleTtlMs: 600_000 },
+        node: { worktreeMcpEnabled: false },
+      });
+      expect((await getNodeRuntimeConfigs(sql)).nodes["node-b"]?.overrides).toEqual({
+        atomEnabled: false,
+        hanielOrchUrl: null,
+        hanielOrchToken: "",
+        workerDefaults: { logLevel: "error" },
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("fills the global codex key from the first node that sets it and keeps it afterwards", async () => {
+    const { sql } = database();
+    await seedCentralRuntimeConfigIfAbsent(sql, createDefaultCentralRuntimeConfig(), "system:env-seed");
+    const app = workerApp(sql);
+
+    try {
+      const first = await app.inject({
+        method: "POST",
+        url: "/api/worker-config/seed",
+        payload: {
+          nodeId: "node-a",
+          workerDefaults: { logLevel: "debug" },
+          integrations: { codexApiKey: "" },
+          nodeConfig: {},
+        },
+      });
+      expect(first.statusCode).toBe(200);
+      expect((await getCentralRuntimeConfig(sql)).config?.integrations.codexApiKey).toBe("");
+
+      const second = await app.inject({
+        method: "POST",
+        url: "/api/worker-config/seed",
+        payload: {
+          nodeId: "node-b",
+          integrations: { codexApiKey: "node-b-codex" },
+          nodeConfig: {},
+        },
+      });
+      expect(second.statusCode).toBe(200);
+      expect((await getCentralRuntimeConfig(sql)).config?.integrations.codexApiKey)
+        .toBe("node-b-codex");
+
+      const third = await app.inject({
+        method: "POST",
+        url: "/api/worker-config/seed",
+        payload: {
+          nodeId: "node-c",
+          integrations: { codexApiKey: "node-c-codex" },
+          nodeConfig: {},
+        },
+      });
+      expect(third.statusCode).toBe(200);
+      expect((await getCentralRuntimeConfig(sql)).config?.integrations.codexApiKey)
+        .toBe("node-b-codex");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("rejects worker-invalid settings on admin save", async () => {
+    const { sql } = database();
+    const app = adminApp(sql);
+
+    try {
+      const observe = await app.inject({
+        method: "PUT",
+        url: "/api/admin/settings/node-runtime-configs/node-a",
+        payload: { expectedVersion: 0, config: { sessionIsolationMode: "observe" } },
+      });
+      expect(observe.statusCode).toBe(422);
+
+      const backend = await app.inject({
+        method: "PUT",
+        url: "/api/admin/settings/node-runtime-configs/node-a",
+        payload: { expectedVersion: 0, config: { soulstreamBackends: ["unknown"] } },
+      });
+      expect(backend.statusCode).toBe(422);
+
+      const retention = await app.inject({
+        method: "PUT",
+        url: "/api/admin/settings/runtime-config",
+        payload: {
+          expectedVersion: 0,
+          config: { workerDefaults: { claudeBackgroundRetentionCapMs: 0 } },
+        },
+      });
+      expect(retention.statusCode).toBe(422);
+    } finally {
+      await app.close();
+    }
+  });
 });
 
 describe("DB priority merge and bootstrap loading", () => {
@@ -699,7 +838,7 @@ describe("worker runtime config and route allowlist", () => {
     const central = createDefaultCentralRuntimeConfig();
     central.atom.enabled = true;
     central.atom.serverUrl = "https://central-atom.example";
-    central.atom.ruleRootIds = ["root-a"];
+    central.atom.ruleRootIds = ["11111111-1111-4111-8111-111111111111"];
     central.authBoundary.jwtSecret = "central-jwt-secret";
     central.integrations.typesafeApiKey = "typesafe-key";
     central.integrations.turnSummaryOpenaiKey = "turn-key";
@@ -709,12 +848,12 @@ describe("worker runtime config and route allowlist", () => {
     central.workerDefaults.mcpAllowedHosts = ["central-host"];
     const node = createDefaultNodeRuntimeConfig();
     node.worktreeMcpEnabled = true;
-    node.sessionIsolationMode = "observe";
+    node.sessionIsolationMode = "enforce";
     node.hanielDashboardToken = "node-dash-secret";
     node.overrides = {
       atomEnabled: false,
       atomServerUrl: "https://node-atom.example",
-      atomRuleRootIds: ["root-b"],
+      atomRuleRootIds: ["22222222-2222-4222-8222-222222222222"],
       hanielOrchUrl: "https://node-orch.example",
       hanielOrchToken: "node-orch-secret",
       workerDefaults: { logLevel: "debug", claudeSessionRuntimeMaxEntries: 32 },
@@ -743,7 +882,7 @@ describe("worker runtime config and route allowlist", () => {
           atom: {
             enabled: false,
             serverUrl: "https://node-atom.example",
-            ruleRootIds: ["root-b"],
+            ruleRootIds: ["22222222-2222-4222-8222-222222222222"],
           },
           authBoundary: { jwtSecret: "central-jwt-secret" },
           integrations: {
@@ -760,7 +899,7 @@ describe("worker runtime config and route allowlist", () => {
           },
           node: {
             worktreeMcpEnabled: true,
-            sessionIsolationMode: "observe",
+            sessionIsolationMode: "enforce",
             hanielDashboardToken: "node-dash-secret",
           },
         },

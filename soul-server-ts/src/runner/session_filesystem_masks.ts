@@ -654,6 +654,9 @@ export async function prepareIsolationMasks(
   // 6b. 노드 incoming 루트. 정책 mask가 덮지 않는 배치에서도 다른 세션의 첨부가
   // 보이지 않게 늘 가리고, 이 세션 폴더만 plan이 RO로 다시 연다.
   await addMask(input.incomingRoot, false);
+  if (input.workerRuntimeConfigDirectory !== undefined) {
+    await addMask(input.workerRuntimeConfigDirectory, false);
+  }
 
   // `.env` 가림 탐색에 쓸 RO 재노출 뿌리. mask 아래에서 다시 여는 경로는
   // 그 아래 `.env`도 다시 보이므로 함께 훑는다.

@@ -62,7 +62,7 @@ export type { WorkerComposition, WorkerCompositionParams } from "./worker_compos
 
 function workerProcessEnv(env: WorkerCompositionParams["env"]): NodeJS.ProcessEnv {
   const base = withoutHanielEnvironment(process.env);
-  return !base.AGENT_COMMON_FILES_DIR && env.agentCommonFilesDir
+  return env.agentCommonFilesDir
     ? { ...base, AGENT_COMMON_FILES_DIR: env.agentCommonFilesDir }
     : base;
 }

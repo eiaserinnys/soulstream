@@ -230,6 +230,11 @@ export interface IsolationPreparationInput {
    * `<세션 ID>` 폴더 하나만 읽기 전용으로 열고 루트 자체는 mask한다.
    */
   incomingRoot: string;
+  /**
+   * 중앙 런타임 설정 캐시 폴더(노드 데이터 폴더 아래 `worker-runtime-config`).
+   * 평문 캐시가 restricted 세션에 보이지 않도록 항상 mask한다.
+   */
+  workerRuntimeConfigDirectory?: string;
   homeDirectory: string;
   uid: number;
   policy: IsolationPolicy;

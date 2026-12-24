@@ -1,6 +1,7 @@
 import { isPortableMcpNode, resolveMcpCentralModePath } from "./mcp_central/state.js";
 import dotenv from "dotenv";
 import { ZodError } from "zod";
+import { chmodSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -83,10 +84,11 @@ function parseBootstrapEnv(): Env {
 function resolveEffectiveEnv(
   bootstrapEnv: Env,
   central: ResolvedWorkerRuntimeConfig | null,
+  portable: boolean,
 ): EffectiveWorkerEnv {
   try {
     return validateEffectiveWorkerEnv(
-      applyCentralWorkerRuntimeConfig(bootstrapEnv, central, process.env),
+      applyCentralWorkerRuntimeConfig(bootstrapEnv, central, process.env, { portable }),
     );
   } catch (err) {
     return exitOnEnvError(err);
@@ -113,20 +115,26 @@ async function main(): Promise<void> {
   const isPortableNode = isPortableMcpNode(process.env, releaseManifest);
 
   const nodeDataDirectory = dirname(resolve(bootstrapEnv.AGENT_PROFILE_CACHE_PATH));
+  const workerRuntimeConfigDirectory = join(nodeDataDirectory, "worker-runtime-config");
+  mkdirSync(workerRuntimeConfigDirectory, { recursive: true, mode: 0o700 });
+  chmodSync(workerRuntimeConfigDirectory, 0o700);
   const orchProxyConfig = buildOrchProxyConfig(bootstrapEnv);
   const workerRuntimeConfigSource = new WorkerRuntimeConfigSource({
     nodeId: bootstrapEnv.SOULSTREAM_NODE_ID,
     runtimeUrl: `${orchProxyConfig.baseUrl}/api/worker-config/runtime`,
     seedUrl: `${orchProxyConfig.baseUrl}/api/worker-config/seed`,
-    cachePath: join(nodeDataDirectory, "worker-runtime-config.json"),
+    cachePath: join(workerRuntimeConfigDirectory, "worker-runtime-config.json"),
     headers: orchProxyConfig.headers,
     logger,
-    seedPayload: extractWorkerSeedPayloadFromEnv(bootstrapEnv, process.env),
+    seedPayload: extractWorkerSeedPayloadFromEnv(bootstrapEnv, process.env, {
+      portable: isPortableNode,
+    }),
   });
   await workerRuntimeConfigSource.start();
   const env: EffectiveWorkerEnv = resolveEffectiveEnv(
     bootstrapEnv,
     workerRuntimeConfigSource.get(),
+    isPortableNode,
   );
   logger.level = env.LOG_LEVEL;
 
