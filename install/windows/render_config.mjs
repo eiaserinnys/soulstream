@@ -4,8 +4,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import {
   chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
-import { posix, win32 } from 'node:path';
+import { join as hostJoin, posix, win32 } from 'node:path';
 import { readEnvValue } from './lib.mjs';
+import { readInstallChoices, writeInstallChoices } from './install_state.mjs';
 
 export const ATOM_API_KEY_RE = /^[A-Za-z0-9._~+/=-]+$/;
 // The agents a new install creates beside the backend agents, and which of them is the default PAS.
@@ -20,6 +21,11 @@ const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0
 const ORCH_KEYS = 'ENVIRONMENT SYSTEM_BEARER_TOKEN LEGACY_SERVICE_ACCESS LEGACY_SERVICE_TOKEN_ACCESS HOST PORT DEFAULT_EXECUTION_NODE_ID DEFAULT_PAS_AGENT_ID PERSISTENT_SESSION_BOOTSTRAP SOULSTREAM_INSTALL_LANGUAGE DATABASE_URL DASHBOARD_DIR SOULSTREAM_PUBLIC_URL CORS_ALLOWED_ORIGINS AUTH_BEARER_TOKEN JWT_SECRET DASHBOARD_ADMIN_PASSWORD TAILSCALE_AUTH_ENABLED TAILSCALE_ALLOWED_LOGIN ATOM_ENABLED ATOM_SERVER_URL ATOM_PUBLIC_URL SKILL_CATALOG_NODE_ID DOMAIN_CATALOG_NODE_ID AGY_CLI_PATH'.split(' ');
 const WORKER_KEYS = 'ENVIRONMENT SOULSTREAM_NODE_ID SOULSTREAM_UPSTREAM_URL SOULSTREAM_BACKENDS AUTH_BEARER_TOKEN JWT_SECRET PORTABLE_LOCAL_MCP_AUTHORIZATION HOST PORT MCP_INTERNAL_PORT MCP_ENABLED MCP_PATH MCP_REQUIRE_AUTH MCP_ALLOWED_HOSTS AGENTS_CONFIG_PATH AGENT_COMMON_FILES_DIR EVENT_OUTBOX_DIR INCOMING_FILE_DIR SOUL_RUNNER_PROCESS_ENABLED SOUL_RUNNER_STATE_DIR SOUL_RUNNER_ARTIFACT_DIR SOUL_RUNNER_RELEASES_DIR WORKTREE_MCP_ENABLED WORKTREE_PROJECTS_ROOT SESSION_ISOLATION_MODE CLAUDE_ACCOUNT_POOL_ENABLED ATOM_ENABLED ATOM_SERVER_URL CLAUDE_AUTH_TOKEN_PATH CODEX_ADAPTER_MODE CLAUDE_CODE_EXECPATH CODEX_CLI_PATH AGY_CLI_PATH DISABLE_AUTOUPDATER'.split(' ');
 const WIN_AGENT_HOME_KEYS = ['CLAUDE_ACCOUNTS_DIR', 'CLAUDE_SHARED_HOME_DIR', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME'];
+
+const TRIM_ORCH_KEEP = 'ENVIRONMENT HOST PORT DATABASE_URL AUTH_BEARER_TOKEN MIGRATION_DATABASE_URL'.split(' ');
+const TRIM_WORKER_KEEP = 'ENVIRONMENT DATABASE_URL HOST PORT SOULSTREAM_NODE_ID SOULSTREAM_UPSTREAM_URL AUTH_BEARER_TOKEN EVENT_OUTBOX_DIR AGENT_PROFILE_CACHE_PATH MCP_INTERNAL_PORT PORTABLE_LOCAL_MCP_AUTHORIZATION CODEX_HOME CLAUDE_CONFIG_DIR'.split(' ');
+const TRIM_ORCH_KNOWN = 'ENVIRONMENT HOST PORT DATABASE_URL AUTH_BEARER_TOKEN JWT_SECRET SYSTEM_BEARER_TOKEN DASHBOARD_ADMIN_PASSWORD SOULSTREAM_PUBLIC_URL CORS_ALLOWED_ORIGINS ATOM_PUBLIC_URL LEGACY_SERVICE_ACCESS LEGACY_SERVICE_TOKEN_ACCESS DEFAULT_EXECUTION_NODE_ID DEFAULT_PAS_AGENT_ID PERSISTENT_SESSION_BOOTSTRAP SOULSTREAM_INSTALL_LANGUAGE DASHBOARD_DIR SKILL_CATALOG_NODE_ID DOMAIN_CATALOG_NODE_ID ATOM_ENABLED ATOM_SERVER_URL AGY_CLI_PATH TAILSCALE_AUTH_ENABLED TAILSCALE_ALLOWED_LOGIN MIGRATION_DATABASE_URL NODE_NAME AGENT_CHARACTERS_DIR ATOM_ROOT_NODE_ID SYSTEM_TIMEZONE ALLOWED_EMAIL CLAUDE_OAUTH_CLIENT_ID CLAUDE_OAUTH_CALLBACK_URL CODEX_CLI_PATH TYPESAFE_API_KEY TURN_SUMMARY_OPENAI_KEY USAGE_SUMMARY_POLL_INTERVAL_SECONDS USAGE_SUMMARY_SHARED_ACCOUNTS SOUL_RUNNER_PROCESS_ENABLED SOUL_RUNNER_LEASE_TIMEOUT_MS PORTABLE_NODE_RELEASES_DIR DASHBOARD_USER_FOLDER_ACCESS MCP_EXTERNAL_INGRESS_ENABLED MCP_EXTERNAL_INGRESS_PATH MCP_EXTERNAL_INGRESS_SOURCE MCP_EXTERNAL_INGRESS_DISPLAY_NAME MCP_EXTERNAL_INGRESS_BEARER_TOKEN MCP_EXTERNAL_EVENTS_STATE_FILE MCP_ALLOWED_HOSTS'.split(' ');
+const TRIM_WORKER_KNOWN = 'ENVIRONMENT DATABASE_URL HOST PORT SOULSTREAM_NODE_ID SOULSTREAM_UPSTREAM_URL SOULSTREAM_BACKENDS AUTH_BEARER_TOKEN JWT_SECRET EVENT_OUTBOX_DIR AGENT_PROFILE_CACHE_PATH MCP_INTERNAL_PORT LOG_LEVEL DASH_USER_NAME DASH_USER_PORTRAIT LLM_OPENAI_API_KEY LLM_ANTHROPIC_API_KEY CODEX_API_KEY CODEX_CLI_PATH AGY_CLI_PATH CODEX_ADAPTER_MODE CODEX_APP_SERVER_REQUEST_TIMEOUT_MS CODEX_APP_SERVER_STARTUP_TIMEOUT_MS CODEX_DETACHED_RESULT_RETENTION_MS SOUL_RUNNER_PROCESS_ENABLED SOUL_RUNNER_STATE_DIR SOUL_RUNNER_ARTIFACT_DIR SOUL_RUNNER_RELEASES_DIR SOUL_RUNNER_LEASE_TIMEOUT_MS SOUL_RUNNER_REAPER_INTERVAL_MS SOUL_RUNNER_TERMINAL_RETENTION_MS AGENTS_CONFIG_PATH MODEL_CATALOG_GROUPS INCOMING_FILE_DIR CLAUDE_AUTH_TOKEN_PATH CLAUDE_ACCOUNT_POOL_ENABLED CLAUDE_ACCOUNTS_DIR CLAUDE_SHARED_HOME_DIR CLAUDE_SESSION_RUNTIME_V2_ENABLED CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS CLAUDE_SESSION_RUNTIME_MAX_ENTRIES CLAUDE_SESSION_RUNTIME_TURN_TIMEOUT_MS CLAUDE_BACKGROUND_FOLLOWUP_DEADLINE_MS CLAUDE_BACKGROUND_RETENTION_CAP_MS ATOM_ENABLED ATOM_SERVER_URL ATOM_RULE_ROOT_IDS MCP_ENABLED MCP_PATH MCP_REQUIRE_AUTH MCP_ALLOWED_HOSTS WORKTREE_MCP_ENABLED WORKTREE_CREATE_TIMEOUT_MS WORKTREE_PROJECTS_ROOT SESSION_ISOLATION_MODE SESSION_ISOLATION_PASTA_PATH SESSION_ISOLATION_LOCAL_MCP SESSION_ISOLATION_TEST_DATABASE SESSION_ISOLATION_TEST_DATABASE_URL HANIEL_DASHBOARD_URL HANIEL_DASHBOARD_TOKEN_FILE HANIEL_ORCH_URL HANIEL_ORCH_TOKEN_FILE HANIEL_DASHBOARD_TOKEN HANIEL_ORCH_TOKEN AGENT_COMMON_FILES_DIR CLAUDE_CODE_EXECPATH DISABLE_AUTOUPDATER'.split(' ');
 
 const AGENTS_MD = `# Soulstream workspace
 
@@ -232,6 +238,45 @@ function syncCommonFiles(root, path) {
   copyFileSync(path.join(root, 'scripts', 'check-ui-css.mjs'), path.join(target, 'skills', 'html-make', 'scripts', 'check-ui-css.mjs'));
 }
 
+function trimEnvFile(target, keepKeys, knownKeys, win) {
+  if (!existsSync(target)) throw new Error(`Missing env file: ${target}`);
+  const keep = new Set(keepKeys);
+  const known = new Set(knownKeys);
+  const lines = readFileSync(target, 'utf8').split('\n');
+  const output = [];
+  for (const line of lines) {
+    const match = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(line);
+    if (match !== null) {
+      if (keep.has(match[1])) { output.push(line); continue; }
+      if (known.has(match[1])) continue;
+    }
+    output.push(line);
+  }
+  const temp = `${target}.tmp-${process.pid}`;
+  writeFileSync(temp, output.join('\n'), { mode: 0o600 });
+  if (!win) chmodSync(temp, 0o600);
+  renameSync(temp, target);
+}
+
+export function trimEnvFiles({ platform, root }) {
+  const win = platform === 'win32';
+  trimEnvFile(hostJoin(root, '.env.orch'), TRIM_ORCH_KEEP, TRIM_ORCH_KNOWN, win);
+  trimEnvFile(hostJoin(root, '.env.soul-server-ts'), TRIM_WORKER_KEEP, TRIM_WORKER_KNOWN, win);
+}
+
+function resolveRenderBackends(options, savedChoices, path, root) {
+  if (Array.isArray(options.backends)) return options.backends;
+  const envBackends = readEnvValue(path.join(root, '.env.soul-server-ts'), 'SOULSTREAM_BACKENDS');
+  const saved = typeof savedChoices.backends === 'string' ? savedChoices.backends : '';
+  const raw = (envBackends || saved || (options.platform === 'win32' ? 'claude,codex' : 'claude,codex,antigravity')).split(',');
+  const requested = raw.map((value) => value.trim()).filter(Boolean);
+  const allowed = ['claude', 'codex', 'antigravity'];
+  if (requested.length === 0 || requested.some((name) => !allowed.includes(name))) {
+    throw new Error(`Invalid backends: ${raw.join(',')}`);
+  }
+  return allowed.filter((name) => requested.includes(name));
+}
+
 /**
  * options: platform, home (user home), root (soulstream checkout), workspace, agentHome (win32: the folder that holds
  * the worker's own Claude and Codex logins), backends (array), ports
@@ -242,8 +287,11 @@ function syncCommonFiles(root, path) {
 export function renderConfig(options) {
   const platform = options.platform;
   const path = platform === 'win32' ? win32 : posix;
-  const { home, root, backends } = options;
+  const { home, root } = options;
   const workspace = options.workspace ?? path.join(home, 'workspace');
+  const statePaths = { platform, root, installRoot: options.installRoot ?? root };
+  const savedChoices = readInstallChoices(statePaths);
+  const backends = resolveRenderBackends(options, savedChoices, path, root);
   const { nodes, warnings: seedWarnings } = readAtomSeedMap(path.join(root, 'config', '.atom-seed-map.json'));
   const atomApiKey = readAtomApiKey(path.join(root, '.atom-api-key'));
   mkdirSync(path.join(root, 'config'), { recursive: true });
@@ -252,15 +300,42 @@ export function renderConfig(options) {
   mkdirSync(path.join(workspace, '.local', 'artifacts'), { recursive: true });
   syncCommonFiles(root, path);
   const orchEnv = path.join(root, '.env.orch');
-  const kept = { url: readEnvValue(orchEnv, 'SOULSTREAM_PUBLIC_URL'), cors: readEnvValue(orchEnv, 'CORS_ALLOWED_ORIGINS'), atom: readEnvValue(orchEnv, 'ATOM_PUBLIC_URL') };
-  const upgrade = existsSync(orchEnv) && !/^LEGACY_SERVICE_ACCESS=/m.test(readFileSync(orchEnv, 'utf8'));
-  if (existsSync(orchEnv)) kept.legacyAccess = upgrade ? 'on' : readEnvValue(orchEnv, 'LEGACY_SERVICE_ACCESS');
+  const envExists = existsSync(orchEnv);
+  const savedString = (key) => (typeof savedChoices[key] === 'string' ? savedChoices[key] : '');
+  const kept = {
+    url: readEnvValue(orchEnv, 'SOULSTREAM_PUBLIC_URL') || savedString('publicUrl'),
+    cors: readEnvValue(orchEnv, 'CORS_ALLOWED_ORIGINS') || savedString('corsAllowedOrigins'),
+    atom: readEnvValue(orchEnv, 'ATOM_PUBLIC_URL') || savedString('atomPublicUrl'),
+  };
+  if (envExists) {
+    const raw = readFileSync(orchEnv, 'utf8');
+    if (/^LEGACY_SERVICE_ACCESS=/m.test(raw)) kept.legacyAccess = readEnvValue(orchEnv, 'LEGACY_SERVICE_ACCESS');
+    else if (savedChoices.legacyServiceAccess !== undefined && savedChoices.legacyServiceAccess !== null && String(savedChoices.legacyServiceAccess) !== '') kept.legacyAccess = String(savedChoices.legacyServiceAccess);
+    else kept.legacyAccess = 'on';
+  }
   kept.systemToken = readEnvValue(orchEnv, 'SYSTEM_BEARER_TOKEN');
-  const o = { ...options, platform, path, workspace, nodes, atomApiKey, kept };
+  const o = { ...options, backends, platform, path, workspace, nodes, atomApiKey, kept };
   const env = renderEnvFiles(o);
   const win = platform === 'win32';
   mergeEnv(path.join(root, '.env.orch'), env.orch, ORCH_KEYS, win);
   mergeEnv(path.join(root, '.env.soul-server-ts'), env.worker, win ? [...WORKER_KEYS, ...WIN_AGENT_HOME_KEYS] : WORKER_KEYS, win);
+  const defaultOrigins = [`http://127.0.0.1:${options.ports.orch}`, `http://localhost:${options.ports.orch}`];
+  const resolvedPublicUrl = options.publicUrl || kept.url || defaultOrigins[0];
+  const resolvedCors = options.publicUrl
+    ? [...new Set([options.publicUrl, ...defaultOrigins])].join(',')
+    : kept.cors || defaultOrigins.join(',');
+  const resolvedAtomPublicUrl = options.atomDashboard === false
+    ? ''
+    : options.atomPublicUrl || kept.atom || `http://127.0.0.1:${options.ports.atom}`;
+  writeInstallChoices(statePaths, {
+    backends: backends.join(','),
+    publicUrl: resolvedPublicUrl,
+    corsAllowedOrigins: resolvedCors,
+    atomPublicUrl: resolvedAtomPublicUrl,
+    legacyServiceAccess: kept.legacyAccess ?? 'off',
+    tailscaleAuthEnabled: options.tailscaleAuthEnabled === true,
+    worktreeProjectsRoot: path.join(workspace, '.projects'),
+  });
   const agentsMdPath = path.join(workspace, 'AGENTS.md');
   const previousAgentsMd = existsSync(agentsMdPath) ? readFileSync(agentsMdPath) : null;
   const warnings = writeManaged(path.join(root, 'config', '.installer-managed.sha256'), [
