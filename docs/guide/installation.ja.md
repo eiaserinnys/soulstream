@@ -90,14 +90,14 @@ Soulstreamを`http://127.0.0.1:5200`、atomを`http://127.0.0.1:4200`で開き�
 
 インストーラーはサービス停止前に両リポジトリを確認します。未コミットの変更、Gitリポジトリでないディレクトリー、解決できないリビジョン、`origin`にないローカルコミット、atom対応前のSoulstreamリビジョン、更新先の祖先でない現在の`HEAD`（`beta`より進んでいる`main`からのインストールを含む）、または対象リビジョンの`install/install.sh`と実行中のインストーラーの不一致を検出すると、サービスを止めずに中断します。既存の環境では、パッケージ、Node.js、CLIを変更する前に、2つの祖先関係の確認とインストーラーの比較を行います。`main`からインストールしたサーバーは、`beta`が追いつくまで`main`のインストーラーと`--ref main --atom-ref main`を使ってください。この2種類の確認は、`--ref`と`--atom-ref`を省略した場合に限ります。Gitの追跡対象外のインストールファイル（設定ファイルと`.env`）は更新を妨げません。
 
-更新では、シークレット、既存の管理者パスワード（入力を求めずに`/home/soulstream/soulstream/.admin-password`を先に読み取る）、両方のデータベース（`soulstream`と`atom`）、既存のワークスペース、インストーラーが管理しない`.env`の行、編集した設定ファイルを保持します。管理対象でも編集済みなら変更を加えず、隣に新しい既定ファイル`<file>.installer-new`を書き出します。完了時に`Configuration:`の下に表示します（[管理対象の設定ファイル](configuration.md#files-the-linux-installer-manages)）。
+更新では、シークレット、既存の管理者パスワード（入力を求めずにランタイム設定の**ダッシュボード管理者パスワード**を先に読み取り、その値が空なら`/home/soulstream/soulstream/.admin-password`を読み取る）、両方のデータベース（`soulstream`と`atom`）、既存のワークスペース、インストーラーが管理しない`.env`の行、編集した設定ファイルを保持します。管理対象でも編集済みなら変更を加えず、隣に新しい既定ファイル`<file>.installer-new`を書き出します。完了時に`Configuration:`の下に表示します（[管理対象の設定ファイル](configuration.md#files-the-linux-installer-manages)）。
 
 確認が済むと、`soulstream-worker`、`soulstream-orch`、`soulstream-atom`を停止し、ソースのチェックアウト、ビルド、移行を行ってから再起動します。最後に両リポジトリの更新前と更新後のリビジョンを表示します。サービスを停止した後で失敗すると、3つとも停止したままになり、`/home/soulstream/soulstream/.local/install-state.json`に失敗した手順とリビジョンが記録されます。原因を直して再実行してください。チェックアウトしたリビジョンとデータベースの復元は手動です。追加だけでは済まないスキーマ変更の前に`soulstream`を、移行のたびに空でない`atom`データベースをダンプします。保存先は`/home/soulstream/soulstream/.local/backups/`です（パーミッションは`0600`、データベースごとに最新3件）。失敗した更新を再実行する間は、その更新で最初に作った`atom`バックアップを使い、新しいダンプは取りません。失敗時の出力と`install-state.json`（`backups`）に、保存先と復元コマンドが表示されます。復元するのは新しいリビジョンを破棄するときだけです。サービスを停止したまま互換性のあるリビジョンをチェックアウトし、`root`シェルから空のデータベースに復元してください。
 
 <a id="changing-the-administrator-password"></a>
 ### 管理者パスワードの変更
 
-ダッシュボードの管理者パスワードだけを変更するには、**設定 → ランタイム設定 → 認証境界**で**ダッシュボード管理者パスワード**に新しい値を入力して保存し、`soulstream-orch`を再起動してください。Soulstreamダッシュボードとatomで共有する管理者パスワードを変更し、`/home/soulstream/soulstream/.admin-password`も合わせるには、対話型SSHセッションで同じ1行インストールコマンドに`--set-admin-password`を付けて再実行してください。非対話で変更する場合は`--admin-password-file <path>`を指定してください。`--backends`を省略すると、保存済みの設定が維持されます。Tailscaleモードの場合は`--tailscale`も指定します。
+Soulstreamダッシュボードとatomで共有する管理者パスワードを変更し、`/home/soulstream/soulstream/.admin-password`も合わせるには、対話型SSHセッションで同じ1行インストールコマンドに`--set-admin-password`を付けて再実行してください。非対話で変更する場合は`--admin-password-file <path>`を指定してください。`--backends`を省略すると、保存済みの設定が維持されます。Tailscaleモードの場合は`--tailscale`も指定します。
 
 ```bash
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'
@@ -109,7 +109,7 @@ rootが所有する`0600`のファイルから、非対話で変更する手順�
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --admin-password-file /root/.soulstream-pass'
 ```
 
-`--ref`と`--atom-ref`を指定しない場合、このコマンドはサーバーを`beta`チャンネルの最新の検証済みバージョンにも更新します。新しいパスワードはダッシュボードとatomにすぐ適用されます。インストーラーは停止前にパスワードを検証します。サービスを停止したら、まず`/home/soulstream/soulstream/.admin-password`に書き込み、`/home/soulstream/atom/.env`を更新して`soulstream-atom`を再起動し、atomのシードにアクセスできるか確認します。パスワードモードでは続けて**ダッシュボード管理者パスワード**のランタイム設定を更新し、`soulstream-orch`を再起動してダッシュボードのログインを確認します。後の手順で失敗した場合はインストーラーを再実行してください。`.admin-password`から新しいパスワードを読み直し、残りのファイルを更新します。片方のサービスのパスワードだけを手で変更しないでください。
+`--ref`と`--atom-ref`を指定しない場合、このコマンドはサーバーを`beta`チャンネルの最新の検証済みバージョンにも更新します。新しいパスワードはダッシュボードとatomにすぐ適用されます。インストーラーは停止前にパスワードを検証します。サービスを停止したら、まず`/home/soulstream/soulstream/.admin-password`に書き込み、`/home/soulstream/atom/.env`を更新して`soulstream-atom`を再起動し、atomのシードにアクセスできるか確認します。パスワードモードでは続けて**ダッシュボード管理者パスワード**のランタイム設定を更新し、`soulstream-orch`を再起動してダッシュボードのログインを確認します。後の手順で失敗した場合はインストーラーを再実行してください。`.admin-password`から新しいパスワードを読み直し、残りのファイルを更新します。**設定 → ランタイム設定 → 認証境界**で**ダッシュボード管理者パスワード**を変更して`soulstream-orch`を再起動すると、ダッシュボードのパスワードだけが変わります。次にインストーラーを実行すると、その値が`.admin-password`とatomにも適用されます。atomのパスワードファイルを手で編集しないでください。
 
 <a id="tailscale-serve"></a>
 ### Tailscale Serve
@@ -183,7 +183,7 @@ Linuxインストーラーは、事前の承認なしでコーディングエー
 <a id="what-agents-can-do"></a>
 ### エージェントができること
 
-インストールされたワーカー設定は、**設定 → ランタイム設定**のローカルノードで**セッション分離モード**を`off`に設定するため、セッションは分離せずに実行されます。このガイドでは分離を有効にする方法を説明しません。各バックエンドは次の設定で承認を求めずに動作します。
+インストールされたワーカーでは、**設定 → ランタイム設定**のローカルノードの**セッション分離モード**が`off`のため、セッションは分離せずに実行されます。このガイドでは分離を有効にする方法を説明しません。各バックエンドは次の設定で承認を求めずに動作します。
 
 - **Claude**の権限モードは既定で`bypassPermissions`です。SDKオプション`allowDangerouslySkipPermissions`が設定されます。エージェントプロファイルの`claude_permission_mode`で変更できます。インストーラーはこの値を設定しません。
 - **Codex**はアプリサーバーアダプターで実行されます。スレッドは`approvalPolicy: "never"`と`sandbox: "danger-full-access"`で開始し、ターンは`sandboxPolicy: { type: "dangerFullAccess" }`を使います。

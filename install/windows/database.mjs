@@ -4,10 +4,40 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { join } from 'node:path';
 import { fail, log, readEnvValue, run } from './lib.mjs';
 import { PASSWORD_RULE_MESSAGE, readAtomApiKey, validateAdminPassword } from './render_config.mjs';
+import { readInstallChoices } from './install_state.mjs';
 
 const hex = (bytes) => randomBytes(bytes).toString('hex');
 
+function hasPendingAdminPassword(ctx) {
+  const pending = readInstallChoices({ platform: ctx.platform, root: ctx.soulDir, installRoot: ctx.installRoot }).pendingOverwrites;
+  return Array.isArray(pending) && pending.includes('adminPassword');
+}
+
+function readCentralAdminPassword(ctx) {
+  let exists;
+  try {
+    exists = psql(ctx, ['-c', "SELECT 1 FROM pg_database WHERE datname='soulstream'"]).trim();
+  } catch (error) {
+    if (/ENOENT/.test(error.message)) return '';
+    throw error;
+  }
+  if (exists !== '1') return '';
+  const table = psql(ctx, ['-c', "SELECT to_regclass('public.system_settings') IS NOT NULL"], { db: 'soulstream' }).trim();
+  if (table !== 't') return '';
+  const output = psql(ctx, ['-c', "SELECT value #>> '{authBoundary,dashboardAdminPassword}' FROM system_settings WHERE setting_key='central_runtime_config'"], { db: 'soulstream' });
+  const value = output.replace(/\r?\n$/, '');
+  if (value === '') return '';
+  if (!validateAdminPassword(value)) {
+    throw fail(`${PASSWORD_RULE_MESSAGE} The dashboard administrator password in runtime settings does not follow this rule. Change it in Settings > Runtime settings > Auth boundary, or rerun the installer with -AdminPasswordFile.`);
+  }
+  return value;
+}
+
 export function readExistingAdminPassword(ctx) {
+  if (!hasPendingAdminPassword(ctx)) {
+    const central = readCentralAdminPassword(ctx);
+    if (central !== '') return central;
+  }
   const saved = join(ctx.soulDir, '.admin-password');
   if (existsSync(saved)) {
     const value = readFileSync(saved, 'utf8').replace(/\r?\n$/, '');

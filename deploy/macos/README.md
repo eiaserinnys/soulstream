@@ -97,7 +97,7 @@ launchctl print gui/$(id -u)/com.haniel.runner | head -40
 
 - **Soul Runner 프로세스 사용**을 켠다
 - **Soul Runner 상태 폴더**를 `/tmp/ss-run`처럼 짧은 절대 경로로. 서비스 계정이 읽기, 쓰기, 실행 권한을 가진다
-- **Soul Runner 산출물 폴더**와 **Soul Runner 릴리스 폴더**는 live checkout 밖의 절대 경로
+- **Soul Runner 산출물 폴더**는 빌드가 만드는 체크아웃 안의 `soul-server-ts/dist/runner`이고, **Soul Runner 릴리스 폴더**만 체크아웃 밖의 절대 경로
 - `PORT`, `MCP_INTERNAL_PORT`는 부트스트랩 env에 두고 `PORT + 1` 충돌 여부를 먼저 실측한다
 - `PATH` 계열은 plist의 `EnvironmentVariables`가 정본이다. 서버 코드는 전역 `process.env.PATH`를 재작성하지 않는다
 

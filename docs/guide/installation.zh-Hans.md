@@ -30,11 +30,11 @@ bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl
 
 `--backends` 接受用逗号分隔的 `claude`、`codex`、`antigravity` 列表，默认值为 `claude,codex,antigravity`。默认常驻会话的智能体是默认智能体组中的 PAS 智能体 Seo Soyoung (PAS) (`seosoyoung-pas`)。省略 `--ref` 和 `--atom-ref` 时，Soulstream 和 atom 都从经过验证的 `origin/beta` 分支安装。要使用最新的开发提交，请用 `main` 上的 `install.sh` 替换 `beta` 的安装脚本，并同时传入 `--ref main --atom-ref main`。也可以用 `--ref <ref>` 固定 Soulstream 的版本，用 `--atom-ref <ref>` 固定 atom 的版本，参数接受分支、标签或提交。
 
-Linux 安装程序默认下载 Antigravity CLI。在仪表板中输入同意短语并接受条款之前，Antigravity 保持关闭。
+Linux 安装程序默认下载 Antigravity CLI。在仪表盘中输入同意短语并接受条款之前，Antigravity 保持关闭。
 
 `--worker-port <port>`（范围 1024 至 65534，默认 `4205`）用于更改工作进程的环回端口。MCP 端口是紧接着的下一个端口（默认为 `4206`）。如果同一台计算机上的其他 Soulstream 工作进程已占用 `4205`，例如在 WSL 中运行的工作进程，请使用此选项。重新运行安装程序时省略此选项会沿用上次的端口。
 
-`--public-url <url>` 和 `--atom-public-url <url>` 设置浏览器打开仪表盘和 atom 时使用的地址，分别是**设置 → 运行时设置 → 认证边界**中的**Soulstream公开URL**和**设置 → 运行时设置 → Atom**中的**公开URL**。这两个选项仅适用于密码模式，不能与 `--tailscale` 一起使用。如果浏览器使用的地址与默认地址 `http://127.0.0.1:5200` 和 `http://127.0.0.1:4200` 不同，例如通过其他本机端口建立 SSH 隧道，或者使用自行配置的反向代理，请指定这两个地址。每个值都必须是没有路径的 `http://` 或 `https://` 源，例如 `http://127.0.0.1:15200`。在密码模式下重新运行时，安装程序会保留运行时设置中已保存的地址，包括你在仪表板中改过的值。在 Tailscale 模式下，每次运行都会根据当前的 tailnet 名称重新写入地址。保存的值将在服务重启后生效。
+`--public-url <url>` 和 `--atom-public-url <url>` 设置浏览器打开仪表盘和 atom 时使用的地址，分别是**设置 → 运行时设置 → 认证边界**中的**Soulstream公开URL**和**设置 → 运行时设置 → Atom**中的**公开URL**。这两个选项仅适用于密码模式，不能与 `--tailscale` 一起使用。如果浏览器使用的地址与默认地址 `http://127.0.0.1:5200` 和 `http://127.0.0.1:4200` 不同，例如通过其他本机端口建立 SSH 隧道，或者使用自行配置的反向代理，请指定这两个地址。每个值都必须是没有路径的 `http://` 或 `https://` 源，例如 `http://127.0.0.1:15200`。在密码模式下重新运行时，安装程序会保留运行时设置中已保存的地址，包括你在仪表盘中改过的值。在 Tailscale 模式下，每次运行都会根据当前的 tailnet 名称重新写入地址。保存的值将在服务重启后生效。
 
 Soulstream 仪表盘和 atom 共用管理员密码。
 
@@ -90,14 +90,14 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 
 安装程序会在停止任何服务前检查两个仓库。遇到以下情况会中止，服务继续运行：有未提交的改动、目录不是 Git 仓库、无法解析版本、`origin` 中没有本地提交、Soulstream 版本早于对 atom 的支持、当前 `HEAD` 不是目标版本的祖先（包括从领先于 `beta` 的 `main` 安装的服务器），或者运行中的安装程序与目标版本的 `install/install.sh` 不同。对已有安装，两项祖先检查和安装程序比较会在更改软件包、Node.js 或 CLI 之前执行。从 `main` 安装的服务器应继续用 `main` 上的安装程序并传入 `--ref main --atom-ref main`，直到 `beta` 追上。这两类检查只在省略 `--ref` 和 `--atom-ref` 时执行。未跟踪的安装文件（配置文件和 `.env`）不会阻止更新。
 
-更新会保留密钥、管理员密码（直接读取 `/home/soulstream/soulstream/.admin-password`，无需输入）、两个数据库（`soulstream` 和 `atom`）、工作区、安装程序未管理的 `.env` 行，以及手动编辑过的配置文件。如果修改过受管理的配置文件，安装程序会把新的默认配置写到同一目录中的 `<file>.installer-new`，并在结束时列在 `Configuration:` 下，原文件仍可继续使用。参阅[受管理的配置文件](configuration.md#files-the-linux-installer-manages)。
+更新会保留密钥、管理员密码（无需输入，先读取运行时设置中的**仪表盘管理员密码**，该值为空时再读取 `/home/soulstream/soulstream/.admin-password`）、两个数据库（`soulstream` 和 `atom`）、工作区、安装程序未管理的 `.env` 行，以及手动编辑过的配置文件。如果修改过受管理的配置文件，安装程序会把新的默认配置写到同一目录中的 `<file>.installer-new`，并在结束时列在 `Configuration:` 下，原文件仍可继续使用。参阅[受管理的配置文件](configuration.md#files-the-linux-installer-manages)。
 
 检查通过后，安装程序会停止 `soulstream-worker`、`soulstream-orch` 和 `soulstream-atom`，然后切换源码、构建、迁移并重启服务。结束时会显示两个仓库更新前后的版本。如果服务停止后某一步失败，三个服务都会保持停止，`/home/soulstream/soulstream/.local/install-state.json` 会保存失败步骤和版本。修复原因后重新运行即可。检出的版本和数据库都需要手动回滚。安装程序在非纯新增的数据库架构变更前备份 `soulstream`，并在每次迁移前备份非空的 `atom` 数据库。转储文件写入 `/home/soulstream/soulstream/.local/backups/`，权限为 `0600`，每个数据库保留最新的 3 份。重试失败的更新时，沿用该次更新的第一份 `atom` 备份，不会生成新的转储。失败信息和 `install-state.json` (`backups`) 会列出备份路径和恢复命令。仅在放弃新版本时恢复备份。保持服务停止，检出兼容版本，然后在 `root` Shell 中恢复到空数据库。
 
 <a id="changing-the-administrator-password"></a>
 ### 更改管理员密码
 
-如果只更改仪表板的管理员密码，请打开**设置 → 运行时设置 → 认证边界**，在**仪表盘管理员密码**中输入新值并保存，然后重启 `soulstream-orch`。如果要更改 Soulstream 仪表板与 atom 共用的管理员密码，并使 `/home/soulstream/soulstream/.admin-password` 保持同步，请在交互式 SSH 会话中用 `--set-admin-password` 重新运行同一条单行安装命令；非交互式更改请传入 `--admin-password-file <path>`。省略 `--backends` 即可保留已保存的后端列表。如果服务器采用 Tailscale 模式，也带上 `--tailscale`。
+如果要更改 Soulstream 仪表盘与 atom 共用的管理员密码，并使 `/home/soulstream/soulstream/.admin-password` 保持同步，请在交互式 SSH 会话中用 `--set-admin-password` 重新运行同一条单行安装命令；非交互式更改请传入 `--admin-password-file <path>`。省略 `--backends` 即可保留已保存的后端列表。如果服务器采用 Tailscale 模式，也带上 `--tailscale`。
 
 ```bash
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'
@@ -109,7 +109,7 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --admin-password-file /root/.soulstream-pass'
 ```
 
-如果省略 `--ref` 和 `--atom-ref`，这条命令也会把服务器更新到 `beta` 渠道最新的已验证版本。新密码立即用于仪表盘和 atom。安装程序会在停止服务前验证新密码。服务停止后，安装程序先写入 `/home/soulstream/soulstream/.admin-password`，再更新 `/home/soulstream/atom/.env`，重启 `soulstream-atom` 并验证能否访问 atom 的初始数据。在密码模式下，还会更新**仪表盘管理员密码**运行时设置，重启 `soulstream-orch` 并验证仪表盘登录。如果后续步骤失败，重新运行安装程序，它会从 `.admin-password` 读取新密码并更新其余文件。请勿单独手动更改其中一个服务的密码。
+如果省略 `--ref` 和 `--atom-ref`，这条命令也会把服务器更新到 `beta` 渠道最新的已验证版本。新密码立即用于仪表盘和 atom。安装程序会在停止服务前验证新密码。服务停止后，安装程序先写入 `/home/soulstream/soulstream/.admin-password`，再更新 `/home/soulstream/atom/.env`，重启 `soulstream-atom` 并验证能否访问 atom 的初始数据。在密码模式下，还会更新**仪表盘管理员密码**运行时设置，重启 `soulstream-orch` 并验证仪表盘登录。如果后续步骤失败，重新运行安装程序，它会从 `.admin-password` 读取新密码并更新其余文件。在**设置 → 运行时设置 → 认证边界**中更改**仪表盘管理员密码**并重启 `soulstream-orch`，只会更改仪表盘密码。下次运行安装程序时，该值也会应用到 `.admin-password` 和 atom。请勿手动编辑 atom 的密码文件。
 
 <a id="tailscale-serve"></a>
 ### Tailscale Serve
@@ -183,10 +183,10 @@ Linux 安装程序会配置个人自动化环境，编程智能体可以直接�
 <a id="what-agents-can-do"></a>
 ### 智能体可以执行的操作
 
-安装后的工作进程配置在**设置 → 运行时设置**中将本地节点的**会话隔离模式**设为 `off`，因此会话在没有隔离的情况下运行。本指南不介绍如何开启隔离。各后端使用以下设置，无需审批即可执行。
+安装后的工作进程中，**设置 → 运行时设置**里本地节点的**会话隔离模式**为 `off`，因此会话在没有隔离的情况下运行。本指南不介绍如何开启隔离。各后端使用以下设置，无需审批即可执行。
 
 - **Claude** 的默认权限模式为 `bypassPermissions`，并启用 SDK 选项 `allowDangerouslySkipPermissions`。可以在智能体配置中用 `claude_permission_mode` 更改，安装程序不设置该值。
-- **Codex**：Codex 使用应用服务器适配器运行。线程以 `approvalPolicy: "never"` 和 `sandbox: "danger-full-access"` 启动，每轮使用 `sandboxPolicy: { type: "dangerFullAccess" }`。
+- **Codex** 使用应用服务器适配器运行。线程以 `approvalPolicy: "never"` 和 `sandbox: "danger-full-access"` 启动，每轮使用 `sandboxPolicy: { type: "dangerFullAccess" }`。
 - **Antigravity** 的 `agy` 以 `--dangerously-skip-permissions` 启动。
 
 智能体可以 `soulstream` 用户身份，在该账号有权限的范围内编辑文件和运行命令。安装程序为服务创建的文件归 `soulstream` 用户所有，因此智能体可以读取。`0600` 权限会限制其他用户访问。
@@ -251,7 +251,7 @@ Soulstream 把自己的 Claude 和 Codex 登录凭据保存在 `<InstallRoot>\ag
 
 你登录 Windows 时，Soulstream 通过名为 `SoulstreamServer` 的计划任务启动。任务不保存 Windows 密码，因此只在你登录期间运行。安装程序会立即启动任务。如果在当前会话中任务未启动，安装程序会说明这一情况并直接启动 Soulstream。下一次登录时由计划任务接管。
 
-重新运行同一命令会重新构建服务。安装程序会保留密钥、管理员密码和数据库，重写配置后重启服务。除非传入 `-PublicUrl` 或 `-AtomPublicUrl`，否则运行时设置中保存的公开地址（**设置 → 运行时设置 → 认证边界**中的**Soulstream公开URL**和**CORS允许来源**，以及**设置 → 运行时设置 → Atom**中的**公开URL**）和 atom 的 `FRONTEND_URL` 都会保留，包括你在仪表板中修改过的值。`config\` 下手动改过的文件会保留，新版本会以 `.installer-new` 为后缀写在同一目录。如果现有数据库版本落后于要安装的版本，安装程序会中止并说明情况，现有数据库版本保持原样。
+重新运行同一命令会重新构建服务。安装程序会保留密钥、管理员密码和数据库，重写配置后重启服务。除非传入 `-PublicUrl` 或 `-AtomPublicUrl`，否则运行时设置中保存的公开地址（**设置 → 运行时设置 → 认证边界**中的**Soulstream公开URL**和**CORS允许来源**，以及**设置 → 运行时设置 → Atom**中的**公开URL**）和 atom 的 `FRONTEND_URL` 都会保留，包括你在仪表盘中修改过的值。`config\` 下手动改过的文件会保留，新版本会以 `.installer-new` 为后缀写在同一目录。如果现有数据库版本落后于要安装的版本，安装程序会中止并说明情况，现有数据库版本保持原样。
 
 Windows 默认关闭会话隔离，会话直接在工作进程内运行。Antigravity 和 Tailscale 不受支持。
 
@@ -363,7 +363,7 @@ pnpm --dir orch-server-ts start
 
 **设置 → 运行时设置**中的 **Claude OAuth** 包含可选的 OAuth**客户端ID**和**回调URL**。将两者留空时，只会关闭从浏览器连接 Claude 账号的流程，编排服务器和其他功能照常运行。如果你有 OAuth 应用，请在那里设置这两个值，并在应用中登记回调 URL，例如 `http://127.0.0.1:5200/api/nodes/claude-auth/callback`。
 
-如果**设置 → 运行时设置 → 编排器**中的**仪表盘目录**为空，编排服务器不会提供仪表板，`GET /` 会返回 `404`。先构建仪表板（第 4 步），再将**仪表盘目录**设为 `unified-dashboard/dist`。
+如果**设置 → 运行时设置 → 编排器**中的**仪表盘目录**为空，编排服务器不会提供仪表盘，`GET /` 会返回 `404`。先构建仪表盘（第 4 步），再将**仪表盘目录**设为 `unified-dashboard/dist`。
 
 在另一个终端中，从仓库根目录启动工作进程，使它能加载 `.env.soul-server-ts`。
 

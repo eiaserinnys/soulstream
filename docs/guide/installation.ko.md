@@ -90,14 +90,14 @@ Soulstream은 `http://127.0.0.1:5200`, atom은 `http://127.0.0.1:4200`에서 같
 
 설치기는 서비스를 멈추기 전에 두 저장소를 확인합니다. 커밋하지 않은 변경, Git 저장소가 아닌 디렉터리, 찾을 수 없는 리비전, `origin`에 없는 로컬 커밋, atom 지원 전 Soulstream 리비전, 업데이트 대상의 조상이 아닌 현재 `HEAD` (`beta`보다 앞선 `main` 설치 포함), 또는 대상 리비전의 `install/install.sh`와 다른 실행 중 설치기를 발견하면 서비스를 멈추기 전에 중단합니다. 기존 설치에서는 조상 관계 검사 두 건과 설치기 비교를 패키지, Node.js, CLI를 바꾸기 전에 수행합니다. `main`에서 설치한 서버는 `beta`가 따라잡을 때까지 `main`의 설치기와 `--ref main --atom-ref main`을 계속 사용하세요. 이 두 검사는 `--ref` 또는 `--atom-ref`를 넘기지 않을 때만 적용합니다. 추적되지 않은 설치 파일 (설정과 `.env`)은 업데이트를 막지 않습니다.
 
-업데이트는 비밀값, 기존 관리자 비밀번호 (입력을 묻지 않고 `/home/soulstream/soulstream/.admin-password`를 먼저 읽음), 두 데이터베이스 (`soulstream`과 `atom`), 기존 작업 공간, 설치기가 관리하지 않는 `.env` 항목과 편집한 설정 파일을 보존합니다. 관리 대상이라도 편집한 파일은 그대로 두고 새 기본본을 옆에 `<file>.installer-new`로 씁니다. 이 파일은 설치가 끝날 때 `Configuration:` 아래에 표시됩니다 ([관리 대상 설정 파일](configuration.md#files-the-linux-installer-manages)).
+업데이트는 비밀값, 기존 관리자 비밀번호 (입력을 묻지 않고 런타임 설정의 **대시보드 관리자 비밀번호**를 먼저 읽고, 그 값이 비어 있으면 `/home/soulstream/soulstream/.admin-password`를 읽음), 두 데이터베이스 (`soulstream`과 `atom`), 기존 작업 공간, 설치기가 관리하지 않는 `.env` 항목과 편집한 설정 파일을 보존합니다. 관리 대상이라도 편집한 파일은 그대로 두고 새 기본본을 옆에 `<file>.installer-new`로 씁니다. 이 파일은 설치가 끝날 때 `Configuration:` 아래에 표시됩니다 ([관리 대상 설정 파일](configuration.md#files-the-linux-installer-manages)).
 
 검사를 통과하면 `soulstream-worker`, `soulstream-orch`, `soulstream-atom`을 멈춘 뒤 소스를 체크아웃하고 빌드와 마이그레이션을 거쳐 다시 시작합니다. 마지막에 두 저장소의 이전 리비전과 새 리비전을 표시합니다. 서비스가 멈춘 뒤 실패하면 세 서비스는 멈춘 상태로 남고 `/home/soulstream/soulstream/.local/install-state.json`에 실패 단계와 리비전을 기록합니다. 원인을 고친 뒤 다시 실행하세요. 체크아웃 리비전과 데이터베이스는 직접 복구해야 합니다. 추가만 하는 변경이 아닌 경우 스키마를 바꾸기 전에 `soulstream`을 덤프하고, 비어 있지 않은 `atom` 데이터베이스는 마이그레이션마다 미리 덤프합니다. 덤프는 `/home/soulstream/soulstream/.local/backups/`에 저장합니다 (권한 `0600`, 데이터베이스별 최근 3개). 실패한 업데이트를 다시 실행하는 동안에는 해당 업데이트의 첫 `atom` 백업을 유지합니다. 실패 출력과 `install-state.json` (`backups`)에서 백업 경로와 복원 명령을 확인할 수 있습니다. 새 리비전을 포기할 때만 복원하세요. 서비스를 멈춘 채로 호환 리비전을 체크아웃하고 `root` 셸에서 빈 데이터베이스에 복원하세요.
 
 <a id="changing-the-administrator-password"></a>
 ### 관리자 비밀번호 변경
 
-대시보드 관리자 비밀번호만 바꾸려면 **설정 → 런타임 설정 → 인증 경계**에서 **대시보드 관리자 비밀번호**에 새 값을 입력하고 저장한 뒤 `soulstream-orch`를 다시 시작하세요. Soulstream 대시보드와 atom이 함께 쓰는 관리자 비밀번호를 바꾸고 `/home/soulstream/soulstream/.admin-password`도 맞추려면 대화형 SSH 세션에서 같은 한 줄 설치 명령에 `--set-admin-password`를 붙여 다시 실행하세요. 비대화형으로 바꾸려면 `--admin-password-file <path>`를 사용하세요. `--backends`를 생략하면 기존 백엔드 설정이 유지됩니다. Tailscale 모드라면 `--tailscale`을 포함하세요.
+Soulstream 대시보드와 atom이 함께 쓰는 관리자 비밀번호를 바꾸고 `/home/soulstream/soulstream/.admin-password`도 맞추려면 대화형 SSH 세션에서 같은 한 줄 설치 명령에 `--set-admin-password`를 붙여 다시 실행하세요. 비대화형으로 바꾸려면 `--admin-password-file <path>`를 사용하세요. `--backends`를 생략하면 기존 백엔드 설정이 유지됩니다. Tailscale 모드라면 `--tailscale`을 포함하세요.
 
 ```bash
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --set-admin-password'
@@ -109,7 +109,7 @@ root 소유의 `0600` 파일로 비대화형 변경을 실행하는 명령입니
 bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --admin-password-file /root/.soulstream-pass'
 ```
 
-`--ref`와 `--atom-ref`를 지정하지 않으면 이 명령은 서버를 `beta` 채널의 최신 검증 버전으로도 업데이트합니다. 새 비밀번호는 대시보드와 atom에 즉시 적용됩니다. 설치기는 서비스를 멈추기 전에 새 비밀번호를 확인합니다. 서비스를 멈춘 뒤에는 `/home/soulstream/soulstream/.admin-password`에 먼저 쓰고, `/home/soulstream/atom/.env`를 갱신한 뒤 `soulstream-atom`을 다시 시작해 atom 시드 접근을 확인합니다. 비밀번호 모드에서는 **대시보드 관리자 비밀번호** 런타임 설정을 갱신하고 `soulstream-orch`를 다시 시작한 뒤 대시보드 로그인을 확인합니다. 이후 단계에서 실패하면 설치기를 다시 실행하세요. `.admin-password`의 새 비밀번호로 남은 파일을 맞춥니다. 한 서비스의 비밀번호만 직접 바꾸지 마세요.
+`--ref`와 `--atom-ref`를 지정하지 않으면 이 명령은 서버를 `beta` 채널의 최신 검증 버전으로도 업데이트합니다. 새 비밀번호는 대시보드와 atom에 즉시 적용됩니다. 설치기는 서비스를 멈추기 전에 새 비밀번호를 확인합니다. 서비스를 멈춘 뒤에는 `/home/soulstream/soulstream/.admin-password`에 먼저 쓰고, `/home/soulstream/atom/.env`를 갱신한 뒤 `soulstream-atom`을 다시 시작해 atom 시드 접근을 확인합니다. 비밀번호 모드에서는 **대시보드 관리자 비밀번호** 런타임 설정을 갱신하고 `soulstream-orch`를 다시 시작한 뒤 대시보드 로그인을 확인합니다. 이후 단계에서 실패하면 설치기를 다시 실행하세요. `.admin-password`의 새 비밀번호로 남은 파일을 맞춥니다. **설정 → 런타임 설정 → 인증 경계**에서 **대시보드 관리자 비밀번호**를 바꾸고 `soulstream-orch`를 다시 시작하면 대시보드 비밀번호만 바뀝니다. 다음에 설치기를 돌리면 그 값이 `.admin-password`와 atom에도 적용됩니다. atom의 비밀번호 파일을 손으로 고치지 마세요.
 
 <a id="tailscale-serve"></a>
 ### Tailscale Serve
@@ -183,7 +183,7 @@ Linux 설치기는 서버에서 매번 허락을 묻지 않고 파일을 편집�
 <a id="what-agents-can-do"></a>
 ### 에이전트가 할 수 있는 일
 
-설치된 워커 설정은 **설정 → 런타임 설정**의 로컬 노드에서 **세션 격리 모드**를 `off`로 설정하므로 세션은 격리 없이 실행됩니다. 이 안내서는 격리를 켜는 방법을 다루지 않습니다. 다음 설정에서는 백엔드마다 승인 요청 없이 실행됩니다.
+설치된 워커는 **설정 → 런타임 설정**의 로컬 노드에서 **세션 격리 모드**가 `off`이므로 세션이 격리 없이 실행됩니다. 이 안내서는 격리를 켜는 방법을 다루지 않습니다. 다음 설정에서는 백엔드마다 승인 요청 없이 실행됩니다.
 
 - **Claude**의 권한 모드 기본값은 `bypassPermissions`이며 SDK 옵션 `allowDangerouslySkipPermissions`가 설정됩니다. 에이전트 프로필에서 `claude_permission_mode`로 바꿀 수 있습니다. 설치기는 이 값을 정하지 않습니다.
 - **Codex**는 앱 서버 어댑터로 실행됩니다. 스레드는 `approvalPolicy: "never"`와 `sandbox: "danger-full-access"`로 시작하고 턴은 `sandboxPolicy: { type: "dangerFullAccess" }`를 사용합니다.

@@ -400,12 +400,41 @@ read_env_value() {
   return 0
 }
 
-# The administrator password already on this server. <root>/.admin-password is the source of truth: setup_secrets
-# rewrites it first, so after a failed password change a plain rerun finishes with the new value.
+# Reads the dashboard administrator password from the central runtime settings in the soulstream database.
+# A missing psql, database, table or row, or an empty value, prints nothing; any error reading an existing
+# database stops the installer.
+read_central_admin_password() {
+  disable_xtrace
+  local raw value exists table
+  command -v psql >/dev/null 2>&1 || return 0
+  exists=$(sudo -u postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -d postgres -c "SELECT 1 FROM pg_database WHERE datname='soulstream'") || return 1
+  [[ "$exists" == 1 ]] || return 0
+  table=$(sudo -u postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -d soulstream -c "SELECT to_regclass('public.system_settings') IS NOT NULL") || return 1
+  [[ "$table" == t ]] || return 0
+  raw=$(sudo -u postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -d soulstream -c "SELECT value #>> '{authBoundary,dashboardAdminPassword}' FROM system_settings WHERE setting_key='central_runtime_config'" && printf x) || return 1
+  value=${raw%x}
+  value=${value%$'\n'}
+  value=${value%$'\r'}
+  [[ -n "$value" ]] || return 0
+  if ! validate_admin_password "$value"; then
+    printf 'The dashboard administrator password in runtime settings does not follow this rule. Change it in Settings > Runtime settings > Auth boundary, or rerun the installer with --set-admin-password.\n' >&2
+    return 1
+  fi
+  printf '%s' "$value"
+  return 0
+}
+
+# The administrator password already on this server. The central runtime setting is the latest value unless this
+# install has a password overwrite pending. setup_secrets rewrites <root>/.admin-password first, so after a failed
+# password change a plain rerun finishes with the new value.
 read_existing_admin_password() {
   disable_xtrace
-  local root=$1 atom_root=$2 existing=
-  if [[ -f "$root/.admin-password" ]]; then
+  local root=$1 atom_root=$2 existing= pending=
+  pending=$(state_pending_overwrites "$root") || return 1
+  if [[ $'\n'"$pending"$'\n' != *$'\n'adminPassword$'\n'* ]]; then
+    existing=$(read_central_admin_password) || return 1
+  fi
+  if [[ -z "$existing" && -f "$root/.admin-password" ]]; then
     existing=$(<"$root/.admin-password") || return 1
   fi
   if [[ -z "$existing" ]]; then existing=$(read_env_value "$root/.env.orch" DASHBOARD_ADMIN_PASSWORD) || return 1; fi

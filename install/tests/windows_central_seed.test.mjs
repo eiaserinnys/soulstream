@@ -4,6 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { copyCommonFiles } from './support/common_files.mjs';
+import { writeCommands } from './support/fixtures.mjs';
+import { readExistingAdminPassword } from '../windows/database.mjs';
 import { renderConfig, trimEnvFiles } from '../windows/render_config.mjs';
 import { importCentralConfig } from '../windows/import_config.mjs';
 import { readInstallChoices, recordPendingOverwrites } from '../windows/install_state.mjs';
@@ -170,5 +172,33 @@ test('importCentralConfig uses pending overwrites from state, keeps them after a
       trim: () => {},
     });
     assert.ok(!laterCalls[1].args.some((arg) => arg.startsWith('--overwrite-')));
+  } finally { t.cleanup(); }
+});
+
+
+const CENTRAL_PSQL = `q=""
+while (($#)); do
+  if [[ "$1" == -c ]]; then q=$2; shift 2; else shift; fi
+done
+case "$q" in
+  *pg_database*) printf '1\\n' ;;
+  *"to_regclass('public.system_settings')"*) printf 't\\n' ;;
+  *central_runtime_config*) printf '%s\\n' "$CENTRAL_ADMIN_PASSWORD" ;;
+esac`;
+
+test('중앙 비밀번호가 .admin-password와 다르면 중앙 값을 쓴다', () => {
+  const t = rootFixture('windows-central-password-');
+  try {
+    writeFileSync(join(t.root, '.admin-password'), 'OldAdminPass1\n');
+    const bin = join(t.dir, 'pg-bin');
+    writeCommands(bin, { 'psql.exe': CENTRAL_PSQL });
+    const previous = process.env.CENTRAL_ADMIN_PASSWORD;
+    process.env.CENTRAL_ADMIN_PASSWORD = 'CentralPass9';
+    try {
+      const ctx = { platform: 'win32', soulDir: t.root, atomDir: join(t.home, 'atom'), installRoot: t.home, ports: PORTS, pgBin: bin, postgresPassword: 'pg' };
+      assert.equal(readExistingAdminPassword(ctx), 'CentralPass9');
+    } finally {
+      if (previous === undefined) delete process.env.CENTRAL_ADMIN_PASSWORD; else process.env.CENTRAL_ADMIN_PASSWORD = previous;
+    }
   } finally { t.cleanup(); }
 });

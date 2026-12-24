@@ -146,15 +146,25 @@ For rollback, stop services, recreate an empty database and run
 `pg_restore --exit-on-error --no-owner -d soulstream "$BACKUP_DIR/pre-020.dump"`.
 Use the database owner and recreate required extensions and grants as appropriate. Restoring the snapshot discards later writes. Have Haniel run the failed upgrade's recovery phase for `database-release.json`, then preflight before starting the prior version. Verify ledger head 019, user UUIDs, linked identities, exact folder lists, effective session and automation owners, and foreign keys. Check admin login and verify that a restricted account can see an allowed folder and gets HTTP 403 for an excluded folder.
 
-## System calls after upgrade
-
-### Moving configuration from environment files
+## Moving configuration from environment files
 
 Start the orchestrator before the workers. On its first start, when central runtime settings do not exist yet, the orchestrator copies its settings from the process environment and `.env.orch` into the database. On a worker's first start, when that node has no runtime settings yet, the worker sends its settings from the process environment and `.env.soul-server-ts` to the orchestrator, which stores them. Keep the orchestrator running while workers first start so they can send their settings. After these first starts, changing or removing non-bootstrap environment keys has no effect; edit the values in **Settings > Runtime settings** instead.
+
+When a value to move is invalid, the orchestrator does not store it, logs the reason, and stops. Fix the file and start it again.
+
+`OPENCODE_GO_API_KEY` is not moved. Add it as the MCP secret `opencode-go-api-key`. The MCP secrets tab has no add button, so send an authenticated request with JSON body `{"value": "<key>"}`:
+
+```
+PUT /api/mcp/secrets/opencode-go-api-key
+```
+
+On a node that read its Haniel token through `HANIEL_ORCH_VAULT_*`, only the URL is moved and the token is not. Enter the token directly in **Haniel orchestrator token** under **Settings > Runtime settings > Integrations**, or in the node's **Global overrides**, then restart the worker.
 
 The Linux and Windows installers remove the moved keys from both environment files. For manual or Haniel upgrades, delete them after the first start and keep only the bootstrap keys listed under [Orchestrator environment variables](configuration.md#orchestrator-environment-variables) and [Worker environment variables](configuration.md#worker-environment-variables). Installed worker files may also keep `PORTABLE_LOCAL_MCP_AUTHORIZATION`, `CODEX_HOME`, and `CLAUDE_CONFIG_DIR`.
 
 Portable nodes are the exception: environment values injected by the launcher take precedence over central runtime settings.
+
+## System calls after upgrade
 
 The Linux and Windows installers generate and preserve **System bearer token** in the central runtime settings. For manual or Haniel deployments, generate a separate secret with `openssl rand -hex 32`, enter it in **Settings > Runtime settings > Auth boundary > System bearer token**, and restart the orchestrator.
 

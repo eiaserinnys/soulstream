@@ -150,7 +150,7 @@ These values apply to every node unless the node overrides them under **Global o
 | MCP path | Base MCP path prefix (defaults to `/mcp`; the internal route mounts at `<MCP path>/internal`). |
 | Require MCP auth | Requires bearer authentication on MCP requests. Required when Enable MCP is on in `production`. |
 | MCP allowed hosts | Host allowlist for worker MCP requests. Defaults to `localhost` and `127.0.0.1`. Required when Enable MCP is on with a non-loopback listener unless Require MCP auth is on. |
-| Enable Claude account pool | Turns on the Claude account pool. The Linux installer sets it on, and a rerun switches an existing install over. With the pool on, Claude accounts are connected from the dashboard (Settings → Connect coding agents) and the node advertises `claude_account_pool_v1`. A pool with no accounts is valid. |
+| Enable Claude account pool | Turns on the Claude account pool. The Linux installer sets it on for a fresh install; when a central value already exists, the value set in the dashboard remains. With the pool on, Claude accounts are connected from the dashboard (Settings → Connect coding agents) and the node advertises `claude_account_pool_v1`. A pool with no accounts is valid. |
 | Enable Claude session runtime v2 | Enables the persistent Claude session runtime; default on. Turning it off acts as an emergency kill switch. |
 | Claude session idle TTL (ms) | Idle time-to-live for cached Claude runtime entries; default `300000`. |
 | Claude session max entries | Maximum concurrent entries in the Claude session runtime pool; default `16`. |
@@ -237,7 +237,7 @@ corepack pnpm --dir orch-server-ts runtime-config:recover --show --env-file ../.
 corepack pnpm --dir orch-server-ts runtime-config:recover --set authBoundary.soulstreamPublicUrl=http://127.0.0.1:5200 --set orchestrator.dashboardDir=/path/to/unified-dashboard/dist --env-file ../.env.orch
 ```
 
-Use dot paths for nested settings (for example `authBoundary.legacyServiceAccess`, `authBoundary.dashboardAdminPassword`, `orchestrator.installLanguage`). Boolean values accept `true`/`false`, and list values accept a comma-separated list or a JSON array.
+Use dot paths for nested settings (for example `authBoundary.legacyServiceAccess`, `authBoundary.dashboardAdminPassword`, `orchestrator.installLanguage`). Boolean values accept `true`/`false`, and list values accept a comma-separated list or a JSON array, except `usageSummary.sharedAccounts`, which accepts only a JSON array of `[provider, nodeA, nodeB, ...]` groups.
 
 ## Agent profiles
 
