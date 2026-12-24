@@ -241,7 +241,7 @@ function createNodeConfigs(long: boolean): Record<string, JsonRecord> {
 
 const ERROR_BODIES = {
   conflict: { detail: { error: { code: "RUNTIME_CONFIG_CONFLICT", message: "Runtime configuration changed. Reload before saving." } } },
-  invalid: { detail: { error: { code: "RUNTIME_CONFIG_INVALID", message: "Runtime configuration is invalid" } } },
+  invalid: { detail: { error: { code: "RUNTIME_CONFIG_INVALID", message: "NODE_NAME is required when MCP_EXTERNAL_INGRESS_ENABLED=true" } } },
   unavailable: { detail: { error: { code: "RUNTIME_CONFIG_UNAVAILABLE", message: "Runtime configuration is unavailable" } } },
   notFound: { detail: { error: { code: "RUNTIME_CONFIG_NODE_NOT_FOUND", message: "Node runtime configuration was not found" } } },
 };

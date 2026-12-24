@@ -17,10 +17,12 @@ import {
   getNodeRuntimeConfigs,
   upsertCentralRuntimeConfig,
   upsertNodeRuntimeConfig,
+  type CentralRuntimeConfigValidator,
 } from "../system/runtime_config_store.js";
 
 export type RuntimeConfigRoutesProvider = AdminAccessProvider & {
   sql: () => Promise<SqlClient>;
+  validateCentralRuntimeConfig?: CentralRuntimeConfigValidator;
 };
 
 export const runtimeConfigRouteAuthRequirements = {
@@ -111,7 +113,13 @@ export function registerRuntimeConfigRoutes(
     try {
       const { expectedVersion, config } = parseConfigBody(request.body);
       const sql = await provider.sql();
-      const result = await upsertCentralRuntimeConfig(sql, config, expectedVersion, email);
+      const result = await upsertCentralRuntimeConfig(
+        sql,
+        config,
+        expectedVersion,
+        email,
+        provider.validateCentralRuntimeConfig,
+      );
       return {
         version: result.version,
         exists: true,

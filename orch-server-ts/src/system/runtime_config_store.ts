@@ -46,6 +46,10 @@ export type CentralRuntimeConfigWriteResult = {
   config: CentralRuntimeConfig;
 };
 
+export type CentralRuntimeConfigValidator = (
+  config: CentralRuntimeConfig,
+) => void | Promise<void>;
+
 export type NodeRuntimeConfigsReadResult = {
   version: number;
   nodes: NodeRuntimeConfigsDocument["nodes"];
@@ -242,18 +246,26 @@ export async function upsertCentralRuntimeConfig(
   input: unknown,
   expectedVersion: number,
   updatedBy: string,
+  validateConfig?: CentralRuntimeConfigValidator,
 ): Promise<CentralRuntimeConfigWriteResult> {
   assertExpectedVersion(expectedVersion, true);
   assertUpdatedBy(updatedBy);
   if (expectedVersion === 0) {
     const config = validateCentralInput(input, createDefaultCentralRuntimeConfig());
+    if (validateConfig) {
+      const existing = await readSettingRow(sql, CENTRAL_RUNTIME_CONFIG_KEY);
+      if (existing) throw conflict("Central runtime config already exists. Reload before saving.");
+      await validateConfig(config);
+    }
     const inserted = await insertSettingRow(sql, CENTRAL_RUNTIME_CONFIG_KEY, config, updatedBy);
     if (!inserted) throw conflict("Central runtime config already exists. Reload before saving.");
     return { version: inserted.version, config };
   }
   const row = await readSettingRow(sql, CENTRAL_RUNTIME_CONFIG_KEY);
   if (!row) throw conflict("Central runtime config does not exist. Reload before saving.");
+  if (row.version !== expectedVersion) throw conflict();
   const config = validateCentralInput(input, parseStoredCentral(row.value));
+  if (validateConfig) await validateConfig(config);
   const updated = await updateSettingRow(
     sql,
     CENTRAL_RUNTIME_CONFIG_KEY,

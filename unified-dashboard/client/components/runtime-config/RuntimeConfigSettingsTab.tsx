@@ -4,26 +4,30 @@ import { readServerError, ServerHttpError } from "../../../../packages/soul-ui/s
 import { isRecord } from "../../../../packages/wire-schema/src/json_record";
 import { SettingsListDetailFrame, SettingsListRow, SettingsListSection } from "../config/SettingsListDetail";
 import { useRequestFocus } from "../node-placement/useRequestFocus";
-import { RuntimeConfigDetail } from "./RuntimeConfigDetail";
+import { RuntimeConfigDetail, type RuntimeConfigErrorNotice } from "./RuntimeConfigDetail";
 import {
   baselineForFields,
   buildPayload,
   CENTRAL_AREAS,
   centralArea,
+  changedFieldValue,
+  changedSecretRemove,
+  changedSecretValue,
   DEFAULT_NODE_RUNTIME_CONFIG,
   draftChanged,
   hasInternalWhitespace,
   NODE_ALL_FIELDS,
-  withFieldValue,
-  withSecretRemove,
-  withSecretValue,
+  overlayFieldChanges,
   type CentralRuntimeConfigResponse,
   type FieldDraft,
+  type FieldDraftChanges,
   type NodeRuntimeConfigSaveResponse,
   type NodeRuntimeConfigsResponse,
   type RuntimeField,
   type RuntimeSelection,
 } from "./runtimeConfigModel";
+
+const EMPTY_DRAFT_CHANGES: FieldDraftChanges = { values: {}, secrets: {} };
 
 function failureKey(caught: unknown, fallbackKey: string): string {
   if (caught instanceof ServerHttpError) {
@@ -41,7 +45,7 @@ function isConflictError(caught: unknown): boolean {
   return caught instanceof ServerHttpError && (caught.status === 409 || caught.failure.code === "RUNTIME_CONFIG_CONFLICT");
 }
 
-function omitDrafts(drafts: Record<string, FieldDraft>, keys: string[]): Record<string, FieldDraft> {
+function omitDrafts(drafts: Record<string, FieldDraftChanges>, keys: string[]): Record<string, FieldDraftChanges> {
   const next = { ...drafts };
   for (const key of keys) delete next[key];
   return next;
@@ -54,10 +58,10 @@ export function RuntimeConfigSettingsTab({ request = fetch }: { request?: typeof
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selection, setSelection] = useState<RuntimeSelection>({ kind: "central", area: "atom" });
-  const [drafts, setDrafts] = useState<Record<string, FieldDraft>>({});
+  const [drafts, setDrafts] = useState<Record<string, FieldDraftChanges>>({});
   const [newNodeId, setNewNodeId] = useState("");
   const [pending, setPending] = useState<"save" | "delete" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<RuntimeConfigErrorNotice | null>(null);
   const [conflict, setConflict] = useState(false);
   const [saved, setSaved] = useState(false);
   const [deleteArmed, setDeleteArmed] = useState(false);
@@ -148,7 +152,7 @@ export function RuntimeConfigSettingsTab({ request = fetch }: { request?: typeof
       baseline = baselineForFields(DEFAULT_NODE_RUNTIME_CONFIG, NODE_ALL_FIELDS, central.config);
     }
   }
-  const currentDraft = baseline ? drafts[targetKey] ?? baseline : null;
+  const currentDraft = baseline ? overlayFieldChanges(baseline, drafts[targetKey]) : null;
 
   const trimmedNodeId = newNodeId.trim();
   const nodeIdInvalid = selection.kind === "new-node" && trimmedNodeId.length > 0 && hasInternalWhitespace(trimmedNodeId);
@@ -169,23 +173,37 @@ export function RuntimeConfigSettingsTab({ request = fetch }: { request?: typeof
       ? selection.nodeId
       : t("admin.runtimeConfig.newNode");
 
-  function mutateDraft(mutator: (draft: FieldDraft) => FieldDraft) {
+  function failureNotice(caught: unknown, fallbackKey: string): RuntimeConfigErrorNotice {
+    const key = failureKey(caught, fallbackKey);
+    const message = t(key);
+    const detail = key === "admin.runtimeConfig.invalidError" && caught instanceof ServerHttpError
+      ? caught.failure.message
+      : "";
+    return detail ? { message, detail } : { message };
+  }
+
+  function mutateDraft(
+    mutator: (changes: FieldDraftChanges, base: FieldDraft) => FieldDraftChanges,
+  ) {
     if (!baseline) return;
     const key = targetKey;
     const base = baseline;
-    setDrafts(previous => ({ ...previous, [key]: mutator(previous[key] ?? base) }));
+    setDrafts(previous => ({
+      ...previous,
+      [key]: mutator(previous[key] ?? EMPTY_DRAFT_CHANGES, base),
+    }));
     setSaved(false);
     setError(null);
   }
 
   const onValueChange = (field: RuntimeField, value: string) => {
-    mutateDraft(draft => withFieldValue(draft, field.key, value));
+    mutateDraft((changes, base) => changedFieldValue(base, changes, field.key, value));
   };
   const onSecretChange = (field: RuntimeField, value: string) => {
-    mutateDraft(draft => withSecretValue(draft, field.key, value));
+    mutateDraft((changes, base) => changedSecretValue(base, changes, field.key, value));
   };
   const onSecretRemove = (field: RuntimeField, remove: boolean) => {
-    mutateDraft(draft => withSecretRemove(draft, field.key, remove));
+    mutateDraft((changes, base) => changedSecretRemove(base, changes, field.key, remove));
   };
 
   function selectTarget(next: RuntimeSelection) {
@@ -251,7 +269,7 @@ export function RuntimeConfigSettingsTab({ request = fetch }: { request?: typeof
         setConflict(true);
         focus = "reload";
       } else {
-        setError(t(failureKey(caught, "admin.runtimeConfig.saveError")));
+        setError(failureNotice(caught, "admin.runtimeConfig.saveError"));
       }
     } finally {
       setPending(null);
@@ -297,7 +315,7 @@ export function RuntimeConfigSettingsTab({ request = fetch }: { request?: typeof
         setConflict(true);
         focus = "reload";
       } else {
-        setError(t(failureKey(caught, "admin.runtimeConfig.saveError")));
+        setError(failureNotice(caught, "admin.runtimeConfig.saveError"));
       }
     } finally {
       setPending(null);

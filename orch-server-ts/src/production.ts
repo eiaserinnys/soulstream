@@ -148,8 +148,10 @@ import {
   mergeCentralRuntimeConfigIntoOrchConfig,
 } from "./system/runtime_config_resolver.js";
 import {
+  RuntimeConfigError,
   getCentralRuntimeConfig,
   seedCentralRuntimeConfigIfAbsent,
+  type CentralRuntimeConfigValidator,
 } from "./system/runtime_config_store.js";
 import { OrchestratorMaintenanceService } from "./runtime/orchestrator_maintenance_service.js";
 import { createOrchestratorMemoryStatsCollector } from "./runtime/orchestrator_memory_stats.js";
@@ -1447,7 +1449,11 @@ export async function createLiveProductionApplication(
     coordinatorSettingsRoutes: { ...adminAccess, resolveSql: resolveSqlClient },
     cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
   });
-  registerRuntimeConfigRoutes(app, { ...adminAccess, sql: resolveSqlClient });
+  registerRuntimeConfigRoutes(app, {
+    ...adminAccess,
+    sql: resolveSqlClient,
+    validateCentralRuntimeConfig: createCentralRuntimeConfigValidator(bootstrapConfig, sqlResolver),
+  });
   registerWorkerRuntimeConfigRoutes(app, { sql: resolveSqlClient });
   if (overrides.pageGate) app.addHook("preHandler", async request => {
     const params = request.params as Record<string, unknown> | undefined;
@@ -1832,6 +1838,30 @@ export async function createLiveProductionApplication(
 
 /** 한 번의 재생에서 처리하는 배달 수 상한. 예전 100건 일괄 claim과 같은 값이다. */
 const REPLAY_PENDING_DELIVERY_LIMIT = 100;
+
+export function createCentralRuntimeConfigValidator(
+  bootstrapConfig: OrchServerEnvironmentConfig,
+  sqlResolver: LiveDbSqlResolver,
+): CentralRuntimeConfigValidator {
+  return async (candidate) => {
+    try {
+      mergeCentralRuntimeConfigIntoOrchConfig(bootstrapConfig, candidate);
+      if (candidate.authBoundary.legacyServiceAccess === "on") {
+        await installAccess(
+          sqlResolver,
+          async () => Boolean(candidate.authBoundary.dashboardAdminPassword),
+        ).checkStartup();
+      }
+    } catch (error) {
+      if (error instanceof RuntimeConfigError) throw error;
+      throw new RuntimeConfigError(
+        422,
+        "RUNTIME_CONFIG_INVALID",
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  };
+}
 
 async function loadEffectiveRuntimeConfig(
   bootstrapConfig: OrchServerEnvironmentConfig,

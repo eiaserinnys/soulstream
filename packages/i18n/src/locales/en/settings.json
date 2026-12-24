@@ -160,7 +160,7 @@
     },
     "runtime_config": {
       "label": "Runtime settings",
-      "description": "Edit central and node runtime settings."
+      "description": "Edit central and node runtime settings. Saved values apply after the service restarts."
     }
   },
   "groups": {

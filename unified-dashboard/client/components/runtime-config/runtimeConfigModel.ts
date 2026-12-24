@@ -66,6 +66,16 @@ export interface FieldDraft {
   secrets: Record<string, SecretDraft>;
 }
 
+export interface SecretChange {
+  value: string;
+  remove: boolean;
+}
+
+export interface FieldDraftChanges {
+  values: Record<string, string>;
+  secrets: Record<string, SecretChange>;
+}
+
 export type RuntimeSelection =
   | { kind: "central"; area: CentralAreaKey }
   | { kind: "node"; nodeId: string }
@@ -152,7 +162,7 @@ const ORCHESTRATOR_FIELDS: readonly RuntimeField[] = [
 ];
 
 const WORKER_DEFAULTS_FIELDS: readonly RuntimeField[] = [
-  field("logLevel", "workerDefaults", "logLevel", "enum", { options: ["debug", "info", "warn", "error"] }),
+  field("logLevel", "workerDefaults", "logLevel", "enum", { options: ["fatal", "error", "warn", "info", "debug", "trace"] }),
   field("dashUserName", "workerDefaults", "dashUserName", "text"),
   field("mcpEnabled", "workerDefaults", "mcpEnabled", "bool"),
   field("mcpPath", "workerDefaults", "mcpPath", "text"),
@@ -347,20 +357,54 @@ export function baselineForFields(
   return { values, secrets };
 }
 
-export function withFieldValue(draft: FieldDraft, key: string, value: string): FieldDraft {
-  return { ...draft, values: { ...draft.values, [key]: value } };
+export function overlayFieldChanges(
+  baseline: FieldDraft,
+  changes: FieldDraftChanges | undefined,
+): FieldDraft {
+  if (!changes) return baseline;
+  const secrets = { ...baseline.secrets };
+  for (const [key, change] of Object.entries(changes.secrets)) {
+    const base = baseline.secrets[key];
+    if (!base) continue;
+    secrets[key] = { ...base, value: change.value, remove: change.remove };
+  }
+  return { values: { ...baseline.values, ...changes.values }, secrets };
 }
 
-export function withSecretValue(draft: FieldDraft, key: string, value: string): FieldDraft {
-  const current = draft.secrets[key];
-  if (!current) return draft;
-  return { ...draft, secrets: { ...draft.secrets, [key]: { ...current, value, remove: false } } };
+export function changedFieldValue(
+  baseline: FieldDraft,
+  changes: FieldDraftChanges,
+  key: string,
+  value: string,
+): FieldDraftChanges {
+  const values = { ...changes.values };
+  if (value === (baseline.values[key] ?? "")) delete values[key];
+  else values[key] = value;
+  return { ...changes, values };
 }
 
-export function withSecretRemove(draft: FieldDraft, key: string, remove: boolean): FieldDraft {
-  const current = draft.secrets[key];
-  if (!current) return draft;
-  return { ...draft, secrets: { ...draft.secrets, [key]: { ...current, value: remove ? "" : current.value, remove } } };
+export function changedSecretValue(
+  baseline: FieldDraft,
+  changes: FieldDraftChanges,
+  key: string,
+  value: string,
+): FieldDraftChanges {
+  const secrets = { ...changes.secrets };
+  if (!baseline.secrets[key] || value === "") delete secrets[key];
+  else secrets[key] = { value, remove: false };
+  return { ...changes, secrets };
+}
+
+export function changedSecretRemove(
+  baseline: FieldDraft,
+  changes: FieldDraftChanges,
+  key: string,
+  remove: boolean,
+): FieldDraftChanges {
+  const secrets = { ...changes.secrets };
+  if (!baseline.secrets[key] || !remove) delete secrets[key];
+  else secrets[key] = { value: "", remove: true };
+  return { ...changes, secrets };
 }
 
 export function draftChanged(fields: readonly RuntimeField[], baseline: FieldDraft, current: FieldDraft): boolean {

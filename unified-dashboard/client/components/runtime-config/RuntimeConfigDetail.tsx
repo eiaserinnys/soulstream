@@ -16,6 +16,11 @@ import {
   type RuntimeSelection,
 } from "./runtimeConfigModel";
 
+export interface RuntimeConfigErrorNotice {
+  message: string;
+  detail?: string;
+}
+
 export interface RuntimeConfigDetailProps {
   selection: RuntimeSelection;
   selectionTitle: string;
@@ -29,7 +34,7 @@ export interface RuntimeConfigDetailProps {
   saved: boolean;
   canSave: boolean;
   conflict: boolean;
-  error: string | null;
+  error: RuntimeConfigErrorNotice | null;
   nodeIdError: string | null;
   deleteArmed: boolean;
   selectedNodeExists: boolean;
@@ -180,7 +185,12 @@ export function RuntimeConfigDetail({
         }}
       >
         {conflict ? <SettingsAlert>{t("jobs.common.conflict")}</SettingsAlert> : null}
-        {error ? <SettingsAlert>{error}</SettingsAlert> : null}
+        {error ? (
+          <SettingsAlert>
+            <div>{error.message}</div>
+            {error.detail ? <div className="mt-1">{error.detail}</div> : null}
+          </SettingsAlert>
+        ) : null}
         {nodeIdError ? <SettingsAlert>{nodeIdError}</SettingsAlert> : null}
         {deleteArmed ? (
           <SettingsAlert>

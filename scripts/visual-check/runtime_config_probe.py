@@ -94,6 +94,7 @@ def dialog_shot(page, ctx, reveal_target=None):
 
 def reference(page, ctx):
     tab = open_tab(page, ctx)
+    expect(page.locator(DIALOG)).to_contain_text("저장한 값은 서비스를 다시 시작하면 적용됩니다.")
     expect(tab.get_by_label("서버 URL", exact=True)).to_have_value("https://atom.example.test")
     expect(aside_button(tab, "오케스트레이터")).to_be_visible()
     return dialog_shot(page, ctx)
@@ -206,12 +207,13 @@ def conflict(page, ctx):
 
 
 def invalid(page, ctx):
-    tab = open_tab(page, ctx, "&runtimeSave=badrequest")
+    tab = open_tab(page, ctx, "&runtimeSave=invalid")
     server = tab.get_by_label("서버 URL", exact=True)
     server.fill("https://invalid.example.test")
     tab.get_by_role("button", name="저장", exact=True).click()
     alert = tab.get_by_role("alert")
     expect(alert).to_contain_text("입력한 런타임 설정 값이 올바르지 않습니다.")
+    expect(alert).to_contain_text("NODE_NAME is required when MCP_EXTERNAL_INGRESS_ENABLED=true")
     expect(alert).to_have_attribute("data-v3-selectable-content", "true")
     alert.dblclick()
     assert page.evaluate("() => getSelection().toString().length") > 0
