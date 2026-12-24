@@ -39,18 +39,19 @@ export function createBackendPermissionResolver(
         WHERE a.principal_kind='agent_profile' AND a.principal_id=p.principal_id AND r.system_key='admin')
       FROM agent_profiles p WHERE ${kind}='agent_profile' AND principal_id::text=${id}`;
     const admin = status?.admin === true;
-    const rows =
-      !status || admin
-        ? []
-        : await sql<Stored[]>`
-      WITH sources AS (
+    const sources = sql`WITH sources AS (
         SELECT role_id, NULL::text AS group_name FROM role_assignments
         WHERE principal_kind=${kind} AND principal_id=${id}
         UNION ALL
         SELECT a.role_id,g.name FROM role_assignments a JOIN group_members m ON m.group_id=a.principal_id
         JOIN groups g ON g.id=m.group_id
         WHERE ${kind}='user' AND a.principal_kind='group' AND m.user_id=${id}
-      )
+      )`;
+    const rows =
+      !status || admin
+        ? []
+        : await sql<Stored[]>`
+      ${sources}
       SELECT e.role_id,r.name AS role_name,s.group_name,e.resource_kind,e.backend_id,e.account_key,
         e.account_label,e.level,e.effect,e.account_identity_hash
       FROM sources s JOIN roles r ON r.id=s.role_id JOIN role_entries e ON e.role_id=r.id
@@ -100,6 +101,22 @@ export function createBackendPermissionResolver(
         nearest: [...nearest.values()],
       };
     }
+    async function describe(backend: Backend, level: Rule["level"], key?: string) {
+      const result = explain(backend, level, key);
+      const assignments = await sql<Pick<Rule, "role_id" | "role_name" | "group_name">[]>`${sources} SELECT s.role_id,r.name AS role_name,s.group_name FROM sources s JOIN roles r ON r.id=s.role_id ORDER BY r.name,s.group_name NULLS FIRST`;
+      const roles = assignments.map(source => {
+        const sameSource = (r: Rule) =>
+          r.role_id === source.role_id && r.group_name === source.group_name;
+        const rule = matching(backend, level).find(r => sameSource(r) &&
+          (r.account_key === null || r.account_key === key?.toLowerCase())) ?? null;
+        const decided = result.deciding !== null && sameSource(result.deciding);
+        return {
+          ...source, rule, decided,
+          overridden: rule?.effect === "allow" && result.deciding?.effect === "deny",
+        };
+      });
+      return { ...result, roles };
+    }
     function useScope(backend: Backend): AccountScope {
       const entries = matching(backend, "use");
       const parent = explain(backend, "use");
@@ -120,6 +137,7 @@ export function createBackendPermissionResolver(
       );
     }
     return {
+      describe,
       useScope,
       explain,
       canSetUp: (backend: Backend, key?: string) =>
