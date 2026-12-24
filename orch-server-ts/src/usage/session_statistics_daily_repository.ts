@@ -114,8 +114,8 @@ export class SessionStatisticsDailyRepository implements SessionStatisticsDailyR
 
   async withLock(work: () => Promise<void>): Promise<boolean> {
     return this.sql.begin(async sql => {
-      await sql`SELECT set_config('idle_in_transaction_session_timeout', '0', true)`;
-      const [row] = await sql<readonly { acquired: boolean }[]>`SELECT pg_try_advisory_xact_lock(485, 1) AS acquired`;
+      const [row] = await sql<readonly { acquired: boolean }[]>`
+        SELECT set_config('idle_in_transaction_session_timeout', '0', true), pg_try_advisory_xact_lock(485, 1) AS acquired`;
       if (row?.acquired !== true) return false;
       await work();
       return true;
