@@ -537,6 +537,30 @@ describe("TaskExecutor turn isolation gate", () => {
     if (!runs) expect(task.error).toBeTruthy();
   });
 
+  it.each(["offline", "denied"])("keeps a completed turn when optional compaction access is %s", async failure => {
+    const compact = vi.fn(async () => undefined);
+    const engine = makeClaudeEngine(async function* () {
+      yield { type: "context_usage", used_tokens: 199000, max_tokens: 200000, percent: 99.5, timestamp: 1 } as SSEEventPayload;
+      yield { type: "assistant_message", content: "done", timestamp: 2 } as SSEEventPayload;
+      yield { type: "complete", result: "done", timestamp: 3 } as SSEEventPayload;
+    }, { compact });
+    const decision = { nonAdminOwner: false, profileAllowListed: true };
+    const turnAccess = vi.fn().mockResolvedValueOnce(decision);
+    if (failure === "offline") turnAccess.mockRejectedValue(new Error("offline"));
+    else turnAccess.mockResolvedValue({ ...decision, accountScopeByBackend: {
+      claude: { kind: "accounts", accountIds: ["a"] }, codex: { kind: "all" }, antigravity: { kind: "all" },
+    } });
+    const executor = makeTaskExecutor({ ...makeMocks(), engineFactory: () => engine, turnAccess });
+    const task = makeTask({ codexThreadId: "history" });
+    await runExecution(executor, task, failure === "offline" ? claudeAgent : {
+      ...claudeAgent, env: { ANTHROPIC_BASE_URL: "https://example.test", ANTHROPIC_AUTH_TOKEN: "fake" },
+    });
+    expect(turnAccess).toHaveBeenCalledTimes(2);
+    expect(compact).not.toHaveBeenCalled();
+    expect(task.status).toBe("completed");
+    expect(task.terminationReason).toBe("completed_ok");
+  });
+
   it("aborts an empty permission set without a resume or fallback", async () => {
     const message = "None of the Claude accounts you can use are connected and turned on on this computer.";
     const engine = makeClaudeEngine(async function* () {

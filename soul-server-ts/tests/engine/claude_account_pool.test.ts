@@ -2,6 +2,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
+import { ClaudeAccountSessionActivity } from "../../src/claude_accounts/session_activity.js";
+import { ClaudeSessionClientRegistry } from "../../src/engine/claude_session_client_registry.js";
 import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
@@ -170,6 +172,51 @@ describe("Claude account pool without a model", () => {
       for await (const event of engine.execute({ agentSessionId: "s", prompt: "hello", claudeAccountPoolTarget: true })) events.push(event);
     })()).rejects.toMatchObject({ message });
     expect(events).toContainEqual(expect.objectContaining({ message, account_reason: "no_permitted_account" }));
+  });
+
+  it.each([false, true])("keeps the successor counted after an account change (revoked=%s)", async revoked => {
+    const activity = new ClaudeAccountSessionActivity();
+    const closes: string[] = [];
+    const counts: Array<[string, number]> = [];
+    const registry = new ClaudeSessionClientRegistry(() => ({
+      async *runPersistent(options) {
+        const id = options.account!.id;
+        if (id === "b" && revoked) expect(closes).toEqual(["s"]);
+        counts.push([id, activity.activeSessions(id)]);
+        yield { type: "complete", result: "done" };
+      },
+      async close() {},
+      persistentRuntimeActivity: () => null,
+    }), {
+      idleTtlMs: 60_000, maxEntries: 4,
+      onClientClosed(session_id) {
+        closes.push(session_id);
+        activity.release({ session_id, clear_all: true });
+      },
+    });
+    const engine = new ClaudeEngineAdapter({
+      workspaceDir: "/tmp/claude-work", processEnv: {}, claudeAccountPoolEnabled: true,
+      persistentSessionRegistry: registry,
+      claudeAccountTurnPort: {
+        async select({ session_id, turn_id }) {
+          const id = turn_id === "first" ? "a" : "b";
+          activity.assign(session_id, id, turn_id);
+          return { account_id: id, config_dir: "/accounts/" + id, available_count: 1 };
+        },
+        async release(input) { activity.release(input); },
+        reject: vi.fn(), reportAuthFailure: vi.fn(),
+      },
+    }, pino({ level: "silent" }));
+    for (const inputUuid of ["first", "second"]) {
+      for await (const _ of engine.execute({ agentSessionId: "s", prompt: "hello", inputUuid,
+        claudeAccountPoolTarget: true,
+        ...(revoked && inputUuid === "second"
+          ? { claudeAccountScope: { kind: "accounts" as const, accountIds: ["b"] } } : {}),
+      })) { /* drain */ }
+    }
+    await registry.close("s");
+    expect(counts).toEqual([["a", 1], ["b", 1]]);
+    expect(activity.activeSessions("b")).toBe(0);
   });
 
   it("switches through the host on a limit and discards revoked clients before compact and execution", async () => {

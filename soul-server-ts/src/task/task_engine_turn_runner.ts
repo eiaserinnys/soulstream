@@ -286,6 +286,8 @@ export class TaskEngineTurnRunner {
         ? { scheduleToolUseEnabled: true }
         : {}),
       ...claudeAccountPoolParams(claudeAccountPoolTarget, task.modelPreset, this.deps.modelCatalog?.snapshot()),
+      ...(claudeAccountPoolTarget && task.accountScopeByBackend && task.accountScopeByBackend.claude.kind !== "all"
+        ? { claudeAccountScope: task.accountScopeByBackend.claude } : {}),
     };
     const usageSnapshot: UsageSnapshotV1 = {
       schema_version: 1,

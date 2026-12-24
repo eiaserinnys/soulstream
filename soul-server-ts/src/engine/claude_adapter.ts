@@ -451,6 +451,14 @@ export class ClaudeEngineAdapter
         });
         const selectionModel = accountSelectionModel(options.model, params.claudeUsageModelId);
         if (controller.signal.aborted || this.closed) return;
+        // Registry cleanup releases every assignment for the session. Finish it
+        // before select assigns this turn, including when the old account was revoked.
+        if (params.claudeAccountScope && this.activeAccountId &&
+            !allowsAccount(params.claudeAccountScope, this.activeAccountId)) {
+          await this.resetPersistentClientForBackendRollover(sessionId);
+        }
+        accountClient = await this.resolveClient(sessionId, true);
+        if (controller.signal.aborted || this.closed) return;
         accountTurnId = await this.resolveAccountTurnId(params);
         if (controller.signal.aborted || this.closed) return;
         const persistedTurn = this.claudeAccountTurnState?.read();
@@ -473,11 +481,6 @@ export class ClaudeEngineAdapter
           throw new ClaudePoolError(initialSelection);
         }
         selectedAccount = initialSelection;
-        if (controller.signal.aborted || this.closed) return;
-        if (this.activeAccountId && this.activeAccountId !== initialSelection.account_id) {
-          await this.resetPersistentClientForBackendRollover(sessionId);
-        }
-        accountClient = await this.resolveClient(sessionId, true);
         if (controller.signal.aborted || this.closed) return;
         maxAccountAttempts = attemptedAccountIds.size + selectedAccount.available_count;
         const baseOptions = { ...options };
@@ -984,10 +987,16 @@ export class ClaudeEngineAdapter
     if (scope && fallbackParams.claudeAccountPoolTarget &&
         (!this.activeAccountId || !allowsAccount(scope, this.activeAccountId))) {
       await this.resetPersistentClientForBackendRollover(fallbackParams.agentSessionId);
-      this.activeAccountId = undefined;
     }
     if (!this.activeClient && fallbackParams) {
-      return await this.compactWithFallbackRun(sessionId, fallbackParams);
+      try {
+        return await this.compactWithFallbackRun(sessionId, fallbackParams);
+      } finally {
+        // A scoped fallback has a one-shot lease and no previous SDK run context.
+        if (scope && fallbackParams.claudeAccountPoolTarget && this.activeClient) {
+          await this.resetPersistentClientForBackendRollover(fallbackParams.agentSessionId);
+        }
+      }
     }
     const client = this.activeClient ?? this.client;
     if (!client.compact) {
@@ -1005,9 +1014,9 @@ export class ClaudeEngineAdapter
     sessionId: string,
     params: EngineExecuteParams,
   ): Promise<CompactedContextUsage | undefined> {
+    const client = await this.resolveClient(params.agentSessionId, true);
     const fallback = await this.buildCompactFallbackRunOptions(params);
     try {
-      const client = await this.resolveClient(params.agentSessionId, true);
       if (!client.compact) {
         throw new Error("Claude client does not support compact");
       }
@@ -1309,6 +1318,7 @@ export class ClaudeEngineAdapter
     await this.persistentSessionRegistry.close(agentSessionId, "backend_rollover");
     this.persistentSessionId = null;
     this.activeClient = null;
+    this.activeAccountId = undefined;
     this.inputRequests.clear();
   }
 

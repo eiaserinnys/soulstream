@@ -2704,17 +2704,17 @@ export class TaskExecutor {
     ) {
       return false;
     }
-    if (!incoming && this.options.turnAccess) {
-      const decision = await this.options.turnAccess(task.agentSessionId);
-      this.applyAccountAccess(task, agent, "claude", decision);
-    }
-    const scope = task.accountScopeByBackend?.claude;
-    const restricted = scope && scope.kind !== "all";
-    const compactParams = !incoming && !restricted ? undefined : {
-      ...this.engineTurnRunner.buildCompactExecuteParams(task, agent, incoming),
-      ...(restricted ? { compactAccountScope: scope } : {}),
-    };
     try {
+      if (!incoming && this.options.turnAccess) {
+        const decision = await this.options.turnAccess(task.agentSessionId);
+        this.applyAccountAccess(task, agent, "claude", decision);
+      }
+      const scope = task.accountScopeByBackend?.claude;
+      const restricted = scope && scope.kind !== "all";
+      const compactParams = !incoming && !restricted ? undefined : {
+        ...this.engineTurnRunner.buildCompactExecuteParams(task, agent, incoming),
+        ...(restricted ? { compactAccountScope: scope } : {}),
+      };
       const compactedContextUsage = compactParams === undefined
         ? await (runner.engine as EnginePort & SupportsCompact).compact(task.codexThreadId)
         : await (runner.engine as EnginePort & SupportsCompact)
