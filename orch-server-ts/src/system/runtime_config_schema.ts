@@ -7,7 +7,11 @@ export const NODE_RUNTIME_CONFIGS_KEY = "node_runtime_configs";
 
 const DEFAULT_MCP_ALLOWED_HOSTS = ["localhost", "127.0.0.1"];
 
-export const WORKER_LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace"] as const;
+export type WorkerLogLevel = "fatal" | "error" | "warn" | "info" | "debug" | "trace";
+export const WORKER_LOG_LEVELS = "fatal error warn info debug trace".split(" ") as [
+  WorkerLogLevel,
+  ...WorkerLogLevel[],
+];
 export const SOULSTREAM_BACKENDS = ["claude", "codex", "antigravity"] as const;
 export const SESSION_ISOLATION_MODES = ["off", "enforce"] as const;
 export const WORKTREE_CREATE_TIMEOUT_MS_MAX = 1_800_000;

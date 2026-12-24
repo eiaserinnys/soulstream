@@ -171,10 +171,14 @@ async function prepareRunnerIsolation(
     hostWorkspaceRoot: request.task.profileWorkspaceDir ?? request.agent.workspace_dir,
     // attachment materializer와 같은 해석(상대 경로는 서비스 cwd 기준)이다.
     incomingRoot: resolve(env.INCOMING_FILE_DIR),
-    workerRuntimeConfigDirectory: join(
-      dirname(resolve(env.AGENT_PROFILE_CACHE_PATH)),
-      "worker-runtime-config",
-    ),
+    ...(typeof env.AGENT_PROFILE_CACHE_PATH === "string" && env.AGENT_PROFILE_CACHE_PATH.length > 0
+      ? {
+          workerRuntimeConfigDirectory: join(
+            dirname(resolve(env.AGENT_PROFILE_CACHE_PATH)),
+            "worker-runtime-config",
+          ),
+        }
+      : {}),
     homeDirectory,
     uid,
     policy: loaded.policy,
