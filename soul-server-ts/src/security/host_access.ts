@@ -1,3 +1,4 @@
+import { parseAccountScope, type AccountScope } from "@soulstream/wire-schema/account-scope";
 import en from "../../../packages/i18n/src/locales/en/agents.json" with { type: "json" };
 import ko from "../../../packages/i18n/src/locales/ko/agents.json" with { type: "json" };
 import ja from "../../../packages/i18n/src/locales/ja/agents.json" with { type: "json" };
@@ -11,7 +12,25 @@ export function hostMessages(language?: string) {
   return (language === "ko" ? ko : language === "ja" ? ja : language === "zh-Hans" ? zh : en).profile.execution;
 }
 
+export type BackendScopes = Record<"claude" | "codex" | "antigravity", AccountScope>;
+
+export function readAccountScopes(value: unknown): BackendScopes {
+  if (value === undefined) return { claude: { kind: "all" }, codex: { kind: "all" }, antigravity: { kind: "all" } };
+  try {
+    if (!value || typeof value !== "object" || Object.keys(value).length !== 3) throw new TypeError();
+    const scopes = value as Record<string, unknown>;
+    return {
+      claude: parseAccountScope(scopes.claude),
+      codex: parseAccountScope(scopes.codex),
+      antigravity: parseAccountScope(scopes.antigravity),
+    };
+  } catch {
+    throw new Error(hostMessages().hostUnavailable);
+  }
+}
+
 export interface HostDecision {
+  accountScopeByBackend?: BackendScopes;
   nonAdminOwner: boolean;
   profileAllowListed: boolean;
   requiredTier?: "restricted";

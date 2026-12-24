@@ -146,6 +146,7 @@ export interface NodeRegister {
   capabilities?: {
     runner_inventory_v1?: boolean;
     claude_account_pool_v1?: boolean;
+    account_scope_v1?: boolean;
     /**
      * Codex와 Antigravity 로그인 명령(agent_login_*)을 처리할 수 있다.
      */
