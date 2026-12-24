@@ -22,6 +22,7 @@ import {
 } from "../model_preset_env.js";
 import type { ModelCatalog } from "../model_catalog.js";
 import type { Task } from "./task_models.js";
+import { normalizeMcpToolRule } from "../security/host_access.js";
 import { effectiveTaskBackend } from "./task_model_preset.js";
 import { resolveTurnReasoningEffort } from "./session_effort_storage.js";
 import { claudeAccountPoolParams, isClaudeAccountPoolTarget, usageProviderForExecution } from "./usage_provider.js";
@@ -129,13 +130,19 @@ export class TaskEngineTurnRunner {
     const extraEnv = extraEnvSource && Object.keys(extraEnvSource).length > 0
       ? extraEnvSource
       : undefined;
+    const effectiveAllowedTools = task.explicitTools
+      ? intersectSandboxAllowedTools(agent.allowed_tools, task.allowedTools)
+      : task.allowedTools ?? agent.allowed_tools;
+    const effectiveDisallowedTools = task.explicitTools
+      ? [...new Set([...(agent.disallowed_tools ?? []), ...(task.disallowedTools ?? [])])]
+      : task.disallowedTools ?? agent.disallowed_tools;
     return {
       backend,
       provider,
       effectiveModel,
       turnReasoningEffort,
-      effectiveAllowedTools: task.allowedTools ?? agent.allowed_tools,
-      effectiveDisallowedTools: task.disallowedTools ?? agent.disallowed_tools,
+      effectiveAllowedTools,
+      effectiveDisallowedTools,
       effectiveClaudePermissionMode: task.claudePermissionMode ?? agent.claude_permission_mode,
       claudeAccountPoolTarget,
       extraEnv,
@@ -466,4 +473,16 @@ function abortReason(signal: AbortSignal): Error {
   return signal.reason instanceof Error
     ? signal.reason
     : new Error(signal.reason ? String(signal.reason) : "Runner request aborted");
+}
+
+function intersectSandboxAllowedTools(profile: string[] | undefined, task: string[] | undefined): string[] | undefined {
+  if (!profile || !task) return profile ?? task;
+  const result = new Set<string>();
+  for (const left of profile.map(normalizeMcpToolRule)) {
+    for (const right of task.map(normalizeMcpToolRule)) {
+      if (left === right || (left.endsWith("*") && right.startsWith(left.slice(0, -1)))) result.add(right);
+      else if (right.endsWith("*") && left.startsWith(right.slice(0, -1))) result.add(left);
+    }
+  }
+  return [...result];
 }

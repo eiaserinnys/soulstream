@@ -48,6 +48,7 @@ export function mcpFailureText(
       profiles: secret?.profiles.join(", ") || t("mcp.none"),
     });
   }
+  if (failure.code === "MCP_SANDBOX_SERVER_INELIGIBLE" && failure.message) return failure.message;
   const messages: Record<string, string> = {
     MCP_DUPLICATE_SERVER_NAME: "mcp.duplicateTransportName",
     MCP_MIXED_SECRET_ENV_REF: "mcp.mixedReferences",

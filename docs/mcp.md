@@ -116,6 +116,18 @@ Webhook tools are internal only and need a trusted Soulstream caller session wit
 `agents_sdk.agents[].mcp_servers` and `hosted_tools` remain valid and override profile defaults by effective tool or
 server key.
 
+### Atom tools for sandboxed agents
+
+An Admin can give a sandboxed agent access to selected Atom branches through its MCP profile:
+
+1. In Atom, create two API keys with access to the branches and operations each agent needs.
+2. In Soulstream **Settings → MCP → Servers**, create entries with distinct IDs, such as `atom-research` and `atom-support`. Set each server's transport name to `atom` and use the Atom MCP URL reachable from the sandbox. Add the `x-api-key` header to each entry using a different central secret reference, such as `{{secret:atom-research-key}}` and `{{secret:atom-support-key}}`.
+3. Turn on **Allow in sandboxed sessions** for both entries. If a node uses an override, set the switch on the effective definition for that node.
+4. Make two MCP profiles, each containing one of the server IDs. Assign each profile to its agent on the intended nodes.
+5. Grant `use` on each agent profile to the people or groups who may start it. Use the agent's allowed and disallowed tool settings to control which of its Atom tools it may call.
+
+The switch defaults to off. Soulstream checks for shared Atom, instruction-read, and host credentials when it saves an entry and when it prepares a sandbox launch. The sandbox still applies its network policy. Use a reachable Atom endpoint, or use a loopback endpoint already approved in the node’s isolation policy. Atom enforces the limited key’s branch permissions.
+
 ## REST endpoints
 
 One endpoint is also available outside of MCP:

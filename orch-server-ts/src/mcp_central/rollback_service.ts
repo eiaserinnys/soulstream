@@ -7,17 +7,20 @@ import type { McpCentralRepository } from "./repository.js";
 import { collectSecretReferences } from "./secret_refs.js";
 import {
   applyIconChange,
+  assertProfileServerNames,
+  assertTransportNames,
   brokenReference,
   parseSnapshotDefinition,
   profileSnapshot,
   resolveRollbackUploadIcon,
   stringArray,
 } from "./service_shared.js";
-import { parseWriteOptions } from "./server_validation.js";
+import { assertSandboxServerWrite, parseWriteOptions } from "./server_validation.js";
 import type { McpIcon, McpServerDefinition } from "./types.js";
 
 export function createRollbackService(options: {
   readonly repository: McpCentralRepository;
+  readonly hostSecretNames: () => readonly string[];
 }) {
   const { repository } = options;
 
@@ -100,7 +103,7 @@ export function createRollbackService(options: {
       ? (snapshot.icon as unknown as McpIcon)
       : null;
     const nextIcon = await resolveRollbackUploadIcon(repository, tx, id, snapshotIcon);
-    const saved = await repository.upsertServer(tx, {
+    const candidate = {
       id,
       name: definition.name ?? null,
       type: definition.type,
@@ -108,7 +111,17 @@ export function createRollbackService(options: {
       node_scope: nodeScope,
       node_overrides: nodeOverrides,
       icon: nextIcon,
-    });
+      version: current?.version ?? 0,
+    };
+    assertTransportNames(candidate);
+    const others = (await repository.listServers(tx)).filter(server => server.id !== id);
+    for (const profile of await repository.listProfiles(tx)) {
+      if (profile.mcp_servers.includes(id)) {
+        assertProfileServerNames([...others, candidate], profile.mcp_servers);
+      }
+    }
+    await assertSandboxServerWrite(tx, candidate, others.find(server => server.id === "atom"), options.hostSecretNames());
+    const saved = await repository.upsertServer(tx, candidate);
     await applyIconChange(repository, tx, id, current?.icon ?? null, nextIcon);
     await repository.insertRevision(tx, "server", id, { ...saved });
   }
@@ -129,12 +142,14 @@ export function createRollbackService(options: {
     }
 
     const servers = stringArray(snapshot.mcp_servers);
-    const existingServers = new Set((await repository.listServers(tx)).map((server) => server.id));
+    const availableServers = await repository.listServers(tx);
+    const existingServers = new Set(availableServers.map(server => server.id));
     for (const serverId of servers) {
       if (!existingServers.has(serverId)) {
         throw brokenReference(`profile snapshot references a missing server: ${serverId}`);
       }
     }
+    assertProfileServerNames(availableServers, servers);
     const hostedTools = Array.isArray(snapshot.hosted_tools) ? snapshot.hosted_tools : [];
     for (const tool of hostedTools) {
       if (!AgentsSdkHostedToolSchema.safeParse(tool).success) {

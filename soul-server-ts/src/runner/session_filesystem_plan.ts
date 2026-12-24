@@ -367,7 +367,8 @@ export async function prepareIsolationPlan(
   const nodeId = await ports.resolveNodeId();
   const strictFilesystem = input.decision.reason === "effective-permission";
   const resolvedServers = strictFilesystem
-    ? input.resolvedServers.filter(isSoulstreamInternalMcpServer)
+    ? input.resolvedServers.filter(server => isSoulstreamInternalMcpServer(server) ||
+      (server.type !== "stdio" && server.allow_in_sandbox === true))
     : input.resolvedServers;
   const sanitizedServers = await ports.sanitizeMcpServers(resolvedServers, input.policy);
   const localMcpApproval = resolveApprovedLocalMcp(input, sanitizedServers, nodeId);
