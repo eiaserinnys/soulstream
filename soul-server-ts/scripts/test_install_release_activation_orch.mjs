@@ -49,12 +49,93 @@ function registrationIdentity(message) {
   return { nodeId, manifestId, registrationKey };
 }
 
+const TEST_INSTALL_RUNTIME_CONFIG = {
+  nodeId: "worker-ts",
+  atom: {
+    enabled: false,
+    serverUrl: "",
+    publicUrl: null,
+    rootNodeId: null,
+    ruleRootIds: [],
+  },
+  authBoundary: { jwtSecret: "" },
+  integrations: {
+    typesafeApiKey: "",
+    turnSummaryOpenaiKey: "",
+    llmOpenaiApiKey: "",
+    llmAnthropicApiKey: "",
+    codexApiKey: "",
+    hanielOrchUrl: null,
+    hanielOrchToken: "",
+    opencodeGoApiKey: "",
+  },
+  workerDefaults: {
+    logLevel: "info",
+    dashUserName: "",
+    mcpEnabled: true,
+    mcpPath: "/mcp",
+    mcpRequireAuth: false,
+    mcpAllowedHosts: ["localhost", "127.0.0.1"],
+    claudeAccountPoolEnabled: true,
+    claudeSessionRuntimeV2Enabled: true,
+    claudeSessionRuntimeIdleTtlMs: 300_000,
+    claudeSessionRuntimeMaxEntries: 16,
+    claudeSessionRuntimeTurnTimeoutMs: 1_200_000,
+    claudeBackgroundFollowupDeadlineMs: 120_000,
+    claudeBackgroundRetentionCapMs: 3_600_000,
+    codexAppServerRequestTimeoutMs: null,
+    codexAppServerStartupTimeoutMs: null,
+    codexDetachedResultRetentionMs: 1_800_000,
+    soulRunnerLeaseTimeoutMs: 1_800_000,
+    soulRunnerReaperIntervalMs: 15_000,
+    soulRunnerTerminalRetentionMs: 86_400_000,
+    sessionIsolationLocalMcp: null,
+    sessionIsolationTestDatabaseUrl: "",
+  },
+  node: {
+    soulstreamBackends: null,
+    modelCatalogGroups: [],
+    worktreeMcpEnabled: false,
+    worktreeCreateTimeoutMs: 120_000,
+    soulRunnerProcessEnabled: false,
+    sessionIsolationMode: "off",
+    agentsConfigPath: "config/agents.yaml",
+    agentCommonFilesDir: null,
+    agyCliPath: null,
+    codexCliPath: null,
+    claudeAccountsDir: null,
+    claudeAuthTokenPath: null,
+    claudeSharedHomeDir: null,
+    dashUserPortrait: "",
+    incomingFileDir: "C:/soulstream-test/cache/incoming",
+    soulRunnerStateDir: null,
+    soulRunnerArtifactDir: null,
+    soulRunnerReleasesDir: null,
+    worktreeProjectsRoot: null,
+    sessionIsolationPastaPath: null,
+    sessionIsolationTestDatabase: null,
+    hanielDashboardUrl: null,
+    hanielDashboardToken: "",
+  },
+};
+
 export async function startReleaseActivationOrchStub({ host, port, now = () => new Date() }) {
   const connectedNodes = new Map();
   const receipts = new Map();
   let nextGeneration = 1;
   const server = createServer((request, response) => {
     const pathname = new URL(request.url ?? "/", `http://${request.headers.host}`).pathname;
+    if (request.method === "GET" && pathname === "/api/worker-config/runtime") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({
+        version: 1,
+        centralVersion: 1,
+        nodeConfigsVersion: 1,
+        nodeId: "worker-ts",
+        config: TEST_INSTALL_RUNTIME_CONFIG,
+      }));
+      return;
+    }
     if (request.method === "GET" && pathname === "/api/health") {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(JSON.stringify({ status: "ok" }));
