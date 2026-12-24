@@ -112,7 +112,11 @@ export function registerRuntimeConfigRoutes(
       const { expectedVersion, config } = parseConfigBody(request.body);
       const sql = await provider.sql();
       const result = await upsertCentralRuntimeConfig(sql, config, expectedVersion, email);
-      return { version: result.version, ...maskCentralRuntimeConfig(result.config) };
+      return {
+        version: result.version,
+        exists: true,
+        config: maskCentralRuntimeConfig(result.config),
+      };
     } catch (error) {
       return sendRuntimeConfigError(reply, error);
     }
@@ -149,7 +153,11 @@ export function registerRuntimeConfigRoutes(
           expectedVersion,
           email,
         );
-        return { version: result.version, ...maskNodeRuntimeConfig(result.config) };
+        return {
+          version: result.version,
+          nodeId,
+          config: maskNodeRuntimeConfig(result.config),
+        };
       } catch (error) {
         return sendRuntimeConfigError(reply, error);
       }

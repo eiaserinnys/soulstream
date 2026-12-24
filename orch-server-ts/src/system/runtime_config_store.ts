@@ -154,11 +154,11 @@ function normalizeNodeId(nodeId: string): string {
 async function readSettingRow(
   sql: SqlClient,
   key: string,
-): Promise<{ value: unknown; version: number } | null> {
-  let rows: Array<{ value: unknown; version: unknown }>;
+): Promise<{ value: unknown; version: number; updatedBy: string } | null> {
+  let rows: Array<{ value: unknown; version: unknown; updated_by: unknown }>;
   try {
-    rows = await sql<{ value: unknown; version: unknown }[]>`
-      SELECT value, version FROM system_settings WHERE setting_key = ${key}
+    rows = await sql<{ value: unknown; version: unknown; updated_by: unknown }[]>`
+      SELECT value, version, updated_by FROM system_settings WHERE setting_key = ${key}
     `;
   } catch {
     throw runtimeConfigUnavailable();
@@ -167,7 +167,11 @@ async function readSettingRow(
   if (!row) return null;
   const version = Number(row.version);
   if (!Number.isSafeInteger(version) || version < 1) throw runtimeConfigUnavailable();
-  return { value: row.value, version };
+  return {
+    value: row.value,
+    version,
+    updatedBy: typeof row.updated_by === "string" ? row.updated_by : "",
+  };
 }
 
 async function insertSettingRow(
@@ -304,11 +308,9 @@ export async function fillUnsetCentralWorkerDefaults(
   const patch = validatePatch(partial);
   for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
     const row = await readSettingRow(sql, CENTRAL_RUNTIME_CONFIG_KEY);
-    if (!row) {
-      const next = applyWorkerDefaultsPatch(createDefaultCentralRuntimeConfig(), patch);
-      const inserted = await insertSettingRow(sql, CENTRAL_RUNTIME_CONFIG_KEY, next, updatedBy);
-      if (inserted) return { updated: true, version: inserted.version };
-      continue;
+    if (!row) return { updated: false, version: 0 };
+    if (row.updatedBy !== "system:env-seed") {
+      return { updated: false, version: row.version };
     }
     const current = parseStoredCentral(row.value);
     const next = applyWorkerDefaultsPatch(current, patch);
@@ -320,7 +322,7 @@ export async function fillUnsetCentralWorkerDefaults(
       CENTRAL_RUNTIME_CONFIG_KEY,
       next,
       row.version,
-      updatedBy,
+      "system:worker-env-seed",
     );
     if (updated) return { updated: true, version: updated.version };
   }

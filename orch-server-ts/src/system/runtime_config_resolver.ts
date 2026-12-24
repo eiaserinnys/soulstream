@@ -106,8 +106,8 @@ function pickString(
   dbValue: string | null | undefined,
   envValue: string | null | undefined,
 ): string {
-  if (typeof dbValue === "string" && dbValue.trim().length > 0) return dbValue;
-  if (typeof envValue === "string" && envValue.trim().length > 0) return envValue;
+  if (typeof dbValue === "string") return dbValue;
+  if (typeof envValue === "string") return envValue;
   return "";
 }
 
@@ -115,17 +115,17 @@ function pickNullableString(
   dbValue: string | null | undefined,
   envValue: string | null | undefined,
 ): string | null {
-  const picked = pickString(dbValue, envValue);
-  return picked.length > 0 ? picked : null;
+  if (dbValue !== undefined) return dbValue;
+  if (typeof envValue === "string" && envValue.trim().length > 0) return envValue;
+  return null;
 }
 
 function pickList(
   dbValue: readonly string[] | undefined,
   envValue: readonly string[] | undefined,
 ): string[] {
-  if (dbValue !== undefined && dbValue.length > 0) return [...dbValue];
-  if (envValue !== undefined && envValue.length > 0) return [...envValue];
-  return [];
+  if (dbValue !== undefined) return [...dbValue];
+  return [...(envValue ?? [])];
 }
 
 function normalizePublicOrigin(value: string): string {
@@ -214,13 +214,14 @@ export function mergeCentralRuntimeConfigIntoOrchConfig(
     dbIngress?.bearerToken,
     bootstrapEnv.mcp_external_ingress_bearer_token,
   );
-  const ingressNodeName = pickString(dbIngress?.nodeName, bootstrapEnv.node_name);
+  const ingressNodeName = pickNullableString(dbIngress?.nodeName, bootstrapEnv.node_name);
   const ingressEventsStateFile = pickNullableString(
     dbIngress?.eventsStateFile,
     bootstrapEnv.mcp_external_events_state_file,
   );
   const mcpAllowedHosts = pickList(dbIngress?.mcpAllowedHosts, bootstrapEnv.mcp_allowed_hosts);
-  if (ingressEventsStateFile !== null && !isAbsolute(ingressEventsStateFile)) {
+  const hasEventsStateFile = ingressEventsStateFile !== null && ingressEventsStateFile.length > 0;
+  if (hasEventsStateFile && !isAbsolute(ingressEventsStateFile)) {
     throw new Error("MCP_EXTERNAL_EVENTS_STATE_FILE must be absolute");
   }
   if (ingressPath.length > 0 && !MCP_EXTERNAL_INGRESS_PATH_PATTERN.test(ingressPath)) {
@@ -232,11 +233,11 @@ export function mergeCentralRuntimeConfigIntoOrchConfig(
   if (ingressDisplayName.trim().length > 120) {
     throw new Error("MCP_EXTERNAL_INGRESS_DISPLAY_NAME must be at most 120 characters");
   }
-  if (ingressEventsStateFile !== null && !ingressEnabled) {
+  if (hasEventsStateFile && !ingressEnabled) {
     throw new Error("MCP_EXTERNAL_INGRESS_ENABLED must be true when MCP_EXTERNAL_EVENTS_STATE_FILE is set");
   }
   if (ingressEnabled) {
-    if (ingressNodeName.trim().length === 0) {
+    if (ingressNodeName === null || ingressNodeName.trim().length === 0) {
       throw new Error("NODE_NAME is required when MCP_EXTERNAL_INGRESS_ENABLED=true");
     }
     for (const [key, value] of [
@@ -262,9 +263,7 @@ export function mergeCentralRuntimeConfigIntoOrchConfig(
 
   const dbOrchestrator = db?.orchestrator;
   const dbIntegrations = db?.integrations;
-  const usageSharedRows = db !== null && db.usageSummary.sharedAccounts.length > 0
-    ? db.usageSummary.sharedAccounts
-    : null;
+  const usageSharedRows = db !== null ? db.usageSummary.sharedAccounts : null;
   const usageSummarySharedAccounts: UsageSummarySharedAccountGroup[] = usageSharedRows === null
     ? [...(bootstrapEnv.usage_summary_shared_accounts ?? [])]
     : usageSharedRows.map((group) => {
@@ -281,7 +280,7 @@ export function mergeCentralRuntimeConfigIntoOrchConfig(
   );
 
   return {
-    node_name: pickNullableString(dbIngress?.nodeName, bootstrapEnv.node_name),
+    node_name: ingressNodeName,
     default_execution_node_id: bootstrapEnv.default_execution_node_id,
     default_pas_agent_id: pickNullableString(
       dbOrchestrator?.defaultPasAgentId,
@@ -360,7 +359,7 @@ export function mergeCentralRuntimeConfigIntoOrchConfig(
       ingressDisplayName.length > 0 ? ingressDisplayName.trim() : undefined,
     mcp_external_ingress_bearer_token:
       ingressBearerToken.length > 0 ? ingressBearerToken : undefined,
-    mcp_external_events_state_file: ingressEventsStateFile ?? undefined,
+    mcp_external_events_state_file: hasEventsStateFile ? ingressEventsStateFile : undefined,
     mcp_allowed_hosts: mcpAllowedHosts,
   };
 }

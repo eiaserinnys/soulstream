@@ -217,8 +217,11 @@ describe("central and node CAS updates", () => {
       expect(created.body).not.toContain("typesafe-1");
       expect(created.json()).toMatchObject({
         version: 1,
-        authBoundary: { allowedEmail: "first@example.com", jwtSecretConfigured: true },
-        integrations: { typesafeApiKeyConfigured: true },
+        exists: true,
+        config: {
+          authBoundary: { allowedEmail: "first@example.com", jwtSecretConfigured: true },
+          integrations: { typesafeApiKeyConfigured: true },
+        },
       });
       const stored = await getCentralRuntimeConfig(sql);
       expect(stored.config?.authBoundary.jwtSecret).toBe("jwt-secret-1");
@@ -235,8 +238,11 @@ describe("central and node CAS updates", () => {
       expect(updated.statusCode).toBe(200);
       expect(updated.json()).toMatchObject({
         version: 2,
-        authBoundary: { allowedEmail: "second@example.com", jwtSecretConfigured: true },
-        integrations: { typesafeApiKeyConfigured: true },
+        exists: true,
+        config: {
+          authBoundary: { allowedEmail: "second@example.com", jwtSecretConfigured: true },
+          integrations: { typesafeApiKeyConfigured: true },
+        },
       });
       const preserved = await getCentralRuntimeConfig(sql);
       expect(preserved.config?.authBoundary.jwtSecret).toBe("jwt-secret-1");
@@ -255,7 +261,11 @@ describe("central and node CAS updates", () => {
         payload: { expectedVersion: 2, config: { authBoundary: { jwtSecret: "" } } },
       });
       expect(cleared.statusCode).toBe(200);
-      expect(cleared.json()).toMatchObject({ version: 3, authBoundary: { jwtSecretConfigured: false } });
+      expect(cleared.json()).toMatchObject({
+        version: 3,
+        exists: true,
+        config: { authBoundary: { jwtSecretConfigured: false } },
+      });
       expect((await getCentralRuntimeConfig(sql)).config?.authBoundary.jwtSecret).toBe("");
     } finally {
       await app.close();
@@ -292,12 +302,15 @@ describe("central and node CAS updates", () => {
       expect(created.body).not.toContain("node-override-secret");
       expect(created.json()).toMatchObject({
         version: 1,
-        hanielDashboardUrl: "https://haniel.example",
-        hanielDashboardTokenConfigured: true,
-        overrides: {
-          hanielOrchUrl: "https://orch.example",
-          hanielOrchTokenConfigured: true,
-          workerDefaults: { logLevel: "debug" },
+        nodeId: "node-a",
+        config: {
+          hanielDashboardUrl: "https://haniel.example",
+          hanielDashboardTokenConfigured: true,
+          overrides: {
+            hanielOrchUrl: "https://orch.example",
+            hanielOrchTokenConfigured: true,
+            workerDefaults: { logLevel: "debug" },
+          },
         },
       });
       expect((await getNodeRuntimeConfigs(sql)).nodes["node-a"]?.hanielDashboardToken).toBe("node-dashboard-secret");
@@ -313,10 +326,13 @@ describe("central and node CAS updates", () => {
       expect(updated.statusCode).toBe(200);
       expect(updated.json()).toMatchObject({
         version: 2,
-        hanielDashboardTokenConfigured: true,
-        overrides: {
-          hanielOrchTokenConfigured: true,
-          workerDefaults: { logLevel: "warn" },
+        nodeId: "node-a",
+        config: {
+          hanielDashboardTokenConfigured: true,
+          overrides: {
+            hanielOrchTokenConfigured: true,
+            workerDefaults: { logLevel: "warn" },
+          },
         },
       });
       const preserved = (await getNodeRuntimeConfigs(sql)).nodes["node-a"];
@@ -336,7 +352,10 @@ describe("central and node CAS updates", () => {
         payload: { expectedVersion: 2, config: { hanielDashboardToken: "" } },
       });
       expect(cleared.statusCode).toBe(200);
-      expect(cleared.json()).toMatchObject({ hanielDashboardTokenConfigured: false });
+      expect(cleared.json()).toMatchObject({
+        nodeId: "node-a",
+        config: { hanielDashboardTokenConfigured: false },
+      });
 
       const staleDelete = await app.inject({
         method: "DELETE",
@@ -420,6 +439,51 @@ describe("idempotent seeds", () => {
     expect(stored.atom.enabled).toBe(true);
     expect(stored.atom.serverUrl).toBe("https://atom.example");
     expect(stored.integrations.codexApiKey).toBe("codex-secret");
+  });
+
+  it("does not overwrite admin-modified central config when a worker seeds", async () => {
+    const { sql } = database();
+    await seedCentralRuntimeConfigIfAbsent(sql, createDefaultCentralRuntimeConfig(), "system:env-seed");
+    const admin = adminApp(sql);
+    const worker = workerApp(sql);
+    try {
+      const adminUpdate = await admin.inject({
+        method: "PUT",
+        url: "/api/admin/settings/runtime-config",
+        payload: {
+          expectedVersion: 1,
+          config: {
+            atom: { enabled: false },
+            workerDefaults: { logLevel: "info" },
+            integrations: { codexApiKey: "" },
+          },
+        },
+      });
+      expect(adminUpdate.statusCode).toBe(200);
+
+      const seeded = await worker.inject({
+        method: "POST",
+        url: "/api/worker-config/seed",
+        payload: {
+          nodeId: "node-a",
+          nodeConfig: { worktreeMcpEnabled: true },
+          workerDefaults: { logLevel: "debug", claudeSessionRuntimeMaxEntries: 32 },
+          atom: { enabled: true, serverUrl: "https://atom.example" },
+          integrations: { codexApiKey: "codex-secret" },
+        },
+      });
+      expect(seeded.statusCode).toBe(200);
+      expect(seeded.json()).toMatchObject({ nodeId: "node-a", seeded: true, centralFilled: false });
+      const stored = (await getCentralRuntimeConfig(sql)).config!;
+      expect(stored.atom.enabled).toBe(false);
+      expect(stored.atom.serverUrl).toBe("");
+      expect(stored.workerDefaults.logLevel).toBe("info");
+      expect(stored.workerDefaults.claudeSessionRuntimeMaxEntries).toBe(16);
+      expect(stored.integrations.codexApiKey).toBe("");
+    } finally {
+      await admin.close();
+      await worker.close();
+    }
   });
 
   it("seeds node configs and central defaults idempotently through POST /api/worker-config/seed", async () => {
@@ -539,25 +603,62 @@ describe("DB priority merge and bootstrap loading", () => {
     ]);
   });
 
-  it("prefers DB values over env values while falling back to env for blank DB fields", () => {
+  it("keeps DB blanks, empty arrays, nulls, and false authoritative over env", () => {
     const raw = loadOrchServerEnvironment({
       ...minimalEnv,
       SOULSTREAM_PUBLIC_URL: "https://env.example",
       CORS_ALLOWED_ORIGINS: "https://env-cors.example",
       LEGACY_SERVICE_ACCESS: "on",
       ALLOWED_EMAIL: "env@example.com",
+      ATOM_ENABLED: "true",
+      ATOM_SERVER_URL: "https://env-atom.example",
+      ATOM_PUBLIC_URL: "https://env-public.example",
+      TYPESAFE_API_KEY: "env-typesafe",
+      MCP_ALLOWED_HOSTS: "env-host.example",
+      USAGE_SUMMARY_SHARED_ACCOUNTS: "claude:env-node-a,env-node-b",
+      SOULSTREAM_INSTALL_LANGUAGE: "ja",
     }, { deferNonBootstrapValidation: true });
     const db = createDefaultCentralRuntimeConfig();
-    db.authBoundary.allowedEmail = "db@example.com";
-    db.authBoundary.soulstreamPublicUrl = "";
+    db.authBoundary.allowedEmail = "";
+    db.authBoundary.soulstreamPublicUrl = "https://db.example";
     db.authBoundary.corsAllowedOrigins = ["https://db-cors.example"];
     db.authBoundary.legacyServiceAccess = "off";
+    db.atom.enabled = false;
+    db.atom.serverUrl = "";
+    db.atom.publicUrl = null;
+    db.externalIngress.mcpAllowedHosts = [];
+    db.usageSummary.sharedAccounts = [];
+    db.integrations.typesafeApiKey = "";
+    db.orchestrator.installLanguage = null;
 
     const effective = mergeCentralRuntimeConfigIntoOrchConfig(raw, db);
-    expect(effective.allowed_email).toBe("db@example.com");
-    expect(effective.soulstream_public_url).toBe("https://env.example");
+    expect(effective.allowed_email).toBe("");
+    expect(effective.soulstream_public_url).toBe("https://db.example");
     expect(effective.cors_allowed_origins).toEqual(["https://db-cors.example"]);
     expect(effective.legacy_service_access).toBe("off");
+    expect(effective.atom_enabled).toBe(false);
+    expect(effective.atom_server_url).toBe("");
+    expect(effective.atom_public_url).toBeUndefined();
+    expect(effective.mcp_allowed_hosts).toEqual([]);
+    expect(effective.usage_summary_shared_accounts).toEqual([]);
+    expect(effective.typesafe_api_key).toBe("");
+    expect(effective.install_language).toBeUndefined();
+
+    const emptyCorsDb = createDefaultCentralRuntimeConfig();
+    emptyCorsDb.authBoundary.soulstreamPublicUrl = "https://db.example";
+    emptyCorsDb.authBoundary.corsAllowedOrigins = [];
+    expect(() => mergeCentralRuntimeConfigIntoOrchConfig(raw, emptyCorsDb))
+      .toThrow(/CORS_ALLOWED_ORIGINS/);
+
+    const envFallback = mergeCentralRuntimeConfigIntoOrchConfig(raw, null);
+    expect(envFallback.allowed_email).toBe("env@example.com");
+    expect(envFallback.atom_server_url).toBe("https://env-atom.example");
+    expect(envFallback.atom_public_url).toBe("https://env-public.example");
+    expect(envFallback.mcp_allowed_hosts).toEqual(["env-host.example"]);
+    expect(envFallback.usage_summary_shared_accounts).toEqual([
+      { provider: "claude", nodeIds: ["env-node-a", "env-node-b"] },
+    ]);
+    expect(envFallback.install_language).toBe("ja");
   });
 
   it("fails when login boundary values are missing from both DB and env", () => {
