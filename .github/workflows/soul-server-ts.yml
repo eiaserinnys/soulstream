@@ -163,6 +163,18 @@ jobs:
       - name: Typecheck soul-server-ts scripts
         run: corepack pnpm --dir soul-server-ts typecheck:contracts
 
+      - name: Install bubblewrap for isolation tests
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          if [ -e /proc/sys/kernel/unprivileged_userns_clone ]; then
+            sudo sysctl -w kernel.unprivileged_userns_clone=1
+          fi
+
       - name: Test soul-server-ts
         run: >-
           corepack pnpm --dir soul-server-ts exec vitest run
