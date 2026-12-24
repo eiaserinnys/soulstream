@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createMcpCentralService } from "../src/mcp_central/service.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
@@ -102,6 +102,28 @@ describePostgres("MCP central config store (PostgreSQL)", () => {
       code: "MCP_SANDBOX_SERVER_INELIGIBLE",
       message: "MCP server candidate cannot be allowed in sandboxed sessions: contains or references a host credential",
     });
+  });
+
+  it("disregards the obsolete legacy access setting when checking credential values", async () => {
+    await service.addManagedNode("node-a");
+    vi.stubEnv("LEGACY_SERVICE_TOKEN_ACCESS", "off");
+    vi.stubEnv("SYSTEM_BEARER_TOKEN", "synthetic-system-token");
+    try {
+      const candidate = {
+        type: "streamable_http", node_scope: ["node-a"],
+        config: { allow_in_sandbox: true, url: "https://office.example.test/mcp" },
+      };
+      const { result } = await service.putServer("office", candidate);
+      expect(result.config.allow_in_sandbox).toBe(true);
+      const { buildNodeSnapshot } = await import("../src/mcp_central/node_snapshot.js");
+      const snapshot = await buildNodeSnapshot(harness.sql as unknown as LivePostgresSql, "node-a");
+      expect(snapshot.runtime.registry.servers[0]).toMatchObject({ allow_in_sandbox: true });
+      await expect(service.putServer("unsafe", {
+        ...candidate, config: { ...candidate.config, headers: { Authorization: "Bearer synthetic-system-token" } },
+      })).rejects.toMatchObject({ code: "MCP_SANDBOX_SERVER_INELIGIBLE" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("allows two Atom entries on one node in distinct profiles", async () => {

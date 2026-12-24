@@ -158,7 +158,9 @@ export function sandboxMcpRefusal(
 
 export function hostMcpCredentialValues(env: Record<string, string | undefined>): string[] {
   return Object.entries(env).flatMap(([name, value]) =>
-    value && /token|secret|password|credential|authorization|database_url|(?:^|_)key(?:_|$)|apikey/i.test(name)
+    // Manual upgrades can retain this obsolete on/off setting in .env.orch.
+    value && name.toUpperCase() !== "LEGACY_SERVICE_TOKEN_ACCESS" &&
+    /token|secret|password|credential|authorization|database_url|(?:^|_)key(?:_|$)|apikey/i.test(name)
       ? [value]
       : [],
   );
