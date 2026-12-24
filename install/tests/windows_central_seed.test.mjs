@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { copyCommonFiles } from './support/common_files.mjs';
 import { renderConfig, trimEnvFiles } from '../windows/render_config.mjs';
 import { importCentralConfig } from '../windows/import_config.mjs';
+import { readInstallChoices, recordPendingOverwrites } from '../windows/install_state.mjs';
 import { buildContext } from '../windows/setup.mjs';
 
 const PORTS = { orch: 5200, atom: 4200, worker: 4205, mcp: 4206, postgres: 5432 };
@@ -38,13 +39,15 @@ const WORKER = [
   'SOULSTREAM_BACKENDS=claude', 'JWT_SECRET=j', 'WORKTREE_PROJECTS_ROOT=/w/.projects',
   'CLAUDE_AUTH_TOKEN_PATH=/w/.claude/.credentials.json', 'CLAUDE_ACCOUNTS_DIR=/w/.claude-accounts',
   'CLAUDE_SHARED_HOME_DIR=/w', 'CLAUDE_CONFIG_DIR=/w/.claude', 'CODEX_HOME=/w/.codex',
-  'CLAUDE_CODE_EXECPATH=/x', 'DISABLE_AUTOUPDATER=1', 'USER_WORKER=yes',
+  'CLAUDE_CODE_EXECPATH=/x', 'DISABLE_AUTOUPDATER=1',
+  'PORTABLE_LOCAL_MCP_AUTHORIZATION="Bearer b"', 'HANIEL_ORCH_VAULT_ENV_FILE=/v/env',
+  'HANIEL_ORCH_VAULT_SECRET_PATH=/v/path', 'HANIEL_ORCH_VAULT_SECRET_KEY=vault-key', 'USER_WORKER=yes',
 ].join('\n') + '\n';
 
 test('trimEnvFiles keeps bootstrap keys and unknown user keys and removes known keys per platform', () => {
   const t = rootFixture('windows-trim-');
   try {
-    for (const [platform, keepExtra] of [['win32', ['CODEX_HOME', 'CLAUDE_CONFIG_DIR']], ['linux', []]]) {
+    for (const platform of ['win32', 'linux']) {
       writeFileSync(join(t.root, '.env.orch'), ORCH);
       writeFileSync(join(t.root, '.env.soul-server-ts'), WORKER);
       trimEnvFiles({ platform, root: t.root });
@@ -53,11 +56,9 @@ test('trimEnvFiles keeps bootstrap keys and unknown user keys and removes known 
       for (const key of ['ENVIRONMENT', 'HOST', 'PORT', 'DATABASE_URL', 'AUTH_BEARER_TOKEN']) assert.ok(orch.includes(`${key}=`), `${platform} orch keeps ${key}`);
       for (const key of ['JWT_SECRET', 'SYSTEM_BEARER_TOKEN', 'DASHBOARD_ADMIN_PASSWORD', 'SOULSTREAM_PUBLIC_URL', 'LEGACY_SERVICE_ACCESS', 'SKILL_CATALOG_NODE_ID', 'MCP_EXTERNAL_INGRESS_ENABLED', 'DASHBOARD_USER_FOLDER_ACCESS']) assert.ok(!orch.includes(`${key}=`), `${platform} orch drops ${key}`);
       assert.ok(orch.includes('KEEP_UNKNOWN=yes'));
-      for (const key of ['ENVIRONMENT', 'HOST', 'PORT', 'SOULSTREAM_NODE_ID', 'AUTH_BEARER_TOKEN', 'EVENT_OUTBOX_DIR', 'AGENT_PROFILE_CACHE_PATH', 'MCP_INTERNAL_PORT']) assert.ok(worker.includes(`${key}=`), `${platform} worker keeps ${key}`);
+      for (const key of ['ENVIRONMENT', 'HOST', 'PORT', 'SOULSTREAM_NODE_ID', 'AUTH_BEARER_TOKEN', 'EVENT_OUTBOX_DIR', 'AGENT_PROFILE_CACHE_PATH', 'MCP_INTERNAL_PORT', 'PORTABLE_LOCAL_MCP_AUTHORIZATION', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'HANIEL_ORCH_VAULT_ENV_FILE', 'HANIEL_ORCH_VAULT_SECRET_PATH', 'HANIEL_ORCH_VAULT_SECRET_KEY']) assert.ok(worker.includes(`${key}=`), `${platform} worker keeps ${key}`);
       for (const key of ['SOULSTREAM_BACKENDS', 'JWT_SECRET', 'WORKTREE_PROJECTS_ROOT', 'CLAUDE_AUTH_TOKEN_PATH', 'CLAUDE_ACCOUNTS_DIR', 'CLAUDE_SHARED_HOME_DIR', 'CLAUDE_CODE_EXECPATH', 'DISABLE_AUTOUPDATER']) assert.ok(!worker.includes(`${key}=`), `${platform} worker drops ${key}`);
-      for (const key of keepExtra) assert.ok(worker.includes(`${key}=`), `${platform} worker keeps ${key}`);
       if (platform === 'linux') {
-        for (const key of ['CODEX_HOME', 'CLAUDE_CONFIG_DIR']) assert.ok(!worker.includes(`${key}=`), `linux worker drops ${key}`);
         assert.equal(statSync(join(t.root, '.env.orch')).mode & 0o777, 0o600);
         assert.equal(statSync(join(t.root, '.env.soul-server-ts')).mode & 0o777, 0o600);
       }
@@ -121,33 +122,53 @@ test('buildContext resolves omitted backends from the env or state and records e
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('importCentralConfig pipes the worker seed to the import command, passes only explicit overwrites, and trims after success', () => {
-  const calls = [];
-  const trims = [];
-  const ctx = {
-    platform: 'win32', soulDir: '/soul', atomDir: '/atom', backendsExplicit: true, publicUrlExplicit: true,
-    atomPublicUrlExplicit: false, adminPasswordExplicit: false,
-  };
-  const deps = {
-    run: (command, args, opts) => {
-      calls.push({ command, args, opts });
-      return calls.length === 1 ? '{"nodeId":"local"}' : '{"centralSeeded":true}';
-    },
-    trim: (input) => trims.push(input),
-  };
-  importCentralConfig(ctx, deps);
-  assert.equal(calls.length, 2);
-  assert.deepEqual(calls[0].args.slice(-2), ['--env-file', join('/soul', '.env.soul-server-ts')]);
-  assert.ok(calls[0].args.some((arg) => arg.endsWith('extract_worker_runtime_seed.ts')));
-  assert.equal(calls[1].opts.input, '{"nodeId":"local"}');
-  for (const flag of ['--import-env', '--worker-seed-stdin', '--overwrite-public-url', '--overwrite-backends']) assert.ok(calls[1].args.includes(flag), flag);
-  for (const flag of ['--overwrite-atom-public-url', '--overwrite-admin-password']) assert.ok(!calls[1].args.includes(flag), flag);
-  assert.ok(calls[1].args.includes(join('/atom', '.env')));
-  assert.deepEqual(trims, [{ platform: 'win32', root: '/soul' }]);
-  const failedTrims = [];
-  assert.throws(() => importCentralConfig(ctx, {
-    run: (command, args, opts) => { if (opts?.input !== undefined) throw new Error('import failed'); return '{}'; },
-    trim: (input) => failedTrims.push(input),
-  }), /import failed/);
-  assert.deepEqual(failedTrims, []);
+test('importCentralConfig uses pending overwrites from state, keeps them after a failed import, and clears them after success', () => {
+  const t = rootFixture('windows-import-');
+  try {
+    const paths = { platform: 'win32', root: t.root, installRoot: t.root };
+    const ctx = { platform: 'win32', soulDir: t.root, atomDir: join(t.dir, 'atom'), installRoot: t.root };
+    recordPendingOverwrites(paths, ['publicUrl']);
+    const failedCalls = [];
+    const failedTrims = [];
+    assert.throws(() => importCentralConfig(ctx, {
+      run: (command, args, opts) => {
+        failedCalls.push({ command, args, opts });
+        if (opts?.input !== undefined) throw new Error('import failed');
+        return '{"nodeId":"local"}';
+      },
+      trim: (input) => failedTrims.push(input),
+    }), /import failed/);
+    assert.equal(failedCalls.length, 2);
+    assert.deepEqual(failedTrims, []);
+    assert.deepEqual(readInstallChoices(paths).pendingOverwrites, ['publicUrl']);
+
+    const calls = [];
+    const trims = [];
+    const summary = importCentralConfig(ctx, {
+      run: (command, args, opts) => {
+        calls.push({ command, args, opts });
+        return calls.length === 1 ? '{"nodeId":"local"}' : '{"centralSeeded":true}';
+      },
+      trim: (input) => trims.push(input),
+    });
+    assert.equal(summary, '{"centralSeeded":true}');
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[0].args.slice(-2), ['--env-file', join(t.root, '.env.soul-server-ts')]);
+    assert.ok(calls[0].args.some((arg) => arg.endsWith('extract_worker_runtime_seed.ts')));
+    assert.equal(calls[1].opts.input, '{"nodeId":"local"}');
+    for (const flag of ['--import-env', '--worker-seed-stdin', '--overwrite-public-url']) assert.ok(calls[1].args.includes(flag), flag);
+    for (const flag of ['--overwrite-atom-public-url', '--overwrite-backends', '--overwrite-admin-password', '--admin-password-env-file']) assert.ok(!calls[1].args.includes(flag), flag);
+    assert.deepEqual(trims, [{ platform: 'win32', root: t.root }]);
+    assert.equal(readInstallChoices(paths).pendingOverwrites, undefined);
+
+    const laterCalls = [];
+    importCentralConfig(ctx, {
+      run: (command, args, opts) => {
+        laterCalls.push({ command, args, opts });
+        return laterCalls.length === 1 ? '{"nodeId":"local"}' : '{"centralSeeded":true}';
+      },
+      trim: () => {},
+    });
+    assert.ok(!laterCalls[1].args.some((arg) => arg.startsWith('--overwrite-')));
+  } finally { t.cleanup(); }
 });

@@ -1010,7 +1010,6 @@ describe("recovery CLI helpers", () => {
       importEnv: false,
       workerSeedFile: undefined,
       workerSeedStdin: false,
-      adminPasswordEnvFile: undefined,
       overwrite: { publicUrl: false, atomPublicUrl: false, tailscale: false, backends: false, adminPassword: false },
     });
     expect(parseRuntimeConfigRecoveryArgs(["--show"])).toMatchObject({ show: true, sets: [] });

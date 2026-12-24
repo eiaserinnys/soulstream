@@ -64,13 +64,15 @@ describe("runtime config import", () => {
     expect(parseRuntimeConfigRecoveryArgs(["--show"])).toMatchObject({ show: true, sets: [], importEnv: false });
     const parsed = parseRuntimeConfigRecoveryArgs([
       "--import-env", "--env-file", "orch.env", "--worker-seed-stdin",
-      "--admin-password-env-file", "atom.env", "--overwrite-public-url", "--overwrite-backends",
+      "--overwrite-public-url", "--overwrite-backends",
     ]);
     expect(parsed).toMatchObject({
-      importEnv: true, envFile: "orch.env", workerSeedStdin: true,
-      adminPasswordEnvFile: "atom.env", sets: [], show: false,
+      importEnv: true, envFile: "orch.env", workerSeedStdin: true, sets: [], show: false,
       overwrite: { publicUrl: true, atomPublicUrl: false, tailscale: false, backends: true, adminPassword: false },
     });
+    expect(() => parseRuntimeConfigRecoveryArgs([
+      "--import-env", "--env-file", "orch.env", "--worker-seed-stdin", "--admin-password-env-file", "atom.env",
+    ])).toThrow(/Unknown argument/);
     expect(() => parseRuntimeConfigRecoveryArgs(["--import-env", "--env-file", "orch.env"])).toThrow(/worker-seed/);
     expect(() => parseRuntimeConfigRecoveryArgs(["--import-env", "--env-file", "orch.env", "--worker-seed-stdin", "--show"])).toThrow(/cannot be combined/);
     expect(() => parseRuntimeConfigRecoveryArgs(["--show", "--overwrite-tailscale"])).toThrow(/import-env/);
@@ -95,7 +97,7 @@ describe("runtime config import", () => {
       env: orchEnv({ SYSTEM_TIMEZONE: "Not/AZone" }), workerSeed: workerSeed(), overwrite: noOverwrite,
     })).rejects.toThrow(/SYSTEM_TIMEZONE/);
     await expect(runRuntimeConfigImport(noDatabase, {
-      env: orchEnv({ DASHBOARD_ADMIN_PASSWORD: "" }), workerSeed: workerSeed(), adminPassword: "",
+      env: orchEnv({ DASHBOARD_ADMIN_PASSWORD: "" }), workerSeed: workerSeed(),
       overwrite: { ...noOverwrite, adminPassword: true },
     })).rejects.toThrow(/DASHBOARD_ADMIN_PASSWORD must be configured/);
   });

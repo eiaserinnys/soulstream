@@ -778,14 +778,14 @@ jobs:
           foreach ($key in @("SOULSTREAM_BACKENDS", "JWT_SECRET", "WORKTREE_PROJECTS_ROOT", "CLAUDE_AUTH_TOKEN_PATH")) {
             if ($workerEnv -match ("(?m)^" + $key + "=")) { throw "$key is still in .env.soul-server-ts after the central import." }
           }
-          foreach ($key in @("SOULSTREAM_NODE_ID", "AUTH_BEARER_TOKEN", "EVENT_OUTBOX_DIR", "MCP_INTERNAL_PORT", "CODEX_HOME", "CLAUDE_CONFIG_DIR")) {
+          foreach ($key in @("SOULSTREAM_NODE_ID", "AUTH_BEARER_TOKEN", "EVENT_OUTBOX_DIR", "MCP_INTERNAL_PORT", "PORTABLE_LOCAL_MCP_AUTHORIZATION", "CODEX_HOME", "CLAUDE_CONFIG_DIR")) {
             if ($workerEnv -notmatch ("(?m)^" + $key + "=")) { throw ".env.soul-server-ts is missing $key." }
           }
           $env:PGPASSWORD = (Get-Content -LiteralPath (Join-Path $root ".postgres-superuser-password") | Select-Object -First 1).Trim()
           $psql = "C:\Program Files\PostgreSQL\17\bin\psql.exe"
           $settings = & $psql -h 127.0.0.1 -p 5432 -U postgres -d soulstream -tA -c "SELECT count(*) FROM system_settings WHERE setting_key IN ('central_runtime_config','node_runtime_configs','default_execution_node')"
           if ("$settings".Trim() -ne "3") { throw "Central seed settings: $settings of 3." }
-          $nodeCount = & $psql -h 127.0.0.1 -p 5432 -U postgres -d soulstream -tA -c "SELECT jsonb_object_length(value->'nodes') FROM system_settings WHERE setting_key='node_runtime_configs'"
+          $nodeCount = & $psql -h 127.0.0.1 -p 5432 -U postgres -d soulstream -tA -c "SELECT count(*) FROM system_settings, jsonb_object_keys(value->'nodes') WHERE setting_key='node_runtime_configs'"
           if ("$nodeCount".Trim() -ne "1") { throw "Node runtime configs: $nodeCount." }
           $defaultNode = & $psql -h 127.0.0.1 -p 5432 -U postgres -d soulstream -tA -c "SELECT value->>'nodeId' FROM system_settings WHERE setting_key='default_execution_node'"
           if ("$defaultNode".Trim() -ne "local") { throw "Default execution node: $defaultNode." }

@@ -31,7 +31,6 @@ const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0
 export type RuntimeConfigImportInput = {
   env: Record<string, string | undefined>;
   workerSeed: unknown;
-  adminPassword?: string;
   overwrite: RuntimeConfigImportOverwrite;
 };
 
@@ -70,7 +69,7 @@ function validateWorkerSeed(input: unknown): {
   if (!parsedPatch.success) {
     throw new Error(`Worker seed payload is invalid: ${validationPaths(parsedPatch.error)}`);
   }
-  let nodeConfig: unknown = input.nodeConfig;
+  const nodeConfig: unknown = input.nodeConfig;
   if (nodeConfig !== undefined) {
     if (!isRecord(nodeConfig)) throw new Error("Worker seed payload is invalid: nodeConfig must be an object.");
     const withoutOverrides = structuredClone(nodeConfig);
@@ -79,7 +78,6 @@ function validateWorkerSeed(input: unknown): {
     if (!parsedNode.success) {
       throw new Error(`Worker seed payload is invalid: ${validationPaths(parsedNode.error)}`);
     }
-    nodeConfig = nodeConfig;
   }
   const soulstreamBackends = isRecord(nodeConfig) ? nodeConfig.soulstreamBackends : undefined;
   return {
@@ -114,7 +112,6 @@ function applyCentralOverwrites(
   base: CentralRuntimeConfig,
   seed: CentralRuntimeConfig,
   overwrite: RuntimeConfigImportOverwrite,
-  adminPassword: string | undefined,
 ): CentralRuntimeConfig {
   const next = structuredClone(base);
   if (overwrite.publicUrl) {
@@ -131,8 +128,8 @@ function applyCentralOverwrites(
     next.authBoundary.corsAllowedOrigins = [...seed.authBoundary.corsAllowedOrigins];
     next.atom.publicUrl = seed.atom.publicUrl;
   }
-  if (overwrite.adminPassword && adminPassword !== undefined) {
-    next.authBoundary.dashboardAdminPassword = adminPassword;
+  if (overwrite.adminPassword) {
+    next.authBoundary.dashboardAdminPassword = seed.authBoundary.dashboardAdminPassword;
   }
   return next;
 }
@@ -144,11 +141,9 @@ export async function runRuntimeConfigImport(
   const orchEnv = loadOrchServerEnvironment(input.env, { deferNonBootstrapValidation: true });
   const seedCentral = extractCentralRuntimeSeedFromEnv(orchEnv);
   const worker = validateWorkerSeed(input.workerSeed);
-  const overwritePassword = input.overwrite.adminPassword
-    ? (input.adminPassword ?? orchEnv.dashboard_admin_password)
-    : undefined;
-  if (input.overwrite.adminPassword && (overwritePassword === undefined || overwritePassword.trim().length === 0)) {
-    throw new Error("DASHBOARD_ADMIN_PASSWORD must be configured in the admin password env file before enabling password login.");
+  const adminPassword = orchEnv.dashboard_admin_password;
+  if (input.overwrite.adminPassword && adminPassword.trim().length === 0 && !seedCentral.authBoundary.tailscaleAuthEnabled) {
+    throw new Error("DASHBOARD_ADMIN_PASSWORD must be configured in the orchestrator env file before enabling password login.");
   }
   if (input.overwrite.backends) {
     if (!Array.isArray(worker.soulstreamBackends) || worker.soulstreamBackends.length === 0) {
@@ -162,15 +157,15 @@ export async function runRuntimeConfigImport(
   validateTimezone(orchEnv.system_timezone);
 
   const freshSeed = structuredClone(seedCentral);
-  if (input.overwrite.adminPassword && overwritePassword !== undefined) {
-    freshSeed.authBoundary.dashboardAdminPassword = overwritePassword;
+  if (input.overwrite.adminPassword) {
+    freshSeed.authBoundary.dashboardAdminPassword = adminPassword;
   }
   centralRuntimeConfigSchema.parse(freshSeed);
 
   const initial = await getCentralRuntimeConfig(sql);
   const planned = initial.config === null
     ? freshSeed
-    : applyCentralOverwrites(initial.config, seedCentral, input.overwrite, overwritePassword);
+    : applyCentralOverwrites(initial.config, seedCentral, input.overwrite);
   mergeCentralRuntimeConfigIntoOrchConfig(orchEnv, planned);
 
   const seeded = await seedCentralRuntimeConfigIfAbsent(sql, freshSeed, "system:env-seed");
@@ -180,7 +175,7 @@ export async function runRuntimeConfigImport(
   if (!seeded.seeded) {
     const current = await getCentralRuntimeConfig(sql);
     if (current.config === null) throw new Error("Central runtime config is unavailable after import.");
-    const next = applyCentralOverwrites(current.config, seedCentral, input.overwrite, overwritePassword);
+    const next = applyCentralOverwrites(current.config, seedCentral, input.overwrite);
     if (!isDeepStrictEqual(next, current.config)) {
       await upsertCentralRuntimeConfig(sql, next, current.version, "cli:runtime-config-recovery");
       updatedCentral = true;

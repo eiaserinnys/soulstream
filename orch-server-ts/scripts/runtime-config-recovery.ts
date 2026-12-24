@@ -32,13 +32,10 @@ async function main(): Promise<void> {
   if (databaseUrl === undefined || databaseUrl.trim().length === 0) {
     throw new Error("DATABASE_URL is required in the environment or --env-file");
   }
-  let imported: { workerSeed: unknown; adminPassword?: string } | undefined;
+  let imported: { workerSeed: unknown } | undefined;
   if (options.importEnv) {
     const workerSeed = readWorkerSeed(options.workerSeedFile, options.workerSeedStdin);
-    const adminPassword = options.adminPasswordEnvFile === undefined
-      ? undefined
-      : readEnvFile(options.adminPasswordEnvFile).DASHBOARD_ADMIN_PASSWORD;
-    imported = { workerSeed, ...(adminPassword === undefined ? {} : { adminPassword }) };
+    imported = { workerSeed };
   }
   const sql = postgres(databaseUrl, { max: 1 });
   try {
@@ -47,7 +44,6 @@ async function main(): Promise<void> {
       : await runRuntimeConfigImport(sql, {
         env: fileEnv,
         workerSeed: imported.workerSeed,
-        ...(imported.adminPassword === undefined ? {} : { adminPassword: imported.adminPassword }),
         overwrite: options.overwrite,
       });
     process.stdout.write(`${JSON.stringify(result)}\n`);

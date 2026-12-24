@@ -43,19 +43,51 @@ function writeAtomic(file, document, windows) {
   renameSync(temp, file);
 }
 
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function withPendingOverwrites(document, choices) {
+  const previous = isObject(document.choices) && Array.isArray(document.choices.pendingOverwrites)
+    ? document.choices.pendingOverwrites.filter((name) => typeof name === 'string')
+    : [];
+  return previous.length === 0 ? choices : { ...choices, pendingOverwrites: previous };
+}
+
+export function recordPendingOverwrites(paths, names) {
+  const unique = [...new Set(names.filter((name) => typeof name === 'string' && name !== ''))];
+  if (unique.length === 0) return;
+  const file = installChoicesPath(paths);
+  const document = readDocument(file) ?? {};
+  const choices = isObject(document.choices) ? document.choices : {};
+  const previous = Array.isArray(choices.pendingOverwrites)
+    ? choices.pendingOverwrites.filter((name) => typeof name === 'string')
+    : [];
+  document.choices = { ...choices, pendingOverwrites: [...new Set([...previous, ...unique])] };
+  writeAtomic(file, document, paths.platform === 'win32');
+}
+
+export function clearPendingOverwrites(paths) {
+  const file = installChoicesPath(paths);
+  const document = readDocument(file);
+  if (document === null || !isObject(document.choices) || !Object.hasOwn(document.choices, 'pendingOverwrites')) return;
+  delete document.choices.pendingOverwrites;
+  writeAtomic(file, document, paths.platform === 'win32');
+}
+
 export function writeInstallChoices(paths, choices) {
   const windows = paths.platform === 'win32';
   if (!windows) {
     const local = localStatePath(paths);
     if (existsSync(local)) {
       const document = readDocument(local) ?? {};
-      document.choices = choices;
+      document.choices = withPendingOverwrites(document, choices);
       writeAtomic(local, document, false);
       return;
     }
   }
   const file = installChoicesPath(paths);
   const document = readDocument(file) ?? {};
-  document.choices = choices;
+  document.choices = withPendingOverwrites(document, choices);
   writeAtomic(file, document, windows);
 }

@@ -30,7 +30,6 @@ export type ParsedRuntimeConfigRecoveryArgs = {
   importEnv: boolean;
   workerSeedFile?: string;
   workerSeedStdin: boolean;
-  adminPasswordEnvFile?: string;
   overwrite: RuntimeConfigImportOverwrite;
 };
 
@@ -108,11 +107,6 @@ export function parseRuntimeConfigRecoveryArgs(
       parsed.workerSeedStdin = true;
       continue;
     }
-    if (arg === "--admin-password-env-file") {
-      parsed.adminPasswordEnvFile = valueAfter(index, "--admin-password-env-file");
-      index += 1;
-      continue;
-    }
     if (arg === "--overwrite-public-url") {
       parsed.overwrite.publicUrl = true;
       continue;
@@ -136,7 +130,7 @@ export function parseRuntimeConfigRecoveryArgs(
     throw new Error(`Unknown argument: ${arg ?? ""}`);
   }
   const overwriteUsed = Object.values(parsed.overwrite).some(Boolean)
-    || parsed.workerSeedFile !== undefined || parsed.workerSeedStdin || parsed.adminPasswordEnvFile !== undefined;
+    || parsed.workerSeedFile !== undefined || parsed.workerSeedStdin;
   if (!parsed.importEnv) {
     if (overwriteUsed) throw new Error("Import options require --import-env.");
     if (!parsed.show && parsed.sets.length === 0) {

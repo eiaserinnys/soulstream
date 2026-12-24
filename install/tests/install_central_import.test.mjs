@@ -27,6 +27,7 @@ const WORKER_FULL = [
   'WORKTREE_MCP_ENABLED=true', 'WORKTREE_PROJECTS_ROOT=/home/soulstream/workspace/.projects',
   'CLAUDE_AUTH_TOKEN_PATH=/home/soulstream/.claude/.credentials.json', 'CODEX_ADAPTER_MODE=app-server',
   'CLAUDE_CODE_EXECPATH=/x', 'DISABLE_AUTOUPDATER=1', 'CODEX_HOME=/w/.codex', 'CLAUDE_CONFIG_DIR=/w/.claude',
+  'HANIEL_ORCH_VAULT_ENV_FILE=/v/env', 'HANIEL_ORCH_VAULT_SECRET_PATH=/v/path', 'HANIEL_ORCH_VAULT_SECRET_KEY=vault-key',
   'CUSTOM_WORKER=stay', '# worker note',
 ].join('\n') + '\n';
 
@@ -71,8 +72,8 @@ test('trim_env_files keeps bootstrap keys and unknown user keys and removes know
     for (const key of ['JWT_SECRET', 'SYSTEM_BEARER_TOKEN', 'DASHBOARD_ADMIN_PASSWORD', 'SOULSTREAM_PUBLIC_URL', 'CORS_ALLOWED_ORIGINS', 'LEGACY_SERVICE_ACCESS', 'DEFAULT_PAS_AGENT_ID', 'SKILL_CATALOG_NODE_ID', 'ATOM_ENABLED', 'SYSTEM_TIMEZONE']) assert.ok(!keys(orch).includes(key), `orch drops ${key}`);
     assert.equal(valueOf(orch, 'CUSTOM_SETTING'), 'keep=me');
     assert.ok(orch.includes('# user note'));
-    for (const key of ['ENVIRONMENT', 'DATABASE_URL', 'HOST', 'PORT', 'SOULSTREAM_NODE_ID', 'SOULSTREAM_UPSTREAM_URL', 'AUTH_BEARER_TOKEN', 'EVENT_OUTBOX_DIR', 'AGENT_PROFILE_CACHE_PATH', 'MCP_INTERNAL_PORT']) assert.ok(keys(worker).includes(key), `worker keeps ${key}`);
-    for (const key of ['SOULSTREAM_BACKENDS', 'JWT_SECRET', 'PORTABLE_LOCAL_MCP_AUTHORIZATION', 'AGENT_COMMON_FILES_DIR', 'WORKTREE_MCP_ENABLED', 'WORKTREE_PROJECTS_ROOT', 'CLAUDE_AUTH_TOKEN_PATH', 'CODEX_ADAPTER_MODE', 'CLAUDE_CODE_EXECPATH', 'DISABLE_AUTOUPDATER', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR']) assert.ok(!keys(worker).includes(key), `worker drops ${key}`);
+    for (const key of ['ENVIRONMENT', 'DATABASE_URL', 'HOST', 'PORT', 'SOULSTREAM_NODE_ID', 'SOULSTREAM_UPSTREAM_URL', 'AUTH_BEARER_TOKEN', 'EVENT_OUTBOX_DIR', 'AGENT_PROFILE_CACHE_PATH', 'MCP_INTERNAL_PORT', 'PORTABLE_LOCAL_MCP_AUTHORIZATION', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'HANIEL_ORCH_VAULT_ENV_FILE', 'HANIEL_ORCH_VAULT_SECRET_PATH', 'HANIEL_ORCH_VAULT_SECRET_KEY']) assert.ok(keys(worker).includes(key), `worker keeps ${key}`);
+    for (const key of ['SOULSTREAM_BACKENDS', 'JWT_SECRET', 'AGENT_COMMON_FILES_DIR', 'WORKTREE_MCP_ENABLED', 'WORKTREE_PROJECTS_ROOT', 'CLAUDE_AUTH_TOKEN_PATH', 'CODEX_ADAPTER_MODE', 'CLAUDE_CODE_EXECPATH', 'DISABLE_AUTOUPDATER']) assert.ok(!keys(worker).includes(key), `worker drops ${key}`);
     assert.equal(valueOf(worker, 'CUSTOM_WORKER'), 'stay');
     assert.ok(worker.includes('# worker note'));
     assert.equal(statSync(join(t.root, '.env.orch')).mode & 0o777, 0o600);
@@ -93,14 +94,15 @@ test('import_config pipes the worker seed and passes overwrite flags, and failur
     const run = (failStep = '') => spawnSync('bash', ['-c', `set -Eeuo pipefail; source "$1"; root=$2; atom=$3; log=$4; pw=$5; shift 5
 as_soul() { printf '%s\\n' "$*" >> "$log"; return \${FAIL_STEP:-0}; }
 parse_args --public-url https://soul.example.com --atom-public-url https://atom.example.com --backends codex --admin-password-file "$pw"
-import_config "$root" "$atom"`, 'bash', script, t.root, t.atomRoot, log, pwFile], { encoding: 'utf8', env: t.fake.env(failStep ? { FAIL_STEP: failStep } : {}) });
+record_pending_overwrites "$root"
+import_config "$root"`, 'bash', script, t.root, t.atomRoot, log, pwFile], { encoding: 'utf8', env: t.fake.env(failStep ? { FAIL_STEP: failStep } : {}) });
     const failed = run('3');
     assert.notEqual(failed.status, 0);
     assert.equal(readFileSync(join(t.root, '.env.orch'), 'utf8'), ORCH_FULL);
     assert.equal(readFileSync(join(t.root, '.env.soul-server-ts'), 'utf8'), WORKER_FULL);
     const logged = readFileSync(log, 'utf8');
     for (const flag of ['--import-env', '--worker-seed-stdin', '--overwrite-public-url', '--overwrite-atom-public-url', '--overwrite-backends', '--overwrite-admin-password']) assert.ok(logged.includes(flag), `${flag} missing in ${logged}`);
-    assert.ok(logged.includes(join(t.atomRoot, '.env')));
+    assert.ok(!logged.includes('--admin-password-env-file'));
     assert.ok(!logged.includes('adminpass1'));
     const ok = run();
     assert.equal(ok.status, 0, ok.stderr);
@@ -167,5 +169,105 @@ test('run_install places the import step between the schema and starting service
   const at = (label) => fn.indexOf(`run_step '${label}'`);
   assert.ok(at('Initializing schema') < at('Importing configuration'));
   assert.ok(at('Importing configuration') < at('Starting services'));
-  assert.match(fn, /run_step 'Importing configuration' import_config "\$root" "\$atom_root"/);
+  assert.match(fn, /run_step 'Importing configuration' import_config "\$root"/);
+  const record = fn.indexOf('record_pending_overwrites "$root"');
+  assert.ok(record >= 0);
+  assert.ok(record < at('Preparing secrets'));
+});
+
+test('--tailscale --set-admin-password rotates the atom password without overwriting the central admin password', () => {
+  const t = fixture();
+  try {
+    const init = spawnSync('bash', ['-c', `set -Eeuo pipefail; source "$1"; home=$2; root=$3; atom=$4; shift 4
+as_soul() { if [[ "$1" == git ]]; then printf abc; else "$@"; fi; }
+parse_args --backends codex
+TAILSCALE=true; TAILSCALE_DNS=node.tailnet.ts.net; TAILSCALE_USER=owner@example.com
+INSTALL_ROOT=$root
+resolve_backends "$root"
+record_pending_overwrites "$root"
+setup_secrets "$root" "$atom"
+render_config "$home" "$root"
+clear_pending_overwrites "$root"`, 'bash', script, t.home, t.root, t.atomRoot], { encoding: 'utf8', env: t.fake.env() });
+    assert.equal(init.status, 0, init.stderr);
+    const log = join(t.dir, 'as-soul.log');
+    const rotate = spawnSync('bash', ['-c', `set -Eeuo pipefail; source "$1"; home=$2; root=$3; atom=$4; log=$5; shift 5
+as_soul() { printf '%s\\n' "$*" >> "$log"; if [[ "$1" == git ]]; then printf abc; fi; }
+parse_args --tailscale --set-admin-password
+TAILSCALE_DNS=node.tailnet.ts.net; TAILSCALE_USER=owner@example.com
+PASSWORD_SOURCE=file; CHOSEN_ADMIN_PASSWORD=NewAtomPass9
+INSTALL_ROOT=$root
+resolve_backends "$root"
+record_pending_overwrites "$root"
+setup_secrets "$root" "$atom"
+render_config "$home" "$root"
+import_config "$root"`, 'bash', script, t.home, t.root, t.atomRoot, log], { encoding: 'utf8', env: t.fake.env() });
+    assert.equal(rotate.status, 0, rotate.stderr);
+    const logged = readFileSync(log, 'utf8');
+    for (const flag of ['--import-env', '--worker-seed-stdin', '--overwrite-tailscale']) assert.ok(logged.includes(flag), `${flag} missing in ${logged}`);
+    for (const flag of ['--overwrite-admin-password', '--admin-password-env-file']) assert.ok(!logged.includes(flag), `${flag} unexpectedly passed in ${logged}`);
+    assert.equal(readFileSync(join(t.root, '.admin-password'), 'utf8').trim(), 'NewAtomPass9');
+    const stateFile = join(t.root, '.soulstream-install-state.json');
+    const stateText = readFileSync(stateFile, 'utf8');
+    const state = JSON.parse(stateText);
+    assert.equal(state.choices.tailscaleAuthEnabled, true);
+    assert.equal(state.choices.pendingOverwrites, undefined);
+    assert.ok(!stateText.includes('NewAtomPass9'));
+    assert.ok(!stateText.includes('adminpass'));
+  } finally { t.cleanup(); }
+});
+
+test('a failed explicit install keeps pending overwrites for the optionless rerun and clears them after success', () => {
+  const t = fixture();
+  try {
+    const pwFile = join(t.dir, 'pw');
+    writeFileSync(pwFile, 'RotatedPass9\n');
+    const log = join(t.dir, 'as-soul.log');
+    const run = (body, extra = {}) => spawnSync('bash', ['-c', `set -Eeuo pipefail; source "$1"; home=$2; root=$3; atom=$4; pw=$5; log=$6; shift 6
+as_soul() { printf '%s\\n' "$*" >> "$log"; if [[ "\${FAIL_IMPORT:-0}" == 1 && "$1" == bash ]]; then return 7; fi; if [[ "$1" == git ]]; then printf abc; fi; }
+INSTALL_ROOT=$root
+${body}`, 'bash', script, t.home, t.root, t.atomRoot, pwFile, log], { encoding: 'utf8', env: t.fake.env(extra) });
+    const first = run(`
+parse_args --public-url https://soul.example.com --atom-public-url https://atom.example.com --backends codex --admin-password-file "$pw"
+resolve_backends "$root"
+record_pending_overwrites "$root"
+setup_secrets "$root" "$atom"
+render_config "$home" "$root"
+import_config "$root"`, { FAIL_IMPORT: '1' });
+    assert.notEqual(first.status, 0);
+    const stateFile = join(t.root, '.soulstream-install-state.json');
+    const firstState = JSON.parse(readFileSync(stateFile, 'utf8')).choices;
+    assert.deepEqual([...firstState.pendingOverwrites].sort(), ['adminPassword', 'atomPublicUrl', 'backends', 'publicUrl']);
+    assert.ok(!readFileSync(stateFile, 'utf8').includes('RotatedPass9'));
+    assert.ok(readFileSync(join(t.root, '.env.orch'), 'utf8').includes('JWT_SECRET='));
+
+    const second = run(`
+parse_args
+record_pending_overwrites "$root"
+setup_secrets "$root" "$atom"
+render_config "$home" "$root"
+import_config "$root"`);
+    assert.equal(second.status, 0, second.stderr);
+    const logged = readFileSync(log, 'utf8');
+    for (const flag of ['--overwrite-public-url', '--overwrite-atom-public-url', '--overwrite-backends', '--overwrite-admin-password']) assert.ok(logged.includes(flag), `${flag} missing in ${logged}`);
+    assert.ok(!logged.includes('--admin-password-env-file'));
+    const after = JSON.parse(readFileSync(stateFile, 'utf8')).choices;
+    assert.equal(after.pendingOverwrites, undefined);
+    assert.equal(after.publicUrl, 'https://soul.example.com');
+    assert.equal(after.legacyServiceAccess, 'off');
+    assert.ok(!readFileSync(join(t.root, '.env.orch'), 'utf8').includes('JWT_SECRET='));
+    assert.ok(!readFileSync(stateFile, 'utf8').includes('RotatedPass9'));
+
+    writeFileSync(log, '');
+    const third = run(`
+parse_args
+record_pending_overwrites "$root"
+setup_secrets "$root" "$atom"
+render_config "$home" "$root"
+printf 'LEGACY=%s\\n' "$(read_env_value "$root/.env.orch" LEGACY_SERVICE_ACCESS)"
+import_config "$root"`);
+    assert.equal(third.status, 0, third.stderr);
+    assert.match(third.stdout, /LEGACY=off/);
+    const thirdLog = readFileSync(log, 'utf8');
+    for (const flag of ['--overwrite-public-url', '--overwrite-atom-public-url', '--overwrite-backends', '--overwrite-admin-password', '--overwrite-tailscale']) assert.ok(!thirdLog.includes(flag), `${flag} unexpectedly passed in ${thirdLog}`);
+  } finally { t.cleanup(); }
 });

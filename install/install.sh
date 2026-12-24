@@ -153,6 +153,84 @@ state_choice_value() {
   printf '%s' "$value"
 }
 
+installed_login_mode() {
+  local root=$1 file=$1/.env.orch flag= choice= found=false
+  if [[ -f "$root/.local/install-state.json" || -f "$root/.soulstream-install-state.json" ]]; then
+    choice=$(state_choice_value "$root" tailscaleAuthEnabled) || return 1
+  fi
+  if [[ -f "$file" ]]; then
+    found=true
+    flag=$(read_env_value "$file" TAILSCALE_AUTH_ENABLED) || return 1
+  fi
+  if [[ -z "$flag" ]]; then flag=$choice; fi
+  if [[ "$found" != true && -n "$flag" ]]; then found=true; fi
+  [[ "$found" == true ]] || return 0
+  if [[ "$flag" == true ]]; then printf 'tailscale'; else printf 'password'; fi
+}
+
+add_pending_overwrites() {
+  local root=$1; shift
+  local state="$root/.soulstream-install-state.json" names_json temp
+  if [[ -f "$root/.local/install-state.json" ]]; then state="$root/.local/install-state.json"; fi
+  names_json=$(jq -cn --args '$ARGS.positional' "$@") || return 1
+  temp=$(mktemp "$state.XXXXXX") || return 1
+  register_temp_file "$temp"
+  if [[ -f "$state" ]]; then
+    if ! jq --argjson names "$names_json" '
+      (if ((.choices? | type) == "object") then .choices else {} end) as $choices
+      | .choices = ($choices + {pendingOverwrites: (((if (($choices.pendingOverwrites? | type) == "array") then $choices.pendingOverwrites else [] end) + $names) | unique)})
+    ' "$state" > "$temp"; then
+      rm -f "$temp"; return 1
+    fi
+  else
+    if ! jq -n --argjson names "$names_json" '{choices: {pendingOverwrites: ($names | unique)}}' > "$temp"; then
+      rm -f "$temp"; return 1
+    fi
+  fi
+  if ! { chmod 600 "$temp" && mv "$temp" "$state"; }; then rm -f "$temp"; return 1; fi
+}
+
+state_pending_overwrites() {
+  local root=$1 file value
+  for file in "$root/.local/install-state.json" "$root/.soulstream-install-state.json"; do
+    [[ -f "$file" ]] || continue
+    value=$(jq -r 'if ((.choices? | type) == "object") and ((.choices.pendingOverwrites? | type) == "array") then (.choices.pendingOverwrites[] | select(type == "string")) else empty end' "$file" 2>/dev/null) || return 1
+    if [[ -n "$value" ]]; then printf '%s\n' "$value"; return 0; fi
+  done
+}
+
+clear_pending_overwrites() {
+  local root=$1 file temp
+  for file in "$root/.local/install-state.json" "$root/.soulstream-install-state.json"; do
+    [[ -f "$file" ]] || continue
+    jq -e '((.choices? | type) == "object") and (.choices | has("pendingOverwrites"))' "$file" >/dev/null 2>&1 || continue
+    temp=$(mktemp "$file.XXXXXX") || return 1
+    register_temp_file "$temp"
+    if ! jq 'if ((.choices? | type) == "object") then .choices |= del(.pendingOverwrites) else . end' "$file" > "$temp" ||
+       ! chmod 600 "$temp" || ! mv "$temp" "$file"; then
+      rm -f "$temp"; return 1
+    fi
+  done
+}
+
+record_pending_overwrites() {
+  local root=$1 previous current names=()
+  previous=$(installed_login_mode "$root") || return 1
+  if [[ "${TAILSCALE:-false}" == true ]]; then current=tailscale; else current=password; fi
+  if [[ -n "${PUBLIC_URL:-}" ]]; then names+=(publicUrl); fi
+  if [[ -n "${ATOM_PUBLIC_URL_OPT:-}" ]]; then names+=(atomPublicUrl); fi
+  if [[ "${BACKENDS_SET:-false}" == true ]]; then names+=(backends); fi
+  if [[ -n "$previous" && "$previous" != "$current" ]]; then
+    names+=(tailscale adminPassword)
+  elif [[ "$current" == tailscale ]]; then
+    names+=(tailscale)
+  elif [[ "${SET_ADMIN_PASSWORD:-false}" == true || -n "${ADMIN_PASSWORD_FILE:-}" ]]; then
+    names+=(adminPassword)
+  fi
+  ((${#names[@]})) || return 0
+  add_pending_overwrites "$root" "${names[@]}"
+}
+
 write_install_choices() {
   local root=$1 backends=$2 public_url=$3 cors=$4 atom_public_url=$5 legacy=$6 tailscale=$7 worktree=$8
   local state="$root/.soulstream-install-state.json" temp jq_choices
@@ -161,9 +239,11 @@ write_install_choices() {
   fi
   if [[ -f "$root/.local/install-state.json" ]]; then
     state="$root/.local/install-state.json"
-    jq_choices='.choices = {backends:$backends, publicUrl:$publicUrl, corsAllowedOrigins:$corsAllowedOrigins, atomPublicUrl:$atomPublicUrl, legacyServiceAccess:$legacyServiceAccess, tailscaleAuthEnabled:($tailscale == "true"), worktreeProjectsRoot:$worktreeProjectsRoot}'
-    temp=$(mktemp "$state.XXXXXX") || return 1
-    register_temp_file "$temp"
+  fi
+  temp=$(mktemp "$state.XXXXXX") || return 1
+  register_temp_file "$temp"
+  if [[ -f "$state" ]]; then
+    jq_choices='((if ((.choices? | type) == "object") then .choices.pendingOverwrites else null end) | if type == "array" then {pendingOverwrites: .} else {} end) as $pending | .choices = ({backends:$backends, publicUrl:$publicUrl, corsAllowedOrigins:$corsAllowedOrigins, atomPublicUrl:$atomPublicUrl, legacyServiceAccess:$legacyServiceAccess, tailscaleAuthEnabled:($tailscale == "true"), worktreeProjectsRoot:$worktreeProjectsRoot} + $pending)'
     if ! jq --arg backends "$backends" --arg publicUrl "$public_url" --arg corsAllowedOrigins "$cors" \
         --arg atomPublicUrl "$atom_public_url" --arg legacyServiceAccess "$legacy" --arg tailscale "$tailscale" \
         --arg worktreeProjectsRoot "$worktree" "$jq_choices" "$state" > "$temp" ||
@@ -173,8 +253,6 @@ write_install_choices() {
     return 0
   fi
   jq_choices='{choices: {backends:$backends, publicUrl:$publicUrl, corsAllowedOrigins:$corsAllowedOrigins, atomPublicUrl:$atomPublicUrl, legacyServiceAccess:$legacyServiceAccess, tailscaleAuthEnabled:($tailscale == "true"), worktreeProjectsRoot:$worktreeProjectsRoot}}'
-  temp=$(mktemp "$state.XXXXXX") || return 1
-  register_temp_file "$temp"
   if ! jq -n --arg backends "$backends" --arg publicUrl "$public_url" --arg corsAllowedOrigins "$cors" \
       --arg atomPublicUrl "$atom_public_url" --arg legacyServiceAccess "$legacy" --arg tailscale "$tailscale" \
       --arg worktreeProjectsRoot "$worktree" "$jq_choices" > "$temp" ||
@@ -187,11 +265,10 @@ write_install_choices() {
 # installation's mode is TAILSCALE_AUTH_ENABLED in its .env.orch, else the saved installer choice, else old-install
 # default. A Tailscale run never keeps them, because its addresses come from the current tailnet name.
 keeps_installed_addresses() {
-  local root=$1 file=$1/.env.orch flag
-  [[ "${TAILSCALE:-false}" != true && -f "$file" ]] || return 1
-  flag=$(read_env_value "$file" TAILSCALE_AUTH_ENABLED) || return 1
-  if [[ -z "$flag" ]]; then flag=$(state_choice_value "$root" tailscaleAuthEnabled) || return 1; fi
-  [[ "$flag" != true ]]
+  local root=$1 mode
+  [[ "${TAILSCALE:-false}" != true && -f "$root/.env.orch" ]] || return 1
+  mode=$(installed_login_mode "$root") || return 1
+  [[ "$mode" == password ]]
 }
 
 # Prints the first of: the given value, the value in file (when keeps_installed_addresses holds for root), the saved
@@ -1497,9 +1574,9 @@ exec node packages/db-schema/scripts/release-executor.mjs "$3" --manifest instal
   return "$status"
 }
 TRIM_ORCH_KEEP='ENVIRONMENT HOST PORT DATABASE_URL AUTH_BEARER_TOKEN MIGRATION_DATABASE_URL'
-TRIM_WORKER_KEEP='ENVIRONMENT DATABASE_URL HOST PORT SOULSTREAM_NODE_ID SOULSTREAM_UPSTREAM_URL AUTH_BEARER_TOKEN EVENT_OUTBOX_DIR AGENT_PROFILE_CACHE_PATH MCP_INTERNAL_PORT'
+TRIM_WORKER_KEEP='ENVIRONMENT DATABASE_URL HOST PORT SOULSTREAM_NODE_ID SOULSTREAM_UPSTREAM_URL AUTH_BEARER_TOKEN EVENT_OUTBOX_DIR AGENT_PROFILE_CACHE_PATH MCP_INTERNAL_PORT PORTABLE_LOCAL_MCP_AUTHORIZATION CODEX_HOME CLAUDE_CONFIG_DIR'
 TRIM_ORCH_KNOWN='ENVIRONMENT HOST PORT DATABASE_URL AUTH_BEARER_TOKEN JWT_SECRET SYSTEM_BEARER_TOKEN DASHBOARD_ADMIN_PASSWORD SOULSTREAM_PUBLIC_URL CORS_ALLOWED_ORIGINS ATOM_PUBLIC_URL LEGACY_SERVICE_ACCESS LEGACY_SERVICE_TOKEN_ACCESS DEFAULT_EXECUTION_NODE_ID DEFAULT_PAS_AGENT_ID PERSISTENT_SESSION_BOOTSTRAP SOULSTREAM_INSTALL_LANGUAGE DASHBOARD_DIR SKILL_CATALOG_NODE_ID DOMAIN_CATALOG_NODE_ID ATOM_ENABLED ATOM_SERVER_URL AGY_CLI_PATH TAILSCALE_AUTH_ENABLED TAILSCALE_ALLOWED_LOGIN MIGRATION_DATABASE_URL NODE_NAME AGENT_CHARACTERS_DIR ATOM_ROOT_NODE_ID SYSTEM_TIMEZONE ALLOWED_EMAIL CLAUDE_OAUTH_CLIENT_ID CLAUDE_OAUTH_CALLBACK_URL CODEX_CLI_PATH TYPESAFE_API_KEY TURN_SUMMARY_OPENAI_KEY USAGE_SUMMARY_POLL_INTERVAL_SECONDS USAGE_SUMMARY_SHARED_ACCOUNTS SOUL_RUNNER_PROCESS_ENABLED SOUL_RUNNER_LEASE_TIMEOUT_MS PORTABLE_NODE_RELEASES_DIR DASHBOARD_USER_FOLDER_ACCESS MCP_EXTERNAL_INGRESS_ENABLED MCP_EXTERNAL_INGRESS_PATH MCP_EXTERNAL_INGRESS_SOURCE MCP_EXTERNAL_INGRESS_DISPLAY_NAME MCP_EXTERNAL_INGRESS_BEARER_TOKEN MCP_EXTERNAL_EVENTS_STATE_FILE MCP_ALLOWED_HOSTS'
-TRIM_WORKER_KNOWN='ENVIRONMENT DATABASE_URL HOST PORT SOULSTREAM_NODE_ID SOULSTREAM_UPSTREAM_URL SOULSTREAM_BACKENDS AUTH_BEARER_TOKEN JWT_SECRET EVENT_OUTBOX_DIR AGENT_PROFILE_CACHE_PATH MCP_INTERNAL_PORT LOG_LEVEL DASH_USER_NAME DASH_USER_PORTRAIT LLM_OPENAI_API_KEY LLM_ANTHROPIC_API_KEY CODEX_API_KEY CODEX_CLI_PATH AGY_CLI_PATH CODEX_ADAPTER_MODE CODEX_APP_SERVER_REQUEST_TIMEOUT_MS CODEX_APP_SERVER_STARTUP_TIMEOUT_MS CODEX_DETACHED_RESULT_RETENTION_MS SOUL_RUNNER_PROCESS_ENABLED SOUL_RUNNER_STATE_DIR SOUL_RUNNER_ARTIFACT_DIR SOUL_RUNNER_RELEASES_DIR SOUL_RUNNER_LEASE_TIMEOUT_MS SOUL_RUNNER_REAPER_INTERVAL_MS SOUL_RUNNER_TERMINAL_RETENTION_MS AGENTS_CONFIG_PATH MODEL_CATALOG_GROUPS INCOMING_FILE_DIR CLAUDE_AUTH_TOKEN_PATH CLAUDE_ACCOUNT_POOL_ENABLED CLAUDE_ACCOUNTS_DIR CLAUDE_SHARED_HOME_DIR CLAUDE_SESSION_RUNTIME_V2_ENABLED CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS CLAUDE_SESSION_RUNTIME_MAX_ENTRIES CLAUDE_SESSION_RUNTIME_TURN_TIMEOUT_MS CLAUDE_BACKGROUND_FOLLOWUP_DEADLINE_MS CLAUDE_BACKGROUND_RETENTION_CAP_MS ATOM_ENABLED ATOM_SERVER_URL ATOM_RULE_ROOT_IDS MCP_ENABLED MCP_PATH MCP_REQUIRE_AUTH MCP_ALLOWED_HOSTS WORKTREE_MCP_ENABLED WORKTREE_CREATE_TIMEOUT_MS WORKTREE_PROJECTS_ROOT SESSION_ISOLATION_MODE SESSION_ISOLATION_PASTA_PATH SESSION_ISOLATION_LOCAL_MCP SESSION_ISOLATION_TEST_DATABASE SESSION_ISOLATION_TEST_DATABASE_URL HANIEL_DASHBOARD_URL HANIEL_DASHBOARD_TOKEN_FILE HANIEL_ORCH_URL HANIEL_ORCH_TOKEN_FILE HANIEL_ORCH_VAULT_ENV_FILE HANIEL_ORCH_VAULT_SECRET_PATH HANIEL_ORCH_VAULT_SECRET_KEY HANIEL_DASHBOARD_TOKEN HANIEL_ORCH_TOKEN AGENT_COMMON_FILES_DIR PORTABLE_LOCAL_MCP_AUTHORIZATION CLAUDE_CODE_EXECPATH DISABLE_AUTOUPDATER CODEX_HOME CLAUDE_CONFIG_DIR'
+TRIM_WORKER_KNOWN='ENVIRONMENT DATABASE_URL HOST PORT SOULSTREAM_NODE_ID SOULSTREAM_UPSTREAM_URL SOULSTREAM_BACKENDS AUTH_BEARER_TOKEN JWT_SECRET EVENT_OUTBOX_DIR AGENT_PROFILE_CACHE_PATH MCP_INTERNAL_PORT LOG_LEVEL DASH_USER_NAME DASH_USER_PORTRAIT LLM_OPENAI_API_KEY LLM_ANTHROPIC_API_KEY CODEX_API_KEY CODEX_CLI_PATH AGY_CLI_PATH CODEX_ADAPTER_MODE CODEX_APP_SERVER_REQUEST_TIMEOUT_MS CODEX_APP_SERVER_STARTUP_TIMEOUT_MS CODEX_DETACHED_RESULT_RETENTION_MS SOUL_RUNNER_PROCESS_ENABLED SOUL_RUNNER_STATE_DIR SOUL_RUNNER_ARTIFACT_DIR SOUL_RUNNER_RELEASES_DIR SOUL_RUNNER_LEASE_TIMEOUT_MS SOUL_RUNNER_REAPER_INTERVAL_MS SOUL_RUNNER_TERMINAL_RETENTION_MS AGENTS_CONFIG_PATH MODEL_CATALOG_GROUPS INCOMING_FILE_DIR CLAUDE_AUTH_TOKEN_PATH CLAUDE_ACCOUNT_POOL_ENABLED CLAUDE_ACCOUNTS_DIR CLAUDE_SHARED_HOME_DIR CLAUDE_SESSION_RUNTIME_V2_ENABLED CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS CLAUDE_SESSION_RUNTIME_MAX_ENTRIES CLAUDE_SESSION_RUNTIME_TURN_TIMEOUT_MS CLAUDE_BACKGROUND_FOLLOWUP_DEADLINE_MS CLAUDE_BACKGROUND_RETENTION_CAP_MS ATOM_ENABLED ATOM_SERVER_URL ATOM_RULE_ROOT_IDS MCP_ENABLED MCP_PATH MCP_REQUIRE_AUTH MCP_ALLOWED_HOSTS WORKTREE_MCP_ENABLED WORKTREE_CREATE_TIMEOUT_MS WORKTREE_PROJECTS_ROOT SESSION_ISOLATION_MODE SESSION_ISOLATION_PASTA_PATH SESSION_ISOLATION_LOCAL_MCP SESSION_ISOLATION_TEST_DATABASE SESSION_ISOLATION_TEST_DATABASE_URL HANIEL_DASHBOARD_URL HANIEL_DASHBOARD_TOKEN_FILE HANIEL_ORCH_URL HANIEL_ORCH_TOKEN_FILE HANIEL_DASHBOARD_TOKEN HANIEL_ORCH_TOKEN AGENT_COMMON_FILES_DIR CLAUDE_CODE_EXECPATH DISABLE_AUTOUPDATER'
 
 trim_env_file() {
   local target=$1 keep=$2 known=$3 temp
@@ -1530,17 +1607,23 @@ trim_env_files() {
 }
 
 import_config() {
-  local root=$1 atom_root=$2 flags=() flag
+  local root=$1 flags=() name pending
   [[ -f "$root/.env.orch" && -f "$root/.env.soul-server-ts" ]] || {
     printf 'Missing orchestrator or worker env file for configuration import.\n' >&2; return 1
   }
-  [[ -n "${PUBLIC_URL:-}" ]] && flags+=(--overwrite-public-url)
-  [[ -n "${ATOM_PUBLIC_URL_OPT:-}" ]] && flags+=(--overwrite-atom-public-url)
-  [[ "${TAILSCALE:-false}" == true ]] && flags+=(--overwrite-tailscale)
-  [[ "${BACKENDS_SET:-false}" == true ]] && flags+=(--overwrite-backends)
-  [[ "${SET_ADMIN_PASSWORD:-false}" == true || -n "${ADMIN_PASSWORD_FILE:-}" ]] && flags+=(--overwrite-admin-password)
-  as_soul bash -ec 'set -o pipefail; root=$1; admin=$2; shift 2; cd "$root"; corepack pnpm --dir "$root/soul-server-ts" exec tsx scripts/extract_worker_runtime_seed.ts --env-file "$root/.env.soul-server-ts" | corepack pnpm --dir "$root/orch-server-ts" exec tsx scripts/runtime-config-recovery.ts --import-env --env-file "$root/.env.orch" --worker-seed-stdin --admin-password-env-file "$admin" "$@"' bash "$root" "$atom_root/.env" ${flags[@]+"${flags[@]}"} || return 1
+  pending=$(state_pending_overwrites "$root") || return 1
+  while IFS= read -r name; do
+    case "$name" in
+      publicUrl) flags+=(--overwrite-public-url) ;;
+      atomPublicUrl) flags+=(--overwrite-atom-public-url) ;;
+      tailscale) flags+=(--overwrite-tailscale) ;;
+      backends) flags+=(--overwrite-backends) ;;
+      adminPassword) flags+=(--overwrite-admin-password) ;;
+    esac
+  done <<< "$pending"
+  as_soul bash -ec 'set -o pipefail; root=$1; shift; cd "$root"; corepack pnpm --dir "$root/soul-server-ts" exec tsx scripts/extract_worker_runtime_seed.ts --env-file "$root/.env.soul-server-ts" | corepack pnpm --dir "$root/orch-server-ts" exec tsx scripts/runtime-config-recovery.ts --import-env --env-file "$root/.env.orch" --worker-seed-stdin "$@"' bash "$root" ${flags[@]+"${flags[@]}"} || return 1
   trim_env_files "$root" || return 1
+  clear_pending_overwrites "$root" || return 1
 }
 
 setup_schema() {
@@ -1969,6 +2052,7 @@ run_install() {
   run_step 'Stopping services' stop_services "$root"
   run_step 'Checking out revisions' checkout_revisions
   INSTALL_SOURCE=$root/install
+  record_pending_overwrites "$root" >> "$LOG" 2>&1 || return 1
   run_step 'Preparing secrets' setup_secrets "$root" "$atom_root"
   run_step 'Preparing databases' setup_database
   run_step 'Building atom' build_atom "$atom_root"
@@ -1980,7 +2064,7 @@ run_install() {
   run_step 'Writing configuration' write_configuration "$home" "$root"
   run_step 'Building Soulstream' build_project "$root"
   run_step 'Initializing schema' setup_schema "$root"
-  run_step 'Importing configuration' import_config "$root" "$atom_root"
+  run_step 'Importing configuration' import_config "$root"
   run_step 'Starting services' install_units "$root"
   if [[ "$TAILSCALE" == true ]]; then run_step 'Enabling Tailscale Serve' setup_tailscale_serve; fi
   run_step 'Checking services and workspace' wait_and_create_workspace "$root"

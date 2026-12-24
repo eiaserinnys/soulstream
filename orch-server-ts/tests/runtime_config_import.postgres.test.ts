@@ -124,10 +124,9 @@ describe("runtime config env import", () => {
         CORS_ALLOWED_ORIGINS: "https://tail.example.com,http://127.0.0.1:5200",
         ATOM_PUBLIC_URL: "https://atom.example.com",
         ALLOWED_EMAIL: "still-ignored@example.com",
-        DASHBOARD_ADMIN_PASSWORD: "",
+        DASHBOARD_ADMIN_PASSWORD: "newpassword123",
       }),
       workerSeed: workerSeed({ nodeConfig: { soulstreamBackends: ["codex"] } }),
-      adminPassword: "newpassword123",
       overwrite: { publicUrl: true, atomPublicUrl: true, tailscale: true, backends: true, adminPassword: true },
     });
     expect(result).toMatchObject({ centralSeeded: false, nodeSeeded: false, updatedCentral: true, updatedBackends: true });
@@ -165,7 +164,7 @@ describe("runtime config env import", () => {
       env: orchEnv({ SYSTEM_TIMEZONE: "Not/AZone" }), workerSeed: workerSeed(), overwrite: noOverwrite,
     })).rejects.toThrow(/SYSTEM_TIMEZONE/);
     await expect(runRuntimeConfigImport(sql, {
-      env: orchEnv({ DASHBOARD_ADMIN_PASSWORD: "" }), workerSeed: workerSeed(), adminPassword: "",
+      env: orchEnv({ DASHBOARD_ADMIN_PASSWORD: "" }), workerSeed: workerSeed(),
       overwrite: { ...noOverwrite, adminPassword: true },
     })).rejects.toThrow(/DASHBOARD_ADMIN_PASSWORD must be configured/);
     expect(await setting("central_runtime_config")).toBeNull();
@@ -190,5 +189,92 @@ describe("runtime config env import", () => {
       workerSeed: workerSeed(), overwrite: noOverwrite,
     })).rejects.toThrow(/Failed to create default execution node setting/);
     expect(await setting("default_execution_node")).toBeNull();
+  });
+
+  it("switches login mode in both directions with tailscale values, addresses and admin password", async () => {
+    await reset();
+    const sql = db.sql as unknown as SqlClient;
+    const tailscaleEnv = orchEnv({
+      TAILSCALE_AUTH_ENABLED: "true",
+      TAILSCALE_ALLOWED_LOGIN: "owner@example.com",
+      SOULSTREAM_PUBLIC_URL: "https://node.tailnet.ts.net",
+      CORS_ALLOWED_ORIGINS: "https://node.tailnet.ts.net,http://127.0.0.1:5200",
+      ATOM_PUBLIC_URL: "https://node.tailnet.ts.net:8443",
+    });
+    delete tailscaleEnv.DASHBOARD_ADMIN_PASSWORD;
+    await runRuntimeConfigImport(sql, { env: tailscaleEnv, workerSeed: workerSeed(), overwrite: noOverwrite });
+    let central = (await setting("central_runtime_config")).value;
+    expect(central.authBoundary.tailscaleAuthEnabled).toBe(true);
+    expect(central.authBoundary.dashboardAdminPassword).toBe("");
+
+    const passwordResult = await runRuntimeConfigImport(sql, {
+      env: orchEnv({ DASHBOARD_ADMIN_PASSWORD: "newpassword123" }),
+      workerSeed: workerSeed(),
+      overwrite: { ...noOverwrite, tailscale: true, adminPassword: true },
+    });
+    expect(passwordResult).toMatchObject({ updatedCentral: true });
+    central = (await setting("central_runtime_config")).value;
+    expect(central.authBoundary).toMatchObject({
+      tailscaleAuthEnabled: false,
+      tailscaleAllowedLogin: "",
+      soulstreamPublicUrl: "http://127.0.0.1:5200",
+      corsAllowedOrigins: ["http://127.0.0.1:5200", "http://localhost:5200"],
+      dashboardAdminPassword: "newpassword123",
+    });
+    expect(central.atom.publicUrl).toBe("http://127.0.0.1:4200");
+
+    const tailscaleResult = await runRuntimeConfigImport(sql, {
+      env: tailscaleEnv,
+      workerSeed: workerSeed(),
+      overwrite: { ...noOverwrite, tailscale: true, adminPassword: true },
+    });
+    expect(tailscaleResult).toMatchObject({ updatedCentral: true });
+    central = (await setting("central_runtime_config")).value;
+    expect(central.authBoundary).toMatchObject({
+      tailscaleAuthEnabled: true,
+      tailscaleAllowedLogin: "owner@example.com",
+      soulstreamPublicUrl: "https://node.tailnet.ts.net",
+      corsAllowedOrigins: ["https://node.tailnet.ts.net", "http://127.0.0.1:5200"],
+      dashboardAdminPassword: "",
+    });
+    expect(central.atom.publicUrl).toBe("https://node.tailnet.ts.net:8443");
+  });
+
+  it("keeps the stored admin password when a tailscale overwrite does not change the login mode", async () => {
+    await reset();
+    const sql = db.sql as unknown as SqlClient;
+    await runRuntimeConfigImport(sql, {
+      env: orchEnv({
+        TAILSCALE_AUTH_ENABLED: "true",
+        TAILSCALE_ALLOWED_LOGIN: "owner@example.com",
+        SOULSTREAM_PUBLIC_URL: "https://old.tailnet.ts.net",
+        CORS_ALLOWED_ORIGINS: "https://old.tailnet.ts.net,http://127.0.0.1:5200",
+        ATOM_PUBLIC_URL: "https://old.tailnet.ts.net:8443",
+      }),
+      workerSeed: workerSeed(),
+      overwrite: noOverwrite,
+    });
+    const tailscaleEnv = orchEnv({
+      TAILSCALE_AUTH_ENABLED: "true",
+      TAILSCALE_ALLOWED_LOGIN: "new@example.com",
+      SOULSTREAM_PUBLIC_URL: "https://new.tailnet.ts.net",
+      CORS_ALLOWED_ORIGINS: "https://new.tailnet.ts.net,http://127.0.0.1:5200",
+      ATOM_PUBLIC_URL: "https://new.tailnet.ts.net:8443",
+    });
+    delete tailscaleEnv.DASHBOARD_ADMIN_PASSWORD;
+    const result = await runRuntimeConfigImport(sql, {
+      env: tailscaleEnv,
+      workerSeed: workerSeed(),
+      overwrite: { ...noOverwrite, tailscale: true },
+    });
+    expect(result).toMatchObject({ updatedCentral: true });
+    const central = (await setting("central_runtime_config")).value;
+    expect(central.authBoundary).toMatchObject({
+      tailscaleAuthEnabled: true,
+      tailscaleAllowedLogin: "new@example.com",
+      soulstreamPublicUrl: "https://new.tailnet.ts.net",
+      dashboardAdminPassword: "adminpass1",
+    });
+    expect(central.atom.publicUrl).toBe("https://new.tailnet.ts.net:8443");
   });
 });

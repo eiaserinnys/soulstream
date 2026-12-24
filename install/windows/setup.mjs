@@ -15,7 +15,7 @@ import { renderHanielConfig } from './haniel_config.mjs';
 import { fail, log, originOption, parseArgs, readEnvValue, run } from './lib.mjs';
 import { renderConfig } from './render_config.mjs';
 import { importCentralConfig } from './import_config.mjs';
-import { readInstallChoices } from './install_state.mjs';
+import { readInstallChoices, recordPendingOverwrites } from './install_state.mjs';
 
 const BACKENDS = ['claude', 'codex'];
 
@@ -66,6 +66,12 @@ async function prepare(ctx, options) {
   for (const dir of ['.claude', '.claude-accounts', '.codex']) mkdirSync(join(ctx.agentHome, dir), { recursive: true });
   step('Finding the coding agent CLIs');
   for (const [name, path] of Object.entries(requireClis(ctx.backends))) log(`${name}: ${path}`);
+  const pendingOverwrites = [];
+  if (ctx.publicUrlExplicit) pendingOverwrites.push('publicUrl');
+  if (ctx.atomPublicUrlExplicit) pendingOverwrites.push('atomPublicUrl');
+  if (ctx.backendsExplicit) pendingOverwrites.push('backends');
+  if (ctx.adminPasswordExplicit) pendingOverwrites.push('adminPassword');
+  recordPendingOverwrites({ platform: ctx.platform, root: ctx.soulDir, installRoot: ctx.installRoot }, pendingOverwrites);
   step('Preparing secrets');
   const secrets = prepareSecrets(ctx, options['admin-password-file']);
   step('Preparing databases');
