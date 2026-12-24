@@ -36,7 +36,8 @@ import { createReportTimelineAppender, type AppendReportTimeline } from "./sessi
 import { OwnedAgentService } from "./owned-agents/service.js";
 import type { SessionOwnerResolver } from "./session/session_owner.js";
 import { resolveAgentEffectivePermission } from "./session/agent_effective_permission.js";
-import { resolvePresetProvider } from "@soulstream/model-catalog";
+import type { AgentProfileRecord } from "./node/agent_profile_routes.js";
+import { resolvePresetProvider, type ModelPreset, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import { projectRuntimeExecution } from "./node/agent_profile_execution.js";
 import { requireWorkerScope, type ExecutionAccounts } from "./session/session_command_router.js";
 import { knownModelPresetsAndAliases } from "./model/model_catalog_source.js";
@@ -393,6 +394,22 @@ const SESSION_DOCUMENT_INDEX_WARMUP_DELAY_MS = 10_000;
 const HANDOVER_BACKGROUND_STOP_WAIT_MS = 5_000;
 function unrestrictedPageGate(): HandoverGate { const gate = new HandoverGate(); gate.open(); return gate; }
 
+export function claudeEndpointClassifier(
+  presets: readonly ModelPreset[],
+  catalog: Pick<ModelCatalogConfig, "models">,
+  profile: Pick<AgentProfileRecord, "defaultPreset" | "env" | "node_bindings"> | null,
+  storedPreset?: string | null,
+): ExecutionAccounts["customEndpoint"] {
+  return (nodeId, selected) => {
+    const preset = presets.find(p => p.id === (selected ?? storedPreset ?? profile?.defaultPreset));
+    // A resolved preset replaces the profile environment, even when its own env is absent.
+    if (preset) {
+      return resolvePresetProvider(preset, catalog) === "kimi" || preset.env?.ANTHROPIC_BASE_URL !== undefined;
+    }
+    return profile != null && projectRuntimeExecution(profile, nodeId).env?.ANTHROPIC_BASE_URL !== undefined;
+  };
+}
+
 export async function createLiveProductionApplication(
   config: OrchServerEnvironmentConfig,
   context: {
@@ -685,12 +702,7 @@ export async function createLiveProductionApplication(
       ? presets.find(p => p.id === storedPreset)?.backend : profile?.backend ?? undefined;
     const accounts: ExecutionAccounts = {
       scopes: await permission.resolveAccountScopes(backendPermissions),
-      customEndpoint(nodeId, selected) {
-        const preset = presets.find(p => p.id === (selected ?? storedPreset ?? profile?.defaultPreset));
-        return (preset && resolvePresetProvider(preset, providers.modelCatalog.snapshot()) === "kimi") ||
-          preset?.env?.ANTHROPIC_BASE_URL !== undefined ||
-          (profile != null && projectRuntimeExecution(profile, nodeId).env?.ANTHROPIC_BASE_URL !== undefined);
-      },
+      customEndpoint: claudeEndpointClassifier(presets, providers.modelCatalog.snapshot(), profile, storedPreset),
       reportDenied: backendId => providers.authRoutes.audit?.recordRefusal?.({
         action:"backend.use", channel:"worker", agentSessionId:id, agentProfileId:permission.agentProfileId ?? undefined,
         invokerChain:permission.invokerChain, itemKind:"backend", itemId:backendId, reason:"backend_account_use_denied",

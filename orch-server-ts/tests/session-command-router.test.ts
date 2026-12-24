@@ -646,3 +646,54 @@ it.each([
   expect(response).toMatchObject({status,body:{error:{code:error.code}}});
   expect(settle).toHaveBeenCalledExactlyOnceWith({resumeRejected:error.message});
 });
+
+describe("Claude endpoint environment precedence", () => {
+  const pool = { id: "pool", label: "Pool", backend: "claude" as const, model: "claude-test" };
+  const env = { ANTHROPIC_BASE_URL: "https://example.test" };
+  const presets = [pool, { ...pool, id: "empty", env: {} }, { ...pool, id: "custom", env },
+    { ...pool, id: "kimi", provider: "kimi" as const }];
+
+  it("uses only the resolved preset environment for selected, stored and default presets", async () => {
+    const { claudeEndpointClassifier } = await import("../src/production.js");
+    const profile = { env, defaultPreset: "custom" };
+    const selected = claudeEndpointClassifier(presets, { models: [] }, profile, "custom");
+    expect(selected("local", "pool")).toBe(false);
+    expect(selected("local", "empty")).toBe(false);
+    expect(claudeEndpointClassifier(presets, { models: [] }, profile, "pool")("local")).toBe(false);
+    expect(claudeEndpointClassifier(presets, { models: [] }, { env, defaultPreset: "pool" })("local")).toBe(false);
+  });
+
+  it("uses profile environment without a preset and honors preset endpoints and Kimi", async () => {
+    const { claudeEndpointClassifier } = await import("../src/production.js");
+    const plain = claudeEndpointClassifier(presets, { models: [] }, { defaultPreset: null });
+    expect(plain("local")).toBe(false);
+    expect(plain("local", "custom")).toBe(true);
+    expect(plain("local", "kimi")).toBe(true);
+    expect(claudeEndpointClassifier(presets, { models: [] }, { env, defaultPreset: null })("local")).toBe(true);
+  });
+
+  it("enforces pool limits at dispatch and turn access despite a profile endpoint", async () => {
+    const { claudeEndpointClassifier } = await import("../src/production.js");
+    const { requireWorkerScope, sessionCommandRouteErrorResponse } = await import("../src/session/session_command_router.js");
+    const registry = new InMemoryNodeRegistry();
+    registry.registerNode({ type: "node_register", node_id: "local", supported_backends: ["claude"] });
+    const node = registry.getConnectedNode("local")!;
+    node.capabilities.non_admin_sandbox_v1 = true;
+    const accounts: import("../src/session/session_command_router.js").ExecutionAccounts = {
+      scopes: { claude: { kind: "all_except", deniedAccountIds: ["b"] }, codex: { kind: "all" }, antigravity: { kind: "all" } },
+      customEndpoint: claudeEndpointClassifier(presets, { models: [] }, { env, defaultPreset: null }, "pool"),
+      reportDenied: vi.fn(),
+    };
+    const router = new SessionCommandRouter({ registry, resolveExecutionTier: async () => ({
+      tier: "restricted", backend: "claude", steeringNextTurn: false, accounts,
+    }) });
+    const dispatch = () => router.prepareExecutionCommand(node, { type: "intervene", agentSessionId: "s" });
+    const refusal = { status: 503, body: { error: { code: "WORKER_ACCOUNT_SCOPE_UNSUPPORTED" } } };
+    expect(await dispatch().catch(sessionCommandRouteErrorResponse)).toMatchObject(refusal);
+    expect(await Promise.resolve().then(() => requireWorkerScope(accounts, "claude", node))
+      .catch(sessionCommandRouteErrorResponse)).toMatchObject(refusal);
+    node.capabilities.account_scope_v1 = true;
+    accounts.scopes.claude = { kind: "accounts", accountIds: ["a"] };
+    await expect(dispatch()).resolves.toMatchObject({ required_execution_tier: "restricted" });
+  });
+});
