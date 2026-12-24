@@ -160,6 +160,10 @@
     {
       "id": "040_session_statistics_facts_autovacuum.sql",
       "sha256": "1caac8e49eb6f1a7443a003f2024a612dab47a3c50424c8d1d3c6cdb13326196"
+    },
+    {
+      "id": "041_oidc_clients_allow_mcp.sql",
+      "sha256": "5c3724474430ba2f9d79bf69206b883d034255375dc0da8971a7aac1b95bfdd2"
     }
   ]
 }

@@ -3451,6 +3451,7 @@ CREATE TABLE IF NOT EXISTS oidc_clients (
   enabled BOOLEAN NOT NULL DEFAULT TRUE,
   allow_admin_directory BOOLEAN NOT NULL DEFAULT FALSE,
   allow_audit_ingest BOOLEAN NOT NULL DEFAULT FALSE,
+  allow_mcp BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_by TEXT

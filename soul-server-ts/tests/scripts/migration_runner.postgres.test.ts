@@ -58,6 +58,37 @@ afterEach(async () => {
 });
 
 describe.sequential("versioned migration runner", () => {
+  itWithDatabase("adds the hosted MCP flag to existing OIDC clients and preserves it on replay", async () => {
+    const sql = await initializeDatabase();
+    const migration = readFileSync(join(MIGRATIONS, "041_oidc_clients_allow_mcp.sql"), "utf8");
+    try {
+      // Restore the revision-040 table before seeding the existing client.
+      await sql`ALTER TABLE oidc_clients DROP COLUMN allow_mcp`;
+      const existing = await sql`
+        INSERT INTO oidc_clients (client_id, name, client_secret, redirect_uris, enabled)
+        VALUES ('existing', 'Existing app', 'test-secret', ARRAY['https://example.org/callback'], false)
+        RETURNING *
+      `;
+
+      await sql.unsafe(migration);
+      expect(await sql`
+        SELECT data_type, is_nullable, column_default
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'oidc_clients'
+          AND column_name = 'allow_mcp'
+      `).toEqual([{ data_type: "boolean", is_nullable: "NO", column_default: "false" }]);
+      expect(await sql`SELECT * FROM oidc_clients`).toEqual([{ ...existing[0], allow_mcp: false }]);
+
+      // A future opt-in must survive SQL replay.
+      await sql`UPDATE oidc_clients SET allow_mcp = true WHERE client_id = 'existing'`;
+      await sql.unsafe(migration);
+      expect(await sql`SELECT * FROM oidc_clients`).toEqual([{ ...existing[0], allow_mcp: true }]);
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }, DATABASE_TEST_TIMEOUT_MS);
+
   itWithDatabase("backfills roles for existing agent profiles only", async () => {
     const sql = postgres(await startPostgres(), { max: 1 });
     try {
@@ -354,7 +385,8 @@ describe.sequential("versioned migration runner", () => {
       expect(client).toEqual({
         id: expect.any(String), client_id: "hub", name: "Hub", client_secret: "test",
         redirect_uris: ["https://example.org/callback"], token_endpoint_auth_method: "client_secret_basic",
-        first_party: true, enabled: true, allow_admin_directory: false, allow_audit_ingest: false, created_at: expect.any(Date), updated_at: expect.any(Date),
+        first_party: true, enabled: true, allow_admin_directory: false, allow_audit_ingest: false, allow_mcp: false,
+        created_at: expect.any(Date), updated_at: expect.any(Date),
         created_by: null,
       });
       await sql`UPDATE oidc_clients SET token_endpoint_auth_method = 'client_secret_post'`;
