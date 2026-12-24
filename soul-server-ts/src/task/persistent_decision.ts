@@ -22,6 +22,7 @@ export interface AccountObservation {
 
 export interface DecisionInput {
   tried_presets?: string[];
+  tried_preset_resets?: Record<string, string>;
   available_presets?: string[];
   unavailable_non_limit_presets?: string[];
   preset_accounts?: Record<string, AccountObservation>;

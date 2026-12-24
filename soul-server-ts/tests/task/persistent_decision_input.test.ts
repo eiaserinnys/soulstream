@@ -1111,3 +1111,56 @@ it.each([
       .toBe("wait_until");
   } finally { vi.unstubAllGlobals(); }
 });
+
+it("returns to a previously tried model after its own reset without a successful turn", async () => {
+  const a = "claude-sigma";
+  const b = "codex-6.1-quebec";
+  const aReset = "2026-10-06T01:00:00.000Z";
+  const bReset = "2026-10-06T02:00:00.000Z";
+  const events: ReturnType<typeof persistedEvent>[] = [];
+  const deps = {
+    ...decisionDependencies(vi.fn().mockImplementation(async () => events)),
+    lookup: { nodeId: "local", orch: { baseUrl: "http://orch", headers: {} } },
+  };
+  const available = (id: string, at: Date) => ({
+    id, available: true,
+    weekly_headroom: { remaining_percent: 80, headroom: 40, observed_at: at.toISOString() },
+  });
+  const limited = (id: string, resets_at: string) => ({
+    id, available: false, reason: "quota_exhausted", resets_at,
+  });
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  try {
+    const first = makeTask();
+    request.mockImplementation(async () => Response.json({ model_presets: [limited(a, aReset), available(b, now)] }));
+    const firstDecision = decidePersistentGeneration(await buildPersistentDecisionInput({
+      task: first, trigger: "limit_hit", now,
+    }, deps));
+    expect(firstDecision).toMatchObject({ action: "new_generation", target_preset: b });
+    events.push(persistedEvent(first, 490, "debug", {
+      kind: "persistent_decision", trigger: "limit_hit", ...firstDecision,
+    }, now));
+
+    const second = { ...makeTask(), modelPreset: b };
+    const beforeReset = new Date("2026-10-06T00:30:00.000Z");
+    request.mockImplementation(async () => Response.json({ model_presets: [limited(a, aReset), limited(b, bReset)] }));
+    const secondDecision = decidePersistentGeneration(await buildPersistentDecisionInput({
+      task: second, trigger: "limit_hit", now: beforeReset, limitResetAt: bReset,
+    }, deps));
+    expect(secondDecision).toMatchObject({ action: "wait_until", wake_at: aReset });
+    events.push(persistedEvent(second, 491, "debug", {
+      kind: "persistent_decision", trigger: "limit_hit", ...secondDecision,
+    }, beforeReset));
+
+    const afterReset = new Date(aReset);
+    request.mockImplementation(async () => Response.json({ model_presets: [available(a, afterReset), limited(b, bReset)] }));
+    const input = await buildPersistentDecisionInput({ task: second, trigger: "arrival", now: afterReset }, deps);
+    expect(input.tried_presets).toEqual([b]);
+    expect(decidePersistentGeneration(input)).toMatchObject({
+      action: "new_generation", rule: "arrival.current_exhausted", target_preset: a,
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

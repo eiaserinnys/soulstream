@@ -130,7 +130,28 @@ export async function buildPersistentDecisionInput(
     deps.logger,
   );
   const history = trigger === "turn_end" ? undefined : await previousAttempts(orderedEvents, task, deps);
-  const reset = [options.limitResetAt, history?.reset, ...(scoped?.resets ?? [])]
+  const triedPresets: string[] = [];
+  const triedPresetResets: Record<string, string> = {};
+  for (const preset of history?.tried ?? []) {
+    const resetAt = history?.presetResets && Object.hasOwn(history.presetResets, preset)
+      ? history.presetResets[preset] : undefined;
+    if (typeof resetAt === "string" && Date.parse(resetAt) <= now.getTime()) continue;
+    triedPresets.push(preset);
+    const knownReset = resetAt ?? scoped?.resetsByPreset.get(preset);
+    if (typeof knownReset === "string") triedPresetResets[preset] = knownReset;
+  }
+  if (trigger === "limit_hit") {
+    const ownReset = options.limitResetAt ?? scoped?.resetsByPreset.get(currentPreset);
+    if (ownReset && Number.isFinite(Date.parse(ownReset))) {
+      triedPresetResets[currentPreset] = ownReset;
+    } else {
+      delete triedPresetResets[currentPreset];
+    }
+  }
+  const reset = [
+    options.limitResetAt, history?.reset, ...Object.values(triedPresetResets),
+    ...(scoped?.resetsByPreset.values() ?? []),
+  ]
     .filter((value): value is string => !!value && Date.parse(value) > now.getTime())
     .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? options.limitResetAt;
   const generationCosts: Record<string, GenerationCostProfile | undefined> = {};
@@ -219,7 +240,8 @@ export async function buildPersistentDecisionInput(
       unavailable_non_limit_presets: scoped.unavailableNonLimit,
       preset_accounts: scoped.byPreset,
     } : {}),
-    tried_presets: history?.tried ?? [],
+    tried_presets: triedPresets,
+    ...(Object.keys(triedPresetResets).length ? { tried_preset_resets: triedPresetResets } : {}),
     ...(nonPoolClaudePresets.size > 0 && (scoped || readProviderUsageObservation("claude")?.result.mode === "pool")
       ? { non_pool_claude_presets: [...nonPoolClaudePresets] }
       : {}),
@@ -371,7 +393,12 @@ async function previousAttempts(events: SessionEventRow[], task: Task, deps: Per
   if (previous.payload.trigger === "limit_hit" && typeof snapshot?.current_preset === "string") {
     tried.add(snapshot.current_preset);
   }
-  return { tried: [...tried], reset: typeof snapshot?.limit_reset_at === "string" ? snapshot.limit_reset_at : undefined };
+  return {
+    tried: [...tried],
+    // The session wake time may belong to another preset. Only use per-preset resets for expiry.
+    presetResets: asRecord(snapshot?.tried_preset_resets),
+    reset: typeof snapshot?.limit_reset_at === "string" ? snapshot.limit_reset_at : undefined,
+  };
 }
 
 async function scopedUsage(lookup: ModelPresetLookup, sessionId: string, trigger: DecisionTrigger,
@@ -379,7 +406,7 @@ async function scopedUsage(lookup: ModelPresetLookup, sessionId: string, trigger
   const rows = await loadAdvertisedPresets({ ...lookup, sessionId, refresh: trigger === "limit_hit" });
   const available: string[] = [];
   const unavailableNonLimit: string[] = [];
-  const resets: string[] = [];
+  const resetsByPreset = new Map<string, string>();
   const byPreset: Record<string, AccountObservation> = {};
   const accounts: DecisionInput["accounts"] = {};
   for (const raw of rows ?? []) {
@@ -393,7 +420,7 @@ async function scopedUsage(lookup: ModelPresetLookup, sessionId: string, trigger
     }
     if (!limited) available.push(row.id);
     if (limited && typeof row.resets_at === "string") {
-      resets.push(row.resets_at);
+      resetsByPreset.set(row.id, row.resets_at);
     }
     if (custom.has(row.id)) continue;
     const weekly = asRecord(row.weekly_headroom);
@@ -408,7 +435,7 @@ async function scopedUsage(lookup: ModelPresetLookup, sessionId: string, trigger
     byPreset[row.id] = observation;
     accounts[provider] ??= observation;
   }
-  return { available, unavailableNonLimit, accounts, byPreset, resets };
+  return { available, unavailableNonLimit, accounts, byPreset, resetsByPreset };
 }
 
 async function collectAccounts(
