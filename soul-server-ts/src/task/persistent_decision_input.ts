@@ -214,7 +214,11 @@ export async function buildPersistentDecisionInput(
     first_call_cache_bins_by_preset: cacheBins,
     context_max_tokens: task.claudeContextUsage?.maxTokens ?? contextUsage?.maxTokens ?? 1_000_000,
     accounts,
-    ...(scoped ? { available_presets: scoped.available, preset_accounts: scoped.byPreset } : {}),
+    ...(scoped ? {
+      available_presets: scoped.available,
+      unavailable_non_limit_presets: scoped.unavailableNonLimit,
+      preset_accounts: scoped.byPreset,
+    } : {}),
     tried_presets: history?.tried ?? [],
     ...(nonPoolClaudePresets.size > 0 && (scoped || readProviderUsageObservation("claude")?.result.mode === "pool")
       ? { non_pool_claude_presets: [...nonPoolClaudePresets] }
@@ -374,6 +378,7 @@ async function scopedUsage(lookup: ModelPresetLookup, sessionId: string, trigger
   providers: Record<string, DecisionProvider>, custom: Set<string>, now: Date) {
   const rows = await loadAdvertisedPresets({ ...lookup, sessionId, refresh: trigger === "limit_hit" });
   const available: string[] = [];
+  const unavailableNonLimit: string[] = [];
   const resets: string[] = [];
   const byPreset: Record<string, AccountObservation> = {};
   const accounts: DecisionInput["accounts"] = {};
@@ -382,7 +387,10 @@ async function scopedUsage(lookup: ModelPresetLookup, sessionId: string, trigger
     if (!row || typeof row.id !== "string" || !Object.hasOwn(providers, row.id)) continue;
     const provider = providers[row.id]!;
     const limited = row.reason === "quota_exhausted" || row.reason === "limit_rejected";
-    if (!limited && row.available !== true) continue;
+    if (!limited && row.available !== true) {
+      unavailableNonLimit.push(row.id);
+      continue;
+    }
     if (!limited) available.push(row.id);
     if (limited && typeof row.resets_at === "string") {
       resets.push(row.resets_at);
@@ -400,7 +408,7 @@ async function scopedUsage(lookup: ModelPresetLookup, sessionId: string, trigger
     byPreset[row.id] = observation;
     accounts[provider] ??= observation;
   }
-  return { available, accounts, byPreset, resets };
+  return { available, unavailableNonLimit, accounts, byPreset, resets };
 }
 
 async function collectAccounts(

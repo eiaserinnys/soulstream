@@ -1091,6 +1091,22 @@ it.each([
     } else {
       expect(decision.action).toBe("continue");
     }
+    for (const [rule, idleHours] of [
+      ["arrival.warm.over_budget", 0],
+      ["arrival.cold.over_ratio", 48],
+    ] as const) {
+      const rollover = decidePersistentGeneration({
+        ...input,
+        context_tokens: 150_000,
+        checkpoint_tokens_by_preset: {},
+        last_call_ended_at: new Date(now.getTime() - idleHours * 3_600_000).toISOString(),
+      });
+      expect(rollover).toMatchObject({
+        action: "new_generation",
+        rule: limited ? "arrival.current_exhausted" : rule,
+        target_preset: limited ? target : task.modelPreset,
+      });
+    }
     expect(decidePersistentGeneration({ ...input, trigger: "limit_hit", current_preset: target }).action)
       .toBe("wait_until");
   } finally { vi.unstubAllGlobals(); }

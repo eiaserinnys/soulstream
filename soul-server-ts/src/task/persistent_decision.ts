@@ -23,6 +23,7 @@ export interface AccountObservation {
 export interface DecisionInput {
   tried_presets?: string[];
   available_presets?: string[];
+  unavailable_non_limit_presets?: string[];
   preset_accounts?: Record<string, AccountObservation>;
   trigger: DecisionTrigger;
   now: string;
@@ -361,7 +362,10 @@ function newGenerationResult(
   config: PersistentDecisionConfig,
   snapshotExtras: Record<string, unknown> = {},
 ): DecisionResult {
-  const selection = selectPreset(context.input, config);
+  const { input } = context;
+  const selection = input.unavailable_non_limit_presets?.includes(input.current_preset)
+    ? { targetPreset: input.current_preset, rule: "preset.keep_current" }
+    : selectPreset(input, config);
   return createResult(
     context,
     "new_generation",
