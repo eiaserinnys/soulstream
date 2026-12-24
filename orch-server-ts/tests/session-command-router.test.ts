@@ -593,3 +593,47 @@ describe("Session command router primitive", () => {
     });
   });
 });
+
+it("checks account permission before worker support and sandbox isolation", async () => {
+  const registry = new InMemoryNodeRegistry();
+  registry.registerNode({type:"node_register", node_id:"local", supported_backends:["claude","codex","antigravity"]});
+  const node = registry.getConnectedNode("local")!;
+  const payload = {type:"ensure_session_running", agentSessionId:"test"};
+  const run = (backend:string, scope:import("@soulstream/wire-schema/account-scope").AccountScope, admin=false, custom=false) =>
+    new SessionCommandRouter({registry, resolveExecutionTier:async () => ({
+      backend, tier:admin ? "full" : "restricted", steeringNextTurn:false,
+      accounts:{scopes:{claude:scope,codex:scope,antigravity:scope}, customEndpoint:()=>custom, reportDenied:vi.fn()},
+    })}).prepareExecutionCommand(node,payload);
+  node.capabilities.non_admin_sandbox_v1 = true;
+  const except = {kind:"all_except" as const, deniedAccountIds:["b"]};
+  const list = {kind:"accounts" as const, accountIds:["a"]};
+  for (const scope of [except,list]) {
+    await expect(run("claude",scope)).rejects.toMatchObject({code:"WORKER_ACCOUNT_SCOPE_UNSUPPORTED"});
+  }
+  await expect(run("claude",except,false,true)).resolves.toBeDefined();
+  await expect(run("claude",list,false,true)).rejects.toMatchObject({code:"BACKEND_ACCOUNT_USE_DENIED"});
+  await expect(run("claude",{kind:"all"})).resolves.toBeDefined();
+  for (const backend of ["claude","codex","antigravity"]) {
+    await expect(run(backend,{kind:"all"},true)).resolves.toBeDefined();
+  }
+  node.capabilities.account_scope_v1 = true;
+  for (const backend of ["codex","antigravity"]) {
+    await expect(run(backend,{kind:"accounts",accountIds:["node:other"]})).rejects.toMatchObject({code:"BACKEND_ACCOUNT_USE_DENIED"});
+    await expect(run(backend,{kind:"accounts",accountIds:["node:local"]})).rejects.toMatchObject({
+      code:"SESSION_ISOLATION_UNAVAILABLE",message:expect.stringMatching(/permission.*sandbox/),
+    });
+  }
+});
+
+it("settles only the refused durable message instead of acknowledging it as queued", async () => {
+  const { executeInterveneCommand } = await import("../src/session/session_action_command_errors.js");
+  const { SessionCommandRouteError } = await import("../src/session/session_command_router.js");
+  const settle = vi.fn();
+  const error = new SessionCommandRouteError({code:"BACKEND_ACCOUNT_USE_DENIED",message:"No shared Claude account"});
+  const response = await executeInterveneCommand({
+    router:{routeExistingSessionPendingCommand:async()=>({})} as never,
+    bridge:{sendPendingCommand:async()=>{throw error;}} as never,
+  },{type:"intervene",agentSessionId:"s",user:"sender",text:"hi"},"rejected",settle);
+  expect(response).toMatchObject({status:403,body:{error:{code:error.code}}});
+  expect(settle).toHaveBeenCalledExactlyOnceWith({resumeRejected:error.message});
+});

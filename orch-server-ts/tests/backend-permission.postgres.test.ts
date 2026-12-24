@@ -98,7 +98,7 @@ it("group deny beats direct root allow", async () => {
   });
   expect(result.nearest).toHaveLength(2);
 });
-it.each(["claude", null])(
+it.each(["claude"])(
   "ancestor deny on %s blocks a child and custom endpoint",
   async (backend) => {
     await rule("deny", null, "use", direct, backend);
@@ -108,6 +108,17 @@ it.each(["claude", null])(
     expect(policy.canUseCustomEndpoint()).toBe(false);
   },
 );
+it.each(["claude", null])("backend use on %s permits endpoints despite one account deny", async backend => {
+  await rule("allow", null, "use", direct, backend);
+  await rule("deny", team, "use", group);
+  expect((await person()).canUseCustomEndpoint()).toBe(true);
+});
+it("ignores a stored root deny without granting anything", async () => {
+  await rule("deny", null, "use", group, null);
+  expect((await person()).explain("claude", "use")).toMatchObject({allowed:false, deciding:null});
+  await rule("allow");
+  expect((await person()).useScope("claude")).toEqual({kind:"all"});
+});
 it("carves out one account from setup", async () => {
   await rule("allow", null, "manage");
   await rule("deny", personal, "manage");
@@ -135,15 +146,26 @@ it("admin ignores group deny but disabled and unknown users have no access", asy
     expect(p.canUseCustomEndpoint()).toBe(false);
   }
 });
-it("custom endpoint requires a surviving account and profiles use their own roles", async () => {
+it("custom endpoint requires backend use and profiles use their own roles", async () => {
   expect((await person()).canUseCustomEndpoint()).toBe(false);
   await rule("allow", team);
-  expect((await person()).canUseCustomEndpoint()).toBe(true);
+  expect((await person()).canUseCustomEndpoint()).toBe(false);
   await rule("deny", team, "use", group);
   expect((await person()).canUseCustomEndpoint()).toBe(false);
   expect(
     (await resolve({ kind: "agent_profile", id: profile })).useScope("claude"),
   ).toEqual({ kind: "accounts", accountIds: [team] });
+});
+it("requires backend use from every participant on a custom endpoint", async () => {
+  const { resolveAgentEffectivePermission } = await import("../src/session/agent_effective_permission.js");
+  await rule("allow", team);
+  await rule("allow", null, "use", group);
+  await db.sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id) VALUES('endpoint','tester',${user})`;
+  expect((await person()).canUseCustomEndpoint()).toBe(true);
+  const effective = await resolveAgentEffectivePermission(db.sql, "endpoint");
+  expect((await effective.resolveAccountScopes(resolve)).claude).toEqual({kind:"accounts",accountIds:[team]});
+  await rule("allow");
+  expect((await effective.resolveAccountScopes(resolve)).claude).toEqual({kind:"all"});
 });
 it("pins Codex grants to a known matching identity, never denies", async () => {
   const key = accountKey("codex", "local");

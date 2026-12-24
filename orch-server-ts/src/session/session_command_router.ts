@@ -16,19 +16,72 @@ import {
 } from "./session_create_node_selector.js";
 import { DEFAULT_SESSION_CREATE_RECONCILE_TIMEOUT_MS } from "../node/node_timeouts.js";
 import { isRecord } from "@soulstream/wire-schema/json-record";
-import type { AgentLaunchProjection } from "./agent_effective_permission.js";
+import { allowsAccount } from "@soulstream/wire-schema/account-scope";
+import type { AgentLaunchProjection, AccountScopes } from "./agent_effective_permission.js";
 
 type ExecutionTier = "full" | "restricted";
+
+export type ExecutionAccounts = {
+  scopes: AccountScopes;
+  customEndpoint: (nodeId: string, presetId?: string) => boolean;
+  reportDenied: (backend: string) => void;
+};
+
+const labels = {claude:"Claude", codex:"Codex", antigravity:"Antigravity"};
+function knownBackend(value?: string): value is keyof AccountScopes {
+  return value === "claude" || value === "codex" || value === "antigravity";
+}
+
+function supportsWorkerScope(accounts: ExecutionAccounts, backend: string | undefined,
+  node: Pick<NodeConnectionSnapshot, "nodeId" | "capabilities">, presetId?: string) {
+  return !knownBackend(backend) || accounts.scopes[backend].kind === "all" ||
+    node.capabilities.account_scope_v1 === true ||
+    (backend === "claude" && accounts.scopes.claude.kind === "all_except" && accounts.customEndpoint(node.nodeId, presetId));
+}
+
+export function requireWorkerScope(accounts: ExecutionAccounts, backend: string | undefined,
+  node: Pick<NodeConnectionSnapshot, "nodeId" | "capabilities">, presetId?: string) {
+  if (supportsWorkerScope(accounts, backend, node, presetId)) return;
+  throw new SessionCommandRouteError({code:"WORKER_ACCOUNT_SCOPE_UNSUPPORTED", nodeId:node.nodeId,
+    message:"This computer needs a newer Soulstream worker to apply account permissions."});
+}
+
+function requireAccount(accounts: ExecutionAccounts | undefined, backend: string | undefined,
+  node: NodeConnectionSnapshot, id: string, steering: boolean, presetId?: string) {
+  if (!accounts || !knownBackend(backend)) return;
+  const scope = accounts.scopes[backend];
+  const custom = backend === "claude" && accounts.customEndpoint(node.nodeId, presetId);
+  const allowed = backend === "claude"
+    ? scope.kind !== "accounts" || (!custom && scope.accountIds.length > 0)
+    : allowsAccount(scope, "node:" + node.nodeId);
+  if (!allowed) {
+    accounts.reportDenied(backend);
+    throw new SessionCommandRouteError({code:"BACKEND_ACCOUNT_USE_DENIED", nodeId:node.nodeId, agentSessionId:id,
+      message: custom ? "Everyone involved needs permission to use Claude itself for this endpoint."
+        : steering ? "This session has no " + labels[backend] + " account that everyone involved may use."
+        : "You don't have permission to use any " + labels[backend] + " account on this computer."});
+  }
+  requireWorkerScope(accounts, backend, node, presetId);
+}
+
+function launchFor(payload: Record<string, unknown>, profileId: string): AgentLaunchProjection {
+  const caller = isRecord(payload.caller_info) ? payload.caller_info : undefined;
+  return {profileId, callerEmail:optionalNonEmptyString(caller?.email) ?? null,
+    callerSessionId:optionalNonEmptyString(payload.caller_session_id) ?? null,
+    predecessorSessionId:optionalNonEmptyString(payload.predecessor_session_id) ?? null,
+    cardId:optionalNonEmptyString(payload.cardId) ?? null};
+}
 
 export type SessionCommandRouterOptions = {
   registry: InMemoryNodeRegistry;
   findSessionOwnerNodeId?: SessionOwnerNodeIdLookup;
   findRescuableSessionOwnerNodeId?: SessionOwnerNodeIdLookup;
   agentProfiles?: () => readonly AgentProfileRecord[];
-  resolveExecutionTier?: (id: string, launch?: AgentLaunchProjection, deliveryId?: string) => Promise<ExecutionTier | {
+  resolveExecutionTier?: (id: string, launch?: AgentLaunchProjection, deliveryId?: string, preview?: boolean) => Promise<ExecutionTier | {
     tier: ExecutionTier;
     steeringNextTurn: boolean;
     backend?: string;
+    accounts?: ExecutionAccounts;
   }>;
   reportIsolationRefusal?: (id: string, launch?: AgentLaunchProjection) => void;
 };
@@ -63,6 +116,8 @@ export type SessionRouteErrorCode =
   | "SESSION_OWNER_MISSING"
   | "SESSION_OWNER_STALE"
   | "NODE_UNAVAILABLE"
+  | "BACKEND_ACCOUNT_USE_DENIED"
+  | "WORKER_ACCOUNT_SCOPE_UNSUPPORTED"
   | "SESSION_ISOLATION_UNAVAILABLE";
 
 export class SessionCommandRouteError extends Error {
@@ -141,7 +196,7 @@ export function sessionCommandRouteErrorResponse(
       },
     } };
   }
-  return { status: 503, body: {
+  return { status: error.code === "BACKEND_ACCOUNT_USE_DENIED" ? 403 : 503, body: {
     error: {
       code: error.code,
       message: error.message,
@@ -178,6 +233,20 @@ export class SessionCommandRouter {
     );
   }
 
+  async selectLaunchNode(request: Parameters<typeof selectNodeForSessionCreate>[1],
+    id: string, payload: Record<string, unknown>) {
+    const first = this.selectNodeForCreate(request);
+    if (request.nodeId || !this.resolveExecutionTier) return first;
+    const resolution = await this.resolveExecutionTier(id, launchFor(payload, first.profileId), undefined, true);
+    const accounts = typeof resolution === "string" ? undefined : resolution.accounts;
+    if (!accounts) return first;
+    return this.selectNodeForCreate({...request, profileId:first.profileId, supportsScope: ({node, backend, modelPresetId}) => {
+      if (!knownBackend(backend)) return true;
+      if (backend !== "claude" && !allowsAccount(accounts.scopes[backend], "node:" + node.nodeId)) return false;
+      return supportsWorkerScope(accounts, backend, node, modelPresetId);
+    }});
+  }
+
   isNodeConnected(nodeId: string): boolean {
     return !!this.registry.getConnectedNode(nodeId);
   }
@@ -193,6 +262,7 @@ export class SessionCommandRouter {
     if (payload.type === "intervene" || payload.type === "ensure_session_running") {
       const resolution = await this.resolveExecutionTier(id, undefined, optionalNonEmptyString(payload.delivery_id));
       const tier = typeof resolution === "string" ? resolution : resolution.tier;
+      if (typeof resolution !== "string") requireAccount(resolution.accounts, resolution.backend, node, id, resolution.steeringNextTurn);
       this.requireExecutionCapability(node, id, tier, typeof resolution === "string" ? undefined : resolution.backend);
       if (typeof resolution !== "string" && resolution.steeringNextTurn && node.capabilities.steering_scope_v1 !== true) {
         this.reportIsolationRefusal?.(id);
@@ -214,15 +284,9 @@ export class SessionCommandRouter {
       legacyModelSpecified: optionalNonEmptyString(payload.model) !== undefined,
       worktreeRequired: optionalNonEmptyString(payload.worktree_id) !== undefined,
     });
-    const caller = isRecord(payload.caller_info) ? payload.caller_info : undefined;
-    const launch = {
-      profileId: selection.profileId,
-      callerEmail: optionalNonEmptyString(caller?.email) ?? null,
-      callerSessionId: optionalNonEmptyString(payload.caller_session_id) ?? null,
-      predecessorSessionId: optionalNonEmptyString(payload.predecessor_session_id) ?? null,
-      cardId: optionalNonEmptyString(payload.cardId) ?? null,
-    };
+    const launch = launchFor(payload, selection.profileId);
     const resolution = await this.resolveExecutionTier(id, launch);
+    if (typeof resolution !== "string") requireAccount(resolution.accounts, selection.backend, node, id, false, selection.modelPresetId);
     const required_execution_tier = typeof resolution === "string" ? resolution : resolution.tier;
     this.requireExecutionCapability(node, id, required_execution_tier, selection.backend, launch);
     return { ...payload, required_execution_tier };
@@ -240,7 +304,9 @@ export class SessionCommandRouter {
     this.reportIsolationRefusal?.(agentSessionId, launch);
     throw new SessionCommandRouteError({
       code: "SESSION_ISOLATION_UNAVAILABLE",
-      message: "Non-Admin sessions require a Linux node with the Claude sandbox enabled",
+      message: knownBackend(backend)
+        ? "You have permission to use " + labels[backend] + ", but only Admins can run it here because its sandbox isn't verified."
+        : "Non-Admin sessions require a Linux node with the Claude sandbox enabled",
       agentSessionId,
       nodeId: node.nodeId,
     });

@@ -112,12 +112,12 @@ export function createLiveExecuteProxyRouteProvider(
       );
       try {
         await options.router.waitForNode(payload.nodeId);
-        let selected = options.router.selectNodeForCreate({
+        let selected = await options.router.selectLaunchNode({
           nodeId: payload.nodeId,
           profileId: payload.profile,
           modelPresetId: payload.model_preset,
           legacyModelSpecified: (payload.model?.trim().length ?? 0) > 0,
-        });
+        }, agentSessionId, {caller_info:payload.caller_info});
         await options.requireProfileUse?.(request, selected.profileId);
         const initialModelPresetId = selected.modelPresetId;
         if (

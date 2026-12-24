@@ -9,6 +9,7 @@ import {
 } from "../node/agent_profile_lookup.js";
 
 export type SessionCreateNodeSelectionRequest = {
+  readonly supportsScope?: (selection: SessionCreateNodeSelection) => boolean;
   readonly nodeId?: string;
   readonly profileId?: string;
   readonly modelPresetId?: string;
@@ -152,6 +153,11 @@ function selectAutomaticNode(
   request: SessionCreateNodeSelectionRequest,
   agentProfiles: readonly AgentProfileIdentityOverlay[],
 ): SessionCreateNodeSelection {
+  function choose(candidates: NodeProfileCandidate[]) {
+    const supported = candidates.filter(candidate => request.supportsScope?.(toSelection(candidate)) !== false);
+    // Keep a candidate when none qualify so dispatch can report the precise refusal.
+    return toSelection(leastLoaded(registry, supported.length ? supported : candidates));
+  }
   if (request.profileId !== undefined) {
     const eligible = nodes.flatMap((node) => {
       const profile = findProfile(node, request.profileId!, agentProfiles);
@@ -191,7 +197,7 @@ function selectAutomaticNode(
         { profileId: request.profileId },
       );
     }
-    return toSelection(leastLoaded(registry, compatible));
+    return choose(compatible);
   }
 
   const resolvedDefaults = nodes.flatMap((node) =>
@@ -207,7 +213,7 @@ function selectAutomaticNode(
       "No compatible agent profiles available on connected nodes",
     );
   }
-  return toSelection(leastLoaded(registry, resolvedDefaults));
+  return choose(resolvedDefaults);
 }
 
 type NodeProfileCandidate = {
