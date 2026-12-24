@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   postgres@3.4.9:
-    hash: 9b4a8be0772c8837b587719ea9d16b13d8b685236998e03d9ff55fd948e68a92
+    hash: cd35e7e54fe99e9404699ea89352e47d5f29d40be95d740aacaa43250ddd540d
     path: patches/postgres@3.4.9.patch
 
 importers:
@@ -95,7 +95,7 @@ importers:
         version: 6.9.1
       postgres:
         specifier: 3.4.9
-        version: 3.4.9(patch_hash=9b4a8be0772c8837b587719ea9d16b13d8b685236998e03d9ff55fd948e68a92)
+        version: 3.4.9(patch_hash=cd35e7e54fe99e9404699ea89352e47d5f29d40be95d740aacaa43250ddd540d)
       simple-icons:
         specifier: 16.38.1
         version: 16.38.1
@@ -179,7 +179,7 @@ importers:
         version: 16.6.1
       postgres:
         specifier: ^3.4.9
-        version: 3.4.9(patch_hash=9b4a8be0772c8837b587719ea9d16b13d8b685236998e03d9ff55fd948e68a92)
+        version: 3.4.9(patch_hash=cd35e7e54fe99e9404699ea89352e47d5f29d40be95d740aacaa43250ddd540d)
 
   packages/executable-path: {}
 
@@ -545,7 +545,7 @@ importers:
         version: 8.18.1
       postgres:
         specifier: ^3.4.9
-        version: 3.4.9(patch_hash=9b4a8be0772c8837b587719ea9d16b13d8b685236998e03d9ff55fd948e68a92)
+        version: 3.4.9(patch_hash=cd35e7e54fe99e9404699ea89352e47d5f29d40be95d740aacaa43250ddd540d)
       tsup:
         specifier: ^8.3.0
         version: 8.5.1(jiti@2.6.1)(postcss@8.5.8)(tsx@4.21.0)(typescript@5.9.3)(yaml@2.9.0)
@@ -8317,7 +8317,7 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.2.1
 
-  postgres@3.4.9(patch_hash=9b4a8be0772c8837b587719ea9d16b13d8b685236998e03d9ff55fd948e68a92): {}
+  postgres@3.4.9(patch_hash=cd35e7e54fe99e9404699ea89352e47d5f29d40be95d740aacaa43250ddd540d): {}
 
   prettier@3.8.3: {}
 
