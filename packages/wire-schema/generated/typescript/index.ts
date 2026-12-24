@@ -3448,6 +3448,7 @@ export interface McpCentralSync {
   [k: string]: unknown;
 }
 export interface McpCentralSnapshot {
+  atom_instruction_key?: string;
   registry: {
     servers: {}[];
   };

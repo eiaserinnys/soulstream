@@ -446,8 +446,12 @@ describePostgres("node MCP snapshots", () => {
     await service.putProfile("b", { hosted_tools: [{ type: "hosted_mcp", server_label: "b", server_url: "https://example.com/mcp", authorization: "fake-secret-other-node" }] });
     await service.setAgentBindings("agent-a", { node_ids: ["node-a"], mcp_profile_id: "a" });
     await service.setAgentBindings("agent-b", { node_ids: ["node-b"], mcp_profile_id: "b" });
+    await service.putSecret("atom-instruction-key", "synthetic-instruction-key");
     const { runtime, display, revision } = await buildNodeSnapshot(harness.sql as unknown as LivePostgresSql, "node-a");
     expect(revision).toBe((await service.getConfig()).current_revision);
+    expect(runtime.atom_instruction_key).toBe("synthetic-instruction-key");
+    expect(JSON.stringify(display)).not.toContain("synthetic-instruction-key");
+    expect(JSON.stringify(runtime.registry)).not.toContain("synthetic-instruction-key");
     expect(runtime.agent_bindings).toEqual({ "agent-a": "a" });
     expect(runtime.profiles.profiles).toHaveLength(1);
     expect(runtime.profiles.profiles[0]).toMatchObject({ id: "a", description: "{{secret:label-only}}", mcp_servers: ["http", "stdio"], hosted_tools: [{ authorization: "fake-secret-hosted" }] });

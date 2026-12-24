@@ -3122,6 +3122,7 @@
     "McpCentralSnapshot": {
       "type": "object", "required": ["registry", "profiles", "agent_bindings"], "additionalProperties": false,
       "properties": {
+        "atom_instruction_key": { "type": "string", "minLength": 1 },
         "registry": { "type": "object", "required": ["servers"], "properties": { "servers": { "type": "array", "items": { "type": "object" } } } },
         "profiles": { "type": "object", "required": ["profiles"], "properties": { "profiles": { "type": "array", "items": { "type": "object" } } } },
         "agent_bindings": { "type": "object", "additionalProperties": { "type": "string" } }
