@@ -175,7 +175,7 @@ describe("runtime config draft and validation notice", () => {
     expect([...logLevel.options].map(option => option.value)).toEqual(["fatal", "error", "warn", "info", "debug", "trace"]);
   });
 
-  it("shows localized field labels beneath the generic invalid notice in the same alert", async () => {
+  it("422 칸 이름이 soulstreamBackends.0이어도 화면 라벨로 보인다", async () => {
     const serverMessage = "NODE_NAME is required when MCP_EXTERNAL_INGRESS_ENABLED=true";
     const { request } = fakeRequest((path, method) => {
       if (method === "GET" && path === "/api/admin/settings/runtime-config") {
@@ -185,7 +185,7 @@ describe("runtime config draft and validation notice", () => {
         return jsonResponse({ version: 5, nodes: {} });
       }
       if (method === "PUT") {
-        return jsonResponse({ detail: { error: { code: "RUNTIME_CONFIG_INVALID", message: serverMessage, issues: [{ field: "externalIngress.nodeName", code: "required", relatedField: "externalIngress.enabled" }] } } }, 422);
+        return jsonResponse({ detail: { error: { code: "RUNTIME_CONFIG_INVALID", message: serverMessage, issues: [{ field: "externalIngress.nodeName", code: "required", relatedField: "externalIngress.enabled" }, { field: "soulstreamBackends.0", code: "format" }] } } }, 422);
       }
       throw new Error(`Unexpected request: ${method} ${path}`);
     });
@@ -200,8 +200,49 @@ describe("runtime config draft and validation notice", () => {
     expect(alerts[0]!.textContent).not.toContain(serverMessage);
     expect(alerts[0]!.textContent).toContain("노드 이름");
     expect(alerts[0]!.textContent).toContain("외부 MCP 접속");
+    expect(alerts[0]!.textContent).toContain("Soulstream 백엔드");
     expect(alerts[0]!.dataset.v3SelectableContent).toBe("true");
   });
+});
+
+it("저장 안내가 뜬 뒤 상위가 다시 그려져도 scrollIntoView가 더 불리지 않는다", async () => {
+  const { request } = fakeRequest((path, method) => {
+    if (method === "PUT") return jsonResponse({ version: 6, nodeId: "sample-node", config: nodeConfig() });
+    if (method === "DELETE") return jsonResponse({ version: 7 });
+    if (path === "/api/admin/settings/runtime-config") return jsonResponse({ version: 3, exists: true, config: centralConfig() });
+    return jsonResponse({ version: 5, nodes: { "sample-node": nodeConfig() } });
+  });
+  const original = Element.prototype.scrollIntoView;
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  const announced = () => scroll.mock.contexts.filter(element => (element as Element).getAttribute("role") === "status").length;
+  try {
+    const view = await renderTab(request);
+    await settle();
+    await click(rowButton("sample-node", view.container));
+    await settle();
+    await click(view.container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="워크트리 MCP 사용"]')!);
+    await click(buttonByText("저장", view.container));
+    await settle();
+    expect(view.container.querySelector('[role="status"]')?.textContent).toBe("저장했습니다.");
+    expect(announced()).toBe(1);
+    scroll.mockClear();
+    await view.render(<RuntimeConfigSettingsTab request={request} />);
+    expect(scroll).not.toHaveBeenCalled();
+
+    await click(buttonByText("노드 설정 삭제", view.container));
+    await settle();
+    scroll.mockClear();
+    await click(buttonByText("삭제", view.container));
+    await settle();
+    expect(view.container.querySelector('[role="status"]')?.textContent).toBe("삭제했습니다.");
+    expect(announced()).toBe(1);
+    scroll.mockClear();
+    await view.render(<RuntimeConfigSettingsTab request={request} />);
+    expect(scroll).not.toHaveBeenCalled();
+  } finally {
+    Element.prototype.scrollIntoView = original;
+  }
 });
 
 it("only sends resets for explicit overrides", async () => {

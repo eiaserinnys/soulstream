@@ -270,7 +270,7 @@
     "invitationNormalSignIn": "Already accepted? Go to sign in",
     "tailscale": "Tailscale",
     "single": "Single-user installs only",
-    "legacy": "Before inviting or enabling another user, set legacy service access to off under Runtime settings → Authentication boundary and restart the service.",
+    "legacy": "Before inviting or enabling another user, set legacy service access to off under Runtime settings → Auth boundary and restart the service.",
     "external": "Sign in through OIDC or LDAP first.",
     "passwordOff": "Turn off password login first.",
     "inUse": "This email is already in use."
