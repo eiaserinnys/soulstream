@@ -36,11 +36,24 @@ const agentEntry = z.union([
   })),
   agentResource.and(z.object({ effect: z.literal("deny"), level: z.never().optional() })),
 ]);
+class CodexUnavailable extends Error {}
+const backendId = z.enum(["claude","codex","antigravity"]);
+const action = { level: z.enum(["use","manage"]), effect: z.enum(["allow","deny"]) };
+const backendEntry = z.union([
+  z.object({ kind: z.literal("backend_root"), level: action.level, effect: z.literal("allow") }).strict(),
+  z.object({ kind: z.literal("backend"), backendId, ...action }).strict(),
+  z.object({ kind: z.literal("backend_account"), backendId, ...action,
+    accountKey: z.string().trim().min(1), accountLabel: z.string().optional(),
+  }).strict().refine(e => e.backendId === "claude" || /^node:[^:\s]+$/.test(e.accountKey))
+    .transform(e => ({...e, accountKey: e.backendId === "claude" ? e.accountKey.toLowerCase() : e.accountKey})),
+]);
 const role = named.extend({
   agentPrincipalIds: z.array(uuid).optional(),
+  replaceBackendEntries: z.boolean().optional(),
   replaceAgentEntries: z.boolean().optional(),
   entries: z.array(
     z.union([
+      backendEntry,
       agentEntry,
       z.object({
         kind: z.never().optional(),
@@ -96,7 +109,12 @@ export async function roleCatalog(sql: LivePostgresSql) {
       ELSE jsonb_build_object('folderId',resource_id) END) || jsonb_build_object('effect',effect)
       || jsonb_strip_nulls(jsonb_build_object('level',level)) ORDER BY CASE WHEN resource_kind IN ('folder_root','agent_profile_root') THEN 0 ELSE 1 END,
       resource_kind, resource_id, category_id, agent_profile_id)
-      FROM role_entries e WHERE e.role_id=r.id AND resource_kind IN ('folder','folder_root','agent_profile_root','agent_category','agent_profile')),'[]') AS entries
+      FROM role_entries e WHERE e.role_id=r.id AND resource_kind IN ('folder','folder_root','agent_profile_root','agent_category','agent_profile')),'[]') AS entries,
+    coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+      'kind',resource_kind,'backendId',backend_id,'accountKey',account_key,'accountLabel',account_label,
+      'effect',effect,'level',level)) ORDER BY id)
+      FROM role_entries WHERE role_id=r.id AND resource_kind IN ('backend_root','backend','backend_account')),
+      '[]') AS "backendEntries"
     FROM roles r WHERE system_key IS DISTINCT FROM 'admin' ORDER BY r.name`;
   const groups =
     await sql`SELECT g.id,g.name,ARRAY(SELECT user_id FROM group_members WHERE group_id=g.id AND source='manual') AS "memberIds"
@@ -231,6 +249,8 @@ export function registerRoleRoutes(
           await provider.broadcastAccessChange();
           return result;
         } catch (error) {
+          if (error instanceof CodexUnavailable)
+            return reply.code(409).send({ code:"codex_identity_unavailable", detail:"Cannot allow a single Codex account until the server can identify the signed-in account." });
           if (error instanceof ContradictionsFound)
             return reply.code(409).send({ detail: error.message, contradictions: error.contradictions });
           if (error instanceof AgentOwnerCapConflict || error instanceof CategoryNotEmpty)
@@ -256,7 +276,19 @@ export function registerRoleRoutes(
       : await tx`INSERT INTO roles(name) VALUES(${b.name}) RETURNING id`;
     if (!row) throw new RangeError("Role unavailable");
     const roleId = String(row.id);
-    if (!b.id) await tx`INSERT INTO role_entries(role_id,resource_kind,backend_id,level)
+    const targets = new Set<string>();
+    let codexAllow = false;
+    for (const e of b.entries) {
+      if (!e.kind?.startsWith("backend")) continue;
+      const key = JSON.stringify([e.kind, "backendId" in e && e.backendId, "accountKey" in e && e.accountKey, e.level]);
+      if (targets.has(key)) throw new RangeError("Duplicate backend target and action");
+      targets.add(key);
+      if (e.kind === "backend_account" && e.backendId === "codex" && e.effect === "allow") codexAllow = true;
+    }
+    if (codexAllow) throw new CodexUnavailable();
+    const replaceBackend = b.replaceBackendEntries || targets.size > 0;
+    const replaceFolders = !targets.size || b.entries.some(e => "folderId" in e);
+    if (!b.id && !replaceBackend) await tx`INSERT INTO role_entries(role_id,resource_kind,backend_id,level)
       VALUES(${roleId},'backend','claude','use')`;
     const existing = new Set((await tx<{ principal_id: string }[]>`
       SELECT principal_id FROM role_assignments WHERE role_id=${roleId} AND principal_kind='agent_profile'`
@@ -264,16 +296,18 @@ export function registerRoleRoutes(
     const selected = b.agentPrincipalIds ? new Set(b.agentPrincipalIds) : existing;
     const previousGrants = [...selected].some(id => existing.has(id))
       ? await readAgentRoleGrants(tx, [roleId]) : undefined;
-    const replaceAgentEntries = b.replaceAgentEntries || b.entries.some(e => "kind" in e);
+    const replaceAgentEntries = b.replaceAgentEntries || b.entries.some(e => e.kind === "agent_profile_root" || e.kind === "agent_profile" || e.kind === "agent_category");
     await tx`DELETE FROM role_entries WHERE role_id=${row.id}
-      AND (resource_kind IN ('folder','folder_root') OR (
+      AND ((${replaceFolders} AND resource_kind IN ('folder','folder_root')) OR
+        (${replaceBackend} AND resource_kind IN ('backend_root','backend','backend_account')) OR (
         ${replaceAgentEntries === true} AND resource_kind IN ('agent_profile_root','agent_category','agent_profile')))`;
     for (const e of b.entries) {
       const kind = "kind" in e ? e.kind : e.folderId === null ? "folder_root" : "folder";
-      await tx`INSERT INTO role_entries(role_id,resource_kind,resource_id,category_id,agent_profile_id,effect,level)
+      await tx`INSERT INTO role_entries(role_id,resource_kind,resource_id,category_id,agent_profile_id,effect,level,backend_id,account_key,account_label)
         VALUES(${row.id},${kind},${"folderId" in e ? e.folderId : null},
           ${"categoryId" in e ? e.categoryId : null},${"agentProfileId" in e ? e.agentProfileId : null},
-          ${e.effect},${e.level ?? null})`;
+          ${e.effect},${e.level ?? null},${"backendId" in e ? e.backendId : null},
+          ${"accountKey" in e ? e.accountKey : null},${"accountLabel" in e ? e.accountLabel ?? null : null})`;
     }
     if (b.agentPrincipalIds) {
       for (const id of new Set([...selected, ...existing])) {

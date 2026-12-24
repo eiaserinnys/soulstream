@@ -353,3 +353,79 @@ it("checks sandbox separately, protects identities and validates targets", async
   expect((await backendApp.inject({url:explain,query,headers:{"x-member":"1"}})).statusCode).toBe(403);
   expect((await app.inject({url:explain,query})).statusCode).toBe(503);
 });
+
+import { createAgentAccessProvider } from "../src/admin/agent_access.js";
+import { registerSetupChecks } from "../src/admin/backend_setup_checks.js";
+it("matches agent setup enforcement even with explicit manage grants", async () => {
+  const { sql } = db;
+  const f = await fixture("setup-owner");
+  await f.rule("allow", null, "manage");
+  const [profile] =
+    await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES('setup-test','Setup test',${f.userId}) RETURNING principal_id`;
+  await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES(${f.role},'agent_profile',${profile!.principal_id})`;
+  await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,status) VALUES('setup-test','setup-test',${admin},'running')`;
+  const app = Fastify();
+  registerSetupChecks(
+    app,
+    createAgentAccessProvider({
+      auth: { configuredToken: "fixture", nodeCredentials: null },
+      provider: {
+        currentEmail: () => "member@test",
+        isAdminEmail: async (email) => email === "access-admin@example.test",
+      },
+      resolveSessionOwner: async (id) => ({
+        ownerEmail: "access-admin@example.test",
+        callerInfo: {},
+        access: (await resolveAgentEffectivePermission(sql, id)).access,
+      }),
+    }),
+    {},
+  );
+  app.post("/api/claude-auth/central/logins", async () => ({ ok: true }));
+  try {
+    for (const stage of ["member", "admin-owner", "admins"]) {
+      if (stage === "admin-owner")
+        await sql`UPDATE agent_profiles SET owner_user_id=${admin} WHERE agent_id='setup-test'`;
+      if (stage === "admins")
+        await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) SELECT id,'agent_profile',${profile!.principal_id} FROM roles WHERE system_key='admin'`;
+      const allowed = stage === "admins";
+      for (const key of ["", personal]) {
+        const target = { backendId: "claude", action: "manage", ...(key ? { accountKey: key } : {}) };
+        expect((await answer({ userId: f.userId, ...target })).allowed).toBe(true);
+        for (const subject of [{ sessionId: "setup-test" }, { agentProfileId: "setup-test" }] as Record<
+          string,
+          string
+        >[]) {
+          const result = await answer({ ...subject, ...target });
+          expect(result).toMatchObject({
+            allowed,
+            noCommon: false,
+            deciding: null,
+            scope: allowed ? { kind: "all" } : { kind: "accounts", accountIds: [] },
+          });
+          for (const term of result.terms) {
+            if (term.admin) expect(term.allowed).toBe(true);
+            else
+              expect(term).toMatchObject({
+                allowed: false,
+                limits: true,
+                deciding: null,
+                accountRules: [],
+                scope: { kind: "accounts", accountIds: [] },
+              });
+          }
+        }
+        const check = await app.inject({
+          method: "POST",
+          url: "/api/claude-auth/central/logins",
+          headers: { authorization: "Bearer fixture", "x-soulstream-agent-session-id": "setup-test" },
+          payload: key ? { account_id: key } : {},
+        });
+        expect(check.statusCode, check.body).toBe(allowed ? 200 : 403);
+        if (!allowed) expect(check.json().code).toBe("BACKEND_SETUP_DENIED");
+      }
+    }
+  } finally {
+    await app.close();
+  }
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findContradictions } from "../src/admin/contradictions.js";
+import { findContradictions, findBackendContradictions } from "../src/admin/contradictions.js";
 import type { Grant } from "../src/board/folder_policy.js";
 
 const person = { id: "user", email: "user@example.test" };
@@ -39,4 +39,70 @@ describe("permission contradictions", () => {
       { kind: "no-effect", winner: defaults },
     ]);
   });
+});
+
+it("names direct and group roles, accounts and independent actions for people and profiles", () => {
+  const rows = [
+    { roleId: "a", groups: null },
+    { roleId: "b", groups: ["Team"] },
+  ];
+  const names = new Map([
+    ["a", "Personal"],
+    ["b", "Blocked"],
+  ]);
+  for (const level of ["use", "manage"] as const) {
+    const account = {
+      role_id: "a",
+      backend_id: "claude",
+      account_key: "a",
+      account_label: "Home",
+      level,
+      effect: "allow" as const,
+    };
+    const block = {
+      ...account,
+      role_id: "b",
+      effect: "deny" as const,
+      account_key: null,
+      account_label: null,
+    };
+    const result = findBackendContradictions(person, [account, block], rows, names);
+    expect(result).toMatchObject([
+      {
+        person,
+        action: level,
+        roleName: "Personal",
+        winnerRoleName: "Blocked",
+        winnerGroupNames: ["Team"],
+        folderName: "Home",
+        winnerFolderName: "claude",
+      },
+    ]);
+    expect(
+      findBackendContradictions(
+        person,
+        [account, { ...block, level: level === "use" ? "manage" : "use" }],
+        rows,
+        names,
+      ),
+    ).toEqual([]);
+    expect(
+      findBackendContradictions(
+        person,
+        [
+          { ...account, account_key: null },
+          { ...block, account_key: "a" },
+        ],
+        rows,
+        names,
+      ),
+    ).toEqual([]);
+    expect(
+      findBackendContradictions(person, [account, { ...block, account_key: "a" }], rows, names),
+    ).toHaveLength(1);
+    const profile = { id: "profile", email: "Assistant" };
+    expect(
+      findBackendContradictions(profile, [account, { ...block, role_id: "a" }], rows, names),
+    ).toMatchObject([{ person: profile, kind: "same-role-deny" }]);
+  }
 });
