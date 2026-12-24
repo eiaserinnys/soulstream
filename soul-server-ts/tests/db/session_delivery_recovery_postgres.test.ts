@@ -21,6 +21,10 @@ import { TaskExecutorFinalizer } from
   "../../src/task/task_executor_finalizer.js";
 import { TaskInterventionRoute } from
   "../../src/task/task_intervention_route.js";
+import { sendMessageToSession } from
+  "../../src/task/session_message_sender.js";
+import { NodeResponseRejectedError, judgeNodeResponse } from
+  "../../src/task/state/node_response_handling.js";
 import { enqueueInterventionOnce } from
   "../../src/task/task_intervention_queue.js";
 import type { InterventionMessage, Task } from
@@ -358,6 +362,94 @@ describePostgres("session delivery recovery PostgreSQL integration", () => {
       expect(recoveryDispatch).not.toHaveBeenCalled();
     },
   );
+
+  it("closes a direct worktree-busy rejection as uncertain and replays an unflagged one", async () => {
+    const worktreeBusy = () => new NodeResponseRejectedError(
+      judgeNodeResponse({
+        call: "resume", route: "applied_false", reason: "worktree_busy",
+        registration: "same", termination: "absent", centralSession: "present", retained: false,
+      }),
+      "auto-resume running transition rejected for caller-session",
+    );
+    const makeRoute = () => new TaskInterventionRoute({
+      getTask: () => ({
+        agentSessionId: "caller-session",
+        prompt: "previous turn",
+        status: "completed",
+        createdAt: new Date("2026-08-28T00:00:00.000Z"),
+        lastEventId: 42,
+        lastReadEventId: 0,
+        interventionQueue: [],
+      }),
+      loadEvictedTask: async () => null,
+      rememberTask: () => {},
+      runningInterventionTransition: { deliver: vi.fn(), queueOnly: vi.fn() },
+      autoResumeTransition: {
+        resume: vi.fn(async () => { throw worktreeBusy(); }),
+      },
+      deliveryLedgerGate: new TaskDeliveryLedgerGate(true, repository),
+    });
+
+    const directId = "direct-worktree-busy";
+    const directRoute = makeRoute();
+    const result = await sendMessageToSession({
+      taskManager: {
+        addIntervention: (params, onResume) => directRoute.addIntervention(params, onResume),
+      },
+      nodeId: "node-test",
+      ownerLookup: { getSessionOwnerNode: async () => ({ node_id: "node-test" }) },
+      onResume: () => {},
+      logger: { warn() {} } as never,
+    }, {
+      targetSessionId: "caller-session",
+      message: "continue on the busy worktree",
+      deliveryId: directId,
+      deliveryIntent: "human_live_steer",
+      source: "user_message",
+      completionId: `message:${directId}`,
+      relationKey: `user_message:caller-session:${directId}`,
+    });
+    expect(result).toMatchObject({ ok: false, code: "WORKTREE_BUSY" });
+    await expect(repository.get(directId)).resolves.toMatchObject({
+      state: "uncertain",
+      aggregate_state: "dead_letter",
+      last_error: expect.stringContaining("worktree_busy"),
+    });
+
+    const unflaggedId = "unflagged-worktree-busy";
+    await expect(makeRoute().addIntervention({
+      agentSessionId: "caller-session",
+      text: "continue without the close flag",
+      user: "agent",
+      deliveryId: unflaggedId,
+      deliveryIntent: "human_live_steer",
+      source: "user_message",
+      completionId: `message:${unflaggedId}`,
+      relationKey: `user_message:caller-session:${unflaggedId}`,
+    }, vi.fn())).rejects.toBeInstanceOf(NodeResponseRejectedError);
+    await expect(repository.get(unflaggedId)).resolves.toMatchObject({
+      state: "dispatching",
+      aggregate_state: "pending",
+    });
+
+    await harness.sql`
+      UPDATE session_deliveries
+      SET attempt_expires_at = NOW() - INTERVAL '1 second'
+      WHERE delivery_id IN (${directId}, ${unflaggedId})
+    `;
+    await repository.expireStaleDeliveryAttempts();
+    await harness.sql`
+      UPDATE session_deliveries
+      SET next_attempt_at = NOW() - INTERVAL '1 second'
+      WHERE delivery_id IN (${directId}, ${unflaggedId})
+    `;
+    const replay = await repository.claimRecoverableCompletionDeliveries("replay-worker", 10);
+    expect(replay.map((row) => row.delivery_id)).toEqual([unflaggedId]);
+    await expect(repository.get(directId)).resolves.toMatchObject({
+      state: "uncertain",
+      aggregate_state: "dead_letter",
+    });
+  });
 
   it("keeps a terminal-parent completion notification out of periodic model recovery", async () => {
     const deliveryId = "completion-held-terminal-parent";

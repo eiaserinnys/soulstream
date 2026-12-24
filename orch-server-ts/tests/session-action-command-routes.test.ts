@@ -33,6 +33,9 @@ const config = parseOrchServerConfig({
   authBearerToken: "test-token",
 });
 
+const WORKTREE_BUSY_MESSAGE =
+  "같은 워크트리를 다른 세션이 쓰는 중이라 이 세션을 깨우지 못했습니다. 메시지는 전달되지 않았습니다. 그 세션이 끝난 뒤 다시 보내세요.";
+
 describe("session action command HTTP route harness", () => {
   const fixtures = loadContractFixtures();
 
@@ -146,6 +149,45 @@ describe("session action command HTTP route harness", () => {
       text: "continue", caller_info: { issued_by: "grant-owner@example.test", email: "display-only@example.test" },
     })).toMatchObject({ status: 403 });
     expect(requireResumeProfile).toHaveBeenLastCalledWith(SERVICE_CALLER, "target", undefined, "grant-owner@example.test");
+  });
+
+  it("forwards a worktree-busy refusal through the session message tool", async () => {
+    const { router, bridge } = createHarnessCore();
+    vi.spyOn(router, "requireNodeForExistingSession").mockResolvedValue({} as never);
+    vi.spyOn(router, "routeExistingSessionPendingCommand").mockImplementation(
+      async (payload: unknown) => payload as never,
+    );
+    vi.spyOn(bridge, "sendPendingCommand").mockRejectedValue(new PendingNodeCommandRejectedError({
+      commandType: "intervene",
+      requestId: "req-1",
+      message: "worktree busy",
+      response: {
+        type: "error", status: "error", code: "NODE_RESPONSE_REJECTED", message: "worktree busy",
+        details: { reason: "worktree_busy", cell: "no_retry" },
+      } as never,
+    }));
+    const repository = {
+      register: vi.fn(async (params: { deliveryId: string }) => ({
+        inserted: true,
+        conflict: false,
+        row: { delivery_id: params.deliveryId, state: "pending", aggregate_state: "pending" },
+      })),
+      claimAttemptForTarget: vi.fn(async (id: string, _target: string, token: string) => ({
+        delivery_id: id, state: "claimed", attempt_token: token,
+        payload_hash: "hash-1", attempt_count: 0,
+      })),
+      markUncertain: vi.fn(async () => null),
+    };
+    const result = await sessionMessageHandlers.send_message_to_session(
+      { sessionMessages: { router, bridge, deliveryRepositoryProvider: async () => repository } } as never,
+      { message: "continue", target_session_id: "target" },
+      { principal: "internal", callerSessionId: "sender", nodeId: "local", callerInfo: { source: "agent" } } as never,
+    );
+
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: { code: "WORKTREE_BUSY", error: WORKTREE_BUSY_MESSAGE },
+    });
   });
 
   it("authorizes a completion relay using the verified child session", async () => {
@@ -1133,6 +1175,16 @@ describe("pre-claimed intervention delivery", () => {
         type: "error", status: "error", code: "RESUME_REJECTED", message: "resume unavailable",
       } as never,
     });
+  const worktreeBusyRejected = () =>
+    new PendingNodeCommandRejectedError({
+      commandType: "intervene",
+      requestId: "req-1",
+      message: "worktree busy",
+      response: {
+        type: "error", status: "error", code: "NODE_RESPONSE_REJECTED", message: "worktree busy",
+        details: { reason: "worktree_busy", cell: "no_retry" },
+      } as never,
+    });
 
   function makeApp(nodeResponse: () => Promise<unknown>) {
     const { router, bridge } = createHarnessCore();
@@ -1260,6 +1312,38 @@ describe("pre-claimed intervention delivery", () => {
       error: { code: "RESUME_REJECTED", message: "resume unavailable" },
     });
     expect(repository.markUncertain).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
+
+  it("answers 422 WORKTREE_BUSY and closes the ledger when an agent message hits a busy worktree", async () => {
+    const { app, repository, intervene } = makeApp(async () => { throw worktreeBusyRejected(); });
+
+    const response = await intervene({ caller_info: { source: "agent", caller_session_id: "sender" } });
+
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toEqual({
+      error: { code: "WORKTREE_BUSY", message: WORKTREE_BUSY_MESSAGE },
+    });
+    expect(repository.markUncertain).toHaveBeenCalledWith(
+      deliveryId,
+      repository.claimAttemptForTarget.mock.calls[0]![2],
+      `RESUME_REJECTED: ${WORKTREE_BUSY_MESSAGE}`,
+    );
+    await app.close();
+  });
+
+  it("keeps the queued 200 for a system notification rejected for a busy worktree", async () => {
+    const { app, repository, intervene } = makeApp(async () => { throw worktreeBusyRejected(); });
+
+    const response = await intervene({ caller_info: { source: "system" } });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      outcome: "queued",
+      delivered: false,
+      reason: "next_turn_required",
+    });
+    expect(repository.markUncertain).not.toHaveBeenCalled();
     await app.close();
   });
 });

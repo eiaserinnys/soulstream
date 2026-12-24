@@ -293,6 +293,27 @@ describe("sendMessageToSession relay verdict", () => {
     expect(append).not.toHaveBeenCalled();
   });
 
+  it("forwards a worktree-busy refusal without queuing it", async () => {
+    const append = vi.fn();
+    const message =
+      "같은 워크트리를 다른 세션이 쓰는 중이라 이 세션을 깨우지 못했습니다. 메시지는 전달되지 않았습니다. 그 세션이 끝난 뒤 다시 보내세요.";
+    const fetchImpl = vi.fn(async () => Response.json({ error: {
+      code: "WORKTREE_BUSY", message,
+    } }, { status: 422 }));
+    const result = await sendMessageToSession({
+      ...relayingDeps(() => new Response()),
+      outbox: { append },
+      fetchImpl,
+    }, {
+      centralOnly: true, targetSessionId: "session-1", message: "continue",
+      callerInfo: { source: "agent", caller_session_id: "sender" },
+    });
+
+    expect(result).toMatchObject({ ok: false, code: "WORKTREE_BUSY", error: message });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(append).not.toHaveBeenCalled();
+  });
+
   it.each([undefined, {}])("does not queue a proxy failure without caller attribution (%j)", async callerInfo => {
     const append = vi.fn();
     const result = await sendMessageToSession(
