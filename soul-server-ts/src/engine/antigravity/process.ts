@@ -118,6 +118,7 @@ export function launchAntigravityProcess(options: {
   });
   let failure: string | undefined;
   let interrupted = false;
+  let aborted = false;
   let interruptSignalled = false;
   let initialized = false;
   let closed = false;
@@ -246,11 +247,20 @@ export function launchAntigravityProcess(options: {
     get interruptSignalled() { return interruptSignalled; },
     interrupt(): boolean {
       if (closed || !child.pid) return false;
-      if (interrupted) return true;
+      if (interrupted || aborted) return true;
       // Record the pending request immediately; init supplies the resumable ID
       // before the first actual SIGINT for both new and resumed conversations.
       interrupted = true;
       return initialized ? signalGroup(true) : true;
+    },
+    abort(): boolean {
+      if (closed || !child.pid) return false;
+      if (interrupted) return false;
+      if (aborted) return true;
+      aborted = true;
+      signalGroup();
+      armExitGraceTimer();
+      return true;
     },
   };
 }
