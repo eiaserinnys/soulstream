@@ -205,6 +205,9 @@ const RESUME_REJECTED_CODE = "RESUME_REJECTED";
 const WORKTREE_BUSY_CODE = "WORKTREE_BUSY";
 const WORKTREE_BUSY_MESSAGE =
   "같은 워크트리를 다른 세션이 쓰는 중이라 이 세션을 깨우지 못했습니다. 메시지는 전달되지 않았습니다. 그 세션이 끝난 뒤 다시 보내세요.";
+export const WORKTREE_REMOVED_CODE = "WORKTREE_REMOVED";
+export const WORKTREE_REMOVED_MESSAGE =
+  "이 세션이 쓰던 워크트리가 정리되어 세션을 다시 깨울 수 없습니다. 메시지는 전달되지 않았습니다. 같은 일을 맡은 다른 세션에 보내거나 새 세션을 만들어 보내세요.";
 
 function isResumeRejected(
   error: unknown,

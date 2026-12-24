@@ -51,6 +51,12 @@ export type SessionDeliveryDeadLetterRow = {
   payload: Record<string, unknown>;
 };
 
+export type SessionWorktreeTargetState = {
+  sessionStatus: string | null;
+  worktreeId: string | null;
+  worktreeState: string | null;
+};
+
 export class SessionDeliveryRepository {
   readonly notifications: SessionDeliveryNotificationRepository;
   readonly recovery: SessionDeliveryRecoveryRepository;
@@ -83,6 +89,30 @@ export class SessionDeliveryRepository {
       WHERE relation_key = ${relationKey}
     `;
     return rows[0] ? normalizeDeliveryRow(rows[0]) : null;
+  }
+
+  async getSessionWorktreeState(
+    sessionId: string,
+  ): Promise<SessionWorktreeTargetState | null> {
+    const rows = await this.sql<Array<{
+      session_status: string | null;
+      worktree_id: string | null;
+      worktree_state: string | null;
+    }>>`
+      SELECT target.status AS session_status,
+        target.worktree_id,
+        worktree.state AS worktree_state
+      FROM sessions AS target
+      LEFT JOIN worktrees AS worktree ON worktree.id = target.worktree_id
+      WHERE target.session_id = ${sessionId}
+    `;
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      sessionStatus: row.session_status,
+      worktreeId: row.worktree_id,
+      worktreeState: row.worktree_state,
+    };
   }
 
   async getRelationConsumption(

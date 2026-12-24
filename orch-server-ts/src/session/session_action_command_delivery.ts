@@ -24,7 +24,8 @@ import type { SessionCommandRouter } from "./session_command_router.js";
 export type SessionActionDeliveryRepository =
   Pick<SessionDeliveryRepository, "register">
   & Partial<Pick<SessionDeliveryRepository,
-    "claimAttemptForTarget" | "beginDispatch" | "markQueued" | "markRunnerHandoff" | "markUncertain">>;
+    "claimAttemptForTarget" | "beginDispatch" | "markQueued" | "markRunnerHandoff" | "markUncertain"
+    | "getSessionWorktreeState">>;
 
 export type PreClaimedIntervention = {
   repository: SessionActionDeliveryRepository;

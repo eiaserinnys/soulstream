@@ -36,6 +36,13 @@ export interface PendingImmediateDeliveryRow extends SessionDeliveryRow {
   target_worktree_id: string | null;
   target_worktree_state: string | null;
 }
+
+export function isRemovedTargetWorktree(
+  worktreeId: string | null,
+  worktreeState: string | null,
+): boolean {
+  return worktreeId !== null && (worktreeState === null || worktreeState === "removed");
+}
 /**
  * Owns the short-lived attempt token used while a worker checks the Claude
  * transcript for a previously queued delivery.
