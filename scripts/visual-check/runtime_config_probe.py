@@ -29,6 +29,26 @@ SPLIT_TOKEN_JS = """(el) => {
   }
   return broken;
 }"""
+ORPHAN_MS_JS = """(el) => {
+  const orphaned = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node;
+  const top = (node, start, end) => {
+    const range = document.createRange();
+    range.setStart(node, start); range.setEnd(node, end);
+    const rect = [...range.getClientRects()].find(r => r.width > 0 && r.height > 0);
+    return rect && Math.round(rect.top);
+  };
+  while ((node = walker.nextNode())) {
+    const unit = node.textContent.indexOf("(ms)");
+    if (unit < 1) continue;
+    const before = node.textContent.slice(0, unit).trimEnd().length - 1;
+    const first = top(node, before, before + 1);
+    const last = top(node, unit + 3, unit + 4);
+    if (first !== undefined && first !== last) orphaned.push(node.textContent);
+  }
+  return orphaned;
+}"""
 
 
 def stop(process):
@@ -350,6 +370,8 @@ def labels(page, ctx):
             clipped = tab.locator(FIELD_ROW).locator("label, span.font-medium").evaluate_all(
                 "els => els.filter(e => e.clientWidth && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)")
             assert not clipped, (lang, clipped)
+            orphaned = tab.evaluate(ORPHAN_MS_JS)
+            assert not orphaned, (lang, orphaned)
     return dialog_shot(page, ctx)
 
 
@@ -360,6 +382,8 @@ def checked(fn):
         if tab.is_visible():
             broken = tab.evaluate(SPLIT_TOKEN_JS)
             assert not broken, f"낱말 중간 줄바꿈: {broken}"
+            orphaned = tab.evaluate(ORPHAN_MS_JS)
+            assert not orphaned, f"(ms) 혼자 줄바꿈: {orphaned}"
         return result
     return run
 
