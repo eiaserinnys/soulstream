@@ -84,7 +84,7 @@ export function buildRegistrationMsg(params: RegistrationParams): NodeRegister {
           non_admin_sandbox_v1: params.nonAdminSandboxEnabled && supportedBackends.includes("claude"),
           steering_scope_v1: params.nonAdminSandboxEnabled && supportedBackends.includes("claude"),
         }),
-      ...(params.claudeAccountPoolEnabled ? { claude_account_pool_v1: true } : {}),
+      ...(params.claudeAccountPoolEnabled ? { claude_account_pool_v1: true, account_scope_v1: true } : {}),
       ...(supportsAgentLogin(supportedBackends) ? { agent_login_v1: true } : {}),
       node_git_setup_v1: true,
       ...(params.modelCatalog?.presetSecrets ? { model_preset_secrets_v1: true } : {}),

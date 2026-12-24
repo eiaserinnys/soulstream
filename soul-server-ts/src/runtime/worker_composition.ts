@@ -1,3 +1,5 @@
+import { selectTaskAccount } from "../runner/runner_process_runtime_factory.js";
+import { hostMessages } from "../security/host_access.js";
 import { fetchOrchResponse } from "../control_plane/persistence_host_transport.js";
 import { withoutHanielEnvironment } from "../engine/agent_environment.js";
 import { readAtomRule } from "../context/atom_rules.js";
@@ -256,6 +258,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const nodeServicesObservation = resolveNodeServicesObservation(env);
   db.configureScheduleHost(new ScheduleHostClient(orchHostClientDeps));
   const scheduleService = new SoulstreamScheduleService(db.schedules(), broadcaster, persistence, logger);
+  const turnAccess = (sessionId: string) => readWorkerTurnAccess(orchProxyConfig, sessionId, []);
   const engineFactory = createEngineFactory({
     env,
     logger,
@@ -264,7 +267,16 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     antigravityProcessEnv: workerProcessEnv(env),
     codexProcessEnv: workerProcessEnv(env),
     buildClaudeProcessEnv: () => claudeAuth.buildProcessEnv(workerProcessEnv(env)), hostAuthBearerToken: env.AUTH_BEARER_TOKEN,
-    ...(claudeAccounts ? { claudeAccountTurnPort: claudeAccounts } : {}),
+    ...(claudeAccounts ? { claudeAccountTurnPort: {
+      select: async input => {
+        const task = taskManager.getTask(input.session_id);
+        if (!task) throw new Error(hostMessages().hostUnavailable);
+        return selectTaskAccount(claudeAccounts, task, input, turnAccess, false);
+      },
+      reject: input => claudeAccounts.reject(input),
+      release: input => claudeAccounts.release(input),
+      reportAuthFailure: input => claudeAccounts.reportAuthFailure(input),
+    } } : {}),
     mcpConfigService,
     getModelCatalog: () => modelCatalog.snapshot(),
     claudeSessionClientRegistry,
@@ -272,6 +284,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const runnerProcess = await composeRunnerProcessRuntime(env.SOUL_RUNNER_PROCESS_ENABLED, {
     env, logger, mcpConfigService, codexCliPath, antigravityCliPath,
     ...(params.nodeStallMonitor ? { nodeStallMonitor: params.nodeStallMonitor } : {}),
+    turnAccess,
     pumpMux: eventOutboxPumpMux,
     claudeAccounts,
     producedAttachments: attachmentRuntime.mcpRuntime.producedAttachments,

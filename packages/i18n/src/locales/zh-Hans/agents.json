@@ -47,6 +47,7 @@
       "contextScope": "上下文范围",
       "autoMemory": "自动记忆",
       "hostRequired": "此后端需要主机和知识库访问允许列表中的配置。",
+      "accountDenied": "你无权在此电脑上使用此后端。",
       "hostChanged": "主机访问允许列表已更改。请开始新的对话轮次。",
       "hostUnavailable": "无法读取主机访问允许列表。",
       "hostAccess": "仅限管理员运行",

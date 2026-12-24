@@ -365,6 +365,39 @@ function runnerEnv() {
 }
 
 describe("applyRunnerHostCall", () => {
+  async function unrestrictedTurnAccess() {
+    const all = { kind: "all" } as const;
+    return { accountScopeByBackend: { claude: all, codex: all, antigravity: all } };
+  }
+
+  it("refreshes host permissions on rollover and fails closed if the refresh fails", async () => {
+    const task = { agentSessionId: "s", replyLanguage: "ja" } as Task;
+    const select = vi.fn().mockResolvedValue({ pool_exhausted: true, reason: "no_permitted_account" });
+    const all = { kind: "all" } as const;
+    const claude = { kind: "accounts", accountIds: ["a"] } as const;
+    const turnAccess = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({
+      nonAdminOwner: false, profileAllowListed: true, accountScopeByBackend: { claude, codex: all, antigravity: all },
+    });
+    const call = () => applyRunnerHostCall({
+      service: "claude_accounts", operation: "select", correlationId: "request",
+      args: ["s", { session_id: "s", turn_id: "t", accountScope: all }],
+    }, task, { turnAccess, claudeAccounts: { select } } as never);
+    await expect(call()).rejects.toThrow("offline");
+    expect(select).not.toHaveBeenCalled();
+    await expect(call()).resolves.toMatchObject({ replyLanguage: "ja" });
+    expect(select.mock.calls[0]?.[1]).toEqual({ accountScope: claude });
+    const revoked = { kind: "all_except", deniedAccountIds: ["a"] } as const;
+    turnAccess.mockResolvedValueOnce({
+      nonAdminOwner: false, profileAllowListed: true, accountScopeByBackend: { claude: revoked, codex: all, antigravity: all },
+    });
+    await call();
+    expect(select.mock.calls[1]?.[1]).toEqual({ accountScope: revoked });
+    turnAccess.mockRejectedValueOnce(new Error("offline during rollover"));
+    await expect(call()).rejects.toThrow("offline during rollover");
+    expect(select).toHaveBeenCalledTimes(2);
+    expect(turnAccess.mock.calls).toEqual([["s"], ["s"], ["s"], ["s"]]);
+  });
+
   it("routes Claude account operations through the host service and fences session identity", async () => {
     const account = { account_id: "account-a", config_dir: "/accounts/a", available_count: 1 };
     const service = {
@@ -373,7 +406,7 @@ describe("applyRunnerHostCall", () => {
       reportAuthFailure: vi.fn(async () => undefined),
       release: vi.fn(async () => undefined),
     };
-    const options = { claudeAccounts: service } as never;
+    const options = { claudeAccounts: service, turnAccess: unrestrictedTurnAccess } as never;
     const task = { agentSessionId: "session-a" } as Task;
     const selectInput = {
       session_id: "session-a",
@@ -472,7 +505,7 @@ describe("applyRunnerHostCall", () => {
     await expect(applyRunnerHostCall(
       call,
       task,
-      { claudeAccounts: service } as never,
+      { claudeAccounts: service, turnAccess: unrestrictedTurnAccess } as never,
       undefined,
       { configDirectory: "/sandbox/restricted/claude-config" },
     )).resolves.toEqual({
@@ -511,7 +544,7 @@ describe("applyRunnerHostCall", () => {
         exclude_ids: [],
       }],
       correlationId: "host:restricted-exhausted",
-    }, task, { claudeAccounts: service } as never, undefined, {
+    }, task, { claudeAccounts: service, turnAccess: unrestrictedTurnAccess } as never, undefined, {
       configDirectory: "/sandbox/restricted/claude-config",
     })).resolves.toEqual(exhausted);
   });
@@ -537,7 +570,7 @@ describe("applyRunnerHostCall", () => {
       operation: "select",
       args: ["session-a", selectInput],
       correlationId: "host:full-select",
-    }, task, { claudeAccounts: service } as never)).resolves.toEqual(account);
+    }, task, { claudeAccounts: service, turnAccess: unrestrictedTurnAccess } as never)).resolves.toEqual(account);
 
     expect(service.select).toHaveBeenCalledWith(selectInput);
   });

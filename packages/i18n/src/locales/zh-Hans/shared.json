@@ -116,6 +116,7 @@
     "loadFailed": "无法加载模型列表（{{status}}）"
   },
   "modelReason": {
+    "noAccountPermission": "没有可用账号的使用权限",
     "envUnresolved": "未配置密钥",
     "unavailable": "不可用",
     "limitRejected": "因用量上限被拒绝",

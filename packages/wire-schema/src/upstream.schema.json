@@ -712,6 +712,7 @@
           "properties": {
             "runner_inventory_v1": { "type": "boolean" },
             "claude_account_pool_v1": { "type": "boolean" },
+            "account_scope_v1": { "type": "boolean" },
             "agent_login_v1": { "type": "boolean", "description": "Codex와 Antigravity 로그인 명령(agent_login_*)을 처리할 수 있다." },
             "node_git_setup_v1": { "type": "boolean", "description": "노드 Git 설정과 저장소 명령(node_git_*)을 처리할 수 있다." },
             "central_mcp_config_v1": { "type": "boolean" },

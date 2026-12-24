@@ -47,7 +47,10 @@ describe("conversation route authentication", () => {
       resolveOAuthAccess: users.resolveOAuthAccess,
     });
     const models = vi.fn(() => ({ models: [{ id: "model", label: "Model", available: true }] }));
-    registerConversationRoutes(app, { service: { models } as never, resolveAccount: async request =>
+    const viewer = { useScope: () => ({ kind: "accounts" as const, accountIds: [] }), canSetUp: () => false };
+    registerConversationRoutes(app, { service: { models } as never,
+      viewer: async request => await isServiceBearer(request) ? "admin" : viewer,
+      resolveAccount: async request =>
       await users.resolveEmail(request) ?? (await isServiceBearer(request) ? "service-token" : null) });
     app.get("/api/cards", async () => ({ ok: true }));
     const get = (token?: string) => app.inject({ method: "GET", url: "/api/conversations/v1/models",
@@ -74,7 +77,7 @@ describe("conversation route authentication", () => {
     }
     const other = await app.inject({ method: "GET", url: "/api/cards" });
     expect(other.statusCode).toBe(401); expect(other.json()).toEqual({ detail: "Authentication required" });
-    expect(models).toHaveBeenCalledTimes(3);
+    expect(models.mock.calls).toEqual([[undefined, "admin"], [undefined, viewer], [undefined, viewer]]);
     await app.close();
   });
 });

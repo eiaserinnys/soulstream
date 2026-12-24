@@ -1,3 +1,4 @@
+import type { ResolveViewer, Viewer } from "../usage/account_visibility.js";
 import { createBackendSetup } from "../admin/backend_setup.js";
 import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
 import { createProfileUseAccess, type ProfileUseAccess } from "../session/profile_use_access.js";
@@ -231,6 +232,7 @@ export type LiveSessionStatisticsProvider = SessionStatisticsRouteOptions & {
 };
 
 export type CreateLiveOrchestratorProviderBundleOptions = {
+  readonly accountViewer?: (email: string) => Promise<Viewer | null>;
   notifyAuditFailure?: (email: string) => Promise<boolean>;
   readonly dependencies: LiveProviderDependencies;
   readonly runtimeServices: OrchestratorRuntimeServices;
@@ -331,6 +333,16 @@ export function createLiveOrchestratorProviderBundle(
     : createLocalOwnerEnsurer(dbSqlResolver);
   const resolveOwnerAlias = dbSqlResolver ? createUserEmailRepository(dbSqlResolver).resolveOwnerEmail : undefined;
   const isNoLoginAllowed = async () => (await dbCatalogRepository.adminUsersRepository.listUsers()).length <= 1;
+  const isServiceBearer = async (request: import("fastify").FastifyRequest) => {
+    const config = await configProvider.getConfig();
+    if (systemBearer(request, config.system_bearer_token) === "system") return true;
+    const token = config.auth_bearer_token;
+    return typeof token === "string" && token.length > 0 &&
+      verifyServiceBearerAuthorization(request.headers.authorization, {
+        configuredToken: token,
+        nodeCredentials: options.nodeCredentials,
+      }).ok;
+  };
   const authenticatedUserResolvers = createLiveAuthenticatedUserResolvers({
     hasOidc,
     single: access?.single,
@@ -345,17 +357,15 @@ export function createLiveOrchestratorProviderBundle(
     configProvider: configProvider,
     ...(ensureLocalOwner === undefined ? {} : { ensureLocalOwner }),
     ...(resolveOAuthToken === undefined ? {} : { resolveOAuthToken }),
-    isServiceBearer: async request => {
-      const config = await configProvider.getConfig();
-      if (systemBearer(request, config.system_bearer_token) === "system") return true;
-      const token = config.auth_bearer_token;
-      return typeof token === "string" && token.length > 0 &&
-        verifyServiceBearerAuthorization(request.headers.authorization, {
-          configuredToken: token,
-          nodeCredentials: options.nodeCredentials,
-        }).ok;
-    },
+    isServiceBearer,
   });
+  const viewer: ResolveViewer = async request => {
+    if (await isServiceBearer(request)) return "admin";
+    const email = await authenticatedUserResolvers.resolveEmail(request);
+    if (!email) return null;
+    if (!options.accountViewer) throw new Error("Backend permissions unavailable");
+    return options.accountViewer(email);
+  };
   const nodeAgentProfileProviders = createLiveNodeAgentProfileRouteProviders({
     registry,
     bridge: sessionBridge,
@@ -851,6 +861,7 @@ export function createLiveOrchestratorProviderBundle(
       provider: createLiveExecuteProxyRouteProvider(executeProxyOptions),
     },
     nodeAgentProfileRoutes: {
+      viewer,
       ...nodeAgentProfileProviders.nodeAgentProfileRoutes,
       resolveProfileUse: async request => (await dashboardAccessProvider.resolveAccess(request)).resolveProfileUse?.(),
       portraits: dbCatalogRepository.agentPortraitRepository,
@@ -859,7 +870,7 @@ export function createLiveOrchestratorProviderBundle(
     },
     nodeClaudeAuthRoutes: nodeClaudeAuthProviders.nodeClaudeAuthRoutes,
     systemConfigRoutes: systemConfigProviders.systemConfigRoutes,
-    usageSummaryRoutes: options.usageSummaryRoutes,
+    usageSummaryRoutes: { ...options.usageSummaryRoutes, viewer, accessChanges: backendSetup },
     sessionStatisticsRoutes: sessionStatisticsProvider,
     uiEventRoutes: {
       repository: options.uiEventRepository,
