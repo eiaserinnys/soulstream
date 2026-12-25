@@ -1,17 +1,17 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { requireAdmin, type AdminAccessProvider } from "../admin/admin_access.js";
+import { ATOM_ADMIN_ROUTE_ROOT as path } from "../contract/route_registry.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import { AtomAdminError, createAtomAdminClient } from "./atom_admin_client.js";
 import { AtomConnectionConflict, createAtomConnectionRepository } from "./atom_connection_repository.js";
 
-const path = "/api/admin/atom";
 export const atomConnectionRequirements = {
-  "GET /api/admin/atom": true,
-  "PUT /api/admin/atom/connection": true,
-  "DELETE /api/admin/atom/connection": true,
-  "PUT /api/admin/atom/mapping": true,
-  "DELETE /api/admin/atom/mapping": true,
+  [`GET ${path}`]: true,
+  [`PUT ${path}/connection`]: true,
+  [`DELETE ${path}/connection`]: true,
+  [`PUT ${path}/mapping`]: true,
+  [`DELETE ${path}/mapping`]: true,
 } as const;
 
 export type AtomConnectionDependencies = {

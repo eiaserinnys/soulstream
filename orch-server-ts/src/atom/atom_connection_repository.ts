@@ -1,7 +1,7 @@
 import { recordChange } from "../audit/audit_writer.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 
-type Connection = { version: number; server_url: string };
+type Connection = { version: number; server_url: string | null };
 
 export class AtomConnectionConflict extends Error {
   constructor(readonly reason: "stale_version" | "folder_missing" | "branch_taken" | "mapping_missing" | "disconnected") {

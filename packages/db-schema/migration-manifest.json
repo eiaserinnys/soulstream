@@ -168,6 +168,10 @@
     {
       "id": "042_oidc_clients_allow_mcp.sql",
       "sha256": "5c3724474430ba2f9d79bf69206b883d034255375dc0da8971a7aac1b95bfdd2"
+    },
+    {
+      "id": "043_atom_connection_server_binding.sql",
+      "sha256": "51f3a30f8d0cdd88c28cc0b0ccbce62d533fea47c382037ba2943fe52e94e4d2"
     }
   ]
 }
