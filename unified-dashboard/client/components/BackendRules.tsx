@@ -31,7 +31,7 @@ async function loadAccounts(request: typeof fetch, central: string) {
 
 export function BackendRules({
   rules,
-  change,
+  change: onChange,
   request,
   fresh,
   explain,
@@ -51,6 +51,16 @@ export function BackendRules({
   const [list, setList] = useState<Awaited<ReturnType<typeof loadAccounts>>>();
   const [expanded, setExpanded] = useState<string>();
   const central = label("central");
+  // Local edits replace the array. A new array from the server starts a new editing baseline.
+  const saved = useRef(rules);
+  const draft = useRef<Rule[] | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (rules !== draft.current) saved.current = rules;
+  }, [rules]);
+  function change(next: Rule[]) {
+    draft.current = next;
+    onChange(next);
+  }
   const panel = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const nearby = useRef<Element[]>([]);
@@ -119,7 +129,10 @@ export function BackendRules({
       );
       holdFocus(row);
       const rest = rules.filter((r) => !matches(r));
-      change(effect ? [...rest, { ...target, level, effect }] : rest);
+      const refresh = effect === "allow" && target.kind === "backend_account" && target.backendId === "codex" &&
+        saved.current.some(r => matches(r) && r.effect === "allow" &&
+          (r.identityState === "different" || r.identityState === "unknown"));
+      change(effect ? [...rest, { ...target, level, effect, ...(refresh && { updateIdentity: true }) }] : rest);
     }
     const caption = label(level === "use" ? "denyUse" : "denyManage");
     const check = (

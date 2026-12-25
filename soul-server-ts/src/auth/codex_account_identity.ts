@@ -8,7 +8,11 @@ function present(value: unknown): value is string {
 
 export async function readCodexIdentity(home: string, env: NodeJS.ProcessEnv, apiKey?: string): Promise<string> {
   try {
-    const auth = JSON.parse(await readFile(join(home, "auth.json"), "utf8"));
+    const raw = await readFile(join(home, "auth.json"), "utf8").catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return "{}";
+      throw error;
+    });
+    const auth = JSON.parse(raw);
     const key = [auth.OPENAI_API_KEY, auth.CODEX_API_KEY, env.OPENAI_API_KEY, env.CODEX_API_KEY, apiKey].some(
       present,
     );

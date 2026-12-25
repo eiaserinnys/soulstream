@@ -648,6 +648,25 @@ it.each([true, false])("doesn't warn about missing rules while a new role reload
   }
 });
 
+it.each([
+  ["use", "different", "삭제"],
+  ["use", "different", "거부"],
+  ["manage", "unknown", "거부"],
+] as const)("refreshes a re-allowed %s grant after %s and %s", async (level, identityState, action) => {
+  const e = await editor([{ kind: "backend_account", backendId: "codex", accountKey: "node:Studio",
+    level, effect: "allow", identityState }]);
+  try {
+    await e.select();
+    const row = e.row("Codex · Studio");
+    await e.click(e.button("규칙 ▾", row));
+    const allow = [...row.querySelectorAll("button")].filter(b => b.textContent === "허용")[level === "use" ? 0 : 1]!;
+    await e.click(e.button(action, action === "삭제" ? row : allow.parentElement!));
+    await e.click(allow);
+    await e.save();
+    expect(e.saves[0].entries).toMatchObject([{ accountKey: "node:Studio", level, effect: "allow", updateIdentity: true }]);
+  } finally { await e.close(); }
+});
+
 it("updates only the different login, removes unknown and leaves current unchanged", async () => {
   const rule = (node: string, level: Rule["level"], identityState: Rule["identityState"]): Rule =>
     ({ kind: "backend_account", backendId: "codex", accountKey: "node:" + node, level, identityState, effect: "allow" });

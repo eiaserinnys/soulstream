@@ -8,6 +8,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readCodexIdentity } from "../../src/auth/codex_account_identity.js";
 
+it("checks all API key sources when auth.json is missing", async () => {
+  const home = await mkdtemp(join(tmpdir(), "codex-empty-"));
+  try {
+    expect(await readCodexIdentity(home, { OPENAI_API_KEY: "fake" })).toBe("api-key");
+    expect(await readCodexIdentity(home, { CODEX_API_KEY: "fake" })).toBe("api-key");
+    expect(await readCodexIdentity(home, {}, "fake")).toBe("api-key");
+    expect(await readCodexIdentity(home, {})).toBe("signed_out");
+  } finally {
+    await rm(home, { recursive: true });
+  }
+});
+
 it("labels accounts without exposing credentials or tracking renewal", async () => {
   const home = await mkdtemp(join(tmpdir(), "codex-label-"));
   const read = (env = {}) => readCodexIdentity(home, env);
@@ -20,7 +32,10 @@ it("labels accounts without exposing credentials or tracking renewal", async () 
       },
     });
   try {
+    await writeFile(join(home, "auth.json"), "{");
     expect(await read()).toBe("unknown");
+    expect(await read({ OPENAI_API_KEY: "fake" })).toBe("unknown");
+    expect(await readCodexIdentity(join(home, "auth.json"), { CODEX_API_KEY: "fake" })).toBe("unknown");
     await save({});
     expect(await read()).toBe("signed_out");
     expect(await read({ CODEX_API_KEY: "fake" })).toBe("api-key");
