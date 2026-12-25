@@ -224,6 +224,11 @@ async function checkTool(
         ? await options.cluster.readSession(context.callerSessionId)
         : null;
       check(args.folder_id === undefined ? (inherited?.folder_id ?? null) : args.folder_id, "use");
+      if (args.card_id !== undefined) {
+        const service = await options.cards.cardServiceProvider?.();
+        const card = typeof args.card_id === "string" && await service?.getCardAccessMeta(args.card_id);
+        check(card ? card.folder_id : undefined, "use");
+      }
       break;
     }
     case "move_folder":
