@@ -1,7 +1,7 @@
 import { expect, test } from "./test";
 
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
-import { installChatUiRoutes, openChatUi } from "./chat-ui-fixtures";
+import { chatUiSession, installChatUiRoutes, openChatUi } from "./chat-ui-fixtures";
 
 test("renders the built v3 dashboard with its deterministic API fixture", async ({ page }) => {
   const pageErrors: string[] = [];
@@ -51,4 +51,26 @@ test("HTTP history and SSE UI append through the actual chat composer without se
   harness.releaseFinal(); harness.releaseDuplicate();
   await expect(root.getByText("앞뒤 최종 답", { exact: true })).toBeVisible();
   expect(harness.errors).toEqual([]);
+});
+
+test("fresh dock does not resume the full-page transcript cursor", async ({ page }) => {
+  await installChatUiRoutes(page, {ui:false});
+  let dockOpened = false;
+  const dockRequests: string[] = [];
+  await page.route("**/api/sessions/*/events*", route => {
+    const url = new URL(route.request().url());
+    if (dockOpened) dockRequests.push(url.search);
+    if (dockOpened && url.searchParams.has("lastEventId")) return route.fulfill({status:503, body:"replay unavailable"});
+    return route.fulfill({contentType:"text/event-stream",body:'event: history_sync\ndata: {"type":"history_sync","last_event_id":8,"is_live":true}\n\n'});
+  });
+  await page.goto("/persistent/" + chatUiSession);
+  await expect(page.getByText(/기존 일반 답 8/)).toBeVisible();
+  dockOpened = true;
+  await page.evaluate(() => {
+    window.history.pushState({}, "", "/v3");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  const dock = page.getByTestId("home-pas-dock");
+  await expect.poll(() => dockRequests[0]).toBe("");
+  await expect(dock.getByText(/기존 일반 답 8/)).toBeVisible();
 });

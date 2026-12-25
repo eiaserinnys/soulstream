@@ -69,7 +69,8 @@ export function usePasChat({ resource, email, onConnectionError, isNodeConnected
     error: Boolean(error),
     errorContent: error ? <SettingsAlert>{error}<div className="flex gap-2"><Button data-testid="persistent-retry" onClick={retryOpen}>{t("persistent.retry")}</Button></div></SettingsAlert> : null,
     loadingLabel: t("persistent.session.chatLoading"),
-    cursorScope: `${window.location.origin}|${email ?? "anonymous"}`,
+    // The dock owns a separate transcript and must resume from its own committed events.
+    cursorScope: `${storeScope ? "home-pas-dock|" : ""}${window.location.origin}|${email ?? "anonymous"}`,
     onConnectionError,
     isNodeConnected,
     isMobile,
