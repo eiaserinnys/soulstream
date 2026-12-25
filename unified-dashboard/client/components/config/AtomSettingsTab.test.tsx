@@ -194,3 +194,94 @@ it("shows unchanged public grants as retained in the preview and applied result"
     await view.dispose();
   }
 });
+
+it("requires an import decision and sends the previewed per-folder exclusions", async () => {
+  enableReactAct();
+  const view = createDomView();
+  const folder = { id: "test-folder", name: "Test folder", cards: 1, sessions: 2 };
+  const another = { ...folder, id: "other-folder", name: "Other folder" };
+  let decision: "imported" | null = null;
+  const request = vi.fn<typeof fetch>(async (url, options) => {
+    if (url === "/api/admin/atom/branches") return Response.json([]);
+    if (url === "/api/admin/atom/import/preview") {
+      const { excluded } = JSON.parse(String(options?.body));
+      return Response.json({
+        state: "preview", version: 1, fingerprint: excluded.length ? "excluded" : "full",
+        people: [{ userId: "user", email: "person@example.test", offers: [folder, another], closed: [],
+          changes: (excluded.length ? [another] : [folder, another]).map(row => ({ ...row, before: "none", after: "view" })) }],
+        retained: [], empty: false,
+      });
+    }
+    if (url === "/api/admin/atom/import/apply") {
+      expect(JSON.parse(String(options?.body))).toEqual({
+        version: 1, fingerprint: "excluded", excluded: [{ userId: "user", folderId: folder.id }],
+      });
+      decision = "imported";
+      return Response.json({ state: "imported" });
+    }
+    return Response.json({ enabled: true, version: decision ? 2 : 1,
+      state: "connected", issuer: "same", importDecision: decision,
+      mappings: [{ folderId: folder.id, branchId: "branch", branchTitle: "Branch" }] });
+  });
+  const button = (key: string) => [...view.container.querySelectorAll("button")]
+    .find(item => item.textContent === `settings.atom.${key}`);
+  try {
+    await view.render(<AtomSettingsTab request={request} />);
+    expect(button("sync.start")).toBeUndefined();
+    await act(async () => button("import.offer")!.click());
+    await act(async () => view.container.querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
+    expect(view.container.textContent).toContain("settings.atom.import.excluded");
+    expect(button("sync.start")).toBeUndefined();
+    await act(async () => button("import.accept")!.click());
+    expect(button("import.offer")).toBeUndefined();
+    expect(button("sync.start")).toBeDefined();
+  } finally {
+    await view.dispose();
+  }
+});
+
+it.each(["retained grant", "closed folder", "nothing to review"])(
+  "handles an empty import preview with %s",
+  async scenario => {
+    enableReactAct();
+    const view = createDomView();
+    const autoComplete = scenario === "nothing to review";
+    const request = vi.fn<typeof fetch>(async url => {
+      if (url === "/api/admin/atom/branches") return Response.json([]);
+      if (url === "/api/admin/atom/import/preview") return Response.json({
+        state: "preview", version: 1, fingerprint: "empty", empty: true, autoComplete,
+        retained: scenario === "retained grant" ? [
+          { grant: { id: "grant", node_id: "branch", level: "read" }, reason: "soulstream_admin" },
+        ] : [],
+        people: scenario === "closed folder" ? [{
+          userId: "user", email: "person@example.test", offers: [], changes: [],
+          closed: [{ id: "folder", name: "Blocked folder", reason: "atom_none" }],
+        }] : [],
+      });
+      if (url === "/api/admin/atom/import/apply") return Response.json({ state: "imported" });
+      if (url === "/api/admin/atom/import/skip") return Response.json({ state: "skipped" });
+      return Response.json({ enabled: true, version: 1, state: "connected", issuer: "same",
+        importDecision: null, mappings: [{ folderId: "folder", branchId: "branch", branchTitle: "Branch" }] });
+    });
+    const button = (key: string) => [...view.container.querySelectorAll("button")]
+      .find(item => item.textContent === `settings.atom.import.${key}`);
+    const count = (action: string) => request.mock.calls.filter(([url]) =>
+      url === `/api/admin/atom/import/${action}`).length;
+    try {
+      await view.render(<AtomSettingsTab request={request} />);
+      await act(async () => button("offer")!.click());
+      expect(count("apply")).toBe(autoComplete ? 1 : 0);
+      if (autoComplete) return;
+
+      expect(button("finish")).toBeDefined();
+      expect(button("skip")).toBeDefined();
+      expect(view.container.textContent).toContain(scenario === "closed folder"
+        ? "Blocked folder" : "settings.atom.import.reason.soulstream_admin");
+      const action = scenario === "closed folder" ? "skip" : "apply";
+      await act(async () => button(action === "skip" ? "skip" : "finish")!.click());
+      expect(count(action)).toBe(1);
+    } finally {
+      await view.dispose();
+    }
+  },
+);

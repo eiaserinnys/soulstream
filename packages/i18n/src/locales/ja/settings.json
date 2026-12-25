@@ -48,6 +48,45 @@
       "branch_taken": "この Atom ブランチはすでに対応付けられています。",
       "mapping_missing": "この対応付けは削除されました。"
     },
+    "import": {
+      "title": "権限の取り込み",
+      "offer": "Atom から取り込む",
+      "skip": "スキップ",
+      "accept": "権限を取り込む",
+      "finish": "設定を完了",
+      "empty": "Atom に取り込める権限はありません。",
+      "excluded": "除外済み",
+      "handover": "既存のアクセス権 · この権限を引き継ぐ",
+      "closes": "初回の同期で、Atom の {{branch}} にアクセスできなくなります。",
+      "error": "取り込み内容を更新できませんでした。もう一度お試しください。",
+      "changed": "権限が変更されました。新しいプレビューを確認してください。",
+      "imported": "Atom の権限を取り込みました。",
+      "skipped": "Atom の権限の取り込みをスキップしました。",
+      "retained": "Atom に残る権限",
+      "access": "{{before}} → {{after}} · カード {{cards}} 件 · セッション {{sessions}} 件",
+      "level": {
+        "none": "アクセス不可",
+        "view": "閲覧",
+        "use": "使用",
+        "edit": "編集",
+        "manage": "管理"
+      },
+      "reason": {
+        "group": "グループの権限",
+        "key": "キーの権限",
+        "everyone": "公開権限",
+        "none": "Atom で明示的にアクセス不可",
+        "atom_none": "Atom で明示的にアクセス不可",
+        "unlinked": "確認済みのアカウントのリンクがありません",
+        "inactive": "無効なアカウント",
+        "admin": "Atom の管理者",
+        "soulstream_admin": "Soulstream 管理者",
+        "whole_tree": "ツリー全体にアクセスできるアカウント",
+        "unmapped": "対応するフォルダーがありません",
+        "excluded": "除外したフォルダー",
+        "soulstream_deny": "Soulstream でアクセスが拒否されています"
+      }
+    },
     "sync": {
       "title": "権限の同期",
       "start": "今すぐ同期",

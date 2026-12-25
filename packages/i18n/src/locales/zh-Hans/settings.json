@@ -48,6 +48,45 @@
       "branch_taken": "此 Atom 分支已映射。",
       "mapping_missing": "此映射已移除。"
     },
+    "import": {
+      "title": "导入权限",
+      "offer": "从 Atom 导入",
+      "skip": "跳过",
+      "accept": "确认导入权限",
+      "finish": "完成设置",
+      "empty": "Atom 中没有可导入的权限。",
+      "excluded": "已排除",
+      "handover": "现有访问权限 · 由 Soulstream 接管此授权",
+      "closes": "首次同步时将无法访问 Atom 中的 {{branch}}。",
+      "error": "无法更新导入设置。请重试。",
+      "changed": "权限已更改。请查看更新后的预览。",
+      "imported": "Atom 权限已导入。",
+      "skipped": "已跳过 Atom 权限导入。",
+      "retained": "在 Atom 中保留的授权",
+      "access": "{{before}} → {{after}} · {{cards}} 张卡片 · {{sessions}} 个会话",
+      "level": {
+        "none": "无访问权限",
+        "view": "查看",
+        "use": "使用",
+        "edit": "编辑",
+        "manage": "管理"
+      },
+      "reason": {
+        "group": "群组授权",
+        "key": "密钥授权",
+        "everyone": "公开授权",
+        "none": "Atom 中明确设置为无访问权限",
+        "atom_none": "Atom 中明确设置为无访问权限",
+        "unlinked": "没有已确认关联的账号",
+        "inactive": "已停用的账号",
+        "admin": "Atom 管理员",
+        "soulstream_admin": "Soulstream 管理员",
+        "whole_tree": "可访问整棵树的账号",
+        "unmapped": "没有匹配的文件夹",
+        "excluded": "已排除的文件夹",
+        "soulstream_deny": "Soulstream 已拒绝访问"
+      }
+    },
     "sync": {
       "title": "权限同步",
       "start": "立即同步",

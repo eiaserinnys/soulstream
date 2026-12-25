@@ -12,6 +12,30 @@ const branch = z.object({
   has_children: z.union([z.boolean(), z.literal(0), z.literal(1)]).transform(value => value === true || value === 1),
 });
 
+const person = z.object({
+  id: z.string().uuid(),
+  email: z.string(),
+  role: z.enum(["admin", "editor", "viewer"]),
+  access_scope: z.enum(["all", "branches"]),
+  is_active: z.boolean(),
+  identities: z.array(z.object({
+    issuer: z.string(),
+    subject: z.string(),
+    confirmed: z.boolean(),
+  })),
+});
+
+const grant = z.object({
+  id: z.string().uuid(),
+  node_id: z.string().uuid(),
+  user_id: z.string().uuid().nullable(),
+  group_id: z.string().uuid().nullable(),
+  key_id: z.string().uuid().nullable(),
+  everyone: z.boolean(),
+  level: z.enum(["none", "read", "write"]),
+  source: z.enum(["manual", "api"]),
+});
+
 const branchConcurrency = 4;
 const branchDeadlineMs = 10_000;
 
@@ -65,6 +89,8 @@ export function createAtomAdminClient(
   }
 
   return {
+    people: () => read("people", z.array(person)),
+    grants: () => read("grants", z.array(grant)),
     status: (candidate?: string) => read("status", status, candidate),
     async branchTree(deadline = AbortSignal.timeout(branchDeadlineMs)) {
       const cancel = new AbortController();

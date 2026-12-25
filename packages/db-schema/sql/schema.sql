@@ -5710,3 +5710,5 @@ CREATE SEQUENCE IF NOT EXISTS atom_connection_version_seq AS INTEGER;
 SELECT setval('atom_connection_version_seq',
     GREATEST(COALESCE((SELECT max(version) FROM atom_connection), 0) + 1, 1),
     false);
+-- Preserve the accepted grant tuple for Atom's compare-before-adopt check.
+ALTER TABLE atom_import_handovers ADD COLUMN IF NOT EXISTS grant_snapshot JSONB;

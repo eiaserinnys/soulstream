@@ -5,8 +5,9 @@ import { ATOM_ADMIN_ROUTE_ROOT as path } from "../contract/route_registry.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import { AtomAdminError, createAtomAdminClient } from "./atom_admin_client.js";
 import { AtomConnectionConflict, createAtomConnectionRepository } from "./atom_connection_repository.js";
-import { readAtomPermissionSnapshot } from "./atom_permission_description.js";
+import { readAtomPermissionSnapshot, readAtomPermissionSnapshotInTransaction } from "./atom_permission_description.js";
 import { AtomPermissionError, sendAtomPermissionDescription } from "./atom_permission_sync.js";
+import { adoptionRecord, importPreview, readAtomImportPlan, saveAtomImport } from "./atom_permission_import.js";
 import { recordChange } from "../audit/audit_writer.js";
 
 export const atomConnectionRequirements = {
@@ -16,6 +17,9 @@ export const atomConnectionRequirements = {
   [`DELETE ${path}/connection`]: true,
   [`PUT ${path}/mapping`]: true,
   [`DELETE ${path}/mapping`]: true,
+  [`POST ${path}/import/preview`]: true,
+  [`POST ${path}/import/apply`]: true,
+  [`POST ${path}/import/skip`]: true,
   [`POST ${path}/sync/preview`]: true,
   [`POST ${path}/sync/apply`]: true,
 } as const;
@@ -37,6 +41,10 @@ const mapping = z.object({
   previousBranchId: nodeId.optional(),
 });
 const unmap = z.object({ version, branchId: nodeId });
+const importInput = z.object({
+  excluded: z.array(z.object({ userId: nodeId, folderId: z.string().min(1) })).default([]),
+});
+const importApply = importInput.extend({ version, fingerprint: z.string().regex(/^[a-f0-9]{64}$/) });
 const syncInput = z.object({ takeOverSubjects: z.array(nodeId).default([]) });
 const applyInput = syncInput.extend({
   version, fingerprint: z.string().regex(/^[a-f0-9]{64}$/), acknowledged: z.boolean(),
@@ -95,7 +103,7 @@ export function registerAtomConnectionRoutes(
       return { ...base, state: current && enabled ? "server_changed" : "disconnected" };
     }
     const { folders, mappings, issuers } = await repo.catalog();
-    const catalog = { ...base, folders, mappings, lastSyncAt: current.last_success_at ?? null };
+    const catalog = { ...base, folders, mappings, importDecision: current.import_decision, handoverPending: current.handover_pending, lastSyncAt: current.last_success_at ?? null };
     let status;
     try {
       status = await client.status();
@@ -140,6 +148,108 @@ export function registerAtomConnectionRoutes(
     return reply.code(204).send();
   });
 
+  async function prepareImport(
+    input: z.infer<typeof importInput> | z.infer<typeof importApply>,
+    ctx: Awaited<ReturnType<typeof context>>, reply: FastifyReply,
+  ) {
+    const key = ctx.enabled ? await ctx.repo.readKey(ctx.serverUrl) : undefined;
+    if (!key) throw new AtomAdminError("disconnected");
+    const current = await ctx.repo.connection();
+    if (!current || current.server_url !== ctx.serverUrl) throw new AtomConnectionConflict("stale_version");
+    if (current.import_decision) return reply.code(409).send({ code: "import_decided" });
+    if (!await ctx.repo.hasMappings()) return reply.code(409).send({ code: "no_mappings" });
+    const client = createAtomAdminClient(ctx.serverUrl, async () => key);
+    if (!issuer || (await client.status()).oidc_issuer !== issuer) {
+      return reply.code(409).send({ code: "issuer_mismatch" });
+    }
+    const [people, grants, tree] = await Promise.all([client.people(), client.grants(), client.branchTree()]);
+    const ancestors = new Map([...tree].map(([id, branch]) => [id, branch.ancestorIds]));
+    const excluded = new Map<string, Set<string>>();
+    for (const item of input.excluded) {
+      const folders = excluded.get(item.userId) ?? new Set<string>();
+      folders.add(item.folderId);
+      excluded.set(item.userId, folders);
+    }
+    return ctx.sql.begin!(async tx => {
+      await tx`SET TRANSACTION ISOLATION LEVEL SERIALIZABLE`;
+      const [connection] = await tx<{ version: number; import_decision: string | null; admin_key: string }[]>`
+        SELECT version, import_decision, admin_key FROM atom_connection
+        WHERE server_url = ${ctx.serverUrl} FOR UPDATE`;
+      if (!connection || connection.admin_key !== key || connection.version !== current.version) {
+        throw new AtomConnectionConflict("stale_version");
+      }
+      if (connection.import_decision) return reply.code(409).send({ code: "import_decided" });
+      const plan = await readAtomImportPlan(tx, issuer, people, grants, ancestors, excluded);
+      const adopt = plan.people.flatMap(person => person.handovers.map(adoptionRecord));
+      const closures: { userId: string; folderId: string; branch: string }[] = [];
+      if (excluded.size && adopt.length) {
+        const imports = new Map(plan.people.map(person => [person.userId, person]));
+        const prospective = await readAtomPermissionSnapshotInTransaction(tx, issuer, ancestors, new Set(),
+          (userId, grants) => {
+            const person = imports.get(userId);
+            if (!person?.entries.size) return grants;
+            const roleId = person.roleId ?? "atom-import";
+            return [
+              ...grants.filter(grant => grant.role_id !== roleId || grant.resource_id === null ||
+                !person.entries.has(grant.resource_id)),
+              ...Array.from(person.entries, ([resource_id, level]) => ({ role_id: roleId, resource_id, level })),
+            ];
+          });
+        const effects = await sendAtomPermissionDescription(ctx.serverUrl, key, { ...prospective.description, adopt });
+        const mappings = new Map(prospective.mappings.map(mapping => [mapping.branchId, mapping]));
+        for (const change of effects.preview.changes) {
+          if (change.subject !== "user" || change.before === "none" || change.after !== "none") continue;
+          const userId = change.identity_subject ?? people.find(person => person.id === change.id)?.identities
+            .find(link => link.confirmed && link.issuer === issuer)?.subject;
+          const mapping = mappings.get(change.node_id);
+          if (userId && mapping && excluded.get(userId)?.has(mapping.folderId)) {
+            closures.push({ userId, folderId: mapping.folderId, branch: mapping.branchTitle });
+          }
+        }
+      }
+      const calculated = importPreview(connection.version, plan, [people, grants, [...ancestors], closures]);
+      const emails = new Map(people.map(person => [person.id, person.email]));
+      const retained = calculated.retained.map(row => ({
+        ...row, branch: tree.get(row.grant.node_id)?.label,
+        principal: row.grant.user_id ? emails.get(row.grant.user_id) : row.grant.group_id ?? row.grant.key_id,
+      }));
+      const autoComplete = calculated.empty && retained.length === 0 && closures.length === 0 &&
+        calculated.people.every(person => person.closed.length === 0);
+      const preview = { ...calculated, closures, retained, autoComplete };
+      if (!("fingerprint" in input)) return { state: "preview", ...preview };
+      if (input.version !== preview.version || input.fingerprint !== preview.fingerprint) {
+        return { state: "changed", ...preview };
+      }
+      const [actor] = await tx<{ id: string }[]>`SELECT id FROM users WHERE lower(email) = ${ctx.email}`;
+      if (!actor) return reply.code(403).send({ code: "forbidden" });
+      await saveAtomImport(tx, actor.id, plan);
+      await tx`UPDATE atom_connection SET import_decision = 'imported',
+        import_decided_at = now(), import_decided_by = ${actor.id},
+        version = nextval('atom_connection_version_seq')`;
+      await recordChange(tx, { action: "atom.permissions.import", channel: "web",
+        userId: actor.id, itemKind: "atom_connection" });
+      return { state: "imported", ...preview };
+    });
+  }
+
+  route("POST", path + "/import/preview", importInput, prepareImport);
+  route("POST", path + "/import/apply", importApply, prepareImport);
+  route("POST", path + "/import/skip", disconnect, async ({ version }, ctx, reply) => {
+    if (!ctx.enabled) throw new AtomAdminError("disconnected");
+    return ctx.sql.begin!(async tx => {
+      const [actor] = await tx<{ id: string }[]>`SELECT id FROM users WHERE lower(email) = ${ctx.email}`;
+      if (!actor) return reply.code(403).send({ code: "forbidden" });
+      const rows = await tx`UPDATE atom_connection SET import_decision = 'skipped',
+        import_decided_at = now(), import_decided_by = ${actor.id},
+        version = nextval('atom_connection_version_seq')
+        WHERE version = ${version} AND server_url = ${ctx.serverUrl} AND import_decision IS NULL RETURNING version`;
+      if (!rows.length) throw new AtomConnectionConflict("stale_version");
+      await recordChange(tx, { action: "atom.permissions.import_skip", channel: "web",
+        userId: actor.id, itemKind: "atom_connection" });
+      return { state: "skipped", version: rows[0]!.version };
+    });
+  });
+
   async function sync(input: z.infer<typeof syncInput> | z.infer<typeof applyInput>, ctx: Awaited<ReturnType<typeof context>>, reply: FastifyReply) {
     const key = ctx.enabled ? await ctx.repo.readKey(ctx.serverUrl) : undefined;
     if (!key) throw new AtomAdminError("disconnected");
@@ -155,6 +265,7 @@ export function registerAtomConnectionRoutes(
     if (snapshot.connection?.server_url !== ctx.serverUrl || snapshot.connection.admin_key !== key) {
       return reply.code(409).send({ code: "stale_version" });
     }
+    if (!snapshot.connection.import_decision) return reply.code(409).send({ code: "import_required" });
     if (!snapshot.mappings.length) return reply.code(409).send({ code: "no_mappings" });
     const preview = await sendAtomPermissionDescription(ctx.serverUrl, key, snapshot.description);
     const folders = new Map(snapshot.mappings.map(mapping => [mapping.branchId, mapping.folderName]));
@@ -179,6 +290,10 @@ export function registerAtomConnectionRoutes(
       if (current?.version !== details.version) throw new AtomConnectionConflict("stale_version");
       const result = await sendAtomPermissionDescription(ctx.serverUrl, key, snapshot.description, input.fingerprint);
       if (result.state !== "applied") return { ...result, ...details };
+      if (snapshot.description.adopt?.length) {
+        await tx`DELETE FROM atom_import_handovers WHERE kind = 'grant'`;
+        await tx`UPDATE atom_connection SET version = nextval('atom_connection_version_seq')`;
+      }
       const at = new Date();
       await tx`UPDATE atom_connection SET last_success_at = ${at}, last_applied_fingerprint = ${input.fingerprint}`;
       const [actor] = await tx<{ id: string }[]>`SELECT id FROM users WHERE lower(email) = ${ctx.email}`;

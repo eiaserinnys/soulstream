@@ -144,7 +144,7 @@ it("enforces the Admin gate and requires a fresh, acknowledged preview before ap
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Missing Atom test address");
     const url = `http://127.0.0.1:${address.port}`;
-    await sql`INSERT INTO atom_connection (server_url, admin_key) VALUES (${url}, 'fixture-secret')`;
+    await sql`INSERT INTO atom_connection (server_url, admin_key, import_decision, import_decided_at) VALUES (${url}, 'fixture-secret', 'skipped', now())`;
     await sql`INSERT INTO folders (id, name) VALUES ('folder', 'Folder')`;
     registerAtomConnectionRoutes(app, {
       currentEmail: request => String(request.headers["test-email"] ?? ""),

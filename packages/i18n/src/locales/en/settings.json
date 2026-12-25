@@ -48,6 +48,45 @@
       "branch_taken": "This Atom branch is already mapped.",
       "mapping_missing": "This mapping was removed."
     },
+    "import": {
+      "title": "Import permissions",
+      "offer": "Bring in from Atom",
+      "skip": "Skip",
+      "accept": "Accept permissions",
+      "finish": "Finish setup",
+      "empty": "Atom has no permissions to bring in.",
+      "excluded": "Left out",
+      "handover": "Existing access · hand over this grant",
+      "closes": "{{branch}} will close in Atom at the first sync.",
+      "error": "Could not update the import. Try again.",
+      "changed": "Permissions changed. Review the updated preview.",
+      "imported": "Atom permission import complete.",
+      "skipped": "Atom permission import skipped.",
+      "retained": "Grants staying in Atom",
+      "access": "{{before}} → {{after}} · {{cards}} cards · {{sessions}} sessions",
+      "level": {
+        "none": "No access",
+        "view": "View",
+        "use": "Use",
+        "edit": "Edit",
+        "manage": "Manage"
+      },
+      "reason": {
+        "group": "Group grant",
+        "key": "Key grant",
+        "everyone": "Public grant",
+        "none": "Explicit no access in Atom",
+        "atom_none": "Explicit no access in Atom",
+        "unlinked": "No confirmed matching account",
+        "inactive": "Inactive account",
+        "admin": "Atom administrator",
+        "soulstream_admin": "Soulstream administrator",
+        "whole_tree": "Whole-tree account",
+        "unmapped": "No matched folder",
+        "excluded": "Folder left out",
+        "soulstream_deny": "Denied in Soulstream"
+      }
+    },
     "sync": {
       "title": "Permission sync",
       "start": "Sync now",

@@ -48,6 +48,45 @@
       "branch_taken": "이 Atom 브랜치는 이미 대응되어 있습니다.",
       "mapping_missing": "이 대응이 삭제되었습니다."
     },
+    "import": {
+      "title": "권한 가져오기",
+      "offer": "Atom에서 가져오기",
+      "skip": "건너뛰기",
+      "accept": "권한 가져오기 확인",
+      "finish": "설정 마치기",
+      "empty": "Atom에서 가져올 권한이 없습니다.",
+      "excluded": "제외함",
+      "handover": "기존 접근 권한 · 이 권한 인계",
+      "closes": "첫 동기화에서 Atom의 {{branch}} 접근이 닫힙니다.",
+      "error": "가져오기 설정을 갱신할 수 없습니다. 다시 시도해 주세요.",
+      "changed": "권한이 변경되었습니다. 새 미리보기를 확인해 주세요.",
+      "imported": "Atom 권한 가져오기를 마쳤습니다.",
+      "skipped": "Atom 권한 가져오기를 건너뛰었습니다.",
+      "retained": "Atom에 남는 권한",
+      "access": "{{before}} → {{after}} · 카드 {{cards}}개 · 세션 {{sessions}}개",
+      "level": {
+        "none": "접근 없음",
+        "view": "보기",
+        "use": "사용",
+        "edit": "편집",
+        "manage": "관리"
+      },
+      "reason": {
+        "group": "그룹 권한",
+        "key": "키 권한",
+        "everyone": "공개 권한",
+        "none": "Atom에서 명시적으로 차단됨",
+        "atom_none": "Atom에서 명시적으로 차단됨",
+        "unlinked": "확인된 계정 연결 없음",
+        "inactive": "비활성 계정",
+        "admin": "Atom 관리자",
+        "soulstream_admin": "Soulstream 관리자",
+        "whole_tree": "전체 트리 접근 계정",
+        "unmapped": "연결된 폴더 없음",
+        "excluded": "제외한 폴더",
+        "soulstream_deny": "Soulstream에서 차단됨"
+      }
+    },
     "sync": {
       "title": "권한 동기화",
       "start": "지금 동기화",

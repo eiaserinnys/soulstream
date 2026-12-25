@@ -31,7 +31,7 @@ const errors = new Set([
   "sync_running", "apply_uncertain", "stale_version", "description_refused", "acknowledgment_required",
 ]);
 
-export function AtomPermissionSync({ request, lastSyncAt }: { request: typeof fetch; lastSyncAt?: string | null }) {
+export function AtomPermissionSync({ request, lastSyncAt, allowTakeover = true }: { request: typeof fetch; lastSyncAt?: string | null; allowTakeover?: boolean }) {
   const { t } = useTranslation();
   const tr = (key: string, values?: Record<string, string>) => t(`settings.atom.sync.${key}`, values);
   const [response, setResponse] = useState<SyncResponse>();
@@ -135,7 +135,7 @@ export function AtomPermissionSync({ request, lastSyncAt }: { request: typeof fe
         <h4 className="font-semibold">{tr("problems")}</h4>
         <ul className="space-y-2">{preview.problems.map((problem, index) => <li key={index} className="break-words">
           <p>{problem.email ?? problem.principal ?? problem.agent_id ?? problem.subject} {tr(`problem.${problem.problem}`)}</p>
-          {response.state !== "applied" && problem.can_take_over && problem.subject &&
+          {allowTakeover && response.state !== "applied" && problem.can_take_over && problem.subject &&
             !takeOverSubjects.includes(problem.subject) &&
             <Button variant="outline" disabled={busy} onClick={() => void send("preview", [...takeOverSubjects, problem.subject!])}>
               {tr("offerTakeover")}
