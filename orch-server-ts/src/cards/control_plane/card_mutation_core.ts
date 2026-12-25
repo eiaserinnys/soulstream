@@ -40,6 +40,7 @@ export interface SessionlessFolderMutateParams {
   actor: {
     actorKind: Extract<FolderOperationActorKind, "user" | "system" | "llm">;
     auditChannel?: FolderActorParams["auditChannel"];
+    oauthClient?: FolderActorParams["oauthClient"];
     ownedAgent?: FolderActorParams["ownedAgent"];
     actorSessionId: null;
     actorUserId?: string | null;
@@ -97,7 +98,7 @@ export class CardMutationCore {
       operationType: params.operationType,
       actorKind: params.actor.actorKind ?? "agent",
       auditChannel: params.actor.auditChannel,
-      ownedAgent: params.actor.ownedAgent,
+      oauthClient: params.actor.oauthClient, ownedAgent: params.actor.ownedAgent,
       actorSessionId: params.actor.actorSessionId,
       actorEventId: eventId,
       actorUserId: params.actor.actorUserId ?? null,
@@ -128,7 +129,7 @@ export class CardMutationCore {
         operationType: params.operationType,
         actorKind: params.actor.actorKind,
         auditChannel: params.actor.auditChannel,
-        ownedAgent: params.actor.ownedAgent,
+        oauthClient: params.actor.oauthClient, ownedAgent: params.actor.ownedAgent,
         actorSessionId: null,
         actorEventId: null,
         actorUserId: params.actor.actorUserId ?? null,

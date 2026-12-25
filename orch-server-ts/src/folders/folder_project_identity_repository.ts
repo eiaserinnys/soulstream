@@ -311,7 +311,7 @@ async function insertOperation(
     id: string;
     folderId: string;
     operationType: string;
-    actor: { actorKind: string; actorSessionId?: string | null; actorUserId?: string | null; auditChannel?: import("../audit/audit_writer.js").AuditEntry["channel"] };
+    actor: { actorKind: string; actorSessionId?: string | null; actorUserId?: string | null; auditChannel?: import("../audit/audit_writer.js").AuditEntry["channel"]; oauthClient?: import("../audit/board_audit_actor.js").BoardAuditActor["oauthClient"] };
     idempotencyKey: string;
     payload: Record<string, unknown>;
     reason: string | null;
@@ -322,6 +322,7 @@ async function insertOperation(
     ...input, targetKind: "folder", targetId: input.folderId,
     actorKind: input.actor.actorKind as FolderOperationActorKind,
     auditChannel: input.actor.auditChannel,
+    oauthClient: input.actor.oauthClient,
     actorSessionId: input.actor.actorSessionId, actorUserId: input.actor.actorUserId, actorEventId: null,
   });
   return operation as OperationRow;

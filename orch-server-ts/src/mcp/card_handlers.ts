@@ -203,6 +203,7 @@ function matchingHeader(args: Args, context: McpCallContext) {
 function agent(args: Args, context: McpCallContext, headerFirst = false) {
   if (context.principal === "external") return {
     actorKind: "llm" as const, actorSessionId: null, auditChannel: "mcp" as const, ownedAgent: context.ownedAgent,
+    actorUserId: context.oauthPerson?.email, oauthClient: context.oauthPerson,
   };
   const explicit = typeof args.caller_session_id === "string" ? args.caller_session_id.trim() : "";
   const actorSessionId = headerFirst ? context.callerSessionId ?? (explicit || undefined) : explicit || context.callerSessionId;

@@ -2481,7 +2481,7 @@ export function buildProductionRouteOptions({
             },
           },
           cogito: providers.cogitoRoutes,
-          sessions: providers.runtime.sessionCommandRoutes,
+          sessions: { ...providers.runtime.sessionCommandRoutes, ...auditSessionCommands },
           readSession: async id => (await persistenceRepositoryProvider()).sessionReads.getSession(id),
           ...(deadLetterStore === undefined ? {} : {
             eventIngress: {

@@ -108,17 +108,17 @@ export class FlatFolderContentHost {
     actorSessionId?:string|null;
     folderId: string; boardItemId: string; customViewId: string; title: string; html: string;
     revision: number; x: number; y: number; metadata?: Record<string, unknown>;
-  }) {
+  }, auditActor?: BoardAuditActor) {
     const sql = await this.sqlResolver.resolveSql();
     const metadata = { ...input.metadata, title: input.title,
       preview: input.html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180), revision: input.revision };
     return await sql.begin(async tx => {
       const [row] = await tx<readonly BoardItemDbRow[]>`
         INSERT INTO board_items (id, folder_id, item_type, item_id, x, y, metadata, created_by_user_id)
-        VALUES (${input.boardItemId}, ${input.folderId}, 'custom_view', ${input.customViewId}, ${input.x}, ${input.y}, ${tx.json(metadata)}::jsonb, creation_owner(NULL,${input.actorSessionId??null}))
+        VALUES (${input.boardItemId}, ${input.folderId}, 'custom_view', ${input.customViewId}, ${input.x}, ${input.y}, ${tx.json(metadata)}::jsonb, COALESCE(${auditActor?.actorUserId ?? null}::uuid, creation_owner(NULL,${input.actorSessionId??null})))
         ON CONFLICT (id) DO UPDATE SET metadata = EXCLUDED.metadata, updated_at = NOW() RETURNING *
       `;
-      await auditBoardItem(tx, "board_item.upsert", row!, { actorKind: input.actorSessionId ? "agent" : "system", actorSessionId: input.actorSessionId ?? null });
+      await auditBoardItem(tx, "board_item.upsert", row!, auditActor ?? { actorKind: input.actorSessionId ? "agent" : "system", actorSessionId: input.actorSessionId ?? null });
       return toCatalogBoardItemRow(row!);
     });
   }

@@ -1,5 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { credentialOwner } from "../external_events/service.js";
+import { credentialOwner, oauthSubscriptionOwner } from "../external_events/service.js";
+import { createMcpOAuthAccessTokenResolver, mcpOAuthScope } from "../oauth/oauth_access.js";
+import type { OAuthRouteOptions } from "../oauth/oauth_routes.js";
+import { auditMcp } from "../audit/mcp_audit.js";
 import { OwnedAgentError } from "../owned-agents/types.js";
 import type { FastifyInstance } from "fastify";
 import { createMcpHandler, Server, ProtocolError, type ListToolsResult, type CallToolResult } from "@modelcontextprotocol/server";
@@ -8,7 +11,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpError, CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { checkMcpAuth, type McpAuthConfig } from "@soulstream/mcp-contract";
+import { checkMcpAuth, errorResult, recurringJobTools, type McpAuthConfig } from "@soulstream/mcp-contract";
 import { eventDefinition, subscribeSchema, identitySchema } from "../external_events/contracts.js";
 import { buildExternalMcpServer, guardExternalToolCall } from "./external_ingress_server.js";
 import { resolveMcpExecutionOptions } from "./mcp_host_routes.js";
@@ -24,8 +27,20 @@ export interface ExternalIngressConfig {
 }
 
 /** Dedicated credential-bound endpoint; worker forward bodies cannot supply this identity. */
-export function registerExternalEventsRoutes(app: FastifyInstance, options: McpHostOptions, config: ExternalIngressConfig) {
+export function registerExternalEventsRoutes(app: FastifyInstance, options: McpHostOptions, config: ExternalIngressConfig, oauth?: OAuthRouteOptions) {
   if (!config.auth.requireAuth) throw new Error("External Events require an authenticated dedicated external ingress");
+  const resource = oauth?.mcpResource;
+  const metadataPath = `/.well-known/oauth-protected-resource${config.path}`;
+  const resolveOAuth = oauth && resource && options.resolveOwnerAccess
+    ? createMcpOAuthAccessTokenResolver(oauth.sql, resource) : undefined;
+  const challenge = resolveOAuth && oauth
+    ? `Bearer resource_metadata="${new URL(metadataPath, oauth.issuer).href}", scope="${mcpOAuthScope}"` : "Bearer";
+  if (resolveOAuth && oauth) {
+    app.get(metadataPath, async () => ({
+      resource, authorization_servers: [oauth.issuer], scopes_supported: [mcpOAuthScope],
+      bearer_methods_supported: ["header"],
+    }));
+  }
   const executionOptions = resolveMcpExecutionOptions(app, options);
   const service = options.externalLlm?.service;
   const requestScope = new AsyncLocalStorage<{ context: McpCallContext; eventsOwner: string }>();
@@ -51,6 +66,13 @@ export function registerExternalEventsRoutes(app: FastifyInstance, options: McpH
     const server = new Server({ name: "soul-server-ts", version: "0.0.1" }, { capabilities });
     server.setRequestHandler("tools/list", async request => await legacy(client => client.listTools(request.params)) as unknown as ListToolsResult);
     server.setRequestHandler("tools/call", async request => {
+      const { context } = requestScope.getStore()!;
+      if (context.oauthPerson && Object.hasOwn(recurringJobTools, request.params.name)) {
+        auditMcp(executionOptions, context, "recordRefusal", {
+          action: `mcp.${request.params.name}`, reason: "registered_external_agent_required",
+        });
+        return errorResult("Recurring-job tools require a registered external agent.") as CallToolResult;
+      }
       const blocked = guardExternalToolCall(request.params.name, request.params.arguments);
       if (blocked) return blocked as CallToolResult;
       return legacy(async client => {
@@ -78,6 +100,7 @@ export function registerExternalEventsRoutes(app: FastifyInstance, options: McpH
     const body = request.body as { method?: unknown; id?: unknown } | undefined;
     const isWrite = (value: { method?: unknown } | undefined) => value?.method === "events/subscribe" || value?.method === "events/unsubscribe";
     const mutating = Array.isArray(body) ? body.some(isWrite) : isWrite(body);
+    let person: McpCallContext["oauthPerson"];
     let ownedAgent: McpCallContext["ownedAgent"];
     const authorization = request.headers.authorization;
     const token = typeof authorization === "string" && authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
@@ -85,20 +108,32 @@ export function registerExternalEventsRoutes(app: FastifyInstance, options: McpH
       // Check Host separately: central credentials need not match the legacy configured token.
       const auth = checkMcpAuth({ ...config.auth, bearerToken: token || config.auth.bearerToken }, request.headers);
       if (!auth.ok || !token) throw new OwnedAgentError(auth.status ?? 401, "Unauthorized");
-      if (config.ownedAgents) ownedAgent = await config.ownedAgents.authenticate(token) ?? undefined;
-      else if (!checkMcpAuth(config.auth, request.headers).ok) throw new OwnedAgentError(401, "Unauthorized");
-      if (options.resolveOwnerAccess && !ownedAgent) throw new OwnedAgentError(401, "Registered owner required");
+      // Revoked and disabled owned credentials throw before either fallback.
+      if (config.ownedAgents) ownedAgent = await config.ownedAgents.authenticate(token, Boolean(resolveOAuth)) ?? undefined;
+      const shared = checkMcpAuth(config.auth, request.headers).ok;
+      if (!ownedAgent && !shared && resolveOAuth) {
+        const access = await resolveOAuth(token);
+        if (access) person = { userId: access.user.id, email: access.user.email,
+          clientId: access.clientId, clientName: access.clientName };
+      }
+      if (!ownedAgent && !person && (!shared || options.resolveOwnerAccess)) {
+        throw new OwnedAgentError(401, "Unauthorized");
+      }
     } catch (error) {
       const status = error instanceof OwnedAgentError ? error.statusCode : 503;
+      if (status === 401) reply.header("WWW-Authenticate", challenge);
       return reply.code(status).send({ jsonrpc: "2.0", id: null, error: { code: -32001,
         message: status === 503 ? "Credential verification temporarily unavailable" : "Unauthorized" } });
     }
     const context: McpCallContext = ownedAgent ? { ...baseContext, ownedAgent,
       callerInfo: { ...baseContext.callerInfo, agent_id: ownedAgent.agentId, external_agent_id: ownedAgent.agentId,
-        email: ownedAgent.ownerEmail, user_id: ownedAgent.ownerEmail } } : baseContext;
+        email: ownedAgent.ownerEmail, user_id: ownedAgent.ownerEmail } } : person ? { ...baseContext, oauthPerson: person,
+      callerInfo: { ...baseContext.callerInfo, email: person.email, user_id: person.userId, display_name: person.clientName },
+    } : baseContext;
+    const eventsOwner = person ? oauthSubscriptionOwner(config.path, person.userId, person.clientId) : credentialOwner(config.path, token);
     const execute = async () => {
       reply.hijack();
-      await requestScope.run({ context, eventsOwner: credentialOwner(config.path, token) },
+      await requestScope.run({ context, eventsOwner },
         () => nodeHandler(request.raw, reply.raw, request.body));
     };
     if (service && mutating) {
