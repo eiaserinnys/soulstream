@@ -5648,7 +5648,7 @@ ALTER TABLE role_entries
              ELSE (effect = 'allow') = (level IS NOT NULL) END
     ),
     ADD CONSTRAINT role_entries_deny_folder_check CHECK (
-        effect <> 'deny' OR resource_kind IN ('folder','agent_category','agent_profile','backend_root','backend','backend_account')
+        effect <> 'deny' OR resource_kind IN ('folder','agent_category','agent_profile','backend','backend_account')
     );
 
 CREATE UNIQUE INDEX IF NOT EXISTS role_backend_root ON role_entries(role_id, level)

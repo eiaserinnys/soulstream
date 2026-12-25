@@ -162,7 +162,11 @@
       "sha256": "1caac8e49eb6f1a7443a003f2024a612dab47a3c50424c8d1d3c6cdb13326196"
     },
     {
-      "id": "041_oidc_clients_allow_mcp.sql",
+      "id": "041_backend_root_allow_only.sql",
+      "sha256": "4527d59d215c5ac2d6ceaf1454dcf6aa59c0e7b404f1e8d2de829c625ce75895"
+    },
+    {
+      "id": "042_oidc_clients_allow_mcp.sql",
       "sha256": "5c3724474430ba2f9d79bf69206b883d034255375dc0da8971a7aac1b95bfdd2"
     }
   ]

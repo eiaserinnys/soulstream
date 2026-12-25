@@ -2,6 +2,8 @@ import type { AuthUserAuthorizer } from "../auth/auth_routes.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { oauthAdapter } from "./oauth_adapter.js";
 
+export const mcpOAuthScope = "mcp";
+
 export const oauthScopes = [
   "conversations",
   "cards:read",
@@ -28,6 +30,7 @@ export type OAuthScopeCheck =
   | { readonly ok: false; readonly statusCode: 403; readonly detail: "Insufficient OAuth scope" };
 
 type OAuthAccessTokenPayload = {
+  aud?: unknown;
   accountId?: unknown;
   clientId?: unknown;
   scope?: unknown;
@@ -63,6 +66,7 @@ export function createOAuthAccessTokenResolver(
   return async (token) => {
     if (token.length === 0 || token.length > 500) return null;
     const rawToken = await tokens.find(token) as OAuthAccessTokenPayload | undefined;
+    if (rawToken?.aud !== undefined) return null;
     if (typeof rawToken?.accountId !== "string" || typeof rawToken.clientId !== "string") return null;
     const user = await findOAuthUser(sql, rawToken.accountId);
     if (!user) return null;
@@ -87,6 +91,23 @@ export function createOAuthAccessTokenResolver(
       clientName: rawClient.client_name,
       scopes,
     };
+  };
+}
+
+export function createMcpOAuthAccessTokenResolver(sql: SqlClient, resource: string | undefined) {
+  const tokens = oauthAdapter(sql)("AccessToken");
+  const clients = oauthAdapter(sql)("Client");
+
+  return async (token: string) => {
+    if (!resource || token.length === 0 || token.length > 500) return null;
+    const raw = await tokens.find(token) as OAuthAccessTokenPayload | undefined;
+    if (raw?.aud !== resource || raw.scope !== mcpOAuthScope ||
+        typeof raw.accountId !== "string" || typeof raw.clientId !== "string") return null;
+    const user = await findOAuthUser(sql, raw.accountId);
+    if (!user) return null;
+    const client = await clients.find(raw.clientId) as OAuthClientPayload | undefined;
+    if (typeof client?.client_name !== "string" || !client.client_name) return null;
+    return { user, clientId: raw.clientId, clientName: client.client_name };
   };
 }
 

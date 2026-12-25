@@ -24,6 +24,8 @@ export interface InternalMcpWaitOptions {
   timeoutMs?: number;
   /** 확인 재시도 간격. 시험에서만 줄인다. */
   intervalMs?: number;
+  /** Override TCP probing in readiness tests. */
+  probe?: typeof probeTcp;
 }
 
 /**
@@ -57,6 +59,7 @@ export async function waitForInternalMcpListener(
   options: InternalMcpWaitOptions = {},
   signal?: AbortSignal,
 ): Promise<boolean> {
+  const probe = options.probe ?? probeTcp;
   const target = new URL(url);
   const host = target.hostname.replace(/^\[|\]$/g, "");
   const port = Number(target.port || (target.protocol === "https:" ? 443 : 80));
@@ -67,7 +70,7 @@ export async function waitForInternalMcpListener(
 
   for (;;) {
     attempts += 1;
-    if (await probeTcp(host, port, ATTEMPT_TIMEOUT_MS)) {
+    if (await probe(host, port, ATTEMPT_TIMEOUT_MS)) {
       if (attempts > 1) {
         logger.info(
           { url, waitedMs: Date.now() - startedAt, attempts },
@@ -132,7 +135,7 @@ export async function ensureInternalMcpConnected(
     await waitForInternalMcpListener(
       target.url,
       logger,
-      { timeoutMs: remainingMs(), intervalMs },
+      { ...options, timeoutMs: remainingMs(), intervalMs },
       signal,
     );
     if (signal?.aborted) break;

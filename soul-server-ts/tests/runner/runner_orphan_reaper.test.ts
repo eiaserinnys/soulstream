@@ -5,7 +5,7 @@ import type { ProcessStartIdentityProbe } from "../../src/runner/runner_process_
 
 const self = 9000;
 const owner = "500:linux-proc-123";
-type Proc = { ppid: number; uid?: number; marker?: string; identity?: string; unreadable?: boolean };
+type Proc = { ppid: number; uid?: number; marker?: string; identity?: string; unreadable?: boolean; comm?: string };
 
 function fixture(processes: Record<number, Proc>, owners: Record<number, ProcessStartIdentityProbe> = {}) {
   const all: Record<number, Proc> = { [self]: { ppid: 1 }, ...processes };
@@ -23,7 +23,7 @@ function fixture(processes: Record<number, Proc>, owners: Record<number, Process
       if (!proc || (file === "environ" && proc.unreadable)) throw new Error("unreadable");
       if (file === "status") return `Name:\ttest\nPPid:\t${proc.ppid}\nUid:\t${proc.uid ?? 1000}\t1000\t1000\t1000\n`;
       if (file === "environ") return proc.marker ? `SOUL_RUNNER_OWNER=${proc.marker}\0` : "";
-      return "test-process\n";
+      return `${proc.comm ?? "test-process"}\n`;
     },
     readIdentity, kill, now: () => clock,
     logger: { info: vi.fn(), warn: vi.fn() },
@@ -98,6 +98,21 @@ describe("RunnerOrphanReaper", () => {
     });
     await f.reaper.sweep();
     expect(f.kill).not.toHaveBeenCalled();
+  });
+
+  it("reaps orphans adopted by the systemd user manager above the worker", async () => {
+    const f = fixture({
+      [self]: { ppid: 361 },
+      361: { ppid: 1, comm: "systemd" },
+      362: { ppid: 1, comm: "systemd" },
+      101: { ppid: 361, marker: owner, identity: "a" },
+      102: { ppid: 101, marker: owner, identity: "b" },
+      103: { ppid: 361, marker: "501:linux-proc-9", identity: "c" },
+      104: { ppid: 361, identity: "d" },
+      105: { ppid: 362, marker: owner, identity: "e" },
+    }, { 501: { kind: "identity", value: "linux-proc-9" } });
+    await f.reaper.sweep();
+    expect(f.kill.mock.calls).toEqual([[101, "SIGTERM"], [102, "SIGTERM"]]);
   });
 
   it("skips a different uid and an unreadable environment", async () => {

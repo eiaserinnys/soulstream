@@ -114,10 +114,26 @@ it.each(["claude", null])("backend use on %s permits endpoints despite one accou
   expect((await person()).canUseCustomEndpoint()).toBe(true);
 });
 it("ignores a stored root deny without granting anything", async () => {
-  await rule("deny", null, "use", group, null);
-  expect((await person()).explain("claude", "use")).toMatchObject({allowed:false, deciding:null});
-  await rule("allow");
-  expect((await person()).useScope("claude")).toEqual({kind:"all"});
+  const rollback = new Error("Roll back legacy fixture");
+  // Simulate a pre-041 row while keeping the current schema for every other test.
+  await expect(db.sql.begin(async (sql) => {
+    await sql`ALTER TABLE role_entries DROP CONSTRAINT role_entries_deny_folder_check`;
+    await sql`INSERT INTO role_entries(role_id, resource_kind, level, effect)
+      VALUES (${group}, 'backend_root', 'use', 'deny')`;
+    const resolveLegacy = createBackendPermissionResolver(
+      async () => sql as unknown as LivePostgresSql,
+      async () => null,
+    );
+    const legacyPerson = () => resolveLegacy({ kind: "user", id: user });
+    expect((await legacyPerson()).explain("claude", "use")).toMatchObject({
+      allowed: false,
+      deciding: null,
+    });
+    await sql`INSERT INTO role_entries(role_id, resource_kind, backend_id, level, effect)
+      VALUES (${direct}, 'backend', 'claude', 'use', 'allow')`;
+    expect((await legacyPerson()).useScope("claude")).toEqual({ kind: "all" });
+    throw rollback;
+  })).rejects.toBe(rollback);
 });
 it("carves out one account from setup", async () => {
   await rule("allow", null, "manage");
@@ -134,14 +150,21 @@ it("can set up a denied use account", async () => {
   expect(policy.explain("claude", "use", personal).allowed).toBe(false);
 });
 it("admin ignores group deny but disabled and unknown users have no access", async () => {
-  await rule("deny", null, "use", group, null);
+  await rule("allow");
+  await rule("deny", null, "use", group);
+  expect((await person()).explain("claude", "use")).toMatchObject({
+    allowed: false,
+    deciding: { group_name: "Contractors" },
+  });
   await db.sql`UPDATE users SET is_admin=true WHERE id=${user}`;
   expect((await person()).useScope("claude")).toEqual({ kind: "all" });
+  await rule("allow", null, "manage");
   await db.sql`UPDATE users SET disabled=true WHERE id=${user}`;
   for (const p of [
     await person(),
     await resolve({ kind: "user", id: "unknown" }),
   ]) {
+    expect(p.explain("claude", "use").allowed).toBe(false);
     expect(p.canSetUp("claude")).toBe(false);
     expect(p.canUseCustomEndpoint()).toBe(false);
   }

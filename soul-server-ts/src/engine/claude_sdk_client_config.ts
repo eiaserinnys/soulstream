@@ -1,3 +1,4 @@
+import type { InternalMcpWaitOptions } from "./internal_mcp_readiness.js";
 import type {
   Options as ClaudeSdkOptions,
   Query as ClaudeSdkQuery,
@@ -35,5 +36,6 @@ export interface ClaudeSdkClientConfig {
   internalMcpReadyTimeoutMs?: number;
   /** 내부 MCP 리스너 재확인 간격(ms). 시험에서만 줄인다. */
   internalMcpReadyIntervalMs?: number;
+  internalMcpReadyProbe?: InternalMcpWaitOptions["probe"];
   getModelCatalog?: ModelCatalogGetter; // Read once per terminal result message.
 }

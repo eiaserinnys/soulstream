@@ -111,7 +111,7 @@ it("changes direct and group permissions on the next request, including hidden s
     const hidden = () => sql`SELECT * FROM role_entries WHERE role_id=${roleId} AND resource_kind LIKE 'backend%' ORDER BY id`;
     expect(await hidden()).toMatchObject([{resource_kind:"backend", backend_id:"claude", level:"use", effect:"allow"}]);
     await sql`INSERT INTO role_entries(role_id,resource_kind,backend_id,account_key,effect,level) VALUES
-      (${roleId},'backend_root',null,null,'deny','manage'),
+      (${roleId},'backend_root',null,null,'allow','manage'),
       (${roleId},'backend_root',null,null,'allow','use'),
       (${roleId},'backend','codex',null,'deny','use'),
       (${roleId},'backend_account','antigravity','node:local','allow','manage'),
@@ -507,5 +507,123 @@ it("narrows an agent with built-in Admin access only on explicit Admin request",
     expect((await narrow()).statusCode).toBe(403);
   } finally {
     await close();
+  }
+});
+
+import { registerRoleRoutes } from "../src/admin/role_routes.js";
+it("round trips backend actions independently and keeps legacy edits safe", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  const app = Fastify();
+  try {
+    await sql`INSERT INTO users(email,is_admin) VALUES('editor@test',true)`;
+    let admin = true;
+    registerRoleRoutes(app, {
+      currentEmail: () => "editor@test",
+      isAdminEmail: async () => admin,
+      roleSql: async () => sql as unknown as LivePostgresSql,
+      broadcastAccessChange: () => {},
+    });
+    const url = "/api/admin/roles";
+    const post = (entries: unknown[], extra = {}) =>
+      app.inject({ method: "POST", url, payload: { name: "API", entries, ...extra } });
+    const created = await post(
+      [
+        { folderId: null, level: "view" },
+        { kind: "agent_profile_root", level: "use" },
+      ],
+      { replaceBackendEntries: true },
+    );
+    expect(created.statusCode, created.body).toBe(200);
+    const { id, entries } = created.json();
+    expect(created.json().backendEntries).toEqual([]);
+    const root = { kind: "backend_root", level: "use", effect: "allow" };
+    const wide = { ...root, kind: "backend", backendId: "codex" };
+    const one = {
+      ...wide,
+      kind: "backend_account",
+      backendId: "claude",
+      accountKey: "A",
+      accountLabel: "Personal",
+    };
+    const rules = [
+      root,
+      { ...root, level: "manage" },
+      wide,
+      { ...wide, level: "manage", effect: "deny" },
+      one,
+      { ...one, level: "manage", effect: "deny" },
+      { ...one, backendId: "codex", accountKey: "node:Local", effect: "deny" },
+      { ...one, backendId: "antigravity", accountKey: "node:Local" },
+    ];
+    expect((await post(rules, { id })).json().entries).toEqual(entries);
+    expect((await post(entries, { id })).statusCode).toBe(200);
+    const role = (await app.inject(url)).json().roles.find((r: { id: string }) => r.id === id);
+    expect(role.backendEntries).toHaveLength(rules.length);
+    expect(role.backendEntries).toEqual(
+      expect.arrayContaining(
+        rules.map((r) =>
+          "accountKey" in r && "backendId" in r && r.backendId === "claude" ? { ...r, accountKey: "a" } : r,
+        ),
+      ),
+    );
+    const claude = { ...wide, backendId: "claude" };
+    const backendOnly = await post([claude], { id, replaceBackendEntries: true });
+    expect(backendOnly.json()).toMatchObject({ entries, backendEntries: [claude] });
+    const clearBackend = await post([], { id, replaceBackendEntries: true });
+    expect(clearBackend.json()).toMatchObject({ entries, backendEntries: [] });
+    const full = await post([claude], { id, replaceBackendEntries: true, replaceAgentEntries: true });
+    expect(full.statusCode, full.body).toBe(200);
+    const saved = (await app.inject(url)).json().roles.find((r: { id: string }) => r.id === id);
+    expect(saved).toMatchObject({ entries: [], backendEntries: [claude] });
+    const [system] = await sql`SELECT id FROM roles WHERE system_key='admin'`;
+    expect((await post([root], { id: system!.id })).statusCode).toBe(400);
+    for (const invalid of [
+      [{ ...root, effect: "deny" }],
+      [{ ...root, backendId: "claude" }],
+      [{ ...wide, backendId: "other" }],
+      [{ ...wide, backendId: undefined }],
+      [{ ...one, accountKey: " " }],
+      [{ ...one, accountKey: undefined }],
+      [{ ...one, backendId: "codex" }],
+      [{ ...one, backendId: "antigravity", accountKey: "node:" }],
+      [one, { ...one, accountKey: "a", effect: "deny" }],
+      [
+        { ...one, backendId: "antigravity", accountKey: "node:Local" },
+        { ...one, backendId: "antigravity", accountKey: "node:local", effect: "deny" },
+      ],
+      [wide, wide],
+    ])
+      expect((await post(invalid, { id })).statusCode).toBe(400);
+    const refused = await post([{ ...one, backendId: "codex", accountKey: "node:n" }], { id });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().code).toBe("codex_identity_unavailable");
+    expect((await post(entries, { id, replaceBackendEntries: true })).json().backendEntries).toEqual([]);
+    await expect(
+      sql`INSERT INTO role_entries(role_id,resource_kind,level,effect) VALUES(${id},'backend_root','manage','deny')`,
+    ).rejects.toMatchObject({ code: "23514" });
+    const [member] = await sql`INSERT INTO users(email) VALUES('roles@test') RETURNING id`;
+    const [group] = await sql`INSERT INTO groups(name) VALUES('Office') RETURNING id`;
+    await sql`INSERT INTO group_members(group_id,user_id) VALUES(${group!.id},${member!.id})`;
+    const blocked = await post([{ ...wide, backendId: "claude", effect: "deny" }], { name: "Blocked" });
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES
+      (${blocked.json().id},'group',${group!.id}),(${id},'user',${member!.id})`;
+    const warning = await post([one], { id });
+    expect(warning.statusCode, warning.body).toBe(409);
+    expect(warning.json().contradictions).toMatchObject([
+      {
+        person: { email: "roles@test" },
+        roleName: "API",
+        winnerRoleName: "Blocked",
+        winnerGroupNames: ["Office"],
+        folderName: "Personal",
+        action: "use",
+      },
+    ]);
+    expect((await post([one], { id, confirmContradictions: true })).statusCode).toBe(200);
+    admin = false;
+    expect((await post([root], { id })).statusCode).toBe(403);
+  } finally {
+    await app.close();
+    await cleanup();
   }
 });

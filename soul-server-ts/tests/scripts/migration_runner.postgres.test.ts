@@ -60,9 +60,9 @@ afterEach(async () => {
 describe.sequential("versioned migration runner", () => {
   itWithDatabase("adds the hosted MCP flag to existing OIDC clients and preserves it on replay", async () => {
     const sql = await initializeDatabase();
-    const migration = readFileSync(join(MIGRATIONS, "041_oidc_clients_allow_mcp.sql"), "utf8");
+    const migration = readFileSync(join(MIGRATIONS, "042_oidc_clients_allow_mcp.sql"), "utf8");
     try {
-      // Restore the revision-040 table before seeding the existing client.
+      // Restore the revision-041 table before seeding the existing client.
       await sql`ALTER TABLE oidc_clients DROP COLUMN allow_mcp`;
       const existing = await sql`
         INSERT INTO oidc_clients (client_id, name, client_secret, redirect_uris, enabled)

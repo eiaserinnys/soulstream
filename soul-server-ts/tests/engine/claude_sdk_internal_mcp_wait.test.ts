@@ -3,6 +3,7 @@ import pino from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ClaudeSdkClient, type ClaudeRunOptions } from "../../src/engine/claude_adapter.js";
+import { waitForInternalMcpListener } from "../../src/engine/internal_mcp_readiness.js";
 import {
   abortSignal,
   collect,
@@ -27,24 +28,18 @@ function internalMcpRunOptions(prompt: string, internalMcpUrl: string): ClaudeRu
   };
 }
 
-async function reserveClosedPort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const port = (server.address() as AddressInfo).port;
-  await new Promise<void>((resolve, reject) => {
-    server.close((error) => (error ? reject(error) : resolve()));
-  });
-  return port;
-}
+const scriptedListenerUrl = "http://127.0.0.1:0/mcp";
 
 const openServers: Server[] = [];
 
-function openListener(port: number): Promise<Server> {
+async function openListener(): Promise<number> {
   const server = createServer((socket) => socket.destroy());
   openServers.push(server);
-  return new Promise<Server>((resolve) => {
-    server.listen(port, "127.0.0.1", () => resolve(server));
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
   });
+  return (server.address() as AddressInfo).port;
 }
 
 function soulstreamStatus(isConnected: () => boolean) {
@@ -66,32 +61,26 @@ afterEach(async () => {
 
 describe("ClaudeSdkClient internal MCP listener readiness", () => {
   it("waits for a late internal MCP listener before creating the persistent Query", async () => {
-    const port = await reserveClosedPort();
+    const probe = vi.fn<() => Promise<boolean>>().mockResolvedValueOnce(false).mockResolvedValue(true);
     const logger = pino({ level: "silent" });
     const info = vi.spyOn(logger, "info");
-    const listenerOpenedAt = new Promise<number>((resolve) => {
-      setTimeout(() => {
-        void openListener(port).then(() => resolve(Date.now()));
-      }, 150);
-    });
 
     const harness = makeHarness();
-    const queriedAt: number[] = [];
+    const query = vi.fn(harness.queryFn);
     const client = new ClaudeSdkClient({
-      query: (params) => {
-        queriedAt.push(Date.now());
-        return harness.queryFn(params);
-      },
+      query,
+      internalMcpReadyProbe: probe,
       internalMcpReadyTimeoutMs: 5_000,
       internalMcpReadyIntervalMs: 25,
     }, logger);
     const turn = collect(client.runPersistent(
-      internalMcpRunOptions("late listener", `http://127.0.0.1:${port}/mcp`),
+      internalMcpRunOptions("late listener", scriptedListenerUrl),
       abortSignal(),
     ));
 
-    await vi.waitFor(() => expect(queriedAt).toHaveLength(1), { timeout: 5_000 });
-    expect(queriedAt[0]).toBeGreaterThanOrEqual(await listenerOpenedAt);
+    await vi.waitFor(() => expect(harness.captured).toHaveLength(1), { timeout: 5_000 });
+    expect(probe).toHaveBeenCalledTimes(2);
+    expect(probe.mock.invocationCallOrder[1]).toBeLessThan(query.mock.invocationCallOrder[0] ?? 0);
     expect(info).toHaveBeenCalledWith(
       expect.objectContaining({ waitedMs: expect.any(Number) }),
       expect.stringContaining("internal MCP"),
@@ -104,8 +93,7 @@ describe("ClaudeSdkClient internal MCP listener readiness", () => {
   });
 
   it("creates the Query without delay when the internal MCP listener is already open", async () => {
-    const port = await reserveClosedPort();
-    await openListener(port);
+    const port = await openListener();
 
     const harness = makeHarness();
     const client = new ClaudeSdkClient({
@@ -114,14 +102,14 @@ describe("ClaudeSdkClient internal MCP listener readiness", () => {
       // 이미 열린 리스너를 한 번이라도 기다리면 이 간격만큼 늦어진다.
       internalMcpReadyIntervalMs: 5_000,
     }, silentLogger);
-    const startedAt = Date.now();
+    const startedAt = performance.now();
     const turn = collect(client.runPersistent(
       internalMcpRunOptions("open listener", `http://127.0.0.1:${port}/mcp`),
       abortSignal(),
     ));
 
     await vi.waitFor(() => expect(harness.captured).toHaveLength(1), { timeout: 1_000 });
-    expect(Date.now() - startedAt).toBeLessThan(1_000);
+    expect(performance.now() - startedAt).toBeLessThan(1_000);
 
     await harness.nextInput();
     harness.end();
@@ -129,19 +117,31 @@ describe("ClaudeSdkClient internal MCP listener readiness", () => {
     await client.close();
   });
 
+  it("reports a refused TCP connection as unavailable", async () => {
+    // Loopback port zero cannot be assigned to a listening server.
+    const url = "http://127.0.0.2:0/mcp";
+    const logger = pino({ level: "silent" });
+    const warn = vi.spyOn(logger, "warn");
+    await expect(waitForInternalMcpListener(url, logger, { timeoutMs: 0 })).resolves.toBe(false);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ url, timeoutMs: 0 }),
+      expect.stringContaining("internal MCP"),
+    );
+  });
+
   it("proceeds with the Query and a warning when the listener never opens before the timeout", async () => {
-    const port = await reserveClosedPort();
     const logger = pino({ level: "silent" });
     const warn = vi.spyOn(logger, "warn");
     const harness = makeHarness();
     const client = new ClaudeSdkClient({
       query: harness.queryFn,
+      internalMcpReadyProbe: async () => false,
       internalMcpReadyTimeoutMs: 150,
       internalMcpReadyIntervalMs: 25,
     }, logger);
     const startedAt = Date.now();
     const turn = collect(client.runPersistent(
-      internalMcpRunOptions("closed listener", `http://127.0.0.1:${port}/mcp`),
+      internalMcpRunOptions("closed listener", scriptedListenerUrl),
       abortSignal(),
     ));
 
@@ -159,15 +159,15 @@ describe("ClaudeSdkClient internal MCP listener readiness", () => {
   });
 
   it("does not create the Query when the client closes while waiting for the listener", async () => {
-    const port = await reserveClosedPort();
     const harness = makeHarness();
     const client = new ClaudeSdkClient({
       query: harness.queryFn,
+      internalMcpReadyProbe: async () => false,
       internalMcpReadyTimeoutMs: 300,
       internalMcpReadyIntervalMs: 25,
     }, silentLogger);
     const turn = collect(client.runPersistent(
-      internalMcpRunOptions("closed while waiting", `http://127.0.0.1:${port}/mcp`),
+      internalMcpRunOptions("closed while waiting", scriptedListenerUrl),
       abortSignal(),
     ));
 
@@ -184,9 +184,14 @@ describe("ClaudeSdkClient internal MCP listener readiness", () => {
 
 describe("ClaudeSdkClient internal MCP reconnect before a turn", () => {
   it("reconnects a failed server once the late listener opens, then hands the input to the CLI", async () => {
-    const port = await reserveClosedPort();
-    const listener = await openListener(port);
     const calls: string[] = [];
+    const probe = vi.fn<() => Promise<boolean>>()
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false)
+      .mockImplementationOnce(async () => {
+        calls.push("listener");
+        return true;
+      });
     let connected = false;
     const harness = makeHarness({
       mcpServerStatus: soulstreamStatus(() => connected),
@@ -196,16 +201,13 @@ describe("ClaudeSdkClient internal MCP reconnect before a turn", () => {
       },
     });
     const client = new ClaudeSdkClient({
-      query: (params) => {
-        listener.close();
-        setTimeout(() => void openListener(port).then(() => calls.push("listener")), 150);
-        return harness.queryFn(params);
-      },
+      query: harness.queryFn,
+      internalMcpReadyProbe: probe,
       internalMcpReadyTimeoutMs: 5_000,
       internalMcpReadyIntervalMs: 25,
     }, silentLogger);
     const turn = collect(client.runPersistent(
-      internalMcpRunOptions("failed at startup", `http://127.0.0.1:${port}/mcp`),
+      internalMcpRunOptions("failed at startup", scriptedListenerUrl),
       abortSignal(),
     ));
     void harness.nextInput().then(() => calls.push("input"));
@@ -221,22 +223,21 @@ describe("ClaudeSdkClient internal MCP reconnect before a turn", () => {
   });
 
   it("hands the input over without reconnecting when the server is connected", async () => {
-    const port = await reserveClosedPort();
-    await openListener(port);
+    const port = await openListener();
     const harness = makeHarness();
     const client = new ClaudeSdkClient({
       query: harness.queryFn,
       internalMcpReadyTimeoutMs: 5_000,
       internalMcpReadyIntervalMs: 5_000,
     }, silentLogger);
-    const startedAt = Date.now();
+    const startedAt = performance.now();
     const turn = collect(client.runPersistent(
       internalMcpRunOptions("connected", `http://127.0.0.1:${port}/mcp`),
       abortSignal(),
     ));
 
     await harness.nextInput();
-    expect(Date.now() - startedAt).toBeLessThan(1_000);
+    expect(performance.now() - startedAt).toBeLessThan(1_000);
     expect(harness.mcpServerStatus).toHaveBeenCalledTimes(1);
     expect(harness.reconnectMcpServer).not.toHaveBeenCalled();
 
@@ -246,8 +247,7 @@ describe("ClaudeSdkClient internal MCP reconnect before a turn", () => {
   });
 
   it("warns and still hands the input over when reconnecting keeps failing until the limit", async () => {
-    const port = await reserveClosedPort();
-    await openListener(port);
+    const port = await openListener();
     const logger = pino({ level: "silent" });
     const warn = vi.spyOn(logger, "warn");
     const harness = makeHarness({
@@ -281,8 +281,7 @@ describe("ClaudeSdkClient internal MCP reconnect before a turn", () => {
   });
 
   it("reconnects before the next turn of an already running Query", async () => {
-    const port = await reserveClosedPort();
-    await openListener(port);
+    const port = await openListener();
     const calls: string[] = [];
     let connected = true;
     const harness = makeHarness({
