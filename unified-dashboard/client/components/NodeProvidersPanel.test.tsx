@@ -198,6 +198,28 @@ describe("NodeProvidersPanel", () => {
   }
 
   const access = { admin: false, email: "test@example.test", canManage: true, backends: ["codex"] };
+  it("keeps keyboard focus at the refused Claude account after the switch disappears", async () => {
+    const account = { id: "alex", email: "alex@test", enabled: true, active_sessions: 0,
+      can_manage: true, can_use: true, usage: { five_hour: null, seven_day: null } };
+    const request = legacyRequest(path => {
+      if (path.endsWith("/accounts")) return data({ mode: "pool", accounts: [account], pool: null });
+      if (path.endsWith("/accounts/alex")) return data({ code: "BACKEND_SETUP_DENIED" }, 403);
+      if (path.endsWith("/settings")) return data({ effective: [] });
+      return null;
+    });
+    const node = summaryNode({ claude: provider([]) });
+    await mount(node, request, { access: { ...access, backends: ["claude"] } });
+    await act(async () => host.querySelector<HTMLElement>('[data-testid="claude-pool-row-header"]')!.click());
+    const control = host.querySelector<HTMLElement>('[data-account-id="alex"] [role=switch]')!;
+    control.focus();
+    await act(async () => control.click());
+    await mount(node, request, { access: { ...access, backends: [], canManage: false } });
+    expect(control.isConnected).toBe(false);
+    const alert = host.querySelector(".c724-pool-account-item [role=alert]");
+    expect(alert).toBeTruthy();
+    expect(document.activeElement).toBe(alert);
+  });
+
   it("shows Codex controls and only backend-wide sign-in roles without requesting Claude", async () => {
     const request = legacyRequest(path => path.includes("/account-roles") ? data({ accounts: [
       { backend: "codex", key: "node:node-a", allowed: ["Research", "Specific"], denied: ["Engineering"], allowedByBackend: ["Research"] },

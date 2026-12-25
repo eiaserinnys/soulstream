@@ -24,13 +24,19 @@ async function readSetup(): Promise<Snapshot> {
   return response.json();
 }
 
-export function BackendSetupGate({ children, pendingDashboard, isAdmin, refreshAuthStatus, revoked }: { revoked?: boolean; isAdmin?: boolean; refreshAuthStatus?: () => Promise<void>; children: ReactNode; pendingDashboard?: ReactNode }) {
+export function BackendSetupGate({ children, pendingDashboard, isAdmin, refreshAuthStatus, revoked, enabled = true }: { enabled?: boolean; revoked?: boolean; isAdmin?: boolean; refreshAuthStatus?: () => Promise<void>; children: ReactNode; pendingDashboard?: ReactNode }) {
   const [nodes, setNodes] = useState<SetupComputer[] | "pending" | null>();
   const [manual, setManual] = useState<SetupComputer[]>();
   const [error, setError] = useState(false);
   const setupRequest = useSetupRequest(setupFetch, refreshAuthStatus);
   const { t } = useTranslation();
   useEffect(() => {
+    if (!enabled) {
+      setNodes(undefined);
+      setManual(undefined);
+      setError(false);
+      return;
+    }
     let active = true;
     let consecutiveErrors = 0;
     let timer: ReturnType<typeof setTimeout>;
@@ -51,7 +57,7 @@ export function BackendSetupGate({ children, pendingDashboard, isAdmin, refreshA
     }
     void Promise.resolve().then(() => { if (active) return check(); });
     return () => { active = false; clearTimeout(timer); };
-  }, []);
+  }, [enabled]);
 
   const refresh = useCallback(async () => {
     try {
@@ -72,6 +78,7 @@ export function BackendSetupGate({ children, pendingDashboard, isAdmin, refreshA
     } catch { setError(true); }
   }
   // Preserve the mounted route while the initial read settles on existing installations.
+  if (!enabled) return <BackendSetupPending.Provider value={null}>{children}</BackendSetupPending.Provider>;
   if (!Array.isArray(nodes) && (pendingDashboard || nodes === null)) {
     const pending = nodes === null ? null : { openSetup: manual ? () => setNodes(manual) : undefined };
     return <BackendSetupPending.Provider value={pending}>

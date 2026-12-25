@@ -52,6 +52,7 @@ export function usePersistentSessionStartup(pathname: string) {
     return refreshAuthStatus();
   }, [user?.email, refreshAuthStatus]);
   const eligible = !!user?.isAdmin || !!user?.manageableBackends?.length;
-  const setupEmail = isAuthenticated && (eligible || refusedEmail === user?.email) ? user?.email : undefined;
-  return setupEmail || toast ? { setupEmail, toast, isAdmin: !!user?.isAdmin, refreshSetup, eligible } : null;
+  const email = isAuthenticated ? user?.email : undefined;
+  const checkSetup = !!email && (eligible || refusedEmail === email);
+  return email || toast ? { email, checkSetup, toast, isAdmin: !!user?.isAdmin, refreshSetup, eligible } : null;
 }

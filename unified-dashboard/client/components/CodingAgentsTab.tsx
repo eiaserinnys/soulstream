@@ -35,6 +35,12 @@ export function CodingAgentsTab({ request, sampleNodes }: {
   const send = useSetupRequest(request ?? fetch, refreshAuthStatus, setRefused);
   const access = { admin: !!user?.isAdmin, email: user?.email ?? "", backends: user?.manageableBackends ?? [], canManage: !!user?.canManageAccounts };
   const canSwitch = access.admin || access.backends.includes("antigravity");
+  const lostSwitch = (!canSwitch && refused.endsWith("/antigravity-backend"))
+    || (!access.backends.includes("claude") && refused.includes("central"));
+  const refusal = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (lostSwitch) refusal.current?.focus();
+  }, [lostSwitch]);
   const usage = useUsageSummary({
     enabled: selectedId !== null,
     nodeId: selectedId,
@@ -65,7 +71,11 @@ export function CodingAgentsTab({ request, sampleNodes }: {
 
   return <div className="space-y-4">
   {canSwitch && <AntigravityBackendRow request={send} onSaved={(enabled) => void onAgySaved(enabled)} />}
-  {refused && ((!canSwitch && refused.endsWith("/antigravity-backend")) || (!access.backends.includes("claude") && refused.includes("central"))) && <SettingsAlert>{t("accounts.access.revoked")}</SettingsAlert>}
+  {lostSwitch && <div>
+    <p role="alert" className="c724-pool-error" data-v3-selectable-content="true" ref={refusal} tabIndex={-1}>
+      {t("accounts.access.revoked")}
+    </p>
+  </div>}
   <SettingsListDetailFrame testId="coding-agents-tab" list={<SettingsNodeList description={t("accounts.agents.selectNode")} nodeList={nodeList} selectedId={selectedId} onSelect={select} />}>
     {selected ? <>
       <SettingsDetailHeader title={selected.nodeId} />
