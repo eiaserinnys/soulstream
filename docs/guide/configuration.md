@@ -390,5 +390,5 @@ Each own key has its own entry under **Settings → MCP → Servers**, with the 
 
 - **Allow in sandboxed sessions** is off on the new entry, even if it was on for the shared one. Turn it on yourself if the profile's sandboxed agents should use Atom. The [conditions for sandboxed Atom tools](../mcp.md#atom-tools-for-sandboxed-agents) still apply.
 - Later edits to the shared entry are not copied. Change the own entry too, for example when the Atom URL changes.
-- The entry can't be deleted while its profile's own key is on. Turn the key off and sync first. Without an Atom connection, turning it off is enough, but the profile stays without the shared entry until you add that entry yourself.
+- The entry can't be deleted while its profile's own key is on. Turn the key off and sync first. Without an Atom connection, turn the key off, then put the shared entry in the profile in place of its own one yourself.
 - A copy of the profile uses the same entry and key. While a copy uses it, the original profile can't be deleted.
