@@ -47,6 +47,7 @@ import { UserManagementTab } from "./UserManagementTab";
 import { AccessExplainTab } from "./AccessExplainTab";
 import { LoginSettingsTab } from "./LoginSettingsTab";
 import { OwnedAgentsTab } from "./OwnedAgentsTab";
+import { ConnectedAppsTab } from "./config/ConnectedAppsTab";
 import { AccessLinksTab } from "./AccessLinksTab";
 import { WebhooksTab } from "./WebhooksTab";
 import { McpSettingsTab } from "./mcp/McpSettingsTab";
@@ -284,6 +285,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 open && !mobileIndex ? <SkillCatalogTab request={api?.request} /> : null
               ) : selectedDefinition?.id === "owned_agents" ? (
                 open && !mobileIndex ? <OwnedAgentsTab request={api?.request} /> : null
+              ) : selectedDefinition?.id === "connected_apps" ? (
+                open && !mobileIndex ? <ConnectedAppsTab request={api?.request} /> : null
               ) : selectedDefinition?.id === "access_links" ? (
                 open && !mobileIndex ? <AccessLinksTab request={api?.request} /> : null
               ) : selectedDefinition?.id === "webhooks" ? (

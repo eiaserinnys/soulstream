@@ -1,4 +1,20 @@
 {
+  "connectedApps": {
+    "nameSource": "应用名称由应用自身提供。",
+    "loading": "正在加载已连接的应用",
+    "loadError": "无法加载已连接的应用。",
+    "retry": "重试",
+    "empty": "没有已连接的应用。",
+    "guide": "阅读指南",
+    "connected": "连接时间 {{date}}",
+    "expires": "访问到期时间 {{date}}",
+    "disconnectNamed": "断开 {{name}} 的连接",
+    "disconnect": "断开连接",
+    "confirmTitle": "断开此次登录的连接？",
+    "confirmBody": "{{name}} 需要重新登录才能通过此连接访问 Soulstream MCP。",
+    "disconnectError": "无法断开应用连接。请重试。",
+    "cancel": "取消"
+  },
   "audit": {
     "atomHistory": "<atomLink>Atom</atomLink> 在设置 → 历史记录中保留自己的历史记录（启用记录时仅管理员可查看）。",
     "user_id": "用户 ID",
@@ -61,6 +77,10 @@
     "appearance": {
       "label": "外观与阅读",
       "description": "选择适合阅读的背景和聊天字号。"
+    },
+    "connected_apps": {
+      "label": "已连接的应用",
+      "description": "管理你的 Soulstream MCP 登录"
     },
     "owned_agents": {
       "label": "外部智能体",

@@ -214,6 +214,10 @@ export function createDialoguesApi() {
       return Response.json({ entries: [], next_before: null });
     }
     if (path.startsWith('/api/owned-agents')) return ownedAgents(input, init);
+    if (path.startsWith("/api/oauth/connected-apps")) {
+      if (new URLSearchParams(window.location.search).has("connectedAppsVisual")) return fetch(input, init);
+      return Response.json({ apps: [] });
+    }
     if (path === "/api/admin/settings/model-catalog" || path === "/api/admin/settings/model-catalog/discovered") return modelCatalog(input, init);
     if (/^\/api\/admin\/settings\/(default-execution-node|session-isolation)$/.test(path)) return nodePlacement(input, init);
     if (/^\/api\/admin\/settings\/(publish-origins|skill-catalogs|system-timezone)$/.test(path)) return installation(input, init);

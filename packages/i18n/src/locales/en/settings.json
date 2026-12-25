@@ -1,4 +1,20 @@
 {
+  "connectedApps": {
+    "nameSource": "App names are supplied by the apps themselves.",
+    "loading": "Loading connected apps",
+    "loadError": "Couldn’t load connected apps.",
+    "retry": "Retry",
+    "empty": "No connected apps.",
+    "guide": "Read the guide",
+    "connected": "Connected {{date}}",
+    "expires": "Access ends {{date}}",
+    "disconnectNamed": "Disconnect {{name}}",
+    "disconnect": "Disconnect",
+    "confirmTitle": "Disconnect this sign-in?",
+    "confirmBody": "{{name}} will need to sign in again to use Soulstream MCP from this connection.",
+    "disconnectError": "Couldn’t disconnect this app. Try again.",
+    "cancel": "Cancel"
+  },
   "audit": {
     "atomHistory": "<atomLink>Atom</atomLink> keeps its own history under Settings → History (Admins only, when recording is enabled).",
     "user_id": "Person ID",
@@ -61,6 +77,10 @@
     "appearance": {
       "label": "Appearance",
       "description": "Choose the display language, background, and chat text size."
+    },
+    "connected_apps": {
+      "label": "Connected apps",
+      "description": "Manage your Soulstream MCP sign-ins"
     },
     "owned_agents": {
       "label": "External agents",

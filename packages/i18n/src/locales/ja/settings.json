@@ -1,4 +1,20 @@
 {
+  "connectedApps": {
+    "nameSource": "アプリ名は各アプリが提供しています。",
+    "loading": "接続済みアプリを読み込み中",
+    "loadError": "接続済みアプリを読み込めませんでした。",
+    "retry": "再試行",
+    "empty": "接続済みアプリはありません。",
+    "guide": "ガイドを読む",
+    "connected": "接続日時 {{date}}",
+    "expires": "アクセス有効期限 {{date}}",
+    "disconnectNamed": "{{name}} の接続を解除",
+    "disconnect": "接続を解除",
+    "confirmTitle": "この接続を解除しますか？",
+    "confirmBody": "この接続から {{name}} で Soulstream MCP を使うには、再度サインインが必要です。",
+    "disconnectError": "接続を解除できませんでした。もう一度お試しください。",
+    "cancel": "キャンセル"
+  },
   "audit": {
     "atomHistory": "<atomLink>Atom</atomLink> は独自の履歴を設定 → 履歴に保存します（記録が有効な場合のみ、管理者が閲覧できます）。",
     "user_id": "ユーザーID",
@@ -61,6 +77,10 @@
     "appearance": {
       "label": "画面と文字",
       "description": "背景とチャットの文字サイズを選べます。"
+    },
+    "connected_apps": {
+      "label": "接続済みアプリ",
+      "description": "Soulstream MCP のサインインを管理"
     },
     "owned_agents": {
       "label": "外部エージェント",

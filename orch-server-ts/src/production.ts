@@ -1297,22 +1297,21 @@ export async function createLiveProductionApplication(
     systemTimezone: () => installationSettings.systemTimezone(),
     onRunError: (error) => { context.warn(warningMessage("archive run failed", error)); },
   });
+  async function resolveDashboardPerson(request: FastifyRequest) {
+    const email = await providers.adminUsersRoutes.provider.currentEmail(request);
+    if (!email) return null;
+    const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
+    return user?.id && !user.disabled ? { id: user.id, isAdmin: user.isAdmin } : null;
+  }
   const app = createApp({
-    auditRoutes: {
-      sql: productionSql,
-      resolvePerson: async request => {
-        const email = await providers.adminUsersRoutes.provider.currentEmail(request);
-        if (!email) return null;
-        const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
-        return user?.id && !user.disabled ? { id: user.id, isAdmin: user.isAdmin } : null;
-      },
-    },
+    auditRoutes: { sql: productionSql, resolvePerson: resolveDashboardPerson },
     oauthRoutes: {
       issuer: config.soulstream_public_url,
       ...(config.mcp_external_ingress_enabled ? {
         mcpResource: new URL(config.mcp_external_ingress_path!, config.soulstream_public_url).href,
       } : {}),
       sql: productionSql,
+      resolveDashboardPerson,
       dashboardAuth: {
         configProvider: providers.authRoutes.configProvider,
         jwt: providers.authRoutes.jwt,

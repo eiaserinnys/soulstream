@@ -142,3 +142,9 @@ agent and its personal key.
 
 Atom is a separate MCP server. Configure Atom with its own key or sign in to
 Atom through its own authorization flow.
+
+## Connected apps
+
+Open **Settings → Connected apps** to see the apps you signed in to for Soulstream MCP access. Each entry shows the name supplied by the app, the connection date and the date the sign-in expires. If you signed in to the same app on two computers, each sign-in has its own entry.
+
+Select **Disconnect** next to a sign-in and confirm to end access for that connection. The app will need to sign in again to use Soulstream MCP. Your other connections and your dashboard session stay active.
