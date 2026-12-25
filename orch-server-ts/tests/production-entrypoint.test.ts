@@ -278,6 +278,7 @@ describe("production orchestrator entrypoint", () => {
     await application.closeResources();
     expect(sqlResolver.close).toHaveBeenCalledOnce();
     expect(shutdownStages).toEqual([
+      "atom_auto_sync_stop",
       "maintenance_stop", "session_reconciliation_close", "recurring_scheduler_stop",
       "usage_summary_stop", "claude_central_stop", "card_dispatch_drain", "turn_summary_drain",
       "push_notifier_close", "db_catalog_close",
