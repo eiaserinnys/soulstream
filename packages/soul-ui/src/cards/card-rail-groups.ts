@@ -2,22 +2,22 @@ import { sortByStatusChange, sortCardsInStatus, type OrderedCard } from "./card-
 
 export const TASK_STATUSES = ["running", "blocked", "awaiting_verification", "supervisor_review", "review", "queued", "todo"] as const;
 export type TaskStatus = typeof TASK_STATUSES[number];
-export type CardRailGroupKey = TaskStatus | "archived";
+export const CARD_RAIL_GROUP_KEYS = [...TASK_STATUSES, "on_hold", "archived"] as const;
+export type CardRailGroupKey = typeof CARD_RAIL_GROUP_KEYS[number];
 export interface CardRailGroupCard extends OrderedCard { blockedKind?: string | null; snoozedUntil?: string | null }
 
 const RECENT_TERMINAL_MS = 24 * 60 * 60 * 1000;
 
 function railGroupKey(card: CardRailGroupCard, now: number): CardRailGroupKey | null {
   if (TASK_STATUSES.some(status => status === card.status)) return card.status as TaskStatus;
-  if (card.status === "on_hold") return "archived";
+  if (card.status === "on_hold") return "on_hold";
   if (card.status === "done" || card.status === "cancelled")
     return Date.parse(card.statusChangedAt ?? card.updatedAt) >= now - RECENT_TERMINAL_MS ? "archived" : null;
   return null;
 }
 
 export function groupCardRail<T extends CardRailGroupCard>(cards: readonly T[], now = Date.now()): { key: CardRailGroupKey; cards: T[] }[] {
-  const keys: readonly CardRailGroupKey[] = [...TASK_STATUSES, "archived"];
-  return keys.map(key => {
+  return CARD_RAIL_GROUP_KEYS.map(key => {
     const matching = cards.filter(card => railGroupKey(card, now) === key);
     return { key, cards: key === "archived" ? sortByStatusChange(matching) : sortCardsInStatus(matching) };
   }).filter(group => group.cards.length > 0);

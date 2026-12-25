@@ -241,7 +241,7 @@ def open_board(page, ctx, fake, storage_extra=None, width=None, wait_cards=True)
     expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=120000)
     expect(page.get_by_test_id("card-home")).to_be_visible(timeout=120000)
     if wait_cards:
-        expect(page.locator(".v3-card-inbox .v3-postit-card").first).to_be_visible(timeout=30000)
+        expect(page.locator('[data-testid="card-home"] .v3-cockpit-row').first).to_be_visible(timeout=30000)
     page.evaluate("() => document.fonts.ready")
     page.wait_for_function(IMAGES_READY, timeout=30000)
 

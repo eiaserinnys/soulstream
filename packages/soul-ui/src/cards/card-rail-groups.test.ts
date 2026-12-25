@@ -32,7 +32,8 @@ it("sorts cards into status rail groups", () => {
     review: ["snoozed", "review"],
     queued: ["queued"],
     todo: ["todo"],
-    archived: ["cancelled", "hold"],
+    on_hold: ["hold"],
+    archived: ["cancelled"],
   });
 });
 

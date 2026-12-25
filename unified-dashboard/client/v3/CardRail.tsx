@@ -10,7 +10,7 @@ import { formatSnoozeTime } from "./CardDecideSnooze";
 import { CardProgressSummary } from "./CardProgressSummary";
 import { V3ErrorNotice } from "./V3ErrorNotice";
 import { summarizeCardItems } from "./card-item-summary";
-import { groupCardRail, TASK_STATUSES, type CardRailGroupKey } from "@seosoyoung/soul-ui/cards/card-rail-groups";
+import { CARD_RAIL_GROUP_KEYS, groupCardRail, type CardRailGroupKey } from "@seosoyoung/soul-ui/cards/card-rail-groups";
 import "./v3-persistent-task-list.css";
 import "./v3-card-rail.css";
 import { VirtualRows } from "./SessionRunList";
@@ -54,7 +54,7 @@ export function focusCardRail(container: HTMLElement | null) {
 export function readCollapsed(): CardRailGroupKey[] {
   try {
     const stored = JSON.parse(window.localStorage.getItem(COLLAPSED_STORAGE_KEY) ?? "null") as { collapsed?: unknown } | null;
-    if (Array.isArray(stored?.collapsed)) return stored.collapsed.filter((key): key is CardRailGroupKey => key === "archived" || TASK_STATUSES.some(status => status === key));
+    if (Array.isArray(stored?.collapsed)) return stored.collapsed.filter((key): key is CardRailGroupKey => CARD_RAIL_GROUP_KEYS.some(item => item === key));
   } catch {
     return ["todo", "archived"];
   }
