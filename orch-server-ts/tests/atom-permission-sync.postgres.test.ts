@@ -59,7 +59,7 @@ it("sends the reviewed fingerprint and distinguishes a stale preview from a lost
     if (loseAnswer) return response.destroy();
     response.setHeader("Content-Type", "application/json");
     if (payload.fingerprint === fingerprint) {
-      response.writeHead(409).end(JSON.stringify({ preview: { ...empty, fingerprint: changedFingerprint } }));
+      response.writeHead(409).end(JSON.stringify({ error: "Permission preview is stale", preview: { ...empty, fingerprint: changedFingerprint } }));
     } else {
       response.end(JSON.stringify({ ...empty, fingerprint: payload.fingerprint ?? fingerprint }));
     }
