@@ -92,6 +92,8 @@ it("keeps user form errors inside the dialog and refreshes only after one succes
   const pending = deferred<Response>();
   let writes = 0;
   const request = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    if (_url === "/api/usage/summary") return Response.json({nodes:[]});
+    if (_url === "/api/claude-auth/central/accounts") return Response.json({accounts:[]});
     if (init?.method) {
       writes++;
       return writes === 1 ? pending.promise : new Response("{}", { status: 200 });
