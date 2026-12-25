@@ -147,7 +147,14 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
     saveInFlight.current = true;
     try { await save(); } finally { saveInFlight.current = false; }
   };
-  const tabs = useMemo(() => visibleConfigTabs(isAdmin, t), [isAdmin, t]);
+  const canManage = user?.canManageAccounts === true;
+  const [keepConnections, setKeepConnections] = useState(false);
+  useEffect(() => {
+    if (!open || selectedTab !== "coding_agents") setKeepConnections(false);
+    else if (canManage || isAdmin) setKeepConnections(true);
+  }, [open, selectedTab, canManage, isAdmin]);
+  const showConnections = canManage || (open && keepConnections && selectedTab === "coding_agents");
+  const tabs = useMemo(() => visibleConfigTabs(isAdmin, t, showConnections), [isAdmin, t, showConnections]);
 
   useEffect(() => {
     if (!selectedTab) {

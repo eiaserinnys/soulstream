@@ -64,49 +64,7 @@ export function createBackendPermissionResolver(
       WHERE e.resource_kind IN ('backend_root','backend','backend_account')
         AND NOT (e.resource_kind='backend_root' AND e.effect='deny')
       ORDER BY e.account_key IS NULL,e.backend_id IS NULL,r.name,s.group_name NULLS FIRST`;
-    const rules: Rule[] = [];
-    const identities = new Map<string, string | null>();
-    for (const { account_identity_hash: hash, ...rule } of rows) {
-      if (
-        rule.backend_id === "codex" &&
-        rule.account_key !== null &&
-        rule.effect === "allow"
-      ) {
-        if (!hash?.trim() || !rule.account_key.startsWith("node:")) continue;
-        const node = rule.account_key.slice(5);
-        if (!identities.has(node))
-          identities.set(node, await liveIdentity(node));
-        if (identities.get(node) !== hash) continue;
-      }
-      if (rule.account_key !== null) rule.account_key = rule.account_key.toLowerCase();
-      rules.push(rule);
-    }
-    function matching(backend: Backend, level: Rule["level"]) {
-      if (!["claude", "codex", "antigravity"].includes(backend))
-        throw new RangeError("Unknown backend");
-      return rules.filter(
-        (r) =>
-          r.level === level &&
-          (r.backend_id === null || r.backend_id === backend),
-      );
-    }
-    function explain(backend: Backend, level: Rule["level"], key?: string) {
-      const target = key?.toLowerCase();
-      const applicable = matching(backend, level).filter(
-        (r) => r.account_key === null || r.account_key === target,
-      );
-      const nearest = new Map<string, Rule>();
-      for (const r of applicable)
-        if (!nearest.has(r.role_id)) nearest.set(r.role_id, r);
-      const deciding =
-        applicable.find((r) => r.effect === "deny") ?? applicable[0] ?? null;
-      return {
-        allowed: admin || deciding?.effect === "allow",
-        admin,
-        deciding,
-        nearest: [...nearest.values()],
-      };
-    }
+    const { matching, explain } = evaluator(await currentRules(rows, liveIdentity), admin);
     async function describe(backend: Backend, level: Rule["level"], key?: string) {
       const result = explain(backend, level, key);
       const assignments = await sql<Pick<Rule, "role_id" | "role_name" | "group_name">[]>`
@@ -183,5 +141,89 @@ export function createBackendPermissionResolver(
         matching(backend, "manage").some(r => r.account_key !== null && explain(backend, "manage", r.account_key).allowed),
       canUseCustomEndpoint: () => explain("claude", "use").allowed,
     };
+  };
+}
+
+type LiveIdentity = (node: string) => Promise<string | null>;
+
+async function currentRules(rows: Stored[], liveIdentity: LiveIdentity) {
+  const rules: Rule[] = [];
+  const identities = new Map<string, string | null>();
+  for (const { account_identity_hash: hash, ...rule } of rows) {
+    if (
+      rule.backend_id === "codex" &&
+      rule.account_key !== null &&
+      rule.effect === "allow"
+    ) {
+      if (!hash?.trim() || !rule.account_key.startsWith("node:")) continue;
+      const node = rule.account_key.slice(5);
+      if (!identities.has(node))
+        identities.set(node, await liveIdentity(node));
+      if (identities.get(node) !== hash) continue;
+    }
+    if (rule.account_key !== null) rule.account_key = rule.account_key.toLowerCase();
+    rules.push(rule);
+  }
+  return rules;
+}
+
+function evaluator(rules: Rule[], admin: boolean) {
+  function matching(backend: Backend, level: Rule["level"]) {
+    if (!["claude", "codex", "antigravity"].includes(backend))
+      throw new RangeError("Unknown backend");
+    return rules.filter(
+      (r) =>
+        r.level === level &&
+        (r.backend_id === null || r.backend_id === backend),
+    );
+  }
+  function explain(backend: Backend, level: Rule["level"], key?: string) {
+    const target = key?.toLowerCase();
+    const applicable = matching(backend, level).filter(
+      (r) => r.account_key === null || r.account_key === target,
+    );
+    const nearest = new Map<string, Rule>();
+    for (const r of applicable)
+      if (!nearest.has(r.role_id)) nearest.set(r.role_id, r);
+    const deciding =
+      applicable.find((r) => r.effect === "deny") ?? applicable[0] ?? null;
+    return {
+      allowed: admin || deciding?.effect === "allow",
+      admin,
+      deciding,
+      nearest: [...nearest.values()],
+    };
+  }
+  return { matching, explain };
+}
+
+export async function readBackendRoles(sql: LivePostgresSql, liveIdentity: LiveIdentity) {
+  const rows = await sql<Stored[]>`
+    SELECT e.role_id,r.name AS role_name,NULL AS group_name,e.resource_kind,e.backend_id,e.account_key,
+      e.account_label,e.level,e.effect,e.account_identity_hash
+    FROM roles r JOIN role_entries e ON e.role_id=r.id
+    WHERE r.system_key IS DISTINCT FROM 'admin' AND e.level='use'
+      AND e.resource_kind IN ('backend_root','backend','backend_account')
+      AND NOT (e.resource_kind='backend_root' AND e.effect='deny')
+    ORDER BY r.name,e.account_key IS NULL,e.backend_id IS NULL`;
+  const byRole = new Map<string, Rule[]>();
+  for (const rule of await currentRules(rows, liveIdentity)) {
+    const group = byRole.get(rule.role_id) ?? [];
+    group.push(rule);
+    byRole.set(rule.role_id, group);
+  }
+  const roles = [...byRole.values()].map(group => evaluator(group, false));
+  return (backend: Backend, key?: string) => {
+    const allowed: string[] = [], denied: string[] = [], allowedByBackend: string[] = [];
+    for (const { explain } of roles) {
+      const { deciding } = explain(backend, "use", key);
+      if (!deciding) continue;
+      if (deciding.effect === "deny") denied.push(deciding.role_name);
+      else {
+        allowed.push(deciding.role_name);
+        if (explain(backend, "use").allowed) allowedByBackend.push(deciding.role_name);
+      }
+    }
+    return { allowed, denied, allowedByBackend };
   };
 }

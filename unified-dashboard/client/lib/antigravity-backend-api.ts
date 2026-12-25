@@ -9,7 +9,7 @@ export type AntigravityBackendPayload = {
 };
 
 export class AntigravityBackendRequestError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly denied = false) {
     super(`HTTP ${status}`);
     this.name = "AntigravityBackendRequestError";
   }
@@ -22,7 +22,7 @@ async function send(request: typeof fetch, method: "GET" | "PUT", body?: unknown
     headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  if (!response.ok) throw new AntigravityBackendRequestError(response.status);
+  if (!response.ok) throw new AntigravityBackendRequestError(response.status, response.status === 403 && (await response.json().catch(() => null))?.code === "BACKEND_SETUP_DENIED");
   return await response.json() as AntigravityBackendPayload;
 }
 
@@ -36,6 +36,7 @@ export const putAntigravityBackend = (request: typeof fetch, value: AntigravityB
 
 export function formatAntigravitySaveError(error: unknown, t: ReturnType<typeof useTranslation>["t"]): string {
   if (error instanceof AntigravityBackendRequestError) {
+    if (error.denied) return t("accounts.access.revoked");
     return error.status === 409
       ? t("accounts.antigravity.conflict")
       : t("accounts.antigravity.saveError", { status: error.status });

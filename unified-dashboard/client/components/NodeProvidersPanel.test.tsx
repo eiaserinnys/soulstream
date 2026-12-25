@@ -18,6 +18,7 @@ vi.mock("@seosoyoung/soul-ui", async () => {
   const usage = await import("../../../packages/soul-ui/src/lib/usage-summary");
   return {
     ...usage,
+    Input: "input",
     Button: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) => (
       <button type="button" {...props}>{children}</button>
     ),
@@ -35,8 +36,8 @@ vi.mock("../hooks/useClaudeAuthFlow", () => ({
 }));
 
 vi.mock("./claude-accounts/AgentLoginSheet", () => ({
-  AgentLoginSheet: (props: { provider: string; nodeId: string; onClose(): void; onDone(): void }) => (
-    <div data-testid="agent-login-sheet-stub" data-provider={props.provider} data-node={props.nodeId}>
+  AgentLoginSheet: (props: { accessNote?: string; provider: string; nodeId: string; onClose(): void; onDone(): void }) => (
+    <div data-testid="agent-login-sheet-stub" data-provider={props.provider} data-node={props.nodeId}>{props.accessNote}
       <button type="button" onClick={props.onDone}>끝남</button>
       <button type="button" onClick={props.onClose}>닫기</button>
     </div>
@@ -186,15 +187,63 @@ describe("NodeProvidersPanel", () => {
   async function mount(
     node: UsageSummaryNode | null,
     request: ReturnType<typeof legacyRequest>,
-    { loading = false }: { loading?: boolean } = {},
+    { loading = false, access }: { loading?: boolean; access?: import("../lib/claude-auth-api").SetupAccess } = {},
   ) {
     await act(async () => root.render(
       <QueryClientProvider client={client}>
-        <NodeProvidersPanel nodeId="node-a" request={request as unknown as typeof fetch} node={node} loading={loading} />
+        <NodeProvidersPanel access={access} nodeId="node-a" request={request as unknown as typeof fetch} node={node} loading={loading} />
       </QueryClientProvider>,
     ));
     await settle();
   }
+
+  const access = { admin: false, email: "test@example.test", canManage: true, backends: ["codex"] };
+  it("shows Codex controls and only backend-wide sign-in roles without requesting Claude", async () => {
+    const request = legacyRequest(path => path.includes("/account-roles") ? data({ accounts: [
+      { backend: "codex", key: "node:node-a", allowed: ["Research", "Specific"], denied: ["Engineering"], allowedByBackend: ["Research"] },
+    ] }) : null);
+    await mount(summaryNode({ codex: provider([], { status: "not_configured", login_supported: true, can_manage: true }),
+      claude: provider([]), antigravity: provider([], { login_supported: true }) }), request, { access });
+    expect(request.mock.calls.some(([path]) => String(path).includes("claude-auth"))).toBe(false);
+    expect(rowOf("claude")?.querySelector("button")).toBeNull();
+    expect(rowOf("antigravity")?.querySelector("button")).toBeNull();
+    expect(rowOf("codex")?.textContent).toContain("Engineering");
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="agent-login-button-codex"]')!.click());
+    const note = host.querySelector('[data-testid="agent-login-sheet-stub"]')!.textContent;
+    expect(note).toContain("Research");
+    expect(note).not.toContain("Specific");
+  });
+
+  it.each([false, true])("restricts changes to manageable accounts unless Admin (%s)", async admin => {
+    const accounts = ["first", "other"].map((id, i) => ({ id, email: id + "@test", enabled: true, priority: i + 1,
+      active_sessions: 0, auth_state: "ok", usage: { five_hour: null, seven_day: null }, can_use: !!i, can_manage: !i }));
+    const request = legacyRequest(path => {
+      if (path.endsWith("/accounts")) return data({ mode: "pool", accounts, pool: null });
+      if (path.includes("/account-roles")) return data({ claude: ["Default users"], accounts: [
+        { key: "first", backend: "claude", allowed: ["Research"], denied: ["Engineering"], allowedByBackend: [] }] });
+      if (path.endsWith("/logins")) return data({ login_id: "test", state: "url_ready", auth_url: "https://example.test" });
+      if (path.endsWith("/settings")) return data({ effective: [] });
+      return null;
+    });
+    await mount(summaryNode({ claude: provider([], { accounts: accounts as unknown as UsageSummaryProvider["accounts"] }) }),
+      request, { access: { ...access, admin, backends: [] } });
+    await act(async () => host.querySelector<HTMLElement>('[data-testid="claude-pool-row-header"]')!.click());
+    await settle();
+    const first = host.querySelector('[data-account-id="first"]')!;
+    expect(first.querySelector('[role=switch]')).toBeTruthy();
+    expect(first.textContent).toContain("Research");
+    expect(first.textContent).toContain("Engineering");
+    expect(first.textContent?.includes("이 계정을 사용할 수 없습니다")).toBe(!admin);
+    expect(!!host.querySelector('[data-account-id="other"] button')).toBe(admin);
+    expect(first.querySelectorAll("button").length).toBe(admin ? 5 : 3);
+    const add = host.querySelector<HTMLButtonElement>('[data-testid="claude-pool-row-header"] button:not([aria-expanded])');
+    expect(!!add).toBe(admin);
+    if (add) {
+      await act(async () => add.click());
+      await settle();
+      expect(host.querySelector('[data-testid="claude-login-sheet"]')?.textContent).toContain("Default users");
+    }
+  });
 
   function rowOf(providerId: string) {
     return host.querySelector(`[data-provider-id="${providerId}"]`);

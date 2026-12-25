@@ -20,6 +20,7 @@ describe("route family classification", () => {
     ["/api/folders/{folder_id}", "folder"],
     ["/api/admin/users", "admin_or_user"],
     ["/api/backend-setup", "admin_or_user"],
+    ["/api/backend-setup/account-roles", "admin_or_user"],
     ["/api/backend-setup/skip", "admin_or_user"],
     ["/api/sessions/{session_id}/messages", "session"],
     ["/api/health", "public_config"],

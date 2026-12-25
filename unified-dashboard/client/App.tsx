@@ -71,7 +71,7 @@ export function App() {
   // All three startup surfaces can create the first session from an empty dock.
   const constellation = pathname === "/constellation" || pathname === "/constellation/";
   const persistent = /^\/persistent(?:\/[^/]+)?\/?$/.test(pathname);
-  const setupAdmin = (constellation || pathname === "/" || persistent) && startup?.setupAdmin;
+  const setupEmail = (constellation || pathname === "/" || persistent) && startup?.setupEmail;
   const screen = (
     persistent
       ? <PersistentSessionScreen sessionId={pathname.split('/')[2] ? decodeURIComponent(pathname.split('/')[2]!) : undefined}/>
@@ -94,8 +94,8 @@ export function App() {
     <DashboardInternalLinks>
       <V3Toast message={message} />
       <Suspense fallback={null}>
-        {setupAdmin
-          ? <BackendSetupGate key={setupAdmin} pendingDashboard={constellation ? screen : <V3DashboardLayout />}>{screen}</BackendSetupGate>
+        {setupEmail
+          ? <BackendSetupGate key={setupEmail} isAdmin={startup?.isAdmin} refreshAuthStatus={startup?.refreshSetup} revoked={!startup?.eligible} pendingDashboard={constellation ? screen : <V3DashboardLayout />}>{screen}</BackendSetupGate>
           : screen}
       </Suspense>
     </DashboardInternalLinks>

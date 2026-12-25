@@ -73,7 +73,7 @@ export function useConstellationIndexData(): ConstellationIndexData {
     selectedPasId,
     onSelectPas: selectPas,
     email,
-    isAdmin: user?.isAdmin === true,
+    isAdmin: user?.isAdmin === true || user?.canManageAccounts === true,
     nodeConnectivity,
     onConnectionError,
   };

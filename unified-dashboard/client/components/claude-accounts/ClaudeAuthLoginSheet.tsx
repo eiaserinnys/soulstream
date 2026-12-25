@@ -14,6 +14,7 @@ import {
 } from "../../lib/claude-auth-api";
 
 type Props = {
+  accessNote?: string;
   target: ClaudeAccountTarget;
   request: typeof fetch;
   account: ClaudeAccount | null;
@@ -42,7 +43,7 @@ function stateLabel(state: ClaudeAuthLoginFlow["state"], t: ReturnType<typeof us
   return t("accounts.login.cancelledState");
 }
 
-export function ClaudeAuthLoginSheet({
+export function ClaudeAuthLoginSheet({ accessNote,
   target,
   request,
   account,
@@ -205,6 +206,7 @@ export function ClaudeAuthLoginSheet({
       <span className="c724-auth-sheet-title">{title}</span>
       <Button variant="outline" size="sm" disabled={submitting} onClick={() => void cancel()}>{t("accounts.common.cancel")}</Button>
     </div>
+    {accessNote && <p className="c724-auth-hint break-words">{accessNote}</p>}
     {flow.state === "url_ready"
       ? isAdditionalAccount ? <p className="c724-auth-hint">{t("accounts.claude.otherAccountBrowser")}</p> : null
       : <div className="c724-login-state-row">

@@ -58,6 +58,7 @@ export function classifyRouteFamily(path: string): RouteFamily {
   if (path.startsWith("/api/config/settings") || path.startsWith("/api/dashboard/config")) {
     return "node_proxy";
   }
+  if (path === "/api/backend-setup/account-roles") return "admin_or_user";
   if (path === "/api/backend-setup" || path === "/api/backend-setup/skip") return "admin_or_user";
   if (path.startsWith("/api/admin/") || path.startsWith("/api/user/")) return "admin_or_user";
   if (

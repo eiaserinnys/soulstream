@@ -9,10 +9,11 @@ import { advance, click, createDomView, enableReactAct } from "./tests/dom_test_
 import { PersistentSessionEmptyState } from "./v3/PersistentSessionEmptyState";
 import type { PersistentCreateDefaults } from "./lib/persistent-sessions";
 
+const holder = vi.hoisted(() => ({ admin: true }));
 const bootstrap = vi.hoisted(() => vi.fn(async () => ({ created: true, session_id: "first" })));
 vi.mock("@seosoyoung/soul-ui", async importOriginal => ({
   ...await importOriginal<typeof import("@seosoyoung/soul-ui")>(),
-  useAuth: () => ({ user: { email: "admin@example.test", isAdmin: true }, isAuthenticated: true, isLoading: false }),
+  useAuth: () => ({ user: { email: "admin@example.test", isAdmin: holder.admin, manageableBackends: ["codex"] }, isAuthenticated: true, isLoading: false }),
   useToast: () => ({ showToast: vi.fn() }),
 }));
 vi.mock("./v3/DashboardInternalLinks", () => ({
@@ -49,6 +50,7 @@ beforeEach(() => {
   });
 });
 afterEach(async () => {
+  holder.admin = true;
   await view.dispose();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -128,4 +130,19 @@ it("stops polling on repeated provider errors and offers manual setup and Skip",
   expect(find("Connect").disabled).toBe(false);
   await click(find("Skip for now"));
   expect(bootstrap).toHaveBeenCalledTimes(1);
+});
+
+it("opens startup for a Codex setup holder without the Admin pointer", async () => {
+  holder.admin = false;
+  await view.render(<App />);
+  expect(view.container.textContent).toContain("Set up AI backends");
+  expect(view.container.textContent).not.toContain("Default users");
+});
+
+it.each([true, false])("empty state offers connect only with setup access (%s)", async canManageAccounts => {
+  const defaults = { bootstrap_enabled: true, unavailable_reason: "no_model" } as PersistentCreateDefaults;
+  await view.render(<PersistentSessionEmptyState defaults={defaults} api={{ bootstrap }} isAdmin={canManageAccounts}
+    onCreate={() => {}} onOpenCodingAgents={() => {}} />);
+  expect(view.container.textContent?.includes("Connect a coding agent")).toBe(canManageAccounts);
+  expect(view.container.textContent?.includes("An admin must sign in")).toBe(!canManageAccounts);
 });

@@ -74,9 +74,10 @@ it("scopes startup and Skip independently of global connectivity", async () => {
     let email = "setup@example.test";
     let backend = "codex";
     let connected = false;
+    let deniedNode = false;
     const policy = {
       canManageAny: (id: string) => id === backend,
-      canSetUp: (id: string, key?: string) => id === backend && key !== "hidden",
+      canSetUp: (id: string, key?: string) => id === backend && key !== "hidden" && !(deniedNode && key === "node:desk"),
       useScope: () => ({ kind: "accounts", accountIds: [] }),
     };
     registerBackendSetupRoutes(app, {
@@ -96,6 +97,9 @@ it("scopes startup and Skip independently of global connectivity", async () => {
     const url = "/api/backend-setup";
     const read = async () => (await app.inject(url)).json();
     expect(await read()).toMatchObject({ show: true, nodes: [{ backends: [{ id: "codex" }] }] });
+    deniedNode = true;
+    expect(await read()).toMatchObject({ show: false, nodes: [] });
+    deniedNode = false;
     connected = true;
     expect((await read()).show).toBe(false);
     backend = "claude";
@@ -108,6 +112,52 @@ it("scopes startup and Skip independently of global connectivity", async () => {
     expect((await read()).show).toBe(false);
     email = "admin@example.test";
     expect((await read()).show).toBe(true);
+  } finally {
+    await app.close();
+    await db.cleanup();
+  }
+}, 120000);
+
+it("names only applicable roles on manageable accounts, including unassigned roles", async () => {
+  const db = await openIsolatedPostgres();
+  const app = Fastify();
+  try {
+    const { sql } = db;
+    const resolver = { resolveSql: async () => sql as unknown as LivePostgresSql, close: async () => {} };
+    const { createBackendSetup } = await import("../src/admin/backend_setup.js");
+    const [user] = await sql`INSERT INTO users(email) VALUES ('manager@test') RETURNING id`;
+    const [manager, all, stale, blocked] = await sql`INSERT INTO roles(name)
+      VALUES ('Setup'),('All backends'),('Old login'),('Restricted') RETURNING id`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${manager!.id},'user',${user!.id})`;
+    await sql`INSERT INTO role_entries(role_id,resource_kind,backend_id,account_key,level,effect,account_identity_hash) VALUES
+      (${manager!.id},'backend','codex',null,'manage','allow',null),
+      (${manager!.id},'backend_account','codex','node:hidden','manage','deny',null),
+      (${all!.id},'backend_root',null,null,'use','allow',null),
+      (${stale!.id},'backend_account','codex','node:desk','use','allow','old'),
+      (${blocked!.id},'backend_root',null,null,'use','allow',null),
+      (${blocked!.id},'backend','codex',null,'use','deny',null),
+      (${blocked!.id},'backend_account','claude','abc','use','deny',null)`;
+    let email = "manager@test";
+    registerBackendSetupRoutes(app, {
+      currentEmail: () => email, isAdminEmail: value => value === "admin@test",
+      backendSetup: createBackendSetup(resolver, { recordRefusal: () => {} }, async () => "current"),
+      preferences: createLiveUserPreferencesRepository({ sqlResolver: resolver }),
+      nodes: () => [], enabled: () => false, hasSessions: async () => false, summary: () => ({ nodes: [] }),
+    });
+    const url = "/api/backend-setup/account-roles?claude=ABC&codex=node:desk&codex=node:hidden&antigravity=node:desk";
+    const read = async () => (await app.inject(url)).json();
+    expect(await read()).toEqual({ accounts: [{ backend: "codex", key: "node:desk",
+      allowed: ["All backends"], denied: ["Restricted"], allowedByBackend: ["All backends"] }] });
+    await sql`DELETE FROM role_entries WHERE role_id=${manager!.id}`;
+    expect((await app.inject(url)).statusCode).toBe(403);
+    await sql`INSERT INTO role_entries(role_id,resource_kind,backend_id,account_key,level,effect)
+      VALUES (${manager!.id},'backend_account','claude','abc','manage','allow')`;
+    expect(await read()).toMatchObject({ accounts: [{ key: "abc", denied: ["Restricted"] }] });
+    expect((await read()).claude).toBeUndefined();
+    email = "admin@test";
+    const result = await read();
+    expect(result.accounts.map((a: {backend:string}) => a.backend)).toEqual(["claude","codex","codex","antigravity"]);
+    expect(result.claude).toContain("All backends");
   } finally {
     await app.close();
     await db.cleanup();

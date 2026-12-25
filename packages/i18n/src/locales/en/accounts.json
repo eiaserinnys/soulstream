@@ -1,4 +1,17 @@
 {
+  "access": {
+    "pointer": "New members assigned the Default users role can use all Claude accounts. Change this in Settings > Roles & Groups > Default users.",
+    "noUse": "You can't use this account",
+    "usable": "Usable by",
+    "admins": "Admins",
+    "only": "Admins only",
+    "denied": "Denied for {{roles}}",
+    "claude": "{{roles}} will be able to use the new Claude account.",
+    "codex": "{{roles}} will keep access even if you sign in with a different Codex account.",
+    "change": "Change it in Roles & Groups.",
+    "ask": "Ask an Admin to change it.",
+    "revoked": "Your setup permission was removed. Ask an Admin to restore it."
+  },
   "setup": {
     "title": "Set up AI backends",
     "ready": "Continue or connect another account.",
