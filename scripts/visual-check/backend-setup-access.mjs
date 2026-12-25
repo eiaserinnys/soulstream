@@ -187,12 +187,13 @@ async function checkSettings(path, backend, width, theme) {
   if (backend === "claude") await dialog.getByTestId("claude-pool-row-header").click();
   const control = backend === "claude" ? dialog.locator('[data-account-id="alex"]').getByRole("switch")
     : dialog.getByTestId(backend === "codex" ? "agent-login-button-codex" : "antigravity-backend-switch");
-  await control.focus();
+  if (backend !== "codex") await control.focus();
   const original = await dialog.elementHandle();
   const refreshed = page.waitForResponse(response => revoked && response.url().endsWith("/auth/status"));
-  await page.keyboard.press("Space");
+  if (backend === "codex") await control.click();
+  else await page.keyboard.press("Space");
   await refreshed;
-  if (backend !== "codex") await control.waitFor({ state: "detached" });
+  await control.waitFor({ state: "detached" });
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert(await original.evaluate(el => el.isConnected), path + " Settings unmounted after the last setup grant was removed");
   const alert = dialog.getByText(/Your setup permission was removed/);
