@@ -195,6 +195,116 @@ it("shows unchanged public grants as retained in the preview and applied result"
   }
 });
 
+it("turns a profile's own key on and chooses whose access it follows", async () => {
+  enableReactAct();
+  const view = createDomView();
+  const profile = { id: "builder", name: "Builder", agents: ["Reviewer"], enabled: false, current: "shared",
+    follow: { kind: "nobody", id: null, name: null, state: "ok" } };
+  const bodies: unknown[] = [];
+  let connected = true;
+  const request = vi.fn<typeof fetch>(async (url, options) => {
+    if (url === "/api/admin/atom/branches") return Response.json([]);
+    if (url === "/api/admin/atom/profile-key") {
+      bodies.push(JSON.parse(String(options?.body)));
+      return new Response(null, { status: 204 });
+    }
+    return Response.json(connected ? { enabled: true, version: 3, state: "connected", issuer: "same",
+      profiles: [profile, { ...profile, id: "gone", name: "Gone", enabled: true, current: "own",
+        follow: { kind: "user", id: null, name: null, state: "missing" } }],
+      people: [{ id: "person", name: "Alex", email: "alex@example.test", admin: false }],
+      groups: [{ id: "team", name: "Team" }] }
+      : { enabled: true, version: null, state: "disconnected", profiles: [{ ...profile, enabled: true, current: "own" }] });
+  });
+  const button = (key: string, root: Element = view.container) =>
+    [...root.querySelectorAll("button")].find(item => item.textContent === `settings.atom.${key}`);
+  try {
+    await view.render(<AtomSettingsTab request={request} />);
+    const section = view.container.querySelector('[aria-label="settings.atom.keys.title"]')!;
+    expect(section.textContent).toContain("Builder");
+    expect(section.textContent).toContain("Reviewer");
+    expect(section.textContent).toContain("settings.atom.keys.state.off.shared");
+    expect(section.textContent).toContain("settings.atom.keys.follow.missing");
+    await act(async () => button("change", section)!.click());
+    await act(async () => section.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    expect(button("keys.save", section)!.disabled).toBe(true);
+    const select = section.querySelector("select")!;
+    await act(async () => {
+      select.value = "group:team";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => button("keys.save", section)!.click());
+    expect(bodies).toEqual([{ version: 3, profileId: "builder", enabled: true, follow: { kind: "group", id: "team" } }]);
+    expect(section.querySelector("form")).toBeNull();
+  } finally {
+    await view.dispose();
+  }
+
+  connected = false;
+  const offline = createDomView();
+  try {
+    await offline.render(<AtomSettingsTab request={request} />);
+    expect(button("change", offline.container)).toBeUndefined();
+    await act(async () => button("keys.turnOff", offline.container)!.click());
+    expect(bodies.at(-1)).toEqual({ version: null, profileId: "builder", enabled: false });
+  } finally {
+    await offline.dispose();
+  }
+});
+
+it("lists agents that lose access before people, and keys that keep access by hand", async () => {
+  enableReactAct();
+  const view = createDomView();
+  const key = { agents: ["Reviewer"], wholeTree: false, grants: [{ node_id: "branch", level: "read" }],
+    follow: { kind: "group", name: "Team", state: "ok" } };
+  const preview = {
+    fingerprint: "reviewed", everyone: [], shortfalls: [], problems: [],
+    changes: [
+      { subject: "user", email: "person@example.test", node_id: "branch", before: "read", after: "none", direction: "loss" },
+      { subject: "key", agent_id: "loses", node_id: "branch", before: "write", after: "read", direction: "loss" },
+    ],
+    retained: [{ subject: "key", agent_id: "keeps", node_id: "branch", before: "read", after: "read", access: "read", reasons: ["own_grant"] }],
+    accounts: [{ subject: "key", agent_id: "back", created: false, takeover: false, is_active: false }],
+  };
+  const keys = [
+    { ...key, agentId: "moves", profile: "Moving", action: "move" },
+    { ...key, agentId: "loses", profile: "Losing", action: "stay" },
+    { ...key, agentId: "keeps", profile: "Keeping", action: "stay", follow: { kind: "user", name: "Alex", state: "disabled" } },
+    { ...key, agentId: "back", profile: "Returning", action: "return" },
+  ];
+  const request = vi.fn<typeof fetch>(async (url) => {
+    if (url === "/api/admin/atom/branches") return Response.json([]);
+    const details = { version: 1, preview, keys, branches: [{ id: "branch", label: "Handbook" }] };
+    if (url === "/api/admin/atom/sync/preview") return Response.json({ ...details, state: "preview" });
+    if (url === "/api/admin/atom/sync/apply") return Response.json({ ...details, state: "applied" });
+    return Response.json({ enabled: true, version: 1, state: "connected", issuer: "same", profiles: [] });
+  });
+  const button = (name: string) => [...view.container.querySelectorAll("button")]
+    .find(item => item.textContent === `settings.atom.sync.${name}`);
+  const part = (name: string) => [...view.container.querySelectorAll("h4")]
+    .find(item => item.textContent === `settings.atom.sync.${name}`)?.parentElement?.textContent;
+  try {
+    await view.render(<AtomSettingsTab request={request} />);
+    await act(async () => button("start")!.click());
+    const headings = [...view.container.querySelectorAll("h4")].map(item => item.textContent);
+    expect(headings.slice(0, 2)).toEqual(["settings.atom.sync.keyLosses", "settings.atom.sync.losses"]);
+    expect(part("keyLosses")).toContain("Moving (Reviewer)");
+    expect(part("keyLosses")).toContain("Losing (Reviewer) · Handbook");
+    expect(part("keyLosses")).not.toContain("person@example.test");
+    expect(part("losses")).toContain("person@example.test");
+    expect(part("keyChanges")).toContain("Returning (Reviewer) · settings.atom.sync.key.return");
+    expect(part("retained")).toContain("Keeping (Reviewer) · Handbook · settings.atom.sync.access.read · settings.atom.sync.reason.own_grant");
+    expect(part("problems")).toContain("Keeping (Reviewer) · settings.atom.sync.key.disabled");
+    expect(part("accounts")).toBeUndefined();
+    expect(button("apply")!.disabled).toBe(true);
+    await act(async () => view.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await act(async () => button("apply")!.click());
+    expect(part("appliedKeyLosses")).toContain("Moving (Reviewer)");
+    expect(part("retained")).toContain("Keeping (Reviewer)");
+  } finally {
+    await view.dispose();
+  }
+});
+
 it("requires an import decision and sends the previewed per-folder exclusions", async () => {
   enableReactAct();
   const view = createDomView();

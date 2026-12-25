@@ -46,7 +46,9 @@
       "branch_load": "无法加载 Atom 分支。",
       "branch_missing": "此 Atom 分支已不存在。",
       "branch_taken": "此 Atom 分支已映射。",
-      "mapping_missing": "此映射已移除。"
+      "mapping_missing": "此映射已移除。",
+      "profile_missing": "此 MCP 配置已不存在。",
+      "follow_missing": "此用户或群组已无法选择。"
     },
     "import": {
       "title": "导入权限",
@@ -97,7 +99,7 @@
       "applied": "权限已应用。",
       "losses": "将失去访问权限的用户",
       "gains": "将获得访问权限的用户",
-      "appliedLosses": "已移除的访问权限",
+      "appliedLosses": "已失去访问权限的用户",
       "appliedGains": "已新增的访问权限",
       "retained": "Atom 中保留的访问权限",
       "everyone": "公开访问权限变更",
@@ -145,7 +147,62 @@
         "apply_uncertain": "Soulstream 无法确认 Atom 是否已应用更改。请选择“立即同步”查看新预览。",
         "stale_version": "未发生任何更改。Atom 连接或映射已更改。请重新预览。",
         "description_refused": "未发生任何更改。Atom 拒绝了权限请求。请确认 Atom 已更新且有启用的管理员账号。",
-        "acknowledgment_required": "未发生任何更改。请重新预览并确认哪些用户将失去访问权限。"
+        "acknowledgment_required": "未发生任何更改。请重新预览并确认哪些用户将失去访问权限。",
+        "shared_entry_missing": "未发生任何更改。请将共享 Atom 条目重新添加到 MCP 服务器，然后重新预览。",
+        "shared_entry_unsupported": "未发生任何更改。仅当共享 Atom 条目通过 URL 连接时，配置才能使用专用密钥。",
+        "key_switch_failed": "Atom 已应用新权限，但部分配置仍在使用之前的密钥。请再次同步以完成。"
+      },
+      "keyLosses": "将失去访问权限的智能体",
+      "appliedKeyLosses": "已失去访问权限的智能体",
+      "keyChanges": "智能体密钥更改",
+      "key": {
+        "limited": "从共享密钥改用专用密钥。",
+        "access": "访问权限：{{branches}}。",
+        "noAccess": "仅有公开访问权限。",
+        "move": "从共享密钥改用可访问整个树的专用密钥。",
+        "renew": "Atom 中已没有旧密钥，因此获取新密钥。",
+        "return": "恢复为共享密钥，并重新获得共享密钥的访问权限。",
+        "off": "在 Atom 中关闭密钥。",
+        "blocked": "此密钥现由 Atom 直接管理，因此配置继续使用现有密钥。",
+        "disabled": "所跟随的 {{name}} 已停用。仅保留公开访问权限和手动授权。",
+        "missing": "所跟随的用户或群组已删除。仅保留公开访问权限和手动授权。"
+      }
+    },
+    "keys": {
+      "title": "智能体密钥",
+      "intro": "使用 Atom 的 MCP 配置。更改将在下次同步时生效。",
+      "noAgents": "没有智能体",
+      "changeNamed": "更改 {{profile}}",
+      "turnOff": "关闭专用密钥",
+      "turnOffNamed": "关闭 {{profile}} 的专用密钥",
+      "own": "专用 Atom 密钥",
+      "followLabel": "跟随谁的访问权限",
+      "pick": "选择用户或群组",
+      "nobody": "无（仅公开访问权限）",
+      "people": "用户",
+      "groups": "群组",
+      "person": "{{name}}",
+      "admin": "{{name}} · 管理员，整个树",
+      "save": "保存",
+      "state": {
+        "on": {
+          "shared": "正在使用共享密钥。下次同步时改用专用密钥。",
+          "own": "正在使用专用密钥。",
+          "other": "正在使用其他配置的密钥。下次同步时改用专用密钥。",
+          "none": "此配置中没有 Atom 条目。"
+        },
+        "off": {
+          "shared": "正在使用共享密钥。",
+          "own": "正在使用专用密钥。下次同步时恢复为共享密钥。",
+          "other": "正在使用其他配置的密钥。",
+          "none": "下次同步时关闭其密钥。"
+        }
+      },
+      "follow": {
+        "nobody": "仅有公开访问权限和 Atom 中的手动授权。",
+        "ok": "跟随 {{name}}。",
+        "disabled": "{{name}} 已停用，因此此密钥仅有公开访问权限和 Atom 中的手动授权。",
+        "missing": "所跟随的用户或群组已删除，因此此密钥仅有公开访问权限和 Atom 中的手动授权。"
       }
     }
   },
@@ -219,15 +276,30 @@
       "label": "Atom",
       "description": "连接 Atom 并将文件夹映射到分支"
     },
-    "my_activity": {"label":"我的活动","description":"查看您和您的代理的操作。"},
-    "audit_log": {"label":"审计日志","description":"搜索并导出审计记录。"},
+    "my_activity": {
+      "label": "我的活动",
+      "description": "查看您和您的代理的操作。"
+    },
+    "audit_log": {
+      "label": "审计日志",
+      "description": "搜索并导出审计记录。"
+    },
     "agent_owners": {
       "label": "没有所有者的智能体",
       "description": "为智能体分配新所有者"
     },
-    "contradictions": {"label":"权限冲突","description":"查看存在冲突的文件夹权限和角色分配。"},
-    "access_explain": {"label":"为何可以访问","description":"查看用户的文件夹访问权限。"},
-    "login": { "label": "登录", "description": "管理登录提供商。" },
+    "contradictions": {
+      "label": "权限冲突",
+      "description": "查看存在冲突的文件夹权限和角色分配。"
+    },
+    "access_explain": {
+      "label": "为何可以访问",
+      "description": "查看用户的文件夹访问权限。"
+    },
+    "login": {
+      "label": "登录",
+      "description": "管理登录提供商。"
+    },
     "appearance": {
       "label": "外观与阅读",
       "description": "选择适合阅读的背景和聊天字号。"

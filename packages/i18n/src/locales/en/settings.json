@@ -46,7 +46,9 @@
       "branch_load": "Could not load Atom branches.",
       "branch_missing": "This Atom branch no longer exists.",
       "branch_taken": "This Atom branch is already mapped.",
-      "mapping_missing": "This mapping was removed."
+      "mapping_missing": "This mapping was removed.",
+      "profile_missing": "This MCP profile no longer exists.",
+      "follow_missing": "This person or group is no longer available."
     },
     "import": {
       "title": "Import permissions",
@@ -95,9 +97,9 @@
       "last": "Last sync {{date}}",
       "changed": "Permissions changed since the previous preview. Review this preview before applying.",
       "applied": "Permissions applied.",
-      "losses": "Will lose access",
+      "losses": "People who will lose access",
       "gains": "Will gain access",
-      "appliedLosses": "Lost access",
+      "appliedLosses": "People who lost access",
       "appliedGains": "Gained access",
       "retained": "Access kept in Atom",
       "everyone": "Public access changes",
@@ -145,7 +147,62 @@
         "apply_uncertain": "Soulstream couldn’t confirm whether Atom applied the changes. Select Sync now for a fresh preview.",
         "stale_version": "Nothing changed. The Atom connection or mappings changed. Preview again.",
         "description_refused": "Nothing changed. Atom refused the permission description. Check that Atom is up to date and has an active Admin.",
-        "acknowledgment_required": "Nothing changed. Preview again and confirm who will lose access."
+        "acknowledgment_required": "Nothing changed. Preview again and confirm who will lose access.",
+        "shared_entry_missing": "Nothing changed. Add the shared Atom entry back to the MCP servers, then preview again.",
+        "shared_entry_unsupported": "Nothing changed. Profiles can have their own key only when the shared Atom entry connects by URL.",
+        "key_switch_failed": "Atom has the new permissions, but some profiles still use their previous key. Sync again to finish."
+      },
+      "keyLosses": "Agents that will lose access",
+      "appliedKeyLosses": "Agents that lost access",
+      "keyChanges": "Agent key changes",
+      "key": {
+        "limited": "Moves from the shared key to its own.",
+        "access": "Access: {{branches}}.",
+        "noAccess": "Public access only.",
+        "move": "Moves from the shared key to its own, with access to the whole tree.",
+        "renew": "Gets a new key, because Atom no longer has the old one.",
+        "return": "Goes back to the shared key and gets the shared key’s access again.",
+        "off": "Key turned off in Atom.",
+        "blocked": "This key is now managed in Atom, so the profile keeps the key it has.",
+        "disabled": "Follows {{name}}, who is disabled. Only public access and manual grants remain.",
+        "missing": "The person or group it followed was deleted. Only public access and manual grants remain."
+      }
+    },
+    "keys": {
+      "title": "Agent keys",
+      "intro": "MCP profiles that use Atom. Changes take effect at the next sync.",
+      "noAgents": "No agents",
+      "changeNamed": "Change {{profile}}",
+      "turnOff": "Turn off own key",
+      "turnOffNamed": "Turn off own key for {{profile}}",
+      "own": "Own Atom key",
+      "followLabel": "Follows the access of",
+      "pick": "Choose a person or group",
+      "nobody": "Nobody (public access only)",
+      "people": "People",
+      "groups": "Groups",
+      "person": "{{name}}",
+      "admin": "{{name}} · Admin, whole tree",
+      "save": "Save",
+      "state": {
+        "on": {
+          "shared": "Uses the shared key. Moves to its own key at the next sync.",
+          "own": "Uses its own key.",
+          "other": "Uses another profile’s key. Moves to its own key at the next sync.",
+          "none": "No Atom entry in this profile."
+        },
+        "off": {
+          "shared": "Uses the shared key.",
+          "own": "Uses its own key. Goes back to the shared key at the next sync.",
+          "other": "Uses another profile’s key.",
+          "none": "Its key turns off at the next sync."
+        }
+      },
+      "follow": {
+        "nobody": "Has only public access and manual grants from Atom.",
+        "ok": "Follows {{name}}.",
+        "disabled": "{{name}} is disabled, so this key has only public access and manual grants from Atom.",
+        "missing": "The person or group it followed was deleted, so this key has only public access and manual grants from Atom."
       }
     }
   },
@@ -219,15 +276,30 @@
       "label": "Atom",
       "description": "Connect Atom and match folders to branches"
     },
-    "my_activity": {"label":"My activity","description":"View your actions and those of your agents."},
-    "audit_log": {"label":"Audit log","description":"Search and export audit entries."},
+    "my_activity": {
+      "label": "My activity",
+      "description": "View your actions and those of your agents."
+    },
+    "audit_log": {
+      "label": "Audit log",
+      "description": "Search and export audit entries."
+    },
     "agent_owners": {
       "label": "Agents without an owner",
       "description": "Give agents a new owner"
     },
-    "contradictions": {"label":"Contradictions","description":"Review conflicting folder permissions and role assignments."},
-    "access_explain": {"label":"Why can they reach it","description":"Inspect a person's folder access."},
-    "login": { "label": "Login", "description": "Manage sign-in providers." },
+    "contradictions": {
+      "label": "Contradictions",
+      "description": "Review conflicting folder permissions and role assignments."
+    },
+    "access_explain": {
+      "label": "Why can they reach it",
+      "description": "Inspect a person's folder access."
+    },
+    "login": {
+      "label": "Login",
+      "description": "Manage sign-in providers."
+    },
     "appearance": {
       "label": "Appearance",
       "description": "Choose the display language, background, and chat text size."

@@ -46,7 +46,9 @@
       "branch_load": "Atom 브랜치를 불러오지 못했습니다.",
       "branch_missing": "이 Atom 브랜치가 삭제되었습니다.",
       "branch_taken": "이 Atom 브랜치는 이미 대응되어 있습니다.",
-      "mapping_missing": "이 대응이 삭제되었습니다."
+      "mapping_missing": "이 대응이 삭제되었습니다.",
+      "profile_missing": "이 MCP 프로필이 삭제되었습니다.",
+      "follow_missing": "이 사람 또는 그룹을 더 이상 선택할 수 없습니다."
     },
     "import": {
       "title": "권한 가져오기",
@@ -97,7 +99,7 @@
       "applied": "권한을 적용했습니다.",
       "losses": "접근 권한을 잃을 사람",
       "gains": "접근 권한을 얻을 사람",
-      "appliedLosses": "사라진 접근 권한",
+      "appliedLosses": "접근 권한을 잃은 사람",
       "appliedGains": "추가된 접근 권한",
       "retained": "Atom에 남는 접근 권한",
       "everyone": "공개 접근 권한 변경",
@@ -145,7 +147,62 @@
         "apply_uncertain": "Atom이 변경 사항을 적용했는지 확인할 수 없습니다. 지금 동기화를 선택해 새 미리보기를 확인하세요.",
         "stale_version": "변경된 내용이 없습니다. Atom 연결이나 매핑이 바뀌었습니다. 다시 미리보세요.",
         "description_refused": "변경된 내용이 없습니다. Atom이 권한 요청을 거부했습니다. Atom이 최신 버전이며 활성 관리자가 있는지 확인하세요.",
-        "acknowledgment_required": "변경된 내용이 없습니다. 다시 미리보고 누가 접근 권한을 잃는지 확인하세요."
+        "acknowledgment_required": "변경된 내용이 없습니다. 다시 미리보고 누가 접근 권한을 잃는지 확인하세요.",
+        "shared_entry_missing": "변경된 내용이 없습니다. MCP 서버에 공유 Atom 항목을 다시 추가하고 다시 미리보세요.",
+        "shared_entry_unsupported": "변경된 내용이 없습니다. 공유 Atom 항목이 URL로 연결될 때만 프로필에 전용 키를 줄 수 있습니다.",
+        "key_switch_failed": "Atom에 새 권한이 적용되었지만 일부 프로필은 아직 이전 키를 씁니다. 다시 동기화해 마치세요."
+      },
+      "keyLosses": "접근 권한을 잃을 에이전트",
+      "appliedKeyLosses": "접근 권한을 잃은 에이전트",
+      "keyChanges": "에이전트 키 변경",
+      "key": {
+        "limited": "공유 키에서 전용 키로 바뀝니다.",
+        "access": "접근 권한: {{branches}}.",
+        "noAccess": "공개 접근 권한만 있습니다.",
+        "move": "공유 키에서 전체 트리에 접근하는 전용 키로 바뀝니다.",
+        "renew": "Atom에 이전 키가 없어 새 키를 받습니다.",
+        "return": "공유 키로 돌아가 공유 키의 접근 권한을 다시 얻습니다.",
+        "off": "Atom에서 키가 꺼집니다.",
+        "blocked": "Atom에서 이 키를 직접 관리하고 있어 프로필은 지금 쓰는 키를 유지합니다.",
+        "disabled": "따르는 {{name}} 계정이 비활성화되었습니다. 공개 접근 권한과 수동 부여만 남습니다.",
+        "missing": "따르던 사람 또는 그룹이 삭제되었습니다. 공개 접근 권한과 수동 부여만 남습니다."
+      }
+    },
+    "keys": {
+      "title": "에이전트 키",
+      "intro": "Atom을 쓰는 MCP 프로필입니다. 변경 사항은 다음 동기화 때 적용됩니다.",
+      "noAgents": "에이전트 없음",
+      "changeNamed": "{{profile}} 변경",
+      "turnOff": "전용 키 끄기",
+      "turnOffNamed": "{{profile}} 전용 키 끄기",
+      "own": "전용 Atom 키",
+      "followLabel": "접근 권한을 따를 대상",
+      "pick": "사람 또는 그룹 선택",
+      "nobody": "없음 (공개 접근 권한만)",
+      "people": "사람",
+      "groups": "그룹",
+      "person": "{{name}}",
+      "admin": "{{name}} · 관리자, 전체 트리",
+      "save": "저장",
+      "state": {
+        "on": {
+          "shared": "공유 키를 씁니다. 다음 동기화 때 전용 키로 바뀝니다.",
+          "own": "전용 키를 씁니다.",
+          "other": "다른 프로필의 키를 씁니다. 다음 동기화 때 전용 키로 바뀝니다.",
+          "none": "이 프로필에 Atom 항목이 없습니다."
+        },
+        "off": {
+          "shared": "공유 키를 씁니다.",
+          "own": "전용 키를 씁니다. 다음 동기화 때 공유 키로 돌아갑니다.",
+          "other": "다른 프로필의 키를 씁니다.",
+          "none": "다음 동기화 때 키가 꺼집니다."
+        }
+      },
+      "follow": {
+        "nobody": "공개 접근 권한과 Atom에서 수동으로 부여한 권한만 있습니다.",
+        "ok": "{{name}}의 권한을 따릅니다.",
+        "disabled": "{{name}} 계정이 비활성화되어 이 키에는 공개 접근 권한과 Atom에서 수동으로 부여한 권한만 있습니다.",
+        "missing": "따르던 사람 또는 그룹이 삭제되어 이 키에는 공개 접근 권한과 Atom에서 수동으로 부여한 권한만 있습니다."
       }
     }
   },
@@ -219,15 +276,30 @@
       "label": "Atom",
       "description": "Atom 연결 및 폴더와 브랜치 대응"
     },
-    "my_activity": {"label":"내 활동","description":"나와 내 에이전트의 활동을 확인합니다."},
-    "audit_log": {"label":"감사 로그","description":"감사 기록을 검색하고 내보냅니다."},
+    "my_activity": {
+      "label": "내 활동",
+      "description": "나와 내 에이전트의 활동을 확인합니다."
+    },
+    "audit_log": {
+      "label": "감사 로그",
+      "description": "감사 기록을 검색하고 내보냅니다."
+    },
     "agent_owners": {
       "label": "소유자 없는 에이전트",
       "description": "에이전트에게 새 소유자 지정"
     },
-    "contradictions": {"label":"권한 충돌","description":"충돌하는 폴더 권한과 역할 배정을 확인합니다."},
-    "access_explain": {"label":"폴더 접근 권한 확인","description":"사용자의 폴더 접근 권한을 확인합니다."},
-    "login": { "label": "로그인", "description": "로그인 제공자를 관리합니다." },
+    "contradictions": {
+      "label": "권한 충돌",
+      "description": "충돌하는 폴더 권한과 역할 배정을 확인합니다."
+    },
+    "access_explain": {
+      "label": "폴더 접근 권한 확인",
+      "description": "사용자의 폴더 접근 권한을 확인합니다."
+    },
+    "login": {
+      "label": "로그인",
+      "description": "로그인 제공자를 관리합니다."
+    },
     "appearance": {
       "label": "화면과 읽기",
       "description": "나에게 편안한 배경과 대화 글자 크기를 고릅니다."

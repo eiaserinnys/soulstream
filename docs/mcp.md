@@ -118,7 +118,7 @@ server key.
 
 ### Atom tools for sandboxed agents
 
-An Admin can give a sandboxed agent access to selected Atom branches through its MCP profile:
+An Admin can give a sandboxed agent access to selected Atom branches through its MCP profile. If Atom is connected, the Atom page can [make and limit a key for each profile](guide/configuration.md#give-an-mcp-profile-its-own-atom-key); then only step 3 and step 5 remain. To set up keys by hand:
 
 1. In Atom, create two API keys with access to the branches and operations each agent needs.
 2. In Soulstream **Settings → MCP → Servers**, create entries with distinct IDs, such as `atom-research` and `atom-support`. Set each server's transport name to `atom` and use the Atom MCP URL reachable from the sandbox. Add the `x-api-key` header to each entry using a different central secret reference, such as `{{secret:atom-research-key}}` and `{{secret:atom-support-key}}`.
