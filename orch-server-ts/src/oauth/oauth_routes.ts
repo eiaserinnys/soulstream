@@ -43,6 +43,7 @@ export type OAuthRouteOptions = {
   jwks?: NonNullable<Configuration["jwks"]>;
   cookieKeys?: string[];
   interaction?: Interaction;
+  resolveDashboardPerson?: (request: FastifyRequest) => Promise<{ id: string } | null>;
   dashboardAuth?: Pick<AuthRouteOptions, "configProvider" | "jwt" | "authorizeUser">;
 };
 
@@ -88,7 +89,7 @@ function loopbackCallback(value: unknown): boolean {
 }
 
 export function registerOAuthRoutes(app: FastifyInstance, options: OAuthRouteOptions): void {
-  registerConnectedAppsRoutes(app, options.sql, options.mcpResource, cookie => dashboardPrincipal(cookie, options));
+  registerConnectedAppsRoutes(app, options.sql, options.mcpResource, options.resolveDashboardPerson);
   let getProvider: Awaited<ReturnType<typeof createProvider>>;
   if (options.dashboardAuth) {
     app.addHook("onSend", async (request, reply, payload) => {

@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { recordChange } from "../audit/audit_writer.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { mcpOAuthScope } from "./oauth_access.js";
@@ -12,10 +12,10 @@ export function registerConnectedAppsRoutes(
   app: FastifyInstance,
   sql: SqlClient,
   resource: string | undefined,
-  principal: (cookie: string | undefined) => Promise<{ id: string } | null>,
+  resolvePerson: ((request: FastifyRequest) => Promise<{ id: string } | null>) | undefined,
 ) {
   app.get("/api/oauth/connected-apps", async (request, reply) => {
-    const user = await principal(request.headers.cookie);
+    const user = await resolvePerson?.(request);
     if (!user) return reply.code(401).send({ detail: "Authentication required" });
     reply.header("Cache-Control", "no-store");
     if (!resource) return { apps: [] };
@@ -35,7 +35,7 @@ export function registerConnectedAppsRoutes(
   });
 
   app.delete<{ Params: { id: string } }>("/api/oauth/connected-apps/:id", async (request, reply) => {
-    const user = await principal(request.headers.cookie);
+    const user = await resolvePerson?.(request);
     if (!user) return reply.code(401).send({ detail: "Authentication required" });
     const { id } = request.params;
     const removed = resource && await sql.begin(async tx => {

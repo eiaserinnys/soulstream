@@ -4,6 +4,8 @@ import { expect, it } from "vitest";
 import { createMcpOAuthAccessTokenResolver } from "../../src/oauth/oauth_access.js";
 import { registerOAuthRoutes } from "../../src/oauth/oauth_routes.js";
 import { AUTH_COOKIE_NAME } from "../../src/auth/auth_cookie.js";
+import { createLiveAuthenticatedUserResolvers } from "../../src/runtime/live_authenticated_user_resolver.js";
+import { configWith } from "../orch_test_config.js";
 import { openIsolatedPostgres } from "../isolated_postgres_harness.js";
 const issuer = "http://oauth.example.test";
 const resource = issuer + "/external/mcp";
@@ -74,20 +76,31 @@ it("lists and disconnects each person's MCP sign-ins independently and audits bo
     const users = await sql<{ id: string; email: string }[]>`
       INSERT INTO users(email) VALUES (${first + "@example.test"}), (${second + "@example.test"}) RETURNING id, email
     `;
+    const jwt = {
+      issueToken: async () => first,
+      verifyToken: async (session: string) => {
+        const user = users.find(item => item.email === session + "@example.test");
+        return user ? { uid: user.id, email: user.email } : null;
+      },
+    };
+    const tailscaleEmail = first + "@example.test";
+    const configProvider = configWith({
+      environment: "production", dashboard_admin_password: "test-password", tailscale_auth_enabled: true,
+      tailscale_allowed_login: tailscaleEmail,
+    });
+    const { resolveEmail } = createLiveAuthenticatedUserResolvers({ configProvider, jwt });
     registerOAuthRoutes(app, {
       issuer, sql, mcpResource: resource,
+      resolveDashboardPerson: async request => {
+        const email = await resolveEmail(request);
+        return users.find(user => user.email === email) ?? null;
+      },
       dashboardAuth: {
         configProvider: { getConfig: async () => ({
           loginMode: "password", devModeEnabled: false, dashboardAdminPasswordSha256: "",
           jwtSecretConfigured: true, environment: "test",
         }) },
-        jwt: {
-          issueToken: async () => first,
-          verifyToken: async session => {
-            const user = users.find(item => item.email === session + "@example.test");
-            return user ? { uid: user.id, email: user.email } : null;
-          },
-        },
+        jwt,
       },
     });
 
@@ -144,7 +157,15 @@ it("lists and disconnects each person's MCP sign-ins independently and audits bo
     expect(await list(second)).toEqual(secondApps);
     expect(await resolve(firstLaptop.access_token)).not.toBeNull();
 
-    const deleted = await api(first, disconnected);
+    const tailscale = { "tailscale-user-login": tailscaleEmail };
+    const tailList = await app.inject({ url, headers: tailscale });
+    expect(tailList.statusCode, tailList.body).toBe(200);
+    expect(tailList.json()).toEqual({ apps: firstApps });
+    const blocked = await app.inject({ method: "DELETE", url: `${url}/${secondApps[0]!.id}`, headers: tailscale });
+    expect(blocked.statusCode).toBe(404);
+    expect(await list(second)).toEqual(secondApps);
+
+    const deleted = await app.inject({ method: "DELETE", url: `${url}/${disconnected}`, headers: tailscale });
     expect(deleted.statusCode).toBe(204);
     expect(deleted.body).toBe("");
     expect(await list(first)).toEqual(firstApps.filter(item => item.id !== disconnected));
