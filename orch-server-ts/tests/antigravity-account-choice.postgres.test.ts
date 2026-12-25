@@ -159,3 +159,10 @@ it("does not forward after a failed removal", async () => {
   expect((await submit("different")).statusCode).toBe(500);
   expect(sent).not.toHaveBeenCalled();
 });
+
+it("rejects an account choice on a tracked Codex login", async () => {
+  await grant("codex", null);
+  expect((await call(base + "/codex", "POST")).statusCode).toBe(202);
+  expect((await submit("same")).statusCode).toBe(422);
+  expect(sent).not.toHaveBeenCalled();
+});
