@@ -62,6 +62,7 @@
       "appliedGains": "Gained access",
       "retained": "Access kept in Atom",
       "everyone": "Public access changes",
+      "publicAudience": "Everyone",
       "accounts": "Account changes",
       "problems": "Needs attention",
       "create": "Create account",
@@ -70,7 +71,7 @@
       "takeover": "Link account to Soulstream",
       "roleChange": "Role changes from {{before}} to {{after}}",
       "offerTakeover": "Let Soulstream manage this account",
-      "removeManual": "Remove this access on Atom’s Permissions page.",
+      "removeManual": "This access can only be removed on Atom’s Permissions page.",
       "acknowledge": "I’ve reviewed who will lose access.",
       "restore": "To give access back, update permissions in Soulstream and sync again, or grant access on Atom’s Permissions page.",
       "shortfall": "Atom allows less than the requested {{access}} access. Check the account and grants in Atom.",
@@ -83,7 +84,8 @@
         "own_grant": "Manual grant",
         "group": "Group grant",
         "whole_tree": "Whole-tree access",
-        "role": "Atom role"
+        "role": "Atom role",
+        "public": "Public grant"
       },
       "problem": {
         "reserved_owner_email": "is reserved for Atom’s password Admin. To sync an Admin account, use a sign-in account with a regular email address.",

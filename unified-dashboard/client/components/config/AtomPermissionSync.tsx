@@ -48,6 +48,8 @@ export function AtomPermissionSync({ request, lastSyncAt }: { request: typeof fe
   };
   const losses = preview?.changes.filter(change => change.direction === "loss") ?? [];
   const gains = preview?.changes.filter(change => change.direction === "gain") ?? [];
+  const publicChanges = preview?.everyone.filter(({ before, after }) => before !== after) ?? [];
+  const publicRetained = preview?.everyone.filter(({ before, after }) => before === after && after !== "none") ?? [];
   const requiresAcknowledgment = losses.length > 0 ||
     (preview?.everyone.some(change => change.before !== "none" && change.after === "none") ?? false);
   const date = appliedAt ?? lastSyncAt;
@@ -105,16 +107,19 @@ export function AtomPermissionSync({ request, lastSyncAt }: { request: typeof fe
       {response.state === "applied" && <p role="status">{tr("applied")}</p>}
       {changes(response.state === "applied" ? "appliedLosses" : "losses", losses)}
       {changes(response.state === "applied" ? "appliedGains" : "gains", gains)}
-      {preview.everyone.some(change => change.before !== change.after) && <div>
+      {publicChanges.length > 0 && <div>
         <h4 className="font-semibold">{tr("everyone")}</h4>
-        <ul>{preview.everyone.filter(change => change.before !== change.after).map(change => <li key={change.node_id} className="break-words">
+        <ul>{publicChanges.map(change => <li key={change.node_id} className="break-words">
           {branchName(change.node_id)} · {tr(`access.${change.before}`)} → {tr(`access.${change.after}`)}
         </li>)}</ul>
       </div>}
-      {preview.retained.length > 0 && <div>
+      {(preview.retained.length > 0 || publicRetained.length > 0) && <div>
         <h4 className="font-semibold">{tr("retained")}</h4>
         <ul>{preview.retained.map((entry, index) => <li key={index} className="break-words">
           {entry.email ?? entry.agent_id ?? entry.id} · {branchName(entry.node_id)} · {tr(`access.${entry.access}`)} · {entry.reasons.map(reason => tr(`reason.${reason}`)).join(", ")}
+        </li>)}
+        {publicRetained.map(entry => <li key={entry.node_id} className="break-words">
+          {tr("publicAudience")} · {branchName(entry.node_id)} · {tr(`access.${entry.after}`)} · {tr("reason.public")}
         </li>)}</ul>
         <p>{tr("removeManual")}</p>
       </div>}

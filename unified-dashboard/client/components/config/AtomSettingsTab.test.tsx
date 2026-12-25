@@ -152,3 +152,45 @@ it("requires acknowledgment of losses and shows changed and manually retained ac
     await view.dispose();
   }
 });
+
+it("shows unchanged public grants as retained in the preview and applied result", async () => {
+  enableReactAct();
+  const view = createDomView();
+  const branch = { id: "public", label: "Handbook", folder: "Engineering" };
+  const preview = {
+    fingerprint: "reviewed",
+    changes: [], retained: [], accounts: [], shortfalls: [], problems: [],
+    everyone: [
+      { node_id: branch.id, before: "read", after: "read" },
+      { node_id: "private", before: "none", after: "none" },
+    ],
+  };
+  const request = vi.fn<typeof fetch>(async (url) => {
+    if (url === "/api/admin/atom/branches") return Response.json([]);
+    const details = { version: 1, preview, branches: [branch] };
+    if (url === "/api/admin/atom/sync/preview") return Response.json({ ...details, state: "preview" });
+    if (url === "/api/admin/atom/sync/apply") return Response.json({ ...details, state: "applied" });
+    return Response.json({ enabled: true, version: 1, state: "connected", issuer: "same" });
+  });
+  const button = (key: string) => [...view.container.querySelectorAll("button")]
+    .find(item => item.textContent === `settings.atom.sync.${key}`);
+  const assertRetained = () => {
+    const retained = [...view.container.querySelectorAll("h4")]
+      .find(item => item.textContent === "settings.atom.sync.retained")?.parentElement;
+    expect(retained?.querySelectorAll("li")).toHaveLength(1);
+    expect(retained?.textContent).toContain("settings.atom.sync.publicAudience · Engineering · Handbook · settings.atom.sync.access.read · settings.atom.sync.reason.public");
+    expect(retained?.textContent).toContain("settings.atom.sync.removeManual");
+    expect(view.container.textContent).not.toContain("settings.atom.sync.everyone");
+  };
+  try {
+    await view.render(<AtomSettingsTab request={request} />);
+    await act(async () => button("start")!.click());
+    assertRetained();
+    expect(button("apply")?.disabled).toBe(false);
+    await act(async () => button("apply")!.click());
+    expect(view.container.textContent).toContain("settings.atom.sync.applied");
+    assertRetained();
+  } finally {
+    await view.dispose();
+  }
+});

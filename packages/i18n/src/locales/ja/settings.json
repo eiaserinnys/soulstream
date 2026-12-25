@@ -47,6 +47,67 @@
       "branch_missing": "この Atom ブランチは削除されました。",
       "branch_taken": "この Atom ブランチはすでに対応付けられています。",
       "mapping_missing": "この対応付けは削除されました。"
+    },
+    "sync": {
+      "title": "権限の同期",
+      "start": "今すぐ同期",
+      "apply": "権限を適用",
+      "working": "権限を確認中…",
+      "last": "最終同期 {{date}}",
+      "changed": "前回のプレビュー以降に権限が変わりました。適用する前に新しいプレビューを確認してください。",
+      "applied": "権限を適用しました。",
+      "losses": "アクセスを失うユーザー",
+      "gains": "アクセスを得るユーザー",
+      "appliedLosses": "失われたアクセス権",
+      "appliedGains": "追加されたアクセス権",
+      "retained": "Atom に残るアクセス権",
+      "everyone": "公開アクセス権の変更",
+      "publicAudience": "全員",
+      "accounts": "アカウントの変更",
+      "problems": "確認が必要な項目",
+      "create": "アカウントを作成",
+      "deactivate": "アカウントを無効化",
+      "activate": "アカウントを有効化",
+      "takeover": "アカウントを Soulstream にリンク",
+      "roleChange": "ロールが {{before}} から {{after}} に変わります。",
+      "offerTakeover": "このアカウントを Soulstream で管理",
+      "removeManual": "このアクセス権は Atom の権限ページでのみ削除できます。",
+      "acknowledge": "アクセスを失うユーザーを確認しました。",
+      "restore": "アクセスを復元するには、Soulstream で権限を変更して再同期するか、Atom の権限ページでアクセス権を付与してください。",
+      "shortfall": "Atom で許可される権限は、要求された {{access}} よりも低くなります。Atom でアカウントと付与された権限を確認してください。",
+      "access": {
+        "none": "アクセス権なし",
+        "read": "読み取り",
+        "write": "書き込み"
+      },
+      "reason": {
+        "own_grant": "手動で付与された権限",
+        "group": "グループ権限",
+        "whole_tree": "ツリー全体へのアクセス",
+        "role": "Atom のロール",
+        "public": "公開で付与された権限"
+      },
+      "problem": {
+        "reserved_owner_email": "は Atom のパスワード管理者用に予約されています。管理者アカウントを同期するには、通常のメールアドレスでサインインするアカウントを使用してください。",
+        "email_in_use": "は既存の Atom アカウントと同じメールアドレスです。リンクする前に Atom でアカウントを確認してください。",
+        "pending_identity": "は Atom でサインイン ID のリンク確認を待っています。",
+        "node_not_found": "は存在しないブランチを参照しています。対応付けを更新して再度プレビューしてください。",
+        "key_not_found": "は存在しないキーを参照しています。Atom でキーを確認してください。",
+        "key_managed_manually": "は手動で管理されているキーです。Atom でキーを確認してください。",
+        "adopted_grant_changed": "は変更された権限を参照しています。Atom で権限を確認してください。"
+      },
+      "error": {
+        "disconnected": "変更はありません。Atom に接続して再試行してください。",
+        "refused": "変更はありません。Atom の管理者キーを交換して再試行してください。",
+        "unavailable": "変更はありません。Atom が稼働していることを確認し、再度プレビューしてください。",
+        "issuer_mismatch": "変更はありません。Atom のサインイン先にこの Soulstream サーバーを設定し、再度プレビューしてください。",
+        "no_mappings": "変更はありません。少なくとも 1 つの Soulstream フォルダーを Atom のブランチに対応付けてください。",
+        "sync_running": "この同期による変更はありません。他の同期が終わってから再度プレビューしてください。",
+        "apply_uncertain": "Atom が変更を適用したか確認できませんでした。「今すぐ同期」を選んで新しいプレビューを確認してください。",
+        "stale_version": "変更はありません。Atom への接続または対応付けが変わりました。再度プレビューしてください。",
+        "description_refused": "変更はありません。Atom が権限のリクエストを拒否しました。Atom が最新で、有効な管理者がいることを確認してください。",
+        "acknowledgment_required": "変更はありません。再度プレビューして、アクセスを失うユーザーを確認してください。"
+      }
     }
   },
   "connectedApps": {

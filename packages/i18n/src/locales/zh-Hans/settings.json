@@ -47,6 +47,67 @@
       "branch_missing": "此 Atom 分支已不存在。",
       "branch_taken": "此 Atom 分支已映射。",
       "mapping_missing": "此映射已移除。"
+    },
+    "sync": {
+      "title": "权限同步",
+      "start": "立即同步",
+      "apply": "应用权限",
+      "working": "正在检查权限…",
+      "last": "上次同步 {{date}}",
+      "changed": "权限自上次预览后已发生变化。请先查看新预览，再应用权限。",
+      "applied": "权限已应用。",
+      "losses": "将失去访问权限的用户",
+      "gains": "将获得访问权限的用户",
+      "appliedLosses": "已移除的访问权限",
+      "appliedGains": "已新增的访问权限",
+      "retained": "Atom 中保留的访问权限",
+      "everyone": "公开访问权限变更",
+      "publicAudience": "所有人",
+      "accounts": "账号变更",
+      "problems": "需要处理的事项",
+      "create": "创建账号",
+      "deactivate": "停用账号",
+      "activate": "启用账号",
+      "takeover": "将账号关联到 Soulstream",
+      "roleChange": "角色将从 {{before}} 变为 {{after}}。",
+      "offerTakeover": "让 Soulstream 管理此账号",
+      "removeManual": "只能在 Atom 的权限页面移除此访问权限。",
+      "acknowledge": "我已查看哪些用户将失去访问权限。",
+      "restore": "要恢复访问权限，请在 Soulstream 中修改权限后重新同步，或在 Atom 的权限页面授予访问权限。",
+      "shortfall": "Atom 允许的权限低于请求的{{access}}权限。请在 Atom 中检查账号和已授予的权限。",
+      "access": {
+        "none": "无访问权限",
+        "read": "读取",
+        "write": "写入"
+      },
+      "reason": {
+        "own_grant": "手动授予的权限",
+        "group": "群组权限",
+        "whole_tree": "整棵树的访问权限",
+        "role": "Atom 角色",
+        "public": "公开授予的权限"
+      },
+      "problem": {
+        "reserved_owner_email": "是 Atom 密码管理员的保留地址。要同步管理员账号，请使用以常规电子邮件地址登录的账号。",
+        "email_in_use": "与现有 Atom 账号使用相同的电子邮件地址。请先在 Atom 中检查该账号，再进行关联。",
+        "pending_identity": "正在等待 Atom 确认登录身份关联。",
+        "node_not_found": "引用了不存在的分支。请更新映射并重新预览。",
+        "key_not_found": "引用了不存在的密钥。请在 Atom 中检查密钥。",
+        "key_managed_manually": "是手动管理的密钥。请在 Atom 中检查密钥。",
+        "adopted_grant_changed": "引用了已更改的授权。请在 Atom 中检查该授权。"
+      },
+      "error": {
+        "disconnected": "未发生任何更改。请连接 Atom 后重试。",
+        "refused": "未发生任何更改。请更换 Atom 管理员密钥后重试。",
+        "unavailable": "未发生任何更改。请确认 Atom 正在运行，然后重新预览。",
+        "issuer_mismatch": "未发生任何更改。请将 Atom 登录配置为使用此 Soulstream 服务器，然后重新预览。",
+        "no_mappings": "未发生任何更改。请至少将一个 Soulstream 文件夹映射到 Atom 分支。",
+        "sync_running": "本次同步未做任何更改。请等待正在运行的同步结束，然后重新预览。",
+        "apply_uncertain": "Soulstream 无法确认 Atom 是否已应用更改。请选择“立即同步”查看新预览。",
+        "stale_version": "未发生任何更改。Atom 连接或映射已更改。请重新预览。",
+        "description_refused": "未发生任何更改。Atom 拒绝了权限请求。请确认 Atom 已更新且有启用的管理员账号。",
+        "acknowledgment_required": "未发生任何更改。请重新预览并确认哪些用户将失去访问权限。"
+      }
     }
   },
   "connectedApps": {
