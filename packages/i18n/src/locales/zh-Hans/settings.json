@@ -48,7 +48,9 @@
       "branch_taken": "此 Atom 分支已映射。",
       "mapping_missing": "此映射已移除。",
       "profile_missing": "此 MCP 配置已不存在。",
-      "follow_missing": "此用户或群组已无法选择。"
+      "follow_missing": "此用户或群组已无法选择。",
+      "sync_required": "请先成功执行一次“立即同步”。",
+      "no_mappings": "请至少将一个 Soulstream 文件夹映射到 Atom 分支。"
     },
     "import": {
       "title": "导入权限",
@@ -88,6 +90,17 @@
         "excluded": "已排除的文件夹",
         "soulstream_deny": "Soulstream 已拒绝访问"
       }
+    },
+    "autoSync": {
+      "label": "自动同步",
+      "warning": "用户和密钥可能在没有预览的情况下失去访问权限。",
+      "unavailable": "开启自动同步前，请先在当前连接上成功执行一次“立即同步”。",
+      "current": "Atom 已是最新状态。",
+      "behind": "自 {{date}} 起，Atom 尚未同步最新变更。",
+      "failed": "无法更新 Atom。",
+      "retry": "Soulstream 将重试。要提前检查或应用变更，请使用“立即同步”。",
+      "problems": "需要在 Atom 中处理的问题",
+      "problem": "请使用“立即同步”查看此问题。"
     },
     "sync": {
       "title": "权限同步",

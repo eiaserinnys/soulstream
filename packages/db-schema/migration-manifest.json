@@ -180,6 +180,10 @@
     {
       "id": "045_atom_profile_key_setup.sql",
       "sha256": "6d812eded18afa5115a8942906438eaba987c7c68f8f47f5bd6692f8f4e99e77"
+    },
+    {
+      "id": "046_atom_auto_sync.sql",
+      "sha256": "dbac64b63ce3069fb1d339e5282057a87f04ad3bdd9e4d3f8974539c9c29b3ae"
     }
   ]
 }

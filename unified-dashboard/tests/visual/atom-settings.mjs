@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 
-const [base, output] = process.argv.slice(2);
+const [base, output, ...requestedStates] = process.argv.slice(2);
 if (!base || !output) throw new Error("Usage: node tests/visual/atom-settings.mjs <dashboard-url> <output-directory>");
 await mkdir(output, { recursive: true });
 const branch = { id: "branch", label: "Engineering / Handbook", ancestorIds: ["engineering"] };
@@ -18,13 +18,23 @@ const catalog = {
     { id: "research", name: "Research", agents: ["Researcher"], enabled: true, current: "own", follow: { kind: "user", id: "morgan", name: "Morgan Park", state: "disabled" } },
   ],
 };
+const autoSync = { enabled: true, available: true, lastSyncAt: "2026-12-25T05:00:00Z", behindSince: null, error: null, problems: [] };
 const states = {
+  autoUnavailable: { ...catalog, state: "connected", issuer: "same", importDecision: "skipped",
+    autoSync: { ...autoSync, enabled: false, available: false, lastSyncAt: null } },
+  autoCurrent: { ...catalog, state: "connected", issuer: "same", importDecision: "skipped",
+    autoSync, lastSyncAt: autoSync.lastSyncAt },
+  autoBehind: { ...catalog, state: "unavailable", importDecision: "skipped", lastSyncAt: autoSync.lastSyncAt,
+    autoSync: { ...autoSync, behindSince: "2026-12-25T05:01:00Z", error: "unavailable",
+      problems: [{ problem: "email_in_use", email: "morgan@example.test" }] } },
   disconnected: { enabled: true, state: "disconnected", version: null },
   connected: { ...catalog, state: "connected", issuer: "none" },
   unavailable: { ...catalog, state: "unavailable" },
 
 };
 const status = {
+  autoUnavailable: "Atom is responding.", autoCurrent: "Atom is responding.",
+  autoBehind: "Atom isn’t responding to the saved key.",
   disconnected: "Disconnected", connected: "Atom is responding.", unavailable: "Atom isn’t responding to the saved key.",
 };
 
@@ -32,7 +42,9 @@ const browser = await chromium.launch({ executablePath: process.env.ATOM_VISUAL_
 const results = [];
 try {
   for (const width of [1440, 390]) {
-    for (const [stateName, data] of Object.entries(states)) {
+    for (const [stateName, state] of Object.entries(states)) {
+      if (requestedStates.length && !requestedStates.includes(stateName)) continue;
+      let data = state;
       const page = await browser.newPage({ viewport: { width, height: 900 }, locale: "en", serviceWorkers: "block", reducedMotion: "reduce" });
       await page.addInitScript(() => {
         localStorage.setItem("soul-language", "en");
@@ -46,6 +58,16 @@ try {
       await page.route("**/api/bootstrap", route => route.fulfill({ json: {} }));
       await page.route("**/api/auth/**", route => route.fulfill({ json: { authenticated: true, user: { email: "qa@example.test", name: "QA", isAdmin: true } } }));
       await page.route("**/api/admin/atom", route => route.fulfill({ json: data }));
+      await page.route("**/api/admin/atom/auto-sync", async route => {
+        if (route.request().method() === "PUT") {
+          const { enabled, version } = route.request().postDataJSON();
+          if (version !== data.version) throw new Error("Auto-sync saved the wrong connection version");
+          data = { ...data, autoSync: { ...data.autoSync, enabled } };
+          await route.fulfill({ status: 204 });
+        } else {
+          await route.fulfill({ json: data.autoSync ?? null });
+        }
+      });
       await page.route("**/api/admin/atom/branches", route => route.fulfill({ json: [{ id: "engineering", title: "Engineering", hasChildren: true }] }));
       await page.route("**/api/admin/atom/branches?parent=engineering", route => route.fulfill({ json: [{ id: branch.id, title: "Handbook", hasChildren: false }] }));
       await page.goto(new URL("/dialogues?sample=settings&atomVisual", base).href);
@@ -54,7 +76,30 @@ try {
       const connection = page.getByRole("region", { name: "Connection", exact: true });
       await connection.getByText(status[stateName], { exact: true }).waitFor();
       const popup = page.locator('[data-slot="dialog-popup"]');
+      if (stateName.startsWith("auto")) {
+        const sync = page.getByRole("region", { name: "Permission sync" });
+        const toggle = sync.getByRole("switch", { name: "Auto-sync" });
+        await toggle.waitFor();
+        if (await toggle.isDisabled() !== (stateName === "autoUnavailable")) throw new Error("Auto-sync availability mismatch");
+        if (await toggle.getAttribute("aria-checked") !== String(stateName !== "autoUnavailable")) throw new Error("Auto-sync switch state mismatch");
+        const label = stateName === "autoUnavailable" ? /Run Sync now successfully/
+          : stateName === "autoCurrent" ? /Atom is up to date/ : /Atom has been behind since/;
+        await sync.getByText(label).waitFor();
+        if (stateName === "autoBehind") await sync.getByText(/morgan@example.test/).waitFor();
+        await sync.scrollIntoViewIfNeeded();
+      }
       await popup.screenshot({ path: join(output, `${stateName}-${width}.png`) });
+      if (stateName === "autoCurrent") {
+        const toggle = page.getByRole("switch", { name: "Auto-sync" });
+        await toggle.focus();
+        await toggle.press("Space");
+        await page.waitForFunction(() => document.querySelector('[role="switch"][aria-label="Auto-sync"]')?.getAttribute("aria-checked") === "false");
+        if (!await toggle.evaluate(element => element === document.activeElement)) throw new Error("Switch lost keyboard focus");
+        await page.setViewportSize({ width: width === 390 ? 1440 : 390, height: 900 });
+        if (await toggle.getAttribute("aria-checked") !== "false") throw new Error("Resizing reset Auto-sync");
+        await page.setViewportSize({ width, height: 900 });
+        results.push("- Auto-sync was turned off with Space, kept focus, and stayed off after resizing.");
+      }
       const overflow = await popup.evaluate(dialog => dialog.scrollWidth > dialog.clientWidth + 1);
       if (overflow) throw new Error(`${stateName} at ${width}px overflows horizontally`);
       if (stateName === "connected") {
@@ -174,8 +219,10 @@ try {
   }
   await writeFile(join(output, "operations.md"), [
     "# Atom settings visual checks", "", ...results, "",
-    "The edit interaction loaded the current folder, preserved a changed selection during resize, and cancelled the edit.",
-    "Retry issued a new request when Atom was unavailable.",
+    ...(!requestedStates.length || requestedStates.includes("connected")
+      ? ["The edit interaction loaded the current folder, preserved a changed selection during resize, and cancelled the edit."] : []),
+    ...(!requestedStates.length || requestedStates.includes("unavailable")
+      ? ["Retry issued a new request when Atom was unavailable."] : []),
   ].join("\n"));
 } finally {
   await browser.close();

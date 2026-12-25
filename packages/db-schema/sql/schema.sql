@@ -5722,3 +5722,9 @@ ALTER TABLE atom_profile_keys ADD COLUMN IF NOT EXISTS follow_kind TEXT NOT NULL
 -- Saved before the key is made, so a lost reply is found again by this name.
 ALTER TABLE atom_profile_keys ADD COLUMN IF NOT EXISTS atom_agent_id TEXT NOT NULL UNIQUE
     DEFAULT 'soulstream-' || gen_random_uuid();
+ALTER TABLE atom_connection ADD COLUMN IF NOT EXISTS sync_ancestors JSONB;
+ALTER TABLE atom_connection ADD COLUMN IF NOT EXISTS sync_local_fingerprint TEXT;
+ALTER TABLE atom_connection ADD COLUMN IF NOT EXISTS sync_behind_since TIMESTAMPTZ;
+ALTER TABLE atom_connection ADD COLUMN IF NOT EXISTS sync_retry_at TIMESTAMPTZ;
+ALTER TABLE atom_connection ADD COLUMN IF NOT EXISTS sync_failures INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE atom_connection ADD COLUMN IF NOT EXISTS sync_problems JSONB NOT NULL DEFAULT '[]';

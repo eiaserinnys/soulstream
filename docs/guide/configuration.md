@@ -372,6 +372,14 @@ Confirm you have reviewed any access losses, then select **Apply permissions**. 
 
 Atom's reserved password owner (`owner@local`) is reported in the preview. To sync an Admin account, use a Soulstream sign-in account with a regular email address. Use Atom's **Permissions** page to remove access that was granted in Atom. To restore access, update the person's permissions in Soulstream and sync again, or add access directly in Atom.
 
+### Keep Atom up to date automatically
+
+After **Sync now** has successfully applied permissions for the current connection, turn on **Auto-sync** below it. It is off by default. While it is on, changes in Soulstream can remove people’s and keys’ Atom access without a preview. Replacing the connection or removing the last folder mapping turns it off.
+
+Soulstream checks for changes every 30 seconds. With Atom available, a change usually reaches it on the next check, plus the time it takes to apply. Soulstream permission edits continue while Atom is slow or unavailable. Failed syncs retry with increasing delays of up to five minutes. A restart resumes the saved settings and retry schedule.
+
+The Atom page shows the last successful sync, how long Atom has been behind, and any problems that need attention. If an account needs an Admin to let Soulstream manage it, use **Sync now** to review that account. Other eligible changes are applied automatically.
+
 ### Give an MCP profile its own Atom key
 
 Agents normally reach Atom with the shared `atom` server entry and its key. An Admin can give an MCP profile its own key instead, limited to what one person or group can read or write in Soulstream.
