@@ -51,6 +51,7 @@ export interface ProviderUsageSnapshot {
 }
 
 export interface ProviderUsageResponse {
+  codexIdentity?: string;
   type: string;
   requestId: string;
   success: boolean;
@@ -67,6 +68,7 @@ export interface ProviderUsageCommandHandler {
 }
 
 export interface ProviderUsageServiceConfig {
+  readCodexIdentity?: () => Promise<string>;
   enabledBackends?: readonly ("claude" | "codex" | "antigravity")[];
   antigravity?: AntigravityUsageConfig;
   opencodeGo?: OpencodeGoUsageConfig;
@@ -192,6 +194,7 @@ export class ProviderUsageService implements ProviderUsageCommandHandler {
         type: responseType,
         requestId,
         success: true,
+        ...((!provider || provider === "codex") && this.config.readCodexIdentity ? { codexIdentity: await this.config.readCodexIdentity() } : {}),
         data,
       };
     } catch (err) {

@@ -71,7 +71,7 @@ export interface TaskRuntimeCompositionParams {
   worktreeResolver?: WorktreeExecutionResolver;
   sessionMutations?: Pick<SessionMutationHost, "setModelSelection">;
   sessionIsolation?: SessionIsolationComposition;
-  turnAccessOptions?: Pick<WorkerTurnAccessOptions, "now" | "delay">;
+  turnAccessOptions?: Pick<WorkerTurnAccessOptions, "now" | "delay" | "readCodexIdentity">;
 }
 
 export function createWorkerAttachmentRuntime(

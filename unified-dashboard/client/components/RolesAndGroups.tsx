@@ -68,6 +68,7 @@ export function RolesAndGroups({
   const [name, setName] = useState("");
   const [entries, setEntries] = useState<Entry[]>([]);
   const [rules,setRules]=useState<Rule[]>([]);
+  const [codexErrorKey,setCodexErrorKey]=useState<string>();
   const [codexError,setCodexError]=useState("");
   const [incomplete,setIncomplete]=useState(false);
   const [members, setMembers] = useState<string[]>([]);
@@ -152,6 +153,7 @@ export function RolesAndGroups({
       const data = await result.json();
       if (result.status === 409 && data.code === "codex_identity_unavailable") {
         setWarning(null);
+        setCodexErrorKey(data.accountKey);
         setCodexError(data.detail);
         if (!rules.some(r => r.kind === "backend_account" && r.backendId === "codex")) setError(data.detail);
         return;
@@ -159,6 +161,7 @@ export function RolesAndGroups({
       checkContradictionResponse(result.status, data);
       if (!result.ok) throw new Error(result.status === 409 && typeof data.detail === "string" ? data.detail : t("admin.users.saveChangesError"));
       setId(data.id);
+      if (!group && Array.isArray(data.backendEntries)) setRules(data.backendEntries);
       setWarning(null);
       await reload();
     } catch (e) {
@@ -363,7 +366,7 @@ export function RolesAndGroups({
           </div>
           {missing ? <p role="alert">{t("admin.backendRules.missing")}</p> : (
             <BackendRules key={id} fresh={!id} rules={rules} change={setRules}
-              request={request} explain={onOpenAccessExplain} codexError={codexError} />
+              request={request} explain={onOpenAccessExplain} codexError={codexError} codexErrorKey={codexErrorKey} />
           )}
         </>
       )}

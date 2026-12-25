@@ -11,7 +11,7 @@ import { isRecord } from "../../../packages/wire-schema/src/json_record";
 
 export type ClaudeAccount = WireAccount & { can_use?: boolean; can_manage?: boolean };
 export type SetupAccess = { admin: boolean; email: string; backends: readonly string[]; canManage: boolean };
-export type AccountRoles = { backend: string; key: string; allowed: string[]; denied: string[]; allowedByBackend: string[] };
+export type AccountRoles = { backend: string; key: string; allowed: string[]; denied: string[]; savedCodexRoles?: string[]; allowedByBackend: string[] };
 type RoleSummary = { accounts: AccountRoles[]; claude?: string[] };
 
 export function useAccountRoles(request: typeof fetch, enabled: boolean, nodes: { name: string; backends: readonly string[] }[], ids: string[]) {
@@ -267,7 +267,9 @@ export function requestErrorMessage(error: unknown, t: ReturnType<typeof useTran
 }
 
 export function codexAccessNote(roles: AccountRoles | undefined, admin: boolean, t: ReturnType<typeof useTranslation>["t"]) {
-  if (!roles?.allowedByBackend.length) return undefined;
-  return t("accounts.access.codex", { roles: roles.allowedByBackend.join(", ") }) + " " +
-    t(admin ? "accounts.access.change" : "accounts.access.ask");
+  const notes = [];
+  if (roles?.allowedByBackend.length) notes.push(t("accounts.access.codex", { roles: roles.allowedByBackend.join(", ") }));
+  if (roles?.savedCodexRoles?.length) notes.push(t("accounts.access.codexSingle", { roles: roles.savedCodexRoles.join(", ") }));
+  if (!notes.length) return undefined;
+  return [...notes, t(admin ? "accounts.access.change" : "accounts.access.ask")].join(" ");
 }

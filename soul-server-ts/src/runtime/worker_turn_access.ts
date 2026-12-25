@@ -27,6 +27,7 @@ export const WORKER_NOTIFICATION_ACCESS_POLICY: WorkerTurnAccessPolicy = {
 };
 
 export interface WorkerTurnAccessOptions {
+  readCodexIdentity?: () => Promise<string>;
   logger: Pick<Logger, "warn" | "info">;
   now?: () => number;
   delay?: (delayMs: number) => Promise<void>;
@@ -103,7 +104,7 @@ export async function readWorkerTurnAccess(
     }
     attempts += 1;
     const attemptStartedAtMs = now();
-    const outcome = await attemptWorkerTurnAccess(orchProxyConfig, path, deliveryIds, attemptTimeoutMs);
+    const outcome = await attemptWorkerTurnAccess(orchProxyConfig, path, deliveryIds, attemptTimeoutMs, await options.readCodexIdentity?.());
     if (outcome.ok) {
       if (attempts > 1) {
         logger.info(
@@ -157,10 +158,11 @@ async function attemptWorkerTurnAccess(
   path: string,
   deliveryIds: readonly string[] | undefined,
   timeoutMs: number,
+  identity?: string,
 ): Promise<AttemptOutcome> {
   let response: Response;
   try {
-    response = await fetchOrchResponse(orchProxyConfig, "GET", path, undefined, { timeoutMs });
+    response = await fetchOrchResponse(orchProxyConfig, "GET", path, undefined, { timeoutMs, ...(identity ? { headers: { "x-codex-identity": identity } } : {}) });
   } catch (error) {
     return classifyRequestFailure(error);
   }

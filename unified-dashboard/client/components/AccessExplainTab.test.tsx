@@ -171,3 +171,25 @@ it("merges accounts, switches targets and explains Use separately from Set up", 
     await act(async () => root.unmount());
   }
 });
+
+it("explains a stale Codex permission without an identity", async () => {
+  const { root, container } = createDomView();
+  const request: typeof fetch = async url => {
+    const path = String(url);
+    if (path.includes("subjects")) return Response.json({agentProfiles:[],sessions:[],savedAccounts:[]});
+    if (path.includes("explain?")) return Response.json({allowed:false,roles:[],scope:{kind:"accounts",accountIds:[]},
+      staleCodex:{state:"different",node:"Studio"}});
+    if (path.includes("summary")) return Response.json({nodes:[]});
+    if (path.includes("accounts")) return Response.json({accounts:[]});
+    return Response.json({users:[{id:"u",email:"member@test"}],folders:[]});
+  };
+  try {
+    await act(async () => root.render(<I18nextProvider i18n={createI18n("en")}><AccessExplainTab request={request}/></I18nextProvider>));
+    for (const [index, value] of [[0,"u"],[5,"codex"]] as const) await act(async () => {
+      const select = container.querySelectorAll("select")[index]!;
+      select.value = value;
+      select.dispatchEvent(new Event("change",{bubbles:true}));
+    });
+    expect(container.textContent).toContain("Stale Codex account grant (different login on Studio)");
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});

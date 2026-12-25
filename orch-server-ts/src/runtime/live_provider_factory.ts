@@ -260,7 +260,7 @@ export type CreateLiveOrchestratorProviderBundleOptions = {
 
 type LiveUsageSummaryRouteOptions = Omit<UsageSummaryRouteOptions, "service"> & {
   readonly service: UsageSummaryRouteOptions["service"] & ModelPresetUsageSummary &
-    Partial<Pick<UsageSummaryService, "refreshNode">>;
+    Partial<Pick<UsageSummaryService, "refreshNode" | "codexIdentity">>;
 };
 
 export function createLiveOrchestratorProviderBundle(
@@ -386,7 +386,7 @@ export function createLiveOrchestratorProviderBundle(
   const profileUse = dbSqlResolver && authAudit
     ? createProfileUseAccess(dbSqlResolver, authAudit.recordRefusal)
     : undefined;
-  const backendSetup = dbSqlResolver && authAudit ? createBackendSetup(dbSqlResolver, authAudit) : undefined;
+  const backendSetup = dbSqlResolver && authAudit ? createBackendSetup(dbSqlResolver, authAudit, options.usageSummaryRoutes.service.codexIdentity) : undefined;
   const dashboardAccessProvider = createLiveDashboardAccessProvider({
     backendSetup,
     profileUse,

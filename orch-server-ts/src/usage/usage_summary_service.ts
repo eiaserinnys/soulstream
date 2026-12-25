@@ -1,3 +1,4 @@
+import { reportedCodexIdentity } from "../session/backend_permission.js";
 import type {
   NodeCommandResponse,
   RequestResponseNodeCommandPayload,
@@ -124,6 +125,7 @@ export type UsageSummaryServiceOptions = {
 type ProviderUsageCommandPayload = RequestResponseNodeCommandPayload<"provider_usage_get">;
 
 type ProviderUsageCommandResponse = NodeCommandResponse & {
+  readonly codexIdentity?: unknown;
   readonly success?: unknown;
   readonly data?: unknown;
   readonly error?: unknown;
@@ -137,7 +139,16 @@ type MutableNodeState = {
   disconnectedSince: string | null;
 };
 
+
 export class UsageSummaryService {
+  private readonly codexIdentities = new Map<string, { connectionId: string; value: string }>();
+
+  readonly codexIdentity = async (nodeId: string) => {
+    const node = this.registry.getConnectedNode(nodeId);
+    const report = this.codexIdentities.get(nodeId);
+    return node && report && node.connectionId === report.connectionId ? report.value : "unknown";
+  };
+
   private readonly registry: UsageSummaryRegistry;
   private readonly bridge: UsageSummaryBridge;
   private readonly pollIntervalMs: number;
@@ -601,7 +612,10 @@ export class UsageSummaryService {
         : { type: "provider_usage_get", provider },
       { timeoutMs: this.nodeTimeoutMs },
     );
-    const response = await this.bridge.sendPendingCommand({ node, command });
+    const { codexIdentity, ...response } = await this.bridge.sendPendingCommand({ node, command });
+    if (!provider || provider === "codex") this.codexIdentities.set(nodeId, {
+      connectionId: node.connectionId, value: reportedCodexIdentity(codexIdentity),
+    });
     if (response.success !== true) {
       throw new Error(anyStringOrEmpty(response.error) || `Provider usage failed for node ${nodeId}`);
     }

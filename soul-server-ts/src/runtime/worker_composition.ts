@@ -1,3 +1,5 @@
+import { readCodexIdentity } from "../auth/codex_account_identity.js";
+import { sanitizeCodexEnv } from "../engine/codex_env.js";
 import type { Logger } from "pino";
 import { selectTaskAccount } from "../runner/runner_process_runtime_factory.js";
 import { hostMessages } from "../security/host_access.js";
@@ -67,10 +69,11 @@ export type { WorkerComposition, WorkerCompositionParams } from "./worker_compos
 export function createNotificationScopeResolver(
   config: ReturnType<typeof buildOrchProxyConfig>,
   logger: Pick<Logger, "warn" | "info">,
+  identity?: () => Promise<string>,
 ) {
   return async (sessionId: string, deliveryId: string) => {
     const decision = await readWorkerTurnAccess(
-      config, sessionId, [deliveryId], WORKER_NOTIFICATION_ACCESS_POLICY, { logger },
+      config, sessionId, [deliveryId], WORKER_NOTIFICATION_ACCESS_POLICY, { logger, readCodexIdentity: identity },
     );
     return decision.scopedSteering === true || decision.deniedDeliveryIds?.includes(deliveryId) === true;
   };
@@ -79,6 +82,7 @@ export function createNotificationScopeResolver(
 export async function composeWorkerRuntime(params: WorkerCompositionParams): Promise<WorkerComposition> {
   const { env, logger, agentRegistry, mcpConfigService, codexCliPath, antigravityCliPath, agentProfileSource } = params;
   const modelCatalog = params.modelCatalog;
+  const identity = () => readCodexIdentity(codexHomeDir(process.env), sanitizeCodexEnv(buildWorkerProcessEnv(env, process.env)), env.CODEX_API_KEY);
   let upstreamAdapter: UpstreamAdapter | null = null;
   subscribeModelCatalogReannounce({ store: modelCatalog.presetSecrets, logger, currentAdapter: () => upstreamAdapter });
   if (params.modelCatalogStore) {
@@ -89,7 +93,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const claudeLoginService = claudeAccounts ? composeClaudeLoginService({ accounts: claudeAccounts, claudeAuth, logger }) : undefined;
   const agentLoginService = composeAgentLoginService({ logger, codexCliPath: env.CODEX_CLI_PATH, antigravityCliPath: env.AGY_CLI_PATH, fetchUsage: (provider) => providerUsage.fetchProvider(provider) });
   const providerUsage = new ProviderUsageService({
-    claudeAuth, claudeAccounts, modelCatalog, logger, enabledBackends: env.SOULSTREAM_BACKENDS, codexHome: codexHomeDir(process.env), opencodeGo: { apiKey: env.opencodeGoApiKey },
+    claudeAuth, claudeAccounts, modelCatalog, logger, enabledBackends: env.SOULSTREAM_BACKENDS, readCodexIdentity: identity, codexHome: codexHomeDir(process.env), opencodeGo: { apiKey: env.opencodeGoApiKey },
     antigravity: {
       cliPath: antigravityCliPath?.path,
       environment: antigravityEnvironment(process.env),
@@ -253,7 +257,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     modelCatalog,
     sessionMutations,
     observePersistentResume, attachmentRuntime.taskRuntime.prepareAttachmentInput,
-    createNotificationScopeResolver(orchProxyConfig, logger),
+    createNotificationScopeResolver(orchProxyConfig, logger, identity),
   );
   worktreeService = composeWorktreeService(env, orchHostClientDeps,
     () => listActiveTaskWorkspaceDirs(taskManager.listTasks(), (profileId) => agentRegistry.get(profileId)?.workspace_dir),
@@ -311,6 +315,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     executable: "verified",
   });
   taskRuntime = composeTaskRuntime({
+    turnAccessOptions: { readCodexIdentity: identity },
     env,
     db,
     logger,

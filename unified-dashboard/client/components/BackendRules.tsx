@@ -31,11 +31,11 @@ async function loadAccounts(request: typeof fetch, central: string) {
 
 export function BackendRules({
   rules,
-  change,
+  change: onChange,
   request,
   fresh,
   explain,
-  codexError,
+  codexError, codexErrorKey,
 }: {
   rules: Rule[];
   change: (next: Rule[]) => void;
@@ -43,6 +43,7 @@ export function BackendRules({
   fresh: boolean;
   explain?: () => void;
   codexError: string;
+  codexErrorKey?: string;
 }) {
   const { t } = useTranslation();
   const label = (id: string) => t("admin.backendRules." + id);
@@ -50,6 +51,16 @@ export function BackendRules({
   const [list, setList] = useState<Awaited<ReturnType<typeof loadAccounts>>>();
   const [expanded, setExpanded] = useState<string>();
   const central = label("central");
+  // Local edits replace the array. A new array from the server starts a new editing baseline.
+  const saved = useRef(rules);
+  const draft = useRef<Rule[] | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (rules !== draft.current) saved.current = rules;
+  }, [rules]);
+  function change(next: Rule[]) {
+    draft.current = next;
+    onChange(next);
+  }
   const panel = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const nearby = useRef<Element[]>([]);
@@ -97,7 +108,9 @@ export function BackendRules({
   const root = { kind: "backend_root" } as const;
   function action(target: Target, level: Level) {
     const matches = (entry: Rule) => key(entry) === key(target) && entry.level === level;
-    const own = rules.find(matches)?.effect;
+    const entry = rules.find(matches);
+    const own = entry?.effect;
+    const inactive = entry?.updateIdentity ? undefined : entry?.identityState;
     const parent =
       target.kind === "backend_account"
         ? rules.find((r) => r.kind === "backend" && r.backendId === target.backendId && r.level === level)?.effect
@@ -109,14 +122,17 @@ export function BackendRules({
     const denied = locked || own === "deny";
     const allowed = !denied && (inherited || own === "allow");
     const unavailable =
-      target.kind === "backend_account" && (target.backendId === "codex" || disconnected(target));
+      target.kind === "backend_account" && disconnected(target);
     function set(effect?: "allow" | "deny") {
       const row = [...(panel.current?.querySelectorAll<HTMLElement>(rowSelector) ?? [])].find(
         (item) => item.dataset.ruleRow === key(target),
       );
       holdFocus(row);
       const rest = rules.filter((r) => !matches(r));
-      change(effect ? [...rest, { ...target, level, effect }] : rest);
+      const refresh = effect === "allow" && target.kind === "backend_account" && target.backendId === "codex" &&
+        saved.current.some(r => matches(r) && r.effect === "allow" &&
+          (r.identityState === "different" || r.identityState === "unknown"));
+      change(effect ? [...rest, { ...target, level, effect, ...(refresh && { updateIdentity: true }) }] : rest);
     }
     const caption = label(level === "use" ? "denyUse" : "denyManage");
     const check = (
@@ -130,7 +146,19 @@ export function BackendRules({
         {inherited && !denied && <span className="text-muted-foreground">{label("included")}</span>}
       </label>
     );
-    const badge = own === "deny" && (
+    const badge = inactive === "different" || inactive === "unknown" ? (
+      <div key={level} className="flex flex-wrap items-center gap-2">
+        <strong>{label(level)} · {label(inactive)}</strong>
+        {inactive === "different" && <Button size="sm" variant="outline" disabled={unavailable}
+          onClick={(event) => {
+            holdFocus(event.currentTarget.closest(rowSelector));
+            change(rules.map(r => matches(r) ? { ...r, updateIdentity: true } : r));
+          }}>
+          {label("updateIdentity")}
+        </Button>}
+        <Button size="sm" variant="outline" onClick={() => set()}>{label("remove")}</Button>
+      </div>
+    ) : own === "deny" && (
       <div key={level} className="flex flex-wrap items-center gap-2 text-accent-red">
         <strong>{caption}</strong>
         <span>{label("override")}</span>
@@ -180,6 +208,7 @@ export function BackendRules({
         </div>
         {use.badge}
         {manage.badge}
+        {backendId === "codex" && <p className="text-muted-foreground">{label("codex")}</p>}
         {[...rows].map(([id, { target: account, locations }]) => {
           if (account.backendId !== backendId) return null;
           const use = action(account, "use"),
@@ -237,8 +266,7 @@ export function BackendRules({
               </div>
               {use.badge}
               {manage.badge}
-              {backendId === "codex" && <p className="text-muted-foreground">{label("codex")}</p>}
-              {backendId === "codex" && codexError && (use.own || manage.own) && (
+              {backendId === "codex" && codexError && (codexErrorKey ? codexErrorKey === account.accountKey : use.own || manage.own) && (
                 <p role="alert" className="text-destructive-foreground">
                   {codexError}
                 </p>

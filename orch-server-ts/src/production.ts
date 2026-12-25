@@ -1,7 +1,7 @@
 import { RuntimeConfigRuleError } from "./system/runtime_config_issue.js";
 import { StartupPreflightError } from "./runtime/startup_preflight.js";
 import { claudePermissions, type Viewer } from "./usage/account_visibility.js";
-import { createBackendPermissionResolver } from "./session/backend_permission.js";
+import { createBackendPermissionResolver, turnIdentity } from "./session/backend_permission.js";
 import { installAccess } from "./auth/install_access.js";
 import { createSessionCommandAudit } from "./audit/session_command_audit.js";
 import { createTurnAccess, requireTurn } from "./session/turn_access.js";
@@ -634,7 +634,8 @@ export async function createLiveProductionApplication(
       return task;
     },
   });
-  const backendPermissions = createBackendPermissionResolver(() => sqlResolver.resolveSql(), async () => null);
+  const liveIdentity = async (node: string) => usageSummaryService?.codexIdentity(node) ?? "unknown";
+  const backendPermissions = createBackendPermissionResolver(() => sqlResolver.resolveSql(), liveIdentity);
   const accountViewer = async (email: string): Promise<Viewer | null> => {
     const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
     if (!user || user.disabled) return null;
@@ -744,12 +745,12 @@ export async function createLiveProductionApplication(
     ));
   }
   async function executionAccounts(permission: Awaited<ReturnType<typeof resolveAgentEffectivePermission>>,
-    id: string, storedPreset?: string | null, sessionType?: string | null, model?: string | null) {
+    id: string, storedPreset?: string | null, sessionType?: string | null, model?: string | null, resolve = backendPermissions) {
     const profile = permission.agentProfileId ? await providers.agentProfileRoutes.repository.get(permission.agentProfileId) : null;
     const presets = knownModelPresetsAndAliases(providers.modelCatalog);
     const backend = resolveExecutionBackend(presets, storedPreset, profile?.backend, sessionType);
     const accounts: ExecutionAccounts = {
-      scopes: await permission.resolveAccountScopes(backendPermissions),
+      scopes: await permission.resolveAccountScopes(resolve),
       customEndpoint: claudeEndpointClassifier(presets, providers.modelCatalog.snapshot(), profile, storedPreset, model),
       reportDenied: backendId => providers.authRoutes.audit?.recordRefusal?.({
         action:"backend.use", channel:"worker", agentSessionId:id, agentProfileId:permission.agentProfileId ?? undefined,
@@ -1389,13 +1390,15 @@ export async function createLiveProductionApplication(
     ...buildProductionRouteOptions({
       backendPermissions,
       resolveAuditSql: resolveSqlClient,
-      async turnAccounts(id, nodeId, deliveryIds) {
+      async turnAccounts(id, nodeId, deliveryIds, identity) {
+        const resolve = identity === undefined ? backendPermissions : createBackendPermissionResolver(
+          () => sqlResolver.resolveSql(), turnIdentity(liveIdentity, nodeId, identity));
         const sql = await sqlResolver.resolveSql();
         const node = registry.getConnectedNode(nodeId) ?? {nodeId, capabilities:{}};
         const [row] = await sql<{model_preset:string|null;model:string|null;session_type:string|null}[]>`SELECT model_preset,model,session_type FROM sessions WHERE session_id = ${id}`;
         const {owner, accounts, backend, deniedDeliveryIds} = await selectTurnAccounts(deliveryIds ?? [], node, async ids => {
           const {permission, owner} = await readSessionPermission(id, ids);
-          return {owner, ...await executionAccounts(permission, id, row?.model_preset, row?.session_type, row?.model)};
+          return {owner, ...await executionAccounts(permission, id, row?.model_preset, row?.session_type, row?.model, resolve)};
         });
         requireWorkerScope(accounts, backend, node);
         return {owner, scopes: accounts.scopes, deniedDeliveryIds};
@@ -2152,7 +2155,7 @@ function warningMessage(message: string, error: unknown): string {
 
 type ProductionRouteOptionDeps = {
   readonly backendPermissions?: ReturnType<typeof createBackendPermissionResolver>;
-  readonly turnAccounts?: (id:string, nodeId:string, deliveries?:readonly string[]) => Promise<{owner: Awaited<ReturnType<SessionOwnerResolver>>; scopes: ExecutionAccounts["scopes"]; deniedDeliveryIds?: string[]}>;
+  readonly turnAccounts?: (id:string, nodeId:string, deliveries?:readonly string[], identity?:string) => Promise<{owner: Awaited<ReturnType<SessionOwnerResolver>>; scopes: ExecutionAccounts["scopes"]; deniedDeliveryIds?: string[]}>;
   readonly resolveAuditSql?: () => Promise<SqlClient>;
   readonly config: CreateAppOptions["config"];
   readonly runtime: OrchestratorRuntimeServices;
@@ -2390,7 +2393,7 @@ export function buildProductionRouteOptions({
       nodeCredentials,
     },
     adminUsersRoutes: { ...providers.adminUsersRoutes, provider: { ...providers.adminUsersRoutes.provider, ...adminAccess,
-      backendPermissions, connectedNodes: () => runtime.registry.listConnectedNodes() } },
+      backendPermissions, codexIdentity: usageSummary.codexIdentity, connectedNodes: () => runtime.registry.listConnectedNodes() } },
     atomRoutes: providers.atomRoutes,
     authRoutes: providers.authRoutes,
     attachmentRoutes: providers.attachmentRoutes,
@@ -2621,10 +2624,10 @@ export function buildProductionRouteOptions({
         const nodeId = auth.principal?.node_id ?? (typeof claimedNode === "string" ? claimedNode : undefined);
         return nodeId && resolveAuditSql ? setSteeringExecutionTurn(await resolveAuditSql(), { ...turn, nodeId }) : false;
       },
-      async turnAccess(id, nodeId, deliveryIds, completionRevision) {
+      async turnAccess(id, nodeId, deliveryIds, completionRevision, identity) {
         const session = await (await persistenceRepositoryProvider()).sessionReads.getSession(id);
         if (!session || (nodeId && session.node_id !== nodeId)) throw new Error("Session unavailable for turn access");
-        const turn = await turnAccounts?.(id, nodeId ?? String(session.node_id), deliveryIds);
+        const turn = await turnAccounts?.(id, nodeId ?? String(session.node_id), deliveryIds, nodeId ? identity ?? "unknown" : "unknown");
         const owner = turn ? turn.owner : await resolveMcpSessionOwner?.(id, deliveryIds);
         const profile = typeof session.agent_id === "string" ? await providers.agentProfileRoutes.repository.get(session.agent_id) : null;
         const isAdmin = owner && (owner.access ? !owner.access.restricted : await adminAccess.isAdminEmail(owner.ownerEmail));

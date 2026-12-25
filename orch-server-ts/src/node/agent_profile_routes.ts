@@ -1,3 +1,4 @@
+import { reportedCodexIdentity } from "../session/backend_permission.js";
 import { SessionCommandRouteError, sessionCommandRouteErrorResponse } from "../session/session_command_router.js";
 import type { AccountScopes } from "../session/agent_effective_permission.js";
 import { createHash } from "node:crypto";
@@ -96,7 +97,7 @@ export class AgentProfileVersionConflictError extends Error {
 
 export type AgentProfileRouteOptions = {
   setSteeringTurn?: (request: FastifyRequest, input: { sessionId: string; registrationId: string; turnId: string; deliveryIds: string[] | null }) => Promise<boolean>;
-  turnAccess?: (id: string, nodeId: string | undefined, deliveryIds?: readonly string[], completionRevision?: string) => Promise<{ deniedDeliveryIds?: string[]; accountScopeByBackend?: AccountScopes; nonAdminOwner: boolean; profileAllowListed: boolean; scopedSteering?: boolean; scopedCompletion?: boolean; requiredTier?: "restricted"; adminOwnerEmail?: string }>;
+  turnAccess?: (id: string, nodeId: string | undefined, deliveryIds?: readonly string[], completionRevision?: string, codexIdentity?: string) => Promise<{ deniedDeliveryIds?: string[]; accountScopeByBackend?: AccountScopes; nonAdminOwner: boolean; profileAllowListed: boolean; scopedSteering?: boolean; scopedCompletion?: boolean; requiredTier?: "restricted"; adminOwnerEmail?: string }>;
   readonly repository: AgentProfileRepository;
   readonly resolveActorId?: (request: FastifyRequest) => Promise<string | undefined>;
   readonly bundleRepository: ContextBundleRepository;
@@ -162,6 +163,9 @@ export function registerAgentProfileRoutes(
         return reply.code(400).send({ detail: "Invalid completion revision" });
       }
       try {
+        const identity = request.headers["x-codex-identity"];
+        if (identity !== undefined) return reply.send(await options.turnAccess(session, nodeId, ids, completionRevision,
+          reportedCodexIdentity(identity)));
         return reply.send(completionRevision === undefined
           ? await options.turnAccess(session, nodeId, ids)
           : await options.turnAccess(session, nodeId, ids, completionRevision));

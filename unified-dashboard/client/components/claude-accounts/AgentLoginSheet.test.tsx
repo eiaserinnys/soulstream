@@ -386,3 +386,14 @@ describe("AgentLoginSheet", () => {
     });
   });
 });
+
+it("warns about saved account permissions even when no role currently grants access", async () => {
+  const { codexAccessNote } = await import("../../lib/claude-auth-api");
+  const { createI18n } = await import("@soulstream/i18n");
+  const accessNote = codexAccessNote({ backend: "codex", key: "node:Studio", allowed: [], denied: [],
+    allowedByBackend: [], savedCodexRoles: ["Developers"] }, true, createI18n("en").t);
+  const server = fakeServer({ post: [flow("url_ready", "codex", { auth_url: AUTH_URL, user_code: USER_CODE })] });
+  await act(async () => root.render(<AgentLoginSheet accessNote={accessNote} nodeId="Studio" provider="codex"
+    request={server.request} onClose={vi.fn()} onDone={vi.fn()} />));
+  expect(text()).toContain("Developers stops working if you sign in with a different account");
+});

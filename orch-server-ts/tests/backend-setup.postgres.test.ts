@@ -133,21 +133,21 @@ it("names only applicable roles on manageable accounts, including unassigned rol
       (${manager!.id},'backend','codex',null,'manage','allow',null),
       (${manager!.id},'backend_account','codex','node:hidden','manage','deny',null),
       (${all!.id},'backend_root',null,null,'use','allow',null),
-      (${stale!.id},'backend_account','codex','node:desk','use','allow','old'),
+      (${stale!.id},'backend_account','codex','node:desk','use','allow','oauth:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),
       (${blocked!.id},'backend_root',null,null,'use','allow',null),
       (${blocked!.id},'backend','codex',null,'use','deny',null),
       (${blocked!.id},'backend_account','claude','abc','use','deny',null)`;
     let email = "manager@test";
     registerBackendSetupRoutes(app, {
       currentEmail: () => email, isAdminEmail: value => value === "admin@test",
-      backendSetup: createBackendSetup(resolver, { recordRefusal: () => {} }, async () => "current"),
+      backendSetup: createBackendSetup(resolver, { recordRefusal: () => {} }, async () => "oauth:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
       preferences: createLiveUserPreferencesRepository({ sqlResolver: resolver }),
       nodes: () => [], enabled: () => false, hasSessions: async () => false, summary: () => ({ nodes: [] }),
     });
     const url = "/api/backend-setup/account-roles?claude=ABC&codex=node:desk&codex=node:hidden&antigravity=node:desk";
     const read = async () => (await app.inject(url)).json();
     expect(await read()).toEqual({ accounts: [{ backend: "codex", key: "node:desk",
-      allowed: ["All backends"], denied: ["Restricted"], allowedByBackend: ["All backends"] }] });
+      allowed: ["All backends"], denied: ["Restricted"], allowedByBackend: ["All backends"], savedCodexRoles: ["Old login"] }] });
     await sql`DELETE FROM role_entries WHERE role_id=${manager!.id}`;
     expect((await app.inject(url)).statusCode).toBe(403);
     await sql`INSERT INTO role_entries(role_id,resource_kind,backend_id,account_key,level,effect)

@@ -58,7 +58,7 @@ const snapshot = {
 let db: IsolatedPostgres, user: string, role: string;
 const resolve = createBackendPermissionResolver(
   async () => db.sql as unknown as LivePostgresSql,
-  async () => "saved",
+  async () => "oauth:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 );
 async function viewer() {
   const [row] = await db.sql`SELECT is_admin,disabled FROM users WHERE id=${user}`;
@@ -66,7 +66,7 @@ async function viewer() {
   return row.is_admin ? ("admin" as const) : resolve({ kind: "user", id: user });
 }
 async function rule(key: string | null, effect = "allow", level = "use", backend = "claude") {
-  await db.sql`INSERT INTO role_entries(role_id,resource_kind,backend_id,account_key,level,effect,account_identity_hash) VALUES(${role},${key ? "backend_account" : "backend"},${backend},${key},${level},${effect},${backend === "codex" ? "saved" : null})`;
+  await db.sql`INSERT INTO role_entries(role_id,resource_kind,backend_id,account_key,level,effect,account_identity_hash) VALUES(${role},${key ? "backend_account" : "backend"},${backend},${key},${level},${effect},${backend === "codex" ? "oauth:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" : null})`;
 }
 const app = Fastify();
 const harness = createClaudeAuthHarness({
