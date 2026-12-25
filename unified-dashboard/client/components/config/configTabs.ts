@@ -54,6 +54,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "appearance", label: "settings.tabs.appearance.label", description: "settings.tabs.appearance.description", group: "personal", adminOnly: false, icon: Monitor },
   { id: "login", label: "settings.tabs.login.label", description: "settings.tabs.login.description", group: "personal", adminOnly: false, icon: KeyRound },
   { id: "owned_agents", label: "settings.tabs.owned_agents.label", description: "settings.tabs.owned_agents.description", group: "personal", adminOnly: false, icon: KeyRound },
+  { id: "connected_apps", label: "settings.tabs.connected_apps.label", description: "settings.tabs.connected_apps.description", group: "personal", adminOnly: false, icon: Plug },
   { id: "access_links", label: "settings.tabs.access_links.label", description: "settings.tabs.access_links.description", group: "personal", adminOnly: false, icon: Link },
   { id: "webhooks", label: "settings.tabs.webhooks.label", description: "settings.tabs.webhooks.description", group: "personal", adminOnly: false, icon: Webhook },
   { id: "my_activity", label: "settings.tabs.my_activity.label", description: "settings.tabs.my_activity.description", group: "personal", adminOnly: false, icon: Activity },

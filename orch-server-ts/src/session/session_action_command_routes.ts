@@ -320,6 +320,7 @@ export async function executeSessionIntervention(
   input: unknown,
   auditSessionId?: string | null,
   verifiedOwner?: string | null,
+  oauthPerson?: import("../audit/board_audit_actor.js").McpOAuthAuditIdentity,
 ): Promise<SessionActionResponse> {
   const body = parseObjectBody(input);
   if (!body.ok) return { status: 400, body: { error: { code: "INVALID_REQUEST", message: body.message } } };
@@ -369,7 +370,7 @@ export async function executeSessionIntervention(
     }
     throw error;
   }
-  const audit = await options.commandAudit?.(caller, targetSessionId, "steer", auditSessionId, verifiedOwner);
+  const audit = await options.commandAudit?.(caller, targetSessionId, "steer", auditSessionId, verifiedOwner, oauthPerson);
   const attributionRequired = Boolean(workerSender) || !workerRelay && (Boolean(auditSessionId || verifiedOwner) ||
     (!isServiceCaller(caller) && Boolean(options.commandAudit || options.allowUnattributedSteering) &&
       !await options.allowUnattributedSteering?.(caller)));

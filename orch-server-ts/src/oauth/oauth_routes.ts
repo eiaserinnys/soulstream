@@ -7,6 +7,7 @@ import { AUTH_COOKIE_NAME, registerDesktopHandoff, type AuthRouteOptions } from 
 import { deleteCookie } from "../auth/auth_cookie.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { oauthAdapter } from "./oauth_adapter.js";
+import { registerConnectedAppsRoutes } from "./connected_apps_routes.js";
 import { findOAuthUser, mcpOAuthScope, oauthScopes, persistOAuthProfile } from "./oauth_access.js";
 
 const oidcSessionCookie = "_session";
@@ -42,6 +43,7 @@ export type OAuthRouteOptions = {
   jwks?: NonNullable<Configuration["jwks"]>;
   cookieKeys?: string[];
   interaction?: Interaction;
+  resolveDashboardPerson?: (request: FastifyRequest) => Promise<{ id: string } | null>;
   dashboardAuth?: Pick<AuthRouteOptions, "configProvider" | "jwt" | "authorizeUser">;
 };
 
@@ -87,6 +89,7 @@ function loopbackCallback(value: unknown): boolean {
 }
 
 export function registerOAuthRoutes(app: FastifyInstance, options: OAuthRouteOptions): void {
+  registerConnectedAppsRoutes(app, options.sql, options.mcpResource, options.resolveDashboardPerson);
   let getProvider: Awaited<ReturnType<typeof createProvider>>;
   if (options.dashboardAuth) {
     app.addHook("onSend", async (request, reply, payload) => {
@@ -428,7 +431,7 @@ async function initializeProvider(options: OAuthRouteOptions): Promise<Provider>
     ? { jwks: options.jwks, cookieKeys: options.cookieKeys }
     : await getOrCreateOAuthKeys(options.sql);
   const provider = new Provider(options.issuer, {
-    adapter: oauthAdapter(options.sql),
+    adapter: oauthAdapter(options.sql, options.mcpResource),
     jwks: secrets.jwks,
     cookies: { keys: secrets.cookieKeys, names: { session: oidcSessionCookie } },
     clients: [{

@@ -9,8 +9,21 @@ export type BoardAuditActor = {
   actorKind?: import("@soulstream/page-model").PageActorKind;
   actorSessionId: string | null;
   actorUserId?: string | null;
+  oauthClient?: { clientId: string; clientName: string };
   ownedAgent?: { agentId: string; ownerEmail: string };
 };
+
+export type McpOAuthAuditIdentity = { userId: string; clientId: string; clientName: string };
+
+export function mcpOAuthAuditActor(identity: McpOAuthAuditIdentity): BoardAuditActor {
+  return {
+    actorKind: "user",
+    actorSessionId: null,
+    actorUserId: identity.userId,
+    auditChannel: "mcp",
+    oauthClient: { clientId: identity.clientId, clientName: identity.clientName },
+  };
+}
 
 export async function requestBoardAuditActor(request: FastifyRequest, resolveUser?: (request: FastifyRequest) => string | null | Promise<string | null>): Promise<BoardAuditActor | undefined> {
   const user = await resolveUser?.(request);
@@ -50,6 +63,8 @@ export async function boardAuditActor(sql: PostgresQuerySql, actor: BoardAuditAc
   return {
     channel: actor.auditChannel ?? (actor.actorKind === "user" ? "web" : "system"),
     userId,
+    sourceClientId: actor.oauthClient?.clientId,
+    actorLabel: actor.oauthClient?.clientName,
     ...(actor.ownedAgent ? { agentProfileId: actor.ownedAgent.agentId, agentOwnerUserId: userId } : {}),
   };
 }

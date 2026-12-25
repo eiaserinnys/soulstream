@@ -40,7 +40,7 @@ function mutationFields(args: Args) {
 async function mutate(options: FolderControlPlaneHostRouteOptions, operation: string, args: Args, context: McpCallContext, body: Args) {
   try {
     const actor = mutationActor(args, context);
-    return jsonResult(await request(options, operation, { ...actor, ...body, actorKind: actor.actorKind ?? "agent" }));
+    return jsonResult(await request(options, operation, { ...actor, ...body, actorKind: actor.actorKind ?? "agent" }, context.oauthPerson));
   } catch (error) { return errorResultFromError(error); }
 }
 
@@ -60,12 +60,12 @@ function mutationActor(args: Args, context: McpCallContext) {
   return { actorKind: "agent", actorSessionId };
 }
 
-async function request(options: FolderControlPlaneHostRouteOptions, operation: string, input: Args) {
+async function request(options: FolderControlPlaneHostRouteOptions, operation: string, input: Args, oauthPerson?: McpCallContext["oauthPerson"]) {
   // Match FolderService's top-level snake conversion and the old HTTP JSON boundary.
   const body = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)
     .map(([key, value]) => [key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`), value]));
   try {
-    const result = await executeFolderHostOperation(options, operation, JSON.parse(JSON.stringify(body)));
+    const result = await executeFolderHostOperation(options, operation, JSON.parse(JSON.stringify(body)), oauthPerson);
     return JSON.parse(JSON.stringify(result ?? null)) as unknown;
   } catch (error) {
     const failure = describeFolderOperationError(error);

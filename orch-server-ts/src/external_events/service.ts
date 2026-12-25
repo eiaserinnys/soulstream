@@ -10,6 +10,10 @@ export { eventName } from "./contracts.js";
 export function credentialOwner(path: string, credential: string) {
   return createHash("sha256").update(JSON.stringify(["soulstream.external.events", path, credential])).digest("hex");
 }
+export function oauthSubscriptionOwner(path: string, userId: string, clientId: string) {
+  return createHash("sha256").update(JSON.stringify(["soulstream.external.events.oauth", path, userId, clientId])).digest("hex");
+}
+
 function subscriptionId(owner: string, request: ReturnType<typeof identitySchema.parse>) {
   return "sub_" + createHash("sha256").update(JSON.stringify([owner, request.name, request.arguments.recipient_label, request.delivery.url])).digest("hex");
 }

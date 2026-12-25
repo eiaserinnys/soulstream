@@ -75,11 +75,12 @@ export async function executeFolderHostOperation(
   options: FolderControlPlaneHostRouteOptions,
   operation: string,
   body: Record<string, unknown>,
+  oauthPerson?: { email: string; clientId: string; clientName: string },
 ): Promise<unknown> {
   const service = await options.serviceProvider();
   return ["assign_session", "get_default", "get_folder_row", "get_all", "get_catalog", "get_session_assignments"].includes(operation)
     ? await dispatch(service, operation, body)
-    : await dispatchWorkspace(options, operation, body);
+    : await dispatchWorkspace(options, operation, body, oauthPerson);
 }
 
 async function dispatch(
@@ -100,7 +101,8 @@ async function dispatch(
   }
 }
 
-async function dispatchWorkspace(options: FolderControlPlaneHostRouteOptions, operation: string, body: Record<string, unknown>) {
+async function dispatchWorkspace(options: FolderControlPlaneHostRouteOptions, operation: string, body: Record<string, unknown>,
+  oauthPerson?: { email: string; clientId: string; clientName: string }) {
   if (!options.cardServiceProvider) throw new Error("Card service is not configured");
   const service = await options.cardServiceProvider();
   if (operation === "get_assigned_card_context") return service.getAssignedCardContext(requiredControlPlaneString(body,"session_id"));
@@ -135,7 +137,8 @@ async function dispatchWorkspace(options: FolderControlPlaneHostRouteOptions, op
   const actor: FolderActorParams = {
     actorKind: kind as FolderActorParams["actorKind"],
     actorSessionId: typeof body.actor_session_id === "string" ? body.actor_session_id : null,
-    actorUserId: typeof body.actor_user_id === "string" ? body.actor_user_id : null,
+    actorUserId: oauthPerson?.email ?? (typeof body.actor_user_id === "string" ? body.actor_user_id : null),
+    ...(oauthPerson && { auditChannel: "mcp", oauthClient: { clientId: oauthPerson.clientId, clientName: oauthPerson.clientName } }),
   };
   if (kind === "agent" && !actor.actorSessionId) throw statusError(422, "actor_session_id is required");
   if (kind === "user" && !actor.actorUserId) throw statusError(422, "actor_user_id is required");

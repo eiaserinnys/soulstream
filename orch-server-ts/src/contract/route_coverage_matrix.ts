@@ -16,6 +16,7 @@ import { inboundHookRouteAuthRequirements } from "../webhooks/inbound_hook_route
 import { inboundWebhookRouteAuthRequirements } from "../webhooks/inbound_webhook_routes.js";
 import { externalAccessPublicRouteAuthRequirements } from "../external_access/public_link_routes.js";
 import { oauthRouteAuthRequirements } from "../oauth/oauth_routes.js";
+import { connectedAppsRouteAuthRequirements } from "../oauth/connected_apps_routes.js";
 import { mcpHostRouteAuthRequirements } from "../mcp/mcp_host_routes.js";
 import { scheduleHostRouteAuthRequirements } from "../schedule/schedule_host_route.js";
 import { archiveStorageRouteAuthRequirements } from "../admin/archive_storage_routes.js";
@@ -84,6 +85,7 @@ import type { RouteCoverageOwner } from "./route_coverage.js";
 export const routeCoverageOwners = [
   { owner: "conversation", authRequirements: conversationRouteAuthRequirements },
   { owner: "oauth", authRequirements: oauthRouteAuthRequirements },
+  { owner: "oauth.connected-apps", authRequirements: connectedAppsRouteAuthRequirements },
   { owner: "audit", authRequirements: auditRouteAuthRequirements },
   { owner: "owned.agents", authRequirements: ownedAgentRouteAuthRequirements },
   { owner: "access.links", authRequirements: accessLinkRouteAuthRequirements },

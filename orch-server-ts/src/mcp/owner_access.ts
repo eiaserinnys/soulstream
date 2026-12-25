@@ -17,7 +17,7 @@ export async function ownerScope(options: McpHostOptions, context: McpCallContex
     : null;
   const email =
     context.principal === "external"
-      ? context.ownedAgent?.ownerEmail
+      ? context.oauthPerson?.email ?? context.ownedAgent?.ownerEmail
       : session?.ownerEmail;
   const access = context.systemCaller
     ? { restricted: false, allowedFolderIds: [] }
@@ -224,6 +224,11 @@ async function checkTool(
         ? await options.cluster.readSession(context.callerSessionId)
         : null;
       check(args.folder_id === undefined ? (inherited?.folder_id ?? null) : args.folder_id, "use");
+      if (args.card_id !== undefined) {
+        const service = await options.cards.cardServiceProvider?.();
+        const card = typeof args.card_id === "string" && await service?.getCardAccessMeta(args.card_id);
+        check(card ? card.folder_id : undefined, "use");
+      }
       break;
     }
     case "move_folder":

@@ -17,7 +17,10 @@ export function auditMcp(
     channel: "mcp",
     agentSessionId,
     agentProfileId: session?.agentProfileId ?? context.ownedAgent?.agentId,
+    userId: context.oauthPerson?.userId,
+    sourceClientId: context.oauthPerson?.clientId,
+    actorLabel: context.oauthPerson?.clientName,
     agentOwnerUserId: session?.agentOwnerUserId ?? undefined,
     invokerChain: session?.invokerChain,
-  }, session?.ownerEmail ?? context.ownedAgent?.ownerEmail));
+  }, session?.ownerEmail ?? context.oauthPerson?.email ?? context.ownedAgent?.ownerEmail));
 }

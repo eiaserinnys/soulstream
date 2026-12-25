@@ -177,6 +177,7 @@ export async function executeCreateSessionRoute(
   logger: Pick<import("fastify").FastifyRequest["log"], "warn">,
   reservedSessionId?: string,
   verifiedProfileActor?: ProfileUseActor,
+  oauthPerson?: import("../audit/board_audit_actor.js").McpOAuthAuditIdentity,
 ): Promise<SessionCreateRouteResponse> {
     const parsedBody = parseObjectBody(input);
     if (!parsedBody.ok) {
@@ -284,6 +285,10 @@ export async function executeCreateSessionRoute(
       );
       if ("response" in admission) return admission.response;
       const payload = applyModelPresetFallbacks(options, admission.payload);
+      if (oauthPerson) {
+        const audit = await options.commandAudit?.(request, payload.agentSessionId, "create", null, undefined, oauthPerson);
+        await audit?.accepted();
+      }
       const routed = options.router.createSession(payload, {
         timeoutMs: options.timeoutMs,
         beforeCreateCommand: (selection) => {

@@ -60,7 +60,7 @@ export function registerProductionAuthGuard(
         reason,
       }, email);
     };
-    if (options.externalMcpPath !== undefined && routeUrl === options.externalMcpPath) return;
+    if (options.externalMcpPath !== undefined && (routeUrl === options.externalMcpPath || routeUrl === `/.well-known/oauth-protected-resource${options.externalMcpPath}`)) return;
     const requestPath = request.url.split("?", 1)[0] ?? "/";
     if (isExternalAccessRequestPath(requestPath)) {
       // The public link surface sets these for matched routes; the guard sets

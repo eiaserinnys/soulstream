@@ -455,7 +455,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     };
     registerMcpHostRoutes(app, mcpOptions);
     if (options.externalIngress) {
-      const close = registerExternalEventsRoutes(app, mcpOptions, options.externalIngress);
+      const close = registerExternalEventsRoutes(app, mcpOptions, options.externalIngress, options.oauthRoutes);
       app.addHook("onClose", async () => { await close(); });
     }
   }
