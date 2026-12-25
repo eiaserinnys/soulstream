@@ -22,7 +22,12 @@ export interface RunnerOrphanReaperOptions {
   now?: () => number;
 }
 
-/** Reaps only processes whose runner has died and whose ancestry leads to init. */
+/**
+ * Reaps only processes whose runner has died and whose ancestry leads to the
+ * process that adopts orphans: PID 1, or the systemd user manager above this
+ * worker. `systemd --user` is a child subreaper, so orphans of a worker that
+ * runs as a user service never reach PID 1.
+ */
 export class RunnerOrphanReaper {
   private readonly platform: NodeJS.Platform;
   private readonly selfPid: number;
@@ -66,7 +71,7 @@ export class RunnerOrphanReaper {
 
   async sweep(): Promise<void> {
     if (this.platform !== "linux") return;
-    const exempt = await this.ancestorMarkers();
+    const { markers: exempt, adopters } = await this.inspectAncestors();
     const owners = new Map<string, boolean>();
     const possible = new Map<number, Candidate>();
     for (const entry of await this.listPids()) {
@@ -104,7 +109,7 @@ export class RunnerOrphanReaper {
       for (const [pid, candidate] of possible) {
         if (candidates.has(pid)) continue;
         const parent = candidates.get(candidate.ppid);
-        if (candidate.ppid === 1 || parent?.owner.marker === candidate.owner.marker) {
+        if (adopters.has(candidate.ppid) || parent?.owner.marker === candidate.owner.marker) {
           candidates.set(pid, candidate);
           changed = true;
         }
@@ -117,8 +122,9 @@ export class RunnerOrphanReaper {
     for (const candidate of candidates.values()) await this.signalCandidate(candidate);
   }
 
-  private async ancestorMarkers(): Promise<Set<string>> {
+  private async inspectAncestors(): Promise<{ markers: Set<string>; adopters: Set<number> }> {
     const markers = new Set<string>();
+    const adopters = new Set([1]);
     let pid = this.selfPid;
     while (pid > 0) {
       let status: string;
@@ -128,11 +134,14 @@ export class RunnerOrphanReaper {
         if (owner) markers.add(owner.marker);
       } catch { /* Process environment is not always readable. */ }
       if (pid === 1) break;
+      try {
+        if (pid !== this.selfPid && (await this.readProc(pid, "comm")).trim() === "systemd") adopters.add(pid);
+      } catch { /* The ancestor exited; it adopts nothing. */ }
       const info = parseStatus(status);
       if (!info || info.ppid === pid) break;
       pid = info.ppid;
     }
-    return markers;
+    return { markers, adopters };
   }
 
   private async signalCandidate(candidate: Candidate): Promise<void> {
