@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { AntigravityEphemeralExecutionError, AntigravityEphemeralExecutor } from "../src/llm/antigravity_ephemeral_executor.js";
+import { ClaudeEphemeralExecutionError } from "../src/llm/claude_ephemeral_executor.js";
 import { CodexEphemeralExecutor, NodeCodexExecProcess } from "../src/llm/codex_ephemeral_executor.js";
 
 import {
@@ -224,6 +225,80 @@ describe("ephemeral LLM routes", () => {
     expect(response.json()).toEqual({
       detail: { error: { code, message: "failed" } },
     });
+    await app.close();
+  });
+
+  it("runs backend claude through the claude generator with the resolved preset model", async () => {
+    const claudeResult = { content: '{"reply":"bonjour"}', model: "sonnet", latencyMs: 44, attempts: 1,
+      spawnDurationMs: 40, peakConcurrentSpawns: 1, usage: { input_tokens: 5, output_tokens: 3 } };
+    const claudeGenerate = vi.fn(async () => claudeResult);
+    const resolveClaudeModel = vi.fn((model: string) => model === "claude-sonnet" ? "sonnet" : model);
+    const generate = vi.fn();
+    const app = createApp({ config, ephemeralLlmRoutes: { authBearerToken: "service-token", nodeCredentials: null,
+      generator: { generate }, claudeGenerator: { generate: claudeGenerate }, resolveClaudeModel } });
+    const outputSchema = { type: "object", properties: { reply: { type: "string" } }, required: ["reply"] };
+
+    const response = await app.inject({ method: "POST", url: "/api/llm/ephemeral",
+      headers: { authorization: "Bearer service-token" },
+      payload: { prompt: "translate", model: "claude-sonnet", backend: "claude", reasoning_effort: "xhigh",
+        output_schema: outputSchema, timeout_ms: 90_000, max_attempts: 2 } });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ content: claudeResult.content, model: "sonnet", latency_ms: 44, attempts: 1,
+      usage: claudeResult.usage });
+    expect(resolveClaudeModel).toHaveBeenCalledWith("claude-sonnet");
+    expect(claudeGenerate).toHaveBeenCalledWith({ prompt: "translate", model: "sonnet", reasoningEffort: "xhigh",
+      outputSchema, timeoutMs: 90_000, maxAttempts: 2, concurrencyLimit: 1 });
+    expect(generate).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("rejects minimal reasoning effort for backend claude", async () => {
+    const claudeGenerate = vi.fn();
+    const app = createApp({ config, ephemeralLlmRoutes: { authBearerToken: "service-token", nodeCredentials: null,
+      generator: { generate: vi.fn() }, claudeGenerator: { generate: claudeGenerate } } });
+
+    const response = await app.inject({ method: "POST", url: "/api/llm/ephemeral",
+      headers: { authorization: "Bearer service-token" },
+      payload: { prompt: "hello", model: "sonnet", backend: "claude", reasoning_effort: "minimal" } });
+
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toMatchObject({ detail: { error: { code: "INVALID_EPHEMERAL_LLM_REQUEST" } } });
+    expect(claudeGenerate).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("returns 503 CLAUDE_UNAVAILABLE when no claude generator is configured", async () => {
+    const generate = vi.fn();
+    const app = createApp({ config, ephemeralLlmRoutes: { authBearerToken: "service-token", nodeCredentials: null,
+      generator: { generate } } });
+
+    const response = await app.inject({ method: "POST", url: "/api/llm/ephemeral",
+      headers: { authorization: "Bearer service-token" },
+      payload: { prompt: "hello", model: "sonnet", backend: "claude" } });
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toEqual({ detail: { error: { code: "CLAUDE_UNAVAILABLE", message: expect.any(String) } } });
+    expect(generate).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it.each([
+    ["CLAUDE_USAGE_LIMIT", 429], ["CLAUDE_UNAVAILABLE", 503], ["CLAUDE_TIMEOUT", 504],
+    ["CLAUDE_EXEC_FAILED", 502], ["CLAUDE_INVALID_OUTPUT", 502],
+  ] as const)("maps %s to HTTP %s", async (code, status) => {
+    const claudeGenerate = vi.fn(async () => { throw new ClaudeEphemeralExecutionError(code, "claude original", {
+      attempts: 1, latencyMs: 10, spawnDurationMs: 10, peakConcurrentSpawns: 1,
+    }); });
+    const app = createApp({ config, ephemeralLlmRoutes: { authBearerToken: "service-token", nodeCredentials: null,
+      generator: { generate: vi.fn() }, claudeGenerator: { generate: claudeGenerate } } });
+
+    const response = await app.inject({ method: "POST", url: "/api/llm/ephemeral",
+      headers: { authorization: "Bearer service-token" },
+      payload: { prompt: "hello", model: "sonnet", backend: "claude" } });
+
+    expect(response.statusCode).toBe(status);
+    expect(response.json()).toEqual({ detail: { error: { code, message: "claude original" } } });
     await app.close();
   });
 });
