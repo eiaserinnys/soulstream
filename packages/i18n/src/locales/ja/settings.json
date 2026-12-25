@@ -1,4 +1,54 @@
 {
+  "atom": {
+    "connection": "接続",
+    "loading": "Atom の設定を読み込んでいます…",
+    "retry": "再試行",
+    "intro": "Atom を接続すると、Soulstream のフォルダーに対応する Atom ブランチを選べます。まず Atom で管理者キーを作成してください。",
+    "guide": "接続ガイド",
+    "key": "Atom 管理者キー",
+    "connect": "接続",
+    "replace": "管理者キーを保存",
+    "replaceAction": "管理者キーを交換",
+    "disconnect": "接続を解除",
+    "disconnectDetail": "接続を解除すると、このサーバーのフォルダーの対応付けと権限のインポート状態が削除されます。",
+    "serverChangedDetail": "新しいサーバーのキーを保存すると、既存のフォルダーの対応付けと権限のインポート状態が削除されます。",
+    "parentBranch": "上の階層へ",
+    "openBranch": "下位ブランチを表示",
+    "cancel": "キャンセル",
+    "mappings": "フォルダーとブランチ",
+    "change": "変更",
+    "remove": "削除",
+    "folder": "Soulstream フォルダー",
+    "branch": "Atom ブランチ",
+    "pickFolder": "フォルダーを選択",
+    "pickBranch": "ブランチを選択",
+    "taken": "{{title}}（対応付け済み）",
+    "saveMapping": "対応付けを保存",
+    "addMapping": "対応付けを追加",
+    "state": {
+      "disabled": "Atom は無効です。",
+      "disconnected": "未接続",
+      "connected": "Atom から応答がありました。",
+      "unavailable": "保存済みのキーで Atom に接続できません。",
+      "server_changed": "Atom サーバーが変更されました。新しいサーバーの管理者キーを入力してください。"
+    },
+    "issuer": {
+      "none": "Atom にログイン用の発行者が設定されていません。",
+      "different": "Atom とこの Soulstream 環境では、ログイン用の発行者が異なります。"
+    },
+    "error": {
+      "load": "Atom の設定を読み込めませんでした。",
+      "save": "変更を保存できませんでした。",
+      "refused": "Atom がこの管理者キーを拒否しました。",
+      "unavailable": "Atom の管理 API に接続できませんでした。",
+      "stale_version": "設定が変更されました。現在の設定を確認してから再試行してください。",
+      "folder_missing": "このフォルダーは削除されました。",
+      "branch_load": "Atom のブランチを読み込めませんでした。",
+      "branch_missing": "この Atom ブランチは削除されました。",
+      "branch_taken": "この Atom ブランチはすでに対応付けられています。",
+      "mapping_missing": "この対応付けは削除されました。"
+    }
+  },
   "connectedApps": {
     "nameSource": "アプリ名は各アプリが提供しています。",
     "loading": "接続済みアプリを読み込み中",
@@ -65,6 +115,10 @@
     "deny": "拒否"
   },
   "tabs": {
+    "atom": {
+      "label": "Atom",
+      "description": "Atom を接続し、フォルダーとブランチを対応付ける"
+    },
     "my_activity": {"label":"自分のアクティビティ","description":"自分と自分のエージェントの操作を表示します。"},
     "audit_log": {"label":"監査ログ","description":"監査記録を検索してエクスポートします。"},
     "agent_owners": {

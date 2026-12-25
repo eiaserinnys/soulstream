@@ -19,6 +19,7 @@ export type RouteFamily =
   | "unknown";
 
 export type RouteKey = `${RouteMethod} ${string}`;
+export const ATOM_ADMIN_ROUTE_ROOT = "/api/admin/atom";
 
 export const EXPECTED_PUBLIC_ROUTE_KEYS = [
   "GET /api/auth/config",

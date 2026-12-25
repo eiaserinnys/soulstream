@@ -209,6 +209,10 @@ export function createDialoguesApi() {
       }
       return accessLinks(input, init);
     }
+    if (path === "/api/admin/atom" || path.startsWith("/api/admin/atom/")) {
+      if (new URLSearchParams(window.location.search).has("atomVisual")) return fetch(input, init);
+      return Response.json({ enabled: true, version: null, state: "disconnected" });
+    }
     if (path === "/api/audit/entries" || path === "/api/audit/entries.csv") {
       if (sample === "settings" && new URLSearchParams(window.location.search).has("auditVisual")) return fetch(input, init);
       return Response.json({ entries: [], next_before: null });

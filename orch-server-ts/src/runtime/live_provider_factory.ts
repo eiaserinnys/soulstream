@@ -678,6 +678,13 @@ export function createLiveOrchestratorProviderBundle(
         backendSetup,
         ...(agentOwnerAccessChange ? { agentOwnerAccessChange } : {}),
         ...(dbSqlResolver ? { auditRetention: createAuditRetention(dbSqlResolver) } : {}),
+        ...(dbSqlResolver ? { atomConnection: {
+          sql: () => dbSqlResolver.resolveSql(),
+          config: async () => {
+            const config = await configProvider.getConfig();
+            return { atom_enabled: config.atom_enabled === true, atom_server_url: typeof config.atom_server_url === "string" ? config.atom_server_url : "" };
+          },
+        } } : {}),
         ...createLiveAdminUsersRouteProvider({
           async checkEnable(email) {
             await access?.checkEnable(email, await legacy());

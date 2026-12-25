@@ -1,4 +1,54 @@
 {
+  "atom": {
+    "connection": "연결",
+    "loading": "Atom 설정을 불러오는 중…",
+    "retry": "다시 시도",
+    "intro": "Atom을 연결하면 Soulstream 폴더에 대응할 Atom 브랜치를 고를 수 있습니다. 먼저 Atom에서 관리 키를 만드세요.",
+    "guide": "연결 안내",
+    "key": "Atom 관리 키",
+    "connect": "연결",
+    "replace": "관리 키 저장",
+    "replaceAction": "관리 키 교체",
+    "disconnect": "연결 해제",
+    "disconnectDetail": "연결을 해제하면 이 서버의 폴더 대응과 권한 가져오기 상태가 삭제됩니다.",
+    "serverChangedDetail": "새 서버의 키를 저장하면 기존 폴더 대응과 권한 가져오기 상태가 삭제됩니다.",
+    "parentBranch": "상위 브랜치",
+    "openBranch": "하위 브랜치 보기",
+    "cancel": "취소",
+    "mappings": "폴더와 브랜치",
+    "change": "변경",
+    "remove": "삭제",
+    "folder": "Soulstream 폴더",
+    "branch": "Atom 브랜치",
+    "pickFolder": "폴더 선택",
+    "pickBranch": "브랜치 선택",
+    "taken": "{{title}} (이미 연결됨)",
+    "saveMapping": "저장",
+    "addMapping": "대응 추가",
+    "state": {
+      "disabled": "Atom이 꺼져 있습니다.",
+      "disconnected": "연결되지 않음",
+      "connected": "Atom이 응답합니다.",
+      "unavailable": "저장된 키로 Atom에 연결할 수 없습니다.",
+      "server_changed": "Atom 서버가 바뀌었습니다. 새 서버의 관리 키를 입력하세요."
+    },
+    "issuer": {
+      "none": "Atom에 로그인 발급자가 설정되어 있지 않습니다.",
+      "different": "Atom과 이 Soulstream 설치의 로그인 발급자가 다릅니다."
+    },
+    "error": {
+      "load": "Atom 설정을 불러오지 못했습니다.",
+      "save": "변경 사항을 저장하지 못했습니다.",
+      "refused": "Atom이 이 관리 키를 거부했습니다.",
+      "unavailable": "Atom 관리 API에 연결하지 못했습니다.",
+      "stale_version": "설정이 바뀌었습니다. 현재 설정을 보고 다시 시도하세요.",
+      "folder_missing": "이 폴더가 삭제되었습니다.",
+      "branch_load": "Atom 브랜치를 불러오지 못했습니다.",
+      "branch_missing": "이 Atom 브랜치가 삭제되었습니다.",
+      "branch_taken": "이 Atom 브랜치는 이미 대응되어 있습니다.",
+      "mapping_missing": "이 대응이 삭제되었습니다."
+    }
+  },
   "connectedApps": {
     "nameSource": "앱 이름은 각 앱에서 제공합니다.",
     "loading": "연결된 앱 불러오는 중",
@@ -65,6 +115,10 @@
     "deny": "거부"
   },
   "tabs": {
+    "atom": {
+      "label": "Atom",
+      "description": "Atom 연결 및 폴더와 브랜치 대응"
+    },
     "my_activity": {"label":"내 활동","description":"나와 내 에이전트의 활동을 확인합니다."},
     "audit_log": {"label":"감사 로그","description":"감사 기록을 검색하고 내보냅니다."},
     "agent_owners": {

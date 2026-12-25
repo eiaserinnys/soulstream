@@ -68,6 +68,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "agents", label: "settings.tabs.agents.label", shortLabel: "settings.tabs.agents.shortLabel", description: "settings.tabs.agents.description", group: "agents", adminOnly: true, icon: Bot },
   { id: "context_bundles", label: "settings.tabs.context_bundles.label", description: "settings.tabs.context_bundles.description", group: "agents", adminOnly: true, icon: Layers },
   { id: "mcp", label: "settings.tabs.mcp.label", description: "settings.tabs.mcp.description", group: "agents", adminOnly: true, icon: Plug },
+  { id: "atom", label: "settings.tabs.atom.label", description: "settings.tabs.atom.description", group: "agents", adminOnly: true, icon: GitBranch },
   { id: "skills", label: "settings.tabs.skills.label", description: "settings.tabs.skills.description", group: "agents", adminOnly: true, icon: Library },
   { id: "model_catalog", label: "settings.tabs.model_catalog.label", description: "settings.tabs.model_catalog.description", group: "agents", adminOnly: true, icon: Boxes },
 

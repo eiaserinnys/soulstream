@@ -1,0 +1,128 @@
+import { recordChange } from "../audit/audit_writer.js";
+import type { LivePostgresSql } from "../runtime/live_db_sql.js";
+
+type Connection = { version: number; server_url: string | null };
+
+export class AtomConnectionConflict extends Error {
+  constructor(readonly reason: "stale_version" | "folder_missing" | "branch_taken" | "mapping_missing" | "disconnected") {
+    super(reason);
+  }
+}
+
+export function createAtomConnectionRepository(sql: LivePostgresSql) {
+  const begin = sql.begin?.bind(sql);
+  if (!begin) throw new Error("Atom connections require database transactions");
+
+  async function connection(query = sql) {
+    const [row] = await query<Connection[]>`SELECT version, server_url FROM atom_connection`;
+    return row;
+  }
+
+  async function edit<T>(
+    expectedVersion: number | null,
+    email: string,
+    change: (tx: LivePostgresSql, current: Connection | undefined, actorId: string | null) => Promise<T>,
+  ): Promise<T> {
+    return begin!(async tx => {
+      // An empty connection has no row to lock. Serialize initial setup with other edits.
+      await tx`LOCK TABLE atom_connection IN SHARE ROW EXCLUSIVE MODE`;
+      const current = await connection(tx);
+      if ((current?.version ?? null) !== expectedVersion) {
+        throw new AtomConnectionConflict("stale_version");
+      }
+      const [actor] = await tx<{ id: string }[]>`SELECT id FROM users WHERE lower(email) = ${email}`;
+      return change(tx, current, actor?.id ?? null);
+    });
+  }
+
+  async function clear(tx: LivePostgresSql) {
+    await tx`DELETE FROM atom_branch_mappings`;
+    // Import decisions live on the connection and handovers cascade from it.
+    await tx`DELETE FROM atom_connection`;
+  }
+
+  return {
+    connection,
+    async readKey(serverUrl: string) {
+      const [row] = await sql<{ admin_key: string }[]>`
+        SELECT admin_key FROM atom_connection WHERE server_url = ${serverUrl}`;
+      return row?.admin_key;
+    },
+    async catalog() {
+      return {
+        folders: await sql`SELECT id, name FROM folders ORDER BY name, id`,
+        mappings: await sql`
+          SELECT atom_node_id AS "branchId", atom_node_title AS "branchTitle", folder_id AS "folderId"
+          FROM atom_branch_mappings ORDER BY atom_node_title, atom_node_id`,
+        issuers: await sql<{ issuer: string }[]>`SELECT issuer FROM oidc_providers WHERE enabled`,
+      };
+    },
+    save(version: number | null, email: string, serverUrl: string, key: string) {
+      return edit(version, email, async (tx, current, actorId) => {
+        const replacingServer = current && current.server_url !== serverUrl;
+        if (replacingServer) await clear(tx);
+        await tx`
+          INSERT INTO atom_connection (admin_key, server_url, updated_by, version)
+          VALUES (${key}, ${serverUrl}, ${actorId}, nextval('atom_connection_version_seq'))
+          ON CONFLICT (id) DO UPDATE SET admin_key = EXCLUDED.admin_key,
+            updated_by = EXCLUDED.updated_by, version = EXCLUDED.version`;
+        await recordChange(tx, {
+          action: replacingServer ? "atom.connection.switch" : current ? "atom.connection.replace" : "atom.connection.connect",
+          channel: "web",
+          userId: actorId ?? undefined,
+          itemKind: "atom_connection",
+        });
+      });
+    },
+    disconnect(version: number, email: string) {
+      return edit(version, email, async (tx, _current, actorId) => {
+        await clear(tx);
+        await recordChange(tx, {
+          action: "atom.connection.disconnect", channel: "web", userId: actorId ?? undefined,
+          itemKind: "atom_connection",
+        });
+      });
+    },
+    map(
+      version: number,
+      email: string,
+      serverUrl: string,
+      branch: { id: string; title: string },
+      folderId: string,
+      previousBranchId?: string,
+    ) {
+      return edit(version, email, async (tx, current, actorId) => {
+        if (current?.server_url !== serverUrl) throw new AtomConnectionConflict("disconnected");
+        const [folder] = await tx`SELECT id FROM folders WHERE id = ${folderId} FOR KEY SHARE`;
+        if (!folder) throw new AtomConnectionConflict("folder_missing");
+        if (previousBranchId) {
+          const [removed] = await tx`DELETE FROM atom_branch_mappings
+            WHERE atom_node_id = ${previousBranchId} RETURNING atom_node_id`;
+          if (!removed) throw new AtomConnectionConflict("mapping_missing");
+        }
+        const [added] = await tx`INSERT INTO atom_branch_mappings (atom_node_id, atom_node_title, folder_id)
+          VALUES (${branch.id}, ${branch.title}, ${folderId})
+          ON CONFLICT DO NOTHING RETURNING atom_node_id`;
+        if (!added) throw new AtomConnectionConflict("branch_taken");
+        await tx`UPDATE atom_connection SET version = nextval('atom_connection_version_seq'), updated_by = ${actorId}`;
+        await recordChange(tx, {
+          action: previousBranchId ? "atom.mapping.change" : "atom.mapping.add",
+          channel: "web", userId: actorId ?? undefined, itemKind: "atom_branch_mapping",
+          itemId: branch.id, reason: folderId,
+        });
+      });
+    },
+    unmap(version: number, email: string, branchId: string) {
+      return edit(version, email, async (tx, _current, actorId) => {
+        const [removed] = await tx`DELETE FROM atom_branch_mappings
+          WHERE atom_node_id = ${branchId} RETURNING folder_id`;
+        if (!removed) throw new AtomConnectionConflict("mapping_missing");
+        await tx`UPDATE atom_connection SET version = nextval('atom_connection_version_seq'), updated_by = ${actorId}`;
+        await recordChange(tx, {
+          action: "atom.mapping.remove", channel: "web", userId: actorId ?? undefined,
+          itemKind: "atom_branch_mapping", itemId: branchId,
+        });
+      });
+    },
+  };
+}

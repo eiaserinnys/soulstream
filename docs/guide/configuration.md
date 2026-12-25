@@ -344,3 +344,14 @@ Deploy the orchestrator before the workers. Enable `connected` only after all no
 Tool output search indexes (`tool_result`, `tool_start`, and `thinking`) are retained without a time limit by default. Authenticated users and agent sessions can use `GET` and `PUT /api/admin/settings/search-index-retention` to manage the setting. A PUT body has the form `{"value":{"toolIndexRetentionDays":30},"expectedVersion":0}`; use `null` for unlimited retention and the current version for updates.
 
 Only search indexes are removed; event records remain. Increasing the retention period does not restore indexes already removed. Duplicate `complete` and `result` search indexes are removed independently of this setting.
+
+## Connect an existing Atom installation
+
+1. In **Settings > Runtime settings > Global settings > Atom**, enable Atom and set **Server URL** to your Atom server’s base URL. Restart the orchestrator to apply changes. Use HTTPS when the connection crosses a network.
+2. In Atom, open **Settings → Permissions → Admin API keys** and create a key for Soulstream.
+3. In Soulstream, open **Settings → Agents → Atom**, paste the key and select **Connect**. Soulstream checks the key with Atom before saving it. If the page reports a different sign-in issuer or no issuer, check the sign-in settings in both installations.
+4. Under **Folders and branches**, choose a Soulstream folder and an Atom branch. Save the mapping. An Atom branch can belong to one folder, and a folder can have several branches.
+
+To rotate the key, create its replacement in Atom, save it in Soulstream, then turn off the old key in Atom. Rotation on the same server preserves the mappings and permission import state.
+
+Disconnecting clears the saved admin key, branch mappings, permission import decision, and pending handovers in Soulstream. Saving a new key after changing **Server URL** starts with empty mappings and import state. Review existing permissions in Atom before importing them again. Disconnecting does not revoke the admin key in Atom.

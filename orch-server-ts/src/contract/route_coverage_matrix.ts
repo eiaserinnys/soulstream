@@ -26,6 +26,7 @@ import { adminUsersRouteAuthRequirements } from "../admin/admin_users_routes.js"
 import { coordinatorSettingsRouteAuthRequirements } from "../session/coordinator_settings_routes.js";
 import { cardDispatchSettingsRouteAuthRequirements } from "../cards/card_dispatch_settings_routes.js";
 import { atomRouteAuthRequirements } from "../atom/atom_routes.js";
+import { atomConnectionRequirements } from "../atom/atom_connection_routes.js";
 import { attachmentRouteAuthRequirements } from "../attachments/attachment_routes.js";
 import { agentAttachmentRouteAuthRequirements } from "../attachments/agent_attachment_routes.js";
 import { workerAttachmentRouteAuthRequirements } from "../attachments/worker_attachment_routes.js";
@@ -106,6 +107,7 @@ export const routeCoverageOwners = [
   {owner:"coordinator.settings",authRequirements:coordinatorSettingsRouteAuthRequirements},
   {owner:"cards.settings",authRequirements:cardDispatchSettingsRouteAuthRequirements},
   { owner: "admin.users", authRequirements: { ...adminUsersRouteAuthRequirements, ...r2SettingsRouteAuthRequirements, ...archiveStorageRouteAuthRequirements, ...archiveRunRouteAuthRequirements } },
+  { owner: "admin.atom", authRequirements: atomConnectionRequirements },
   { owner: "atom", authRequirements: atomRouteAuthRequirements },
   { owner: "attachments", authRequirements: { ...attachmentRouteAuthRequirements, ...agentAttachmentRouteAuthRequirements, ...workerAttachmentRouteAuthRequirements } },
   { owner: "auth", authRequirements: authRouteAuthRequirements },

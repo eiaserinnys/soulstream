@@ -1,3 +1,4 @@
+import { registerAtomConnectionRoutes, type AtomConnectionDependencies } from "../atom/atom_connection_routes.js";
 import { agentOwnersRequirements, registerAgentOwnersRoutes } from "./agent_owners_routes.js";
 import { accessExplainRequirements, registerAccessExplainRoutes } from "./access_explain_routes.js";
 import { parseSlackId } from "../auth/slack_id.js";
@@ -53,6 +54,7 @@ export type AdminUsersRouteProvider = {
   backendSetup?: AdminAccessProvider["backendSetup"];
   agentOwnerAccessChange?: AgentOwnerAccessChange;
   roleSql?: () => Promise<LivePostgresSql>;
+  atomConnection?: AtomConnectionDependencies;
   agentActor?: AdminAccessProvider["agentActor"];
   currentEmail: AdminAccessProvider["currentEmail"];
   isAdminEmail: AdminAccessProvider["isAdminEmail"];
@@ -111,6 +113,9 @@ export function registerAdminUsersRoutes(
 ): void {
   registerAdminSettingsRoutes(app, options.provider);
   registerRoleRoutes(app,options.provider);
+  if (options.provider.atomConnection) {
+    registerAtomConnectionRoutes(app, options.provider, options.provider.atomConnection);
+  }
   registerAccessExplainRoutes(app, options.provider);
   registerAgentOwnersRoutes(app, options.provider);
   app.get("/api/admin/users", async (request, reply) => {
