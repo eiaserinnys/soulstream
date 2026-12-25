@@ -69,7 +69,7 @@ describe("v3 right session panel policy", () => {
     expect(panel).not.toContain("ReviewCardRow");
 
     expect(rail).toContain("groupCardRail");
-    expect(rail).toContain("TASK_STATUSES");
+    expect(rail).toContain("CARD_RAIL_GROUP_KEYS");
     expect(rail).toContain("FrameLoading");
     expect(rail).toContain("cardElapsed");
     expect(rail).toContain("CardProgressSummary");

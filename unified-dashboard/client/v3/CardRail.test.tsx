@@ -122,7 +122,8 @@ describe("CardRail canonical rows", () => {
       makeCard({ id: "card-review", title: "검수 카드", status: "review" }),
       makeCard({ id: "card-queued", title: "대기 카드", status: "queued" }),
       makeCard({ id: "card-todo", title: "드래프트 카드", status: "todo" }),
-      makeCard({ id: "card-archived", title: "보관 카드", status: "on_hold" }),
+      makeCard({ id: "card-hold", title: "보류 카드", status: "on_hold" }),
+      makeCard({ id: "card-archived", title: "완료 카드", status: "done", statusChangedAt: new Date().toISOString() }),
     ];
     await view.render(<CardRail {...railProps({ cards })} />);
 
@@ -136,6 +137,7 @@ describe("CardRail canonical rows", () => {
       "review",
       "queued",
       "todo",
+      "on_hold",
       "archived",
     ]);
 
@@ -148,6 +150,38 @@ describe("CardRail canonical rows", () => {
 
     await act(() => todoHead.click());
     expect(view.container.querySelector('[data-card-id="card-todo"]')).not.toBeNull();
+  });
+
+  it("shows held cards once in their own open section and moves them when the status changes", async () => {
+    const groupsOf = (id: string) => Array.from(view.container.querySelectorAll<HTMLElement>(`[data-card-id="${id}"]`))
+      .map((row) => row.closest<HTMLElement>("[data-rail-group]")?.dataset.railGroup);
+    const renderWith = (status: CardRow["status"]) => view.render(<CardRail {...railProps({ cards: [
+      makeCard({ id: "card-stay", title: "남는 보류 카드", status: "on_hold" }),
+      makeCard({ id: "card-move", title: "옮길 카드", status, statusChangedAt: new Date().toISOString() }),
+    ] })} />);
+
+    await renderWith("on_hold");
+    const held = view.container.querySelector<HTMLElement>('[data-rail-group="on_hold"]')!;
+    expect(held.getAttribute("aria-label")).toBe("보류");
+    expect(held.querySelector(".v3-card-rail-group-head")!.getAttribute("aria-expanded")).toBe("true");
+    expect(held.querySelector("[data-dimmed]")).toBeNull();
+    expect(groupsOf("card-move")).toEqual(["on_hold"]);
+    expect(groupsOf("card-stay")).toEqual(["on_hold"]);
+
+    await renderWith("running");
+    expect(groupsOf("card-move")).toEqual(["running"]);
+    expect(groupsOf("card-stay")).toEqual(["on_hold"]);
+
+    await renderWith("done");
+    expect(groupsOf("card-move")).toEqual([]);
+    await act(() => view.container.querySelector<HTMLButtonElement>('[data-rail-group="archived"] .v3-card-rail-group-head')!.click());
+    expect(groupsOf("card-move")).toEqual(["archived"]);
+  });
+
+  it("remembers that the on hold section was collapsed", async () => {
+    window.localStorage.setItem("soulstream:card-rail-groups:v2", JSON.stringify({ collapsed: ["on_hold"] }));
+    await view.render(<CardRail {...railProps({ cards: [makeCard({ id: "card-hold", title: "보류 카드", status: "on_hold" })] })} />);
+    expect(view.container.querySelector('[data-rail-group="on_hold"] .v3-card-rail-group-head')!.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("shows folder name, elapsed time, item dots with confirmed count and blocked reason chips", async () => {

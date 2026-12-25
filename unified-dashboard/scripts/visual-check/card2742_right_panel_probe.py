@@ -35,6 +35,7 @@ from card2742_index_skin_probe import (  # noqa: E402
     wait_images,
     wait_until,
 )
+from card2520_c_stream_probe import CAPTURE_ES  # noqa: E402
 from settings_i18n import start_vite  # noqa: E402
 
 import card2571_index_probe as constellation_probe  # noqa: E402
@@ -50,6 +51,7 @@ GROUP_ORDER = [
     "review",
     "queued",
     "todo",
+    "on_hold",
     "archived",
 ]
 
@@ -876,7 +878,7 @@ def right_panel_archived(page, ctx):
     archived_ids = archived.locator(".v3-card-rail-row").evaluate_all(
         "els => els.map(el => el.getAttribute('data-card-id'))"
     )
-    assert sorted(archived_ids) == ["desk-2809", "desk-2810"], archived_ids
+    assert archived_ids == ["desk-2810"], archived_ids
     expect(archived.locator('[data-card-id="desk-2810"] .v3-card-rail-now [data-slot="status-chip"]')).to_contain_text("완료")
     archived.locator('[data-card-id="desk-2810"]').scroll_into_view_if_needed()
     seen = measure(page, '[data-testid="v3-session-panel"]')
@@ -887,6 +889,53 @@ def right_panel_archived(page, ctx):
     )
     assert "todo" not in stored and "archived" not in stored, stored
     note(ctx, archivedIds=archived_ids, collapsed=stored, rows=len(seen["rows"]))
+    return None
+
+
+def push_status(page, fake, card_id, status):
+    card = fake.cards[card_id]
+    patch = {**card, "status": status, "version": card["version"] + 1, "statusChangedAt": ago(0), "updatedAt": ago(0)}
+    fake.cards[card_id] = patch
+    event = {"type": "card_updated", "cardId": card_id, "folderId": card["folderId"], "version": patch["version"],
+             "changeScopes": ["summary"], "card": patch}
+    page.evaluate("""data => { for (const es of window.__es || [])
+      es.dispatchEvent(new MessageEvent('card_updated', {data})); }""", json.dumps(event))
+
+
+def rail_groups_of(panel, card_id):
+    return panel.locator(f'.v3-card-rail-row[data-card-id="{card_id}"]').evaluate_all(
+        "els => els.map(el => el.closest('[data-rail-group]').getAttribute('data-rail-group'))"
+    )
+
+
+def right_panel_on_hold(page, ctx):
+    """보류 카드는 제 묶음에 한 번만 보이고 상태가 바뀌면 맞는 묶음으로 옮겨간다."""
+    page.add_init_script(CAPTURE_ES)
+    fake = RightPanelFake()
+    open_board(page, ctx, fake)
+    panel = wait_panel_rows(page)
+    held = panel.locator('[data-rail-group="on_hold"]')
+    expect(held.locator(".v3-card-rail-group-head")).to_have_attribute("aria-expanded", "true")
+    expect(held.locator(".v3-card-rail-group-head > span").first).to_have_text("보류")
+    moves = [{"step": "initial", "desk-2809": rail_groups_of(panel, "desk-2809"), "desk-2811": rail_groups_of(panel, "desk-2811")}]
+    assert moves[0]["desk-2809"] == ["on_hold"] and moves[0]["desk-2811"] == ["running"], moves
+    panel.locator('[data-rail-group="archived"] .v3-card-rail-group-head').click()
+    for card_id, status, group in (
+        ("desk-2811", "on_hold", "on_hold"),
+        ("desk-2809", "review", "review"),
+        ("desk-2809", "done", "archived"),
+        ("desk-2809", "on_hold", "on_hold"),
+    ):
+        push_status(page, fake, card_id, status)
+        wait_until(page, lambda: rail_groups_of(panel, card_id) == [group], message=f"{card_id} {status}")
+        moves.append({"step": f"{card_id} {status}", "groups": rail_groups_of(panel, card_id)})
+    expect(held.locator(".v3-card-rail-row")).to_have_count(2)
+    expect(held.locator(".v3-card-rail-group-count")).to_contain_text("2")
+    held.scroll_into_view_if_needed()
+    seen = measure(page, '[data-testid="v3-session-panel"]')
+    assert_layout_clean(seen, "오른쪽 패널 보류 묶음")
+    assert_three_line_rows(seen, "오른쪽 패널 보류 묶음")
+    note(ctx, moves=moves)
     return None
 
 
@@ -1388,7 +1437,7 @@ def run_components_rail(page, ctx, rail_sample):
     groups = main_rail.locator("[data-rail-group]").evaluate_all(
         "els => els.map(el => el.getAttribute('data-rail-group'))"
     )
-    assert groups == ["running", "blocked", "awaiting_verification", "review", "todo", "archived"], groups
+    assert groups == ["running", "blocked", "awaiting_verification", "review", "todo", "on_hold", "archived"], groups
     todo = main_rail.locator('[data-rail-group="todo"] .v3-card-rail-group-head')
     archived = main_rail.locator('[data-rail-group="archived"] .v3-card-rail-group-head')
     expect(todo).to_have_attribute("aria-expanded", "false")
@@ -1956,6 +2005,7 @@ def scenario(probe):
     )
     probe.state("right-panel-groups", right_panel_groups, widths=[1440, 390], themes=["dark"], allow=SKIN_ALLOW)
     probe.state("right-panel-archived", right_panel_archived, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
+    probe.state("right-panel-on-hold", right_panel_on_hold, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
     probe.state("right-panel-loading", panel_loading, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
     probe.state("right-panel-error", panel_error, widths=[1440], themes=["dark"], allow=ERROR_ALLOW)
     probe.state("panel-error-300", panel_error_300, widths=[1440], themes=["dark"], allow=ERROR_ALLOW)

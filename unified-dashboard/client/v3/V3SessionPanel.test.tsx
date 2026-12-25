@@ -90,7 +90,8 @@ describe("V3SessionPanel right panel card list", () => {
       makeCard({ id: "card-review", title: "검수 대기 카드", status: "review" }),
       makeCard({ id: "card-queued", title: "대기 카드", status: "queued" }),
       makeCard({ id: "card-todo", title: "드래프트 카드", status: "todo" }),
-      makeCard({ id: "card-archived", title: "보관 카드", status: "on_hold" }),
+      makeCard({ id: "card-hold", title: "보류 카드", status: "on_hold" }),
+      makeCard({ id: "card-archived", title: "완료 카드", status: "done", statusChangedAt: new Date().toISOString() }),
     ];
     await view.render(<V3SessionPanel cards={cards} folders={folders} onOpenCard={vi.fn()} />);
 
@@ -110,6 +111,7 @@ describe("V3SessionPanel right panel card list", () => {
       "review",
       "queued",
       "todo",
+      "on_hold",
       "archived",
     ]);
 

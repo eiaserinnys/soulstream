@@ -23,6 +23,7 @@ function sampleCards(now: number): CardRow[] {
     card("rail-sample-todo", 75, "todo", 4, "다음에 할 일", "", { now: null, assigneeAgent: null, nodeId: null, modelPreset: null, items: reviewCardItems.slice(0, 2) }),
     card("rail-sample-snoozed", 76, "review", 3, "내일 다시 볼 카드", "", { snoozedUntil: new Date(now + 24 * 3_600_000).toISOString() }),
     card("rail-sample-hold", 79, "on_hold", 30, "보류한 카드", "다음 지시를 기다립니다"),
+    card("rail-sample-done", 80, "done", 2, "최근 완료한 카드", "작업을 마쳤습니다"),
   ];
 }
 
