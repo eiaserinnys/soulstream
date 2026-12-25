@@ -21,14 +21,16 @@ export function registerConnectedAppsRoutes(
     if (!resource) return { apps: [] };
 
     const apps = await sql`
-      SELECT grant_row.id, client.payload->>'client_name' AS name,
+      SELECT grant_row.id, COALESCE(web_client.name, native_client.payload->>'client_name') AS name,
         to_timestamp((grant_row.payload->>'iat')::double precision) AS "connectedAt",
         grant_row.expires_at AS "expiresAt"
       FROM oauth_entities grant_row
-      JOIN oauth_entities client ON client.kind = 'Client' AND client.id = grant_row.payload->>'clientId'
+      LEFT JOIN oidc_clients web_client ON web_client.client_id = grant_row.payload->>'clientId'
+      LEFT JOIN oauth_entities native_client ON native_client.kind = 'Client' AND native_client.id = grant_row.payload->>'clientId'
       WHERE grant_row.kind = 'Grant' AND grant_row.payload->>'accountId' = ${user.id}
         AND grant_row.payload->'resources'->>${resource} = ${mcpOAuthScope}
         AND grant_row.expires_at > now()
+        AND (web_client.id IS NOT NULL OR native_client.id IS NOT NULL)
       ORDER BY "connectedAt" DESC, grant_row.id
     `;
     return { apps };

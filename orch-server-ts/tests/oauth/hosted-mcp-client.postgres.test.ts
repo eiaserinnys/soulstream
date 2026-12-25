@@ -108,6 +108,8 @@ beforeAll(async () => {
   app = Fastify();
   const oauth: OAuthRouteOptions = {
     issuer, sql, mcpResource: resource,
+    resolveDashboardPerson: async request => request.headers.cookie === AUTH_COOKIE_NAME + "=test-dashboard-session"
+      ? { id: accountId } : null,
     dashboardAuth: {
       configProvider: {
         getConfig: async () => ({
@@ -238,4 +240,25 @@ it("refuses REST scopes and HTTPS self-registration", async () => {
     grant_types: ["authorization_code", "refresh_token"], scope: "mcp",
   } });
   expect(registered.statusCode).toBe(400);
+});
+
+it("lists the hosted app under its registered name and lets the person disconnect it", async () => {
+  const url = "/api/oauth/connected-apps";
+  const cookies = { [AUTH_COOKIE_NAME]: "test-dashboard-session" };
+  type ConnectedApps = { apps: { id: string; name: string }[] };
+  const before = (await app.inject({ url, cookies })).json<ConnectedApps>().apps;
+  const { client_id, client_secret } = await createClient(true);
+  const callback = await authorize(app, client_id, redirect, { scope: "mcp", resource });
+  const tokens = await exchange(app, client_id, callback, { client_secret, resource });
+  await expectToolAccess(tokens.access_token);
+
+  const listed = await app.inject({ url, cookies });
+  expect(listed.statusCode, listed.body).toBe(200);
+  const added = listed.json<ConnectedApps>().apps.filter(app => !before.some(previous => previous.id === app.id));
+  expect(added).toEqual([expect.objectContaining({ name: "Hosted app fixture" })]);
+
+  const disconnected = await app.inject({ method: "DELETE", url: url + "/" + added[0]!.id, cookies });
+  expect(disconnected.statusCode, disconnected.body).toBe(204);
+  expect((await callTool(tokens.access_token)).statusCode).toBe(401);
+  expect((await app.inject({ url, cookies })).json()).toEqual({ apps: before });
 });
