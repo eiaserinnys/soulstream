@@ -70,12 +70,13 @@ export function RolesAndGroups({
   const [rules,setRules]=useState<Rule[]>([]);
   const [codexError,setCodexError]=useState("");
   const [incomplete,setIncomplete]=useState(false);
-  const missing = !group && !!id && (incomplete || !catalog.roles.some(role => role.id === id));
   const [members, setMembers] = useState<string[]>([]);
   const [agentMembers, setAgentMembers] = useState<string[]>([]);
   const [adminAgentId, setAdminAgentId] = useState("");
   const [roles, setRoles] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  // A role that was just created is absent from the catalog until the reload after its save ends.
+  const missing = !group && !!id && (incomplete || (!busy && !catalog.roles.some(role => role.id === id)));
   const [error, setError] = useState("");
   const saveButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);

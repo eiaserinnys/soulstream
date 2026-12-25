@@ -44,8 +44,12 @@ function ContradictionList({ contradictions }: { contradictions: Contradiction[]
   const { t } = useTranslation();
   const role = (name?: string, groups?: string[]) => groups?.length
     ? t("admin.backendRules.via", { role: name, groups: groups.join(", ") }) : name;
-  const target = (e?: ConflictEntry) => [e?.backend_id && backends[e.backend_id], e?.account_label || e?.account_key]
-    .filter(Boolean).join(" · ");
+  const target = (e?: ConflictEntry) => {
+    const backend = e?.backend_id && backends[e.backend_id];
+    const account = e?.account_label || e?.account_key;
+    // Codex and Antigravity labels are saved as "Antigravity · computer".
+    return backend && account?.startsWith(backend + " · ") ? account : [backend, account].filter(Boolean).join(" · ");
+  };
   const level = (value?: string) => value ? t("admin.users.levels." + value, { defaultValue: value }) : "";
   return (
     <ul className="space-y-2">

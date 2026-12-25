@@ -608,3 +608,35 @@ it.each([true, false])("keeps focus in the section after Retry (still failing %s
     await e.close();
   }
 });
+
+it.each([true, false])("doesn't warn about missing rules while a new role reloads (role arrives %s)", async (arrives) => {
+  const { container, root } = createDomView();
+  let finish = () => {};
+  const loaded = new Promise<void>((resolve) => (finish = resolve));
+  const request = withAccounts(async () => Response.json({ id: "new" }));
+  function Page() {
+    const [roles, setRoles] = useState<Catalog["roles"]>([]);
+    const reload = async () => {
+      await loaded;
+      if (arrives) setRoles([{ id: "new", name: "Test", entries: [], backendEntries: [] }]);
+    };
+    return (
+      <RolesAndGroups catalog={{ roles, groups: [], assignments: [] }} folders={[]} users={[]} request={request} reload={reload} />
+    );
+  }
+  const button = () => [...container.querySelectorAll("button")].find((b) => b.textContent === "역할 저장")!;
+  try {
+    await act(async () => root.render(<Page />));
+    await typeInto(container.querySelector<HTMLInputElement>('input[aria-label="이름"]')!, "Test");
+    await act(async () => button().click());
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(button().disabled).toBe(true);
+    await act(async () => finish());
+    // A role that is still absent after the reload keeps the warning and blocks saving.
+    expect(!!container.querySelector('[role="alert"]')).toBe(!arrives);
+    expect(button().disabled).toBe(!arrives);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});

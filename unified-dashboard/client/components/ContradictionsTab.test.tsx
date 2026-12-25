@@ -21,6 +21,11 @@ it("names backend, grouped account, folder and profile conflicts", async () => {
     },
     { folderName: "Payroll", winnerFolderName: "Work" },
     { profileScope: true, folderName: "Reviewer", winnerFolderName: "Bots" },
+    {
+      entry: { backend_id: "antigravity", account_key: "node:Studio", account_label: "Antigravity · Studio" },
+      winner: { backend_id: "antigravity", account_key: "node:Studio" },
+      action: "use",
+    },
   ].map((item, key) => ({ ...base, key, ...item }));
   try {
     await act(async () =>
@@ -32,6 +37,10 @@ it("names backend, grouped account, folder and profile conflicts", async () => {
       expect(rows[1]).toContain(text);
     expect(rows[2]).toContain("Payroll");
     expect(rows[3]).toContain("Reviewer");
+    expect(rows[1]).toContain("Claude · team@example.org");
+    expect(rows[4]).toContain("Antigravity · Studio");
+    expect(rows[4]).toContain("Antigravity · node:Studio");
+    expect(rows[4]).not.toContain("Antigravity · Antigravity");
   } finally {
     await act(async () => view.root.unmount());
     view.container.remove();
