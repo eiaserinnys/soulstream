@@ -8,7 +8,7 @@ export type Target =
   | { kind: "backend"; backendId: Backend }
   | { kind: "backend_account"; backendId: Backend; accountKey: string; accountLabel?: string };
 export type Level = "manage" | "use";
-export type Rule = Target & { effect: "allow" | "deny"; level: Level };
+export type Rule = Target & { identityState?: "current" | "different" | "unknown"; updateIdentity?: boolean; effect: "allow" | "deny"; level: Level };
 type Account = Extract<Target, { kind: "backend_account" }>;
 export function key(target: Target) {
   return target.kind === "backend_root"

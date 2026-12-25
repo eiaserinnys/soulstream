@@ -143,6 +143,7 @@ function backendExplanation(sql: Query, terms: Term[]) {
       restricted, admin: !restricted, scope, noCommon,
       allowed: !limiting && !noCommon,
       unavailable: limiting?.unavailable,
+      ...(limiting && "staleCodex" in limiting && limiting.staleCodex ? { staleCodex: limiting.staleCodex } : {}),
       singleAccountOnly: limiting && "singleAccountOnly" in limiting && limiting.singleAccountOnly,
       deciding: noCommon ? null : commonRule || deciding?.deciding || null,
       terms: results.map(term => ({ ...term, limits: !term.allowed || (whole && term.scope.kind !== "all") })),

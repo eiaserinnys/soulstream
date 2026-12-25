@@ -17,6 +17,7 @@ type Rule = Source & {
   level: "use" | "manage"; effect: "allow" | "deny";
 };
 type Decision = {
+  staleCodex?: { node: string; state: "unknown" | "different" };
   allowed: boolean; deciding: Rule | null; scope: AccountScope; admin?: boolean;
   disabled?: boolean; unavailable?: string; singleAccountOnly?: boolean; accountRules?: Rule[];
   roles?: (Source & { rule: Rule | null; decided: boolean; overridden: boolean })[];
@@ -288,6 +289,9 @@ function BackendResult({answer, accounts, whole}: {answer: BackendAnswer; accoun
     if (result.admin) return settings("adminSkipsEvaluation");
     if (result.singleAccountOnly) return label("singleOnly");
     if (result.deciding) return source(result.deciding) + " · " + ruleText(result.deciding);
+    if (result.staleCodex) return result.staleCodex.state === "different"
+      ? t("admin.accessExplain.staleCodex", { node: result.staleCodex.node })
+      : t("admin.backendRules.unknown");
     return label("nothing");
   }
   function coverage(scope: AccountScope) {

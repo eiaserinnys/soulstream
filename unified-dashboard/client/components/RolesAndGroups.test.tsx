@@ -428,16 +428,23 @@ it("restores backend Denies, locks descendants and removes both actions", async 
   }
 });
 
-it("disables single Codex Allow and keeps edits after identity refusal", async () => {
+it("allows a single Codex account and keeps edits after identity refusal", async () => {
   const e = await editor([], [], false, true);
   try {
     await e.select();
     const name = "Codex · Studio";
-    expect(e.check(name).hasAttribute("data-disabled")).toBe(true);
+    expect(e.check(name).hasAttribute("data-disabled")).toBe(false);
     await e.click(e.button("규칙 ▾", e.row(name)));
     const allows = [...e.row(name).querySelectorAll("button")].filter((b) => b.textContent === "허용");
     expect(allows).toHaveLength(2);
-    expect(allows.every((b) => b.disabled)).toBe(true);
+    expect(allows.every((b) => !b.disabled)).toBe(true);
+    for (const [i, button] of allows.entries()) {
+      await e.click(button);
+      expect(button.getAttribute("aria-pressed")).toBe("true");
+      expect(allows[1 - i]!.getAttribute("aria-pressed")).toBe("false");
+      await e.click(e.button("상속", button.parentElement!));
+      expect(button.getAttribute("aria-pressed")).toBe("false");
+    }
     await e.click(e.check("b@test"));
     await e.click(e.button("거부", e.row(name)));
     await e.save();
@@ -639,4 +646,38 @@ it.each([true, false])("doesn't warn about missing rules while a new role reload
     await act(async () => root.unmount());
     container.remove();
   }
+});
+
+it("updates only the different login, removes unknown and leaves current unchanged", async () => {
+  const rule = (node: string, level: Rule["level"], identityState: Rule["identityState"]): Rule =>
+    ({ kind: "backend_account", backendId: "codex", accountKey: "node:" + node, level, identityState, effect: "allow" });
+  const current = rule("Work", "use", "current");
+  const changed = rule("Studio", "use", "different");
+  const e = await editor([changed, current, rule("Studio", "manage", "unknown")]);
+  try {
+    await e.select();
+    const studio = e.row("Codex · Studio");
+    expect(studio.textContent).toContain("다른 계정에 부여한 권한");
+    expect(studio.textContent).toContain("계정을 읽을 수 없음");
+    expect(e.row("Codex · Work").textContent).not.toContain("비활성");
+    await e.click(e.button("현재 계정으로 갱신", studio));
+    await e.click(e.button("삭제", studio));
+    await e.save();
+    expect(e.saves[0].entries).toEqual([{ ...changed, updateIdentity: true }, current]);
+  } finally { await e.close(); }
+});
+
+it("places a keyed identity refusal on only the affected computer", async () => {
+  const { root, container } = createDomView();
+  const rules: Rule[] = ["Studio", "Work"].map(node => ({ kind:"backend_account", backendId:"codex",
+    accountKey:"node:" + node, level:"use", effect:"allow" }));
+  const request: typeof fetch = async url => String(url).includes("summary")
+    ? Response.json({nodes:["Studio","Work"].map(nodeId => ({nodeId,providers:{codex:{status:"auto"}}}))})
+    : Response.json({accounts:[]});
+  try {
+    await act(async () => root.render(<BackendRules request={request} change={vi.fn()} fresh={false}
+      rules={rules} codexError="Sign in first" codexErrorKey="node:Work" />));
+    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(container.querySelector('[data-rule-row="codex:node:work"] [role="alert"]')?.textContent).toBe("Sign in first");
+  } finally { await act(async () => root.unmount()); container.remove(); }
 });

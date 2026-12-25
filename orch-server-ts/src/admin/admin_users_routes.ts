@@ -53,6 +53,7 @@ export type AdminUsersRouteProvider = {
   connectedNodes?: () => import("../node/registry.js").NodeConnectionSnapshot[];
   backendSetup?: AdminAccessProvider["backendSetup"];
   agentOwnerAccessChange?: AgentOwnerAccessChange;
+  codexIdentity?: (node: string) => Promise<string | null>;
   roleSql?: () => Promise<LivePostgresSql>;
   atomConnection?: AtomConnectionDependencies;
   agentActor?: AdminAccessProvider["agentActor"];
@@ -127,7 +128,7 @@ export function registerAdminUsersRoutes(
       options.provider.listFolders(),
     ]);
     if (!options.provider.roleSql) return reply.send({users,folders});
-    const catalog=await roleCatalog(await options.provider.roleSql());
+    const catalog=await roleCatalog(await options.provider.roleSql(), options.provider.codexIdentity);
     return reply.send({...catalog,folders,users:users.map(u=>({...u,roleIds:catalog.assignments.filter(a=>a.principalKind==="user" && a.principalId===u.id).map(a=>a.roleId)}))});
   });
 

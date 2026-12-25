@@ -193,7 +193,7 @@ it("evaluates access to a profile item through the profile-use policy", async ()
   expect(unknown.statusCode).toBe(404);
 });
 
-const resolve = createBackendPermissionResolver(async () => db.sql as unknown as LivePostgresSql, async () => "private-identity");
+const resolve = createBackendPermissionResolver(async () => db.sql as unknown as LivePostgresSql, async () => "oauth:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
 const personal = "a0000000-0000-4000-8000-000000000001";
 const team = "b0000000-0000-4000-8000-000000000002";
 const use = {backendId: "claude", action: "use"} as const;
@@ -245,7 +245,7 @@ async function fixture(name: string) {
 async function answer(query: Record<string,string>) {
   const response = await backendApp.inject({url:explain,query});
   expect(response.statusCode, response.body).toBe(200);
-  expect(response.body).not.toMatch(/private-identity|identity_hash/);
+  expect(response.body).not.toMatch(/oauth:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|identity_hash/);
   return response.json();
 }
 it.each([["team", team, true], ["personal", personal, false]] as const)("Engineering exception for %s", async (name,key,allowed) => {
@@ -339,11 +339,11 @@ it("uses the teammate steering limit and the profile intersection", async () => 
 it("checks sandbox separately, protects identities and validates targets", async () => {
   const f = await fixture("sandbox");
   await db.sql`INSERT INTO role_entries(role_id,resource_kind,backend_id,account_key,account_identity_hash,level,effect)
-    VALUES(${f.role},'backend_account','codex','node:office','private-identity','use','allow')`;
+    VALUES(${f.role},'backend_account','codex','node:office','oauth:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','use','allow')`;
   expect((await f.check(use,false,null)).sandbox).toEqual({computers:["Studio"],adminOnly:false});
   expect((await f.check({backendId:"codex",action:"use",accountKey:"node:office"},true,"sandbox")).sandbox.adminOnly).toBe(true);
   const subjects = await backendApp.inject({url:"/api/admin/access/subjects"});
-  expect(subjects.body).not.toMatch(/private-identity|identity_hash/);
+  expect(subjects.body).not.toMatch(/oauth:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|identity_hash/);
   expect(subjects.json().savedAccounts).toContainEqual(expect.objectContaining({key:"node:office"}));
   const query = {userId:f.userId,...use};
   const invalid: Record<string,string>[] = [{folderId:"f"},{customEndpoint:"1",accountKey:team},{customEndpoint:"1",action:"manage"},{customEndpoint:"1",backendId:"codex"}];

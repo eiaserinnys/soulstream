@@ -23,12 +23,17 @@ type Rule = {
   level: "use" | "manage";
   effect: "allow" | "deny";
 };
+type StaleGrant = { node: string; level: Rule["level"]; state: "different" | "unknown" };
 type Stored = Rule & { account_identity_hash: string | null };
 
 export function accountKey(backend: Backend, accountUuidOrNode: string) {
   return backend === "claude"
     ? accountUuidOrNode.toLowerCase()
     : "node:" + accountUuidOrNode;
+}
+
+export function turnIdentity(lookup: LiveIdentity, nodeId: string, identity: string): LiveIdentity {
+  return async node => node === nodeId ? identity : lookup(node);
 }
 
 export function createBackendPermissionResolver(
@@ -64,7 +69,8 @@ export function createBackendPermissionResolver(
       WHERE e.resource_kind IN ('backend_root','backend','backend_account')
         AND NOT (e.resource_kind='backend_root' AND e.effect='deny')
       ORDER BY e.account_key IS NULL,e.backend_id IS NULL,r.name,s.group_name NULLS FIRST`;
-    const { matching, explain } = evaluator(await currentRules(rows, liveIdentity), admin);
+    const stale: StaleGrant[] = [];
+    const { matching, explain } = evaluator(await currentRules(rows, liveIdentity, stale), admin);
     async function describe(backend: Backend, level: Rule["level"], key?: string) {
       const result = explain(backend, level, key);
       const assignments = await sql<Pick<Rule, "role_id" | "role_name" | "group_name">[]>`
@@ -84,7 +90,9 @@ export function createBackendPermissionResolver(
           overridden: rule?.effect === "allow" && result.deciding?.effect === "deny",
         };
       });
-      return { ...result, roles };
+      const ignored = !result.deciding && !result.allowed && backend === "codex" && stale.find(s =>
+        s.level === level && (!key || key.toLowerCase() === "node:" + s.node.toLowerCase()));
+      return { ...result, roles, ...(ignored ? { staleCodex: ignored } : {}) };
     }
     function scopeFor(backend: Backend, action: Rule["level"]): AccountScope {
       const entries = matching(backend, action);
@@ -128,7 +136,7 @@ export function createBackendPermissionResolver(
           overridden: role.overridden || (rule?.effect === "allow" && !!rule.account_key &&
             explain(backendId, action, rule.account_key).deciding?.effect === "deny") };
       });
-      return { ...result, roles, allowed: result.allowed || only, deciding, scope, accountRules };
+      return { ...result, ...(only && result.staleCodex ? { staleCodex: undefined } : {}), roles, allowed: result.allowed || only, deciding, scope, accountRules };
     }
     return {
       describe,
@@ -144,9 +152,18 @@ export function createBackendPermissionResolver(
   };
 }
 
+export function usableCodexIdentity(value: unknown): value is string {
+  return typeof value === "string" && /^(api-key|oauth:[0-9a-f]{64})$/.test(value);
+}
+
+export function reportedCodexIdentity(value: unknown): string {
+  return usableCodexIdentity(value) || value === "signed_out" ? value : "unknown";
+}
+
 type LiveIdentity = (node: string) => Promise<string | null>;
 
-async function currentRules(rows: Stored[], liveIdentity: LiveIdentity) {
+async function currentRules(rows: Stored[], liveIdentity: LiveIdentity,
+  stale?: StaleGrant[]) {
   const rules: Rule[] = [];
   const identities = new Map<string, string | null>();
   for (const { account_identity_hash: hash, ...rule } of rows) {
@@ -155,11 +172,15 @@ async function currentRules(rows: Stored[], liveIdentity: LiveIdentity) {
       rule.account_key !== null &&
       rule.effect === "allow"
     ) {
-      if (!hash?.trim() || !rule.account_key.startsWith("node:")) continue;
+      if (!rule.account_key.startsWith("node:")) continue;
       const node = rule.account_key.slice(5);
       if (!identities.has(node))
         identities.set(node, await liveIdentity(node));
-      if (identities.get(node) !== hash) continue;
+      const live = identities.get(node);
+      if (!usableCodexIdentity(live) || live !== hash) {
+        stale?.push({ node, level: rule.level, state: usableCodexIdentity(live) ? "different" : "unknown" });
+        continue;
+      }
     }
     if (rule.account_key !== null) rule.account_key = rule.account_key.toLowerCase();
     rules.push(rule);
@@ -202,12 +223,12 @@ export async function readBackendRoles(sql: LivePostgresSql, liveIdentity: LiveI
     SELECT e.role_id,r.name AS role_name,NULL AS group_name,e.resource_kind,e.backend_id,e.account_key,
       e.account_label,e.level,e.effect,e.account_identity_hash
     FROM roles r JOIN role_entries e ON e.role_id=r.id
-    WHERE r.system_key IS DISTINCT FROM 'admin' AND e.level='use'
+    WHERE r.system_key IS DISTINCT FROM 'admin' AND (e.level='use' OR (e.backend_id='codex' AND e.resource_kind='backend_account' AND e.effect='allow'))
       AND e.resource_kind IN ('backend_root','backend','backend_account')
       AND NOT (e.resource_kind='backend_root' AND e.effect='deny')
     ORDER BY r.name,e.account_key IS NULL,e.backend_id IS NULL`;
   const byRole = new Map<string, Rule[]>();
-  for (const rule of await currentRules(rows, liveIdentity)) {
+  for (const rule of await currentRules(rows.filter(r => r.level === "use"), liveIdentity)) {
     const group = byRole.get(rule.role_id) ?? [];
     group.push(rule);
     byRole.set(rule.role_id, group);
@@ -224,6 +245,8 @@ export async function readBackendRoles(sql: LivePostgresSql, liveIdentity: LiveI
         if (explain(backend, "use").allowed) allowedByBackend.push(deciding.role_name);
       }
     }
-    return { allowed, denied, allowedByBackend };
+    const savedCodexRoles = [...new Set(rows.filter(r => r.backend_id === "codex" && r.effect === "allow" &&
+      r.account_key && r.account_key.toLowerCase() === key?.toLowerCase()).map(r => r.role_name))];
+    return { allowed, denied, allowedByBackend, ...(backend === "codex" ? { savedCodexRoles } : {}) };
   };
 }

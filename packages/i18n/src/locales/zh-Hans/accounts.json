@@ -7,6 +7,7 @@
     "only": "仅管理员",
     "denied": "禁止使用 · {{roles}}",
     "claude": "{{roles}} 将可以使用新的 Claude 账号。",
+    "codexSingle": "如果改用其他账号登录，{{roles}} 中对此 Codex 账号的授权将失效。",
     "codex": "即使改用其他 Codex 账号登录，{{roles}} 仍可继续使用。",
     "change": "可在角色和群组中更改。",
     "ask": "请联系管理员更改。",

@@ -7,6 +7,7 @@
     "only": "Admins only",
     "denied": "Denied for {{roles}}",
     "claude": "{{roles}} will be able to use the new Claude account.",
+    "codexSingle": "The permission for this Codex account in {{roles}} stops working if you sign in with a different account.",
     "codex": "{{roles}} will keep access even if you sign in with a different Codex account.",
     "change": "Change it in Roles & Groups.",
     "ask": "Ask an Admin to change it.",

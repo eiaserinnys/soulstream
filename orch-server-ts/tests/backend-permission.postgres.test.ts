@@ -190,15 +190,22 @@ it("requires backend use from every participant on a custom endpoint", async () 
   await rule("allow");
   expect((await effective.resolveAccountScopes(resolve)).claude).toEqual({kind:"all"});
 });
+it.each(["api-key", "signed_out", "unknown", "arbitrary"])("validates matching Codex label %s", async value => {
+  const key = accountKey("codex", "local");
+  live = value;
+  await rule("allow", key, "use", direct, "codex", value);
+  expect((await person()).explain("codex", "use", key).allowed).toBe(value === "api-key");
+});
+
 it("pins Codex grants to a known matching identity, never denies", async () => {
   const key = accountKey("codex", "local");
   expect(accountKey("claude", team.toUpperCase())).toBe(team);
   expect(accountKey("antigravity", "local")).toBe("node:local");
-  await rule("allow", key, "use", direct, "codex", "saved");
+  await rule("allow", key, "use", direct, "codex", "oauth:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
   await rule("allow", key, "manage", direct, "codex", "");
-  for (live of [null, "different", "saved"]) {
+  for (live of [null, "oauth:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "oauth:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]) {
     const policy = await person();
-    expect(policy.explain("codex", "use", key).allowed).toBe(live === "saved");
+    expect(policy.explain("codex", "use", key).allowed).toBe(live === "oauth:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
     expect(policy.canSetUp("codex", key)).toBe(false);
   }
   await rule("deny", key, "use", group, "codex");

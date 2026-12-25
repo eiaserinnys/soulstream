@@ -1,3 +1,4 @@
+import { usableCodexIdentity } from "../session/backend_permission.js";
 import { AgentOwnerCapConflict, checkAgentRoleCap, readAgentRoleGrants } from "./agent_role_policy.js";
 import { readContradictions, type NamedConflict } from "./contradictions.js";
 import { recordChange } from "../audit/audit_writer.js";
@@ -36,13 +37,18 @@ const agentEntry = z.union([
   })),
   agentResource.and(z.object({ effect: z.literal("deny"), level: z.never().optional() })),
 ]);
-class CodexUnavailable extends Error {}
+class CodexUnavailable extends Error {
+  constructor(readonly accountKey: string) {
+    super("Sign in to Codex on " + accountKey.slice(5) + " first.");
+  }
+}
 const backendId = z.enum(["claude","codex","antigravity"]);
 const action = { level: z.enum(["use","manage"]), effect: z.enum(["allow","deny"]) };
 const backendEntry = z.union([
   z.object({ kind: z.literal("backend_root"), level: action.level, effect: z.literal("allow") }).strict(),
   z.object({ kind: z.literal("backend"), backendId, ...action }).strict(),
   z.object({ kind: z.literal("backend_account"), backendId, ...action,
+    identityState: z.enum(["current", "different", "unknown"]).optional(), updateIdentity: z.boolean().optional(),
     accountKey: z.string().trim().min(1), accountLabel: z.string().optional(),
   }).strict().refine(e => e.backendId === "claude" || /^node:[^:\s]+$/.test(e.accountKey))
     .transform(e => ({...e, accountKey: e.backendId === "claude" ? e.accountKey.toLowerCase() : e.accountKey})),
@@ -99,9 +105,12 @@ export const roleRequirements = {
   "PUT /api/admin/role-assignments": true,
 };
 
-export async function roleCatalog(sql: LivePostgresSql) {
+type SavedGrant = { account_key: string; level: string; account_identity_hash: string | null };
+type CatalogRule = { backendId?: string; accountKey?: string; level: string; identityState?: string };
+
+export async function roleCatalog(sql: LivePostgresSql, lookup?: AdminUsersRouteProvider["codexIdentity"]) {
   const roles =
-    await sql`SELECT r.id,r.name,r.system_key AS "systemKey",coalesce(
+    await sql<{ id: string; name: string; systemKey: string | null; entries: unknown[]; backendEntries: CatalogRule[] }[]>`SELECT r.id,r.name,r.system_key AS "systemKey",coalesce(
     (SELECT jsonb_agg((CASE resource_kind
       WHEN 'agent_profile_root' THEN jsonb_build_object('kind',resource_kind)
       WHEN 'agent_category' THEN jsonb_build_object('kind',resource_kind,'categoryId',category_id)
@@ -116,6 +125,17 @@ export async function roleCatalog(sql: LivePostgresSql) {
       FROM role_entries WHERE role_id=r.id AND resource_kind IN ('backend_root','backend','backend_account')),
       '[]') AS "backendEntries"
     FROM roles r WHERE system_key IS DISTINCT FROM 'admin' ORDER BY r.name`;
+  const grants = await sql<(SavedGrant & {role_id: string})[]>`SELECT role_id,account_key,level,account_identity_hash FROM role_entries
+    WHERE resource_kind='backend_account' AND backend_id='codex' AND effect='allow'`;
+  for (const grant of grants) {
+    const entry = roles.find(r => r.id === grant.role_id)?.backendEntries.find(
+      e =>
+        e.backendId === "codex" && e.accountKey === grant.account_key && e.level === grant.level);
+    if (!entry) continue;
+    const live = await lookup?.(grant.account_key.slice(5));
+    entry.identityState = !usableCodexIdentity(live) ? "unknown" :
+      live === grant.account_identity_hash ? "current" : "different";
+  }
   const groups =
     await sql`SELECT g.id,g.name,ARRAY(SELECT user_id FROM group_members WHERE group_id=g.id AND source='manual') AS "memberIds"
     FROM groups g ORDER BY g.name`;
@@ -165,7 +185,7 @@ export async function saveWithContradictionCheck<T>(
 
 export function registerRoleRoutes(
   app: FastifyInstance,
-  provider: Pick<AdminUsersRouteProvider, "agentActor" | "currentEmail" | "isAdminEmail" | "roleSql" | "broadcastAccessChange" | "agentOwnerAccessChange">,
+  provider: Pick<AdminUsersRouteProvider, "agentActor" | "currentEmail" | "isAdminEmail" | "codexIdentity" | "roleSql" | "broadcastAccessChange" | "agentOwnerAccessChange">,
 ) {
   for (const [path, key] of [
     ["roles", "roles"],
@@ -175,14 +195,14 @@ export function registerRoleRoutes(
     app.get("/api/admin/" + path, async (request, reply) => {
       if (!(await requireAdmin(request, reply, provider))) return reply;
       if (!provider.roleSql) return reply.code(503).send();
-      return { [key]: (await roleCatalog(await provider.roleSql()))[key] };
+      return { [key]: (await roleCatalog(await provider.roleSql(), provider.codexIdentity))[key] };
     });
   }
   app.get("/api/admin/agent-categories", async (request, reply) => {
     if (!(await requireAdmin(request, reply, provider))) return reply;
     const sql = await provider.roleSql?.();
     if (!sql) return reply.code(503).send();
-    const { categories, agents } = await roleCatalog(sql);
+    const { categories, agents } = await roleCatalog(sql, provider.codexIdentity);
     return { categories, agents };
   });
   app.get("/api/admin/contradictions", async (request, reply) => {
@@ -250,7 +270,7 @@ export function registerRoleRoutes(
           return result;
         } catch (error) {
           if (error instanceof CodexUnavailable)
-            return reply.code(409).send({ code:"codex_identity_unavailable", detail:"Cannot allow a single Codex account until the server can identify the signed-in account." });
+            return reply.code(409).send({ code:"codex_identity_unavailable", detail:error.message, accountKey:error.accountKey });
           if (error instanceof ContradictionsFound)
             return reply.code(409).send({ detail: error.message, contradictions: error.contradictions });
           if (error instanceof AgentOwnerCapConflict || error instanceof CategoryNotEmpty)
@@ -277,15 +297,24 @@ export function registerRoleRoutes(
     if (!row) throw new RangeError("Role unavailable");
     const roleId = String(row.id);
     const targets = new Set<string>();
-    let codexAllow = false;
+    const identities = new Map<typeof b.entries[number], string | null>();
+    const saved = await tx<SavedGrant[]>`SELECT account_key,level,account_identity_hash FROM role_entries WHERE role_id=${roleId}
+      AND resource_kind='backend_account' AND backend_id='codex' AND effect='allow'`;
     for (const e of b.entries) {
       if (!e.kind?.startsWith("backend")) continue;
       const key = JSON.stringify([e.kind, "backendId" in e && e.backendId, "accountKey" in e && e.accountKey.toLowerCase(), e.level]);
       if (targets.has(key)) throw new RangeError("Duplicate backend target and action");
       targets.add(key);
-      if (e.kind === "backend_account" && e.backendId === "codex" && e.effect === "allow") codexAllow = true;
+      if (e.kind === "backend_account" && e.backendId === "codex" && e.effect === "allow") {
+        const previous = saved.find(r => r.account_key === e.accountKey && r.level === e.level);
+        if (previous && !e.updateIdentity) identities.set(e, previous.account_identity_hash);
+        else {
+          const live = await provider.codexIdentity?.(e.accountKey.slice(5));
+          if (!usableCodexIdentity(live)) throw new CodexUnavailable(e.accountKey);
+          identities.set(e, live);
+        }
+      }
     }
-    if (codexAllow) throw new CodexUnavailable();
     const replaceBackend = b.replaceBackendEntries || targets.size > 0;
     // The full editor explicitly replaces agent rules even when its last folder grant was removed.
     const replaceFolders = b.replaceAgentEntries === true || !replaceBackend || b.entries.some(e => "folderId" in e);
@@ -304,11 +333,11 @@ export function registerRoleRoutes(
         ${replaceAgentEntries === true} AND resource_kind IN ('agent_profile_root','agent_category','agent_profile')))`;
     for (const e of b.entries) {
       const kind = "kind" in e ? e.kind : e.folderId === null ? "folder_root" : "folder";
-      await tx`INSERT INTO role_entries(role_id,resource_kind,resource_id,category_id,agent_profile_id,effect,level,backend_id,account_key,account_label)
+      await tx`INSERT INTO role_entries(role_id,resource_kind,resource_id,category_id,agent_profile_id,effect,level,backend_id,account_key,account_label,account_identity_hash)
         VALUES(${row.id},${kind},${"folderId" in e ? e.folderId : null},
           ${"categoryId" in e ? e.categoryId : null},${"agentProfileId" in e ? e.agentProfileId : null},
           ${e.effect},${e.level ?? null},${"backendId" in e ? e.backendId : null},
-          ${"accountKey" in e ? e.accountKey : null},${"accountLabel" in e ? e.accountLabel ?? null : null})`;
+          ${"accountKey" in e ? e.accountKey : null},${"accountLabel" in e ? e.accountLabel ?? null : null},${identities.get(e) ?? null})`;
     }
     if (b.agentPrincipalIds) {
       for (const id of new Set([...selected, ...existing])) {
@@ -327,7 +356,7 @@ export function registerRoleRoutes(
       await checkAgentRoleCap(tx, id, [roleId], existing.has(id) ? previousGrants : undefined);
     }
     await recordChange(tx, { action: b.id ? "role.edit" : "role.create", channel: "web", userId, itemKind: "role", itemId: String(row.id) });
-    const catalog = await roleCatalog(tx);
+    const catalog = await roleCatalog(tx, provider.codexIdentity);
     return catalog.roles.find(saved => saved.id === row.id)!;
   });
   write("agent-categories", z.discriminatedUnion("action", [
