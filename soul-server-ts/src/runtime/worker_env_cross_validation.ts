@@ -166,7 +166,7 @@ export function collectWorkerEnvCrossIssues(
   }
   const hasTestDatabase = nonEmpty(env.SESSION_ISOLATION_TEST_DATABASE);
   const hasTestDatabaseUrl = nonEmpty(env.SESSION_ISOLATION_TEST_DATABASE_URL);
-  if (hasTestDatabase !== hasTestDatabaseUrl) {
+  if (env.SESSION_ISOLATION_MODE === "enforce" && hasTestDatabase !== hasTestDatabaseUrl) {
     add(
       [hasTestDatabase ? "SESSION_ISOLATION_TEST_DATABASE_URL" : "SESSION_ISOLATION_TEST_DATABASE"],
       "SESSION_ISOLATION_TEST_DATABASE and SESSION_ISOLATION_TEST_DATABASE_URL must be set together",

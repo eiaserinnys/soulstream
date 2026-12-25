@@ -26,6 +26,7 @@ const MAX_CAS_ATTEMPTS = 3;
 const ENV_SEED_UPDATED_BY = "system:env-seed";
 const WORKER_SEED_PHASE_UPDATED_BY = "system:worker-env-seed";
 export const GLOBAL_INTEGRATION_SECRET_KEYS = ["llmOpenaiApiKey", "llmAnthropicApiKey", "codexApiKey"] as const;
+const NODE_LOCAL_WORKER_DEFAULT_KEYS = new Set(["sessionIsolationTestDatabaseUrl"]);
 
 export class RuntimeConfigError extends Error {
   constructor(
@@ -332,9 +333,8 @@ function applyWorkerDefaultsPatch(
     const target = next[group] as Record<string, unknown>;
     for (const [key, value] of Object.entries(provided)) {
       if (value === undefined || !(key in target)) continue;
-      if (globalSecretsOnly && !(GLOBAL_INTEGRATION_SECRET_KEYS as readonly string[]).includes(key)) {
-        continue;
-      }
+      if (globalSecretsOnly && !(GLOBAL_INTEGRATION_SECRET_KEYS as readonly string[]).includes(key)) continue;
+      if (group === "workerDefaults" && NODE_LOCAL_WORKER_DEFAULT_KEYS.has(key)) continue;
       if (isUnsetOrDefault(target[key], defaultGroup[key])) {
         target[key] = structuredClone(value);
       }
