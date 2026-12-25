@@ -5,6 +5,7 @@ import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 import { modelPresetSecretReferences } from "../model/model_preset_secret_refs.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
+import { createAtomProfileEntryService, releaseAtomEntry } from "./atom_profile_entries.js";
 import { conflict, invalidInput, notFound } from "./errors.js";
 import { parseIconUpload, validateIcon } from "./icon_validation.js";
 import { createProfileService } from "./profile_service.js";
@@ -160,6 +161,7 @@ export function createMcpCentralService(options: McpCentralServiceOptions) {
           `server is referenced by profiles: ${users.map((profile) => profile.id).join(", ")}`,
         );
       }
+      await releaseAtomEntry(tx, id);
       await repository.deleteIconsForServer(tx, id);
       await repository.deleteServerRow(tx, id);
       await repository.insertRevision(tx, "server", id, { deleted: true, id });
@@ -319,6 +321,7 @@ export function createMcpCentralService(options: McpCentralServiceOptions) {
   }
 
   return {
+    ...createAtomProfileEntryService(repository),
     getConfig,
     putServer,
     deleteServer,

@@ -101,6 +101,15 @@ export async function readFolderGrants(sql: Query, userId: string) {
     ) ORDER BY e.role_id`;
 }
 
+/** What a group's roles give by themselves, without its members' own roles. */
+export async function readGroupFolderGrants(sql: Query, groupId: string) {
+  return await sql<Grant[]>`
+    SELECT e.role_id,e.resource_id,e.effect,e.level FROM role_entries e
+    WHERE e.resource_kind IN ('folder', 'folder_root') AND e.role_id IN (
+      SELECT role_id FROM role_assignments WHERE principal_kind='group' AND principal_id=${groupId}
+    ) ORDER BY e.role_id`;
+}
+
 export async function readFolderPolicy(sql: Query, userId: string) {
   const grants = await readFolderGrants(sql, userId);
   return evaluateFolders(

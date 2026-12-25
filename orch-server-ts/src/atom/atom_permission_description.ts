@@ -1,9 +1,16 @@
-import { evaluateFolders, readFolderGrants, type Folder, type FolderPolicy, type Grant, type Level } from "../board/folder_policy.js";
+import { evaluateFolders, readFolderGrants, readGroupFolderGrants, type Folder, type FolderPolicy, type Grant, type Level } from "../board/folder_policy.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
+
+import { readAtomProfiles, type AtomProfile } from "./atom_profile_keys.js";
 
 type Access = "none" | "read" | "write";
 type Person = { id: string; email: string; display_name: string | null; is_admin: boolean };
 type Mapping = { branchId: string; branchTitle: string; folderId: string; folderName: string };
+
+export type AtomKeyDescription = {
+  agent_id: string; name: string; scope: "write"; access_scope: "all" | "branches";
+  grants: { node_id: string; level: Access }[];
+};
 
 const atomAccess: Record<Level, Access> = {
   none: "none", view: "read", use: "read", edit: "write", manage: "write",
@@ -49,7 +56,10 @@ export async function readAtomPermissionSnapshotInTransaction(
   } }[]>`
     SELECT grant_snapshot FROM atom_import_handovers
     WHERE kind = 'grant' AND grant_snapshot IS NOT NULL ORDER BY atom_id`;
-  const people = [];
+  const people: {
+    issuer: string; subject: string; email: string; name: string; admin: boolean;
+    grants: ReturnType<typeof describeAtomFolderGrants>; take_over?: true;
+  }[] = [];
   for (const user of users) {
     const grants = user.is_admin ? [] : describeAtomFolderGrants(
       mappings, ancestors, evaluateFolders(user.id, folders, await folderGrants(user.id)),
@@ -60,7 +70,22 @@ export async function readAtomPermissionSnapshotInTransaction(
       ...(!handovers.length && takeOverSubjects.has(user.id) && { take_over: true as const }),
     });
   }
-  return { connection, mappings, description: { people, keys: [],
+
+  /** The person's own result, or what the group's roles give by themselves. */
+  async function keyAccess({ follow }: AtomProfile): Promise<{ wholeTree: boolean; grants: ReturnType<typeof describeAtomFolderGrants> }> {
+    if (follow.state !== "ok" || !follow.id) return { wholeTree: false, grants: [] };
+    if (follow.kind === "user") {
+      const person = people.find(person => person.subject === follow.id);
+      return { wholeTree: person?.admin ?? false, grants: person?.grants ?? [] };
+    }
+    const policy = evaluateFolders(follow.id, folders, await readGroupFolderGrants(tx, follow.id));
+    return { wholeTree: false, grants: describeAtomFolderGrants(mappings, ancestors, policy) };
+  }
+  const profiles = [];
+  for (const profile of await readAtomProfiles(tx)) {
+    if (profile.enabled || profile.serverId) profiles.push({ ...profile, ...await keyAccess(profile) });
+  }
+  return { connection, mappings, profiles, description: { people, keys: [] as AtomKeyDescription[],
     ...(handovers.length && { adopt: handovers.map(row => row.grant_snapshot) }),
   } };
 }

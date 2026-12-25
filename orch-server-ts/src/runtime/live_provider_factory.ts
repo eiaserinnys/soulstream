@@ -232,6 +232,7 @@ export type LiveSessionStatisticsProvider = SessionStatisticsRouteOptions & {
 };
 
 export type CreateLiveOrchestratorProviderBundleOptions = {
+  readonly mcpConfigChanged?: () => void;
   readonly accountViewer?: (email: string) => Promise<Viewer | null>;
   notifyAuditFailure?: (email: string) => Promise<boolean>;
   readonly dependencies: LiveProviderDependencies;
@@ -684,6 +685,7 @@ export function createLiveOrchestratorProviderBundle(
             const config = await configProvider.getConfig();
             return { atom_enabled: config.atom_enabled === true, atom_server_url: typeof config.atom_server_url === "string" ? config.atom_server_url : "" };
           },
+          mcpConfigChanged: options.mcpConfigChanged,
         } } : {}),
         ...createLiveAdminUsersRouteProvider({
           async checkEnable(email) {

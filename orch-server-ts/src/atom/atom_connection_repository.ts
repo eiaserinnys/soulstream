@@ -4,7 +4,7 @@ import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 type Connection = { version: number; server_url: string | null; last_success_at: Date | null; import_decision: "imported" | "skipped" | null; handover_pending: boolean };
 
 export class AtomConnectionConflict extends Error {
-  constructor(readonly reason: "stale_version" | "folder_missing" | "branch_taken" | "mapping_missing" | "disconnected") {
+  constructor(readonly reason: "stale_version" | "folder_missing" | "branch_taken" | "mapping_missing" | "disconnected" | "profile_missing" | "follow_missing") {
     super(reason);
   }
 }
@@ -60,6 +60,9 @@ export function createAtomConnectionRepository(sql: LivePostgresSql) {
         mappings: await sql`
           SELECT atom_node_id AS "branchId", atom_node_title AS "branchTitle", folder_id AS "folderId"
           FROM atom_branch_mappings ORDER BY atom_node_title, atom_node_id`,
+        people: await sql`SELECT id, COALESCE(display_name, email) AS name, email, is_admin AS admin
+          FROM users WHERE NOT disabled ORDER BY name, id`,
+        groups: await sql`SELECT id, name FROM groups ORDER BY name, id`,
         issuers: await sql<{ issuer: string }[]>`SELECT issuer FROM oidc_providers WHERE enabled`,
       };
     },
@@ -115,6 +118,41 @@ export function createAtomConnectionRepository(sql: LivePostgresSql) {
           action: previousBranchId ? "atom.mapping.change" : "atom.mapping.add",
           channel: "web", userId: actorId ?? undefined, itemKind: "atom_branch_mapping",
           itemId: branch.id, reason: folderId,
+        });
+      });
+    },
+    /** Records the choice only. The next sync makes, limits and switches the key. */
+    setProfileKey(
+      version: number | null,
+      email: string,
+      profileId: string,
+      choice: { enabled: false } | { enabled: true; follow: { kind: "nobody" } | { kind: "user" | "group"; id: string } },
+    ) {
+      return edit(version, email, async (tx, current, actorId) => {
+        if (!choice.enabled) {
+          const [row] = await tx`UPDATE atom_profile_keys SET enabled = FALSE WHERE profile_id = ${profileId} RETURNING profile_id`;
+          if (!row) throw new AtomConnectionConflict("profile_missing");
+        } else {
+          if (!current) throw new AtomConnectionConflict("disconnected");
+          const [profile] = await tx`SELECT id FROM mcp_profiles WHERE id = ${profileId} FOR KEY SHARE`;
+          if (!profile) throw new AtomConnectionConflict("profile_missing");
+          const { follow } = choice;
+          const userId = follow.kind === "user" ? follow.id : null;
+          const groupId = follow.kind === "group" ? follow.id : null;
+          const [target] = follow.kind === "nobody" ? [true] : follow.kind === "user"
+            ? await tx`SELECT id FROM users WHERE id = ${userId} AND NOT disabled FOR KEY SHARE`
+            : await tx`SELECT id FROM groups WHERE id = ${groupId} FOR KEY SHARE`;
+          if (!target) throw new AtomConnectionConflict("follow_missing");
+          await tx`INSERT INTO atom_profile_keys (profile_id, follow_kind, user_id, group_id)
+            VALUES (${profileId}, ${follow.kind}, ${userId}, ${groupId})
+            ON CONFLICT (profile_id) DO UPDATE SET enabled = TRUE, follow_kind = EXCLUDED.follow_kind,
+              user_id = EXCLUDED.user_id, group_id = EXCLUDED.group_id`;
+        }
+        await tx`UPDATE atom_connection SET version = nextval('atom_connection_version_seq'), updated_by = ${actorId}`;
+        await recordChange(tx, {
+          action: choice.enabled ? "atom.profile_key.turn_on" : "atom.profile_key.turn_off",
+          channel: "web", userId: actorId ?? undefined, itemKind: "mcp_profile", itemId: profileId,
+          ...(choice.enabled && { reason: choice.follow.kind }),
         });
       });
     },
