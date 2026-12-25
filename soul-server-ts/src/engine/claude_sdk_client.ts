@@ -137,6 +137,7 @@ export class ClaudeSdkClient implements ClaudeClient {
     this.internalMcpWaitOptions = {
       timeoutMs: config.internalMcpReadyTimeoutMs,
       intervalMs: config.internalMcpReadyIntervalMs,
+      probe: config.internalMcpReadyProbe,
     };
   }
 
