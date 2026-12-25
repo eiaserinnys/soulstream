@@ -89,6 +89,25 @@ export function psql(ctx, args, { input, db = 'postgres', vars = [] } = {}) {
   ], { input, capture: true, env: { PGPASSWORD: ctx.postgresPassword }, label: 'psql' });
 }
 
+export function atomConnectionExists(ctx) {
+  return psql(ctx, ['-c', 'SELECT EXISTS (SELECT 1 FROM atom_connection)'], { db: 'soulstream' }).trim() === 't';
+}
+
+export function storeAtomConnection(ctx, serverUrl, key) {
+  try {
+    psql(ctx, [], {
+      db: 'soulstream',
+      input: 'SET log_parameter_max_length = 0; SET log_parameter_max_length_on_error = 0; SET log_error_verbosity = terse;\n'
+        + 'INSERT INTO atom_connection (admin_key, server_url, auto_sync, version) '
+        + "VALUES ($1, $2, FALSE, nextval('atom_connection_version_seq')) ON CONFLICT (id) DO NOTHING\n"
+        + `\\bind ${sqlLiteral(key)} ${sqlLiteral(serverUrl)} \\g\n`,
+    });
+  } catch {
+    // PostgreSQL error details can contain the input SQL.
+    throw fail('Could not store the Atom admin key.');
+  }
+}
+
 export function setupDatabases(ctx, secrets) {
   const roleExists = psql(ctx, ['-c', "SELECT 1 FROM pg_roles WHERE rolname='soulstream'"]).trim() === '1';
   const verb = roleExists ? 'ALTER' : 'CREATE';
@@ -150,41 +169,28 @@ function backupDatabase(ctx, head) {
   for (const name of dumps.slice(0, Math.max(0, dumps.length - BACKUP_KEEP))) rmSync(join(dir, name), { force: true });
 }
 
-// A database that already holds Soulstream goes through the release executor under the installer authority, in the order of
-// install.sh setup_schema: preflight, a backup when the upgrade is destructive, apply, verify. An empty database is initialized directly.
-export function setupSchema(ctx, secrets) {
+// Use the same release contract on the first install and subsequent runs of this revision.
+export function setupSchema(ctx) {
   const head = run('git', ['-C', ctx.soulDir, 'rev-parse', 'HEAD'], { capture: true }).trim();
   const populated = psql(ctx, ['-c', "SELECT to_regclass('public.users') IS NOT NULL"], { db: 'soulstream' }).trim() === 't';
   const migrate = join('packages', 'db-schema', 'scripts', 'migrate.mjs');
-  if (populated) {
-    const executor = join('packages', 'db-schema', 'scripts', 'release-executor.mjs');
-    const env = releaseEnvironment(ctx, head);
-    const phase = (name) => {
-      const output = run(process.execPath, [executor, name, '--manifest', join('install', 'release-manifest-installer.json'), '--database-contract', join('install', 'database-release-installer.json')], { cwd: ctx.soulDir, env, capture: true, label: `database release ${name}` });
-      return JSON.parse(output.trim().split('\n').at(-1));
-    };
-    log('Database schema: preflight');
-    const plan = phase('preflight');
-    if (plan.ok !== true || typeof plan.operation !== 'string' || typeof plan.status !== 'string' || typeof plan.pending_count !== 'number' || typeof plan.pending_additive_only !== 'boolean') {
-      throw fail('Database release preflight returned an unexpected result.');
-    }
-    if (plan.operation === 'upgrade' && plan.pending_additive_only === false && BACKUP_RESUMABLE_STATUSES.includes(plan.status) && plan.pending_count > 0) backupDatabase(ctx, head);
-    log('Database schema: apply');
-    phase('apply');
-    log('Database schema: verify');
-    phase('verify');
-    run(process.execPath, [migrate, 'verify'], { cwd: ctx.soulDir, env: { HANIEL_SERVICE_ENV_FILE: env.HANIEL_SERVICE_ENV_FILE, SOULSTREAM_RELEASE_ID: env.SOULSTREAM_RELEASE_ID }, capture: true, label: 'migrate verify' });
-  } else {
-    const release = `clean-${head.slice(0, 12)}`;
-    const env = {
-      DATABASE_URL: `postgresql://soulstream:${secrets.dbPassword}@127.0.0.1:${ctx.ports.postgres}/soulstream`,
-      SOULSTREAM_RELEASE_ID: release,
-      HANIEL_BACKUP_DIR: join(ctx.soulDir, '.local', 'database-release', release),
-    };
-    log('Database schema: fresh-install');
-    run(process.execPath, [migrate, 'fresh-install'], { cwd: ctx.soulDir, env, capture: true, label: 'migrate fresh-install' });
-    run(process.execPath, [migrate, 'verify'], { cwd: ctx.soulDir, env, capture: true, label: 'migrate verify' });
+  const executor = join('packages', 'db-schema', 'scripts', 'release-executor.mjs');
+  const env = releaseEnvironment(ctx, head);
+  const phase = (name) => {
+    const output = run(process.execPath, [executor, name, '--manifest', join('install', 'release-manifest-installer.json'), '--database-contract', join('install', 'database-release-installer.json')], { cwd: ctx.soulDir, env, capture: true, label: `database release ${name}` });
+    return JSON.parse(output.trim().split('\n').at(-1));
+  };
+  log('Database schema: preflight');
+  const plan = phase('preflight');
+  if (plan.ok !== true || typeof plan.operation !== 'string' || typeof plan.status !== 'string' || typeof plan.pending_count !== 'number' || typeof plan.pending_additive_only !== 'boolean') {
+    throw fail('Database release preflight returned an unexpected result.');
   }
+  if (plan.operation === 'upgrade' && plan.pending_additive_only === false && BACKUP_RESUMABLE_STATUSES.includes(plan.status) && plan.pending_count > 0) backupDatabase(ctx, head);
+  log('Database schema: apply');
+  phase('apply');
+  log('Database schema: verify');
+  phase('verify');
+  run(process.execPath, [migrate, 'verify'], { cwd: ctx.soulDir, env: { HANIEL_SERVICE_ENV_FILE: env.HANIEL_SERVICE_ENV_FILE, SOULSTREAM_RELEASE_ID: env.SOULSTREAM_RELEASE_ID }, capture: true, label: 'migrate verify' });
   psql(ctx, [], {
     db: 'soulstream',
     vars: ['owner=owner@local', 'display_name=Owner'],
@@ -200,4 +206,5 @@ export function setupSchema(ctx, secrets) {
         + `INSERT INTO mcp_servers (id, name, type, config, node_scope) VALUES ('atom', 'atom', 'streamable_http', ${sqlLiteral(serverConfig)}::jsonb, '["local"]'::jsonb) ON CONFLICT (id) DO NOTHING;\n`,
     });
   }
+  return !populated;
 }

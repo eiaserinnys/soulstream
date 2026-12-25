@@ -18,6 +18,10 @@ If the installer detects the language in an interactive terminal and more than o
 
 After installation, choose **Settings → Appearance → Language** to change the dashboard display language. This saves a preference to your account. The starter instructions and skills in atom keep the language in which they were installed.
 
+## Connecting Atom
+
+On a new Linux or Windows full installation, the installer connects Soulstream to Atom if Atom supports admin keys. Soulstream stores the admin key in its database. A Soulstream admin can map folders from **Settings → Atom**, or select **Disconnect** on the same page. Updates keep the current connection. If you upgraded without a connection, use **Settings → Atom** to connect it.
+
 ## Linux one-line installer
 
 Run the installer as `root` on a fresh Debian 13 (`x86_64`) server. Recommended specs are at least 2 vCPU, 4 GB RAM, and 40 GB disk. The installer checks for at least 3.5 GiB RAM and 20 GB free space on `/`.

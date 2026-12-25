@@ -19,6 +19,11 @@
 
 安装后，在**设置 → 外观与阅读 → 语言**中更改仪表盘的显示语言。设置会保存到你的账号中。atom 的初始指令和技能保留安装时的语言。
 
+<a id="connecting-atom"></a>
+## 连接 Atom
+
+在 Linux 或 Windows 上首次执行完整安装时，如果 Atom 支持管理员密钥，安装程序会将 Soulstream 连接到 Atom。Soulstream 将管理员密钥保存在数据库中。Soulstream 管理员可在**设置 → Atom**中映射文件夹，也可在同一页面选择**断开连接**。更新会保留现有连接。如果更新时尚未连接，可前往**设置 → Atom**进行连接。
+
 <a id="linux-one-line-installer"></a>
 ## Linux 单行安装程序
 

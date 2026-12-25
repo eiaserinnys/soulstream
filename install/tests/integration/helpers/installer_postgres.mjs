@@ -53,6 +53,7 @@ const SUDO = `#!/usr/bin/env bash
 deny() { printf 'test sudo: %s\\n' "$1" >&2; exit 97; }
 [[ "$1" == -u && "$2" == postgres ]] || deny 'only -u postgres is allowed'
 cmd=$3; shift 3
+if [[ -n "$FAKE_ARGV_LOG" ]]; then printf '%s\\n' "== $cmd" "$@" >> "$FAKE_ARGV_LOG"; fi
 case "$cmd" in psql|pg_dump|pg_restore) ;; *) deny "$cmd is not allowed" ;; esac
 [[ -n "$INSTALLER_TEST_PGHOST" && "$INSTALLER_TEST_PGHOST" != /* ]] || deny 'no test server'
 name='^[a-z_][a-z0-9_]*$'

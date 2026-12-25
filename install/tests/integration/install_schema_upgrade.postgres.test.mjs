@@ -12,13 +12,15 @@
 
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { execFile, execFileSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runBash } from '../support/fake_commands.mjs';
+import { promisify } from 'node:util';
+import { createFakeCommands, runBash } from '../support/fake_commands.mjs';
+import { startFakeAtom } from '../support/fake_atom_server.mjs';
 import { adminSql, clientMajor, readTestServer, writeCommands } from './helpers/installer_postgres.mjs';
 
 const repository = fileURLToPath(new URL('../../..', import.meta.url));
@@ -165,7 +167,9 @@ describe('the installer schema step on PostgreSQL', { skip }, () => {
         return head();
       },
       // RUN names the log and fd 3 files of one run; previous and target are the commits check_repositories recorded.
-      run: (run, previous, target) => runBash(SCHEMA_STEP, [], { env: { ...env, RUN: run, PREVIOUS: previous, TARGET: target }, timeout: 240_000 }),
+      run: (run, previous, target, body = SCHEMA_STEP, extraEnv = {}) => runBash(body, [], {
+        env: { ...env, RUN: run, PREVIOUS: previous, TARGET: target, ...extraEnv }, timeout: 240_000,
+      }),
       bash: (command) => runBash(command, [], { env, timeout: 120_000 }),
       fd3: (run) => read(join(dir, `fd3-${run}.log`)),
       log: (run) => read(join(dir, `install-${run}.log`)),
@@ -184,6 +188,115 @@ describe('the installer schema step on PostgreSQL', { skip }, () => {
       startOnShow: (unit, count) => writeFileSync(join(units, 'start-on-show'), `${unit} ${count}\n`),
       systemctlCalls: () => read(join(units, 'calls.log')),
     };
+  }
+
+  for (const platform of ['Linux', 'Windows']) {
+    test(`${platform} installer connects Atom only on new installations and keeps the key in PostgreSQL`, async (t) => {
+      const key = `atom_admin_${randomBytes(32).toString('base64url')}`;
+      const password = 'fixture-password';
+      const serviceStatus = platform === 'Linux' ? 200 : 404;
+      const atom = await startFakeAtom({ adminSecret: key, serviceStatus, password });
+      t.after(() => atom.close());
+      const oldAtom = await startFakeAtom({ serviceStatus, password });
+      t.after(() => oldAtom.close());
+
+      function installer(name) {
+        const c = newCase(name);
+        c.units(Object.fromEntries(UNITS.map((unit) => [unit, 'inactive 0'])));
+        const fake = createFakeCommands(c.env.CASE_DIR);
+        const env = { ...c.env, PATH: `${dirname(c.env.INSTALLER_TEST_SYSTEMCTL)}:${fake.bin}:${process.env.PATH}`,
+          FAKE_ARGV_LOG: fake.argvLog, FAKE_BLOCKED_LOG: join(c.env.CASE_DIR, 'blocked.log'), TMPDIR: fake.tmp };
+        writeFileSync(join(c.root, '.admin-password'), password);
+        writeFileSync(join(c.root, '.atom-api-key'), 'fixture-agent-key');
+        writeFileSync(join(c.root, '.env.soul-server-ts'), 'ATOM_ENABLED=true\n');
+        writeFileSync(join(c.root, 'mcp-registry.yaml'), 'servers: {}\n');
+
+        const shimDir = join(c.env.CASE_DIR, 'windows-pg');
+        mkdirSync(shimDir);
+        writeFileSync(join(shimDir, 'psql.exe'), `#!/usr/bin/env bash
+printf '%s\\n' '== windows psql' "$@" >> "$FAKE_ARGV_LOG"
+# Forward to the fixture's fenced PostgreSQL server as its administrator.
+shift 6
+exec sudo -u postgres psql "$@"
+`, { mode: 0o755 });
+        const windows = `
+          import { setupSchema } from './install/windows/database.mjs';
+          import { configureAtomConnection } from './install/windows/atom.mjs';
+          const ctx = {
+            platform: 'win32', soulDir: process.env.ROOT, pgBin: process.env.PG_SHIM_DIR,
+            ports: { orch: 1, worker: 2, mcp: 3, postgres: Number(process.env.INSTALLER_TEST_PGPORT), atom: Number(new URL(process.env.TEST_ATOM_URL).port) },
+            postgresPassword: process.env.INSTALLER_TEST_PGPASSWORD,
+          };
+          const secrets = { bearer: 'fixture-service-bearer', adminPassword: 'fixture-password', dbPassword: 'installer_owner_secret' };
+          await configureAtomConnection(ctx, secrets, setupSchema(ctx), (_ctx, run) => run());
+        `;
+        const linux = SCHEMA_STEP.replace('run_step \'Initializing schema\' setup_schema "$ROOT"', `
+ATOM_URL=$TEST_ATOM_URL
+BEARER=fixture-service-bearer
+run_step 'Initializing schema' setup_schema "$ROOT" true 4>&1`);
+        const outputs = [];
+        return {
+          async run(server, label) {
+            const extra = { ...env, TEST_ATOM_URL: server.url, PG_SHIM_DIR: shimDir };
+            let result;
+            if (platform === 'Linux') {
+              result = await c.run(label, c.head(), c.head(), linux, extra);
+              assert.equal(result.status, 0, result.stderr + c.log(label));
+            } else {
+              result = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', windows], { cwd: repository, env: extra });
+            }
+            const output = result.stdout + result.stderr;
+            outputs.push(output);
+            return output;
+          },
+          verifyKeyIsolation() {
+            const hasKey = (text) => Buffer.from(text).includes(key);
+            assert.equal(outputs.some(hasKey), false, 'installer output leaked the admin key');
+            assert.equal(hasKey(fake.argv()), false, 'installer command arguments leaked the admin key');
+            assert.equal(sql('soulstream', "SELECT value FROM mcp_secrets WHERE name = 'srv-atom-hdr-x-api-key'"), 'fixture-agent-key');
+            for (const entry of readdirSync(c.env.CASE_DIR, { recursive: true, withFileTypes: true })) {
+              if (!entry.isFile()) continue;
+              const file = join(entry.parentPath, entry.name);
+              assert.equal(hasKey(readFileSync(file)), false, `file leaked the admin key: ${file}`);
+            }
+            assert.equal(hasKey(sql('soulstream', 'SELECT row_to_json(s) FROM mcp_secrets s')), false, 'MCP secrets leaked the admin key');
+            assert.equal(hasKey(sql('soulstream', 'SELECT row_to_json(s) FROM mcp_servers s')), false, 'MCP registry leaked the admin key');
+          },
+        };
+      }
+
+      const install = installer(`atom-connection-${platform}`);
+      const stored = () => sql('soulstream', 'SELECT admin_key FROM atom_connection');
+      await install.run(atom, 'fresh');
+      assert.equal(stored() === key, true, 'fresh install must store the issued admin key');
+      assert.equal(sql('soulstream', 'SELECT count(*) FROM atom_connection WHERE NOT auto_sync'), '1');
+      assert.equal(sql('soulstream', 'SELECT server_url FROM atom_connection'), atom.url);
+      assert.equal(sql('soulstream', 'SELECT count(*) FROM atom_branch_mappings'), '0');
+      const auth = await fetch(`${atom.url}/api/admin/v1/status`, { headers: { Authorization: `Bearer ${stored()}` } });
+      assert.equal(auth.status, 200);
+      const expectedLogin = ['/api/auth/service-login', ...(serviceStatus === 404 ? ['/api/auth/password-login'] : [])];
+      assert.deepEqual(atom.requests.map(({ path }) => path), [...expectedLogin, '/api/config/admin-keys', '/api/admin/v1/status']);
+      atom.requests.length = 0;
+
+      await install.run(atom, 'rerun');
+      assert.equal(stored() === key, true, 'rerun must preserve the existing key');
+      assert.equal(atom.requests.length, 0);
+      install.verifyKeyIsolation();
+
+      sql('soulstream', 'DELETE FROM atom_connection');
+      const update = await install.run(atom, 'update');
+      assert.equal(update.split('\n').filter((line) => line.includes('connect Atom in Settings')).length, 1);
+      assert.equal(stored(), '');
+      assert.equal(atom.requests.length, 0);
+      install.verifyKeyIsolation();
+
+      const older = installer(`atom-connection-older-${platform}`);
+      const missing = await older.run(oldAtom, 'old-atom');
+      assert.equal(missing.split('\n').filter((line) => line.includes('no admin key endpoint')).length, 1);
+      assert.equal(stored(), '');
+      assert.deepEqual(oldAtom.requests.map(({ path }) => path), [...expectedLogin, '/api/config/admin-keys']);
+      older.verifyKeyIsolation();
+    });
   }
   const ledger = () => sql('soulstream', `SELECT string_agg(migration_id || ' ' || release_id, ',' ORDER BY ordinal) FROM schema_migrations WHERE migration_id = '${NEXT_MIGRATION}';`);
   const userRows = (database) => sql(database, "SELECT (SELECT count(*) FROM folders WHERE id = 'installer-folder') || ' ' || (SELECT count(*) FROM cards WHERE id = 'installer-card');");
