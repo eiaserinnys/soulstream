@@ -16,10 +16,12 @@ const registration = z.strictObject({
   enabled: z.boolean(),
   allowAdminDirectory: z.boolean(),
   allowAuditIngest: z.boolean(),
+  allowMcp: z.boolean(),
   token_endpoint_auth_method: z.enum(["client_secret_basic", "client_secret_post"]),
 });
 const creation = registration.extend({
   enabled: registration.shape.enabled.default(true),
+  allowMcp: registration.shape.allowMcp.default(false),
   allowAuditIngest: registration.shape.allowAuditIngest.default(false),
   allowAdminDirectory: registration.shape.allowAdminDirectory.default(false),
   token_endpoint_auth_method: registration.shape.token_endpoint_auth_method.default("client_secret_basic"),

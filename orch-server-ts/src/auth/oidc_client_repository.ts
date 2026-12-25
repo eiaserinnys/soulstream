@@ -9,6 +9,7 @@ type Registration = {
   enabled: boolean;
   allowAdminDirectory?: boolean;
   allowAuditIngest?: boolean;
+  allowMcp?: boolean;
   token_endpoint_auth_method: "client_secret_basic" | "client_secret_post";
 };
 
@@ -33,17 +34,17 @@ export function createOidcClientRepository(resolver: LiveDbSqlResolver) {
   return {
     async list() {
       const sql = await resolver.resolveSql();
-      return sql`SELECT id, client_id, name, redirect_uris, token_endpoint_auth_method, first_party, enabled, allow_admin_directory AS "allowAdminDirectory", allow_audit_ingest AS "allowAuditIngest"
+      return sql`SELECT id, client_id, name, redirect_uris, token_endpoint_auth_method, first_party, enabled, allow_admin_directory AS "allowAdminDirectory", allow_audit_ingest AS "allowAuditIngest", allow_mcp AS "allowMcp"
         FROM oidc_clients ORDER BY name, id`;
     },
     async create(input: Registration, actor: string) {
       return change("oidc.client.create", actor, async sql => {
         const clientId = "ss_client_" + randomBytes(16).toString("base64url");
         const [row] = await sql`INSERT INTO oidc_clients
-          (client_id, client_secret, name, redirect_uris, token_endpoint_auth_method, first_party, enabled, allow_admin_directory, allow_audit_ingest, created_by)
+          (client_id, client_secret, name, redirect_uris, token_endpoint_auth_method, first_party, enabled, allow_admin_directory, allow_audit_ingest, allow_mcp, created_by)
           VALUES (${clientId}, ${secret()}, ${input.name}, ${input.redirect_uris}, ${input.token_endpoint_auth_method},
-            ${input.first_party}, ${input.enabled}, ${input.allowAdminDirectory ?? false}, ${input.allowAuditIngest ?? false}, ${actor})
-          RETURNING id, client_id, client_secret, allow_admin_directory AS "allowAdminDirectory", allow_audit_ingest AS "allowAuditIngest"`;
+            ${input.first_party}, ${input.enabled}, ${input.allowAdminDirectory ?? false}, ${input.allowAuditIngest ?? false}, ${input.allowMcp ?? false}, ${actor})
+          RETURNING id, client_id, client_secret, allow_admin_directory AS "allowAdminDirectory", allow_audit_ingest AS "allowAuditIngest", allow_mcp AS "allowMcp"`;
         return row;
       });
     },
@@ -65,9 +66,10 @@ export function createOidcClientRepository(resolver: LiveDbSqlResolver) {
             first_party = COALESCE(${input.first_party ?? null}, first_party),
             allow_admin_directory = COALESCE(${input.allowAdminDirectory ?? null}, allow_admin_directory),
             allow_audit_ingest = COALESCE(${input.allowAuditIngest ?? null}, allow_audit_ingest),
+            allow_mcp = COALESCE(${input.allowMcp ?? null}, allow_mcp),
             enabled = COALESCE(${input.enabled ?? null}, enabled), updated_at = now()
           FROM previous WHERE id = previous_id
-          RETURNING id, client_id, name, redirect_uris, token_endpoint_auth_method, first_party, enabled, allow_admin_directory AS "allowAdminDirectory", allow_audit_ingest AS "allowAuditIngest"
+          RETURNING id, client_id, name, redirect_uris, token_endpoint_auth_method, first_party, enabled, allow_admin_directory AS "allowAdminDirectory", allow_audit_ingest AS "allowAuditIngest", allow_mcp AS "allowMcp"
         ), revoked AS (
           DELETE FROM oauth_entities USING changed, previous
           WHERE payload->>'clientId' = changed.client_id

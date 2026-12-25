@@ -143,6 +143,46 @@ agent and its personal key.
 Atom is a separate MCP server. Configure Atom with its own key or sign in to
 Atom through its own authorization flow.
 
+## Connect Claude.ai or ChatGPT to Soulstream
+
+The full Soulstream MCP URL and its OAuth endpoints must be reachable from the
+internet over HTTPS. For example, the MCP URL might be
+`https://soulstream.example/external/mcp`.
+
+**Claude.ai**
+
+1. In Claude's connector settings, add a custom connector with the Soulstream
+   MCP URL. Choose OAuth and **Your own OAuth client**.
+2. In Soulstream, have an Admin open **Settings → Login → Manage clients →
+   Add client**. Name the client as it should appear on the consent screen.
+   Enter `https://claude.ai/api/mcp/auth_callback` and
+   `https://claude.com/api/mcp/auth_callback` as separate redirect URIs.
+3. Leave **First-party client** off, turn on **May use Soulstream's MCP**, and
+   save. Copy the client ID and secret shown after saving.
+4. Paste both values into Claude. Connect, sign in to Soulstream, and approve
+   MCP access. See [Claude's custom connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+   and [callback documentation](https://claude.com/docs/connectors/building/authentication.md#callback-urls).
+
+**ChatGPT**
+
+1. In ChatGPT Plugins, add a custom MCP server with the Soulstream MCP URL.
+   Choose OAuth with a provided client ID and secret. Copy the exact OAuth
+   redirect URI shown for the connection.
+2. In Soulstream, have an Admin open **Settings → Login → Manage clients →
+   Add client**. Name the client for the consent screen and enter the redirect
+   URI copied from ChatGPT.
+3. Leave **First-party client** off, turn on **May use Soulstream's MCP**, and
+   save. Copy the client ID and secret shown after saving.
+4. Paste both values into ChatGPT and finish creating the plugin. Install it,
+   sign in to Soulstream, and approve MCP access. See [OpenAI's custom MCP
+   server setup](https://developers.openai.com/api/docs/guides/custom-mcp-server)
+   and [OAuth setup](https://developers.openai.com/plugins/build/auth).
+
+Soulstream checks the signed-in person's permissions on every tool call.
+Turning off **May use Soulstream's MCP**, disabling the client, or deleting it
+stops MCP tokens on the next call. Turning off only the MCP setting keeps
+ordinary sign-in available for that client.
+
 ## Connected apps
 
 Open **Settings → Connected apps** to see the apps you signed in to for Soulstream MCP access. Each entry shows the name supplied by the app, the connection date and the date the sign-in expires. If you signed in to the same app on two computers, each sign-in has its own entry.

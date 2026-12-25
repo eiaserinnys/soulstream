@@ -53,7 +53,7 @@ function validateClient(_ctx: unknown, _key: string, _value: unknown, metadata: 
         !["client_secret_basic", "client_secret_post"].includes(String(metadata.token_endpoint_auth_method)) ||
         !Array.isArray(metadata.redirect_uris) || !metadata.redirect_uris.length ||
         !metadata.redirect_uris.every(uri => typeof uri === "string" && uri.startsWith("https://") && !uri.includes("*")) ||
-        metadata.scope !== identityScopes.join(" ")) {
+        ![identityScopes.join(" "), [...identityScopes, mcpOAuthScope].join(" ")].includes(String(metadata.scope))) {
       throw new errors.InvalidClientMetadata("invalid registered web client");
     }
     return;
@@ -450,7 +450,8 @@ async function initializeProvider(options: OAuthRouteOptions): Promise<Provider>
       const existing = grantId && await ctx.oidc.provider.Grant.find(grantId);
       if (existing) return existing;
       if (!session.accountId || client.soulstream_client_kind !== "admin_web" ||
-          client.soulstream_first_party !== true) return undefined;
+          client.soulstream_first_party !== true || ctx.oidc.requestParamScopes.has(mcpOAuthScope) ||
+          ctx.oidc.params?.resource === options.mcpResource && options.mcpResource !== undefined) return undefined;
       const grant = new ctx.oidc.provider.Grant({ accountId: session.accountId, clientId: client.clientId });
       grant.addOIDCScope(identityScopes.filter(scope => ctx.oidc.requestParamScopes.has(scope)).join(" "));
       await grant.save();
@@ -488,7 +489,8 @@ async function initializeProvider(options: OAuthRouteOptions): Promise<Provider>
         },
         getResourceServerInfo(ctx, resource, client) {
           if (resource !== options.mcpResource) throw new errors.InvalidTarget();
-          if (client.applicationType !== "native" || client.clientId === desktopId ||
+          if ((client.applicationType !== "native" && client.soulstream_client_kind !== "admin_web") ||
+              client.clientId === desktopId ||
               !client.scope?.split(" ").includes(mcpOAuthScope)) {
             throw new errors.InvalidScope("This client cannot request MCP access", mcpOAuthScope);
           }
