@@ -2,7 +2,7 @@ import { recordChange } from "../audit/audit_writer.js";
 import type { createAuthAudit } from "../audit/auth_audit.js";
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import { createAccessChangeNotifier } from "../runtime/access_change_notifier.js";
-import { createBackendPermissionResolver, type Backend } from "../session/backend_permission.js";
+import { createBackendPermissionResolver, readBackendRoles, type Backend } from "../session/backend_permission.js";
 
 export type BackendSetup = ReturnType<typeof createBackendSetup>;
 export type SetupPolicy = Awaited<ReturnType<BackendSetup["policy"]>>;
@@ -15,6 +15,7 @@ export function createBackendSetup(
   const changes = createAccessChangeNotifier();
   return {
     ...changes,
+    accountRoles: async () => readBackendRoles(await db.resolveSql(), liveIdentity),
     async policy(email: string) {
       const sql = await db.resolveSql();
       const [user] = await sql<

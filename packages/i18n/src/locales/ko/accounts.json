@@ -1,4 +1,17 @@
 {
+  "access": {
+    "pointer": "Default users 역할이 부여된 새 팀원은 모든 Claude 계정을 사용할 수 있습니다. 설정 > 역할 및 그룹 > Default users에서 바꿀 수 있습니다.",
+    "noUse": "이 계정을 사용할 수 없습니다",
+    "usable": "사용 가능",
+    "admins": "관리자",
+    "only": "관리자만",
+    "denied": "사용 거부 · {{roles}}",
+    "claude": "{{roles}} 역할은 새 Claude 계정을 사용할 수 있습니다.",
+    "codex": "다른 Codex 계정으로 로그인해도 {{roles}} 역할은 계속 사용할 수 있습니다.",
+    "change": "역할 및 그룹에서 바꿀 수 있습니다.",
+    "ask": "관리자에게 변경을 요청하세요.",
+    "revoked": "설정 권한이 취소되었습니다. 관리자에게 권한을 요청하세요."
+  },
   "setup": {
     "title": "AI 백엔드 설정",
     "ready": "계속하거나 다른 계정을 연결하세요.",

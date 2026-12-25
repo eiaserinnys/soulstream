@@ -1,4 +1,17 @@
 {
+  "access": {
+    "pointer": "获分配 Default users 角色的新成员可以使用所有 Claude 账号。可在设置 > 角色和群组 > Default users 中更改。",
+    "noUse": "你无法使用此账号",
+    "usable": "可使用",
+    "admins": "管理员",
+    "only": "仅管理员",
+    "denied": "禁止使用 · {{roles}}",
+    "claude": "{{roles}} 将可以使用新的 Claude 账号。",
+    "codex": "即使改用其他 Codex 账号登录，{{roles}} 仍可继续使用。",
+    "change": "可在角色和群组中更改。",
+    "ask": "请联系管理员更改。",
+    "revoked": "你的设置权限已被撤销。请联系管理员恢复权限。"
+  },
   "setup": {
     "title": "设置 AI 后端",
     "ready": "继续或连接另一个账号。",

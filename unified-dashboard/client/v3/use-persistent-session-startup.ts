@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { peekBootstrapSection, useAuth } from '@seosoyoung/soul-ui';
 import { parseSessionSearchIntent } from '@soulstream/search-contract';
 import { createPersistentSessionsApi, type PersistentSessionList } from '../lib/persistent-sessions';
@@ -45,6 +45,14 @@ export function usePersistentSessionStartup(pathname: string) {
     });
     return () => { current = false; };
   }, [api, isAuthenticated, isLoading, notify, pathname, user?.email]);
-  const setupAdmin = isAuthenticated && user?.isAdmin ? user.email : undefined;
-  return setupAdmin || toast ? { setupAdmin, toast } : null;
+  // Keep a refused sign-in visible until the user leaves setup.
+  const [refusedEmail, setRefusedEmail] = useState<string>();
+  const refreshSetup = useCallback(() => {
+    setRefusedEmail(user?.email);
+    return refreshAuthStatus();
+  }, [user?.email, refreshAuthStatus]);
+  const eligible = !!user?.isAdmin || !!user?.manageableBackends?.length;
+  const email = isAuthenticated ? user?.email : undefined;
+  const checkSetup = !!email && (eligible || refusedEmail === email);
+  return email || toast ? { email, checkSetup, toast, isAdmin: !!user?.isAdmin, refreshSetup, eligible } : null;
 }

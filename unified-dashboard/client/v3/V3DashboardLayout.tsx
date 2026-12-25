@@ -873,7 +873,7 @@ function V3DashboardContent() {
                 if (folder) void selectFolder(folder);
               }}
               email={user?.email ?? null}
-              isAdmin={showPlanner}
+              isAdmin={showPlanner || user?.canManageAccounts === true}
               isMobile={mobileMode}
               onConnectionError={handleStreamConnectionError}
               onCreate={() => openConfig("persistent")}

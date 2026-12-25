@@ -1,3 +1,4 @@
+import type { AccountRoles } from "../../lib/claude-auth-api";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, DashboardIconCap, Switch } from "@seosoyoung/soul-ui";
@@ -9,6 +10,8 @@ import { accountClockLabel, ProviderQuotaGrid, type QuotaWindow } from "./Provid
 type SharedProps = {
   account: ClaudeAccount;
   nowMs: number;
+  roles?: AccountRoles;
+  noUse?: boolean;
 };
 
 type EditableProps = SharedProps & {
@@ -21,6 +24,7 @@ type EditableProps = SharedProps & {
   /** 중앙 풀 대상이면 삭제 확인 문구가 「중앙 풀에서」가 된다. */
   central?: boolean;
   onEnabledChange: (enabled: boolean) => void;
+  canMove?: (direction: -1 | 1) => boolean;
   onMove: (direction: -1 | 1) => void;
   onRelogin: () => void;
   onRequestDelete: () => void;
@@ -115,12 +119,12 @@ export function ClaudeAccountRow(props: Props) {
           <Switch checked={account.enabled} disabled={controls.busy} aria-label={t("accounts.claude.enableAccount", { value: account.email })} onCheckedChange={controls.onEnabledChange} />
         </span>
         {showPriority ? <>
-          <DashboardIconCap size="small" label={t("accounts.claude.moveUp")} disabled={controls.busy || controls.index === 0} onClick={() => controls.onMove(-1)}>
+          {controls.canMove?.(-1) !== false && <DashboardIconCap size="small" label={t("accounts.claude.moveUp")} disabled={controls.busy || controls.index === 0} onClick={() => controls.onMove(-1)}>
             <ArrowUp className="size-4" aria-hidden="true" />
-          </DashboardIconCap>
-          <DashboardIconCap size="small" label={t("accounts.claude.moveDown")} disabled={controls.busy || controls.index >= controls.enabledCount - 1} onClick={() => controls.onMove(1)}>
+          </DashboardIconCap>}
+          {controls.canMove?.(1) !== false && <DashboardIconCap size="small" label={t("accounts.claude.moveDown")} disabled={controls.busy || controls.index >= controls.enabledCount - 1} onClick={() => controls.onMove(1)}>
             <ArrowDown className="size-4" aria-hidden="true" />
-          </DashboardIconCap>
+          </DashboardIconCap>}
         </> : null}
         <DashboardIconCap size="small" label={account.auth_state === "logging_in" ? t("accounts.claude.restartLogin") : t("accounts.common.relogin")} disabled={controls.busy} onClick={controls.onRelogin}>
           <RotateCcw className="size-4" aria-hidden="true" />
@@ -131,6 +135,7 @@ export function ClaudeAccountRow(props: Props) {
       </div> : null}
     </div>
 
+    <AccountAccess roles={props.roles} noUse={props.noUse} />
     {hasUsage ? <ProviderQuotaGrid slots={slots} label={t("accounts.quota.usage", { value: account.email })} /> : <div className="c724-idle-row">
       <span className="c724-meta-inline">{account.auth_state === "needs_relogin" ? t("accounts.claude.usageAuthExpired") : t("accounts.claude.notMeasured")}</span>
       <span className="c724-meta-inline" data-v3-selectable-content="true">{observed ? t(account.auth_state === "idle" ? "accounts.claude.observed" : "accounts.claude.updated", { time: observed }) : ""}</span>
@@ -144,4 +149,15 @@ export function ClaudeAccountRow(props: Props) {
       </div>
     </div> : null}
   </div>;
+}
+
+export function AccountAccess({ roles, noUse }: { roles?: AccountRoles; noUse?: boolean }) {
+  const { t } = useTranslation();
+  return <>
+    {noUse && <p className="c724-auth-hint">{t("accounts.access.noUse")}</p>}
+    {roles && <p className="c724-auth-hint break-words" data-v3-selectable-content="true">
+      {roles.allowed.length ? t("accounts.access.usable") + " · " + [t("accounts.access.admins"), ...roles.allowed].join(", ") : t("accounts.access.only")}
+      {roles.denied.length ? " · " + t("accounts.access.denied", { roles: roles.denied.join(", ") }) : ""}
+    </p>}
+  </>;
 }

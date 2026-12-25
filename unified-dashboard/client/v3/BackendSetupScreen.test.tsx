@@ -166,3 +166,32 @@ it("focuses Retry when Claude reports a missing CLI", async () => {
   await click(button("Connect", row("claude")));
   expect(document.activeElement === button("Retry", row("claude"))).toBe(true);
 });
+
+it.each([true, false])("shows the default role pointer only to Admins (%s)", async isAdmin => {
+  await view.render(<BackendSetupGate isAdmin={isAdmin}>Dashboard</BackendSetupGate>);
+  expect(view.container.textContent?.split("New members assigned the Default users role").length).toBe(isAdmin ? 2 : 1);
+  expect(view.container.querySelector("select, [role=combobox], [role=radiogroup]")).toBeNull();
+  expect([...view.container.querySelectorAll("button")].some(b => b.textContent?.includes("role"))).toBe(false);
+});
+
+it.each([true, false])("names roles before the Codex code appears and keeps refusal visible (%s)", async isAdmin => {
+  const original = fetch;
+  const refreshAuthStatus = vi.fn(async () => {});
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path.includes("/account-roles")) return Response.json({ claude: ["Default users"], accounts: [
+      { backend: "codex", key: "node:desk", allowedByBackend: ["Research"], allowed: ["Research", "Specific"], denied: [] },
+    ] });
+    if (path.endsWith("/codex")) return Response.json({ code: "BACKEND_SETUP_DENIED" }, { status: 403 });
+    if (path.endsWith("/claude-auth/logins")) return Response.json({ state: "url_ready", login_id: "mock" });
+    return original(path);
+  });
+  await view.render(<BackendSetupGate isAdmin={isAdmin} refreshAuthStatus={refreshAuthStatus}>Dashboard</BackendSetupGate>);
+  await click(button("Connect", row("claude")));
+  expect(row("claude").textContent).toContain("Default users will be able to use the new Claude account.");
+  await click(button("Connect", row("codex")));
+  expect(row("codex").textContent).toContain("Research will keep access");
+  expect(row("codex").textContent).not.toContain("Specific");
+  expect(row("codex").textContent).toContain(isAdmin ? "Change it in Roles & Groups." : "Ask an Admin to change it.");
+  expect(row("codex").textContent).toContain("Your setup permission was removed.");
+  expect(refreshAuthStatus).toHaveBeenCalledTimes(1);
+});

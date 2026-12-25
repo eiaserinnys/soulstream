@@ -71,7 +71,7 @@ export function App() {
   // All three startup surfaces can create the first session from an empty dock.
   const constellation = pathname === "/constellation" || pathname === "/constellation/";
   const persistent = /^\/persistent(?:\/[^/]+)?\/?$/.test(pathname);
-  const setupAdmin = (constellation || pathname === "/" || persistent) && startup?.setupAdmin;
+  const checkSetup = (constellation || pathname === "/" || persistent) && startup?.checkSetup === true;
   const screen = (
     persistent
       ? <PersistentSessionScreen sessionId={pathname.split('/')[2] ? decodeURIComponent(pathname.split('/')[2]!) : undefined}/>
@@ -94,9 +94,12 @@ export function App() {
     <DashboardInternalLinks>
       <V3Toast message={message} />
       <Suspense fallback={null}>
-        {setupAdmin
-          ? <BackendSetupGate key={setupAdmin} pendingDashboard={constellation ? screen : <V3DashboardLayout />}>{screen}</BackendSetupGate>
-          : screen}
+        {/* The signed-in person owns the dashboard state, even when permissions change. */}
+        <BackendSetupGate key={startup?.email} enabled={checkSetup} isAdmin={startup?.isAdmin}
+          refreshAuthStatus={startup?.refreshSetup} revoked={!startup?.eligible}
+          pendingDashboard={constellation ? screen : <V3DashboardLayout />}>
+          {screen}
+        </BackendSetupGate>
       </Suspense>
     </DashboardInternalLinks>
   );

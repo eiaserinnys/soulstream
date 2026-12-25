@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, DashboardIconCap, type ProviderQuotaSlots } from "@seosoyoung/soul-ui";
 import { ChevronDown, ChevronUp, Plus } from "lucide-react";
-import type { ClaudeAccount, ClaudeAccountDeleteResult, ClaudeAccountList, ClaudeAuthLoginFlow } from "../../../../packages/wire-schema/generated/typescript/index";
+import type { ClaudeAccountDeleteResult, ClaudeAccountList, ClaudeAuthLoginFlow } from "../../../../packages/wire-schema/generated/typescript/index";
 import { accountClockLabel, ProviderQuotaGrid, ProviderQuotaSkeleton } from "./ProviderQuotaGrid";
 import {
   accountPath,
@@ -15,6 +15,9 @@ import {
   requestClaudeAuthData,
   requestErrorMessage,
   replaceAccount,
+  type ClaudeAccount,
+  type SetupAccess,
+  type AccountRoles,
   type ClaudeAccountPatch,
   type ClaudeAccountTarget,
 } from "../../lib/claude-auth-api";
@@ -32,6 +35,9 @@ type TargetProps =
   | { central: true; nodeId?: never };
 
 type Props = TargetProps & {
+  access?: SetupAccess;
+  waiting?: boolean;
+  roles?: { accounts: AccountRoles[]; claude?: string[] };
   request: typeof fetch;
   initialList: ClaudeAccountList;
   slots: ProviderQuotaSlots;
@@ -79,6 +85,13 @@ const ACTIVE_LOGIN_STATES: ReadonlySet<ClaudeAuthLoginFlow["state"]> = new Set([
 
 export function ClaudePoolRow(props: Props) {
   const { t, i18n } = useTranslation();
+  const { access, roles } = props;
+  const admin = !access || access.admin;
+  const add = admin || access.backends.includes("claude");
+  const flags = (account: ClaudeAccount) => ({
+    roles: roles?.accounts.find(r => r.backend === "claude" && r.key === account.id.toLowerCase()),
+    noUse: !admin && !account.can_use,
+  });
   const locale = i18n.resolvedLanguage;
   const { request, initialList, slots, loading = false, centralReceiveRow } = props;
   const target = useMemo<ClaudeAccountTarget>(
@@ -89,13 +102,14 @@ export function ClaudePoolRow(props: Props) {
   const nodeId = target.scope === "node" ? target.nodeId : null;
   const queryClient = useQueryClient();
   const queryKey = useMemo(
-    () => ["claude-auth-accounts", nodeId ?? { scope: "central" }] as const,
-    [nodeId],
+    () => ["claude-auth-accounts", nodeId ?? { scope: "central" }, ...(access ? [access.email] : [])] as const,
+    [nodeId, access?.email],
   );
   const query = useQuery({
     queryKey,
     queryFn: () => getClaudeAccounts(request, target),
     initialData: initialList,
+    enabled: !access || admin || access.canManage,
     staleTime: Infinity,
   });
   const list = query.data ?? initialList;
@@ -110,6 +124,9 @@ export function ClaudePoolRow(props: Props) {
     () => isCentral ? [] : orderedAccounts.filter((account) => account.source === "central"),
     [isCentral, orderedAccounts],
   );
+  const canEdit = (account: ClaudeAccount) => admin || (access.canManage && account.can_manage === true);
+  const canMove = (index: number, direction: -1 | 1) => admin || !!planPriorityMove(accounts, index, direction)?.patches
+    .every(patch => accounts.some(a => a.id === patch.id && canEdit(a)));
   const enabledCount = accounts.filter((account) => account.enabled).length;
   const [expanded, setExpanded] = useState(false);
   const [busyAccountId, setBusyAccountId] = useState<string | null>(null);
@@ -117,7 +134,18 @@ export function ClaudePoolRow(props: Props) {
   const [loginFlow, setLoginFlow] = useState<ClaudeAuthLoginFlow | null>(null);
   const [highlightAccountId, setHighlightAccountId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<{ id: string | null; message: string; denied: boolean } | null>(null);
+  const refusal = useRef<HTMLParagraphElement>(null);
+  const reportAccountError = useCallback((id: string | null, error: unknown) => {
+    setActionError({
+      id,
+      message: requestErrorMessage(error, t),
+      denied: error instanceof ClaudeAuthRequestError && error.apiError?.code === "BACKEND_SETUP_DENIED",
+    });
+  }, [t]);
+  useEffect(() => {
+    if (actionError?.denied) refusal.current?.focus();
+  }, [actionError]);
   const accountIdsBeforeLogin = useRef<Set<string>>(new Set());
   const loginOpenerRef = useRef<HTMLElement | null>(null);
   const loginSheetWasOpen = useRef(false);
@@ -231,13 +259,13 @@ export function ClaudePoolRow(props: Props) {
       invalidateNodeAccounts();
     } catch (error) {
       queryClient.setQueryData(queryKey, previous);
-      setActionError(requestErrorMessage(error, t));
+      reportAccountError(accountId, error);
       const existing = existingAccountId(error);
       if (existing) setHighlightAccountId(existing);
     } finally {
       setBusyAccountId(null);
     }
-  }, [invalidateNodeAccounts, list, queryClient, queryKey, request, t, target]);
+  }, [invalidateNodeAccounts, list, queryClient, queryKey, request, reportAccountError, t, target]);
 
   const moveAccount = useCallback(async (account: ClaudeAccount, index: number, direction: -1 | 1) => {
     // 순위와 이동은 보이는 로컬 계정만으로 센다. 중앙 계정의 순서에는 손대지 않는다.
@@ -275,11 +303,11 @@ export function ClaudePoolRow(props: Props) {
       } catch {
         queryClient.setQueryData(queryKey, previous);
       }
-      setActionError(requestErrorMessage(error, t));
+      reportAccountError(account.id, error);
     } finally {
       setBusyAccountId(null);
     }
-  }, [accounts, invalidateNodeAccounts, list, queryClient, queryKey, reloadAccounts, request, t, target]);
+  }, [accounts, invalidateNodeAccounts, list, queryClient, queryKey, reloadAccounts, request, reportAccountError, t, target]);
 
   const deleteAccount = useCallback(async (accountId: string) => {
     const previous = queryClient.getQueryData<ClaudeAccountList>(queryKey) ?? list;
@@ -302,11 +330,11 @@ export function ClaudePoolRow(props: Props) {
       invalidateNodeAccounts();
     } catch (error) {
       queryClient.setQueryData(queryKey, previous);
-      setActionError(requestErrorMessage(error, t));
+      reportAccountError(accountId, error);
     } finally {
       setBusyAccountId(null);
     }
-  }, [invalidateNodeAccounts, isCentral, list, queryClient, queryKey, reloadAccounts, request, t, target]);
+  }, [invalidateNodeAccounts, isCentral, list, queryClient, queryKey, reloadAccounts, request, reportAccountError, t, target]);
 
   async function beginLogin(accountId: string | null = null) {
     loginOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -314,7 +342,7 @@ export function ClaudePoolRow(props: Props) {
     try {
       await startLogin(accountId);
     } catch (error) {
-      setActionError(requestErrorMessage(error, t));
+      reportAccountError(accountId, error);
       const existing = existingAccountId(error);
       if (existing) setHighlightAccountId(existing);
     } finally {
@@ -355,11 +383,11 @@ export function ClaudePoolRow(props: Props) {
       </div>
       {unconfigured ? <span className="c724-meta-inline">{t("accounts.common.unconfigured")}</span> : null}
       <div className="c724-account-actions" onClick={(event) => event.stopPropagation()}>
-        {expanded ? <Button variant="outline" size="sm" disabled={busyAccountId !== null || loginFlow !== null} onClick={() => void beginLogin()}>
+        {expanded && add ? <Button variant="outline" size="sm" disabled={props.waiting || busyAccountId !== null || loginFlow !== null} onClick={() => void beginLogin()}>
           <Plus className="size-4" aria-hidden="true" />{" "}{t("accounts.claude.addAccount")}
         </Button> : null}
-        {!expanded && unconfigured
-          ? <Button size="sm" disabled={busyAccountId !== null || loginFlow !== null} onClick={() => void beginLogin()}>{t("accounts.common.connect")}</Button>
+        {add && !expanded && unconfigured
+          ? <Button size="sm" disabled={props.waiting || busyAccountId !== null || loginFlow !== null} onClick={() => void beginLogin()}>{t("accounts.common.connect")}</Button>
           : null}
         {!expanded && !unconfigured ? <span className="c724-meta-inline">{t("accounts.claude.accountCount", { number: accounts.length + receivedAccounts.length })}</span> : null}
         <DashboardIconCap size="small" label={expanded ? t("accounts.claude.collapseAccounts") : t("accounts.claude.expandAccounts")} aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}>
@@ -371,10 +399,12 @@ export function ClaudePoolRow(props: Props) {
     {expanded ? <div className="c724-pool-account-body">
       {!isCentral && centralReceiveRow ? centralReceiveRow : null}
       {notice ? <p className="c724-pool-notice" role="status">{notice}</p> : null}
-      {actionError ? <p className="c724-pool-error" role="alert" data-v3-selectable-content="true">{actionError}</p> : null}
+      {actionError && !accounts.some(a => a.id === actionError.id) ? <p ref={refusal} tabIndex={-1} className="c724-pool-error" role="alert" data-v3-selectable-content="true">{actionError.message}</p> : null}
       {accounts.length > 0 ? <div className="c724-account-list">
         {accounts.map((account, index) => <div key={account.id} className="c724-pool-account-item">
-          <ClaudeAccountRow
+          {!canEdit(account) ? <ClaudeAccountRow {...flags(account)} account={account} nowMs={nowMs} readOnly /> : <ClaudeAccountRow
+            {...flags(account)}
+            canMove={direction => canMove(index, direction)}
             account={account}
             index={index}
             enabledCount={enabledCount}
@@ -389,20 +419,23 @@ export function ClaudePoolRow(props: Props) {
             onRequestDelete={() => { setConfirmingDeleteId(account.id); setActionError(null); setNotice(null); }}
             onCancelDelete={() => setConfirmingDeleteId(null)}
             onDelete={() => void deleteAccount(account.id)}
-          />
+          />}
+          {actionError && actionError.id === account.id && <p ref={refusal} tabIndex={-1} className="c724-pool-error" role="alert" data-v3-selectable-content="true">{actionError.message}</p>}
         </div>)}
       </div> : null}
       {receivedAccounts.length > 0 ? <div className="c724-account-list">
         <p className="c724-pool-group-label">{t("accounts.claude.centralPool")}</p>
         {receivedAccounts.map((account) => <div key={account.id} className="c724-pool-account-item">
-          <ClaudeAccountRow account={account} nowMs={nowMs} readOnly />
+          <ClaudeAccountRow {...flags(account)} account={account} nowMs={nowMs} readOnly />
         </div>)}
       </div> : null}
     </div> : loading ? <ProviderQuotaSkeleton /> : slots.some((slot) => slot !== null)
       ? <ProviderQuotaGrid slots={slots} label={t("accounts.claude.usage")} />
       : null}
 
+    {!expanded && actionError && <p ref={refusal} tabIndex={-1} role="alert" className="c724-pool-error">{actionError.message}</p>}
     {loginFlow ? <ClaudeAuthLoginSheet
+      accessNote={!loginFlow.account_id && roles?.claude?.length ? t("accounts.access.claude", { roles: roles.claude.join(", ") }) : undefined}
       target={target}
       request={request}
       account={loginAccount}

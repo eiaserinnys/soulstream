@@ -1,3 +1,4 @@
+import { useSetupRequest } from "../lib/claude-auth-api";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { findUsageSummaryNode, useAuth } from "@seosoyoung/soul-ui";
@@ -28,9 +29,18 @@ export function CodingAgentsTab({ request, sampleNodes }: {
   sampleNodes?: Map<string, OrchestratorNode>;
 }) {
   const { t } = useTranslation();
-  const { user } = useAuth();
+  const { user, refreshAuthStatus } = useAuth();
   const { nodeList, selectedId, selected, select } = useSettingsNodeSelection(sampleNodes);
-  const send = request ?? fetch;
+  const [refused, setRefused] = useState("");
+  const send = useSetupRequest(request ?? fetch, refreshAuthStatus, setRefused);
+  const access = { admin: !!user?.isAdmin, email: user?.email ?? "", backends: user?.manageableBackends ?? [], canManage: !!user?.canManageAccounts };
+  const canSwitch = access.admin || access.backends.includes("antigravity");
+  const lostSwitch = (!canSwitch && refused.endsWith("/antigravity-backend"))
+    || (!access.backends.includes("claude") && refused.includes("central"));
+  const refusal = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (lostSwitch) refusal.current?.focus();
+  }, [lostSwitch]);
   const usage = useUsageSummary({
     enabled: selectedId !== null,
     nodeId: selectedId,
@@ -60,12 +70,17 @@ export function CodingAgentsTab({ request, sampleNodes }: {
     : { ...foundNode, providers: { ...foundNode.providers, antigravity: null } }, [agySync, foundNode]);
 
   return <div className="space-y-4">
-  <AntigravityBackendRow request={send} onSaved={(enabled) => void onAgySaved(enabled)} />
+  {canSwitch && <AntigravityBackendRow request={send} onSaved={(enabled) => void onAgySaved(enabled)} />}
+  {lostSwitch && <div>
+    <p role="alert" className="c724-pool-error" data-v3-selectable-content="true" ref={refusal} tabIndex={-1}>
+      {t("accounts.access.revoked")}
+    </p>
+  </div>}
   <SettingsListDetailFrame testId="coding-agents-tab" list={<SettingsNodeList description={t("accounts.agents.selectNode")} nodeList={nodeList} selectedId={selectedId} onSelect={select} />}>
     {selected ? <>
       <SettingsDetailHeader title={selected.nodeId} />
       {selected.status === "connected"
-        ? <NodeProvidersPanel nodeId={selected.nodeId} request={send} node={summaryNode} loading={usage.loading && summaryNode === null} onUsageChanged={usage.retry} />
+        ? <NodeProvidersPanel access={access} nodeId={selected.nodeId} request={send} node={summaryNode} loading={usage.loading && summaryNode === null} onUsageChanged={usage.retry} />
         : <SettingsAlert><span data-v3-selectable-content="true">{t("accounts.agents.offline")}</span></SettingsAlert>}
     </> : null}
   </SettingsListDetailFrame>

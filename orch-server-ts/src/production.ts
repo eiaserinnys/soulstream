@@ -1522,7 +1522,7 @@ export async function createLiveProductionApplication(
     } },
     modelCatalogRoutes: { ...adminAccess, service: modelCatalog, nodes: () => registry.listConnectedNodesAdvertised(), onSaved: () => { void modelPresetSecretSync?.sendAll(); } },
     antigravityBackendRoutes: { ...adminAccess, service: antigravityBackend },
-    backendSetupRoutes: { ...adminAccess, preferences: dbCatalogRepository.userPreferencesRepository,
+    backendSetupRoutes: { ...adminAccess, backendSetup: providers.adminUsersRoutes.provider.backendSetup, preferences: dbCatalogRepository.userPreferencesRepository,
       nodes: () => registry.listConnectedNodesAdvertised(), summary: () => usageSummaryService!.getSummary(),
       enabled: () => antigravityBackend.enabled(),
       hasSessions: async () => (await productionSql`SELECT 1 FROM sessions LIMIT 1`).length > 0,

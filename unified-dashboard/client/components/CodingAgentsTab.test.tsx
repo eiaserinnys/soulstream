@@ -9,6 +9,7 @@ import type { OrchestratorNode } from "../store/orchestrator-store";
 enableReactAct();
 
 const mocks = vi.hoisted(() => ({
+  admin: true,
   retry: vi.fn(),
   usage: vi.fn(),
   summary: null as UsageSummarySnapshot | null,
@@ -19,7 +20,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@seosoyoung/soul-ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@seosoyoung/soul-ui")>();
-  return { ...actual, useAuth: () => ({ user: { email: "admin@example.com", isAdmin: true } }) };
+  return { ...actual, useAuth: () => ({ user: { email: "admin@example.com", isAdmin: mocks.admin, canManageAccounts: true, manageableBackends: ["codex"] } }) };
 });
 vi.mock("../hooks/useUsageSummary", () => ({
   useUsageSummary: (options: unknown) => {
@@ -61,6 +62,7 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.admin = true;
   mocks.summary = null;
   mocks.refresh.mockReset();
   mocks.evaluatedAtMs = 0;
@@ -163,4 +165,11 @@ describe("CodingAgentsTab", () => {
     await render(nodes());
     expect(host.textContent).toContain("연결된 노드가 없습니다.");
   });
+});
+
+it("limits a Codex manager to their backends and hides the Antigravity switch", async () => {
+  mocks.admin = false;
+  await render(nodes(node("solo")));
+  expect(host.querySelector('[data-testid="agy-row-stub"]')).toBeNull();
+  expect(mocks.panel.mock.calls.at(-1)?.[0].access).toMatchObject({ admin: false, backends: ["codex"] });
 });

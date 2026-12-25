@@ -13,3 +13,13 @@ describe("audit Settings tabs", () => {
     expect(admin.find(tab => tab.id === "audit_log")).toMatchObject({ group: "records", adminOnly: true });
   });
 });
+
+it("adds only AI connections for backend and individual account managers", () => {
+  const ordinary = visibleConfigTabs(false, key => key).map(tab => tab.id);
+  expect(ordinary).not.toContain("coding_agents");
+  for (const manageableBackends of [[], ["codex"]]) {
+    const user = { manageableBackends, canManageAccounts: true };
+    const extra = visibleConfigTabs(false, key => key, user.canManageAccounts).filter(tab => !ordinary.includes(tab.id));
+    expect(extra.map(tab => tab.id)).toEqual(["coding_agents"]);
+  }
+});

@@ -4,15 +4,17 @@ import { navigateDashboard } from "./dashboard-navigation";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setI18n } from "react-i18next";
 import { createI18n } from "@soulstream/i18n";
+import { CodingAgentsTab } from "./components/CodingAgentsTab";
 import { App } from "./App";
 import { advance, click, createDomView, enableReactAct } from "./tests/dom_test_helpers";
 import { PersistentSessionEmptyState } from "./v3/PersistentSessionEmptyState";
 import type { PersistentCreateDefaults } from "./lib/persistent-sessions";
 
+const holder = vi.hoisted(() => ({ admin: true, settings: false, revoked: false, refresh: vi.fn(async () => {}) }));
 const bootstrap = vi.hoisted(() => vi.fn(async () => ({ created: true, session_id: "first" })));
 vi.mock("@seosoyoung/soul-ui", async importOriginal => ({
   ...await importOriginal<typeof import("@seosoyoung/soul-ui")>(),
-  useAuth: () => ({ user: { email: "admin@example.test", isAdmin: true }, isAuthenticated: true, isLoading: false }),
+  useAuth: () => ({ user: { email: "admin@example.test", isAdmin: holder.admin, manageableBackends: holder.revoked ? [] : [holder.settings ? "antigravity" : "codex"], canManageAccounts: !holder.revoked }, refreshAuthStatus: holder.refresh, isAuthenticated: true, isLoading: false }),
   useToast: () => ({ showToast: vi.fn() }),
 }));
 vi.mock("./v3/DashboardInternalLinks", () => ({
@@ -21,7 +23,7 @@ vi.mock("./v3/DashboardInternalLinks", () => ({
 vi.mock("./v3/V3DashboardLayout", () => ({ V3DashboardLayout: () => <main>Board<PersistentSessionEmptyState api={{ bootstrap }} defaults={{ bootstrap_enabled: true, unavailable_reason: null } as PersistentCreateDefaults}
     isAdmin onCreate={() => {}} onOpenCodingAgents={() => {}} /></main> }));
 vi.mock("./v3/PersistentSessionScreen", () => ({
-  PersistentSessionScreen: ({ sessionId }: { sessionId?: string }) => sessionId ? <main>{sessionId}</main> :
+  PersistentSessionScreen: ({ sessionId }: { sessionId?: string }) => holder.settings ? <div role="dialog"><CodingAgentsTab sampleNodes={new Map()} /></div> : sessionId ? <main>{sessionId}</main> :
     <PersistentSessionEmptyState api={{ bootstrap }} defaults={{ bootstrap_enabled: true, unavailable_reason: null } as PersistentCreateDefaults}
       isAdmin onCreate={() => {}} onOpenCodingAgents={() => {}} />,
 }));
@@ -49,6 +51,9 @@ beforeEach(() => {
   });
 });
 afterEach(async () => {
+  holder.admin = true;
+  holder.settings = holder.revoked = false;
+  holder.refresh.mockClear();
   await view.dispose();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -128,4 +133,46 @@ it("stops polling on repeated provider errors and offers manual setup and Skip",
   expect(find("Connect").disabled).toBe(false);
   await click(find("Skip for now"));
   expect(bootstrap).toHaveBeenCalledTimes(1);
+});
+
+it("opens startup for a Codex setup holder without the Admin pointer", async () => {
+  holder.admin = false;
+  await view.render(<App />);
+  expect(view.container.textContent).toContain("Set up AI backends");
+  expect(view.container.textContent).not.toContain("Default users");
+});
+
+it.each([true, false])("empty state offers connect only with setup access (%s)", async canManageAccounts => {
+  const defaults = { bootstrap_enabled: true, unavailable_reason: "no_model" } as PersistentCreateDefaults;
+  await view.render(<PersistentSessionEmptyState defaults={defaults} api={{ bootstrap }} isAdmin={canManageAccounts}
+    onCreate={() => {}} onOpenCodingAgents={() => {}} />);
+  expect(view.container.textContent?.includes("Connect a coding agent")).toBe(canManageAccounts);
+  expect(view.container.textContent?.includes("An admin must sign in")).toBe(!canManageAccounts);
+});
+
+it("preserves open Settings and focuses the refusal when the last setup grant disappears", async () => {
+  history.replaceState(null, "", "/persistent");
+  holder.settings = true;
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  holder.admin = false;
+  vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+    if (path.endsWith("/antigravity-backend")) {
+      if (options?.method === "PUT") return Response.json({ code: "BACKEND_SETUP_DENIED" }, { status: 403 });
+      return Response.json({ value: { enabled: true }, version: 1 });
+    }
+    return Response.json({ pending: false, show: false, nodes: [] });
+  });
+  await view.render(<App />);
+  const dialog = view.container.querySelector('[role="dialog"]')!;
+  const control = dialog.querySelector<HTMLElement>('[data-testid="antigravity-backend-switch"]')!;
+  control.focus();
+  await click(control);
+  await vi.waitFor(() => expect(holder.refresh).toHaveBeenCalledTimes(1));
+  holder.revoked = true;
+  await view.render(<App />);
+  expect(dialog.isConnected).toBe(true);
+  expect(control.isConnected).toBe(false);
+  const alert = dialog.querySelector('[role="alert"]');
+  expect(alert?.textContent).toContain("Your setup permission was removed");
+  expect(document.activeElement).toBe(alert);
 });

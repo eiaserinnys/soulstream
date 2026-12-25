@@ -240,6 +240,7 @@
 }
 
 /* 시트를 열어 초점이 시트 자신에 있는 동안(주소가 오기 전)에는 단추와 같은 프로젝트 초점 고리를 보인다. */
+.c724-pool-error:focus-visible,
 .c724-auth-sheet:focus-visible {
   outline: 2px solid var(--ring);
 }

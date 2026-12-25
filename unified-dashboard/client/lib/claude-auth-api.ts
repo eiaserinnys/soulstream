@@ -1,12 +1,69 @@
+import { useEffect, useMemo, useState } from "react";
 import type { useTranslation } from "react-i18next";
 import type {
   ClaudeAccountList,
-  ClaudeAccount,
+  ClaudeAccount as WireAccount,
   ClaudeAuthError,
   ClaudeAuthLoginFlow,
 } from "../../../packages/wire-schema/generated/typescript/index";
 import type { ClaudeCentralSettings } from "@seosoyoung/soul-ui";
 import { isRecord } from "../../../packages/wire-schema/src/json_record";
+
+export type ClaudeAccount = WireAccount & { can_use?: boolean; can_manage?: boolean };
+export type SetupAccess = { admin: boolean; email: string; backends: readonly string[]; canManage: boolean };
+export type AccountRoles = { backend: string; key: string; allowed: string[]; denied: string[]; allowedByBackend: string[] };
+type RoleSummary = { accounts: AccountRoles[]; claude?: string[] };
+
+export function useAccountRoles(request: typeof fetch, enabled: boolean, nodes: { name: string; backends: readonly string[] }[], ids: string[]) {
+  const params = new URLSearchParams();
+  for (const node of nodes) {
+    for (const backend of node.backends) {
+      if (backend === "codex" || backend === "antigravity") params.append(backend, "node:" + node.name);
+    }
+  }
+  for (const id of ids) params.append("claude", id);
+  const url = "/api/backend-setup/account-roles?" + params;
+  const [result, setResult] = useState<{ url: string; data?: RoleSummary }>();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    void request(url).then(async response => {
+      if (!response.ok) throw new Error(response.statusText);
+      const data = await response.json();
+      if (active) setResult({ url, data: Array.isArray(data.accounts) ? data : { accounts: [] } });
+    }).catch(() => { if (active) setResult({ url }); });
+    return () => { active = false; };
+  }, [url, request, enabled, attempt]);
+  const current = enabled && result?.url === url ? result : undefined;
+  return {
+    roles: current?.data,
+    pending: enabled && !current,
+    failed: !!current && !current.data,
+    retry: () => { setResult(undefined); setAttempt(n => n + 1); },
+  };
+}
+
+export function useSetupRequest(request: typeof fetch, refresh?: () => Promise<void>, onDenied?: (url: string) => void) {
+  return useMemo((): typeof fetch => {
+    if (!refresh) return request;
+    const refusedReads = new Set<string>();
+    return async (input, init) => {
+      const response = await request(input, init);
+      const url = String(input);
+      if (response.ok) refusedReads.delete(url);
+      if (response.status === 403 && (await response.clone().json().catch(() => null))?.code === "BACKEND_SETUP_DENIED") {
+        const read = !init?.method || init.method === "GET";
+        if (!read || !refusedReads.has(url)) {
+          if (read) refusedReads.add(url);
+          onDenied?.(url);
+          void refresh().catch(() => undefined);
+        }
+      }
+      return response;
+    };
+  }, [request, refresh, onDenied]);
+}
 
 export type ClaudeAccountPatch = {
   enabled?: boolean;
@@ -188,6 +245,7 @@ const claudeErrorKeys = new Map([
 
 export function claudeAuthErrorMessage(error: ClaudeHttpError | null | undefined, t: ReturnType<typeof useTranslation>["t"], fallback = t("accounts.claude.authFailed")): string {
   if (!error) return fallback;
+  if (error.code === "BACKEND_SETUP_DENIED") return t("accounts.access.revoked");
   const key = error.code === "invalid_request" && error.reason
     ? invalidClaudeRequestKeys.get(error.reason)
     : claudeErrorKeys.get(error.code);
@@ -202,4 +260,10 @@ export function requestErrorMessage(error: unknown, t: ReturnType<typeof useTran
     return t("accounts.claude.requestStatus", { value: error.status });
   }
   return error instanceof Error ? error.message : t("accounts.claude.requestFailed");
+}
+
+export function codexAccessNote(roles: AccountRoles | undefined, admin: boolean, t: ReturnType<typeof useTranslation>["t"]) {
+  if (!roles?.allowedByBackend.length) return undefined;
+  return t("accounts.access.codex", { roles: roles.allowedByBackend.join(", ") }) + " " +
+    t(admin ? "accounts.access.change" : "accounts.access.ask");
 }

@@ -1,3 +1,4 @@
+import { AccountAccess, ClaudeAccountRow } from "./claude-accounts/ClaudeAccountRow";
 import { useTranslation } from "react-i18next";
 /**
  * NodeProvidersPanel — 노드를 펼쳤을 때 나오는 공급자 중립 사용량 패널.
@@ -10,7 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, DashboardIconCap, providerQuotaSlots, type ProviderQuotaSlots, type UsageSummaryNode, type UsageSummaryProvider } from "@seosoyoung/soul-ui";
 import { RotateCcw, Trash2 } from "lucide-react";
-import { getClaudeAccounts, nodeClaudeTarget } from "../lib/claude-auth-api";
+import { codexAccessNote, getClaudeAccounts, nodeClaudeTarget, useAccountRoles, type AccountRoles, type ClaudeAccount, type SetupAccess } from "../lib/claude-auth-api";
 import type { AgentLoginProvider } from "../lib/agent-login-api";
 import { useClaudeAuthFlow } from "../hooks/useClaudeAuthFlow";
 import { ClaudePoolRow } from "./claude-accounts/ClaudePoolRow";
@@ -20,6 +21,7 @@ import { ProviderQuotaGrid, ProviderQuotaSkeleton } from "./claude-accounts/Prov
 import "./claude-accounts/claude-account-pool.css";
 
 type Props = {
+  access?: SetupAccess;
   nodeId: string;
   request: typeof fetch;
   node: UsageSummaryNode | null;
@@ -45,8 +47,11 @@ function hasAnySlot(slots: ProviderQuotaSlots): boolean {
   return slots.some((slot) => slot !== null);
 }
 
-function ProviderRow({ spec, provider, nodeId, request, onUsageChanged }: {
+function ProviderRow({ access, roles, waiting, spec, provider, nodeId, request, onUsageChanged }: {
   spec: ProviderRowSpec;
+  access?: SetupAccess;
+  roles?: AccountRoles;
+  waiting: boolean;
   provider: UsageSummaryProvider;
   nodeId: string;
   request: typeof fetch;
@@ -58,6 +63,9 @@ function ProviderRow({ spec, provider, nodeId, request, onUsageChanged }: {
     nodeId,
     provider: spec.login,
     usage: provider,
+    allowed: !access || access.admin || (access.canManage && provider.can_manage === true),
+    waiting: spec.id === "codex" && waiting,
+    accessNote: spec.id === "codex" ? codexAccessNote(roles, !!access?.admin, t) : undefined,
     request,
     onUsageChanged,
   });
@@ -77,6 +85,7 @@ function ProviderRow({ spec, provider, nodeId, request, onUsageChanged }: {
       {provider.status === "error" ? <span className="c724-badge c724-badge-danger">{t("accounts.providers.loadError")}</span> : null}
       {login.action ? <div className="c724-account-actions">{login.action}</div> : null}
     </div>
+    {spec.login && <AccountAccess roles={roles} noUse={!!access && !access.admin && provider.can_use !== true && provider.status !== "not_configured"} />}
     {login.panel}
     {provider.status === "auto" && hasAnySlot(slots)
       ? <ProviderQuotaGrid slots={slots} label={t("accounts.quota.usage", { value: spec.label })} />
@@ -198,14 +207,27 @@ export function PendingClaudeRow() {
   </div>;
 }
 
-export function NodeProvidersPanel({ nodeId, request, node, loading, onUsageChanged }: Props) {
+export function NodeProvidersPanel({ access, nodeId, request, node, loading, onUsageChanged }: Props) {
+  const claude = node?.providers.claude;
+  const admin = !access || access.admin;
+  const wholeClaude = admin || access.backends.includes("claude");
+  const canRead = wholeClaude || (access.canManage && !!claude?.accounts?.some((a: ClaudeAccount) => a.can_manage));
+  const [openedPool, setOpenedPool] = useState<string>();
   const accounts = useQuery({
-    queryKey: ["claude-auth-accounts", nodeId],
+    enabled: canRead,
+    queryKey: ["claude-auth-accounts", nodeId, ...(access ? [access.email] : [])],
     queryFn: () => getClaudeAccounts(request, nodeClaudeTarget(nodeId)),
     retry: false,
-    staleTime: Infinity,
+    staleTime: access ? 0 : Infinity,
   });
-  const list = accounts.data ?? null;
+  const list = canRead || openedPool === nodeId ? accounts.data ?? null : null;
+  useEffect(() => {
+    if (canRead && accounts.data?.mode === "pool") setOpenedPool(nodeId);
+  }, [canRead, accounts.data, nodeId]);
+  const { t } = useTranslation();
+  const { roles, pending, failed, retry } = useAccountRoles(request, !!access && (admin || access.canManage),
+    [{ name: nodeId, backends: PROVIDER_ROWS.filter(spec => node?.providers[spec.id]).map(spec => spec.id) }],
+    list?.accounts.map(a => a.id) ?? []);
   const claudeSlots = providerQuotaSlots(node?.providers.claude ?? null);
 
   // 풀 API 가 없는 서버에서는 조회가 실패한다. 그때 스켈레톤에 갇히지 않고
@@ -213,21 +235,26 @@ export function NodeProvidersPanel({ nodeId, request, node, loading, onUsageChan
   // 배경 재조회가 실패해도 React Query 는 마지막 성공 데이터를 유지하므로,
   // 한 번 풀로 읽힌 노드는 풀 행에 그대로 머문다.
   return <div className="c724-account-list" data-testid="node-providers-panel">
-    {accounts.isPending
+    {failed && <div role="alert">{t("accounts.providers.loadError")} <Button onClick={retry}>{t("accounts.common.retry")}</Button></div>}
+    {canRead && accounts.isPending
       ? <PendingClaudeRow />
       : list && list.mode === "pool"
-        ? <ClaudePoolRow
+        ? <ClaudePoolRow waiting={pending || failed} access={access} roles={roles}
           nodeId={nodeId}
           request={request}
           initialList={list}
           slots={claudeSlots}
           loading={loading}
-          centralReceiveRow={<ClaudeCentralReceiveRow nodeId={nodeId} request={request} />}
+          centralReceiveRow={wholeClaude && <ClaudeCentralReceiveRow nodeId={nodeId} request={request} />}
         />
-        : <LegacyClaudeRow nodeId={nodeId} request={request} slots={claudeSlots} loading={loading} />}
+        : !admin ? <div className="c724-account-row" data-provider-id="claude">
+          <span className="c724-account-email">Claude</span>
+          {claude?.accounts?.map((account: ClaudeAccount) => <ClaudeAccountRow key={account.id} account={account} readOnly nowMs={Date.now()} noUse={!account.can_use} />)}
+          {hasAnySlot(claudeSlots) && <ProviderQuotaGrid slots={claudeSlots} label="Claude" />}
+        </div> : <LegacyClaudeRow nodeId={nodeId} request={request} slots={claudeSlots} loading={loading} />}
     {PROVIDER_ROWS.map((spec) => {
       const provider = node?.providers[spec.id] ?? null;
-      return provider === null ? null : <ProviderRow key={spec.id} spec={spec} provider={provider} nodeId={nodeId} request={request} onUsageChanged={onUsageChanged} />;
+      return provider === null ? null : <ProviderRow waiting={pending || failed} access={access} roles={roles?.accounts.find(a => a.backend === spec.id)} key={spec.id} spec={spec} provider={provider} nodeId={nodeId} request={request} onUsageChanged={onUsageChanged} />;
     })}
   </div>;
 }

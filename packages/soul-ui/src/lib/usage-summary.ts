@@ -29,6 +29,8 @@ export type UsageSummaryQuota = {
 };
 
 export type UsageSummaryProvider = {
+  readonly can_use?: boolean;
+  readonly can_manage?: boolean;
   readonly status: "auto" | "not_configured" | "error";
   /** Present on Claude providers when account-pool metadata is available. */
   readonly mode?: "legacy" | "pool";

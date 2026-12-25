@@ -19,6 +19,7 @@ import {
 import type { AgentLoginFlow } from "../../../../packages/wire-schema/generated/typescript/index";
 
 type Props = {
+  accessNote?: string;
   installCommand?: string;
   nodeId: string;
   provider: AgentLoginProvider;
@@ -36,7 +37,7 @@ const POLL_INTERVAL_MS = 1000;
  * 열면 로그인을 시작하고, 끝나기 전에는 1초마다 상태를 읽으며, 닫거나 사라지면 진행 중인 로그인을 취소한다.
  * 일회용 코드, 인증 주소, 붙여 넣은 코드는 화면 밖(콘솔, 로그, 오류 보고)에 내보내지 않는다.
  */
-export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone, installCommand, scrollOnStepChange = true }: Props) {
+export function AgentLoginSheet({ accessNote, nodeId, provider, request, onClose, onDone, installCommand, scrollOnStepChange = true }: Props) {
   const { t } = useTranslation();
   const label = AGENT_LOGIN_PROVIDER_LABEL[provider];
   const [flow, setFlow] = useState<AgentLoginFlow | null>(null);
@@ -222,6 +223,7 @@ export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone, in
       <Button variant="outline" size="sm" disabled={busy && !terminal} onClick={() => void cancel()}>{terminal && !installCommand ? t("accounts.common.close") : t("accounts.common.cancel")}</Button>
     </div>
 
+    {accessNote && <p className="c724-auth-hint break-words">{accessNote}</p>}
     {flow === null && !message ? <div className="c724-login-state-row" role="status">
       <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
       <p className="c724-auth-hint">{t("accounts.login.preparing")}</p>
