@@ -16,7 +16,8 @@ it("submits the key once and refreshes the redacted connection", async () => {
   enableReactAct();
   const view = createDomView();
   let saved = false;
-  const request = vi.fn<typeof fetch>(async (_path, options) => {
+  const request = vi.fn<typeof fetch>(async (path, options) => {
+    if (path === "/api/admin/atom/branches") return Response.json([]);
     if (options?.method === "PUT") {
       saved = true;
       return new Response(null, { status: 204 });
@@ -60,31 +61,55 @@ it("keeps existing mappings visible while Atom is unavailable", async () => {
   }
 });
 
-it("shows distinct paths for duplicate titles and keeps connection status when branch loading fails", async () => {
+it("loads child branches on demand and retries a failed branch read", async () => {
   enableReactAct();
   const view = createDomView();
-  const north = { id: "north-rules", label: "North / Rules", ancestorIds: ["north"] };
-  const south = { id: "south-rules", label: "South / Rules", ancestorIds: ["south"] };
+  const root = { id: "north", title: "North", hasChildren: true };
+  const child = { id: "rules", title: "Rules", hasChildren: false };
   let failed = true;
+  const request = vi.fn<typeof fetch>(async path => {
+    if (path === "/api/admin/atom/branches") return Response.json([root]);
+    if (path === "/api/admin/atom/branches?parent=north") {
+      return failed ? new Response(null, { status: 502 }) : Response.json([child]);
+    }
+    return Response.json({
+      enabled: true, version: 2, state: "connected",
+      mappings: [{ folderId: "folder", branchId: child.id, branchTitle: "North / Rules" }],
+    });
+  });
+  const button = (name: string) => [...view.container.querySelectorAll("button")]
+    .find(element => element.textContent === "settings.atom." + name)!;
+  try {
+    await view.render(<AtomSettingsTab request={request} />);
+    expect(request.mock.calls.map(([path]) => path)).toEqual(["/api/admin/atom", "/api/admin/atom/branches"]);
+    const select = view.container.querySelectorAll("select")[1]!;
+    await act(async () => {
+      select.value = root.id;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => button("openBranch").click());
+    expect(view.container.textContent).toContain("settings.atom.state.connected");
+    expect(view.container.textContent).toContain("settings.atom.error.branch_load");
+    expect(view.container.textContent).toContain("North / Rules");
+    failed = false;
+    await act(async () => button("retry").click());
+    expect([...select.options].find(option => option.value === child.id)?.disabled).toBe(true);
+    await act(async () => button("parentBranch").click());
+    expect(select.value).toBe(root.id);
+  } finally {
+    await view.dispose();
+  }
+});
+
+it("warns before saving a key for a changed server", async () => {
+  enableReactAct();
+  const view = createDomView();
   const request = vi.fn<typeof fetch>(async () => Response.json({
-    enabled: true, version: 2, state: "connected",
-    folders: [{ id: "folder", name: "Folder title" }],
-    mappings: [{ folderId: "folder", branchId: north.id, branchTitle: north.label }],
-    ...(failed ? { branchLoadFailed: true } : { branches: [north, south] }),
+    enabled: true, version: 2, state: "server_changed",
   }));
   try {
     await view.render(<AtomSettingsTab request={request} />);
-    expect(view.container.textContent).toContain("settings.atom.state.connected");
-    expect(view.container.textContent).toContain("settings.atom.error.branch_load");
-    expect(view.container.textContent).toContain(north.label);
-    expect(view.container.textContent).not.toContain("settings.atom.error.branch_missing");
-    failed = false;
-    const retry = [...view.container.querySelectorAll("button")].find(button => button.textContent === "settings.atom.retry");
-    await act(async () => retry!.click());
-    const options = [...view.container.querySelectorAll("option")];
-    expect(options.find(option => option.value === north.id)?.disabled).toBe(true);
-    expect(options.find(option => option.value === south.id)?.textContent).toBe(south.label);
-    expect(view.container.querySelector("li")?.textContent).toContain(north.label);
+    expect(view.container.querySelector("form")?.textContent).toContain("settings.atom.serverChangedDetail");
   } finally {
     await view.dispose();
   }

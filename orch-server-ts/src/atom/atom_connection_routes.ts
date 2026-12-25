@@ -8,6 +8,7 @@ import { AtomConnectionConflict, createAtomConnectionRepository } from "./atom_c
 
 export const atomConnectionRequirements = {
   [`GET ${path}`]: true,
+  [`GET ${path}/branches`]: true,
   [`PUT ${path}/connection`]: true,
   [`DELETE ${path}/connection`]: true,
   [`PUT ${path}/mapping`]: true,
@@ -46,7 +47,7 @@ export function registerAtomConnectionRoutes(
     app.route({ method, url, handler: async (request, reply) => {
       const email = await requireAdmin(request, reply, access);
       if (!email) return reply;
-      const input = schema.safeParse(request.body);
+      const input = schema.safeParse(method === "GET" ? request.query : request.body);
       if (!input.success) return reply.code(400).send({ code: "invalid_input" });
       try {
         return await run(input.data, await context(email), reply);
@@ -73,7 +74,7 @@ export function registerAtomConnectionRoutes(
     return { email, enabled, serverUrl, repo, client: createAtomAdminClient(serverUrl, () => repo.readKey(serverUrl)) };
   }
 
-  route("GET", path, z.undefined(), async (_, { enabled, serverUrl, repo, client }) => {
+  route("GET", path, z.object({}), async (_, { enabled, serverUrl, repo, client }) => {
     const current = await repo.connection();
     const base = { enabled, version: current?.version ?? null };
     if (!enabled || !current || current.server_url !== serverUrl) {
@@ -88,17 +89,16 @@ export function registerAtomConnectionRoutes(
       if (!(error instanceof AtomAdminError)) throw error;
       return { ...catalog, state: "unavailable" };
     }
-    const connected = {
+    return {
       ...catalog, state: "connected",
       issuer: status.oidc_issuer === null ? "none" :
         issuers.some(({ issuer }) => issuer === status.oidc_issuer) ? "same" : "different",
     };
-    try {
-      return { ...connected, branches: await client.tree() };
-    } catch (error) {
-      if (!(error instanceof AtomAdminError)) throw error;
-      return { ...connected, branchLoadFailed: true };
-    }
+  });
+
+  route("GET", path + "/branches", z.object({ parent: nodeId.optional() }), async ({ parent }, ctx, reply) => {
+    if (!ctx.enabled) return reply.code(409).send({ code: "disabled" });
+    return ctx.client.branches(parent);
   });
 
   route("PUT", path + "/connection", setup, async ({ version, key }, ctx, reply) => {

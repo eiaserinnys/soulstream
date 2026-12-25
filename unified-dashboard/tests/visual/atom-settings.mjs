@@ -13,8 +13,9 @@ const catalog = {
 };
 const states = {
   disconnected: { enabled: true, state: "disconnected", version: null },
-  connected: { ...catalog, state: "connected", issuer: "none", branches: [branch, { id: "other-branch", label: "Operations / Handbook", ancestorIds: ["operations"] }] },
-  unavailable: { ...catalog, state: "unavailable", branches: [] },
+  connected: { ...catalog, state: "connected", issuer: "none" },
+  unavailable: { ...catalog, state: "unavailable" },
+
 };
 const status = {
   disconnected: "Disconnected", connected: "Atom is responding.", unavailable: "Atom isn’t responding to the saved key.",
@@ -38,6 +39,8 @@ try {
       await page.route("**/api/bootstrap", route => route.fulfill({ json: {} }));
       await page.route("**/api/auth/**", route => route.fulfill({ json: { authenticated: true, user: { email: "qa@example.test", name: "QA", isAdmin: true } } }));
       await page.route("**/api/admin/atom", route => route.fulfill({ json: data }));
+      await page.route("**/api/admin/atom/branches", route => route.fulfill({ json: [{ id: "engineering", title: "Engineering", hasChildren: true }] }));
+      await page.route("**/api/admin/atom/branches?parent=engineering", route => route.fulfill({ json: [{ id: branch.id, title: "Handbook", hasChildren: false }] }));
       await page.goto(new URL("/dialogues?sample=settings&atomVisual", base).href);
       page.on("pageerror", error => console.error(error.message));
       await page.getByTestId("config-category-nav").getByRole("button", { name: "Atom", exact: true }).click();
@@ -48,10 +51,11 @@ try {
       const overflow = await popup.evaluate(dialog => dialog.scrollWidth > dialog.clientWidth + 1);
       if (overflow) throw new Error(`${stateName} at ${width}px overflows horizontally`);
       if (stateName === "connected") {
-        const options = await page.getByLabel("Atom branch").locator("option").allTextContents();
-        if (!options.some(label => label.includes("Engineering / Handbook")) || !options.includes("Operations / Handbook")) {
-          throw new Error("Duplicate branch titles are missing their parent paths");
-        }
+        const branchSelect = page.getByLabel("Atom branch");
+        await branchSelect.selectOption("engineering");
+        await page.getByRole("button", { name: "Browse child branches", exact: true }).click();
+        await branchSelect.locator('option[value="branch"]').waitFor({ state: "attached" });
+        await page.getByRole("button", { name: "Up one level", exact: true }).click();
         await page.getByRole("button", { name: "Change", exact: true }).click();
         const folder = page.getByLabel("Soulstream folder");
         if (await folder.inputValue() !== "folder") throw new Error("Mapping edit did not load the saved folder");

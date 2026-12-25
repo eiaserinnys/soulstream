@@ -9,7 +9,7 @@ const branch = z.object({
   id: z.string().uuid(),
   parent_node_id: z.string().uuid().nullable(),
   title: z.string(),
-  has_children: z.boolean(),
+  has_children: z.union([z.boolean(), z.literal(0), z.literal(1)]).transform(value => value === true || value === 1),
 });
 
 type Branch = z.infer<typeof branch>;
@@ -30,7 +30,9 @@ export function createAtomAdminClient(
     if (!key) throw new AtomAdminError("disconnected");
 
     try {
-      const response = await fetch(new URL(`/api/admin/v1/${path}`, serverUrl), {
+      const base = new URL(serverUrl);
+      base.pathname = base.pathname.replace(/\/+$/, "") + "/";
+      const response = await fetch(new URL(`api/admin/v1/${path}`, base), {
         headers: { Authorization: `Bearer ${key}` },
         redirect: "error",
         signal,
@@ -61,24 +63,11 @@ export function createAtomAdminClient(
 
   return {
     status: (candidate?: string) => read("status", status, candidate),
-    async tree() {
-      const pending: BranchChoice[] = [];
-      const choices = new Map<string, BranchChoice>();
-      function add(nodes: Branch[], parent?: BranchChoice) {
-        for (const node of nodes) {
-          if (node.parent_node_id !== (parent?.id ?? null) || choices.has(node.id)) continue;
-          const entry = choice(node, parent);
-          choices.set(node.id, entry);
-          if (node.has_children) pending.push(entry);
-        }
-      }
-      add(await list());
-      // Each request has its own timeout. Limit parallel reads without imposing
-      // a single deadline on the whole tree.
-      while (pending.length > 0) {
-        await Promise.all(pending.splice(0, 8).map(async parent => add(await list(parent.id), parent)));
-      }
-      return [...choices.values()].sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+    async branches(parent?: string) {
+      return (await list(parent))
+        .filter(node => node.parent_node_id === (parent ?? null))
+        .map(node => ({ id: node.id, title: node.title, hasChildren: node.has_children }))
+        .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
     },
     async resolveBranch(id: string, ancestorIds: string[]) {
       let parent: BranchChoice | undefined;

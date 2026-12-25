@@ -5,15 +5,13 @@ import { inputClassName } from "../AgentAtomContextFields";
 import { SettingSelectRow } from "./SettingFieldWidget";
 
 const path = "/api/admin/atom";
-type Branch = { id: string; label: string; ancestorIds: string[] };
+type Branch = { id: string; title: string; hasChildren: boolean };
 type Mapping = { branchId: string; branchTitle: string; folderId: string };
 type Connection = {
   enabled: boolean;
   version: number | null;
   state: "disconnected" | "connected" | "unavailable" | "server_changed";
   issuer?: "none" | "same" | "different";
-  branches?: Branch[];
-  branchLoadFailed?: boolean;
   folders?: { id: string; name: string }[];
   mappings?: Mapping[];
 };
@@ -25,6 +23,10 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
   const [busy, setBusy] = useState(false);
   const [folderId, setFolderId] = useState("");
   const [branchId, setBranchId] = useState("");
+  const [parents, setParents] = useState<Branch[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [branchStatus, setBranchStatus] = useState<"loading" | "error" | "ready">("loading");
+  const [branchRetry, setBranchRetry] = useState(0);
   const [editing, setEditing] = useState<string>();
   const [replacingKey, setReplacingKey] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
@@ -45,6 +47,32 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
     void refresh(controller.signal);
     return () => controller.abort();
   }, [refresh]);
+
+  const available = connection?.state === "connected";
+  const version = connection?.version ?? null;
+  const parent = parents.at(-1);
+
+  useEffect(() => {
+    if (!available) return;
+    const controller = new AbortController();
+    setBranchStatus("loading");
+    setBranches([]);
+    const query = parent ? `?parent=${encodeURIComponent(parent.id)}` : "";
+    void (async () => {
+      try {
+        const response = await request(path + "/branches" + query, { signal: controller.signal });
+        if (!response.ok) throw new Error();
+        const data: Branch[] = await response.json();
+        if (!controller.signal.aborted) {
+          setBranches(data);
+          setBranchStatus("ready");
+        }
+      } catch {
+        if (!controller.signal.aborted) setBranchStatus("error");
+      }
+    })();
+    return () => controller.abort();
+  }, [available, version, parent, branchRetry, request]);
 
   async function mutate(endpoint: string, method: string, fields = {}) {
     if (!connection || busy) return false;
@@ -76,28 +104,29 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
     event.preventDefault();
     const key = new FormData(event.currentTarget).get("atomKey");
     event.currentTarget.reset();
-    if (await mutate("/connection", "PUT", { key })) setReplacingKey(false);
+    if (await mutate("/connection", "PUT", { key })) {
+      resetMapping();
+      setReplacingKey(false);
+    }
   }
 
   function resetMapping() {
     setFolderId("");
     setBranchId("");
+    setParents([]);
     setEditing(undefined);
   }
 
   async function saveMapping(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const branch = connection?.branches?.find(({ id }) => id === branchId);
+    const branch = branches.find(({ id }) => id === branchId);
     if (branch && await mutate("/mapping", "PUT", {
-      folderId, branchId, ancestorIds: branch.ancestorIds, previousBranchId: editing,
+      folderId, branchId, ancestorIds: parents.map(({ id }) => id), previousBranchId: editing,
     })) resetMapping();
   }
 
-  const version = connection?.version ?? null;
   const enteringKey = version === null || replacingKey || connection?.state === "server_changed";
-  const available = connection?.state === "connected";
-  const canMap = available && !connection.branchLoadFailed;
-  const branches = connection?.branches ?? [];
+  const selectedBranch = branches.find(branch => branch.id === branchId);
   const folders = connection?.folders ?? [];
   const mappings = connection?.mappings ?? [];
   const taken = new Set(mappings.filter(row => row.branchId !== editing).map(row => row.branchId));
@@ -117,6 +146,7 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
         </>}
         {connection.issuer && connection.issuer !== "same" && <p>{t(`settings.atom.issuer.${connection.issuer}`)}</p>}
         {connection.enabled && enteringKey && <form className="space-y-2" onSubmit={saveKey}>
+          {connection.state === "server_changed" && <p>{t("settings.atom.serverChangedDetail")}</p>}
           <SettingSelectRow label={t("settings.atom.key")}>{id =>
             <input id={id} name="atomKey" type="password" autoComplete="off" required autoFocus={replacingKey} maxLength={1024} className={inputClassName} />
           }</SettingSelectRow>
@@ -150,28 +180,24 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
     </section>
     {(available || mappings.length > 0) && <section className="space-y-2" aria-label={t("settings.atom.mappings")}>
       <h3 className="font-semibold">{t("settings.atom.mappings")}</h3>
-      {connection?.branchLoadFailed && <div className="space-y-2">
-        <p role="alert">{t("settings.atom.error.branch_load")}</p>
-        <Button variant="outline" onClick={() => { setError(""); void refresh(); }}>{t("settings.atom.retry")}</Button>
-      </div>}
       <ul className="space-y-2">
         {mappings.map(row => <li key={row.branchId} className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1 break-words">
             <div>{folders.find(folder => folder.id === row.folderId)?.name ?? t("settings.atom.error.folder_missing")}</div>
-            <div>{branches.find(branch => branch.id === row.branchId)?.label ?? row.branchTitle}</div>
-            {canMap && !branches.some(branch => branch.id === row.branchId) && <div>{t("settings.atom.error.branch_missing")}</div>}
+            <div>{row.branchTitle}</div>
           </div>
-          <Button variant="outline" disabled={busy || !canMap} onClick={() => {
+          <Button variant="outline" disabled={busy || !available} onClick={() => {
             setEditing(row.branchId);
             setFolderId(row.folderId);
-            setBranchId(row.branchId);
+            setBranchId("");
+            setParents([]);
           }}>{t("settings.atom.change")}</Button>
           <Button variant="outline" disabled={busy} onClick={async () => {
             if (await mutate("/mapping", "DELETE", { branchId: row.branchId }) && editing === row.branchId) resetMapping();
           }}>{t("settings.atom.remove")}</Button>
         </li>)}
       </ul>
-      {canMap && <form className="space-y-2" onSubmit={saveMapping}>
+      {available && <form className="space-y-2" onSubmit={saveMapping}>
         <SettingSelectRow label={t("settings.atom.folder")}>{id =>
           <select id={id} required value={folderId} onChange={event => setFolderId(event.target.value)} className={inputClassName}>
             <option value="">{t("settings.atom.pickFolder")}</option>
@@ -179,15 +205,29 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
           </select>
         }</SettingSelectRow>
         <SettingSelectRow label={t("settings.atom.branch")}>{id =>
-          <select id={id} required value={branchId} onChange={event => setBranchId(event.target.value)} className={inputClassName}>
+          <select id={id} required disabled={branchStatus !== "ready"} value={branchId} onChange={event => setBranchId(event.target.value)} className={inputClassName}>
             <option value="">{t("settings.atom.pickBranch")}</option>
-            {branches.map(branch => <option key={branch.id} value={branch.id} disabled={taken.has(branch.id)}>
-              {taken.has(branch.id) ? t("settings.atom.taken", { title: branch.label }) : branch.label}
+            {branches.map(branch => <option key={branch.id} value={branch.id} disabled={taken.has(branch.id) && !branch.hasChildren}>
+              {taken.has(branch.id) ? t("settings.atom.taken", { title: branch.title }) : branch.title}
             </option>)}
           </select>
         }</SettingSelectRow>
+        {branchStatus === "loading" && <p role="status">{t("settings.atom.loading")}</p>}
+        {branchStatus === "error" && <div className="space-y-2">
+          <p role="alert">{t("settings.atom.error.branch_load")}</p>
+          <Button type="button" variant="outline" onClick={() => setBranchRetry(value => value + 1)}>{t("settings.atom.retry")}</Button>
+        </div>}
+        {parent && <p>{parents.map(branch => branch.title).join(" / ")}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={busy || !folderId || !branches.some(branch => branch.id === branchId)}>
+          {parent && <Button type="button" variant="outline" onClick={() => {
+            setBranchId(parent.id);
+            setParents(current => current.slice(0, -1));
+          }}>{t("settings.atom.parentBranch")}</Button>}
+          {selectedBranch?.hasChildren && <Button type="button" variant="outline" onClick={() => {
+            setParents(current => [...current, selectedBranch]);
+            setBranchId("");
+          }}>{t("settings.atom.openBranch")}</Button>}
+          <Button type="submit" disabled={busy || !folderId || !selectedBranch || branchStatus !== "ready" || taken.has(branchId)}>
             {t(editing ? "settings.atom.saveMapping" : "settings.atom.addMapping")}
           </Button>
           {editing && <Button type="button" variant="outline" onClick={resetMapping}>{t("settings.atom.cancel")}</Button>}
