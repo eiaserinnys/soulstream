@@ -66,9 +66,9 @@ export function AgentLoginSheet({ accessNote, nodeId, provider, request, onClose
 
   const accept = useCallback((next: SheetFlow) => {
     activeLogin.current = { loginId: next.login_id, shouldCancel: !isTerminalAgentLoginState(next.state) };
-    if (!next.account_question) setChoice(undefined);
     const retained = retainEqualValue(flowRef.current, next);
     if (retained !== flowRef.current) {
+      if (!next.account_question) setChoice(undefined);
       flowRef.current = retained;
       setFlow(retained);
     }
