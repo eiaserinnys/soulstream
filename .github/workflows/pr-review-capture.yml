@@ -10,7 +10,9 @@ jobs:
   capture:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: github.event.review.user.type != 'Bot'
+    if: >-
+      github.event.review.user.type != 'Bot' &&
+      github.event.pull_request.draft == false
     steps:
       - name: PR 번호와 리뷰 ID 기록
         env:

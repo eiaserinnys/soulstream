@@ -51,7 +51,8 @@ jobs:
       github.event.pull_request.user.type != 'Bot') ||
       (github.event_name == 'issue_comment' &&
       github.event.comment.user.login != github.repository_owner &&
-      github.event.comment.user.type != 'Bot') ||
+      github.event.comment.user.type != 'Bot' &&
+      (github.event.issue.pull_request == null || github.event.issue.draft != true)) ||
       (github.event_name == 'issues' &&
       github.event.issue.user.login != github.repository_owner &&
       github.event.issue.user.type != 'Bot') ||
@@ -102,6 +103,11 @@ jobs:
             action="$(jq -r '.action' "$GITHUB_EVENT_PATH")"
             trigger="pull_request_target"
             test_flag="false"
+            pr_draft="$(jq -r '.draft // false' "$pr_file")"
+            if [ "$pr_draft" = "true" ]; then
+              echo "Draft PR 이벤트라 건너뜁니다"
+              exit 0
+            fi
           elif [ "$GITHUB_EVENT_NAME" = "issues" ]; then
             kind="issue"
             jq '.issue' "$GITHUB_EVENT_PATH" > "$issue_file"
@@ -129,6 +135,11 @@ jobs:
             review_author_type="$(jq -r '.user.type' "$review_file")"
             if [ "$review_author" = "$GITHUB_REPOSITORY_OWNER" ] || [ "$review_author_type" = "Bot" ]; then
               echo "소유자나 봇의 리뷰라 건너뜁니다"
+              exit 0
+            fi
+            pr_draft="$(jq -r '.draft // false' "$pr_file")"
+            if [ "$pr_draft" = "true" ]; then
+              echo "Draft PR 리뷰라 건너뜁니다"
               exit 0
             fi
           else
@@ -211,6 +222,19 @@ jobs:
           fi
 
           if [ "$kind" = "comment" ]; then
+            is_pr="$(jq -r '.pull_request != null' "$issue_file")"
+            comment_draft="false"
+            if [ "$is_pr" = "true" ]; then
+              comment_draft="$(jq -r 'if (.draft | type) == "boolean" then (.draft | tostring) else "" end' "$issue_file")"
+              if [ -z "$comment_draft" ]; then
+                pr_number="$(jq -r '.number' "$issue_file")"
+                comment_draft="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr_number" --jq '.draft // false')"
+              fi
+              if [ "$trigger" = "issue_comment" ] && [ "$comment_draft" = "true" ]; then
+                echo "Draft PR 댓글이라 건너뜁니다"
+                exit 0
+              fi
+            fi
             jq -n \
               --slurpfile issue "$issue_file" \
               --slurpfile comment "$comment_file" \
@@ -218,20 +242,21 @@ jobs:
               --arg trigger "$trigger" \
               --arg action "$action" \
               --argjson test "$test_flag" \
+              --argjson draft "$comment_draft" \
               '{
                 kind: "soulstream-comment",
                 test: $test,
                 trigger: $trigger,
                 action: $action,
                 repo: $repo,
-                issue: ($issue[0] | {
+                issue: ($issue[0] | ({
                   number,
                   title,
                   url: .html_url,
                   is_pr: (.pull_request != null),
                   state,
                   author: .user.login
-                }),
+                }) + (if .pull_request != null then {draft: $draft} else {} end)),
                 comment: ($comment[0] | {
                   id,
                   url: .html_url,
@@ -289,6 +314,7 @@ jobs:
                   title,
                   url: .html_url,
                   author: .user.login,
+                  draft: (.draft // false),
                   state
                 }),
                 review: ($review[0] | {
@@ -326,7 +352,7 @@ jobs:
                   base_ref: .base.ref,
                   head_ref: .head.ref,
                   head_repo: (.head.repo.full_name // null),
-                  draft,
+                  draft: (.draft // false),
                   state,
                   merged
                 })
