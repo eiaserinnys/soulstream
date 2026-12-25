@@ -71,7 +71,7 @@ const EMPTY_FORM: UserFormState = {
   roleIds: [],
 };
 
-export function UserManagementTab({ request = fetch, initialEditor }: { initialEditor?: "edit"; request?: typeof fetch } = {}) {
+export function UserManagementTab({ request = fetch, initialEditor, onOpenAccessExplain }: { onOpenAccessExplain?: () => void; initialEditor?: "edit"; request?: typeof fetch } = {}) {
   const { t } = useTranslation();
   const initializedEditor = useRef(false);
   const saveInFlight = useRef(false);
@@ -204,7 +204,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
       </div>
 
       <Invitations request={request} />
-      <RolesAndGroups catalog={catalog} folders={folders} users={users} request={request} reload={load}/>
+      <RolesAndGroups onOpenAccessExplain={onOpenAccessExplain} unavailable={loading || !!loadError} catalog={catalog} folders={folders} users={users} request={request} reload={load}/>
       {error && (
         <div data-v3-selectable-content="true" className="rounded-floor border border-accent-red/40 bg-accent-red/10 px-3 py-2 text-sm text-destructive-foreground">
           {error}

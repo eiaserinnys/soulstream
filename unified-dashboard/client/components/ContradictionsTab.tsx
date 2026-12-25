@@ -1,3 +1,4 @@
+import { backends, type Backend } from "./backend-rules";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -6,6 +7,10 @@ import {
 } from "@seosoyoung/soul-ui";
 import { V3ErrorNotice } from "../v3/V3ErrorNotice";
 
+type ConflictEntry = {
+  level?: string; resource_id?: string | null; backend_id?: Backend;
+  account_label?: string | null; account_key?: string | null;
+};
 type Contradiction = {
   key: string;
   kind: "deny" | "same-role-deny" | "shadowed-none" | "no-effect" | "duplicate-assignment";
@@ -15,8 +20,11 @@ type Contradiction = {
   folderName?: string;
   winnerRoleName?: string;
   winnerFolderName?: string;
-  entry?: { level?: string; resource_id?: string | null };
-  winner?: { level?: string };
+  entry?: ConflictEntry;
+  winner?: ConflictEntry;
+  groupNames?:string[];
+  winnerGroupNames?:string[];
+  action?:"use"|"manage";
   auditLinks?: string[];
 };
 
@@ -34,12 +42,25 @@ export function checkContradictionResponse(status: number, body: { contradiction
 
 function ContradictionList({ contradictions }: { contradictions: Contradiction[] }) {
   const { t } = useTranslation();
+  const role = (name?: string, groups?: string[]) => groups?.length
+    ? t("admin.backendRules.via", { role: name, groups: groups.join(", ") }) : name;
+  const target = (e?: ConflictEntry) => {
+    const backend = e?.backend_id && backends[e.backend_id];
+    const account = e?.account_label || e?.account_key;
+    // Codex and Antigravity labels are saved as "Antigravity · computer".
+    return backend && account?.startsWith(backend + " · ") ? account : [backend, account].filter(Boolean).join(" · ");
+  };
   const level = (value?: string) => value ? t("admin.users.levels." + value, { defaultValue: value }) : "";
   return (
     <ul className="space-y-2">
       {contradictions.map(conflict => (
         <li key={conflict.key} className="break-words">
-          <div>{t("admin.contradictions." + (conflict.kind === "shadowed-none" && conflict.entry?.resource_id === null
+          <div>{conflict.action ? t("admin.backendRules.conflict", {
+            role: role(conflict.roleName, conflict.groupNames),
+            winner: role(conflict.winnerRoleName, conflict.winnerGroupNames),
+            action: t("admin.backendRules." + conflict.action),
+            account: target(conflict.entry), target: target(conflict.winner),
+          }) : t("admin.contradictions." + (conflict.kind === "shadowed-none" && conflict.entry?.resource_id === null
             ? "shadowed-none-root" : conflict.kind), {
             role: conflict.roleName,
             winner: conflict.winnerRoleName,

@@ -1,3 +1,4 @@
+import { RolesAndGroups } from "../components/RolesAndGroups";
 import { useMemo, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Button, type UsageSummaryNode, type UsageSummaryProvider } from "@seosoyoung/soul-ui";
@@ -225,4 +226,13 @@ export function AntigravityBackendReviewSamples() {
     <AntigravityConsentDialog open={dialogOpen} pending={false} error={null}
       onOpenChange={setDialogOpen} onConfirm={() => setDialogOpen(false)} />
   </div>;
+}
+
+const roleRequest:typeof fetch=async url=>{
+  if(String(url).includes("summary"))return Response.json({nodes:[{nodeId:"Studio",providers:{claude:{accounts:[{id:"team",email:"team@example.com"}]},codex:{status:"auto"},antigravity:{status:"auto"}}}]});
+  if(String(url).includes("central"))return Response.json({accounts:[{id:"personal",email:"personal@example.com"}]});
+  return Response.json({id:"sample"});
+};
+export function RoleEditorSample({request=roleRequest}:{request?:typeof fetch}){
+  return <RolesAndGroups request={request} folders={[]} users={[]} catalog={{roles:[{id:"sample",name:"Developers",entries:[],backendEntries:[{kind:"backend",backendId:"claude",level:"use",effect:"allow"}]}],groups:[],assignments:[]}} reload={async()=>{}} onOpenAccessExplain={()=>{}}/>;
 }

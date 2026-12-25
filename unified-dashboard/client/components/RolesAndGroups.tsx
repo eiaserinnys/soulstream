@@ -1,3 +1,5 @@
+import { BackendRules } from "./BackendRules";
+import type { Rule } from "./backend-rules";
 import { useTranslation } from "react-i18next";
 import { CatalogSelectionField } from "./CatalogSelectionField";
 import { useRef, useState } from "react";
@@ -22,7 +24,7 @@ function resourceKey(resource: Resource) {
 }
 
 export interface Catalog {
-  roles: (Named & { entries: Entry[] })[];
+  roles: (Named & { entries: Entry[]; backendEntries?: Rule[] })[];
   groups: (Named & { memberIds: string[] })[];
   agents?: Agent[];
   categories?: Category[];
@@ -48,13 +50,13 @@ export async function saveAssignments(
 }
 
 export function RolesAndGroups({
-  catalog,
+  catalog, unavailable, onOpenAccessExplain,
   folders,
   users,
   request,
   reload,
 }: {
-  catalog: Catalog;
+  catalog: Catalog; unavailable?: boolean; onOpenAccessExplain?: () => void;
   folders: Named[];
   users: { email: string; id: string }[];
   request: typeof fetch;
@@ -65,11 +67,16 @@ export function RolesAndGroups({
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [rules,setRules]=useState<Rule[]>([]);
+  const [codexError,setCodexError]=useState("");
+  const [incomplete,setIncomplete]=useState(false);
   const [members, setMembers] = useState<string[]>([]);
   const [agentMembers, setAgentMembers] = useState<string[]>([]);
   const [adminAgentId, setAdminAgentId] = useState("");
   const [roles, setRoles] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  // A role that was just created is absent from the catalog until the reload after its save ends.
+  const missing = !group && !!id && (incomplete || (!busy && !catalog.roles.some(role => role.id === id)));
   const [error, setError] = useState("");
   const saveButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -107,7 +114,11 @@ export function RolesAndGroups({
     setId(key);
     setName(item?.name ?? "");
     setError("");
-    setEntries(item && "entries" in item ? item.entries : []);
+    setEntries(item && "entries" in item ? item.entries ?? [] : []);
+    setIncomplete(!!key && !isGroup && (!item || !("entries" in item) ||
+      !Array.isArray(item.entries) || !Array.isArray(item.backendEntries)));
+    setRules(item && "backendEntries" in item ? item.backendEntries ?? [] : []);
+    setCodexError("");
     setAgentMembers(catalog.assignments.filter(a => a.principalKind === "agent_profile" && a.roleId === key).map(a => a.principalId));
     setMembers(item && "memberIds" in item ? item.memberIds : []);
     setRoles(
@@ -117,8 +128,10 @@ export function RolesAndGroups({
     );
   }
   async function save(confirmContradictions = false) {
+    if (missing || unavailable) return;
     setBusy(true);
     setError("");
+    setCodexError("");
     try {
       const result = await request(
         group ? "/api/admin/groups" : "/api/admin/roles",
@@ -128,12 +141,21 @@ export function RolesAndGroups({
           body: JSON.stringify({
             id: id || undefined,
             name,
-            ...(group ? { memberIds: members, roleIds: roles } : { entries, replaceAgentEntries: true, agentPrincipalIds: agentMembers }),
+            ...(group ? { memberIds: members, roleIds: roles } : {
+              entries: [...entries, ...rules], replaceBackendEntries: true,
+              replaceAgentEntries: true, agentPrincipalIds: agentMembers,
+            }),
             confirmContradictions,
           }),
         },
       );
       const data = await result.json();
+      if (result.status === 409 && data.code === "codex_identity_unavailable") {
+        setWarning(null);
+        setCodexError(data.detail);
+        if (!rules.some(r => r.kind === "backend_account" && r.backendId === "codex")) setError(data.detail);
+        return;
+      }
       checkContradictionResponse(result.status, data);
       if (!result.ok) throw new Error(result.status === 409 && typeof data.detail === "string" ? data.detail : t("admin.users.saveChangesError"));
       setId(data.id);
@@ -339,6 +361,10 @@ export function RolesAndGroups({
               },
             )}
           </div>
+          {missing ? <p role="alert">{t("admin.backendRules.missing")}</p> : (
+            <BackendRules key={id} fresh={!id} rules={rules} change={setRules}
+              request={request} explain={onOpenAccessExplain} codexError={codexError} />
+          )}
         </>
       )}
       {error && (
@@ -349,7 +375,7 @@ export function RolesAndGroups({
       <Button
         size="sm"
         ref={saveButton}
-        disabled={busy || !name.trim()}
+        disabled={busy || unavailable || missing || !name.trim()}
         onClick={() => void save()}
       >
         {t(group ? "admin.users.saveGroup" : "admin.users.saveRole")}
