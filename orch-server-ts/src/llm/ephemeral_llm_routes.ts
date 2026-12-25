@@ -13,6 +13,12 @@ import {
   AntigravityEphemeralExecutionError,
   type AntigravityEphemeralExecutor,
 } from "./antigravity_ephemeral_executor.js";
+import {
+  CLAUDE_REASONING_EFFORTS,
+  ClaudeEphemeralExecutionError,
+  type ClaudeEphemeralExecutor,
+  type ClaudeReasoningEffort,
+} from "./claude_ephemeral_executor.js";
 
 export const EPHEMERAL_LLM_EXTERNAL_CONCURRENCY_LIMIT = 1;
 export const EPHEMERAL_LLM_MAX_TIMEOUT_MS = 120_000;
@@ -24,6 +30,8 @@ export type EphemeralLlmRouteOptions = {
   readonly generator: Pick<CodexEphemeralExecutor, "generate">;
   readonly antigravityGenerator?: Pick<AntigravityEphemeralExecutor, "generate">;
   readonly antigravityEnabled?: () => boolean;
+  readonly claudeGenerator?: Pick<ClaudeEphemeralExecutor, "generate">;
+  readonly resolveClaudeModel?: (model: string) => string;
 };
 
 export const ephemeralLlmRouteAuthRequirements = {
@@ -31,7 +39,7 @@ export const ephemeralLlmRouteAuthRequirements = {
 } as const;
 
 const requestSchema = z.object({
-  backend: z.enum(["codex", "antigravity"]).default("codex"),
+  backend: z.enum(["codex", "antigravity", "claude"]).default("codex"),
   prompt: z.string().trim().min(1),
   model: z.string().trim().min(1),
   reasoning_effort: z.enum(CODEX_REASONING_EFFORTS).default("medium"),
@@ -44,6 +52,10 @@ const requestSchema = z.object({
   if (value.backend === "antigravity" &&
     !ANTIGRAVITY_REASONING_EFFORTS.some(effort => effort === value.reasoning_effort)) {
     context.addIssue({ code: "custom", path: ["reasoning_effort"], message: "Antigravity supports low, medium, or high effort" });
+  }
+  if (value.backend === "claude" &&
+    !CLAUDE_REASONING_EFFORTS.some(effort => effort === value.reasoning_effort)) {
+    context.addIssue({ code: "custom", path: ["reasoning_effort"], message: "Claude supports low, medium, high, xhigh, or max effort" });
   }
 });
 
@@ -90,7 +102,22 @@ export function registerEphemeralLlmRoutes(
           : { outputSchema: parsed.data.output_schema }),
       };
       let result;
-      if (parsed.data.backend === "antigravity") {
+      if (parsed.data.backend === "claude") {
+        if (!options.claudeGenerator) {
+          return errorReply(reply, 503, "CLAUDE_UNAVAILABLE", "Claude generator is unavailable");
+        }
+        const resolvedModel = options.resolveClaudeModel
+          ? options.resolveClaudeModel(parsed.data.model) : parsed.data.model;
+        result = await options.claudeGenerator.generate({
+          prompt: parsed.data.prompt,
+          model: resolvedModel,
+          reasoningEffort: parsed.data.reasoning_effort as ClaudeReasoningEffort,
+          ...(parsed.data.output_schema === undefined ? {} : { outputSchema: parsed.data.output_schema }),
+          timeoutMs: parsed.data.timeout_ms,
+          maxAttempts: parsed.data.max_attempts,
+          concurrencyLimit: EPHEMERAL_LLM_EXTERNAL_CONCURRENCY_LIMIT,
+        });
+      } else if (parsed.data.backend === "antigravity") {
         if (!options.antigravityGenerator || options.antigravityEnabled?.() === false) {
           return errorReply(reply, 503, "ANTIGRAVITY_UNAVAILABLE", "Antigravity generator is unavailable");
         }
@@ -108,7 +135,8 @@ export function registerEphemeralLlmRoutes(
         ...(result.usage === undefined ? {} : { usage: result.usage }),
       });
     } catch (error) {
-      if (error instanceof CodexEphemeralExecutionError || error instanceof AntigravityEphemeralExecutionError) {
+      if (error instanceof CodexEphemeralExecutionError || error instanceof AntigravityEphemeralExecutionError ||
+        error instanceof ClaudeEphemeralExecutionError) {
         request.log.warn(
           {
             code: error.code,
@@ -137,10 +165,12 @@ export function registerEphemeralLlmRoutes(
   });
 }
 
-function statusForCode(code: CodexEphemeralExecutionError["code"] | AntigravityEphemeralExecutionError["code"]): number {
-  if (code === "CODEX_UNAVAILABLE" || code === "ANTIGRAVITY_UNAVAILABLE") return 503;
-  if (code === "CODEX_TIMEOUT" || code === "ANTIGRAVITY_TIMEOUT") return 504;
-  if (code === "ANTIGRAVITY_RATE_LIMITED") return 429;
+function statusForCode(
+  code: CodexEphemeralExecutionError["code"] | AntigravityEphemeralExecutionError["code"] | ClaudeEphemeralExecutionError["code"],
+): number {
+  if (code === "CODEX_UNAVAILABLE" || code === "ANTIGRAVITY_UNAVAILABLE" || code === "CLAUDE_UNAVAILABLE") return 503;
+  if (code === "CODEX_TIMEOUT" || code === "ANTIGRAVITY_TIMEOUT" || code === "CLAUDE_TIMEOUT") return 504;
+  if (code === "ANTIGRAVITY_RATE_LIMITED" || code === "CLAUDE_USAGE_LIMIT") return 429;
   return 502;
 }
 
