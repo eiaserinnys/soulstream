@@ -1,5 +1,6 @@
 {
   "audit": {
+    "atomHistory": "<atomLink>Atom</atomLink> keeps its own history under Settings → History (Admins only, when recording is enabled).",
     "user_id": "Person ID",
     "agent_profile_id": "Agent ID",
     "agent_session_id": "Session ID",
