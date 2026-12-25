@@ -126,7 +126,7 @@ An Admin can give a sandboxed agent access to selected Atom branches through its
 4. Make two MCP profiles, each containing one of the server IDs. Assign each profile to its agent on the intended nodes.
 5. Grant `use` on each agent profile to the people or groups who may start it. Use the agent's allowed and disallowed tool settings to control which of its Atom tools it may call.
 
-The switch defaults to off. Soulstream checks for shared Atom, instruction-read, and host credentials when it saves an entry and when it prepares a sandbox launch. The sandbox still applies its network policy. Use a reachable Atom endpoint, or use a loopback endpoint already approved in the node’s isolation policy. Atom enforces the limited key’s branch permissions.
+The switch defaults to off. Soulstream checks for shared Atom, instruction-read, and host credentials when it saves an entry and when it prepares a sandbox launch. The sandbox silently omits MCP servers on loopback or private IP addresses unless the node’s isolation policy explicitly permits the endpoint. This applies even when the switch is on. Atom enforces the limited key’s branch permissions.
 
 ## REST endpoints
 
