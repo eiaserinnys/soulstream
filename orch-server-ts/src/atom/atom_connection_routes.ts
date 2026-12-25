@@ -9,7 +9,7 @@ import { readAtomPermissionSnapshot, readAtomPermissionSnapshotInTransaction } f
 import { AtomPermissionError, sendAtomPermissionDescription } from "./atom_permission_sync.js";
 import { adoptionRecord, importPreview, readAtomImportPlan, saveAtomImport } from "./atom_permission_import.js";
 import {
-  describeProfileKeys, ensureProfileKeys, finishProfileKeys, losesSharedAccess, planProfileKeys,
+  describeProfileKeys, ensureProfileKeys, finishProfileKeys, losesBySwitch, planProfileKeys,
   readAtomProfiles, reportProfileKeys, sameApartFrom,
 } from "./atom_profile_keys.js";
 import { createMcpCentralService } from "../mcp_central/service.js";
@@ -310,7 +310,7 @@ export function registerAtomConnectionRoutes(
       return { ...preview, ...details, state: "changed" };
     }
     if (!input.acknowledged && (preview.preview.changes.some(change => change.direction === "loss") ||
-      preview.keys.some(losesSharedAccess) ||
+      preview.keys.some(losesBySwitch) ||
       preview.preview.everyone.some(change => change.before !== "none" && change.after === "none"))) {
       return reply.code(409).send({ code: "acknowledgment_required" });
     }

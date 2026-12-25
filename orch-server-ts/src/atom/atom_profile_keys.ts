@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { createMcpCentralService } from "../mcp_central/service.js";
-import { atomKeySecretName, canCopyAtomEntry, SHARED_ATOM_SERVER_ID } from "../mcp_central/atom_profile_entries.js";
+import { allowedInSandbox, atomKeySecretName, canCopyAtomEntry, SHARED_ATOM_SERVER_ID, usesKey } from "../mcp_central/atom_profile_entries.js";
 import { createServerStore } from "../mcp_central/server_store.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import type { AtomAgentKey, createAtomAdminClient } from "./atom_admin_client.js";
@@ -16,6 +16,10 @@ export type AtomProfile = {
   /** Which Atom entry the profile has now. "other" is another profile's key, for example in a copy. */
   current: "shared" | "own" | "other" | "none";
   follow: Follow; agentId: string | null; keyId: string | null; serverId: string | null;
+  /** The own entry carries the saved key. It doesn't when a sync stopped between the two steps. */
+  keyInEntry: boolean;
+  /** Sandboxed agents can use the own entry this profile has now, its own or another profile's. */
+  sandboxed: boolean;
 };
 
 /** Profiles that reach Atom, and those with a choice about their own key. */
@@ -36,6 +40,8 @@ export async function readAtomProfiles(sql: LivePostgresSql): Promise<AtomProfil
     SELECT DISTINCT b.mcp_profile_id AS profile_id, COALESCE(a.name, b.agent_id) AS name
     FROM mcp_agent_bindings b LEFT JOIN agent_profiles a ON a.agent_id = b.agent_id ORDER BY name`;
   const ownServers = new Set(rows.flatMap(row => row.mcp_server_id ?? []));
+  const entries = new Map(ownServers.size
+    ? (await createServerStore().listServers(sql)).map(server => [server.id, server]) : []);
 
   return rows.flatMap((row): AtomProfile[] => {
     const has = (id: string | null) => id !== null && row.mcp_servers.includes(id);
@@ -45,6 +51,10 @@ export async function readAtomProfiles(sql: LivePostgresSql): Promise<AtomProfil
     // Agents of a copied profile use the same key, so they are named with it.
     const users = new Set(rows.filter(other => other.id === row.id ||
       (row.mcp_server_id !== null && other.mcp_servers.includes(row.mcp_server_id))).map(other => other.id));
+    const used = current === "other" ? row.mcp_servers.find(id => ownServers.has(id))
+      : rows.some(other => other.mcp_servers.includes(row.mcp_server_id ?? "")) ? row.mcp_server_id : null;
+    const own = entries.get(row.mcp_server_id ?? "");
+    const inUse = entries.get(used ?? "");
     const kind = row.follow_kind ?? "nobody";
     const id = row.user_id ?? row.group_id;
     return [{
@@ -53,6 +63,8 @@ export async function readAtomProfiles(sql: LivePostgresSql): Promise<AtomProfil
       follow: { kind, id, name: row.follow_name,
         state: kind !== "nobody" && !id ? "missing" : row.disabled ? "disabled" : "ok" },
       agentId: row.atom_agent_id, keyId: row.atom_key_id, serverId: row.mcp_server_id,
+      keyInEntry: Boolean(own && row.atom_key_id && usesKey(own, row.atom_key_id)),
+      sandboxed: Boolean(inUse && allowedInSandbox(inUse)),
     }];
   });
 }
@@ -61,13 +73,15 @@ type Snapshot = Awaited<ReturnType<typeof readAtomPermissionSnapshotInTransactio
 type Client = ReturnType<typeof createAtomAdminClient>;
 type Row = Snapshot["profiles"][number] & { remote: AtomAgentKey | undefined; action: KeyAction };
 /**
- * move: from the shared key to its own. renew: Atom no longer has its key. return: back to the shared key.
+ * move: from the shared key to its own. renew: its entry has a key Atom no longer has. return: back to the shared key.
  * blocked: an Atom Admin took the key over. idle: the profile has no Atom entry. off: a deleted profile's key.
  */
 type KeyAction = "stay" | "move" | "renew" | "return" | "blocked" | "idle" | "off";
 
 export type KeyReport = {
   agentId: string; profile: string; agents: string[]; action: KeyAction;
+  /** Its sandboxed sessions can use Atom now, and can't after the switch. */
+  losesSandbox: boolean;
   follow?: Follow; wholeTree: boolean; grants: AtomKeyDescription["grants"];
 };
 
@@ -79,7 +93,7 @@ export async function planProfileKeys(sql: LivePostgresSql, client: Client, prof
     const key = remote.find(key => key.id === profile.keyId) ?? remote.find(key => key.agent_id === profile.agentId);
     const action: KeyAction = !profile.enabled ? "return"
       : profile.current === "none" ? "idle"
-      : profile.current === "own" && key && key.id === profile.keyId ? "stay"
+      : profile.current === "own" && key && key.id === profile.keyId && profile.keyInEntry ? "stay"
       : key && !key.api_managed ? "blocked"
       : profile.current === "own" ? "renew" : "move";
     return { ...profile, remote: key, action };
@@ -110,6 +124,7 @@ export async function reportProfileKeys(client: Client, rows: Row[], preview: Pe
   const actionOf = (entry: { agent_id?: string }) => entry.agent_id === undefined ? undefined : actions.get(entry.agent_id);
   const keys: KeyReport[] = rows.map(row => ({
     agentId: row.remote?.agent_id ?? row.agentId!, profile: row.name, agents: row.agents, action: row.action,
+    losesSandbox: row.sandboxed && (row.action === "move" ? row.current === "other" : ["renew", "return"].includes(row.action)),
     follow: row.follow, wholeTree: row.wholeTree, grants: row.grants,
   }));
   const turnedOff = preview.accounts.filter(account => account.subject === "key" && account.is_active === false);
@@ -118,7 +133,7 @@ export async function reportProfileKeys(client: Client, rows: Row[], preview: Pe
     for (const { agent_id: agentId } of turnedOff) {
       if (!agentId || actions.has(agentId)) continue;
       const name = remote.find(key => key.agent_id === agentId)?.name ?? agentId;
-      keys.push({ agentId, profile: name, agents: [], action: "off", wholeTree: false, grants: [] });
+      keys.push({ agentId, profile: name, agents: [], action: "off", losesSandbox: false, wholeTree: false, grants: [] });
     }
   }
   const shown = {
@@ -133,8 +148,8 @@ export async function reportProfileKeys(client: Client, rows: Row[], preview: Pe
   return { preview: shown, keys };
 }
 
-/** Agents that move off the shared key can lose access that Atom's preview cannot see. */
-export const losesSharedAccess = (key: KeyReport) => key.action === "move" && !key.wholeTree;
+/** Switching an entry can take away access that Atom's preview cannot see. */
+export const losesBySwitch = (key: KeyReport) => key.losesSandbox || (key.action === "move" && !key.wholeTree);
 
 /** The same preview, apart from the keys that were just made. */
 export function sameApartFrom(created: ReadonlySet<string>, before: PermissionPreview, after: PermissionPreview) {

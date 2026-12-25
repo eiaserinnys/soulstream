@@ -22,7 +22,7 @@ type KeyReport = {
   agentId: string; profile: string; agents: string[];
   action: "stay" | "move" | "renew" | "return" | "blocked" | "idle" | "off";
   follow?: { kind: string; name: string | null; state: "ok" | "disabled" | "missing" };
-  wholeTree: boolean; grants: { node_id: string; level: Level }[];
+  losesSandbox?: boolean; wholeTree: boolean; grants: { node_id: string; level: Level }[];
 };
 
 type SyncResponse = {
@@ -67,12 +67,13 @@ export function AtomPermissionSync({ request, lastSyncAt, allowTakeover = true, 
   const gains = preview?.changes.filter(change => change.direction === "gain") ?? [];
   // Atom doesn't know the shared key's access, so a move is listed with what the new key will have.
   const limited = keys.filter(key => key.action === "move" && !key.wholeTree);
+  const sandboxLosses = keys.filter(key => key.losesSandbox);
   const keyChanges = keys.filter(key => ["renew", "return", "off"].includes(key.action) || (key.action === "move" && key.wholeTree));
   const keyProblems = keys.filter(key => key.action === "blocked" || (key.follow && key.follow.kind !== "nobody" && key.follow.state !== "ok"));
   const accounts = preview?.accounts.filter(account => !keys.some(key => key.agentId === account.agent_id && key.action !== "stay")) ?? [];
   const publicChanges = preview?.everyone.filter(({ before, after }) => before !== after) ?? [];
   const publicRetained = preview?.everyone.filter(({ before, after }) => before === after && after !== "none") ?? [];
-  const requiresAcknowledgment = allLosses.length > 0 || limited.length > 0 ||
+  const requiresAcknowledgment = allLosses.length > 0 || limited.length > 0 || sandboxLosses.length > 0 ||
     (preview?.everyone.some(change => change.before !== "none" && change.after === "none") ?? false);
   const date = appliedAt ?? lastSyncAt;
 
@@ -109,14 +110,17 @@ export function AtomPermissionSync({ request, lastSyncAt, allowTakeover = true, 
     }
   }
 
-  function changes(title: string, entries: typeof losses, moved: KeyReport[] = []) {
-    if (!entries.length && !moved.length) return null;
+  function changes(title: string, entries: typeof losses, moved: KeyReport[] = [], sandboxed: KeyReport[] = []) {
+    if (!entries.length && !moved.length && !sandboxed.length) return null;
     return <div>
       <h4 className="font-semibold">{tr(title)}</h4>
       <ul>{moved.map(key => <li key={key.agentId} className="break-words">
         {agentNames(key)} · {tr("key.limited")} {key.grants.length ? tr("key.access", {
           branches: key.grants.map(grant => `${branchName(grant.node_id)} (${tr(`access.${grant.level}`)})`).join(", "),
         }) : tr("key.noAccess")}
+      </li>)}
+      {sandboxed.map(key => <li key={`sandbox-${key.agentId}`} className="break-words">
+        {agentNames(key)} · {tr(`key.${key.action === "return" ? "sandboxReturn" : "sandbox"}`)}
       </li>)}
       {entries.map((entry, index) => <li key={index} className="break-words">
         {principal(entry)} · {branchName(entry.node_id)} · {tr(`access.${entry.before}`)} → {tr(`access.${entry.after}`)}
@@ -133,7 +137,7 @@ export function AtomPermissionSync({ request, lastSyncAt, allowTakeover = true, 
     {response && preview && <div className="space-y-2">
       {response.state === "changed" && <p role="status">{tr("changed")}</p>}
       {response.state === "applied" && <p role="status">{tr("applied")}</p>}
-      {changes(response.state === "applied" ? "appliedKeyLosses" : "keyLosses", keyLosses, limited)}
+      {changes(response.state === "applied" ? "appliedKeyLosses" : "keyLosses", keyLosses, limited, sandboxLosses)}
       {changes(response.state === "applied" ? "appliedLosses" : "losses", losses)}
       {changes(response.state === "applied" ? "appliedGains" : "gains", gains)}
       {keyChanges.length > 0 && <div>

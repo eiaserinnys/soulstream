@@ -134,6 +134,16 @@ try {
         await sync.getByText(/Research \(Researcher\)/).waitFor();
         if (!(await apply.isDisabled())) throw new Error("Apply enabled before acknowledging agent losses");
         await capture("keys-lose", sync.getByRole("button", { name: "Apply permissions" }));
+        details.keys = [
+          { ...keyRow, agentId: "copy", profile: "Research copy", agents: ["Field researcher"], action: "move", losesSandbox: true,
+            wholeTree: true, grants: [], follow: { kind: "user", name: "Sam Lee", state: "ok" } },
+          { ...keyRow, agentId: "research", profile: "Research", agents: ["Researcher"], action: "return", losesSandbox: true },
+        ];
+        details.preview = { ...preview, changes: [], retained: [] };
+        await start.click();
+        await sync.getByText(/Research copy \(Field researcher\) · Sandboxed sessions lose Atom/).waitFor();
+        if (!(await apply.isDisabled())) throw new Error("Apply enabled before acknowledging lost sandbox access");
+        await capture("keys-sandbox", apply);
         details.keys = [{ ...helpdesk, action: "stay", grants: [] }];
         details.preview = { ...preview, changes: [], retained: [
           { subject: "key", agent_id: "helpdesk", node_id: branch.id, before: "read", after: "read", access: "read", reasons: ["own_grant"] }] };
@@ -151,7 +161,7 @@ try {
         fail = true;
         await start.click();
         await capture("failure", sync.getByRole("alert"));
-        results.push(`- Permission sync at ${width}px: listed agent losses before people, showed a key that keeps access by hand, confirmed loss acknowledgment, then captured preview, result and failure.`);
+        results.push(`- Permission sync at ${width}px: listed agent losses before people, required acknowledgment for lost sandbox access, showed a key that keeps access by hand, confirmed loss acknowledgment, then captured preview, result and failure.`);
       }
       if (stateName === "unavailable") {
         const retry = page.waitForRequest(request => request.url().endsWith("/api/admin/atom"));

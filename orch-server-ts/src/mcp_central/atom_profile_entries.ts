@@ -31,8 +31,19 @@ function withOwnKey(definition: McpServerDefinition, keyId: string): McpServerDe
   };
 }
 
-function usesKey(server: McpServerRecord, keyId: string) {
+export function usesKey(server: McpServerRecord, keyId: string) {
   return JSON.stringify(server.config).includes(`{{secret:${atomKeySecretName(keyId)}}}`);
+}
+
+/**
+ * Whether sandboxed sessions on any of its nodes can use a profile's own entry. The shared entry is
+ * never available to them, and a new entry starts with the switch off.
+ */
+export function allowedInSandbox(server: McpServerRecord) {
+  return server.node_scope.some(nodeId => {
+    const definition = server.node_overrides[nodeId] ?? server;
+    return definition.type !== "stdio" && definition.config.allow_in_sandbox === true;
+  });
 }
 
 type KeyRow = { profile_id: string; enabled: boolean; atom_key_id: string | null; mcp_server_id: string | null };

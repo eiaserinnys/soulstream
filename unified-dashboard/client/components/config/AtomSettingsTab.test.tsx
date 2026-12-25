@@ -305,6 +305,42 @@ it("lists agents that lose access before people, and keys that keep access by ha
   }
 });
 
+it.each([["move", "sandbox"], ["renew", "sandbox"], ["return", "sandboxReturn"]])(
+  "requires acknowledgment when only sandbox access is lost (%s, following an Admin)",
+  async (action, text) => {
+    enableReactAct();
+    const view = createDomView();
+    const preview = { fingerprint: "reviewed", everyone: [], shortfalls: [], problems: [], changes: [], retained: [], accounts: [] };
+    const keys = [{ agentId: "copy", profile: "Copy", agents: ["Reviewer"], action, losesSandbox: true, wholeTree: true, grants: [],
+      follow: { kind: "user", name: "Admin", state: "ok" } }];
+    const request = vi.fn<typeof fetch>(async (url) => {
+      if (url === "/api/admin/atom/branches") return Response.json([]);
+      if (String(url).startsWith("/api/admin/atom/sync/")) {
+        return Response.json({ version: 1, preview, keys, branches: [], state: String(url).endsWith("apply") ? "applied" : "preview" });
+      }
+      return Response.json({ enabled: true, version: 1, state: "connected", issuer: "same", profiles: [] });
+    });
+    const button = (name: string) => [...view.container.querySelectorAll("button")]
+      .find(item => item.textContent === `settings.atom.sync.${name}`);
+    try {
+      await view.render(<AtomSettingsTab request={request} />);
+      await act(async () => button("start")!.click());
+      const losses = view.container.querySelector("h4")!;
+      expect(losses.textContent).toBe("settings.atom.sync.keyLosses");
+      expect(losses.parentElement!.textContent).toContain(`Copy (Reviewer) · settings.atom.sync.key.${text}`);
+      expect(view.container.textContent).toContain(`settings.atom.sync.key.${action}`);
+      expect(button("apply")!.disabled).toBe(true);
+      await act(async () => view.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+      expect(button("apply")!.disabled).toBe(false);
+      await act(async () => button("apply")!.click());
+      const [, options] = request.mock.calls.find(([url]) => url === "/api/admin/atom/sync/apply")!;
+      expect(JSON.parse(String(options?.body))).toMatchObject({ acknowledged: true });
+    } finally {
+      await view.dispose();
+    }
+  },
+);
+
 it("requires an import decision and sends the previewed per-folder exclusions", async () => {
   enableReactAct();
   const view = createDomView();

@@ -7,6 +7,7 @@ import type { AtomKeyDescription } from "../src/atom/atom_permission_description
 import { evaluateFolders, readFolderPolicy, readGroupFolderGrants } from "../src/board/folder_policy.js";
 import { resolveAtomApiKey } from "../src/mcp_central/atom_api_key.js";
 import { buildNodeSnapshot } from "../src/mcp_central/node_snapshot.js";
+import { createServerStore } from "../src/mcp_central/server_store.js";
 import { createMcpCentralService } from "../src/mcp_central/service.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { openIsolatedPostgres, type IsolatedPostgres } from "./isolated_postgres_harness.js";
@@ -434,4 +435,68 @@ it("counts a copied profile's agents with the key they use", async () => {
   await sync();
   expect(await entry("research-copy-agent")).toMatchObject({ secret: sharedKey });
   expect(await sql`SELECT id FROM mcp_servers WHERE id = ${serverId}`).toEqual([]);
+});
+
+/** Turns the sandbox switch on for one node only, as an Admin can on a node's own definition. */
+async function allowInSandbox(serverId: string) {
+  const { id: _id, name, icon: _icon, ...server } = (await createServerStore().getServer(sql, serverId))!;
+  const override = server.node_overrides.two!;
+  // Sandboxes refuse the shared entry's own secrets, which includes its other headers.
+  const { "x-trace": _trace, ...headers } = override.config.headers as Record<string, string>;
+  await mcp.putServer(serverId, { ...server, name: name ?? undefined,
+    node_overrides: { two: { ...override, config: { ...override.config, headers, allow_in_sandbox: true } } } });
+}
+
+it.each([
+  ["a copy moves to its own key that follows an Admin", "move", "research-copy-agent", ["copy-agent"]],
+  ["the profile goes back to the shared key", "return", "research", ["copy-agent", "research-agent"]],
+  ["Atom no longer has the key", "renew", "research", ["copy-agent", "research-agent"]],
+] as const)("asks to acknowledge lost sandbox access when %s", async (_case, action, profileId, agents) => {
+  await follow("research", "user", ids.boss);
+  await sync();
+  await mcp.setAgentBindings("copy-agent", { node_ids: ["one", "two"], mcp_profile_id: "research", fork: true });
+  await allowInSandbox((await entry("research")).id);
+  expect(await entry(profileId, "two")).toMatchObject({ allow_in_sandbox: true });
+  expect((await preview()).keys).toMatchObject([{ action: "stay", losesSandbox: false }]);
+
+  if (action === "move") await follow(profileId, "user", ids.boss);
+  if (action === "return") await turnOff(profileId);
+  if (action === "renew") atom.keys = [];
+  const shown = await preview();
+  expect(shown.keys.filter((key: { losesSandbox: boolean }) => key.losesSandbox))
+    .toMatchObject([{ action, agents, wholeTree: true }]);
+  expect(shown.preview.changes).toEqual([]);
+  const apply = (acknowledged: boolean) => call("POST", "/sync/apply", {
+    version: shown.version, fingerprint: shown.preview.fingerprint, acknowledged });
+  expect(await apply(false)).toEqual({ code: "acknowledgment_required" });
+  expect(await entry(profileId, "two")).toMatchObject({ allow_in_sandbox: true });
+  expect(await apply(true)).toMatchObject({ state: "applied" });
+  expect((await entry(profileId, "two")).allow_in_sandbox).not.toBe(true);
+  expect((await preview()).keys.some((key: { losesSandbox: boolean }) => key.losesSandbox)).toBe(false);
+});
+
+it("has no sandbox access to lose on the shared entry, which sandboxes never get", async () => {
+  await expect(allowInSandbox("atom")).rejects.toMatchObject({ code: "MCP_SANDBOX_SERVER_INELIGIBLE", statusCode: 400 });
+  // A switch saved before that check existed has no effect either.
+  await sql`UPDATE mcp_servers SET config = jsonb_set(config, '{allow_in_sandbox}', 'true') WHERE id = 'atom'`;
+  expect(await entry("research")).not.toHaveProperty("allow_in_sandbox");
+  await follow("research", "user", ids.boss);
+  const shown = await preview();
+  expect(shown.keys).toMatchObject([{ action: "move", wholeTree: true, losesSandbox: false }]);
+  expect(await call("POST", "/sync/apply", { version: shown.version, fingerprint: shown.preview.fingerprint, acknowledged: false }))
+    .toMatchObject({ state: "applied" });
+  expect(await entry("research")).not.toHaveProperty("allow_in_sandbox");
+});
+
+it("finishes replacing a key after a sync that stopped before the switch", async () => {
+  await follow("research", "user", ids.member);
+  await sync();
+  atom.keys = [];
+  atom.fail = { call: "POST permissions/apply", when: "before" };
+  expect(await sync()).toEqual({ code: "apply_uncertain" });
+  expect((await preview()).keys).toMatchObject([{ action: "renew" }]);
+  expect(await sync()).toMatchObject({ state: "applied" });
+  expect(await entry("research")).toMatchObject({ works: true });
+  expect(atom.keys).toHaveLength(1);
+  expect(await sql`SELECT name FROM mcp_secrets WHERE name LIKE 'atom-key-%'`).toHaveLength(1);
 });

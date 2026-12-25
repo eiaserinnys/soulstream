@@ -378,7 +378,7 @@ Agents normally reach Atom with the shared `atom` server entry and its key. An A
 
 1. Under **Agent keys** on the Atom page, find the profile and select **Change**. The list shows the profiles that use Atom and the agents on each.
 2. Turn on **Own Atom key** and choose whose access it follows. A person gives the key that person's folder access. A group gives what the group's roles allow by themselves. An Admin gives the whole tree. **Nobody** leaves the key with what everyone may read.
-3. Select **Sync now**. The preview lists the agents that lose access first, including those moving off the shared key. Atom can't tell Soulstream which branches agents used with the shared key, so a move lists what the new key will have. Confirm and apply.
+3. Select **Sync now**. The preview lists the agents that lose access first, including those moving off the shared key and those whose sandboxed sessions lose Atom. Atom can't tell Soulstream which branches agents used with the shared key, so a move lists what the new key will have. Confirm and apply.
 
 The sync makes the key in Atom, applies its permissions, then switches the profile. If a step fails, the profile keeps the key it had. Select **Sync now** again to continue with the same key. The choices take effect only at a sync, and later changes to the person's or group's access reach the key at the next one.
 
@@ -388,7 +388,7 @@ To go back, turn off **Own Atom key** and sync. The profile gets the shared entr
 
 Each own key has its own entry under **Settings → MCP → Servers**, with the transport name `atom` and the shared entry's URL and per-node settings. Keep these points in mind:
 
-- **Allow in sandboxed sessions** is off on the new entry, even if it was on for the shared one. Turn it on yourself if the profile's sandboxed agents should use Atom. The [conditions for sandboxed Atom tools](../mcp.md#atom-tools-for-sandboxed-agents) still apply.
+- **Allow in sandboxed sessions** is off on every new entry. The shared entry never works in sandboxed sessions, so turn the switch on yourself if the profile's sandboxed agents should use Atom. They lose Atom again when the profile goes back to the shared key. They also lose it, until you turn the switch on again, when a lost key is replaced or a copy of the profile gets its own key. The preview names those agents and asks you to confirm. The [conditions for sandboxed Atom tools](../mcp.md#atom-tools-for-sandboxed-agents) still apply.
 - Later edits to the shared entry are not copied. Change the own entry too, for example when the Atom URL changes.
 - The entry can't be deleted while its profile's own key is on. Turn the key off and sync first. Without an Atom connection, turn the key off, then put the shared entry in the profile in place of its own one yourself.
 - A copy of the profile uses the same entry and key. While a copy uses it, the original profile can't be deleted.
