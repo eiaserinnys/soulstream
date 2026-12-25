@@ -40,6 +40,7 @@
       "unavailable": "Could not reach Atom’s admin API.",
       "stale_version": "These settings changed. Review the current settings and try again.",
       "folder_missing": "This folder no longer exists.",
+      "branch_load": "Could not load Atom branches.",
       "branch_missing": "This Atom branch no longer exists.",
       "branch_taken": "This Atom branch is already mapped.",
       "mapping_missing": "This mapping was removed."

@@ -5,7 +5,7 @@ import { inputClassName } from "../AgentAtomContextFields";
 import { SettingSelectRow } from "./SettingFieldWidget";
 
 const path = "/api/admin/atom";
-type Branch = { id: string; title: string; parent_node_id: string | null };
+type Branch = { id: string; label: string; ancestorIds: string[] };
 type Mapping = { branchId: string; branchTitle: string; folderId: string };
 type Connection = {
   enabled: boolean;
@@ -13,6 +13,7 @@ type Connection = {
   state: "disconnected" | "connected" | "unavailable" | "server_changed";
   issuer?: "none" | "same" | "different";
   branches?: Branch[];
+  branchLoadFailed?: boolean;
   folders?: { id: string; name: string }[];
   mappings?: Mapping[];
 };
@@ -88,13 +89,14 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
     event.preventDefault();
     const branch = connection?.branches?.find(({ id }) => id === branchId);
     if (branch && await mutate("/mapping", "PUT", {
-      folderId, branchId, parentId: branch.parent_node_id, previousBranchId: editing,
+      folderId, branchId, ancestorIds: branch.ancestorIds, previousBranchId: editing,
     })) resetMapping();
   }
 
   const version = connection?.version ?? null;
   const enteringKey = version === null || replacingKey || connection?.state === "server_changed";
   const available = connection?.state === "connected";
+  const canMap = available && !connection.branchLoadFailed;
   const branches = connection?.branches ?? [];
   const folders = connection?.folders ?? [];
   const mappings = connection?.mappings ?? [];
@@ -148,14 +150,18 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
     </section>
     {(available || mappings.length > 0) && <section className="space-y-2" aria-label={t("settings.atom.mappings")}>
       <h3 className="font-semibold">{t("settings.atom.mappings")}</h3>
+      {connection?.branchLoadFailed && <div className="space-y-2">
+        <p role="alert">{t("settings.atom.error.branch_load")}</p>
+        <Button variant="outline" onClick={() => { setError(""); void refresh(); }}>{t("settings.atom.retry")}</Button>
+      </div>}
       <ul className="space-y-2">
         {mappings.map(row => <li key={row.branchId} className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1 break-words">
             <div>{folders.find(folder => folder.id === row.folderId)?.name ?? t("settings.atom.error.folder_missing")}</div>
-            <div>{branches.find(branch => branch.id === row.branchId)?.title ?? row.branchTitle}</div>
-            {available && !branches.some(branch => branch.id === row.branchId) && <div>{t("settings.atom.error.branch_missing")}</div>}
+            <div>{branches.find(branch => branch.id === row.branchId)?.label ?? row.branchTitle}</div>
+            {canMap && !branches.some(branch => branch.id === row.branchId) && <div>{t("settings.atom.error.branch_missing")}</div>}
           </div>
-          <Button variant="outline" disabled={busy || !available} onClick={() => {
+          <Button variant="outline" disabled={busy || !canMap} onClick={() => {
             setEditing(row.branchId);
             setFolderId(row.folderId);
             setBranchId(row.branchId);
@@ -165,7 +171,7 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
           }}>{t("settings.atom.remove")}</Button>
         </li>)}
       </ul>
-      {available && <form className="space-y-2" onSubmit={saveMapping}>
+      {canMap && <form className="space-y-2" onSubmit={saveMapping}>
         <SettingSelectRow label={t("settings.atom.folder")}>{id =>
           <select id={id} required value={folderId} onChange={event => setFolderId(event.target.value)} className={inputClassName}>
             <option value="">{t("settings.atom.pickFolder")}</option>
@@ -176,7 +182,7 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
           <select id={id} required value={branchId} onChange={event => setBranchId(event.target.value)} className={inputClassName}>
             <option value="">{t("settings.atom.pickBranch")}</option>
             {branches.map(branch => <option key={branch.id} value={branch.id} disabled={taken.has(branch.id)}>
-              {taken.has(branch.id) ? t("settings.atom.taken", { title: branch.title }) : branch.title}
+              {taken.has(branch.id) ? t("settings.atom.taken", { title: branch.label }) : branch.label}
             </option>)}
           </select>
         }</SettingSelectRow>

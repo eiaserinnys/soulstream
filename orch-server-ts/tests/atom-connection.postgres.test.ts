@@ -21,8 +21,14 @@ const missingBranchId = "8ae44308-a037-4e72-b4a4-4bfca7a2405f";
 const key = "atom_admin_fixture_secret_original";
 const newKey = "atom_admin_fixture_secret_replacement";
 
+type Node = { id: string; parent_node_id: string | null; title: string; has_children: boolean };
+const rootNode = { id: branchId, parent_node_id: null, title: "Knowledge", has_children: false };
+const treeId = (arm: number, level: number) =>
+  "c0000000-0000-4000-8000-" + String(arm * 100 + level).padStart(12, "0");
+
 async function fakeAtom(validKeys: string[]) {
   const calls: string[] = [];
+  const tree = { nodes: [rootNode] as Node[], delay: 0, fail: false };
   const server = createServer((req, res) => {
     calls.push(req.url ?? "");
     res.setHeader("Content-Type", "application/json");
@@ -31,13 +37,17 @@ async function fakeAtom(validKeys: string[]) {
     } else if (req.url === "/api/admin/v1/status") {
       res.end(JSON.stringify({ version: 1, oidc_issuer: null }));
     } else {
-      res.end(JSON.stringify([{ id: branchId, parent_node_id: null, title: "Knowledge", has_children: false }]));
+      const parent = new URL(req.url ?? "/", "http://localhost").searchParams.get("parent");
+      setTimeout(() => {
+        if (tree.fail) res.writeHead(503).end();
+        else res.end(JSON.stringify(tree.nodes.filter(node => node.parent_node_id === parent)));
+      }, tree.delay);
     }
   });
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Missing Atom test address");
-  return { url: `http://127.0.0.1:${address.port}`, calls, close: () => server.close() };
+  return { url: `http://127.0.0.1:${address.port}`, calls, tree, close: () => server.close() };
 }
 
 it("enforces Admin access, versions edits, and resets server-specific data", async () => {
@@ -69,7 +79,7 @@ it("enforces Admin access, versions edits, and resets server-specific data", asy
   const connect = (version: number | null, key: string, status = 204) =>
     call("PUT", "/api/admin/atom/connection", status, { version, key });
   const map = (version: number, status = 204, branch = branchId, folderId = "folder") =>
-    call("PUT", "/api/admin/atom/mapping", status, { version, branchId: branch, parentId: null, folderId });
+    call("PUT", "/api/admin/atom/mapping", status, { version, branchId: branch, ancestorIds: [], folderId });
 
   try {
     await db.sql`INSERT INTO folders (id, name) VALUES ('folder', 'Folder'), ('other', 'Other folder')`;
@@ -85,7 +95,40 @@ it("enforces Admin access, versions edits, and resets server-specific data", asy
     await connect(null, key);
     const initial = await state();
     expect(initial).toMatchObject({ state: "connected", issuer: "none" });
-    await map(initial.version);
+    // Seventy parent requests at 80 ms would take 5.6 seconds in serial.
+    first.tree.nodes = [rootNode, ...Array.from({ length: 10 }, (_, arm) =>
+      Array.from({ length: 8 }, (_, level) => ({
+        id: treeId(arm, level),
+        parent_node_id: level === 0 ? null : treeId(arm, level - 1),
+        title: level === 0 ? "Area " + arm : level === 7 ? "Rules" : "Level " + level,
+        has_children: level < 7,
+      }))).flat()];
+    first.tree.delay = 80;
+    const deep = await state();
+    expect(deep.state).toBe("connected");
+    expect(deep.branches).toHaveLength(81);
+    const labels = [0, 1].map(arm => ({
+      id: treeId(arm, 7),
+      label: ["Area " + arm, ...Array.from({ length: 6 }, (_, index) => "Level " + (index + 1)), "Rules"].join(" / "),
+      ancestorIds: Array.from({ length: 7 }, (_, level) => treeId(arm, level)),
+    }));
+    expect(deep.branches).toEqual(expect.arrayContaining(labels));
+    const [chosen] = labels;
+    if (!chosen) throw new Error("Missing branch fixture");
+    await call("PUT", "/api/admin/atom/mapping", 204, {
+      version: deep.version, branchId: chosen.id, ancestorIds: chosen.ancestorIds, folderId: "folder",
+    });
+    first.tree.fail = true;
+    const degraded = await state();
+    expect(degraded).toMatchObject({
+      state: "connected", issuer: "none", branchLoadFailed: true,
+      mappings: [{ branchId: chosen.id, branchTitle: chosen.label, folderId: "folder" }],
+    });
+    await call("DELETE", "/api/admin/atom/mapping", 204, { version: degraded.version, branchId: chosen.id });
+    Object.assign(first.tree, { nodes: [rootNode], delay: 0, fail: false });
+    const restored = await state();
+    expect(restored.branchLoadFailed).toBeUndefined();
+    await map(restored.version);
     const mapped = await state();
     expect(mapped.mappings).toEqual([{ branchId, branchTitle: "Knowledge", folderId: "folder" }]);
     expect(await map(initial.version, 409)).toEqual({ code: "stale_version" });
@@ -134,7 +177,7 @@ it("enforces Admin access, versions edits, and resets server-specific data", asy
     await map(switched.version);
     const mappedAgain = await state();
     await call("PUT", "/api/admin/atom/mapping", 204, {
-      version: mappedAgain.version, branchId, parentId: null, folderId: "other", previousBranchId: branchId,
+      version: mappedAgain.version, branchId, ancestorIds: [], folderId: "other", previousBranchId: branchId,
     });
     const edited = await state();
     expect(edited.mappings[0].folderId).toBe("other");
@@ -155,7 +198,8 @@ it("enforces Admin access, versions edits, and resets server-specific data", asy
 
     const audit = await db.sql`SELECT action, reason FROM audit_entries ORDER BY occurred_at`;
     expect(audit.map(row => row.action)).toEqual([
-      "atom.connection.connect", "atom.mapping.add", "atom.connection.replace",
+      "atom.connection.connect", "atom.mapping.add", "atom.mapping.remove",
+      "atom.mapping.add", "atom.connection.replace",
       "atom.connection.switch", "atom.mapping.add", "atom.mapping.change",
       "atom.mapping.remove", "atom.mapping.add", "atom.connection.disconnect",
     ]);

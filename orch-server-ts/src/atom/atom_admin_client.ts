@@ -5,12 +5,15 @@ const status = z.object({
   oidc_issuer: z.string().url().nullable(),
 });
 
-const branches = z.array(z.object({
+const branch = z.object({
   id: z.string().uuid(),
   parent_node_id: z.string().uuid().nullable(),
   title: z.string(),
   has_children: z.boolean(),
-}));
+});
+
+type Branch = z.infer<typeof branch>;
+type BranchChoice = { id: string; label: string; ancestorIds: string[] };
 
 export class AtomAdminError extends Error {
   constructor(readonly reason: "refused" | "unavailable" | "disconnected") {
@@ -45,19 +48,47 @@ export function createAtomAdminClient(
     }
   }
 
-  const list = (parent?: string, signal?: AbortSignal) =>
-    read(parent ? `nodes?parent=${encodeURIComponent(parent)}` : "nodes", branches, undefined, signal);
+  const list = (parent?: string) =>
+    read(parent ? `nodes?parent=${encodeURIComponent(parent)}` : "nodes", z.array(branch));
+
+  function choice(node: Branch, parent?: BranchChoice): BranchChoice {
+    return {
+      id: node.id,
+      label: parent ? `${parent.label} / ${node.title}` : node.title,
+      ancestorIds: parent ? [...parent.ancestorIds, parent.id] : [],
+    };
+  }
 
   return {
     status: (candidate?: string) => read("status", status, candidate),
-    branches: list,
     async tree() {
-      const signal = AbortSignal.timeout(5_000);
-      const result = await list(undefined, signal);
-      for (const branch of result) {
-        if (branch.has_children) result.push(...await list(branch.id, signal));
+      const pending: BranchChoice[] = [];
+      const choices = new Map<string, BranchChoice>();
+      function add(nodes: Branch[], parent?: BranchChoice) {
+        for (const node of nodes) {
+          if (node.parent_node_id !== (parent?.id ?? null) || choices.has(node.id)) continue;
+          const entry = choice(node, parent);
+          choices.set(node.id, entry);
+          if (node.has_children) pending.push(entry);
+        }
       }
-      return result;
+      add(await list());
+      // Each request has its own timeout. Limit parallel reads without imposing
+      // a single deadline on the whole tree.
+      while (pending.length > 0) {
+        await Promise.all(pending.splice(0, 8).map(async parent => add(await list(parent.id), parent)));
+      }
+      return [...choices.values()].sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+    },
+    async resolveBranch(id: string, ancestorIds: string[]) {
+      let parent: BranchChoice | undefined;
+      for (const nodeId of [...ancestorIds, id]) {
+        const node = (await list(parent?.id)).find(node =>
+          node.id === nodeId && node.parent_node_id === (parent?.id ?? null));
+        if (!node) return undefined;
+        parent = choice(node, parent);
+      }
+      return parent;
     },
   };
 }

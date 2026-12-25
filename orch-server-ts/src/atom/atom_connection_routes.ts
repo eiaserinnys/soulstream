@@ -27,7 +27,7 @@ const setup = z.object({
 });
 const disconnect = z.object({ version });
 const mapping = z.object({
-  version, branchId: nodeId, parentId: nodeId.nullable(), folderId: z.string().min(1),
+  version, branchId: nodeId, ancestorIds: z.array(nodeId), folderId: z.string().min(1),
   previousBranchId: nodeId.optional(),
 });
 const unmap = z.object({ version, branchId: nodeId });
@@ -80,17 +80,24 @@ export function registerAtomConnectionRoutes(
       return { ...base, state: current && enabled ? "server_changed" : "disconnected" };
     }
     const { folders, mappings, issuers } = await repo.catalog();
+    const catalog = { ...base, folders, mappings };
+    let status;
     try {
-      const status = await client.status();
-      const branches = await client.tree();
-      return {
-        ...base, state: "connected", folders, mappings, branches,
-        issuer: status.oidc_issuer === null ? "none" :
-          issuers.some(({ issuer }) => issuer === status.oidc_issuer) ? "same" : "different",
-      };
+      status = await client.status();
     } catch (error) {
       if (!(error instanceof AtomAdminError)) throw error;
-      return { ...base, state: "unavailable", folders, mappings, branches: [] };
+      return { ...catalog, state: "unavailable" };
+    }
+    const connected = {
+      ...catalog, state: "connected",
+      issuer: status.oidc_issuer === null ? "none" :
+        issuers.some(({ issuer }) => issuer === status.oidc_issuer) ? "same" : "different",
+    };
+    try {
+      return { ...connected, branches: await client.tree() };
+    } catch (error) {
+      if (!(error instanceof AtomAdminError)) throw error;
+      return { ...connected, branchLoadFailed: true };
     }
   });
 
@@ -108,10 +115,9 @@ export function registerAtomConnectionRoutes(
 
   route("PUT", path + "/mapping", mapping, async (input, ctx, reply) => {
     if (!ctx.enabled) return reply.code(409).send({ code: "disabled" });
-    const branches = await ctx.client.branches(input.parentId ?? undefined);
-    const branch = branches.find(({ id }) => id === input.branchId);
+    const branch = await ctx.client.resolveBranch(input.branchId, input.ancestorIds);
     if (!branch) return reply.code(409).send({ code: "branch_missing" });
-    await ctx.repo.map(input.version, ctx.email, ctx.serverUrl, branch, input.folderId, input.previousBranchId);
+    await ctx.repo.map(input.version, ctx.email, ctx.serverUrl, { id: branch.id, title: branch.label }, input.folderId, input.previousBranchId);
     return reply.code(204).send();
   });
 

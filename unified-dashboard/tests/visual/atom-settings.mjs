@@ -5,15 +5,15 @@ import { chromium } from "@playwright/test";
 const [base, output] = process.argv.slice(2);
 if (!base || !output) throw new Error("Usage: node tests/visual/atom-settings.mjs <dashboard-url> <output-directory>");
 await mkdir(output, { recursive: true });
-const branch = { id: "branch", title: "Engineering Handbook", parent_node_id: null };
+const branch = { id: "branch", label: "Engineering / Handbook", ancestorIds: ["engineering"] };
 const catalog = {
   version: 2, enabled: true,
   folders: [{ id: "folder", name: "Engineering" }, { id: "other-folder", name: "Operations" }],
-  mappings: [{ folderId: "folder", branchId: branch.id, branchTitle: branch.title }],
+  mappings: [{ folderId: "folder", branchId: branch.id, branchTitle: branch.label }],
 };
 const states = {
   disconnected: { enabled: true, state: "disconnected", version: null },
-  connected: { ...catalog, state: "connected", issuer: "none", branches: [branch] },
+  connected: { ...catalog, state: "connected", issuer: "none", branches: [branch, { id: "other-branch", label: "Operations / Handbook", ancestorIds: ["operations"] }] },
   unavailable: { ...catalog, state: "unavailable", branches: [] },
 };
 const status = {
@@ -48,6 +48,10 @@ try {
       const overflow = await popup.evaluate(dialog => dialog.scrollWidth > dialog.clientWidth + 1);
       if (overflow) throw new Error(`${stateName} at ${width}px overflows horizontally`);
       if (stateName === "connected") {
+        const options = await page.getByLabel("Atom branch").locator("option").allTextContents();
+        if (!options.some(label => label.includes("Engineering / Handbook")) || !options.includes("Operations / Handbook")) {
+          throw new Error("Duplicate branch titles are missing their parent paths");
+        }
         await page.getByRole("button", { name: "Change", exact: true }).click();
         const folder = page.getByLabel("Soulstream folder");
         if (await folder.inputValue() !== "folder") throw new Error("Mapping edit did not load the saved folder");

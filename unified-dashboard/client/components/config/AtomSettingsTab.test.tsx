@@ -59,3 +59,33 @@ it("keeps existing mappings visible while Atom is unavailable", async () => {
     await view.dispose();
   }
 });
+
+it("shows distinct paths for duplicate titles and keeps connection status when branch loading fails", async () => {
+  enableReactAct();
+  const view = createDomView();
+  const north = { id: "north-rules", label: "North / Rules", ancestorIds: ["north"] };
+  const south = { id: "south-rules", label: "South / Rules", ancestorIds: ["south"] };
+  let failed = true;
+  const request = vi.fn<typeof fetch>(async () => Response.json({
+    enabled: true, version: 2, state: "connected",
+    folders: [{ id: "folder", name: "Folder title" }],
+    mappings: [{ folderId: "folder", branchId: north.id, branchTitle: north.label }],
+    ...(failed ? { branchLoadFailed: true } : { branches: [north, south] }),
+  }));
+  try {
+    await view.render(<AtomSettingsTab request={request} />);
+    expect(view.container.textContent).toContain("settings.atom.state.connected");
+    expect(view.container.textContent).toContain("settings.atom.error.branch_load");
+    expect(view.container.textContent).toContain(north.label);
+    expect(view.container.textContent).not.toContain("settings.atom.error.branch_missing");
+    failed = false;
+    const retry = [...view.container.querySelectorAll("button")].find(button => button.textContent === "settings.atom.retry");
+    await act(async () => retry!.click());
+    const options = [...view.container.querySelectorAll("option")];
+    expect(options.find(option => option.value === north.id)?.disabled).toBe(true);
+    expect(options.find(option => option.value === south.id)?.textContent).toBe(south.label);
+    expect(view.container.querySelector("li")?.textContent).toContain(north.label);
+  } finally {
+    await view.dispose();
+  }
+});
