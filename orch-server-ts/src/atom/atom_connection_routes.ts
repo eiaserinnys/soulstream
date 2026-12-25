@@ -323,7 +323,8 @@ export function registerAtomConnectionRoutes(
       if (current?.version !== details.version) throw new AtomConnectionConflict("stale_version");
 
       let { fingerprint } = atom.preview;
-      const created = await ensureProfileKeys(ctx.sql, client, mcp, profileKeys);
+      const changed = () => dependencies.mcpConfigChanged?.();
+      const created = await ensureProfileKeys(ctx.sql, client, mcp, profileKeys, changed);
       if (created.size) {
         // Atom's state now has the new keys. Everything else must still be what the Admin confirmed.
         const fresh = await sendAtomPermissionDescription(ctx.serverUrl, key, describe());
@@ -337,7 +338,7 @@ export function registerAtomConnectionRoutes(
       const result = { ...applied, ...preview, state: "applied" as const };
 
       // Atom has the permissions, so what follows must be saved even if a profile can't be switched.
-      const switched = await finishProfileKeys(client, mcp, profileKeys, () => dependencies.mcpConfigChanged?.())
+      const switched = await finishProfileKeys(client, mcp, profileKeys, changed)
         .then(() => true, () => false);
       if (snapshot.description.adopt?.length) {
         await tx`DELETE FROM atom_import_handovers WHERE kind = 'grant'`;

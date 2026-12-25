@@ -162,7 +162,7 @@ export function sameApartFrom(created: ReadonlySet<string>, before: PermissionPr
 type Mcp = Pick<ReturnType<typeof createMcpCentralService>, "saveAtomProfileKey" | "switchAtomProfileEntries">;
 
 /** Makes missing keys and replaces lost secrets. Each key is saved before the next step starts. */
-export async function ensureProfileKeys(sql: LivePostgresSql, client: Client, mcp: Mcp, rows: Row[]) {
+export async function ensureProfileKeys(sql: LivePostgresSql, client: Client, mcp: Mcp, rows: Row[], changed: () => void) {
   const created = new Set<string>();
   for (const row of rows) {
     if (!["stay", "move", "renew"].includes(row.action) || row.remote?.api_managed === false) continue;
@@ -176,6 +176,7 @@ export async function ensureProfileKeys(sql: LivePostgresSql, client: Client, mc
       ? await client.reissueKey(row.remote.id) : await client.createKey(row.agentId!, keyName(row.name));
     await mcp.saveAtomProfileKey(row.id, key.id, secret);
     row.remote = key;
+    if (row.action === "stay") changed();
   }
   return created;
 }

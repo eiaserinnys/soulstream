@@ -355,12 +355,32 @@ it("keeps the shared key working when turning a key off stops", async () => {
   expect(atom.keys).toMatchObject([{ is_active: false }]);
 });
 
+it("saves an unused profile as disabled without changing the connection", async () => {
+  const { version } = await page();
+  await turnOff("research");
+  expect(await sql`SELECT profile_id FROM atom_profile_keys`).toEqual([]);
+  expect((await page()).version).toBe(version);
+});
+
+it("rejects disabling a missing profile", async () => {
+  const { version } = await page();
+  const response = await app.inject({
+    method: "PUT", url: "/api/admin/atom/profile-key",
+    payload: { version, profileId: "missing", enabled: false },
+  });
+  expect(response.statusCode).toBe(409);
+  expect(response.json()).toEqual({ code: "profile_missing" });
+});
+
 it("replaces a lost secret and a key that Atom no longer has", async () => {
   await follow("research", "user", ids.member);
   await sync();
   const first = await entry("research");
   await sql`DELETE FROM mcp_secrets WHERE name LIKE 'atom-key-%'`;
-  await sync();
+  expect((await preview()).keys).toMatchObject([{ action: "stay" }]);
+  const beforeReissue = changed;
+  expect(await sync()).toMatchObject({ state: "applied" });
+  expect(changed).toBe(beforeReissue + 1);
   const second = await entry("research");
   expect(second).toMatchObject({ works: true, key: { id: first.key!.id } });
   expect(second.secret).not.toBe(first.secret);

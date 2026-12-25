@@ -131,7 +131,11 @@ export function createAtomConnectionRepository(sql: LivePostgresSql) {
       return edit(version, email, async (tx, current, actorId) => {
         if (!choice.enabled) {
           const [row] = await tx`UPDATE atom_profile_keys SET enabled = FALSE WHERE profile_id = ${profileId} RETURNING profile_id`;
-          if (!row) throw new AtomConnectionConflict("profile_missing");
+          if (!row) {
+            const [profile] = await tx`SELECT id FROM mcp_profiles WHERE id = ${profileId} FOR KEY SHARE`;
+            if (!profile) throw new AtomConnectionConflict("profile_missing");
+            return;
+          }
         } else {
           if (!current) throw new AtomConnectionConflict("disconnected");
           const [profile] = await tx`SELECT id FROM mcp_profiles WHERE id = ${profileId} FOR KEY SHARE`;
