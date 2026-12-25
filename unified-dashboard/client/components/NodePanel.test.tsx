@@ -19,16 +19,18 @@ vi.mock("@seosoyoung/soul-ui", async () => {
 });
 
 vi.mock("./NodeProvidersPanel", () => ({
-  NodeProvidersPanel: (props: { node: { fetchedAt: string | null } | null; loading: boolean }) => (
+  NodeProvidersPanel: (props: { node: { fetchedAt: string | null } | null; loading: boolean; access?: SetupAccess }) => (
     <div
       data-testid="providers"
       data-fetched-at={props.node?.fetchedAt ?? ""}
       data-loading={String(props.loading)}
+      data-access={JSON.stringify(props.access)}
     />
   ),
   PendingClaudeRow: () => <div data-testid="pending-claude-row" />,
 }));
 
+import type { SetupAccess } from "../lib/claude-auth-api";
 import { NodePanel } from "./NodePanel";
 import { createDomView, enableReactAct, settleTicks, type DomView } from "../tests/dom_test_helpers";
 
@@ -99,10 +101,10 @@ describe("NodePanel", () => {
     for (let index = 0; index < 10; index += 1) await settleTicks(1);
   }
 
-  async function mount(request: typeof fetch, nodes = nodesMap()) {
+  async function mount(request: typeof fetch, nodes = nodesMap(), access?: SetupAccess) {
     await view.render(
       <QueryClientProvider client={client}>
-        <NodePanel request={request} sampleNodes={nodes as never} />
+        <NodePanel access={access} request={request} sampleNodes={nodes as never} />
       </QueryClientProvider>,
     );
     await settle();
@@ -130,6 +132,14 @@ describe("NodePanel", () => {
     await mount(request, new Map() as never);
 
     expect(host.querySelector('[data-testid="node-card-list"]')?.textContent).toBe("연결된 노드가 없습니다");
+  });
+
+  it.each([false, true])("passes viewer setup access to the node provider rows (%s)", async (canManage) => {
+    const access = { admin: false, email: "viewer@example.test", backends: [], canManage };
+    await mount(vi.fn(async () => summaryAt(AT_1550)), nodesMap(), access);
+    await act(async () => head().click());
+    await settle();
+    expect(providers()?.dataset.access).toBe(JSON.stringify(access));
   });
 
   it("fetches the usage summary only after the node is expanded", async () => {

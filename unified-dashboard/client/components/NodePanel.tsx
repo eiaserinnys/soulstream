@@ -12,6 +12,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn, nodeIdToHue, useTheme, DashboardIconCap, findUsageSummaryNode } from "@seosoyoung/soul-ui";
 import { RotateCcw } from "lucide-react";
 import { useOrchestratorStore } from "../store/orchestrator-store";
+import type { SetupAccess } from "../lib/claude-auth-api";
 import { fetchUsageSummary, refreshUsageSummary } from "../lib/usage-summary";
 import { useCogitoHealth } from "../hooks/useCogitoHealth";
 import { CogitoNodeHealthNote, CogitoNodeHealthRow } from "./CogitoHealthPanel";
@@ -21,7 +22,7 @@ import { NodePanelCentralCard } from "./NodePanelCentralCard";
 import { NodeCardBody, NodeCardFrame, NodeCardHeader } from "./NodePanelFrame";
 import "./claude-accounts/claude-account-pool.css";
 
-export function NodePanel({ request, sampleNodes }: { request?: typeof fetch; sampleNodes?: ReturnType<typeof useOrchestratorStore.getState>["nodes"] } = {}) {
+export function NodePanel({ access, request, sampleNodes }: { access?: SetupAccess; request?: typeof fetch; sampleNodes?: ReturnType<typeof useOrchestratorStore.getState>["nodes"] } = {}) {
   const { t, i18n } = useTranslation();
   const storedNodes = useOrchestratorStore((s) => s.nodes);
   const nodes = sampleNodes ?? storedNodes;
@@ -33,8 +34,9 @@ export function NodePanel({ request, sampleNodes }: { request?: typeof fetch; sa
 
   const nodeList = useMemo(() => Array.from(nodes.values()), [nodes]);
 
+  const summaryKey = ["usage-summary", ...(access ? [access.email] : [])];
   const summaryQuery = useQuery({
-    queryKey: ["usage-summary"],
+    queryKey: summaryKey,
     queryFn: () => fetchUsageSummary(request ?? fetch, t),
     enabled: expandedNodeId !== null,
   });
@@ -53,7 +55,7 @@ export function NodePanel({ request, sampleNodes }: { request?: typeof fetch; sa
     cogito.refresh();
     try {
       const snapshot = await refreshUsageSummary(request ?? fetch, t);
-      queryClient.setQueryData(["usage-summary"], snapshot);
+      queryClient.setQueryData(summaryKey, snapshot);
       await queryClient.refetchQueries(
         { queryKey: ["claude-auth-accounts", nodeId] },
         { throwOnError: true },
@@ -68,7 +70,7 @@ export function NodePanel({ request, sampleNodes }: { request?: typeof fetch; sa
   return (
     <div data-testid="node-panel-body" className="space-y-2">
       {/* 노드 탭 맨 위의 중앙 풀 카드. 사용자가 합의한 자리다. */}
-      <NodePanelCentralCard request={request ?? fetch} />
+      <NodePanelCentralCard access={access} request={request ?? fetch} />
       {nodeList.length === 0 ? (
         <div
           data-testid="node-card-list"
@@ -159,6 +161,7 @@ export function NodePanel({ request, sampleNodes }: { request?: typeof fetch; sa
                     </div>
                   ) : null}
                   <NodeProvidersPanel
+                    access={access}
                     request={request ?? fetch}
                     nodeId={node.nodeId}
                     node={summaryNode}

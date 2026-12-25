@@ -249,7 +249,11 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
               </div>) : selectedDefinition?.id === "nodes" ? (
                 // 구역 틀 테두리는 두지 않는다. 노드 카드와 사용량 행이 이미 테두리를 가진다.
                 <div>
-                  <NodePanel request={api?.request} sampleNodes={api?.nodes} />
+                  <NodePanel
+                    access={{ admin: isAdmin, email: userEmail ?? "", backends: user?.manageableBackends ?? [], canManage }}
+                    request={api?.request}
+                    sampleNodes={api?.nodes}
+                  />
                 </div>
               ) : selectedDefinition?.id === "recurring_jobs" ? (
                 <RecurringJobsTab api={api?.recurring} assignment={api?.assignment} />
