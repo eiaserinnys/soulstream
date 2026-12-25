@@ -274,10 +274,10 @@ export function AgentLoginSheet({ accessNote, nodeId, provider, request, onClose
           onChange={(event) => setCode(event.currentTarget.value)}
           onKeyDown={(event) => { if (event.key === "Enter") void submitCode(); }}
         />
-        {question && <fieldset className="min-w-0 space-y-2 rounded-lg border p-3 text-sm break-words" disabled={busy}>
+        {question && <fieldset className="min-w-0 space-y-2 rounded-floor border border-border p-3 text-sm break-words" disabled={busy}>
           <legend className="font-medium">{t("accounts.login.sameQuestion", { value: nodeId })}</legend>
           {(["same", "different"] as const).map(option => <label key={option} className="flex items-start gap-2">
-            <input className="mt-1" type="radio" name="accountChoice" required checked={choice === option} onChange={() => setChoice(option)} />
+            <input className="mt-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background" type="radio" name="accountChoice" required checked={choice === option} onChange={() => setChoice(option)} />
             {t(option === "same" ? "accounts.login.same" : "accounts.login.different")}
           </label>)}
           <p className="c724-auth-hint">{t("accounts.login.removeRoles", { roles: question.roles.join(", ") })}</p>
