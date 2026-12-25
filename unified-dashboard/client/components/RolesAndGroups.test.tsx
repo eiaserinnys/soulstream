@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
-import { act } from "react";
+import { act, useState } from "react";
 import { expect, it, vi } from "vitest";
+import { BackendRules } from "./BackendRules";
 import type { Rule } from "./backend-rules";
 import { RolesAndGroups, type Catalog } from "./RolesAndGroups";
 import { visibleConfigTabs } from "./config/configTabs";
@@ -191,12 +192,21 @@ it("only removes built-in Admin access after an explicit action on the selected 
 });
 
 
+/** The role picker's popup never closes in jsdom and keeps focus, so focus tests render the rules alone. */
+function RulesOnly({ saved, request }: { saved: Rule[]; request: typeof fetch }) {
+  const [rules, change] = useState(saved);
+  return <BackendRules rules={rules} change={change} request={request} fresh={false} codexError="" />;
+}
+
 async function editor(
   backendEntries: Rule[] | undefined,
   entries: Catalog["roles"][number]["entries"] = [],
-  fail: boolean | "central" = false,
+  fail: boolean | "central" | "usage" | "codex" = false,
   refuse = false,
+  hold?: Promise<void>,
+  rulesOnly = false,
 ) {
+  const source = { fail };
   vi.stubGlobal("PointerEvent", MouseEvent);
   const view = createDomView();
   const saves: Array<{ entries: unknown[]; replaceAgentEntries: boolean; replaceBackendEntries: boolean }> = [];
@@ -207,9 +217,12 @@ async function editor(
         ? Response.json({ code: "codex_identity_unavailable", detail: "Identity unavailable" }, { status: 409 })
         : Response.json({ id: "role" });
     }
-    if (fail === true || (fail === "central" && String(url).includes("central")))
+    await hold;
+    const { fail } = source;
+    const isCentral = String(url).includes("central");
+    if (fail === true || fail === (isCentral ? "central" : "usage"))
       return Response.json({}, { status: 503 });
-    if (String(url).includes("central")) return Response.json({ accounts: [{ id: "A", email: "a@test" }] });
+    if (isCentral) return Response.json({ accounts: [{ id: "A", email: "a@test" }] });
     return Response.json({
       nodes: ["Studio", "Work"].map((nodeId) => ({
         nodeId,
@@ -220,7 +233,7 @@ async function editor(
               { id: "b", email: "b@test" },
             ],
           },
-          codex: { status: "auto" },
+          codex: { status: fail === "codex" ? "error" : "auto" },
           antigravity: { status: "auto" },
         },
       })),
@@ -229,7 +242,7 @@ async function editor(
   const explain = vi.fn();
   await act(async () =>
     view.root.render(
-      <RolesAndGroups
+      rulesOnly ? <RulesOnly saved={backendEntries ?? []} request={request} /> : <RolesAndGroups
         request={request}
         catalog={{
           roles: [{ id: "role", name: "Operators", entries, backendEntries }],
@@ -263,6 +276,12 @@ async function editor(
   const check = (name: string, i = 0) => row(name).querySelectorAll<HTMLElement>('[role="checkbox"]')[i]!;
   return {
     view,
+    source,
+    press: async (el: HTMLElement) => {
+      el.focus();
+      expect(document.activeElement).toBe(el);
+      await click(el);
+    },
     saves,
     find,
     row,
@@ -339,7 +358,7 @@ it.each([false, true])("keeps disconnected Deny until removed, even with failed 
   const e = await editor(savedRules, [{ folderId: "f", level: "view" }], fail);
   try {
     await e.select();
-    expect(e.row("Old").textContent).toContain("연결되지 않음");
+    expect(e.row("Old").textContent!.includes("연결되지 않음")).toBe(!fail);
     if (fail) expect(e.find('[role="alert"]').textContent).toContain("다시 불러오기");
     await e.choose(e.row("Folder"), "상속");
     await e.save();
@@ -496,6 +515,95 @@ it("blocks saving when the selected role lacks its own rules", async () => {
     await e.select();
     expect(e.button("역할 저장").disabled).toBe(true);
     expect(e.find('[role="alert"]').textContent).toContain("역할 규칙");
+  } finally {
+    await e.close();
+  }
+});
+
+const account = (backendId: "claude" | "codex", accountKey: string, accountLabel: string): Rule => ({
+  kind: "backend_account",
+  backendId,
+  accountKey,
+  accountLabel,
+  level: "use",
+  effect: "allow",
+});
+const connected = [account("claude", "saved", "Saved Claude"), account("codex", "node:Saved", "Saved Codex")];
+
+it("never says Not connected while the account list loads", async () => {
+  let release = () => {};
+  const hold = new Promise<void>((resolve) => (release = resolve));
+  const e = await editor(connected, [], false, false, hold, true);
+  try {
+    for (const name of ["Saved Claude", "Saved Codex"]) {
+      expect(e.row(name).textContent).not.toContain("연결되지 않음");
+      expect(e.button("거부", e.row(name))).toBeDefined();
+    }
+    e.button("거부", e.row("Saved Claude")).focus();
+    await act(async () => release());
+    expect(e.row("Saved Claude").textContent).toContain("연결되지 않음");
+    expect(e.row("Saved Codex").textContent).toContain("연결되지 않음");
+    expect(e.button("거부", e.row("Saved Claude"))).toBeUndefined();
+    expect(e.row("Saved Claude").contains(document.activeElement)).toBe(true);
+  } finally {
+    await e.close();
+  }
+});
+
+it.each([
+  [true, false, false],
+  ["central", false, true],
+  ["usage", false, false],
+  ["codex", true, false],
+] as const)("says Not connected only for a backend whose list loaded (%s)", async (fail, claude, codex) => {
+  const e = await editor(connected, [], fail);
+  try {
+    await e.select();
+    for (const [name, known] of [["Saved Claude", claude], ["Saved Codex", codex]] as const) {
+      expect(e.row(name).textContent!.includes("연결되지 않음")).toBe(known);
+      expect(!!e.button("거부", e.row(name))).toBe(!known);
+    }
+    await e.click(e.button("거부", e.row(claude ? "Saved Codex" : "Saved Claude")));
+    await e.save();
+    expect(e.saves[0].entries.at(-1)).toMatchObject({ effect: "deny" });
+  } finally {
+    await e.close();
+  }
+});
+
+it("keeps focus in the row after Deny and Remove, and nearby when the row goes", async () => {
+  const e = await editor(savedRules, [], false, false, undefined, true);
+  try {
+    const row = e.row("a@test");
+    await e.press(e.button("거부", row));
+    expect(document.activeElement).toBe(e.button("규칙 ▾", row));
+    await e.press(e.button("삭제", row));
+    expect(document.activeElement).toBe(e.button("거부", row));
+    await e.press(e.button("삭제", e.row("Old")));
+    expect(e.row("Old")).toBeNull();
+    expect(document.activeElement).toBe(e.button("거부", e.row("b@test")));
+  } finally {
+    await e.close();
+  }
+});
+
+it("keeps focus in the backend block after removing its Deny", async () => {
+  const e = await editor([{ kind: "backend", backendId: "antigravity", level: "use", effect: "deny" }], [], false, false, undefined, true);
+  try {
+    await e.press(e.button("삭제", e.row("Antigravity")));
+    expect(document.activeElement).toBe(e.row("Antigravity").querySelector('[data-slot="menu-trigger"]'));
+  } finally {
+    await e.close();
+  }
+});
+
+it.each([true, false])("keeps focus in the section after Retry (still failing %s)", async (still) => {
+  const e = await editor(savedRules, [], true, false, undefined, true);
+  try {
+    e.source.fail = still;
+    await e.press(e.button("다시 불러오기"));
+    expect(!!e.button("다시 불러오기")).toBe(still);
+    expect(document.activeElement).toBe(e.find('[data-testid="backend-rules"] h4'));
   } finally {
     await e.close();
   }

@@ -1,10 +1,35 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Checkbox, FrameLoading } from "@seosoyoung/soul-ui";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../../../packages/soul-ui/src/components/ui/menu";
 import { backends, inventory, key, type Backend, type Level, type Rule, type Target } from "./backend-rules";
+import type { UsageSummarySnapshot } from "@seosoyoung/soul-ui";
 
 const levels = ["use", "manage"] as const;
+const rowSelector = "[data-rule-row]";
+/** Checkboxes stay mounted when a rule changes, so focus moves to the row's first button instead. */
+const liveButton = 'button:not(:disabled):not([role="checkbox"])';
+
+/** Loads the accounts, and says for each backend whether every source answered: only then is a missing account disconnected. */
+async function loadAccounts(request: typeof fetch, central: string) {
+  let nodes: UsageSummarySnapshot["nodes"] | undefined;
+  const list = await inventory(async (url, init) => {
+    const response = await request(url, init);
+    if (response.ok && String(url).endsWith("/api/usage/summary"))
+      nodes = await response.clone().json().then((summary: UsageSummarySnapshot | null) => summary?.nodes, () => undefined);
+    return response;
+  }, central);
+  // A computer whose provider errored, or was never read (null), hasn't answered yet.
+  const answered = (backend: Backend) =>
+    !!nodes?.every(({ providers }) => providers[backend] !== null && providers[backend]?.status !== "error");
+  const complete: Record<Backend, boolean> = {
+    claude: !list.failed && answered("claude"),
+    codex: answered("codex"),
+    antigravity: answered("antigravity"),
+  };
+  return { ...list, complete };
+}
+
 export function BackendRules({
   rules,
   change,
@@ -23,13 +48,36 @@ export function BackendRules({
   const { t } = useTranslation();
   const label = (id: string) => t("admin.backendRules." + id);
   const [attempt, retry] = useState(0);
-  const [list, setList] = useState<Awaited<ReturnType<typeof inventory>>>();
+  const [list, setList] = useState<Awaited<ReturnType<typeof loadAccounts>>>();
   const [expanded, setExpanded] = useState<string>();
   const central = label("central");
+  const panel = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const nearby = useRef<Element[]>([]);
+  /** Before a change that can unmount the focused control, remember where focus may go, nearest first. */
+  function holdFocus(row?: Element | null) {
+    if (!row) return;
+    const places = [row, row.nextElementSibling, row.previousElementSibling, row.closest("section")];
+    nearby.current = places.filter((place) => place !== null && place.matches(rowSelector)) as Element[];
+  }
+  function restoreFocus() {
+    for (const place of nearby.current) {
+      const button = place.isConnected && place.querySelector<HTMLElement>(liveButton);
+      if (button) return button.focus();
+    }
+    heading.current?.focus();
+  }
+  useLayoutEffect(() => {
+    if (nearby.current.length && !panel.current?.contains(document.activeElement)) restoreFocus();
+    nearby.current = [];
+  });
   useEffect(() => {
     let current = true;
-    inventory(request, central).then((value) => {
-      if (current) setList(value);
+    loadAccounts(request, central).then((value) => {
+      if (!current) return;
+      const focused = document.activeElement;
+      if (panel.current?.contains(focused)) holdFocus(focused?.closest(rowSelector));
+      setList(value);
     });
     return () => {
       current = false;
@@ -45,6 +93,8 @@ export function BackendRules({
       });
     }
   }
+  const disconnected = (target: Target) =>
+    target.kind === "backend_account" && !!list?.complete[target.backendId] && !list.rows.has(key(target));
   const root = { kind: "backend_root" } as const;
   function action(target: Target, level: Level) {
     const matches = (entry: Rule) => key(entry) === key(target) && entry.level === level;
@@ -60,8 +110,12 @@ export function BackendRules({
     const denied = locked || own === "deny";
     const allowed = !denied && (inherited || own === "allow");
     const unavailable =
-      target.kind === "backend_account" && (target.backendId === "codex" || !list?.rows.has(key(target)));
+      target.kind === "backend_account" && (target.backendId === "codex" || disconnected(target));
     function set(effect?: "allow" | "deny") {
+      const row = [...(panel.current?.querySelectorAll<HTMLElement>(rowSelector) ?? [])].find(
+        (item) => item.dataset.ruleRow === key(target),
+      );
+      holdFocus(row);
       const rest = rules.filter((r) => !matches(r));
       change(effect ? [...rest, { ...target, level, effect }] : rest);
     }
@@ -104,7 +158,7 @@ export function BackendRules({
     const manage = action(target, "manage"),
       use = action(target, "use");
     return (
-      <section key={title} aria-label={title} className="space-y-2 rounded-floor border border-border p-3">
+      <section key={title} data-rule-row={key(target)} aria-label={title} className="space-y-2 rounded-floor border border-border p-3">
         <div className="flex flex-wrap items-center gap-3">
           <h5 className="mr-auto font-semibold">{title}</h5>
           {manage.check}
@@ -133,11 +187,13 @@ export function BackendRules({
             manage = action(account, "manage");
           const open = expanded === id;
           const name = account.accountLabel || account.accountKey;
+          const offline = disconnected(account);
           return (
             <div
               role="group"
               aria-label={name}
               key={id}
+              data-rule-row={id}
               className="space-y-2 border-t border-border pt-2"
               onKeyDown={(event) => {
                 if (open && event.key === "Escape") {
@@ -155,7 +211,7 @@ export function BackendRules({
                 >
                   {name}
                   <div className="text-muted-foreground">
-                    {!locations.size
+                    {offline
                       ? label("offline")
                       : backendId === "claude"
                         ? [...locations].join(" · ")
@@ -165,7 +221,7 @@ export function BackendRules({
                 <div className="flex flex-wrap items-center gap-2">
                   {use.locked ? (
                     <span>{use.result}</span>
-                  ) : use.own !== "deny" && locations.size > 0 ? (
+                  ) : use.own !== "deny" && !offline ? (
                     <Button size="sm" variant="ghost" onClick={() => use.set("deny")}>
                       {label("deny")}
                     </Button>
@@ -207,7 +263,7 @@ export function BackendRules({
                           aria-pressed={(a.own ?? "inherit") === value}
                           disabled={
                             a.locked ||
-                            (value !== "inherit" && (!locations.size || (value === "allow" && a.unavailable)))
+                            (value !== "inherit" && (offline || (value === "allow" && a.unavailable)))
                           }
                           onClick={() => a.set(value === "inherit" ? undefined : value)}
                         >
@@ -226,8 +282,8 @@ export function BackendRules({
     );
   }
   return (
-    <div className="space-y-3" data-testid="backend-rules">
-      <h4 className="font-semibold">{label("title")}</h4>
+    <div ref={panel} className="space-y-3" data-testid="backend-rules">
+      <h4 ref={heading} tabIndex={-1} className="font-semibold outline-hidden">{label("title")}</h4>
       <p className="text-muted-foreground" data-v3-selectable-content="true">
         {label("union")}
       </p>
@@ -242,6 +298,7 @@ export function BackendRules({
               size="sm"
               variant="outline"
               onClick={() => {
+                heading.current?.focus();
                 setList(undefined);
                 retry(attempt + 1);
               }}
