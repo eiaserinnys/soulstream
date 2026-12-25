@@ -1,3 +1,4 @@
+import { mcpOAuthAuditActor } from "../audit/board_audit_actor.js";
 import { MoveAccessLossError } from "../board/move_access_loss.js";
 import {folderPolicy} from "../board/board_access.js";
 import { executeFolderHostOperation } from "../folders/folder_control_plane_host_route.js";
@@ -30,9 +31,8 @@ export function createBoardLocalPorts(options: McpHostOptions, context: McpCallC
   }
 
   const host = options.board.host;
-  const auditActor = context.oauthPerson ? { actorKind: "user" as const, actorSessionId: null,
-    actorUserId: context.oauthPerson.userId, auditChannel: "mcp" as const, oauthClient: context.oauthPerson,
-  } : { actorKind: "agent" as const, actorSessionId: context.callerSessionId };
+  const oauthActor = context.oauthPerson && mcpOAuthAuditActor(context.oauthPerson);
+  const auditActor = oauthActor ?? { actorKind: "agent" as const, actorSessionId: context.callerSessionId };
 
   const scope=async()=>{
     const access=await options.cards.resolveAccess();
@@ -88,7 +88,7 @@ export function createBoardLocalPorts(options: McpHostOptions, context: McpCallC
     listCustomViews: params => host.customViews.listCustomViews(params),
     createCustomViewRecord: input => host.customViews.createCustomViewRecord(input),
     patchCustomViewRecord: input => host.customViews.patchCustomViewRecord(input),
-    upsertCustomViewBoardItem: input => host.upsertCustomViewBoardItem(input),
+    upsertCustomViewBoardItem: input => host.upsertCustomViewBoardItem(input, oauthActor),
     removeBoardItem: (folderId, boardItemId) => host.removeBoardItem(folderId, boardItemId, auditActor),
   };
 

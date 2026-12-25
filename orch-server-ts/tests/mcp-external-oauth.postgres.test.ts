@@ -5,6 +5,13 @@ import { join } from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { AUTH_COOKIE_NAME } from "../src/auth/auth_cookie.js";
+import { createSessionCommandAudit } from "../src/audit/session_command_audit.js";
+import { FlatFolderContentHost } from "../src/board/flat_folder_content_host.js";
+import { MarkdownDocumentService } from "../src/board/markdown_document_service.js";
+import { SessionDeliveryRepository } from "../src/control_plane/repositories/session_delivery_repository.js";
+import { SessionMutationRepository } from "../src/control_plane/repositories/session_mutation_repository.js";
+import { SessionReadRepository } from "../src/control_plane/repositories/session_read_repository.js";
+import type { McpHostOptions } from "../src/mcp/types.js";
 import { createAuthAudit } from "../src/audit/auth_audit.js";
 import { readFolderPolicy } from "../src/board/folder_policy.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
@@ -121,7 +128,46 @@ beforeAll(async () => {
       return user ? { email, disabled: user.disabled, isAdmin: true, allowedFolderIds: [] } : null;
     }, "legacy");
   const cards = new CardControlPlaneService(services, { appendEventTx: async () => 0 });
-  audit = createAuthAudit({ resolveSql: async () => liveSql, close: async () => {} });
+  const resolver = { resolveSql: async () => liveSql, close: async () => {} };
+  audit = createAuthAudit(resolver);
+  const commandAudit = createSessionCommandAudit(async () => sql, () => null);
+  const sessionReads = new SessionReadRepository(sql);
+  const sessionMutations = new SessionMutationRepository(sql);
+  const deliveries = new SessionDeliveryRepository(sql);
+  await sql`INSERT INTO sessions(session_id,folder_id,node_id,status,created_by_user_id)
+    VALUES ('steering-target','a','node','running',${accountId})`;
+  const host = new FlatFolderContentHost(resolver, new MarkdownDocumentService(resolver, async () => {}),
+    undefined as never, async () => {}, async () => {});
+  const listFolders = async () => sql`SELECT id,name,parent_folder_id AS "parentFolderId" FROM folders`;
+  const sessions = {
+    commandAudit,
+    router: {
+      waitForNode: async () => {},
+      selectLaunchNode: async () => ({ node: { nodeId: "node" }, profileId: "worker" }),
+      createSession: (payload: { agentSessionId: string; caller_info: Record<string, unknown>; prompt: string }) =>
+        ({ node: { nodeId: "node" }, payload }),
+    },
+    bridge: {
+      sendPendingCommand: async ({ payload }: { payload: { agentSessionId: string; caller_info: Record<string, unknown>; prompt: string } }) => {
+        await sessionMutations.registerSession({
+          idempotencyKey: payload.agentSessionId, sessionId: payload.agentSessionId, nodeId: "node", agentId: "worker",
+          claudeSessionId: null, sessionType: "new", prompt: payload.prompt, clientId: null, status: "running",
+          createdAt: new Date(), updatedAt: new Date(), callerSessionId: null, predecessorSessionId: null,
+          callerInfo: payload.caller_info,
+        });
+        return { type: "create_session_ack", agentSessionId: payload.agentSessionId };
+      },
+    },
+  } as unknown as McpHostOptions["cluster"]["sessions"];
+  const steering = {
+    commandAudit,
+    deliveryRepositoryProvider: async () => deliveries,
+    router: {
+      requireNodeForExistingSession: async () => ({ nodeId: "node" }),
+      routeExistingSessionPendingCommand: async () => ({}),
+    },
+    bridge: { sendPendingCommand: async () => ({ type: "intervene_ack", status: "ok", delivered: true }) },
+  } as unknown as McpHostOptions["sessionMessages"];
   stateDir = await mkdtemp(join(tmpdir(), "mcp-oauth-"));
   events = await ExternalEventsService.open({
     path: join(stateDir, "events.json"), owner: "fixture",
@@ -154,7 +200,13 @@ beforeAll(async () => {
   registerOAuthRoutes(app, oauth);
   closeIngress = registerExternalEventsRoutes(app, {
     ...unusedClusterDependencies,
-    authBearerToken: "internal", nodeCredentials: null, board: undefined as never, folders: undefined as never,
+    authBearerToken: "internal", nodeCredentials: null,
+    board: { host, catalogFolderProvider: { listFolders }, broadcaster: { append() {} } } as unknown as McpHostOptions["board"],
+    folders: { serviceProvider: async () => ({ getAllFolders: listFolders }) } as unknown as McpHostOptions["folders"],
+    cluster: { ...unusedClusterDependencies.cluster, sessions, readSession: id => sessionReads.getSession(id),
+      logger: app.log },
+    sessions: { repositoryProvider: async () => ({ sessionReads }) } as McpHostOptions["sessions"],
+    sessionMessages: steering,
     resolveOwnerAccess: async email => {
       const [user] = await sql<{ id: string }[]>`SELECT id FROM users WHERE email=${email}`;
       const policy = await readFolderPolicy(sql, user!.id);
@@ -324,4 +376,40 @@ it("keeps subscriptions across refresh and isolates apps and people", async () =
   expect((await event("events/subscribe", refreshed.access_token)).id).toBe(created.id);
   await event("events/unsubscribe", refreshed.access_token);
   expect(events.allRecipients()).toEqual([]);
+}, 30_000);
+
+it("attributes steering, custom view changes and remote session creation to the signed-in app", async () => {
+  const mcp = await signIn("mcp");
+  const call = async (name: string, args: object) => {
+    const response = await tool(name, args, mcp.access_token);
+    const result = response.json().result;
+    expect(result?.isError, response.body).not.toBe(true);
+    return result.structuredContent;
+  };
+  await call("send_message_to_session", { target_session_id: "steering-target", message: "Audit this message" });
+  const view = await call("create_custom_view", {
+    folder_id: "a", title: "OAuth view", html: "<p>Before</p>", idempotency_key: "oauth-view-create",
+  });
+  await call("patch_custom_view", {
+    custom_view_id: view.customView.id, expected_revision: 1, html: "<p>After</p>", idempotency_key: "oauth-view-patch",
+  });
+  const session = await call("create_remote_agent_session", {
+    folder_id: "a", node_id: "node", agent_id: "worker", prompt: "OAuth session",
+  });
+  const entries = await sql`
+    SELECT action, item_id, channel, user_id, source_client_id, actor_label FROM audit_entries
+    WHERE item_id IN ('steering-target', ${view.boardItem.id}, ${session.agentSessionId})
+    ORDER BY id
+  `;
+  const actor = { channel: "mcp", user_id: accountId, source_client_id: mcp.clientId, actor_label: "Native test app" };
+  expect(entries).toEqual([
+    { action: "session.steer.accepted", item_id: "steering-target", ...actor },
+    { action: "session.steer.outcome", item_id: "steering-target", ...actor },
+    { action: "board_item.upsert", item_id: view.boardItem.id, ...actor },
+    { action: "board_item.upsert", item_id: view.boardItem.id, ...actor },
+    { action: "session.create.accepted", item_id: session.agentSessionId, ...actor },
+    { action: "session.create", item_id: session.agentSessionId, ...actor },
+  ]);
+  expect(await sql`SELECT created_by_user_id FROM board_items WHERE id=${view.boardItem.id}`)
+    .toEqual([{ created_by_user_id: accountId }]);
 }, 30_000);

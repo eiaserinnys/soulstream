@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { ServiceCaller } from "../auth/service_caller.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import type { PostgresQuerySql } from "../runtime/postgres_query_adapter.js";
-import { boardAuditActor } from "./board_audit_actor.js";
+import { boardAuditActor, mcpOAuthAuditActor, type McpOAuthAuditIdentity } from "./board_audit_actor.js";
 import { recordChange } from "./audit_writer.js";
 import { requestAuditChannel } from "./request_audit_channel.js";
 
@@ -15,19 +15,20 @@ export function createSessionCommandAudit(
   return async (
     request: FastifyRequest | ServiceCaller,
     sessionId: string,
-    action: "stop" | "steer" | "answer",
+    action: "stop" | "steer" | "answer" | "create",
     callerSessionId?: string | null,
     verifiedOwner?: string | null,
+    oauthPerson?: McpOAuthAuditIdentity,
   ) => {
     const http = "id" in request ? request : undefined;
     callerSessionId ??= http ? resolveAgent?.(http) : undefined;
     let actorUserId = http ? await resolveUser(http) : null;
-    if (!http && verifiedOwner) {
+    if (!http && !oauthPerson && verifiedOwner) {
       const sql = await resolveSql();
       const [user] = await sql<{ id: string }[]>`SELECT id FROM users WHERE email = ${verifiedOwner}`;
       actorUserId = user?.id ?? null;
     }
-    const actor = {
+    const actor = oauthPerson ? mcpOAuthAuditActor(oauthPerson) : {
       actorSessionId: callerSessionId ?? null,
       actorKind: callerSessionId ? "agent" as const : actorUserId ? "user" as const : "system" as const,
       actorUserId,

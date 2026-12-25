@@ -27,10 +27,19 @@ async function auditSessionCreation(sql: PostgresQuerySql, sessionId: string, ca
   const actor = await boardAuditActor(sql, {
     actorKind: callerSessionId ? "agent" : "system", actorSessionId: callerSessionId,
   });
+  // The central launch route records OAuth attribution before dispatch. The worker's
+  // registration payload cannot set it, including when registration arrives after a lost ack.
+  const [launch] = callerSessionId ? [] : await sql<{ user_id: string; source_client_id: string; actor_label: string; request_id: string }[]>`
+    SELECT user_id, source_client_id, actor_label, request_id FROM audit_entries
+    WHERE item_kind = 'session' AND item_id = ${sessionId}
+      AND action = 'session.create.accepted' AND channel = 'mcp' AND source_client_id IS NOT NULL
+    ORDER BY occurred_at DESC LIMIT 1
+  `;
   await recordChange(sql, {
     ...actor,
-    action: "session.create", channel: "worker", itemKind: "session", itemId: sessionId,
-    userId: actor.userId ?? (typeof session.created_by_user_id === "string" ? session.created_by_user_id : undefined),
+    action: "session.create", channel: launch ? "mcp" : "worker", itemKind: "session", itemId: sessionId,
+    userId: launch?.user_id ?? actor.userId ?? (typeof session.created_by_user_id === "string" ? session.created_by_user_id : undefined),
+    sourceClientId: launch?.source_client_id, actorLabel: launch?.actor_label, requestId: launch?.request_id,
     itemTitle: typeof session.display_name === "string" ? session.display_name : undefined,
     itemCategory: typeof session.folder_id === "string" ? session.folder_id : undefined,
   });

@@ -13,6 +13,18 @@ export type BoardAuditActor = {
   ownedAgent?: { agentId: string; ownerEmail: string };
 };
 
+export type McpOAuthAuditIdentity = { userId: string; clientId: string; clientName: string };
+
+export function mcpOAuthAuditActor(identity: McpOAuthAuditIdentity): BoardAuditActor {
+  return {
+    actorKind: "user",
+    actorSessionId: null,
+    actorUserId: identity.userId,
+    auditChannel: "mcp",
+    oauthClient: { clientId: identity.clientId, clientName: identity.clientName },
+  };
+}
+
 export async function requestBoardAuditActor(request: FastifyRequest, resolveUser?: (request: FastifyRequest) => string | null | Promise<string | null>): Promise<BoardAuditActor | undefined> {
   const user = await resolveUser?.(request);
   if (user) return { actorKind: "user", actorSessionId: null, actorUserId: user, auditChannel: requestAuditChannel(request) };

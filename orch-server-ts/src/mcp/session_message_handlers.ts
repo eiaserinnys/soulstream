@@ -41,7 +41,7 @@ export const sessionMessageHandlers = {
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       try {
         const response = await executeSessionIntervention(options.sessionMessages!, SERVICE_CALLER, targetSessionId, body, context.callerSessionId,
-          external ? context.oauthPerson?.email ?? context.ownedAgent?.ownerEmail ?? null : undefined);
+          external ? context.oauthPerson?.email ?? context.ownedAgent?.ownerEmail ?? null : undefined, context.oauthPerson);
         if (response.status < 200 || response.status >= 300) {
           const refusal = isRecord(response.body) ? response.body.error : undefined;
           if (isRecord(refusal) && typeof refusal.message === "string" &&

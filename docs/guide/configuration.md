@@ -79,8 +79,8 @@ Administrators can add OpenID Connect providers in Settings > Login. Enter the p
 Each provider can set its own callback domain in the Callback domain field. Leave it blank to use **Soulstream public URL**. After sign-in, users stay on this domain, so enter the address people normally open the dashboard with. Account linking and desktop app or MCP client sign-in started from another address will fail.
 
 The OAuth authorization server stores its signing and cookie keys in PostgreSQL.
-They persist across restarts and must be preserved with the database. Its interaction
-endpoint remains unavailable until login and consent are integrated.
+They persist across restarts and must be preserved with the database. The authorization
+server uses the dashboard sign-in and asks users to approve each app’s requested access.
 
 #### External MCP access
 

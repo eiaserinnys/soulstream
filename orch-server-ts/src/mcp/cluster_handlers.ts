@@ -252,7 +252,7 @@ export const clusterHandlers = {
       body.caller_info = { ...c.callerInfo, email: c.oauthPerson?.email ?? c.ownedAgent?.ownerEmail };
     } else body.caller_info = c.callerInfo;
     try { return jsonResult(await request("POST", "/api/sessions", () => executeCreateSessionRoute(o.cluster.sessions, SERVICE_CALLER, JSON.parse(JSON.stringify(body)), o.cluster.logger, undefined,
-      c.callerSessionId && c.principal === 'internal' ? { sessionId: c.callerSessionId } : undefined))); }
+      c.callerSessionId && c.principal === 'internal' ? { sessionId: c.callerSessionId } : undefined, c.oauthPerson))); }
     catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (error instanceof OrchHttpError && error.code === "MODEL_PRESET_NOT_FOUND") {
