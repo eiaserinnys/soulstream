@@ -988,6 +988,7 @@ export async function createLiveProductionApplication(
     const resolveAttachmentBinding = () =>
       attachmentStorageResolver.resolveBinding("attachment");
     providers = createLiveOrchestratorProviderBundle({
+      mcpConfigChanged: () => mcpCentralSync?.notifyConfigChanged(),
       accountViewer,
       notifyAuditFailure: email => pushNotifier.notifyAuditFailure(email),
       dependencies,

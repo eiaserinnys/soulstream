@@ -10,6 +10,13 @@ const catalog = {
   version: 2, enabled: true,
   folders: [{ id: "folder", name: "Engineering" }, { id: "other-folder", name: "Operations" }],
   mappings: [{ folderId: "folder", branchId: branch.id, branchTitle: branch.label }],
+  people: [{ id: "alex", name: "Alex Kim", email: "alex@example.test", admin: false }, { id: "owner", name: "Sam Lee", email: "sam@example.test", admin: true }],
+  groups: [{ id: "support", name: "Support" }],
+  profiles: [
+    { id: "builders", name: "Builders", agents: ["Implementer", "Reviewer"], enabled: false, current: "shared", follow: { kind: "nobody", id: null, name: null, state: "ok" } },
+    { id: "helpdesk", name: "Help desk", agents: ["Ticket helper"], enabled: true, current: "shared", follow: { kind: "group", id: "support", name: "Support", state: "ok" } },
+    { id: "research", name: "Research", agents: ["Researcher"], enabled: true, current: "own", follow: { kind: "user", id: "morgan", name: "Morgan Park", state: "disabled" } },
+  ],
 };
 const states = {
   disconnected: { enabled: true, state: "disconnected", version: null },
@@ -64,6 +71,30 @@ try {
         if (await folder.inputValue() !== "other-folder") throw new Error("Resizing lost the mapping draft");
         await page.getByRole("button", { name: "Cancel", exact: true }).click();
         await page.setViewportSize({ width, height: 900 });
+        const agentKeys = page.getByRole("region", { name: "Agent keys" });
+        const editBuilders = agentKeys.getByRole("button", { name: "Change Builders" });
+        await agentKeys.getByText("Uses its own key.", { exact: true }).scrollIntoViewIfNeeded();
+        await popup.screenshot({ path: join(output, `keys-list-${width}.png`) });
+        await editBuilders.click();
+        const own = agentKeys.getByRole("checkbox", { name: "Own Atom key" });
+        await own.press("Space");
+        const follow = agentKeys.getByLabel("Follows the access of");
+        const save = agentKeys.getByRole("button", { name: "Save", exact: true });
+        if (!(await save.isDisabled())) throw new Error("Own key can be saved without choosing whose access it follows");
+        await follow.selectOption("user:alex");
+        await page.setViewportSize({ width: width === 390 ? 1440 : 390, height: 900 });
+        if (await follow.inputValue() !== "user:alex") throw new Error("Resizing lost the own key draft");
+        await page.setViewportSize({ width, height: 900 });
+        await save.scrollIntoViewIfNeeded();
+        await popup.screenshot({ path: join(output, `keys-edit-${width}.png`) });
+        if (await popup.evaluate(dialog => dialog.scrollWidth > dialog.clientWidth + 1)) throw new Error(`Agent keys at ${width}px overflow horizontally`);
+        await page.route("**/api/admin/atom/profile-key", route => route.fulfill({ status: 204 }));
+        const saved = page.waitForRequest("**/api/admin/atom/profile-key");
+        await save.click();
+        const { follow: sent } = (await saved).postDataJSON();
+        if (sent.kind !== "user" || sent.id !== "alex") throw new Error("Own key saved the wrong person");
+        await follow.waitFor({ state: "detached" });
+        results.push(`- Agent keys at ${width}px: turned a key on with the keyboard, kept the draft through a resize, and saved the chosen person.`);
         let fail = false;
         const preview = {
           fingerprint: "f".repeat(64),
@@ -93,6 +124,36 @@ try {
         await sync.getByText(/morgan@example.test/).waitFor();
         if (!(await apply.isDisabled())) throw new Error("Apply enabled before acknowledgment");
         await capture("preview", sync.getByText(/morgan@example.test/));
+        const people = [details.preview, details.keys];
+        const keyRow = { wholeTree: false, grants: [{ node_id: branch.id, level: "read" }], follow: { kind: "group", name: "Support", state: "ok" } };
+        const helpdesk = { ...keyRow, agentId: "helpdesk", profile: "Help desk", agents: ["Ticket helper"] };
+        details.keys = [{ ...helpdesk, action: "move" }, { ...keyRow, agentId: "research", profile: "Research", agents: ["Researcher"], action: "stay" }];
+        details.preview = { ...preview, changes: [...preview.changes,
+          { subject: "key", agent_id: "research", node_id: branch.id, before: "write", after: "read", direction: "loss" }] };
+        await start.click();
+        await sync.getByText(/Research \(Researcher\)/).waitFor();
+        if (!(await apply.isDisabled())) throw new Error("Apply enabled before acknowledging agent losses");
+        await capture("keys-lose", sync.getByRole("button", { name: "Apply permissions" }));
+        details.keys = [
+          { ...keyRow, agentId: "copy", profile: "Research copy", agents: ["Field researcher"], action: "move", losesSandbox: true,
+            wholeTree: true, grants: [], follow: { kind: "user", name: "Sam Lee", state: "ok" } },
+          { ...keyRow, agentId: "research", profile: "Research", agents: ["Researcher"], action: "return", losesSandbox: true },
+        ];
+        details.preview = { ...preview, changes: [], retained: [] };
+        await start.click();
+        await sync.getByText(/Research copy \(Field researcher\) · Sandboxed sessions lose Atom/).waitFor();
+        if (!(await apply.isDisabled())) throw new Error("Apply enabled before acknowledging lost sandbox access");
+        await capture("keys-sandbox", apply);
+        details.keys = [{ ...helpdesk, action: "stay", grants: [] }];
+        details.preview = { ...preview, changes: [], retained: [
+          { subject: "key", agent_id: "helpdesk", node_id: branch.id, before: "read", after: "read", access: "read", reasons: ["own_grant"] }] };
+        await start.click();
+        await sync.getByRole("listitem").filter({ hasText: /Help desk \(Ticket helper\) · .* · Manual grant/ }).waitFor();
+        if (await apply.isDisabled()) throw new Error("A key that keeps access was treated as a loss");
+        await capture("keys-keep", apply);
+        [details.preview, details.keys] = people;
+        await start.click();
+        await sync.getByText(/morgan@example.test/).waitFor();
         await sync.getByRole("checkbox").check();
         await apply.click();
         await sync.getByText("Permissions applied.", { exact: true }).waitFor();
@@ -100,7 +161,7 @@ try {
         fail = true;
         await start.click();
         await capture("failure", sync.getByRole("alert"));
-        results.push(`- Permission sync at ${width}px: confirmed loss acknowledgment, then captured preview, result and failure.`);
+        results.push(`- Permission sync at ${width}px: listed agent losses before people, required acknowledgment for lost sandbox access, showed a key that keeps access by hand, confirmed loss acknowledgment, then captured preview, result and failure.`);
       }
       if (stateName === "unavailable") {
         const retry = page.waitForRequest(request => request.url().endsWith("/api/admin/atom"));

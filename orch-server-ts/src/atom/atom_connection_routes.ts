@@ -8,6 +8,11 @@ import { AtomConnectionConflict, createAtomConnectionRepository } from "./atom_c
 import { readAtomPermissionSnapshot, readAtomPermissionSnapshotInTransaction } from "./atom_permission_description.js";
 import { AtomPermissionError, sendAtomPermissionDescription } from "./atom_permission_sync.js";
 import { adoptionRecord, importPreview, readAtomImportPlan, saveAtomImport } from "./atom_permission_import.js";
+import {
+  describeProfileKeys, ensureProfileKeys, finishProfileKeys, losesBySwitch, planProfileKeys,
+  readAtomProfiles, reportProfileKeys, sameApartFrom,
+} from "./atom_profile_keys.js";
+import { createMcpCentralService } from "../mcp_central/service.js";
 import { recordChange } from "../audit/audit_writer.js";
 
 export const atomConnectionRequirements = {
@@ -17,6 +22,7 @@ export const atomConnectionRequirements = {
   [`DELETE ${path}/connection`]: true,
   [`PUT ${path}/mapping`]: true,
   [`DELETE ${path}/mapping`]: true,
+  [`PUT ${path}/profile-key`]: true,
   [`POST ${path}/import/preview`]: true,
   [`POST ${path}/import/apply`]: true,
   [`POST ${path}/import/skip`]: true,
@@ -27,6 +33,8 @@ export const atomConnectionRequirements = {
 export type AtomConnectionDependencies = {
   sql: () => Promise<LivePostgresSql>;
   config: () => Promise<{ atom_enabled: boolean; atom_server_url: string }>;
+  /** Sends changed MCP profiles to the nodes. */
+  mcpConfigChanged?: () => void;
 };
 
 const version = z.number().int().positive();
@@ -41,6 +49,13 @@ const mapping = z.object({
   previousBranchId: nodeId.optional(),
 });
 const unmap = z.object({ version, branchId: nodeId });
+const profileKey = z.object({ version: version.nullable(), profileId: z.string().min(1) }).and(z.union([
+  z.object({ enabled: z.literal(false) }),
+  z.object({ enabled: z.literal(true), follow: z.union([
+    z.object({ kind: z.literal("nobody") }),
+    z.object({ kind: z.enum(["user", "group"]), id: nodeId }),
+  ]) }),
+]));
 const importInput = z.object({
   excluded: z.array(z.object({ userId: nodeId, folderId: z.string().min(1) })).default([]),
 });
@@ -56,6 +71,8 @@ export function registerAtomConnectionRoutes(
   dependencies: AtomConnectionDependencies,
   issuer?: string,
 ) {
+  const mcp = createMcpCentralService({ resolveSql: dependencies.sql });
+
   function route<T>(
     method: "GET" | "PUT" | "DELETE" | "POST",
     url: string,
@@ -78,7 +95,7 @@ export function registerAtomConnectionRoutes(
           return reply.code(status).send({ code: error.reason });
         }
         if (error instanceof AtomPermissionError) {
-          return reply.code(error.reason === "apply_uncertain" ? 502 : 409).send({ code: error.reason });
+          return reply.code(error.reason === "apply_uncertain" || error.reason === "key_switch_failed" ? 502 : 409).send({ code: error.reason });
         }
         // Never serialize upstream or database errors. They can contain the submitted key.
         request.log.error("Atom connection operation failed");
@@ -96,14 +113,16 @@ export function registerAtomConnectionRoutes(
     return { email, enabled, serverUrl, sql, repo, client: createAtomAdminClient(serverUrl, () => repo.readKey(serverUrl)) };
   }
 
-  route("GET", path, z.object({}), async (_, { enabled, serverUrl, repo, client }) => {
+  route("GET", path, z.object({}), async (_, { enabled, serverUrl, sql, repo, client }) => {
     const current = await repo.connection();
-    const base = { enabled, version: current?.version ?? null };
+    const profiles = await readAtomProfiles(sql);
+    const base = { enabled, version: current?.version ?? null, profiles };
     if (!enabled || !current || current.server_url !== serverUrl) {
-      return { ...base, state: current && enabled ? "server_changed" : "disconnected" };
+      // Without a connection a profile can only be turned off.
+      return { ...base, profiles: profiles.filter(profile => profile.enabled || profile.serverId), state: current && enabled ? "server_changed" : "disconnected" };
     }
-    const { folders, mappings, issuers } = await repo.catalog();
-    const catalog = { ...base, folders, mappings, importDecision: current.import_decision, handoverPending: current.handover_pending, lastSyncAt: current.last_success_at ?? null };
+    const { folders, mappings, issuers, people, groups } = await repo.catalog();
+    const catalog = { ...base, folders, people, groups, mappings, importDecision: current.import_decision, handoverPending: current.handover_pending, lastSyncAt: current.last_success_at ?? null };
     let status;
     try {
       status = await client.status();
@@ -145,6 +164,12 @@ export function registerAtomConnectionRoutes(
 
   route("DELETE", path + "/mapping", unmap, async ({ version, branchId }, ctx, reply) => {
     await ctx.repo.unmap(version, ctx.email, branchId);
+    return reply.code(204).send();
+  });
+
+  route("PUT", path + "/profile-key", profileKey, async ({ version, profileId, ...choice }, ctx, reply) => {
+    if (choice.enabled && !ctx.enabled) return reply.code(409).send({ code: "disabled" });
+    await ctx.repo.setProfileKey(version, ctx.email, profileId, choice);
     return reply.code(204).send();
   });
 
@@ -267,7 +292,12 @@ export function registerAtomConnectionRoutes(
     }
     if (!snapshot.connection.import_decision) return reply.code(409).send({ code: "import_required" });
     if (!snapshot.mappings.length) return reply.code(409).send({ code: "no_mappings" });
-    const preview = await sendAtomPermissionDescription(ctx.serverUrl, key, snapshot.description);
+    const profileKeys = await planProfileKeys(ctx.sql, client, snapshot.profiles);
+    const describe = () => ({ ...snapshot.description, keys: describeProfileKeys(profileKeys) });
+    const report = async <T extends Awaited<ReturnType<typeof sendAtomPermissionDescription>>>(response: T) =>
+      ({ ...response, ...await reportProfileKeys(client, profileKeys, response.preview) });
+    const atom = await sendAtomPermissionDescription(ctx.serverUrl, key, describe());
+    const preview = await report(atom);
     const folders = new Map(snapshot.mappings.map(mapping => [mapping.branchId, mapping.folderName]));
     const details = {
       version: snapshot.connection.version,
@@ -280,20 +310,41 @@ export function registerAtomConnectionRoutes(
       return { ...preview, ...details, state: "changed" };
     }
     if (!input.acknowledged && (preview.preview.changes.some(change => change.direction === "loss") ||
+      preview.keys.some(losesBySwitch) ||
       preview.preview.everyone.some(change => change.before !== "none" && change.after === "none"))) {
       return reply.code(409).send({ code: "acknowledgment_required" });
     }
     if (!ctx.sql.begin) throw new Error("Atom sync requires database transactions");
     return ctx.sql.begin(async tx => {
+      // Holds back edits on this page and other syncs until this one is done.
+      await tx`LOCK TABLE atom_connection IN ROW EXCLUSIVE MODE NOWAIT`;
       const [current] = await tx<{ version: number }[]>`
         SELECT version FROM atom_connection FOR UPDATE NOWAIT`;
       if (current?.version !== details.version) throw new AtomConnectionConflict("stale_version");
-      const result = await sendAtomPermissionDescription(ctx.serverUrl, key, snapshot.description, input.fingerprint);
-      if (result.state !== "applied") return { ...result, ...details };
+
+      let { fingerprint } = atom.preview;
+      const changed = () => dependencies.mcpConfigChanged?.();
+      const created = await ensureProfileKeys(ctx.sql, client, mcp, profileKeys, changed);
+      if (created.size) {
+        // Atom's state now has the new keys. Everything else must still be what the Admin confirmed.
+        const fresh = await sendAtomPermissionDescription(ctx.serverUrl, key, describe());
+        if (!sameApartFrom(created, atom.preview, fresh.preview)) {
+          return { ...await report(fresh), ...details, state: "changed" };
+        }
+        fingerprint = fresh.preview.fingerprint;
+      }
+      const applied = await sendAtomPermissionDescription(ctx.serverUrl, key, describe(), fingerprint);
+      if (applied.state !== "applied") return { ...await report(applied), ...details };
+      const result = { ...applied, ...preview, state: "applied" as const };
+
+      // Atom has the permissions, so what follows must be saved even if a profile can't be switched.
+      const switched = await finishProfileKeys(client, mcp, profileKeys, changed)
+        .then(() => true, () => false);
       if (snapshot.description.adopt?.length) {
         await tx`DELETE FROM atom_import_handovers WHERE kind = 'grant'`;
         await tx`UPDATE atom_connection SET version = nextval('atom_connection_version_seq')`;
       }
+      if (!switched) return undefined;
       const at = new Date();
       await tx`UPDATE atom_connection SET last_success_at = ${at}, last_applied_fingerprint = ${input.fingerprint}`;
       const [actor] = await tx<{ id: string }[]>`SELECT id FROM users WHERE lower(email) = ${ctx.email}`;
@@ -301,7 +352,7 @@ export function registerAtomConnectionRoutes(
         action: "atom.permissions.apply", channel: "web", userId: actor?.id, itemKind: "atom_connection",
         reason: JSON.stringify({
           accessChanges: result.preview.changes.length, accounts: result.preview.accounts.length,
-          retained: result.preview.retained.length, problems: result.preview.problems.length,
+          retained: result.preview.retained.length, keys: result.keys.length, problems: result.preview.problems.length,
         }),
       });
       return { ...result, ...details, at };
@@ -311,6 +362,9 @@ export function registerAtomConnectionRoutes(
       }
       if (error instanceof AtomPermissionError || error instanceof AtomAdminError || error instanceof AtomConnectionConflict) throw error;
       throw new AtomPermissionError("apply_uncertain");
+    }).then(result => {
+      if (!result) throw new AtomPermissionError("key_switch_failed");
+      return result;
     });
   }
 

@@ -5,6 +5,7 @@ import { inputClassName } from "../AgentAtomContextFields";
 import { SettingSelectRow } from "./SettingFieldWidget";
 import { AtomPermissionImport } from "./AtomPermissionImport";
 import { AtomPermissionSync } from "./AtomPermissionSync";
+import { AtomProfileKeys, type AtomGroup, type AtomPerson, type AtomProfile } from "./AtomProfileKeys";
 
 const path = "/api/admin/atom";
 type Branch = { id: string; title: string; hasChildren: boolean };
@@ -19,6 +20,9 @@ type Connection = {
   importDecision?: "imported" | "skipped" | null;
   handoverPending?: boolean;
   lastSyncAt?: string | null;
+  profiles?: AtomProfile[];
+  people?: AtomPerson[];
+  groups?: AtomGroup[];
 };
 
 export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch }) {
@@ -47,6 +51,14 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
       if (!signal?.aborted) setError("load");
     }
   }, [request]);
+
+  /** Shows which key each profile has after a sync. The version stays, so the sync result stays on screen. */
+  async function refreshProfiles() {
+    const response = await request(path).catch(() => undefined);
+    if (!response?.ok) return;
+    const { profiles }: Connection = await response.json();
+    setConnection(current => current && { ...current, profiles });
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -91,7 +103,7 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
       });
       if (!response.ok) {
         const { code } = await response.json();
-        const known = ["refused", "unavailable", "stale_version", "folder_missing", "branch_missing", "branch_taken", "mapping_missing"];
+        const known = ["refused", "unavailable", "stale_version", "folder_missing", "branch_missing", "branch_taken", "mapping_missing", "profile_missing", "follow_missing"];
         setError(known.includes(code) ? code : "save");
         if (response.status === 409) await refresh();
         return false;
@@ -240,6 +252,9 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
         </div>
       </form>}
     </section>}
+    {connection?.profiles && connection.profiles.length > 0 &&
+      <AtomProfileKeys profiles={connection.profiles} people={connection.people} groups={connection.groups}
+        busy={busy} save={choice => mutate("/profile-key", "PUT", choice)} />}
     {available && connection.issuer === "same" && version !== null && mappings.length > 0 && !enteringKey &&
       connection.importDecision === null && <AtomPermissionImport key={version} request={request} version={version}
         done={async empty => {
@@ -250,7 +265,7 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
       <>
         {connection.importDecision && <p role="status">{t("settings.atom.import." +
           (connection.importDecision === "imported" && emptyImport ? "empty" : connection.importDecision))}</p>}
-        <AtomPermissionSync key={version} request={request} lastSyncAt={connection.lastSyncAt} allowTakeover={!connection.handoverPending} />
+        <AtomPermissionSync key={version} request={request} lastSyncAt={connection.lastSyncAt} allowTakeover={!connection.handoverPending} onApplied={refreshProfiles} />
       </>}
   </div>;
 }

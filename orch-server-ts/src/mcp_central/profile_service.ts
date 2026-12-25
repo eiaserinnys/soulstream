@@ -2,6 +2,7 @@ import { AgentsSdkHostedToolSchema } from "@soulstream/agent-profile-contract";
 
 import { conflict, invalidInput, notFound } from "./errors.js";
 import type { McpCentralRepository } from "./repository.js";
+import { dropAtomEntryWithProfile } from "./atom_profile_entries.js";
 import { extractHostedToolSecrets } from "./secret_refs.js";
 import {
   assertProfileId,
@@ -84,7 +85,7 @@ export function createProfileService(options: {
       if (bindings.some((binding) => binding.mcp_profile_id === id)) {
         throw conflict("MCP_PROFILE_INUSE", `profile is bound to agents: ${id}`);
       }
-      await repository.deleteProfileRow(tx, id);
+      await dropAtomEntryWithProfile(repository, tx, id);
       await repository.insertRevision(tx, "profile", id, { deleted: true, id });
     });
   }

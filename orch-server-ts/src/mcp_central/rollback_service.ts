@@ -4,6 +4,7 @@ import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import { invalidInput, notFound } from "./errors.js";
 import type { McpCentralRepository } from "./repository.js";
+import { dropAtomEntryWithProfile, releaseAtomEntry } from "./atom_profile_entries.js";
 import { collectSecretReferences } from "./secret_refs.js";
 import {
   applyIconChange,
@@ -65,6 +66,7 @@ export function createRollbackService(options: {
         if (users.length > 0) {
           throw brokenReference(`server ${id} is referenced by profiles`);
         }
+        await releaseAtomEntry(tx, id);
         await repository.deleteIconsForServer(tx, id);
         await repository.deleteServerRow(tx, id);
       }
@@ -136,7 +138,7 @@ export function createRollbackService(options: {
       if (bindings.some((binding) => binding.mcp_profile_id === id)) {
         throw brokenReference(`profile ${id} is bound to agents`);
       }
-      await repository.deleteProfileRow(tx, id);
+      await dropAtomEntryWithProfile(repository, tx, id);
       await repository.insertRevision(tx, "profile", id, { deleted: true, id });
       return;
     }

@@ -36,6 +36,16 @@ const grant = z.object({
   source: z.enum(["manual", "api"]),
 });
 
+const agentKey = z.object({
+  id: z.string().uuid(),
+  agent_id: z.string(),
+  name: z.string().nullable(),
+  is_active: z.boolean(),
+  api_managed: z.boolean(),
+});
+const issuedKey = agentKey.extend({ secret: z.string().min(1) });
+export type AtomAgentKey = z.infer<typeof agentKey>;
+
 const branchConcurrency = 4;
 const branchDeadlineMs = 10_000;
 
@@ -52,7 +62,10 @@ export function createAtomAdminClient(
   serverUrl: string,
   readKey: () => Promise<string | undefined>,
 ) {
-  async function read<T>(path: string, schema: z.ZodType<T>, candidate?: string, signal = AbortSignal.timeout(5_000)): Promise<T> {
+  async function read<T>(
+    path: string, schema: z.ZodType<T>, candidate?: string, signal = AbortSignal.timeout(5_000),
+    write?: { method: "POST" | "PATCH"; body: object },
+  ): Promise<T> {
     const key = candidate ?? await readKey();
     if (!key) throw new AtomAdminError("disconnected");
 
@@ -60,7 +73,8 @@ export function createAtomAdminClient(
       const base = new URL(serverUrl);
       base.pathname = base.pathname.replace(/\/+$/, "") + "/";
       const response = await fetch(new URL(`api/admin/v1/${path}`, base), {
-        headers: { Authorization: `Bearer ${key}` },
+        headers: { Authorization: `Bearer ${key}`, ...(write && { "Content-Type": "application/json" }) },
+        ...(write && { method: write.method, body: JSON.stringify(write.body) }),
         redirect: "error",
         signal,
       });
@@ -77,6 +91,9 @@ export function createAtomAdminClient(
     }
   }
 
+  const send = <T>(method: "POST" | "PATCH", path: string, schema: z.ZodType<T>, body: object) =>
+    read(path, schema, undefined, undefined, { method, body });
+
   const list = (parent?: string, signal?: AbortSignal) =>
     read(parent ? `nodes?parent=${encodeURIComponent(parent)}` : "nodes", z.array(branch), undefined, signal);
 
@@ -91,6 +108,12 @@ export function createAtomAdminClient(
   return {
     people: () => read("people", z.array(person)),
     grants: () => read("grants", z.array(grant)),
+    keys: () => read("keys", z.array(agentKey)),
+    /** The new key opens nothing until permissions are applied. */
+    createKey: (agent_id: string, name: string) =>
+      send("POST", "keys", issuedKey, { agent_id, name, scope: "write", access_scope: "branches" }),
+    reissueKey: (id: string) => send("POST", `keys/${id}/reissue`, issuedKey, {}),
+    turnOffKey: (id: string) => send("PATCH", `keys/${id}`, agentKey, { is_active: false }),
     status: (candidate?: string) => read("status", status, candidate),
     async branchTree(deadline = AbortSignal.timeout(branchDeadlineMs)) {
       const cancel = new AbortController();

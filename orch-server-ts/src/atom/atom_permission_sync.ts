@@ -33,7 +33,8 @@ export const permissionPreview = z.object({
 export type PermissionPreview = z.infer<typeof permissionPreview>;
 
 export class AtomPermissionError extends Error {
-  constructor(readonly reason: "issuer_mismatch" | "sync_running" | "description_refused" | "apply_uncertain") {
+  constructor(readonly reason: "issuer_mismatch" | "sync_running" | "description_refused" | "apply_uncertain" |
+    "shared_entry_missing" | "shared_entry_unsupported" | "key_switch_failed") {
     super(reason);
   }
 }
