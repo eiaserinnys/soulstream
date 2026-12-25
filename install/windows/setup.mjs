@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { buildAtom, initAtom, issueAtomApiKey, loadAtomInstructions, withTemporaryAtom } from './atom.mjs';
+import { buildAtom, configureAtomConnection, initAtom, issueAtomApiKey, loadAtomInstructions, withTemporaryAtom } from './atom.mjs';
 import { installationLanguage, requireClis } from './cli.mjs';
 import { prepareSecrets, setupDatabases, setupSchema } from './database.mjs';
 import { installSummary, orchUrl, refreshModelPresets, removeCommand, waitAndCreateWorkspace } from './finish.mjs';
@@ -97,7 +97,8 @@ async function prepare(ctx, options) {
   pnpm(['--filter', '@soulstream/orch-server-ts', 'run', 'build']);
   pnpm(['--dir', join(ctx.soulDir, 'unified-dashboard'), 'run', 'build']);
   step('Initializing schema');
-  setupSchema(ctx, secrets);
+  const freshInstall = setupSchema(ctx);
+  await configureAtomConnection(ctx, secrets, freshInstall);
   step('Importing configuration');
   importCentralConfig(ctx);
   writeFileSync(join(ctx.soulDir, '.local', 'install-notes.json'), `${JSON.stringify({ lang: ctx.lang, atomDashboard: atom.dashboard, warnings: [...atom.notes, ...rendered.warnings, ...rendered.seedWarnings, ...seedWarnings] })}\n`);

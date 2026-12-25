@@ -1513,6 +1513,16 @@ start_atom() {
 atom_outline_status() {
   curl --max-time 10 -s -o /dev/null -w '%{http_code}' -H "@$1" "$ATOM_URL/api/tree/outline" 2>/dev/null || true
 }
+atom_install_login() {
+  local root=$1 header=$2 cookie=$3 status
+  printf 'Authorization: Bearer %s\n' "$BEARER" > "$header" || return 1
+  status=$(curl --max-time 30 -s -o /dev/null -w '%{http_code}' -c "$cookie" -X POST -H "@$header" "$ATOM_URL/api/auth/service-login" 2>/dev/null) || status=000
+  if [[ "$status" == 404 ]]; then
+    status=$(jq -Rs '{password: (sub("^\\s+"; "") | sub("\\s+$"; ""))}' < "$root/.admin-password" |
+      curl --max-time 30 -s -o /dev/null -w '%{http_code}' -c "$cookie" -X POST -H 'Content-Type: application/json' --data-binary @- "$ATOM_URL/api/auth/password-login" 2>/dev/null) || true
+  fi
+  if [[ "$status" != 200 ]]; then printf 'Atom password login failed with HTTP %s.\n' "$status" >&2; return 1; fi
+}
 # Every return is explicit: the caller runs this with errexit suspended to clean up.
 issue_atom_api_key_in() {
   local root=$1 work=$2 key_file=$1/.atom-api-key header=$2/header cookie=$2/cookie response=$2/response fresh status key agent_id
@@ -1528,13 +1538,7 @@ issue_atom_api_key_in() {
       *) printf 'Atom API key check failed with HTTP %s.\n' "$status" >&2; return 1 ;;
     esac
   fi
-  printf 'Authorization: Bearer %s\n' "$BEARER" > "$header" || return 1
-  status=$(curl --max-time 30 -s -o /dev/null -w '%{http_code}' -c "$cookie" -X POST -H "@$header" "$ATOM_URL/api/auth/service-login" 2>/dev/null) || status=000
-  if [[ "$status" == 404 ]]; then
-    status=$(jq -Rs '{password: (sub("^\\s+"; "") | sub("\\s+$"; ""))}' < "$root/.admin-password" |
-      curl --max-time 30 -s -o /dev/null -w '%{http_code}' -c "$cookie" -X POST -H 'Content-Type: application/json' --data-binary @- "$ATOM_URL/api/auth/password-login" 2>/dev/null) || true
-  fi
-  if [[ "$status" != 200 ]]; then printf 'Atom password login failed with HTTP %s.\n' "$status" >&2; return 1; fi
+  atom_install_login "$root" "$header" "$cookie" || return 1
   # agent_id is unique in atom; the timestamp keeps reissued keys apart.
   agent_id=soulstream-$(date -u +%Y%m%d%H%M%S)
   status=$(jq -n --arg id "$agent_id" '{agent_id: $id, display_name: "Soulstream", scope: "write"}' |
@@ -1657,8 +1661,48 @@ import_config() {
   clear_pending_overwrites "$root" || return 1
 }
 
+configure_atom_connection() (
+  disable_xtrace
+  local root=$1 populated=$2 connected work response status key
+  connected=$(sudo -u postgres psql -XqtA -d soulstream -v ON_ERROR_STOP=1 -c "SELECT EXISTS (SELECT 1 FROM atom_connection)") || return 1
+  if [[ "$connected" == t ]]; then return 0; fi
+  if [[ "$populated" == t ]]; then
+    printf 'You can connect Atom in Settings → Atom.\n'
+    return 0
+  fi
+  work=$(mktemp -d) || return 1
+  trap 'rm -rf -- "$work"' EXIT
+  atom_install_login "$root" "$work/header" "$work/cookie" || return 1
+  response=$(curl --max-time 30 -s -w '\n%{http_code}' -b "$work/cookie" -X POST -H 'Content-Type: application/json' \
+    --data-binary '{"name":"Soulstream"}' "$ATOM_URL/api/config/admin-keys" 2>/dev/null) || response=000
+  status=${response##*$'\n'}
+  case "$status" in
+    404) printf 'This Atom version has no admin key endpoint.\n'; return 0 ;;
+    201) ;;
+    *) printf 'Atom admin key issuance failed with HTTP %s.\n' "$status" >&2; return 1 ;;
+  esac
+  key=$(printf '%s' "${response%$'\n'*}" | jq -er '.secret | strings' 2>/dev/null) || key=
+  if [[ ! "$key" =~ ^atom_admin_[A-Za-z0-9_-]{43}$ ]]; then
+    printf 'Atom admin key issuance returned no usable key.\n' >&2
+    return 1
+  fi
+  # Bind the secret through stdin and keep it out of PostgreSQL statement logs.
+  if ! {
+    printf '%s\n' 'SET log_parameter_max_length = 0; SET log_parameter_max_length_on_error = 0; SET log_error_verbosity = terse;'
+    printf '%s\n' "INSERT INTO atom_connection (admin_key, server_url, auto_sync, version)" \
+      "VALUES (\$1, \$2, FALSE, nextval('atom_connection_version_seq')) ON CONFLICT (id) DO NOTHING"
+    printf "\\\\bind '%s' '%s' \\\\g\n" "$key" "$ATOM_URL"
+  } | sudo -u postgres psql -Xq -d soulstream -v ON_ERROR_STOP=1 >/dev/null 2>&1; then
+    printf 'Could not store the Atom admin key.\n' >&2
+    return 1
+  fi
+)
+
 setup_schema() {
-  local root=$1 head fields operation status pending additive
+  local root=$1 connect_atom=${2:-false} head fields operation status pending additive populated
+  if [[ "$connect_atom" == true ]]; then
+    populated=$(sudo -u postgres psql -XqtA -d soulstream -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.users') IS NOT NULL") || return 1
+  fi
   head=$(as_soul git -C "$root" rev-parse HEAD) || return 1
   release_phase "$root" "$head" preflight || return 1
   if ! fields=$(jq -er 'select(.ok == true and (.operation | type) == "string" and (.status | type) == "string"
@@ -1697,6 +1741,7 @@ INSERT INTO mcp_servers (id, name, type, config, node_scope) VALUES ('atom', 'at
 ON CONFLICT (id) DO NOTHING;
 SQL
   fi
+  if [[ "$connect_atom" == true ]]; then configure_atom_connection "$root" "$populated" >&4 || return 1; fi
 }
 install_units() {
   local root=$1
@@ -2094,7 +2139,7 @@ run_install() {
   # The worker build hashes .env.soul-server-ts, so its atom values are final before building.
   run_step 'Writing configuration' write_configuration "$home" "$root"
   run_step 'Building Soulstream' build_project "$root"
-  run_step 'Initializing schema' setup_schema "$root"
+  run_step 'Initializing schema' setup_schema "$root" true 4>&1
   run_step 'Importing configuration' import_config "$root"
   run_step 'Starting services' install_units "$root"
   if [[ "$TAILSCALE" == true ]]; then run_step 'Enabling Tailscale Serve' setup_tailscale_serve; fi

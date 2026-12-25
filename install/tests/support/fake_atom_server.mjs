@@ -10,9 +10,10 @@ import { createServer } from 'node:http';
 
 const SESSION_COOKIE = 'atom_auth=fake-session';
 
-export async function startFakeAtom({ keys = {}, serviceStatus = 200, password, secret }) {
+export async function startFakeAtom({ keys = {}, serviceStatus = 200, password, secret, adminSecret }) {
   const state = { keys: { ...keys }, password, secret };
   const requests = [];
+  let adminKeyIssued = false;
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -46,6 +47,16 @@ export async function startFakeAtom({ keys = {}, serviceStatus = 200, password, 
       const parsed = JSON.parse(body);
       state.keys[state.secret] = 200;
       return send(201, { id: 'agent-1', agent_id: parsed.agent_id, display_name: parsed.display_name, scope: parsed.scope, secret: state.secret });
+    }
+    if (req.method === 'POST' && path === '/api/config/admin-keys' && adminSecret) {
+      if (req.headers.cookie !== SESSION_COOKIE) return send(401, {});
+      if (JSON.parse(body).name !== 'Soulstream') return send(400, {});
+      adminKeyIssued = true;
+      return send(201, { secret: adminSecret });
+    }
+    if (req.method === 'GET' && path === '/api/admin/v1/status') {
+      if (!adminKeyIssued || req.headers.authorization !== `Bearer ${adminSecret}`) return send(401, {});
+      return send(200, { version: 1, oidc_issuer: null });
     }
     return send(404, { error: 'Not Found' });
   });

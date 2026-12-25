@@ -2,7 +2,7 @@
 import { closeSync, existsSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
-import { atomSchemaReady } from './database.mjs';
+import { atomConnectionExists, atomSchemaReady, storeAtomConnection } from './database.mjs';
 import { fail, httpRequest, killTree, log, parseEnvFile, readEnvValue, run, waitFor, withLogTails } from './lib.mjs';
 import { ATOM_API_KEY_RE, mergeEnv } from './render_config.mjs';
 
@@ -85,16 +85,10 @@ export async function issueAtomApiKey(ctx, secrets) {
     if (status !== 401) throw fail(`Atom API key check failed with HTTP ${status}.`);
     log('Existing atom API key was rejected; issuing a new key.');
   }
-  let login = await httpRequest(`${atomUrl(ctx)}/api/auth/service-login`, {
-    method: 'POST', headers: { Authorization: `Bearer ${secrets.bearer}` },
-  }).catch(() => ({ status: 0 }));
-  if (login.status === 404) {
-    login = await httpRequest(`${atomUrl(ctx)}/api/auth/password-login`, { method: 'POST', body: { password: secrets.adminPassword.trim() } });
-  }
-  if (login.status !== 200) throw fail(`Atom password login failed with HTTP ${login.status}.`);
+  const cookie = await atomInstallLogin(ctx, secrets);
   const agentId = `soulstream-${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}`;
   const issued = await httpRequest(`${atomUrl(ctx)}/api/config/agents`, {
-    method: 'POST', headers: { Cookie: login.cookie }, body: { agent_id: agentId, display_name: 'Soulstream', scope: 'write' },
+    method: 'POST', headers: { Cookie: cookie }, body: { agent_id: agentId, display_name: 'Soulstream', scope: 'write' },
   });
   if (issued.status !== 201) throw fail(`Atom API key issuance failed with HTTP ${issued.status}.`);
   const key = issued.json?.secret;
@@ -104,6 +98,40 @@ export async function issueAtomApiKey(ctx, secrets) {
   renameSync(temp, keyFile);
   if ((await outlineStatus(ctx, key)) !== 200) throw fail('New atom API key was rejected.');
   log(`Issued atom API key for ${agentId}.`);
+}
+
+async function atomInstallLogin(ctx, secrets) {
+  let login = await httpRequest(`${atomUrl(ctx)}/api/auth/service-login`, {
+    method: 'POST', headers: { Authorization: `Bearer ${secrets.bearer}` },
+  }).catch(() => ({ status: 0 }));
+  if (login.status === 404) {
+    login = await httpRequest(`${atomUrl(ctx)}/api/auth/password-login`, { method: 'POST', body: { password: secrets.adminPassword.trim() } });
+  }
+  if (login.status !== 200) throw fail(`Atom password login failed with HTTP ${login.status}.`);
+  return login.cookie;
+}
+
+export async function configureAtomConnection(ctx, secrets, freshInstall, startAtom = withTemporaryAtom) {
+  if (atomConnectionExists(ctx)) return;
+  if (!freshInstall) {
+    log('You can connect Atom in Settings → Atom.');
+    return;
+  }
+  await startAtom(ctx, async () => {
+    const serverUrl = atomUrl(ctx);
+    const cookie = await atomInstallLogin(ctx, secrets);
+    const issued = await httpRequest(`${serverUrl}/api/config/admin-keys`, {
+      method: 'POST', headers: { Cookie: cookie }, body: { name: 'Soulstream' },
+    }).catch(() => ({ status: 0 }));
+    if (issued.status === 404) {
+      log('This Atom version has no admin key endpoint.');
+      return;
+    }
+    if (issued.status !== 201) throw fail(`Atom admin key issuance failed with HTTP ${issued.status}.`);
+    const key = issued.json?.secret;
+    if (typeof key !== 'string' || !/^atom_admin_[A-Za-z0-9_-]{43}$/.test(key)) throw fail('Atom admin key issuance returned no usable key.');
+    storeAtomConnection(ctx, serverUrl, key);
+  });
 }
 
 // Returns the WARNING lines of the loader.
