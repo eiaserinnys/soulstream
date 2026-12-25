@@ -61,12 +61,13 @@ export const boardTools = {
       inputSchema: { document_id: z.string().min(1) },
     }, audience: "all" },
   update_markdown_document: { name: "update_markdown_document", timeoutMs: 60000, config: {
-      description: "마크다운 문서 제목 또는 본문 수정.",
+      description: "마크다운 문서 제목 또는 본문 수정. append는 구분자 없이 본문 끝에 추가하며 body와 함께 사용할 수 없다.",
       inputSchema: {
         document_id: z.string().min(1),
         expected_version: z.number().int().positive(),
         title: z.string().optional(),
         body: z.string().optional(),
+        append: z.string().optional(),
       },
     }, audience: "all" },
   delete_markdown_document: { name: "delete_markdown_document", timeoutMs: 60000, config: {

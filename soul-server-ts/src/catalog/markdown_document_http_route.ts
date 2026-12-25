@@ -27,6 +27,7 @@ interface MarkdownDocumentUpdateBody {
   expected_version?: unknown;
   title?: unknown;
   body?: unknown;
+  append?: unknown;
 }
 
 interface MarkdownDocumentRouteParams {
@@ -156,12 +157,12 @@ function parseCreateBody(
 
 function parseUpdateBody(
   body: MarkdownDocumentUpdateBody,
-): { ok: true; value: { title?: string; body?: string; expectedVersion: number } } | { ok: false; error: string } {
+): { ok: true; value: { title?: string; body?: string; append?: string; expectedVersion: number } } | { ok: false; error: string } {
   const expectedVersion = body.expectedVersion ?? body.expected_version;
   if (typeof expectedVersion !== "number" || !Number.isInteger(expectedVersion) || expectedVersion <= 0) {
     return { ok: false, error: "expectedVersion must be a positive integer" };
   }
-  const value: { title?: string; body?: string; expectedVersion: number } = { expectedVersion };
+  const value: { title?: string; body?: string; append?: string; expectedVersion: number } = { expectedVersion };
   if (body.title !== undefined) {
     if (typeof body.title !== "string") return { ok: false, error: "title must be a string" };
     value.title = body.title;
@@ -170,7 +171,14 @@ function parseUpdateBody(
     if (typeof body.body !== "string") return { ok: false, error: "body must be a string" };
     value.body = body.body;
   }
-  if (value.title === undefined && value.body === undefined) {
+  if (body.append !== undefined) {
+    if (typeof body.append !== "string") return { ok: false, error: "append must be a string" };
+    value.append = body.append;
+  }
+  if (value.body !== undefined && value.append !== undefined) {
+    return { ok: false, error: "body and append are mutually exclusive" };
+  }
+  if (value.title === undefined && value.body === undefined && value.append === undefined) {
     return { ok: false, error: "No fields to update" };
   }
   return { ok: true, value };

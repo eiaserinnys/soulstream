@@ -15,3 +15,11 @@ test("create_markdown_document accepts optional IDs with the HTTP validation rul
     assert.equal(schema.safeParse({ ...args, document_id }).success, false);
   }
 });
+
+test("update_markdown_document preserves an append payload and requires its version", () => {
+  const schema = z.object(boardTools.update_markdown_document.config.inputSchema);
+  const fields = { document_id: "doc", title: "Renamed", append: "\n\nNew entry" };
+  assert.deepEqual(schema.parse({ ...fields, expected_version: 1 }), { ...fields, expected_version: 1 });
+  assert.equal(schema.safeParse(fields).success, false);
+  assert.equal(schema.safeParse({ ...fields, expected_version: 1, append: 4 }).success, false);
+});

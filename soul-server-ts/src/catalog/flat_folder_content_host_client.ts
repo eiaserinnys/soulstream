@@ -66,7 +66,7 @@ export class FlatFolderContentHostClient implements CustomViewProjectionHost {
   async updateMarkdownDocument(
     folderId: string,
     documentId: string,
-    fields: { title?: string; body?: string; expectedVersion: number },
+    fields: { title?: string; body?: string; append?: string; expectedVersion: number },
   ): Promise<MarkdownDocumentRow | null> {
     try {
       return await this.request("update-markdown-document", { documentId, fields });

@@ -318,6 +318,19 @@ describe("markdown document and custom view route harness", () => {
     await app.close();
   });
 
+  it("forwards append text verbatim and rejects a simultaneous replacement", async () => {
+    const append = "\n\nNew entry";
+    const update = vi.fn(async () => ({ id: "doc/one", title: "Renamed", body: "Original" + append, version: 8 }));
+    const { app } = createAppWithMarkdownDocuments({ restricted: false }, {}, { update });
+    const request = { method: "PUT" as const, url: "/api/markdown-documents/doc%2Fone" };
+    const fields = { expectedVersion: 7, title: "Renamed", append };
+    expect((await app.inject({ ...request, payload: fields })).statusCode).toBe(200);
+    expect(update).toHaveBeenCalledWith("doc/one", fields);
+    expect((await app.inject({ ...request, payload: { ...fields, body: "" } })).statusCode).toBe(400);
+    expect(update).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
+
   it("maps markdown version conflicts to the public 409 contract", async () => {
     const updateMarkdownDocument = vi.fn(async () => {
       throw new MarkdownDocumentVersionConflictError("doc/one", 7, 8);

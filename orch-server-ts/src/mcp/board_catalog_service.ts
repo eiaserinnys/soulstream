@@ -268,7 +268,7 @@ export class CatalogService {
 
   async updateMarkdownDocument(
     documentId: string,
-    fields: { title?: string; body?: string; expectedVersion: number },
+    fields: { title?: string; body?: string; append?: string; expectedVersion: number },
   ) {
     return await this.boardItems.updateMarkdownDocument(documentId, fields);
   }
