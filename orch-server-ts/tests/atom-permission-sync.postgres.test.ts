@@ -207,13 +207,13 @@ it("bounds concurrent Atom branch requests and includes all branches", async () 
   const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
     const parent = new URL(String(input)).searchParams.get("parent");
     if (!parent) return Response.json(branchRoots);
-    const index = branchRoots.findIndex(root => root.id === parent);
+    expect(branchRoots.some(root => root.id === parent)).toBe(true);
     visited++;
     peak = Math.max(peak, ++active);
     await new Promise(resolve => setImmediate(resolve));
     active--;
     return Response.json([{
-      id: branchRoots[index].id.replace("00000000-", "10000000-"),
+      id: parent.replace("00000000-", "10000000-"),
       parent_node_id: parent,
       title: "Child",
       has_children: false,
@@ -227,7 +227,7 @@ it("bounds concurrent Atom branch requests and includes all branches", async () 
     expect(tree.size).toBe(18);
     expect(tree.get("10000000-0000-4000-8000-000000000008")).toMatchObject({
       label: "Root 8 / Child",
-      ancestorIds: [branchRoots[8].id],
+      ancestorIds: ["00000000-0000-4000-8000-000000000008"],
     });
   } finally {
     fetch.mockRestore();

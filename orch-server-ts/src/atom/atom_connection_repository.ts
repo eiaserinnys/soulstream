@@ -49,8 +49,8 @@ export function createAtomConnectionRepository(sql: LivePostgresSql) {
       return row?.admin_key;
     },
     async hasMappings() {
-      const [row] = await sql<{ present: boolean }[]>`SELECT EXISTS (SELECT 1 FROM atom_branch_mappings) AS present`;
-      return row.present;
+      const rows = await sql`SELECT 1 FROM atom_branch_mappings LIMIT 1`;
+      return rows.length > 0;
     },
     async catalog() {
       return {
