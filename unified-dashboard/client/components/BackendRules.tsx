@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Checkbox, FrameLoading } from "@seosoyoung/soul-ui";
+import { Button, Checkbox, FrameLoading, type UsageSummarySnapshot } from "@seosoyoung/soul-ui";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../../../packages/soul-ui/src/components/ui/menu";
 import { backends, inventory, key, type Backend, type Level, type Rule, type Target } from "./backend-rules";
-import type { UsageSummarySnapshot } from "@seosoyoung/soul-ui";
 
 const levels = ["use", "manage"] as const;
 const rowSelector = "[data-rule-row]";
