@@ -114,6 +114,35 @@ Soulstream tracks two distinct usage layers:
 - **Session token and cost statistics**: `list_turn_usage` and `summarize_turn_usage` (and the dashboard's `UsageStatsTab` via `/api/usage/...` statistics routes) aggregate per-turn input tokens, cached tokens, output tokens, and list-price cost estimates across sessions, agents, and models.
 - **Provider quota headroom**: `orch-server-ts` polls connected nodes (`provider_usage_get`) at the interval in **Poll interval (seconds)** under **Settings → Runtime settings → Usage summary** and serves `GET /api/usage/summary` to display Claude, Codex, Antigravity, and OpenCode Go weekly quota percentages and reset times in the settings view, persistent assistant session, and iOS widget.
 
+## Connect Claude Code or Codex to Soulstream
+
+Copy the full external MCP URL from your Soulstream administrator. Use the
+configured external path on the Soulstream HTTPS address.
+
+**Claude Code** — add the server and sign in using the CLI or the
+`/mcp` menu in Claude Code.
+
+```sh
+claude mcp add --transport http soulstream https://soulstream.example/external/mcp
+claude mcp login soulstream
+```
+
+**Codex** — add the server and follow the sign-in prompt. If Codex does
+not prompt automatically, run `codex mcp login soulstream`. See the
+[Codex MCP guide](https://developers.openai.com/codex/mcp).
+
+```sh
+codex mcp add soulstream --url https://soulstream.example/external/mcp
+```
+
+In the browser, sign in to Soulstream and approve MCP access. Then ask the
+client to list your Soulstream folders. Soulstream checks your current folder
+permissions for each tool call. Recurring jobs require a registered external
+agent and its personal key.
+
+Atom is a separate MCP server. Configure Atom with its own key or sign in to
+Atom through its own authorization flow.
+
 ## Connected apps
 
 Open **Settings → Connected apps** to see the apps you signed in to for Soulstream MCP access. Each entry shows the name supplied by the app, the connection date and the date the sign-in expires. If you signed in to the same app on two computers, each sign-in has its own entry.

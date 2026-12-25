@@ -33,5 +33,5 @@ the entire batch handled, including duplicates and rejected entries.
 Retry delivery after temporary failures using the original IDs and timestamps.
 A malformed JSON body or invalid batch envelope receives HTTP 400.
 
-Atom can use the same OIDC client permission and batch contract when its
-sender is added. The current route stores entries under the Haniel channel.
+Atom keeps its own history. When recording is enabled, Atom Admins can
+view it or export it as CSV in Atom under Settings → History.

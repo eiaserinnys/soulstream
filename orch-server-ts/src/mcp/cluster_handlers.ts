@@ -248,11 +248,11 @@ export const clusterHandlers = {
       if (explicit && c.callerSessionId && explicit !== c.callerSessionId) return errorResult("caller_session_id does not match authenticated session");
       try { body.caller_info = withVerifiedSessionOwner(c.callerInfo, await o.resolveSessionOwner(callerSessionId)); }
       catch { return errorResult("Durable caller identity temporarily unavailable"); }
-    } else if (c.principal === "external" && c.ownedAgent) {
-      body.caller_info = { ...c.callerInfo, email: c.ownedAgent.ownerEmail };
+    } else if (c.principal === "external" && (c.oauthPerson || c.ownedAgent)) {
+      body.caller_info = { ...c.callerInfo, email: c.oauthPerson?.email ?? c.ownedAgent?.ownerEmail };
     } else body.caller_info = c.callerInfo;
     try { return jsonResult(await request("POST", "/api/sessions", () => executeCreateSessionRoute(o.cluster.sessions, SERVICE_CALLER, JSON.parse(JSON.stringify(body)), o.cluster.logger, undefined,
-      c.callerSessionId && c.principal === 'internal' ? { sessionId: c.callerSessionId } : undefined))); }
+      c.callerSessionId && c.principal === 'internal' ? { sessionId: c.callerSessionId } : undefined, c.oauthPerson))); }
     catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (error instanceof OrchHttpError && error.code === "MODEL_PRESET_NOT_FOUND") {

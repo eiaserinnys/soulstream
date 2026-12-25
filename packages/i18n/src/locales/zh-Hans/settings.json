@@ -16,6 +16,7 @@
     "cancel": "取消"
   },
   "audit": {
+    "atomHistory": "<atomLink>Atom</atomLink> 在设置 → 历史记录中保留自己的历史记录（启用记录时仅管理员可查看）。",
     "user_id": "用户 ID",
     "agent_profile_id": "代理 ID",
     "agent_session_id": "会话 ID",

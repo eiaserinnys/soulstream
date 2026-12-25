@@ -89,6 +89,18 @@ describe("apply-schema.mjs", () => {
       onnotice: (notice) => notices.push(notice),
     });
     try {
+      expect(await sql`
+        SELECT data_type, is_nullable, column_default
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'oidc_clients'
+          AND column_name = 'allow_mcp'
+      `).toEqual([{ data_type: "boolean", is_nullable: "NO", column_default: "false" }]);
+      expect(await sql`
+        INSERT INTO oidc_clients (client_id, name, client_secret, redirect_uris)
+        VALUES ('hosted-app', 'Hosted app', 'test-secret', ARRAY['https://example.org/callback'])
+        RETURNING allow_mcp
+      `).toEqual([{ allow_mcp: false }]);
       await expectEmptyAtomTables(sql);
       const rows = await sql<Array<{
         heartbeat_table: string | null;

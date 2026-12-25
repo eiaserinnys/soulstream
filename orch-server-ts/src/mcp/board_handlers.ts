@@ -67,6 +67,7 @@ export const boardHandlers = {
     const { document_ids, folder_id } = a;
     const items = await o.board.host.documents.moveMany(document_ids, folder_id, {
       actorKind: "agent", actorSessionId: c.callerSessionId,
+      ...(c.oauthPerson && { actorUserId: c.oauthPerson.userId, auditChannel: "mcp" as const, oauthClient: c.oauthPerson }),
     }, ...(a.confirm_access_loss === undefined ? [] as const : [a.confirm_access_loss] as const));
     return { ok: true, folder_id, document_ids: items.map(item => item.itemId) };
   }),

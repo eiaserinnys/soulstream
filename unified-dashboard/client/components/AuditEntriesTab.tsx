@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Button } from "@seosoyoung/soul-ui";
-import { useTranslation } from "react-i18next";
+import { Button, useAtomPublicUrl } from "@seosoyoung/soul-ui";
+import { Trans, useTranslation } from "react-i18next";
 
 const fields = [
   ["user_id", null],
@@ -38,6 +38,22 @@ type AuditPage = {
 };
 
 const inputClass = "min-w-0 rounded-floor border border-border bg-transparent px-2 py-1 text-sm focus-visible:ring-2 focus-visible:ring-ring";
+
+function AtomHistoryNotice() {
+  const atomUrl = useAtomPublicUrl();
+  if (!atomUrl) return null;
+
+  return (
+    <p className="text-sm text-muted-foreground" data-v3-selectable-content="true">
+      <Trans
+        i18nKey="settings.audit.atomHistory"
+        components={{
+          atomLink: <a href={atomUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2" />,
+        }}
+      />
+    </p>
+  );
+}
 
 export function AuditEntriesTab({ own, request = fetch }: { own: boolean; request?: typeof fetch }) {
   const { t, i18n } = useTranslation();
@@ -96,6 +112,7 @@ export function AuditEntriesTab({ own, request = fetch }: { own: boolean; reques
 
   return (
     <section className="space-y-3">
+      {!own && <AtomHistoryNotice />}
       <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
         event.preventDefault();
         const params = new URLSearchParams();

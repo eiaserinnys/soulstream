@@ -16,6 +16,7 @@
     "cancel": "취소"
   },
   "audit": {
+    "atomHistory": "<atomLink>Atom</atomLink>은 자체 기록을 설정 → 기록에 보관합니다(기록이 켜져 있을 때 관리자만 볼 수 있음).",
     "user_id": "사용자 ID",
     "agent_profile_id": "에이전트 ID",
     "agent_session_id": "세션 ID",

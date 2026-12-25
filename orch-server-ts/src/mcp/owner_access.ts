@@ -17,7 +17,7 @@ export async function ownerScope(options: McpHostOptions, context: McpCallContex
     : null;
   const email =
     context.principal === "external"
-      ? context.ownedAgent?.ownerEmail
+      ? context.oauthPerson?.email ?? context.ownedAgent?.ownerEmail
       : session?.ownerEmail;
   const access = context.systemCaller
     ? { restricted: false, allowedFolderIds: [] }

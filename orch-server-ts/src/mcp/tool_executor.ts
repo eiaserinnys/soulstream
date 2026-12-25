@@ -91,7 +91,7 @@ export async function executeMcpTool(options: McpHostOptions, name: McpToolName,
     }
     const result: CallToolResult = await mcpToolHandlers[name](options, input, context);
     const data = result.structuredContent;
-    if (result.isError && !(name in cardHandlers) && (data?.code === "FOLDER_ACCESS_DENIED" || data?.code === "SESSION_ACCESS_DENIED")) {
+    if (result.isError && (!(name in cardHandlers) || (context.oauthPerson && name === "get_card")) && (data?.code === "FOLDER_ACCESS_DENIED" || data?.code === "SESSION_ACCESS_DENIED")) {
       refusal(data.code);
     }
     if (options.audit && !result.isError && data) {

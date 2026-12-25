@@ -10,6 +10,8 @@ export type AuditEntry = {
   userId?: string;
   agentSessionId?: string;
   agentProfileId?: string;
+  sourceClientId?: string;
+  actorLabel?: string;
   agentOwnerUserId?: string;
   invokerChain?: Array<{ sessionId: string; userId?: string }>;
   subjectUserId?: string;
@@ -43,7 +45,7 @@ async function insert(
       occurred_at, entry_type, action, result, channel, user_id, agent_session_id,
       subject_user_id, attempted_identity, item_kind, item_id, reason,
       agent_profile_id, agent_owner_user_id, invoker_chain, item_title,
-      item_category, item_version, request_id
+      item_category, item_version, request_id, source_client_id, actor_label
     ) VALUES (
       ${occurredAt}, ${type}, ${entry.action}, ${type === "refused" ? "refused" : entry.result ?? "allowed"},
       ${entry.channel}, ${entry.userId ?? null}, ${entry.agentSessionId ?? null},
@@ -51,7 +53,7 @@ async function insert(
       ${entry.itemKind ?? null}, ${entry.itemId ?? null}, ${entry.reason ?? null},
       ${entry.agentProfileId ?? null}, ${entry.agentOwnerUserId ?? null},
       ${entry.invokerChain ? tx.json(entry.invokerChain) : null}, ${entry.itemTitle ?? null},
-      ${entry.itemCategory ?? null}, ${entry.itemVersion ?? null}, ${entry.requestId ?? null}
+      ${entry.itemCategory ?? null}, ${entry.itemVersion ?? null}, ${entry.requestId ?? null}, ${entry.sourceClientId ?? null}, ${entry.actorLabel ?? null}
     )
   `;
 }
@@ -113,25 +115,27 @@ export function createAuditWriter(
         item_ids: entry.itemIds,
         read_count: readCount ?? 1,
         request_id: entry.requestId,
+        source_client_id: entry.sourceClientId,
+        actor_label: entry.actorLabel,
       }));
       await tx`
         INSERT INTO audit_entries (
           occurred_at, entry_type, action, result, channel, user_id, agent_session_id,
           subject_user_id, attempted_identity, item_kind, item_id, reason,
           agent_profile_id, agent_owner_user_id, invoker_chain, item_title,
-          item_category, item_version, item_ids, read_count, request_id
+          item_category, item_version, item_ids, read_count, request_id, source_client_id, actor_label
         )
         SELECT occurred_at, entry_type, action, result, channel, user_id, agent_session_id,
           subject_user_id, attempted_identity, item_kind, item_id, reason,
           agent_profile_id, agent_owner_user_id, invoker_chain, item_title,
-          item_category, item_version, item_ids, read_count, request_id
+          item_category, item_version, item_ids, read_count, request_id, source_client_id, actor_label
         FROM jsonb_to_recordset(${tx.json(rows)}::jsonb) AS event (
           occurred_at timestamptz, entry_type text, action text, result text, channel text,
           user_id uuid, agent_session_id uuid, subject_user_id uuid, attempted_identity text,
           item_kind text, item_id text, reason text, agent_profile_id text,
           agent_owner_user_id uuid, invoker_chain jsonb, item_title text,
           item_category text, item_version integer, item_ids jsonb, read_count integer,
-          request_id text
+          request_id text, source_client_id text, actor_label text
         )
       `;
     }).catch(async (error: unknown) => {
@@ -171,7 +175,7 @@ export function createAuditWriter(
         pending.push(read);
         return;
       }
-      const key = JSON.stringify([entry.channel, actor, entry.itemKind, entry.itemId]);
+      const key = JSON.stringify([entry.channel, actor, entry.sourceClientId, entry.itemKind, entry.itemId]);
       const previous = reads.get(key);
       if (previous && occurredAt.getTime() - previous.occurredAt.getTime() < 60_000) {
         previous.readCount = (previous.readCount ?? 1) + 1;

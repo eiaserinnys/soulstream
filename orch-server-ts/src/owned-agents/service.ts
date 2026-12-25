@@ -49,7 +49,7 @@ export class OwnedAgentService {
     return { agent: record.agent, credential: this.publicKey(record, record.id) };
   }
   /** Database authority is checked before legacy env compatibility, including tombstones. */
-  async authenticate(token: string): Promise<{ agentId: string; ownerEmail: string; credentialId: string } | null> {
+  async authenticate(token: string, allowUnknown = false): Promise<{ agentId: string; ownerEmail: string; credentialId: string } | null> {
     let record: CredentialRecord | null;
     try { record = await this.repository.credential(agentTokenHash(token)); }
     catch { throw new OwnedAgentError(503, "Credential verification temporarily unavailable"); }
@@ -63,7 +63,7 @@ export class OwnedAgentService {
       catch { throw new OwnedAgentError(503, "Credential verification temporarily unavailable"); }
       return { agentId: record.agentId, ownerEmail: record.agent.ownerEmail, credentialId: record.id };
     }
-    if (this.existingToken && constantTimeStringEqual(token, this.existingToken)) return null;
+    if (allowUnknown || (this.existingToken && constantTimeStringEqual(token, this.existingToken))) return null;
     throw new OwnedAgentError(401, "Unauthorized");
   }
   private publicKey(key: { id: string; createdAt: string; lastUsedAt: string | null; revokedAt: string | null }, existingId?: string) {

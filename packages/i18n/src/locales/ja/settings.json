@@ -16,6 +16,7 @@
     "cancel": "キャンセル"
   },
   "audit": {
+    "atomHistory": "<atomLink>Atom</atomLink> は独自の履歴を設定 → 履歴に保存します（記録が有効な場合のみ、管理者が閲覧できます）。",
     "user_id": "ユーザーID",
     "agent_profile_id": "エージェントID",
     "agent_session_id": "セッションID",
