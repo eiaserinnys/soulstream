@@ -20,7 +20,7 @@ After installation, choose **Settings → Appearance → Language** to change th
 
 ## Connecting Atom
 
-On a new Linux or Windows full installation, the installer connects Soulstream to Atom if Atom supports admin keys. Soulstream stores the admin key in its database. Automatic sync starts off. A Soulstream admin can map folders and run a sync from **Settings → Atom**, or select **Disconnect** on the same page. Updates keep the current connection. If you upgraded without a connection, use **Settings → Atom** to connect it.
+On a new Linux or Windows full installation, the installer connects Soulstream to Atom if Atom supports admin keys. Soulstream stores the admin key in its database. A Soulstream admin can map folders from **Settings → Atom**, or select **Disconnect** on the same page. Updates keep the current connection. If you upgraded without a connection, use **Settings → Atom** to connect it.
 
 ## Linux one-line installer
 

@@ -22,7 +22,7 @@ Linux 한 줄 설치와 업데이트, Tailscale Serve, 제거를 비롯해 Windo
 <a id="connecting-atom"></a>
 ## Atom 연결
 
-Linux 또는 Windows 전체 설치를 처음 실행할 때 Atom이 관리자 키를 지원하면 설치 프로그램이 Soulstream에 Atom을 연결합니다. Soulstream은 관리자 키를 데이터베이스에 저장하며 자동 동기화는 꺼져 있습니다. Soulstream 관리자는 **설정 → Atom**에서 폴더를 연결하고 동기화를 실행하거나 **연결 해제**를 선택할 수 있습니다. 업데이트는 기존 연결을 유지합니다. 연결하지 않은 채 업데이트했다면 **설정 → Atom**에서 연결할 수 있습니다.
+Linux 또는 Windows 전체 설치를 처음 실행할 때 Atom이 관리자 키를 지원하면 설치 프로그램이 Soulstream에 Atom을 연결합니다. Soulstream은 관리자 키를 데이터베이스에 저장합니다. Soulstream 관리자는 **설정 → Atom**에서 폴더를 연결하거나 **연결 해제**를 선택할 수 있습니다. 업데이트는 기존 연결을 유지합니다. 연결하지 않은 채 업데이트했다면 **설정 → Atom**에서 연결할 수 있습니다.
 
 <a id="linux-one-line-installer"></a>
 ## Linux 한 줄 설치
