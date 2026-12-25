@@ -17,7 +17,13 @@ export type LoginTarget = {
   email: string;
   userId: string;
 };
-type Login = LoginTarget & { id: string; expires: number; revoked?: boolean };
+type Login = LoginTarget & {
+  id: string;
+  expires: number;
+  revoked?: boolean;
+  completing?: boolean;
+  permissionsRemoved?: boolean;
+};
 
 export function finished(value: unknown) {
   return isRecord(value) && ["done", "cancelled", "failed", "expired"].includes(String(value.state));
@@ -100,7 +106,7 @@ export class BackendLogins {
     await check();
   }
 
-  private async step(login: Login, cancel: boolean) {
+  async step(login: Login, cancel: boolean) {
     if (login.node === undefined) {
       const service = this.routes.claudeCentralRoutes!.service;
       try {
@@ -186,7 +192,11 @@ export class BackendLogins {
 
   private async recheck(slot: string, login: Login) {
     const policy = await this.setup.policy(login.email);
-    if (policy?.id !== login.userId || !policy.canSetUp(login.backend, login.key))
+    if (
+      policy?.id !== login.userId ||
+      policy.disabled ||
+      (!login.completing && !policy.canSetUp(login.backend, login.key))
+    )
       await this.revoke(slot, login);
   }
 
@@ -197,7 +207,7 @@ export class BackendLogins {
         if (!login || login.revoked) return;
         try {
           const status = await this.step(login, false);
-          if (status === null || finished(status)) this.drop(slot, login.id);
+          if (status === null || (finished(status) && !login.permissionsRemoved)) this.drop(slot, login.id);
           else await this.recheck(slot, login);
         } catch (error) {
           console.warn("Could not check login status on access change", slot);

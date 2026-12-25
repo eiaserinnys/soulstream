@@ -11,6 +11,9 @@ type Checked = {
   policy: SetupPolicy;
   slot: string;
   backend: Backend;
+  prepareCode?: (choice?: "same" | "different") => Promise<boolean>;
+  permissionsRemoved?: boolean;
+  previousRemoval?: boolean;
   start?: LoginTarget;
   loginId?: string;
   removed?: string;
@@ -78,12 +81,61 @@ export function registerSetupChecks(
     const context: Checked = { email, policy, slot, backend: backend as Backend, loginId };
     const method = request.method === "HEAD" ? "GET" : request.method;
     if (loginId) {
+      context.previousRemoval = login?.permissionsRemoved;
       if (!login && !admin) return refuse(404, "login_not_found");
-      if (login && !admin) {
+      if (login && (!admin || (agent && method === "POST"))) {
         if (login.userId !== policy?.id) return refuse();
-        if (method !== "DELETE" && (login.revoked || !policy.canSetUp(login.backend, login.key))) {
+        if (
+          method !== "DELETE" &&
+          (login.revoked ||
+            (!(method === "GET" && login.completing) && !policy.canSetUp(login.backend, login.key)))
+        ) {
           if (method === "POST") await logins!.revoke(slot, login);
           return refuse();
+        }
+      }
+      if (agent && method === "POST" && setup && logins) {
+        if (!login) return refuse(404, "login_not_found");
+        if (login.backend === "antigravity" && login.key) {
+          const key = login.key;
+          context.prepareCode = async (choice) => {
+            const question = await setup.accountQuestion(key);
+            if (question && !choice) {
+              reply.code(409).send({ code: "account_choice_required", account_question: question });
+              return false;
+            }
+            if (!choice) return true;
+            const state = await logins.step(login, false);
+            if (
+              !isRecord(state) ||
+              state.state !== "url_ready" ||
+              state.expects_code !== true ||
+              logins.lookup(slot, loginId) !== login
+            ) {
+              refuse(409, "code_not_expected");
+              return false;
+            }
+            const live = await setup.policy(email);
+            if (
+              !live ||
+              live.id !== login.userId ||
+              live.disabled ||
+              login.revoked ||
+              !live.canSetUp("antigravity", key)
+            ) {
+              await logins.revoke(slot, login);
+              refuse();
+              return false;
+            }
+            login.completing = choice === "different" && !live.canSetUp("antigravity");
+            try {
+              context.permissionsRemoved = await setup.accountChoice(key, live.id, choice);
+              if (context.permissionsRemoved) login.permissionsRemoved = true;
+            } finally {
+              if (!context.permissionsRemoved) login.completing = false;
+            }
+            return true;
+          };
         }
       }
       if (prefix === central && method === "POST" && setup) {
@@ -152,12 +204,30 @@ export function registerSetupChecks(
           ctx.backend ?? "agent",
         );
       if (removed) {
-        const deferredNode = isRecord(payload) && payload.deferred
-          ? (request.params as { node_id: string }).node_id : undefined;
+        const deferredNode =
+          isRecord(payload) && payload.deferred ? (request.params as { node_id: string }).node_id : undefined;
         await logins.afterRemoval(removed, policy.id, deferredNode);
       }
     } else if (isRecord(payload) && typeof payload.code === "string") {
       setup.refusal(ctx.email, payload.code);
+    }
+    if (ctx.permissionsRemoved) {
+      await (provider.broadcastAccessChange ? provider.broadcastAccessChange() : setup.notify());
+    }
+    if (
+      (ctx.permissionsRemoved || ctx.previousRemoval) &&
+      isRecord(payload) &&
+      (reply.statusCode >= 400 || payload.state === "failed")
+    )
+      return { ...payload, permissions_removed: true };
+    if (
+      ctx.backend === "antigravity" &&
+      isRecord(payload) &&
+      payload.state === "url_ready" &&
+      payload.expects_code === true
+    ) {
+      const question = await setup.accountQuestion("node:" + (request.params as { node_id: string }).node_id);
+      if (question) return { ...payload, account_question: question };
     }
     const duplicate =
       isRecord(payload) &&

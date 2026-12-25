@@ -84,7 +84,8 @@ export function nodeClaudeTarget(nodeId: string): ClaudeAccountTarget {
   return { scope: "node", nodeId };
 }
 
-type ClaudeHttpError = ClaudeAuthError & { reason?: string };
+export type AccountQuestion = { roles: string[]; retained: string[] };
+type ClaudeHttpError = ClaudeAuthError & { reason?: string; account_question?: AccountQuestion; permissions_removed?: boolean };
 
 export class ClaudeAuthRequestError extends Error {
   constructor(
@@ -101,6 +102,9 @@ export class ClaudeAuthRequestError extends Error {
 function parseApiError(value: unknown): ClaudeHttpError | null {
   if (!isRecord(value) || typeof value.code !== "string") return null;
   return {
+    ...(isRecord(value.account_question) && Array.isArray(value.account_question.roles) && Array.isArray(value.account_question.retained)
+      ? { account_question: { roles: value.account_question.roles, retained: value.account_question.retained } } : {}),
+    ...(value.permissions_removed === true ? { permissions_removed: true } : {}),
     code: value.code,
     message: typeof value.message === "string" ? value.message : "",
     ...(typeof value.reason === "string" ? { reason: value.reason } : {}),
