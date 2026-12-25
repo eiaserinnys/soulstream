@@ -1,4 +1,4 @@
-import { ClaudeAuthRequestError } from "../../lib/claude-auth-api";
+import { type AccountQuestion, ClaudeAuthRequestError } from "../../lib/claude-auth-api";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { retainEqualValue } from "@seosoyoung/soul-ui/lib/structural-sharing";
@@ -17,6 +17,8 @@ import {
   type AgentLoginProvider,
 } from "../../lib/agent-login-api";
 import type { AgentLoginFlow } from "../../../../packages/wire-schema/generated/typescript/index";
+
+type SheetFlow = AgentLoginFlow & { permissions_removed?: boolean; account_question?: AccountQuestion };
 
 type Props = {
   accessNote?: string;
@@ -40,13 +42,16 @@ const POLL_INTERVAL_MS = 1000;
 export function AgentLoginSheet({ accessNote, nodeId, provider, request, onClose, onDone, installCommand, scrollOnStepChange = true }: Props) {
   const { t } = useTranslation();
   const label = AGENT_LOGIN_PROVIDER_LABEL[provider];
-  const [flow, setFlow] = useState<AgentLoginFlow | null>(null);
+  const [flow, setFlow] = useState<SheetFlow | null>(null);
   const [requestError, setRequestError] = useState<{ cause: unknown } | null>(null);
   const flowRef = useRef(flow);
   const requestErrorRef = useRef(requestError);
   flowRef.current = flow;
   requestErrorRef.current = requestError;
   const [code, setCode] = useState("");
+  const [choice, setChoice] = useState<"same" | "different">();
+  const [removed, setRemoved] = useState(false);
+  const question = provider === "antigravity" ? flow?.account_question : undefined;
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   // 열 때 한 번만 시작한다. StrictMode가 효과를 두 번 돌려도 로그인은 하나다.
@@ -59,10 +64,11 @@ export function AgentLoginSheet({ accessNote, nodeId, provider, request, onClose
   const context = useRef({ nodeId, request, onDone });
   context.current = { nodeId, request, onDone };
 
-  const accept = useCallback((next: AgentLoginFlow) => {
+  const accept = useCallback((next: SheetFlow) => {
     activeLogin.current = { loginId: next.login_id, shouldCancel: !isTerminalAgentLoginState(next.state) };
     const retained = retainEqualValue(flowRef.current, next);
     if (retained !== flowRef.current) {
+      if (!next.account_question) setChoice(undefined);
       flowRef.current = retained;
       setFlow(retained);
     }
@@ -77,6 +83,8 @@ export function AgentLoginSheet({ accessNote, nodeId, provider, request, onClose
     inFlight.current = true;
     setBusy(true);
     setRequestError(null);
+    setChoice(undefined);
+    setRemoved(false);
     setCode("");
     setFlow(null);
     flowRef.current = null;
@@ -144,7 +152,7 @@ export function AgentLoginSheet({ accessNote, nodeId, provider, request, onClose
   }, [accept, flow, loginId, polling, provider, state]);
 
   async function submitCode() {
-    if (!flow || inFlight.current || !code.trim()) return;
+    if (!flow || inFlight.current || !code.trim() || (question && !choice)) return;
     inFlight.current = true;
     setBusy(true);
     setRequestError(null);
@@ -152,8 +160,17 @@ export function AgentLoginSheet({ accessNote, nodeId, provider, request, onClose
     // 붙여 넣은 코드는 보낸 즉시 화면 상태에서 지운다.
     setCode("");
     try {
-      accept(await submitAgentLoginCode(context.current.request, context.current.nodeId, flow.login_id, submitted));
+      accept(await submitAgentLoginCode(context.current.request, context.current.nodeId, flow.login_id, submitted, question && choice));
     } catch (caught) {
+      if (caught instanceof ClaudeAuthRequestError) {
+        if (caught.apiError?.code === "account_choice_required" && caught.apiError.account_question) {
+          setCode(submitted);
+          setChoice(undefined);
+          accept({ ...flow, account_question: caught.apiError.account_question });
+          return;
+        }
+        if (caught.apiError?.permissions_removed) setRemoved(true);
+      }
       setRequestError({ cause: caught });
     } finally {
       inFlight.current = false;
@@ -200,7 +217,7 @@ export function AgentLoginSheet({ accessNote, nodeId, provider, request, onClose
   const terminal = flow !== null && isTerminalAgentLoginState(flow.state);
   const failedText = flow?.state === "failed" ? agentLoginFailureMessage(provider, flow.error?.code, t) : null;
   const message = requestError && agentLoginRequestErrorMessage(provider, requestError.cause, t);
-  const visibleError = message ?? failedText ?? (flow?.state === "cancelled" ? t("accounts.login.cancelled") : null);
+  const visibleError = removed || flow?.permissions_removed ? t("accounts.login.removed") : message ?? failedText ?? (flow?.state === "cancelled" ? t("accounts.login.cancelled") : null);
   const asksForCode = flow?.state === "url_ready" && flow.expects_code;
   const showsDeviceCode = flow?.state === "url_ready" && !flow.expects_code && Boolean(flow.user_code);
 
@@ -244,7 +261,7 @@ export function AgentLoginSheet({ accessNote, nodeId, provider, request, onClose
 
     {asksForCode ? <>
       <p className="c724-auth-hint">{t("accounts.login.pasteBrowserCode")}</p>
-      <div className="c724-auth-code-row">
+      <div className={question ? "flex flex-col gap-3" : "c724-auth-code-row"}>
         <Input
           aria-label={t("accounts.login.codeLabel", { value: label })}
           autoComplete="off"
@@ -257,7 +274,16 @@ export function AgentLoginSheet({ accessNote, nodeId, provider, request, onClose
           onChange={(event) => setCode(event.currentTarget.value)}
           onKeyDown={(event) => { if (event.key === "Enter") void submitCode(); }}
         />
-        <Button variant="default" size="sm" disabled={busy || !code.trim()} onClick={() => void submitCode()}>{t("accounts.login.submit")}</Button>
+        {question && <fieldset className="min-w-0 space-y-2 rounded-floor border border-border p-3 text-sm break-words" disabled={busy}>
+          <legend className="font-medium">{t("accounts.login.sameQuestion", { value: nodeId })}</legend>
+          {(["same", "different"] as const).map(option => <label key={option} className="flex items-start gap-2">
+            <input className="mt-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background" type="radio" name="accountChoice" required checked={choice === option} onChange={() => setChoice(option)} />
+            {t(option === "same" ? "accounts.login.same" : "accounts.login.different")}
+          </label>)}
+          <p className="c724-auth-hint">{t("accounts.login.removeRoles", { roles: question.roles.join(", ") })}</p>
+          {question.retained.length > 0 && <p className="c724-auth-hint">{t("accounts.login.keepRoles", { roles: question.retained.join(", ") })}</p>}
+        </fieldset>}
+        <Button variant="default" size="sm" disabled={busy || !code.trim() || (!!question && !choice)} onClick={() => void submitCode()}>{t("accounts.login.submit")}</Button>
       </div>
     </> : null}
 

@@ -517,7 +517,7 @@ export function ComponentsReviewPage() {
             <Sample name="RolesAndGroups" state="AI 백엔드 및 계정 · 사용 · 거부 · 규칙"><RoleEditorSample/></Sample>
             <Sample name="V3GlobalToolbar" state="PAS 창 툴바와 기존 대시보드 툴바 · atom 단추 있음/없음"><SettingsToolbarReviewSamples/></Sample>
             <Sample name="NodeProvidersPanel · 코딩 에이전트 행" state="연결 안 됨(연결) · 연결됨(다시 연결) · 단추 없음(login_supported 거짓)"><CodingAgentRowReviewSamples/></Sample>
-            <Sample name="AgentLoginSheet" state="Codex 주소와 코드 · Antigravity 코드 입력칸 · 확인 중 · 연결됨 · 실패(device_code_disabled, invalid_code)"><AgentLoginSheetReviewSamples/></Sample>
+            <Sample name="AgentLoginSheet" state="Codex 주소와 코드 · Antigravity 코드 입력칸과 계정 확인 · 확인 중 · 연결됨 · 실패(device_code_disabled, invalid_code)"><AgentLoginSheetReviewSamples/></Sample>
             <Sample name="BackendSetupScreen" state="First sign-in · two Claude accounts">
               <div inert><BackendSetupScreen nodes={[{ name: "Studio", system: "linux", sandbox: true, backends: [
                 { id: "claude", state: "connected", accounts: ["alex@example.test", "mina@example.test"] },

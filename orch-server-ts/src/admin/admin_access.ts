@@ -5,6 +5,7 @@ import { isWorkerRequest, verifyServiceBearerAuthorization, type ServiceBearerOp
 import type { FastifyReply, FastifyRequest } from "fastify";
 
 export type AdminAccessProvider = {
+  broadcastAccessChange?: () => Promise<void> | void;
   backendSetup?: BackendSetup;
   agentActor?: (request: FastifyRequest) => Promise<string | null> | string | null;
   currentEmail: (

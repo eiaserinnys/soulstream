@@ -95,6 +95,7 @@ const sheetRequest = (flow: AgentLoginFlow): typeof fetch => async (_input, init
 
 export const AGENT_LOGIN_REVIEW_SCENES = [
   { id: "codex-url-ready", label: "Codex · 주소와 코드", provider: "codex" as const, flow: () => flowOf("codex", "url_ready", { auth_url: "https://auth.example.invalid/codex/device", user_code: "WXYZ-1234", expires_at: new Date(Date.now() + 14 * 60_000).toISOString() }) },
+  { id: "antigravity-question", label: "Antigravity · 계정 확인", provider: "antigravity" as const, flow: () => ({ ...flowOf("antigravity", "url_ready", { auth_url: "https://example.invalid" }), account_question: { roles: ["Engineering", "Research"], retained: ["Default users"] } }) },
   { id: "antigravity-url-ready", label: "Antigravity · 주소와 코드 입력칸", provider: "antigravity" as const, flow: () => flowOf("antigravity", "url_ready", { auth_url: "https://auth.example.invalid/antigravity/oauth" }) },
   { id: "verifying", label: "확인 중", provider: "codex" as const, flow: () => flowOf("codex", "verifying") },
   { id: "done", label: "연결되었습니다", provider: "codex" as const, flow: () => flowOf("codex", "done") },

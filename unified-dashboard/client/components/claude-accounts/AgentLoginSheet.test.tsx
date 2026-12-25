@@ -151,6 +151,24 @@ describe("AgentLoginSheet", () => {
     expect(server.count("GET")).toBe(1);
   });
 
+  it("keeps the code and requires an explicit choice after 409", async () => {
+    const ready = flow("url_ready", "antigravity", { auth_url: AUTH_URL });
+    const account_question = { roles: ["Engineering", "Research"], retained: ["Default users"] };
+    const server = fakeServer({ post: [ready], code: [Response.json({ code: "account_choice_required", account_question }, { status: 409 }), flow("done", "antigravity")] });
+    await open("antigravity", server.request);
+    const input = host.querySelector("input")!;
+    expect(host.querySelector("fieldset")).toBeNull();
+    await typeInto(input, PASTED_CODE);
+    await press("제출");
+    expect(input.value).toBe(PASTED_CODE);
+    expect(text()).toContain("Engineering, Research");
+    expect(text()).toContain("Default users");
+    expect(buttons().find(b => b.textContent?.includes("제출"))!.disabled).toBe(true);
+    await act(async () => host.querySelectorAll<HTMLInputElement>("input[type=radio]")[1]!.click());
+    await press("제출");
+    expect(server.calls.at(-1)?.body).toEqual({ code: PASTED_CODE, accountChoice: "different" });
+  });
+
   it("asks Antigravity for the pasted code, posts it as the body, and clears the input right away", async () => {
     let releaseCode!: (value: Response) => void;
     const pending = new Promise<Response>((resolve) => { releaseCode = resolve; });

@@ -179,10 +179,11 @@ describe("노드 Codex와 Antigravity 로그인 경로", () => {
       app.inject({ method: "POST", url: `${base}/login-a/code`, payload: { code: "   " } }),
       app.inject({ method: "POST", url: `${base}/login-a/code`, payload: { code: 12 } }),
       app.inject({ method: "POST", url: `${base}/login-a/code`, payload: { code: "x", extra: true } }),
+      app.inject({ method: "POST", url: `${base}/login-a/code`, payload: { code: "x", accountChoice: "same" } }),
       app.inject({ method: "POST", url: `${base}/login-a/code`, payload: { code: "x".repeat(5_000) } }),
       app.inject({ method: "POST", url: `${base}/login-a/code` }),
     ]);
-    expect(responses.map((response) => response.statusCode)).toEqual([422, 422, 422, 422, 422, 422, 422]);
+    expect(responses.map((response) => response.statusCode)).toEqual([422, 422, 422, 422, 422, 422, 422, 422]);
     expect(responses.every((response) => response.json().code === "invalid_request")).toBe(true);
     expect(sent).toEqual([]);
     await app.close();

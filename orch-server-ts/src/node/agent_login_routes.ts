@@ -66,8 +66,11 @@ export function registerAgentLoginRoutes(app: FastifyInstance, options: AgentLog
     "/api/nodes/:node_id/agent-logins/:login_id/code",
     async (request, reply) => {
       // 본문은 이 경로의 처리기 밖으로 나가지 않는다. 요청 로그에도 본문은 실리지 않는다.
-      const code = parseCodeBody(request.body);
-      if (code === null) return sendLoginError(reply, 422, "invalid_request", "올바르지 않은 인증 코드입니다.");
+      const prepare = setupCaller(request)?.prepareCode;
+      const body = parseCodeBody(request.body, !!prepare);
+      if (!body) return sendLoginError(reply, 422, "invalid_request", "올바르지 않은 인증 코드입니다.");
+      if (prepare && !(await prepare(body.accountChoice))) return reply;
+      const { code } = body;
       return sendLoginCommand(request, reply, options, request.params.node_id,
         { type: "agent_login_submit_code", login_id: request.params.login_id, code }, 200);
     },
@@ -148,8 +151,11 @@ function safeErrorCode(value: unknown): string {
     : "node_command_rejected";
 }
 
-function parseCodeBody(value: unknown): string | null {
-  if (!isRecord(value) || Object.keys(value).some((key) => key !== "code")) return null;
-  const code = value.code;
-  return typeof code === "string" && code.trim().length > 0 && code.length <= MAX_CODE_BODY_LENGTH ? code : null;
+function parseCodeBody(value: unknown, allowChoice: boolean): { code: string; accountChoice?: "same" | "different" } | null {
+  if (!isRecord(value) || Object.keys(value).some(key => key !== "code" && key !== "accountChoice")) return null;
+  const { code, accountChoice } = value;
+  if (typeof code !== "string" || !code.trim() || code.length > MAX_CODE_BODY_LENGTH) return null;
+  if (accountChoice === undefined) return { code };
+  if (!allowChoice || (accountChoice !== "same" && accountChoice !== "different")) return null;
+  return { code, accountChoice };
 }

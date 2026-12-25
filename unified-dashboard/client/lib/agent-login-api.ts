@@ -38,8 +38,8 @@ export function getAgentLogin(request: typeof fetch, nodeId: string, loginId: st
   return requestClaudeAuthData<AgentLoginFlow>(request, loginPath(nodeId, loginId));
 }
 
-export function submitAgentLoginCode(request: typeof fetch, nodeId: string, loginId: string, code: string): Promise<AgentLoginFlow> {
-  return requestClaudeAuthData<AgentLoginFlow>(request, `${loginPath(nodeId, loginId)}/code`, { method: "POST", body: { code } });
+export function submitAgentLoginCode(request: typeof fetch, nodeId: string, loginId: string, code: string, accountChoice?: "same" | "different"): Promise<AgentLoginFlow> {
+  return requestClaudeAuthData<AgentLoginFlow>(request, `${loginPath(nodeId, loginId)}/code`, { method: "POST", body: { code, accountChoice } });
 }
 
 export function cancelAgentLogin(request: typeof fetch, nodeId: string, loginId: string): Promise<AgentLoginFlow> {
