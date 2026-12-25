@@ -23,7 +23,7 @@ import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
-import { makeClaudeEngine, makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
+import { makeClaudeEngine, makeCodexEngine, makeDeliveryRecorder, makeTaskFixture } from "../helpers/task_fixture.js";
 
 const logger = pino({ level: "silent" });
 const agent: AgentProfile = {
@@ -246,6 +246,7 @@ function taskExecutor(
   contextBuilder?: ReturnType<typeof makeContextBuilder>,
   sessionMutations?: { setModelSelection: ReturnType<typeof vi.fn> },
   queuedTerminalResume?: (task: Task) => Promise<void>,
+  deliveryConsumptionRecorder?: ReturnType<typeof makeDeliveryRecorder>,
 ) {
   return makeTaskExecutor({
     engineFactory,
@@ -257,6 +258,7 @@ function taskExecutor(
     modelCatalog: runtime.modelCatalog,
     sessionMutations,
     queuedTerminalResume,
+    deliveryConsumptionRecorder,
     persistentDecisionRuntime: {
       persistentSessions: runtime.persistentSessions,
       providerUsage: runtime.providerUsage,
@@ -966,16 +968,29 @@ describe("TaskExecutor persistent decision wiring", () => {
   });
 
   it.each([
-    { persistent: true, retryFails: false },
-    { persistent: true, retryFails: true },
-    { persistent: false, retryFails: false },
-  ])("handles a writer lock with persistent=$persistent and retryFails=$retryFails", async ({ persistent, retryFails }) => {
+    { label: "successful replay", persistent: true, outcome: "success" },
+    { label: "second writer lock", persistent: true, outcome: "retry_lock" },
+    { label: "rollover request fails", persistent: true, outcome: "request_failure" },
+    { label: "runtime follow-up leaves rollover pending", persistent: true, outcome: "pending" },
+    { label: "ordinary session", persistent: false, outcome: "ordinary" },
+  ])("settles a Codex writer lock delivery: $label", async ({ persistent, outcome }) => {
     const task = makeTask();
     task.persistent = persistent;
     task.modelPreset = "codex-6.1-quebec";
     task.modelPresetBackend = "codex";
+    const input: InterventionMessage = {
+      text: "original input",
+      user: "Alice",
+      callerInfo: { source: "browser", display_name: "Alice" },
+      attachmentPaths: ["/tmp/replay.png"],
+      deliveryId: "a1a1a1a1-a1a1-41a1-81a1-a1a1a1a1a1a1",
+      deliveryIntent: outcome === "pending" ? "runtime_followup" : "human_live_steer",
+    };
+    task.interventionQueue.push(input);
+    const delivery = makeDeliveryRecorder();
     const runtime = makeRuntime(task, []);
     const rollover = vi.spyOn(runtime.persistentSessions, "requestGenerationRollover");
+    if (outcome === "request_failure") rollover.mockRejectedValueOnce(new Error("metadata unavailable"));
     const locked = async function* () {
       yield {
         type: "error", fatal: true, error_code: "codex_active_writer",
@@ -984,46 +999,55 @@ describe("TaskExecutor persistent decision wiring", () => {
       throw new Error("Another Codex process or app currently has this thread open and holds its writer lock.");
     };
     const execute = vi.fn<EnginePort["execute"]>(locked);
-    if (!retryFails) {
+    if (outcome === "success") {
       execute.mockImplementationOnce(locked).mockImplementationOnce(async function* () {
         yield { type: "session", session_id: "native-new" } as SSEEventPayload;
+        yield { type: "assistant_message", content: "replayed", timestamp: 1 } as SSEEventPayload;
         yield firstCallComplete(1_000, 0);
       });
     }
     const replayExecutor = taskExecutor(task, runtime, () => makeCodexEngine(execute),
-      makeContextBuilder(), { setModelSelection: vi.fn(async () => undefined) });
+      makeContextBuilder(), { setModelSelection: vi.fn(async () => undefined) }, undefined, delivery);
     const resume = vi.fn(async (resuming: Task) => {
-      expect(resuming.interventionQueue).toEqual([expect.objectContaining({ text: task.prompt })]);
+      expect(resuming.interventionQueue).toEqual([input]);
+      expect(delivery.recordAdmissionFailure).not.toHaveBeenCalled();
       await runTurn(replayExecutor, resuming);
     });
     const executor = taskExecutor(task, runtime, () => makeCodexEngine(execute),
-      undefined, undefined, resume);
+      undefined, undefined, resume, delivery);
     await runTurn(executor, task);
 
-    if (persistent) {
-      expect(rollover).toHaveBeenCalledOnce();
-      expect(resume).toHaveBeenCalledOnce();
-      await resume.mock.results[0]?.value;
-      expect(execute).toHaveBeenCalledTimes(2);
+    await resume.mock.results[0]?.value;
+    expect(rollover).toHaveBeenCalledTimes(persistent ? 1 : 0);
+    expect(task.interventionQueue).toEqual([]);
+
+    const replayed = outcome === "success" || outcome === "retry_lock" || outcome === "pending";
+    expect(resume).toHaveBeenCalledTimes(replayed ? 1 : 0);
+    expect(execute).toHaveBeenCalledTimes(replayed ? 2 : 1);
+
+    if (outcome === "success" || outcome === "retry_lock") {
       const retry = execute.mock.calls[1]?.[0];
-      expect(retry?.prompt).toContain(task.prompt);
+      expect(retry?.prompt).toContain(input.text);
       expect(retry?.prompt).toContain("<persistent_checkpoint>");
+      expect(retry?.imageAttachmentPaths).toContain("/tmp/replay.png");
       expect(retry).not.toHaveProperty("resumeSessionId");
-      if (retryFails) {
-        expect(task.activeGenerationRollover?.number).toBe(2);
-        expect(task.status).toBe("error");
-      } else {
-        expect(task.persistentGeneration).toMatchObject({ number: 2, backendSessionId: "native-new" });
-        expect(task.status).toBe("completed");
-      }
-      expect(rollover).toHaveBeenCalledOnce();
-      expect(task.interventionQueue).toEqual([]);
+    }
+    if (outcome === "pending") {
+      expect(execute.mock.calls[1]?.[0]?.resumeSessionId).toBe("native-old");
+      expect(task.activeGenerationRollover).toBeUndefined();
+      expect(task.persistentGeneration?.pending?.reason).toBe("auto:codex_active_writer");
+    }
+
+    if (outcome === "success") {
+      expect(task.persistentGeneration).toMatchObject({ number: 2, backendSessionId: "native-new" });
+      expect(task.status).toBe("completed");
+      expect(delivery.recordConsumed).toHaveBeenCalledExactlyOnceWith(input, task, expect.any(String));
+      expect(delivery.recordAdmissionFailure).not.toHaveBeenCalled();
     } else {
-      expect(rollover).not.toHaveBeenCalled();
-      expect(resume).not.toHaveBeenCalled();
       expect(task.status).toBe("error");
       expect(task.error).toContain("holds its writer lock");
-      expect(task.interventionQueue).toEqual([]);
+      expect(delivery.recordConsumed).not.toHaveBeenCalled();
+      expect(delivery.recordAdmissionFailure).toHaveBeenCalledExactlyOnceWith(input, expect.any(String));
     }
   });
 

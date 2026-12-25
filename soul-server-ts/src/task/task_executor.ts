@@ -406,8 +406,8 @@ function staleRegistrationMark(verdict: NodeResponseVerdict): { staleRegistratio
 }
 
 export class TaskExecutor {
-  /** 턴 출력을 읽는 중인 task가 엔진 치명 오류로 그 읽기를 오류로 끝내는 길. */
   private readonly codexWriterReplay = new WeakMap<Task, readonly InterventionMessage[]>();
+  /** 턴 출력을 읽는 중인 task가 엔진 치명 오류로 그 읽기를 오류로 끝내는 길. */
   private readonly fatalEngineErrorFailers = new WeakMap<
     Task,
     { fail(error: Error): void; readonly waiters: number }
@@ -922,11 +922,12 @@ export class TaskExecutor {
     }
   }
 
-  private async recoverPersistentCodexWriter(task: Task): Promise<void> {
-    const replay = this.codexWriterReplay.get(task);
-    this.codexWriterReplay.delete(task);
+  private async recoverPersistentCodexWriter(
+    task: Task,
+    replay: readonly InterventionMessage[],
+  ): Promise<void> {
     const runtime = this.options.persistentDecisionRuntime;
-    if (!replay || !runtime || task.status !== "error" || task.terminalEventId === undefined) return;
+    if (!runtime || task.status !== "error" || task.terminalEventId === undefined) return;
 
     try {
       await runtime.persistentSessions.requestGenerationRollover(task.agentSessionId, {
@@ -2453,6 +2454,7 @@ export class TaskExecutor {
           );
           if (codexWriterLocked && task.persistent === true
             && task.activeGenerationRollover?.reason !== CODEX_WRITER_ROLLOVER_REASON
+            && task.persistentGeneration?.pending?.reason !== CODEX_WRITER_ROLLOVER_REASON
             && task.status === "error") {
             this.codexWriterReplay.set(task, currentTurnInterventions.length
               ? currentTurnInterventions
@@ -3272,16 +3274,23 @@ export class TaskExecutor {
     // 일반 세션의 다음 모델 pending은 terminal 저장보다 먼저 내구 기록되어야
     // 재개 뒤 첫 실행이 새 세대로 시작한다. 저장에 실패하면 기존 종료로 둔다.
     const fallbackPrepared = await this.prepareSessionModelFallback(task);
+    const writerReplay = this.codexWriterReplay.get(task);
+    this.codexWriterReplay.delete(task);
     await this.executorFinalizer.finalize(
       task,
-      settleEndedTurnDeliveries,
+      writerReplay
+        ? async () => {
+            // Requeue before settlement so the replay owns the original delivery.
+            await this.recoverPersistentCodexWriter(task, writerReplay);
+            await settleEndedTurnDeliveries?.();
+          }
+        : settleEndedTurnDeliveries,
       fallbackPrepared
         ? async (terminalTransitionApplied: boolean) =>
             await this.finishSessionModelFallback(task, terminalTransitionApplied)
         : undefined,
     );
     await this.decidePersistentLimitHit(task);
-    await this.recoverPersistentCodexWriter(task);
   }
 
   private async prepareSessionModelFallback(task: Task): Promise<boolean> {
