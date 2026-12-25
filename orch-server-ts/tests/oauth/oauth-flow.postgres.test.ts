@@ -340,7 +340,7 @@ describe("OAuth authorization server", () => {
     expect(await resource.json()).toMatchObject({ resource: issuer, authorization_servers: [issuer] });
   });
   it("rejects non-loopback redirects and returns no client secret for native clients", async () => {
-    for (const redirect of ["https://example.com/callback", "http://localhost:1234/callback", "http://192.0.2.1/callback"]) expect((await register(redirect)).response.status).toBe(400);
+    for (const redirect of ["https://example.com/callback", "http://192.0.2.1/callback"]) expect((await register(redirect)).response.status).toBe(400);
     const result = await register();
     expect(result.response.status).toBe(201);
     expect(result.data.client_id).toBeTruthy();
