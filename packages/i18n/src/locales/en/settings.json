@@ -1,4 +1,50 @@
 {
+  "atom": {
+    "connection": "Connection",
+    "loading": "Loading Atom settings…",
+    "retry": "Retry",
+    "intro": "Connect Atom to choose which Atom branches belong to your Soulstream folders. Create an admin key in Atom to get started.",
+    "guide": "Connection guide",
+    "key": "Atom admin key",
+    "connect": "Connect",
+    "replace": "Save admin key",
+    "replaceAction": "Replace admin key",
+    "disconnect": "Disconnect",
+    "disconnectDetail": "Disconnecting removes this server’s folder mappings and permission import state.",
+    "cancel": "Cancel",
+    "mappings": "Folders and branches",
+    "change": "Change",
+    "remove": "Remove",
+    "folder": "Soulstream folder",
+    "branch": "Atom branch",
+    "pickFolder": "Choose a folder",
+    "pickBranch": "Choose a branch",
+    "taken": "{{title}} (already mapped)",
+    "saveMapping": "Save mapping",
+    "addMapping": "Add mapping",
+    "state": {
+      "disabled": "Atom is turned off.",
+      "disconnected": "Disconnected",
+      "connected": "Atom is responding.",
+      "unavailable": "Atom isn’t responding to the saved key.",
+      "server_changed": "The Atom server changed. Enter an admin key for the new server."
+    },
+    "issuer": {
+      "none": "Atom has no sign-in issuer configured.",
+      "different": "Atom uses a different sign-in issuer from this Soulstream installation."
+    },
+    "error": {
+      "load": "Could not load Atom settings.",
+      "save": "Could not save the change.",
+      "refused": "Atom refused this admin key.",
+      "unavailable": "Could not reach Atom’s admin API.",
+      "stale_version": "These settings changed. Review the current settings and try again.",
+      "folder_missing": "This folder no longer exists.",
+      "branch_missing": "This Atom branch no longer exists.",
+      "branch_taken": "This Atom branch is already mapped.",
+      "mapping_missing": "This mapping was removed."
+    }
+  },
   "audit": {
     "atomHistory": "<atomLink>Atom</atomLink> keeps its own history under Settings → History (Admins only, when recording is enabled).",
     "user_id": "Person ID",
@@ -49,6 +95,10 @@
     "deny": "Deny"
   },
   "tabs": {
+    "atom": {
+      "label": "Atom",
+      "description": "Connect Atom and match folders to branches"
+    },
     "my_activity": {"label":"My activity","description":"View your actions and those of your agents."},
     "audit_log": {"label":"Audit log","description":"Search and export audit entries."},
     "agent_owners": {

@@ -1,0 +1,192 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@seosoyoung/soul-ui";
+import { inputClassName } from "../AgentAtomContextFields";
+import { SettingSelectRow } from "./SettingFieldWidget";
+
+const path = "/api/admin/atom";
+type Branch = { id: string; title: string; parent_node_id: string | null };
+type Mapping = { branchId: string; branchTitle: string; folderId: string };
+type Connection = {
+  enabled: boolean;
+  version: number | null;
+  state: "disconnected" | "connected" | "unavailable" | "server_changed";
+  issuer?: "none" | "same" | "different";
+  branches?: Branch[];
+  folders?: { id: string; name: string }[];
+  mappings?: Mapping[];
+};
+
+export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch }) {
+  const { t } = useTranslation();
+  const [connection, setConnection] = useState<Connection>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [folderId, setFolderId] = useState("");
+  const [branchId, setBranchId] = useState("");
+  const [editing, setEditing] = useState<string>();
+  const [replacingKey, setReplacingKey] = useState(false);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const response = await request(path, { signal });
+      if (!response.ok) throw new Error();
+      const data: Connection = await response.json();
+      if (!signal?.aborted) setConnection(data);
+    } catch {
+      if (!signal?.aborted) setError("load");
+    }
+  }, [request]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void refresh(controller.signal);
+    return () => controller.abort();
+  }, [refresh]);
+
+  async function mutate(endpoint: string, method: string, fields = {}) {
+    if (!connection || busy) return false;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await request(path + endpoint, {
+        method, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ version: connection.version, ...fields }),
+      });
+      if (!response.ok) {
+        const { code } = await response.json();
+        const known = ["refused", "unavailable", "stale_version", "folder_missing", "branch_missing", "branch_taken", "mapping_missing"];
+        setError(known.includes(code) ? code : "save");
+        if (response.status === 409) await refresh();
+        return false;
+      }
+      await refresh();
+      return true;
+    } catch {
+      setError("save");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveKey(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const key = new FormData(event.currentTarget).get("atomKey");
+    event.currentTarget.reset();
+    if (await mutate("/connection", "PUT", { key })) setReplacingKey(false);
+  }
+
+  function resetMapping() {
+    setFolderId("");
+    setBranchId("");
+    setEditing(undefined);
+  }
+
+  async function saveMapping(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const branch = connection?.branches?.find(({ id }) => id === branchId);
+    if (branch && await mutate("/mapping", "PUT", {
+      folderId, branchId, parentId: branch.parent_node_id, previousBranchId: editing,
+    })) resetMapping();
+  }
+
+  const version = connection?.version ?? null;
+  const enteringKey = version === null || replacingKey || connection?.state === "server_changed";
+  const available = connection?.state === "connected";
+  const branches = connection?.branches ?? [];
+  const folders = connection?.folders ?? [];
+  const mappings = connection?.mappings ?? [];
+  const taken = new Set(mappings.filter(row => row.branchId !== editing).map(row => row.branchId));
+  const state = connection?.enabled ? connection.state : "disabled";
+
+  return <div className="min-w-0 space-y-4">
+    <section aria-label={t("settings.atom.connection")}>
+      <h3 className="font-semibold">{t("settings.atom.connection")}</h3>
+      {error && <p role="alert" className="text-destructive-foreground">{t(`settings.atom.error.${error}`)}</p>}
+      {!connection && !error && <p role="status">{t("settings.atom.loading")}</p>}
+      {error === "load" && <Button onClick={() => { setError(""); void refresh(); }}>{t("settings.atom.retry")}</Button>}
+      {connection && <div className="space-y-2">
+        <p role="status">{t(`settings.atom.state.${state}`)}</p>
+        {connection.state === "disconnected" && connection.enabled && <>
+          <p>{t("settings.atom.intro")}</p>
+          <a className="underline" href="https://github.com/eiaserinnys/soulstream/blob/main/docs/guide/configuration.md#connect-an-existing-atom-installation">{t("settings.atom.guide")}</a>
+        </>}
+        {connection.issuer && connection.issuer !== "same" && <p>{t(`settings.atom.issuer.${connection.issuer}`)}</p>}
+        {connection.enabled && enteringKey && <form className="space-y-2" onSubmit={saveKey}>
+          <SettingSelectRow label={t("settings.atom.key")}>{id =>
+            <input id={id} name="atomKey" type="password" autoComplete="off" required autoFocus={replacingKey} maxLength={1024} className={inputClassName} />
+          }</SettingSelectRow>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy}>{t(version === null ? "settings.atom.connect" : "settings.atom.replace")}</Button>
+            {replacingKey && <Button type="button" variant="outline" onClick={() => setReplacingKey(false)}>{t("settings.atom.cancel")}</Button>}
+          </div>
+        </form>}
+        <div className="flex flex-wrap gap-2">
+        {connection.enabled && !enteringKey &&
+          <Button variant="outline" disabled={busy} onClick={() => setReplacingKey(true)}>{t("settings.atom.replaceAction")}</Button>}
+        {version !== null && (!confirmDisconnect ?
+          <Button variant="outline" disabled={busy} onClick={() => setConfirmDisconnect(true)}>{t("settings.atom.disconnect")}</Button> :
+          <div className="space-y-2">
+            <p>{t("settings.atom.disconnectDetail")}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={busy} onClick={async () => {
+                if (await mutate("/connection", "DELETE")) {
+                  resetMapping();
+                  setReplacingKey(false);
+                  setConfirmDisconnect(false);
+                }
+              }}>{t("settings.atom.disconnect")}</Button>
+              <Button variant="outline" disabled={busy} onClick={() => setConfirmDisconnect(false)}>{t("settings.atom.cancel")}</Button>
+            </div>
+          </div>)}
+        {connection.state === "unavailable" &&
+          <Button variant="outline" disabled={busy} onClick={() => { setError(""); void refresh(); }}>{t("settings.atom.retry")}</Button>}
+        </div>
+      </div>}
+    </section>
+    {(available || mappings.length > 0) && <section className="space-y-2" aria-label={t("settings.atom.mappings")}>
+      <h3 className="font-semibold">{t("settings.atom.mappings")}</h3>
+      <ul className="space-y-2">
+        {mappings.map(row => <li key={row.branchId} className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1 break-words">
+            <div>{folders.find(folder => folder.id === row.folderId)?.name ?? t("settings.atom.error.folder_missing")}</div>
+            <div>{branches.find(branch => branch.id === row.branchId)?.title ?? row.branchTitle}</div>
+            {available && !branches.some(branch => branch.id === row.branchId) && <div>{t("settings.atom.error.branch_missing")}</div>}
+          </div>
+          <Button variant="outline" disabled={busy || !available} onClick={() => {
+            setEditing(row.branchId);
+            setFolderId(row.folderId);
+            setBranchId(row.branchId);
+          }}>{t("settings.atom.change")}</Button>
+          <Button variant="outline" disabled={busy} onClick={async () => {
+            if (await mutate("/mapping", "DELETE", { branchId: row.branchId }) && editing === row.branchId) resetMapping();
+          }}>{t("settings.atom.remove")}</Button>
+        </li>)}
+      </ul>
+      {available && <form className="space-y-2" onSubmit={saveMapping}>
+        <SettingSelectRow label={t("settings.atom.folder")}>{id =>
+          <select id={id} required value={folderId} onChange={event => setFolderId(event.target.value)} className={inputClassName}>
+            <option value="">{t("settings.atom.pickFolder")}</option>
+            {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+          </select>
+        }</SettingSelectRow>
+        <SettingSelectRow label={t("settings.atom.branch")}>{id =>
+          <select id={id} required value={branchId} onChange={event => setBranchId(event.target.value)} className={inputClassName}>
+            <option value="">{t("settings.atom.pickBranch")}</option>
+            {branches.map(branch => <option key={branch.id} value={branch.id} disabled={taken.has(branch.id)}>
+              {taken.has(branch.id) ? t("settings.atom.taken", { title: branch.title }) : branch.title}
+            </option>)}
+          </select>
+        }</SettingSelectRow>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={busy || !folderId || !branches.some(branch => branch.id === branchId)}>
+            {t(editing ? "settings.atom.saveMapping" : "settings.atom.addMapping")}
+          </Button>
+          {editing && <Button type="button" variant="outline" onClick={resetMapping}>{t("settings.atom.cancel")}</Button>}
+        </div>
+      </form>}
+    </section>}
+  </div>;
+}

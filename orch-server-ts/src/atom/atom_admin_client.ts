@@ -22,7 +22,7 @@ export function createAtomAdminClient(
   serverUrl: string,
   readKey: () => Promise<string | undefined>,
 ) {
-  async function read<T>(path: string, schema: z.ZodType<T>, candidate?: string): Promise<T> {
+  async function read<T>(path: string, schema: z.ZodType<T>, candidate?: string, signal = AbortSignal.timeout(5_000)): Promise<T> {
     const key = candidate ?? await readKey();
     if (!key) throw new AtomAdminError("disconnected");
 
@@ -30,22 +30,34 @@ export function createAtomAdminClient(
       const response = await fetch(new URL(`/api/admin/v1/${path}`, serverUrl), {
         headers: { Authorization: `Bearer ${key}` },
         redirect: "error",
-        signal: AbortSignal.timeout(5_000),
+        signal,
       });
       if (response.status === 401 || response.status === 403) {
         throw new AtomAdminError("refused");
       }
       if (!response.ok) throw new AtomAdminError("unavailable");
-      return schema.parse(await response.json());
+      const payload = schema.parse(await response.json());
+      if (JSON.stringify(payload).includes(key)) throw new AtomAdminError("unavailable");
+      return payload;
     } catch (error) {
       if (error instanceof AtomAdminError) throw error;
       throw new AtomAdminError("unavailable");
     }
   }
 
+  const list = (parent?: string, signal?: AbortSignal) =>
+    read(parent ? `nodes?parent=${encodeURIComponent(parent)}` : "nodes", branches, undefined, signal);
+
   return {
     status: (candidate?: string) => read("status", status, candidate),
-    branches: (parent?: string) =>
-      read(parent ? `nodes?parent=${encodeURIComponent(parent)}` : "nodes", branches),
+    branches: list,
+    async tree() {
+      const signal = AbortSignal.timeout(5_000);
+      const result = await list(undefined, signal);
+      for (const branch of result) {
+        if (branch.has_children) result.push(...await list(branch.id, signal));
+      }
+      return result;
+    },
   };
 }

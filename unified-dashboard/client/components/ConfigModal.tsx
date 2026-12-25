@@ -1,3 +1,4 @@
+import { AtomSettingsTab } from "./config/AtomSettingsTab";
 import { AuditEntriesTab } from "./AuditEntriesTab";
 import { InstallationSettingsTab } from "./installation/InstallationSettingsTab";
 import { RuntimeConfigSettingsTab } from "./runtime-config/RuntimeConfigSettingsTab";
@@ -280,6 +281,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 <AgentProfileEditorTab request={api?.request} initialMcpTarget={agentMcpTarget} onEditMcpProfile={profileId => openTab("mcp", () => setMcpProfileTarget(profileId))} onOpenBundles={() => openTab("context_bundles", () => {})} />
               ) : selectedDefinition?.id === "context_bundles" ? (
                 <ContextBundleSettingsTab request={api?.request} />
+              ) : selectedDefinition?.id === "atom" ? (
+                open && !mobileIndex ? <AtomSettingsTab request={api?.request} /> : null
               ) : selectedDefinition?.id === "skills" ? (
                 open && !mobileIndex ? <SkillCatalogTab request={api?.request} /> : null
               ) : selectedDefinition?.id === "owned_agents" ? (
