@@ -10,6 +10,7 @@ type Preview = {
   version: number;
   fingerprint: string;
   empty: boolean;
+  autoComplete: boolean;
   closures?: { userId: string; folderId: string; branch: string }[];
   people: { userId: string; email: string; offers: Folder[]; changes: Change[]; closed: (Folder & { reason: string })[] }[];
   retained: { grant: { id: string; node_id: string; level: string }; reason: string; branch?: string; principal?: string | null }[];
@@ -43,7 +44,7 @@ export function AtomPermissionImport({ request, version, done, branches }: {
       if (!response.ok) throw new Error();
       let next = await response.json() as Preview | { state: "skipped" };
       const noPermissions = action === "preview" && !selection.length &&
-        next.state === "preview" && next.empty;
+        next.state === "preview" && next.autoComplete;
       if (noPermissions && next.state === "preview") {
         const completed = await request("/api/admin/atom/import/apply", {
           method: "POST", headers: { "Content-Type": "application/json" },

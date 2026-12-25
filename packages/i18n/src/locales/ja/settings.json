@@ -80,6 +80,7 @@
         "unlinked": "確認済みのアカウントのリンクがありません",
         "inactive": "無効なアカウント",
         "admin": "Atom の管理者",
+        "soulstream_admin": "Soulstream 管理者",
         "whole_tree": "ツリー全体にアクセスできるアカウント",
         "unmapped": "対応するフォルダーがありません",
         "excluded": "除外したフォルダー",

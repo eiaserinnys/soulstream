@@ -213,7 +213,9 @@ export function registerAtomConnectionRoutes(
         ...row, branch: tree.get(row.grant.node_id)?.label,
         principal: row.grant.user_id ? emails.get(row.grant.user_id) : row.grant.group_id ?? row.grant.key_id,
       }));
-      const preview = { ...calculated, closures, retained };
+      const autoComplete = calculated.empty && retained.length === 0 && closures.length === 0 &&
+        calculated.people.every(person => person.closed.length === 0);
+      const preview = { ...calculated, closures, retained, autoComplete };
       if (!("fingerprint" in input)) return { state: "preview", ...preview };
       if (input.version !== preview.version || input.fingerprint !== preview.fingerprint) {
         return { state: "changed", ...preview };

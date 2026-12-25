@@ -18,6 +18,10 @@ it("previews and imports confirmed grants once, then retries handover until appl
   const blocked = randomUUID();
   const atomPerson = randomUUID();
   const grantId = randomUUID();
+  const adminPerson = randomUUID();
+  const adminGrant = randomUUID();
+  const blockedBranch = randomUUID();
+  const blockedGrant = randomUUID();
   const fingerprint = "a".repeat(64);
   let failApply = true;
   let level = "read";
@@ -28,13 +32,20 @@ it("previews and imports confirmed grants once, then retries handover until appl
       case "status": return Response.json({ version: 1, oidc_issuer: issuer });
       case "nodes": return Response.json(endpoint.searchParams.has("parent")
         ? [{ id: child, parent_node_id: node, title: "Child", has_children: false },
+          { id: blockedBranch, parent_node_id: node, title: "Also mapped", has_children: false },
           { id: blocked, parent_node_id: node, title: "Blocked in Atom", has_children: false }]
         : [{ id: node, parent_node_id: null, title: "Root", has_children: true }]);
       case "people": return Response.json([{ id: atomPerson, email: "different@example.test",
         role: "editor", access_scope: "branches", is_active: true,
-        identities: [{ issuer, subject: member, confirmed: true }] }]);
+        identities: [{ issuer, subject: member, confirmed: true }] },
+        { id: adminPerson, email: "admin@example.test", role: "editor", access_scope: "branches",
+          is_active: true, identities: [{ issuer, subject: owner, confirmed: true }] }]);
       case "grants": return Response.json([{ id: grantId, node_id: node, level, source: "manual",
         user_id: atomPerson, key_id: null, group_id: null, everyone: false },
+        { id: adminGrant, node_id: node, level: "read", source: "manual",
+          user_id: adminPerson, key_id: null, group_id: null, everyone: false },
+        { id: blockedGrant, node_id: blockedBranch, level: "read", source: "manual",
+          user_id: atomPerson, key_id: null, group_id: null, everyone: false },
         { id: blocked, node_id: blocked, level: "none", source: "manual",
           user_id: atomPerson, key_id: null, group_id: null, everyone: false }]);
       case "apply": {
@@ -47,17 +58,21 @@ it("previews and imports confirmed grants once, then retries handover until appl
       shortfalls: [], accounts: [], problems: [] });
   });
   let member: string;
+  let owner: string;
   try {
     const [user] = await sql<{ id: string }[]>`
       INSERT INTO users(email) VALUES ('member@example.test') RETURNING id`;
     member = user!.id;
     await sql`INSERT INTO users(email, is_admin) VALUES ('owner@local', true) ON CONFLICT DO NOTHING`;
+    const [admin] = await sql<{ id: string }[]>`SELECT id FROM users WHERE email = 'owner@local'`;
+    owner = admin!.id;
     await sql`INSERT INTO folders(id, name) VALUES ('root', 'Root')`;
     await sql`INSERT INTO folders(id, name, parent_folder_id)
       VALUES ('child', 'Child', 'root'), ('atom-none', 'Blocked in Atom', 'root')`;
     await sql`INSERT INTO atom_connection(server_url, admin_key) VALUES (${url}, 'fixture-secret')`;
     await sql`INSERT INTO atom_branch_mappings(atom_node_id, atom_node_title, folder_id)
-      VALUES (${node}, 'Root', 'root'), (${child}, 'Child', 'child'), (${blocked}, 'Blocked in Atom', 'atom-none')`;
+      VALUES (${node}, 'Root', 'root'), (${child}, 'Child', 'child'), (${blocked}, 'Blocked in Atom', 'atom-none'),
+        (${blockedBranch}, 'Also mapped', 'atom-none')`;
     await sql`INSERT INTO cards(id, folder_id, position_key, title) VALUES ('import-card', 'root', 'a', 'Imported visibility')`;
     await sql`INSERT INTO sessions(session_id, agent_id, folder_id, created_by_user_id)
       VALUES ('import-session', 'fixture', 'root', ${member})`;
@@ -86,8 +101,20 @@ it("previews and imports confirmed grants once, then retries handover until appl
     });
     expect((await call("import/preview", {}, "member@example.test")).statusCode).toBe(403);
     expect((await call("sync/preview")).json()).toEqual({ code: "import_required" });
+    await sql`UPDATE users SET is_admin = true WHERE id = ${member}`;
+    const adminPreview = (await call("import/preview")).json();
+    expect(adminPreview).toMatchObject({ state: "preview", empty: true, autoComplete: false, people: [] });
+    expect(adminPreview.retained).toEqual(expect.arrayContaining([
+      expect.objectContaining({ grant: expect.objectContaining({ id: grantId }), reason: "soulstream_admin" }),
+    ]));
+    expect(await sql`SELECT import_decision FROM atom_connection`).toEqual([{ import_decision: null }]);
+    await sql`UPDATE users SET is_admin = false WHERE id = ${member}`;
     const excluded = [{ userId: member, folderId: "child" }];
     const preview = (await call("import/preview", { excluded })).json();
+    expect(preview.retained).toEqual(expect.arrayContaining([
+      expect.objectContaining({ grant: expect.objectContaining({ id: adminGrant }), reason: "soulstream_admin" }),
+      expect.objectContaining({ grant: expect.objectContaining({ id: blockedGrant }), reason: "atom_none" }),
+    ]));
     expect(preview).toMatchObject({ state: "preview", people: [{ userId: member,
       changes: [{ id: "root", before: "none", after: "view", cards: 1, sessions: 1 }],
       closed: [{ id: "denied", reason: "soulstream_deny" }] }] });

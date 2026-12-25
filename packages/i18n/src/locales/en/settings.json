@@ -80,6 +80,7 @@
         "unlinked": "No confirmed matching account",
         "inactive": "Inactive account",
         "admin": "Atom administrator",
+        "soulstream_admin": "Soulstream administrator",
         "whole_tree": "Whole-tree account",
         "unmapped": "No matched folder",
         "excluded": "Folder left out",

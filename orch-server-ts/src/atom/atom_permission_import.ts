@@ -127,6 +127,10 @@ export async function readAtomImportPlan(
   for (const user of users) {
     const own = eligible.filter(row => row.reason === undefined && row.userId === user.id);
     if (!own.length) continue;
+    if (user.is_admin) {
+      retained.push(...own.map(({ grant }) => ({ grant, reason: "soulstream_admin" })));
+      continue;
+    }
     const requested = new Map<string, Level>();
     const atomClosed = new Set<string>();
     const sourcePeople = new Set(own.map(row => row.grant.user_id));
@@ -153,21 +157,23 @@ export async function readAtomImportPlan(
           AND (b.principal_kind <> 'user' OR b.principal_id <> a.principal_id))
       ORDER BY r.created_at, a.role_id LIMIT 1`;
     const plan = planFolderImport(user.id, folders, current, requested, selected, atomClosed, personal?.role_id);
-    const offers = folders.filter(folder => requested.has(folder.id));
+    const offeredFolders = new Set<string>();
     const policy = evaluateFolders(user.id, folders, current);
     const handovers = [];
     for (const row of own) {
       if (row.level === undefined) continue;
       const folderId = folderByBranch.get(row.grant.node_id)!;
-      const reason = selected.has(folderId) ? "excluded" : policy.explain(folderId).denyingEntries.length
+      const reason = atomClosed.has(folderId) ? "atom_none"
+        : selected.has(folderId) ? "excluded" : policy.explain(folderId).denyingEntries.length
         ? "soulstream_deny" : undefined;
       if (reason) retained.push({ grant: row.grant, reason });
       else handovers.push(row.grant);
+      if (!atomClosed.has(folderId)) offeredFolders.add(folderId);
     }
+    const offers = folders.filter(folder => offeredFolders.has(folder.id));
     planned.push({
-      userId: user.id, email: user.email, roleId: personal?.role_id, offers, changes: user.is_admin ? [] : plan.changes,
-      closed: user.is_admin ? [] : plan.closed,
-      entries: user.is_admin ? new Map<string, Level>() : plan.entries, handovers,
+      userId: user.id, email: user.email, roleId: personal?.role_id, offers, changes: plan.changes,
+      closed: plan.closed, entries: plan.entries, handovers,
     });
   }
   return { people: planned, retained };

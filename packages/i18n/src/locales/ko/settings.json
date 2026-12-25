@@ -80,6 +80,7 @@
         "unlinked": "확인된 계정 연결 없음",
         "inactive": "비활성 계정",
         "admin": "Atom 관리자",
+        "soulstream_admin": "Soulstream 관리자",
         "whole_tree": "전체 트리 접근 계정",
         "unmapped": "연결된 폴더 없음",
         "excluded": "제외한 폴더",

@@ -80,6 +80,7 @@
         "unlinked": "没有已确认关联的账号",
         "inactive": "已停用的账号",
         "admin": "Atom 管理员",
+        "soulstream_admin": "Soulstream 管理员",
         "whole_tree": "可访问整棵树的账号",
         "unmapped": "没有匹配的文件夹",
         "excluded": "已排除的文件夹",
