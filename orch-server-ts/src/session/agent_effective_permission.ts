@@ -120,7 +120,7 @@ function backendExplanation(sql: Query, terms: Term[]) {
       SELECT principal_id, name FROM agent_profiles WHERE principal_id = ANY(${profileIds}::uuid[])` : [];
     const results = await Promise.all(terms.map(async term => {
       const { kind, email, principalId, sessionId, unavailable } = term;
-      const policy = principalId && term.policy
+      const policy = principalId && term.policy && (target.action !== "manage" || term.admin)
         ? await resolve({ kind: kind === "profile" ? "agent_profile" : "user", id: principalId })
         : null;
       const result = policy ? await policy.describeTarget(target) : {

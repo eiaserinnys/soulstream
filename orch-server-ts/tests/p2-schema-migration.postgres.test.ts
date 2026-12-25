@@ -202,6 +202,12 @@ it("seeds only Claude use on fresh installs and upgrades and keeps resource cons
         add(kind, backend, key, "use", "deny"),
       ).rejects.toMatchObject({ code: "23505" });
     }
+    const migration = readFileSync(new URL("../../packages/db-schema/sql/migrations/041_backend_root_allow_only.sql", import.meta.url), "utf8");
+    const remaining = await sql`SELECT * FROM role_entries WHERE NOT (resource_kind='backend_root' AND effect='deny') ORDER BY id`;
+    await sql.unsafe(migration);
+    await sql.unsafe(migration);
+    expect(await sql`SELECT * FROM role_entries ORDER BY id`).toEqual(remaining);
+    await expect(add("backend_root",null,null,"manage","deny")).rejects.toMatchObject({code:"23514"});
   } finally {
     try {
       await sql`DROP SCHEMA IF EXISTS ${sql(upgrade)} CASCADE`;
