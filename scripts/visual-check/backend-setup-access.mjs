@@ -16,6 +16,22 @@ await server.listen();
 const browser = await chromium.launch();
 const log = ["# AI account setup", "", "Captured with fixture accounts and intercepted requests. Each link shows one viewport.", ""];
 try {
+  if (process.argv.includes("--nodes")) {
+    for (const [width, theme] of [[1280, "dark"], [360, "light"]]) {
+      await checkSettings("/", "viewer", width, theme, "nodes");
+      await checkSettings("/", "claude", width, theme, "nodes");
+    }
+  } else {
+    await checkConnections();
+  }
+  await writeFile(resolve(out, "operations.md"), log.join("\n") + "\n");
+  console.log(log.filter(line => line.includes(".png")).length, "captures passed");
+} finally {
+  await browser.close();
+  await server.close();
+}
+
+async function checkConnections() {
   await checkSettings("/", "claude", 1280, "dark");
   await checkSettings("/persistent", "antigravity", 360, "light");
   await checkSettings("/", "codex", 360, "dark");
@@ -123,14 +139,9 @@ try {
       await page.close();
     }
   }
-  await writeFile(resolve(out, "operations.md"), log.join("\n") + "\n");
-  console.log(log.filter(line => line.includes(".png")).length, "captures passed");
-} finally {
-  await browser.close();
-  await server.close();
 }
 
-async function checkSettings(path, backend, width, theme) {
+async function checkSettings(path, backend, width, theme, tab = "connections") {
   const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: theme, reducedMotion: "reduce", serviceWorkers: "block" });
   page.setDefaultTimeout(15000);
   const email = "manager@example.test";
@@ -143,6 +154,8 @@ async function checkSettings(path, backend, width, theme) {
   const account = { id: "alex", email: "alex@example.test", enabled: true, priority: 1, auth_state: "ok",
     usage: { five_hour: null, seven_day: null }, active_sessions: 0, can_use: true, can_manage: backend === "claude" };
   let revoked = false;
+  const manages = backend !== "viewer";
+  const changed = [];
   await page.route("**/api/**", route => {
     const req = route.request();
     const url = new URL(req.url()).pathname;
@@ -150,7 +163,7 @@ async function checkSettings(path, backend, width, theme) {
     const stream = (event, data) => route.fulfill({ contentType: "text/event-stream", body: "event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n" });
     if (url.endsWith("/auth/config")) return send({ authEnabled: true });
     if (url.endsWith("/auth/status")) return send({ authenticated: true, user: {
-      email, name: "Manager", isAdmin: false, canManageAccounts: !revoked, manageableBackends: revoked ? [] : [backend],
+      email, name: manages ? "Manager" : "Viewer", isAdmin: false, canManageAccounts: manages && !revoked, manageableBackends: manages && !revoked ? [backend] : [],
     } });
     if (url === "/api/health") return send({ healthy: true, ready: true, draining: false, build_id: "dev" });
     if (url === "/api/status") return send({ status: "ok" });
@@ -166,7 +179,12 @@ async function checkSettings(path, backend, width, theme) {
     if (url.endsWith("/usage/summary")) return send({ generatedAt: new Date().toISOString(), nodes: [{ nodeId: "Studio",
       providers: { claude: { status: "auto", quotas: [], accounts: [account] }, codex: backend === "codex" ? { status: "not_configured", quotas: [], login_supported: true, can_manage: !revoked } : null, antigravity: null, opencode_go: null } }] });
     if (url.endsWith("/central/settings")) return send({ effective: [], default_receive: false });
-    if (url.endsWith("/claude-auth/accounts")) return send({ mode: "pool", accounts: [account], pool: null, scoped_pools: {} });
+    if (url.endsWith("/claude-auth/accounts") || url.endsWith("/central/accounts"))
+      return send({ mode: "pool", accounts: [account], pool: null, scoped_pools: {} });
+    if (tab === "nodes" && req.method() === "PATCH" && url.endsWith("/accounts/alex")) {
+      changed.push(url);
+      return send({ mode: "pool", accounts: [{ ...account, enabled: false }], pool: null, scoped_pools: {} });
+    }
     if (url.endsWith("/agent-logins/codex")) return send({ login_id: "test", provider: "codex", state: "requested" });
     if ((req.method() === "GET" && url.endsWith("/agent-logins/test")) ||
         (req.method() === "PATCH" && url.endsWith("/accounts/alex")) ||
@@ -183,7 +201,44 @@ async function checkSettings(path, backend, width, theme) {
   await dialog.locator(".config-layout").waitFor();
   const back = dialog.locator(".config-back");
   if (await back.isVisible()) await back.click();
-  await dialog.getByTestId("config-category-nav").getByRole("button", { name: /AI connections/ }).click();
+  const nav = dialog.getByTestId("config-category-nav");
+  if (tab === "nodes") {
+    await nav.getByRole("button", { name: "Nodes", exact: true }).click();
+    const nodeCard = dialog.getByTestId("node-card");
+    await nodeCard.getByText("Studio", { exact: true }).click();
+    const central = dialog.getByTestId("claude-central-pool-card");
+    const row = card => card.locator('[data-account-id="alex"]');
+    if (manages) {
+      await dialog.getByTestId("claude-central-pool-header").click();
+      for (const card of [central, nodeCard]) {
+        await card.getByTestId("claude-pool-row-header").click();
+        await row(card).getByRole("switch").waitFor();
+      }
+    } else {
+      await row(nodeCard).waitFor();
+      assert.equal(await row(nodeCard).getByRole("button").count(), 0);
+      assert.equal(await nodeCard.getByTestId("claude-central-receive-switch").count(), 0);
+      assert.equal(await central.count(), 0);
+    }
+    const file = "nodes-" + backend + "-" + width + "-" + theme + ".png";
+    await page.screenshot({ path: resolve(out, file), animations: "disabled" });
+    if (manages) {
+      for (const card of [central, nodeCard]) {
+        await row(card).getByRole("switch").focus();
+        await Promise.all([
+          page.waitForResponse(response => response.request().method() === "PATCH" && response.ok()),
+          page.keyboard.press("Space"),
+        ]);
+      }
+      assert.deepEqual(changed, ["/api/claude-auth/central/accounts/alex", "/api/nodes/Studio/claude-auth/accounts/alex"]);
+    }
+    log.push("- [" + file + "](" + file + ") " + (manages
+      ? "Space on each account switch sent a PATCH to its own account endpoint."
+      : "The node account remains visible without controls. The central pool card is hidden."));
+    await page.close();
+    return;
+  }
+  await nav.getByRole("button", { name: /AI connections/ }).click();
   if (backend === "claude") await dialog.getByTestId("claude-pool-row-header").click();
   const control = backend === "claude" ? dialog.locator('[data-account-id="alex"]').getByRole("switch")
     : dialog.getByTestId(backend === "codex" ? "agent-login-button-codex" : "antigravity-backend-switch");

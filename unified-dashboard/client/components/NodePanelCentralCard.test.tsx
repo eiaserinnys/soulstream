@@ -24,6 +24,7 @@ vi.mock("./NodeProvidersPanel", () => ({
   PendingClaudeRow: () => <div data-testid="pending-row" />,
 }));
 
+import type { ClaudeAccount as AccountWithAccess, SetupAccess } from "../lib/claude-auth-api";
 import { CENTRAL_ACCOUNTS_QUERY_KEY, NodePanelCentralCard } from "./NodePanelCentralCard";
 import { createDomView, enableReactAct, settleTicks, type DomView } from "../tests/dom_test_helpers";
 
@@ -51,7 +52,7 @@ function account(id: string, priority: number): ClaudeAccount {
   };
 }
 
-function list(accounts: ClaudeAccount[]): ClaudeAccountList {
+function list(accounts: AccountWithAccess[]): ClaudeAccountList {
   return {
     mode: "pool",
     accounts,
@@ -87,10 +88,10 @@ afterEach(async () => {
 
 const settle = () => settleTicks(10);
 
-async function mount(request: typeof fetch) {
+async function mount(request: typeof fetch, access?: SetupAccess) {
   await view.render(
     <QueryClientProvider client={client}>
-      <NodePanelCentralCard request={request} />
+      <NodePanelCentralCard access={access} request={request} />
     </QueryClientProvider>,
   );
   await settle();
@@ -109,6 +110,35 @@ function accountIds(): string[] {
 }
 
 describe("NodePanelCentralCard", () => {
+  const viewer = { admin: false, email: "viewer@example.test", backends: [], canManage: false };
+
+  it("omits the management-only central pool for a viewer without setup access", async () => {
+    const request = vi.fn<typeof fetch>();
+    await mount(request, viewer);
+    expect(card()).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("allows a granted central account to be managed while other accounts remain read-only", async () => {
+    const initial = list([
+      { ...account("granted", 1), can_manage: true, can_use: true },
+      { ...account("other", 2), can_manage: false, can_use: true },
+    ]);
+    const request = vi.fn<typeof fetch>(async () => data(initial));
+    await mount(request, { ...viewer, canManage: true });
+    await expand();
+    const pool = host.querySelector<HTMLElement>('[data-testid="claude-pool-row-header"]')!;
+    await act(async () => pool.click());
+    await settle();
+
+    expect(pool.querySelector("button:not([aria-expanded])")).toBeNull();
+    expect(host.querySelector('[data-account-id="other"] button')).toBeNull();
+    const toggle = host.querySelector<HTMLButtonElement>('[data-account-id="granted"] [role="switch"]')!;
+    await act(async () => toggle.click());
+    await settle();
+    expect(request).toHaveBeenCalledWith("/api/claude-auth/central/accounts/granted", expect.objectContaining({ method: "PATCH" }));
+  });
+
   it("draws only the title while collapsed and does not read the central list", async () => {
     const request = vi.fn<typeof fetch>(async () => data(list([account("a", 1)])));
     await mount(request);
