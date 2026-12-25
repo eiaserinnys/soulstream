@@ -31,7 +31,7 @@ it("previews and imports confirmed grants once, then retries handover until appl
           { id: blocked, parent_node_id: node, title: "Blocked in Atom", has_children: false }]
         : [{ id: node, parent_node_id: null, title: "Root", has_children: true }]);
       case "people": return Response.json([{ id: atomPerson, email: "different@example.test",
-        role: "viewer", access_scope: "branches", is_active: true,
+        role: "editor", access_scope: "branches", is_active: true,
         identities: [{ issuer, subject: member, confirmed: true }] }]);
       case "grants": return Response.json([{ id: grantId, node_id: node, level, source: "manual",
         user_id: atomPerson, key_id: null, group_id: null, everyone: false },
@@ -73,7 +73,9 @@ it("previews and imports confirmed grants once, then retries handover until appl
       VALUES (${shared!.id}, 'user', ${member}), (${shared!.id}, 'user', ${bystander!.id})`;
     await sql`INSERT INTO role_entries(role_id, resource_kind, resource_id, effect, level)
       VALUES (${shared!.id}, 'folder', 'denied', 'deny', NULL),
-        (${shared!.id}, 'folder', 'existing', 'allow', 'manage')`;
+        (${shared!.id}, 'folder', 'existing', 'allow', 'manage'),
+        (${shared!.id}, 'folder', 'child', 'allow', 'view'),
+        (${shared!.id}, 'folder', 'atom-none', 'allow', 'view')`;
     const sharedBefore = await sql`SELECT * FROM role_entries WHERE role_id = ${shared!.id} ORDER BY id`;
     registerAtomConnectionRoutes(app, {
       currentEmail: request => String(request.headers["test-email"] ?? ""),
@@ -88,11 +90,18 @@ it("previews and imports confirmed grants once, then retries handover until appl
     const preview = (await call("import/preview", { excluded })).json();
     expect(preview).toMatchObject({ state: "preview", people: [{ userId: member,
       changes: [{ id: "root", before: "none", after: "view", cards: 1, sessions: 1 }],
-      closed: [{ id: "atom-none", reason: "atom_none" }, { id: "denied", reason: "soulstream_deny" }] }] });
+      closed: [{ id: "denied", reason: "soulstream_deny" }] }] });
     expect((await readFolderPolicy(sql, member)).explain("root").level).toBe("none");
     level = "write";
+    const withoutExclusion = (await call("import/preview")).json();
+    expect(withoutExclusion.people[0].changes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "child", before: "view", after: "edit" }),
+    ]));
+    expect(withoutExclusion.people[0].changes.map((entry: { id: string }) => entry.id))
+      .not.toContain("existing");
     const changed = (await call("import/apply", { ...preview, excluded })).json();
     expect(changed.state).toBe("changed");
+    expect(changed.people[0].changes.map((entry: { id: string }) => entry.id)).toEqual(["root"]);
     expect((await readFolderPolicy(sql, member)).explain("root").level).toBe("none");
     await sql`CREATE FUNCTION reject_handover() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN RAISE EXCEPTION 'fixture handover failure'; END $$`;
@@ -106,13 +115,13 @@ it("previews and imports confirmed grants once, then retries handover until appl
     const accepted = await call("import/apply", { ...changed, excluded });
     expect(accepted.json()).toMatchObject({ state: "imported" });
     const policy = await readFolderPolicy(sql, member);
-    expect(policy.explain("root").level).toBe("view");
+    expect(policy.explain("root").level).toBe("edit");
     expect(policy.explain("root").decidingEntry?.role_id).toBe(personal!.id);
-    expect(policy.explain("child").level).toBe("none");
-    expect(policy.explain("atom-none").level).toBe("none");
+    expect(policy.explain("child").level).toBe("view");
+    expect(policy.explain("atom-none").level).toBe("view");
     expect(policy.explain("denied").level).toBe("none");
     expect(policy.explain("existing").level).toBe("manage");
-    expect((await readFolderPolicy(sql, bystander!.id)).visible).toEqual(["existing"]);
+    expect((await readFolderPolicy(sql, bystander!.id)).visible.sort()).toEqual(["atom-none", "child", "existing"]);
     expect(await sql`SELECT * FROM role_entries WHERE role_id = ${shared!.id} ORDER BY id`).toEqual(sharedBefore);
     expect(await sql`SELECT is_admin FROM users WHERE id = ${member}`).toEqual([{ is_admin: false }]);
     expect((await call("import/apply", { ...changed, excluded })).statusCode).toBe(409);
@@ -130,6 +139,12 @@ it("previews and imports confirmed grants once, then retries handover until appl
     const later = (await call("sync/preview")).json();
     expect((await call("sync/apply", { ...apply, version: later.version, takeOverSubjects: [] })).json()).toMatchObject({ state: "applied" });
     expect(appliedRequests[2]).not.toHaveProperty("adopt");
+    await sql`DELETE FROM role_assignments WHERE role_id = ${shared!.id} AND principal_id = ${member}`;
+    const afterRevocation = await readFolderPolicy(sql, member);
+    expect(afterRevocation.explain("root").level).toBe("edit");
+    for (const folder of ["child", "atom-none", "existing", "denied"]) {
+      expect(afterRevocation.explain(folder).level).toBe("none");
+    }
     await sql`UPDATE atom_connection SET import_decision = NULL, import_decided_at = NULL, import_decided_by = NULL`;
     expect((await call("import/skip", { version: later.version })).json()).toMatchObject({ state: "skipped" });
     expect((await call("sync/preview")).json()).toMatchObject({ state: "preview" });

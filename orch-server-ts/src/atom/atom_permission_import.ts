@@ -53,9 +53,9 @@ export function planFolderImport(
   roleId?: string,
 ) {
   const before = evaluateFolders(userId, folders, existing);
-  const others = roleId ? evaluateFolders(userId, folders, existing.filter(entry => entry.role_id !== roleId)) : undefined;
-  const original = new Map(existing.filter(entry => entry.role_id === roleId)
-    .map(entry => [entry.resource_id, entry]));
+  const personalGrants = existing.filter(entry => entry.role_id === roleId);
+  const personalBefore = evaluateFolders(userId, folders, personalGrants);
+  const original = new Map(personalGrants.map(entry => [entry.resource_id, entry]));
   const root = original.get(null);
   const initial = root && root.effect !== "deny" ? root.level : "none";
   const byId = new Map(folders.map(folder => [folder.id, folder]));
@@ -78,18 +78,14 @@ export function planFolderImport(
 
     const explicit = original.get(folder.id);
     const currentImport = explicit && explicit.effect !== "deny" ? explicit.level : inherited;
-    const target = levels.indexOf(imported) > levels.indexOf(starting.level) ? imported : starting.level;
-    let effectiveImport = currentImport;
-    if (!denied) {
-      if (target !== starting.level || levels.indexOf(currentImport) > levels.indexOf(target)) {
-        effectiveImport = target;
-      } else if (explicit === undefined && roleId && levels.indexOf(currentImport) < levels.indexOf(target)) {
-        if (others && levels.indexOf(others.explain(folder.id).level) < levels.indexOf(target)) effectiveImport = target;
-      }
-    }
+    const improvesAccess = levels.indexOf(imported) > levels.indexOf(starting.level);
+    const personal = personalBefore.explain(folder.id);
+    // Preserve the selected role's own contribution when the preview shows no gain.
+    // Inheriting a newly imported grant here could outlast a shared role's access.
+    const effectiveImport = personal.denyingEntries.length ? currentImport : improvesAccess ? imported : personal.level;
     if (effectiveImport !== currentImport) entries.set(folder.id, effectiveImport);
 
-    if (levels.indexOf(imported) > levels.indexOf(starting.level)) {
+    if (improvesAccess) {
       changes.push({ ...folder, before: starting.level, after: imported });
     }
     if (blocked && starting.level === "none") {
