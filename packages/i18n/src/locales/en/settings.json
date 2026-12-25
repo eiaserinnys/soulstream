@@ -47,6 +47,67 @@
       "branch_missing": "This Atom branch no longer exists.",
       "branch_taken": "This Atom branch is already mapped.",
       "mapping_missing": "This mapping was removed."
+    },
+    "sync": {
+      "title": "Permission sync",
+      "start": "Sync now",
+      "apply": "Apply permissions",
+      "working": "Checking permissions…",
+      "last": "Last sync {{date}}",
+      "changed": "Permissions changed since the previous preview. Review this preview before applying.",
+      "applied": "Permissions applied.",
+      "losses": "Will lose access",
+      "gains": "Will gain access",
+      "appliedLosses": "Lost access",
+      "appliedGains": "Gained access",
+      "retained": "Access kept in Atom",
+      "everyone": "Public access changes",
+      "publicAudience": "Everyone",
+      "accounts": "Account changes",
+      "problems": "Needs attention",
+      "create": "Create account",
+      "deactivate": "Turn off account",
+      "activate": "Turn on account",
+      "takeover": "Link account to Soulstream",
+      "roleChange": "Role changes from {{before}} to {{after}}",
+      "offerTakeover": "Let Soulstream manage this account",
+      "removeManual": "This access can only be removed on Atom’s Permissions page.",
+      "acknowledge": "I’ve reviewed who will lose access.",
+      "restore": "To give access back, update permissions in Soulstream and sync again, or grant access on Atom’s Permissions page.",
+      "shortfall": "Atom allows less than the requested {{access}} access. Check the account and grants in Atom.",
+      "access": {
+        "none": "No access",
+        "read": "Read",
+        "write": "Write"
+      },
+      "reason": {
+        "own_grant": "Manual grant",
+        "group": "Group grant",
+        "whole_tree": "Whole-tree access",
+        "role": "Atom role",
+        "public": "Public grant"
+      },
+      "problem": {
+        "reserved_owner_email": "is reserved for Atom’s password Admin. To sync an Admin account, use a sign-in account with a regular email address.",
+        "email_in_use": "matches an existing Atom account. Review it in Atom before linking it.",
+        "pending_identity": "has an identity link awaiting confirmation in Atom.",
+        "node_not_found": "refers to a missing branch. Update its mapping and preview again.",
+        "key_not_found": "refers to a missing key. Check it in Atom.",
+        "key_managed_manually": "is a manually managed key. Check it in Atom.",
+        "adopted_grant_changed": "refers to a changed grant. Check it in Atom."
+      },
+      "error": {
+        "disconnected": "Nothing changed. Connect Atom and try again.",
+        "refused": "Nothing changed. Replace the Atom admin key and try again.",
+        "unavailable": "Nothing changed. Check that Atom is running and preview again.",
+        "issuer_mismatch": "Nothing changed. Configure Atom sign-in to use this Soulstream server, then preview again.",
+        "no_mappings": "Nothing changed. Match at least one Soulstream folder to an Atom branch.",
+        "sync_running": "Nothing changed. Wait for the other sync to finish, then preview again.",
+        "apply_uncertain": "Soulstream couldn’t confirm whether Atom applied the changes. Select Sync now for a fresh preview.",
+        "stale_version": "Nothing changed. The Atom connection or mappings changed. Preview again.",
+        "description_refused": "Nothing changed. Atom refused the permission description. Check that Atom is up to date and has an active Admin.",
+        "acknowledgment_required": "Nothing changed. Preview again and confirm who will lose access."
+      }
     }
   },
   "connectedApps": {

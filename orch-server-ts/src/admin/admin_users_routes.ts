@@ -110,11 +110,12 @@ export const adminUsersRouteAuthRequirements = {
 export function registerAdminUsersRoutes(
   app: FastifyInstance,
   options: AdminUsersRouteOptions,
+  issuer?: string,
 ): void {
   registerAdminSettingsRoutes(app, options.provider);
   registerRoleRoutes(app,options.provider);
   if (options.provider.atomConnection) {
-    registerAtomConnectionRoutes(app, options.provider, options.provider.atomConnection);
+    registerAtomConnectionRoutes(app, options.provider, options.provider.atomConnection, issuer);
   }
   registerAccessExplainRoutes(app, options.provider);
   registerAgentOwnersRoutes(app, options.provider);

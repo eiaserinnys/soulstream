@@ -527,7 +527,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     registerExternalAccessPublicRoutes(app, options.externalAccessPublicRoutes);
   }
   if (options.adminUsersRoutes !== undefined) {
-    registerAdminUsersRoutes(app, options.adminUsersRoutes);
+    registerAdminUsersRoutes(app, options.adminUsersRoutes, options.oauthRoutes?.issuer);
   }
   if (options.atomRoutes !== undefined) {
     registerAtomRoutes(app, options.atomRoutes);

@@ -355,3 +355,11 @@ Only search indexes are removed; event records remain. Increasing the retention 
 To rotate the key, create its replacement in Atom, save it in Soulstream, then turn off the old key in Atom. Rotation on the same server preserves the mappings and permission import state.
 
 Disconnecting clears the saved admin key, branch mappings, permission import decision, and pending handovers in Soulstream. Saving a new key after changing **Server URL** starts with empty mappings and import state. Review existing permissions in Atom before importing them again. Disconnecting does not revoke the admin key in Atom.
+
+### Sync people's permissions to Atom
+
+Configure Atom's sign-in issuer to use Soulstream and save at least one folder mapping. In Soulstream's Atom settings, select **Sync now**. Review access losses and gains, account changes, and access that stays because of permissions set in Atom. When an eligible account already has the same email, **Let Soulstream manage this account** makes a new preview for that link.
+
+Confirm you have reviewed any access losses, then select **Apply permissions**. Review any updated preview before applying again. If Soulstream cannot confirm the result, select **Sync now** to check what Atom would change next. The page displays the last successful sync time.
+
+Atom's reserved password owner (`owner@local`) is reported in the preview. To sync an Admin account, use a Soulstream sign-in account with a regular email address. Use Atom's **Permissions** page to remove access that was granted in Atom. To restore access, update the person's permissions in Soulstream and sync again, or add access directly in Atom.
