@@ -12,7 +12,7 @@ export function createBoardLocalPorts(options: McpHostOptions, context: McpCallC
     const body = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)
       .map(([key, value]) => [key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`), value]));
     try {
-      return wire(await executeFolderHostOperation(options.folders, operation, wire(body))) as T;
+      return wire(await executeFolderHostOperation(options.folders, operation, wire(body), context.oauthPerson)) as T;
     } catch (error) {
       if (error instanceof MoveAccessLossError) throw error;
       const failure = describeFolderOperationError(error);
@@ -30,6 +30,9 @@ export function createBoardLocalPorts(options: McpHostOptions, context: McpCallC
   }
 
   const host = options.board.host;
+  const auditActor = context.oauthPerson ? { actorKind: "user" as const, actorSessionId: null,
+    actorUserId: context.oauthPerson.userId, auditChannel: "mcp" as const, oauthClient: context.oauthPerson,
+  } : { actorKind: "agent" as const, actorSessionId: context.callerSessionId };
 
   const scope=async()=>{
     const access=await options.cards.resolveAccess();
@@ -65,7 +68,7 @@ export function createBoardLocalPorts(options: McpHostOptions, context: McpCallC
     async moveSessionsToFolder(sessionIds, folderId, confirmAccessLoss) {
       let policy;
       if (options.board.resolveMoveAccess) {
-        const owner = context.ownedAgent ?? (context.callerSessionId
+        const owner = (context.oauthPerson && { ownerEmail: context.oauthPerson.email }) ?? context.ownedAgent ?? (context.callerSessionId
           ? await options.resolveSessionOwner?.(context.callerSessionId) : null);
         if (!owner?.ownerEmail) throw new Error("Folder access denied");
         const access = await options.board.resolveMoveAccess(owner.ownerEmail);
@@ -76,25 +79,17 @@ export function createBoardLocalPorts(options: McpHostOptions, context: McpCallC
       } else {
         policy = await scope();
       }
-      return host.sessions.moveSessionsToFolder(sessionIds, folderId, policy, {
-        actorKind: "agent", actorSessionId: context.callerSessionId,
-      }, ...(confirmAccessLoss === undefined ? [] as const : [confirmAccessLoss] as const));
+      return host.sessions.moveSessionsToFolder(sessionIds, folderId, policy, auditActor, ...(confirmAccessLoss === undefined ? [] as const : [confirmAccessLoss] as const));
     },
-    createMarkdownDocument: input => host.documents.create(input),
-    updateMarkdownDocument: (documentId, fields) => host.documents.update(documentId, fields, {
-      actorKind: "agent", actorSessionId: context.callerSessionId,
-    }),
-    deleteMarkdownDocument: documentId => host.documents.delete(documentId, {
-      actorKind: "agent", actorSessionId: context.callerSessionId,
-    }),
+    createMarkdownDocument: input => host.documents.create(context.oauthPerson ? { ...input, createdByUserId: context.oauthPerson.userId, auditActor } : input),
+    updateMarkdownDocument: (documentId, fields) => host.documents.update(documentId, fields, auditActor),
+    deleteMarkdownDocument: documentId => host.documents.delete(documentId, auditActor),
     getCustomView: id => host.customViews.getCustomView(id),
     listCustomViews: params => host.customViews.listCustomViews(params),
     createCustomViewRecord: input => host.customViews.createCustomViewRecord(input),
     patchCustomViewRecord: input => host.customViews.patchCustomViewRecord(input),
     upsertCustomViewBoardItem: input => host.upsertCustomViewBoardItem(input),
-    removeBoardItem: (folderId, boardItemId) => host.removeBoardItem(folderId, boardItemId, {
-      actorKind: "agent", actorSessionId: context.callerSessionId,
-    }),
+    removeBoardItem: (folderId, boardItemId) => host.removeBoardItem(folderId, boardItemId, auditActor),
   };
 
   return { store, mutations, folders: {

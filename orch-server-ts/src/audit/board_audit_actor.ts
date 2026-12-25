@@ -9,6 +9,7 @@ export type BoardAuditActor = {
   actorKind?: import("@soulstream/page-model").PageActorKind;
   actorSessionId: string | null;
   actorUserId?: string | null;
+  oauthClient?: { clientId: string; clientName: string };
   ownedAgent?: { agentId: string; ownerEmail: string };
 };
 
@@ -50,6 +51,8 @@ export async function boardAuditActor(sql: PostgresQuerySql, actor: BoardAuditAc
   return {
     channel: actor.auditChannel ?? (actor.actorKind === "user" ? "web" : "system"),
     userId,
+    sourceClientId: actor.oauthClient?.clientId,
+    actorLabel: actor.oauthClient?.clientName,
     ...(actor.ownedAgent ? { agentProfileId: actor.ownedAgent.agentId, agentOwnerUserId: userId } : {}),
   };
 }

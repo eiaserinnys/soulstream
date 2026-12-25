@@ -90,10 +90,13 @@ endpoint remains unavailable until login and consent are integrated.
 | Path | HTTP path for external MCP ingress. It must be a normalized absolute HTTP path different from `/mcp` and `/mcp/internal`. |
 | Source | Caller source identifier attached to external ingress requests. Use a lowercase source ID other than `internal` or `browser`. |
 | Display name | Display name for the external ingress caller (at most 120 characters). |
-| Bearer token | Bearer token required by the external MCP connector. It differs from `AUTH_BEARER_TOKEN`. |
+| Bearer token | Shared bearer token for existing external MCP connections. It differs from `AUTH_BEARER_TOKEN`. |
 | Node name | Human-readable node label; required when Enabled is on. |
 | MCP allowed hosts | Host allowlist for the dedicated external MCP connector. Defaults to `localhost` and `127.0.0.1`. |
 | Events state file | Absolute file path for persisting external MCP subscription state. Requires Enabled. |
+
+Once external MCP access is enabled, share the full external MCP URL with users.
+Claude Code and Codex can [connect by signing in to Soulstream](agents-and-tools.md#connect-claude-code-or-codex-to-soulstream).
 
 #### Claude OAuth
 

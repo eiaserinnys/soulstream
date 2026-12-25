@@ -39,6 +39,8 @@ export interface McpCallContext {
   callerInfo?: Record<string, unknown>;
   /** Set only by the orchestrator's own external ingress; never accepted from the worker forward body. */
   externalCaller?: { source: string; displayName: string };
+  /** The person and OAuth client authenticated by the dedicated external ingress. */
+  oauthPerson?: { userId: string; email: string; clientId: string; clientName: string };
   ownedAgent?: { agentId: string; ownerEmail: string; credentialId: string };
   execution?: { registrationId: string; executionCommandId: string };
 }
