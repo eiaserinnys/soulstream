@@ -615,6 +615,56 @@ describe("idempotent seeds", () => {
     }
   });
 
+  it("keeps a worker's isolation test database URL node-local instead of central defaults", async () => {
+    const { sql } = database();
+    await seedCentralRuntimeConfigIfAbsent(sql, createDefaultCentralRuntimeConfig(), "system:env-seed");
+    const app = workerApp(sql);
+    const nodeAUrl = "postgres://tester@127.0.0.1:15432/soulstream_test";
+
+    try {
+      const first = await app.inject({
+        method: "POST",
+        url: "/api/worker-config/seed",
+        payload: {
+          nodeId: "node-a",
+          workerDefaults: { sessionIsolationTestDatabaseUrl: nodeAUrl },
+          nodeConfig: {
+            sessionIsolationMode: "enforce",
+            sessionIsolationTestDatabase: "15432:15433",
+          },
+        },
+      });
+      expect(first.statusCode).toBe(200);
+      expect(first.json()).toMatchObject({ nodeId: "node-a", seeded: true });
+      expect((await getCentralRuntimeConfig(sql)).config?.workerDefaults.sessionIsolationTestDatabaseUrl)
+        .toBe("");
+
+      const nodeARuntime = await app.inject({
+        method: "GET",
+        url: "/api/worker-config/runtime?node_id=node-a",
+      });
+      expect(nodeARuntime.statusCode).toBe(200);
+      expect(nodeARuntime.json().config.workerDefaults.sessionIsolationTestDatabaseUrl).toBe(nodeAUrl);
+
+      const second = await app.inject({
+        method: "POST",
+        url: "/api/worker-config/seed",
+        payload: { nodeId: "node-b", nodeConfig: {} },
+      });
+      expect(second.statusCode).toBe(200);
+      expect(second.json()).toMatchObject({ nodeId: "node-b", seeded: true });
+
+      const nodeBRuntime = await app.inject({
+        method: "GET",
+        url: "/api/worker-config/runtime?node_id=node-b",
+      });
+      expect(nodeBRuntime.statusCode).toBe(200);
+      expect(nodeBRuntime.json().config.workerDefaults.sessionIsolationTestDatabaseUrl).toBe("");
+    } finally {
+      await app.close();
+    }
+  });
+
   it("fills the global codex key from the first node that sets it and keeps it afterwards", async () => {
     const { sql } = database();
     await seedCentralRuntimeConfigIfAbsent(sql, createDefaultCentralRuntimeConfig(), "system:env-seed");

@@ -534,6 +534,47 @@ describe("applyCentralWorkerRuntimeConfig and validateEffectiveWorkerEnv", () =>
       .toThrow(/MCP_REQUIRE_AUTH/);
   });
 
+  it("accepts a central isolation test database URL when the node has isolation off", () => {
+    const central = centralConfig();
+    central.node.sessionIsolationMode = "off";
+    central.node.sessionIsolationTestDatabase = null;
+    central.workerDefaults.sessionIsolationTestDatabaseUrl =
+      "postgres://tester@127.0.0.1:15432/soulstream_test";
+    const effective = applyCentralWorkerRuntimeConfig(
+      parseEnv(bootstrapRaw, { deferNonBootstrapValidation: true }),
+      central,
+      bootstrapRaw,
+    );
+    expect(() => validateEffectiveWorkerEnv(effective)).not.toThrow();
+  });
+
+  it("rejects a lone isolation test database URL when isolation is enforced", () => {
+    const central = centralConfig();
+    central.node.sessionIsolationMode = "enforce";
+    central.node.sessionIsolationTestDatabase = null;
+    central.workerDefaults.sessionIsolationTestDatabaseUrl =
+      "postgres://tester@127.0.0.1:15432/soulstream_test";
+    const effective = applyCentralWorkerRuntimeConfig(
+      parseEnv(bootstrapRaw, { deferNonBootstrapValidation: true }),
+      central,
+      bootstrapRaw,
+    );
+    expect(() => validateEffectiveWorkerEnv(effective)).toThrow(/must be set together/);
+  });
+
+  it("rejects a lone isolation test database port pair when isolation is enforced", () => {
+    const central = centralConfig();
+    central.node.sessionIsolationMode = "enforce";
+    central.node.sessionIsolationTestDatabase = "15432:15433";
+    central.workerDefaults.sessionIsolationTestDatabaseUrl = "";
+    const effective = applyCentralWorkerRuntimeConfig(
+      parseEnv(bootstrapRaw, { deferNonBootstrapValidation: true }),
+      central,
+      bootstrapRaw,
+    );
+    expect(() => validateEffectiveWorkerEnv(effective)).toThrow(/must be set together/);
+  });
+
   it("lets the launcher env beat central paths on portable nodes and omits them from the seed", () => {
     const runtimeRaw = {
       ...bootstrapRaw,
