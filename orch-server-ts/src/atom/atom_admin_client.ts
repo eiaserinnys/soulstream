@@ -12,6 +12,9 @@ const branch = z.object({
   has_children: z.union([z.boolean(), z.literal(0), z.literal(1)]).transform(value => value === true || value === 1),
 });
 
+const branchConcurrency = 4;
+const branchDeadlineMs = 10_000;
+
 type Branch = z.infer<typeof branch>;
 type BranchChoice = { id: string; label: string; ancestorIds: string[] };
 
@@ -50,8 +53,8 @@ export function createAtomAdminClient(
     }
   }
 
-  const list = (parent?: string) =>
-    read(parent ? `nodes?parent=${encodeURIComponent(parent)}` : "nodes", z.array(branch));
+  const list = (parent?: string, signal?: AbortSignal) =>
+    read(parent ? `nodes?parent=${encodeURIComponent(parent)}` : "nodes", z.array(branch), undefined, signal);
 
   function choice(node: Branch, parent?: BranchChoice): BranchChoice {
     return {
@@ -63,18 +66,32 @@ export function createAtomAdminClient(
 
   return {
     status: (candidate?: string) => read("status", status, candidate),
-    async branchTree() {
+    async branchTree(deadline = AbortSignal.timeout(branchDeadlineMs)) {
+      const cancel = new AbortController();
+      const signal = AbortSignal.any([deadline, cancel.signal]);
       const tree = new Map<string, BranchChoice>();
       const parents: (BranchChoice | undefined)[] = [undefined];
-      for (const parent of parents) {
-        for (const node of await list(parent?.id)) {
-          if (node.parent_node_id !== (parent?.id ?? null) || tree.has(node.id)) continue;
-          const branch = choice(node, parent);
-          tree.set(node.id, branch);
-          if (node.has_children) parents.push(branch);
+      try {
+        for (let offset = 0; offset < parents.length;) {
+          const batch = parents.slice(offset, offset + branchConcurrency);
+          offset += batch.length;
+          const children = await Promise.all(batch.map(parent =>
+            list(parent?.id, AbortSignal.any([signal, AbortSignal.timeout(5_000)]))));
+          for (const [index, nodes] of children.entries()) {
+            const parent = batch[index];
+            for (const node of nodes) {
+              if (node.parent_node_id !== (parent?.id ?? null) || tree.has(node.id)) continue;
+              const branch = choice(node, parent);
+              tree.set(node.id, branch);
+              if (node.has_children) parents.push(branch);
+            }
+          }
         }
+        if (signal.aborted) throw new AtomAdminError("unavailable");
+        return tree;
+      } finally {
+        cancel.abort();
       }
-      return tree;
     },
     async branches(parent?: string) {
       return (await list(parent))

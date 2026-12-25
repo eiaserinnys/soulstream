@@ -1,7 +1,8 @@
 import { createServer } from "node:http";
 import fastify from "fastify";
 import { registerAtomConnectionRoutes } from "../src/atom/atom_connection_routes.js";
-import { expect, it } from "vitest";
+import { createAtomAdminClient } from "../src/atom/atom_admin_client.js";
+import { expect, it, vi } from "vitest";
 import { readAtomPermissionSnapshot } from "../src/atom/atom_permission_description.js";
 import { sendAtomPermissionDescription } from "../src/atom/atom_permission_sync.js";
 import { readFolderPolicy } from "../src/board/folder_policy.js";
@@ -110,9 +111,11 @@ it("enforces the Admin gate and requires a fresh, acknowledged preview before ap
   const nodeId = "f4f74cae-b32e-4e6c-8ce0-818de556b326";
   let fingerprint = "a".repeat(64);
   let applied = 0;
+  const requests: string[] = [];
   let fault: "refused" | "unavailable" | "issuer" | "busy" | "lost" | undefined;
   const server = createServer(async (request, response) => {
     response.setHeader("Content-Type", "application/json");
+    requests.push(request.url ?? "");
     if (fault === "refused") return response.writeHead(403).end("{}");
     if (fault === "unavailable") return response.writeHead(503).end("{}");
     if (request.url?.endsWith("/status")) {
@@ -155,11 +158,14 @@ it("enforces the Admin gate and requires a fresh, acknowledged preview before ap
     });
     expect((await call("preview", {}, "member@example.test")).statusCode).toBe(403);
     expect((await call("preview", {})).json()).toEqual({ code: "no_mappings" });
+    expect(requests).toEqual([]);
     await sql`INSERT INTO atom_branch_mappings (atom_node_id, atom_node_title, folder_id)
       VALUES (${nodeId}, 'Branch', 'folder')`;
     for (const [kind, code] of [["refused", "refused"], ["unavailable", "unavailable"], ["issuer", "issuer_mismatch"]] as const) {
       fault = kind;
+      requests.length = 0;
       expect((await call("preview", {})).json()).toEqual({ code });
+      expect(requests).toEqual(["/api/admin/v1/status"]);
     }
     fault = undefined;
     const preview = (await call("preview", {})).json();
@@ -184,5 +190,70 @@ it("enforces the Admin gate and requires a fresh, acknowledged preview before ap
     await app.close();
     if (server.listening) await new Promise<void>(resolve => server.close(() => resolve()));
     await db.cleanup();
+  }
+});
+
+const branchRoots = Array.from({ length: 9 }, (_, index) => ({
+  id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+  parent_node_id: null,
+  title: `Root ${index}`,
+  has_children: true,
+}));
+
+it("bounds concurrent Atom branch requests and includes all branches", async () => {
+  let active = 0;
+  let peak = 0;
+  let visited = 0;
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+    const parent = new URL(String(input)).searchParams.get("parent");
+    if (!parent) return Response.json(branchRoots);
+    const index = branchRoots.findIndex(root => root.id === parent);
+    visited++;
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setImmediate(resolve));
+    active--;
+    return Response.json([{
+      id: branchRoots[index].id.replace("00000000-", "10000000-"),
+      parent_node_id: parent,
+      title: "Child",
+      has_children: false,
+    }]);
+  });
+  try {
+    const client = createAtomAdminClient("https://atom.example.test", async () => "test-key");
+    const tree = await client.branchTree();
+    expect(peak).toBe(4);
+    expect(visited).toBe(9);
+    expect(tree.size).toBe(18);
+    expect(tree.get("10000000-0000-4000-8000-000000000008")).toMatchObject({
+      label: "Root 8 / Child",
+      ancestorIds: [branchRoots[8].id],
+    });
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
+it("aborts an in-flight batch when the shared tree deadline expires", async () => {
+  const deadline = new AbortController();
+  const signals: AbortSignal[] = [];
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    if (!new URL(String(input)).searchParams.has("parent")) return Response.json(branchRoots);
+    const signal = init?.signal;
+    if (!signal) throw new Error("Missing request signal");
+    signals.push(signal);
+    if (signals.length <= 4) return Response.json([]);
+    if (signals.length === 8) queueMicrotask(() => deadline.abort());
+    return new Promise((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+  });
+  try {
+    const client = createAtomAdminClient("https://atom.example.test", async () => "test-key");
+    await expect(client.branchTree(deadline.signal)).rejects.toMatchObject({ reason: "unavailable" });
+    expect(signals).toHaveLength(8);
+    expect(signals.slice(4).every(signal => signal.aborted)).toBe(true);
+  } finally {
+    fetch.mockRestore();
   }
 });

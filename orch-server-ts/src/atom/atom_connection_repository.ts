@@ -48,6 +48,10 @@ export function createAtomConnectionRepository(sql: LivePostgresSql) {
         SELECT admin_key FROM atom_connection WHERE server_url = ${serverUrl}`;
       return row?.admin_key;
     },
+    async hasMappings() {
+      const [row] = await sql<{ present: boolean }[]>`SELECT EXISTS (SELECT 1 FROM atom_branch_mappings) AS present`;
+      return row.present;
+    },
     async catalog() {
       return {
         folders: await sql`SELECT id, name FROM folders ORDER BY name, id`,

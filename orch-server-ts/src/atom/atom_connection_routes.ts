@@ -140,31 +140,27 @@ export function registerAtomConnectionRoutes(
     return reply.code(204).send();
   });
 
-  async function prepareSync(ctx: Awaited<ReturnType<typeof context>>, subjects: string[]) {
+  async function sync(input: z.infer<typeof syncInput> | z.infer<typeof applyInput>, ctx: Awaited<ReturnType<typeof context>>, reply: FastifyReply) {
     const key = ctx.enabled ? await ctx.repo.readKey(ctx.serverUrl) : undefined;
     if (!key) throw new AtomAdminError("disconnected");
+    if (!await ctx.repo.hasMappings()) return reply.code(409).send({ code: "no_mappings" });
     const client = createAtomAdminClient(ctx.serverUrl, async () => key);
+    if (!issuer || (await client.status()).oidc_issuer !== issuer) {
+      return reply.code(409).send({ code: "issuer_mismatch" });
+    }
     const tree = await client.branchTree();
     const snapshot = await readAtomPermissionSnapshot(
-      ctx.sql, issuer ?? "", new Map([...tree].map(([id, branch]) => [id, branch.ancestorIds])), new Set(subjects),
+      ctx.sql, issuer, new Map([...tree].map(([id, branch]) => [id, branch.ancestorIds])), new Set(input.takeOverSubjects),
     );
-    return { ...snapshot, tree, key, client };
-  }
-
-  async function sync(input: z.infer<typeof syncInput> | z.infer<typeof applyInput>, ctx: Awaited<ReturnType<typeof context>>, reply: FastifyReply) {
-    const snapshot = await prepareSync(ctx, input.takeOverSubjects);
-    if (snapshot.connection?.server_url !== ctx.serverUrl || snapshot.connection.admin_key !== snapshot.key) {
+    if (snapshot.connection?.server_url !== ctx.serverUrl || snapshot.connection.admin_key !== key) {
       return reply.code(409).send({ code: "stale_version" });
     }
     if (!snapshot.mappings.length) return reply.code(409).send({ code: "no_mappings" });
-    if (!issuer || (await snapshot.client.status()).oidc_issuer !== issuer) {
-      return reply.code(409).send({ code: "issuer_mismatch" });
-    }
-    const preview = await sendAtomPermissionDescription(ctx.serverUrl, snapshot.key, snapshot.description);
+    const preview = await sendAtomPermissionDescription(ctx.serverUrl, key, snapshot.description);
     const folders = new Map(snapshot.mappings.map(mapping => [mapping.branchId, mapping.folderName]));
     const details = {
       version: snapshot.connection.version,
-      branches: [...snapshot.tree.values()].map(({ id, label }) => ({
+      branches: [...tree.values()].map(({ id, label }) => ({
         id, label, folder: folders.get(id),
       })),
     };
@@ -181,7 +177,7 @@ export function registerAtomConnectionRoutes(
       const [current] = await tx<{ version: number }[]>`
         SELECT version FROM atom_connection FOR UPDATE NOWAIT`;
       if (current?.version !== details.version) throw new AtomConnectionConflict("stale_version");
-      const result = await sendAtomPermissionDescription(ctx.serverUrl, snapshot.key, snapshot.description, input.fingerprint);
+      const result = await sendAtomPermissionDescription(ctx.serverUrl, key, snapshot.description, input.fingerprint);
       if (result.state !== "applied") return { ...result, ...details };
       const at = new Date();
       await tx`UPDATE atom_connection SET last_success_at = ${at}, last_applied_fingerprint = ${input.fingerprint}`;
