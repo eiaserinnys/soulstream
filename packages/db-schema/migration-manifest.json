@@ -172,6 +172,10 @@
     {
       "id": "043_atom_connection_server_binding.sql",
       "sha256": "51f3a30f8d0cdd88c28cc0b0ccbce62d533fea47c382037ba2943fe52e94e4d2"
+    },
+    {
+      "id": "044_atom_grant_handover_snapshot.sql",
+      "sha256": "3a1cb5e52fbb38a50cc82ad2e08166d01548163e802d23d70ac6fb6a676ba176"
     }
   ]
 }

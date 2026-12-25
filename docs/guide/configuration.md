@@ -356,9 +356,17 @@ To rotate the key, create its replacement in Atom, save it in Soulstream, then t
 
 Disconnecting clears the saved admin key, branch mappings, permission import decision, and pending handovers in Soulstream. Saving a new key after changing **Server URL** starts with empty mappings and import state. Review existing permissions in Atom before importing them again. Disconnecting does not revoke the admin key in Atom.
 
+### Bring in existing Atom permissions
+
+Have the person sign in to Atom with Soulstream. If Atom finds an existing account with that email, the sign-in creates a pending link. As an Atom Admin, open **Users** and confirm the pending link after checking that its issuer is your Soulstream URL and its subject is the person's Soulstream account ID.
+
+After connecting Atom and matching its branches to Soulstream folders, choose **Bring in from Atom**. Review each person's folder access and the number of cards and sessions it opens. Clear the checkbox for any folder you want to leave out, then accept the preview. Choose **Skip** to finish setup without importing anything. Soulstream asks for this decision once per connection.
+
+The first successful sync hands the accepted manual grants over to Soulstream. Other manual grants stay in Atom. Existing Soulstream denies and higher permissions still apply. Accounts Soulstream created or was handed continue to be managed by sync.
+
 ### Sync people's permissions to Atom
 
-Configure Atom's sign-in issuer to use Soulstream and save at least one folder mapping. In Soulstream's Atom settings, select **Sync now**. Review access losses and gains, account changes, and access that stays because of permissions set in Atom. When an eligible account already has the same email, **Let Soulstream manage this account** makes a new preview for that link.
+Configure Atom's sign-in issuer to use Soulstream, save at least one folder mapping, and finish or skip the import. In Soulstream's Atom settings, select **Sync now**. Review access losses and gains, account changes, and access that stays because of permissions set in Atom. When the sync offers **Let Soulstream manage this account** for an eligible account, selecting it makes a fresh preview for that link.
 
 Confirm you have reviewed any access losses, then select **Apply permissions**. Review any updated preview before applying again. If Soulstream cannot confirm the result, select **Sync now** to check what Atom would change next. The page displays the last successful sync time.
 

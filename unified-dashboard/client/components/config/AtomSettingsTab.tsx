@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@seosoyoung/soul-ui";
 import { inputClassName } from "../AgentAtomContextFields";
 import { SettingSelectRow } from "./SettingFieldWidget";
+import { AtomPermissionImport } from "./AtomPermissionImport";
 import { AtomPermissionSync } from "./AtomPermissionSync";
 
 const path = "/api/admin/atom";
@@ -15,12 +16,15 @@ type Connection = {
   issuer?: "none" | "same" | "different";
   folders?: { id: string; name: string }[];
   mappings?: Mapping[];
+  importDecision?: "imported" | "skipped" | null;
+  handoverPending?: boolean;
   lastSyncAt?: string | null;
 };
 
 export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch }) {
   const { t } = useTranslation();
   const [connection, setConnection] = useState<Connection>();
+  const [emptyImport, setEmptyImport] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [folderId, setFolderId] = useState("");
@@ -236,7 +240,17 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
         </div>
       </form>}
     </section>}
-    {connection?.enabled && version !== null && !enteringKey &&
-      <AtomPermissionSync key={version} request={request} lastSyncAt={connection.lastSyncAt} />}
+    {available && connection.issuer === "same" && version !== null && mappings.length > 0 && !enteringKey &&
+      connection.importDecision === null && <AtomPermissionImport key={version} request={request} version={version}
+        done={async empty => {
+          setEmptyImport(Boolean(empty));
+          await refresh();
+        }} branches={new Map(mappings.map(row => [row.branchId, row.branchTitle]))} />}
+    {connection?.enabled && version !== null && !enteringKey && connection.importDecision !== null &&
+      <>
+        {connection.importDecision && <p role="status">{t("settings.atom.import." +
+          (connection.importDecision === "imported" && emptyImport ? "empty" : connection.importDecision))}</p>}
+        <AtomPermissionSync key={version} request={request} lastSyncAt={connection.lastSyncAt} allowTakeover={!connection.handoverPending} />
+      </>}
   </div>;
 }

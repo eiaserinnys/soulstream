@@ -194,3 +194,48 @@ it("shows unchanged public grants as retained in the preview and applied result"
     await view.dispose();
   }
 });
+
+it("requires an import decision and sends the previewed per-folder exclusions", async () => {
+  enableReactAct();
+  const view = createDomView();
+  const folder = { id: "test-folder", name: "Test folder", cards: 1, sessions: 2 };
+  const another = { ...folder, id: "other-folder", name: "Other folder" };
+  let decision: "imported" | null = null;
+  const request = vi.fn<typeof fetch>(async (url, options) => {
+    if (url === "/api/admin/atom/branches") return Response.json([]);
+    if (url === "/api/admin/atom/import/preview") {
+      const { excluded } = JSON.parse(String(options?.body));
+      return Response.json({
+        state: "preview", version: 1, fingerprint: excluded.length ? "excluded" : "full",
+        people: [{ userId: "user", email: "person@example.test", offers: [folder, another], closed: [],
+          changes: (excluded.length ? [another] : [folder, another]).map(row => ({ ...row, before: "none", after: "view" })) }],
+        retained: [], empty: false,
+      });
+    }
+    if (url === "/api/admin/atom/import/apply") {
+      expect(JSON.parse(String(options?.body))).toEqual({
+        version: 1, fingerprint: "excluded", excluded: [{ userId: "user", folderId: folder.id }],
+      });
+      decision = "imported";
+      return Response.json({ state: "imported" });
+    }
+    return Response.json({ enabled: true, version: decision ? 2 : 1,
+      state: "connected", issuer: "same", importDecision: decision,
+      mappings: [{ folderId: folder.id, branchId: "branch", branchTitle: "Branch" }] });
+  });
+  const button = (key: string) => [...view.container.querySelectorAll("button")]
+    .find(item => item.textContent === `settings.atom.${key}`);
+  try {
+    await view.render(<AtomSettingsTab request={request} />);
+    expect(button("sync.start")).toBeUndefined();
+    await act(async () => button("import.offer")!.click());
+    await act(async () => view.container.querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
+    expect(view.container.textContent).toContain("settings.atom.import.excluded");
+    expect(button("sync.start")).toBeUndefined();
+    await act(async () => button("import.accept")!.click());
+    expect(button("import.offer")).toBeUndefined();
+    expect(button("sync.start")).toBeDefined();
+  } finally {
+    await view.dispose();
+  }
+});
