@@ -40,14 +40,17 @@ export function oauthAdapter(sql: SqlClient, mcpResource?: string) {
       if (kind === "Client") {
         const [client] = await sql`
           SELECT client_id, name AS client_name, client_secret, redirect_uris,
-                 token_endpoint_auth_method, first_party AS soulstream_first_party
+                 token_endpoint_auth_method, first_party AS soulstream_first_party, allow_mcp
           FROM oidc_clients WHERE client_id = ${id} AND enabled
         `;
-        if (client) return {
-          ...client, application_type: "web", soulstream_client_kind: "admin_web",
-          grant_types: ["authorization_code", "refresh_token"], response_types: ["code"],
-          scope: "openid profile email",
-        };
+        if (client) {
+          const { allow_mcp, ...metadata } = client;
+          return {
+            ...metadata, application_type: "web", soulstream_client_kind: "admin_web",
+            grant_types: ["authorization_code", "refresh_token"], response_types: ["code"],
+            scope: allow_mcp ? "openid profile email mcp" : "openid profile email",
+          };
+        }
       }
       const rows = await sql<{ payload: AdapterPayload; consumed_at: Date | null }[]>`
         SELECT payload, consumed_at FROM oauth_entities

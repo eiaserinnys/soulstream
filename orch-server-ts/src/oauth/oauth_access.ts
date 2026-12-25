@@ -38,6 +38,8 @@ type OAuthAccessTokenPayload = {
 
 type OAuthClientPayload = {
   client_name?: unknown;
+  soulstream_client_kind?: unknown;
+  scope?: string;
 };
 
 type OAuthProfilePayload = {
@@ -107,6 +109,7 @@ export function createMcpOAuthAccessTokenResolver(sql: SqlClient, resource: stri
     if (!user) return null;
     const client = await clients.find(raw.clientId) as OAuthClientPayload | undefined;
     if (typeof client?.client_name !== "string" || !client.client_name) return null;
+    if (client.soulstream_client_kind === "admin_web" && !client.scope?.split(" ").includes(mcpOAuthScope)) return null;
     return { user, clientId: raw.clientId, clientName: client.client_name };
   };
 }
