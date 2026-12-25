@@ -28,6 +28,8 @@ export function localAtomFingerprint(snapshot: Awaited<ReturnType<typeof readAto
   const people = snapshot.description.people.map(({ take_over: _, ...person }) => person);
   const keys = snapshot.profiles.filter(profile => profile.enabled).map(profile => ({
     agentId: profile.agentId, name: profile.name, wholeTree: profile.wholeTree, grants: profile.grants,
+    // An idle profile becomes eligible when its Atom entry is restored.
+    hasAtomEntry: profile.current !== "none",
   }));
   return createHash("sha256").update(JSON.stringify({ people, keys })).digest("hex");
 }

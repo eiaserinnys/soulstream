@@ -42,24 +42,28 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
   const [editing, setEditing] = useState<string>();
   const [replacingKey, setReplacingKey] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [syncViewVersion, setSyncViewVersion] = useState<number | null>(null);
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
       const response = await request(path, { signal });
       if (!response.ok) throw new Error();
       const data: Connection = await response.json();
-      if (!signal?.aborted) setConnection(data);
+      if (!signal?.aborted) {
+        setConnection(data);
+        setSyncViewVersion(data.version);
+      }
     } catch {
       if (!signal?.aborted) setError("load");
     }
   }, [request]);
 
-  /** Shows which key each profile has after a sync. The version stays, so the sync result stays on screen. */
+  /** Refresh mutation data after sync while keeping the result on screen. */
   async function refreshProfiles() {
     const response = await request(path).catch(() => undefined);
     if (!response?.ok) return;
-    const { profiles, autoSync, lastSyncAt }: Connection = await response.json();
-    setConnection(current => current && { ...current, profiles, autoSync, lastSyncAt });
+    const { version, handoverPending, profiles, autoSync, lastSyncAt }: Connection = await response.json();
+    setConnection(current => current && { ...current, version, handoverPending, profiles, autoSync, lastSyncAt });
   }
 
   useEffect(() => {
@@ -285,7 +289,7 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
       <>
         {connection.importDecision && <p role="status">{t("settings.atom.import." +
           (connection.importDecision === "imported" && emptyImport ? "empty" : connection.importDecision))}</p>}
-        <AtomPermissionSync key={version} request={request} lastSyncAt={connection.lastSyncAt} allowTakeover={!connection.handoverPending} onApplied={refreshProfiles}>
+        <AtomPermissionSync key={syncViewVersion} request={request} lastSyncAt={connection.lastSyncAt} allowTakeover={!connection.handoverPending} onApplied={refreshProfiles}>
           <AtomAutoSyncControl status={connection.autoSync} busy={busy} hasMappings={mappings.length > 0}
             onChange={enabled => void mutate("/auto-sync", "PUT", { enabled })} />
         </AtomPermissionSync>
