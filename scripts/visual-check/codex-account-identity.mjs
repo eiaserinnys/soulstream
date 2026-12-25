@@ -27,9 +27,14 @@ const server = await createServer({
  import {dashboardI18n} from "./components/config/admin-translation";
  import {RolesAndGroups} from "./components/RolesAndGroups";
  import {AccessExplainTab} from "./components/AccessExplainTab";
+ import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
+ import {AuthProvider} from "@seosoyoung/soul-ui";
+ import {ConfigModal} from "./components/ConfigModal";
+ const api={request:(...a)=>fetch(...a),nodes:new Map(),recurring:{},cards:async()=>({}),assignment:{}};
  const state=location.search.slice(1);
  const catalog={roles:[{id:"sample",name:"Developers",entries:[],backendEntries:[{kind:"backend_account",backendId:"codex",accountKey:"node:Studio",level:"use",effect:"allow",identityState:state}]}],groups:[],assignments:[]};
- dashboardI18n.changeLanguage("en").then(()=>createRoot(document.getElementById("root")).render(
+ dashboardI18n.changeLanguage(state==="settings-ko"?"ko":"en").then(()=>createRoot(document.getElementById("root")).render(
+ state.startsWith("settings-")?<AuthProvider><QueryClientProvider client={new QueryClient()}><I18nextProvider i18n={dashboardI18n}><ConfigModal open initialTab="users" onOpenChange={()=>{}} api={api}/></I18nextProvider></QueryClientProvider></AuthProvider>:
  <I18nextProvider i18n={dashboardI18n}><main className="bg-background text-foreground mx-auto max-w-4xl p-4">{state==="explain"?<AccessExplainTab request={fetch}/>:<RolesAndGroups request={fetch} folders={[]} users={[]} catalog={catalog} reload={async()=>{}}/>}</main></I18nextProvider>));
  `;
       },
@@ -42,14 +47,41 @@ const operations = [
   "# Codex account permissions",
   "",
   "Open Developers in Roles or inspect Codex Use for the sample member in Access explanation. All requests use local fixtures.",
+  "In Settings, select Developers and press Enter on Update to current. Verify that focus stays in the Studio row after Enter and the next Tab.",
   "",
 ];
 try {
   for (const theme of ["light", "dark"]) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
     page.setDefaultTimeout(15000);
+    page.on("pageerror", (error) => console.error(error.message));
+    let level = "use";
     await page.route("**/api/**", (route) => {
       const url = route.request().url();
+      if (url.includes("/auth/"))
+        return route.fulfill({ json: { authEnabled: false, authenticated: false, providers: [] } });
+      if (url.includes("invitations")) return route.fulfill({ json: { invitations: [] } });
+      if (url.endsWith("/admin/users") && page.url().includes("?settings-")) {
+        const grant = {
+          kind: "backend_account",
+          backendId: "codex",
+          accountKey: "node:Studio",
+          level,
+          effect: "allow",
+          identityState: "different",
+        };
+        return route.fulfill({
+          json: {
+            users: [],
+            folders: [],
+            groups: [],
+            assignments: [],
+            agents: [],
+            categories: [],
+            roles: [{ id: "sample", name: "Developers", entries: [], backendEntries: [grant] }],
+          },
+        });
+      }
       const json = url.includes("summary")
         ? {
             nodes: [
@@ -70,9 +102,46 @@ try {
                   roles: [],
                   staleCodex: { state: "different", node: "Studio" },
                 }
-              : { users: [{ id: "u", email: "member@example.test" }], folders: [] };
+              : page.url().includes("?settings-")
+                ? { categories: [] }
+                : { users: [{ id: "u", email: "member@example.test" }], folders: [] };
       return route.fulfill({ json });
     });
+    for (const width of [1280, 360])
+      for (const lang of ["en", "ko"])
+        for (level of ["use", "manage"]) {
+          await page.setViewportSize({ width, height: 1000 });
+          await page.goto(server.resolvedUrls.local[0] + "?settings-" + lang);
+          await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
+          const panel = page.getByRole("dialog").getByTestId("backend-rules");
+          await panel.waitFor();
+          await page
+            .getByRole("combobox", { name: lang === "en" ? "Edit or create" : "편집 또는 만들기" })
+            .click();
+          await page.getByRole("option", { name: "Developers" }).click();
+          const row = panel.locator('[data-rule-row="codex:node:studio"]');
+          const update = row.getByRole("button", {
+            name: lang === "en" ? "Update to current" : "현재 계정으로 갱신",
+          });
+          await update.focus();
+          await page.keyboard.press("Enter");
+          await update.waitFor({ state: "detached" });
+          await page.waitForTimeout(300); // Allow the Settings focus trap to settle.
+          const scenario = [width, theme, lang, level].join(" ");
+          for (const key of ["Enter", "Tab"]) {
+            if (key === "Tab") await page.keyboard.press(key);
+            const focus = await row.evaluate((el) => ({
+              inside: el.contains(document.activeElement),
+              target: document.activeElement.textContent.trim().slice(0, 36),
+            }));
+            assert(
+              focus.inside,
+              scenario + " Update to current after " + key + " left the row for " + focus.target,
+            );
+            operations.push("- Settings " + scenario + " after " + key + " focused " + focus.target);
+          }
+        }
+    await page.setViewportSize({ width: 1280, height: 1000 });
     for (const state of ["different", "unknown", "current", "explain"]) {
       await page.goto(server.resolvedUrls.local[0] + "?" + state);
       await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
@@ -105,7 +174,7 @@ try {
     await page.close();
   }
   await writeFile(resolve(output, "operations.md"), operations.join("\n") + "\n");
-  console.log("16 captures passed");
+  console.log("16 captures and 16 Settings keyboard checks passed");
 } finally {
   await browser.close();
   await server.close();

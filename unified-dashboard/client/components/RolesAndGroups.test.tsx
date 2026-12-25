@@ -681,3 +681,18 @@ it("places a keyed identity refusal on only the affected computer", async () => 
     expect(container.querySelector('[data-rule-row="codex:node:work"] [role="alert"]')?.textContent).toBe("Sign in first");
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
+
+it.each(["use", "manage"] as const)("keeps focus in the Codex row after updating %s", async level => {
+  const e = await editor([{
+    kind: "backend_account", backendId: "codex", accountKey: "node:Studio",
+    level, effect: "allow", identityState: "different",
+  }], [], false, false, undefined, true);
+  try {
+    const row = e.row("Codex · Studio");
+    await e.press(e.button("현재 계정으로 갱신", row));
+    expect(row.textContent).not.toContain("현재 계정으로 갱신");
+    expect(row.contains(document.activeElement)).toBe(true);
+  } finally {
+    await e.close();
+  }
+});

@@ -137,7 +137,10 @@ export function BackendRules({
       <div key={level} className="flex flex-wrap items-center gap-2">
         <strong>{label(level)} · {label(inactive)}</strong>
         {inactive === "different" && <Button size="sm" variant="outline" disabled={unavailable}
-          onClick={() => change(rules.map(r => matches(r) ? { ...r, updateIdentity: true } : r))}>
+          onClick={(event) => {
+            holdFocus(event.currentTarget.closest(rowSelector));
+            change(rules.map(r => matches(r) ? { ...r, updateIdentity: true } : r));
+          }}>
           {label("updateIdentity")}
         </Button>}
         <Button size="sm" variant="outline" onClick={() => set()}>{label("remove")}</Button>
