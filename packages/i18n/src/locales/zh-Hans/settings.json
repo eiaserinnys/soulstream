@@ -1,4 +1,51 @@
 {
+  "atom": {
+    "connection": "连接",
+    "loading": "正在加载 Atom 设置…",
+    "retry": "重试",
+    "intro": "连接 Atom 后，即可为 Soulstream 文件夹选择对应的 Atom 分支。请先在 Atom 中创建管理员密钥。",
+    "guide": "连接指南",
+    "key": "Atom 管理员密钥",
+    "connect": "连接",
+    "replace": "保存管理员密钥",
+    "replaceAction": "更换管理员密钥",
+    "disconnect": "断开连接",
+    "disconnectDetail": "断开连接会清除此服务器的文件夹映射和权限导入状态。",
+    "cancel": "取消",
+    "mappings": "文件夹和分支",
+    "change": "更改",
+    "remove": "移除",
+    "folder": "Soulstream 文件夹",
+    "branch": "Atom 分支",
+    "pickFolder": "选择文件夹",
+    "pickBranch": "选择分支",
+    "taken": "{{title}}（已映射）",
+    "saveMapping": "保存映射",
+    "addMapping": "添加映射",
+    "state": {
+      "disabled": "Atom 已关闭。",
+      "disconnected": "未连接",
+      "connected": "Atom 已响应。",
+      "unavailable": "无法使用已保存的密钥连接 Atom。",
+      "server_changed": "Atom 服务器已更改。请输入新服务器的管理员密钥。"
+    },
+    "issuer": {
+      "none": "Atom 尚未配置登录签发方。",
+      "different": "Atom 和当前 Soulstream 实例使用不同的登录签发方。"
+    },
+    "error": {
+      "load": "无法加载 Atom 设置。",
+      "save": "无法保存更改。",
+      "refused": "Atom 拒绝了此管理员密钥。",
+      "unavailable": "无法连接 Atom 管理 API。",
+      "stale_version": "设置已更改。请查看当前设置后重试。",
+      "folder_missing": "此文件夹已不存在。",
+      "branch_load": "无法加载 Atom 分支。",
+      "branch_missing": "此 Atom 分支已不存在。",
+      "branch_taken": "此 Atom 分支已映射。",
+      "mapping_missing": "此映射已移除。"
+    }
+  },
   "audit": {
     "atomHistory": "<atomLink>Atom</atomLink> 在设置 → 历史记录中保留自己的历史记录（启用记录时仅管理员可查看）。",
     "user_id": "用户 ID",
@@ -49,6 +96,10 @@
     "deny": "拒绝"
   },
   "tabs": {
+    "atom": {
+      "label": "Atom",
+      "description": "连接 Atom 并将文件夹映射到分支"
+    },
     "my_activity": {"label":"我的活动","description":"查看您和您的代理的操作。"},
     "audit_log": {"label":"审计日志","description":"搜索并导出审计记录。"},
     "agent_owners": {
