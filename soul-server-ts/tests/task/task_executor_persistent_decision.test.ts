@@ -245,6 +245,7 @@ function taskExecutor(
   engineFactory: EngineFactory,
   contextBuilder?: ReturnType<typeof makeContextBuilder>,
   sessionMutations?: { setModelSelection: ReturnType<typeof vi.fn> },
+  queuedTerminalResume?: (task: Task) => Promise<void>,
 ) {
   return makeTaskExecutor({
     engineFactory,
@@ -255,6 +256,7 @@ function taskExecutor(
     contextBuilder: contextBuilder as never,
     modelCatalog: runtime.modelCatalog,
     sessionMutations,
+    queuedTerminalResume,
     persistentDecisionRuntime: {
       persistentSessions: runtime.persistentSessions,
       providerUsage: runtime.providerUsage,
@@ -961,6 +963,68 @@ describe("TaskExecutor persistent decision wiring", () => {
       reasoningEffort: "high",
       reason: "auto:arrival.current_exhausted",
     });
+  });
+
+  it.each([
+    { persistent: true, retryFails: false },
+    { persistent: true, retryFails: true },
+    { persistent: false, retryFails: false },
+  ])("handles a writer lock with persistent=$persistent and retryFails=$retryFails", async ({ persistent, retryFails }) => {
+    const task = makeTask();
+    task.persistent = persistent;
+    task.modelPreset = "codex-6.1-quebec";
+    task.modelPresetBackend = "codex";
+    const runtime = makeRuntime(task, []);
+    const rollover = vi.spyOn(runtime.persistentSessions, "requestGenerationRollover");
+    const locked = async function* () {
+      yield {
+        type: "error", fatal: true, error_code: "codex_active_writer",
+        message: "Another Codex process or app currently has this thread open and holds its writer lock.",
+      } as SSEEventPayload;
+      throw new Error("Another Codex process or app currently has this thread open and holds its writer lock.");
+    };
+    const execute = vi.fn<EnginePort["execute"]>(locked);
+    if (!retryFails) {
+      execute.mockImplementationOnce(locked).mockImplementationOnce(async function* () {
+        yield { type: "session", session_id: "native-new" } as SSEEventPayload;
+        yield firstCallComplete(1_000, 0);
+      });
+    }
+    const replayExecutor = taskExecutor(task, runtime, () => makeCodexEngine(execute),
+      makeContextBuilder(), { setModelSelection: vi.fn(async () => undefined) });
+    const resume = vi.fn(async (resuming: Task) => {
+      expect(resuming.interventionQueue).toEqual([expect.objectContaining({ text: task.prompt })]);
+      await runTurn(replayExecutor, resuming);
+    });
+    const executor = taskExecutor(task, runtime, () => makeCodexEngine(execute),
+      undefined, undefined, resume);
+    await runTurn(executor, task);
+
+    if (persistent) {
+      expect(rollover).toHaveBeenCalledOnce();
+      expect(resume).toHaveBeenCalledOnce();
+      await resume.mock.results[0]?.value;
+      expect(execute).toHaveBeenCalledTimes(2);
+      const retry = execute.mock.calls[1]?.[0];
+      expect(retry?.prompt).toContain(task.prompt);
+      expect(retry?.prompt).toContain("<persistent_checkpoint>");
+      expect(retry).not.toHaveProperty("resumeSessionId");
+      if (retryFails) {
+        expect(task.activeGenerationRollover?.number).toBe(2);
+        expect(task.status).toBe("error");
+      } else {
+        expect(task.persistentGeneration).toMatchObject({ number: 2, backendSessionId: "native-new" });
+        expect(task.status).toBe("completed");
+      }
+      expect(rollover).toHaveBeenCalledOnce();
+      expect(task.interventionQueue).toEqual([]);
+    } else {
+      expect(rollover).not.toHaveBeenCalled();
+      expect(resume).not.toHaveBeenCalled();
+      expect(task.status).toBe("error");
+      expect(task.error).toContain("holds its writer lock");
+      expect(task.interventionQueue).toEqual([]);
+    }
   });
 
   it("switches persistent limit_hit to the other provider and schedules the same terminal immediately", async () => {

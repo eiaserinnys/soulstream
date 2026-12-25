@@ -407,6 +407,7 @@ function staleRegistrationMark(verdict: NodeResponseVerdict): { staleRegistratio
 
 export class TaskExecutor {
   /** 턴 출력을 읽는 중인 task가 엔진 치명 오류로 그 읽기를 오류로 끝내는 길. */
+  private readonly codexWriterReplay = new WeakMap<Task, readonly InterventionMessage[]>();
   private readonly fatalEngineErrorFailers = new WeakMap<
     Task,
     { fail(error: Error): void; readonly waiters: number }
@@ -918,6 +919,23 @@ export class TaskExecutor {
         decision.wake_at,
         now,
       );
+    }
+  }
+
+  private async recoverPersistentCodexWriter(task: Task): Promise<void> {
+    const replay = this.codexWriterReplay.get(task);
+    this.codexWriterReplay.delete(task);
+    const runtime = this.options.persistentDecisionRuntime;
+    if (!replay || !runtime || task.status !== "error" || task.terminalEventId === undefined) return;
+
+    try {
+      await runtime.persistentSessions.requestGenerationRollover(task.agentSessionId, {
+        reasoningEffort: task.reasoningEffort,
+        reason: CODEX_WRITER_ROLLOVER_REASON,
+      });
+      task.interventionQueue.unshift(...replay);
+    } catch (error) {
+      this.warnTask(task, error, "Codex writer lock rollover request failed");
     }
   }
 
@@ -2423,11 +2441,30 @@ export class TaskExecutor {
             task.claudeBackendRolloverCycleFrom = undefined;
             task.claudeBackendRolloverAttempts = 0;
           }
+          const codexWriterLocked = runner.engine.backendId === "codex"
+            && terminalEvent?.type === "error"
+            && "error_code" in terminalEvent
+            && terminalEvent.error_code === "codex_active_writer";
           const disposition = await this.engineFailureRecovery.recoverFromExecuteFailure(
             task,
             err,
             currentTurnInterventions,
+            { allowAcceptedSuccessor: !codexWriterLocked },
           );
+          if (codexWriterLocked && task.persistent === true
+            && task.activeGenerationRollover?.reason !== CODEX_WRITER_ROLLOVER_REASON
+            && task.status === "error") {
+            this.codexWriterReplay.set(task, currentTurnInterventions.length
+              ? currentTurnInterventions
+              : [{
+                  text: turnInput.originalPrompt ?? task.prompt,
+                  user: task.callerInfo?.display_name ?? "User",
+                  callerInfo: task.callerInfo,
+                  attachmentIds: task.attachmentIds,
+                  attachmentPaths: task.attachmentPaths,
+                  attachmentBindings: task.attachmentBindings,
+                }]);
+          }
           const transition = disposition === "continue_with_accepted_successor"
             ? resolveTurnLoopTransition(task) : undefined;
           const acceptedMidTurnSuccessor = transition?.kind === "continue";
@@ -3244,6 +3281,7 @@ export class TaskExecutor {
         : undefined,
     );
     await this.decidePersistentLimitHit(task);
+    await this.recoverPersistentCodexWriter(task);
   }
 
   private async prepareSessionModelFallback(task: Task): Promise<boolean> {
@@ -3368,6 +3406,8 @@ function definedFields<T extends object, K extends keyof T>(
   }
   return picked;
 }
+
+const CODEX_WRITER_ROLLOVER_REASON = "auto:codex_active_writer";
 
 function generationRolloverRequest(
   modelPreset: string,

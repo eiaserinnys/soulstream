@@ -1114,6 +1114,26 @@ describe("CodexAppServerEngineAdapter", () => {
     ]);
   });
 
+  it("reports the writer lock when another Codex app has the thread open", async () => {
+    const client = new FakeClient();
+    client.resumeThread.mockRejectedValueOnce(new AppServerRpcError(
+      "thread/resume failed: thread already has an active writer",
+      { code: -32600, requestId: "req-resume" },
+    ));
+    const { adapter } = makeAdapter(client);
+    const events = adapter.execute({ prompt: "resume", resumeSessionId: "thread-locked" })
+      [Symbol.asyncIterator]();
+    const first = await events.next();
+    expect(first.value).toMatchObject({
+      type: "error",
+      fatal: true,
+      error_code: "codex_active_writer",
+      message: expect.stringContaining("Another Codex process or app"),
+    });
+    await expect(events.next()).rejects.toThrow("holds its writer lock");
+    expect(client.startTurn).not.toHaveBeenCalled();
+  });
+
   it("resume no-rollout RPC error ends gracefully without yielding a fatal error event", async () => {
     const client = new FakeClient();
     client.resumeThread.mockRejectedValueOnce(
