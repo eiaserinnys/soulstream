@@ -44,6 +44,7 @@ let closeIngress: () => Promise<void>;
 let stateDir: string;
 let roleId: string;
 let ownedAgents: OwnedAgentService;
+let denyOAuthAccount: string | null = null;
 
 async function register(app: App, callback = redirect, scope?: string) {
   return app.inject({
@@ -194,6 +195,7 @@ beforeAll(async () => {
         issueToken: async () => "test-dashboard-session",
         verifyToken: async value => value === "test-dashboard-session" ? { uid: accountId, email } : null,
       },
+      authorizeUser: async user => denyOAuthAccount === user.email ? "no_user" : null,
     },
 
   };
@@ -293,6 +295,18 @@ it("discovers sign-in and accepts only active MCP tokens", async () => {
     payload: new URLSearchParams({ client_id: mcp.clientId, token: mcp.access_token }).toString() });
   expect(revoke.statusCode, revoke.body).toBe(200);
   expect((await get(mcp.access_token)).statusCode).toBe(401);
+}, 30_000);
+
+it("blocks an already-issued MCP token once authorizeUser rejects its account", async () => {
+  const mcp = await signIn("mcp");
+  expect((await rpc("tools/list", {}, mcp.access_token)).statusCode).toBe(200);
+  denyOAuthAccount = email;
+  try {
+    expect((await rpc("tools/list", {}, mcp.access_token)).statusCode).toBe(401);
+  } finally {
+    denyOAuthAccount = null;
+  }
+  expect((await rpc("tools/list", {}, mcp.access_token)).statusCode).toBe(200);
 }, 30_000);
 
 it("keeps registered keys and the shared credential ahead of OAuth", async () => {
