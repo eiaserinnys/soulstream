@@ -1,5 +1,4 @@
 import { AccountAccess, ClaudeAccountRow } from "./claude-accounts/ClaudeAccountRow";
-import { codexAccessNote, useAccountRoles, type ClaudeAccount, type SetupAccess, type AccountRoles } from "../lib/claude-auth-api";
 import { useTranslation } from "react-i18next";
 /**
  * NodeProvidersPanel — 노드를 펼쳤을 때 나오는 공급자 중립 사용량 패널.
@@ -12,7 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, DashboardIconCap, providerQuotaSlots, type ProviderQuotaSlots, type UsageSummaryNode, type UsageSummaryProvider } from "@seosoyoung/soul-ui";
 import { RotateCcw, Trash2 } from "lucide-react";
-import { getClaudeAccounts, nodeClaudeTarget } from "../lib/claude-auth-api";
+import { codexAccessNote, getClaudeAccounts, nodeClaudeTarget, useAccountRoles, type AccountRoles, type ClaudeAccount, type SetupAccess } from "../lib/claude-auth-api";
 import type { AgentLoginProvider } from "../lib/agent-login-api";
 import { useClaudeAuthFlow } from "../hooks/useClaudeAuthFlow";
 import { ClaudePoolRow } from "./claude-accounts/ClaudePoolRow";
