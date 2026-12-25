@@ -96,7 +96,11 @@ export function createOAuthAccessTokenResolver(
   };
 }
 
-export function createMcpOAuthAccessTokenResolver(sql: SqlClient, resource: string | undefined) {
+export function createMcpOAuthAccessTokenResolver(
+  sql: SqlClient,
+  resource: string | undefined,
+  authorizeUser?: AuthUserAuthorizer,
+) {
   const tokens = oauthAdapter(sql)("AccessToken");
   const clients = oauthAdapter(sql)("Client");
 
@@ -107,6 +111,7 @@ export function createMcpOAuthAccessTokenResolver(sql: SqlClient, resource: stri
         typeof raw.accountId !== "string" || typeof raw.clientId !== "string") return null;
     const user = await findOAuthUser(sql, raw.accountId);
     if (!user) return null;
+    if (authorizeUser && await authorizeUser({ email: user.email })) return null;
     const client = await clients.find(raw.clientId) as OAuthClientPayload | undefined;
     if (typeof client?.client_name !== "string" || !client.client_name) return null;
     if (client.soulstream_client_kind === "admin_web" && !client.scope?.split(" ").includes(mcpOAuthScope)) return null;

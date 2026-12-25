@@ -32,7 +32,7 @@ export function registerExternalEventsRoutes(app: FastifyInstance, options: McpH
   const resource = oauth?.mcpResource;
   const metadataPath = `/.well-known/oauth-protected-resource${config.path}`;
   const resolveOAuth = oauth && resource && options.resolveOwnerAccess
-    ? createMcpOAuthAccessTokenResolver(oauth.sql, resource) : undefined;
+    ? createMcpOAuthAccessTokenResolver(oauth.sql, resource, oauth.dashboardAuth?.authorizeUser) : undefined;
   const challenge = resolveOAuth && oauth
     ? `Bearer resource_metadata="${new URL(metadataPath, oauth.issuer).href}", scope="${mcpOAuthScope}"` : "Bearer";
   if (resolveOAuth && oauth) {

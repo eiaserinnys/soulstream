@@ -9,6 +9,7 @@ import { registerSseReplayRoutes } from "../../src/sse/sse_replay_routes.js";
 import { registerUsageSummaryRoutes } from "../../src/usage/usage_summary_routes.js";
 import { registerSessionStatisticsRoutes } from "../../src/usage/session_statistics_routes.js";
 import {
+  createMcpOAuthAccessTokenResolver,
   createOAuthAccessTokenResolver,
   oauthScopeForRoute,
   persistOAuthProfile,
@@ -329,5 +330,41 @@ describe("OAuth resource scopes", () => {
       displayName: "Director",
       avatarUrl: "https://example.test/director.png",
     });
+  });
+
+  it("blocks an MCP OAuth token when authorizeUser rejects its account", async () => {
+    const entities = new Map<string, Record<string, unknown>>();
+    const sql = Object.assign(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const statement = strings.join("?");
+      if (statement.includes("FROM users") && values[0] === "mcp-account-id") {
+        return [{ id: "mcp-account-id", email: "mcp-person@example.test", display_name: "MCP Person", is_admin: false }];
+      }
+      if (statement.includes("SELECT payload, consumed_at FROM oauth_entities")) {
+        const payload = entities.get(`${String(values[0])}:${String(values[1])}`);
+        return payload === undefined ? [] : [{ payload, consumed_at: null }];
+      }
+      return [];
+    }, { json: (value: unknown) => value }) as unknown as SqlClient;
+    entities.set("AccessToken:mcp-token", {
+      aud: "http://oauth.example.test/external/mcp",
+      accountId: "mcp-account-id",
+      clientId: "client-1",
+      scope: "mcp",
+    });
+    entities.set("Client:client-1", { client_name: "Native Client" });
+
+    const allowed = createMcpOAuthAccessTokenResolver(sql, "http://oauth.example.test/external/mcp", async () => null);
+    await expect(allowed("mcp-token")).resolves.toMatchObject({
+      user: { id: "mcp-account-id", email: "mcp-person@example.test" },
+      clientId: "client-1",
+      clientName: "Native Client",
+    });
+
+    const rejected = createMcpOAuthAccessTokenResolver(sql, "http://oauth.example.test/external/mcp",
+      async ({ email }) => email === "mcp-person@example.test" ? "no_user" : null);
+    await expect(rejected("mcp-token")).resolves.toBeNull();
+
+    await expect(createMcpOAuthAccessTokenResolver(sql, "http://oauth.example.test/external/mcp")("mcp-token"))
+      .resolves.toMatchObject({ clientId: "client-1" });
   });
 });
