@@ -20,14 +20,15 @@ export function usePersistentSessionFrame(resource: PersistentSession | null, st
   return prepareFrame;
 }
 
-export function usePersistentTranscriptFallback({ sessionId, ready, activeKey, stream, error, errorContent, loadingLabel }: {
+export function usePersistentTranscriptFallback({ sessionId, ready, activeKey, stream, error, errorContent, loadingLabel, reconnectFromLatest = false }: {
   sessionId: string | null | undefined;
   ready: boolean;
   activeKey: string | null;
-  stream: { status: string; synchronizedSessionKey?: string | null; reconnect(): void };
+  stream: { status: string; synchronizedSessionKey?: string | null; reconnect(options?: { fromLatest?: boolean }): void };
   error: boolean;
   errorContent?: ReactNode;
   loadingLabel: string;
+  reconnectFromLatest?: boolean;
 }) {
   const [streamErrorSession, setStreamErrorSession] = useState<string | null>(null);
   useLayoutEffect(() => {
@@ -35,7 +36,11 @@ export function usePersistentTranscriptFallback({ sessionId, ready, activeKey, s
     else if (stream.status === 'error') setStreamErrorSession(sessionId ?? null);
   }, [ready, sessionId, stream.status, stream.synchronizedSessionKey]);
   const held = Boolean(sessionId && streamErrorSession === sessionId && ready && stream.synchronizedSessionKey !== sessionId);
-  const reconnect = () => { setStreamErrorSession(null); stream.reconnect(); };
+  const reconnect = () => {
+    setStreamErrorSession(null);
+    if (reconnectFromLatest) stream.reconnect({ fromLatest: true });
+    else stream.reconnect();
+  };
   return {
     transcriptFallbackLayout: error || held ? 'content' as const : 'fill' as const,
     transcriptFallback: error ? errorContent : (!ready || stream.synchronizedSessionKey !== activeKey)
@@ -63,7 +68,7 @@ export function usePersistentSessionChat({ sessionId, activated, error, errorCon
   const displaySettings = useStore(store, state => state.persistentSessionDisplaySettings);
   const chatReady = Boolean(sessionId && activated && activeSessionKey === sessionId && activeSessionSummary?.agentSessionId === sessionId);
   const stream = useSessionProvider({ sessionKey: chatReady ? activeSessionKey : null, getSessionProvider: () => orchestratorSessionProvider, active: chatReady, cursorScope, onConnectionError, ...(storeScope ? { store: storeScope.store } : {}) });
-  const fallback = usePersistentTranscriptFallback({ sessionId, ready: chatReady, activeKey: activeSessionKey, stream, error, errorContent, loadingLabel });
+  const fallback = usePersistentTranscriptFallback({ sessionId, ready: chatReady, activeKey: activeSessionKey, stream, error, errorContent, loadingLabel, reconnectFromLatest: Boolean(storeScope) });
   const inputDisabled = !chatReady || error || !activeSessionSummary?.nodeId || !isNodeConnected(activeSessionSummary.nodeId);
   const showWorkDetails = Boolean(sessionId)
     && displaySettings !== null
