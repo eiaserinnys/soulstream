@@ -1,4 +1,20 @@
 {
+  "connectedApps": {
+    "nameSource": "앱 이름은 각 앱에서 제공합니다.",
+    "loading": "연결된 앱 불러오는 중",
+    "loadError": "연결된 앱을 불러오지 못했습니다.",
+    "retry": "다시 시도",
+    "empty": "연결된 앱이 없습니다.",
+    "guide": "가이드 보기",
+    "connected": "연결일 {{date}}",
+    "expires": "만료일 {{date}}",
+    "disconnectNamed": "{{name}} 연결 끊기",
+    "disconnect": "연결 끊기",
+    "confirmTitle": "이 연결을 끊을까요?",
+    "confirmBody": "{{name}}에서 이 연결로 Soulstream MCP를 사용하려면 다시 로그인해야 합니다.",
+    "disconnectError": "앱 연결을 끊지 못했습니다. 다시 시도해 주세요.",
+    "cancel": "취소"
+  },
   "audit": {
     "user_id": "사용자 ID",
     "agent_profile_id": "에이전트 ID",
@@ -60,6 +76,10 @@
     "appearance": {
       "label": "화면과 읽기",
       "description": "나에게 편안한 배경과 대화 글자 크기를 고릅니다."
+    },
+    "connected_apps": {
+      "label": "연결된 앱",
+      "description": "Soulstream MCP 로그인 관리"
     },
     "owned_agents": {
       "label": "외부 에이전트",

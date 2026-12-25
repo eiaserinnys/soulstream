@@ -113,3 +113,9 @@ Soulstream tracks two distinct usage layers:
 
 - **Session token and cost statistics**: `list_turn_usage` and `summarize_turn_usage` (and the dashboard's `UsageStatsTab` via `/api/usage/...` statistics routes) aggregate per-turn input tokens, cached tokens, output tokens, and list-price cost estimates across sessions, agents, and models.
 - **Provider quota headroom**: `orch-server-ts` polls connected nodes (`provider_usage_get`) at the interval in **Poll interval (seconds)** under **Settings → Runtime settings → Usage summary** and serves `GET /api/usage/summary` to display Claude, Codex, Antigravity, and OpenCode Go weekly quota percentages and reset times in the settings view, persistent assistant session, and iOS widget.
+
+## Connected apps
+
+Open **Settings → Connected apps** to see the apps you signed in to for Soulstream MCP access. Each entry shows the name supplied by the app, the connection date and the date the sign-in expires. If you signed in to the same app on two computers, each sign-in has its own entry.
+
+Select **Disconnect** next to a sign-in and confirm to end access for that connection. The app will need to sign in again to use Soulstream MCP. Your other connections and your dashboard session stay active.
