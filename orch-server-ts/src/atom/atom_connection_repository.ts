@@ -1,7 +1,7 @@
 import { recordChange } from "../audit/audit_writer.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 
-type Connection = { version: number; server_url: string | null };
+type Connection = { version: number; server_url: string | null; last_success_at: Date | null };
 
 export class AtomConnectionConflict extends Error {
   constructor(readonly reason: "stale_version" | "folder_missing" | "branch_taken" | "mapping_missing" | "disconnected") {
@@ -14,7 +14,7 @@ export function createAtomConnectionRepository(sql: LivePostgresSql) {
   if (!begin) throw new Error("Atom connections require database transactions");
 
   async function connection(query = sql) {
-    const [row] = await query<Connection[]>`SELECT version, server_url FROM atom_connection`;
+    const [row] = await query<Connection[]>`SELECT version, server_url, last_success_at FROM atom_connection`;
     return row;
   }
 

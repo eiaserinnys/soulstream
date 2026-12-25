@@ -27,7 +27,7 @@ export const permissionPreview = z.object({
   problems: z.object({
     problem: z.string(), email: z.string().optional(), node_id: z.string().optional(),
     subject: z.string().optional(), principal: z.string().optional(), account_id: z.string().optional(),
-    agent_id: z.string().optional(),
+    agent_id: z.string().optional(), can_take_over: z.boolean().optional(),
   }).array(),
 });
 export type PermissionPreview = z.infer<typeof permissionPreview>;

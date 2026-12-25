@@ -1,4 +1,5 @@
 import { createOidcClientRepository } from "../../src/auth/oidc_client_repository.js";
+import { readAtomPermissionSnapshot } from "../../src/atom/atom_permission_description.js";
 import { createIdentityAwareAdminUsersRepository } from "../../src/runtime/live_admin_users_route_provider.js";
 import type { LivePostgresSql } from "../../src/runtime/live_db_sql.js";
 import { createHash } from "node:crypto";
@@ -176,7 +177,13 @@ it("enforces exact redirects, consent, identity-only tokens and live revocation"
   expect((await fetch(issuer + "/api/oauth/admins", { headers: { authorization: "Bearer " + first.access_token } })).status).toBe(401);
   expect(prompts).toEqual(["login"]);
   const claims = { sub: accountId, uid: accountId, name: "Director", email: account, is_admin: true };
-  expect(JSON.parse(Buffer.from(first.id_token!.split(".")[1]!, "base64url").toString())).toMatchObject(claims);
+  const issued = JSON.parse(Buffer.from(first.id_token!.split(".")[1]!, "base64url").toString());
+  expect(issued).toMatchObject(claims);
+  const snapshot = await readAtomPermissionSnapshot(sql as unknown as LivePostgresSql, issuer, new Map(), new Set());
+  expect(snapshot.description.people).toContainEqual({
+    issuer: issued.iss, subject: issued.sub, email: issued.email, name: issued.name,
+    admin: issued.is_admin, grants: [],
+  });
   expect(await (await bearer(first.access_token!)).json()).toMatchObject(claims);
   expect((await bearer(first.access_token!, "/api/folders")).status).toBe(401);
   const rotated = await renew(first.refresh_token!);

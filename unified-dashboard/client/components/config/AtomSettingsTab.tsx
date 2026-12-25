@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@seosoyoung/soul-ui";
 import { inputClassName } from "../AgentAtomContextFields";
 import { SettingSelectRow } from "./SettingFieldWidget";
+import { AtomPermissionSync } from "./AtomPermissionSync";
 
 const path = "/api/admin/atom";
 type Branch = { id: string; title: string; hasChildren: boolean };
@@ -14,6 +15,7 @@ type Connection = {
   issuer?: "none" | "same" | "different";
   folders?: { id: string; name: string }[];
   mappings?: Mapping[];
+  lastSyncAt?: string | null;
 };
 
 export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch }) {
@@ -234,5 +236,7 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
         </div>
       </form>}
     </section>}
+    {connection?.enabled && version !== null && !enteringKey &&
+      <AtomPermissionSync key={version} request={request} lastSyncAt={connection.lastSyncAt} />}
   </div>;
 }

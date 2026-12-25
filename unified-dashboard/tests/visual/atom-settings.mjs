@@ -63,6 +63,44 @@ try {
         await page.setViewportSize({ width: width === 390 ? 1440 : 390, height: 900 });
         if (await folder.inputValue() !== "other-folder") throw new Error("Resizing lost the mapping draft");
         await page.getByRole("button", { name: "Cancel", exact: true }).click();
+        await page.setViewportSize({ width, height: 900 });
+        let fail = false;
+        const preview = {
+          fingerprint: "f".repeat(64),
+          changes: [{ subject: "user", email: "alex@example.test", node_id: branch.id, before: "read", after: "none", direction: "loss" }],
+          retained: [{ subject: "user", email: "morgan@example.test", node_id: branch.id, before: "read", after: "read",
+            access: "read", api_access_ends: true, reasons: ["own_grant"] }],
+          accounts: [], everyone: [], shortfalls: [], problems: [],
+        };
+        const details = { preview, version: 2, branches: [{ id: branch.id, label: branch.label, folder: "Engineering" }] };
+        await page.route("**/api/admin/atom/sync/preview", route => fail
+          ? route.fulfill({ status: 502, json: { code: "unavailable" } })
+          : route.fulfill({ json: { ...details, state: "preview" } }));
+        await page.route("**/api/admin/atom/sync/apply", route => route.fulfill({
+          json: { ...details, state: "applied", at: "2026-12-25T05:00:00Z" },
+        }));
+        const sync = page.getByRole("region", { name: "Permission sync" });
+        const start = sync.getByRole("button", { name: "Sync now" });
+        const apply = sync.getByRole("button", { name: "Apply permissions" });
+        const capture = async (frame, target) => {
+          await target.scrollIntoViewIfNeeded();
+          if (await popup.evaluate(dialog => dialog.scrollWidth > dialog.clientWidth + 1)) {
+            throw new Error(`${frame} at ${width}px overflows horizontally`);
+          }
+          await popup.screenshot({ path: join(output, `sync-${frame}-${width}.png`) });
+        };
+        await start.click();
+        await sync.getByText(/morgan@example.test/).waitFor();
+        if (!(await apply.isDisabled())) throw new Error("Apply enabled before acknowledgment");
+        await capture("preview", sync.getByText(/morgan@example.test/));
+        await sync.getByRole("checkbox").check();
+        await apply.click();
+        await sync.getByText("Permissions applied.", { exact: true }).waitFor();
+        await capture("result", sync.getByText("Permissions applied.", { exact: true }));
+        fail = true;
+        await start.click();
+        await capture("failure", sync.getByRole("alert"));
+        results.push(`- Permission sync at ${width}px: confirmed loss acknowledgment, then captured preview, result and failure.`);
       }
       if (stateName === "unavailable") {
         const retry = page.waitForRequest(request => request.url().endsWith("/api/admin/atom"));

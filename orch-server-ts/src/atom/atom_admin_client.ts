@@ -63,6 +63,19 @@ export function createAtomAdminClient(
 
   return {
     status: (candidate?: string) => read("status", status, candidate),
+    async branchTree() {
+      const tree = new Map<string, BranchChoice>();
+      const parents: (BranchChoice | undefined)[] = [undefined];
+      for (const parent of parents) {
+        for (const node of await list(parent?.id)) {
+          if (node.parent_node_id !== (parent?.id ?? null) || tree.has(node.id)) continue;
+          const branch = choice(node, parent);
+          tree.set(node.id, branch);
+          if (node.has_children) parents.push(branch);
+        }
+      }
+      return tree;
+    },
     async branches(parent?: string) {
       return (await list(parent))
         .filter(node => node.parent_node_id === (parent ?? null))
