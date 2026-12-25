@@ -528,8 +528,21 @@ export function useSessionProvider(options: UseSessionProviderOptions) {
     sessionKey,
   ]);
 
-  const reconnect = useCallback(() => {
+  const reconnect = useCallback(({ fromLatest = false }: { fromLatest?: boolean } = {}) => {
     if (!sessionKey) return;
+    if (fromLatest) {
+      const { cursorScope: scope, provider } = sourceRef.current;
+      disconnectActiveConnection(generationRef.current);
+      generationRef.current += 1;
+      clearTimersAndQueue();
+      provider?.detailCursorStore?.delete(scope, sessionKey);
+      localCommittedCursorRef.current = 0;
+      treeCache.delete(treeKey(scope, sessionKey));
+      clearTree();
+      chatStore.setState((state) => ({
+        historyResetVersion: state.historyResetVersion + 1,
+      }));
+    }
     processingFailureAttemptRef.current = 0;
     processingFailureBoundaryRef.current = null;
     if (processingRetryTimerRef.current) {
@@ -542,7 +555,7 @@ export function useSessionProvider(options: UseSessionProviderOptions) {
     }
     setSynchronizedSessionKey(null);
     setReconnectVersion((value) => value + 1);
-  }, [sessionKey]);
+  }, [sessionKey, chatStore, clearTree, clearTimersAndQueue, disconnectActiveConnection]);
 
   return { status, reconnect, synchronizedSessionKey };
 }

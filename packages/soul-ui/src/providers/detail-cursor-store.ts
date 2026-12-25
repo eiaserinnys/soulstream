@@ -59,6 +59,13 @@ export class DetailCursorStore {
     }
   }
 
+  delete(scope: string, sessionKey: string): void {
+    const sessions = this.scopes.get(scope);
+    if (!sessions) return;
+    sessions.delete(sessionKey);
+    if (sessions.size === 0) this.scopes.delete(scope);
+  }
+
   clearScope(scope: string): void {
     this.scopes.delete(scope);
   }
