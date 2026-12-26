@@ -162,6 +162,7 @@ export class UpstreamAdapter {
       return;
     }
 
+    const restrictedCodexAuthAvailable = this.deps.checkRestrictedCodexAuth ? await this.deps.checkRestrictedCodexAuth() : undefined;
     const msg = buildRegistrationMsg({
       nodeId: this.config.nodeId,
       host: this.config.host,
@@ -173,6 +174,7 @@ export class UpstreamAdapter {
         nodeConcurrencyGateFor(this.deps.taskManager)?.getMaxConcurrent()
         ?? this.deps.agentRegistry.list().length,
       modelCatalog: this.deps.modelCatalog,
+      restrictedCodexAuthAvailable,
       controlChannelEnabled: this.controlChannelService !== undefined,
       runnerProcessEnabled: this.config.runnerProcessEnabled,
       nonAdminSandboxEnabled: this.config.nonAdminSandboxEnabled,
@@ -353,6 +355,7 @@ export class UpstreamAdapter {
     let established = false;
     try {
       // node_register 발행
+      const restrictedCodexAuthAvailable = this.deps.checkRestrictedCodexAuth ? await this.deps.checkRestrictedCodexAuth() : undefined;
       await this.send(
         buildRegistrationMsg({
           nodeId: this.config.nodeId,
@@ -365,6 +368,7 @@ export class UpstreamAdapter {
             nodeConcurrencyGateFor(this.deps.taskManager)?.getMaxConcurrent()
             ?? this.deps.agentRegistry.list().length,
           modelCatalog: this.deps.modelCatalog,
+          restrictedCodexAuthAvailable,
           controlChannelEnabled: this.controlChannelService !== undefined,
           runnerProcessEnabled: this.config.runnerProcessEnabled,
           nonAdminSandboxEnabled: this.config.nonAdminSandboxEnabled,

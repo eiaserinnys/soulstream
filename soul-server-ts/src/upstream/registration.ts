@@ -22,6 +22,7 @@ export interface RegistrationParams {
   getMaxConcurrent?: () => number;
   modelCatalog?: Pick<ModelCatalog, "advertise"> & Partial<Pick<ModelCatalog, "presetSecrets">>;
   runnerProcessEnabled?: boolean;
+  restrictedCodexAuthAvailable?: boolean;
   nonAdminSandboxEnabled?: boolean;
   worktreeMcpEnabled?: boolean;
   claudeAccountPoolEnabled?: boolean;
@@ -91,7 +92,9 @@ export function bindConcurrencyLimitReannounce(
 
 export function buildRegistrationMsg(params: RegistrationParams): NodeRegister {
   const agents = params.agentRegistry.list();
-  const modelPresets = params.modelCatalog?.advertise();
+  const modelPresets = params.modelCatalog?.advertise(undefined, {
+    restrictedCodexAuthAvailable: params.restrictedCodexAuthAvailable,
+  });
   const supportedBackends = Array.from(new Set([
     ...params.agentRegistry.supportedBackends(),
     ...(modelPresets?.map((preset) => preset.backend) ?? []),

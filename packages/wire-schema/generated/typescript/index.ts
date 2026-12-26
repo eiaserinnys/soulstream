@@ -183,7 +183,7 @@ export interface NodeRegister {
      */
     model?: string;
     available: boolean;
-    reason?: "env_unresolved";
+    reason?: "env_unresolved" | "not_authenticated";
     /**
      * orch 사용량 오버레이용 내부 조인 키. API-key endpoint preset은 null.
      */

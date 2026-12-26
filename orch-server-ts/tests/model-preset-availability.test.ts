@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { chooseUsablePresetId } from "@soulstream/model-catalog";
 
-import { resolvePresetAvailability, type ModelPresetAvailability, type StaticModelPreset, ModelPresetAvailabilityService } from "../src/model/model_preset_availability.js";
+import { parseStaticPreset, resolvePresetAvailability, type ModelPresetAvailability, type StaticModelPreset, ModelPresetAvailabilityService } from "../src/model/model_preset_availability.js";
 import type {
   UsageSummaryProvider,
   UsageSummaryQuota,
@@ -166,6 +166,40 @@ function poolNode(capabilities: object = { claude_account_pool_v1: true }, prese
 }
 
 describe("resolvePresetAvailability", () => {
+  it("keeps a node-advertised not_authenticated preset unavailable despite healthy Codex usage", () => {
+    const advertised = {
+      id: "codex-6.1-quebec",
+      label: "Codex - 6.1 Quebec",
+      backend: "codex",
+      available: false,
+      reason: "not_authenticated",
+      usage_provider: "codex",
+    };
+    expect(parseStaticPreset(advertised)).toMatchObject({
+      id: "codex-6.1-quebec",
+      available: false,
+      reason: "not_authenticated",
+    });
+    const service = createService({
+      node: { nodeId: "node-a", modelPresets: [advertised] },
+      usage: summaryWith({
+        codex: provider({
+          status: "auto",
+          quotas: [quota("codex:weekly", "Codex", "7d", null, 80, nowSeconds + DAY)],
+        }),
+      }),
+    });
+
+    expect(service.listForNode("node-a")?.[0]).toMatchObject({
+      id: "codex-6.1-quebec",
+      available: false,
+      reason: "not_authenticated",
+      reason_label: "미인증",
+      resets_at: null,
+      usage_warning: false,
+    });
+  });
+
   it("blocks statically unresolved env before applying usage", () => {
     expect(resolvePreset(
       { ...preset, available: false, reason: "env_unresolved" },
