@@ -1120,3 +1120,20 @@ describe("store helper edge cases", () => {
     expect(createDefaultNodeRuntimeConfig().sessionIsolationMode).toBe("off");
   });
 });
+
+describe("node maxConcurrentSessions runtime config", () => {
+  it("defaults to null, accepts a positive limit, fills legacy payloads with null, and rejects zero", () => {
+    expect(createDefaultNodeRuntimeConfig().maxConcurrentSessions).toBeNull();
+
+    const configured = { ...createDefaultNodeRuntimeConfig(), maxConcurrentSessions: 4 };
+    expect(maskNodeRuntimeConfig(configured).maxConcurrentSessions).toBe(4);
+
+    const { maxConcurrentSessions: _omitted, ...legacy } = createDefaultNodeRuntimeConfig();
+    expect(maskNodeRuntimeConfig(legacy as never).maxConcurrentSessions).toBeNull();
+
+    expect(() => maskNodeRuntimeConfig({
+      ...createDefaultNodeRuntimeConfig(),
+      maxConcurrentSessions: 0,
+    })).toThrow();
+  });
+});

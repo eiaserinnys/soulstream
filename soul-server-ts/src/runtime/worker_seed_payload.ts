@@ -75,6 +75,7 @@ export function extractWorkerSeedPayloadFromEnv(
     modelCatalogGroups: parseCsv(env.MODEL_CATALOG_GROUPS),
     worktreeMcpEnabled: env.WORKTREE_MCP_ENABLED,
     worktreeCreateTimeoutMs: env.WORKTREE_CREATE_TIMEOUT_MS,
+    maxConcurrentSessions: env.MAX_CONCURRENT_SESSIONS ?? null,
     soulRunnerProcessEnabled: env.SOUL_RUNNER_PROCESS_ENABLED,
     sessionIsolationMode: env.SESSION_ISOLATION_MODE,
     agentsConfigPath: nonEmpty(env.AGENTS_CONFIG_PATH) ?? null,
@@ -100,6 +101,7 @@ export function extractWorkerSeedPayloadFromEnv(
     if (!present("MODEL_CATALOG_GROUPS")) delete nodeConfig.modelCatalogGroups;
     if (!present("WORKTREE_MCP_ENABLED")) delete nodeConfig.worktreeMcpEnabled;
     if (!present("WORKTREE_CREATE_TIMEOUT_MS")) delete nodeConfig.worktreeCreateTimeoutMs;
+    if (!present("MAX_CONCURRENT_SESSIONS")) delete nodeConfig.maxConcurrentSessions;
     if (!present("SOUL_RUNNER_PROCESS_ENABLED")) delete nodeConfig.soulRunnerProcessEnabled;
     if (!present("SESSION_ISOLATION_MODE")) delete nodeConfig.sessionIsolationMode;
     if (!present("AGENTS_CONFIG_PATH")) delete nodeConfig.agentsConfigPath;

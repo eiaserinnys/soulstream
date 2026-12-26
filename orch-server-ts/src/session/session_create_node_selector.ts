@@ -15,6 +15,7 @@ export type SessionCreateNodeSelectionRequest = {
   readonly modelPresetId?: string;
   readonly legacyModelSpecified?: boolean;
   readonly worktreeRequired?: boolean;
+  readonly bypassConcurrencyLimit?: boolean;
 };
 
 export type SessionCreateNodeSelection = {
@@ -32,17 +33,18 @@ export type SessionCreateNodeSelectionErrorCode =
   | "BACKEND_INCOMPATIBLE"
   | "NO_COMPATIBLE_PROFILE"
   | "WORKTREE_NODE_REQUIRED"
-  | "NODE_CAPABILITY_UNAVAILABLE";
+  | "NODE_CAPABILITY_UNAVAILABLE"
+  | "NODE_CONCURRENCY_LIMIT";
 
 export class SessionCreateNodeSelectionError extends Error {
-  readonly statusCode: 400 | 404 | 409 | 503;
+  readonly statusCode: 400 | 404 | 409 | 429 | 503;
   readonly code: SessionCreateNodeSelectionErrorCode;
   readonly nodeId: string | undefined;
   readonly profileId: string | undefined;
   readonly backend: string | undefined;
 
   constructor(params: {
-    statusCode: 400 | 404 | 409 | 503;
+    statusCode: 400 | 404 | 409 | 429 | 503;
     code: SessionCreateNodeSelectionErrorCode;
     message: string;
     nodeId?: string;
@@ -156,7 +158,11 @@ function selectAutomaticNode(
   function choose(candidates: NodeProfileCandidate[]) {
     const supported = candidates.filter(candidate => request.supportsScope?.(toSelection(candidate)) !== false);
     // Keep a candidate when none qualify so dispatch can report the precise refusal.
-    return toSelection(leastLoaded(registry, supported.length ? supported : candidates));
+    return toSelection(leastLoaded(
+      registry,
+      supported.length ? supported : candidates,
+      request.bypassConcurrencyLimit === true,
+    ));
   }
   if (request.profileId !== undefined) {
     const eligible = nodes.flatMap((node) => {
@@ -232,17 +238,28 @@ type AgentProfile = {
 function leastLoaded(
   registry: InMemoryNodeRegistry,
   candidates: NodeProfileCandidate[],
+  bypassConcurrencyLimit = false,
 ): NodeProfileCandidate {
   const reported = candidates.flatMap((candidate) => {
     const load = registry.getReportedRunnerLoad(candidate.node.nodeId);
     return load === undefined ? [] : [{ candidate, load }];
   });
-  const [first, ...rest] = reported;
-  if (first === undefined) {
+  if (reported.length === 0) {
     throw selectionError(
       503,
       "NO_AVAILABLE_NODE",
       "No compatible node has reported runner load",
+    );
+  }
+  const available = bypassConcurrencyLimit
+    ? reported
+    : reported.filter(({ load }) => load.runningSessionCount < load.maxConcurrent);
+  const [first, ...rest] = available;
+  if (first === undefined) {
+    throw selectionError(
+      429,
+      "NODE_CONCURRENCY_LIMIT",
+      "All compatible nodes are at their concurrent session limit",
     );
   }
   return rest.reduce((selected, candidate) =>
@@ -387,7 +404,7 @@ function modelPresetNotFound(
 }
 
 function selectionError(
-  statusCode: 400 | 404 | 409 | 503,
+  statusCode: 400 | 404 | 409 | 429 | 503,
   code: SessionCreateNodeSelectionErrorCode,
   message: string,
   metadata: { nodeId?: string; profileId?: string; backend?: string } = {},

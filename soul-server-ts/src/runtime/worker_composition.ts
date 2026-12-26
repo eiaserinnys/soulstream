@@ -41,6 +41,7 @@ import { TaskEngineEventPublisher } from "../task/task_engine_event_publisher.js
 import { redeliverStoredDeliveryContent } from "../task/delivery_row_intervention.js";
 import { TransientEventLogAggregator } from "../task/transient_event_log_aggregator.js";
 import { TaskManager } from "../task/task_manager.js";
+import { bindWorkerConcurrencyLimitReannounce, registerWorkerNodeConcurrencyGate } from "./node_concurrency_wiring.js";
 import { SessionBroadcaster } from "../upstream/session_broadcaster.js";
 import { UpstreamAdapter } from "../upstream/adapter.js";
 import { EventOutbox } from "../upstream/event_outbox.js";
@@ -259,6 +260,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     observePersistentResume, attachmentRuntime.taskRuntime.prepareAttachmentInput,
     createNotificationScopeResolver(orchProxyConfig, logger, identity),
   );
+  registerWorkerNodeConcurrencyGate(taskManager, agentRegistry, env.MAX_CONCURRENT_SESSIONS, params.workerRuntimeConfigSource);
   worktreeService = composeWorktreeService(env, orchHostClientDeps,
     () => listActiveTaskWorkspaceDirs(taskManager.listTasks(), (profileId) => agentRegistry.get(profileId)?.workspace_dir),
     () => { const projectsRoot = env.WORKTREE_PROJECTS_ROOT; if (projectsRoot) invalidateEnvMaskScanRoot(projectsRoot); });
@@ -459,6 +461,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
         logger.warn({ err }, "Agent profile catalog reannounce failed");
       });
     });
+    bindWorkerConcurrencyLimitReannounce(params.workerRuntimeConfigSource, () => upstreamAdapter?.reannounceAgentCatalog(), (err) => logger.warn({ err }, "Node concurrency limit reannounce failed"));
     // First poll waits for the adapter so reloads reannounce against a live registration.
     params.modelCatalogStore?.start();
     return upstreamAdapter;

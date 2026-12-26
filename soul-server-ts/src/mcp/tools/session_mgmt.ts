@@ -23,6 +23,7 @@ import { AgentProfileUnavailableError, LOCAL_NEW_SESSION_PROFILE_WAIT_MS, type A
 import { UnknownModelPresetError } from "@soulstream/model-catalog";
 import { resolveDelegatedFolderId } from "../../session_folder_fallback.js";
 import { resolveStructuralCallerSessionId } from "../../task/delegation_relationship.js";
+import { nodeConcurrencyGateFor, type NodeConcurrencyLease } from "../../task/node_concurrency_gate.js";
 import { sendMessageToSession } from "../../task/session_message_sender.js";
 import type { McpRuntime } from "../runtime.js";
 import { resolveMcpCallerAttribution } from "./caller_session.js";
@@ -196,9 +197,20 @@ export function registerSessionMgmtTools(
       }
 
       const sessionId = randomUUID();
+      let lease: NodeConcurrencyLease | undefined;
       try {
         const denied = await requireProfileUse(runtime, getCurrentMcpCallerSessionId() ?? attribution.callerSessionId, agent.id);
         if (denied) return denied;
+        lease = nodeConcurrencyGateFor(runtime.taskManager)?.tryAcquire();
+        if (lease && !lease.allowed) {
+          return errorResult(
+            `Node concurrency limit reached (${lease.active}/${lease.maxConcurrent})`,
+            {
+              code: "NODE_CONCURRENCY_LIMIT",
+              details: { active: lease.active, max_concurrent: lease.maxConcurrent },
+            },
+          );
+        }
         const task = await runtime.taskManager.createTask({
           agentSessionId: sessionId,
           prompt,
@@ -250,6 +262,8 @@ export function registerSessionMgmtTools(
             ? appendModelPresetLookupHint(msg, runtime.nodeId)
             : msg,
         );
+      } finally {
+        if (lease?.allowed) lease.release();
       }
     },
   );

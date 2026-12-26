@@ -12,7 +12,7 @@
     "./styles": "./src/styles/globals.css"
   },
   "scripts": {
-    "test": "vitest run --config vitest.config.ts",
+    "test": "vitest run --config vitest.config.ts --maxWorkers=2",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {

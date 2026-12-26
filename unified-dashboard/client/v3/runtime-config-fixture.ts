@@ -161,6 +161,7 @@ function createDefaultNodeConfig(): JsonRecord {
     modelCatalogGroups: [],
     worktreeMcpEnabled: false,
     worktreeCreateTimeoutMs: 120_000,
+    maxConcurrentSessions: null,
     soulRunnerProcessEnabled: false,
     sessionIsolationMode: "off",
     agentsConfigPath: null,
@@ -190,6 +191,7 @@ function createNodeConfigs(long: boolean): Record<string, JsonRecord> {
       modelCatalogGroups: ["default"],
       worktreeMcpEnabled: true,
       worktreeCreateTimeoutMs: 120_000,
+      maxConcurrentSessions: null,
       soulRunnerProcessEnabled: false,
       sessionIsolationMode: "enforce",
       agentsConfigPath: long

@@ -1,6 +1,7 @@
 import type { AgentRegistry } from "../agent_registry.js";
 import type { TaskManager } from "../task/task_manager.js";
 import { isActiveTaskStatus } from "../task/task_models.js";
+import { nodeConcurrencyGateFor } from "../task/node_concurrency_gate.js";
 import type {
   CommandHandlerMap,
   CommandLike,
@@ -12,6 +13,7 @@ interface HealthCommandFamilyDeps {
   nodeId: string;
   agentRegistry: Pick<AgentRegistry, "list">;
   taskManager: Pick<TaskManager, "listTasks">;
+  getMaxConcurrent?: () => number;
 }
 
 export function createHealthCommandFamily(
@@ -30,7 +32,9 @@ async function handleHealthCheck(
   await deps.send({
     type: "health_status",
     runners: {
-      max_concurrent: agents.length,
+      max_concurrent: deps.getMaxConcurrent?.()
+        ?? nodeConcurrencyGateFor(deps.taskManager)?.getMaxConcurrent()
+        ?? agents.length,
       active: deps.taskManager.listTasks().filter((t) => isActiveTaskStatus(t.status)).length,
     },
     node_id: deps.nodeId,

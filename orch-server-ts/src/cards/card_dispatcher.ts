@@ -64,12 +64,14 @@ export type CardDispatcherOptions = {
     now?: () => number;
     isInventoryPending?: (nodeId: string) => boolean;
     isNodeConnected?: (nodeId: string) => boolean;
+    isNodeSaturated?: (nodeId: string) => boolean;
 };
 const VERIFICATION_WAKE_GRACE_MS = 5 * 60_000;
 /** One selection seam; the director's global queue is the only scheduling policy. */
-export function pickNextCard(cards: readonly DispatchCard[], occupancy: Record<string, number>, concurrency: Record<string, number>, resolveNode: (card: DispatchCard) => string): DispatchCard | undefined {
+export function pickNextCard(cards: readonly DispatchCard[], occupancy: Record<string, number>, concurrency: Record<string, number>, resolveNode: (card: DispatchCard) => string, isNodeSaturated?: (nodeId: string) => boolean): DispatchCard | undefined {
     return cards.find(card => card.assignee_kind !== "human" && !!card.assignee_agent_id
-        && (occupancy[resolveNode(card)] ?? 0) < (concurrency[resolveNode(card)] ?? concurrency.default!));
+        && (occupancy[resolveNode(card)] ?? 0) < (concurrency[resolveNode(card)] ?? concurrency.default!)
+        && !isNodeSaturated?.(resolveNode(card)));
 }
 export class CardDispatcher {
     private pending: Promise<void> = Promise.resolve();
@@ -269,7 +271,7 @@ export class CardDispatcher {
             for (const waiting of await this.options.repository.queued()) {
                 if (!ids.has(waiting.id) || waiting.assignee_kind === "human" || !waiting.assignee_agent_id) continue;
                 const target = this.options.resolveTarget(waiting);
-                if (target.available) await this.dispatchCard(waiting,target);
+                if (target.available && !this.options.isNodeSaturated?.(target.nodeId)) await this.dispatchCard(waiting,target);
             }
         }
         await send("dependencies-met");
@@ -389,7 +391,7 @@ export class CardDispatcher {
         const resumeAt=card.limit_resume_at;
         if (card.limit_resume_session_id!==owner.session_id || !resumeAt || new Date(resumeAt).getTime()>(this.options.now?.() ?? Date.now())) return;
         const target = this.options.resolveTarget({ ...card, node_id: owner.node_id, assignee_agent_id: owner.agent_id }, owner.model_preset);
-        if (!target.available) return;
+        if (!target.available || this.options.isNodeSaturated?.(target.nodeId)) return;
         try {
             if (this.options.prepareAttachments)
                 await this.options.prepareAttachments(card, owner.node_id!);
@@ -424,6 +426,8 @@ export class CardDispatcher {
             if (!session || card.limit_resume_session_id!==session.session_id || card.limit_resume_at!==null) continue;
             const target = this.options.resolveTarget({...card,node_id:session.node_id,assignee_agent_id:session.agent_id}, session.model_preset);
             if (!target.available)
+                continue;
+            if (this.options.isNodeSaturated?.(target.nodeId))
                 continue;
             const settings = await this.options.repository.settings();
             const occupancy = await this.options.repository.occupancy();
@@ -467,7 +471,7 @@ export class CardDispatcher {
                 if (card.assignee_kind !== "human" && card.assignee_agent_id)
                     targets.set(card.id, this.options.resolveTarget(card));
             const occupancy = await this.options.repository.occupancy();
-            const card = pickNextCard(queue, occupancy, settings.nodeConcurrency, c => targets.get(c.id)!.nodeId);
+            const card = pickNextCard(queue, occupancy, settings.nodeConcurrency, c => targets.get(c.id)!.nodeId, this.options.isNodeSaturated);
             if (!card)
                 break;
             queue = queue.filter(c => c.id !== card.id);
@@ -500,7 +504,11 @@ export class CardDispatcher {
                 const current = await cards.getCard(card.id);
                 if (current?.card.status === "running" && current.card.version===dispatched.card.version && !current.card.assignee_session_id) {
                     try {
-                        await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id, status: "blocked", blockedKind: "no_report", blockedDetail: `세션 생성 실패: ${String(error)}`, expectedVersion: dispatched.card.version });
+                        if (isNodeConcurrencyLimitError(error)) {
+                            await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id, status: "queued", expectedVersion: dispatched.card.version });
+                        } else {
+                            await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id, status: "blocked", blockedKind: "no_report", blockedDetail: `세션 생성 실패: ${String(error)}`, expectedVersion: dispatched.card.version });
+                        }
                     } catch(conflict) { if(!(conflict instanceof CardVersionConflict)) throw conflict; }
                 }
                 this.options.warn(`card ${card.id} create failed: ${String(error)}`);
@@ -508,4 +516,14 @@ export class CardDispatcher {
             }
             await this.reconcileTerminal(sessionId);
     }
+}
+
+function isNodeConcurrencyLimitError(error: unknown): boolean {
+    if (error === null || typeof error !== "object") return false;
+    const candidate = error as { code?: unknown; response?: { code?: unknown; error?: unknown } };
+    if (candidate.code === "NODE_CONCURRENCY_LIMIT") return true;
+    if (candidate.response?.code === "NODE_CONCURRENCY_LIMIT") return true;
+    const nested = candidate.response?.error;
+    return nested !== null && typeof nested === "object"
+        && (nested as { code?: unknown }).code === "NODE_CONCURRENCY_LIMIT";
 }

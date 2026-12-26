@@ -282,12 +282,17 @@ export class SessionCommandRouter {
 
   async selectLaunchNode(request: Parameters<typeof selectNodeForSessionCreate>[1],
     id: string, payload: Record<string, unknown>) {
-    const first = this.selectNodeForCreate(request);
+    const bypassConcurrencyLimit = payload.bypass_concurrency_limit === true;
+    const first = this.selectNodeForCreate({
+      ...request,
+      ...(bypassConcurrencyLimit ? { bypassConcurrencyLimit: true } : {}),
+    });
     if (request.nodeId || !this.resolveExecutionTier) return first;
     const resolution = await this.resolveExecutionTier(id, launchFor(payload, first.profileId), undefined, true);
     const accounts = typeof resolution === "string" ? undefined : resolution.accounts;
     if (!accounts) return first;
     return this.selectNodeForCreate({...request, profileId:first.profileId,
+      ...(bypassConcurrencyLimit ? { bypassConcurrencyLimit: true } : {}),
       ...(first.modelPresetId ? { modelPresetId: first.modelPresetId } : {}),
       supportsScope: ({node, backend, modelPresetId}) => {
       if (!knownBackend(backend)) return true;
@@ -298,6 +303,11 @@ export class SessionCommandRouter {
 
   isNodeConnected(nodeId: string): boolean {
     return !!this.registry.getConnectedNode(nodeId);
+  }
+
+  isNodeAtCapacity(nodeId: string): boolean {
+    const load = this.registry.getReportedRunnerLoad(nodeId);
+    return load !== undefined && load.runningSessionCount >= load.maxConcurrent;
   }
   async waitForNode(nodeId?: string): Promise<void> { await this.registry.waitForNode(nodeId); }
 
@@ -332,6 +342,7 @@ export class SessionCommandRouter {
       modelPresetId: optionalNonEmptyString(payload.model_preset),
       legacyModelSpecified: optionalNonEmptyString(payload.model) !== undefined,
       worktreeRequired: optionalNonEmptyString(payload.worktree_id) !== undefined,
+      bypassConcurrencyLimit: payload.bypass_concurrency_limit === true,
     });
     const launch = launchFor(payload, selection.profileId);
     const resolution = await this.resolveExecutionTier(id, launch);
@@ -367,9 +378,13 @@ export class SessionCommandRouter {
     payload: TPayload,
     options: {
       timeoutMs?: number;
+      bypassConcurrencyLimit?: boolean;
       beforeCreateCommand?: (selection: SessionCreateNodeSelection) => void;
     } = {},
   ): RoutedPendingSessionCommand<TPayload, TResponse> {
+    const bypassConcurrencyLimit =
+      (payload as Record<string, unknown>).bypass_concurrency_limit === true
+      || options.bypassConcurrencyLimit === true;
     let selection;
     try {
       selection = this.selectNodeForCreate({
@@ -378,6 +393,7 @@ export class SessionCommandRouter {
         modelPresetId: optionalNonEmptyString(payload.model_preset),
         legacyModelSpecified: optionalNonEmptyString(payload.model) !== undefined,
         worktreeRequired: optionalNonEmptyString(payload.worktree_id) !== undefined,
+        bypassConcurrencyLimit,
       });
     } catch (error) {
       if (
@@ -393,6 +409,7 @@ export class SessionCommandRouter {
     const selectedPayload = {
       ...commandPayload,
       profile: selection.profileId,
+      ...(bypassConcurrencyLimit ? { bypass_concurrency_limit: true } : {}),
       ...(selection.modelPresetId
         ? { model_preset: selection.modelPresetId }
         : {}),

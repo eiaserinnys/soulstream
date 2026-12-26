@@ -7,6 +7,7 @@ import { SessionCreateNodeSelectionError } from "./session_create_node_selector.
 
 export const CREATE_ACK_ERROR_HTTP_STATUS: Readonly<Record<string, number>> = {
   UNSUPPORTED_REASONING_EFFORT: 422,
+  NODE_CONCURRENCY_LIMIT: 429,
 };
 
 export type SessionCreateRouteResponse = { status: number; body: Record<string, unknown> };

@@ -7,6 +7,7 @@ import type { NodeResourceSnapshot } from "@soulstream/wire-schema/node-resource
 
 import { AgentRegistry } from "../src/agent_registry.js";
 import {
+  bindConcurrencyLimitReannounce,
   buildRegistrationMsg,
   encodePortrait,
   _resetPortraitCacheForTest,
@@ -430,5 +431,67 @@ describe("node_git_setup_v1 capability", () => {
       agentRegistry: new AgentRegistry([]),
     } as never);
     expect(msg.capabilities?.node_git_setup_v1).toBe(true);
+  });
+});
+
+describe("configured node concurrency limit registration", () => {
+  it("reports the configured max concurrent sessions instead of the agent count", () => {
+    const msg = buildRegistrationMsg({
+      nodeId: "node-a",
+      host: "h",
+      port: 1,
+      userName: "",
+      agentRegistry: new AgentRegistry([codexAgent, claudeAgent]),
+      getMaxConcurrent: () => 5,
+    });
+    expect(msg.capabilities?.max_concurrent).toBe(5);
+  });
+
+  it("falls back to the registered agent count when no limit getter is given", () => {
+    const msg = buildRegistrationMsg({
+      nodeId: "node-a",
+      host: "h",
+      port: 1,
+      userName: "",
+      agentRegistry: new AgentRegistry([codexAgent, claudeAgent]),
+    });
+    expect(msg.capabilities?.max_concurrent).toBe(2);
+  });
+
+  it("re-announces only when the runtime configuration limit changes", async () => {
+    let node = { maxConcurrentSessions: 3 as number | null };
+    let listener: (() => void) | undefined;
+    const source = {
+      get: () => ({ node }),
+      onUpdate: (next: () => void) => {
+        listener = next;
+        return () => {
+          listener = undefined;
+        };
+      },
+    };
+    const reannounce = vi.fn(async () => {});
+    const unbind = bindConcurrencyLimitReannounce(source as never, reannounce);
+
+    listener?.();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reannounce).not.toHaveBeenCalled();
+
+    node = { maxConcurrentSessions: 4 };
+    listener?.();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reannounce).toHaveBeenCalledTimes(1);
+
+    listener?.();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reannounce).toHaveBeenCalledTimes(1);
+
+    node = { maxConcurrentSessions: null };
+    listener?.();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reannounce).toHaveBeenCalledTimes(2);
+
+    unbind();
+    expect(listener).toBeUndefined();
   });
 });

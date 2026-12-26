@@ -802,6 +802,7 @@
         "modelCatalogGroups": "Model catalog groups",
         "worktreeMcpEnabled": "Enable worktree MCP",
         "worktreeCreateTimeoutMs": "Worktree create timeout (ms)",
+        "maxConcurrentSessions": "Concurrent session limit",
         "soulRunnerProcessEnabled": "Enable Soul Runner process",
         "sessionIsolationMode": "Session isolation mode",
         "agentsConfigPath": "Agents config path",

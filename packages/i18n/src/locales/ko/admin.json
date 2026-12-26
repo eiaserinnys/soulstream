@@ -802,6 +802,7 @@
         "modelCatalogGroups": "모델 카탈로그 그룹",
         "worktreeMcpEnabled": "워크트리 MCP 사용",
         "worktreeCreateTimeoutMs": "워크트리 생성 제한 시간(ms)",
+        "maxConcurrentSessions": "동시 실행 세션 상한",
         "soulRunnerProcessEnabled": "Soul Runner 프로세스 사용",
         "sessionIsolationMode": "세션 격리 모드",
         "agentsConfigPath": "에이전트 설정 경로",

@@ -215,6 +215,7 @@ export async function createCardDispatchRuntime(options: {
     defaultNodeId: options.defaultExecutionNodeId,
     systemTimezone: options.systemTimezone,
     isNodeConnected: nodeId => options.router.isNodeConnected(nodeId),
+    isNodeSaturated: nodeId => options.router.isNodeAtCapacity(nodeId),
     isInventoryPending: options.isInventoryPending,
     cards: serviceProvider,
     deliveryExists: async (id, acceptedOnly) => {
