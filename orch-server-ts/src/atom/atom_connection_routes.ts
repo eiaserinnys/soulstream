@@ -9,7 +9,7 @@ import { readAtomPermissionSnapshotInTransaction } from "./atom_permission_descr
 import { AtomPermissionError, sendAtomPermissionDescription } from "./atom_permission_sync.js";
 import { adoptionRecord, importPreview, readAtomImportPlan, saveAtomImport } from "./atom_permission_import.js";
 import { readAtomProfiles } from "./atom_profile_keys.js";
-import { readAtomAutoSync } from "./atom_auto_sync.js";
+import { readAtomAutoSync, readEnabledAtomAutoSync } from "./atom_auto_sync.js";
 import { AtomSyncConflict, createAtomPermissionSync } from "./atom_sync_service.js";
 import { recordChange } from "../audit/audit_writer.js";
 
@@ -178,8 +178,8 @@ export function registerAtomConnectionRoutes(
 
   route("PUT", path + "/mapping", mapping, async (input, ctx, reply) => {
     if (!ctx.enabled) return reply.code(409).send({ code: "disabled" });
-    const cached = await readAtomAutoSync(ctx.sql);
-    const known = cached?.auto_sync && cached.server_url === ctx.serverUrl
+    const cached = await readEnabledAtomAutoSync(ctx.sql);
+    const known = cached?.server_url === ctx.serverUrl
       && cached.sync_ancestors?.find(([id]) => id === input.branchId);
     const branch = known ? { id: known[0], label: known[2] }
       : await ctx.client.resolveBranch(input.branchId, input.ancestorIds);
