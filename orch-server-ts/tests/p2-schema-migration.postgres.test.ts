@@ -301,3 +301,21 @@ it("preserves existing role entries and only allows view on seven Settings pages
     await cleanup();
   }
 });
+
+it("preserves role entries when reapplying schema.sql with a Settings grant", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const [role] = await sql`SELECT id FROM roles WHERE system_key = 'default_users'`;
+    await sql`INSERT INTO role_entries(role_id, resource_kind, settings_id, level)
+              VALUES (${role!.id}, 'settings_tab', 'audit_log', 'view')`;
+    const before = await sql`SELECT * FROM role_entries ORDER BY id`;
+    const schema = readFileSync(
+      new URL("../../packages/db-schema/sql/schema.sql", import.meta.url),
+      "utf8",
+    );
+    await sql.unsafe(schema);
+    expect(await sql`SELECT * FROM role_entries ORDER BY id`).toEqual(before);
+  } finally {
+    await cleanup();
+  }
+});

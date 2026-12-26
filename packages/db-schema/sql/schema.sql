@@ -5588,7 +5588,7 @@ ALTER TABLE role_entries
     -- Reapplying the schema can encounter backend grants and denies before the backend columns block.
     ADD CONSTRAINT role_entries_resource_kind_check
         CHECK (resource_kind IN ('folder_root', 'folder', 'agent_profile_root', 'agent_category', 'agent_profile',
-                                 'backend_root', 'backend', 'backend_account')),
+                                 'backend_root', 'backend', 'backend_account', 'settings_tab')),
     ADD CONSTRAINT role_entries_resource_columns_check CHECK (
         (resource_id IS NOT NULL) = (resource_kind = 'folder')
         AND (category_id IS NOT NULL) = (resource_kind = 'agent_category')
@@ -5631,7 +5631,7 @@ ALTER TABLE role_entries
     DROP CONSTRAINT IF EXISTS role_entries_deny_folder_check,
     ADD CONSTRAINT role_entries_resource_kind_check CHECK (
         resource_kind IN ('folder_root','folder','agent_profile_root','agent_category','agent_profile',
-                          'backend_root','backend','backend_account')
+                          'backend_root','backend','backend_account','settings_tab')
     ),
     ADD CONSTRAINT role_entries_resource_columns_check CHECK (
         (resource_id IS NOT NULL) = (resource_kind = 'folder')
