@@ -195,7 +195,7 @@ describe("apply-schema.mjs", () => {
       expect(columnNames(pageModelColumns, "pages")).toEqual([
         "id", "title", "title_key", "version", "archived", "metadata",
         "created_session_id", "created_event_id", "updated_session_id", "updated_event_id",
-        "created_at", "updated_at",
+        "created_at", "updated_at", "folder_id", "created_by_user_id",
       ]);
       expect(columnNames(pageModelColumns, "blocks")).toEqual([
         "id", "page_id", "parent_id", "position_key", "block_type", "text_plain",
@@ -229,6 +229,8 @@ describe("apply-schema.mjs", () => {
         expect.arrayContaining([
           "pages_created_event_fkey",
           "pages_updated_event_fkey",
+          "pages_folder_id_fkey",
+          "pages_created_by_user_id_fkey",
           "pages_title_check",
           "pages_version_check",
           "blocks_parent_same_page_fkey",

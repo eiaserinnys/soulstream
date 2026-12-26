@@ -217,6 +217,44 @@ it("seeds only Claude use on fresh installs and upgrades and keeps resource cons
   }
 });
 
+it("preserves existing rows and enforces home and page ownership", async () => {
+  const { sql, cleanup, migrate } = await fixture();
+  try {
+    await migrate();
+    await sql`insert into pages(id,title) values ('old','Existing page')`;
+    const folders = await sql`select id from folders order by id`;
+    const pages = await sql`select id from pages order by id`;
+    await sql.unsafe(readFileSync(new URL(
+      "../../packages/db-schema/sql/migrations/047_home_page_folders.sql", import.meta.url,
+    ), "utf8"));
+    expect(await sql`select id,kind,home_user_id from folders order by id`)
+      .toEqual(folders.map(({ id }) => ({ id, kind: "normal", home_user_id: null })));
+    expect(await sql`select id,folder_id,created_by_user_id from pages order by id`)
+      .toEqual(pages.map(({ id }) => ({ id, folder_id: null, created_by_user_id: null })));
+
+    const owner = (await sql`insert into users(email) values ('home@test') returning id`)[0]!.id;
+    const add = (id: string, kind: string, user: string | null) => sql`
+      insert into folders(id,name,kind,home_user_id,created_by_user_id)
+      select ${id}, ${id}, ${kind}, ${user}, id from users where email='admin@test'`;
+    await add("home", "home", owner);
+    await expect(add("another", "home", owner)).rejects.toMatchObject({ code: "23505" });
+    await expect(add("missing", "home", null)).rejects.toMatchObject({ code: "23514" });
+    await expect(add("invalid", "normal", owner)).rejects.toMatchObject({ code: "23514" });
+    await add("people", "people_root", null);
+    await expect(add("extra", "people_root", null)).rejects.toMatchObject({ code: "23505" });
+    await expect(sql`delete from users where id=${owner}`).rejects.toMatchObject({ code: "23503" });
+    await sql`update pages set folder_id='home', created_by_user_id=${owner} where id='old'`;
+    await sql`delete from folders where id='home'`;
+    expect(await sql`select folder_id,created_by_user_id from pages where id='old'`)
+      .toEqual([{ folder_id: null, created_by_user_id: owner }]);
+    await sql`delete from users where id=${owner}`;
+    expect(await sql`select created_by_user_id from pages where id='old'`)
+      .toEqual([{ created_by_user_id: null }]);
+  } finally {
+    await cleanup();
+  }
+}, 60000);
+
 it("preserves existing role entries and only allows view on seven Settings pages", async () => {
   const { sql, cleanup } = await openIsolatedPostgres();
   try {
