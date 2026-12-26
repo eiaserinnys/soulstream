@@ -90,7 +90,7 @@ export function composeSessionIsolation(
     settings: sessionIsolationSettingsFromEnv(env),
     centralDocument: deps.centralDocument,
   });
-  const cachedCodexVersionCommand = createCachedCodexVersionCommand(createDefaultRunCommand());
+  const cachedCodexVersionCommand = createCachedCodexVersionCommand((command, args, options) => createDefaultRunCommand()(command, args, options));
   return {
     runtime,
     host: createRunnerIsolationHost(deps, runtime),
