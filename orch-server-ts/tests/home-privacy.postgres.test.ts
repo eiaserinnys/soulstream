@@ -22,6 +22,11 @@ it("filters home lists and direct reads for each member and the Admin", async ()
   try {
     const people = await sql`INSERT INTO users(email,is_admin) VALUES
       ('alice@example.test',false),('bob@example.test',false),('admin@example.test',true) RETURNING id,email,is_admin`;
+    const [rootRole] = await sql`INSERT INTO roles(name) VALUES ('Root manager') RETURNING id`;
+    await sql`INSERT INTO role_entries(role_id,resource_kind,level)
+      VALUES (${rootRole!.id},'folder_root','manage')`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+      SELECT ${rootRole!.id},'user',id FROM users WHERE email='bob@example.test'`;
     const live = sql as unknown as LivePostgresSql;
     const sqlResolver = resolverFor(live);
     const adapted = createFolderContentSqlAdapter(live);
@@ -60,6 +65,7 @@ it("filters home lists and direct reads for each member and the Admin", async ()
     for (const person of people) {
       viewer = person.email;
       const access = await accessProvider.resolveAccess(request);
+      if (viewer === "bob@example.test") expect(access.policy?.allows(null, "manage")).toBe(true);
       const allowed = access.restricted ? [...access.allowedFolderIds] : null;
       const filters = sql.json(allowed ? {visible_folder_ids:allowed} : {});
       const sessions = await sql`SELECT session_id FROM session_get_all(${filters})`;

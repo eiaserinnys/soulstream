@@ -25,6 +25,10 @@ export type Folder = { id: string; parent_folder_id: string | null; kind: "norma
 type Action = Exclude<Level, "none">;
 type FolderAbility = MongoAbility<[Action, string]>;
 
+export function stopsFolderInheritance(folder: Folder) {
+  return folder.kind === "home" || folder.kind === "people_root";
+}
+
 export function evaluateFolders(
   userId: string,
   folders: Folder[],
@@ -49,7 +53,7 @@ export function evaluateFolders(
       path.push(node);
       if (node === null) break;
       const folder = nodes.get(node);
-      if (folder?.kind === "home" || folder?.kind === "people_root") {
+      if (folder && stopsFolderInheritance(folder)) {
         homeUser = folder.home_user_id;
         break;
       }

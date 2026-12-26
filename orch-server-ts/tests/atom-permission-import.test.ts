@@ -7,6 +7,25 @@ const folder = (id: string, parent_folder_id: string | null) => ({
 });
 
 describe("Atom folder import planning", () => {
+  it("resets both role inheritance and proposed imports at People and each home", () => {
+    const folders = [
+      {...folder("people", null), kind:"people_root" as const},
+      {...folder("own", "people"), kind:"home" as const, home_user_id:"person"},
+      {...folder("other", "people"), kind:"home" as const, home_user_id:"other"},
+      folder("child", "other"),
+    ];
+    const existing: Grant[] = [{role_id:"personal",resource_id:null,level:"manage"}];
+    const plan = (requested: Map<string, "view">) => planFolderImport("person", folders, existing,
+      requested, new Set(), new Set(), "personal");
+    expect([...plan(new Map()).entries]).toEqual([]);
+    const people = plan(new Map([["people","view"]]));
+    expect([...people.entries]).toEqual([["people","view"]]);
+    expect(people.changes.map(change => change.id)).toEqual(["people"]);
+    const direct = plan(new Map([["other","view"]]));
+    expect([...direct.entries]).toEqual([["other","view"]]);
+    expect(direct.changes.map(change => change.id)).toEqual(["other","child"]);
+  });
+
   it("preserves exclusions, existing higher levels, Atom none and Soulstream denies", () => {
     const folders = [
       folder("root", null),

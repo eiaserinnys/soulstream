@@ -70,11 +70,12 @@ async function profileTerm(sql: Query, id: string | null, owner: string | null):
 }
 
 function applyProfilePolicies(terms: Term[], folders: Folder[]) {
-  const participants = terms.flatMap(term =>
-    term.kind !== "owner" && term.kind !== "profile" && term.policy && term.principalId ? [term.principalId] : []);
+  const starters = terms.flatMap(term =>
+    (term.kind === "starter" || term.kind === "card" || term.kind === "timer") && term.policy && term.principalId
+      ? [term.principalId] : []);
   for (const term of terms) {
     if (!term.profileGrants || !term.principalId) continue;
-    const users = term.profileOwner ? [...participants, term.profileOwner] : participants;
+    const users = term.profileOwner ? [...starters, term.profileOwner] : starters;
     term.policy = evaluateFolders(term.principalId, folders, term.profileGrants, users);
   }
 }
@@ -217,8 +218,17 @@ export async function resolveAgentEffectivePermission(
   let originalInvoker = "";
   let creatorShortcutAllowed = true;
 
-  async function collect(id: string, ancestors: ReadonlySet<string> = new Set(), receiving = false,
-    settled: ReadonlySet<string> = new Set()): Promise<Term[]> {
+  // Each steering session has its own launch chain. Intersect its permissions
+  // with the receiver's without pooling the two runs' home eligibility.
+  async function collectRun(id: string, receiving: boolean, settled: ReadonlySet<string>) {
+    const launchTerms: Term[] = [];
+    const terms = await collect(id, new Set(), receiving, settled, launchTerms);
+    applyProfilePolicies(launchTerms, folders);
+    return terms;
+  }
+
+  async function collect(id: string, ancestors: ReadonlySet<string>, receiving: boolean,
+    settled: ReadonlySet<string>, launchTerms: Term[]): Promise<Term[]> {
     // Re-entering a session whose terms are already collected only repeats terms the final intersection already has.
     if (settled.has(id)) return [];
     if (ancestors.has(id)) return [{ kind: "parent", principalId: id, admin: false, sessionId: id }];
@@ -309,8 +319,9 @@ export async function resolveAgentEffectivePermission(
     if (receiving && !originalInvoker && invoker?.policy && invoker.principalId) originalInvoker = invoker.principalId;
     if (invoker) terms.push(invoker);
     const sessionTerms: Term[] = terms.map(term => ({ ...term, sessionId: id }));
+    launchTerms.push(...sessionTerms);
     const seen = new Set([...ancestors, id]);
-    if (parentId) sessionTerms.push(...await collect(parentId, seen, receiving, settled));
+    if (parentId) sessionTerms.push(...await collect(parentId, seen, receiving, settled, launchTerms));
     const inherited = await readSteeringLaunchInvokers(db, id,
       [row.card_operation_id, row.queued_operation_id].filter((value): value is string => value !== null));
     sessionTerms.push(...await steeringTerms(id, inherited, new Set([...settled, ...seen])));
@@ -327,15 +338,14 @@ export async function resolveAgentEffectivePermission(
         invokerChain.push({ sessionId: id, userId: term.principalId ?? invoker.userId });
       } else if (invoker.sessionId !== id) {
         creatorShortcutAllowed = false;
-        terms.push(...await collect(invoker.sessionId, new Set(), false, settled));
+        terms.push(...await collectRun(invoker.sessionId, false, settled));
       }
     }
     return terms;
   }
-  const terms = await collect(sessionId, new Set(), true);
+  const terms = await collectRun(sessionId, true, new Set());
   terms.push(...await steeringTerms(sessionId,
     [...await readActiveSteeringInvokers(db, sessionId), ...steeringInvokers], new Set([sessionId])));
-  applyProfilePolicies(terms, folders);
   const admin = terms.every(term => term.admin);
   const decisions = new Map([null, ...folders.map(folder => folder.id)].map(id => {
     return [id, explainTerms(terms, id)] as const;
