@@ -26,9 +26,9 @@ async function fixture() {
     await sql`INSERT INTO atom_profile_keys(profile_id,atom_key_id,user_id,follow_kind)
       VALUES (${key.agent_id},${key.id},${i === 1 ? other!.id : user!.id},'user')`;
   }
-  const mode = { hang: false, refusal: 0 };
+  const mode = { hang: false, refusal: 0, loseReply: "", hanging: 0 };
   const server = createServer(async (req, res) => {
-    if (mode.hang) return;
+    if (mode.hang) { mode.hanging++; return; }
     const [, , , , path, id] = req.url!.split("/");
     const rows = path === "people" ? people : keys;
     if (!id) return res.end(JSON.stringify(rows));
@@ -37,6 +37,7 @@ async function fixture() {
     let body = "";
     for await (const chunk of req) body += chunk;
     Object.assign(row, JSON.parse(body));
+    if (mode.loseReply === path) { mode.loseReply = ""; return res.destroy(); }
     res.end(JSON.stringify(row));
   });
   const listen = (port = 0) => new Promise<void>(resolve => server.listen(port, "127.0.0.1", resolve));
@@ -157,5 +158,63 @@ it("revokes only unused invitations from the disabled person", async () => {
     await expect.poll(f.state).toMatchObject({ atom_state: "closed" });
     expect(await f.invites.accept("a","oidc",issuer,"a","a@example.test",true)).toBeNull();
     expect(await f.invites.accept("b","oidc",issuer,"b","b@example.test",true)).toBeTruthy();
+  } finally { await f.close(); }
+});
+
+it("refuses deletion of a folder maker before touching Atom", async () => {
+  const f = await fixture();
+  try {
+    await f.sql`INSERT INTO folders(id,name,created_by_user_id) VALUES ('owned','Owned',${f.user})`;
+    await expect(f.repo.deleteUser(email)).rejects.toThrow(/referenced/i);
+    expect(await f.repo.findUserByEmail(email)).toMatchObject({ disabled: false });
+    expect([f.people[0]!.is_active, f.keys[0]!.is_active]).toEqual([true, true]);
+  } finally { await f.close(); }
+});
+
+it("recovers an active user's key after a partial deletion refusal", async () => {
+  const f = await fixture();
+  try {
+    f.mode.refusal = 403;
+    await expect(f.repo.deleteUser(email)).rejects.toThrow(/disable/i);
+    expect(await f.repo.findUserByEmail(email)).toMatchObject({ disabled: false });
+    await expect.poll(f.state).toMatchObject({ ended_at: expect.any(Date), atom_key_ids: [f.keys[0]!.id], atom_retry_at: null });
+    expect(f.people[0]!.is_active).toBe(true);
+    expect(f.keys.map(k => k.is_active)).toEqual([true, true, false]);
+  } finally { await f.close(); }
+});
+
+it.each(["people", "keys"])("restores access after Atom applies a PATCH but loses the %s reply", async path => {
+  const f = await fixture();
+  try {
+    f.mode.loseReply = path;
+    await f.repo.updateUser(email, { disabled: true });
+    await expect.poll(f.state).toMatchObject({ atom_state: "waiting", atom_failures: 1 });
+    await f.retry();
+    expect(await f.state()).toMatchObject({ atom_person_id: f.people[0]!.id, atom_key_ids: [f.keys[0]!.id] });
+    await f.repo.updateUser(email, { disabled: false });
+    await expect.poll(() => f.keys[0]!.is_active).toBe(true);
+    expect(f.people[0]!.is_active).toBe(true);
+    expect(f.keys[2]!.is_active).toBe(false);
+  } finally { await f.close(); }
+});
+
+it("disables during a hanging restore without waiting or losing the original access", { timeout: 20000 }, async () => {
+  const f = await fixture();
+  try {
+    await f.repo.updateUser(email, { disabled: true });
+    await expect.poll(f.state).toMatchObject({ atom_state: "closed" });
+    f.mode.hang = true;
+    await f.repo.updateUser(email, { disabled: false });
+    await expect.poll(() => f.mode.hanging).toBeGreaterThan(0);
+    const start = Date.now();
+    await f.repo.updateUser(email, { disabled: true });
+    expect(Date.now() - start).toBeLessThan(2000);
+    f.mode.hang = false;
+    await expect.poll(f.state, { timeout: 7500 }).toMatchObject({
+      atom_state: "closed", atom_person_id: f.people[0]!.id, atom_key_ids: [f.keys[0]!.id],
+    });
+    await f.repo.updateUser(email, { disabled: false });
+    await expect.poll(() => f.keys[0]!.is_active).toBe(true);
+    expect(f.people[0]!.is_active).toBe(true);
   } finally { await f.close(); }
 });

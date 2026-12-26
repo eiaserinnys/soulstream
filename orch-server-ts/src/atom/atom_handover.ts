@@ -7,14 +7,17 @@ export const atomStates = ["not_connected", "no_account", "waiting", "closed", "
 type State = typeof atomStates[number];
 type Config = LiveConfigProviderBoundary["getConfig"];
 type Tx = TransactionSql<any>;
-type Access = { atom_person_id: string | null; atom_key_ids: string[] };
+export type Access = { atom_person_id: string | null; atom_key_ids: string[] };
 
 export async function beginHandover(tx: Tx, user: string, actor?: string) {
   await tx`UPDATE invitations SET revoked_at=now() WHERE created_by=${user}
     AND accepted_at IS NULL AND revoked_at IS NULL`;
-  await tx`UPDATE handovers SET atom_retry_at=NULL WHERE user_id=${user} AND ended_at IS NOT NULL`;
-  await tx`INSERT INTO handovers(user_id, started_by, atom_state, atom_retry_at)
-    VALUES (${user}, (SELECT id FROM users WHERE email=${actor ?? null}), 'waiting', now())
+  const pending = await tx`UPDATE handovers SET atom_retry_at=NULL WHERE user_id=${user}
+    AND ended_at IS NOT NULL AND atom_retry_at IS NOT NULL RETURNING atom_person_id, atom_key_ids`;
+  const person = pending.find(row => row.atom_person_id)?.atom_person_id ?? null;
+  const keys = [...new Set(pending.flatMap(row => row.atom_key_ids as string[]))];
+  await tx`INSERT INTO handovers(user_id, started_by, atom_state, atom_retry_at, atom_person_id, atom_key_ids)
+    VALUES (${user}, (SELECT id FROM users WHERE email=${actor ?? null}), 'waiting', now(), ${person}, ${keys})
     ON CONFLICT (user_id) WHERE ended_at IS NULL DO NOTHING`;
 }
 
@@ -25,7 +28,20 @@ export async function endHandover(tx: Tx, user: string) {
     WHERE user_id=${user} AND ended_at IS NULL`;
 }
 
-export async function changeAtomAccess(tx: Tx, config: Config | undefined, user: string, email: string,
+// A refused delete keeps the user. Restore active users and retain the
+// closure record for disabled users until their next return.
+export async function recoverRefusedDelete(tx: Tx, user: string, disabled: boolean, access: Access) {
+  if (!access.atom_person_id && !access.atom_key_ids.length) return;
+  await tx`INSERT INTO handovers(user_id, ended_at, atom_state, atom_retry_at, atom_person_id, atom_key_ids)
+    VALUES (${user}, CASE WHEN ${disabled} THEN NULL ELSE now() END, 'waiting', now(),
+      ${access.atom_person_id}, ${access.atom_key_ids})
+    ON CONFLICT (user_id) WHERE ended_at IS NULL DO UPDATE SET
+      atom_person_id=COALESCE(EXCLUDED.atom_person_id, handovers.atom_person_id),
+      atom_key_ids=ARRAY(SELECT DISTINCT unnest(handovers.atom_key_ids || EXCLUDED.atom_key_ids)),
+      atom_state='waiting', atom_retry_at=now()`;
+}
+
+export async function changeAtomAccess(tx: Tx | SqlClient, config: Config | undefined, user: string, email: string,
   restore: boolean, access: Access): Promise<State> {
   const [connection] = await tx`SELECT server_url FROM atom_connection`;
   if (!connection?.server_url) return "not_connected";
@@ -36,7 +52,8 @@ export async function changeAtomAccess(tx: Tx, config: Config | undefined, user:
     const issuer = settings.soulstream_public_url;
     if (!issuer) return "manual";
     const client = createAtomAdminClient(url, async () => {
-      const [row] = await tx`SELECT admin_key FROM atom_connection WHERE server_url=${url}`;
+      const [row] = await tx`SELECT admin_key FROM atom_connection WHERE server_url=${url}
+        AND (NOT ${restore} OR EXISTS (SELECT 1 FROM users WHERE id=${user} AND NOT disabled))`;
       return row?.admin_key;
     });
     const people = await client.people();
@@ -47,6 +64,9 @@ export async function changeAtomAccess(tx: Tx, config: Config | undefined, user:
         await client.setPersonActive(person.id, restore);
         if (!restore) access.atom_person_id = person.id;
       } catch (error) {
+        // Atom may have applied a PATCH before the reply was lost. We
+        // observed the account active just before sending it.
+        if (!restore && error instanceof AtomAdminError && error.reason === "unavailable") access.atom_person_id = person.id;
         if (!(error instanceof AtomAdminError && error.reason === "refused")) throw error;
         manual = true;
       }
@@ -61,6 +81,8 @@ export async function changeAtomAccess(tx: Tx, config: Config | undefined, user:
           await client.setKeyActive(key.id, restore);
           if (!restore && !access.atom_key_ids.includes(key.id)) access.atom_key_ids.push(key.id);
         } catch (error) {
+          if (!restore && error instanceof AtomAdminError && error.reason === "unavailable" &&
+              !access.atom_key_ids.includes(key.id)) access.atom_key_ids.push(key.id);
           if (!(error instanceof AtomAdminError && error.reason === "refused")) throw error;
           manual = true;
         }
@@ -77,27 +99,52 @@ export async function changeAtomAccess(tx: Tx, config: Config | undefined, user:
   }
 }
 
-// A fresh process picks up due rows even when permission auto-sync is disabled.
-// Serialize against a return and skip attempts already running in another worker.
+// Recovery work for one user runs in order, including a disable queued
+// during a restore. Do not occupy a pool connection while restoring.
+const running = new Map<string, Promise<unknown>>();
+
+export async function withAtomAccess<T>(user: string, work: () => Promise<T>): Promise<T> {
+  const previous = running.get(user);
+  const attempt = previous ? previous.then(work, work) : work();
+  running.set(user, attempt);
+  try {
+    return await attempt;
+  } finally {
+    if (running.get(user) === attempt) running.delete(user);
+  }
+}
+
 export async function retryAtomHandovers(sql: SqlClient, config: Config | undefined, user?: string) {
-  const due = await sql`SELECT id FROM handovers WHERE atom_retry_at <= now()
+  const due = await sql`SELECT id, user_id, ended_at FROM handovers WHERE atom_retry_at <= now()
     AND (${user ?? null}::uuid IS NULL OR user_id=${user ?? null})`;
-  for (const { id } of due) {
-    await sql.begin(async tx => {
-      const [row] = await tx`SELECT h.*, u.email FROM handovers h JOIN users u ON u.id=h.user_id
-        WHERE h.id=${id} AND atom_retry_at<=now() AND u.disabled=(ended_at IS NULL)
-        FOR UPDATE OF h SKIP LOCKED`;
-      if (!row) return;
-      const access: Access = { atom_person_id: row.atom_person_id, atom_key_ids: row.atom_key_ids };
-      const state = await changeAtomAccess(tx, config, row.user_id, row.email, !!row.ended_at, access);
-      const retry = state === "waiting";
-      const delay = Math.min(300, 30 * 2 ** row.atom_failures);
-      const message = retry ? (row.ended_at ? "Atom access restoration pending" : "Atom access may still be open")
-        : state === "manual" ? "Check this account and its keys in Atom" : null;
-      await tx`UPDATE handovers SET atom_state=${state}, atom_person_id=${access.atom_person_id},
-        atom_key_ids=${access.atom_key_ids}, atom_error=${message},
-        atom_failures=${retry ? row.atom_failures + 1 : 0},
-        atom_retry_at=${retry ? new Date(Date.now() + delay * 1000) : null} WHERE id=${id}`;
+  for (const { id, user_id, ended_at } of due) {
+    await withAtomAccess(user_id, async () => {
+      if (ended_at) {
+        await processHandover(sql, config, id, true);
+      } else {
+        await sql.begin(async tx => {
+          // A return must see every ID closed by an in-flight departure.
+          await tx`SELECT id FROM handovers WHERE id=${id} AND ended_at IS NULL FOR UPDATE`;
+          await processHandover(tx, config, id, false);
+        });
+      }
     });
   }
+}
+
+async function processHandover(tx: Tx | SqlClient, config: Config | undefined, id: string, restore: boolean) {
+  const [row] = await tx`SELECT h.*, u.email FROM handovers h JOIN users u ON u.id=h.user_id
+    WHERE h.id=${id} AND atom_retry_at<=now() AND u.disabled=(ended_at IS NULL)
+      AND (ended_at IS NOT NULL)=${restore}`;
+  if (!row) return;
+  const access: Access = { atom_person_id: row.atom_person_id, atom_key_ids: row.atom_key_ids };
+  const state = await changeAtomAccess(tx, config, row.user_id, row.email, restore, access);
+  const retry = state === "waiting";
+  const delay = Math.min(300, 30 * 2 ** row.atom_failures);
+  const message = retry ? (restore ? "Atom access restoration pending" : "Atom access may still be open")
+    : state === "manual" ? "Check this account and its keys in Atom" : null;
+  await tx`UPDATE handovers SET atom_state=${state}, atom_person_id=${access.atom_person_id},
+    atom_key_ids=${access.atom_key_ids}, atom_error=${message},
+    atom_failures=${retry ? row.atom_failures + 1 : 0},
+    atom_retry_at=${retry ? new Date(Date.now() + delay * 1000) : null} WHERE id=${id} AND atom_retry_at IS NOT NULL`;
 }
