@@ -293,7 +293,7 @@ export function RolesAndGroups({
             {(people.length > 0 || groups.length > 0) && (
               <div>
                 <h4 className="font-medium">{t("admin.users.members")}</h4>
-                <ul>
+                <ul className="[overflow-wrap:anywhere]">
                   {people.map(person => <li key={person.id}>{person.email}</li>)}
                   {groups.map(item => <li key={item.id}>{item.name}</li>)}
                 </ul>
