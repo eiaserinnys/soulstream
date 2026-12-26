@@ -40,7 +40,11 @@ export async function inventory(sql: LivePostgresSql, user: string) {
             AND ((operation_type='set_card_status' AND payload_json->>'status'='queued')
               OR (operation_type='create_card' AND payload_json->>'queue'='true'))
           ORDER BY created_at DESC,id DESC LIMIT 1
-        )=${user}))
+        ) IN (
+          SELECT id::text FROM users WHERE id=${user}
+          UNION ALL SELECT email FROM users WHERE id=${user}
+          UNION ALL SELECT email FROM user_email_aliases WHERE user_id=${user}
+        )))
       UNION ALL SELECT 'external_agent',id::text,name,NULL FROM external_agents WHERE owner_user_id=${user}
       UNION ALL SELECT 'outbound_webhook',w.id::text,w.label,s.folder_id FROM webhook_subscriptions w
         LEFT JOIN sessions s ON s.session_id=w.target_session_id WHERE w.owner_user_id=${user}
@@ -57,7 +61,10 @@ export async function saveInventory(sql: LivePostgresSql, user: string) {
     let suggested: string | null = null;
     if (row.folder) {
       const people = await sql<{ id: string; is_admin: boolean }[]>`
-        SELECT u.id,u.is_admin FROM folder_operations o JOIN users u ON u.id::text=o.actor_user_id
+        SELECT u.id,u.is_admin FROM folder_operations o JOIN users u ON (
+          u.id::text=o.actor_user_id OR u.email=o.actor_user_id OR EXISTS (
+            SELECT 1 FROM user_email_aliases a WHERE a.user_id=u.id AND a.email=o.actor_user_id
+          ))
         WHERE o.folder_id=${row.folder} AND NOT u.disabled GROUP BY u.id,u.is_admin ORDER BY max(o.created_at) DESC,u.id`;
       for (const person of people) {
         if (person.is_admin || (await readFolderPolicy(sql, person.id)).allows(row.folder, "edit")) {

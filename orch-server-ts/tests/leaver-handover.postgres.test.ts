@@ -38,6 +38,174 @@ import { registerAgentProfileRoutes } from "../src/node/agent_profile_routes.js"
 import { createLiveAgentProfileRepository } from "../src/runtime/live_agent_profile_repository.js";
 import { createFakeAgentPortraits } from "./fake_agent_portraits.js";
 
+it("lists cards queued by current and former email and suggests the latest active editor", async () => {
+  const db = await openIsolatedPostgres();
+  const sql = db.sql as unknown as LivePostgresSql;
+  const app = Fastify();
+  try {
+    const [old, next] = await db.sql`INSERT INTO users(email,disabled,is_admin)
+      VALUES ('old@example.test',true,false),('next@example.test',false,true) RETURNING id`;
+    await db.sql`INSERT INTO user_email_aliases(email,user_id)
+      VALUES ('former@example.test',${old!.id}),('editor@example.test',${next!.id})`;
+    await db.sql`INSERT INTO folders(id,name) VALUES ('f','Folder'),('g','Other folder')`;
+    const cards = new CardControlPlaneService(createFolderContentSqlAdapter(sql), {
+      appendEventTx: async () => { throw Error("no session event expected"); },
+    });
+    for (const [email, folderId] of [
+      ["old@example.test", "f"],
+      ["former@example.test", "g"],
+      [old!.id, "f"],
+      ["next@example.test", "f"],
+      ["editor@example.test", "g"],
+    ] as const) {
+      await cards.createCard({ actorKind: "user", actorSessionId: null, actorUserId: email,
+        folderId, title: email, request: "Request", queue: true });
+    }
+    registerAgentOwnersRoutes(app, {
+      roleSql: async () => sql,
+      currentEmail: () => "next@example.test",
+      isAdminEmail: () => true,
+    });
+    const collected = await app.inject({ method: "POST", url: "/api/admin/handovers", payload: { user_id: old!.id } });
+    expect(collected.statusCode, collected.body).toBe(204);
+    const list = await app.inject({ url: "/api/admin/handovers" });
+    expect(list.statusCode, list.body).toBe(200);
+    expect(list.json().items).toHaveLength(3);
+    for (const title of ["old@example.test", "former@example.test", old!.id]) {
+      expect(list.json().items.find((item: { title: string }) => item.title === title))
+        .toMatchObject({ kind: "card", suggested_user_id: next!.id });
+    }
+  } finally {
+    await app.close();
+    await db.cleanup();
+  }
+}, 120000);
+
+it("uses a transferred PAS's effective person for new cards and rule-created reviews", async () => {
+  const db = await openIsolatedPostgres();
+  const sql = db.sql as unknown as LivePostgresSql;
+  const app = Fastify();
+  try {
+    const [old, next] = await db.sql<{ id: string }[]>`INSERT INTO users(email)
+      VALUES ('old@example.test'),('next@example.test') RETURNING id`;
+    const [admin] = await db.sql`INSERT INTO users(email,is_admin) VALUES ('admin@example.test',true) RETURNING id`;
+    const settings = db.sql.json({ cardRules: { version: 1, ruleSet: "independent-review@1" } });
+    await db.sql`INSERT INTO folders(id,name,settings) VALUES ('open','Open',${settings}),('private','Private','{}')`;
+    for (const [person, name, folder] of [[old!, "Former", "private"], [next!, "Recipient", "open"]] as const) {
+      const [role] = await db.sql`INSERT INTO roles(name) VALUES (${name}) RETURNING id`;
+      await db.sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder',${folder},'edit')`;
+      await db.sql`INSERT INTO role_assignments(principal_kind,principal_id,role_id) VALUES ('user',${person.id},${role!.id})`;
+    }
+    await db.sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level)
+      SELECT id,'folder','open','edit' FROM roles WHERE name='Former'`;
+    const [reviewer] = await db.sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id)
+      VALUES ('reviewer','Reviewer',${admin!.id}) RETURNING principal_id`;
+    await db.sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+      SELECT id,'agent_profile',${reviewer!.principal_id} FROM roles WHERE system_key='admin'`;
+    const marker = db.sql.json([{ type: "persistent_session", value: { enabled: true } }]);
+    await db.sql`INSERT INTO sessions(session_id,agent_id,node_id,model_preset,folder_id,created_by_user_id,agent_owner_user_id,metadata)
+      VALUES ('pas','worker','node','writer','open',${old!.id},${old!.id},${marker}),
+        ('super','worker','node','writer','open',${next!.id},${next!.id},${marker}),
+        ('ordinary','reviewer','node','review','open',${old!.id},NULL,'[]')`;
+    const cards = new CardControlPlaneService(createFolderContentSqlAdapter(sql), {
+      appendEventTx: async (tx, event) => {
+        const [row] = await tx`SELECT event_append(${event.sessionId},${event.eventType},${event.payload},
+          ${event.searchableText},${event.createdAt},${event.dedupeKey ?? null}) AS id`;
+        return Number(row!.id);
+      },
+    }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, {
+      presets: () => [
+        { id: "writer", backend: "first", available: true },
+        { id: "review", backend: "second", available: true },
+      ],
+    });
+    const routes = {
+      cardServiceProvider: async () => cards,
+      provider: { listFolders: async () => db.sql`SELECT * FROM folders` },
+    } as unknown as CardRouteBodyOptions;
+    const mutate = (operation: Parameters<typeof mutateCardRouteBody>[1], cardId: string | undefined,
+      body: Record<string, unknown>, session = "pas") =>
+      mutateCardRouteBody(routes, operation, cardId, body,
+        async () => (await resolveAgentEffectivePermission(sql, session)).access,
+        () => ({ actorKind: "agent", actorSessionId: session }));
+    const create = async (title: string, session = "pas", folderId = "open") => {
+      const response = await mutate("create_card", undefined,
+        { folderId, title, request: "Request", idempotencyKey: title }, session);
+      expect(response.status).toBe(201);
+      return (response.body as { card: { id: string } }).card.id;
+    };
+    const maker = async (cardId: string) =>
+      (await db.sql`SELECT created_by_user_id FROM cards WHERE id=${cardId}`)[0]?.created_by_user_id;
+    const history = [await create("Before, disabled"), await create("Before, restored")];
+    expect(await maker(await create("Ordinary", "ordinary"))).toBe(old!.id);
+    const human = await mutateCardRouteBody(routes, "create_card", undefined,
+      { folderId: "open", title: "By hand", request: "Request", idempotencyKey: "human" },
+      async () => ({ restricted: true, policy: await readFolderPolicy(sql, old!.id) }),
+      () => ({ actorKind: "user", actorSessionId: null, actorUserId: "old@example.test" }));
+    const humanId = (human.body as { card: { id: string } }).card.id;
+    expect(await maker(humanId)).toBe(old!.id);
+    registerAgentOwnersRoutes(app, { roleSql: async () => sql, currentEmail: () => "next@example.test", isAdminEmail: () => true });
+    await db.sql`UPDATE users SET disabled=true WHERE id=${old!.id}`;
+    const given = await app.inject({ method: "POST", url: "/api/admin/agent-owners/hand-over",
+      payload: { kind: "persistent_session", id: "pas", owner_user_id: next!.id } });
+    expect(given.statusCode, given.body).toBe(204);
+
+    const assign = (cardId: string, sessionId: string | null) => cards.patchCard({
+      actorKind: "user", actorSessionId: null, actorUserId: "next@example.test", cardId,
+      assignee: sessionId ? { kind: "session", sessionId } : null,
+    });
+    const start = (cardId: string) =>
+      mutate("set_card_status", cardId, { status: "running", idempotencyKey: "start-" + cardId });
+    const review = async (cardId: string, owner: { id: string }, email: string, started = false) => {
+      await db.sql`UPDATE cards SET review_session_id='super' WHERE id=${cardId}`;
+      if (!started) {
+        await assign(cardId, "pas");
+        await start(cardId);
+      }
+      await mutate("request_card_review", cardId, { reviewer: "supervisor", ask: "Please review",
+        report: "Ready for review", idempotencyKey: "review-" + cardId });
+      const [child] = await db.sql`SELECT c.id,c.version,c.created_by_user_id,o.actor_user_id
+        FROM card_links l JOIN cards c ON c.id=l.from_card_id
+        JOIN folder_operations o ON o.target_id=c.id AND o.operation_type='create_card'
+        WHERE l.to_card_id=${cardId} AND o.payload_json->>'queue'='true' LIMIT 1`;
+      expect(child).toMatchObject({ created_by_user_id: owner.id, actor_user_id: email });
+      await assign(cardId, null);
+      return child!;
+    };
+    for (const [index, disabled] of [true, false].entries()) {
+      await db.sql`UPDATE users SET disabled=${disabled} WHERE id=${old!.id}`;
+      await db.sql`UPDATE role_entries SET level='use' WHERE role_id=(SELECT id FROM roles WHERE name='Recipient')`;
+      const newCard = await create("After " + disabled);
+      await assign(newCard, "pas");
+      await expect(start(newCard)).resolves.toMatchObject({ status: 200 });
+      await expect(mutate("add_card_comment", newCard, { body: "Own card", idempotencyKey: "comment-" + newCard }))
+        .resolves.toMatchObject({ status: 201 });
+      await expect(mutate("add_card_comment", history[index]!, { body: "Old card", idempotencyKey: "old-" + newCard }))
+        .rejects.toMatchObject({ statusCode: 403 });
+      await expect(create("Blocked " + disabled, "pas", "private")).rejects.toMatchObject({ statusCode: 403 });
+      expect(await maker(newCard)).toBe(next!.id);
+      await db.sql`UPDATE role_entries SET level='edit' WHERE role_id=(SELECT id FROM roles WHERE name='Recipient')`;
+      for (const source of [newCard, history[index]!]) {
+        const child = await review(source, next!, "next@example.test", source === newCard);
+        const session = "run-" + child.id;
+        await db.sql`INSERT INTO sessions(session_id,agent_id,card_id,created_by_user_id)
+          SELECT ${session},'reviewer',${child.id},id FROM users WHERE email=${child.actor_user_id}`;
+        await cards.recordDispatch({ cardId: child.id, expectedVersion: child.version, sessionId: session, nodeId: "node" });
+        const access = await resolveAgentEffectivePermission(sql, session);
+        expect(access.access.policy?.userId).toBe(next!.id);
+        expect(access.explain("open").level).toBe("edit");
+        expect(access.explain("private").level).toBe("none");
+      }
+      expect(await maker(history[index]!)).toBe(old!.id);
+    }
+    await review(humanId, old!, "old@example.test");
+    expect(await maker(humanId)).toBe(old!.id);
+  } finally {
+    await app.close();
+    await db.cleanup();
+  }
+}, 120000);
+
 it("replaces only a transferred PAS starter and preserves creator history", async () => {
   const db = await openIsolatedPostgres();
   const sql = db.sql as unknown as LivePostgresSql;
