@@ -961,13 +961,13 @@ export class CardControlPlaneService {
         catch (cause) { throw Object.assign(new Error(`Reviewer agent "${agentId}" is unavailable on ${input.nodeId}.`,{cause}),{statusCode:409}); }
       }
       const cardId=randomUUID();
-      const [owner]=await sql<{email:string}[]>`
-        SELECT u.email FROM cards c
+      const [owner]=await sql<{email:string; team:string|null}[]>`
+        SELECT u.email, CASE WHEN s.pas_kind='team' THEN s.session_id END AS team FROM cards c
         LEFT JOIN sessions s ON s.session_id=c.created_session_id AND s.created_by_user_id=c.created_by_user_id
         JOIN users u ON u.id=COALESCE(${effectiveSessionPerson(sql)},c.created_by_user_id)
         WHERE c.id=${card.id}`;
       if (!owner) throw new Error("Source card owner unavailable");
-      const child=await this.createCardTx(sql,{...input,cardId,folderId:card.folder_id,actorUserId:owner.email,actorKind:"system",actorSessionId:null,
+      const child=await this.createCardTx(sql,{...input,cardId,folderId:card.folder_id,...(owner.team ? {actorSessionId:owner.team,actorKind:"agent" as const} : {actorUserId:owner.email,actorKind:"system" as const,actorSessionId:null}),
         assignee:agentId?{kind:"agent",agentId}:null});
       linked.push({result:child,committedCard:child.card,previousStatus:child.card.status,previousAssigneeSessionId:null,cardChanged:true});
       return cardId;

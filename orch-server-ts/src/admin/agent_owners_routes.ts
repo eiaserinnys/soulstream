@@ -17,6 +17,7 @@ export const handoverRequirements = {
 } as const;
 export const agentOwnersRequirements = {
   "GET /api/admin/agent-owners": true,
+  "POST /api/admin/agent-owners/make-team": true,
   "POST /api/admin/agent-owners/hand-over": true,
 } as const;
 
@@ -42,8 +43,10 @@ async function transferAgent(
         RETURNING p.agent_id, p.name, p.version
       `
     : await tx`
-        UPDATE sessions s SET agent_owner_user_id = ${owner}
+        UPDATE sessions s SET agent_owner_user_id = ${owner},
+          pas_kind = CASE WHEN s.pas_kind='team' THEN 'extra' ELSE s.pas_kind END
         WHERE s.session_id = ${id} AND (${revision}::text IS NULL OR s.xmin::text=${revision})
+          AND (s.pas_kind IS DISTINCT FROM 'team' OR s.status NOT IN ('running','initializing'))
           AND (s.agent_owner_user_id IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = s.agent_owner_user_id AND disabled))
           AND (
             SELECT entry->'value'->'enabled'
@@ -82,7 +85,7 @@ export function registerAgentOwnersRoutes(
           UNION ALL
           SELECT 'persistent_session', session_id, COALESCE(NULLIF(display_name, ''), session_id), agent_owner_user_id, NULL
           FROM sessions s
-          WHERE (
+          WHERE s.pas_kind IS DISTINCT FROM 'team' AND (
             SELECT entry->'value'->'enabled'
             FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.metadata) = 'array' THEN s.metadata ELSE '[]'::jsonb END)
               WITH ORDINALITY AS markers(entry, position)
@@ -106,6 +109,38 @@ export function registerAgentOwnersRoutes(
       sql`SELECT id, email, display_name FROM users WHERE NOT disabled ORDER BY display_name NULLS LAST, email`,
     ]);
     return { agents, users };
+  });
+
+  app.post(path + "/make-team", async (request, reply) => {
+    const admin = await signedInAdmin(request, reply);
+    if (!admin) return reply;
+    const parsed = z.object({ id: target.id }).safeParse(request.body);
+    if (!parsed.success) return reply.code(422).send();
+    const sql = await provider.roleSql?.();
+    if (!sql?.begin) return reply.code(503).send();
+    const { id } = parsed.data;
+    const changed = await sql.begin(async tx => {
+      const [actor] = await tx<{id:string}[]>`SELECT id FROM users WHERE email=${admin}`;
+      if (!actor) return false;
+      const [row] = await tx`
+        UPDATE sessions s SET pas_kind='team', agent_owner_user_id=NULL
+        WHERE s.session_id=${id} AND (s.pas_kind IS NULL OR s.pas_kind='extra')
+          AND s.status NOT IN ('running','initializing')
+          AND (SELECT entry->'value'->'enabled'
+            FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.metadata)='array' THEN s.metadata ELSE '[]'::jsonb END)
+              WITH ORDINALITY AS markers(entry, position)
+            WHERE entry->>'type'='persistent_session' ORDER BY position DESC LIMIT 1)='true'::jsonb
+          AND NOT EXISTS (SELECT 1 FROM handover_items i JOIN handovers h ON h.id=i.handover_id
+            WHERE i.kind='persistent_session' AND i.item_id=s.session_id AND h.ended_at IS NULL AND i.decision IS NULL)
+        RETURNING session_id`;
+      if (!row) return false;
+      await recordChange(tx, { action: "agent_owner.make_team", channel: requestAuditChannel(request),
+        userId: actor.id, agentSessionId: isUuid(id) ? id : undefined, itemKind:"persistent_session", itemId:id });
+      return true;
+    });
+    if (!changed) return reply.code(409).send();
+    await provider.broadcastAccessChange?.();
+    return reply.code(204).send();
   });
 
   app.post(path + "/hand-over", async (request, reply) => {

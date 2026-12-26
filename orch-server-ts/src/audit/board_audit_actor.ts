@@ -1,3 +1,5 @@
+import { resolveAgentEffectivePermission } from "../session/agent_effective_permission.js";
+import { effectiveSessionPerson } from "../session/effective_session_person.js";
 import type { PostgresQuerySql } from "../runtime/postgres_query_adapter.js";
 import type { AuditEntry } from "./audit_writer.js";
 import { isUuid } from "../http/uuid.js";
@@ -33,7 +35,7 @@ export async function requestBoardAuditActor(request: FastifyRequest, resolveUse
 
 export async function boardAuditActor(sql: PostgresQuerySql, actor: BoardAuditActor): Promise<Pick<AuditEntry, "channel"> & Partial<AuditEntry>> {
   if (actor.actorKind === "agent" && actor.actorSessionId) {
-    const chain = await sql<{ session_id: string; agent_id: string | null; created_by_user_id: string | null }[]>`
+    const chain = await sql<{ session_id: string; agent_id: string | null; created_by_user_id: string | null; person:string|null }[]>`
       WITH RECURSIVE chain AS (
         SELECT session_id, agent_id, created_by_user_id, caller_session_id, ARRAY[session_id] AS path
         FROM sessions WHERE session_id = ${actor.actorSessionId}
@@ -43,8 +45,29 @@ export async function boardAuditActor(sql: PostgresQuerySql, actor: BoardAuditAc
         FROM chain JOIN sessions parent ON parent.session_id = chain.caller_session_id
         WHERE NOT parent.session_id = ANY(chain.path)
       )
-      SELECT session_id, agent_id, created_by_user_id FROM chain ORDER BY cardinality(path)
+      SELECT c.session_id,c.agent_id,c.created_by_user_id,
+        ${effectiveSessionPerson(sql)} AS person
+      FROM chain c JOIN sessions s USING(session_id) ORDER BY cardinality(path)
     `;
+    const changed = chain.find(row => row.person !== row.created_by_user_id);
+    if (changed?.person) {
+      chain.splice(chain.indexOf(changed) + 1);
+      const recipient = changed.person;
+      for (const row of chain) {
+        if (row.created_by_user_id === changed.created_by_user_id) row.created_by_user_id = recipient;
+      }
+    } else if (changed) {
+      const permission = await resolveAgentEffectivePermission(sql, actor.actorSessionId);
+      const people = new Set(permission.invokerChain.flatMap(row => row.userId ? [row.userId] : []));
+      const userId = people.size === 1 ? [...people][0] : undefined;
+      return {
+        channel: actor.auditChannel ?? "mcp",
+        agentSessionId: isUuid(actor.actorSessionId) ? actor.actorSessionId : undefined,
+        agentProfileId: permission.agentProfileId ?? undefined,
+        agentOwnerUserId: permission.team ? undefined : userId,
+        userId, invokerChain: permission.invokerChain,
+      };
+    }
     return {
       channel: actor.auditChannel ?? "mcp",
       agentSessionId: isUuid(actor.actorSessionId) ? actor.actorSessionId : undefined,

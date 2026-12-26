@@ -6,6 +6,7 @@ const invoke = (operation: "get" | "update"): McpToolHandler => async (options: 
   const callerId = context.callerSessionId?.trim();
   if (!callerId || !options.persistentDefaults) return errorResult("A trusted persisted caller session is required");
   const caller = await options.persistentDefaults.resolveCaller(callerId);
+  if (caller?.team && !caller.ownerEmail) return errorResult("One person must ask for this action.");
   const email = caller?.ownerEmail?.trim().toLowerCase() || `session:${callerId}`;
   const result = operation === "get" ? await options.persistentDefaults.service.get()
     : await options.persistentDefaults.service.put({ value: args.value, expectedVersion: args.expectedVersion as number, updatedBy: email });

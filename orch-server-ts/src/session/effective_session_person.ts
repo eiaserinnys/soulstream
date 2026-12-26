@@ -1,7 +1,7 @@
 // The caller aliases its session row as s. Keep creator attribution separate
 // from the identity used for access.
 export function effectiveSessionPerson(sql: (strings: TemplateStringsArray) => unknown) {
-  return sql`CASE WHEN s.agent_owner_user_id IS NOT NULL AND (
+  return sql`CASE WHEN s.pas_kind='team' THEN NULL WHEN s.agent_owner_user_id IS NOT NULL AND (
     SELECT marker->'value'->'enabled'
     FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.metadata)='array' THEN s.metadata ELSE '[]'::jsonb END)
       WITH ORDINALITY AS entries(marker,n)

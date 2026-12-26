@@ -38,7 +38,7 @@ async function auditSessionCreation(sql: PostgresQuerySql, sessionId: string, ca
   await recordChange(sql, {
     ...actor,
     action: "session.create", channel: launch ? "mcp" : "worker", itemKind: "session", itemId: sessionId,
-    userId: launch?.user_id ?? actor.userId ?? (typeof session.created_by_user_id === "string" ? session.created_by_user_id : undefined),
+    userId: launch?.user_id ?? actor.userId ?? (!callerSessionId && typeof session.created_by_user_id === "string" ? session.created_by_user_id : undefined),
     sourceClientId: launch?.source_client_id, actorLabel: launch?.actor_label, requestId: launch?.request_id,
     itemTitle: typeof session.display_name === "string" ? session.display_name : undefined,
     itemCategory: typeof session.folder_id === "string" ? session.folder_id : undefined,

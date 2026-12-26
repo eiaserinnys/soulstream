@@ -44,6 +44,7 @@ export function createAgentOwnerAccessChange(commands: SessionActionCommandRoute
     const access = new Map<string, OwnerAccess>();
     for (const { session_id: id } of rows) {
       const permission = await resolveAgentEffectivePermission(sql, id);
+      if (permission.team) continue;
       const owner = permission.agentOwnerUserId;
       const invokers = permission.invokerChain.flatMap(entry => entry.userId ? [entry.userId] : []);
       const owners = permission.ownerUserIds;

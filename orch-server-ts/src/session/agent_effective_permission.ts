@@ -21,6 +21,7 @@ type Term = {
   unavailable?: "disabled" | "missing";
 };
 type SessionTerms = {
+  team: boolean;
   personal: boolean;
   profile_id: string | null;
   principal_id: string | null;
@@ -220,6 +221,7 @@ export async function resolveAgentEffectivePermission(
   let agentOwnerUserId: string | null = null;
   let ownerEmail: string | null = null;
   const db = sql as unknown as SqlClient;
+  let team = false;
   let originalInvoker = "";
   let creatorShortcutAllowed = true;
   const launches = new Map<string, { parentId: string | null; invoker: Term | null }>();
@@ -255,16 +257,16 @@ export async function resolveAgentEffectivePermission(
     const [row] = await sql<SessionTerms[]>`
       WITH session_input AS (
         SELECT session_id, agent_id, caller_session_id, card_id, metadata,
-          agent_owner_user_id, created_by_user_id
+          agent_owner_user_id, created_by_user_id, pas_kind
         FROM sessions WHERE session_id = ${id}
         UNION ALL
         SELECT ${id}, ${input?.profileId ?? null}, ${input?.callerSessionId ?? null},
           ${input?.cardId ?? null}, NULL::jsonb, NULL::uuid,
           creation_owner(${input?.callerEmail ?? null}, ${input?.callerSessionId ?? null},
-            ${input?.predecessorSessionId ?? null})
+            ${input?.predecessorSessionId ?? null}), NULL::text
         WHERE ${input !== undefined} AND NOT EXISTS (SELECT 1 FROM sessions WHERE session_id = ${id})
       )
-      SELECT s.agent_id AS profile_id, p.principal_id, COALESCE(pas.enabled, false) AS personal,
+      SELECT s.pas_kind='team' AS team, s.agent_id AS profile_id, p.principal_id, COALESCE(pas.enabled, false) AS personal,
         CASE WHEN pas.enabled THEN s.agent_owner_user_id ELSE p.owner_user_id END AS owner_id,
         COALESCE(s.caller_session_id, legacy.actor_session_id) AS parent_id,
         s.created_by_user_id AS creator_id, ${effectiveSessionPerson(sql)} AS starter_id,
@@ -322,6 +324,18 @@ export async function resolveAgentEffectivePermission(
     if (id === sessionId) {
       agentProfileId = row.profile_id;
       agentOwnerUserId = row.owner_id;
+    }
+    if (row.team) {
+      if (id === sessionId) {
+        team = true;
+        agentOwnerUserId = null;
+        creatorShortcutAllowed = false;
+      }
+      launches.set(id, { parentId: null, invoker: null });
+      invokerChain.push({ sessionId: id });
+      const profile = { ...await profileTerm(sql, row.principal_id, null), sessionId: id };
+      applyProfilePolicies([profile], folders);
+      return [profile];
     }
     // Only stored launch identities follow the transfer. Live steering below
     // starts a separate chain without this substitution.
@@ -388,7 +402,12 @@ export async function resolveAgentEffectivePermission(
     },
   };
   const ownerUserIds = terms.flatMap(term => term.kind === "owner" && term.principalId ? [term.principalId] : []);
-  return {access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain,
+  if (team) {
+    const people = new Map(terms.filter(t => t.kind !== "profile" && t.kind !== "owner")
+      .map(t => [t.principalId, t.email]));
+    ownerEmail = people.size === 1 ? [...people.values()][0] ?? null : null;
+  }
+  return {team, access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain,
     explainBackend: backendExplanation(sql, terms),
     resolveAccountScopes: (resolve: ReturnType<typeof createBackendPermissionResolver>) => resolveAccountScopes(terms, resolve),
     resolveProfileUse: () => resolveProfileUse(sql, terms)};

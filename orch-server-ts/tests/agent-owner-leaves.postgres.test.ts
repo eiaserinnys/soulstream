@@ -224,3 +224,22 @@ it("audits the skipped notice without queuing a delivery to the disabled Coordin
       .toEqual([{ result: "failed", reason: "Notice not delivered: Coordinator owner is inactive" }]);
   });
 }, 60_000);
+
+it("keeps the team Coordinator running when its creator and launch parent lose access", async () => {
+  await withOwner(async ({ app, sql, node, owner }) => {
+    await sql`UPDATE sessions SET agent_owner_user_id=NULL,pas_kind='team',status='running',
+      agent_id='operator-profile',created_by_user_id=${owner},caller_session_id='invoked-run'
+      WHERE session_id='sess-contract'`;
+    await sql`INSERT INTO folders(id,name) VALUES ('team-space','Team')`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+      SELECT r.id,'agent_profile',p.principal_id FROM roles r,agent_profiles p
+      WHERE r.system_key='admin' AND p.agent_id='operator-profile'`;
+    expect((await app.inject({ method:"PATCH",url:ownerRoute,payload:{disabled:true} })).statusCode).toBe(200);
+    expect(node.sent).not.toContainEqual(expect.objectContaining({type:"interrupt_session",agentSessionId:"sess-contract"}));
+    expect(node.sent).toContainEqual(expect.objectContaining({type:"intervene",agentSessionId:"sess-contract"}));
+    const permission = await resolveAgentEffectivePermission(sql,"sess-contract");
+    expect(permission.access.policy!.allows("team-space","view")).toBe(true);
+    expect(permission.access.policy!.allows("team-space","edit")).toBe(true);
+    expect(permission.invokerChain).toEqual([{sessionId:"sess-contract"}]);
+  });
+}, 60_000);

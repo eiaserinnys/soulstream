@@ -1128,7 +1128,7 @@ export async function createLiveProductionApplication(
     const invokers = deliveryIds?.length ? await readSteeringDeliveryInvokers(sql as unknown as SqlClient, id, deliveryIds) : [];
     const permission = await resolveAgentEffectivePermission(sql, id, undefined, invokers);
     const {ownerEmail, access, agentProfileId, agentOwnerUserId, invokerChain} = permission;
-    const owner = ownerEmail ? {ownerEmail, access, agentProfileId, agentOwnerUserId, invokerChain,
+    const owner = ownerEmail || permission.team ? {ownerEmail: ownerEmail ?? "", team: permission.team, access, agentProfileId, agentOwnerUserId, invokerChain,
       scopedSteering: invokers.length > 0 && access.restricted,
       callerInfo: {source: "agent", email: ownerEmail}} : null;
     return {permission, owner};
@@ -1480,6 +1480,7 @@ export async function createLiveProductionApplication(
       ),
       service: createPersistentContextService({
         candidates: createPersistentContextCandidateRepositories({
+          teamAccess: async id => (await readSessionPermission(id)).permission.access,
           searchDbConnectionFactory,
           storyReads: new SessionStoryReadRepository(
             await resolveSqlClient(),
@@ -1516,7 +1517,7 @@ export async function createLiveProductionApplication(
         const session = await (await persistenceRepositoryProvider()).sessionReads.getSession(id);
         if (!session || session.node_id !== node) return null;
         const owner = await resolveSessionOwner(id);
-        return owner?.access?.restricted === false
+        return owner?.ownerEmail && owner.access?.restricted === false
           ? {actorId:id, ownerEmail:owner.ownerEmail, callerInfo:owner.callerInfo, source:"agent"}
           : null;
       },
@@ -1534,7 +1535,7 @@ export async function createLiveProductionApplication(
     },
     persistentDefaultsRoutes: { ...adminAccess, service: persistentDefaults, resolveCaller: async sessionId => {
       const owner = await resolveSessionOwner(sessionId);
-      return owner ? { ownerEmail: owner.ownerEmail, purpose: null } : null;
+      return owner ? { team: owner.team, ownerEmail: owner.ownerEmail, purpose: null } : null;
     } },
     modelCatalogRoutes: { ...adminAccess, service: modelCatalog, nodes: () => registry.listConnectedNodesAdvertised(), onSaved: () => { void modelPresetSecretSync?.sendAll(); } },
     antigravityBackendRoutes: { ...adminAccess, service: antigravityBackend },

@@ -1,3 +1,4 @@
+import { resolveAgentEffectivePermission } from "../../session/agent_effective_permission.js";
 import { effectiveSessionPerson } from "../../session/effective_session_person.js";
 import type {
   RecordObservedChildCompletionBatchResult,
@@ -62,12 +63,13 @@ export async function registerSessionDelivery(
       && isRecord(caller) && caller.source === "agent") {
       // Re-evaluate the relationship from stored identities, independent of forwarded flags.
       const sender = typeof caller.caller_session_id === "string" ? caller.caller_session_id : null;
-      const [owner] = await transaction<{ allowed: boolean }[]>
-        `SELECT (u.is_admin OR u.id = target.person) AS allowed
-         FROM sessions s JOIN users u ON u.id=${effectiveSessionPerson(transaction)} AND NOT u.disabled
+      const [owner] = await transaction<{ allowed: boolean; team:boolean }[]>
+        `SELECT (u.is_admin OR u.id = target.person) AS allowed, s.pas_kind='team' AS team
+         FROM sessions s LEFT JOIN users u ON u.id=${effectiveSessionPerson(transaction)} AND NOT u.disabled
          CROSS JOIN (SELECT ${effectiveSessionPerson(transaction)} AS person FROM sessions s WHERE s.session_id=${params.targetSessionId}) target
-         WHERE s.session_id=${sender}`;
-      const restricted = !owner?.allowed || (authenticatedWorkerDelivery && caller.restricted_messaging === true);
+         WHERE s.session_id=${sender} AND (s.pas_kind='team' OR u.id IS NOT NULL)`;
+      const allowed = owner?.team && sender ? !(await resolveAgentEffectivePermission(transaction, sender)).access.restricted : owner?.allowed;
+      const restricted = !allowed || (authenticatedWorkerDelivery && caller.restricted_messaging === true);
       await assertMessageRecipient(transaction, owner ? sender : null, params.targetSessionId, restricted);
     }
     let consumption: SessionDeliveryRelationConsumptionRow | undefined;

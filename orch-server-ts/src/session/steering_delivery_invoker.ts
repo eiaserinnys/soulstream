@@ -54,6 +54,7 @@ export async function captureSteeringLaunchInvokers(
     ), previous AS (
       SELECT user_ids, sender_session_ids FROM steering_launch_invokers
       WHERE launch_kind = 'session' AND launch_id = ${sourceSessionId}
+        AND NOT EXISTS (SELECT 1 FROM sessions WHERE session_id=${sourceSessionId} AND pas_kind='team')
     ), history AS (
       SELECT user_ids, sender_session_ids FROM steering_turn_history
       WHERE ${missingRuntimeStart} AND session_id = ${sourceSessionId}

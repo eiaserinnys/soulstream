@@ -10,6 +10,7 @@ export const ownedAgentHandlers = {
     if (!id || !options.resolveSessionOwner || !options.ownedAgents) return errorResult("Durable caller identity and owned-agent management are required");
     try {
       const owner = await options.resolveSessionOwner(id);
+      if (owner?.team && !owner.ownerEmail) return errorResult("One person must ask for this action.");
       if (!owner) return errorResult("Verified session owner required");
       if (owner.access?.restricted !== false) return errorResult("Unrestricted session access required");
       return jsonResult(await options.ownedAgents.registerExisting(owner.ownerEmail, args.name as string | undefined, true));
