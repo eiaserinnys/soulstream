@@ -72,6 +72,7 @@ export interface CardAssigneeInput {
 export interface AppendFolderOperationTxParams {
   auditReason?: string;
   auditChannel?: import("../../audit/audit_writer.js").AuditEntry["channel"];
+  omitAuditTitle?: boolean;
   oauthClient?: import("../../audit/board_audit_actor.js").BoardAuditActor["oauthClient"];
   ownedAgent?: import("../../audit/board_audit_actor.js").BoardAuditActor["ownedAgent"];
   id: string;

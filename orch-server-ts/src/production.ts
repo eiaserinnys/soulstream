@@ -1,3 +1,4 @@
+import { effectiveSessionPerson } from "./session/effective_session_person.js";
 import { createAtomAutoSync } from "./atom/atom_auto_sync.js";
 import { RuntimeConfigRuleError } from "./system/runtime_config_issue.js";
 import { StartupPreflightError } from "./runtime/startup_preflight.js";
@@ -789,10 +790,10 @@ export async function createLiveProductionApplication(
       }
       const invokers = deliveryId ? await readSteeringDeliveryInvokers(sql as unknown as SqlClient, id, [deliveryId]) : [];
       const permission = await resolveAgentEffectivePermission(sql, id, launch, invokers);
-      const [session] = launch ? [] : await sql<{ created_by_user_id: string | null; model_preset: string | null; model: string | null; session_type: string | null }[]>`
-        SELECT created_by_user_id, model_preset, model, session_type FROM sessions WHERE session_id = ${id}
+      const [session] = launch ? [] : await sql<{ access_user_id: string | null; model_preset: string | null; model: string | null; session_type: string | null }[]>`
+        SELECT ${effectiveSessionPerson(sql)} AS access_user_id, model_preset, model, session_type FROM sessions s WHERE session_id = ${id}
       `;
-      const holdForNextTurn = steeringNextTurn(permission.access.restricted, id, session?.created_by_user_id, invokers);
+      const holdForNextTurn = steeringNextTurn(permission.access.restricted, id, session?.access_user_id, invokers);
       const result = await executionAccounts(permission, id, session?.model_preset, session?.session_type, launch?.model ?? session?.model);
       return {
         tier: permission.access.restricted ? "restricted" : "full", steeringNextTurn: holdForNextTurn,

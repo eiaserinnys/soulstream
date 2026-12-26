@@ -208,6 +208,10 @@
     {
       "id": "052_text_search.sql",
       "sha256": "683aa0128aca4f65f2d7a66a973a65b2b1f1fb3ec1de369a7dbc969786732a55"
+    },
+    {
+      "id": "053_persist_legacy_session_handovers.sql",
+      "sha256": "3edbc66ffb1b287faf8f88609d93c1ae1cf3a1fea7e2b45d6c7a8b0bc00aad11"
     }
   ]
 }
