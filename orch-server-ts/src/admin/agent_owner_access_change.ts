@@ -1,3 +1,4 @@
+import { saveInventory } from "./handover.js";
 import { randomUUID } from "node:crypto";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
 import { isRecord } from "@soulstream/wire-schema/json-record";
@@ -19,7 +20,7 @@ type Snapshot = { sessions: ActiveSession[]; access: Map<string, OwnerAccess> };
 type Change = {
   stops: Array<{ session: ActiveSession; reason: OwnerAccessStopReason }>;
   disabledUserId?: string;
-  notice?: { user: AdminDashboardUser; names: string[]; disabledAt: string };
+  notice?: { user: AdminDashboardUser; count: number; disabledAt: string };
 };
 
 export type AgentOwnerAccessChange = ReturnType<typeof createAgentOwnerAccessChange>;
@@ -60,24 +61,12 @@ export function createAgentOwnerAccessChange(commands: SessionActionCommandRoute
   async function compare(sql: LivePostgresSql, before: Snapshot, disabled?: AdminDashboardUser): Promise<Change> {
     if (disabled?.id) {
       const id = disabled.id;
-      const rows = await sql<{ name: string }[]>`
-        SELECT name FROM (
-          SELECT 0 AS kind, name FROM agent_profiles WHERE owner_user_id = ${id}
-          UNION ALL
-          SELECT 1, COALESCE(NULLIF(s.display_name, ''), s.session_id)
-          FROM sessions s WHERE s.agent_owner_user_id = ${id} AND (
-            SELECT entry->'value'->'enabled'
-            FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.metadata) = 'array' THEN s.metadata ELSE '[]'::jsonb END)
-              WITH ORDINALITY AS markers(entry, position)
-            WHERE entry->>'type' = 'persistent_session' ORDER BY position DESC LIMIT 1
-          ) = 'true'::jsonb
-        ) owned ORDER BY kind, name
-      `;
+      const count = await saveInventory(sql,id);
       return {
         disabledUserId: id,
         stops: before.sessions.filter(s => s.owners.includes(id) || s.invokers.includes(id))
           .map(session => ({ session, reason: "owner disabled" })),
-        ...(rows.length ? { notice: { user: disabled, names: rows.map(row => row.name), disabledAt: new Date().toISOString() } } : {}),
+        ...(count ? { notice: { user: disabled, count, disabledAt: new Date().toISOString() } } : {}),
       };
     }
     const reduced = new Set<string>();
@@ -104,7 +93,7 @@ export function createAgentOwnerAccessChange(commands: SessionActionCommandRoute
       });
     }));
     if (!change.notice) return;
-    const { user, names, disabledAt } = change.notice;
+    const { user, count, disabledAt } = change.notice;
     let target: string | undefined;
     let failure: string | undefined;
     try {
@@ -119,7 +108,7 @@ export function createAgentOwnerAccessChange(commands: SessionActionCommandRoute
         }
         const repository = await commands.deliveryRepositoryProvider?.();
         if (!repository) throw new Error("Delivery registration unavailable");
-        const text = `[Agent owner disabled] ${user.displayName ?? user.email} (${user.email}) was disabled at ${disabledAt}. Affected agents: ${names.join(", ")}. Hand them to a new owner in Settings > Agents without an owner.`;
+        const text = `[Agent owner disabled] ${user.displayName ?? user.email} (${user.email}) was disabled at ${disabledAt}. ${count} ${count === 1 ? "item awaits" : "items await"} handover. Open Settings > Handover.`;
         const deliveryId = randomUUID();
         const source = "agent_owner_disabled";
         const canonical = buildCanonicalDeliveryPayload({

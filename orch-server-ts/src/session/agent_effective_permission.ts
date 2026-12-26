@@ -1,3 +1,4 @@
+import { effectiveSessionPerson } from "./effective_session_person.js";
 import { intersectAccountScopes, type AccountScope } from "@soulstream/wire-schema/account-scope";
 import type { BackendTarget, createBackendPermissionResolver } from "./backend_permission.js";
 import { evaluateFolders, levels, readFolderGrants, type Folder, type FolderPolicy, type Grant } from "../board/folder_policy.js";
@@ -26,6 +27,7 @@ type SessionTerms = {
   owner_id: string | null;
   parent_id: string | null;
   starter_id: string | null;
+  creator_id: string | null;
   card_request_id: string | null;
   card_operation_id: string | null;
   card_user_id: string | null;
@@ -36,7 +38,9 @@ type SessionTerms = {
   job_user_id: string | null;
 };
 
-async function userTerm(sql: Query, folders: Folder[], kind: Term["kind"], id: string | null): Promise<Term> {
+type Transfer = { from: string; to: string };
+
+async function userTerm(sql: Query, folders: Folder[], kind: Term["kind"], id: string | null, transfer?: Transfer): Promise<Term> {
   if (!id) return { kind, principalId: id, admin: false, unavailable: "missing" };
   const [user] = await sql<{id: string; email: string; is_admin: boolean; disabled: boolean}[]>`
     SELECT id, email, is_admin, disabled FROM users WHERE (
@@ -45,6 +49,7 @@ async function userTerm(sql: Query, folders: Folder[], kind: Term["kind"], id: s
       )
     ) ORDER BY disabled, (id::text = ${id}) DESC LIMIT 1`;
   if (!user) return { kind, principalId: id, admin: false, unavailable: "missing" };
+  if (user.id === transfer?.from) return userTerm(sql, folders, kind, transfer.to);
   if (user.disabled) return { kind, principalId: id, admin: false, unavailable: "disabled" };
 
   return {
@@ -221,15 +226,15 @@ export async function resolveAgentEffectivePermission(
 
   // Each steering session has its own launch chain. Intersect its permissions
   // with the receiver's without pooling the two runs' home eligibility.
-  async function collectRun(id: string, receiving: boolean, settled: ReadonlySet<string>) {
+  async function collectRun(id: string, receiving: boolean, settled: ReadonlySet<string>, transfer?: Transfer) {
     const launchTerms: Term[] = [];
-    const terms = await collect(id, new Set(), receiving, settled, launchTerms);
+    const terms = await collect(id, new Set(), receiving, settled, launchTerms, transfer);
     applyProfilePolicies(launchTerms, folders);
     return terms;
   }
 
   async function collect(id: string, ancestors: ReadonlySet<string>, receiving: boolean,
-    settled: ReadonlySet<string>, launchTerms: Term[]): Promise<Term[]> {
+    settled: ReadonlySet<string>, launchTerms: Term[], transfer?: Transfer): Promise<Term[]> {
     // A descendant steering its ancestor still inherits the ancestor's starter.
     // Reuse only launch identities, without repeating access or steering terms.
     if (settled.has(id)) {
@@ -262,7 +267,7 @@ export async function resolveAgentEffectivePermission(
       SELECT s.agent_id AS profile_id, p.principal_id, COALESCE(pas.enabled, false) AS personal,
         CASE WHEN pas.enabled THEN s.agent_owner_user_id ELSE p.owner_user_id END AS owner_id,
         COALESCE(s.caller_session_id, legacy.actor_session_id) AS parent_id,
-        s.created_by_user_id AS starter_id,
+        s.created_by_user_id AS creator_id, ${effectiveSessionPerson(sql)} AS starter_id,
         c.id AS card_request_id, c.actor_user_id AS card_user_id,
         CASE WHEN c.mode = 'create' THEN legacy.id END AS card_operation_id,
         q.actor_user_id AS queued_user_id, q.actor_session_id AS queued_session_id, q.id AS queued_operation_id,
@@ -318,15 +323,20 @@ export async function resolveAgentEffectivePermission(
       agentProfileId = row.profile_id;
       agentOwnerUserId = row.owner_id;
     }
+    // Only stored launch identities follow the transfer. Live steering below
+    // starts a separate chain without this substitution.
+    if (row.personal && row.creator_id && row.starter_id && row.creator_id !== row.starter_id) {
+      transfer ??= { from: row.creator_id, to: row.starter_id };
+    }
     const parentId = row.parent_id ?? (row.card_request_id ? null : row.queued_session_id);
     const cardUserId = row.card_user_id ?? (row.card_request_id ? null : row.queued_user_id);
-    const terms = [await userTerm(sql, folders, "owner", row.owner_id)];
+    const terms = [await userTerm(sql, folders, "owner", row.owner_id, transfer)];
     if (id === sessionId) ownerEmail = terms[0]?.email ?? null;
-    if (!row.personal) terms.push(await profileTerm(sql, row.principal_id, row.owner_id));
+    if (!row.personal) terms.push(await profileTerm(sql, row.principal_id, terms[0]?.principalId ?? null));
     const invoker = cardUserId || (row.card_request_id && !parentId)
-      ? await userTerm(sql, folders, "card", cardUserId)
-      : row.job_id ? await userTerm(sql, folders, "timer", row.job_user_id)
-        : parentId ? null : await userTerm(sql, folders, "starter", row.starter_id);
+      ? await userTerm(sql, folders, "card", cardUserId, transfer)
+      : row.job_id ? await userTerm(sql, folders, "timer", row.job_user_id, transfer)
+        : parentId ? null : await userTerm(sql, folders, "starter", row.starter_id, transfer);
     launches.set(id, { parentId, invoker });
     invokerChain.push({sessionId: id, ...(invoker?.policy && invoker.principalId ? {userId: invoker.principalId} : {})});
     if (receiving && !originalInvoker && invoker?.policy && invoker.principalId) originalInvoker = invoker.principalId;
@@ -334,24 +344,24 @@ export async function resolveAgentEffectivePermission(
     const sessionTerms: Term[] = terms.map(term => ({ ...term, sessionId: id }));
     launchTerms.push(...sessionTerms);
     const seen = new Set([...ancestors, id]);
-    if (parentId) sessionTerms.push(...await collect(parentId, seen, receiving, settled, launchTerms));
+    if (parentId) sessionTerms.push(...await collect(parentId, seen, receiving, settled, launchTerms, transfer));
     const inherited = await readSteeringLaunchInvokers(db, id,
       [row.card_operation_id, row.queued_operation_id].filter((value): value is string => value !== null));
-    sessionTerms.push(...await steeringTerms(id, inherited, new Set([...settled, ...seen])));
+    sessionTerms.push(...await steeringTerms(id, inherited, new Set([...settled, ...seen]), transfer));
     return sessionTerms;
   }
 
-  async function steeringTerms(id: string, invokers: readonly SteeringInvoker[], settled: ReadonlySet<string>) {
+  async function steeringTerms(id: string, invokers: readonly SteeringInvoker[], settled: ReadonlySet<string>, transfer?: Transfer) {
     const terms: Term[] = [];
     for (const invoker of invokers) {
       if (invoker.kind === "user") {
-        const term = await userTerm(sql, folders, "steering", invoker.userId);
+        const term = await userTerm(sql, folders, "steering", invoker.userId, transfer);
         if (!term.policy || term.principalId !== originalInvoker) creatorShortcutAllowed = false;
         terms.push({ ...term, sessionId: id });
         invokerChain.push({ sessionId: id, userId: term.principalId ?? invoker.userId });
       } else if (invoker.sessionId !== id) {
         creatorShortcutAllowed = false;
-        terms.push(...await collectRun(invoker.sessionId, false, settled));
+        terms.push(...await collectRun(invoker.sessionId, false, settled, transfer));
       }
     }
     return terms;

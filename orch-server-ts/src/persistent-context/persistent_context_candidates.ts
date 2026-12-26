@@ -1,3 +1,4 @@
+import { effectiveSessionPerson } from "../session/effective_session_person.js";
 import {readFolderPolicy} from "../board/folder_policy.js";
 import { type LiveSearchDbConnectionFactory, type LiveSearchQueryRunner, withLiveSearchDbConnection } from "../runtime/live_db_sql.js";
 import type { SessionStoryReadRepository } from "../control_plane/repositories/session_story_read_repository.js";
@@ -44,25 +45,26 @@ export function createPersistentContextCandidateRepositories(options: {
             (
               SELECT input_event.id
               FROM events input_event
-              WHERE input_event.session_id = session.session_id
+              WHERE input_event.session_id = s.session_id
                 AND input_event.event_type = 'user_message'
                 AND input_event.payload->>'input_id' = ${inputId}
               ORDER BY input_event.id DESC
               LIMIT 1
             ) AS input_event_id
-          FROM sessions session JOIN users owner ON owner.id=session.created_by_user_id
+          FROM sessions s
           LEFT JOIN LATERAL (
             SELECT marker.value
             FROM jsonb_array_elements(
-              CASE WHEN jsonb_typeof(session.metadata) = 'array'
-                THEN session.metadata ELSE '[]'::jsonb END
+              CASE WHEN jsonb_typeof(s.metadata) = 'array'
+                THEN s.metadata ELSE '[]'::jsonb END
             ) WITH ORDINALITY AS marker(value, ordinal)
             WHERE marker.value->>'type' = 'persistent_session'
             ORDER BY marker.ordinal DESC
             LIMIT 1
           ) latest_marker ON TRUE
-          WHERE session.session_id = ${sessionId}
-            AND COALESCE(session.session_type, 'claude') <> 'llm'
+          JOIN users owner ON owner.id = ${effectiveSessionPerson(sql)}
+          WHERE s.session_id = ${sessionId}
+            AND COALESCE(s.session_type, 'claude') <> 'llm'
         `);
         const session = sessionRows[0];
         const inputEventId = session?.input_event_id == null ? null : Number(session.input_event_id);

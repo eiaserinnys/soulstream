@@ -600,9 +600,11 @@ CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHE
     indexes: ["uq_card_execution_pending", "idx_card_dependencies_on"],
   });
   await installCurrentObjects(sql,{tables:["users","user_email_aliases"]});
+  await installCurrentObjects(sql, { tables: ["handovers", "handover_items"] });
   await sql.unsafe(`
     INSERT INTO users(email,is_admin) VALUES('fixture@example.test',true);
     ALTER TABLE sessions ADD COLUMN created_by_user_id UUID REFERENCES users(id);
+    ALTER TABLE sessions ADD COLUMN agent_owner_user_id UUID REFERENCES users(id) ON DELETE RESTRICT;
     ALTER TABLE folders ADD COLUMN created_by_user_id UUID REFERENCES users(id);
     ALTER TABLE cards ADD COLUMN created_by_user_id UUID REFERENCES users(id);
     ALTER TABLE pages ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL;

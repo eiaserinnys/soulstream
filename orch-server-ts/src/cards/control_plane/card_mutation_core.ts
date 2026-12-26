@@ -98,6 +98,7 @@ export class CardMutationCore {
       operationType: params.operationType,
       actorKind: params.actor.actorKind ?? "agent",
       auditChannel: params.actor.auditChannel,
+      omitAuditTitle: params.actor.omitAuditTitle,
       oauthClient: params.actor.oauthClient, ownedAgent: params.actor.ownedAgent,
       actorSessionId: params.actor.actorSessionId,
       actorEventId: eventId,

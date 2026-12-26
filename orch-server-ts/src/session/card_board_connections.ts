@@ -1,3 +1,4 @@
+import { effectiveSessionPerson } from "./effective_session_person.js";
 import { readPersistentEnabled } from "@soulstream/wire-schema/persistent-session-settings";
 import type { RepositorySql,SqlClient } from "../cards/control_plane/card_types.js";
 import type { BoardCard } from "./card_board_entries.js";
@@ -9,7 +10,7 @@ type Session = {
 };
 
 const candidates = (sql:RepositorySql) => sql`SELECT s.session_id,s.session_type,s.metadata,s.folder_id,
-  u.id AS owner,u.is_admin,u.disabled FROM sessions s JOIN users u ON u.id=s.created_by_user_id`;
+  u.id AS owner,u.is_admin,u.disabled FROM sessions s JOIN users u ON u.id=${effectiveSessionPerson(sql)}`;
 
 async function folderAccess(sql:RepositorySql, session:Session|undefined, cache?:Map<string,FolderPolicy>) {
   if (!session || session.disabled || session.session_type==="llm" || !readPersistentEnabled(session.metadata)) return null;

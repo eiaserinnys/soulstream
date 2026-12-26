@@ -158,9 +158,9 @@ async function checkTool(
       const target = await session(args.session_id, "use");
       const reads = (await options.workerRepositories?.())?.sessionReads;
       if (!reads || typeof args.session_id !== "string") deny();
-      const row = await reads.getSession(args.session_id);
+      const row = await reads.getSession(args.session_id, true);
       if (!row) deny();
-      if (row.created_by_user_id !== policy.userId) check(target.folder_id, "edit");
+      if ((row.access_user_id ?? row.created_by_user_id) !== policy.userId) check(target.folder_id, "edit");
       break;
     }
     case "create_agent_session": {

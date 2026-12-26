@@ -22,6 +22,7 @@ export type SessionDeletionCardUpdate = {
 };
 
 export type SessionDeletionRepositoryOptions = {
+  readonly omitAuditTitle?: boolean;
   /**
    * 트랜잭션이 커밋된 뒤 영향받은 카드마다 부른다. 커밋 전에 부르면 롤백과
    * 어긋나므로 트랜잭션 안에서는 부르지 않는다.
@@ -101,6 +102,7 @@ export class SessionDeletionRepository implements SessionDeletionRepositoryPort 
         await appendFolderOperation(transaction, {
           id: randomUUID(), folderId: card.folder_id, targetKind: "card", targetId: card.id,
           operationType: "update_card", actorKind: "system", actorEventId: null,
+          omitAuditTitle: this.options.omitAuditTitle,
           payload: { ...write.fields, deleted_session_id: input.sessionId },
         });
         updatedCards.push({ cardId: card.id, folderId: card.folder_id });
@@ -108,7 +110,7 @@ export class SessionDeletionRepository implements SessionDeletionRepositoryPort 
       await transaction`SELECT session_delete(${input.sessionId})`;
       if (session && actor) await recordChange(transaction, {
         ...actor, action: "session.delete", itemKind: "session", itemId: input.sessionId,
-        itemTitle: session.display_name ?? undefined, itemCategory: session.folder_id ?? undefined,
+        itemTitle: this.options.omitAuditTitle ? undefined : session.display_name ?? undefined, itemCategory: session.folder_id ?? undefined,
       });
     });
     for (const update of updatedCards) await this.options.onCardsUpdated?.(update);
