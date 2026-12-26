@@ -1,9 +1,8 @@
 import { SessionDeletionRepository } from "../session/session_deletion_repository.js";
 import type { TransactionSql } from "postgres";
 import { CardControlPlaneService } from "../cards/card_control_plane_service.js";
-import { createFolderContentSqlAdapter } from "../board/folder_content_sql.js";
+import { createFolderContentSqlAdapter, type FolderContentQuerySql } from "../board/folder_content_sql.js";
 import { cancelPendingRunsOnArchiveWith } from "../recurring-jobs/repository_runs.js";
-import type { FolderContentQuerySql } from "../board/folder_content_sql.js";
 import { createProfileUseAccess } from "../session/profile_use_access.js";
 import { recordChange } from "../audit/audit_writer.js";
 import { isUuid } from "../http/uuid.js";

@@ -1,4 +1,3 @@
-import type { FastifyRequest } from "fastify";
 import { createSessionResourceAccessProvider } from "../src/session/session_resource_access.js";
 import { createLiveDbCatalogRepository } from "../src/runtime/live_db_catalog_repository.js";
 import { SessionReadRepository } from "../src/control_plane/repositories/session_read_repository.js";
@@ -23,14 +22,13 @@ import {
 import { resolverFor } from "./sql_test_helpers.js";
 import { readFolderPolicy } from "../src/board/folder_policy.js";
 import { createPersistentContextCandidateRepositories } from "../src/persistent-context/persistent_context_candidates.js";
-import type { LiveSearchSql } from "../src/runtime/live_db_sql.js";
+import type { LivePostgresSql, LiveSearchSql } from "../src/runtime/live_db_sql.js";
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 import { SessionStoryReadRepository } from "../src/control_plane/repositories/session_story_read_repository.js";
-import Fastify from "fastify";
+import Fastify, { type FastifyRequest } from "fastify";
 import { expect, it } from "vitest";
 import { registerAgentOwnersRoutes } from "../src/admin/agent_owners_routes.js";
 import { resolveAgentEffectivePermission } from "../src/session/agent_effective_permission.js";
-import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 import { registerMcpHostRoutes } from "../src/mcp/mcp_host_routes.js";
 import type { McpHostOptions } from "../src/mcp/types.js";
