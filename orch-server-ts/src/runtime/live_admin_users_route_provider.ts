@@ -1,4 +1,4 @@
-import { beginHandover, changeAtomAccess, endHandover, recoverRefusedDelete, retryAtomHandovers, withAtomAccess, type Access } from "../atom/atom_handover.js";
+import { beginHandover, endHandover, retryAtomHandovers } from "../atom/atom_handover.js";
 import { recordChange } from "../audit/audit_writer.js";
 import { replaceAssignments, saveWithContradictionCheck } from "../admin/role_routes.js";
 import { readFolderPolicy } from "../board/folder_policy.js";
@@ -166,46 +166,15 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
     async listUsers() { return await Promise.all((await base.listUsers()).map(withState)); },
     async deleteUser(email, actor) {
       const sql = await options.sqlResolver.resolveSql() as unknown as SqlClient;
-      const identity = await state(email);
-      if (!identity) throw userNotFoundError();
-      const refused = await withAtomAccess(identity.id, () => sql.begin(async tx => {
+      await sql.begin(async tx => {
         const [admin] = actor ? await tx`SELECT id FROM users WHERE email = ${actor}` : [];
-        const [target] = await tx`SELECT id, disabled FROM users WHERE email=${normalizeEmailOrEmpty(email)} FOR UPDATE`;
-        if (target?.id !== identity.id) throw userNotFoundError();
-        const [page] = await tx`SELECT 1 FROM pages WHERE created_by_user_id=${target.id} LIMIT 1`;
-        if (page) throw new AdminUsersRouteError("USER_IN_USE", "This person created a page. Disable the user instead.", 409);
-        await tx`SELECT id FROM handovers WHERE user_id=${target.id} FOR UPDATE`;
-        // Exercise all local foreign keys before touching Atom. Roll back
-        // the probe so the profile links remain available for closure.
-        const checked = new Error("Deletion checked");
-        try {
-          await tx.savepoint(async probe => {
-            await deleteAccount(probe, email);
-            throw checked;
-          });
-        } catch (error) {
-          if (error !== checked) throw error;
-        }
-        const access: Access = { atom_person_id: null, atom_key_ids: [] };
-        const result = await changeAtomAccess(tx, options.atomConfig, target.id, email, false, access);
-        if (result === "waiting" || result === "manual" ||
-            (result === "not_connected" && (await tx`SELECT 1 FROM atom_connection`).length)) {
-          await recoverRefusedDelete(tx, target.id, target.disabled, access);
-          return String(target.id);
-        }
         const id = await deleteAccount(tx, email);
         await revokeAccount(tx, id);
         await recordChange(tx, {
           action: "user.delete", channel: actor ? "web" : "system",
           userId: admin ? String(admin.id) : undefined, subjectUserId: id,
         });
-        return null;
-      }));
-      if (refused) {
-        void retryAtomHandovers(sql, options.atomConfig, refused)
-          .catch(() => console.warn("Could not process Atom recovery after refused deletion"));
-        throw new AdminUsersRouteError("USER_IN_USE", "Could not close Atom access. Disable the user instead.", 409);
-      }
+      });
     },
     async updateUser(email, update, actor, agentOwnerAccessChange) {
       const sql = await options.sqlResolver.resolveSql() as unknown as SqlClient;

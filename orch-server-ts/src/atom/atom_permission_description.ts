@@ -83,6 +83,7 @@ export async function readAtomPermissionSnapshotInTransaction(
   }
   const profiles = [];
   for (const profile of await readAtomProfiles(tx)) {
+    if (profile.follow.state !== "ok" && profile.enabled) continue;
     if (profile.enabled || profile.serverId) profiles.push({ ...profile, ...await keyAccess(profile) });
   }
   return { connection, mappings, profiles, description: { people, keys: [] as AtomKeyDescription[],

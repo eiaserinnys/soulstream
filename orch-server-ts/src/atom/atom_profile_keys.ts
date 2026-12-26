@@ -111,7 +111,7 @@ export async function planProfileKeys(sql: LivePostgresSql, client: Client, prof
 
 /** Only keys Atom already has. A returning key keeps its access until its profile is switched back. */
 export function describeProfileKeys(rows: Row[]): AtomKeyDescription[] {
-  return rows.flatMap(row => row.remote ? [{
+  return rows.flatMap(row => row.remote && row.follow.state === "ok" ? [{
     agent_id: row.remote.agent_id, name: keyName(row.name), scope: "write" as const,
     access_scope: row.wholeTree ? "all" as const : "branches" as const,
     grants: row.wholeTree ? [] : row.grants,

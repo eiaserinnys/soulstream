@@ -26,10 +26,16 @@ async function fixture() {
     await sql`INSERT INTO atom_profile_keys(profile_id,atom_key_id,user_id,follow_kind)
       VALUES (${key.agent_id},${key.id},${i === 1 ? other!.id : user!.id},'user')`;
   }
-  const mode = { hang: false, refusal: 0, loseReply: "", hanging: 0 };
+  const mode = { auth: 0, stale: false, hang: false, refusal: 0, loseReply: "", hanging: 0 };
   const server = createServer(async (req, res) => {
     if (mode.hang) { mode.hanging++; return; }
     const [, , , , path, id] = req.url!.split("/");
+    if (!id && mode.auth) return res.writeHead(mode.auth).end();
+    if (path === "nodes") return res.end("[]");
+    if (path === "grants") return res.end(JSON.stringify(mode.stale ? [{
+      id: randomUUID(), node_id: randomUUID(), key_id: keys[0]!.id, user_id: null,
+      group_id: null, everyone: false, level: "write", source: "api",
+    }] : []));
     const rows = path === "people" ? people : keys;
     if (!id) return res.end(JSON.stringify(rows));
     if (mode.refusal && path === "people") return res.writeHead(mode.refusal).end();
@@ -133,19 +139,14 @@ it("cancels retries on return and refuses a changed server", async () => {
   } finally { await f.close(); }
 });
 
-it("protects page makers and checks Atom before deletion", async () => {
+it("deletes a page author even with Atom offline", async () => {
   const f = await fixture();
   try {
     await f.sql`INSERT INTO pages(id,title,created_by_user_id) VALUES ('page','Page',${f.user})`;
-    await expect(f.repo.deleteUser(email)).rejects.toThrow(/page/i);
-    expect(f.people[0]!.is_active).toBe(true);
-    await f.sql`DELETE FROM pages WHERE id='page'`;
     f.stop();
-    await expect(f.repo.deleteUser(email)).rejects.toThrow(/disable/i);
-    await f.restart();
     await f.repo.deleteUser(email);
     expect(await f.repo.findUserByEmail(email)).toBeNull();
-    expect([f.people[0]!.is_active, f.keys[0]!.is_active]).toEqual([false, false]);
+    expect(await f.sql`SELECT created_by_user_id FROM pages WHERE id='page'`).toEqual([{ created_by_user_id: null }]);
   } finally { await f.close(); }
 });
 
@@ -171,15 +172,33 @@ it("refuses deletion of a folder maker before touching Atom", async () => {
   } finally { await f.close(); }
 });
 
-it("recovers an active user's key after a partial deletion refusal", async () => {
+it.each([401, 403])("retries admin authentication after %s", async status => {
   const f = await fixture();
   try {
-    f.mode.refusal = 403;
-    await expect(f.repo.deleteUser(email)).rejects.toThrow(/disable/i);
-    expect(await f.repo.findUserByEmail(email)).toMatchObject({ disabled: false });
-    await expect.poll(f.state).toMatchObject({ ended_at: expect.any(Date), atom_key_ids: [f.keys[0]!.id], atom_retry_at: null });
-    expect(f.people[0]!.is_active).toBe(true);
-    expect(f.keys.map(k => k.is_active)).toEqual([true, true, false]);
+    f.mode.auth = status;
+    await f.repo.updateUser(email, { disabled: true });
+    await expect.poll(f.state).toMatchObject({ atom_state: "waiting", atom_failures: 1 });
+    await f.sql`UPDATE atom_connection SET admin_key='replacement-token'`;
+    f.mode.auth = 0;
+    await f.retry();
+    expect(await f.state()).toMatchObject({ atom_state: "closed" });
+    expect(f.keys[0]!.is_active).toBe(false);
+  } finally { await f.close(); }
+});
+
+it("drops old admin access and leaves a key with revoked grants off", async () => {
+  const f = await fixture();
+  try {
+    f.people[0]!.role = "admin";
+    await f.sql`UPDATE users SET is_admin=true WHERE id=${f.user}`;
+    await f.repo.updateUser(email, { disabled: true });
+    await expect.poll(f.state).toMatchObject({ atom_state: "closed" });
+    await f.sql`UPDATE users SET is_admin=false WHERE id=${f.user}`;
+    f.mode.stale = true;
+    await f.repo.updateUser(email, { disabled: false });
+    await expect.poll(f.state).toMatchObject({ atom_retry_at: null, ended_at: expect.any(Date) });
+    expect(f.people[0]).toMatchObject({ role: "editor", is_active: true });
+    expect(f.keys[0]!.is_active).toBe(false);
   } finally { await f.close(); }
 });
 
