@@ -1,5 +1,6 @@
 
 import { Image } from 'expo-image';
+import { Text } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { AttachmentView } from '../../lib/attachment-view';
 import { ImageViewerPages } from '../ImageViewerPages';
@@ -76,5 +77,29 @@ test('SVG 항목은 RN Image 대신 react-native-svg로 그린다', async () => 
     expect(screen.getByTestId('svg-xml').props.xml).toContain('<svg');
   } finally {
     fetchMock.mockRestore();
+  }
+});
+
+test('같은 key의 비이미지 페이지도 인덱스로 구분해 React key 경고가 없다', () => {
+  const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const item = (name: string): AttachmentView => ({
+    key: 'same-key',
+    name,
+    mimeType: 'text/plain',
+    byteSize: 10,
+    previewKind: 'info',
+    source: { kind: 'unavailable', availability: 'unresolved' },
+  });
+  try {
+    render(<ImageViewerPages
+      sources={[{ uri: 'https://soul.test/one.txt' }, { uri: 'https://soul.test/two.txt' }]}
+      items={[item('one.txt'), item('two.txt')]}
+      currentIndex={0}
+      onIndexChange={jest.fn()}
+      renderAttachment={(entry) => <Text>{entry.name}</Text>}
+    />);
+    expect(errorSpy.mock.calls.flat().join(' ')).not.toContain('same key');
+  } finally {
+    errorSpy.mockRestore();
   }
 });

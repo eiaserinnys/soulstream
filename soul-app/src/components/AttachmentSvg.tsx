@@ -13,6 +13,11 @@ import {
 import { SvgXml } from 'react-native-svg';
 import { createSessionVisualRoles, useTokens } from '../theme';
 import { LIGHT_COLORS } from '../theme/colors';
+import {
+  attachmentDiskCacheKey,
+  readAttachmentCacheText,
+  writeAttachmentCacheText,
+} from '../lib/attachment-disk-cache';
 
 type Area = { width: number; height: number };
 
@@ -123,9 +128,14 @@ export function AttachmentSvg({
 
 async function readSvgXml(uri: string, headers: ImageURISource['headers'], signal: AbortSignal): Promise<string> {
   if (/^file:/i.test(uri)) return new File(uri).text();
+  const cacheKey = attachmentDiskCacheKey(uri);
+  const cached = await readAttachmentCacheText(cacheKey, 'svg');
+  if (cached !== null) return cached;
   const response = await fetch(uri, { ...(headers ? { headers } : {}), signal });
   if (!response.ok) throw new Error(`svg read failed: ${response.status}`);
-  return response.text();
+  const xml = await response.text();
+  writeAttachmentCacheText(cacheKey, 'svg', xml);
+  return xml;
 }
 
 /** Aspect ratio of the outermost svg element, from viewBox or width/height. */

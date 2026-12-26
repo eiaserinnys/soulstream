@@ -1,5 +1,10 @@
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { AttachmentSvg, fitSvgBox, svgAspectRatio } from '../AttachmentSvg';
+import { clearAttachmentDiskCache } from '../../lib/attachment-disk-cache';
+
+beforeEach(() => {
+  clearAttachmentDiskCache();
+});
 
 jest.mock('react-native-svg', () => ({
   SvgXml: (props: any) => require('react').createElement(require('react-native').View, { testID: 'svg-xml', ...props }),
@@ -62,6 +67,32 @@ test('SVG를 읽지 못하면 타일 크기를 유지한 채 짧은 실패 문�
     const screen = render(<AttachmentSvg source={{ uri: 'https://soul.test/missing.svg' }} label="로고" />);
     await waitFor(() => expect(screen.getByText('불러오지 못함')).toBeTruthy());
     expect(screen.queryByTestId('svg-xml')).toBeNull();
+  } finally {
+    fetchMock.mockRestore();
+  }
+});
+
+test('같은 첨부 SVG는 맥락이 달라도 디스크 캐시에서 다시 읽는다', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(respond(SVG));
+  const renderSvg = async (contextId: string) => {
+    const screen = render(<AttachmentSvg
+      source={{
+        uri: `https://soul.test/api/attachments/files?nodeId=n1&path=%2Flogo.svg&context_type=card&context_id=${contextId}`,
+        headers: { Authorization: 'Bearer jwt' },
+      }}
+      label="로고"
+      testID={`svg-${contextId}`}
+    />);
+    fireEvent(screen.getByTestId(`svg-${contextId}`), 'layout', {
+      nativeEvent: { layout: { width: 200, height: 200 } },
+    });
+    await waitFor(() => expect(screen.getByTestId('svg-xml').props.xml).toBe(SVG));
+    screen.unmount();
+  };
+  try {
+    await renderSvg('c1');
+    await renderSvg('c2');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   } finally {
     fetchMock.mockRestore();
   }

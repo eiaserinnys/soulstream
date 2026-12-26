@@ -52,21 +52,43 @@ function EvidenceStrip({ cardId, items, pendingConfirmations, tablet }: Props) {
   const stackFits = !width || !headWidths.title || !headWidths.counts || !headWidths.action
     || headWidths.title + headWidths.counts + headWidths.action + stackWidth + t.uiSpacing.sm * 3 + t.foundation.pageInset * 2 <= width;
   const measureHead = (key: keyof typeof headWidths, value: number) => setHeadWidths(previous => previous[key] === value ? previous : { ...previous, [key]: value });
-  const view = (entry: CardAttachmentEvidence): AttachmentView | null => {
+  const view = (entry: CardAttachmentEvidence, slotIndex = 0): AttachmentView | null => {
     if ('attachment_id' in entry) {
       const result = toCardAttachmentView(entry);
-      return entry.read_context.id === cardId ? result : { ...result, readContext: { type: 'card', id: cardId }, source: { kind: 'unavailable', availability: 'unavailable' } };
+      const resolved: AttachmentView = entry.read_context.id === cardId ? result : {
+        ...result,
+        readContext: { type: 'card', id: cardId },
+        source: { kind: 'unavailable', availability: 'unavailable' },
+      };
+      return { ...resolved, key: `${result.key}#${slotIndex}` };
     }
     const result = attachmentLinkView({ href: entry.url, label: entry.label }, { serverUrl, jwt, api, readContext: { type: 'card', id: cardId } });
-    if (result || entry.type !== 'image') return result;
-    return { key: entry.url, name: entry.label, mimeType: null, byteSize: null, previewKind: 'image', readContext: { type: 'card', id: cardId },
-      source: { kind: 'ready', attachmentId: entry.url, previewUrl: entry.url, originalUrl: entry.url } };
+    const resolved: AttachmentView | null = result ?? (entry.type === 'image' ? {
+      key: entry.url,
+      name: entry.label,
+      mimeType: null,
+      byteSize: null,
+      previewKind: 'image',
+      readContext: { type: 'card', id: cardId },
+      source: { kind: 'ready', attachmentId: entry.url, previewUrl: entry.url, originalUrl: entry.url },
+    } : null);
+    return resolved ? { ...resolved, key: `${resolved.key}#${slotIndex}` } : null;
   };
-  const open = (entry: CardAttachmentEvidence, list: CardAttachmentEvidence[], ref?: any) => {
-    const entries = list.map(view).filter((value): value is AttachmentView => value !== null);
-    const current = view(entry);
-    if (current) { trigger.current = ref; setSelected({ items: entries, index: Math.max(0, list.indexOf(entry)) }); }
-    else if (!('attachment_id' in entry)) void openLink(entry.url, entry.label);
+  const open = (entry: CardAttachmentEvidence, list: CardAttachmentEvidence[], slotIndex: number, ref?: any) => {
+    const entries: AttachmentView[] = [];
+    let selectedIndex = -1;
+    list.forEach((candidate, index) => {
+      const resolved = view(candidate, index);
+      if (!resolved) return;
+      if (index === slotIndex) selectedIndex = entries.length;
+      entries.push(resolved);
+    });
+    if (selectedIndex >= 0) {
+      trigger.current = ref;
+      setSelected({ items: entries, index: selectedIndex });
+    } else if (!('attachment_id' in entry)) {
+      void openLink(entry.url, entry.label);
+    }
   };
   const markFailed = (entry: CardAttachmentEvidence) => setFailed(previous => new Set(previous).add(entry));
   const image = (entry: CardAttachmentEvidence, size: { width: number; height: number }) => <RemoteImage source={cardImageSource(evidenceSource(entry)!, serverUrl, jwt)}
@@ -85,12 +107,12 @@ function EvidenceStrip({ cardId, items, pendingConfirmations, tablet }: Props) {
       <ScrollView testID="card-evidence-row" horizontal showsHorizontalScrollIndicator={false} onLayout={event => setViewport(event.nativeEvent.layout.width)} onContentSizeChange={setContent} onScroll={event => setOffset(event.nativeEvent.contentOffset.x)} scrollEventThrottle={16} contentContainerStyle={{ paddingHorizontal: t.foundation.pageInset, gap: t.uiSpacing.sm, alignItems: 'center' }}>
         {media.map((entry, index) => {
           const kind = evidenceKind(entry), duration = 'durationMs' in entry && entry.durationMs != null ? evidenceDuration(entry.durationMs) : null;
-          return <Pressable ref={node => { triggers.current[`media-${index}`] = node; }} key={`${entry.url}-${index}`} testID={`card-evidence-thumb-${entry.label}`} accessibilityRole="button" accessibilityLabel={duration ? `${entry.label} ${duration}` : entry.label} onPress={() => open(entry, media, triggers.current[`media-${index}`])} style={{ minWidth: t.hitTarget.min, width: kind === 'video' ? 72 : 112, height: 72, borderRadius: t.radius.floor, overflow: 'hidden' }}>
+          return <Pressable ref={node => { triggers.current[`media-${index}`] = node; }} key={`${entry.url}-${index}`} testID={`card-evidence-thumb-${entry.label}`} accessibilityRole="button" accessibilityLabel={duration ? `${entry.label} ${duration}` : entry.label} onPress={() => open(entry, media, index, triggers.current[`media-${index}`])} style={{ minWidth: t.hitTarget.min, width: kind === 'video' ? 72 : 112, height: 72, borderRadius: t.radius.floor, overflow: 'hidden' }}>
             {image(entry, { width: kind === 'video' ? 72 : 112, height: 72 })}
             {kind === 'video' ? <><View testID="card-evidence-play" style={{ position: 'absolute', top: 20, left: 20, width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.65)', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="play" size={t.iconSize.standard} color="white" /></View>{duration ? <Text testID="card-evidence-duration" style={{ ...t.foundation.typography.meta, position: 'absolute', right: 2, bottom: 2, color: 'white', backgroundColor: 'rgba(0,0,0,0.7)', borderRadius: t.foundation.radius.capsule, overflow: 'hidden', paddingHorizontal: t.uiSpacing.xxs }}>{duration}</Text> : null}</> : null}
           </Pressable>;
         })}
-        {chips.map((entry, index) => <Pressable ref={node => { triggers.current[`chip-${index}`] = node; }} key={`${entry.url}-${index}`} testID={`card-evidence-chip-${entry.label}`} accessibilityRole="button" accessibilityLabel={entry.label || entry.url} onPress={() => open(entry, [entry], triggers.current[`chip-${index}`])}
+        {chips.map((entry, index) => <Pressable ref={node => { triggers.current[`chip-${index}`] = node; }} key={`${entry.url}-${index}`} testID={`card-evidence-chip-${entry.label}`} accessibilityRole="button" accessibilityLabel={entry.label || entry.url} onPress={() => open(entry, [entry], 0, triggers.current[`chip-${index}`])}
           style={{ minHeight: t.hitTarget.min, maxWidth: 200, flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs, paddingHorizontal: t.uiSpacing.sm, backgroundColor: t.colors.surface, borderRadius: t.foundation.radius.capsule }}>
           <Ionicons name={'attachment_id' in entry ? 'document-text-outline' : 'link-outline'} size={t.iconSize.compact} color={t.colors.textSecondary} /><Text numberOfLines={1} style={{ ...t.foundation.typography.body, color: t.colors.textPrimary, flexShrink: 1 }}>{entry.label || entry.url}</Text>{!('attachment_id' in entry) ? <Ionicons name="open-outline" size={t.iconSize.compact} color={t.colors.textSecondary} /> : null}
         </Pressable>)}

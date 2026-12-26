@@ -1,4 +1,5 @@
 import { createApiClient } from '../client';
+import { clearAttachmentDiskCache } from '../../lib/attachment-disk-cache';
 
 test('A1 card media requests a signed playback URL with JSON and bearer authentication', async () => {
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(new Response(JSON.stringify({ url: 'https://r2.test/signed', expires_at: '2026-12-04T01:00:00Z' }), {
@@ -30,6 +31,10 @@ function jsonResponse(body: unknown, status = 200): Response {
 function textResponse(body: BodyInit | null, status = 200, headers: HeadersInit = {}): Response {
   return new Response(body, { status, headers: { 'Content-Type': 'text/plain', ...headers } });
 }
+
+beforeEach(() => {
+  clearAttachmentDiskCache();
+});
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -150,4 +155,37 @@ test('body stream이 없는 RN Response도 text()의 실제 본문을 읽는다'
 
   await expect(api.readAttachmentText('asset/1', { type: 'owner' }))
     .resolves.toEqual({ text: '<h1>문서 본문</h1>', truncated: false });
+});
+
+test('같은 첨부 본문은 맥락이 달라도 디스크 캐시에서 다시 읽는다', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async () => textResponse('캐시 본문'));
+  const api = createApiClient(BASE, { authToken: 'test-jwt' });
+
+  await expect(api.readAttachmentText('asset/cache', { type: 'card', id: 'card-1' }))
+    .resolves.toEqual({ text: '캐시 본문', truncated: false });
+  await expect(api.readAttachmentText('asset/cache', { type: 'session', id: 'session-2' }))
+    .resolves.toEqual({ text: '캐시 본문', truncated: false });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+
+  const href = `${BASE}/api/attachments/files?nodeId=node-1&path=%2Fincoming%2Fproposal.html&context_type=card&context_id=card-1`;
+  await expect(api.readLegacyAttachmentText(href)).resolves.toEqual({ text: '캐시 본문', truncated: false });
+  await expect(api.readLegacyAttachmentText(
+    `${BASE}/api/attachments/files?nodeId=node-1&path=%2Fincoming%2Fproposal.html&context_type=session&context_id=session-2`,
+  )).resolves.toEqual({ text: '캐시 본문', truncated: false });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+test('legacy 미디어는 같은 첨부의 맥락이 달라도 디스크 캐시 파일을 재사용한다', async () => {
+  const { File } = require('expo-file-system') as { File: typeof import('expo-file-system').File };
+  const download = jest.spyOn(File, 'downloadFileAsync');
+  const api = createApiClient(BASE, { authToken: 'test-jwt' });
+  const options = { name: 'clip.mp4', mimeType: 'video/mp4' };
+  const first = await api.readLegacyAttachmentMedia(
+    `${BASE}/api/attachments/files?nodeId=n1&path=%2Fclip.mp4&context_type=card&context_id=c1`, undefined, options,
+  );
+  const second = await api.readLegacyAttachmentMedia(
+    `${BASE}/api/attachments/files?nodeId=n1&path=%2Fclip.mp4&context_type=card&context_id=c2`, undefined, options,
+  );
+  expect(second).toEqual(first);
+  expect(download).toHaveBeenCalledTimes(1);
 });

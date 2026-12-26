@@ -1,19 +1,90 @@
-import * as FileSystem from 'expo-file-system/legacy';
 import { Share } from 'react-native';
 import type { AttachmentView } from '../attachment-view';
-import { attachmentLinkView } from '../attachment-link-view';
 import { clearAuthForScope, isAuthScopeCurrent, type AuthScopeSnapshot } from '../auth-scope';
 import { AttachmentSaveError } from '../attachment-save-core';
 import { saveAttachmentOriginal } from '../attachment-save.native';
 import { saveAttachmentOriginal as saveAttachmentOriginalWeb } from '../attachment-save.web';
+import { clearAttachmentDiskCache } from '../attachment-disk-cache';
 
-jest.mock('expo-file-system/legacy', () => ({
-  cacheDirectory: 'file:///cache/',
-  makeDirectoryAsync: jest.fn(),
-  downloadAsync: jest.fn(),
-  getInfoAsync: jest.fn(),
-  deleteAsync: jest.fn(),
-}));
+jest.mock('expo-file-system', () => {
+  const join = (...args: unknown[]) => args
+    .map((arg) => typeof arg === 'string' ? arg : String((arg as { uri?: string })?.uri ?? ''))
+    .filter(Boolean)
+    .join('/');
+  const files = new Map<string, { uri: string; size: number }>();
+  const directories = new Set<string>(['file:///mock/cache']);
+  const deleted: string[] = [];
+  const state = { downloadSize: 3 };
+  class Directory {
+    readonly uri: string;
+
+    constructor(...args: unknown[]) {
+      this.uri = join(...args);
+    }
+
+    get exists() {
+      return directories.has(this.uri);
+    }
+
+    create() {
+      directories.add(this.uri);
+    }
+
+    delete() {
+      directories.delete(this.uri);
+      for (const uri of Array.from(files.keys())) {
+        if (uri.startsWith(`${this.uri}/`)) files.delete(uri);
+      }
+      deleted.push(this.uri);
+    }
+
+    list() {
+      return Array.from(files.keys())
+        .filter(uri => uri.startsWith(`${this.uri}/`))
+        .map(uri => new File(uri));
+    }
+  }
+  class File {
+    readonly uri: string;
+
+    constructor(...args: unknown[]) {
+      if (args.length === 1) {
+        this.uri = typeof args[0] === 'string' ? args[0] : String((args[0] as { uri?: string })?.uri ?? '');
+      } else {
+        const parent = typeof args[0] === 'string' ? args[0] : String((args[0] as { uri?: string })?.uri ?? '');
+        this.uri = `${parent}/${String(args[1])}`;
+      }
+    }
+
+    get exists() {
+      return files.has(this.uri);
+    }
+
+    get size() {
+      return files.get(this.uri)?.size ?? 0;
+    }
+
+    get modificationTime() {
+      return 0;
+    }
+
+    copy(destination: File) {
+      const source = files.get(this.uri);
+      files.set(destination.uri, { uri: destination.uri, size: source?.size ?? 0 });
+    }
+
+    delete() {
+      files.delete(this.uri);
+      deleted.push(this.uri);
+    }
+
+    static readonly downloadFileAsync = jest.fn(async (_url: string, destination: { uri: string }) => {
+      files.set(destination.uri, { uri: destination.uri, size: state.downloadSize });
+      return { uri: destination.uri };
+    });
+  }
+  return { Directory, File, Paths: { cache: new Directory('file:///mock/cache') }, files, directories, deleted, state };
+});
 
 jest.mock('react-native', () => ({
   Platform: { OS: 'ios' },
@@ -51,119 +122,140 @@ const view: AttachmentView = {
   },
 };
 
+type MockFs = {
+  files: Map<string, { uri: string; size: number }>;
+  directories: Set<string>;
+  deleted: string[];
+  state: { downloadSize: number };
+  File: { downloadFileAsync: jest.Mock };
+};
+
 beforeEach(() => {
   jest.clearAllMocks();
+  const fs = require('expo-file-system') as MockFs;
+  clearAttachmentDiskCache();
+  fs.files.clear();
+  fs.directories.clear();
+  fs.directories.add('file:///mock/cache');
+  fs.deleted.length = 0;
+  fs.state.downloadSize = 3;
+  fs.File.downloadFileAsync.mockReset();
+  fs.File.downloadFileAsync.mockImplementation(async (_url: string, destination: { uri: string }) => {
+    fs.files.set(destination.uri, { uri: destination.uri, size: fs.state.downloadSize });
+    return { uri: destination.uri };
+  });
   jest.mocked(isAuthScopeCurrent).mockReturnValue(true);
-  jest.mocked(FileSystem.makeDirectoryAsync).mockResolvedValue(undefined);
-  jest.mocked(FileSystem.downloadAsync).mockResolvedValue({
-    uri: 'file:///cache/attachment-save/file.txt', status: 200, headers: {}, mimeType: 'text/plain',
-  });
-  jest.mocked(FileSystem.getInfoAsync).mockResolvedValue({
-    exists: true, isDirectory: false, uri: 'file:///cache/attachment-save/file.txt', size: 3, modificationTime: 0,
-  });
-  jest.mocked(FileSystem.deleteAsync).mockResolvedValue(undefined);
   jest.mocked(Share.share).mockResolvedValue({ action: Share.sharedAction });
 });
 
-test('원본 URL과 캡처된 JWT로 내려받고 파일 URI와 iPad anchor를 공유한 뒤 임시 파일을 지운다', async () => {
+test('원본 URL과 캡처된 JWT로 캐시에 내려받고 임시 사본을 원본 파일명과 anchor로 공유한 뒤 임시 파일만 지운다', async () => {
+  const fs = require('expo-file-system') as MockFs;
   await expect(saveAttachmentOriginal({ view, scope, anchor: 42 })).resolves.toBe('shared');
 
-  const [url, destination, options] = jest.mocked(FileSystem.downloadAsync).mock.calls[0];
+  const [url, destination, options] = fs.File.downloadFileAsync.mock.calls[0];
   expect(url).toBe(`${scope.serverUrl}${view.source.kind === 'ready' ? view.source.originalUrl : ''}`);
   expect(url).not.toContain('preview');
-  expect(destination).toMatch(/^file:\/\/\/cache\/attachment-save\/.+\/원본 보고서\.txt$/);
-  expect(options).toEqual({ headers: { Authorization: 'Bearer captured-jwt' } });
-  expect(jest.mocked(FileSystem.getInfoAsync)).toHaveBeenCalledWith(destination);
-  expect(Share.share).toHaveBeenCalledWith({ url: destination }, { anchor: 42 });
-  expect(FileSystem.deleteAsync).toHaveBeenCalledWith(destination, { idempotent: true });
+  expect(destination.uri).toMatch(/^file:\/\/\/mock\/cache\/attachment-cache\/.+\.txt$/);
+  expect(options).toMatchObject({ headers: { Authorization: 'Bearer captured-jwt' }, idempotent: true });
+
+  const [shareArgs, shareOptions] = jest.mocked(Share.share).mock.calls[0];
+  expect(shareArgs.url).toMatch(/^file:\/\/\/mock\/cache\/attachment-save\/.+\/원본 보고서\.txt$/);
+  expect(shareArgs.url).not.toBe(destination.uri);
+  expect(shareOptions).toEqual({ anchor: 42 });
+  expect(fs.files.has(destination.uri)).toBe(true);
+  expect(fs.files.has(shareArgs.url as string)).toBe(false);
+  expect(fs.deleted).toContain(shareArgs.url);
+  expect(fs.deleted).not.toContain(destination.uri);
+});
+
+test('같은 첨부 원본은 맥락이 바뀌어도 캐시에서 복사해 다시 내려받지 않는다', async () => {
+  const fs = require('expo-file-system') as MockFs;
+  await expect(saveAttachmentOriginal({ view, scope })).resolves.toBe('shared');
+  const changed = {
+    ...view,
+    source: {
+      kind: 'ready' as const,
+      attachmentId: 'asset-1',
+      previewUrl: '/api/attachments/asset-1/content?context_type=card&context_id=card-2',
+      originalUrl: '/api/attachments/asset-1/content?context_type=card&context_id=card-2&download=true',
+    },
+  };
+  await expect(saveAttachmentOriginal({ view: changed, scope })).resolves.toBe('shared');
+  expect(fs.File.downloadFileAsync).toHaveBeenCalledTimes(1);
+  expect(Share.share).toHaveBeenCalledTimes(2);
 });
 
 test('0바이트 원본을 그대로 공유하고 OS 시트 취소는 cancelled로 돌려준다', async () => {
+  const fs = require('expo-file-system') as MockFs;
+  fs.state.downloadSize = 0;
   const emptyView = { ...view, byteSize: 0 };
-  jest.mocked(FileSystem.getInfoAsync).mockResolvedValue({
-    exists: true, isDirectory: false, uri: 'file:///cache/empty.txt', size: 0, modificationTime: 0,
-  });
   jest.mocked(Share.share).mockResolvedValue({ action: Share.dismissedAction });
 
   await expect(saveAttachmentOriginal({ view: emptyView, scope })).resolves.toBe('cancelled');
   expect(Share.share).toHaveBeenCalledTimes(1);
-  expect(FileSystem.deleteAsync).toHaveBeenCalledTimes(1);
+  expect(fs.deleted).toHaveLength(2);
 });
 
-test.each([
-  ['image/jpeg', 'thumb.jpg'],
-  ['text/html', 'proposal.html'],
-])('legacy HEAD의 신뢰할 수 없는 크기(%s)는 byteSize=null로 두고 실제 다운로드 크기가 달라도 원본 저장한다', async (mimeType, filename) => {
-  const oldFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
-  const fetchMock = jest.fn().mockResolvedValue({
-    ok: true,
-    status: 200,
-    headers: new Headers({
-      'content-type': mimeType,
-      'content-disposition': `inline; filename="${filename}"`,
-      'content-length': '0',
-    }),
-  } as Response);
-  Object.defineProperty(globalThis, 'fetch', { configurable: true, value: fetchMock });
-  try {
-    const view = attachmentLinkView(
-      { href: `/api/attachments/files?nodeId=node-1&path=%2Fincoming%2F${filename}`, label: filename },
-      { serverUrl: scope.serverUrl, jwt: scope.jwt, api: null, readContext: { type: 'card', id: 'card-1' } },
-    );
-    expect(view).not.toBeNull();
-    const metadata = await view!.loadMetadata!();
-    expect(metadata.byteSize).toBeNull();
-    jest.mocked(FileSystem.getInfoAsync).mockResolvedValue({
-      exists: true, isDirectory: false, uri: `file:///cache/attachment-save/${filename}`, size: 587742, modificationTime: 0,
-    });
+test('legacy HEAD의 신뢰할 수 없는 크기(byteSize=null)는 실제 다운로드 크기가 달라도 원본 저장한다', async () => {
+  const fs = require('expo-file-system') as MockFs;
+  fs.state.downloadSize = 587742;
+  const metadata = { ...view, byteSize: null };
+  await expect(saveAttachmentOriginal({ view: metadata, scope })).resolves.toBe('shared');
+  expect(Share.share).toHaveBeenCalledTimes(1);
+});
 
-    await expect(saveAttachmentOriginal({ view: metadata, scope })).resolves.toBe('shared');
-  } finally {
-    if (oldFetch) Object.defineProperty(globalThis, 'fetch', oldFetch);
-    else Reflect.deleteProperty(globalThis, 'fetch');
-  }
+test('캐시 파일 크기가 신고한 byteSize와 다르면 공유하지 않고 실패한다', async () => {
+  const fs = require('expo-file-system') as MockFs;
+  fs.state.downloadSize = 2;
+  await expect(saveAttachmentOriginal({ view, scope })).rejects.toMatchObject({
+    name: 'AttachmentSaveError', code: 'DOWNLOAD_FAILED',
+  });
+  expect(Share.share).not.toHaveBeenCalled();
 });
 
 test.each([401, 403, 503])('HTTP %i 다운로드 실패는 OS 공유를 열지 않는다', async (status) => {
-  jest.mocked(FileSystem.downloadAsync).mockResolvedValue({
-    uri: 'file:///cache/error.txt', status, headers: {}, mimeType: 'text/plain',
-  });
+  const fs = require('expo-file-system') as MockFs;
+  fs.File.downloadFileAsync.mockRejectedValueOnce(new Error(`download failed (status ${status})`));
 
   await expect(saveAttachmentOriginal({ view, scope })).rejects.toMatchObject({
     name: 'AttachmentSaveError', code: 'DOWNLOAD_FAILED',
   });
   expect(Share.share).not.toHaveBeenCalled();
-  expect(FileSystem.deleteAsync).toHaveBeenCalledTimes(1);
+  expect(fs.deleted).toHaveLength(0);
   expect(clearAuthForScope).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
 });
 
-test('다운로드 도중 auth scope가 바뀌면 공유하지 않고 임시 파일을 지운다', async () => {
+test('다운로드 도중 auth scope가 바뀌면 공유하지 않고 임시 파일을 만들지 않는다', async () => {
+  const fs = require('expo-file-system') as MockFs;
   jest.mocked(isAuthScopeCurrent).mockReturnValueOnce(true).mockReturnValueOnce(false);
 
   await expect(saveAttachmentOriginal({ view, scope })).resolves.toBe('cancelled');
   expect(Share.share).not.toHaveBeenCalled();
-  expect(FileSystem.deleteAsync).toHaveBeenCalledTimes(1);
+  expect(fs.deleted).toHaveLength(0);
 });
 
-test('native 다운로드 도중 취소되면 결과를 공유하지 않고 임시 파일을 지운다', async () => {
+test('native 다운로드 도중 취소되면 결과를 공유하지 않고 캐시 파일을 지우지 않는다', async () => {
+  const fs = require('expo-file-system') as MockFs;
   const controller = new AbortController();
-  jest.mocked(FileSystem.downloadAsync).mockImplementation(async (url, destination, options) => {
+  fs.File.downloadFileAsync.mockImplementationOnce(async (_url: string, destination: { uri: string }) => {
     controller.abort();
-    return { uri: destination, status: 200, headers: {}, mimeType: 'text/plain' };
+    fs.files.set(destination.uri, { uri: destination.uri, size: 3 });
+    return { uri: destination.uri };
   });
 
   await expect(saveAttachmentOriginal({ view, scope, signal: controller.signal })).resolves.toBe('cancelled');
   expect(Share.share).not.toHaveBeenCalled();
-  expect(FileSystem.deleteAsync).toHaveBeenCalledTimes(1);
+  expect(fs.deleted).toHaveLength(0);
 });
 
 test('외부 origin과 unavailable 첨부는 다운로드하거나 공유하지 않는다', async () => {
+  const fs = require('expo-file-system') as MockFs;
   const external = { ...view, source: { ...view.source, originalUrl: 'https://other.test/private.txt' } } as AttachmentView;
   const unavailable = { ...view, source: { kind: 'unavailable', availability: 'missing' } } as AttachmentView;
 
   await expect(saveAttachmentOriginal({ view: external, scope })).rejects.toBeInstanceOf(AttachmentSaveError);
   await expect(saveAttachmentOriginal({ view: unavailable, scope })).rejects.toBeInstanceOf(AttachmentSaveError);
-  expect(FileSystem.downloadAsync).not.toHaveBeenCalled();
+  expect(fs.File.downloadFileAsync).not.toHaveBeenCalled();
   expect(Share.share).not.toHaveBeenCalled();
 });
 

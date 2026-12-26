@@ -1,4 +1,5 @@
 import { chatImageSource } from '../chat-image-source';
+import { remoteImageCacheKey } from '../remote-image';
 import { Image } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { getAttachmentImageSize as getNativeAttachmentImageSize } from '../attachment-image-size.native';
@@ -30,16 +31,17 @@ test('web chat images keep the original URL and use browser authentication', () 
 });
 
 const diskUri = 'https://soulstream.op.example/api/attachments/att-1/content';
-const memoryUri = 'https://soulstream.op.example/api/attachments/files?path=%2Fimage.png';
+const filesUri = 'https://soulstream.op.example/api/attachments/files?nodeId=n1&path=%2Fimage.png&context_type=card&context_id=c1';
+const externalUri = 'https://images.example/image.png';
 
-test('native size lookup uses expo-image loadAsync for disk-cached addresses with the same URI and headers', async () => {
+test('native size lookup uses expo-image loadAsync for disk-cached addresses with the same URI, headers and cacheKey', async () => {
   const source = { uri: diskUri, headers: { Authorization: 'Bearer test-jwt' } };
   const loadAsync = jest.spyOn(ExpoImage, 'loadAsync') as jest.Mock;
   loadAsync.mockImplementation(() => Promise.resolve({ width: 390, height: 844 }));
   const legacy = jest.spyOn(Image, 'getSizeWithHeaders');
 
   await expect(getNativeAttachmentImageSize(source)).resolves.toEqual({ width: 390, height: 844 });
-  expect(loadAsync).toHaveBeenCalledWith({ uri: source.uri, headers: source.headers });
+  expect(loadAsync).toHaveBeenCalledWith({ uri: source.uri, headers: source.headers, cacheKey: remoteImageCacheKey(source.uri) });
   expect(legacy).not.toHaveBeenCalled();
 });
 
@@ -49,11 +51,26 @@ test('native size lookup sends no headers to loadAsync when the disk-cached sour
   loadAsync.mockImplementation(() => Promise.resolve({ width: 390, height: 844 }));
 
   await expect(getNativeAttachmentImageSize(source)).resolves.toEqual({ width: 390, height: 844 });
-  expect(loadAsync).toHaveBeenCalledWith({ uri: source.uri });
+  expect(loadAsync).toHaveBeenCalledWith({ uri: source.uri, cacheKey: remoteImageCacheKey(source.uri) });
+});
+
+test('native size lookup uses loadAsync and normalized cacheKey for /files images too', async () => {
+  const source = { uri: filesUri, headers: { Authorization: 'Bearer test-jwt' } };
+  const loadAsync = jest.spyOn(ExpoImage, 'loadAsync') as jest.Mock;
+  loadAsync.mockImplementation(() => Promise.resolve({ width: 120, height: 80 }));
+  const legacy = jest.spyOn(Image, 'getSizeWithHeaders');
+
+  await expect(getNativeAttachmentImageSize(source)).resolves.toEqual({ width: 120, height: 80 });
+  expect(loadAsync).toHaveBeenCalledWith({
+    uri: source.uri,
+    headers: source.headers,
+    cacheKey: remoteImageCacheKey(filesUri.replace('context_id=c1', 'context_id=c2')),
+  });
+  expect(legacy).not.toHaveBeenCalled();
 });
 
 test('native size lookup keeps getSizeWithHeaders for memory-cached addresses so no stale disk size is read', async () => {
-  const source = { uri: memoryUri, headers: { Authorization: 'Bearer test-jwt' } };
+  const source = { uri: externalUri, headers: { Authorization: 'Bearer test-jwt' } };
   const loadAsync = jest.spyOn(ExpoImage, 'loadAsync') as jest.Mock;
   const legacy = jest.spyOn(Image, 'getSizeWithHeaders').mockImplementation(() => Promise.resolve({ width: 120, height: 80 }));
 

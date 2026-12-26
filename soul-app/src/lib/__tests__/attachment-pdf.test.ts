@@ -5,11 +5,13 @@ import {
   pdfCacheName,
   pdfFailureKindForStatus,
 } from '../attachment-pdf';
+import { attachmentDiskCacheKey } from '../attachment-disk-cache';
 
 type MockFileSystemState = {
   directoryExists: boolean;
   createCalls: unknown[];
   fileExists: boolean;
+  files: Set<string>;
   downloads: Array<{ url: string; destination: { uri: string }; options: Record<string, unknown> }>;
   downloadError: unknown;
 };
@@ -21,6 +23,7 @@ jest.mock('expo-file-system', () => {
     directoryExists: false,
     createCalls: [],
     fileExists: false,
+    files: new Set<string>(),
     downloads: [],
     downloadError: null,
   };
@@ -37,6 +40,7 @@ jest.mock('expo-file-system', () => {
 
     create(options: unknown) {
       state.createCalls.push(options);
+      state.directoryExists = true;
     }
   }
   class File {
@@ -44,15 +48,27 @@ jest.mock('expo-file-system', () => {
 
     constructor(...args: Array<string | Directory>) {
       const name = typeof args[args.length - 1] === 'string' ? args[args.length - 1] as string : '';
-      this.uri = `file:///cache/attachment-pdf/${name}`;
+      this.uri = `file:///cache/attachment-cache/${name}`;
     }
 
     get exists() {
-      return state.fileExists;
+      return state.fileExists || state.files.has(this.uri);
+    }
+
+    get size() {
+      return 0;
+    }
+
+    get modificationTime() {
+      return 0;
     }
 
     text() {
       return Promise.resolve('');
+    }
+
+    delete() {
+      state.files.delete(this.uri);
     }
 
     static readonly downloadFileAsync = async (
@@ -62,6 +78,7 @@ jest.mock('expo-file-system', () => {
     ) => {
       state.downloads.push({ url, destination, options });
       if (state.downloadError) throw state.downloadError;
+      state.files.add(destination.uri);
       return { uri: `${destination.uri}` };
     };
   }
@@ -78,8 +95,10 @@ beforeEach(() => {
   mockFs.state.directoryExists = false;
   mockFs.state.createCalls = [];
   mockFs.state.fileExists = false;
+  mockFs.state.files.clear();
   mockFs.state.downloads = [];
   mockFs.state.downloadError = null;
+  require('../attachment-disk-cache').clearAttachmentDiskCache();
 });
 
 test('HTTP 상태를 미리보기 창의 실패 종류로 옮긴다', () => {
@@ -112,13 +131,14 @@ test('file URI는 그대로 넘긴다', async () => {
 
 test('iOS는 인증 헤더로 캐시에 내려받은 file URI를 그대로 쓴다', async () => {
   const cacheKey = 'asset/1';
+  const uri = 'https://soul.test/api/attachments/asset%2F1/content';
   const controller = new AbortController();
   await expect(attachmentPdfViewerUri({
-    uri: 'https://soul.test/api/attachments/asset%2F1/content',
+    uri,
     headers: { Authorization: 'Bearer jwt' },
     cacheKey,
     signal: controller.signal,
-  })).resolves.toBe(`file:///cache/attachment-pdf/${pdfCacheName(cacheKey)}.pdf`);
+  })).resolves.toBe(`file:///cache/attachment-cache/${pdfCacheName(attachmentDiskCacheKey(uri))}.pdf`);
 
   expect(mockFs.state.createCalls).toEqual([{ idempotent: true, intermediates: true }]);
   expect(mockFs.state.downloads).toHaveLength(1);
@@ -177,6 +197,21 @@ test('웹은 응답을 blob URL로 바꾸고 실패 상태를 옮긴다', async 
     fetchMock.mockRestore();
     platform.restore();
   }
+});
+
+test('같은 첨부 PDF는 맥락 질의가 달라도 캐시를 재사용한다', async () => {
+  const first = await attachmentPdfViewerUri({
+    uri: 'https://soul.test/api/attachments/asset%2F1/content?context_type=card&context_id=c1',
+    cacheKey: 'asset/1',
+    signal: signal(),
+  });
+  const second = await attachmentPdfViewerUri({
+    uri: 'https://soul.test/api/attachments/asset%2F1/content?context_type=session&context_id=s2',
+    cacheKey: 'asset/1',
+    signal: signal(),
+  });
+  expect(second).toBe(first);
+  expect(mockFs.state.downloads).toHaveLength(1);
 });
 
 test('임시 PDF는 같은 키여도 매번 별도 파일로 내려받는다', async () => {

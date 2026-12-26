@@ -23,6 +23,7 @@ const SERVER = 'https://soul.test';
 const JWT = 'portrait-test-jwt';
 const AUTH = { Authorization: `Bearer ${JWT}` };
 const VERSIONED = `${SERVER}/api/agent-portraits/agent-q?v=sha-new`;
+const VERSIONED_CACHE_KEY = 'portrait:https://soul.test:/api/agent-portraits/agent-q:sha-new';
 
 function readyDictionary() {
   act(() => useAgentPortraitStore.setState({
@@ -56,7 +57,7 @@ describe('손으로 만들던 초상 주소', () => {
 
     readyDictionary();
     screen.rerender(element());
-    expect(sources(screen)).toEqual([{ uri: VERSIONED, headers: AUTH }]);
+    expect(sources(screen)).toEqual([{ uri: VERSIONED, headers: AUTH, cacheKey: VERSIONED_CACHE_KEY }]);
     expect(screen.UNSAFE_getAllByType(Image)[0].props.cachePolicy).toBe('memory-disk');
     expect(JSON.stringify(sources(screen))).not.toContain('/api/nodes/');
   });
@@ -74,7 +75,7 @@ describe('손으로 만들던 초상 주소', () => {
     expect(sources(screen)).toEqual([{ uri: `${SERVER}/api/nodes/node-1/agents/agent-q/portrait`, headers: AUTH }]);
     readyDictionary();
     screen.rerender(<PersistentSessionPortrait session={pas} size={32} />);
-    expect(sources(screen)).toEqual([{ uri: VERSIONED, headers: AUTH }]);
+    expect(sources(screen)).toEqual([{ uri: VERSIONED, headers: AUTH, cacheKey: VERSIONED_CACHE_KEY }]);
   });
 });
 
@@ -89,7 +90,7 @@ describe('노드 이벤트의 옛 avatar_url', () => {
     expect(sources(screen)).toEqual([{ uri: `${SERVER}/api/nodes/node-2/agents/agent-q/portrait`, headers: AUTH }]);
     readyDictionary();
     screen.rerender(<AssistantMessage event={event} />);
-    expect(sources(screen)).toEqual([{ uri: VERSIONED, headers: AUTH }]);
+    expect(sources(screen)).toEqual([{ uri: VERSIONED, headers: AUTH, cacheKey: VERSIONED_CACHE_KEY }]);
   });
 
   test('바깥 주소(슬랙 CDN)는 건드리지 않고 토큰도 보내지 않는다', () => {
@@ -112,7 +113,7 @@ describe('ExecutionSelectionSheet', () => {
   test('중앙 초상 주소에 서버 출처와 같은 출처 Bearer 머리를 붙인다', async () => {
     const screen = render(<ExecutionSelectionSheet api={api as any} value={value} onSave={jest.fn()} onClose={jest.fn()} />);
     await waitFor(() => expect(sources(screen)).toHaveLength(1));
-    expect(sources(screen)).toEqual([{ uri: VERSIONED, headers: AUTH }]);
+    expect(sources(screen)).toEqual([{ uri: VERSIONED, headers: AUTH, cacheKey: VERSIONED_CACHE_KEY }]);
     expect(screen.UNSAFE_getAllByType(Image)[0].props.cachePolicy).toBe('memory-disk');
   });
 });

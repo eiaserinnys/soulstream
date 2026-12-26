@@ -76,7 +76,7 @@ export function ImageViewerPages({
       {sources.map((source, index) => {
         const item = items?.[index];
         if (item && renderAttachment && (item.previewKind !== 'image' || item.source.kind !== 'ready')) {
-          return <View key={item.key} style={viewport}>{index === boundedIndex ? renderAttachment(item, index) : null}</View>;
+          return <View key={`${item.key}-${index}`} style={viewport}>{index === boundedIndex ? renderAttachment(item, index) : null}</View>;
         }
         const sourceKey = `${index}:${typeof source === 'number' ? source : JSON.stringify(source)}`;
         const failureMessage = item?.source.kind === 'unavailable'

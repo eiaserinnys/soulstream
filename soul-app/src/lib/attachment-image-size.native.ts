@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { Image as NativeImage, type ImageSize, type ImageURISource } from 'react-native';
-import { remoteImageCachePolicy } from './remote-image';
+import { remoteImageCacheKey, remoteImageCachePolicy } from './remote-image';
 
 /**
  * 화면이 디스크 캐시로 그리는 주소(memory-disk)만 같은 캐시를 타도록 expo-image로 크기를 잰다.
@@ -12,6 +12,11 @@ export async function getAttachmentImageSize(source: ImageURISource): Promise<Im
   if (remoteImageCachePolicy(source.uri) !== 'memory-disk') {
     return NativeImage.getSizeWithHeaders(source.uri, source.headers ?? {});
   }
-  const image = await Image.loadAsync({ uri: source.uri, ...(source.headers ? { headers: source.headers } : {}) });
+  const cacheKey = remoteImageCacheKey(source.uri);
+  const image = await Image.loadAsync({
+    uri: source.uri,
+    ...(source.headers ? { headers: source.headers } : {}),
+    ...(cacheKey ? { cacheKey } : {}),
+  } as Parameters<typeof Image.loadAsync>[0]);
   return { width: image.width, height: image.height };
 }
