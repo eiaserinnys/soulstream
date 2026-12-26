@@ -37,6 +37,7 @@ const grant = z.object({
 });
 
 const agentKey = z.object({
+  owner_user_id: z.string().uuid().nullish(),
   id: z.string().uuid(),
   agent_id: z.string(),
   name: z.string().nullable(),
@@ -110,6 +111,9 @@ export function createAtomAdminClient(
     grants: () => read("grants", z.array(grant)),
     keys: () => read("keys", z.array(agentKey)),
     /** The new key opens nothing until permissions are applied. */
+    createPersonKey: (agent_id: string, owner_user_id: string) =>
+      send("POST", "keys", issuedKey, { agent_id, name: agent_id, owner_user_id, scope: "write" }),
+    enablePersonKey: (id: string) => send("PATCH", `keys/${id}`, agentKey, { is_active: true }),
     createKey: (agent_id: string, name: string) =>
       send("POST", "keys", issuedKey, { agent_id, name, scope: "write", access_scope: "branches" }),
     reissueKey: (id: string) => send("POST", `keys/${id}/reissue`, issuedKey, {}),
