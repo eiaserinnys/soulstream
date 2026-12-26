@@ -80,7 +80,8 @@ export async function saveInventory(sql: LivePostgresSql, user: string) {
 }
 
 export async function readHandovers(sql: LivePostgresSql) {
-  const handovers = await sql`SELECT h.id,h.user_id,u.email,u.display_name,h.started_at,h.ended_at,h.atom_state
+  const handovers = await sql<{ id: string; user_id: string; email: string; display_name: string | null;
+    started_at: Date; ended_at: Date | null; atom_state: string }[]>`SELECT h.id,h.user_id,u.email,u.display_name,h.started_at,h.ended_at,h.atom_state
     FROM handovers h JOIN users u ON u.id=h.user_id
     WHERE h.ended_at IS NULL OR h.atom_state IN ('waiting','manual') ORDER BY h.started_at DESC`;
   const items = await sql`
