@@ -561,10 +561,7 @@ export class UpstreamAdapter {
     if (waitForReconciliation) await this.deps.waitForRunnerReconciliation?.();
     const tasks = this.deps.taskManager.listTasks();
     const inMemorySessionIds = tasks
-      .filter((task) => task.status === "initializing" || task.status === "running")
-      .filter((task) => !isBarrierlessHydratedInitializing(task))
-      .filter((task) => !isRunnerlessHydratedRunning(task))
-      .filter((task) => !hasClosedEngineFailure(task))
+      .filter(isLiveActiveTask)
       .map((task) => task.agentSessionId);
     if (!this.deps.listLiveRunnerSessionIds) return inMemorySessionIds;
     // 엔진이 죽은 task의 러너 등록이 디스크에 아직 살아 있어도 실행 중으로 알리지
@@ -589,6 +586,13 @@ export class UpstreamAdapter {
   private async sendOnSocket(ws: WebSocket, data: unknown): Promise<void> {
     await this.commandTransportObserver.send(ws, data);
   }
+}
+
+export function isLiveActiveTask(task: Task): boolean {
+  return (task.status === "initializing" || task.status === "running")
+    && !isBarrierlessHydratedInitializing(task)
+    && !isRunnerlessHydratedRunning(task)
+    && !hasClosedEngineFailure(task);
 }
 
 /**

@@ -1,3 +1,4 @@
+import { effectiveSessionPerson } from "../../session/effective_session_person.js";
 import type {
   RecordObservedChildCompletionBatchResult,
   RecordObservedChildCompletionParams,
@@ -62,10 +63,10 @@ export async function registerSessionDelivery(
       // Re-evaluate the relationship from stored identities, independent of forwarded flags.
       const sender = typeof caller.caller_session_id === "string" ? caller.caller_session_id : null;
       const [owner] = await transaction<{ allowed: boolean }[]>
-        `SELECT (u.is_admin OR u.id = target.created_by_user_id) AS allowed
-         FROM sessions source JOIN users u ON u.id=source.created_by_user_id AND NOT u.disabled
-         JOIN sessions target ON target.session_id=${params.targetSessionId}
-         WHERE source.session_id=${sender}`;
+        `SELECT (u.is_admin OR u.id = target.person) AS allowed
+         FROM sessions s JOIN users u ON u.id=${effectiveSessionPerson(transaction)} AND NOT u.disabled
+         CROSS JOIN (SELECT ${effectiveSessionPerson(transaction)} AS person FROM sessions s WHERE s.session_id=${params.targetSessionId}) target
+         WHERE s.session_id=${sender}`;
       const restricted = !owner?.allowed || (authenticatedWorkerDelivery && caller.restricted_messaging === true);
       await assertMessageRecipient(transaction, owner ? sender : null, params.targetSessionId, restricted);
     }

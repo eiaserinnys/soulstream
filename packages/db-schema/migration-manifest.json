@@ -210,7 +210,11 @@
       "sha256": "683aa0128aca4f65f2d7a66a973a65b2b1f1fb3ec1de369a7dbc969786732a55"
     },
     {
-      "id": "053_atom_person_keys.sql",
+      "id": "053_persist_legacy_session_handovers.sql",
+      "sha256": "3edbc66ffb1b287faf8f88609d93c1ae1cf3a1fea7e2b45d6c7a8b0bc00aad11"
+    },
+    {
+      "id": "054_atom_person_keys.sql",
       "sha256": "3f43904fd975bda1737e7616609491eca7a8bc2faba23f75a850021f17b6f0bc"
     }
   ]

@@ -247,7 +247,7 @@ function createDeliverySql(input: {
   const query = vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join("?").replace(/\s+/g, " ").trim();
     calls.push({ text, values });
-    if (text.includes("FROM sessions source JOIN users")) return Promise.resolve([{ allowed: true }]);
+    if (text.includes("FROM sessions s JOIN users")) return Promise.resolve([{ allowed: true }]);
     if (text.includes("pg_advisory_xact_lock")) return Promise.resolve([]);
     if (text.includes("FROM session_delivery_relation_consumptions")) {
       return Promise.resolve([]);

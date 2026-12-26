@@ -153,7 +153,8 @@ it("restores the prior database and recovers the release journal", async () => {
       { ordinal: 50, migration_id: "050_pages_folder.sql" },
       { ordinal: 51, migration_id: "051_pas_kind.sql" },
       { ordinal: 52, migration_id: "052_text_search.sql" },
-      { ordinal: 53, migration_id: "053_atom_person_keys.sql" },
+      { ordinal: 53, migration_id: "053_persist_legacy_session_handovers.sql" },
+      { ordinal: 54, migration_id: "054_atom_person_keys.sql" },
     ]);
     await sql`INSERT INTO users (email, slack_id) VALUES ('one@example.org', 'U1'), ('two@example.org', 'U1'), ('three@example.org', NULL)`;
     const [client] = await sql`
@@ -201,7 +202,7 @@ it("restores the prior database and recovers the release journal", async () => {
       await runDatabaseRelease("preflight", {
         env: { ...(await writeReceipt(environment(next))), ...target },
       }),
-    ).toMatchObject({ pending_count: 34 });
+    ).toMatchObject({ pending_count: 35 });
   } finally {
     await restored.end();
     await cleanup();

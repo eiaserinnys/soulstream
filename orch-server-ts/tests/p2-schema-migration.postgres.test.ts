@@ -548,7 +548,7 @@ it("keeps person keys independent of the Atom connection across upgrades", async
     const before = await existing();
     expect(before.length).toBeGreaterThanOrEqual(2);
     const migration = readFileSync(
-      new URL("../../packages/db-schema/sql/migrations/053_atom_person_keys.sql", import.meta.url), "utf8",
+      new URL("../../packages/db-schema/sql/migrations/054_atom_person_keys.sql", import.meta.url), "utf8",
     );
     await sql.unsafe(migration);
     await sql.unsafe(migration);
