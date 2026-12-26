@@ -52,10 +52,21 @@ it("replaces only a transferred PAS starter and preserves creator history", asyn
       VALUES ('hidden','Hidden','private','a',${old!.id}),('visible','Visible','open','a',${next!.id})`;
     await db.sql`INSERT INTO events(session_id,id,event_type,payload,searchable_text) VALUES ('pas',1,'user_message','{"input_id":"input"}','previous conversation')`;
     const before = await readFolderPolicy(sql, next!.id);
-    await db.sql`INSERT INTO pages(id,title,folder_id,created_by_user_id)
-      VALUES ('secret-page','Secret page','private',${old!.id}),('visible-page','Visible page','open',${next!.id})`;
+    const pages = new PageYjsService({ repository: new PageRepository(resolverFor(sql)) });
+    app.addHook("onClose", async () => pages.close());
+    for (const [id, folder] of [
+      ["secret-page", "private"],
+      ["visible-page", "open"],
+    ] as const) {
+      await pages.createPage({
+        page: { id, title: id, dailyDate: null },
+        actor: { actorKind: "user", actorUserId: "next@example.test" },
+        idempotencyKey: "create_page:next:" + id,
+      });
+      await db.sql`UPDATE pages SET folder_id=${folder} WHERE id=${id}`;
+    }
     registerPageYjsHostOperationRoutes(app, {
-      service: new PageYjsService({ repository: new PageRepository(resolverFor(sql)) }),
+      service: pages,
       nodeCredentials: null,
       authBearerToken: "fixture",
       resolveContextAccess: async (id) => (await resolveAgentEffectivePermission(sql, id)).access,
@@ -77,7 +88,8 @@ it("replaces only a transferred PAS starter and preserves creator history", asyn
         payload: { context_session_id: "pas", page_id },
       });
     expect((await page("secret-page")).statusCode).toBe(404);
-    expect((await page("visible-page")).statusCode).toBe(200);
+    const visible = await page("visible-page");
+    expect(visible.statusCode, visible.body).toBe(200);
     const cards = new CardControlPlaneService(createFolderContentSqlAdapter(sql), {
       appendEventTx: async () => {
         throw Error("no writes expected");
