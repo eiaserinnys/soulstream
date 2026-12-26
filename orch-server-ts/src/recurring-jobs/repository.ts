@@ -89,7 +89,7 @@ export class SqlRecurringJobRepository implements RecurringJobRepository {
         job_id, owner_user_id, owner_email, execution_caller, name, prompt, schedule_expressions,
         schedule_kind, run_at, event_trigger, event_last_fired_at, timezone, node_id, agent_id, model_preset, model_preset_fallbacks,
         folder_id, enabled, archived_at, late_run_window_seconds, next_run_at,
-        version, created_idempotency_key, created_by, updated_by, created_at, updated_at
+        version, created_idempotency_key, created_by, created_by_user_id, updated_by, created_at, updated_at
       ) VALUES (
         ${input.jobId}, (SELECT id FROM users WHERE email=${input.ownerEmail}), ${input.ownerEmail}, ${sql.json(input.executionCaller)},
         ${input.name}, ${input.prompt}, ${sql.json(input.scheduleExpressions)},
@@ -98,7 +98,7 @@ export class SqlRecurringJobRepository implements RecurringJobRepository {
         ${input.timezone}, ${input.nodeId}, ${input.agentId}, ${input.modelPreset}, ${input.modelPresetFallbacks?.length ? sql.json(input.modelPresetFallbacks) : null},
         ${input.folderId}, ${input.enabled},
         ${input.archivedAt}, ${input.lateRunWindowSeconds}, ${input.nextRunAt},
-        ${input.version}, ${input.createdIdempotencyKey}, ${input.createdBy}, ${input.updatedBy},
+        ${input.version}, ${input.createdIdempotencyKey}, ${input.createdBy}, (SELECT id FROM users WHERE email=${input.ownerEmail}), ${input.updatedBy},
         ${input.createdAt}, ${input.updatedAt}
       ) RETURNING *
     `;

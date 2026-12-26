@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { NodeResourceSnapshot } from "@soulstream/wire-schema/node-resources";
 import { InMemoryNodeRegistry } from "../src/node/registry.js";
 import {
   selectNodeForSessionCreate,
@@ -123,6 +124,7 @@ function registryWithNodes(
     nodeId: string;
     maxConcurrent: number;
     runnerInventoryV1?: boolean;
+    resources?: NodeResourceSnapshot;
   }>,
 ): InMemoryNodeRegistry {
   const registry = new InMemoryNodeRegistry();
@@ -141,6 +143,7 @@ function registerNode(
     nodeId: string;
     maxConcurrent: number;
     runnerInventoryV1: boolean;
+    resources?: NodeResourceSnapshot;
   },
 ): void {
   registry.registerNode({
@@ -152,6 +155,7 @@ function registerNode(
       runner_inventory_v1: node.runnerInventoryV1,
     },
     supported_backends: ["codex"],
+    ...(node.resources ? { resources: node.resources } : {}),
   });
 }
 
@@ -186,6 +190,105 @@ function reportRunningSessions(
     ),
   });
 }
+
+function resourceSnapshot(options: {
+  cores?: number;
+  loadAvg1m?: number | null;
+  availableBytes?: number;
+} = {}): NodeResourceSnapshot {
+  const totalBytes = 8 * 1024 ** 3;
+  const availableBytes = options.availableBytes ?? 4 * 1024 ** 3;
+  return {
+    collectedAt: "2026-12-26T00:00:00.000Z",
+    cpu: {
+      usagePercent: 50,
+      cores: options.cores ?? 4,
+      loadAvg1m: options.loadAvg1m === undefined ? 1 : options.loadAvg1m,
+    },
+    memory: {
+      usagePercent: 50,
+      usedBytes: totalBytes - availableBytes,
+      availableBytes,
+      totalBytes,
+    },
+    disk: null,
+    diskQueue: null,
+  };
+}
+
+describe("session create node resource overload selection", () => {
+  it("avoids a node at or above 1.4 load per core even when it has lower session load", () => {
+    const registry = registryWithNodes([
+      { nodeId: "node-overloaded", maxConcurrent: 8, resources: resourceSnapshot({ cores: 2, loadAvg1m: 2.8 }) },
+      { nodeId: "node-healthy", maxConcurrent: 8, resources: resourceSnapshot({ cores: 2, loadAvg1m: 1.0 }) },
+    ]);
+    reportRunningSessions(registry, "node-overloaded", 0);
+    reportRunningSessions(registry, "node-healthy", 1);
+
+    expect(selectNodeForSessionCreate(registry, { profileId: "agent-q" }).node.nodeId)
+      .toBe("node-healthy");
+  });
+
+  it("avoids a node with less than 1 GiB available memory even when it has lower session load", () => {
+    const registry = registryWithNodes([
+      {
+        nodeId: "node-low-memory",
+        maxConcurrent: 8,
+        resources: resourceSnapshot({ cores: 4, loadAvg1m: 1, availableBytes: 512 * 1024 ** 2 }),
+      },
+      {
+        nodeId: "node-plenty-memory",
+        maxConcurrent: 8,
+        resources: resourceSnapshot({ cores: 4, loadAvg1m: 1, availableBytes: 2 * 1024 ** 3 }),
+      },
+    ]);
+    reportRunningSessions(registry, "node-low-memory", 0);
+    reportRunningSessions(registry, "node-plenty-memory", 2);
+
+    expect(selectNodeForSessionCreate(registry, { profileId: "agent-q" }).node.nodeId)
+      .toBe("node-plenty-memory");
+  });
+
+  it("falls back to session load ratio when every available node is overloaded", () => {
+    const registry = registryWithNodes([
+      {
+        nodeId: "node-overloaded-busy",
+        maxConcurrent: 8,
+        resources: resourceSnapshot({ cores: 2, loadAvg1m: 3 }),
+      },
+      {
+        nodeId: "node-overloaded-light",
+        maxConcurrent: 8,
+        resources: resourceSnapshot({ cores: 2, loadAvg1m: 2.8 }),
+      },
+    ]);
+    reportRunningSessions(registry, "node-overloaded-busy", 3);
+    reportRunningSessions(registry, "node-overloaded-light", 1);
+
+    expect(selectNodeForSessionCreate(registry, { profileId: "agent-q" }).node.nodeId)
+      .toBe("node-overloaded-light");
+  });
+
+  it("breaks a session load ratio tie by lower 1m load per core when both nodes report resources", () => {
+    const registry = registryWithNodes([
+      {
+        nodeId: "node-higher-cpu-load",
+        maxConcurrent: 8,
+        resources: resourceSnapshot({ cores: 2, loadAvg1m: 1.2 }),
+      },
+      {
+        nodeId: "node-lower-cpu-load",
+        maxConcurrent: 8,
+        resources: resourceSnapshot({ cores: 2, loadAvg1m: 0.4 }),
+      },
+    ]);
+    reportRunningSessions(registry, "node-higher-cpu-load", 1);
+    reportRunningSessions(registry, "node-lower-cpu-load", 1);
+
+    expect(selectNodeForSessionCreate(registry, { profileId: "agent-q" }).node.nodeId)
+      .toBe("node-lower-cpu-load");
+  });
+});
 
 it("routes limited sessions to the compatible worker before comparing load", async () => {
   const { SessionCommandRouter } = await import("../src/session/session_command_router.js");

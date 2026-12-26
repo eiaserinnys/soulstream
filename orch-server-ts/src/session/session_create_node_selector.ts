@@ -254,17 +254,49 @@ function leastLoaded(
   const available = bypassConcurrencyLimit
     ? reported
     : reported.filter(({ load }) => load.runningSessionCount < load.maxConcurrent);
-  const [first, ...rest] = available;
-  if (first === undefined) {
+  if (available.length === 0) {
     throw selectionError(
       429,
       "NODE_CONCURRENCY_LIMIT",
       "All compatible nodes are at their concurrent session limit",
     );
   }
-  return rest.reduce((selected, candidate) =>
-    loadRatio(candidate.load) < loadRatio(selected.load) ? candidate : selected,
-  first).candidate;
+  const healthy = available.filter(({ candidate }) => !isResourceOverloaded(candidate.node.resources));
+  return (healthy.length > 0 ? healthy : available)
+    .reduce((selected, candidate) =>
+      prefersCandidate(candidate, selected) ? candidate : selected,
+    ).candidate;
+}
+
+const OVERLOAD_LOAD_PER_CORE = 1.4;
+const MIN_AVAILABLE_MEMORY_BYTES = 1024 * 1024 * 1024;
+
+function isResourceOverloaded(resources: NodeConnectionSnapshot["resources"]): boolean {
+  if (resources === undefined) return false;
+  const loadPerCore = cpuLoadPerCore(resources);
+  const cpuOverloaded = loadPerCore !== undefined && loadPerCore >= OVERLOAD_LOAD_PER_CORE;
+  return cpuOverloaded || resources.memory.availableBytes < MIN_AVAILABLE_MEMORY_BYTES;
+}
+
+type ReportedLoad = {
+  candidate: NodeProfileCandidate;
+  load: { runningSessionCount: number; maxConcurrent: number };
+};
+
+function prefersCandidate(candidate: ReportedLoad, selected: ReportedLoad): boolean {
+  const candidateRatio = loadRatio(candidate.load);
+  const selectedRatio = loadRatio(selected.load);
+  if (candidateRatio !== selectedRatio) return candidateRatio < selectedRatio;
+  const candidateLoad = cpuLoadPerCore(candidate.candidate.node.resources);
+  const selectedLoad = cpuLoadPerCore(selected.candidate.node.resources);
+  return candidateLoad !== undefined && selectedLoad !== undefined && candidateLoad < selectedLoad;
+}
+
+function cpuLoadPerCore(resources: NodeConnectionSnapshot["resources"]): number | undefined {
+  if (resources === undefined) return undefined;
+  const { cores, loadAvg1m } = resources.cpu;
+  if (cores <= 0 || loadAvg1m === null) return undefined;
+  return loadAvg1m / cores;
 }
 
 function loadRatio(load: {

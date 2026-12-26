@@ -116,13 +116,13 @@ async function insertProfile(sql: LivePostgresSql, input: AgentProfileWrite, own
   return sql`
     INSERT INTO agent_profiles (agent_id, name, context_bundles, atom_contexts, default_preset, reasoning_effort, aliases,
       allowed_tools, disallowed_tools, claude_permission_mode, backend, model, max_turns, context_scope,
-      claude_auto_memory_enabled, allow_host_and_knowledge, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, owner_user_id)
+      claude_auto_memory_enabled, allow_host_and_knowledge, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, owner_user_id, created_by_user_id)
     VALUES (${input.agentId}, ${input.name}, ${sql.json(input.contextBundles)}, ${sql.json(input.atomContexts)},
       ${input.defaultPreset}, ${input.reasoning_effort ?? null}, ${sql.json(input.aliases)}, ${input.allowedTools === null ? null : sql.json(input.allowedTools)},
       ${input.disallowedTools === null ? null : sql.json(input.disallowedTools)}, ${input.claudePermissionMode},
       ${input.backend}, ${input.model}, ${input.max_turns}, ${input.context_scope}, ${input.claude_auto_memory_enabled},
       ${input.allow_host_and_knowledge ?? false}, ${input.requires_trusted_execution}, ${input.env === null ? null : sql.json(input.env)}, ${input.mcp_profile},
-      ${input.agents_sdk === null ? null : sql.json(input.agents_sdk)}, ${input.always_load_tools === null ? null : sql.json(input.always_load_tools)}, ${ownerUserId})
+      ${input.agents_sdk === null ? null : sql.json(input.agents_sdk)}, ${input.always_load_tools === null ? null : sql.json(input.always_load_tools)}, ${ownerUserId}, ${ownerUserId})
     ON CONFLICT (agent_id) DO NOTHING RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, reasoning_effort, aliases, allowed_tools, disallowed_tools,
       claude_permission_mode, backend, model, max_turns, context_scope, claude_auto_memory_enabled,
       allow_host_and_knowledge, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, owner_user_id, version, created_at, updated_at

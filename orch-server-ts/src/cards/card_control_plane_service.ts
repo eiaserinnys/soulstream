@@ -21,6 +21,7 @@ import type { SqlClient as DeliverySqlClient } from "../control_plane/control_pl
 import { SessionDeliveryLookupRepository } from "../control_plane/repositories/session_delivery_lookup_repository.js";
 import { PersistentReportService, type PublishPersistentReports } from "../session/persistent_report_service.js";
 import { isEligibleBoardSessionForFolder, readCardBoardSessions } from "../session/card_board_connections.js";
+import { effectiveSessionPerson } from "../session/effective_session_person.js";
 import type { AppendReportTimeline } from "../session/report_timeline_publisher.js";
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import type { CardNowSystem } from "@soulstream/wire-schema/card-now";
@@ -351,7 +352,11 @@ export class CardControlPlaneService {
           VALUES(${id},${params.folderId},${position},${queuePosition},${params.title},${params.request},${params.brief ?? ""},${sql.json(params.attachments ?? [])},${sql.json(refs)},${initial.status},
           ${initial.assignee_kind},${initial.assignee_agent_id},${initial.assignee_session_id},${initial.assignee_user_id},${params.nodeId ?? null},${params.modelPreset ?? null},
           ${params.actorSessionId},${eventId},${params.actorSessionId},${eventId},${params.closeWhen ?? "review"},
-          ${reviewSessionId},creation_owner(${params.actorUserId ?? null},${params.actorSessionId})) RETURNING id,number,title`;
+          ${reviewSessionId},COALESCE(
+            (SELECT ${effectiveSessionPerson(sql)} FROM sessions s
+              WHERE s.session_id=${params.actorSessionId} AND NULLIF(btrim(${params.actorUserId ?? null}), '') IS NULL),
+            creation_owner(${params.actorUserId ?? null},${params.actorSessionId})
+          )) RETURNING id,number,title`;
         if (params.dependsOn !== undefined) await replaceCardDependencies(sql,id,params.dependsOn,params.allowedFolderIds);
         await registerCardCreatedNoticeTx(sql,card!,params.actorSessionId);
       } };
@@ -956,7 +961,11 @@ export class CardControlPlaneService {
         catch (cause) { throw Object.assign(new Error(`Reviewer agent "${agentId}" is unavailable on ${input.nodeId}.`,{cause}),{statusCode:409}); }
       }
       const cardId=randomUUID();
-      const [owner]=await sql<{email:string}[]>`SELECT email FROM users JOIN cards ON users.id=cards.created_by_user_id WHERE cards.id=${card.id}`;
+      const [owner]=await sql<{email:string}[]>`
+        SELECT u.email FROM cards c
+        LEFT JOIN sessions s ON s.session_id=c.created_session_id AND s.created_by_user_id=c.created_by_user_id
+        JOIN users u ON u.id=COALESCE(${effectiveSessionPerson(sql)},c.created_by_user_id)
+        WHERE c.id=${card.id}`;
       if (!owner) throw new Error("Source card owner unavailable");
       const child=await this.createCardTx(sql,{...input,cardId,folderId:card.folder_id,actorUserId:owner.email,actorKind:"system",actorSessionId:null,
         assignee:agentId?{kind:"agent",agentId}:null});

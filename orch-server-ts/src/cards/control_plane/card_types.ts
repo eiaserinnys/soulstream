@@ -136,6 +136,7 @@ export interface CardMutationSnapshot {
 export interface FolderActorParams {
   requireSteeringAttribution?: boolean;
   auditChannel?: import("../../audit/audit_writer.js").AuditEntry["channel"];
+  omitAuditTitle?: boolean;
   oauthClient?: import("../../audit/board_audit_actor.js").BoardAuditActor["oauthClient"];
   ownedAgent?: import("../../audit/board_audit_actor.js").BoardAuditActor["ownedAgent"];
   actorKind?: FolderOperationActorKind;

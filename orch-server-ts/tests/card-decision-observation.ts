@@ -117,6 +117,8 @@ export function normalizeDecisionObservation(r: DecisionObservation, legacyFixtu
       return Object.fromEntries(Object.entries(migrated)
         // Only the known fixture owner or an unowned legacy row can match the old evidence.
         .filter(([k, value]) => k !== 'created_by_user_id' || (value !== null && value !== directorId))
+        // Pinned session rows predate the nullable agent owner column.
+        .filter(([k, value]) => k !== 'agent_owner_user_id' || value !== null)
         .filter(([k, value]) => k !== 'termination_detail' || value !== null)
         .map(([k, value]) => [k, walk(value, k, base)]));
     }

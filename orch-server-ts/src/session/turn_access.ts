@@ -15,9 +15,9 @@ function denied(): never {
 export async function requireTurn(access: BoardAccess, reads: Reads, targetId: string, callerId?: string, allowEditor = false) {
   if (!access.restricted) return;
   const policy = folderPolicy(access);
-  const target = await reads.getSession(targetId);
+  const target = await reads.getSession(targetId, true);
   if (!target || !policy?.allows(target.folder_id, "use")) denied();
-  if (target.created_by_user_id === policy.userId) return;
+  if ((target.access_user_id ?? target.created_by_user_id) === policy.userId) return;
   if (allowEditor && policy.allows(target.folder_id, "edit")) return;
   if (!callerId || !(await isCallerChainRecipient((id) => reads.getSessionCallerChain(id), callerId, targetId)))
     denied();
@@ -65,11 +65,11 @@ export function createTurnAccess(options: {
       accessEmail: email ?? null,
     });
     if (interrupt && access.restricted) {
-      const target = await reads.getSession(targetId);
+      const target = await reads.getSession(targetId, true);
       const policy = folderPolicy(access);
       if (
         !target ||
-        !policy?.allows(target.folder_id, policy.userId === target.created_by_user_id ? "use" : "edit")
+        !policy?.allows(target.folder_id, policy.userId === (target.access_user_id ?? target.created_by_user_id) ? "use" : "edit")
       )
         denied();
     } else await requireTurn(access, reads, targetId, callerId, allowEditor);

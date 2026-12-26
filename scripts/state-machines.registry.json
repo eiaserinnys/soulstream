@@ -322,7 +322,7 @@
       "kind": "sql",
       "store": "pg:handovers.atom_state",
       "values": "orch-server-ts/src/atom/atom_handover.ts#atomStates",
-      "writers": ["orch-server-ts/src/atom/atom_handover.ts", "orch-server-ts/src/atom/atom_connection_repository.ts"]
+      "writers": ["orch-server-ts/src/atom/atom_handover.ts", "orch-server-ts/src/atom/atom_connection_repository.ts", "orch-server-ts/src/admin/agent_owners_routes.ts"]
     },
     {
       "id": "runner-intervention-inbox-application-state",

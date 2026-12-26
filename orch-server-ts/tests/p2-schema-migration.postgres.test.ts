@@ -456,3 +456,80 @@ it("allows one main per owner, multiple extras and ownerless team assistants", a
     await cleanup();
   }
 });
+
+it("indexes multilingual text on upgrade without changing rows or blocking long writes", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres({ max: 1 });
+  try {
+    const matches = () => sql`
+      SELECT text_search_terms(sample) @> text_search_terms(query) AS found
+      FROM (VALUES ('우리팀지식을','지식'), ('지식은','지식'), ('지혜와 식사','지식'),
+                   ('私の知識です','知識'), ('我的知识库','知识'), ('Handover','hAnDoVeR')) samples(sample,query)`;
+    const expected = [true, true, false, true, true, true].map(found => ({ found }));
+    expect(await matches()).toEqual(expected);
+    await sql`DROP FUNCTION text_search_terms(text) CASCADE`;
+    await sql`INSERT INTO users(email) VALUES ('author@test')`;
+    await sql`INSERT INTO markdown_documents(id,title,body,created_by_user_id)
+      SELECT 'd','Handover','우리팀지식을',id FROM users LIMIT 1`;
+    await sql`INSERT INTO pages(id,title) VALUES ('p','Page')`;
+    await sql`INSERT INTO blocks(id,page_id,position_key,text_plain) VALUES ('b','p','1','지식은')`;
+    const rows = () => sql`SELECT to_jsonb(d) AS doc, to_jsonb(b) AS block FROM markdown_documents d CROSS JOIN blocks b`;
+    const before = await rows();
+    expect(before).toHaveLength(1);
+    const migration = readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/052_text_search.sql", import.meta.url), "utf8",
+    );
+    await sql.unsafe(migration);
+    await sql.unsafe(migration);
+    expect(await rows()).toEqual(before);
+    expect(await matches()).toEqual(expected);
+    await sql`SET enable_seqscan = off`;
+    expect(JSON.stringify(await sql`EXPLAIN SELECT id FROM markdown_documents
+      WHERE text_search_terms(title || ' ' || body) COLLATE "C" @> text_search_terms('지식')`)).toContain("markdown_documents_terms_idx");
+    expect(JSON.stringify(await sql`EXPLAIN SELECT id FROM blocks
+      WHERE text_search_terms(text_plain) COLLATE "C" @> text_search_terms('지식')`)).toContain("blocks_terms_idx");
+    await sql`INSERT INTO markdown_documents(id,title,body,created_by_user_id)
+      SELECT 'long','Test',repeat('a',190000),id FROM users LIMIT 1`;
+    await sql`INSERT INTO blocks(id,page_id,position_key,text_plain) VALUES ('long','p','2',repeat('a',190000))`;
+    expect(await sql`UPDATE markdown_documents SET body=repeat('b',190000) WHERE id='long' RETURNING length(body) AS n`).toEqual([{ n: 190000 }]);
+    expect(await sql`UPDATE blocks SET text_plain=repeat('b',190000) WHERE id='long' RETURNING length(text_plain) AS n`).toEqual([{ n: 190000 }]);
+    expect(await sql`SELECT text_search_terms(repeat('a',1024) || ' ' || repeat('b',1025)) AS terms`).toEqual([{ terms: ["a".repeat(1024)] }]);
+    expect(await sql`SELECT text_search_terms('ㄱ，ㄴ。日本、한국…alpha—beta') AS terms`).toEqual([
+      { terms: ["alpha", "beta", "ᄀ", "ᄂ", "日本", "한국"] },
+    ]);
+    const missedTerms = await sql`
+      SELECT sample, query
+      FROM (VALUES
+        ('API→DB 연동', 'DB'), ('dev·prod 배포', 'prod'),
+        ('«Handover» notes', 'Handover'), ('•Checklist', 'Checklist'),
+        ('1920×1080', '1080'), ('✅Done', 'Done'), ('Deploy🚀Now', 'Now'),
+        ('¿Ready', 'Ready'), ('€42', '42'), ('★Pinned', 'Pinned'),
+        ('Handover。', 'Handover'), ('“Handover”', 'Handover')
+      ) AS examples(sample, query)
+      WHERE NOT (text_search_terms(sample) COLLATE "C" @> text_search_terms(query))
+    `;
+    expect(missedTerms).toEqual([]);
+    const cjkBody = (start: number) => Array.from({ length: 10000 }, (_, i) =>
+      String.fromCodePoint(0x4e00 + start + i) + "한글日本知识"
+    ).join("");
+    const initial = cjkBody(0);
+    const updated = cjkBody(10000);
+    expect(await sql`SELECT cardinality(text_search_terms(${initial})) > 10000 AS many`).toEqual([{ many: true }]);
+    await sql`INSERT INTO markdown_documents(id,title,body,created_by_user_id)
+      SELECT 'cjk','Test',${initial},id FROM users LIMIT 1`;
+    await sql`INSERT INTO blocks(id,page_id,position_key,text_plain) VALUES ('cjk','p','3',${initial})`;
+    const indexedRows = (query: string) => sql`
+      SELECT 'block' AS source FROM blocks
+      WHERE id='cjk' AND text_search_terms(text_plain) COLLATE "C" @> text_search_terms(${query})
+      UNION ALL
+      SELECT 'document' AS source FROM markdown_documents
+      WHERE id='cjk' AND text_search_terms(title || ' ' || body) COLLATE "C" @> text_search_terms(${query})`;
+    const sources = [{ source: "block" }, { source: "document" }];
+    expect(await indexedRows(initial.slice(0, 2))).toEqual(sources);
+    await sql`UPDATE markdown_documents SET body=${updated} WHERE id='cjk'`;
+    await sql`UPDATE blocks SET text_plain=${updated} WHERE id='cjk'`;
+    expect(await indexedRows(initial.slice(0, 2))).toEqual([]);
+    expect(await indexedRows(updated.slice(0, 2))).toEqual(sources);
+  } finally {
+    await cleanup();
+  }
+}, 60000);

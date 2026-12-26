@@ -199,10 +199,27 @@ export function registerSessionMgmtTools(
       const sessionId = randomUUID();
       let lease: NodeConcurrencyLease | undefined;
       try {
-        const denied = await requireProfileUse(runtime, getCurrentMcpCallerSessionId() ?? attribution.callerSessionId, agent.id);
+        const callerForGate = getCurrentMcpCallerSessionId() ?? attribution.callerSessionId;
+        const denied = await requireProfileUse(runtime, callerForGate, agent.id);
         if (denied) return denied;
-        lease = nodeConcurrencyGateFor(runtime.taskManager)?.tryAcquire();
+        lease = nodeConcurrencyGateFor(runtime.taskManager)?.tryAcquire(
+          callerForGate ? { excludeSessionId: callerForGate } : undefined,
+        );
         if (lease && !lease.allowed) {
+          if (lease.reason === "resource_overload") {
+            return errorResult(
+              `Node resource overloaded: ${lease.resourceSummary} (${lease.active}/${lease.maxConcurrent})`,
+              {
+                code: "NODE_CONCURRENCY_LIMIT",
+                details: {
+                  active: lease.active,
+                  max_concurrent: lease.maxConcurrent,
+                  reason: "resource_overload",
+                  resource_summary: lease.resourceSummary,
+                },
+              },
+            );
+          }
           return errorResult(
             `Node concurrency limit reached (${lease.active}/${lease.maxConcurrent})`,
             {

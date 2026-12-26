@@ -41,7 +41,7 @@ export async function appendFolderOperation(sql: RepositorySql, params: AppendFo
       reason: params.auditReason,
       itemKind: kind,
       itemId: params.targetId,
-      itemTitle: typeof item?.title === "string" ? item.title : undefined,
+      itemTitle: !params.omitAuditTitle && typeof item?.title === "string" ? item.title : undefined,
       itemCategory: typeof item?.folder_id === "string" ? item.folder_id : params.folderId ?? undefined,
       itemVersion: typeof item?.version === "number" ? item.version : undefined,
     });
