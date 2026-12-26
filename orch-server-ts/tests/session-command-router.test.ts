@@ -1141,3 +1141,28 @@ it("honors explicit sandbox readiness before delivering to an existing session",
   tier = "full";
   await expect(deliver()).resolves.toMatchObject({ required_execution_tier: "full" });
 });
+
+it.each(["intervene", "ensure_session_running"])(
+  "routes %s for an unresolved backend only when a verified sandbox is ready",
+  async type => {
+    const registry = new InMemoryNodeRegistry();
+    registry.registerNode({
+      type: "node_register", node_id: "local", capabilities: { non_admin_sandbox_v1: true },
+    });
+    const node = registry.getConnectedNode("local")!;
+    const reportIsolationRefusal = vi.fn();
+    const router = new SessionCommandRouter({
+      registry,
+      reportIsolationRefusal,
+      resolveExecutionTier: async () => ({ tier: "restricted", steeringNextTurn: false }),
+    });
+    const followUp = () => router.prepareExecutionCommand(node, { type, agentSessionId: "legacy" });
+
+    await expect(followUp()).resolves.toMatchObject({ required_execution_tier: "restricted" });
+    node.capabilities.non_admin_sandbox_backends_v1 = ["claude"];
+    await expect(followUp()).resolves.toMatchObject({ required_execution_tier: "restricted" });
+    node.capabilities.non_admin_sandbox_backends_v1 = ["codex"];
+    await expect(followUp()).rejects.toMatchObject({ code: "SESSION_ISOLATION_UNAVAILABLE" });
+    expect(reportIsolationRefusal).toHaveBeenCalledWith("legacy", undefined);
+  },
+);

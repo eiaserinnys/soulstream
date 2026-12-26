@@ -334,7 +334,10 @@ export class SessionCommandRouter {
       : await this.resolveExecutionTier(id, undefined, deliveryId);
     const tier = typeof resolution === "string" ? resolution : resolution.tier;
     if (typeof resolution !== "string") requireAccount(resolution.accounts, resolution.backend, node, id, resolution.steeringNextTurn);
-    this.requireExecutionCapability(node, id, tier, typeof resolution === "string" ? undefined : resolution.backend);
+    const backend = typeof resolution === "string" ? undefined : resolution.backend;
+    const localLlm = backend === "llm" && typeof resolution !== "string" && !resolution.steeringNextTurn;
+    // Older sessions can lack backend metadata. The worker checks the actual backend.
+    this.requireExecutionCapability(node, id, tier, backend, undefined, backend === undefined || localLlm);
     if (typeof resolution !== "string" && resolution.steeringNextTurn && node.capabilities.steering_scope_v1 !== true) {
       this.reportIsolationRefusal?.(id);
       throw new SessionCommandRouteError({
@@ -382,10 +385,10 @@ export class SessionCommandRouter {
     tier: ExecutionTier,
     backend?: string,
     launch?: AgentLaunchProjection,
-    localLlm = false,
+    allowNodeReadiness = false,
   ): void {
     if (supportsExecutionTier(node.capabilities, tier, backend) ||
-        (localLlm && readySandboxBackends(node.capabilities).length > 0)) return;
+        (allowNodeReadiness && readySandboxBackends(node.capabilities).length > 0)) return;
     this.reportIsolationRefusal?.(agentSessionId, launch);
     throw new SessionCommandRouteError({
       code: "SESSION_ISOLATION_UNAVAILABLE",
