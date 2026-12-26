@@ -73,7 +73,7 @@ async function setup(
     runningSessions.push("profile-run", "personal-pas", "child-run", "grandchild-run");
   }
 
-  const node = createActionHarness({ ackFor: message => {
+  const node = createActionHarness({ maxConcurrent: 8, ackFor: message => {
     if (rejectNotice && message.type === "intervene") {
       return { status: "error", code: "INTERVENE_FAILED", message: "Coordinator rejected the notice" };
     }

@@ -174,7 +174,7 @@ describe("soul-server-ts affected CI gate", () => {
 
     const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
     expect(packageJson.scripts.typecheck).toBe("tsc -p tsconfig.typecheck.json");
-    expect(packageJson.scripts.test).toBe("vitest run");
+    expect(packageJson.scripts.test).toBe("vitest run --maxWorkers=2");
 
     const broadTestInclude = "tests/**/*.test.ts";
     expect(readFileSync(vitestConfigPath, "utf8"))
