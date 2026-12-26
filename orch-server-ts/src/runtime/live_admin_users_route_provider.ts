@@ -1,3 +1,4 @@
+import { beginHandover, changeAtomAccess, endHandover, retryAtomHandovers } from "../atom/atom_handover.js";
 import { recordChange } from "../audit/audit_writer.js";
 import { replaceAssignments, saveWithContradictionCheck } from "../admin/role_routes.js";
 import { readFolderPolicy } from "../board/folder_policy.js";
@@ -30,6 +31,7 @@ export type LiveAdminUsersRepository = DashboardUserRepository & Pick<
 >;
 
 export type CreateLiveAdminUsersRepositoryOptions = {
+  readonly atomConfig?: import("./live_provider_dependencies.js").LiveConfigProviderBoundary["getConfig"];
   readonly sqlResolver: LiveDbSqlResolver;
 };
 
@@ -166,6 +168,17 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
       const sql = await options.sqlResolver.resolveSql() as unknown as SqlClient;
       await sql.begin(async tx => {
         const [admin] = actor ? await tx`SELECT id FROM users WHERE email = ${actor}` : [];
+        const [target] = await tx`SELECT id FROM users WHERE email=${normalizeEmailOrEmpty(email)} FOR UPDATE`;
+        if (!target) throw userNotFoundError();
+        const [page] = await tx`SELECT 1 FROM pages WHERE created_by_user_id=${target.id} LIMIT 1`;
+        if (page) throw new AdminUsersRouteError("USER_IN_USE", "This person created a page. Disable the user instead.", 409);
+        await tx`SELECT id FROM handovers WHERE user_id=${target.id} FOR UPDATE`;
+        const result = await changeAtomAccess(tx, options.atomConfig, target.id, email, false,
+          { atom_person_id: null, atom_key_ids: [] });
+        if (result === "waiting" || result === "manual" ||
+            (result === "not_connected" && (await tx`SELECT 1 FROM atom_connection`).length)) {
+          throw new AdminUsersRouteError("USER_IN_USE", "Could not close Atom access. Disable the user instead.", 409);
+        }
         const id = await deleteAccount(tx, email);
         await revokeAccount(tx, id);
         await recordChange(tx, {
@@ -199,6 +212,8 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
           RETURNING *
         `;
         if (!row) throw userNotFoundError();
+        if (disabling) await beginHandover(tx, String(row.id), actor);
+        if (previous.disabled && !row.disabled) await endHandover(tx, String(row.id));
         if (row.disabled) await revokeAccount(tx, String(row.id));
         else if (previous.is_admin && !row.is_admin) {
           await tx`
@@ -226,9 +241,9 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
         }
         const user = { ...adminUserFromRow(row), slackId: anyStringOrNull(row.slack_id), disabled: row.disabled === true };
         const change = before && await agentOwnerAccessChange?.compare(changeSql, before, disabling ? user : undefined);
-        return { user, change };
+        return { user, change, accessChanged: previous.disabled !== row.disabled };
       }
-      const { user, change } = await sql.begin(async tx => {
+      const { user, change, accessChanged } = await sql.begin(async tx => {
         if (roleIds === undefined) return save(tx);
         const [admin] = actor ? await tx`SELECT id FROM users WHERE email = ${actor}` : [];
         if (!admin) throw new Error("Audit actor is unavailable");
@@ -236,6 +251,10 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
         return saveWithContradictionCheck(tx as unknown as LivePostgresSql, actorId, update.confirmContradictions,
           () => save(tx, actorId));
       });
+      if (accessChanged) {
+        void retryAtomHandovers(sql, options.atomConfig, user.id)
+          .catch(() => console.warn("Could not process Atom handover"));
+      }
       if (change) await agentOwnerAccessChange?.apply(sql as unknown as LivePostgresSql, change);
       return user;
     },

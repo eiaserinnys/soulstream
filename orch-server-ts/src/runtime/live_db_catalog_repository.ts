@@ -198,7 +198,7 @@ export function createLiveDbCatalogRepository(
         throw new Error("searchDbConnectionFactory is required");
       },
     };
-  const adminUsersRepository = createIdentityAwareAdminUsersRepository({ sqlResolver });
+  const adminUsersRepository = createIdentityAwareAdminUsersRepository({ sqlResolver, atomConfig: options.configProvider?.getConfig });
   const agentPortraitRepository = createLiveAgentPortraitRepository(sqlResolver, options.warn);
   const agentPortraitUrl: AgentPortraitUrlResolver = (agentId) =>
     agentPortraitUrlFor(agentPortraitRepository, agentId);

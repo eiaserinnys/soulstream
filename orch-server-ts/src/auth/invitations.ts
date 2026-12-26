@@ -92,7 +92,7 @@ export function invitations(
           await tx`SELECT pg_advisory_xact_lock(hashtext('user_email_rename'))`;
           const [invite] =
             await tx`UPDATE invitations i SET accepted_at=now() FROM users admin
-            WHERE i.created_by=admin.id AND i.token_hash=${hash} AND i.email=${email}
+            WHERE i.created_by=admin.id AND NOT admin.disabled AND i.token_hash=${hash} AND i.email=${email}
             AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>now()
             AND NOT EXISTS (SELECT FROM users WHERE email=${email})
             AND NOT EXISTS (SELECT FROM user_email_aliases WHERE email=${email})
