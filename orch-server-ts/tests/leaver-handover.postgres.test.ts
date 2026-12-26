@@ -1,3 +1,7 @@
+import { registerPageYjsHostOperationRoutes } from "../src/page/page_host_operations.js";
+import { PageRepository } from "../src/page/page_repository.js";
+import { PageYjsService } from "../src/page/page_service.js";
+import { mutateCardRouteBody, type CardRouteBodyOptions } from "../src/cards/card_route_body.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { SqlRecurringJobRepository } from "../src/recurring-jobs/repository.js";
@@ -20,6 +24,11 @@ import { registerAgentOwnersRoutes } from "../src/admin/agent_owners_routes.js";
 import { resolveAgentEffectivePermission } from "../src/session/agent_effective_permission.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
+import { registerMcpHostRoutes } from "../src/mcp/mcp_host_routes.js";
+import type { McpHostOptions } from "../src/mcp/types.js";
+import { registerAgentProfileRoutes } from "../src/node/agent_profile_routes.js";
+import { createLiveAgentProfileRepository } from "../src/runtime/live_agent_profile_repository.js";
+import { createFakeAgentPortraits } from "./fake_agent_portraits.js";
 
 it("replaces only a transferred PAS starter and preserves creator history", async () => {
   const db = await openIsolatedPostgres();
@@ -43,6 +52,14 @@ it("replaces only a transferred PAS starter and preserves creator history", asyn
       VALUES ('hidden','Hidden','private','a',${old!.id}),('visible','Visible','open','a',${next!.id})`;
     await db.sql`INSERT INTO events(session_id,id,event_type,payload,searchable_text) VALUES ('pas',1,'user_message','{"input_id":"input"}','previous conversation')`;
     const before = await readFolderPolicy(sql, next!.id);
+    await db.sql`INSERT INTO pages(id,title,folder_id,created_by_user_id)
+      VALUES ('secret-page','Secret page','private',${old!.id}),('visible-page','Visible page','open',${next!.id})`;
+    registerPageYjsHostOperationRoutes(app, {
+      service: new PageYjsService({ repository: new PageRepository(resolverFor(sql)) }),
+      nodeCredentials: null,
+      authBearerToken: "fixture",
+      resolveContextAccess: async (id) => (await resolveAgentEffectivePermission(sql, id)).access,
+    });
     expect(before.allows("private", "view")).toBe(false);
     const response = await app.inject({
       method: "POST",
@@ -52,6 +69,34 @@ it("replaces only a transferred PAS starter and preserves creator history", asyn
     expect(response.statusCode, response.body).toBe(204);
     expect((await resolveAgentEffectivePermission(sql, "pas")).access.policy?.userId).toBe(next!.id);
     const effective = await resolveAgentEffectivePermission(sql, "pas");
+    const page = (page_id: string) =>
+      app.inject({
+        method: "POST",
+        url: "/api/page-yjs/host/get-context-page",
+        headers: { authorization: "Bearer fixture" },
+        payload: { context_session_id: "pas", page_id },
+      });
+    expect((await page("secret-page")).statusCode).toBe(404);
+    expect((await page("visible-page")).statusCode).toBe(200);
+    const cards = new CardControlPlaneService(createFolderContentSqlAdapter(sql), {
+      appendEventTx: async () => {
+        throw Error("no writes expected");
+      },
+    });
+    const routes = {
+      cardServiceProvider: async () => cards,
+      provider: { listFolders: async () => db.sql`SELECT * FROM folders` },
+    } as unknown as CardRouteBodyOptions;
+    await expect(
+      mutateCardRouteBody(
+        routes,
+        "add_card_comment",
+        "hidden",
+        { text: "blocked" },
+        () => effective.access,
+        () => ({ actorKind: "agent", actorSessionId: "pas" }),
+      ),
+    ).rejects.toMatchObject({ statusCode: 403 });
     await db.sql`INSERT INTO sessions(session_id,created_by_user_id,agent_owner_user_id,metadata) VALUES ('ordinary',${old!.id},${next!.id},'[]')`;
     expect((await resolveAgentEffectivePermission(sql, "ordinary")).explain("open").level).toBe("none");
     expect(effective.explain("private").level).toBe("none");
@@ -290,9 +335,6 @@ it("collects all eight kinds once, guards decisions and retains the maker", asyn
   }
 }, 120000);
 
-import { registerMcpHostRoutes } from "../src/mcp/mcp_host_routes.js";
-import type { McpHostOptions } from "../src/mcp/types.js";
-
 it("rejects members and Admin agents on every route, including call_settings_api", async () => {
   const app = Fastify();
   const isAdminEmail = (email: string) => email === "admin@example.test";
@@ -340,10 +382,6 @@ it("rejects members and Admin agents on every route, including call_settings_api
     await app.close();
   }
 });
-
-import { registerAgentProfileRoutes } from "../src/node/agent_profile_routes.js";
-import { createLiveAgentProfileRepository } from "../src/runtime/live_agent_profile_repository.js";
-import { createFakeAgentPortraits } from "./fake_agent_portraits.js";
 
 it("keeps the original profile creator through edits and legacy transfer", async () => {
   const db = await openIsolatedPostgres();
