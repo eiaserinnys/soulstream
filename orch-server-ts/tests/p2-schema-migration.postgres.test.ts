@@ -589,3 +589,51 @@ it("keeps person keys independent of the Atom connection across upgrades", async
     await cleanup();
   }
 }, 60000);
+
+it("adds independent folder stars without copying or changing shared stars", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const definition = () => sql`
+      SELECT column_name, data_type, is_nullable, column_default
+      FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'person_starred_folders'
+      ORDER BY ordinal_position`;
+    const fresh = await definition();
+    expect(fresh).toHaveLength(4);
+    await sql`DROP TABLE person_starred_folders`;
+    const [a, b] = await sql`INSERT INTO users(email) VALUES ('a@stars.test'), ('b@stars.test') RETURNING id`;
+    await sql`INSERT INTO pages(id, title, metadata) VALUES
+      ('p1', 'One', '{"starred":true}'), ('p2', 'Two', '{"starred":true}')`;
+    await sql`INSERT INTO folders(id, name, project_page_id) VALUES ('f1', 'One', 'p1'), ('f2', 'Two', 'p2')`;
+    await sql`INSERT INTO planner_starred_page_order VALUES ('p1', 9), ('p2', 2)`;
+    const shared = () => sql`SELECT page_id, position, metadata FROM planner_starred_page_order
+      JOIN pages ON pages.id = page_id ORDER BY position`;
+    const before = await shared();
+    await sql.unsafe(readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/055_person_starred_folders.sql", import.meta.url), "utf8",
+    ));
+    expect(await definition()).toEqual(fresh);
+    expect(await shared()).toEqual(before);
+    const stars = () => sql`SELECT user_id, folder_id, position::int FROM person_starred_folders
+      ORDER BY position, folder_id`;
+    expect(await stars()).toEqual([]);
+    const star = (user: string, folder: string, position: number) => sql`
+      INSERT INTO person_starred_folders(user_id, folder_id, position) VALUES (${user}, ${folder}, ${position})`;
+    await star(a!.id, "f1", 0);
+    await star(b!.id, "f1", 2);
+    await expect(star(a!.id, "f1", 3)).rejects.toMatchObject({ code: "23505" });
+    await expect(star(b!.id, "f2", -1)).rejects.toMatchObject({ code: "23514" });
+    await star(b!.id, "f2", 1);
+    const remaining = [
+      { user_id: b!.id, folder_id: "f2", position: 1 },
+      { user_id: b!.id, folder_id: "f1", position: 2 },
+    ];
+    expect(await stars()).toEqual([{ user_id: a!.id, folder_id: "f1", position: 0 }, ...remaining]);
+    await sql`DELETE FROM users WHERE id = ${a!.id}`;
+    expect(await stars()).toEqual(remaining);
+    await sql`DELETE FROM folders WHERE id = 'f1'`;
+    expect(await stars()).toEqual([remaining[0]]);
+  } finally {
+    await cleanup();
+  }
+}, 60000);
