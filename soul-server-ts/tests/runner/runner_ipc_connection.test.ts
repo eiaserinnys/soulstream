@@ -234,6 +234,7 @@ describe("RunnerIpcConnection", () => {
       const hostConnection = new RunnerIpcConnection(host);
       const failure = vi.fn();
       hostConnection.onFailure(failure);
+      const requestRead = new Promise<void>((resolve) => runner.once("data", () => resolve()));
       const controller = new AbortController();
       const pending = hostConnection.request(
         prepareSessionCommandFrame(`prepare-${mode}`, "session-1"),
@@ -243,7 +244,11 @@ describe("RunnerIpcConnection", () => {
       await vi.waitFor(() => expect(hostConnection.pendingRequestCount).toBe(1));
 
       if (mode === "abort") controller.abort(new Error("cancelled"));
-      if (mode === "close") runner.destroy();
+      if (mode === "close") {
+        // Closing with unread bytes makes Linux report ECONNRESET instead of a clean close.
+        await requestRead;
+        runner.destroy();
+      }
 
       await expect(pending).rejects.toThrow(
         mode === "timeout" ? "timed out" : mode === "abort" ? "cancelled" : "closed",
