@@ -84,6 +84,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "audit_log", label: "settings.tabs.audit_log.label", description: "settings.tabs.audit_log.description", group: "records", adminOnly: true, icon: ScrollText },
   { id: "session_review", label: "settings.tabs.session_review.label", description: "settings.tabs.session_review.description", group: "records", adminOnly: true, icon: ShieldCheck },
   { id: "contradictions", label: "settings.tabs.contradictions.label", description: "settings.tabs.contradictions.description", group: "records", adminOnly: true, icon: CircleAlert },
+  { id: "page_placement", label: "settings.tabs.page_placement.label", description: "settings.tabs.page_placement.description", group: "records", adminOnly: true, icon: Library },
   { id: "agent_owners", label: "settings.tabs.agent_owners.label", description: "settings.tabs.agent_owners.description", group: "records", adminOnly: true, icon: Bot },
   { id: "users", label: "settings.tabs.users.label", description: "settings.tabs.users.description", group: "records", adminOnly: true, icon: Users },
   { id: "access_explain", label: "settings.tabs.access_explain.label", description: "settings.tabs.access_explain.description", group: "records", adminOnly: true, icon: ShieldCheck },

@@ -269,6 +269,26 @@ describe("session create node resource overload selection", () => {
       .toBe("node-overloaded-light");
   });
 
+  it("chooses an idle-CPU node over a lower-session node under CPU pressure", () => {
+    const registry = registryWithNodes([
+      {
+        nodeId: "node-session-lighter-cpu-pressure",
+        maxConcurrent: 8,
+        resources: resourceSnapshot({ cores: 6, loadAvg1m: 7.2 }),
+      },
+      {
+        nodeId: "node-session-heavier-cpu-idle",
+        maxConcurrent: 8,
+        resources: resourceSnapshot({ cores: 6, loadAvg1m: 0.24 }),
+      },
+    ]);
+    reportRunningSessions(registry, "node-session-lighter-cpu-pressure", 2);
+    reportRunningSessions(registry, "node-session-heavier-cpu-idle", 3);
+
+    expect(selectNodeForSessionCreate(registry, { profileId: "agent-q" }).node.nodeId)
+      .toBe("node-session-heavier-cpu-idle");
+  });
+
   it("breaks a session load ratio tie by lower 1m load per core when both nodes report resources", () => {
     const registry = registryWithNodes([
       {

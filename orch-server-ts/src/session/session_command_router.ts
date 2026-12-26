@@ -10,6 +10,7 @@ import type {
 import { type CreateSessionNodeCommandPayload, type NodeConnectionSnapshot, InMemoryNodeRegistry } from "../node/registry.js";
 import type { AgentProfileRecord } from "../node/agent_profile_routes.js";
 import {
+  isResourceOverloaded,
   SessionCreateNodeSelectionError,
   selectNodeForSessionCreate,
   type SessionCreateNodeSelection,
@@ -307,7 +308,8 @@ export class SessionCommandRouter {
 
   isNodeAtCapacity(nodeId: string): boolean {
     const load = this.registry.getReportedRunnerLoad(nodeId);
-    return load !== undefined && load.runningSessionCount >= load.maxConcurrent;
+    return (load !== undefined && load.runningSessionCount >= load.maxConcurrent)
+      || isResourceOverloaded(this.registry.getConnectedNode(nodeId)?.resources);
   }
   async waitForNode(nodeId?: string): Promise<void> { await this.registry.waitForNode(nodeId); }
 

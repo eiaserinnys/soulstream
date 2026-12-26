@@ -895,6 +895,48 @@ describe("SessionCommandRouter node concurrency saturation", () => {
     }));
   });
 
+  it("reports resource overload as capacity even below the session limit", () => {
+    const { registry } = createRegistry();
+    const resources = (availableBytes: number, loadAvg1m: number) => ({
+      collectedAt: "2026-12-26T00:00:00.000Z",
+      cpu: { usagePercent: 50, cores: 4, loadAvg1m },
+      memory: {
+        usagePercent: 50,
+        usedBytes: 8 * 1024 ** 3 - availableBytes,
+        availableBytes,
+        totalBytes: 8 * 1024 ** 3,
+      },
+      disk: null,
+      diskQueue: null,
+    });
+    const registerNodeWithResources = (
+      nodeId: string,
+      nodeResources: ReturnType<typeof resources>,
+    ) => {
+      registry.registerNode({
+        type: "node_register",
+        node_id: nodeId,
+        agents: [{ id: "fake-agent", backend: "codex" }],
+        supported_backends: ["codex"],
+        capabilities: { runner_inventory_v1: true, max_concurrent: 8 },
+        resources: nodeResources,
+      });
+      registry.receiveNodeMessage(nodeId, {
+        type: "runner_inventory",
+        running_session_ids: [`${nodeId}-running-0`],
+      });
+    };
+    registerNodeWithResources("node-cpu-overloaded", resources(4 * 1024 ** 3, 6));
+    registerNodeWithResources("node-memory-low", resources(512 * 1024 ** 2, 1));
+    registerNodeWithResources("node-resource-healthy", resources(2 * 1024 ** 3, 1));
+    const router = new SessionCommandRouter({ registry });
+
+    expect(router.isNodeAtCapacity("node-cpu-overloaded")).toBe(true);
+    expect(router.isNodeAtCapacity("node-memory-low")).toBe(true);
+    expect(router.isNodeAtCapacity("node-resource-healthy")).toBe(false);
+    expect(router.isNodeAtCapacity("node-missing")).toBe(false);
+  });
+
   it("routes bypass_concurrency_limit payloads and createSession options to a saturated node", () => {
     const { registry } = createRegistry();
     registerBareNode(registry, "node-full", 2, 2);
