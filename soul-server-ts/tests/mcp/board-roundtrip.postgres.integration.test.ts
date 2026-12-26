@@ -104,6 +104,37 @@ describe("folder-board-custom-view MCP roundtrip", () => {
     });
   });
 
+  it("appends markdown with optimistic concurrency and publishes the updated preview", async () => {
+    await h.seed();
+    const document_id = "append-test-doc";
+    const created = await h.call("create_markdown_document", {
+      document_id,
+      folder_id: "00000000-0000-4000-8000-000000000001",
+      title: "문서",
+      body: "찾을 본문",
+    }, context);
+    expect(created.isError).toBeUndefined();
+    const update = (fields: Record<string, unknown>) => h.call("update_markdown_document", { document_id, ...fields }, context);
+    const first = await update({ expected_version: 1, append: "\n\nFirst entry" });
+    expect(first.structuredContent).toMatchObject({ title: "문서", body: "찾을 본문\n\nFirst entry", version: 2 });
+    expect((await update({ expected_version: 1, append: "stale" })).isError).toBe(true);
+    expect((await update({ expected_version: 2, append: "", body: "" })).isError).toBe(true);
+    const second = await update({ expected_version: 2, title: "Renamed", append: "\nSecond entry" });
+    expect(second.structuredContent).toMatchObject({ title: "Renamed", body: "찾을 본문\n\nFirst entry\nSecond entry", version: 3 });
+    const audit = await h.h.sql`SELECT item_version FROM audit_entries
+      WHERE action = 'document.update' AND item_id = ${document_id} ORDER BY item_version`;
+    expect(audit.map(entry => Number(entry.item_version))).toEqual([2, 3]);
+    expect(h.events).toContainEqual(expect.objectContaining({ type: "page_updated", page_id: document_id, version: 3 }));
+    expect(h.events).toContainEqual(expect.objectContaining({
+      type: "catalog_updated",
+      board_items_delta: expect.objectContaining({
+        [`markdown:${document_id}`]: expect.objectContaining({ metadata: {
+          title: "Renamed", preview: "찾을 본문 First entry Second entry", version: 3,
+        } }),
+      }),
+    }));
+  });
+
   it("moves markdown documents together and preserves their IDs", async () => {
     await h.seed();
     const source = "00000000-0000-4000-8000-000000000001";

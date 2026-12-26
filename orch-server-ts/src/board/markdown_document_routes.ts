@@ -255,7 +255,7 @@ function parseCreateBody(body: unknown): Validation<{ folderId: string; title: s
 
 function parseUpdateBody(
   body: unknown,
-): Validation<{ expectedVersion: number; title?: string; body?: string }> {
+): Validation<{ expectedVersion: number; title?: string; body?: string; append?: string }> {
   const object = parseObjectBody(body);
   if (!object.ok) return object;
   if (!hasOwn(object.value, "expectedVersion")) {
@@ -264,7 +264,7 @@ function parseUpdateBody(
   const expectedVersion = requiredBoardInteger(object.value, "expectedVersion");
   if (!expectedVersion.ok) return expectedVersion;
 
-  const payload: { expectedVersion: number; title?: string; body?: string } = {
+  const payload: { expectedVersion: number; title?: string; body?: string; append?: string } = {
     expectedVersion: expectedVersion.value,
   };
   if (hasOwn(object.value, "title") && object.value.title !== null) {
@@ -277,7 +277,15 @@ function parseUpdateBody(
     if (!markdownBody.ok) return markdownBody;
     payload.body = markdownBody.value;
   }
-  if (payload.title === undefined && payload.body === undefined) {
+  if (hasOwn(object.value, "append")) {
+    const append = requiredString(object.value, "append");
+    if (!append.ok) return append;
+    payload.append = append.value;
+  }
+  if (payload.body !== undefined && payload.append !== undefined) {
+    return { ok: false, message: "body and append are mutually exclusive" };
+  }
+  if (payload.title === undefined && payload.body === undefined && payload.append === undefined) {
     return { ok: false, message: "No fields to update" };
   }
   return { ok: true, value: payload };

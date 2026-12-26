@@ -5,7 +5,7 @@ export interface CatalogFolderContentPort {
   moveSessionsToFolder(sessionIds: readonly string[], folderId: string | null, confirmAccessLoss?: boolean): Promise<{ sessionIds: string[]; didCommit: boolean }>;
   createMarkdownDocument(input: { actorSessionId?:string|null; folderId: string; title: string; body: string; x?: number; y?: number; documentId?: string }):
     Promise<{ document: MarkdownDocumentRow; boardItem: CatalogBoardItemRow }>;
-  updateMarkdownDocument(documentId: string, fields: { title?: string; body?: string; expectedVersion: number }): Promise<MarkdownDocumentRow | null>;
+  updateMarkdownDocument(documentId: string, fields: { title?: string; body?: string; append?: string; expectedVersion: number }): Promise<MarkdownDocumentRow | null>;
   deleteMarkdownDocument(documentId: string): Promise<void>;
 }
 
@@ -24,7 +24,7 @@ export class CatalogBoardItemService {
     return this.db.getMarkdownDocument(documentId);
   }
 
-  async updateMarkdownDocument(documentId: string, fields: { title?: string; body?: string; expectedVersion: number }): Promise<MarkdownDocumentRow | null> {
+  async updateMarkdownDocument(documentId: string, fields: { title?: string; body?: string; append?: string; expectedVersion: number }): Promise<MarkdownDocumentRow | null> {
     return await this.host.updateMarkdownDocument(documentId, fields);
   }
 

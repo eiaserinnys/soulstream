@@ -81,12 +81,13 @@ export class MarkdownDocumentService {
     return { document: result.document, boardItem: result.boardItem };
   }
 
-  async update(id: string, fields: { expectedVersion: number; title?: string; body?: string }, actor: DocumentActor = { actorSessionId: null }): Promise<MarkdownDocumentRow | null> {
+  async update(id: string, fields: { expectedVersion: number; title?: string; body?: string; append?: string }, actor: DocumentActor = { actorSessionId: null }): Promise<MarkdownDocumentRow | null> {
     const sql = await this.resolver.resolveSql();
     const result = await sql.begin(async tx => {
       const rows = await tx<readonly MarkdownDbRow[]>`
         UPDATE markdown_documents SET title = COALESCE(${fields.title ?? null}, title),
-          body = COALESCE(${fields.body ?? null}, body), version = version + 1, updated_at = NOW()
+          body = COALESCE(${fields.body ?? null}, body || ${fields.append ?? null}, body),
+          version = version + 1, updated_at = NOW()
         WHERE id = ${id} AND version = ${fields.expectedVersion} RETURNING *
       `;
       const doc = rows[0];

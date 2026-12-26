@@ -110,8 +110,11 @@ export const boardHandlers = {
   },
   update_markdown_document: async (o, a, c) => {
     const service = services(o, c);
-    const call: (input: Args) => Promise<CallToolResult> = async ({ document_id, expected_version, title, body }) => {
-      if (title === undefined && body === undefined) {
+    const call: (input: Args) => Promise<CallToolResult> = async ({ document_id, expected_version, title, body, append }) => {
+      if (body !== undefined && append !== undefined) {
+        return errorResult("body and append are mutually exclusive");
+      }
+      if (title === undefined && body === undefined && append === undefined) {
         return errorResult("No fields to update");
       }
       const document = await service.catalog.updateMarkdownDocument(
@@ -120,6 +123,7 @@ export const boardHandlers = {
           expectedVersion: expected_version,
           ...(title !== undefined ? { title } : {}),
           ...(body !== undefined ? { body } : {}),
+          ...(append !== undefined ? { append } : {}),
         },
       );
       if (!document) return errorResult("document not found");

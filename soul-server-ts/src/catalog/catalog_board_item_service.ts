@@ -28,7 +28,7 @@ export class CatalogBoardItemService {
     return this.db.getMarkdownDocument(documentId);
   }
 
-  async updateMarkdownDocument(documentId: string, fields: { title?: string; body?: string; expectedVersion: number }): Promise<MarkdownDocumentRow | null> {
+  async updateMarkdownDocument(documentId: string, fields: { title?: string; body?: string; append?: string; expectedVersion: number }): Promise<MarkdownDocumentRow | null> {
     return await this.host.updateMarkdownDocument("", documentId, fields);
   }
 

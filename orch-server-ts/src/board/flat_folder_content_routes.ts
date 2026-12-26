@@ -11,7 +11,9 @@ const schemas = {
   "create-markdown-document": z.object({ folderId: z.string().min(1), title: z.string(), body: z.string(),
     documentId: z.string().min(1).max(200).optional(), x: z.number().optional(), y: z.number().optional() }).strict(),
   "update-markdown-document": z.object({ documentId: z.string().min(1), fields: z.object({
-    expectedVersion: z.number().int().positive(), title: z.string().optional(), body: z.string().optional() }).strict() }).strict(),
+    expectedVersion: z.number().int().positive(), title: z.string().optional(), body: z.string().optional(), append: z.string().optional(),
+  }).strict().refine(fields => fields.body === undefined || fields.append === undefined, "body and append are mutually exclusive")
+    .refine(fields => fields.title !== undefined || fields.body !== undefined || fields.append !== undefined, "No fields to update") }).strict(),
   "delete-markdown-document": z.object({ documentId: z.string().min(1) }).strict(),
   "move-markdown-document": z.object({ documentId: z.string().min(1), folderId: z.string().min(1) }).strict(),
   "move-board-item-to-folder": z.object({ boardItemId: z.string().min(1), folderId: z.string().min(1), idempotencyKey: z.string().min(1) }).strict(),

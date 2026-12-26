@@ -3131,13 +3131,16 @@
     "name": "update_card_brief"
   },
   {
-    "description": "마크다운 문서 제목 또는 본문 수정.",
+    "description": "마크다운 문서 제목 또는 본문 수정. append는 구분자 없이 본문 끝에 추가하며 body와 함께 사용할 수 없다.",
     "execution": {
       "taskSupport": "forbidden"
     },
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
+        "append": {
+          "type": "string"
+        },
         "body": {
           "type": "string"
         },

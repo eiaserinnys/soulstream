@@ -13,7 +13,7 @@ export async function createLocalMarkdownDocument(
 
 export async function updateLocalMarkdownDocument(
   reply: FastifyReply, service: MarkdownDocumentService, documentId: string,
-  fields: { expectedVersion: number; title?: string; body?: string },
+  fields: { expectedVersion: number; title?: string; body?: string; append?: string },
   actor?: Parameters<MarkdownDocumentService["update"]>[2],
 ): Promise<FastifyReply> {
   try {
