@@ -262,16 +262,17 @@ function leastLoaded(
     );
   }
   const healthy = available.filter(({ candidate }) => !isResourceOverloaded(candidate.node.resources));
-  return (healthy.length > 0 ? healthy : available)
+  const comparePressure = healthy.length > 0;
+  return (comparePressure ? healthy : available)
     .reduce((selected, candidate) =>
-      prefersCandidate(candidate, selected) ? candidate : selected,
+      prefersCandidate(candidate, selected, comparePressure) ? candidate : selected,
     ).candidate;
 }
 
 const OVERLOAD_LOAD_PER_CORE = 1.4;
 const MIN_AVAILABLE_MEMORY_BYTES = 1024 * 1024 * 1024;
 
-function isResourceOverloaded(resources: NodeConnectionSnapshot["resources"]): boolean {
+export function isResourceOverloaded(resources: NodeConnectionSnapshot["resources"]): boolean {
   if (resources === undefined) return false;
   const loadPerCore = cpuLoadPerCore(resources);
   const cpuOverloaded = loadPerCore !== undefined && loadPerCore >= OVERLOAD_LOAD_PER_CORE;
@@ -283,13 +284,30 @@ type ReportedLoad = {
   load: { runningSessionCount: number; maxConcurrent: number };
 };
 
-function prefersCandidate(candidate: ReportedLoad, selected: ReportedLoad): boolean {
+function prefersCandidate(
+  candidate: ReportedLoad,
+  selected: ReportedLoad,
+  comparePressure: boolean,
+): boolean {
   const candidateRatio = loadRatio(candidate.load);
   const selectedRatio = loadRatio(selected.load);
-  if (candidateRatio !== selectedRatio) return candidateRatio < selectedRatio;
   const candidateLoad = cpuLoadPerCore(candidate.candidate.node.resources);
   const selectedLoad = cpuLoadPerCore(selected.candidate.node.resources);
+  if (comparePressure) {
+    const candidatePressure = effectivePressure(candidateRatio, candidateLoad);
+    const selectedPressure = effectivePressure(selectedRatio, selectedLoad);
+    if (candidatePressure !== selectedPressure) return candidatePressure < selectedPressure;
+  }
+  if (candidateRatio !== selectedRatio) return candidateRatio < selectedRatio;
   return candidateLoad !== undefined && selectedLoad !== undefined && candidateLoad < selectedLoad;
+}
+
+function effectivePressure(
+  sessionRatio: number,
+  cpuLoad: number | undefined,
+): number {
+  if (cpuLoad === undefined) return sessionRatio;
+  return Math.max(sessionRatio, cpuLoad / OVERLOAD_LOAD_PER_CORE);
 }
 
 function cpuLoadPerCore(resources: NodeConnectionSnapshot["resources"]): number | undefined {
