@@ -3,7 +3,37 @@ import type { useTranslation } from "react-i18next";
 type Translate = ReturnType<typeof useTranslation>["t"];
 import type { CardItemEvidence } from "@seosoyoung/soul-ui/cards/card-types";
 import { attachmentContentUrl, type ChatAttachmentItem } from "@seosoyoung/soul-ui/lib/chat-attachment-model";
+import { rememberAttachmentContentReadable } from "@seosoyoung/soul-ui/lib/attachment-download";
 import type { AttachmentReadContext } from "./card-attachment-selection";
+
+export const ATTACHMENT_ASSET_CACHE_MAX_ENTRIES = 128;
+const committedDescriptors = new Map<string, AttachmentDescriptor>();
+
+export function clearAttachmentAssetCache(): void {
+  committedDescriptors.clear();
+}
+
+function readCachedDescriptor(url: string): AttachmentDescriptor | null {
+  const cached = committedDescriptors.get(url);
+  if (cached === undefined) return null;
+  committedDescriptors.delete(url);
+  committedDescriptors.set(url, cached);
+  return cached;
+}
+
+function writeCachedDescriptor(url: string, descriptor: AttachmentDescriptor): void {
+  committedDescriptors.delete(url);
+  committedDescriptors.set(url, descriptor);
+  while (committedDescriptors.size > ATTACHMENT_ASSET_CACHE_MAX_ENTRIES) {
+    const oldest = committedDescriptors.keys().next().value;
+    if (oldest === undefined) break;
+    committedDescriptors.delete(oldest);
+  }
+}
+
+function throwIfAborted(signal: AbortSignal): void {
+  if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+}
 
 export type AttachmentAssetLoadInput = {
   attachmentId: string;
@@ -34,6 +64,13 @@ export async function loadAttachmentAsset(
   t: Translate = adminTranslation(),
 ): Promise<AttachmentLoadResult> {
   const metadataUrl = `/api/attachments/${encodeURIComponent(reference.attachmentId)}?${attachmentContextQuery(reference.context)}`;
+  throwIfAborted(signal);
+  const contentUrl = attachmentContentUrl(reference.attachmentId, reference.context);
+  const cachedDescriptor = readCachedDescriptor(metadataUrl);
+  if (cachedDescriptor !== null) {
+    rememberAttachmentContentReadable(contentUrl);
+    return { item: committedItem(reference, cachedDescriptor, contentUrl) };
+  }
   let response: Response;
   try {
     response = await fetch(metadataUrl, { credentials: "same-origin", signal });
@@ -51,23 +88,30 @@ export async function loadAttachmentAsset(
   }
 
   const descriptor = body.descriptor;
-  const contentUrl = attachmentContentUrl(reference.attachmentId, reference.context);
+  writeCachedDescriptor(metadataUrl, descriptor);
+  rememberAttachmentContentReadable(contentUrl);
+  return { item: committedItem(reference, descriptor, contentUrl) };
+}
+
+function committedItem(
+  reference: AttachmentAssetLoadInput,
+  descriptor: AttachmentDescriptor,
+  contentUrl: string,
+): ChatAttachmentItem {
   return {
-    item: {
-      key: reference.key,
-      name: descriptor.name,
-      mimeType: descriptor.mime_type,
-      byteSize: descriptor.byte_size,
-      previewKind: descriptor.preview_kind,
-      availability: "ready",
-      previewUrl: descriptor.preview_kind === "info" ? null : contentUrl,
-      originalUrl: attachmentContentUrl(reference.attachmentId, reference.context, true),
-      legacySources: [],
-      source: {
-        kind: "asset",
-        attachmentId: reference.attachmentId,
-        context: reference.context,
-      },
+    key: reference.key,
+    name: descriptor.name,
+    mimeType: descriptor.mime_type,
+    byteSize: descriptor.byte_size,
+    previewKind: descriptor.preview_kind,
+    availability: "ready",
+    previewUrl: descriptor.preview_kind === "info" ? null : contentUrl,
+    originalUrl: attachmentContentUrl(reference.attachmentId, reference.context, true),
+    legacySources: [],
+    source: {
+      kind: "asset",
+      attachmentId: reference.attachmentId,
+      context: reference.context,
     },
   };
 }

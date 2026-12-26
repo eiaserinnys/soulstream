@@ -14,7 +14,7 @@ import { createTestOrchConfig } from "./orch_test_config.js";
 const config = createTestOrchConfig();
 
 describe("session event attachment route", () => {
-  it("returns missing and unavailable items with private no-store headers", async () => {
+  it("returns the attachment projection with a private cache and ETag", async () => {
     const responseBody: SessionEventAttachmentResponse = {
       event_id: 42,
       items: [
@@ -46,13 +46,39 @@ describe("session event attachment route", () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.headers["cache-control"]).toContain("private");
-    expect(response.headers["cache-control"]).toContain("no-store");
+    expect(response.headers["cache-control"]).toBe("private, max-age=3600");
+    expect(response.headers.etag).toMatch(/^"[0-9a-f]{64}"$/);
     expect(response.json()).toEqual(responseBody);
     expect(accessProvider.requireSessionAccess).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: "sess-1" }),
     );
     expect(readEventAttachments).toHaveBeenCalledWith("sess-1", 42);
+    await app.close();
+  });
+
+  it("answers If-None-Match with 304 and keeps failures uncached", async () => {
+    const responseBody: SessionEventAttachmentResponse = { event_id: 42, items: [] };
+    const readEventAttachments = vi.fn(async (_sessionId: string, eventId: number) =>
+      eventId === 42 ? responseBody : null);
+    const { app } = createHarness({ readEventAttachments });
+    const url = "/api/sessions/sess-1/events/42/attachments";
+
+    const first = await app.inject({ method: "GET", url });
+    const etag = first.headers.etag as string;
+    expect(etag).toMatch(/^"[0-9a-f]{64}"$/);
+
+    const cached = await app.inject({ method: "GET", url, headers: { "if-none-match": etag } });
+    expect(cached.statusCode).toBe(304);
+    expect(cached.headers.etag).toBe(etag);
+    expect(cached.headers["cache-control"]).toBe("private, max-age=3600");
+    expect(cached.rawPayload).toHaveLength(0);
+
+    const missing = await app.inject({
+      method: "GET",
+      url: "/api/sessions/sess-1/events/43/attachments",
+    });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.headers["cache-control"]).toBe("private, no-store");
     await app.close();
   });
 

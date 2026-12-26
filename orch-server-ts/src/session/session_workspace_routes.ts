@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { SessionWorkspaceDiffResponse, SessionWorkspaceResponse, SessionWorkspaceSessionDiffResponse } from "@soulstream/wire-schema/session-workspace";
+import { etagMatches, quotedSha256Etag } from "../attachments/attachment_read_http.js";
 import { relativePath } from "./session_file_activity.js";
 import { SessionResourceAccessError, type SessionResourceAccessProvider } from "./session_resource_access.js";
 
@@ -36,7 +37,10 @@ export function registerSessionWorkspaceRoutes(app: FastifyInstance, options: Se
       const result=await opened.readFile(file,offset,length);
       if(range !== undefined && offset >= result.size) { reply.header("Content-Range",`bytes */${result.size}`); throw new WorkspaceRouteError(416,"range outside file"); }
       const bytes=Buffer.from(result.content_b64,"base64");
-      reply.header("Content-Type",result.content_type).header("Content-Length",bytes.length).header("Accept-Ranges","bytes");
+      const etag=quotedSha256Etag(bytes);
+      const ifNoneMatch=typeof request.headers["if-none-match"] === "string" ? request.headers["if-none-match"] : undefined;
+      if(etagMatches(ifNoneMatch, etag)) return reply.code(304).header("ETag",etag).header("Cache-Control","private, no-cache").send();
+      reply.header("Content-Type",result.content_type).header("Content-Length",bytes.length).header("Accept-Ranges","bytes").header("ETag",etag).header("Cache-Control","private, no-cache");
       if(query.download === "true") reply.header("Content-Disposition",`attachment; filename*=UTF-8''${encodeURIComponent(query.path.split(/[\\/]/).pop() ?? "file")}`);
       if(range !== undefined) reply.code(206).header("Content-Range",`bytes ${result.offset}-${result.offset+result.length-1}/${result.size}`);
       return reply.send(bytes);

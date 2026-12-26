@@ -23,13 +23,6 @@ function duration(ms:number):string {
  const seconds=Math.floor(ms/1000),hours=Math.floor(seconds/3600),minutes=Math.floor(seconds/60)%60;
  return hours?`${hours}:${String(minutes).padStart(2,"0")}:${String(seconds%60).padStart(2,"0")}`:`${minutes}:${String(seconds%60).padStart(2,"0")}`;
 }
-function selection(entry:CardItemEvidence):ChatAttachmentItem|null {
- const asset=cardAttachmentSelectionFromEvidence(entry);
- if(asset)return asset;
- if(entry.type!=="image")return null;
- const src=entry.originalUrl??entry.url;
- return {key:`image:${src}`,name:entry.label,mimeType:null,byteSize:null,previewKind:"image",availability:"ready",previewUrl:src,originalUrl:src,legacySources:[],source:{kind:"markdown-image",src,alt:entry.label}};
-}
 
 export function CardEvidenceStrip({items,pendingConfirmations={}}: {
  items?:readonly CardCheckItem[]|null;pendingConfirmations?:Readonly<Record<number,boolean>>;
@@ -61,10 +54,10 @@ export function CardEvidenceStrip({items,pendingConfirmations={}}: {
  const chips=evidence.filter(entry=>!media.includes(entry));
  const counts={image:evidence.filter(entry=>mediaKind(entry)==="image").length,video:evidence.filter(entry=>mediaKind(entry)==="video").length,link:evidence.filter(entry=>mediaKind(entry)==="link").length};
  const open=(entry:CardItemEvidence,list:readonly CardItemEvidence[])=>{
-  const selected=selection(entry);
+  const selected=cardAttachmentSelectionFromEvidence(entry);
   if(!selected)return;
   trigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
-  setAttachments(list.flatMap(value=>{const result=selection(value);return result?[result]:[];}));
+  setAttachments(list.flatMap(value=>{const result=cardAttachmentSelectionFromEvidence(value);return result?[result]:[];}));
   setImage({src:selected.originalUrl??entry.url,alt:entry.label,attachment:selected});
  };
  const markFailed=(entry:CardItemEvidence)=>setFailed(current=>new Set(current).add(entry));

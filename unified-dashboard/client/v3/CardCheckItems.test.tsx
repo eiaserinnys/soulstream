@@ -7,6 +7,9 @@ import { CardCheckItems } from "./CardCheckItems";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CardImageViewer } from "./CardImageViewer";
 import { cardAttachmentSelectionFromEvidence } from "./card-attachment-selection";
+import { clearAttachmentAssetCache } from "./attachment-asset-loader";
+import { clearAttachmentContentReadableCache } from "@seosoyoung/soul-ui/lib/attachment-download";
+import { clearAttachmentTextPreviewCache } from "@seosoyoung/soul-ui/lib/attachment-text-preview";
 import { CardNotes } from "./CardNotes";
 import { CardCheckItemRow } from "./CardCheckItemRow";
 import { summarizeCardItems } from "./card-item-summary";
@@ -42,7 +45,7 @@ beforeEach(()=>{
  enableReactAct();
  ({ container, root } = createDomView());
 });
-afterEach(async()=>{await act(()=>root.unmount());container.remove();vi.restoreAllMocks();});
+afterEach(async()=>{await act(()=>root.unmount());container.remove();clearAttachmentAssetCache();clearAttachmentContentReadableCache();clearAttachmentTextPreviewCache();vi.restoreAllMocks();});
 
 it("uses each server display label and leaves dropped title and reason permanently visible",async()=>{
  const items=[item(1,"todo"),item(2,"doing"),item(3,"reported"),item(4,"changed"),item(5,"fix"),item(6,"confirmed"),item(7,"dropped",{result:"요청에서 제외한 까닭"})];

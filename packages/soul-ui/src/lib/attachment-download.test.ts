@@ -2,12 +2,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AttachmentDownloadError,
+  clearAttachmentContentReadableCache,
   downloadAttachmentOriginal,
   downloadLocalAttachmentOriginal,
+  rememberAttachmentContentReadable,
 } from "./attachment-download";
 
 describe("attachment original download", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    clearAttachmentContentReadableCache();
+    vi.unstubAllGlobals();
+  });
 
   it("checks an asset in the same context, then delegates the un-ranged original GET to the browser", async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
@@ -36,6 +41,32 @@ describe("attachment original download", () => {
     expect(clickedUrl.searchParams.get("context_id")).toBe("session-a");
     expect(clickedUrl.searchParams.get("download")).toBe("true");
     expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips a repeated asset HEAD check after the content was verified", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const clicked: HTMLAnchorElement[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this);
+    });
+    const url = "/api/attachments/asset-cached/content?context_type=card&context_id=card-1";
+
+    await downloadAttachmentOriginal({ url, filename: "first.png" });
+    await downloadAttachmentOriginal({ url, filename: "second.png" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(clicked.map((anchor) => anchor.download)).toEqual(["first.png", "second.png"]);
+
+    const cachedMetadataUrl = "/api/attachments/asset-meta/content?context_type=card&context_id=card-1";
+    rememberAttachmentContentReadable(cachedMetadataUrl);
+    const untouchedFetch = vi.fn(async () => new Response(null, { status: 403 }));
+    vi.stubGlobal("fetch", untouchedFetch);
+
+    await downloadAttachmentOriginal({ url: cachedMetadataUrl, filename: "third.png" });
+
+    expect(untouchedFetch).not.toHaveBeenCalled();
+    expect(clicked.map((anchor) => anchor.download)).toEqual(["first.png", "second.png", "third.png"]);
   });
 
   it("does not HEAD a legacy file route because that route may fall back to a full download", async () => {

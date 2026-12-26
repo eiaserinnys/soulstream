@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import path from "node:path";
 
 import {
@@ -154,6 +155,27 @@ export function parseContentLength(value: string | null): number | null {
 
 export function safeHeader(value: string | null): string | null {
   return value !== null && !/[\r\n]/.test(value) ? value : null;
+}
+
+export function quotedSha256Etag(value: string | Uint8Array): string {
+  return `"${createHash("sha256").update(value).digest("hex")}"`;
+}
+
+export function etagMatches(header: string | undefined, etag: string): boolean {
+  if (header === undefined) return false;
+  const bare = (value: string) => value.trim().replace(/^W\//, "");
+  return header.split(",").some((candidate) => candidate.trim() === "*" || bare(candidate) === etag);
+}
+
+export function lastModifiedNotNewerThan(
+  ifModifiedSince: string | undefined,
+  lastModified: string | null,
+): boolean {
+  if (ifModifiedSince === undefined || lastModified === null) return false;
+  const ifModifiedSinceMs = Date.parse(ifModifiedSince);
+  const lastModifiedMs = Date.parse(lastModified);
+  if (!Number.isFinite(ifModifiedSinceMs) || !Number.isFinite(lastModifiedMs)) return false;
+  return Math.floor(lastModifiedMs / 1000) * 1000 <= ifModifiedSinceMs;
 }
 
 function responseMimeType(value: string): string {

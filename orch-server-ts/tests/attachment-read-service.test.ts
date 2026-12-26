@@ -356,12 +356,22 @@ describe("attachment read service", () => {
     expect(response.headers.get("content-range")).toBe("bytes 2-4/8");
     expect(response.headers.get("content-length")).toBe("3");
     expect(response.headers.get("content-disposition")).toContain('filename="report.png"');
+    expect(response.headers.get("etag")).toBe(`"${committedAsset.checksumSha256}"`);
     expect(await response.text()).toBe("cde");
   });
 
-  it("answers a matching If-None-Match with 304 before opening the object when a checksum exists", async () => {
-    const { service, openObject } = makeService();
+  it("answers a matching If-None-Match with 304 and Last-Modified before opening the object after it was observed", async () => {
+    const lastModified = "Wed, 01 Oct 2025 00:00:00 GMT";
+    const openObject = vi.fn(async () => new Response("12345678", {
+      headers: { "last-modified": lastModified },
+    }));
+    const { service } = makeService({ read: openObject });
     const actor = { kind: "user", email: "owner@example.com" } as const;
+
+    const first = await service.content(actor, committedAsset.id, { type: "owner" }, { method: "GET" });
+    expect(first.headers.get("last-modified")).toBe(lastModified);
+    await first.text();
+    openObject.mockClear();
 
     const hit = await service.content(actor, committedAsset.id, { type: "owner" }, {
       method: "GET",
@@ -369,6 +379,7 @@ describe("attachment read service", () => {
     });
     expect(hit.status).toBe(304);
     expect(hit.headers.get("etag")).toBe(`"${committedAsset.checksumSha256}"`);
+    expect(hit.headers.get("last-modified")).toBe(lastModified);
     expect(openObject).not.toHaveBeenCalled();
 
     const miss = await service.content(actor, committedAsset.id, { type: "owner" }, {
@@ -378,6 +389,53 @@ describe("attachment read service", () => {
     expect(miss.status).toBe(200);
     expect(miss.headers.get("etag")).toBe(`"${committedAsset.checksumSha256}"`);
     await miss.text();
+  });
+
+  it("reads Last-Modified with a HEAD when a cold checksum 304 needs it", async () => {
+    const lastModified = "Wed, 01 Oct 2025 00:00:00 GMT";
+    const openObject = vi.fn(async (request: { method?: string }) => request.method === "HEAD"
+      ? new Response(null, { status: 200, headers: { "last-modified": lastModified } })
+      : new Response("12345678", { headers: { "last-modified": lastModified } }));
+    const { service } = makeService({ read: openObject });
+    const actor = { kind: "user", email: "owner@example.com" } as const;
+
+    const hit = await service.content(actor, committedAsset.id, { type: "owner" }, {
+      method: "GET",
+      ifNoneMatch: `"${committedAsset.checksumSha256}"`,
+    });
+
+    expect(hit.status).toBe(304);
+    expect(hit.headers.get("etag")).toBe(`"${committedAsset.checksumSha256}"`);
+    expect(hit.headers.get("last-modified")).toBe(lastModified);
+    expect(openObject).toHaveBeenCalledWith(expect.objectContaining({
+      storageKey: committedAsset.storageKey,
+      method: "HEAD",
+    }));
+  });
+
+  it("answers If-Modified-Since with 304 for a cached or upstream Last-Modified", async () => {
+    const lastModified = "Wed, 01 Oct 2025 00:00:00 GMT";
+    const openObject = vi.fn(async () => new Response("12345678", {
+      headers: { "last-modified": lastModified },
+    }));
+    const { service } = makeService({ read: openObject });
+    const actor = { kind: "user", email: "owner@example.com" } as const;
+
+    const older = await service.content(actor, committedAsset.id, { type: "owner" }, {
+      method: "GET",
+      ifModifiedSince: "Tue, 30 Sep 2025 00:00:00 GMT",
+    });
+    expect(older.status).toBe(200);
+    expect(older.headers.get("last-modified")).toBe(lastModified);
+    await older.text();
+
+    const same = await service.content(actor, committedAsset.id, { type: "owner" }, {
+      method: "GET",
+      ifModifiedSince: lastModified,
+    });
+    expect(same.status).toBe(304);
+    expect(same.headers.get("etag")).toBe(`"${committedAsset.checksumSha256}"`);
+    expect(same.headers.get("last-modified")).toBe(lastModified);
   });
 
   it("falls back to the storage etag when no checksum exists, and ignores If-None-Match for ranges and downloads", async () => {

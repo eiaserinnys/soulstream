@@ -5,6 +5,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardTimeline } from "./CardTimeline";
 import { cardAttachmentSelectionFromUrl } from "./card-attachment-selection";
+import { clearAttachmentAssetCache } from "./attachment-asset-loader";
+import { clearAttachmentContentReadableCache } from "@seosoyoung/soul-ui/lib/attachment-download";
+import { clearAttachmentTextPreviewCache } from "@seosoyoung/soul-ui/lib/attachment-text-preview";
 import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const cardUrl="/api/attachments/card-image/content?context_type=card&context_id=card-1";
@@ -29,7 +32,7 @@ beforeEach(()=>{
  enableReactAct();
  ({ container, root } = createDomView());
 });
-afterEach(async()=>{await act(()=>root.unmount());container.remove();vi.unstubAllGlobals();vi.restoreAllMocks();});
+afterEach(async()=>{await act(()=>root.unmount());container.remove();clearAttachmentAssetCache();clearAttachmentContentReadableCache();clearAttachmentTextPreviewCache();vi.unstubAllGlobals();vi.restoreAllMocks();});
 
 const draw=async(render:()=>void)=>{
  await act(render);

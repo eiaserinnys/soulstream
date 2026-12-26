@@ -5,36 +5,51 @@ export type AttachmentReadContext = Extract<ChatAttachmentItem["source"], { kind
 export function cardAttachmentSelectionFromEvidence(_evidence: CardItemEvidence): ChatAttachmentItem | null {
   const attachmentId = _evidence.attachment_id;
   const context = _evidence.read_context;
-  if (!attachmentId || !context || context.type !== "card") return null;
-
-  const descriptor = _evidence.descriptor;
-  if (_evidence.availability) {
+  if (attachmentId && context && context.type === "card") {
+    const descriptor = _evidence.descriptor;
+    if (_evidence.availability) {
+      return {
+        key: `asset:${attachmentId}`,
+        name: descriptor?.name ?? _evidence.label,
+        mimeType: descriptor?.mime_type ?? null,
+        byteSize: descriptor?.byte_size ?? null,
+        previewKind: descriptor?.preview_kind ?? "info",
+        availability: _evidence.availability,
+        previewUrl: null,
+        originalUrl: null,
+        legacySources: [],
+        source: { kind: "unavailable", attachmentId, context },
+      };
+    }
+    if (!descriptor) return null;
     return {
       key: `asset:${attachmentId}`,
-      name: descriptor?.name ?? _evidence.label,
-      mimeType: descriptor?.mime_type ?? null,
-      byteSize: descriptor?.byte_size ?? null,
-      previewKind: descriptor?.preview_kind ?? "info",
-      availability: _evidence.availability,
-      previewUrl: null,
-      originalUrl: null,
+      name: descriptor.name,
+      mimeType: descriptor.mime_type,
+      byteSize: descriptor.byte_size,
+      previewKind: descriptor.preview_kind,
+      availability: "ready",
+      previewUrl: descriptor.preview_kind === "info" ? null : _evidence.previewUrl ?? attachmentContentUrl(attachmentId, context),
+      originalUrl: _evidence.originalUrl ?? null,
       legacySources: [],
-      source: { kind: "unavailable", attachmentId, context },
+      source: { kind: "asset", attachmentId, context },
     };
   }
-  if (!descriptor) return null;
 
+  if (_evidence.type !== "image" || _evidence.availability) return null;
+  const src = _evidence.previewUrl ?? _evidence.url;
+  if (!src) return null;
   return {
-    key: `asset:${attachmentId}`,
-    name: descriptor.name,
-    mimeType: descriptor.mime_type,
-    byteSize: descriptor.byte_size,
-    previewKind: descriptor.preview_kind,
+    key: `image:${src}:${_evidence.label}`,
+    name: _evidence.label,
+    mimeType: null,
+    byteSize: null,
+    previewKind: "image",
     availability: "ready",
-    previewUrl: descriptor.preview_kind === "info" ? null : _evidence.previewUrl ?? attachmentContentUrl(attachmentId, context),
-    originalUrl: _evidence.originalUrl ?? null,
+    previewUrl: src,
+    originalUrl: src,
     legacySources: [],
-    source: { kind: "asset", attachmentId, context },
+    source: { kind: "markdown-image", src, alt: _evidence.label },
   };
 }
 

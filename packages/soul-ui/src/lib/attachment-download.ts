@@ -1,5 +1,8 @@
 import { WORKSPACE_FILE_ROUTE } from "./internal-link";
 
+export const ATTACHMENT_READABLE_CACHE_MAX_ENTRIES = 200;
+const readableContentKeys = new Map<string, true>();
+
 export class AttachmentDownloadError extends Error {
   readonly code = "ATTACHMENT_DOWNLOAD_UNAVAILABLE";
 
@@ -7,6 +10,21 @@ export class AttachmentDownloadError extends Error {
     super("Original attachment download is unavailable");
     this.name = "AttachmentDownloadError";
   }
+}
+
+export function rememberAttachmentContentReadable(url: string): void {
+  let target: DownloadTarget;
+  try {
+    target = validatedInternalAttachmentUrl(url);
+  } catch {
+    return;
+  }
+  if (target.kind !== "asset") return;
+  rememberReadableKey(assetContentKey(target.url));
+}
+
+export function clearAttachmentContentReadableCache(): void {
+  readableContentKeys.clear();
 }
 
 export async function downloadAttachmentOriginal(input: {
@@ -17,23 +35,45 @@ export async function downloadAttachmentOriginal(input: {
   const target = validatedInternalAttachmentUrl(input.url);
   target.url.searchParams.set("download", "true");
   const path = `${target.url.pathname}${target.url.search}`;
+  input.signal?.throwIfAborted();
 
   if (target.kind === "asset") {
-    let response: Response;
-    try {
-      response = await fetch(path, {
-        method: "HEAD",
-        credentials: "same-origin",
-        ...(input.signal === undefined ? {} : { signal: input.signal }),
-      });
-    } catch (error) {
-      if (input.signal?.aborted) throw error;
-      throw new AttachmentDownloadError(0);
+    const cacheKey = assetContentKey(target.url);
+    if (!readableContentKeys.has(cacheKey)) {
+      let response: Response;
+      try {
+        response = await fetch(path, {
+          method: "HEAD",
+          credentials: "same-origin",
+          ...(input.signal === undefined ? {} : { signal: input.signal }),
+        });
+      } catch (error) {
+        if (input.signal?.aborted) throw error;
+        throw new AttachmentDownloadError(0);
+      }
+      if (!response.ok) throw new AttachmentDownloadError(response.status);
+      rememberReadableKey(cacheKey);
     }
-    if (!response.ok) throw new AttachmentDownloadError(response.status);
   }
 
   startDownload(path, input.filename);
+}
+
+function rememberReadableKey(key: string): void {
+  readableContentKeys.delete(key);
+  readableContentKeys.set(key, true);
+  while (readableContentKeys.size > ATTACHMENT_READABLE_CACHE_MAX_ENTRIES) {
+    const oldest = readableContentKeys.keys().next().value;
+    if (oldest === undefined) break;
+    readableContentKeys.delete(oldest);
+  }
+}
+
+function assetContentKey(url: URL): string {
+  const params = new URLSearchParams(url.search);
+  params.delete("download");
+  const query = params.toString();
+  return `${url.pathname}${query === "" ? "" : `?${query}`}`;
 }
 
 export function downloadLocalAttachmentOriginal(file: File): void {

@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AttachmentViewer } from "./AttachmentViewer";
 import type { ChatAttachmentItem } from "../lib/chat-attachment-model";
+import { clearAttachmentTextPreviewCache } from "../lib/attachment-text-preview";
+import { clearAttachmentContentReadableCache } from "../lib/attachment-download";
 
 function attachment(overrides: Partial<ChatAttachmentItem> = {}): ChatAttachmentItem {
   return {
@@ -100,6 +102,8 @@ describe("AttachmentViewer", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+    clearAttachmentTextPreviewCache();
+    clearAttachmentContentReadableCache();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });

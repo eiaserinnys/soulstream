@@ -1,4 +1,45 @@
 export const TEXT_PREVIEW_MAX_BYTES = 1_048_576;
+export const TEXT_PREVIEW_CACHE_MAX_ENTRIES = 32;
+export const TEXT_PREVIEW_CACHE_MAX_BYTES = 4 * TEXT_PREVIEW_MAX_BYTES;
+
+const previewCache = new Map<string, { readonly preview: AttachmentTextPreview; readonly weight: number }>();
+let cachedPreviewBytes = 0;
+
+export function clearAttachmentTextPreviewCache(): void {
+  previewCache.clear();
+  cachedPreviewBytes = 0;
+}
+
+function readCachedPreview(url: string, byteSize: number | null): AttachmentTextPreview | null {
+  const entry = previewCache.get(url);
+  if (entry === undefined) return null;
+  if (byteSize !== null && entry.preview.totalBytes !== byteSize) return null;
+  previewCache.delete(url);
+  previewCache.set(url, entry);
+  return { ...entry.preview };
+}
+
+function storeCachedPreview(url: string, preview: AttachmentTextPreview): void {
+  const weight = preview.bytesRead;
+  if (weight > TEXT_PREVIEW_CACHE_MAX_BYTES) return;
+  const existing = previewCache.get(url);
+  if (existing !== undefined) {
+    previewCache.delete(url);
+    cachedPreviewBytes -= existing.weight;
+  }
+  previewCache.set(url, { preview: { ...preview }, weight });
+  cachedPreviewBytes += weight;
+  while (
+    previewCache.size > TEXT_PREVIEW_CACHE_MAX_ENTRIES
+    || cachedPreviewBytes > TEXT_PREVIEW_CACHE_MAX_BYTES
+  ) {
+    const oldestKey = previewCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldest = previewCache.get(oldestKey);
+    previewCache.delete(oldestKey);
+    if (oldest !== undefined) cachedPreviewBytes -= oldest.weight;
+  }
+}
 
 export type AttachmentTextPreviewErrorCode =
   | "TEXT_PREVIEW_INVALID_RESPONSE"
@@ -26,10 +67,17 @@ export async function readAttachmentText(input: {
   byteSize: number | null;
   signal?: AbortSignal;
 }): Promise<AttachmentTextPreview> {
+  input.signal?.throwIfAborted();
+  const cached = readCachedPreview(input.url, input.byteSize);
+  if (cached !== null) return cached;
   const byteSize = input.byteSize ?? await readRemoteSize(input.url, input.signal);
   validateByteSize(byteSize);
   input.signal?.throwIfAborted();
-  if (byteSize === 0) return { text: "", truncated: false, bytesRead: 0, totalBytes: 0 };
+  if (byteSize === 0) {
+    const empty = { text: "", truncated: false, bytesRead: 0, totalBytes: 0 };
+    storeCachedPreview(input.url, empty);
+    return empty;
+  }
 
   const expectedBytes = Math.min(byteSize, TEXT_PREVIEW_MAX_BYTES);
   const response = await fetch(input.url, {
@@ -59,7 +107,9 @@ export async function readAttachmentText(input: {
     if (bytesRead !== expectedBytes) throw invalidResponse(response.status);
     const truncated = byteSize > TEXT_PREVIEW_MAX_BYTES;
     if (!truncated) text += decodeFinal(decoder);
-    return { text, truncated, bytesRead, totalBytes: byteSize };
+    const preview = { text, truncated, bytesRead, totalBytes: byteSize };
+    storeCachedPreview(input.url, preview);
+    return preview;
   } catch (error) {
     await reader?.cancel(error).catch(() => undefined);
     input.signal?.throwIfAborted();
