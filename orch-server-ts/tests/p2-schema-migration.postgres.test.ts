@@ -493,6 +493,30 @@ it("indexes multilingual text on upgrade without changing rows or blocking long 
     expect(await sql`UPDATE markdown_documents SET body=repeat('b',190000) WHERE id='long' RETURNING length(body) AS n`).toEqual([{ n: 190000 }]);
     expect(await sql`UPDATE blocks SET text_plain=repeat('b',190000) WHERE id='long' RETURNING length(text_plain) AS n`).toEqual([{ n: 190000 }]);
     expect(await sql`SELECT text_search_terms(repeat('a',1024) || ' ' || repeat('b',1025)) AS terms`).toEqual([{ terms: ["a".repeat(1024)] }]);
+    expect(await sql`SELECT text_search_terms('ㄱ，ㄴ。日本、한국…alpha—beta') AS terms`).toEqual([
+      { terms: ["alpha", "beta", "ᄀ", "ᄂ", "日本", "한국"] },
+    ]);
+    const cjkBody = (start: number) => Array.from({ length: 10000 }, (_, i) =>
+      String.fromCodePoint(0x4e00 + start + i) + "한글日本知识"
+    ).join("");
+    const initial = cjkBody(0);
+    const updated = cjkBody(10000);
+    expect(await sql`SELECT cardinality(text_search_terms(${initial})) > 10000 AS many`).toEqual([{ many: true }]);
+    await sql`INSERT INTO markdown_documents(id,title,body,created_by_user_id)
+      SELECT 'cjk','Test',${initial},id FROM users LIMIT 1`;
+    await sql`INSERT INTO blocks(id,page_id,position_key,text_plain) VALUES ('cjk','p','3',${initial})`;
+    const indexedRows = (query: string) => sql`
+      SELECT 'block' AS source FROM blocks
+      WHERE id='cjk' AND text_search_terms(text_plain) @> text_search_terms(${query})
+      UNION ALL
+      SELECT 'document' AS source FROM markdown_documents
+      WHERE id='cjk' AND text_search_terms(title || ' ' || body) @> text_search_terms(${query})`;
+    const sources = [{ source: "block" }, { source: "document" }];
+    expect(await indexedRows(initial.slice(0, 2))).toEqual(sources);
+    await sql`UPDATE markdown_documents SET body=${updated} WHERE id='cjk'`;
+    await sql`UPDATE blocks SET text_plain=${updated} WHERE id='cjk'`;
+    expect(await indexedRows(initial.slice(0, 2))).toEqual([]);
+    expect(await indexedRows(updated.slice(0, 2))).toEqual(sources);
   } finally {
     await cleanup();
   }

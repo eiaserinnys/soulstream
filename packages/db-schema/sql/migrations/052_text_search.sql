@@ -2,13 +2,16 @@
 -- recompute stored index entries when an immutable function is replaced.
 CREATE OR REPLACE FUNCTION text_search_terms(p_text TEXT) RETURNS TEXT[]
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    -- Use code point ranges for CJK and explicitly split common Unicode punctuation.
+    -- NFKC converts compatibility jamo and halfwidth kana before matching.
     WITH runs AS (
         SELECT DISTINCT run.parts[1] AS cjk, run.parts[2] AS word
         FROM regexp_split_to_table(
-            lower(normalize(coalesce(p_text, ''), NFKC)), '[[:space:][:punct:]]+'
+            lower(normalize(coalesce(p_text, ''), NFKC)) COLLATE "C",
+            '[[:space:][:punct:] -   ‐-‟…、。〈-】〔-〟・]+'
         ) AS piece(value)
         CROSS JOIN LATERAL regexp_matches(
-            piece.value, '([ㄱ-ㆎ가-힣ぁ-ヿ㐀-䶿一-鿿]+)|([^ㄱ-ㆎ가-힣ぁ-ヿ㐀-䶿一-鿿]+)', 'g'
+            piece.value COLLATE "C", '([ᄀ-ᇿꥠ-꥿ힰ-퟿가-힣ぁ-ヿ㐀-䶿一-鿿]+)|([^ᄀ-ᇿꥠ-꥿ힰ-퟿가-힣ぁ-ヿ㐀-䶿一-鿿]+)', 'g'
         ) AS run(parts)
     ), terms AS (
         -- Omit oversized GIN keys so a pasted long word cannot prevent a save.
