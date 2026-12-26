@@ -204,6 +204,10 @@
     {
       "id": "051_pas_kind.sql",
       "sha256": "960a693d3e5b42e8600b74192019e9d45d7f35ff9673f63f8c9fbed1a34a9371"
+    },
+    {
+      "id": "052_text_search.sql",
+      "sha256": "683aa0128aca4f65f2d7a66a973a65b2b1f1fb3ec1de369a7dbc969786732a55"
     }
   ]
 }
