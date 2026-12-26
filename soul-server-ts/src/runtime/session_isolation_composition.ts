@@ -8,9 +8,14 @@ import type { CodexCliPathResolution } from "@soulstream/executable-path";
 import { createLogger } from "../logger.js";
 import { localInternalMcpUrl } from "../mcp/endpoint_paths.js";
 import type { McpConfigService } from "../mcp_config_service.js";
-import { SessionIsolationUnavailableError } from "../runner/session_filesystem_errors.js";
+import { IsolationAuthUnavailableError, SessionIsolationUnavailableError } from "../runner/session_filesystem_errors.js";
 import { prepareIsolationPlan } from "../runner/session_filesystem_plan.js";
-import { createIsolationHostPorts } from "../runner/session_isolation_host_ports.js";
+import {
+  createDefaultRunCommand,
+  createIsolationHostPorts,
+  type IsolationHostRunCommand,
+} from "../runner/session_isolation_host_ports.js";
+import { verifyCodexGrant } from "../runner/session_isolation_host_ports_auth.js";
 import { runnerProcessPaths } from "../runner/runner_process_paths.js";
 import {
   restrictedIsolationBackend,
@@ -45,6 +50,13 @@ export interface SessionIsolationCompositionDeps {
   codexCliPath?: CodexCliPathResolution | undefined;
   /** 프로필 workspace_dir을 `.env` 가림 탐색 뿌리로 싣는다. */
   agentRegistry?: Pick<AgentRegistry, "list"> | undefined;
+  /** 시험 주입용: restricted Codex 인증 확인의 호스트 사실. */
+  codexAuthProbe?: {
+    homeDirectory?: string;
+    uid?: number;
+    runCommand?: IsolationHostRunCommand;
+    platform?: NodeJS.Platform;
+  };
 }
 
 export interface SessionIsolationComposition {
@@ -60,6 +72,8 @@ export interface SessionIsolationComposition {
     sessionId: string,
     taskWorktreeId: string | undefined,
   ): Promise<readonly string[]>;
+  /** restricted Codex 인증 재료가 실제로 성립하는지 확인한다. */
+  verifyRestrictedCodexAuth(): Promise<boolean>;
 }
 
 /**
@@ -84,7 +98,31 @@ export function composeSessionIsolation(
       actorSessionId: sessionId,
       taskWorktreeId,
     })).worktreeIds,
+    verifyRestrictedCodexAuth: async () => await verifyRestrictedCodexAuth(deps, runtime),
   };
+}
+
+async function verifyRestrictedCodexAuth(
+  deps: SessionIsolationCompositionDeps,
+  runtime: SessionIsolationRuntime,
+): Promise<boolean> {
+  const probe = deps.codexAuthProbe ?? {};
+  if ((probe.platform ?? process.platform) === "win32") return true;
+  try {
+    const homeDirectory = probe.homeDirectory ?? homedir();
+    const preparation = runtime.classifyAuth({ backend: "codex", homeDirectory });
+    await verifyCodexGrant({
+      canonicalCodexDirectory: preparation.kind === "codex-grant" ? preparation.canonicalCodexDirectory : undefined,
+      homeDirectory,
+      uid: probe.uid ?? posixUid(),
+      codexExecutable: await resolveCodexExecutable(deps.codexCliPath?.path),
+      runCommand: probe.runCommand ?? createDefaultRunCommand(),
+    });
+    return true;
+  } catch (error) {
+    if (error instanceof IsolationAuthUnavailableError || error instanceof SessionIsolationUnavailableError) return false;
+    throw error;
+  }
 }
 
 function createRunnerIsolationHost(

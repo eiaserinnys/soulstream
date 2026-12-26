@@ -338,6 +338,84 @@ it("advertises the Antigravity usage provider", () => {
   expect(openSampleCatalog().advertise().find((preset) => preset.id === "preset-d")?.usage_provider).toBe("antigravity");
 });
 
+describe("restricted Codex authentication advertisement", () => {
+  const CODEX_AUTH_CATALOG_YAML = `schema_version: 1
+groups: []
+presets:
+  - id: codex-sol
+    label: Codex - Sol
+    backend: codex
+    model: gpt-5-codex
+  - id: codex-trusted
+    label: Codex - Trusted
+    backend: codex
+    model: gpt-5-codex
+    trusted_execution: true
+  - id: codex-key-missing
+    label: Codex - Missing Key
+    backend: codex
+    model: gpt-5-codex
+    env:
+      CODEX_MISSING_KEY: "\${CODEX_MISSING_KEY}"
+  - id: claude-sigma
+    label: Claude - Sigma
+    backend: claude
+    model: claude-sonnet
+preset_aliases:
+  - id: codex-family
+    target: codex-sol
+    label: Codex Family
+models: []
+price_snapshot:
+  price_version: test-v1
+  as_of: "2026-10-19"
+  checked_at: "2026-10-19"
+  currency: USD
+  unit: per_1m_tokens
+  model_mapping_version: exact-provider-model-v1
+  refreshed_model_rows: {}
+  sources: {}
+  assumptions: []
+task_defaults:
+  turn_summary: {model_preset: codex-sol}
+  turn_story: {model_preset: codex-sol}
+  instruction_extraction: {model_preset: codex-sol}
+provider_model_prefixes: []
+persistent_defaults:
+  model_preset: codex-sol
+  fallback_models: []
+`;
+
+  it("advertises untrusted codex presets and aliases as not_authenticated when restricted auth is unavailable", () => {
+    withTempCatalog(CODEX_AUTH_CATALOG_YAML, (catalogPath) => {
+      const catalog = openTempCatalog(catalogPath);
+      const advertised = catalog.advertise({}, { restrictedCodexAuthAvailable: false });
+      const entry = (id: string) => advertised.find((preset) => preset.id === id);
+
+      expect(entry("codex-sol")).toMatchObject({
+        backend: "codex",
+        available: false,
+        reason: "not_authenticated",
+      });
+      expect(entry("codex-family")).toMatchObject({
+        alias_of: "codex-sol",
+        backend: "codex",
+        available: false,
+        reason: "not_authenticated",
+      });
+      expect(entry("codex-trusted")).toMatchObject({ backend: "codex", available: true });
+      expect(entry("codex-trusted")?.reason).toBeUndefined();
+      expect(entry("claude-sigma")).toMatchObject({ backend: "claude", available: true });
+      expect(entry("codex-key-missing")).toMatchObject({
+        available: false,
+        reason: "env_unresolved",
+      });
+      expect(catalog.advertise({}).find((preset) => preset.id === "codex-sol"))
+        .toMatchObject({ available: true });
+    });
+  });
+});
+
 describe("model preset trusted execution", () => {
   it("rejects a string trusted_execution at the schema boundary", () => {
     expect(() => parseModelCatalogYaml(MINIMAL_CATALOG_YAML.replace(

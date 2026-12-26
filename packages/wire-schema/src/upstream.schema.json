@@ -751,7 +751,7 @@
               "available": { "type": "boolean" },
               "reason": {
                 "type": "string",
-                "enum": ["env_unresolved"]
+                "enum": ["env_unresolved", "not_authenticated"]
               },
               "usage_provider": {
                 "type": ["string", "null"],
