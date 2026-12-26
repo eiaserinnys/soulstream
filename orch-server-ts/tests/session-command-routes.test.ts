@@ -391,6 +391,18 @@ describe("session command HTTP route harness", () => {
       expect(anchored.statusCode).toBe(400);
     }));
 
+  it("denies a valid page anchor without page edit access before dispatch", () =>
+    withNodeApp({ routes: { canEditPageAnchor: async (_request, pageId) => pageId === "editable" } },
+      async ({ sent, post }) => {
+        const anchor = { pageId: "view-only", blockId: "block-a", expectedVersion: 7 };
+        const denied = await post(createBody({ pageAnchor: anchor }));
+        expect(denied.statusCode).toBe(403);
+        expect(sent).toHaveLength(0);
+        const accepted = await post(createBody({ pageAnchor: { ...anchor, pageId: "editable" } }));
+        expect(accepted.statusCode).toBe(201);
+        expect(sent).toHaveLength(1);
+      }));
+
   it("rejects malformed page anchors before dispatch", () =>
     withNodeApp({}, async ({ sent, post }) => {
       for (const pageAnchor of [

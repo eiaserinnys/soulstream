@@ -64,8 +64,8 @@ describe("board answers reach the card only through the same access checks", () 
     const { level, reportFolderId, allowed } = testCase;
     const { options, answer } = cardOptions("card-folder", "author" in testCase ? "editor" : undefined);
     const policy = evaluateFolders("editor", [
-      { id: "report-folder", parent_folder_id: null },
-      { id: "card-folder", parent_folder_id: null },
+      { id: "report-folder", kind: "normal" as const, home_user_id: null, parent_folder_id: null },
+      { id: "card-folder", kind: "normal" as const, home_user_id: null, parent_folder_id: null },
     ], [
       { role_id: "editor-role", resource_id: "report-folder", level: "edit" },
       { role_id: "editor-role", resource_id: "card-folder", level },

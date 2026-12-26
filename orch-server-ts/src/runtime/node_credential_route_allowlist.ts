@@ -44,6 +44,7 @@ export const nodeCredentialRouteAllowlist: readonly NodeCredentialRouteAllowlist
   { method: "POST", routeUrl: "/api/attachments/agent-output/validate" },
   { method: "GET", routeUrl: "/api/attachments/worker/:attachment_id/metadata" },
   { method: "GET", routeUrl: "/api/attachments/worker/:attachment_id/content" },
+  { method: "GET", routeUrl: "/api/nodes" },
   { method: "GET", routeUrl: "/api/nodes/:node_id/model-presets" },
   { method: "POST", routeUrl: "/api/persistent-context/host/evaluate" },
   { method: "GET", routeUrl: "/api/cards/:id" },

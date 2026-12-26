@@ -226,7 +226,7 @@ it("follows a person, a group, an Admin and nobody, and sends the folder check's
   expect(changed).toBe(1);
 
   const sent = new Map(atom.applies.at(-1)!.keys.map(key => [key.name, key]));
-  const folders = await sql<{ id: string; parent_folder_id: null }[]>`SELECT id, parent_folder_id FROM folders`;
+  const folders = await sql<import("../src/board/folder_policy.js").Folder[]>`SELECT id, parent_folder_id, kind, home_user_id FROM folders`;
   const person = await readFolderPolicy(sql, ids.member!);
   const group = evaluateFolders(ids.crew!, folders, await readGroupFolderGrants(sql, ids.crew!));
   const expected = (policy: typeof person) => [[south, "south"], [north, "north"]].flatMap(([node_id, folder]) => {

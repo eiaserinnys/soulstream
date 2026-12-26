@@ -211,3 +211,64 @@ it("copies a creator’s current roles to the new profile once", async () => {
     await db.cleanup();
   }
 }, 60_000);
+
+it("limits profile home access to the owner or starter and never widens it through steering", async () => {
+  const db = await openIsolatedPostgres();
+  const { sql } = db;
+  try {
+    const [alice, bob, admin] = await sql`INSERT INTO users(email,is_admin) VALUES
+      ('alice@home.test',false),('bob@home.test',false),('admin@home.test',true) RETURNING id`;
+    await sql`INSERT INTO folders(id,name,kind,home_user_id) VALUES ('home','Home','home',${alice!.id})`;
+    await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES
+      ('mine','Mine',${alice!.id}),('shared','Shared',${admin!.id})`;
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id) VALUES
+      ('mine','mine',${alice!.id}),('alice','shared',${alice!.id}),
+      ('bob','shared',${bob!.id}),('admin','shared',${admin!.id})`;
+    for (const id of ["mine","alice","bob","admin"]) {
+      const run = await resolveAgentEffectivePermission(sql,id);
+      expect(run.explain("home").level,id).toBe(["mine","alice"].includes(id) ? "manage" : "none");
+    }
+    const steered = await resolveAgentEffectivePermission(sql,"alice",undefined,[{kind:"user",userId:bob!.id}]);
+    expect(steered.explain("home").level).toBe("none");
+    const direct = await resolveAgentEffectivePermission(sql, "admin", undefined, [{kind:"user", userId:alice!.id}]);
+    const viaAgent = await resolveAgentEffectivePermission(sql, "admin", undefined, [{kind:"session", sessionId:"alice"}]);
+    expect(direct.explain("home").level).toBe("none");
+    expect(viaAgent.explain("home").level).toBe("none");
+    const reverse = await resolveAgentEffectivePermission(sql, "alice", undefined, [{kind:"session", sessionId:"admin"}]);
+    expect(reverse.explain("home").level).toBe("none");
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,caller_session_id)
+      VALUES ('kid','shared',${admin!.id},'alice'),('grandkid','shared',${admin!.id},'kid')`;
+    const descendantLevels = [];
+    for (const sender of ["kid", "grandkid"]) {
+      const standalone = await resolveAgentEffectivePermission(sql, sender);
+      const parent = await resolveAgentEffectivePermission(sql, "alice", undefined, [{kind:"session", sessionId:sender}]);
+      descendantLevels.push([sender, standalone.explain("home").level, parent.explain("home").level]);
+    }
+    expect(descendantLevels).toEqual([["kid","manage","manage"], ["grandkid","manage","manage"]]);
+    await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
+      VALUES ('session','kid',ARRAY[${bob!.id}]::uuid[],'{}')`;
+    const narrowed = await resolveAgentEffectivePermission(sql, "alice", undefined, [{kind:"session", sessionId:"grandkid"}]);
+    expect(narrowed.explain("home").level).toBe("none");
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,caller_session_id)
+      VALUES ('parent','shared',${admin!.id},NULL),('child','shared',${admin!.id},'parent')`;
+    await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
+      VALUES ('session','parent',ARRAY[${alice!.id}]::uuid[],'{}')`;
+    expect((await resolveAgentEffectivePermission(sql,"child")).explain("home").level).toBe("none");
+    await sql`INSERT INTO folders(id,name,kind,home_user_id) VALUES ('other','Other','home',${bob!.id})`;
+    await sql`INSERT INTO sessions(session_id,created_by_user_id,agent_owner_user_id,metadata)
+      VALUES ('persistent',${admin!.id},${alice!.id},'[{"type":"persistent_session","value":{"enabled":true}}]')`;
+    const persistent = await resolveAgentEffectivePermission(sql,"persistent");
+    expect(persistent.explain("home").level).toBe("manage");
+    expect(persistent.explain("other").level).toBe("none");
+    const [role] = await sql`INSERT INTO roles(name) VALUES ('Home deny') RETURNING id`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+      SELECT ${role!.id},'agent_profile',principal_id FROM agent_profiles WHERE agent_id='shared'`;
+    await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,effect,level)
+      VALUES (${role!.id},'folder','home','deny',NULL), (${role!.id},'folder','other','allow','manage')`;
+    const unrelated = await resolveAgentEffectivePermission(sql, "admin");
+    expect(unrelated.explain("other").level).toBe("none");
+    expect((await resolveAgentEffectivePermission(sql,"alice")).explain("home").level).toBe("none");
+  } finally {
+    await db.cleanup();
+  }
+});

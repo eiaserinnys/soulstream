@@ -70,6 +70,7 @@ export function buildLiveRuntimeProviderBundle(
   admitAttachmentInput?: LiveAttachmentInputAdmission["forRequest"],
   moveToPersistentRunNode?: (sessionId: string) => Promise<void>,
   requireResumeProfile?: NonNullable<OrchestratorRuntimeServices["routeOptions"]["sessionActionCommandRoutes"]>["requireResumeProfile"],
+  canEditPageAnchor?: OrchestratorRuntimeServices["routeOptions"]["sessionCommandRoutes"]["canEditPageAnchor"],
 ): LiveRuntimeProviderBundle {
   const sessionHistoryRoutes = requireRuntimeRouteOption(
     services.routeOptions.sessionHistoryRoutes,
@@ -108,6 +109,7 @@ export function buildLiveRuntimeProviderBundle(
     sessionCommandRoutes: {
       ...services.routeOptions.sessionCommandRoutes,
       createSessionLifecycle: sessionCreateLifecycle,
+      canEditPageAnchor,
       modelPresetAvailability,
       ...(admitAttachmentInput === undefined ? {} : { admitAttachmentInput }),
     },

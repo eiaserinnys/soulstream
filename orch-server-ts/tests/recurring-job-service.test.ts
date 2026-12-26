@@ -50,7 +50,7 @@ describe("RecurringJobService", () => {
     const service = new RecurringJobService({ repository, now: () => new Date("2026-09-21T00:00:00.000Z"),
       validateTarget: createRecurringJobTargetValidator({ registry, modelPresetAvailability: { chooseUsablePreset, requireAvailable },
         listFolders: async () => [{ id: "folder-a" }],
-        findUserByEmail: async () => ({ email: actor.ownerEmail, isAdmin: false, allowedFolderIds: ["folder-a"], policy: evaluateFolders("member", [{id:"folder-a",parent_folder_id:null}], [{role_id:"r",resource_id:"folder-a",level:"use"}]) }) }),
+        findUserByEmail: async () => ({ email: actor.ownerEmail, isAdmin: false, allowedFolderIds: ["folder-a"], policy: evaluateFolders("member", [{id:"folder-a",kind: "normal" as const, home_user_id: null, parent_folder_id:null}], [{role_id:"r",resource_id:"folder-a",level:"use"}]) }) }),
       launcher: { isNodeConnected: () => true, createRecurringSession: launch, findDurableSession: async () => null } });
     await expect(service.create(actor, { ...createInput(), modelPreset: "first", modelPresetFallbacks: ["unknown"] }))
       .rejects.toMatchObject({ code: "VALIDATION", message: expect.stringContaining("not advertised") });
@@ -499,7 +499,7 @@ describe("RecurringJobService", () => {
         findUserByEmail: async () => ({
           email: actor.ownerEmail,
           isAdmin: false,
-          allowedFolderIds: ["folder-a"], policy: evaluateFolders("member", [{id:"folder-a",parent_folder_id:null}], [{role_id:"r",resource_id:"folder-a",level:"use"}]),
+          allowedFolderIds: ["folder-a"], policy: evaluateFolders("member", [{id:"folder-a",kind: "normal" as const, home_user_id: null, parent_folder_id:null}], [{role_id:"r",resource_id:"folder-a",level:"use"}]),
         }),
       }),
     });
@@ -736,7 +736,7 @@ describe("RecurringJobService", () => {
         findUserByEmail: async () => ({
           email: actor.ownerEmail,
           isAdmin: false,
-          allowedFolderIds: ["folder-a"], policy: evaluateFolders("member", [{id:"folder-a",parent_folder_id:null}], [{role_id:"r",resource_id:"folder-a",level:"use"}]),
+          allowedFolderIds: ["folder-a"], policy: evaluateFolders("member", [{id:"folder-a",kind: "normal" as const, home_user_id: null, parent_folder_id:null}], [{role_id:"r",resource_id:"folder-a",level:"use"}]),
         }),
       }),
     });

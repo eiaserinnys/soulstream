@@ -44,8 +44,12 @@ export class PageYjsHostClient {
     this.transport = new PersistenceHostTransport(config);
   }
 
-  async getPage(pageId: string, includeBlocks: boolean): Promise<{ page: PageDto; blocks?: BlockDto[] }> {
-    return await this.request("get-page", { page_id: pageId, include_blocks: includeBlocks });
+  async getPage(pageId: string, includeBlocks: boolean, contextSessionId?: string): Promise<{ page: PageDto; blocks?: BlockDto[] }> {
+    return await this.request(contextSessionId === undefined ? "get-page" : "get-context-page", {
+      page_id: pageId,
+      include_blocks: includeBlocks,
+      context_session_id: contextSessionId,
+    });
   }
 
   async getBacklinks(input: {
@@ -53,11 +57,13 @@ export class PageYjsHostClient {
     kinds: readonly PageLinkKind[];
     cursor?: string;
     includeSelf?: boolean;
+    contextSessionId?: string;
     limit: number;
   }): Promise<{ items: BacklinkDto[]; next_cursor: string | null }> {
-    return await this.request("get-backlinks", {
+    return await this.request(input.contextSessionId === undefined ? "get-backlinks" : "get-context-backlinks", {
       page_id: input.pageId,
       kinds: input.kinds,
+      context_session_id: input.contextSessionId,
       ...(input.cursor ? { cursor: input.cursor } : {}),
       include_self: input.includeSelf ?? false,
       limit: input.limit,

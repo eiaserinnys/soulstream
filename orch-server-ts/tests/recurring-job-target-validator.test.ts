@@ -1,5 +1,5 @@
 import {evaluateFolders} from "../src/board/folder_policy.js";
-const useRole=(id:string)=>evaluateFolders("member",[{id,parent_folder_id:null}],[{role_id:"r",resource_id:id,level:"use"}]);
+const useRole=(id:string)=>evaluateFolders("member",[{id,kind: "normal" as const, home_user_id: null, parent_folder_id:null}],[{role_id:"r",resource_id:id,level:"use"}]);
 import { describe, expect, it, vi } from "vitest";
 
 import { InMemoryNodeRegistry } from "../src/node/registry.js";

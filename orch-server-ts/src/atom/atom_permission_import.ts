@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { recordChange } from "../audit/audit_writer.js";
 import { saveWithContradictionCheck } from "../admin/role_routes.js";
 import type { createAtomAdminClient } from "./atom_admin_client.js";
-import { evaluateFolders, levels, type Folder, type Grant as FolderGrant, type Level, readFolderGrants } from "../board/folder_policy.js";
+import { evaluateFolders, levels, type Folder, type Grant as FolderGrant, type Level, readFolderGrants, stopsFolderInheritance } from "../board/folder_policy.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 
 type Client = ReturnType<typeof createAtomAdminClient>;
@@ -68,7 +68,9 @@ export function planFolderImport(
     const prior = computed.get(folder.id);
     if (prior) return prior;
     const parent = folder.parent_folder_id ? byId.get(folder.parent_folder_id) : undefined;
-    const parentLevels: { proposed: Level; written: Level } = parent ? visit(parent) : { proposed: "none", written: initial };
+    const parentLevels: { proposed: Level; written: Level } = stopsFolderInheritance(folder)
+      ? { proposed: "none", written: "none" }
+      : parent ? visit(parent) : { proposed: "none", written: initial };
     const inherited = parentLevels.written;
     const starting = before.explain(folder.id);
     const proposed = requested.get(folder.id) ?? parentLevels.proposed;
@@ -82,7 +84,9 @@ export function planFolderImport(
     const personal = personalBefore.explain(folder.id);
     // Preserve the selected role's own contribution when the preview shows no gain.
     // Inheriting a newly imported grant here could outlast a shared role's access.
-    const effectiveImport = personal.denyingEntries.length ? currentImport : improvesAccess ? imported : personal.level;
+    // The owner's built-in manage is not a contribution from this role.
+    const roleLevel = personal.nearestEntries[0]?.level ?? "none";
+    const effectiveImport = personal.denyingEntries.length ? currentImport : improvesAccess ? imported : roleLevel;
     if (effectiveImport !== currentImport) entries.set(folder.id, effectiveImport);
 
     if (improvesAccess) {
@@ -112,7 +116,7 @@ export async function readAtomImportPlan(
     SELECT atom_node_id AS branch_id, folder_id FROM atom_branch_mappings ORDER BY atom_node_id`;
   const folderByBranch = new Map(mappings.map(row => [row.branch_id, row.folder_id]));
   const folders = await sql<ImportFolder[]>`
-    SELECT f.id, f.parent_folder_id, f.name,
+    SELECT f.id, f.parent_folder_id, f.kind, f.home_user_id, f.name,
       (SELECT count(*)::integer FROM cards c WHERE c.folder_id = f.id) AS cards,
       (SELECT count(*)::integer FROM sessions s WHERE s.folder_id = f.id) AS sessions
     FROM folders f ORDER BY f.id`;

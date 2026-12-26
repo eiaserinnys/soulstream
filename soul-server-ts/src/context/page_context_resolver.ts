@@ -91,7 +91,7 @@ export class AncestorPageContextResolver implements PageContextResolver {
     const readsBesideAnchor = new Map(
       sourcePageIds
         .slice(Math.max(0, sourcePageIds.length - this.maxPages + 1))
-        .map((pageId) => [pageId, settle(this.repository.getPage(pageId))]),
+        .map((pageId) => [pageId, settle(this.repository.getPage(pageId, task.agentSessionId))]),
     );
     const anchor = await anchorLookup;
     if (!anchor && sourcePageIds.length === 0) return { kind: "no-page-anchor" };
@@ -100,7 +100,7 @@ export class AncestorPageContextResolver implements PageContextResolver {
       ? sourcePageIds.slice(-explicitPageLimit)
       : [];
     const explicitReads = await Promise.all(explicitPageIds.map((pageId) => (
-      readsBesideAnchor.get(pageId) ?? settle(this.repository.getPage(pageId))
+      readsBesideAnchor.get(pageId) ?? settle(this.repository.getPage(pageId, task.agentSessionId))
     )));
     collectExplicitPageContexts(
       explicitPageIds,
@@ -131,8 +131,8 @@ export class AncestorPageContextResolver implements PageContextResolver {
       }
       const reads = await Promise.all(level.map(async (node) => {
         const [pageRead, parentsRead] = await Promise.all([
-          settle(this.repository.getPage(node.pageId)),
-          settle(this.repository.listMountParents(node.pageId)),
+          settle(this.repository.getPage(node.pageId, task.agentSessionId)),
+          settle(this.repository.listMountParents(node.pageId, task.agentSessionId)),
         ]);
         return { ...node, pageRead, parentsRead };
       }));

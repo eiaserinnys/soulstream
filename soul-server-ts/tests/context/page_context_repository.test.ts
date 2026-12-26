@@ -34,8 +34,8 @@ describe("HostPageContextRepository", () => {
     const pageHost = { getPage: vi.fn().mockResolvedValue(result) };
     const repository = new HostPageContextRepository({} as never, pageHost as never);
 
-    await expect(repository.getPage("page-1")).resolves.toEqual(result);
-    expect(pageHost.getPage).toHaveBeenCalledWith("page-1", true);
+    await expect(repository.getPage("page-1", "sess-1")).resolves.toEqual(result);
+    expect(pageHost.getPage).toHaveBeenCalledWith("page-1", true, "sess-1");
   });
 
   it("reads complete mount backlink pagination through the orch host client", async () => {
@@ -58,7 +58,7 @@ describe("HostPageContextRepository", () => {
     };
     const repository = new HostPageContextRepository({} as never, pageHost as never);
 
-    await expect(repository.listMountParents("target")).resolves.toEqual({
+    await expect(repository.listMountParents("target", "sess-1")).resolves.toEqual({
       items: [
         { pageId: "page-a", blockId: "mount-a" },
         { pageId: "page-b", blockId: "mount-b" },
@@ -69,11 +69,13 @@ describe("HostPageContextRepository", () => {
     expect(pageHost.getBacklinks).toHaveBeenNthCalledWith(1, {
       pageId: "target",
       kinds: ["mount"],
+      contextSessionId: "sess-1",
       limit: 200,
     });
     expect(pageHost.getBacklinks).toHaveBeenNthCalledWith(2, {
       pageId: "target",
       kinds: ["mount"],
+      contextSessionId: "sess-1",
       cursor: "cursor-2",
       limit: 200,
     });

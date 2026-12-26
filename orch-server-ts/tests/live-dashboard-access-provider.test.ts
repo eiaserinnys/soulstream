@@ -292,7 +292,7 @@ function createProviderHarness(mode: "on" | "off" = "off") {
     }],
     ["unrestricted@example.com", {
       email: "unrestricted@example.com",
-      policy:evaluateFolders("default",["folder-a","folder-secret"].map(id=>({id,parent_folder_id:null})),[{role_id:"default_users",resource_id:null,level:"manage"}]),
+      policy:evaluateFolders("default",["folder-a","folder-secret"].map(id=>({id,kind: "normal" as const, home_user_id: null, parent_folder_id:null})),[{role_id:"default_users",resource_id:null,level:"manage"}]),
       isAdmin: false,
       allowedFolderIds: [],
     }],

@@ -1,5 +1,5 @@
 import type { PostgresQuerySql } from "../runtime/postgres_query_adapter.js";
-import { evaluateFolders, levels, readFolderGrants, type Level } from "./folder_policy.js";
+import { evaluateFolders, levels, readFolderGrants, type Folder, type Level } from "./folder_policy.js";
 
 export type MoveAccessSubject = {
   folderId: string | null;
@@ -23,8 +23,8 @@ export async function findMoveAccessLoss(
   `;
   if (!users.length || !subjects.length) return [];
 
-  const folders = await sql<{ id: string; parent_folder_id: string | null }[]>`
-    SELECT id, parent_folder_id FROM folders
+  const folders = await sql<Folder[]>`
+    SELECT id, parent_folder_id, kind, home_user_id FROM folders
   `;
   const relocated = reparentedFolderId
     ? folders.map(folder => folder.id === reparentedFolderId

@@ -1,15 +1,19 @@
 import Fastify from "fastify";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { pageTools } from "@soulstream/mcp-contract";
 import { evaluateFolders } from "../../src/board/folder_policy.js";
 import { executeMcpTool } from "../../src/mcp/tool_executor.js";
 import { pageHandlers, pageToolRules } from "../../src/mcp/page_handlers.js";
 import type { McpHostOptions } from "../../src/mcp/types.js";
 import { registerPageBrowserRoutes, pageRoutes } from "../../src/page/page_browser_routes.js";
+import { registerPageYjsHostOperationRoutes } from "../../src/page/page_host_operations.js";
+import { createLiveAttachmentReadOptions } from "../../src/runtime/live_attachment_read_provider.js";
+import { createLiveAttachmentReadRepository } from "../../src/runtime/live_attachment_read_repository.js";
 import { PageRepository } from "../../src/page/page_repository.js";
 import { PageYjsService } from "../../src/page/page_service.js";
 import { createLiveDbSqlResolver } from "../../src/runtime/live_db_sql.js";
 import { createLiveDbCatalogRepository } from "../../src/runtime/live_db_catalog_repository.js";
+import { registerSessionCommandRoutes, type SessionCommandRouteOptions } from "../../src/session/session_command_routes.js";
 import { createSessionStreamEventFilter } from "../../src/session/session_stream_event_filter.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page_postgres_harness.js";
 
@@ -21,7 +25,11 @@ describe("page folder permissions", () => {
   let db: PagePostgresHarness;
   let service: PageYjsService;
   function access(person: string) {
-    const policy = evaluateFolders(person, ids.slice(0, 2).map(id => ({ id, parent_folder_id: null })),
+    const policy = evaluateFolders(person, [
+      { id: "alice", parent_folder_id: null, kind: "normal", home_user_id: null },
+      { id: "bob", parent_folder_id: null, kind: "normal", home_user_id: null },
+      { id: "alice-home", parent_folder_id: null, kind: "home", home_user_id: "alice" },
+    ],
       [{ role_id: "member", resource_id: person === "reader" ? "alice" : person, level: person === "reader" ? "view" : "manage" }]);
     return { restricted: person !== "admin", policy, allowedFolderIds: policy.visible };
   }
@@ -35,7 +43,7 @@ describe("page folder permissions", () => {
     return executeMcpTool(options, name, input, { principal: "internal", nodeId: "test", callerSessionId: person });
   }
   beforeAll(async () => {
-    db = await createPagePostgresHarness();
+    db = await createPagePostgresHarness({ currentSchema: true });
     await db.sql`INSERT INTO folders(id,name) VALUES ('alice','Alice'),('bob','Bob')`;
     await db.sql`INSERT INTO sessions(session_id) VALUES ('alice'),('bob'),('admin')`;
     await db.sql`INSERT INTO users(email) VALUES ('alice@example.test'),('bob@example.test'),('admin@example.test')`;
@@ -237,5 +245,84 @@ describe("page folder permissions", () => {
     expect(await send("bob")).toBeTruthy();
     await db.sql`UPDATE pages SET folder_id='alice' WHERE id='bob'`;
     expect(await send("bob")).toBeNull();
+  });
+
+  it("keeps home pages private across reads and session starts", async () => {
+    await db.sql`INSERT INTO folders(id,name,kind,home_user_id)
+      SELECT 'alice-home','Alice home','home',id FROM users WHERE email='alice@example.test'`;
+    const result = await call("alice", "create_page", {
+      id: "home-page", title: "Home page", folder_id: "alice-home", idempotency_key: "home-page",
+    });
+    expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
+    const assetId = "1aedd1b4-735b-47bc-81c7-70562839163a";
+    await db.sql`INSERT INTO file_assets(id,storage_key,storage_purpose,original_name,mime_type,byte_size,upload_status)
+      VALUES (${assetId},'home-attachment','attachment','home.txt','text/plain',1,'committed')`;
+    await db.sql`INSERT INTO blocks(id,page_id,position_key,block_type,text_plain,properties,collapsed)
+      VALUES ('home-mount','home-page','a','guidance','private guidance',
+        jsonb_build_object('attachment_id', ${assetId}::text),false)`;
+    await db.sql`INSERT INTO block_links(id,source_block_id,link_kind,ordinal,source_start,source_end,target_page_id,target_title,target_title_key)
+      VALUES ('home-mount-link','home-mount','mount',1,0,4,'bob','Test bob','test bob')`;
+    const resolver = createLiveDbSqlResolver({ sql: db.liveSql });
+    const permissions = await new PageRepository(resolver).pageAccess();
+    const attachment = createLiveAttachmentReadOptions({
+      repository: createLiveAttachmentReadRepository(resolver),
+      resolveEmail: async () => null,
+      resolveReadStorage: async () => null,
+      readPageAttachmentEvidence: async (id) => {
+        const folderId = await permissions.folder(id);
+        return folderId === undefined ? null : { scope: { type: "page", id }, folderId, hasStoredRef: true };
+      },
+      dashboardAccessProvider: { resolveAccess: async (_request, ctx?: { accessEmail?: string | null }) => access(ctx?.accessEmail ?? "") },
+      sessionResourceAccessProvider: { requireSessionAccess: async () => { throw new Error("Unexpected session read"); } },
+      folderProvider: { listFolders: async () => [], listSessionAssignments: async () => ({}) },
+    }).service;
+    const host = Fastify();
+    const token = "fixture-page-host-secret";
+    registerPageYjsHostOperationRoutes(host, {
+      service, authBearerToken: token, nodeCredentials: null,
+      resolveContextAccess: async sessionId => people.includes(sessionId) ? access(sessionId) : null,
+    });
+    const waitForNode = vi.fn(async () => { throw new Error("No worker in this test"); });
+    registerSessionCommandRoutes(host, {
+      router: { waitForNode } as unknown as SessionCommandRouteOptions["router"],
+      bridge: {} as SessionCommandRouteOptions["bridge"],
+      nodeCredentials: null,
+      canEditPageAnchor: async (request, pageId) => permissions.can(pageId, "edit",
+        access("headers" in request ? String(request.headers.person) : "")),
+    });
+    const request = (operation: string, session: string, page: string) => host.inject({
+      method: "POST", url: "/api/page-yjs/host/" + operation, headers: { authorization: "Bearer " + token },
+      payload: { context_session_id: session, page_id: page, kinds: ["mount"] },
+    });
+    try {
+      for (const person of people) {
+        const visible = person !== "bob";
+        expect((await app.inject({ url: "/api/pages/home-page", headers: { person } })).statusCode)
+          .toBe(visible ? 200 : 404);
+        expect((await request("get-context-page", person, "home-page")).statusCode).toBe(visible ? 200 : 404);
+        waitForNode.mockClear();
+        const start = await host.inject({ method: "POST", url: "/api/sessions", headers: { person }, payload: {
+          prompt: "Start here", pageAnchor: { pageId: "home-page", blockId: "home-mount", expectedVersion: 1 },
+        } });
+        if (visible) {
+          expect(start.json().error.message).toBe("No worker in this test");
+          expect(waitForNode).toHaveBeenCalledOnce();
+        } else {
+          expect(start.statusCode).toBe(403);
+          expect(waitForNode).not.toHaveBeenCalled();
+        }
+        const read = attachment.metadata({ kind: "user", email: person }, assetId, { type: "page", id: "home-page" });
+        if (visible) await expect(read).resolves.toMatchObject({ upload_status: "committed" });
+        else await expect(read).rejects.toMatchObject({ statusCode: 403 });
+      }
+      await db.sql`UPDATE pages SET folder_id='bob' WHERE id='bob'`;
+      const backlinks = await request("get-context-backlinks", "bob", "bob");
+      expect(backlinks.statusCode).toBe(200);
+      expect(backlinks.json().items).not.toContainEqual(expect.objectContaining({ source_page_id: "home-page" }));
+      expect((await request("get-context-backlinks", "admin", "bob")).json().items)
+        .toContainEqual(expect.objectContaining({ source_page_id: "home-page" }));
+    } finally {
+      await host.close();
+    }
   });
 });

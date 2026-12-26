@@ -50,9 +50,9 @@ export class PageAccess {
     return rows.length > 0;
   }
 
-  async can(id: string, action: PageAction) {
+  async can(id: string, action: PageAction, access = pageCall.getStore()?.access) {
     const folder = await this.folder(id);
-    return folder !== undefined && pageAllowed(pageCall.getStore()?.access, folder, action);
+    return folder !== undefined && pageAllowed(access, folder, action);
   }
 
   async move(id: string, destination: string) {

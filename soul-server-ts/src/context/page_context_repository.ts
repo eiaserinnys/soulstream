@@ -26,8 +26,8 @@ export interface MountParentResult {
 
 export interface PageContextRepository {
   getAnchor(sessionId: string): Promise<PageContextAnchor | null>;
-  getPage(pageId: string): Promise<PageContextPage>;
-  listMountParents(pageId: string): Promise<MountParentResult>;
+  getPage(pageId: string, sessionId: string): Promise<PageContextPage>;
+  listMountParents(pageId: string, sessionId: string): Promise<MountParentResult>;
 }
 
 export class HostPageContextRepository implements PageContextRepository {
@@ -43,12 +43,12 @@ export class HostPageContextRepository implements PageContextRepository {
     return { pageId: binding.target_page_id, blockId: binding.target_block_id };
   }
 
-  async getPage(pageId: string): Promise<PageContextPage> {
-    const result = await this.pageHost.getPage(pageId, true);
+  async getPage(pageId: string, sessionId: string): Promise<PageContextPage> {
+    const result = await this.pageHost.getPage(pageId, true, sessionId);
     return { page: result.page, blocks: result.blocks ?? [] };
   }
 
-  async listMountParents(pageId: string): Promise<MountParentResult> {
+  async listMountParents(pageId: string, sessionId: string): Promise<MountParentResult> {
     const parents = new Map<string, MountParent>();
     const seenCursors = new Set<string>();
     let cursor: string | undefined;
@@ -57,6 +57,7 @@ export class HostPageContextRepository implements PageContextRepository {
       const result = await this.pageHost.getBacklinks({
         pageId,
         kinds: ["mount"],
+        contextSessionId: sessionId,
         ...(cursor ? { cursor } : {}),
         limit: 200,
       });

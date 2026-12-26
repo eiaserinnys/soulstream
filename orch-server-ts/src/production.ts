@@ -843,6 +843,7 @@ export async function createLiveProductionApplication(
       nodeCredentials: nodeCredentialStore,
       browserReads: pageRepository,
       pageAccess: request => providers.sessionCatalogRoutes.accessProvider!.resolveAccess({ request }),
+      resolveContextAccess: async sessionId => (await resolveSessionOwner(sessionId))?.access ?? null,
       plannerReads: plannerRepository,
       starredFolderOrder: plannerRepository,
       onPageUpdated: ({ pageId, version }) => {
@@ -1021,6 +1022,10 @@ export async function createLiveProductionApplication(
       readPageAttachmentEvidence: async (pageId, attachmentId) => {
         if (!pageYjsService) throw new Error("Page Yjs service is not initialized");
         const page = await pageYjsService.getBrowserPage(pageId);
+        const pageAccess = await pageYjsService.pageAccess();
+        if (!pageAccess) throw new Error("Page access is unavailable");
+        const folderId = await pageAccess.folder(pageId);
+        if (folderId === undefined) return null;
         const hasStoredRef = page.blocks.some((block) => {
           const properties = block.properties;
           if (
@@ -1036,7 +1041,7 @@ export async function createLiveProductionApplication(
         });
         return {
           scope: { type: "page", id: pageId },
-          folderId: null,
+          folderId,
           hasStoredRef,
         };
       },

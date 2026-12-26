@@ -1,3 +1,4 @@
+import { PageRepository } from "../page/page_repository.js";
 import type { ResolveViewer, Viewer } from "../usage/account_visibility.js";
 import { createBackendSetup } from "../admin/backend_setup.js";
 import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
@@ -548,6 +549,7 @@ export function createLiveOrchestratorProviderBundle(
     accessProvider: sessionResourceAccessProvider,
     repository: dbCatalogRepository.sessionResourceAccessRepository,
   });
+  const pageRepository = dbSqlResolver ? new PageRepository(dbSqlResolver) : undefined;
   const sessionCreateLifecycle = createSessionCreateLifecycle({
     resolveCallerInfo: authenticatedUserResolvers.resolveCallerInfo,
     boardItems: dbCatalogRepository.boardItemRouteProvider,
@@ -860,6 +862,11 @@ export function createLiveOrchestratorProviderBundle(
       attachmentInputAdmission?.forRequest,
       moveToPersistentRunNode,
       requireResumeProfile,
+      async (request, pageId) => {
+        if (!pageRepository) return false;
+        const access = await dashboardAccessProvider.resolveAccess(request);
+        return (await pageRepository.pageAccess()).can(pageId, "edit", access);
+      },
     ),
     cogitoRoutes: {
       ...cogitoProviders.cogitoRoutes,

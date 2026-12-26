@@ -1,4 +1,5 @@
 import type { AttachmentPosterService } from "../attachments/attachment_poster_service.js";
+import { pageAllowed } from "../page/page_access.js";
 import type { FastifyRequest } from "fastify";
 import { SERVICE_CALLER } from "../auth/service_caller.js";
 import { allowed } from "../cards/card_route_body.js";
@@ -88,6 +89,10 @@ async function requireScopeAccess(
     return;
   }
   if (scope.type === "page") {
+    const access = await options.dashboardAccessProvider.resolveAccess(SERVICE_CALLER, { accessEmail: email });
+    if (!pageAllowed(access, evidence.folderId, "view")) {
+      throw new AttachmentReadError("ATTACHMENT_ACCESS_DENIED", "Attachment access denied", 403);
+    }
     return;
   }
   if (scope.type === "card") {
