@@ -13,10 +13,11 @@ type ProfileUseResource = Folder & { aliases: unknown };
 
 export async function readProfileUseResources(sql: Query): Promise<ProfileUseResource[]> {
   return await sql<ProfileUseResource[]>`
-    SELECT 'category:' || id AS id, 'category:' || parent_id AS parent_folder_id, NULL::jsonb AS aliases
+    SELECT 'category:' || id AS id, 'category:' || parent_id AS parent_folder_id, NULL::jsonb AS aliases,
+      'normal' AS kind, NULL::uuid AS home_user_id
     FROM categories WHERE kind = 'agent_profile'
     UNION ALL
-    SELECT 'profile:' || agent_id, 'category:' || category_id, aliases FROM agent_profiles ORDER BY id
+    SELECT 'profile:' || agent_id, 'category:' || category_id, aliases, 'normal', NULL::uuid FROM agent_profiles ORDER BY id
   `;
 }
 

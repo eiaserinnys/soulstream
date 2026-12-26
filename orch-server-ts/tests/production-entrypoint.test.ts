@@ -57,7 +57,7 @@ describe("production orchestrator entrypoint", () => {
         nodeCredentialQueries.push(statement);
         return [];
       }
-      if (statement.includes("FROM role_entries") || statement.includes("SELECT id,parent_folder_id FROM folders")) return [];
+      if (statement.includes("FROM role_entries") || statement.includes("SELECT id,parent_folder_id, kind, home_user_id FROM folders")) return [];
       if (statement.includes("FROM users")) {
         return [{
           email: "dashboard@example.com",

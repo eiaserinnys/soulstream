@@ -5,7 +5,7 @@ import type { McpHostOptions } from "../src/mcp/types.js";
 
 const policy = evaluateFolders(
   "user",
-  ["A", "B"].map((id) => ({ id, parent_folder_id: null })),
+  ["A", "B"].map((id) => ({ id, kind: "normal" as const, home_user_id: null, parent_folder_id: null })),
   [{ role_id: "r", resource_id: "A", level: "use" }],
 );
 const options = {

@@ -96,7 +96,7 @@ export function findBackendContradictions(
 }
 
 export async function readContradictions(sql: LivePostgresSql) {
-  const folders = await sql<Array<Folder & { name: string }>>`SELECT id, name, parent_folder_id FROM folders`;
+  const folders = await sql<Array<Folder & { name: string }>>`SELECT id, name, parent_folder_id, kind, home_user_id FROM folders`;
   const profiles = await readProfileResources(sql);
   const profileGrants = await readProfileGrants(sql);
   const roles = await sql<Array<{ id: string; name: string }>>`SELECT id, name FROM roles`;

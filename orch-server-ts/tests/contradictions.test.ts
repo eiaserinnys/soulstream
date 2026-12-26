@@ -3,7 +3,7 @@ import { findContradictions, findBackendContradictions } from "../src/admin/cont
 import type { Grant } from "../src/board/folder_policy.js";
 
 const person = { id: "user", email: "user@example.test" };
-const folders = [{ id: "parent", parent_folder_id: null }, { id: "child", parent_folder_id: "parent" }];
+const folders = [{ id: "parent", kind: "normal" as const, home_user_id: null, parent_folder_id: null }, { id: "child", kind: "normal" as const, home_user_id: null, parent_folder_id: "parent" }];
 const allow = { role_id: "team", resource_id: "child", level: "edit" } satisfies Grant;
 const deny = { role_id: "hidden", resource_id: "parent", effect: "deny" } satisfies Grant;
 const defaults = { role_id: "default", resource_id: null, level: "manage" } satisfies Grant;

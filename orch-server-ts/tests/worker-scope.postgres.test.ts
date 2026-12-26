@@ -190,7 +190,7 @@ it("records a refused worker scope request and an authenticated worker audit rep
     await sql`INSERT INTO folders(id,name) VALUES ('private','Private')`;
     await sql`INSERT INTO sessions(session_id,folder_id,node_id,agent_id,created_by_user_id)
       VALUES (${caller},'private','node','profile',${user!.id})`;
-    const policy = evaluateFolders(user!.id, [{ id: "private", parent_folder_id: null }], []);
+    const policy = evaluateFolders(user!.id, [{ id: "private", kind: "normal" as const, home_user_id: null, parent_folder_id: null }], []);
     registerMcpHostRoutes(app, {
       audit, authBearerToken: "fixture", nodeCredentials: null,
       cluster: { readSession: async () => ({ node_id: "node", folder_id: "private", agent_id: "profile" }) },

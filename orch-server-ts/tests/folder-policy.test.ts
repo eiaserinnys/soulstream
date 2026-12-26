@@ -2,9 +2,9 @@ import { expect, it } from "vitest";
 import { evaluateFolders, levels } from "../src/board/folder_policy.js";
 it("applies nearest entries before combining roles, including folder_root", () => {
   const folders = [
-    { id: "a", parent_folder_id: null },
-    { id: "b", parent_folder_id: "a" },
-    { id: "c", parent_folder_id: "b" },
+    { id: "a", kind: "normal" as const, home_user_id: null, parent_folder_id: null },
+    { id: "b", kind: "normal" as const, home_user_id: null, parent_folder_id: "a" },
+    { id: "c", kind: "normal" as const, home_user_id: null, parent_folder_id: "b" },
   ];
   const policy = evaluateFolders("user", folders, [
     { role_id: "x", resource_id: null, level: "manage" },
@@ -20,7 +20,7 @@ it("applies nearest entries before combining roles, including folder_root", () =
 it.each(levels)("enforces %s at every rung", (level) => {
   const p = evaluateFolders(
     "u",
-    [{ id: "a", parent_folder_id: null }],
+    [{ id: "a", kind: "normal" as const, home_user_id: null, parent_folder_id: null }],
     [{ role_id: "r", resource_id: "a", level }],
   );
   for (const action of levels)
@@ -36,7 +36,7 @@ it("requires manage at source, edit at target and access to the moved subfolder"
   const app = Fastify();
   const folders = ["source", "target", "hidden"].map((id) => ({
     id,
-    parent_folder_id: null,
+    kind: "normal" as const, home_user_id: null, parent_folder_id: null,
   }));
   let policy = evaluateFolders("u", folders, []);
   registerBoardItemRoutes(app, {
@@ -78,9 +78,9 @@ it("requires manage at source, edit at target and access to the moved subfolder"
 
 it("explains an ancestor deny that defeats nearer grants across roles", () => {
   const folders = [
-    { id: "a", parent_folder_id: null },
-    { id: "b", parent_folder_id: "a" },
-    { id: "c", parent_folder_id: "b" },
+    { id: "a", kind: "normal" as const, home_user_id: null, parent_folder_id: null },
+    { id: "b", kind: "normal" as const, home_user_id: null, parent_folder_id: "a" },
+    { id: "c", kind: "normal" as const, home_user_id: null, parent_folder_id: "b" },
   ];
   const deny = { role_id: "x", resource_id: "b", effect: "deny" } as const;
   const nearer = { role_id: "x", resource_id: "c", level: "none" } as const;
@@ -102,4 +102,18 @@ it("explains an ancestor deny that defeats nearer grants across roles", () => {
     nearestEntries: [nearer, allow],
     denyingEntries: [deny],
   });
+});
+
+it("isolates people and homes while retaining local grants and denies", () => {
+  const tree = [
+    {id:"people", parent_folder_id:null, kind:"people_root", home_user_id:null},
+    {id:"home", parent_folder_id:"people", kind:"home", home_user_id:"alice"},
+    {id:"child", parent_folder_id:"home", kind:"normal", home_user_id:null},
+  ] as const;
+  const root = {role_id:"root", resource_id:null, level:"manage"} as const;
+  expect(evaluateFolders("bob", [...tree], [root]).visible).toEqual([""]);
+  expect(evaluateFolders("bob", [...tree], [root, {...root, resource_id:"people"}]).allows("child","view")).toBe(false);
+  expect(evaluateFolders("alice", [...tree], []).allows("child","manage")).toBe(true);
+  expect(evaluateFolders("bob", [...tree], [{...root, resource_id:"home"}]).allows("child","manage")).toBe(true);
+  expect(evaluateFolders("alice", [...tree], [{role_id:"d", resource_id:"home", effect:"deny"}]).allows("child","view")).toBe(false);
 });

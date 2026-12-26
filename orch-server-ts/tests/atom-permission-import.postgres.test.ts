@@ -67,6 +67,11 @@ it("previews and imports confirmed grants once, then retries handover until appl
     const [admin] = await sql<{ id: string }[]>`SELECT id FROM users WHERE email = 'owner@local'`;
     owner = admin!.id;
     await sql`INSERT INTO folders(id, name) VALUES ('root', 'Root')`;
+    await sql`INSERT INTO folders(id,name,parent_folder_id,kind,home_user_id) VALUES
+      ('people','People','root','people_root',NULL),
+      ('home','Home','people','home',${member}),
+      ('inside','Inside','home','normal',NULL),
+      ('other','Other','people','home',${owner})`;
     await sql`INSERT INTO folders(id, name, parent_folder_id)
       VALUES ('child', 'Child', 'root'), ('atom-none', 'Blocked in Atom', 'root')`;
     await sql`INSERT INTO atom_connection(server_url, admin_key) VALUES (${url}, 'fixture-secret')`;
@@ -143,6 +148,14 @@ it("previews and imports confirmed grants once, then retries handover until appl
     expect(accepted.json()).toMatchObject({ state: "imported" });
     const policy = await readFolderPolicy(sql, member);
     expect(policy.explain("root").level).toBe("edit");
+    expect(changed.people[0].changes).toMatchObject([{id:"root",after:policy.explain("root").level}]);
+    expect(await sql`SELECT resource_id AS id, level AS "after" FROM role_entries
+      WHERE role_id = ${personal!.id} AND resource_id = 'root'`)
+      .toEqual(changed.people[0].changes.map(({id, after}: {id:string; after:string}) => ({id, after})));
+    expect(["people","home","inside","other"].map(id => policy.explain(id).level))
+      .toEqual(["none","manage","manage","none"]);
+    expect(await sql`SELECT resource_id, level FROM role_entries WHERE role_id = ${personal!.id}
+      AND resource_id IN ('people','home','inside','other')`).toEqual([]);
     expect(policy.explain("root").decidingEntry?.role_id).toBe(personal!.id);
     expect(policy.explain("child").level).toBe("view");
     expect(policy.explain("atom-none").level).toBe("view");

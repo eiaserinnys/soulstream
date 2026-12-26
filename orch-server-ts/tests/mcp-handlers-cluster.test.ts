@@ -117,7 +117,7 @@ describe("list_node_model_presets", () => {
     f.options.resolveSessionOwner = async () => ({ ownerEmail: "owner@example.com", callerInfo });
     f.options.resolveOwnerAccess = async () => ({
       restricted: true,
-      policy: evaluateFolders("owner", [{ id: "caller-folder", parent_folder_id: null }], [
+      policy: evaluateFolders("owner", [{ id: "caller-folder", kind: "normal" as const, home_user_id: null, parent_folder_id: null }], [
         { role_id: "member", resource_id: "caller-folder", level: "use" },
       ]),
     });

@@ -43,7 +43,7 @@ export async function readAtomPermissionSnapshotInTransaction(
       f.id AS "folderId", f.name AS "folderName"
     FROM atom_branch_mappings m JOIN folders f ON f.id = m.folder_id
     ORDER BY m.atom_node_id`;
-  const folders = await tx<Folder[]>`SELECT id, parent_folder_id FROM folders`;
+  const folders = await tx<Folder[]>`SELECT id, parent_folder_id, kind, home_user_id FROM folders`;
   const users = await tx<Person[]>`
     SELECT id, lower(email) AS email, display_name, is_admin FROM users WHERE NOT disabled ORDER BY id`;
 
