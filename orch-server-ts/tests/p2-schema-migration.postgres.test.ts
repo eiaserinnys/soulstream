@@ -216,3 +216,50 @@ it("seeds only Claude use on fresh installs and upgrades and keeps resource cons
     }
   }
 });
+
+it("preserves existing role entries and only allows view on seven Settings pages", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const migration = (name: string) => readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/" + name, import.meta.url), "utf8",
+    );
+    const constraints = () => sql`
+      SELECT conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint
+      WHERE conrelid = 'role_entries'::regclass ORDER BY conname`;
+    const fresh = await constraints();
+    await sql`ALTER TABLE role_entries DROP COLUMN settings_id`;
+    await sql.unsafe(migration("038_backend_permissions.sql"));
+    await sql.unsafe(migration("041_backend_root_allow_only.sql"));
+    const before = await sql`SELECT * FROM role_entries ORDER BY id`;
+    expect(before.length).toBeGreaterThan(0);
+    await sql.unsafe(migration("048_settings_page_grants.sql"));
+    expect(await constraints()).toEqual(fresh);
+    expect(await sql`SELECT * FROM role_entries ORDER BY id`).toEqual(
+      before.map(row => ({ ...row, settings_id: null })),
+    );
+
+    const [role] = await sql`INSERT INTO roles(name) VALUES ('Auditors') RETURNING id`;
+    const grant = (page: string | null, level: string | null = "view", effect = "allow", kind = "settings_tab") =>
+      sql`INSERT INTO role_entries(role_id,resource_kind,settings_id,level,effect)
+          VALUES (${role!.id},${kind},${page},${level},${effect})`;
+    for (const page of ["users", "mcp", "unknown", null]) {
+      await expect(grant(page)).rejects.toMatchObject({ code: "23514" });
+    }
+    for (const level of ["manage", "edit", "use", "none", null]) {
+      await expect(grant("audit_log", level)).rejects.toMatchObject({ code: "23514" });
+    }
+    for (const level of ["view", null]) {
+      await expect(grant("audit_log", level, "deny")).rejects.toMatchObject({ code: "23514" });
+    }
+    for (const kind of ["settings_group", "settings_root", "folder_root"]) {
+      await expect(grant("audit_log", "view", "allow", kind)).rejects.toMatchObject({ code: "23514" });
+    }
+    for (const page of ["audit_log", "contradictions", "access_explain", "card_dispatch",
+      "summaries", "node_placement", "session_review"]) {
+      await grant(page);
+    }
+    await expect(grant("audit_log")).rejects.toMatchObject({ code: "23505" });
+  } finally {
+    await cleanup();
+  }
+});

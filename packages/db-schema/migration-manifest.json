@@ -184,6 +184,10 @@
     {
       "id": "046_atom_auto_sync.sql",
       "sha256": "dbac64b63ce3069fb1d339e5282057a87f04ad3bdd9e4d3f8974539c9c29b3ae"
+    },
+    {
+      "id": "048_settings_page_grants.sql",
+      "sha256": "52a41f5f4a5c1e76c752ba052c29c111c101410afa5a6380034e041e92131625"
     }
   ]
 }
