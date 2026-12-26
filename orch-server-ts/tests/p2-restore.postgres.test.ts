@@ -147,6 +147,7 @@ it("restores the prior database and recovers the release journal", async () => {
       { ordinal: 44, migration_id: "044_atom_grant_handover_snapshot.sql" },
       { ordinal: 45, migration_id: "045_atom_profile_key_setup.sql" },
       { ordinal: 46, migration_id: "046_atom_auto_sync.sql" },
+      { ordinal: 47, migration_id: "047_home_page_folders.sql" },
     ]);
     await sql`INSERT INTO users (email, slack_id) VALUES ('one@example.org', 'U1'), ('two@example.org', 'U1'), ('three@example.org', NULL)`;
     const [client] = await sql`
