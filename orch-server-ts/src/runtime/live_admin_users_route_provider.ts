@@ -1,3 +1,4 @@
+import { beginHandover, endHandover, retryAtomHandovers } from "../atom/atom_handover.js";
 import { recordChange } from "../audit/audit_writer.js";
 import { replaceAssignments, saveWithContradictionCheck } from "../admin/role_routes.js";
 import { readFolderPolicy } from "../board/folder_policy.js";
@@ -30,6 +31,7 @@ export type LiveAdminUsersRepository = DashboardUserRepository & Pick<
 >;
 
 export type CreateLiveAdminUsersRepositoryOptions = {
+  readonly atomConfig?: import("./live_provider_dependencies.js").LiveConfigProviderBoundary["getConfig"];
   readonly sqlResolver: LiveDbSqlResolver;
 };
 
@@ -199,6 +201,8 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
           RETURNING *
         `;
         if (!row) throw userNotFoundError();
+        if (disabling) await beginHandover(tx, String(row.id), actor);
+        if (previous.disabled && !row.disabled) await endHandover(tx, String(row.id));
         if (row.disabled) await revokeAccount(tx, String(row.id));
         else if (previous.is_admin && !row.is_admin) {
           await tx`
@@ -226,9 +230,9 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
         }
         const user = { ...adminUserFromRow(row), slackId: anyStringOrNull(row.slack_id), disabled: row.disabled === true };
         const change = before && await agentOwnerAccessChange?.compare(changeSql, before, disabling ? user : undefined);
-        return { user, change };
+        return { user, change, accessChanged: previous.disabled !== row.disabled };
       }
-      const { user, change } = await sql.begin(async tx => {
+      const { user, change, accessChanged } = await sql.begin(async tx => {
         if (roleIds === undefined) return save(tx);
         const [admin] = actor ? await tx`SELECT id FROM users WHERE email = ${actor}` : [];
         if (!admin) throw new Error("Audit actor is unavailable");
@@ -236,6 +240,10 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
         return saveWithContradictionCheck(tx as unknown as LivePostgresSql, actorId, update.confirmContradictions,
           () => save(tx, actorId));
       });
+      if (accessChanged) {
+        void retryAtomHandovers(sql, options.atomConfig, user.id)
+          .catch(() => console.warn("Could not process Atom handover"));
+      }
       if (change) await agentOwnerAccessChange?.apply(sql as unknown as LivePostgresSql, change);
       return user;
     },

@@ -1,3 +1,5 @@
+import { retryAtomHandovers } from "./atom_handover.js";
+import type { SqlClient } from "../control_plane/control_plane_types.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import { AtomAdminError } from "./atom_admin_client.js";
 import { AtomConnectionConflict, createAtomConnectionRepository } from "./atom_connection_repository.js";
@@ -119,8 +121,17 @@ export function createAtomAutoSync(dependencies: Dependencies) {
     return inFlight;
   }
 
+  let departures: Promise<void> | undefined;
+  function retryDepartures() {
+    departures ??= dependencies.sql().then(sql => retryAtomHandovers(sql as unknown as SqlClient, async () => ({
+      ...await dependencies.config(), soulstream_public_url: dependencies.issuer,
+    }))).catch(() => dependencies.warn("Could not process Atom handovers"))
+      .finally(() => { departures = undefined; });
+  }
+
   function schedule() {
     timer = setTimeout(async () => {
+      retryDepartures();
       await tick();
       if (started) schedule();
     }, interval);
@@ -132,13 +143,14 @@ export function createAtomAutoSync(dependencies: Dependencies) {
     start() {
       if (started) return;
       started = true;
+      retryDepartures();
       schedule();
     },
     async stop() {
       started = false;
       clearTimeout(timer);
       timer = undefined;
-      await inFlight;
+      await Promise.all([inFlight, departures]);
     },
   };
 }

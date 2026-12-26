@@ -319,9 +319,10 @@
     },
     {
       "id": "handovers-atom-state",
-      "kind": "value",
+      "kind": "sql",
       "store": "pg:handovers.atom_state",
-      "note": "이 칸을 쓰는 코드가 아직 없어 CHECK 값만 있다. 쓰는 코드가 들어올 때 sql 항목으로 바꾼다."
+      "values": "orch-server-ts/src/atom/atom_handover.ts#atomStates",
+      "writers": ["orch-server-ts/src/atom/atom_handover.ts", "orch-server-ts/src/atom/atom_connection_repository.ts"]
     },
     {
       "id": "runner-intervention-inbox-application-state",

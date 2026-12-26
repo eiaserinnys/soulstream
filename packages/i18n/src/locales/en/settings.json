@@ -179,8 +179,8 @@
         "return": "Goes back to the shared key and gets the shared key’s access again.",
         "off": "Key turned off in Atom.",
         "blocked": "This key is now managed in Atom, so the profile keeps the key it has.",
-        "disabled": "Follows {{name}}, who is disabled. Only public access and manual grants remain.",
-        "missing": "The person or group it followed was deleted. Only public access and manual grants remain."
+        "disabled": "{{name}} is disabled. Permission sync skips this key.",
+        "missing": "The person or group was deleted. Permission sync skips this key."
       }
     },
     "keys": {
@@ -216,8 +216,8 @@
       "follow": {
         "nobody": "Has only public access and manual grants from Atom.",
         "ok": "Follows {{name}}.",
-        "disabled": "{{name}} is disabled, so this key has only public access and manual grants from Atom.",
-        "missing": "The person or group it followed was deleted, so this key has only public access and manual grants from Atom."
+        "disabled": "{{name}} is disabled. Permission sync skips this key.",
+        "missing": "The person or group was deleted. Permission sync skips this key."
       }
     }
   },

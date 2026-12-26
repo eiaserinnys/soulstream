@@ -78,7 +78,7 @@ export function createAtomAdminClient(
         redirect: "error",
         signal,
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401 || response.status === 403 || (write?.method === "PATCH" && response.status === 409)) {
         throw new AtomAdminError("refused");
       }
       if (!response.ok) throw new AtomAdminError("unavailable");
@@ -113,6 +113,14 @@ export function createAtomAdminClient(
     createKey: (agent_id: string, name: string) =>
       send("POST", "keys", issuedKey, { agent_id, name, scope: "write", access_scope: "branches" }),
     reissueKey: (id: string) => send("POST", `keys/${id}/reissue`, issuedKey, {}),
+    setPersonActive: (id: string, is_active: boolean, admin?: boolean) =>
+      send("PATCH", `people/${id}`, z.object({ id: z.literal(id), is_active: z.literal(is_active) }), {
+        is_active,
+        ...(is_active && { role: admin ? "admin" : "editor", access_scope: "branches" }),
+      }),
+    setKeyActive: (id: string, is_active: boolean, admin?: boolean) => send("PATCH", `keys/${id}`, agentKey, {
+      is_active, ...(is_active && { access_scope: admin ? "all" : "branches" }),
+    }),
     turnOffKey: (id: string) => send("PATCH", `keys/${id}`, agentKey, { is_active: false }),
     status: (candidate?: string) => read("status", status, candidate),
     async branchTree(deadline = AbortSignal.timeout(branchDeadlineMs)) {

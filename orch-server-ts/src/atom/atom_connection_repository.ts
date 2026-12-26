@@ -38,6 +38,8 @@ export function createAtomConnectionRepository(sql: LivePostgresSql) {
   }
 
   async function clear(tx: LivePostgresSql) {
+    await tx`UPDATE handovers SET atom_state='not_connected', atom_retry_at=NULL, atom_error=NULL
+      WHERE ended_at IS NULL OR atom_retry_at IS NOT NULL`;
     await tx`DELETE FROM atom_branch_mappings`;
     // Import decisions live on the connection and handovers cascade from it.
     await tx`DELETE FROM atom_connection`;

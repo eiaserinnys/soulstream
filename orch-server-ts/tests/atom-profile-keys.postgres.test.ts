@@ -244,9 +244,9 @@ it("follows a person, a group, an Admin and nobody, and sends the folder check's
   const states = Object.fromEntries((await page()).profiles.map((row: { id: string; follow: { state: string } }) => [row.id, row.follow.state]));
   expect(states).toMatchObject({ research: "disabled", support: "missing", boss: "disabled", nobody: "ok" });
   expect(await sync()).toMatchObject({ state: "applied" });
-  expect(atom.applies.at(-1)!.keys).toHaveLength(4);
+  expect(atom.applies.at(-1)!.keys.map(key => key.name)).toEqual(["Soulstream: nobody"]);
   for (const key of atom.applies.at(-1)!.keys) expect(key).toMatchObject({ access_scope: "branches", grants: [] });
-  expect(atom.keys.every(key => key.is_active)).toBe(true);
+  expect(atom.keys.filter(key => key.is_active).map(key => key.name)).toEqual(["Soulstream: nobody"]);
 });
 
 it("gives profiles different keys under one name and leaves the others as they were", async () => {
