@@ -125,7 +125,7 @@ describe("authenticated attachment reads", () => {
   });
 
   it("answers metadata If-None-Match with 304 and keeps pending metadata uncached", async () => {
-    const metadata = vi.fn(async () => ({ descriptor, upload_status: "committed" as const }));
+    const metadata = vi.fn(async (): Promise<{ descriptor: typeof descriptor; upload_status: "committed" | "pending" }> => ({ descriptor, upload_status: "committed" }));
     const { app } = makeApp({ metadata });
     apps.push(app);
 
