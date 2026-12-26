@@ -5828,9 +5828,9 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
     -- Use code point ranges for CJK and explicitly split common Unicode punctuation.
     -- NFKC converts compatibility jamo and halfwidth kana before matching.
     WITH runs AS (
-        SELECT DISTINCT run.parts[1] AS cjk, run.parts[2] AS word
+        SELECT DISTINCT run.parts[1] COLLATE "C" AS cjk, run.parts[2] COLLATE "C" AS word
         FROM regexp_split_to_table(
-            lower(normalize(coalesce(p_text, ''), NFKC)) COLLATE "C",
+            lower(normalize(coalesce(p_text, ''), NFKC) COLLATE "default") COLLATE "C",
             '[[:space:][:punct:] -   ‐-‟…、。〈-】〔-〟・]+'
         ) AS piece(value)
         CROSS JOIN LATERAL regexp_matches(
@@ -5847,10 +5847,11 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
         ) AS pair
         WHERE pair.n = 1 OR length(pair.term) = 2
     )
-    SELECT coalesce(array_agg(term ORDER BY term), ARRAY[]::TEXT[]) FROM terms;
+    SELECT coalesce(array_agg(term ORDER BY term COLLATE "C"), ARRAY[]::TEXT[]) FROM terms;
 $$;
 
+-- Match the index collation in containment predicates so GIN can use these indexes.
 CREATE INDEX IF NOT EXISTS markdown_documents_terms_idx
-    ON markdown_documents USING gin (text_search_terms(title || ' ' || body));
+    ON markdown_documents USING gin (text_search_terms(title || ' ' || body) COLLATE "C");
 CREATE INDEX IF NOT EXISTS blocks_terms_idx
-    ON blocks USING gin (text_search_terms(text_plain));
+    ON blocks USING gin (text_search_terms(text_plain) COLLATE "C");

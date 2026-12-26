@@ -484,9 +484,9 @@ it("indexes multilingual text on upgrade without changing rows or blocking long 
     expect(await matches()).toEqual(expected);
     await sql`SET enable_seqscan = off`;
     expect(JSON.stringify(await sql`EXPLAIN SELECT id FROM markdown_documents
-      WHERE text_search_terms(title || ' ' || body) @> text_search_terms('지식')`)).toContain("markdown_documents_terms_idx");
+      WHERE text_search_terms(title || ' ' || body) COLLATE "C" @> text_search_terms('지식')`)).toContain("markdown_documents_terms_idx");
     expect(JSON.stringify(await sql`EXPLAIN SELECT id FROM blocks
-      WHERE text_search_terms(text_plain) @> text_search_terms('지식')`)).toContain("blocks_terms_idx");
+      WHERE text_search_terms(text_plain) COLLATE "C" @> text_search_terms('지식')`)).toContain("blocks_terms_idx");
     await sql`INSERT INTO markdown_documents(id,title,body,created_by_user_id)
       SELECT 'long','Test',repeat('a',190000),id FROM users LIMIT 1`;
     await sql`INSERT INTO blocks(id,page_id,position_key,text_plain) VALUES ('long','p','2',repeat('a',190000))`;
@@ -507,10 +507,10 @@ it("indexes multilingual text on upgrade without changing rows or blocking long 
     await sql`INSERT INTO blocks(id,page_id,position_key,text_plain) VALUES ('cjk','p','3',${initial})`;
     const indexedRows = (query: string) => sql`
       SELECT 'block' AS source FROM blocks
-      WHERE id='cjk' AND text_search_terms(text_plain) @> text_search_terms(${query})
+      WHERE id='cjk' AND text_search_terms(text_plain) COLLATE "C" @> text_search_terms(${query})
       UNION ALL
       SELECT 'document' AS source FROM markdown_documents
-      WHERE id='cjk' AND text_search_terms(title || ' ' || body) @> text_search_terms(${query})`;
+      WHERE id='cjk' AND text_search_terms(title || ' ' || body) COLLATE "C" @> text_search_terms(${query})`;
     const sources = [{ source: "block" }, { source: "document" }];
     expect(await indexedRows(initial.slice(0, 2))).toEqual(sources);
     await sql`UPDATE markdown_documents SET body=${updated} WHERE id='cjk'`;
