@@ -15,6 +15,7 @@ exports[`채팅 말풍선과 첨부의 시각 속성 snapshot은 불변이다 1`
       "accessibilityLabel": undefined,
       "resizeMode": "cover",
       "source": {
+        "cacheKey": "files:https://chat.test:node-1:/tmp/one.png",
         "uri": "https://chat.test/api/attachments/files?nodeId=node-1&path=%2Ftmp%2Fone.png",
       },
       "style": {
@@ -28,6 +29,7 @@ exports[`채팅 말풍선과 첨부의 시각 속성 snapshot은 불변이다 1`
       "accessibilityLabel": undefined,
       "resizeMode": "cover",
       "source": {
+        "cacheKey": "files:https://chat.test:node-1:/tmp/two.png",
         "uri": "https://chat.test/api/attachments/files?nodeId=node-1&path=%2Ftmp%2Ftwo.png",
       },
       "style": {

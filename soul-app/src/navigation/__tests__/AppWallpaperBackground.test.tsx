@@ -27,7 +27,11 @@ test('사진 배경은 바닥 그림(cover, 절대 배치로 채움) 뒤에 자�
     <Text testID="child">자식</Text>
   </AppWallpaperBackground>);
   const image = screen.getByTestId('app-wallpaper-image');
-  expect(image.props.source).toEqual({ uri: `${SERVER}/api/user/background?v=1700000000`, headers: { Authorization: 'Bearer tok' } });
+  expect(image.props.source).toEqual({
+    uri: `${SERVER}/api/user/background?v=1700000000`,
+    headers: { Authorization: 'Bearer tok' },
+    cacheKey: 'background:https://soul.test:1700000000',
+  });
   expect(image.props.contentFit).toBe('cover');
   expect(image.props.accessibilityIgnoresInvertColors).toBe(true);
   expect(image.props.cachePolicy).toBe('memory-disk');
