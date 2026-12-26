@@ -1,3 +1,5 @@
+import { AncestorPageContextResolver } from "../../src/context/page_context_resolver.js";
+import { DefaultPageContextAssembler } from "../../src/context/page_context_assembler.js";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import pino from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -144,7 +146,48 @@ it.each([true, false])("scopes startup blocks by owner (admin=%s)", async admin 
   const { combinedContextItems } = await builder.build(task(), agent);
   const content = JSON.stringify(combinedContextItems);
   expect(content).toContain("allowed-session");
-  for (const value of ["hidden-session", "folder-grandchild", "hidden-card", "page_context"])
+  for (const value of ["hidden-session", "folder-grandchild", "hidden-card"])
     expect(content.includes(value), value).toBe(admin);
-  expect(resolve).toHaveBeenCalledTimes(admin ? 1 : 0);
+  expect(content).toContain("page_context");
+  expect(resolve).toHaveBeenCalledTimes(1);
+});
+
+it.each([true, false])("reads only visible project guidance (parent visible=%s)", async parentVisible => {
+  const nodeId = "11111111-2222-3333-4444-555555555555";
+  const profile = { ...agent, atom_contexts: [{ node_id: nodeId, depth: 2, titles_only: true, include_ids: false }] };
+  const fetch = vi.fn(async () => new Response(JSON.stringify({ markdown: "# agent instructions" })));
+  vi.stubGlobal("fetch", fetch);
+  const getPage = vi.fn(async (id: string) => ({
+    page: { id },
+    blocks: [
+      { block_type: "guidance", text: id + " [[other-page]]", properties: { enabled: true } },
+      { block_type: "atom_ref", text: "secret title", properties: { instance: "atom", nodeId } },
+      { block_type: "session_defaults", text: "", properties: { scope: "default", agentId: "other-agent",
+        nodeId: "other-node", model: "other-model" } },
+    ].map((b, i) => ({ ...b, id: id + i, page_id: id, parent_id: null, position_key: String(i), collapsed: false })),
+  }));
+  const logger = pino({ level: "silent" });
+  const resolver = new AncestorPageContextResolver({
+    getAnchor: async () => null, getPage: getPage as never, listMountParents: vi.fn(),
+  }, new DefaultPageContextAssembler(), logger);
+  const builder = new ExecutionContextBuilder(individualReads() as unknown as SessionDB, new AgentRegistry([profile]), {
+    nodeId: "node-A", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "test" },
+    ownerScope: async () => ({ admin: false, assigned: assignedCardContext,
+      visible: parentVisible ? ["folder-root", "folder-child"] : ["folder-child"],
+      bundle: { ...bundle, folders: folders.map(f => ({ ...f, project_page_id: "page-" + f.id })) } as unknown as import("../../src/control_plane/session_data_host_client.js").SessionStartBundle }),
+  }, logger, resolver);
+  const started = { ...task(), modelPreset: "selected-model" };
+  const ctx = await builder.build(started, profile);
+  expect(started).toMatchObject({ profileId: agent.id, modelPreset: "selected-model" });
+  expect(ctx.combinedContextItems.find(i => i.key === "soulstream_session")?.content)
+    .toMatchObject({ agent_id: agent.id, current_node_id: "node-A" });
+  const page = JSON.stringify(ctx.combinedContextItems.find(i => i.key === "page_context"));
+  expect(page).toContain("page-folder-child [[other-page]]");
+  expect(page.includes("page-folder-root")).toBe(parentVisible);
+  expect(getPage.mock.calls.map(([id]) => id)).toEqual(parentVisible
+    ? ["page-folder-root", "page-folder-child"] : ["page-folder-child"]);
+  for (const hidden of [nodeId, "secret title", "other-agent", "other-model", "other-node"])
+    expect(page).not.toContain(hidden);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(ctx.effectiveSystemPrompt).toContain("# agent instructions");
 });

@@ -1,3 +1,7 @@
+import { PageYjsHostClient } from "../../../soul-server-ts/src/page/page_host_client.js";
+import { HostPageContextRepository } from "../../../soul-server-ts/src/context/page_context_repository.js";
+import { AncestorPageContextResolver } from "../../../soul-server-ts/src/context/page_context_resolver.js";
+import { DefaultPageContextAssembler } from "../../../soul-server-ts/src/context/page_context_assembler.js";
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { pageTools } from "@soulstream/mcp-contract";
@@ -333,6 +337,27 @@ describe("page folder permissions", () => {
         else await expect(read).rejects.toMatchObject({ statusCode: 403 });
       }
       await db.sql`UPDATE pages SET folder_id='bob' WHERE id='bob'`;
+      const guide = await call("admin", "batch_page_operations", {
+        page_id: "unfiled", expected_version: 1, idempotency_key: "project-guide",
+        operations: [{ op: "create_block", temp_id: "guide", block_type: "guidance",
+          text: "Folder instructions", properties: { enabled: true, scope: "folder" } }],
+      });
+      expect(guide.isError, JSON.stringify(guide.content)).toBeFalsy();
+      const baseUrl = await host.listen({ host: "127.0.0.1", port: 0 });
+      const client = new PageYjsHostClient({
+        orch: { baseUrl, headers: { authorization: "Bearer " + token } }, logger: host.log as never,
+      });
+      const worker = new AncestorPageContextResolver(
+        new HostPageContextRepository({ get: async () => null }, client),
+        new DefaultPageContextAssembler(), host.log,
+      );
+      for (const person of ["reader", "bob"]) {
+        const result = await worker.resolve({ agentSessionId: person } as never, {} as never, undefined,
+          { pageIds: ["unfiled"], guidanceOnly: true });
+        if (person === "reader") expect(JSON.stringify(result)).toContain("Folder instructions");
+        else expect(result).toEqual({ kind: "no-page-anchor" });
+        expect((await app.inject({ url: "/api/pages/unfiled", headers: { person } })).statusCode).toBe(404);
+      }
       for (const operation of ["get-context-page", "get-context-backlinks"]) {
         expect((await request(operation, "reader", "unfiled")).statusCode).toBe(200);
         expect((await request(operation, "bob", "unfiled")).statusCode).toBe(404);
