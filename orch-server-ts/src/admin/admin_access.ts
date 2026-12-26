@@ -38,14 +38,18 @@ function normalizedEmail(value: unknown): string | undefined {
   return email || undefined;
 }
 
-// Match the registered route template, including parameterized and nested routes.
 export function registerAdminSurfaces(app: import("fastify").FastifyInstance, provider: AdminAccessProvider, auth?: ServiceBearerOptions, routes: SetupRoutes = {}) {
   registerSetupChecks(app, provider, routes);
   const surface = /^\/api\/(?:agent-profiles|context-bundles|skill-guides|planner|atom)(?:\/|$)/;
   app.addHook("onRequest", async (request, reply) => {
-    if (auth && ((request.method === "GET" && request.routeOptions.url === "/api/agent-profiles/runtime")
-      || (request.method === "POST" && request.routeOptions.url === "/api/agent-profiles/runtime/steering-turn"))
-      && isWorkerRequest(request.headers, verifyServiceBearerAuthorization(request.headers.authorization, auth))) return;
-    if (surface.test(request.routeOptions.url ?? "") && !await requireAdmin(request, reply, provider)) return reply;
+    const routeUrl = request.routeOptions.url;
+    const workerRuntimeSurface = (request.method === "GET" && routeUrl === "/api/agent-profiles/runtime")
+      || (request.method === "POST" && routeUrl === "/api/agent-profiles/runtime/steering-turn");
+    const profileUseSurface = request.method === "POST" && routeUrl === "/api/agent-profiles/:agent_id/use";
+    if (auth && (workerRuntimeSurface || profileUseSurface)) {
+      const credential = verifyServiceBearerAuthorization(request.headers.authorization, auth);
+      if (workerRuntimeSurface ? isWorkerRequest(request.headers, credential) : credential.ok) return;
+    }
+    if (surface.test(routeUrl ?? "") && !await requireAdmin(request, reply, provider)) return reply;
   });
 }
