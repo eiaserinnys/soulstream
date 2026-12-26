@@ -23,3 +23,12 @@ it("adds only AI connections for backend and individual account managers", () =>
     expect(extra.map(tab => tab.id)).toEqual(["coding_agents"]);
   }
 });
+
+it("adds exactly the granted Settings tabs to a person's tabs", () => {
+  const pages = ["audit_log", "contradictions", "access_explain", "session_review", "card_dispatch", "summaries", "node_placement"];
+  const baseline = visibleConfigTabs(false, key => key).map(tab => tab.id);
+  for (const page of pages) {
+    const tabs = visibleConfigTabs(false, key => key, false, [page]);
+    expect(tabs.map(tab => tab.id).filter(id => !baseline.includes(id))).toEqual([page]);
+  }
+});

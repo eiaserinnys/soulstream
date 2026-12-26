@@ -6,7 +6,8 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { levels } from "../board/folder_policy.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
-import { requireAdmin } from "./admin_access.js";
+import { settingsPages } from "./settings_grants.js";
+import { requireAdmin, requireSettingsPage } from "./admin_access.js";
 import type { AdminUsersRouteProvider } from "./admin_users_routes.js";
 
 export class ContradictionsFound extends Error {
@@ -55,10 +56,15 @@ const backendEntry = z.union([
 ]);
 const role = named.extend({
   agentPrincipalIds: z.array(uuid).optional(),
+  replaceSettingsEntries: z.boolean().optional(),
   replaceBackendEntries: z.boolean().optional(),
   replaceAgentEntries: z.boolean().optional(),
   entries: z.array(
     z.union([
+      z.object({
+        kind: z.literal("settings_tab"), settingsId: z.enum(settingsPages),
+        level: z.literal("view"), effect: z.literal("allow"),
+      }).strict(),
       backendEntry,
       agentEntry,
       z.object({
@@ -110,7 +116,7 @@ type CatalogRule = { backendId?: string; accountKey?: string; level: string; ide
 
 export async function roleCatalog(sql: LivePostgresSql, lookup?: AdminUsersRouteProvider["codexIdentity"]) {
   const roles =
-    await sql<{ id: string; name: string; systemKey: string | null; entries: unknown[]; backendEntries: CatalogRule[] }[]>`SELECT r.id,r.name,r.system_key AS "systemKey",coalesce(
+    await sql<{ id: string; name: string; systemKey: string | null; entries: unknown[]; settingsEntries: unknown[]; backendEntries: CatalogRule[] }[]>`SELECT r.id,r.name,r.system_key AS "systemKey",coalesce(
     (SELECT jsonb_agg((CASE resource_kind
       WHEN 'agent_profile_root' THEN jsonb_build_object('kind',resource_kind)
       WHEN 'agent_category' THEN jsonb_build_object('kind',resource_kind,'categoryId',category_id)
@@ -123,7 +129,10 @@ export async function roleCatalog(sql: LivePostgresSql, lookup?: AdminUsersRoute
       'kind',resource_kind,'backendId',backend_id,'accountKey',account_key,'accountLabel',account_label,
       'effect',effect,'level',level)) ORDER BY id)
       FROM role_entries WHERE role_id=r.id AND resource_kind IN ('backend_root','backend','backend_account')),
-      '[]') AS "backendEntries"
+      '[]') AS "backendEntries",
+    coalesce((SELECT jsonb_agg(jsonb_build_object(
+      'kind',resource_kind,'settingsId',settings_id,'effect',effect,'level',level) ORDER BY settings_id)
+      FROM role_entries WHERE role_id=r.id AND resource_kind='settings_tab'),'[]') AS "settingsEntries"
     FROM roles r WHERE system_key IS DISTINCT FROM 'admin' ORDER BY r.name`;
   const grants = await sql<(SavedGrant & {role_id: string})[]>`SELECT role_id,account_key,level,account_identity_hash FROM role_entries
     WHERE resource_kind='backend_account' AND backend_id='codex' AND effect='allow'`;
@@ -148,7 +157,7 @@ export async function roleCatalog(sql: LivePostgresSql, lookup?: AdminUsersRoute
       WHERE a.principal_kind='agent_profile' AND a.principal_id=p.principal_id AND r.system_key='admin') AS "builtInAdmin"
     FROM agent_profiles p ORDER BY p.name`;
   const categories = await sql`SELECT id,name,parent_id AS "parentId" FROM categories WHERE kind='agent_profile' ORDER BY name`;
-  return { roles, groups, assignments, agents, categories };
+  return { roles, groups, assignments, agents, categories, settingsPages };
 }
 
 export async function replaceAssignments(tx: LivePostgresSql, principalKind: "group" | "user" | "agent_profile", principalId: string, roleIds: string[]) {
@@ -206,7 +215,7 @@ export function registerRoleRoutes(
     return { categories, agents };
   });
   app.get("/api/admin/contradictions", async (request, reply) => {
-    if (await requireAdmin(request, reply, provider) === undefined) return reply;
+    if (!await requireSettingsPage(request, reply, provider, "contradictions")) return reply;
     const sql = await provider.roleSql?.();
     if (!sql) return reply.code(503).send();
     const contradictions = await readContradictions(sql);
@@ -227,7 +236,7 @@ export function registerRoleRoutes(
   });
 
   app.get<{ Params: { id: string } }>("/api/admin/contradictions/audit/:id", async (request, reply) => {
-    if (await requireAdmin(request, reply, provider) === undefined) return reply;
+    if (!await requireSettingsPage(request, reply, provider, "contradictions")) return reply;
     const sql = await provider.roleSql?.();
     if (!sql) return reply.code(503).send();
     const [entry] = await sql`
@@ -316,9 +325,11 @@ export function registerRoleRoutes(
       }
     }
     const replaceBackend = b.replaceBackendEntries || targets.size > 0;
+    const replaceSettings = b.replaceSettingsEntries === true;
+    const hasSettings = b.entries.some(e => e.kind === "settings_tab");
     // The full editor explicitly replaces agent rules even when its last folder grant was removed.
-    const replaceFolders = b.replaceAgentEntries === true || !replaceBackend || b.entries.some(e => "folderId" in e);
-    if (!b.id && !replaceBackend) await tx`INSERT INTO role_entries(role_id,resource_kind,backend_id,level)
+    const replaceFolders = b.replaceAgentEntries === true || (!replaceBackend && !replaceSettings && !hasSettings) || b.entries.some(e => "folderId" in e);
+    if (!b.id && !replaceBackend && !hasSettings && !replaceSettings) await tx`INSERT INTO role_entries(role_id,resource_kind,backend_id,level)
       VALUES(${roleId},'backend','claude','use')`;
     const existing = new Set((await tx<{ principal_id: string }[]>`
       SELECT principal_id FROM role_assignments WHERE role_id=${roleId} AND principal_kind='agent_profile'`
@@ -328,15 +339,17 @@ export function registerRoleRoutes(
       ? await readAgentRoleGrants(tx, [roleId]) : undefined;
     const replaceAgentEntries = b.replaceAgentEntries || b.entries.some(e => e.kind === "agent_profile_root" || e.kind === "agent_profile" || e.kind === "agent_category");
     await tx`DELETE FROM role_entries WHERE role_id=${row.id}
-      AND ((${replaceFolders} AND resource_kind IN ('folder','folder_root')) OR
+      AND ((${replaceSettings} AND resource_kind='settings_tab') OR
+        (${replaceFolders} AND resource_kind IN ('folder','folder_root')) OR
         (${replaceBackend} AND resource_kind IN ('backend_root','backend','backend_account')) OR (
         ${replaceAgentEntries === true} AND resource_kind IN ('agent_profile_root','agent_category','agent_profile')))`;
     for (const e of b.entries) {
+      if (e.kind === "settings_tab" && b.id && !replaceSettings) continue;
       const kind = "kind" in e ? e.kind : e.folderId === null ? "folder_root" : "folder";
-      await tx`INSERT INTO role_entries(role_id,resource_kind,resource_id,category_id,agent_profile_id,effect,level,backend_id,account_key,account_label,account_identity_hash)
+      await tx`INSERT INTO role_entries(role_id,resource_kind,resource_id,category_id,agent_profile_id,settings_id,effect,level,backend_id,account_key,account_label,account_identity_hash)
         VALUES(${row.id},${kind},${"folderId" in e ? e.folderId : null},
           ${"categoryId" in e ? e.categoryId : null},${"agentProfileId" in e ? e.agentProfileId : null},
-          ${e.effect},${e.level ?? null},${"backendId" in e ? e.backendId : null},
+          ${"settingsId" in e ? e.settingsId : null},${e.effect},${e.level ?? null},${"backendId" in e ? e.backendId : null},
           ${"accountKey" in e ? e.accountKey : null},${"accountLabel" in e ? e.accountLabel ?? null : null},${identities.get(e) ?? null})`;
     }
     if (b.agentPrincipalIds) {

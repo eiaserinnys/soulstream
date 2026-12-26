@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { requireAdmin, type AdminAccessProvider } from "./admin_access.js";
+import { requireSettingsPage, type AdminAccessProvider } from "./admin_access.js";
 import { SummarySettingsError, type SummarySettings } from "../settings/summary_settings.js";
 
 export type SummarySettingsRoutes = AdminAccessProvider & {
@@ -12,7 +12,7 @@ export const summarySettingsRouteAuthRequirements = {
 export function registerSummarySettingsRoutes(app: FastifyInstance, options: SummarySettingsRoutes): void {
   for (const method of ["GET", "PUT"] as const) {
     app.route({ method, url: "/api/admin/settings/summaries", handler: async (request, reply) => {
-      const email = await requireAdmin(request, reply, options);
+      const email = await requireSettingsPage(request, reply, options, "summaries");
       if (!email) return reply;
       try {
         if (method === "GET") return await options.service.get();

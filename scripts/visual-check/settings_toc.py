@@ -254,8 +254,7 @@ def capture_access_explain(browser, base, out: Path):
     tab = "폴더 접근 권한 확인"
     for width in (1280, 360):
         context, page = open_dashboard(browser, base, True, width)
-        page.route("**/api/admin/users", lambda route: route.fulfill(json={"users": [person], "folders": [parent, child]}))
-        page.route("**/api/admin/access/subjects", lambda route: route.fulfill(json={
+        page.route("**/api/admin/access/subjects", lambda route: route.fulfill(json={"users": [person], "folders": [parent, child],
             "agentProfiles": [profile], "sessions": [session],
         }))
         page.route("**/api/admin/access/reach?*", lambda route: route.fulfill(json={"users": [], "folders": []}))

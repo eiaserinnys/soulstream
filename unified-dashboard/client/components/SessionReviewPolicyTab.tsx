@@ -31,7 +31,7 @@ type PolicyPayload = {
 
 const ENDPOINT = "/api/admin/settings/session-review-policy";
 
-export function SessionReviewPolicyTab({ request = fetch }: { request?: typeof fetch } = {}) {
+export function SessionReviewPolicyTab({ request = fetch, readOnly = false }: { request?: typeof fetch; readOnly?: boolean } = {}) {
   const { t, i18n } = useTranslation();
   const [payload, setPayload] = useState<PolicyPayload | null>(null);
   const [sources, setSources] = useState<string[]>([]);
@@ -168,7 +168,7 @@ export function SessionReviewPolicyTab({ request = fetch }: { request?: typeof f
                     {entry?.automatic ? t("jobs.review.automaticSource") : ""}
                   </div>
                 </div>
-                <Button
+                {!readOnly && <Button
                   type="button"
                   size="sm"
                   variant="ghost"
@@ -177,13 +177,13 @@ export function SessionReviewPolicyTab({ request = fetch }: { request?: typeof f
                   onClick={() => setSources((current) => current.filter((item) => item !== source))}
                 >
                   {t("jobs.common.remove")}
-                </Button>
+                </Button>}
               </div>
             );
           })}
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row">
+        {!readOnly && <div className="flex flex-col gap-2 sm:flex-row">
           <input
             className="min-w-0 flex-1 rounded-floor border border-border bg-background px-3 py-2 text-sm"
             value={draft}
@@ -213,7 +213,7 @@ export function SessionReviewPolicyTab({ request = fetch }: { request?: typeof f
           >
             {t("jobs.common.add")}
           </Button>
-        </div>
+        </div>}
         {saving && (
           <p className="text-xs text-muted-foreground" role="status">
             {t("jobs.review.sourcesLocked")}
@@ -232,7 +232,7 @@ export function SessionReviewPolicyTab({ request = fetch }: { request?: typeof f
         <Button type="button" variant="outline" size="sm" disabled={loading || saving} onClick={() => void load()}>
           {t("jobs.common.reload")}
         </Button>
-        <Button
+        {!readOnly && <Button
           type="button"
           size="sm"
           disabled={!changed || saving || loading}
@@ -240,7 +240,7 @@ export function SessionReviewPolicyTab({ request = fetch }: { request?: typeof f
           onClick={() => void save()}
         >
           {saving ? t("jobs.common.savingLegacy") : t("jobs.review.save")}
-        </Button>
+        </Button>}
       </div>
     </div>
   );

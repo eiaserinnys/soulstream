@@ -4,7 +4,11 @@ import type { BackendSetup } from "./backend_setup.js";
 import { isWorkerRequest, verifyServiceBearerAuthorization, type ServiceBearerOptions } from "../auth/service_bearer.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
 
+import { settingsGrants, type SettingsPage } from "./settings_grants.js";
+import type { LivePostgresSql } from "../runtime/live_db_sql.js";
+
 export type AdminAccessProvider = {
+  roleSql?: () => Promise<LivePostgresSql>;
   broadcastAccessChange?: () => Promise<void> | void;
   backendSetup?: BackendSetup;
   agentActor?: (request: FastifyRequest) => Promise<string | null> | string | null;
@@ -30,6 +34,22 @@ export async function requireAdmin(
     return undefined;
   }
   return email;
+}
+
+export async function requireSettingsPage(
+  request: FastifyRequest, reply: FastifyReply, provider: AdminAccessProvider, page: SettingsPage,
+): Promise<string | undefined> {
+  const actor = await provider.agentActor?.(request);
+  const agent = actor != null || request.headers["x-soulstream-agent-session-id"] !== undefined;
+  const email = normalizedEmail(agent ? actor : await provider.currentEmail(request));
+  if (email && await provider.isAdminEmail(email)) return email;
+  if (email && !agent && request.method === "GET" && provider.roleSql) {
+    const grants = await settingsGrants(await provider.roleSql(), email);
+    if (grants.some(grant => grant.settingsId === page)) return email;
+  }
+  if (!email && !agent) reply.code(401).send({ detail: "Authentication required" });
+  else reply.code(403).send({ detail: "Admin access required" });
+  return undefined;
 }
 
 function normalizedEmail(value: unknown): string | undefined {

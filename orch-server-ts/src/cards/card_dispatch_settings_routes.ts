@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { requireAdmin, type AdminAccessProvider } from "../admin/admin_access.js";
+import { requireSettingsPage, type AdminAccessProvider } from "../admin/admin_access.js";
 import { CardDispatchSettingsError, type CardDispatchSettings } from "./card_dispatch_settings.js";
 export type CardDispatchSettingsRouteOptions = AdminAccessProvider & {
     get(): Promise<CardDispatchSettings>;
@@ -17,7 +17,7 @@ export const cardDispatchSettingsRouteAuthRequirements = {
 export function registerCardDispatchSettingsRoutes(app: FastifyInstance, options: CardDispatchSettingsRouteOptions): void {
     for (const method of ["GET", "PUT"] as const) {
         app.route({ method, url: "/api/settings/card-dispatch", handler: async (request, reply) => {
-                const email = await requireAdmin(request, reply, options);
+                const email = await requireSettingsPage(request, reply, options, "card_dispatch");
                 if (!email)
                     return reply;
                 try {

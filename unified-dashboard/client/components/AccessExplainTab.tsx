@@ -86,7 +86,9 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
   const [backend, setBackend] = useState<Backend | "">("");
   const [account, setAccount] = useState("");
   const [action, setAction] = useState("use");
+  const [settingsId, setSettingsId] = useState("");
   function chooseBackend(value: Backend | "") {
+    setSettingsId("");
     setBackend(value);
     setAccount("");
     if (value) {
@@ -96,8 +98,7 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
   }
   const usage = useAccessData(request, backend ? "usage" : null, fetchUsageSummary);
   const central = useAccessData(request, backend === "claude" ? "central" : null, centralAccounts);
-  const catalog = useAccessData<{ users: Person[]; folders: Folder[] }>(request, "/api/admin/users");
-  const subjects = useAccessData<{ agentProfiles: Folder[]; sessions: Folder[]; savedAccounts?: Account[] }>(request, "/api/admin/access/subjects");
+  const subjects = useAccessData<{ users: Person[]; folders: Folder[]; settingsPages?: string[]; agentProfiles: Folder[]; sessions: Folder[]; savedAccounts?: Account[] }>(request, "/api/admin/access/subjects");
   const accounts = new Map<string, string>();
   for (const item of subjects.data?.savedAccounts ?? []) {
     if (item.backend === backend) accounts.set(item.key.toLowerCase(), item.label || item.key);
@@ -119,6 +120,11 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
   const backendQuery = new URLSearchParams({ [subjectKey]: subjectId, backendId: backend, action });
   if (account === "custom") backendQuery.set("customEndpoint", "1");
   else if (account) backendQuery.set("accountKey", account);
+  const settingsResult = useAccessData<{
+    allowed: boolean; disabled: boolean; admin: boolean;
+    grants: { roleName: string; groupName: string | null }[];
+  }>(request, userId && settingsId
+    ? "/api/admin/access/explain?" + new URLSearchParams({ userId, settingsId }) : null);
   const backendResult = useAccessData<BackendAnswer>(request, subjectId && backend
     ? "/api/admin/access/explain?" + backendQuery : null);
   const explanation = useAccessData<Explanation>(request, subjectId && targetId
@@ -128,10 +134,10 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
   const adminLabel = (key: string) => t("admin.accessExplain." + key);
   const label = (key: string) => t("settings.accessExplain." + key);
   const folderName = (id: string) => explanation.data?.entryFolders?.find(folder => folder.id === id)?.name
-    ?? catalog.data?.folders.find(folder => folder.id === id)?.name ?? id;
+    ?? subjects.data?.folders.find(folder => folder.id === id)?.name ?? id;
   const personName = (person: Person) => person.displayName ? `${person.displayName} (${person.email})` : person.email;
   const userName = (id: string) => {
-    const person = catalog.data?.users.find(user => user.id === id);
+    const person = subjects.data?.users.find(user => user.id === id);
     return person ? personName(person) : id;
   };
   const entryText = (entry: Entry) =>
@@ -160,28 +166,28 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
   }
   return <div className="space-y-4 min-w-0">
     <SettingSelectRow label={label("person")}>{id => <select id={id} className={inputClassName}
-      value={userId} onChange={event => { setUserId(event.target.value); setAgentProfileId(""); setSessionId(""); }} disabled={!catalog.data}>
+      value={userId} onChange={event => { setUserId(event.target.value); setAgentProfileId(""); setSessionId(""); }} disabled={!subjects.data}>
       <option value="">{label("pickPerson")}</option>
-      {catalog.data?.users.filter(user => user.id).map(user =>
+      {subjects.data?.users.filter(user => user.id).map(user =>
         <option key={user.id} value={user.id}>{personName(user)}</option>)}
     </select>}</SettingSelectRow>
     <SettingSelectRow label={adminLabel("agentProfile")}>{id => <select id={id} className={inputClassName}
       value={agentProfileId} disabled={!subjects.data}
-      onChange={event => { setAgentProfileId(event.target.value); setUserId(""); setSessionId(""); }}>
+      onChange={event => { setAgentProfileId(event.target.value); setUserId(""); setSettingsId(""); setSessionId(""); }}>
       <option value="">{adminLabel("pickAgentProfile")}</option>
       {subjects.data?.agentProfiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
     </select>}</SettingSelectRow>
     <SettingSelectRow label={adminLabel("session")}>{id => <select id={id} className={inputClassName}
       value={sessionId} disabled={!subjects.data}
-      onChange={event => { setSessionId(event.target.value); setUserId(""); setAgentProfileId(""); }}>
+      onChange={event => { setSessionId(event.target.value); setUserId(""); setSettingsId(""); setAgentProfileId(""); }}>
       <option value="">{adminLabel("pickSession")}</option>
       {subjects.data?.sessions.map(session => <option key={session.id} value={session.id}>{session.name}</option>)}
     </select>}</SettingSelectRow>
     {status(subjects)}
     <SettingSelectRow label={label("folder")}>{id => <select id={id} className={inputClassName}
-      value={folderId} onChange={event => { chooseBackend(""); setFolderId(event.target.value); setProfileItemId(""); }} disabled={!catalog.data}>
+      value={folderId} onChange={event => { chooseBackend(""); setFolderId(event.target.value); setProfileItemId(""); }} disabled={!subjects.data}>
       <option value="">{label("pickFolder")}</option>
-      {catalog.data?.folders.map(folder =>
+      {subjects.data?.folders.map(folder =>
         <option key={folder.id} value={folder.id}>{folder.name}</option>)}
     </select>}</SettingSelectRow>
     <SettingSelectRow label={adminLabel("profileItem")}>{id => <select id={id} className={inputClassName}
@@ -213,7 +219,26 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
       {status(usage, adminLabel("usageSource"))}
       {status(central, adminLabel("centralSource"))}
     </>}
-    {status(catalog)}
+    {userId && subjects.data?.settingsPages && <SettingSelectRow label={t("admin.users.settingsPages")}>{id =>
+      <select id={id} className={inputClassName} value={settingsId} onChange={event => {
+        chooseBackend(""); setFolderId(""); setProfileItemId(""); setSettingsId(event.target.value);
+      }}>
+        <option value="">{adminLabel("pickSettingsPage")}</option>
+        {subjects.data?.settingsPages?.map(page =>
+          <option key={page} value={page}>{t(`settings.tabs.${page}.label`)}</option>)}
+      </select>}
+    </SettingSelectRow>}
+    {userId && settingsId && <section className="space-y-2 break-words" data-v3-selectable-content="true">
+      <h3 className="font-medium">{label("answer")}</h3>
+      {status(settingsResult)}
+      {settingsResult.data && <>
+        <strong>{adminLabel(settingsResult.data.allowed ? "allowed" : "denied")}</strong>
+        {settingsResult.data.disabled ? <p>{label("disabled")}</p>
+          : settingsResult.data.admin && <p>{label("adminSkipsEvaluation")}</p>}
+        {settingsResult.data.grants.map(({ roleName, groupName }) =>
+          <p key={JSON.stringify([roleName, groupName])}>{roleName} · {groupName ? t("admin.accessExplain.viaGroup", { name: groupName }) : adminLabel("direct")}</p>)}
+      </>}
+    </section>}
     {subjectId && backend && <section className="space-y-3 break-words" data-v3-selectable-content="true">
       <h3 className="font-medium">{label("answer")}</h3>
       {status(backendResult)}

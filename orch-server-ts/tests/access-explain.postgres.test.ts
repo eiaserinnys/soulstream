@@ -429,3 +429,22 @@ it("matches agent setup enforcement even with explicit manage grants", async () 
     await app.close();
   }
 });
+
+it("explains Settings roles for people, including the granting group", async () => {
+  const { sql } = db;
+  const [group] = await sql`INSERT INTO groups(name) VALUES ('Auditors') RETURNING id`;
+  await sql`INSERT INTO group_members(group_id,user_id) VALUES (${group!.id},${member})`;
+  await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${denyRole},'group',${group!.id})`;
+  await sql`INSERT INTO role_entries(role_id,resource_kind,settings_id,effect,level)
+    VALUES (${denyRole},'settings_tab','audit_log','allow','view')`;
+  const ask = (subject: Record<string, string>) => app.inject({ url: explain, query: { ...subject, settingsId: "audit_log" } });
+  expect((await ask({ userId: member })).json()).toMatchObject({ allowed: true, grants: expect.arrayContaining([
+    expect.objectContaining({ roleName: "Stop at Parent", groupName: "Auditors" }),
+    expect.objectContaining({ roleName: "Stop at Parent", groupName: null }),
+  ]) });
+  expect((await ask({ userId: admin })).json()).toMatchObject({ allowed: true, admin: true });
+  expect((await ask({ agentProfileId: "agent" })).statusCode).toBe(400);
+  expect((await ask({ sessionId: "session" })).statusCode).toBe(400);
+  await sql`UPDATE users SET disabled=true WHERE id=${member}`;
+  expect((await ask({ userId: member })).json()).toMatchObject({ allowed: false, disabled: true });
+});

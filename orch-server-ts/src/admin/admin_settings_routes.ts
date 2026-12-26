@@ -8,7 +8,7 @@ import {
   type SessionReviewPolicy,
 } from "../system/session_review_policy.js";
 import {
-  requireAdmin,
+  requireSettingsPage,
   type AdminAccessProvider,
 } from "./admin_access.js";
 
@@ -45,7 +45,7 @@ export function registerAdminSettingsRoutes(
     app.addHook("onClose", async () => clearInterval(timer));
   }
   app.put("/api/admin/settings/audit-retention", async (request, reply) => {
-    const email = await requireAdmin(request, reply, provider);
+    const email = await requireSettingsPage(request, reply, provider, "audit_log");
     if (email === undefined) return reply;
     if (!retention) return reply.code(503).send({ detail: "Audit retention is unavailable" });
     const days = asRecord(request.body)?.audit_retention_days;
@@ -56,7 +56,7 @@ export function registerAdminSettingsRoutes(
     return { audit_retention_days: days };
   });
   app.get("/api/admin/settings/session-review-policy", async (request, reply) => {
-    const adminEmail = await requireAdmin(request, reply, provider);
+    const adminEmail = await requireSettingsPage(request, reply, provider, "session_review");
     if (adminEmail === undefined) return reply;
     try {
       return reply.send(sessionReviewPolicyApiPayload(
@@ -68,7 +68,7 @@ export function registerAdminSettingsRoutes(
   });
 
   app.put("/api/admin/settings/session-review-policy", async (request, reply) => {
-    const adminEmail = await requireAdmin(request, reply, provider);
+    const adminEmail = await requireSettingsPage(request, reply, provider, "session_review");
     if (adminEmail === undefined) return reply;
     const body = asRecord(request.body);
     if (!body) return policyError(reply, 422, "SESSION_REVIEW_POLICY_INVALID", "Request body must be a JSON object");

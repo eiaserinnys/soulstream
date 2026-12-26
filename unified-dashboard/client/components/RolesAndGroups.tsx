@@ -24,7 +24,8 @@ function resourceKey(resource: Resource) {
 }
 
 export interface Catalog {
-  roles: (Named & { entries: Entry[]; backendEntries?: Rule[] })[];
+  settingsPages?: string[];
+  roles: (Named & { entries: Entry[]; backendEntries?: Rule[]; settingsEntries?: { settingsId: string }[] })[];
   groups: (Named & { memberIds: string[] })[];
   agents?: Agent[];
   categories?: Category[];
@@ -66,6 +67,7 @@ export function RolesAndGroups({
   const [group, setGroup] = useState(false);
   const [id, setId] = useState("");
   const [name, setName] = useState("");
+  const [pages, setPages] = useState<string[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [rules,setRules]=useState<Rule[]>([]);
   const [codexErrorKey,setCodexErrorKey]=useState<string>();
@@ -115,6 +117,7 @@ export function RolesAndGroups({
     setId(key);
     setName(item?.name ?? "");
     setError("");
+    setPages(item && "entries" in item ? item.settingsEntries?.map(e => e.settingsId) ?? [] : []);
     setEntries(item && "entries" in item ? item.entries ?? [] : []);
     setIncomplete(!!key && !isGroup && (!item || !("entries" in item) ||
       !Array.isArray(item.entries) || !Array.isArray(item.backendEntries)));
@@ -143,7 +146,12 @@ export function RolesAndGroups({
             id: id || undefined,
             name,
             ...(group ? { memberIds: members, roleIds: roles } : {
-              entries: [...entries, ...rules], replaceBackendEntries: true,
+              entries: [
+                ...entries, ...rules,
+                ...pages.map(settingsId => ({ kind: "settings_tab", settingsId, level: "view", effect: "allow" })),
+              ],
+              replaceSettingsEntries: catalog.settingsPages ? true : undefined,
+              replaceBackendEntries: true,
               replaceAgentEntries: true, agentPrincipalIds: agentMembers,
             }),
             confirmContradictions,
@@ -179,10 +187,12 @@ export function RolesAndGroups({
     items: Named[],
     selected: string[],
     change: (next: string[]) => void,
+    description?: string,
   ) {
     return (
       <fieldset className="space-y-2">
         <legend className="font-medium">{title}</legend>
+        {description && <p className="text-muted-foreground">{description}</p>}
         {items.map((item) => (
           <label className="flex items-center gap-2" key={item.id}>
             <Checkbox
@@ -290,6 +300,11 @@ export function RolesAndGroups({
             )}
             {(catalog.agents?.length ?? 0) > 0 && choices(t("admin.users.agentMembers"), catalog.agents ?? [], agentMembers, setAgentMembers)}
           </div>
+          {catalog.settingsPages && choices(
+            t("admin.users.settingsPages"),
+            catalog.settingsPages.map(id => ({ id, name: t(`settings.tabs.${id}.label`) })),
+            pages, setPages, t("admin.users.settingsPagesHint"),
+          )}
           {adminAgents.length > 0 && (
             <div className="space-y-2">
               <CatalogSelectionField

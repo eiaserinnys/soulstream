@@ -13,11 +13,9 @@ TAB = "폴더 접근 권한 확인"
 
 def exercise(browser, base, output):
     context, page = new_page(browser, base, Fake(), 1280)
-    page.route("**/api/admin/users", lambda route: route.fulfill(json={
+    page.route("**/api/admin/access/subjects", lambda route: route.fulfill(json={
         "users": [],
         "folders": [{"id": "work", "name": "긴 이름을 사용하는 프로젝트 폴더" * 4}],
-    }))
-    page.route("**/api/admin/access/subjects", lambda route: route.fulfill(json={
         "agentProfiles": [{"id": "agent", "name": "긴 이름을 사용하는 에이전트 프로필" * 4}],
         "sessions": [
             {"id": "session", "name": "실행 중인 작업"},
