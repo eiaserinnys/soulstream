@@ -183,6 +183,7 @@ export async function decide(
         return sql`UPDATE recurring_jobs SET enabled=false,next_run_at=NULL,version=version+1,updated_at=now(),
           archived_at=CASE WHEN ${remove} THEN now() ELSE archived_at END,
           owner_user_id=COALESCE(${owner ?? null}::uuid,owner_user_id),
+          created_idempotency_key=CASE WHEN ${give} THEN gen_random_uuid()::text ELSE created_idempotency_key END,
           owner_email=COALESCE(${recipient?.email ?? null},owner_email),
           execution_caller=CASE WHEN ${give} THEN ${sql.json({ source: "browser", email: recipient?.email })} ELSE execution_caller END
           WHERE job_id=${id} AND xmin::text=${rev} RETURNING job_id`;

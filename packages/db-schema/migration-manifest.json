@@ -200,6 +200,10 @@
     {
       "id": "050_pages_folder.sql",
       "sha256": "fb8db4cf4ac73a663f7fd62f0b810029e5a2ae8496d14c9bf02098b3a6a07f2f"
+    },
+    {
+      "id": "051_persist_legacy_session_handovers.sql",
+      "sha256": "3edbc66ffb1b287faf8f88609d93c1ae1cf3a1fea7e2b45d6c7a8b0bc00aad11"
     }
   ]
 }

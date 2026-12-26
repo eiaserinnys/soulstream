@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createSessionResourceAccessProvider } from "../src/session/session_resource_access.js";
 import { createLiveDbCatalogRepository } from "../src/runtime/live_db_catalog_repository.js";
 import { SessionReadRepository } from "../src/control_plane/repositories/session_read_repository.js";
@@ -486,6 +487,16 @@ it("collects all eight kinds once, guards decisions and retains the maker", asyn
       const job = (await app.inject({ url })).json().items.find((item: any) => item.kind === "recurring_job");
       expect(job).toMatchObject({ maker: createdBy === "lost" ? "lost" : "old@example.test", made_via: via });
     }
+    const [member] = await db.sql`INSERT INTO users(email) VALUES ('member@example.test') RETURNING id`;
+    const memberJob = (await app.inject({ url })).json().items.find((item: any) => item.kind === "recurring_job");
+    const refused = await app.inject({
+      method: "POST",
+      url: url + "/decide",
+      payload: { item_id: memberJob.id, revision: memberJob.revision, decision: "given", owner_user_id: member!.id },
+    });
+    expect(refused.statusCode).toBe(422);
+    await db.sql`INSERT INTO recurring_jobs(job_id,owner_user_id,owner_email,execution_caller,name,prompt,schedule_expressions,timezone,node_id,agent_id,folder_id,created_idempotency_key,created_by,updated_by,archived_at)
+      VALUES('archived',${next!.id},'next@example.test','{}','Archived','prompt','["daily"]','UTC','node','p','f','key','next@example.test','next@example.test',now())`;
     const stale = items.find((item: any) => item.kind === "recurring_job");
     const conflict = await app.inject({
       method: "POST",
@@ -559,6 +570,7 @@ it("collects all eight kinds once, guards decisions and retains the maker", asyn
     expect(
       await db.sql`SELECT item_title FROM audit_entries WHERE action='card.update' AND item_title IS NOT NULL`,
     ).toEqual([{ item_title: "Ordinary edit" }]);
+    expect(await db.sql`SELECT job_id FROM recurring_jobs WHERE owner_email='next@example.test' AND created_idempotency_key='key'`).toEqual([{ job_id: "archived" }]);
     const jobs = new SqlRecurringJobRepository(resolverFor(sql));
     const job = await jobs.findJobForOwner("job", "next@example.test");
     expect(job?.enabled).toBe(false);
@@ -728,6 +740,71 @@ it("keeps the original profile creator through edits and legacy transfer", async
     ]);
   } finally {
     await app.close();
+    await db.cleanup();
+  }
+}, 120000);
+
+it("hides kept agents from the legacy list and rejects a stale transfer", async () => {
+  const db = await openIsolatedPostgres();
+  const app = Fastify();
+  try {
+    const [old, admin] = await db.sql`INSERT INTO users(email,disabled,is_admin)
+      VALUES ('old@example.test',true,false),('admin@example.test',false,true) RETURNING id`;
+    await db.sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES ('kept','Kept',${old!.id})`;
+    await db.sql`INSERT INTO sessions(session_id,created_by_user_id,agent_owner_user_id,metadata)
+      VALUES ('kept-pas',${old!.id},${old!.id},'[{"type":"persistent_session","value":{"enabled":true}}]')`;
+    registerAgentOwnersRoutes(app, {
+      roleSql: async () => db.sql as unknown as LivePostgresSql,
+      currentEmail: () => "admin@example.test",
+      isAdminEmail: () => true,
+    });
+    const collect = await app.inject({ method: "POST", url: "/api/admin/handovers", payload: { user_id: old!.id } });
+    expect(collect.statusCode, collect.body).toBe(204);
+    const url = "/api/admin/agent-owners";
+    const { agents } = (await app.inject({ url })).json();
+    expect(agents).toHaveLength(2);
+    const { items } = (await app.inject({ url: "/api/admin/handovers" })).json();
+    expect(items).toHaveLength(2);
+    for (const item of items) {
+      const kept = await app.inject({ method: "POST", url: "/api/admin/handovers/decide",
+        payload: { item_id: item.id, revision: item.revision, decision: "kept" } });
+      expect(kept.statusCode, kept.body).toBe(204);
+    }
+    expect((await app.inject({ url })).json().agents).toEqual([]);
+    for (const agent of agents) {
+      const stale = await app.inject({ method: "POST", url: url + "/hand-over",
+        payload: { kind: agent.kind, id: agent.id, expected_version: agent.version, owner_user_id: admin!.id } });
+      expect(stale.statusCode, stale.body).toBe(409);
+      expect(stale.json().detail).toContain("marked kept");
+    }
+  } finally {
+    await app.close();
+    await db.cleanup();
+  }
+}, 120000);
+
+it("backfills audit-only transfers before their audit partition expires", async () => {
+  const db = await openIsolatedPostgres();
+  try {
+    const [old, next] = await db.sql`INSERT INTO users(email,disabled)
+      VALUES ('old@example.test',true),('next@example.test',false) RETURNING id`;
+    await db.sql`INSERT INTO sessions(session_id,created_by_user_id,agent_owner_user_id,metadata)
+      VALUES ('legacy',${old!.id},${next!.id},'[{"type":"persistent_session","value":{"enabled":true}}]')`;
+    await db.sql`INSERT INTO audit_entries(entry_type,action,result,channel,item_kind,item_id,agent_owner_user_id)
+      VALUES ('change','agent_owner.hand_over','allowed','web','persistent_session','legacy',${next!.id})`;
+    expect(await db.sql`SELECT id FROM handover_items`).toEqual([]);
+    const migration = readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/051_persist_legacy_session_handovers.sql", import.meta.url),
+      "utf8",
+    );
+    await db.sql.unsafe(migration);
+    await db.sql`DO $$ DECLARE part regclass; BEGIN
+      SELECT tableoid INTO STRICT part FROM audit_entries WHERE action='agent_owner.hand_over';
+      EXECUTE format('ALTER TABLE audit_entries DETACH PARTITION %s',part);
+    END $$`;
+    const effective = await resolveAgentEffectivePermission(db.sql as unknown as LivePostgresSql, "legacy");
+    expect(effective.access.policy?.userId).toBe(next!.id);
+  } finally {
     await db.cleanup();
   }
 }, 120000);

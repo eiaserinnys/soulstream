@@ -94,7 +94,13 @@ export function registerAgentOwnersRoutes(
           (SELECT MAX(e.occurred_at) FROM audit_entries e
            WHERE e.subject_user_id = u.id AND e.action = 'user.disable' AND e.result = 'allowed') AS owner_disabled_at
         FROM agents LEFT JOIN users u ON u.id = agents.owner_user_id
-        WHERE agents.owner_user_id IS NULL OR u.disabled
+        WHERE (agents.owner_user_id IS NULL OR u.disabled)
+          AND NOT EXISTS (
+            SELECT 1 FROM handover_items i JOIN handovers h ON h.id=i.handover_id
+            WHERE h.ended_at IS NULL AND h.user_id=agents.owner_user_id AND i.item_id=agents.id
+              AND i.kind=CASE WHEN agents.kind='profile' THEN 'agent_profile' ELSE agents.kind END
+              AND i.decision='kept'
+          )
         ORDER BY agents.name, agents.kind, agents.id
       `,
       sql`SELECT id, email, display_name FROM users WHERE NOT disabled ORDER BY display_name NULLS LAST, email`,
@@ -116,8 +122,8 @@ export function registerAgentOwnersRoutes(
       const [recipient] = await tx`SELECT id FROM users WHERE id = ${input.owner_user_id} AND NOT disabled FOR SHARE`;
       if (!recipient) return "recipient_unavailable";
       const kind = input.kind === "profile" ? "agent_profile" : "persistent_session";
-      const [pending] = await tx<{ id: string; revision: string; version: number; actor: string }[]>`
-        SELECT i.id,COALESCE(p.xmin,s.xmin)::text AS revision,p.version,u.id AS actor
+      const [pending] = await tx<{ id: string; revision: string; version: number; actor: string; decision: string | null }[]>`
+        SELECT i.id,COALESCE(p.xmin,s.xmin)::text AS revision,p.version,u.id AS actor,i.decision
         FROM handover_items i JOIN handovers h ON h.id=i.handover_id
         JOIN users u ON u.email=${admin}
         LEFT JOIN agent_profiles p ON i.kind='agent_profile' AND p.agent_id=i.item_id
@@ -125,6 +131,7 @@ export function registerAgentOwnersRoutes(
         WHERE h.ended_at IS NULL AND i.kind=${kind} AND i.item_id=${input.id}
           AND h.user_id=COALESCE(p.owner_user_id,s.agent_owner_user_id)`;
       if (pending) {
+        if (pending.decision === "kept") return "kept";
         if (input.kind === "profile" && pending.version !== input.expected_version) return "agent_changed";
         const status = await decide(tx, transferAgent, pending.actor, {
           item_id: pending.id,
@@ -151,10 +158,10 @@ export function registerAgentOwnersRoutes(
       if (!changed) return "agent_changed";
 
       const [actor] = await tx<{ id: string }[]>`SELECT id FROM users WHERE email = ${admin}`;
-      if (previous?.person) {
+      if (kind === "persistent_session") {
         await tx`WITH closed AS (
           INSERT INTO handovers(user_id,started_by,atom_state,ended_at)
-          VALUES (${previous.person},${actor?.id ?? null},'not_connected',now()) RETURNING id
+          VALUES (${previous?.person ?? input.owner_user_id},${actor?.id ?? null},'not_connected',now()) RETURNING id
         ) INSERT INTO handover_items(handover_id,kind,item_id,title,decision,given_to_user_id,decided_by,decided_at)
           SELECT id,'persistent_session',${input.id},${changed.name ?? input.id},'given',
             ${input.owner_user_id},${actor?.id ?? null},now() FROM closed`;
@@ -174,6 +181,7 @@ export function registerAgentOwnersRoutes(
     });
 
     if (outcome === "recipient_unavailable") return reply.code(422).send({ detail: "Choose an enabled user" });
+    if (outcome === "kept") return reply.code(409).send({ detail: "Agent was marked kept for this departure." });
     if (outcome === "agent_changed") return reply.code(409).send({ detail: "Agent changed. Refresh the list." });
     if (input.kind === "persistent_session") await provider.broadcastAccessChange?.();
     return reply.code(204).send();

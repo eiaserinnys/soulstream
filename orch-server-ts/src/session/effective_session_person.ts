@@ -1,5 +1,5 @@
 // The caller aliases its session row as s. Keep creator attribution separate
-// from the identity used for access. Older transfers have only an audit entry.
+// from the identity used for access.
 export function effectiveSessionPerson(sql: (strings: TemplateStringsArray) => unknown) {
   return sql`CASE WHEN s.agent_owner_user_id IS NOT NULL AND (
     SELECT marker->'value'->'enabled'
@@ -9,8 +9,5 @@ export function effectiveSessionPerson(sql: (strings: TemplateStringsArray) => u
   )='true'::jsonb AND EXISTS (
     SELECT 1 FROM handover_items i WHERE i.kind='persistent_session' AND i.item_id=s.session_id
       AND i.decision='given' AND i.given_to_user_id=s.agent_owner_user_id
-    UNION ALL
-    SELECT 1 FROM audit_entries a WHERE a.action='agent_owner.hand_over' AND a.result='allowed'
-      AND a.item_kind='persistent_session' AND a.item_id=s.session_id AND a.agent_owner_user_id=s.agent_owner_user_id
   ) THEN s.agent_owner_user_id ELSE s.created_by_user_id END`;
 }
