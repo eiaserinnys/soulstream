@@ -205,6 +205,18 @@ export class TaskRuntimeCommands {
       bypass: params.bypassConcurrencyLimit === true,
     });
     if (lease && !lease.allowed) {
+      if (lease.reason === "resource_overload") {
+        throw new CommandDispatchError(
+          `Node resource overloaded: ${lease.resourceSummary} (${lease.active}/${lease.maxConcurrent})`,
+          "NODE_CONCURRENCY_LIMIT",
+          {
+            active: lease.active,
+            max_concurrent: lease.maxConcurrent,
+            reason: "resource_overload",
+            resource_summary: lease.resourceSummary,
+          },
+        );
+      }
       throw new CommandDispatchError(
         `Node concurrency limit reached (${lease.active}/${lease.maxConcurrent})`,
         "NODE_CONCURRENCY_LIMIT",

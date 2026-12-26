@@ -1,6 +1,8 @@
+import type { NodeResourceSnapshot } from "@soulstream/wire-schema/node-resources";
 import type { TaskManager } from "../task/task_manager.js";
-import { isActiveTaskStatus } from "../task/task_models.js";
 import { createNodeConcurrencyGate, registerNodeConcurrencyGate } from "../task/node_concurrency_gate.js";
+import { isLiveActiveTask } from "../upstream/adapter.js";
+import { NodeResourceCollector } from "../upstream/node_resource_collector.js";
 import { bindConcurrencyLimitReannounce } from "../upstream/registration.js";
 import type { WorkerRuntimeConfigSource } from "./worker_runtime_config_source.js";
 
@@ -11,14 +13,32 @@ export function registerWorkerNodeConcurrencyGate(
   agentRegistry: { list(): unknown[] },
   maxConcurrentFromEnv: number | undefined,
   workerRuntimeConfigSource?: RuntimeConfigSource,
+  resourceSnapshotProvider?: () => NodeResourceSnapshot | null | undefined,
 ): void {
+  let getResourceSnapshot = resourceSnapshotProvider;
+  if (getResourceSnapshot === undefined) {
+    const collector = new NodeResourceCollector({ diskPath: process.cwd(), enableWindowsTypeperf: false });
+    getResourceSnapshot = () => {
+      try {
+        return collector.collectSync();
+      } catch {
+        return undefined;
+      }
+    };
+  }
   registerNodeConcurrencyGate(taskManager, createNodeConcurrencyGate({
-    getActiveCount: () =>
-      taskManager.listTasks().filter((task) => isActiveTaskStatus(task.status)).length,
+    getActiveCount: (excludeSessionId?: string) =>
+      taskManager.listTasks()
+        .filter((task) =>
+          isLiveActiveTask(task)
+          && (excludeSessionId === undefined || task.agentSessionId !== excludeSessionId),
+        )
+        .length,
     getMaxConcurrent: () =>
       workerRuntimeConfigSource?.get()?.node.maxConcurrentSessions
       ?? maxConcurrentFromEnv
       ?? Math.max(1, agentRegistry.list().length),
+    getResourceSnapshot,
   }));
 }
 
