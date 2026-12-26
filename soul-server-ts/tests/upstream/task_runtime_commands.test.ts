@@ -35,6 +35,11 @@ import { createInterventionCommandFamily } from "../../src/upstream/intervention
 import { makeTaskFixture } from "../helpers/task_fixture.js";
 import { TaskDeliveryLedgerGate } from "../../src/task/task_delivery_ledger_gate.js";
 import { TaskInterventionRoute } from "../../src/task/task_intervention_route.js";
+import {
+  createNodeConcurrencyGate,
+  registerNodeConcurrencyGate,
+} from "../../src/task/node_concurrency_gate.js";
+import { registerSessionMgmtTools } from "../../src/mcp/tools/session_mgmt.js";
 
 const logger = pino({ level: "silent" });
 
@@ -1141,5 +1146,159 @@ describe("central MCP initial sync gate", () => {
       await expect(commands.createSession({ agentSessionId: "session", prompt: "hi", profileId: codexAgent.id })).rejects.toMatchObject({ code: "CENTRAL_MCP_CONFIG_NOT_SYNCED" });
       expect(createTask).not.toHaveBeenCalled();
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe("node concurrency gate on new session entry points", () => {
+  function sessionFamily(runtime: TaskRuntimeCommands, send = vi.fn()) {
+    return {
+      send,
+      handlers: createSessionCommandFamily({
+        send,
+        logger,
+        taskManager: {} as never,
+        taskRuntimeCommands: runtime,
+        sessionListCommands: {} as never,
+      }),
+    };
+  }
+
+  it("rejects createSession at capacity without creating or starting a task", async () => {
+    const { runtime, taskManager, taskExecutor } = createRuntime();
+    registerNodeConcurrencyGate(taskManager, createNodeConcurrencyGate({
+      getActiveCount: () => 2,
+      getMaxConcurrent: () => 2,
+    }));
+
+    await expect(runtime.createSession({
+      agentSessionId: "sess-full",
+      prompt: "hello",
+      profileId: codexAgent.id,
+    })).rejects.toMatchObject({
+      code: "NODE_CONCURRENCY_LIMIT",
+      details: { active: 2, max_concurrent: 2 },
+    });
+    expect(taskManager.createTask).not.toHaveBeenCalled();
+    expect(taskExecutor.startNewExecution).not.toHaveBeenCalled();
+  });
+
+  it("allows bypass_concurrency_limit through the create_session command family", async () => {
+    const { runtime, taskManager, taskExecutor } = createRuntime();
+    let active = 0;
+    registerNodeConcurrencyGate(taskManager, createNodeConcurrencyGate({
+      getActiveCount: () => active,
+      getMaxConcurrent: () => 2,
+    }));
+    const { handlers } = sessionFamily(runtime);
+
+    await handlers.create_session!({
+      type: "create_session",
+      agentSessionId: "sess-bypass",
+      prompt: "hello",
+      profile: codexAgent.id,
+    } as never);
+    expect(taskManager.createTask).toHaveBeenCalledTimes(1);
+
+    active = 2;
+    await expect(handlers.create_session!({
+      type: "create_session",
+      agentSessionId: "sess-rejected",
+      prompt: "hello",
+      profile: codexAgent.id,
+    } as never)).rejects.toMatchObject({ code: "NODE_CONCURRENCY_LIMIT" });
+
+    await handlers.create_session!({
+      type: "create_session",
+      agentSessionId: "sess-bypass-2",
+      prompt: "hello",
+      profile: codexAgent.id,
+      bypass_concurrency_limit: true,
+    } as never);
+    expect(taskManager.createTask).toHaveBeenCalledTimes(2);
+    expect(taskExecutor.startNewExecution).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves intervene and ensureSessionRunning unaffected at capacity", async () => {
+    const addIntervention = vi.fn(async () => ({ delivered: true }));
+    const ensureRunning = vi.fn(async () => ({ state: "started" }));
+    const { runtime, taskManager } = createRuntime({ addIntervention, ensureRunning });
+    registerNodeConcurrencyGate(taskManager, createNodeConcurrencyGate({
+      getActiveCount: () => 2,
+      getMaxConcurrent: () => 2,
+    }));
+
+    await expect(runtime.intervene({
+      agentSessionId: "sess-1",
+      text: "steer",
+    })).resolves.toBeDefined();
+    await expect(runtime.ensureSessionRunning({
+      agentSessionId: "sess-1",
+      text: "resume",
+      deliveryId: "88888888-8888-4888-8888-888888888888",
+    })).resolves.toBeDefined();
+    expect(addIntervention).toHaveBeenCalledTimes(1);
+    expect(ensureRunning).toHaveBeenCalledTimes(1);
+  });
+
+  function captureCreateAgentSession(runtime: unknown) {
+    let handler: ((args: Record<string, unknown>) => Promise<Record<string, unknown>>) | undefined;
+    const server = {
+      registerTool(name: string, _config: unknown, fn: (args: Record<string, unknown>) => Promise<Record<string, unknown>>) {
+        if (name === "create_agent_session") handler = fn;
+      },
+    };
+    registerSessionMgmtTools(server as never, runtime as never);
+    if (!handler) throw new Error("create_agent_session handler was not registered");
+    return handler;
+  }
+
+  it("returns NODE_CONCURRENCY_LIMIT from the local create_agent_session tool at capacity", async () => {
+    let active = 0;
+    const createTask = vi.fn(async (params: { agentSessionId: string }) => makeTask({
+      agentSessionId: params.agentSessionId,
+      status: "running",
+    }));
+    const startNewExecution = vi.fn();
+    const taskManager = {
+      createTask,
+      getTask: vi.fn(),
+      listTasks: vi.fn(() => []),
+    };
+    registerNodeConcurrencyGate(taskManager, createNodeConcurrencyGate({
+      getActiveCount: () => active,
+      getMaxConcurrent: () => 1,
+    }));
+    const runtime = {
+      nodeId: "node-test",
+      agentsConfigPath: "/tmp/agents.yaml",
+      db: {
+        getSession: vi.fn(async () => null),
+      },
+      taskManager,
+      taskExecutor: { startNewExecution },
+      agentRegistry: new AgentRegistry([codexAgent]),
+      modelCatalog: { snapshot: () => ({ presets: [] }) },
+      logger,
+    };
+    const create = captureCreateAgentSession(runtime);
+
+    const first = await create({ agent_id: codexAgent.id, prompt: "first" });
+    expect(first.isError).not.toBe(true);
+    const second = await create({ agent_id: codexAgent.id, prompt: "second" });
+    expect(second.isError).not.toBe(true);
+    expect(createTask).toHaveBeenCalledTimes(2);
+    expect(startNewExecution).toHaveBeenCalledTimes(2);
+
+    active = 1;
+    const rejected = await create({ agent_id: codexAgent.id, prompt: "third" });
+    expect(rejected).toMatchObject({
+      isError: true,
+      structuredContent: {
+        error: "Node concurrency limit reached (1/1)",
+        code: "NODE_CONCURRENCY_LIMIT",
+        details: { active: 1, max_concurrent: 1 },
+      },
+    });
+    expect(createTask).toHaveBeenCalledTimes(2);
   });
 });

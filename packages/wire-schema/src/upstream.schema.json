@@ -1877,6 +1877,10 @@
           "description": "Claude SDK permissionMode override. Missing preserves the node/profile default."
         },
         "use_mcp": { "type": "boolean" },
+        "bypass_concurrency_limit": {
+          "type": "boolean",
+          "description": "Set when the orchestrator must create the session even if the node is at its concurrent session limit."
+        },
         "context": { "type": "object", "additionalProperties": true },
         "context_items": {
           "type": "array",

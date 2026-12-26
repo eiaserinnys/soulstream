@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --maxWorkers=2",
     "test:e2e:smoke": "pnpm build && playwright test --config playwright.smoke.config.ts",
     "test:e2e:chat-ui": "COMPONENTS_REVIEW_PHASE=chat-ui playwright test --config playwright.chat-ui.config.ts",
     "test:e2e:quota-pace": "playwright test --config playwright.quota-pace.config.ts",

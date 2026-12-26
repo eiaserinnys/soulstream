@@ -802,6 +802,7 @@
         "modelCatalogGroups": "模型目录分组",
         "worktreeMcpEnabled": "启用工作树MCP",
         "worktreeCreateTimeoutMs": "工作树创建超时(ms)",
+        "maxConcurrentSessions": "并发会话上限",
         "soulRunnerProcessEnabled": "启用Soul Runner进程",
         "sessionIsolationMode": "会话隔离模式",
         "agentsConfigPath": "代理配置路径",

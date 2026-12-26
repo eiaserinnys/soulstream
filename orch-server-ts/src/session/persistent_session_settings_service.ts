@@ -358,6 +358,7 @@ export class PersistentSessionSettingsService {
       profile: body.agent_id,
       nodeId: initialNodeId,
       model_preset: initialCandidate.model_preset,
+      bypass_concurrency_limit: true,
       ...(initialCandidate.reasoning_effort === null ? {} : { reasoningEffort: initialCandidate.reasoning_effort }),
       ...(body.folder_id === undefined ? {} : { folderId: body.folder_id }),
       initial_instruction: body.initial_instruction || persistentFirstMessage(this.deps.installLanguage).instruction,

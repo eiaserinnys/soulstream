@@ -11,6 +11,7 @@ export default defineConfig({
     passWithNoTests: postgres.passWithNoTests,
     setupFiles: ["../soul-server-ts/tests/setup/require_postgres_in_ci.ts"],
     testTimeout: 30_000,
+    maxWorkers: 2,
     hookTimeout: 30_000,
   },
 });

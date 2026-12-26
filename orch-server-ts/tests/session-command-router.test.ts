@@ -842,3 +842,81 @@ it("holds a restricted teammate for either owner and keeps self and Admin steeri
   expect(steeringNextTurn(true, "session", "teammate", teammate)).toBe(false);
   expect(steeringNextTurn(false, "session", "admin", [{ kind: "user", userId: "admin2" }])).toBe(false);
 });
+
+describe("SessionCommandRouter node concurrency saturation", () => {
+  function createRegistry(nowMs = 1_700_000_000_000): { registry: InMemoryNodeRegistry } {
+    const sessionCache = new PerNodeSessionCache();
+    const registry = new InMemoryNodeRegistry({
+      sessionCache,
+      nowMs: () => nowMs,
+      requestIdGenerator: ({ sequence, commandType, nowMs }) =>
+        `router-${commandType}-${sequence}-${nowMs}`,
+    });
+    return { registry };
+  }
+
+  function registerBareNode(
+    registry: InMemoryNodeRegistry,
+    nodeId: string,
+    maxConcurrent: number,
+    running: number,
+  ): void {
+    registry.registerNode({
+      type: "node_register",
+      node_id: nodeId,
+      agents: [{ id: "fake-agent", backend: "codex" }],
+      supported_backends: ["codex"],
+      capabilities: { runner_inventory_v1: true, max_concurrent: maxConcurrent },
+    });
+    registry.receiveNodeMessage(nodeId, {
+      type: "runner_inventory",
+      running_session_ids: Array.from(
+        { length: running },
+        (_, index) => `${nodeId}-running-${index}`,
+      ),
+    });
+  }
+
+  it("reports saturated nodes and maps capacity exhaustion to 429 in createSession", () => {
+    const { registry } = createRegistry();
+    registerBareNode(registry, "node-full", 2, 2);
+    const router = new SessionCommandRouter({ registry });
+
+    expect(router.isNodeAtCapacity("node-full")).toBe(true);
+    expect(router.isNodeAtCapacity("node-missing")).toBe(false);
+    expect(() => router.createSession({
+      type: "create_session",
+      agentSessionId: "sess-blocked",
+      prompt: "hello",
+      profile: "fake-agent",
+    })).toThrowError(expect.objectContaining({
+      code: "NODE_CONCURRENCY_LIMIT",
+      statusCode: 429,
+    }));
+  });
+
+  it("routes bypass_concurrency_limit payloads and createSession options to a saturated node", () => {
+    const { registry } = createRegistry();
+    registerBareNode(registry, "node-full", 2, 2);
+    const router = new SessionCommandRouter({ registry });
+
+    const viaPayload = router.createSession({
+      type: "create_session",
+      agentSessionId: "sess-bypass-payload",
+      prompt: "hello",
+      profile: "fake-agent",
+      bypass_concurrency_limit: true,
+    } as CreateSessionNodeCommandPayload);
+    expect(viaPayload.node.nodeId).toBe("node-full");
+    expect(viaPayload.command.message).toMatchObject({ bypass_concurrency_limit: true });
+
+    const viaOption = router.createSession({
+      type: "create_session",
+      agentSessionId: "sess-bypass-option",
+      prompt: "hello",
+      profile: "fake-agent",
+    }, { bypassConcurrencyLimit: true } as never);
+    expect(viaOption.node.nodeId).toBe("node-full");
+    expect(viaOption.command.message).toMatchObject({ bypass_concurrency_limit: true });
+  });
+});

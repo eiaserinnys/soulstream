@@ -63,6 +63,7 @@ const PORTABLE_OVERRIDE_KEYS = [
   "MCP_ALLOWED_HOSTS",
   "WORKTREE_MCP_ENABLED",
   "WORKTREE_CREATE_TIMEOUT_MS",
+  "MAX_CONCURRENT_SESSIONS",
   "WORKTREE_PROJECTS_ROOT",
   "SESSION_ISOLATION_MODE",
   "SESSION_ISOLATION_PASTA_PATH",
@@ -174,6 +175,9 @@ export function applyCentralWorkerRuntimeConfig(
     MCP_ALLOWED_HOSTS: workerDefaults.mcpAllowedHosts.join(","),
     WORKTREE_MCP_ENABLED: String(node.worktreeMcpEnabled),
     WORKTREE_CREATE_TIMEOUT_MS: String(node.worktreeCreateTimeoutMs),
+    MAX_CONCURRENT_SESSIONS: node.maxConcurrentSessions === null
+      ? undefined
+      : String(node.maxConcurrentSessions),
     WORKTREE_PROJECTS_ROOT: node.worktreeProjectsRoot ?? undefined,
     SESSION_ISOLATION_MODE: node.sessionIsolationMode,
     SESSION_ISOLATION_PASTA_PATH: node.sessionIsolationPastaPath ?? undefined,

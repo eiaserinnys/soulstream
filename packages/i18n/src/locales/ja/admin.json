@@ -802,6 +802,7 @@
         "modelCatalogGroups": "モデルカタロググループ",
         "worktreeMcpEnabled": "ワークツリーMCPを使用",
         "worktreeCreateTimeoutMs": "ワークツリー作成制限時間(ms)",
+        "maxConcurrentSessions": "同時実行セッション上限",
         "soulRunnerProcessEnabled": "Soul Runnerプロセスを使用",
         "sessionIsolationMode": "セッション分離モード",
         "agentsConfigPath": "エージェント設定パス",

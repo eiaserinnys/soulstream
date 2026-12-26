@@ -49,6 +49,7 @@ interface CreateSessionCmd extends CommandLike {
   allowed_tools?: string[];
   disallowed_tools?: string[];
   use_mcp?: boolean;
+  bypass_concurrency_limit?: boolean;
   claude_permission_mode?: ClaudePermissionMode;
   allowedTools?: string[];
   disallowedTools?: string[];
@@ -339,6 +340,7 @@ async function handleCreateSession(
       attachmentIds: cmd.attachment_ids,
       attachmentBindings: cmd.attachment_bindings,
       pageAnchor: cmd.pageAnchor,
+      bypassConcurrencyLimit: cmd.bypass_concurrency_limit === true,
     });
   } catch (err) {
     if (err instanceof UnknownAgentProfileError) {

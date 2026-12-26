@@ -9,6 +9,7 @@
     "PORT": { "owner": "http", "kind": "non_secret", "identity_scope": "deployment", "normalization": "number" },
     "ENVIRONMENT": { "owner": "node", "kind": "non_secret", "identity_scope": "deployment", "normalization": "string" },
     "LOG_LEVEL": { "owner": "logging", "kind": "non_secret", "identity_scope": "ambient" },
+    "MAX_CONCURRENT_SESSIONS": { "owner": "node", "kind": "non_secret", "identity_scope": "ambient" },
     "DASH_USER_NAME": { "owner": "catalog", "kind": "non_secret", "identity_scope": "ambient" },
     "DASH_USER_PORTRAIT": { "owner": "catalog", "kind": "non_secret", "identity_scope": "ambient" },
     "JWT_SECRET": { "owner": "auth", "kind": "credential", "identity_scope": "ambient" },

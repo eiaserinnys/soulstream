@@ -17,9 +17,9 @@
     "archive:rehydrate": "tsx scripts/archive-rehydrate.ts",
     "archive:compact-db": "tsx scripts/archive-compact-db.ts",
     "archive:list-objects": "tsx scripts/archive-list-objects.ts",
-    "test": "vitest run",
+    "test": "vitest run --maxWorkers=2",
     "test:watch": "vitest",
-    "check:session-machine": "vitest run tests/session-machine-inventory.test.ts tests/session-machine-charts.test.ts",
+    "check:session-machine": "vitest run tests/session-machine-inventory.test.ts tests/session-machine-charts.test.ts --maxWorkers=2",
     "gen:session-docs": "tsx scripts/session-state-charts.ts",
     "verify:bundle": "node --test ../scripts/verify-workspace-bundle.test.mjs && node ../scripts/verify-workspace-bundle.mjs dist && node ../scripts/verify-bundle-load.mjs dist",
     "typecheck": "tsc --noEmit"

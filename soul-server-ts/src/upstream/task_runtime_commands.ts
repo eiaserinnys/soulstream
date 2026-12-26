@@ -21,6 +21,7 @@ import type { TaskExecutor } from "../task/task_executor.js";
 import { isActiveTaskStatus, type CallerInfo, type SessionCreationWarning, type Task } from "../task/task_models.js";
 import type { DeliveryIntent } from "@soulstream/wire-schema/session-delivery";
 import { resolveModelPresetSelection } from "../task/task_model_preset.js";
+import { nodeConcurrencyGateFor } from "../task/node_concurrency_gate.js";
 import { AgentProfileUnavailableError, ORCH_NEW_SESSION_PROFILE_WAIT_MS, type NewSessionAgentProfileSource } from "../agent_profile_source.js";
 import { CommandDispatchError } from "./command_family.js";
 
@@ -64,6 +65,7 @@ export interface CreateSessionRuntimeParams {
   worktreeActorSessionId?: string;
   systemPrompt?: string;
   pageAnchor?: { pageId: string; blockId: string; expectedVersion: number };
+  bypassConcurrencyLimit?: boolean;
 }
 
 export interface InterveneRuntimeParams {
@@ -199,54 +201,68 @@ export class TaskRuntimeCommands {
     const prompt = params.attachmentIds && params.attachmentIds.length > 0
       ? params.prompt
       : appendAttachmentPathNotes(params.prompt, params.attachmentPaths);
-    const task = await this.deps.taskManager.createTask({
-      agentSessionId: params.agentSessionId,
-      prompt,
-      profileId: agent.id,
-      ...(resolvedAgent.fromSource
-        ? {
-            agentProfileSnapshot: agent,
-            agentProfileHasDbPortrait: resolvedAgent.hasDbPortrait,
-          }
-        : {}),
-      callerSessionId: params.callerSessionId ?? null,
-      predecessorSessionId: params.predecessorSessionId ?? null,
-      callerInfo: params.callerInfo,
-      notifyCompletion: params.notifyCompletion,
-      model: preset?.model ?? params.model,
-      ...(preset
-        ? {
-            modelPreset: preset.id,
-            modelPresetBackend: preset.backend,
-            modelPresetEnv: preset.env,
-          }
-        : {}),
-      initialModelPreset: params.initialModelPreset,
-      modelPresetFallbacks: params.modelPresetFallbacks,
-      oauthToken:
-        (preset?.backend ?? agent.backend) === "claude"
-          ? normalizeOptionalString(params.oauthToken)
-          : undefined,
-      reasoningEffort: params.reasoningEffort,
-      allowedTools: params.allowedTools,
-      disallowedTools: params.disallowedTools,
-      useMcp: params.useMcp,
-      claudePermissionMode: params.claudePermissionMode,
-      folderId: params.folderId ?? null,
-      cardId: params.cardId ?? null,
-      worktreeId: params.worktreeId,
-      worktreeActorSessionId: params.worktreeActorSessionId,
-      systemPrompt: params.systemPrompt,
-      contextItems: params.extraContextItems,
-      attachmentPaths: params.attachmentPaths,
-      attachmentIds: params.attachmentIds,
-      attachmentBindings: params.attachmentBindings,
-      pageAnchor: params.pageAnchor,
+    const lease = nodeConcurrencyGateFor(this.deps.taskManager)?.tryAcquire({
+      bypass: params.bypassConcurrencyLimit === true,
     });
+    if (lease && !lease.allowed) {
+      throw new CommandDispatchError(
+        `Node concurrency limit reached (${lease.active}/${lease.maxConcurrent})`,
+        "NODE_CONCURRENCY_LIMIT",
+        { active: lease.active, max_concurrent: lease.maxConcurrent },
+      );
+    }
+    try {
+      const task = await this.deps.taskManager.createTask({
+        agentSessionId: params.agentSessionId,
+        prompt,
+        profileId: agent.id,
+        ...(resolvedAgent.fromSource
+          ? {
+              agentProfileSnapshot: agent,
+              agentProfileHasDbPortrait: resolvedAgent.hasDbPortrait,
+            }
+          : {}),
+        callerSessionId: params.callerSessionId ?? null,
+        predecessorSessionId: params.predecessorSessionId ?? null,
+        callerInfo: params.callerInfo,
+        notifyCompletion: params.notifyCompletion,
+        model: preset?.model ?? params.model,
+        ...(preset
+          ? {
+              modelPreset: preset.id,
+              modelPresetBackend: preset.backend,
+              modelPresetEnv: preset.env,
+            }
+          : {}),
+        initialModelPreset: params.initialModelPreset,
+        modelPresetFallbacks: params.modelPresetFallbacks,
+        oauthToken:
+          (preset?.backend ?? agent.backend) === "claude"
+            ? normalizeOptionalString(params.oauthToken)
+            : undefined,
+        reasoningEffort: params.reasoningEffort,
+        allowedTools: params.allowedTools,
+        disallowedTools: params.disallowedTools,
+        useMcp: params.useMcp,
+        claudePermissionMode: params.claudePermissionMode,
+        folderId: params.folderId ?? null,
+        cardId: params.cardId ?? null,
+        worktreeId: params.worktreeId,
+        worktreeActorSessionId: params.worktreeActorSessionId,
+        systemPrompt: params.systemPrompt,
+        contextItems: params.extraContextItems,
+        attachmentPaths: params.attachmentPaths,
+        attachmentIds: params.attachmentIds,
+        attachmentBindings: params.attachmentBindings,
+        pageAnchor: params.pageAnchor,
+      });
 
-    task.requiredExecutionTier = params.requiredExecutionTier;
-    this.deps.taskExecutor.startNewExecution(task, agent);
-    return task;
+      task.requiredExecutionTier = params.requiredExecutionTier;
+      this.deps.taskExecutor.startNewExecution(task, agent);
+      return task;
+    } finally {
+      if (lease?.allowed) lease.release();
+    }
   }
 
   async intervene(params: InterveneRuntimeParams): Promise<AddInterventionResult> {

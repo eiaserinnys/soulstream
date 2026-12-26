@@ -23,6 +23,7 @@ export type ActionHarnessOptions = {
   onHumanSessionInput?: SessionActionCommandRouteOptions["onHumanSessionInput"];
   reviewAcknowledgeFallback?:
     SessionActionCommandRouteOptions["reviewAcknowledgeFallback"];
+  maxConcurrent?: number;
 };
 
 export function createHarnessCore(options: {
@@ -64,9 +65,13 @@ export function createActionHarness(options: ActionHarnessOptions = {}): {
     findSessionOwnerNodeId: async (sessionId) =>
       createSession && sessionId === "sess-contract" ? "fake-node" : null,
   });
-  const connectionId = registry.registerNode(
-    reconnectFixture().registration as NodeRegistrationPayload,
-  ).node.connectionId;
+  const registration = reconnectFixture().registration as NodeRegistrationPayload;
+  const connectionId = registry.registerNode({
+    ...registration,
+    ...(options.maxConcurrent === undefined
+      ? {}
+      : { capabilities: { ...registration.capabilities, max_concurrent: options.maxConcurrent } }),
+  }).node.connectionId;
   if (createSession) {
     createExistingSession(registry);
   }

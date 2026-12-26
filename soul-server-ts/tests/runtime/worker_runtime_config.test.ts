@@ -81,6 +81,7 @@ function centralConfig(): ResolvedWorkerRuntimeConfig {
       modelCatalogGroups: [],
       worktreeMcpEnabled: false,
       worktreeCreateTimeoutMs: 120_000,
+      maxConcurrentSessions: null,
       soulRunnerProcessEnabled: false,
       sessionIsolationMode: "enforce",
       agentsConfigPath: null,
@@ -605,6 +606,48 @@ describe("applyCentralWorkerRuntimeConfig and validateEffectiveWorkerEnv", () =>
     expect(seed.nodeConfig).not.toHaveProperty("soulRunnerArtifactDir");
     expect(seed.nodeConfig).not.toHaveProperty("codexCliPath");
     expect(seed.nodeConfig).not.toHaveProperty("agentsConfigPath");
+  });
+
+  it("merges maxConcurrentSessions from central node config, lets portable env override it, and seeds a present value", () => {
+    const central = centralConfig();
+    central.node.maxConcurrentSessions = 5;
+    const bootstrapEnv = parseEnv(bootstrapRaw, { deferNonBootstrapValidation: true });
+    const effective = applyCentralWorkerRuntimeConfig(
+      bootstrapEnv,
+      central,
+      { ...bootstrapRaw, MAX_CONCURRENT_SESSIONS: "9" },
+    );
+    expect(effective.MAX_CONCURRENT_SESSIONS).toBe(5);
+    expect(() => validateEffectiveWorkerEnv(effective)).not.toThrow();
+
+    const portableRaw = {
+      ...bootstrapRaw,
+      MAX_CONCURRENT_SESSIONS: "2",
+      SOULSTREAM_PORTABLE_NODE: "1",
+      PORTABLE_LOCAL_MCP_AUTHORIZATION: "Bearer node-token",
+    };
+    const portableEffective = applyCentralWorkerRuntimeConfig(
+      parseEnv(portableRaw, { deferNonBootstrapValidation: true }),
+      central,
+      portableRaw,
+      { portable: true },
+    );
+    expect(portableEffective.MAX_CONCURRENT_SESSIONS).toBe(2);
+
+    const seedRaw = { ...bootstrapRaw, MAX_CONCURRENT_SESSIONS: "7" };
+    const seed = extractWorkerSeedPayloadFromEnv(
+      parseEnv(seedRaw, { deferNonBootstrapValidation: true }),
+      seedRaw,
+      { presentOnly: true },
+    );
+    expect(seed.nodeConfig?.maxConcurrentSessions).toBe(7);
+
+    const absentSeed = extractWorkerSeedPayloadFromEnv(
+      parseEnv(bootstrapRaw, { deferNonBootstrapValidation: true }),
+      bootstrapRaw,
+      { presentOnly: true },
+    );
+    expect(absentSeed.nodeConfig).not.toHaveProperty("maxConcurrentSessions");
   });
 });
 

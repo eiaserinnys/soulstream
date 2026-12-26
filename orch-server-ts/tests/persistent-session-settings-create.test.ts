@@ -531,6 +531,7 @@ describe("POST /api/persistent-sessions caller provenance", () => {
       model_preset: "claude-sigma",
       reasoningEffort: "high",
       initial_instruction: PERSISTENT_INITIAL_INSTRUCTION,
+      bypass_concurrency_limit: true,
     }]);
     await app.close();
   });

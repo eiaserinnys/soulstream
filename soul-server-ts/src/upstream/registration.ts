@@ -19,6 +19,7 @@ export interface RegistrationParams {
   userName: string;
   userPortraitPath?: string;
   agentRegistry: AgentRegistry;
+  getMaxConcurrent?: () => number;
   modelCatalog?: Pick<ModelCatalog, "advertise"> & Partial<Pick<ModelCatalog, "presetSecrets">>;
   runnerProcessEnabled?: boolean;
   nonAdminSandboxEnabled?: boolean;
@@ -58,6 +59,36 @@ export function _resetPortraitCacheForTest(): void {
   portraitCache.clear();
 }
 
+type ConcurrencyLimitSource = {
+  get: () => { node: { maxConcurrentSessions: number | null } } | null;
+  onUpdate?: (listener: () => void) => () => void;
+};
+
+export function bindConcurrencyLimitReannounce(
+  source: ConcurrencyLimitSource,
+  reannounce: () => void | Promise<void>,
+  onError?: (error: unknown) => void,
+): () => void {
+  const readLimit = () => source.get()?.node.maxConcurrentSessions ?? null;
+  let last = readLimit();
+  const unsubscribe = source.onUpdate?.(() => {
+    const next = readLimit();
+    if (next === last) return;
+    last = next;
+    try {
+      const result = reannounce();
+      if (result instanceof Promise) {
+        void result.catch((error: unknown) => onError?.(error));
+      }
+    } catch (error) {
+      onError?.(error);
+    }
+  });
+  return () => {
+    unsubscribe?.();
+  };
+}
+
 export function buildRegistrationMsg(params: RegistrationParams): NodeRegister {
   const agents = params.agentRegistry.list();
   const modelPresets = params.modelCatalog?.advertise();
@@ -72,7 +103,7 @@ export function buildRegistrationMsg(params: RegistrationParams): NodeRegister {
     host: params.host,
     port: params.port,
     capabilities: {
-      max_concurrent: agents.length,
+      max_concurrent: params.getMaxConcurrent?.() ?? agents.length,
       reflect_brief: true,
       ...(!params.isPortableNode ? { central_mcp_config_v1: true } : {}),
       app_heartbeat_v1: true,

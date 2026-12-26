@@ -204,3 +204,49 @@ it("routes limited sessions to the compatible worker before comparing load", asy
   expect(router.selectNodeForCreate({profileId:"agent"}).node.nodeId).toBe("old");
   expect((await router.selectLaunchNode({profileId:"agent"},"s",{})).node.nodeId).toBe("new");
 });
+
+describe("session create node concurrency saturation", () => {
+  it("skips saturated nodes and selects a node below its reported capacity", () => {
+    const registry = registryWithNodes([
+      { nodeId: "node-full", maxConcurrent: 2 },
+      { nodeId: "node-open", maxConcurrent: 4 },
+    ]);
+    reportRunningSessions(registry, "node-full", 2);
+    reportRunningSessions(registry, "node-open", 3);
+
+    expect(selectNodeForSessionCreate(registry, { profileId: "agent-q" }).node.nodeId)
+      .toBe("node-open");
+  });
+
+  it("fails with NODE_CONCURRENCY_LIMIT 429 when every compatible node is saturated", () => {
+    const registry = registryWithNodes([
+      { nodeId: "node-full-a", maxConcurrent: 2 },
+      { nodeId: "node-full-b", maxConcurrent: 3 },
+    ]);
+    reportRunningSessions(registry, "node-full-a", 2);
+    reportRunningSessions(registry, "node-full-b", 3);
+
+    expect(() => selectNodeForSessionCreate(registry, { profileId: "agent-q" }))
+      .toThrowError(expect.objectContaining<Partial<SessionCreateNodeSelectionError>>({
+        code: "NODE_CONCURRENCY_LIMIT",
+        statusCode: 429,
+      }));
+  });
+
+  it("allows a saturated node when bypassConcurrencyLimit is requested", () => {
+    const registry = registryWithNodes([
+      { nodeId: "node-full", maxConcurrent: 2 },
+    ]);
+    reportRunningSessions(registry, "node-full", 2);
+
+    expect(selectNodeForSessionCreate(registry, {
+      profileId: "agent-q",
+      bypassConcurrencyLimit: true,
+    }).node.nodeId).toBe("node-full");
+  });
+
+  it("maps NODE_CONCURRENCY_LIMIT to HTTP 429", async () => {
+    const { CREATE_ACK_ERROR_HTTP_STATUS } = await import("../src/session/session_create_route_response.js");
+    expect(CREATE_ACK_ERROR_HTTP_STATUS.NODE_CONCURRENCY_LIMIT).toBe(429);
+  });
+});

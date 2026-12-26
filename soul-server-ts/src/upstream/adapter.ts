@@ -7,6 +7,7 @@ import { CommandTransportObserver } from "./command_transport_observer.js";
 import { ControlChannelService } from "./control_channel_service.js";
 import { ReconnectPolicy } from "./reconnect.js";
 import { buildRegistrationMsg } from "./registration.js";
+import { nodeConcurrencyGateFor } from "../task/node_concurrency_gate.js";
 import { sendInitialRunnerState } from "./initial_runner_state_sync.js";
 import { isConnectionError } from "./adapter_connection_error.js";
 import { UPSTREAM_UNAUTHORIZED_HINT, UpstreamStatusTracker, type UpstreamStatus } from "./upstream_status.js";
@@ -168,6 +169,9 @@ export class UpstreamAdapter {
       userName: this.config.userName,
       userPortraitPath: this.config.userPortraitPath,
       agentRegistry: this.deps.agentRegistry,
+      getMaxConcurrent: () =>
+        nodeConcurrencyGateFor(this.deps.taskManager)?.getMaxConcurrent()
+        ?? this.deps.agentRegistry.list().length,
       modelCatalog: this.deps.modelCatalog,
       controlChannelEnabled: this.controlChannelService !== undefined,
       runnerProcessEnabled: this.config.runnerProcessEnabled,
@@ -357,6 +361,9 @@ export class UpstreamAdapter {
           userName: this.config.userName,
           userPortraitPath: this.config.userPortraitPath,
           agentRegistry: this.deps.agentRegistry,
+          getMaxConcurrent: () =>
+            nodeConcurrencyGateFor(this.deps.taskManager)?.getMaxConcurrent()
+            ?? this.deps.agentRegistry.list().length,
           modelCatalog: this.deps.modelCatalog,
           controlChannelEnabled: this.controlChannelService !== undefined,
           runnerProcessEnabled: this.config.runnerProcessEnabled,

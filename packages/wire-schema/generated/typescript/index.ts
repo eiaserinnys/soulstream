@@ -2366,6 +2366,10 @@ export interface CreateSession {
    */
   claude_permission_mode?: "default" | "acceptEdits" | "bypassPermissions" | "plan" | "dontAsk" | "auto";
   use_mcp?: boolean;
+  /**
+   * Set when the orchestrator must create the session even if the node is at its concurrent session limit.
+   */
+  bypass_concurrency_limit?: boolean;
   context?: {
     [k: string]: unknown;
   };

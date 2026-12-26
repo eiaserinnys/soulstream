@@ -39,7 +39,7 @@ export interface WorkerCompositionParams {
   env: EffectiveWorkerEnv;
   logger: import("pino").Logger;
   /** 중앙 DB 런타임 설정 최신값. main이 띄운 조회 루프를 읽는다. */
-  workerRuntimeConfigSource?: Pick<WorkerRuntimeConfigSource, "get">;
+  workerRuntimeConfigSource?: Pick<WorkerRuntimeConfigSource, "get"> & Partial<Pick<WorkerRuntimeConfigSource, "onUpdate">>;
   agentRegistry: AgentRegistry;
   mcpConfigService: McpConfigService;
   codexCliPath?: CodexCliPathResolution;

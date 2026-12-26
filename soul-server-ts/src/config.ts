@@ -223,6 +223,8 @@ const WorkerEnvFieldsSchema = z
     WORKTREE_CREATE_TIMEOUT_MS: z.coerce.number().int().positive()
       .max(WORKTREE_CREATE_TIMEOUT_MAX_MS)
       .default(WORKTREE_CREATE_TIMEOUT_DEFAULT_MS),
+    /** Node-wide concurrent active session cap. Unset falls back to the registered agent count. */
+    MAX_CONCURRENT_SESSIONS: z.coerce.number().int().positive().optional(),
     /** Absolute node-local parent of the registered base repositories. */
     WORKTREE_PROJECTS_ROOT: z.preprocess(
       (value) => value === "" ? undefined : value,

@@ -303,3 +303,152 @@ describe("unconfirmed assignee error re-run", () => {
     });
   });
 });
+
+describe("card dispatcher node concurrency saturation", () => {
+  function makeQueueFixture(options: {
+    isNodeSaturated?: (nodeId: string) => boolean;
+    launchError?: unknown;
+  } = {}) {
+    const initialCard = {
+      id: "card-queued-1",
+      number: 1,
+      folder_id: "folder-1",
+      folder_name: "folder",
+      title: "대기 카드",
+      request: "요청",
+      brief: "",
+      status: "queued",
+      assignee_kind: "agent",
+      assignee_agent_id: "agent-1",
+      assignee_session_id: null,
+      version: 1,
+      node_id: null,
+      items: [],
+      attachments: [],
+      archived: false,
+    };
+    let current = { ...initialCard } as Record<string, unknown>;
+    const getCard = vi.fn(async () => ({
+      card: current,
+      comments: [],
+      questions: [],
+      sessions: [],
+    }));
+    const recordDispatch = vi.fn(async (input: { sessionId: string; nodeId: string }) => {
+      current = {
+        ...current,
+        status: "running",
+        version: 2,
+        node_id: input.nodeId,
+      };
+      return {};
+    });
+    const setCardStatus = vi.fn(async (input: { status: string }) => {
+      current = { ...current, status: input.status, version: Number(current.version) + 1 };
+      return {};
+    });
+    const launch = vi.fn(async () => {
+      if (options.launchError !== undefined) throw options.launchError;
+      return {};
+    });
+    const warn = vi.fn();
+    const isNodeSaturated = options.isNodeSaturated;
+    const repository = {
+      settings: vi.fn(async () => ({ nodeConcurrency: { default: 4 } })),
+      queued: vi.fn(async () => current.status === "queued" ? [current] : []),
+      occupancy: vi.fn(async () => ({})),
+      running: vi.fn(async () => []),
+      rejectionReason: vi.fn(async () => null),
+      session: vi.fn(async () => null),
+      limited: vi.fn(async () => []),
+      awaitingVerification: vi.fn(async () => []),
+      hasPendingExecution: vi.fn(async () => false),
+      dependents: vi.fn(async () => []),
+    };
+    const dispatcher = new CardDispatcher({
+      defaultNodeId: () => "node-a",
+      repository: repository as never,
+      cards: async () => ({
+        getCard,
+        recordDispatch,
+        setCardStatus,
+        noteMissingAssignee: vi.fn(),
+        blockCardForLimit: vi.fn(),
+        resumeLimitedCard: vi.fn(),
+        resumeDispatchedCard: vi.fn(),
+        resumeVerificationCard: vi.fn(),
+      }) as never,
+      resolveTarget: vi.fn(() => ({
+        nodeId: "node-a",
+        agentId: "agent-1",
+        modelPreset: null,
+        available: true,
+        reason: null,
+      })),
+      launch,
+      sendMessage: vi.fn(async () => {}),
+      deliveryExists: vi.fn(async () => false),
+      abandonDelivery: vi.fn(async () => {}),
+      notify: vi.fn(async () => {}),
+      warn,
+      isNodeSaturated,
+    });
+    return {
+      dispatcher,
+      card: () => current,
+      recordDispatch,
+      setCardStatus,
+      launch,
+      warn,
+      isNodeSaturated,
+    };
+  }
+
+  it("leaves queued cards unlaunched on a saturated node", async () => {
+    const isNodeSaturated = vi.fn(() => true);
+    const fixture = makeQueueFixture({ isNodeSaturated });
+    await fixture.dispatcher.dispatch();
+    await fixture.dispatcher.drain();
+
+    expect(isNodeSaturated).toHaveBeenCalledWith("node-a");
+    expect(fixture.recordDispatch).not.toHaveBeenCalled();
+    expect(fixture.launch).not.toHaveBeenCalled();
+    expect(fixture.setCardStatus).not.toHaveBeenCalled();
+    expect(fixture.card().status).toBe("queued");
+  });
+
+  it("returns the card to queued when launch fails with NODE_CONCURRENCY_LIMIT from selector or node rejection", async () => {
+    const { SessionCreateNodeSelectionError } = await import("../src/session/session_create_node_selector.js");
+    const { RecurringSessionCreateError } = await import("../src/session/recurring_session_creation.js");
+    const errors = [
+      { label: "selector", error: new SessionCreateNodeSelectionError({
+        statusCode: 429,
+        code: "NODE_CONCURRENCY_LIMIT",
+        message: "All compatible nodes are at capacity",
+      }) },
+      { label: "node rejection", error: new RecurringSessionCreateError(
+        "NODE_REJECTED",
+        "Node concurrency limit reached (2/2)",
+        "after_send",
+        { type: "error", code: "NODE_CONCURRENCY_LIMIT", message: "Node concurrency limit reached (2/2)" },
+      ) },
+    ];
+    for (const { error } of errors) {
+      const fixture = makeQueueFixture({ launchError: error });
+      await fixture.dispatcher.dispatch();
+      await fixture.dispatcher.drain();
+
+      expect(fixture.recordDispatch).toHaveBeenCalledTimes(1);
+      expect(fixture.launch).toHaveBeenCalledTimes(1);
+      expect(fixture.setCardStatus).toHaveBeenCalledWith({
+        actorKind: "system",
+        actorSessionId: null,
+        cardId: "card-queued-1",
+        status: "queued",
+        expectedVersion: 2,
+      });
+      expect(fixture.card().status).toBe("queued");
+      expect(fixture.warn).toHaveBeenCalled();
+    }
+  });
+});

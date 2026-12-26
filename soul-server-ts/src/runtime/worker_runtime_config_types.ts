@@ -57,6 +57,7 @@ export const workerRuntimeNodeConfigSchema = z.object({
   modelCatalogGroups: z.array(z.string()),
   worktreeMcpEnabled: z.boolean(),
   worktreeCreateTimeoutMs: z.number().int().positive(),
+  maxConcurrentSessions: z.number().int().positive().nullable().default(null),
   soulRunnerProcessEnabled: z.boolean(),
   sessionIsolationMode: z.enum(["off", "observe", "enforce"]),
   agentsConfigPath: z.string().nullable(),
