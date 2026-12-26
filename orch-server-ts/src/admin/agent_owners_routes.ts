@@ -9,10 +9,12 @@ import { requireAdmin } from "./admin_access.js";
 import type { AdminUsersRouteProvider } from "./admin_users_routes.js";
 
 const path = "/api/admin/agent-owners";
-export const agentOwnersRequirements = {
+export const handoverRequirements = {
   "GET /api/admin/handovers": true,
   "POST /api/admin/handovers": true,
   "POST /api/admin/handovers/decide": true,
+} as const;
+export const agentOwnersRequirements = {
   "GET /api/admin/agent-owners": true,
   "POST /api/admin/agent-owners/hand-over": true,
 } as const;
