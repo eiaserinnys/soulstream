@@ -467,6 +467,7 @@ it("indexes multilingual text on upgrade without changing rows or blocking long 
     const expected = [true, true, false, true, true, true].map(found => ({ found }));
     expect(await matches()).toEqual(expected);
     await sql`DROP FUNCTION text_search_terms(text) CASCADE`;
+    await sql`INSERT INTO users(email) VALUES ('author@test')`;
     await sql`INSERT INTO markdown_documents(id,title,body,created_by_user_id)
       SELECT 'd','Handover','우리팀지식을',id FROM users LIMIT 1`;
     await sql`INSERT INTO pages(id,title) VALUES ('p','Page')`;
