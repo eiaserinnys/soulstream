@@ -20,6 +20,7 @@ import {
   type AttachmentView,
 } from '../lib/attachment-view';
 import { attachmentPdfViewerUri, releaseTemporaryAttachmentFile } from '../lib/attachment-pdf';
+import { remoteImageCacheKey } from '../lib/remote-image';
 import { captureAuthScope } from '../lib/auth-scope';
 import { buildCustomViewBindings, escapeHtml, renderDocumentHtml } from '../lib/custom-view-renderer';
 import { LIGHT_COLORS } from '../theme/colors';
@@ -139,7 +140,7 @@ function AttachmentPreviewContent({ item, textContent }: { item: AttachmentView;
       void attachmentPdfViewerUri({
         uri: pdfSource.uri,
         ...(pdfSource.headers ? { headers: pdfSource.headers } : {}),
-        cacheKey: source.attachmentId,
+        cacheKey: remoteImageCacheKey(pdfSource.uri) ?? source.attachmentId,
         cache: item.pdfCache,
         signal: controller.signal,
       })
@@ -182,11 +183,6 @@ function AttachmentPreviewContent({ item, textContent }: { item: AttachmentView;
       const controller = new AbortController();
       const scope = captureAuthScope();
       const api = createApiClient(scope.serverUrl, { authScope: scope });
-      let loadedUri: string | null = null;
-      const releaseLoadedUri = () => {
-        if (item.loadMedia && loadedUri?.startsWith('file:') && loadedUri !== source.previewUrl) releaseTemporaryAttachmentFile(loadedUri);
-        loadedUri = null;
-      };
       setState({ kind: 'loading' });
       const read = item.loadMedia
         ? item.loadMedia(controller.signal)
@@ -196,20 +192,13 @@ function AttachmentPreviewContent({ item, textContent }: { item: AttachmentView;
           });
       void read
         .then(({ uri, mimeType }) => {
-          loadedUri = uri;
-          if (controller.signal.aborted) {
-            releaseLoadedUri();
-            return;
-          }
+          if (controller.signal.aborted) return;
           setState({ kind: 'media', mediaKind, uri, mimeType: mimeType ?? attachmentMediaMimeType(item) });
         })
         .catch((error: unknown) => {
           if (!controller.signal.aborted) setState(readFailureState(error));
         });
-      return () => {
-        controller.abort();
-        releaseLoadedUri();
-      };
+      return () => controller.abort();
     }
     if ((!html && item.previewKind !== 'text') || item.source.kind !== 'ready' || item.byteSize === 0) {
       setState(initialPreviewState(item));

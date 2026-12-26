@@ -63,8 +63,16 @@ function ChatRefinedImageViewerContent({
     const index = clampIndex(initialIndex, sources.length);
     return { index, key: items?.[index]?.key };
   });
-  const matchingIndex = selection.key === undefined ? -1 : items?.findIndex(item => item.key === selection.key) ?? -1;
-  const currentIndex = matchingIndex >= 0 ? matchingIndex : clampIndex(selection.index, sources.length);
+  const selectedIndex = clampIndex(selection.index, sources.length);
+  const selectedKey = items?.[selectedIndex]?.key;
+  const matchingIndex = selection.key === undefined
+    ? -1
+    : selectedKey === selection.key
+      ? selectedIndex
+      : items?.findIndex(item => item.key === selection.key) ?? -1;
+  const currentIndex = selection.key === undefined
+    ? selectedIndex
+    : matchingIndex >= 0 ? matchingIndex : selectedIndex;
   const setCurrentIndex = (next: number | ((index: number) => number)) => {
     const index = clampIndex(typeof next === 'function' ? next(currentIndex) : next, sources.length);
     setSelection({ index, key: items?.[index]?.key });

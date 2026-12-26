@@ -309,3 +309,38 @@ test('확인 항목의 결과, 못 본 것과 변경 까닭은 모두 선택할 
     expect(screen.getByText(text).props.selectable).toBe(true);
   }
 });
+
+test('같은 첨부 ID의 이미지와 링크 증거가 중복해도 React key 경고가 없다', () => {
+  const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const server = 'https://cards.test';
+  useSettingsStore.setState({ serverUrl: server });
+  useAuthStore.setState({ jwt: 'test-jwt' });
+  const asset = (id: string, name: string, type: 'image' | 'link') => ({
+    type,
+    label: name,
+    url: `/api/attachments/${encodeURIComponent(id)}/content?context_type=card&context_id=card-1`,
+    attachment_id: id,
+    descriptor: {
+      attachment_id: id, name, mime_type: 'image/png', byte_size: 12,
+      checksum_sha256: null, width: 10, height: 10,
+      preview_kind: 'image' as const, preview_mime_type: 'image/png',
+    },
+    read_context: { type: 'card' as const, id: 'card-1' },
+    previewUrl: `/api/attachments/${encodeURIComponent(id)}/content?context_type=card&context_id=card-1`,
+    originalUrl: `/api/attachments/${encodeURIComponent(id)}/content?context_type=card&context_id=card-1&download=true`,
+  });
+  try {
+    render(<CardCheckItems cardId="card-1" items={[item(1, 'reported', { evidence: [
+      asset('same-image', '첫 이미지.png', 'image'),
+      asset('same-image', '둘째 이미지.png', 'image'),
+      asset('same-link', '첫 링크', 'link'),
+      asset('same-link', '둘째 링크', 'link'),
+    ] })]} pendingConfirmations={{}} initiallyConfirmedIds={[]} newlyConfirmedIds={[]}
+      onConfirm={jest.fn()} onSetTarget={jest.fn()} onRecentConfirmation={jest.fn()} paneWidth={428} />);
+    expect(errorSpy.mock.calls.flat().join(' ')).not.toContain('same key');
+  } finally {
+    errorSpy.mockRestore();
+    useAuthStore.setState({ jwt: null });
+    useSettingsStore.setState({ serverUrl: '' });
+  }
+});

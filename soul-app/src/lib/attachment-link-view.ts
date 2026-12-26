@@ -1,5 +1,6 @@
 import type { ApiClient } from '../api/client';
 import type { AttachmentReadContext } from '../../../packages/wire-schema/src/attachments';
+import { remoteImageCacheKey } from './remote-image';
 import {
   attachmentContentUrl,
   attachmentMediaKind,
@@ -66,6 +67,69 @@ export function resolveAttachmentReadContext(
   return fromUrl.context ?? fromProvider ?? null;
 }
 
+export type LegacyAttachmentHeadMetadata = {
+  mimeType: string | null;
+  filename: string | null;
+  attachmentId: string | null;
+  byteSize: number | null;
+};
+
+export type LegacyAttachmentHead = {
+  ok: boolean;
+  status: number;
+  metadata: LegacyAttachmentHeadMetadata | null;
+};
+
+const LEGACY_HEAD_CACHE_LIMIT = 64;
+const legacyHeadCache = new Map<string, LegacyAttachmentHead>();
+const legacyHeadPending = new Map<string, Promise<LegacyAttachmentHead>>();
+
+export function clearLegacyAttachmentHeadCache(): void {
+  legacyHeadCache.clear();
+  legacyHeadPending.clear();
+}
+
+export function readLegacyAttachmentHead(
+  uri: string,
+  options: { headers?: Record<string, string>; credentials?: RequestCredentials } = {},
+): Promise<LegacyAttachmentHead> {
+  const key = remoteImageCacheKey(uri) ?? uri;
+  const cached = legacyHeadCache.get(key);
+  if (cached) return Promise.resolve(cached);
+  const pending = legacyHeadPending.get(key);
+  if (pending) return pending;
+
+  const request = (async (): Promise<LegacyAttachmentHead> => {
+    const init: RequestInit = { method: 'HEAD' };
+    if (options.headers) init.headers = options.headers;
+    if (options.credentials) init.credentials = options.credentials;
+    const response = await fetch(uri, init);
+    if (!response.ok) return { ok: false, status: response.status, metadata: null };
+
+    const mimeType = response.headers.get('content-type')?.split(';', 1)[0].trim() || null;
+    const filename = filenameFromContentDisposition(response.headers.get('content-disposition'));
+    const attachmentId = response.headers.get('x-attachment-id') || null;
+    const contentLength = response.headers.get('content-length');
+    const parsedLength = contentLength && /^\d+$/.test(contentLength) ? Number(contentLength) : null;
+    const byteSize = parsedLength !== null && Number.isSafeInteger(parsedLength) ? parsedLength : null;
+    const result: LegacyAttachmentHead = {
+      ok: true,
+      status: response.status,
+      metadata: { mimeType, filename, attachmentId, byteSize },
+    };
+    if (legacyHeadCache.size >= LEGACY_HEAD_CACHE_LIMIT) {
+      const oldest = legacyHeadCache.keys().next().value;
+      if (oldest !== undefined) legacyHeadCache.delete(oldest);
+    }
+    legacyHeadCache.set(key, result);
+    return result;
+  })().finally(() => {
+    legacyHeadPending.delete(key);
+  });
+  legacyHeadPending.set(key, request);
+  return request;
+}
+
 async function readLegacyAttachmentView({ href, nodeId, path, context, jwt, api }: {
   href: string;
   nodeId: string;
@@ -75,15 +139,12 @@ async function readLegacyAttachmentView({ href, nodeId, path, context, jwt, api 
   api: LegacyAttachmentApi | null;
 }): Promise<AttachmentView> {
   const url = new URL(href);
-  const response = await fetch(url.href, {
-    method: 'HEAD',
-    ...(jwt ? { headers: { Authorization: `Bearer ${jwt}` } } : {}),
-  });
-  if (!response.ok) throw { status: response.status };
+  const head = await readLegacyAttachmentHead(url.href, jwt ? { headers: { Authorization: `Bearer ${jwt}` } } : {});
+  if (!head.ok) throw { status: head.status };
 
-  const mimeType = response.headers.get('content-type')?.split(';', 1)[0].trim() || null;
-  const name = filenameFromContentDisposition(response.headers.get('content-disposition')) || filenameFromPath(path);
-  const attachmentId = response.headers.get('x-attachment-id') || `${nodeId}:${path}`;
+  const mimeType = head.metadata?.mimeType ?? null;
+  const name = head.metadata?.filename || filenameFromPath(path);
+  const attachmentId = head.metadata?.attachmentId || `${nodeId}:${path}`;
   const kind = previewKindForLegacy(mimeType, name);
   const originalUrl = new URL(url.href);
   originalUrl.searchParams.set('download', 'true');

@@ -19,32 +19,94 @@ jest.mock('../../api/client', () => ({
 }));
 // PDF 미리보기는 캐시 파일로 내려받은 뒤 WebView에 file URI를 넘긴다.
 jest.mock('expo-file-system', () => {
-  class Directory {
-    exists = true;
-
-    create() {}
-  }
+  const join = (...args: unknown[]) => args
+    .map((arg) => typeof arg === 'string' ? arg : String((arg as { uri?: string })?.uri ?? ''))
+    .filter(Boolean)
+    .join('/');
+  const files = new Map<string, { uri: string; size: number; text: string }>();
+  const directories = new Set<string>(['file:///mock/cache']);
   const deleted: string[] = [];
-  class File {
-    uri: string;
-    existing: boolean;
+  class Directory {
+    readonly uri: string;
 
-    constructor(_parent: unknown, name: string) {
-      this.existing = !name;
-      this.uri = name ? `file:///mock/cache/attachment-pdf/${name}` : String(_parent);
+    constructor(...args: unknown[]) {
+      this.uri = join(...args);
     }
 
     get exists() {
-      return this.existing;
+      return directories.has(this.uri);
     }
 
-    delete() { deleted.push(this.uri); }
+    create() {
+      directories.add(this.uri);
+    }
 
-    static readonly downloadFileAsync = jest.fn(async (_url: string, destination: { uri: string }) => ({
-      uri: destination.uri,
-    }));
+    delete() {
+      directories.delete(this.uri);
+      for (const uri of Array.from(files.keys())) {
+        if (uri.startsWith(`${this.uri}/`)) files.delete(uri);
+      }
+      deleted.push(this.uri);
+    }
+
+    list() {
+      return Array.from(files.keys())
+        .filter(uri => uri.startsWith(`${this.uri}/`))
+        .map(uri => new File(uri));
+    }
   }
-  return { Directory, File, deleted, Paths: { cache: { uri: 'file:///mock/cache' } } };
+  class File {
+    readonly uri: string;
+
+    constructor(...args: unknown[]) {
+      if (args.length === 1) {
+        this.uri = typeof args[0] === 'string' ? args[0] : String((args[0] as { uri?: string })?.uri ?? '');
+      } else {
+        const parent = typeof args[0] === 'string' ? args[0] : String((args[0] as { uri?: string })?.uri ?? '');
+        this.uri = `${parent}/${String(args[1])}`;
+      }
+    }
+
+    get exists() {
+      return files.has(this.uri);
+    }
+
+    get size() {
+      return files.get(this.uri)?.size ?? 0;
+    }
+
+    get modificationTime() {
+      return 0;
+    }
+
+    create() {
+      if (!files.has(this.uri)) files.set(this.uri, { uri: this.uri, size: 0, text: '' });
+    }
+
+    write(value: string) {
+      files.set(this.uri, { uri: this.uri, size: value.length, text: value });
+    }
+
+    text() {
+      return Promise.resolve(files.get(this.uri)?.text ?? '');
+    }
+
+    copy(destination: File) {
+      const source = files.get(this.uri);
+      files.set(destination.uri, { uri: destination.uri, size: source?.size ?? 0, text: source?.text ?? '' });
+    }
+
+    delete() {
+      files.delete(this.uri);
+      deleted.push(this.uri);
+    }
+
+    static readonly downloadFileAsync = jest.fn(async (_url: string, destination: { uri: string }) => {
+      files.set(destination.uri, { uri: destination.uri, size: 3, text: '' });
+      return { uri: destination.uri };
+    });
+  }
+  return { Directory, File, Paths: { cache: new Directory('file:///mock/cache') }, files, directories, deleted };
 });
 jest.mock('react-native-enriched-markdown', () => ({
   EnrichedMarkdownText: (props: any) => require('react').createElement(
@@ -76,8 +138,22 @@ beforeEach(() => {
   mockReadAttachmentText.mockResolvedValue({ text: '<b>plain text</b> **not markdown**', truncated: false });
   mockReadAttachmentMedia.mockReset();
   mockReadAttachmentMedia.mockResolvedValue({ uri: 'https://r2.test/signed', mimeType: 'video/mp4' });
-  const { File } = require('expo-file-system') as { File: { downloadFileAsync: jest.Mock } };
-  File.downloadFileAsync.mockClear();
+  const fs = require('expo-file-system') as {
+    files: Map<string, { uri: string; size: number; text: string }>;
+    directories: Set<string>;
+    deleted: string[];
+    File: { downloadFileAsync: jest.Mock };
+  };
+  require('../../lib/attachment-disk-cache').clearAttachmentDiskCache();
+  fs.files.clear();
+  fs.directories.clear();
+  fs.directories.add('file:///mock/cache');
+  fs.deleted.length = 0;
+  fs.File.downloadFileAsync.mockReset();
+  fs.File.downloadFileAsync.mockImplementation(async (_url: string, destination: { uri: string }) => {
+    fs.files.set(destination.uri, { uri: destination.uri, size: 3, text: '' });
+    return { uri: destination.uri };
+  });
   useSettingsStore.setState({ serverUrl: 'https://soul.test' });
 });
 
@@ -379,7 +455,7 @@ test('A2 workspace media opens the downloaded cache file', async () => {
   const cachedUri = File.downloadFileAsync.mock.calls[0][1].uri;
   expect(player.props.source.uri).toBeUndefined();
   expect(player.props.source.html).toContain(cachedUri);
-  expect(player.props.source.baseUrl).toBe('file:///mock/cache/attachment-pdf/');
+  expect(player.props.source.baseUrl).toBe('file:///mock/cache/attachment-cache/');
 });
 
 test('A3 a failed media request shows the existing error', async () => {
@@ -472,7 +548,7 @@ test('PDF는 문서 레이아웃에서 내려받은 파일을 WebView로 열고 
   const screen = render(<AttachmentPreviewModal item={pdfView()} onClose={jest.fn()} onSaveOriginal={jest.fn()} />);
   const preview = await waitFor(() => screen.getByTestId('attachment-preview-pdf'));
 
-  expect(preview.props.source.uri).toMatch(/^file:\/\/\/mock\/cache\/attachment-pdf\/.+\.pdf$/);
+  expect(preview.props.source.uri).toMatch(/^file:\/\/\/mock\/cache\/attachment-cache\/.+\.pdf$/);
   expect(preview.props.javaScriptEnabled).toBe(false);
   // 문서 미리보기: 미디어 프레임 높이 대신 가용 높이를 쓴다.
   expect(StyleSheet.flatten(screen.getByTestId('chat-image-viewer-frame').props.style).flex).toBe(1);
@@ -580,9 +656,58 @@ test('두 번째 PDF를 본 뒤 앞에 파일이 추가되어도 현재 파일�
   expect(offset).toBeGreaterThan(0);
   screen.rerender(<AttachmentPreviewModal item={first} items={[added, first, second]} onClose={jest.fn()} />);
   expect(screen.getByText('second.pdf')).toBeTruthy();
-  expect(screen.getByTestId('attachment-preview-pdf').props.source.uri).toBe(uri);
+  await waitFor(() => expect(screen.getByTestId('attachment-preview-pdf').props.source.uri).toBe(uri));
   expect(screen.getByTestId('image-viewer-pages').props.contentOffset.x).toBe(offset * 2);
   expect(fs.File.downloadFileAsync).toHaveBeenCalledTimes(2);
+});
+
+test('카드 PDF는 맥락이 달라도 같은 첨부 캐시 파일을 다시 받지 않는다', async () => {
+  const first = pdfView({
+    source: {
+      kind: 'ready',
+      attachmentId: 'pdf-1',
+      previewUrl: '/api/attachments/pdf-1/content?context_type=card&context_id=card-1',
+      originalUrl: '/api/attachments/pdf-1/content?context_type=card&context_id=card-1&download=true',
+    },
+  });
+  const firstScreen = render(<AttachmentPreviewModal item={first} onClose={jest.fn()} />);
+  const firstPreview = await waitFor(() => firstScreen.getByTestId('attachment-preview-pdf'));
+  const cachedUri = firstPreview.props.source.uri;
+  firstScreen.unmount();
+
+  const second = pdfView({
+    source: {
+      kind: 'ready',
+      attachmentId: 'pdf-1',
+      previewUrl: '/api/attachments/pdf-1/content?context_type=card&context_id=card-2',
+      originalUrl: '/api/attachments/pdf-1/content?context_type=card&context_id=card-2&download=true',
+    },
+  });
+  const secondScreen = render(<AttachmentPreviewModal item={second} onClose={jest.fn()} />);
+  const secondPreview = await waitFor(() => secondScreen.getByTestId('attachment-preview-pdf'));
+  expect(secondPreview.props.source.uri).toBe(cachedUri);
+  const { File } = require('expo-file-system') as { File: { downloadFileAsync: jest.Mock } };
+  expect(File.downloadFileAsync).toHaveBeenCalledTimes(1);
+});
+
+test('로컬 미디어 캐시 파일은 창을 닫아도 지우지 않는다', async () => {
+  const fs = require('expo-file-system') as {
+    files: Map<string, { uri: string; size: number; text: string }>;
+    deleted: string[];
+    File: { downloadFileAsync: jest.Mock };
+  };
+  const { createApiClient } = jest.requireActual('../../api/client');
+  const api = createApiClient('https://soul.test', { authToken: 'test-jwt' });
+  const loadMedia = (signal: AbortSignal) => api.readSessionWorkspaceMedia('session-1', '/clip.mp4', signal, { name: 'clip.mp4' });
+  const screen = render(<AttachmentPreviewModal item={makeView({
+    name: 'clip.mp4', mimeType: 'video/mp4', previewKind: 'info', loadMedia,
+  })} onClose={jest.fn()} />);
+  await waitFor(() => expect(screen.getByTestId('attachment-preview-video')).toBeTruthy());
+  const cachedUri = fs.File.downloadFileAsync.mock.calls[0][1].uri;
+  expect(fs.files.has(cachedUri)).toBe(true);
+  screen.unmount();
+  expect(fs.deleted).not.toContain(cachedUri);
+  expect(fs.files.has(cachedUri)).toBe(true);
 });
 
 test('새 스냅샷의 같은 크기 세션 PDF를 다시 받는다', async () => {

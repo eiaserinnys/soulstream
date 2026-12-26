@@ -14,7 +14,7 @@ import { createSessionVisualRoles, useDeviceType, useTokens } from '../theme';
 import { getAttachmentImageSize } from '../lib/attachment-image-size';
 import { restoreAttachmentFocus } from '../lib/attachment-focus';
 import { isLegacyAttachmentImage, isSvgAttachmentImage, type AttachmentView } from '../lib/attachment-view';
-import { filenameFromContentDisposition } from '../lib/attachment-link-view';
+import { readLegacyAttachmentHead } from '../lib/attachment-link-view';
 import { ImageViewerModal } from './ImageViewerModal';
 import { RemoteImage } from './RemoteImage';
 import { AttachmentSvg } from './AttachmentSvg';
@@ -354,18 +354,14 @@ async function readProtectedAttachmentMetadata(source: ImageURISource, serverUrl
   }
 
   try {
-    const response = await fetch(url.href, {
-      method: 'HEAD',
-      ...(Platform.OS === 'web'
-        ? { credentials: 'same-origin' as const }
-        : source.headers ? { headers: source.headers } : {}),
-    });
-    if (!response.ok) return {};
-
-    const mimeType = response.headers.get('content-type')?.split(';', 1)[0].trim();
-    const contentLength = response.headers.get('content-length');
-    const byteSize = contentLength && /^\d+$/.test(contentLength) ? Number(contentLength) : undefined;
-    const filename = filenameFromContentDisposition(response.headers.get('content-disposition'));
+    const head = await readLegacyAttachmentHead(
+      url.href,
+      Platform.OS === 'web'
+        ? { credentials: 'same-origin' }
+        : source.headers ? { headers: source.headers } : {},
+    );
+    if (!head.ok || !head.metadata) return {};
+    const { filename, mimeType, byteSize } = head.metadata;
     return {
       ...(filename ? { filename } : {}),
       ...(mimeType ? { mimeType } : {}),

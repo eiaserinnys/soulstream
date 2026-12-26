@@ -186,7 +186,7 @@ export function CardCheckItemRow({
             <View style={styles.evidence}>
               {images.length ? <View testID={`card-check-item-${item.id}-evidence-images`} style={styles.evidenceImages}>
                 {images.map((evidence, index) => (
-                  <View key={`${item.id}-${'attachment_id' in evidence ? evidence.attachment_id : evidence.url}`} style={styles.imageEvidence}>
+                  <View key={`${item.id}-${'attachment_id' in evidence ? evidence.attachment_id : evidence.url}-${index}`} style={styles.imageEvidence}>
                     <AttachmentImage
                       testID={`card-check-item-${item.id}-evidence-${index}`}
                       accessibilityLabel={evidence.label || translate('app-cards:checkItem.evidence', { id: item.id, index: index + 1 })}
@@ -204,9 +204,9 @@ export function CardCheckItemRow({
                 ))}
               </View> : null}
               {links.length ? <View testID={`card-check-item-${item.id}-evidence-links`} style={styles.evidenceLinks}>
-                {links.map((evidence) => (
+                {links.map((evidence, index) => (
                   <CompactTouchTarget
-                    key={`${item.id}-${'attachment_id' in evidence ? evidence.attachment_id : evidence.url}`}
+                    key={`${item.id}-${'attachment_id' in evidence ? evidence.attachment_id : evidence.url}-${index}`}
                     testID={`card-check-item-${item.id}-link`}
                     accessibilityRole="link"
                     accessibilityLabel={evidence.label || evidence.url}

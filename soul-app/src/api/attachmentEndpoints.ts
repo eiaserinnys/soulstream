@@ -10,7 +10,13 @@ import {
   type AttachmentMediaContent,
 } from '../lib/attachment-view';
 import { parseExactAttachmentLink } from '../lib/attachment-link-view';
-import { downloadAttachmentFile } from '../lib/attachment-pdf';
+import {
+  attachmentCacheDownload,
+  attachmentDiskCacheKey,
+  attachmentDownloadStatus,
+  readAttachmentCacheText,
+  writeAttachmentCacheText,
+} from '../lib/attachment-disk-cache';
 import { translate } from '../i18n/appI18n';
 
 export interface AttachmentMetadataResponse {
@@ -63,10 +69,45 @@ export function createAttachmentEndpoints({
     }
   };
 
+  const readCachedAttachmentText = async (
+    url: string,
+    signal?: AbortSignal,
+    emptyRangeIsEmpty = false,
+  ): Promise<{ text: string; truncated: boolean }> => {
+    const cacheKey = attachmentDiskCacheKey(url);
+    const cached = await readAttachmentCacheText(cacheKey, 'text');
+    if (cached !== null) {
+      try {
+        const parsed = JSON.parse(cached) as { text?: unknown; truncated?: unknown };
+        if (typeof parsed.text === 'string' && typeof parsed.truncated === 'boolean') {
+          return { text: parsed.text, truncated: parsed.truncated };
+        }
+      } catch {
+        // Ignore an unreadable cache entry and refetch.
+      }
+    }
+    const result = await readBoundedAttachmentText(url, signal, emptyRangeIsEmpty);
+    writeAttachmentCacheText(cacheKey, 'text', JSON.stringify(result));
+    return result;
+  };
+
   const readCachedAttachmentMedia = async (url: string, signal?: AbortSignal, options?: { mimeType?: string | null; name?: string }): Promise<AttachmentMediaContent> => {
     const mimeType = attachmentMediaMimeType({ mimeType: options?.mimeType ?? null, name: options?.name ?? '' });
     const extension = options?.name?.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() ?? 'bin';
-    const uri = await downloadAttachmentFile({ uri: url, headers: authHeaders(), cacheKey: url, cache: 'none', signal, extension });
+    let uri: string;
+    try {
+      uri = await attachmentCacheDownload({
+        uri: url,
+        headers: authHeaders(),
+        cacheKey: attachmentDiskCacheKey(url),
+        extension,
+        signal,
+      });
+    } catch (error) {
+      if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) throw error;
+      const status = attachmentDownloadStatus(error);
+      throw status === undefined ? new AttachmentReadError('retryable') : attachmentReadError(status);
+    }
     return { uri, mimeType };
   };
 
@@ -90,7 +131,7 @@ export function createAttachmentEndpoints({
       context: AttachmentReadContext,
       signal?: AbortSignal,
     ): Promise<{ text: string; truncated: boolean }> =>
-      readBoundedAttachmentText(`${base}${attachmentContentUrl(id, context)}`, signal),
+      readCachedAttachmentText(`${base}${attachmentContentUrl(id, context)}`, signal),
     readAttachmentMedia: async (
       id: string,
       context: AttachmentReadContext,
@@ -122,7 +163,7 @@ export function createAttachmentEndpoints({
       if (parseExactAttachmentLink(href, base)?.kind !== 'legacy') {
         throw new AttachmentReadError('preview-failed');
       }
-      return readBoundedAttachmentText(new URL(href, base).href, signal);
+      return readCachedAttachmentText(new URL(href, base).href, signal);
     },
     readLegacyAttachmentMedia: async (
       href: string,

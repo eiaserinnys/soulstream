@@ -1,5 +1,11 @@
-import { Directory, File, Paths } from 'expo-file-system';
+import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
+import {
+  attachmentCacheDownload,
+  attachmentCacheName,
+  attachmentDiskCacheKey,
+  attachmentDownloadStatus,
+} from './attachment-disk-cache';
 
 export type AttachmentReadFailureKind =
   | 'unauthorized'
@@ -19,9 +25,6 @@ export class AttachmentReadFailure extends Error {
     this.kind = kind;
   }
 }
-
-const PDF_CACHE_DIRECTORY = 'attachment-pdf';
-let temporarySequence = 0;
 
 /**
  * Resolve a URI the platform document viewer can open without HTTP headers.
@@ -59,7 +62,9 @@ export async function attachmentPdfViewerUri({
     if (blob.size === 0) throw new AttachmentReadFailure('preview-failed');
     return URL.createObjectURL(blob);
   }
-  return downloadAttachmentFile({ uri, headers, cacheKey, cache, signal, extension: 'pdf' });
+  const normalized = attachmentDiskCacheKey(uri);
+  const key = normalized !== uri ? normalized : cacheKey;
+  return downloadAttachmentFile({ uri, headers, cacheKey: key, cache, signal, extension: 'pdf' });
 }
 
 export async function downloadAttachmentFile({ uri, headers, cacheKey, cache = 'persistent', signal, extension }: {
@@ -71,20 +76,18 @@ export async function downloadAttachmentFile({ uri, headers, cacheKey, cache = '
   extension: string;
 }): Promise<string> {
   if (/^file:/i.test(uri)) return uri;
-  const directory = new Directory(Paths.cache, PDF_CACHE_DIRECTORY);
-  if (!directory.exists) directory.create({ idempotent: true, intermediates: true });
-  const file = new File(directory, `${pdfCacheName(cacheKey)}${cache === 'none' ? `-${Date.now()}-${temporarySequence++}` : ''}.${extension}`);
-  if (cache === 'persistent' && file.exists) return file.uri;
   try {
-    const downloaded = await File.downloadFileAsync(uri, file, {
-      ...(headers ? { headers } : {}),
-      idempotent: true,
+    return await attachmentCacheDownload({
+      uri,
+      headers,
+      cacheKey,
+      extension,
       signal,
+      force: cache === 'none',
     });
-    return downloaded.uri;
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw new AttachmentReadFailure(pdfFailureKindForStatus(pdfStatusFromError(error)));
+    throw new AttachmentReadFailure(pdfFailureKindForStatus(attachmentDownloadStatus(error)));
   }
 }
 
@@ -97,26 +100,8 @@ export function pdfFailureKindForStatus(status: number | undefined): AttachmentR
   return 'preview-failed';
 }
 
-function pdfStatusFromError(error: unknown): number | undefined {
-  if (typeof error === 'object' && error !== null && 'status' in error) {
-    const status = Number((error as { status: unknown }).status);
-    if (Number.isInteger(status)) return status;
-  }
-  const message = error instanceof Error ? error.message : String(error);
-  const match = /\b(?:status|code)[ :]*(\d{3})\b/i.exec(message);
-  return match ? Number(match[1]) : undefined;
-}
-
-/** Cache names keep a readable tail of the attachment key and stay filesystem safe. */
-export function pdfCacheName(cacheKey: string): string {
-  let hash = 2166136261;
-  for (let index = 0; index < cacheKey.length; index += 1) {
-    hash ^= cacheKey.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  const readable = cacheKey.replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(-60);
-  return `${readable || 'attachment'}-${(hash >>> 0).toString(16)}`;
-}
+/** Cache names keep a readable tail of the key and stay filesystem safe. */
+export const pdfCacheName = attachmentCacheName;
 
 export function releaseTemporaryAttachmentFile(uri: string): void {
   try {

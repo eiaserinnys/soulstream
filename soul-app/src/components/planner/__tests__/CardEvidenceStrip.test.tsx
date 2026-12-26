@@ -56,3 +56,69 @@ test('썸네일을 누르면 띠의 전체 순서와 시작 위치로 미리보�
   expect(preview.props.items.map((entry: any) => entry.name)).toEqual(['첫째', '둘째']);
   expect(preview.props.initialIndex).toBe(1);
 });
+
+const attachmentImage = (id: string, label: string, card = 'c1') => ({
+  type: 'image' as const,
+  label,
+  url: `https://example.com/${encodeURIComponent(id)}.png`,
+  attachment_id: id,
+  descriptor: {
+    attachment_id: id,
+    name: `${label}.png`,
+    mime_type: 'image/png',
+    byte_size: 12,
+    checksum_sha256: null,
+    width: 10,
+    height: 10,
+    preview_kind: 'image' as const,
+    preview_mime_type: 'image/png',
+  },
+  read_context: { type: 'card' as const, id: card },
+  previewUrl: `/api/attachments/${encodeURIComponent(id)}/content?context_type=card&context_id=${card}`,
+  originalUrl: `/api/attachments/${encodeURIComponent(id)}/content?context_type=card&context_id=${card}&download=true`,
+});
+
+test('중복 첨부 12건에서 7번째 슬롯은 6번째로 열리고 슬롯 key가 모두 다르다', () => {
+  const evidence = Array.from({ length: 12 }, (_, index) => {
+    const id = index === 0 || index === 6 ? 'dup-a' : index === 3 || index === 7 ? 'dup-b' : `asset-${index}`;
+    return attachmentImage(id, `그림 ${index}`);
+  });
+  const screen = render(<CardEvidenceStrip {...props} items={[item(1, 'reported', evidence)]} />);
+  fireEvent.press(screen.getByLabelText('그림 6'));
+  const preview = screen.UNSAFE_getByType('Preview' as any);
+  expect(preview.props.items).toHaveLength(12);
+  expect(preview.props.initialIndex).toBe(6);
+  expect(new Set(preview.props.items.map((entry: any) => entry.key)).size).toBe(12);
+  expect(preview.props.items[6].key).toContain('dup-a#6');
+  expect(preview.props.items[6].source).toMatchObject({
+    kind: 'ready',
+    attachmentId: 'dup-a',
+    previewUrl: '/api/attachments/dup-a/content?context_type=card&context_id=c1',
+    originalUrl: '/api/attachments/dup-a/content?context_type=card&context_id=c1&download=true',
+  });
+});
+
+test('보이지 않는 증거를 건너뛴 뒤 entries 기준 인덱스로 열고, 같은 객체가 중복해도 누른 슬롯을 연다', () => {
+  const externalVideo = {
+    type: 'link' as const,
+    label: '바깥 영상',
+    url: 'https://outside.test/video.mp4',
+    descriptor: { name: 'video.mp4', mime_type: 'video/mp4', byte_size: 10, preview_kind: 'info' as const },
+    posterUrl: 'https://example.com/poster.png',
+    durationMs: null,
+  };
+  const visible = attachmentImage('visible', '보이는 그림');
+  const screen = render(<CardEvidenceStrip {...props} items={[item(1, 'reported', [externalVideo, visible])]} />);
+  fireEvent.press(screen.getByLabelText('보이는 그림'));
+  const preview = screen.UNSAFE_getByType('Preview' as any);
+  expect(preview.props.items).toHaveLength(1);
+  expect(preview.props.initialIndex).toBe(0);
+
+  const duplicate = attachmentImage('same', '같은 그림');
+  const screen2 = render(<CardEvidenceStrip {...props} items={[item(1, 'reported', [duplicate, duplicate])]} />);
+  fireEvent.press(screen2.getAllByLabelText('같은 그림')[1]);
+  const preview2 = screen2.UNSAFE_getByType('Preview' as any);
+  expect(preview2.props.items).toHaveLength(2);
+  expect(preview2.props.initialIndex).toBe(1);
+  expect(new Set(preview2.props.items.map((entry: any) => entry.key)).size).toBe(2);
+});
