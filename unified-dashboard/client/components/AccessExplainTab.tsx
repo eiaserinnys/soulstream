@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@seosoyoung/soul-ui";
 import { inputClassName } from "./AgentAtomContextFields";
@@ -78,6 +78,25 @@ function useAccessData<T>(request: typeof fetch, url: string | null, load?: (req
 }
 
 export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }) {
+  const { t } = useTranslation();
+  const [denied, setDenied] = useState(false);
+  const checkedRequest = useCallback<typeof fetch>(async (input, init) => {
+    const response = await request(input, init);
+    if (!init?.signal?.aborted && response.status === 403 && String(input).startsWith("/api/admin/access/")) {
+      setDenied(true);
+    }
+    return response;
+  }, [request]);
+
+  // Unmount the entire query form, including the previously loaded subjects and results.
+  if (denied) return <div role="alert" className="space-y-2">
+    <p className="text-destructive-foreground">{t("admin.users.settingsPageDenied")}</p>
+    <Button variant="outline" onClick={() => setDenied(false)}>{t("settings.accessExplain.retry")}</Button>
+  </div>;
+  return <AccessExplainForm request={checkedRequest} />;
+}
+
+function AccessExplainForm({ request }: { request: typeof fetch }) {
   const { t } = useTranslation();
   const [userId, setUserId] = useState("");
   const [agentProfileId, setAgentProfileId] = useState("");

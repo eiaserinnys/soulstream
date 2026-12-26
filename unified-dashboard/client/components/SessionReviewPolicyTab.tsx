@@ -1,5 +1,6 @@
 import { dateTimeWithSecondsOptions } from "@soulstream/i18n";
 import { useEffect, useMemo, useState } from "react";
+import { V3ErrorNotice } from "../v3/V3ErrorNotice";
 import { useTranslation } from "react-i18next";
 import { Button, FrameLoading } from "@seosoyoung/soul-ui";
 
@@ -48,11 +49,22 @@ export function SessionReviewPolicyTab({ request = fetch, readOnly = false }: { 
   const changed = payload !== null
     && JSON.stringify(sources) !== JSON.stringify(payload.policy.sourceAllowlist);
 
+  function refused(response: Response) {
+    if (response.status !== 403) return false;
+    setPayload(null);
+    setSources([]);
+    setDraft("");
+    setMessage(null);
+    setError(t("admin.users.settingsPageDenied"));
+    return true;
+  }
+
   async function load(options: { conflict?: boolean } = {}) {
     setLoading(true);
     setError(null);
     try {
       const response = await request(ENDPOINT, { credentials: "same-origin" });
+      if (refused(response)) return;
       const body = await readJson(response);
       if (!response.ok) throw new Error(apiMessage(body, t("jobs.review.loadError")));
       const next = body as PolicyPayload;
@@ -105,6 +117,7 @@ export function SessionReviewPolicyTab({ request = fetch, readOnly = false }: { 
           expectedVersion: payload.policy.version,
         }),
       });
+      if (refused(response)) return;
       const body = await readJson(response);
       if (response.status === 409) {
         await load({ conflict: true });
@@ -122,6 +135,9 @@ export function SessionReviewPolicyTab({ request = fetch, readOnly = false }: { 
     }
   }
 
+  if (!payload && error) {
+    return <V3ErrorNotice message={error} onRetry={() => void load()} retryLabel={t("jobs.common.reload")} />;
+  }
   if (loading && !payload) {
     return <FrameLoading label={t("jobs.review.loading")} />;
   }
@@ -227,7 +243,7 @@ export function SessionReviewPolicyTab({ request = fetch, readOnly = false }: { 
         </div>
       )}
       {message && <div className="rounded-floor bg-accent-blue/10 px-3 py-2 text-sm">{message}</div>}
-      {error && <div className="rounded-floor bg-accent-red/10 px-3 py-2 text-sm text-destructive-foreground" data-v3-selectable-content="true">{error}</div>}
+      {error && <div role="alert" className="rounded-floor bg-accent-red/10 px-3 py-2 text-sm text-destructive-foreground" data-v3-selectable-content="true">{error}</div>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" size="sm" disabled={loading || saving} onClick={() => void load()}>
           {t("jobs.common.reload")}

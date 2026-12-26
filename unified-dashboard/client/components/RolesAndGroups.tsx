@@ -243,8 +243,9 @@ export function RolesAndGroups({
           </Button>
         ))}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <CatalogSelectionField
+          className="min-w-0"
           labelClassName="sr-only"
           label={t("admin.users.choose")}
           ariaLabel={t("admin.users.choose")}
@@ -303,7 +304,11 @@ export function RolesAndGroups({
           {catalog.settingsPages && choices(
             t("admin.users.settingsPages"),
             catalog.settingsPages.map(id => ({ id, name: t(`settings.tabs.${id}.label`) })),
-            pages, setPages, t("admin.users.settingsPagesHint"),
+            pages, setPages, t("admin.users.settingsPagesHint", {
+              audit: t("settings.tabs.audit_log.label"),
+              conflicts: t("settings.tabs.contradictions.label"),
+              explain: t("settings.tabs.access_explain.label"),
+            }),
           )}
           {adminAgents.length > 0 && (
             <div className="space-y-2">

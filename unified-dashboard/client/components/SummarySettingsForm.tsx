@@ -31,7 +31,7 @@ const defaultService: SummarySettingsService = {
   read: async (t) => {
     try { return await cardRequest(endpoint, "GET", undefined, undefined, t); }
     catch (error) {
-      if (error instanceof CardApiError && !error.hasServerMessage) {
+      if (error instanceof CardApiError && error.status !== 403 && !error.hasServerMessage) {
         throw new Error(t("jobs.summary.loadError", { status: error.status }));
       }
       throw error;
@@ -97,13 +97,23 @@ export function SummarySettingsForm({ service = defaultService, readOnly = false
   const [pending, setPending] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  function refused(error: unknown) {
+    if (!(error instanceof CardApiError) || error.status !== 403) return false;
+    setPayload(null);
+    setDraft(null);
+    setCatalog(null);
+    setConflict(false);
+    setLoadError(t("admin.users.settingsPageDenied"));
+    return true;
+  }
+
   async function load() {
     setLoading(true); setLoadError(null); setError(null); setMessage(null);
     try {
       const [next, available] = await Promise.all([service.read(t), readOnly ? null : service.presets(t)]);
       setPayload(next); setDraft(next.value); setCatalog(available); setConflict(false);
     } catch (caught) {
-      setCatalog(null); setLoadError(errorText(caught));
+      if (!refused(caught)) setLoadError(errorText(caught));
     } finally { setLoading(false); }
   }
   useEffect(() => { void load(); }, [service, t, readOnly]);
@@ -136,6 +146,7 @@ export function SummarySettingsForm({ service = defaultService, readOnly = false
       const next = await service.write({ value: draft, expectedVersion: payload.version }, t);
       setPayload(next); setDraft(next.value); setMessage(t("jobs.common.saved"));
     } catch (caught) {
+      if (refused(caught)) return;
       if (caught instanceof CardApiError && caught.status === 409) setConflict(true);
       else setError(summarySaveError(caught, t));
     } finally { setPending(false); }
