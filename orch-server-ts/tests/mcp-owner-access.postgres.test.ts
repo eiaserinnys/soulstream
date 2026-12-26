@@ -11,7 +11,7 @@ import type { McpHostOptions } from "../src/mcp/types.js";
 const actor = { principal: "internal", callerSessionId: "sender", nodeId: "local" } as const;
 const folder = "00000000-0000-4000-8000-000000000001";
 const doc = "00000000-0000-4000-8000-000000000002";
-const policy = evaluateFolders("owner", [{ id: folder, parent_folder_id: null }], []);
+const policy = evaluateFolders("owner", [{ id: folder, kind: "normal" as const, home_user_id: null, parent_folder_id: null }], []);
 const resolveOwnerAccess = vi.fn(async () => ({ restricted: true, policy, allowedFolderIds: [] }));
 const options = {
   resolveOwnerAccess,
@@ -74,7 +74,7 @@ it("uses the external credential owner for every invocation", async () => {
 it("rechecks an external owner's view grant after revocation", async () => {
   const view = evaluateFolders(
     "owner",
-    [{ id: folder, parent_folder_id: null }],
+    [{ id: folder, kind: "normal" as const, home_user_id: null, parent_folder_id: null }],
     [{ role_id: "reader", resource_id: folder, level: "view" }],
   );
   const token = {
@@ -90,7 +90,7 @@ it("rechecks an external owner's view grant after revocation", async () => {
 });
 
 it("allows tools in the caller's use folder and only its own deliveries", async () => {
-  const policy = evaluateFolders("owner", [{ id: folder, parent_folder_id: null }],
+  const policy = evaluateFolders("owner", [{ id: folder, kind: "normal" as const, home_user_id: null, parent_folder_id: null }],
     [{ role_id: "r", resource_id: folder, level: "use" }]);
   const host = { ...options, resolveOwnerAccess: async () => ({ restricted: true, policy, allowedFolderIds: [folder] }),
     skills: { enabled: true, nodeId: folder, catalogsNodeId: doc, serverUrl: "https://atom.example.test", apiKey: "fixture", logger: { warn: vi.fn() },
@@ -107,7 +107,7 @@ it("allows tools in the caller's use folder and only its own deliveries", async 
 });
 
 it("rechecks Cogito results with the live owner's folder scope", async () => {
-  const grant = evaluateFolders("owner", [{ id: folder, parent_folder_id: null }],
+  const grant = evaluateFolders("owner", [{ id: folder, kind: "normal" as const, home_user_id: null, parent_folder_id: null }],
     [{ role_id: "r", resource_id: folder, level: "view" }]);
   const search = vi.fn(async () => ({ results: [], navigation_results: [], session_results: [{session_id:"visible", folder_id:folder}, {session_id:"hidden", folder_id:doc}] }));
   const host = { ...options, sessions: { cogito: { searchProvider: { search },

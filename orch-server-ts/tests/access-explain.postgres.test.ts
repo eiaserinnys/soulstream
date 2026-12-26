@@ -430,6 +430,17 @@ it("matches agent setup enforcement even with explicit manage grants", async () 
   }
 });
 
+it("explains Own home and refuses another person's home", async () => {
+  const [other] = await db.sql`INSERT INTO users(email) VALUES ('other@home.test') RETURNING id`;
+  await db.sql`INSERT INTO folders(id,name,kind,home_user_id) VALUES
+    ('own-home','My home','home',${member}),('other-home','Other home','home',${other!.id})`;
+  const own = await app.inject({url: explain, query: {userId:member,folderId:"own-home"}});
+  expect(own.json()).toMatchObject({level:"manage",ownHome:true,decidingEntry:null});
+  const refused = await app.inject({url: explain, query: {userId:member,folderId:"other-home"}});
+  expect(refused.json()).toMatchObject({level:"none",decidingEntry:null});
+  expect(refused.json().ownHome).toBeUndefined();
+});
+
 it("explains Settings roles for people, including the granting group", async () => {
   const { sql } = db;
   const [group] = await sql`INSERT INTO groups(name) VALUES ('Auditors') RETURNING id`;

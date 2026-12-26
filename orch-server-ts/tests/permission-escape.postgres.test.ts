@@ -20,7 +20,7 @@ import { appendFolderOperation } from "../src/folders/folder_operation_store.js"
 import type { RepositorySql } from "../src/cards/control_plane/card_types.js";
 
 const actor = { principal: "internal", callerSessionId: "A", nodeId: "local" } as const;
-const folders = ["A", "B"].map(id => ({ id, parent_folder_id: null }));
+const folders = ["A", "B"].map(id => ({ id, kind: "normal" as const, home_user_id: null, parent_folder_id: null }));
 const denied = { statusCode: 403 };
 
 it.each(["view", "use"] as const)("limits %s to A across central tools and card writes", async level => {

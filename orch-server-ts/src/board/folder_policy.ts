@@ -15,21 +15,27 @@ export type Grant = { role_id: string; resource_id: string | null } & (
   | { effect: "deny"; level?: null }
 );
 type Explanation = {
+  ownHome?: boolean;
   level: Level;
   decidingEntry: Grant | null;
   nearestEntries: Grant[];
   denyingEntries: Grant[];
 };
-export type Folder = { id: string; parent_folder_id: string | null };
+export type Folder = { id: string; parent_folder_id: string | null; kind: "normal" | "home" | "people_root"; home_user_id: string | null };
 type Action = Exclude<Level, "none">;
 type FolderAbility = MongoAbility<[Action, string]>;
+
+export function stopsFolderInheritance(folder: Folder) {
+  return folder.kind === "home" || folder.kind === "people_root";
+}
 
 export function evaluateFolders(
   userId: string,
   folders: Folder[],
   grants: Grant[],
+  profileHomeUsers?: readonly string[],
 ) {
-  const parents = new Map(folders.map((f) => [f.id, f.parent_folder_id]));
+  const nodes = new Map(folders.map(f => [f.id, f]));
   const roles = new Map<string, Map<string | null, Grant>>();
   for (const entry of grants) {
     const { role_id, resource_id } = entry;
@@ -40,16 +46,28 @@ export function evaluateFolders(
   const builder = new AbilityBuilder<FolderAbility>(createMongoAbility);
   const visible: string[] = [];
   const explanations = new Map<string | null, Explanation>();
-  for (const id of [null, ...parents.keys()]) {
+  for (const id of [null, ...nodes.keys()]) {
+    const path: (string | null)[] = [];
+    let homeUser: string | null = null;
+    for (let node = id; ; ) {
+      path.push(node);
+      if (node === null) break;
+      const folder = nodes.get(node);
+      if (folder && stopsFolderInheritance(folder)) {
+        homeUser = folder.home_user_id;
+        break;
+      }
+      node = folder?.parent_folder_id ?? null;
+    }
+    const ownHome = homeUser !== null && (profileHomeUsers?.includes(homeUser) ?? homeUser === userId);
     let deny: Grant | null = null;
     let best: Grant | null = null;
     let rank = 0;
     const nearestEntries: Grant[] = [];
     const denyingEntries: Grant[] = [];
     for (const entries of roles.values()) {
-      let node = id;
       let nearest: Grant | undefined;
-      while (true) {
+      for (const node of path) {
         const entry = entries.get(node);
         nearest ??= entry;
         if (entry?.effect === "deny") {
@@ -57,8 +75,6 @@ export function evaluateFolders(
           denyingEntries.push(entry);
           break;
         }
-        if (node === null) break;
-        node = parents.get(node) ?? null;
       }
       if (!nearest) continue;
       nearestEntries.push(nearest);
@@ -69,9 +85,16 @@ export function evaluateFolders(
         rank = candidate;
       }
     }
+    if (ownHome) rank = levels.indexOf("manage");
+    else if (profileHomeUsers && homeUser !== null) {
+      // A profile grant cannot open a home unrelated to this run.
+      rank = 0;
+      best = null;
+    }
     explanations.set(id, {
+      ...(ownHome && !deny ? {ownHome: true} : {}),
       level: deny ? "none" : levels[rank]!,
-      decidingEntry: deny ?? best,
+      decidingEntry: deny ?? (ownHome ? null : best),
       nearestEntries,
       denyingEntries,
     });
@@ -114,7 +137,7 @@ export async function readFolderPolicy(sql: Query, userId: string) {
   const grants = await readFolderGrants(sql, userId);
   return evaluateFolders(
     userId,
-    await sql<Folder[]>`SELECT id,parent_folder_id FROM folders`,
+    await sql<Folder[]>`SELECT id,parent_folder_id, kind, home_user_id FROM folders`,
     grants,
   );
 }

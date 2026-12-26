@@ -15,7 +15,7 @@ const CARD_MISSING = "card-missing";
 
 const policy = evaluateFolders(
   "owner",
-  [ALLOWED, OTHER, VIEW_ONLY, USE_FOLDER].map((id) => ({ id, parent_folder_id: null })),
+  [ALLOWED, OTHER, VIEW_ONLY, USE_FOLDER].map((id) => ({ id, kind: "normal" as const, home_user_id: null, parent_folder_id: null })),
   [
     { role_id: "r", resource_id: ALLOWED, level: "use" },
     { role_id: "r", resource_id: VIEW_ONLY, level: "view" },
