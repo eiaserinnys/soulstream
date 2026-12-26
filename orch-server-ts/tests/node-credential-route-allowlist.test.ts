@@ -70,6 +70,7 @@ function createGuardedApp() {
     status: "ok",
   }));
   app.post("/api/mcp/host/:tool", async () => ({ ok: true }));
+  app.get("/api/nodes", async () => ({ nodes: [] }));
   app.get("/api/nodes/:node_id/model-presets", async () => ({ presets: [] }));
   app.post("/api/agent-profiles/:agent_id/use", async (_request, reply) =>
     reply.code(204).send());
@@ -125,6 +126,11 @@ describe("node credential route allowlist", () => {
       headers: { authorization: "Bearer node-token" },
       payload: { args: {}, context: { principal: "internal" } },
     });
+    const nodes = await app.inject({
+      method: "GET",
+      url: "/api/nodes",
+      headers: { authorization: "Bearer node-token" },
+    });
     const modelPresets = await app.inject({
       method: "GET",
       url: "/api/nodes/node-1/model-presets",
@@ -138,6 +144,7 @@ describe("node credential route allowlist", () => {
 
     expect(intervene.statusCode).toBe(200);
     expect(mcpHost.statusCode).toBe(200);
+    expect(nodes.statusCode).toBe(200);
     expect(modelPresets.statusCode).toBe(200);
     expect(runtimeProfiles.statusCode).toBe(200);
 
@@ -268,6 +275,10 @@ describe("node credential route allowlist", () => {
     expect(isNodeCredentialRouteAllowed({
       method: "POST",
       routeUrl: "/api/sessions/:session_id/intervene",
+    })).toBe(true);
+    expect(isNodeCredentialRouteAllowed({
+      method: "GET",
+      routeUrl: "/api/nodes",
     })).toBe(true);
     expect(isNodeCredentialRouteAllowed({
       method: "GET",
