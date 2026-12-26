@@ -20,7 +20,9 @@ const READ_ONLY_GIT_DIRECTORIES = ["hooks", "info"] as const;
 const REPOSITORY_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
 
 export interface PrepareGitViewArgs {
-  input: IsolationPreparationInput;
+  input: Pick<IsolationPreparationInput, "registeredRepositories" | "ownedWorktrees" | "attachedWorktrees"> & {
+    decision: Pick<IsolationPreparationInput["decision"], "reason">;
+  };
   ports: IsolationHostPorts;
   sandboxDirectory: string;
 }
@@ -41,7 +43,6 @@ async function requireDirectory(
 }
 
 async function resolveCommonDirectory(
-  input: IsolationPreparationInput,
   ports: IsolationHostPorts,
   repoId: string,
   repositoryPath: string,
@@ -112,7 +113,6 @@ export async function prepareGitView(
 
     await requireDirectory(ports, repository.canonicalPath, "등록 리포");
     const commonDirectory = await resolveCommonDirectory(
-      input,
       ports,
       repository.repoId,
       repository.canonicalPath,

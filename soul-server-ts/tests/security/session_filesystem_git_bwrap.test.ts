@@ -5,7 +5,6 @@ import { createInterface } from "node:readline";
 import { describe, expect, it } from "vitest";
 
 import { prepareGitView } from "../../src/runner/session_filesystem_git.js";
-import type { IsolationPreparationInput } from "../../src/security/session_isolation_contract.js";
 import { createFakeHostPorts } from "../helpers/session_isolation_host_fakes.js";
 import { makeTempDir } from "../helpers/temp_dir.js";
 
@@ -33,7 +32,7 @@ async function fixture() {
         decision: { reason: "effective-permission" },
         registeredRepositories: [{ repoId: "sample", canonicalPath: repo }],
         attachedWorktrees: [], ownedWorktrees: [],
-      } as IsolationPreparationInput,
+      },
       ports: createFakeHostPorts({ root }),
       sandboxDirectory,
     });
