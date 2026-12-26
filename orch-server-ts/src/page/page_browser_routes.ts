@@ -161,7 +161,10 @@ function registerRoutes(app: FastifyInstance, options: PageBrowserRouteOptions) 
     if (!body.success) return invalid(reply, body.error.message);
     const permissions = await options.pageAccess?.();
     const id = request.params.pageId;
-    if (!await permissions?.move(id, body.data.folder_id)) {
+    const result = await permissions?.move(id, body.data.folder_id);
+    if (result === "project") return errorReply(reply, 409, "PROJECT_PAGE", "A folder's project page cannot be moved");
+    if (result === "destination") return errorReply(reply, 404, "FOLDER_NOT_FOUND", "Destination folder not found");
+    if (!result) {
       return errorReply(reply, 404, "PAGE_NOT_FOUND", "page not found: " + id);
     }
     return { page_id: id, folder_id: body.data.folder_id };

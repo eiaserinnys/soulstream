@@ -30,7 +30,7 @@ describe("page folder permissions", () => {
     const options = {
       pages: { service, logger: app.log }, cards: {},
       resolveOwnerAccess: () => access(person),
-      resolveSessionOwner: async () => ({ ownerEmail: person + "@example.test", callerInfo: {} }),
+      resolveSessionOwner: async () => ({ ownerEmail: person === "alice" ? " Alice.Alias@Example.Test " : person + "@example.test", callerInfo: {} }),
     } as unknown as McpHostOptions;
     return executeMcpTool(options, name, input, { principal: "internal", nodeId: "test", callerSessionId: person });
   }
@@ -39,6 +39,7 @@ describe("page folder permissions", () => {
     await db.sql`INSERT INTO folders(id,name) VALUES ('alice','Alice'),('bob','Bob')`;
     await db.sql`INSERT INTO sessions(session_id) VALUES ('alice'),('bob'),('admin')`;
     await db.sql`INSERT INTO users(email) VALUES ('alice@example.test'),('bob@example.test'),('admin@example.test')`;
+    await db.sql`INSERT INTO user_email_aliases(email,user_id) SELECT 'alice.alias@example.test',id FROM users WHERE email='alice@example.test'`;
     const repository = new PageRepository(createLiveDbSqlResolver({ sql: db.liveSql }));
     service = new PageYjsService({ repository });
     app.addHook("onRoute", route => {
@@ -143,6 +144,33 @@ describe("page folder permissions", () => {
     expect(denied.json()).toEqual({ detail: "Admin access required" });
   });
 
+  it("attributes pages to the user behind a normalized email alias", async () => {
+    const [row] = await db.sql`SELECT u.email FROM pages p LEFT JOIN users u ON p.created_by_user_id=u.id WHERE p.id='alice'`;
+    expect(row?.email).toBe("alice@example.test");
+  });
+
+  it("cannot rebind a primary session in a hidden folder by transferring its block", async () => {
+    await db.sql`UPDATE sessions SET folder_id='bob' WHERE session_id='bob'`;
+    await db.sql`INSERT INTO session_page_bindings(session_id,node_id,session_type) VALUES ('bob','test','agent')`;
+    const result = await call("alice", "batch_page_operations", {
+      page: { id: "binding-source", title: "Binding source", folder_id: "alice" },
+      operations: [{ op: "create_block", temp_id: "t", block_type: "session_ref", text: "",
+        properties: { sessionId: "bob", primary: true } }], idempotency_key: "binding",
+    });
+    expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
+    const headers = { person: "alice" };
+    const source = (await app.inject({ url: "/api/pages/binding-source", headers })).json();
+    const transfer = await app.inject({ method: "POST", url: "/api/pages/block-transfers", headers, payload: {
+      source: { page_id: "binding-source", expected_version: 1, expected_state_vector: source.state_vector,
+        block_ids: [source.blocks[0].id] },
+      target: { kind: "new", page_id: "binding-target", title: "Binding target", folder_id: "alice" },
+      idempotency_key: "binding-transfer",
+    } });
+    expect(transfer.statusCode, transfer.body).toBe(404);
+    expect(await db.sql`SELECT target_page_id FROM session_page_bindings WHERE session_id='bob'`).toMatchObject([{ target_page_id: null }]);
+    expect(await db.sql`SELECT id FROM pages WHERE id='binding-target'`).toHaveLength(0);
+  });
+
   it("records creators and checks writes and moves on both folders", async () => {
     for (const person of people) {
       const id = "write-" + person;
@@ -185,6 +213,14 @@ describe("page folder permissions", () => {
         payload: { folder_id: person === "alice" ? "bob" : "alice" } });
       expect(move.statusCode).toBe(person === "admin" ? 200 : 404);
     }
+  });
+
+  it("tells an Admin when the destination is missing or the page belongs to a project", async () => {
+    const move = (folder_id: string) => app.inject({ method: "PATCH", url: "/api/pages/unfiled/folder",
+      headers: { person: "admin" }, payload: { folder_id } });
+    expect((await move("missing")).body).toContain("FOLDER_NOT_FOUND");
+    await db.sql`UPDATE folders SET project_page_id='unfiled' WHERE id='alice'`;
+    expect((await move("bob")).body).toContain("PROJECT_PAGE");
   });
 
   it("prefers a hidden page over a visible document and rechecks moves on replay", async () => {

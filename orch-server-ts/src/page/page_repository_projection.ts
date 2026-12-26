@@ -36,6 +36,7 @@ export async function upsertPageProjection(
   if (provenance) {
     const caller = pageCall.getStore();
     const creation = caller?.creation;
+    const email = caller?.email?.trim().toLowerCase() ?? null;
     const folder = creation && (!creation.id || creation.id === page.id) ? creation.folder : null;
     const rows = await sql<readonly { created_at: Date; updated_at: Date }[]>`
       INSERT INTO pages (
@@ -47,7 +48,8 @@ export async function upsertPageProjection(
         ${page.archived}, ${sql.json(page.metadata)}::jsonb,
         ${provenance.actorSessionId}, ${provenance.eventId},
         ${provenance.actorSessionId}, ${provenance.eventId}, NOW(), ${folder},
-        (SELECT id FROM users WHERE email = ${caller?.email ?? null})
+        COALESCE((SELECT user_id FROM user_email_aliases WHERE email = ${email}),
+                 (SELECT id FROM users WHERE email = ${email}))
       )
       ON CONFLICT (id) DO UPDATE
       SET title = EXCLUDED.title,

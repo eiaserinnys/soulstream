@@ -92,7 +92,7 @@ export async function executePageTool(
     return errorResult("Folder access denied");
   };
   const access = await options.cards?.resolveAccess?.();
-  if (typeof access?.restricted !== "boolean" || !options.pages) return deny();
+  if (typeof access?.restricted !== "boolean") return deny();
   const email = context.principal === "external"
     ? context.oauthPerson?.email ?? context.ownedAgent?.ownerEmail
     : context.callerSessionId && !context.systemCaller
@@ -102,10 +102,10 @@ export async function executePageTool(
     (name === "upsert_page_markdown" && args.title);
   const folder = (page?.folder_id ?? args.folder_id ?? null) as string | null;
   const id = (page?.id ?? args.id) as string | undefined;
-  const service = options.pages.service;
+  const service = options.pages?.service;
   return pageCall.run({ access, email: email ?? null, creation: creating ? { folder, id } : undefined }, async () => {
     if (access.restricted !== false) {
-      const permissions = await service.pageAccess?.();
+      const permissions = await service?.pageAccess?.();
       if (!permissions) return deny();
       if (creating) {
         if (!pageAllowed(access, folder, "edit") || (id && await permissions.folder(id) !== undefined &&

@@ -66,6 +66,11 @@ export class PageAccess {
         AND NOT EXISTS (SELECT 1 FROM folders WHERE project_page_id = ${id})
         AND EXISTS (SELECT 1 FROM folders WHERE id = ${destination})
       RETURNING id`;
-    return rows.length > 0;
+    if (rows.length) return "moved";
+    if (access?.restricted === false) {
+      const [project] = await this.sql`SELECT 1 FROM folders WHERE project_page_id = ${id}`;
+      return project ? "project" : "destination";
+    }
+    return false;
   }
 }

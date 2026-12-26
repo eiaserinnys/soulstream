@@ -605,6 +605,8 @@ CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHE
     ALTER TABLE sessions ADD COLUMN created_by_user_id UUID REFERENCES users(id);
     ALTER TABLE folders ADD COLUMN created_by_user_id UUID REFERENCES users(id);
     ALTER TABLE cards ADD COLUMN created_by_user_id UUID REFERENCES users(id);
+    ALTER TABLE pages ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL;
+    ALTER TABLE pages ADD COLUMN created_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
   `);
   const accessTables = readCurrentSchemaSql().match(/CREATE TABLE IF NOT EXISTS roles \([\s\S]*?CREATE TABLE IF NOT EXISTS role_assignments \([^;]+;/);
   if (!accessTables) throw new Error("Missing role and group tables in schema.sql");
@@ -615,7 +617,7 @@ CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHE
     ALTER TABLE folders ALTER COLUMN created_by_user_id SET DEFAULT creation_owner(NULL,NULL);
     ALTER TABLE cards ALTER COLUMN created_by_user_id SET DEFAULT creation_owner(NULL,NULL);
   `);
-  for (const file of ["006_card_links.sql", "007_verification_conditions.sql", "025_card_rule_links.sql", "047_home_page_folders.sql"])
+  for (const file of ["006_card_links.sql", "007_verification_conditions.sql", "025_card_rule_links.sql"])
     await sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/" + file, import.meta.url), "utf8"));
   await installCurrentAuditSchema(sql);
 }

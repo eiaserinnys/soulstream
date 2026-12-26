@@ -17,8 +17,6 @@ it("checks Admin before dispatch across dashboard surfaces", async () => {
     "nodes/:node_id/claude-auth/start",
     "nodes/claude-auth/callback",
     "skill-guides",
-    "pages",
-    "pages/block-transfers",
     "planner/today",
     "atom/nodes",
   ]) {
@@ -32,8 +30,6 @@ it("checks Admin before dispatch across dashboard surfaces", async () => {
       "nodes/n/claude-auth/start",
       "nodes/claude-auth/callback",
       "skill-guides",
-      "pages",
-      "pages/block-transfers",
       "planner/today",
       "atom/nodes",
     ]) {

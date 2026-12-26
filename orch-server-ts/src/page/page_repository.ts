@@ -79,6 +79,8 @@ export interface CommitPageMutationInput {
   operationId: string;
 }
 
+export class SessionBindingAccessError extends Error {}
+
 export interface CommitPageMutationsInput {
   mutations: readonly CommitPageMutationInput[];
   primaryBindings?: readonly {
@@ -239,6 +241,17 @@ export class PageRepository {
       }
       for (const mutation of input.mutations) {
         await assertDatabaseMutationVersion(transaction, mutation);
+      }
+      const access = pageCall.getStore()?.access;
+      if (access?.restricted) {
+        for (const binding of input.primaryBindings ?? []) {
+          const [session] = await transaction<{ folder_id: string | null }[]>`
+            SELECT folder_id FROM sessions WHERE session_id = ${binding.sessionId} FOR SHARE
+          `;
+          if (!session || !pageAllowed(access, session.folder_id, "edit")) {
+            throw new SessionBindingAccessError();
+          }
+        }
       }
       const results: PageMutationCommitResult[] = [];
       for (const mutation of input.mutations) {

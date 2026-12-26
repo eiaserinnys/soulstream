@@ -1,3 +1,4 @@
+import { SessionBindingAccessError } from "./page_repository.js";
 import { pageAllowed, pageCall } from "./page_access.js";
 import { Buffer } from "node:buffer";
 
@@ -115,6 +116,9 @@ export function registerPageBlockTransferRoute(
         reason: parsed.data.reason ?? null,
       }));
     } catch (error) {
+      if (error instanceof SessionBindingAccessError) {
+        return sendDetailError(reply, 404, "PAGE_NOT_FOUND", "page not found");
+      }
       if (
         error instanceof PageMutationVersionConflictError ||
         error instanceof PageMutationStateVectorConflictError ||
