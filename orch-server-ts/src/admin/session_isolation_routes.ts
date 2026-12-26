@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 
 import { SessionIsolationSettingsError, type SessionIsolationSettings } from "../settings/session_isolation_settings.js";
-import { requireAdmin, type AdminAccessProvider } from "./admin_access.js";
+import { requireSettingsPage, type AdminAccessProvider } from "./admin_access.js";
 
 export type SessionIsolationRoutes = AdminAccessProvider & {
   service: Pick<SessionIsolationSettings, "get" | "put" | "runtime">;
@@ -23,7 +23,7 @@ export function registerSessionIsolationRoutes(app: FastifyInstance, options: Se
   });
   for (const method of ["GET", "PUT"] as const) {
     app.route({ method, url: "/api/admin/settings/session-isolation", handler: async (request, reply) => {
-      const actor = await requireAdmin(request, reply, options);
+      const actor = await requireSettingsPage(request, reply, options, "node_placement");
       if (!actor) return reply;
       try {
         if (method === "GET") return await options.service.get();

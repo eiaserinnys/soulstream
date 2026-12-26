@@ -12,7 +12,7 @@ import { useRequestFocus } from "./useRequestFocus";
 
 type SaveFailure = { syntax: string } | { issues: string[] } | { message: string };
 
-export function SessionIsolationSection({ request }: { request: typeof fetch }) {
+export function SessionIsolationSection({ request, readOnly = false }: { request: typeof fetch; readOnly?: boolean }) {
   const { t } = useTranslation();
   const [payload, setPayload] = useState<IsolationPayload | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -33,12 +33,12 @@ export function SessionIsolationSection({ request }: { request: typeof fetch }) 
     setLoading(true); setPayload(null); setDraft(null); setLoadError(null); setFailure(null); setConflict(false); setSaved(false);
     try {
       const next = await readIsolation(request);
-      setPayload(next); setDraft(readKeptIsolationDraft() ?? (next.value === null ? null : draftOf(next.value, next.version)));
+      setPayload(next); setDraft((readOnly ? null : readKeptIsolationDraft()) ?? (next.value === null ? null : draftOf(next.value, next.version)));
     } catch (error) {
       setLoadError(serverMessage(error, t("admin.nodePlacement.isolation.loadError")));
     } finally { setLoading(false); setLoadedOnce(true); }
   }
-  useEffect(() => { void load(); }, [request]);
+  useEffect(() => { void load(); }, [request, readOnly]);
 
   const unsaved = Boolean(payload && payload.value === null);
   const changed = Boolean(draft && (unsaved || draft.text !== draft.base));
@@ -75,14 +75,14 @@ export function SessionIsolationSection({ request }: { request: typeof fetch }) 
   }
 
   function edit(text: string) {
-    if (!draft) return;
+    if (readOnly || !draft) return;
     const next = { ...draft, text };
     keepIsolationDraft(next); setDraft(next); setFailure(null); setSaved(false);
   }
 
   function reload() {
     if (loading || pending) return;
-    if (draft) clearKeptIsolationDraft();
+    if (!readOnly && draft) clearKeptIsolationDraft();
     focusAfter("field");
     void load();
   }
@@ -93,7 +93,7 @@ export function SessionIsolationSection({ request }: { request: typeof fetch }) 
       <h3 className="font-semibold">{title}</h3>
       <p className="text-sm text-muted-foreground">{t("admin.nodePlacement.isolation.description")}</p>
     </div>
-    <form ref={formRef} className="space-y-4" aria-busy={loading || pending} onSubmit={event => { event.preventDefault(); void save(); }}>
+    <form ref={formRef} className="space-y-4" aria-busy={loading || pending} onSubmit={event => { event.preventDefault(); if (!readOnly) void save(); }}>
       {loading ? <FrameLoading inline label={t("jobs.common.loading")} /> : null}
       {loadError ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground break-words">{loadError}</p> : null}
       {payload && !draft ? <p className="text-sm">{t("admin.nodePlacement.isolation.empty")}</p> : null}
@@ -102,7 +102,7 @@ export function SessionIsolationSection({ request }: { request: typeof fetch }) 
         label={t("admin.nodePlacement.isolation.editor")}
         value={draft.text}
         error={failure && "syntax" in failure ? failure.syntax : null}
-        readOnly={pending}
+        readOnly={readOnly || pending}
         onChange={edit}
       /> : null}
       {conflict ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground">{t("jobs.common.conflict")}</p> : null}
@@ -111,8 +111,8 @@ export function SessionIsolationSection({ request }: { request: typeof fetch }) 
       {saved ? <p role="status">{t("jobs.common.saved")}</p> : null}
       {loadedOnce ? <div className="flex flex-wrap justify-end gap-2">
         <Button ref={reloadRef} type="button" size="sm" variant="outline" className={busyButtonClassName} aria-disabled={loading || pending || undefined} onClick={reload}>{t("jobs.common.reload")}</Button>
-        {payload && !draft ? <Button key="create" type="button" size="sm" onClick={() => { setDraft(draftOf(emptyIsolationDocument(), payload.version)); focusAfter("field"); }}>{t("admin.nodePlacement.isolation.create")}</Button> : null}
-        {draft ? <Button key="save" ref={saveRef} type="submit" size="sm" className={busyButtonClassName} disabled={!pending && (!changed || conflict)} aria-disabled={pending || undefined}>{pending ? t("jobs.common.saving") : t("jobs.common.save")}</Button> : null}
+        {!readOnly && payload && !draft ? <Button key="create" type="button" size="sm" onClick={() => { setDraft(draftOf(emptyIsolationDocument(), payload.version)); focusAfter("field"); }}>{t("admin.nodePlacement.isolation.create")}</Button> : null}
+        {!readOnly && draft ? <Button key="save" ref={saveRef} type="submit" size="sm" className={busyButtonClassName} disabled={!pending && (!changed || conflict)} aria-disabled={pending || undefined}>{pending ? t("jobs.common.saving") : t("jobs.common.save")}</Button> : null}
       </div> : null}
     </form>
   </section>;

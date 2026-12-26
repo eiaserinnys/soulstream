@@ -100,7 +100,7 @@ export function UserManagementTab({ request = fetch, initialEditor, onOpenAccess
       const res = await request("/api/admin/users", { credentials: "same-origin" });
       if (!res.ok) throw new Error(await readError(res));
       const data = (await res.json()) as UsersResponse;
-      setCatalog({roles:data.roles??[],groups:data.groups??[],assignments:data.assignments??[],agents:data.agents??[],categories:data.categories??[]});
+      setCatalog({settingsPages:data.settingsPages,roles:data.roles??[],groups:data.groups??[],assignments:data.assignments??[],agents:data.agents??[],categories:data.categories??[]});
       setUsers((data.users??[]).map(user=>({...user,roleIds:user.roleIds??[]})));
       setFolders(data.folders ?? []);
     } catch (err) {

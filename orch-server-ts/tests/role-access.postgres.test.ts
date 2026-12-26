@@ -627,3 +627,55 @@ it("round trips backend actions independently and keeps legacy edits safe", asyn
     await cleanup();
   }
 });
+
+it("round trips only per-page Settings view grants and audits removal", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  const app = Fastify();
+  try {
+    const email = "settings-admin@example.test";
+    await sql`INSERT INTO users(email,is_admin) VALUES(${email},true)`;
+    registerAdminUsersRoutes(app, {
+      provider: createLiveAdminUsersRouteProvider({
+        repository: createIdentityAwareAdminUsersRepository({ sqlResolver: resolverFor(sql as unknown as LivePostgresSql) }),
+        currentEmail: () => email, isAdminEmail: () => true, listFolders: async () => [],
+        broadcastAccessChange: () => {},
+      }),
+    });
+    const pages = ["audit_log", "contradictions", "access_explain", "session_review", "card_dispatch", "summaries", "node_placement"];
+    const entries = pages.map(settingsId => ({ kind: "settings_tab", settingsId, level: "view", effect: "allow" }));
+    const save = (payload: Record<string, unknown>) => app.inject({
+      method: "POST", url: "/api/admin/roles", payload: { name: "Readers", ...payload },
+    });
+    for (const override of [
+      { level: "manage" }, { effect: "deny" }, { kind: "settings_group" }, { kind: "settings_root" },
+      { settingsId: "users" }, { settingsId: "future_page" },
+    ]) {
+      expect((await save({ entries: [{ ...entries[0], ...override }] })).statusCode).toBe(400);
+    }
+    const folder = { folderId: null, effect: "allow", level: "view" };
+    const agent = { kind: "agent_profile_root", effect: "allow", level: "view" };
+    const backend = { kind: "backend", backendId: "claude", effect: "allow", level: "use" };
+    const created = await save({ entries: [folder, agent, backend, ...entries], replaceSettingsEntries: true });
+    expect(created.statusCode, created.body).toBe(200);
+    const { id } = created.json();
+    const read = async () => {
+      const catalog = (await app.inject({ url: "/api/admin/users" })).json();
+      expect(catalog.settingsPages).toEqual(pages);
+      return catalog.roles.find((role: { id: string }) => role.id === id).settingsEntries;
+    };
+    expect(await read()).toEqual(expect.arrayContaining(entries));
+    expect((await save({ id, entries: [entries[0]] })).statusCode).toBe(200);
+    expect(await read()).toHaveLength(7);
+    const cleared = await save({ id, entries: [], replaceSettingsEntries: true });
+    expect(cleared.statusCode, cleared.body).toBe(200);
+    expect(cleared.json()).toMatchObject({
+      entries: expect.arrayContaining([folder, agent]), backendEntries: [backend], settingsEntries: [],
+    });
+    expect(await read()).toEqual([]);
+    expect(await sql`SELECT action FROM audit_entries WHERE item_id=${id} AND result='allowed' ORDER BY id`)
+      .toEqual([{ action: "role.create" }, { action: "role.edit" }, { action: "role.edit" }]);
+  } finally {
+    await app.close();
+    await cleanup();
+  }
+});

@@ -4,7 +4,7 @@ import {
   DefaultExecutionNodeSettingsError,
   type DefaultExecutionNodeSettings,
 } from "../settings/default_execution_node_settings.js";
-import { requireAdmin, type AdminAccessProvider } from "./admin_access.js";
+import { requireSettingsPage, type AdminAccessProvider } from "./admin_access.js";
 
 export type DefaultExecutionNodeRoutes = AdminAccessProvider & {
   service: Pick<DefaultExecutionNodeSettings, "get" | "put">;
@@ -18,7 +18,7 @@ export const defaultExecutionNodeRouteAuthRequirements = {
 export function registerDefaultExecutionNodeRoutes(app: FastifyInstance, options: DefaultExecutionNodeRoutes): void {
   for (const method of ["GET", "PUT"] as const) {
     app.route({ method, url: "/api/admin/settings/default-execution-node", handler: async (request, reply) => {
-      const actor = await requireAdmin(request, reply, options);
+      const actor = await requireSettingsPage(request, reply, options, "node_placement");
       if (!actor) return reply;
       try {
         if (method === "GET") return await options.service.get();

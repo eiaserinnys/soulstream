@@ -13,6 +13,8 @@
     "executionNode": "실행 노드"
   },
   "common": {
+    "on": "켜짐",
+    "off": "꺼짐",
     "loading": "불러오는 중…",
     "saved": "저장했습니다.",
     "save": "저장",
