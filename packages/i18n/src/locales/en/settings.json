@@ -48,7 +48,9 @@
       "branch_taken": "This Atom branch is already mapped.",
       "mapping_missing": "This mapping was removed.",
       "profile_missing": "This MCP profile no longer exists.",
-      "follow_missing": "This person or group is no longer available."
+      "follow_missing": "This person or group is no longer available.",
+      "sync_required": "Run Sync now successfully first.",
+      "no_mappings": "Match at least one Soulstream folder to an Atom branch."
     },
     "import": {
       "title": "Import permissions",
@@ -88,6 +90,17 @@
         "excluded": "Folder left out",
         "soulstream_deny": "Denied in Soulstream"
       }
+    },
+    "autoSync": {
+      "label": "Auto-sync",
+      "warning": "People and keys can lose access without a preview.",
+      "unavailable": "Run Sync now successfully with this connection before turning on Auto-sync.",
+      "current": "Atom is up to date.",
+      "behind": "Atom has been behind since {{date}}.",
+      "failed": "Atom could not be updated.",
+      "retry": "Soulstream will retry. Use Sync now to check or apply changes sooner.",
+      "problems": "Needs attention in Atom",
+      "problem": "Open Sync now to review this problem."
     },
     "sync": {
       "title": "Permission sync",

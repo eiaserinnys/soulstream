@@ -1,0 +1,117 @@
+import type { LivePostgresSql } from "../runtime/live_db_sql.js";
+import { AtomAdminError } from "./atom_admin_client.js";
+import { AtomConnectionConflict, createAtomConnectionRepository } from "./atom_connection_repository.js";
+import { readAtomPermissionSnapshot } from "./atom_permission_description.js";
+import { AtomPermissionError, type PermissionPreview } from "./atom_permission_sync.js";
+import { AtomSyncConflict, createAtomPermissionSync, localAtomFingerprint } from "./atom_sync_service.js";
+
+const interval = 30_000;
+const maxRetry = 300_000;
+
+type ConnectionState = {
+  version: number;
+  server_url: string;
+  auto_sync: boolean;
+  last_success_at: Date | null;
+  last_error: string | null;
+  sync_behind_since: Date | null;
+  sync_retry_at: Date | null;
+  sync_failures: number;
+  sync_ancestors: Array<[string, string[], string]> | null;
+  sync_local_fingerprint: string | null;
+  sync_problems: PermissionPreview["problems"];
+};
+
+export async function readAtomAutoSync(sql: LivePostgresSql) {
+  const [row] = await sql<ConnectionState[]>`
+    SELECT version, server_url, auto_sync, last_success_at, last_error, sync_behind_since,
+      sync_retry_at, sync_failures, sync_ancestors, sync_local_fingerprint, sync_problems
+    FROM atom_connection`;
+  return row;
+}
+
+type Dependencies = {
+  sql: () => Promise<LivePostgresSql>;
+  config: () => Promise<{ atom_enabled: boolean; atom_server_url: string }>;
+  mcpConfigChanged?: () => void;
+  issuer: string;
+  now?: () => Date;
+  warn: (message: string) => void;
+};
+
+export function createAtomAutoSync(dependencies: Dependencies) {
+  const sync = createAtomPermissionSync(dependencies, dependencies.issuer);
+  const now = dependencies.now ?? (() => new Date());
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let started = false;
+  let inFlight: Promise<void> | undefined;
+
+  async function turn() {
+    const sql = await dependencies.sql();
+    const row = await readAtomAutoSync(sql);
+    if (!row?.auto_sync || !row.sync_ancestors || !row.sync_local_fingerprint) return;
+    const config = await dependencies.config();
+    const serverUrl = config.atom_server_url.trim().replace(/\/+$/, "");
+    const repo = createAtomConnectionRepository(sql);
+    if (!config.atom_enabled || serverUrl !== row.server_url || !await repo.hasMappings()) {
+      await repo.disableAutoSync(row.version);
+      return;
+    }
+    const snapshot = await readAtomPermissionSnapshot(sql, dependencies.issuer, new Map(row.sync_ancestors.map(([id, parents]) => [id, parents])), new Set());
+    if (snapshot.connection?.version !== row.version || !snapshot.mappings.length) return;
+    if (localAtomFingerprint(snapshot) === row.sync_local_fingerprint && !row.last_error) {
+      if (row.sync_behind_since) await sql`UPDATE atom_connection SET sync_behind_since = NULL
+        WHERE version = ${row.version} AND sync_local_fingerprint = ${row.sync_local_fingerprint}`;
+      return;
+    }
+    const at = now();
+    await sql`UPDATE atom_connection SET sync_behind_since = COALESCE(sync_behind_since, ${at})
+      WHERE version = ${row.version} AND auto_sync`;
+    if (row.sync_retry_at && row.sync_retry_at > at) return;
+
+    try {
+      const result = await sync({ automatic: true, version: row.version, baseline: row.sync_local_fingerprint, takeOverSubjects: [] },
+        { enabled: true, serverUrl, sql, repo });
+      if (result.state === "changed") return;
+    } catch (error) {
+      if (error instanceof AtomConnectionConflict ||
+          (error instanceof AtomPermissionError && error.reason === "sync_running")) return;
+      const reason = error instanceof AtomAdminError || error instanceof AtomPermissionError ||
+        error instanceof AtomSyncConflict ? error.reason : "operation_failed";
+      const retryAt = new Date(now().getTime() + Math.min(interval * 2 ** row.sync_failures, maxRetry));
+      await sql`UPDATE atom_connection SET last_error = ${reason}, last_attempt_at = ${at},
+        sync_retry_at = ${retryAt}, sync_failures = LEAST(sync_failures + 1, 5)
+        WHERE version = ${row.version} AND auto_sync`;
+    }
+  }
+
+  function tick() {
+    inFlight ??= turn().catch(() => {
+      dependencies.warn("Could not check Atom auto-sync status");
+    }).finally(() => { inFlight = undefined; });
+    return inFlight;
+  }
+
+  function schedule() {
+    timer = setTimeout(async () => {
+      await tick();
+      if (started) schedule();
+    }, interval);
+    timer.unref();
+  }
+
+  return {
+    tick,
+    start() {
+      if (started) return;
+      started = true;
+      schedule();
+    },
+    async stop() {
+      started = false;
+      clearTimeout(timer);
+      timer = undefined;
+      await inFlight;
+    },
+  };
+}

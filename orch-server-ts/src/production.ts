@@ -1,3 +1,4 @@
+import { createAtomAutoSync } from "./atom/atom_auto_sync.js";
 import { RuntimeConfigRuleError } from "./system/runtime_config_issue.js";
 import { StartupPreflightError } from "./runtime/startup_preflight.js";
 import { claudePermissions, type Viewer } from "./usage/account_visibility.js";
@@ -1316,6 +1317,10 @@ export async function createLiveProductionApplication(
     const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
     return user?.id && !user.disabled ? { id: user.id, isAdmin: user.isAdmin } : null;
   }
+  const atomConnection = providers.adminUsersRoutes.provider.atomConnection;
+  const atomAutoSync = atomConnection && createAtomAutoSync({
+    ...atomConnection, issuer: config.soulstream_public_url, warn: context.warn,
+  });
   const app = createApp({
     auditRoutes: { sql: productionSql, resolvePerson: resolveDashboardPerson },
     oauthRoutes: {
@@ -1775,6 +1780,7 @@ export async function createLiveProductionApplication(
       eventSearchOutboxWorker.start();
       claudeCentralService?.start();
       mcpCentralSync?.start();
+      atomAutoSync?.start();
       lifecycle.markReady();
       documentIndexWarmupTimer = setTimeout(() => {
         documentIndexWarmupTimer = undefined;
@@ -1801,6 +1807,7 @@ export async function createLiveProductionApplication(
         await backgroundStart;
         if (documentIndexWarmupTimer !== undefined) { clearTimeout(documentIndexWarmupTimer); documentIndexWarmupTimer = undefined; }
       });
+      await runStopStep("atomAutoSync", () => atomAutoSync?.stop());
       await runStopStep("maintenance", () => maintenanceService.stop());
       await runStopStep("sessionStatistics", () => providers.sessionStatisticsRoutes.stopBackground?.());
       await runStopStep("recurringJobScheduler", () => recurringJobScheduler?.stop());
@@ -1874,6 +1881,7 @@ export async function createLiveProductionApplication(
         clearTimeout(documentIndexWarmupTimer);
         documentIndexWarmupTimer = undefined;
       }
+      await runShutdownStep("atom_auto_sync_stop", () => atomAutoSync?.stop());
       await runShutdownStep("maintenance_stop", () => maintenanceService.stop());
       await runShutdownStep("session_reconciliation_close", () => sessionReconciliation.close());
       await runShutdownStep("recurring_scheduler_stop", () => recurringJobScheduler?.stop());

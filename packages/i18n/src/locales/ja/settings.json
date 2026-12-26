@@ -48,7 +48,9 @@
       "branch_taken": "この Atom ブランチはすでに対応付けられています。",
       "mapping_missing": "この対応付けは削除されました。",
       "profile_missing": "この MCP プロファイルは削除されました。",
-      "follow_missing": "このユーザーまたはグループは選択できなくなりました。"
+      "follow_missing": "このユーザーまたはグループは選択できなくなりました。",
+      "sync_required": "先に「今すぐ同期」を完了してください。",
+      "no_mappings": "Soulstream のフォルダーを Atom のブランチに一つ以上対応付けてください。"
     },
     "import": {
       "title": "権限の取り込み",
@@ -88,6 +90,17 @@
         "excluded": "除外したフォルダー",
         "soulstream_deny": "Soulstream でアクセスが拒否されています"
       }
+    },
+    "autoSync": {
+      "label": "自動同期",
+      "warning": "プレビューなしでユーザーやキーがアクセス権を失うことがあります。",
+      "unavailable": "自動同期をオンにする前に、この接続で「今すぐ同期」を一度完了してください。",
+      "current": "Atom は最新の状態です。",
+      "behind": "{{date}}から Atom に変更が反映されていません。",
+      "failed": "Atom を更新できませんでした。",
+      "retry": "Soulstream が再試行します。すぐに確認または適用するには「今すぐ同期」を選んでください。",
+      "problems": "Atom で確認が必要な問題",
+      "problem": "「今すぐ同期」でこの問題を確認してください。"
     },
     "sync": {
       "title": "権限の同期",

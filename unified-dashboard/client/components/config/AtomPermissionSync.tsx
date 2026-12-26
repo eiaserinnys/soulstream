@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@seosoyoung/soul-ui";
 type Level = "none" | "read" | "write";
@@ -40,7 +40,7 @@ const errors = new Set([
   "shared_entry_missing", "shared_entry_unsupported", "key_switch_failed",
 ]);
 
-export function AtomPermissionSync({ request, lastSyncAt, allowTakeover = true, onApplied }: { request: typeof fetch; lastSyncAt?: string | null; allowTakeover?: boolean; onApplied?(): void }) {
+export function AtomPermissionSync({ request, lastSyncAt, allowTakeover = true, onApplied, children }: { request: typeof fetch; lastSyncAt?: string | null; allowTakeover?: boolean; onApplied?(): void; children?: ReactNode }) {
   const { t } = useTranslation();
   const tr = (key: string, values?: Record<string, string>) => t(`settings.atom.sync.${key}`, values);
   const [response, setResponse] = useState<SyncResponse>();
@@ -75,7 +75,7 @@ export function AtomPermissionSync({ request, lastSyncAt, allowTakeover = true, 
   const publicRetained = preview?.everyone.filter(({ before, after }) => before === after && after !== "none") ?? [];
   const requiresAcknowledgment = allLosses.length > 0 || limited.length > 0 || sandboxLosses.length > 0 ||
     (preview?.everyone.some(change => change.before !== "none" && change.after === "none") ?? false);
-  const date = appliedAt ?? lastSyncAt;
+  const date = appliedAt && (!lastSyncAt || appliedAt > lastSyncAt) ? appliedAt : lastSyncAt;
 
   async function send(kind: "preview" | "apply", subjects: string[]) {
     if (busy) return;
@@ -132,6 +132,7 @@ export function AtomPermissionSync({ request, lastSyncAt, allowTakeover = true, 
     <h3 className="font-semibold">{tr("title")}</h3>
     {date && <p>{tr("last", { date: new Date(date).toLocaleString() })}</p>}
     <Button disabled={busy} onClick={() => void send("preview", [])}>{tr("start")}</Button>
+    {children}
     {busy && <p role="status">{tr("working")}</p>}
     {error && <p role="alert">{tr(`error.${error}`)}</p>}
     {response && preview && <div className="space-y-2">

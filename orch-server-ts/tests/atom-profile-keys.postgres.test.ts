@@ -1,3 +1,4 @@
+import { createAtomAutoSync } from "../src/atom/atom_auto_sync.js";
 import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import fastify from "fastify";
@@ -519,4 +520,30 @@ it("finishes replacing a key after a sync that stopped before the switch", async
   expect(await entry("research")).toMatchObject({ works: true });
   expect(atom.keys).toHaveLength(1);
   expect(await sql`SELECT name FROM mcp_secrets WHERE name LIKE 'atom-key-%'`).toHaveLength(1);
+});
+
+it("switches an enabled profile to its own key when its Atom entry comes back", async () => {
+  await mcp.setAgentBindings("returning-agent", { node_ids: ["one"], mcp_profile_id: "no-atom" });
+  await follow("no-atom", "nobody");
+  expect((await sync()).state).toBe("applied");
+  const { version } = await page();
+  expect(await call("PUT", "/auto-sync", { version, enabled: true })).toEqual({ status: 204 });
+  const worker = createAtomAutoSync({
+    sql: async () => sql,
+    config: async () => ({ atom_enabled: true, atom_server_url: atom.url }),
+    issuer,
+    warn: message => { throw new Error(message); },
+  });
+  atom.calls.length = 0;
+  await worker.tick();
+  expect(atom.calls).toEqual([]);
+
+  await mcp.putProfile("no-atom", { mcp_servers: ["notes", "atom"] });
+  await worker.tick();
+  expect((await entry("no-atom")).key?.is_active).toBe(true);
+  expect(await call("GET", "/auto-sync")).toMatchObject({ enabled: true, behindSince: null, error: null });
+
+  atom.calls.length = 0;
+  await worker.tick();
+  expect(atom.calls).toEqual([]);
 });

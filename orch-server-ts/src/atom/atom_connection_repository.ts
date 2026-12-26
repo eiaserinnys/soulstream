@@ -1,10 +1,10 @@
 import { recordChange } from "../audit/audit_writer.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 
-type Connection = { version: number; server_url: string | null; last_success_at: Date | null; import_decision: "imported" | "skipped" | null; handover_pending: boolean };
+type Connection = { version: number; server_url: string | null; auto_sync: boolean; last_success_at: Date | null; import_decision: "imported" | "skipped" | null; handover_pending: boolean };
 
 export class AtomConnectionConflict extends Error {
-  constructor(readonly reason: "stale_version" | "folder_missing" | "branch_taken" | "mapping_missing" | "disconnected" | "profile_missing" | "follow_missing") {
+  constructor(readonly reason: "stale_version" | "folder_missing" | "branch_taken" | "mapping_missing" | "disconnected" | "profile_missing" | "follow_missing" | "sync_required" | "no_mappings") {
     super(reason);
   }
 }
@@ -14,7 +14,7 @@ export function createAtomConnectionRepository(sql: LivePostgresSql) {
   if (!begin) throw new Error("Atom connections require database transactions");
 
   async function connection(query = sql) {
-    const [row] = await query<Connection[]>`SELECT version, server_url, last_success_at, import_decision,
+    const [row] = await query<Connection[]>`SELECT version, server_url, auto_sync, last_success_at, import_decision,
       EXISTS (SELECT 1 FROM atom_import_handovers WHERE kind = 'grant' AND grant_snapshot IS NOT NULL) AS handover_pending
       FROM atom_connection`;
     return row;
@@ -43,6 +43,13 @@ export function createAtomConnectionRepository(sql: LivePostgresSql) {
     await tx`DELETE FROM atom_connection`;
   }
 
+  function auditAutoSync(tx: LivePostgresSql, enabled: boolean, actorId?: string | null) {
+    return recordChange(tx, {
+      action: "atom.auto_sync.toggle", channel: actorId === undefined ? "system" : "web",
+      userId: actorId ?? undefined, itemKind: "atom_connection", reason: JSON.stringify({ enabled }),
+    });
+  }
+
   return {
     connection,
     async readKey(serverUrl: string) {
@@ -66,6 +73,31 @@ export function createAtomConnectionRepository(sql: LivePostgresSql) {
         issuers: await sql<{ issuer: string }[]>`SELECT issuer FROM oidc_providers WHERE enabled`,
       };
     },
+    setAutoSync(version: number, email: string, serverUrl: string, enabled: boolean) {
+      return edit(version, email, async (tx, current, actorId) => {
+        if (current?.server_url !== serverUrl) throw new AtomConnectionConflict("disconnected");
+        if (enabled) {
+          const [ready] = await tx`SELECT 1 FROM atom_connection WHERE sync_local_fingerprint IS NOT NULL`;
+          if (!ready) throw new AtomConnectionConflict("sync_required");
+          const [mapping] = await tx`SELECT 1 FROM atom_branch_mappings LIMIT 1`;
+          if (!mapping) throw new AtomConnectionConflict("no_mappings");
+        }
+        const [changed] = await tx`UPDATE atom_connection SET auto_sync = ${enabled},
+          version = nextval('atom_connection_version_seq'), sync_retry_at = NULL, sync_failures = 0,
+          sync_behind_since = CASE WHEN ${enabled} THEN sync_behind_since ELSE NULL END,
+          last_error = CASE WHEN ${enabled} THEN last_error ELSE NULL END
+          WHERE auto_sync <> ${enabled} RETURNING id`;
+        if (changed) await auditAutoSync(tx, enabled, actorId);
+      });
+    },
+    async disableAutoSync(version: number) {
+      await begin!(async tx => {
+        const [changed] = await tx`UPDATE atom_connection SET auto_sync = FALSE, sync_behind_since = NULL,
+          last_error = NULL, sync_retry_at = NULL, sync_failures = 0
+          WHERE version = ${version} AND auto_sync RETURNING id`;
+        if (changed) await auditAutoSync(tx, false);
+      });
+    },
     save(version: number | null, email: string, serverUrl: string, key: string) {
       return edit(version, email, async (tx, current, actorId) => {
         const replacingServer = current && current.server_url !== serverUrl;
@@ -74,7 +106,11 @@ export function createAtomConnectionRepository(sql: LivePostgresSql) {
           INSERT INTO atom_connection (admin_key, server_url, updated_by, version)
           VALUES (${key}, ${serverUrl}, ${actorId}, nextval('atom_connection_version_seq'))
           ON CONFLICT (id) DO UPDATE SET admin_key = EXCLUDED.admin_key,
-            updated_by = EXCLUDED.updated_by, version = EXCLUDED.version`;
+            updated_by = EXCLUDED.updated_by, version = EXCLUDED.version, auto_sync = FALSE,
+            last_success_at = NULL, last_applied_fingerprint = NULL, last_attempt_at = NULL, last_error = NULL,
+            sync_ancestors = NULL, sync_local_fingerprint = NULL, sync_behind_since = NULL,
+            sync_retry_at = NULL, sync_failures = 0, sync_problems = '[]'`;
+        if (current?.auto_sync) await auditAutoSync(tx, false, actorId);
         await recordChange(tx, {
           action: replacingServer ? "atom.connection.switch" : current ? "atom.connection.replace" : "atom.connection.connect",
           channel: "web",
@@ -84,8 +120,9 @@ export function createAtomConnectionRepository(sql: LivePostgresSql) {
       });
     },
     disconnect(version: number, email: string) {
-      return edit(version, email, async (tx, _current, actorId) => {
+      return edit(version, email, async (tx, current, actorId) => {
         await clear(tx);
+        if (current?.auto_sync) await auditAutoSync(tx, false, actorId);
         await recordChange(tx, {
           action: "atom.connection.disconnect", channel: "web", userId: actorId ?? undefined,
           itemKind: "atom_connection",
@@ -166,6 +203,10 @@ export function createAtomConnectionRepository(sql: LivePostgresSql) {
           WHERE atom_node_id = ${branchId} RETURNING folder_id`;
         if (!removed) throw new AtomConnectionConflict("mapping_missing");
         await tx`UPDATE atom_connection SET version = nextval('atom_connection_version_seq'), updated_by = ${actorId}`;
+        const [disabled] = await tx`UPDATE atom_connection SET auto_sync = FALSE, sync_behind_since = NULL,
+          last_error = NULL, sync_retry_at = NULL, sync_failures = 0 WHERE auto_sync
+          AND NOT EXISTS (SELECT 1 FROM atom_branch_mappings) RETURNING id`;
+        if (disabled) await auditAutoSync(tx, false, actorId);
         await recordChange(tx, {
           action: "atom.mapping.remove", channel: "web", userId: actorId ?? undefined,
           itemKind: "atom_branch_mapping", itemId: branchId,

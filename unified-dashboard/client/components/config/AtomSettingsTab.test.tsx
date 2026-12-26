@@ -143,7 +143,7 @@ it("requires acknowledgment of losses and shows changed and manually retained ac
     expect(view.container.textContent).toContain("keeps@example.test · Project · Knowledge");
     expect(view.container.textContent).toContain("settings.atom.sync.reason.own_grant");
     expect(view.container.textContent?.split("settings.atom.sync.retained")[0]).not.toContain("keeps@example.test");
-    await act(async () => view.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await act(async () => view.container.querySelector<HTMLInputElement>('input[type="checkbox"]:not([aria-hidden="true"])')!.click());
     await act(async () => button("apply")!.click());
     expect(view.container.textContent).toContain("settings.atom.sync.changed");
     expect(button("apply")!.disabled).toBe(true);
@@ -296,7 +296,7 @@ it("lists agents that lose access before people, and keys that keep access by ha
     expect(part("problems")).toContain("Keeping (Reviewer) · settings.atom.sync.key.disabled");
     expect(part("accounts")).toBeUndefined();
     expect(button("apply")!.disabled).toBe(true);
-    await act(async () => view.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await act(async () => view.container.querySelector<HTMLInputElement>('input[type="checkbox"]:not([aria-hidden="true"])')!.click());
     await act(async () => button("apply")!.click());
     expect(part("appliedKeyLosses")).toContain("Moving (Reviewer)");
     expect(part("retained")).toContain("Keeping (Reviewer)");
@@ -330,7 +330,7 @@ it.each([["move", "sandbox"], ["renew", "sandbox"], ["return", "sandboxReturn"]]
       expect(losses.parentElement!.textContent).toContain(`Copy (Reviewer) · settings.atom.sync.key.${text}`);
       expect(view.container.textContent).toContain(`settings.atom.sync.key.${action}`);
       expect(button("apply")!.disabled).toBe(true);
-      await act(async () => view.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+      await act(async () => view.container.querySelector<HTMLInputElement>('input[type="checkbox"]:not([aria-hidden="true"])')!.click());
       expect(button("apply")!.disabled).toBe(false);
       await act(async () => button("apply")!.click());
       const [, options] = request.mock.calls.find(([url]) => url === "/api/admin/atom/sync/apply")!;
@@ -431,3 +431,65 @@ it.each(["retained grant", "closed folder", "nothing to review"])(
     }
   },
 );
+
+it("gates Auto-sync on the first manual sync and shows overdue changes", async () => {
+  enableReactAct();
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  const view = createDomView();
+  let available = false;
+  let version = 2;
+  let enabled = false;
+  let behindSince: string | null = null;
+  const request = vi.fn<typeof fetch>(async (path, options) => {
+    if (path === "/api/admin/atom/branches") return Response.json([]);
+    if (path === "/api/admin/atom/auto-sync" && options?.method === "PUT") {
+      const update = JSON.parse(String(options.body));
+      if (update.version !== version) return Response.json({ code: "stale_version" }, { status: 409 });
+      enabled = update.enabled;
+      return new Response(null, { status: 204 });
+    }
+    if (String(path).endsWith("/preview") || String(path).endsWith("/apply")) {
+      const applied = String(path).endsWith("/apply");
+      const previewVersion = version;
+      if (applied && !available) {
+        available = true;
+        version++;
+      }
+      return Response.json({
+        state: applied ? "applied" : "preview", version: previewVersion, branches: [],
+        preview: { fingerprint: "f".repeat(64), changes: [], retained: [], everyone: [], shortfalls: [], accounts: [], problems: [] },
+      });
+    }
+    return Response.json({
+      enabled: true, version, state: "connected", issuer: "same", importDecision: "imported", handoverPending: !available,
+      mappings: [{ folderId: "folder", branchId: "branch", branchTitle: "Branch" }],
+      autoSync: { enabled, available, behindSince, lastSyncAt: null,
+        error: behindSince ? "unavailable" : null, problems: [] },
+    });
+  });
+  const button = (label: string) => [...view.container.querySelectorAll("button")]
+    .find(element => element.textContent === label)!;
+  const toggle = () => view.container.querySelector<HTMLButtonElement>('[role="switch"]')!;
+  try {
+    await view.render(<AtomSettingsTab request={request} />);
+    expect(toggle().getAttribute("aria-disabled")).toBe("true");
+    expect(view.container.textContent).toContain("settings.atom.autoSync.unavailable");
+    await act(async () => button("settings.atom.sync.start").click());
+    await act(async () => button("settings.atom.sync.apply").click());
+    expect(toggle().getAttribute("aria-disabled")).not.toBe("true");
+    expect(view.container.textContent).toContain("settings.atom.sync.applied");
+    await act(async () => toggle().click());
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    expect(view.container.textContent).toContain("settings.atom.autoSync.current");
+    expect(request.mock.calls.find(([path, options]) => path === "/api/admin/atom/auto-sync" && options?.method === "PUT")?.[1]?.body)
+      .toBe(JSON.stringify({ version: 3, enabled: true }));
+    behindSince = "2026-12-25T05:00:00Z";
+    await act(async () => button("settings.atom.sync.start").click());
+    await act(async () => button("settings.atom.sync.apply").click());
+    expect(view.container.textContent).toContain("settings.atom.autoSync.behind");
+    expect(view.container.textContent).toContain("settings.atom.autoSync.retry");
+  } finally {
+    vi.unstubAllGlobals();
+    await view.dispose();
+  }
+});

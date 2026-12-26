@@ -4,6 +4,7 @@ import { Button } from "@seosoyoung/soul-ui";
 import { inputClassName } from "../AgentAtomContextFields";
 import { SettingSelectRow } from "./SettingFieldWidget";
 import { AtomPermissionImport } from "./AtomPermissionImport";
+import { AtomAutoSyncControl, type AtomAutoSyncStatus } from "./AtomAutoSyncControl";
 import { AtomPermissionSync } from "./AtomPermissionSync";
 import { AtomProfileKeys, type AtomGroup, type AtomPerson, type AtomProfile } from "./AtomProfileKeys";
 
@@ -20,6 +21,7 @@ type Connection = {
   importDecision?: "imported" | "skipped" | null;
   handoverPending?: boolean;
   lastSyncAt?: string | null;
+  autoSync?: AtomAutoSyncStatus | null;
   profiles?: AtomProfile[];
   people?: AtomPerson[];
   groups?: AtomGroup[];
@@ -40,24 +42,28 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
   const [editing, setEditing] = useState<string>();
   const [replacingKey, setReplacingKey] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [syncViewVersion, setSyncViewVersion] = useState<number | null>(null);
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
       const response = await request(path, { signal });
       if (!response.ok) throw new Error();
       const data: Connection = await response.json();
-      if (!signal?.aborted) setConnection(data);
+      if (!signal?.aborted) {
+        setConnection(data);
+        setSyncViewVersion(data.version);
+      }
     } catch {
       if (!signal?.aborted) setError("load");
     }
   }, [request]);
 
-  /** Shows which key each profile has after a sync. The version stays, so the sync result stays on screen. */
+  /** Refresh mutation data after sync while keeping the result on screen. */
   async function refreshProfiles() {
     const response = await request(path).catch(() => undefined);
     if (!response?.ok) return;
-    const { profiles }: Connection = await response.json();
-    setConnection(current => current && { ...current, profiles });
+    const { version, handoverPending, profiles, autoSync, lastSyncAt }: Connection = await response.json();
+    setConnection(current => current && { ...current, version, handoverPending, profiles, autoSync, lastSyncAt });
   }
 
   useEffect(() => {
@@ -69,6 +75,22 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
   const available = connection?.state === "connected";
   const version = connection?.version ?? null;
   const parent = parents.at(-1);
+
+  useEffect(() => {
+    if (!connection?.autoSync?.enabled) return;
+    const controller = new AbortController();
+    const timer = setInterval(async () => {
+      const response = await request(path + "/auto-sync", { signal: controller.signal }).catch(() => undefined);
+      if (!response?.ok || controller.signal.aborted) return;
+      const autoSync: AtomAutoSyncStatus | null = await response.json().catch(() => null);
+      if (!autoSync || controller.signal.aborted) return;
+      setConnection(current => current && { ...current, autoSync, lastSyncAt: autoSync.lastSyncAt });
+    }, 15_000);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [request, connection?.autoSync?.enabled]);
 
   useEffect(() => {
     if (!available) return;
@@ -103,7 +125,7 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
       });
       if (!response.ok) {
         const { code } = await response.json();
-        const known = ["refused", "unavailable", "stale_version", "folder_missing", "branch_missing", "branch_taken", "mapping_missing", "profile_missing", "follow_missing"];
+        const known = ["refused", "unavailable", "stale_version", "folder_missing", "branch_missing", "branch_taken", "mapping_missing", "profile_missing", "follow_missing", "sync_required", "no_mappings"];
         setError(known.includes(code) ? code : "save");
         if (response.status === 409) await refresh();
         return false;
@@ -137,16 +159,18 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
 
   async function saveMapping(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const branch = branches.find(({ id }) => id === branchId);
-    if (branch && await mutate("/mapping", "PUT", {
+    if (selectedBranch && await mutate("/mapping", "PUT", {
       folderId, branchId, ancestorIds: parents.map(({ id }) => id), previousBranchId: editing,
     })) resetMapping();
   }
 
   const enteringKey = version === null || replacingKey || connection?.state === "server_changed";
-  const selectedBranch = branches.find(branch => branch.id === branchId);
   const folders = connection?.folders ?? [];
   const mappings = connection?.mappings ?? [];
+  const offlineMapping = !available && connection?.autoSync?.enabled
+    ? mappings.find(row => row.branchId === editing) : undefined;
+  const selectedBranch = offlineMapping ? { id: offlineMapping.branchId, title: offlineMapping.branchTitle, hasChildren: false }
+    : branches.find(branch => branch.id === branchId);
   const taken = new Set(mappings.filter(row => row.branchId !== editing).map(row => row.branchId));
   const state = connection?.enabled ? connection.state : "disabled";
 
@@ -204,10 +228,10 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
             <div>{folders.find(folder => folder.id === row.folderId)?.name ?? t("settings.atom.error.folder_missing")}</div>
             <div>{row.branchTitle}</div>
           </div>
-          <Button variant="outline" disabled={busy || !available} onClick={() => {
+          <Button variant="outline" disabled={busy || (!available && !connection?.autoSync?.enabled)} onClick={() => {
             setEditing(row.branchId);
             setFolderId(row.folderId);
-            setBranchId("");
+            setBranchId(available ? "" : row.branchId);
             setParents([]);
           }}>{t("settings.atom.change")}</Button>
           <Button variant="outline" disabled={busy} onClick={async () => {
@@ -215,23 +239,23 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
           }}>{t("settings.atom.remove")}</Button>
         </li>)}
       </ul>
-      {available && <form className="space-y-2" onSubmit={saveMapping}>
+      {(available || offlineMapping) && <form className="space-y-2" onSubmit={saveMapping}>
         <SettingSelectRow label={t("settings.atom.folder")}>{id =>
           <select id={id} required value={folderId} onChange={event => setFolderId(event.target.value)} className={inputClassName}>
             <option value="">{t("settings.atom.pickFolder")}</option>
             {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
           </select>
         }</SettingSelectRow>
-        <SettingSelectRow label={t("settings.atom.branch")}>{id =>
+        {!offlineMapping && <SettingSelectRow label={t("settings.atom.branch")}>{id =>
           <select id={id} required disabled={branchStatus !== "ready"} value={branchId} onChange={event => setBranchId(event.target.value)} className={inputClassName}>
             <option value="">{t("settings.atom.pickBranch")}</option>
             {branches.map(branch => <option key={branch.id} value={branch.id} disabled={taken.has(branch.id) && !branch.hasChildren}>
               {taken.has(branch.id) ? t("settings.atom.taken", { title: branch.title }) : branch.title}
             </option>)}
           </select>
-        }</SettingSelectRow>
-        {branchStatus === "loading" && <p role="status">{t("settings.atom.loading")}</p>}
-        {branchStatus === "error" && <div className="space-y-2">
+        }</SettingSelectRow>}
+        {!offlineMapping && branchStatus === "loading" && <p role="status">{t("settings.atom.loading")}</p>}
+        {!offlineMapping && branchStatus === "error" && <div className="space-y-2">
           <p role="alert">{t("settings.atom.error.branch_load")}</p>
           <Button type="button" variant="outline" onClick={() => setBranchRetry(value => value + 1)}>{t("settings.atom.retry")}</Button>
         </div>}
@@ -245,7 +269,7 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
             setParents(current => [...current, selectedBranch]);
             setBranchId("");
           }}>{t("settings.atom.openBranch")}</Button>}
-          <Button type="submit" disabled={busy || !folderId || !selectedBranch || branchStatus !== "ready" || taken.has(branchId)}>
+          <Button type="submit" disabled={busy || !folderId || !selectedBranch || (!offlineMapping && branchStatus !== "ready") || taken.has(branchId)}>
             {t(editing ? "settings.atom.saveMapping" : "settings.atom.addMapping")}
           </Button>
           {editing && <Button type="button" variant="outline" onClick={resetMapping}>{t("settings.atom.cancel")}</Button>}
@@ -265,7 +289,10 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
       <>
         {connection.importDecision && <p role="status">{t("settings.atom.import." +
           (connection.importDecision === "imported" && emptyImport ? "empty" : connection.importDecision))}</p>}
-        <AtomPermissionSync key={version} request={request} lastSyncAt={connection.lastSyncAt} allowTakeover={!connection.handoverPending} onApplied={refreshProfiles} />
+        <AtomPermissionSync key={syncViewVersion} request={request} lastSyncAt={connection.lastSyncAt} allowTakeover={!connection.handoverPending} onApplied={refreshProfiles}>
+          <AtomAutoSyncControl status={connection.autoSync} busy={busy} hasMappings={mappings.length > 0}
+            onChange={enabled => void mutate("/auto-sync", "PUT", { enabled })} />
+        </AtomPermissionSync>
       </>}
   </div>;
 }
