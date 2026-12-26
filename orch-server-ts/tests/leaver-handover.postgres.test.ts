@@ -1,3 +1,11 @@
+import type { FastifyRequest } from "fastify";
+import { createSessionResourceAccessProvider } from "../src/session/session_resource_access.js";
+import { createLiveDbCatalogRepository } from "../src/runtime/live_db_catalog_repository.js";
+import { SessionReadRepository } from "../src/control_plane/repositories/session_read_repository.js";
+import { requireTurn } from "../src/session/turn_access.js";
+import { isEligibleBoardSessionForFolder } from "../src/session/card_board_connections.js";
+import { PersistentReportService } from "../src/session/persistent_report_service.js";
+import { SessionDeliveryRepository } from "../src/control_plane/repositories/session_delivery_repository.js";
 import { registerPageYjsHostOperationRoutes } from "../src/page/page_host_operations.js";
 import { PageRepository } from "../src/page/page_repository.js";
 import { PageYjsService } from "../src/page/page_service.js";
@@ -39,18 +47,26 @@ it("replaces only a transferred PAS starter and preserves creator history", asyn
       VALUES ('old@example.test',true,false),('next@example.test',false,false) RETURNING id`;
     await db.sql`INSERT INTO sessions(session_id,created_by_user_id,agent_owner_user_id,metadata)
       VALUES ('pas',${old!.id},${old!.id},'[{"type":"persistent_session","value":{"enabled":true}}]')`;
+    const boardSql = createFolderContentSqlAdapter(sql);
+    const reports = new PersistentReportService(boardSql, () => {});
     registerAgentOwnersRoutes(app, {
+      broadcastAccessChange: () =>
+        reports.syncActiveBoards((message) => {
+          throw Error(message);
+        }),
       roleSql: async () => sql,
       currentEmail: () => "next@example.test",
       isAdminEmail: () => true,
     });
     await db.sql`INSERT INTO folders(id,name,created_by_user_id) VALUES ('open','Open',${next!.id}),('private','Private',${old!.id})`;
     const [role] = await db.sql`INSERT INTO roles(name) VALUES ('New owner access') RETURNING id`;
-    await db.sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder','open','use')`;
+    await db.sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder','open','edit')`;
     await db.sql`INSERT INTO role_assignments(principal_kind,principal_id,role_id) VALUES ('user',${next!.id},${role!.id})`;
     await db.sql`INSERT INTO cards(id,title,folder_id,position_key,created_by_user_id)
       VALUES ('hidden','Hidden','private','a',${old!.id}),('visible','Visible','open','a',${next!.id})`;
     await db.sql`INSERT INTO events(session_id,id,event_type,payload,searchable_text) VALUES ('pas',1,'user_message','{"input_id":"input"}','previous conversation')`;
+    await db.sql`UPDATE sessions SET folder_id='open' WHERE session_id='pas'`;
+    await db.sql`UPDATE cards SET review_session_id='pas',status='review' WHERE id IN ('visible','hidden')`;
     const before = await readFolderPolicy(sql, next!.id);
     const pages = new PageYjsService({ repository: new PageRepository(resolverFor(sql)) });
     app.addHook("onClose", async () => pages.close());
@@ -78,8 +94,28 @@ it("replaces only a transferred PAS starter and preserves creator history", asyn
       payload: { kind: "persistent_session", id: "pas", owner_user_id: next!.id },
     });
     expect(response.statusCode, response.body).toBe(204);
+    expect(JSON.stringify(await reports.get("pas"))).toContain("Visible");
+    expect(await db.sql`SELECT atom_state FROM handovers WHERE ended_at IS NOT NULL AND atom_retry_at IS NULL`).toEqual(
+      [{ atom_state: "not_connected" }],
+    );
+    expect((await app.inject({ url: "/api/admin/handovers" })).json().handovers).toHaveLength(0);
+    // Simulate partition expiry in this isolated database. Audit rows are append-only.
+    await db.sql`DO $$ DECLARE part regclass; BEGIN
+      SELECT tableoid INTO STRICT part FROM audit_entries WHERE action='agent_owner.hand_over';
+      EXECUTE format('ALTER TABLE audit_entries DETACH PARTITION %s',part);
+    END $$`;
+    await db.sql`UPDATE role_entries SET level='use' WHERE role_id=${role!.id}`;
     expect((await resolveAgentEffectivePermission(sql, "pas")).access.policy?.userId).toBe(next!.id);
     const effective = await resolveAgentEffectivePermission(sql, "pas");
+    const reads = new SessionReadRepository(db.sql as unknown as SqlClient);
+    const userAccess = { restricted: true, allowedFolderIds: ["open"], policy: await readFolderPolicy(sql, next!.id) };
+    await requireTurn(userAccess, reads, "pas");
+    const resource = createSessionResourceAccessProvider({
+      accessProvider: { resolveAccess: () => userAccess },
+      repository: createLiveDbCatalogRepository({ sql }).sessionResourceAccessRepository,
+    });
+    const request = { method: "POST", routeOptions: { url: "/api/sessions/:session_id/respond" } } as FastifyRequest;
+    await resource.requireSessionAccess({ request, sessionId: "pas" });
     const page = (page_id: string) =>
       app.inject({
         method: "POST",
@@ -133,6 +169,65 @@ it("replaces only a transferred PAS starter and preserves creator history", asyn
     expect((await db.sql`SELECT created_by_user_id FROM sessions WHERE session_id='pas'`)[0]?.created_by_user_id).toBe(
       old!.id,
     );
+    await db.sql`UPDATE role_entries SET level='edit' WHERE role_id=${role!.id}`;
+    const [formerRole] = await db.sql`INSERT INTO roles(name) VALUES ('Former access') RETURNING id`;
+    await db.sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${formerRole!.id},'folder','private','edit')`;
+    await db.sql`INSERT INTO role_assignments(principal_kind,principal_id,role_id) VALUES ('user',${old!.id},${formerRole!.id})`;
+    await db.sql`INSERT INTO sessions(session_id,created_by_user_id) VALUES ('recipient',${next!.id}),('former',${old!.id})`;
+
+    const deliveries = new SessionDeliveryRepository(db.sql as unknown as SqlClient);
+    for (const disabled of [true, false]) {
+      await db.sql`UPDATE users SET disabled=${disabled} WHERE id=${old!.id}`;
+      await reports.syncBoard("pas");
+      const report = JSON.stringify(await reports.get("pas"));
+      expect.soft(report).toContain("Visible");
+      expect.soft(report).not.toContain("Hidden");
+      expect.soft(await isEligibleBoardSessionForFolder(boardSql, "pas", "open")).toBe(true);
+      expect.soft(await isEligibleBoardSessionForFolder(boardSql, "pas", "private")).toBe(false);
+      const send = (target: string, sender = "pas") => {
+        const id = "handover-" + disabled + "-" + target + "-" + sender;
+        return deliveries.register({
+          deliveryId: id,
+          sourceSessionId: sender,
+          targetSessionId: target,
+          relationKey: "user_message:" + target + ":" + id,
+          completionId: "message:" + id,
+          intent: "human_live_steer",
+          source: "user_message",
+          payloadHash: id,
+          payload: { text: "hello", caller_info: { source: "agent", caller_session_id: sender } },
+        });
+      };
+      await expect.soft(send("recipient")).resolves.toMatchObject({ inserted: true });
+      await expect.soft(send("pas", "recipient")).resolves.toMatchObject({ inserted: true });
+      await expect.soft(send("pas", "former")).rejects.toMatchObject({ code: "MCP_POLICY_DENIED" });
+      await expect.soft(send("former")).rejects.toMatchObject({ code: "MCP_POLICY_DENIED" });
+    }
+
+    await db.sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES ('parent-profile','Parent',${old!.id})`;
+    const [limit] = await db.sql`INSERT INTO roles(name) VALUES ('Parent limit') RETURNING id`;
+    await db.sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${limit!.id},'folder','open','use')`;
+    await db.sql`INSERT INTO role_assignments(principal_kind,principal_id,role_id)
+      SELECT 'agent_profile',principal_id,${limit!.id} FROM agent_profiles WHERE agent_id='parent-profile'`;
+    await db.sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id) VALUES ('parent','parent-profile',${old!.id})`;
+    await db.sql`UPDATE sessions SET caller_session_id='parent' WHERE session_id='pas'`;
+    await db.sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
+      VALUES ('session','pas',ARRAY[${old!.id}]::uuid[],'{}')`;
+    for (const disabled of [true, false]) {
+      await db.sql`UPDATE users SET disabled=${disabled} WHERE id=${old!.id}`;
+      expect((await resolveAgentEffectivePermission(sql, "parent")).explain("open").level).toBe("none");
+      const child = await resolveAgentEffectivePermission(sql, "pas");
+      expect(child.explain("open").level).toBe("use");
+      expect(child.explain("private").level).toBe("none");
+      const live = await resolveAgentEffectivePermission(sql, "pas", undefined, [
+        { kind: "user", userId: "old@example.test" },
+      ]);
+      expect(live.explain("open").level).toBe("none");
+    }
+    const [other] = await db.sql`INSERT INTO users(email) VALUES ('other@example.test') RETURNING id`;
+    await db.sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
+      VALUES ('session','parent',ARRAY[${other!.id}]::uuid[],'{}')`;
+    expect((await resolveAgentEffectivePermission(sql, "pas")).explain("open").level).toBe("none");
   } finally {
     await app.close();
     await db.cleanup();
@@ -148,12 +243,16 @@ it("collects all eight kinds once, guards decisions and retains the maker", asyn
       await db.sql`INSERT INTO users(email,disabled,is_admin) VALUES ('old@example.test',false,false),('next@example.test',false,true) RETURNING id`;
     const user = old!.id;
     const repository = createIdentityAwareAdminUsersRepository({ sqlResolver: resolverFor(sql) });
+    let refreshes = 0;
     const provider = createLiveAdminUsersRouteProvider({
       currentEmail: () => "next@example.test",
       isAdminEmail: () => true,
       repository,
       listFolders: () => [],
-      broadcastAccessChange: () => {},
+      broadcastAccessChange: async () => {
+        refreshes++;
+        await new PersistentReportService(createFolderContentSqlAdapter(sql), () => {}).syncBoard("pas");
+      },
     });
     registerAdminUsersRoutes(app, {
       provider: { ...provider, agentOwnerAccessChange: createAgentOwnerAccessChange({} as never) },
@@ -246,8 +345,10 @@ it("collects all eight kinds once, guards decisions and retains the maker", asyn
       if (item.kind === "recurring_job") expect(item.maker).toBe("old@example.test");
       const secret = ["access_link", "external_agent", "inbound_webhook", "outbound_webhook"].includes(item.kind);
       if (secret) expect((await choose("given")).statusCode).toBe(422);
+      const beforeRefresh = refreshes;
       const r = await choose(item.kind === "access_link" ? "deleted" : secret ? "kept" : "given");
       expect(r.statusCode, r.body).toBe(204);
+      if (item.kind === "persistent_session") expect(refreshes).toBe(beforeRefresh + 1);
       expect((await choose("kept")).statusCode).toBe(409);
     }
     expect((await db.sql`SELECT * FROM recurring_jobs WHERE job_id='job'`)[0]).toMatchObject({
@@ -310,7 +411,25 @@ it("collects all eight kinds once, guards decisions and retains the maker", asyn
       ownerEmail: "old@example.test",
       createdBy: "old@example.test",
     });
+    const [keyed] = await db.sql`INSERT INTO external_agents(name,owner_email,owner_user_id)
+      VALUES ('Keyed','old@example.test',${user}) RETURNING id`;
+    await db.sql`INSERT INTO external_agent_credentials(agent_id,token_hash,created_by,revoked_at)
+      VALUES (${keyed!.id},repeat('a',64),'old@example.test',NULL),(${keyed!.id},repeat('b',64),'old@example.test',now())`;
     expect((await app.inject({ method: "POST", url, payload: { user_id: user } })).statusCode).toBe(204);
+    const keyedItem = (await app.inject({ url })).json().items.find((item: any) => item.item_id === keyed!.id);
+    const removeAgent = (revision: string) =>
+      app.inject({
+        method: "POST",
+        url: url + "/decide",
+        payload: { item_id: keyedItem.id, revision, decision: "deleted" },
+      });
+    expect((await removeAgent("stale")).statusCode).toBe(409);
+    expect(await db.sql`SELECT id FROM external_agent_credentials WHERE agent_id=${keyed!.id}`).toHaveLength(2);
+    const removed = await removeAgent(keyedItem.revision);
+    expect(removed.statusCode, removed.body).toBe(204);
+    expect(await db.sql`SELECT id FROM external_agent_credentials WHERE agent_id=${keyed!.id}`).toHaveLength(0);
+    expect(await db.sql`SELECT id FROM external_agents WHERE id=${keyed!.id}`).toHaveLength(0);
+    expect((await removeAgent(keyedItem.revision)).statusCode).toBe(409);
     const keep = (await app.inject({ url })).json().items.find((item: any) => item.item_id === "keep");
     expect(keep.created_by_user_id).toBe(user);
     expect(

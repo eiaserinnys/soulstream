@@ -1,3 +1,4 @@
+import { effectiveSessionPerson } from "../../session/effective_session_person.js";
 import { formatCardReference, type SessionReadPeriod } from "@soulstream/mcp-contract";
 
 import { readSessionReferences } from "../../cards/card_reference_repository.js";
@@ -82,8 +83,10 @@ export class SessionReadRepository {
     return row === undefined ? null : { node_id: row.node_id };
   }
 
-  async getSession(sessionId: string): Promise<HostSessionRow | null> {
-    const rows = await this.sql<HostSessionRow[]>`
+  async getSession(sessionId: string, forAccess = false): Promise<HostSessionRow | null> {
+    const rows = forAccess ? await this.sql<HostSessionRow[]>`
+      SELECT s.*, ${effectiveSessionPerson(this.sql)} AS access_user_id FROM session_get(${sessionId}) s
+    ` : await this.sql<HostSessionRow[]>`
       SELECT * FROM session_get(${sessionId})
     `;
     const session = rows[0];

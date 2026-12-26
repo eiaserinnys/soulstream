@@ -202,10 +202,15 @@ export async function decide(
         if (remove) await service.patchCard({ ...params, archived: true });
         return [{ id: card.id } as Record<string, unknown>];
       }
-      case "external_agent":
-        return remove
-          ? sql`DELETE FROM external_agents WHERE id=${id} AND xmin::text=${rev} RETURNING id`
-          : sql`SELECT id FROM external_agents WHERE id=${id} AND xmin::text=${rev} FOR UPDATE`;
+      case "external_agent": {
+        const rows = await sql`SELECT id FROM external_agents WHERE id=${id} AND owner_user_id=${user}
+          AND xmin::text=${rev} FOR UPDATE`;
+        if (remove && rows.length) {
+          await sql`DELETE FROM external_agent_credentials WHERE agent_id=${id}`;
+          await sql`DELETE FROM external_agents WHERE id=${id}`;
+        }
+        return rows;
+      }
       case "outbound_webhook":
         return remove
           ? sql`DELETE FROM webhook_subscriptions WHERE id=${id} AND xmin::text=${rev} RETURNING id`

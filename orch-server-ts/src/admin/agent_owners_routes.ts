@@ -58,7 +58,7 @@ async function transferAgent(
 
 export function registerAgentOwnersRoutes(
   app: FastifyInstance,
-  provider: Pick<AdminUsersRouteProvider, "roleSql" | "agentActor" | "currentEmail" | "isAdminEmail">,
+  provider: Pick<AdminUsersRouteProvider, "roleSql" | "agentActor" | "currentEmail" | "isAdminEmail"> & Partial<Pick<AdminUsersRouteProvider, "broadcastAccessChange">>,
 ) {
   async function signedInAdmin(request: FastifyRequest, reply: FastifyReply) {
     if (
@@ -135,6 +135,11 @@ export function registerAgentOwnersRoutes(
         return status === 204 ? "handed_over" : status === 422 ? "recipient_unavailable" : "agent_changed";
       }
 
+      // Legacy transfers can predate the departure list. Remember the previous
+      // person before changing ownership, even when the old owner was null.
+      const [previous] = kind === "persistent_session" ? await tx<{ person: string }[]>`
+        SELECT COALESCE(agent_owner_user_id,created_by_user_id) AS person
+        FROM sessions WHERE session_id=${input.id} FOR UPDATE` : [];
       const [changed] = await transferAgent(
         tx,
         kind,
@@ -146,6 +151,14 @@ export function registerAgentOwnersRoutes(
       if (!changed) return "agent_changed";
 
       const [actor] = await tx<{ id: string }[]>`SELECT id FROM users WHERE email = ${admin}`;
+      if (previous?.person) {
+        await tx`WITH closed AS (
+          INSERT INTO handovers(user_id,started_by,atom_state,ended_at)
+          VALUES (${previous.person},${actor?.id ?? null},'not_connected',now()) RETURNING id
+        ) INSERT INTO handover_items(handover_id,kind,item_id,title,decision,given_to_user_id,decided_by,decided_at)
+          SELECT id,'persistent_session',${input.id},${changed.name ?? input.id},'given',
+            ${input.owner_user_id},${actor?.id ?? null},now() FROM closed`;
+      }
       await recordChange(tx, {
         action: "agent_owner.hand_over",
         channel: requestAuditChannel(request),
@@ -162,6 +175,7 @@ export function registerAgentOwnersRoutes(
 
     if (outcome === "recipient_unavailable") return reply.code(422).send({ detail: "Choose an enabled user" });
     if (outcome === "agent_changed") return reply.code(409).send({ detail: "Agent changed. Refresh the list." });
+    if (input.kind === "persistent_session") await provider.broadcastAccessChange?.();
     return reply.code(204).send();
   });
 
@@ -176,6 +190,7 @@ export function registerAgentOwnersRoutes(
         const sql = await provider.roleSql();
         if (route === "list") return readHandovers(sql);
         if (!sql.begin) throw new Error("Hand-over requires transactions");
+        let refreshBoard = false;
         const result = await sql.begin(async (tx) => {
           const [actor] = await tx<{ id: string }[]>`SELECT id FROM users WHERE email=${email} AND NOT disabled`;
           if (!actor) return 403;
@@ -198,8 +213,15 @@ export function registerAgentOwnersRoutes(
               owner_user_id: z.string().uuid().optional(),
             })
             .safeParse(request.body);
-          return parsed.success ? decide(tx, transferAgent, actor.id, parsed.data) : 422;
+          if (!parsed.success) return 422;
+          const status = await decide(tx, transferAgent, actor.id, parsed.data);
+          if (status === 204 && parsed.data.decision === "given") {
+            const [pas] = await tx`SELECT id FROM handover_items WHERE id=${parsed.data.item_id} AND kind='persistent_session'`;
+            refreshBoard = !!pas;
+          }
+          return status;
         });
+        if (refreshBoard) await provider.broadcastAccessChange?.();
         return reply.code(result).send();
       },
     });

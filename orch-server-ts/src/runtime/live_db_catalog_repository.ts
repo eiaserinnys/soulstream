@@ -1,3 +1,4 @@
+import { effectiveSessionPerson } from "../session/effective_session_person.js";
 import type { InMemoryNodeRegistry } from "../node/registry.js";
 import { hasOwn } from "../http/route_validation.js";
 import {
@@ -636,13 +637,14 @@ function createSessionResourceAccessRepository(
       return new Map(rows.map(row => [String(row.key), nonEmptyStringOrNull(row.folder_id)]));
     },
     async getSessionAccessRecord(sessionId) {
-      const rows = await (await sqlResolver.resolveSql())`
-        SELECT session_id, folder_id, session_type,created_by_user_id FROM session_get(${sessionId}) LIMIT 1
+      const sql = await sqlResolver.resolveSql();
+      const rows = await sql`
+        SELECT session_id, folder_id, session_type,${effectiveSessionPerson(sql)} AS access_user_id FROM session_get(${sessionId}) s LIMIT 1
       `;
       const row = rows[0];
       if (row === undefined) return null;
       return {
-        creator:String(row.created_by_user_id),
+        creator:String(row.access_user_id),
         sessionId: String(row.session_id ?? sessionId),
         folderId: nonEmptyStringOrNull(row.folder_id),
         sessionType: nonEmptyStringOrNull(row.session_type),
