@@ -28,12 +28,13 @@ export class TaskEngineFailureRecovery {
     task: Task,
     err: unknown,
     activeInterventions: readonly InterventionMessage[] = [],
+    options: { allowAcceptedSuccessor?: boolean } = {},
   ): Promise<ExecuteFailureDisposition> {
     const message = this.errorMessage(err);
     if (isolationPreparationFailureDetail(err) !== undefined) {
       this.deps.reportIsolationRefusal?.(task.agentSessionId);
     }
-    const successorOwner = task.runnerIsOfflineReplay
+    const successorOwner = task.runnerIsOfflineReplay || options.allowAcceptedSuccessor === false
       ? undefined
       : distinctAcceptedSuccessorOwner(task, activeInterventions);
     if (task.status === "running" && successorOwner !== undefined) {

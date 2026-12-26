@@ -388,6 +388,10 @@ export class CodexAppServerEngineAdapter implements EnginePort {
           ), hookTrust),
         );
       } catch (error) {
+        if (error instanceof AppServerRpcError
+          && error.message.toLowerCase().includes("already has an active writer")) {
+          throw new CodexActiveWriterError();
+        }
         if (isNoRolloutFoundResumeError(error)) {
           this.logger.warn(
             { err: error, threadId: params.resumeSessionId },
@@ -566,10 +570,17 @@ function withExtraConfig<P extends { config?: JsonObject | null }>(
   return extra ? { ...params, config: { ...params.config, ...extra } } : params;
 }
 
+class CodexActiveWriterError extends Error {
+  constructor() {
+    super("Another Codex process or app currently has this thread open and holds its writer lock.");
+  }
+}
+
 function fatalErrorPayload(error: Error): SSEEventPayload {
   return {
     type: "error",
     message: error.message,
+    ...(error instanceof CodexActiveWriterError ? { error_code: "codex_active_writer" } : {}),
     fatal: true,
     timestamp: Date.now() / 1000,
   } as SSEEventPayload;
