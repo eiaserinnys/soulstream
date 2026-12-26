@@ -15,7 +15,7 @@ import {
   createIsolationHostPorts,
   type IsolationHostRunCommand,
 } from "../runner/session_isolation_host_ports.js";
-import { verifyCodexGrant } from "../runner/session_isolation_host_ports_auth.js";
+import { createCachedCodexVersionCommand, type CodexVersionCommand, verifyCodexGrant } from "../runner/session_isolation_host_ports_auth.js";
 import { runnerProcessPaths } from "../runner/runner_process_paths.js";
 import {
   restrictedIsolationBackend,
@@ -90,6 +90,7 @@ export function composeSessionIsolation(
     settings: sessionIsolationSettingsFromEnv(env),
     centralDocument: deps.centralDocument,
   });
+  const cachedCodexVersionCommand = createCachedCodexVersionCommand((command, args, options) => createDefaultRunCommand()(command, args, options));
   return {
     runtime,
     host: createRunnerIsolationHost(deps, runtime),
@@ -98,13 +99,14 @@ export function composeSessionIsolation(
       actorSessionId: sessionId,
       taskWorktreeId,
     })).worktreeIds,
-    verifyRestrictedCodexAuth: async () => await verifyRestrictedCodexAuth(deps, runtime),
+    verifyRestrictedCodexAuth: async () => await verifyRestrictedCodexAuth(deps, runtime, cachedCodexVersionCommand),
   };
 }
 
 async function verifyRestrictedCodexAuth(
   deps: SessionIsolationCompositionDeps,
   runtime: SessionIsolationRuntime,
+  defaultRunCommand: CodexVersionCommand,
 ): Promise<boolean> {
   const probe = deps.codexAuthProbe ?? {};
   if ((probe.platform ?? process.platform) === "win32") return true;
@@ -116,7 +118,7 @@ async function verifyRestrictedCodexAuth(
       homeDirectory,
       uid: probe.uid ?? posixUid(),
       codexExecutable: await resolveCodexExecutable(deps.codexCliPath?.path),
-      runCommand: probe.runCommand ?? createDefaultRunCommand(),
+      runCommand: probe.runCommand ?? defaultRunCommand,
     });
     return true;
   } catch (error) {
