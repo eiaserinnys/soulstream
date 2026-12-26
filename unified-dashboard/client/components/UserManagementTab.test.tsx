@@ -115,3 +115,16 @@ it("refreshes the user list after a PATCH with no user in the response", async (
     container.remove();
   }
 });
+
+it.each([true, false])("explains access when changing disabled from %s", async disabled => {
+  const request = async () => Response.json({ users: [{ ...USERS.users[0], disabled }], folders: [] });
+  const view = createDomView();
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  try {
+    await view.render(<UserManagementTab request={request} />);
+    await settle();
+    await act(async () => view.container.querySelector<HTMLButtonElement>('[title="Edit user"]')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-labelledby="user-disabled-label"]')!.click());
+    expect(document.body.textContent).toContain(disabled ? "현재 역할과 폴더" : "삭제되는 항목은 없습니다");
+  } finally { vi.unstubAllGlobals(); await view.dispose(); }
+});

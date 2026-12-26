@@ -71,7 +71,7 @@ const EMPTY_FORM: UserFormState = {
   roleIds: [],
 };
 
-export function UserManagementTab({ request = fetch, initialEditor, onOpenAccessExplain }: { onOpenAccessExplain?: () => void; initialEditor?: "edit"; request?: typeof fetch } = {}) {
+export function UserManagementTab({ request = fetch, initialEditor, onHandover, onOpenAccessExplain }: { onHandover?: () => void; onOpenAccessExplain?: () => void; initialEditor?: "edit"; request?: typeof fetch } = {}) {
   const { t } = useTranslation();
   const initializedEditor = useRef(false);
   const saveInFlight = useRef(false);
@@ -316,6 +316,12 @@ export function UserManagementTab({ request = fetch, initialEditor, onOpenAccess
                 <Switch aria-labelledby="user-disabled-label" disabled={saving} checked={form.disabled}
                   onCheckedChange={(checked) => setForm((current) => ({ ...current, disabled: Boolean(checked) }))} />
               </div>}
+              {editingEmail && users.some(user => user.email === editingEmail && Boolean(user.disabled) !== form.disabled) && (
+                <p className="text-sm text-muted-foreground">
+                  {t(form.disabled ? "admin.handover.off" : "admin.handover.on")}{" "}
+                  {form.disabled && <Button size="sm" variant="link" disabled={saving} onClick={onHandover}>{t("settings.tabs.agent_owners.label")}</Button>}
+                </p>
+              )}
               <div className={cn("space-y-2", form.isAdmin && "opacity-50")}>
                 <div className="text-sm font-medium text-muted-foreground">{t("admin.users.directLabel")}</div>
                 <p className="text-sm text-muted-foreground">{form.isAdmin ? t("admin.users.adminAccess") : t("admin.users.directRoles")}</p>

@@ -301,8 +301,8 @@
       "description": "搜索并导出审计记录。"
     },
     "agent_owners": {
-      "label": "没有所有者的智能体",
-      "description": "为智能体分配新所有者"
+      "label": "交接",
+      "description": "查看离开用户留下的项目并交接"
     },
     "contradictions": {
       "label": "权限冲突",

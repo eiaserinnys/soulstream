@@ -112,6 +112,14 @@ export async function readHandovers(sql: LivePostgresSql) {
     ) maker ON true
     LEFT JOIN users person ON person.id=COALESCE(p.created_by_user_id,s.created_by_user_id,c.created_by_user_id,j.created_by_user_id,maker.id)
     WHERE h.ended_at IS NULL ORDER BY i.kind,i.title,i.id`;
+  for (const handover of handovers) {
+    const rows = items.filter(item => item.handover_id === handover.id);
+    if (!rows.length) continue;
+    const current = await inventory(sql, handover.user_id);
+    for (const item of rows) {
+      item.still_theirs = current.some(row => row.kind === item.kind && row.item_id === item.item_id);
+    }
+  }
   return { handovers, items };
 }
 

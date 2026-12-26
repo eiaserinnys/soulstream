@@ -9,7 +9,7 @@ from playwright.sync_api import expect, sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from settings_toolbar_fakes import DIST, Fake, new_page, open_settings, serve
 
-TAB = "소유자 없는 에이전트"
+TAB = "인계"
 NAME = "고객 지원 운영 및 에이전트 작업 배정을 관리하는 프로젝트 프로필"
 RECIPIENT = "enabled-user"
 AGENTS = [{
@@ -42,6 +42,8 @@ def exercise(browser, base, output, width):
         posts.append(route.request.post_data_json)
         route.fulfill(status=503 if len(posts) == 1 else 204)
 
+    page.route("**/api/admin/handovers", lambda route: route.fulfill(json={"handovers": [], "items": []}))
+    page.route("**/api/admin/users", lambda route: route.fulfill(json={"users": []}))
     page.route("**/api/admin/agent-owners", lambda route: loads.append(route))
     page.route("**/api/admin/agent-owners/hand-over", save)
     settings, nav = open_records(page, base)
@@ -116,7 +118,7 @@ def exercise(browser, base, output, width):
     expect(confirm).to_be_focused()
     confirm.press("Enter")
     expect(dialog).to_have_count(0)
-    empty = detail.get_by_text("새 소유자가 필요한 에이전트가 없습니다.")
+    empty = detail.get_by_text("인계할 항목이 없습니다.")
     expect(empty).to_be_visible()
     expect(empty.locator("..")).to_be_focused()
     shot("empty")
