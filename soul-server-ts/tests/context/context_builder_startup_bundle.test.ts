@@ -176,7 +176,11 @@ it.each([true, false])("reads only visible project guidance (parent visible=%s)"
       visible: parentVisible ? ["folder-root", "folder-child"] : ["folder-child"],
       bundle: { ...bundle, folders: folders.map(f => ({ ...f, project_page_id: "page-" + f.id })) } as unknown as import("../../src/control_plane/session_data_host_client.js").SessionStartBundle }),
   }, logger, resolver);
-  const ctx = await builder.build(task(), profile);
+  const started = { ...task(), modelPreset: "selected-model" };
+  const ctx = await builder.build(started, profile);
+  expect(started).toMatchObject({ profileId: agent.id, modelPreset: "selected-model" });
+  expect(ctx.combinedContextItems.find(i => i.key === "soulstream_session")?.content)
+    .toMatchObject({ agent_id: agent.id, current_node_id: "node-A" });
   const page = JSON.stringify(ctx.combinedContextItems.find(i => i.key === "page_context"));
   expect(page).toContain("page-folder-child [[other-page]]");
   expect(page.includes("page-folder-root")).toBe(parentVisible);
