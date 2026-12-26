@@ -318,6 +318,12 @@
       "note": "카드 연결이 반응할 상대 카드 상태를 적는 설정 칸이라 이 표에는 전이가 없다"
     },
     {
+      "id": "handovers-atom-state",
+      "kind": "value",
+      "store": "pg:handovers.atom_state",
+      "note": "이 칸을 쓰는 코드가 아직 없어 CHECK 값만 있다. 쓰는 코드가 들어올 때 sql 항목으로 바꾼다."
+    },
+    {
       "id": "runner-intervention-inbox-application-state",
       "kind": "value",
       "store": "sqlite:runner_intervention_inbox.application_state",
