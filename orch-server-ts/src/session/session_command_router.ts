@@ -18,14 +18,15 @@ import {
 } from "./session_create_node_selector.js";
 import { DEFAULT_SESSION_CREATE_RECONCILE_TIMEOUT_MS } from "../node/node_timeouts.js";
 import { isRecord } from "@soulstream/wire-schema/json-record";
+import { readySandboxBackends } from "@soulstream/wire-schema/sandbox-backends";
 import { allowsAccount } from "@soulstream/wire-schema/account-scope";
 import type { AgentLaunchProjection, AccountScopes, SteeringInvoker } from "./agent_effective_permission.js";
 
 type ExecutionTier = "full" | "restricted";
 
 export function supportsExecutionTier(capabilities: NodeConnectionSnapshot["capabilities"], tier: ExecutionTier, backend?: string) {
-  return tier !== "restricted" ||
-    (capabilities.non_admin_sandbox_v1 === true && (backend === undefined || backend === "claude"));
+  if (tier !== "restricted") return true;
+  return backend !== undefined && readySandboxBackends(capabilities).includes(backend);
 }
 
 export type ExecutionAccounts = {
@@ -381,8 +382,10 @@ export class SessionCommandRouter {
     tier: ExecutionTier,
     backend?: string,
     launch?: AgentLaunchProjection,
+    localLlm = false,
   ): void {
-    if (supportsExecutionTier(node.capabilities, tier, backend)) return;
+    if (supportsExecutionTier(node.capabilities, tier, backend) ||
+        (localLlm && readySandboxBackends(node.capabilities).length > 0)) return;
     this.reportIsolationRefusal?.(agentSessionId, launch);
     throw new SessionCommandRouteError({
       code: "SESSION_ISOLATION_UNAVAILABLE",

@@ -1,3 +1,4 @@
+import { VERIFIED_SANDBOX_BACKENDS } from "@soulstream/wire-schema/sandbox-backends";
 import { allowsAccount } from "@soulstream/wire-schema/account-scope";
 import { usageProviderForExecution, isClaudeAccountPoolTarget } from "./usage_provider.js";
 import { explicitTools, hostMessages, readAccountScopes, TurnAccessUnavailableError, type HostDecision } from "../security/host_access.js";
@@ -395,6 +396,7 @@ export interface TaskExecutorOptions {
    * `resolveDecision`을 부른다.
    */
   sessionIsolation?: SessionIsolationTurnGate;
+  sandboxReady?: () => boolean;
   profileWorkspaceResolver?: ProfileWorkspaceResolver;
   /** 일반 세션 실행 중 한도 전환. 미주입이면 동작하지 않는다. */
   sessionModelFallbackRuntime?: SessionModelFallbackRuntime;
@@ -1061,13 +1063,17 @@ export class TaskExecutor {
     if (decision) this.applyAccountAccess(task, agent, backend, decision);
     const requiresIsolation = task.requiredExecutionTier === "restricted" || decision?.requiredTier === "restricted";
     if (requiresIsolation) {
+      if (this.options.sandboxReady?.() === false) {
+        throw new SessionIsolationUnavailableError("This worker's sandbox toolchain is unavailable");
+      }
       if (process.platform !== "linux") {
         throw new SessionIsolationUnavailableError("Non-Admin sessions require a Linux sandbox");
       }
       if (!this.options.sessionIsolation) {
         throw new SessionIsolationUnavailableError("Non-Admin sessions require SESSION_ISOLATION_MODE=enforce");
       }
-      if (backend !== "claude" || (task.sessionType ?? "claude") !== "claude") {
+      if (!VERIFIED_SANDBOX_BACKENDS.includes(backend) ||
+          !VERIFIED_SANDBOX_BACKENDS.includes(task.sessionType ?? backend)) {
         throw new SessionIsolationUnavailableError("Non-Admin sessions require the Claude sandbox runner");
       }
     }
@@ -2286,8 +2292,11 @@ export class TaskExecutor {
         }
         this.applyAccountAccess(task, agent, runner.engine.backendId, decision);
         scopedSteering = decision.scopedSteering === true;
+        if (decision.requiredTier === "restricted" && this.options.sandboxReady?.() === false) {
+          throw new SessionIsolationUnavailableError("This worker's sandbox toolchain is unavailable");
+        }
         if (decision.requiredTier === "restricted" &&
-            (runner.engine.backendId !== "claude" ||
+            (!VERIFIED_SANDBOX_BACKENDS.includes(runner.engine.backendId) ||
               !isEffectivePermissionIsolation(runner.isolation))) {
           if (!firstTurn && runner.engine.backendId === "claude" && scopedSteering) {
             task.interventionQueue = [...currentTurnInterventions, ...task.interventionQueue];

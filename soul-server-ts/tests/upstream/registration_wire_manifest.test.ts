@@ -73,3 +73,24 @@ describe("node registration frame release_manifest", () => {
     expect(Object.keys(msg.release_manifest!).sort()).toEqual([...WIRE_RELEASE_MANIFEST_KEYS].sort());
   });
 });
+
+it("advertises readiness on each registration and keeps the legacy Claude flag", () => {
+  let ready = true;
+  const registration = () => buildRegistrationMsg({
+    nodeId: "node-l-ts",
+    host: "127.0.0.1",
+    port: 4205,
+    userName: "",
+    agentRegistry: new AgentRegistry([agent, { ...agent, id: "codex", backend: "codex" }]),
+    nonAdminSandboxEnabled: () => ready,
+  });
+  expect(registration().capabilities).toMatchObject({
+    non_admin_sandbox_backends_v1: ["claude"],
+    non_admin_sandbox_v1: true,
+  });
+  ready = false;
+  expect(registration().capabilities).toMatchObject({
+    non_admin_sandbox_backends_v1: [],
+    non_admin_sandbox_v1: false,
+  });
+});

@@ -1,3 +1,4 @@
+import { readySandboxBackends } from "@soulstream/wire-schema/sandbox-backends";
 import { accountKey, type Backend } from "../session/backend_permission.js";
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { claudePermissions } from "../usage/account_visibility.js";
@@ -86,7 +87,7 @@ export function registerBackendSetupRoutes(app: FastifyInstance, options: Backen
           }).map(account => account.email) ?? [] : [] };
       });
       return { name: node.nodeId, system: node.osPlatform ?? "unknown",
-        sandbox: node.capabilities?.non_admin_sandbox_v1 === true, backends };
+        sandbox: readySandboxBackends(node.capabilities ?? {}).length > 0, backends };
     });
     const rows = nodes.flatMap(node => node.backends);
     const eligible = !rows.some(row => row.state === "connected")

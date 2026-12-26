@@ -248,11 +248,12 @@ function makeQueuedNextTurn() {
 
 describe("TaskExecutor turn isolation gate", () => {
   it.each([
-    { policyDigest: "digest-1:non-admin", accepted: true },
-    { policyDigest: "digest-1", accepted: false },
+    { policyDigest: "digest-1:non-admin", ready: true, accepted: true },
+    { policyDigest: "digest-1", ready: true, accepted: false },
+    { policyDigest: "digest-1:non-admin", ready: false, accepted: false },
   ])(
     "checks the recovered runner isolation before consuming the next turn (%s)",
-    async ({ policyDigest, accepted }) => {
+    async ({ policyDigest, ready, accepted }) => {
       const turns: EngineExecuteParams[] = [];
       const recovered = makeAdoptableRunner(makeEngine(turns), {
         tier: "restricted",
@@ -275,6 +276,7 @@ describe("TaskExecutor turn isolation gate", () => {
         engineFactory: () => makeEngine([]),
         runnerProcessFactory,
         turnAccess: vi.fn().mockResolvedValue(decision),
+        sandboxReady: () => ready,
       });
 
       const completion = executor.recoverRegisteredRunner(

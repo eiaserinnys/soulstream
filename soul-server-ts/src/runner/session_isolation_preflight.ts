@@ -90,6 +90,17 @@ export function assertIsolationToolchainReady(
     failures.push(`sandbox resolv.conf is missing: ${input.resolvConfPath}`);
   }
 
+  failures.push(...isolationUserNamespaceFailures(probe));
+
+  if (failures.length > 0) {
+    throw new SessionIsolationUnavailableError(failures.join("; "));
+  }
+}
+
+export function isolationUserNamespaceFailures(
+  probe: IsolationToolchainProbe = defaultIsolationToolchainProbe,
+): string[] {
+  const failures: string[] = [];
   const userNamespaceLimit = probe.readTextFile(USER_NAMESPACES_LIMIT_PATH);
   if (userNamespaceLimit === null) {
     failures.push(`user namespaces are unavailable: ${USER_NAMESPACES_LIMIT_PATH} is missing`);
@@ -103,8 +114,5 @@ export function assertIsolationToolchainReady(
       `unprivileged user namespaces are disabled: ${UNPRIVILEGED_USERNS_CLONE_PATH} is ${unprivilegedClone.trim()}`,
     );
   }
-
-  if (failures.length > 0) {
-    throw new SessionIsolationUnavailableError(failures.join("; "));
-  }
+  return failures;
 }

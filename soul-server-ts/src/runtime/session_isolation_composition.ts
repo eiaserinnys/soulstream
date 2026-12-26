@@ -1,3 +1,4 @@
+import { defaultIsolationToolchainProbe, isolationUserNamespaceFailures } from "../runner/session_isolation_preflight.js";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -62,6 +63,7 @@ export interface SessionIsolationCompositionDeps {
 export interface SessionIsolationComposition {
   /** restricted 판정과 정책 digest의 유일한 원천. */
   runtime: SessionIsolationRuntime;
+  sandboxReady(): boolean;
   /** restricted 러너 준비 경로. 팩토리에 주입될 때만 isolationSupported가 true가 된다. */
   host: RunnerIsolationHost;
   /**
@@ -94,6 +96,13 @@ export function composeSessionIsolation(
   return {
     runtime,
     host: createRunnerIsolationHost(deps, runtime),
+    sandboxReady() {
+      if (process.platform !== "linux" || !env.SOUL_RUNNER_STATE_DIR) return false;
+      const { bwrap, pasta, unshare, setpriv, nft } = runtime.tools;
+      return isolationUserNamespaceFailures().length === 0 && [bwrap, pasta, unshare, setpriv, nft].every(
+        path => typeof path === "string" && isAbsolute(path) && defaultIsolationToolchainProbe.isExecutableFile(path),
+      );
+    },
     worktreeAttachmentIds: async (sessionId, taskWorktreeId) => (await collectSessionWorktrees({
       worktreeService: deps.worktreeService,
       actorSessionId: sessionId,
