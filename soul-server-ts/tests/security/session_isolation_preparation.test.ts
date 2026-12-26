@@ -396,26 +396,29 @@ describe("prepareIsolationPlan", () => {
       writable: true,
     });
 
-    // Git view: 공유 4개 디렉터리는 RW, hooks/info와 packed-refs는 RO.
     const viewRoot = join(sandbox, "git-common", "soulstream");
-    expect(bindingOf(prepared.spec.bindings, fixture.commonDir)).toMatchObject({
-      source: viewRoot,
-      writable: true,
-    });
-    for (const name of ["objects", "refs", "logs", "worktrees"]) {
-      expect(
-        bindingOf(prepared.spec.bindings, join(fixture.commonDir, name)),
-      ).toMatchObject({ writable: true });
+    const host = join(sandbox, "git-common-ro", "soulstream");
+    const config = join(sandbox, "git-common-state", "soulstream", "config");
+    expect(prepared.spec.bindings).toEqual(expect.arrayContaining([
+      { source: viewRoot, destination: fixture.commonDir, writable: false },
+      { source: viewRoot, destination: viewRoot, writable: false },
+      { source: fixture.commonDir, destination: host, writable: false },
+      { source: "/dev/null", destination: join(host, "config"), writable: false },
+    ]));
+    for (const name of ["index", "packed-refs"]) {
+      expect(bindingOf(prepared.spec.bindings, join(fixture.commonDir, name))).toBeUndefined();
+      expect(readlinkSync(join(viewRoot, name))).toBe(join(host, name));
     }
-    for (const name of ["hooks", "info", "packed-refs", "index"]) {
-      expect(
-        bindingOf(prepared.spec.bindings, join(fixture.commonDir, name)),
-      ).toMatchObject({ writable: false });
+    for (const name of ["objects", "refs", "logs", "worktrees", "hooks", "info"]) {
+      const binding = bindingOf(prepared.spec.bindings, join(fixture.commonDir, name));
+      expect(binding?.writable).toBe(name !== "hooks" && name !== "info");
+      expect(lstatSync(join(viewRoot, name)).isDirectory()).toBe(true);
     }
+    expect(readlinkSync(join(viewRoot, "config"))).toBe(config);
+    expect(lstatSync(join(viewRoot, "HEAD")).isFile()).toBe(true);
     expect(readFileSync(join(viewRoot, "config"), "utf8")).toBe("[core]\n");
-    expect(lstatSync(join(viewRoot, "config")).mode & 0o777).toBe(0o600);
+    expect(lstatSync(config).mode & 0o777).toBe(0o600);
     expect(readFileSync(join(viewRoot, "HEAD"), "utf8")).toBe("ref: refs/heads/main\n");
-
     // mask: 홈 인증 루트, PM2, user bus, 정책 민감 루트, runner state 전체.
     const maskedPaths = prepared.spec.masks.map((mask) => mask.path);
     for (const path of [
@@ -521,20 +524,17 @@ describe("prepareIsolationPlan", () => {
     expect(prepared.contextNotice).not.toContain(fixture.canonicalCodex);
   });
 
-  it("skips the checkout index binding and removes the stale view placeholder when the host index is missing", async () => {
+  it("replaces a stale index placeholder even on repeated preparation without a host index", async () => {
     const fixture = await makeFixture();
-    const viewRoot = join(fixture.sessionDir, "sandbox", "git-common", "soulstream");
-    // bwrap은 파일 bind의 목적지에 0바이트 자리 파일을 남긴다. 호스트 index가
-    // 없으면 그 파일이 그대로 보이고 0바이트 index는 git을 fatal로 멈춘다.
-    touch(fixture.root, join(viewRoot, "index"));
-    rmSync(join(fixture.commonDir, "index"), { force: true });
-
-    const prepared = await prepareIsolationPlan(fixture.input, fixture.ports);
-
-    expect(
-      bindingOf(prepared.spec.bindings, join(fixture.commonDir, "index")),
-    ).toBeUndefined();
-    expect(lstatSyncOrNull(join(viewRoot, "index"))).toBeNull();
+    const sandbox = join(fixture.sessionDir, "sandbox");
+    const index = join(sandbox, "git-common", "soulstream", "index");
+    touch(fixture.root, index);
+    rmSync(join(fixture.commonDir, "index"));
+    for (let turn = 0; turn < 2; turn++) {
+      const prepared = await prepareIsolationPlan(fixture.input, fixture.ports);
+      expect(bindingOf(prepared.spec.bindings, join(fixture.commonDir, "index"))).toBeUndefined();
+      expect(readlinkSync(index)).toBe(join(sandbox, "git-common-ro", "soulstream", "index"));
+    }
   });
 
   it("binds the sandbox resolver to the real path of a symlinked host resolver", async () => {

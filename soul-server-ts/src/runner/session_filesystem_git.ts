@@ -1,4 +1,4 @@
-import { rm } from "node:fs/promises";
+import { rm, symlink } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 
 import type {
@@ -133,12 +133,19 @@ export async function prepareGitView(
     await ports.ensureDirectory(viewRoot, 0o700);
     const viewRootReal = await ports.resolveRealPath(viewRoot);
 
-    // 전용 view를 원래 common-dir 절대 위치에 올린다.
-    bindings.push({
-      source: viewRootReal,
-      destination: commonDirectory,
-      writable: true,
-    });
+    const hostRoDir = join(sandboxDirectory, "git-common-ro", repository.repoId);
+    const stateDir = join(sandboxDirectory, "git-common-state", repository.repoId);
+    await ports.ensureDirectory(hostRoDir, 0o700);
+    await ports.ensureDirectory(stateDir, 0o700);
+    const hostRoDirReal = await ports.resolveRealPath(hostRoDir);
+    const stateDirReal = await ports.resolveRealPath(stateDir);
+
+    bindings.push(
+      { source: viewRootReal, destination: commonDirectory, writable: false },
+      { source: viewRootReal, destination: viewRootReal, writable: false },
+      { source: commonDirectoryReal, destination: hostRoDirReal, writable: false },
+      { source: "/dev/null", destination: join(hostRoDirReal, "config"), writable: false },
+    );
 
     for (const name of SHARED_GIT_DIRECTORIES) {
       const hostPath = join(commonDirectoryReal, name);
@@ -152,6 +159,7 @@ export async function prepareGitView(
           `git common 항목이 디렉터리가 아닙니다: ${hostPath}`,
         );
       }
+      await ports.ensureDirectory(join(viewRootReal, name), 0o700);
       const source = await ports.resolveRealPath(hostPath);
       bindings.push({
         source,
@@ -164,6 +172,7 @@ export async function prepareGitView(
       const hostPath = join(commonDirectoryReal, name);
       const fact = await ports.lstatPath(hostPath);
       if (!fact || fact.kind !== "directory") continue;
+      await ports.ensureDirectory(join(viewRootReal, name), 0o700);
       const source = await ports.resolveRealPath(hostPath);
       bindings.push({
         source,
@@ -172,35 +181,6 @@ export async function prepareGitView(
       });
     }
 
-    const packedRefs = join(commonDirectoryReal, "packed-refs");
-    const packedRefsFact = await ports.lstatPath(packedRefs);
-    if (packedRefsFact?.kind === "file") {
-      const source = await ports.resolveRealPath(packedRefs);
-      bindings.push({
-        source,
-        destination: join(commonDirectory, "packed-refs"),
-        writable: false,
-      });
-    }
-
-    // 기본 체크아웃의 색인. 상자 안 git이 호스트 색인을 읽기 전용으로 본다.
-    // 호스트에 index가 없으면 바인딩을 만들지 않고, bwrap이 파일 bind의
-    // 목적지에 남긴 0바이트 자리 파일을 지운다. 0바이트 index는 git을
-    // fatal로 멈춘다.
-    const index = join(commonDirectoryReal, "index");
-    const indexFact = await ports.lstatPath(index);
-    if (indexFact?.kind === "file") {
-      const source = await ports.resolveRealPath(index);
-      bindings.push({
-        source,
-        destination: join(commonDirectory, "index"),
-        writable: false,
-      });
-    } else {
-      await rm(join(viewRootReal, "index"), { force: true });
-    }
-
-    // 세션 전용 외곽 값. upstream 설정은 이 사본에만 저장된다.
     const config = join(commonDirectoryReal, "config");
     const configFact = await ports.lstatPath(config);
     if (!configFact || configFact.kind !== "file") {
@@ -208,13 +188,22 @@ export async function prepareGitView(
         `git config를 찾을 수 없습니다: ${config}`,
       );
     }
-    await ports.copyFile(config, join(viewRootReal, "config"), 0o600);
+    const localConfig = join(stateDirReal, "config");
+    await rm(localConfig, { force: true });
+    await ports.copyFile(config, localConfig, 0o600);
+
+    for (const name of ["index", "packed-refs", "config"]) {
+      const link = join(viewRootReal, name);
+      await rm(link, { force: true });
+      await symlink(name === "config" ? localConfig : join(hostRoDirReal, name), link);
+    }
 
     const head = join(commonDirectoryReal, "HEAD");
     const headFact = await ports.lstatPath(head);
     if (!headFact || headFact.kind !== "file") {
       throw new SessionIsolationUnavailableError(`git HEAD를 찾을 수 없습니다: ${head}`);
     }
+    await rm(join(viewRootReal, "HEAD"), { force: true });
     await ports.copyFile(head, join(viewRootReal, "HEAD"), 0o644);
   }
 
