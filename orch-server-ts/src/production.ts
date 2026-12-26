@@ -842,6 +842,7 @@ export async function createLiveProductionApplication(
       authBearerToken: config.auth_bearer_token,
       nodeCredentials: nodeCredentialStore,
       browserReads: pageRepository,
+      pageAccess: request => providers.sessionCatalogRoutes.accessProvider!.resolveAccess({ request }),
       plannerReads: plannerRepository,
       starredFolderOrder: plannerRepository,
       onPageUpdated: ({ pageId, version }) => {

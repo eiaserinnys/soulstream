@@ -1,0 +1,205 @@
+import Fastify from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { pageTools } from "@soulstream/mcp-contract";
+import { evaluateFolders } from "../../src/board/folder_policy.js";
+import { executeMcpTool } from "../../src/mcp/tool_executor.js";
+import { pageHandlers, pageToolRules } from "../../src/mcp/page_handlers.js";
+import type { McpHostOptions } from "../../src/mcp/types.js";
+import { registerPageBrowserRoutes, pageRoutes } from "../../src/page/page_browser_routes.js";
+import { PageRepository } from "../../src/page/page_repository.js";
+import { PageYjsService } from "../../src/page/page_service.js";
+import { createLiveDbSqlResolver } from "../../src/runtime/live_db_sql.js";
+import { createLiveDbCatalogRepository } from "../../src/runtime/live_db_catalog_repository.js";
+import { createSessionStreamEventFilter } from "../../src/session/session_stream_event_filter.js";
+import { createPagePostgresHarness, type PagePostgresHarness } from "./page_postgres_harness.js";
+
+describe("page folder permissions", () => {
+  const app = Fastify();
+  const routes: string[] = [];
+  const people = ["alice", "bob", "admin"];
+  const ids = ["alice", "bob", "unfiled"];
+  let db: PagePostgresHarness;
+  let service: PageYjsService;
+  function access(person: string) {
+    const policy = evaluateFolders(person, ids.slice(0, 2).map(id => ({ id, parent_folder_id: null })),
+      [{ role_id: "member", resource_id: person === "reader" ? "alice" : person, level: person === "reader" ? "view" : "manage" }]);
+    return { restricted: person !== "admin", policy, allowedFolderIds: policy.visible };
+  }
+  function call(person: string, name: keyof typeof pageTools, input: Record<string, unknown>) {
+    if (input.idempotency_key) input.idempotency_key = [name, person, input.idempotency_key].join(":");
+    const options = {
+      pages: { service, logger: app.log }, cards: {},
+      resolveOwnerAccess: () => access(person),
+      resolveSessionOwner: async () => ({ ownerEmail: person + "@example.test", callerInfo: {} }),
+    } as unknown as McpHostOptions;
+    return executeMcpTool(options, name, input, { principal: "internal", nodeId: "test", callerSessionId: person });
+  }
+  beforeAll(async () => {
+    db = await createPagePostgresHarness();
+    await db.sql`INSERT INTO folders(id,name) VALUES ('alice','Alice'),('bob','Bob')`;
+    await db.sql`INSERT INTO sessions(session_id) VALUES ('alice'),('bob'),('admin')`;
+    await db.sql`INSERT INTO users(email) VALUES ('alice@example.test'),('bob@example.test'),('admin@example.test')`;
+    const repository = new PageRepository(createLiveDbSqlResolver({ sql: db.liveSql }));
+    service = new PageYjsService({ repository });
+    app.addHook("onRoute", route => {
+      if (route.method !== "HEAD") routes.push(route.method + " " + route.url);
+    });
+    registerPageBrowserRoutes(app, {
+      service, reads: repository, pageAccess: () => repository.pageAccess(),
+      resolveUser: async req => ({ email: req.headers.person + "@example.test" }),
+      resolveAccess: req => access(String(req.headers.person)),
+    });
+    await app.ready();
+    for (const id of ids) {
+      const result = await call(id === "unfiled" ? "admin" : id, "create_page", {
+        id, title: "Test " + id, folder_id: id === "unfiled" ? undefined : id, idempotency_key: "seed-" + id,
+      });
+      expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
+      await db.sql`INSERT INTO blocks(id,page_id,position_key,block_type,text_plain,properties,collapsed)
+        VALUES (${id},${id},'a','paragraph','link','{}',false)`;
+    }
+    await db.sql`INSERT INTO block_links(id,source_block_id,link_kind,ordinal,source_start,source_end,target_page_id,target_title,target_title_key)
+      SELECT source.id || '-' || target.id, source.id,'mount',row_number() over (partition by source.id order by target.id),0,4,target.id,target.title,target.title_key
+      FROM pages source CROSS JOIN pages target`;
+  }, 60000);
+  afterAll(async () => { await app.close(); await service?.close(); await db?.cleanup(); });
+
+  it("covers every registered page route and tool", () => {
+    expect(routes.sort()).toEqual(Object.keys(pageRoutes).sort());
+    expect(Object.keys(pageHandlers).sort()).toEqual(Object.keys(pageToolRules).sort());
+    expect(Object.keys(pageTools).sort()).toEqual(Object.keys(pageToolRules).sort());
+  });
+
+  for (const person of people) {
+    const headers = { person };
+    const visible = person === "admin" ? ids : [person];
+    it("filters lists, backlinks and every page endpoint for " + person, async () => {
+      for (const url of ["/api/pages", "/api/pages/search?q=Test"]) {
+        const result = await app.inject({ url, headers });
+        expect(result.statusCode, result.body).toBe(200);
+        expect(result.json().items.map((p: {id?: string; pageId?: string}) => p.id ?? p.pageId).sort()).toEqual(visible);
+      }
+      for (const id of ids) {
+        const allowed = visible.includes(id);
+        const base = "/api/pages/" + id;
+        for (const suffix of ["", "/session-defaults", "/backlinks?include_self=true&limit=1"]) {
+          const response = await app.inject({ url: base + suffix, headers });
+          expect(response.statusCode, response.body).toBe(allowed ? 200 : 404);
+          if (allowed && suffix.startsWith("/backlinks")) {
+            expect(response.json().items).toHaveLength(1);
+            expect(Boolean(response.json().nextCursor)).toBe(person === "admin");
+            if (person !== "admin") expect(response.json().items[0].sourcePageId).toBe(person);
+          }
+        }
+        for (const [method, suffix] of [["POST","operations"],["PATCH","starred"]] as const) {
+          const response = await app.inject({ method, url: base + "/" + suffix, headers, payload: {} });
+          expect(response.statusCode).toBe(allowed ? 422 : 404);
+        }
+        const move = await app.inject({ method: "PATCH", url: base + "/folder", headers, payload: { folder_id: id } });
+        expect(move.statusCode).toBe(allowed && id !== "unfiled" ? 200 : 404);
+        const transfer = await app.inject({ method: "POST", url: "/api/pages/block-transfers", headers, payload: {
+          source: { page_id: visible[0], expected_version: 1, expected_state_vector: "!", block_ids: ["a"] },
+          target: { kind: "existing", page_id: id, expected_version: 1, expected_state_vector: "!", parent_id: null, after_block_id: null },
+          idempotency_key: "transfer",
+        } });
+        expect(transfer.statusCode).toBe(allowed ? 422 : 404);
+      }
+    });
+
+    it("applies the same grants to every MCP tool for " + person, async () => {
+      for (const page_id of ids) {
+        const allowed = visible.includes(page_id);
+        for (const tool of ["get_page", "get_page_markdown", "get_backlinks"] as const) {
+          const result = await call(person, tool, { page_id, include_self: true, limit: 1 });
+          expect(Boolean(result.isError), JSON.stringify(result.content)).toBe(!allowed);
+          if (allowed && tool === "get_backlinks") {
+            expect(result.structuredContent?.items).toHaveLength(1);
+            expect(Boolean(result.structuredContent?.next_cursor)).toBe(person === "admin");
+          }
+        }
+        const found = await call(person, "find_page", { title: "Test " + page_id });
+        expect(Boolean(found.structuredContent?.page)).toBe(allowed);
+        if (!allowed) {
+          expect((await call(person, "batch_page_operations", { page_id, expected_version: 1,
+            operations: [{ op: "rename_page", title: "bad" }], idempotency_key: "bad" })).isError).toBe(true);
+          expect((await call(person, "upsert_page_markdown", { page_id, expected_version: 1,
+            markdown: "bad", idempotency_key: "bad" })).isError).toBe(true);
+        }
+      }
+      if (person !== "admin") {
+        expect((await call(person, "create_page", { title: "bad", idempotency_key: "bad" })).isError).toBe(true);
+      }
+    });
+  }
+
+  it("keeps a viewer read-only and denies a person with no visible pages", async () => {
+    const headers = { person: "reader" };
+    expect((await app.inject({ url: "/api/pages/alice", headers })).statusCode).toBe(200);
+    expect((await app.inject({ method: "PATCH", url: "/api/pages/alice/starred", headers,
+      payload: { starred: true, expected_version: 1, idempotency_key: "star" } })).statusCode).toBe(404);
+    expect((await call("reader", "create_page", { title: "bad", folder_id: "alice", idempotency_key: "bad" })).isError).toBe(true);
+    const denied = await app.inject({ url: "/api/pages", headers: { person: "unknown" } });
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json()).toEqual({ detail: "Admin access required" });
+  });
+
+  it("records creators and checks writes and moves on both folders", async () => {
+    for (const person of people) {
+      const id = "write-" + person;
+      const folder_id = person === "admin" ? undefined : person;
+      const create = await call(person, "batch_page_operations", {
+        page: { id, title: id, folder_id }, operations: [{ op: "create_block", temp_id: "t", text: "test" }],
+        idempotency_key: id,
+      });
+      expect(create.isError, JSON.stringify(create.content)).toBeFalsy();
+      const result = await call(person, "upsert_page_markdown", {
+        page_id: id, markdown: "ok", expected_version: 1, idempotency_key: "edit-" + id,
+      });
+      expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
+      const [row] = await db.sql`SELECT email, folder_id FROM pages p JOIN users u ON u.id=p.created_by_user_id WHERE p.id=${id}`;
+      expect(row).toMatchObject({ email: person + "@example.test", folder_id: folder_id ?? null });
+      const url = "/api/pages/" + id;
+      const headers = { person };
+      const read = async () => (await app.inject({ url, headers })).json();
+      const page = await read();
+      const star = await app.inject({ method: "PATCH", url: url + "/starred", headers, payload: {
+        starred: true, expected_version: page.page.version, idempotency_key: "star",
+      } });
+      expect(star.statusCode, star.body).toBe(200);
+      const starred = await read();
+      const change = await app.inject({ method: "POST", url: url + "/operations", headers, payload: {
+        expected_version: starred.page.version, expected_state_vector: starred.state_vector,
+        operations: [{ op: "rename_page", title: "new-" + id }], idempotency_key: "rename",
+      } });
+      expect(change.statusCode, change.body).toBe(200);
+      const source = await read();
+      const transfer = await app.inject({ method: "POST", url: "/api/pages/block-transfers", headers, payload: {
+        source: { page_id: id, expected_version: source.page.version, expected_state_vector: source.state_vector,
+          block_ids: [source.blocks[0].id] },
+        target: { kind: "new", page_id: "extract-" + id, title: "extract-" + id, folder_id },
+        idempotency_key: "extract",
+      } });
+      expect(transfer.statusCode, transfer.body).toBe(200);
+      expect((await app.inject({ url: "/api/pages/extract-" + id, headers })).statusCode).toBe(200);
+      const move = await app.inject({ method: "PATCH", url: "/api/pages/" + id + "/folder", headers: { person },
+        payload: { folder_id: person === "alice" ? "bob" : "alice" } });
+      expect(move.statusCode).toBe(person === "admin" ? 200 : 404);
+    }
+  });
+
+  it("prefers a hidden page over a visible document and rechecks moves on replay", async () => {
+    await db.sql`ALTER TABLE markdown_documents ADD COLUMN IF NOT EXISTS folder_id text`;
+    await db.sql`INSERT INTO markdown_documents(id,title,folder_id) VALUES ('alice','collision','bob'),('doc','doc','bob')`;
+    const repository = createLiveDbCatalogRepository({ sql: db.liveSql }).sessionResourceAccessRepository;
+    const filter = createSessionStreamEventFilter({ accessProvider: { resolveAccess: async () => access("bob") }, repository });
+    const send = (page_id: string) => filter({} as never, { type: "page_updated", page_id, version: 1 });
+    expect(await send("alice")).toBeNull();
+    expect(await send("unfiled")).toBeNull();
+    expect(await send("doc")).toBeTruthy();
+    await db.sql`DELETE FROM markdown_documents WHERE id='doc'`;
+    expect(await send("doc")).toBeNull();
+    expect(await send("bob")).toBeTruthy();
+    await db.sql`UPDATE pages SET folder_id='alice' WHERE id='bob'`;
+    expect(await send("bob")).toBeNull();
+  });
+});

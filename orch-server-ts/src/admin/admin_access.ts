@@ -41,7 +41,7 @@ function normalizedEmail(value: unknown): string | undefined {
 // Match the registered route template, including parameterized and nested routes.
 export function registerAdminSurfaces(app: import("fastify").FastifyInstance, provider: AdminAccessProvider, auth?: ServiceBearerOptions, routes: SetupRoutes = {}) {
   registerSetupChecks(app, provider, routes);
-  const surface = /^\/api\/(?:agent-profiles|context-bundles|skill-guides|pages|planner|atom)(?:\/|$)/;
+  const surface = /^\/api\/(?:agent-profiles|context-bundles|skill-guides|planner|atom)(?:\/|$)/;
   app.addHook("onRequest", async (request, reply) => {
     if (auth && ((request.method === "GET" && request.routeOptions.url === "/api/agent-profiles/runtime")
       || (request.method === "POST" && request.routeOptions.url === "/api/agent-profiles/runtime/steering-turn"))

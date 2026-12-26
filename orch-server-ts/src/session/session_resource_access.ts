@@ -30,6 +30,7 @@ export type SessionAccessRecord = {
 };
 
 export type SessionResourceAccessRepository = {
+  readonly pageUpdateTarget?: (id: string) => Promise<{ kind: "page" | "document"; folder: string | null } | null>;
   readonly boardTargetFolders?: (targets: {key:string; kind:string; id:string}[]) => Promise<Map<string,string | null>>;
   readonly getSessionAccessRecord: (
     sessionId: string,

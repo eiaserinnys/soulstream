@@ -413,3 +413,40 @@ function createFilterHarness(options: {
     filter: createSessionStreamEventFilter({ accessProvider, repository }),
   };
 }
+
+describe("page updates", () => {
+  const request = {} as FastifyRequest;
+  const event = { type: "page_updated", page_id: "page", version: 1 };
+  const lookup = vi.fn<NonNullable<SessionResourceAccessRepository["pageUpdateTarget"]>>();
+  function subscriber(person: string) {
+    return createSessionStreamEventFilter({
+      accessProvider: { resolveAccess: async () => ({ restricted: person !== "admin", allowedFolderIds: [person] }) },
+      repository: {
+        listFoldersForAccess: async () => [{ id: "alice" }, { id: "bob" }],
+        getSessionAccessRecord: async () => null,
+        pageUpdateTarget: lookup,
+      },
+    });
+  }
+  it("checks the current folder for each recipient on delivery and replay", async () => {
+    const alice = subscriber("alice"), bob = subscriber("bob");
+    for (const kind of ["page", "document"] as const) {
+      lookup.mockResolvedValue({ kind, folder: "alice" });
+      expect(await alice(request, event)).toBe(event);
+      expect(await bob(request, event)).toBeNull();
+      expect(await bob(request, event)).toBeNull();
+      lookup.mockResolvedValue({ kind, folder: "bob" });
+      expect(await alice(request, event)).toBeNull();
+      lookup.mockResolvedValue({ kind, folder: null });
+      expect(await alice(request, event)).toBeNull();
+    }
+    lookup.mockResolvedValue(null);
+    expect(await bob(request, event)).toBeNull();
+    lookup.mockClear();
+    expect(await subscriber("admin")(request, event)).toBe(event);
+    expect(await bob(request, { ...event, page_id: 42 })).toBeNull();
+    expect(lookup).not.toHaveBeenCalled();
+    lookup.mockRejectedValueOnce(new Error("lookup"));
+    await expect(bob(request, event)).rejects.toThrow("lookup");
+  });
+});

@@ -22,6 +22,7 @@ export interface PageYjsRouteOptions {
   authBearerToken: string;
   environment?: string;
   nodeCredentials: NodeCredentialResolver | null;
+  pageAccess?: PageBrowserRouteOptions["resolveAccess"];
   resolveBrowserUser?: PageBrowserRouteOptions["resolveUser"];
   browserReads?: PageBrowserRouteOptions["reads"];
   resolveAgentId?: PageBrowserRouteOptions["resolveAgentId"];
@@ -48,6 +49,8 @@ export function registerPageYjsRoutes(
     registerPageBrowserRoutes(app, {
       service,
       reads: options.browserReads,
+      resolveAccess: options.pageAccess,
+      pageAccess: () => service.pageAccess(),
       resolveUser: options.resolveBrowserUser,
       resolveAgentId: options.resolveAgentId,
     });

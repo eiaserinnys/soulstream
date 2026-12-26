@@ -612,6 +612,16 @@ function createSessionResourceAccessRepository(
   sqlResolver: LiveDbSqlResolver,
 ): SessionResourceAccessRepository {
   return {
+    async pageUpdateTarget(id) {
+      const sql = await sqlResolver.resolveSql();
+      const [row] = await sql`
+        SELECT 'page' AS kind, folder_id FROM pages WHERE id = ${id}
+        UNION ALL
+        SELECT 'document', folder_id FROM markdown_documents WHERE id = ${id}
+          AND NOT EXISTS (SELECT 1 FROM pages WHERE id = ${id})
+      `;
+      return row ? { kind: row.kind === "page" ? "page" : "document", folder: nonEmptyStringOrNull(row.folder_id) } : null;
+    },
     async boardTargetFolders(targets) {
       const sql = await sqlResolver.resolveSql();
       const rows = await sql`

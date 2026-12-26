@@ -188,6 +188,10 @@
     {
       "id": "047_home_page_folders.sql",
       "sha256": "103b0c09633076713ba9b10b4a71f14b7a65b24aec9ed7b163f903b0d3f235ff"
+    },
+    {
+      "id": "049_pages_folder.sql",
+      "sha256": "fb8db4cf4ac73a663f7fd62f0b810029e5a2ae8496d14c9bf02098b3a6a07f2f"
     }
   ]
 }

@@ -5736,4 +5736,5 @@ ALTER TABLE folders ADD COLUMN IF NOT EXISTS home_user_id UUID UNIQUE REFERENCES
 CREATE UNIQUE INDEX IF NOT EXISTS folders_one_people_root ON folders (kind) WHERE kind = 'people_root';
 
 ALTER TABLE pages ADD COLUMN IF NOT EXISTS folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_pages_folder_id ON pages (folder_id);
 ALTER TABLE pages ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL;

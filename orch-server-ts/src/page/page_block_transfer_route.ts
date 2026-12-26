@@ -1,3 +1,4 @@
+import { pageAllowed, pageCall } from "./page_access.js";
 import { Buffer } from "node:buffer";
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -46,18 +47,31 @@ const transferSchema = z.object({
 export function registerPageBlockTransferRoute(
   app: FastifyInstance,
   options: {
+    pageAccess?: PageYjsService["pageAccess"];
     service: Pick<PageYjsService, "transferBlocks">;
     resolveUser(request: FastifyRequest): Promise<{ email?: string; sub?: string } | null>;
   },
 ): void {
   app.post("/api/pages/block-transfers", async (request, reply) => {
-    const user = await options.resolveUser(request);
-    const userId = user?.email || user?.sub;
+    const caller = pageCall.getStore();
+    const userId = caller?.email;
     if (typeof userId !== "string" || !userId.trim()) {
       return sendDetailError(reply, 401, "UNAUTHORIZED", "Dashboard user authentication required");
     }
     const parsed = transferSchema.safeParse(request.body ?? {});
     if (!parsed.success) return invalid(reply, parsed.error.message);
+    const { source, target } = parsed.data;
+    if (caller?.access.restricted) {
+      const permissions = await options.pageAccess?.();
+      if (!permissions || !await permissions.can(source.page_id, "edit") ||
+          (target.kind === "existing"
+            ? !await permissions.can(target.page_id, "edit")
+            : !pageAllowed(caller.access, target.folder_id ?? null, "edit") ||
+              (await permissions.folder(target.page_id) !== undefined && !await permissions.can(target.page_id, "edit")))) {
+        return sendDetailError(reply, 404, "PAGE_NOT_FOUND", "page not found");
+      }
+    }
+    if (caller && target.kind === "new") caller.creation = { folder: target.folder_id ?? null, id: target.page_id };
     let sourceVector: Uint8Array;
     let targetVector: Uint8Array | undefined;
     try {

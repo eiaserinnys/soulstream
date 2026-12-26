@@ -615,7 +615,7 @@ CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHE
     ALTER TABLE folders ALTER COLUMN created_by_user_id SET DEFAULT creation_owner(NULL,NULL);
     ALTER TABLE cards ALTER COLUMN created_by_user_id SET DEFAULT creation_owner(NULL,NULL);
   `);
-  for (const file of ["006_card_links.sql", "007_verification_conditions.sql", "025_card_rule_links.sql"])
+  for (const file of ["006_card_links.sql", "007_verification_conditions.sql", "025_card_rule_links.sql", "047_home_page_folders.sql"])
     await sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/" + file, import.meta.url), "utf8"));
   await installCurrentAuditSchema(sql);
 }
