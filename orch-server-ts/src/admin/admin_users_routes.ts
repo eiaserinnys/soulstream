@@ -1,3 +1,4 @@
+import { registerPlacement, type PlacementProvider } from "./page_placement_routes.js";
 import { registerAtomConnectionRoutes, type AtomConnectionDependencies } from "../atom/atom_connection_routes.js";
 import { agentOwnersRequirements, registerAgentOwnersRoutes } from "./agent_owners_routes.js";
 import { accessExplainRequirements, registerAccessExplainRoutes } from "./access_explain_routes.js";
@@ -48,7 +49,7 @@ export type AdminUserUpdateInput = {
   confirmContradictions?: boolean;
 };
 
-export type AdminUsersRouteProvider = {
+export type AdminUsersRouteProvider = PlacementProvider & {
   backendPermissions?: ReturnType<typeof import("../session/backend_permission.js").createBackendPermissionResolver>;
   connectedNodes?: () => import("../node/registry.js").NodeConnectionSnapshot[];
   backendSetup?: AdminAccessProvider["backendSetup"];
@@ -119,6 +120,7 @@ export function registerAdminUsersRoutes(
     registerAtomConnectionRoutes(app, options.provider, options.provider.atomConnection, issuer);
   }
   registerAccessExplainRoutes(app, options.provider);
+  registerPlacement(app, options.provider);
   registerAgentOwnersRoutes(app, options.provider);
   app.get("/api/admin/users", async (request, reply) => {
     const adminEmail = await requireAdmin(request, reply, options.provider);

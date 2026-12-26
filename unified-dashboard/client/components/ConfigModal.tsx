@@ -44,6 +44,7 @@ import { V3_CARD_GAP_PX } from "../v3/v3-layout-metrics";
 import { useIsIndexDesign } from "../v3/v3-dashboard-styles";
 import { ContradictionsTab } from "./ContradictionsTab";
 import { AgentOwnersTab } from "./AgentOwnersTab";
+import { PagePlacementTab } from "./PagePlacementTab";
 import { UserManagementTab } from "./UserManagementTab";
 import { AccessExplainTab } from "./AccessExplainTab";
 import { LoginSettingsTab } from "./LoginSettingsTab";
@@ -307,6 +308,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 open && !mobileIndex ? <WebhooksTab request={api?.request} /> : null
               ) : selectedDefinition?.id === "contradictions" ? (
                 <ContradictionsTab request={api?.request} />
+              ) : selectedDefinition?.id === "page_placement" ? (
+                <PagePlacementTab request={api?.request} />
               ) : selectedDefinition?.id === "agent_owners" ? (
                 <AgentOwnersTab request={api?.request} />
               ) : selectedDefinition?.id === "access_explain" ? (

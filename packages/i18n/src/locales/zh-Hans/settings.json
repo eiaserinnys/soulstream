@@ -300,6 +300,33 @@
       "label": "审计日志",
       "description": "搜索并导出审计记录。"
     },
+    "page_placement": {
+      "label": "没有文件夹的页面",
+      "description": "选择文件夹并确认谁能打开页面",
+      "failed": "请求失败，请重试。",
+      "retry": "重试",
+      "unchanged": "未能更改的页面",
+      "asked": "已询问",
+      "ask": "询问助手",
+      "refresh": "刷新",
+      "all": "放入所选页面",
+      "empty": "所有页面都有文件夹。",
+      "suggested": "建议",
+      "none": "没有合适的文件夹",
+      "choose": "选择文件夹",
+      "clear": "清除",
+      "who": "可以打开页面的人",
+      "only": "仅管理员",
+      "place": "放入",
+      "prev": "上一页",
+      "next": "下一页",
+      "recent": "最近放入的页面",
+      "warning": "撤销后仅管理员可以打开页面。",
+      "undo": "撤销",
+      "note": "备注（可选）",
+      "noPas": "没有拥有完整管理员权限的活跃持久会话。",
+      "send": "发送"
+    },
     "agent_owners": {
       "label": "没有所有者的智能体",
       "description": "为智能体分配新所有者"

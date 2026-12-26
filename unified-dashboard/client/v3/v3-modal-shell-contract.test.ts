@@ -33,6 +33,7 @@ const sharedV3DialogConsumers = [
   "../components/LoginSettingsTab.tsx",
   "../components/OutboundWebhooksSection.tsx",
   "../components/OwnedAgentsTab.tsx",
+  "../components/PagePlacementTab.tsx",
   "../components/UserManagementTab.tsx",
 ] as const;
 

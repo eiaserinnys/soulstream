@@ -300,6 +300,33 @@
       "label": "Audit log",
       "description": "Search and export audit entries."
     },
+    "page_placement": {
+      "label": "Pages without a folder",
+      "description": "Choose folders and review who can open each page",
+      "failed": "Couldn’t complete the request. Try again.",
+      "retry": "Retry",
+      "unchanged": "Couldn’t place or undo",
+      "asked": "Asked",
+      "ask": "Ask an assistant",
+      "refresh": "Refresh",
+      "all": "Place selected",
+      "empty": "All pages have a folder.",
+      "suggested": "Suggested",
+      "none": "No matching folder",
+      "choose": "Choose folder",
+      "clear": "Clear",
+      "who": "Can open this page",
+      "only": "Only Admins",
+      "place": "Place",
+      "prev": "Previous",
+      "next": "Next",
+      "recent": "Recently placed",
+      "warning": "After Undo, only Admins can open the page.",
+      "undo": "Undo",
+      "note": "Optional note",
+      "noPas": "No active persistent session has full Admin access.",
+      "send": "Send"
+    },
     "agent_owners": {
       "label": "Agents without an owner",
       "description": "Give agents a new owner"

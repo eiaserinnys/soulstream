@@ -1,3 +1,4 @@
+import { placementRequirements } from "../admin/page_placement_routes.js";
 import { backendSetupAuthRequirements } from "../admin/backend_setup_routes.js";
 import { auditRouteAuthRequirements } from "../audit/audit_routes.js";
 import { installationSettingsRouteAuthRequirements } from "../admin/installation_settings_routes.js";
@@ -107,7 +108,7 @@ export const routeCoverageOwners = [
   {owner:"admin.summary-settings",authRequirements:summarySettingsRouteAuthRequirements},
   {owner:"coordinator.settings",authRequirements:coordinatorSettingsRouteAuthRequirements},
   {owner:"cards.settings",authRequirements:cardDispatchSettingsRouteAuthRequirements},
-  { owner: "admin.users", authRequirements: { ...adminUsersRouteAuthRequirements, ...handoverRequirements, ...r2SettingsRouteAuthRequirements, ...archiveStorageRouteAuthRequirements, ...archiveRunRouteAuthRequirements } },
+  { owner: "admin.users", authRequirements: { ...adminUsersRouteAuthRequirements, ...handoverRequirements, ...placementRequirements, ...r2SettingsRouteAuthRequirements, ...archiveStorageRouteAuthRequirements, ...archiveRunRouteAuthRequirements } },
   { owner: "admin.atom", authRequirements: atomConnectionRequirements },
   { owner: "atom", authRequirements: atomRouteAuthRequirements },
   { owner: "attachments", authRequirements: { ...attachmentRouteAuthRequirements, ...agentAttachmentRouteAuthRequirements, ...workerAttachmentRouteAuthRequirements } },
