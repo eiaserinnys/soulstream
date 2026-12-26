@@ -317,6 +317,8 @@ export function createDialoguesApi() {
       value = { agents: [], categories: [] };
     } else if (path === "/api/admin/role-assignments" && new URLSearchParams(window.location.search).has("profileCategoriesVisual")) {
       return fetch(path, init);
+    } else if (path === "/api/admin/access/subjects") {
+      value = { users, folders: dialoguesFolders, agentProfiles: [], sessions: [] };
     } else if ((path === "/api/admin/users" && method === "GET") || path.startsWith("/api/admin/users/")) {
       if (method === "GET" && new URLSearchParams(window.location.search).has("profileCategoriesVisual")) return fetch(path, init);
       if (method === "PATCH" && new URLSearchParams(window.location.search).has("usersVisual")) return fetch(path, init);

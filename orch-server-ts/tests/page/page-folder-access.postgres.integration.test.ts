@@ -26,7 +26,8 @@ describe("page folder permissions", () => {
   let service: PageYjsService;
   function access(person: string) {
     const policy = evaluateFolders(person, [
-      { id: "alice", parent_folder_id: null, kind: "normal", home_user_id: null },
+      { id: "parent", parent_folder_id: null, kind: "normal", home_user_id: null },
+      { id: "alice", parent_folder_id: "parent", kind: "normal", home_user_id: null },
       { id: "bob", parent_folder_id: null, kind: "normal", home_user_id: null },
       { id: "alice-home", parent_folder_id: null, kind: "home", home_user_id: "alice" },
     ],
@@ -262,6 +263,12 @@ describe("page folder permissions", () => {
         jsonb_build_object('attachment_id', ${assetId}::text),false)`;
     await db.sql`INSERT INTO block_links(id,source_block_id,link_kind,ordinal,source_start,source_end,target_page_id,target_title,target_title_key)
       VALUES ('home-mount-link','home-mount','mount',1,0,4,'bob','Test bob','test bob')`;
+    for (const id of ["parent-project", "no-folder"]) {
+      const created = await call("admin", "create_page", { id, title: id, idempotency_key: id });
+      expect(created.isError, JSON.stringify(created.content)).toBeFalsy();
+    }
+    await db.sql`INSERT INTO folders(id,name,project_page_id) VALUES ('parent','Parent','parent-project')`;
+    await db.sql`UPDATE folders SET parent_folder_id='parent',project_page_id='unfiled' WHERE id='alice'`;
     const resolver = createLiveDbSqlResolver({ sql: db.liveSql });
     const permissions = await new PageRepository(resolver).pageAccess();
     const attachment = createLiveAttachmentReadOptions({
@@ -280,7 +287,7 @@ describe("page folder permissions", () => {
     const token = "fixture-page-host-secret";
     registerPageYjsHostOperationRoutes(host, {
       service, authBearerToken: token, nodeCredentials: null,
-      resolveContextAccess: async sessionId => people.includes(sessionId) ? access(sessionId) : null,
+      resolveContextAccess: async sessionId => [...people, "reader"].includes(sessionId) ? access(sessionId) : null,
     });
     const waitForNode = vi.fn(async () => { throw new Error("No worker in this test"); });
     registerSessionCommandRoutes(host, {
@@ -326,6 +333,17 @@ describe("page folder permissions", () => {
         else await expect(read).rejects.toMatchObject({ statusCode: 403 });
       }
       await db.sql`UPDATE pages SET folder_id='bob' WHERE id='bob'`;
+      for (const operation of ["get-context-page", "get-context-backlinks"]) {
+        expect((await request(operation, "reader", "unfiled")).statusCode).toBe(200);
+        expect((await request(operation, "bob", "unfiled")).statusCode).toBe(404);
+        expect((await request(operation, "reader", "parent-project")).statusCode).toBe(404);
+        expect((await request(operation, "reader", "no-folder")).statusCode).toBe(404);
+      }
+      const projectBacklinks = await request("get-context-backlinks", "reader", "unfiled");
+      expect(projectBacklinks.json().items.map((item: { source_page_id: string }) => item.source_page_id))
+        .toEqual(["alice"]);
+      expect((await app.inject({ url: "/api/pages/unfiled", headers: { person: "reader" } })).statusCode).toBe(404);
+      expect((await call("reader", "get_page", { page_id: "unfiled" })).isError).toBe(true);
       const backlinks = await request("get-context-backlinks", "bob", "bob");
       expect(backlinks.statusCode).toBe(200);
       expect(backlinks.json().items).not.toContainEqual(expect.objectContaining({ source_page_id: "home-page" }));

@@ -66,6 +66,7 @@ export function AuditEntriesTab({ own, request = fetch }: { own: boolean; reques
   const [exporting, setExporting] = useState(false);
   const filters = new URLSearchParams(search);
   if (own) filters.set("own", "true");
+  else filters.set("scope", "installation");
   const filterQuery = filters.toString();
 
   useEffect(() => {

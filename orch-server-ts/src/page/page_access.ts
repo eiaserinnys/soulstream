@@ -55,6 +55,17 @@ export class PageAccess {
     return folder !== undefined && pageAllowed(access, folder, action);
   }
 
+  async canReadContext(id: string) {
+    const access = pageCall.getStore()?.access;
+    const folder = await this.folder(id);
+    if (folder === undefined) return false;
+    if (pageAllowed(access, folder, "view")) return true;
+    if (folder !== null) return false;
+    const [owner] = await this.sql<{ id: string }[]>`
+      SELECT id FROM folders WHERE project_page_id = ${id}`;
+    return owner !== undefined && pageAllowed(access, owner.id, "view");
+  }
+
   async move(id: string, destination: string) {
     const source = await this.folder(id);
     const access = pageCall.getStore()?.access;

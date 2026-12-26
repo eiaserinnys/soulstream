@@ -203,7 +203,7 @@ export async function handlePageYjsHostOperation(
   if (!access) return errorReply(reply, 403, "PAGE_ACCESS_DENIED", "Session page access unavailable");
   const pageAccess = await options.service.pageAccess();
   return pageCall.run({ access, email: null }, async () => {
-    if (!await pageAccess?.can(scope.data.page_id, "view")) {
+    if (!await pageAccess?.canReadContext(scope.data.page_id)) {
       return errorReply(reply, 404, "PAGE_NOT_FOUND", "Page not found");
     }
     const response = await execute();

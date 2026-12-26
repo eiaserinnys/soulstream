@@ -155,7 +155,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
     else if (canManage || isAdmin) setKeepConnections(true);
   }, [open, selectedTab, canManage, isAdmin]);
   const showConnections = canManage || (open && keepConnections && selectedTab === "coding_agents");
-  const tabs = useMemo(() => visibleConfigTabs(isAdmin, t, showConnections), [isAdmin, t, showConnections]);
+  const tabs = useMemo(() => visibleConfigTabs(isAdmin, t, showConnections, user?.settingsPages), [isAdmin, t, showConnections, user?.settingsPages]);
 
   useEffect(() => {
     if (!selectedTab) {
@@ -266,7 +266,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
               ) : selectedDefinition?.id === "usage_stats" ? (
                 <UsageStatsTab request={api?.request} />
               ) : selectedDefinition?.id === "session_review" ? (
-                <SessionReviewPolicyTab request={api?.request} />
+                <SessionReviewPolicyTab readOnly={!isAdmin} request={api?.request} />
               ) : selectedDefinition?.id === "file_storage" ? (
                 <FileStorageTab request={api?.request} />
               ) : selectedDefinition?.id === "installation" ? (
@@ -274,7 +274,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
               ) : selectedDefinition?.id === "runtime_config" ? (
                 <RuntimeConfigSettingsTab request={api?.request} />
               ) : selectedDefinition?.id === "card_dispatch" ? (
-                <CardDispatchTab api={api?.cards} />
+                <CardDispatchTab readOnly={!isAdmin} api={api?.cards} />
               ) : selectedDefinition?.id === "coding_agents" ? (
                 <CodingAgentsTab request={api?.request} sampleNodes={api?.nodes} />
               ) : selectedDefinition?.id === "git_repos" ? (
@@ -282,11 +282,11 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
               ) : selectedDefinition?.id === "persistent_defaults" ? (
                 <PersistentDefaultsSettingsForm />
               ) : selectedDefinition?.id === "summaries" ? (
-                <SummarySettingsForm />
+                <SummarySettingsForm readOnly={!isAdmin} />
               ) : selectedDefinition?.id === "model_catalog" ? (
                 <ModelCatalogSettingsTab request={api?.request} />
               ) : selectedDefinition?.id === "node_placement" ? (
-                <NodePlacementSettingsTab request={api?.request} />
+                <NodePlacementSettingsTab readOnly={!isAdmin} request={api?.request} />
               ) : selectedDefinition?.id === "mcp" ? (
                 open && !mobileIndex ? <McpSettingsTab request={api?.request} initialProfileId={mcpProfileTarget} onOpenAgent={(agentId, nodeId) => { setAgentMcpTarget({ agentId, nodeId }); setSelectedTab("agents"); setMobileIndex(false); }} /> : null
               ) : selectedDefinition?.id === "agents" ? (

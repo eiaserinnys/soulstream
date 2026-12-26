@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { requireSettingsPage, type AdminAccessProvider } from "../admin/admin_access.js";
 import { z } from "zod";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 
@@ -8,6 +9,7 @@ export const auditRouteAuthRequirements = {
 } as const;
 
 export type AuditRouteOptions = {
+  access?: AdminAccessProvider;
   sql: SqlClient;
   resolvePerson: (request: FastifyRequest) => Promise<{ id: string; isAdmin: boolean } | null>;
 };
@@ -24,10 +26,11 @@ const querySchema = z.object({
   channel: z.enum(["web", "app", "desktop", "mcp", "worker", "atom", "system", "haniel"]).optional(),
   from: z.iso.datetime({ offset: true }).optional(),
   to: z.iso.datetime({ offset: true }).optional(),
+  scope: z.literal("installation").optional(),
   own: z.enum(["true"]).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   before: z.string().regex(/^[0-9]{1,19}$/).optional(),
-});
+}).refine(q => !(q.scope && q.own));
 
 export const auditCsvRowLimit = 5_000;
 
@@ -45,7 +48,7 @@ function csvCell(value: unknown): string {
   return '"' + escaped.replaceAll('"', '""') + '"';
 }
 
-export function registerAuditRoutes(app: FastifyInstance, { sql, resolvePerson }: AuditRouteOptions) {
+export function registerAuditRoutes(app: FastifyInstance, { sql, resolvePerson, access }: AuditRouteOptions) {
   async function recordRead(request: FastifyRequest, action: string, result: "allowed" | "failed" | "refused", userId: string | null) {
     return sql.begin(async tx => {
       await tx`SELECT ensure_audit_entries_partition(now())`;
@@ -77,15 +80,18 @@ export function registerAuditRoutes(app: FastifyInstance, { sql, resolvePerson }
   for (const csv of [false, true]) {
     app.get(csv ? "/api/audit/entries.csv" : "/api/audit/entries", async (request, reply) => {
       reply.header("Cache-Control", "no-store");
+      const parsed = querySchema.safeParse(request.query);
+      const installation = parsed.success && parsed.data.scope === "installation";
+      if (installation && access && !await requireSettingsPage(request, reply, access, "audit_log")) return reply;
       const person = await resolvePerson(request);
       if (!person) return reply.code(401).send({ detail: "Authentication required" });
-      const parsed = querySchema.safeParse(request.query);
+      if (installation && !access && !person.isAdmin) return reply.code(403).send({ detail: "Admin access required" });
       const action = csv ? "audit.export" : "audit.read";
       const marker = await recordRead(request, action, parsed.success ? "allowed" : "failed", person.id);
       if (!parsed.success) return reply.code(400).send({ detail: "Invalid audit filter" });
 
       const filter = parsed.data;
-      const scope = person.isAdmin && !filter.own
+      const scope = (installation || person.isAdmin) && !filter.own
         ? sql`TRUE`
         : sql`(e.user_id = ${person.id} OR e.agent_owner_user_id = ${person.id})`;
       const fields = {

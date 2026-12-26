@@ -1328,7 +1328,7 @@ export async function createLiveProductionApplication(
     ...atomConnection, issuer: config.soulstream_public_url, warn: context.warn,
   });
   const app = createApp({
-    auditRoutes: { sql: productionSql, resolvePerson: resolveDashboardPerson },
+    auditRoutes: { access: adminAccess, sql: productionSql, resolvePerson: resolveDashboardPerson },
     oauthRoutes: {
       issuer: config.soulstream_public_url,
       ...(config.mcp_external_ingress_enabled ? {

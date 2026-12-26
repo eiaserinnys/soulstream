@@ -319,3 +319,95 @@ it("preserves role entries when reapplying schema.sql with a Settings grant", as
     await cleanup();
   }
 });
+
+it("preserves agents and jobs across the handover upgrade and protects their makers", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const migration = readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/049_handovers.sql", import.meta.url), "utf8",
+    );
+    // Return the fresh schema to 048 before inserting legacy rows.
+    await sql`DROP TABLE handover_items, handovers`;
+    await sql`ALTER TABLE agent_profiles DROP COLUMN created_by_user_id`;
+    await sql`ALTER TABLE recurring_jobs DROP COLUMN created_by_user_id`;
+    const [owner, maker] = await sql`INSERT INTO users(email)
+      VALUES ('owner@handover.test'), ('maker@handover.test') RETURNING id`;
+    await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id)
+      VALUES ('old-agent','Old agent',${owner!.id})`;
+    await sql`INSERT INTO recurring_jobs(job_id,owner_email,execution_caller,name,prompt,
+      schedule_expressions,timezone,node_id,agent_id,folder_id,created_idempotency_key,
+      created_by,updated_by,owner_user_id)
+      VALUES ('old-job','owner@handover.test','{}','Job','step','["0 0 * * *"]',
+        'UTC','local','old-agent','yes','key','user','user',${owner!.id})`;
+    const tables = ["agent_profiles", "recurring_jobs"];
+    const before = await Promise.all(tables.map(table => sql`SELECT * FROM ${sql(table)} ORDER BY 1`));
+    for (let pass = 0; pass < 2; pass++) {
+      await sql.unsafe(migration);
+      for (const [i, table] of tables.entries()) {
+        expect(await sql`SELECT * FROM ${sql(table)} ORDER BY 1`).toEqual(
+          before[i]!.map(row => ({ ...row, created_by_user_id: null })),
+        );
+      }
+      expect(await sql`SELECT * FROM handovers`).toHaveLength(0);
+      expect(await sql`SELECT * FROM handover_items`).toHaveLength(0);
+    }
+    for (const table of tables) {
+      await sql`UPDATE ${sql(table)} SET created_by_user_id=${maker!.id} WHERE owner_user_id=${owner!.id}`;
+      await expect(sql`DELETE FROM users WHERE id=${maker!.id}`).rejects.toMatchObject({ code: "23503" });
+      await sql`UPDATE ${sql(table)} SET created_by_user_id=NULL`;
+    }
+  } finally {
+    await cleanup();
+  }
+});
+
+it("allows one open departure and keeps item decisions consistent", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const [user] = await sql`INSERT INTO users(email) VALUES ('leaver@test') RETURNING id`;
+    const start = () => sql`INSERT INTO handovers(user_id,atom_state)
+      VALUES (${user!.id},'waiting') RETURNING id`;
+    await start();
+    await expect(start()).rejects.toMatchObject({ code: "23505" });
+    await sql`UPDATE handovers SET ended_at=now()`;
+    const [current] = await start();
+    const add = (kind: string) => sql`INSERT INTO handover_items(handover_id,kind,item_id,title,place)
+      VALUES (${current!.id},${kind},'a','Agent','Home')`;
+    await add("agent_profile");
+    await expect(add("agent_profile")).rejects.toMatchObject({ code: "23505" });
+    await expect(add("unknown")).rejects.toMatchObject({ code: "23514" });
+    for (const invalid of [
+      sql`UPDATE handover_items SET decision='unknown', decided_at=now()`,
+      sql`UPDATE handover_items SET decision='kept'`,
+      sql`UPDATE handover_items SET decided_at=now()`,
+      sql`UPDATE handover_items SET given_to_user_id=${user!.id}`,
+      sql`UPDATE handover_items SET decision='deleted', decided_at=now(), given_to_user_id=${user!.id}`,
+    ]) {
+      await expect(invalid).rejects.toMatchObject({ code: "23514" });
+    }
+    await sql`UPDATE handover_items SET decision='given', decided_at=now(), given_to_user_id=${user!.id}`;
+    await sql`DELETE FROM handovers WHERE id=${current!.id}`;
+    expect(await sql`SELECT * FROM handover_items`).toHaveLength(0);
+    await sql`DELETE FROM users WHERE id=${user!.id}`;
+    expect(await sql`SELECT * FROM handovers`).toHaveLength(0);
+  } finally {
+    await cleanup();
+  }
+});
+
+it("adds the page folder index after the handover migration", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    await sql`DROP INDEX idx_pages_folder_id`;
+    const migration = readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/050_pages_folder.sql", import.meta.url), "utf8",
+    );
+    await sql.unsafe(migration);
+    expect(await sql`SELECT indexname FROM pg_indexes
+      WHERE schemaname = current_schema() AND tablename = 'pages' AND indexname = 'idx_pages_folder_id'`)
+      .toEqual([{ indexname: "idx_pages_folder_id" }]);
+    expect(await sql`SELECT id FROM handovers`).toEqual([]);
+  } finally {
+    await cleanup();
+  }
+});

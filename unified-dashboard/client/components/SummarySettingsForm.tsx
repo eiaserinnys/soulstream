@@ -31,7 +31,7 @@ const defaultService: SummarySettingsService = {
   read: async (t) => {
     try { return await cardRequest(endpoint, "GET", undefined, undefined, t); }
     catch (error) {
-      if (error instanceof CardApiError && !error.hasServerMessage) {
+      if (error instanceof CardApiError && error.status !== 403 && !error.hasServerMessage) {
         throw new Error(t("jobs.summary.loadError", { status: error.status }));
       }
       throw error;
@@ -85,7 +85,7 @@ function draftProblem(value: SummarySettingsValue, t: Translate): string | null 
   return null;
 }
 
-export function SummarySettingsForm({ service = defaultService }: { service?: SummarySettingsService } = {}) {
+export function SummarySettingsForm({ service = defaultService, readOnly = false }: { service?: SummarySettingsService; readOnly?: boolean } = {}) {
   const { t } = useTranslation();
   const [payload, setPayload] = useState<SummarySettingsPayload | null>(null);
   const [draft, setDraft] = useState<SummarySettingsValue | null>(null);
@@ -97,16 +97,26 @@ export function SummarySettingsForm({ service = defaultService }: { service?: Su
   const [pending, setPending] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  function refused(error: unknown) {
+    if (!(error instanceof CardApiError) || error.status !== 403) return false;
+    setPayload(null);
+    setDraft(null);
+    setCatalog(null);
+    setConflict(false);
+    setLoadError(t("admin.users.settingsPageDenied"));
+    return true;
+  }
+
   async function load() {
     setLoading(true); setLoadError(null); setError(null); setMessage(null);
     try {
-      const [next, available] = await Promise.all([service.read(t), service.presets(t)]);
+      const [next, available] = await Promise.all([service.read(t), readOnly ? null : service.presets(t)]);
       setPayload(next); setDraft(next.value); setCatalog(available); setConflict(false);
     } catch (caught) {
-      setCatalog(null); setLoadError(errorText(caught));
+      if (!refused(caught)) setLoadError(errorText(caught));
     } finally { setLoading(false); }
   }
-  useEffect(() => { void load(); }, [service, t]);
+  useEffect(() => { void load(); }, [service, t, readOnly]);
 
   const selectable = useMemo(() => {
     if (!catalog || !payload) return null;
@@ -128,7 +138,7 @@ export function SummarySettingsForm({ service = defaultService }: { service?: Su
     });
   }
   async function save() {
-    if (!draft || !payload || !ready || pending || !changed || conflict) return;
+    if (readOnly || !draft || !payload || !ready || pending || !changed || conflict) return;
     const problem = draftProblem(draft, t);
     if (problem) { setError(problem); setMessage(null); return; }
     setPending(true); setError(null); setMessage(null);
@@ -136,6 +146,7 @@ export function SummarySettingsForm({ service = defaultService }: { service?: Su
       const next = await service.write({ value: draft, expectedVersion: payload.version }, t);
       setPayload(next); setDraft(next.value); setMessage(t("jobs.common.saved"));
     } catch (caught) {
+      if (refused(caught)) return;
       if (caught instanceof CardApiError && caught.status === 409) setConflict(true);
       else setError(summarySaveError(caught, t));
     } finally { setPending(false); }
@@ -144,7 +155,20 @@ export function SummarySettingsForm({ service = defaultService }: { service?: Su
   return <form className="space-y-4" aria-label={t("jobs.summary.title")} aria-busy={loading || pending} onSubmit={event => { event.preventDefault(); void save(); }}>
     {loading ? <FrameLoading inline label={t("jobs.common.loading")} /> : null}
     {loadError ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground">{loadError}</p> : null}
-    {draft && payload && selectable ? <div className="space-y-8">
+    {readOnly && payload ? <div className="space-y-8">
+      {PARTS.map(({ key, titleKey }) => {
+        const part = payload.value[key];
+        return <section key={key} className="space-y-4">
+          <h3 className="font-semibold">{t(titleKey)}</h3>
+          <p className="flex justify-between gap-4 text-sm">{t("jobs.summary.enabled")}
+            <span>{t(part.enabled ? "jobs.common.on" : "jobs.common.off")}</span>
+          </p>
+          <p className="text-sm text-muted-foreground">{t("jobs.summary.modelOrder")}</p>
+          <ol className="list-inside list-decimal text-sm">{part.model_presets.map((id, index) =>
+            <li key={index}>{id}</li>)}</ol>
+        </section>;
+      })}
+    </div> : draft && payload && selectable ? <div className="space-y-8">
       {PARTS.map(({ key, titleKey }) => {
         const title = t(titleKey);
         const part = draft[key];
@@ -180,7 +204,7 @@ export function SummarySettingsForm({ service = defaultService }: { service?: Su
     {message ? <p role="status">{message}</p> : null}
     {!loading ? <div className="flex flex-wrap justify-end gap-2">
       <Button type="button" size="sm" variant="outline" disabled={pending || loading} onClick={() => void load()}>{t("jobs.common.reload")}</Button>
-      <Button type="submit" size="sm" disabled={!changed || !ready || pending || loading || conflict}>{pending ? t("jobs.common.saving") : t("jobs.common.save")}</Button>
+      {!readOnly && <Button type="submit" size="sm" disabled={!changed || !ready || pending || loading || conflict}>{pending ? t("jobs.common.saving") : t("jobs.common.save")}</Button>}
     </div> : null}
   </form>;
 }

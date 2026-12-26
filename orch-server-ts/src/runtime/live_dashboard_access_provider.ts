@@ -1,3 +1,5 @@
+import { settingsGrants } from "../admin/settings_grants.js";
+import type { AdminAccessProvider } from "../admin/admin_access.js";
 import { setupPayload, type BackendSetup } from "../admin/backend_setup.js";
 import type {FolderPolicy} from "../board/folder_policy.js";
 import type { ProfileUseAccess, ProfileUseActor } from "../session/profile_use_access.js";
@@ -51,6 +53,7 @@ export type DashboardUserRecord = {
 };
 
 export type DashboardUserRepository = {
+  readonly roleSql?: AdminAccessProvider["roleSql"];
   readonly findUserByEmail: (
     email: string,
   ) => DashboardUserRecord | null | Promise<DashboardUserRecord | null>;
@@ -165,7 +168,10 @@ export function createLiveDashboardAccessProvider(
     async userPayloadExtra(payload: AuthJwtPayload) {
       const email = normalizeDashboardEmail(payload.email);
       const user = await findUser(email);
+      const pages = user && !user.disabled && !user.isAdmin && repository.roleSql
+        ? [...new Set((await settingsGrants(await repository.roleSql(), user.email)).map(g => g.settingsId))] : [];
       return {
+        ...(pages.length ? { settingsPages: pages } : {}),
         isAdmin: user?.isAdmin === true,
         ...setupPayload(user?.isAdmin === true && !user.disabled, await options.backendSetup?.policy(email) ?? null),
         slackId: user?.slackId ?? null,

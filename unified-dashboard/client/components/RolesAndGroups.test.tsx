@@ -715,3 +715,34 @@ it.each(["use", "manage"] as const)("keeps focus in the Codex row after updating
     await e.close();
   }
 });
+
+it("shows the installation warning and saves only the selected Settings pages", async () => {
+  const view = createDomView();
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  const save = vi.fn<typeof fetch>(async () => Response.json({ id: "role" }));
+  try {
+    await act(async () => view.root.render(
+      <RolesAndGroups catalog={{
+        settingsPages: ["audit_log", "contradictions"], roles: [], groups: [], assignments: [],
+      }} folders={[]} users={[]} request={withAccounts(save)} reload={async () => {}} />,
+    ));
+    const section = [...view.container.querySelectorAll("fieldset")].find(el => el.querySelector("legend")?.textContent === "설정 페이지")!;
+    expect(section.textContent).toContain("설치 전체");
+    expect(section.textContent).toContain("감사 로그");
+    const boxes = section.querySelectorAll<HTMLElement>('[role="checkbox"]');
+    expect(boxes).toHaveLength(2);
+    await act(async () => boxes[0]!.click());
+    await act(async () => boxes[1]!.click());
+    await act(async () => boxes[1]!.click());
+    await typeInto(view.container.querySelector<HTMLInputElement>('input[aria-label="이름"]')!, "Readers");
+    await act(async () => [...view.container.querySelectorAll("button")].find(el => el.textContent === "역할 저장")!.click());
+    expect(JSON.parse(String(save.mock.calls[0]?.[1]?.body))).toMatchObject({
+      replaceSettingsEntries: true,
+      entries: [{ kind: "settings_tab", settingsId: "audit_log", level: "view", effect: "allow" }],
+    });
+  } finally {
+    await act(async () => view.root.unmount());
+    view.container.remove();
+    vi.unstubAllGlobals();
+  }
+});

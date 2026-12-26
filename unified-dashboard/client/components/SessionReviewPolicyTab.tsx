@@ -1,5 +1,6 @@
 import { dateTimeWithSecondsOptions } from "@soulstream/i18n";
 import { useEffect, useMemo, useState } from "react";
+import { V3ErrorNotice } from "../v3/V3ErrorNotice";
 import { useTranslation } from "react-i18next";
 import { Button, FrameLoading } from "@seosoyoung/soul-ui";
 
@@ -31,7 +32,7 @@ type PolicyPayload = {
 
 const ENDPOINT = "/api/admin/settings/session-review-policy";
 
-export function SessionReviewPolicyTab({ request = fetch }: { request?: typeof fetch } = {}) {
+export function SessionReviewPolicyTab({ request = fetch, readOnly = false }: { request?: typeof fetch; readOnly?: boolean } = {}) {
   const { t, i18n } = useTranslation();
   const [payload, setPayload] = useState<PolicyPayload | null>(null);
   const [sources, setSources] = useState<string[]>([]);
@@ -48,11 +49,22 @@ export function SessionReviewPolicyTab({ request = fetch }: { request?: typeof f
   const changed = payload !== null
     && JSON.stringify(sources) !== JSON.stringify(payload.policy.sourceAllowlist);
 
+  function refused(response: Response) {
+    if (response.status !== 403) return false;
+    setPayload(null);
+    setSources([]);
+    setDraft("");
+    setMessage(null);
+    setError(t("admin.users.settingsPageDenied"));
+    return true;
+  }
+
   async function load(options: { conflict?: boolean } = {}) {
     setLoading(true);
     setError(null);
     try {
       const response = await request(ENDPOINT, { credentials: "same-origin" });
+      if (refused(response)) return;
       const body = await readJson(response);
       if (!response.ok) throw new Error(apiMessage(body, t("jobs.review.loadError")));
       const next = body as PolicyPayload;
@@ -105,6 +117,7 @@ export function SessionReviewPolicyTab({ request = fetch }: { request?: typeof f
           expectedVersion: payload.policy.version,
         }),
       });
+      if (refused(response)) return;
       const body = await readJson(response);
       if (response.status === 409) {
         await load({ conflict: true });
@@ -122,6 +135,9 @@ export function SessionReviewPolicyTab({ request = fetch }: { request?: typeof f
     }
   }
 
+  if (!payload && error) {
+    return <V3ErrorNotice message={error} onRetry={() => void load()} retryLabel={t("jobs.common.reload")} />;
+  }
   if (loading && !payload) {
     return <FrameLoading label={t("jobs.review.loading")} />;
   }
@@ -168,7 +184,7 @@ export function SessionReviewPolicyTab({ request = fetch }: { request?: typeof f
                     {entry?.automatic ? t("jobs.review.automaticSource") : ""}
                   </div>
                 </div>
-                <Button
+                {!readOnly && <Button
                   type="button"
                   size="sm"
                   variant="ghost"
@@ -177,13 +193,13 @@ export function SessionReviewPolicyTab({ request = fetch }: { request?: typeof f
                   onClick={() => setSources((current) => current.filter((item) => item !== source))}
                 >
                   {t("jobs.common.remove")}
-                </Button>
+                </Button>}
               </div>
             );
           })}
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row">
+        {!readOnly && <div className="flex flex-col gap-2 sm:flex-row">
           <input
             className="min-w-0 flex-1 rounded-floor border border-border bg-background px-3 py-2 text-sm"
             value={draft}
@@ -213,7 +229,7 @@ export function SessionReviewPolicyTab({ request = fetch }: { request?: typeof f
           >
             {t("jobs.common.add")}
           </Button>
-        </div>
+        </div>}
         {saving && (
           <p className="text-xs text-muted-foreground" role="status">
             {t("jobs.review.sourcesLocked")}
@@ -227,12 +243,12 @@ export function SessionReviewPolicyTab({ request = fetch }: { request?: typeof f
         </div>
       )}
       {message && <div className="rounded-floor bg-accent-blue/10 px-3 py-2 text-sm">{message}</div>}
-      {error && <div className="rounded-floor bg-accent-red/10 px-3 py-2 text-sm text-destructive-foreground" data-v3-selectable-content="true">{error}</div>}
+      {error && <div role="alert" className="rounded-floor bg-accent-red/10 px-3 py-2 text-sm text-destructive-foreground" data-v3-selectable-content="true">{error}</div>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" size="sm" disabled={loading || saving} onClick={() => void load()}>
           {t("jobs.common.reload")}
         </Button>
-        <Button
+        {!readOnly && <Button
           type="button"
           size="sm"
           disabled={!changed || saving || loading}
@@ -240,7 +256,7 @@ export function SessionReviewPolicyTab({ request = fetch }: { request?: typeof f
           onClick={() => void save()}
         >
           {saving ? t("jobs.common.savingLegacy") : t("jobs.review.save")}
-        </Button>
+        </Button>}
       </div>
     </div>
   );

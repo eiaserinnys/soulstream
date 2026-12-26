@@ -16,11 +16,11 @@ it("shows the records tab only to Admins and displays the deciding role and fold
   });
   const decidingEntry = { role_id: "role", resource_id: "parent", effect: "deny" };
   const request = (async (url: string) => {
-    if (url === "/api/admin/users") return Response.json({
+    if (url === "/api/admin/access/subjects") return Response.json({
       users: [{ id: "person", email: "person@example.test", displayName: null }],
       folders: [{ id: "child", name: "Child folder" }],
+      agentProfiles: [], sessions: [],
     });
-    if (url === "/api/admin/access/subjects") return Response.json({ agentProfiles: [], sessions: [] });
     if (url.startsWith("/api/admin/access/explain")) return Response.json({
       level: "none", decidingEntry,
       roles: [{ id: "role", name: "Restricted role", nearestEntry: { role_id: "role", resource_id: "child", effect: "allow", level: "edit" } }],
@@ -53,8 +53,7 @@ it("shows the records tab only to Admins and displays the deciding role and fold
 it("shows the deciding term for a selected agent profile and running session", async () => {
   const i18n = createI18n("en");
   const request = (async (url: string) => {
-    if (url === "/api/admin/users") return Response.json({ users: [], folders: [{id: "F", name: "Folder"}] });
-    if (url === "/api/admin/access/subjects") return Response.json({
+    if (url === "/api/admin/access/subjects") return Response.json({ users: [], folders: [{id: "F", name: "Folder"}],
       agentProfiles: [{id: "a", name: "Agent"}], sessions: [{id: "s", name: "Running session"}, {id: "d", name: "Delegate"}],
     });
     if (url.includes("agentProfileId=a")) return Response.json({ level: "view", decidingTerm: "owner" });
@@ -105,8 +104,7 @@ it("merges accounts, switches targets and explains Use separately from Set up", 
   const rule = {role_name:"Engineering",group_name:"Contractors",account_key:"saved",backend_id:"claude",effect:"deny",level:"use"};
   let failed = true;
   const request = (async (url: string) => {
-    if (url === "/api/admin/users") return Response.json({users:[{id:"u",email:"u@test"}],folders:[{id:"f",name:"Folder"}]});
-    if (url === "/api/admin/access/subjects") return Response.json({
+    if (url === "/api/admin/access/subjects") return Response.json({users:[{id:"u",email:"u@test"}],folders:[{id:"f",name:"Folder"}],
       agentProfiles:[{id:"a",name:"Agent"}],sessions:[],savedAccounts:[
         {backend:"claude",key:"Saved",label:"Disconnected"},{backend:"claude",key:"saved",label:"Disconnected"},
         {backend:"claude",key:"connected",label:"Stale name"},
@@ -176,7 +174,7 @@ it("explains a stale Codex permission without an identity", async () => {
   const { root, container } = createDomView();
   const request: typeof fetch = async url => {
     const path = String(url);
-    if (path.includes("subjects")) return Response.json({agentProfiles:[],sessions:[],savedAccounts:[]});
+    if (path.includes("subjects")) return Response.json({users:[{id:"u",email:"member@test"}],folders:[],agentProfiles:[],sessions:[],savedAccounts:[]});
     if (path.includes("explain?")) return Response.json({allowed:false,roles:[],scope:{kind:"accounts",accountIds:[]},
       staleCodex:{state:"different",node:"Studio"}});
     if (path.includes("summary")) return Response.json({nodes:[]});
@@ -192,4 +190,36 @@ it("explains a stale Codex permission without an identity", async () => {
     });
     expect(container.textContent).toContain("Stale Codex account grant (different login on Studio)");
   } finally { await act(async () => root.unmount()); container.remove(); }
+});
+
+it("uses the subjects catalog and shows the role and group that grant a Settings page", async () => {
+  const { root, container } = createDomView();
+  const calls: string[] = [];
+  const request: typeof fetch = async url => {
+    const path = String(url);
+    calls.push(path);
+    if (path.endsWith("/subjects")) return Response.json({
+      users: [{ id: "u", email: "reader@example.test" }], folders: [], agentProfiles: [], sessions: [],
+      settingsPages: ["audit_log"],
+    });
+    if (path.includes("settingsId=audit_log")) return Response.json({
+      allowed: true, grants: [{ roleName: "Reader", groupName: "Reviewers" }],
+    });
+    return Response.json({ folders: [] });
+  };
+  try {
+    await act(async () => root.render(<I18nextProvider i18n={createI18n("en")}><AccessExplainTab request={request} /></I18nextProvider>));
+    for (const value of ["u", "audit_log"]) {
+      const select = container.querySelector<HTMLOptionElement>(`option[value="${value}"]`)!.closest("select")!;
+      await act(async () => {
+        select.value = value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+    expect(container.textContent).toContain("Reader · via group Reviewers");
+    expect(calls).not.toContain("/api/admin/users");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
 });

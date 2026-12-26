@@ -9,7 +9,7 @@ import { busyButtonClassName } from "../config/busy-button";
 import { readDefaultNode, serverMessage, writeDefaultNode, type DefaultNodePayload } from "./node-placement-api";
 import { useRequestFocus } from "./useRequestFocus";
 
-export function DefaultExecutionNodeSection({ request }: { request: typeof fetch }) {
+export function DefaultExecutionNodeSection({ request, readOnly = false }: { request: typeof fetch; readOnly?: boolean }) {
   const { t } = useTranslation();
   const fieldId = useId();
   const nodes = useOrchestratorStore(state => state.nodes);
@@ -80,11 +80,11 @@ export function DefaultExecutionNodeSection({ request }: { request: typeof fetch
       <h3 className="font-semibold">{title}</h3>
       <p className="text-sm text-muted-foreground">{t("admin.nodePlacement.defaultNode.description")}</p>
     </div>
-    <form ref={formRef} className="space-y-4" aria-busy={loading || pending} onSubmit={event => { event.preventDefault(); void save(); }}>
+    <form ref={formRef} className="space-y-4" aria-busy={loading || pending} onSubmit={event => { event.preventDefault(); if (!readOnly) void save(); }}>
       {loading ? <FrameLoading inline label={t("jobs.common.loading")} /> : null}
       {loadError ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground break-words">{loadError}</p> : null}
       {payload && !payload.value ? <p className="text-sm">{t("admin.nodePlacement.defaultNode.unsetHelp")}</p> : null}
-      {payload ? <CatalogSelectionField
+      {payload && readOnly ? <p className="text-sm">{savedNodeId}</p> : payload ? <CatalogSelectionField
         triggerId={fieldId}
         label={title}
         ariaLabel={title}
@@ -100,7 +100,7 @@ export function DefaultExecutionNodeSection({ request }: { request: typeof fetch
       {saved ? <p role="status">{t("jobs.common.saved")}</p> : null}
       {loadedOnce ? <div className="flex flex-wrap justify-end gap-2">
         <Button ref={reloadRef} type="button" size="sm" variant="outline" className={busyButtonClassName} aria-disabled={loading || pending || undefined} onClick={reload}>{t("jobs.common.reload")}</Button>
-        {payload ? <Button ref={saveRef} type="submit" size="sm" className={busyButtonClassName} disabled={!pending && (!changed || conflict)} aria-disabled={pending || undefined}>{pending ? t("jobs.common.saving") : t("jobs.common.save")}</Button> : null}
+        {payload && !readOnly ? <Button ref={saveRef} type="submit" size="sm" className={busyButtonClassName} disabled={!pending && (!changed || conflict)} aria-disabled={pending || undefined}>{pending ? t("jobs.common.saving") : t("jobs.common.save")}</Button> : null}
       </div> : null}
     </form>
   </section>;

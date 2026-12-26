@@ -9,6 +9,7 @@ export function createAgentAccessProvider(options: {
   readSessionNode?: (sessionId: string) => Promise<unknown>;
 }): AdminAccessProvider {
   return {
+    roleSql: options.provider.roleSql,
     isAdminEmail: email => options.provider.isAdminEmail(email),
     currentEmail: request => options.provider.currentEmail(request),
     async agentActor(request) {

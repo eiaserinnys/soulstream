@@ -13,6 +13,8 @@
     "executionNode": "Execution node"
   },
   "common": {
+    "on": "On",
+    "off": "Off",
     "loading": "Loading…",
     "saved": "Saved.",
     "save": "Save",

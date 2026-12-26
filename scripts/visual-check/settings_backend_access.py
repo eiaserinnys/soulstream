@@ -25,9 +25,8 @@ def decision(allowed):
 
 def exercise(browser, base, output, theme):
     context, page = new_page(browser, base, Fake(), 1280, theme=theme)
-    page.route("**/api/admin/users", lambda r: r.fulfill(json={
-        "users": [{"id": "person", "email": "alice@example.test"}], "folders": []}))
     page.route("**/api/admin/access/subjects", lambda r: r.fulfill(json={
+        "users": [{"id": "person", "email": "alice@example.test"}], "folders": [],
         "agentProfiles": [], "sessions": [{"id": "s", "name": "공동 작업"}],
         "savedAccounts": [{"backend": "claude", "key": "personal", "label": "personal@example.test"}]}))
     page.route("**/api/admin/access/reach?*", lambda r: r.fulfill(json={"folders": []}))
