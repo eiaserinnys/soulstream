@@ -496,6 +496,18 @@ it("indexes multilingual text on upgrade without changing rows or blocking long 
     expect(await sql`SELECT text_search_terms('ㄱ，ㄴ。日本、한국…alpha—beta') AS terms`).toEqual([
       { terms: ["alpha", "beta", "ᄀ", "ᄂ", "日本", "한국"] },
     ]);
+    const missedTerms = await sql`
+      SELECT sample, query
+      FROM (VALUES
+        ('API→DB 연동', 'DB'), ('dev·prod 배포', 'prod'),
+        ('«Handover» notes', 'Handover'), ('•Checklist', 'Checklist'),
+        ('1920×1080', '1080'), ('✅Done', 'Done'), ('Deploy🚀Now', 'Now'),
+        ('¿Ready', 'Ready'), ('€42', '42'), ('★Pinned', 'Pinned'),
+        ('Handover。', 'Handover'), ('“Handover”', 'Handover')
+      ) AS examples(sample, query)
+      WHERE NOT (text_search_terms(sample) COLLATE "C" @> text_search_terms(query))
+    `;
+    expect(missedTerms).toEqual([]);
     const cjkBody = (start: number) => Array.from({ length: 10000 }, (_, i) =>
       String.fromCodePoint(0x4e00 + start + i) + "한글日本知识"
     ).join("");
