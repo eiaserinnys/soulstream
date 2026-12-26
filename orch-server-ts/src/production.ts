@@ -2408,6 +2408,7 @@ export function buildProductionRouteOptions({
       nodeCredentials,
     },
     adminUsersRoutes: { ...providers.adminUsersRoutes, provider: { ...providers.adminUsersRoutes.provider, ...adminAccess,
+      unrestricted: async id => (await resolveMcpSessionOwner?.(id))?.access?.restricted === false,
       backendPermissions, codexIdentity: usageSummary.codexIdentity, connectedNodes: () => runtime.registry.listConnectedNodes() } },
     atomRoutes: providers.atomRoutes,
     authRoutes: providers.authRoutes,
