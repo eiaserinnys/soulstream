@@ -26,7 +26,7 @@ function pageHarness() {
     createPage: vi.fn().mockResolvedValue(mutation), mutatePage: vi.fn().mockResolvedValue(mutation),
     getDailyPage: vi.fn().mockResolvedValue({ page: page(), created: true, operation: { id: "op-1" } }),
   };
-  return { service, options: { pages: { service, logger: { error: vi.fn() } } } as unknown as McpHostOptions };
+  return { service, options: { cards: { resolveAccess: () => ({ restricted: false }) }, pages: { service, logger: { error: vi.fn() } } } as unknown as McpHostOptions };
 }
 it("preserves the people affected by move_card access loss", async () => {
   const h = cardHarness();
@@ -37,6 +37,12 @@ it("preserves the people affected by move_card access loss", async () => {
 });
 
 describe("page MCP execution", () => {
+  it("denies page tools when the caller has no access information", async () => {
+    const { service, options } = pageHarness();
+    const result = await call({ ...options, cards: undefined as never }, "get_page", { page_id: "page-1" });
+    expect(result.structuredContent).toEqual({ error: "Folder access denied" });
+    expect(service.getPage).not.toHaveBeenCalled();
+  });
   it("omits blocks when get_page include_blocks is false", async () => {
     const { service, options } = pageHarness();
     const result = await call(options, "get_page", { page_id: "page-1", include_blocks: false });

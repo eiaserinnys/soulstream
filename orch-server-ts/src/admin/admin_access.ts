@@ -60,7 +60,7 @@ function normalizedEmail(value: unknown): string | undefined {
 
 export function registerAdminSurfaces(app: import("fastify").FastifyInstance, provider: AdminAccessProvider, auth?: ServiceBearerOptions, routes: SetupRoutes = {}) {
   registerSetupChecks(app, provider, routes);
-  const surface = /^\/api\/(?:agent-profiles|context-bundles|skill-guides|pages|planner|atom)(?:\/|$)/;
+  const surface = /^\/api\/(?:agent-profiles|context-bundles|skill-guides|planner|atom)(?:\/|$)/;
   app.addHook("onRequest", async (request, reply) => {
     const routeUrl = request.routeOptions.url;
     const workerRuntimeSurface = (request.method === "GET" && routeUrl === "/api/agent-profiles/runtime")

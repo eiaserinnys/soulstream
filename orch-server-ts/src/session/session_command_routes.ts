@@ -50,6 +50,7 @@ export type SessionCreateAttachmentAdmission = (
 
 export type SessionCommandRouteOptions = {
   commandAudit?: ReturnType<typeof import("../audit/session_command_audit.js").createSessionCommandAudit>;
+  canEditPageAnchor?: (request: FastifyRequest | ServiceCaller, pageId: string) => Promise<boolean>;
   router: SessionCommandRouter;
   bridge: SessionCommandTransportBridge;
   timeoutMs?: number;
@@ -261,6 +262,12 @@ export async function executeCreateSessionRoute(
     }
 
     try {
+      if (isPageAnchor(body.pageAnchor) && options.canEditPageAnchor &&
+          !(await options.canEditPageAnchor(request, body.pageAnchor.pageId))) {
+        return { status: 403, body: { error: {
+          code: "PAGE_ACCESS_DENIED", message: "Page edit access required",
+        } } };
+      }
       await options.router.waitForNode(firstNonEmptyString(body.node_id, body.nodeId));
       const prepared = await prepareCreateSession(options.createSessionLifecycle, request, body, verifiedProfileActor);
       const command = createSessionPayload(prepared.payload, prompt, reservedSessionId);
@@ -620,7 +627,7 @@ function firstNonEmptyString(...values: unknown[]): string | undefined {
   );
 }
 
-function isPageAnchor(value: unknown): value is JsonObject {
+function isPageAnchor(value: unknown): value is JsonObject & { pageId: string } {
   return isRecord(value)
     && typeof value.pageId === "string"
     && value.pageId.trim().length > 0

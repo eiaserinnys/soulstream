@@ -1,3 +1,4 @@
+import { PageAccess, pageCall, pageAllowed } from "./page_access.js";
 import { Buffer } from "node:buffer";
 import { isDeepStrictEqual } from "node:util";
 
@@ -78,6 +79,8 @@ export interface CommitPageMutationInput {
   operationId: string;
 }
 
+export class SessionBindingAccessError extends Error {}
+
 export interface CommitPageMutationsInput {
   mutations: readonly CommitPageMutationInput[];
   primaryBindings?: readonly {
@@ -92,6 +95,8 @@ export class PageRepository {
   private sql?: Promise<PageSql>;
 
   constructor(private readonly resolver: LiveDbSqlResolver) {}
+
+  async pageAccess() { return new PageAccess(await this.resolveSql()); }
 
   async getPageYjsSnapshot(documentName: string): Promise<Uint8Array | null> {
     requirePageDocumentName(documentName);
@@ -237,6 +242,17 @@ export class PageRepository {
       for (const mutation of input.mutations) {
         await assertDatabaseMutationVersion(transaction, mutation);
       }
+      const access = pageCall.getStore()?.access;
+      if (access?.restricted) {
+        for (const binding of input.primaryBindings ?? []) {
+          const [session] = await transaction<{ folder_id: string | null }[]>`
+            SELECT folder_id FROM sessions WHERE session_id = ${binding.sessionId} FOR SHARE
+          `;
+          if (!session || !pageAllowed(access, session.folder_id, "edit")) {
+            throw new SessionBindingAccessError();
+          }
+        }
+      }
       const results: PageMutationCommitResult[] = [];
       for (const mutation of input.mutations) {
         results.push(await commitPageMutationInTransaction(transaction, mutation));
@@ -288,9 +304,13 @@ export async function assertDatabaseMutationVersion(
   input: CommitPageMutationInput,
 ): Promise<void> {
   const pageId = requirePageDocumentName(input.documentName);
-  const rows = await sql<readonly { version: number }[]>`
-    SELECT version FROM pages WHERE id = ${pageId}
+  const rows = await sql<readonly { version: number; folder_id: string | null }[]>`
+    SELECT version, folder_id FROM pages WHERE id = ${pageId} FOR UPDATE
   `;
+  const caller = pageCall.getStore();
+  if (caller?.access.restricted && rows[0] && !pageAllowed(caller.access, rows[0].folder_id, "edit")) {
+    throw new PageMutationIdempotencyConflictError();
+  }
   const actualVersion = rows[0]?.version ?? 0;
   if (actualVersion !== input.application.expectedVersion) {
     throw new PageMutationVersionConflictError(
@@ -395,6 +415,9 @@ async function findMutationByIdempotencyKey(
   `;
   const row = rows[0];
   if (!row) return null;
+  if (pageCall.getStore()?.access.restricted && !await new PageAccess(sql).can(row.page_id, "edit")) {
+    throw new PageMutationIdempotencyConflictError();
+  }
   const { page_created_at, page_updated_at, ...operation } = row;
   return {
     operation,

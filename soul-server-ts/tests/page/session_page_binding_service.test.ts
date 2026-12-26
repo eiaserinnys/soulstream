@@ -209,11 +209,11 @@ describe("SessionPageBindingService", () => {
       target_block_id: "deleted-block",
       target_expected_version: 7,
     }));
-    h.pageHost.getPage.mockResolvedValue({ page: { id: "page-1", title: "Inbox", version: 7 }, blocks: [] });
+    h.pageHost.batchPageOperations.mockRejectedValueOnce(new Error("block not found in page: deleted-block"));
     await h.service.reconcile(h.row());
 
     expect(h.repository.markFailure).toHaveBeenCalledWith(
-      "sess-1", "page", "stale page anchor block: deleted-block", true,
+      "sess-1", "page", "block not found in page: deleted-block", true,
     );
     expect(h.legacyProjection.project).not.toHaveBeenCalled();
   });

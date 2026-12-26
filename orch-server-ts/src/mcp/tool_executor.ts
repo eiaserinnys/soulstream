@@ -13,7 +13,7 @@ import { folderObjectHandlers } from "./folder_object_handlers.js";
 import { boardHandlers } from "./board_handlers.js";
 import { sessionHandlers } from "./session_handlers.js";
 import { cardHandlers } from "./card_handlers.js";
-import { pageHandlers } from "./page_handlers.js";
+import { pageHandlers, executePageTool } from "./page_handlers.js";
 import { liveCardHandlers } from "./live_card_handlers.js";
 import { skillHandlers } from "./skill_handlers.js";
 import { persistentDefaultsHandlers } from "./persistent_defaults_handlers.js";
@@ -83,13 +83,15 @@ export async function executeMcpTool(options: McpHostOptions, name: McpToolName,
       await authorizeTool(options, name, input, context);
     }
     if (options.resolveOwnerAccess && (await options.cards.resolveAccess()).restricted) {
-      if (name === "put_skill_lint_report" || name in pageHandlers || name in nodePairingHandlers ||
+      if (name === "put_skill_lint_report" || name in nodePairingHandlers ||
           (name in clusterHandlers && !["create_remote_agent_session", "list_node_agents", "list_node_model_presets"].includes(name))) {
         refusal("restricted_mcp_tool");
         return errorResult("Folder access denied");
       }
     }
-    const result: CallToolResult = await mcpToolHandlers[name](options, input, context);
+    const result: CallToolResult = name in pageHandlers
+      ? await executePageTool(options, name as keyof typeof pageHandlers, input, context, () => refusal("restricted_mcp_tool"))
+      : await mcpToolHandlers[name](options, input, context);
     const data = result.structuredContent;
     if (result.isError && (!(name in cardHandlers) || (context.oauthPerson && name === "get_card")) && (data?.code === "FOLDER_ACCESS_DENIED" || data?.code === "SESSION_ACCESS_DENIED")) {
       refusal(data.code);

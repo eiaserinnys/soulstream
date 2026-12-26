@@ -11,11 +11,14 @@ import {
   type PageMutationActor,
   type PageMutationCommand,
 } from "./page_mutation_core.js";
+import { pageCall } from "./page_access.js";
+import type { BoardAccess } from "../board/board_access.js";
 import type { PageYjsService } from "./page_service.js";
 import { PageYjsPageNotFoundError } from "./page_yjs_persistence.js";
 
 export interface PageYjsHostOperationOptions {
   service: PageYjsService;
+  resolveContextAccess?: (sessionId: string) => Promise<BoardAccess | null>;
   authBearerToken: string;
   environment?: string;
   nodeCredentials: NodeCredentialResolver | null;
@@ -168,7 +171,10 @@ export async function handlePageYjsHostOperation(
   operation: string,
   options: PageYjsHostOperationOptions,
 ): Promise<FastifyReply> {
-  const schema = schemas[operation as keyof typeof schemas];
+  const contextRead = operation === "get-context-page" || operation === "get-context-backlinks";
+  const hostOperation = operation === "get-context-page" ? "get-page"
+    : operation === "get-context-backlinks" ? "get-backlinks" : operation;
+  const schema = schemas[hostOperation as keyof typeof schemas];
   if (!schema) return errorReply(reply, 404, "PAGE_YJS_HOST_OPERATION_NOT_FOUND", `Unknown Page Yjs host operation: ${operation}`);
 
   const authorization = verifyServiceBearerAuthorization(
@@ -182,8 +188,27 @@ export async function handlePageYjsHostOperation(
   if (!authorization.ok) {
     return errorReply(reply, authorization.statusCode, "UNAUTHORIZED", `Page Yjs host bearer token is ${authorization.reason}`);
   }
-  const response = await executePageHostOperation(operation, request.body ?? {}, options.service, request.log);
-  return reply.status(response.status).send(response.body);
+  const raw = request.body ?? {};
+  const execute = () => executePageHostOperation(hostOperation, raw, options.service, request.log);
+  if (!contextRead) {
+    if (options.resolveContextAccess && (operation === "get-page" || operation === "get-backlinks" || operation === "find-page")) {
+      return errorReply(reply, 503, "PAGE_CONTEXT_SESSION_REQUIRED", "Update the worker to restore page host reads");
+    }
+    const response = await execute();
+    return reply.status(response.status).send(response.body);
+  }
+  const scope = z.object({ context_session_id: id, page_id: id }).safeParse(raw);
+  if (!scope.success) return errorReply(reply, 422, "INVALID_PAGE_YJS_HOST_REQUEST", scope.error.message);
+  const access = await options.resolveContextAccess?.(scope.data.context_session_id);
+  if (!access) return errorReply(reply, 403, "PAGE_ACCESS_DENIED", "Session page access unavailable");
+  const pageAccess = await options.service.pageAccess();
+  return pageCall.run({ access, email: null }, async () => {
+    if (!await pageAccess?.canReadContext(scope.data.page_id)) {
+      return errorReply(reply, 404, "PAGE_NOT_FOUND", "Page not found");
+    }
+    const response = await execute();
+    return reply.status(response.status).send(response.body);
+  });
 }
 
 /** Shared body for the existing host route and orchestrator MCP execution. */

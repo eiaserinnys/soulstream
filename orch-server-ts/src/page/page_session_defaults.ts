@@ -1,3 +1,4 @@
+import { readFolders } from "./page_access.js";
 import type { PageReadQuerySql } from "./page_repository_reads.js";
 
 export interface PageSessionDefaultsDto {
@@ -98,14 +99,17 @@ async function reverseMountParents(
   sql: PageReadQuerySql,
   pageId: string,
 ): Promise<readonly MountParentRow[]> {
+  const folders = readFolders();
   return await sql<readonly MountParentRow[]>`
     SELECT source.page_id, source.id AS block_id, source.position_key
     FROM block_links link
     JOIN blocks source ON source.id = link.source_block_id
+    JOIN pages parent ON parent.id = source.page_id
     LEFT JOIN blocks target ON target.id = link.target_block_id
     WHERE (link.target_page_id = ${pageId} OR target.page_id = ${pageId})
       AND link.link_kind = 'mount'
       AND source.page_id <> ${pageId}
+      AND (${folders === null} OR parent.folder_id = ANY(${sql.array(folders ?? [])}::text[]))
     ORDER BY source.page_id ASC, source.position_key ASC, source.id ASC
   `;
 }

@@ -305,7 +305,7 @@ describe("live provider factory boundary", () => {
     let hasStoredRef = false;
     const readPageAttachmentEvidence = vi.fn(async (pageId: string, attachmentId: string) => ({
       scope: { type: "page" as const, id: pageId },
-      folderId: null,
+      folderId: "folder-a",
       hasStoredRef: hasStoredRef && attachmentId === "attachment-test",
     }));
     const harness = createOwnedUploadHarness({ readPageAttachmentEvidence });
@@ -321,8 +321,8 @@ describe("live provider factory boundary", () => {
       expect(anonymous.statusCode).toBe(401);
 
       const token = await harness.bundle.authRoutes.jwt.issueToken({
-        email: "reader@example.com",
-        name: "Reader",
+        email: "writer@example.com",
+        name: "Writer",
       });
       const request = {
         method: "GET" as const,
@@ -622,6 +622,7 @@ describe("live provider factory boundary", () => {
         runtimeServices.routeOptions.sessionBackgroundScheduleRoutes,
       sessionCommandRoutes: {
         ...runtimeServices.routeOptions.sessionCommandRoutes,
+        canEditPageAnchor: expect.any(Function),
         createSessionLifecycle: expect.any(Object),
         modelPresetAvailability: expect.any(Object),
       },

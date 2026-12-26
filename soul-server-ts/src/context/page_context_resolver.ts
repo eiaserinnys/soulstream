@@ -8,6 +8,7 @@ import type { ContextItem } from "@soulstream/wire-schema";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
+import { PageYjsHostClientError } from "../page/page_host_client.js";
 import type { Task } from "../task/task_models.js";
 import type { AtomFetchConfig } from "./atom_context.js";
 import type { ContextManifest } from "./compiler/index.js";
@@ -91,7 +92,7 @@ export class AncestorPageContextResolver implements PageContextResolver {
     const readsBesideAnchor = new Map(
       sourcePageIds
         .slice(Math.max(0, sourcePageIds.length - this.maxPages + 1))
-        .map((pageId) => [pageId, settle(this.repository.getPage(pageId))]),
+        .map((pageId) => [pageId, settle(this.repository.getPage(pageId, task.agentSessionId))]),
     );
     const anchor = await anchorLookup;
     if (!anchor && sourcePageIds.length === 0) return { kind: "no-page-anchor" };
@@ -100,8 +101,12 @@ export class AncestorPageContextResolver implements PageContextResolver {
       ? sourcePageIds.slice(-explicitPageLimit)
       : [];
     const explicitReads = await Promise.all(explicitPageIds.map((pageId) => (
-      readsBesideAnchor.get(pageId) ?? settle(this.repository.getPage(pageId))
+      readsBesideAnchor.get(pageId) ?? settle(this.repository.getPage(pageId, task.agentSessionId))
     )));
+    if (explicitReads.some(needsOrchestratorUpgrade)) {
+      this.logger.warn({ sessionId: task.agentSessionId }, "Page context skipped until the orchestrator supports session-scoped reads");
+      return { kind: "no-page-anchor" };
+    }
     collectExplicitPageContexts(
       explicitPageIds,
       explicitReads,
@@ -131,12 +136,16 @@ export class AncestorPageContextResolver implements PageContextResolver {
       }
       const reads = await Promise.all(level.map(async (node) => {
         const [pageRead, parentsRead] = await Promise.all([
-          settle(this.repository.getPage(node.pageId)),
-          settle(this.repository.listMountParents(node.pageId)),
+          settle(this.repository.getPage(node.pageId, task.agentSessionId)),
+          settle(this.repository.listMountParents(node.pageId, task.agentSessionId)),
         ]);
         return { ...node, pageRead, parentsRead };
       }));
       for (const { pageId, entries, pageRead, parentsRead } of reads) {
+        if (needsOrchestratorUpgrade(pageRead) || needsOrchestratorUpgrade(parentsRead)) {
+          this.logger.warn({ sessionId: task.agentSessionId }, "Page context skipped until the orchestrator supports session-scoped reads");
+          return { kind: "no-page-anchor" };
+        }
         try {
           const page = unwrap(pageRead);
           const byId = new Map(page.blocks.map((block) => [block.id, block]));
@@ -230,6 +239,11 @@ function pageContextSourceIds(
     seen.add(pageId);
     return [pageId];
   });
+}
+
+function needsOrchestratorUpgrade(result: PromiseSettledResult<unknown>): boolean {
+  return result.status === "rejected" && result.reason instanceof PageYjsHostClientError &&
+    result.reason.code === "PAGE_YJS_HOST_OPERATION_NOT_FOUND";
 }
 
 async function settle<T>(work: Promise<T>): Promise<PromiseSettledResult<T>> {

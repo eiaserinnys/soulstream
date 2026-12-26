@@ -5,6 +5,7 @@ import { DefaultPageContextAssembler } from "../../src/context/page_context_asse
 import { HostPageContextRepository } from "../../src/context/page_context_repository.js";
 import { AncestorPageContextResolver } from "../../src/context/page_context_resolver.js";
 import type { SessionDB } from "../../src/db/session_db.js";
+import { PageYjsHostClientError } from "../../src/page/page_host_client.js";
 import { SessionPageBindingService } from "../../src/page/session_page_binding_service.js";
 import type {
   EnqueueSessionPageBinding,
@@ -19,7 +20,11 @@ import { TaskRuntimeCommands } from "../../src/upstream/task_runtime_commands.js
 const logger = pino({ level: "silent" });
 
 describe("Phase 3 first-turn page context integration", () => {
-  it("persists the page anchor before execution and reconciles the session_ref asynchronously", async () => {
+  it.each(["paired", "older-orchestrator"])("starts the first turn and binds the page with a %s host", async (hostVersion) => {
+    const warn = vi.fn();
+    const olderOrchestrator = hostVersion === "older-orchestrator";
+    const unsupported = new PageYjsHostClientError("PAGE_YJS_HOST_OPERATION_NOT_FOUND", 404,
+      "Unknown Page Yjs host operation", {});
     const order: string[] = [];
     let row: SessionPageBindingRow | null = null;
     const repository = {
@@ -74,21 +79,27 @@ describe("Phase 3 first-turn page context integration", () => {
       },
     ];
     const pageHost = {
-      getPage: vi.fn(async () => ({
-        page: {
-          id: "page-1",
-          title: "Phase 3",
-          daily_date: null,
-          version: 7,
-          archived: false,
-          metadata: {},
-          created_at: "2026-07-13T00:00:00Z",
-          updated_at: "2026-07-13T00:00:00Z",
-        },
-        blocks,
-      })),
+      getPage: vi.fn(async () => {
+        if (olderOrchestrator) throw unsupported;
+        return {
+          page: {
+            id: "page-1",
+            title: "Phase 3",
+            daily_date: null,
+            version: 7,
+            archived: false,
+            metadata: {},
+            created_at: "2026-07-13T00:00:00Z",
+            updated_at: "2026-07-13T00:00:00Z",
+          },
+          blocks,
+        };
+      }),
       getDailyPage: vi.fn(),
-      getBacklinks: vi.fn(async () => ({ items: [], next_cursor: null })),
+      getBacklinks: vi.fn(async () => {
+        if (olderOrchestrator) throw unsupported;
+        return { items: [], next_cursor: null };
+      }),
       batchPageOperations: vi.fn(async (input: Record<string, any>) => {
         const operation = input.operations[0];
         const block = blocks.find((candidate) => candidate.id === operation.block_id)!;
@@ -127,7 +138,7 @@ describe("Phase 3 first-turn page context integration", () => {
     const resolver = new AncestorPageContextResolver(
       new HostPageContextRepository(repository, pageHost as never),
       new DefaultPageContextAssembler(),
-      logger,
+      { warn },
     );
     let contextResult: Awaited<ReturnType<typeof resolver.resolve>> | undefined;
     let contextPromise: Promise<void> | undefined;
@@ -181,6 +192,12 @@ describe("Phase 3 first-turn page context integration", () => {
       block_type: "session_ref",
       properties: { sessionId: "sess-first-turn", primary: true },
     });
+    if (olderOrchestrator) {
+      expect(contextResult).toEqual({ kind: "no-page-anchor" });
+      expect(warn).toHaveBeenCalledWith({ sessionId: "sess-first-turn" },
+        "Page context skipped until the orchestrator supports session-scoped reads");
+      return;
+    }
     expect(contextResult).toMatchObject({
       kind: "page-context",
       atomNodeIds: [],

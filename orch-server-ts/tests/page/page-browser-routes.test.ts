@@ -23,7 +23,7 @@ describe("browser page routes", () => {
     const service = serviceDouble();
     const resolveUser = cookieUserResolver();
     const app = Fastify({ logger: false });
-    registerPageBrowserRoutes(app, { service, reads: service, resolveUser });
+    registerPageBrowserRoutes(app, { resolveAccess: () => ({ restricted: false }), service, reads: service, resolveUser });
     try {
       const serviceBearer = await app.inject({
         method: "GET",
@@ -57,7 +57,7 @@ describe("browser page routes", () => {
   it("reads browser bootstrap state", async () => {
     const service = serviceDouble();
     const app = Fastify({ logger: false });
-    registerPageBrowserRoutes(app, { service, reads: service, resolveUser: cookieUserResolver() });
+    registerPageBrowserRoutes(app, { resolveAccess: () => ({ restricted: false }), service, reads: service, resolveUser: cookieUserResolver() });
     try {
       const read = await app.inject({
         method: "GET",
@@ -81,7 +81,7 @@ describe("browser page routes", () => {
     vi.mocked(service.getBrowserPage)
       .mockRejectedValueOnce(new PageYjsPageNotFoundError("missing-page"));
     const app = Fastify({ logger: false });
-    registerPageBrowserRoutes(app, {
+    registerPageBrowserRoutes(app, { resolveAccess: () => ({ restricted: false }),
       service,
       reads: service,
       resolveUser: cookieUserResolver(),
@@ -112,7 +112,7 @@ describe("browser page routes", () => {
     vi.mocked(service.getBrowserPage)
       .mockRejectedValueOnce(new Error("page not found: missing-page"));
     const app = Fastify({ logger: false });
-    registerPageBrowserRoutes(app, {
+    registerPageBrowserRoutes(app, { resolveAccess: () => ({ restricted: false }),
       service,
       reads: service,
       resolveUser: cookieUserResolver(),
@@ -140,7 +140,7 @@ describe("browser page routes", () => {
       sourceBlockId: "defaults-1",
     });
     const app = Fastify({ logger: false });
-    registerPageBrowserRoutes(app, {
+    registerPageBrowserRoutes(app, { resolveAccess: () => ({ restricted: false }),
       service,
       reads: service,
       resolveUser: cookieUserResolver(),
@@ -175,7 +175,7 @@ describe("browser page routes", () => {
       sourceBlockId: "defaults-1",
     });
     const app = Fastify({ logger: false });
-    registerPageBrowserRoutes(app, {
+    registerPageBrowserRoutes(app, { resolveAccess: () => ({ restricted: false }),
       service,
       reads: service,
       resolveUser: cookieUserResolver(),
@@ -204,7 +204,7 @@ describe("browser page routes", () => {
   it("canonicalizes a legacy agent id before saving session defaults", async () => {
     const service = serviceDouble();
     const app = Fastify({ logger: false });
-    registerPageBrowserRoutes(app, {
+    registerPageBrowserRoutes(app, { resolveAccess: () => ({ restricted: false }),
       service,
       reads: service,
       resolveUser: cookieUserResolver(),
@@ -257,7 +257,7 @@ describe("browser page routes", () => {
   it("requires state-vector CAS for structural batch and exposes explicit star mutation", async () => {
     const service = serviceDouble();
     const app = Fastify({ logger: false });
-    registerPageBrowserRoutes(app, { service, reads: service, resolveUser: cookieUserResolver() });
+    registerPageBrowserRoutes(app, { resolveAccess: () => ({ restricted: false }), service, reads: service, resolveUser: cookieUserResolver() });
     try {
       const batch = await app.inject({
         method: "POST",
@@ -336,7 +336,7 @@ describe("browser page routes", () => {
         : null,
     });
     const app = Fastify({ logger: false });
-    registerPageBrowserRoutes(app, { service, reads: service, resolveUser: users.resolveUserOrOAuthEmail });
+    registerPageBrowserRoutes(app, { resolveAccess: () => ({ restricted: false }), service, reads: service, resolveUser: users.resolveUserOrOAuthEmail });
     try {
       const starred = await app.inject({
         method: "PATCH",
@@ -370,7 +370,7 @@ describe("browser page routes", () => {
         : null,
     });
     const app = Fastify({ logger: false });
-    registerPageBrowserRoutes(app, { service, reads: service, resolveUser: users.resolveUserOrOAuthEmail });
+    registerPageBrowserRoutes(app, { resolveAccess: () => ({ restricted: false }), service, reads: service, resolveUser: users.resolveUserOrOAuthEmail });
     registerFolderRoutes(app, {
       nodeCredentials: null,
       provider: {
@@ -435,7 +435,7 @@ describe("browser page routes", () => {
   it("maps an authenticated cross-page block transfer without weakening either page CAS", async () => {
     const service = serviceDouble();
     const app = Fastify({ logger: false });
-    registerPageBrowserRoutes(app, { service, reads: service, resolveUser: cookieUserResolver() });
+    registerPageBrowserRoutes(app, { resolveAccess: () => ({ restricted: false }), service, reads: service, resolveUser: cookieUserResolver() });
     try {
       const response = await app.inject({
         method: "POST",
@@ -490,7 +490,7 @@ describe("browser page routes", () => {
   it("rejects malformed state vectors and maps both CAS conflicts to 409", async () => {
     const service = serviceDouble();
     const app = Fastify({ logger: false });
-    registerPageBrowserRoutes(app, { service, reads: service, resolveUser: cookieUserResolver() });
+    registerPageBrowserRoutes(app, { resolveAccess: () => ({ restricted: false }), service, reads: service, resolveUser: cookieUserResolver() });
     try {
       const invalid = await app.inject({
         method: "POST",
@@ -545,7 +545,7 @@ describe("browser page routes", () => {
   it("exposes authenticated prefix search, block read, and canonical backlinks queries", async () => {
     const service = serviceDouble();
     const app = Fastify({ logger: false });
-    registerPageBrowserRoutes(app, { service, reads: service, resolveUser: cookieUserResolver() });
+    registerPageBrowserRoutes(app, { resolveAccess: () => ({ restricted: false }), service, reads: service, resolveUser: cookieUserResolver() });
     try {
       const pageSearch = await app.inject({
         method: "GET",
@@ -590,7 +590,7 @@ describe("browser page routes", () => {
   it("rejects unauthenticated, empty, oversized, and malformed search/backlink queries", async () => {
     const service = serviceDouble();
     const app = Fastify({ logger: false });
-    registerPageBrowserRoutes(app, { service, reads: service, resolveUser: cookieUserResolver() });
+    registerPageBrowserRoutes(app, { resolveAccess: () => ({ restricted: false }), service, reads: service, resolveUser: cookieUserResolver() });
     try {
       const unauthenticated = await app.inject({ method: "GET", url: "/api/pages/search?q=Page" });
       expect(unauthenticated.statusCode).toBe(401);
@@ -635,6 +635,7 @@ describe("browser page routes", () => {
       "POST /api/pages/block-transfers": true,
       "POST /api/pages/{pageId}/operations": true,
       "PATCH /api/pages/{pageId}/starred": true,
+      "PATCH /api/pages/{pageId}/folder": true,
     });
   });
 });

@@ -57,7 +57,7 @@ describe("v3 project model local-stack PostgreSQL round-trip", () => {
       VALUES ('folder-pr-t', 'Project', 'project-pr-t'), ('rb-pr-t', '별표할 폴더', 'task-pr-t')`;
     app = Fastify({ logger: false });
     const resolveUser = async () => ({ email: "pr-t@example.com" });
-    registerPageBrowserRoutes(app, { service, reads: repository, resolveUser });
+    registerPageBrowserRoutes(app, { resolveAccess: () => ({ restricted: false }), service, reads: repository, resolveUser });
     const plannerRepository = new PlannerRepository(resolver);
     registerPlannerRoutes(app, {
       provider: plannerRepository,

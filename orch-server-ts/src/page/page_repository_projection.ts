@@ -1,3 +1,4 @@
+import { pageCall } from "./page_access.js";
 import { Buffer } from "node:buffer";
 
 import { syncStarredFolderOrderProjection } from "../planner/planner_starred_page_order.js";
@@ -33,16 +34,22 @@ export async function upsertPageProjection(
 ): Promise<{ created_at: Date; updated_at: Date }> {
   const page = replica.page;
   if (provenance) {
+    const caller = pageCall.getStore();
+    const creation = caller?.creation;
+    const email = caller?.email?.trim().toLowerCase() ?? null;
+    const folder = creation && (!creation.id || creation.id === page.id) ? creation.folder : null;
     const rows = await sql<readonly { created_at: Date; updated_at: Date }[]>`
       INSERT INTO pages (
         id, title, version, archived, metadata,
         created_session_id, created_event_id, updated_session_id, updated_event_id,
-        updated_at
+        updated_at, folder_id, created_by_user_id
       ) VALUES (
         ${page.id}, ${page.title}, ${page.mutationVersion},
         ${page.archived}, ${sql.json(page.metadata)}::jsonb,
         ${provenance.actorSessionId}, ${provenance.eventId},
-        ${provenance.actorSessionId}, ${provenance.eventId}, NOW()
+        ${provenance.actorSessionId}, ${provenance.eventId}, NOW(), ${folder},
+        COALESCE((SELECT user_id FROM user_email_aliases WHERE email = ${email}),
+                 (SELECT id FROM users WHERE email = ${email}))
       )
       ON CONFLICT (id) DO UPDATE
       SET title = EXCLUDED.title,

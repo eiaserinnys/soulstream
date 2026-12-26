@@ -394,3 +394,20 @@ it("allows one open departure and keeps item decisions consistent", async () => 
     await cleanup();
   }
 });
+
+it("adds the page folder index after the handover migration", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    await sql`DROP INDEX idx_pages_folder_id`;
+    const migration = readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/050_pages_folder.sql", import.meta.url), "utf8",
+    );
+    await sql.unsafe(migration);
+    expect(await sql`SELECT indexname FROM pg_indexes
+      WHERE schemaname = current_schema() AND tablename = 'pages' AND indexname = 'idx_pages_folder_id'`)
+      .toEqual([{ indexname: "idx_pages_folder_id" }]);
+    expect(await sql`SELECT id FROM handovers`).toEqual([]);
+  } finally {
+    await cleanup();
+  }
+});

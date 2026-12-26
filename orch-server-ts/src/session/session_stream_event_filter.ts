@@ -1,3 +1,4 @@
+import { pageAllowed } from "../page/page_access.js";
 import type { FastifyRequest } from "fastify";
 
 import { isRecord } from "@soulstream/wire-schema/json-record";
@@ -43,6 +44,17 @@ export function createSessionStreamEventFilter(
     const access = normalizeBoardAccess(
       await options.accessProvider.resolveAccess({ request }),
     );
+    if (event.type === "page_updated") {
+      if (!access.restricted) return event;
+      if (typeof event.page_id !== "string" || !event.page_id) return null;
+      const target = await options.repository.pageUpdateTarget?.(event.page_id);
+      if (!target?.folder) return null;
+      const folders = folderPolicy(access) ? [] : await options.repository.listFoldersForAccess();
+      const allowed = target.kind === "page"
+        ? pageAllowed(access, target.folder, "view", folders)
+        : isBoardFolderAllowed(access, folders, target.folder, "view");
+      return allowed ? event : null;
+    }
     if (event.type === "catalog_updated") {
       return filterCatalogUpdatedEvent(event, access, feedOnly, options.repository);
     }

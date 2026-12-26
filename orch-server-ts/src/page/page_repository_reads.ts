@@ -1,3 +1,4 @@
+import { readFolders } from "./page_access.js";
 import { Buffer } from "node:buffer";
 
 import type {
@@ -73,11 +74,13 @@ export async function listPages(
   const cursorDate = cursor?.updatedAt ?? null;
   const cursorId = cursor?.id ?? "";
   const starred = input.starred ?? null;
+  const folders = readFolders();
   const rows = await sql<readonly PageRow[]>`
     SELECT id, title, NULL::text AS daily_date, version, archived,
            metadata, created_at, updated_at
     FROM pages
     WHERE archived = FALSE
+      AND (${folders === null} OR folder_id = ANY(${sql.array(folders ?? [])}::text[]))
       AND (
         ${starred}::boolean IS NULL OR
         CASE WHEN jsonb_typeof(metadata->'starred') = 'boolean'
@@ -104,8 +107,10 @@ export async function findPageIdByTitle(
   sql: PageReadQuerySql,
   title: string,
 ): Promise<string | null> {
+  const folders = readFolders();
   const rows = await sql<readonly { id: string }[]>`
-    SELECT id FROM pages WHERE title_key = lower(btrim(${title})) LIMIT 1
+    SELECT id FROM pages WHERE title_key = lower(btrim(${title}))
+      AND (${folders === null} OR folder_id = ANY(${sql.array(folders ?? [])}::text[])) LIMIT 1
   `;
   return rows[0]?.id ?? null;
 }
@@ -115,10 +120,12 @@ export async function searchBrowserPages(
   input: { query: string; limit: number },
 ): Promise<BrowserPageSearchDto> {
   const prefix = escapeLikeQuery(input.query);
+  const folders = readFolders();
   const rows = await sql<readonly { page_id: string; title: string }[]>`
     SELECT id AS page_id, title
     FROM pages
     WHERE archived = FALSE
+      AND (${folders === null} OR folder_id = ANY(${sql.array(folders ?? [])}::text[]))
       AND title_key LIKE (lower(${prefix}) || '%') ESCAPE '\\'
     ORDER BY title_key ASC, id ASC
     LIMIT ${input.limit}
@@ -143,6 +150,7 @@ export async function getBrowserBacklinks(
     : null;
   const cursorDate = cursor?.createdAt ?? null;
   const cursorId = cursor?.id ?? "";
+  const folders = readFolders();
   const rows = await sql<readonly BrowserBacklinkRow[]>`
     SELECT link.id, source.page_id AS source_page_id,
            source_page.title AS source_page_title,
@@ -158,6 +166,7 @@ export async function getBrowserBacklinks(
     JOIN pages source_page ON source_page.id = source.page_id
     LEFT JOIN blocks target ON target.id = link.target_block_id
     WHERE (link.target_page_id = ${input.pageId} OR target.page_id = ${input.pageId})
+      AND (${folders === null} OR source_page.folder_id = ANY(${sql.array(folders ?? [])}::text[]))
       AND link.link_kind = ANY(${sql.array(kinds)}::text[])
       AND (${includeSelf}::boolean OR source.page_id <> ${input.pageId})
       AND (
@@ -197,6 +206,7 @@ export async function getPageBacklinks(
   const cursor = input.cursor ? decodeBacklinkCursor(input.cursor) : null;
   const cursorDate = cursor?.createdAt ?? null;
   const cursorId = cursor?.id ?? "";
+  const folders = readFolders();
   const rows = await sql<readonly BacklinkRow[]>`
     SELECT link.id, source.page_id AS source_page_id,
            link.source_block_id, link.link_kind,
@@ -204,8 +214,10 @@ export async function getPageBacklinks(
            link.source_start, link.source_end, link.created_at
     FROM block_links link
     JOIN blocks source ON source.id = link.source_block_id
+    JOIN pages source_page ON source_page.id = source.page_id
     LEFT JOIN blocks target ON target.id = link.target_block_id
     WHERE (link.target_page_id = ${input.pageId} OR target.page_id = ${input.pageId})
+      AND (${folders === null} OR source_page.folder_id = ANY(${sql.array(folders ?? [])}::text[]))
       AND link.link_kind = ANY(${sql.array(input.kinds)}::text[])
       AND (${includeSelf}::boolean OR source.page_id <> ${input.pageId})
       AND (

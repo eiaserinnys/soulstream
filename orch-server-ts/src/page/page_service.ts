@@ -57,6 +57,7 @@ export interface PageServiceRepository extends PageYjsPersistenceRepository {
   getPageTimestamps(
     pageId: string,
   ): Promise<{ pageCreatedAt: Date; pageUpdatedAt: Date } | null>;
+  pageAccess?(): Promise<import("./page_access.js").PageAccess>;
   findPageIdByTitle(title: string): Promise<string | null>;
   listPages(input: {
     starred?: boolean;
@@ -144,6 +145,8 @@ export class PageYjsService {
       extensions: [this.persistence.updateCollector, this.persistence.database, pageStaleUnloadGuard],
     });
   }
+
+  pageAccess() { return this.config.repository.pageAccess?.(); }
 
   async createPage(input: CreatePageMutationInput): Promise<PageServiceMutationResult> {
     return await this.mutex.runExclusive(input.page.id, async () => {

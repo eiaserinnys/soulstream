@@ -605,6 +605,8 @@ CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHE
     ALTER TABLE sessions ADD COLUMN created_by_user_id UUID REFERENCES users(id);
     ALTER TABLE folders ADD COLUMN created_by_user_id UUID REFERENCES users(id);
     ALTER TABLE cards ADD COLUMN created_by_user_id UUID REFERENCES users(id);
+    ALTER TABLE pages ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL;
+    ALTER TABLE pages ADD COLUMN created_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
   `);
   const accessTables = readCurrentSchemaSql().match(/CREATE TABLE IF NOT EXISTS roles \([\s\S]*?CREATE TABLE IF NOT EXISTS role_assignments \([^;]+;/);
   if (!accessTables) throw new Error("Missing role and group tables in schema.sql");

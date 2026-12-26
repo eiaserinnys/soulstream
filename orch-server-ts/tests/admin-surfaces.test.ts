@@ -1,7 +1,10 @@
+import { registerBootstrapRoutes } from "../src/bootstrap/bootstrap_routes.js";
+import type { PlannerReadProvider } from "../src/planner/planner_contract.js";
+import { registerPlannerRoutes } from "../src/planner/planner_routes.js";
 import { registerNodeClaudeAuthRoutes, type NodeClaudeAuthRouteOptions } from "../src/node/node_claude_auth_routes.js";
 import { registerClaudeCentralRoutes, type ClaudeCentralRouteService } from "../src/claude_central/routes.js";
 import Fastify from "fastify";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { registerAdminSurfaces } from "../src/admin/admin_access.js";
 
 it("checks Admin before dispatch across dashboard surfaces", async () => {
@@ -17,8 +20,6 @@ it("checks Admin before dispatch across dashboard surfaces", async () => {
     "nodes/:node_id/claude-auth/start",
     "nodes/claude-auth/callback",
     "skill-guides",
-    "pages",
-    "pages/block-transfers",
     "planner/today",
     "atom/nodes",
   ]) {
@@ -32,8 +33,6 @@ it("checks Admin before dispatch across dashboard surfaces", async () => {
       "nodes/n/claude-auth/start",
       "nodes/claude-auth/callback",
       "skill-guides",
-      "pages",
-      "pages/block-transfers",
       "planner/today",
       "atom/nodes",
     ]) {
@@ -107,4 +106,43 @@ it("covers the complete Claude route inventory with setup or legacy Admin checks
       expect((await app.inject({method: method as "GET"|"POST"|"PUT"|"PATCH"|"DELETE",url})).statusCode,entry).toBe(403);
     }
   } finally { await app.close(); }
+});
+
+it("keeps Planner folder reads, ordering and bootstrap starred folders Admin-only", async () => {
+  const app = Fastify();
+  const starred = { items: [{ id: "private-project" }], nextCursor: null };
+  const getStarredFolders = vi.fn(async () => starred);
+  registerAdminSurfaces(app, {
+    currentEmail: (request) => String(request.headers.user),
+    isAdminEmail: (email) => email === "admin@example.com",
+  });
+  registerPlannerRoutes(app, {
+    resolveUser: async (request) => ({ email: String(request.headers.user) }),
+    provider: {
+      getStarredFolders,
+      getFolder: async () => { throw new Error("Folder handler reached"); },
+    } as unknown as PlannerReadProvider,
+    starredFolderOrder: { moveStarredFolder: async () => { throw new Error("Order handler reached"); } },
+    onPageUpdated: () => {},
+  });
+  app.get("/api/auth/config", async () => ({}));
+  app.get("/api/auth/status", async () => ({ authenticated: true }));
+  registerBootstrapRoutes(app);
+  try {
+    const headers = { user: "member@example.com" };
+    for (const url of ["/api/planner/folders/private", "/api/planner/starred-folders"]) {
+      expect((await app.inject({ url, headers })).statusCode).toBe(403);
+    }
+    expect((await app.inject({
+      method: "PATCH", url: "/api/planner/starred-folders/order", headers,
+      payload: { pageId: "private-project", beforePageId: null },
+    })).statusCode).toBe(403);
+    expect((await app.inject({ url: "/api/bootstrap", headers })).json()).toMatchObject({ starredFolders: null });
+    expect(getStarredFolders).not.toHaveBeenCalled();
+    expect((await app.inject({ url: "/api/bootstrap", headers: { user: "admin@example.com" } })).json())
+      .toMatchObject({ starredFolders: starred });
+    expect(getStarredFolders).toHaveBeenCalledOnce();
+  } finally {
+    await app.close();
+  }
 });

@@ -157,8 +157,8 @@ describe("AncestorPageContextResolver", () => {
       "leaf context",
     ]);
     expect(repo.getPage).toHaveBeenCalledTimes(2);
-    expect(repo.getPage).toHaveBeenNthCalledWith(1, "root");
-    expect(repo.getPage).toHaveBeenNthCalledWith(2, "leaf");
+    expect(repo.getPage).toHaveBeenNthCalledWith(1, "root", "sess-1");
+    expect(repo.getPage).toHaveBeenNthCalledWith(2, "leaf", "sess-1");
     expect(repo.listMountParents).not.toHaveBeenCalled();
   });
 
@@ -301,8 +301,8 @@ describe("AncestorPageContextResolver", () => {
       ["root-only", "root only"],
       ["task-shared", "task shared"],
     ]);
-    expect(repo.getPage).toHaveBeenCalledWith("project-root");
-    expect(repo.getPage).toHaveBeenCalledWith("task-page");
+    expect(repo.getPage).toHaveBeenCalledWith("project-root", "sess-1");
+    expect(repo.getPage).toHaveBeenCalledWith("task-page", "sess-1");
   });
 
   it("reads the anchor and sibling pages concurrently and keeps the sequential result order", async () => {
@@ -388,7 +388,7 @@ describe("AncestorPageContextResolver", () => {
     const content = contentOf(await resolver.resolve(task, {} as never, disabledAtomConfig));
 
     expect(content.items.map((entry: any) => entry.block_id)).toEqual(["child", "task"]);
-    expect(repo.getPage).not.toHaveBeenCalledWith("root");
+    expect(repo.getPage).not.toHaveBeenCalledWith("root", "sess-1");
   });
 
   it("parses atom_ref depth and titlesOnly, clamps depth, and compiles selected refs", async () => {

@@ -6,6 +6,7 @@ const id = z.string().trim().min(1);
 const callerSessionId = id.optional();
 const jsonObject = z.record(z.string(), z.unknown());
 const pageForCreate = z.object({
+  folder_id: id.optional(),
   id: id.optional(),
   title: id,
 });
@@ -71,6 +72,7 @@ export const batchInput = buildBatchInput(batchOperation);
 const nonDestructiveBatchInput = buildBatchInput(nonDestructiveBatchOperation);
 
 export const upsertInput = z.object({
+  folder_id: id.optional(),
   page_id: id.optional(),
   title: id.optional(),
   markdown: z.string(),
@@ -128,6 +130,7 @@ export const pageTools = {
     description: mutationDescription("새 페이지를 생성한다."),
     inputSchema: {
       title: id,
+      folder_id: id.optional(),
       id: id.optional(),
       idempotency_key: id,
       caller_session_id: callerSessionId,

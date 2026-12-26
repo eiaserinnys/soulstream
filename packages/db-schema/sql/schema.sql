@@ -5797,3 +5797,5 @@ CREATE TABLE IF NOT EXISTS handover_items (
     CHECK ((decision IS NULL) = (decided_at IS NULL)),
     CHECK (given_to_user_id IS NULL OR decision IS NOT DISTINCT FROM 'given')
 );
+
+CREATE INDEX IF NOT EXISTS idx_pages_folder_id ON pages (folder_id);

@@ -5,7 +5,7 @@ import {
   registerPageBrowserRoutes,
   type PageBrowserRouteOptions,
 } from "./page_browser_routes.js";
-import { registerPageYjsHostOperationRoutes } from "./page_host_operations.js";
+import { registerPageYjsHostOperationRoutes, type PageYjsHostOperationOptions } from "./page_host_operations.js";
 import type { PageYjsService } from "./page_service.js";
 import type { PageUpdatedObserver } from "./page_update_notifications.js";
 import {
@@ -22,6 +22,8 @@ export interface PageYjsRouteOptions {
   authBearerToken: string;
   environment?: string;
   nodeCredentials: NodeCredentialResolver | null;
+  resolveContextAccess?: PageYjsHostOperationOptions["resolveContextAccess"];
+  pageAccess?: PageBrowserRouteOptions["resolveAccess"];
   resolveBrowserUser?: PageBrowserRouteOptions["resolveUser"];
   browserReads?: PageBrowserRouteOptions["reads"];
   resolveAgentId?: PageBrowserRouteOptions["resolveAgentId"];
@@ -37,6 +39,7 @@ export function registerPageYjsRoutes(
   const service = options.createService(app.log);
   registerPageYjsHostOperationRoutes(app, {
     service,
+    resolveContextAccess: options.resolveContextAccess,
     authBearerToken: options.authBearerToken,
     environment: options.environment,
     nodeCredentials: options.nodeCredentials,
@@ -48,6 +51,8 @@ export function registerPageYjsRoutes(
     registerPageBrowserRoutes(app, {
       service,
       reads: options.browserReads,
+      resolveAccess: options.pageAccess,
+      pageAccess: () => service.pageAccess(),
       resolveUser: options.resolveBrowserUser,
       resolveAgentId: options.resolveAgentId,
     });

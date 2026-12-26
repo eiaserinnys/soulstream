@@ -1,3 +1,5 @@
+import { pageCall, type PageAction } from "./page_access.js";
+import type { BoardAccess } from "../board/board_access.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type {
@@ -36,6 +38,7 @@ export const pageBrowserRouteAuthRequirements = {
   "POST /api/pages/block-transfers": true,
   "POST /api/pages/{pageId}/operations": true,
   "PATCH /api/pages/{pageId}/starred": true,
+  "PATCH /api/pages/{pageId}/folder": true,
 } as const;
 
 export interface PageBrowserUser {
@@ -57,6 +60,8 @@ export interface PageBrowserRouteOptions {
     | "transferBlocks"
   >;
   reads: PageBrowserReads;
+  resolveAccess?: (request: FastifyRequest) => BoardAccess | Promise<BoardAccess>;
+  pageAccess?: PageYjsService["pageAccess"];
   resolveUser: (request: FastifyRequest) => Promise<PageBrowserUser | null>;
   resolveAgentId?: AgentIdResolver;
 }
@@ -108,10 +113,63 @@ export function registerPageBrowserRoutes(
   app: FastifyInstance,
   options: PageBrowserRouteOptions,
 ): void {
+  app.register(async scoped => {
+    scoped.addHook("preHandler", (request, reply, done) => {
+      void authorize(request, reply, options, done).catch(done);
+    });
+    registerRoutes(scoped, options);
+  });
+}
+
+export const pageRoutes: Record<string, PageAction> = {
+  "GET /api/pages": "view",
+  "GET /api/pages/search": "view",
+  "GET /api/pages/:pageId": "view",
+  "GET /api/pages/:pageId/session-defaults": "view",
+  "GET /api/pages/:pageId/backlinks": "view",
+  "POST /api/pages/:pageId/operations": "edit",
+  "PATCH /api/pages/:pageId/starred": "edit",
+  "POST /api/pages/block-transfers": "edit",
+  "PATCH /api/pages/:pageId/folder": "manage",
+};
+
+async function authorize(request: FastifyRequest, reply: FastifyReply, options: PageBrowserRouteOptions, done: () => void) {
+  const email = await resolveUserId(request, options);
+  if (!email) return unauthorized(reply);
+  const access = await options.resolveAccess?.(request);
+  const method = request.method === "HEAD" ? "GET" : request.method;
+  const action = pageRoutes[method + " " + request.routeOptions.url];
+  const denied = () => reply.code(403).send({ detail: "Admin access required" });
+  if (typeof access?.restricted !== "boolean" || !action) return denied();
+  return pageCall.run({ access, email }, async () => {
+    if (access.restricted !== false) {
+      const permissions = await options.pageAccess?.();
+      if (!permissions || !await permissions.any()) return denied();
+      const { pageId } = request.params as { pageId?: string };
+      if (pageId && (pageId !== pageId.trim() || !await permissions.can(pageId, action))) {
+        return errorReply(reply, 404, "PAGE_NOT_FOUND", "page not found: " + pageId);
+      }
+    }
+    done();
+  });
+}
+
+function registerRoutes(app: FastifyInstance, options: PageBrowserRouteOptions) {
   registerPageBlockTransferRoute(app, options);
+  app.patch<{ Params: { pageId: string } }>("/api/pages/:pageId/folder", async (request, reply) => {
+    const body = z.object({ folder_id: z.string().trim().min(1) }).safeParse(request.body);
+    if (!body.success) return invalid(reply, body.error.message);
+    const permissions = await options.pageAccess?.();
+    const id = request.params.pageId;
+    const result = await permissions?.move(id, body.data.folder_id);
+    if (result === "project") return errorReply(reply, 409, "PROJECT_PAGE", "A folder's project page cannot be moved");
+    if (result === "destination") return errorReply(reply, 404, "FOLDER_NOT_FOUND", "Destination folder not found");
+    if (!result) {
+      return errorReply(reply, 404, "PAGE_NOT_FOUND", "page not found: " + id);
+    }
+    return { page_id: id, folder_id: body.data.folder_id };
+  });
   app.get("/api/pages", async (request, reply) => {
-    const userId = await resolveUserId(request, options);
-    if (!userId) return unauthorized(reply);
     const parsed = listQuerySchema.safeParse(request.query);
     if (!parsed.success) return invalid(reply, parsed.error.message);
     try {
@@ -126,8 +184,6 @@ export function registerPageBrowserRoutes(
   });
 
   app.get("/api/pages/search", async (request, reply) => {
-    const userId = await resolveUserId(request, options);
-    if (!userId) return unauthorized(reply);
     const parsed = searchQuerySchema.safeParse(request.query);
     if (!parsed.success) return invalid(reply, parsed.error.message);
     try {
@@ -143,8 +199,6 @@ export function registerPageBrowserRoutes(
   app.get<{ Params: { pageId: string } }>(
     "/api/pages/:pageId/session-defaults",
     async (request, reply) => {
-      const userId = await resolveUserId(request, options);
-      if (!userId) return unauthorized(reply);
       const pageId = id.safeParse(request.params.pageId);
       if (!pageId.success) return invalid(reply, pageId.error.message);
       try {
@@ -159,8 +213,6 @@ export function registerPageBrowserRoutes(
   app.get<{ Params: { pageId: string } }>(
     "/api/pages/:pageId",
     async (request, reply) => {
-      const userId = await resolveUserId(request, options);
-      if (!userId) return unauthorized(reply);
       try {
         return reply.send(await options.service.getBrowserPage(request.params.pageId));
       } catch (error) {
@@ -172,8 +224,6 @@ export function registerPageBrowserRoutes(
   app.get<{ Params: { pageId: string } }>(
     "/api/pages/:pageId/backlinks",
     async (request, reply) => {
-      const userId = await resolveUserId(request, options);
-      if (!userId) return unauthorized(reply);
       const pageId = id.safeParse(request.params.pageId);
       const query = backlinksQuerySchema.safeParse(request.query);
       if (!pageId.success) return invalid(reply, pageId.error.message);
@@ -201,7 +251,7 @@ export function registerPageBrowserRoutes(
   app.post<{ Params: { pageId: string } }>(
     "/api/pages/:pageId/operations",
     async (request, reply) => {
-      const userId = await resolveUserId(request, options);
+      const userId = pageCall.getStore()?.email;
       if (!userId) return unauthorized(reply);
       const parsed = mutationSchema.safeParse(request.body ?? {});
       if (!parsed.success) return invalid(reply, parsed.error.message);
@@ -242,7 +292,7 @@ export function registerPageBrowserRoutes(
   app.patch<{ Params: { pageId: string } }>(
     "/api/pages/:pageId/starred",
     async (request, reply) => {
-      const userId = await resolveUserId(request, options);
+      const userId = pageCall.getStore()?.email;
       if (!userId) return unauthorized(reply);
       const parsed = starredSchema.safeParse(request.body ?? {});
       if (!parsed.success) return invalid(reply, parsed.error.message);
