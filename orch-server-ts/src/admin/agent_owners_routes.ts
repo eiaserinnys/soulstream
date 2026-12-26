@@ -1,3 +1,4 @@
+import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import { decide, readHandovers, saveInventory } from "./handover.js";
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { z } from "zod";
@@ -24,6 +25,37 @@ const handOverBody = z.discriminatedUnion("kind", [
   z.object({ ...target, kind: z.literal("profile"), expected_version: z.number().int().positive() }),
   z.object({ ...target, kind: z.literal("persistent_session") }),
 ]);
+
+async function transferAgent(
+  tx: LivePostgresSql,
+  kind: string,
+  id: string,
+  owner: string,
+  revision: string | null,
+  version?: number,
+) {
+  return;
+  kind === "agent_profile"
+    ? await tx`
+        UPDATE agent_profiles p SET owner_user_id = ${owner}, version = version + 1, updated_at = NOW()
+        WHERE p.agent_id = ${id} AND (${version ?? null}::int IS NULL OR p.version=${version ?? null}) AND (${revision}::text IS NULL OR p.xmin::text=${revision})
+          AND (p.owner_user_id IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = p.owner_user_id AND disabled))
+        RETURNING p.agent_id, p.name, p.version
+      `
+    : await tx`
+        UPDATE sessions s SET agent_owner_user_id = ${owner}
+        WHERE s.session_id = ${id} AND (${revision}::text IS NULL OR s.xmin::text=${revision})
+          AND (s.agent_owner_user_id IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = s.agent_owner_user_id AND disabled))
+          AND (
+            SELECT entry->'value'->'enabled'
+            FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.metadata) = 'array' THEN s.metadata ELSE '[]'::jsonb END)
+              WITH ORDINALITY AS markers(entry, position)
+            WHERE entry->>'type' = 'persistent_session'
+            ORDER BY position DESC LIMIT 1
+          ) = 'true'::jsonb
+        RETURNING s.agent_id, s.display_name AS name
+      `;
+}
 
 export function registerAgentOwnersRoutes(
   app: FastifyInstance,
@@ -95,7 +127,7 @@ export function registerAgentOwnersRoutes(
           AND h.user_id=COALESCE(p.owner_user_id,s.agent_owner_user_id)`;
       if (pending) {
         if (input.kind === "profile" && pending.version !== input.expected_version) return "agent_changed";
-        const status = await decide(tx, pending.actor, {
+        const status = await decide(tx, transferAgent, pending.actor, {
           item_id: pending.id,
           revision: pending.revision,
           decision: "given",
@@ -104,27 +136,14 @@ export function registerAgentOwnersRoutes(
         return status === 204 ? "handed_over" : status === 422 ? "recipient_unavailable" : "agent_changed";
       }
 
-      const [changed] =
-        input.kind === "profile"
-          ? await tx`
-        UPDATE agent_profiles p SET owner_user_id = ${input.owner_user_id}, version = version + 1, updated_at = NOW()
-        WHERE p.agent_id = ${input.id} AND p.version = ${input.expected_version}
-          AND (p.owner_user_id IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = p.owner_user_id AND disabled))
-        RETURNING p.agent_id, p.name, p.version
-      `
-          : await tx`
-        UPDATE sessions s SET agent_owner_user_id = ${input.owner_user_id}
-        WHERE s.session_id = ${input.id}
-          AND (s.agent_owner_user_id IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = s.agent_owner_user_id AND disabled))
-          AND (
-            SELECT entry->'value'->'enabled'
-            FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.metadata) = 'array' THEN s.metadata ELSE '[]'::jsonb END)
-              WITH ORDINALITY AS markers(entry, position)
-            WHERE entry->>'type' = 'persistent_session'
-            ORDER BY position DESC LIMIT 1
-          ) = 'true'::jsonb
-        RETURNING s.agent_id, s.display_name AS name
-      `;
+      const [changed] = await transferAgent(
+        tx,
+        kind,
+        input.id,
+        input.owner_user_id,
+        null,
+        input.kind === "profile" ? input.expected_version : undefined,
+      );
       if (!changed) return "agent_changed";
 
       const [actor] = await tx<{ id: string }[]>`SELECT id FROM users WHERE email = ${admin}`;
@@ -180,7 +199,7 @@ export function registerAgentOwnersRoutes(
               owner_user_id: z.string().uuid().optional(),
             })
             .safeParse(request.body);
-          return parsed.success ? decide(tx, actor.id, parsed.data) : 422;
+          return parsed.success ? decide(tx, transferAgent, actor.id, parsed.data) : 422;
         });
         return reply.code(result).send();
       },

@@ -110,7 +110,18 @@ export async function readHandovers(sql: LivePostgresSql) {
 }
 
 type Choice = { item_id: string; revision: string; decision: "given" | "kept" | "deleted"; owner_user_id?: string };
-export async function decide(sql: LivePostgresSql, actor: string, input: Choice) {
+export async function decide(
+  sql: LivePostgresSql,
+  transferAgent: (
+    sql: LivePostgresSql,
+    kind: string,
+    id: string,
+    owner: string,
+    revision: string,
+  ) => Promise<readonly Record<string, unknown>[]>,
+  actor: string,
+  input: Choice,
+) {
   const [item] = await sql<{ kind: string; item_id: string; user_id: string }[]>`
     SELECT i.kind,i.item_id,h.user_id FROM handover_items i JOIN handovers h ON h.id=i.handover_id
     JOIN users u ON u.id=h.user_id WHERE i.id=${input.item_id} AND i.decision IS NULL
@@ -148,9 +159,7 @@ export async function decide(sql: LivePostgresSql, actor: string, input: Choice)
       case "agent_profile":
         if (remove)
           return sql`DELETE FROM agent_profiles WHERE agent_id=${id} AND xmin::text=${rev} RETURNING agent_id`;
-        if (owner)
-          return sql`UPDATE agent_profiles SET owner_user_id=${owner},version=version+1,updated_at=now()
-          WHERE agent_id=${id} AND xmin::text=${rev} RETURNING agent_id,version`;
+        if (owner) return transferAgent(sql, kind, id, owner, rev);
         return sql`SELECT agent_id FROM agent_profiles WHERE agent_id=${id} AND xmin::text=${rev} FOR UPDATE`;
       case "persistent_session":
         if (remove) {
@@ -162,9 +171,7 @@ export async function decide(sql: LivePostgresSql, actor: string, input: Choice)
             ).deleteSession({ sessionId: id, actor: { actorKind: "user", actorSessionId: null, actorUserId: actor } });
           return rows;
         }
-        if (owner)
-          return sql`UPDATE sessions SET agent_owner_user_id=${owner}
-          WHERE session_id=${id} AND xmin::text=${rev} RETURNING agent_id`;
+        if (owner) return transferAgent(sql, kind, id, owner, rev);
         return sql`SELECT agent_id FROM sessions WHERE session_id=${id} AND xmin::text=${rev} FOR UPDATE`;
       case "recurring_job":
         return sql`UPDATE recurring_jobs SET enabled=false,next_run_at=NULL,version=version+1,updated_at=now(),
