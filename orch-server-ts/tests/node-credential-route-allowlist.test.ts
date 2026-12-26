@@ -1,6 +1,7 @@
 import Fastify from "fastify";
 import { describe, expect, it, vi } from "vitest";
 
+import { registerAdminSurfaces } from "../src/admin/admin_access.js";
 import {
   createApp,
   isNodeCredentialRouteAllowed,
@@ -70,6 +71,9 @@ function createGuardedApp() {
   }));
   app.post("/api/mcp/host/:tool", async () => ({ ok: true }));
   app.get("/api/nodes/:node_id/model-presets", async () => ({ presets: [] }));
+  app.post("/api/agent-profiles/:agent_id/use", async (_request, reply) =>
+    reply.code(204).send());
+  app.get("/cogito/briefs", async () => ({ nodes: [] }));
   return { app, credentials, resolveTokenAccess };
 }
 
@@ -138,6 +142,66 @@ describe("node credential route allowlist", () => {
     expect(runtimeProfiles.statusCode).toBe(200);
 
     await app.close();
+  });
+
+  it("allows node credentials on profile use and cogito briefs", async () => {
+    const { app } = createGuardedApp();
+
+    const profileUse = await app.inject({
+      method: "POST",
+      url: "/api/agent-profiles/agent-1/use",
+      headers: { authorization: "Bearer node-token" },
+    });
+    const briefs = await app.inject({
+      method: "GET",
+      url: "/cogito/briefs",
+      headers: { authorization: "Bearer node-token" },
+    });
+
+    expect(profileUse.statusCode).toBe(204);
+    expect(briefs.statusCode).toBe(200);
+
+    await app.close();
+  });
+
+  it("lets verified service and node bearers pass the Admin surface hook on profile use", async () => {
+    const credentials = createNodeCredentials();
+    const app = Fastify();
+    registerAdminSurfaces(app, {
+      currentEmail: () => "member@example.com",
+      isAdminEmail: () => false,
+    }, {
+      configuredToken: "service-token",
+      nodeCredentials: credentials.resolver,
+    });
+    app.post("/api/agent-profiles/:agent_id/use", async (_request, reply) =>
+      reply.code(204).send());
+
+    try {
+      for (const token of ["node-token", "service-token"]) {
+        const allowed = await app.inject({
+          method: "POST",
+          url: "/api/agent-profiles/agent-1/use",
+          headers: { authorization: `Bearer ${token}` },
+        });
+        expect(allowed.statusCode).toBe(204);
+      }
+
+      const rejectedHeaders: Array<Record<string, string>> = [
+        { authorization: "Bearer unknown-token" },
+        {},
+      ];
+      for (const headers of rejectedHeaders) {
+        const rejected = await app.inject({
+          method: "POST",
+          url: "/api/agent-profiles/agent-1/use",
+          headers,
+        });
+        expect(rejected.statusCode).toBe(403);
+      }
+    } finally {
+      await app.close();
+    }
   });
 
   it("leaves shared service tokens, public routes, and invalid tokens unchanged", async () => {
