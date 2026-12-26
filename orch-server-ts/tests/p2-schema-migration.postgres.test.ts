@@ -411,3 +411,48 @@ it("adds the page folder index after the handover migration", async () => {
     await cleanup();
   }
 });
+
+it("preserves ordinary and persistent sessions across two PAS kind upgrades", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    await sql`ALTER TABLE sessions DROP COLUMN IF EXISTS pas_kind`;
+    const [owner] = await sql`INSERT INTO users (email) VALUES ('pas@test') RETURNING id`;
+    await sql`INSERT INTO sessions (session_id, agent_id, agent_owner_user_id, metadata) VALUES
+      ('ordinary', 'worker', NULL, '[]'),
+      ('owned', 'worker', ${owner!.id}, '[{"type":"persistent_session","value":{"enabled":true}}]'),
+      ('unowned', 'worker', NULL, '[{"type":"persistent_session","value":{"enabled":true}}]')`;
+    const rows = () => sql`SELECT * FROM sessions ORDER BY session_id`;
+    const before = await rows();
+    const migration = readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/051_pas_kind.sql", import.meta.url), "utf8",
+    );
+    await sql.unsafe(migration);
+    await sql.unsafe(migration);
+    expect(await rows()).toEqual(before.map(row => ({ ...row, pas_kind: null })));
+  } finally {
+    await cleanup();
+  }
+});
+
+it("allows one main per owner, multiple extras and ownerless team assistants", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const [a, b] = await sql`INSERT INTO users (email) VALUES ('a@pas.test'), ('b@pas.test') RETURNING id`;
+    const insert = (id: string, kind: string, owner: string | null) =>
+      sql`INSERT INTO sessions (session_id, agent_id, pas_kind, agent_owner_user_id)
+          VALUES (${id}, 'worker', ${kind}, ${owner})`;
+    await insert("first", "main", a!.id);
+    await insert("second", "main", b!.id);
+    await insert("extra1", "extra", a!.id);
+    await insert("extra2", "extra", a!.id);
+    await insert("team1", "team", null);
+    await insert("team2", "team", null);
+    await expect(insert("duplicate", "main", a!.id)).rejects.toMatchObject({ code: "23505" });
+    await expect(insert("unknown", "other", a!.id)).rejects.toMatchObject({ code: "23514" });
+    await expect(insert("owned", "team", a!.id)).rejects.toMatchObject({ code: "23514" });
+    await expect(insert("missing1", "main", null)).rejects.toMatchObject({ code: "23514" });
+    await expect(insert("missing2", "extra", null)).rejects.toMatchObject({ code: "23514" });
+  } finally {
+    await cleanup();
+  }
+});
