@@ -16,7 +16,6 @@ import { SessionPageBindingHostClient } from "../control_plane/persistence_host_
 import type { SessionPageBindingRow } from "@soulstream/mcp-contract";
 
 interface PageBindingPort {
-  getPage: PageYjsHostClient["getPage"];
   batchPageOperations: PageYjsHostClient["batchPageOperations"];
 }
 
@@ -164,10 +163,6 @@ export class SessionPageBindingService implements TaskCreationHook {
 
   private async bindPrimaryPage(binding: SessionPageBindingRow): Promise<void> {
     if (binding.target_page_id && binding.target_block_id && binding.target_expected_version) {
-      const target = await this.deps.pageHost.getPage(binding.target_page_id, true);
-      if (!target.blocks?.some((block) => block.id === binding.target_block_id)) {
-        throw new ManualRepairError(`stale page anchor block: ${binding.target_block_id}`);
-      }
       await this.deps.pageHost.batchPageOperations({
         page_id: binding.target_page_id,
         expected_version: binding.target_expected_version,

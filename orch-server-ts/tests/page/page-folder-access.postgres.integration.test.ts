@@ -295,6 +295,16 @@ describe("page folder permissions", () => {
       payload: { context_session_id: session, page_id: page, kinds: ["mount"] },
     });
     try {
+      for (const [operation, payload] of [
+        ["get-page", { page_id: "home-page", include_blocks: true }],
+        ["get-backlinks", { page_id: "bob", kinds: ["mount"] }],
+        ["find-page", { title: "Home page" }],
+      ] as const) {
+        const legacy = await host.inject({ method: "POST", url: "/api/page-yjs/host/" + operation,
+          headers: { authorization: "Bearer " + token }, payload });
+        expect(legacy.statusCode).toBe(503);
+        expect(legacy.json().detail.error.code).toBe("PAGE_CONTEXT_SESSION_REQUIRED");
+      }
       for (const person of people) {
         const visible = person !== "bob";
         expect((await app.inject({ url: "/api/pages/home-page", headers: { person } })).statusCode)

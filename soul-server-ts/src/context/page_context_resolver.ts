@@ -8,6 +8,7 @@ import type { ContextItem } from "@soulstream/wire-schema";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
+import { PageYjsHostClientError } from "../page/page_host_client.js";
 import type { Task } from "../task/task_models.js";
 import type { AtomFetchConfig } from "./atom_context.js";
 import type { ContextManifest } from "./compiler/index.js";
@@ -102,6 +103,10 @@ export class AncestorPageContextResolver implements PageContextResolver {
     const explicitReads = await Promise.all(explicitPageIds.map((pageId) => (
       readsBesideAnchor.get(pageId) ?? settle(this.repository.getPage(pageId, task.agentSessionId))
     )));
+    if (explicitReads.some(needsOrchestratorUpgrade)) {
+      this.logger.warn({ sessionId: task.agentSessionId }, "Page context skipped until the orchestrator supports session-scoped reads");
+      return { kind: "no-page-anchor" };
+    }
     collectExplicitPageContexts(
       explicitPageIds,
       explicitReads,
@@ -137,6 +142,10 @@ export class AncestorPageContextResolver implements PageContextResolver {
         return { ...node, pageRead, parentsRead };
       }));
       for (const { pageId, entries, pageRead, parentsRead } of reads) {
+        if (needsOrchestratorUpgrade(pageRead) || needsOrchestratorUpgrade(parentsRead)) {
+          this.logger.warn({ sessionId: task.agentSessionId }, "Page context skipped until the orchestrator supports session-scoped reads");
+          return { kind: "no-page-anchor" };
+        }
         try {
           const page = unwrap(pageRead);
           const byId = new Map(page.blocks.map((block) => [block.id, block]));
@@ -230,6 +239,11 @@ function pageContextSourceIds(
     seen.add(pageId);
     return [pageId];
   });
+}
+
+function needsOrchestratorUpgrade(result: PromiseSettledResult<unknown>): boolean {
+  return result.status === "rejected" && result.reason instanceof PageYjsHostClientError &&
+    result.reason.code === "PAGE_YJS_HOST_OPERATION_NOT_FOUND";
 }
 
 async function settle<T>(work: Promise<T>): Promise<PromiseSettledResult<T>> {

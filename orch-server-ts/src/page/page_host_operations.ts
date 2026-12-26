@@ -191,6 +191,9 @@ export async function handlePageYjsHostOperation(
   const raw = request.body ?? {};
   const execute = () => executePageHostOperation(hostOperation, raw, options.service, request.log);
   if (!contextRead) {
+    if (options.resolveContextAccess && (operation === "get-page" || operation === "get-backlinks" || operation === "find-page")) {
+      return errorReply(reply, 503, "PAGE_CONTEXT_SESSION_REQUIRED", "Update the worker to restore page host reads");
+    }
     const response = await execute();
     return reply.status(response.status).send(response.body);
   }
