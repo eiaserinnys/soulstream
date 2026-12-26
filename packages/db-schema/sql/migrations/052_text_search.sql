@@ -1,0 +1,30 @@
+-- Rebuild both GIN indexes after changing tokenization. PostgreSQL does not
+-- recompute stored index entries when an immutable function is replaced.
+CREATE OR REPLACE FUNCTION text_search_terms(p_text TEXT) RETURNS TEXT[]
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    WITH runs AS (
+        SELECT DISTINCT run.parts[1] AS cjk, run.parts[2] AS word
+        FROM regexp_split_to_table(
+            lower(normalize(coalesce(p_text, ''), NFKC)), '[[:space:][:punct:]]+'
+        ) AS piece(value)
+        CROSS JOIN LATERAL regexp_matches(
+            piece.value, '([ㄱ-ㆎ가-힣ぁ-ヿ㐀-䶿一-鿿]+)|([^ㄱ-ㆎ가-힣ぁ-ヿ㐀-䶿一-鿿]+)', 'g'
+        ) AS run(parts)
+    ), terms AS (
+        -- Omit oversized GIN keys so a pasted long word cannot prevent a save.
+        SELECT word AS term FROM runs WHERE octet_length(word) <= 1024
+        UNION
+        SELECT pair.term FROM runs
+        CROSS JOIN LATERAL (
+            SELECT letter || coalesce(lead(letter) OVER (ORDER BY n), '') AS term, n
+            FROM unnest(string_to_array(runs.cjk, NULL)) WITH ORDINALITY AS letters(letter, n)
+        ) AS pair
+        WHERE pair.n = 1 OR length(pair.term) = 2
+    )
+    SELECT coalesce(array_agg(term ORDER BY term), ARRAY[]::TEXT[]) FROM terms;
+$$;
+
+CREATE INDEX IF NOT EXISTS markdown_documents_terms_idx
+    ON markdown_documents USING gin (text_search_terms(title || ' ' || body));
+CREATE INDEX IF NOT EXISTS blocks_terms_idx
+    ON blocks USING gin (text_search_terms(text_plain));

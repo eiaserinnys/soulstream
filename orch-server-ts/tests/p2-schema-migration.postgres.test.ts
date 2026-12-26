@@ -456,3 +456,43 @@ it("allows one main per owner, multiple extras and ownerless team assistants", a
     await cleanup();
   }
 });
+
+it("indexes multilingual text on upgrade without changing rows or blocking long writes", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres({ max: 1 });
+  try {
+    const matches = () => sql`
+      SELECT text_search_terms(sample) @> text_search_terms(query) AS found
+      FROM (VALUES ('우리팀지식을','지식'), ('지식은','지식'), ('지혜와 식사','지식'),
+                   ('私の知識です','知識'), ('我的知识库','知识'), ('Handover','hAnDoVeR')) samples(sample,query)`;
+    const expected = [true, true, false, true, true, true].map(found => ({ found }));
+    expect(await matches()).toEqual(expected);
+    await sql`DROP FUNCTION text_search_terms(text) CASCADE`;
+    await sql`INSERT INTO markdown_documents(id,title,body,created_by_user_id)
+      SELECT 'd','Handover','우리팀지식을',id FROM users LIMIT 1`;
+    await sql`INSERT INTO pages(id,title) VALUES ('p','Page')`;
+    await sql`INSERT INTO blocks(id,page_id,position_key,text_plain) VALUES ('b','p','1','지식은')`;
+    const rows = () => sql`SELECT to_jsonb(d) AS doc, to_jsonb(b) AS block FROM markdown_documents d CROSS JOIN blocks b`;
+    const before = await rows();
+    expect(before).toHaveLength(1);
+    const migration = readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/052_text_search.sql", import.meta.url), "utf8",
+    );
+    await sql.unsafe(migration);
+    await sql.unsafe(migration);
+    expect(await rows()).toEqual(before);
+    expect(await matches()).toEqual(expected);
+    await sql`SET enable_seqscan = off`;
+    expect(JSON.stringify(await sql`EXPLAIN SELECT id FROM markdown_documents
+      WHERE text_search_terms(title || ' ' || body) @> text_search_terms('지식')`)).toContain("markdown_documents_terms_idx");
+    expect(JSON.stringify(await sql`EXPLAIN SELECT id FROM blocks
+      WHERE text_search_terms(text_plain) @> text_search_terms('지식')`)).toContain("blocks_terms_idx");
+    await sql`INSERT INTO markdown_documents(id,title,body,created_by_user_id)
+      SELECT 'long','Test',repeat('a',190000),id FROM users LIMIT 1`;
+    await sql`INSERT INTO blocks(id,page_id,position_key,text_plain) VALUES ('long','p','2',repeat('a',190000))`;
+    expect(await sql`UPDATE markdown_documents SET body=repeat('b',190000) WHERE id='long' RETURNING length(body) AS n`).toEqual([{ n: 190000 }]);
+    expect(await sql`UPDATE blocks SET text_plain=repeat('b',190000) WHERE id='long' RETURNING length(text_plain) AS n`).toEqual([{ n: 190000 }]);
+    expect(await sql`SELECT text_search_terms(repeat('a',1024) || ' ' || repeat('b',1025)) AS terms`).toEqual([{ terms: ["a".repeat(1024)] }]);
+  } finally {
+    await cleanup();
+  }
+}, 60000);
