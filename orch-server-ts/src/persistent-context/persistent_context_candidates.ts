@@ -50,7 +50,7 @@ export function createPersistentContextCandidateRepositories(options: {
               ORDER BY input_event.id DESC
               LIMIT 1
             ) AS input_event_id
-          FROM sessions session JOIN users owner ON owner.id=session.created_by_user_id
+          FROM sessions session
           LEFT JOIN LATERAL (
             SELECT marker.value
             FROM jsonb_array_elements(
@@ -61,6 +61,12 @@ export function createPersistentContextCandidateRepositories(options: {
             ORDER BY marker.ordinal DESC
             LIMIT 1
           ) latest_marker ON TRUE
+          JOIN users owner ON owner.id = CASE WHEN latest_marker.value->'value'->>'enabled' = 'true' AND EXISTS (
+            SELECT 1 FROM handover_items i WHERE i.kind='persistent_session' AND i.item_id=session.session_id
+              AND i.decision='given' AND i.given_to_user_id=session.agent_owner_user_id UNION ALL
+            SELECT 1 FROM audit_entries a WHERE a.action = 'agent_owner.hand_over' AND a.result = 'allowed'
+              AND a.item_kind = 'persistent_session' AND a.item_id = session.session_id AND a.agent_owner_user_id = session.agent_owner_user_id
+          ) THEN session.agent_owner_user_id ELSE session.created_by_user_id END
           WHERE session.session_id = ${sessionId}
             AND COALESCE(session.session_type, 'claude') <> 'llm'
         `);

@@ -262,7 +262,12 @@ export async function resolveAgentEffectivePermission(
       SELECT s.agent_id AS profile_id, p.principal_id, COALESCE(pas.enabled, false) AS personal,
         CASE WHEN pas.enabled THEN s.agent_owner_user_id ELSE p.owner_user_id END AS owner_id,
         COALESCE(s.caller_session_id, legacy.actor_session_id) AS parent_id,
-        s.created_by_user_id AS starter_id,
+        CASE WHEN pas.enabled AND EXISTS (
+          SELECT 1 FROM handover_items i WHERE i.kind='persistent_session' AND i.item_id=s.session_id
+            AND i.decision='given' AND i.given_to_user_id=s.agent_owner_user_id UNION ALL
+          SELECT 1 FROM audit_entries a WHERE a.action = 'agent_owner.hand_over' AND a.result = 'allowed'
+            AND a.item_kind = 'persistent_session' AND a.item_id = s.session_id AND a.agent_owner_user_id = s.agent_owner_user_id
+        ) THEN s.agent_owner_user_id ELSE s.created_by_user_id END AS starter_id,
         c.id AS card_request_id, c.actor_user_id AS card_user_id,
         CASE WHEN c.mode = 'create' THEN legacy.id END AS card_operation_id,
         q.actor_user_id AS queued_user_id, q.actor_session_id AS queued_session_id, q.id AS queued_operation_id,

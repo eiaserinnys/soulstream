@@ -3,7 +3,7 @@ import { RecurringJobError, type RecurringJob, type RecurringJobActor } from "./
 export function schedulerActorFor(job: RecurringJob): RecurringJobActor {
   return {
     ownerEmail: job.ownerEmail,
-    actorId: job.createdBy,
+    actorId: job.ownerEmail,
     callerInfo: { ...job.executionCaller },
     source: "scheduler",
   };

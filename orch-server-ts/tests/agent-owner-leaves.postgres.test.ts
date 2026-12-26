@@ -125,7 +125,7 @@ it("stops owned and invoked sessions, sends one system notice, and restores acce
     const notices = node.sent.filter(message => message.type === "intervene");
     expect(notices).toEqual([expect.objectContaining({
       agentSessionId: "sess-contract", user: "system", caller_info: { source: "system" },
-      text: expect.stringMatching(/\[Agent owner disabled\] Previous owner \(agent-owner@example\.test\) was disabled at .*\. Affected agents: Writing profile, Personal PAS\. Hand them to a new owner in Settings > Agents without an owner\./),
+      text: expect.stringMatching(/^(?!.*(?:Writing profile|Personal PAS))\[Agent owner disabled\] Previous owner \(agent-owner@example\.test\) was disabled at .+\. 2 items await handover\. Open Settings > Handover\.$/),
     })]);
     expect(await sql`SELECT result FROM audit_entries WHERE action = 'agent_owner.stop'`)
       .toEqual(Array.from({ length: 5 }, () => ({ result: "allowed" })));

@@ -1,4 +1,5 @@
-import type { FastifyInstance } from "fastify";
+import { decide, readHandovers, saveInventory } from "./handover.js";
+import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { z } from "zod";
 
 import { requestAuditChannel } from "../audit/request_audit_channel.js";
@@ -9,6 +10,9 @@ import type { AdminUsersRouteProvider } from "./admin_users_routes.js";
 
 const path = "/api/admin/agent-owners";
 export const agentOwnersRequirements = {
+  "GET /api/admin/handovers": true,
+  "POST /api/admin/handovers": true,
+  "POST /api/admin/handovers/decide": true,
   "GET /api/admin/agent-owners": true,
   "POST /api/admin/agent-owners/hand-over": true,
 } as const;
@@ -23,8 +27,18 @@ export function registerAgentOwnersRoutes(
   app: FastifyInstance,
   provider: Pick<AdminUsersRouteProvider, "roleSql" | "agentActor" | "currentEmail" | "isAdminEmail">,
 ) {
+  async function signedInAdmin(request: FastifyRequest, reply: FastifyReply) {
+    if (
+      request.headers["x-soulstream-agent-session-id"] !== undefined ||
+      (await provider.agentActor?.(request)) != null
+    ) {
+      reply.code(403).send();
+      return undefined;
+    }
+    return requireAdmin(request, reply, { ...provider, agentActor: undefined });
+  }
   app.get(path, async (request, reply) => {
-    if (!await requireAdmin(request, reply, provider)) return reply;
+    if (!(await signedInAdmin(request, reply))) return reply;
     if (!provider.roleSql) return reply.code(503).send();
     const sql = await provider.roleSql();
     const [agents, users] = await Promise.all([
@@ -56,7 +70,7 @@ export function registerAgentOwnersRoutes(
   });
 
   app.post(path + "/hand-over", async (request, reply) => {
-    const admin = await requireAdmin(request, reply, provider);
+    const admin = await signedInAdmin(request, reply);
     if (!admin) return reply;
     if (!provider.roleSql) return reply.code(503).send();
     const parsed = handOverBody.safeParse(request.body);
@@ -65,16 +79,38 @@ export function registerAgentOwnersRoutes(
     const sql = await provider.roleSql();
     if (!sql.begin) throw new Error("Hand-over requires transactions");
 
-    const outcome = await sql.begin(async tx => {
+    const outcome = await sql.begin(async (tx) => {
       const [recipient] = await tx`SELECT id FROM users WHERE id = ${input.owner_user_id} AND NOT disabled FOR SHARE`;
       if (!recipient) return "recipient_unavailable";
+      const kind = input.kind === "profile" ? "agent_profile" : "persistent_session";
+      const [pending] = await tx<{ id: string; revision: string; version: number; actor: string }[]>`
+        SELECT i.id,COALESCE(p.xmin,s.xmin)::text AS revision,p.version,u.id AS actor
+        FROM handover_items i JOIN handovers h ON h.id=i.handover_id
+        JOIN users u ON u.email=${admin}
+        LEFT JOIN agent_profiles p ON i.kind='agent_profile' AND p.agent_id=i.item_id
+        LEFT JOIN sessions s ON i.kind='persistent_session' AND s.session_id=i.item_id
+        WHERE h.ended_at IS NULL AND i.kind=${kind} AND i.item_id=${input.id}
+          AND h.user_id=COALESCE(p.owner_user_id,s.agent_owner_user_id)`;
+      if (pending) {
+        if (input.kind === "profile" && pending.version !== input.expected_version) return "agent_changed";
+        const status = await decide(tx, pending.actor, {
+          item_id: pending.id,
+          revision: pending.revision,
+          decision: "given",
+          owner_user_id: input.owner_user_id,
+        });
+        return status === 204 ? "handed_over" : status === 422 ? "recipient_unavailable" : "agent_changed";
+      }
 
-      const [changed] = input.kind === "profile" ? await tx`
+      const [changed] =
+        input.kind === "profile"
+          ? await tx`
         UPDATE agent_profiles p SET owner_user_id = ${input.owner_user_id}, version = version + 1, updated_at = NOW()
         WHERE p.agent_id = ${input.id} AND p.version = ${input.expected_version}
           AND (p.owner_user_id IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = p.owner_user_id AND disabled))
         RETURNING p.agent_id, p.name, p.version
-      ` : await tx`
+      `
+          : await tx`
         UPDATE sessions s SET agent_owner_user_id = ${input.owner_user_id}
         WHERE s.session_id = ${input.id}
           AND (s.agent_owner_user_id IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = s.agent_owner_user_id AND disabled))
@@ -99,7 +135,6 @@ export function registerAgentOwnersRoutes(
         agentOwnerUserId: input.owner_user_id,
         itemKind: input.kind === "profile" ? "agent_profile" : "persistent_session",
         itemId: input.id,
-        itemTitle: typeof changed.name === "string" ? changed.name : undefined,
         itemVersion: typeof changed.version === "number" ? changed.version : undefined,
       });
       return "handed_over";
@@ -109,4 +144,44 @@ export function registerAgentOwnersRoutes(
     if (outcome === "agent_changed") return reply.code(409).send({ detail: "Agent changed. Refresh the list." });
     return reply.code(204).send();
   });
+
+  for (const route of ["list", "collect", "decide"] as const) {
+    app.route({
+      method: route === "list" ? "GET" : "POST",
+      url: "/api/admin/handovers" + (route === "decide" ? "/decide" : ""),
+      async handler(request, reply) {
+        const email = await signedInAdmin(request, reply);
+        if (!email) return reply;
+        if (!provider.roleSql) return reply.code(503).send();
+        const sql = await provider.roleSql();
+        if (route === "list") return readHandovers(sql);
+        if (!sql.begin) throw new Error("Hand-over requires transactions");
+        const result = await sql.begin(async (tx) => {
+          const [actor] = await tx<{ id: string }[]>`SELECT id FROM users WHERE email=${email} AND NOT disabled`;
+          if (!actor) return 403;
+          if (route === "collect") {
+            const parsed = z.object({ user_id: z.string().uuid() }).safeParse(request.body);
+            if (!parsed.success) return 422;
+            const user = parsed.data.user_id;
+            const [disabled] = await tx`SELECT id FROM users WHERE id=${user} AND disabled FOR UPDATE`;
+            if (!disabled) return 409;
+            await tx`INSERT INTO handovers(user_id,started_by,atom_state,atom_retry_at)
+              VALUES (${user},${actor.id},'waiting',now()) ON CONFLICT DO NOTHING`;
+            await saveInventory(tx, user);
+            return 204;
+          }
+          const parsed = z
+            .object({
+              item_id: z.string().uuid(),
+              revision: z.string().min(1),
+              decision: z.enum(["given", "kept", "deleted"]),
+              owner_user_id: z.string().uuid().optional(),
+            })
+            .safeParse(request.body);
+          return parsed.success ? decide(tx, actor.id, parsed.data) : 422;
+        });
+        return reply.code(result).send();
+      },
+    });
+  }
 }
