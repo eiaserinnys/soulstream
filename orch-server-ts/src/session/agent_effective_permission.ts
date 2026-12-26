@@ -217,6 +217,7 @@ export async function resolveAgentEffectivePermission(
   const db = sql as unknown as SqlClient;
   let originalInvoker = "";
   let creatorShortcutAllowed = true;
+  const launches = new Map<string, { parentId: string | null; invoker: Term | null }>();
 
   // Each steering session has its own launch chain. Intersect its permissions
   // with the receiver's without pooling the two runs' home eligibility.
@@ -229,8 +230,19 @@ export async function resolveAgentEffectivePermission(
 
   async function collect(id: string, ancestors: ReadonlySet<string>, receiving: boolean,
     settled: ReadonlySet<string>, launchTerms: Term[]): Promise<Term[]> {
-    // Re-entering a session whose terms are already collected only repeats terms the final intersection already has.
-    if (settled.has(id)) return [];
+    // A descendant steering its ancestor still inherits the ancestor's starter.
+    // Reuse only launch identities, without repeating access or steering terms.
+    if (settled.has(id)) {
+      const seen = new Set<string>();
+      let ancestor: string | null = id;
+      while (ancestor && !seen.has(ancestor)) {
+        seen.add(ancestor);
+        const launch = launches.get(ancestor);
+        if (launch?.invoker) launchTerms.push(launch.invoker);
+        ancestor = launch?.parentId ?? null;
+      }
+      return [];
+    }
     if (ancestors.has(id)) return [{ kind: "parent", principalId: id, admin: false, sessionId: id }];
     // An agent-issued resume has no new human invoker. Keep the original
     // run or queue identity and the session's stored caller chain.
@@ -315,6 +327,7 @@ export async function resolveAgentEffectivePermission(
       ? await userTerm(sql, folders, "card", cardUserId)
       : row.job_id ? await userTerm(sql, folders, "timer", row.job_user_id)
         : parentId ? null : await userTerm(sql, folders, "starter", row.starter_id);
+    launches.set(id, { parentId, invoker });
     invokerChain.push({sessionId: id, ...(invoker?.policy && invoker.principalId ? {userId: invoker.principalId} : {})});
     if (receiving && !originalInvoker && invoker?.policy && invoker.principalId) originalInvoker = invoker.principalId;
     if (invoker) terms.push(invoker);

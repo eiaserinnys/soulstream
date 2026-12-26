@@ -237,6 +237,19 @@ it("limits profile home access to the owner or starter and never widens it throu
     const reverse = await resolveAgentEffectivePermission(sql, "alice", undefined, [{kind:"session", sessionId:"admin"}]);
     expect(reverse.explain("home").level).toBe("none");
     await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,caller_session_id)
+      VALUES ('kid','shared',${admin!.id},'alice'),('grandkid','shared',${admin!.id},'kid')`;
+    const descendantLevels = [];
+    for (const sender of ["kid", "grandkid"]) {
+      const standalone = await resolveAgentEffectivePermission(sql, sender);
+      const parent = await resolveAgentEffectivePermission(sql, "alice", undefined, [{kind:"session", sessionId:sender}]);
+      descendantLevels.push([sender, standalone.explain("home").level, parent.explain("home").level]);
+    }
+    expect(descendantLevels).toEqual([["kid","manage","manage"], ["grandkid","manage","manage"]]);
+    await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
+      VALUES ('session','kid',ARRAY[${bob!.id}]::uuid[],'{}')`;
+    const narrowed = await resolveAgentEffectivePermission(sql, "alice", undefined, [{kind:"session", sessionId:"grandkid"}]);
+    expect(narrowed.explain("home").level).toBe("none");
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,caller_session_id)
       VALUES ('parent','shared',${admin!.id},NULL),('child','shared',${admin!.id},'parent')`;
     await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
       VALUES ('session','parent',ARRAY[${alice!.id}]::uuid[],'{}')`;
