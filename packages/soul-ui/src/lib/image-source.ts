@@ -27,20 +27,61 @@ export function isHeicImageSource(
   return inferred !== null && HEIC_MIME_TYPES.has(inferred);
 }
 
+export const HEIC_OBJECT_URL_CACHE_MAX_ENTRIES = 8;
+
+const decodedObjectUrls = new Map<string, string>();
+const pendingDecodes = new Map<string, Promise<string>>();
+
+export function clearHeicObjectUrlCache(): void {
+  for (const url of decodedObjectUrls.values()) URL.revokeObjectURL(url);
+  decodedObjectUrls.clear();
+  pendingDecodes.clear();
+}
+
+function cacheHeicObjectUrl(src: string, url: string): void {
+  decodedObjectUrls.delete(src);
+  decodedObjectUrls.set(src, url);
+  while (decodedObjectUrls.size > HEIC_OBJECT_URL_CACHE_MAX_ENTRIES) {
+    const oldestKey = decodedObjectUrls.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldestUrl = decodedObjectUrls.get(oldestKey);
+    decodedObjectUrls.delete(oldestKey);
+    if (oldestUrl !== undefined && oldestUrl !== url) URL.revokeObjectURL(oldestUrl);
+  }
+}
+
 /**
  * Fetches the original bytes and decodes them with heic2any. The decoder is
  * loaded with a dynamic import so it stays out of the main bundle; only
  * browsers that cannot paint HEIC (everything but Safari) ever reach it.
  */
 export async function decodeHeicToObjectUrl(src: string): Promise<string> {
-  const response = await fetch(src, { credentials: "same-origin" });
-  if (!response.ok) throw new Error(`HEIC source request failed: ${response.status}`);
-  const blob = await response.blob();
-  const { default: heic2any } = await import("heic2any");
-  const converted = await heic2any({ blob, toType: "image/jpeg", quality: 0.92 });
-  const convertedBlob = Array.isArray(converted) ? converted[0] : converted;
-  if (!(convertedBlob instanceof Blob)) throw new Error("HEIC decoder returned no image");
-  return URL.createObjectURL(convertedBlob);
+  const cached = decodedObjectUrls.get(src);
+  if (cached !== undefined) {
+    decodedObjectUrls.delete(src);
+    decodedObjectUrls.set(src, cached);
+    return cached;
+  }
+  const pending = pendingDecodes.get(src);
+  if (pending !== undefined) return pending;
+  const decoding = (async () => {
+    const response = await fetch(src, { credentials: "same-origin" });
+    if (!response.ok) throw new Error(`HEIC source request failed: ${response.status}`);
+    const blob = await response.blob();
+    const { default: heic2any } = await import("heic2any");
+    const converted = await heic2any({ blob, toType: "image/jpeg", quality: 0.92 });
+    const convertedBlob = Array.isArray(converted) ? converted[0] : converted;
+    if (!(convertedBlob instanceof Blob)) throw new Error("HEIC decoder returned no image");
+    const url = URL.createObjectURL(convertedBlob);
+    cacheHeicObjectUrl(src, url);
+    return url;
+  })();
+  pendingDecodes.set(src, decoding);
+  try {
+    return await decoding;
+  } finally {
+    if (pendingDecodes.get(src) === decoding) pendingDecodes.delete(src);
+  }
 }
 
 export interface HeicImageSource {
@@ -67,33 +108,27 @@ export function useHeicImageSource(
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [decodingSrc, setDecodingSrc] = useState<string | null>(null);
   const attempted = useRef(new Set<string>());
-  const objectUrl = useRef<string | null>(null);
-
-  useEffect(() => () => {
-    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
-  }, []);
 
   useEffect(() => {
     setDecoded(null);
     setFailedSrc(null);
     setDecodingSrc(null);
     attempted.current.clear();
-    if (objectUrl.current) {
-      URL.revokeObjectURL(objectUrl.current);
-      objectUrl.current = null;
-    }
+    const cached = src === undefined ? undefined : decodedObjectUrls.get(src);
+    if (src !== undefined && cached !== undefined) cacheHeicObjectUrl(src, cached);
   }, [src]);
+
+  const cachedUrl = src === undefined ? undefined : decodedObjectUrls.get(src);
 
   const tryDecode = useCallback((): boolean => {
     if (!src || !isHeicImageSource(mimeType, src)) return false;
     if (decoded?.src === src || failedSrc === src) return false;
+    if (decodedObjectUrls.has(src)) return false;
     if (attempted.current.has(src)) return true;
     if (typeof window === "undefined") return false;
     attempted.current.add(src);
     setDecodingSrc(src);
     void decodeHeicToObjectUrl(src).then(url => {
-      if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
-      objectUrl.current = url;
       setDecoded({ src, url });
       setDecodingSrc(null);
     }).catch(() => {
@@ -103,8 +138,10 @@ export function useHeicImageSource(
     return true;
   }, [src, mimeType, decoded, failedSrc]);
 
+  const displaySrc = decoded && decoded.src === src ? decoded.url : cachedUrl ?? src;
+
   return {
-    displaySrc: decoded && decoded.src === src ? decoded.url : src,
+    displaySrc,
     decoding: decodingSrc === src,
     decodeFailed: failedSrc === src,
     tryDecode,

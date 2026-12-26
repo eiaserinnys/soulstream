@@ -4,6 +4,7 @@ import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CardCheckItem, CardItemEvidence } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardEvidenceStrip } from "./CardEvidenceStrip";
+import { clearAttachmentAssetCache } from "./attachment-asset-loader";
 import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const viewer=vi.hoisted(()=>vi.fn());
@@ -15,7 +16,7 @@ const item=(id:number,display:CardCheckItem["display"],evidence:CardItemEvidence
 const items=[item(1,"confirmed",[image("확인 그림")]),item(2,"reported",[image("미확인 그림"),video,{type:"link",url:"https://example.test",label:"링크",posterUrl:null,durationMs:null},attachment("파일","text/plain")])];
 let container:HTMLDivElement,root:Root,mobile=false;
 beforeEach(()=>{enableReactAct();vi.stubGlobal("PointerEvent",MouseEvent);Object.defineProperty(window,"matchMedia",{configurable:true,value:()=>({matches:mobile,addEventListener(){},removeEventListener(){}})});({ container, root } = createDomView());viewer.mockClear();});
-afterEach(async()=>{await act(()=>root.unmount());container.remove();mobile=false;vi.restoreAllMocks();});
+afterEach(async()=>{await act(()=>root.unmount());container.remove();mobile=false;clearAttachmentAssetCache();vi.restoreAllMocks();});
 const render=async()=>act(()=>root.render(<CardEvidenceStrip items={items}/>));
 const click=async(text:string)=>act(()=>[...container.querySelectorAll("button")].find(node=>node.textContent?.includes(text))!.click());
 it("counts and orders all evidence with unconfirmed media first and chips last",async()=>{
@@ -44,6 +45,15 @@ it("turns failed images and posters into chips",async()=>{
  expect(container.querySelector('img[alt="미확인 그림"]')).toBeNull();
  expect(container.querySelector('a[title="영상"]')).not.toBeNull();
  expect(container.querySelector('a[title="미확인 그림"]')).not.toBeNull();
+});
+it("opens non-asset evidence with the same URL the strip thumbnail uses",async()=>{
+ const preview={...image("미리보기 그림"),url:"/original.png",previewUrl:"/preview.png",originalUrl:"/original.png"};
+ await act(()=>root.render(<CardEvidenceStrip items={[item(1,"reported",[preview])]}/>));
+ const thumb=container.querySelector<HTMLImageElement>('img[alt="미리보기 그림"]')!;
+ expect(thumb.getAttribute("src")).toBe("/preview.png");
+ await act(()=>thumb.closest("button")!.click());
+ expect(viewer.mock.lastCall?.[0].image.src).toBe("/preview.png");
+ expect(viewer.mock.lastCall?.[0].image.attachment).toMatchObject({previewUrl:"/preview.png",originalUrl:"/preview.png",source:{kind:"markdown-image",src:"/preview.png",alt:"미리보기 그림"}});
 });
 it("starts expanded on desktop and toggles",async()=>{await render();expect(container.textContent).toContain("접기");await click("접기");expect(container.textContent).toContain("펼치기");expect(container.querySelectorAll('[data-evidence-stack] img')).toHaveLength(3);await click("펼치기");expect(container.textContent).toContain("접기");});
 it("starts folded on mobile and expands",async()=>{mobile=true;await render();expect(container.textContent).toContain("펼치기");expect(container.querySelectorAll('[data-evidence-stack] img')).toHaveLength(3);await click("펼치기");expect(container.textContent).toContain("접기");});

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import Fastify from "fastify";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
@@ -143,6 +144,25 @@ describe("session workspace routes", () => {
     const response=await h.app.inject({method:"GET",url:"/api/sessions/s/workspace/file?path=.%2Fread.txt",headers:{range:"bytes=1-3"}});
     expect(response.statusCode).toBe(206); expect(response.headers["content-range"]).toBe("bytes 1-3/6"); expect(response.headers["content-length"]).toBe("3"); expect(response.body).toBe("bcd");
     expect((await h.app.inject({method:"GET",url:"/api/sessions/s/workspace/file?path=..%2Foutside"})).statusCode).toBe(403);
+    await h.app.close();
+  });
+  it("serves workspace files with a sha256 ETag and private no-cache, answering If-None-Match with 304", async () => {
+    const h=harness();
+    const url="/api/sessions/s/workspace/file?path=read.txt";
+    const etag=`"${createHash("sha256").update("abcdef").digest("hex")}"`;
+    const first=await h.app.inject({method:"GET",url});
+    expect(first.statusCode).toBe(200);
+    expect(first.headers.etag).toBe(etag);
+    expect(first.headers["cache-control"]).toBe("private, no-cache");
+    expect(first.body).toBe("abcdef");
+    const cached=await h.app.inject({method:"GET",url,headers:{"if-none-match":etag}});
+    expect(cached.statusCode).toBe(304);
+    expect(cached.headers.etag).toBe(etag);
+    expect(cached.headers["cache-control"]).toBe("private, no-cache");
+    expect(cached.rawPayload).toHaveLength(0);
+    const denied=await h.app.inject({method:"GET",url:"/api/sessions/s/workspace/file?path=..%2Foutside"});
+    expect(denied.statusCode).toBe(403);
+    expect(denied.headers["cache-control"]).toBe("private, no-store");
     await h.app.close();
   });
 });

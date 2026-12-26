@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 
+import { etagMatches, quotedSha256Etag } from "../attachments/attachment_read_http.js";
 import { sendCodedError } from "../http/route_validation.js";
 import type { SessionHistoryRouteOptions } from "./session_history_routes.js";
 import { SessionResourceAccessError } from "./session_resource_access.js";
@@ -47,6 +48,12 @@ export function registerSessionEventAttachmentRoutes(
         if (projection === null) {
           return sendCodedError(reply, 404, "ATTACHMENT_EVENT_NOT_FOUND", "Attachment event not found");
         }
+        const etag = quotedSha256Etag(JSON.stringify(projection));
+        reply.header("ETag", etag).header("Cache-Control", "private, max-age=3600");
+        const ifNoneMatch = typeof request.headers["if-none-match"] === "string"
+          ? request.headers["if-none-match"]
+          : undefined;
+        if (etagMatches(ifNoneMatch, etag)) return reply.code(304).send();
         return reply.send(projection);
       } catch {
         return sendUnavailable(reply);

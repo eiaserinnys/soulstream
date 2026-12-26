@@ -9,6 +9,8 @@ import type {
 } from "@soulstream/wire-schema/attachments";
 import {
   effectiveMediaContentType,
+  etagMatches,
+  lastModifiedNotNewerThan,
   normalizedMimeType,
   parseSingleRange,
   previewInfo,
@@ -121,6 +123,7 @@ type AttachmentContentInput = {
   readonly signal?: AbortSignal;
   readonly download?: boolean;
   readonly ifNoneMatch?: string;
+  readonly ifModifiedSince?: string;
   readonly variant?: "poster";
 };
 
@@ -145,12 +148,6 @@ export type AttachmentReadService = {
     input: AttachmentContentInput,
   ) => Promise<{ readonly kind: "unresolved" } | { readonly kind: "response"; readonly response: Response }>;
 };
-
-function etagMatches(header: string | undefined, etag: string): boolean {
-  if (header === undefined) return false;
-  const bare = (value: string) => value.trim().replace(/^W\//, "");
-  return header.split(",").some((candidate) => candidate.trim() === "*" || bare(candidate) === etag);
-}
 
 export class AttachmentReadError extends Error {
   readonly code: string;
@@ -181,9 +178,21 @@ export type CreateAttachmentReadServiceOptions = {
   readonly retryWait?: AttachmentStorageRetryWait;
 };
 
+const PLAYBACK_TTL_SECONDS = 3600;
+const PLAYBACK_REUSE_REMAINING_SECONDS = 600;
+
 export function createAttachmentReadService(
   options: CreateAttachmentReadServiceOptions,
 ): AttachmentReadService {
+  const lastModifiedByAttachment = new Map<string, string>();
+  const playbackByAttachment = new Map<string, { readonly url: string; readonly expiresAtMs: number }>();
+
+  const rememberLastModified = (id: string, response: Response): string | null => {
+    const value = safeHeader(response.headers.get("last-modified"));
+    if (value !== null) lastModifiedByAttachment.set(id, value);
+    return value ?? lastModifiedByAttachment.get(id) ?? null;
+  };
+
   return {
     async playback(actor, id, context) {
       const asset = await getReadableAttachment(options.repository, id);
@@ -191,11 +200,17 @@ export function createAttachmentReadService(
       if (asset.uploadStatus !== "committed") throw notCommittedError();
       const contentType = effectiveMediaContentType(asset);
       if (contentType === null) throw new AttachmentReadError("ATTACHMENT_NOT_MEDIA", "Attachment is not playable media", 415);
+      const now = Date.now();
+      const cached = playbackByAttachment.get(id);
+      if (cached !== undefined && cached.expiresAtMs - now >= PLAYBACK_REUSE_REMAINING_SECONDS * 1000) {
+        return { url: cached.url, expires_at: new Date(cached.expiresAtMs).toISOString() };
+      }
       const binding = await readAssetBinding(options.resolveReadStorage, asset);
       if (!binding.storage.createPresignedGetUrl) return null;
-      const expires_at = new Date(Date.now() + 3600_000).toISOString();
-      const url = await binding.storage.createPresignedGetUrl({ storageKey: asset.storageKey, expiresSeconds: 3600, responseContentType: contentType, responseContentDisposition: "inline" });
-      return { url, expires_at };
+      const expiresAtMs = now + PLAYBACK_TTL_SECONDS * 1000;
+      const url = await binding.storage.createPresignedGetUrl({ storageKey: asset.storageKey, expiresSeconds: PLAYBACK_TTL_SECONDS, responseContentType: contentType, responseContentDisposition: "inline" });
+      playbackByAttachment.set(id, { url, expiresAtMs });
+      return { url, expires_at: new Date(expiresAtMs).toISOString() };
     },
     async metadata(actor, id, context) {
       const asset = await getReadableAttachment(options.repository, id);
@@ -220,15 +235,6 @@ export function createAttachmentReadService(
       }
       const checksumEtag = asset.checksumSha256 === null ? null : `"${asset.checksumSha256}"`;
       const conditional = input.range === undefined && input.download !== true;
-      if (conditional && checksumEtag !== null && etagMatches(input.ifNoneMatch, checksumEtag)) {
-        return new Response(null, { status: 304, headers: { ETag: checksumEtag } });
-      }
-      const range = input.method === "GET" && input.range !== undefined
-        ? parseSingleRange(input.range, asset.byteSize)
-        : undefined;
-      if (range === null) throw rangeError(asset.byteSize);
-      const binding = await readAssetBinding(options.resolveReadStorage, asset);
-
       const readContext = {
         attachmentId: id,
         operation: input.method === "HEAD" ? "head" as const : "get" as const,
@@ -236,6 +242,46 @@ export function createAttachmentReadService(
         signal: input.signal,
         retryWait: options.retryWait,
       };
+      if (conditional && checksumEtag !== null && etagMatches(input.ifNoneMatch, checksumEtag)) {
+        let lastModified = lastModifiedByAttachment.get(id) ?? null;
+        if (lastModified === null) {
+          try {
+            const binding = await readAssetBinding(options.resolveReadStorage, asset);
+            const opened = await openAttachmentWithRetry(() => binding.storage.openObject({
+              storageKey: asset.storageKey,
+              method: "HEAD",
+              ...(input.signal === undefined ? {} : { signal: input.signal }),
+            }), readContext);
+            lastModified = rememberLastModified(id, opened.response);
+            await cancelAttachmentBody(opened.response);
+          } catch {
+            lastModified = lastModifiedByAttachment.get(id) ?? null;
+          }
+        }
+        return new Response(null, {
+          status: 304,
+          headers: {
+            ETag: checksumEtag,
+            ...(lastModified === null ? {} : { "Last-Modified": lastModified }),
+          },
+        });
+      }
+      const cachedLastModified = lastModifiedByAttachment.get(id) ?? null;
+      if (
+        conditional && checksumEtag !== null && input.ifNoneMatch === undefined
+        && lastModifiedNotNewerThan(input.ifModifiedSince, cachedLastModified)
+      ) {
+        return new Response(null, {
+          status: 304,
+          headers: { ETag: checksumEtag, "Last-Modified": cachedLastModified! },
+        });
+      }
+      const range = input.method === "GET" && input.range !== undefined
+        ? parseSingleRange(input.range, asset.byteSize)
+        : undefined;
+      if (range === null) throw rangeError(asset.byteSize);
+      const binding = await readAssetBinding(options.resolveReadStorage, asset);
+
       let opened: Awaited<ReturnType<typeof openAttachmentWithRetry>>;
       try {
         opened = await openAttachmentWithRetry(() => binding.storage.openObject({
@@ -262,13 +308,14 @@ export function createAttachmentReadService(
           await failAttachmentStorageResponse(readContext, attempt, startedAt, upstream, "unexpected_head_status");
           throw storageReadError();
         }
+        const lastModified = rememberLastModified(id, upstream);
         await cancelAttachmentBody(upstream);
         return new Response(null, {
           status: 200,
           headers: responseHeaders(asset, input.download === true, {
             contentLength: asset.byteSize,
             etag: checksumEtag ?? safeHeader(upstream.headers.get("etag")),
-            lastModified: safeHeader(upstream.headers.get("last-modified")),
+            lastModified,
           }),
         });
       }
@@ -279,13 +326,14 @@ export function createAttachmentReadService(
           await failAttachmentStorageResponse(readContext, attempt, startedAt, upstream, "invalid_range_response");
           throw storageReadError();
         }
+        const lastModified = rememberLastModified(id, upstream);
         return new Response(upstream.body, {
           status: 206,
           headers: responseHeaders(asset, input.download === true, {
             contentLength: range.length,
             contentRange: expectedContentRange,
-            etag: safeHeader(upstream.headers.get("etag")),
-            lastModified: safeHeader(upstream.headers.get("last-modified")),
+            etag: checksumEtag ?? safeHeader(upstream.headers.get("etag")),
+            lastModified,
           }),
         });
       }
@@ -296,16 +344,28 @@ export function createAttachmentReadService(
       }
       const storageEtag = safeHeader(upstream.headers.get("etag"));
       const fullEtag = checksumEtag ?? storageEtag;
-      if (conditional && checksumEtag === null && storageEtag !== null && etagMatches(input.ifNoneMatch, storageEtag)) {
+      const lastModified = rememberLastModified(id, upstream);
+      const notModified = conditional && (
+        input.ifNoneMatch !== undefined
+          ? fullEtag !== null && etagMatches(input.ifNoneMatch, fullEtag)
+          : lastModifiedNotNewerThan(input.ifModifiedSince, lastModified)
+      );
+      if (notModified) {
         await cancelAttachmentBody(upstream);
-        return new Response(null, { status: 304, headers: { ETag: storageEtag } });
+        return new Response(null, {
+          status: 304,
+          headers: {
+            ...(fullEtag === null ? {} : { ETag: fullEtag }),
+            ...(lastModified === null ? {} : { "Last-Modified": lastModified }),
+          },
+        });
       }
       return new Response(upstream.body, {
         status: 200,
         headers: responseHeaders(asset, input.download === true, {
           contentLength: asset.byteSize,
           etag: fullEtag,
-          lastModified: safeHeader(upstream.headers.get("last-modified")),
+          lastModified,
         }),
       });
     },

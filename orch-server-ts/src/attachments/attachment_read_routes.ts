@@ -9,6 +9,7 @@ import {
   type AttachmentReadActor,
   type AttachmentReadService,
 } from "./attachment_read_service.js";
+import { etagMatches, quotedSha256Etag } from "./attachment_read_http.js";
 import type { AttachmentStorageLogger } from "./attachment_storage_retry.js";
 import { errorMessageOf } from "../turn-summary/error_chain.js";
 
@@ -45,6 +46,9 @@ export function registerAttachmentReadRoutes(
         if (wantsJson) return reply.code(501).send({ detail: "Playback URL is unavailable" });
         return reply.redirect(request.raw.url!.replace(/\/playback(?=\?|$)/, "/content"), 302);
       }
+      const remainingMs = Date.parse(playback.expires_at) - Date.now();
+      const maxAge = Math.max(1, Math.ceil((Number.isFinite(remainingMs) ? remainingMs : 0) / 1000));
+      reply.header("Cache-Control", `private, max-age=${maxAge}`);
       return wantsJson ? reply.send(playback) : reply.redirect(playback.url, 302);
     } catch (error) {
       return sendAttachmentReadError(reply, error);
@@ -69,6 +73,14 @@ export function registerAttachmentReadRoutes(
           request.params.attachment_id,
           context,
         );
+        if (metadata.upload_status === "committed") {
+          const etag = quotedSha256Etag(JSON.stringify(metadata));
+          reply.header("Cache-Control", "private, max-age=300").header("ETag", etag);
+          const ifNoneMatch = typeof request.headers["if-none-match"] === "string"
+            ? request.headers["if-none-match"]
+            : undefined;
+          if (etagMatches(ifNoneMatch, etag)) return reply.code(304).send();
+        }
         return reply.send(metadata);
       } catch (error) {
         return sendAttachmentReadError(reply, error);
@@ -116,11 +128,12 @@ export function registerAttachmentReadRoutes(
           ...(typeof request.headers["if-none-match"] === "string"
             ? { ifNoneMatch: request.headers["if-none-match"] }
             : {}),
+          ...(typeof request.headers["if-modified-since"] === "string"
+            ? { ifModifiedSince: request.headers["if-modified-since"] }
+            : {}),
         },
       );
-      // 권한 확인을 통과한 뒤에만 캐시 머리를 단다. Range와 download는 지금 동작(no-store)을 지킨다.
-      if ((response.status === 200 || response.status === 304)
-        && request.headers.range === undefined && (!download.value || query.value.variant === "poster")) {
+      if (response.status === 200 || response.status === 206 || response.status === 304) {
         reply.header("Cache-Control", "private, max-age=31536000, immutable");
       }
       return sendReadResponse(reply, response, controller);
@@ -203,12 +216,6 @@ export function bindAttachmentReadAbortSignal(
 
 function setPrivateReadHeaders(reply: FastifyReply): void {
   reply.header("Cache-Control", "private, no-store");
-  const existing = reply.getHeader("Vary");
-  const vary = typeof existing === "string" ? existing : "";
-  const values = new Set(vary.split(",").map((value) => value.trim()).filter(Boolean));
-  values.add("Cookie");
-  values.add("Authorization");
-  reply.header("Vary", [...values].join(", "));
 }
 
 function readQuery(request: FastifyRequest):

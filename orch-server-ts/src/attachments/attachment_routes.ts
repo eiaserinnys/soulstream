@@ -9,7 +9,7 @@ import {
   attachmentReadRouteAuthRequirements,
   type AttachmentReadRouteOptions,
 } from "./attachment_read_routes.js";
-import { parseSingleRange } from "./attachment_read_http.js";
+import { etagMatches, parseSingleRange, quotedSha256Etag } from "./attachment_read_http.js";
 import {
   normalizeAttachmentLegacyPath,
 } from "./attachment_read_service.js";
@@ -262,18 +262,28 @@ export function registerAttachmentRoutes(
               : {}),
             signal: controller.abort.signal,
             ...(download.value ? { download: true } : {}),
+            ...(typeof request.headers["if-none-match"] === "string"
+              ? { ifNoneMatch: request.headers["if-none-match"] }
+              : {}),
+            ...(typeof request.headers["if-modified-since"] === "string"
+              ? { ifModifiedSince: request.headers["if-modified-since"] }
+              : {}),
           },
         );
         if (result.kind === "response") {
-          reply.header("Cache-Control", "private, no-store");
-          reply.header("Vary", appendVary(reply.getHeader("Vary"), "Cookie", "Authorization"));
+          const cacheable = result.response.status === 200
+            || result.response.status === 206
+            || result.response.status === 304;
+          reply.header(
+            "Cache-Control",
+            cacheable ? "private, max-age=31536000, immutable" : "private, no-store",
+          );
           return sendAttachmentReadResponse(reply, result.response, controller);
         }
         controller.cleanup();
       } catch (error) {
         controller.cleanup();
         reply.header("Cache-Control", "private, no-store");
-        reply.header("Vary", appendVary(reply.getHeader("Vary"), "Cookie", "Authorization"));
         return sendAttachmentReadError(reply, error);
       }
     }
@@ -289,12 +299,24 @@ export function registerAttachmentRoutes(
       const projected = projectDownloadResult(result);
       if (!projected.ok) return attachmentError(reply, projected.error);
       const { content, filename, contentType } = projected.value;
+      const etag = quotedSha256Etag(content);
       const range = request.method === "GET" && typeof request.headers.range === "string"
         ? parseSingleRange(request.headers.range, content.length)
         : undefined;
       if (range === null) {
-        return reply.code(416).header("Content-Range", `bytes */${content.length}`)
+        return reply.code(416)
+          .header("Content-Range", `bytes */${content.length}`)
+          .header("Cache-Control", "private, no-store")
           .send({ detail: "Requested range is not satisfiable" });
+      }
+      const ifNoneMatch = typeof request.headers["if-none-match"] === "string"
+        ? request.headers["if-none-match"]
+        : undefined;
+      if (etagMatches(ifNoneMatch, etag)) {
+        return reply.code(304)
+          .header("ETag", etag)
+          .header("Cache-Control", "private, max-age=3600")
+          .send();
       }
       if (range) {
         reply.code(206)
@@ -303,6 +325,7 @@ export function registerAttachmentRoutes(
       }
       return reply
         .header("Content-Disposition", contentDispositionHeader(filename))
+        .header("ETag", etag)
         .header("Cache-Control", "private, max-age=3600")
         .type(contentType)
         .send(range ? content.subarray(range.start, range.end + 1) : content);
@@ -547,6 +570,7 @@ function downloadError(reply: FastifyReply, error: unknown): FastifyReply {
 function resetErrorReply(reply: FastifyReply): FastifyReply {
   reply.removeHeader("Content-Disposition");
   reply.removeHeader("Cache-Control");
+  reply.header("Cache-Control", "private, no-store");
   reply.type("application/json; charset=utf-8");
   return reply;
 }
@@ -607,13 +631,6 @@ function readDownloadQuery(
   if (value === undefined || value === "false") return { ok: true, value: false };
   if (value === "true") return { ok: true, value: true };
   return { ok: false, error: "download must be true or false" };
-}
-
-function appendVary(existing: number | string | string[] | undefined, ...values: string[]): string {
-  const normalized = Array.isArray(existing) ? existing.join(",") : String(existing ?? "");
-  const items = new Set(normalized.split(",").map((item) => item.trim()).filter(Boolean));
-  for (const value of values) items.add(value);
-  return [...items].join(", ");
 }
 
 /**

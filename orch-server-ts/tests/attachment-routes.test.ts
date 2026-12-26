@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -422,6 +423,7 @@ describe("attachment route harness", () => {
       `inline; filename="photo.png"; filename*=UTF-8''photo.png`,
     );
     expect(response.headers["cache-control"]).toBe("private, max-age=3600");
+    expect(response.headers.etag).toBe(`"${createHash("sha256").update("PNG bytes").digest("hex")}"`);
     expect(Buffer.from(response.rawPayload).toString("utf8")).toBe("PNG bytes");
     expect(calls).toEqual([
       ["node", "node-1"],
@@ -429,6 +431,31 @@ describe("attachment route harness", () => {
       ["check", { sessionId: "session-abc", accessEmail: null }],
       ["download", { node, path: "/incoming/session-abc/photo.png" }],
     ]);
+
+    await app.close();
+  });
+
+  it("answers node-read downloads with a sha256 ETag and 304 for If-None-Match", async () => {
+    const { app } = createHarness({
+      downloadAttachment: vi.fn(async (): Promise<AttachmentDownloadResult> => ({
+        content_b64: Buffer.from("PNG bytes").toString("base64"),
+        filename: "photo.png",
+        content_type: "image/png",
+      })),
+    });
+    const url = "/api/attachments/files?nodeId=node-1&path=/incoming/session-abc/photo.png";
+    const etag = `"${createHash("sha256").update("PNG bytes").digest("hex")}"`;
+
+    const cached = await app.inject({ method: "GET", url, headers: { "if-none-match": etag } });
+    expect(cached.statusCode).toBe(304);
+    expect(cached.headers.etag).toBe(etag);
+    expect(cached.headers["cache-control"]).toBe("private, max-age=3600");
+    expect(cached.rawPayload).toHaveLength(0);
+
+    const miss = await app.inject({ method: "GET", url, headers: { "if-none-match": '"other"' } });
+    expect(miss.statusCode).toBe(200);
+    expect(miss.headers.etag).toBe(etag);
+    expect(miss.payload).toBe("PNG bytes");
 
     await app.close();
   });
@@ -504,6 +531,7 @@ describe("attachment route harness", () => {
     expect(response.statusCode).toBe(503);
     expect(response.headers["content-disposition"]).toBeUndefined();
     expect(response.headers["content-type"]).toContain("application/json");
+    expect(response.headers["cache-control"]).toBe("private, no-store");
     expect(response.json()).toEqual({ detail: "Node temporarily unavailable: closed" });
 
     await app.close();

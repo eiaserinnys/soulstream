@@ -51,7 +51,7 @@ describe("attachment playback", () => {
       const response = await app.inject({ method: "GET", url });
       expect(response.statusCode).toBe(302);
       expect(response.headers.location).toBe(signedUrl);
-      expect(response.headers["cache-control"]).toBe("private, no-store");
+      expect(response.headers["cache-control"]).toBe("private, max-age=3600");
       expect(sign).toHaveBeenCalledWith({ storageKey: asset.storageKey, expiresSeconds: 3600, responseContentType: "video/mp4", responseContentDisposition: "inline" });
     } finally { await app.close(); }
   });
@@ -62,14 +62,16 @@ describe("attachment playback", () => {
       expect(response.statusCode).toBe(200);
       expect(response.json()).toEqual({ url: signedUrl, expires_at: expect.any(String) });
       expect(Date.parse(response.json().expires_at)).toBeGreaterThan(Date.now());
-      expect(response.headers["cache-control"]).toBe("private, no-store");
+      expect(response.headers["cache-control"]).toBe("private, max-age=3600");
     } finally { await app.close(); }
   });
   it("S3 enforces authentication and the same scope authorization as content", async () => {
     const unauth = makeApp({ unauthenticated: true });
     const denied = makeApp({ denied: true });
     try {
-      expect((await unauth.app.inject({ method: "GET", url })).statusCode).toBe(401);
+      const unauthResponse = await unauth.app.inject({ method: "GET", url });
+      expect(unauthResponse.statusCode).toBe(401);
+      expect(unauthResponse.headers["cache-control"]).toBe("private, no-store");
       const playback = await denied.app.inject({ method: "GET", url });
       const content = await denied.app.inject({ method: "GET", url: url.replace("/playback?", "/content?") });
       expect(playback.statusCode).toBe(content.statusCode);
@@ -116,5 +118,36 @@ describe("attachment playback", () => {
       const key = mac(mac(mac(mac("AWS4secret", "20261002"), "auto"), "s3"), "aws4_request");
       expect(signature).toBe(createHmac("sha256", key).update(toSign).digest("hex"));
     } finally { vi.useRealTimers(); }
+  });
+  it("S7 reuses a presigned URL while at least 600 seconds remain and reissues below that", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-02T00:00:00Z"));
+    const { app, sign } = makeApp();
+    try {
+      const json = { headers: { accept: "application/json" } };
+      const first = await app.inject({ method: "GET", url, ...json });
+      expect(first.statusCode).toBe(200);
+      expect(first.headers["cache-control"]).toBe("private, max-age=3600");
+      expect(sign).toHaveBeenCalledTimes(1);
+      const firstExpiry = first.json().expires_at;
+      expect(Date.parse(firstExpiry)).toBe(Date.parse("2026-10-02T01:00:00Z"));
+
+      vi.setSystemTime(new Date("2026-10-02T00:50:00Z"));
+      const reused = await app.inject({ method: "GET", url, ...json });
+      expect(sign).toHaveBeenCalledTimes(1);
+      expect(reused.json()).toEqual({ url: signedUrl, expires_at: firstExpiry });
+      expect(reused.headers["cache-control"]).toBe("private, max-age=600");
+
+      vi.setSystemTime(new Date("2026-10-02T00:50:01Z"));
+      const reissued = await app.inject({ method: "GET", url, ...json });
+      expect(sign).toHaveBeenCalledTimes(2);
+      expect(reissued.headers["cache-control"]).toBe("private, max-age=3600");
+      expect(Date.parse(reissued.json().expires_at)).toBe(Date.parse("2026-10-02T01:50:01Z"));
+
+      const redirect = await app.inject({ method: "GET", url });
+      expect(redirect.statusCode).toBe(302);
+      expect(redirect.headers["cache-control"]).toBe("private, max-age=3600");
+      expect(sign).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); await app.close(); }
   });
 });

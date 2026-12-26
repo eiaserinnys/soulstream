@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TEXT_PREVIEW_MAX_BYTES, readAttachmentText, readLocalAttachmentText } from "./attachment-text-preview";
+import {
+  TEXT_PREVIEW_CACHE_MAX_BYTES,
+  TEXT_PREVIEW_CACHE_MAX_ENTRIES,
+  TEXT_PREVIEW_MAX_BYTES,
+  clearAttachmentTextPreviewCache,
+  readAttachmentText,
+  readLocalAttachmentText,
+} from "./attachment-text-preview";
 
 function rangedResponse(
   body: BodyInit,
@@ -18,7 +25,10 @@ function rangedResponse(
 }
 
 describe("attachment text preview", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    clearAttachmentTextPreviewCache();
+    vi.unstubAllGlobals();
+  });
 
   it("discovers an unknown size with a range request before reading the file", async () => {
     const bytes = new TextEncoder().encode("hello");
@@ -176,5 +186,52 @@ describe("attachment text preview", () => {
     controller.abort();
 
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("reuses a cached preview for the same url without another request", async () => {
+    const bytes = new TextEncoder().encode("cached");
+    const request = vi.fn(async () => rangedResponse(bytes, bytes.byteLength));
+    vi.stubGlobal("fetch", request);
+
+    const first = await readAttachmentText({ url: "/cached.txt", byteSize: bytes.byteLength });
+    const second = await readAttachmentText({ url: "/cached.txt", byteSize: bytes.byteLength });
+
+    expect(second).toEqual(first);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("evicts least recently used previews by entry count", async () => {
+    const request = vi.fn(async (url: string, init?: RequestInit) => {
+      const bytes = new TextEncoder().encode(url);
+      const range = (init?.headers as Record<string, string> | undefined)?.Range;
+      if (range === "bytes=0-0") return rangedResponse(bytes.slice(0, 1), bytes.byteLength, 0, 0);
+      return rangedResponse(bytes, bytes.byteLength);
+    });
+    vi.stubGlobal("fetch", request);
+    const url = (index: number) => `/entry-${index}.txt`;
+
+    for (let index = 0; index < TEXT_PREVIEW_CACHE_MAX_ENTRIES; index += 1) {
+      await readAttachmentText({ url: url(index), byteSize: null });
+    }
+    await readAttachmentText({ url: url(TEXT_PREVIEW_CACHE_MAX_ENTRIES), byteSize: null });
+    expect(request).toHaveBeenCalledTimes((TEXT_PREVIEW_CACHE_MAX_ENTRIES + 1) * 2);
+
+    await readAttachmentText({ url: url(0), byteSize: null });
+    expect(request).toHaveBeenCalledTimes((TEXT_PREVIEW_CACHE_MAX_ENTRIES + 2) * 2);
+  });
+
+  it("evicts least recently used previews by total cached bytes", async () => {
+    const bytes = new Uint8Array(TEXT_PREVIEW_MAX_BYTES).fill(0x61);
+    const request = vi.fn(async () => rangedResponse(bytes, TEXT_PREVIEW_MAX_BYTES));
+    vi.stubGlobal("fetch", request);
+    const slots = Math.floor(TEXT_PREVIEW_CACHE_MAX_BYTES / TEXT_PREVIEW_MAX_BYTES);
+
+    for (let index = 0; index < slots + 1; index += 1) {
+      await readAttachmentText({ url: `/large-${index}.txt`, byteSize: TEXT_PREVIEW_MAX_BYTES });
+    }
+    expect(request).toHaveBeenCalledTimes(slots + 1);
+
+    await readAttachmentText({ url: "/large-0.txt", byteSize: TEXT_PREVIEW_MAX_BYTES });
+    expect(request).toHaveBeenCalledTimes(slots + 2);
   });
 });
