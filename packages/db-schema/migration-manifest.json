@@ -208,6 +208,10 @@
     {
       "id": "052_text_search.sql",
       "sha256": "683aa0128aca4f65f2d7a66a973a65b2b1f1fb3ec1de369a7dbc969786732a55"
+    },
+    {
+      "id": "053_atom_person_keys.sql",
+      "sha256": "3f43904fd975bda1737e7616609491eca7a8bc2faba23f75a850021f17b6f0bc"
     }
   ]
 }

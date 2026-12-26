@@ -533,3 +533,59 @@ it("indexes multilingual text on upgrade without changing rows or blocking long 
     await cleanup();
   }
 }, 60000);
+
+it("keeps person keys independent of the Atom connection across upgrades", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    await sql`DROP TABLE IF EXISTS atom_person_keys`;
+    const [a, b] = await sql`INSERT INTO users(email) VALUES ('a@keys.test'), ('b@keys.test') RETURNING id`;
+    await sql`INSERT INTO atom_connection(admin_key, server_url) VALUES ('fixture', 'https://atom.test')`;
+    await sql`INSERT INTO mcp_profiles(id) VALUES ('fixture')`;
+    await sql`INSERT INTO atom_profile_keys(profile_id, user_id, atom_key_id)
+      VALUES ('fixture', ${a!.id}, gen_random_uuid())`;
+    const existing = () => sql`SELECT to_jsonb(u) AS person, to_jsonb(c) AS connection, to_jsonb(k) AS profile_key
+      FROM users u CROSS JOIN atom_connection c CROSS JOIN atom_profile_keys k ORDER BY u.id, k.profile_id`;
+    const before = await existing();
+    expect(before.length).toBeGreaterThanOrEqual(2);
+    const migration = readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/053_atom_person_keys.sql", import.meta.url), "utf8",
+    );
+    await sql.unsafe(migration);
+    await sql.unsafe(migration);
+    expect(await existing()).toEqual(before);
+    expect(await sql`SELECT * FROM atom_person_keys`).toEqual([]);
+
+    const reserve = (id: string) => sql`INSERT INTO atom_person_keys(user_id, server_url, atom_person_id)
+      VALUES (${id}, 'https://atom.test', gen_random_uuid()) RETURNING *`;
+    const [first] = await reserve(a!.id);
+    expect(first).toMatchObject({
+      atom_agent_id: expect.stringMatching(/^soulstream-person-.+/),
+      atom_key_id: null, secret: null, turned_off_at: null, admin_off_at: null,
+    });
+    await expect(reserve(a!.id)).rejects.toMatchObject({ code: "23505" });
+    await expect(sql`UPDATE atom_person_keys SET secret = 'fixture'`).rejects.toMatchObject({ code: "23514" });
+    await expect(sql`UPDATE atom_person_keys SET admin_off_at = now()`).rejects.toMatchObject({ code: "23514" });
+    await reserve(b!.id);
+    await expect(sql`UPDATE atom_person_keys SET atom_agent_id = ${first!.atom_agent_id}
+      WHERE user_id = ${b!.id}`).rejects.toMatchObject({ code: "23505" });
+    const [key] = await sql`UPDATE atom_person_keys SET atom_key_id = gen_random_uuid(), secret = 'fixture'
+      WHERE user_id = ${a!.id} RETURNING atom_key_id`;
+    await expect(sql`UPDATE atom_person_keys SET atom_key_id = ${key!.atom_key_id}
+      WHERE user_id = ${b!.id}`).rejects.toMatchObject({ code: "23505" });
+
+    const flags = () => sql`SELECT turned_off_at IS NOT NULL AS local, admin_off_at IS NOT NULL AS admin
+      FROM atom_person_keys WHERE user_id = ${a!.id}`;
+    await sql`UPDATE atom_person_keys SET turned_off_at = now() WHERE user_id = ${a!.id}`;
+    expect(await flags()).toEqual([{ local: true, admin: false }]);
+    await sql`UPDATE atom_person_keys SET admin_off_at = now() WHERE user_id = ${a!.id}`;
+    expect(await flags()).toEqual([{ local: true, admin: true }]);
+    await sql`UPDATE atom_person_keys SET turned_off_at = NULL WHERE user_id = ${a!.id}`;
+    expect(await flags()).toEqual([{ local: false, admin: true }]);
+    await sql`DELETE FROM atom_connection`;
+    expect(await flags()).toEqual([{ local: false, admin: true }]);
+    await sql`DELETE FROM users WHERE id = ${a!.id}`;
+    expect(await sql`SELECT user_id FROM atom_person_keys`).toEqual([{ user_id: b!.id }]);
+  } finally {
+    await cleanup();
+  }
+}, 60000);
