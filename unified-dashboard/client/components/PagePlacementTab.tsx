@@ -56,6 +56,11 @@ export function PagePlacementTab({ request = fetch }: { request?: typeof fetch }
   const [asked, sent] = useState<Assistant>();
   const [errors, report] = useState<string[]>([]);
   const [sendFailed, setSendFailed] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  // Move focus before disabling or unmounting the active control. Keep it through reloads.
+  function focusList() {
+    if (list.current?.contains(document.activeElement)) list.current.focus();
+  }
   const trigger = useRef<HTMLButtonElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   async function get(path: string, init?: RequestInit) {
@@ -124,7 +129,10 @@ export function PagePlacementTab({ request = fetch }: { request?: typeof fetch }
       live = false;
     };
   }, [ids, data, retry, request]);
-  const refresh = () => reload((n) => n + 1);
+  function refresh() {
+    focusList();
+    reload((n) => n + 1);
+  }
   function change(pageId: string, value: string) {
     edits.current.set(pageId, value);
     choose((old) => ({ ...old, [pageId]: value }));
@@ -137,6 +145,7 @@ export function PagePlacementTab({ request = fetch }: { request?: typeof fetch }
   const ready = (item: Choice) => !!folder(item.folderId) && !!preview[item.folderId];
   async function save(items: Choice[], undo = false) {
     if (busy) return;
+    focusList();
     lock(true);
     report([]);
     try {
@@ -194,16 +203,16 @@ export function PagePlacementTab({ request = fetch }: { request?: typeof fetch }
       {title}
     </a>
   );
-  if (!data)
-    return failed ? (
+  const content = !data ? (
+    failed ? (
       <>
         <V3ErrorNotice message={label("failed")} />
         <Button onClick={refresh}>{label("retry")}</Button>
       </>
     ) : (
       <FrameLoading />
-    );
-  return (
+    )
+  ) : (
     <div className="space-y-4 [overflow-wrap:anywhere]">
       {errors.length > 0 && <V3ErrorNotice message={label("unchanged") + " " + errors.join(", ")} />}
       {asked && (
@@ -280,7 +289,14 @@ export function PagePlacementTab({ request = fetch }: { request?: typeof fetch }
                   {viewers === null || !folder(id) ? (
                     <>
                       <V3ErrorNotice message={label("failed")} />
-                      <Button size="sm" onClick={() => (folder(id) ? again((n) => n + 1) : refresh())}>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          if (!folder(id)) return refresh();
+                          focusList();
+                          again((n) => n + 1);
+                        }}
+                      >
                         {label("retry")}
                       </Button>
                     </>
@@ -313,10 +329,22 @@ export function PagePlacementTab({ request = fetch }: { request?: typeof fetch }
       )}
       {data.total > 100 && (
         <div className="flex gap-2">
-          <Button disabled={busy || !offset} onClick={() => setOffset(offset - 100)}>
+          <Button
+            disabled={busy || !offset}
+            onClick={() => {
+              focusList();
+              setOffset(offset - 100);
+            }}
+          >
             {label("prev")}
           </Button>
-          <Button disabled={busy || offset + 100 >= data.total} onClick={() => setOffset(offset + 100)}>
+          <Button
+            disabled={busy || offset + 100 >= data.total}
+            onClick={() => {
+              focusList();
+              setOffset(offset + 100);
+            }}
+          >
             {label("next")}
           </Button>
         </div>
@@ -415,6 +443,17 @@ export function PagePlacementTab({ request = fetch }: { request?: typeof fetch }
           )}
         </DialogPopup>
       </Dialog>
+    </div>
+  );
+  return (
+    <div
+      ref={list}
+      tabIndex={-1}
+      role="group"
+      aria-label={label("label")}
+      className="rounded-floor outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+    >
+      {content}
     </div>
   );
 }

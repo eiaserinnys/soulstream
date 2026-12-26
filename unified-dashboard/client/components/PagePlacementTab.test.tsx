@@ -105,3 +105,53 @@ it("sends one authenticated intervention with the suggestion instructions", asyn
   );
   expect(view.container.textContent).toContain("Helper");
 });
+
+it.each([
+  ["place", 2, 0],
+  ["all", 2, 0],
+  ["place", 1, 0],
+  ["undo", 0, 2],
+  ["undo", 1, 1],
+  ["undo", 0, 1],
+] as const)(
+  "keeps focus inside Settings on %s with %i pages and %i recent",
+  async (action, count, recentCount) => {
+    const pages = [page, { ...page, id: "b", title: "Second" }].slice(0, count);
+    const recent = ["c", "d"].slice(0, recentCount).map((pageId) => ({ pageId, folderId: "one", title: pageId }));
+    let loaded = false;
+    let finish!: () => void;
+    await render(async (url, init) => {
+      if (String(url).includes("/access/")) return Response.json(subjects);
+      if (init?.method === "POST") {
+        const { items } = JSON.parse(String(init.body)) as { items: { pageId: string; folderId: string }[] };
+        for (const item of items) {
+          if (action === "undo") {
+            recent.shift();
+            pages.push({ ...page, id: item.pageId });
+          } else {
+            pages.shift();
+            recent.push({ ...item, title: item.pageId });
+          }
+        }
+        return Response.json({ results: items.map(({ pageId }) => ({ pageId, ok: true })) });
+      }
+      if (loaded)
+        await new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+      loaded = true;
+      return Response.json({ ...data, pages, total: pages.length, recent });
+    });
+    const button = buttonByText(action);
+    button.focus();
+    await click(button);
+    const checkFocus = () => {
+      expect(document.activeElement).not.toBe(document.body);
+      expect(view.container.contains(document.activeElement)).toBe(true);
+    };
+    checkFocus();
+    await act(async () => finish());
+    expect(buttonByText("refresh")).toBeTruthy();
+    checkFocus();
+  },
+);

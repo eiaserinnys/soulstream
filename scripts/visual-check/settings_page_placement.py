@@ -29,8 +29,12 @@ def exercise(browser, base, output, width, theme):
     page.route("**/api/admin/access/subjects", lambda route: route.fulfill(json={
         "users": [dict(id="owner", displayName="김민서"), dict(id="reader", displayName="이서준")]}))
     page.route("**/api/admin/access/reach?*", lambda route: reach.append(route))
-    page.route("**/api/admin/page-placement/place", lambda route: route.fulfill(
-        json={"results": [dict(pageId="a", ok=True)]}))
+    def save(route):
+        items = route.request.post_data_json["items"]
+        route.fulfill(json={"results": [dict(pageId=item["pageId"], ok=True) for item in items]})
+
+    page.route("**/api/admin/page-placement/place", save)
+    page.route("**/api/admin/page-placement/undo", save)
     settings, nav = open_records(page, base)
     nav.get_by_role("button", name=TAB, exact=True).press("Enter")
     detail = settings.get_by_role("region", name=TAB)
@@ -56,9 +60,10 @@ def exercise(browser, base, output, width, theme):
     respond(reach, status=503)
     expect(detail.get_by_role("alert")).to_be_visible()
     shot("failure")
-    detail.get_by_role("button", name="다시 시도").click()
+    detail.get_by_role("button", name="다시 시도").press("Enter")
     respond(reach, json={"users": [{"id": "owner"}, {"id": "reader"}]})
     expect(place).to_be_enabled()
+    assert detail.evaluate("el => el.contains(document.activeElement) && document.activeElement !== document.body")
     expect(detail).to_contain_text("이서준")
     shot("preview")
     ask = detail.get_by_role("button", name="도우미에게 요청")
@@ -73,17 +78,52 @@ def exercise(browser, base, output, width, theme):
     page.keyboard.press("Escape")
     expect(ask).to_be_focused()
     page.set_viewport_size({"width": width, "height": 900})
-    place.click()
-    data.update(total=1, pages=data["pages"][1:], recent=[dict(pageId="a", title=TITLE, folderId="team")])
-    respond(loads, json=data)
-    expect(detail.get_by_role("button", name="되돌리기")).to_be_visible()
-    detail.get_by_role("button", name="되돌리기").evaluate("el => el.scrollIntoView({block: 'center'})")
+    refresh = detail.get_by_role("button", name="새로고침")
+    undo = detail.get_by_role("button", name="되돌리기")
+    batch = detail.get_by_role("button", name="선택한 페이지 배치")
+    a = dict(pageId="a", title=TITLE, folderId="team")
+    b = dict(pageId="b", title="기록", folderId="team")
+    second = dict(PAGE, id="b", title="기록")
+    failures = []
+
+    def check_focus(case):
+        if not detail.evaluate("el => document.activeElement !== document.body && el.contains(document.activeElement)"):
+            failures.append(case)
+
+    def reload_after(button, case, pages, recent):
+        button.first.press("Enter")
+        expect(refresh).to_have_count(0)
+        check_focus(case + " loading")
+        respond(loads, json=dict(data, pages=pages, total=len(pages), recent=recent))
+        expect(refresh).to_be_visible()
+        if any(row["suggestion"] for row in pages):
+            respond(reach, json={"users": [{"id": "owner"}, {"id": "reader"}]})
+            expect(place.first).to_be_enabled()
+        expect(undo).to_have_count(len(recent))
+        check_focus(case + " loaded")
+        page.keyboard.press("Tab")
+        expect(ask if pages else refresh).to_be_focused()
+
+    reload_after(place, "single Place", data["pages"][1:], [a])
+    undo.evaluate("el => el.scrollIntoView({block: 'center'})")
     shot("recent")
-    detail.get_by_role("button", name="새로고침").click()
-    respond(loads, json=dict(data, pages=[], total=0, recent=[]))
+    reload_after(undo, "last Undo with page", [PAGE, second], [])
+    reload_after(batch, "batch Place", [], [a, b])
+    reload_after(undo, "Undo one of two", [PAGE], [b])
+    reload_after(refresh, "Refresh", [PAGE], [])
+    reload_after(place, "last Place", [], [a])
+    reload_after(undo, "last Undo without pages", [PAGE], [])
+    refresh.press("Enter")
+    respond(loads, status=503)
+    retry = detail.get_by_role("button", name="다시 시도")
+    expect(retry).to_be_visible()
+    check_focus("failed refresh")
+    reload_after(retry, "Retry", [], [])
     expect(detail).to_contain_text("모든 페이지에 폴더가 있습니다.")
     shot("empty")
     context.close()
+    print(width, "focus failures", failures, flush=True)
+    return failures
 
 
 def main():
@@ -95,15 +135,17 @@ def main():
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
+            failures = []
             for width, theme in [(1280, "light"), (360, "dark")]:
-                exercise(browser, base, args.output, width, theme)
+                failures.extend(exercise(browser, base, args.output, width, theme))
             browser.close()
+            assert not failures, failures
     finally:
         server.shutdown()
     (args.output / "operations.md").write_text(
         "# Page placement\n\nAt 1280px light and 360px dark, Place stayed disabled through loading and failure. "
         "Retry showed both names. The assistant picker received focus, Tab reached the note and Escape "
-        "restored focus after resize. The long title fit. Place showed Undo and refresh showed the empty state. "
+        "restored focus after resize. The long title fit. Keyboard focus stayed in Settings during and after single, batch and last Place, all three Undo cases, Refresh and Retry. "
         "Local API fixtures only.\n", encoding="utf-8")
     print("Page placement passed at 1280 and 360")
 
