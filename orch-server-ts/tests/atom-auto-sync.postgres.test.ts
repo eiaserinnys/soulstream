@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import fastify from "fastify";
 import { expect, it } from "vitest";
-import { createAtomAutoSync, readAtomAutoSync } from "../src/atom/atom_auto_sync.js";
+import { createAtomAutoSync, readAtomAutoSync, readEnabledAtomAutoSync } from "../src/atom/atom_auto_sync.js";
 import { registerAtomConnectionRoutes } from "../src/atom/atom_connection_routes.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
@@ -9,6 +9,16 @@ import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 it("sends changed access, keeps edits local through an outage, and resumes persisted retries", async () => {
   const db = await openIsolatedPostgres({ max: 4 });
   const sql = db.sql as unknown as LivePostgresSql;
+  const reads: string[] = [];
+  const observedSql = new Proxy(sql, {
+    apply(target, receiver, args) {
+      if (Array.isArray(args[0])) {
+        const query = args[0].join("?").replace(/\s+/g, " ").trim();
+        if (query.startsWith("SELECT") && query.includes("FROM atom_connection")) reads.push(query);
+      }
+      return Reflect.apply(target, receiver, args);
+    },
+  });
   const app = fastify();
   const issuer = "https://soulstream.example.test";
   const branch = "f4f74cae-b32e-4e6c-8ce0-818de556b326";
@@ -49,7 +59,7 @@ it("sends changed access, keeps edits local through an outage, and resumes persi
     if (!address || typeof address === "string") throw new Error("Missing Atom test address");
     const url = `http://127.0.0.1:${address.port}`;
     const dependencies = {
-      sql: async () => sql,
+      sql: async () => observedSql,
       config: async () => ({ atom_enabled: true, atom_server_url: url }),
       issuer,
       now: () => new Date(time),
@@ -84,7 +94,10 @@ it("sends changed access, keeps edits local through an outage, and resumes persi
 
     await turn();
     expect(requests).toEqual([]);
+    expect(reads.splice(0)).toEqual([expect.stringMatching(/sync_ancestors .*FROM atom_connection WHERE auto_sync$/)]);
     expect((await call("GET", "/auto-sync")).json()).toMatchObject({ enabled: false, available: false });
+    expect(reads).toContainEqual(expect.stringMatching(/SELECT .*auto_sync.* FROM atom_connection$/));
+    expect(reads.join(" ")).not.toContain("sync_ancestors");
     expect((await call("PUT", "/auto-sync", { version: await version(), enabled: true })).json()).toEqual({ code: "sync_required" });
     const manual = (await call("POST", "/sync/preview", {})).json();
     expect((await call("POST", "/sync/apply", { version: manual.version, fingerprint, acknowledged: true })).json().state).toBe("applied");
@@ -149,7 +162,7 @@ it("sends changed access, keeps edits local through an outage, and resumes persi
     await turn();
     const delays = [30_000, 60_000, 120_000, 240_000, 300_000, 300_000];
     for (const [index, delay] of delays.entries()) {
-      const state = await readAtomAutoSync(sql);
+      const state = await readEnabledAtomAutoSync(sql);
       expect(state?.last_error).toBe("unavailable");
       expect(state?.sync_retry_at?.getTime()).toBe(time + delay);
       if (index === 0) worker = createAtomAutoSync(dependencies);

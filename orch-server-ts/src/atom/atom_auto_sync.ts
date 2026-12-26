@@ -15,9 +15,6 @@ type ConnectionState = {
   last_success_at: Date | null;
   last_error: string | null;
   sync_behind_since: Date | null;
-  sync_retry_at: Date | null;
-  sync_failures: number;
-  sync_ancestors: Array<[string, string[], string]> | null;
   sync_local_fingerprint: string | null;
   sync_problems: PermissionPreview["problems"];
 };
@@ -25,8 +22,23 @@ type ConnectionState = {
 export async function readAtomAutoSync(sql: LivePostgresSql) {
   const [row] = await sql<ConnectionState[]>`
     SELECT version, server_url, auto_sync, last_success_at, last_error, sync_behind_since,
-      sync_retry_at, sync_failures, sync_ancestors, sync_local_fingerprint, sync_problems
+      sync_local_fingerprint, sync_problems
     FROM atom_connection`;
+  return row;
+}
+
+export async function readEnabledAtomAutoSync(sql: LivePostgresSql) {
+  const [row] = await sql<(Pick<ConnectionState,
+    "version" | "server_url" | "last_error" | "sync_behind_since" | "sync_local_fingerprint"
+  > & {
+    sync_retry_at: Date | null;
+    sync_failures: number;
+    sync_ancestors: Array<[string, string[], string]> | null;
+  })[]>`
+    SELECT version, server_url, last_error, sync_behind_since, sync_local_fingerprint,
+      sync_retry_at, sync_failures, sync_ancestors
+    FROM atom_connection
+    WHERE auto_sync`;
   return row;
 }
 
@@ -48,8 +60,8 @@ export function createAtomAutoSync(dependencies: Dependencies) {
 
   async function turn() {
     const sql = await dependencies.sql();
-    const row = await readAtomAutoSync(sql);
-    if (!row?.auto_sync || !row.sync_ancestors || !row.sync_local_fingerprint) return;
+    const row = await readEnabledAtomAutoSync(sql);
+    if (!row?.sync_ancestors || !row.sync_local_fingerprint) return;
     const config = await dependencies.config();
     const serverUrl = config.atom_server_url.trim().replace(/\/+$/, "");
     const repo = createAtomConnectionRepository(sql);
