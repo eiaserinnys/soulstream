@@ -184,6 +184,18 @@ async function resolveProfileUse(sql: Query, terms: Term[]) {
   return (agentId: string) => canUseProfile(policies, agentId);
 }
 
+// Board membership is durable. The sender limits actions only during the turn.
+export async function teamSupervisionPolicy(sql: Query, agentId: string | null) {
+  const [profile] = await sql<{principal_id:string}[]>`
+    SELECT principal_id FROM agent_profiles WHERE agent_id = ${agentId}`;
+  const term = await profileTerm(sql, profile?.principal_id ?? null, null);
+  if (term.admin) return () => true;
+  if (!term.principalId || !term.profileGrants) return () => false;
+  const folders = await sql<Folder[]>`SELECT id, parent_folder_id, kind, home_user_id FROM folders`;
+  const policy = evaluateFolders(term.principalId, folders, term.profileGrants, []);
+  return (folderId: string) => policy.allows(folderId, "edit");
+}
+
 export async function resolveAgentProfilePermission(sql: Query, agentId: string) {
   const [profile] = await sql<{principal_id: string; owner_user_id: string | null}[]>`
     SELECT principal_id, owner_user_id FROM agent_profiles WHERE agent_id = ${agentId}`;
@@ -222,6 +234,7 @@ export async function resolveAgentEffectivePermission(
   let ownerEmail: string | null = null;
   const db = sql as unknown as SqlClient;
   let team = false;
+  let teamLaunch = false;
   let originalInvoker = "";
   let creatorShortcutAllowed = true;
   const launches = new Map<string, { parentId: string | null; invoker: Term | null }>();
@@ -326,6 +339,7 @@ export async function resolveAgentEffectivePermission(
       agentOwnerUserId = row.owner_id;
     }
     if (row.team) {
+      if (receiving) teamLaunch = true;
       if (id === sessionId) {
         team = true;
         agentOwnerUserId = null;
@@ -402,13 +416,25 @@ export async function resolveAgentEffectivePermission(
     },
   };
   const ownerUserIds = terms.flatMap(term => term.kind === "owner" && term.principalId ? [term.principalId] : []);
-  if (team) {
+  if (teamLaunch) {
     const people = new Map(terms.filter(t => t.kind !== "profile" && t.kind !== "owner")
       .map(t => [t.principalId, t.email]));
     ownerEmail = people.size === 1 ? [...people.values()][0] ?? null : null;
   }
-  return {team, access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain,
+  return {team, teamLaunch, access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain,
     explainBackend: backendExplanation(sql, terms),
     resolveAccountScopes: (resolve: ReturnType<typeof createBackendPermissionResolver>) => resolveAccountScopes(terms, resolve),
     resolveProfileUse: () => resolveProfileUse(sql, terms)};
+}
+
+// Tools need the launch-chain identity even when the receiving session is
+// itself an ordinary child. Its profile owner still limits access.
+export function sessionToolOwner(permission: Awaited<ReturnType<typeof resolveAgentEffectivePermission>>, hasSteering: boolean) {
+  const {ownerEmail, access, agentProfileId, agentOwnerUserId, invokerChain, teamLaunch} = permission;
+  if (!ownerEmail && !teamLaunch) return null;
+  return {
+    ownerEmail: ownerEmail ?? "", team: teamLaunch, access, agentProfileId, agentOwnerUserId, invokerChain,
+    scopedSteering: hasSteering && access.restricted,
+    callerInfo: {source: "agent", email: ownerEmail},
+  };
 }

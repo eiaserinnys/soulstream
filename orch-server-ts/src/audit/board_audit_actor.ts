@@ -35,7 +35,7 @@ export async function requestBoardAuditActor(request: FastifyRequest, resolveUse
 
 export async function boardAuditActor(sql: PostgresQuerySql, actor: BoardAuditActor): Promise<Pick<AuditEntry, "channel"> & Partial<AuditEntry>> {
   if (actor.actorKind === "agent" && actor.actorSessionId) {
-    const chain = await sql<{ session_id: string; agent_id: string | null; created_by_user_id: string | null; person:string|null }[]>`
+    const chain = await sql<{ session_id: string; agent_id: string | null; created_by_user_id: string | null; person:string|null; dispatched:boolean }[]>`
       WITH RECURSIVE chain AS (
         SELECT session_id, agent_id, created_by_user_id, caller_session_id, ARRAY[session_id] AS path
         FROM sessions WHERE session_id = ${actor.actorSessionId}
@@ -46,7 +46,11 @@ export async function boardAuditActor(sql: PostgresQuerySql, actor: BoardAuditAc
         WHERE NOT parent.session_id = ANY(chain.path)
       )
       SELECT c.session_id,c.agent_id,c.created_by_user_id,
-        ${effectiveSessionPerson(sql)} AS person
+        ${effectiveSessionPerson(sql)} AS person,
+        s.caller_session_id IS NULL AND s.card_id IS NOT NULL AND EXISTS (
+          SELECT 1 FROM folder_operations op WHERE op.target_kind='card' AND op.target_id=s.card_id
+            AND op.operation_type='dispatch_card' AND op.payload_json->>'session_id'=s.session_id
+        ) AS dispatched
       FROM chain c JOIN sessions s USING(session_id) ORDER BY cardinality(path)
     `;
     const changed = chain.find(row => row.person !== row.created_by_user_id);
@@ -56,8 +60,12 @@ export async function boardAuditActor(sql: PostgresQuerySql, actor: BoardAuditAc
       for (const row of chain) {
         if (row.created_by_user_id === changed.created_by_user_id) row.created_by_user_id = recipient;
       }
-    } else if (changed) {
-      const permission = await resolveAgentEffectivePermission(sql, actor.actorSessionId);
+    }
+    // Queue dispatch stores the launch link in folder operations. Let the
+    // permission resolver select the parent and the captured senders.
+    const permission = !changed?.person && (changed || chain.at(-1)?.dispatched)
+      ? await resolveAgentEffectivePermission(sql, actor.actorSessionId) : null;
+    if (permission?.teamLaunch) {
       const people = new Set(permission.invokerChain.flatMap(row => row.userId ? [row.userId] : []));
       const userId = people.size === 1 ? [...people][0] : undefined;
       return {

@@ -1,4 +1,4 @@
-import { resolveAgentEffectivePermission } from "../session/agent_effective_permission.js";
+import { teamSupervisionPolicy } from "./agent_effective_permission.js";
 import { effectiveSessionPerson } from "./effective_session_person.js";
 import { readPersistentEnabled } from "@soulstream/wire-schema/persistent-session-settings";
 import type { RepositorySql,SqlClient } from "../cards/control_plane/card_types.js";
@@ -7,18 +7,15 @@ import { readFolderPolicy, type FolderPolicy } from "../board/folder_policy.js";
 
 type Session = {
   session_id:string; session_type:string|null; metadata:unknown; folder_id:string|null;
-  team:boolean; owner:string; is_admin:boolean; disabled:boolean;
+  team:boolean; agent_id:string|null; owner:string; is_admin:boolean; disabled:boolean;
 };
 
 const candidates = (sql:RepositorySql) => sql`SELECT s.session_id,s.session_type,s.metadata,s.folder_id,
-  s.pas_kind='team' AS team, u.id AS owner,u.is_admin,u.disabled FROM sessions s LEFT JOIN users u ON u.id=${effectiveSessionPerson(sql)}`;
+  s.agent_id, s.pas_kind='team' AS team, u.id AS owner,u.is_admin,u.disabled FROM sessions s LEFT JOIN users u ON u.id=${effectiveSessionPerson(sql)}`;
 
 async function folderAccess(sql:RepositorySql, session:Session|undefined, cache?:Map<string,FolderPolicy>) {
   if (!session || session.disabled || session.session_type==="llm" || !readPersistentEnabled(session.metadata)) return null;
-  if (session.team) {
-    const { access } = await resolveAgentEffectivePermission(sql, session.session_id);
-    return (folderId:string) => access.policy!.allows(folderId,"edit");
-  }
+  if (session.team) return teamSupervisionPolicy(sql, session.agent_id);
   if (session.is_admin) return () => true;
   const policy = cache?.get(session.owner) ?? await readFolderPolicy(sql,session.owner);
   cache?.set(session.owner,policy);
