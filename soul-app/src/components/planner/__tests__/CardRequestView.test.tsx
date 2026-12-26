@@ -24,6 +24,7 @@ test('구조화 첨부는 실제 노드 경로를 인증된 기존 이미지 뷰
   ]} /></ContentLinkProvider>);
   expect(screen.getByTestId('card-request-image-0').props.source).toEqual({
     uri: 'https://app.test/api/attachments/files?nodeId=node-b&path=%2Ftmp%2Fpicture', headers: { Authorization: 'Bearer fixture-token' },
+    cacheKey: 'files:https://app.test:node-b:/tmp/picture',
   });
   fireEvent.press(screen.getByLabelText('문서'));
   expect(screen.getByTestId('attachment-preview-modal')).toBeTruthy();
@@ -39,7 +40,9 @@ test('요청 원문은 그대로, 이미지 첨부는 그림으로, 문서는 �
   const pdf = 'https://files.test/document.pdf';
   const screen = render(<CardRequestView request={`  원문 그대로  \n\n첨부: 사진(${image})\n첨부: 문서(${pdf})`} />);
   expect(screen.UNSAFE_getByType(EnrichedMarkdownText).props.markdown).toContain('원문 그대로');
-  expect(screen.getByTestId('card-request-image-0').props.source).toEqual({ uri: image, headers: { Authorization: 'Bearer fixture-token' } });
+  expect(screen.getByTestId('card-request-image-0').props.source).toEqual({
+    uri: image, headers: { Authorization: 'Bearer fixture-token' }, cacheKey: 'files:https://app.test:n:/tmp/photo.png',
+  });
   fireEvent.press(screen.getByLabelText('문서'));
   expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(pdf);
   screen.rerender(<CardRequestView request="첨부: 외부(https://other.test/photo.png)" />);
