@@ -77,6 +77,7 @@ def exercise(browser, base, output, width, theme):
     data.update(total=1, pages=data["pages"][1:], recent=[dict(pageId="a", title=TITLE, folderId="team")])
     respond(loads, json=data)
     expect(detail.get_by_role("button", name="되돌리기")).to_be_visible()
+    detail.get_by_role("button", name="되돌리기").evaluate("el => el.scrollIntoView({block: 'center'})")
     shot("recent")
     detail.get_by_role("button", name="새로고침").click()
     respond(loads, json=dict(data, pages=[], total=0, recent=[]))
