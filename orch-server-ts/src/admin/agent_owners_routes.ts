@@ -34,8 +34,7 @@ async function transferAgent(
   revision: string | null,
   version?: number,
 ) {
-  return;
-  kind === "agent_profile"
+  return kind === "agent_profile"
     ? await tx`
         UPDATE agent_profiles p SET owner_user_id = ${owner}, version = version + 1, updated_at = NOW()
         WHERE p.agent_id = ${id} AND (${version ?? null}::int IS NULL OR p.version=${version ?? null}) AND (${revision}::text IS NULL OR p.xmin::text=${revision})
