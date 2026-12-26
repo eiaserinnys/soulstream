@@ -331,11 +331,12 @@ export class ExecutionContextBuilder {
     }));
     const sessionAtomSpecs = extractAtomContextSourceSpecs(task.contextItems);
     const minimal = isMinimalContextScope(agent);
-    const pageContext = await timer.measure("pageContextMs", async (): Promise<PageContextResolution> => minimal || member
+    const pageContext = await timer.measure("pageContextMs", async (): Promise<PageContextResolution> => minimal
       ? { kind: "no-page-anchor" }
       : await this.pageContextResolver.resolve(task, agent,
         task.explicitTools === undefined ? this.cfg.atom : undefined, {
           pageIds: folder.projectPageIds,
+          ...(member ? { guidanceOnly: true } : {}),
           excludedAtomNodeIds: sessionAtomSpecs.map((spec) => spec.nodeId),
         }));
     const pageContextItem = pageContext.kind === "page-context" ? pageContext.contextItem : null;

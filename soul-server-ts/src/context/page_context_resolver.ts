@@ -41,6 +41,7 @@ export interface ResolvedPageContext {
 export type PageContextResolution = NoPageAnchorContext | ResolvedPageContext;
 
 export interface PageContextResolveOptions {
+  guidanceOnly?: boolean;
   pageIds?: readonly string[];
   excludedAtomNodeIds?: readonly string[];
 }
@@ -162,6 +163,7 @@ export class AncestorPageContextResolver implements PageContextResolver {
         } catch (err) {
           failures.push(failure("page", pageId, err));
           this.logger.warn({ err, pageId }, "page context page read failed");
+          if (options.guidanceOnly) continue;
         }
         try {
           const parents = unwrap(parentsRead);
@@ -176,9 +178,11 @@ export class AncestorPageContextResolver implements PageContextResolver {
       }
     }
     const excludedAtomNodeIds = new Set(options.excludedAtomNodeIds ?? []);
-    const eligibleCandidates = candidates.filter((candidate) => (
-      candidate.category !== "atom_ref" || !excludedAtomNodeIds.has(candidate.nodeId)
-    ));
+    // Filter before deduplication and compilation so page refs cannot suppress configured Atom nodes.
+    const eligibleCandidates = candidates.filter((candidate) => options.guidanceOnly
+      ? candidate.category === "guidance"
+      : candidate.category !== "atom_ref" || !excludedAtomNodeIds.has(candidate.nodeId));
+    if (options.guidanceOnly && !eligibleCandidates.length) return { kind: "no-page-anchor" };
     const atomNodeIds = selectNearestPageContextCandidates(eligibleCandidates)
       .filter((candidate): candidate is AtomRefPageContextCandidate => (
         candidate.category === "atom_ref"
@@ -189,11 +193,13 @@ export class AncestorPageContextResolver implements PageContextResolver {
       atomConfig,
       this.logger,
     );
-    const assembly = this.assembler.assembleDetailed(anchor, {
+    const assembly = this.assembler.assembleDetailed(options.guidanceOnly ? null : anchor, {
       candidates: enrichedCandidates,
-      visitedPages: new Set([...visited, ...explicitPageIds]).size,
-      failures,
-      truncated,
+      visitedPages: options.guidanceOnly
+        ? new Set(eligibleCandidates.map(candidate => candidate.pageId)).size
+        : new Set([...visited, ...explicitPageIds]).size,
+      failures: options.guidanceOnly ? [] : failures,
+      truncated: !options.guidanceOnly && truncated,
     });
     return {
       kind: "page-context",
