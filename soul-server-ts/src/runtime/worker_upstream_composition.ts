@@ -165,6 +165,9 @@ export function composeWorkerUpstreamAdapter({
       },
       scheduleCommands,
       modelCatalog,
+      ...(sessionIsolation
+        ? { checkRestrictedCodexAuth: () => sessionIsolation.verifyRestrictedCodexAuth() }
+        : {}),
       eventOutboxPump,
       ...composeRunnerReconciliationReporter(
         env,

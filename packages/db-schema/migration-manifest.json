@@ -202,7 +202,11 @@
       "sha256": "fb8db4cf4ac73a663f7fd62f0b810029e5a2ae8496d14c9bf02098b3a6a07f2f"
     },
     {
-      "id": "051_persist_legacy_session_handovers.sql",
+      "id": "051_pas_kind.sql",
+      "sha256": "960a693d3e5b42e8600b74192019e9d45d7f35ff9673f63f8c9fbed1a34a9371"
+    },
+    {
+      "id": "052_persist_legacy_session_handovers.sql",
       "sha256": "3edbc66ffb1b287faf8f88609d93c1ae1cf3a1fea7e2b45d6c7a8b0bc00aad11"
     }
   ]

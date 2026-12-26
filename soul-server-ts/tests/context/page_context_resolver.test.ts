@@ -1,3 +1,4 @@
+import { PageYjsHostClientError } from "../../src/page/page_host_client.js";
 import pino from "pino";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -98,7 +99,7 @@ function resolve(
   repo: PageContextRepository,
   maxPages = 64,
   atomConfig: AtomFetchConfig = disabledAtomConfig,
-  options: { pageIds?: readonly string[]; excludedAtomNodeIds?: readonly string[] } = {},
+  options: { guidanceOnly?: boolean; pageIds?: readonly string[]; excludedAtomNodeIds?: readonly string[] } = {},
   contextItems: Array<{ key: string; content: unknown }> = [],
 ) {
   return new AncestorPageContextResolver(
@@ -798,4 +799,40 @@ describe("AncestorPageContextResolver", () => {
       truncated: true,
     });
   });
+});
+
+it("keeps only guidance from readable ancestors without compiling or counting page refs", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected Atom request"));
+  try {
+    const repo = repository({
+      pages: {
+        target: page("target", [block("anchor", "ref", "text"),
+          block("ref", null, "atom_ref", "hidden title", { instance: "atom", nodeId: "secret-node" })]),
+        allowed: page("allowed", [block("mount", "guide", "text"),
+          block("guide", null, "guidance", "parent instructions", { enabled: true })]),
+        denied: new Error("private error"),
+      },
+      parents: { target: { items: [
+        { pageId: "allowed", blockId: "mount" }, { pageId: "denied", blockId: "private-block" },
+      ], truncated: false } },
+    });
+    const result = await resolve(repo, 64, enabledAtomConfig, { guidanceOnly: true, pageIds: ["missing"] });
+    expect(contentOf(result)).toMatchObject({ anchor: null, metadata: {
+      deduplicated: 0, traversal: { visited_pages: 1, failures: [] },
+    } });
+    expect(JSON.stringify(result)).toContain("parent instructions");
+    expect(JSON.stringify(result)).not.toMatch(/secret-node|hidden title|private|denied|missing|target/);
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
+it("omits refused anchors and skips context with an older orchestrator", async () => {
+  for (const error of [new Error("denied"),
+    new PageYjsHostClientError("PAGE_YJS_HOST_OPERATION_NOT_FOUND", 404, "old", {})]) {
+    const repo = repository({ pages: { target: error } });
+    expect(await resolve(repo, 64, disabledAtomConfig, { guidanceOnly: true }))
+      .toEqual({ kind: "no-page-anchor" });
+  }
 });

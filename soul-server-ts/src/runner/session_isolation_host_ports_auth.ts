@@ -1,5 +1,5 @@
 import { type Dirent, type Stats } from "node:fs";
-import { lstat, readdir, readlink } from "node:fs/promises";
+import { lstat, readdir, readlink, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { IsolationAuthUnavailableError } from "./session_filesystem_errors.js";
@@ -29,6 +29,43 @@ export type CodexVersionCommand = (
   args: readonly string[],
   options: { timeoutMs: number },
 ) => Promise<{ exitCode: number; stdout: string }>;
+
+export function createCachedCodexVersionCommand(
+  runCommand: CodexVersionCommand,
+): CodexVersionCommand {
+  let cached: {
+    command: string;
+    mtimeMs: number;
+    size: number;
+    result: { exitCode: number; stdout: string };
+  } | null = null;
+  return async (command, args, options) => {
+    const stats = await stat(command).catch(() => null);
+    if (stats === null) {
+      cached = null;
+      return await runCommand(command, args, options);
+    }
+    if (
+      cached !== null
+      && cached.command === command
+      && cached.mtimeMs === stats.mtimeMs
+      && cached.size === stats.size
+    ) {
+      return cached.result;
+    }
+    cached = null;
+    const result = await runCommand(command, args, options);
+    if (result.exitCode === 0) {
+      cached = {
+        command,
+        mtimeMs: stats.mtimeMs,
+        size: stats.size,
+        result: { exitCode: result.exitCode, stdout: result.stdout },
+      };
+    }
+    return result;
+  };
+}
 
 export interface CodexGrantFacts {
   canonicalCodexDirectory: string | undefined;

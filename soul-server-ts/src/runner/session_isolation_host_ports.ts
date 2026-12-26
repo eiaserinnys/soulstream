@@ -86,7 +86,7 @@ export interface IsolationHostPortDependencies {
   osreleasePath?: string;
 }
 
-function createDefaultRunCommand(): IsolationHostRunCommand {
+export function createDefaultRunCommand(): IsolationHostRunCommand {
   return (command, args, options) =>
     new Promise((resolve) => {
       execFile(

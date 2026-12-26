@@ -1156,7 +1156,7 @@ function registration(options: {
 }
 
 async function temporaryDirectory(label: string): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), `runner-registry-${label}-`));
+  const directory = await mkdtemp(join(tmpdir(), `rr-${label.slice(0, 16)}-`));
   temporaryDirectories.push(directory);
   return directory;
 }

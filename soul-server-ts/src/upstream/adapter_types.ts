@@ -62,6 +62,7 @@ export interface UpstreamDependencies {
   reflectionRuntime?: McpRuntime;
   scheduleCommands?: ClaudeRuntimeScheduleCommands;
   modelCatalog?: Pick<ModelCatalog, "resolve" | "advertise" | "list"> & Partial<Pick<ModelCatalog, "presetSecrets">>;
+  checkRestrictedCodexAuth?: () => Promise<boolean>;
   eventOutboxPump?: EventOutboxPumpTransport;
   agentProfileSource?: NewSessionAgentProfileSource;
   listLiveRunnerSessionIds?: () => Promise<string[]>;

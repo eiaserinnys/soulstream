@@ -47,7 +47,7 @@ export type StaticModelPreset = {
   readonly alias_of?: string;
   readonly backend: AgentBackend;
   readonly available: boolean;
-  readonly reason?: "env_unresolved";
+  readonly reason?: "env_unresolved" | "not_authenticated";
   readonly usage_provider: "claude" | "codex" | "antigravity" | "opencode_go" | null;
   readonly usage_model_id?: string;
   /** Effort levels the node advertised for this preset. Absent = no effort control. */
@@ -386,6 +386,16 @@ export function resolvePresetAvailability(
             )[0] ?? null),
       );
   const base = { ...publicPreset(preset), weekly_headroom: weeklyHeadroom };
+  if (preset.reason === "not_authenticated") {
+    return {
+      ...base,
+      available: false,
+      reason: "not_authenticated",
+      reason_label: "미인증",
+      resets_at: null,
+      usage_warning: false,
+    };
+  }
   if (!preset.available || preset.reason === "env_unresolved") {
     return {
       ...base,
@@ -536,6 +546,7 @@ export function parseStaticPreset(value: unknown): StaticModelPreset | undefined
   if (
     value.reason !== undefined
     && value.reason !== "env_unresolved"
+    && value.reason !== "not_authenticated"
   ) {
     return undefined;
   }
@@ -552,7 +563,9 @@ export function parseStaticPreset(value: unknown): StaticModelPreset | undefined
     backend: value.backend,
     ...(typeof value.model === "string" ? { model: value.model } : {}),
     available: value.available,
-    ...(value.reason === "env_unresolved" ? { reason: value.reason } : {}),
+    ...(value.reason === "env_unresolved" || value.reason === "not_authenticated"
+      ? { reason: value.reason }
+      : {}),
     usage_provider: value.usage_provider,
     ...(typeof value.usage_model_id === "string"
       ? { usage_model_id: value.usage_model_id }

@@ -48,7 +48,7 @@ export interface AdvertisedModelPreset {
   /** Resolved model id for orchestrator persistence during cross-node handoff. */
   model: string;
   available: boolean;
-  reason?: "env_unresolved";
+  reason?: "env_unresolved" | "not_authenticated";
   /**
    * Internal server-to-server join metadata. Public model preset APIs strip it.
    * null means the preset uses its own API-key endpoint and has no usage overlay.
@@ -170,8 +170,9 @@ export class ModelCatalog {
 
   advertise(
     processEnv: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
+    options?: { restrictedCodexAuthAvailable?: boolean },
   ): AdvertisedModelPreset[] {
-    const advertised = this.list().map((preset) => this.advertisePreset(preset, processEnv));
+    const advertised = this.list().map((preset) => this.advertisePreset(preset, processEnv, options));
     const aliasEntries = (this.store.snapshot().preset_aliases ?? []).flatMap((alias) => {
       const target = advertised.find((entry) => entry.id === alias.target);
       return target ? [{ ...target, id: alias.id, label: alias.label, alias_of: alias.target }] : [];
@@ -182,8 +183,13 @@ export class ModelCatalog {
   private advertisePreset(
     preset: ModelPreset,
     processEnv: NodeJS.ProcessEnv | Record<string, string | undefined>,
+    options?: { restrictedCodexAuthAvailable?: boolean },
   ): AdvertisedModelPreset {
-    const available = isModelPresetEnvResolvable(preset.env, processEnv, this.presetSecrets);
+    const envResolvable = isModelPresetEnvResolvable(preset.env, processEnv, this.presetSecrets);
+    const restrictedCodexUnauthenticated = options?.restrictedCodexAuthAvailable === false
+      && preset.backend === "codex"
+      && preset.trusted_execution !== true;
+    const available = envResolvable && !restrictedCodexUnauthenticated;
     const usesAnthropicAuth = hasAnthropicAuthEnv(preset.env);
     // An explicit usage_provider wins: the OpenCode Go preset carries an
     // Anthropic API key for its compatible endpoint but bills against Go.
@@ -200,7 +206,11 @@ export class ModelCatalog {
       backend: preset.backend,
       model: preset.model,
       available,
-      ...(!available ? { reason: "env_unresolved" as const } : {}),
+      ...(!envResolvable
+        ? { reason: "env_unresolved" as const }
+        : restrictedCodexUnauthenticated
+          ? { reason: "not_authenticated" as const }
+          : {}),
       usage_provider: usageProvider,
       ...(usageProvider
         ? { usage_model_id: preset.usage_model_id ?? preset.model }

@@ -50,7 +50,7 @@ afterEach(async () => {
 
 describe("runner process detach/reconnect E2E", () => {
   it("keeps the execution alive after an amplified structured Codex tool result", async () => {
-    const root = await mkdtemp(join(tmpdir(), "runner-r57-structured-result-"));
+    const root = await mkdtemp(join(tmpdir(), "rp-r57-structured-"));
     directories.push(root);
     const stateDirectory = join(root, "state");
     const snapshotPath = join(root, "snapshot");
@@ -137,7 +137,7 @@ describe("runner process detach/reconnect E2E", () => {
     scenario,
     expectedError,
   ) => {
-    const root = await mkdtemp(join(tmpdir(), `runner-prebootstrap-${scenario}-`));
+    const root = await mkdtemp(join(tmpdir(), `rp-${scenario}-`));
     directories.push(root);
     const stateDirectory = join(root, "state");
     const snapshotPath = join(root, "snapshot");

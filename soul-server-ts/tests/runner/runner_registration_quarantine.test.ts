@@ -37,7 +37,7 @@ describe("runner registration quarantine", () => {
   });
 
   it("quarantines nine proven-dead legacy directories without touching a healthy neighbor", async () => {
-    const root = await mkdtemp(join(tmpdir(), "runner-registration-quarantine-"));
+    const root = await mkdtemp(join(tmpdir(), "rq-quarantine-"));
     temporaryDirectories.push(root);
     const stateDirectory = join(root, "runner-state");
     await mkdir(stateDirectory, { recursive: true });
@@ -70,7 +70,7 @@ describe("runner registration quarantine", () => {
   });
 
   it("preserves an unreadable directory while its registered process is alive", async () => {
-    const root = await mkdtemp(join(tmpdir(), "runner-registration-live-"));
+    const root = await mkdtemp(join(tmpdir(), "rq-live-"));
     temporaryDirectories.push(root);
     const stateDirectory = join(root, "runner-state");
     await mkdir(stateDirectory, { recursive: true });
@@ -92,7 +92,7 @@ describe("runner registration quarantine", () => {
   });
 
   it("quarantines a proven-dead directory after SQLite damage", async () => {
-    const root = await mkdtemp(join(tmpdir(), "runner-registration-summary-failure-"));
+    const root = await mkdtemp(join(tmpdir(), "rq-summary-"));
     temporaryDirectories.push(root);
     const stateDirectory = join(root, "runner-state");
     const paths = runnerProcessPaths(stateDirectory, "session-missing-db");
@@ -116,7 +116,7 @@ describe("runner registration quarantine", () => {
   });
 
   it("quarantines a free-lock directory without requiring pid evidence", async () => {
-    const root = await mkdtemp(join(tmpdir(), "runner-registration-no-pid-"));
+    const root = await mkdtemp(join(tmpdir(), "rq-no-pid-"));
     temporaryDirectories.push(root);
     const stateDirectory = join(root, "runner-state");
     const paths = runnerProcessPaths(stateDirectory, "session-no-pid");
@@ -133,7 +133,7 @@ describe("runner registration quarantine", () => {
   });
 
   it("quarantines proven-dead summary and identity damage through distinct decisions", async () => {
-    const root = await mkdtemp(join(tmpdir(), "runner-registration-corruption-matrix-"));
+    const root = await mkdtemp(join(tmpdir(), "rq-corruption-"));
     temporaryDirectories.push(root);
     const stateDirectory = join(root, "runner-state");
     await mkdir(stateDirectory, { recursive: true });

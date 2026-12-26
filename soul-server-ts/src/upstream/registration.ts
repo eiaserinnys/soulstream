@@ -22,6 +22,7 @@ export interface RegistrationParams {
   getMaxConcurrent?: () => number;
   modelCatalog?: Pick<ModelCatalog, "advertise"> & Partial<Pick<ModelCatalog, "presetSecrets">>;
   runnerProcessEnabled?: boolean;
+  restrictedCodexAuthAvailable?: boolean;
   nonAdminSandboxEnabled?: boolean;
   worktreeMcpEnabled?: boolean;
   claudeAccountPoolEnabled?: boolean;
@@ -89,9 +90,55 @@ export function bindConcurrencyLimitReannounce(
   };
 }
 
+export interface RestrictedCodexAuthReannounceHandle {
+  observe(available: boolean): void;
+  stop(): void;
+}
+
+export function bindRestrictedCodexAuthReannounce(options: {
+  check: () => Promise<boolean>;
+  reannounce: () => void | Promise<void>;
+  intervalMs?: number;
+  onError?: (error: unknown) => void;
+}): RestrictedCodexAuthReannounceHandle {
+  let lastAvailable: boolean | undefined;
+  let inFlight = false;
+  const tick = async (): Promise<void> => {
+    inFlight = true;
+    try {
+      const next = await options.check();
+      if (lastAvailable !== undefined && next !== lastAvailable) {
+        lastAvailable = next;
+        await options.reannounce();
+      } else {
+        lastAvailable = next;
+      }
+    } catch (error) {
+      options.onError?.(error);
+    } finally {
+      inFlight = false;
+    }
+  };
+  const timer = setInterval(() => {
+    if (inFlight) return;
+    void tick();
+  }, options.intervalMs ?? 60_000);
+  timer.unref();
+  return {
+    observe(available) {
+      lastAvailable = available;
+    },
+    stop() {
+      clearInterval(timer);
+    },
+  };
+}
+
 export function buildRegistrationMsg(params: RegistrationParams): NodeRegister {
   const agents = params.agentRegistry.list();
-  const modelPresets = params.modelCatalog?.advertise();
+  const modelPresets = params.modelCatalog?.advertise(undefined, {
+    restrictedCodexAuthAvailable: params.restrictedCodexAuthAvailable,
+  });
   const supportedBackends = Array.from(new Set([
     ...params.agentRegistry.supportedBackends(),
     ...(modelPresets?.map((preset) => preset.backend) ?? []),

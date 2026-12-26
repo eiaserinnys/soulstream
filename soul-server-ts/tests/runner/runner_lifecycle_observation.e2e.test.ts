@@ -191,7 +191,7 @@ describe("runner lifecycle observations", () => {
 });
 
 async function spawnScenario(scenario: "mismatch" | "storage-failure") {
-  const root = await mkdtemp(join(tmpdir(), `runner-lifecycle-observation-${scenario}-`));
+  const root = await mkdtemp(join(tmpdir(), `rl-${scenario}-`));
   directories.push(root);
   const stateDirectory = join(root, "state");
   const snapshotPath = join(root, "snapshot");

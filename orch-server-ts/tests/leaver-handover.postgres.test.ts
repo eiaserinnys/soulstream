@@ -794,7 +794,7 @@ it("backfills audit-only transfers before their audit partition expires", async 
       VALUES ('change','agent_owner.hand_over','allowed','web','persistent_session','legacy',${next!.id})`;
     expect(await db.sql`SELECT id FROM handover_items`).toEqual([]);
     const migration = readFileSync(
-      new URL("../../packages/db-schema/sql/migrations/051_persist_legacy_session_handovers.sql", import.meta.url),
+      new URL("../../packages/db-schema/sql/migrations/052_persist_legacy_session_handovers.sql", import.meta.url),
       "utf8",
     );
     await db.sql.unsafe(migration);
