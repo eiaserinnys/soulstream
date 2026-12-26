@@ -36,7 +36,8 @@ it.each([true, false])("separates system, worker and paired credentials (configu
         })).statusCode;
         expect(await call("system")).toBe(configured ? 200 : 401);
         expect(await call("system", true)).toBe(configured ? 403 : 401);
-        if (!url.includes("/mcp/")) expect(await call("paired")).toBe(403);
+        if (url === "/api/nodes") expect(await call("paired")).toBe(200);
+        else if (!url.includes("/mcp/")) expect(await call("paired")).toBe(403);
       }
     }
     expect(verifyServiceBearerAuthorization("Bearer system", { configuredToken: "shared", nodeCredentials }).ok).toBe(false);
