@@ -103,12 +103,19 @@ it("sends changed access, keeps edits local through an outage, and resumes persi
     expect((await call("POST", "/sync/apply", { version: manual.version, fingerprint, acknowledged: true })).json().state).toBe("applied");
     expect((await call("PUT", "/auto-sync", { version: await version(), enabled: true })).statusCode).toBe(204);
     requests.length = 0;
+    const initialTree = (await readEnabledAtomAutoSync(sql))!;
+    expect(initialTree.sync_ancestors).toContainEqual([branch, [], "Branch"]);
+    expect((await readEnabledAtomAutoSync(sql, initialTree.revision))?.sync_ancestors).toBeNull();
+    await turn();
     await turn();
     expect(requests).toEqual([]);
 
     await sql`INSERT INTO group_members (group_id, user_id) VALUES (${group!.id}, ${member!.id})`;
     await turn();
     expect(level()).toBe("read");
+    const refreshedTree = await readEnabledAtomAutoSync(sql, initialTree.revision);
+    expect(refreshedTree?.revision).not.toBe(initialTree.revision);
+    expect(refreshedTree?.sync_ancestors).toEqual(initialTree.sync_ancestors);
     await sql`UPDATE role_entries SET level = 'edit' WHERE role_id = ${role!.id}`;
     await turn();
     expect(level()).toBe("write");

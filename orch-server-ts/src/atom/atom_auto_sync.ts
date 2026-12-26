@@ -27,16 +27,18 @@ export async function readAtomAutoSync(sql: LivePostgresSql) {
   return row;
 }
 
-export async function readEnabledAtomAutoSync(sql: LivePostgresSql) {
+export async function readEnabledAtomAutoSync(sql: LivePostgresSql, cachedRevision: string | null = null) {
   const [row] = await sql<(Pick<ConnectionState,
     "version" | "server_url" | "last_error" | "sync_behind_since" | "sync_local_fingerprint"
   > & {
+    revision: string;
     sync_retry_at: Date | null;
     sync_failures: number;
     sync_ancestors: Array<[string, string[], string]> | null;
   })[]>`
     SELECT version, server_url, last_error, sync_behind_since, sync_local_fingerprint,
-      sync_retry_at, sync_failures, sync_ancestors
+      xmin::text AS revision, sync_retry_at, sync_failures,
+      CASE WHEN xmin::text IS DISTINCT FROM ${cachedRevision} THEN sync_ancestors END AS sync_ancestors
     FROM atom_connection
     WHERE auto_sync`;
   return row;
@@ -57,11 +59,24 @@ export function createAtomAutoSync(dependencies: Dependencies) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let started = false;
   let inFlight: Promise<void> | undefined;
+  let cachedTree: { revision: string; ancestors: ReadonlyMap<string, string[]> | null } | undefined;
 
   async function turn() {
     const sql = await dependencies.sql();
-    const row = await readEnabledAtomAutoSync(sql);
-    if (!row?.sync_ancestors || !row.sync_local_fingerprint) return;
+    const row = await readEnabledAtomAutoSync(sql, cachedTree?.revision);
+    if (!row?.sync_local_fingerprint) {
+      cachedTree = undefined;
+      return;
+    }
+    // PostgreSQL gives each committed update a new row version. The query
+    // returns the tree and its revision from the same visible row.
+    if (cachedTree?.revision !== row.revision) {
+      cachedTree = {
+        revision: row.revision,
+        ancestors: row.sync_ancestors && new Map(row.sync_ancestors.map(([id, parents]) => [id, parents])),
+      };
+    }
+    if (!cachedTree.ancestors) return;
     const config = await dependencies.config();
     const serverUrl = config.atom_server_url.trim().replace(/\/+$/, "");
     const repo = createAtomConnectionRepository(sql);
@@ -69,7 +84,7 @@ export function createAtomAutoSync(dependencies: Dependencies) {
       await repo.disableAutoSync(row.version);
       return;
     }
-    const snapshot = await readAtomPermissionSnapshot(sql, dependencies.issuer, new Map(row.sync_ancestors.map(([id, parents]) => [id, parents])), new Set());
+    const snapshot = await readAtomPermissionSnapshot(sql, dependencies.issuer, cachedTree.ancestors, new Set());
     if (snapshot.connection?.version !== row.version || !snapshot.mappings.length) return;
     if (localAtomFingerprint(snapshot) === row.sync_local_fingerprint && !row.last_error) {
       if (row.sync_behind_since) await sql`UPDATE atom_connection SET sync_behind_since = NULL
