@@ -3,7 +3,7 @@ import { evaluateFolders, type Grant } from "../src/board/folder_policy.js";
 import { planFolderImport } from "../src/atom/atom_permission_import.js";
 
 const folder = (id: string, parent_folder_id: string | null) => ({
-  id, parent_folder_id, name: id, cards: 2, sessions: 3,
+  id, kind: "normal" as const, home_user_id: null, parent_folder_id, name: id, cards: 2, sessions: 3,
 });
 
 describe("Atom folder import planning", () => {

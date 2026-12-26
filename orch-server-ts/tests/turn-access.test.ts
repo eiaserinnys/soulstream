@@ -8,7 +8,7 @@ const edit = (userId: string, level: "use" | "edit" = "edit") => ({
   allowedFolderIds: ["f"],
   policy: evaluateFolders(
     userId,
-    [{ id: "f", parent_folder_id: null }],
+    [{ id: "f", kind: "normal" as const, home_user_id: null, parent_folder_id: null }],
     [{ role_id: "r", resource_id: "f", level }],
   ),
 });

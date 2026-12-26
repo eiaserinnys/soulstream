@@ -112,7 +112,7 @@ export async function readAtomImportPlan(
     SELECT atom_node_id AS branch_id, folder_id FROM atom_branch_mappings ORDER BY atom_node_id`;
   const folderByBranch = new Map(mappings.map(row => [row.branch_id, row.folder_id]));
   const folders = await sql<ImportFolder[]>`
-    SELECT f.id, f.parent_folder_id, f.name,
+    SELECT f.id, f.parent_folder_id, f.kind, f.home_user_id, f.name,
       (SELECT count(*)::integer FROM cards c WHERE c.folder_id = f.id) AS cards,
       (SELECT count(*)::integer FROM sessions s WHERE s.folder_id = f.id) AS sessions
     FROM folders f ORDER BY f.id`;

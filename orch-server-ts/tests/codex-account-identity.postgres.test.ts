@@ -247,7 +247,7 @@ it("binds each action independently, checks the next turn and keeps labels priva
             restricted: !admin,
             policy: evaluateFolders(
               "owner",
-              [{ id: "f", parent_folder_id: null }],
+              [{ id: "f", kind: "normal" as const, home_user_id: null, parent_folder_id: null }],
               [{ role_id: "member", resource_id: "f", level: "use" }],
             ),
           }),

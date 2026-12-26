@@ -15,7 +15,7 @@ import { boardHandlers } from "../src/mcp/board_handlers.js";
 
 const folders = ["a", "b", "c"].map((id) => ({
   id,
-  parent_folder_id: id === "b" ? "a" : null,
+  kind: "normal" as const, home_user_id: null, parent_folder_id: id === "b" ? "a" : null,
 }));
 function access(level: Level) {
   const policy = evaluateFolders(

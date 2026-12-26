@@ -151,7 +151,7 @@ describe("central owned agents through REST and real MCP HTTP", () => {
     const modelCheck = vi.fn();
     const recurring = new RecurringJobService({ repository: jobs, validateTarget: createRecurringJobTargetValidator({ registry,
       modelPresetAvailability: { requireAvailable: modelCheck, chooseUsablePreset: vi.fn() }, listFolders: () => [{ id: "allowed" }, { id: "private" }],
-      findUserByEmail: async email => ({ email, isAdmin: false, allowedFolderIds: ["allowed"], policy: evaluateFolders(email, [{id:"allowed",parent_folder_id:null}], [{role_id:"r",resource_id:"allowed",level:"use"}]) }),
+      findUserByEmail: async email => ({ email, isAdmin: false, allowedFolderIds: ["allowed"], policy: evaluateFolders(email, [{id:"allowed",kind: "normal" as const, home_user_id: null, parent_folder_id:null}], [{role_id:"r",resource_id:"allowed",level:"use"}]) }),
     }) });
     const agent = await service.create(owner, "Reservation MCP"), stranger = await service.create(other, "Other MCP");
     const issued = await service.issue(owner, agent.id), foreign = await service.issue(other, stranger.id);

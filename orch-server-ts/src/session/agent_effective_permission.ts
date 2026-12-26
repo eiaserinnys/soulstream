@@ -14,6 +14,8 @@ type Term = {
   admin: boolean;
   sessionId?: string;
   policy?: FolderPolicy;
+  profileGrants?: Grant[];
+  profileOwner?: string | null;
   email?: string;
   unavailable?: "disabled" | "missing";
 };
@@ -51,7 +53,7 @@ async function userTerm(sql: Query, folders: Folder[], kind: Term["kind"], id: s
   };
 }
 
-async function profileTerm(sql: Query, folders: Folder[], id: string | null): Promise<Term> {
+async function profileTerm(sql: Query, id: string | null, owner: string | null): Promise<Term> {
   if (!id) return { kind: "profile", principalId: id, admin: false };
   const [admin] = await sql<{is_admin: boolean}[]>`
     SELECT EXISTS (
@@ -64,7 +66,17 @@ async function profileTerm(sql: Query, folders: Folder[], id: string | null): Pr
     WHERE a.principal_kind = 'agent_profile' AND a.principal_id = ${id}
       AND e.resource_kind IN ('folder', 'folder_root')
     ORDER BY e.role_id`;
-  return { kind: "profile", principalId: id, admin: admin?.is_admin === true, policy: evaluateFolders(id, folders, grants) };
+  return { kind: "profile", principalId: id, admin: admin?.is_admin === true, profileGrants: grants, profileOwner: owner };
+}
+
+function applyProfilePolicies(terms: Term[], folders: Folder[]) {
+  const participants = terms.flatMap(term =>
+    term.kind !== "owner" && term.kind !== "profile" && term.policy && term.principalId ? [term.principalId] : []);
+  for (const term of terms) {
+    if (!term.profileGrants || !term.principalId) continue;
+    const users = term.profileOwner ? [...participants, term.profileOwner] : participants;
+    term.policy = evaluateFolders(term.principalId, folders, term.profileGrants, users);
+  }
 }
 
 function explainTerms(terms: Term[], id: string | null) {
@@ -81,7 +93,7 @@ function explainTerms(terms: Term[], id: string | null) {
       rank = candidateRank;
     }
   }
-  return { level: levels[rank]!, decidingTerm: decidingTerm?.kind ?? null,
+  return { ...(entry?.ownHome ? {ownHome:true} : {}), level: levels[rank]!, decidingTerm: decidingTerm?.kind ?? null,
     decidingSessionId: decidingTerm?.sessionId,
     principalId: decidingTerm?.principalId ?? null, decidingEntry: entry?.decidingEntry ?? null,
     nearestEntries: entry?.nearestEntries ?? [], denyingEntries: entry?.denyingEntries ?? [],
@@ -169,9 +181,10 @@ export async function resolveAgentProfilePermission(sql: Query, agentId: string)
   const [profile] = await sql<{principal_id: string; owner_user_id: string | null}[]>`
     SELECT principal_id, owner_user_id FROM agent_profiles WHERE agent_id = ${agentId}`;
   if (!profile) return null;
-  const folders = await sql<Folder[]>`SELECT id, parent_folder_id FROM folders`;
+  const folders = await sql<Folder[]>`SELECT id, parent_folder_id, kind, home_user_id FROM folders`;
   const terms = await Promise.all([userTerm(sql, folders, "owner", profile.owner_user_id),
-    profileTerm(sql, folders, profile.principal_id)]);
+    profileTerm(sql, profile.principal_id, profile.owner_user_id)]);
+  applyProfilePolicies(terms, folders);
   return { explainBackend: backendExplanation(sql, terms), explain: (id: string) => explainTerms(terms, id), resolveProfileUse: () => resolveProfileUse(sql, terms) };
 }
 
@@ -195,7 +208,7 @@ export async function resolveAgentEffectivePermission(
   launch?: AgentLaunchProjection,
   steeringInvokers: readonly SteeringInvoker[] = [],
 ) {
-  const folders = await sql<Folder[]>`SELECT id, parent_folder_id FROM folders`;
+  const folders = await sql<Folder[]>`SELECT id, parent_folder_id, kind, home_user_id FROM folders`;
   const invokerChain: {sessionId: string; userId?: string}[] = [];
   let agentProfileId: string | null = null;
   let agentOwnerUserId: string | null = null;
@@ -287,7 +300,7 @@ export async function resolveAgentEffectivePermission(
     const cardUserId = row.card_user_id ?? (row.card_request_id ? null : row.queued_user_id);
     const terms = [await userTerm(sql, folders, "owner", row.owner_id)];
     if (id === sessionId) ownerEmail = terms[0]?.email ?? null;
-    if (!row.personal) terms.push(await profileTerm(sql, folders, row.principal_id));
+    if (!row.personal) terms.push(await profileTerm(sql, row.principal_id, row.owner_id));
     const invoker = cardUserId || (row.card_request_id && !parentId)
       ? await userTerm(sql, folders, "card", cardUserId)
       : row.job_id ? await userTerm(sql, folders, "timer", row.job_user_id)
@@ -322,6 +335,7 @@ export async function resolveAgentEffectivePermission(
   const terms = await collect(sessionId, new Set(), true);
   terms.push(...await steeringTerms(sessionId,
     [...await readActiveSteeringInvokers(db, sessionId), ...steeringInvokers], new Set([sessionId])));
+  applyProfilePolicies(terms, folders);
   const admin = terms.every(term => term.admin);
   const decisions = new Map([null, ...folders.map(folder => folder.id)].map(id => {
     return [id, explainTerms(terms, id)] as const;

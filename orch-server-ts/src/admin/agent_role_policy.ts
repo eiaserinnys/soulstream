@@ -3,10 +3,11 @@ import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 
 export async function readProfileResources(sql: LivePostgresSql) {
   return sql<Array<Folder & { name: string }>>`
-    SELECT 'category:' || id AS id, name, 'category:' || parent_id AS parent_folder_id
+    SELECT 'category:' || id AS id, name, 'category:' || parent_id AS parent_folder_id,
+      'normal' AS kind, NULL::uuid AS home_user_id
     FROM categories WHERE kind='agent_profile'
     UNION ALL
-    SELECT 'profile:' || agent_id, name, 'category:' || category_id FROM agent_profiles`;
+    SELECT 'profile:' || agent_id, name, 'category:' || category_id, 'normal', NULL::uuid FROM agent_profiles`;
 }
 
 export async function readProfileGrants(sql: LivePostgresSql, roleIds: string[] | null = null) {
@@ -44,7 +45,7 @@ export async function checkAgentRoleCap(
     FROM agent_profiles p LEFT JOIN users u ON u.id=p.owner_user_id AND NOT u.disabled
     WHERE p.principal_id=${principalId}`;
   if (!agent || agent.is_admin) return;
-  const folders = await tx<Folder[]>`SELECT id,parent_folder_id FROM folders`;
+  const folders = await tx<Folder[]>`SELECT id,parent_folder_id, kind, home_user_id FROM folders`;
   const folderGrants = await readRoleFolderGrants(tx, roleIds);
   const ownerId = agent.owner_id;
   const ownerFolders = ownerId ? await readFolderPolicy(tx, ownerId) : undefined;

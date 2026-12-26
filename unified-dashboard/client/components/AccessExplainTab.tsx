@@ -40,6 +40,7 @@ type Explanation = {
   allowed?: boolean;
   adminSkipsEvaluation?: boolean;
   disabled?: boolean;
+  ownHome?: boolean;
   decidingEntry: Entry | null;
   entryFolders?: Folder[];
   entryRoles?: Folder[];
@@ -244,6 +245,7 @@ export function AccessExplainTab({ request = fetch }: { request?: typeof fetch }
         {answer.invokerChain && <p>{adminLabel("invokerChain")}{" "}
           {answer.invokerChain.map(link => link.userId ? userName(link.userId) : link.sessionId).join(" → ")}
         </p>}
+        {answer.ownHome && <p><strong>{label("ownHome")}</strong></p>}
         {answer.roles && answer.decidingEntry && <p><strong>{label("decidingEntry")}</strong>{" "}
           {answer.roles.find(role => role.id === answer.decidingEntry?.role_id)?.name} · {entryText(answer.decidingEntry)}
         </p>}
