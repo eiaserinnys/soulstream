@@ -65,6 +65,7 @@ it("reserves a shared account once, recovers lost replies and respects Admin rev
   await timer.stop();
   expect(fetcher).not.toHaveBeenCalled();
   const [a,b] = users.map(u => String(u.id)) as [string,string];
+  await sql`INSERT INTO users(email,is_admin) VALUES ('owner@local',true) ON CONFLICT DO NOTHING`;
   const [owner] = await sql`SELECT id FROM users WHERE email='owner@local'`;
   expect(await use(String(owner!.id))).toHaveProperty("reason");
   expect(fetcher).not.toHaveBeenCalled();
