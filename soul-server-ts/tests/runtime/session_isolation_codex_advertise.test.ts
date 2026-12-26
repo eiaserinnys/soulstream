@@ -1,13 +1,17 @@
-import { chmod, mkdir, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { AgentRegistry } from "../../src/agent_registry.js";
 import type { Env } from "../../src/config.js";
 import { ModelCatalog } from "../../src/model_catalog.js";
+import { createCachedCodexVersionCommand } from "../../src/runner/session_isolation_host_ports_auth.js";
 import { composeSessionIsolation } from "../../src/runtime/session_isolation_composition.js";
-import { buildRegistrationMsg } from "../../src/upstream/registration.js";
+import {
+  bindRestrictedCodexAuthReannounce,
+  buildRegistrationMsg,
+} from "../../src/upstream/registration.js";
 import { makeTempDir } from "../helpers/temp_dir.js";
 import { sampleModelCatalogStore } from "../helpers/model_catalog.js";
 import {
@@ -147,5 +151,93 @@ describe("restricted Codex auth advertisement", () => {
       backend: "claude",
       available: true,
     });
+  });
+});
+
+describe("restricted Codex auth reannounce binding", () => {
+  it("reannounces only when the observed availability changes between ticks", async () => {
+    vi.useFakeTimers();
+    try {
+      let available = false;
+      const reannounce = vi.fn();
+      const handle = bindRestrictedCodexAuthReannounce({
+        check: async () => available,
+        reannounce,
+        intervalMs: 1_000,
+      });
+      handle.observe(false);
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(reannounce).not.toHaveBeenCalled();
+
+      available = true;
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(reannounce).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(reannounce).toHaveBeenCalledTimes(1);
+
+      available = false;
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(reannounce).toHaveBeenCalledTimes(2);
+
+      handle.stop();
+      available = true;
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(reannounce).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("cached Codex version command", () => {
+  it("reuses a successful result until the executable changes and never caches failures", async () => {
+    const root = await makeTempDir("codex-version-cache-");
+    const executable = join(root, "codex");
+    await writeFile(executable, "#!/bin/sh\n", { mode: 0o755 });
+    let exitCode = 0;
+    let runs = 0;
+    const cached = createCachedCodexVersionCommand(async () => {
+      runs += 1;
+      return { exitCode, stdout: "codex-cli 0.167.0\n" };
+    });
+
+    const first = await cached(executable, ["--version"], { timeoutMs: 1_000 });
+    const second = await cached(executable, ["--version"], { timeoutMs: 1_000 });
+    expect(first).toEqual({ exitCode: 0, stdout: "codex-cli 0.167.0\n" });
+    expect(second).toEqual(first);
+    expect(runs).toBe(1);
+
+    const updated = new Date(Date.now() + 60_000);
+    await utimes(executable, updated, updated);
+    expect(await cached(executable, ["--version"], { timeoutMs: 1_000 })).toEqual(first);
+    expect(runs).toBe(2);
+
+    exitCode = 1;
+    const broken = new Date(Date.now() + 120_000);
+    await utimes(executable, broken, broken);
+    expect((await cached(executable, ["--version"], { timeoutMs: 1_000 })).exitCode).toBe(1);
+    expect((await cached(executable, ["--version"], { timeoutMs: 1_000 })).exitCode).toBe(1);
+    expect(runs).toBe(4);
+  });
+});
+
+describe("composed restricted Codex auth check", () => {
+  it("passes through the default runCommand path", async () => {
+    const fixture = await createCodexFixture();
+    await writeFile(
+      fixture.codexExecutable,
+      "#!/bin/sh\necho 'codex-cli 0.177.3'\n",
+      { mode: 0o755 },
+    );
+    const composition = composeWithCodexAuth({
+      homeDirectory: fixture.home,
+      codexExecutable: fixture.codexExecutable,
+      platform: "linux",
+    });
+
+    await expect(composition.verifyRestrictedCodexAuth()).resolves.toBe(true);
+    await expect(composition.verifyRestrictedCodexAuth()).resolves.toBe(true);
   });
 });

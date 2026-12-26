@@ -6,7 +6,11 @@ import type { CommandDispatcher } from "./dispatcher.js";
 import { CommandTransportObserver } from "./command_transport_observer.js";
 import { ControlChannelService } from "./control_channel_service.js";
 import { ReconnectPolicy } from "./reconnect.js";
-import { buildRegistrationMsg } from "./registration.js";
+import {
+  bindRestrictedCodexAuthReannounce,
+  buildRegistrationMsg,
+  type RestrictedCodexAuthReannounceHandle,
+} from "./registration.js";
 import { nodeConcurrencyGateFor } from "../task/node_concurrency_gate.js";
 import { sendInitialRunnerState } from "./initial_runner_state_sync.js";
 import { isConnectionError } from "./adapter_connection_error.js";
@@ -55,6 +59,7 @@ export class UpstreamAdapter {
   private readonly dispatcher: CommandDispatcher;
   private readonly commandTransportObserver: CommandTransportObserver;
   private readonly controlChannelService: ControlChannelService | undefined;
+  private readonly codexAuthReannounce: RestrictedCodexAuthReannounceHandle | undefined;
   private authWarned = false;
   private readonly status = new UpstreamStatusTracker();
   private heartbeatTimer: NodeJS.Timeout | null = null;
@@ -95,6 +100,19 @@ export class UpstreamAdapter {
       this.controlChannelService = controlChannelService;
       controlChannelService.start();
     }
+    this.codexAuthReannounce = deps.checkRestrictedCodexAuth
+      ? bindRestrictedCodexAuthReannounce({
+          check: deps.checkRestrictedCodexAuth,
+          reannounce: () => {
+            if (this.ws?.readyState !== WebSocket.OPEN) return;
+            return this.reannounceAgentCatalog();
+          },
+          onError: (err) => this.logger.warn(
+            { err, nodeId: config.nodeId },
+            "Restricted Codex auth reannounce check failed",
+          ),
+        })
+      : undefined;
   }
 
   upstreamStatus(): UpstreamStatus {
@@ -130,6 +148,7 @@ export class UpstreamAdapter {
 
   async shutdown(): Promise<void> {
     this.running = false;
+    this.codexAuthReannounce?.stop();
     this.stopAppHeartbeat();
     this.deps.eventOutboxPump?.disconnect();
     this.deps.resourceCollector?.close();
@@ -163,6 +182,7 @@ export class UpstreamAdapter {
     }
 
     const restrictedCodexAuthAvailable = this.deps.checkRestrictedCodexAuth ? await this.deps.checkRestrictedCodexAuth() : undefined;
+    if (restrictedCodexAuthAvailable !== undefined) this.codexAuthReannounce?.observe(restrictedCodexAuthAvailable);
     const msg = buildRegistrationMsg({
       nodeId: this.config.nodeId,
       host: this.config.host,
@@ -356,6 +376,7 @@ export class UpstreamAdapter {
     try {
       // node_register 발행
       const restrictedCodexAuthAvailable = this.deps.checkRestrictedCodexAuth ? await this.deps.checkRestrictedCodexAuth() : undefined;
+      if (restrictedCodexAuthAvailable !== undefined) this.codexAuthReannounce?.observe(restrictedCodexAuthAvailable);
       await this.send(
         buildRegistrationMsg({
           nodeId: this.config.nodeId,
