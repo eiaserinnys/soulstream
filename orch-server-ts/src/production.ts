@@ -1,3 +1,5 @@
+import { registerAgentTeams } from "./agent-teams/routes.js";
+import { isBoardFolderAllowed, normalizeBoardAccess } from "./board/board_access.js";
 import { effectiveSessionPerson } from "./session/effective_session_person.js";
 import { createAtomAutoSync } from "./atom/atom_auto_sync.js";
 import { RuntimeConfigRuleError } from "./system/runtime_config_issue.js";
@@ -1322,7 +1324,7 @@ export async function createLiveProductionApplication(
     const email = await providers.adminUsersRoutes.provider.currentEmail(request);
     if (!email) return null;
     const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
-    return user?.id && !user.disabled ? { id: user.id, isAdmin: user.isAdmin } : null;
+    return user?.id && !user.disabled ? { id: user.id, isAdmin: user.isAdmin, email } : null;
   }
   const atomConnection = providers.adminUsersRoutes.provider.atomConnection;
   const atomAutoSync = atomConnection && createAtomAutoSync({
@@ -1556,6 +1558,27 @@ export async function createLiveProductionApplication(
     summarySettingsRoutes: { ...adminAccess, service: summarySettings },
     coordinatorSettingsRoutes: { ...adminAccess, resolveSql: resolveSqlClient },
     cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
+  });
+  registerAgentTeams(app, {
+    sql: await sqlResolver.resolveSql(),
+    profileUse: { resolve(actor, tx) {
+      if (!profileUse) throw new Error("Profile access unavailable");
+      return profileUse.resolve(actor, tx);
+    } },
+    cards: cardDispatchRuntime.serviceProvider, executor: cardDispatchRuntime.executionServiceProvider,
+    defaultNode: defaultExecutionNode.current,
+    person: resolveDashboardPerson,
+    async presets(email, node) {
+      const viewer = await accountViewer(email);
+      return viewer ? providers.modelPresetAvailability.listForNode(node, viewer) ?? [] : [];
+    },
+    async folderEdit(request, folderId) {
+      if (folderId === "claude" || folderId === "llm") return false;
+      const { provider, accessProvider } = providers.folderRoutes;
+      const [folders, access] = await Promise.all([provider.listFolders(), accessProvider.resolveAccess(request)]);
+      return folders.some(folder => folder.id === folderId) &&
+        isBoardFolderAllowed(normalizeBoardAccess(access), folders, folderId, "edit");
+    },
   });
   registerRuntimeConfigRoutes(app, {
     ...adminAccess,

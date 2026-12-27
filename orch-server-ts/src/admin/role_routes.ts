@@ -56,6 +56,10 @@ const backendEntry = z.union([
 ]);
 const role = named.extend({
   agentPrincipalIds: z.array(uuid).optional(),
+  replaceTeamEntries: z.boolean().optional(),
+  teamEntries: z.array(z.object({
+    agentTeamId: uuid, effect: z.literal("allow"), level: z.enum(["view","use","edit","manage"]),
+  })).optional(),
   replaceSettingsEntries: z.boolean().optional(),
   replaceBackendEntries: z.boolean().optional(),
   replaceAgentEntries: z.boolean().optional(),
@@ -132,7 +136,9 @@ export async function roleCatalog(sql: LivePostgresSql, lookup?: AdminUsersRoute
       '[]') AS "backendEntries",
     coalesce((SELECT jsonb_agg(jsonb_build_object(
       'kind',resource_kind,'settingsId',settings_id,'effect',effect,'level',level) ORDER BY settings_id)
-      FROM role_entries WHERE role_id=r.id AND resource_kind='settings_tab'),'[]') AS "settingsEntries"
+      FROM role_entries WHERE role_id=r.id AND resource_kind='settings_tab'),'[]') AS "settingsEntries",
+    coalesce((SELECT jsonb_agg(jsonb_build_object('agentTeamId',agent_team_id,'effect',effect,'level',level)
+      ORDER BY agent_team_id) FROM role_entries WHERE role_id=r.id AND resource_kind='agent_team'),'[]') AS "teamEntries"
     FROM roles r WHERE system_key IS DISTINCT FROM 'admin' ORDER BY r.name`;
   const grants = await sql<(SavedGrant & {role_id: string})[]>`SELECT role_id,account_key,level,account_identity_hash FROM role_entries
     WHERE resource_kind='backend_account' AND backend_id='codex' AND effect='allow'`;
@@ -258,6 +264,8 @@ export function registerRoleRoutes(
         const email = await requireAdmin(request, reply, provider);
         if (email === undefined) return reply;
         const parsed = schema.safeParse(request.body);
+        if (path === "roles" && request.headers["x-soulstream-agent-session-id"] !== undefined &&
+            (request.body as { replaceTeamEntries?: boolean } | null)?.replaceTeamEntries) return reply.code(403).send();
         const confirmation = z.object({ confirmContradictions: z.boolean().optional() }).safeParse(request.body);
         if (!confirmation.success) return reply.code(400).send({ detail: confirmation.error.message });
         if (!parsed.success)
@@ -300,11 +308,21 @@ export function registerRoleRoutes(
     });
   }
   write("roles", role, async (tx, b, userId) => {
-    const [row] = b.id
-      ? await tx`UPDATE roles SET name=${b.name} WHERE id=${b.id} AND system_key IS DISTINCT FROM 'admin' RETURNING id`
+    const [row] = b.id && b.replaceTeamEntries
+      ? await tx`SELECT id FROM roles WHERE id=${b.id} AND system_key IS DISTINCT FROM 'admin' FOR UPDATE`
+      : b.id ? await tx`UPDATE roles SET name=${b.name} WHERE id=${b.id} AND system_key IS DISTINCT FROM 'admin' RETURNING id`
       : await tx`INSERT INTO roles(name) VALUES(${b.name}) RETURNING id`;
     if (!row) throw new RangeError("Role unavailable");
     const roleId = String(row.id);
+    if (b.replaceTeamEntries) {
+      await tx`DELETE FROM role_entries WHERE role_id=${roleId} AND resource_kind='agent_team'`;
+      for (const entry of b.teamEntries ?? []) {
+        await tx`INSERT INTO role_entries(role_id,resource_kind,agent_team_id,effect,level)
+          VALUES(${roleId},'agent_team',${entry.agentTeamId},'allow',${entry.level})`;
+      }
+      await recordChange(tx, { action: b.id ? "role.edit" : "role.create", channel: "web", userId, itemKind: "role", itemId: roleId });
+      return (await roleCatalog(tx, provider.codexIdentity)).roles.find(saved => saved.id === roleId)!;
+    }
     const targets = new Set<string>();
     const identities = new Map<typeof b.entries[number], string | null>();
     const saved = await tx<SavedGrant[]>`SELECT account_key,level,account_identity_hash FROM role_entries WHERE role_id=${roleId}

@@ -231,6 +231,25 @@ it("changes direct and group permissions on the next request, including hidden s
     expect(await editor()).toEqual(beforeEdit);
     expect(await list()).toEqual(beforeFolders);
     expect(await hidden()).toEqual(saved);
+    await sql`INSERT INTO role_entries(role_id,resource_kind,level,settings_id) VALUES
+      (${roleId},'settings_tab','view','audit_log'),(${roleId},'agent_profile_root','view',null)`;
+    const [team] = await sql`INSERT INTO agent_teams(name,created_by_user_id) VALUES('Test',${admin!.id}) RETURNING id`;
+    const teamEntries = [{agentTeamId: team!.id, level:"use",effect:"allow"}];
+    const catalogRole = async () => (await app.inject({url:"/api/admin/roles"})).json().roles.find((r:{id:string})=>r.id===roleId);
+    const teamOnly = {id:roleId,name,entries:[],replaceTeamEntries:true,teamEntries};
+    const others = () => sql`SELECT * FROM role_entries WHERE role_id=${roleId} AND resource_kind <> 'agent_team' ORDER BY id`;
+    const previous = await others();
+    await put("roles",{...teamOnly,name:"Ignored",replaceBackendEntries:true,replaceAgentEntries:true,replaceSettingsEntries:true});
+    expect((await catalogRole()).name).toBe(name);
+    expect(await others()).toEqual(previous);
+    expect((await catalogRole()).teamEntries).toEqual(teamEntries);
+    const rules = (await catalogRole()).backendEntries.map(({identityState,...rule}:Record<string,unknown>)=>rule);
+    await put("roles",{id:roleId,name,entries:[...beforeEdit,...rules],replaceAgentEntries:true,replaceBackendEntries:true,
+      replaceSettingsEntries:true,agentPrincipalIds:[],confirmContradictions:true});
+    expect((await catalogRole()).teamEntries).toEqual(teamEntries);
+    await sql`DELETE FROM agent_teams WHERE id=${team!.id}`;
+    expect((await catalogRole()).teamEntries).toEqual([]);
+    expect((await app.inject({method:"POST",url:"/api/admin/roles",payload:teamOnly})).statusCode).toBe(409);
     const denyId = await put("roles", { name: "Hide B", entries: [] });
     await put("role-assignments", {
       principalKind: "user", principalId: member!.id, roleIds: [roleId, denyId],
