@@ -1,5 +1,4 @@
 import { requireMainPasAdmin, fixedName } from "../session/main_pas.js";
-import { SessionResourceAccessError } from "../session/session_resource_access.js";
 import { effectiveSessionPerson } from "../session/effective_session_person.js";
 import type { InMemoryNodeRegistry } from "../node/registry.js";
 import { hasOwn } from "../http/route_validation.js";
@@ -22,6 +21,7 @@ import type {
 import type { PushSessionReviewState } from "../push/push_notifier.js";
 import {
   firstAllowedSessionFolderId,
+  SessionResourceAccessError,
   type SessionResourceAccessRepository,
 } from "../session/session_resource_access.js";
 import {

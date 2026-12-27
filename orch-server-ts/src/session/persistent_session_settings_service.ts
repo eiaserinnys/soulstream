@@ -1,4 +1,3 @@
-import { folderPolicy } from "../board/board_access.js";
 import { fixedName, unavailable, type MainPas } from "./main_pas.js";
 import type { FastifyRequest } from "fastify";
 import {
@@ -11,7 +10,7 @@ import {
 } from "@soulstream/wire-schema/persistent-session-settings";
 import { persistentFirstMessage } from "@soulstream/wire-schema/conversation-visibility";
 import { isServiceCaller, SERVICE_CALLER, type ServiceCaller } from "../auth/service_caller.js";
-import type { BoardAccess } from "../board/board_access.js";
+import { folderPolicy, type BoardAccess } from "../board/board_access.js";
 import { normalizeReasoningEffort } from "@soulstream/model-catalog";
 import type {
   HostPersistentSessionRow,
