@@ -14,8 +14,7 @@ export function TeamStartDialog({ team, api, folders, opener, close, openCard }:
   openCard: (id: string) => void;
 }) {
   const { t } = useTranslation();
-  const [folder, select] = useState("");
-  const folderId = folder || folders[0]?.id || "";
+  const [folderId, select] = useState("");
   const [title, rename] = useState(team.name);
   const [request, write] = useState("");
   const [attempt, repeat] = useState(0);
@@ -73,6 +72,7 @@ export function TeamStartDialog({ team, api, folders, opener, close, openCard }:
       <DialogPanel className="grid gap-3">
         <label className="grid min-w-0 gap-1">{t("admin.teamStart.folder")}
           <select className="w-full rounded-floor border bg-background p-2" value={folderId} disabled={locked} onChange={e => { show(null); select(e.target.value); }}>
+            <option value="" disabled>{t("cards.selectFolder")}</option>
             {folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </label>
@@ -90,7 +90,7 @@ export function TeamStartDialog({ team, api, folders, opener, close, openCard }:
         })}</ul>}
         {created && <div role="alert">
           <p>{t("admin.teamStart.refused")}</p><p>{created.reason}</p>
-          <a className="underline underline-offset-2" href={"?card=" + encodeURIComponent(created.id)}>{t("admin.teamStart.open")}</a>
+          <a className="underline underline-offset-2" href={"/?card=" + encodeURIComponent(created.id)}>{t("admin.teamStart.open")}</a>
         </div>}
       </DialogPanel>
       <DialogFooter>

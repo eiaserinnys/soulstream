@@ -1,5 +1,7 @@
 {
   "teams": {
+    "invalidRole": "Enter a valid UUID for the role card or clear the field.",
+    "chooseAgent": "Choose an agent for each empty slot or remove it.",
     "title": "Agent teams",
     "subtitle": "Choose members and start a team in a folder.",
     "new": "New team",

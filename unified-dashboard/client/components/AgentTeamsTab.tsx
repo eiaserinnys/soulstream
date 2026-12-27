@@ -10,13 +10,15 @@ import { SettingsField, SettingsListDetailFrame, SettingsListRow } from "./confi
 import { useLeaveGuard, usePublishSettingsDraft } from "./config/settings-draft";
 import { busyButtonClassName } from "./config/busy-button";
 
+const roleId = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
+
 export function AgentTeamsTab({ isAdmin, request = fetch }: { isAdmin: boolean; request?: typeof fetch }) {
   const { t } = useTranslation();
   const label = (key: string) => t("admin.teams." + key);
-  const api = useMemo(() => teamApi(request), [request]);
   const folders = useDashboardStore(state => state.catalog?.folders);
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const [node, setNode] = useState("");
+  const api = useMemo(() => teamApi(request, node || undefined), [request, node]);
   const models = useModelPresetUnion(node ? [node] : [], request);
   const [owners, setOwners] = useState<Record<string, string>>({});
   const [teams, setTeams] = useState<Team[]>();
@@ -56,7 +58,7 @@ export function AgentTeamsTab({ isAdmin, request = fetch }: { isAdmin: boolean; 
     const catalog = createPersistentSessionsApi(request);
     wait(true);
     Promise.all([
-      api.list(),
+      teamApi(request).list(),
       catalog.list().then(async data => {
         const id = data.create_defaults.node_id;
         return { id, agents: id ? await catalog.listAgents(id) : [] };
@@ -80,7 +82,7 @@ export function AgentTeamsTab({ isAdmin, request = fetch }: { isAdmin: boolean; 
     }).catch(() => { if (active) fail("failed"); })
       .finally(() => { if (active) wait(false); });
     return () => { active = false; };
-  }, [api, request, isAdmin, attempt]);
+  }, [request, isAdmin, attempt]);
 
   function discard() {
     edit(undefined);
@@ -88,11 +90,17 @@ export function AgentTeamsTab({ isAdmin, request = fetch }: { isAdmin: boolean; 
     if (!saved) expand(false);
   }
 
+  const invalidRole = draft?.members.some(m => m.roleCardNodeId && !roleId.test(m.roleCardNodeId));
+  const emptyPlace = draft?.members.some(m => !m.agentId &&
+    !saved?.members.some(old => old.id === m.id && old.agentId === null));
+  const problem = invalidRole ? label("invalidRole") : emptyPlace ? label("chooseAgent") : "";
+  const saveBlocked = !draft?.name.trim() || !!problem;
+
   usePublishSettingsDraft(draft ? {
-    changeCount: 1, summary: draft.name || label("new"), busy, saveBlocked: !draft.name.trim(),
-    notice: null, discard,
+    changeCount: 1, summary: draft.name || label("new"), busy, saveBlocked,
+    notice: problem ? { tone: "error", text: problem } : null, discard,
     async save() {
-      if (busy) return false;
+      if (busy || saveBlocked) return false;
       wait(true);
       try {
         const result = await api.save(draft, shared);
@@ -163,7 +171,7 @@ export function AgentTeamsTab({ isAdmin, request = fetch }: { isAdmin: boolean; 
       })}
     </div>
   }>
-    {team && <div className="grid min-w-0 gap-4 overflow-y-auto p-1 [overflow-wrap:anywhere]">
+    {team && <div inert={busy && !!draft} className="grid min-w-0 gap-4 overflow-y-auto p-1 [overflow-wrap:anywhere]">
       <header className="flex flex-wrap items-center gap-2">
         <Button ref={back} variant="outline" className="lg:hidden" onClick={() => { expand(false); focusList(); }}>{label("back")}</Button>
         {!draft && team.level !== "view" && <Button ref={start} onClick={() => open("start")}>{t("admin.teamStart.start")}</Button>}

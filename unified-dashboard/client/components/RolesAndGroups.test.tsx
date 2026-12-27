@@ -753,7 +753,7 @@ it.each([true, false])("saves team access separately only when loaded and change
   const writes: unknown[] = [];
   const request: typeof fetch = async (url, init) => {
     if (String(url) === "/api/agent-teams") return loaded
-      ? Response.json({ teams: [{ id: "team", name: "Studio" }] })
+      ? Response.json({ teams: [{ id: "team", name: "Studio", ownerUserId: null }, { id: "other", name: "Studio", ownerUserId: "u" }] })
       : Response.json({}, { status: 503 });
     if (!init?.body) return Response.json({ nodes: [], accounts: [] });
     writes.push(JSON.parse(String(init.body)));
@@ -761,9 +761,10 @@ it.each([true, false])("saves team access separately only when loaded and change
   };
   try {
     await act(async () => view.root.render(<RolesAndGroups catalog={{ roles: [], groups: [], assignments: [] }}
-      folders={[]} users={[]} request={request} reload={async () => {}} />));
+      folders={[]} users={[{ id: "u", email: "owner@example.org" }]} request={request} reload={async () => {}} />));
     if (loaded) {
-      await act(async () => view.container.querySelector<HTMLElement>('[aria-label="Studio"]')!.click());
+      expect(view.container.textContent).toContain("Studio · owner@example.org");
+      await act(async () => view.container.querySelector<HTMLElement>('[aria-label="Studio · 공유 팀"]')!.click());
       const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.textContent === "사용")!;
       await act(async () => {
         const down = new MouseEvent("pointerdown", { bubbles: true });

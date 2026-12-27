@@ -98,6 +98,10 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
       await page.keyboard.press("Enter");
       await button(s.close,dialog).first().waitFor();
       if (action === s.start) {
+        const folder = dialog.locator("select");
+        await expect(folder).toHaveValue("");
+        await expect(button(s.again,dialog)).toHaveAttribute("aria-disabled","true");
+        await folder.selectOption({index:1});
         await dialog.getByRole("alert").waitFor();
         if (escape) await shot("blocked");
       }
@@ -130,6 +134,7 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
       await expect(save).toHaveText("Saving…");
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
       await check(save,"Save busy");
+      await expect.poll(() => field.evaluate(input => !!input.closest("[inert]"))).toBeTruthy();
       await page.keyboard.press("Enter");
       await page.keyboard.press("Space");
       await check(save,"Busy Save retained focus after Enter and Space");

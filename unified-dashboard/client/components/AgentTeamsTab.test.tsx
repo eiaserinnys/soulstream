@@ -7,7 +7,7 @@ import { AgentTeamsTab } from "./AgentTeamsTab";
 import { SettingsDraftContext, type SettingsDraft } from "./config/settings-draft";
 
 vi.mock("../lib/persistent-sessions", () => ({
-  createPersistentSessionsApi: () => ({ list: async () => ({ create_defaults: {} }) }),
+  createPersistentSessionsApi: () => ({ list: async () => ({ create_defaults: { node_id: "fallback" } }), listAgents: async () => [] }),
 }));
 vi.mock("../v3/AgentSelectionField", () => ({
   AgentSelectionField: ({ onChange }: { onChange(id: string): void }) =>
@@ -15,17 +15,36 @@ vi.mock("../v3/AgentSelectionField", () => ({
 }));
 enableReactAct();
 
-async function mount(level: string, admin = false, conflict = false, deleted = false, leadId = "a") {
+it("blocks newly vacant places and malformed role IDs but permits existing vacancies", async () => {
+  const view = await mount("manage");
+  try {
+    const role = document.querySelectorAll("input")[2];
+    await typeInto(role, "bad");
+    expect(view.blocked()).toBe(true);
+    await view.save();
+    expect(view.writes).toHaveLength(0);
+    await typeInto(role, "");
+    expect(view.blocked()).toBe(false);
+    await click(buttonByText(member.add));
+    expect(view.blocked()).toBe(true);
+    await view.save();
+    expect(view.writes).toHaveLength(0);
+  } finally { await view.dispose(); }
+});
+
+async function mount(level: string, admin = false, conflict = false, deleted = false, leadId = "a", saving?: Promise<void>) {
   const view = createDomView();
-  const lead = { id: "a", agentId: null, isLead: leadId === "a", modelPreset: "model", roleCardNodeId: "role" };
+  const lead = { id: "a", agentId: null, isLead: leadId === "a", modelPreset: "model", roleCardNodeId: "b1e9241d-e949-44ce-aeb7-bbb684426577" };
   const team = { id: "t", name: "Original", description: "", revision: "7", level,
     ownerUserId: "u", isOwn: !admin, members: [lead, { ...lead, id: "b", agentId: "writer", isLead: leadId === "b" }] };
   const writes: { url: string; method: string; body: any }[] = [];
   const request: typeof fetch = async (url, init) => {
+    if (url === "/api/nodes/fallback/model-presets") return Response.json({ model_presets: [] });
     if (url === "/api/admin/users") return Response.json({ users: [{ id: "u", display_name: "Owner" }] });
     if (init?.method === "GET") return Response.json({ teams: [team] });
     const body = JSON.parse(String(init?.body ?? "null"));
     writes.push({ url: String(url), method: init!.method!, body });
+    await saving;
     if (deleted && init?.method === "DELETE") return Response.json({}, { status: 404 });
     if (conflict) return Response.json({}, { status: 409 });
     return Response.json({ ...team, ...body, id: init?.method === "POST" ? "new" : team.id });
@@ -34,7 +53,7 @@ async function mount(level: string, admin = false, conflict = false, deleted = f
   await view.render(<SettingsDraftContext.Provider value={{ publish: d => { draft = d; }, leave: (_, go) => go() }}>
     <AgentTeamsTab request={request} isAdmin={admin} />
   </SettingsDraftContext.Provider>);
-  return { writes, save: () => act(async () => { await draft!.save(); }), dispose: view.dispose };
+  return { writes, beginSave: () => draft!.save(), blocked: () => draft?.saveBlocked, save: () => act(async () => { await draft!.save(); }), dispose: view.dispose };
 }
 
 const has = (label: string) => Array.from(document.querySelectorAll("button")).some(b => b.textContent === label);
@@ -72,7 +91,7 @@ it.each(["Replace", member.promote, member.remove])("repairs in one save via %s"
   if (action === member.remove) expect(places).toMatchObject([{ id: "b" }]);
   else {
     expect(places[0]).toMatchObject({ id: "a", agentId: action === "Replace" ? "replacement" : null,
-      isLead: action === "Replace", modelPreset: "model", roleCardNodeId: "role" });
+      isLead: action === "Replace", modelPreset: "model", roleCardNodeId: "b1e9241d-e949-44ce-aeb7-bbb684426577" });
     expect(places[1].isLead).toBe(action === member.promote);
   }
   await view.dispose();
@@ -88,11 +107,26 @@ it.each([true, false])("creates and deletes with admin=%s", async admin => {
   if (admin) await click(shared!);
   await view.save();
   expect(view.writes[0]).toEqual({ method: "POST", url: "/api/agent-teams",
-    body: { name: "Created", description: "", shared: admin, members: [] } });
+    body: { nodeId: "fallback", name: "Created", description: "", shared: admin, members: [] } });
   await click(buttonByText(teams.delete));
   await click(buttonByText(teams.delete, document.querySelector('[role="dialog"]')!));
   expect(view.writes[1]).toMatchObject({ method: "DELETE", url: "/api/agent-teams/new" });
   await view.dispose();
+});
+
+it("locks the editor during save and uses the catalog node", async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  const view = await mount("edit", false, false, false, "a", pending);
+  try {
+    await typeInto(nameField(), "Revised");
+    let result!: Promise<boolean>;
+    await act(async () => { result = view.beginSave(); });
+    expect(view.writes[0].body.nodeId).toBe("fallback");
+    expect(nameField().closest("[inert]")).not.toBeNull();
+    await act(async () => { finish(); await result; });
+    expect(nameField().closest("[inert]")).toBeNull();
+  } finally { await view.dispose(); }
 });
 
 it("preserves the draft on conflict until explicit reload", async () => {

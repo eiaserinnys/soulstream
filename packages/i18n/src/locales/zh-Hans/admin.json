@@ -1,5 +1,7 @@
 {
   "teams": {
+    "invalidRole": "请为角色卡输入有效的 UUID，或将该字段留空。",
+    "chooseAgent": "请为空位选择智能体或移除该位置。",
     "title": "智能体团队",
     "subtitle": "选择成员并在文件夹中启动团队。",
     "new": "新建团队",

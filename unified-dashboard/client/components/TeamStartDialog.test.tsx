@@ -20,9 +20,19 @@ async function mount(request: typeof fetch, lead = true, filled = true, promoteL
     ],
   };
   if (promoteLast) team.members[2].isLead = true;
-  await view.render(<TeamStartDialog team={team} api={teamApi(request)} folders={[{ id: "f", name: "Folder" }]}
+  await view.render(<TeamStartDialog team={team} api={teamApi(request, "fallback")} folders={[{ id: "f", name: "Folder" }]}
     opener={createRef()} openCard={openCard} close={vi.fn()} />);
   await typeInto(document.querySelector("textarea")!, "Run");
+  const folder = document.querySelector("select")!;
+  expect(folder.value).toBe("");
+  await click(buttonByText(copy.start));
+  expect(request).not.toHaveBeenCalled();
+  await act(async () => {
+    folder.value = "f";
+    folder.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(request).toHaveBeenCalledWith("/api/agent-teams/t/check",
+    expect.objectContaining({ body: JSON.stringify({ folderId: "f", nodeId: "fallback" }) }));
   return { view, openCard, start: buttonByText(copy.start) };
 }
 
@@ -65,7 +75,7 @@ it("sends once on double click and retries the same payload after a lost respons
     expect(document.body.textContent).toContain(copy.failed);
     await click(start);
     expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({
-      folderId: "f", title: "Research", request: "Run", idempotencyKey: expect.any(String),
+      nodeId: "fallback", folderId: "f", title: "Research", request: "Run", idempotencyKey: expect.any(String),
     });
     expect(request.mock.calls[2][1].body).toBe(request.mock.calls[1][1].body);
     expect(openCard).toHaveBeenCalledWith("new");
@@ -79,7 +89,7 @@ it("links a created card when execution was refused with 409", async () => {
   try {
     await click(start);
     expect(document.body.textContent).toContain(copy.refused);
-    expect(document.querySelector('a[href="?card=new"]')?.textContent).toBe(copy.open);
+    expect(document.querySelector('a[href="/?card=new"]')?.textContent).toBe(copy.open);
     expect(openCard).not.toHaveBeenCalled();
     expect(start.getAttribute("aria-disabled")).toBe("true");
   } finally { await view.dispose(); }

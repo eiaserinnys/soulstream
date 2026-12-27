@@ -8,6 +8,7 @@ import { Button, Checkbox, Input } from "@seosoyoung/soul-ui";
 import { checkContradictionResponse, ContradictionDialog, ContradictionWarning } from "./ContradictionsTab";
 
 type Named = { id: string; name: string };
+type GrantTeam = Named & { ownerUserId: string | null; isOwn: boolean };
 type TeamGrant = { agentTeamId: string; level: string; effect: "allow" };
 type Resource =
   | { folderId: string | null }
@@ -68,7 +69,7 @@ export function RolesAndGroups({
   const [group, setGroup] = useState(false);
   const [id, setId] = useState("");
   const [name, setName] = useState("");
-  const [teams, setTeams] = useState<Named[] | null>();
+  const [teams, setTeams] = useState<GrantTeam[] | null>();
   const [grants, setGrants] = useState<TeamGrant[]>([]);
   const originalGrants = useRef<TeamGrant[]>([]);
   useEffect(() => {
@@ -337,7 +338,13 @@ export function RolesAndGroups({
             {teams === null && <p role="status">{t("admin.users.teamLoadFailed")}</p>}
             {teams?.map(team => {
               const level = grants.find(entry => entry.agentTeamId === team.id)?.level ?? "none";
-              return <CatalogSelectionField key={team.id} label={team.name} ariaLabel={team.name}
+              const owner = team.isOwn ? t("admin.teams.mine") : team.ownerUserId
+                ? users.find(user => user.id === team.ownerUserId)?.email ?? team.ownerUserId
+                : t("admin.teams.shared");
+              const duplicate = teams.some(other => other.id !== team.id &&
+                other.name === team.name && other.ownerUserId === team.ownerUserId);
+              const label = [team.name, owner, ...(duplicate ? [team.id] : [])].join(" · ");
+              return <CatalogSelectionField key={team.id} label={label} ariaLabel={label}
                 value={level} disabled={busy} selectedLabel={t("admin.users.levels." + level)}
                 options={["none", "view", "use", "edit", "manage"].map(value => ({
                   value, label: t("admin.users.levels." + value),

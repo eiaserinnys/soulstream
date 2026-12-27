@@ -32,7 +32,7 @@ export class TeamError extends Error {
     super("Team request failed");
   }
 }
-export function teamApi(request: typeof fetch) {
+export function teamApi(request: typeof fetch, nodeId?: string) {
   async function send(path: string, method: string, body?: unknown) {
     const response = await request("/api/agent-teams" + path, {
       method,
@@ -52,18 +52,18 @@ export function teamApi(request: typeof fetch) {
     save(team: Team, shared: boolean): Promise<Team> {
       const { id, revision, name, description, members } = team;
       return send(id ? "/" + id : "", id ? "PUT" : "POST", {
-        name, description, ...(id ? { revision } : { shared }),
+        name, description, nodeId, ...(id ? { revision } : { shared }),
         members: members.map(({ id, agentId, isLead, roleCardNodeId, modelPreset }) =>
           ({ id, agentId, isLead, roleCardNodeId, modelPreset })),
       });
     },
     remove: (id: string) => send("/" + id, "DELETE"),
     async check(id: string, folderId: string): Promise<StartProblem[]> {
-      return (await send("/" + id + "/check", "POST", { folderId })).problems;
+      return (await send("/" + id + "/check", "POST", { folderId, nodeId })).problems;
     },
     start(id: string, body: { folderId: string; title: string; request: string; idempotencyKey: string }):
       Promise<{ problems: StartProblem[] } | { card: { id: string }; reason?: string }> {
-      return send("/" + id + "/start", "POST", body);
+      return send("/" + id + "/start", "POST", { ...body, nodeId });
     },
   };
 }
