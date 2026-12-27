@@ -143,6 +143,7 @@ it("starts empty and enforces personal, shared, group and human access", async (
     manage: "manage",
   })) {
     expect((await call(who, "GET", path)).json().level).toBe(level);
+    expect((await call(who, "GET", path)).json().isOwn).toBe(who === "owner");
     expect((await call(who, "GET")).json().teams).toContainEqual(expect.objectContaining({ id: team.id, level }));
   }
   for (const [method, suffix] of [
@@ -201,16 +202,16 @@ it.each(["new agent", "existing agent", "promote another", "remove and promote"]
     expect((await call("edit", "PUT", path, team)).statusCode).toBe(409);
     const current = (await call("edit", "GET", path)).json(),
       [empty, other] = current.members;
-    expect(empty).toEqual({ ...team.members[0], agentId: null });
+    expect(empty).toEqual({ ...team.members[0], agentId: null, agentName: null });
     expect((await call("use", "POST", path + "/start", run)).json().problems).toEqual([
       { code: "lead_empty", placeId: empty.id },
     ]);
     const promoted = { ...other, isLead: true };
     const members =
       mode === "new agent"
-        ? [{ ...empty, agentId: "a" }, other]
+        ? [{ ...empty, agentId: "a", agentName: "a" }, other]
         : mode === "existing agent"
-          ? [{ ...empty, agentId: "b" }]
+          ? [{ ...empty, agentId: "b", agentName: "b" }]
           : mode === "promote another"
             ? [{ ...empty, isLead: false }, promoted]
             : [promoted];
@@ -262,6 +263,8 @@ it("reports every applicable problem for the same team with and without a lead m
   await remove("extra");
   const current = (await call("edit", "GET", path)).json();
   const [a, b, c, d] = current.members;
+  expect(a.agentName).toBeNull();
+  expect(c.agentName).toBe("private");
   for (const marked of [true, false]) {
     if (!marked) {
       a.isLead = false;
