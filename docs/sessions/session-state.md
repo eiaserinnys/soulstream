@@ -929,7 +929,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/node/event_session_gate.ts | 0 | 0 | 1 | 워크트리 점유 확인의 활성 세션 목록. |
 | src/node/node_claude_auth_helpers.ts | 1 | 0 | 0 | 노드 응답 상태. |
 | src/node/pending_commands.ts | 1 | 0 | 0 | 노드 응답 상태. |
-| src/notifications/session_notification_sink.ts | 1 | 0 | 0 | 실패로 끝난 세션의 알림을 보낸다. 사용량 한도 종료는 제외한다. |
+| src/notifications/session_notification_sink.ts | 2 | 0 | 0 | 완료되거나 실패한 세션의 알림을 보낸다. 사용량 한도 종료는 제외한다. |
 | src/persistent-context/persistent_context_candidates.ts | 0 | 2 | 2 | 카드 상태. |
 | src/planner/planner_repository.ts | 0 | 0 | 1 | 카드 상태. |
 | src/production.ts | 5 | 0 | 0 | 세션 종료 판정과 노드 응답 상태. |
@@ -966,7 +966,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/usage/session_statistics_usage_candidates.ts | 2 | 0 | 0 | 공급자 오류·사용 상태. |
 | src/usage/usage_summary_service.ts | 5 | 0 | 0 | 공급자 오류·사용 상태. |
 
-파일 95개, 비교 96줄, 목록 29줄, SQL 67줄이다.
+파일 95개, 비교 97줄, 목록 29줄, SQL 67줄이다.
 
 ## 다시 만들기
 

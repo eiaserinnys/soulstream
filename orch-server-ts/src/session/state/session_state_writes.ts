@@ -344,7 +344,7 @@ export const SESSION_STATUS_LITERAL_ALLOWLIST: SessionStatusLiteralFile[] = [
   { file: "src/node/event_session_gate.ts", comparisons: 0, lists: 0, sql: 1, note: "워크트리 점유 확인의 활성 세션 목록." },
   { file: "src/node/node_claude_auth_helpers.ts", comparisons: 1, lists: 0, sql: 0, note: "노드 응답 상태." },
   { file: "src/node/pending_commands.ts", comparisons: 1, lists: 0, sql: 0, note: "노드 응답 상태." },
-  { file: "src/notifications/session_notification_sink.ts", comparisons: 1, lists: 0, sql: 0, note: "실패로 끝난 세션의 알림을 보낸다. 사용량 한도 종료는 제외한다." },
+  { file: "src/notifications/session_notification_sink.ts", comparisons: 2, lists: 0, sql: 0, note: "완료되거나 실패한 세션의 알림을 보낸다. 사용량 한도 종료는 제외한다." },
   { file: "src/persistent-context/persistent_context_candidates.ts", comparisons: 0, lists: 2, sql: 2, note: "카드 상태." },
   { file: "src/planner/planner_repository.ts", comparisons: 0, lists: 0, sql: 1, note: "카드 상태." },
   { file: "src/production.ts", comparisons: 5, lists: 0, sql: 0, note: "세션 종료 판정과 노드 응답 상태." },
