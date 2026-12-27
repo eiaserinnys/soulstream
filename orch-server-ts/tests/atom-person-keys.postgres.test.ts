@@ -217,3 +217,98 @@ it("serializes simultaneous first uses for both the same user and competing user
   expect(calls.filter(c => "result" in c)).toHaveLength(2);
   expect(calls.filter(c => "reason" in c && c.reason === "duplicate")).toHaveLength(2);
 });
+
+async function transferFixture() {
+  const sql = db.sql;
+  await sql`DELETE FROM atom_person_keys`;
+  const first = randomUUID(), second = randomUUID();
+  const email = first + "@example.test";
+  await sql`INSERT INTO users(id,email) VALUES (${first},${email}),(${second},${second + "@example.test"})`;
+  const person = { id: randomUUID(), email, role: "editor", access_scope: "branches", is_active: true,
+    identities: [{ issuer, subject: first, confirmed: true }] };
+  const keys: {id:string; agent_id:string; owner_user_id:string; secret:string; is_active:boolean}[] = [];
+  const lost = { create: false, reissue: false };
+  const writes: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (target: string | URL, opts: RequestInit) => {
+    const path = new URL(target).pathname.replace("/api/admin/v1/", "");
+    if (path === "people") return Response.json([person]);
+    if (path === "keys" && !opts.method) return Response.json(keys);
+    if (path === "/mcp") return Response.json({result:keys.some(k =>
+      k.is_active && k.secret === new Headers(opts.headers).get("x-api-key"))});
+    const body = JSON.parse(String(opts.body));
+    if (path === "keys") {
+      writes.push("create");
+      keys.push({...body, id:randomUUID(), api_managed:true, is_active:true, secret:randomUUID()});
+      if (lost.create) throw new Error("lost create");
+      return Response.json(keys.at(-1));
+    }
+    const key = keys.find(k => path.includes(k.id))!;
+    if (path.endsWith("/reissue")) {
+      writes.push("reissue");
+      key.secret = randomUUID();
+      if (lost.reissue) throw new Error("lost reissue");
+    } else {
+      writes.push(body.is_active ? "enable" : "disable");
+      key.is_active = body.is_active;
+    }
+    return Response.json(key);
+  }));
+  const use = (id = first) => callAtomAsPerson(deps,id,"team_search",{name:"search_cards",arguments:{}});
+  return { sql, first, second, email, person, keys, lost, writes, use };
+}
+
+it.each(["disabled", "admin_off", "lost_create"])("releases a moved link after %s", async mode => {
+  const {sql,first,second,person,keys,lost,writes,use} = await transferFixture();
+  lost.create = mode === "lost_create";
+  expect(await use()).toEqual(lost.create ? {reason:"unavailable"} : {result:true});
+  lost.create = false;
+  if (mode === "disabled") await sql`UPDATE users SET disabled=true WHERE id=${first}`;
+  if (mode === "admin_off") {
+    keys[0]!.is_active = false;
+    await checkPersonKeys(deps);
+    keys[0]!.is_active = true;
+  }
+  person.identities[0]!.subject = second;
+  await checkPersonKeys(deps);
+  await checkPersonKeys(deps);
+  expect(keys[0]!.is_active).toBe(false);
+  expect(writes).toEqual(["create","disable"]);
+  const [row] = await sql`SELECT turned_off_at,admin_off_at FROM atom_person_keys WHERE user_id=${first}`;
+  expect(row!.turned_off_at).not.toBeNull();
+  if (mode === "admin_off") expect(row!.admin_off_at).not.toBeNull();
+  expect(await use(second)).toEqual({result:true});
+  if (mode === "disabled") {
+    person.identities[0]!.subject = first;
+    await checkPersonKeys(deps);
+    expect(keys[0]!.is_active).toBe(false);
+    expect(await use()).toEqual({reason:"person_off"});
+  }
+});
+
+it("deactivates a key by saved name and owner when deletion follows a lost create reply", async () => {
+  const {email,keys,lost,use} = await transferFixture();
+  lost.create = true;
+  expect(await use()).toEqual({reason:"unavailable"});
+  const repo = createIdentityAwareAdminUsersRepository({sqlResolver:resolverFor(await deps.sql()),atomConfig:deps.config});
+  vi.mocked(fetch).mockRejectedValueOnce(new Error("unavailable"));
+  await expect(repo.deleteUser(email,"owner@local")).rejects.toMatchObject({code:"ATOM_KEY_UNAVAILABLE"});
+  await repo.deleteUser(email,"owner@local");
+  expect(keys[0]!.is_active).toBe(false);
+});
+
+it("retries a lost reissue after relink and reconnect without inventing an Admin hold", async () => {
+  const {sql,first,person,keys,lost,use} = await transferFixture();
+  expect(await use()).toEqual({result:true});
+  const link = person.identities.pop()!;
+  await checkPersonKeys(deps);
+  const connection = createAtomConnectionRepository(await deps.sql());
+  await connection.disconnect(Number((await sql`SELECT version FROM atom_connection`)[0]!.version),"owner@local");
+  await connection.save(null,"owner@local",url,"test-admin");
+  person.identities.push(link);
+  lost.reissue = true;
+  expect(await use()).toEqual({reason:"unavailable"});
+  lost.reissue = false;
+  expect(await use()).toEqual({result:true});
+  expect(keys).toHaveLength(1);
+  expect(await sql`SELECT id FROM audit_entries WHERE subject_user_id=${first} AND action='atom.person_key.admin_off'`).toHaveLength(0);
+});

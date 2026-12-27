@@ -1,3 +1,4 @@
+import { findPersonKey, type PersonKeyReference } from "../atom/atom_person_keys.js";
 import { createAtomAdminClient } from "../atom/atom_admin_client.js";
 import { beginHandover, endHandover, retryAtomHandovers, withAtomAccess } from "../atom/atom_handover.js";
 import { recordChange } from "../audit/audit_writer.js";
@@ -170,8 +171,12 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
       const user = await state(email);
       if (!user) throw userNotFoundError();
       await withAtomAccess(user.id, async () => {
-        const [key] = await sql`UPDATE atom_person_keys SET turned_off_at=COALESCE(turned_off_at,now()),updated_at=now()
-          WHERE user_id=${user.id} AND atom_key_id IS NOT NULL RETURNING atom_key_id,server_url`;
+        // A pending create has no usable secret. Keep its name reserved until
+        // commit so a failed deletion can still retry lookup by name and owner.
+        const [key] = await sql<PersonKeyReference[]>`UPDATE atom_person_keys SET
+          turned_off_at=CASE WHEN atom_key_id IS NOT NULL THEN COALESCE(turned_off_at,now()) END,updated_at=now()
+          WHERE user_id=${user.id} AND (atom_key_id IS NOT NULL OR turned_off_at IS NULL)
+          RETURNING atom_key_id,atom_agent_id,atom_person_id,admin_off_at,server_url`;
         await sql.begin(async tx => {
           const [admin] = actor ? await tx`SELECT id FROM users WHERE email = ${actor}` : [];
           const id = await deleteAccount(tx, email);
@@ -183,13 +188,12 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
             const url = String(config?.atom_server_url ?? "").trim().replace(/\/+$/, "");
             const [connection] = await tx`SELECT admin_key FROM atom_connection WHERE server_url=${url} FOR SHARE`;
             if (!config?.atom_enabled || !connection || url !== key.server_url) {
-              reason = "Atom key may remain active: " + key.atom_key_id;
+              reason = "Atom key may remain active: " + (key.atom_key_id ?? key.atom_agent_id);
             } else {
               try {
                 const client = createAtomAdminClient(url, async () => connection.admin_key);
-                if ((await client.keys()).some(k => k.id === key.atom_key_id && k.is_active)) {
-                  await client.turnOffKey(key.atom_key_id);
-                }
+                const remote = findPersonKey(await client.keys(), key);
+                if (remote?.is_active) await client.turnOffKey(remote.id);
               } catch {
                 throw new AdminUsersRouteError("ATOM_KEY_UNAVAILABLE", "Could not turn off the Atom key. Try again.", 503);
               }
