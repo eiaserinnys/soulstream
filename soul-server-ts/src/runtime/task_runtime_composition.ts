@@ -42,6 +42,10 @@ import { reportWorkerRefusal } from "../mcp/worker_scope.js";
 import { createProducedAttachmentRegistration } from "../attachments/produced_attachment_registration.js";
 import { createAttachmentMaterializer } from "../attachments/attachment_materializer.js";
 import {
+  IncomingCacheSweeper,
+  listActiveIncomingSessionIds,
+} from "../attachments/incoming_cache_sweeper.js";
+import {
   createAttachmentInputPreparer,
   type PrepareAttachmentInput,
 } from "../task/prepare_attachment_input.js";
@@ -111,6 +115,7 @@ export interface TaskRuntimeComposition {
     ClaudeRuntimeTaskFollowupController,
     "collectDetached"
   >;
+  incomingCacheSweeper: IncomingCacheSweeper;
 }
 
 /** Owns task execution, completion delivery, scheduling, and resume wiring. */
@@ -306,6 +311,12 @@ export function composeTaskRuntime(
     completionNotifier,
   );
   scheduleDispatcher.start();
+  const incomingCacheSweeper = new IncomingCacheSweeper({
+    incomingDir: env.INCOMING_FILE_DIR,
+    activeSessionIds: () => listActiveIncomingSessionIds(taskManager.listTasks()),
+    logger,
+  });
+  incomingCacheSweeper.start();
 
   return {
     taskExecutor,
@@ -314,5 +325,6 @@ export function composeTaskRuntime(
     onResume,
     scheduleDispatcher,
     claudeRuntimeTaskFollowup,
+    incomingCacheSweeper,
   };
 }

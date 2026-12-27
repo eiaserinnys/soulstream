@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmod, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
@@ -129,6 +129,27 @@ describe("createAttachmentMaterializer", () => {
     await expect(readFile(repaired.local_path)).resolves.toEqual(bytes);
     expect(fetchImpl.mock.calls.filter(([url]) => new URL(String(url)).pathname.endsWith("/metadata"))).toHaveLength(4);
     expect(fetchImpl.mock.calls.filter(([url]) => new URL(String(url)).pathname.endsWith("/content"))).toHaveLength(3);
+  });
+
+  it("refreshes the cache file mtime when a verified cache hit is reused", async () => {
+    const bytes = Buffer.from("cache hit");
+    const descriptor = descriptorFor("cache.txt", "text/plain", bytes);
+    const fetchImpl = fakeFetch(descriptor, bytes);
+    const { materializer } = await makeMaterializer(fetchImpl);
+    const first = await materializer.materialize(input());
+    const stale = new Date("2020-01-01T00:00:00.000Z");
+    await utimes(first.local_path, stale, stale);
+
+    const before = Date.now();
+    const second = await materializer.materialize(input());
+    const after = Date.now();
+
+    expect(second.local_path).toBe(first.local_path);
+    const info = await stat(second.local_path);
+    expect(info.mtimeMs).toBeGreaterThan(stale.getTime());
+    expect(info.mtimeMs).toBeGreaterThanOrEqual(before - 1000);
+    expect(info.mtimeMs).toBeLessThanOrEqual(after + 1000);
+    expect(fetchImpl.mock.calls.filter(([url]) => new URL(String(url)).pathname.endsWith("/content"))).toHaveLength(1);
   });
 
   it("does not return a verified cache path after cancellation", async () => {
