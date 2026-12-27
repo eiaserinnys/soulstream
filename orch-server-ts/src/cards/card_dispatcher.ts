@@ -1,3 +1,4 @@
+import { accessQuestion, accessRefusal, type AccessContext } from "./card_access_question.js";
 import { CARD_EXECUTION_START_TIMEOUT_MS } from "./card_execution_service.js";
 import { CardVersionConflict } from "./control_plane/card_models.js";
 import { VerificationWakeChanged } from "./card_verification_wait.js";
@@ -57,6 +58,7 @@ export type CardDispatcherOptions = {
     repository: CardDispatchRepository;
     cards: () => Promise<CardControlPlaneService>;
     resolveTarget: (card: CardRow, modelPreset?: string | null) => CardTarget;
+    accessContext?: (card: CardRow, target: CardTarget) => Promise<AccessContext>;
     launch: (input: CardLaunch) => Promise<unknown>;
     sendMessage: (sessionId: string, text: string, changeDelivery?:CardChangeDelivery, attachments?:readonly CardAttachment[]) => Promise<void>;
     prepareAttachments?: (card: CardRow, targetNodeId: string) => Promise<void>;
@@ -531,7 +533,13 @@ export class CardDispatcher {
                 const current = await cards.getCard(card.id);
                 if (current?.card.status === "running" && current.card.version===dispatched.card.version && !current.card.assignee_session_id) {
                     try {
-                        if (isNodeConcurrencyLimitError(error)) {
+                        const refusal = accessRefusal(error);
+                        if (refusal) {
+                            const context = await this.options.accessContext?.(card, target);
+                            await cards.askQuestion({ actorKind: "system", actorSessionId: null, cardId: card.id, kind: "request",
+                                title: {en:"Access needed",ko:"권한 필요",ja:"権限が必要です","zh-Hans":"需要权限"}[context?.language ?? "en"],
+                                text: accessQuestion(refusal, target, context), expectedVersion: dispatched.card.version });
+                        } else if (isNodeConcurrencyLimitError(error)) {
                             await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id, status: "queued", expectedVersion: dispatched.card.version });
                         } else {
                             await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id, status: "blocked", blockedKind: "no_report", blockedDetail: `세션 생성 실패: ${String(error)}`, expectedVersion: dispatched.card.version });
