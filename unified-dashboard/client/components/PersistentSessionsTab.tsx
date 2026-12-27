@@ -82,6 +82,7 @@ export function PersistentSessionsTab({ isAdmin, request, assignment, initialPer
   const [sessions, setSessions] = useState<PersistentSession[]>([]);
   const [defaults, setDefaults] = useState<PersistentCreateDefaults | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [multiUserEnabled, setMultiUserEnabled] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<PersistentSession | null>(null);
   const [editor, setEditor] = useState<Editor>(() => editorFromDefaults(null));
@@ -121,6 +122,22 @@ export function PersistentSessionsTab({ isAdmin, request, assignment, initialPer
     initialSelection.current = null;
     void refresh({ select });
   }, [refresh]);
+
+  useEffect(() => {
+    setMultiUserEnabled(false);
+    if (!isAdmin) return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const response = await (request ?? fetch)("/api/admin/multi-user", { signal: controller.signal });
+        const state = response.ok ? await response.json() : null;
+        if (!controller.signal.aborted) setMultiUserEnabled(state?.enabled === true);
+      } catch {
+        // Keep the ownership actions hidden until the server confirms multi-user mode.
+      }
+    })();
+    return () => controller.abort();
+  }, [isAdmin, request]);
 
   const nodeId = defaults?.node_id ?? "";
   useEffect(() => {
@@ -289,7 +306,7 @@ export function PersistentSessionsTab({ isAdmin, request, assignment, initialPer
         title={selected ? selected.display_name ?? t("jobs.persistent.unnamed") : t("jobs.persistent.newPersistentSession")}
         subtitle={selected?.pas_kind === "team" ? t("jobs.persistent.team") : null}
         actions={selected ? <>
-          {isAdmin && selected.pas_kind !== "main" ? <TeamAssistantAction key={selected.session_id} session={selected} request={request} disabled={busy || details.pending} onSaved={applySaved} get={api.get} /> : null}
+          {isAdmin && multiUserEnabled && selected.pas_kind !== "main" ? <TeamAssistantAction key={selected.session_id} session={selected} request={request} disabled={busy || details.pending} onSaved={applySaved} get={api.get} /> : null}
           <Button type="button" size="sm" variant="outline" disabled={busy || details.pending || nodeUnknown} onClick={() => void release()}>{t("jobs.persistent.release")}</Button></> : null}
       /> : null}
 

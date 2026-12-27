@@ -492,6 +492,16 @@ describe("PersistentSessionsTab", () => {
   });
 
   // Team ownership
+  it.each(["extra", "team"] as const)("hides ownership actions for %s when multi-user mode is off", async (pas_kind) => {
+    const row = { ...session({ session_id: "a", display_name: "Alpha" }), pas_kind };
+    await renderTab(server({ sessions: [row], multiUserEnabled: false }).request, true);
+    await waitFor(() => expect(findButtonContaining("Alpha")).toBeDefined());
+    flushSync(() => findButtonContaining("Alpha")!.click());
+    expect(findButton("영구 세션 해제")).toBeDefined();
+    expect(findButton("팀 도우미로 만들기")).toBeUndefined();
+    expect(findButton("개인에게 넘기기")).toBeUndefined();
+  });
+
   it("warns directly when there is no profile role", async () => {
     const row = session({ session_id: "a", display_name: "Alpha", agent_id: null });
     await renderTab(server({ sessions: [row] }).request, true);
@@ -592,6 +602,7 @@ describe("PersistentSessionsTab", () => {
 });
 
 type ServerOptions = {
+  multiUserEnabled?: boolean;
   sessions?: ReturnType<typeof session>[];
   defaults?: { preferred_agent_id?: string | null; model_preset?: string | null };
   onList?: () => Response | undefined;
@@ -622,6 +633,7 @@ function server(options: ServerOptions = {}) {
   const request = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);
     const method = init?.method ?? "GET";
+    if (path === "/api/admin/multi-user" && method === "GET") return jsonResponse({ enabled: options.multiUserEnabled ?? true });
     const body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, any> : undefined;
     if (path === "/api/nodes/node-a/agents" || path === "/api/nodes/node-b/agents") return jsonResponse({ agents: [{ id: "agent-a", name: "에이전트 A" }] });
     if (path === "/api/nodes/node-c/agents") return jsonResponse({ agents: [{ id: "agent-other", name: "다른 에이전트" }] });

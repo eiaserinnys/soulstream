@@ -27,6 +27,7 @@ try {
           settings:{default_model:model,fallback_models:[],turn_usage_mode:"collapsed"},
           runtime:{current_model:model,pending:null}};
         const request = async (path, init) => {
+          if (path.endsWith("/admin/multi-user")) return Response.json({enabled:true});
           if (window.hold && path.endsWith("/persistent-sessions/demo")) {
             await new Promise(done => setTimeout(done, 150));
           }
