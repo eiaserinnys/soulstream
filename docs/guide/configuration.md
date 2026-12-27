@@ -58,6 +58,10 @@ Each area sets values that apply to the orchestrator and to every node unless th
 
 For server-side Atom instruction reads, create an MCP secret named `atom-instruction-key` in central MCP settings. Use an Atom key with read access to the instruction branches and branches referenced by folder pages. Managed workers receive the key with central MCP sync. Agent Atom MCP tools use the credentials on their MCP entries. Delete the secret to restore the existing Atom MCP credential lookup.
 
+Personal skills live under a top-level **Personal skills** branch. Each person can read and write their own branch. Admins and accounts or keys with Whole tree access (including the shared server key) can read all of them. Keep a separate `atom-instruction-key` without access to this branch. Creation stops if Soulstream cannot verify that restriction. Never map personal skills to a folder.
+
+Switching Atom servers clears folder mappings. Soulstream keeps skill ownership and matches saved node IDs against the connected tree. A different tree gets new branches when needed. Reconnecting the original tree, even at another address, reuses its branches. Until personal skill handover is available, disable a departing user to end access and preserve their skills for Admins. Deletion returns 409 `USER_IN_USE` even for a branch on an earlier server.
+
 The Atom API key: the Linux installer issues a write-scoped agent key and keeps it in `/home/soulstream/soulstream/.atom-api-key` (`0600`). It also seeds the key into the database (`mcp_secrets` and the `atom` row of `mcp_servers`), and the orchestrator and worker read it from there. It is not written to `.env` files.
 
 #### Auth boundary

@@ -553,6 +553,7 @@ function deadModule() {
     production.set(match[2], (production.get(match[2]) ?? 0) + (production.get(match[1]) ?? 0));
     tests.set(match[2], (tests.get(match[2]) ?? 0) + (tests.get(match[1]) ?? 0));
   }
+  // Remove the atom_skill_branches.ts exemption when 2B-2 adds its production caller.
   const allow = new RegExp(settings.allow);
   const items = [];
   for (const packageName of settings.packages) {
