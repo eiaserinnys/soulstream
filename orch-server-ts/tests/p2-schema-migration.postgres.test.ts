@@ -650,12 +650,14 @@ it("adds empty skill branches without changing people, Atom keys or folder mappi
     const fresh = await columns();
     expect(fresh).toHaveLength(3);
     await sql`DROP TABLE atom_skill_branches`;
-    const [person] = await sql`INSERT INTO users(email) VALUES ('owner@skills.test') RETURNING id`;
+    const [person, creator] = await sql`INSERT INTO users(email)
+      VALUES ('owner@skills.test'), ('creator@skills.test') RETURNING id`;
     const id = person!.id;
     await sql`INSERT INTO atom_person_keys(user_id, server_url, atom_person_id, atom_key_id, secret)
       VALUES (${id}, 'https://atom.test', gen_random_uuid(), gen_random_uuid(), 'fixture')`;
     await sql`INSERT INTO pages(id, title) VALUES ('p1', 'Skills')`;
-    await sql`INSERT INTO folders(id, name, project_page_id) VALUES ('f1', 'Skills', 'p1')`;
+    await sql`INSERT INTO folders(id, name, project_page_id, created_by_user_id)
+      VALUES ('f1', 'Skills', 'p1', ${creator!.id})`;
     await sql`INSERT INTO atom_branch_mappings(atom_node_id, folder_id, atom_node_title)
       VALUES (gen_random_uuid(), 'f1', 'Skills')`;
     const existing = () => sql`
