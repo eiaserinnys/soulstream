@@ -1,3 +1,6 @@
+import { decideBranch } from "../atom/atom_branch_handover.js";
+import { retryAtomHandovers } from "../atom/atom_handover.js";
+import type { SqlClient } from "../control_plane/control_plane_types.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import { canReceiveAgent, decide, readHandovers, saveInventory } from "./handover.js";
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
@@ -62,7 +65,7 @@ async function transferAgent(
 
 export function registerAgentOwnersRoutes(
   app: FastifyInstance,
-  provider: Pick<AdminUsersRouteProvider, "roleSql" | "agentActor" | "currentEmail" | "isAdminEmail"> & Partial<Pick<AdminUsersRouteProvider, "broadcastAccessChange">>,
+  provider: Pick<AdminUsersRouteProvider, "roleSql" | "atomConfig" | "agentActor" | "currentEmail" | "isAdminEmail"> & Partial<Pick<AdminUsersRouteProvider, "broadcastAccessChange">>,
 ) {
   async function signedInAdmin(request: FastifyRequest, reply: FastifyReply) {
     if (
@@ -240,6 +243,15 @@ export function registerAgentOwnersRoutes(
         const sql = await provider.roleSql();
         if (route === "list") return readHandovers(sql);
         if (!sql.begin) throw new Error("Hand-over requires transactions");
+        const choice = z.object({
+          item_id: z.string().uuid(), revision: z.string().min(1),
+          decision: z.enum(["given", "kept", "deleted"]), owner_user_id: z.string().uuid().optional(),
+        }).safeParse(request.body);
+        if (route === "decide" && choice.success) {
+          const branch = await decideBranch(sql, provider.atomConfig, email, choice.data);
+          if (branch) return reply.code(branch.status).send("reason" in branch ? { reason: branch.reason } : undefined);
+        }
+        let collectUser: string | undefined;
         let refreshBoard = false;
         const result = await sql.begin(async (tx) => {
           const [actor] = await tx<{ id: string }[]>`SELECT id FROM users WHERE email=${email} AND NOT disabled`;
@@ -251,18 +263,12 @@ export function registerAgentOwnersRoutes(
             const [disabled] = await tx`SELECT id FROM users WHERE id=${user} AND disabled FOR UPDATE`;
             if (!disabled) return 409;
             await tx`INSERT INTO handovers(user_id,started_by,atom_state,atom_retry_at)
-              VALUES (${user},${actor.id},'waiting',now()) ON CONFLICT DO NOTHING`;
+              VALUES (${user},${actor.id},'waiting',now()) ON CONFLICT (user_id) WHERE ended_at IS NULL DO UPDATE SET atom_retry_at=now()`;
+            collectUser = user;
             await saveInventory(tx, user);
             return 204;
           }
-          const parsed = z
-            .object({
-              item_id: z.string().uuid(),
-              revision: z.string().min(1),
-              decision: z.enum(["given", "kept", "deleted"]),
-              owner_user_id: z.string().uuid().optional(),
-            })
-            .safeParse(request.body);
+          const parsed = choice;
           if (!parsed.success) return 422;
           const status = await decide(tx, transferAgent, actor.id, parsed.data);
           if (status === 204 && parsed.data.decision === "given") {
@@ -271,6 +277,7 @@ export function registerAgentOwnersRoutes(
           }
           return status;
         });
+        if (collectUser) await retryAtomHandovers(sql as unknown as SqlClient, provider.atomConfig, collectUser);
         if (refreshBoard) await provider.broadcastAccessChange?.();
         return reply.code(result).send();
       },
