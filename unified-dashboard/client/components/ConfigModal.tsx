@@ -259,7 +259,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
               ) : selectedDefinition?.id === "recurring_jobs" ? (
                 <RecurringJobsTab api={api?.recurring} assignment={api?.assignment} />
               ) : selectedDefinition?.id === "persistent" ? (
-                <PersistentSessionsTab request={api?.request} assignment={api?.assignment} initialPersistentSessionId={initialPersistentSessionId} onSessionSaved={onPersistentSessionSaved} />
+                <PersistentSessionsTab isAdmin={isAdmin} request={api?.request} assignment={api?.assignment} initialPersistentSessionId={initialPersistentSessionId} onSessionSaved={onPersistentSessionSaved} />
               ) : selectedDefinition?.id === "my_activity" || selectedDefinition?.id === "audit_log" ? (
                 open && !mobileIndex ? <AuditEntriesTab key={selectedDefinition.id} own={selectedDefinition.id === "my_activity"} request={api?.request} /> : null
               ) : selectedDefinition?.id === "usage_log" ? (
