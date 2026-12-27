@@ -64,7 +64,7 @@ async function snapshot(sql: Sql, config: Config, user: string) {
     else entries.push(g);
     byNode.set(g.node_id, entries);
   }
-  function shared(id: string, alone: string | undefined) {
+  function sharedAt(id: string, alone: string | undefined) {
     const seen = new Set<string>();
     for (const node of [id, ...[...tree.get(id)!.ancestorIds].reverse()]) {
       for (const g of byNode.get(node) ?? []) {
@@ -103,12 +103,20 @@ async function snapshot(sql: Sql, config: Config, user: string) {
     }
     return false;
   }
+  // Only nodes with their own grants can introduce new access below a private root.
+  function shared(id: string, alone: string | undefined) {
+    if (sharedAt(id, alone)) return true;
+    for (const child of byNode.keys()) {
+      if (tree.get(child)?.ancestorIds.includes(id) && sharedAt(child, alone)) return true;
+    }
+    return false;
+  }
   const granted = new Set<string>();
   for (const [id, entries] of byNode) {
     const entry = entries.find(g => g.user_id === leaver);
     if (entry && entry.level !== "none") granted.add(id);
   }
-  return { tree, grants, granted, protectedIds, leaver, person, shared, mapped, client, url, connected };
+  return { tree, grants, granted, protectedIds, leaver, person, shared, sharedAt, mapped, client, url, connected };
 }
 
 export async function collectBranches(sql: Sql, config: Config, handover: string, user: string) {
@@ -149,11 +157,42 @@ function refuse(reason: string) {
   return { status, reason };
 }
 
+async function mutateBranch(url: string, key: string, id: string, target?: string) {
+  const params = target
+    ? { name: "move_node", arguments: { node_id: id, parent_node_id: target } }
+    : { name: "delete_node", arguments: { node_id: id } };
+  const response = await fetch(url + "/mcp", {
+    method: "POST",
+    headers: { "x-api-key": key, "content-type": "application/json", accept: "application/json, text/event-stream" },
+    redirect: "error",
+    signal: AbortSignal.timeout(5000),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params }),
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new AtomAdminError(response.status >= 500 ? "unavailable" : "refused");
+  }
+  const body = await response.text();
+  const data = response.headers.get("content-type")?.includes("text/event-stream")
+    ? body.split("\n").find(line => line.startsWith("data:"))?.slice(5)
+    : body;
+  const reply = JSON.parse(data ?? "");
+  if (reply.error || reply.result?.isError) throw new AtomAdminError("refused");
+  if (reply.id !== 1 || reply.jsonrpc !== "2.0") throw new AtomAdminError("unavailable");
+  const result = JSON.parse(reply.result.content[0].text);
+  if (target ? result.id !== id || result.parent_node_id !== target : result.deleted !== true)
+    throw new AtomAdminError("refused");
+}
+
 export async function decideBranch(sql: Sql, config: Config, email: string, input: Choice) {
-  const [candidate] = await sql`SELECT decision,xmin::text AS revision FROM handover_items
-    WHERE id=${input.item_id} AND kind='atom_branch'`;
+  const [candidate] = await sql`SELECT i.decision,i.xmin::text AS revision,h.ended_at,u.disabled,
+    EXISTS(SELECT 1 FROM users WHERE email=${email} AND NOT disabled) AS active_actor
+    FROM handover_items i JOIN handovers h ON h.id=i.handover_id JOIN users u ON u.id=h.user_id
+    WHERE i.id=${input.item_id} AND i.kind='atom_branch'`;
   if (!candidate) return;
-  if (candidate.decision || candidate.revision !== input.revision) return refuse("item_changed");
+  if (!candidate.active_actor) return { status: 403 };
+  if (candidate.ended_at || !candidate.disabled || candidate.decision || candidate.revision !== input.revision)
+    return refuse("item_changed");
   const owner = input.decision === "given" ? input.owner_user_id : null;
   try {
     let target: string | undefined;
@@ -204,7 +243,7 @@ export async function decideBranch(sql: Sql, config: Config, email: string, inpu
           )
             return refuse("branch_moved");
           if (s.mapped(target)) return refuse("branch_mapped");
-          if (s.shared(target, person.id)) return refuse("recipient_branch_shared");
+          if (s.sharedAt(target, person.id)) return refuse("recipient_branch_shared");
           if (!branch.ancestorIds.includes(target)) {
             if (s.shared(id, s.leaver)) return refuse("item_changed");
           }
@@ -212,23 +251,16 @@ export async function decideBranch(sql: Sql, config: Config, email: string, inpu
         if (branch && (!target || !branch.ancestorIds.includes(target))) {
           const key = (await resolveAtomApiKey(tx)).trim();
           if (!key) return refuse("unavailable");
-          const entry = target
-            ? s.grants.find((g) => g.node_id === id && g.user_id === s.leaver && g.source === "api")
-            : undefined;
-          if (entry) await s.client.removeGrant(entry.id);
           await s.connected();
-          const response = await fetch(s.url + "/api/tree/" + id + (target ? "/move" : ""), {
-            method: target ? "PUT" : "DELETE",
-            headers: { "x-api-key": key, ...(target && { "content-type": "application/json" }) },
-            redirect: "error",
-            signal: AbortSignal.timeout(5000),
-            body: target ? JSON.stringify({ parent_node_id: target }) : undefined,
-          });
-          await response.body?.cancel();
-          // Only undo on a definite refusal. A lost reply can mean the move already succeeded.
-          if (response.status >= 400 && response.status < 500 && entry?.user_id)
-            await s.client.restoreGrant(id, entry.user_id, entry.level);
-          if (!response.ok) return refuse(response.status >= 500 ? "unavailable" : "atom_refused");
+          await mutateBranch(s.url, key, id, target);
+        }
+        // A retry after a lost move reply still needs to remove the inactive user's grant.
+        if (target) {
+          const entry = s.grants.find(g => g.node_id === id && g.user_id === s.leaver && g.source === "api");
+          if (entry) {
+            await s.client.removeGrant(entry.id);
+            await s.connected();
+          }
         }
         await tx`DELETE FROM atom_skill_branches WHERE atom_node_id=${id} AND user_id=${item.user_id}`;
       }

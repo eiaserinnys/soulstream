@@ -113,8 +113,6 @@ export function createAtomAdminClient(
     groups: () => read("groups", z.array(z.object({ id: z.string().uuid(), members: z.array(z.string().uuid()) }))),
     removeGrant: (id: string) => read("grants/" + id, z.undefined(), undefined, undefined, { method: "DELETE" }),
     grants: () => read("grants", z.array(grant)),
-    restoreGrant: (node_id: string, subject_id: string, level: "read" | "write" | "none") =>
-      send("PUT", "grants", z.undefined(), { node_id, subject: "user", subject_id, level }),
     grantWrite: (node_id: string, subject_id: string) =>
       send("PUT", "grants", z.undefined(), { node_id, subject: "user", subject_id, level: "write" }),
     keys: () => read("keys", z.array(agentKey)),

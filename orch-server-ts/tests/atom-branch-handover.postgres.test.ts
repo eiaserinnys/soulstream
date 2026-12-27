@@ -119,7 +119,7 @@ beforeEach(async () => {
     credentials.push(credential);
     const body = JSON.parse(String(init.body ?? "{}"));
     if (method !== "GET") writes.push(method + " " + p + " " + credential);
-    if (fail === "refused" && method === "DELETE") return new Response(null, { status: 403 });
+    if (fail === "refused" && p === "/mcp") return new Response(null, { status: 403 });
     if (p === fail) return new Response(null, { status: 503 });
     if (p === "people")
       return Response.json(
@@ -153,6 +153,7 @@ beforeEach(async () => {
         changes: [],
       });
     }
+    if (p === "keys" && switchServer === "before") await db.sql`UPDATE atom_connection SET server_url='https://changed.test'`;
     if (p === "keys")
       return Response.json([
         { id: key, agent_id: "agent", name: null, is_active: true, api_managed: true, access_scope: "branches" },
@@ -166,10 +167,12 @@ beforeEach(async () => {
       );
     if (p === "grants" && method === "GET") return Response.json(grants);
     if (p === "grants") {
+      if (body.subject_id === a && !active) return new Response(null, { status: 409 });
       grant(body.node_id, { user_id: body.subject_id });
       return new Response(null, { status: 204 });
     }
     if (p.startsWith("grants/")) {
+      if (fail === "cleanup") return new Response(null, { status: 503 });
       grants = grants.filter((g) => g.id !== p.slice(7));
       if (switchServer === "removed") await db.sql`DELETE FROM atom_connection`;
       else if (switchServer) await db.sql`UPDATE atom_connection SET server_url='https://changed.test'`;
@@ -178,13 +181,25 @@ beforeEach(async () => {
     if (p.endsWith("/children")) return new Response(null, { status: probe });
     if (p === "/api/cards")
       return Response.json({ node_id: node(body.title === "a@test.test" ? uuid() : target, body.parent_node_id) });
-    if (p.startsWith("/api/tree/")) {
-      if (fail === "move") return new Response(null, { status: 403 });
-      const id = p.split("/")[3]!;
-      if (method === "DELETE") nodes.delete(id);
-      else nodes.get(id)!.parent_node_id = body.parent_node_id;
+    if (p === "/mcp") {
+      expect(method).toBe("POST");
+      expect(headers.get("accept")).toContain("text/event-stream");
+      expect(headers.get("content-type")).toBe("application/json");
+      const move = body.params.name === "move_node";
+      expect(body).toEqual({
+        jsonrpc: "2.0", id: 1, method: "tools/call",
+        params: { name: move ? "move_node" : "delete_node",
+          arguments: move ? { node_id: personal, parent_node_id: target } : { node_id: personal } },
+      });
+      if (fail === "move") return Response.json({ jsonrpc: "2.0", id: 1, result: { isError: true } });
+      if (move) nodes.get(personal)!.parent_node_id = target;
+      else nodes.delete(personal);
       if (lost) throw Error("lost reply");
-      return Response.json({});
+      const text = JSON.stringify(move ? nodes.get(personal) : { deleted: true });
+      const reply = { jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text }] } };
+      return new Response("event: message\ndata: " + JSON.stringify(reply) + "\n\n", {
+        headers: { "content-type": "text/event-stream" },
+      });
     }
     throw Error(p);
   });
@@ -256,7 +271,8 @@ it("moves under a new private branch, preserves sync inheritance and starts fres
   expect((await decide(item)).statusCode).toBe(204);
   expect(nodes.get(personal)?.parent_node_id).toBe(target);
   expect(grants.filter((g) => g.node_id === personal)).toEqual([]);
-  expect(writes).toContain("PUT /api/tree/" + personal + "/move shared-secret");
+  expect(writes).toContain("POST /mcp shared-secret");
+  expect(writes.findIndex(w => w.startsWith("DELETE grants/"))).toBeGreaterThan(writes.indexOf("POST /mcp shared-secret"));
   expect(credentials.every((k) => ["shared-secret", "instruction", "Bearer admin-secret"].includes(k))).toBe(true);
   await map(node());
   const [connection] =
@@ -287,11 +303,8 @@ it.each(["given", "deleted"])("retries %s after a lost reply", async (decision) 
   expect((await decide(item, decision)).statusCode).toBe(503);
   lost = false;
   expect((await decide(item, decision)).statusCode).toBe(204);
-  expect(writes.filter((w) => w.includes("/api/tree/"))).toEqual([
-    decision === "given"
-      ? "PUT /api/tree/" + personal + "/move shared-secret"
-      : "DELETE /api/tree/" + personal + " shared-secret",
-  ]);
+  expect(writes.filter(w => w.includes("/mcp"))).toEqual(["POST /mcp shared-secret"]);
+  if (decision === "given") expect(grants.some(g => g.node_id === personal)).toBe(false);
   expect(await db.sql`SELECT 1 FROM atom_skill_branches WHERE atom_node_id=${personal}`).toHaveLength(0);
   expect((await list()).items[0].decision).toBe(decision);
 });
@@ -304,11 +317,11 @@ it("serializes decisions and keeps without Atom", async () => {
   await collect();
   expect((await list()).items[0].decision).toBe("kept");
 });
-it.each(["changed", "removed"])("stops the move if the connection is %s after removing a grant", async (change) => {
+it.each(["changed", "removed"])("stops finalization if the connection is %s after removing a grant", async (change) => {
   const item = await prepare();
   switchServer = change;
   expect((await decide(item)).json()).toEqual({ reason: "disconnected" });
-  expect(writes.some((w) => w.includes("/move"))).toBe(false);
+  expect((await list()).items[0].decision).toBeNull();
   if (change === "removed")
     await createAtomConnectionRepository(await sql()).save(null, "owner@local", url, "admin-secret");
 });
@@ -384,11 +397,13 @@ it.each([
   expect(nodes.get(personal)?.parent_node_id).toBe(root);
   expect(grants).toEqual(before);
 });
-it("restores a removed entry when Atom explicitly refuses the move", async () => {
+it("leaves the original entry untouched when Atom explicitly refuses the move", async () => {
   const item = await prepare();
+  const before = structuredClone(grants[0]);
   fail = "move";
   const response = await decide(item);
   expect(response.json()).toEqual({ reason: "atom_refused" });
+  expect(grants).toContainEqual(before);
   expect(grants).toContainEqual(expect.objectContaining({ node_id: personal, user_id: a, level: "write" }));
   expect((await list()).items[0].decision).toBeNull();
 });
@@ -452,4 +467,55 @@ it("keeps the closed state when a refresh finds Atom temporarily disabled", asyn
   enabled = false;
   await collect();
   expect((await list()).handovers[0]).toMatchObject({ atom_state: "closed", atom_branches_pending: true });
+});
+
+it.each([{ user_id: other }, { group_id: group }, { key_id: key }, { everyone: true }])(
+  "excludes a branch shared further down with %j and rejects stale decisions", async subject => {
+    const item = await prepare();
+    grant(node(uuid(), node(uuid(), personal)), subject);
+    for (const decision of ["deleted", "given"]) expect((await decide(item, decision)).statusCode).toBe(409);
+    expect(writes.some(w => w.includes("/mcp"))).toBe(false);
+    await collect();
+    expect((await list()).items).toEqual([]);
+  },
+);
+
+it("does not create a destination after the handover ends", async () => {
+  const item = await prepare();
+  await db.sql`UPDATE handovers SET ended_at=now()`;
+  expect((await decide(item)).statusCode).toBe(409);
+  expect(nodes.has(target)).toBe(false);
+});
+
+it("keeps closed through a transient outage during recollection", async () => {
+  await prepare();
+  fail = "people";
+  await collect();
+  expect((await list()).handovers[0]).toMatchObject({ atom_state: "closed", atom_branches_pending: true });
+});
+
+it("stops before moving if the connection changes during discovery", async () => {
+  const item = await prepare();
+  switchServer = "before";
+  expect((await decide(item)).json()).toEqual({ reason: "disconnected" });
+  expect(writes.some(w => w.includes("/mcp"))).toBe(false);
+  expect(nodes.get(personal)?.parent_node_id).toBe(root);
+});
+
+it("retries failed grant cleanup without repeating a successful move", async () => {
+  const item = await prepare();
+  fail = "cleanup";
+  expect((await decide(item)).statusCode).toBe(503);
+  expect(nodes.get(personal)?.parent_node_id).toBe(target);
+  expect((await list()).items[0].decision).toBeNull();
+  fail = "";
+  expect((await decide(item)).statusCode).toBe(204);
+  expect(writes.filter(w => w.includes("/mcp"))).toHaveLength(1);
+  expect(grants.some(g => g.node_id === personal)).toBe(false);
+});
+
+it("confirms a successful delete_node result", async () => {
+  expect((await decide(await prepare(), "deleted")).statusCode).toBe(204);
+  expect(nodes.has(personal)).toBe(false);
+  expect((await list()).items[0].decision).toBe("deleted");
 });

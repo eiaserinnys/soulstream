@@ -157,3 +157,11 @@ it.each([204, 503])("keeps focus in Handover after collection returns %s", async
   expect(view.container.textContent).toContain(collected ? "waitingCount" : "admin.handover.failed");
   expect(document.activeElement).toBe(view.container.firstElementChild);
 });
+
+it("omits Atom branches from legacy actions and pending count", async () => {
+  const { host } = await show([items[0]!, { ...items[1], kind: "atom_branch", title: "Private branch" }]);
+  expect(host.textContent).toContain('waitingCount{"count":1}');
+  expect(host.textContent).toContain("Work 0");
+  expect(host.textContent).not.toContain("Private branch");
+  expect(host.textContent).not.toContain("admin.handover.atom_branch");
+});
