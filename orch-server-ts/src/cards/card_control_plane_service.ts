@@ -412,9 +412,10 @@ export class CardControlPlaneService {
           AND card_id=${card.id} AND session_id=${params.sessionId} AND attempt_id=${params.attemptId} AND state='pending' FOR UPDATE`;
         if(!pending.length)throw new StaleCardExecutionAttemptError();
       }
-      const alreadyRunning = card.status === "running" && card.assignee_session_id === params.sessionId;
+      const alreadyRunning = isRunningStatus(card.status) && card.assignee_session_id === params.sessionId;
       const writes = await this.serverDecision(sql,card,{...params,type:'CONFIRM_EXECUTION'},params,eventId);
-      if (params.execution && !alreadyRunning && writes.some(write=>write.fields.status==="running")) {
+      // CONFIRM_EXECUTION only writes status when it accepts the start, never for late proof.
+      if (params.execution && !alreadyRunning && writes.some(write=>write.fields.status !== undefined)) {
         await this.closeAccessQuestionsTx(sql,card.id,"Session started");
       }
       if(params.attemptId!==undefined && params.execution){
