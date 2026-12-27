@@ -157,3 +157,13 @@ it.each([false, true])("keeps ordinary pages read-only with Planner access (comp
   expect(excerpt?.textContent).toBe("Find needle here");
   expect(close).not.toHaveBeenCalled();
 });
+
+it.each([false, true])("leads with a late match but keeps the full excerpt in details (compact %s)", async (compact) => {
+  const excerpt = "Earlier context for this result takes up most of the line. Find needle here";
+  await render({ results: [{ ...hits[2], excerpt }], sources: [] }, false, compact);
+  const row = rows()[0];
+  expect(row.querySelector(".v3-run-card-turn")?.textContent).toBe("… Find needle here");
+  expect(row.querySelector("mark")?.textContent).toBe("needle");
+  if (compact) await click(row);
+  expect(document.querySelector(compact ? ".search-desk-row .team-excerpt" : "aside .team-excerpt")?.textContent).toBe(excerpt);
+});

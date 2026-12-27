@@ -157,6 +157,10 @@
   grid-template-columns: auto minmax(0, 1fr) auto auto;
 }
 
+.search-desk-row .v3-run-card-summary {
+  color: var(--v3-text-secondary);
+}
+
 .search-desk-row .v3-run-card-turn {
   grid-column: 1 / -1;
 }

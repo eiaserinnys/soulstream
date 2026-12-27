@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { leadSearchExcerpt } from "@soulstream/search-contract";
 import { BookOpen, FileText, LayoutList, MessageSquare, Search, SquareCheck, X } from "lucide-react";
 import {
   Button,
@@ -273,7 +274,7 @@ function TeamResults({
                     status={{ label: label(hit) }}
                     timestamp={hit.updated_at ? { display: time(hit), raw: hit.updated_at } : undefined}
                     cardSummary={hit.may_be_out_of_date && t("admin.search.team.stale")}
-                    cardTurn={<MarkedText text={hit.excerpt} query={term} />}
+                    cardTurn={<MarkedText text={leadSearchExcerpt(hit.excerpt, term)} query={term} />}
                     onOpen={() => (compact ? activate(i) : setIndex(i))}
                   />
                   {compact && index === i && expanded && (
