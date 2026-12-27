@@ -25,6 +25,7 @@ const expectedV3DialogConsumers = [
 const sharedV3DialogConsumers = [
   "../components/AccessLinksTab.tsx",
   "../components/AgentOwnersTab.tsx",
+  "../components/AgentTeamsTab.tsx",
   "../components/AntigravityConsentDialog.tsx",
   "../components/ConfigModal.tsx",
   "../components/ContradictionsTab.tsx",
@@ -35,6 +36,7 @@ const sharedV3DialogConsumers = [
   "../components/OwnedAgentsTab.tsx",
   "../components/PagePlacementTab.tsx",
   "../components/TeamAssistantAction.tsx",
+  "../components/TeamStartDialog.tsx",
   "../components/UserManagementTab.tsx",
 ] as const;
 

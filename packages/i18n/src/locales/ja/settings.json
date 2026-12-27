@@ -420,6 +420,10 @@
       "label": "繰り返し作業",
       "description": "繰り返す作業と次の実行時刻を管理します。"
     },
+    "agent_teams": {
+      "label": "エージェントチーム",
+      "description": "メンバーを選び、フォルダーでチームを開始します。"
+    },
     "agents": {
       "label": "エージェント",
       "shortLabel": "エージェント",

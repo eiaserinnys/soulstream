@@ -420,6 +420,10 @@
       "label": "Recurring jobs",
       "description": "Manage recurring jobs and their next run."
     },
+    "agent_teams": {
+      "label": "Agent teams",
+      "description": "Choose members and start a team in a folder."
+    },
     "agents": {
       "label": "Agents",
       "shortLabel": "Agents",
