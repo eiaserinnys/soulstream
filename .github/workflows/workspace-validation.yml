@@ -120,11 +120,24 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install workspace dependencies
+      - name: Prepare pnpm
+        id: pnpm
+        shell: bash
         run: |
           corepack enable
           corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
-          corepack pnpm install --frozen-lockfile
+          echo "STORE_PATH=$(corepack pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install workspace dependencies
+        run: corepack pnpm install --frozen-lockfile
 
       - name: Install Chromium
         run: corepack pnpm --dir unified-dashboard exec playwright install --with-deps chromium
@@ -206,12 +219,25 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install workspace dependencies
+      - name: Prepare pnpm
+        id: pnpm
         shell: bash
         run: |
           corepack enable
           corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
-          corepack pnpm install --frozen-lockfile
+          echo "STORE_PATH=$(corepack pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install workspace dependencies
+        shell: bash
+        run: corepack pnpm install --frozen-lockfile
 
       - name: Setup Python 3.11
         if: matrix.kind == 'python'
@@ -283,12 +309,25 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install workspace dependencies
+      - name: Prepare pnpm
+        id: pnpm
         shell: bash
         run: |
           corepack enable
           corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
-          corepack pnpm install --frozen-lockfile
+          echo "STORE_PATH=$(corepack pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install workspace dependencies
+        shell: bash
+        run: corepack pnpm install --frozen-lockfile
 
       - name: Typecheck active TypeScript packages
         run: corepack pnpm --filter '*' --recursive --if-present typecheck

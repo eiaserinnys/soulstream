@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
-import { act } from "react";
+import { act, useState } from "react";
 import { expect, it, vi } from "vitest";
 import { UserManagementTab } from "./UserManagementTab";
+import { AgentOwnersTab } from "./AgentOwnersTab";
 import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 enableReactAct();
@@ -114,4 +115,51 @@ it("refreshes the user list after a PATCH with no user in the response", async (
     await act(async () => root.unmount());
     container.remove();
   }
+});
+
+it.each([true, false])("explains access when changing disabled from %s", async disabled => {
+  const request = async () => Response.json({ users: [{ ...USERS.users[0], disabled }], folders: [] });
+  const view = createDomView();
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  try {
+    await view.render(<UserManagementTab request={request} />);
+    await settle();
+    await act(async () => view.container.querySelector<HTMLButtonElement>('[title="Edit user"]')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-labelledby="user-disabled-label"]')!.click());
+    expect(document.body.textContent).toContain(disabled ? "현재 역할과 폴더" : "삭제되는 항목은 없습니다");
+  } finally { vi.unstubAllGlobals(); await view.dispose(); }
+});
+
+it("offers Handover only after disabling is saved and focuses the new list", async () => {
+  let disabled = false;
+  const request: typeof fetch = async (url, init) => {
+    if (init?.method === "PATCH") {
+      disabled = JSON.parse(String(init.body)).disabled;
+      return new Response(null, { status: 204 });
+    }
+    if (url === "/api/admin/handovers") return Response.json({ handovers: [], items: [] });
+    if (url === "/api/admin/agent-owners") return Response.json({ agents: [], users: [] });
+    return Response.json({ users: [{ ...USERS.users[0], disabled }], folders: [] });
+  };
+  function Settings() {
+    const [handover, open] = useState(false);
+    return handover ? <AgentOwnersTab request={request} /> :
+      <UserManagementTab request={request} onHandover={() => open(true)} />;
+  }
+  const view = createDomView();
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  const button = (name: string) => [...document.querySelectorAll("button")].find(b => b.textContent === name);
+  try {
+    await view.render(<Settings />);
+    await settle();
+    await act(async () => view.container.querySelector<HTMLButtonElement>('[title="Edit user"]')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-labelledby="user-disabled-label"]')!.click());
+    expect(button("인계")).toBeUndefined();
+    await act(async () => button("저장")!.click());
+    expect(disabled).toBe(true);
+    expect(button("인계")?.classList.contains("underline")).toBe(true);
+    await act(async () => button("인계")!.click());
+    expect(document.activeElement).toBe(view.container.firstElementChild);
+    expect(document.activeElement?.textContent).toContain("인계 목록 만들기");
+  } finally { vi.unstubAllGlobals(); await view.dispose(); }
 });

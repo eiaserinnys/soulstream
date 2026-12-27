@@ -1,3 +1,4 @@
+import { restorePersonKey } from "./atom_person_keys.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { requireAdmin, type AdminAccessProvider } from "../admin/admin_access.js";
@@ -14,6 +15,8 @@ import { AtomSyncConflict, createAtomPermissionSync } from "./atom_sync_service.
 import { recordChange } from "../audit/audit_writer.js";
 
 export const atomConnectionRequirements = {
+  [`GET ${path}/person-keys`]: true,
+  [`POST ${path}/person-keys/:userId/reissue`]: true,
   [`GET ${path}`]: true,
   [`GET ${path}/branches`]: true,
   [`PUT ${path}/connection`]: true,
@@ -72,6 +75,32 @@ export function registerAtomConnectionRoutes(
   issuer?: string,
 ) {
   const sync = createAtomPermissionSync(dependencies, issuer);
+  const personDeps = { ...dependencies, issuer: issuer ?? "" };
+  app.get(path + "/person-keys", async (request, reply) => {
+    const email = await requireAdmin(request, reply, access);
+    if (!email) return reply;
+    const { enabled, serverUrl, sql, repo } = await context(email);
+    const current = await repo.connection();
+    return sql`SELECT k.user_id, COALESCE(u.display_name,u.email) AS name, k.updated_at,
+      CASE WHEN k.admin_off_at IS NOT NULL THEN 'admin_off'
+        WHEN u.disabled THEN 'person_off'
+        WHEN NOT ${enabled}::boolean OR ${!current}::boolean THEN 'disconnected'
+        WHEN ${current?.server_url ?? null}::text <> ${serverUrl}
+          OR (k.secret IS NOT NULL AND k.server_url <> ${serverUrl}) THEN 'server_changed'
+        WHEN k.turned_off_at IS NOT NULL AND k.atom_key_id IS NULL THEN 'duplicate'
+        WHEN k.turned_off_at IS NOT NULL THEN 'no_link'
+        WHEN k.secret IS NULL THEN 'next_use' ELSE 'working' END AS state
+      FROM atom_person_keys k JOIN users u ON u.id=k.user_id ORDER BY u.display_name`;
+  });
+  app.post<{ Params: { userId: string } }>(path + "/person-keys/:userId/reissue", async (request, reply) => {
+    if (request.headers["x-soulstream-agent-session-id"] !== undefined || await access.agentActor?.(request)) return reply.code(403).send();
+    const actor = await requireAdmin(request, reply, access);
+    if (!actor) return reply;
+    const id = nodeId.safeParse(request.params.userId);
+    if (!id.success) return reply.code(400).send({ reason: "invalid_user" });
+    const result = await restorePersonKey(personDeps, id.data, actor);
+    return "reason" in result ? reply.code(409).send(result) : result;
+  });
 
   function route<T>(
     method: "GET" | "PUT" | "DELETE" | "POST",

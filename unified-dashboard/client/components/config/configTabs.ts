@@ -94,7 +94,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
 export const DEFAULT_CONFIG_TAB_ID = "appearance";
 
 export function visibleConfigTabs(isAdmin: boolean, translate: (key: string) => string, canManageAccounts = false, settingsPages: readonly string[] = []): ConfigTabDefinition[] {
-  return CONFIG_TABS.filter(tab => isAdmin || !tab.adminOnly || settingsPages.includes(tab.id) || (canManageAccounts && tab.id === "coding_agents")).map(tab => ({
+  return CONFIG_TABS.filter(tab => isAdmin || !tab.adminOnly || (tab.id !== "agent_owners" && settingsPages.includes(tab.id)) || (canManageAccounts && tab.id === "coding_agents")).map(tab => ({
     ...tab,
     label: translate(tab.label),
     shortLabel: tab.shortLabel ? translate(tab.shortLabel) : undefined,

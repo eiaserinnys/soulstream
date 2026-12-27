@@ -5,6 +5,7 @@ export type CardDispatchSettingsRouteOptions = AdminAccessProvider & {
     get(): Promise<CardDispatchSettings>;
     put(input: {
         nodeConcurrency?: unknown;
+        workerPools?: unknown;
         reviewMeetsDependency?: unknown;
         startReleasedDependents?: unknown;
         expectedVersion: number;
@@ -26,7 +27,8 @@ export function registerCardDispatchSettingsRoutes(app: FastifyInstance, options
                     const body = request.body as Record<string, unknown> | null;
                     if (!body || typeof body !== "object" || Array.isArray(body))
                         throw new CardDispatchSettingsError(422, "CARD_DISPATCH_INVALID", "Request body must be a JSON object");
-                    return { settings: await options.put({ nodeConcurrency: body.nodeConcurrency, reviewMeetsDependency: body.reviewMeetsDependency,
+                    return { settings: await options.put({ nodeConcurrency: body.nodeConcurrency, workerPools: body.workerPools,
+                        reviewMeetsDependency: body.reviewMeetsDependency,
                         startReleasedDependents: body.startReleasedDependents, expectedVersion: body.expectedVersion as number, updatedBy: email }) };
                 }
                 catch (error) {

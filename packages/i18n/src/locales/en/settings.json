@@ -328,8 +328,8 @@
       "send": "Send"
     },
     "agent_owners": {
-      "label": "Agents without an owner",
-      "description": "Give agents a new owner"
+      "label": "Handover",
+      "description": "Review what people left behind and assign new owners"
     },
     "contradictions": {
       "label": "Contradictions",

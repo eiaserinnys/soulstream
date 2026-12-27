@@ -962,3 +962,71 @@ describe("SessionCommandRouter node concurrency saturation", () => {
     expect(viaOption.command.message).toMatchObject({ bypass_concurrency_limit: true });
   });
 });
+
+describe("SessionCommandRouter least loaded candidate node", () => {
+  function registryWithNodes(nodes: Array<{
+    nodeId: string;
+    maxConcurrent: number;
+    running: number;
+    resources?: { cores: number; loadAvg1m: number | null; availableBytes?: number };
+  }>): InMemoryNodeRegistry {
+    const registry = new InMemoryNodeRegistry();
+    for (const node of nodes) {
+      const totalBytes = 8 * 1024 ** 3;
+      const availableBytes = node.resources?.availableBytes ?? 4 * 1024 ** 3;
+      registry.registerNode({
+        type: "node_register",
+        node_id: node.nodeId,
+        agents: [{ id: "fake-agent", backend: "codex" }],
+        supported_backends: ["codex"],
+        capabilities: { runner_inventory_v1: true, max_concurrent: node.maxConcurrent },
+        ...(node.resources ? { resources: {
+          collectedAt: "2026-12-26T00:00:00.000Z",
+          cpu: { usagePercent: 50, cores: node.resources.cores, loadAvg1m: node.resources.loadAvg1m },
+          memory: { usagePercent: 50, usedBytes: totalBytes - availableBytes, availableBytes, totalBytes },
+          disk: null,
+          diskQueue: null,
+        } } : {}),
+      });
+      registry.receiveNodeMessage(node.nodeId, {
+        type: "runner_inventory",
+        running_session_ids: Array.from({ length: node.running }, (_, index) => `${node.nodeId}-running-${index}`),
+      });
+    }
+    return registry;
+  }
+
+  it("picks the least loaded candidate only inside the candidate list", () => {
+    const registry = registryWithNodes([
+      { nodeId: "worker-a", maxConcurrent: 8, running: 4 },
+      { nodeId: "worker-b", maxConcurrent: 8, running: 1 },
+      { nodeId: "worker-idle-outside", maxConcurrent: 8, running: 0 },
+    ]);
+    const router = new SessionCommandRouter({ registry });
+
+    expect(router.pickLeastLoadedNode(["worker-a", "worker-b"])).toBe("worker-b");
+  });
+
+  it("prefers the candidate with lower cpu load per core at the same session ratio", () => {
+    const registry = registryWithNodes([
+      { nodeId: "worker-hot", maxConcurrent: 8, running: 1, resources: { cores: 2, loadAvg1m: 1.2 } },
+      { nodeId: "worker-cool", maxConcurrent: 8, running: 1, resources: { cores: 2, loadAvg1m: 0.4 } },
+    ]);
+    const router = new SessionCommandRouter({ registry });
+
+    expect(router.pickLeastLoadedNode(["worker-hot", "worker-cool"])).toBe("worker-cool");
+  });
+
+  it("excludes overloaded, saturated, and disconnected candidates and returns undefined when none remain", () => {
+    const registry = registryWithNodes([
+      { nodeId: "worker-overloaded", maxConcurrent: 8, running: 0, resources: { cores: 2, loadAvg1m: 3 } },
+      { nodeId: "worker-full", maxConcurrent: 2, running: 2 },
+      { nodeId: "worker-idle", maxConcurrent: 8, running: 0 },
+    ]);
+    const router = new SessionCommandRouter({ registry });
+
+    expect(router.pickLeastLoadedNode(["worker-overloaded", "worker-full", "worker-missing"])).toBeUndefined();
+    expect(router.pickLeastLoadedNode(["worker-overloaded", "worker-full", "worker-missing", "worker-idle"]))
+      .toBe("worker-idle");
+  });
+});

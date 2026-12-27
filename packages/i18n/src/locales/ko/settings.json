@@ -328,8 +328,8 @@
       "send": "보내기"
     },
     "agent_owners": {
-      "label": "소유자 없는 에이전트",
-      "description": "에이전트에게 새 소유자 지정"
+      "label": "인계",
+      "description": "떠난 사용자가 남긴 항목 확인 및 인계"
     },
     "contradictions": {
       "label": "권한 충돌",

@@ -38,6 +38,7 @@ export function createAtomConnectionRepository(sql: LivePostgresSql) {
   }
 
   async function clear(tx: LivePostgresSql) {
+    await tx`UPDATE atom_person_keys SET secret=NULL, updated_at=now() WHERE secret IS NOT NULL`;
     await tx`UPDATE handovers SET atom_state='not_connected', atom_retry_at=NULL, atom_error=NULL
       WHERE ended_at IS NULL OR atom_retry_at IS NOT NULL`;
     await tx`DELETE FROM atom_branch_mappings`;
