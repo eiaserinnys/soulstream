@@ -237,6 +237,9 @@ it("changes direct and group permissions on the next request, including hidden s
     const teamEntries = [{agentTeamId: team!.id, level:"use",effect:"allow"}];
     const catalogRole = async () => (await app.inject({url:"/api/admin/roles"})).json().roles.find((r:{id:string})=>r.id===roleId);
     const teamOnly = {id:roleId,name,entries:[],replaceTeamEntries:true,teamEntries};
+    const missingId = await app.inject({method:"POST",url:"/api/admin/roles",payload:{...teamOnly,id:undefined,name:"Missing team role"}});
+    expect(missingId.statusCode).toBe(400);
+    expect(await sql`SELECT FROM roles WHERE name='Missing team role'`).toHaveLength(0);
     const others = () => sql`SELECT * FROM role_entries WHERE role_id=${roleId} AND resource_kind <> 'agent_team' ORDER BY id`;
     const previous = await others();
     await put("roles",{...teamOnly,name:"Ignored",replaceBackendEntries:true,replaceAgentEntries:true,replaceSettingsEntries:true});

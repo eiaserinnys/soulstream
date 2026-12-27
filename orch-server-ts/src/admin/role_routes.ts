@@ -85,6 +85,8 @@ const role = named.extend({
       }),
     ]),
   ),
+}).refine(b => !b.replaceTeamEntries || b.id, {
+  path: ["id"], message: "Role id is required to replace team entries",
 });
 const group = named.extend({ memberIds: z.array(uuid), roleIds: z.array(uuid).optional() });
 const assignment = z.union([

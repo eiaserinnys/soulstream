@@ -17,6 +17,7 @@ const app = Fastify(),
   base = "/api/agent-teams",
   roleCardNodeId = randomUUID();
 let h: PagePostgresHarness;
+const executionAttempts: string[] = [];
 const users = new Map<string, { id: string; email: string; isAdmin: boolean }>();
 const roles = new Map<string, string>();
 const run = { folderId: "work", title: "Task", request: "private request", idempotencyKey: "once" };
@@ -89,7 +90,10 @@ beforeAll(async () => {
     sql: db,
     cards,
     validate: async (card) => {
-      if (card.title === "Failure") throw new Error("Node disconnected");
+      executionAttempts.push(card.id);
+      if (card.title === "Failure") throw Object.assign(new Error("Node disconnected"), { statusCode: 409 });
+      if (card.title === "Denied") throw Object.assign(new Error("Profile denied"), { statusCode: 403 });
+      if (card.title === "Internal") throw new Error("private database failure");
       return { nodeId: card.node_id!, agentId: card.assignee_agent_id!, modelPreset: card.model_preset! };
     },
     launch: async (input) => {
@@ -109,7 +113,8 @@ beforeAll(async () => {
     person: async (req) => users.get(req.headers.who === "session" ? "admin" : String(req.headers.who)) ?? null,
     profileUse: createProfileUseAccess(resolver, () => {}),
     defaultNode: () => "node",
-    folderEdit: async (req) => req.headers.who !== "view",
+    folderEdit: async (req, id) => req.headers.who !== "view" && id === "work",
+    allowedFolderIds: async () => ["work"],
     presets: async (email, node) => [
       { id: "chosen", reason: "limit_rejected" },
       { id: "default", reason: null },
@@ -308,4 +313,54 @@ it("returns the same card to simultaneous starts with one key", async () => {
   expect(new Set(ids).size).toBe(1);
   expect(await h.sql`SELECT id FROM cards WHERE brief LIKE ${"%" + team.id + "%"}`).toEqual([{ id: ids[0] }]);
   expect(await h.sql`SELECT FROM audit_entries WHERE item_id=${team.id} AND action='agent_team.start'`).toHaveLength(1);
+});
+
+it("uses place, node and profile defaults in order and only requires a preset for the lead", async () => {
+  const team = await make([place("a", true), place("b"), place("c")].map((m) =>
+    m.agentId === "c" ? m : { ...m, modelPreset: null }));
+  const path = "/" + team.id;
+  await h.sql`UPDATE agent_profiles SET default_preset=null WHERE agent_id='b'`;
+  await h.sql`INSERT INTO agent_profile_node_bindings(agent_id,node_id,workspace_dir,overrides)
+    VALUES ('a','node','work','{"default_preset":"other"}'),('c','node','work','{"default_preset":"restricted"}')`;
+  const started = await call("use", "POST", path + "/start", run);
+  expect(started.statusCode, started.body).toBe(200);
+  const [saved] = await h.sql`SELECT model_preset,brief FROM cards WHERE id=${started.json().card.id}`;
+  expect(saved!.model_preset).toBe("other");
+  expect(JSON.parse(saved!.brief.split("\n")[1]).map((m: { modelPreset: string | null }) => m.modelPreset))
+    .toEqual(["other", null, "chosen"]);
+  await h.sql`UPDATE agent_profiles SET default_preset=null WHERE agent_id='a'`;
+  const check = await call("use", "POST", path + "/check", { folderId: "work", nodeId: "elsewhere" });
+  expect(check.json().problems).toEqual([{ code: "lead_preset_required", placeId: team.members[0].id }]);
+});
+
+it("refuses a moved card on replay and filters inaccessible links on success and refusal", async () => {
+  const team = await make([place("c", true)]);
+  const path = "/" + team.id + "/start";
+  const denied = { ...run, title: "Denied", idempotencyKey: "denied" };
+  const moved = (await call("use", "POST", path, denied)).json().card.id;
+  await h.sql`INSERT INTO folders(id,name,created_by_user_id) VALUES('hidden','Hidden',${users.get("admin")!.id})`;
+  await h.sql`UPDATE cards SET folder_id='hidden' WHERE id=${moved}`;
+  const retry = await call("use", "POST", path, denied);
+  expect(retry.statusCode).toBe(403);
+  expect(retry.json()).not.toHaveProperty("card");
+  expect(executionAttempts.filter(id => id === moved)).toHaveLength(1);
+  for (const [title, status] of [["Success", 200], ["Failure", 409]] as const) {
+    const payload = { ...run, title, idempotencyKey: title };
+    const id = (await call("use", "POST", path, payload)).json().card.id;
+    await h.sql`INSERT INTO card_links(id,from_card_id,to_card_id,on_status) VALUES(${randomUUID()},${id},${moved},'done')`;
+    const replay = await call("use", "POST", path, payload);
+    expect(replay.statusCode).toBe(status);
+    expect(replay.json().card.links.outgoing).toEqual([]);
+  }
+});
+
+it("preserves execution refusal status and sends internal errors to server error handling", async () => {
+  const team = await make([place("c", true)]);
+  const start = (title: string) => call("use", "POST", "/" + team.id + "/start", { ...run, title, idempotencyKey: title });
+  const denied = await start("Denied");
+  expect(denied.statusCode).toBe(403);
+  expect(denied.json()).toMatchObject({ card: { title: "Denied" }, reason: "Profile denied" });
+  const internal = await start("Internal");
+  expect(internal.statusCode).toBe(500);
+  expect(internal.body).not.toContain("private database failure");
 });

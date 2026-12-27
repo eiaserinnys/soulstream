@@ -46,7 +46,8 @@ type Options = {
   presets: (email: string, node: string) => Promise<readonly { id: string; reason: string | null }[]>;
   defaultNode: () => string | null;
   folderEdit: (req: FastifyRequest, id: string) => Promise<boolean>;
-  cards: () => Promise<Pick<CardControlPlaneService, "createCard" | "getCard">>;
+  allowedFolderIds: (req: FastifyRequest) => Promise<readonly string[] | null>;
+  cards: () => Promise<Pick<CardControlPlaneService, "createCard" | "getCard" | "getCardAccessMeta">>;
   executor: () => Promise<Pick<CardExecutionService, "execute">>;
 };
 function fail(statusCode: number, message: string): never {
@@ -147,7 +148,9 @@ async function check(options: Options, req: FastifyRequest, user: Person, team: 
   const policy = await options.profileUse.resolve({ user: user.id });
   const presets = await options.presets(user.email, nodeId);
   const profiles = await options.sql<{ agent_id: string; default_preset: string | null; active: boolean }[]>`
-    SELECT p.agent_id,p.default_preset,u.id IS NOT NULL AS active FROM agent_profiles p
+    SELECT p.agent_id,COALESCE(b.overrides->>'default_preset',p.default_preset) AS default_preset,
+      u.id IS NOT NULL AS active FROM agent_profiles p
+    LEFT JOIN agent_profile_node_bindings b ON b.agent_id=p.agent_id AND b.node_id=${nodeId}
     LEFT JOIN users u ON u.id=p.owner_user_id AND NOT u.disabled
     WHERE p.agent_id=ANY(${team.members.map((m) => m.agentId).filter(Boolean)}::text[])`;
   const members = team.members.map(({ id: placeId, agentId, isLead, roleCardNodeId, modelPreset }) => {
@@ -158,7 +161,9 @@ async function check(options: Options, req: FastifyRequest, user: Person, team: 
       if (!profile.active) problems.push({ code: "agent_owner_left", placeId, agentId });
     }
     modelPreset ??= profile?.default_preset ?? null;
-    if (profile || modelPreset) {
+    if (modelPreset === null) {
+      if (isLead && profile) problems.push({ code: "lead_preset_required", placeId });
+    } else {
       const preset = presets.find((p) => p.id === modelPreset);
       if (!preset) problems.push({ code: "preset_missing", placeId, modelPreset });
       else if (preset.reason === "no_account_permission") problems.push({ code: "preset_use", placeId, modelPreset });
@@ -217,7 +222,13 @@ export function registerAgentTeams(app: FastifyInstance, options: Options) {
     return reply.code(204).send();
   });
   for (const operation of ["check", "start"]) {
-    app.post<Params>(base + "/:id/" + operation, async (req, reply) => {
+    app.post<Params>(base + "/:id/" + operation, {
+      // Keep the original error for the production onError hook, but hide internal messages.
+      errorHandler(error, _req, reply) {
+        if (error.statusCode && error.statusCode >= 400 && error.statusCode < 500) throw error;
+        return reply.code(500).send({ message: "Internal Server Error" });
+      },
+    }, async (req, reply) => {
       const user = await person(req),
         team = await read(sql, user, req.params.id, "view");
       const launch = operation === "start" ? parse(start, req.body) : null;
@@ -257,18 +268,32 @@ export function registerAgentTeams(app: FastifyInstance, options: Options) {
       });
       const cardId = created.operation.target_id;
       if (!created.idempotent) await audit(sql, user, team.id, "start", cardId);
+      const current = await cards.getCardAccessMeta(cardId);
+      if (!current) fail(404, "Card not found");
+      if (!(await options.folderEdit(req, current.folder_id))) fail(403, "Folder access denied");
+
+      const responseCard = async () => {
+        const allowed = await options.allowedFolderIds(req);
+        const detail = await cards.getCard(cardId, allowed);
+        if (!detail) fail(404, "Card not found");
+        if (allowed !== null && !allowed.includes(detail.card.folder_id)) fail(403, "Folder access denied");
+        return serializeCardRow(detail.card);
+      };
+      const executor = await options.executor();
+      let result;
       try {
-        const result = await (await options.executor()).execute({ ...actor, cardId, idempotencyKey: key });
-        return reply
-          .code(result.execution.state === "pending" ? 202 : 200)
-          .send({ ...result, card: serializeCardRow(result.card) });
+        result = await executor.execute({ ...actor, cardId, idempotencyKey: key });
       } catch (error) {
-        const detail = await cards.getCard(cardId);
-        if (!detail) throw error;
-        return reply
-          .code(409)
-          .send({ card: serializeCardRow(detail.card), reason: error instanceof Error ? error.message : "Run failed" });
+        const status = (error as { statusCode?: unknown } | null)?.statusCode;
+        if (typeof status !== "number" || !Number.isInteger(status) || status < 400 || status >= 500) throw error;
+        return reply.code(status).send({
+          card: await responseCard(),
+          reason: error instanceof Error ? error.message : "Run failed",
+        });
       }
+      return reply
+        .code(result.execution.state === "pending" ? 202 : 200)
+        .send({ ...result, card: await responseCard() });
     });
   }
 }

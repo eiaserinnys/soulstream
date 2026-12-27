@@ -1,3 +1,4 @@
+import { cardAllowedFolderIds } from "./cards/card_route_body.js";
 import { registerAgentTeams } from "./agent-teams/routes.js";
 import { isBoardFolderAllowed, normalizeBoardAccess } from "./board/board_access.js";
 import { effectiveSessionPerson } from "./session/effective_session_person.js";
@@ -1572,6 +1573,10 @@ export async function createLiveProductionApplication(
     async presets(email, node) {
       const viewer = await accountViewer(email);
       return viewer ? providers.modelPresetAvailability.listForNode(node, viewer) ?? [] : [];
+    },
+    allowedFolderIds(request) {
+      const routes = providers.folderRoutes;
+      return cardAllowedFolderIds(routes, () => routes.accessProvider.resolveAccess(request));
     },
     async folderEdit(request, folderId) {
       if (folderId === "claude" || folderId === "llm") return false;
