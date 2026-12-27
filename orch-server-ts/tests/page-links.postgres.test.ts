@@ -54,18 +54,22 @@ it("authorizes saved links before issuing keys and isolates every bounded compil
     await sql`INSERT INTO sessions(session_id,node_id,created_by_user_id,agent_owner_user_id,metadata)
       VALUES ('pas','local',${a},${b},'[{"type":"persistent_session","value":{"enabled":true}}]')`;
     const nodeId = randomUUID();
+    const closed = randomUUID();
     const service = {
       pageAccess: async () => new PageAccess(sql as never),
-      getPage: async (page_id: string) => ({ blocks: ["full","index","titles"].map(mode => ({
-        id: mode, page_id, block_type: "atom_ref", properties: { instance: "atom", nodeId, depth: 2, limit: 4, mode },
-      })) }),
+      getPage: async (page_id: string) => ({ blocks: [
+        ...["full","index","titles"].map(mode => ({
+          id: mode, page_id, block_type: "atom_ref", properties: { instance: "atom", nodeId, depth: 2, limit: 4, mode },
+        })),
+        { id: "closed", page_id, block_type: "atom_ref", properties: { instance: "atom", nodeId: closed } },
+      ] }),
     } as unknown as PageYjsService;
     registerPageYjsHostOperationRoutes(app, { service, authBearerToken: "worker", nodeCredentials: null,
       readPageLinks: (...args) => readPageLinks(deps, ...args) });
-    const request = async (session = "a@test", block = "full", page = "p", node = "local", extra = {}) => {
+    const request = async (session = "a@test", block: string | string[] = "full", page = "p", node = "local", extra = {}) => {
       const response = await app.inject({ method: "POST", url: "/api/page-yjs/host/read-context-links",
         headers: { authorization: "Bearer worker", "x-soulstream-node-id": node },
-        payload: { context_session_id: session, links: [{ page_id: page, block_id: block, ...extra }] } });
+        payload: { context_session_id: session, links: [block].flat().map(block_id => ({ page_id: page, block_id, ...extra })) } });
       return response.json();
     };
     const people = users.map(u => ({ id: randomUUID(), email: u.email, is_active: true, role: "editor",
@@ -88,6 +92,9 @@ it("authorizes saved links before issuing keys and isolates every bounded compil
       const person = people.find(p => p.id === key?.owner_user_id);
       if (!person || path !== "/mcp") throw Error("unexpected request");
       calls.push(body.params);
+      if (body.params.arguments.node_id === closed) {
+        return Response.json({ result: { isError: true, content: [{ type: "text", text: "nodeNotFound" }] } });
+      }
       return Response.json({ result: { isError: error, content: [{ type: "text",
         text: revoked ? "public" : "private title " + person.email }] } });
     });
@@ -113,6 +120,14 @@ it("authorizes saved links before issuing keys and isolates every bounded compil
     const compile = (depth: number, titles_only: boolean) => ({ name:"compile_subtree",
       arguments:{ node_id:nodeId, depth, titles_only, max_chars:50000, limit:4, include_ids:true } });
     expect(calls).toEqual([...Array(4).fill(compile(2,false)),compile(0,false),compile(1,true),compile(0,false),compile(2,true)]);
+    for (const order of [["full", "closed"], ["closed", "full"]]) {
+      expect.soft(await request("a@test", order), order.join(" then ")).toEqual(read("a@test"));
+    }
+    for (const content of [[], [{ type: "text", text: "  " }], [{ text: "missing type" }]]) {
+      atom.mockResolvedValueOnce(Response.json({ result: { content: [{ type: "text", text: "partial root" }] } }));
+      atom.mockResolvedValueOnce(Response.json({ result: { content } }));
+      expect.soft(await request("a@test", ["titles", "full"])).toEqual(read("a@test"));
+    }
     revoked = true;
     expect(await request()).toMatchObject([{ root:"public" }]);
     // One deadline for both requests in titles mode, even when a fetch

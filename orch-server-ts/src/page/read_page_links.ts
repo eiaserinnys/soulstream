@@ -63,19 +63,22 @@ async function readBatch(deps: Dependencies, service: PageYjsService, node: stri
         const { nodeId, depth, mode, titlesOnly, limit } = parsed.data;
         const render = mode ?? (titlesOnly ? "titles" : "full");
         async function compile(level: number, titles: boolean) {
-          if (signal.aborted || !user) return;
+          if (signal.aborted || !user) return null;
           const output = await callAtomAsPerson(deps, user, "page_links", {
             name: "compile_subtree",
             arguments: { node_id: nodeId, depth: level, titles_only: titles, include_ids: true, max_chars: 50000,
               ...(limit === undefined ? {} : { limit }) },
           }, signal);
-          if ("reason" in output) return;
+          // A helper failure applies to the batch. An invalid Atom answer affects only this link.
+          if ("reason" in output) return null;
           return answer.safeParse(output.result).data?.content[0]?.text;
         }
         const root = await compile(render === "full" ? depth : 0, false);
-        if (!root) return [];
+        if (root === null) return [];
+        if (!root) continue;
         const titles = render === "full" ? undefined : await compile(render === "index" ? 1 : depth, true);
-        if (render !== "full" && !titles) return [];
+        if (titles === null) return [];
+        if (render !== "full" && !titles) continue;
         results.push({ ...link, node_id: nodeId, root, titles, mode: render });
       }
     }
