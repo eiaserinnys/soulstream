@@ -157,6 +157,10 @@
   grid-template-columns: auto minmax(0, 1fr) auto auto;
 }
 
+.search-desk-row .v3-run-card-summary {
+  color: var(--v3-text-secondary);
+}
+
 .search-desk-row .v3-run-card-turn {
   grid-column: 1 / -1;
 }
@@ -609,4 +613,17 @@
   .search-band [data-search-band-close] {
     order: 2;
   }
+}
+
+.search-desk-preview.team-preview {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--v3-stroke-default) transparent;
+}
+
+.team-excerpt {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: var(--v3-type-body) var(--v3-font-family);
 }

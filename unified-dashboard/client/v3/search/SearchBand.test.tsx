@@ -292,6 +292,20 @@ describe("search result band", () => {
     expect(requireBand().querySelector("[data-search-band-evidence]")?.textContent).toContain("근거 1/2");
   });
 
+  it("returns to the explored session query from List after a different team search", async () => {
+    loadStore({ query: "일치", rows: [row("session-a", {
+      title: "첫 세션",
+      matches: [{ event_id: 1, event_type: "user_message", excerpt: "일치" }],
+    })] });
+    view = renderBand({ onOpenSession: vi.fn(async () => true) });
+    await confirmRow(0);
+    act(() => useSearchSessionStore.setState({ team: true, query: "다른 검색" }));
+    await click(requireBand().querySelector<HTMLElement>("[data-search-band-list]")!);
+    await settle();
+    expect(document.querySelector<HTMLInputElement>(".search-desk-input input")?.value).toBe("일치");
+    expect(document.querySelector(".search-desk-row")?.textContent).toContain("첫 세션");
+  });
+
   it("hides the evidence button when the session has one match", async () => {
     loadStore({
       query: "하나",

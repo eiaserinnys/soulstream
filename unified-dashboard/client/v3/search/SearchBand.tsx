@@ -154,7 +154,10 @@ export function SearchBand() {
         size="sm"
         data-search-band-list=""
         aria-label={t("admin.search.bandList")}
-        onClick={() => actions.openSearchList()}
+        onClick={() => {
+          useSearchSessionStore.setState({ team: false, query: exploration.query });
+          actions.openSearchList();
+        }}
       >
         <span>{t("admin.search.bandList")}</span>
         <List aria-hidden="true" />
