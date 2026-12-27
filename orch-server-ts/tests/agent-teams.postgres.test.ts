@@ -299,3 +299,13 @@ it("keeps the card and returns the reason if execution fails", async () => {
   expect(reason).toBe("Node disconnected");
   expect(await h.sql`SELECT title FROM cards WHERE id=${card.id}`).toEqual([{ title: "Failure" }]);
 });
+
+it("returns the same card to simultaneous starts with one key", async () => {
+  const team = await make([place("a", true)]);
+  const responses = await Promise.all(Array.from({ length: 3 }, () => call("use", "POST", "/" + team.id + "/start", run)));
+  for (const response of responses) expect([200, 202], response.body).toContain(response.statusCode);
+  const ids = responses.map(response => response.json().card.id);
+  expect(new Set(ids).size).toBe(1);
+  expect(await h.sql`SELECT id FROM cards WHERE brief LIKE ${"%" + team.id + "%"}`).toEqual([{ id: ids[0] }]);
+  expect(await h.sql`SELECT FROM audit_entries WHERE item_id=${team.id} AND action='agent_team.start'`).toHaveLength(1);
+});

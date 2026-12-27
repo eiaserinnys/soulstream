@@ -177,6 +177,7 @@ import {
   createLiveSearchDbConnectionFactory,
   createLiveDbSqlResolver,
   type LiveDbSqlResolver,
+  type LivePostgresSql,
 } from "./runtime/live_db_sql.js";
 import type { LiveProviderDependencies } from "./runtime/live_provider_dependencies.js";
 import {
@@ -1560,7 +1561,7 @@ export async function createLiveProductionApplication(
     cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
   });
   registerAgentTeams(app, {
-    sql: await sqlResolver.resolveSql(),
+    sql: productionSql as unknown as LivePostgresSql,
     profileUse: { resolve(actor, tx) {
       if (!profileUse) throw new Error("Profile access unavailable");
       return profileUse.resolve(actor, tx);

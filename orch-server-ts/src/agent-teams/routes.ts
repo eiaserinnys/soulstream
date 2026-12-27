@@ -238,7 +238,7 @@ export function registerAgentTeams(app: FastifyInstance, options: Options) {
       const actor = { actorKind: "user" as const, actorSessionId: null, actorUserId: user.email };
       const key = `team:${team.id}:${user.id}:${idempotencyKey}`;
       const cards = await options.cards();
-      const created = await cards.createCard({
+      const create = () => cards.createCard({
         ...actor,
         folderId: body.folderId,
         title,
@@ -248,6 +248,12 @@ export function registerAgentTeams(app: FastifyInstance, options: Options) {
         modelPreset: lead.modelPreset,
         assignee: { kind: "agent", agentId: lead.agentId! },
         idempotencyKey: key,
+      });
+      const created = await create().catch((error: unknown) => {
+        const conflict = error as { code?: string; constraint_name?: string };
+        if (conflict?.code !== "23505" || conflict.constraint_name !== "uq_folder_ops_idem") throw error;
+        // A concurrent create committed first. Replay through the normal payload and key checks.
+        return create();
       });
       const cardId = created.operation.target_id;
       if (!created.idempotent) await audit(sql, user, team.id, "start", cardId);
