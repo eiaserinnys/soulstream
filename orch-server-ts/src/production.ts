@@ -1,6 +1,6 @@
-import { cardAllowedFolderIds } from "./cards/card_route_body.js";
 import { registerAgentTeams } from "./agent-teams/routes.js";
 import { isBoardFolderAllowed, normalizeBoardAccess } from "./board/board_access.js";
+import { createSessionNotificationSink } from "./notifications/session_notification_sink.js";
 import { effectiveSessionPerson } from "./session/effective_session_person.js";
 import { createAtomAutoSync } from "./atom/atom_auto_sync.js";
 import { RuntimeConfigRuleError } from "./system/runtime_config_issue.js";
@@ -48,6 +48,7 @@ import { resolveAgentEffectivePermission, sessionToolOwner } from "./session/age
 import type { AgentProfileRecord } from "./node/agent_profile_routes.js";
 import { findModelPreset, findModelProvider, resolvePresetProvider, type ModelPreset, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import { projectRuntimeExecution } from "./node/agent_profile_execution.js";
+import { atomAttributionNextTurn } from "./session/single_run_person.js";
 import { selectTurnAccounts, steeringNextTurn, requireWorkerScope, type ExecutionAccounts } from "./session/session_command_router.js";
 import { knownModelCatalog, knownModelPresetsAndAliases } from "./model/model_catalog_source.js";
 import { captureSteeringLaunchInvokers, readSteeringDeliveryInvokers, hasSteeringCompletionScope, setSteeringExecutionTurn } from "./session/steering_delivery_invoker.js";
@@ -132,7 +133,7 @@ import {
   PushNotifier,
   SessionForegroundObserverTracker,
 } from "./push/push_notifier.js";
-import { normalizeUserPreferences } from "./user/user_preferences_routes.js";
+import { normalizeUserPreferences, notificationPreferencesFromUserPrefs } from "./user/user_preferences_routes.js";
 import { createProductionOutboundWebhook } from "./webhooks/production_wiring.js";
 import { ConversationHistory } from "./conversation/conversation_history.js";
 import { ExternalAccessGrantRepository } from "./external_access/external_access_grant_repository.js";
@@ -190,8 +191,8 @@ import { createLiveUiEventRepository } from "./runtime/live_ui_event_repository.
 import { createPageUpdatedEmitter } from "./runtime/page_updated_broadcaster.js";
 import { createCardDispatchRuntime } from "./cards/card_dispatch_runtime.js";
 import { CardDispatchRepository } from "./cards/card_dispatch_repository.js";
-import { resolveCardOwnerEmail } from "./cards/card_question_board.js";
-import { cardRouteErrorResponse } from "./cards/card_route_body.js";
+import { cardNotificationRecipients } from "./cards/card_question_board.js";
+import { cardAllowedFolderIds, cardRouteErrorResponse } from "./cards/card_route_body.js";
 import { createCardCommentAttachmentUploader } from "./cards/card_comment_attachment_upload.js";
 import { applyCardQuestionReply } from "./session/card_question_reply.js";
 import { dashboardFolderActor } from "./folders/folder_workspace_routes.js";
@@ -651,6 +652,7 @@ export async function createLiveProductionApplication(
     return backendPermissions({ kind: "user", id: user.id });
   };
   const pushNotifier = new PushNotifier({
+    canRead: (email, refs) => notificationRecipients.canRead(email, refs),
     canSeeClaudeAccount: async (email, id) => {
       const viewer = await accountViewer(email);
       if (!viewer) return false;
@@ -663,11 +665,20 @@ export async function createLiveProductionApplication(
     catalog: dbCatalogRepository.folderRouteProvider,
     resolveNodeEmail: (nodeId) =>
       anyStringOrEmpty(registry.getUserInfo(nodeId).email) || config.allowed_email || undefined,
+    loadNotificationPreferences: async (email) => {
+      const row = await dbCatalogRepository.userPreferencesRepository.get(email);
+      return notificationPreferencesFromUserPrefs(row?.prefs);
+    },
     loadRecipientLanguage: async (email) => {
       const preferences = await dbCatalogRepository.userPreferencesRepository.get(email.toLowerCase());
       return normalizeUserPreferences(preferences?.prefs).language;
     },
     onWarning: (message, error) => context.warn(warningMessage(message, error)),
+  });
+  const sessionNotificationSink = createSessionNotificationSink({
+    resolveSession: id => notificationRecipients.resolveSession(id),
+    findFolder: id => dbCatalogRepository.folderRouteProvider.findSessionFolderId(id),
+    notifier: pushNotifier,
   });
   const claudeAccountReloginNotifier = new ClaudeAccountReloginNotifier((alert) => {
     void pushNotifier.notifyClaudeAccountRelogin(alert);
@@ -799,9 +810,16 @@ export async function createLiveProductionApplication(
         SELECT ${effectiveSessionPerson(sql)} AS access_user_id, model_preset, model, session_type FROM sessions s WHERE session_id = ${id}
       `;
       const holdForNextTurn = steeringNextTurn(permission.access.restricted, id, session?.access_user_id, invokers);
+      const [delivery] = deliveryId
+        ? await sql<{ source: string }[]>`SELECT source FROM session_deliveries WHERE delivery_id = ${deliveryId}`
+        : [];
+      const attributeNextTurn = !!deliveryId
+        && !holdForNextTurn
+        && await atomAttributionNextTurn(delivery?.source, invokers.length > 0, permission.runPeople,
+          async () => (await resolveAgentEffectivePermission(sql, id, launch)).runPeople);
       const result = await executionAccounts(permission, id, session?.model_preset, session?.session_type, launch?.model ?? session?.model);
       return {
-        tier: permission.access.restricted ? "restricted" : "full", steeringNextTurn: holdForNextTurn,
+        tier: permission.access.restricted ? "restricted" : "full", steeringNextTurn: holdForNextTurn, attributeNextTurn,
         accounts: result.accounts,
         backend: result.backend === "llm" && !holdForNextTurn ? undefined : result.backend,
       };
@@ -831,6 +849,7 @@ export async function createLiveProductionApplication(
       (events) => { if (backgroundActive) recurringJobScheduler?.accept(events); },
       (events) => { if (backgroundActive) cardDispatcher?.accept(events); },
       async (events) => (await persistenceRepositoryProvider()).persistentReports!.acceptNodeEvents(events),
+      (events) => backgroundActive ? sessionNotificationSink(events) : undefined,
       (events) => childSessionCheckService?.acceptNodeEvents(events),
       (events) => { if (backgroundActive) persistentNodeConnectNotifier?.acceptNodeEvents(events); },
       (events) => { if (backgroundActive) outboundWebhookService?.accept(events); },
@@ -1139,6 +1158,9 @@ export async function createLiveProductionApplication(
   }
   const resolveSessionOwner: SessionOwnerResolver = async (id, deliveryIds) =>
     (await readSessionPermission(id, deliveryIds)).owner;
+  const notificationRecipients = cardNotificationRecipients(() => sqlResolver.resolveSql(), {
+    cardCreatorActor: id => cardExecutionOwnerRepository.cardCreatorActor(id),
+  });
   const adminAccess = createAgentAccessProvider({ provider: providers.adminUsersRoutes.provider,
     auth: { configuredToken: config.auth_bearer_token, environment: config.environment, nodeCredentials: nodeCredentialStore },
     resolveSessionOwner,
@@ -1153,20 +1175,18 @@ export async function createLiveProductionApplication(
     corsAllowedOrigins: config.cors_allowed_origins,
     onReportsChanged: updates => publishPersistentReports(updates),
     appendTimeline: (sessionId, event) => appendReportTimeline(sessionId, event),
-    onQuestionAsked: async ({cardId,questionId}) => {
-      const ownerEmail = await resolveCardOwnerEmail(cardId, {
-        cardCreatorActor: id => cardExecutionOwnerRepository.cardCreatorActor(id),
-        findUserByEmail: dbCatalogRepository.adminUsersRepository.findUserByEmail,
-        resolveSessionOwner,
-      });
+    onQuestionAsked: async ({cardId,questionId,actorUserId}) => {
       const outcome = await (await persistenceRepositoryProvider()).persistentReports!.placeQuestion(cardId, questionId);
-      if (ownerEmail) {
-        const cardService = await cardDispatchRuntime?.serviceProvider();
-        const cardDetail = await cardService?.getCard(cardId);
-        if (cardDetail) {
+      const cardService = await cardDispatchRuntime?.serviceProvider();
+      const cardDetail = await cardService?.getCard(cardId);
+      if (cardDetail) {
+        const ownerEmail = await notificationRecipients.resolveRecipient(cardDetail.card);
+        if (ownerEmail) {
+          const actorEmail = actorUserId ? await notificationRecipients.userEmail(actorUserId) : null;
           const question = cardDetail.questions.find(item => String(item.id) === questionId);
           await pushNotifier.notifyCardQuestion({
             ownerEmail,
+            actorEmail: actorEmail ?? undefined,
             cardId,
             questionId,
             folderId: cardDetail.card.folder_id,
@@ -1332,13 +1352,15 @@ export async function createLiveProductionApplication(
   const atomAutoSync = atomConnection && createAtomAutoSync({
     ...atomConnection, issuer: config.soulstream_public_url, warn: context.warn,
   });
+  const teamSearch = {
+    sql: productionSql, person: resolveDashboardPerson,
+    atom: atomConnection && { ...atomConnection, issuer: config.soulstream_public_url },
+    access: (request: FastifyRequest) => providers.cogitoRoutes.accessProvider!.resolveAccess(request),
+    cards: async () => (await cardDispatchRuntime.serviceProvider()).mcpRead,
+    sessions: providers.cogitoRoutes.searchProvider,
+  };
   const app = createApp({
-    teamSearch: {
-      sql: productionSql, person: resolveDashboardPerson,
-      access: request => providers.cogitoRoutes.accessProvider!.resolveAccess(request),
-      cards: async () => (await cardDispatchRuntime.serviceProvider()).mcpRead,
-      sessions: providers.cogitoRoutes.searchProvider,
-    },
+    teamSearch,
     auditRoutes: { access: adminAccess, sql: productionSql, resolvePerson: resolveDashboardPerson },
     oauthRoutes: {
       issuer: config.soulstream_public_url,
@@ -1440,6 +1462,7 @@ export async function createLiveProductionApplication(
       scheduleRepositoryProvider: createScheduleRepositoryProvider(sqlResolver),
       folderControlPlaneServiceProvider: createFolderControlPlaneServiceProvider(sqlResolver),
       databaseSchemaProvider: new LiveDatabaseSchemaProvider(sqlResolver),
+      teamSearch,
       mcpSkills,
       cardExecutionServiceProvider: cardDispatchRuntime.executionServiceProvider,
       lifecycle,
@@ -2225,6 +2248,7 @@ type ProductionRouteOptionDeps = {
   readonly scheduleRepositoryProvider?: NonNullable<CreateAppOptions["scheduleHostRoutes"]>["repositoryProvider"];
   readonly folderControlPlaneServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["controlPlaneServiceProvider"];
   readonly databaseSchemaProvider?: PublicDatabaseSchemaProvider;
+  readonly teamSearch?: McpHostOptions["teamSearch"];
   readonly mcpSkills?: McpHostOptions["skills"];
   readonly cardExecutionServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["cardExecutionServiceProvider"];
   readonly lifecycle?: OrchestratorLifecycle;
@@ -2267,6 +2291,7 @@ export function buildProductionRouteOptions({
   scheduleRepositoryProvider,
   folderControlPlaneServiceProvider,
   databaseSchemaProvider,
+  teamSearch,
   mcpSkills,
   cardExecutionServiceProvider,
   lifecycle,
@@ -2504,6 +2529,7 @@ export function buildProductionRouteOptions({
     ...(ephemeralLlmRoutes === undefined ? {} : { ephemeralLlmRoutes }),
     ...(folderControlPlaneServiceProvider ? {
       mcpHostRoutes: {
+        teamSearch,
         workerRepositories: persistenceRepositoryProvider,
         single, legacyServiceAccess: config.legacyServiceAccess,
         systemBearerToken: config.systemBearerToken,

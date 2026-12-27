@@ -65,7 +65,7 @@ export function createAtomAdminClient(
 ) {
   async function read<T>(
     path: string, schema: z.ZodType<T>, candidate?: string, signal = AbortSignal.timeout(5_000),
-    write?: { method: "POST" | "PATCH"; body: object },
+    write?: { method: "POST" | "PATCH" | "PUT"; body: object },
   ): Promise<T> {
     const key = candidate ?? await readKey();
     if (!key) throw new AtomAdminError("disconnected");
@@ -83,8 +83,8 @@ export function createAtomAdminClient(
         throw new AtomAdminError("refused");
       }
       if (!response.ok) throw new AtomAdminError("unavailable");
-      const payload = schema.parse(await response.json());
-      if (JSON.stringify(payload).includes(key)) throw new AtomAdminError("unavailable");
+      const payload = schema.parse(response.status === 204 ? undefined : await response.json());
+      if (JSON.stringify(payload)?.includes(key)) throw new AtomAdminError("unavailable");
       return payload;
     } catch (error) {
       if (error instanceof AtomAdminError) throw error;
@@ -92,7 +92,7 @@ export function createAtomAdminClient(
     }
   }
 
-  const send = <T>(method: "POST" | "PATCH", path: string, schema: z.ZodType<T>, body: object) =>
+  const send = <T>(method: "POST" | "PATCH" | "PUT", path: string, schema: z.ZodType<T>, body: object) =>
     read(path, schema, undefined, undefined, { method, body });
 
   const list = (parent?: string, signal?: AbortSignal) =>
@@ -109,6 +109,8 @@ export function createAtomAdminClient(
   return {
     people: () => read("people", z.array(person)),
     grants: () => read("grants", z.array(grant)),
+    grantWrite: (node_id: string, subject_id: string) =>
+      send("PUT", "grants", z.undefined(), { node_id, subject: "user", subject_id, level: "write" }),
     keys: () => read("keys", z.array(agentKey)),
     /** The new key opens nothing until permissions are applied. */
     createPersonKey: (agent_id: string, owner_user_id: string) =>

@@ -12,6 +12,7 @@
  */
 
 import type { Logger } from "pino";
+import { isSoulstreamMcpServerName, matchesSoulstreamMcpTool } from "@soulstream/mcp-contract";
 import {
   isHiddenConversationInput,
   isPersistentInitialInstructionInput,
@@ -351,6 +352,17 @@ export class EventPersistence extends EventTransitionPublisher {
   }
 }
 
+function redactSearchTeamResult(event: SSEEventPayload): SSEEventPayload {
+  if (event.type !== "tool_result" || typeof event.tool_name !== "string") return event;
+  const [, server, tool] = event.tool_name.split("/");
+  const isSearchTeam = event.tool_name === "search_team"
+    || matchesSoulstreamMcpTool(event.tool_name, "search_team")
+    || (event.tool_name.startsWith("mcp/") && !!server && isSoulstreamMcpServerName(server) && tool === "search_team");
+  if (!isSearchTeam) return event;
+  // Engines use several result envelopes. Do not archive any of them for this tool.
+  return { ...event, result: "[Team search result omitted from session history]" };
+}
+
 export function buildEventOutboxAppendInput(
   sessionId: string,
   event: SSEEventPayload,
@@ -364,7 +376,7 @@ export function buildEventOutboxAppendInput(
   const safeEvent = stripInternalPersistenceFields(
     sanitizeJsonValue(event),
   ) as SSEEventPayload;
-  const truncated = truncateEventStrings(omitInlineImageData(safeEvent));
+  const truncated = truncateEventStrings(omitInlineImageData(redactSearchTeamResult(safeEvent)));
   const archive = buildEventArchive(truncated.truncatedFields);
   const payload = truncated.payload as Record<string, unknown>;
   if (archive) {

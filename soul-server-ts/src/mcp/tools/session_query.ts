@@ -74,7 +74,7 @@ export function registerSessionQueryTools(server: McpServer, runtime: McpRuntime
       );
     },
   );
-  registerOrchestratorTools(server, runtime, [sessionTools.search_session_history]);
+  registerOrchestratorTools(server, runtime, [sessionTools.search_session_history, sessionTools.search_team]);
   registerOrchestratorTools(server, runtime, [sessionTools.search_sessions]);
   registerOrchestratorTools(server, runtime, [sessionTools.get_session_summary]);
 }

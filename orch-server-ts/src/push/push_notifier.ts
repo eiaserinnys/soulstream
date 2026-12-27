@@ -1,3 +1,6 @@
+import { ExpoPushChannel } from "./expo_push_channel.js";
+import { NotificationDispatcher, type NotificationAccess } from "../notifications/notification_dispatcher.js";
+import { normalizeNotificationPreferences, type NotificationPreferences } from "../notifications/notification_preferences.js";
 import { asRecord } from "@soulstream/wire-schema/json-record";
 import type { NodeRegistryEvent } from "../node/registry.js";
 import type { CardNotification } from "../cards/card_dispatcher.js";
@@ -55,6 +58,7 @@ export type ClaudeCentralAccountReloginPushData = {
 };
 
 export type PushNotifierOptions = {
+  readonly canRead: NotificationAccess;
   readonly canSeeClaudeAccount?: (email: string, id: string) => Promise<boolean>;
   readonly provider: PushNotificationProvider;
   readonly repository: PushNotificationRepository;
@@ -65,6 +69,7 @@ export type PushNotifierOptions = {
     sessionId: string,
   ) => Promise<PushSessionReviewState | undefined>;
   readonly resolveNodeEmail: (nodeId: string) => string | undefined;
+  readonly loadNotificationPreferences?: (email: string) => Promise<NotificationPreferences>;
   readonly loadRecipientLanguage?: (email: string) => Promise<NormalizedUserPreferences["language"]>;
   readonly foregroundObservers?: SessionForegroundObserverTracker;
   readonly onInfo?: (event: PushNotificationLogEvent) => void;
@@ -100,6 +105,20 @@ const PUSH_TITLE_PREFIXES = {
 } satisfies Record<NonNullable<NormalizedUserPreferences["language"]>, Record<"question" | "request" | "review", string>>;
 type PushLanguage = keyof typeof PUSH_TITLE_PREFIXES;
 
+const CARD_INTERVENTION_PREFIXES = {
+  ko: { blocked: "카드 막힘: ", user_turn: "응답 필요: " },
+  en: { blocked: "Card blocked: ", user_turn: "Your input is needed: " },
+  ja: { blocked: "カードがブロックされました：", user_turn: "入力が必要です：" },
+  "zh-Hans": { blocked: "卡片受阻：", user_turn: "需要你的回复：" },
+} satisfies Record<PushLanguage, Record<"blocked" | "user_turn", string>>;
+
+const SESSION_COPY = {
+  ko: { error: "세션 오류", input: "입력 요청", plan: "계획 승인 요청", approval: "승인 요청", open: "Soulstream에서 자세한 내용을 확인하세요." },
+  en: { error: "Session failed", input: "Input requested", plan: "Plan approval requested", approval: "Approval requested", open: "Open Soulstream for details." },
+  ja: { error: "セッションエラー", input: "入力が必要です", plan: "計画の承認が必要です", approval: "承認が必要です", open: "Soulstream で詳細を確認してください。" },
+  "zh-Hans": { error: "会话出错", input: "需要输入", plan: "需要批准计划", approval: "需要批准", open: "在 Soulstream 中查看详情。" },
+};
+
 const RELOGIN_COPY = {
   ko: {
     title: "클로드 계정 다시 로그인 필요",
@@ -129,6 +148,7 @@ const RELOGIN_COPY = {
 
 export type CardQuestionPushInput = {
   ownerEmail: string;
+  actorEmail?: string;
   cardId: string;
   questionId: string;
   folderId: string;
@@ -144,6 +164,7 @@ function cardQuestionPushTitle(input: CardQuestionPushInput, prefixes: typeof PU
 }
 
 export class PushNotifier {
+  private readonly dispatcher: NotificationDispatcher;
   private readonly pending = new Set<Promise<void>>();
   private readonly warn: (message: string, error?: unknown) => void;
   private readonly nowMs: () => number;
@@ -152,31 +173,75 @@ export class PushNotifier {
   constructor(private readonly options: PushNotifierOptions) {
     this.warn = options.onWarning;
     this.nowMs = options.nowMs ?? Date.now;
+    this.dispatcher = new NotificationDispatcher({
+      canRead: options.canRead,
+      resolveRecipients: async event => event.recipientEmail ? [event.recipientEmail] : [],
+      preferences: async email => options.loadNotificationPreferences
+        ? options.loadNotificationPreferences(email)
+        : normalizeNotificationPreferences(undefined),
+      folderMuted: folderId => this.folderExcludes(folderId),
+      render: async (event, email) => ({
+        ...event.copy(await this.recipientLanguage(email)),
+        data: event.data,
+      }),
+      channels: [new ExpoPushChannel(options, this.warn)],
+      warn: this.warn,
+    });
   }
 
   async notifyAuditFailure(email: string): Promise<boolean> {
     if (this.closed) return false;
-    return this.trackSend(this.sendToEmail(email, "Audit log write failed",
-      "Some audit events could not be saved. Check the server log for details.",
+    return this.trackSend(this.sendToEmail(email, () => ({ title: "Audit log write failed",
+      body: "Some audit events could not be saved. Check the server log for details." }),
       { kind: "audit_write_failed" }));
   }
 
-  async notifyCard(input: CardNotification): Promise<boolean> {
-    if (this.closed || input.kind !== "review") return false;
-    return this.trackSend(this.notifyReviewCard(input));
-  }
-
-  private async notifyReviewCard(input: CardNotification): Promise<boolean> {
-    if (await this.folderExcludes(input.folderId)) return false;
-    return this.sendToUser(input.nodeId, {
-      message: (language) => {
-        const title = PUSH_TITLE_PREFIXES[language].review + input.title;
+  async notifyCard(input: CardNotification, recipientEmail: string, actorEmail?: string): Promise<boolean> {
+    if (this.closed || input.kind === "question" || !recipientEmail) return false;
+    const cardKind = input.kind;
+    const kind = cardKind === "review" ? "card_review"
+      : cardKind === "blocked" ? "card_blocked" : "card_user_turn";
+    return this.trackSend(this.dispatcher.dispatch({
+      kind,
+      recipientEmail,
+      actorEmail,
+      refs: { cardId: input.cardId, folderId: input.folderId },
+      dedupeKey: input.operationId ? `card-operation:${input.operationId}` : undefined,
+      copy: language => {
+        const prefix = cardKind === "review" ? PUSH_TITLE_PREFIXES[language].review : CARD_INTERVENTION_PREFIXES[language][cardKind];
+        const title = prefix + input.title;
         return { title, body: title };
       },
-      cardId: input.cardId,
-      folderId: input.folderId,
-      kind: "card_review",
-    });
+      data: { kind, cardId: input.cardId, folderId: input.folderId },
+    }));
+  }
+
+  notifySession(input: {
+    kind: "session_attention" | "session_error";
+    email: string;
+    sessionId: string;
+    cardId?: string;
+    attentionKind?: string;
+    folderId?: string;
+    dedupeKey: string;
+    title: string;
+    body: string;
+  }): Promise<boolean> {
+    if (this.closed) return Promise.resolve(false);
+    return this.trackSend(this.dispatcher.dispatch({
+      kind: input.kind,
+      recipientEmail: input.email,
+      refs: { sessionId: input.sessionId, cardId: input.cardId, folderId: input.folderId },
+      dedupeKey: input.dedupeKey,
+      copy: language => {
+        const titles = SESSION_COPY[language];
+        const title = input.kind === "session_error" ? titles.error
+          : input.attentionKind === "input_request" ? titles.input
+          : input.attentionKind === "exit_plan_mode" ? titles.plan : titles.approval;
+        return { title, body: input.kind === "session_error" ? titles.open : input.body };
+      },
+      data: { kind: input.kind, sessionId: input.sessionId, cardId: input.cardId, folderId: input.folderId },
+    }));
   }
 
   /** Session events continue to update in-app state through their existing SSE path. */
@@ -190,22 +255,20 @@ export class PushNotifier {
   }
 
   private async notifyCardQuestionOwner(input: CardQuestionPushInput): Promise<boolean> {
-    try {
-      if (await this.folderExcludes(input.folderId)) return false;
-    } catch (error) {
-      this.warn(`Push folder settings lookup failed for ${input.cardId}`, error);
-    }
     const email = input.ownerEmail.trim();
     return this.sendToEmail(
       email,
-      cardQuestionPushTitle(input, PUSH_TITLE_PREFIXES[await this.recipientLanguage(email)]),
-      truncate(input.question, PUSH_BODY_MAX),
+      language => ({
+        title: cardQuestionPushTitle(input, PUSH_TITLE_PREFIXES[language]),
+        body: truncate(input.question, PUSH_BODY_MAX),
+      }),
       {
         kind: "card_question",
         cardId: input.cardId,
         questionId: input.questionId,
         folderId: input.folderId,
       },
+      input.actorEmail,
     );
   }
 
@@ -240,11 +303,10 @@ export class PushNotifier {
       );
       return false;
     }
-    return this.trackSend(this.recipientLanguage(email).then((language) => {
+    return this.trackSend(this.sendToEmail(email, language => {
       const copy = RELOGIN_COPY[language];
-      return this.sendToEmail(email, copy.title, copy.centralBody(input.accountEmail),
-        { kind: "claude_account_relogin", accountId: input.accountId });
-    }));
+      return { title: copy.title, body: copy.centralBody(input.accountEmail) };
+    }, { kind: "claude_account_relogin", accountId: input.accountId }));
   }
 
   async flush(): Promise<void> {
@@ -275,8 +337,8 @@ export class PushNotifier {
     notificationEvents: number;
     total: number;
   } {
-    void nowMs;
-    return { toolInputs: 0, notificationEvents: 0, total: 0 };
+    const notificationEvents = this.dispatcher.sweepExpired(nowMs);
+    return { toolInputs: 0, notificationEvents, total: notificationEvents };
   }
 
   private async recipientLanguage(email: string): Promise<PushLanguage> {
@@ -304,45 +366,28 @@ export class PushNotifier {
   ): Promise<boolean> {
     const email = this.options.resolveNodeEmail(nodeId)?.trim();
     if (!email) return false;
-    const { title, body } = message(await this.recipientLanguage(email));
-    return this.sendToEmail(email, title, body, data);
+    return this.sendToEmail(email, message, data);
   }
 
   private async sendToEmail(
     email: string,
-    title: string,
-    body: string,
+    copy: (language: PushLanguage) => { title: string; body: string },
     data: PushNotificationData | ClaudeCentralAccountReloginPushData | { kind: "audit_write_failed" },
+    actorEmail?: string,
   ): Promise<boolean> {
-    let tokens: readonly PushDeviceToken[];
-    try {
-      if (data.kind === "claude_account_relogin" && this.options.canSeeClaudeAccount &&
-          !await this.options.canSeeClaudeAccount(email, data.accountId)) return false;
-      tokens = await this.options.repository.listTokens(email);
-    } catch (error) {
-      this.warn(`Push token lookup failed for ${email}`, error);
-      return false;
-    }
-    const results = await Promise.all(tokens.map(async ({ deviceId, expoToken }) => {
-      let result: PushSendResult;
-      try {
-        result = await this.options.provider.send(expoToken, title, body, data);
-      } catch (error) {
-        this.warn(`Push send failed for ${email}/${deviceId}`, error);
-        return false;
-      }
-      if (result.invalidToken) {
-        try {
-          await this.options.repository.deleteToken(email, deviceId);
-        } catch (error) {
-          this.warn(`Push token cleanup failed for ${email}/${deviceId}`, error);
-        }
-      } else if (!result.ok) {
-        this.warn(`Push send rejected for ${email}/${deviceId}: ${result.error ?? "unknown"}`);
-      }
-      return result.ok;
-    }));
-    return results.some(Boolean);
+    if (data.kind !== "card_review" && data.kind !== "card_question" &&
+        data.kind !== "claude_account_relogin" && data.kind !== "audit_write_failed") return false;
+    return this.dispatcher.dispatch({
+      kind: data.kind,
+      recipientEmail: email,
+      actorEmail,
+      refs: {
+        folderId: "folderId" in data ? data.folderId : undefined,
+        cardId: "cardId" in data ? data.cardId : undefined,
+      },
+      copy,
+      data,
+    });
   }
 
   private trackSend(send: Promise<boolean>): Promise<boolean> {

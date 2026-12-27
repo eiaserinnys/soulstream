@@ -1,10 +1,11 @@
+import { searchAtom, type Identity } from "./team_atom.js";
 import { searchSessions } from "./team_sessions.js";
 import type { CardMcpReadService } from "../cards/card_mcp_read.js";
 import type { CogitoSearchProvider, CogitoSearchAccess } from "../cogito/cogito_routes.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { searchText } from "./team_text.js";
 
-const weights = { document: 1, page: 1, card: 1, session: 0.5 };
+const weights = { atom: 2, document: 1, page: 1, card: 1, session: 0.5 };
 type Kind = keyof typeof weights;
 type Hit = {
   kind: Kind;
@@ -16,6 +17,7 @@ type Hit = {
 };
 type Batch = { results: Hit[]; reason?: string; partial?: boolean };
 export type SearchDependencies = {
+  atom?: Parameters<typeof import("../atom/atom_person_keys.js").callAtomAsPerson>[0];
   sql: SqlClient;
   cards: () => Promise<Pick<CardMcpReadService, "searchCards">>;
   sessions: CogitoSearchProvider;
@@ -70,14 +72,17 @@ export async function collect(load: Record<Kind, () => Promise<Batch>>, limit: n
 }
 
 export async function teamSearch(
-  { sql, cards, sessions }: SearchDependencies,
+  deps: SearchDependencies,
   access: CogitoSearchAccess,
   admin: boolean,
   q: string,
   limit: number,
   signal: AbortSignal,
   deadlineAt: number,
+  identify: () => Promise<Identity>,
+  exclude?: string,
 ) {
+  const { sql, cards, sessions } = deps;
   const folders = await sql<{ id: string; name: string }[]>`SELECT id,name FROM folders
     WHERE NOT archived AND id NOT IN ('claude','llm')
     AND (${!access.restricted} OR id=ANY(${sql.array([...(access.allowedFolderIds ?? [])])}::text[]))`;
@@ -86,6 +91,7 @@ export async function teamSearch(
   const empty = { results: [], reason: "empty_query" };
   const response = await collect(
     {
+      atom: async () => q ? searchAtom(deps, q, identify, signal) : empty,
       document: () => searchText(sql, "document", q, ids, admin, deadlineAt),
       page: () => searchText(sql, "page", q, ids, admin, deadlineAt),
       async card() {
@@ -106,7 +112,7 @@ export async function teamSearch(
       },
       async session() {
         if (!q) return empty;
-        return searchSessions(sql, sessions, q, ids, signal, deadlineAt);
+        return searchSessions(sql, sessions, q, ids, signal, deadlineAt, exclude);
       },
     },
     limit,

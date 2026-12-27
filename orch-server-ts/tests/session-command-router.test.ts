@@ -834,7 +834,7 @@ describe("Claude endpoint environment precedence", () => {
   });
 });
 
-it("holds a restricted teammate for either owner and keeps self and Admin steering live", async () => {
+it("holds narrower steering for restricted execution", async () => {
   const { steeringNextTurn } = await import("../src/session/session_command_router.js");
   const teammate = [{ kind: "user" as const, userId: "teammate" }];
   expect(steeringNextTurn(true, "session", "member", teammate)).toBe(true);
