@@ -97,7 +97,8 @@ async function setup() {
     mainPas: main,
     installLanguage: "en",
     reads: async () => reads,
-    resolveCallerId: () => state.person.email,
+    resolveCallerId: request => request.headers.authorization ? null : state.person.email,
+    isAuthenticatedServiceRequest: request => request.headers.authorization === "Bearer service",
     resolveOwnerUserId: async () => state.person.id,
     defaultExecutionNodeId: () => "plain",
     connectedNodeIds: () => state.nodes,
@@ -106,7 +107,10 @@ async function setup() {
       return state.enabled;
     },
     modelCatalog: sampleModelCatalogStore(),
-    profiles: { listAgentProfiles: async () => ({ pas: { name: "PAS" } }) },
+    profiles: {
+      listAgentProfiles: async (node): Promise<Record<string, { name: string }>> =>
+        state.failure === "secondary" && node === "plain" ? {} : { pas: { name: "PAS" } },
+    },
     presets: {
       resolveStaticForNode: (_node, id) =>
         ({
@@ -142,10 +146,12 @@ async function setup() {
     createSession: async (request, body) => {
       expect(request).toHaveProperty("headers");
       launches.push(body);
+      if (state.failure === "full" || (state.failure === "busy" && body.nodeId === "plain"))
+        return { status: 429, body: { error: { code: "NODE_CONCURRENCY_LIMIT" } } };
       if (state.failure === "create") return { status: 503, body: { reason: "create" } };
       const id = "new-" + launches.length;
       await sql`INSERT INTO sessions(session_id,created_by_user_id,folder_id,agent_id,node_id,status,model_preset)
-        VALUES (${id},${state.person.id},${String(body.folderId)},'pas',${String(body.nodeId)},'completed',${String(body.model_preset)})`;
+        VALUES (${id},${state.person.id},${body.folderId === undefined ? null : String(body.folderId)},'pas',${String(body.nodeId)},'completed',${String(body.model_preset)})`;
       return { status: 201, body: { agentSessionId: id } };
     },
     commands: {
@@ -394,6 +400,65 @@ it("returns the concurrent winner on a real unique-index clash and removes the l
     expect(result.statusCode, result.body).toBe(200);
     expect(result.json()).toEqual({ created: false, session_id: "winner" });
     expect(await h.sql`SELECT session_id FROM sessions`).toEqual([{ session_id: "winner" }]);
+  } finally {
+    await h.close();
+  }
+}, 60000);
+
+it("keeps system reads and folderless service creates working in multi-user mode", async () => {
+  const h = await setup();
+  try {
+    const { app, url } = h;
+    const headers = { authorization: "Bearer system" };
+    const before = (await app.inject({ url, headers })).json();
+    await h.switchTo(true);
+    const listed = await app.inject({ url, headers });
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json()).toEqual(before);
+    const payload = { agent_id: "pas", display_name: "Service" };
+    expect((await app.inject({ method: "POST", url, headers, payload })).statusCode).toBe(403);
+    const created = await app.inject({ method: "POST", url, headers: { authorization: "Bearer service" }, payload });
+    expect(created.statusCode, created.body).toBe(201);
+    expect(h.launches[0]).not.toHaveProperty("folderId");
+  } finally {
+    await h.close();
+  }
+}, 60000);
+
+it("keeps form warnings for plain while allowing main bootstrap on linux", async () => {
+  const h = await setup();
+  try {
+    await h.switchTo(true);
+    h.state.failure = "secondary";
+    const defaults = async () => (await h.app.inject({ url: h.url })).json().create_defaults;
+    h.state.nodes = ["plain"];
+    expect((await defaults()).unavailable_reason).toBeTruthy();
+    h.state.nodes.push("linux");
+    expect(await defaults()).toMatchObject({
+      node_id: "plain", unavailable_reason: null, bootstrap_enabled: true,
+      unavailable_reasons: [{ code: "profile_missing" }],
+    });
+    expect((await h.boot()).statusCode).toBe(201);
+    expect(h.launches[0]?.nodeId).toBe("linux");
+  } finally {
+    await h.close();
+  }
+}, 60000);
+
+it("tries another node only on capacity rejection and preserves the last 429", async () => {
+  const h = await setup();
+  try {
+    await h.switchTo(true);
+    h.state.person = h.admin;
+    h.state.failure = "create";
+    expect((await h.boot()).statusCode).toBe(503);
+    expect(h.launches.map(l => l.nodeId)).toEqual(["plain"]);
+    h.state.failure = "full";
+    expect((await h.boot()).statusCode).toBe(429);
+    expect(h.launches.map(l => l.nodeId)).toEqual(["plain", "plain", "linux"]);
+    h.state.failure = "busy";
+    expect((await h.boot()).statusCode).toBe(201);
+    expect(h.launches.slice(3).map(l => l.nodeId)).toEqual(["plain", "linux"]);
   } finally {
     await h.close();
   }

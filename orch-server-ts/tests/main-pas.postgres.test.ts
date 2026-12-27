@@ -35,6 +35,9 @@ it.each([
         isAdminEmail: async () => true,
       });
       const [other] = await sql`INSERT INTO users(email) VALUES ('other@test') RETURNING id`;
+      const collect = await app.inject({ method: "POST", url: "/api/admin/handovers", payload: { user_id: other!.id } });
+      expect(collect.statusCode).toBe(409);
+      expect(collect.body).toBe("");
       const agents = (await app.inject({ url: "/api/admin/agent-owners" })).json().agents;
       expect(agents).toContainEqual(expect.objectContaining({ id: "pas", name: "Former PAS" }));
       if (route === "decide") {

@@ -288,7 +288,7 @@ export function registerAgentOwnersRoutes(
           throw error;
         });
         if (collectUser) await retryAtomHandovers(sql as unknown as SqlClient, provider.atomConfig, collectUser);
-        if (result === 409) return reply.code(409).send({ detail: "Agent changed. Refresh the list." });
+        if (route === "decide" && result === 409) return reply.code(409).send({ detail: "Agent changed. Refresh the list." });
         if (refreshBoard) await provider.broadcastAccessChange?.();
         return reply.code(result).send();
       },

@@ -148,11 +148,17 @@ export class PersistentSessionSettingsService {
     const defaults = await this.createDefaults();
     const main = this.deps.mainPas;
     if (main && await main.enabled() && !isServiceCaller(request)) {
-      const user = await this.resolveNewOwnerUserId(request);
+      const email = this.deps.isAuthenticatedServiceRequest?.(request) ? null : await this.deps.resolveCallerId?.(request);
+      const user = email && await this.deps.resolveOwnerUserId?.(email);
       if (user) {
         const id = await main.find(user);
         defaults.bootstrap_enabled = true;
         defaults.main_pas_missing = !id || !readPersistentEnabled((await this.requireRow(id)).metadata);
+        // The empty state gates bootstrap on the singular reason. The create form
+        // uses the structured reasons and settings for its default node.
+        if (defaults.main_pas_missing) {
+          defaults.unavailable_reason = id ? null : await this.mainUnavailableReason(main, user);
+        }
       }
     }
     return { ...(await this.listVisible(request)), create_defaults: defaults };
@@ -341,8 +347,7 @@ export class PersistentSessionSettingsService {
     if (extra) {
       const main = this.deps.mainPas!;
       if (!body.folder_id && ownerUserId) body.folder_id = await main.home(ownerUserId, (await main.person(ownerUserId)).email);
-      if (!body.folder_id) unavailable("home_unavailable", "A folder is required for this PAS");
-      await this.requireManage(request, body.folder_id);
+      if (body.folder_id) await this.requireManage(request, body.folder_id);
     }
     let catalogModels: {
       default_model: PersistentModelSelection | null;
@@ -482,6 +487,34 @@ export class PersistentSessionSettingsService {
     }
 
     const home = await main.home(user, person.email);
+    let capacity: SessionCreateRouteResponse | undefined;
+    for await (const { node, agent, usable } of this.mainCandidates(main, user, person)) {
+      const result = await this.createOnNode(node, request, {
+        agent_id: agent, folder_id: home, display_name: person.name,
+        settings: { default_model: usable[0], fallback_models: usable.slice(1) },
+      }, logger, { main, user, home });
+      const error = result.body.error;
+      if (result.status !== 429 || !error || typeof error !== "object" ||
+          !("code" in error) || error.code !== "NODE_CONCURRENCY_LIMIT") return result;
+      capacity = result;
+    }
+    if (capacity) return capacity;
+    unavailable("model_unavailable", "No available default PAS model");
+  }
+
+  private async mainUnavailableReason(main: MainPas, user: string) {
+    const person = await main.person(user);
+    try {
+      for await (const _candidate of this.mainCandidates(main, user, person)) return null;
+      return "No available default PAS model";
+    } catch (error) {
+      if (error instanceof PersistentSessionApiError &&
+          (error.code === "bootstrap_unavailable" || error.code === "PROFILE_ACCESS_DENIED")) return error.message;
+      throw error;
+    }
+  }
+
+  private async *mainCandidates(main: MainPas, user: string, person: Awaited<ReturnType<MainPas["person"]>>) {
     const agent = this.defaultPasAgentId();
     if (!agent) unavailable("profile_missing", "No default PAS profile is configured");
     if (!await main.options.canUse(user, agent))
@@ -490,6 +523,7 @@ export class PersistentSessionSettingsService {
     if (!nodes.length) unavailable("no_connected_node", NO_CONNECTED_NODE_MESSAGE);
     const preferred = this.deps.defaultExecutionNodeId();
     nodes.sort((a, b) => Number(b === preferred) - Number(a === preferred));
+    let hasCandidate = false;
     let hasProfile = false;
     let sandboxDenied = false;
     const candidates = this.catalogCandidates();
@@ -504,11 +538,10 @@ export class PersistentSessionSettingsService {
         return model.available && (person.admin || model.backend === "claude");
       });
       if (!usable.length) continue;
-      return this.createOnNode(node, request, {
-        agent_id: agent, folder_id: home, display_name: person.name,
-        settings: { default_model: usable[0], fallback_models: usable.slice(1) },
-      }, logger, { main, user, home });
+      hasCandidate = true;
+      yield { node, agent, usable };
     }
+    if (hasCandidate) return;
     if (!hasProfile) unavailable("profile_missing", "No connected node has the default PAS profile");
     if (sandboxDenied) unavailable("sandbox_unavailable", "No available Claude sandbox and account for this person");
     unavailable("model_unavailable", "No available default PAS model");
