@@ -74,6 +74,8 @@ describe("user preferences route harness", () => {
     expect(userPreferencesRouteAuthRequirements).toEqual({
       "GET /api/user/preferences": true,
       "PUT /api/user/preferences": true,
+      "GET /api/user/preferences/notifications": true,
+      "PATCH /api/user/preferences/notifications": true,
     });
 
     expect(fixtures.routeInventory.routes

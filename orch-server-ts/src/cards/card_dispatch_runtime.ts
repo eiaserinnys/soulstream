@@ -43,7 +43,7 @@ import { CardDispatcher } from "./card_dispatcher.js";
 import { CardDispatchRepository } from "./card_dispatch_repository.js";
 import { appendCardUpdated, createCardControlPlaneServiceProvider } from "./card_control_plane_runtime.js";
 import type { AppendReportTimeline } from "../session/report_timeline_publisher.js";
-import { resolveCardOwnerEmail } from "./card_question_board.js";
+import { resolveCardOwnerEmail, cardNotificationRecipients } from "./card_question_board.js";
 import {
   readCardDispatchSettings,
   updateCardDispatchSettings,
@@ -77,7 +77,7 @@ export async function createCardDispatchRuntime(options: {
   warn: (message: string) => void;
   onReportsChanged?: PublishPersistentReports;
   appendTimeline?: AppendReportTimeline;
-  onQuestionAsked?: (input:{cardId:string;questionId:string})=>void | Promise<void>;
+  onQuestionAsked?: (input:{cardId:string;questionId:string;actorUserId?:string})=>void | Promise<void>;
   corsAllowedOrigins?: readonly string[];
   onFolderHeaderUpdated: () => Promise<void>;
   resolveSessionOwner: SessionOwnerResolver;
@@ -99,6 +99,14 @@ export async function createCardDispatchRuntime(options: {
     }
   };
   const attachmentReadRepository = createLiveAttachmentReadRepository(options.sqlResolver);
+  const notificationRecipients = cardNotificationRecipients(
+    () => options.sqlResolver.resolveSql(),
+    {
+      cardCreatorActor: id => cardDispatchRepository.cardCreatorActor(id),
+      findUserByEmail: options.findUserByEmail,
+      resolveSessionOwner: options.resolveSessionOwner,
+    },
+  );
   const ownerEmail = (cardId: string) => resolveCardOwnerEmail(cardId, {
     cardCreatorActor: id => cardDispatchRepository.cardCreatorActor(id),
     findUserByEmail: options.findUserByEmail,
@@ -310,7 +318,19 @@ export async function createCardDispatchRuntime(options: {
       if (response.status === "error" || response.type === "error")
         throw new Error(String(response.message ?? response.code));
     },
-    notify: (input) => options.notifier.notifyCard(input),
+    notify: async (input) => {
+      const recipient = await notificationRecipients.resolveRecipient({
+        id: input.cardId,
+        assignee_user_id: input.assigneeUserId ?? null,
+        assignee_session_id: input.assigneeSessionId ?? null,
+      });
+      if (!recipient) {
+        options.warn(`No notification recipient resolved for card ${input.cardId}`);
+        return false;
+      }
+      const actorEmail = input.actorUserId ? await notificationRecipients.userEmail(input.actorUserId) : null;
+      return options.notifier.notifyCard(input, recipient, actorEmail ?? undefined);
+    },
   };
   dispatcher = new CardDispatcher({ ...legacyOptions });
   const sendWorkDelivery = async (row: SessionDeliveryRow): Promise<void> => {

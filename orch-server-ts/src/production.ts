@@ -1,3 +1,4 @@
+import { asRecord } from "@soulstream/wire-schema/json-record";
 import { effectiveSessionPerson } from "./session/effective_session_person.js";
 import { createAtomAutoSync } from "./atom/atom_auto_sync.js";
 import { RuntimeConfigRuleError } from "./system/runtime_config_issue.js";
@@ -129,7 +130,7 @@ import {
   PushNotifier,
   SessionForegroundObserverTracker,
 } from "./push/push_notifier.js";
-import { normalizeUserPreferences } from "./user/user_preferences_routes.js";
+import { normalizeUserPreferences, notificationPreferencesFromUserPrefs } from "./user/user_preferences_routes.js";
 import { createProductionOutboundWebhook } from "./webhooks/production_wiring.js";
 import { ConversationHistory } from "./conversation/conversation_history.js";
 import { ExternalAccessGrantRepository } from "./external_access/external_access_grant_repository.js";
@@ -186,7 +187,7 @@ import { createLiveUiEventRepository } from "./runtime/live_ui_event_repository.
 import { createPageUpdatedEmitter } from "./runtime/page_updated_broadcaster.js";
 import { createCardDispatchRuntime } from "./cards/card_dispatch_runtime.js";
 import { CardDispatchRepository } from "./cards/card_dispatch_repository.js";
-import { resolveCardOwnerEmail } from "./cards/card_question_board.js";
+import { cardNotificationRecipients } from "./cards/card_question_board.js";
 import { cardRouteErrorResponse } from "./cards/card_route_body.js";
 import { createCardCommentAttachmentUploader } from "./cards/card_comment_attachment_upload.js";
 import { applyCardQuestionReply } from "./session/card_question_reply.js";
@@ -659,6 +660,10 @@ export async function createLiveProductionApplication(
     catalog: dbCatalogRepository.folderRouteProvider,
     resolveNodeEmail: (nodeId) =>
       anyStringOrEmpty(registry.getUserInfo(nodeId).email) || config.allowed_email || undefined,
+    loadNotificationPreferences: async (email) => {
+      const row = await dbCatalogRepository.userPreferencesRepository.get(email);
+      return notificationPreferencesFromUserPrefs(row?.prefs);
+    },
     loadRecipientLanguage: async (email) => {
       const preferences = await dbCatalogRepository.userPreferencesRepository.get(email.toLowerCase());
       return normalizeUserPreferences(preferences?.prefs).language;
@@ -827,6 +832,43 @@ export async function createLiveProductionApplication(
       (events) => { if (backgroundActive) recurringJobScheduler?.accept(events); },
       (events) => { if (backgroundActive) cardDispatcher?.accept(events); },
       async (events) => (await persistenceRepositoryProvider()).persistentReports!.acceptNodeEvents(events),
+      async (events) => {
+        if (!backgroundActive) return;
+        for (const event of events) {
+          if (event.type !== "node_session_session_updated" || !event.committedIngress) continue;
+          const { agentSessionId: sessionId, last_event_id: eventId, status } = event.data;
+          if (typeof sessionId !== "string" || typeof eventId !== "number") continue;
+          const delta = asRecord(event.data.pending_attentions_delta);
+          if (!delta && status !== "error") continue;
+          const [owner, folderId] = await Promise.all([
+            resolveSessionOwner(sessionId),
+            dbCatalogRepository.folderRouteProvider.findSessionFolderId(sessionId),
+          ]);
+          if (!owner?.ownerEmail) continue;
+          for (const entry of Object.values(delta ?? {})) {
+            const attention = asRecord(asRecord(entry)?.value);
+            if (!attention || typeof attention.title !== "string" || typeof attention.body !== "string") continue;
+            await pushNotifier.notifySession({
+              kind: "session_attention", email: owner.ownerEmail, sessionId, folderId: folderId ?? undefined,
+              dedupeKey: `attention:${sessionId}:${String(attention.id)}:${eventId}`,
+              title: attention.title, body: attention.body,
+            });
+          }
+          if (status !== "error" || event.data.termination_reason === "limit_hit") continue;
+          const sql = await sqlResolver.resolveSql();
+          const [card] = await sql`
+            SELECT id FROM cards WHERE assignee_session_id = ${sessionId}
+              AND NOT archived AND status IN ('running', 'blocked') LIMIT 1
+          `;
+          // The card status path owns the alert for failed assignees, including supervisor recovery.
+          if (card) continue;
+          await pushNotifier.notifySession({
+            kind: "session_error", email: owner.ownerEmail, sessionId, folderId: folderId ?? undefined,
+            dedupeKey: `session-error:${sessionId}:${eventId}`,
+            title: "Session failed", body: "Open Soulstream for details.",
+          });
+        }
+      },
       (events) => childSessionCheckService?.acceptNodeEvents(events),
       (events) => { if (backgroundActive) persistentNodeConnectNotifier?.acceptNodeEvents(events); },
       (events) => { if (backgroundActive) outboundWebhookService?.accept(events); },
@@ -1135,6 +1177,11 @@ export async function createLiveProductionApplication(
   }
   const resolveSessionOwner: SessionOwnerResolver = async (id, deliveryIds) =>
     (await readSessionPermission(id, deliveryIds)).owner;
+  const notificationRecipients = cardNotificationRecipients(() => sqlResolver.resolveSql(), {
+    cardCreatorActor: id => cardExecutionOwnerRepository.cardCreatorActor(id),
+    findUserByEmail: dbCatalogRepository.adminUsersRepository.findUserByEmail,
+    resolveSessionOwner,
+  });
   const adminAccess = createAgentAccessProvider({ provider: providers.adminUsersRoutes.provider,
     auth: { configuredToken: config.auth_bearer_token, environment: config.environment, nodeCredentials: nodeCredentialStore },
     resolveSessionOwner,
@@ -1149,20 +1196,18 @@ export async function createLiveProductionApplication(
     corsAllowedOrigins: config.cors_allowed_origins,
     onReportsChanged: updates => publishPersistentReports(updates),
     appendTimeline: (sessionId, event) => appendReportTimeline(sessionId, event),
-    onQuestionAsked: async ({cardId,questionId}) => {
-      const ownerEmail = await resolveCardOwnerEmail(cardId, {
-        cardCreatorActor: id => cardExecutionOwnerRepository.cardCreatorActor(id),
-        findUserByEmail: dbCatalogRepository.adminUsersRepository.findUserByEmail,
-        resolveSessionOwner,
-      });
+    onQuestionAsked: async ({cardId,questionId,actorUserId}) => {
       const outcome = await (await persistenceRepositoryProvider()).persistentReports!.placeQuestion(cardId, questionId);
-      if (ownerEmail) {
-        const cardService = await cardDispatchRuntime?.serviceProvider();
-        const cardDetail = await cardService?.getCard(cardId);
-        if (cardDetail) {
+      const cardService = await cardDispatchRuntime?.serviceProvider();
+      const cardDetail = await cardService?.getCard(cardId);
+      if (cardDetail) {
+        const ownerEmail = await notificationRecipients.resolveRecipient(cardDetail.card);
+        if (ownerEmail) {
+          const actorEmail = actorUserId ? await notificationRecipients.userEmail(actorUserId) : null;
           const question = cardDetail.questions.find(item => String(item.id) === questionId);
           await pushNotifier.notifyCardQuestion({
             ownerEmail,
+            actorEmail: actorEmail ?? undefined,
             cardId,
             questionId,
             folderId: cardDetail.card.folder_id,

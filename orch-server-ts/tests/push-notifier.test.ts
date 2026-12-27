@@ -58,7 +58,7 @@ describe("PushNotifier", () => {
     });
     const { notifier, provider } = createHarness({ loadRecipientLanguage });
     const account = { accountId: "account", accountEmail: "account@example.com" };
-    await notifier.notifyCard({ nodeId: "node-a", cardId: "card-a", folderId: "folder-a", title: "Work", kind: "review" });
+    await notifier.notifyCard({ nodeId: "node-a", cardId: "card-a", folderId: "folder-a", title: "Work", kind: "review" }, "owner@example.com");
     await notifier.notifyClaudeAccountRelogin({ ...account, nodeId: "node-a" });
     await notifier.notifyCentralClaudeAccountRelogin({ ...account, ownerEmail: " central@example.com " });
     expect(loadRecipientLanguage.mock.calls).toEqual([["owner@example.com"], ["owner@example.com"], ["central@example.com"]]);
@@ -141,21 +141,21 @@ describe("PushNotifier", () => {
       title: "작업",
       kind: "question",
       question: "방향 확인",
-    })).toBe(false);
+    }, "owner@example.com")).toBe(false);
     expect(await harness.notifier.notifyCard({
       nodeId: "node-a",
       cardId: "card-a",
       folderId: "folder-a",
       title: "작업",
       kind: "review",
-    })).toBe(true);
+    }, "owner@example.com")).toBe(true);
     expect(await harness.notifier.notifyCard({
       nodeId: "node-a",
       cardId: "card-b",
       folderId: "hidden",
       title: "제외",
       kind: "review",
-    })).toBe(false);
+    }, "owner@example.com")).toBe(false);
 
     expect(harness.provider.send).toHaveBeenCalledOnce();
     expect(harness.provider.send).toHaveBeenCalledWith("token-1", "검수 요청: 작업", "검수 요청: 작업", {
@@ -235,7 +235,7 @@ describe("PushNotifier", () => {
       folderId: "folder-a",
       title: "작업",
       kind: "review",
-    });
+    }, "owner@example.com");
 
     expect(provider.send).toHaveBeenCalledTimes(3);
     expect(repository.deleteToken).toHaveBeenCalledOnce();

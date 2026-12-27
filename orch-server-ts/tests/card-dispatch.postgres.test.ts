@@ -110,6 +110,35 @@ describe("card dispatch and session lifecycle", () => {
         dispatcher.acceptMutation(change);
         await dispatcher.drain();
         expect(blockedNotices()).toHaveLength(1);
+        expect(notify).not.toHaveBeenCalled();
+    });
+    it("notifies a human immediately on an unsupervised no-report block", async () => {
+        const id = await makeNoticeCard(false);
+        await cards.setCardStatus({actorKind:"system",actorSessionId:null,cardId:id,status:"blocked",blockedKind:"no_report"});
+        await dispatcher.drain();
+        expect(notify).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cardId: id, kind: "blocked" }));
+    });
+    it("delivers one handoff alert when the work first needs the user", async () => {
+        const id = await makeNoticeCard(false);
+        const worker = { actorKind: "agent" as const, actorSessionId: "worker", cardId: id };
+        await cards.updateCardNow({ ...worker, turn: "user", now: "Ready for an answer", ask: "Choose a direction" });
+        await dispatcher.drain();
+        await cards.updateCardNow({ ...worker, turn: "user", now: "Still waiting", ask: "Choose a direction" });
+        await dispatcher.drain();
+        expect(notify).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cardId: id, kind: "user_turn" }));
+    });
+    it.each(["review", "question"] as const)("does not emit a handoff push when a %s is open", async kind => {
+        const id = await makeNoticeCard(false);
+        const worker = { actorKind: "agent" as const, actorSessionId: "worker", cardId: id };
+        if (kind === "review") {
+            await cards.setCardStatus({ ...worker, status: "review" });
+        } else {
+            await cards.askQuestion({ ...worker, text: "Which direction?", options: ["Proceed", "Stop"] });
+        }
+        await dispatcher.drain();
+        await cards.updateCardNow({ ...worker, turn: "user", now: "Waiting", ask: "Choose a direction" });
+        await dispatcher.drain();
+        expect(notify.mock.calls).not.toContainEqual([expect.objectContaining({ kind: "user_turn" })]);
     });
     it("does not send a PAS notice for question blocks", async () => {
         const id = await makeNoticeCard();
@@ -133,6 +162,7 @@ describe("card dispatch and session lifecycle", () => {
         await cards.setCardStatus({actorKind:'system',actorSessionId:null,cardId:id,status:'blocked',blockedKind:'limit'});
         await dispatcher.drain();
         expect(blockedNotices()).toHaveLength(0);
+        expect(notify).not.toHaveBeenCalled();
     });
     it("sends a question with its ID and choices to the PAS once", async () => {
         const id = await makeNoticeCard();
@@ -598,9 +628,9 @@ it("reuses existing push fan-out and folder exclusions for card questions and re
         catalog: { findSessionFolderId: () => undefined, listFolders: () => [{ id: 'hidden', settings: { excludeFromNotification: true } }] },
         sessionLookup: () => undefined, loadSessionReviewState: async () => undefined, resolveNodeEmail: () => 'owner@example.com',
         foregroundObservers: new SessionForegroundObserverTracker(), onWarning: vi.fn() });
-    await notifier.notifyCard({ nodeId: 'node', cardId: 'c', folderId: 'f', title: '카드', kind: 'question', question: '질문 본문' });
-    await notifier.notifyCard({ nodeId: 'node', cardId: 'c', folderId: 'f', title: '카드', kind: 'review' });
-    await notifier.notifyCard({ nodeId: 'node', cardId: 'c', folderId: 'hidden', title: '제외', kind: 'review' });
+    await notifier.notifyCard({ nodeId: 'node', cardId: 'c', folderId: 'f', title: '카드', kind: 'question', question: '질문 본문' }, "owner@example.com");
+    await notifier.notifyCard({ nodeId: 'node', cardId: 'c', folderId: 'f', title: '카드', kind: 'review' }, "owner@example.com");
+    await notifier.notifyCard({ nodeId: 'node', cardId: 'c', folderId: 'hidden', title: '제외', kind: 'review' }, "owner@example.com");
     expect(send).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledWith('token', '검수 요청: 카드', '검수 요청: 카드', expect.objectContaining({ cardId: 'c', kind: 'card_review' }));
     await notifier.close();

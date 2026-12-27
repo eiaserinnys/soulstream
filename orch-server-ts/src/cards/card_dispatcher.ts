@@ -46,7 +46,11 @@ export type CardNotification = {
     cardId: string;
     folderId: string;
     title: string;
-    kind: "question" | "review";
+    kind: "question" | "review" | "blocked" | "user_turn";
+    assigneeUserId?: string;
+    assigneeSessionId?: string;
+    actorUserId?: string;
+    operationId?: string;
     question?: string;
 };
 export type CardDispatcherOptions = {
@@ -247,7 +251,14 @@ export class CardDispatcher {
         const send = (...kinds: CardNoticeKind[]) => this.deliverNotices(cards, card, notices.filter(notice => kinds.includes(notice.kind)));
         await send("comment", "state", "question-comment");
         if (op.operation_type === "set_card_status" && previousStatus !== "review" && payload.status === "review")
-            await this.notify(card, "review");
+            await this.notify(card, "review", op.actor_kind === "user" ? op.actor_user_id : null, op.id);
+        if (op.operation_type === "set_card_status" && previousStatus !== "blocked" &&
+            payload.status === "blocked" && card.status === "blocked" && card.blocked_kind !== "limit" &&
+            !(card.blocked_kind === "no_report" && card.review_session_id))
+            await this.notify(card, "blocked", op.actor_kind === "user" ? op.actor_user_id : null, op.id);
+        if (op.operation_type === "update_card_now" && change.previousTurn !== "user" && payload.turn === "user" &&
+            card.now?.turn === "user" && card.status !== "review" && card.status !== "blocked")
+            await this.notify(card, "user_turn", op.actor_kind === "user" ? op.actor_user_id : null, op.id);
         if (op.operation_type === "answer_card_question") {
             await send("answer");
             const q = detail.questions.find(q=>q.id === payload.question_id);
@@ -303,11 +314,13 @@ export class CardDispatcher {
         if(changeDelivery) return this.options.sendMessage(sessionId,text,changeDelivery);
         return this.options.sendMessage(sessionId,text);
     }
-    private async notify(card: CardRow, kind: "question" | "review", question?: string): Promise<void> {
+    private async notify(card: CardRow, kind: "review" | "blocked" | "user_turn", actorUserId: string | null, operationId: string): Promise<void> {
         try {
             const session = await this.options.repository.latestSession(card.id);
-            await this.options.notify({ nodeId: session?.node_id ?? card.node_id ?? this.options.defaultNodeId() ?? "", cardId: card.id, folderId: card.folder_id, title: card.title, kind,
-                ...(question === undefined ? {} : { question }) });
+            await this.options.notify({ nodeId: session?.node_id ?? card.node_id ?? this.options.defaultNodeId() ?? "", cardId: card.id, folderId: card.folder_id, title: card.title, kind, operationId,
+                ...(actorUserId ? { actorUserId } : {}),
+                ...(card.assignee_session_id ? { assigneeSessionId: card.assignee_session_id } : {}),
+                ...(card.assignee_user_id ? { assigneeUserId: card.assignee_user_id } : {}) });
         } catch (error) {
             this.options.warn(`card ${card.id} notification failed: ${String(error)}`);
         }
