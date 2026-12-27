@@ -188,3 +188,19 @@ ordinary sign-in available for that client.
 Open **Settings → Connected apps** to see the apps you signed in to for Soulstream MCP access. Each entry shows the name supplied by the app, the connection date and the date the sign-in expires. If you signed in to the same app on two computers, each sign-in has its own entry.
 
 Select **Disconnect** next to a sign-in and confirm to end access for that connection. The app will need to sign in again to use Soulstream MCP. Your other connections and your dashboard session stay active.
+
+## Agent teams
+
+A signed-in person can create a personal team. An Admin can also create a shared team, which has no owner. The creator of a personal team and all Admins can manage it. For everyone else the highest grant from a direct or group role applies. **View** shows the members, **use** adds starting the team, **edit** adds changing it, and **manage** adds deletion. Admins grant access through roles. A team grants no access to folders, profiles or model accounts.
+
+Use `GET /api/agent-teams` to list visible teams and `POST` to create one with a name, optional description, optional `shared` flag and ordered `members`. Each of up to 30 places has an agent ID, an optional role card node ID and model preset, and a lead mark. Use `GET /api/agent-teams/:id` to read one. Send the revision and the complete list with `PUT` to save, preserving the IDs of retained places. After a 409, reload before editing again. Ownership stays fixed. Use `DELETE` to remove the team. Deleting a user who owns or created a team returns 409 `USER_IN_USE` while that team exists.
+
+Adding an agent or moving one into a different place requires use access to that agent. Choosing a new preset requires permission to use it on the selected node. Editors can keep unchanged places even when they lack those permissions.
+
+Deleting a profile leaves its place visible with `agentId: null`. The lead mark, role card and preset remain. An editor can fill the place, move an existing agent there by dropping its old place, or promote another member and clear or remove the old lead. Save both changes together. A team can be saved without a lead. Every empty place must be filled or removed before starting.
+
+Post a `folderId` and optional `nodeId` to `/api/agent-teams/:id/check`. The server checks all members on the chosen node or the default execution node, using each place’s preset or the profile default. The same team’s `/start` endpoint also takes `title`, `request` and `idempotencyKey`. It checks again and returns all applicable problems together with HTTP 409 before creating a card. Quota limits are excluded from access checks. Ordinary Run rules still apply. If Run fails, the response includes the saved card and the reason. Retry with the same key to avoid a second card.
+
+The lead receives a snapshot of team membership, presets and role cards in the card brief. Later edits leave that snapshot intact. Each later action still requires its own permissions.
+
+Admin role responses include `teamEntries`. To change them, send the role ID and name, an empty `entries` array, `replaceTeamEntries: true` and the complete list of grants in `teamEntries`. Each grant has `agentTeamId`, `effect: "allow"` and one `level`. This updates only team grants. Ordinary role saves preserve them.
