@@ -25,16 +25,16 @@ export class CardRepository extends CardRepositoryRead {
   ): Promise<FolderRow> {
     await this.assertVersionTx(sql, "folder", folderId, expectedVersion);
     const clean = cleanPatch(fields);
-    if ((await sql`SELECT 1 FROM folders WHERE id = ${folderId} AND kind <> 'normal'`).length) throw protectedFolder();
     const rows = await sql<FolderRow[]>`
       UPDATE folders
       SET ${sql(clean)},
           updated_at = NOW(),
           version = version + 1
-      WHERE id = ${folderId}
+      WHERE id = ${folderId} AND kind = 'normal'
       RETURNING *
     `;
-    return requireOne(rows, "patchFolderTx");
+    if (!rows[0]) throw protectedFolder();
+    return rows[0];
   }
 
   async setFolderStatusTx(

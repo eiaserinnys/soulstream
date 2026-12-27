@@ -1,3 +1,4 @@
+import { CardRepository } from "../src/cards/control_plane/card_repository.js";
 import { registerFolderRoutes } from "../src/folders/folder_routes.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { FolderControlPlaneService } from "../src/folders/folder_control_plane_service.js";
@@ -138,6 +139,9 @@ it("provisions private homes only on opt-in and protects their identities while 
     await users.updateUser("a@test", { displayName: "New" }, email);
     expect((await sql`SELECT name FROM folders WHERE id=${a.id}`)[0]?.name).toBe("Home: New");
     expect((await put(1, false)).statusCode).toBe(200);
+    const repository = new CardRepository(adapted);
+    await expect(adapted.begin(tx => repository.patchFolderTx(tx, b.id, { archived: true }, Number(b.version))))
+      .rejects.toMatchObject({ code: "BUILT_IN_FOLDER" });
     const child = await folders.create({ ...operation(), name: "Inside", parentFolderId: b.id });
     await expect(
       folders.mutateFromFolder({
