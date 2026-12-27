@@ -136,12 +136,29 @@ describe("soul-server-ts affected CI gate", () => {
       },
     });
     expect(workspacePostgresJob.strategy["fail-fast"]).toBe(false);
-    expect(workspacePostgresJob.strategy.matrix.shard).toEqual(["1/4", "2/4", "3/4", "4/4"]);
+    expect(workspacePostgresJob.strategy.matrix.shard)
+      .toEqual(["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]);
     const workspacePostgresStep = workspacePostgresJob.steps.find(
       (step: { env?: { TEST_DATABASE_URL?: string } }) => step.env?.TEST_DATABASE_URL,
     );
     expect(workspacePostgresStep?.env?.TEST_DATABASE_URL)
       .toBe("postgresql://shared_test:shared_test@127.0.0.1:5432/shared_test_db");
+    expect(workspacePostgresStep?.run).toContain("--maxWorkers=1 --no-file-parallelism");
+
+    const workspaceTestsJob = selected[1]?.workflow.jobs["workspace-tests"];
+    expect(workspaceTestsJob.strategy.matrix.include
+      .filter((entry: { package?: string }) => entry.package === "orch-server-ts")
+      .map((entry: { name: string; shard?: string }) => ({
+        name: entry.name,
+        shard: entry.shard,
+      }))).toEqual([
+      { name: "orch-server-ts unit tests (1/2)", shard: "1/2" },
+      { name: "orch-server-ts unit tests (2/2)", shard: "2/2" },
+    ]);
+    const workspaceTestsCommands = workspaceTestsJob.steps
+      .map((step: { run?: string }) => step.run ?? "")
+      .join("\n");
+    expect(workspaceTestsCommands).toContain("--shard=${{ matrix.shard }}");
 
     const jobs = selected[0]?.workflow.jobs;
     expect(jobs).toBeDefined();
