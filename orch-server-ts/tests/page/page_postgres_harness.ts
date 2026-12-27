@@ -22,6 +22,8 @@ export interface PagePostgresHarness {
 export interface PagePostgresHarnessOptions {
   /** Install the complete current schema.sql instead of the reduced page and card tables. */
   currentSchema?: boolean;
+  /** Folder identity writers use migration 047. Card replay keeps its original row shape. */
+  homeFolders?: boolean;
 }
 
 const TEST_DB_NAME = "page_mutation_test_db";
@@ -67,6 +69,9 @@ async function connect(
     await bootstrapSql.unsafe(`SET search_path TO ${schema}`);
     if (options.currentSchema) await installCurrentSchema(bootstrapSql);
     else await createReducedSchema(bootstrapSql);
+    if (options.homeFolders && !options.currentSchema) {
+      await bootstrapSql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/047_home_page_folders.sql", import.meta.url), "utf8"));
+    }
   } catch (error) {
     await dropSchema(url, schema);
     throw error;

@@ -1,3 +1,4 @@
+import type { HomeProvisioner } from "../folders/homes.js";
 import { recordChange } from "../audit/audit_writer.js";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -14,6 +15,7 @@ export function invitations(
   db: LiveDbSqlResolver,
   password: { enabled(): Promise<boolean> },
   legacy: () => Promise<boolean>,
+  provision?: HomeProvisioner,
 ) {
   async function guard(actor: string) {
     await requirePasswordLoginDisabled(password);
@@ -88,7 +90,7 @@ export function invitations(
       const sql = await db.resolveSql();
       if (!sql.begin) throw new Error("Database transactions are required");
       try {
-        return await sql.begin(async (tx) => {
+        const accepted = await sql.begin(async (tx) => {
           await tx`SELECT pg_advisory_xact_lock(hashtext('user_email_rename'))`;
           const [invite] =
             await tx`UPDATE invitations i SET accepted_at=now() FROM users admin
@@ -106,6 +108,8 @@ export function invitations(
           await recordChange(tx, { action: `auth.sign_in.${provider}`, channel: "web", userId: String(identity.user_id) }, "sign_in");
           return email;
         });
+        if (accepted) await provision?.(accepted);
+        return accepted;
       } catch (error) {
         if (postgresErrorCode(error) === "23505") return null;
         throw error;

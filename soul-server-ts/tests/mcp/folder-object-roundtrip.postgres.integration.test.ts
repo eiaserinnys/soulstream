@@ -55,7 +55,7 @@ describe("folder object orchestrator MCP roundtrip", () => {
   const context = { callerSessionId: "header-session" };
 
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
+    h = await createPagePostgresHarness({ homeFolders: true });
     const sql = createFolderContentSqlAdapter(h.liveSql);
     const cards = new CardControlPlaneService(sql, { appendEventTx: async () => 1 }, {
       emitFolderUpdated: async () => {}, emitCardUpdated: async () => {},

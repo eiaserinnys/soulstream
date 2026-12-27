@@ -149,6 +149,7 @@ export type ListSessionSnapshotsInput = LoadSessionSnapshotInput & {
 };
 
 export type CreateLiveDbCatalogRepositoryOptions = {
+  readonly provisionHome?: import("../folders/homes.js").HomeProvisioner;
   readonly systemTimezone?: () => string;
   readonly sql?: LivePostgresSql;
   readonly sqlResolver?: LiveDbSqlResolver;
@@ -199,7 +200,7 @@ export function createLiveDbCatalogRepository(
         throw new Error("searchDbConnectionFactory is required");
       },
     };
-  const adminUsersRepository = createIdentityAwareAdminUsersRepository({ sqlResolver, atomConfig: options.configProvider?.getConfig });
+  const adminUsersRepository = createIdentityAwareAdminUsersRepository({ sqlResolver, provisionHome: options.provisionHome, atomConfig: options.configProvider?.getConfig });
   const agentPortraitRepository = createLiveAgentPortraitRepository(sqlResolver, options.warn);
   const agentPortraitUrl: AgentPortraitUrlResolver = (agentId) =>
     agentPortraitUrlFor(agentPortraitRepository, agentId);

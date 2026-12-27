@@ -35,7 +35,7 @@ interface LocalPage {
 
 const v1Id = "00000000-0000-4000-8000-0000000000af";
 const mcpId = "00000000-0000-4000-8000-0000000000b0";
-const harness = await createPagePostgresHarness();
+const harness = await createPagePostgresHarness({ homeFolders: true });
 const resolver = createLiveDbSqlResolver({ sql: harness.liveSql });
 const pages = new PageYjsService({ repository: new PageRepository(resolver) });
 const app = Fastify({ logger: false });

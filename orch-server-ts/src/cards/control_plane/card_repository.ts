@@ -1,3 +1,4 @@
+import { protectedFolder } from "../../folders/folder_project_identity_repository.js";
 import type { FolderStatus, FolderOperationActorKind } from "@soulstream/mcp-contract";
 import { appendFolderOperation } from "../../folders/folder_operation_store.js";
 import type {
@@ -29,10 +30,11 @@ export class CardRepository extends CardRepositoryRead {
       SET ${sql(clean)},
           updated_at = NOW(),
           version = version + 1
-      WHERE id = ${folderId}
+      WHERE id = ${folderId} AND kind = 'normal'
       RETURNING *
     `;
-    return requireOne(rows, "patchFolderTx");
+    if (!rows[0]) throw protectedFolder();
+    return rows[0];
   }
 
   async setFolderStatusTx(

@@ -12,7 +12,7 @@ describe("Folder project identity PostgreSQL transaction", () => {
   let harness: PagePostgresHarness;
 
   beforeAll(async () => {
-    harness = await createPagePostgresHarness();
+    harness = await createPagePostgresHarness({ homeFolders: true });
   }, 60_000);
 
   afterAll(async () => {

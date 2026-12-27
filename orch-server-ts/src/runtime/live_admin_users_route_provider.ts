@@ -1,3 +1,4 @@
+import type { HomeProvisioner } from "../folders/homes.js";
 import { findPersonKey, type PersonKeyReference } from "../atom/atom_person_keys.js";
 import { createAtomAdminClient } from "../atom/atom_admin_client.js";
 import { beginHandover, endHandover, retryAtomHandovers, withAtomAccess } from "../atom/atom_handover.js";
@@ -33,6 +34,7 @@ export type LiveAdminUsersRepository = DashboardUserRepository & Pick<
 >;
 
 export type CreateLiveAdminUsersRepositoryOptions = {
+  readonly provisionHome?: HomeProvisioner;
   readonly atomConfig?: import("./live_provider_dependencies.js").LiveConfigProviderBoundary["getConfig"];
   readonly sqlResolver: LiveDbSqlResolver;
 };
@@ -281,6 +283,7 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
         return saveWithContradictionCheck(tx as unknown as LivePostgresSql, actorId, update.confirmContradictions,
           () => save(tx, actorId));
       });
+      if (!user.disabled && (accessChanged || update.displayName !== undefined)) await options.provisionHome?.(user.email);
       if (accessChanged) {
         void retryAtomHandovers(sql, options.atomConfig, user.id)
           .catch(() => console.warn("Could not process Atom handover"));
