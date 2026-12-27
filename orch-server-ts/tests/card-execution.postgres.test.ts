@@ -21,7 +21,7 @@ describe("user card execution transport",()=>{
       undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined);
   },60000);
   afterAll(async()=>h?.cleanup());
-  type FailureHooks=Pick<CardExecutionOptions,"onConfirmedFailureTx"|"onConfirmedFailureCommitted">;
+  type FailureHooks=Pick<CardExecutionOptions,"requireProfile"|"onConfirmedFailureTx"|"onConfirmedFailureCommitted">;
   async function fixture(mode:"ok"|"pending"|"reject"|"ack"|"ack-proof"="ok",owner=false,hooks:Partial<FailureHooks>={}){
     const made=await cards.createCard({actorKind:"user",actorSessionId:null,folderId:"work",title:"요청",request:"원문 그대로",assignee:{kind:"agent",agentId:"profile"},nodeId:"node",modelPreset:"model"});
     const cardId=made.operation.target_id;
@@ -44,6 +44,31 @@ describe("user card execution transport",()=>{
   const agentInput=(id:string,key:string,expectedVersion=1,sessionId="agent-caller")=>({...agentActor,actorSessionId:sessionId,cardId:id,expectedVersion,idempotencyKey:key});
   const llmActor={actorKind:"llm" as const,actorSessionId:null,actorUserId:null};
   const llmInput=(id:string,key:string)=>({...llmActor,cardId:id,expectedVersion:1,idempotencyKey:key});
+  it("checks each direct starter and closes only the server request",async()=>{
+    const f=await fixture("ok",false,{requireProfile:async caller=>{
+      if(caller.actorUserId==="denied") throw new Error("refused");
+    }});
+    const cardId=f.cardId;
+    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status) VALUES('question-author','node','profile','running')`;
+    const request={cardId,kind:"request" as const,title:"Access needed",text:"Same text"};
+    await cards.askQuestion({...agentActor,actorSessionId:"question-author",...request});
+    await cards.askQuestion({...actor,...request});
+    await cards.askQuestion({actorKind:"system",actorSessionId:null,...request});
+    await cards.askQuestion({actorKind:"system",actorSessionId:null,...request});
+    const before=(await cards.getCard(cardId))!;
+    expect(before.questions.filter(q=>!q.withdrawn_at)).toHaveLength(3);
+    const expectedVersion=before.card.version;
+    await expect(f.service.execute({...input(cardId,"refused"),expectedVersion,actorUserId:"denied"})).rejects.toThrow("refused");
+    expect((await cards.getCard(cardId))!).toMatchObject({card:before.card,questions:before.questions});
+    await f.service.execute({...input(cardId,"allowed"),expectedVersion,actorUserId:"starter"});
+    const other=await fixture();
+    await other.service.execute(input(other.cardId,"separate"));
+    expect((await cards.getCard(cardId))!.questions.filter(q=>!q.withdrawn_at)).toHaveLength(2);
+    for(const [id,user] of [[cardId,"starter"],[other.cardId,"user"]] as const){
+      const rows=await h.sql`SELECT actor_user_id FROM card_execution_requests WHERE card_id=${id}`;
+      expect(rows.map(row=>row.actor_user_id)).toEqual([user]);
+    }
+  });
   it("keeps linkage pending and rejects old proof after retry",async()=>{
     const f=await fixture("pending"), args=input(f.cardId,"fence");
     const first=await f.service.execute(args);

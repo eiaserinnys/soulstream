@@ -290,7 +290,7 @@ describe("card dispatch and session lifecycle", () => {
             findExternalAgent: async () => null,
         });
     }
-    async function makeRuntime(createSession: any, routeExisting: any, send: any) {
+    async function makeRuntime(createSession: any, routeExisting: any, send: any, overrides: Partial<Parameters<typeof createCardDispatchRuntime>[0]> = {}) {
         return createCardDispatchRuntime({ resolveAccountLanguage: async () => undefined, defaultExecutionNodeId:()=>"node-a",
             sqlResolver:{resolveSql:async()=>h.liveSql,close:async()=>{}},
             router:{selectNodeForCreate:()=>({nodeId:'node-m',profileId:'agent-q',modelPresetId:'sol'}),createSession,
@@ -301,6 +301,7 @@ describe("card dispatch and session lifecycle", () => {
             onFolderHeaderUpdated:async()=>{},
             resolveSessionOwner:sessionOwnerResolver(),
             findUserByEmail:async email=>email===human.actorUserId?{email,isAdmin:true,allowedFolderIds:[]}:null,
+            ...overrides,
         });
     }
     it("stores structured attachments over HTTP, reads them and launches then resumes with paths", async () => {
@@ -438,6 +439,66 @@ describe("card dispatch and session lifecycle", () => {
         await dispatcher.checkLimits();
         expect(messages).toHaveBeenCalled();
         expect((await cards.getCard(id))!.card).toMatchObject({status:"blocked",blocked_kind:"limit"});
+    });
+    it("rechecks the queuer after another person answers and notifies the creator in Japanese",async()=>{
+        await h.sql`INSERT INTO users(email) VALUES(${human.actorUserId}) ON CONFLICT DO NOTHING`;
+        const onQuestionAsked=vi.fn();
+        const resolveAccountLanguage=vi.fn(async()=>"ja" as const);
+        let granted=false;
+        const check=vi.fn(async (caller:{user:string},_agent:string,channel:string)=>{
+            if(channel==="system" && caller.user===human.actorUserId && !granted)
+                throw Object.assign(new Error("refused"),{code:"PROFILE_USE_DENIED"});
+        });
+        const create=vi.fn((payload:any)=>({node:{nodeId:"node-m"},command:{payload},modelPresetId:"sol"}));
+        const runtime=await makeRuntime(create,vi.fn(),async(routed:any)=>{
+            const p=routed.command.payload;
+            await h.sql`INSERT INTO sessions(session_id,card_id,node_id,agent_id,status,model_preset) VALUES(${p.agentSessionId},${p.cardId},'node-m','agent-q','running','sol')`;
+            return {type:"session_created",agentSessionId:p.agentSessionId,status:"ok"};
+        },{profileUse:{require:check} as any,onQuestionAsked,resolveAccountLanguage});
+        const service=await runtime.serviceProvider();
+        const made=await service.createCard({...human,folderId:"dispatch-folder",title:"retry",request:"work",queue:true,
+            assignee:{kind:"agent",agentId:"agent-q"},nodeId:"node-m",modelPreset:"sol",idempotencyKey:key()});
+        const cardId=made.operation.target_id;
+        await runtime.dispatcher.drain();
+        for(const allow of [false,true]){
+            const open=(await service.getCard(cardId))!.questions.filter(q=>!q.answer&&!q.withdrawn_at);
+            expect(open).toHaveLength(1);
+            expect(open[0]!.text).toContain("カードは開始されていません");
+            expect(resolveAccountLanguage).toHaveBeenCalledWith(human.actorUserId);
+            expect(onQuestionAsked).toHaveBeenCalledWith({cardId,questionId:open[0]!.id});
+            expect(create).not.toHaveBeenCalled();
+            granted=allow;
+            await service.answerQuestion({...human,actorUserId:"helper@example.org",cardId,questionId:String(open[0]!.id),answer:"했어",idempotencyKey:key()});
+            await runtime.dispatcher.drain();
+        }
+        expect(check.mock.calls.filter(c=>c[2]==="system").map(c=>c[0].user)).toEqual(Array(3).fill(human.actorUserId));
+        expect(create).toHaveBeenCalledTimes(1);
+        expect(create.mock.calls[0]![0].caller_info.email).toBe(human.actorUserId);
+    });
+    for (const code of ["PROFILE_USE_DENIED","BACKEND_ACCOUNT_USE_DENIED"]) {
+        it.each(["user","agent"])("asks on "+code+" for %s", async kind => {
+            const id = await make("access");
+            const actor = kind === "user" ? human : {actorKind:"agent" as const,actorSessionId:"pas"};
+            if (kind === "agent") await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status) VALUES ('pas','other','supervisor','running')`;
+            launch.mockRejectedValueOnce(Object.assign(new Error("private@example.org"),{code}));
+            await cards.setCardStatus({...actor,cardId:id,status:"queued",idempotencyKey:key()});
+            await dispatcher.drain();
+            const result = (await cards.getCard(id))!;
+            expect(result.card).toMatchObject({status:"blocked",blocked_kind:"question",assignee_session_id:null});
+            expect(result.sessions).toHaveLength(0);
+            expect(result.questions).toHaveLength(1);
+            const question = result.questions[0]!;
+            expect(question).toMatchObject({kind:"request",answer:null,withdrawn_at:null});
+            expect(question.text).toContain(code.startsWith("PROFILE") ? "agent-q" : "default-model account on computer “node-m”");
+            expect(question.text).toContain("lacks permission");
+            expect(question.text).not.toMatch(/@|DENIED/);
+        });
+    }
+    it.each(["SESSION_ISOLATION_UNAVAILABLE","WORKER_ACCOUNT_SCOPE_UNSUPPORTED","OTHER"])("keeps %s a normal failure",async code=>{
+        launch.mockRejectedValueOnce(Object.assign(new Error("PROFILE_USE_DENIED"),{code}));
+        const result=(await cards.getCard(await make("failure",true)))!;
+        expect(result.card.blocked_kind).toBe("no_report");
+        expect(result.questions).toHaveLength(0);
     });
     it("releases a failed creation reservation when the director retries the card", async () => {
         await h.sql`UPDATE system_settings SET value='{"nodeConcurrency":{"default":2}}'`;

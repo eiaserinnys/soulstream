@@ -413,6 +413,7 @@ export class CardControlPlaneService {
         if(!pending.length)throw new StaleCardExecutionAttemptError();
       }
       await this.serverDecision(sql,card,{...params,type:'CONFIRM_EXECUTION'},params,eventId);
+      await this.closeAccessQuestionsTx(sql,card.id,"Session started");
       if(params.attemptId!==undefined && params.execution){
         await sql`UPDATE card_execution_requests SET state='succeeded',execution=${sql.json(params.execution)},
           result_state=COALESCE(result_state,'started'),updated_at=NOW()
@@ -661,6 +662,7 @@ export class CardControlPlaneService {
     assertCardCommandEntrance('START_WORK',{}, {kind:params.actorKind,sessionId:params.actorSessionId});
     return this.mutateCard(params,"start_card_work",{execution:params.execution},async(sql,card,eventId,payload)=>{
       await this.serverDecision(sql,card,{type:'START_WORK',execution:params.execution},params,eventId,payload);
+      await this.closeAccessQuestionsTx(sql,card.id,"Session started");
     });
   }
   async moveCard(params: CardMutationParams & { folderId:string; afterCardId?:string | null; confirmAccessLoss?:boolean }) {
@@ -760,7 +762,7 @@ export class CardControlPlaneService {
       kind,is_update:editing };
     if (title !== null) payload.title=title;
     if (attachments.length) payload.attachments=attachments;
-    if (editing) payload.question_id=questionId;
+    if (editing || params.actorKind === "system") payload.question_id=questionId;
     const result=await this.mutateCard(params,"ask_card_question",payload,async (sql,card,eventId) => {
       const questions=await sql<Record<string,unknown>[]>`SELECT id,session_id,answer,withdrawn_at,attachments FROM card_questions WHERE card_id=${card.id}`;
       const stored=editing ? questions.find(question=>question.id === params.questionId) : undefined;
@@ -770,6 +772,7 @@ export class CardControlPlaneService {
       const update=writes.find(write=>write.kind==='questionUpdate');
       if (insert) {
         const fields=insert.fields;
+        if (params.actorKind === "system") await this.closeAccessQuestionsTx(sql,card.id,"New access request");
         await sql`INSERT INTO card_questions(id,card_id,session_id,text,options,title,kind,attachments,revision,revised_at)
           VALUES(${questionId},${card.id},${fields.session_id == null ? null : String(fields.session_id)},${String(fields.text)},${sql.json((fields.options ?? []) as never)},
             ${fields.title == null ? null : String(fields.title)},${fields.kind == null ? null : String(fields.kind)},
@@ -1083,6 +1086,12 @@ export class CardControlPlaneService {
       await this.reports.syncCard(cardId);
       if (previousStatus !== committedCard.status) await this.reports.recordCardTimeline(cardId);
     } catch (error) { this.warn(`PAS report sync failed after card ${cardId} committed: ${String(error)}`); }
+  }
+  private async closeAccessQuestionsTx(sql:RepositorySql,cardId:string,reason:string) {
+    await sql`UPDATE card_questions SET withdrawn_at=NOW(),withdrawal_reason=${reason}
+      WHERE card_id=${cardId} AND answer IS NULL AND withdrawn_at IS NULL AND kind='request'
+      AND id::text IN (SELECT payload_json->>'question_id' FROM folder_operations
+        WHERE target_kind='card' AND target_id=${cardId} AND operation_type='ask_card_question' AND actor_kind='system')`;
   }
   private async closeOpenQuestionsTx(sql:RepositorySql,cardId:string,reason:string):Promise<boolean> {
     const closed=await sql`UPDATE card_questions SET withdrawn_at=NOW(),withdrawn_by_session_id=NULL,withdrawal_reason=${reason}

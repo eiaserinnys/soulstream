@@ -45,7 +45,7 @@ export const CARD_RUNTIME_SQL_WRITERS=[
 /** Public entry families, independent of the state-dependent permission result. */
 export const CARD_COMMAND_ENTRANCES:Record<CardDecisionCommand,readonly ('human'|'agent'|'server')[]>={
  CREATE:['human','agent'],SET_STATUS:['human','agent','server'],REQUEST_REVIEW:['human','agent'],HUMAN_INPUT:['server'],
- ASK_QUESTION:['human','agent'],ANSWER_QUESTION:CARD_COMMAND_ENTRY_RULES.ANSWER_QUESTION![0]!.kinds.map(kind=>({user:'human',agent:'agent',system:'server'} as const)[kind as 'user'|'agent'|'system']),WITHDRAW_QUESTION:['human','agent'],ADD_COMMENT:['human','agent'],
+ ASK_QUESTION:['human','agent','server'],ANSWER_QUESTION:CARD_COMMAND_ENTRY_RULES.ANSWER_QUESTION![0]!.kinds.map(kind=>({user:'human',agent:'agent',system:'server'} as const)[kind as 'user'|'agent'|'system']),WITHDRAW_QUESTION:['human','agent'],ADD_COMMENT:['human','agent'],
  START_WORK:['agent'],CONFIRM_EXECUTION:['human','agent','server'],DISPATCH:['server'],BLOCK_FOR_LIMIT:['server'],RESUME_SHORT_LIMIT:['server'],RESUME_LONG_LIMIT:['server'],RESUME_VERIFICATION:['server'],NOTE_MISSING:['server'],
  BULK_SET_STATUS:['agent'],MERGE_SOURCE:['agent'],UPDATE_UNSTARTED:['agent'],SAVE_EXECUTION_SETTINGS:['human','agent'],PATCH_CARD_CONTROL:['human','agent','server'],REGISTER_REPLACEMENT:['agent'],RELEASE_RESERVATION:['server'],
 };

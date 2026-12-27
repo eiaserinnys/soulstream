@@ -235,6 +235,11 @@ export async function createCardDispatchRuntime(options: {
     prepareAttachments: async (card, targetNodeId) => {
       await prepareCardInput(card.id, card.attachments ?? [], targetNodeId, card.assignee_session_id ?? undefined);
     },
+    accessContext: async (card, target) => {
+      const email = await notificationRecipients.resolveRecipient(card);
+      const preset = target.modelPreset ? options.availability.resolveForNode(target.nodeId, target.modelPreset) : undefined;
+      return { language: email ? await options.resolveAccountLanguage(email) : undefined, provider: preset?.backend };
+    },
     launch: async (input) => {
       const sql = await resolveSql();
       const [queuedBy] = await sql<{actor_session_id: string | null; actor_user_id: string | null}[]>`

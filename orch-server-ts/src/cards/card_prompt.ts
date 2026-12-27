@@ -43,6 +43,7 @@ export function buildCardPrompt(input: CardPromptInput, includeStatus = true): s
     return `[카드 실행] 이 세션은 카드 ${input.cardId} 「${input.title}」(폴더 ${input.folderName})을 맡았다.
 
 ## 카드 도구를 쓸 때
+도구가 권한 부족으로 거부하면 다른 에이전트나 세션을 통해서도 우회하지 말고, 거부된 작업과 필요한 권한을 밝혀 ask_card_question으로 카드에서 묻는다.
 판 충돌(카드의 판이 바뀌었다는 거절)이 나면 get_card로 card.version을 다시 읽고 한 번 더 부른다.
 
 ${includeStatus ? `${buildCardStatus(input.detail)}\n\n` : ""}## 요청 원문
