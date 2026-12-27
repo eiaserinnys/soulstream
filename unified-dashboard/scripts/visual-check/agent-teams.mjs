@@ -143,10 +143,15 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
     await page.setViewportSize({ width: size, height: 900 });
     state = "focus";
     await open();
+    // Wait for Settings to finish moving focus off the mobile navigation.
+    await button(t.new).waitFor();
+    await modal.evaluate(el => Promise.all(el.getAnimations({ subtree: true })
+      .filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
     const settle = () => page.evaluate(() => new Promise(resolve =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     for (const level of size < 1024 ? ["view", "use", "edit"] : ["edit"]) {
       const row = list.locator("[data-settings-list-row]").filter({hasText:level});
+      await row.click({ trial: true });
       await row.focus();
       await settle();
       await expect(row).toBeFocused();
