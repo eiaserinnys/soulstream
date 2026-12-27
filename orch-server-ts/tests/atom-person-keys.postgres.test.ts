@@ -35,10 +35,18 @@ it("reserves a shared account once, recovers lost replies and respects Admin rev
   const keys: Array<{ id: string; owner_user_id: string; agent_id: string; is_active: boolean; secret: string }> = [];
   let lost = true;
   let echo = false;
+  const branch = randomUUID();
+  const fingerprint = "b".repeat(64);
   let failOff = false;
   const fetcher = vi.fn(async (target: URL | string, opts: RequestInit) => {
     const path = new URL(target).pathname.replace("/api/admin/v1/", "");
     const body = JSON.parse(String(opts.body ?? "{}"));
+    if (path === "status") return Response.json({version:1,oidc_issuer:issuer});
+    if (path === "nodes") return Response.json([{id:branch,parent_node_id:null,title:"Test",has_children:false}]);
+    if (path.startsWith("permissions/")) {
+      expect(body.keys).toEqual([]);
+      return Response.json({fingerprint,retained:[],everyone:[],shortfalls:[],accounts:[],problems:[],changes:[]});
+    }
     if (path === "people") return Response.json([person]);
     if (path === "keys" && !opts.method) return Response.json(keys);
     if (path === "keys") {
@@ -82,6 +90,11 @@ it("reserves a shared account once, recovers lost replies and respects Admin rev
   echo = true;
   expect(await use(a)).toHaveProperty("reason");
   echo = false;
+  const clock = vi.spyOn(Date,"now").mockReturnValue(Date.now() + 61000);
+  fetcher.mockRejectedValueOnce(new Error(keys[0]!.secret));
+  try {
+    expect(await use(a)).toEqual({reason:"unavailable"});
+  } finally { clock.mockRestore(); }
   const first = person.identities.shift()!;
   failOff = true;
   await checkPersonKeys(deps);
@@ -99,6 +112,13 @@ it("reserves a shared account once, recovers lost replies and respects Admin rev
   await checkPersonKeys(deps);
   keys[1]!.is_active = true;
   expect(await use(b)).toEqual({ reason:"admin_off" });
+  await sql`INSERT INTO folders(id,name) VALUES ('test','Test')`;
+  await sql`INSERT INTO atom_branch_mappings(atom_node_id,atom_node_title,folder_id) VALUES (${branch},'Test','test')`;
+  const [sync] = await sql`UPDATE atom_connection SET import_decision='skipped', import_decided_at=now() RETURNING version`;
+  const applied = await app.inject({method:"POST",url:"/api/admin/atom/sync/apply",
+    payload:{version:Number(sync!.version),fingerprint,acknowledged:true}});
+  expect(applied.json()).toMatchObject({state:"applied"});
+  expect(await use(b)).toEqual({reason:"admin_off"});
   const route = "/api/admin/atom/person-keys";
   const restore = (headers = {}) => app.inject({ method:"POST", url:route + "/" + b + "/reissue", headers });
   admin = false;
@@ -134,7 +154,7 @@ it("reserves a shared account once, recovers lost replies and respects Admin rev
   expect(fetcher).not.toHaveBeenCalled();
   fetcher.mockImplementationOnce(async (_,opts) => {
     expect(opts.redirect).toBe("error");
-    return Response.redirect("https://wrong.test");
+    return Response.redirect("https://wrong.test",302);
   });
   expect(await use(b)).toHaveProperty("reason");
   expect(fetcher).toHaveBeenCalledTimes(1);
