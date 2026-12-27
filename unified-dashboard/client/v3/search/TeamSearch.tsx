@@ -151,7 +151,12 @@ function TeamResults({
           setFailure(response.status === 504 ? "slow" : "failed");
           return;
         }
-        setAnswer(await response.json());
+        const data = await response.json();
+        if (!Array.isArray(data?.results) || !Array.isArray(data?.sources)) {
+          setFailure("failed");
+          return;
+        }
+        setAnswer(data);
       } catch {
         if (!controller.signal.aborted) setFailure("failed");
       }

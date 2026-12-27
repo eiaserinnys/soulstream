@@ -52,6 +52,11 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
+it("offers retry when a successful response lacks source status", async () => {
+  await render({ results: [] });
+  expect(document.querySelector('[role="alert"] button')).toBeTruthy();
+});
+
 it("keeps server order, labels, marked excerpts, locations, warnings and destinations", async () => {
   const external = vi.spyOn(window, "open").mockReturnValue(null);
   await render({ results: hits, sources: [] });

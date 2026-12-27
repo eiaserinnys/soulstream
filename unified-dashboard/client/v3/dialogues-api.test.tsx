@@ -20,6 +20,15 @@ it("uses the supplied read/write port and retains the production endpoint contra
   expect(request.mock.calls.map(call => [String(call[0]), call[1]?.method ?? "GET"])).toContainEqual(["/api/admin/settings/board-r2", "PUT"]);
   expect(backend).not.toHaveBeenCalled();
 });
+it("returns team search hits and source status through the gallery API", async () => {
+  const response = await createDialoguesApi().request("/api/team-search?q=검색");
+  expect(response.ok).toBe(true);
+  const { results, sources } = await response.json();
+  expect(sources).toContainEqual({ kind: "session", status: "complete", reason: null });
+  expect(results[0]).toMatchObject({
+    kind: "session", id: expect.any(String), title: expect.any(String), excerpt: expect.any(String),
+  });
+});
 it("keeps fixture mutations local and refuses unimplemented endpoints", async () => {
   const api = createDialoguesApi();
   await expect(api.request("/api/admin/users", {method:"POST"})).rejects.toThrow("샘플 API");
