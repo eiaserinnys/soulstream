@@ -114,7 +114,10 @@ export function UserManagementTab({ request = fetch, initialEditor, onHandover, 
     void load();
   }, []);
 
+  const usersList = useRef<HTMLDivElement>(null);
+  const saved = useRef(false);
   const openEdit = (user: DashboardUser) => {
+    saved.current = false;
     setEditorError(null);
     setEditingEmail(user.email);
     setForm({
@@ -157,6 +160,7 @@ export function UserManagementTab({ request = fetch, initialEditor, onHandover, 
         throw new Error(await readError(res));
       }
       setWarning(null);
+      saved.current = true;
       setEditorOpen(false);
       await load();
     } catch (err) {
@@ -211,6 +215,7 @@ export function UserManagementTab({ request = fetch, initialEditor, onHandover, 
         </div>
       )}
 
+      <div ref={usersList} tabIndex={-1} className="min-w-0">
       {loadError !== null ? <V3ErrorNotice message={t("admin.users.loadError")} detail={loadError.detail ?? t("admin.users.loadDetail")} retryLabel={t("admin.users.retry")} onRetry={() => { void load(); }} /> : <div
         data-testid="user-management-table-scroll"
         className="overflow-x-auto rounded-floor border border-border"
@@ -277,9 +282,10 @@ export function UserManagementTab({ request = fetch, initialEditor, onHandover, 
           </TableBody>
         </Table>
       </div>}
+      </div>
 
       <Dialog open={editorOpen} onOpenChange={(next) => { if (!saveInFlight.current) setEditorOpen(next); }}>
-        <DialogPopup className="approved-dialog max-w-xl" closeProps={{ disabled: saving }}>
+        <DialogPopup finalFocus={() => saved.current ? usersList.current : true} className="approved-dialog max-w-xl" closeProps={{ disabled: saving }}>
           <DialogHeader>
             <DialogTitle>{t("admin.users.edit")}</DialogTitle>
             <DialogDescription>{t("admin.users.editorDescription")}</DialogDescription>

@@ -129,6 +129,46 @@ def exercise(browser, base, output, width):
     return f"{width}px: heading x={heading_x:.1f}, list x={row_x:.1f}"
 
 
+def check_user_save_focus(browser, base, width, slow_reload, keyboard):
+    context, page = new_page(browser, base, Fake(), width, theme="light" if width == 1280 else "dark")
+    user = {"id": "member", "email": "member@example.test", "disabled": False, "isAdmin": False}
+    pending = []
+
+    def users(route):
+        if user["disabled"] and slow_reload:
+            pending.append(route)
+        else:
+            route.fulfill(json={"users": [user], "folders": []})
+
+    def save(route):
+        assert route.request.method == "PATCH"
+        user["disabled"] = route.request.post_data_json["disabled"]
+        route.fulfill(status=204)
+
+    page.route("**/api/admin/users", users)
+    page.route("**/api/admin/users/*", save)
+    settings, nav = open_records(page, base)
+    nav.get_by_role("button", name="사용자", exact=True).click()
+    settings.get_by_title("Edit user").press("Enter")
+    editor = page.get_by_role("dialog", name="사용자 편집")
+    editor.locator('[aria-labelledby="user-disabled-label"]').press("Space")
+    submit = editor.get_by_role("button", name="저장", exact=True)
+    if keyboard:
+        submit.press("Enter")
+    else:
+        submit.click()
+    expect(editor).to_have_count(0)
+    assert user["disabled"]
+    expect(settings.locator(":focus")).to_have_count(1)
+    page.keyboard.press("Tab")
+    expect(settings.locator(":focus")).to_have_count(1)
+    if slow_reload:
+        pending.pop().fulfill(json={"users": [user], "folders": []})
+    expect(settings.locator("tbody").get_by_role("button", name=TAB, exact=True)).to_be_visible()
+    expect(settings.locator(":focus")).to_have_count(1)
+    context.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -139,6 +179,10 @@ def main():
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(executable_path=args.chromium)
+            for width in (1280, 390):
+                for slow_reload in (False, True):
+                    for keyboard in (True, False):
+                        check_user_save_focus(browser, base, width, slow_reload, keyboard)
             alignments = [exercise(browser, base, args.output, width) for width in (1280, 360)]
             context, page = new_page(browser, base, Fake(admin=False), 1280)
             _, nav = open_records(page, base)
