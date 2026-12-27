@@ -575,7 +575,7 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | ASK_QUESTION | ownerAuthor | 해당 없음 | 도달 상태 없음 | 해당 없음 | 도달 상태 없음 | 해당 없음 | 없음 |
 | ASK_QUESTION | otherAgent | 해당 없음 | 해당 없음 | 조건부: reject.ASK_QUESTION.edit_answered (422, INVALID_CARD_REQUEST)<br>reject.ASK_QUESTION.edit_missing (422, INVALID_CARD_REQUEST)<br>reject.ASK_QUESTION.edit_withdrawn (422, INVALID_CARD_REQUEST)<br>reject.ASK_QUESTION.otherAssignee (422, INVALID_CARD_REQUEST) | 조건부: reject.ASK_QUESTION.edit_answered (422, INVALID_CARD_REQUEST)<br>reject.ASK_QUESTION.edit_missing (422, INVALID_CARD_REQUEST)<br>reject.ASK_QUESTION.edit_withdrawn (422, INVALID_CARD_REQUEST)<br>reject.ASK_QUESTION.otherAssignee (422, INVALID_CARD_REQUEST) | 해당 없음 | 없음 |
 | ASK_QUESTION | anonymousAgent | 해당 없음 | 해당 없음 | 조건부: reject.ASK_QUESTION.edit_answered (422, INVALID_CARD_REQUEST)<br>reject.ASK_QUESTION.edit_missing (422, INVALID_CARD_REQUEST)<br>reject.ASK_QUESTION.edit_withdrawn (422, INVALID_CARD_REQUEST)<br>reject.ASK_QUESTION.otherAssignee (422, INVALID_CARD_REQUEST) | 해당 없음 | 해당 없음 | 없음 |
-| ASK_QUESTION | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 입구 없음 | 없음 |
+| ASK_QUESTION | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 조건부: reject.ASK_QUESTION.edit_answered (422, INVALID_CARD_REQUEST)<br>reject.ASK_QUESTION.edit_missing (422, INVALID_CARD_REQUEST)<br>reject.ASK_QUESTION.edit_withdrawn (422, INVALID_CARD_REQUEST) | 없음 |
 | ASK_QUESTION | external | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 없음 |
 | ANSWER_QUESTION | human | 조건부: reject.ANSWER_QUESTION.openQuestion (422, INVALID_CARD_REQUEST)<br>reject.ANSWER_QUESTION.withdrawnAnswer (422, INVALID_CARD_REQUEST) | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 없음 |
 | ANSWER_QUESTION | owner | 해당 없음 | 입구 없음 | 해당 없음 | 입구 없음 | 해당 없음 | 없음 |
