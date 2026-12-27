@@ -64,7 +64,7 @@ it("rechecks SQL grants, keeps the earlier sender and fails closed on old worker
   } finally { await db.cleanup(); }
 }, 60_000);
 
-it("holds narrower teammates for member and Admin owners and keeps own and Admin messages live", async () => {
+it("holds cross-person messages for member and Admin owners and keeps own messages live", async () => {
   const db = await openIsolatedPostgres();
   try {
     const {sql} = db;
@@ -94,11 +94,11 @@ it("holds narrower teammates for member and Admin owners and keeps own and Admin
         const restricted = permission.access.restricted;
         const router = new SessionCommandRouter({registry,resolveExecutionTier:async()=>({
           tier:restricted?"restricted":"full",backend:"claude",
-          steeringNextTurn:steeringNextTurn(restricted,owner,users[owner],invokers),
+          steeringNextTurn:steeringNextTurn(owner,users[owner],invokers),
           accounts:{scopes,customEndpoint:()=>false,reportDenied:()=>{}},
         })});
         const command = await router.prepareExecutionCommand(node,{type:"intervene",agentSessionId:owner,delivery_id:"d"});
-        expect(command.steering_next_turn).toBe(sender === "teammate" ? true : undefined);
+        expect(command.steering_next_turn).toBe(sender !== owner ? true : undefined);
       }
     }
   } finally { await db.cleanup(); }

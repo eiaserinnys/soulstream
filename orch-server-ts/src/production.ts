@@ -794,7 +794,11 @@ export async function createLiveProductionApplication(
       const [session] = launch ? [] : await sql<{ access_user_id: string | null; model_preset: string | null; model: string | null; session_type: string | null }[]>`
         SELECT ${effectiveSessionPerson(sql)} AS access_user_id, model_preset, model, session_type FROM sessions s WHERE session_id = ${id}
       `;
-      const holdForNextTurn = steeringNextTurn(permission.access.restricted, id, session?.access_user_id, invokers);
+      const holdForNextTurn = !!deliveryId && (
+        invokers.length === 0
+        || steeringNextTurn(id, session?.access_user_id, invokers)
+        || (await sql`SELECT source FROM session_deliveries WHERE delivery_id = ${deliveryId}`)[0]?.source === "external"
+      );
       const result = await executionAccounts(permission, id, session?.model_preset, session?.session_type, launch?.model ?? session?.model);
       return {
         tier: permission.access.restricted ? "restricted" : "full", steeringNextTurn: holdForNextTurn,

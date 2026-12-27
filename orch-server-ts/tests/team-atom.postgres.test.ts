@@ -1,9 +1,15 @@
 import {
+  readSteeringDeliveryInvokers,
   recordSteeringDeliveryInvoker,
   setSteeringExecutionTurn,
 } from "../src/session/steering_delivery_invoker.js";
 import { randomUUID } from "node:crypto";
 import Fastify from "fastify";
+import { createSandboxSessionMcpToken } from "@soulstream/mcp-contract";
+import { registerAgentProfileRoutes } from "../src/node/agent_profile_routes.js";
+import { resolveAgentEffectivePermission, sessionToolOwner } from "../src/session/agent_effective_permission.js";
+import { registerMcpHostRoutes } from "../src/mcp/mcp_host_routes.js";
+import type { McpHostOptions } from "../src/mcp/types.js";
 import { it, expect, vi } from "vitest";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 import { registerTeamSearch } from "../src/cogito/team_search_routes.js";
@@ -95,7 +101,7 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
         node_id: "n",
         snippet: "snippet",
         node_path: ["folder"],
-        may_be_out_of_date: i === 1,
+        ...(i === 0 ? {} : { may_be_out_of_date: i === 1 }),
       }));
       const text = mode === "ok" ? JSON.stringify(rows) : "private error";
       return Response.json({ result: { isError: mode === "error", content: [{ type: "text", text }] } });
@@ -116,6 +122,44 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
       access,
       person: async (r) => ({ id: String(r.headers.person), isAdmin: false }),
     });
+    const workerToken = "test-worker-token";
+    registerMcpHostRoutes(app, {
+      authBearerToken: workerToken,
+      nodeCredentials: { resolve: (token: string) => token === workerToken ? { node_id: "local" } : null },
+      cluster: { readSession: async () => ({ node_id: "local", agent_id: "agent" }) },
+      resolveSessionOwner: async () => ({
+        ownerEmail: "alice@test.local",
+        access: { ...access(), policy: { visible: ["private"], allows: (id: string) => id === "private" } },
+      }),
+      resolveOwnerAccess: async () => ({ restricted: false, allowedFolderIds: [] }),
+      cards: {},
+      teamSearch: deps,
+      sessions: { cogito: { accessProvider: { resolveAccess: () => ({ restricted: false }) } } },
+    } as unknown as McpHostOptions);
+    registerAgentProfileRoutes(app, {
+      setSteeringTurn: (_request, turn) => setSteeringExecutionTurn(sql, { ...turn, nodeId: "local" }),
+      async turnAccess(sessionId, _node, deliveries) {
+        const invokers = await readSteeringDeliveryInvokers(sql, sessionId, deliveries ?? []);
+        const permission = await resolveAgentEffectivePermission(sql, sessionId, undefined, invokers);
+        return {
+          nonAdminOwner: permission.access.restricted,
+          profileAllowListed: false,
+          scopedSteering: sessionToolOwner(permission, invokers.length > 0)?.scopedSteering,
+        };
+      },
+    } as Parameters<typeof registerAgentProfileRoutes>[1]);
+    await sql`INSERT INTO folders(id,name) VALUES ('hidden','Hidden')`;
+    await sql`INSERT INTO markdown_documents(id,folder_id,title) VALUES ('hidden-doc','hidden','needle')`;
+    const hostSearch = (id: string, sandbox?: string) => app.inject({
+      method: "POST",
+      url: "/api/mcp/host/search_team",
+      headers: {
+        authorization: "Bearer " + workerToken,
+        "x-soulstream-node-id": "local",
+        ...(sandbox ? { "x-soulstream-session-authorization": "Bearer " + sandbox } : {}),
+      },
+      payload: { args: { query: "needle" }, context: { principal: "internal", node_id: "local", caller_session_id: id } },
+    });
     async function get(person: string, reason: string | null = null) {
       const res = await app.inject({ url: "/api/team-search?q=needle&limit=4", headers: { person } });
       expect(res.body).not.toMatch(/SECRET-|private error/);
@@ -128,7 +172,7 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
     expect(empty.json().sources[0]).toEqual({ kind: "atom", status: "complete", reason: "empty_query" });
     expect(keys).toHaveLength(0);
     expect((await get(a)).slice(0, 2)).toMatchObject([
-      { id: "0-0" },
+      { id: "0-0", may_be_out_of_date: false },
       { id: "0-1", may_be_out_of_date: true, path: ["folder"] },
     ]);
     expect((await get(b))[0].id).toBe("1-0");
@@ -187,6 +231,13 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
       expect(data.results.some((r: { id: string }) => r.id === "doc")).toBe(true);
       expect(data.results.filter((r: { kind: string }) => r.kind === "atom").length).toBe(reason ? 0 : 9);
     }
+    const scoped = await hostSearch("none");
+    expect(scoped.statusCode).toBe(200);
+    expect(scoped.json().structuredContent.results.map((hit: { id: string }) => hit.id)).toEqual(["doc"]);
+    const sandboxId = randomUUID();
+    const denied = await hostSearch(sandboxId, createSandboxSessionMcpToken(sandboxId, workerToken));
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json()).toEqual({ detail: "Tool unavailable to restricted sessions" });
     await tool("one", null);
     await new Promise((resolve) => setImmediate(resolve));
     expect(audit).toHaveBeenCalledWith(
@@ -255,20 +306,38 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
     expect(sent).toHaveLength(count + 1);
     expect(sent.slice(2).every((key) => key === keys[0]!.secret)).toBe(true);
     await sql`UPDATE sessions SET execution_registration_id='active' WHERE session_id='admin-run'`;
+    await sql`UPDATE users SET is_admin=true WHERE id=${b}`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+      SELECT roles.id,'agent_profile',profiles.principal_id FROM roles CROSS JOIN agent_profiles profiles
+      WHERE roles.system_key='admin' AND profiles.agent_id='agent' ON CONFLICT DO NOTHING`;
     const deliveryIds = ["admin-steer", "bob-steer"];
     for (const [delivery, user] of [[deliveryIds[0]!, a], [deliveryIds[1]!, b]] as const) {
       await sql`INSERT INTO session_deliveries(delivery_id,target_session_id,relation_key,intent,source,payload_hash)
         VALUES (${delivery},'admin-run',${delivery},'human_live_steer','user_message','fixture')`;
       await recordSteeringDeliveryInvoker(sql, delivery, { actorUserId: user }, true);
     }
+    const admitted = await app.inject({
+      url: "/api/agent-profiles/runtime?turn_session=admin-run&delivery_id=admin-steer&delivery_id=bob-steer",
+      headers: { "x-soulstream-node-id": "local" },
+    });
+    expect(admitted.json()).toMatchObject({ nonAdminOwner: false, scopedSteering: false });
+    const bound = await app.inject({
+      method: "POST",
+      url: "/api/agent-profiles/runtime/steering-turn",
+      payload: { sessionId: "admin-run", registrationId: "active", turnId: "mixed-turn", deliveryIds },
+    });
+    expect(bound.statusCode).toBe(204);
+    const beforeMixedTurn = atomCalls;
+    await tool("admin-run", "shared_run");
+    expect(atomCalls).toBe(beforeMixedTurn);
+    await sql`UPDATE session_deliveries SET source='external' WHERE delivery_id=${deliveryIds[0]!}`;
     expect(await setSteeringExecutionTurn(sql, {
       sessionId: "admin-run",
       nodeId: "local",
       registrationId: "active",
-      turnId: "mixed-turn",
-      deliveryIds,
+      turnId: "external-turn",
+      deliveryIds: [deliveryIds[0]!],
     })).toBe(true);
-    const beforeMixedTurn = atomCalls;
     await tool("admin-run", "shared_run");
     expect(atomCalls).toBe(beforeMixedTurn);
     const snapshot = await buildNodeSnapshot(sql as unknown as LivePostgresSql, "local");

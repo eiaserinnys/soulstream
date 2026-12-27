@@ -61,9 +61,9 @@ function canUseAccount(accounts: ExecutionAccounts, backend: keyof AccountScopes
     : allowsAccount(scope, "node:" + nodeId);
 }
 
-export function steeringNextTurn(restricted: boolean, id: string, owner: string | null | undefined,
+export function steeringNextTurn(id: string, owner: string | null | undefined,
   invokers: readonly ({kind:"session";sessionId:string}|{kind:"user";userId:string})[]) {
-  return restricted && invokers.some(invoker => invoker.kind === "session"
+  return invokers.some(invoker => invoker.kind === "session"
     ? invoker.sessionId !== id : invoker.userId !== owner);
 }
 

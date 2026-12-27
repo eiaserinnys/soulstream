@@ -500,6 +500,21 @@ describe("EventPersistence durable ingress", () => {
     expect(appendInput.searchable_text).not.toContain(original);
   });
 
+  it.each(["mcp__soulstream__search_team", "mcp/soulstream/search_team"])(
+    "keeps personal team search output out of stored events, archives, and search for %s",
+    tool_name => {
+      const result = JSON.stringify({
+        results: [{ kind: "atom", title: "Private title", excerpt: "x".repeat(300_000), path: ["Private path"] }],
+      });
+      const event = { type: "tool_result", tool_name, result, timestamp: 1 } as unknown as SSEEventPayload;
+      const { appendInput, archive } = buildEventOutboxAppendInput("sess-1", event);
+      expect(appendInput.payload).toMatchObject({ result: "[Team search result omitted from session history]" });
+      expect(appendInput.searchable_text).not.toContain("Private title");
+      expect(archive).toBeNull();
+      expect(event).toMatchObject({ result });
+    },
+  );
+
   it("omits image bytes before truncation, archive creation, and searchable-text extraction", () => {
     const original = "A".repeat(300 * 1024);
     const result = JSON.stringify([{

@@ -9,7 +9,7 @@ const cards = z.array(
     title: z.string(),
     snippet: z.string(),
     node_path: z.array(z.string()),
-    may_be_out_of_date: z.boolean(),
+    may_be_out_of_date: z.boolean().default(false),
   }),
 );
 const envelope = z.object({
