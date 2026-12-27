@@ -2,12 +2,13 @@ import { BackendRules } from "./BackendRules";
 import type { Rule } from "./backend-rules";
 import { useTranslation } from "react-i18next";
 import { CatalogSelectionField } from "./CatalogSelectionField";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Checkbox, Input } from "@seosoyoung/soul-ui";
 
 import { checkContradictionResponse, ContradictionDialog, ContradictionWarning } from "./ContradictionsTab";
 
 type Named = { id: string; name: string };
+type TeamGrant = { agentTeamId: string; level: string; effect: "allow" };
 type Resource =
   | { folderId: string | null }
   | { kind: "agent_profile_root" }
@@ -25,7 +26,7 @@ function resourceKey(resource: Resource) {
 
 export interface Catalog {
   settingsPages?: string[];
-  roles: (Named & { entries: Entry[]; backendEntries?: Rule[]; settingsEntries?: { settingsId: string }[] })[];
+  roles: (Named & { teamEntries?: TeamGrant[]; entries: Entry[]; backendEntries?: Rule[]; settingsEntries?: { settingsId: string }[] })[];
   groups: (Named & { memberIds: string[] })[];
   agents?: Agent[];
   categories?: Category[];
@@ -67,6 +68,19 @@ export function RolesAndGroups({
   const [group, setGroup] = useState(false);
   const [id, setId] = useState("");
   const [name, setName] = useState("");
+  const [teams, setTeams] = useState<Named[] | null>();
+  const [grants, setGrants] = useState<TeamGrant[]>([]);
+  const originalGrants = useRef<TeamGrant[]>([]);
+  useEffect(() => {
+    let active = true;
+    setTeams(undefined);
+    void request("/api/agent-teams").then(async response => {
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (active) setTeams(Array.isArray(data.teams) ? data.teams : null);
+    }).catch(() => { if (active) setTeams(null); });
+    return () => { active = false; };
+  }, [request]);
   const [pages, setPages] = useState<string[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [rules,setRules]=useState<Rule[]>([]);
@@ -117,6 +131,8 @@ export function RolesAndGroups({
     setId(key);
     setName(item?.name ?? "");
     setError("");
+    originalGrants.current = item && "entries" in item ? item.teamEntries ?? [] : [];
+    setGrants(originalGrants.current);
     setPages(item && "entries" in item ? item.settingsEntries?.map(e => e.settingsId) ?? [] : []);
     setEntries(item && "entries" in item ? item.entries ?? [] : []);
     setIncomplete(!!key && !isGroup && (!item || !("entries" in item) ||
@@ -171,6 +187,21 @@ export function RolesAndGroups({
       setId(data.id);
       if (!group && Array.isArray(data.backendEntries)) setRules(data.backendEntries);
       setWarning(null);
+      const previous = originalGrants.current;
+      if (!group && teams && (grants.length !== previous.length || grants.some(grant =>
+        !previous.some(old => old.agentTeamId === grant.agentTeamId && old.level === grant.level)))) {
+        try {
+          const response = await request("/api/admin/roles", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: data.id, name, entries: [], replaceTeamEntries: true, teamEntries: grants }),
+          });
+          if (!response.ok) throw new Error();
+          originalGrants.current = grants;
+        } catch {
+          setError(t("admin.users.teamSaveFailed"));
+        }
+      }
       await reload();
     } catch (e) {
       if (e instanceof ContradictionWarning) setWarning(e);
@@ -301,6 +332,22 @@ export function RolesAndGroups({
             )}
             {(catalog.agents?.length ?? 0) > 0 && choices(t("admin.users.agentMembers"), catalog.agents ?? [], agentMembers, setAgentMembers)}
           </div>
+          <fieldset className="grid min-w-0 gap-3">
+            <legend>{t("admin.users.agentTeams")}</legend>
+            {teams === null && <p role="status">{t("admin.users.teamLoadFailed")}</p>}
+            {teams?.map(team => {
+              const level = grants.find(entry => entry.agentTeamId === team.id)?.level ?? "none";
+              return <CatalogSelectionField key={team.id} label={team.name} ariaLabel={team.name}
+                value={level} disabled={busy} selectedLabel={t("admin.users.levels." + level)}
+                options={["none", "view", "use", "edit", "manage"].map(value => ({
+                  value, label: t("admin.users.levels." + value),
+                }))}
+                onValueChange={value => setGrants(current => {
+                  const rest = current.filter(entry => entry.agentTeamId !== team.id);
+                  return value === "none" ? rest : [...rest, { agentTeamId: team.id, effect: "allow", level: value }];
+                })} />;
+            })}
+          </fieldset>
           {catalog.settingsPages && choices(
             t("admin.users.settingsPages"),
             catalog.settingsPages.map(id => ({ id, name: t(`settings.tabs.${id}.label`) })),
