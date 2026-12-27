@@ -57,8 +57,10 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
     }));
     const keys: Array<{ id: string; secret: string; owner_user_id: string }> = [];
     const sent: string[] = [];
+    let atomCalls = 0;
     let mode = "ok";
     vi.stubGlobal("fetch", async (target: string, opts: RequestInit) => {
+      atomCalls++;
       const path = new URL(target).pathname;
       const body = JSON.parse(String(opts.body ?? "{}"));
       if (path.endsWith("/people")) return Response.json(people);
@@ -166,9 +168,8 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
       VALUES ('one','agent','private',${a},null,null),('none','agent','private',${a},'team',null),
       ('team','agent','private',${a},null,'team'),('parent','agent','private',${b},null,null),
       ('child','agent','private',${a},'parent',null)`;
-    await sql`UPDATE sessions SET metadata=jsonb_build_array(jsonb_build_object('type','caller_info',
-      'value',jsonb_build_object('email',u.email))) FROM users u
-      WHERE sessions.created_by_user_id=u.id AND session_id IN ('one','parent')`;
+    await sql`UPDATE sessions SET registered_starter_user_id=created_by_user_id
+      WHERE session_id IN ('one','parent')`;
     async function tool(callerSessionId: string, reason: string | null) {
       const result = await executeMcpTool(
         {
@@ -231,9 +232,9 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
       }
       await sql`SELECT session_apply_metadata_entry(${sessionId},
         '{"type":"caller_info","value":{"source":"browser","email":"alice@test.local"}}', NULL, now())`;
-      const before = sent.length;
+      const before = atomCalls;
       await tool(sessionId, "shared_run");
-      expect(sent).toHaveLength(before);
+      expect(atomCalls).toBe(before);
     }
     await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
       VALUES ('session','one',ARRAY[${b}]::uuid[],'{}'),('session','child',ARRAY[${a}]::uuid[],'{}')`;
@@ -253,6 +254,23 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
     await tool("admin-run", null);
     expect(sent).toHaveLength(count + 1);
     expect(sent.slice(2).every((key) => key === keys[0]!.secret)).toBe(true);
+    await sql`UPDATE sessions SET execution_registration_id='active' WHERE session_id='admin-run'`;
+    const deliveryIds = ["admin-steer", "bob-steer"];
+    for (const [delivery, user] of [[deliveryIds[0]!, a], [deliveryIds[1]!, b]] as const) {
+      await sql`INSERT INTO session_deliveries(delivery_id,target_session_id,relation_key,intent,source,payload_hash)
+        VALUES (${delivery},'admin-run',${delivery},'human_live_steer','user_message','fixture')`;
+      await recordSteeringDeliveryInvoker(sql, delivery, { actorUserId: user }, true);
+    }
+    expect(await setSteeringExecutionTurn(sql, {
+      sessionId: "admin-run",
+      nodeId: "local",
+      registrationId: "active",
+      turnId: "mixed-turn",
+      deliveryIds,
+    })).toBe(true);
+    const beforeMixedTurn = atomCalls;
+    await tool("admin-run", "shared_run");
+    expect(atomCalls).toBe(beforeMixedTurn);
     const snapshot = await buildNodeSnapshot(sql as unknown as LivePostgresSql, "local");
     expect(
       JSON.stringify([snapshot, logs, audit.mock.calls, await sql`SELECT * FROM audit_entries`]),

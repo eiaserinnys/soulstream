@@ -32,11 +32,15 @@ export async function searchAtom(
     if (user?.email === "owner@local") return skip("local_owner");
     if (!deps.atom) return skip("disconnected");
     if (signal.aborted) return skip("timeout");
-    const answer = await callAtomAsPerson(deps.atom, person.id, "team_search", {
-      name: "search_cards",
-      arguments: { query, strategy: "strict", limit: 10 },
-    });
-    if ("reason" in answer) return skip(answer.reason === "forbidden" ? "unavailable" : answer.reason);
+    const answer = await callAtomAsPerson(
+      deps.atom, person.id, "team_search",
+      { name: "search_cards", arguments: { query, strategy: "strict", limit: 10 } },
+      signal,
+    );
+    if ("reason" in answer) {
+      if (signal.aborted) return skip("timeout");
+      return skip(answer.reason === "forbidden" ? "unavailable" : answer.reason);
+    }
     const text = envelope.parse(answer.result).content[0]!.text;
     return {
       results: cards.parse(JSON.parse(text)).map((card) => ({
