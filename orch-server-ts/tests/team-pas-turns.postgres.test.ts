@@ -121,6 +121,9 @@ it("keeps the current owner of personal assistants below a team launch", async (
       INSERT INTO handovers(user_id,atom_state,ended_at) VALUES (${leaver!.id},'not_connected',now()) RETURNING id
     ) INSERT INTO handover_items(handover_id,kind,item_id,title,decision,decided_at,given_to_user_id)
       SELECT id,'persistent_session','given','Assistant','given',now(),${owner!.id} FROM h`;
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,caller_session_id,node_id,status,execution_registration_id)
+      SELECT session_id || '-child',agent_id,created_by_user_id,session_id,'worker','running',session_id || '-reg'
+      FROM sessions WHERE session_id IN ('own','given')`;
     await sql`DELETE FROM role_assignments WHERE principal_kind='agent_profile'`;
     for (const id of ["own", "given"]) {
       for (const senders of [[], [{kind: "user" as const, userId: member}]]) {
@@ -131,6 +134,25 @@ it("keeps the current owner of personal assistants below a team launch", async (
       const audit = await boardAuditActor(createFolderContentSqlAdapter(liveSql),{actorKind:"agent",actorSessionId:id});
       expect(audit).toMatchObject({userId: owner!.id, agentOwnerUserId: owner!.id,
         invokerChain: [{sessionId: id,userId: owner!.id},{sessionId:"pas"}]});
+
+      const childId = id + "-child";
+      const childAudit = () => boardAuditActor(createFolderContentSqlAdapter(liveSql),
+        {actorKind:"agent",actorSessionId:childId});
+      const childPermission = await resolveAgentEffectivePermission(sql,childId);
+      expect(sessionToolOwner(childPermission,false)).toMatchObject({team:true,ownerEmail:""});
+      expect(childPermission.explain("B").level).toBe("none");
+      expect(await childAudit()).toMatchObject({userId:owner!.id,agentOwnerUserId:owner!.id,
+        invokerChain:[{sessionId:childId},{sessionId:id},{sessionId:"pas"}]});
+
+      await sql`INSERT INTO session_deliveries(delivery_id,target_session_id,relation_key,intent,source,payload_hash)
+        VALUES (${childId},${childId},${childId},'human_live_steer','user_message','x')`;
+      await recordSteeringDeliveryInvoker(sql,childId,{actorUserId:member},true);
+      expect(await setSteeringExecutionTurn(sql,{sessionId:childId,nodeId:"worker",registrationId:id + "-reg",
+        turnId:"member-turn",deliveryIds:[childId]})).toBe(true);
+      const steered = await resolveAgentEffectivePermission(sql,childId);
+      expect(sessionToolOwner(steered,true)).toMatchObject({team:true,ownerEmail:"member@x.test"});
+      expect(steered.explain("B").level).toBe("none");
+      expect(await childAudit()).toMatchObject({userId:owner!.id,agentOwnerUserId:owner!.id});
     }
   });
 });

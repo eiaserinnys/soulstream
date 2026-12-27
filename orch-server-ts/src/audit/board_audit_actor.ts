@@ -70,8 +70,7 @@ export async function boardAuditActor(sql: PostgresQuerySql, actor: BoardAuditAc
     if (teamLaunch) {
       const permission = await resolveAgentEffectivePermission(sql, actor.actorSessionId);
       const people = new Set(permission.invokerChain.flatMap(row => row.userId ? [row.userId] : []));
-      const userId = permission.personOwnedPas ? permission.agentOwnerUserId ?? undefined
-        : people.size === 1 ? [...people][0] : undefined;
+      const userId = permission.launchPasOwnerUserId ?? (people.size === 1 ? [...people][0] : undefined);
       return {
         channel: actor.auditChannel ?? "mcp",
         agentSessionId: isUuid(actor.actorSessionId) ? actor.actorSessionId : undefined,

@@ -276,6 +276,7 @@ export async function resolveAgentEffectivePermission(
   let team = false;
   let teamLaunch = false;
   let personOwnedPas = false;
+  let launchPasOwnerUserId: string | null = null;
   let originalInvoker = "";
   let creatorShortcutAllowed = true;
   const launches = new Map<string, { parentId: string | null; invoker: Term | null }>();
@@ -346,10 +347,12 @@ export async function resolveAgentEffectivePermission(
       ) j ON true
       WHERE s.session_id = ${id}`;
     if (!row) return [{ kind: "parent", principalId: id, admin: false, sessionId: id }];
+    const ownedPasUserId = !row.team && row.personal ? row.owner_id : null;
+    if (receiving) launchPasOwnerUserId ??= ownedPasUserId;
     if (id === sessionId) {
       agentProfileId = row.profile_id;
       agentOwnerUserId = row.owner_id;
-      personOwnedPas = !row.team && row.personal && row.owner_id !== null;
+      personOwnedPas = ownedPasUserId !== null;
     }
     if (row.team) {
       if (receiving) teamLaunch = true;
@@ -437,7 +440,7 @@ export async function resolveAgentEffectivePermission(
   if (teamLaunch && personOwnedPas && agentOwnerUserId) {
     invokerChain[0] = {sessionId, userId: agentOwnerUserId};
   }
-  return {team, teamLaunch, personOwnedPas, access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain,
+  return {team, teamLaunch, launchPasOwnerUserId, access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain,
     explainBackend: backendExplanation(sql, terms),
     resolveAccountScopes: (resolve: ReturnType<typeof createBackendPermissionResolver>) => resolveAccountScopes(terms, resolve),
     resolveProfileUse: () => resolveProfileUse(sql, terms)};
