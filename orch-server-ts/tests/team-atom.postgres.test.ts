@@ -221,6 +221,20 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
     await sql`UPDATE sessions SET metadata='[{"type":"caller_info","value":{"source":"system"}},
       {"type":"caller_info","value":{"email":"alice@test.local"}}]' WHERE session_id='unattributed'`;
     await tool("unattributed", "shared_run");
+    for (const withBackend of [false, true]) {
+      const sessionId = withBackend ? "unattributed-with-backend" : "unattributed-empty";
+      await sql`SELECT session_register(${sessionId},'local','agent',NULL,'claude','test',NULL,'idle',now(),now())`;
+      await sql`UPDATE sessions SET folder_id='private' WHERE session_id=${sessionId}`;
+      if (withBackend) {
+        await sql`SELECT session_apply_metadata_entry(${sessionId},
+          '{"type":"model_backend","value":"claude"}', NULL, now())`;
+      }
+      await sql`SELECT session_apply_metadata_entry(${sessionId},
+        '{"type":"caller_info","value":{"source":"browser","email":"alice@test.local"}}', NULL, now())`;
+      const before = sent.length;
+      await tool(sessionId, "shared_run");
+      expect(sent).toHaveLength(before);
+    }
     await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
       VALUES ('session','one',ARRAY[${b}]::uuid[],'{}'),('session','child',ARRAY[${a}]::uuid[],'{}')`;
     await tool("one", "shared_run");
