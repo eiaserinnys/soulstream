@@ -22,7 +22,7 @@ beforeAll(async () => {
     sessions: createLiveCogitoSearchProvider({
       searchDbConnectionFactory: createLiveSearchDbConnectionFactory({ databaseUrl: url }),
     }),
-    person: async (r) => (r.headers.person ? { isAdmin: r.headers.person === "admin" } : null),
+    person: async (r) => (r.headers.person ? { id: String(r.headers.person), isAdmin: r.headers.person === "admin" } : null),
     access: (r) => {
       if (r.headers.person === "slow") throw Object.assign(new Error("statement timeout"), { code: "57014" });
       return {
@@ -61,7 +61,7 @@ it("scopes all four providers before ranking and rejects anonymous and agent req
   expect(await get("a")).toEqual(before);
   for (const person of ["a", "b", "admin"]) {
     const data = await get(person);
-    expect(data.sources).toEqual(Array(4).fill(expect.objectContaining({ status: "complete" })));
+    expect(data.sources.filter((s: { kind: string }) => s.kind !== "atom")).toEqual(Array(4).fill(expect.objectContaining({ status: "complete" })));
     expect(data.results.map((r: { kind: string; id: string }) => r.kind + r.id).sort()).toEqual(
       (person === "admin" ? ["a", "b"] : [person])
         .flatMap((id) => ["document", "page", "card", "session"].map((k) => k + id))
@@ -142,6 +142,7 @@ it("weights ranks, reserves space and keeps results on failure or timeout", asyn
   expect(merge([many], 50)).toHaveLength(10);
   const answer = await collect(
     {
+      atom: async () => ({ results: [] }),
       document: async () => ({ results: [hit] }),
       page: async () => {
         throw Error();
@@ -153,7 +154,7 @@ it("weights ranks, reserves space and keeps results on failure or timeout", asyn
     AbortSignal.timeout(10),
   );
   expect(answer.results).toEqual([hit]);
-  expect(answer.sources.map((s) => s.status)).toEqual(["complete", "partial", "complete", "partial"]);
+  expect(answer.sources.map((s) => s.status)).toEqual(["complete", "complete", "partial", "complete", "partial"]);
 });
 
 it("finds interior titles, prompts and transcript-only sessions before hidden hits can compete", async () => {

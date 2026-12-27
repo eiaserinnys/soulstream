@@ -18,10 +18,11 @@ export async function searchSessions(
   ids: string[],
   signal: AbortSignal,
   deadlineAt: number,
+  exclude?: string,
 ) {
   const params = {
     q,
-    top_k: 10,
+    top_k: exclude ? 11 : 10,
     allowedFolderIds: ids,
     signal,
     deadlineAt,
@@ -35,7 +36,7 @@ export async function searchSessions(
     { kind: "session"; id: string; folder_id: string; title: string; excerpt: string; updated_at: unknown }
   >();
   function add(id: string, folder: string, title: string | null, excerpt: string, updated_at: unknown) {
-    if (!hits.has(id) && ids.includes(folder) && hits.size < 10)
+    if (id !== exclude && !hits.has(id) && ids.includes(folder) && hits.size < 10)
       hits.set(id, { kind: "session", id, folder_id: folder, title: title || id, excerpt, updated_at });
   }
   let reason: string | undefined;
@@ -98,6 +99,7 @@ export async function searchSessions(
         SELECT session_id,folder_id,display_name,updated_at,left(prompt,2000) AS prompt,
           display_name_search_key,prompt_search_key
         FROM sessions WHERE folder_id=ANY(${folders}::text[]) AND coalesce(session_type,'')<>'llm'
+          AND session_id IS DISTINCT FROM ${exclude ?? null}::text
       ), metadata AS MATERIALIZED (
         SELECT s.session_id,m.priority,m.matched,
           coalesce(strpos(lower(m.matched),q.phrase)>0 OR

@@ -123,6 +123,7 @@ export type SessionCommandRouterOptions = {
   resolveExecutionTier?: (id: string, launch?: AgentLaunchProjection, deliveryId?: string, preview?: boolean) => Promise<ExecutionTier | {
     tier: ExecutionTier;
     steeringNextTurn: boolean;
+    attributeNextTurn?: boolean;
     backend?: string;
     accounts?: ExecutionAccounts;
   }>;
@@ -340,7 +341,7 @@ export class SessionCommandRouter {
         });
       }
       return { ...payload, required_execution_tier: tier,
-        ...(typeof resolution !== "string" && resolution.steeringNextTurn ? { steering_next_turn: true } : {}) };
+        ...(typeof resolution !== "string" && (resolution.steeringNextTurn || resolution.attributeNextTurn) ? { steering_next_turn: true } : {}) };
     }
     if (payload.type !== "create_session") return payload;
     const selection = this.selectNodeForCreate({

@@ -115,6 +115,10 @@ export async function executeMcpTool(options: McpHostOptions, name: McpToolName,
             reason: JSON.stringify({ query, folder_id, status, cursor, limit }),
           });
         }
+      } else if (name === "search_team" && Array.isArray(data.results)) {
+        auditEvent("recordSearch", { action: "team.search", itemKind: "board",
+          itemIds: data.results.flatMap(item => isRecord(item) && typeof item.id === "string" ? [item.id] : []),
+        });
       } else if (name === "search_folder_items" || name === "search_session_history") {
         const folderSearch = name === "search_folder_items";
         const collection = folderSearch ? data.items : data.results;

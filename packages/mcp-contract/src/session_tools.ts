@@ -215,6 +215,10 @@ export const sessionTools = {
         session_id: z.string(),
       },
     } },
+  search_team: { name: "search_team", audience: "internal", timeoutMs: 15000, strictInputSchema: true, config: {
+    description: "Search team documents, pages, cards, sessions and Atom cards. Documents, pages and Atom cards must contain every word, so use a few keywords. Atom may be missing and the sources list explains why. In documents and pages a single Korean character matches only where it stands alone (장 finds 제3장, not 시장).",
+    inputSchema: { query: z.string().min(1).max(500), limit: z.number().int().min(1).max(30).default(10) },
+  } },
   search_session_history: { name: "search_session_history", audience: "all", timeoutMs: 15000, strictInputSchema: true, config: {
       description:
         "이벤트 텍스트 검색 (BM25, Python SessionSearchEngine 정합). "

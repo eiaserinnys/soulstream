@@ -355,7 +355,13 @@ describe("recovered isolated execution workspace", () => {
         persistence: mocks.persistence,
       });
       let fetchCalls = 0;
-      const turnAccess = vi.spyOn(orchTransport, "fetchOrchResponse").mockImplementation(async (_config, method, path, _body, options) => {
+      const steeringRequests: unknown[] = [];
+      const turnAccess = vi.spyOn(orchTransport, "fetchOrchResponse").mockImplementation(async (_config, method, path, body, options) => {
+        if (path === "/api/agent-profiles/runtime/steering-turn") {
+          expect(method).toBe("POST");
+          steeringRequests.push(body);
+          return new Response(null, { status: 204 });
+        }
         expect(method).toBe("GET");
         expect(path).toBe(`/api/agent-profiles/runtime?turn_session=${task.agentSessionId}&delivery_id=${message.deliveryId}`);
         fetchCalls += 1;
@@ -384,7 +390,13 @@ describe("recovered isolated execution workspace", () => {
         await task.executionPromise;
         await flushDrain();
         await preparations[0];
-        expect(turnAccess).toHaveBeenCalledTimes(slowCentral ? 5 : runtimeFollowup ? 3 : 2);
+        expect(turnAccess.mock.calls.filter(([, method]) => method === "GET")).toHaveLength(
+          slowCentral ? 5 : runtimeFollowup ? 3 : 2,
+        );
+        expect(steeringRequests).toEqual([
+          expect.objectContaining({ sessionId: task.agentSessionId, deliveryIds: [message.deliveryId] }),
+          expect.objectContaining({ sessionId: task.agentSessionId, deliveryIds: null }),
+        ]);
         if (slowCentral) {
           expect(delays).toEqual([250, 500, 1_000]);
           const logs = logLines.map((line) => JSON.parse(line) as Record<string, unknown>);

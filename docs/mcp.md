@@ -2,6 +2,8 @@
 
 Soulstream exposes a built-in MCP server that Claude Code, Codex, and other MCP clients can connect to. Through this server, a running session can inspect the service itself, query session history, search past conversations, manage folders, and reflect on what capabilities the server provides.
 
+Internal agents in unrestricted sessions can use `search_team` to search visible documents, pages, cards and other sessions. Sandboxed restricted sessions cannot call this tool. Personal Atom results require one confirmed person and a private folder, and are excluded for external input.
+
 The current reflection source of truth is the TypeScript `soul-server-ts` MCP server.
 
 ## Connecting

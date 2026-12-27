@@ -75,6 +75,7 @@ export interface McpHostOptions {
     inbound?: import("../webhooks/webhook_management.js").InboundWebhookManagement;
     outbound?: import("../webhooks/webhook_management.js").OutboundWebhookManagement;
   };
+  teamSearch?: import("../search/team_search.js").SearchDependencies;
   sessions?: SessionMcpDependencies;
   persistentSessionSettings?: PersistentSessionSettingsService;
   persistentDefaults?: import("../admin/persistent_defaults_routes.js").PersistentDefaultsRoutes;

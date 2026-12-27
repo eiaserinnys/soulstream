@@ -3,7 +3,7 @@ import { isPostgresStatementTimeout, type CogitoSearchAccess } from "./cogito_ro
 import { teamSearch, type SearchDependencies } from "../search/team_search.js";
 
 export type TeamSearchOptions = SearchDependencies & {
-  person: (request: FastifyRequest) => Promise<{ isAdmin: boolean } | null>;
+  person: (request: FastifyRequest) => Promise<{ id: string; isAdmin: boolean } | null>;
   access: (request: FastifyRequest) => Promise<CogitoSearchAccess> | CogitoSearchAccess;
 };
 
@@ -28,6 +28,7 @@ export function registerTeamSearch(app: FastifyInstance, options: TeamSearchOpti
         Math.min(50, Number(limit)),
         controller.signal,
         deadline,
+        async () => person,
       );
     };
     let timer: NodeJS.Timeout;

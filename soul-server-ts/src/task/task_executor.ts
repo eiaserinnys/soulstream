@@ -2230,7 +2230,7 @@ export class TaskExecutor {
   ): Promise<void> {
     let pending = initialTurnInput;
     let firstTurn = checkedAtLaunch;
-    let previousScopedTurn: { turnId: string; registrationId: string } | undefined;
+    let previousSteeringTurn: { turnId: string; registrationId: string; restricted: boolean } | undefined;
 
     const replayedUnconsumedRuntimeFollowups = new Set<string | InterventionMessage>();
     const pendingExactRuntimeFollowupReplays: InterventionMessage[] = [];
@@ -2274,7 +2274,7 @@ export class TaskExecutor {
         }
         const next = explicitTools(decision, runner.engine.backendId, agent, task);
         if (JSON.stringify(next) !== JSON.stringify(task.explicitTools)) {
-          if (!firstTurn && (scopedSteering || previousScopedTurn)) {
+          if (!firstTurn && (scopedSteering || previousSteeringTurn?.restricted)) {
             task.interventionQueue = [...currentTurnInterventions, ...task.interventionQueue];
             task.status = "completed";
             break;
@@ -2378,7 +2378,9 @@ export class TaskExecutor {
         await saveBootstrap(eventId, completesGeneration());
       };
       const scopedDeliveryIds = currentTurnInterventions.flatMap(message => message.deliveryId ? [message.deliveryId] : []);
-      const turnId = scopedSteering && scopedDeliveryIds.length ? randomUUID() : undefined;
+      const turnId = scopedDeliveryIds.length && (scopedSteering || this.options.setSteeringTurn)
+        ? randomUUID()
+        : undefined;
       const registrationId = turnId
         ? task.executionRegistration?.registrationId ?? runner.dispatcher.registrationId()
         : undefined;
@@ -2387,10 +2389,10 @@ export class TaskExecutor {
           if (!registrationId || !this.options.setSteeringTurn) throw new Error("Steering turn requires an execution registration");
           await this.options.setSteeringTurn(task.agentSessionId, registrationId, turnId, scopedDeliveryIds);
           task.activeSteeringTurnId = turnId;
-          previousScopedTurn = { turnId, registrationId };
-        } else if (previousScopedTurn && this.options.setSteeringTurn) {
-          await this.options.setSteeringTurn(task.agentSessionId, previousScopedTurn.registrationId, previousScopedTurn.turnId, []);
-          previousScopedTurn = undefined;
+          previousSteeringTurn = { turnId, registrationId, restricted: scopedSteering };
+        } else if (previousSteeringTurn && this.options.setSteeringTurn) {
+          await this.options.setSteeringTurn(task.agentSessionId, previousSteeringTurn.registrationId, previousSteeringTurn.turnId, []);
+          previousSteeringTurn = undefined;
         }
         try {
           await this.deliveryConsumption?.recordRunnerHandoff(task, currentTurnInterventions);

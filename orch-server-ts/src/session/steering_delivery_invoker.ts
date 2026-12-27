@@ -153,7 +153,6 @@ export async function setSteeringExecutionTurn(
       `;
     } else {
       const invokers = await readSteeringDeliveryInvokers(tx as unknown as SqlClient, input.sessionId, input.deliveryIds);
-      if (!invokers.length) return false;
       await tx`
         INSERT INTO steering_turn_history (session_id, turn_id, user_ids, sender_session_ids)
         VALUES (${input.sessionId}, ${input.turnId},

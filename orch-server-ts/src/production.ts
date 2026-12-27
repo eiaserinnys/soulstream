@@ -45,6 +45,7 @@ import { resolveAgentEffectivePermission, sessionToolOwner } from "./session/age
 import type { AgentProfileRecord } from "./node/agent_profile_routes.js";
 import { findModelPreset, findModelProvider, resolvePresetProvider, type ModelPreset, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import { projectRuntimeExecution } from "./node/agent_profile_execution.js";
+import { atomAttributionNextTurn } from "./session/single_run_person.js";
 import { selectTurnAccounts, steeringNextTurn, requireWorkerScope, type ExecutionAccounts } from "./session/session_command_router.js";
 import { knownModelCatalog, knownModelPresetsAndAliases } from "./model/model_catalog_source.js";
 import { captureSteeringLaunchInvokers, readSteeringDeliveryInvokers, hasSteeringCompletionScope, setSteeringExecutionTurn } from "./session/steering_delivery_invoker.js";
@@ -795,9 +796,16 @@ export async function createLiveProductionApplication(
         SELECT ${effectiveSessionPerson(sql)} AS access_user_id, model_preset, model, session_type FROM sessions s WHERE session_id = ${id}
       `;
       const holdForNextTurn = steeringNextTurn(permission.access.restricted, id, session?.access_user_id, invokers);
+      const [delivery] = deliveryId
+        ? await sql<{ source: string }[]>`SELECT source FROM session_deliveries WHERE delivery_id = ${deliveryId}`
+        : [];
+      const attributeNextTurn = !!deliveryId
+        && !holdForNextTurn
+        && await atomAttributionNextTurn(delivery?.source, invokers.length > 0, permission.runPeople,
+          async () => (await resolveAgentEffectivePermission(sql, id, launch)).runPeople);
       const result = await executionAccounts(permission, id, session?.model_preset, session?.session_type, launch?.model ?? session?.model);
       return {
-        tier: permission.access.restricted ? "restricted" : "full", steeringNextTurn: holdForNextTurn,
+        tier: permission.access.restricted ? "restricted" : "full", steeringNextTurn: holdForNextTurn, attributeNextTurn,
         accounts: result.accounts,
         backend: result.backend === "llm" && !holdForNextTurn ? undefined : result.backend,
       };
@@ -1328,13 +1336,15 @@ export async function createLiveProductionApplication(
   const atomAutoSync = atomConnection && createAtomAutoSync({
     ...atomConnection, issuer: config.soulstream_public_url, warn: context.warn,
   });
+  const teamSearch = {
+    sql: productionSql, person: resolveDashboardPerson,
+    atom: atomConnection && { ...atomConnection, issuer: config.soulstream_public_url },
+    access: (request: FastifyRequest) => providers.cogitoRoutes.accessProvider!.resolveAccess(request),
+    cards: async () => (await cardDispatchRuntime.serviceProvider()).mcpRead,
+    sessions: providers.cogitoRoutes.searchProvider,
+  };
   const app = createApp({
-    teamSearch: {
-      sql: productionSql, person: resolveDashboardPerson,
-      access: request => providers.cogitoRoutes.accessProvider!.resolveAccess(request),
-      cards: async () => (await cardDispatchRuntime.serviceProvider()).mcpRead,
-      sessions: providers.cogitoRoutes.searchProvider,
-    },
+    teamSearch,
     auditRoutes: { access: adminAccess, sql: productionSql, resolvePerson: resolveDashboardPerson },
     oauthRoutes: {
       issuer: config.soulstream_public_url,
@@ -1436,6 +1446,7 @@ export async function createLiveProductionApplication(
       scheduleRepositoryProvider: createScheduleRepositoryProvider(sqlResolver),
       folderControlPlaneServiceProvider: createFolderControlPlaneServiceProvider(sqlResolver),
       databaseSchemaProvider: new LiveDatabaseSchemaProvider(sqlResolver),
+      teamSearch,
       mcpSkills,
       cardExecutionServiceProvider: cardDispatchRuntime.executionServiceProvider,
       lifecycle,
@@ -2196,6 +2207,7 @@ type ProductionRouteOptionDeps = {
   readonly scheduleRepositoryProvider?: NonNullable<CreateAppOptions["scheduleHostRoutes"]>["repositoryProvider"];
   readonly folderControlPlaneServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["controlPlaneServiceProvider"];
   readonly databaseSchemaProvider?: PublicDatabaseSchemaProvider;
+  readonly teamSearch?: McpHostOptions["teamSearch"];
   readonly mcpSkills?: McpHostOptions["skills"];
   readonly cardExecutionServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["cardExecutionServiceProvider"];
   readonly lifecycle?: OrchestratorLifecycle;
@@ -2238,6 +2250,7 @@ export function buildProductionRouteOptions({
   scheduleRepositoryProvider,
   folderControlPlaneServiceProvider,
   databaseSchemaProvider,
+  teamSearch,
   mcpSkills,
   cardExecutionServiceProvider,
   lifecycle,
@@ -2475,6 +2488,7 @@ export function buildProductionRouteOptions({
     ...(ephemeralLlmRoutes === undefined ? {} : { ephemeralLlmRoutes }),
     ...(folderControlPlaneServiceProvider ? {
       mcpHostRoutes: {
+        teamSearch,
         workerRepositories: persistenceRepositoryProvider,
         single, legacyServiceAccess: config.legacyServiceAccess,
         systemBearerToken: config.systemBearerToken,

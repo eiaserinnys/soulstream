@@ -324,6 +324,32 @@ describe("TaskExecutor turn isolation gate", () => {
     },
   );
 
+  it("binds unrestricted delivery attribution before executing a queued turn", async () => {
+    const turns: EngineExecuteParams[] = [];
+    const delivery = makeQueuedNextTurn();
+    const recovered = makeRecoveredProcessRunner(makeEngine(turns));
+    const task = makeTask({ interventionQueue: [delivery] });
+    const decision = { nonAdminOwner: false, profileAllowListed: false };
+    task.explicitTools = explicitTools(decision, "claude", claudeAgent, task);
+    const bind = vi.fn(async (_session: string, _registration: string, _turn: string, ids: string[] | null) => {
+      expect(turns).toHaveLength(ids === null ? 1 : 0);
+    });
+    const turnAccess = vi.fn().mockResolvedValue(decision);
+    const executor = makeTaskExecutor({
+      ...makeMocks(), engineFactory: () => makeEngine([]),
+      runnerProcessFactory: Object.assign(
+        vi.fn(() => { throw new Error("adoption must reuse the runner"); }),
+        { recover: vi.fn(() => recovered.runner), isolationSupported: true },
+      ),
+      turnAccess, setSteeringTurn: bind,
+    });
+    const registration = makeRestrictedRegistration();
+    delete registration.config.isolation;
+    await executor.recoverRegisteredRunner(task, registration, "execute-old", "adopt");
+    expect(turnAccess).toHaveBeenCalledWith(task.agentSessionId, [delivery.deliveryId]);
+    expect(bind.mock.calls.map(([, , , ids]) => ids)).toEqual([[delivery.deliveryId], null]);
+  });
+
   it("clears the saved completion scope before an unscoped turn on the same runner", async () => {
     const turns: EngineExecuteParams[] = [];
     const scopedDelivery = makeQueuedNextTurn();
