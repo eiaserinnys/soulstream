@@ -7,6 +7,9 @@ import { registerPageYjsHostOperationRoutes } from "../src/page/page_host_operat
 import { readPageLinks } from "../src/page/read_page_links.js";
 import type { PageYjsService } from "../src/page/page_service.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
+import { resolveAgentEffectivePermission } from "../src/session/agent_effective_permission.js";
+import { singleRunPerson } from "../src/session/single_run_person.js";
+import { setSteeringExecutionTurn } from "../src/session/steering_delivery_invoker.js";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 
 it("restricts each personal use to its tool", async () => {
@@ -42,17 +45,38 @@ it("authorizes saved links before issuing keys and isolates every bounded compil
     await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'agent_profile',${agent!.principal_id})`;
     for (const u of users) {
       await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'user',${u.id})`;
-      await sql`INSERT INTO sessions(session_id,agent_id,node_id,created_by_user_id) VALUES (${u.email},'agent','local',${u.id})`;
+      await sql`INSERT INTO sessions(session_id,agent_id,node_id,created_by_user_id,registered_starter_user_id) VALUES (${u.email},'agent','local',${u.id},${u.id})`;
     }
     const [off] = await sql<{id:string}[]>`INSERT INTO users(email,disabled) VALUES ('off@test',true) RETURNING id`;
     await sql`INSERT INTO sessions(session_id,agent_id,node_id,created_by_user_id,caller_session_id) VALUES
-      ('child','agent','local',${a},'a@test'),('none','agent','local',${a},NULL),
+      ('child','agent','local',${a},'a@test'),('team-child','agent','local',${a},'none'),('none','agent','local',${a},NULL),
       ('steered','agent','local',${a},NULL),('unresolved','agent','local',${off!.id},NULL)`;
     await sql`UPDATE sessions SET agent_owner_user_id=NULL,pas_kind='team' WHERE session_id='none'`;
     await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids) VALUES
+      ('session','team-child',ARRAY[${a}::uuid],'{}'),
       ('session','steered',ARRAY[${b}::uuid],'{}'),('session','unresolved',ARRAY[${a}::uuid],'{}')`;
     await sql`INSERT INTO sessions(session_id,node_id,created_by_user_id,agent_owner_user_id,metadata)
       VALUES ('pas','local',${a},${b},'[{"type":"persistent_session","value":{"enabled":true}}]')`;
+    await sql`SELECT session_register('unstarted','local','agent',NULL,'codex','',NULL,'running',now(),now())`;
+    await sql`SELECT session_register_with_model_preset(
+      'registered','local','agent',NULL,'codex','',NULL,'running',now(),now(),
+      NULL,true,false,NULL,NULL,NULL,NULL,NULL,'a@test'
+    )`;
+    await sql`UPDATE sessions SET execution_registration_id='team-registration' WHERE session_id='none'`;
+    await sql`INSERT INTO session_deliveries(delivery_id,target_session_id,relation_key,intent,source,payload_hash)
+      VALUES ('team-steering','none','team-steering','human_live_steer','user_message','steering-hash')`;
+    await sql`INSERT INTO steering_delivery_invokers(delivery_id,user_id) VALUES ('team-steering',${a})`;
+    expect(await setSteeringExecutionTurn(sql as never, {
+      sessionId: "none", nodeId: "local", registrationId: "team-registration",
+      turnId: "team-turn", deliveryIds: ["team-steering"],
+    })).toBe(true);
+    const runPerson = async (sessionId: string) => singleRunPerson(
+      (await resolveAgentEffectivePermission(sql as unknown as LivePostgresSql, sessionId)).runPeople,
+    );
+    for (const session of ["none", "team-child", "unstarted"]) {
+      expect(await runPerson(session), session).toBeNull();
+    }
+    expect(await runPerson("registered")).toBe(a);
     const nodeId = randomUUID();
     const closed = randomUUID();
     const service = {
@@ -99,7 +123,7 @@ it("authorizes saved links before issuing keys and isolates every bounded compil
         text: revoked ? "public" : "private title " + person.email }] } });
     });
     vi.stubGlobal("fetch", atom);
-    for (const session of ["none","steered","unresolved","pas","admin@test","owner@local","missing"])
+    for (const session of ["none","team-child","unstarted","steered","unresolved","pas","admin@test","owner@local","missing"])
       expect(await request(session), session).toEqual([]);
     expect(await request("a@test","full","p","other")).toEqual([]);
     for (const page of ["other","closed","made-up"]) expect(await request("a@test","full",page)).toEqual([]);
@@ -128,6 +152,7 @@ it("authorizes saved links before issuing keys and isolates every bounded compil
       atom.mockResolvedValueOnce(Response.json({ result: { content } }));
       expect.soft(await request("a@test", ["titles", "full"])).toEqual(read("a@test"));
     }
+    expect(await request("registered")).toEqual(read("a@test"));
     revoked = true;
     expect(await request()).toMatchObject([{ root:"public" }]);
     // One deadline for both requests in titles mode, even when a fetch
