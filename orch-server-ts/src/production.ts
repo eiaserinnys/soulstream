@@ -800,7 +800,9 @@ export async function createLiveProductionApplication(
         ? await sql<{ source: string }[]>`SELECT source FROM session_deliveries WHERE delivery_id = ${deliveryId}`
         : [];
       const attributeNextTurn = !!deliveryId
-        && atomAttributionNextTurn(delivery?.source, invokers.length > 0, permission.runPeople);
+        && !holdForNextTurn
+        && await atomAttributionNextTurn(delivery?.source, invokers.length > 0, permission.runPeople,
+          async () => (await resolveAgentEffectivePermission(sql, id, launch)).runPeople);
       const result = await executionAccounts(permission, id, session?.model_preset, session?.session_type, launch?.model ?? session?.model);
       return {
         tier: permission.access.restricted ? "restricted" : "full", steeringNextTurn: holdForNextTurn, attributeNextTurn,

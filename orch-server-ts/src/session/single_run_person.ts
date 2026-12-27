@@ -6,12 +6,15 @@ export function singleRunPerson(people: readonly (string | null)[]) {
 
 export const EXTERNAL_DELIVERY_SOURCES = ["external", "external_mcp"];
 
-export function atomAttributionNextTurn(
+export async function atomAttributionNextTurn(
   source: string | undefined,
   hasSender: boolean,
   runPeople: readonly (string | null)[],
+  readPeopleWithoutDelivery: () => Promise<readonly (string | null)[]>,
 ) {
-  if (source && EXTERNAL_DELIVERY_SOURCES.includes(source)) return true;
-  if (hasSender) return singleRunPerson(runPeople) === null;
-  return source === "user_message";
+  const external = source !== undefined && EXTERNAL_DELIVERY_SOURCES.includes(source);
+  const losesAttribution = hasSender ? singleRunPerson(runPeople) === null : source === "user_message";
+  if (!external && !losesAttribution) return false;
+  // Atom is already unavailable when the run lacks a confirmed person.
+  return singleRunPerson(hasSender ? await readPeopleWithoutDelivery() : runPeople) !== null;
 }

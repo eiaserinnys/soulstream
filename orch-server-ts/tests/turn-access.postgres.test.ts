@@ -1,4 +1,4 @@
-import { atomAttributionNextTurn } from "../src/session/single_run_person.js";
+import { atomAttributionNextTurn, singleRunPerson } from "../src/session/single_run_person.js";
 import { expect, it } from "vitest";
 import { resolveAgentEffectivePermission } from "../src/session/agent_effective_permission.js";
 import { createBackendPermissionResolver } from "../src/session/backend_permission.js";
@@ -96,7 +96,8 @@ it("holds cross-person messages for member and Admin owners and keeps own messag
         const router = new SessionCommandRouter({registry,resolveExecutionTier:async()=>({
           tier:restricted?"restricted":"full",backend:"claude",
           steeringNextTurn:steeringNextTurn(restricted,owner,users[owner],invokers),
-          attributeNextTurn: atomAttributionNextTurn("user_message", true, permission.runPeople),
+          attributeNextTurn: await atomAttributionNextTurn("user_message", true, permission.runPeople,
+            async () => (await resolveAgentEffectivePermission(sql, owner)).runPeople),
           accounts:{scopes,customEndpoint:()=>false,reportDenied:()=>{}},
         })});
         const command = await router.prepareExecutionCommand(node,{type:"intervene",agentSessionId:owner,delivery_id:"d"});
@@ -105,30 +106,43 @@ it("holds cross-person messages for member and Admin owners and keeps own messag
     }
     await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,registered_starter_user_id,caller_session_id)
       VALUES ('admin-child','p',${users.admin!},${users.admin!},'admin')`;
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,registered_starter_user_id,pas_kind)
+      VALUES ('legacy','p',${users.admin!},null,null),('team-pas','p',${users.admin!},null,'team')`;
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,registered_starter_user_id,caller_session_id)
+      VALUES ('legacy-child','p',${users.admin!},${users.admin!},'legacy')`;
     const standaloneRegistry = new InMemoryNodeRegistry();
     standaloneRegistry.registerNode({ type: "node_register", node_id: "standalone", supported_backends: ["codex"] });
     const standalone = standaloneRegistry.getConnectedNode("standalone")!;
     expect(standalone.capabilities.steering_scope_v1).not.toBe(true);
-    for (const { source, invokers, queued } of [
+    for (const { target = "admin", source, invokers, queued } of [
       { source: "user_message", invokers: [{ kind: "session" as const, sessionId: "admin-child" }], queued: false },
       { source: "completion_notification", invokers: [], queued: false },
       { source: "user_message", invokers: [{ kind: "user" as const, userId: users.other! }], queued: true },
       { source: "external_mcp", invokers: [{ kind: "user" as const, userId: users.admin! }], queued: true },
+      { source: "user_message", invokers: [], queued: true },
+      { target: "legacy", source: "user_message", invokers: [{ kind: "user" as const, userId: users.admin! }], queued: false },
+      { target: "legacy", source: "user_message", invokers: [{ kind: "session" as const, sessionId: "legacy-child" }], queued: false },
+      { target: "legacy-child", source: "user_message", invokers: [{ kind: "user" as const, userId: users.admin! }], queued: false },
+      { target: "team-pas", source: "user_message", invokers: [{ kind: "user" as const, userId: users.admin! }], queued: false },
+      { target: "team-pas", source: "external_mcp", invokers: [{ kind: "user" as const, userId: users.admin! }], queued: false },
     ]) {
-      const permission = await resolveAgentEffectivePermission(sql, "admin", undefined, invokers);
+      const base = () => resolveAgentEffectivePermission(sql, target);
+      expect(singleRunPerson((await base()).runPeople)).toBe(target === "admin" ? users.admin : null);
+      const permission = await resolveAgentEffectivePermission(sql, target, undefined, invokers);
       expect(permission.access.restricted).toBe(false);
       const router = new SessionCommandRouter({
         registry: standaloneRegistry,
         resolveExecutionTier: async () => ({
           tier: "full",
           backend: "codex",
-          steeringNextTurn: steeringNextTurn(permission.access.restricted, "admin", users.admin, invokers),
-          attributeNextTurn: atomAttributionNextTurn(source, invokers.length > 0, permission.runPeople),
+          steeringNextTurn: steeringNextTurn(permission.access.restricted, target, users.admin, invokers),
+          attributeNextTurn: await atomAttributionNextTurn(source, invokers.length > 0, permission.runPeople,
+            async () => (await base()).runPeople),
         }),
       });
       for (const worker of [standalone, node]) {
         const command = await router.prepareExecutionCommand(worker, {
-          type: "intervene", agentSessionId: "admin", delivery_id: "delivery",
+          type: "intervene", agentSessionId: target, delivery_id: "delivery",
         });
         expect(command.steering_next_turn).toBe(queued ? true : undefined);
       }
