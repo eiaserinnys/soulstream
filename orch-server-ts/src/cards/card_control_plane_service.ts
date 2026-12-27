@@ -412,9 +412,11 @@ export class CardControlPlaneService {
           AND card_id=${card.id} AND session_id=${params.sessionId} AND attempt_id=${params.attemptId} AND state='pending' FOR UPDATE`;
         if(!pending.length)throw new StaleCardExecutionAttemptError();
       }
-      const takingCard = card.assignee_session_id !== params.sessionId;
-      await this.serverDecision(sql,card,{...params,type:'CONFIRM_EXECUTION'},params,eventId);
-      if (takingCard) await this.closeAccessQuestionsTx(sql,card.id,"Session started");
+      const alreadyRunning = card.status === "running" && card.assignee_session_id === params.sessionId;
+      const writes = await this.serverDecision(sql,card,{...params,type:'CONFIRM_EXECUTION'},params,eventId);
+      if (params.execution && !alreadyRunning && writes.some(write=>write.fields.status==="running")) {
+        await this.closeAccessQuestionsTx(sql,card.id,"Session started");
+      }
       if(params.attemptId!==undefined && params.execution){
         await sql`UPDATE card_execution_requests SET state='succeeded',execution=${sql.json(params.execution)},
           result_state=COALESCE(result_state,'started'),updated_at=NOW()
@@ -1132,7 +1134,7 @@ export class CardControlPlaneService {
         if(payload)payload.claimed_assignee=true;
       }
       await this.patchDecisionWrites(sql,card,writes,params,eventId);
-      return;
+      return writes;
     }
     throw new Error('Card evidence stage bound exceeded');
   }

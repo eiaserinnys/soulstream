@@ -14,3 +14,14 @@ it.each([
   expect(profile).toContain(opening);
   expect(profile).toContain("worker");
 });
+
+it.each([
+  ["ko","했어","실행 중"], ["ja","対応しました","実行中"],
+  ["zh-Hans","我已处理","执行中"], ["en","I did it","Running"],
+] as const)("names the retry and start controls without a preset in %s", (language, retry, running) => {
+  const text = accessQuestion("account",{...target,modelPreset:null},{language});
+  expect(text).toContain(retry);
+  expect(text).toContain(running);
+  expect(text).toContain("office");
+  expect(text).not.toContain("  ");
+});

@@ -69,6 +69,22 @@ describe("user card execution transport",()=>{
       expect(rows.map(row=>row.actor_user_id)).toEqual([user]);
     }
   });
+  it("keeps the access question open through session linkage until execution is confirmed",async()=>{
+    const f=await fixture("pending");
+    const cardId=f.cardId;
+    await cards.askQuestion({actorKind:"system",actorSessionId:null,cardId,kind:"request",title:"Access",text:"Access needed"});
+    const read=async()=> (await cards.getCard(cardId))!;
+    const expectedVersion=(await read()).card.version;
+    const {execution}=await f.service.execute({...input(cardId,"access-start"),expectedVersion});
+    const linked=await read();
+    expect(linked.card).toMatchObject({status:"blocked",assignee_session_id:execution.sessionId});
+    expect(linked.questions[0]!.withdrawn_at).toBeNull();
+    await recordWorkReceipt(h,execution.sessionId,"running",f.proof);
+    await f.service.observe(cardId,execution.requestId,actor);
+    const started=await read();
+    expect(started.card.status).toBe("running");
+    expect(started.questions[0]!.withdrawn_at).not.toBeNull();
+  });
   it("keeps linkage pending and rejects old proof after retry",async()=>{
     const f=await fixture("pending"), args=input(f.cardId,"fence");
     const first=await f.service.execute(args);
