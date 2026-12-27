@@ -41,6 +41,18 @@ it("routes shared-agent and legacy alerts to the person behind the run and sends
     await sql`INSERT INTO sessions(session_id,metadata,created_by_user_id,agent_owner_user_id)
       VALUES ('old-pas','[{"type":"persistent_session","value":{"enabled":true}}]',${member!.id},${member!.id})`;
     expect(await lookup.resolveSession("old-pas")).toMatchObject({ email: "member@example.test" });
+    await sql`UPDATE users SET is_admin=true WHERE id=${admin!.id}`;
+    await sql`INSERT INTO sessions(session_id,metadata,created_by_user_id,agent_owner_user_id) VALUES
+      ('migrated-pas','[{"type":"persistent_session","value":{"enabled":true}}]',${member!.id},${admin!.id}),
+      ('member-chat','[]',${member!.id},NULL),
+      ('admin-chat','[{"type":"caller_info","value":{"source":"browser","email":"owner@local"}}]',${admin!.id},NULL),
+      ('fallback-pas','[{"type":"persistent_session","value":{"enabled":true}}]',${admin!.id},${admin!.id})`;
+    for (const sessionId of ["migrated-pas", "member-chat"]) {
+      expect(await lookup.resolveSession(sessionId)).toMatchObject({ email: "member@example.test" });
+      expect(await lookup.resolveRecipient({ ...card, assignee_session_id: sessionId })).toBe("member@example.test");
+    }
+    expect(await lookup.resolveSession("fallback-pas")).toMatchObject({ email: null });
+    expect(await lookup.resolveSession("admin-chat")).toMatchObject({ email: "owner@local" });
     const legacy = cardNotificationRecipients(resolveSql, { cardCreatorActor: async () => ({
       actor_session_id: "personal", actor_user_id: null, direct_team: false, original_caller_email: null,
     }) });
@@ -82,6 +94,18 @@ it("routes shared-agent and legacy alerts to the person behind the run and sends
     await sql`UPDATE users SET is_admin=true WHERE id=${member!.id}`;
     expect(await lookup.canRead("member@example.test", refs)).toBe(true);
     await sql`UPDATE users SET is_admin=false WHERE id=${member!.id}`;
+    expect(await lookup.canRead("member@example.test", refs)).toBe(false);
+    const [role] = await sql`INSERT INTO roles(name) VALUES ('jobs viewer') RETURNING id`;
+    await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level)
+      VALUES (${role!.id},'folder','jobs','view')`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+      VALUES (${role!.id},'user',${member!.id})`;
+    expect(await lookup.canRead("member@example.test", refs)).toBe(true);
+    await sql`INSERT INTO folders(id,name) VALUES ('private','Private')`;
+    await sql`UPDATE cards SET folder_id='private' WHERE id='chat-card'`;
+    expect(await lookup.canRead("member@example.test", refs)).toBe(false);
+    await sql`UPDATE cards SET folder_id='jobs' WHERE id='chat-card'`;
+    await sql`DELETE FROM role_assignments WHERE role_id=${role!.id}`;
     expect(await lookup.canRead("member@example.test", refs)).toBe(false);
     const send = vi.fn(async (_token: string, _title: string, _body: string, _data: Readonly<Record<string, unknown>>) =>
       ({ ok: true, invalidToken: false }));

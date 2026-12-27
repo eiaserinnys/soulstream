@@ -1,3 +1,4 @@
+import { isRecord } from "@soulstream/wire-schema/json-record";
 import { readPersistentEnabled } from "@soulstream/wire-schema/persistent-session-settings";
 import { readFolderPolicy } from "../board/folder_policy.js";
 import type { NotificationAccess } from "../notifications/notification_dispatcher.js";
@@ -36,6 +37,15 @@ export async function resolveCardOwnerEmail(cardId: string, deps: {
 
 type NotificationCard = Pick<CardRow, "id" | "assignee_user_id" | "assignee_session_id">;
 
+function legacyHumanCaller(metadata: unknown): string | null {
+  const caller = Array.isArray(metadata)
+    ? metadata.slice().reverse().find(entry => isRecord(entry) && entry.type === "caller_info")?.value
+    : isRecord(metadata) ? metadata.caller_info ?? metadata.callerInfo : null;
+  if (!isRecord(caller) || caller.external_agent_id != null) return null;
+  return (caller.source === "browser" || caller.source === "soul-app" || caller.source === "slack")
+    && typeof caller.email === "string" ? caller.email : null;
+}
+
 export function cardNotificationRecipients(
   resolveSql: () => Promise<LivePostgresSql>,
   { cardCreatorActor }: Pick<Parameters<typeof resolveCardOwnerEmail>[1], "cardCreatorActor">,
@@ -65,15 +75,22 @@ export function cardNotificationRecipients(
       const [row]: { requester: string | null; job_owner: string | null; parent: string | null; starter: string | null; legacy_owner: string | null; metadata: unknown }[] = await sql`
         SELECT COALESCE(c.actor_user_id::text, CASE WHEN c.id IS NULL THEN q.actor_user_id::text END) AS requester,
           job.owner_user_id::text AS job_owner, ${launchParentId(sql)} AS parent,
-          s.metadata, CASE WHEN s.pas_kind IS NULL THEN s.agent_owner_user_id END AS legacy_owner,
+          CASE WHEN s.pas_kind IS DISTINCT FROM 'team' THEN s.metadata END AS metadata,
+          CASE WHEN s.pas_kind IS NULL
+            THEN NULLIF(s.agent_owner_user_id, fallback.admin_id) END AS legacy_owner,
           CASE WHEN s.pas_kind IS DISTINCT FROM 'team'
             THEN COALESCE(
               CASE WHEN ${effectiveSessionPerson(sql)} IS DISTINCT FROM s.created_by_user_id
                 THEN ${effectiveSessionPerson(sql)} END,
               s.registered_starter_user_id,
-              CASE WHEN s.pas_kind IN ('main', 'extra') THEN s.agent_owner_user_id END
+              -- 020 recovered the creator from caller evidence. 034 assigned the first
+              -- admin to existing persistent sessions, so neither default proves ownership.
+              NULLIF(s.created_by_user_id, fallback.admin_id),
+              CASE WHEN s.pas_kind IN ('main', 'extra')
+                THEN NULLIF(s.agent_owner_user_id, fallback.admin_id) END
             )::text END AS starter
         FROM sessions s
+        CROSS JOIN (SELECT creation_owner(NULL, NULL) AS admin_id) fallback
         ${cardLaunchJoins(sql)}
         LEFT JOIN LATERAL (
           SELECT j.owner_user_id FROM recurring_job_runs r JOIN recurring_jobs j ON j.job_id = r.job_id
@@ -82,9 +99,9 @@ export function cardNotificationRecipients(
         WHERE s.session_id = ${id}
       `;
       if (!row) return null;
-      // created_by_user_id can be the installation admin assigned during registration.
       const legacyOwner = row.legacy_owner && readPersistentEnabled(row.metadata) ? row.legacy_owner : null;
-      for (const candidate of [row.requester, row.job_owner, row.parent ? null : row.starter ?? legacyOwner]) {
+      const starter = row.starter ?? legacyOwner ?? legacyHumanCaller(row.metadata);
+      for (const candidate of [row.requester, row.job_owner, row.parent ? null : starter]) {
         if (!candidate) continue;
         const email = await userEmail(candidate);
         if (email) return email;
