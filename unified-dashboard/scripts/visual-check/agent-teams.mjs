@@ -1,0 +1,127 @@
+import { chromium, expect } from "@playwright/test";
+import { installV3VisualQaRoutes } from "../../e2e/v3-visual-fixtures.ts";
+import { mkdir, writeFile, readFile } from "node:fs/promises";
+
+const [base, out] = process.argv.slice(2);
+await mkdir(out, { recursive: true });
+const browser = await chromium.launch({executablePath:process.env.CHROMIUM});
+const log = ["# Agent teams keyboard checks"];
+try {
+await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[1440,"ko","dark"]].map(async ([width, lang, theme]) => {
+  const { teams: t, teamStart: s } = JSON.parse(await readFile(new URL('../../../packages/i18n/src/locales/'+lang+'/admin.json', import.meta.url)));
+  const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: theme });
+  page.setDefaultTimeout(8000);
+  page.on("pageerror", e => console.error(e.message));
+  await page.addInitScript(l => localStorage.setItem("soul-language", l), lang);
+  await installV3VisualQaRoutes(page, { unifiedFolderView: true, timelineEventCount: 1 });
+  let state = "loading", release, conflict = true;
+  const name = "Editorial planning and international research group";
+  const team = { id:"t", name, level:"manage", revision:"1", description:"Weekly report",
+    ownerUserId:"u", isOwn:true, members:[{ id:"a", agentId:"agent-s", agentName:"Editor", isLead:true, modelPreset:null, roleCardNodeId:null }] };
+  await page.route("**/api/admin/users", route => route.fulfill({json:{users:[]}}));
+  await page.route("**/api/agent-teams**", async route => {
+    const method = route.request().method();
+    if (method === "GET") {
+      if (state === "loading") await new Promise(resolve => release = resolve);
+      if (state === "failed") return route.fulfill({status:503,json:{}});
+      return route.fulfill({json:{teams:state === "none" ? [] : [team]}});
+    }
+    if (method === "PUT") {
+      await new Promise(resolve => release = resolve);
+      return route.fulfill(conflict ? {status:409,json:{}} : {json:{...team,...route.request().postDataJSON()}});
+    }
+    if (method === "DELETE") return route.fulfill({status:204});
+    return route.fulfill({json:{problems:["lead_empty","team_use","folder_edit","place_empty","agent_use","preset_missing"].map(code => ({code,placeId:"a",modelPreset:"Standard"}))}});
+  });
+  const modal = page.locator(".config-dialog");
+  const button = (name, root = modal) => root.getByRole("button",{name,exact:true});
+  const shot = async tag => {
+    console.log(width,lang,tag);
+    await page.screenshot({path:out+"/"+[width,lang,theme,tag].join("-")+".png",animations:"disabled"});
+  };
+  const open = async () => {
+    await page.goto(base,{waitUntil:"domcontentloaded"});
+    await button(lang === "ko" ? "설정" : "Settings",page).click({timeout:30000});
+    await button(t.title).click();
+    await page.evaluate(dark => document.documentElement.classList.toggle("dark",dark),theme === "dark");
+  };
+  await open();
+  await modal.getByText(t.loading).waitFor();
+  await expect.poll(() => !!release).toBeTruthy();
+  await shot("loading");
+  state = "failed"; release();
+  await button(t.reload).waitFor();
+  await shot("failed");
+  state = "none";
+  await button(t.reload).click();
+  await expect(button(t.new)).toBeFocused();
+  await shot("none");
+  state = "normal";
+  await open();
+  if (width === 360) await modal.getByText(name,{exact:true}).first().click();
+  await button(s.start).waitFor();
+  await shot("normal");
+  team.members[0].agentId = team.members[0].agentName = null;
+  await open();
+  if (width === 360) await modal.getByText(name,{exact:true}).first().click();
+  await button(s.start).waitFor();
+  await shot("empty-lead");
+  const dialog = page.locator(".approved-dialog").last();
+  const check = async (control, description) => {
+    await expect(control).toBeFocused();
+    log.push("- Pass – " + description);
+  };
+  for (const action of [s.start,t.delete]) {
+    for (const escape of [true,false]) {
+      const opener = button(action);
+      await opener.focus();
+      await page.keyboard.press("Enter");
+      await button(s.close,dialog).first().waitFor();
+      if (action === s.start) {
+        await dialog.getByRole("alert").waitFor();
+        if (escape) await shot("blocked");
+      }
+      if (width !== 1440 || lang !== "en") break;
+      for (let i=0;i<10;i++) {
+        await page.keyboard.press("Tab");
+        await expect.poll(() => dialog.evaluate(d => d.contains(document.activeElement))).toBeTruthy();
+      }
+      log.push("- Pass – Tab stayed in "+action);
+      if (action === s.start) {
+        await button(s.again,dialog).click();
+        await expect(button(s.again,dialog)).toHaveAttribute("aria-disabled","false");
+        await check(button(s.again,dialog),"Check again");
+      }
+      if (escape) await page.keyboard.press("Escape");
+      else await button(s.close,dialog).first().click();
+      await check(opener,action+" returned focus after "+(escape?"Escape":"Close"));
+    }
+    if (width !== 1440 || lang !== "en") break;
+  }
+  if (width === 1440 && lang === "en") {
+    const field = page.getByTestId('agent-teams').locator('input').first();
+    await field.fill("Updated");
+    const save = button("Save");
+    for (conflict of [true,false]) {
+      release = undefined;
+      await save.focus();
+      await page.keyboard.press("Enter");
+      await expect.poll(() => !!release).toBeTruthy();
+      await check(save,"Save busy");
+      release();
+      if (conflict) {
+        await button(t.reload).waitFor();
+        await check(save,"Save refused");
+        await button(t.reload).click();
+        await check(modal.locator('[aria-current="true"]').filter({hasText:name}),"Reload");
+        await field.fill("Updated");
+      } else await check(field,"Save succeeded");
+    }
+    await button(t.delete).click();
+    await button(t.delete,dialog).click();
+    await check(button(t.new),"Deletion");
+  }
+  await page.close();
+}));
+await writeFile(out+"/operations.md",log.join("\n")+"\n");
+} finally { await browser.close(); }
