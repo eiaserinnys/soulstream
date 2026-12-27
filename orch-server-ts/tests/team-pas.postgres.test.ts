@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { browserCardCallerInfo, queuedCardCallerInfo } from "../src/cards/card_caller_language.js";
 import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
-import type { RepositorySql } from "../src/cards/control_plane/card_types.js";
+import type { RepositorySql, SqlClient } from "../src/cards/control_plane/card_types.js";
 import { appendFolderOperation } from "../src/folders/folder_operation_store.js";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
 import { createAgentOwnerAccessChange } from "../src/admin/agent_owner_access_change.js";
@@ -158,7 +158,7 @@ it("keeps original card callers when a different user controls the team PAS", as
     await create("personal-card", "personal");
     await steer(later!.id);
 
-    const repository = new CardDispatchRepository(async () => sql);
+    const repository = new CardDispatchRepository(async () => sql as unknown as SqlClient);
     const resolveSessionOwner = async (id: string) => sessionToolOwner(await resolveAgentEffectivePermission(sql, id), false);
     const ownerEmail = (cardId: string) => resolveCardOwnerEmail(cardId, {
       cardCreatorActor: id => repository.cardCreatorActor(id),
