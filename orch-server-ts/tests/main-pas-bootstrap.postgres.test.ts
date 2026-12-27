@@ -425,6 +425,21 @@ it("keeps system reads and folderless service creates working in multi-user mode
   }
 }, 60000);
 
+it("keeps healthy form defaults when the person cannot use the main profile", async () => {
+  const h = await setup();
+  try {
+    await h.switchTo(true);
+    h.state.failure = "profile";
+    expect((await h.app.inject({ url: h.url })).json().create_defaults).toMatchObject({
+      node_id: "plain", unavailable_reason: null, unavailable_reasons: [],
+      main_unavailable_reason: "No access to the default PAS profile",
+    });
+    expect((await h.boot()).statusCode).toBe(403);
+  } finally {
+    await h.close();
+  }
+}, 60000);
+
 it("keeps form warnings for plain while allowing main bootstrap on linux", async () => {
   const h = await setup();
   try {
@@ -432,10 +447,13 @@ it("keeps form warnings for plain while allowing main bootstrap on linux", async
     h.state.failure = "secondary";
     const defaults = async () => (await h.app.inject({ url: h.url })).json().create_defaults;
     h.state.nodes = ["plain"];
-    expect((await defaults()).unavailable_reason).toBeTruthy();
+    const plain = await defaults();
+    expect(plain.unavailable_reason).toBeTruthy();
+    expect(plain.main_unavailable_reason).toBeTruthy();
     h.state.nodes.push("linux");
     expect(await defaults()).toMatchObject({
-      node_id: "plain", unavailable_reason: null, bootstrap_enabled: true,
+      node_id: "plain", unavailable_reason: plain.unavailable_reason, bootstrap_enabled: true,
+      main_unavailable_reason: null,
       unavailable_reasons: [{ code: "profile_missing" }],
     });
     expect((await h.boot()).statusCode).toBe(201);

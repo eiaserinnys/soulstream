@@ -79,6 +79,7 @@ export type PersistentCreateDefaults = {
   /** True when the dashboard may ask for the default session instead of showing an empty list. */
   bootstrap_enabled: boolean;
   main_pas_missing?: boolean;
+  main_unavailable_reason?: string | null;
 };
 
 export type PersistentSessionSettingsServiceDeps = {
@@ -154,11 +155,8 @@ export class PersistentSessionSettingsService {
         const id = await main.find(user);
         defaults.bootstrap_enabled = true;
         defaults.main_pas_missing = !id || !readPersistentEnabled((await this.requireRow(id)).metadata);
-        // The empty state gates bootstrap on the singular reason. The create form
-        // uses the structured reasons and settings for its default node.
-        if (defaults.main_pas_missing) {
-          defaults.unavailable_reason = id ? null : await this.mainUnavailableReason(main, user);
-        }
+        // Main bootstrap can use any eligible node. Keep the form's default-node reasons intact.
+        defaults.main_unavailable_reason = id ? null : await this.mainUnavailableReason(main, user);
       }
     }
     return { ...(await this.listVisible(request)), create_defaults: defaults };
