@@ -638,3 +638,54 @@ it("adds independent folder stars without copying or changing shared stars", asy
     await cleanup();
   }
 }, 60000);
+
+it("adds empty skill branches without changing people, Atom keys or folder mappings", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const columns = () => sql`
+      SELECT column_name, data_type, is_nullable, column_default
+      FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'atom_skill_branches'
+      ORDER BY ordinal_position`;
+    const fresh = await columns();
+    expect(fresh).toHaveLength(3);
+    await sql`DROP TABLE atom_skill_branches`;
+    const [person] = await sql`INSERT INTO users(email) VALUES ('owner@skills.test') RETURNING id`;
+    const id = person!.id;
+    await sql`INSERT INTO atom_person_keys(user_id, server_url, atom_person_id, atom_key_id, secret)
+      VALUES (${id}, 'https://atom.test', gen_random_uuid(), gen_random_uuid(), 'fixture')`;
+    await sql`INSERT INTO pages(id, title) VALUES ('p1', 'Skills')`;
+    await sql`INSERT INTO folders(id, name, project_page_id) VALUES ('f1', 'Skills', 'p1')`;
+    await sql`INSERT INTO atom_branch_mappings(atom_node_id, folder_id, atom_node_title)
+      VALUES (gen_random_uuid(), 'f1', 'Skills')`;
+    const existing = () => sql`
+      SELECT to_jsonb(u) AS person, to_jsonb(k) AS key, to_jsonb(m) AS mapping
+      FROM users u JOIN atom_person_keys k ON k.user_id = u.id
+      CROSS JOIN atom_branch_mappings m WHERE u.id = ${id} AND m.folder_id = 'f1'`;
+    const before = await existing();
+    expect(before).toHaveLength(1);
+    const migration = readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/057_atom_skill_branches.sql", import.meta.url), "utf8",
+    );
+    await sql.unsafe(migration);
+    expect(await existing()).toEqual(before);
+    expect(await columns()).toEqual(fresh);
+    const branches = () => sql`SELECT * FROM atom_skill_branches ORDER BY atom_node_id`;
+    expect(await branches()).toEqual([]);
+    await sql`INSERT INTO atom_skill_branches(atom_node_id, user_id)
+      VALUES (gen_random_uuid(), ${id}), (gen_random_uuid(), ${id}), (gen_random_uuid(), NULL)`;
+    const rows = await branches();
+    expect(rows).toHaveLength(3);
+    await expect(sql`INSERT INTO atom_skill_branches(atom_node_id)
+      VALUES (${rows[0]!.atom_node_id})`).rejects.toMatchObject({ code: "23505" });
+    await expect(sql`DELETE FROM users WHERE id = ${id}`).rejects.toMatchObject({
+      code: "23503", table_name: "atom_skill_branches",
+    });
+    await sql.unsafe(migration);
+    expect(await branches()).toEqual(rows);
+    await sql.unsafe(readFileSync(new URL("../../packages/db-schema/sql/schema.sql", import.meta.url), "utf8"));
+    expect(await branches()).toEqual(rows);
+  } finally {
+    await cleanup();
+  }
+}, 60000);
