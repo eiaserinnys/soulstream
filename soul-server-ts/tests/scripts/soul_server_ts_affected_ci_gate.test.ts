@@ -98,7 +98,15 @@ describe("soul-server-ts affected CI gate", () => {
     }))).toEqual([
       {
         name: "soul-server-ts.yml",
-        jobs: ["soul-server-ts", "upgrade-worker-windows", "runner-kernel-lock-windows"],
+        jobs: [
+          "soul-server-ts-checks",
+          "soul-server-ts-postgres",
+          "soul-server-ts-full-slice",
+          "soul-server-ts-unit",
+          "soul-server-ts",
+          "upgrade-worker-windows",
+          "runner-kernel-lock-windows",
+        ],
       },
       {
         name: "workspace-validation.yml",
@@ -113,24 +121,40 @@ describe("soul-server-ts affected CI gate", () => {
     expect(reviewJob.steps.map((step: { run?: string }) => step.run ?? "").join("\n"))
       .toContain("playwright test --config ${{ matrix.config }} --workers=1");
 
-    const job = selected[0]?.workflow.jobs["soul-server-ts"];
-    expect(job).toBeDefined();
-    const commands = job.steps
+    const jobs = selected[0]?.workflow.jobs;
+    expect(jobs).toBeDefined();
+
+    const checksJob = jobs!["soul-server-ts-checks"];
+    expect(checksJob["runs-on"]).toBe("ubuntu-latest");
+    const checkCommands = checksJob.steps
       .map((step: { run?: string }) => step.run ?? "")
       .join("\n");
-    expect(commands).toContain("corepack pnpm --dir soul-server-ts typecheck");
+    expect(checkCommands).toContain("corepack pnpm --dir soul-server-ts typecheck");
+    expect(checkCommands).toContain("corepack pnpm --dir packages/mcp-contract test");
+    expect(checkCommands).toContain("corepack pnpm --dir soul-server-ts typecheck:contracts");
+    expect(checkCommands).toContain(
+      "corepack pnpm --dir soul-server-ts exec vitest run tests/mcp/scripted-worker-driver.test.ts --minWorkers=1 --maxWorkers=1",
+    );
 
-    const generalTestsStep = job.steps.find(
+    const unitJob = jobs!["soul-server-ts-unit"];
+    expect(unitJob.strategy["fail-fast"]).toBe(false);
+    expect(unitJob.strategy.matrix.shard).toEqual(["1/3", "2/3", "3/3"]);
+    const generalTestsStep = unitJob.steps.find(
       (step: { name?: string }) => step.name === "Test soul-server-ts",
     );
     expect(generalTestsStep?.run).toContain(
-      "corepack pnpm --dir soul-server-ts exec vitest run --minWorkers=1 --maxWorkers=2",
+      "corepack pnpm --dir soul-server-ts exec vitest run --shard=${{ matrix.shard }} --minWorkers=1 --maxWorkers=2",
     );
     expect(generalTestsStep?.run).toContain(
       "--exclude 'tests/runner/*_full_slice_postgres.test.ts'",
     );
+    expect(generalTestsStep?.run).toContain(
+      "--exclude 'tests/mcp/scripted-worker-driver.test.ts'",
+    );
 
-    const fullSliceStep = job.steps.find(
+    const fullSliceJob = jobs!["soul-server-ts-full-slice"];
+    expect(fullSliceJob.services.postgres.image).toBe("postgres:16-alpine");
+    const fullSliceStep = fullSliceJob.steps.find(
       (step: { name?: string }) => step.name === "Test PostgreSQL full slices sequentially",
     );
     expect(fullSliceStep?.run).toContain(
@@ -139,28 +163,13 @@ describe("soul-server-ts affected CI gate", () => {
     expect(fullSliceStep?.run).toContain(
       "--minWorkers=1 --maxWorkers=1 --no-file-parallelism",
     );
-
-    expect(job.services.postgres.image).toBe("postgres:16-alpine");
-    const sharedStep = job.steps.find(
-      (step: { name?: string }) => step.name === "Test PostgreSQL MCP roundtrips against a shared database",
+    const uploadStep = fullSliceJob.steps.find(
+      (step: { name?: string }) => step.name === "Upload full-slice failure logs",
     );
-    expect(sharedStep.env.TEST_DATABASE_URL).toContain("shared_test_db");
-    for (const name of ["board-roundtrip", "board-notification-integrity", "page-roundtrip", "card-roundtrip", "folder-object-roundtrip", "pages-contract-parity"]) {
-      expect(sharedStep.run).toContain(`tests/mcp/${name}.postgres.integration.test.ts`);
-    }
-    expect(sharedStep.run).toContain("--minWorkers=1 --maxWorkers=2");
-    expect(sharedStep.run).not.toContain("--no-file-parallelism");
-
-    const oauthStep = job.steps.find(
-      (step: { name?: string }) => step.name === "Test OAuth with shared PostgreSQL schemas and repeat",
+    expect(uploadStep?.if).toBe("failure()");
+    expect(uploadStep?.uses).toBe(
+      "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
     );
-    expect(oauthStep.env.TEST_DATABASE_URL).toBe(sharedStep.env.TEST_DATABASE_URL);
-    expect(oauthStep.run.match(/tests\/oauth\/oauth-flow\.postgres\.test\.ts/g)).toHaveLength(2);
-    expect(oauthStep.run).toContain("tests/mcp-baselines/board-roundtrip.postgres.integration.test.ts");
-    expect(oauthStep.run).toContain("tests/page/page-repository.postgres.integration.test.ts");
-    expect(oauthStep.run).toContain("--maxWorkers=2");
-    expect(oauthStep.run).toContain('exit "$result"');
-    expect(oauthStep.run.match(/tests\/scripts\/release_executor_postgres_review\.postgres\.test\.ts/g)).toHaveLength(2);
 
     const expectedFullSliceFiles = readdirSync(runnerTestsDirectory)
       .filter((name) => name.endsWith("_full_slice_postgres.test.ts"))
@@ -171,6 +180,71 @@ describe("soul-server-ts affected CI gate", () => {
       ([path]) => path,
     ).sort();
     expect(selectedFullSliceFiles).toEqual(expectedFullSliceFiles);
+
+    const postgresJob = jobs!["soul-server-ts-postgres"];
+    expect(postgresJob.services.postgres.image).toBe("postgres:16-alpine");
+    const sharedStep = postgresJob.steps.find(
+      (step: { name?: string }) => step.name === "Test PostgreSQL MCP roundtrips against a shared database",
+    );
+    expect(sharedStep.env.TEST_DATABASE_URL).toContain("shared_test_db");
+    for (const name of ["board-roundtrip", "board-notification-integrity", "page-roundtrip", "card-roundtrip", "folder-object-roundtrip", "pages-contract-parity"]) {
+      expect(sharedStep.run).toContain(`tests/mcp/${name}.postgres.integration.test.ts`);
+    }
+    expect(sharedStep.run).toContain("--minWorkers=1 --maxWorkers=2");
+    expect(sharedStep.run).not.toContain("--no-file-parallelism");
+
+    const oauthStep = postgresJob.steps.find(
+      (step: { name?: string }) => step.name === "Test OAuth with shared PostgreSQL schemas and repeat",
+    );
+    expect(oauthStep.env.TEST_DATABASE_URL).toBe(sharedStep.env.TEST_DATABASE_URL);
+    expect(oauthStep.run.match(/tests\/oauth\/oauth-flow\.postgres\.test\.ts/g)).toHaveLength(2);
+    for (const file of [
+      "tests/oauth/oauth-flow.postgres.test.ts",
+      "tests/runtime_config_import.postgres.test.ts",
+      "tests/mcp-baselines/board-roundtrip.postgres.integration.test.ts",
+      "tests/page/page-repository.postgres.integration.test.ts",
+      "tests/handover-postgres-terminate.postgres.test.ts",
+      "tests/event-ingress-delivery-latency.postgres.test.ts",
+      "tests/session-statistics-subagent-usage.postgres.test.ts",
+      "tests/mcp-central-store.postgres.test.ts",
+    ]) {
+      expect(oauthStep.run).toContain(file);
+    }
+    expect(oauthStep.run).toContain("--maxWorkers=2");
+    expect(oauthStep.run).toContain('exit "$result"');
+    expect(oauthStep.run.match(/tests\/scripts\/release_executor_postgres_review\.postgres\.test\.ts/g)).toHaveLength(2);
+
+    const aggregateJob = jobs!["soul-server-ts"];
+    expect(aggregateJob.needs).toEqual([
+      "soul-server-ts-checks",
+      "soul-server-ts-postgres",
+      "soul-server-ts-full-slice",
+      "soul-server-ts-unit",
+    ]);
+    expect(aggregateJob.if).toBe("always()");
+    const aggregateCommands = aggregateJob.steps
+      .map((step: { run?: string }) => step.run ?? "")
+      .join("\n");
+    expect(aggregateCommands).toContain("needs.soul-server-ts-checks.result");
+    expect(aggregateCommands).toContain("needs.soul-server-ts-postgres.result");
+    expect(aggregateCommands).toContain("needs.soul-server-ts-full-slice.result");
+    expect(aggregateCommands).toContain("needs.soul-server-ts-unit.result");
+    expect(aggregateCommands).toContain("exit 1");
+    expect(aggregateJob.steps.some(
+      (step: { uses?: string }) => step.uses?.startsWith("actions/setup-node@"),
+    )).toBe(false);
+
+    const upgradeWorkerCommands = jobs!["upgrade-worker-windows"].steps
+      .map((step: { run?: string }) => step.run ?? "")
+      .join("\n");
+    expect(upgradeWorkerCommands).toContain(
+      "corepack pnpm --dir soul-server-ts exec vitest run tests/mcp/scripted-worker-driver.test.ts --minWorkers=1 --maxWorkers=1",
+    );
+    const kernelLockCommands = jobs!["runner-kernel-lock-windows"].steps
+      .map((step: { run?: string }) => step.run ?? "")
+      .join("\n");
+    expect(kernelLockCommands).toContain("tests/runner/runner_kernel_lock.test.ts");
+    expect(kernelLockCommands).toContain("tests/runner/runner_writer_lock_liveness.test.ts");
 
     const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
     expect(packageJson.scripts.typecheck).toBe("tsc -p tsconfig.typecheck.json");

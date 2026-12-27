@@ -83,10 +83,55 @@ permissions:
   contents: read
 
 jobs:
-  soul-server-ts:
-    name: soul-server-ts
+  soul-server-ts-checks:
+    name: soul-server-ts-checks
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Prepare pnpm
+        id: pnpm
+        shell: bash
+        run: |
+          corepack enable
+          corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
+          echo "STORE_PATH=$(corepack pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install repository dependencies
+        shell: bash
+        run: corepack pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Typecheck soul-server-ts
+        run: corepack pnpm --dir soul-server-ts typecheck
+
+      - name: Test mcp-contract
+        run: corepack pnpm --dir packages/mcp-contract test
+
+      - name: Typecheck soul-server-ts scripts
+        run: corepack pnpm --dir soul-server-ts typecheck:contracts
+
+      - name: Test scripted upgrade worker
+        run: corepack pnpm --dir soul-server-ts exec vitest run tests/mcp/scripted-worker-driver.test.ts --minWorkers=1 --maxWorkers=1
+
+  soul-server-ts-postgres:
+    name: soul-server-ts-postgres
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16-alpine
@@ -108,12 +153,25 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install repository dependencies
+      - name: Prepare pnpm
+        id: pnpm
         shell: bash
         run: |
           corepack enable
           corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
-          corepack pnpm install --frozen-lockfile --ignore-scripts
+          echo "STORE_PATH=$(corepack pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install repository dependencies
+        shell: bash
+        run: corepack pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Test PostgreSQL MCP roundtrips against a shared database
         env:
@@ -155,35 +213,50 @@ jobs:
             --minWorkers=1 --maxWorkers=1 || result=$?
           exit "$result"
 
-      - name: Typecheck soul-server-ts
-        run: corepack pnpm --dir soul-server-ts typecheck
+  soul-server-ts-full-slice:
+    name: soul-server-ts-full-slice
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: shared_test
+          POSTGRES_PASSWORD: shared_test
+          POSTGRES_DB: shared_test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U shared_test -d shared_test_db"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
 
-      - name: Test mcp-contract
-        run: corepack pnpm --dir packages/mcp-contract test
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
 
-      - name: Typecheck soul-server-ts scripts
-        run: corepack pnpm --dir soul-server-ts typecheck:contracts
-
-      - name: Install bubblewrap for isolation tests
+      - name: Prepare pnpm
+        id: pnpm
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y bubblewrap
-          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
-          if [ -e /proc/sys/kernel/unprivileged_userns_clone ]; then
-            sudo sysctl -w kernel.unprivileged_userns_clone=1
-          fi
+          corepack enable
+          corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
+          echo "STORE_PATH=$(corepack pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
-      - name: Test soul-server-ts
-        run: >-
-          corepack pnpm --dir soul-server-ts exec vitest run
-          --minWorkers=1 --maxWorkers=2
-          --exclude 'tests/runner/*_full_slice_postgres.test.ts'
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
 
-      - name: Test scripted upgrade worker
-        run: corepack pnpm --dir soul-server-ts exec vitest run tests/mcp/scripted-worker-driver.test.ts --minWorkers=1 --maxWorkers=1
+      - name: Install repository dependencies
+        shell: bash
+        run: corepack pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Test PostgreSQL full slices sequentially
         run: >-
@@ -206,6 +279,84 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  soul-server-ts-unit:
+    name: soul-server-ts-unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/3', '2/3', '3/3']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Prepare pnpm
+        id: pnpm
+        shell: bash
+        run: |
+          corepack enable
+          corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
+          echo "STORE_PATH=$(corepack pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install repository dependencies
+        shell: bash
+        run: corepack pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Install bubblewrap for isolation tests
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          if [ -e /proc/sys/kernel/unprivileged_userns_clone ]; then
+            sudo sysctl -w kernel.unprivileged_userns_clone=1
+          fi
+
+      - name: Test soul-server-ts
+        run: >-
+          corepack pnpm --dir soul-server-ts exec vitest run
+          --shard=${{ matrix.shard }} --minWorkers=1 --maxWorkers=2
+          --exclude 'tests/runner/*_full_slice_postgres.test.ts'
+          --exclude 'tests/mcp/scripted-worker-driver.test.ts'
+
+  soul-server-ts:
+    name: soul-server-ts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs:
+      - soul-server-ts-checks
+      - soul-server-ts-postgres
+      - soul-server-ts-full-slice
+      - soul-server-ts-unit
+    if: always()
+    steps:
+      - name: Verify required parallel jobs succeeded
+        shell: bash
+        run: |
+          if [ "${{ needs.soul-server-ts-checks.result }}" != "success" ] ||
+             [ "${{ needs.soul-server-ts-postgres.result }}" != "success" ] ||
+             [ "${{ needs.soul-server-ts-full-slice.result }}" != "success" ] ||
+             [ "${{ needs.soul-server-ts-unit.result }}" != "success" ]; then
+            echo "A required parallel job did not succeed"
+            exit 1
+          fi
+
   upgrade-worker-windows:
     name: scripted upgrade worker (Windows)
     runs-on: windows-latest
@@ -217,12 +368,24 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - name: Install repository dependencies
+      - name: Prepare pnpm
+        id: pnpm
         shell: bash
         run: |
           corepack enable
           corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
-          corepack pnpm install --frozen-lockfile --ignore-scripts
+          STORE_PATH=$(corepack pnpm store path --silent | tr -d '\r')
+          echo "STORE_PATH=$STORE_PATH" >> "$GITHUB_OUTPUT"
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+      - name: Install repository dependencies
+        shell: bash
+        run: corepack pnpm install --frozen-lockfile --ignore-scripts
       - name: Test scripted upgrade worker
         run: corepack pnpm --dir soul-server-ts exec vitest run tests/mcp/scripted-worker-driver.test.ts --minWorkers=1 --maxWorkers=1
 
@@ -239,12 +402,26 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install repository dependencies
+      - name: Prepare pnpm
+        id: pnpm
         shell: bash
         run: |
           corepack enable
           corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
-          corepack pnpm install --frozen-lockfile --ignore-scripts
+          STORE_PATH=$(corepack pnpm store path --silent | tr -d '\r')
+          echo "STORE_PATH=$STORE_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install repository dependencies
+        shell: bash
+        run: corepack pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Verify Windows kernel lock contracts
         shell: bash

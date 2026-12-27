@@ -107,12 +107,26 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install repository dependencies
+      - name: Prepare pnpm
+        id: pnpm
         shell: bash
         run: |
           corepack enable
           corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
-          corepack pnpm install --frozen-lockfile --ignore-scripts
+          STORE_PATH=$(corepack pnpm store path --silent | tr -d '\r')
+          echo "STORE_PATH=$STORE_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install repository dependencies
+        shell: bash
+        run: corepack pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Install pinned Haniel release contract
         shell: bash
@@ -175,12 +189,26 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install repository dependencies
+      - name: Prepare pnpm
+        id: pnpm
         shell: bash
         run: |
           corepack enable
           corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
-          corepack pnpm install --frozen-lockfile --ignore-scripts
+          STORE_PATH=$(corepack pnpm store path --silent | tr -d '\r')
+          echo "STORE_PATH=$STORE_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install repository dependencies
+        shell: bash
+        run: corepack pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Run isolated PostgreSQL database release contracts
         shell: bash
@@ -226,12 +254,26 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install repository dependencies
+      - name: Prepare pnpm
+        id: pnpm
         shell: bash
         run: |
           corepack enable
           corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
-          corepack pnpm install --frozen-lockfile --ignore-scripts
+          STORE_PATH=$(corepack pnpm store path --silent | tr -d '\r')
+          echo "STORE_PATH=$STORE_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install repository dependencies
+        shell: bash
+        run: corepack pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Install PostgreSQL 16 client tools
         shell: bash
@@ -321,12 +363,26 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install repository dependencies
+      - name: Prepare pnpm
+        id: pnpm
         shell: pwsh
         run: |
           corepack enable
           corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
-          corepack pnpm install --frozen-lockfile --ignore-scripts
+          $storePath = (corepack pnpm store path --silent).Trim()
+          "STORE_PATH=$storePath" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install repository dependencies
+        shell: pwsh
+        run: corepack pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Expose PostgreSQL 16+ client tools
         shell: pwsh
@@ -345,14 +401,6 @@ jobs:
             throw "PostgreSQL client tools were not installed at $bin"
           }
           $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-
-      - name: Cache pnpm store
-        uses: actions/cache@v6
-        with:
-          path: ~/.pnpm-store
-          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-
 
       - name: Start PostgreSQL
         shell: pwsh
