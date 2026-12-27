@@ -117,6 +117,7 @@ export const routeCoverageOwners = [
   { owner: "board.items", authRequirements: boardItemRouteAuthRequirements },
   { owner: "folder.content", authRequirements: flatFolderContentRouteAuthRequirements },
   { owner: "cogito", authRequirements: cogitoRouteAuthRequirements },
+  { owner: "team-search", authRequirements: { "GET /api/team-search": true } },
   { owner: "execute", authRequirements: executeProxyRouteAuthRequirements },
   { owner: "llm.ephemeral", authRequirements: ephemeralLlmRouteAuthRequirements },
   { owner: "folders", authRequirements: folderRouteAuthRequirements },

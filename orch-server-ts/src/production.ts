@@ -1325,6 +1325,12 @@ export async function createLiveProductionApplication(
     ...atomConnection, issuer: config.soulstream_public_url, warn: context.warn,
   });
   const app = createApp({
+    teamSearch: {
+      sql: productionSql, person: resolveDashboardPerson,
+      access: request => providers.cogitoRoutes.accessProvider!.resolveAccess(request),
+      cards: async () => (await cardDispatchRuntime.serviceProvider()).mcpRead,
+      sessions: providers.cogitoRoutes.searchProvider,
+    },
     auditRoutes: { access: adminAccess, sql: productionSql, resolvePerson: resolveDashboardPerson },
     oauthRoutes: {
       issuer: config.soulstream_public_url,

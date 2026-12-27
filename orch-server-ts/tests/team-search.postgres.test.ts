@@ -1,0 +1,149 @@
+import { afterAll, beforeAll, expect, it } from "vitest";
+import Fastify from "fastify";
+import { openIsolatedPostgres, type IsolatedPostgres } from "./isolated_postgres_harness.js";
+import { createLiveCogitoSearchProvider } from "../src/runtime/live_cogito_search_provider.js";
+import { createLiveSearchDbConnectionFactory, type LivePostgresSql } from "../src/runtime/live_db_sql.js";
+import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
+import { CardMcpReadService } from "../src/cards/card_mcp_read.js";
+import { registerTeamSearch } from "../src/cogito/team_search_routes.js";
+import { searchText, textQuery } from "../src/search/team_text.js";
+import { collect, merge } from "../src/search/team_search.js";
+
+let db: IsolatedPostgres;
+const app = Fastify();
+beforeAll(async () => {
+  db = await openIsolatedPostgres();
+  const { sql, url } = db;
+  const reader = new CardMcpReadService(createFolderContentSqlAdapter(sql as unknown as LivePostgresSql));
+  registerTeamSearch(app, {
+    sql,
+    cards: async () => reader,
+    sessions: createLiveCogitoSearchProvider({
+      searchDbConnectionFactory: createLiveSearchDbConnectionFactory({ databaseUrl: url }),
+    }),
+    person: async (r) => (r.headers.person ? { isAdmin: r.headers.person === "admin" } : null),
+    access: (r) => ({
+      restricted: r.headers.person !== "admin",
+      allowedFolderIds: [String(r.headers.person)],
+    }),
+  });
+  await sql`INSERT INTO folders(id,name) VALUES ('a','A'),('b','B'),('texts','Texts')`;
+}, 60000);
+afterAll(async () => {
+  await app.close();
+  await db?.cleanup();
+});
+
+async function seed(id: string) {
+  const { sql } = db;
+  await sql`INSERT INTO markdown_documents(id,folder_id,title) VALUES (${id},${id},'needle')`;
+  await sql`INSERT INTO pages(id,folder_id,title) VALUES (${id},${id},${id})`;
+  await sql`INSERT INTO blocks(id,page_id,position_key,text_plain) VALUES (${id},${id},'x','needle')`;
+  await sql`INSERT INTO cards(id,folder_id,title,position_key,status) VALUES (${id},${id},'needle','x','todo')`;
+  await sql`INSERT INTO sessions(session_id,folder_id,display_name,status,session_type) VALUES (${id},${id},'needle','idle','claude')`;
+}
+it("scopes all four providers before ranking and rejects anonymous and agent requests", async () => {
+  const url = "/api/team-search?q=needle";
+  expect((await app.inject({ url })).statusCode).toBe(401);
+  expect(
+    (await app.inject({ url, headers: { person: "admin", "x-soulstream-agent-session-id": "a" } }))
+      .statusCode,
+  ).toBe(403);
+  const get = async (person: string) => (await app.inject({ url, headers: { person } })).json();
+  await seed("a");
+  const before = await get("a");
+  await seed("b");
+  await db.sql`INSERT INTO pages(id,title) VALUES ('root','needle')`;
+  expect(await get("a")).toEqual(before);
+  for (const person of ["a", "b", "admin"]) {
+    const data = await get(person);
+    expect(data.sources).toEqual(Array(4).fill(expect.objectContaining({ status: "complete" })));
+    expect(data.results.map((r: { kind: string; id: string }) => r.kind + r.id).sort()).toEqual(
+      (person === "admin" ? ["a", "b"] : [person])
+        .flatMap((id) => ["document", "page", "card", "session"].map((k) => k + id))
+        .concat(person === "admin" ? ["pageroot"] : [])
+        .sort(),
+    );
+  }
+}, 30000);
+
+it("uses both GIN indexes with the exact service SQL for both scopes", async () => {
+  await db.sql`INSERT INTO pages(id,folder_id,title) VALUES ('plan','a','plan')`;
+  await db.sql`INSERT INTO markdown_documents(id,folder_id,title) SELECT n::text,'a','unrelated' FROM generate_series(1,2000) n`;
+  await db.sql`INSERT INTO blocks(id,page_id,position_key,text_plain) SELECT n::text,'plan',n::text,'unrelated' FROM generate_series(1,2000) n`;
+  await db.sql`VACUUM ANALYZE markdown_documents`;
+  await db.sql`VACUUM ANALYZE blocks`;
+  await db.sql.begin(async (sql) => {
+    await sql`SET LOCAL enable_seqscan=off`;
+    for (const admin of [false, true])
+      for (const kind of ["document", "page"] as const) {
+        const plan = await sql.unsafe("EXPLAIN " + textQuery(kind), [
+          "needle",
+          sql.array(admin ? ["a", "b", "texts"] : ["a"]),
+          ...(kind === "page" ? [admin] : []),
+        ]);
+        expect(JSON.stringify(plan)).toContain(
+          kind === "page" ? "blocks_terms_idx" : "markdown_documents_terms_idx",
+        );
+      }
+  });
+});
+it("rechecks full runs, including omitted keys, for each block and document", async () => {
+  const { sql } = db;
+  const huge = "x".repeat(1025);
+  for (const [id, content] of Object.entries({
+    single: "장 中 a 가나다 normal " + huge,
+    embedded: "시장 中國 cat 가나 나다 normal",
+    digits: "제3장 3中 3a",
+  })) {
+    await sql`INSERT INTO markdown_documents(id,folder_id,title,body) VALUES (${id},'texts','doc',${content})`;
+    await sql`INSERT INTO pages(id,folder_id,title) VALUES (${id},'texts',${id})`;
+    await sql`INSERT INTO blocks(id,page_id,position_key,text_plain) VALUES (${id},${id},'x',${content})`;
+  }
+  await sql`INSERT INTO blocks(id,page_id,position_key,text_plain) VALUES ('split','digits','y','normal')`;
+  expect((await searchText(sql, "page", "normal 제3장", ["texts"], false)).results).toEqual([]);
+  for (const kind of ["document", "page"] as const) {
+    const find = (q: string) => searchText(sql, kind, q, ["texts"], false);
+    for (const q of ["", "  ", "!!!", huge])
+      expect(await find(q)).toEqual({ results: [], reason: "no_searchable_terms" });
+    for (const q of ["가나다", "normal " + huge, "Ａ", "장", "中"]) {
+      expect((await find(q)).results.map((r) => r.id).sort()).toEqual(
+        ["장", "中"].includes(q) ? ["digits", "single"] : ["single"],
+      );
+    }
+  }
+});
+
+it("weights ranks, reserves space and keeps results on failure or timeout", async () => {
+  const hit = {
+    kind: "document" as const,
+    id: "x",
+    folder_id: "a",
+    title: "x",
+    excerpt: "x",
+    updated_at: null,
+  };
+  const many = Array(16).fill(hit);
+  const session = { ...hit, kind: "session" as const };
+  expect(merge([many, [session], [{ ...hit, kind: "card" }]], 4).map((r) => r.kind)).toEqual([
+    "document",
+    "card",
+    "document",
+    "session",
+  ]);
+  expect(merge([many], 50)).toHaveLength(10);
+  const answer = await collect(
+    {
+      document: async () => ({ results: [hit] }),
+      page: async () => {
+        throw Error();
+      },
+      card: async () => ({ results: [] }),
+      session: () => new Promise(() => {}),
+    },
+    20,
+    AbortSignal.timeout(10),
+  );
+  expect(answer.results).toEqual([hit]);
+  expect(answer.sources.map((s) => s.status)).toEqual(["complete", "partial", "complete", "partial"]);
+});
