@@ -492,6 +492,15 @@ describe("PersistentSessionsTab", () => {
   });
 
   // Team ownership
+  it("warns directly when there is no profile role", async () => {
+    const row = session({ session_id: "a", display_name: "Alpha", agent_id: null });
+    await renderTab(server({ sessions: [row] }).request, true);
+    await waitFor(() => expect(findButtonContaining("Alpha")).toBeDefined());
+    flushSync(() => findButtonContaining("Alpha")!.click());
+    clickButtonSync("팀 도우미로 만들기");
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("프로필에 역할이 없어");
+  });
+
   it.each([["team", false], [null, false], ["main", true]] as const)("checks labels and controls for %s", async (pas_kind, isAdmin) => {
     const row = { ...session({ session_id: "a", display_name: "Alpha" }), pas_kind };
     await renderTab(server({ sessions: [row] }).request, isAdmin);
