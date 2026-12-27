@@ -43,6 +43,8 @@ export function createAtomConnectionRepository(sql: LivePostgresSql) {
     await tx`UPDATE atom_person_keys SET secret=NULL, updated_at=now() WHERE secret IS NOT NULL`;
     await tx`UPDATE handovers SET atom_state='not_connected', atom_retry_at=NULL, atom_error=NULL
       WHERE ended_at IS NULL OR atom_retry_at IS NOT NULL`;
+    // A missing node on the next server is not proof that a previous deletion succeeded.
+    await tx`DELETE FROM handover_items WHERE kind='atom_branch' AND decision IS NULL`;
     await tx`DELETE FROM atom_branch_mappings`;
     // Import decisions live on the connection and handovers cascade from it.
     await tx`DELETE FROM atom_connection`;

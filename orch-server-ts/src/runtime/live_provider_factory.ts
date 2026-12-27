@@ -689,6 +689,7 @@ export function createLiveOrchestratorProviderBundle(
           },
           mcpConfigChanged: options.mcpConfigChanged,
         } } : {}),
+        atomConfig: configProvider.getConfig,
         ...createLiveAdminUsersRouteProvider({
           async checkEnable(email) {
             await access?.checkEnable(email, await legacy());

@@ -60,7 +60,11 @@ For server-side Atom instruction reads, create an MCP secret named `atom-instruc
 
 Personal skills live under a top-level **Personal skills** branch. Each person can read and write their own branch. Admins and accounts or keys with Whole tree access (including the shared server key) can read all of them. Keep a separate `atom-instruction-key` without access to this branch. Creation stops if Soulstream cannot verify that restriction. Never map personal skills to a folder.
 
-Switching Atom servers clears folder mappings. Soulstream keeps skill ownership and matches saved node IDs against the connected tree. A different tree gets new branches when needed. Reconnecting the original tree, even at another address, reuses its branches. Until personal skill handover is available, disable a departing user to end access and preserve their skills for Admins. Deletion returns 409 `USER_IN_USE` even for a branch on an earlier server.
+Switching Atom servers clears folder mappings. Soulstream keeps skill ownership and matches saved node IDs against the connected tree. A different tree gets new branches when needed. Reconnecting the original tree, even at another address, reuses its branches.
+
+When someone leaves, Soulstream closes their Atom access first. Hand-over lists the topmost private branches on the connected server, including the person’s own skills if private. The shared Personal skills root and its ancestors are always excluded. If a colleague can also read a branch, review access in Atom and refresh the list. Admins and Whole tree access do not count as other readers. If a branch, its ancestor or its descendant maps to a folder, the folder controls access. Repeat collection to refresh an open departure.
+
+**Give** moves the whole branch under the recipient’s private skills so it inherits access. Older versions stay closed to the recipient. Entries set by hand in Atom stay in place. **Keep** leaves the branch with Admins. **Delete** removes the branch and everything below it. A saved personal branch, including one kept or on an earlier server, still prevents deleting the person (`USER_IN_USE`).
 
 The Atom API key: the Linux installer issues a write-scoped agent key and keeps it in `/home/soulstream/soulstream/.atom-api-key` (`0600`). It also seeds the key into the database (`mcp_secrets` and the `atom` row of `mcp_servers`), and the orchestrator and worker read it from there. It is not written to `.env` files.
 

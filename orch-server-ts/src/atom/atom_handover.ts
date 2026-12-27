@@ -1,3 +1,4 @@
+import { collectBranches } from "./atom_branch_handover.js";
 import { readAtomPermissionSnapshot } from "./atom_permission_description.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import type { TransactionSql } from "postgres";
@@ -147,10 +148,20 @@ async function processHandover(tx: Tx | SqlClient, config: Config | undefined, i
       AND (ended_at IS NOT NULL)=${restore}`;
   if (!row) return;
   const access: Access = { atom_person_id: row.atom_person_id, atom_key_ids: row.atom_key_ids };
-  const state = await changeAtomAccess(tx, config, row.user_id, row.email, restore, access);
-  const retry = state === "waiting";
+  const attempt = await changeAtomAccess(tx, config, row.user_id, row.email, restore, access);
+  // A temporary outage during refresh must not discard the restoration state.
+  let pending = !restore && row.atom_state === "closed" && (attempt === "not_connected" || attempt === "waiting");
+  const state = pending ? "closed" : attempt;
+  if (!restore && !pending && (state === "closed" || state === "no_account")) {
+    try {
+      await collectBranches(tx as unknown as LivePostgresSql, config, id, row.user_id);
+    } catch {
+      pending = true;
+    }
+  }
+  const retry = pending || state === "waiting";
   const delay = Math.min(300, 30 * 2 ** row.atom_failures);
-  const message = retry ? (restore ? "Atom access restoration pending" : "Atom access may still be open")
+  const message = pending ? "Atom branch list pending" : retry ? (restore ? "Atom access restoration pending" : "Atom access may still be open")
     : state === "manual" ? "Check this account and its keys in Atom" : null;
   await tx`UPDATE handovers SET atom_state=${state}, atom_person_id=${access.atom_person_id},
     atom_key_ids=${access.atom_key_ids}, atom_error=${message},
