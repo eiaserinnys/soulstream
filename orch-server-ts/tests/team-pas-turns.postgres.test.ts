@@ -79,6 +79,12 @@ it("attributes queued work to the team PAS and any captured sender, never the re
     await sql`INSERT INTO steering_launch_invokers VALUES ('card_operation','op1',ARRAY[${member}::uuid],'{}')`;
     expect((await audit()).userId).toBe(member);
     expect((await resolveAgentEffectivePermission(sql,"q")).ownerEmail).toBe("member@x.test");
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,caller_session_id,card_id)
+      SELECT 'direct',agent_id,created_by_user_id,session_id,'card' FROM sessions WHERE session_id='pas'`;
+    await sql`INSERT INTO card_execution_requests
+      (id,idempotency_key,keys,card_id,session_id,mode,target,previous_status,actor_user_id,state)
+      VALUES ('execute','direct-card','{}','card','direct','create','{}','todo','member@x.test','succeeded')`;
+    expect((await resolveAgentEffectivePermission(sql,"direct")).ownerEmail).toBe("member@x.test");
   });
 });
 

@@ -33,7 +33,6 @@ type SessionTerms = {
   card_operation_id: string | null;
   card_user_id: string | null;
   queued_user_id: string | null;
-  queued_session_id: string | null;
   queued_operation_id: string | null;
   job_id: string | null;
   job_user_id: string | null;
@@ -221,6 +220,47 @@ export type SteeringInvoker =
   | { kind: "user"; userId: string }
   | { kind: "session"; sessionId: string };
 
+// The input session is aliased as s. Explicit requests take precedence over
+// queue history, including when a person resumed an existing card.
+export function cardLaunchJoins(sql: Query) {
+  return sql`
+      LEFT JOIN LATERAL (
+        SELECT r.id, r.mode, r.actor_user_id, r.idempotency_key, r.card_id FROM card_execution_requests r
+        WHERE r.session_id = s.session_id AND r.state <> 'failed'
+          AND (r.mode = 'create' OR (r.mode = 'resume' AND r.actor_user_id IS NOT NULL))
+        ORDER BY r.created_at DESC, r.id DESC LIMIT 1
+      ) c ON true
+      LEFT JOIN LATERAL (
+        SELECT op.id, op.actor_session_id FROM folder_operations op
+        WHERE op.target_kind = 'card' AND op.target_id = c.card_id
+          AND op.actor_kind = 'agent' AND op.actor_session_id IS NOT NULL
+          AND (
+            (op.operation_type = 'execute_card' AND op.payload_json->>'request_id' = c.id::text
+              AND op.payload_json->>'session_id' = s.session_id)
+            OR (op.operation_type = 'create_card' AND c.idempotency_key = 'dispatch-work-execution:' || op.id)
+            OR (op.operation_type = 'execute_card' AND c.idempotency_key = 'dispatch-work-replace:' || op.id)
+          )
+        ORDER BY op.created_at DESC, op.id DESC LIMIT 1
+      ) legacy ON c.actor_user_id IS NULL
+      LEFT JOIN LATERAL (
+        SELECT prior.id, prior.actor_user_id, prior.actor_session_id
+        FROM folder_operations dispatch JOIN folder_operations prior ON prior.target_id = dispatch.target_id
+        WHERE dispatch.target_kind = 'card' AND dispatch.target_id = s.card_id
+          AND dispatch.operation_type = 'dispatch_card'
+          AND dispatch.payload_json->>'session_id' = s.session_id
+          AND prior.target_kind = 'card' AND prior.created_at <= dispatch.created_at
+          AND ((prior.operation_type = 'set_card_status' AND prior.payload_json->>'status' = 'queued')
+            OR (prior.operation_type = 'create_card' AND prior.payload_json->>'queue' = 'true'))
+          AND (prior.actor_user_id IS NOT NULL OR prior.actor_session_id IS NOT NULL)
+        ORDER BY prior.created_at DESC, prior.id DESC LIMIT 1
+      ) q ON true`;
+}
+
+export function launchParentId(sql: Query) {
+  return sql`COALESCE(s.caller_session_id, legacy.actor_session_id,
+    CASE WHEN c.id IS NULL THEN q.actor_session_id END)`;
+}
+
 export async function resolveAgentEffectivePermission(
   sql: Query,
   sessionId: string,
@@ -281,11 +321,11 @@ export async function resolveAgentEffectivePermission(
       )
       SELECT s.pas_kind='team' AS team, s.agent_id AS profile_id, p.principal_id, COALESCE(pas.enabled, false) AS personal,
         CASE WHEN pas.enabled THEN s.agent_owner_user_id ELSE p.owner_user_id END AS owner_id,
-        COALESCE(s.caller_session_id, legacy.actor_session_id) AS parent_id,
+        ${launchParentId(sql)} AS parent_id,
         s.created_by_user_id AS creator_id, ${effectiveSessionPerson(sql)} AS starter_id,
         c.id AS card_request_id, c.actor_user_id AS card_user_id,
         CASE WHEN c.mode = 'create' THEN legacy.id END AS card_operation_id,
-        q.actor_user_id AS queued_user_id, q.actor_session_id AS queued_session_id, q.id AS queued_operation_id,
+        q.actor_user_id AS queued_user_id, q.id AS queued_operation_id,
         j.job_id, j.owner_user_id AS job_user_id
       FROM session_input s
       LEFT JOIN agent_profiles p ON p.agent_id = s.agent_id
@@ -296,36 +336,7 @@ export async function resolveAgentEffectivePermission(
         WHERE entry->>'type' = 'persistent_session'
         ORDER BY position DESC LIMIT 1
       ) pas ON true
-      LEFT JOIN LATERAL (
-        SELECT r.id, r.mode, r.actor_user_id, r.idempotency_key, r.card_id FROM card_execution_requests r
-        WHERE r.session_id = s.session_id AND r.state <> 'failed'
-          AND (r.mode = 'create' OR (r.mode = 'resume' AND r.actor_user_id IS NOT NULL))
-        ORDER BY r.created_at DESC, r.id DESC LIMIT 1
-      ) c ON true
-      LEFT JOIN LATERAL (
-        SELECT op.id, op.actor_session_id FROM folder_operations op
-        WHERE op.target_kind = 'card' AND op.target_id = c.card_id
-          AND op.actor_kind = 'agent' AND op.actor_session_id IS NOT NULL
-          AND (
-            (op.operation_type = 'execute_card' AND op.payload_json->>'request_id' = c.id::text
-              AND op.payload_json->>'session_id' = s.session_id)
-            OR (op.operation_type = 'create_card' AND c.idempotency_key = 'dispatch-work-execution:' || op.id)
-            OR (op.operation_type = 'execute_card' AND c.idempotency_key = 'dispatch-work-replace:' || op.id)
-          )
-        ORDER BY op.created_at DESC, op.id DESC LIMIT 1
-      ) legacy ON c.actor_user_id IS NULL
-      LEFT JOIN LATERAL (
-        SELECT prior.id, prior.actor_user_id, prior.actor_session_id
-        FROM folder_operations dispatch JOIN folder_operations prior ON prior.target_id = dispatch.target_id
-        WHERE dispatch.target_kind = 'card' AND dispatch.target_id = s.card_id
-          AND dispatch.operation_type = 'dispatch_card'
-          AND dispatch.payload_json->>'session_id' = s.session_id
-          AND prior.target_kind = 'card' AND prior.created_at <= dispatch.created_at
-          AND ((prior.operation_type = 'set_card_status' AND prior.payload_json->>'status' = 'queued')
-            OR (prior.operation_type = 'create_card' AND prior.payload_json->>'queue' = 'true'))
-          AND (prior.actor_user_id IS NOT NULL OR prior.actor_session_id IS NOT NULL)
-        ORDER BY prior.created_at DESC, prior.id DESC LIMIT 1
-      ) q ON true
+      ${cardLaunchJoins(sql)}
       LEFT JOIN LATERAL (
         SELECT job.job_id, job.owner_user_id FROM recurring_job_runs r
         JOIN recurring_jobs job ON job.job_id = r.job_id
@@ -356,7 +367,7 @@ export async function resolveAgentEffectivePermission(
     if (row.personal && row.creator_id && row.starter_id && row.creator_id !== row.starter_id) {
       transfer ??= { from: row.creator_id, to: row.starter_id };
     }
-    const parentId = row.parent_id ?? (row.card_request_id ? null : row.queued_session_id);
+    const parentId = row.parent_id;
     const cardUserId = row.card_user_id ?? (row.card_request_id ? null : row.queued_user_id);
     const terms = [await userTerm(sql, folders, "owner", row.owner_id, transfer)];
     if (id === sessionId) ownerEmail = terms[0]?.email ?? null;
