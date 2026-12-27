@@ -1,5 +1,8 @@
 {
   "teams": {
+    "example": "예시로 시작",
+    "exampleName": "구현 팀",
+    "exampleDescription": "리더가 작업을 계획하고 결과를 확인합니다. 나머지 팀원은 조사와 구현, 전달을 맡습니다.",
     "invalidRole": "역할 카드 ID는 UUID로 입력하거나 비워 두세요.",
     "chooseAgent": "빈 자리에 에이전트를 지정하거나 자리를 삭제하세요.",
     "title": "에이전트 팀",

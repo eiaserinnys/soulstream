@@ -6,8 +6,9 @@ import { teams, teamMembers as member, teamStart } from "../../../packages/i18n/
 import { AgentTeamsTab } from "./AgentTeamsTab";
 import { SettingsDraftContext, type SettingsDraft } from "./config/settings-draft";
 
+const listAgents = vi.hoisted(() => vi.fn(async (): Promise<{ id: string; name: string }[]> => []));
 vi.mock("../lib/persistent-sessions", () => ({
-  createPersistentSessionsApi: () => ({ list: async () => ({ create_defaults: { node_id: "fallback" } }), listAgents: async () => [] }),
+  createPersistentSessionsApi: () => ({ list: async () => ({ create_defaults: { node_id: "fallback" } }), listAgents }),
 }));
 vi.mock("../v3/AgentSelectionField", () => ({
   AgentSelectionField: ({ onChange }: { onChange(id: string): void }) =>
@@ -41,7 +42,7 @@ async function mount(level: string, admin = false, conflict = false, deleted = f
   const request: typeof fetch = async (url, init) => {
     if (url === "/api/nodes/fallback/model-presets") return Response.json({ model_presets: [] });
     if (url === "/api/admin/users") return Response.json({ users: [{ id: "u", display_name: "Owner" }] });
-    if (init?.method === "GET") return Response.json({ teams: [team] });
+    if (init?.method === "GET") return Response.json({ teams: level ? [team] : [] });
     const body = JSON.parse(String(init?.body ?? "null"));
     writes.push({ url: String(url), method: init!.method!, body });
     await saving;
@@ -53,7 +54,7 @@ async function mount(level: string, admin = false, conflict = false, deleted = f
   await view.render(<SettingsDraftContext.Provider value={{ publish: d => { draft = d; }, leave: (_, go) => go() }}>
     <AgentTeamsTab request={request} isAdmin={admin} />
   </SettingsDraftContext.Provider>);
-  return { writes, beginSave: () => draft!.save(), blocked: () => draft?.saveBlocked, save: () => act(async () => { await draft!.save(); }), dispose: view.dispose };
+  return { writes, discard: () => act(() => draft!.discard()), beginSave: () => draft!.save(), blocked: () => draft?.saveBlocked, save: () => act(async () => { await draft!.save(); }), dispose: view.dispose };
 }
 
 const has = (label: string) => Array.from(document.querySelectorAll("button")).some(b => b.textContent === label);
@@ -150,4 +151,59 @@ it("offers reload instead of retrying a delete after the team disappeared", asyn
     expect(document.body.textContent).not.toContain(teams.gone);
     expect(view.writes).toHaveLength(1);
   } finally { await view.dispose(); }
+});
+
+const exampleIds = ["card-lead", "researcher", "builder", "delivery"];
+function exampleView(ids = exampleIds, level = "") {
+  listAgents.mockResolvedValueOnce(ids.map(id => ({ id, name: "Demo " + id })).reverse());
+  return mount(level, true);
+}
+
+it.each(["card-lead", "builder", "existing"])("hides the example for %s", async condition => {
+  const view = await exampleView(exampleIds.filter(id => id !== condition), condition === "existing" ? "manage" : "");
+  expect(has(teams.example)).toBe(false);
+  await view.dispose();
+});
+
+it("waits for loading before offering the example", async () => {
+  let release!: () => void;
+  listAgents.mockImplementationOnce(() => new Promise(resolve => {
+    release = () => resolve(exampleIds.map(id => ({ id, name: id })));
+  }));
+  const view = await mount("");
+  expect(has(teams.example)).toBe(false);
+  await act(async () => release());
+  expect(has(teams.example)).toBe(true);
+  await view.dispose();
+});
+
+it("opens an unsaved example and saves exactly one private team", async () => {
+  const view = await exampleView();
+  await click(buttonByText(teams.example));
+  expect(nameField().value).toBe(teams.exampleName);
+  expect(document.querySelectorAll("input")[1].value).toBe(teams.exampleDescription);
+  expect(document.body.textContent).toContain(member.lead + " · Demo card-lead");
+  expect(document.body.textContent).toMatch(/Demo card-lead.*Demo researcher.*Demo builder.*Demo delivery/s);
+  expect(view.writes).toEqual([]);
+  await view.save();
+  expect(view.writes).toMatchObject([{ method: "POST", url: "/api/agent-teams", body: {
+    shared: false, members: exampleIds.map((agentId, i) => ({
+      agentId, isLead: i === 0, modelPreset: null, roleCardNodeId: null,
+    })),
+  } }]);
+  await view.dispose();
+});
+
+it("omits unavailable optional agents and discards without writing", async () => {
+  const view = await exampleView(exampleIds.filter(id => id !== "researcher"));
+  await click(buttonByText(teams.example));
+  expect(document.body.textContent).toMatch(/Demo card-lead.*Demo builder.*Demo delivery/s);
+  expect(document.body.textContent).not.toContain(member.empty);
+  expect(has(member.remove)).toBe(true);
+  expect(Array.from(document.querySelectorAll("button")).filter(b => b.textContent === member.remove)).toHaveLength(3);
+  await view.discard();
+  expect(has(teams.example)).toBe(true);
+  expect(document.querySelector("input")).toBeNull();
+  expect(view.writes).toEqual([]);
+  await view.dispose();
 });

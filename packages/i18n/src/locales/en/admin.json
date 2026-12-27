@@ -1,5 +1,8 @@
 {
   "teams": {
+    "example": "Start from an example",
+    "exampleName": "Implementation team",
+    "exampleDescription": "The lead plans the work and checks the results. The others research, build and deliver it.",
     "invalidRole": "Enter a valid UUID for the role card or clear the field.",
     "chooseAgent": "Choose an agent for each empty slot or remove it.",
     "title": "Agent teams",

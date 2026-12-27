@@ -139,13 +139,13 @@ export function AgentTeamsTab({ isAdmin, request = fetch }: { isAdmin: boolean; 
     finally { wait(false); }
   }
 
-  function choose(row?: Team) {
+  function choose(row?: Team, example?: Pick<Team, "name" | "description" | "members">) {
     leave(row?.name ?? label("new"), () => {
       fail("");
       select(row?.id ?? "");
       share(false);
       edit(row ? undefined : { id: "", name: "", description: "", level: "manage", revision: "",
-        isOwn: true, ownerUserId: null, members: [] });
+        isOwn: true, ownerUserId: null, members: [], ...example });
       expand(true);
       focusDetail();
     });
@@ -156,9 +156,18 @@ export function AgentTeamsTab({ isAdmin, request = fetch }: { isAdmin: boolean; 
       onClick={() => { if (!busy) retry(n => n + 1); }}>{label("reload")}</Button>}
   </div>;
   if (!teams) return message || <p role="status">{label("loading")}</p>;
+  const available = new Map(agents.map(agent => [agent.id, agent.name]));
+  const showExample = !teams.length && available.has("card-lead") && available.has("builder");
   return <SettingsListDetailFrame fill detailOpen={detail} testId="agent-teams" list={
     <div ref={list} className="grid min-w-0 grid-cols-1 gap-3">
       <Button data-settings-open-detail="" onClick={() => choose()}>{label("new")}</Button>
+      {showExample && <Button variant="outline" data-settings-open-detail="" onClick={() => choose(undefined, {
+        name: label("exampleName"), description: label("exampleDescription"),
+        members: ["card-lead", "researcher", "builder", "delivery"]
+          .filter(id => available.has(id))
+          .map(agentId => ({ agentId, agentName: available.get(agentId), isLead: agentId === "card-lead",
+            modelPreset: null, roleCardNodeId: null })),
+      })}>{label("example")}</Button>}
       {!teams.length && <p>{label("none")}</p>}
       {["mine", "shared", "others"].map(group => {
         const rows = teams.filter(row => (row.isOwn ? "mine" : !row.ownerUserId ? "shared" : "others") === group);

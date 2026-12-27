@@ -31,6 +31,11 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
       }
       return route.fulfill({json:{teams:state === "none" ? [] : [team]}});
     }
+    if (method === "POST" && state === "none") {
+      const draft = route.request().postDataJSON();
+      return route.fulfill({json:{...team,...draft,members:draft.members.map((place,i) =>
+        ({...place,id:String(i),agentName:agents[i].name}))}});
+    }
     if (method === "PUT") {
       await new Promise(resolve => release = resolve);
       return route.fulfill(conflict ? {status:409,json:{}} : {json:{...team,...route.request().postDataJSON()}});
@@ -61,6 +66,28 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
   await button(t.reload).click();
   await expect(button(t.new)).toBeFocused();
   await shot("none");
+  await expect(button(t.example)).toHaveCount(0);
+  const agents = ["card-lead","researcher","builder","delivery"].map((id,i) =>
+    ({id,name:["River","Sky","Forest","Brook"][i],backend:"codex",portraitUrl:null}));
+  await page.route("**/api/nodes/*/agents", route => route.fulfill({json:{agents}}));
+  await open();
+  await button(t.new).focus();
+  await page.keyboard.press("Tab");
+  await expect(button(t.example)).toBeFocused();
+  const fits = el => el.scrollWidth <= el.clientWidth + 1;
+  expect(await button(t.example).evaluate(fits)).toBe(true);
+  await shot("example-list");
+  await button(t.example).press("Enter");
+  const exampleName = page.getByTestId("agent-teams").locator("input").first();
+  await expect(exampleName).toHaveValue(t.exampleName);
+  await expect(exampleName).toBeFocused();
+  expect(await page.getByTestId("agent-teams").evaluate(fits)).toBe(true);
+  await shot("example-form");
+  await page.getByTestId("agent-save-button").click();
+  await button(s.start).waitFor();
+  await shot("example-saved");
+  await record(`- Pass – ${width} ${lang} Tab to example, Enter focuses name, width and save checked.`);
+  await page.unroute("**/api/nodes/*/agents");
   state = "normal";
   await open();
   const list = page.getByTestId("agent-teams").locator("aside");
