@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { BookOpen, FileText, LayoutList, MessageSquare, Search, SquareCheck, X } from "lucide-react";
-import { Button, FrameLoading, Input, useAtomPublicUrl, type InternalLinkTarget } from "@seosoyoung/soul-ui";
+import {
+  Button,
+  FrameLoading,
+  Input,
+  useAtomPublicUrl,
+  type CatalogFolder,
+  type InternalLinkTarget,
+} from "@seosoyoung/soul-ui";
 import { useSearchSessionStore } from "../../lib/search-session-store";
 import { RunRowFrame } from "../RunRowFrame";
 import { formatTime } from "../CardCheckItemRow";
@@ -26,7 +33,7 @@ type Answer = {
   sources: { kind: Kind; status: "complete" | "partial"; reason: string | null }[];
 };
 export type TeamNavigation = {
-  showPlanner?: boolean;
+  plannerFolders?: readonly Pick<CatalogFolder, "projectPageId">[];
   onOpenTarget?(target: InternalLinkTarget, href: string): Promise<boolean>;
 };
 type Props = TeamNavigation & {
@@ -111,7 +118,7 @@ function TeamResults({
   retry,
   compact,
   request,
-  showPlanner,
+  plannerFolders,
   onOpenTarget,
   onOpenSession,
   onOpened,
@@ -171,7 +178,8 @@ function TeamResults({
         onOpened?.();
         close();
       };
-    if (!onOpenTarget || (hit.kind === "page" && !showPlanner)) return;
+    if (!onOpenTarget || (hit.kind === "page" && !plannerFolders?.some((folder) => folder.projectPageId === id)))
+      return;
     const target: InternalLinkTarget =
       hit.kind === "page"
         ? { kind: "page", pageId: id }
@@ -269,7 +277,7 @@ function TeamResults({
                     onOpen={() => (compact ? activate(i) : setIndex(i))}
                   />
                   {compact && index === i && expanded && (
-                    <p ref={excerpt} className="team-excerpt">
+                    <p ref={excerpt} className="team-excerpt" data-v3-selectable-content="true">
                       <MarkedText text={hit.excerpt} query={term} />
                     </p>
                   )}
@@ -286,7 +294,7 @@ function TeamResults({
               {selected.may_be_out_of_date && (
                 <p className="search-desk-preview-meta">{t("admin.search.team.stale")}</p>
               )}
-              <p className="team-excerpt">
+              <p className="team-excerpt" data-v3-selectable-content="true">
                 <MarkedText text={selected.excerpt} query={term} />
               </p>
               {open && <Button onClick={open}>{t("admin.search.team.open")}</Button>}

@@ -61,7 +61,7 @@ function readRetentionDays(payload: unknown): number | null {
 
 export function V3SearchModal({
   open: visible,
-  showPlanner,
+  plannerFolders,
   onOpenTarget,
   onOpenChange,
   sessions,
@@ -342,7 +342,7 @@ export function V3SearchModal({
             </Button>
           </div>
           {team ? (
-            <TeamSearch request={request} compact={compact} showPlanner={showPlanner} onOpenTarget={onOpenTarget}
+            <TeamSearch request={request} compact={compact} plannerFolders={plannerFolders} onOpenTarget={onOpenTarget}
               onOpenSession={onOpenSession} onOpened={onOpened} close={() => onOpenChange(false)} />
           ) : <>
           <div className="search-desk-controls">

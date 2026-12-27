@@ -28,7 +28,8 @@ const hits = kinds.map((kind) => ({
 }));
 const render = async (body: unknown, showPlanner = true, compact = false) => {
   const request = vi.fn(async () => jsonResponse(body));
-  await view.render(<TeamSearch {...{ request, compact, showPlanner, onOpenTarget, onOpenSession, close }} />);
+  const plannerFolders = showPlanner ? [{ projectPageId: "page-id" }] : undefined;
+  await view.render(<TeamSearch {...{ request, compact, plannerFolders, onOpenTarget, onOpenSession, close }} />);
   await advance(299);
   expect(request).not.toHaveBeenCalled();
   await advance(1);
@@ -145,4 +146,14 @@ it("opens an actionable phone result on one tap and toggles read-only text in pl
   expect(document.querySelector(".team-excerpt")).toBeNull();
   await click(rows()[3]);
   expect(onOpenTarget).toHaveBeenCalledTimes(1);
+});
+
+it.each([false, true])("keeps ordinary pages read-only with Planner access (compact %s)", async (compact) => {
+  await render({ results: [{ ...hits[2], id: "ordinary" }], sources: [] }, true, compact);
+  await click(rows()[0]);
+  expect(onOpenTarget).not.toHaveBeenCalled();
+  expect(open()).toBeNull();
+  const excerpt = document.querySelector('.team-excerpt[data-v3-selectable-content="true"]');
+  expect(excerpt?.textContent).toBe("Find needle here");
+  expect(close).not.toHaveBeenCalled();
 });

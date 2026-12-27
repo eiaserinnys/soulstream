@@ -27,7 +27,7 @@ function Example(){
   const [open, setOpen] = useState(false);
   return <><button onClick={() => setOpen(true)}>Search</button>
     <V3SearchModal open={open} onOpenChange={setOpen} sessions={[]}
-      onOpenTarget={async () => true} onOpenSession={() => true} /></>;
+      plannerFolders={[{ projectPageId: "another-page" }]} onOpenTarget={async () => true} onOpenSession={() => true} /></>;
 }
 dashboardI18n.changeLanguage("en").then(() => createRoot(document.getElementById("root")).render(<Example/>));
 `;
@@ -133,6 +133,9 @@ try {
   await expect(page.locator("aside h2")).toHaveText("Release checklist");
   await page.evaluate(() => document.documentElement.classList.remove("dark"));
   await shot("preview-light");
+  await rows.nth(2).click();
+  await expect(page.locator("aside button")).toHaveCount(0);
+  await expect(page.locator("aside .team-excerpt")).toHaveCSS("user-select", "text");
   await field.fill("missing");
   await expect(rows).toHaveCount(4);
   await shot("missing-light");
@@ -143,6 +146,7 @@ try {
   assert(await page.locator(".search-desk-list").evaluate((el) => el.scrollWidth <= el.clientWidth));
   await rows.nth(2).click();
   await expect(page.locator(".team-excerpt")).toBeVisible();
+  await expect(page.locator(".team-excerpt")).toHaveCSS("user-select", "text");
   await shot("phone-light");
   await rows.nth(2).click();
   await expect(rows.nth(2)).toBeFocused();

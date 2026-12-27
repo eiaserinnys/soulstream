@@ -619,7 +619,6 @@
 
 .team-excerpt {
   margin: 0;
-  user-select: text;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: var(--v3-type-body) var(--v3-font-family);
