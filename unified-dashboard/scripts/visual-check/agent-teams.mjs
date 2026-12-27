@@ -77,7 +77,7 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
   const fits = el => el.scrollWidth <= el.clientWidth + 1;
   expect(await button(t.example).evaluate(fits)).toBe(true);
   await shot("example-list");
-  await page.keyboard.press("Enter");
+  await button(t.example).press("Enter");
   const exampleName = page.getByTestId("agent-teams").locator("input").first();
   await expect(exampleName).toHaveValue(t.exampleName);
   await expect(exampleName).toBeFocused();
