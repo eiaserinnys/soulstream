@@ -52,7 +52,7 @@ export async function ensureAtomSkillBranch(
 
       async function create(title: string, parent: string | null) {
         if (!(await connected())) throw Error("disconnected");
-        const response = await fetch(url + "/cards", {
+        const response = await fetch(url + "/api/cards", {
           method: "POST",
           redirect: "error",
           signal: AbortSignal.timeout(5000),
@@ -73,7 +73,7 @@ export async function ensureAtomSkillBranch(
       }
 
       const parent = path ? path[0]! : (parents[0] ?? (await create("Personal skills", null)));
-      const probe = await fetch(url + "/tree/" + parent, {
+      const probe = await fetch(url + "/api/tree/" + parent + "/children", {
         headers: { "x-api-key": instruction.key },
         redirect: "error",
         signal: AbortSignal.timeout(5000),

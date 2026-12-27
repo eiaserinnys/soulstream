@@ -144,8 +144,15 @@ beforeEach(async () => {
           .map((n) => ({ ...n, has_children: nodes.some((c) => c.parent_node_id === n.id) })),
       );
     }
-    if (path.startsWith("/tree/")) return new Response(null, { status: privacy });
-    if (path === "/cards") {
+    if (path === "/cards" || path.startsWith("/tree/")) return new Response(null, { status: 401 });
+    const parent = nodes.find((node) => path === "/api/tree/" + node.id + "/children");
+    if (parent && (opts.method ?? "GET") === "GET") {
+      if (headers.get("x-api-key") !== "instruction") return new Response(null, { status: 401 });
+      if (privacy !== 200) return new Response(null, { status: privacy });
+      return Response.json(nodes.filter((node) => node.parent_node_id === parent.id));
+    }
+    if (path === "/api/cards" && opts.method === "POST") {
+      if (headers.get("x-api-key") !== "shared-secret") return new Response(null, { status: 401 });
       await new Promise((resolve) => setTimeout(resolve, 35));
       const id = randomUUID();
       nodes.push({ id, title: body.title, parent_node_id: body.parent_node_id });
@@ -169,7 +176,7 @@ it.each([false, true])("serializes Alice, Alice and Bob with saved parent = %s",
   const [first, again, other] = await Promise.all([ensure(alice), ensure(alice), ensure(bob)]);
   expect(first).toEqual(again);
   expect(nodes).toHaveLength(3);
-  expect(requests.filter((r) => r.path === "/cards")).toHaveLength(saved ? 2 : 3);
+  expect(requests.filter((r) => r.path === "/api/cards")).toHaveLength(saved ? 2 : 3);
   expect(nodes[0]).toMatchObject({ parent_node_id: null, title: "Personal skills" });
   for (const [name, id, result] of [
     ["Alice", alice, first],
@@ -190,7 +197,7 @@ it.each([false, true])("serializes Alice, Alice and Bob with saved parent = %s",
   expect(audit.every((row) => [alice, bob].includes(row.subject_user_id) && row.item_title === null)).toBe(true);
   for (const r of requests)
     expect(r.key).toBe(
-      r.path === "/cards" ? "shared-secret" : r.path.startsWith("/tree/") ? "instruction" : "Bearer admin-secret",
+      r.path === "/api/cards" ? "shared-secret" : r.path.startsWith("/api/tree/") ? "instruction" : "Bearer admin-secret",
     );
 });
 
@@ -277,7 +284,7 @@ it("switches A to B and back, retaining ownership across disconnects", async () 
     await createAtomConnectionRepository(await deps.sql()).disconnect((await version())!, "owner@local");
     await connect(A);
   }
-  expect(requests.filter((r) => r.path === "/cards")).toHaveLength(2);
+  expect(requests.filter((r) => r.path === "/api/cards")).toHaveLength(2);
   expect(await db.sql`SELECT * FROM atom_skill_branches`).toHaveLength(4);
 });
 it("keeps the ID when the connection switches during creation", async () => {
