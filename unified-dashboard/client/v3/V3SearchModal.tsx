@@ -22,6 +22,7 @@ import { useSessionSearch } from "../hooks/useSessionSearch";
 import { useSearchSessionStore } from "../lib/search-session-store";
 import { EdgeResizer } from "./EdgeResizer";
 import { SearchDeskActiveFilters, SearchDeskFilterControl, cloneDefaultFilters } from "./search/SearchDeskFilters";
+import { TeamSearch, type TeamNavigation } from "./search/TeamSearch";
 import { SearchDeskPreview, type SourceState } from "./search/SearchDeskPreview";
 import { SearchDeskRecents } from "./search/SearchDeskRecents";
 import { SearchResultRow } from "./search/SearchDeskRows";
@@ -31,7 +32,7 @@ import { visibleMatches } from "./search/search-desk-view";
 import { useCompactSearchDesk } from "./search/use-compact-search-desk";
 import "./search/search-desk.css";
 
-export interface V3SearchModalProps {
+export interface V3SearchModalProps extends TeamNavigation {
   open: boolean;
   onOpenChange(open: boolean): void;
   sessions: SessionSummary[];
@@ -59,7 +60,9 @@ function readRetentionDays(payload: unknown): number | null {
 }
 
 export function V3SearchModal({
-  open,
+  open: visible,
+  showPlanner,
+  onOpenTarget,
   onOpenChange,
   sessions,
   onOpenSession,
@@ -67,6 +70,9 @@ export function V3SearchModal({
   request = fetch,
 }: V3SearchModalProps) {
   const { t } = useTranslation();
+  const team = useSearchSessionStore(state => state.team);
+  const setTeam = useSearchSessionStore(state => state.setTeam);
+  const open = visible && !team;
   const catalog = useDashboardStore((state) => state.catalog);
   const selectedFolderId = useDashboardStore((state) => state.selectedFolderId);
   const scope = useSearchSessionStore((state) => state.scope);
@@ -323,10 +329,22 @@ export function V3SearchModal({
     && (filters.eventCategories.includes("thinking") || filters.eventCategories.includes("tools"));
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={visible} onOpenChange={onOpenChange}>
       <DialogPopup showCloseButton={false} className="v3-surface search-desk-dialog">
-        <DialogTitle className="sr-only">{t("admin.search.title")}</DialogTitle>
+        <DialogTitle className="sr-only">{t(team ? "admin.search.team.knowledge" : "admin.search.title")}</DialogTitle>
         <div className="search-desk">
+          <div className="search-desk-scopes" role="group" aria-label={t("admin.search.team.mode")}>
+            <Button variant={team ? "ghost" : "secondary"} aria-pressed={!team} onClick={() => setTeam(false)}>
+              {t("admin.search.team.sessions")}
+            </Button>
+            <Button variant={team ? "secondary" : "ghost"} aria-pressed={team} onClick={() => setTeam(true)}>
+              {t("admin.search.team.knowledge")}
+            </Button>
+          </div>
+          {team ? (
+            <TeamSearch request={request} compact={compact} showPlanner={showPlanner} onOpenTarget={onOpenTarget}
+              onOpenSession={onOpenSession} onOpened={onOpened} close={() => onOpenChange(false)} />
+          ) : <>
           <div className="search-desk-controls">
             <div className="search-desk-input">
               <Search aria-hidden="true" />
@@ -510,6 +528,7 @@ export function V3SearchModal({
               </>
             )}
           </div>
+          </>}
         </div>
       </DialogPopup>
     </Dialog>

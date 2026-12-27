@@ -987,6 +987,7 @@ function V3DashboardContent() {
       <MobilePlannerTabs activeTab={mobileTab} onSelect={switchMobileTab} />
       {configRequested.current ? <Suspense fallback={null}><ConfigModal key={configTab ?? "default"} open={configOpen} initialTab={configTab} onOpenChange={setConfigOpen} /></Suspense> : null}
       <V3SearchModal open={searchOpen} onOpenChange={handleSearchOpenChange} sessions={sessions} onOpenSession={sessionPanel.openSessionById}
+        showPlanner={showPlanner} onOpenTarget={openDashboardLink}
         onOpened={() => { if (mobileMode) setMobileTab("chat"); }} />
       <V3Toast message={toast} />
       <InternalLinkViewers />

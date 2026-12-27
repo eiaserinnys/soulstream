@@ -27,6 +27,8 @@ function explorationSessionId(exploration: SearchExploration | null): string | n
 }
 
 export interface SearchSessionStoreState {
+  team: boolean;
+  setTeam(team: boolean): void;
   scope: SearchScope;
   filters: SearchFilters;
   query: string;
@@ -55,6 +57,8 @@ export interface SearchSessionStoreState {
 export const useSearchSessionStore = create<SearchSessionStoreState>()(
   persist(
     (set) => ({
+      team: false,
+      setTeam: team => set({ team }),
       scope: "all",
       filters: { ...DEFAULT_SEARCH_FILTERS },
       query: "",
