@@ -76,6 +76,16 @@ it("authorizes saved links before issuing keys and isolates every bounded compil
     for (const session of ["none", "team-child", "unstarted"]) {
       expect(await runPerson(session), session).toBeNull();
     }
+    const [fallbackAdmin] = await sql<{email: string}[]>`
+      SELECT u.email FROM sessions s JOIN users u ON u.id = s.created_by_user_id
+      WHERE s.session_id = 'unstarted' AND u.is_admin AND s.metadata IS NULL
+    `;
+    expect(fallbackAdmin).toBeDefined();
+    const laterCaller = JSON.stringify({
+      type: "caller_info", value: { source: "browser", email: fallbackAdmin!.email },
+    });
+    await sql`SELECT session_apply_metadata_entry('unstarted', ${laterCaller}, NULL, now())`;
+    expect(await runPerson("unstarted")).toBeNull();
     expect(await runPerson("registered")).toBe(a);
     const nodeId = randomUUID();
     const closed = randomUUID();
