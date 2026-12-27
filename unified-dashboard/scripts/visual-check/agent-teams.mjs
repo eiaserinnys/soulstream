@@ -117,6 +117,9 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
       await expect(save).toHaveText("Saving…");
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
       await check(save,"Save busy");
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Space");
+      await check(save,"Busy Save retained focus after Enter and Space");
       release();
       if (conflict) {
         await button(t.reload).waitFor();

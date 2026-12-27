@@ -1,3 +1,4 @@
+import { busyButtonClassName } from "../config/busy-button";
 import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -28,7 +29,9 @@ export function SettingsSaveBar({ summary, busy, saveBlocked, notice, onDiscard,
       </p>
       <div className="agent-save-actions">
         <Button type="button" variant="outline" disabled={busy} onClick={onDiscard}>{t("agents.editor.discard")}</Button>
-        <Button type="button" data-testid="agent-save-button" data-footer-focus="" disabled={busy || saveBlocked} onClick={onSave}>
+        <Button type="button" data-testid="agent-save-button" data-footer-focus=""
+          className={busyButtonClassName} aria-disabled={busy || undefined} disabled={!busy && saveBlocked}
+          onClick={() => { if (!busy) onSave(); }}>
           {busy ? t("settings.saving") : t("agents.editor.save")}
         </Button>
       </div>
@@ -57,7 +60,9 @@ export function SettingsLeaveConfirm({ count, destination, busy, saveBlocked, on
       <div className="agent-save-actions">
         <Button ref={stay} type="button" variant="outline" disabled={busy} onClick={onStay}>{t("settings.continueEditing")}</Button>
         <Button type="button" variant="destructive" disabled={busy} onClick={onDiscard}>{t("agents.editor.discardAndMove")}</Button>
-        <Button type="button" disabled={busy || saveBlocked} onClick={onSave}>{busy ? t("settings.saving") : t("agents.editor.saveAndMove")}</Button>
+        <Button type="button"
+          className={busyButtonClassName} aria-disabled={busy || undefined} disabled={!busy && saveBlocked}
+          onClick={() => { if (!busy) onSave(); }}>{busy ? t("settings.saving") : t("agents.editor.saveAndMove")}</Button>
       </div>
     </div>
   );
