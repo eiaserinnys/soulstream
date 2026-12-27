@@ -1,3 +1,4 @@
+import { withSearchDeadline } from "./team_deadline.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 
 // Keep these boundaries identical to migration 052, including the C locale's
@@ -31,7 +32,7 @@ export function textQuery(kind: "document" | "page") {
     candidates AS (${kind === "document" ? documents : pages}),
     verified AS (
       SELECT DISTINCT ON (id) id,title,folder_id,updated_at,block_id,
-        substring(content FROM greatest(1, strpos(lower(normalize(content,NFKC)),
+        substring(normalize(content,NFKC) FROM greatest(1, strpos(lower(normalize(content,NFKC)),
           (SELECT coalesce(cjk,word) FROM words LIMIT 1))-50) FOR 180) AS excerpt
       FROM candidates
       WHERE NOT EXISTS (
@@ -60,12 +61,13 @@ export async function searchText(
   q: string,
   ids: string[],
   admin: boolean,
+  deadlineAt = Date.now() + 14900,
 ) {
   // Empty containment matches every row, even for a nonempty oversized query.
   const [terms] = await sql`SELECT cardinality(text_search_terms(${q})) AS count`;
   if (!terms?.count) return { results: [], reason: "no_searchable_terms" };
   const params = [q, sql.array(ids), ...(kind === "page" ? [admin] : [])];
-  const rows = await sql.unsafe<Row[]>(textQuery(kind), params);
+  const rows = await withSearchDeadline(sql, deadlineAt, (tx) => tx.unsafe<Row[]>(textQuery(kind), params));
   return {
     results: rows.map(({ block_id, ...row }) => ({ ...row, kind, ...(kind === "page" ? { block_id } : {}) })),
   };

@@ -1,3 +1,4 @@
+import { searchSessions } from "./team_sessions.js";
 import type { CardMcpReadService } from "../cards/card_mcp_read.js";
 import type { CogitoSearchProvider, CogitoSearchAccess } from "../cogito/cogito_routes.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
@@ -24,7 +25,7 @@ export function merge(batches: Hit[][], limit: number) {
   const ranked = batches
     .flatMap((rows) => rows.slice(0, 10).map((hit, i) => ({ hit, score: weights[hit.kind] / (61 + i) })))
     .sort((a, b) => b.score - a.score);
-  const cap = Math.ceil(Math.min(limit, ranked.length) / 2);
+  const cap = Math.max(1, Math.floor(Math.min(limit, ranked.length) / 2));
   const counts = new Map<Kind, number>();
   const results: Hit[] = [];
   while (ranked.length && results.length < limit) {
@@ -85,8 +86,8 @@ export async function teamSearch(
   const empty = { results: [], reason: "empty_query" };
   const response = await collect(
     {
-      document: () => searchText(sql, "document", q, ids, admin),
-      page: () => searchText(sql, "page", q, ids, admin),
+      document: () => searchText(sql, "document", q, ids, admin, deadlineAt),
+      page: () => searchText(sql, "page", q, ids, admin, deadlineAt),
       async card() {
         if (!q) return empty;
         const found = await (await cards()).searchCards({ query: q, limit: 10 }, ids);
@@ -105,39 +106,7 @@ export async function teamSearch(
       },
       async session() {
         if (!q) return empty;
-        const found = await sessions.search({
-          q,
-          top_k: 10,
-          allowedFolderIds: ids,
-          signal,
-          deadlineAt,
-          include_session_results: true,
-          session_search_mode: "lexical",
-          search_session_id: true,
-          include_turn_summaries: true,
-          include_highlight: true,
-          include_story: true,
-        });
-        const incomplete =
-          found.search_status?.search ??
-          Object.values(found.search_status?.session_sources ?? {}).find((s) => s.status === "partial");
-        return {
-          partial: !!incomplete,
-          ...(incomplete ? { reason: incomplete.reason ?? "incomplete" } : {}),
-          results: (found.session_results ?? []).flatMap((s) => {
-            if (typeof s.folder_id !== "string" || !names.has(s.folder_id)) return [];
-            return [
-              {
-                kind: "session" as const,
-                id: String(s.session_id),
-                folder_id: s.folder_id,
-                title: String(s.title ?? s.session_id),
-                excerpt: String(s.excerpt ?? "").slice(0, 240),
-                updated_at: s.updated_at,
-              },
-            ];
-          }),
-        };
+        return searchSessions(sql, sessions, q, ids, signal, deadlineAt);
       },
     },
     limit,

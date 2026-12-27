@@ -12,7 +12,7 @@ import { collect, merge } from "../src/search/team_search.js";
 let db: IsolatedPostgres;
 const app = Fastify();
 beforeAll(async () => {
-  db = await openIsolatedPostgres();
+  db = await openIsolatedPostgres({ max: 4 });
   const { sql, url } = db;
   const reader = new CardMcpReadService(createFolderContentSqlAdapter(sql as unknown as LivePostgresSql));
   registerTeamSearch(app, {
@@ -125,6 +125,10 @@ it("weights ranks, reserves space and keeps results on failure or timeout", asyn
   };
   const many = Array(16).fill(hit);
   const session = { ...hit, kind: "session" as const };
+  for (const limit of [3, 5]) {
+    const hits = merge([many, [{ ...hit, kind: "card" }], Array(10).fill(session)], limit);
+    expect(hits.filter((r) => r.kind === "document")).toHaveLength(Math.floor(limit / 2));
+  }
   expect(merge([many, [session], [{ ...hit, kind: "card" }]], 4).map((r) => r.kind)).toEqual([
     "document",
     "card",
@@ -146,4 +150,55 @@ it("weights ranks, reserves space and keeps results on failure or timeout", asyn
   );
   expect(answer.results).toEqual([hit]);
   expect(answer.sources.map((s) => s.status)).toEqual(["complete", "partial", "complete", "partial"]);
+});
+
+it("finds interior titles, prompts and transcript-only sessions before hidden hits can compete", async () => {
+  const { sql } = db;
+  await sql`INSERT INTO sessions(session_id,folder_id,display_name,prompt,status,session_type) VALUES
+ ('title-hit','a','Discuss kiwi harvest',null,'idle','claude'),
+ ('prompt-hit','a','Planning','Discuss kiwi harvest','idle','claude'),
+ ('second-event','a','Transcript',null,'idle','claude'),('event-hit','a','Meeting',null,'idle','claude')`;
+  await sql`INSERT INTO events(session_id,id,event_type,searchable_text) VALUES ('second-event',1,'assistant_message','harvest harvest kiwi'),('event-hit',1,'user_message','Discuss kiwi harvest kiwi')`;
+  await sql`SELECT process_event_search_outbox_batch(500)`;
+  const search = async (q = "kiwi") =>
+    (
+      await app.inject({ url: "/api/team-search?q=" + encodeURIComponent(q), headers: { person: "a" } })
+    ).json();
+  const before = await search();
+  const twoWords = await search("kiwi harvest");
+  expect(twoWords.results.length).toBe(4);
+  expect(before.results.map((r: { id: string }) => r.id).sort()).toEqual([
+    "event-hit",
+    "prompt-hit",
+    "second-event",
+    "title-hit",
+  ]);
+  expect(before.sources).toContainEqual(expect.objectContaining({ kind: "session", status: "complete" }));
+  await sql`INSERT INTO sessions(session_id,folder_id,display_name,prompt,status,session_type)
+ SELECT 'hidden-'||n,'b','kiwi','kiwi','idle','claude' FROM generate_series(1,310)n`;
+  await sql`INSERT INTO events(session_id,id,event_type,searchable_text)
+ SELECT 'hidden-'||n,1,'user_message','kiwi' FROM generate_series(1,310)n`;
+  await sql`SELECT process_event_search_outbox_batch(500)`;
+  expect(await search()).toEqual(before);
+  expect(await search("kiwi harvest")).toEqual(twoWords);
+  await sql`INSERT INTO events(session_id,id,event_type,searchable_text) SELECT 'hidden-1',n,'user_message','harvest' FROM generate_series(2,800)n`;
+  await sql`SELECT process_event_search_outbox_batch(1000)`;
+  expect(await search("kiwi harvest")).toEqual(twoWords);
+}, 30000);
+
+it("cuts excerpts at the match in normalized text", async () => {
+  const body = ("한".repeat(260) + " 발견").normalize("NFD");
+  await db.sql`INSERT INTO markdown_documents(id,folder_id,title,body) VALUES ('nfd','texts','nfd',${body})`;
+  expect((await searchText(db.sql, "document", "발견", ["texts"], false)).results[0]?.excerpt).toContain(
+    "발견",
+  );
+});
+
+it("stops blocked text queries at the database deadline", async () => {
+  await db.sql.begin(async (tx) => {
+    await tx`LOCK TABLE markdown_documents IN ACCESS EXCLUSIVE MODE`;
+    await expect(
+      searchText(db.sql, "document", "needle", ["a"], false, Date.now() + 500),
+    ).rejects.toMatchObject({ code: "57014" });
+  });
 });
