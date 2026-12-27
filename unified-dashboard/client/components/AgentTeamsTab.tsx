@@ -169,7 +169,7 @@ export function AgentTeamsTab({ isAdmin, request = fetch }: { isAdmin: boolean; 
         close={() => open(undefined)} openCard={id => window.location.assign("/?card=" + encodeURIComponent(id))} />}
       {dialog === "delete" && <Dialog open onOpenChange={value => { if (!value && !busy) { open(undefined); fail(""); } }}>
         <DialogPopup className="approved-dialog" finalFocus={remove}>
-          <DialogHeader><DialogTitle>{label("delete")} · {team.name}</DialogTitle></DialogHeader>
+          <DialogHeader className="pr-8"><DialogTitle>{label("delete")} · {team.name}</DialogTitle></DialogHeader>
           {message}
           <DialogFooter>
             <Button variant="outline" aria-disabled={busy} className={busyButtonClassName} onClick={() => { if (!busy) { open(undefined); fail(""); } }}>{t("admin.teamStart.close")}</Button>

@@ -68,15 +68,15 @@ export function TeamStartDialog({ team, api, folders, opener, close, openCard }:
 
   return <Dialog open onOpenChange={open => { if (!open && !pending.current) close(); }}>
     <DialogPopup className="approved-dialog" finalFocus={opener}>
-      <DialogHeader><DialogTitle>{t("admin.teamStart.start")} · {team.name}</DialogTitle></DialogHeader>
-      <DialogPanel>
-        <label>{t("admin.teamStart.folder")}
-          <select value={folderId} disabled={locked} onChange={e => { show(null); select(e.target.value); }}>
+      <DialogHeader className="pr-8"><DialogTitle>{t("admin.teamStart.start")} · {team.name}</DialogTitle></DialogHeader>
+      <DialogPanel className="grid gap-3">
+        <label className="grid min-w-0 gap-1">{t("admin.teamStart.folder")}
+          <select className="w-full rounded-floor border bg-background p-2" value={folderId} disabled={locked} onChange={e => { show(null); select(e.target.value); }}>
             {folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </label>
-        <label>{t("admin.teamStart.title")}<Input value={title} readOnly={locked} onChange={e => rename(e.target.value)} /></label>
-        <label>{t("admin.teamStart.request")}<textarea value={request} readOnly={locked} onChange={e => write(e.target.value)} /></label>
+        <label className="grid min-w-0 gap-1">{t("admin.teamStart.title")}<Input value={title} readOnly={locked} onChange={e => rename(e.target.value)} /></label>
+        <label className="grid min-w-0 gap-1">{t("admin.teamStart.request")}<textarea className="w-full rounded-floor border bg-background p-2" value={request} readOnly={locked} onChange={e => write(e.target.value)} /></label>
         {checking && <p role="status">{t("admin.teamStart.checking")}</p>}
         {error && <p role="alert">{t("admin.teamStart." + error)}</p>}
         {!!problems?.length && <ul role="alert">{problems.map((problem, i) => {

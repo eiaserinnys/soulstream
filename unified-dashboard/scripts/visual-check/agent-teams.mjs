@@ -31,7 +31,7 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
       return route.fulfill(conflict ? {status:409,json:{}} : {json:{...team,...route.request().postDataJSON()}});
     }
     if (method === "DELETE") return route.fulfill({status:204});
-    return route.fulfill({json:{problems:["lead_empty","team_use","folder_edit","place_empty","agent_use","preset_missing"].map(code => ({code,placeId:"a",modelPreset:"Standard"}))}});
+    return route.fulfill({json:{problems:["lead_empty","team_use","folder_edit","place_empty","agent_use","preset_missing"].map(code => ({code,placeId:["team_use","folder_edit"].includes(code) ? undefined : "a",modelPreset:"Standard"}))}});
   });
   const modal = page.locator(".config-dialog");
   const button = (name, root = modal) => root.getByRole("button",{name,exact:true});
@@ -43,7 +43,7 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
     await page.goto(base,{waitUntil:"domcontentloaded"});
     await button(lang === "ko" ? "설정" : "Settings",page).click({timeout:30000});
     await button(t.title).click();
-    await page.evaluate(dark => document.documentElement.classList.toggle("dark",dark),theme === "dark");
+    await page.evaluate(dark => document.documentElement.toggleAttribute("data-solarized-light",!dark),theme === "dark");
   };
   await open();
   await modal.getByText(t.loading).waitFor();
@@ -101,12 +101,14 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
   if (width === 1440 && lang === "en") {
     const field = page.getByTestId('agent-teams').locator('input').first();
     await field.fill("Updated");
-    const save = button("Save");
+    const save = page.getByTestId("agent-save-button");
     for (conflict of [true,false]) {
       release = undefined;
       await save.focus();
       await page.keyboard.press("Enter");
       await expect.poll(() => !!release).toBeTruthy();
+      await expect(save).toHaveText("Saving…");
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
       await check(save,"Save busy");
       release();
       if (conflict) {
