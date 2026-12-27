@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useReducer, useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Dialog, DialogFooter, DialogHeader, DialogPopup, DialogTitle, Input, useDashboardStore, type AgentInfo } from "@seosoyoung/soul-ui";
 import { createPersistentSessionsApi } from "../lib/persistent-sessions";
@@ -37,10 +37,12 @@ export function AgentTeamsTab({ isAdmin, request = fetch }: { isAdmin: boolean; 
   const team = draft ?? saved;
   const editable = team?.level === "edit" || team?.level === "manage";
 
-  function focusList() {
-    requestAnimationFrame(() => (list.current?.querySelector<HTMLButtonElement>('[aria-current="true"]') ??
-      list.current?.querySelector("button"))?.focus());
-  }
+  const [focusRequest, focusList] = useReducer((n: number) => n + 1, 0);
+  useLayoutEffect(() => {
+    if (!focusRequest) return;
+    (list.current?.querySelector<HTMLButtonElement>('[aria-current="true"]') ??
+      list.current?.querySelector("button"))?.focus();
+  }, [focusRequest]);
 
   useEffect(() => {
     let active = true;
