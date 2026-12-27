@@ -38,6 +38,7 @@ const grants: { node_id: string; subject_id: string; level: string }[] = [];
 const fingerprint = "a".repeat(64);
 const applied: { subject: string; grants: unknown[] }[][] = [];
 let active = true;
+let role = "editor", scope = "branches";
 let switched: (() => Promise<void>) | undefined;
 const version = async () => Number((await db.sql`SELECT version FROM atom_connection`)[0]?.version) || null;
 async function connect(server: string) {
@@ -79,6 +80,8 @@ beforeEach(async () => {
   await connect(A);
   applied.length = 0;
   active = true;
+  role = "editor";
+  scope = "branches";
   privacy = 404;
   confirmed = true;
   failTree = false;
@@ -99,8 +102,8 @@ beforeEach(async () => {
           id: i ? atomBob : atomAlice,
           email: i ? "bob@test.test" : "alice@test.test",
           is_active: active,
-          role: "editor",
-          access_scope: "branches",
+          role,
+          access_scope: scope,
           identities: [{ issuer, subject, confirmed }],
         })),
       );
@@ -187,7 +190,6 @@ it.each([false, true])("serializes Alice, Alice and Bob with saved parent = %s",
     expect(result).toEqual({ nodeId: node.id });
     expect(grants.filter((g) => g.subject_id === (id === alice ? atomAlice : atomBob)).map((g) => [g.node_id, g.level])).toEqual([
       [node.id, "write"],
-      ...(id === alice ? [[node.id, "write"]] : []),
     ]);
   }
   expect(await db.sql`SELECT DISTINCT user_id FROM atom_skill_branches`).toHaveLength(3);
@@ -199,6 +201,32 @@ it.each([false, true])("serializes Alice, Alice and Bob with saved parent = %s",
     expect(r.key).toBe(
       r.path === "/api/cards" ? "shared-secret" : r.path.startsWith("/api/tree/") ? "instruction" : "Bearer admin-secret",
     );
+});
+
+it("reuses an API write grant and restores it once after loss", async () => {
+  const result = await ensure(alice);
+  const node_id = trees.get(A)![1]!.id;
+  expect(result).toEqual({ nodeId: node_id });
+  expect(await ensure(alice)).toEqual(result);
+  expect(grants).toMatchObject([{ node_id, subject_id: atomAlice, level: "write" }]);
+
+  grants.length = 0;
+  expect(await ensure(alice)).toEqual(result);
+  expect(grants).toMatchObject([{ node_id, subject_id: atomAlice, level: "write" }]);
+});
+
+it("requires effective Atom write access for a Soulstream admin", async () => {
+  await db.sql`UPDATE users SET is_admin=true WHERE id=${alice}`;
+  expect(await ensure(alice)).toEqual({ reason: "atom_write_required" });
+  scope = "all";
+  role = "viewer";
+  expect(await ensure(alice)).toEqual({ reason: "atom_write_required" });
+  expect(trees.get(A)).toEqual([]);
+  role = "editor";
+  expect(await ensure(alice)).toHaveProperty("nodeId");
+  scope = "branches";
+  expect(await ensure(alice)).toEqual({ reason: "atom_write_required" });
+  expect(grants).toHaveLength(0);
 });
 
 it("requires an eligible person, a connected server and a separate instruction key", async () => {
@@ -331,7 +359,9 @@ it("keeps write through manual and automatic sync, demotion and return", async (
   await normalMapping();
   const baseline = await snapshot();
   await db.sql`UPDATE users SET is_admin=true WHERE id=${bob}`;
-  await ensure(bob);
+  role = "admin";
+  expect(await ensure(bob)).toHaveProperty("nodeId");
+  role = "editor";
   expect(grants).toHaveLength(0);
   await ensure(alice);
   const write = { node_id: trees.get(A)!.at(-1)!.id, level: "write" };

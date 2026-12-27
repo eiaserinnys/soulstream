@@ -3,6 +3,7 @@ import { recordChange } from "../audit/audit_writer.js";
 import { resolveAtomApiKey, resolveAtomInstructionCredential } from "../mcp_central/atom_api_key.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import { createAtomAdminClient } from "./atom_admin_client.js";
+import { ATOM_SKILL_BRANCH_LOCK } from "./atom_connection_repository.js";
 import type { AtomConnectionDependencies } from "./atom_connection_routes.js";
 
 type Result = { nodeId: string } | { reason: string };
@@ -38,6 +39,10 @@ export async function ensureAtomSkillBranch(
         (p) => p.is_active && p.identities.some((i) => i.confirmed && i.issuer === deps.issuer && i.subject === id),
       );
       if (!person) return { reason: "no_account" };
+
+      // Permission sync emits no branch grants for Soulstream admins.
+      const wholeTree = person.role === "admin" || person.access_scope === "all";
+      if (person.role === "viewer" || (user.is_admin && !wholeTree)) return { reason: "atom_write_required" };
 
       const rows = await tx<Row[]>`SELECT atom_node_id,user_id FROM atom_skill_branches
         WHERE user_id IS NULL OR user_id=${id} ORDER BY created_at DESC, atom_node_id DESC`;
@@ -83,7 +88,12 @@ export async function ensureAtomSkillBranch(
       if (probe.status !== 403 && probe.status !== 404) return { reason: "privacy_unknown" };
       const title = (user.display_name?.trim() || user.email).slice(0, 50).replace(/[\uD800-\uDBFF]$/, "");
       const nodeId = branch ?? (await create(title, parent));
-      if (!user.is_admin) await client.grantWrite(nodeId, person.id);
+      if (!wholeTree) {
+        const hasWrite = branch && (await client.grants()).some(
+          (g) => g.node_id === nodeId && g.user_id === person.id && g.source === "api" && g.level === "write",
+        );
+        if (!hasWrite) await client.grantWrite(nodeId, person.id);
+      }
       return (await connected()) ? { nodeId } : { reason: "disconnected" };
     }
 
@@ -93,7 +103,7 @@ export async function ensureAtomSkillBranch(
     return await sql.begin(async (tx) => {
       await tx`SET TRANSACTION ISOLATION LEVEL READ COMMITTED`;
       await tx`SET LOCAL lock_timeout = '5s'`;
-      await tx`SELECT pg_advisory_xact_lock(18492)`;
+      await tx`SELECT pg_advisory_xact_lock(${ATOM_SKILL_BRANCH_LOCK}::int, hashtext(current_schema()))`;
       // Re-read both stores after waiting. Commit known IDs even if Atom then fails.
       return (await check(tx, true).catch(() => unavailable)) ?? unavailable;
     });
