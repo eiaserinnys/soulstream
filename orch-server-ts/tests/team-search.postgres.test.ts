@@ -269,3 +269,28 @@ it("ranks exact prompts and transcripts ahead of ten newer partial titles", asyn
   await sql`SELECT process_event_search_outbox_batch(500)`;
   expect(await search()).toEqual(before);
 });
+
+it.each([
+  { key: "particle", query: "결제 정책", exact: "결제 정책을 이렇게 정했다", partial: "결제 화면 고침" },
+  { key: "plural", query: "review card", exact: "Here are the review cards", partial: "Please review this" },
+])("ranks an exact transcript phrase with a $key above newer partial matches", async ({ key, query, exact, partial }) => {
+  const { sql } = db;
+  const best = key + "-exact";
+  await sql`INSERT INTO sessions(session_id,folder_id,display_name,status,session_type,updated_at)
+    VALUES (${best},'a','Meeting','idle','claude',now()-interval '3 days')`;
+  await sql`INSERT INTO sessions(session_id,folder_id,display_name,status,session_type,updated_at)
+    SELECT ${key}||'-partial-'||n,'a','Meeting','idle','claude',now() FROM generate_series(1,12)n`;
+  await sql`INSERT INTO events(session_id,id,event_type,searchable_text)
+    VALUES (${best},1,'user_message',${exact})`;
+  await sql`INSERT INTO events(session_id,id,event_type,searchable_text)
+    SELECT ${key}||'-partial-'||n,1,'user_message',${partial} FROM generate_series(1,12)n`;
+  await sql`SELECT process_event_search_outbox_batch(500)`;
+  const response = await app.inject({
+    url: "/api/team-search?q=" + encodeURIComponent(query),
+    headers: { person: "a" },
+  });
+  expect(response.statusCode).toBe(200);
+  const answer = response.json();
+  expect(answer.results[0]).toMatchObject({ id: best, excerpt: expect.stringContaining(query) });
+  expect(answer.sources).toContainEqual(expect.objectContaining({ kind: "session", status: "complete" }));
+});

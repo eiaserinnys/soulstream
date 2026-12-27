@@ -128,11 +128,10 @@ export async function searchSessions(
         WHERE strpos(lower(s.session_id),q.phrase)>0
         UNION ALL
         SELECT t.session_id,6,NULL,t.id,
-          CASE WHEN cardinality(p.terms)=cardinality(q.terms) THEN
-            q.terms=ARRAY[q.phrase] OR EXISTS (
-              SELECT 1 FROM events e WHERE e.session_id=t.session_id AND e.id=t.id
-                AND strpos(lower(e.searchable_text),q.phrase)>0
-            ) ELSE false END, coalesce(p.terms,ARRAY[]::text[])
+          coalesce(p.terms=ARRAY[q.phrase],false) OR EXISTS (
+            SELECT 1 FROM events e WHERE e.session_id=t.session_id AND e.id=t.id
+              AND strpos(lower(e.searchable_text),q.phrase)>0
+          ), coalesce(p.terms,ARRAY[]::text[])
         FROM transcript t LEFT JOIN term_postings p ON p.session_id=t.session_id AND p.event_id=t.id
         CROSS JOIN query q
       ), coverage AS (
