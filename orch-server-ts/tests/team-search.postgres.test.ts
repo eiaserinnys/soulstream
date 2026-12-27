@@ -441,6 +441,12 @@ it("preserves visible session order and best excerpts against the original ranki
   await sql`INSERT INTO events(session_id,id,event_type,searchable_text) VALUES
     ('rank-5',1,'user_message','update projects'),('rank-5',2,'user_message','project update blue'),
     ('rank-15',1,'user_message','orphan update project')`;
+  await sql`SELECT process_event_search_outbox_batch(1000)`;
+  const [indexed] = await sql`
+    SELECT count(*)::int AS total FROM event_search_documents
+    JOIN event_search_session_keys USING (session_key)
+    JOIN sessions USING (session_id) WHERE folder_id='ranking'`;
+  expect(indexed.total).toBe(111);
   await sql.begin(async (tx) => {
     await tx`SET LOCAL soulstream.skip_event_search_index='on'`;
     await tx`DELETE FROM events WHERE session_id='rank-15'`;
