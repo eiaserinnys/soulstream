@@ -1,3 +1,4 @@
+import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { Logger } from "pino";
 import type { ContextItem } from "@soulstream/wire-schema";
 
@@ -74,7 +75,16 @@ export function buildUserMessageEvent(input: UserMessageEventInput): Record<stri
     );
   }
   if (contextItems.length > 0) {
-    event.context = contextItems;
+    // The same event builder persists first inputs and full context reinjections.
+    // Keep the agent's in-memory input intact.
+    event.context = contextItems.map(item => {
+      const content = item.content;
+      if (item.key !== "page_context" || !isRecord(content) || !Array.isArray(content.items)) return item;
+      return { ...item, content: { ...content, items: content.items.map(entry =>
+        isRecord(entry) && entry.category === "atom_ref" && entry.personal === true
+          ? { category: "atom_ref", node_id: entry.node_id, markdown: "Personal Atom content omitted." }
+          : entry) } };
+    });
   }
   return event;
 }

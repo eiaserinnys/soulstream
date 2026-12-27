@@ -10,7 +10,8 @@ import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import { PageYjsHostClientError } from "../page/page_host_client.js";
 import type { Task } from "../task/task_models.js";
-import type { AtomFetchConfig } from "./atom_context.js";
+import { renderPersonalPageLink } from "./compiler/render_modes.js";
+import { formatAtomContext, type AtomFetchConfig } from "./atom_context.js";
 import type { ContextManifest } from "./compiler/index.js";
 import {
   selectNearestPageContextCandidates,
@@ -43,6 +44,7 @@ export type PageContextResolution = NoPageAnchorContext | ResolvedPageContext;
 export interface PageContextResolveOptions {
   guidanceOnly?: boolean;
   pageIds?: readonly string[];
+  deliveryIds?: readonly string[];
   excludedAtomNodeIds?: readonly string[];
 }
 
@@ -179,24 +181,37 @@ export class AncestorPageContextResolver implements PageContextResolver {
     }
     const excludedAtomNodeIds = new Set(options.excludedAtomNodeIds ?? []);
     // Filter before deduplication and compilation so page refs cannot suppress configured Atom nodes.
-    const eligibleCandidates = candidates.filter((candidate) => options.guidanceOnly
-      ? candidate.category === "guidance"
-      : candidate.category !== "atom_ref" || !excludedAtomNodeIds.has(candidate.nodeId));
-    if (options.guidanceOnly && !eligibleCandidates.length) return { kind: "no-page-anchor" };
-    const atomNodeIds = selectNearestPageContextCandidates(eligibleCandidates)
-      .filter((candidate): candidate is AtomRefPageContextCandidate => (
-        candidate.category === "atom_ref"
-      ))
-      .map((candidate) => candidate.nodeId);
-    const enrichedCandidates = await compilePageAtomCandidates(
-      eligibleCandidates,
-      atomConfig,
-      this.logger,
-    );
+    const eligibleCandidates = candidates.filter(candidate => candidate.category === "atom_ref"
+      ? !excludedAtomNodeIds.has(candidate.nodeId)
+      : !options.guidanceOnly || candidate.category === "guidance");
+    const selected = selectNearestPageContextCandidates(eligibleCandidates)
+      .filter((candidate): candidate is AtomRefPageContextCandidate => candidate.category === "atom_ref");
+    let enrichedCandidates: PageContextCandidate[];
+    if (options.guidanceOnly) {
+      enrichedCandidates = eligibleCandidates.filter(candidate => candidate.category === "guidance");
+      if (selected.length && this.repository.readPageLinks) {
+        try {
+          const reads = await this.repository.readPageLinks(task.agentSessionId,
+            selected.map(ref => ({ page_id: ref.pageId, block_id: ref.blockId })), options.deliveryIds);
+          for (const ref of selected) {
+            const read = reads.find(r => r.page_id === ref.pageId && r.block_id === ref.blockId && r.node_id === ref.nodeId);
+            if (!read) continue;
+            const text = renderPersonalPageLink(read.root, read.mode, read.titles);
+            if (text) enrichedCandidates.push({ ...ref, personal: true, compiledText: formatAtomContext(text) });
+          }
+        } catch {
+          // Older hosts and unavailable personal reads must leave guidance intact.
+        }
+      }
+      if (!enrichedCandidates.length) return { kind: "no-page-anchor" };
+    } else {
+      enrichedCandidates = await compilePageAtomCandidates(eligibleCandidates, atomConfig, this.logger);
+    }
+    const atomNodeIds = options.guidanceOnly ? [] : selected.map(candidate => candidate.nodeId);
     const assembly = this.assembler.assembleDetailed(options.guidanceOnly ? null : anchor, {
       candidates: enrichedCandidates,
       visitedPages: options.guidanceOnly
-        ? new Set(eligibleCandidates.map(candidate => candidate.pageId)).size
+        ? new Set(enrichedCandidates.map(candidate => candidate.pageId)).size
         : new Set([...visited, ...explicitPageIds]).size,
       failures: options.guidanceOnly ? [] : failures,
       truncated: !options.guidanceOnly && truncated,

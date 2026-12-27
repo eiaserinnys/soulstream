@@ -22,6 +22,7 @@ export interface PageYjsRouteOptions {
   authBearerToken: string;
   environment?: string;
   nodeCredentials: NodeCredentialResolver | null;
+  readPageLinks?: PageYjsHostOperationOptions["readPageLinks"];
   resolveContextAccess?: PageYjsHostOperationOptions["resolveContextAccess"];
   pageAccess?: PageBrowserRouteOptions["resolveAccess"];
   resolveBrowserUser?: PageBrowserRouteOptions["resolveUser"];
@@ -39,6 +40,7 @@ export function registerPageYjsRoutes(
   const service = options.createService(app.log);
   registerPageYjsHostOperationRoutes(app, {
     service,
+    readPageLinks: options.readPageLinks,
     resolveContextAccess: options.resolveContextAccess,
     authBearerToken: options.authBearerToken,
     environment: options.environment,

@@ -64,6 +64,7 @@ export interface GenerationPreparedContext extends PreparedContext {
 }
 
 export interface FollowupContextOptions {
+  deliveryIds?: readonly string[];
   inputId?: string | null;
   includeFullContext?: boolean;
   includeClaudeSessionIdUpdate?: boolean;
@@ -133,7 +134,7 @@ export class ExecutionContextBuilder {
       const taskForContext = options.currentCallerInfo
         ? { ...task, callerInfo: options.currentCallerInfo }
         : task;
-      const ctx = await this.build(taskForContext, agent, options.inputId);
+      const ctx = await this.build(taskForContext, agent, options.inputId, options.deliveryIds);
       return {
         effectiveSystemPrompt: ctx.effectiveSystemPrompt,
         ...(ctx.claudeSystemPromptBlocks
@@ -215,13 +216,14 @@ export class ExecutionContextBuilder {
     task: Task,
     agent: AgentProfile,
     reason: ClaudeBackendRolloverReason,
+    deliveryIds?: readonly string[],
   ): Promise<BackendRolloverContext> {
     return await buildBestEffortBackendRolloverContext({
       db: this.db,
       logger: this.logger,
       sessionId: task.agentSessionId,
       buildFullContext: async () =>
-        await this.buildFollowupContext(task, agent, { includeFullContext: true }),
+        await this.buildFollowupContext(task, agent, { includeFullContext: true, deliveryIds }),
       loadSessionStory: reason === "transcript_missing"
         ? async () => (await loadPersistentCheckpointContext(this.db, this.logger, task)).item.content
         : undefined,
@@ -256,8 +258,8 @@ export class ExecutionContextBuilder {
     };
   }
 
-  async build(task: Task, agent: AgentProfile, inputId?: string | null): Promise<PreparedContext> {
-    return await this._buildContext(task, agent, inputId, false);
+  async build(task: Task, agent: AgentProfile, inputId?: string | null, deliveryIds?: readonly string[]): Promise<PreparedContext> {
+    return await this._buildContext(task, agent, inputId, false, deliveryIds);
   }
 
   private async scopeAtomSpecs(task: Task, specs: AtomContextSpec[]): Promise<AtomContextSpec[]> {
@@ -274,8 +276,9 @@ export class ExecutionContextBuilder {
     task: Task,
     agent: AgentProfile,
     inputId?: string | null,
+    deliveryIds?: readonly string[],
   ): Promise<GenerationPreparedContext> {
-    return await this._buildContext(task, agent, inputId, true);
+    return await this._buildContext(task, agent, inputId, true, deliveryIds);
   }
 
   private async _buildContext(
@@ -283,18 +286,21 @@ export class ExecutionContextBuilder {
     agent: AgentProfile,
     inputId: string | null | undefined,
     generation: false,
+    deliveryIds?: readonly string[],
   ): Promise<PreparedContext>;
   private async _buildContext(
     task: Task,
     agent: AgentProfile,
     inputId: string | null | undefined,
     generation: true,
+    deliveryIds?: readonly string[],
   ): Promise<GenerationPreparedContext>;
   private async _buildContext(
     task: Task,
     agent: AgentProfile,
     inputId: string | null | undefined,
     generation: boolean,
+    deliveryIds?: readonly string[],
   ): Promise<PreparedContext | GenerationPreparedContext> {
     const timer = createStageTimer();
     const scope = await this.cfg.ownerScope?.(task.agentSessionId, true);
@@ -336,6 +342,7 @@ export class ExecutionContextBuilder {
       : await this.pageContextResolver.resolve(task, agent,
         task.explicitTools === undefined ? this.cfg.atom : undefined, {
           pageIds: folder.projectPageIds,
+          deliveryIds,
           ...(member ? { guidanceOnly: true } : {}),
           excludedAtomNodeIds: sessionAtomSpecs.map((spec) => spec.nodeId),
         }));

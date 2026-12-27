@@ -220,6 +220,10 @@
     {
       "id": "055_person_starred_folders.sql",
       "sha256": "22d22d6431bb61133219ba4bfcdad153622c98a611bcf6317fee1b1f7dd141b4"
+    },
+    {
+      "id": "056_registered_session_starter.sql",
+      "sha256": "75a80509d0666f80f423f0aea5e8a5bc9206c9b3afd2bafc1bac9324cb9f6b5d"
     }
   ]
 }
