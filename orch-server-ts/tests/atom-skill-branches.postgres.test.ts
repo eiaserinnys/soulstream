@@ -24,6 +24,7 @@ let url = A,
   confirmed = true,
   failTree = false;
 let alice: string, bob: string;
+const atomAlice = randomUUID(), atomBob = randomUUID();
 const deps = {
   issuer,
   sql: async () => db.sql as unknown as LivePostgresSql,
@@ -95,7 +96,7 @@ beforeEach(async () => {
     if (path === "people")
       return Response.json(
         [alice, bob].map((subject, i) => ({
-          id: subject,
+          id: i ? atomBob : atomAlice,
           email: i ? "bob@test.test" : "alice@test.test",
           is_active: active,
           role: "editor",
@@ -177,7 +178,7 @@ it.each([false, true])("serializes Alice, Alice and Bob with saved parent = %s",
     const node = nodes.find((n) => n.title === name)!;
     expect(node.parent_node_id).toBe(nodes[0]!.id);
     expect(result).toEqual({ nodeId: node.id });
-    expect(grants.filter((g) => g.subject_id === id).map((g) => [g.node_id, g.level])).toEqual([
+    expect(grants.filter((g) => g.subject_id === (id === alice ? atomAlice : atomBob)).map((g) => [g.node_id, g.level])).toEqual([
       [node.id, "write"],
       ...(id === alice ? [[node.id, "write"]] : []),
     ]);
@@ -346,7 +347,7 @@ it("keeps write through manual and automatic sync, demotion and return", async (
   active = false;
   expect(
     await changeAtomAccess(db.sql, deps.config, alice, "alice@test.test", true, {
-      atom_person_id: alice,
+      atom_person_id: atomAlice,
       atom_key_ids: [],
     }),
   ).toBe("closed");

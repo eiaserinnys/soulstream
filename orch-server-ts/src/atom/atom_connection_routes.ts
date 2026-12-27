@@ -213,10 +213,12 @@ export function registerAtomConnectionRoutes(
 
   route("PUT", path + "/mapping", mapping, async (input, ctx, reply) => {
     if (!ctx.enabled) return reply.code(409).send({ code: "disabled" });
-    const cached = await readEnabledAtomAutoSync(ctx.sql);
-    const known = !(await ctx.repo.skillIds()).size && cached?.server_url === ctx.serverUrl
+    const privateRows = (await ctx.repo.skillIds()).size > 0;
+    const cached = privateRows ? undefined : await readEnabledAtomAutoSync(ctx.sql);
+    const known = cached?.server_url === ctx.serverUrl
       && cached.sync_ancestors?.find(([id]) => id === input.branchId);
-    const branch = known ? { id: known[0], label: known[2], ancestorIds: known[1] }
+    const branch = privateRows ? (await ctx.client.branchTree()).get(input.branchId)
+      : known ? { id: known[0], label: known[2], ancestorIds: known[1] }
       : await ctx.client.resolveBranch(input.branchId, input.ancestorIds);
     if (!branch) return reply.code(409).send({ code: "branch_missing" });
     await ctx.repo.map(input.version, ctx.email, ctx.serverUrl, { id: branch.id, title: branch.label, ancestorIds: branch.ancestorIds }, input.folderId, input.previousBranchId);
