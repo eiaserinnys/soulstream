@@ -1,3 +1,4 @@
+import { WebSseNotificationChannel } from "./notifications/web_sse_notification_channel.js";
 import { registerAgentTeams } from "./agent-teams/routes.js";
 import { isBoardFolderAllowed, normalizeBoardAccess } from "./board/board_access.js";
 import { createSessionNotificationSink } from "./notifications/session_notification_sink.js";
@@ -651,7 +652,9 @@ export async function createLiveProductionApplication(
     if (!user.id) throw new Error("Backend permissions unavailable");
     return backendPermissions({ kind: "user", id: user.id });
   };
+  const webNotifications = new WebSseNotificationChannel();
   const pushNotifier = new PushNotifier({
+    webNotifications,
     canRead: (email, refs) => notificationRecipients.canRead(email, refs),
     canSeeClaudeAccount: async (email, id) => {
       const viewer = await accountViewer(email);
@@ -676,7 +679,7 @@ export async function createLiveProductionApplication(
     onWarning: (message, error) => context.warn(warningMessage(message, error)),
   });
   const sessionNotificationSink = createSessionNotificationSink({
-    resolveSession: id => notificationRecipients.resolveSession(id),
+    resolveSession: (id, terminationEventId) => notificationRecipients.resolveSession(id, terminationEventId),
     findFolder: id => dbCatalogRepository.folderRouteProvider.findSessionFolderId(id),
     notifier: pushNotifier,
   });
@@ -1433,6 +1436,7 @@ export async function createLiveProductionApplication(
       auth: { requireAuth: true, bearerToken: config.mcp_external_ingress_bearer_token!, allowedHosts: config.mcp_allowed_hosts! },
     } } : {}),
     ...buildProductionRouteOptions({
+      webNotifications,
       backendPermissions,
       resolveAuditSql: resolveSqlClient,
       async turnAccounts(id, nodeId, deliveryIds, identity) {
@@ -2234,6 +2238,7 @@ type ProductionRouteOptionDeps = {
   readonly resolveAuditSql?: () => Promise<SqlClient>;
   readonly config: CreateAppOptions["config"];
   readonly runtime: OrchestratorRuntimeServices;
+  readonly webNotifications?: WebSseNotificationChannel;
   readonly providers: LiveOrchestratorProviderBundle;
   readonly persistenceRepositoryProvider: NonNullable<
     CreateAppOptions["persistenceHostRoutes"]
@@ -2274,6 +2279,7 @@ type ProductionRouteOptionDeps = {
 };
 
 export function buildProductionRouteOptions({
+  webNotifications,
   backendPermissions,
   turnAccounts,
   resolveAuditSql,
@@ -2887,7 +2893,11 @@ export function buildProductionRouteOptions({
     }),
     ...(providers.sessionWorkspaceRoutes ? { sessionWorkspaceRoutes: providers.sessionWorkspaceRoutes } : {}),
     sessionSnapshotRoutes: providers.runtime.sessionSnapshotRoutes,
-    sseReplayRoutes: providers.runtime.sseReplayRoutes,
+    sseReplayRoutes: {
+      ...providers.runtime.sseReplayRoutes,
+      webNotifications,
+      resolveViewer: providers.authenticatedUserResolvers.resolveUserOrOAuthEmail,
+    },
     systemConfigRoutes: providers.systemConfigRoutes,
     ...(memoryStats === undefined
       ? {}

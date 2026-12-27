@@ -206,3 +206,11 @@ it("clears the 200ms lookup delay timer when unmounted before the target lookup 
     vi.useRealTimers();
   }
 });
+
+it("opens a question directly from a folder without requiring a session", async () => {
+  await view.render(<CardBoardHarness target={linked} folderOpen />);
+  await act(async () => { openBrowserNoticeTarget({ cardId: "direct", questionId: "question-2" }); });
+  await settleTicks(3);
+  expect(text("screen")).toBe("card-overlay");
+  expect(useCardNavigation.getState()).toMatchObject({ cardId: "direct", focus: "question-2", initialSessionId: null });
+});

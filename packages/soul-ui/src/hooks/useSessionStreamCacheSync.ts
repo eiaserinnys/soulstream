@@ -293,7 +293,8 @@ export function useSessionStreamCacheSync(
         useDashboardStore.setState((current) => ({
           pendingNotifications: appendBrowserNotices(
             current.pendingNotifications,
-            liveNotices,
+            // Keep the in-app feed backlog separate from OS delivery.
+            liveNotices.map(notice => ({ ...notice, feedOnly: true })),
           ),
         }));
       }

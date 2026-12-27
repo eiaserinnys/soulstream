@@ -16,6 +16,7 @@
  * 단일 패턴 + replay_gap/stream_meta 신호 기반 refetch로 통일한다.
  */
 
+import { receiveBrowserAlert } from "./browser-notices";
 import { useCallback, useEffect, useRef } from "react";
 import {notifyOrchestratorShutdown,requestOrchestratorCheck} from "../lib/orchestrator-connection";
 import type {
@@ -131,6 +132,10 @@ export function useSessionStreamSSE(options: UseSessionStreamSSEOptions): void {
       reconnectAttemptRef.current = 0;
     };
 
+    // Private live frames never advance the shared replay cursor.
+    eventSource.addEventListener("notification", (e: MessageEvent) => {
+      if (eventSourceRef.current === eventSource) receiveBrowserAlert(e.data);
+    });
     for (const eventType of SESSION_STREAM_EVENT_TYPES) {
       eventSource.addEventListener(eventType, (e: MessageEvent) => {
         const enriched = parseStreamMessage(e.data, e.lastEventId);
