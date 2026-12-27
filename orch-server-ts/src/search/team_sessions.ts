@@ -82,8 +82,7 @@ export async function searchSessions(
 
   // Expanded mode caps a global index before checking folders. Event mode
   // ranks by global term counts, so even inaccessible messages change order.
-  // Reuse Cogito's match functions with explicit visible session IDs and no
-  // score-based cutoff. Pick excerpts and rank using only visible data.
+  // Look up visible postings directly, without scoring or truncating candidates. Pick excerpts and rank using only visible data.
   await part(async () => {
     const types = sql.array(resolveEventTypes(params));
     const folders = sql.array(ids);
@@ -110,50 +109,66 @@ export async function searchSessions(
         CROSS JOIN LATERAL (VALUES (1,s.display_name,s.display_name_search_key),
           (2,s.prompt,s.prompt_search_key),(3,d.highlight,NULL),(4,d.narrative,NULL)) m(priority,matched,compact)
         WHERE m.matched IS NOT NULL
+      ), words AS MATERIALIZED (
+        SELECT d.term_id,d.term FROM query q JOIN event_search_dictionary d ON d.term=ANY(q.terms)
+        UNION
+        SELECT d.term_id,NULL FROM query q CROSS JOIN LATERAL unnest(q.terms) t(term)
+        JOIN event_search_dictionary d ON left(d.term,3)=left(t.term,3)
+        WHERE length(t.term)>=3 AND t.term ~ '[가-힣]' AND d.term ~ '[가-힣]'
+          AND NOT d.term=ANY(q.terms)
       ), transcript AS MATERIALIZED (
-        SELECT session_id,id FROM event_search(
-          ${q},ARRAY(SELECT session_id FROM visible),NULL,${types}::text[],${folders}::text[])
-      ), term_postings AS (
-        SELECT v.session_id,p.event_id,array_agg(d.term) AS terms
-        FROM query q JOIN event_search_dictionary d ON d.term=ANY(q.terms)
-        CROSS JOIN visible v JOIN event_search_session_keys k USING(session_id)
-        CROSS JOIN LATERAL (
-          SELECT event_id FROM event_search_postings
-          WHERE term_id=d.term_id AND session_key=k.session_key OFFSET 0
-        ) p JOIN transcript t ON t.session_id=v.session_id AND t.id=p.event_id
-        GROUP BY v.session_id,p.event_id
+        -- Keep aggregation local to each visible session. Prefix hits contribute zero words.
+        SELECT v.session_id,b.event_id,b.phrase_match,b.word_count,b.terms
+        FROM visible v JOIN event_search_session_keys k USING(session_id)
+        CROSS JOIN query q CROSS JOIN LATERAL (
+          WITH hits AS MATERIALIZED (
+            SELECT p.event_id,w.term FROM words w CROSS JOIN LATERAL (
+              SELECT event_id FROM event_search_postings
+              WHERE term_id=w.term_id AND session_key=k.session_key OFFSET 0
+            ) p
+            JOIN LATERAL (
+              SELECT event_id FROM event_search_documents
+              WHERE session_key=k.session_key AND event_type_id=ANY(ARRAY(
+                SELECT event_type_id FROM event_search_event_types WHERE event_type=ANY(${types}::text[])
+              )) OFFSET 0
+            ) d USING(event_id)
+            WHERE EXISTS (SELECT 1 FROM events e WHERE e.session_id=v.session_id AND e.id=p.event_id)
+          )
+          SELECT event_id,count(term) AS word_count,
+            CASE WHEN count(term)=1 AND min(term)=q.phrase THEN true ELSE EXISTS (
+              SELECT 1 FROM events e WHERE e.session_id=v.session_id AND e.id=h.event_id
+                AND strpos(lower(e.searchable_text),q.phrase)>0
+            ) END AS phrase_match,
+            ARRAY(SELECT DISTINCT term FROM hits WHERE term IS NOT NULL) AS terms
+          FROM hits h GROUP BY event_id
+          ORDER BY phrase_match DESC,word_count DESC,event_id DESC LIMIT 1
+        ) b
       ), matches AS MATERIALIZED (
-        SELECT m.session_id,m.priority,m.matched,NULL::integer AS event_id,m.phrase_match,m.terms
+        SELECT m.session_id,m.priority,m.matched,NULL::integer AS event_id,m.phrase_match,m.terms,cardinality(m.terms) AS word_count
         FROM metadata m CROSS JOIN query q
         WHERE m.phrase_match OR (m.priority<=2 AND cardinality(m.terms)>0 AND
           cardinality(m.terms)=cardinality(q.terms))
           OR (m.priority=1 AND m.session_id=ANY(${lexicalIds}::text[]))
         UNION ALL
-        SELECT v.session_id,1,NULL,NULL,false,ARRAY[]::text[]
+        SELECT v.session_id,1,NULL,NULL,false,ARRAY[]::text[],0
         FROM visible v WHERE v.display_name IS NULL AND v.session_id=ANY(${lexicalIds}::text[])
         UNION ALL
-        SELECT s.session_id,5,s.session_id,NULL,true,ARRAY[]::text[]
+        SELECT s.session_id,5,s.session_id,NULL,true,ARRAY[]::text[],0
         FROM session_id_search(${q},${types}::text[],NULL,${folders}::text[]) s
         JOIN visible v USING(session_id) CROSS JOIN query q
         WHERE strpos(lower(s.session_id),q.phrase)>0
         UNION ALL
-        SELECT t.session_id,6,NULL,t.id,
-          coalesce(p.terms=ARRAY[q.phrase],false) OR EXISTS (
-            SELECT 1 FROM events e WHERE e.session_id=t.session_id AND e.id=t.id
-              AND strpos(lower(e.searchable_text),q.phrase)>0
-          ), coalesce(p.terms,ARRAY[]::text[])
-        FROM transcript t LEFT JOIN term_postings p ON p.session_id=t.session_id AND p.event_id=t.id
-        CROSS JOIN query q
+        SELECT session_id,6,NULL,event_id,phrase_match,terms,word_count FROM transcript
       ), coverage AS (
         SELECT session_id,count(DISTINCT term) AS term_count
         FROM matches LEFT JOIN LATERAL unnest(terms) AS words(term) ON true
         GROUP BY session_id
       ), best AS (
         SELECT DISTINCT ON(session_id) * FROM matches
-        ORDER BY session_id,phrase_match DESC,cardinality(terms) DESC,priority,event_id DESC
+        ORDER BY session_id,phrase_match DESC,word_count DESC,priority,event_id DESC
       ), winners AS (
         SELECT v.session_id,v.folder_id,v.display_name,v.updated_at,b.matched,b.event_id,
-          row_number() OVER (ORDER BY b.phrase_match DESC,c.term_count DESC,cardinality(b.terms) DESC,
+          row_number() OVER (ORDER BY b.phrase_match DESC,c.term_count DESC,b.word_count DESC,
             b.priority,v.updated_at DESC NULLS LAST,v.session_id) AS rank
         FROM best b JOIN visible v USING(session_id) JOIN coverage c USING(session_id)
         ORDER BY rank LIMIT 10
