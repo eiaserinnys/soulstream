@@ -64,7 +64,7 @@ export async function readCardReminderFacts(sql: RepositorySql, now: number, end
             WHERE op.target_id=c.id AND op.actor_session_id=r.session_id AND op.created_at>latest_comment.created_at
           ) THEN latest_comment.id ELSE NULL END
           FROM (SELECT id,delivered_at,created_at FROM card_comments
-            WHERE card_id=c.id AND author_kind='user' ORDER BY created_at DESC,id DESC LIMIT 1) latest_comment
+            WHERE card_id=c.id AND c.status<>'cancelled' AND author_kind='user' ORDER BY created_at DESC,id DESC LIMIT 1) latest_comment
         ) AS "unhandledCommentId",
         EXISTS(SELECT 1 FROM tree t JOIN sessions s USING(session_id)
           WHERE s.session_id<>r.session_id AND s.status IN ('completed','error','interrupted')

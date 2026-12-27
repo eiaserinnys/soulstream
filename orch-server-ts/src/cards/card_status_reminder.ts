@@ -55,7 +55,7 @@ export function buildCardStatusReminder(facts: CardReminderFacts, rootEnded: boo
   (CardChangeDelivery & { sessionId: string; text: string }) | null {
   if (!isTerminalRoot(facts)) return null;
   let kind: "comment_unhandled" | "not_running" | "stalled", text: string;
-  if (rootEnded && facts.unhandledCommentId && !facts.pendingDeliveries) {
+  if (rootEnded && facts.cardStatus !== "cancelled" && facts.unhandledCommentId && !facts.pendingDeliveries) {
     kind = "comment_unhandled";
     text = `[카드 상태 확인] 카드 ${facts.cardId}는 '${CARD_STATUS_LABELS[facts.cardStatus]}'인데, 사용자 커멘트(ID ${facts.unhandledCommentId})가 전달된 뒤 카드 상태, 항목, 커멘트에 바뀐 것이 없습니다. 수정 지시였으면 항목을 하는 중으로 알리고 카드를 진행 중으로 옮긴 뒤 진행하고, 질문이었으면 답 커멘트를 남기세요.`;
   } else if (!isRunningStatus(facts.cardStatus)) {

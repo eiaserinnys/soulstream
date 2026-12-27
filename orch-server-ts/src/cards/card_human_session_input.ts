@@ -19,7 +19,7 @@ export async function recordDirectHumanSessionInput(
     const detail = await cards.getCard(cardId);
     if (!detail) return;
     const card = detail.card;
-    if (card.archived || card.assignee_kind !== "session" || card.assignee_session_id !== targetSessionId) return;
+    if (card.archived || card.status === "cancelled" || card.assignee_kind !== "session" || card.assignee_session_id !== targetSessionId) return;
     try {
       await cards.addComment({ actorKind: "user", actorSessionId: null, actorUserId: callerInfo.user_id,
         cardId: card.id, expectedVersion: card.version, body: text, alreadyDelivered: true });

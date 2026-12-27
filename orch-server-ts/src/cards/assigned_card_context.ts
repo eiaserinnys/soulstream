@@ -1,3 +1,4 @@
+import { readPersistentEnabled } from "@soulstream/wire-schema/persistent-session-settings";
 import type { RepositorySql } from "./control_plane/card_types.js";
 
 export interface AssignedCardSnapshot {
@@ -11,11 +12,13 @@ export interface AssignedCardSnapshot {
 }
 
 export async function findDirectInputCardId(sql: RepositorySql, sessionId: string): Promise<string | null> {
-  const rows = await sql<{ id: string }[]>`
-    SELECT id FROM cards WHERE assignee_session_id=${sessionId} AND archived=FALSE
-    ORDER BY (status IN ('done','cancelled')),status_changed_at DESC,id COLLATE "C" DESC LIMIT 1
+  const rows = await sql<{ id: string; metadata: unknown }[]>`
+    SELECT c.id,s.metadata FROM cards c JOIN sessions s ON s.session_id=c.assignee_session_id
+    WHERE c.assignee_session_id=${sessionId} AND NOT c.archived AND c.status<>'cancelled'
+    ORDER BY (c.status='done'),c.status_changed_at DESC,c.id COLLATE "C" DESC LIMIT 1
   `;
-  return rows[0]?.id ?? null;
+  const candidate = rows[0];
+  return candidate && !readPersistentEnabled(candidate.metadata) ? candidate.id : null;
 }
 
 /** One bounded server query, scoped by execution session and optional owner visibility. */

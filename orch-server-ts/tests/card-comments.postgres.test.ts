@@ -80,6 +80,18 @@ describe("card comments HTTP, storage, and delivery", () => {
     expect(messages).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { status: "cancelled", metadata: [], reason: "only assigned card is cancelled" },
+    { status: "running", metadata: [{ type: "persistent_session", value: { enabled: true } }], reason: "session is persistent" },
+  ])("skips mirroring when the $reason", async ({ status, metadata }) => {
+    const cardId = await makeCard();
+    await h.sql`INSERT INTO sessions(session_id,status,metadata) VALUES ('owner','running',${h.sql.json(metadata)})`;
+    await h.sql`UPDATE cards SET status=${status},assignee_kind='session',assignee_session_id='owner' WHERE id=${cardId}`;
+    expect(await cards.getDirectInputCardId("owner")).toBeNull();
+    await recordDirectHumanSessionInput(cards, "owner", "Hello", { source: "browser", user_id: "a@b" });
+    expect((await cards.getCard(cardId))!.comments).toHaveLength(0);
+  });
+
   it("prefers the most recently status-changed active card and falls back to a terminal card", async () => {
     const older = await makeCard("이전 진행"), newer = await makeCard("최근 진행"), done = await makeCard("완료");
     await h.sql`INSERT INTO sessions(session_id,status) VALUES ('owner','running')`;
