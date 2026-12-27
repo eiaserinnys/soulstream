@@ -103,8 +103,6 @@ export async function createCardDispatchRuntime(options: {
     () => options.sqlResolver.resolveSql(),
     {
       cardCreatorActor: id => cardDispatchRepository.cardCreatorActor(id),
-      findUserByEmail: options.findUserByEmail,
-      resolveSessionOwner: options.resolveSessionOwner,
     },
   );
   const ownerEmail = (cardId: string) => resolveCardOwnerEmail(cardId, {

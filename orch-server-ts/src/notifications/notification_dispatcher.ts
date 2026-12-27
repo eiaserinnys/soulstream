@@ -45,13 +45,22 @@ type DispatcherOptions = {
 const DEDUPE_WINDOW_MS = 60_000;
 
 export class NotificationDispatcher {
+  private readonly attentionInFlight = new Map<string, Promise<boolean>>();
+  private readonly cardAttention = new Map<string, { generic: boolean; expiresAt: number }>();
   private readonly recent = new Map<string, number>();
 
   constructor(private readonly options: DispatcherOptions) {}
 
   async dispatch(event: NotificationEvent): Promise<boolean> {
     try {
-      if (event.refs.folderId && await this.options.folderMuted(event.refs.folderId)) return false;
+      if (event.refs.folderId) {
+        try {
+          if (await this.options.folderMuted(event.refs.folderId)) return false;
+        } catch (error) {
+          if (event.kind !== "card_question") throw error;
+          this.options.warn("Card question folder settings lookup failed", error);
+        }
+      }
       const recipients = await this.options.resolveRecipients(event);
       const emails = new Set(recipients.map(email => email.trim().toLowerCase()).filter(Boolean));
       const results = await Promise.allSettled([...emails].map(email => this.deliver(event, email)));
@@ -70,18 +79,53 @@ export class NotificationDispatcher {
     for (const [key, expiresAt] of this.recent) {
       if (expiresAt <= now) this.recent.delete(key);
     }
-    return this.recent.size;
+    for (const [key, attention] of this.cardAttention) {
+      if (attention.expiresAt <= now) this.cardAttention.delete(key);
+    }
+    return this.recent.size + this.cardAttention.size;
   }
 
   private async deliver(event: NotificationEvent, email: string): Promise<boolean> {
     if (event.actorEmail?.trim().toLowerCase() === email) return false;
-    const preferences = await this.options.preferences(email);
-    if (!preferences.categories[categories[event.kind]]) return false;
-    if (event.refs.folderId && preferences.mutedFolderIds.includes(event.refs.folderId)) return false;
+    if (event.kind !== "audit_write_failed") {
+      const preferences = await this.options.preferences(email);
+      if (!preferences.categories[categories[event.kind]]) return false;
+      if (event.refs.folderId && preferences.mutedFolderIds.includes(event.refs.folderId)) return false;
+    }
 
+    const generic = event.kind === "card_user_turn";
+    const specific = event.kind === "card_review" || event.kind === "card_question" || event.kind === "card_blocked";
+    if (!event.refs.cardId || (!generic && !specific)) return this.send(event, email, generic);
+
+    const attentionKey = JSON.stringify([email, event.refs.cardId]);
+    // Check the first delivery's outcome before deciding whether it covered the handoff.
+    const prior = this.attentionInFlight.get(attentionKey);
+    const pending = (prior ?? Promise.resolve(false))
+      .catch(() => false)
+      .then(() => this.send(event, email, generic, attentionKey));
+    this.attentionInFlight.set(attentionKey, pending);
+    try {
+      return await pending;
+    } finally {
+      if (this.attentionInFlight.get(attentionKey) === pending) this.attentionInFlight.delete(attentionKey);
+    }
+  }
+
+  private async send(event: NotificationEvent, email: string, generic: boolean, attentionKey?: string): Promise<boolean> {
     const key = event.dedupeKey === undefined ? undefined : JSON.stringify([email, event.dedupeKey]);
     const now = Date.now();
     if (key !== undefined && (this.recent.get(key) ?? 0) > now) return false;
+    const previous = attentionKey === undefined ? undefined : this.cardAttention.get(attentionKey);
+    const attention = { generic, expiresAt: now + DEDUPE_WINDOW_MS };
+    if (attentionKey !== undefined) {
+      if (previous && previous.expiresAt > now && (generic || previous.generic)) {
+        // A generic handoff can cover one concrete event. Subsequent concrete
+        // events each need their own alert.
+        if (!generic) this.cardAttention.set(attentionKey, attention);
+        if (key !== undefined) this.recent.set(key, attention.expiresAt);
+        return false;
+      }
+    }
     if (key !== undefined) this.recent.set(key, now + DEDUPE_WINDOW_MS);
     let delivered = false;
     try {
@@ -94,6 +138,7 @@ export class NotificationDispatcher {
           delivered ||= result.value;
         }
       }
+      if (delivered && attentionKey !== undefined) this.cardAttention.set(attentionKey, attention);
       return delivered;
     } finally {
       if (!delivered && key !== undefined) this.recent.delete(key);

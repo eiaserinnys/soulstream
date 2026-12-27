@@ -1,4 +1,4 @@
-import { asRecord } from "@soulstream/wire-schema/json-record";
+import { createSessionNotificationSink } from "./notifications/session_notification_sink.js";
 import { effectiveSessionPerson } from "./session/effective_session_person.js";
 import { createAtomAutoSync } from "./atom/atom_auto_sync.js";
 import { RuntimeConfigRuleError } from "./system/runtime_config_issue.js";
@@ -670,6 +670,11 @@ export async function createLiveProductionApplication(
     },
     onWarning: (message, error) => context.warn(warningMessage(message, error)),
   });
+  const sessionNotificationSink = createSessionNotificationSink({
+    resolveSession: id => notificationRecipients.resolveSession(id),
+    findFolder: id => dbCatalogRepository.folderRouteProvider.findSessionFolderId(id),
+    notifier: pushNotifier,
+  });
   const claudeAccountReloginNotifier = new ClaudeAccountReloginNotifier((alert) => {
     void pushNotifier.notifyClaudeAccountRelogin(alert);
   });
@@ -832,43 +837,7 @@ export async function createLiveProductionApplication(
       (events) => { if (backgroundActive) recurringJobScheduler?.accept(events); },
       (events) => { if (backgroundActive) cardDispatcher?.accept(events); },
       async (events) => (await persistenceRepositoryProvider()).persistentReports!.acceptNodeEvents(events),
-      async (events) => {
-        if (!backgroundActive) return;
-        for (const event of events) {
-          if (event.type !== "node_session_session_updated" || !event.committedIngress) continue;
-          const { agentSessionId: sessionId, last_event_id: eventId, status } = event.data;
-          if (typeof sessionId !== "string" || typeof eventId !== "number") continue;
-          const delta = asRecord(event.data.pending_attentions_delta);
-          if (!delta && status !== "error") continue;
-          const [owner, folderId] = await Promise.all([
-            resolveSessionOwner(sessionId),
-            dbCatalogRepository.folderRouteProvider.findSessionFolderId(sessionId),
-          ]);
-          if (!owner?.ownerEmail) continue;
-          for (const entry of Object.values(delta ?? {})) {
-            const attention = asRecord(asRecord(entry)?.value);
-            if (!attention || typeof attention.title !== "string" || typeof attention.body !== "string") continue;
-            await pushNotifier.notifySession({
-              kind: "session_attention", email: owner.ownerEmail, sessionId, folderId: folderId ?? undefined,
-              dedupeKey: `attention:${sessionId}:${String(attention.id)}:${eventId}`,
-              title: attention.title, body: attention.body,
-            });
-          }
-          if (status !== "error" || event.data.termination_reason === "limit_hit") continue;
-          const sql = await sqlResolver.resolveSql();
-          const [card] = await sql`
-            SELECT id FROM cards WHERE assignee_session_id = ${sessionId}
-              AND NOT archived AND status IN ('running', 'blocked') LIMIT 1
-          `;
-          // The card status path owns the alert for failed assignees, including supervisor recovery.
-          if (card) continue;
-          await pushNotifier.notifySession({
-            kind: "session_error", email: owner.ownerEmail, sessionId, folderId: folderId ?? undefined,
-            dedupeKey: `session-error:${sessionId}:${eventId}`,
-            title: "Session failed", body: "Open Soulstream for details.",
-          });
-        }
-      },
+      (events) => backgroundActive ? sessionNotificationSink(events) : undefined,
       (events) => childSessionCheckService?.acceptNodeEvents(events),
       (events) => { if (backgroundActive) persistentNodeConnectNotifier?.acceptNodeEvents(events); },
       (events) => { if (backgroundActive) outboundWebhookService?.accept(events); },
@@ -1179,8 +1148,6 @@ export async function createLiveProductionApplication(
     (await readSessionPermission(id, deliveryIds)).owner;
   const notificationRecipients = cardNotificationRecipients(() => sqlResolver.resolveSql(), {
     cardCreatorActor: id => cardExecutionOwnerRepository.cardCreatorActor(id),
-    findUserByEmail: dbCatalogRepository.adminUsersRepository.findUserByEmail,
-    resolveSessionOwner,
   });
   const adminAccess = createAgentAccessProvider({ provider: providers.adminUsersRoutes.provider,
     auth: { configuredToken: config.auth_bearer_token, environment: config.environment, nodeCredentials: nodeCredentialStore },

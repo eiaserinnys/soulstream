@@ -31,3 +31,19 @@ it("applies category and folder preferences, excludes self actions, and coalesce
     title: "An alert", body: "", data: {},
   });
 });
+
+it("always delivers admin audit failures when the errors category is off", async () => {
+  const send = vi.fn(async () => true);
+  const dispatcher = new NotificationDispatcher({
+    resolveRecipients: async () => ["admin@example.test"],
+    preferences: async () => normalizeNotificationPreferences({ categories: { errors_and_auth: false } }),
+    folderMuted: async () => false,
+    render: async event => ({ ...event.copy("en"), data: event.data }),
+    channels: [{ send }],
+    warn: vi.fn(),
+  });
+  const event = { refs: {}, data: {}, copy: () => ({ title: "Alert", body: "" }) };
+  expect(await dispatcher.dispatch({ ...event, kind: "claude_account_relogin" })).toBe(false);
+  expect(await dispatcher.dispatch({ ...event, kind: "audit_write_failed" })).toBe(true);
+  expect(send).toHaveBeenCalledOnce();
+});

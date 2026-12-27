@@ -1,29 +1,44 @@
-import { expect, it } from "vitest";
+import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
+import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
+import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
+import { CardDispatcher } from "../src/cards/card_dispatcher.js";
+import { blockAssigneeError } from "../src/cards/card_assignee_error.js";
+import { createSessionNotificationSink } from "../src/notifications/session_notification_sink.js";
+import { PushNotifier } from "../src/push/push_notifier.js";
+import type { NodeRegistryEvent } from "../src/node/registry.js";
+import { expect, it, vi } from "vitest";
 import { cardNotificationRecipients } from "../src/cards/card_question_board.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 
-it("resolves a single-user legacy card and a recurring-job card without a node fallback", async () => {
+it("routes shared-agent and legacy alerts to the person behind the run and sends one card failure alert", async () => {
   const db = await openIsolatedPostgres();
   const { sql } = db;
   try {
-    await sql`INSERT INTO users(email) VALUES ('owner@local')`;
-    const lookup = cardNotificationRecipients(async () => sql as unknown as LivePostgresSql, {
-      cardCreatorActor: async id => id === "scheduled-card" ? {
-        actor_session_id: "timer", actor_user_id: null, direct_team: false, original_caller_email: null,
-      } : null,
-      findUserByEmail: async () => null,
-      resolveSessionOwner: async () => null,
+    const [admin] = await sql`INSERT INTO users(email) VALUES ('owner@local') RETURNING id`;
+    const resolveSql = async () => sql as unknown as LivePostgresSql;
+    const cardSql = createFolderContentSqlAdapter(await resolveSql());
+    const repository = new CardDispatchRepository(async () => cardSql);
+    const lookup = cardNotificationRecipients(resolveSql, {
+      cardCreatorActor: id => repository.cardCreatorActor(id),
     });
     const card = { id: "legacy", assignee_user_id: null, assignee_session_id: null };
+    await sql`INSERT INTO users(email, disabled) VALUES ('disabled@example.test', true)`;
+    await sql`INSERT INTO sessions(session_id) VALUES ('legacy-chat')`;
     expect(await lookup.resolveRecipient(card)).toBe("owner@local");
+    expect(await lookup.resolveSession("legacy-chat")).toMatchObject({ email: "owner@local" });
 
     const [member] = await sql`INSERT INTO users(email) VALUES ('member@example.test') RETURNING id`;
     expect(await lookup.resolveRecipient(card)).toBeNull();
     expect(await lookup.resolveRecipient({ ...card, assignee_user_id: String(member?.id) })).toBe("member@example.test");
 
     await sql`INSERT INTO folders(id,name) VALUES ('jobs','Jobs')`;
-    await sql`INSERT INTO sessions(session_id) VALUES ('timer')`;
+    await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id)
+      VALUES ('shared','Shared',${admin!.id})`;
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,registered_starter_user_id,caller_session_id) VALUES
+      ('timer','shared',${admin!.id},NULL,NULL), ('chat','shared',${member!.id},${member!.id},NULL),
+      ('child','shared',${admin!.id},NULL,'chat'), ('assignee','shared',${admin!.id},NULL,NULL),
+      ('unattributed','shared',${admin!.id},NULL,NULL)`;
     await sql`INSERT INTO recurring_jobs (
       job_id, owner_user_id, owner_email, execution_caller, name, prompt, schedule_expressions,
       timezone, node_id, agent_id, folder_id, created_idempotency_key, created_by, updated_by
@@ -34,7 +49,79 @@ it("resolves a single-user legacy card and a recurring-job card without a node f
     await sql`INSERT INTO recurring_job_runs (
       run_id, job_id, trigger, scheduled_for, session_id, job_snapshot, state
     ) VALUES ('run', 'job', 'scheduled', now(), 'timer', '{}', 'running')`;
+    await sql`INSERT INTO cards(id,title,folder_id,position_key,status,assignee_kind,assignee_session_id) VALUES
+      ('scheduled-card','Scheduled','jobs','a','todo',NULL,NULL),
+      ('chat-card','Chat card','jobs','b','running','session','assignee')`;
+    await sql`INSERT INTO folder_operations
+      (id,folder_id,target_kind,target_id,operation_type,actor_kind,actor_session_id,payload_json)
+      VALUES ('timer-card-op','jobs','card','scheduled-card','create_card','agent','timer','{}'),
+             ('chat-card-op','jobs','card','chat-card','create_card','agent','chat','{}')`;
     expect(await lookup.resolveRecipient({ ...card, id: "scheduled-card" })).toBe("member@example.test");
+    expect(await lookup.resolveRecipient({ ...card, id: "chat-card" })).toBe("member@example.test");
+    expect(await lookup.resolveSession("unattributed")).toMatchObject({ email: null });
+    expect(await lookup.resolveSession("timer")).toMatchObject({ email: "member@example.test" });
+    expect(await lookup.resolveSession("child")).toMatchObject({ email: "member@example.test", child: true });
+    expect(await lookup.resolveSession("assignee")).toMatchObject({ email: "member@example.test", cardId: "chat-card" });
+
+    const send = vi.fn(async (_token: string, _title: string, _body: string, _data: Readonly<Record<string, unknown>>) =>
+      ({ ok: true, invalidToken: false }));
+    const warn = vi.fn();
+    const notifier = new PushNotifier({
+      provider: { send },
+      repository: { listTokens: async (email: string) => [{ deviceId: email, expoToken: email }] } as never,
+      catalog: { findSessionFolderId: () => "jobs", listFolders: () => [] },
+      resolveNodeEmail: () => "owner@local",
+      loadRecipientLanguage: async () => "en",
+      onWarning: warn,
+    });
+    const sink = createSessionNotificationSink({
+      resolveSession: lookup.resolveSession, findFolder: () => "jobs", notifier,
+    });
+    const update = (id: string, data: Record<string, unknown>): NodeRegistryEvent => ({
+      type: "node_session_session_updated", nodeId: "local", committedIngress: true,
+      data: { agentSessionId: id, last_event_id: 10, ...data },
+    });
+    await sink([
+      update("chat", { pending_attentions_delta: { input: { value: {
+        id: "input", kind: "input_request", title: "입력 요청", body: "Pick one",
+      } } } }),
+      update("timer", { status: "error", termination_reason: "error_aborted" }),
+      update("child", { status: "error", termination_reason: "error_aborted" }),
+      update("chat", { status: "error", termination_reason: "limit_hit" }),
+      update("assignee", { status: "error", termination_reason: "error_aborted" }),
+    ]);
+    expect(send.mock.calls.map(([token, title, , data]) => [token, title, data.kind])).toEqual([
+      ["member@example.test", "Input requested", "session_attention"],
+      ["member@example.test", "Session failed", "session_error"],
+    ]);
+    send.mockClear();
+
+    let dispatcher: CardDispatcher;
+    const cards = new CardControlPlaneService(cardSql, {
+      appendEventTx: async (tx, event) => {
+        const [row] = await tx<{ id: number }[]>`SELECT event_append(${event.sessionId},${event.eventType},
+          ${event.payload},${event.searchableText},${event.createdAt},${event.dedupeKey ?? null}) AS id`;
+        return row!.id;
+      },
+    }, undefined, change => dispatcher.acceptMutation(change));
+    dispatcher = new CardDispatcher({
+      cards: async () => cards, repository, defaultNodeId: () => "local",
+      resolveTarget: () => { throw new Error("No launch expected"); },
+      launch: async () => {}, sendMessage: async () => {}, deliveryExists: async () => false,
+      abandonDelivery: async () => {}, warn,
+      notify: async input => {
+        const recipient = await lookup.resolveRecipient({ ...card, id: input.cardId });
+        if (recipient) await notifier.notifyCard(input, recipient);
+      },
+    });
+    const detail = (await cards.getCard("chat-card"))!;
+    await blockAssigneeError(cards, detail.card, { termination_reason: "error_aborted" }, warn);
+    await dispatcher.drain();
+    await sink([update("assignee", { status: "error", termination_reason: "error_aborted" })]);
+    expect(send.mock.calls.map(([token, , , data]) => [token, data.kind])).toEqual([
+      ["member@example.test", "card_blocked"],
+    ]);
+    expect(warn).not.toHaveBeenCalled();
   } finally {
     await db.cleanup();
   }

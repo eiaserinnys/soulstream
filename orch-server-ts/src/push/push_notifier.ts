@@ -111,6 +111,13 @@ const CARD_INTERVENTION_PREFIXES = {
   "zh-Hans": { blocked: "卡片受阻：", user_turn: "需要你的回复：" },
 } satisfies Record<PushLanguage, Record<"blocked" | "user_turn", string>>;
 
+const SESSION_COPY = {
+  ko: { error: "세션 오류", input: "입력 요청", plan: "계획 승인 요청", approval: "승인 요청", open: "Soulstream에서 자세한 내용을 확인하세요." },
+  en: { error: "Session failed", input: "Input requested", plan: "Plan approval requested", approval: "Approval requested", open: "Open Soulstream for details." },
+  ja: { error: "セッションエラー", input: "入力が必要です", plan: "計画の承認が必要です", approval: "承認が必要です", open: "Soulstream で詳細を確認してください。" },
+  "zh-Hans": { error: "会话出错", input: "需要输入", plan: "需要批准计划", approval: "需要批准", open: "在 Soulstream 中查看详情。" },
+};
+
 const RELOGIN_COPY = {
   ko: {
     title: "클로드 계정 다시 로그인 필요",
@@ -211,6 +218,8 @@ export class PushNotifier {
     kind: "session_attention" | "session_error";
     email: string;
     sessionId: string;
+    cardId?: string;
+    attentionKind?: string;
     folderId?: string;
     dedupeKey: string;
     title: string;
@@ -220,10 +229,16 @@ export class PushNotifier {
     return this.trackSend(this.dispatcher.dispatch({
       kind: input.kind,
       recipientEmail: input.email,
-      refs: { sessionId: input.sessionId, folderId: input.folderId },
+      refs: { sessionId: input.sessionId, cardId: input.cardId, folderId: input.folderId },
       dedupeKey: input.dedupeKey,
-      copy: () => ({ title: input.title, body: input.body }),
-      data: { kind: input.kind, sessionId: input.sessionId, folderId: input.folderId },
+      copy: language => {
+        const titles = SESSION_COPY[language];
+        const title = input.kind === "session_error" ? titles.error
+          : input.attentionKind === "input_request" ? titles.input
+          : input.attentionKind === "exit_plan_mode" ? titles.plan : titles.approval;
+        return { title, body: input.kind === "session_error" ? titles.open : input.body };
+      },
+      data: { kind: input.kind, sessionId: input.sessionId, cardId: input.cardId, folderId: input.folderId },
     }));
   }
 
@@ -364,7 +379,10 @@ export class PushNotifier {
       kind: data.kind,
       recipientEmail: email,
       actorEmail,
-      refs: "folderId" in data ? { folderId: data.folderId } : {},
+      refs: {
+        folderId: "folderId" in data ? data.folderId : undefined,
+        cardId: "cardId" in data ? data.cardId : undefined,
+      },
       copy,
       data,
     });

@@ -1,3 +1,7 @@
+import { cardLaunchJoins, launchParentId } from "../session/agent_effective_permission.js";
+import { effectiveSessionPerson } from "../session/effective_session_person.js";
+import type { LivePostgresSql } from "../runtime/live_db_sql.js";
+import type { CardRow } from "./control_plane/card_types.js";
 import type { DashboardUserRepository } from "../runtime/live_dashboard_access_provider.js";
 import type { SessionOwnerResolver } from "../session/session_owner.js";
 
@@ -10,13 +14,11 @@ type CardCreatorActor = { actor_session_id: string | null; actor_user_id: string
  */
 export async function resolveCardOwnerEmail(cardId: string, deps: {
   cardCreatorActor: (cardId: string) => Promise<CardCreatorActor | null>;
-  findUserEmailById?: (id: string) => Promise<string | null>;
   findUserByEmail: DashboardUserRepository["findUserByEmail"];
   resolveSessionOwner: SessionOwnerResolver;
 }): Promise<string | null> {
   const creator = await deps.cardCreatorActor(cardId);
   if (creator?.actor_user_id) {
-    if (deps.findUserEmailById) return deps.findUserEmailById(creator.actor_user_id);
     const user = await deps.findUserByEmail(creator.actor_user_id);
     return user?.email ?? null;
   }
@@ -29,59 +31,78 @@ export async function resolveCardOwnerEmail(cardId: string, deps: {
   return null;
 }
 
-export async function resolveCardNotificationRecipient(
-  card: Pick<import("./control_plane/card_types.js").CardRow, "id" | "assignee_user_id" | "assignee_session_id">,
-  deps: {
-    userEmail: (id: string) => Promise<string | null>;
-    ownerEmail: (id: string) => Promise<string | null>;
-    resolveSessionOwner: SessionOwnerResolver;
-    singleUserEmail: () => Promise<string | null>;
-  },
-): Promise<string | null> {
-  if (card.assignee_user_id) return deps.userEmail(card.assignee_user_id);
-  const owner = await deps.ownerEmail(card.id);
-  if (owner) return owner;
-  if (card.assignee_session_id) {
-    const sessionOwner = await deps.resolveSessionOwner(card.assignee_session_id);
-    if (sessionOwner?.ownerEmail) return sessionOwner.ownerEmail;
-  }
-  return deps.singleUserEmail();
-}
+type NotificationCard = Pick<CardRow, "id" | "assignee_user_id" | "assignee_session_id">;
 
 export function cardNotificationRecipients(
-  resolveSql: () => Promise<import("../runtime/live_db_sql.js").LivePostgresSql>,
-  deps: Parameters<typeof resolveCardOwnerEmail>[1],
+  resolveSql: () => Promise<LivePostgresSql>,
+  { cardCreatorActor }: Pick<Parameters<typeof resolveCardOwnerEmail>[1], "cardCreatorActor">,
 ) {
   const userEmail = async (id: string): Promise<string | null> => {
     const sql = await resolveSql();
     const [row] = await sql`SELECT email FROM users WHERE (id::text = ${id} OR email = ${id}) AND NOT disabled`;
     return typeof row?.email === "string" ? row.email : null;
   };
-  const resolveRecipient = (card: Parameters<typeof resolveCardNotificationRecipient>[0]) =>
-    resolveCardNotificationRecipient(card, {
-      userEmail,
-      ownerEmail: async id => {
-        const creator = await deps.cardCreatorActor(id);
-        const owner = await resolveCardOwnerEmail(id, {
-          ...deps, cardCreatorActor: async () => creator, findUserEmailById: userEmail,
-        });
-        if (owner || !creator?.actor_session_id || creator.actor_user_id || creator.direct_team) return owner;
-        const sql = await resolveSql();
-        const [row] = await sql`
-          SELECT u.email FROM recurring_job_runs r
-          JOIN recurring_jobs j ON j.job_id = r.job_id
-          JOIN users u ON u.id = j.owner_user_id
-          WHERE r.session_id = ${creator.actor_session_id} AND NOT u.disabled
-          ORDER BY r.created_at DESC LIMIT 1
-        `;
-        return typeof row?.email === "string" ? row.email : null;
-      },
-      resolveSessionOwner: deps.resolveSessionOwner,
-      singleUserEmail: async () => {
-        const sql = await resolveSql();
-        const users = await sql`SELECT email, disabled FROM users LIMIT 2`;
-        return users.length === 1 && users[0]?.disabled === false && typeof users[0]?.email === "string" ? users[0].email : null;
-      },
-    });
-  return { userEmail, resolveRecipient };
+  const singleUserEmail = async () => {
+    const sql = await resolveSql();
+    const users = await sql`SELECT email FROM users WHERE NOT disabled LIMIT 2`;
+    return users.length === 1 && typeof users[0]?.email === "string" ? users[0].email : null;
+  };
+  async function sessionPerson(sessionId: string): Promise<string | null> {
+    const sql = await resolveSql();
+    const seen = new Set<string>();
+    let id: string | null = sessionId;
+    while (id && !seen.has(id)) {
+      seen.add(id);
+      const [row]: { requester: string | null; job_owner: string | null; parent: string | null; starter: string | null }[] = await sql`
+        SELECT COALESCE(c.actor_user_id::text, CASE WHEN c.id IS NULL THEN q.actor_user_id::text END) AS requester,
+          job.owner_user_id::text AS job_owner, ${launchParentId(sql)} AS parent,
+          CASE WHEN s.pas_kind IS DISTINCT FROM 'team'
+            THEN COALESCE(
+              CASE WHEN ${effectiveSessionPerson(sql)} IS DISTINCT FROM s.created_by_user_id
+                THEN ${effectiveSessionPerson(sql)} END,
+              s.registered_starter_user_id
+            )::text END AS starter
+        FROM sessions s
+        ${cardLaunchJoins(sql)}
+        LEFT JOIN LATERAL (
+          SELECT j.owner_user_id FROM recurring_job_runs r JOIN recurring_jobs j ON j.job_id = r.job_id
+          WHERE r.session_id = s.session_id ORDER BY r.created_at DESC, r.run_id DESC LIMIT 1
+        ) job ON true
+        WHERE s.session_id = ${id}
+      `;
+      if (!row) return null;
+      // created_by_user_id can be the installation admin assigned during registration.
+      const person = row.requester ?? row.job_owner ?? (row.parent ? null : row.starter);
+      if (person) return person;
+      id = row.parent;
+    }
+    return null;
+  }
+  async function resolveRecipient(card: NotificationCard) {
+    if (card.assignee_user_id) return userEmail(card.assignee_user_id);
+    const creator = await cardCreatorActor(card.id);
+    if (creator?.actor_user_id) return userEmail(creator.actor_user_id);
+    if (creator?.original_caller_email) return userEmail(creator.original_caller_email);
+    const person = (creator?.actor_session_id ? await sessionPerson(creator.actor_session_id) : null)
+      ?? (card.assignee_session_id ? await sessionPerson(card.assignee_session_id) : null);
+    return person ? userEmail(person) : singleUserEmail();
+  }
+  async function resolveSession(sessionId: string) {
+    const sql = await resolveSql();
+    const [session] = await sql<{ caller_session_id: string | null; card_id: string | null }[]>`
+      SELECT caller_session_id, card_id FROM sessions WHERE session_id = ${sessionId}
+    `;
+    if (!session) return null;
+    const [card] = await sql<(NotificationCard & { ownsFailure: boolean; folder_id: string })[]>`
+      SELECT id, assignee_user_id, assignee_session_id, folder_id,
+        (assignee_session_id IS NOT DISTINCT FROM ${sessionId} AND status IN ('running', 'blocked')) AS "ownsFailure"
+      FROM cards WHERE NOT archived AND (id = ${session.card_id} OR assignee_session_id = ${sessionId})
+      ORDER BY (assignee_session_id IS NOT DISTINCT FROM ${sessionId}) DESC LIMIT 1
+    `;
+    const person = card ? null : await sessionPerson(sessionId);
+    const email = card ? await resolveRecipient(card) : person ? await userEmail(person) : await singleUserEmail();
+    return { email, cardId: card?.id, folderId: card?.folder_id, ownsFailure: card?.ownsFailure ?? false,
+      child: !!session.caller_session_id };
+  }
+  return { userEmail, resolveRecipient, resolveSession };
 }

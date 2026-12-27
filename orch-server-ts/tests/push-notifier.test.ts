@@ -452,3 +452,50 @@ function sessionEvent(sessionId: string, event: Record<string, unknown>): NodeRe
 }
 
 let nextEventId = 1;
+
+it.each([
+  ["review", "handoff first"], ["review", "handoff second"],
+  ["question", "handoff first"], ["question", "handoff second"],
+] as const)("sends one alert for a %s with the %s", async (kind, order) => {
+  const { notifier, provider } = createHarness();
+  const email = "owner@example.com";
+  const card = { nodeId: "node-a", cardId: "card-a", folderId: "folder-a", title: "Work" };
+  const turn = () => notifier.notifyCard({ ...card, kind: "user_turn", operationId: "turn" }, email);
+  const concrete = () => kind === "review"
+    ? notifier.notifyCard({ ...card, kind, operationId: "review" }, email)
+    : notifier.notifyCardQuestion({ ...card, ownerEmail: email, cardTitle: card.title, questionId: "q", question: "Pick one" });
+  const [first, second] = order === "handoff first" ? [turn, concrete] : [concrete, turn];
+  await expect(first()).resolves.toBe(true);
+  await expect(second()).resolves.toBe(false);
+  await expect(notifier.notifyCardQuestion({
+    ...card, ownerEmail: email, cardTitle: card.title, questionId: "q2", question: "Another question",
+  })).resolves.toBe(true);
+  expect(provider.send).toHaveBeenCalledTimes(2);
+});
+
+it("still sends a card question when the workspace mute lookup fails", async () => {
+  const catalog = createCatalog();
+  catalog.listFolders = async () => { throw new Error("catalog unavailable"); };
+  const { notifier, provider, warn } = createHarness({ catalog });
+  await expect(notifier.notifyCardQuestion({
+    ownerEmail: "owner@example.com", cardId: "card", cardTitle: "Work",
+    folderId: "folder", questionId: "q", question: "Pick one",
+  })).resolves.toBe(true);
+  expect(provider.send).toHaveBeenCalledOnce();
+  expect(warn).toHaveBeenCalledOnce();
+});
+
+it("delivers a question when a concurrent handoff fails Expo delivery", async () => {
+  const provider = createProvider(async (_token, _title, _body, data) => data.kind === "card_user_turn"
+    ? { ok: false, invalidToken: false }
+    : OK);
+  const { notifier } = createHarness({ provider });
+  const email = "owner@example.com";
+  const card = { cardId: "card", folderId: "folder" };
+  const first = notifier.notifyCard({ ...card, nodeId: "node", title: "Work", kind: "user_turn" }, email);
+  const second = notifier.notifyCardQuestion({
+    ...card, ownerEmail: email, cardTitle: "Work", questionId: "q", question: "Pick one",
+  });
+  expect(await Promise.all([first, second])).toEqual([false, true]);
+  expect(provider.send).toHaveBeenCalledTimes(2);
+});
