@@ -1577,7 +1577,7 @@ describe("TaskTurnInputBuilder", () => {
   it.each(["claude", "antigravity"] as const)("compact 후 %s 첫 후속 턴은 full context를 한 번만 재주입한다", async backend => {
     const task = makeTask({
       needsFullContextReinjection: true,
-      interventionQueue: [{ text: "after compact", user: "u" }],
+      interventionQueue: [{ text: "after compact", user: "u", deliveryId: "delivery-compact" }],
     });
     const { builder, contextBuilder } = makeSubject({
       contextBuilder: {
@@ -1597,7 +1597,7 @@ describe("TaskTurnInputBuilder", () => {
     expect(contextBuilder.buildFollowupContext).toHaveBeenLastCalledWith(
       task,
       agent,
-      expect.objectContaining({ includeFullContext: true }),
+      expect.objectContaining({ includeFullContext: true, deliveryIds: ["delivery-compact"] }),
     );
     expect(first.systemPrompt).toBe("full system");
     expect(first.prompt).toContain("<soulstream_session>");

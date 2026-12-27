@@ -39,7 +39,7 @@ export class HostPageContextRepository implements PageContextRepository {
   ) {}
 
   readPageLinks: PageYjsHostClient["readPageLinks"] = (session, links, deliveryIds) =>
-    this.pageHost.readPageLinks?.(session, links) ?? Promise.resolve([]);
+    this.pageHost.readPageLinks?.(session, links, deliveryIds) ?? Promise.resolve([]);
 
   async getAnchor(sessionId: string): Promise<PageContextAnchor | null> {
     const binding = await this.bindings.get(sessionId);

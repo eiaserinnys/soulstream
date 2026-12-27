@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { HostPageContextRepository } from "../src/context/page_context_repository.js";
 import {
   PageYjsHostClient,
   PageYjsHostClientError,
@@ -24,6 +25,23 @@ describe("PageYjsHostClient", () => {
     expect(JSON.parse(init.body as string)).toEqual({
       page_id: "page-1",
       include_blocks: false,
+    });
+  });
+
+  it("sends the current turn delivery IDs through the page context repository", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse([]));
+    vi.stubGlobal("fetch", fetchMock);
+    const repository = new HostPageContextRepository({} as never, makeClient());
+    const links = [{ page_id: "page-1", block_id: "block-1" }];
+
+    await expect(repository.readPageLinks("session-1", links, ["delivery-1"])).resolves.toEqual([]);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://orch.local/api/page-yjs/host/read-context-links");
+    expect(JSON.parse(init.body as string)).toEqual({
+      context_session_id: "session-1",
+      links,
+      delivery_ids: ["delivery-1"],
     });
   });
 
