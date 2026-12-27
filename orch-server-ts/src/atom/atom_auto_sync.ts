@@ -1,3 +1,4 @@
+import { checkPersonKeys } from "./atom_person_keys.js";
 import { retryAtomHandovers } from "./atom_handover.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
@@ -121,6 +122,14 @@ export function createAtomAutoSync(dependencies: Dependencies) {
     return inFlight;
   }
 
+  let nextCheck = 0;
+  let checking: Promise<void> | undefined;
+  function checkKeys() {
+    if (checking || now().getTime() < nextCheck) return;
+    nextCheck = now().getTime() + maxRetry;
+    checking = checkPersonKeys(dependencies).catch(() => dependencies.warn("Could not check Atom person keys"))
+      .finally(() => { checking = undefined; });
+  }
   let departures: Promise<void> | undefined;
   function retryDepartures() {
     departures ??= dependencies.sql().then(sql => retryAtomHandovers(sql as unknown as SqlClient, async () => ({
@@ -132,6 +141,7 @@ export function createAtomAutoSync(dependencies: Dependencies) {
   function schedule() {
     timer = setTimeout(async () => {
       retryDepartures();
+      checkKeys();
       await tick();
       if (started) schedule();
     }, interval);
@@ -144,13 +154,14 @@ export function createAtomAutoSync(dependencies: Dependencies) {
       if (started) return;
       started = true;
       retryDepartures();
+      checkKeys();
       schedule();
     },
     async stop() {
       started = false;
       clearTimeout(timer);
       timer = undefined;
-      await Promise.all([inFlight, departures]);
+      await Promise.all([inFlight, departures, checking]);
     },
   };
 }
