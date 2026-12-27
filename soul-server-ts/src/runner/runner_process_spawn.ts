@@ -1,7 +1,7 @@
 import { withoutHanielEnvironment } from "../engine/agent_environment.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { access, chmod, mkdir, open, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import type { Logger } from "pino";
 
@@ -70,6 +70,11 @@ export interface SpawnedRunnerProcess {
   adopted: boolean;
 }
 
+export function normalizeIncomingFileDir(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? resolve(trimmed) : undefined;
+}
+
 interface SpawnDependencies {
   prepareDatabase(path: string): Promise<void>;
   validateEntry(path: string): Promise<void>;
@@ -135,10 +140,11 @@ export class RunnerProcessSpawner {
       input.sessionId, input.codeSha, input,
     );
     await writeRunnerRegistrationIdentity(paths.sessionDirectory, registrationIdentity);
+    const incomingFileDir = normalizeIncomingFileDir(input.incomingFileDir);
     const config: RunnerChildConfig = {
       schemaVersion: 1,
       sessionId: input.sessionId,
-      ...(input.incomingFileDir ? { incomingFileDir: input.incomingFileDir } : {}),
+      ...(incomingFileDir ? { incomingFileDir } : {}),
       registrationId: registrationIdentity.registrationId,
       backend: input.backend,
       agent: input.agent,

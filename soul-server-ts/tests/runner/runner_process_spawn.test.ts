@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -202,6 +202,50 @@ describe("RunnerProcessSpawner", () => {
       internalMcpUrl: "http://127.0.0.1:4206/mcp/internal",
       paths: { logPath: expect.stringMatching(/runner\.log$/) },
     });
+  });
+
+  it("resolves a relative incoming directory against the host cwd in the runner config", async () => {
+    const spawner = new RunnerProcessSpawner({
+      prepareDatabase,
+      validateEntry: async () => {},
+      spawnProcess: () => ({ pid: 4124, unref: vi.fn() }),
+      registerPid: async (path, pid) => await writeFile(path, `${pid}\n`, { mode: 0o600 }),
+      inspectProcess: async (pid) => ({ alive: true, startIdentity: `test-${pid}` }),
+      isPidAlive: () => false,
+      signalPid: vi.fn(),
+      now: () => 0,
+      delay: async () => {},
+    });
+    const spawned = await spawner.spawn({
+      ...await input(),
+      incomingFileDir: ".local/incoming",
+    });
+
+    expect(JSON.parse(await readFile(spawned.paths.configPath, "utf8"))).toMatchObject({
+      incomingFileDir: resolve(".local/incoming"),
+    });
+  });
+
+  it("omits a whitespace-only incoming directory from the runner config", async () => {
+    const spawner = new RunnerProcessSpawner({
+      prepareDatabase,
+      validateEntry: async () => {},
+      spawnProcess: () => ({ pid: 4124, unref: vi.fn() }),
+      registerPid: async (path, pid) => await writeFile(path, `${pid}\n`, { mode: 0o600 }),
+      inspectProcess: async (pid) => ({ alive: true, startIdentity: `test-${pid}` }),
+      isPidAlive: () => false,
+      signalPid: vi.fn(),
+      now: () => 0,
+      delay: async () => {},
+    });
+    const spawned = await spawner.spawn({
+      ...await input(),
+      incomingFileDir: "   ",
+    });
+
+    expect(JSON.parse(await readFile(spawned.paths.configPath, "utf8")))
+      .not.toHaveProperty("incomingFileDir");
+    expect(spawned.config.incomingFileDir).toBeUndefined();
   });
 
   it("writes explicit Codex app-server timeouts to the runner config", async () => {
