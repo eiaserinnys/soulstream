@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+
 import pino from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -45,6 +47,37 @@ describe("createRunnerProcessRuntimeFactory", () => {
     const runtime = factory.recover!(task, registration, "offline");
     expect((runtime.dispatcher as unknown as { options: { spawn: { modelCatalogPath: string } } }).options.spawn.modelCatalogPath)
       .toBe("/catalog/effective.json");
+  });
+
+  it("resolves a stored relative incoming directory when recovering a runner", () => {
+    const registration = adoptionRegistration();
+    registration.config.incomingFileDir = ".local/incoming";
+    const factory = createRunnerProcessRuntimeFactory({
+      env: runnerEnv(),
+      logger: pino({ level: "silent" }), pumpMux: {} as never,
+      mcpConfigService: { resolveMcpProfile: vi.fn(() => null) } as never,
+      releasePool: { resolveCurrentRelease: vi.fn(), describe: vi.fn(() => ({
+        releaseId: "sha-adopt",
+        releaseRoot: "/release/sha-adopt",
+        runnerModuleRoot: "/release/sha-adopt/soul-server-ts",
+      })), ensureRelease: vi.fn(async () => undefined) },
+      buildChildProcessEnv: () => ({}),
+      spawner: { adopt: vi.fn(), spawn: vi.fn() },
+    });
+    const task = {
+      agentSessionId: "session-adopt",
+      prompt: "resume",
+      status: "initializing",
+      createdAt: new Date(),
+      lastEventId: 0,
+      lastReadEventId: 0,
+      interventionQueue: [],
+    } as Task;
+    const runtime = factory.recover!(task, registration, "offline");
+
+    expect((runtime.dispatcher as unknown as {
+      options: { spawn: { incomingFileDir?: string } };
+    }).options.spawn.incomingFileDir).toBe(resolve(".local/incoming"));
   });
 
   it("passes the Claude account pool contract and root to new Claude runners", async () => {
@@ -164,6 +197,50 @@ describe("createRunnerProcessRuntimeFactory", () => {
       codexAppServerRequestTimeoutMs: 45_000,
       codexAppServerStartupTimeoutMs: 135_000,
       incomingFileDir: "/incoming",
+    }));
+  });
+
+  it("resolves a relative incoming file directory for a new runner", async () => {
+    const spawn = vi.fn(async () => {
+      throw new Error("captured relative incoming spawn input");
+    });
+    const factory = createRunnerProcessRuntimeFactory({
+      env: { ...runnerEnv(), INCOMING_FILE_DIR: ".local/incoming" },
+      logger: pino({ level: "silent" }),
+      pumpMux: {} as never,
+      mcpConfigService: { resolveMcpProfile: vi.fn(() => null) } as never,
+      releasePool: {
+        resolveCurrentRelease: vi.fn(async () => ({
+          releaseId: "sha-incoming",
+          releaseRoot: "/release/sha-incoming",
+          runnerModuleRoot: "/release/sha-incoming/soul-server-ts",
+        })),
+        describe: vi.fn(),
+        ensureRelease: vi.fn(async () => undefined),
+      },
+      buildChildProcessEnv: () => ({}),
+      spawner: { adopt: vi.fn(), spawn },
+    });
+    const task = {
+      agentSessionId: "session-incoming",
+      prompt: "start",
+      status: "initializing",
+      createdAt: new Date(),
+      lastEventId: 0,
+      lastReadEventId: 0,
+      interventionQueue: [],
+    } as Task;
+    const runtime = factory(task, {
+      id: "agent-incoming",
+      name: "Incoming Agent",
+      backend: "codex",
+      workspace_dir: "/workspace/incoming",
+    } as AgentProfile, "codex");
+
+    await expect(runtime.dispatcher.prepareSession("session-incoming"))
+      .rejects.toThrow("captured relative incoming spawn input");
+    expect(spawn).toHaveBeenCalledWith(expect.objectContaining({
+      incomingFileDir: resolve(".local/incoming"),
     }));
   });
 
