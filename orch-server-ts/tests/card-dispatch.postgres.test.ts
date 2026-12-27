@@ -624,7 +624,8 @@ it("runs card availability from the existing recurring scheduler tick", async ()
 });
 it("reuses existing push fan-out and folder exclusions for card questions and reviews", async () => {
     const send = vi.fn(async () => ({ ok: true, invalidToken: false }));
-    const notifier = new PushNotifier({ provider: { send }, repository: { listTokens: async () => [{ deviceId: 'd', expoToken: 'token' }] } as never,
+    const notifier = new PushNotifier({
+      canRead: async () => true, provider: { send }, repository: { listTokens: async () => [{ deviceId: 'd', expoToken: 'token' }] } as never,
         catalog: { findSessionFolderId: () => undefined, listFolders: () => [{ id: 'hidden', settings: { excludeFromNotification: true } }] },
         sessionLookup: () => undefined, loadSessionReviewState: async () => undefined, resolveNodeEmail: () => 'owner@example.com',
         foregroundObservers: new SessionForegroundObserverTracker(), onWarning: vi.fn() });

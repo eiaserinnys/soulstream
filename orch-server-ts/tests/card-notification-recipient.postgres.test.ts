@@ -28,9 +28,23 @@ it("routes shared-agent and legacy alerts to the person behind the run and sends
     expect(await lookup.resolveRecipient(card)).toBe("owner@local");
     expect(await lookup.resolveSession("legacy-chat")).toMatchObject({ email: "owner@local" });
 
+    expect(await lookup.resolveRecipient({ ...card, assignee_user_id: "missing" })).toBe("owner@local");
     const [member] = await sql`INSERT INTO users(email) VALUES ('member@example.test') RETURNING id`;
     expect(await lookup.resolveRecipient(card)).toBeNull();
     expect(await lookup.resolveRecipient({ ...card, assignee_user_id: String(member?.id) })).toBe("member@example.test");
+
+    await sql`INSERT INTO user_email_aliases(email,user_id) VALUES ('old@example.test', ${member!.id})`;
+    expect(await lookup.userEmail(" Old@Example.Test ")).toBe("member@example.test");
+    expect(await lookup.userEmail(" MEMBER@Example.Test ")).toBe("member@example.test");
+    await sql`INSERT INTO sessions(session_id,pas_kind,created_by_user_id,agent_owner_user_id)
+      VALUES ('personal','extra',${member!.id},${member!.id})`;
+    await sql`INSERT INTO sessions(session_id,metadata,created_by_user_id,agent_owner_user_id)
+      VALUES ('old-pas','[{"type":"persistent_session","value":{"enabled":true}}]',${member!.id},${member!.id})`;
+    expect(await lookup.resolveSession("old-pas")).toMatchObject({ email: "member@example.test" });
+    const legacy = cardNotificationRecipients(resolveSql, { cardCreatorActor: async () => ({
+      actor_session_id: "personal", actor_user_id: null, direct_team: false, original_caller_email: null,
+    }) });
+    expect(await legacy.resolveRecipient({ ...card, assignee_user_id: "missing" })).toBe("member@example.test");
 
     await sql`INSERT INTO folders(id,name) VALUES ('jobs','Jobs')`;
     await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id)
@@ -63,10 +77,17 @@ it("routes shared-agent and legacy alerts to the person behind the run and sends
     expect(await lookup.resolveSession("child")).toMatchObject({ email: "member@example.test", child: true });
     expect(await lookup.resolveSession("assignee")).toMatchObject({ email: "member@example.test", cardId: "chat-card" });
 
+    const refs = { cardId: "chat-card", folderId: "jobs" };
+    expect(await lookup.canRead("member@example.test", refs)).toBe(false);
+    await sql`UPDATE users SET is_admin=true WHERE id=${member!.id}`;
+    expect(await lookup.canRead("member@example.test", refs)).toBe(true);
+    await sql`UPDATE users SET is_admin=false WHERE id=${member!.id}`;
+    expect(await lookup.canRead("member@example.test", refs)).toBe(false);
     const send = vi.fn(async (_token: string, _title: string, _body: string, _data: Readonly<Record<string, unknown>>) =>
       ({ ok: true, invalidToken: false }));
     const warn = vi.fn();
     const notifier = new PushNotifier({
+      canRead: async () => true,
       provider: { send },
       repository: { listTokens: async (email: string) => [{ deviceId: email, expoToken: email }] } as never,
       catalog: { findSessionFolderId: () => "jobs", listFolders: () => [] },

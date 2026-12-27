@@ -377,6 +377,7 @@ function createHarness(options: {
     provider,
     warn,
     notifier: new PushNotifier({
+      canRead: async () => true,
       canSeeClaudeAccount: options.canSeeClaudeAccount,
       provider,
       repository,

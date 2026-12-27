@@ -6,6 +6,7 @@ it("applies category and folder preferences, excludes self actions, and coalesce
   const send = vi.fn(async () => true);
   const preferences = normalizeNotificationPreferences({ mutedFolderIds: ["muted"] });
   const dispatcher = new NotificationDispatcher({
+    canRead: async (_, refs) => refs.folderId !== "private",
     resolveRecipients: async () => ["Owner@example.test", "owner@example.test"],
     preferences: async () => preferences,
     folderMuted: async id => id === "globally-muted",
@@ -22,6 +23,9 @@ it("applies category and folder preferences, excludes self actions, and coalesce
   expect(await dispatcher.dispatch({ ...event, refs: { folderId: "globally-muted" } })).toBe(false);
   expect(await dispatcher.dispatch({ ...event, kind: "session_complete" })).toBe(false);
   expect(await dispatcher.dispatch({ ...event, kind: "activity_update" })).toBe(false);
+  for (const kind of ["card_question", "session_error"] as const) {
+    expect(await dispatcher.dispatch({ ...event, kind, refs: { folderId: "private" } })).toBe(false);
+  }
   const crashed = { ...event, dedupeKey: "failed-assignee:session:42" };
   expect(await Promise.all([
     dispatcher.dispatch(crashed),
@@ -35,6 +39,7 @@ it("applies category and folder preferences, excludes self actions, and coalesce
 it("always delivers admin audit failures when the errors category is off", async () => {
   const send = vi.fn(async () => true);
   const dispatcher = new NotificationDispatcher({
+    canRead: async () => true,
     resolveRecipients: async () => ["admin@example.test"],
     preferences: async () => normalizeNotificationPreferences({ categories: { errors_and_auth: false } }),
     folderMuted: async () => false,

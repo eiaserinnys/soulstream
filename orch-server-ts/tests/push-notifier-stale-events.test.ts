@@ -12,6 +12,7 @@ describe("PushNotifier session event no-op", () => {
       reviewRequired: true,
     }));
     const notifier = new PushNotifier({
+      canRead: async () => true,
       provider: { send },
       repository: {
         upsertToken: vi.fn(async () => undefined),

@@ -648,6 +648,7 @@ export async function createLiveProductionApplication(
     return backendPermissions({ kind: "user", id: user.id });
   };
   const pushNotifier = new PushNotifier({
+    canRead: (email, refs) => notificationRecipients.canRead(email, refs),
     canSeeClaudeAccount: async (email, id) => {
       const viewer = await accountViewer(email);
       if (!viewer) return false;

@@ -1,5 +1,5 @@
 import { ExpoPushChannel } from "./expo_push_channel.js";
-import { NotificationDispatcher } from "../notifications/notification_dispatcher.js";
+import { NotificationDispatcher, type NotificationAccess } from "../notifications/notification_dispatcher.js";
 import { normalizeNotificationPreferences, type NotificationPreferences } from "../notifications/notification_preferences.js";
 import { asRecord } from "@soulstream/wire-schema/json-record";
 import type { NodeRegistryEvent } from "../node/registry.js";
@@ -58,6 +58,7 @@ export type ClaudeCentralAccountReloginPushData = {
 };
 
 export type PushNotifierOptions = {
+  readonly canRead: NotificationAccess;
   readonly canSeeClaudeAccount?: (email: string, id: string) => Promise<boolean>;
   readonly provider: PushNotificationProvider;
   readonly repository: PushNotificationRepository;
@@ -173,6 +174,7 @@ export class PushNotifier {
     this.warn = options.onWarning;
     this.nowMs = options.nowMs ?? Date.now;
     this.dispatcher = new NotificationDispatcher({
+      canRead: options.canRead,
       resolveRecipients: async event => event.recipientEmail ? [event.recipientEmail] : [],
       preferences: async email => options.loadNotificationPreferences
         ? options.loadNotificationPreferences(email)

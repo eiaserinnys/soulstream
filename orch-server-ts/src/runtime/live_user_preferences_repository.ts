@@ -59,7 +59,8 @@ export function createLiveUserPreferencesRepository(
           INSERT INTO user_preferences (email, prefs, background_blob, background_mime, updated_at)
           VALUES (${email}, ${sql.json(prefs)}::jsonb, NULL, NULL, NOW())
           ON CONFLICT (email) DO UPDATE SET
-            prefs = user_preferences.prefs || EXCLUDED.prefs,
+            prefs = CASE WHEN user_preferences.prefs->'notifications' IS NULL THEN EXCLUDED.prefs
+              ELSE EXCLUDED.prefs || jsonb_build_object('notifications', user_preferences.prefs->'notifications') END,
             background_blob = CASE
               WHEN ${clearBackground} THEN NULL
               ELSE user_preferences.background_blob
@@ -90,7 +91,8 @@ export function createLiveUserPreferencesRepository(
           INSERT INTO user_preferences (email, prefs, background_blob, background_mime, updated_at)
           VALUES (${email}, ${sql.json(prefs)}::jsonb, ${input.blob}, ${input.mime}, NOW())
           ON CONFLICT (email) DO UPDATE SET
-            prefs = user_preferences.prefs || EXCLUDED.prefs,
+            prefs = CASE WHEN user_preferences.prefs->'notifications' IS NULL THEN EXCLUDED.prefs
+              ELSE EXCLUDED.prefs || jsonb_build_object('notifications', user_preferences.prefs->'notifications') END,
             background_blob = EXCLUDED.background_blob,
             background_mime = EXCLUDED.background_mime,
             updated_at = NOW()

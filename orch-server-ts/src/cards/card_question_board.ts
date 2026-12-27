@@ -1,3 +1,6 @@
+import { readPersistentEnabled } from "@soulstream/wire-schema/persistent-session-settings";
+import { readFolderPolicy } from "../board/folder_policy.js";
+import type { NotificationAccess } from "../notifications/notification_dispatcher.js";
 import { cardLaunchJoins, launchParentId } from "../session/agent_effective_permission.js";
 import { effectiveSessionPerson } from "../session/effective_session_person.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
@@ -39,7 +42,13 @@ export function cardNotificationRecipients(
 ) {
   const userEmail = async (id: string): Promise<string | null> => {
     const sql = await resolveSql();
-    const [row] = await sql`SELECT email FROM users WHERE (id::text = ${id} OR email = ${id}) AND NOT disabled`;
+    const email = id.trim().toLowerCase();
+    const [row] = await sql`
+      SELECT email FROM users WHERE NOT disabled AND (
+        id::text = ${id} OR lower(btrim(email)) = ${email}
+        OR id IN (SELECT user_id FROM user_email_aliases WHERE lower(btrim(email)) = ${email})
+      )
+    `;
     return typeof row?.email === "string" ? row.email : null;
   };
   const singleUserEmail = async () => {
@@ -47,20 +56,22 @@ export function cardNotificationRecipients(
     const users = await sql`SELECT email FROM users WHERE NOT disabled LIMIT 2`;
     return users.length === 1 && typeof users[0]?.email === "string" ? users[0].email : null;
   };
-  async function sessionPerson(sessionId: string): Promise<string | null> {
+  async function sessionEmail(sessionId: string): Promise<string | null> {
     const sql = await resolveSql();
     const seen = new Set<string>();
     let id: string | null = sessionId;
     while (id && !seen.has(id)) {
       seen.add(id);
-      const [row]: { requester: string | null; job_owner: string | null; parent: string | null; starter: string | null }[] = await sql`
+      const [row]: { requester: string | null; job_owner: string | null; parent: string | null; starter: string | null; legacy_owner: string | null; metadata: unknown }[] = await sql`
         SELECT COALESCE(c.actor_user_id::text, CASE WHEN c.id IS NULL THEN q.actor_user_id::text END) AS requester,
           job.owner_user_id::text AS job_owner, ${launchParentId(sql)} AS parent,
+          s.metadata, CASE WHEN s.pas_kind IS NULL THEN s.agent_owner_user_id END AS legacy_owner,
           CASE WHEN s.pas_kind IS DISTINCT FROM 'team'
             THEN COALESCE(
               CASE WHEN ${effectiveSessionPerson(sql)} IS DISTINCT FROM s.created_by_user_id
                 THEN ${effectiveSessionPerson(sql)} END,
-              s.registered_starter_user_id
+              s.registered_starter_user_id,
+              CASE WHEN s.pas_kind IN ('main', 'extra') THEN s.agent_owner_user_id END
             )::text END AS starter
         FROM sessions s
         ${cardLaunchJoins(sql)}
@@ -72,20 +83,28 @@ export function cardNotificationRecipients(
       `;
       if (!row) return null;
       // created_by_user_id can be the installation admin assigned during registration.
-      const person = row.requester ?? row.job_owner ?? (row.parent ? null : row.starter);
-      if (person) return person;
+      const legacyOwner = row.legacy_owner && readPersistentEnabled(row.metadata) ? row.legacy_owner : null;
+      for (const candidate of [row.requester, row.job_owner, row.parent ? null : row.starter ?? legacyOwner]) {
+        if (!candidate) continue;
+        const email = await userEmail(candidate);
+        if (email) return email;
+      }
       id = row.parent;
     }
     return null;
   }
   async function resolveRecipient(card: NotificationCard) {
-    if (card.assignee_user_id) return userEmail(card.assignee_user_id);
+    const assigned = card.assignee_user_id && await userEmail(card.assignee_user_id);
+    if (assigned) return assigned;
     const creator = await cardCreatorActor(card.id);
-    if (creator?.actor_user_id) return userEmail(creator.actor_user_id);
-    if (creator?.original_caller_email) return userEmail(creator.original_caller_email);
-    const person = (creator?.actor_session_id ? await sessionPerson(creator.actor_session_id) : null)
-      ?? (card.assignee_session_id ? await sessionPerson(card.assignee_session_id) : null);
-    return person ? userEmail(person) : singleUserEmail();
+    for (const candidate of [creator?.actor_user_id, creator?.original_caller_email]) {
+      if (!candidate) continue;
+      const email = await userEmail(candidate);
+      if (email) return email;
+    }
+    return (creator?.actor_session_id ? await sessionEmail(creator.actor_session_id) : null)
+      ?? (card.assignee_session_id ? await sessionEmail(card.assignee_session_id) : null)
+      ?? singleUserEmail();
   }
   async function resolveSession(sessionId: string) {
     const sql = await resolveSql();
@@ -99,10 +118,28 @@ export function cardNotificationRecipients(
       FROM cards WHERE NOT archived AND (id = ${session.card_id} OR assignee_session_id = ${sessionId})
       ORDER BY (assignee_session_id IS NOT DISTINCT FROM ${sessionId}) DESC LIMIT 1
     `;
-    const person = card ? null : await sessionPerson(sessionId);
-    const email = card ? await resolveRecipient(card) : person ? await userEmail(person) : await singleUserEmail();
+    const email = card ? await resolveRecipient(card) : await sessionEmail(sessionId) ?? await singleUserEmail();
     return { email, cardId: card?.id, folderId: card?.folder_id, ownsFailure: card?.ownsFailure ?? false,
       child: !!session.caller_session_id };
   }
-  return { userEmail, resolveRecipient, resolveSession };
+  // Recheck current placement at send time, including both folders for a linked session.
+  const canRead: NotificationAccess = async (email, refs) => {
+    const sql = await resolveSql();
+    const [row] = await sql<{
+      id: string; is_admin: boolean; card_folder: string | null; session_folder: string | null;
+    }[]>`
+      SELECT u.id, u.is_admin, c.folder_id AS card_folder, s.folder_id AS session_folder
+      FROM users u
+      LEFT JOIN cards c ON c.id = ${refs.cardId ?? null}
+      LEFT JOIN sessions s ON s.session_id = ${refs.sessionId ?? null}
+      WHERE lower(btrim(u.email)) = ${email} AND NOT u.disabled
+        AND (${!refs.cardId} OR c.id IS NOT NULL)
+        AND (${!refs.sessionId} OR s.session_id IS NOT NULL)
+    `;
+    if (!row) return false;
+    if (row.is_admin) return true;
+    const policy = await readFolderPolicy(sql, row.id);
+    return [refs.folderId, row.card_folder, row.session_folder].every(id => !id || policy.allows(id, "view"));
+  };
+  return { userEmail, resolveRecipient, resolveSession, canRead };
 }

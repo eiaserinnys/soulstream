@@ -33,7 +33,10 @@ export interface NotificationChannel {
   send(email: string, message: NotificationMessage): Promise<boolean>;
 }
 
+export type NotificationAccess = (email: string, refs: NotificationEvent["refs"]) => Promise<boolean>;
+
 type DispatcherOptions = {
+  canRead: NotificationAccess;
   resolveRecipients(event: NotificationEvent): Promise<readonly string[]>;
   preferences(email: string): Promise<NotificationPreferences>;
   folderMuted(folderId: string): Promise<boolean>;
@@ -112,6 +115,8 @@ export class NotificationDispatcher {
   }
 
   private async send(event: NotificationEvent, email: string, generic: boolean, attentionKey?: string): Promise<boolean> {
+    const { cardId, sessionId, folderId } = event.refs;
+    if ((cardId || sessionId || folderId) && !await this.options.canRead(email, event.refs)) return false;
     const key = event.dedupeKey === undefined ? undefined : JSON.stringify([email, event.dedupeKey]);
     const now = Date.now();
     if (key !== undefined && (this.recent.get(key) ?? 0) > now) return false;

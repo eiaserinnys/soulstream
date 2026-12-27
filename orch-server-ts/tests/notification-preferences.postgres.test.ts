@@ -54,7 +54,14 @@ it("validates and atomically patches the authenticated user's notification prefe
       mutedFolderIds: ["folder-a"],
     });
     expect((await app.inject("/api/user/preferences")).json().preferences.appearance).toBe("dark");
+    const putLanguage = (language: string | null) =>
+      app.inject({ method: "PUT", url: "/api/user/preferences", payload: { language } });
+    expect((await putLanguage("ko")).json().preferences.language).toBe("ko");
+    expect((await putLanguage(null)).json().preferences).not.toHaveProperty("language");
+    expect((await app.inject(url)).json().mutedFolderIds).toEqual(["folder-a"]);
     email = "b@example.test";
+    expect((await putLanguage("en")).statusCode).toBe(200);
+    expect((await repository.get(email))?.prefs).not.toHaveProperty("notifications");
     expect((await app.inject(url)).json()).toEqual(defaults);
   } finally {
     await app.close();
