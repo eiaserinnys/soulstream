@@ -1,3 +1,5 @@
+import { multiUserState } from "../settings/multi_user.js";
+import { ensureAtomSkillBranch } from "./atom_skill_branches.js";
 import { checkPersonKeys } from "./atom_person_keys.js";
 import { retryAtomHandovers } from "./atom_handover.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
@@ -124,10 +126,22 @@ export function createAtomAutoSync(dependencies: Dependencies) {
 
   let nextCheck = 0;
   let checking: Promise<void> | undefined;
+  async function ensureBranches() {
+    const sql = await dependencies.sql();
+    if (!(await multiUserState(sql)).enabled) return;
+    const users = await sql<{ id: string }[]>`SELECT id FROM users u WHERE NOT disabled AND lower(email) <> 'owner@local'
+      AND NOT EXISTS (SELECT 1 FROM atom_skill_branches b WHERE b.user_id=u.id)`;
+    for (const user of users) {
+      await ensureAtomSkillBranch(dependencies, user.id).catch(() => dependencies.warn("Could not create Atom skill branch"));
+    }
+  }
   function checkKeys() {
     if (checking || now().getTime() < nextCheck) return;
     nextCheck = now().getTime() + maxRetry;
-    checking = checkPersonKeys(dependencies).catch(() => dependencies.warn("Could not check Atom person keys"))
+    checking = Promise.all([
+      checkPersonKeys(dependencies).catch(() => dependencies.warn("Could not check Atom person keys")),
+      ensureBranches().catch(() => dependencies.warn("Could not check Atom skill branches")),
+    ]).then(() => undefined)
       .finally(() => { checking = undefined; });
   }
   let departures: Promise<void> | undefined;

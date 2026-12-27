@@ -1,3 +1,4 @@
+import { personalSkills, personalFailure } from "../skills/personal_skills.js";
 import { errorResult, jsonResult, type skillTools } from "@soulstream/mcp-contract";
 import { rankByRelevance } from "../relevance/typesafe_client.js";
 import {
@@ -10,9 +11,9 @@ import {
   rankAndComposeCatalogs,
 } from "../skills/skill_catalog.js";
 import { atomFetchConfigFromSkills, resolveAtomFetchConfig } from "../skills/atom_fetch_config.js";
-import { compileSkill } from "../skills/skill_compile.js";
+import { compileSkill, IncludeResolutionError } from "../skills/skill_compile.js";
 import { rankSkillsLexically } from "../skills/skill_lexical_search.js";
-import type { McpToolHandler } from "./types.js";
+import type { McpToolHandler, McpCallContext } from "./types.js";
 
 function catalogLoadError(error: unknown, fallback: string): string {
   if (error instanceof Error && (
@@ -61,7 +62,7 @@ function skillNotFound(name: string, visibleNames: readonly string[]) {
 }
 
 export const skillHandlers = {
-  search_skills: async (options, { query, limit }) => {
+  search_skills: async (options, { query, limit }, context?: McpCallContext) => {
       const skills = options.skills;
       if (!skills || !skills.logger) return errorResult("skill search is not configured");
       if (!skills.nodeId || !skills.catalogsNodeId) return errorResult("설정 창 설치 환경 탭에서 카탈로그를 정하세요.");
@@ -79,12 +80,16 @@ export const skillHandlers = {
         return errorResult(catalogLoadError(error, "Failed to load skill catalog"));
       }
 
+      const own = await personalSkills(options,context);
+      const needle = String(query).trim().toLowerCase();
+      const matches = own?.fullNames?.filter(name=> name.toLowerCase().includes(needle)).slice(0,Number(limit??5));
+      const personal = matches?.length ? {personal_matches:matches} : {};
       const exact = catalog.find((entry) =>
         entry.name.trim().toLowerCase() === String(query).trim().toLowerCase(),
       );
       if (exact) {
         return jsonResult({
-          mode: "exact",
+          ...personal, mode: "exact",
           query,
           matches: [{
             name: exact.name,
@@ -96,7 +101,7 @@ export const skillHandlers = {
       }
 
       const lexicalResult = () => jsonResult({
-        mode: "lexical",
+        ...personal, mode: "lexical",
         query,
         matches: rankSkillsLexically(String(query), catalog, (limit as number | undefined) ?? 5).map(({ entry, score }) => ({
           name: entry.name,
@@ -106,7 +111,7 @@ export const skillHandlers = {
         })),
       });
       const apiKey = skills.typesafeApiKey;
-      if (!apiKey) return lexicalResult();
+      if (!apiKey || own?.entries?.some(row=>needle.includes(row.name.toLowerCase())) || (own && needle.includes("/"))) return lexicalResult();
 
       try {
         const ranked = await rankByRelevance({
@@ -119,7 +124,7 @@ export const skillHandlers = {
         });
         const entryByName = new Map(catalog.map((entry) => [entry.name, entry]));
         return jsonResult({
-          mode: "ranked",
+          ...personal, mode: "ranked",
           query,
           matches: ranked.slice(0, (limit as number | undefined) ?? 5).flatMap(({ key, score }) => {
             const entry = entryByName.get(key);
@@ -133,7 +138,7 @@ export const skillHandlers = {
         });
       } catch (error) {
         skills.logger.warn(
-          { err: error, query, candidates: catalog.length },
+          { candidates: catalog.length },
           "[skills] search_skills ranking failed; falling back to lexical",
         );
         return lexicalResult();
@@ -223,7 +228,7 @@ export const skillHandlers = {
       catalog_count: Array.isArray(body.catalogs) ? body.catalogs.length : 0,
     });
   },
-  load_skill: async (options, { name, intent, pins }) => {
+  load_skill: async (options, { name, intent, pins }, context?: McpCallContext) => {
     const skills = options.skills;
     if (!skills?.logger) return errorResult("skill loading is not configured");
 
@@ -272,6 +277,29 @@ export const skillHandlers = {
             shards: (entry.shards ?? []).map((shard) => ({ name: shard.name, node_id: shard.nodeId })),
             note: `${entry.name}은 스킬이 아니라 도메인 카탈로그입니다. 본문을 참고하고, 샤드가 필요하면 node_id를 compile_subtree로 읽으세요.`,
           });
+        }
+        const own = await personalSkills(options,context,String(name).trim());
+        if (own?.error) return errorResult(own.error);
+        if (own?.entries) {
+          const entry = own.entries.find(row=>row.name.toLowerCase()===requestedName);
+          if (entry) {
+            const sharedNames = new Set([...visibleNames,...catalogs.flatMap(c=>c.aliases??[])].map(n=>n.trim().toLowerCase()));
+            try {
+              return jsonResult(await compileSkill({
+                skill:entry,body:await own.readBody(entry.bodyNodeId),
+                skills:[...catalog,...own.entries.filter(row=>!sharedNames.has(row.name.toLowerCase()))],
+                loadCatalogs:async()=>catalogs,
+                readBody:(bodyNodeId,opts)=>bodyNodeId.startsWith("personal:")?own.readBody(bodyNodeId):
+                  loadAtomNodeBody({bodyNodeId,nodeId:skills.nodeId!,atom,logger:skills.logger!,httpClient:skills.httpClient,...opts}),
+                score:async()=>{throw new Error("Personal skills use local selection");},
+                ...(typeof intent==="string"?{intent}:{}),
+                ...(Array.isArray(pins)?{pins:pins as string[]}:{}),deadlineAt,
+              }));
+            } catch (error) {
+              if (error instanceof IncludeResolutionError) return errorResult(error.message);
+              if (own.explicit) return errorResult(personalFailure(error));
+            }
+          }
         }
       } catch {
         return skillNotFound(String(name), visibleNames);

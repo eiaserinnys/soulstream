@@ -6,17 +6,18 @@ import {
   DEFAULT_MIN_JEV_SCORE,
   type ActiveDomainCatalogBinding,
   type DomainCatalogEntry,
-  type LoadedAtomBody,
+  type LoadedAtomBody as SharedBody,
   type SkillCatalogEntry,
 } from "./skill_catalog.js";
 import { planPickSelections, type ResolvedIncludeTarget } from "./skill_pick_planner.js";
 
+type LoadedAtomBody = Omit<SharedBody, "version"> & { version?: number };
 const COMPILE_DEADLINE_MS = 170_000;
 const LARGE_CATALOG_CHARS = 8_000;
 
 export interface LinkSource {
   node_id: string;
-  version: number;
+  version?: number;
   sha256: string;
   chars: number;
 }
@@ -59,8 +60,8 @@ export interface SkillCompileWarning {
 
 export interface CompileSkillResult {
   name: string;
-  entry_version: number;
-  body_version: number;
+  entry_version?: number;
+  body_version?: number;
   compiled_markdown: string;
   links: CompiledLink[];
   active_bindings: ActiveDomainCatalogBinding[];
@@ -79,7 +80,7 @@ export interface SkillScoreInput {
 
 export interface CompileSkillInput {
   skill: SkillCatalogEntry;
-  entryVersion: number;
+  entryVersion?: number;
   body: LoadedAtomBody;
   skills: SkillCatalogEntry[];
   readBody: (nodeId: string, options?: { depth?: number }) => Promise<LoadedAtomBody>;
@@ -289,7 +290,7 @@ async function compileWithinDeadline(input: CompileSkillInput, deadlineAt: numbe
           ...(fields.note ? { note: fields.note } : {}),
         };
         links.push(link);
-        output += `> 링크: include ${targetName}${fields.section ? ` 「${fields.section}」` : ""} (v${targetBody.version})\n`;
+        output += `> 링크: include ${targetName}${fields.section ? ` 「${fields.section}」` : ""}${targetBody.version === undefined ? "" : ` (v${targetBody.version})`}\n`;
         const includeBindings = targetCatalog ? bindingsBySource.get(targetCatalog.name) ?? [] : [];
         if (includeBindings.length > 0) output += includeBindings.map(bindingLine).join("\n") + "\n";
         const nestedResult = await renderExpandedText(text, false, true);

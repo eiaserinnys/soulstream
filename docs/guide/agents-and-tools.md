@@ -204,3 +204,11 @@ Post a `folderId` and optional `nodeId` to `/api/agent-teams/:id/check`. The ser
 The lead receives a snapshot of team membership, presets and role cards in the card brief. Later edits leave that snapshot intact. Each later action still requires its own permissions.
 
 Admin role responses include `teamEntries`. To change them, send the role ID and name, an empty `entries` array, `replaceTeamEntries: true` and the complete list of grants in `teamEntries`. Each grant has `agentTeamId`, `effect: "allow"` and one `level`. This updates only team grants. Ordinary role saves preserve them.
+
+## Personal skills
+
+With multi-user features enabled, write a skill in Atom by creating a card directly inside your personal skills branch. Give it a unique title such as `weekly-notes` and write the instructions in the card text. Empty cards, shortcuts and deeper descendants are excluded. To use the shared catalog format, write YAML with a `description` and a `body_node_id` pointing to the instructions. Your Atom account must be able to read that node.
+
+In your home or a private folder, call `load_skill` with `weekly-notes`, `Your Name/weekly-notes` or `you@example.org/weekly-notes`. Shared skills and catalogs take precedence. Personal link blocks can include shared and personal documents. Shared skills cannot include personal ones. Search compares titles locally and returns full names in `personal_matches`. Runs with outside input, multiple people or another non-Admin folder reader cannot load personal skills.
+
+To propose a skill for everyone, use **Ask to move** in Atom and choose the shared destination. You must have created every card in the request. Someone else approves the move. A shared-format entry can move unchanged if its body is accessible there. A plain card needs a shared catalog entry pointing to it after the move.

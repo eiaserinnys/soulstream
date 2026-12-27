@@ -3,7 +3,7 @@ import type { McpToolDefinition } from "./tool_definitions.js";
 export const skillTools = {
   search_skills: { name: "search_skills", audience: "all", timeoutMs: 190000, config: {
       description:
-        "스킬 카탈로그에서 요청에 맞는 스킬을 적합도 순으로 찾는다. 주입된 카탈로그에 없는 절차성 요청일 때 body_node_id를 얻기 위해 쓴다.",
+        "스킬 카탈로그에서 요청에 맞는 스킬을 적합도 순으로 찾는다. 주입된 카탈로그에 없는 절차성 요청일 때 body_node_id를 얻기 위해 쓴다. 개인 실행에서는 이름이 맞는 내 스킬을 personal_matches에 따로 표시한다.",
       inputSchema: {
         query: z.string().min(1),
         limit: z.number().int().min(1).max(10).default(5),
@@ -29,7 +29,7 @@ export const skillTools = {
     timeoutMs: 170000,
     config: {
       description:
-        "스킬 본문을 읽고 link 블록의 call, include, pick을 해석해 펼친 본문과 출처, 선택 기록을 돌려준다. 스킬 이름이 없고 같은 이름이나 별칭의 도메인 카탈로그가 있으면 그 카탈로그 본문을 kind: catalog로 돌려준다.",
+        "스킬 본문을 읽고 link 블록의 call, include, pick을 해석해 펼친 본문과 출처, 선택 기록을 돌려준다. 스킬 이름이 없고 같은 이름이나 별칭의 도메인 카탈로그가 있으면 그 카탈로그 본문을 kind: catalog로 돌려준다. 개인 실행에서는 공통 이름을 먼저 찾고 내 스킬은 이름 또는 표시명/이름, 이메일/이름으로 읽는다.",
       inputSchema: {
         name: z.string().min(1),
         intent: z.string().min(1).optional(),

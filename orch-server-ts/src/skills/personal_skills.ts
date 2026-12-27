@@ -1,0 +1,144 @@
+import { parse } from "yaml";
+import { z } from "zod";
+import { callAtomAsPerson } from "../atom/atom_person_keys.js";
+import { ensureAtomSkillBranch } from "../atom/atom_skill_branches.js";
+import { identify } from "../mcp/identify.js";
+import type { McpCallContext, McpHostOptions } from "../mcp/types.js";
+import { multiUserState } from "../settings/multi_user.js";
+import { stripCompileHeader } from "./link_blocks.js";
+import type { SkillCatalogEntry } from "./skill_catalog.js";
+
+const messages: Record<string, string> = {
+  shared_run: "Start a private run without outside input.",
+  shared_folder: "Start a run in your home or a private folder.",
+  disconnected: "Ask a Soulstream Admin to reconnect Atom.",
+  person_off: "Ask a Soulstream Admin to enable your personal account.",
+  unavailable: "Ask an Atom Admin to check Atom availability.",
+  instruction_key_required: "Ask a Soulstream Admin to configure a separate instruction key.",
+  no_account: "Ask an Atom Admin to link your account.",
+  no_link: "Ask an Atom Admin to confirm your account link.",
+  atom_write_required:
+    "Your Atom account is read-only or an Admin limited to branches. Ask an Atom Admin to change its role or access.",
+  parent_moved: "Ask an Atom Admin to restore the personal skills parent.",
+  branch_moved: "Ask an Atom Admin to restore your skill branch.",
+  parent_readable: "Ask an Atom Admin to restrict the personal skills parent.",
+  privacy_unknown: "Ask an Atom Admin to verify branch privacy.",
+  admin_off: "Ask a Soulstream Admin to restore your Atom key.",
+  atom_person_off: "Ask an Atom Admin to enable your account.",
+  server_changed: "Ask a Soulstream Admin to check the Atom connection.",
+  duplicate: "Ask an Atom Admin to resolve the duplicate account link.",
+};
+const envelope = z.object({
+  isError: z.literal(false).optional(),
+  content: z.tuple([z.object({ type: z.literal("text"), text: z.string() })]),
+});
+const lower = (s: string) => s.trim().toLowerCase();
+class Failure extends Error {}
+export async function personalSkills(options: McpHostOptions, context: McpCallContext | undefined, requested?: string) {
+  const deps = options.teamSearch;
+  const atom = deps?.atom;
+  if (!deps || !atom || !context?.callerSessionId || context.principal !== "internal" || context.systemCaller) return;
+  let explicit = false;
+  try {
+    const sql = await atom.sql();
+    if (!(await multiUserState(sql)).enabled) return;
+    const person = await identify(deps, context.callerSessionId);
+    if ("reason" in person) {
+      if (!requested?.includes("/")) return;
+      const [owner] = await sql<
+        { email: string; display_name: string | null }[]
+      >`SELECT email,display_name FROM users u JOIN sessions s ON s.created_by_user_id=u.id WHERE s.session_id=${context.callerSessionId}`;
+      if (!owner || ![owner.email, owner.display_name].some((p) => p && lower(requested).startsWith(lower(p) + "/")))
+        return;
+      return { error: messages[person.reason]! };
+    }
+    const id = person.id;
+    const [user] = await sql<
+      { email: string; display_name: string | null }[]
+    >`SELECT email,display_name FROM users WHERE id=${id} AND NOT disabled`;
+    if (!user) return;
+    const prefixes = [user.display_name?.trim() || user.email, user.email];
+    if (requested?.includes("/")) {
+      explicit = prefixes.some(
+        (p) => lower(requested).startsWith(lower(p) + "/") && !requested.slice(p.length + 1).includes("/"),
+      );
+      if (!explicit) return;
+    }
+    async function read(node_id: string, list = false) {
+      const response = await callAtomAsPerson(
+        atom!,
+        id,
+        "personal_skills",
+        { name: "compile_subtree", arguments: { node_id, depth: list ? 1 : 0, include_ids: true, titles_only: list } },
+        context?.signal,
+      );
+      if ("reason" in response) throw new Failure(response.reason);
+      const parsed = envelope.safeParse(response.result);
+      if (!parsed.success) throw new Failure("unavailable");
+      const text = parsed.data.content[0].text;
+      if (/<!--\s*truncated/i.test(text)) throw new Failure("unavailable");
+      return text;
+    }
+    const [saved] = await sql<
+      { atom_node_id: string }[]
+    >`SELECT atom_node_id FROM atom_skill_branches WHERE user_id=${id} ORDER BY created_at DESC LIMIT 1`;
+    let listing: string | undefined;
+    if (saved) {
+      try {
+        listing = await read(saved.atom_node_id, true);
+      } catch (e) {
+        if (!explicit || !(e instanceof Failure) || e.message !== "unavailable") throw e;
+      }
+    }
+    if (listing === undefined) {
+      if (!explicit) return;
+      const branch = await ensureAtomSkillBranch(atom, id);
+      if ("reason" in branch) throw new Failure(branch.reason);
+      listing = await read(branch.nodeId, true);
+    }
+    const names = new Map<string, SkillCatalogEntry | null>();
+    for (const line of listing.split(/\r?\n/)) {
+      const match = /^\s*├── (.+) <!-- node:(\S+) card:\S+ depth:1\b(.*) -->$/.exec(line);
+      if (!match || !/\bchars:[1-9]/.test(match[3]!) || match[3]!.includes("symlink:true")) continue;
+      const title = match[1]!.trim();
+      if (!title || title.includes("/")) continue;
+      const key = lower(title);
+      names.set(key, names.has(key) ? null : { name: title, description: "", bodyNodeId: "personal:" + match[2] });
+    }
+    const entries: SkillCatalogEntry[] = [];
+    const fullNames: string[] = [];
+    for (const [key, entry] of names) {
+      if (!entry) {
+        if (requested && [key, ...prefixes.map((p) => lower(p) + "/" + key)].includes(lower(requested)))
+          return { error: "Rename duplicate personal skills in Atom before loading." };
+        continue;
+      }
+      fullNames.push(prefixes[0] + "/" + entry.name);
+      entries.push(entry, ...prefixes.map((p) => ({ ...entry, name: p + "/" + entry.name })));
+    }
+    async function readBody(ref: string) {
+      let nodeId = ref.slice("personal:".length);
+      let markdown = stripCompileHeader(await read(nodeId)).trim();
+      if (/^body_node_id:/m.test(markdown)) {
+        let data;
+        try {
+          data = parse(markdown);
+        } catch {
+          /* Plain Markdown. */
+        }
+        if (typeof data?.description === "string" && typeof data.body_node_id === "string") {
+          nodeId = data.body_node_id;
+          markdown = stripCompileHeader(await read(nodeId)).trim();
+        }
+      }
+      if (!markdown) throw new Failure("unavailable");
+      return { nodeId, markdown, childCount: 0 };
+    }
+    return { entries, fullNames, readBody, explicit };
+  } catch (e) {
+    return explicit ? { error: personalFailure(e) } : undefined;
+  }
+}
+export function personalFailure(e: unknown) {
+  return (e instanceof Failure && messages[e.message]) || messages.unavailable!;
+}

@@ -412,3 +412,7 @@ Each own key has its own entry under **Settings → MCP → Servers**, with the 
 - Later edits to the shared entry are not copied. Change the own entry too, for example when the Atom URL changes.
 - The entry can't be deleted while its profile's own key is on. Turn the key off and sync first. Without an Atom connection, turn the key off, then put the shared entry in the profile in place of its own one yourself.
 - A copy of the profile uses the same entry and key. While a copy uses it, the original profile can't be deleted.
+
+## Personal skill branches
+
+While multi-user features are on, the five-minute Atom key check also provisions missing private skill branches for active people. Loading a skill with your display name or email prefix can provision a missing branch immediately. An Atom Admin must change the role or access for a read-only account or an Admin restricted to branches before provisioning can succeed. A viewer who still has access to an existing branch can keep reading it. Each load uses the person's own Atom key and reads the text again. See [Personal skills](agents-and-tools.md#personal-skills).
