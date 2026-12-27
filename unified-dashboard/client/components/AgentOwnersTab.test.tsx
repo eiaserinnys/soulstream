@@ -200,7 +200,9 @@ it.each([
   [409, "atom_refused", "refused"],
   [503, "disconnected", "offline"],
   [503, "unavailable", "offline"],
-  [409, "future_reason", "failed"],
+  [409, "future_reason", "changed"],
+  [409, "", "changed"],
+  [503, "future_reason", "failed"],
   [422, "", "failed"],
 ] as const)("handles branch refusal %s %s", async (status, reason, message) => {
   const { request } = await show([branch]);
@@ -216,11 +218,25 @@ it.each([
     await click(buttonByText("admin.handover.checkAtom", dialog as HTMLElement));
     expect(request.mock.calls[4]).toEqual(["/api/admin/handovers", expect.objectContaining({method:"POST", body:'{"user_id":"old"}'})]);
     expect(request.mock.calls.slice(5).some(([url]) => url === "/api/admin/handovers")).toBe(true);
+  } else if (message === "changed") {
+    await click(buttonByText("admin.agentOwners.refresh", dialog as HTMLElement));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(request.mock.calls.slice(4).some(([url]) => url === "/api/admin/handovers")).toBe(true);
+    expect(request.mock.calls.filter(([url]) => url === "/api/admin/handovers/decide")).toHaveLength(1);
   } else {
     if (status === 422) await chooseRecipient();
     await confirm();
     expect(request.mock.calls[4]).toEqual(request.mock.calls[3]);
   }
+});
+
+it("reloads the directory and handovers on a conflicting Atom check", async () => {
+  const { host, request } = await show([], [{ ...leaver, atom_branches_pending: true, atom_state: "waiting" }], 409);
+  await click(buttonByText("admin.handover.checkAtom"));
+  await waitFor(() => expect(request.mock.calls.slice(4).map(([url]) => url)).toEqual(
+    expect.arrayContaining(["/api/admin/handovers", "/api/admin/users"]),
+  ));
+  expect(host.textContent).not.toContain("admin.handover.checkFailed");
 });
 
 it("keeps pending branches visible through a single recheck and reports failure", async () => {

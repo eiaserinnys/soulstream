@@ -115,6 +115,14 @@ export function AgentOwnersTab({ request = fetch, onAtom }: { onAtom?: () => voi
   const branch = action?.item.kind === "atom_branch";
   const changedRow = error === "branchChanged" ? data?.handovers.find(row => row.id === action?.item.handover_id) : undefined;
 
+  function refreshList() {
+    returnFocus.current = list.current;
+    setAgent(null);
+    setAction(null);
+    setError(null);
+    reload();
+  }
+
   async function checkAtom(row: Handover, button: HTMLButtonElement) {
     if (busy || !data) return;
     setBusy(true);
@@ -125,6 +133,10 @@ export function AgentOwnersTab({ request = fetch, onAtom }: { onAtom?: () => voi
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: row.user_id }),
       });
+      if (response.status === 409) {
+        if (!action) list.current?.focus();
+        return refreshList();
+      }
       if (!response.ok) throw new Error();
       const history = await request(handoversPath);
       if (!history.ok) throw new Error();
@@ -177,7 +189,7 @@ export function AgentOwnersTab({ request = fetch, onAtom }: { onAtom?: () => voi
       });
       if (branch && !response.ok) {
         const body = await response.json().catch(() => null);
-        return setError(branchErrors.get(body?.reason) ?? "failed");
+        return setError(branchErrors.get(body?.reason) ?? (response.status === 409 ? "changed" : "failed"));
       }
       if (response.status === 409) return setError("changed");
       if (response.status === 422 && give) return setError("denied");
@@ -360,13 +372,7 @@ export function AgentOwnersTab({ request = fetch, onAtom }: { onAtom?: () => voi
           </DialogPanel>
           <DialogFooter>
             {changedRow ? checkButton(changedRow, true) : error === "changed" ? (
-              <Button size="sm" onClick={() => {
-                returnFocus.current = list.current;
-                setAgent(null);
-                setAction(null);
-                setError(null);
-                reload();
-              }}>{t("admin.agentOwners.refresh")}</Button>
+              <Button size="sm" onClick={refreshList}>{t("admin.agentOwners.refresh")}</Button>
             ) : (
               <Button size="sm" className={busyButtonClassName} onClick={() => agent ? handOver() : submit()} aria-disabled={busy || undefined} disabled={give && recipient === null}>
                 {action ? label("do_" + action.decision) : t("admin.agentOwners.confirm")}

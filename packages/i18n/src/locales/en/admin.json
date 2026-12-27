@@ -90,7 +90,7 @@
   },
   "handover": {
     "atom_branch": "Atom branch",
-    "branch_given": "The branch moves to the new owner’s personal skills. They and Admins can read it. Access granted manually in Atom stays in place. The new owner can’t read earlier versions.",
+    "branch_given": "The branch moves to the new owner’s personal skills. They and Admins can read it. Access granted manually in Atom stays in place. Access to earlier versions depends on the new owner’s existing Atom permissions.",
     "branch_kept": "Admins keep this branch. You can’t delete the person while their personal skills branch is kept.",
     "branch_deleted": "This also deletes every card under the branch in Atom.",
     "checkAtom": "Check Atom again",
