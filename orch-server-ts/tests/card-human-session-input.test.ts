@@ -13,6 +13,16 @@ it("ignores whitespace-only direct input", async () => {
   expect(cards.addComment).not.toHaveBeenCalled();
 });
 
+it("skips mirroring if the selected card was cancelled", async () => {
+  const cards = {
+    getDirectInputCardId: vi.fn(async () => "card"),
+    getCard: vi.fn(async () => ({ card: { id: "card", version: 2, status: "cancelled", archived: false, assignee_kind: "session", assignee_session_id: "owner" } })),
+    addComment: vi.fn(),
+  };
+  await recordDirectHumanSessionInput(cards as never, "owner", "Hello", { source: "browser", user_id: "a@b" });
+  expect(cards.addComment).not.toHaveBeenCalled();
+});
+
 it("re-reads the card after one version conflict", async () => {
   const row = { id: "card", version: 1, archived: false, assignee_kind: "session", assignee_session_id: "owner" };
   const addComment = vi.fn().mockRejectedValueOnce(new CardVersionConflict("card", "card", 1, 2)).mockResolvedValue({});
