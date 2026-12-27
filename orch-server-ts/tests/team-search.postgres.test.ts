@@ -446,7 +446,7 @@ it("preserves visible session order and best excerpts against the original ranki
     SELECT count(*)::int AS total FROM event_search_documents
     JOIN event_search_session_keys USING (session_key)
     JOIN sessions USING (session_id) WHERE folder_id='ranking'`;
-  expect(indexed.total).toBe(111);
+  expect(indexed).toMatchObject({ total: 111 });
   await sql.begin(async (tx) => {
     await tx`SET LOCAL soulstream.skip_event_search_index='on'`;
     await tx`DELETE FROM events WHERE session_id='rank-15'`;
