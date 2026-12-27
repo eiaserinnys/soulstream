@@ -384,6 +384,7 @@ async function main(): Promise<void> {
     }
     await runtime.completionSettlementWorker.stop(5_000);
     runtime.worktreeSweeper?.stop();
+    runtime.incomingCacheSweeper?.stop();
     runtime.sessionPageBindingService.stop();
     await runtime.runnerOrphanReaper?.stop();
     await runtime.runnerRecoveryCoordinator?.stop();

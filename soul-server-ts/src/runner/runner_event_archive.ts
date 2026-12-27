@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { AttachmentDescriptor } from "@soulstream/wire-schema/attachments";
@@ -46,16 +46,27 @@ export async function archiveRunnerEvent(
   try {
     await mkdir(sessionDirectory, { recursive: true });
     await writeFile(localPath, input.content.body, { encoding: "utf8", mode: 0o600 });
-    return await input.host.call(
-      "event_archive",
-      "register",
-      [localPath, name, input.content.mimeType],
-      {
-        timeoutMs: EVENT_ARCHIVE_HOST_DEADLINE_MS,
-        deadlineMs: EVENT_ARCHIVE_HOST_DEADLINE_MS,
-        attempts: 1,
-      },
-    ) as AttachmentDescriptor;
+    try {
+      return await input.host.call(
+        "event_archive",
+        "register",
+        [localPath, name, input.content.mimeType],
+        {
+          timeoutMs: EVENT_ARCHIVE_HOST_DEADLINE_MS,
+          deadlineMs: EVENT_ARCHIVE_HOST_DEADLINE_MS,
+          attempts: 1,
+        },
+      ) as AttachmentDescriptor;
+    } finally {
+      await unlink(localPath).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") {
+          input.logger.warn(
+            { err: error, sessionId: input.sessionId, eventType: input.eventType, localPath },
+            "Runner event archive temp file cleanup failed",
+          );
+        }
+      });
+    }
   } catch (error) {
     input.logger.warn(
       { err: error, sessionId: input.sessionId, eventType: input.eventType, name },
