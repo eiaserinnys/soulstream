@@ -834,13 +834,13 @@ describe("Claude endpoint environment precedence", () => {
   });
 });
 
-it("queues cross-person steering and keeps same-person steering live", async () => {
+it("holds narrower steering for restricted execution", async () => {
   const { steeringNextTurn } = await import("../src/session/session_command_router.js");
   const teammate = [{ kind: "user" as const, userId: "teammate" }];
-  expect(steeringNextTurn("session", "member", teammate)).toBe(true);
-  expect(steeringNextTurn("session", "admin", teammate)).toBe(true);
-  expect(steeringNextTurn("session", "teammate", teammate)).toBe(false);
-  expect(steeringNextTurn("session", "admin", [{ kind: "user", userId: "admin2" }])).toBe(true);
+  expect(steeringNextTurn(true, "session", "member", teammate)).toBe(true);
+  expect(steeringNextTurn(true, "session", "admin", teammate)).toBe(true);
+  expect(steeringNextTurn(true, "session", "teammate", teammate)).toBe(false);
+  expect(steeringNextTurn(false, "session", "admin", [{ kind: "user", userId: "admin2" }])).toBe(false);
 });
 
 describe("SessionCommandRouter node concurrency saturation", () => {

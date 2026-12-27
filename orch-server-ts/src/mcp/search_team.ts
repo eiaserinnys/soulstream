@@ -4,7 +4,7 @@ import { readFolderPolicy } from "../board/folder_policy.js";
 import { teamSearch, type SearchDependencies } from "../search/team_search.js";
 import type { Identity } from "../search/team_atom.js";
 import { resolveAgentEffectivePermission } from "../session/agent_effective_permission.js";
-import { singleRunPerson } from "../session/single_run_person.js";
+import { EXTERNAL_DELIVERY_SOURCES, singleRunPerson } from "../session/single_run_person.js";
 import type { McpToolHandler } from "./types.js";
 
 async function identify({ sql }: SearchDependencies, session: string): Promise<Identity> {
@@ -20,7 +20,7 @@ async function identify({ sql }: SearchDependencies, session: string): Promise<I
           WHERE scope.target_session_id = s.session_id AND scope.delivery_id = delivery.id
         ) OR EXISTS (
           SELECT 1 FROM session_deliveries input
-          WHERE input.delivery_id = delivery.id AND input.source = 'external'
+          WHERE input.delivery_id = delivery.id AND input.source = ANY(${EXTERNAL_DELIVERY_SOURCES}::text[])
         )
       )
     LIMIT 1

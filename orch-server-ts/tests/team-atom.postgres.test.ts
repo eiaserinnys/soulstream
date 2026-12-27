@@ -330,16 +330,18 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
     const beforeMixedTurn = atomCalls;
     await tool("admin-run", "shared_run");
     expect(atomCalls).toBe(beforeMixedTurn);
-    await sql`UPDATE session_deliveries SET source='external' WHERE delivery_id=${deliveryIds[0]!}`;
-    expect(await setSteeringExecutionTurn(sql, {
-      sessionId: "admin-run",
-      nodeId: "local",
-      registrationId: "active",
-      turnId: "external-turn",
-      deliveryIds: [deliveryIds[0]!],
-    })).toBe(true);
-    await tool("admin-run", "shared_run");
-    expect(atomCalls).toBe(beforeMixedTurn);
+    for (const source of ["external", "external_mcp"]) {
+      await sql`UPDATE session_deliveries SET source=${source} WHERE delivery_id=${deliveryIds[0]!}`;
+      expect(await setSteeringExecutionTurn(sql, {
+        sessionId: "admin-run",
+        nodeId: "local",
+        registrationId: "active",
+        turnId: source,
+        deliveryIds: [deliveryIds[0]!],
+      })).toBe(true);
+      await tool("admin-run", "shared_run");
+      expect(atomCalls).toBe(beforeMixedTurn);
+    }
     const snapshot = await buildNodeSnapshot(sql as unknown as LivePostgresSql, "local");
     expect(
       JSON.stringify([snapshot, logs, audit.mock.calls, await sql`SELECT * FROM audit_entries`]),
