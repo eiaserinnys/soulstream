@@ -1,7 +1,7 @@
 import type { DashboardUserRepository } from "../runtime/live_dashboard_access_provider.js";
 import type { SessionOwnerResolver } from "../session/session_owner.js";
 
-type CardCreatorActor = { actor_session_id: string | null; actor_user_id: string | null };
+type CardCreatorActor = { actor_session_id: string | null; actor_user_id: string | null; direct_team: boolean; original_caller_email: string | null };
 
 /**
  * 카드의 소유 사용자를 정한다. 카드를 만든 세션/사용자의 소유 사용자를
@@ -18,10 +18,11 @@ export async function resolveCardOwnerEmail(cardId: string, deps: {
     const user = await deps.findUserByEmail(creator.actor_user_id);
     return user?.email ?? null;
   }
+  // A direct team PAS has no permanent human owner. Its creation audit
+  // records who was controlling it when the card was created.
+  if (creator?.direct_team) return creator.original_caller_email;
   if (creator?.actor_session_id) {
-    const owner = await deps.resolveSessionOwner(creator.actor_session_id);
-    // A current team turn controller is not the creator of an existing card.
-    return owner?.team ? null : owner?.ownerEmail ?? null;
+    return (await deps.resolveSessionOwner(creator.actor_session_id))?.ownerEmail ?? null;
   }
   return null;
 }

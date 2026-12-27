@@ -1,3 +1,8 @@
+import { randomUUID } from "node:crypto";
+import { browserCardCallerInfo, queuedCardCallerInfo } from "../src/cards/card_caller_language.js";
+import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
+import type { RepositorySql } from "../src/cards/control_plane/card_types.js";
+import { appendFolderOperation } from "../src/folders/folder_operation_store.js";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
 import { createAgentOwnerAccessChange } from "../src/admin/agent_owner_access_change.js";
 import { resolveCardOwnerEmail } from "../src/cards/card_question_board.js";
@@ -8,7 +13,7 @@ import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import Fastify from "fastify";
 import { expect, it } from "vitest";
 import { registerAgentOwnersRoutes } from "../src/admin/agent_owners_routes.js";
-import { resolveAgentEffectivePermission } from "../src/session/agent_effective_permission.js";
+import { resolveAgentEffectivePermission, sessionToolOwner } from "../src/session/agent_effective_permission.js";
 import { boardAuditActor } from "../src/audit/board_audit_actor.js";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 
@@ -112,13 +117,63 @@ it("retains team ownership across persistence changes with an inactive creator",
   } finally { await db.cleanup(); }
 });
 
-it("does not send a team-created card question to the current controller", async () => {
-  const ownerEmail = await resolveCardOwnerEmail("card", {
-    cardCreatorActor: async () => ({ actor_session_id: "team", actor_user_id: null }),
-    findUserByEmail: async () => null,
-    resolveSessionOwner: async () => ({ team: true, ownerEmail: "controller@example.test", callerInfo: {} }),
-  });
-  expect(ownerEmail).toBeNull();
+it("keeps original card callers when a different user controls the team PAS", async () => {
+  const db = await openIsolatedPostgres();
+  const { sql } = db;
+  try {
+    const [original, later] = await sql<{id:string; email:string}[]>`
+      INSERT INTO users(email) VALUES ('original@example.test'),('later@example.test') RETURNING id,email`;
+    await sql`INSERT INTO folders(id,name) VALUES ('A','A')`;
+    const [profile] = await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id)
+      VALUES ('agent','Agent',${original!.id}) RETURNING principal_id`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+      SELECT id,'agent_profile',${profile!.principal_id} FROM roles WHERE system_key='admin'`;
+    await sql`INSERT INTO sessions(session_id,pas_kind,agent_id,caller_session_id,agent_owner_user_id,metadata,node_id,execution_registration_id)
+      VALUES ('team','team','agent',NULL,NULL,'[]','worker','reg'),
+        ('child',NULL,'agent','team',NULL,'[]',NULL,NULL),
+        ('personal','extra','agent','team',${original!.id},'[{"type":"persistent_session","value":{"enabled":true}}]',NULL,NULL)`;
+    await sql`INSERT INTO steering_launch_invokers VALUES ('session','child',ARRAY[${original!.id}::uuid],'{}')`;
+    const steer = async (userId: string) => {
+      const deliveryId = randomUUID();
+      await sql`INSERT INTO session_deliveries(delivery_id,target_session_id,relation_key,intent,source,payload_hash)
+        VALUES (${deliveryId},'team',${deliveryId},'human_live_steer','user_message','x')`;
+      await recordSteeringDeliveryInvoker(sql, deliveryId, { actorUserId: userId }, true);
+      expect(await setSteeringExecutionTurn(sql, {
+        sessionId: "team", nodeId: "worker", registrationId: "reg", turnId: deliveryId, deliveryIds: [deliveryId],
+      })).toBe(true);
+    };
+    const create = async (cardId: string, sessionId: string) => {
+      await sql`INSERT INTO cards(id,folder_id,position_key,title,request)
+        VALUES (${cardId},'A',${cardId},${cardId},'request')`;
+      await appendFolderOperation(sql as unknown as RepositorySql, {
+        id: randomUUID(), folderId: "A", targetKind: "card", targetId: cardId,
+        operationType: "create_card", actorKind: "agent", actorSessionId: sessionId,
+        actorEventId: null, payload: {},
+      });
+    };
+    await create("unattributed", "team");
+    await steer(original!.id);
+    await create("direct", "team");
+    await create("child-card", "child");
+    await create("personal-card", "personal");
+    await steer(later!.id);
+
+    const repository = new CardDispatchRepository(async () => sql);
+    const resolveSessionOwner = async (id: string) => sessionToolOwner(await resolveAgentEffectivePermission(sql, id), false);
+    const ownerEmail = (cardId: string) => resolveCardOwnerEmail(cardId, {
+      cardCreatorActor: id => repository.cardCreatorActor(id),
+      findUserByEmail: async () => null,
+      resolveSessionOwner,
+    });
+    expect((await resolveSessionOwner("team"))?.ownerEmail).toBe(later!.email);
+    expect(await ownerEmail("unattributed")).toBeNull();
+    const launch = { ownerEmail, resolveAccountLanguage: async (email: string) => email === original!.email ? "ko" as const : "en" as const };
+    for (const id of ["direct", "child-card", "personal-card"]) {
+      expect(await ownerEmail(id)).toBe(original!.email);
+      expect(await queuedCardCallerInfo(id, launch)).toEqual({ source: "system", email: original!.email, language: "ko" });
+      expect(await browserCardCallerInfo(id, null, launch)).toEqual({ source: "browser", language: "ko" });
+    }
+  } finally { await db.cleanup(); }
 });
 
 it("selects only the team turn invoked by the departing user", async () => {
