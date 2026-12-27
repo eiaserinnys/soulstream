@@ -86,24 +86,34 @@ export async function searchSessions(
       WITH visible AS MATERIALIZED (
         SELECT session_id,folder_id,display_name,updated_at,left(prompt,2000) AS prompt
         FROM sessions WHERE folder_id=ANY(${folders}::text[]) AND coalesce(session_type,'')<>'llm'
+      ), query_terms AS (
+        SELECT DISTINCT term FROM unnest(event_search_tokenize(${q})) AS terms(term)
       ), matches AS (
         SELECT s.session_id,m.priority,m.matched,NULL::integer AS event_id
         FROM visible s LEFT JOIN session_digests d USING(session_id)
         CROSS JOIN LATERAL (VALUES (1,s.display_name),(2,s.prompt),(3,d.highlight),(4,d.narrative)) m(priority,matched)
         WHERE strpos(lower(m.matched),lower(${q}))>0
+           OR (m.priority=2 AND EXISTS (SELECT 1 FROM query_terms) AND NOT EXISTS (
+             SELECT term FROM query_terms
+             EXCEPT SELECT unnest(event_search_tokenize(m.matched))
+           ))
         UNION ALL
         SELECT session_id,5,session_id,id FROM session_id_search(${q},${types}::text[],NULL,${folders}::text[])
         WHERE strpos(lower(session_id),lower(${q}))>0
         UNION ALL
         SELECT session_id,6,searchable_text,id FROM event_search(
           ${q},ARRAY(SELECT session_id FROM visible),NULL,${types}::text[],${folders}::text[])
+      ), ranked AS (
+        SELECT *, strpos(lower(matched),lower(${q}))>0 AS phrase_match,
+          (SELECT count(*) FROM query_terms WHERE term=ANY(event_search_tokenize(matched))) AS term_count
+        FROM matches
       ), best AS (
-        SELECT DISTINCT ON(session_id) session_id,priority,matched FROM matches
-        ORDER BY session_id,priority,event_id DESC
+        SELECT DISTINCT ON(session_id) session_id,priority,matched,phrase_match,term_count FROM ranked
+        ORDER BY session_id,priority,phrase_match DESC,term_count DESC,event_id DESC
       )
       SELECT s.session_id,s.folder_id,s.display_name,s.updated_at,b.matched
       FROM best b JOIN visible s USING(session_id)
-      ORDER BY b.priority,s.updated_at DESC NULLS LAST,s.session_id LIMIT 10`,
+      ORDER BY b.priority,b.phrase_match DESC,b.term_count DESC,s.updated_at DESC NULLS LAST,s.session_id LIMIT 10`,
     );
     for (const s of rows)
       add(s.session_id, s.folder_id, s.display_name, buildSearchPreview(s.matched, q), s.updated_at);

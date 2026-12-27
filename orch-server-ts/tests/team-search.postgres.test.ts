@@ -157,6 +157,7 @@ it("finds interior titles, prompts and transcript-only sessions before hidden hi
   await sql`INSERT INTO sessions(session_id,folder_id,display_name,prompt,status,session_type) VALUES
  ('title-hit','a','Discuss kiwi harvest',null,'idle','claude'),
  ('prompt-hit','a','Planning','Discuss kiwi harvest','idle','claude'),
+ ('separated-prompt','a','Planning','Discuss kiwi then harvest','idle','claude'),
  ('second-event','a','Transcript',null,'idle','claude'),('event-hit','a','Meeting',null,'idle','claude')`;
   await sql`INSERT INTO events(session_id,id,event_type,searchable_text) VALUES ('second-event',1,'assistant_message','harvest harvest kiwi'),('event-hit',1,'user_message','Discuss kiwi harvest kiwi')`;
   await sql`SELECT process_event_search_outbox_batch(500)`;
@@ -166,11 +167,13 @@ it("finds interior titles, prompts and transcript-only sessions before hidden hi
     ).json();
   const before = await search();
   const twoWords = await search("kiwi harvest");
-  expect(twoWords.results.length).toBe(4);
+  expect(twoWords.results).toHaveLength(5);
+  expect(twoWords.results).toContainEqual(expect.objectContaining({ id: "separated-prompt" }));
   expect(before.results.map((r: { id: string }) => r.id).sort()).toEqual([
     "event-hit",
     "prompt-hit",
     "second-event",
+    "separated-prompt",
     "title-hit",
   ]);
   expect(before.sources).toContainEqual(expect.objectContaining({ kind: "session", status: "complete" }));
@@ -202,3 +205,23 @@ it("stops blocked text queries at the database deadline", async () => {
     ).rejects.toMatchObject({ code: "57014" });
   });
 });
+
+it("keeps an older full transcript match ahead of more than ten newer partial matches", async () => {
+  const { sql } = db;
+  await sql`INSERT INTO sessions(session_id,folder_id,display_name,status,session_type,updated_at)
+    VALUES ('billing-best','a','Archived meeting','idle','claude',now()-interval '30 days')`;
+  await sql`INSERT INTO sessions(session_id,folder_id,display_name,status,session_type,updated_at)
+    SELECT 'new-meeting-'||n,'a','Meeting','idle','claude',now() FROM generate_series(1,12)n`;
+  await sql`INSERT INTO events(session_id,id,event_type,searchable_text)
+    VALUES ('billing-best',1,'user_message','The billing plan is here'),
+           ('billing-best',2,'user_message','A later lunch plan')`;
+  await sql`INSERT INTO events(session_id,id,event_type,searchable_text)
+    SELECT 'new-meeting-'||n,1,'user_message','Lunch plan for Friday' FROM generate_series(1,12)n`;
+  await sql`SELECT process_event_search_outbox_batch(500)`;
+  const response = await app.inject({ url: "/api/team-search?q=billing%20plan", headers: { person: "a" } });
+  expect(response.statusCode).toBe(200);
+  const answer = response.json();
+  expect(answer.results).toHaveLength(10);
+  expect(answer.results[0]).toMatchObject({ id: "billing-best", excerpt: expect.stringContaining("billing plan") });
+  expect(answer.sources).toContainEqual(expect.objectContaining({ kind: "session", status: "complete" }));
+}, 30000);
