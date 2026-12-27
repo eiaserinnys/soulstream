@@ -11,6 +11,7 @@ import { type CreateSessionNodeCommandPayload, type NodeConnectionSnapshot, InMe
 import type { AgentProfileRecord } from "../node/agent_profile_routes.js";
 import {
   isResourceOverloaded,
+  selectLeastLoadedCandidateNode,
   SessionCreateNodeSelectionError,
   selectNodeForSessionCreate,
   type SessionCreateNodeSelection,
@@ -310,6 +311,10 @@ export class SessionCommandRouter {
     const load = this.registry.getReportedRunnerLoad(nodeId);
     return (load !== undefined && load.runningSessionCount >= load.maxConcurrent)
       || isResourceOverloaded(this.registry.getConnectedNode(nodeId)?.resources);
+  }
+
+  pickLeastLoadedNode(candidateNodeIds: readonly string[]): string | undefined {
+    return selectLeastLoadedCandidateNode(this.registry, candidateNodeIds);
   }
   async waitForNode(nodeId?: string): Promise<void> { await this.registry.waitForNode(nodeId); }
 
