@@ -1,3 +1,4 @@
+import { pageIdentityError } from "../page/page_identity_error.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { BlockOperationDto, PageLinkKind } from "@soulstream/page-model";
@@ -244,6 +245,8 @@ export async function executePageHostOperation(
   try {
     return { status: 200, body: await dispatch(operation, parsed.data, service) };
   } catch (error) {
+    const identity = pageIdentityError(error);
+    if (identity) return failure(identity.status, identity.code, identity.message);
     if ((error as { code?: string })?.code === "HANDOVER_RETRY") return failure(503, "HANDOVER_RETRY", "Page documents are moving; retry");
     if (error instanceof PageYjsPageNotFoundError) return failure(404, error.code, error.message);
     if (error instanceof PageMutationVersionConflictError) return failure(409, error.code, error.message);

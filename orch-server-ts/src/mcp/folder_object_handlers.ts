@@ -69,6 +69,7 @@ async function request(options: FolderControlPlaneHostRouteOptions, operation: s
     return JSON.parse(JSON.stringify(result ?? null)) as unknown;
   } catch (error) {
     const failure = describeFolderOperationError(error);
+    if (failure.code === "TITLE_TAKEN") throw Object.assign(new Error(failure.message), { code: failure.code, statusCode: failure.status });
     if (failure.code === "BUILT_IN_FOLDER") throw error;
     // The legacy folder host envelope contains no conflict details or domain code on the worker error.
     throw Object.assign(new Error(`folder host ${operation} failed: ${failure.message}`), { statusCode: failure.status });

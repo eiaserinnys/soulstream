@@ -70,6 +70,7 @@ async function request(options: McpHostOptions, operation: string, input: Args) 
   const text = JSON.stringify(response.body);
   if (response.status !== 200) {
     const detail = readOrchErrorEnvelopeText({ status: response.status, statusText: STATUS_CODES[response.status] ?? "" }, text);
+    if (detail.code === "TITLE_TAKEN" || detail.code === "BUILT_IN_FOLDER") throw Object.assign(new Error(detail.message), { code: detail.code, statusCode: response.status });
     throw Object.assign(new Error(`page Yjs host ${operation} failed: ${detail.message}`), { code: detail.code, status: response.status, details: detail.details });
   }
   return JSON.parse(text);
@@ -93,16 +94,21 @@ export async function executePageTool(
   };
   const access = await options.cards?.resolveAccess?.();
   if (typeof access?.restricted !== "boolean") return deny();
-  const email = context.principal === "external"
+  let email = context.principal === "external"
     ? context.oauthPerson?.email ?? context.ownedAgent?.ownerEmail
     : context.callerSessionId && !context.systemCaller
       ? (await options.resolveSessionOwner?.(context.callerSessionId))?.ownerEmail : null;
   const page = args.page as Args | undefined;
   const creating = name === "create_page" || (name === "batch_page_operations" && page) ||
     (name === "upsert_page_markdown" && args.title);
-  const folder = (page?.folder_id ?? args.folder_id ?? null) as string | null;
+  let folder = (page?.folder_id ?? args.folder_id ?? null) as string | null;
   const id = (page?.id ?? args.id) as string | undefined;
   const service = options.pages?.service;
+  if (creating && folder === null) {
+    const session = context.principal === "internal" && !context.systemCaller ? context.callerSessionId : undefined;
+    const home = await (await service?.pageAccess?.())?.defaultHome(email ?? null, session ?? undefined);
+    if (home) { folder = home.id; email = home.email; }
+  }
   return pageCall.run({ access, email: email ?? null, creation: creating ? { folder, id } : undefined }, async () => {
     if (access.restricted !== false) {
       const permissions = await service?.pageAccess?.();
@@ -111,7 +117,7 @@ export async function executePageTool(
         if (!pageAllowed(access, folder, "edit") || (id && await permissions.folder(id) !== undefined &&
             !await permissions.can(id, "edit"))) return deny();
       } else {
-        if (!await permissions.any()) return deny();
+        if (name === "find_page" && !await permissions.any()) return deny();
         if (name !== "find_page" && !await permissions.can(args.page_id as string, pageToolRules[name])) {
           return errorResult("Page not found");
         }
