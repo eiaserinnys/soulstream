@@ -123,14 +123,19 @@ export function cardNotificationRecipients(
       ?? (card.assignee_session_id ? await sessionEmail(card.assignee_session_id) : null)
       ?? singleUserEmail();
   }
-  async function resolveSession(sessionId: string) {
+  async function resolveSession(sessionId: string, terminationEventId?: number) {
     const sql = await resolveSql();
+    // Terminal commits clear the registration. Only the snapshot for this event can identify its caller.
+    const invokers = terminationEventId === undefined
+      ? sql`SELECT h.user_ids, h.sender_session_ids
+          FROM steering_active_turns t JOIN steering_turn_history h USING (session_id, turn_id)
+          WHERE t.session_id = s.session_id AND t.active AND t.registration_id = s.execution_registration_id`
+      : sql`SELECT user_ids, sender_session_ids FROM steering_launch_invokers
+          WHERE launch_kind = 'completion' AND launch_id = ${sessionId + ":" + terminationEventId}`;
     const [session] = await sql<{ caller_session_id: string | null; card_id: string | null; team: boolean; turn_email: string | null }[]>`
       SELECT s.caller_session_id, s.card_id, s.pas_kind = 'team' AS team, u.email AS turn_email
       FROM sessions s
-      LEFT JOIN steering_active_turns t ON s.pas_kind = 'team' AND t.session_id = s.session_id
-        AND t.active AND t.registration_id = s.execution_registration_id
-      LEFT JOIN steering_turn_history h ON h.session_id = t.session_id AND h.turn_id = t.turn_id
+      LEFT JOIN LATERAL (${invokers}) h ON s.pas_kind = 'team'
       LEFT JOIN users u ON cardinality(h.user_ids) = 1 AND cardinality(h.sender_session_ids) = 0
         AND u.id = h.user_ids[1] AND NOT u.disabled
       WHERE s.session_id = ${sessionId}

@@ -11,7 +11,7 @@ type SessionRecipient = {
 };
 
 export function createSessionNotificationSink(options: {
-  resolveSession(sessionId: string): Promise<SessionRecipient | null>;
+  resolveSession(sessionId: string, terminationEventId?: number): Promise<SessionRecipient | null>;
   findFolder(sessionId: string): Promise<string | null | undefined> | string | null | undefined;
   notifier: Pick<PushNotifier, "notifySession">;
 }) {
@@ -26,7 +26,7 @@ export function createSessionNotificationSink(options: {
         typeof terminationId === "number" && terminationId === event.appliedEventId;
       const complete = status === "completed" && typeof terminationId === "number" && terminationId === event.appliedEventId;
       if (!delta && !error && !complete && !event.activity) continue;
-      const recipient = await options.resolveSession(sessionId);
+      const recipient = await options.resolveSession(sessionId, complete || error ? terminationId : undefined);
       if (!recipient?.email) continue;
       const folderId = recipient.folderId ?? await options.findFolder(sessionId) ?? undefined;
       const target = { email: recipient.email, sessionId, folderId, cardId: recipient.cardId };

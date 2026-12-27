@@ -679,7 +679,7 @@ export async function createLiveProductionApplication(
     onWarning: (message, error) => context.warn(warningMessage(message, error)),
   });
   const sessionNotificationSink = createSessionNotificationSink({
-    resolveSession: id => notificationRecipients.resolveSession(id),
+    resolveSession: (id, terminationEventId) => notificationRecipients.resolveSession(id, terminationEventId),
     findFolder: id => dbCatalogRepository.folderRouteProvider.findSessionFolderId(id),
     notifier: pushNotifier,
   });
