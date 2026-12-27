@@ -6,10 +6,13 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useFolderDragSurface, useFolderRootDropSurface } from "@seosoyoung/soul-ui";
 import { ProjectNavigationTree } from "./ProjectNavigationTree";
 import { createDomView } from "../tests/dom_test_helpers";
 
-describe("ProjectNavigationTree expansion", () => {
+vi.mock("@seosoyoung/soul-ui", { spy: true });
+
+describe("ProjectNavigationTree", () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -41,12 +44,31 @@ describe("ProjectNavigationTree expansion", () => {
     expect(container.querySelectorAll(".v3-project-tree-icon")).toHaveLength(2);
   });
 
-  function render() {
+  it("uses actual folder parents for reorder and root drop", () => {
+    render(true);
+
+    expect(container.textContent).toContain("Home");
+    expect(useFolderRootDropSurface).toHaveBeenLastCalledWith(["root", "other"]);
+    expect(useFolderDragSurface).toHaveBeenCalledWith(expect.objectContaining({
+      id: "root",
+      data: expect.objectContaining({ parentFolderId: null, siblingIds: ["root", "other"] }),
+    }));
+    expect(useFolderDragSurface).toHaveBeenCalledWith(expect.objectContaining({
+      id: "home",
+      data: expect.objectContaining({ parentFolderId: "people", siblingIds: ["home"] }),
+    }));
+  });
+
+  function render(includeHome = false) {
     flushSync(() => root.render(
       <ProjectNavigationTree
         folders={[
           { status: "open" as const, version: 1, archived: false, id: "root", name: "Root", sortOrder: 0, parentFolderId: null },
           { status: "open" as const, version: 1, archived: false, id: "child", name: "Child", sortOrder: 0, parentFolderId: "root" },
+          ...(includeHome ? [
+            { status: "open" as const, version: 1, archived: false, id: "other", name: "Other", sortOrder: 1, parentFolderId: null },
+            { status: "open" as const, version: 1, archived: false, id: "home", name: "Home", sortOrder: 2, parentFolderId: "people" },
+          ] : []),
         ]}
         selectedFolderId={null}
         isExpanded={(folderId) => localStorage.getItem(`soulstream:folder-tree:expanded:v1:${folderId}`) === "true"}

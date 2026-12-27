@@ -589,7 +589,7 @@ export async function createLiveProductionApplication(
     context.warn("TYPESAFE_API_KEY is not configured; expanded session search will use local ranking.");
   }
   const liveSql = await sqlResolver.resolveSql();
-  const provisionHome = (email: string): Promise<void> => ensureHome(liveSql, email, folderSync);
+  const provisionHome = (email: string): Promise<void> => ensureHome(liveSql, email, folderSync, overrides.pageGate);
   const dbCatalogRepository = createLiveDbCatalogRepository({
     provisionHome,
     systemTimezone: installationSettings.systemTimezone,

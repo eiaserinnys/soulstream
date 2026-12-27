@@ -73,7 +73,14 @@ function ProjectTreeBody({
 }) {
   const { t } = useTranslation();
   const rootIds = roots.map((node) => node.folder.id);
-  const rootDrop = useFolderRootDropSurface(rootIds);
+  const idsByParent = new Map<string | null, string[]>();
+  for (const { folder } of roots) {
+    const parentId = folder.parentFolderId ?? null;
+    const siblings = idsByParent.get(parentId) ?? [];
+    siblings.push(folder.id);
+    idsByParent.set(parentId, siblings);
+  }
+  const rootDrop = useFolderRootDropSurface(idsByParent.get(null) ?? []);
   const folderDragActive = useFolderDragActive();
   return (
     <>
@@ -91,7 +98,7 @@ function ProjectTreeBody({
               key={node.folder.id}
               node={node}
               depth={0}
-              siblingIds={rootIds}
+              siblingIds={idsByParent.get(node.folder.parentFolderId ?? null) ?? []}
               selectedFolderId={selectedFolderId}
               isExpanded={isExpanded}
               onToggleExpanded={onToggleExpanded}

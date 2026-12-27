@@ -13,13 +13,15 @@ import { invitations, invitationHash } from "../src/auth/invitations.js";
 import { createIdentityAwareAdminUsersRepository } from "../src/runtime/live_admin_users_route_provider.js";
 import { randomUUID } from "node:crypto";
 import Fastify from "fastify";
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 import { registerMultiUserRoutes } from "../src/admin/multi_user_routes.js";
 import { ensureHome, installHomeRetry } from "../src/folders/homes.js";
 import { readFolderPolicy } from "../src/board/folder_policy.js";
 import { FolderProjectIdentityService } from "../src/folders/folder_project_identity_service.js";
 import { SqlFolderProjectIdentityRepository } from "../src/folders/folder_project_identity_repository.js";
+import { HandoverGate } from "../src/runtime/handover_gate.js";
+import { saveMultiUser } from "../src/settings/multi_user.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 
 it("provisions private homes only on opt-in and protects their identities while off", async () => {
@@ -319,3 +321,27 @@ it("provisions private homes only on opt-in and protects their identities while 
     await db.cleanup();
   }
 }, 60000);
+
+it("waits for the page gate before committing People and home pages", async () => {
+  const db = await openIsolatedPostgres();
+  const { sql } = db;
+  const live = sql as unknown as LivePostgresSql;
+  const gate = new HandoverGate();
+  const admission = vi.spyOn(gate, "run");
+  try {
+    await sql`INSERT INTO users(email, display_name, is_admin, disabled)
+      VALUES ('admin@test', 'Admin', true, false)`;
+    expect(await saveMultiUser(sql, "admin@test", true, 0)).toBe(true);
+    const provisioning = ensureHome(live, "admin@test", { hydratePage: async () => {} }, gate);
+    try {
+      await expect.poll(() => admission.mock.calls.length).toBe(1);
+      expect(await sql`SELECT id FROM pages WHERE title IN ('People', 'Home: Admin')`).toHaveLength(0);
+    } finally {
+      gate.open();
+      await provisioning;
+    }
+    expect(await sql`SELECT id FROM pages WHERE title IN ('People', 'Home: Admin')`).toHaveLength(2);
+  } finally {
+    await db.cleanup();
+  }
+});

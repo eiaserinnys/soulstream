@@ -1,3 +1,4 @@
+import { guardMethods, type HandoverGate } from "../runtime/handover_gate.js";
 import type { FolderProjectIdentityServiceConfig } from "./folder_project_identity_contracts.js";
 import type { AuthJwtHelper } from "../auth/auth_routes.js";
 import { randomUUID } from "node:crypto";
@@ -9,15 +10,15 @@ import { FolderProjectIdentityService } from "./folder_project_identity_service.
 export type HomeProvisioner = (email: string) => Promise<void>;
 export type FolderSync = Pick<FolderProjectIdentityServiceConfig, "hydratePage" | "onCommitted" | "onPageUpdated">;
 
-export async function ensureHome(sql: LivePostgresSql, email: string, sync: FolderSync) {
+export async function ensureHome(sql: LivePostgresSql, email: string, sync: FolderSync, pageGate?: HandoverGate) {
   try {
     if (!(await multiUserState(sql)).enabled) return;
     const [person] = await sql`SELECT id, display_name FROM users WHERE email=${email} AND NOT disabled`;
     if (!person) return;
     const userId = String(person.id);
     const name = String(person.display_name ?? "").trim() || email.split("@")[0];
-    const root = await ensureFolder(sql, "People", null, null, sync);
-    await ensureFolder(sql, "Home: " + name, userId, root, sync);
+    const root = await ensureFolder(sql, "People", null, null, sync, pageGate);
+    await ensureFolder(sql, "Home: " + name, userId, root, sync, pageGate);
   } catch {
     console.warn("Home provisioning failed. Will retry at sign-in.");
   }
@@ -29,12 +30,14 @@ async function ensureFolder(
   userId: string | null,
   parentFolderId: string | null,
   sync: FolderSync,
+  pageGate?: HandoverGate,
 ) {
   const repository = new SqlFolderProjectIdentityRepository(
     { resolveSql: async () => sql, close: async () => {} },
     userId ? { kind: "home", userId } : { kind: "people_root" },
   );
-  const service = new FolderProjectIdentityService({ repository, ...sync });
+  const identity = new FolderProjectIdentityService({ repository, ...sync });
+  const service = pageGate ? guardMethods(identity, pageGate, ["create", "mutateFromFolder"]) : identity;
   const actor = { actorKind: "system" as const };
   for (let attempt = 0; ; attempt++) {
     const [existing] = userId
