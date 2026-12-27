@@ -1,5 +1,8 @@
 {
   "teams": {
+    "example": "从示例开始",
+    "exampleName": "实施团队",
+    "exampleDescription": "负责人规划工作并检查结果。其他成员负责调研、开发和交付。",
     "invalidRole": "请为角色卡输入有效的 UUID，或将该字段留空。",
     "chooseAgent": "请为空位选择智能体或移除该位置。",
     "title": "智能体团队",

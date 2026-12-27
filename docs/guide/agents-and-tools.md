@@ -193,6 +193,8 @@ Select **Disconnect** next to a sign-in and confirm to end access for that conne
 
 A signed-in person can create a personal team. An Admin can also create a shared team, which has no owner. The creator of a personal team and all Admins can manage it. For everyone else the highest grant from a direct or group role applies. **View** shows the members, **use** adds starting the team, **edit** adds changing it, and **manage** adds deletion. Admins grant access through roles. A team grants no access to folders, profiles or model accounts.
 
+If your team list is empty and you can use both `card-lead` and `builder`, **Start from an example** fills in an implementation team with `card-lead` as lead, `builder`, and whichever of `researcher` and `delivery` are available. No team is created until you save. Before starting the team, choose a model for the lead unless its agent settings already specify one.
+
 Use `GET /api/agent-teams` to list visible teams and `POST` to create one with a name, optional description, optional `shared` flag and ordered `members`. Each of up to 30 places has an agent ID, an optional role card node ID and model preset, and a lead mark. Use `GET /api/agent-teams/:id` to read one. Send the revision and the complete list with `PUT` to save, preserving the IDs of retained places. After a 409, reload before editing again. Ownership stays fixed. Use `DELETE` to remove the team. Deleting a user who owns or created a team returns 409 `USER_IN_USE` while that team exists.
 
 Adding an agent or moving one into a different place requires use access to that agent. Choosing a new preset requires permission to use it on the selected node. Editors can keep unchanged places even when they lack those permissions.

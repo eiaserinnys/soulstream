@@ -1,5 +1,8 @@
 {
   "teams": {
+    "example": "例から始める",
+    "exampleName": "実装チーム",
+    "exampleDescription": "リーダーが作業を計画し、結果を確認します。他のメンバーは調査、実装、納品を担当します。",
     "invalidRole": "役割カードの ID は UUID で入力するか、空欄にしてください。",
     "chooseAgent": "空き枠にエージェントを指定するか、枠を削除してください。",
     "title": "エージェントチーム",
