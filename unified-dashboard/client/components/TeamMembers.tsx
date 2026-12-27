@@ -1,11 +1,11 @@
-import { useRef } from "react";
+import { useLayoutEffect, useReducer, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Input, type AgentInfo } from "@seosoyoung/soul-ui";
 import { AgentSelectionField } from "../v3/AgentSelectionField";
 import { ModelPresetPicker } from "./agent-settings/ModelPresetPicker";
 import type { ModelPresetUnion } from "./agent-settings/model-preset-union";
 import { SettingsAlert, SettingsField, SettingsGroupBox } from "./config/SettingsListDetail";
-import type { Place } from "./agent-teams-api";
+import { displayPlaces, type Place } from "./agent-teams-api";
 
 export function teamNeedsRepair(members: Place[]) {
   return !members.some(member => member.isLead) || members.some(member => !member.agentId);
@@ -19,8 +19,11 @@ export function TeamMembers({ members, agents, models, onChange }: {
 }) {
   const { t } = useTranslation();
   const add = useRef<HTMLButtonElement>(null);
-  const ordered = members.map((member, index) => ({ member, index }))
-    .sort((a, b) => Number(b.member.isLead) - Number(a.member.isLead));
+  const [removals, focusAdd] = useReducer((n: number) => n + 1, 0);
+  useLayoutEffect(() => {
+    if (removals) add.current?.focus();
+  }, [removals]);
+  const ordered = displayPlaces(members);
   return <>
     {teamNeedsRepair(members) && <SettingsAlert>
       {!members.some(m => m.isLead && m.agentId) && <p>{t("admin.teamMembers.noLead")}</p>}
@@ -50,7 +53,7 @@ export function TeamMembers({ members, agents, models, onChange }: {
             </Button>
             <Button variant="outline" onClick={() => {
               onChange(members.filter((_, i) => i !== index));
-              requestAnimationFrame(() => add.current?.focus());
+              focusAdd();
             }}>{t("admin.teamMembers.remove")}</Button>
           </div>
         </div> : <div className="break-words">

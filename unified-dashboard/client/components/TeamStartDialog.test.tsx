@@ -7,7 +7,7 @@ import { TeamStartDialog } from "./TeamStartDialog";
 import { teamStart as copy } from "../../../packages/i18n/src/locales/ko/admin.json";
 
 enableReactAct();
-async function mount(request: typeof fetch, lead = true, filled = true) {
+async function mount(request: typeof fetch, lead = true, filled = true, promoteLast = false) {
   const view = createDomView();
   const openCard = vi.fn();
   const place = { roleCardNodeId: null, modelPreset: null, agentId: null, isLead: false };
@@ -19,6 +19,7 @@ async function mount(request: typeof fetch, lead = true, filled = true) {
       { ...place, id: "c", agentId: "third", agentName: "Writer", modelPreset: "M" },
     ],
   };
+  if (promoteLast) team.members[2].isLead = true;
   await view.render(<TeamStartDialog team={team} api={teamApi(request)} folders={[{ id: "f", name: "Folder" }]}
     opener={createRef()} openCard={openCard} close={vi.fn()} />);
   await typeInto(document.querySelector("textarea")!, "Run");
@@ -81,5 +82,17 @@ it("links a created card when execution was refused with 409", async () => {
     expect(document.querySelector('a[href="?card=new"]')?.textContent).toBe(copy.open);
     expect(openCard).not.toHaveBeenCalled();
     expect(start.getAttribute("aria-disabled")).toBe("true");
+  } finally { await view.dispose(); }
+});
+
+it("numbers the promoted lead first in start problems", async () => {
+  const request = vi.fn().mockResolvedValueOnce(Response.json({
+    problems: [{ code: "agent_use", placeId: "c" }, { code: "place_empty", placeId: "b" }],
+  }));
+  const { view } = await mount(request, false, true, true);
+  try {
+    const places = document.querySelectorAll('[role="alert"] strong');
+    expect(places[0].textContent).toContain(copy.place.replace("{{number}}", "1") + " Writer");
+    expect(places[1].textContent).toContain(copy.place.replace("{{number}}", "3"));
   } finally { await view.dispose(); }
 });

@@ -19,6 +19,7 @@
     "changed": "The team changed or was deleted. Reload to discard your changes and see the latest list.",
     "node": "An admin needs to set the default execution node in Settings.",
     "saveFailed": "Could not save the team. Try again.",
+    "gone": "This team is no longer available. Reload the list to see the remaining teams.",
     "deleteFailed": "Could not delete the team. Try again."
   },
   "teamMembers": {
@@ -44,7 +45,7 @@
     "checking": "Checking access…",
     "failed": "Could not start. Try again with the same details.",
     "checkFailed": "Could not check access. Check again.",
-    "conflict": "A card may already exist. Reload the team and check your cards before starting again.",
+    "conflict": "A card may already exist. Close this dialog and check your cards. Reopen Settings to refresh the team before trying again.",
     "refused": "The card was created but could not run.",
     "open": "Open card",
     "place": "Place {{number}}",

@@ -32,6 +32,13 @@ export function AgentTeamsTab({ isAdmin, request = fetch }: { isAdmin: boolean; 
   const remove = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const name = useRef<HTMLInputElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const [detailRequest, focusDetail] = useReducer((n: number) => n + 1, 0);
+  useLayoutEffect(() => {
+    if (!detailRequest) return;
+    const target = name.current ?? (back.current?.offsetWidth ? back.current : start.current);
+    target?.focus();
+  }, [detailRequest]);
   const leave = useLeaveGuard();
   const saved = teams?.find(team => team.id === selected);
   const team = draft ?? saved;
@@ -93,7 +100,7 @@ export function AgentTeamsTab({ isAdmin, request = fetch }: { isAdmin: boolean; 
         select(result.id);
         edit(undefined);
         fail("");
-        requestAnimationFrame(() => name.current?.focus());
+        focusDetail();
         return true;
       } catch (e) {
         fail(e instanceof TeamError && e.code === "DEFAULT_EXECUTION_NODE_UNSET" ? "node" :
@@ -115,7 +122,12 @@ export function AgentTeamsTab({ isAdmin, request = fetch }: { isAdmin: boolean; 
       open(undefined);
       fail("");
       focusList();
-    } catch { fail("deleteFailed"); }
+    } catch (e) {
+      if (e instanceof TeamError && e.status === 404) {
+        open(undefined);
+        fail("gone");
+      } else fail("deleteFailed");
+    }
     finally { wait(false); }
   }
 
@@ -127,12 +139,12 @@ export function AgentTeamsTab({ isAdmin, request = fetch }: { isAdmin: boolean; 
       edit(row ? undefined : { id: "", name: "", description: "", level: "manage", revision: "",
         isOwn: true, ownerUserId: null, members: [] });
       expand(true);
-      requestAnimationFrame(() => name.current?.focus());
+      focusDetail();
     });
   }
 
   const message = error && <div role="alert">{label(error)}{" "}
-    {["failed", "changed"].includes(error) && <Button className={busyButtonClassName} aria-disabled={busy}
+    {["failed", "changed", "gone"].includes(error) && <Button className={busyButtonClassName} aria-disabled={busy}
       onClick={() => { if (!busy) retry(n => n + 1); }}>{label("reload")}</Button>}
   </div>;
   if (!teams) return message || <p role="status">{label("loading")}</p>;
@@ -153,7 +165,7 @@ export function AgentTeamsTab({ isAdmin, request = fetch }: { isAdmin: boolean; 
   }>
     {team && <div className="grid min-w-0 gap-4 overflow-y-auto p-1 [overflow-wrap:anywhere]">
       <header className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" className="lg:hidden" onClick={() => { expand(false); focusList(); }}>{label("back")}</Button>
+        <Button ref={back} variant="outline" className="lg:hidden" onClick={() => { expand(false); focusList(); }}>{label("back")}</Button>
         {!draft && team.level !== "view" && <Button ref={start} onClick={() => open("start")}>{t("admin.teamStart.start")}</Button>}
         {!draft && team.level === "manage" && <Button ref={remove} variant="outline" onClick={() => open("delete")}>{label("delete")}</Button>}
       </header>

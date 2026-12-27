@@ -9,7 +9,7 @@ const record = line => appendFile(out+"/operations.md",line+"\n");
 await writeFile(out+"/operations.md","# Agent teams keyboard checks"+"\n");
 try {
 await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[1440,"ko","dark"]].map(async ([width, lang, theme]) => {
-  const { teams: t, teamStart: s } = JSON.parse(await readFile(new URL('../../../packages/i18n/src/locales/'+lang+'/admin.json', import.meta.url)));
+  const { teams: t, teamStart: s, teamMembers: m } = JSON.parse(await readFile(new URL('../../../packages/i18n/src/locales/'+lang+'/admin.json', import.meta.url)));
   const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: theme });
   page.setDefaultTimeout(8000);
   page.on("pageerror", e => console.error(e.message));
@@ -25,6 +25,10 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
     if (method === "GET") {
       if (state === "loading") await new Promise(resolve => release = resolve);
       if (state === "failed") return route.fulfill({status:503,json:{}});
+      if (state === "focus") {
+        const teams = ["view", "use", "edit"].map(level => ({ ...team, level, id: level, name: level }));
+        return route.fulfill({json:{teams}});
+      }
       return route.fulfill({json:{teams:state === "none" ? [] : [team]}});
     }
     if (method === "PUT") {
@@ -132,6 +136,29 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
     await button(t.delete).click();
     await button(t.delete,dialog).click();
     await check(button(t.new),"Deletion");
+  }
+  if (width === 360 || lang === "en") {
+    const size = lang === "ko" ? 900 : width;
+    await page.setViewportSize({ width: size, height: 900 });
+    state = "focus";
+    await open();
+    const settle = () => page.evaluate(() => new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    for (const level of size < 1024 ? ["view", "use", "edit"] : ["edit"]) {
+      const row = list.locator("[data-settings-list-row]").filter({hasText:level});
+      await row.focus();
+      await page.keyboard.press("Enter");
+      const target = level === "edit" ? page.getByTestId("agent-teams").locator("input").first() : button(t.back);
+      await target.waitFor();
+      await settle();
+      await check(target, size + " px opening " + level + " team");
+      if (level !== "edit") await button(t.back).click();
+    }
+    await button(m.remove).focus();
+    await page.keyboard.press("Enter");
+    await expect(button(m.remove)).toHaveCount(0);
+    await settle();
+    await check(button(m.add), size + " px Remove place to Add member");
   }
   await page.close();
 }));

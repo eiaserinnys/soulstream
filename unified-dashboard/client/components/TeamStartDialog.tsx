@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Dialog, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle, Input } from "@seosoyoung/soul-ui";
-import { TeamError, type StartProblem, type Team, type teamApi } from "./agent-teams-api";
+import { displayPlaces, TeamError, type StartProblem, type Team, type teamApi } from "./agent-teams-api";
 import { busyButtonClassName } from "./config/busy-button";
 
 type Api = ReturnType<typeof teamApi>;
@@ -26,6 +26,7 @@ export function TeamStartDialog({ team, api, folders, opener, close, openCard }:
   const payload = useRef<Parameters<Api["start"]>[1] | null>(null);
   const pending = useRef(false);
   const locked = !!payload.current;
+  const places = displayPlaces(team.members);
   const checking = !!folderId && !problems && !error;
   const blocked = !folderId || !title.trim() || !request.trim() || sending ||
     !problems || problems.length > 0 || !!created || error === "conflict";
@@ -80,8 +81,8 @@ export function TeamStartDialog({ team, api, folders, opener, close, openCard }:
         {checking && <p role="status">{t("admin.teamStart.checking")}</p>}
         {error && <p role="alert">{t("admin.teamStart." + error)}</p>}
         {!!problems?.length && <ul role="alert">{problems.map((problem, i) => {
-          const index = team.members.findIndex(m => m.id === problem.placeId);
-          const member = team.members[index];
+          const index = places.findIndex(({ member }) => member.id === problem.placeId);
+          const member = places[index]?.member;
           return <li key={i}>
             {member && <strong>{t("admin.teamStart.place", { number: index + 1 })} {member.agentName} · </strong>}
             {t("admin.teamStart." + problem.code, { model: problem.modelPreset })}

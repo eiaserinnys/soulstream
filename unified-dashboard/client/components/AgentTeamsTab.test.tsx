@@ -15,7 +15,7 @@ vi.mock("../v3/AgentSelectionField", () => ({
 }));
 enableReactAct();
 
-async function mount(level: string, admin = false, conflict = false) {
+async function mount(level: string, admin = false, conflict = false, deleted = false) {
   const view = createDomView();
   const lead = { id: "a", agentId: null, isLead: true, modelPreset: "model", roleCardNodeId: "role" };
   const team = { id: "t", name: "Original", description: "", revision: "7", level,
@@ -26,6 +26,7 @@ async function mount(level: string, admin = false, conflict = false) {
     if (init?.method === "GET") return Response.json({ teams: [team] });
     const body = JSON.parse(String(init?.body ?? "null"));
     writes.push({ url: String(url), method: init!.method!, body });
+    if (deleted && init?.method === "DELETE") return Response.json({}, { status: 404 });
     if (conflict) return Response.json({}, { status: 409 });
     return Response.json({ ...team, ...body, id: init?.method === "POST" ? "new" : team.id });
   };
@@ -94,4 +95,16 @@ it("preserves the draft on conflict until explicit reload", async () => {
   await click(buttonByText(teams.reload));
   expect(nameField().value).toBe("Original");
   await view.dispose();
+});
+
+it("offers reload instead of retrying a delete after the team disappeared", async () => {
+  const view = await mount("manage", false, false, true);
+  try {
+    await click(buttonByText(teams.delete));
+    await click(buttonByText(teams.delete, document.querySelector('[role="dialog"]')!));
+    expect(document.body.textContent).toContain(teams.gone);
+    await click(buttonByText(teams.reload));
+    expect(document.body.textContent).not.toContain(teams.gone);
+    expect(view.writes).toHaveLength(1);
+  } finally { await view.dispose(); }
 });

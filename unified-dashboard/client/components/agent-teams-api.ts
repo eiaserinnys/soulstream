@@ -6,6 +6,11 @@ export interface Place {
   roleCardNodeId: string | null;
   modelPreset: string | null;
 }
+export function displayPlaces(members: Place[]) {
+  return members.map((member, index) => ({ member, index }))
+    .sort((a, b) => Number(b.member.isLead) - Number(a.member.isLead));
+}
+
 export interface Team {
   id: string;
   name: string;
