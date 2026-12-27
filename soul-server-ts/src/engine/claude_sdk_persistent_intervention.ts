@@ -14,7 +14,7 @@ import {
   normalizePersistentTurnOwner,
   waitForInterventionEffect,
 } from "./claude_sdk_persistent_session_support.js";
-import { makeUserMessage } from "./claude_sdk_user_message.js";
+import { imageOmissionLogger, makeUserMessage } from "./claude_sdk_user_message.js";
 import type {
   ClaudeForegroundPhase,
   ClaudeSessionRuntime,
@@ -124,7 +124,7 @@ export function injectPersistentToolBoundary({
     uuid,
     priority: "next",
     origin: { kind: "coordinator" },
-  });
+  }, { onImagesOmitted: imageOmissionLogger(logger, "tool_boundary") });
   const admission = runtime.enqueueForegroundContinuation({
     uuid,
     payloadHash: hashSdkUserMessage(message),
