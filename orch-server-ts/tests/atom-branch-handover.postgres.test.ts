@@ -25,7 +25,8 @@ const root = uuid(),
   personal = uuid(),
   target = uuid();
 const sql = async () => db.sql as unknown as LivePostgresSql;
-const config = async () => ({ atom_enabled: true, atom_server_url: url, soulstream_public_url: issuer });
+let enabled = true;
+const config = async () => ({ atom_enabled: enabled, atom_server_url: url, soulstream_public_url: issuer });
 const nodes = new Map<string, { id: string; title: string; parent_node_id: string | null }>();
 function node(id: string = uuid(), parent_node_id: string | null = null, title = "Private") {
   nodes.set(id, { id, title, parent_node_id });
@@ -88,6 +89,7 @@ afterAll(async () => {
   await db?.cleanup();
 });
 beforeEach(async () => {
+  enabled = true;
   await db.sql`DELETE FROM handovers`;
   await db.sql`UPDATE users SET disabled=true WHERE id=${leaver}`;
   await db.sql`DELETE FROM atom_branch_mappings`;
@@ -396,4 +398,58 @@ it("collects a departure from before branch discovery and leaves manual grants i
   const item = await prepare();
   expect((await decide(item)).statusCode).toBe(204);
   expect(grants[0]).toMatchObject({ node_id: personal, user_id: a, source: "manual" });
+});
+
+it("protects the shared skills root and its ancestors during discovery and stale deletes", async () => {
+  const above = node();
+  node(root, above, "Skills");
+  node(target, root);
+  grant(target, { user_id: b });
+  for (const id of [above, root]) grant(id, { user_id: a, source: "manual" }, "read");
+  await collect();
+  expect((await list()).items.map((i: { item_id: string }) => i.item_id)).toEqual([personal]);
+  for (const id of [above, root]) {
+    await db.sql`INSERT INTO handover_items(handover_id,kind,item_id,title)
+      SELECT id,'atom_branch',${id},'Stale' FROM handovers WHERE user_id=${leaver}`;
+    const stale = (await list()).items.find((i: { item_id: string }) => i.item_id === id);
+    expect((await decide(stale, "deleted")).statusCode).toBe(409);
+  }
+  expect(writes.some(w => w.startsWith("DELETE"))).toBe(false);
+  expect(nodes.has(target)).toBe(true);
+});
+
+it("honors manual overrides and omits a shared personal branch until private again", async () => {
+  grant(personal, { user_id: other }, "none");
+  grant(personal, { user_id: other, source: "manual" }, "read");
+  const denied = node();
+  grant(denied);
+  grant(denied, { user_id: a, source: "manual" }, "none");
+  const privateId = node();
+  grant(privateId);
+  grant(privateId, { user_id: other });
+  grant(privateId, { user_id: other, source: "manual" }, "none");
+  await collect();
+  expect((await list()).items.map((i: { item_id: string }) => i.item_id)).toEqual([privateId]);
+  grants = grants.filter(g => g.node_id !== personal || g.source !== "manual");
+  await collect();
+  expect((await list()).items).toHaveLength(2);
+});
+
+it("discards undecided items on connection replacement without losing personal ownership", async () => {
+  const item = await prepare();
+  const repo = createAtomConnectionRepository(await sql());
+  const [row] = await db.sql`SELECT version FROM atom_connection`;
+  await repo.disconnect(Number(row!.version), "admin@test.test");
+  await repo.save(null, "admin@test.test", url, "admin-secret");
+  nodes.clear();
+  expect((await decide(item, "deleted")).statusCode).toBe(409);
+  expect((await list()).items).toHaveLength(0);
+  expect(await db.sql`SELECT 1 FROM atom_skill_branches WHERE atom_node_id=${personal}`).toHaveLength(1);
+});
+
+it("keeps the closed state when a refresh finds Atom temporarily disabled", async () => {
+  await prepare();
+  enabled = false;
+  await collect();
+  expect((await list()).handovers[0]).toMatchObject({ atom_state: "closed", atom_branches_pending: true });
 });

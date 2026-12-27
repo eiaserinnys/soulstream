@@ -62,7 +62,7 @@ Personal skills live under a top-level **Personal skills** branch. Each person c
 
 Switching Atom servers clears folder mappings. Soulstream keeps skill ownership and matches saved node IDs against the connected tree. A different tree gets new branches when needed. Reconnecting the original tree, even at another address, reuses its branches.
 
-When someone leaves, Soulstream closes their Atom access first. Hand-over lists their personal skills and the topmost branches only they can read on the connected server. Admins and Whole tree access do not count as other readers. If a branch, its ancestor or its descendant maps to a folder, the folder controls access. Repeat collection to refresh an open departure.
+When someone leaves, Soulstream closes their Atom access first. Hand-over lists the topmost private branches on the connected server, including the person’s own skills if private. The shared Personal skills root and its ancestors are always excluded. If a colleague can also read a branch, review access in Atom and refresh the list. Admins and Whole tree access do not count as other readers. If a branch, its ancestor or its descendant maps to a folder, the folder controls access. Repeat collection to refresh an open departure.
 
 **Give** moves the whole branch under the recipient’s private skills so it inherits access. Older versions stay closed to the recipient. Entries set by hand in Atom stay in place. **Keep** leaves the branch with Admins. **Delete** removes the branch and everything below it. A saved personal branch, including one kept or on an earlier server, still prevents deleting the person (`USER_IN_USE`).
 

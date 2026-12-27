@@ -39,6 +39,13 @@ async function snapshot(sql: Sql, config: Config, user: string) {
   const person = (id: string) =>
     people.find((p) => p.identities.some((i) => i.confirmed && i.issuer === issuer && i.subject === id));
   const leaver = person(user)?.id;
+  // Moving or deleting any of these nodes would affect every personal branch below it.
+  const protectedIds = new Set<string>();
+  const roots = await sql<{ atom_node_id: string }[]>`SELECT atom_node_id FROM atom_skill_branches WHERE user_id IS NULL`;
+  for (const { atom_node_id } of roots) {
+    protectedIds.add(atom_node_id);
+    for (const ancestor of tree.get(atom_node_id)?.ancestorIds ?? []) protectedIds.add(ancestor);
+  }
   const mappedIds = (await sql<{ atom_node_id: string }[]>`SELECT atom_node_id FROM atom_branch_mappings`).map(
     (r) => r.atom_node_id,
   );
@@ -52,7 +59,9 @@ async function snapshot(sql: Sql, config: Config, user: string) {
   const byNode = new Map<string, typeof grants>();
   for (const g of grants) {
     const entries = byNode.get(g.node_id) ?? [];
-    entries.push(g);
+    // At equal distance Atom gives a manual grant precedence over the API grant.
+    if (g.source === "manual") entries.unshift(g);
+    else entries.push(g);
     byNode.set(g.node_id, entries);
   }
   function shared(id: string, alone: string | undefined) {
@@ -94,11 +103,16 @@ async function snapshot(sql: Sql, config: Config, user: string) {
     }
     return false;
   }
-  return { tree, grants, leaver, person, shared, mapped, client, url, connected };
+  const granted = new Set<string>();
+  for (const [id, entries] of byNode) {
+    const entry = entries.find(g => g.user_id === leaver);
+    if (entry && entry.level !== "none") granted.add(id);
+  }
+  return { tree, grants, granted, protectedIds, leaver, person, shared, mapped, client, url, connected };
 }
 
 export async function collectBranches(sql: Sql, config: Config, handover: string, user: string) {
-  const { tree, grants, leaver, shared, mapped } = await snapshot(sql, config, user);
+  const { tree, granted, protectedIds, leaver, shared, mapped } = await snapshot(sql, config, user);
   const rows = await sql<
     { atom_node_id: string }[]
   >`SELECT atom_node_id FROM atom_skill_branches WHERE user_id=${user}`;
@@ -106,12 +120,13 @@ export async function collectBranches(sql: Sql, config: Config, handover: string
   const old = await sql<{ item_id: string; decision: string | null }[]>`SELECT item_id,decision FROM handover_items
     WHERE handover_id=${handover} AND kind='atom_branch'`;
   const candidates = new Set(old.map((r) => r.item_id));
-  for (const g of grants) if (g.user_id === leaver && g.level !== "none") candidates.add(g.node_id);
+  for (const id of granted) candidates.add(id);
   const listed = new Set<string>();
   // branchTree visits parents before children. Retain prior candidates across permission sync.
   for (const node of tree.values()) {
     if (node.ancestorIds.some((id) => listed.has(id)) || mapped(node.id)) continue;
-    if (!personal.has(node.id) && (!candidates.has(node.id) || shared(node.id, leaver))) continue;
+    if (!personal.has(node.id) && !candidates.has(node.id)) continue;
+    if (protectedIds.has(node.id) || shared(node.id, leaver)) continue;
     listed.add(node.id);
     const parent = node.ancestorIds.at(-1);
     await sql`INSERT INTO handover_items(handover_id,kind,item_id,title,place)
@@ -165,6 +180,7 @@ export async function decideBranch(sql: Sql, config: Config, email: string, inpu
         await tx`SELECT pg_advisory_xact_lock(${ATOM_SKILL_BRANCH_LOCK}::int,hashtext(current_schema()))`;
         const s = await snapshot(tx, config, item.user_id);
         const branch = s.tree.get(id);
+        if (s.protectedIds.has(id)) return refuse("item_changed");
         if (s.mapped(id)) return refuse("branch_mapped");
         if (owner && target) {
           const [recipient] = await tx`SELECT id,is_admin FROM users WHERE id=${owner} AND NOT disabled FOR SHARE`;

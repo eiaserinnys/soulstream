@@ -148,9 +148,11 @@ async function processHandover(tx: Tx | SqlClient, config: Config | undefined, i
       AND (ended_at IS NOT NULL)=${restore}`;
   if (!row) return;
   const access: Access = { atom_person_id: row.atom_person_id, atom_key_ids: row.atom_key_ids };
-  const state = await changeAtomAccess(tx, config, row.user_id, row.email, restore, access);
-  let pending = false;
-  if (!restore && (state === "closed" || state === "no_account")) {
+  const attempt = await changeAtomAccess(tx, config, row.user_id, row.email, restore, access);
+  // A temporary outage during refresh must not discard the restoration state.
+  let pending = !restore && row.atom_state === "closed" && attempt === "not_connected";
+  const state = pending ? "closed" : attempt;
+  if (!restore && !pending && (state === "closed" || state === "no_account")) {
     try {
       await collectBranches(tx as unknown as LivePostgresSql, config, id, row.user_id);
     } catch {
