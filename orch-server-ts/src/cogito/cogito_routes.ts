@@ -275,7 +275,7 @@ export async function executeCogitoSearch(
     }
 }
 
-function isPostgresStatementTimeout(error: unknown): boolean {
+export function isPostgresStatementTimeout(error: unknown): boolean {
   return typeof error === "object"
     && error !== null
     && "code" in error

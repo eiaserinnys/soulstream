@@ -57,8 +57,16 @@ export async function searchSessions(
       found.search_status?.search ??
       Object.values(found.search_status?.session_sources ?? {}).find((s) => s.status === "partial");
     if (incomplete) reason = incomplete.reason ?? "incomplete";
-    for (const s of found.session_results ?? []) {
-      if (typeof s.folder_id === "string" && typeof s.session_id === "string")
+    const sessions = found.session_results ?? [];
+    if (!sessions.length) return;
+    const eligible = await withSearchDeadline(sql, deadlineAt, (tx) => tx<{ session_id: string }[]>`
+      SELECT session_id FROM sessions
+      WHERE session_id=ANY(${sql.array(sessions.map((session) => String(session.session_id)))}::text[])
+        AND folder_id=ANY(${sql.array(ids)}::text[]) AND coalesce(session_type,'')<>'llm'
+    `);
+    const eligibleIds = new Set(eligible.map(({ session_id }) => session_id));
+    for (const s of sessions) {
+      if (typeof s.folder_id === "string" && typeof s.session_id === "string" && eligibleIds.has(s.session_id))
         add(
           s.session_id,
           s.folder_id,

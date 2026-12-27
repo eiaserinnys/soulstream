@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import type { CogitoSearchAccess } from "./cogito_routes.js";
+import { isPostgresStatementTimeout, type CogitoSearchAccess } from "./cogito_routes.js";
 import { teamSearch, type SearchDependencies } from "../search/team_search.js";
 
 export type TeamSearchOptions = SearchDependencies & {
@@ -43,6 +43,10 @@ export function registerTeamSearch(app: FastifyInstance, options: TeamSearchOpti
       if (result === null) return reply.code(401).send({ detail: "Sign in required" });
       if (!result) return reply.code(504).send({ detail: "Search timed out" });
       return result;
+    } catch (error) {
+      if (isPostgresStatementTimeout(error))
+        return reply.code(504).send({ detail: "Search timed out" });
+      throw error;
     } finally {
       clearTimeout(timer!);
       clearTimeout(stop);

@@ -4,14 +4,26 @@ import type { SqlClient } from "../control_plane/control_plane_types.js";
 // Keep these boundaries identical to migration 052, including the C locale's
 // symbol gaps (❌Failed, ✓Done, ■Title, ₩5000, 20°C). English matches whole
 // words only: hand does not match handover. Both changes require a new index.
+const separators = String.raw`[:space:][:punct:]\0085\2000-\200A\2028\2029‐-‟•…«»·¿×€→★✅、。〈-】〔-〟・\FE0E\FE0F\+01F300-\+01FAFF`;
+
 function runs(value: string) {
-  return String.raw`
-    SELECT parts[1] AS cjk, parts[2] AS word
-    FROM regexp_split_to_table(lower(normalize(${value}, NFKC) COLLATE "default"),
-      U&'[[:space:][:punct:]\0085\2000-\200A\2028\2029‐-‟•…«»·¿×€→★✅、。〈-】〔-〟・\FE0E\FE0F\+01F300-\+01FAFF]+'
-    ) AS piece(value)
-    CROSS JOIN LATERAL regexp_matches(piece.value COLLATE "C",
-      '([ᄀ-ᇿꥠ-꥿ힰ-퟿가-힣ぁ-ヿ㐀-䶿一-鿿]+)|([^ᄀ-ᇿꥠ-꥿ힰ-퟿가-힣ぁ-ヿ㐀-䶿一-鿿]+)', 'g') AS run(parts)`;
+  return `
+    SELECT lower(parts[1] COLLATE "default") AS cjk,
+      lower(parts[2] COLLATE "default") AS word,
+      piece.position + coalesce(sum(length(coalesce(parts[1],parts[2]))) OVER (
+        PARTITION BY piece.position ORDER BY run.ord ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+      ),0) AS position
+    FROM (
+      SELECT chunks[2] AS value,
+        1 + coalesce(sum(length(chunks[1])) OVER (
+          ORDER BY ord ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+        ),0) AS position
+      FROM regexp_matches(normalize(${value}, NFKC) COLLATE "default",
+        U&'(([^${separators}]+)|[${separators}]+)', 'g'
+      ) WITH ORDINALITY AS chunk(chunks,ord)
+    ) AS piece
+    CROSS JOIN LATERAL regexp_matches(piece.value COLLATE "C", '([ᄀ-ᇿꥠ-꥿ힰ-퟿가-힣ぁ-ヿ㐀-䶿一-鿿]+)|([^ᄀ-ᇿꥠ-꥿ힰ-퟿가-힣ぁ-ヿ㐀-䶿一-鿿]+)', 'g')
+      WITH ORDINALITY AS run(parts,ord)`;
 }
 
 // All interpolated fragments below are fixed SQL. User input stays in $1/$2.
@@ -32,15 +44,19 @@ export function textQuery(kind: "document" | "page") {
     candidates AS (${kind === "document" ? documents : pages}),
     verified AS (
       SELECT DISTINCT ON (id) id,title,folder_id,updated_at,block_id,
-        substring(normalize(content,NFKC) FROM greatest(1, strpos(lower(normalize(content,NFKC)),
-          (SELECT coalesce(cjk,word) FROM words LIMIT 1))-50) FOR 180) AS excerpt
+        substring(normalize(content,NFKC) FROM greatest(1, matched.position::int-50) FOR 180) AS excerpt
       FROM candidates
-      WHERE NOT EXISTS (
-        SELECT FROM words q WHERE NOT EXISTS (
-          SELECT FROM (${runs("content")}) t
+      CROSS JOIN LATERAL (
+        WITH tokens AS MATERIALIZED (${runs("content")})
+        SELECT min(match.position) AS position
+        FROM words q LEFT JOIN LATERAL (
+          SELECT min(t.position + coalesce(strpos(t.cjk,q.cjk)-1,0)) AS position
+          FROM tokens t
           WHERE q.word=t.word OR q.cjk=t.cjk OR (length(q.cjk)>1 AND strpos(t.cjk,q.cjk)>0)
-        )
-      )
+        ) match ON true
+        HAVING count(*)=count(match.position)
+      ) matched
+      WHERE matched.position IS NOT NULL
       ORDER BY id,block_id
     )
     SELECT * FROM verified ORDER BY updated_at DESC,id LIMIT 10`;

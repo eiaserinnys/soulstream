@@ -7,6 +7,7 @@ import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.j
 import { CardMcpReadService } from "../src/cards/card_mcp_read.js";
 import { registerTeamSearch } from "../src/cogito/team_search_routes.js";
 import { searchText, textQuery } from "../src/search/team_text.js";
+import { searchSessions } from "../src/search/team_sessions.js";
 import { collect, merge } from "../src/search/team_search.js";
 
 let db: IsolatedPostgres;
@@ -22,10 +23,13 @@ beforeAll(async () => {
       searchDbConnectionFactory: createLiveSearchDbConnectionFactory({ databaseUrl: url }),
     }),
     person: async (r) => (r.headers.person ? { isAdmin: r.headers.person === "admin" } : null),
-    access: (r) => ({
-      restricted: r.headers.person !== "admin",
-      allowedFolderIds: [String(r.headers.person)],
-    }),
+    access: (r) => {
+      if (r.headers.person === "slow") throw Object.assign(new Error("statement timeout"), { code: "57014" });
+      return {
+        restricted: r.headers.person !== "admin",
+        allowedFolderIds: [String(r.headers.person)],
+      };
+    },
   });
   await sql`INSERT INTO folders(id,name) VALUES ('a','A'),('b','B'),('texts','Texts')`;
 }, 60000);
@@ -195,6 +199,48 @@ it("cuts excerpts at the match in normalized text", async () => {
   expect((await searchText(db.sql, "document", "발견", ["texts"], false)).results[0]?.excerpt).toContain(
     "발견",
   );
+});
+
+it.each([["hand", "handover"], ["장", "시장"]])("shows the verified %s match in document and page excerpts", async (word, embedded) => {
+  const { sql } = db;
+  const id = "excerpt-" + word;
+  const body = embedded + " ".repeat(300) + word + " verified";
+  await sql`INSERT INTO markdown_documents(id,folder_id,title,body) VALUES (${id},'texts','doc',${body})`;
+  await sql`INSERT INTO pages(id,folder_id,title) VALUES (${id},'texts',${"Excerpt " + embedded})`;
+  await sql`INSERT INTO blocks(id,page_id,position_key,text_plain) VALUES (${id},${id},'x',${body})`;
+  for (const kind of ["document", "page"] as const) {
+    const { results } = await searchText(sql, kind, word, ["texts"], false);
+    expect(results.find((result) => result.id === id)?.excerpt).toContain(word + " verified");
+  }
+});
+
+it("returns 504 when the team search access query times out", async () => {
+  const response = await app.inject({ url: "/api/team-search?q=needle", headers: { person: "slow" } });
+  expect(response.statusCode).toBe(504);
+});
+
+it("excludes LLM sessions when supplemental session search fails", async () => {
+  const { sql } = db;
+  await sql`INSERT INTO sessions(session_id,folder_id,status,session_type) VALUES
+    ('fallback-person','a','idle','claude'),('fallback-llm','a','idle','llm')`;
+  let transactions = 0;
+  const failingSql = new Proxy(sql, {
+    get(target, key, receiver) {
+      if (key === "begin" && ++transactions === 2) {
+        return async () => { throw new Error("Supplemental search unavailable"); };
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  const response = await searchSessions(failingSql, {
+    search: () => ({
+      results: [],
+      navigation_results: [],
+      session_results: ["fallback-person", "fallback-llm"].map((session_id) => ({ session_id, folder_id: "a" })),
+    }),
+  }, "fallback", ["a"], AbortSignal.timeout(5000), Date.now() + 5000);
+  expect(response).toMatchObject({ partial: true, reason: "source_failed" });
+  expect(response.results.map(({ id }) => id)).toEqual(["fallback-person"]);
 });
 
 it("stops blocked text queries at the database deadline", async () => {
