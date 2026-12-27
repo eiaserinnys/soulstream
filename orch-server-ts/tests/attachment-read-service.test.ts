@@ -310,6 +310,18 @@ describe("attachment read service", () => {
     expect(resolveReadStorage).not.toHaveBeenCalled();
   });
 
+  it("denies browser reads of card registrations without a stored reference", async () => {
+    const scope = { type: "card", id: "card-a" } as const;
+    const { service, repository } = makeService({
+      asset: { ...committedAsset, ownerKind: "agent_session", ownerKey: "peer", registrationScope: scope },
+    });
+    vi.mocked(repository.getSqlScopeEvidence).mockResolvedValueOnce({
+      scope, folderId: "folder-a", hasStoredRef: false,
+    });
+    await expect(service.metadata({ kind: "user", email: "reader@example.test" }, committedAsset.id, scope))
+      .rejects.toMatchObject({ code: "ATTACHMENT_ACCESS_DENIED" });
+  });
+
   it("requires stored scope evidence and existing ACL before returning metadata", async () => {
     const { service, requireScope } = makeService();
     requireScope.mockRejectedValueOnce(new AttachmentReadError(

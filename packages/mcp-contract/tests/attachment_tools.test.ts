@@ -34,7 +34,7 @@ describe("attachment tool contract", () => {
       "단위 폴더(.local/tmp/card…)처럼 그 밖에 있는 파일은 워크트리 안 git이 무시하는 .local/ 아래로 복사한 뒤 등록하세요.",
     ));
     assert.ok(description.includes(
-      "카드로 등록한 첨부는 항목 증거나 질문 첨부로 연결되기 전에는 등록한 세션도 resolve_attachment로 읽지 못합니다.",
+      "같은 카드의 담당과 소속 세션은 서로 해당 카드 범위 또는 범위 없이 등록한 첨부를 연결 전에도 resolve_attachment로 읽을 수 있습니다.",
     ));
     assert.ok(description.includes(
       "등록 확인은 응답의 checksum_sha256과 byte_size로 합니다.",
@@ -49,7 +49,7 @@ describe("attachment tool contract", () => {
       audience: "internal",
       timeoutMs: 300000,
       config: {
-        description: "현재 세션에 연결된 첨부(이 세션에 들어온 첨부, 소속 카드나 담당 카드의 항목 증거와 질문에 연결된 첨부)를 이 노드의 로컬 파일로 준비합니다. 연결 전 첨부는 ATTACHMENT_REF_REQUIRED로 거부됩니다.",
+        description: "현재 세션에 연결된 첨부(이 세션에 들어온 첨부, 소속 카드나 담당 카드의 항목 증거와 질문에 연결된 첨부)를 이 노드의 로컬 파일로 준비합니다. 같은 카드의 담당이나 소속 세션이 해당 카드 범위 또는 범위 없이 등록한 첨부도 연결 전에 읽을 수 있습니다. 읽을 근거가 없으면 ATTACHMENT_REF_REQUIRED로 거부됩니다.",
       },
       strictInputSchema: true,
     });
