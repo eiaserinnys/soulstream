@@ -112,6 +112,18 @@ describe("card dispatch and session lifecycle", () => {
         expect(blockedNotices()).toHaveLength(1);
         expect(notify).not.toHaveBeenCalled();
     });
+    it.each([true, false])("uses actual board access for no-report pushes (eligible: %s)", async eligible => {
+        const id = await makeNoticeCard();
+        if (eligible) await h.sql`UPDATE cards SET review_session_id=NULL WHERE id=${id}`;
+        else {
+            await h.sql`UPDATE cards SET review_session_id='pas' WHERE id=${id}`;
+            await h.sql`UPDATE sessions SET metadata='[]' WHERE session_id='pas'`;
+        }
+        await cards.setCardStatus({actorKind:"system",actorSessionId:null,cardId:id,status:"blocked",blockedKind:"no_report"});
+        await dispatcher.drain();
+        expect(blockedNotices()).toHaveLength(eligible ? 1 : 0);
+        expect(notify).toHaveBeenCalledTimes(eligible ? 0 : 1);
+    });
     it("notifies a human immediately on an unsupervised no-report block", async () => {
         const id = await makeNoticeCard(false);
         await cards.setCardStatus({actorKind:"system",actorSessionId:null,cardId:id,status:"blocked",blockedKind:"no_report"});

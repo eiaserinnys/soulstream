@@ -123,8 +123,8 @@ it("routes shared-agent and legacy alerts to the person behind the run and sends
       resolveSession: lookup.resolveSession, findFolder: () => "jobs", notifier,
     });
     const update = (id: string, data: Record<string, unknown>): NodeRegistryEvent => ({
-      type: "node_session_session_updated", nodeId: "local", committedIngress: true,
-      data: { agentSessionId: id, last_event_id: 10, ...data },
+      type: "node_session_session_updated", nodeId: "local", committedIngress: true, appliedEventId: 10,
+      data: { agentSessionId: id, last_event_id: 10, termination_event_id: data.status === "error" ? 10 : null, ...data },
     });
     await sink([
       update("chat", { pending_attentions_delta: { input: { value: {

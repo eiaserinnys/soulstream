@@ -249,6 +249,11 @@ export class NodeEventIngressController {
         }
       }
       if (effectEvents) {
+        if (!item.duplicateReceipt && item.sessionEffectApplication?.applied) {
+          for (const event of effectEvents) {
+            if (event.type === "node_session_session_updated") event.appliedEventId = item.eventId;
+          }
+        }
         try {
           this.options.publish(effectEvents);
         } catch (error) {

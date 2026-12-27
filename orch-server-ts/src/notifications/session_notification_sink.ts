@@ -21,7 +21,9 @@ export function createSessionNotificationSink(options: {
       const { agentSessionId: sessionId, last_event_id: eventId, status } = event.data;
       if (typeof sessionId !== "string" || typeof eventId !== "number") continue;
       const delta = asRecord(event.data.pending_attentions_delta);
-      const error = status === "error" && event.data.termination_reason !== "limit_hit";
+      const terminationId = event.data.termination_event_id;
+      const error = status === "error" && event.data.termination_reason !== "limit_hit" &&
+        typeof terminationId === "number" && terminationId === event.appliedEventId;
       if (!delta && !error) continue;
       const recipient = await options.resolveSession(sessionId);
       if (!recipient?.email) continue;
@@ -40,7 +42,7 @@ export function createSessionNotificationSink(options: {
       }
       if (!error || recipient.ownsFailure || (recipient.child && !recipient.cardId)) continue;
       await options.notifier.notifySession({
-        ...target, kind: "session_error", dedupeKey: `session-error:${sessionId}:${eventId}`,
+        ...target, kind: "session_error", dedupeKey: `session-error:${sessionId}:${terminationId}`,
         title: "Session failed", body: "Open Soulstream for details.",
       });
     }

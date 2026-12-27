@@ -254,7 +254,8 @@ export class CardDispatcher {
             await this.notify(card, "review", op.actor_kind === "user" ? op.actor_user_id : null, op.id);
         if (op.operation_type === "set_card_status" && previousStatus !== "blocked" &&
             payload.status === "blocked" && card.status === "blocked" && card.blocked_kind !== "limit" &&
-            !(card.blocked_kind === "no_report" && card.review_session_id))
+            // Board notices already account for session connections and folder permissions.
+            !(card.blocked_kind === "no_report" && notices.some(notice => notice.kind === "board")))
             await this.notify(card, "blocked", op.actor_kind === "user" ? op.actor_user_id : null, op.id);
         if (op.operation_type === "update_card_now" && change.previousTurn !== "user" && payload.turn === "user" &&
             card.now?.turn === "user" && card.status !== "review" && card.status !== "blocked")
