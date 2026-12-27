@@ -1,5 +1,7 @@
 import { registerMultiUserRoutes } from "./admin/multi_user_routes.js";
 import { ensureHome, installHomeRetry, type FolderSync } from "./folders/homes.js";
+import { registerAgentTeams } from "./agent-teams/routes.js";
+import { isBoardFolderAllowed, normalizeBoardAccess } from "./board/board_access.js";
 import { createSessionNotificationSink } from "./notifications/session_notification_sink.js";
 import { effectiveSessionPerson } from "./session/effective_session_person.js";
 import { createAtomAutoSync } from "./atom/atom_auto_sync.js";
@@ -179,6 +181,7 @@ import {
   createLiveSearchDbConnectionFactory,
   createLiveDbSqlResolver,
   type LiveDbSqlResolver,
+  type LivePostgresSql,
 } from "./runtime/live_db_sql.js";
 import type { LiveProviderDependencies } from "./runtime/live_provider_dependencies.js";
 import {
@@ -191,7 +194,7 @@ import { createPageUpdatedEmitter } from "./runtime/page_updated_broadcaster.js"
 import { createCardDispatchRuntime } from "./cards/card_dispatch_runtime.js";
 import { CardDispatchRepository } from "./cards/card_dispatch_repository.js";
 import { cardNotificationRecipients } from "./cards/card_question_board.js";
-import { cardRouteErrorResponse } from "./cards/card_route_body.js";
+import { cardAllowedFolderIds, cardRouteErrorResponse } from "./cards/card_route_body.js";
 import { createCardCommentAttachmentUploader } from "./cards/card_comment_attachment_upload.js";
 import { applyCardQuestionReply } from "./session/card_question_reply.js";
 import { dashboardFolderActor } from "./folders/folder_workspace_routes.js";
@@ -1351,7 +1354,7 @@ export async function createLiveProductionApplication(
     const email = await providers.adminUsersRoutes.provider.currentEmail(request);
     if (!email) return null;
     const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
-    return user?.id && !user.disabled ? { id: user.id, isAdmin: user.isAdmin } : null;
+    return user?.id && !user.disabled ? { id: user.id, isAdmin: user.isAdmin, email } : null;
   }
   const atomConnection = providers.adminUsersRoutes.provider.atomConnection;
   const atomAutoSync = atomConnection && createAtomAutoSync({
@@ -1591,6 +1594,31 @@ export async function createLiveProductionApplication(
     cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
   });
   registerMultiUserRoutes(app, adminAccess, productionSql, () => config.legacy_service_access === "on", provisionHome);
+  registerAgentTeams(app, {
+    sql: productionSql as unknown as LivePostgresSql,
+    profileUse: { resolve(actor, tx) {
+      if (!profileUse) throw new Error("Profile access unavailable");
+      return profileUse.resolve(actor, tx);
+    } },
+    cards: cardDispatchRuntime.serviceProvider, executor: cardDispatchRuntime.executionServiceProvider,
+    defaultNode: defaultExecutionNode.current,
+    person: resolveDashboardPerson,
+    async presets(email, node) {
+      const viewer = await accountViewer(email);
+      return viewer ? providers.modelPresetAvailability.listForNode(node, viewer) ?? [] : [];
+    },
+    allowedFolderIds(request) {
+      const routes = providers.folderRoutes;
+      return cardAllowedFolderIds(routes, () => routes.accessProvider.resolveAccess(request));
+    },
+    async folderEdit(request, folderId) {
+      if (folderId === "claude" || folderId === "llm") return false;
+      const { provider, accessProvider } = providers.folderRoutes;
+      const [folders, access] = await Promise.all([provider.listFolders(), accessProvider.resolveAccess(request)]);
+      return folders.some(folder => folder.id === folderId) &&
+        isBoardFolderAllowed(normalizeBoardAccess(access), folders, folderId, "edit");
+    },
+  });
   registerRuntimeConfigRoutes(app, {
     ...adminAccess,
     sql: resolveSqlClient,
