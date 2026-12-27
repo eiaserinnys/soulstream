@@ -6,6 +6,7 @@ import { SettingSelectRow } from "./SettingFieldWidget";
 import { AtomPermissionImport } from "./AtomPermissionImport";
 import { AtomAutoSyncControl, type AtomAutoSyncStatus } from "./AtomAutoSyncControl";
 import { AtomPermissionSync } from "./AtomPermissionSync";
+import { AtomPersonalKeys } from "./AtomPersonalKeys";
 import { AtomProfileKeys, type AtomGroup, type AtomPerson, type AtomProfile } from "./AtomProfileKeys";
 
 const path = "/api/admin/atom";
@@ -279,6 +280,7 @@ export function AtomSettingsTab({ request = fetch }: { request?: typeof fetch })
     {connection?.profiles && connection.profiles.length > 0 &&
       <AtomProfileKeys profiles={connection.profiles} people={connection.people} groups={connection.groups}
         busy={busy} save={choice => mutate("/profile-key", "PUT", choice)} />}
+    {connection && <AtomPersonalKeys key={state + ":" + version} connection={state} request={request} />}
     {available && connection.issuer === "same" && version !== null && mappings.length > 0 && !enteringKey &&
       connection.importDecision === null && <AtomPermissionImport key={version} request={request} version={version}
         done={async empty => {

@@ -10,8 +10,43 @@
     "replace": "Save admin key",
     "replaceAction": "Replace admin key",
     "disconnect": "Disconnect",
-    "disconnectDetail": "Disconnecting removes this server’s folder mappings and permission import state.",
-    "serverChangedDetail": "Saving a key for the new server clears existing folder mappings and permission import state.",
+    "disconnectDetail": "Disconnecting removes this server’s folder mappings and permission import state. Personal keys are cleared, and keys an Admin turned off stay off.",
+    "serverChangedDetail": "Saving a key for the new server clears existing folder mappings and permission import state. Personal keys are cleared, and keys an Admin turned off stay off.",
+    "personal": {
+      "title": "Personal keys",
+      "intro": "Soulstream uses these keys on its server so each person sees only Atom results they can read.",
+      "empty": "Soulstream makes a key the first time someone uses a feature that needs one.",
+      "failed": "Couldn’t load personal keys.",
+      "changed": "Last changed",
+      "make": "Make a new key",
+      "busy": "Making a key…",
+      "state": {
+        "working": "The key works.",
+        "next_use": "Ready. Soulstream will make a key the next time it’s needed.",
+        "disconnected": "Not in use. Atom is off or disconnected in Soulstream.",
+        "server_changed": "Not in use. The Atom address changed. Enter the new server’s admin key.",
+        "duplicate": "Off. Another person uses the same Atom account. Correct the link in Atom.",
+        "no_link": "Soulstream turned this key off, usually because Atom has no confirmed sign-in link. It comes back on next use if the link is correct.",
+        "person_off": "Off. This person is disabled in Soulstream.",
+        "admin_off": "An Admin turned off or deleted this key in Atom. It stays off until an Admin makes a new key here."
+      },
+      "hint": {
+        "disabled": "Turn on Atom in Soulstream first.",
+        "disconnected": "Connect Atom first.",
+        "server_changed": "Enter the new server’s admin key first.",
+        "unavailable": "Wait for Atom to respond and retry the connection."
+      },
+      "error": {
+        "disconnected": "Connect Atom first.",
+        "server_changed": "Enter the new server’s admin key first.",
+        "no_link": "Confirm this person’s sign-in link in Atom.",
+        "atom_person_off": "Enable this person in Atom.",
+        "person_off": "Enable this person in Soulstream.",
+        "duplicate": "Off. Another person uses the same Atom account. Correct the link in Atom.",
+        "not_admin_off": "Someone already made a new key. Reload the list.",
+        "unavailable": "Soulstream couldn’t make the key. Try again."
+      }
+    },
     "parentBranch": "Up one level",
     "openBranch": "Browse child branches",
     "cancel": "Cancel",
