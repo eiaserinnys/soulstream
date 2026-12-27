@@ -16,10 +16,6 @@ import { applyClaudeRuntimeEvent } from "../../lib/claude-runtime-projection";
 import { flattenTree, trackEventTree } from "../../lib/flatten-tree";
 import { projectPersistentChatDisplayMessages } from "../../lib/persistent-jev-candidates";
 import { groupMessages } from "../../lib/grouping";
-import {
-  appendBrowserNotices,
-  detailEventToSessionNotice,
-} from "../../shared/browser-notices";
 
 function deliveredPendingChatSends(
   pendingChatSends: DashboardState["pendingChatSends"],
@@ -131,7 +127,7 @@ export function createEventProcessingSlice(
 
   // --- SSE 이벤트 배치 처리 ---
 
-  processEvents: (events, noticeText) => {
+  processEvents: (events) => {
     if (events.length === 0) return;
 
     const state = get();
@@ -162,13 +158,6 @@ export function createEventProcessingSlice(
       );
     }
 
-    const notices = result.notifications.flatMap((event) => {
-      const source = events.find((item) => item.event === event);
-      const notice = source && noticeText
-        ? detailEventToSessionNotice(event, source.eventId, state.activeSessionKey, noticeText)
-        : null;
-      return notice ? [notice] : [];
-    });
     set({
       ...(pendingChatSends ? { pendingChatSends } : {}),
       ...(result.updated
@@ -178,9 +167,6 @@ export function createEventProcessingSlice(
         ? { claudeRuntime: nextClaudeRuntime }
         : {}),
       lastEventId: result.maxEventId,
-      ...(notices.length > 0
-        ? { pendingNotifications: appendBrowserNotices(state.pendingNotifications, notices) }
-        : {}),
     });
 
     return;

@@ -1,4 +1,4 @@
-import type { AttachmentReadRepository } from "../attachments/attachment_read_service.js";
+import { attachmentScopeFromRegistrationScope, type AttachmentReadRepository } from "../attachments/attachment_read_service.js";
 import {
   type WorkerAttachmentDelivery,
   type WorkerAttachmentSession,
@@ -8,6 +8,7 @@ import { createLiveAttachmentReadRepository } from "./live_attachment_read_repos
 import { anyStringOrNull } from "../http/input_helpers.js";
 
 export type LiveWorkerAttachmentRepository = AttachmentReadRepository & {
+  readonly isProducedByCard: (cardId: string, attachmentId: string) => Promise<boolean>;
   readonly findSession: (id: string) => Promise<WorkerAttachmentSession | null>;
   readonly findDelivery: (id: string) => Promise<WorkerAttachmentDelivery | null>;
 };
@@ -18,6 +19,25 @@ export function createLiveWorkerAttachmentRepository(
   const attachments = createLiveAttachmentReadRepository(sqlResolver);
   return {
     ...attachments,
+    async isProducedByCard(cardId, attachmentId) {
+      const sql = await sqlResolver.resolveSql();
+      const [row] = await sql`
+        SELECT a.owner_kind, a.owner_key, a.source_session_id, a.registration_scope, a.upload_status,
+               EXISTS (SELECT 1 FROM sessions s
+                       WHERE s.session_id = a.owner_key AND s.card_id = ${cardId}) AS member,
+               EXISTS (SELECT 1 FROM cards c
+                       WHERE c.assignee_session_id = a.owner_key AND c.id = ${cardId}) AS assignee
+        FROM file_assets a
+        WHERE a.id = ${attachmentId} AND a.storage_purpose = 'attachment'
+          AND a.garbage_collected_at IS NULL
+      `;
+      if (!row || row.upload_status !== "committed" || row.owner_kind !== "agent_session") return false;
+      if (row.source_session_id !== null && row.source_session_id !== row.owner_key) return false;
+      if (row.member !== true && row.assignee !== true) return false;
+      if (row.registration_scope === null) return true;
+      const scope = attachmentScopeFromRegistrationScope(row.registration_scope);
+      return scope?.type === "card" && scope.id === cardId;
+    },
     async findSession(id) {
       const sql = await sqlResolver.resolveSql();
       const rows = await sql`

@@ -37,6 +37,7 @@ const grant = z.object({
 });
 
 const agentKey = z.object({
+  access_scope: z.enum(["all", "branches"]).optional(),
   owner_user_id: z.string().uuid().nullish(),
   id: z.string().uuid(),
   agent_id: z.string(),
@@ -51,7 +52,7 @@ const branchConcurrency = 4;
 const branchDeadlineMs = 10_000;
 
 type Branch = z.infer<typeof branch>;
-type BranchChoice = { id: string; label: string; ancestorIds: string[] };
+type BranchChoice = { id: string; title: string; label: string; ancestorIds: string[] };
 
 export class AtomAdminError extends Error {
   constructor(readonly reason: "refused" | "unavailable" | "disconnected") {
@@ -65,7 +66,7 @@ export function createAtomAdminClient(
 ) {
   async function read<T>(
     path: string, schema: z.ZodType<T>, candidate?: string, signal = AbortSignal.timeout(5_000),
-    write?: { method: "POST" | "PATCH" | "PUT"; body: object },
+    write?: { method: "POST" | "PATCH" | "PUT" | "DELETE"; body?: object },
   ): Promise<T> {
     const key = candidate ?? await readKey();
     if (!key) throw new AtomAdminError("disconnected");
@@ -74,7 +75,7 @@ export function createAtomAdminClient(
       const base = new URL(serverUrl);
       base.pathname = base.pathname.replace(/\/+$/, "") + "/";
       const response = await fetch(new URL(`api/admin/v1/${path}`, base), {
-        headers: { Authorization: `Bearer ${key}`, ...(write && { "Content-Type": "application/json" }) },
+        headers: { Authorization: `Bearer ${key}`, ...(write?.body && { "Content-Type": "application/json" }) },
         ...(write && { method: write.method, body: JSON.stringify(write.body) }),
         redirect: "error",
         signal,
@@ -101,6 +102,7 @@ export function createAtomAdminClient(
   function choice(node: Branch, parent?: BranchChoice): BranchChoice {
     return {
       id: node.id,
+      title: node.title,
       label: parent ? `${parent.label} / ${node.title}` : node.title,
       ancestorIds: parent ? [...parent.ancestorIds, parent.id] : [],
     };
@@ -108,6 +110,8 @@ export function createAtomAdminClient(
 
   return {
     people: () => read("people", z.array(person)),
+    groups: () => read("groups", z.array(z.object({ id: z.string().uuid(), members: z.array(z.string().uuid()) }))),
+    removeGrant: (id: string) => read("grants/" + id, z.undefined(), undefined, undefined, { method: "DELETE" }),
     grants: () => read("grants", z.array(grant)),
     grantWrite: (node_id: string, subject_id: string) =>
       send("PUT", "grants", z.undefined(), { node_id, subject: "user", subject_id, level: "write" }),
@@ -129,7 +133,7 @@ export function createAtomAdminClient(
     }),
     turnOffKey: (id: string) => send("PATCH", `keys/${id}`, agentKey, { is_active: false }),
     status: (candidate?: string) => read("status", status, candidate),
-    async branchTree(deadline = AbortSignal.timeout(branchDeadlineMs)) {
+    async branchTree(deadline = AbortSignal.timeout(branchDeadlineMs), strict = false) {
       const cancel = new AbortController();
       const signal = AbortSignal.any([deadline, cancel.signal]);
       const tree = new Map<string, BranchChoice>();
@@ -143,7 +147,10 @@ export function createAtomAdminClient(
           for (const [index, nodes] of children.entries()) {
             const parent = batch[index];
             for (const node of nodes) {
-              if (node.parent_node_id !== (parent?.id ?? null) || tree.has(node.id)) continue;
+              if (node.parent_node_id !== (parent?.id ?? null) || tree.has(node.id)) {
+                if (strict) throw new AtomAdminError("unavailable");
+                continue;
+              }
               const branch = choice(node, parent);
               tree.set(node.id, branch);
               if (node.has_children) parents.push(branch);

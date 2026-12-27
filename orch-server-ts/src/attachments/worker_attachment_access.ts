@@ -26,6 +26,7 @@ export type WorkerAttachmentDelivery = {
 
 export type CreateWorkerAttachmentAccessOptions = {
   readonly repository: AttachmentReadRepository;
+  readonly isProducedByCard: (cardId: string, attachmentId: string) => Promise<boolean>;
   readonly findSession: (id: string) => Promise<WorkerAttachmentSession | null>;
   readonly findDelivery: (id: string) => Promise<WorkerAttachmentDelivery | null>;
 };
@@ -75,9 +76,13 @@ export function createWorkerAttachmentAccess(options: CreateWorkerAttachmentAcce
         if (evidence?.hasStoredRef === true) return scope;
       }
 
+      for (const id of cardIds) {
+        if (await options.isProducedByCard(id, input.attachmentId)) return { type: "card", id };
+      }
+
       throw new AttachmentReadError(
         "ATTACHMENT_REF_REQUIRED",
-        "Attachment access denied. 카드 담당이 이 세션이 속하거나 담당하는 카드에 첨부를 연결하거나, 첨부가 이 세션이 받은 메시지나 이 세션의 출력(attach_session_output)에 실리면 읽을 수 있습니다.",
+        "Attachment access denied. 같은 카드의 담당이나 소속 세션이 해당 카드 범위 또는 범위 없이 등록한 첨부는 연결 전에도 읽을 수 있습니다. 그 밖에는 담당이 이 세션이 속하거나 담당하는 카드에 첨부를 연결하거나, 첨부가 이 세션이 받은 메시지나 이 세션의 출력(attach_session_output)에 실리면 읽을 수 있습니다.",
         403,
       );
     },

@@ -1,5 +1,5 @@
 import { ExpoPushChannel } from "./expo_push_channel.js";
-import { NotificationDispatcher, type NotificationAccess } from "../notifications/notification_dispatcher.js";
+import { NotificationDispatcher, type NotificationChannel, type NotificationAccess } from "../notifications/notification_dispatcher.js";
 import { normalizeNotificationPreferences, type NotificationPreferences } from "../notifications/notification_preferences.js";
 import { asRecord } from "@soulstream/wire-schema/json-record";
 import type { NodeRegistryEvent } from "../node/registry.js";
@@ -58,6 +58,7 @@ export type ClaudeCentralAccountReloginPushData = {
 };
 
 export type PushNotifierOptions = {
+  readonly webNotifications?: NotificationChannel;
   readonly canRead: NotificationAccess;
   readonly canSeeClaudeAccount?: (email: string, id: string) => Promise<boolean>;
   readonly provider: PushNotificationProvider;
@@ -113,10 +114,10 @@ const CARD_INTERVENTION_PREFIXES = {
 } satisfies Record<PushLanguage, Record<"blocked" | "user_turn", string>>;
 
 const SESSION_COPY = {
-  ko: { error: "세션 오류", input: "입력 요청", plan: "계획 승인 요청", approval: "승인 요청", open: "Soulstream에서 자세한 내용을 확인하세요." },
-  en: { error: "Session failed", input: "Input requested", plan: "Plan approval requested", approval: "Approval requested", open: "Open Soulstream for details." },
-  ja: { error: "セッションエラー", input: "入力が必要です", plan: "計画の承認が必要です", approval: "承認が必要です", open: "Soulstream で詳細を確認してください。" },
-  "zh-Hans": { error: "会话出错", input: "需要输入", plan: "需要批准计划", approval: "需要批准", open: "在 Soulstream 中查看详情。" },
+  ko: { complete: "세션 완료", activity: "새 활동", error: "세션 오류", input: "입력 요청", plan: "계획 승인 요청", approval: "승인 요청", open: "Soulstream에서 자세한 내용을 확인하세요." },
+  en: { complete: "Session complete", activity: "New activity", error: "Session failed", input: "Input requested", plan: "Plan approval requested", approval: "Approval requested", open: "Open Soulstream for details." },
+  ja: { complete: "セッション完了", activity: "新しいアクティビティ", error: "セッションエラー", input: "入力が必要です", plan: "計画の承認が必要です", approval: "承認が必要です", open: "Soulstream で詳細を確認してください。" },
+  "zh-Hans": { complete: "会话完成", activity: "新动态", error: "会话出错", input: "需要输入", plan: "需要批准计划", approval: "需要批准", open: "在 Soulstream 中查看详情。" },
 };
 
 const RELOGIN_COPY = {
@@ -184,7 +185,7 @@ export class PushNotifier {
         ...event.copy(await this.recipientLanguage(email)),
         data: event.data,
       }),
-      channels: [new ExpoPushChannel(options, this.warn)],
+      channels: [new ExpoPushChannel(options, this.warn), ...(options.webNotifications ? [options.webNotifications] : [])],
       warn: this.warn,
     });
   }
@@ -217,7 +218,8 @@ export class PushNotifier {
   }
 
   notifySession(input: {
-    kind: "session_attention" | "session_error";
+    kind: "session_attention" | "session_error" | "session_complete" | "activity_update";
+    actorEmail?: string;
     email: string;
     sessionId: string;
     cardId?: string;
@@ -231,10 +233,13 @@ export class PushNotifier {
     return this.trackSend(this.dispatcher.dispatch({
       kind: input.kind,
       recipientEmail: input.email,
+      actorEmail: input.actorEmail,
       refs: { sessionId: input.sessionId, cardId: input.cardId, folderId: input.folderId },
       dedupeKey: input.dedupeKey,
       copy: language => {
         const titles = SESSION_COPY[language];
+        if (input.kind === "session_complete") return { title: titles.complete, body: titles.open };
+        if (input.kind === "activity_update") return { title: titles.activity, body: input.body };
         const title = input.kind === "session_error" ? titles.error
           : input.attentionKind === "input_request" ? titles.input
           : input.attentionKind === "exit_plan_mode" ? titles.plan : titles.approval;
@@ -377,6 +382,8 @@ export class PushNotifier {
   ): Promise<boolean> {
     if (data.kind !== "card_review" && data.kind !== "card_question" &&
         data.kind !== "claude_account_relogin" && data.kind !== "audit_write_failed") return false;
+    if (data.kind === "claude_account_relogin" && this.options.canSeeClaudeAccount &&
+        !await this.options.canSeeClaudeAccount(email, data.accountId)) return false;
     return this.dispatcher.dispatch({
       kind: data.kind,
       recipientEmail: email,

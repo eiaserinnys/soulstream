@@ -90,11 +90,12 @@ export async function saveInventory(sql: LivePostgresSql, user: string) {
 
 export async function readHandovers(sql: LivePostgresSql) {
   const handovers = await sql<{ id: string; user_id: string; email: string; display_name: string | null;
-    started_at: Date; ended_at: Date | null; atom_state: string }[]>`SELECT h.id,h.user_id,u.email,u.display_name,h.started_at,h.ended_at,h.atom_state
+    started_at: Date; ended_at: Date | null; atom_state: string; atom_branches_pending: boolean }[]>`SELECT h.id,h.user_id,u.email,u.display_name,h.started_at,h.ended_at,h.atom_state,
+      (h.ended_at IS NULL AND h.atom_retry_at IS NOT NULL) AS atom_branches_pending
     FROM handovers h JOIN users u ON u.id=h.user_id
     WHERE h.ended_at IS NULL OR h.atom_state IN ('waiting','manual') ORDER BY h.started_at DESC`;
   const items = await sql`
-    SELECT i.*, COALESCE(p.xmin,s.xmin,j.xmin,c.xmin,g.xmin,w.xmin,e.xmin)::text AS revision,
+    SELECT i.*, CASE WHEN i.kind='atom_branch' THEN i.xmin::text ELSE COALESCE(p.xmin,s.xmin,j.xmin,c.xmin,g.xmin,w.xmin,e.xmin)::text END AS revision,
       COALESCE(p.created_by_user_id,s.created_by_user_id,c.created_by_user_id,j.created_by_user_id,maker.id) AS created_by_user_id,
       COALESCE(person.email,j.created_by,'not recorded') AS maker,
       CASE WHEN js.session_id IS NOT NULL THEN 'session' WHEN je.id IS NOT NULL THEN 'external_agent' END AS made_via,
@@ -127,7 +128,7 @@ export async function readHandovers(sql: LivePostgresSql) {
     if (!rows.length) continue;
     const current = await inventory(sql, handover.user_id);
     for (const item of rows) {
-      item.still_theirs = current.some(row => row.kind === item.kind && row.item_id === item.item_id);
+      item.still_theirs = item.kind === "atom_branch" ? item.decision == null : current.some(row => row.kind === item.kind && row.item_id === item.item_id);
     }
   }
   return { handovers, items };

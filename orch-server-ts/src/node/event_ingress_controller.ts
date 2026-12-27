@@ -249,9 +249,19 @@ export class NodeEventIngressController {
         }
       }
       if (effectEvents) {
-        if (!item.duplicateReceipt && item.sessionEffectApplication?.applied) {
+        if (!item.duplicateReceipt) {
+          const notice = item.feedProjectionApplication?.notices?.[0];
+          const kind = item.envelope.event_type;
+          const raw = isRecord(item.envelope.payload) ? item.envelope.payload : {};
+          const caller = isRecord(raw.caller_info) ? raw.caller_info : null;
           for (const event of effectEvents) {
-            if (event.type === "node_session_session_updated") event.appliedEventId = item.eventId;
+            if (event.type !== "node_session_session_updated") continue;
+            if (item.sessionEffectApplication?.applied) event.appliedEventId = item.eventId;
+            if (notice && (kind === "session_notification" || kind === "intervention_sent" ||
+                (kind === "claude_runtime_notification" && notice.kind === "runtime_notification"))) {
+              event.activity = { eventId: item.eventId, body: notice.body,
+                actorEmail: kind === "intervention_sent" && typeof caller?.email === "string" ? caller.email : undefined };
+            }
           }
         }
         try {

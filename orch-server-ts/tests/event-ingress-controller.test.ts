@@ -1170,3 +1170,34 @@ function amplifiedStructuredToolResult() {
     }],
   };
 }
+
+it("passes only fresh committed activity to notification delivery with the intervention actor", async () => {
+  const value = batch(1);
+  const envelope = value.events[0]!;
+  envelope.event_type = "intervention_sent";
+  envelope.payload = { type: "intervention_sent", text: "Hello", caller_info: { email: "me@example.test" } };
+  const notifySession = vi.fn();
+  const sink = createSessionNotificationSink({
+    resolveSession: async () => ({ email: "owner@example.test", child: false, ownsFailure: false }),
+    findFolder: () => null, notifier: { notifySession },
+  });
+  for (const duplicateReceipt of [false, true]) {
+    const events: NodeRegistryEvent[] = [];
+    const controller = createController({
+      committer: { commitBatch: async () => [{
+        envelope, eventId: 12, duplicateReceipt,
+        feedProjectionApplication: { notices: [{ kind: "intervention", body: "Hello" }] },
+      }] },
+      receiveCommittedEvent: (data: Record<string, unknown>) => data.type === "session_updated"
+        ? [{ type: "node_session_session_updated", nodeId: "node-a", committedIngress: true, data }] : [],
+      publish: (updates: NodeRegistryEvent[]) => events.push(...updates),
+    });
+    controller.enqueue(value as unknown as Record<string, unknown>);
+    await controller.drain();
+    await sink(events);
+  }
+  expect(notifySession).toHaveBeenCalledOnce();
+  expect(notifySession).toHaveBeenCalledWith(expect.objectContaining({
+    kind: "activity_update", actorEmail: "me@example.test", body: "Hello", dedupeKey: "activity:session-a:12",
+  }));
+});

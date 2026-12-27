@@ -198,8 +198,7 @@ export function attentionMutation(
     const identity = toolUseId || stringValue(
       payload.notification_id,
       payload.notificationId,
-    );
-    if (!identity) return { kind: "none" };
+    ) || String(eventId);
     return {
       kind: "upsert",
       attention: {
@@ -269,7 +268,7 @@ export function sessionNotice(
     kind = "response_wait";
     title = "Soul Dashboard";
     body = firstText(payload.text) || title;
-  } else if (envelope.event_type === "claude_runtime_notification") {
+  } else if (envelope.event_type === "claude_runtime_notification" && attention.kind !== "upsert") {
     kind = "runtime_notification";
     title = firstText(payload.title) || "런타임 알림";
     body = firstText(payload.message) || title;

@@ -172,7 +172,7 @@ export function AgentOwnersTab({ request = fetch, onAtom }: { onAtom?: () => voi
             </div>
           ))}
           {result.handovers.map(row => {
-            const items = result.items.filter(item => item.handover_id === row.id);
+            const items = result.items.filter(item => item.handover_id === row.id && item.kind !== "atom_branch");
             const count = items.filter(item => !item.decision && item.still_theirs).length;
             const atom = row.atom_state === "waiting" || row.atom_state === "manual";
             return (

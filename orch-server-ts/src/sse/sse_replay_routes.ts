@@ -1,3 +1,4 @@
+import type { WebSseNotificationChannel } from "../notifications/web_sse_notification_channel.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import {
@@ -22,6 +23,8 @@ export type SessionStreamSnapshot = {
 };
 
 export type SseReplayRouteOptions = {
+  webNotifications?: WebSseNotificationChannel;
+  resolveViewer?: (request: FastifyRequest) => Promise<{ email?: string } | null>;
   session: {
     broadcaster: InMemorySseReplayBroadcaster<SessionStreamEvent>;
     loadSnapshot: (request: FastifyRequest) => Promise<SessionStreamSnapshot>;
@@ -42,6 +45,7 @@ type SseFrame = {
 };
 
 type ReplayStreamOptions<TPayload extends object> = {
+  subscribeNotifications?: (push: SseStreamPush) => () => void;
   broadcaster: InMemorySseReplayBroadcaster<TPayload>;
   loadSnapshot: (request: FastifyRequest) => Promise<SseFrame>;
   filterEvent?: SseReplayEventFilter<TPayload>;
@@ -67,8 +71,13 @@ export function registerSseReplayRoutes(
   app: FastifyInstance,
   options: SseReplayRouteOptions,
 ): void {
-  app.get("/api/sessions/stream", async (request, reply) =>
-    sendSseReplayStream(request, reply, {
+  app.get("/api/sessions/stream", async (request, reply) => {
+    const web = options.webNotifications;
+    const email = web && (await options.resolveViewer?.(request))?.email?.trim();
+    return sendSseReplayStream(request, reply, {
+      subscribeNotifications: web && email ? push => web.subscribe(email, message => {
+        push(formatSseFrame({ event: "notification", data: message }));
+      }) : undefined,
       broadcaster: options.session.broadcaster,
       loadSnapshot: async (snapshotRequest) => {
         const snapshot = await options.session.loadSnapshot(snapshotRequest);
@@ -91,8 +100,8 @@ export function registerSseReplayRoutes(
       filterEvent: options.session.filterEvent,
       keepaliveMs: options.keepaliveMs,
       replayOnlyForTests: options.replayOnlyForTests,
-    }),
-  );
+    });
+  });
 }
 
 export function formatSseFrame(frame: SseFrame): string {
@@ -181,15 +190,18 @@ async function sendSseReplayStream<TPayload extends object>(
     pendingLiveEvents = [];
     initialFlushed = true;
 
+    const detach = options.subscribeNotifications?.(push);
     const keepalive = setInterval(() => {
       push(": keepalive\n\n");
     }, options.keepaliveMs ?? DEFAULT_KEEPALIVE_MS);
     const cleanup = () => {
+      detach?.();
       clearInterval(keepalive);
       unsubscribe?.();
     };
     request.raw.on("close", cleanup);
     stream.on("close", cleanup);
+    if (reply.raw.destroyed) cleanup();
 
     return reply.send(stream);
   } catch (error) {

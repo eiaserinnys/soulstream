@@ -538,6 +538,7 @@ export function createLiveOrchestratorProviderBundle(
       service: createWorkerAttachmentRead({
         access: createWorkerAttachmentAccess({
           repository,
+          isProducedByCard: repository.isProducedByCard,
           findSession: repository.findSession,
           findDelivery: repository.findDelivery,
         }),
@@ -690,6 +691,7 @@ export function createLiveOrchestratorProviderBundle(
           },
           mcpConfigChanged: options.mcpConfigChanged,
         } } : {}),
+        atomConfig: configProvider.getConfig,
         ...createLiveAdminUsersRouteProvider({
           async checkEnable(email) {
             await access?.checkEnable(email, await legacy());

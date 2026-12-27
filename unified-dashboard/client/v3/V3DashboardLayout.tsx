@@ -158,7 +158,7 @@ function V3DashboardContent() {
     ? t("sessions.listLoadFailed")
     : null;
   useReadPositionSync();
-  useNotification(true);
+  useNotification(true, user?.email);
   useNodes(handleStreamConnectionError);
   const mobileMode = useMobilePlannerMode();
   const focusMain = useCallback((trigger?: HTMLElement | null) => {
@@ -890,7 +890,7 @@ function V3DashboardContent() {
         unreadIds={deskCardList.unreadIds} selectedCardId={cardNavigation.cardId} onOpenCard={deskCardList.onOpenCard} onRetry={deskCardList.onRetry}
         onMarkSeen={deskCardList.onMarkSeen} onMarkAllSeen={deskCardList.onMarkAllSeen}
         onInsertCardRef={!selectedFolderId ? (number) => { homePasRef.current?.insertReference(number); } : undefined} />
-      {cardNavigation.cardId ? <DashboardCardDesk cardId={cardNavigation.cardId} initialSessionId={cardNavigation.initialSessionId} folders={catalog?.folders??[]} cardList={deskCardList} onClose={closeCardWorkspace} onCloseChat={() => setMobileTab("today")} onOpenSession={openSession} onExpandSession={session=>{cardNavigation.close();openSession(session);setFocusExpandedChat(true);}}
+      {cardNavigation.cardId ? <DashboardCardDesk cardId={cardNavigation.cardId} focus={cardNavigation.focus} initialSessionId={cardNavigation.initialSessionId} folders={catalog?.folders??[]} cardList={deskCardList} onClose={closeCardWorkspace} onCloseChat={() => setMobileTab("today")} onOpenSession={openSession} onExpandSession={session=>{cardNavigation.close();openSession(session);setFocusExpandedChat(true);}}
         mobileMode={mobileMode} mobileTab={mobileTab} activeSession={chatOpen?activeSession:undefined}
         chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled}
         sessionStreamActive={detailActive} sessionConnectionStatus={sessionConnectionStatus} reconnectSession={reconnectSession} onAcknowledgedReview={acknowledgeReview}/> : null}

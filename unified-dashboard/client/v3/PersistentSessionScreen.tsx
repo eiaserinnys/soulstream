@@ -197,7 +197,7 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
     focusMain,
   });
   useBrowserNoticeOpener(persistentNotice.openNotice);
-  useNotification(true);
+  useNotification(true, user?.email);
   const resolveNoticeFocus = useCallback((): HTMLElement | null => {
     if (!mobileMode || mobileTab !== 'chat') return null;
     const workspace = document.querySelector<HTMLElement>('[data-testid="persistent-session-screen"] [data-testid="v3-card-workspace"]');

@@ -1,3 +1,5 @@
+import { setSteeringExecutionTurn } from "../src/session/steering_delivery_invoker.js";
+import { notificationPreferencesFromUserPrefs } from "../src/user/user_preferences_routes.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
@@ -171,3 +173,72 @@ it("routes shared-agent and legacy alerts to the person behind the run and sends
     await db.cleanup();
   }
 }, 120000);
+
+it.each(["completed", "error"] as const)("routes team activity and %s to the verified caller across turn teardown", async status => {
+  const db = await openIsolatedPostgres();
+  const { sql } = db;
+  try {
+    const [user] = await sql`INSERT INTO users(email,is_admin) VALUES ('person@example.test',true) RETURNING id`;
+    await sql`INSERT INTO users(email) VALUES ('other@example.test')`;
+    await sql`INSERT INTO sessions(session_id,pas_kind,agent_owner_user_id,execution_registration_id,node_id,status)
+      VALUES ('team','team',NULL,'run','node','running')`;
+    const lookup = cardNotificationRecipients(async () => sql as unknown as LivePostgresSql, {
+      cardCreatorActor: async () => null,
+    });
+    expect((await lookup.resolveSession("team"))?.email).toBeNull();
+    await sql`INSERT INTO steering_turn_history VALUES ('team','turn',ARRAY[${user!.id}::uuid],'{}')`;
+    await sql`INSERT INTO steering_active_turns VALUES ('team','run','turn','{}',true)`;
+    const send = vi.fn(async (_token: string, _title: string, _body: string, _data: Readonly<Record<string, unknown>>) => ({ ok: true, invalidToken: false }));
+    const web = vi.fn(async () => true);
+    const notifier = new PushNotifier({
+      canRead: lookup.canRead, webNotifications: { send: web }, provider: { send },
+      repository: { listTokens: async () => [{ deviceId: "phone", expoToken: "token" }] } as never,
+      catalog: { findSessionFolderId: () => null, listFolders: () => [] },
+      resolveNodeEmail: () => undefined, onWarning: vi.fn(),
+      loadNotificationPreferences: async email => {
+        const [row] = await sql`SELECT prefs FROM user_preferences WHERE email = ${email}`;
+        return notificationPreferencesFromUserPrefs(row?.prefs);
+      },
+    });
+    const sink = createSessionNotificationSink({ resolveSession: lookup.resolveSession, findFolder: () => null, notifier });
+    const terminal: NodeRegistryEvent = {
+      type: "node_session_session_updated", nodeId: "node", committedIngress: true, appliedEventId: 7,
+      data: { agentSessionId: "team", last_event_id: 7, termination_event_id: 7, status },
+    };
+    const activity: NodeRegistryEvent = { ...terminal, appliedEventId: undefined, activity: { eventId: 8, body: "Update" } };
+    expect((await lookup.resolveSession("team", 7))?.email).toBeNull();
+    await sink([activity]);
+    expect(web).not.toHaveBeenCalled();
+    await sql`INSERT INTO user_preferences(email,prefs) VALUES ('person@example.test',
+      '{"notifications":{"categories":{"activity_updates":true}}}')`;
+    await sink([activity, { ...activity, activity: { eventId: 9, body: "Self", actorEmail: "PERSON@example.test" } }]);
+    expect(web).toHaveBeenCalledWith("person@example.test", expect.objectContaining({ body: "Update" }));
+    expect(await setSteeringExecutionTurn(sql, {
+      sessionId: "team", nodeId: "node", registrationId: "run", turnId: "turn", deliveryIds: null,
+    })).toBe(true);
+    expect((await lookup.resolveSession("team"))?.email).toBeNull();
+    const reason = status === "completed" ? "completed_ok" : "error_aborted";
+    const [transition] = await sql`SELECT * FROM session_apply_terminal_transition(
+      'team', ${status}, ${reason}, NULL, 'not_required', NULL, 7, NOW()
+    )`;
+    expect(transition?.applied).toBe(true);
+    const [session] = await sql`SELECT execution_registration_id FROM sessions WHERE session_id = 'team'`;
+    expect(session?.execution_registration_id).toBeNull();
+    expect((await lookup.resolveSession("team", 8))?.email).toBeNull();
+    if (status === "completed") {
+      await sink([terminal]);
+      expect(web).toHaveBeenCalledOnce();
+      expect(send).not.toHaveBeenCalled();
+      await sql`UPDATE user_preferences SET prefs =
+        '{"notifications":{"categories":{"session_complete":true,"activity_updates":true}}}'
+        WHERE email = 'person@example.test'`;
+    }
+    await sink([terminal, terminal]);
+    expect(web).toHaveBeenCalledTimes(2);
+    expect(web).toHaveBeenLastCalledWith("person@example.test", expect.anything());
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0]![3].kind).toBe(status === "completed" ? "session_complete" : "session_error");
+  } finally {
+    await db.cleanup();
+  }
+});

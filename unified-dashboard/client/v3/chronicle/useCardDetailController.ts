@@ -258,6 +258,10 @@ export function useCardDetailController(props:CardDetailPaneProps){
   followTimeline.current=false;
   setJumpRequest(current=>({id:questionId,token:(current?.token??0)+1}));
  };
+ const focusedQuestion=props.focus && detail?.questions.some(q=>q.id===props.focus)?props.focus:null;
+ useEffect(()=>{
+  if(focusedQuestion)jumpToQuestion(focusedQuestion);
+ },[cardId,focusedQuestion]);
  const hasQuestionDraft=useCallback((questionId:string)=>Boolean(drafts[cardCommentDraftKey(cardId,questionId)]),[drafts,cardId]);
  const openQuestionEntries=useMemo(()=>openQuestions.map(question=>({id:question.id,title:question.title?.trim()||question.text,kind:question.kind==="request"?"request" as const:"choice" as const})),[openQuestions]);
  const confirmItem=async(itemId:number,confirmed:boolean)=>{

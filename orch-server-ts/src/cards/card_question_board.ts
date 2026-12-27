@@ -123,10 +123,22 @@ export function cardNotificationRecipients(
       ?? (card.assignee_session_id ? await sessionEmail(card.assignee_session_id) : null)
       ?? singleUserEmail();
   }
-  async function resolveSession(sessionId: string) {
+  async function resolveSession(sessionId: string, terminationEventId?: number) {
     const sql = await resolveSql();
-    const [session] = await sql<{ caller_session_id: string | null; card_id: string | null }[]>`
-      SELECT caller_session_id, card_id FROM sessions WHERE session_id = ${sessionId}
+    // Terminal commits clear the registration. Only the snapshot for this event can identify its caller.
+    const invokers = terminationEventId === undefined
+      ? sql`SELECT h.user_ids, h.sender_session_ids
+          FROM steering_active_turns t JOIN steering_turn_history h USING (session_id, turn_id)
+          WHERE t.session_id = s.session_id AND t.active AND t.registration_id = s.execution_registration_id`
+      : sql`SELECT user_ids, sender_session_ids FROM steering_launch_invokers
+          WHERE launch_kind = 'completion' AND launch_id = ${sessionId + ":" + terminationEventId}`;
+    const [session] = await sql<{ caller_session_id: string | null; card_id: string | null; team: boolean; turn_email: string | null }[]>`
+      SELECT s.caller_session_id, s.card_id, s.pas_kind = 'team' AS team, u.email AS turn_email
+      FROM sessions s
+      LEFT JOIN LATERAL (${invokers}) h ON s.pas_kind = 'team'
+      LEFT JOIN users u ON cardinality(h.user_ids) = 1 AND cardinality(h.sender_session_ids) = 0
+        AND u.id = h.user_ids[1] AND NOT u.disabled
+      WHERE s.session_id = ${sessionId}
     `;
     if (!session) return null;
     const [card] = await sql<(NotificationCard & { ownsFailure: boolean; folder_id: string })[]>`
@@ -135,7 +147,9 @@ export function cardNotificationRecipients(
       FROM cards WHERE NOT archived AND (id = ${session.card_id} OR assignee_session_id = ${sessionId})
       ORDER BY (assignee_session_id IS NOT DISTINCT FROM ${sessionId}) DESC LIMIT 1
     `;
-    const email = card ? await resolveRecipient(card) : await sessionEmail(sessionId) ?? await singleUserEmail();
+    // Team sessions have no permanent human owner. Never reuse a previous turn’s caller.
+    const email = card ? await resolveRecipient(card)
+      : session.team ? session.turn_email : await sessionEmail(sessionId) ?? await singleUserEmail();
     return { email, cardId: card?.id, folderId: card?.folder_id, ownsFailure: card?.ownsFailure ?? false,
       child: !!session.caller_session_id };
   }
