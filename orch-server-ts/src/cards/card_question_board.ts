@@ -19,7 +19,9 @@ export async function resolveCardOwnerEmail(cardId: string, deps: {
     return user?.email ?? null;
   }
   if (creator?.actor_session_id) {
-    return (await deps.resolveSessionOwner(creator.actor_session_id))?.ownerEmail ?? null;
+    const owner = await deps.resolveSessionOwner(creator.actor_session_id);
+    // A current team turn controller is not the creator of an existing card.
+    return owner?.team ? null : owner?.ownerEmail ?? null;
   }
   return null;
 }

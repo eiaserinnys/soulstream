@@ -1,3 +1,8 @@
+import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
+import { createAgentOwnerAccessChange } from "../src/admin/agent_owner_access_change.js";
+import { resolveCardOwnerEmail } from "../src/cards/card_question_board.js";
+import { registerSessionDelivery } from "../src/control_plane/repositories/session_delivery_relation_repository.js";
+import { recordSteeringDeliveryInvoker, setSteeringExecutionTurn } from "../src/session/steering_delivery_invoker.js";
 import { applyEventSessionEffect } from "../src/node/event_session_effect_applier.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import Fastify from "fastify";
@@ -64,13 +69,18 @@ it("converts a PAS, drops launch identity, limits senders and returns it to a pe
     await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,caller_session_id) VALUES ('child','team',${creator!.id},'pas')`;
     await sql`INSERT INTO steering_launch_invokers VALUES ('session','child',ARRAY[${creator!.id}::uuid],'{}')`;
     expect((await resolveAgentEffectivePermission(sql,"child")).explain("B").level).toBe("none");
-    const give = () => app.inject({method:"POST",url:path+"/hand-over",payload:{id:"pas",kind:"persistent_session",owner_user_id:admin!.id}});
+    const give = (owner = admin!.id) => app.inject({method:"POST",url:path+"/hand-over",payload:{id:"pas",kind:"persistent_session",owner_user_id:owner}});
     await sql`UPDATE sessions SET status='running' WHERE session_id='pas'`;
     expect((await give()).statusCode).toBe(409);
     await sql`UPDATE sessions SET status='completed' WHERE session_id='pas'`;
     email = creator!.email;
     expect((await give()).statusCode).toBe(403);
     email = admin!.email;
+    expect((await give(creator!.id)).statusCode).toBe(422);
+    await sql`INSERT INTO role_entries(role_id,resource_kind,agent_profile_id,level)
+      VALUES (${role!.id},'agent_profile','team','use')`;
+    await sql`DELETE FROM role_entries WHERE role_id=${role!.id} AND resource_kind='folder'`;
+    expect((await give(creator!.id)).statusCode).toBe(422);
     expect((await give()).statusCode).toBe(204);
     expect(await snapshot()).toEqual(before);
     expect((await permission()).ownerEmail).toBe(admin!.email);
@@ -99,5 +109,61 @@ it("retains team ownership across persistence changes with an inactive creator",
       expect(await sql`SELECT pas_kind,agent_owner_user_id,metadata FROM sessions WHERE session_id='team'`)
         .toMatchObject([{pas_kind:"team",agent_owner_user_id:null,metadata:[{type:"persistent_session",value:{enabled}}]}]);
     }
+  } finally { await db.cleanup(); }
+});
+
+it("does not send a team-created card question to the current controller", async () => {
+  const ownerEmail = await resolveCardOwnerEmail("card", {
+    cardCreatorActor: async () => ({ actor_session_id: "team", actor_user_id: null }),
+    findUserByEmail: async () => null,
+    resolveSessionOwner: async () => ({ team: true, ownerEmail: "controller@example.test", callerInfo: {} }),
+  });
+  expect(ownerEmail).toBeNull();
+});
+
+it("selects only the team turn invoked by the departing user", async () => {
+  const db = await openIsolatedPostgres();
+  const { sql } = db;
+  try {
+    const [user] = await sql<{id:string}[]>`INSERT INTO users(email)
+      VALUES ('departing@example.test') RETURNING id`;
+    await sql`INSERT INTO sessions(session_id,pas_kind,status,node_id,execution_registration_id,created_by_user_id)
+      VALUES ('steered','team','running','worker','reg',${user!.id}),
+        ('unsteered','team','running','worker','reg',${user!.id})`;
+    await sql`INSERT INTO session_deliveries(delivery_id,target_session_id,relation_key,intent,source,payload_hash)
+      VALUES ('steer','steered','steer','human_live_steer','user_message','x')`;
+    await recordSteeringDeliveryInvoker(sql, "steer", { actorUserId: user!.id }, true);
+    expect(await setSteeringExecutionTurn(sql, {
+      sessionId: "steered", nodeId: "worker", registrationId: "reg", turnId: "turn", deliveryIds: ["steer"],
+    })).toBe(true);
+    const access = createAgentOwnerAccessChange({} as Parameters<typeof createAgentOwnerAccessChange>[0]);
+    const snapshot = await access.snapshot(sql as unknown as LivePostgresSql, user!.id, true);
+    expect(snapshot.sessions.map(session => session.id)).toEqual(["steered"]);
+  } finally { await db.cleanup(); }
+});
+
+it("accepts delivery from a team-launched child to its parent after creator deactivation", async () => {
+  const db = await openIsolatedPostgres();
+  const { sql } = db;
+  try {
+    const [creator] = await sql<{id:string}[]>`INSERT INTO users(email,disabled)
+      VALUES ('departed@example.test',true) RETURNING id`;
+    await sql`INSERT INTO sessions(session_id,pas_kind,created_by_user_id,caller_session_id)
+      VALUES ('team','team',${creator!.id},NULL),('child',NULL,${creator!.id},'team'),
+        ('unrelated',NULL,${creator!.id},NULL)`;
+    const send = (sender: string, target: string) => {
+      const id = sender + "-" + target;
+      const source = "user_message";
+      return registerSessionDelivery(sql, {
+        ...buildCanonicalDeliveryPayload({
+          text: "child report", user: "agent", callerInfo: { source: "agent", caller_session_id: sender },
+          source, relationKey: id, completionId: id,
+        }),
+        source, intent: "human_live_steer", deliveryId: id, targetSessionId: target, relationKey: id,
+      });
+    };
+    await expect(send("child", "team")).resolves.toMatchObject({ inserted: true });
+    await expect(send("child", "unrelated")).rejects.toMatchObject({ code: "MCP_POLICY_DENIED" });
+    await expect(send("unrelated", "team")).rejects.toMatchObject({ code: "MCP_POLICY_DENIED" });
   } finally { await db.cleanup(); }
 });

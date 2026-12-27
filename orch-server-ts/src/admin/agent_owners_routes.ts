@@ -1,5 +1,5 @@
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
-import { decide, readHandovers, saveInventory } from "./handover.js";
+import { canReceiveAgent, decide, readHandovers, saveInventory } from "./handover.js";
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { z } from "zod";
 
@@ -8,6 +8,7 @@ import { recordChange } from "../audit/audit_writer.js";
 import { isUuid } from "../http/uuid.js";
 import { requireAdmin } from "./admin_access.js";
 import type { AdminUsersRouteProvider } from "./admin_users_routes.js";
+import { isSessionActive } from "../session/state/session_state_classifiers.js";
 
 const path = "/api/admin/agent-owners";
 export const handoverRequirements = {
@@ -154,7 +155,7 @@ export function registerAgentOwnersRoutes(
     if (!sql.begin) throw new Error("Hand-over requires transactions");
 
     const outcome = await sql.begin(async (tx) => {
-      const [recipient] = await tx`SELECT id FROM users WHERE id = ${input.owner_user_id} AND NOT disabled FOR SHARE`;
+      const [recipient] = await tx`SELECT id, is_admin FROM users WHERE id = ${input.owner_user_id} AND NOT disabled FOR SHARE`;
       if (!recipient) return "recipient_unavailable";
       const kind = input.kind === "profile" ? "agent_profile" : "persistent_session";
       const [pending] = await tx<{ id: string; revision: string; version: number; actor: string; decision: string | null }[]>`
@@ -179,9 +180,15 @@ export function registerAgentOwnersRoutes(
 
       // Legacy transfers can predate the departure list. Remember the previous
       // person before changing ownership, even when the old owner was null.
-      const [previous] = kind === "persistent_session" ? await tx<{ person: string }[]>`
-        SELECT COALESCE(agent_owner_user_id,created_by_user_id) AS person
+      const [previous] = kind === "persistent_session" ? await tx<{ person: string; pas_kind: string | null; folder_id: string | null; agent_id: string | null; status: string }[]>`
+        SELECT COALESCE(agent_owner_user_id,created_by_user_id) AS person, pas_kind, folder_id, agent_id, status
         FROM sessions WHERE session_id=${input.id} FOR UPDATE` : [];
+      if (previous?.pas_kind === "team") {
+        if (isSessionActive(previous)) return "agent_changed";
+        if (!recipient.is_admin && !await canReceiveAgent(tx, input.owner_user_id, previous.folder_id, previous.agent_id)) {
+          return "recipient_unavailable";
+        }
+      }
       const [changed] = await transferAgent(
         tx,
         kind,

@@ -72,7 +72,10 @@ export async function registerSessionDelivery(
          SELECT false, true FROM sessions WHERE session_id=${sender} AND pas_kind='team'`;
       const allowed = owner?.team && sender ? !(await resolveAgentEffectivePermission(transaction, sender)).access.restricted : owner?.allowed;
       const restricted = !allowed || (authenticatedWorkerDelivery && caller.restricted_messaging === true);
-      await assertMessageRecipient(transaction, owner ? sender : null, params.targetSessionId, restricted);
+      // Team-launched children still have a stored caller chain after the
+      // creator leaves. Use it under restricted messaging rules.
+      const knownSender = owner || (sender && (await resolveAgentEffectivePermission(transaction, sender)).teamLaunch);
+      await assertMessageRecipient(transaction, knownSender ? sender : null, params.targetSessionId, restricted);
     }
     let consumption: SessionDeliveryRelationConsumptionRow | undefined;
     if (isChildCompletionRelation(params)) {
