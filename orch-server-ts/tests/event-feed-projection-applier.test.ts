@@ -250,3 +250,9 @@ function envelope(
     payload_hash: "a".repeat(64),
   };
 }
+
+it("classifies a runtime permission as attention before informational activity", () => {
+  const permission = envelope("claude_runtime_notification", { notification_type: "permission", message: "Allow?" });
+  expect(sessionNotice(permission, 33)?.kind).toBe("response_wait");
+  expect(sessionNotice(envelope("claude_runtime_notification", { message: "FYI" }), 34)?.kind).toBe("runtime_notification");
+});

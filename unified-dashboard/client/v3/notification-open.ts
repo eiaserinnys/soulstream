@@ -13,6 +13,12 @@ import type { MobilePlannerTab } from "./mobile-planner-state";
 import { getV3InvalidationSnapshot, selectV3InvalidationKey } from "./v3-live-invalidation-plane";
 import { resolveSessionForOpen } from "./v3-session-workspace";
 
+export function openCardAlert(target: Extract<BrowserNoticeTarget, { cardId: string }>) {
+  useCardNavigation.getState().open(target.cardId, "overlay", target.questionId ?? null);
+  if (window.location.pathname !== "/") navigateDashboard("/");
+  return true;
+}
+
 let pendingCardBoardSession: string | null = null;
 
 export function requestCardBoardSessionOpen(sessionId: string): void {
@@ -140,6 +146,13 @@ export function useCardBoardNoticeOpen(options: CardBoardNoticeOpenOptions) {
 
   const openTarget = useCallback(async (target: BrowserNoticeTarget) => {
     const current = optionsRef.current;
+    if ("cardId" in target) {
+      rememberReturnTab(current);
+      current.clearFolder();
+      current.setChatOpen(false);
+      if (current.mobileMode) current.setMobileTab("today");
+      return openCardAlert(target);
+    }
     const session = await resolveNoticeSession(target.sessionId);
     if (!session) return false;
     const cardId = await findSessionCardId(session);
@@ -192,6 +205,7 @@ export function usePersistentNoticeOpen(options: PersistentNoticeOpenOptions) {
   }, []);
 
   const openTarget = useCallback(async (target: BrowserNoticeTarget) => {
+    if ("cardId" in target) return openCardAlert(target);
     const session = await resolveNoticeSession(target.sessionId);
     if (!session) return false;
     const cardId = await findSessionCardId(session);

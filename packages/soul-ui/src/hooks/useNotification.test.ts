@@ -34,7 +34,7 @@ let root: Root;
 let focus: ReturnType<typeof vi.fn>;
 
 function Harness() {
-  useNotification(true);
+  useNotification(true, " User@example.test ");
   return null;
 }
 
@@ -85,4 +85,33 @@ it("hands the target session to the opener registered by the mounted screen", as
   expect(open).toHaveBeenCalledWith({ sessionId: "session-1" });
   expect(focus).toHaveBeenCalledTimes(1);
   unregister();
+});
+
+it("only opens live card alerts and respects permission and device settings", async () => {
+  const { receiveBrowserAlert } = await import("./browser-notices");
+  const open = vi.fn();
+  const unregister = registerBrowserNoticeOpener(open);
+  const frame = JSON.stringify({ id: "live", title: "Question", body: "Ready?", data: { cardId: "c", questionId: "q" } });
+  try {
+    FakeNotification.permission = "default";
+    await act(async () => root.render(createElement(Harness)));
+    expect(FakeNotification.requestPermission).not.toHaveBeenCalled();
+    receiveBrowserAlert(frame.replace("live", "permission"));
+    FakeNotification.permission = "granted";
+    const feed = { ...notice, feedOnly: true };
+    await act(async () => { useDashboardStore.setState({ pendingNotifications: [feed] }); });
+    localStorage.setItem("soulstream-notifications-device:user@example.test", '{"browserEnabled":false}');
+    receiveBrowserAlert(frame.replace("live", "disabled"));
+    expect(FakeNotification.instances).toHaveLength(0);
+    localStorage.setItem("soulstream-notifications-device:user@example.test", '{"silent":true}');
+    receiveBrowserAlert(frame);
+    receiveBrowserAlert(frame);
+    expect(FakeNotification.instances).toHaveLength(1);
+    expect(FakeNotification.instances[0].options.silent).toBe(true);
+    FakeNotification.instances[0].onclick?.({} as Event);
+    expect(open).toHaveBeenCalledWith({ cardId: "c", questionId: "q" });
+  } finally {
+    unregister();
+    localStorage.removeItem("soulstream-notifications-device:user@example.test");
+  }
 });

@@ -3,15 +3,14 @@ import type { PushDeviceToken, PushNotifierOptions, PushSendResult } from "./pus
 
 export class ExpoPushChannel implements NotificationChannel {
   constructor(
-    private readonly options: Pick<PushNotifierOptions, "canSeeClaudeAccount" | "repository" | "provider">,
+    private readonly options: Pick<PushNotifierOptions, "repository" | "provider">,
     private readonly warn: PushNotifierOptions["onWarning"],
   ) {}
 
   async send(email: string, { title, body, data }: NotificationMessage): Promise<boolean> {
+    if (data.kind === "activity_update") return false;
     let tokens: readonly PushDeviceToken[];
     try {
-      if (data.kind === "claude_account_relogin" && typeof data.accountId === "string" && this.options.canSeeClaudeAccount &&
-          !await this.options.canSeeClaudeAccount(email, data.accountId)) return false;
       tokens = await this.options.repository.listTokens(email);
     } catch (error) {
       this.warn(`Push token lookup failed for ${email}`, error);

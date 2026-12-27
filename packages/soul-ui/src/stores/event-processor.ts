@@ -24,7 +24,6 @@ import {
   removeIncompleteTransientTextNodes,
   repositionNodeInOrder,
 } from "./tree-placer";
-import { shouldNotify } from "./session-updater";
 
 /** ensureRoot가 필요한 이벤트 타입 (text_delta, text_end, tool_result, subagent_stop 제외) */
 const NEEDS_ROOT = new Set([
@@ -138,7 +137,6 @@ export function processEventsBatch(
 ): BatchEventResult {
   let updated = false;
   let maxEventId = lastEventId;
-  const notifications: SoulSSEEvent[] = [];
 
   // prompt_suggestion / text_start 추적 — later wins.
   let promptSuggestion: { sessionId: string; text: string } | null = null;
@@ -239,19 +237,13 @@ export function processEventsBatch(
       }
     }
     updated = lifecycleUpdated || updated;
-
-    if (ctx.historySynced) {
-      if (shouldNotify(event)) {
-        notifications.push(event);
-      }
-    }
   }
 
   return {
     root,
     updated,
     maxEventId,
-    notifications,
+    notifications: [],
     promptSuggestion,
     clearPromptSuggestionFor,
   };
