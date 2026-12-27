@@ -66,7 +66,10 @@ describe("archiveRunnerEvent", () => {
       preview_kind: "text",
       preview_mime_type: "text/plain",
     } satisfies AttachmentDescriptor;
-    const hostCall = vi.fn<RunnerHostRequestClient["call"]>(async () => descriptor);
+    const hostCall = vi.fn<RunnerHostRequestClient["call"]>(async (_service, _operation, args) => {
+      await expect(readFile(args[0] as string, "utf8")).resolves.toBe(body);
+      return descriptor;
+    });
     const content: EventArchiveContent = {
       body,
       mimeType: "text/plain",
@@ -83,7 +86,6 @@ describe("archiveRunnerEvent", () => {
       logger: { warn: vi.fn() } as never,
     })).resolves.toEqual(descriptor);
 
-    expect(await readFile(localPath, "utf8")).toBe(body);
     expect(hostCall).toHaveBeenCalledWith(
       "event_archive",
       "register",
@@ -91,6 +93,7 @@ describe("archiveRunnerEvent", () => {
       { timeoutMs: 30_000, deadlineMs: 30_000, attempts: 1 },
     );
     expect(JSON.stringify(hostCall.mock.calls[0]?.[2])).not.toContain(body);
+    await expect(readFile(localPath, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("returns null without registering when incoming storage or an active execution is absent", async () => {
@@ -113,10 +116,12 @@ describe("archiveRunnerEvent", () => {
     expect(hostCall).not.toHaveBeenCalled();
   });
 
-  it.each(["host error", "host deadline"])("returns null and logs no body on %s", async (failure) => {
+  it.each(["host error", "host deadline"])("returns null, removes the local file, and logs no body on %s", async (failure) => {
     const incomingFileDir = await mkdtemp(join(tmpdir(), "soulstream-event-archive-"));
     directories.push(incomingFileDir);
     const body = "do not put this body in logs";
+    const digest = createHash("sha256").update(body, "utf8").digest("hex").slice(0, 16);
+    const localPath = join(incomingFileDir, "session-a", `tool_result-${digest}.txt`);
     const warning = vi.fn();
     const hostCall = vi.fn(async () => { throw new Error(failure); });
 
@@ -132,6 +137,7 @@ describe("archiveRunnerEvent", () => {
 
     expect(warning).toHaveBeenCalledOnce();
     expect(JSON.stringify(warning.mock.calls)).not.toContain(body);
+    await expect(readFile(localPath, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("returns null and warns when writing the archive file fails", async () => {

@@ -462,6 +462,7 @@ describe("TaskTurnInputBuilder", () => {
       task,
       claudeAgent,
       buildDeliveryInputUuid("delivery-generation-1"),
+      ["delivery-generation-1"],
     );
     expect(contextBuilder.buildFollowupContext).not.toHaveBeenCalled();
     expect(initialMessagePublisher.publishInitialMessages).not.toHaveBeenCalled();
@@ -1530,7 +1531,11 @@ describe("TaskTurnInputBuilder", () => {
     const input = await builder.prepareBackendRolloverTurnInput(
       task,
       claudeAgent,
-      { prompt: "이어서 작업해", imageAttachmentPaths: [] },
+      {
+        prompt: "이어서 작업해",
+        imageAttachmentPaths: [],
+        interventions: [{ text: "이어서 작업해", user: "u", deliveryId: "delivery-backend-rollover" }],
+      },
       "claude-missing-transcript",
       "transcript_missing",
     );
@@ -1539,6 +1544,7 @@ describe("TaskTurnInputBuilder", () => {
       task,
       claudeAgent,
       "transcript_missing",
+      ["delivery-backend-rollover"],
     );
     expect(input.prompt).toContain("<session_story>");
     expect(input.prompt).toContain("## 줄거리");
@@ -1576,7 +1582,7 @@ describe("TaskTurnInputBuilder", () => {
   it.each(["claude", "antigravity"] as const)("compact 후 %s 첫 후속 턴은 full context를 한 번만 재주입한다", async backend => {
     const task = makeTask({
       needsFullContextReinjection: true,
-      interventionQueue: [{ text: "after compact", user: "u" }],
+      interventionQueue: [{ text: "after compact", user: "u", deliveryId: "delivery-compact" }],
     });
     const { builder, contextBuilder } = makeSubject({
       contextBuilder: {
@@ -1596,7 +1602,7 @@ describe("TaskTurnInputBuilder", () => {
     expect(contextBuilder.buildFollowupContext).toHaveBeenLastCalledWith(
       task,
       agent,
-      expect.objectContaining({ includeFullContext: true }),
+      expect.objectContaining({ includeFullContext: true, deliveryIds: ["delivery-compact"] }),
     );
     expect(first.systemPrompt).toBe("full system");
     expect(first.prompt).toContain("<soulstream_session>");

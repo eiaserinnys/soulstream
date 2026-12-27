@@ -834,7 +834,7 @@ describe("Claude endpoint environment precedence", () => {
   });
 });
 
-it("holds a restricted teammate for either owner and keeps self and Admin steering live", async () => {
+it("holds narrower steering for restricted execution", async () => {
   const { steeringNextTurn } = await import("../src/session/session_command_router.js");
   const teammate = [{ kind: "user" as const, userId: "teammate" }];
   expect(steeringNextTurn(true, "session", "member", teammate)).toBe(true);
@@ -937,6 +937,46 @@ describe("SessionCommandRouter node concurrency saturation", () => {
     expect(router.isNodeAtCapacity("node-missing")).toBe(false);
   });
 
+  it("reports CPU usage and load-per-core thresholds as capacity", () => {
+    const { registry } = createRegistry();
+    const registerNodeWithCpu = (
+      nodeId: string,
+      cpu: { usagePercent: number; cores: number; loadAvg1m: number },
+    ) => {
+      registry.registerNode({
+        type: "node_register",
+        node_id: nodeId,
+        agents: [{ id: "fake-agent", backend: "codex" }],
+        supported_backends: ["codex"],
+        capabilities: { runner_inventory_v1: true, max_concurrent: 8 },
+        resources: {
+          collectedAt: "2026-12-26T00:00:00.000Z",
+          cpu,
+          memory: {
+            usagePercent: 50,
+            usedBytes: 4 * 1024 ** 3,
+            availableBytes: 4 * 1024 ** 3,
+            totalBytes: 8 * 1024 ** 3,
+          },
+          disk: null,
+          diskQueue: null,
+        },
+      });
+      registry.receiveNodeMessage(nodeId, {
+        type: "runner_inventory",
+        running_session_ids: [`${nodeId}-running-0`],
+      });
+    };
+    registerNodeWithCpu("node-usage-limit", { usagePercent: 85, cores: 4, loadAvg1m: 0.4 });
+    registerNodeWithCpu("node-load-limit", { usagePercent: 30, cores: 2, loadAvg1m: 2.0 });
+    registerNodeWithCpu("node-below-limits", { usagePercent: 84, cores: 4, loadAvg1m: 3.6 });
+    const router = new SessionCommandRouter({ registry });
+
+    expect(router.isNodeAtCapacity("node-usage-limit")).toBe(true);
+    expect(router.isNodeAtCapacity("node-load-limit")).toBe(true);
+    expect(router.isNodeAtCapacity("node-below-limits")).toBe(false);
+  });
+
   it("routes bypass_concurrency_limit payloads and createSession options to a saturated node", () => {
     const { registry } = createRegistry();
     registerBareNode(registry, "node-full", 2, 2);
@@ -968,7 +1008,7 @@ describe("SessionCommandRouter least loaded candidate node", () => {
     nodeId: string;
     maxConcurrent: number;
     running: number;
-    resources?: { cores: number; loadAvg1m: number | null; availableBytes?: number };
+    resources?: { cores: number; loadAvg1m: number | null; availableBytes?: number; usagePercent?: number };
   }>): InMemoryNodeRegistry {
     const registry = new InMemoryNodeRegistry();
     for (const node of nodes) {
@@ -982,7 +1022,11 @@ describe("SessionCommandRouter least loaded candidate node", () => {
         capabilities: { runner_inventory_v1: true, max_concurrent: node.maxConcurrent },
         ...(node.resources ? { resources: {
           collectedAt: "2026-12-26T00:00:00.000Z",
-          cpu: { usagePercent: 50, cores: node.resources.cores, loadAvg1m: node.resources.loadAvg1m },
+          cpu: {
+            usagePercent: node.resources.usagePercent ?? 50,
+            cores: node.resources.cores,
+            loadAvg1m: node.resources.loadAvg1m,
+          },
           memory: { usagePercent: 50, usedBytes: totalBytes - availableBytes, availableBytes, totalBytes },
           disk: null,
           diskQueue: null,
@@ -1028,5 +1072,34 @@ describe("SessionCommandRouter least loaded candidate node", () => {
     expect(router.pickLeastLoadedNode(["worker-overloaded", "worker-full", "worker-missing"])).toBeUndefined();
     expect(router.pickLeastLoadedNode(["worker-overloaded", "worker-full", "worker-missing", "worker-idle"]))
       .toBe("worker-idle");
+  });
+
+  it("excludes candidates at or above the CPU usage and load-per-core thresholds", () => {
+    const registry = registryWithNodes([
+      {
+        nodeId: "worker-usage-limit",
+        maxConcurrent: 8,
+        running: 1,
+        resources: { cores: 4, loadAvg1m: 0.4, usagePercent: 85 },
+      },
+      {
+        nodeId: "worker-load-limit",
+        maxConcurrent: 8,
+        running: 1,
+        resources: { cores: 2, loadAvg1m: 2.0, usagePercent: 30 },
+      },
+      {
+        nodeId: "worker-below-limits",
+        maxConcurrent: 8,
+        running: 1,
+        resources: { cores: 4, loadAvg1m: 0.4, usagePercent: 40 },
+      },
+    ]);
+    const router = new SessionCommandRouter({ registry });
+
+    expect(router.pickLeastLoadedNode(["worker-usage-limit", "worker-load-limit"]))
+      .toBeUndefined();
+    expect(router.pickLeastLoadedNode(["worker-usage-limit", "worker-load-limit", "worker-below-limits"]))
+      .toBe("worker-below-limits");
   });
 });

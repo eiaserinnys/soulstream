@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { lstat, mkdir, rename, rm } from "node:fs/promises";
+import { lstat, mkdir, rename, rm, utimes } from "node:fs/promises";
 import * as path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -80,6 +80,8 @@ export function createAttachmentMaterializer(options: {
         const cacheDir = path.dirname(localPath);
         await mkdir(cacheDir, { recursive: true });
         if (await hasVerifiedCache(localPath, descriptor, signal)) {
+          const now = new Date();
+          await utimes(localPath, now, now).catch(() => undefined);
           return { attachment_id: input.attachmentId, local_path: localPath, descriptor };
         }
 

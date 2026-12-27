@@ -176,7 +176,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/4", "2/4", "3/4", "4/4"]
+        shard: ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -223,7 +223,7 @@ jobs:
           corepack pnpm --dir orch-server-ts exec vitest run \
             "${postgres_tests[@]}" \
             --shard=${{ matrix.shard }} \
-            --minWorkers=1 --maxWorkers=2
+            --minWorkers=1 --maxWorkers=1 --no-file-parallelism
 
   workspace-tests:
     name: ${{ matrix.name }}
@@ -233,9 +233,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: orch-server-ts unit tests
+          - name: orch-server-ts unit tests (1/2)
             package: orch-server-ts
             kind: unit
+            shard: 1/2
+          - name: orch-server-ts unit tests (2/2)
+            package: orch-server-ts
+            kind: unit
+            shard: 2/2
           - name: soul-ui tests
             package: packages/soul-ui
             kind: unit
@@ -310,6 +315,7 @@ jobs:
         run: |
           if [[ "${{ matrix.package }}" == "orch-server-ts" ]]; then
             corepack pnpm --dir orch-server-ts exec vitest run \
+              --shard=${{ matrix.shard }} \
               --minWorkers=1 --maxWorkers=2 \
               --exclude '**/*-postgres.test.ts' \
               --exclude '**/*.postgres.test.ts' \

@@ -17,7 +17,7 @@ Soulstream organizes ongoing agent work around folders, cards, sessions, and nod
 Folders are hierarchical containers that group related work by project, domain, or team.
 
 - A folder holds cards, sessions, and board items such as markdown documents, pages, and custom views.
-- Folder-scoped guidance, knowledge references (`atom_ref`), and page context are injected into sessions created inside the folder unless an agent profile sets `context_scope: minimal`.
+- Folder-scoped guidance, knowledge references (`atom_ref`), and page context are injected into sessions created inside the folder unless an agent profile sets `context_scope: minimal`. For a restricted run with one non-Admin participant, project-page Atom links use that person’s current access, and session history records only the node ID and a note for each link.
 - In the web dashboard, `FolderWorkspace` renders the folder tree and item counts alongside the active card and session views.
 
 ## Cards

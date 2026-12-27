@@ -51,6 +51,8 @@ export async function readAtomPermissionSnapshotInTransaction(
     const grants = await readFolderGrants(tx, userId);
     return replaceGrants?.(userId, grants) ?? grants;
   }
+  const skills = await tx<{ atom_node_id: string; user_id: string }[]>`
+    SELECT atom_node_id,user_id FROM atom_skill_branches WHERE user_id IS NOT NULL ORDER BY atom_node_id`;
   const handovers = await tx<{ grant_snapshot: {
     id: string; node_id: string; subject: "user"; subject_id: string; level: Access;
   } }[]>`
@@ -85,6 +87,14 @@ export async function readAtomPermissionSnapshotInTransaction(
   for (const profile of await readAtomProfiles(tx)) {
     if (profile.follow.state !== "ok" && profile.enabled) continue;
     if (profile.enabled || profile.serverId) profiles.push({ ...profile, ...await keyAccess(profile) });
+  }
+  // Profile keys follow folder permissions only. Keep private grants on people.
+  for (const row of skills) {
+    if (!ancestors.has(row.atom_node_id)) continue;
+    const person = people.find(p => p.subject === row.user_id);
+    if (person && !person.admin) {
+      person.grants = [...person.grants, { node_id: row.atom_node_id, level: "write" }];
+    }
   }
   return { connection, mappings, profiles, description: { people, keys: [] as AtomKeyDescription[],
     ...(handovers.length && { adopt: handovers.map(row => row.grant_snapshot) }),

@@ -266,6 +266,17 @@ function parseFullMarkdown(markdown: string, requestedDepth: number): {
   };
 }
 
+// Personal reads arrive already bounded. Rendering must never fetch a probe.
+export function renderPersonalPageLink(root: string, mode: ContextRenderMode, titles?: string) {
+  const body = stripAtomMetadata(root);
+  if (mode === "full") return body;
+  if (!titles) return "";
+  const children = parseAtomTreeNodes(titles).filter(node => node.depth > 0);
+  if (!children.length) return body;
+  return joinBlocks(body, mode === "index" ? renderIndexTable(children)
+    : "## 제목 트리\n\n" + children.map(node => stripMetadataFromLine(node.line)).join("\n"));
+}
+
 function parseAtomTreeNodes(markdown: string): AtomTreeNode[] {
   return markdown.split("\n").flatMap((line) => {
     const node = parseAtomTreeNode(line);

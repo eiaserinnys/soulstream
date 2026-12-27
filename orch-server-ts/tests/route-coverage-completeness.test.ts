@@ -222,6 +222,7 @@ function createAllOptInRouteApp() {
     boardItemRoutes: inert,
     flatFolderContentRoutes: inert,
     cogitoRoutes: inert,
+    teamSearch: inert,
     contextBundleRoutes: inert,
     executeProxyRoutes: inert,
     ephemeralLlmRoutes: inert,

@@ -9,15 +9,15 @@ type Row = {
   user_id: string; server_url: string; atom_person_id: string; atom_agent_id: string;
   secret: string | null; atom_key_id: string | null; turned_off_at: Date | null; admin_off_at: Date | null;
 };
-const tools = { team_search: "search_cards", reusable_knowledge: "create_card", personal_skills: "compile_subtree" };
+const tools = { page_links: "compile_subtree", team_search: "search_cards", reusable_knowledge: "create_card", personal_skills: "compile_subtree" };
 type Call = { name: string; arguments: Record<string, unknown> };
 type Output = { result: unknown } | { reason: string };
 const unavailable = { reason: "unavailable" };
 const checked = new Map<string, number>();
 
-export function callAtomAsPerson(deps: Dependencies, id: string, use: keyof typeof tools, call: Call): Promise<Output> {
+export function callAtomAsPerson(deps: Dependencies, id: string, use: keyof typeof tools, call: Call, signal?: AbortSignal): Promise<Output> {
   if (!Object.hasOwn(tools, use) || tools[use] !== call.name) return Promise.resolve({ reason: "forbidden" });
-  return run(deps, id, { name: tools[use], arguments: call.arguments });
+  return run(deps, id, { name: tools[use], arguments: call.arguments }, undefined, signal);
 }
 
 export function restorePersonKey(deps: Dependencies, id: string, actor: string) {
@@ -42,8 +42,9 @@ export async function checkPersonKeys(deps: Dependencies) {
   for (const row of rows) await run(deps, row.user_id);
 }
 
-function run(deps: Dependencies, id: string, call?: Call, actor?: string): Promise<Output> {
+function run(deps: Dependencies, id: string, call?: Call, actor?: string, signal?: AbortSignal): Promise<Output> {
   return withAtomAccess(id, async (): Promise<Output> => {
+    if (signal?.aborted) return unavailable;
     const sql = await deps.sql();
     const [user] = await sql`SELECT disabled,email FROM users WHERE id=${id}`;
     const maintenance = !call && !actor;
@@ -73,9 +74,9 @@ function run(deps: Dependencies, id: string, call?: Call, actor?: string): Promi
         JOIN users u ON u.id=k.user_id JOIN atom_connection c ON c.server_url=k.server_url
         WHERE k.user_id=${id} AND NOT u.disabled AND c.server_url=${url}
         AND k.admin_off_at IS NULL AND k.turned_off_at IS NULL AND k.secret IS NOT NULL`;
-      if (!row) return unavailable;
+      if (!row || signal?.aborted) return unavailable;
       const response = await fetch(url + "/mcp", {
-        method: "POST", redirect: "error", signal: AbortSignal.timeout(5000),
+        method: "POST", redirect: "error", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000),
         headers: { "x-api-key": row.secret, "content-type": "application/json", accept: "application/json, text/event-stream" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: call }),
       });

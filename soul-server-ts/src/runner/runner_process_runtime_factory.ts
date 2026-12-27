@@ -39,6 +39,7 @@ import {
 import { RunnerProcessEngineProxy } from "./runner_process_engine_proxy.js";
 import {
   RunnerProcessSpawner,
+  normalizeIncomingFileDir,
   type RunnerChildConfig,
   type SpawnedRunnerProcess,
   type SpawnRunnerProcessInput,
@@ -138,6 +139,7 @@ export function createRunnerProcessRuntimeFactory(
   options: RunnerProcessRuntimeFactoryOptions,
 ): RunnerProcessRuntimeFactory {
   const stateDirectory = required(options.env.SOUL_RUNNER_STATE_DIR, "SOUL_RUNNER_STATE_DIR");
+  const incomingFileDir = normalizeIncomingFileDir(options.env.INCOMING_FILE_DIR);
   if (options.env.CLAUDE_ACCOUNT_POOL_ENABLED && !options.claudeAccounts) {
     throw new Error("Claude account pool is enabled but the host account service is unavailable");
   }
@@ -229,7 +231,7 @@ export function createRunnerProcessRuntimeFactory(
       claudeRuntimeMaxEntries: options.env.CLAUDE_SESSION_RUNTIME_MAX_ENTRIES,
       claudeRuntimeTurnTimeoutMs: options.env.CLAUDE_SESSION_RUNTIME_TURN_TIMEOUT_MS,
       runnerLeaseTimeoutMs: options.env.SOUL_RUNNER_LEASE_TIMEOUT_MS,
-      incomingFileDir: options.env.INCOMING_FILE_DIR,
+      ...(incomingFileDir ? { incomingFileDir } : {}),
       ...mcp,
       ...(task.explicitTools ? { resolvedMcpServers: (mcp.resolvedMcpServers ?? []).filter(isSoulstreamInternalMcpServer) } : {}),
       codexHome,
@@ -359,6 +361,7 @@ export function spawnInputFromConfig(
   if (release.runnerModuleRoot !== config.snapshotPath) {
     throw new Error(`runner snapshot path does not match release id: ${config.codeSha}`);
   }
+  const incomingFileDir = normalizeIncomingFileDir(config.incomingFileDir);
   const base: SpawnRunnerProcessInput = {
     stateDirectory,
     sessionId: config.sessionId,
@@ -387,7 +390,7 @@ export function spawnInputFromConfig(
     claudeRuntimeMaxEntries: config.claudeRuntimeMaxEntries,
     claudeRuntimeTurnTimeoutMs: config.claudeRuntimeTurnTimeoutMs,
     runnerLeaseTimeoutMs,
-    ...(config.incomingFileDir ? { incomingFileDir: config.incomingFileDir } : {}),
+    ...(incomingFileDir ? { incomingFileDir } : {}),
     ...runtimeMcpConfig,
     codexHome: config.codexHome,
     rolloutRoot: config.rolloutRoot,

@@ -1,3 +1,5 @@
+import { buildUserMessageEvent } from "../../src/task/task_user_message_events.js";
+import { formatContextItems } from "../../src/context/prompt_assembler.js";
 import { PageYjsHostClientError } from "../../src/page/page_host_client.js";
 import pino from "pino";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -834,5 +836,61 @@ it("omits refused anchors and skips context with an older orchestrator", async (
     const repo = repository({ pages: { target: error } });
     expect(await resolve(repo, 64, disabledAtomConfig, { guidanceOnly: true }))
       .toEqual({ kind: "no-page-anchor" });
+  }
+});
+
+it("keeps concurrent personal builds out of inFlightCompiles and redacts first and rebuilt history", async () => {
+  const project = (id: string) => page(id, [
+    block("ref", null, "atom_ref", "", { instance: "atom", nodeId: "same", depth: 2, mode: "full" }),
+    block("guide", null, "guidance", "instructions", { enabled: true }),
+    block("skip", null, "atom_ref", "", { instance: "atom", nodeId: "session-source" }),
+  ]);
+  const repo = repository({ anchor: null, pages: { far: project("far"), near: project("near") } });
+  const options = { pageIds: ["far", "near"], excludedAtomNodeIds: ["session-source"] };
+  const resolver = new AncestorPageContextResolver(repo, new DefaultPageContextAssembler(), logger);
+  const build = async (session: string, guidanceOnly = true) => {
+    const result = await resolver.resolve({ agentSessionId: session, contextItems: [] } as never,
+      {} as never, enabledAtomConfig, { ...options, guidanceOnly });
+    if (result.kind !== "page-context") throw Error("missing guidance");
+    return result.contextItem;
+  };
+  let revoked = false;
+  const personal = vi.fn(async (session: string, links: {page_id:string;block_id:string}[]) =>
+    revoked ? [] : links.map(link => ({ ...link, node_id: "same", root: "private-" + session, mode: "full" as const })));
+  repo.readPageLinks = personal;
+  const shared = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    Response.json({ markdown: "# shared-only" }));
+  try {
+    const [alice, bob, admin] = await Promise.all([build("alice"), build("bob"), build("admin", false)]);
+    expect(shared).toHaveBeenCalledTimes(1);
+    expect(String(shared.mock.calls[0]![0])).toContain("/api/tree/same/compile?depth=3");
+    expect(formatContextItems([admin])).toContain("shared-only");
+    expect(formatContextItems([admin])).not.toContain("private-");
+    expect(formatContextItems([bob])).toContain("private-bob");
+    expect(formatContextItems([bob])).not.toContain("private-alice");
+    for (const item of [alice, await build("alice")]) {
+      const event = buildUserMessageEvent({ text: "request", contextItems: [item] });
+      expect(JSON.stringify(event)).toContain("Personal Atom content omitted.");
+      expect(JSON.stringify(event)).toContain('"node_id":"same"');
+      expect(JSON.stringify(event)).not.toContain("private-");
+      const prompt = formatContextItems([item]);
+      expect(prompt).toContain("private-alice");
+      expect(prompt).not.toMatch(/shared-only|private-bob/);
+    }
+    expect(JSON.stringify(buildUserMessageEvent({ text: "request", contextItems: [admin] }))).toContain("shared-only");
+    revoked = true;
+    expect(JSON.stringify(await build("alice"))).not.toMatch(/private-|same/);
+    expect(personal).toHaveBeenCalledTimes(4);
+    for (const [, links] of personal.mock.calls) expect(links).toEqual([{ page_id: "near", block_id: "ref" }]);
+    expect(shared).toHaveBeenCalledTimes(1);
+    for (const failure of [new PageYjsHostClientError("PAGE_YJS_HOST_OPERATION_NOT_FOUND", 404, "old", {}),
+      Error("timeout"), Error("unavailable")]) {
+      personal.mockRejectedValueOnce(failure);
+      const guidance = JSON.stringify(await build("alice"));
+      expect(guidance).toContain("instructions");
+      expect(guidance).not.toMatch(/same|private-|timeout|unavailable|old|atom_ref:/);
+    }
+  } finally {
+    shared.mockRestore();
   }
 });

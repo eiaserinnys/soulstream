@@ -28,6 +28,7 @@ type SessionTerms = {
   owner_id: string | null;
   parent_id: string | null;
   starter_id: string | null;
+  registered_starter_id: string | null;
   creator_id: string | null;
   card_request_id: string | null;
   card_operation_id: string | null;
@@ -268,6 +269,7 @@ export async function resolveAgentEffectivePermission(
   steeringInvokers: readonly SteeringInvoker[] = [],
 ) {
   const folders = await sql<Folder[]>`SELECT id, parent_folder_id, kind, home_user_id FROM folders`;
+  const runPeople: (string | null)[] = [];
   const invokerChain: {sessionId: string; userId?: string}[] = [];
   let agentProfileId: string | null = null;
   let agentOwnerUserId: string | null = null;
@@ -312,19 +314,20 @@ export async function resolveAgentEffectivePermission(
     const [row] = await sql<SessionTerms[]>`
       WITH session_input AS (
         SELECT session_id, agent_id, caller_session_id, card_id, metadata,
-          agent_owner_user_id, created_by_user_id, pas_kind
+          agent_owner_user_id, created_by_user_id, pas_kind, registered_starter_user_id
         FROM sessions WHERE session_id = ${id}
         UNION ALL
         SELECT ${id}, ${input?.profileId ?? null}, ${input?.callerSessionId ?? null},
           ${input?.cardId ?? null}, NULL::jsonb, NULL::uuid,
           creation_owner(${input?.callerEmail ?? null}, ${input?.callerSessionId ?? null},
-            ${input?.predecessorSessionId ?? null}), NULL::text
+            ${input?.predecessorSessionId ?? null}), NULL::text, NULL::uuid
         WHERE ${input !== undefined} AND NOT EXISTS (SELECT 1 FROM sessions WHERE session_id = ${id})
       )
       SELECT s.pas_kind='team' AS team, s.agent_id AS profile_id, p.principal_id, COALESCE(pas.enabled, false) AS personal,
         CASE WHEN pas.enabled THEN s.agent_owner_user_id ELSE p.owner_user_id END AS owner_id,
         ${launchParentId(sql)} AS parent_id,
         s.created_by_user_id AS creator_id, ${effectiveSessionPerson(sql)} AS starter_id,
+        s.registered_starter_user_id AS registered_starter_id,
         c.id AS card_request_id, c.actor_user_id AS card_user_id,
         CASE WHEN c.mode = 'create' THEN legacy.id END AS card_operation_id,
         q.actor_user_id AS queued_user_id, q.id AS queued_operation_id,
@@ -355,6 +358,7 @@ export async function resolveAgentEffectivePermission(
       personOwnedPas = ownedPasUserId !== null;
     }
     if (row.team) {
+      runPeople.push(null);
       if (receiving) teamLaunch = true;
       if (id === sessionId) {
         team = true;
@@ -381,9 +385,16 @@ export async function resolveAgentEffectivePermission(
       ? await userTerm(sql, folders, "card", cardUserId, transfer)
       : row.job_id ? await userTerm(sql, folders, "timer", row.job_user_id, transfer)
         : parentId ? null : await userTerm(sql, folders, "starter", row.starter_id, transfer);
+    // Ordinary profile ownership constrains access but does not identify the caller.
+    if (row.personal) runPeople.push(terms[0]?.policy ? terms[0].principalId : null);
     launches.set(id, { parentId, invoker });
     invokerChain.push({sessionId: id, ...(invoker?.policy && invoker.principalId ? {userId: invoker.principalId} : {})});
     if (receiving && !originalInvoker && invoker?.policy && invoker.principalId) originalInvoker = invoker.principalId;
+    // ACL ownership can fall back to an Admin during registration. Only a
+    // recorded starter may contribute a personal Atom key.
+    if (invoker?.kind === "starter" && !row.personal && row.registered_starter_id !== row.starter_id) {
+      runPeople.push(null);
+    }
     if (invoker) terms.push(invoker);
     const sessionTerms: Term[] = terms.map(term => ({ ...term, sessionId: id }));
     launchTerms.push(...sessionTerms);
@@ -413,6 +424,11 @@ export async function resolveAgentEffectivePermission(
   const terms = await collectRun(sessionId, true, new Set());
   terms.push(...await steeringTerms(sessionId,
     [...await readActiveSteeringInvokers(db, sessionId), ...steeringInvokers], new Set([sessionId])));
+  for (const term of terms) {
+    if (term.kind !== "profile" && term.kind !== "owner") {
+      runPeople.push(term.policy ? term.principalId : null);
+    }
+  }
   const admin = terms.every(term => term.admin);
   const decisions = new Map([null, ...folders.map(folder => folder.id)].map(id => {
     return [id, explainTerms(terms, id)] as const;
@@ -440,7 +456,7 @@ export async function resolveAgentEffectivePermission(
   if (teamLaunch && personOwnedPas && agentOwnerUserId) {
     invokerChain[0] = {sessionId, userId: agentOwnerUserId};
   }
-  return {team, teamLaunch, launchPasOwnerUserId, access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain,
+  return {runPeople, team, teamLaunch, launchPasOwnerUserId, access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain,
     explainBackend: backendExplanation(sql, terms),
     resolveAccountScopes: (resolve: ReturnType<typeof createBackendPermissionResolver>) => resolveAccountScopes(terms, resolve),
     resolveProfileUse: () => resolveProfileUse(sql, terms)};

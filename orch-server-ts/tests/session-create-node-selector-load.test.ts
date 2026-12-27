@@ -195,13 +195,14 @@ function resourceSnapshot(options: {
   cores?: number;
   loadAvg1m?: number | null;
   availableBytes?: number;
+  usagePercent?: number;
 } = {}): NodeResourceSnapshot {
   const totalBytes = 8 * 1024 ** 3;
   const availableBytes = options.availableBytes ?? 4 * 1024 ** 3;
   return {
     collectedAt: "2026-12-26T00:00:00.000Z",
     cpu: {
-      usagePercent: 50,
+      usagePercent: options.usagePercent ?? 50,
       cores: options.cores ?? 4,
       loadAvg1m: options.loadAvg1m === undefined ? 1 : options.loadAvg1m,
     },
@@ -287,6 +288,66 @@ describe("session create node resource overload selection", () => {
 
     expect(selectNodeForSessionCreate(registry, { profileId: "agent-q" }).node.nodeId)
       .toBe("node-session-heavier-cpu-idle");
+  });
+
+  it("avoids a node at or above 1.0 load per core even when it has lower session load", () => {
+    const registry = registryWithNodes([
+      {
+        nodeId: "node-load-limit",
+        maxConcurrent: 8,
+        resources: resourceSnapshot({ cores: 2, loadAvg1m: 2.0 }),
+      },
+      {
+        nodeId: "node-load-below-limit",
+        maxConcurrent: 8,
+        resources: resourceSnapshot({ cores: 2, loadAvg1m: 0.4 }),
+      },
+    ]);
+    reportRunningSessions(registry, "node-load-limit", 0);
+    reportRunningSessions(registry, "node-load-below-limit", 6);
+
+    expect(selectNodeForSessionCreate(registry, { profileId: "agent-q" }).node.nodeId)
+      .toBe("node-load-below-limit");
+  });
+
+  it("avoids a node at or above 85 percent CPU usage even when its 1m load is low", () => {
+    const registry = registryWithNodes([
+      {
+        nodeId: "node-usage-limit",
+        maxConcurrent: 8,
+        resources: resourceSnapshot({ cores: 4, loadAvg1m: 0.4, usagePercent: 85 }),
+      },
+      {
+        nodeId: "node-usage-below-limit",
+        maxConcurrent: 8,
+        resources: resourceSnapshot({ cores: 4, loadAvg1m: 1.2, usagePercent: 40 }),
+      },
+    ]);
+    reportRunningSessions(registry, "node-usage-limit", 0);
+    reportRunningSessions(registry, "node-usage-below-limit", 1);
+
+    expect(selectNodeForSessionCreate(registry, { profileId: "agent-q" }).node.nodeId)
+      .toBe("node-usage-below-limit");
+  });
+
+  it("prefers the healthy node with lower CPU usage percent at the same session load", () => {
+    const registry = registryWithNodes([
+      {
+        nodeId: "node-higher-usage",
+        maxConcurrent: 8,
+        resources: resourceSnapshot({ cores: 4, loadAvg1m: 1.0, usagePercent: 60 }),
+      },
+      {
+        nodeId: "node-lower-usage",
+        maxConcurrent: 8,
+        resources: resourceSnapshot({ cores: 4, loadAvg1m: 1.0, usagePercent: 20 }),
+      },
+    ]);
+    reportRunningSessions(registry, "node-higher-usage", 1);
+    reportRunningSessions(registry, "node-lower-usage", 1);
+
+    expect(selectNodeForSessionCreate(registry, { profileId: "agent-q" }).node.nodeId)
+      .toBe("node-lower-usage");
   });
 
   it("breaks a session load ratio tie by lower 1m load per core when both nodes report resources", () => {
