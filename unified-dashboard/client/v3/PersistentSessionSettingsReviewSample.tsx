@@ -1,3 +1,5 @@
+import { SettingsDetailHeader } from "../components/config/SettingsListDetail";
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import type { ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
 
@@ -6,6 +8,7 @@ import { PersistentSessionMonitoring } from "../components/PersistentSessionMoni
 import type { PersistentSession } from "../lib/persistent-sessions";
 
 const resource: PersistentSession = {
+  pas_kind: "team",
   session_id: "components-pas-review",
   display_name: "검수 관제",
   node_id: "sample-node",
@@ -73,6 +76,7 @@ const modelAvailability: ModelPresetAvailability[] = [
 const listSampleAgents = async () => [{ id: resource.agent_id ?? "", name: resource.agent_name ?? "" }];
 
 export function PersistentSessionSettingsReviewSample() {
+  const { t } = useTranslation();
   const [draft, setDraft] = useState(() => persistentSessionDetailsDraft(resource));
   const [remoteDraft, setRemoteDraft] = useState(() => persistentSessionDetailsDraft(remoteResource));
   const [noEffortDraft, setNoEffortDraft] = useState(() => persistentSessionDetailsDraft(noEffortResource));
@@ -111,6 +115,7 @@ export function PersistentSessionSettingsReviewSample() {
   };
 
   return <div className="space-y-4">
+    <SettingsDetailHeader title={resource.display_name ?? t("jobs.persistent.unnamed")} subtitle={resource.pas_kind === "team" ? t("jobs.persistent.team") : null} />
     {(["account", "display"] as const).map((section) => <PersistentSessionDetails
       key={section}
       resource={resource}

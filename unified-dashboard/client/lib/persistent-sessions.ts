@@ -25,6 +25,7 @@ export type PersistentSettings = {
 };
 
 export type PersistentSession = {
+  pas_kind?: "main" | "extra" | "team" | null;
   persistent_report?: PersistentReportEntry[];
   session_id: string;
   display_name: string | null;
