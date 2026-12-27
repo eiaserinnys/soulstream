@@ -1531,7 +1531,11 @@ describe("TaskTurnInputBuilder", () => {
     const input = await builder.prepareBackendRolloverTurnInput(
       task,
       claudeAgent,
-      { prompt: "이어서 작업해", imageAttachmentPaths: [] },
+      {
+        prompt: "이어서 작업해",
+        imageAttachmentPaths: [],
+        interventions: [{ text: "이어서 작업해", user: "u", deliveryId: "delivery-backend-rollover" }],
+      },
       "claude-missing-transcript",
       "transcript_missing",
     );
@@ -1540,6 +1544,7 @@ describe("TaskTurnInputBuilder", () => {
       task,
       claudeAgent,
       "transcript_missing",
+      ["delivery-backend-rollover"],
     );
     expect(input.prompt).toContain("<session_story>");
     expect(input.prompt).toContain("## 줄거리");
