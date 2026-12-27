@@ -1,11 +1,12 @@
 import { chromium, expect } from "@playwright/test";
 import { installV3VisualQaRoutes } from "../../e2e/v3-visual-fixtures.ts";
-import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { appendFile, mkdir, writeFile, readFile } from "node:fs/promises";
 
 const [base, out] = process.argv.slice(2);
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM});
-const log = ["# Agent teams keyboard checks"];
+const record = line => appendFile(out+"/operations.md",line+"\n");
+await writeFile(out+"/operations.md","# Agent teams keyboard checks"+"\n");
 try {
 await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[1440,"ko","dark"]].map(async ([width, lang, theme]) => {
   const { teams: t, teamStart: s } = JSON.parse(await readFile(new URL('../../../packages/i18n/src/locales/'+lang+'/admin.json', import.meta.url)));
@@ -68,8 +69,11 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
   await shot("empty-lead");
   const dialog = page.locator(".approved-dialog").last();
   const check = async (control, description) => {
-    await expect(control).toBeFocused();
-    log.push("- Pass – " + description);
+    try { await expect(control).toBeFocused(); } catch (error) {
+      await record("- Fail – " + description);
+      throw error;
+    }
+    await record("- Pass – " + description);
   };
   for (const action of [s.start,t.delete]) {
     for (const escape of [true,false]) {
@@ -86,7 +90,7 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
         await page.keyboard.press("Tab");
         await expect.poll(() => dialog.evaluate(d => d.contains(document.activeElement))).toBeTruthy();
       }
-      log.push("- Pass – Tab stayed in "+action);
+      await record("- Pass – Tab stayed in "+action);
       if (action === s.start) {
         await button(s.again,dialog).click();
         await expect(button(s.again,dialog)).toHaveAttribute("aria-disabled","false");
@@ -125,5 +129,4 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
   }
   await page.close();
 }));
-await writeFile(out+"/operations.md",log.join("\n")+"\n");
 } finally { await browser.close(); }
