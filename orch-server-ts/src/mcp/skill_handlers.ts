@@ -82,8 +82,8 @@ export const skillHandlers = {
 
       const own = await personalSkills(options, context);
       const needle = String(query).trim().toLowerCase();
-      const matches = own?.fullNames?.filter(name => name.toLowerCase().includes(needle)).slice(0, Number(limit ?? 5));
-      const personal = matches?.length ? {personal_matches: matches} : {};
+      const local = own?.search?.(needle, Number(limit ?? 5));
+      const personal = local?.matches.length ? { personal_matches: local.matches } : {};
       const exact = catalog.find((entry) =>
         entry.name.trim().toLowerCase() === String(query).trim().toLowerCase(),
       );
@@ -111,7 +111,7 @@ export const skillHandlers = {
         })),
       });
       const apiKey = skills.typesafeApiKey;
-      if (!apiKey || own?.entries?.some(row => needle.includes(row.name.toLowerCase())) || (options.teamSearch && needle.includes("/"))) return lexicalResult();
+      if (!apiKey || local?.exact) return lexicalResult();
 
       try {
         const ranked = await rankByRelevance({
@@ -291,7 +291,8 @@ export const skillHandlers = {
                 await compileSkill({
                   skill: entry,
                   body: await own.readBody(entry.bodyNodeId),
-                  skills: [...catalog, ...own.entries.filter((row) => !sharedNames.has(row.name.toLowerCase()))],
+                  skills: catalog,
+                  personalSkills: own.entries.filter((row) => !sharedNames.has(row.name.toLowerCase())),
                   loadCatalogs: async () => catalogs,
                   readBody: (bodyNodeId, opts) =>
                     bodyNodeId.startsWith("personal:")

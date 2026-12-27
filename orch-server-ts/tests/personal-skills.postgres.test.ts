@@ -43,7 +43,8 @@ it("keeps personal skills inside a single private run", async () => {
     let calls = 0,
       fail = false;
     const bodies: Record<string, string> = {
-      private: "hidden words",
+      private: "hidden words\n\x60\x60\x60link\ncall: form\n\x60\x60\x60",
+      slash: "slash body",
       links: "\x60\x60\x60link\ninclude: shared\n\x60\x60\x60\n\x60\x60\x60link\ninclude: private\n\x60\x60\x60",
       form: "description: sample\nbody_node_id: " + guide,
       [guide]: "second body",
@@ -55,7 +56,7 @@ it("keeps personal skills inside a single private run", async () => {
         body = JSON.parse(String(opts.body ?? "{}"));
       if (url.hostname !== "atom.test") {
         relevance(body);
-        return Response.json({});
+        return Response.json({ answers: { shared: { score: 3 } } });
       }
       if (url.pathname.endsWith("/people"))
         return Response.json([
@@ -84,8 +85,11 @@ it("keeps personal skills inside a single private run", async () => {
       const { node_id: id, titles_only } = body.params.arguments;
       const text =
         titles_only && id === root
-          ? ["private", "links", "form", "shared", "dup", "dup"]
-              .map((n) => "  ├── " + n + " <!-- node:" + n + " card:c depth:1 chars:12 -->")
+          ? ["private", "links", "form", "shared", "dup", "dup", "pr", "CI/CD notes"]
+              .map(
+                (n) =>
+                  "  ├── " + n + " <!-- node:" + (n === "CI/CD notes" ? "slash" : n) + " card:c depth:1 chars:12 -->",
+              )
               .join("\n")
           : "" + bodies[id];
       return Response.json({ result: { isError: fail, content: [{ type: "text", text }] } });
@@ -132,7 +136,7 @@ it("keeps personal skills inside a single private run", async () => {
                   ? "\x60\x60\x60link\ninclude: private\n\x60\x60\x60"
                   : url.includes(domain)
                     ? "# Domains"
-                    : "common text",
+                    : "common text\n\x60\x60\x60link\ncall: private\n\x60\x60\x60",
             },
           }),
         },
@@ -156,17 +160,45 @@ it("keeps personal skills inside a single private run", async () => {
       expect(JSON.stringify(result)).not.toContain(key);
       return String(result.content[0]!.text);
     };
+    const querySkills = async (query: string) =>
+      (await skillHandlers.search_skills(options, { query }, ctx("11111111-1111-4111-8111-111111111111")))
+        .structuredContent;
+    const expectRanked = async (query: string) => {
+      const beforeRank = relevance.mock.calls.length;
+      const result = await querySkills(query);
+      expect(relevance).toHaveBeenCalledTimes(beforeRank + 1);
+      expect(result).toMatchObject({
+        mode: "ranked",
+        matches: [
+          { name: "shared", score: 1 },
+          { name: "broken", score: 0 },
+        ],
+      });
+      expect(result).not.toHaveProperty("personal_matches");
+    };
     const full = "A/Lice/private";
     const sync = createAtomAutoSync(atom as unknown as Parameters<typeof createAtomAutoSync>[0]);
     sync.start();
     await sync.stop();
     expect(ensure).not.toHaveBeenCalled();
     expect(await load(full)).toContain("Skill not found");
+    await expectRanked("CI/CD deploy");
     await sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES ('multi_user','{"enabled":true}','test') ON CONFLICT(setting_key) DO UPDATE SET value=excluded.value`;
     const on = createAtomAutoSync(atom as unknown as Parameters<typeof createAtomAutoSync>[0]);
     on.start();
     await on.stop();
     expect(ensure).toHaveBeenCalledWith(expect.anything(), a);
+    await expectRanked("CI/CD deploy");
+    await expectRanked("prepare release");
+    await expectRanked("private notes for today");
+    await expectRanked("lice");
+    expect(await querySkills("CI/CD")).toMatchObject({ mode: "ranked", personal_matches: ["A/Lice/CI/CD notes"] });
+    const beforePersonal = relevance.mock.calls.length;
+    for (const query of ["private", full, "ALICE@test.local/private"]) {
+      expect(await querySkills(query)).toMatchObject({ personal_matches: [full] });
+    }
+    expect(relevance).toHaveBeenCalledTimes(beforePersonal);
+    expect(await load("A/Lice/CI/CD notes")).toContain("slash body");
     const first = await load("a/lice/private");
     expect(first).toContain("hidden words");
     expect(first).not.toMatch(/body_version|entry_version/);
@@ -181,6 +213,8 @@ it("keeps personal skills inside a single private run", async () => {
     expect(await load("dup")).toContain("duplicate");
     const links = await load("links");
     expect(links).toContain("common text");
+    expect(links).toContain("missing_call");
+    expect(links).toContain("링크: call form");
     expect(links).toContain("hidden words");
     expect(links).not.toContain("undefined");
     const sandbox = await app.inject({
@@ -207,6 +241,8 @@ it("keeps personal skills inside a single private run", async () => {
     );
     fail = true;
     expect(await search("11111111-1111-4111-8111-111111111111")).not.toContain("personal_matches");
+    ensure.mockResolvedValueOnce({ reason: "atom_write_required" });
+    expect(await load(full)).toContain("retry");
     fail = false;
     await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids) VALUES ('session','11111111-1111-4111-8111-111111111111',ARRAY[${b}]::uuid[],'{}')`;
 

@@ -13,6 +13,7 @@ const messages: Record<string, string> = {
   shared_folder: "Start a run in your home or a private folder.",
   disconnected: "Ask a Soulstream Admin to reconnect Atom.",
   person_off: "Ask a Soulstream Admin to enable your personal account.",
+  retry: "Could not read your saved branch. Please retry, then ask an Atom Admin to check access.",
   unavailable: "Ask an Atom Admin to check Atom availability.",
   instruction_key_required: "Ask a Soulstream Admin to configure a separate instruction key.",
   no_account: "Ask an Atom Admin to link your account.",
@@ -59,9 +60,7 @@ export async function personalSkills(options: McpHostOptions, context: McpCallCo
     if (!user) return;
     const prefixes = [user.display_name?.trim() || user.email, user.email];
     if (requested?.includes("/")) {
-      explicit = prefixes.some(
-        (p) => lower(requested).startsWith(lower(p) + "/") && !requested.slice(p.length + 1).includes("/"),
-      );
+      explicit = prefixes.some((p) => lower(requested).startsWith(lower(p) + "/"));
       if (!explicit) return;
     }
     async function read(node_id: string, list = false) {
@@ -93,7 +92,10 @@ export async function personalSkills(options: McpHostOptions, context: McpCallCo
     if (listing === undefined) {
       if (!explicit) return;
       const branch = await ensureAtomSkillBranch(atom, id);
-      if ("reason" in branch) throw new Failure(branch.reason);
+      if ("reason" in branch) {
+        // Provisioning checks write access before it checks whether the saved branch still exists.
+        throw new Failure(saved && branch.reason === "atom_write_required" ? "retry" : branch.reason);
+      }
       listing = await read(branch.nodeId, true);
     }
     const names = new Map<string, SkillCatalogEntry | null>();
@@ -101,20 +103,22 @@ export async function personalSkills(options: McpHostOptions, context: McpCallCo
       const match = /^\s*├── (.+) <!-- node:(\S+) card:\S+ depth:1\b(.*) -->$/.exec(line);
       if (!match || !/\bchars:[1-9]/.test(match[3]!) || match[3]!.includes("symlink:true")) continue;
       const title = match[1]!.trim();
-      if (!title || title.includes("/")) continue;
+      if (!title) continue;
       const key = lower(title);
       names.set(key, names.has(key) ? null : { name: title, description: "", bodyNodeId: "personal:" + match[2] });
     }
     const entries: SkillCatalogEntry[] = [];
-    const fullNames: string[] = [];
+    const titles: string[] = [];
     for (const [key, entry] of names) {
       if (!entry) {
         if (requested && [key, ...prefixes.map((p) => lower(p) + "/" + key)].includes(lower(requested)))
           return { error: "Rename duplicate personal skills in Atom before loading." };
         continue;
       }
-      fullNames.push(prefixes[0] + "/" + entry.name);
-      entries.push(entry, ...prefixes.map((p) => ({ ...entry, name: p + "/" + entry.name })));
+      titles.push(entry.name);
+      // Slash titles require an own prefix so a foreign prefix cannot select them.
+      if (!entry.name.includes("/")) entries.push(entry);
+      entries.push(...prefixes.map((p) => ({ ...entry, name: p + "/" + entry.name })));
     }
     async function readBody(ref: string) {
       let nodeId = ref.slice("personal:".length);
@@ -134,7 +138,17 @@ export async function personalSkills(options: McpHostOptions, context: McpCallCo
       if (!markdown) throw new Failure("unavailable");
       return { nodeId, markdown, childCount: 0 };
     }
-    return { entries, fullNames, readBody, explicit };
+    function search(needle: string, limit: number) {
+      const exact = titles.filter(
+        (title) => lower(title) === needle || prefixes.some((p) => lower(p + "/" + title) === needle),
+      );
+      const matching = exact.length ? exact : titles.filter((title) => lower(title).includes(needle));
+      return {
+        exact: exact.length > 0,
+        matches: matching.slice(0, limit).map((title) => prefixes[0] + "/" + title),
+      };
+    }
+    return { entries, search, readBody, explicit };
   } catch (e) {
     return explicit ? { error: personalFailure(e) } : undefined;
   }
