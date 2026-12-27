@@ -100,10 +100,13 @@ it("authorizes saved links before issuing keys and isolates every bounded compil
     } as unknown as PageYjsService;
     registerPageYjsHostOperationRoutes(app, { service, authBearerToken: "worker", nodeCredentials: null,
       readPageLinks: (...args) => readPageLinks(deps, ...args) });
-    const request = async (session = "a@test", block: string | string[] = "full", page = "p", node = "local", extra = {}) => {
+    await sql`INSERT INTO session_deliveries(delivery_id,target_session_id,relation_key,intent,source,payload_hash)
+      VALUES ('current-steering','a@test','current-steering','human_live_steer','user_message','current-hash')`;
+    await sql`INSERT INTO steering_delivery_invokers(delivery_id,user_id) VALUES ('current-steering',${b})`;
+    const request = async (session = "a@test", block: string | string[] = "full", page = "p", node = "local", extra = {}, deliveryIds?: string[]) => {
       const response = await app.inject({ method: "POST", url: "/api/page-yjs/host/read-context-links",
         headers: { authorization: "Bearer worker", "x-soulstream-node-id": node },
-        payload: { context_session_id: session, links: [block].flat().map(block_id => ({ page_id: page, block_id, ...extra })) } });
+        payload: { context_session_id: session, delivery_ids: deliveryIds, links: [block].flat().map(block_id => ({ page_id: page, block_id, ...extra })) } });
       return response.json();
     };
     const people = users.map(u => ({ id: randomUUID(), email: u.email, is_active: true, role: "editor",
@@ -149,6 +152,9 @@ it("authorizes saved links before issuing keys and isolates every bounded compil
     expect(await Promise.all([request("child"),request("b@test")])).toEqual([read("a@test"),read("b@test")]);
     expect(keys).toHaveLength(2);
     expect(await request()).toEqual(read("a@test"));
+    atom.mockClear();
+    expect(await request("a@test", "full", "p", "local", {}, ["current-steering"])).toEqual([]);
+    expect(atom).not.toHaveBeenCalled();
     expect(await request("b@test")).toEqual(read("b@test"));
     for (const mode of ["index","titles"]) expect(await request("a@test",mode)).toMatchObject([{ mode, titles:"private title a@test" }]);
     const compile = (depth: number, titles_only: boolean) => ({ name:"compile_subtree",

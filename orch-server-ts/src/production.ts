@@ -845,8 +845,8 @@ export async function createLiveProductionApplication(
       nodeCredentials: nodeCredentialStore,
       browserReads: pageRepository,
       pageAccess: request => providers.sessionCatalogRoutes.accessProvider!.resolveAccess({ request }),
-      readPageLinks: async (service, node, session, links) => atomConnection
-        ? readPageLinks({ ...atomConnection, issuer: config.soulstream_public_url }, service, node, session, links)
+      readPageLinks: async (service, node, session, links, deliveryIds) => atomConnection
+        ? readPageLinks({ ...atomConnection, issuer: config.soulstream_public_url }, service, node, session, links, deliveryIds)
         : [],
       resolveContextAccess: async sessionId => (await resolveSessionOwner(sessionId))?.access ?? null,
       plannerReads: plannerRepository,

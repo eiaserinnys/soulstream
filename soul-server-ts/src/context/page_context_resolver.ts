@@ -44,6 +44,7 @@ export type PageContextResolution = NoPageAnchorContext | ResolvedPageContext;
 export interface PageContextResolveOptions {
   guidanceOnly?: boolean;
   pageIds?: readonly string[];
+  deliveryIds?: readonly string[];
   excludedAtomNodeIds?: readonly string[];
 }
 
@@ -191,7 +192,7 @@ export class AncestorPageContextResolver implements PageContextResolver {
       if (selected.length && this.repository.readPageLinks) {
         try {
           const reads = await this.repository.readPageLinks(task.agentSessionId,
-            selected.map(ref => ({ page_id: ref.pageId, block_id: ref.blockId })));
+            selected.map(ref => ({ page_id: ref.pageId, block_id: ref.blockId })), options.deliveryIds);
           for (const ref of selected) {
             const read = reads.find(r => r.page_id === ref.pageId && r.block_id === ref.blockId && r.node_id === ref.nodeId);
             if (!read) continue;

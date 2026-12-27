@@ -38,7 +38,7 @@ export class HostPageContextRepository implements PageContextRepository {
     private readonly maxMountParents = 1_000,
   ) {}
 
-  readPageLinks: PageYjsHostClient["readPageLinks"] = (session, links) =>
+  readPageLinks: PageYjsHostClient["readPageLinks"] = (session, links, deliveryIds) =>
     this.pageHost.readPageLinks?.(session, links) ?? Promise.resolve([]);
 
   async getAnchor(sessionId: string): Promise<PageContextAnchor | null> {

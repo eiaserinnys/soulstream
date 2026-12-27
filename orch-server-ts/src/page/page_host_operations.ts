@@ -19,7 +19,7 @@ import { PageYjsPageNotFoundError } from "./page_yjs_persistence.js";
 export interface PageYjsHostOperationOptions {
   service: PageYjsService;
   readPageLinks?: (service: PageYjsService, node: string, session: string,
-    links: { page_id: string; block_id: string }[]) => Promise<unknown>;
+    links: { page_id: string; block_id: string }[], deliveryIds?: readonly string[]) => Promise<unknown>;
   resolveContextAccess?: (sessionId: string) => Promise<BoardAccess | null>;
   authBearerToken: string;
   environment?: string;
@@ -194,12 +194,13 @@ export async function handlePageYjsHostOperation(
   if (operation === "read-context-links") {
     const input = z.object({
       context_session_id: id,
+      delivery_ids: z.array(id).optional(),
       links: z.array(z.object({ page_id: id, block_id: id }).strict()).min(1),
     }).strict().safeParse(raw);
     const node = request.headers["x-soulstream-node-id"];
     if (!input.success || typeof node !== "string" || !isWorkerRequest(request.headers, authorization)
       || !options.readPageLinks) return reply.send([]);
-    return reply.send(await options.readPageLinks(options.service, node, input.data.context_session_id, input.data.links));
+    return reply.send(await options.readPageLinks(options.service, node, input.data.context_session_id, input.data.links, input.data.delivery_ids));
   }
   const execute = () => executePageHostOperation(hostOperation, raw, options.service, request.log);
   if (!contextRead) {

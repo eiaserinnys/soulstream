@@ -152,8 +152,9 @@ export class TaskTurnInputBuilder {
         updateReplyLanguage(task, interventions);
         const deliveryId = interventions[0]?.deliveryId;
         const inputUuid = deliveryId ? buildDeliveryInputUuid(deliveryId) : undefined;
-        const context = inputUuid
-          ? await contextBuilder.buildGenerationContext(task, agent, inputUuid)
+        const deliveryIds = interventions.flatMap(message => message.deliveryId ? [message.deliveryId] : []);
+        const context = deliveryIds.length
+          ? await contextBuilder.buildGenerationContext(task, agent, inputUuid, deliveryIds)
           : await contextBuilder.buildGenerationContext(task, agent);
         this.observeInitialContextSources(task, context);
         if (context.contextManifest) {
@@ -244,6 +245,7 @@ export class TaskTurnInputBuilder {
       previousCallerInfo: task.lastInjectedCallerInfo,
       currentCallerInfo,
       inputId: inputUuid ?? null,
+      ...(includeFullContext ? { deliveryIds: interventions.flatMap(message => message.deliveryId ? [message.deliveryId] : []) } : {}),
     });
     if (includeFullContext) task.needsFullContextReinjection = false;
     const preparedInterventions = await this.prepareInterventionCopies(task, interventions);
@@ -326,7 +328,8 @@ export class TaskTurnInputBuilder {
     const taskForContext = currentCallerInfo
       ? { ...task, callerInfo: currentCallerInfo }
       : task;
-    const ctx = await this.buildBackendRolloverContext(taskForContext, agent, reason);
+    const deliveryIds = failedInput.interventions?.flatMap(message => message.deliveryId ? [message.deliveryId] : []);
+    const ctx = await this.buildBackendRolloverContext(taskForContext, agent, reason, deliveryIds);
     task.needsFullContextReinjection = false;
     this.recordFollowupContextInjection(task, currentCallerInfo, ctx);
     // 백엔드 교체 뒤에는 다음 후속 턴에 전체 목록을 다시 알린다.
@@ -445,15 +448,19 @@ export class TaskTurnInputBuilder {
     task: Task,
     agent: AgentProfile,
     reason: ClaudeBackendRolloverReason,
+    deliveryIds?: readonly string[],
   ): Promise<BackendRolloverContext> {
     const builder = this.deps.contextBuilder;
     if (!builder) return { contextItems: [] };
     try {
       if (typeof builder.buildBackendRolloverContext === "function") {
-        return await builder.buildBackendRolloverContext(task, agent, reason);
+        return deliveryIds?.length
+          ? await builder.buildBackendRolloverContext(task, agent, reason, deliveryIds)
+          : await builder.buildBackendRolloverContext(task, agent, reason);
       }
       return await builder.buildFollowupContext(task, agent, {
         includeFullContext: true,
+        ...(deliveryIds?.length ? { deliveryIds } : {}),
         includeClaudeSessionIdUpdate: false,
         previousCallerInfo: task.lastInjectedCallerInfo,
         currentCallerInfo: task.callerInfo,

@@ -49,8 +49,8 @@ export class PageYjsHostClient {
     this.transport = new PersistenceHostTransport(config);
   }
 
-  readPageLinks(session: string, links: PageLink[]): Promise<PersonalPageRead[]> {
-    return this.request("read-context-links", { context_session_id: session, links });
+  readPageLinks(session: string, links: PageLink[], deliveryIds?: readonly string[]): Promise<PersonalPageRead[]> {
+    return this.request("read-context-links", { context_session_id: session, links, delivery_ids: deliveryIds });
   }
 
   async getPage(pageId: string, includeBlocks: boolean, contextSessionId?: string): Promise<{ page: PageDto; blocks?: BlockDto[] }> {

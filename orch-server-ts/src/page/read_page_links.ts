@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { callAtomAsPerson } from "../atom/atom_person_keys.js";
 import { resolveAgentEffectivePermission } from "../session/agent_effective_permission.js";
+import { readSteeringDeliveryInvokers } from "../session/steering_delivery_invoker.js";
+import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { singleRunPerson } from "../session/single_run_person.js";
 import { pageCall } from "./page_access.js";
 import type { PageYjsService } from "./page_service.js";
@@ -20,14 +22,14 @@ const answer = z.object({
 });
 
 export async function readPageLinks(deps: Dependencies, service: PageYjsService, node: string,
-  session: string, links: Link[]) {
+  session: string, links: Link[], deliveryIds: readonly string[] = []) {
   // One deadline includes lock waits and first-use provisioning. Leave an ongoing
   // key transaction intact, but don't issue another compile after the deadline.
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
     return await Promise.race([
-      readBatch(deps, service, node, session, links, controller.signal),
+      readBatch(deps, service, node, session, links, deliveryIds, controller.signal),
       new Promise<never[]>(resolve => controller.signal.addEventListener("abort", () => resolve([]))),
     ]);
   } catch {
@@ -38,11 +40,12 @@ export async function readPageLinks(deps: Dependencies, service: PageYjsService,
 }
 
 async function readBatch(deps: Dependencies, service: PageYjsService, node: string,
-  session: string, links: Link[], signal: AbortSignal) {
+  session: string, links: Link[], deliveryIds: readonly string[], signal: AbortSignal) {
   const sql = await deps.sql();
   const [bound] = await sql`SELECT 1 FROM sessions WHERE session_id=${session} AND node_id=${node}`;
   if (!bound) return [];
-  const { access, runPeople } = await resolveAgentEffectivePermission(sql, session);
+  const invokers = await readSteeringDeliveryInvokers(sql as unknown as SqlClient, session, deliveryIds);
+  const { access, runPeople } = await resolveAgentEffectivePermission(sql, session, undefined, invokers);
   const user = singleRunPerson(runPeople);
   if (!access.restricted || !user) return [];
   const [member] = await sql`SELECT 1 FROM users WHERE id=${user} AND NOT disabled AND NOT is_admin AND email <> 'owner@local'`;

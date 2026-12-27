@@ -355,8 +355,14 @@ export class ProductionFullSliceHarness {
       await this.waitForExecuteProbe(true);
       successor = await this.waitForDifferentRunnerIdentity(first.registrationId);
       await this.release("resume");
-      await this.waitForTerminalCount(2);
-      if (this.scenario === "S8") await this.waitForCompletionNotificationCount(2);
+      if (this.scenario === "S8") {
+        // The R26 oracle must return the durable failure on all three axes instead
+        // of timing out on the first missing terminal projection.
+        await this.waitForAssistantMessageCount(2);
+        await delay(250);
+      } else {
+        await this.waitForTerminalCount(2);
+      }
     }
 
     const delivery = deliveryId
@@ -665,6 +671,18 @@ export class ProductionFullSliceHarness {
         FROM session_deliveries
         WHERE source_session_id = ${this.sessionId}
           AND intent = 'completion_notification'
+      `;
+      return Number(row?.count ?? 0) >= expected ? true : null;
+    });
+  }
+
+  private async waitForAssistantMessageCount(expected: number): Promise<void> {
+    await this.poll(`assistant message count ${expected}`, async () => {
+      const [row] = await this.postgres.sql<Array<{ count: number }>>`
+        SELECT COUNT(*)::int AS count
+        FROM events
+        WHERE session_id = ${this.sessionId}
+          AND event_type = 'assistant_message'
       `;
       return Number(row?.count ?? 0) >= expected ? true : null;
     });

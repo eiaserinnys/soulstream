@@ -462,6 +462,7 @@ describe("TaskTurnInputBuilder", () => {
       task,
       claudeAgent,
       buildDeliveryInputUuid("delivery-generation-1"),
+      ["delivery-generation-1"],
     );
     expect(contextBuilder.buildFollowupContext).not.toHaveBeenCalled();
     expect(initialMessagePublisher.publishInitialMessages).not.toHaveBeenCalled();
