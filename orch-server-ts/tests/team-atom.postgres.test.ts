@@ -1,3 +1,7 @@
+import {
+  recordSteeringDeliveryInvoker,
+  setSteeringExecutionTurn,
+} from "../src/session/steering_delivery_invoker.js";
 import { randomUUID } from "node:crypto";
 import Fastify from "fastify";
 import { it, expect, vi } from "vitest";
@@ -72,6 +76,7 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
       }
       const key = new Headers(opts.headers).get("x-api-key")!;
       sent.push(key);
+      if (mode === "slow") await new Promise((resolve) => setTimeout(resolve, 450));
       const index = people.findIndex((p) => p.id === keys.find((k) => k.secret === key)?.owner_user_id);
       if (
         path !== "/mcp" ||
@@ -118,7 +123,7 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
       return data.results;
     }
     const empty = await app.inject({ url: "/api/team-search?q=%20", headers: { person: a } });
-    expect(empty.json().sources[0]).toEqual({kind:"atom",status:"complete",reason:"empty_query"});
+    expect(empty.json().sources[0]).toEqual({ kind: "atom", status: "complete", reason: "empty_query" });
     expect(keys).toHaveLength(0);
     expect((await get(a)).slice(0, 2)).toMatchObject([
       { id: "0-0" },
@@ -141,6 +146,7 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
     expect(sent).toHaveLength(2);
     for (mode of ["error", "malformed"]) await get(a, "unavailable");
     mode = "ok";
+    mode = "slow";
     const expired = await teamSearch(
       deps,
       access(),
@@ -149,15 +155,20 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
       10,
       AbortSignal.timeout(300),
       Date.now() + 5000,
-      () => new Promise(() => {}),
+      async () => ({ id: a }),
     );
     expect(expired.sources[0]?.reason).toBe("timeout");
     expect(expired.results.some((r) => r.id === "doc")).toBe(true);
+    mode = "ok";
+    expect(sent).toHaveLength(5);
     await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES ('agent','Agent',${b})`;
     await sql`INSERT INTO sessions(session_id,agent_id,folder_id,created_by_user_id,caller_session_id,pas_kind)
       VALUES ('one','agent','private',${a},null,null),('none','agent','private',${a},'team',null),
       ('team','agent','private',${a},null,'team'),('parent','agent','private',${b},null,null),
       ('child','agent','private',${a},'parent',null)`;
+    await sql`UPDATE sessions SET metadata=jsonb_build_array(jsonb_build_object('type','caller_info',
+      'value',jsonb_build_object('email',u.email))) FROM users u
+      WHERE sessions.created_by_user_id=u.id AND session_id IN ('one','parent')`;
     async function tool(callerSessionId: string, reason: string | null) {
       const result = await executeMcpTool(
         {
@@ -176,7 +187,7 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
       expect(data.results.filter((r: { kind: string }) => r.kind === "atom").length).toBe(reason ? 0 : 9);
     }
     await tool("one", null);
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
     expect(audit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "team.search", itemIds: expect.arrayContaining(["0-0"]) }),
       undefined,
@@ -184,6 +195,32 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
     const count = sent.length;
     await tool("none", "shared_run");
     await tool("team", "shared_run");
+    for (const sessionId of ["team", "none"]) {
+      const delivery = "steer-" + sessionId;
+      await sql`UPDATE sessions SET node_id='local', execution_registration_id='active' WHERE session_id=${sessionId}`;
+      await sql`INSERT INTO session_deliveries(delivery_id,target_session_id,relation_key,intent,source,payload_hash)
+        VALUES (${delivery},${sessionId},${delivery},'human_live_steer','user_message','fixture')`;
+      await recordSteeringDeliveryInvoker(sql, delivery, { actorUserId: a }, true);
+      expect(
+        await setSteeringExecutionTurn(sql, {
+          sessionId,
+          nodeId: "local",
+          registrationId: "active",
+          turnId: delivery,
+          deliveryIds: [delivery],
+        }),
+      ).toBe(true);
+      await tool(sessionId, "shared_run");
+    }
+    await sql`UPDATE users SET is_admin=true WHERE id=${a}`;
+    await sql`SELECT session_register('unattributed','local','agent',NULL,'claude','test',NULL,'idle',now(),now())`;
+    const [registered] =
+      await sql`UPDATE sessions SET folder_id='private' WHERE session_id='unattributed' RETURNING created_by_user_id`;
+    expect(registered?.created_by_user_id).toBe(a);
+    await tool("unattributed", "shared_run");
+    await sql`UPDATE sessions SET metadata='[{"type":"caller_info","value":{"source":"system"}},
+      {"type":"caller_info","value":{"email":"alice@test.local"}}]' WHERE session_id='unattributed'`;
+    await tool("unattributed", "shared_run");
     await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
       VALUES ('session','one',ARRAY[${b}]::uuid[],'{}'),('session','child',ARRAY[${a}]::uuid[],'{}')`;
     await tool("one", "shared_run");
@@ -194,6 +231,13 @@ it("uses only the caller's key and keeps local sources on failures and shared ru
     await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'user',${b})`;
     await tool("one", "shared_folder");
     expect(sent).toHaveLength(count);
+    await sql`SELECT session_register_with_model_preset('admin-run','local','agent',NULL,'claude','test',NULL,'idle',
+      now(),now(),NULL,true,false,NULL,NULL,NULL,NULL,NULL,'alice@test.local')`;
+    await sql`UPDATE sessions SET folder_id='private', metadata='[{"type":"caller_info","value":{"email":"alice@test.local"}}]'
+      WHERE session_id='admin-run'`;
+    await sql`DELETE FROM role_assignments WHERE role_id=${role!.id}`;
+    await tool("admin-run", null);
+    expect(sent).toHaveLength(count + 1);
     expect(sent.slice(2).every((key) => key === keys[0]!.secret)).toBe(true);
     const snapshot = await buildNodeSnapshot(sql as unknown as LivePostgresSql, "local");
     expect(
