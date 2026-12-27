@@ -44,5 +44,11 @@ export function EdgeResizer({ className = "", testId, label, values, onDrag, onK
       const delta = event.clientX - lastX.current; lastX.current = event.clientX;
       const width = document.documentElement.clientWidth;
       if (width > 0) callback.current(delta * 100 / width);
-    }} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} />;
+    }} onPointerUp={event => {
+      if (pointer.current === event.pointerId) finish();
+    }} onPointerCancel={event => {
+      if (pointer.current === event.pointerId) finish();
+    }} onLostPointerCapture={event => {
+      if (pointer.current === event.pointerId && !event.currentTarget.hasPointerCapture(event.pointerId)) finish();
+    }} />;
 }

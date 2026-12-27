@@ -110,25 +110,35 @@ test("detail-chat edge follows the pointer one to one",async({page})=>{
   await expect(workspace.locator('.v3-card-workspace-pair[data-card-chat="column"][data-card-list]')).toBeVisible();
   await expect(workspace.getByText("담당 세션의 대화 본문입니다. run-alpha-1",{exact:true})).toBeVisible();
   const edge=workspace.getByTestId("v3-card-workspace-divider");
-  const edgeX=async()=>{
-    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    return (await edge.boundingBox())!.x;
+  const edgeX=async()=>(await edge.boundingBox())!.x;
+  const waitEdgeMoved=async(from:number,moved:number)=>{
+    let current=await edgeX();
+    const deadline=Date.now()+5000;
+    while(Math.abs(from-current-moved)>2 && Date.now()<deadline){
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+      current=await edgeX();
+    }
+    return current;
   };
   const box=(await edge.boundingBox())!, x=box.x+box.width/2, y=box.y+box.height/2;
   await page.screenshot({path:path.join(captures,"detail-chat-edge-before.png"),animations:"disabled"});
   const start=await edgeX();
   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x-120,y,{steps:12});await page.mouse.up();
-  const dragged=await edgeX();
+  const dragged=await waitEdgeMoved(start,120);
   await page.screenshot({path:path.join(captures,"detail-chat-edge-after.png"),animations:"disabled"});
   expect(Math.abs(start-dragged-120),`page.mouse moved the edge ${start-dragged}px of 120px`).toBeLessThanOrEqual(2);
   await edge.dblclick();
-  const reset=await edgeX();
+  const reset=await waitEdgeMoved(start,0);
+  expect(Math.abs(reset-start),`double click reset the edge ${reset-start}px from start`).toBeLessThanOrEqual(2);
   await edge.evaluate(element=>element.addEventListener("pointerdown",event=>{element.dataset.pointer=String((event as PointerEvent).pointerId);},{once:true}));
-  await page.mouse.move(x,y);await page.mouse.down();
+  const resetBox=(await edge.boundingBox())!, x2=resetBox.x+resetBox.width/2, y2=resetBox.y+resetBox.height/2;
+  await page.mouse.move(x2,y2);await page.mouse.down();
+  await expect(edge).toHaveAttribute("data-dragging","true");
+  await expect(edge).toHaveAttribute("data-pointer",/^-?\d+$/);
   await edge.evaluate((element,from)=>{
     for(let step=1;step<=6;step+=1)element.dispatchEvent(new PointerEvent("pointermove",{bubbles:true,pointerId:Number(element.dataset.pointer),clientX:from-step*20}));
-  },x);
-  const burst=await edgeX();
+  },x2);
+  const burst=await waitEdgeMoved(reset,120);
   await page.mouse.up();
   expect(Math.abs(reset-burst-120),`moves without a render between them moved the edge ${reset-burst}px of 120px`).toBeLessThanOrEqual(2);
 });

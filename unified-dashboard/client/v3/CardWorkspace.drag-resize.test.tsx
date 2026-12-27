@@ -44,9 +44,9 @@ async function reload(){
  root=createRoot(host);
  await mount(viewport);
 }
-function pointer(target:Element,type:string,clientX:number){
+function pointer(target:Element,type:string,clientX:number,pointerId=1){
  const event=new MouseEvent(type,{bubbles:true,cancelable:true,button:0,clientX});
- Object.defineProperty(event,'pointerId',{value:1});
+ Object.defineProperty(event,'pointerId',{value:pointerId});
  target.dispatchEvent(event);
 }
 async function drag(testId:string,steps:number[]){
@@ -103,4 +103,23 @@ it('two columns: the detail-chat edge follows every move between renders',async(
  expect(cardColumnWidth()).toBeCloseTo(before-120,0);
  await reload();
  expect(cardColumnWidth()).toBeCloseTo(before-120,0);
+});
+it.each(['pointerup','pointercancel','lostpointercapture'])('three columns: %s from another pointer id does not stop the detail-chat drag',async(type)=>{
+ await mount(1920);
+ const before=chatWidth();
+ const edge=element('v3-card-workspace-divider');
+ await act(async()=>pointer(edge,'pointerdown',500));
+ await act(async()=>pointer(edge,type,480,2));
+ await act(async()=>pointer(edge,'pointermove',440));
+ expect(chatWidth()).toBeCloseTo(before+60,5);
+});
+it('three columns: delayed lostpointercapture for the held pointer does not stop the detail-chat drag',async()=>{
+ await mount(1920);
+ const before=chatWidth();
+ const edge=element('v3-card-workspace-divider');
+ HTMLElement.prototype.hasPointerCapture=pointerId=>pointerId===1;
+ await act(async()=>pointer(edge,'pointerdown',500));
+ await act(async()=>pointer(edge,'lostpointercapture',500));
+ await act(async()=>pointer(edge,'pointermove',440));
+ expect(chatWidth()).toBeCloseTo(before+60,5);
 });
