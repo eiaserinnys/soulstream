@@ -271,6 +271,7 @@ it("preserves existing role entries and only allows view on seven Settings pages
     const before = await sql`SELECT * FROM role_entries ORDER BY id`;
     expect(before.length).toBeGreaterThan(0);
     await sql.unsafe(migration("048_settings_page_grants.sql"));
+    await sql.unsafe(migration("058_agent_teams.sql"));
     expect(await constraints()).toEqual(fresh);
     expect(await sql`SELECT * FROM role_entries ORDER BY id`).toEqual(
       before.map(row => ({ ...row, settings_id: null })),
@@ -691,3 +692,129 @@ it("adds empty skill branches without changing people, Atom keys or folder mappi
     await cleanup();
   }
 }, 60000);
+
+it("upgrades existing grants and handovers to empty agent teams and preserves teams on replay", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const apply = (path: string) => sql.unsafe(readFileSync(
+      new URL("../../packages/db-schema/sql/" + path, import.meta.url), "utf8",
+    ));
+    const tables = ["agent_teams", "agent_team_members", "role_entries", "handover_items"];
+    const shape = async () => ({
+      columns: await sql`SELECT table_name, column_name, data_type, is_nullable, column_default
+        FROM information_schema.columns WHERE table_schema = current_schema()
+        AND table_name IN ${sql(tables)} ORDER BY table_name, column_name`,
+      constraints: await sql`SELECT conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint
+        WHERE conrelid IN ('agent_teams'::regclass, 'agent_team_members'::regclass,
+          'role_entries'::regclass, 'handover_items'::regclass) ORDER BY conname`,
+    });
+    const fresh = await shape();
+    await sql`ALTER TABLE role_entries DROP COLUMN agent_team_id`;
+    await sql`DROP TABLE agent_team_members, agent_teams, handover_items`;
+    await apply("migrations/048_settings_page_grants.sql");
+    await apply("migrations/049_handovers.sql");
+    const [user] = await sql`INSERT INTO users(email) VALUES ('team@test') RETURNING id`;
+    await sql`INSERT INTO agent_profiles(agent_id,name) VALUES ('helper','Helper')`;
+    const [role] = await sql`INSERT INTO roles(name) VALUES ('Team readers') RETURNING id`;
+    await sql`INSERT INTO role_entries(role_id,resource_kind,settings_id,level)
+      VALUES (${role!.id},'settings_tab','audit_log','view')`;
+    await sql`INSERT INTO folders(id,name) VALUES ('team-folder','Team folder')`;
+    const [category] = await sql`INSERT INTO categories(kind,name)
+      VALUES ('agent_profile','Helpers') RETURNING id`;
+    await sql`INSERT INTO role_entries(role_id,resource_kind,level,resource_id,category_id,
+      agent_profile_id,backend_id,account_key) VALUES
+      (${role!.id},'folder_root','view',null,null,null,null,null),
+      (${role!.id},'folder','edit','team-folder',null,null,null,null),
+      (${role!.id},'agent_profile_root','use',null,null,null,null,null),
+      (${role!.id},'agent_category','view',null,${category!.id},null,null,null),
+      (${role!.id},'agent_profile','use',null,null,'helper',null,null),
+      (${role!.id},'backend_root','use',null,null,null,null,null),
+      (${role!.id},'backend','use',null,null,null,'codex',null),
+      (${role!.id},'backend_account','use',null,null,null,'codex','node:x')`;
+    const [handover] = await sql`INSERT INTO handovers(user_id,atom_state)
+      VALUES (${user!.id},'no_account') RETURNING id`;
+    await sql`INSERT INTO handover_items(handover_id,kind,item_id,title)
+      VALUES (${handover!.id},'agent_profile','helper','Helper')`;
+    const rows = async () => ({
+      people: await sql`SELECT * FROM users ORDER BY id`,
+      agents: await sql`SELECT * FROM agent_profiles ORDER BY agent_id`,
+      grants: await sql`SELECT * FROM role_entries ORDER BY id`,
+      items: await sql`SELECT * FROM handover_items ORDER BY id`,
+    });
+    const before = await rows();
+    await apply("migrations/058_agent_teams.sql");
+    expect(await shape()).toEqual(fresh);
+    expect(await rows()).toEqual({
+      ...before, grants: before.grants.map(row => ({ ...row, agent_team_id: null })),
+    });
+    expect(await sql`SELECT * FROM agent_teams`).toHaveLength(0);
+    expect(await sql`SELECT * FROM agent_team_members`).toHaveLength(0);
+
+    const [team] = await sql`INSERT INTO agent_teams(name,created_by_user_id)
+      VALUES ('Helpers',${user!.id}) RETURNING *`;
+    const [member] = await sql`INSERT INTO agent_team_members(team_id,agent_id,position)
+      VALUES (${team!.id},'helper',0) RETURNING *`;
+    await sql`INSERT INTO role_entries(role_id,resource_kind,agent_team_id,level)
+      VALUES (${role!.id},'agent_team',${team!.id},'view')`;
+    await sql`INSERT INTO handover_items(handover_id,kind,item_id,title)
+      VALUES (${handover!.id},'agent_team',${team!.id},'Helpers')`;
+    const populated = await rows();
+    await apply("schema.sql");
+    expect(await rows()).toEqual(populated);
+    expect(await sql`SELECT * FROM agent_teams`).toEqual([team]);
+    expect(await sql`SELECT * FROM agent_team_members`).toEqual([member]);
+  } finally {
+    await cleanup();
+  }
+});
+
+it("enforces team membership, lifecycle and allow-only team grants", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const [owner, maker] = await sql`INSERT INTO users(email)
+      VALUES ('owner@teams.test'), ('maker@teams.test') RETURNING id`;
+    const create = (name: string, person: string) => sql`
+      INSERT INTO agent_teams(name,owner_user_id,created_by_user_id)
+      VALUES (${name},${person},${maker!.id}) RETURNING id`;
+    await expect(create("  ", owner!.id)).rejects.toMatchObject({ code: "23514" });
+    const [a] = await create("Helpers", owner!.id);
+    const [b] = await create("Helpers", maker!.id);
+    await sql`INSERT INTO agent_profiles(agent_id,name) VALUES ('one','One'),('two','Two')`;
+    const add = (team: string, agent: string, lead: boolean) => sql`
+      INSERT INTO agent_team_members(team_id,agent_id,is_lead,position)
+      VALUES (${team},${agent},${lead},0)`;
+    await add(a!.id, "one", true);
+    await expect(add(a!.id, "two", true)).rejects.toMatchObject({ code: "23505" });
+    await expect(add(a!.id, "one", false)).rejects.toMatchObject({ code: "23505" });
+    await add(b!.id, "one", false);
+
+    const [role] = await sql`INSERT INTO roles(name) VALUES ('Helpers') RETURNING id`;
+    const grant = (level: string | null, effect = "allow", team: string | null = a!.id, kind = "agent_team") =>
+      sql`INSERT INTO role_entries(role_id,resource_kind,agent_team_id,level,effect)
+          VALUES (${role!.id},${kind},${team},${level},${effect})`;
+    for (const invalid of [grant("none"), grant(null, "deny"), grant("view", "allow", null),
+      grant("view", "allow", a!.id, "folder_root")]) {
+      await expect(invalid).rejects.toMatchObject({ code: "23514" });
+    }
+    await expect(grant("view", "allow", owner!.id)).rejects.toMatchObject({ code: "23503" });
+    await grant("view", "allow", null, "folder_root");
+    for (const level of ["view", "use", "edit", "manage"]) {
+      await grant(level);
+      await expect(grant("view")).rejects.toMatchObject({ code: "23505" });
+      await sql`DELETE FROM role_entries WHERE agent_team_id = ${a!.id}`;
+    }
+    await grant("manage");
+    await sql`DELETE FROM agent_teams WHERE id = ${b!.id}`;
+    expect(await sql`SELECT * FROM agent_team_members WHERE team_id = ${b!.id}`).toHaveLength(0);
+    expect(await sql`SELECT * FROM agent_profiles WHERE agent_id IN ('one','two')`).toHaveLength(2);
+    for (const person of [owner!, maker!]) {
+      await expect(sql`DELETE FROM users WHERE id = ${person.id}`).rejects.toMatchObject({ code: "23503" });
+    }
+    await sql`DELETE FROM agent_profiles WHERE agent_id = 'one'`;
+    expect(await sql`SELECT agent_id,is_lead FROM agent_team_members`).toEqual([{ agent_id: null, is_lead: true }]);
+    await sql`DELETE FROM agent_teams WHERE id = ${a!.id}`;
+    expect(await sql`SELECT * FROM role_entries WHERE agent_team_id = ${a!.id}`).toHaveLength(0);
+  } finally {
+    await cleanup();
+  }
+});
