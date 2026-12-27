@@ -818,3 +818,64 @@ it("enforces team membership, lifecycle and allow-only team grants", async () =>
     await cleanup();
   }
 });
+
+it("preserves folders and invitations when adding Knowledge and an optional role", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const apply = (path: string) => sql.unsafe(readFileSync(
+      new URL("../../packages/db-schema/sql/" + path, import.meta.url), "utf8",
+    ));
+    const shape = async () => ({
+      constraints: await sql`select conname, pg_get_constraintdef(oid) as definition
+        from pg_constraint where conrelid in ('folders'::regclass, 'invitations'::regclass)
+        order by conname`,
+      index: await sql`select pg_get_indexdef('folders_one_knowledge'::regclass) as definition`,
+      column: await sql`select data_type, is_nullable, column_default from information_schema.columns
+        where table_schema=current_schema() and table_name='invitations' and column_name='role_id'`,
+    });
+    const fresh = await shape();
+    await sql`alter table invitations drop column role_id`;
+    await sql`alter table folders drop column home_user_id, drop column kind`;
+    await apply("migrations/047_home_page_folders.sql");
+    expect(await sql`select conname from pg_constraint where conrelid='folders'::regclass
+      and conname='folders_kind_check'`).toHaveLength(1);
+
+    const owner = (await sql`insert into users(email) values ('owner56@test') returning id`)[0]!.id;
+    const add = (id: string, kind: string, user: string | null = null) => sql`
+      insert into folders(id,name,kind,home_user_id,created_by_user_id)
+      values (${id},${id},${kind},${user},${owner})`;
+    await add("first", "normal");
+    await add("second", "normal");
+    await add("People", "people_root");
+    await add("home", "home", owner);
+    const role = (await sql`insert into roles(name) values ('Members') returning id`)[0]!.id;
+    await sql`insert into invitations(email,token_hash,created_by,accepted_at)
+      values ('open@test','open',${owner},null), ('accepted@test','accepted',${owner},now())`;
+    const rows = async () => ({
+      folders: await sql`select * from folders order by id`,
+      roles: await sql`select * from roles order by id`,
+      invitations: await sql`select * from invitations order by id`,
+    });
+    const before = await rows();
+    const migrate = () => apply("migrations/059_knowledge_folder.sql");
+    await migrate();
+    expect(await rows()).toEqual({
+      ...before, invitations: before.invitations.map(row => ({ ...row, role_id: null })),
+    });
+    expect(await shape()).toEqual(fresh);
+    await expect(add("unknown", "other")).rejects.toMatchObject({ code: "23514" });
+    const other = (await sql`insert into users(email) values ('other56@test') returning id`)[0]!.id;
+    await expect(add("invalid", "knowledge", other)).rejects.toMatchObject({ code: "23514" });
+    await add("Knowledge", "knowledge");
+    await expect(add("duplicate", "knowledge")).rejects.toMatchObject({ code: "23505" });
+    await sql`update invitations set role_id=${role} where token_hash='open'`;
+    const populated = await rows();
+    await migrate();
+    await apply("schema.sql");
+    expect(await rows()).toEqual(populated);
+    await sql`delete from roles where id=${role}`;
+    expect(await sql`select role_id from invitations where token_hash='open'`).toEqual([{ role_id: null }]);
+  } finally {
+    await cleanup();
+  }
+}, 60000);

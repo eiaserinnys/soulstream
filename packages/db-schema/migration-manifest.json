@@ -232,6 +232,10 @@
     {
       "id": "058_agent_teams.sql",
       "sha256": "6b0fba0c45bfe944c009becf977f3f7bd782ce5d8a3aff43887a185c44578b96"
+    },
+    {
+      "id": "059_knowledge_folder.sql",
+      "sha256": "482a32ef3ee8d74f01496480dded7443d5862647680e41985900b4e9a23f2e3a"
     }
   ]
 }
