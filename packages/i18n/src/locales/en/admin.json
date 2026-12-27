@@ -1,4 +1,17 @@
 {
+  "teamMembers": {
+    "noLead": "This team has no lead agent.",
+    "help": "The team owner or an admin can fix this.",
+    "empty": "Empty place",
+    "lead": "Lead",
+    "model": "Model",
+    "defaultModel": "Agent default",
+    "role": "Role card (Atom node ID)",
+    "unset": "Clear lead",
+    "promote": "Make lead",
+    "remove": "Remove place",
+    "add": "Add member"
+  },
   "teamStart": {
     "start": "Start",
     "folder": "Folder",

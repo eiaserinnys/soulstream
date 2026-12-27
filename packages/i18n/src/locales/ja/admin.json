@@ -1,4 +1,17 @@
 {
+  "teamMembers": {
+    "noLead": "このチームにはリードエージェントがいません。",
+    "help": "チームの所有者または管理者が修正できます。",
+    "empty": "空席",
+    "lead": "リード",
+    "model": "モデル",
+    "defaultModel": "エージェントの既定値",
+    "role": "役割カード（Atom ノード ID）",
+    "unset": "リードを解除",
+    "promote": "リードに指定",
+    "remove": "席を削除",
+    "add": "メンバーを追加"
+  },
   "teamStart": {
     "start": "開始",
     "folder": "フォルダー",

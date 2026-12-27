@@ -1,4 +1,17 @@
 {
+  "teamMembers": {
+    "noLead": "此团队没有牵头智能体。",
+    "help": "团队所有者或管理员可以修复此问题。",
+    "empty": "空位",
+    "lead": "牵头",
+    "model": "模型",
+    "defaultModel": "智能体默认值",
+    "role": "角色卡（Atom 节点 ID）",
+    "unset": "取消牵头",
+    "promote": "设为牵头",
+    "remove": "移除位置",
+    "add": "添加成员"
+  },
   "teamStart": {
     "start": "启动",
     "folder": "文件夹",
