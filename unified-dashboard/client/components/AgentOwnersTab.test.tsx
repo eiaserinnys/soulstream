@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { buttonByText, click, createDomView, enableReactAct, waitFor, type DomView } from "../tests/dom_test_helpers";
 import { AgentOwnersTab } from "./AgentOwnersTab";
@@ -158,10 +159,127 @@ it.each([204, 503])("keeps focus in Handover after collection returns %s", async
   expect(document.activeElement).toBe(view.container.firstElementChild);
 });
 
-it("omits Atom branches from legacy actions and pending count", async () => {
-  const { host } = await show([items[0]!, { ...items[1], kind: "atom_branch", title: "Private branch" }]);
+const branch = { ...items[4], kind: "atom_branch", title: "Private branch", place: "Skills / Tools" };
+
+async function chooseRecipient() {
+  await click(document.querySelector<HTMLElement>('[role="combobox"]')!);
+  await click(document.querySelector<HTMLElement>('[role="option"]')!);
+}
+
+it.each(["given", "kept", "deleted"])("counts and confirms branch %s", async decision => {
+  const { host, request } = await show([branch]);
+  const row = host.querySelector("details[open] li")!;
   expect(host.textContent).toContain('waitingCount{"count":1}');
-  expect(host.textContent).toContain("Work 0");
-  expect(host.textContent).not.toContain("Private branch");
-  expect(host.textContent).not.toContain("admin.handover.atom_branch");
+  expect(row.textContent).toContain("Private branch");
+  expect(row.textContent).toContain("admin.handover.atom_branch · Skills / Tools");
+  expect(row.textContent).not.toMatch(/unknown|handover.private|handover.by/);
+  expect(row.querySelectorAll("button")).toHaveLength(3);
+  const key = "admin.handover.do_" + decision;
+  await click(buttonByText(key));
+  expect(document.body.textContent).toContain("admin.handover.branch_" + decision);
+  if (decision === "given") await chooseRecipient();
+  await click(buttonByText(key, document.querySelector('[role="dialog"]')!));
+  expect(request).toHaveBeenCalledWith("/api/admin/handovers/decide", expect.objectContaining({
+    method: "POST", body: JSON.stringify({ item_id: branch.id, revision: "12", decision,
+      ...(decision === "given" ? { owner_user_id: "next" } : {}) }),
+  }));
+});
+
+it.each([
+  [422, "person_off", "personOff"],
+  [422, "no_account", "noAccount"],
+  [422, "atom_write_required", "writeRequired"],
+  [422, "recipient_branch_shared", "shared"],
+  [409, "item_changed", "branchChanged"],
+  [409, "instruction_key_required", "instructionKey"],
+  [409, "parent_readable", "privacy"],
+  [409, "privacy_unknown", "privacy"],
+  [409, "parent_moved", "moved"],
+  [409, "branch_moved", "moved"],
+  [409, "branch_mapped", "mapped"],
+  [409, "atom_refused", "refused"],
+  [503, "disconnected", "offline"],
+  [503, "unavailable", "offline"],
+  [409, "future_reason", "changed"],
+  [409, "", "changed"],
+  [503, "future_reason", "failed"],
+  [422, "", "failed"],
+] as const)("handles branch refusal %s %s", async (status, reason, message) => {
+  const { request } = await show([branch]);
+  await click(buttonByText("admin.handover.do_given"));
+  await chooseRecipient();
+  request.mockResolvedValueOnce(new Response(reason ? JSON.stringify({ reason }) : null, { status }));
+  const confirm = () => click(buttonByText("admin.handover.do_given", document.querySelector<HTMLElement>('[role="dialog"]')!));
+  await confirm();
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.textContent).toContain("admin.handover." + message);
+  if (reason) expect(dialog.textContent).not.toContain(reason);
+  if (reason === "item_changed") {
+    await click(buttonByText("admin.handover.checkAtom", dialog as HTMLElement));
+    expect(request.mock.calls[4]).toEqual(["/api/admin/handovers", expect.objectContaining({method:"POST", body:'{"user_id":"old"}'})]);
+    expect(request.mock.calls.slice(5).some(([url]) => url === "/api/admin/handovers")).toBe(true);
+  } else if (message === "changed") {
+    await click(buttonByText("admin.agentOwners.refresh", dialog as HTMLElement));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(request.mock.calls.slice(4).some(([url]) => url === "/api/admin/handovers")).toBe(true);
+    expect(request.mock.calls.filter(([url]) => url === "/api/admin/handovers/decide")).toHaveLength(1);
+  } else {
+    if (status === 422) await chooseRecipient();
+    await confirm();
+    expect(request.mock.calls[4]).toEqual(request.mock.calls[3]);
+  }
+});
+
+it("reloads the directory and handovers on a conflicting Atom check", async () => {
+  const { host, request } = await show([], [{ ...leaver, atom_branches_pending: true, atom_state: "waiting" }], 409);
+  await click(buttonByText("admin.handover.checkAtom"));
+  await waitFor(() => expect(request.mock.calls.slice(4).map(([url]) => url)).toEqual(
+    expect.arrayContaining(["/api/admin/handovers", "/api/admin/users"]),
+  ));
+  expect(host.textContent).not.toContain("admin.handover.checkFailed");
+});
+
+it("keeps pending branches visible through a single recheck and reports failure", async () => {
+  const { host, request } = await show([], [{ ...leaver, atom_state: "waiting", atom_branches_pending: true }]);
+  expect(host.querySelector("details[open]")?.textContent).toContain("admin.handover.branchesPending");
+  let finish!: (response: Response) => void;
+  request.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const button = buttonByText("admin.handover.checkAtom");
+  await click(button);
+  await click(button);
+  expect(request).toHaveBeenCalledTimes(4);
+  expect(host.textContent).toContain(leaver.email);
+  await act(async () => finish(new Response(null, {status:204})));
+  await waitFor(() => expect(request.mock.calls.slice(4).some(([url]) => url === "/api/admin/handovers")).toBe(true));
+  await waitFor(() => expect(button.textContent).toBe("admin.handover.checkAtom"));
+  request.mockResolvedValueOnce(new Response(null, {status:503}));
+  await click(button);
+  await waitFor(() => expect(host.textContent).toContain("admin.handover.checkFailed"));
+});
+
+it("lets an Admin give to another person after a 422", async () => {
+  const users = ["first", "second"].map(id => ({ id, email: id + "@example.test" }));
+  const request = vi.fn<typeof fetch>(async (url, init) => {
+    if (init?.method === "POST") {
+      return JSON.parse(String(init.body)).owner_user_id === "first"
+        ? Response.json({ reason: "no_account" }, { status: 422 })
+        : new Response(null, { status: 204 });
+    }
+    if (url === "/api/admin/handovers") return Response.json({ items: [branch], handovers: [leaver] });
+    return Response.json({ agents: [], users });
+  });
+  view = createDomView();
+  await view.render(<AgentOwnersTab request={request} />);
+  const key = "admin.handover.do_given";
+  await click(buttonByText(key));
+  await chooseRecipient();
+  const dialog = document.querySelector('[role="dialog"]')!;
+  await click(buttonByText(key, dialog));
+  expect(dialog.textContent).toContain("admin.handover.noAccount");
+  await click(dialog.querySelector<HTMLElement>('[role="combobox"]')!);
+  const second = document.querySelectorAll<HTMLElement>('[role="option"]')[1]!;
+  await act(async () => second.focus());
+  await click(second);
+  await click(buttonByText(key, dialog));
+  expect(request.mock.calls[4]?.[1]?.body).toContain('"owner_user_id":"second"');
 });
