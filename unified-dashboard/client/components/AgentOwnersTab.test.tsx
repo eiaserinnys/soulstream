@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { buttonByText, click, createDomView, enableReactAct, waitFor, type DomView } from "../tests/dom_test_helpers";
 import { AgentOwnersTab } from "./AgentOwnersTab";
@@ -260,7 +261,9 @@ it("lets an Admin give to another person after a 422", async () => {
   await click(buttonByText(key, dialog));
   expect(dialog.textContent).toContain("admin.handover.noAccount");
   await click(dialog.querySelector<HTMLElement>('[role="combobox"]')!);
-  await click(document.querySelectorAll<HTMLElement>('[role="option"]')[1]!);
+  const second = document.querySelectorAll<HTMLElement>('[role="option"]')[1]!;
+  await act(async () => second.focus());
+  await click(second);
   await click(buttonByText(key, dialog));
   expect(request.mock.calls[4]?.[1]?.body).toContain('"owner_user_id":"second"');
 });
