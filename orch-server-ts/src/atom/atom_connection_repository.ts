@@ -132,16 +132,25 @@ export function createAtomConnectionRepository(sql: LivePostgresSql) {
         });
       });
     },
+    async skillIds() {
+      const rows = await sql<{ atom_node_id: string }[]>`SELECT atom_node_id FROM atom_skill_branches`;
+      return new Set(rows.map(row => row.atom_node_id));
+    },
     map(
       version: number,
       email: string,
       serverUrl: string,
-      branch: { id: string; title: string },
+      branch: { id: string; title: string; ancestorIds?: string[] },
       folderId: string,
       previousBranchId?: string,
     ) {
       return edit(version, email, async (tx, current, actorId) => {
         if (current?.server_url !== serverUrl) throw new AtomConnectionConflict("disconnected");
+        // A newly visible Atom node may still have an uncommitted ownership row.
+        await tx`SELECT pg_advisory_xact_lock_shared(18492)`;
+        const [privateNode] = await tx`SELECT 1 FROM atom_skill_branches
+          WHERE atom_node_id = ANY(${[branch.id, ...(branch.ancestorIds ?? [])]}::uuid[]) LIMIT 1`;
+        if (privateNode) throw new AtomConnectionConflict("branch_taken");
         const [folder] = await tx`SELECT id FROM folders WHERE id = ${folderId} FOR KEY SHARE`;
         if (!folder) throw new AtomConnectionConflict("folder_missing");
         if (previousBranchId) {
