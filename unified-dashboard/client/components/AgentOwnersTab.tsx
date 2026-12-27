@@ -50,6 +50,8 @@ export function AgentOwnersTab({ request = fetch, onAtom }: { onAtom?: () => voi
   const list = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
 
+  useEffect(() => { list.current?.focus(); }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -93,6 +95,7 @@ export function AgentOwnersTab({ request = fetch, onAtom }: { onAtom?: () => voi
 
   async function submit(userId?: string) {
     if (busy || (!action && !userId)) return;
+    if (userId) list.current?.focus();
     setBusy(true);
     setError(null);
     try {
@@ -195,7 +198,7 @@ export function AgentOwnersTab({ request = fetch, onAtom }: { onAtom?: () => voi
                           ].filter(Boolean).join(" · ")}
                         </div>
                         {item.atom_follows_leaver && (item.decision || item.still_theirs) && <p>{label("key")}{" "}
-                          <Button variant="link" size="sm" onClick={onAtom}>{t("settings.tabs.atom.label")}</Button>
+                          <Button variant="link" size="sm" className="underline" onClick={onAtom}>{t("settings.tabs.atom.label")}</Button>
                         </p>}
                         {item.decision ? <p>{[label(item.decision), person(item.given_to_user_id), person(item.decided_by),
                           item.decided_at && new Date(item.decided_at).toLocaleString(i18n.language)].filter(Boolean).join(" · ")}</p>

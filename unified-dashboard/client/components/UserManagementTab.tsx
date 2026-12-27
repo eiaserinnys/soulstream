@@ -246,6 +246,11 @@ export function UserManagementTab({ request = fetch, initialEditor, onHandover, 
                     {user.displayName && (
                       <div className="truncate text-xs text-muted-foreground" data-v3-selectable-content="true">{user.displayName}</div>
                     )}
+                    {user.disabled && onHandover && (
+                      <Button size="sm" variant="link" className="underline" onClick={onHandover}>
+                        {t("settings.tabs.agent_owners.label")}
+                      </Button>
+                    )}
                   </div>
                 </TableCell>
                 <TableCell className="whitespace-nowrap">{user.slackId ?? "—"}</TableCell>
@@ -318,8 +323,7 @@ export function UserManagementTab({ request = fetch, initialEditor, onHandover, 
               </div>}
               {editingEmail && users.some(user => user.email === editingEmail && Boolean(user.disabled) !== form.disabled) && (
                 <p className="text-sm text-muted-foreground">
-                  {t(form.disabled ? "admin.handover.off" : "admin.handover.on")}{" "}
-                  {form.disabled && <Button size="sm" variant="link" disabled={saving} onClick={onHandover}>{t("settings.tabs.agent_owners.label")}</Button>}
+                  {t(form.disabled ? "admin.handover.off" : "admin.handover.on")}
                 </p>
               )}
               <div className={cn("space-y-2", form.isAdmin && "opacity-50")}>

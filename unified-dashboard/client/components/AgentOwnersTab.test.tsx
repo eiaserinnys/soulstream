@@ -137,3 +137,23 @@ it("has no sections for one active user", async () => {
   const { host } = await show([], []);
   expect(host.textContent).toBe("admin.handover.empty");
 });
+
+it.each([204, 503])("keeps focus in Handover after collection returns %s", async status => {
+  let collected = false;
+  const request: typeof fetch = async (url, init) => {
+    if (init?.method === "POST") {
+      collected = status === 204;
+      return new Response(null, { status });
+    }
+    if (url === "/api/admin/users") return Response.json({ users: [{ id: "old", email: leaver.email, disabled: true }] });
+    if (url === "/api/admin/handovers") return Response.json({ handovers: collected ? [leaver] : [], items: [] });
+    return Response.json({ agents: [], users: [] });
+  };
+  view = createDomView();
+  await view.render(<AgentOwnersTab request={request} />);
+  const button = buttonByText("admin.handover.collect");
+  button.focus();
+  await click(button);
+  expect(view.container.textContent).toContain(collected ? "waitingCount" : "admin.handover.failed");
+  expect(document.activeElement).toBe(view.container.firstElementChild);
+});
