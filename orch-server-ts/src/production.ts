@@ -588,8 +588,8 @@ export async function createLiveProductionApplication(
   if (!config.typesafe_api_key) {
     context.warn("TYPESAFE_API_KEY is not configured; expanded session search will use local ranking.");
   }
-  const homeSql = await sqlResolver.resolveSql();
-  const provisionHome = (email: string): Promise<void> => ensureHome(homeSql, email, folderSync);
+  const liveSql = await sqlResolver.resolveSql();
+  const provisionHome = (email: string): Promise<void> => ensureHome(liveSql, email, folderSync);
   const dbCatalogRepository = createLiveDbCatalogRepository({
     provisionHome,
     systemTimezone: installationSettings.systemTimezone,
@@ -1248,7 +1248,7 @@ export async function createLiveProductionApplication(
     },
   }) : undefined;
   const lifecycle=new OrchestratorLifecycle(buildInfo,runtimeServices.sessionBroadcaster);
-  const productionSql = await resolveSqlClient();
+  const productionSql = liveSql as unknown as SqlClient;
   // Shared with the future /x surface: one grant repository for the production pool.
   // Fail closed: without the user authorizer, the session access provider, or the
   // public origin, neither the store nor the management routes are created.
