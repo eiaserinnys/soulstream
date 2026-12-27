@@ -1,3 +1,4 @@
+import { protectedFolder } from "../../folders/folder_project_identity_repository.js";
 import type { FolderStatus, FolderOperationActorKind } from "@soulstream/mcp-contract";
 import { appendFolderOperation } from "../../folders/folder_operation_store.js";
 import type {
@@ -24,6 +25,7 @@ export class CardRepository extends CardRepositoryRead {
   ): Promise<FolderRow> {
     await this.assertVersionTx(sql, "folder", folderId, expectedVersion);
     const clean = cleanPatch(fields);
+    if ((await sql`SELECT 1 FROM folders WHERE id = ${folderId} AND kind <> 'normal'`).length) throw protectedFolder();
     const rows = await sql<FolderRow[]>`
       UPDATE folders
       SET ${sql(clean)},

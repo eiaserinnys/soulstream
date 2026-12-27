@@ -1,3 +1,5 @@
+import { registerMultiUserRoutes } from "./admin/multi_user_routes.js";
+import { installHomeRetry } from "./folders/homes.js";
 import { effectiveSessionPerson } from "./session/effective_session_person.js";
 import { createAtomAutoSync } from "./atom/atom_auto_sync.js";
 import { RuntimeConfigRuleError } from "./system/runtime_config_issue.js";
@@ -1328,6 +1330,7 @@ export async function createLiveProductionApplication(
   const atomAutoSync = atomConnection && createAtomAutoSync({
     ...atomConnection, issuer: config.soulstream_public_url, warn: context.warn,
   });
+  installHomeRetry(providers.authRoutes.jwt, productionSql as unknown as import("./runtime/live_db_sql.js").LivePostgresSql);
   const app = createApp({
     auditRoutes: { access: adminAccess, sql: productionSql, resolvePerson: resolveDashboardPerson },
     oauthRoutes: {
@@ -1550,6 +1553,7 @@ export async function createLiveProductionApplication(
     coordinatorSettingsRoutes: { ...adminAccess, resolveSql: resolveSqlClient },
     cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
   });
+  registerMultiUserRoutes(app, adminAccess, productionSql, () => config.legacy_service_access === "on");
   registerRuntimeConfigRoutes(app, {
     ...adminAccess,
     sql: resolveSqlClient,

@@ -1,0 +1,74 @@
+import type { AuthJwtHelper } from "../auth/auth_routes.js";
+import { randomUUID } from "node:crypto";
+import type { LivePostgresSql } from "../runtime/live_db_sql.js";
+import { multiUserState } from "../settings/multi_user.js";
+import { SqlFolderProjectIdentityRepository } from "./folder_project_identity_repository.js";
+import { FolderProjectIdentityService } from "./folder_project_identity_service.js";
+
+export async function ensureHome(sql: LivePostgresSql, email: string) {
+  try {
+    if (!(await multiUserState(sql)).enabled) return;
+    const [person] = await sql`SELECT id, display_name FROM users WHERE email=${email} AND NOT disabled`;
+    if (!person) return;
+    const userId = String(person.id);
+    const name = String(person.display_name ?? "").trim() || email.split("@")[0];
+    const root = await ensureFolder(sql, "People", null, null);
+    await ensureFolder(sql, "Home: " + name, userId, root);
+  } catch {
+    console.warn("Home provisioning failed. Will retry at sign-in.");
+  }
+}
+
+async function ensureFolder(
+  sql: LivePostgresSql,
+  base: string,
+  userId: string | null,
+  parentFolderId: string | null,
+) {
+  const repository = new SqlFolderProjectIdentityRepository(
+    { resolveSql: async () => sql, close: async () => {} },
+    userId ? { kind: "home", userId } : { kind: "people_root" },
+  );
+  const service = new FolderProjectIdentityService({ repository, hydratePage: async () => {} });
+  const actor = { actorKind: "system" as const };
+  for (let attempt = 0; ; attempt++) {
+    const [existing] = userId
+      ? await sql`SELECT id, name, version FROM folders WHERE home_user_id=${userId}`
+      : await sql`SELECT id, name, version FROM folders WHERE kind='people_root'`;
+    if (existing && !userId) return String(existing.id);
+    const id = existing ? String(existing.id) : randomUUID();
+    let name = base;
+    for (
+      let i = 0;
+      (await sql`SELECT 1 FROM pages WHERE title_key=lower(btrim(${name})) AND id<>${id}`).length;
+      i++
+    ) {
+      name = base + " (" + (userId ?? id).slice(0, 8) + (i ? "-" + i : "") + ")";
+    }
+    if (existing?.name === name) return id;
+    try {
+      const common = { actor, idempotencyKey: randomUUID() };
+      if (existing)
+        await service.mutateFromFolder({
+          ...common,
+          folderId: id,
+          expectedVersion: Number(existing.version),
+          update: { name },
+        });
+      else await service.create({ ...common, reservedId: id, name, parentFolderId });
+      return id;
+    } catch (error) {
+      if (attempt || (error as { code?: string }).code !== "23505") throw error;
+    }
+  }
+}
+
+// Dashboard, OIDC and directory sign-ins share the same issuer.
+export function installHomeRetry(jwt: AuthJwtHelper, sql: LivePostgresSql) {
+  const issueToken = jwt.issueToken.bind(jwt);
+  jwt.issueToken = async (user) => {
+    const token = await issueToken(user);
+    await ensureHome(sql, user.email);
+    return token;
+  };
+}

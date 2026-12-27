@@ -1,3 +1,4 @@
+import { multiUserState } from "../settings/multi_user.js";
 import { confirmMoveAccessLoss } from "../board/move_access_loss.js";
 import type { FolderOperationActorKind } from "@soulstream/mcp-contract";
 import { asRecord } from "@soulstream/wire-schema/json-record";
@@ -32,7 +33,7 @@ type OperationRow = Record<string, unknown> & {
 export class SqlFolderProjectIdentityRepository implements FolderProjectIdentityRepository {
   private readonly sqlResolver: FolderContentSqlResolver;
 
-  constructor(resolver: LiveDbSqlResolver) {
+  constructor(resolver: LiveDbSqlResolver, private readonly builtin?: { kind: "people_root" } | { kind: "home"; userId: string }) {
     this.sqlResolver = new FolderContentSqlResolver(resolver);
   }
 
@@ -58,7 +59,8 @@ export class SqlFolderProjectIdentityRepository implements FolderProjectIdentity
         assertSameRequest(existing, input.request);
         return await readResult(transaction, existing, true);
       }
-      await assertParent(transaction, input.parentFolderId);
+      if (this.builtin && !(await multiUserState(transaction, true)).enabled) throw protectedFolder();
+      await assertParent(transaction, input.parentFolderId, undefined, this.builtin?.kind === "home");
       const collisions = await transaction<readonly { folder_exists: boolean; page_exists: boolean }[]>`
         SELECT
           EXISTS(SELECT 1 FROM folders WHERE id = ${input.id}) AS folder_exists,
@@ -70,8 +72,9 @@ export class SqlFolderProjectIdentityRepository implements FolderProjectIdentity
       const pageCommit = await commitPage(transaction, input);
       await transaction`
         INSERT INTO folders (
-          id, name, sort_order, settings, parent_folder_id, project_page_id, archived, created_session_id, created_event_id, created_by_user_id
+          kind, home_user_id, id, name, sort_order, settings, parent_folder_id, project_page_id, archived, created_session_id, created_event_id, created_by_user_id
         ) VALUES (
+          ${this.builtin?.kind ?? "normal"}, ${this.builtin?.kind === "home" ? this.builtin.userId : null},
           ${input.id}, ${input.name}, ${input.sortOrder}, ${transaction.json(input.settings)}::jsonb,
           ${input.parentFolderId}, ${input.pageId}, FALSE,
           ${input.actor.actorSessionId ?? null}, ${pageCommit.operation.actor_event_id ?? null},
@@ -109,6 +112,10 @@ export class SqlFolderProjectIdentityRepository implements FolderProjectIdentity
       const locked = await bindingRows(transaction, "folder", input.binding.folderId, true);
       if (!locked[0] || locked[0].pageId !== input.binding.pageId) {
         throw new Error(`folder project identity mapping changed: ${input.binding.folderId}`);
+      }
+      if (input.title !== locked[0].name || input.archived !== locked[0].archived || hasOwn(input.update, "parentFolderId") || hasOwn(input.update, "sortOrder")) {
+        const [row] = await transaction`SELECT kind, home_user_id FROM folders WHERE id = ${input.binding.folderId}`;
+        if (row?.kind !== "normal" && !(this.builtin?.kind === "home" && row?.home_user_id === this.builtin.userId)) throw protectedFolder();
       }
       if (locked[0].version !== input.expectedVersion) {
         throw new CardVersionConflict("folder", input.binding.folderId, input.expectedVersion, locked[0].version);
@@ -206,8 +213,9 @@ async function lock(sql: FolderContentQuerySql, id: string): Promise<void> {
   await sql`SELECT pg_advisory_xact_lock(hashtextextended(${id}, 0))`;
 }
 
-async function assertParent(sql: FolderContentQuerySql, parentFolderId: string | null, folderId?: string): Promise<void> {
+async function assertParent(sql: FolderContentQuerySql, parentFolderId: string | null, folderId?: string, creatingHome = false): Promise<void> {
   if (parentFolderId === null) return;
+  if (!creatingHome && (await sql`SELECT 1 FROM folders WHERE id = ${parentFolderId} AND kind = 'people_root'`).length) throw protectedFolder();
   const rows = await sql<readonly { exists: boolean }[]>`
     SELECT EXISTS(
       SELECT 1 FROM folders WHERE id = ${parentFolderId} AND archived = FALSE
@@ -376,4 +384,9 @@ function assertSameRequest(operation: OperationRow, request: Record<string, unkn
   if (!isDeepStrictEqual(operation.payload_json.request, request)) {
     throw Object.assign(new Error("Idempotency key belongs to a different folder request"), { statusCode: 409, code: "FOLDER_IDEMPOTENCY_CONFLICT" });
   }
+}
+
+export function protectedFolder() {
+  return Object.assign(new Error("BUILT_IN_FOLDER: People and home folders are managed by the server. Only homes can be placed in People."),
+    { statusCode: 403, code: "BUILT_IN_FOLDER" });
 }

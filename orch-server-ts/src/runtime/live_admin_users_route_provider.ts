@@ -1,3 +1,4 @@
+import { ensureHome } from "../folders/homes.js";
 import { beginHandover, endHandover, retryAtomHandovers } from "../atom/atom_handover.js";
 import { recordChange } from "../audit/audit_writer.js";
 import { replaceAssignments, saveWithContradictionCheck } from "../admin/role_routes.js";
@@ -240,6 +241,7 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
         return saveWithContradictionCheck(tx as unknown as LivePostgresSql, actorId, update.confirmContradictions,
           () => save(tx, actorId));
       });
+      if (!user.disabled && (accessChanged || update.displayName !== undefined)) await ensureHome(sql as unknown as LivePostgresSql, user.email);
       if (accessChanged) {
         void retryAtomHandovers(sql, options.atomConfig, user.id)
           .catch(() => console.warn("Could not process Atom handover"));
