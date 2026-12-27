@@ -604,7 +604,8 @@ it("adds independent folder stars without copying or changing shared stars", asy
     const [a, b] = await sql`INSERT INTO users(email) VALUES ('a@stars.test'), ('b@stars.test') RETURNING id`;
     await sql`INSERT INTO pages(id, title, metadata) VALUES
       ('p1', 'One', '{"starred":true}'), ('p2', 'Two', '{"starred":true}')`;
-    await sql`INSERT INTO folders(id, name, project_page_id) VALUES ('f1', 'One', 'p1'), ('f2', 'Two', 'p2')`;
+    await sql`INSERT INTO folders(id, name, project_page_id, created_by_user_id) VALUES
+      ('f1', 'One', 'p1', ${b!.id}), ('f2', 'Two', 'p2', ${b!.id})`;
     await sql`INSERT INTO planner_starred_page_order VALUES ('p1', 9), ('p2', 2)`;
     const shared = () => sql`SELECT page_id, position, metadata FROM planner_starred_page_order
       JOIN pages ON pages.id = page_id ORDER BY position`;
