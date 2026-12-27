@@ -4978,6 +4978,34 @@
     "name": "search_skills"
   },
   {
+    "description": "Search team documents, pages, cards, sessions and Atom cards. Documents, pages and Atom cards must contain every word, so use a few keywords. Atom may be missing and the sources list explains why. In documents and pages a single Korean character matches only where it stands alone (장 finds 제3장, not 시장).",
+    "execution": {
+      "taskSupport": "forbidden"
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 10,
+          "maximum": 30,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "query": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "search_team"
+  },
+  {
     "description": "설정된 조율 세션의 다음 턴에 요청을 전달하고 장부의 delivery_id를 돌려준다.",
     "execution": {
       "taskSupport": "forbidden"

@@ -1328,13 +1328,15 @@ export async function createLiveProductionApplication(
   const atomAutoSync = atomConnection && createAtomAutoSync({
     ...atomConnection, issuer: config.soulstream_public_url, warn: context.warn,
   });
+  const teamSearch = {
+    sql: productionSql, person: resolveDashboardPerson,
+    atom: atomConnection && { ...atomConnection, issuer: config.soulstream_public_url },
+    access: (request: FastifyRequest) => providers.cogitoRoutes.accessProvider!.resolveAccess(request),
+    cards: async () => (await cardDispatchRuntime.serviceProvider()).mcpRead,
+    sessions: providers.cogitoRoutes.searchProvider,
+  };
   const app = createApp({
-    teamSearch: {
-      sql: productionSql, person: resolveDashboardPerson,
-      access: request => providers.cogitoRoutes.accessProvider!.resolveAccess(request),
-      cards: async () => (await cardDispatchRuntime.serviceProvider()).mcpRead,
-      sessions: providers.cogitoRoutes.searchProvider,
-    },
+    teamSearch,
     auditRoutes: { access: adminAccess, sql: productionSql, resolvePerson: resolveDashboardPerson },
     oauthRoutes: {
       issuer: config.soulstream_public_url,
@@ -1436,6 +1438,7 @@ export async function createLiveProductionApplication(
       scheduleRepositoryProvider: createScheduleRepositoryProvider(sqlResolver),
       folderControlPlaneServiceProvider: createFolderControlPlaneServiceProvider(sqlResolver),
       databaseSchemaProvider: new LiveDatabaseSchemaProvider(sqlResolver),
+      teamSearch,
       mcpSkills,
       cardExecutionServiceProvider: cardDispatchRuntime.executionServiceProvider,
       lifecycle,
@@ -2196,6 +2199,7 @@ type ProductionRouteOptionDeps = {
   readonly scheduleRepositoryProvider?: NonNullable<CreateAppOptions["scheduleHostRoutes"]>["repositoryProvider"];
   readonly folderControlPlaneServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["controlPlaneServiceProvider"];
   readonly databaseSchemaProvider?: PublicDatabaseSchemaProvider;
+  readonly teamSearch?: McpHostOptions["teamSearch"];
   readonly mcpSkills?: McpHostOptions["skills"];
   readonly cardExecutionServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["cardExecutionServiceProvider"];
   readonly lifecycle?: OrchestratorLifecycle;
@@ -2238,6 +2242,7 @@ export function buildProductionRouteOptions({
   scheduleRepositoryProvider,
   folderControlPlaneServiceProvider,
   databaseSchemaProvider,
+  teamSearch,
   mcpSkills,
   cardExecutionServiceProvider,
   lifecycle,
@@ -2475,6 +2480,7 @@ export function buildProductionRouteOptions({
     ...(ephemeralLlmRoutes === undefined ? {} : { ephemeralLlmRoutes }),
     ...(folderControlPlaneServiceProvider ? {
       mcpHostRoutes: {
+        teamSearch,
         workerRepositories: persistenceRepositoryProvider,
         single, legacyServiceAccess: config.legacyServiceAccess,
         systemBearerToken: config.systemBearerToken,

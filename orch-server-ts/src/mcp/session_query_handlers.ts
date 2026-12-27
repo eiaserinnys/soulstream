@@ -1,3 +1,4 @@
+import { searchTeam } from "./search_team.js";
 import { visibleSessionResults } from "./owner_access.js";
 import { z } from "zod";
 import { ARCHIVE_THAW_WAIT_MS, sessionTools, errorResult, jsonResult, serializeSessionStoryView, serializeSessionStoryTurnSummary, type SessionStoryView } from "@soulstream/mcp-contract";
@@ -16,6 +17,7 @@ import type { McpToolHandler } from "./types.js";
 type SessionArgs<N extends keyof typeof sessionTools> = z.infer<z.ZodObject<typeof sessionTools[N]["config"]["inputSchema"]>>;
 
 export const sessionQueryHandlers = {
+  search_team: searchTeam,
   ...sessionListQueryHandlers,
   ...persistentSessionHistoryHandlers,
   ...turnUsageHandlers,

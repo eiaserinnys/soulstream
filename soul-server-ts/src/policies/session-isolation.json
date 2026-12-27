@@ -371,6 +371,7 @@
     "search_sessions": {
       "category": "allow"
     },
+    "search_team": { "category": "allow" },
     "search_skills": {
       "unlisted": true,
       "category": "allow"

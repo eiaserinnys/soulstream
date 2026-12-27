@@ -1,0 +1,231 @@
+import { randomUUID } from "node:crypto";
+import Fastify from "fastify";
+import { it, expect, vi } from "vitest";
+import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
+import { registerTeamSearch } from "../src/cogito/team_search_routes.js";
+import { executeMcpTool } from "../src/mcp/tool_executor.js";
+import { buildNodeSnapshot } from "../src/mcp_central/node_snapshot.js";
+import { searchSessions } from "../src/search/team_sessions.js";
+import { teamSearch, type SearchDependencies } from "../src/search/team_search.js";
+import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
+
+it("uses only the caller's key and keeps local sources on failures and shared runs", async () => {
+  const db = await openIsolatedPostgres();
+  const logs: string[] = [];
+  const audit = vi.fn();
+  const app = Fastify({
+    logger: {
+      stream: {
+        write(line: string) {
+          logs.push(line);
+        },
+      },
+    },
+  });
+  const { sql } = db;
+  try {
+    const url = "https://atom.test",
+      issuer = "https://issuer.test";
+    let enabled = true;
+    await sql`INSERT INTO atom_connection(server_url,admin_key) VALUES (${url}, 'test-admin')`;
+    const users = await sql<{ id: string }[]>`INSERT INTO users(email) VALUES
+      ('alice@test.local'),('bob@test.local'),('owner@local'),('missing@test.local'),('off@test.local'),
+      ('alias@test.local'),('disabled@test.local') RETURNING id`;
+    const [a, b, local, missing, off, alias, disabled] = users.map((u) => u.id) as [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
+    await sql`UPDATE users SET disabled=true WHERE id=${disabled}`;
+    await sql`INSERT INTO folders(id,name) VALUES ('private','Private')`;
+    await sql`INSERT INTO markdown_documents(id,folder_id,title) VALUES ('doc','private','needle')`;
+    const people = [a, b, off].map((id) => ({
+      id: randomUUID(),
+      email: id + "@example.test",
+      role: "editor",
+      access_scope: "branches",
+      is_active: id !== off,
+      identities: (id === a ? [a, alias] : [id]).map((subject) => ({ subject, issuer, confirmed: true })),
+    }));
+    const keys: Array<{ id: string; secret: string; owner_user_id: string }> = [];
+    const sent: string[] = [];
+    let mode = "ok";
+    vi.stubGlobal("fetch", async (target: string, opts: RequestInit) => {
+      const path = new URL(target).pathname;
+      const body = JSON.parse(String(opts.body ?? "{}"));
+      if (path.endsWith("/people")) return Response.json(people);
+      if (path.endsWith("/keys")) {
+        if (!opts.method) return Response.json(keys);
+        const key = {
+          ...body,
+          id: randomUUID(),
+          secret: "SECRET-" + randomUUID(),
+          api_managed: true,
+          is_active: true,
+        };
+        keys.push(key);
+        return Response.json(key);
+      }
+      const key = new Headers(opts.headers).get("x-api-key")!;
+      sent.push(key);
+      const index = people.findIndex((p) => p.id === keys.find((k) => k.secret === key)?.owner_user_id);
+      if (
+        path !== "/mcp" ||
+        index < 0 ||
+        body.params.name !== "search_cards" ||
+        body.params.arguments.query !== "needle" ||
+        body.params.arguments.limit !== 10 ||
+        body.params.arguments.strategy !== "strict"
+      )
+        return new Response(null, { status: 400 });
+      const rows = Array.from({ length: 10 }, (_, i) => ({
+        card_id: index + "-" + i,
+        title: "Atom " + index,
+        node_id: "n",
+        snippet: "snippet",
+        node_path: ["folder"],
+        may_be_out_of_date: i === 1,
+      }));
+      const text = mode === "ok" ? JSON.stringify(rows) : "private error";
+      return Response.json({ result: { isError: mode === "error", content: [{ type: "text", text }] } });
+    });
+    const access = () => ({ restricted: true, allowedFolderIds: ["private"] });
+    const deps: SearchDependencies = {
+      sql,
+      atom: {
+        issuer,
+        sql: async () => sql as unknown as LivePostgresSql,
+        config: async () => ({ atom_enabled: enabled, atom_server_url: url }),
+      },
+      cards: async () => ({ searchCards: async () => ({ results: [] }) }),
+      sessions: { search: async () => ({ session_results: [] }) },
+    } as unknown as SearchDependencies;
+    registerTeamSearch(app, {
+      ...deps,
+      access,
+      person: async (r) => ({ id: String(r.headers.person), isAdmin: false }),
+    });
+    async function get(person: string, reason: string | null = null) {
+      const res = await app.inject({ url: "/api/team-search?q=needle&limit=4", headers: { person } });
+      expect(res.body).not.toMatch(/SECRET-|private error/);
+      const data = res.json();
+      expect(data.sources).toContainEqual({ kind: "atom", status: reason ? "partial" : "complete", reason });
+      expect(data.results).toContainEqual(expect.objectContaining({ id: "doc" }));
+      return data.results;
+    }
+    const empty = await app.inject({ url: "/api/team-search?q=%20", headers: { person: a } });
+    expect(empty.json().sources[0]).toEqual({kind:"atom",status:"complete",reason:"empty_query"});
+    expect(keys).toHaveLength(0);
+    expect((await get(a)).slice(0, 2)).toMatchObject([
+      { id: "0-0" },
+      { id: "0-1", may_be_out_of_date: true, path: ["folder"] },
+    ]);
+    expect((await get(b))[0].id).toBe("1-0");
+    expect(sent).toEqual(keys.map((k) => k.secret));
+    await get(local, "local_owner");
+    await get(missing, "no_link");
+    await get(off, "atom_person_off");
+    await get(alias, "duplicate");
+    await get(disabled, "person_off");
+    enabled = false;
+    await get(a, "disconnected");
+    enabled = true;
+    await sql`UPDATE atom_person_keys SET server_url='https://old.test' WHERE user_id=${b}`;
+    await get(b, "server_changed");
+    await sql`UPDATE atom_person_keys SET admin_off_at=now() WHERE user_id=${b}`;
+    await get(b, "admin_off");
+    expect(sent).toHaveLength(2);
+    for (mode of ["error", "malformed"]) await get(a, "unavailable");
+    mode = "ok";
+    const expired = await teamSearch(
+      deps,
+      access(),
+      false,
+      "needle",
+      10,
+      AbortSignal.timeout(300),
+      Date.now() + 5000,
+      () => new Promise(() => {}),
+    );
+    expect(expired.sources[0]?.reason).toBe("timeout");
+    expect(expired.results.some((r) => r.id === "doc")).toBe(true);
+    await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES ('agent','Agent',${b})`;
+    await sql`INSERT INTO sessions(session_id,agent_id,folder_id,created_by_user_id,caller_session_id,pas_kind)
+      VALUES ('one','agent','private',${a},null,null),('none','agent','private',${a},'team',null),
+      ('team','agent','private',${a},null,'team'),('parent','agent','private',${b},null,null),
+      ('child','agent','private',${a},'parent',null)`;
+    async function tool(callerSessionId: string, reason: string | null) {
+      const result = await executeMcpTool(
+        {
+          audit: { recordSearch: audit },
+          teamSearch: deps,
+          sessions: { cogito: { accessProvider: { resolveAccess: access } } },
+        } as unknown as Parameters<typeof executeMcpTool>[0],
+        "search_team",
+        { query: "needle" },
+        { principal: "internal", callerSessionId } as Parameters<typeof executeMcpTool>[3],
+      );
+      expect(JSON.stringify(result)).not.toContain("SECRET-");
+      const data = JSON.parse(String(result.content[0]!.text));
+      expect(data.sources[0].reason).toBe(reason);
+      expect(data.results.some((r: { id: string }) => r.id === "doc")).toBe(true);
+      expect(data.results.filter((r: { kind: string }) => r.kind === "atom").length).toBe(reason ? 0 : 9);
+    }
+    await tool("one", null);
+    await new Promise(resolve => setImmediate(resolve));
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "team.search", itemIds: expect.arrayContaining(["0-0"]) }),
+      undefined,
+    );
+    const count = sent.length;
+    await tool("none", "shared_run");
+    await tool("team", "shared_run");
+    await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
+      VALUES ('session','one',ARRAY[${b}]::uuid[],'{}'),('session','child',ARRAY[${a}]::uuid[],'{}')`;
+    await tool("one", "shared_run");
+    await tool("child", "shared_run");
+    await sql`DELETE FROM steering_launch_invokers WHERE launch_id='one'`;
+    const [role] = await sql<{ id: string }[]>`INSERT INTO roles(name) VALUES ('Viewer') RETURNING id`;
+    await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder','private','view')`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'user',${b})`;
+    await tool("one", "shared_folder");
+    expect(sent).toHaveLength(count);
+    expect(sent.slice(2).every((key) => key === keys[0]!.secret)).toBe(true);
+    const snapshot = await buildNodeSnapshot(sql as unknown as LivePostgresSql, "local");
+    expect(
+      JSON.stringify([snapshot, logs, audit.mock.calls, await sql`SELECT * FROM audit_entries`]),
+    ).not.toMatch(/SECRET-|private error|Atom 0|Atom 1/);
+    await sql`INSERT INTO sessions(session_id,folder_id,display_name) SELECT concat('match',i),'private','uniquephrase' FROM generate_series(1,11) i`;
+    for (const lexical of [true, false]) {
+      const provider = {
+        search: async ({ top_k }: { top_k: number }) => ({
+          session_results: lexical
+            ? Array.from({ length: top_k }, (_, i) => ({
+                session_id: "match" + (i + 1),
+                folder_id: "private",
+              }))
+            : [],
+        }),
+      };
+      const matches = await searchSessions(
+        sql,
+        provider as unknown as SearchDependencies["sessions"],
+        "uniquephrase",
+        ["private"],
+        new AbortController().signal,
+        Date.now() + 5000,
+        "match1",
+      );
+      expect(matches.results).toHaveLength(10);
+      expect(matches.results.map((r) => r.id)).not.toContain("match1");
+    }
+  } finally {
+    vi.unstubAllGlobals();
+    await app.close();
+    await db.cleanup();
+  }
+}, 60000);
