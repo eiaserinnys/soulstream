@@ -157,6 +157,74 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  workspace-postgres-tests:
+    name: orch-server-ts PostgreSQL tests (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: shared_test
+          POSTGRES_PASSWORD: shared_test
+          POSTGRES_DB: shared_test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U shared_test -d shared_test_db"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/4", "2/4", "3/4", "4/4"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Prepare pnpm
+        id: pnpm
+        shell: bash
+        run: |
+          corepack enable
+          corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
+          echo "STORE_PATH=$(corepack pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install workspace dependencies
+        shell: bash
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Run PostgreSQL tests
+        shell: bash
+        env:
+          TEST_DATABASE_URL: postgresql://shared_test:shared_test@127.0.0.1:5432/shared_test_db
+        run: |
+          shopt -s globstar nullglob
+          postgres_tests=(
+            orch-server-ts/tests/**/*-postgres.test.ts
+            orch-server-ts/tests/**/*.postgres.test.ts
+            orch-server-ts/tests/**/*.postgres.integration.test.ts
+          )
+          for index in "${!postgres_tests[@]}"; do
+            postgres_tests[$index]="${postgres_tests[$index]#orch-server-ts/}"
+          done
+          corepack pnpm --dir orch-server-ts exec vitest run \
+            "${postgres_tests[@]}" \
+            --shard=${{ matrix.shard }} \
+            --minWorkers=1 --maxWorkers=2
+
   workspace-tests:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -168,18 +236,6 @@ jobs:
           - name: orch-server-ts unit tests
             package: orch-server-ts
             kind: unit
-          - name: orch-server-ts PostgreSQL tests (1/3)
-            package: orch-server-ts
-            kind: postgres
-            shard: 1/3
-          - name: orch-server-ts PostgreSQL tests (2/3)
-            package: orch-server-ts
-            kind: postgres
-            shard: 2/3
-          - name: orch-server-ts PostgreSQL tests (3/3)
-            package: orch-server-ts
-            kind: postgres
-            shard: 3/3
           - name: soul-ui tests
             package: packages/soul-ui
             kind: unit
@@ -252,22 +308,7 @@ jobs:
       - name: Run package tests
         shell: bash
         run: |
-          if [[ "${{ matrix.kind }}" == "postgres" ]]; then
-            shopt -s globstar nullglob
-            # Includes the multi-user upgrade regression matrix on the PostgreSQL shards.
-            postgres_tests=(
-              orch-server-ts/tests/**/*-postgres.test.ts
-              orch-server-ts/tests/**/*.postgres.test.ts
-              orch-server-ts/tests/**/*.postgres.integration.test.ts
-            )
-            for index in "${!postgres_tests[@]}"; do
-              postgres_tests[$index]="${postgres_tests[$index]#orch-server-ts/}"
-            done
-            corepack pnpm --dir orch-server-ts exec vitest run \
-              "${postgres_tests[@]}" \
-              --shard=${{ matrix.shard }} \
-              --minWorkers=1 --maxWorkers=1 --no-file-parallelism
-          elif [[ "${{ matrix.package }}" == "orch-server-ts" ]]; then
+          if [[ "${{ matrix.package }}" == "orch-server-ts" ]]; then
             corepack pnpm --dir orch-server-ts exec vitest run \
               --minWorkers=1 --maxWorkers=2 \
               --exclude '**/*-postgres.test.ts' \

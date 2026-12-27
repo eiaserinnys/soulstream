@@ -749,6 +749,24 @@ jobs:
           $winget = Get-Command winget -ErrorAction SilentlyContinue
           Write-Host "Removed the image's PostgreSQL 17. winget: $(if ($winget) { $winget.Source } else { 'not found' })"
 
+      - name: Cache Windows pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ~/AppData/Local/pnpm/store
+          key: ${{ runner.os }}-installer-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-installer-pnpm-
+
+      - name: Cache Windows npm and pip packages
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/AppData/Local/npm-cache
+            ~/AppData/Local/pip/Cache
+          key: ${{ runner.os }}-installer-npm-pip-${{ hashFiles('install/install-windows.ps1', 'install/windows/**') }}
+          restore-keys: |
+            ${{ runner.os }}-installer-npm-pip-
+
       # TEMP and TMP get Korean letters and a space, as under a profile folder like C:\Users\김주복; the runner's ANSI code page is 1252.
       - name: Install Soulstream (Windows PowerShell 5.1, Restricted policy, Korean TEMP)
         shell: powershell
@@ -1012,6 +1030,24 @@ jobs:
         run: |
           $version = node --version
           if ($LASTEXITCODE -ne 0 -or -not $version.StartsWith('v22.')) { throw "Expected Node.js 22, found $version" }
+
+      - name: Cache Windows pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ~/AppData/Local/pnpm/store
+          key: ${{ runner.os }}-installer-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-installer-pnpm-
+
+      - name: Cache Windows npm and pip packages
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/AppData/Local/npm-cache
+            ~/AppData/Local/pip/Cache
+          key: ${{ runner.os }}-installer-npm-pip-${{ hashFiles('install/install-windows.ps1', 'install/windows/**') }}
+          restore-keys: |
+            ${{ runner.os }}-installer-npm-pip-
 
       - name: Install the earlier version with its own installer
         shell: powershell

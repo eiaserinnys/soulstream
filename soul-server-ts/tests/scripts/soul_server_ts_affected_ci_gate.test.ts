@@ -110,7 +110,12 @@ describe("soul-server-ts affected CI gate", () => {
       },
       {
         name: "workspace-validation.yml",
-        jobs: ["dashboard-review-e2e", "workspace-tests", "workspace-validation"],
+        jobs: [
+          "dashboard-review-e2e",
+          "workspace-postgres-tests",
+          "workspace-tests",
+          "workspace-validation",
+        ],
       },
     ]);
 
@@ -120,6 +125,23 @@ describe("soul-server-ts affected CI gate", () => {
     ]);
     expect(reviewJob.steps.map((step: { run?: string }) => step.run ?? "").join("\n"))
       .toContain("playwright test --config ${{ matrix.config }} --workers=1");
+
+    const workspacePostgresJob = selected[1]?.workflow.jobs["workspace-postgres-tests"];
+    expect(workspacePostgresJob.services.postgres).toMatchObject({
+      image: "postgres:16-alpine",
+      env: {
+        POSTGRES_USER: "shared_test",
+        POSTGRES_PASSWORD: "shared_test",
+        POSTGRES_DB: "shared_test_db",
+      },
+    });
+    expect(workspacePostgresJob.strategy["fail-fast"]).toBe(false);
+    expect(workspacePostgresJob.strategy.matrix.shard).toEqual(["1/4", "2/4", "3/4", "4/4"]);
+    const workspacePostgresStep = workspacePostgresJob.steps.find(
+      (step: { env?: { TEST_DATABASE_URL?: string } }) => step.env?.TEST_DATABASE_URL,
+    );
+    expect(workspacePostgresStep?.env?.TEST_DATABASE_URL)
+      .toBe("postgresql://shared_test:shared_test@127.0.0.1:5432/shared_test_db");
 
     const jobs = selected[0]?.workflow.jobs;
     expect(jobs).toBeDefined();
