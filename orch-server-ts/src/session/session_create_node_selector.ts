@@ -287,13 +287,16 @@ export function selectLeastLoadedCandidateNode(
   ).node.nodeId;
 }
 
-const OVERLOAD_LOAD_PER_CORE = 1.4;
+const OVERLOAD_LOAD_PER_CORE = 1.0;
+const OVERLOAD_CPU_USAGE_PERCENT = 85;
 const MIN_AVAILABLE_MEMORY_BYTES = 1024 * 1024 * 1024;
 
 export function isResourceOverloaded(resources: NodeConnectionSnapshot["resources"]): boolean {
   if (resources === undefined) return false;
   const loadPerCore = cpuLoadPerCore(resources);
-  const cpuOverloaded = loadPerCore !== undefined && loadPerCore >= OVERLOAD_LOAD_PER_CORE;
+  const usagePercent = cpuUsagePercent(resources);
+  const cpuOverloaded = (loadPerCore !== undefined && loadPerCore >= OVERLOAD_LOAD_PER_CORE)
+    || (usagePercent !== undefined && usagePercent >= OVERLOAD_CPU_USAGE_PERCENT);
   return cpuOverloaded || resources.memory.availableBytes < MIN_AVAILABLE_MEMORY_BYTES;
 }
 
@@ -311,21 +314,26 @@ function prefersCandidate(
   const selectedRatio = loadRatio(selected.load);
   const candidateLoad = cpuLoadPerCore(candidate.node.resources);
   const selectedLoad = cpuLoadPerCore(selected.node.resources);
+  const candidateUsage = cpuUsagePercent(candidate.node.resources);
+  const selectedUsage = cpuUsagePercent(selected.node.resources);
   if (comparePressure) {
-    const candidatePressure = effectivePressure(candidateRatio, candidateLoad);
-    const selectedPressure = effectivePressure(selectedRatio, selectedLoad);
+    const candidatePressure = effectivePressure(candidateRatio, candidateLoad, candidateUsage);
+    const selectedPressure = effectivePressure(selectedRatio, selectedLoad, selectedUsage);
     if (candidatePressure !== selectedPressure) return candidatePressure < selectedPressure;
   }
   if (candidateRatio !== selectedRatio) return candidateRatio < selectedRatio;
-  return candidateLoad !== undefined && selectedLoad !== undefined && candidateLoad < selectedLoad;
+  if (candidateLoad !== undefined && selectedLoad !== undefined && candidateLoad !== selectedLoad) {
+    return candidateLoad < selectedLoad;
+  }
+  return candidateUsage !== undefined && selectedUsage !== undefined && candidateUsage < selectedUsage;
 }
 
-function effectivePressure(
-  sessionRatio: number,
-  cpuLoad: number | undefined,
-): number {
-  if (cpuLoad === undefined) return sessionRatio;
-  return Math.max(sessionRatio, cpuLoad / OVERLOAD_LOAD_PER_CORE);
+function effectivePressure(sessionRatio: number, load: number | undefined, usage: number | undefined): number {
+  return Math.max(
+    sessionRatio,
+    load === undefined ? 0 : load / OVERLOAD_LOAD_PER_CORE,
+    usage === undefined ? 0 : usage / OVERLOAD_CPU_USAGE_PERCENT,
+  );
 }
 
 function cpuLoadPerCore(resources: NodeConnectionSnapshot["resources"]): number | undefined {
@@ -333,6 +341,11 @@ function cpuLoadPerCore(resources: NodeConnectionSnapshot["resources"]): number 
   const { cores, loadAvg1m } = resources.cpu;
   if (cores <= 0 || loadAvg1m === null) return undefined;
   return loadAvg1m / cores;
+}
+
+function cpuUsagePercent(resources: NodeConnectionSnapshot["resources"]): number | undefined {
+  const usagePercent = resources?.cpu.usagePercent;
+  return typeof usagePercent === "number" && Number.isFinite(usagePercent) ? usagePercent : undefined;
 }
 
 function loadRatio(load: {
