@@ -233,7 +233,7 @@ it("keeps pending branches visible through a single recheck and reports failure"
   await click(button);
   expect(request).toHaveBeenCalledTimes(4);
   expect(host.textContent).toContain(leaver.email);
-  finish(new Response(null, {status:204}));
+  await act(async () => finish(new Response(null, {status:204})));
   await waitFor(() => expect(request.mock.calls.slice(4).some(([url]) => url === "/api/admin/handovers")).toBe(true));
   await waitFor(() => expect(button.textContent).toBe("admin.handover.checkAtom"));
   request.mockResolvedValueOnce(new Response(null, {status:503}));
