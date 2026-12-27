@@ -17,6 +17,7 @@ process.env.VITE_API_BASE = "http://127.0.0.1:1";
 const entry = `
 import "./globals.css";
 import "./v3/v3-visual-system.css";
+import "./v3/v3-selection-policy.css";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { setI18n } from "react-i18next";
