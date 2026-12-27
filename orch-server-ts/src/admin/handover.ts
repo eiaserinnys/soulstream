@@ -80,7 +80,8 @@ export async function saveInventory(sql: LivePostgresSql, user: string) {
 }
 
 export async function readHandovers(sql: LivePostgresSql) {
-  const handovers = await sql`SELECT h.id,h.user_id,u.email,u.display_name,h.started_at,h.ended_at,h.atom_state
+  const handovers = await sql<{ id: string; user_id: string; email: string; display_name: string | null;
+    started_at: Date; ended_at: Date | null; atom_state: string }[]>`SELECT h.id,h.user_id,u.email,u.display_name,h.started_at,h.ended_at,h.atom_state
     FROM handovers h JOIN users u ON u.id=h.user_id
     WHERE h.ended_at IS NULL OR h.atom_state IN ('waiting','manual') ORDER BY h.started_at DESC`;
   const items = await sql`
@@ -112,6 +113,14 @@ export async function readHandovers(sql: LivePostgresSql) {
     ) maker ON true
     LEFT JOIN users person ON person.id=COALESCE(p.created_by_user_id,s.created_by_user_id,c.created_by_user_id,j.created_by_user_id,maker.id)
     WHERE h.ended_at IS NULL ORDER BY i.kind,i.title,i.id`;
+  for (const handover of handovers) {
+    const rows = items.filter(item => item.handover_id === handover.id);
+    if (!rows.length) continue;
+    const current = await inventory(sql, handover.user_id);
+    for (const item of rows) {
+      item.still_theirs = current.some(row => row.kind === item.kind && row.item_id === item.item_id);
+    }
+  }
   return { handovers, items };
 }
 

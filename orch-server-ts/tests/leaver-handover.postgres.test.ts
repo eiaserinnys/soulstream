@@ -70,6 +70,19 @@ it("lists cards queued by current and former email and suggests the latest activ
     const list = await app.inject({ url: "/api/admin/handovers" });
     expect(list.statusCode, list.body).toBe(200);
     expect(list.json().items).toHaveLength(3);
+    const before = await db.sql`SELECT * FROM handover_items ORDER BY id`;
+    const waiting = async () => {
+      const response = await app.inject({ url: "/api/admin/handovers" });
+      return response.json().items.find((row: { title: string }) => row.title === "old@example.test").still_theirs;
+    };
+    expect(await waiting()).toBe(true);
+    await db.sql`UPDATE cards SET status='done' WHERE title='old@example.test'`;
+    expect(await waiting()).toBe(false);
+    await db.sql`UPDATE cards SET status='running',assignee_user_id=${next!.id} WHERE title='old@example.test'`;
+    expect(await waiting()).toBe(false);
+    await db.sql`UPDATE cards SET assignee_user_id=${old!.id} WHERE title='old@example.test'`;
+    expect(await waiting()).toBe(true);
+    expect(await db.sql`SELECT * FROM handover_items ORDER BY id`).toEqual(before);
     for (const title of ["old@example.test", "former@example.test", old!.id]) {
       expect(list.json().items.find((item: { title: string }) => item.title === title))
         .toMatchObject({ kind: "card", suggested_user_id: next!.id });

@@ -311,11 +311,11 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
               ) : selectedDefinition?.id === "page_placement" ? (
                 <PagePlacementTab request={api?.request} />
               ) : selectedDefinition?.id === "agent_owners" ? (
-                <AgentOwnersTab request={api?.request} />
+                <AgentOwnersTab onAtom={() => openTab("atom", () => {})} request={api?.request} />
               ) : selectedDefinition?.id === "access_explain" ? (
                 <AccessExplainTab request={api?.request} />
               ) : selectedDefinition?.id === "users" ? (
-                <UserManagementTab onOpenAccessExplain={() => openTab("access_explain", () => {})} request={api?.request} initialEditor={userEditor} />
+                <UserManagementTab onHandover={() => openTab("agent_owners", () => {})} onOpenAccessExplain={() => openTab("access_explain", () => {})} request={api?.request} initialEditor={userEditor} />
               ) : selectedDefinition?.id === "login" ? (
                 <LoginSettingsTab userSlackId={user && "slackId" in user && typeof user.slackId === "string" ? user.slackId : null} request={api?.request} userEmail={userEmail ?? undefined} isAdmin={isAdmin} onEmailChanged={refreshAuthStatus} />
               ) : activeCategory ? (

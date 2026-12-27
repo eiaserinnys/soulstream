@@ -328,8 +328,8 @@
       "send": "送信"
     },
     "agent_owners": {
-      "label": "所有者のいないエージェント",
-      "description": "エージェントに新しい所有者を割り当てる"
+      "label": "引き継ぎ",
+      "description": "退職者が残した項目の確認と引き継ぎ"
     },
     "contradictions": {
       "label": "権限の競合",

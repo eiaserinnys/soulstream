@@ -8,6 +8,7 @@ describe("audit Settings tabs", () => {
     expect(member.find(tab => tab.id === "my_activity")).toMatchObject({ group: "personal", adminOnly: false });
     expect(member.find(tab => tab.id === "audit_log")).toBeUndefined();
     expect(member.find(tab => tab.id === "agent_owners")).toBeUndefined();
+    expect(visibleConfigTabs(false, key => key, false, ["agent_owners"]).some(tab => tab.id === "agent_owners")).toBe(false);
     expect(admin.find(tab => tab.id === "agent_owners")).toMatchObject({ group: "records", adminOnly: true });
     expect(admin.find(tab => tab.id === "my_activity")).toBeDefined();
     expect(admin.find(tab => tab.id === "audit_log")).toMatchObject({ group: "records", adminOnly: true });

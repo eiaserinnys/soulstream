@@ -71,7 +71,7 @@ const EMPTY_FORM: UserFormState = {
   roleIds: [],
 };
 
-export function UserManagementTab({ request = fetch, initialEditor, onOpenAccessExplain }: { onOpenAccessExplain?: () => void; initialEditor?: "edit"; request?: typeof fetch } = {}) {
+export function UserManagementTab({ request = fetch, initialEditor, onHandover, onOpenAccessExplain }: { onHandover?: () => void; onOpenAccessExplain?: () => void; initialEditor?: "edit"; request?: typeof fetch } = {}) {
   const { t } = useTranslation();
   const initializedEditor = useRef(false);
   const saveInFlight = useRef(false);
@@ -114,7 +114,10 @@ export function UserManagementTab({ request = fetch, initialEditor, onOpenAccess
     void load();
   }, []);
 
+  const usersList = useRef<HTMLDivElement>(null);
+  const saved = useRef(false);
   const openEdit = (user: DashboardUser) => {
+    saved.current = false;
     setEditorError(null);
     setEditingEmail(user.email);
     setForm({
@@ -157,6 +160,7 @@ export function UserManagementTab({ request = fetch, initialEditor, onOpenAccess
         throw new Error(await readError(res));
       }
       setWarning(null);
+      saved.current = true;
       setEditorOpen(false);
       await load();
     } catch (err) {
@@ -211,6 +215,7 @@ export function UserManagementTab({ request = fetch, initialEditor, onOpenAccess
         </div>
       )}
 
+      <div ref={usersList} tabIndex={-1} className="min-w-0">
       {loadError !== null ? <V3ErrorNotice message={t("admin.users.loadError")} detail={loadError.detail ?? t("admin.users.loadDetail")} retryLabel={t("admin.users.retry")} onRetry={() => { void load(); }} /> : <div
         data-testid="user-management-table-scroll"
         className="overflow-x-auto rounded-floor border border-border"
@@ -246,6 +251,11 @@ export function UserManagementTab({ request = fetch, initialEditor, onOpenAccess
                     {user.displayName && (
                       <div className="truncate text-xs text-muted-foreground" data-v3-selectable-content="true">{user.displayName}</div>
                     )}
+                    {user.disabled && onHandover && (
+                      <Button size="sm" variant="link" className="underline" onClick={onHandover}>
+                        {t("settings.tabs.agent_owners.label")}
+                      </Button>
+                    )}
                   </div>
                 </TableCell>
                 <TableCell className="whitespace-nowrap">{user.slackId ?? "—"}</TableCell>
@@ -272,9 +282,10 @@ export function UserManagementTab({ request = fetch, initialEditor, onOpenAccess
           </TableBody>
         </Table>
       </div>}
+      </div>
 
       <Dialog open={editorOpen} onOpenChange={(next) => { if (!saveInFlight.current) setEditorOpen(next); }}>
-        <DialogPopup className="approved-dialog max-w-xl" closeProps={{ disabled: saving }}>
+        <DialogPopup finalFocus={() => saved.current ? usersList.current : true} className="approved-dialog max-w-xl" closeProps={{ disabled: saving }}>
           <DialogHeader>
             <DialogTitle>{t("admin.users.edit")}</DialogTitle>
             <DialogDescription>{t("admin.users.editorDescription")}</DialogDescription>
@@ -316,6 +327,11 @@ export function UserManagementTab({ request = fetch, initialEditor, onOpenAccess
                 <Switch aria-labelledby="user-disabled-label" disabled={saving} checked={form.disabled}
                   onCheckedChange={(checked) => setForm((current) => ({ ...current, disabled: Boolean(checked) }))} />
               </div>}
+              {editingEmail && users.some(user => user.email === editingEmail && Boolean(user.disabled) !== form.disabled) && (
+                <p className="text-sm text-muted-foreground">
+                  {t(form.disabled ? "admin.handover.off" : "admin.handover.on")}
+                </p>
+              )}
               <div className={cn("space-y-2", form.isAdmin && "opacity-50")}>
                 <div className="text-sm font-medium text-muted-foreground">{t("admin.users.directLabel")}</div>
                 <p className="text-sm text-muted-foreground">{form.isAdmin ? t("admin.users.adminAccess") : t("admin.users.directRoles")}</p>

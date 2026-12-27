@@ -4,7 +4,7 @@ import { buttonByText, click, createDomView, enableReactAct, waitFor, type DomVi
 import { AgentOwnersTab } from "./AgentOwnersTab";
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
+  useTranslation: () => ({ t: (key: string, values?: object) => values ? key + JSON.stringify(values) : key, i18n: { language: "en" } }),
 }));
 
 enableReactAct();
@@ -20,6 +20,8 @@ it("renders agents and hands a profile to the selected user", async () => {
       }],
       users: [{ id: "someone", email: "someone@example.test", display_name: "Someone" }],
     }))
+    .mockResolvedValueOnce(Response.json({ handovers: [], items: [] }))
+    .mockResolvedValueOnce(Response.json({ users: [] }))
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
   view = createDomView();
   await view.render(<AgentOwnersTab request={request} />);
@@ -36,5 +38,122 @@ it("renders agents and hands a profile to the selected user", async () => {
     method: "POST",
     body: JSON.stringify({ id: "support", kind: "profile", owner_user_id: "someone", expected_version: 4 }),
   }));
-  await waitFor(() => expect(view?.container.textContent).toContain("admin.agentOwners.empty"));
+  await waitFor(() => expect(view?.container.textContent).toContain("admin.handover.empty"));
+});
+
+const kinds = ["agent_profile", "persistent_session", "recurring_job", "card", "external_agent",
+  "access_link", "inbound_webhook", "outbound_webhook"];
+const items = kinds.map((kind, index) => ({
+  kind, id: "row-" + index, item_id: "resource", handover_id: "h", title: "Work " + index,
+  revision: "12", still_theirs: true, place: "Project", maker: index < 4 ? "creator@example.test" : "not recorded",
+  atom_follows_leaver: !index, suggested_user_id: "next",
+}));
+const leaver = { id: "h", user_id: "old", email: "old@example.test", started_at: "2026-12-20" };
+async function show(rows: object[], handovers: object[] = [leaver], status = 204) {
+  const users = [{ id: "next", email: "next@example.test" }];
+  const request = vi.fn<typeof fetch>(async (url, init) => {
+    if (init?.method === "POST") return new Response(null, { status });
+    if (url === "/api/admin/handovers") return Response.json({ items: rows, handovers });
+    if (url === "/api/admin/users") return Response.json({ users });
+    return Response.json({ agents: [], users });
+  });
+  view = createDomView();
+  await view.render(<AgentOwnersTab request={request} />);
+  return { host: view.container, request };
+}
+
+it("shows all kinds, maker sources, restrictions and Atom states", async () => {
+  const { host } = await show([...items,
+    ...["session", "external_agent"].map(made_via => ({ ...items[2], id: made_via, made_via })),
+    { ...items[2], id: "legacy", maker: "saved text" },
+  ], ["waiting", "manual"].flatMap(atom_state => [
+    { ...leaver, atom_state, id: atom_state === "waiting" ? "h" : "manual" },
+    { ...leaver, atom_state, id: "back" + atom_state, ended_at: "2026-12-21" },
+  ]));
+  for (const key of [...kinds, "unknown", "key", "via_session", "via_external_agent",
+    "off_waiting", "off_manual", "back_waiting", "back_manual"]) {
+    expect(host.textContent).toContain("admin.handover." + key);
+  }
+  for (const text of ["Project", "creator@example.test", "saved text", "next@example.test"]) {
+    expect(host.textContent).toContain(text);
+  }
+  const rows = [...host.querySelectorAll("li")];
+  for (const row of rows.slice(4, 8)) {
+    expect(row.textContent).not.toContain("do_given");
+    expect(row.querySelectorAll("button")).toHaveLength(2);
+  }
+});
+
+it("closes empty and settled sections and excludes changed items", async () => {
+  const { host } = await show([
+    { ...items[3], still_theirs: false },
+    { ...items[0], decision: "given", decided_by: "next", decided_at: "2026-12-22" },
+  ], [leaver, { ...leaver, id: "empty" }]);
+  expect(host.querySelectorAll("details")).toHaveLength(2);
+  expect(host.querySelector("details[open]")).toBeNull();
+  expect(host.querySelector("li")?.textContent).toContain("admin.handover.gone");
+  expect(host.querySelector("li")?.querySelector("button")).toBeNull();
+  expect(host.querySelectorAll("li button")).toHaveLength(1);
+  expect(host.textContent).toContain("admin.handover.key");
+  expect(host.textContent).toContain("2026");
+});
+
+it.each(["given", "kept", "deleted"])("confirms %s with the handover row revision", async decision => {
+  const item = items[decision === "given" ? 1 : 2]!;
+  const { host, request } = await show([item]);
+  const key = "admin.handover.do_" + decision;
+  await click(buttonByText(key));
+  expect(request).toHaveBeenCalledTimes(3);
+  if (decision === "given") {
+    expect(document.body.textContent).toContain("admin.handover.history");
+    await click(document.querySelector<HTMLButtonElement>('[role="combobox"]')!);
+    await click(document.querySelector<HTMLElement>('[role="option"]')!);
+  } else {
+    expect(document.body.textContent).toContain("confirm_" + decision);
+    if (decision === "kept") expect(document.body.textContent).toContain("admin.handover.paused");
+  }
+  const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+    .find(button => button.textContent === key)!;
+  await click(confirm);
+  expect(request).toHaveBeenCalledWith("/api/admin/handovers/decide", expect.objectContaining({
+    method: "POST", body: JSON.stringify({ item_id: item.id, revision: "12", decision,
+      ...(decision === "given" ? { owner_user_id: "next" } : {}) }),
+  }));
+  expect(host.textContent).toContain(item.title);
+});
+
+it.each([409, 422])("explains refusal %s", async status => {
+  await show([items[2]!], [leaver], status);
+  await click(buttonByText("admin.handover.do_given"));
+  expect(document.body.textContent).toContain("admin.handover.paused");
+  await click(document.querySelector<HTMLButtonElement>('[role="combobox"]')!);
+  await click(document.querySelector<HTMLElement>('[role="option"]')!);
+  await click([...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+    .find(button => button.textContent === "admin.handover.do_given")!);
+  expect(document.body.textContent).toContain(status === 409 ? "admin.agentOwners.refresh" : "admin.handover.denied");
+});
+
+it("has no sections for one active user", async () => {
+  const { host } = await show([], []);
+  expect(host.textContent).toBe("admin.handover.empty");
+});
+
+it.each([204, 503])("keeps focus in Handover after collection returns %s", async status => {
+  let collected = false;
+  const request: typeof fetch = async (url, init) => {
+    if (init?.method === "POST") {
+      collected = status === 204;
+      return new Response(null, { status });
+    }
+    if (url === "/api/admin/users") return Response.json({ users: [{ id: "old", email: leaver.email, disabled: true }] });
+    if (url === "/api/admin/handovers") return Response.json({ handovers: collected ? [leaver] : [], items: [] });
+    return Response.json({ agents: [], users: [] });
+  };
+  view = createDomView();
+  await view.render(<AgentOwnersTab request={request} />);
+  const button = buttonByText("admin.handover.collect");
+  button.focus();
+  await click(button);
+  expect(view.container.textContent).toContain(collected ? "waitingCount" : "admin.handover.failed");
+  expect(document.activeElement).toBe(view.container.firstElementChild);
 });
