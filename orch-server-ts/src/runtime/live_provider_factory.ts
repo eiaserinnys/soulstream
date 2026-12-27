@@ -537,6 +537,7 @@ export function createLiveOrchestratorProviderBundle(
       service: createWorkerAttachmentRead({
         access: createWorkerAttachmentAccess({
           repository,
+          isProducedByCard: repository.isProducedByCard,
           findSession: repository.findSession,
           findDelivery: repository.findDelivery,
         }),

@@ -33,6 +33,7 @@ const input = {
 };
 
 function makeFixture(options: {
+  readonly isProducedByCard?: (cardId: string, attachmentId: string) => Promise<boolean>;
   readonly refs?: readonly string[];
   readonly asset?: AttachmentAssetRow | null;
   readonly session?: { nodeId: string; cardId: string | null; assigneeCardIds: string[] };
@@ -54,7 +55,10 @@ function makeFixture(options: {
     ? options.session ?? { nodeId: input.nodeId, cardId: "card-current", assigneeCardIds: ["card-assigned"] }
     : null);
   const findDelivery = vi.fn(async () => options.delivery ?? null);
-  const access = createWorkerAttachmentAccess({ repository, findSession, findDelivery });
+  const access = createWorkerAttachmentAccess({
+    repository, findSession, findDelivery,
+    isProducedByCard: options.isProducedByCard ?? (async () => false),
+  });
   const openObject = vi.fn(async () => new Response(new Uint8Array([1, 2, 3, 4]), {
     status: 200,
     headers: { "content-length": "4" },
@@ -107,6 +111,37 @@ describe("worker attachment read service", () => {
     const membership = makeFixture({ refs: ["card:card-current"] });
     await expect(membership.service.metadata({ ...input, mode: "resolve" }))
       .resolves.toMatchObject({ upload_status: "committed" });
+  });
+
+  const card = { type: "card", id: "card-current" };
+  const peer = {
+    owner_kind: "agent_session", owner_key: "peer", source_session_id: "peer",
+    registration_scope: card, upload_status: "committed", member: true, assignee: false,
+  };
+  it.each([
+    ["member with card scope", peer, false, true],
+    ["member without scope", { ...peer, registration_scope: null }, false, true],
+    ["assignee to member", { ...peer, member: false, assignee: true }, false, true],
+    ["member to assignee", peer, true, true],
+    ["another card's member", { ...peer, member: false }, false, false],
+    ["another card scope", { ...peer, registration_scope: { ...card, id: "other" } }, false, false],
+    ["user upload", { ...peer, owner_kind: "user_email" }, false, false],
+    ["pending upload", { ...peer, upload_status: "pending" }, false, false],
+  ] as const)("checks unlinked attachments from %s", async (_, row, assigned, allowed) => {
+    const sql = (async () => [row]) as unknown as LivePostgresSql;
+    const { isProducedByCard } = createLiveWorkerAttachmentRepository({
+      resolveSql: async () => sql, close: async () => undefined,
+    });
+    const fixture = makeFixture({
+      isProducedByCard,
+      session: {
+        nodeId: input.nodeId, cardId: assigned ? null : card.id,
+        assigneeCardIds: assigned ? [card.id] : [],
+      },
+    });
+    const result = fixture.service.metadata({ ...input, mode: "resolve" });
+    if (allowed) await expect(result).resolves.toMatchObject({ upload_status: "committed" });
+    else await expect(result).rejects.toMatchObject({ code: "ATTACHMENT_REF_REQUIRED" });
   });
 
   it("says how the session can get read access when no reference exists", async () => {
@@ -195,6 +230,7 @@ describe("worker attachment read service", () => {
     const sql = Object.assign(async (strings: TemplateStringsArray, ...values: unknown[]) => {
       const query = strings.join(" ").replace(/\s+/g, " ").toLowerCase();
       sqlCalls.push({ query, values });
+      if (query.includes("from file_assets")) return [peer];
       if (query.includes("left join cards c")) return [{
         node_id: "node-a",
         card_id: "card-current",
@@ -230,6 +266,13 @@ describe("worker attachment read service", () => {
     });
     await expect(repository.getSqlScopeEvidence({ type: "session", id: input.sessionId }, attachment.id))
       .resolves.toMatchObject({ hasStoredRef: true });
+    await expect(repository.isProducedByCard(card.id, attachment.id)).resolves.toBe(true);
+    const lookup = sqlCalls.at(-1)!;
+    expect(lookup.values).toEqual([card.id, card.id, attachment.id]);
+    expect(lookup.query).toContain("s.session_id = a.owner_key");
+    expect(lookup.query).toContain("c.assignee_session_id = a.owner_key");
+    expect(lookup.query).toContain("a.storage_purpose = 'attachment'");
+    expect(lookup.query).toContain("a.garbage_collected_at is null");
     expect(sqlCalls.some(({ query }) => query.includes("where s.session_id ="))).toBe(true);
     expect(sqlCalls.some(({ query }) => query.includes("where delivery_id ="))).toBe(true);
   });
