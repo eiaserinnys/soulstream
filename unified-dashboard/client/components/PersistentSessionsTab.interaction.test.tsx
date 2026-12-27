@@ -531,8 +531,18 @@ describe("PersistentSessionsTab", () => {
     const dialog = () => document.querySelector('[role="dialog"]');
     const submit = () => flushSync(() => dialog()!.querySelectorAll("button")[dialog()!.querySelectorAll("button").length - 1].click());
     async function refusal(text: string) {
+      const confirm = dialog()!.querySelector<HTMLButtonElement>('[data-slot="dialog-footer"] button:last-child')!;
+      confirm.focus();
+      const count = posts.length;
       submit();
+      expect(document.activeElement).toBe(confirm);
+      expect(confirm.disabled).toBe(false);
+      expect(confirm.getAttribute("aria-disabled")).toBe("true");
+      submit();
+      expect(posts).toHaveLength(count + 1);
       await waitFor(() => expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain(text));
+      expect(document.activeElement).toBe(confirm);
+      expect(confirm.hasAttribute("aria-disabled")).toBe(false);
     }
     clickButtonSync("팀 도우미로 만들기");
     await refusal("인계 페이지");

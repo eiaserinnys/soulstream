@@ -18,6 +18,7 @@ export function TeamAssistantAction({ session, request = fetch, disabled, get, o
 }) {
   const { t } = useTranslation();
   const trigger = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -45,6 +46,7 @@ export function TeamAssistantAction({ session, request = fetch, disabled, get, o
   }
 
   async function save() {
+    if (!open || busy) return;
     setBusy(true);
     setError("");
     const id = session.session_id;
@@ -94,9 +96,9 @@ export function TeamAssistantAction({ session, request = fetch, disabled, get, o
           {error && <p role="alert" data-v3-selectable-content="true" className="text-sm text-destructive">{error}</p>}
         </DialogPanel>
         <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{t("jobs.common.cancel")}</Button>
-          {giving && !users && error ? <Button onClick={show}>{t("jobs.common.retry")}</Button>
-            : <Button disabled={busy || (giving && !person)} onClick={save}>{label}</Button>}
+          <Button ref={cancel} variant="outline" disabled={busy} onClick={() => setOpen(false)}>{t("jobs.common.cancel")}</Button>
+          {giving && !users && error ? <Button onClick={() => { cancel.current?.focus(); void show(); }}>{t("jobs.common.retry")}</Button>
+            : <Button disabled={open && giving && !person} aria-disabled={busy || undefined} onClick={save}>{label}</Button>}
         </DialogFooter>
       </DialogPopup>
     </Dialog>
