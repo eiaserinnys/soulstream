@@ -58,7 +58,7 @@ export function createTurnAccess(options: {
       callerId = id;
       owner = await options.resolveOwner?.(id);
       email = owner?.ownerEmail;
-      if (!email) denied();
+      if (!email && !(owner?.team && owner.access)) denied();
     }
     const access = owner?.access ?? await options.access.resolveAccess({
       request: email ? SERVICE_CALLER : request,

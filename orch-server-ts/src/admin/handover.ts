@@ -20,6 +20,15 @@ function nestedSql(sql: LivePostgresSql) {
     begin: <T>(run: (inner: TransactionSql<any>) => Promise<T>) => tx.savepoint(run),
   }) as unknown as LivePostgresSql;
 }
+export async function canReceiveAgent(
+  sql: LivePostgresSql, userId: string, folder: string | null, agentId: string | null,
+): Promise<boolean> {
+  if (folder && !(await readFolderPolicy(sql, userId)).allows(folder, "use")) return false;
+  if (!agentId) return true;
+  const access = createProfileUseAccess({ resolveSql: async () => sql, close: async () => {} }, () => {});
+  return (await access.resolve({ user: userId })).allows(agentId);
+}
+
 export async function inventory(sql: LivePostgresSql, user: string) {
   const rows = await sql<
     { kind: string; item_id: string; title: string; folder: string | null; place: string | null }[]
@@ -152,22 +161,14 @@ export async function decide(
   if (give && (!owner || !["agent_profile", "persistent_session", "recurring_job", "card"].includes(kind))) return 422;
   const [recipient] = await sql<{ email: string; is_admin: boolean }[]>`SELECT email,is_admin FROM users
     WHERE id=${owner ?? null} AND NOT disabled FOR SHARE`;
-  if (
-    owner &&
-    (!recipient ||
-      (current.folder && !recipient.is_admin && !(await readFolderPolicy(sql, owner)).allows(current.folder, "use")))
-  )
-    return 422;
+  if (owner && !recipient) return 422;
 
   if (owner && !recipient?.is_admin) {
     const [profile] = await sql<{ agent_id: string }[]>`
       SELECT agent_id FROM agent_profiles WHERE ${kind} = 'agent_profile' AND agent_id=${id}
       UNION ALL SELECT agent_id FROM sessions WHERE ${kind}='persistent_session' AND session_id=${id}
       UNION ALL SELECT agent_id FROM recurring_jobs WHERE ${kind}='recurring_job' AND job_id=${id}`;
-    if (profile?.agent_id) {
-      const access = createProfileUseAccess({ resolveSql: async () => sql, close: async () => {} }, () => {});
-      if (!(await access.resolve({ user: owner })).allows(profile.agent_id)) return 422;
-    }
+    if (!await canReceiveAgent(sql, owner, current.folder, profile?.agent_id ?? null)) return 422;
   }
   async function change() {
     switch (kind) {

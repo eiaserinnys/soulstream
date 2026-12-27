@@ -191,11 +191,27 @@ export class CardDispatchRepository {
         return (await sql<CardSession[]> `SELECT session_id,card_id,node_id,status,model_preset,termination_reason,termination_event_id
       FROM sessions WHERE card_id=${cardId} ORDER BY created_at DESC,session_id DESC LIMIT 1`)[0] ?? null;
     }
-    async cardCreatorActor(cardId:string): Promise<{actor_session_id:string|null;actor_user_id:string|null}|null> {
-        const sql=await this.resolveSql();
-        return (await sql<{actor_session_id:string|null;actor_user_id:string|null}[]>`SELECT actor_session_id,actor_user_id FROM folder_operations
-      WHERE operation_type='create_card' AND target_kind='card' AND target_id=${cardId}
-      ORDER BY created_at ASC,id ASC LIMIT 1`)[0]??null;
+    async cardCreatorActor(cardId: string) {
+        const sql = await this.resolveSql();
+        const [actor] = await sql<{
+            actor_session_id: string | null;
+            actor_user_id: string | null;
+            direct_team: boolean;
+            original_caller_email: string | null;
+        }[]>`
+          SELECT op.actor_session_id, op.actor_user_id, COALESCE(s.pas_kind='team', false) AS direct_team,
+            CASE WHEN s.pas_kind='team' THEN (
+              SELECT u.email FROM users u WHERE NOT u.disabled AND u.id=(
+                SELECT a.user_id FROM audit_entries a
+                WHERE a.item_kind='card' AND a.item_id=op.target_id
+                  AND a.action='card.create' AND a.entry_type='change' AND a.result='allowed'
+                ORDER BY a.occurred_at, a.id LIMIT 1
+              )
+            ) END AS original_caller_email
+          FROM folder_operations op LEFT JOIN sessions s ON s.session_id=op.actor_session_id
+          WHERE op.operation_type='create_card' AND op.target_kind='card' AND op.target_id=${cardId}
+          ORDER BY op.created_at, op.id LIMIT 1`;
+        return actor ?? null;
     }
     async cardExecutionActorUser(sessionId:string): Promise<string|null> {
         const sql=await this.resolveSql();

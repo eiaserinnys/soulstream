@@ -128,6 +128,7 @@ describe("admin users route harness", () => {
       "GET /api/admin/access/reach": true,
       "GET /api/admin/agent-owners": true,
       "POST /api/admin/agent-owners/hand-over": true,
+      "POST /api/admin/agent-owners/make-team": true,
       "GET /api/admin/agent-categories": true,
       "POST /api/admin/agent-categories": true,
       "POST /api/admin/agent-profile-category": true,

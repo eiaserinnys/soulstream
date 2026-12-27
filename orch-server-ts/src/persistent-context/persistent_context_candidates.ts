@@ -1,3 +1,4 @@
+import type { DashboardAccess } from "../runtime/live_dashboard_access_provider.js";
 import { effectiveSessionPerson } from "../session/effective_session_person.js";
 import {readFolderPolicy} from "../board/folder_policy.js";
 import { type LiveSearchDbConnectionFactory, type LiveSearchQueryRunner, withLiveSearchDbConnection } from "../runtime/live_db_sql.js";
@@ -17,6 +18,7 @@ export type PersistentContextCandidateRepositories = {
 export function createPersistentContextCandidateRepositories(options: {
   readonly searchDbConnectionFactory: LiveSearchDbConnectionFactory;
   readonly storyReads: SessionStoryReadRepository;
+  readonly teamAccess?: (id: string) => Promise<DashboardAccess>;
   readonly onCancelError?: (error: unknown) => void;
 }): PersistentContextCandidateRepositories {
   const run = <T>(signal: AbortSignal, deadlineAt: number, operation: (query: LiveSearchQueryRunner) => Promise<T>) =>
@@ -34,13 +36,13 @@ export function createPersistentContextCandidateRepositories(options: {
       return run(signal, deadlineAt, async (query) => {
         const sessionRows = await query((sql) => sql<Array<{
           persistent: boolean;
-          owner_id:string;
+          team:boolean; owner_id:string;
           admin:boolean;
           disabled:boolean;
           input_event_id: number | string | null;
         }>>`
           SELECT
-            owner.id AS owner_id, owner.is_admin AS admin,owner.disabled,
+            s.pas_kind='team' AS team,owner.id AS owner_id, owner.is_admin AS admin,owner.disabled,
             COALESCE(latest_marker.value->'value'->>'enabled' = 'true', false) AS persistent,
             (
               SELECT input_event.id
@@ -62,7 +64,7 @@ export function createPersistentContextCandidateRepositories(options: {
             ORDER BY marker.ordinal DESC
             LIMIT 1
           ) latest_marker ON TRUE
-          JOIN users owner ON owner.id = ${effectiveSessionPerson(sql)}
+          LEFT JOIN users owner ON owner.id = ${effectiveSessionPerson(sql)}
           WHERE s.session_id = ${sessionId}
             AND COALESCE(s.session_type, 'claude') <> 'llm'
         `);
@@ -95,8 +97,10 @@ export function createPersistentContextCandidateRepositories(options: {
           WHERE NOT archived
             AND COALESCE(settings->>'excludeFromFeed', 'false') <> 'true'
         `);
-        const policy=session.admin || !session.owner_id ? null : await readFolderPolicy(
-          (strings,...values)=>query(sql=>sql(strings,...values)),session.owner_id);
+        const team = session.team ? await options.teamAccess?.(sessionId) : undefined;
+        if (session.team && !team?.policy) throw new Error("Team session policy unavailable");
+        const policy = team?.policy ?? (session.admin || !session.owner_id ? null : await readFolderPolicy(
+          (strings,...values)=>query(sql=>sql(strings,...values)),session.owner_id));
         const allowedFolderIds = folderRows.map((row) => row.id).filter(id=>!policy||policy.allows(id,"view"));
         if(policy?.allows(null,"view")) allowedFolderIds.push("");
 

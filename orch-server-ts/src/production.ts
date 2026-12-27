@@ -41,7 +41,7 @@ import type { PublishPersistentReports } from "./session/persistent_report_servi
 import { createReportTimelineAppender, type AppendReportTimeline } from "./session/report_timeline_publisher.js";
 import { OwnedAgentService } from "./owned-agents/service.js";
 import type { SessionOwnerResolver } from "./session/session_owner.js";
-import { resolveAgentEffectivePermission } from "./session/agent_effective_permission.js";
+import { resolveAgentEffectivePermission, sessionToolOwner } from "./session/agent_effective_permission.js";
 import type { AgentProfileRecord } from "./node/agent_profile_routes.js";
 import { findModelPreset, findModelProvider, resolvePresetProvider, type ModelPreset, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import { projectRuntimeExecution } from "./node/agent_profile_execution.js";
@@ -1127,11 +1127,7 @@ export async function createLiveProductionApplication(
     const sql = await sqlResolver.resolveSql();
     const invokers = deliveryIds?.length ? await readSteeringDeliveryInvokers(sql as unknown as SqlClient, id, deliveryIds) : [];
     const permission = await resolveAgentEffectivePermission(sql, id, undefined, invokers);
-    const {ownerEmail, access, agentProfileId, agentOwnerUserId, invokerChain} = permission;
-    const owner = ownerEmail ? {ownerEmail, access, agentProfileId, agentOwnerUserId, invokerChain,
-      scopedSteering: invokers.length > 0 && access.restricted,
-      callerInfo: {source: "agent", email: ownerEmail}} : null;
-    return {permission, owner};
+    return {permission, owner: sessionToolOwner(permission, invokers.length > 0)};
   }
   const resolveSessionOwner: SessionOwnerResolver = async (id, deliveryIds) =>
     (await readSessionPermission(id, deliveryIds)).owner;
@@ -1480,6 +1476,7 @@ export async function createLiveProductionApplication(
       ),
       service: createPersistentContextService({
         candidates: createPersistentContextCandidateRepositories({
+          teamAccess: async id => (await readSessionPermission(id)).permission.access,
           searchDbConnectionFactory,
           storyReads: new SessionStoryReadRepository(
             await resolveSqlClient(),
@@ -1516,7 +1513,7 @@ export async function createLiveProductionApplication(
         const session = await (await persistenceRepositoryProvider()).sessionReads.getSession(id);
         if (!session || session.node_id !== node) return null;
         const owner = await resolveSessionOwner(id);
-        return owner?.access?.restricted === false
+        return owner?.ownerEmail && owner.access?.restricted === false
           ? {actorId:id, ownerEmail:owner.ownerEmail, callerInfo:owner.callerInfo, source:"agent"}
           : null;
       },
@@ -1534,7 +1531,7 @@ export async function createLiveProductionApplication(
     },
     persistentDefaultsRoutes: { ...adminAccess, service: persistentDefaults, resolveCaller: async sessionId => {
       const owner = await resolveSessionOwner(sessionId);
-      return owner ? { ownerEmail: owner.ownerEmail, purpose: null } : null;
+      return owner ? { team: owner.team, ownerEmail: owner.ownerEmail, purpose: null } : null;
     } },
     modelCatalogRoutes: { ...adminAccess, service: modelCatalog, nodes: () => registry.listConnectedNodesAdvertised(), onSaved: () => { void modelPresetSecretSync?.sendAll(); } },
     antigravityBackendRoutes: { ...adminAccess, service: antigravityBackend },

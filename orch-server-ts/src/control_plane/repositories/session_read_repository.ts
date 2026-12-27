@@ -176,6 +176,7 @@ export class SessionReadRepository {
     return await this.sql<HostPersistentSessionRow[]>`
       SELECT
         s.session_id,
+        s.pas_kind,
         s.display_name,
         s.node_id,
         s.folder_id,

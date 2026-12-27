@@ -1,3 +1,4 @@
+import { resolveAgentEffectivePermission } from "../../session/agent_effective_permission.js";
 import { effectiveSessionPerson } from "../../session/effective_session_person.js";
 import type {
   RecordObservedChildCompletionBatchResult,
@@ -62,13 +63,19 @@ export async function registerSessionDelivery(
       && isRecord(caller) && caller.source === "agent") {
       // Re-evaluate the relationship from stored identities, independent of forwarded flags.
       const sender = typeof caller.caller_session_id === "string" ? caller.caller_session_id : null;
-      const [owner] = await transaction<{ allowed: boolean }[]>
-        `SELECT (u.is_admin OR u.id = target.person) AS allowed
+      const [owner] = await transaction<{ allowed: boolean; team:boolean }[]>
+        `SELECT (u.is_admin OR u.id = target.person) AS allowed, false AS team
          FROM sessions s JOIN users u ON u.id=${effectiveSessionPerson(transaction)} AND NOT u.disabled
-         CROSS JOIN (SELECT ${effectiveSessionPerson(transaction)} AS person FROM sessions s WHERE s.session_id=${params.targetSessionId}) target
-         WHERE s.session_id=${sender}`;
-      const restricted = !owner?.allowed || (authenticatedWorkerDelivery && caller.restricted_messaging === true);
-      await assertMessageRecipient(transaction, owner ? sender : null, params.targetSessionId, restricted);
+         CROSS JOIN (SELECT COALESCE(${effectiveSessionPerson(transaction)},s.created_by_user_id) AS person FROM sessions s WHERE s.session_id=${params.targetSessionId}) target
+         WHERE s.session_id=${sender}
+         UNION ALL
+         SELECT false, true FROM sessions WHERE session_id=${sender} AND pas_kind='team'`;
+      const allowed = owner?.team && sender ? !(await resolveAgentEffectivePermission(transaction, sender)).access.restricted : owner?.allowed;
+      const restricted = !allowed || (authenticatedWorkerDelivery && caller.restricted_messaging === true);
+      // Team-launched children still have a stored caller chain after the
+      // creator leaves. Use it under restricted messaging rules.
+      const knownSender = owner || (sender && (await resolveAgentEffectivePermission(transaction, sender)).teamLaunch);
+      await assertMessageRecipient(transaction, knownSender ? sender : null, params.targetSessionId, restricted);
     }
     let consumption: SessionDeliveryRelationConsumptionRow | undefined;
     if (isChildCompletionRelation(params)) {

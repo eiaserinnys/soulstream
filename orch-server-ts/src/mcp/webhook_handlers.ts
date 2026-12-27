@@ -59,6 +59,7 @@ function webhookTool<Definition extends WebhookToolDefinition>(
       const owner = sessionId && options.resolveSessionOwner
         ? await options.resolveSessionOwner(sessionId)
         : null;
+      if (owner?.team && !owner.ownerEmail) return errorResult("One person must ask for this action.");
       const ownerEmail = normalizeWebhookOwnerEmail(owner?.ownerEmail);
       if (!ownerEmail) return errorResult("Verified session owner required");
       if (owner?.access?.restricted !== false) return errorResult("Unrestricted session access required");

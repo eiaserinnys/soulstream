@@ -2,6 +2,7 @@ import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { DashboardAccess, DashboardUserRepository } from "../runtime/live_dashboard_access_provider.js";
 
 export type SessionOwner = {
+  team?: boolean;
   ownerEmail: string;
   callerInfo: Record<string, unknown>;
   access?: DashboardAccess;
@@ -25,7 +26,7 @@ export function createSessionOwnerResolver(options: {
       if (visited.has(id)) return null;
       visited.add(id);
       const session = await options.getSession(id);
-      if (!session) return null;
+      if (!session || session.pas_kind === "team") return null;
       if (typeof session.created_by_user_id === "string" && options.findOwnerEmail) {
         const email = await options.findOwnerEmail(session.created_by_user_id);
         return email ? {ownerEmail:email,callerInfo:{source:"browser",email}} : null;
@@ -69,7 +70,7 @@ export function createSessionOwnerResolver(options: {
 /** Sender labels/agent user_id belong to the current sender, not the owning human. */
 export function withVerifiedSessionOwner(caller: Record<string, unknown> | undefined, owner: SessionOwner | null) {
   const { email: _unverifiedEmail, external_agent_id: _unverifiedExternalAgent, ...sender } = caller ?? {};
-  if (!owner) return caller ? sender : undefined;
+  if (!owner?.ownerEmail) return caller ? sender : undefined;
   return { ...(caller ? sender : owner.callerInfo), email: owner.ownerEmail,
     ...(typeof owner.callerInfo.external_agent_id === "string" ? { external_agent_id: owner.callerInfo.external_agent_id } : {}) };
 }

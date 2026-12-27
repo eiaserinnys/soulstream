@@ -235,13 +235,19 @@ export const SESSION_DIRECT_WRITES: SessionDirectWrite[] = [
     file: "src/admin/agent_owners_routes.ts",
     statement: "UPDATE",
     writesStatus: false,
-    note: "agent_owner_user_id만 쓴다.",
+    note: "인계할 때 agent_owner_user_id와 pas_kind를 함께 쓴다.",
+  },
+  {
+    file: "src/admin/agent_owners_routes.ts",
+    statement: "UPDATE",
+    writesStatus: false,
+    note: "팀 영구 세션으로 바꿀 때 소유자를 비운다.",
   },
   {
     file: "src/node/event_session_effect_applier.ts",
     statement: "UPDATE",
     writesStatus: false,
-    note: "영구 세션 표시를 저장하는 트랜잭션에서 agent_owner_user_id만 쓴다.",
+    note: "팀 영구 세션을 제외하고 영구 세션 표시와 소유자를 함께 저장한다.",
   },
   {
     file: "src/control_plane/repositories/session_card_replacement.ts",
@@ -281,6 +287,7 @@ export interface SessionStatusLiteralFile {
 export const SESSION_STATUS_LITERAL_ALLOWLIST: SessionStatusLiteralFile[] = [
   { file: "src/admin/access_explain_routes.ts", comparisons: 0, lists: 0, sql: 1, note: "권한 설명의 선택 목록에 실행 중인 세션을 조회한다." },
   { file: "src/admin/agent_owner_access_change.ts", comparisons: 0, lists: 0, sql: 1, note: "소유자 권한이 바뀔 때 중단할 활성 세션을 조회한다." },
+  { file: "src/admin/agent_owners_routes.ts", comparisons: 0, lists: 0, sql: 2, note: "실행 중인 팀 영구 세션 전환과 인계 금지." },
   { file: "src/admin/backend_setup_routes.ts", comparisons: 1, lists: 0, sql: 0, note: "첫 설정에서 백엔드 사용량 조회 오류와 첫 응답 대기를 구분한다." },
   { file: "src/archive/archive_run.ts", comparisons: 0, lists: 0, sql: 1, note: "archive_runs 실행 기록 상태이며 세션 상태가 아니다" },
   { file: "src/archive/run_schedule.ts", comparisons: 2, lists: 0, sql: 0, note: "보관 스케줄 판정이 archive_runs 행의 interrupted 상태를 본다. 세션 상태가 아니다." },
