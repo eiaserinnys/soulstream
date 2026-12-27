@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { BlockOperationDto, PageLinkKind } from "@soulstream/page-model";
 
-import { verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
+import { isWorkerRequest, verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
 import type { NodeCredentialResolver } from "../node_credentials/types.js";
 import {
   PageMutationValidationError,
@@ -18,6 +18,8 @@ import { PageYjsPageNotFoundError } from "./page_yjs_persistence.js";
 
 export interface PageYjsHostOperationOptions {
   service: PageYjsService;
+  readPageLinks?: (service: PageYjsService, node: string, session: string,
+    links: { page_id: string; block_id: string }[]) => Promise<unknown>;
   resolveContextAccess?: (sessionId: string) => Promise<BoardAccess | null>;
   authBearerToken: string;
   environment?: string;
@@ -175,7 +177,7 @@ export async function handlePageYjsHostOperation(
   const hostOperation = operation === "get-context-page" ? "get-page"
     : operation === "get-context-backlinks" ? "get-backlinks" : operation;
   const schema = schemas[hostOperation as keyof typeof schemas];
-  if (!schema) return errorReply(reply, 404, "PAGE_YJS_HOST_OPERATION_NOT_FOUND", `Unknown Page Yjs host operation: ${operation}`);
+  if (!schema && operation !== "read-context-links") return errorReply(reply, 404, "PAGE_YJS_HOST_OPERATION_NOT_FOUND", `Unknown Page Yjs host operation: ${operation}`);
 
   const authorization = verifyServiceBearerAuthorization(
     request.headers.authorization,
@@ -189,6 +191,16 @@ export async function handlePageYjsHostOperation(
     return errorReply(reply, authorization.statusCode, "UNAUTHORIZED", `Page Yjs host bearer token is ${authorization.reason}`);
   }
   const raw = request.body ?? {};
+  if (operation === "read-context-links") {
+    const input = z.object({
+      context_session_id: id,
+      links: z.array(z.object({ page_id: id, block_id: id }).strict()).min(1),
+    }).strict().safeParse(raw);
+    const node = request.headers["x-soulstream-node-id"];
+    if (!input.success || typeof node !== "string" || !isWorkerRequest(request.headers, authorization)
+      || !options.readPageLinks) return reply.send([]);
+    return reply.send(await options.readPageLinks(options.service, node, input.data.context_session_id, input.data.links));
+  }
   const execute = () => executePageHostOperation(hostOperation, raw, options.service, request.log);
   if (!contextRead) {
     if (options.resolveContextAccess && (operation === "get-page" || operation === "get-backlinks" || operation === "find-page")) {

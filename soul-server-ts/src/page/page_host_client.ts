@@ -37,11 +37,20 @@ export class PageYjsHostClientError extends Error {
   }
 }
 
+export type PageLink = { page_id: string; block_id: string };
+export type PersonalPageRead = PageLink & {
+  node_id: string; root: string; titles?: string; mode: "full" | "index" | "titles";
+};
+
 export class PageYjsHostClient {
   private readonly transport: PersistenceHostTransport;
 
   constructor(private readonly config: PageYjsHostClientConfig) {
     this.transport = new PersistenceHostTransport(config);
+  }
+
+  readPageLinks(session: string, links: PageLink[]): Promise<PersonalPageRead[]> {
+    return this.request("read-context-links", { context_session_id: session, links });
   }
 
   async getPage(pageId: string, includeBlocks: boolean, contextSessionId?: string): Promise<{ page: PageDto; blocks?: BlockDto[] }> {

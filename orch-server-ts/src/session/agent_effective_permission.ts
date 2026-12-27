@@ -268,6 +268,7 @@ export async function resolveAgentEffectivePermission(
   steeringInvokers: readonly SteeringInvoker[] = [],
 ) {
   const folders = await sql<Folder[]>`SELECT id, parent_folder_id, kind, home_user_id FROM folders`;
+  const runPeople: (string | null)[] = [];
   const invokerChain: {sessionId: string; userId?: string}[] = [];
   let agentProfileId: string | null = null;
   let agentOwnerUserId: string | null = null;
@@ -381,6 +382,8 @@ export async function resolveAgentEffectivePermission(
       ? await userTerm(sql, folders, "card", cardUserId, transfer)
       : row.job_id ? await userTerm(sql, folders, "timer", row.job_user_id, transfer)
         : parentId ? null : await userTerm(sql, folders, "starter", row.starter_id, transfer);
+    // Ordinary profile ownership constrains access but does not identify the caller.
+    if (row.personal) runPeople.push(terms[0]?.policy ? terms[0].principalId : null);
     launches.set(id, { parentId, invoker });
     invokerChain.push({sessionId: id, ...(invoker?.policy && invoker.principalId ? {userId: invoker.principalId} : {})});
     if (receiving && !originalInvoker && invoker?.policy && invoker.principalId) originalInvoker = invoker.principalId;
@@ -413,6 +416,11 @@ export async function resolveAgentEffectivePermission(
   const terms = await collectRun(sessionId, true, new Set());
   terms.push(...await steeringTerms(sessionId,
     [...await readActiveSteeringInvokers(db, sessionId), ...steeringInvokers], new Set([sessionId])));
+  for (const term of terms) {
+    if (term.kind !== "profile" && term.kind !== "owner") {
+      runPeople.push(term.policy ? term.principalId : null);
+    }
+  }
   const admin = terms.every(term => term.admin);
   const decisions = new Map([null, ...folders.map(folder => folder.id)].map(id => {
     return [id, explainTerms(terms, id)] as const;
@@ -440,7 +448,7 @@ export async function resolveAgentEffectivePermission(
   if (teamLaunch && personOwnedPas && agentOwnerUserId) {
     invokerChain[0] = {sessionId, userId: agentOwnerUserId};
   }
-  return {team, teamLaunch, launchPasOwnerUserId, access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain,
+  return {runPeople, team, teamLaunch, launchPasOwnerUserId, access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain,
     explainBackend: backendExplanation(sql, terms),
     resolveAccountScopes: (resolve: ReturnType<typeof createBackendPermissionResolver>) => resolveAccountScopes(terms, resolve),
     resolveProfileUse: () => resolveProfileUse(sql, terms)};

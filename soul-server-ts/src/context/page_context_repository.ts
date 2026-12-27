@@ -25,6 +25,7 @@ export interface MountParentResult {
 }
 
 export interface PageContextRepository {
+  readPageLinks?: PageYjsHostClient["readPageLinks"];
   getAnchor(sessionId: string): Promise<PageContextAnchor | null>;
   getPage(pageId: string, sessionId: string): Promise<PageContextPage>;
   listMountParents(pageId: string, sessionId: string): Promise<MountParentResult>;
@@ -33,9 +34,12 @@ export interface PageContextRepository {
 export class HostPageContextRepository implements PageContextRepository {
   constructor(
     private readonly bindings: Pick<SessionPageBindingHostClient, "get">,
-    private readonly pageHost: Pick<PageYjsHostClient, "getPage" | "getBacklinks">,
+    private readonly pageHost: Pick<PageYjsHostClient, "getPage" | "getBacklinks"> & Partial<Pick<PageYjsHostClient, "readPageLinks">>,
     private readonly maxMountParents = 1_000,
   ) {}
+
+  readPageLinks: PageYjsHostClient["readPageLinks"] = (session, links) =>
+    this.pageHost.readPageLinks?.(session, links) ?? Promise.resolve([]);
 
   async getAnchor(sessionId: string): Promise<PageContextAnchor | null> {
     const binding = await this.bindings.get(sessionId);

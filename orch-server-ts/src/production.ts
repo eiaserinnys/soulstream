@@ -71,6 +71,7 @@ import { SessionResourceAccessError, type SessionRequestAccessGuard } from "./se
 import { SessionFolderMoveService } from "./session/session_folder_move_service.js";
 import { broadcastCatalogDelta } from "./runtime/catalog_delta_broadcaster.js";
 import { PageRepository } from "./page/page_repository.js";
+import { readPageLinks } from "./page/read_page_links.js";
 import { PageYjsService } from "./page/page_service.js";
 import { SqlFolderProjectIdentityRepository } from "./folders/folder_project_identity_repository.js";
 import { FolderProjectIdentityService } from "./folders/folder_project_identity_service.js";
@@ -844,6 +845,9 @@ export async function createLiveProductionApplication(
       nodeCredentials: nodeCredentialStore,
       browserReads: pageRepository,
       pageAccess: request => providers.sessionCatalogRoutes.accessProvider!.resolveAccess({ request }),
+      readPageLinks: async (service, node, session, links) => atomConnection
+        ? readPageLinks({ ...atomConnection, issuer: config.soulstream_public_url }, service, node, session, links)
+        : [],
       resolveContextAccess: async sessionId => (await resolveSessionOwner(sessionId))?.access ?? null,
       plannerReads: plannerRepository,
       starredFolderOrder: plannerRepository,

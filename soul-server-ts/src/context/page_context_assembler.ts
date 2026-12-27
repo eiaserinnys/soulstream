@@ -36,6 +36,7 @@ export interface AtomRefPageContextCandidate extends CandidateBase {
   priority?: number;
   neverTruncate?: boolean;
   compiledText?: string;
+  personal?: boolean;
   sourceManifest?: ContextManifestSource;
 }
 
@@ -181,6 +182,7 @@ export class DefaultPageContextAssembler implements PageContextAssembler {
           titles_only: candidate.titlesOnly,
           ...(candidate.mode !== undefined ? { mode: candidate.mode } : {}),
           ...(candidate.limit !== undefined ? { limit: candidate.limit } : {}),
+          ...(candidate.personal ? { personal: true } : {}),
           markdown: observed.content,
           ...(truncated ? { truncated: true } : {}),
           ...(observed.anchorCount > 0 ? { anchor_count: observed.anchorCount } : {}),
