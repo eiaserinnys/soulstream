@@ -8,6 +8,7 @@ import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js
 import { CardDispatcher, type CardDispatcherOptions } from "../src/cards/card_dispatcher.js";
 import {createCardDispatchRuntime} from "../src/cards/card_dispatch_runtime.js";
 import { createSessionOwnerResolver } from "../src/session/session_owner.js";
+import { readCardBoardSessions } from "../src/session/card_board_connections.js";
 import { buildCardPrompt } from "../src/cards/card_prompt.js";
 import { readCardDispatchSettings, updateCardDispatchSettings } from "../src/cards/card_dispatch_settings.js";
 import { registerCardDispatchSettingsRoutes } from "../src/cards/card_dispatch_settings_routes.js";
@@ -46,6 +47,7 @@ describe("card dispatch and session lifecycle", () => {
     const key = () => `dispatch:${++sequence}`;
     beforeAll(async () => {
         h = await createPagePostgresHarness();
+        await h.sql`ALTER TABLE folders ADD COLUMN kind TEXT NOT NULL DEFAULT 'normal', ADD COLUMN home_user_id UUID`;
         await h.sql `INSERT INTO folders(id,name) VALUES ('dispatch-folder','실험')`;
         await h.sql `ALTER TABLE sessions ADD COLUMN model_preset TEXT, ADD COLUMN termination_reason TEXT, ADD COLUMN termination_detail TEXT, ADD COLUMN termination_event_id INTEGER`;
         await prepareCardReminderSchema(h);
@@ -123,6 +125,22 @@ describe("card dispatch and session lifecycle", () => {
         await dispatcher.drain();
         expect(blockedNotices()).toHaveLength(eligible ? 1 : 0);
         expect(notify).toHaveBeenCalledTimes(eligible ? 0 : 1);
+    });
+    it("sends a no-report push when a persistent supervisor loses folder edit access", async () => {
+        const id = await makeNoticeCard();
+        const [user] = await h.sql`INSERT INTO users(email,is_admin) VALUES ('supervisor@example.test',false) RETURNING id`;
+        const [role] = await h.sql`INSERT INTO roles(name) VALUES ('dispatch supervisor') RETURNING id`;
+        await h.sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'user',${user!.id})`;
+        await h.sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder','dispatch-folder','edit')`;
+        await h.sql`UPDATE sessions SET created_by_user_id=${user!.id} WHERE session_id='pas'`;
+        expect((await cards.getCard(id))!.card.review_session_id).toBe("pas");
+        expect(await readCardBoardSessions(createFolderContentSqlAdapter(h.liveSql), id)).toEqual(new Set(["pas"]));
+
+        await h.sql`UPDATE role_entries SET level='view' WHERE role_id=${role!.id}`;
+        await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: id, status: "blocked", blockedKind: "no_report" });
+        await dispatcher.drain();
+        expect(blockedNotices()).toHaveLength(0);
+        expect(notify).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cardId: id, kind: "blocked" }));
     });
     it("notifies a human immediately on an unsupervised no-report block", async () => {
         const id = await makeNoticeCard(false);
