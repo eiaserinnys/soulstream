@@ -126,13 +126,38 @@ export function createAtomAutoSync(dependencies: Dependencies) {
 
   let nextCheck = 0;
   let checking: Promise<void> | undefined;
+  let branchServer: string | undefined;
+  const checkedBranches = new Map<string, string>();
+  const retryAfter = new Map<string, number>();
   async function ensureBranches() {
     const sql = await dependencies.sql();
+    const [connection] = await sql<{ server_url: string }[]>`SELECT server_url FROM atom_connection WHERE auto_sync`;
+    if (connection?.server_url !== branchServer) {
+      branchServer = connection?.server_url;
+      checkedBranches.clear();
+      retryAfter.clear();
+    }
+    if (!connection) return;
     if (!(await multiUserState(sql)).enabled) return;
-    const users = await sql<{ id: string }[]>`SELECT id FROM users u WHERE NOT disabled AND lower(email) <> 'owner@local'
-      AND NOT EXISTS (SELECT 1 FROM atom_skill_branches b WHERE b.user_id=u.id)`;
+    // Branch rows survive a server switch. Only skip IDs verified on this server.
+    const users = await sql<{ id: string; nodes: string[] }[]>`
+      SELECT u.id, ARRAY(SELECT atom_node_id FROM atom_skill_branches WHERE user_id=u.id) AS nodes
+      FROM users u WHERE NOT disabled AND lower(email) <> 'owner@local'`;
     for (const user of users) {
-      await ensureAtomSkillBranch(dependencies, user.id).catch(() => dependencies.warn("Could not create Atom skill branch"));
+      const checked = checkedBranches.get(user.id);
+      if (checked && user.nodes.includes(checked)) continue;
+      if ((retryAfter.get(user.id) ?? 0) > now().getTime()) continue;
+      const result = await ensureAtomSkillBranch(dependencies, user.id);
+      if ("nodeId" in result) {
+        checkedBranches.set(user.id, result.nodeId);
+        retryAfter.delete(user.id);
+        continue;
+      }
+      dependencies.warn(`Could not create Atom skill branch: ${result.reason}`);
+      if (["disconnected", "instruction_key_required", "parent_moved", "parent_readable", "privacy_unknown"].includes(result.reason)) return;
+      if (result.reason === "no_account" || result.reason === "atom_write_required") {
+        retryAfter.set(user.id, now().getTime() + 60 * 60_000);
+      }
     }
   }
   function checkKeys() {

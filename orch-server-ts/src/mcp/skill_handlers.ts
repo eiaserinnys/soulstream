@@ -80,9 +80,8 @@ export const skillHandlers = {
         return errorResult(catalogLoadError(error, "Failed to load skill catalog"));
       }
 
-      const own = await personalSkills(options, context);
-      const needle = String(query).trim().toLowerCase();
-      const local = own?.search?.(needle, Number(limit ?? 5));
+      const own = await personalSkills(options, context, { query: String(query) });
+      const local = own?.search?.(Number(limit ?? 5));
       const personal = local?.matches.length ? { personal_matches: local.matches } : {};
       const exact = catalog.find((entry) =>
         entry.name.trim().toLowerCase() === String(query).trim().toLowerCase(),
@@ -111,7 +110,7 @@ export const skillHandlers = {
         })),
       });
       const apiKey = skills.typesafeApiKey;
-      if (!apiKey || local?.exact) return lexicalResult();
+      if (!apiKey || own?.explicit || local?.exact) return lexicalResult();
 
       try {
         const ranked = await rankByRelevance({
@@ -278,7 +277,7 @@ export const skillHandlers = {
             note: `${entry.name}은 스킬이 아니라 도메인 카탈로그입니다. 본문을 참고하고, 샤드가 필요하면 node_id를 compile_subtree로 읽으세요.`,
           });
         }
-        const own = await personalSkills(options, context, String(name).trim());
+        const own = await personalSkills(options, context, { name: String(name).trim() });
         if (own?.error) return errorResult(own.error);
         if (own?.entries) {
           const entry = own.entries.find((row) => row.name.toLowerCase() === requestedName);
@@ -315,7 +314,7 @@ export const skillHandlers = {
               );
             } catch (error) {
               if (error instanceof IncludeResolutionError) return errorResult(error.message);
-              if (own.explicit) return errorResult(personalFailure(error));
+              return errorResult(personalFailure(error));
             }
           }
         }

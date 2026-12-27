@@ -35,7 +35,13 @@ const envelope = z.object({
 });
 const lower = (s: string) => s.trim().toLowerCase();
 class Failure extends Error {}
-export async function personalSkills(options: McpHostOptions, context: McpCallContext | undefined, requested?: string) {
+export async function personalSkills(
+  options: McpHostOptions,
+  context: McpCallContext | undefined,
+  request: { query: string } | { name: string },
+) {
+  const requested = "name" in request ? request.name : undefined;
+  const input = "query" in request ? request.query : request.name;
   const deps = options.teamSearch;
   const atom = deps?.atom;
   if (!deps || !atom || !context?.callerSessionId || context.principal !== "internal" || context.systemCaller) return;
@@ -45,13 +51,13 @@ export async function personalSkills(options: McpHostOptions, context: McpCallCo
     if (!(await multiUserState(sql)).enabled) return;
     const person = await identify(deps, context.callerSessionId);
     if ("reason" in person) {
-      if (!requested?.includes("/")) return;
+      if (!input.includes("/")) return;
       const [owner] = await sql<
         { email: string; display_name: string | null }[]
       >`SELECT u.email,u.display_name FROM users u JOIN sessions s ON s.created_by_user_id=u.id WHERE s.session_id=${context.callerSessionId}`;
-      if (!owner || ![owner.email, owner.display_name].some((p) => p && lower(requested).startsWith(lower(p) + "/")))
+      if (!owner || ![owner.email, owner.display_name].some((p) => p && lower(input).startsWith(lower(p) + "/")))
         return;
-      return { error: messages[person.reason]! };
+      return { explicit: true, error: messages[person.reason]! };
     }
     const id = person.id;
     const [user] = await sql<
@@ -59,10 +65,9 @@ export async function personalSkills(options: McpHostOptions, context: McpCallCo
     >`SELECT email,display_name FROM users WHERE id=${id} AND NOT disabled`;
     if (!user) return;
     const prefixes = [user.display_name?.trim() || user.email, user.email];
-    if (requested?.includes("/")) {
-      explicit = prefixes.some((p) => lower(requested).startsWith(lower(p) + "/"));
-      if (!explicit) return;
-    }
+    const prefix = prefixes.map(lower).find((p) => lower(input).startsWith(p + "/"));
+    explicit = prefix !== undefined;
+    if (requested?.includes("/") && !explicit) return;
     async function read(node_id: string, list = false) {
       const response = await callAtomAsPerson(
         atom!,
@@ -78,23 +83,24 @@ export async function personalSkills(options: McpHostOptions, context: McpCallCo
       if (/<!--\s*truncated/i.test(text)) throw new Failure("unavailable");
       return text;
     }
-    const [saved] = await sql<
+    const saved = await sql<
       { atom_node_id: string }[]
-    >`SELECT atom_node_id FROM atom_skill_branches WHERE user_id=${id} ORDER BY created_at DESC LIMIT 1`;
+    >`SELECT atom_node_id FROM atom_skill_branches WHERE user_id=${id} ORDER BY created_at DESC, atom_node_id DESC`;
     let listing: string | undefined;
-    if (saved) {
+    for (const row of saved) {
       try {
-        listing = await read(saved.atom_node_id, true);
+        listing = await read(row.atom_node_id, true);
+        break;
       } catch (e) {
-        if (!explicit || !(e instanceof Failure) || e.message !== "unavailable") throw e;
+        if (!(e instanceof Failure) || e.message !== "unavailable" || context.signal?.aborted) throw e;
       }
     }
     if (listing === undefined) {
-      if (!explicit) return;
+      if (!requested || !explicit) return { explicit };
       const branch = await ensureAtomSkillBranch(atom, id);
       if ("reason" in branch) {
         // Provisioning checks write access before it checks whether the saved branch still exists.
-        throw new Failure(saved && branch.reason === "atom_write_required" ? "retry" : branch.reason);
+        throw new Failure(saved.length && branch.reason === "atom_write_required" ? "retry" : branch.reason);
       }
       listing = await read(branch.nodeId, true);
     }
@@ -112,7 +118,7 @@ export async function personalSkills(options: McpHostOptions, context: McpCallCo
     for (const [key, entry] of names) {
       if (!entry) {
         if (requested && [key, ...prefixes.map((p) => lower(p) + "/" + key)].includes(lower(requested)))
-          return { error: "Rename duplicate personal skills in Atom before loading." };
+          return { explicit, error: "Rename duplicate personal skills in Atom before loading." };
         continue;
       }
       titles.push(entry.name);
@@ -138,10 +144,9 @@ export async function personalSkills(options: McpHostOptions, context: McpCallCo
       if (!markdown) throw new Failure("unavailable");
       return { nodeId, markdown, childCount: 0 };
     }
-    function search(needle: string, limit: number) {
-      const exact = titles.filter(
-        (title) => lower(title) === needle || prefixes.some((p) => lower(p + "/" + title) === needle),
-      );
+    function search(limit: number) {
+      const needle = lower(input).slice(prefix ? prefix.length + 1 : 0);
+      const exact = titles.filter((title) => lower(title) === needle);
       const matching = exact.length ? exact : titles.filter((title) => lower(title).includes(needle));
       return {
         exact: exact.length > 0,
@@ -150,7 +155,7 @@ export async function personalSkills(options: McpHostOptions, context: McpCallCo
     }
     return { entries, search, readBody, explicit };
   } catch (e) {
-    return explicit ? { error: personalFailure(e) } : undefined;
+    return explicit ? { explicit, error: personalFailure(e) } : undefined;
   }
 }
 export function personalFailure(e: unknown) {

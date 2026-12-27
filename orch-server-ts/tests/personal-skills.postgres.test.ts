@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 import { registerMcpHostRoutes } from "../src/mcp/mcp_host_routes.js";
 import { skillHandlers } from "../src/mcp/skill_handlers.js";
 import type { McpHostOptions } from "../src/mcp/types.js";
+import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 import { createAtomAutoSync } from "../src/atom/atom_auto_sync.js";
 import * as branches from "../src/atom/atom_skill_branches.js";
@@ -41,7 +42,9 @@ it("keeps personal skills inside a single private run", async () => {
       return { nodeId: root };
     });
     let calls = 0,
-      fail = false;
+      fail = false,
+      failBody = false;
+    const otherServer = randomUUID();
     const bodies: Record<string, string> = {
       private: "hidden words\n\x60\x60\x60link\ncall: form\n\x60\x60\x60",
       slash: "slash body",
@@ -92,7 +95,8 @@ it("keeps personal skills inside a single private run", async () => {
               )
               .join("\n")
           : "" + bodies[id];
-      return Response.json({ result: { isError: fail, content: [{ type: "text", text }] } });
+      const isError = fail || id === otherServer || (failBody && !titles_only);
+      return Response.json({ result: { isError, content: [{ type: "text", text }] } });
     });
     const atom = {
       sql: async () => sql,
@@ -184,6 +188,14 @@ it("keeps personal skills inside a single private run", async () => {
     expect(await load(full)).toContain("Skill not found");
     await expectRanked("CI/CD deploy");
     await sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES ('multi_user','{"enabled":true}','test') ON CONFLICT(setting_key) DO UPDATE SET value=excluded.value`;
+    const off = createAtomAutoSync(atom as unknown as Parameters<typeof createAtomAutoSync>[0]);
+    off.start();
+    await off.stop();
+    expect(ensure).not.toHaveBeenCalled();
+    expect(await load(full)).toContain("hidden words");
+    expect(ensure).toHaveBeenCalledWith(expect.anything(), a);
+    ensure.mockClear();
+    await sql`UPDATE atom_connection SET auto_sync=true`;
     const on = createAtomAutoSync(atom as unknown as Parameters<typeof createAtomAutoSync>[0]);
     on.start();
     await on.stop();
@@ -194,6 +206,21 @@ it("keeps personal skills inside a single private run", async () => {
     await expectRanked("lice");
     expect(await querySkills("CI/CD")).toMatchObject({ mode: "ranked", personal_matches: ["A/Lice/CI/CD notes"] });
     const beforePersonal = relevance.mock.calls.length;
+    for (const query of ["A/Lice/priv", "ALICE@test.local/priv"]) {
+      expect(await querySkills(query)).toMatchObject({ mode: "lexical", personal_matches: [full] });
+    }
+    expect(await querySkills("A/Lice/dup")).not.toHaveProperty("personal_matches");
+    fail = true;
+    expect(await querySkills("alice@test.local/private")).toMatchObject({ mode: "lexical" });
+    fail = false;
+    failBody = true;
+    expect(await load("private")).toContain("Atom availability");
+    failBody = false;
+    await sql`INSERT INTO atom_skill_branches(atom_node_id,user_id) VALUES (${otherServer},${a})`;
+    ensure.mockClear();
+    expect(await querySkills("private")).toMatchObject({ personal_matches: [full] });
+    expect(await load("private")).toContain("hidden words");
+    expect(ensure).not.toHaveBeenCalled();
     for (const query of ["private", full, "ALICE@test.local/private"]) {
       expect(await querySkills(query)).toMatchObject({ personal_matches: [full] });
     }
@@ -283,3 +310,46 @@ it("keeps personal skills inside a single private run", async () => {
     await db.cleanup();
   }
 }, 30000);
+
+it("backs off ineligible accounts, resets on server change and stops on installation errors", async () => {
+  const db = await openIsolatedPostgres();
+  const { sql } = db;
+  try {
+    await sql`INSERT INTO users(email) VALUES ('first@test.local'),('second@test.local')`;
+    await sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES ('multi_user','{"enabled":true}','test') ON CONFLICT(setting_key) DO UPDATE SET value=excluded.value`;
+    await sql`INSERT INTO atom_connection(server_url,admin_key,auto_sync) VALUES ('https://a.test','admin',true)`;
+    let time = Date.now();
+    let server = "https://a.test";
+    const warn = vi.fn();
+    const ensure = vi.spyOn(branches, "ensureAtomSkillBranch")
+      .mockResolvedValueOnce({ reason: "no_account" })
+      .mockResolvedValueOnce({ reason: "atom_write_required" })
+      .mockResolvedValue({ reason: "privacy_unknown" });
+    const sync = createAtomAutoSync({
+      sql: async () => sql as unknown as LivePostgresSql,
+      issuer: "https://issuer.test",
+      warn,
+      now: () => new Date(time),
+      config: async () => ({ atom_enabled: true, atom_server_url: server }),
+    });
+    async function cycle() {
+      sync.start();
+      await sync.stop();
+      time += 300_000;
+    }
+    await cycle();
+    expect(ensure).toHaveBeenCalledTimes(2);
+    await cycle();
+    expect(ensure).toHaveBeenCalledTimes(2);
+    server = "https://b.test";
+    await sql`INSERT INTO atom_skill_branches(atom_node_id,user_id)
+      SELECT gen_random_uuid(),id FROM users WHERE email IN ('first@test.local','second@test.local')`;
+    await sql`UPDATE atom_connection SET server_url=${server}`;
+    await cycle();
+    expect(ensure).toHaveBeenCalledTimes(3);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("privacy_unknown"));
+  } finally {
+    vi.restoreAllMocks();
+    await db.cleanup();
+  }
+});
