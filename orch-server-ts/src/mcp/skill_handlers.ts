@@ -80,10 +80,10 @@ export const skillHandlers = {
         return errorResult(catalogLoadError(error, "Failed to load skill catalog"));
       }
 
-      const own = await personalSkills(options,context);
+      const own = await personalSkills(options, context);
       const needle = String(query).trim().toLowerCase();
-      const matches = own?.fullNames?.filter(name=> name.toLowerCase().includes(needle)).slice(0,Number(limit??5));
-      const personal = matches?.length ? {personal_matches:matches} : {};
+      const matches = own?.fullNames?.filter(name => name.toLowerCase().includes(needle)).slice(0, Number(limit ?? 5));
+      const personal = matches?.length ? {personal_matches: matches} : {};
       const exact = catalog.find((entry) =>
         entry.name.trim().toLowerCase() === String(query).trim().toLowerCase(),
       );
@@ -111,7 +111,7 @@ export const skillHandlers = {
         })),
       });
       const apiKey = skills.typesafeApiKey;
-      if (!apiKey || own?.entries?.some(row=>needle.includes(row.name.toLowerCase())) || (own && needle.includes("/"))) return lexicalResult();
+      if (!apiKey || own?.entries?.some(row => needle.includes(row.name.toLowerCase())) || (options.teamSearch && needle.includes("/"))) return lexicalResult();
 
       try {
         const ranked = await rankByRelevance({
@@ -138,7 +138,7 @@ export const skillHandlers = {
         });
       } catch (error) {
         skills.logger.warn(
-          { candidates: catalog.length },
+          { err: error, candidates: catalog.length },
           "[skills] search_skills ranking failed; falling back to lexical",
         );
         return lexicalResult();
@@ -278,23 +278,40 @@ export const skillHandlers = {
             note: `${entry.name}은 스킬이 아니라 도메인 카탈로그입니다. 본문을 참고하고, 샤드가 필요하면 node_id를 compile_subtree로 읽으세요.`,
           });
         }
-        const own = await personalSkills(options,context,String(name).trim());
+        const own = await personalSkills(options, context, String(name).trim());
         if (own?.error) return errorResult(own.error);
         if (own?.entries) {
-          const entry = own.entries.find(row=>row.name.toLowerCase()===requestedName);
+          const entry = own.entries.find((row) => row.name.toLowerCase() === requestedName);
           if (entry) {
-            const sharedNames = new Set([...visibleNames,...catalogs.flatMap(c=>c.aliases??[])].map(n=>n.trim().toLowerCase()));
+            const sharedNames = new Set(
+              [...visibleNames, ...catalogs.flatMap((c) => c.aliases ?? [])].map((n) => n.trim().toLowerCase()),
+            );
             try {
-              return jsonResult(await compileSkill({
-                skill:entry,body:await own.readBody(entry.bodyNodeId),
-                skills:[...catalog,...own.entries.filter(row=>!sharedNames.has(row.name.toLowerCase()))],
-                loadCatalogs:async()=>catalogs,
-                readBody:(bodyNodeId,opts)=>bodyNodeId.startsWith("personal:")?own.readBody(bodyNodeId):
-                  loadAtomNodeBody({bodyNodeId,nodeId:skills.nodeId!,atom,logger:skills.logger!,httpClient:skills.httpClient,...opts}),
-                score:async()=>{throw new Error("Personal skills use local selection");},
-                ...(typeof intent==="string"?{intent}:{}),
-                ...(Array.isArray(pins)?{pins:pins as string[]}:{}),deadlineAt,
-              }));
+              return jsonResult(
+                await compileSkill({
+                  skill: entry,
+                  body: await own.readBody(entry.bodyNodeId),
+                  skills: [...catalog, ...own.entries.filter((row) => !sharedNames.has(row.name.toLowerCase()))],
+                  loadCatalogs: async () => catalogs,
+                  readBody: (bodyNodeId, opts) =>
+                    bodyNodeId.startsWith("personal:")
+                      ? own.readBody(bodyNodeId)
+                      : loadAtomNodeBody({
+                          bodyNodeId,
+                          nodeId: skills.nodeId!,
+                          atom,
+                          logger: skills.logger!,
+                          httpClient: skills.httpClient,
+                          ...opts,
+                        }),
+                  score: async () => {
+                    throw new Error("Personal skills use local selection");
+                  },
+                  ...(typeof intent === "string" ? { intent } : {}),
+                  ...(Array.isArray(pins) ? { pins: pins as string[] } : {}),
+                  deadlineAt,
+                }),
+              );
             } catch (error) {
               if (error instanceof IncludeResolutionError) return errorResult(error.message);
               if (own.explicit) return errorResult(personalFailure(error));

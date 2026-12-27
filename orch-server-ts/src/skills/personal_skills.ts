@@ -47,7 +47,7 @@ export async function personalSkills(options: McpHostOptions, context: McpCallCo
       if (!requested?.includes("/")) return;
       const [owner] = await sql<
         { email: string; display_name: string | null }[]
-      >`SELECT email,display_name FROM users u JOIN sessions s ON s.created_by_user_id=u.id WHERE s.session_id=${context.callerSessionId}`;
+      >`SELECT u.email,u.display_name FROM users u JOIN sessions s ON s.created_by_user_id=u.id WHERE s.session_id=${context.callerSessionId}`;
       if (!owner || ![owner.email, owner.display_name].some((p) => p && lower(requested).startsWith(lower(p) + "/")))
         return;
       return { error: messages[person.reason]! };
