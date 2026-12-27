@@ -24,6 +24,7 @@
   },
   "teamMembers": {
     "noLead": "此团队没有牵头智能体。",
+    "emptyPlace": "团队中有空位。",
     "help": "团队所有者或管理员可以修复此问题。",
     "empty": "空位",
     "lead": "牵头",

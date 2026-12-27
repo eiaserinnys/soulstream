@@ -69,6 +69,14 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
   if (width === 360) await modal.getByText(name,{exact:true}).first().click();
   await button(s.start).waitFor();
   await shot("normal");
+  team.members.push({ ...team.members[0], id:"b", isLead:false, agentId:null, agentName:null });
+  await open();
+  if (width === 360) await modal.getByText(name,{exact:true}).first().click();
+  const alert = page.getByTestId("agent-teams").getByRole("alert");
+  await expect(alert).toHaveText(/\S/);
+  await expect(alert).toHaveText(m.emptyPlace);
+  await shot("empty-member");
+  team.members.pop();
   team.members[0].agentId = team.members[0].agentName = null;
   await open();
   if (width === 360) await modal.getByText(name,{exact:true}).first().click();

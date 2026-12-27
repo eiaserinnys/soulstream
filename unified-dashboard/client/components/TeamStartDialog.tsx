@@ -90,7 +90,7 @@ export function TeamStartDialog({ team, api, folders, opener, close, openCard }:
         })}</ul>}
         {created && <div role="alert">
           <p>{t("admin.teamStart.refused")}</p><p>{created.reason}</p>
-          <a href={"?card=" + encodeURIComponent(created.id)}>{t("admin.teamStart.open")}</a>
+          <a className="underline underline-offset-2" href={"?card=" + encodeURIComponent(created.id)}>{t("admin.teamStart.open")}</a>
         </div>}
       </DialogPanel>
       <DialogFooter>

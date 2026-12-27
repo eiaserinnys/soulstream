@@ -27,6 +27,7 @@ export function TeamMembers({ members, agents, models, onChange }: {
   return <>
     {teamNeedsRepair(members) && <SettingsAlert>
       {!members.some(m => m.isLead && m.agentId) && <p>{t("admin.teamMembers.noLead")}</p>}
+      {members.some(m => !m.isLead && !m.agentId) && <p>{t("admin.teamMembers.emptyPlace")}</p>}
       {!onChange && <p>{t("admin.teamMembers.help")}</p>}
     </SettingsAlert>}
     {ordered.map(({ member, index }) => {

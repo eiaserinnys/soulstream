@@ -15,11 +15,11 @@ vi.mock("../v3/AgentSelectionField", () => ({
 }));
 enableReactAct();
 
-async function mount(level: string, admin = false, conflict = false, deleted = false) {
+async function mount(level: string, admin = false, conflict = false, deleted = false, leadId = "a") {
   const view = createDomView();
-  const lead = { id: "a", agentId: null, isLead: true, modelPreset: "model", roleCardNodeId: "role" };
+  const lead = { id: "a", agentId: null, isLead: leadId === "a", modelPreset: "model", roleCardNodeId: "role" };
   const team = { id: "t", name: "Original", description: "", revision: "7", level,
-    ownerUserId: "u", isOwn: !admin, members: [lead, { ...lead, id: "b", agentId: "writer", isLead: false }] };
+    ownerUserId: "u", isOwn: !admin, members: [lead, { ...lead, id: "b", agentId: "writer", isLead: leadId === "b" }] };
   const writes: { url: string; method: string; body: any }[] = [];
   const request: typeof fetch = async (url, init) => {
     if (url === "/api/admin/users") return Response.json({ users: [{ id: "u", display_name: "Owner" }] });
@@ -48,6 +48,15 @@ it.each(["view", "use", "edit", "manage"])("shows %s actions and the empty lead"
   expect(has(teams.delete)).toBe(level === "manage");
   expect(has(member.remove)).toBe(["edit", "manage"].includes(level));
   if (["view", "use"].includes(level)) expect(document.body.textContent).toContain(member.help);
+  await view.dispose();
+});
+
+it.each(["edit", "view"])("explains an empty non-lead place for %s", async level => {
+  const view = await mount(level, false, false, false, "b");
+  const alert = document.querySelector('[role="alert"]')?.textContent;
+  expect(alert).toContain(member.emptyPlace);
+  expect(alert).not.toContain(member.noLead);
+  expect(alert?.includes(member.help)).toBe(level === "view");
   await view.dispose();
 });
 

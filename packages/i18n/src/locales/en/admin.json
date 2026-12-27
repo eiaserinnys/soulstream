@@ -24,6 +24,7 @@
   },
   "teamMembers": {
     "noLead": "This team has no lead agent.",
+    "emptyPlace": "A member place is empty.",
     "help": "The team owner or an admin can fix this.",
     "empty": "Empty place",
     "lead": "Lead",

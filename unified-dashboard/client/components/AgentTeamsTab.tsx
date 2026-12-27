@@ -1,6 +1,6 @@
 import { useReducer, useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Dialog, DialogFooter, DialogHeader, DialogPopup, DialogTitle, Input, useDashboardStore, type AgentInfo } from "@seosoyoung/soul-ui";
+import { Button, Dialog, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle, Input, useDashboardStore, type AgentInfo } from "@seosoyoung/soul-ui";
 import { createPersistentSessionsApi } from "../lib/persistent-sessions";
 import { useModelPresetUnion } from "./agent-settings/model-preset-union";
 import { TeamError, teamApi, type Team } from "./agent-teams-api";
@@ -182,7 +182,7 @@ export function AgentTeamsTab({ isAdmin, request = fetch }: { isAdmin: boolean; 
       {dialog === "delete" && <Dialog open onOpenChange={value => { if (!value && !busy) { open(undefined); fail(""); } }}>
         <DialogPopup className="approved-dialog" finalFocus={remove}>
           <DialogHeader className="pr-8"><DialogTitle>{label("delete")} · {team.name}</DialogTitle></DialogHeader>
-          {message}
+          {message && <DialogPanel>{message}</DialogPanel>}
           <DialogFooter>
             <Button variant="outline" aria-disabled={busy} className={busyButtonClassName} onClick={() => { if (!busy) { open(undefined); fail(""); } }}>{t("admin.teamStart.close")}</Button>
             <Button aria-disabled={busy} className={busyButtonClassName} onClick={destroy}>{label("delete")}</Button>
