@@ -22,6 +22,8 @@ export interface PagePostgresHarness {
 export interface PagePostgresHarnessOptions {
   /** Install the complete current schema.sql instead of the reduced page and card tables. */
   currentSchema?: boolean;
+  /** Folder identity writers use migration 047. Card replay keeps its original row shape. */
+  homeFolders?: boolean;
 }
 
 const TEST_DB_NAME = "page_mutation_test_db";
@@ -67,6 +69,9 @@ async function connect(
     await bootstrapSql.unsafe(`SET search_path TO ${schema}`);
     if (options.currentSchema) await installCurrentSchema(bootstrapSql);
     else await createReducedSchema(bootstrapSql);
+    if (options.homeFolders && !options.currentSchema) {
+      await bootstrapSql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/047_home_page_folders.sql", import.meta.url), "utf8"));
+    }
   } catch (error) {
     await dropSchema(url, schema);
     throw error;
@@ -619,7 +624,7 @@ CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHE
     ALTER TABLE folders ALTER COLUMN created_by_user_id SET DEFAULT creation_owner(NULL,NULL);
     ALTER TABLE cards ALTER COLUMN created_by_user_id SET DEFAULT creation_owner(NULL,NULL);
   `);
-  for (const file of ["006_card_links.sql", "007_verification_conditions.sql", "025_card_rule_links.sql", "047_home_page_folders.sql"])
+  for (const file of ["006_card_links.sql", "007_verification_conditions.sql", "025_card_rule_links.sql"])
     await sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/" + file, import.meta.url), "utf8"));
   await installCurrentAuditSchema(sql);
 }
