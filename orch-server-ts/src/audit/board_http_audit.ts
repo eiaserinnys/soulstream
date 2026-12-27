@@ -33,7 +33,7 @@ export function registerBoardHttpAudit(
   app.addHook("preSerialization", async (request, reply, payload) => {
     const route = request.routeOptions.url;
     const [, prefix, collection] = route?.split("/") ?? [];
-    const search = route === "/cogito/search";
+    const search = route === "/cogito/search" || route === "/api/team-search";
     if (!search && (prefix !== "api" || !collection || !Object.hasOwn(boardRoutes, collection))) return payload;
     const [kind, param] = search ? ["board", ""] : boardRoutes[collection as keyof typeof boardRoutes];
     const params = isRecord(request.params) ? request.params : {};

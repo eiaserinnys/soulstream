@@ -1,3 +1,4 @@
+import {registerTeamSearch,type TeamSearchOptions} from "./cogito/team_search_routes.js";
 import { registerBackendSetupRoutes, type BackendSetupRoutes } from "./admin/backend_setup_routes.js";
 import { registerAuditRoutes, type AuditRouteOptions } from "./audit/audit_routes.js";
 import { registerAuditIngestRoutes } from "./audit/audit_ingest_routes.js";
@@ -306,6 +307,7 @@ export type CreateAppOptions = {
   pageYjsRoutes?: PageYjsRouteOptions;
   boardAssetRoutes?: BoardAssetRouteOptions;
   boardItemRoutes?: BoardItemRouteOptions;
+  teamSearch?: TeamSearchOptions;
   cogitoRoutes?: CogitoRouteOptions;
   markdownDocumentRoutes?: MarkdownDocumentRouteOptions;
   scheduleHostRoutes?: ScheduleHostRouteOptions;
@@ -583,6 +585,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   if (options.boardItemRoutes !== undefined) {
     registerBoardItemRoutes(app, { ...options.boardItemRoutes, resolveUser: options.folderRoutes?.resolveDashboardUserId ?? options.boardItemRoutes.resolveUser });
   }
+  if (options.teamSearch) registerTeamSearch(app, options.teamSearch);
   if (options.cogitoRoutes !== undefined) {
     registerCogitoRoutes(app, options.cogitoRoutes);
   }
