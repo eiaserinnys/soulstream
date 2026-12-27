@@ -569,3 +569,53 @@ it("retries a failed list independently", async () => {
     expect(section.textContent).toContain(personal + "empty");
   });
 });
+
+it.each(["success", "atom_person_off", "not_admin_off", "failed reload"])(
+  "keeps focus in Personal keys through %s",
+  async outcome => {
+    let finishPost!: (response: Response) => void;
+    let finishList!: (response: Response) => void;
+    let reads = 0;
+    let posts = 0;
+    await withKeys(async url => {
+      if (url === keysPath) {
+        if (++reads === 1) return Response.json(rows.slice(-1));
+        return new Promise<Response>(resolve => { finishList = resolve; });
+      }
+      posts++;
+      return new Promise<Response>(resolve => { finishPost = resolve; });
+    }, async section => {
+      const make = section.querySelector("button")!;
+      make.focus();
+      await act(async () => make.click());
+      expect(document.activeElement).toBe(make);
+      expect(make.getAttribute("aria-disabled")).toBe("true");
+      await act(async () => make.click());
+      expect(posts).toBe(1);
+      const refused = outcome === "atom_person_off" || outcome === "not_admin_off";
+      await act(async () => finishPost(refused
+        ? Response.json({ reason: outcome }, { status: 409 })
+        : Response.json({ result: true })));
+      if (refused) {
+        expect(document.activeElement).toBe(make);
+        if (outcome === "atom_person_off") return;
+        const retry = section.querySelector<HTMLButtonElement>('[role="alert"] button')!;
+        retry.focus();
+        await act(async () => retry.click());
+      }
+      expect(document.activeElement).toBe(section);
+      await act(async () => finishList(outcome === "failed reload"
+        ? new Response(null, { status: 500 })
+        : Response.json(outcome === "success" ? rows.slice(0, 1) : rows.slice(-1))));
+      expect(document.activeElement).toBe(outcome === "not_admin_off" ? section.querySelector("button") : section);
+      if (outcome === "failed reload") {
+        const retry = section.querySelector("button")!;
+        retry.focus();
+        await act(async () => retry.click());
+        expect(document.activeElement).toBe(section);
+        await act(async () => finishList(Response.json(rows.slice(-1))));
+        expect(document.activeElement).toBe(section.querySelector("button"));
+      }
+    });
+  },
+);

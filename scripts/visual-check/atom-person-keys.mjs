@@ -55,7 +55,7 @@ try {
     if (scene === "all") await page.getByRole("button",{name:"Disconnect",exact:true}).click();
     if (["busy","failure"].includes(scene)) {
       await section.getByRole("button").click();
-      await section.locator(scene === "busy" ? "button:disabled" : '[role="alert"]').waitFor();
+      await section.locator(scene === "busy" ? 'button[aria-disabled="true"]' : '[role="alert"]').waitFor();
     }
     assert(await section.evaluate(el=>el.scrollWidth <= el.clientWidth));
     await page.screenshot({fullPage:true,path:resolve(output,scene+".png")});

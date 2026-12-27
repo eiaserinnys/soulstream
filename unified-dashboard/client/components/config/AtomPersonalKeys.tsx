@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@seosoyoung/soul-ui";
 
@@ -13,10 +13,30 @@ export function AtomPersonalKeys({ request, connection }: { request: typeof fetc
   const [revision, setRevision] = useState(0);
   const [actions, setActions] = useState<Record<string, string>>({});
 
+  const section = useRef<HTMLElement>(null);
+  const restoreId = useRef<string | undefined>(undefined);
+
   function reload() {
+    // Move focus before removing the active row or retry button.
+    const active = document.activeElement;
+    if (section.current?.contains(active)) {
+      const row = active?.closest<HTMLElement>("[data-person-id]");
+      if (row) restoreId.current = row.dataset.personId;
+      section.current.focus({ preventScroll: true });
+    }
     setRows(undefined);
     setRevision(value => value + 1);
   }
+
+  useLayoutEffect(() => {
+    if (!rows || !restoreId.current) return;
+    const id = restoreId.current;
+    restoreId.current = undefined;
+    // Respect keyboard navigation away from the section during the request.
+    if (document.activeElement !== section.current) return;
+    const items = section.current?.querySelectorAll<HTMLElement>("[data-person-id]");
+    Array.from(items ?? []).find(item => item.dataset.personId === id)?.querySelector("button")?.focus();
+  }, [rows]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -37,6 +57,7 @@ export function AtomPersonalKeys({ request, connection }: { request: typeof fetc
   }, [request, revision]);
 
   async function reissue(id: string) {
+    if (actions[id] === "busy") return;
     const mark = (value: string) => setActions(previous => ({ ...previous, [id]: value }));
     mark("busy");
     try {
@@ -53,7 +74,7 @@ export function AtomPersonalKeys({ request, connection }: { request: typeof fetc
     }
   }
 
-  return <section className="space-y-2" aria-label={tr("title")}>
+  return <section ref={section} tabIndex={-1} className="space-y-2 outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={tr("title")}>
     <h3 className="font-semibold">{tr("title")}</h3>
     <p>{tr("intro")}</p>
     {rows === undefined && <p role="status">{t("settings.atom.loading")}</p>}
@@ -67,14 +88,15 @@ export function AtomPersonalKeys({ request, connection }: { request: typeof fetc
       {rows.map(row => {
         const stopped = row.state === "admin_off";
         const action = actions[row.user_id];
-        return <li key={row.user_id} className="space-y-2">
+        return <li key={row.user_id} data-person-id={row.user_id} className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <div className="min-w-0 grow basis-64 break-words">
               <div className="font-medium">{row.name}</div>
               <p>{tr("state." + row.state)}</p>
               {stopped && <p>{tr("changed")} <time dateTime={row.updated_at}>{new Date(row.updated_at).toLocaleString()}</time></p>}
             </div>
-            {stopped && <Button variant="outline" disabled={connection !== "connected" || action === "busy"}
+            {stopped && <Button variant="outline" disabled={connection !== "connected"}
+              aria-disabled={action === "busy" || undefined} className="aria-disabled:cursor-wait aria-disabled:opacity-64"
               onClick={() => void reissue(row.user_id)}>{tr(action === "busy" ? "busy" : "make")}</Button>}
           </div>
           {stopped && action && action !== "busy" && <p role="alert" className="text-destructive-foreground">
