@@ -59,6 +59,9 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
   await shot("none");
   state = "normal";
   await open();
+  const list = page.getByTestId("agent-teams").locator("aside");
+  await expect(list.locator("[data-settings-list-row]")).toBeVisible();
+  expect(await list.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   if (width === 360) await modal.getByText(name,{exact:true}).first().click();
   await button(s.start).waitFor();
   await shot("normal");

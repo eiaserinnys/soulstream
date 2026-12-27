@@ -137,7 +137,7 @@ export function AgentTeamsTab({ isAdmin, request = fetch }: { isAdmin: boolean; 
   </div>;
   if (!teams) return message || <p role="status">{label("loading")}</p>;
   return <SettingsListDetailFrame fill detailOpen={detail} testId="agent-teams" list={
-    <div ref={list} className="grid min-w-0 gap-3">
+    <div ref={list} className="grid min-w-0 grid-cols-1 gap-3">
       <Button data-settings-open-detail="" onClick={() => choose()}>{label("new")}</Button>
       {!teams.length && <p>{label("none")}</p>}
       {["mine", "shared", "others"].map(group => {
