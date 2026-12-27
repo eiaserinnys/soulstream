@@ -58,10 +58,12 @@ export class SessionFolderMoveRepository {
   }): Promise<SessionTreeMoveCommit> {
     const sql = await this.sqlResolver.resolveSql();
     return await sql.begin(async (transaction) => {
-      const sessions = await transaction<{session_id:string;folder_id:string|null;display_name:string|null}[]>`
-        SELECT session_id, folder_id, display_name FROM sessions WHERE session_id = ANY(${transaction.array(input.sessionIds)}::text[])
+      const sessions = await transaction<{session_id:string;folder_id:string|null;display_name:string|null;pas_kind:string|null}[]>`
+        SELECT session_id, folder_id, display_name, pas_kind FROM sessions WHERE session_id = ANY(${transaction.array(input.sessionIds)}::text[])
         ORDER BY session_id FOR NO KEY UPDATE
       `;
+      if (sessions.some(row => row.pas_kind === "main" && row.folder_id !== input.folderId))
+        throw new SessionResourceAccessError("MAIN_PAS_HOME", "A main PAS must stay in its person's home", 409);
       const cards = await transaction<CardRow[]>`
         SELECT * FROM cards WHERE assignee_session_id = ANY(${transaction.array(input.sessionIds)}::text[])
         ORDER BY id FOR UPDATE

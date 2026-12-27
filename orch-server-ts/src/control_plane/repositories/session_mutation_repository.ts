@@ -1,3 +1,4 @@
+import { fixedName } from "../../session/main_pas.js";
 import { captureSteeringLaunchInvokers } from "../../session/steering_delivery_invoker.js";
 import {
   captureNodeStartupTargets, reconcileNodeStartup, mapReconciledSessionRow,
@@ -341,6 +342,8 @@ export class SessionMutationRepository {
       displayName: input.displayName === null ? null : sanitizePgText(input.displayName),
     };
     return this.idempotent("rename_session", sanitizedInput, async (sql) => {
+      const [row] = await sql`SELECT pas_kind FROM sessions WHERE session_id=${input.sessionId} FOR UPDATE`;
+      if (row?.pas_kind === "main") throw hostError(409, fixedName);
       await sql`SELECT session_rename(
         ${sanitizedInput.sessionId}, ${sanitizedInput.displayName}
       )`;
