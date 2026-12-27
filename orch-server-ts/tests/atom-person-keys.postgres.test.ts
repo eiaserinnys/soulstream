@@ -279,6 +279,30 @@ async function transferFixture() {
   return { sql, first, second, email, person, keys, lost, writes, use };
 }
 
+it("lists a person as ready for first use after switching Atom servers", async () => {
+  const { sql, first, keys, use } = await transferFixture();
+  const connection = createAtomConnectionRepository(await deps.sql());
+  const current = (await connection.connection())!;
+  const state = async () => (await app.inject("/api/admin/atom/person-keys")).json()
+    .find((row: { user_id: string }) => row.user_id === first)?.state;
+
+  expect(await use()).toEqual({ result: true });
+  expect(await state()).toBe("working");
+
+  url = "https://replacement-atom.test";
+  expect(await state()).toBe("server_changed");
+  expect(await use()).toEqual({ reason: "disconnected" });
+
+  await connection.save(Number(current.version), "owner@local", url, "test-admin");
+  keys.length = 0;
+  const [row] = await sql`SELECT server_url, secret FROM atom_person_keys WHERE user_id=${first}`;
+  expect(row).toMatchObject({ server_url: current.server_url, secret: null });
+  expect(await state()).toBe("next_use");
+  expect(await use()).toEqual({ result: true });
+  expect(keys).toHaveLength(1);
+  expect(await state()).toBe("working");
+});
+
 it.each(["disabled", "admin_off", "lost_create"])("releases a moved link after %s", async mode => {
   const {sql,first,second,person,keys,lost,writes,use} = await transferFixture();
   lost.create = mode === "lost_create";

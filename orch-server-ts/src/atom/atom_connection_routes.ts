@@ -85,7 +85,8 @@ export function registerAtomConnectionRoutes(
       CASE WHEN k.admin_off_at IS NOT NULL THEN 'admin_off'
         WHEN u.disabled THEN 'person_off'
         WHEN NOT ${enabled}::boolean OR ${!current}::boolean THEN 'disconnected'
-        WHEN ${current?.server_url ?? null}::text <> ${serverUrl} OR k.server_url <> ${serverUrl} THEN 'server_changed'
+        WHEN ${current?.server_url ?? null}::text <> ${serverUrl}
+          OR (k.secret IS NOT NULL AND k.server_url <> ${serverUrl}) THEN 'server_changed'
         WHEN k.turned_off_at IS NOT NULL AND k.atom_key_id IS NULL THEN 'duplicate'
         WHEN k.turned_off_at IS NOT NULL THEN 'no_link'
         WHEN k.secret IS NULL THEN 'next_use' ELSE 'working' END AS state
