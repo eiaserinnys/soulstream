@@ -17,6 +17,7 @@ it("submits the key once and refreshes the redacted connection", async () => {
   const view = createDomView();
   let saved = false;
   const request = vi.fn<typeof fetch>(async (path, options) => {
+    if (path === "/api/admin/atom/person-keys") return Response.json(saved ? [] : rows);
     if (path === "/api/admin/atom/branches") return Response.json([]);
     if (options?.method === "PUT") {
       saved = true;
@@ -32,9 +33,11 @@ it("submits the key once and refreshes the redacted connection", async () => {
     const input = view.container.querySelector<HTMLInputElement>('input[type="password"]')!;
     input.value = "fixture_key";
     await act(async () => input.form!.requestSubmit());
-    expect(request.mock.calls[1]).toEqual(["/api/admin/atom/connection", {
+    expect(request.mock.calls.find(([, options]) => options?.method === "PUT")).toEqual(["/api/admin/atom/connection", {
       method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version: null, key: "fixture_key" }),
     }]);
+    expect(request.mock.calls.filter(([url]) => url === keysPath)).toHaveLength(2);
+    expect(view.container.textContent).toContain(personal + "empty");
     expect(input.value).toBe("");
     expect(view.container.textContent).toContain("settings.atom.issuer.none");
     expect(view.container.textContent).not.toContain("fixture_key");
@@ -81,7 +84,7 @@ it("loads child branches on demand and retries a failed branch read", async () =
     .find(element => element.textContent === "settings.atom." + name)!;
   try {
     await view.render(<AtomSettingsTab request={request} />);
-    expect(request.mock.calls.map(([path]) => path)).toEqual(["/api/admin/atom", "/api/admin/atom/branches"]);
+    expect(request.mock.calls.map(([path]) => path)).toEqual(["/api/admin/atom", "/api/admin/atom/person-keys", "/api/admin/atom/branches"]);
     const select = view.container.querySelectorAll("select")[1]!;
     await act(async () => {
       select.value = root.id;
@@ -492,4 +495,77 @@ it("gates Auto-sync on the first manual sync and shows overdue changes", async (
     vi.unstubAllGlobals();
     await view.dispose();
   }
+});
+
+const keysPath = "/api/admin/atom/person-keys";
+const states = ["working", "next_use", "disconnected", "server_changed", "duplicate", "no_link", "person_off", "admin_off"];
+const rows = states.map(state => ({ state, name: "Name " + state, user_id: state, updated_at: "2026-01-01T00:00:00Z" }));
+const personal = "settings.atom.personal.";
+async function withKeys(handler: typeof fetch, check: (section: HTMLElement) => Promise<void>, state = "connected") {
+  enableReactAct();
+  const view = createDomView();
+  try {
+    await view.render(<AtomSettingsTab request={async (url, options) => {
+      if (String(url).startsWith(keysPath)) return handler(url, options);
+      if (url === "/api/admin/atom") return Response.json({ enabled: state !== "disabled", state, version: 1 });
+      return Response.json([]);
+    }} />);
+    expect(view.container.textContent).toContain("settings.atom.connection");
+    await check(view.container.querySelector<HTMLElement>('section[aria-label="settings.atom.personal.title"]')!);
+  } finally {
+    await view.dispose();
+  }
+}
+
+it("orders Admin stops first and reissues once before refreshing", async () => {
+  let reads = 0;
+  const post = vi.fn(async () => Response.json({ result: true }));
+  await withKeys(async (url, options) => url === keysPath ? Response.json(reads++ ? rows.slice(0,1) : rows) :
+    postRequest(url, options), async section => {
+    const items = section.querySelectorAll("li");
+    ["admin_off", ...states.slice(0,-1)].forEach((state, i) => {
+      expect(items[i].textContent).toContain(personal + "state." + state);
+      expect(!!items[i].querySelector("button")).toBe(i === 0);
+    });
+    expect(items[0].textContent).toContain(personal + "changed");
+    await act(async () => section.querySelector("button")!.click());
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(reads).toBe(2);
+    expect(section.textContent).toContain(personal + "state.working");
+    expect(section.querySelector("button")).toBeNull();
+  });
+  async function postRequest(url: RequestInfo | URL, options?: RequestInit) {
+    expect(url).toBe(keysPath + "/admin_off/reissue");
+    expect(options).toEqual({ method: "POST" });
+    return post();
+  }
+});
+
+it.each(["disconnected","server_changed","no_link","atom_person_off","person_off","duplicate","not_admin_off","unavailable","unknown","403","network"])("explains %s without clearing the stop", async reason => {
+  await withKeys(async url => {
+    if (url === keysPath) return Response.json(rows.slice(-1));
+    if (reason === "network") throw Error();
+    return reason === "403" ? new Response(null,{status:403}) : Response.json({reason},{status:409});
+  }, async section => {
+    await act(async () => section.querySelector("button")!.click());
+    expect(section.textContent).toContain(personal + "state.admin_off");
+    expect(section.textContent).toContain(personal + "error." + (["unknown","403","network"].includes(reason) ? "unavailable" : reason));
+  });
+});
+
+it.each(["disabled","disconnected","server_changed","unavailable"])("retains stopped keys when %s", async state => {
+  await withKeys(async () => Response.json(rows.slice(-1)), async section => {
+    expect(section.textContent).toContain(personal + "state.admin_off");
+    expect(section.textContent).toContain(personal + "hint." + state);
+    expect(section.querySelector("button")!.disabled).toBe(true);
+  }, state);
+});
+
+it("retries a failed list independently", async () => {
+  let failed = false;
+  await withKeys(async () => failed ? Response.json([]) : (failed = true, new Response(null,{status:500})), async section => {
+    expect(section.textContent).toContain(personal + "failed");
+    await act(async () => section.querySelector("button")!.click());
+    expect(section.textContent).toContain(personal + "empty");
+  });
 });

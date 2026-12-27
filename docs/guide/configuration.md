@@ -354,7 +354,11 @@ Only search indexes are removed; event records remain. Increasing the retention 
 
 To rotate the key, create its replacement in Atom, save it in Soulstream, then turn off the old key in Atom. Rotation on the same server preserves the mappings and permission import state.
 
-Disconnecting clears the saved admin key, branch mappings, permission import decision, and pending handovers in Soulstream. Saving a new key after changing **Server URL** starts with empty mappings and import state. Review existing permissions in Atom before importing them again. Disconnecting does not revoke the admin key in Atom.
+### Personal keys
+
+Soulstream uses a personal key on the server to limit Atom results to what each person can read. **Settings > Atom > Personal keys** shows each key’s state. If an Admin turns off or deletes a key in Atom, it stays off until an Admin clicks **Make a new key** here. **Last changed** includes failed attempts.
+
+Disconnecting clears the saved admin key, branch mappings, permission import decision, and pending handovers in Soulstream. Saving a new key after changing **Server URL** starts with empty mappings and import state. Both actions clear personal keys, but keys an Admin turned off stay off. Replacing the admin key on the same server keeps personal keys. Review existing permissions in Atom before importing them again. Disconnecting does not revoke the admin key in Atom.
 
 ### Bring in existing Atom permissions
 

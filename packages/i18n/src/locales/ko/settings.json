@@ -10,8 +10,43 @@
     "replace": "관리 키 저장",
     "replaceAction": "관리 키 교체",
     "disconnect": "연결 해제",
-    "disconnectDetail": "연결을 해제하면 이 서버의 폴더 대응과 권한 가져오기 상태가 삭제됩니다.",
-    "serverChangedDetail": "새 서버의 키를 저장하면 기존 폴더 대응과 권한 가져오기 상태가 삭제됩니다.",
+    "disconnectDetail": "연결을 해제하면 이 서버의 폴더 대응과 권한 가져오기 상태가 삭제됩니다. 개인 키는 지워지며 관리자가 끈 키는 꺼진 상태로 유지됩니다.",
+    "serverChangedDetail": "새 서버의 키를 저장하면 기존 폴더 대응과 권한 가져오기 상태가 삭제됩니다. 개인 키는 지워지며 관리자가 끈 키는 꺼진 상태로 유지됩니다.",
+    "personal": {
+      "title": "개인 키",
+      "intro": "Soulstream 서버는 개인 키를 사용해 각자 읽을 수 있는 Atom 결과만 보여 줍니다.",
+      "empty": "키가 필요한 기능을 처음 사용할 때 개인 키를 만듭니다.",
+      "failed": "개인 키를 불러오지 못했습니다.",
+      "changed": "마지막 변경",
+      "make": "새 키 만들기",
+      "busy": "만드는 중…",
+      "state": {
+        "working": "키가 작동합니다.",
+        "next_use": "준비됐습니다. 다음에 필요할 때 키를 만듭니다.",
+        "disconnected": "사용하지 않습니다. Soulstream에서 Atom이 꺼져 있거나 연결되지 않았습니다.",
+        "server_changed": "사용하지 않습니다. Atom 주소가 바뀌었습니다. 새 서버의 관리자 키를 입력하세요.",
+        "duplicate": "꺼짐. 다른 사람이 같은 Atom 계정을 씁니다. Atom에서 연결을 수정하세요.",
+        "no_link": "Soulstream이 키를 껐습니다. 보통 Atom에서 로그인 연결을 확인하지 못한 경우입니다. 연결이 맞으면 다음 사용 시 다시 켜집니다.",
+        "person_off": "꺼짐. Soulstream에서 비활성화된 사용자입니다.",
+        "admin_off": "관리자가 Atom에서 키를 끄거나 삭제했습니다. 관리자가 여기서 새 키를 만들 때까지 꺼져 있습니다."
+      },
+      "hint": {
+        "disabled": "먼저 Soulstream에서 Atom을 켜세요.",
+        "disconnected": "먼저 Atom을 연결하세요.",
+        "server_changed": "먼저 새 서버의 관리자 키를 입력하세요.",
+        "unavailable": "Atom이 응답하면 연결을 다시 시도하세요."
+      },
+      "error": {
+        "disconnected": "먼저 Atom을 연결하세요.",
+        "server_changed": "먼저 새 서버의 관리자 키를 입력하세요.",
+        "no_link": "Atom에서 이 사용자의 로그인 연결을 확인하세요.",
+        "atom_person_off": "Atom에서 사용자를 활성화하세요.",
+        "person_off": "Soulstream에서 사용자를 활성화하세요.",
+        "duplicate": "꺼짐. 다른 사람이 같은 Atom 계정을 씁니다. Atom에서 연결을 수정하세요.",
+        "not_admin_off": "이미 새 키를 만들었습니다. 목록을 다시 불러오세요.",
+        "unavailable": "키를 만들지 못했습니다. 다시 시도하세요."
+      }
+    },
     "parentBranch": "상위 브랜치",
     "openBranch": "하위 브랜치 보기",
     "cancel": "취소",
