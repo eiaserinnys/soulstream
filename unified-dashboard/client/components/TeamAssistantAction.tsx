@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  AlertDialog, AlertDialogPopup, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription,
-  AlertDialogFooter, Button, FrameLoading, Select, SelectTrigger, SelectValue, SelectPopup, SelectItem,
+  Dialog, DialogPopup, DialogHeader, DialogPanel, DialogTitle, DialogDescription,
+  DialogFooter, Button, FrameLoading, Select, SelectTrigger, SelectValue, SelectPopup, SelectItem,
 } from "@seosoyoung/soul-ui";
 import type { PersistentSession, PersistentSessionsApi } from "../lib/persistent-sessions";
 
@@ -76,13 +76,15 @@ export function TeamAssistantAction({ session, request = fetch, disabled, get, o
   })) ?? [];
   return <>
     <Button ref={trigger} type="button" size="sm" variant="outline" disabled={disabled} onClick={show}>{label}</Button>
-    <AlertDialog open={open} onOpenChange={next => { if (!busy) setOpen(next); }}>
-      <AlertDialogPopup finalFocus={trigger}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{label}</AlertDialogTitle>
-          <AlertDialogDescription data-v3-selectable-content="true">
+    <Dialog open={open} onOpenChange={next => { if (!busy) setOpen(next); }}>
+      <DialogPopup showCloseButton={false} finalFocus={trigger}>
+        <DialogHeader>
+          <DialogTitle>{label}</DialogTitle>
+        </DialogHeader>
+        <DialogPanel className="space-y-2">
+          <DialogDescription data-v3-selectable-content="true">
             {giving ? t("jobs.persistent.giveWarning") : t(!session.agent_id ? "jobs.persistent.noRole" : "jobs.persistent.makeWarning")}
-          </AlertDialogDescription>
+          </DialogDescription>
           {giving && (users ? <Select items={items} value={person} disabled={busy} onValueChange={value => { setPerson(value); setError(""); }}>
             <SelectTrigger ref={picker} aria-label={t("admin.agentOwners.chooseUser")}>
               <SelectValue placeholder={t("admin.agentOwners.chooseUser")} />
@@ -90,13 +92,13 @@ export function TeamAssistantAction({ session, request = fetch, disabled, get, o
             <SelectPopup>{items.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
           </Select> : !error && <FrameLoading inline label={t("jobs.common.loading")} />)}
           {error && <p role="alert" data-v3-selectable-content="true" className="text-sm text-destructive">{error}</p>}
-        </AlertDialogHeader>
-        <AlertDialogFooter>
+        </DialogPanel>
+        <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{t("jobs.common.cancel")}</Button>
           {giving && !users && error ? <Button onClick={show}>{t("jobs.common.retry")}</Button>
             : <Button disabled={busy || (giving && !person)} onClick={save}>{label}</Button>}
-        </AlertDialogFooter>
-      </AlertDialogPopup>
-    </AlertDialog>
+        </DialogFooter>
+      </DialogPopup>
+    </Dialog>
   </>;
 }

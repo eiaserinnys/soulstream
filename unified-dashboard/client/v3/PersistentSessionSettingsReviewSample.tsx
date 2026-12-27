@@ -1,3 +1,4 @@
+import { SettingsDetailHeader } from "../components/config/SettingsListDetail";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import type { ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
@@ -114,7 +115,7 @@ export function PersistentSessionSettingsReviewSample() {
   };
 
   return <div className="space-y-4">
-    <p className="text-xs text-muted-foreground">{t("jobs.persistent.team")}</p>
+    <SettingsDetailHeader title={resource.display_name ?? t("jobs.persistent.unnamed")} subtitle={resource.pas_kind === "team" ? t("jobs.persistent.team") : null} />
     {(["account", "display"] as const).map((section) => <PersistentSessionDetails
       key={section}
       resource={resource}

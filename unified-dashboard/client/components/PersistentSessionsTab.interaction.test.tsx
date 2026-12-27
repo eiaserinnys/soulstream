@@ -498,7 +498,7 @@ describe("PersistentSessionsTab", () => {
     await waitFor(() => expect(findButtonContaining("Alpha")).toBeDefined());
     flushSync(() => findButtonContaining("Alpha")!.click());
     clickButtonSync("팀 도우미로 만들기");
-    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("프로필에 역할이 없어");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("프로필에 역할이 없어");
   });
 
   it.each([["team", false], [null, false], ["main", true]] as const)("checks labels and controls for %s", async (pas_kind, isAdmin) => {
@@ -528,7 +528,7 @@ describe("PersistentSessionsTab", () => {
     await waitFor(() => expect(findButtonContaining("Alpha")).toBeDefined());
     flushSync(() => findButtonContaining("Alpha")!.click());
     typeIntoSync(nameInput(), "draft");
-    const dialog = () => document.querySelector('[role="alertdialog"]');
+    const dialog = () => document.querySelector('[role="dialog"]');
     const submit = () => flushSync(() => dialog()!.querySelectorAll("button")[dialog()!.querySelectorAll("button").length - 1].click());
     async function refusal(text: string) {
       submit();
