@@ -224,6 +224,10 @@
     {
       "id": "056_registered_session_starter.sql",
       "sha256": "75a80509d0666f80f423f0aea5e8a5bc9206c9b3afd2bafc1bac9324cb9f6b5d"
+    },
+    {
+      "id": "057_atom_skill_branches.sql",
+      "sha256": "ced1b07e99a845483557ff06ea3d9870f23a9b6df822d147d1257edc0ce41eb3"
     }
   ]
 }

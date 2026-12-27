@@ -5879,6 +5879,18 @@ CREATE TABLE IF NOT EXISTS atom_person_keys (
 COMMENT ON TABLE atom_person_keys IS
     'The secret is for Soulstream server use only. No API, MCP setting, agent, prompt or log may carry it.';
 
+CREATE TABLE IF NOT EXISTS atom_skill_branches (
+    atom_node_id UUID PRIMARY KEY,
+    user_id UUID REFERENCES users(id) ON DELETE RESTRICT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_atom_skill_branches_user_id
+    ON atom_skill_branches(user_id, created_at);
+
+COMMENT ON TABLE atom_skill_branches IS
+    'Atom branches for personal skills. A row without a person is their shared parent.';
+
 CREATE TABLE IF NOT EXISTS person_starred_folders (
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
