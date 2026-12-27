@@ -71,7 +71,7 @@ try {
         window.escapes = [];
         document.addEventListener("focusin", event => {
           const modal = document.querySelector('[role="dialog"][data-open]:not(.config-dialog)');
-          if (modal && !modal.contains(event.target) && !event.target.closest('[role="listbox"],[data-base-ui-focus-guard]')) {
+          if (modal && !modal.contains(event.target) && !event.target.closest('[role="listbox"],[data-slot="select-popup"],[data-base-ui-focus-guard]')) {
             window.escapes.push(event.target.outerHTML.slice(0,120));
           }
         });
