@@ -729,7 +729,7 @@ it("upgrades existing grants and handovers to empty agent teams and preserves te
       (${role!.id},'agent_category','view',null,${category!.id},null,null,null),
       (${role!.id},'agent_profile','use',null,null,'helper',null,null),
       (${role!.id},'backend_root','use',null,null,null,null,null),
-      (${role!.id},'backend','use',null,null,null,'codex',null),
+      (${role!.id},'backend','use',null,null,null,'claude',null),
       (${role!.id},'backend_account','use',null,null,null,'codex','node:x')`;
     const [handover] = await sql`INSERT INTO handovers(user_id,atom_state)
       VALUES (${user!.id},'no_account') RETURNING id`;
