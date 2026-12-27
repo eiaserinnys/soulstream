@@ -20,6 +20,7 @@ import { buildCardPrompt, buildCardStatus, buildCardChildSessions } from "./card
 import { mayMeetDependency, newlyMeetsDependency } from "./card_dependency_release.js";
 import type { CardControlPlaneService, CardMutationChange } from "./card_control_plane_service.js";
 import type { CardDispatchRepository, DispatchCard } from "./card_dispatch_repository.js";
+import { resolvePooledDispatchTarget } from "./card_dispatch_pool.js";
 import type { CardRow } from "./control_plane/card_types.js";
 export type CardTarget = {
     sessionId?: string;
@@ -65,6 +66,7 @@ export type CardDispatcherOptions = {
     isInventoryPending?: (nodeId: string) => boolean;
     isNodeConnected?: (nodeId: string) => boolean;
     isNodeSaturated?: (nodeId: string) => boolean;
+    pickLeastLoadedNode?: (candidateNodeIds: readonly string[]) => string | undefined;
 };
 const VERIFICATION_WAKE_GRACE_MS = 5 * 60_000;
 /** One selection seam; the director's global queue is the only scheduling policy. */
@@ -268,9 +270,15 @@ export class CardDispatcher {
             await this.wakeAwaitingVerifications(this.options.now?.() ?? Date.now());
         if (released && settings.startReleasedDependents) {
             const ids = new Set((await this.options.repository.dependents(card.id)).map(item => item.id));
+            const occupancy = await this.options.repository.occupancy();
             for (const waiting of await this.options.repository.queued()) {
                 if (!ids.has(waiting.id) || waiting.assignee_kind === "human" || !waiting.assignee_agent_id) continue;
-                const target = this.options.resolveTarget(waiting);
+                const target = resolvePooledDispatchTarget({
+                    card: waiting, settings, occupancy,
+                    resolveTarget: candidate => this.options.resolveTarget(candidate),
+                    isNodeSaturated: this.options.isNodeSaturated,
+                    pickLeastLoadedNode: this.options.pickLeastLoadedNode,
+                });
                 if (target.available && !this.options.isNodeSaturated?.(target.nodeId)) await this.dispatchCard(waiting,target);
             }
         }
@@ -467,10 +475,15 @@ export class CardDispatcher {
         }
         while (queue.length) {
             const targets = new Map<string, CardTarget>();
+            const occupancy = await this.options.repository.occupancy();
             for (const card of queue)
                 if (card.assignee_kind !== "human" && card.assignee_agent_id)
-                    targets.set(card.id, this.options.resolveTarget(card));
-            const occupancy = await this.options.repository.occupancy();
+                    targets.set(card.id, resolvePooledDispatchTarget({
+                        card, settings, occupancy,
+                        resolveTarget: candidate => this.options.resolveTarget(candidate),
+                        isNodeSaturated: this.options.isNodeSaturated,
+                        pickLeastLoadedNode: this.options.pickLeastLoadedNode,
+                    }));
             const card = pickNextCard(queue, occupancy, settings.nodeConcurrency, c => targets.get(c.id)!.nodeId, this.options.isNodeSaturated);
             if (!card)
                 break;

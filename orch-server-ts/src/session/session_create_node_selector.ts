@@ -242,7 +242,7 @@ function leastLoaded(
 ): NodeProfileCandidate {
   const reported = candidates.flatMap((candidate) => {
     const load = registry.getReportedRunnerLoad(candidate.node.nodeId);
-    return load === undefined ? [] : [{ candidate, load }];
+    return load === undefined ? [] : [{ candidate, node: candidate.node, load }];
   });
   if (reported.length === 0) {
     throw selectionError(
@@ -261,12 +261,30 @@ function leastLoaded(
       "All compatible nodes are at their concurrent session limit",
     );
   }
-  const healthy = available.filter(({ candidate }) => !isResourceOverloaded(candidate.node.resources));
+  const healthy = available.filter(({ node }) => !isResourceOverloaded(node.resources));
   const comparePressure = healthy.length > 0;
   return (comparePressure ? healthy : available)
     .reduce((selected, candidate) =>
       prefersCandidate(candidate, selected, comparePressure) ? candidate : selected,
     ).candidate;
+}
+
+export function selectLeastLoadedCandidateNode(
+  registry: InMemoryNodeRegistry,
+  candidateNodeIds: readonly string[],
+): string | undefined {
+  const loaded = candidateNodeIds.flatMap((nodeId) => {
+    const node = registry.getConnectedNode(nodeId);
+    if (node === undefined) return [];
+    const load = registry.getReportedRunnerLoad(nodeId);
+    if (load === undefined) return [];
+    if (load.runningSessionCount >= load.maxConcurrent || isResourceOverloaded(node.resources)) return [];
+    return [{ node, load }];
+  });
+  if (loaded.length === 0) return undefined;
+  return loaded.reduce((selected, candidate) =>
+    prefersCandidate(candidate, selected, true) ? candidate : selected,
+  ).node.nodeId;
 }
 
 const OVERLOAD_LOAD_PER_CORE = 1.4;
@@ -279,20 +297,20 @@ export function isResourceOverloaded(resources: NodeConnectionSnapshot["resource
   return cpuOverloaded || resources.memory.availableBytes < MIN_AVAILABLE_MEMORY_BYTES;
 }
 
-type ReportedLoad = {
-  candidate: NodeProfileCandidate;
-  load: { runningSessionCount: number; maxConcurrent: number };
+type LoadedNode = {
+  readonly node: NodeConnectionSnapshot;
+  readonly load: { runningSessionCount: number; maxConcurrent: number };
 };
 
 function prefersCandidate(
-  candidate: ReportedLoad,
-  selected: ReportedLoad,
+  candidate: LoadedNode,
+  selected: LoadedNode,
   comparePressure: boolean,
 ): boolean {
   const candidateRatio = loadRatio(candidate.load);
   const selectedRatio = loadRatio(selected.load);
-  const candidateLoad = cpuLoadPerCore(candidate.candidate.node.resources);
-  const selectedLoad = cpuLoadPerCore(selected.candidate.node.resources);
+  const candidateLoad = cpuLoadPerCore(candidate.node.resources);
+  const selectedLoad = cpuLoadPerCore(selected.node.resources);
   if (comparePressure) {
     const candidatePressure = effectivePressure(candidateRatio, candidateLoad);
     const selectedPressure = effectivePressure(selectedRatio, selectedLoad);
