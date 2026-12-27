@@ -33,7 +33,7 @@ export async function requestBoardAuditActor(request: FastifyRequest, resolveUse
   if (request.nodeCredentialPrincipal) return { actorKind: "system", actorSessionId: null, auditChannel: "worker" };
 }
 
-export async function boardAuditActor(sql: PostgresQuerySql, actor: BoardAuditActor): Promise<Pick<AuditEntry, "channel"> & Partial<AuditEntry>> {
+export async function boardAuditActor(sql: PostgresQuerySql, actor: BoardAuditActor, teamLaunchOnly = false): Promise<Pick<AuditEntry, "channel"> & Partial<AuditEntry>> {
   if (actor.actorKind === "agent" && actor.actorSessionId) {
     const chain = await sql<{
       session_id: string; agent_id: string | null; created_by_user_id: string | null;
@@ -54,6 +54,7 @@ export async function boardAuditActor(sql: PostgresQuerySql, actor: BoardAuditAc
     `;
     // Preserve the caller-only audit chain for ordinary launches.
     const teamLaunch = chain.at(-1)?.team;
+    if (!teamLaunch && teamLaunchOnly) return { channel: actor.auditChannel ?? "system" };
     if (!teamLaunch) {
       const root = chain.findIndex(row => !row.caller_session_id);
       if (root >= 0) chain.splice(root + 1);
@@ -69,7 +70,8 @@ export async function boardAuditActor(sql: PostgresQuerySql, actor: BoardAuditAc
     if (teamLaunch) {
       const permission = await resolveAgentEffectivePermission(sql, actor.actorSessionId);
       const people = new Set(permission.invokerChain.flatMap(row => row.userId ? [row.userId] : []));
-      const userId = people.size === 1 ? [...people][0] : undefined;
+      const userId = permission.personOwnedPas ? permission.agentOwnerUserId ?? undefined
+        : people.size === 1 ? [...people][0] : undefined;
       return {
         channel: actor.auditChannel ?? "mcp",
         agentSessionId: isUuid(actor.actorSessionId) ? actor.actorSessionId : undefined,

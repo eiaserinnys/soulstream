@@ -8,6 +8,7 @@ import type { McpHostOptions } from "../src/mcp/types.js";
 import { expect, it, vi } from "vitest";
 import { boardAuditActor } from "../src/audit/board_audit_actor.js";
 import { SessionReadRepository } from "../src/control_plane/repositories/session_read_repository.js";
+import { SessionMutationRepository } from "../src/control_plane/repositories/session_mutation_repository.js";
 import { resolveAgentEffectivePermission, sessionToolOwner } from "../src/session/agent_effective_permission.js";
 import { isEligibleBoardSessionForFolder, readCardBoardSessions } from "../src/session/card_board_connections.js";
 import { captureSteeringLaunchInvokers, recordSteeringDeliveryInvoker, setSteeringExecutionTurn } from "../src/session/steering_delivery_invoker.js";
@@ -68,8 +69,24 @@ it("attributes queued work to the team PAS and any captured sender, never the re
     await sql`INSERT INTO folder_operations(id,folder_id,target_kind,target_id,operation_type,actor_kind,actor_session_id,payload_json,created_at)
       VALUES ('op1','B','card','card','create_card','agent','pas','{"queue":"true"}',now()-interval '1 minute'),
              ('op2','B','card','card','dispatch_card','system',NULL,'{"session_id":"q"}',now())`;
-    await sql`SELECT session_register_with_model_preset('q','n','team',NULL,'claude','p',NULL,'running',now(),now(),NULL,true,false,'not_required',NULL,NULL,NULL,NULL,NULL)`;
-    await sql`UPDATE sessions SET card_id='card' WHERE session_id='q'`;
+    const register = (sessionId: string, cardId?: string) => new SessionMutationRepository(sql).registerSession({
+      idempotencyKey: sessionId, sessionId, nodeId: "worker", agentId: "team", claudeSessionId: null,
+      sessionType: "claude", prompt: "Work", clientId: null, status: "running",
+      createdAt: new Date(), updatedAt: new Date(), callerSessionId: null, predecessorSessionId: null,
+      cardId, callerInfo: {source: "system"},
+    });
+    const creationAudit = async (sessionId: string) => {
+      const [entry] = await sql`SELECT user_id, invoker_chain FROM audit_entries
+        WHERE item_id = ${sessionId} AND action = 'session.create'`;
+      return entry;
+    };
+    await register("q", "card");
+    expect(await creationAudit("q")).toEqual({
+      user_id: null, invoker_chain: [{sessionId: "q"}, {sessionId: "pas"}],
+    });
+    await register("ordinary", "card");
+    const [ordinary] = await sql`SELECT created_by_user_id FROM sessions WHERE session_id = 'ordinary'`;
+    expect(await creationAudit("ordinary")).toEqual({user_id: ordinary!.created_by_user_id, invoker_chain: null});
     const audit = () => boardAuditActor(createFolderContentSqlAdapter(liveSql),{actorKind:"agent",actorSessionId:"q"});
     const system = await audit();
     expect((await resolveAgentEffectivePermission(sql,"q")).ownerEmail).toBeNull();
@@ -77,6 +94,10 @@ it("attributes queued work to the team PAS and any captured sender, never the re
     expect(system.agentOwnerUserId).toBeUndefined();
     expect(system.invokerChain).toEqual([{sessionId:"q"},{sessionId:"pas"}]);
     await sql`INSERT INTO steering_launch_invokers VALUES ('card_operation','op1',ARRAY[${member}::uuid],'{}')`;
+    await sql`INSERT INTO folder_operations(id,folder_id,target_kind,target_id,operation_type,actor_kind,payload_json,created_at)
+      VALUES ('op3','B','card','card','dispatch_card','system','{"session_id":"q-member"}',now())`;
+    await register("q-member", "card");
+    expect(await creationAudit("q-member")).toMatchObject({user_id: member});
     expect((await audit()).userId).toBe(member);
     expect((await resolveAgentEffectivePermission(sql,"q")).ownerEmail).toBe("member@x.test");
     await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,caller_session_id,card_id)
@@ -85,6 +106,32 @@ it("attributes queued work to the team PAS and any captured sender, never the re
       (id,idempotency_key,keys,card_id,session_id,mode,target,previous_status,actor_user_id,state)
       VALUES ('execute','direct-card','{}','card','direct','create','{}','todo','member@x.test','succeeded')`;
     expect((await resolveAgentEffectivePermission(sql,"direct")).ownerEmail).toBe("member@x.test");
+  });
+});
+
+it("keeps the current owner of personal assistants below a team launch", async () => {
+  await withTeam(async ({sql,liveSql},member) => {
+    const [owner] = await sql<{id:string}[]>`INSERT INTO users(email,is_admin) VALUES ('owner@x.test',true) RETURNING id`;
+    const [leaver] = await sql<{id:string}[]>`INSERT INTO users(email,disabled) VALUES ('leaver@x.test',true) RETURNING id`;
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,agent_owner_user_id,caller_session_id,metadata)
+      SELECT child.id, 'team', child.creator, ${owner!.id}, 'pas', metadata
+      FROM sessions CROSS JOIN (VALUES ('own',${owner!.id}::uuid),('given',${leaver!.id}::uuid)) AS child(id,creator)
+      WHERE session_id='pas'`;
+    await sql`WITH h AS (
+      INSERT INTO handovers(user_id,atom_state,ended_at) VALUES (${leaver!.id},'not_connected',now()) RETURNING id
+    ) INSERT INTO handover_items(handover_id,kind,item_id,title,decision,decided_at,given_to_user_id)
+      SELECT id,'persistent_session','given','Assistant','given',now(),${owner!.id} FROM h`;
+    await sql`DELETE FROM role_assignments WHERE principal_kind='agent_profile'`;
+    for (const id of ["own", "given"]) {
+      for (const senders of [[], [{kind: "user" as const, userId: member}]]) {
+        const permission = await resolveAgentEffectivePermission(sql,id,undefined,senders);
+        expect(sessionToolOwner(permission,senders.length > 0)?.ownerEmail).toBe("owner@x.test");
+        expect(permission.explain("B").level).toBe("none");
+      }
+      const audit = await boardAuditActor(createFolderContentSqlAdapter(liveSql),{actorKind:"agent",actorSessionId:id});
+      expect(audit).toMatchObject({userId: owner!.id, agentOwnerUserId: owner!.id,
+        invokerChain: [{sessionId: id,userId: owner!.id},{sessionId:"pas"}]});
+    }
   });
 });
 

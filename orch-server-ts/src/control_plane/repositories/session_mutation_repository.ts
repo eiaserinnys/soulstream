@@ -22,11 +22,13 @@ import { boardAuditActor } from "../../audit/board_audit_actor.js";
 import type { PostgresQuerySql } from "../../runtime/postgres_query_adapter.js";
 
 async function auditSessionCreation(sql: PostgresQuerySql, sessionId: string, callerSessionId: string | null) {
-  const [session] = await sql`SELECT display_name, folder_id, created_by_user_id FROM sessions WHERE session_id = ${sessionId}`;
+  const [session] = await sql`SELECT display_name, folder_id, card_id, created_by_user_id FROM sessions WHERE session_id = ${sessionId}`;
   if (!session) return;
+  // Queued card launches have a recorded dispatch link and no explicit caller.
+  const auditSessionId = callerSessionId ?? (session.card_id ? sessionId : null);
   const actor = await boardAuditActor(sql, {
-    actorKind: callerSessionId ? "agent" : "system", actorSessionId: callerSessionId,
-  });
+    actorKind: auditSessionId ? "agent" : "system", actorSessionId: auditSessionId,
+  }, !callerSessionId);
   // The central launch route records OAuth attribution before dispatch. The worker's
   // registration payload cannot set it, including when registration arrives after a lost ack.
   const [launch] = callerSessionId ? [] : await sql<{ user_id: string; source_client_id: string; actor_label: string; request_id: string }[]>`
@@ -35,10 +37,12 @@ async function auditSessionCreation(sql: PostgresQuerySql, sessionId: string, ca
       AND action = 'session.create.accepted' AND channel = 'mcp' AND source_client_id IS NOT NULL
     ORDER BY occurred_at DESC LIMIT 1
   `;
+  const fallbackUserId = !callerSessionId && !actor.invokerChain && typeof session.created_by_user_id === "string"
+    ? session.created_by_user_id : undefined;
   await recordChange(sql, {
     ...actor,
     action: "session.create", channel: launch ? "mcp" : "worker", itemKind: "session", itemId: sessionId,
-    userId: launch?.user_id ?? actor.userId ?? (!callerSessionId && typeof session.created_by_user_id === "string" ? session.created_by_user_id : undefined),
+    userId: launch?.user_id ?? actor.userId ?? fallbackUserId,
     sourceClientId: launch?.source_client_id, actorLabel: launch?.actor_label, requestId: launch?.request_id,
     itemTitle: typeof session.display_name === "string" ? session.display_name : undefined,
     itemCategory: typeof session.folder_id === "string" ? session.folder_id : undefined,
