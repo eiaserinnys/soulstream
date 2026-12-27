@@ -224,4 +224,48 @@ it("keeps an older full transcript match ahead of more than ten newer partial ma
   expect(answer.results).toHaveLength(10);
   expect(answer.results[0]).toMatchObject({ id: "billing-best", excerpt: expect.stringContaining("billing plan") });
   expect(answer.sources).toContainEqual(expect.objectContaining({ kind: "session", status: "complete" }));
+  await sql`INSERT INTO sessions(session_id,folder_id,display_name,status,session_type,updated_at)
+    VALUES ('split-terms','a','Meeting','idle','claude',now()-interval '3 days'),
+           ('compact-title','a','PR-3140 follow-up','idle','claude',now())`;
+  await sql`INSERT INTO events(session_id,id,event_type,searchable_text)
+    VALUES ('split-terms',1,'user_message','About billing'),
+           ('split-terms',2,'user_message','About a plan'),
+           ('split-terms',3,'user_message','회의정책안')`;
+  await sql`SELECT process_event_search_outbox_batch(500)`;
+  const search = async (q: string) => (
+    await app.inject({ url: "/api/team-search?q=" + encodeURIComponent(q), headers: { person: "a" } })
+  ).json();
+  expect((await search("billing plan")).results.slice(0,2).map((r: { id: string }) => r.id)).toEqual([
+    "billing-best", "split-terms",
+  ]);
+  expect((await search("pr3140")).results).toContainEqual(expect.objectContaining({ id: "compact-title" }));
+  expect((await search("회의정책")).results).toContainEqual(expect.objectContaining({ id: "split-terms" }));
 }, 30000);
+
+it("ranks exact prompts and transcripts ahead of ten newer partial titles", async () => {
+  const { sql } = db;
+  await sql`INSERT INTO sessions(session_id,folder_id,display_name,prompt,status,session_type,updated_at)
+    VALUES ('policy-transcript','a','Meeting',null,'idle','claude',now()-interval '3 days'),
+           ('policy-prompt','a','Planning','Write down the PR review policy','idle','claude',now()-interval '3 days')`;
+  await sql`INSERT INTO sessions(session_id,folder_id,display_name,status,session_type,updated_at)
+    SELECT 'review-title-'||n,'a','Review PR keyboard focus '||n,'idle','claude',now()
+    FROM generate_series(1,10)n`;
+  await sql`INSERT INTO events(session_id,id,event_type,searchable_text)
+    VALUES ('policy-transcript',1,'user_message','We agreed on the PR review policy')`;
+  await sql`SELECT process_event_search_outbox_batch(500)`;
+  const search = async () => (
+    await app.inject({ url: "/api/team-search?q=PR%20review%20policy", headers: { person: "a" } })
+  ).json();
+  const before = await search();
+  expect(before.results.slice(0,2).map((r: { id: string }) => r.id).sort()).toEqual([
+    "policy-prompt", "policy-transcript",
+  ]);
+  expect(before.sources).toContainEqual(expect.objectContaining({ kind: "session", status: "complete" }));
+  await sql`INSERT INTO sessions(session_id,folder_id,display_name,prompt,status,session_type)
+    SELECT 'hidden-policy-'||n,'b','PR review policy','PR review policy','idle','claude'
+    FROM generate_series(1,30)n`;
+  await sql`INSERT INTO events(session_id,id,event_type,searchable_text)
+    SELECT 'hidden-policy-'||n,1,'user_message','PR review policy' FROM generate_series(1,30)n`;
+  await sql`SELECT process_event_search_outbox_batch(500)`;
+  expect(await search()).toEqual(before);
+});

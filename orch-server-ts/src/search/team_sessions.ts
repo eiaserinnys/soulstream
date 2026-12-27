@@ -70,7 +70,6 @@ export async function searchSessions(
   });
 
   const batch = () => ({ results: [...hits.values()], partial: !!reason, ...(reason ? { reason } : {}) });
-  if (hits.size === 10) return batch();
 
   // Expanded mode caps a global index before checking folders. Event mode
   // ranks by global term counts, so even inaccessible messages change order.
@@ -79,44 +78,87 @@ export async function searchSessions(
   await part(async () => {
     const types = sql.array(resolveEventTypes(params));
     const folders = sql.array(ids);
+    const lexicalIds = sql.array([...hits.keys()]);
     const rows = await withSearchDeadline(
       sql,
       deadlineAt,
-      (tx) => tx<(Session & { matched: string })[]>`
-      WITH visible AS MATERIALIZED (
-        SELECT session_id,folder_id,display_name,updated_at,left(prompt,2000) AS prompt
+      (tx) => tx<(Session & { matched: string | null })[]>`
+      WITH query AS (
+        SELECT lower(${q}) AS phrase, session_search_compact(${q}) AS compact,
+          ARRAY(SELECT DISTINCT unnest(event_search_tokenize(${q}))) AS terms
+      ), visible AS MATERIALIZED (
+        SELECT session_id,folder_id,display_name,updated_at,left(prompt,2000) AS prompt,
+          display_name_search_key,prompt_search_key
         FROM sessions WHERE folder_id=ANY(${folders}::text[]) AND coalesce(session_type,'')<>'llm'
-      ), query_terms AS (
-        SELECT DISTINCT term FROM unnest(event_search_tokenize(${q})) AS terms(term)
-      ), matches AS (
-        SELECT s.session_id,m.priority,m.matched,NULL::integer AS event_id
+      ), metadata AS MATERIALIZED (
+        SELECT s.session_id,m.priority,m.matched,
+          coalesce(strpos(lower(m.matched),q.phrase)>0 OR
+            (q.compact<>'' AND starts_with(m.compact,q.compact)),false) AS phrase_match,
+          ARRAY(SELECT unnest(q.terms) INTERSECT SELECT unnest(event_search_tokenize(m.matched))) AS terms
         FROM visible s LEFT JOIN session_digests d USING(session_id)
-        CROSS JOIN LATERAL (VALUES (1,s.display_name),(2,s.prompt),(3,d.highlight),(4,d.narrative)) m(priority,matched)
-        WHERE strpos(lower(m.matched),lower(${q}))>0
-           OR (m.priority=2 AND EXISTS (SELECT 1 FROM query_terms) AND NOT EXISTS (
-             SELECT term FROM query_terms
-             EXCEPT SELECT unnest(event_search_tokenize(m.matched))
-           ))
-        UNION ALL
-        SELECT session_id,5,session_id,id FROM session_id_search(${q},${types}::text[],NULL,${folders}::text[])
-        WHERE strpos(lower(session_id),lower(${q}))>0
-        UNION ALL
-        SELECT session_id,6,searchable_text,id FROM event_search(
+        CROSS JOIN query q
+        CROSS JOIN LATERAL (VALUES (1,s.display_name,s.display_name_search_key),
+          (2,s.prompt,s.prompt_search_key),(3,d.highlight,NULL),(4,d.narrative,NULL)) m(priority,matched,compact)
+        WHERE m.matched IS NOT NULL
+      ), transcript AS MATERIALIZED (
+        SELECT session_id,id FROM event_search(
           ${q},ARRAY(SELECT session_id FROM visible),NULL,${types}::text[],${folders}::text[])
-      ), ranked AS (
-        SELECT *, strpos(lower(matched),lower(${q}))>0 AS phrase_match,
-          (SELECT count(*) FROM query_terms WHERE term=ANY(event_search_tokenize(matched))) AS term_count
-        FROM matches
+      ), term_postings AS (
+        SELECT v.session_id,p.event_id,array_agg(d.term) AS terms
+        FROM query q JOIN event_search_dictionary d ON d.term=ANY(q.terms)
+        CROSS JOIN visible v JOIN event_search_session_keys k USING(session_id)
+        CROSS JOIN LATERAL (
+          SELECT event_id FROM event_search_postings
+          WHERE term_id=d.term_id AND session_key=k.session_key OFFSET 0
+        ) p JOIN transcript t ON t.session_id=v.session_id AND t.id=p.event_id
+        GROUP BY v.session_id,p.event_id
+      ), matches AS MATERIALIZED (
+        SELECT m.session_id,m.priority,m.matched,NULL::integer AS event_id,m.phrase_match,m.terms
+        FROM metadata m CROSS JOIN query q
+        WHERE m.phrase_match OR (m.priority<=2 AND cardinality(m.terms)>0 AND
+          cardinality(m.terms)=cardinality(q.terms))
+          OR (m.priority=1 AND m.session_id=ANY(${lexicalIds}::text[]))
+        UNION ALL
+        SELECT v.session_id,1,NULL,NULL,false,ARRAY[]::text[]
+        FROM visible v WHERE v.display_name IS NULL AND v.session_id=ANY(${lexicalIds}::text[])
+        UNION ALL
+        SELECT s.session_id,5,s.session_id,NULL,true,ARRAY[]::text[]
+        FROM session_id_search(${q},${types}::text[],NULL,${folders}::text[]) s
+        JOIN visible v USING(session_id) CROSS JOIN query q
+        WHERE strpos(lower(s.session_id),q.phrase)>0
+        UNION ALL
+        SELECT t.session_id,6,NULL,t.id,
+          CASE WHEN cardinality(p.terms)=cardinality(q.terms) THEN
+            q.terms=ARRAY[q.phrase] OR EXISTS (
+              SELECT 1 FROM events e WHERE e.session_id=t.session_id AND e.id=t.id
+                AND strpos(lower(e.searchable_text),q.phrase)>0
+            ) ELSE false END, coalesce(p.terms,ARRAY[]::text[])
+        FROM transcript t LEFT JOIN term_postings p ON p.session_id=t.session_id AND p.event_id=t.id
+        CROSS JOIN query q
+      ), coverage AS (
+        SELECT session_id,count(DISTINCT term) AS term_count
+        FROM matches LEFT JOIN LATERAL unnest(terms) AS words(term) ON true
+        GROUP BY session_id
       ), best AS (
-        SELECT DISTINCT ON(session_id) session_id,priority,matched,phrase_match,term_count FROM ranked
-        ORDER BY session_id,priority,phrase_match DESC,term_count DESC,event_id DESC
+        SELECT DISTINCT ON(session_id) * FROM matches
+        ORDER BY session_id,phrase_match DESC,cardinality(terms) DESC,priority,event_id DESC
+      ), winners AS (
+        SELECT v.session_id,v.folder_id,v.display_name,v.updated_at,b.matched,b.event_id,
+          row_number() OVER (ORDER BY b.phrase_match DESC,c.term_count DESC,cardinality(b.terms) DESC,
+            b.priority,v.updated_at DESC NULLS LAST,v.session_id) AS rank
+        FROM best b JOIN visible v USING(session_id) JOIN coverage c USING(session_id)
+        ORDER BY rank LIMIT 10
       )
-      SELECT s.session_id,s.folder_id,s.display_name,s.updated_at,b.matched
-      FROM best b JOIN visible s USING(session_id)
-      ORDER BY b.priority,b.phrase_match DESC,b.term_count DESC,s.updated_at DESC NULLS LAST,s.session_id LIMIT 10`,
+      SELECT w.session_id,w.folder_id,w.display_name,w.updated_at,coalesce(w.matched,e.searchable_text) AS matched
+      FROM winners w LEFT JOIN events e ON e.session_id=w.session_id AND e.id=w.event_id
+      ORDER BY w.rank`,
     );
-    for (const s of rows)
-      add(s.session_id, s.folder_id, s.display_name, buildSearchPreview(s.matched, q), s.updated_at);
+    const fallback = new Map(hits);
+    hits.clear();
+    for (const s of rows) {
+      const excerpt = s.matched ? buildSearchPreview(s.matched, q) : fallback.get(s.session_id)?.excerpt ?? "";
+      add(s.session_id, s.folder_id, s.display_name, excerpt, s.updated_at);
+    }
   });
   return batch();
 }
