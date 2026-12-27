@@ -1,3 +1,4 @@
+import { AgentTeamsTab } from "./AgentTeamsTab";
 import { AtomSettingsTab } from "./config/AtomSettingsTab";
 import { AuditEntriesTab } from "./AuditEntriesTab";
 import { InstallationSettingsTab } from "./installation/InstallationSettingsTab";
@@ -258,6 +259,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 </div>
               ) : selectedDefinition?.id === "recurring_jobs" ? (
                 <RecurringJobsTab api={api?.recurring} assignment={api?.assignment} />
+              ) : selectedDefinition?.id === "agent_teams" ? (
+                <AgentTeamsTab isAdmin={isAdmin} request={api?.request} />
               ) : selectedDefinition?.id === "persistent" ? (
                 <PersistentSessionsTab isAdmin={isAdmin} request={api?.request} assignment={api?.assignment} initialPersistentSessionId={initialPersistentSessionId} onSessionSaved={onPersistentSessionSaved} />
               ) : selectedDefinition?.id === "my_activity" || selectedDefinition?.id === "audit_log" ? (

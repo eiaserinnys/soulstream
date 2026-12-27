@@ -420,6 +420,10 @@
       "label": "반복 작업",
       "description": "반복할 작업과 다음 실행 시점을 관리합니다."
     },
+    "agent_teams": {
+      "label": "에이전트 팀",
+      "description": "구성원을 정하고 폴더에서 팀을 시작합니다."
+    },
     "agents": {
       "label": "에이전트",
       "shortLabel": "에이전트",
