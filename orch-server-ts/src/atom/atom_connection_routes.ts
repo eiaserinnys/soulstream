@@ -77,11 +77,15 @@ export function registerAtomConnectionRoutes(
   const sync = createAtomPermissionSync(dependencies, issuer);
   const personDeps = { ...dependencies, issuer: issuer ?? "" };
   app.get(path + "/person-keys", async (request, reply) => {
-    if (!await requireAdmin(request, reply, access)) return reply;
-    const sql = await dependencies.sql();
+    const email = await requireAdmin(request, reply, access);
+    if (!email) return reply;
+    const { enabled, serverUrl, sql, repo } = await context(email);
+    const current = await repo.connection();
     return sql`SELECT k.user_id, COALESCE(u.display_name,u.email) AS name, k.updated_at,
       CASE WHEN k.admin_off_at IS NOT NULL THEN 'admin_off'
         WHEN u.disabled THEN 'person_off'
+        WHEN NOT ${enabled}::boolean OR ${!current}::boolean THEN 'disconnected'
+        WHEN ${current?.server_url ?? null}::text <> ${serverUrl} OR k.server_url <> ${serverUrl} THEN 'server_changed'
         WHEN k.turned_off_at IS NOT NULL AND k.atom_key_id IS NULL THEN 'duplicate'
         WHEN k.turned_off_at IS NOT NULL THEN 'no_link'
         WHEN k.secret IS NULL THEN 'next_use' ELSE 'working' END AS state
