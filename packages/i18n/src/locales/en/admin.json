@@ -1,4 +1,26 @@
 {
+  "teams": {
+    "title": "Agent teams",
+    "subtitle": "Choose members and start a team in a folder.",
+    "new": "New team",
+    "none": "No teams yet.",
+    "mine": "My teams",
+    "shared": "Shared teams",
+    "others": "Other personal teams",
+    "repair": "Needs repair",
+    "back": "Back to teams",
+    "name": "Name",
+    "description": "Description",
+    "share": "Make a shared team",
+    "delete": "Delete team",
+    "loading": "Loading teams…",
+    "failed": "Could not load teams.",
+    "reload": "Reload",
+    "changed": "The team changed or was deleted. Reload to discard your changes and see the latest list.",
+    "node": "An admin needs to set the default execution node in Settings.",
+    "saveFailed": "Could not save the team. Try again.",
+    "deleteFailed": "Could not delete the team. Try again."
+  },
   "teamMembers": {
     "noLead": "This team has no lead agent.",
     "help": "The team owner or an admin can fix this.",
