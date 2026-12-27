@@ -1,3 +1,4 @@
+import { protectedFolder } from "./folder_project_identity_repository.js";
 import { registerCardRoutes, cardRouteAuthRequirements } from "../cards/card_routes.js";
 import type { CardControlPlaneService } from "../cards/card_control_plane_service.js";
 import { registerFolderWorkspaceRoutes, folderWorkspaceRouteAuthRequirements, dashboardFolderActor, folderOperationError } from "./folder_workspace_routes.js";
@@ -182,12 +183,22 @@ export function registerFolderRoutes(
       const isMove = (item: FolderReorderInput) => hasOwn(item, "parentFolderId") && item.parentFolderId !== parents.get(item.id);
       // Refuse a drag re-parent before writing its sibling order changes.
       const ordered = [...items.value.filter(isMove), ...items.value.filter(item => !isMove(item))];
+      const changes = [];
       for (const item of ordered) {
         const snapshot = await cards.getFolder(item.id);
         if (!snapshot) return reply.code(404).send({ detail: { error: { code: "FOLDER_NOT_FOUND", message: item.id } } });
         const { id, ...update } = item;
-        await options.projectIdentityService.mutateFromFolder({ folderId: id, update,
-          expectedVersion: snapshot.folder.version, idempotencyKey: randomUUID(),
+        const folder = snapshot.folder;
+        if (folder.kind === "home" || folder.kind === "people_root") {
+          if (hasOwn(update, "parentFolderId") && update.parentFolderId !== folder.parent_folder_id) throw protectedFolder();
+          update.parentFolderId = folder.parent_folder_id;
+        } else if (isMove(item) && item.parentFolderId && (await cards.getFolderRow(item.parentFolderId))?.kind === "people_root") {
+          throw protectedFolder();
+        }
+        changes.push({ folderId: id, update, expectedVersion: folder.version });
+      }
+      for (const change of changes) {
+        await options.projectIdentityService.mutateFromFolder({ ...change, idempotencyKey: randomUUID(),
           actor: { actorKind: "user", actorUserId: actor.actorUserId! } });
       }
       return reply.send({ success: true });

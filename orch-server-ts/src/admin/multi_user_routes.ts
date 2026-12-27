@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
-import { ensureHome } from "../folders/homes.js";
+import type { HomeProvisioner } from "../folders/homes.js";
 import { multiUserState, saveMultiUser } from "../settings/multi_user.js";
 import { requireAdmin, type AdminAccessProvider } from "./admin_access.js";
 
@@ -10,6 +10,7 @@ export function registerMultiUserRoutes(
   access: AdminAccessProvider,
   sql: SqlClient,
   legacy: () => boolean,
+  provision: HomeProvisioner,
 ) {
   const db = sql as unknown as LivePostgresSql;
   app.route({
@@ -37,7 +38,7 @@ export function registerMultiUserRoutes(
           return reply.code(409).send({ code: "VERSION_CONFLICT" });
         if (body.enabled)
           for (const user of await sql`SELECT email FROM users WHERE NOT disabled ORDER BY email`)
-            await ensureHome(db, String(user.email));
+            await provision(String(user.email));
       }
       const people = await sql`SELECT u.id, u.email, u.display_name AS "displayName", f.id AS "homeFolderId"
       FROM users u LEFT JOIN folders f ON f.home_user_id=u.id WHERE NOT u.disabled ORDER BY u.email`;

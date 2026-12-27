@@ -1,5 +1,5 @@
 import { registerMultiUserRoutes } from "./admin/multi_user_routes.js";
-import { installHomeRetry } from "./folders/homes.js";
+import { ensureHome, installHomeRetry, type FolderSync } from "./folders/homes.js";
 import { effectiveSessionPerson } from "./session/effective_session_person.js";
 import { createAtomAutoSync } from "./atom/atom_auto_sync.js";
 import { RuntimeConfigRuleError } from "./system/runtime_config_issue.js";
@@ -588,7 +588,10 @@ export async function createLiveProductionApplication(
   if (!config.typesafe_api_key) {
     context.warn("TYPESAFE_API_KEY is not configured; expanded session search will use local ranking.");
   }
+  const homeSql = await sqlResolver.resolveSql();
+  const provisionHome = (email: string): Promise<void> => ensureHome(homeSql, email, folderSync);
   const dbCatalogRepository = createLiveDbCatalogRepository({
+    provisionHome,
     systemTimezone: installationSettings.systemTimezone,
     sqlResolver,
     searchDbConnectionFactory,
@@ -1011,6 +1014,7 @@ export async function createLiveProductionApplication(
       systemTimezone: installationSettings.systemTimezone,
       findSessionNode: dbCatalogRepository.findSessionOwnerNodeId,
       dbSqlResolver: sqlResolver,
+      provisionHome,
       agentAttachmentRegistration: {
         authBearerToken: config.auth_bearer_token,
         environment: config.environment,
@@ -1080,8 +1084,7 @@ export async function createLiveProductionApplication(
       return rows.length > 0;
     },
   });
-  folderProjectIdentityService = guardMethods(new FolderProjectIdentityService({
-    repository: folderProjectIdentityRepository,
+  const folderSync: FolderSync = {
     hydratePage: async (pageId) => {
       if (!pageYjsService) throw new Error("Page Yjs service is not initialized");
       await pageYjsService.hydrateCommittedPage(`page:${pageId}`);
@@ -1090,6 +1093,9 @@ export async function createLiveProductionApplication(
       await broadcastCatalogSnapshot(providers.folderRoutes.provider, runtimeServices.sessionBroadcaster);
     },
     onPageUpdated: createPageUpdatedEmitter(runtimeServices.sessionBroadcaster),
+  };
+  folderProjectIdentityService = guardMethods(new FolderProjectIdentityService({
+    repository: folderProjectIdentityRepository, ...folderSync,
   }), overrides.pageGate ?? unrestrictedPageGate(), ["create", "mutateFromFolder", "mutateFromPage"]);
   const ephemeralProcessEnv = overrides.turnSummaryProcessEnv ?? process.env;
   const ephemeralCodexPath = overrides.turnSummaryCodexPath ??
@@ -1330,7 +1336,7 @@ export async function createLiveProductionApplication(
   const atomAutoSync = atomConnection && createAtomAutoSync({
     ...atomConnection, issuer: config.soulstream_public_url, warn: context.warn,
   });
-  installHomeRetry(providers.authRoutes.jwt, productionSql as unknown as import("./runtime/live_db_sql.js").LivePostgresSql);
+  installHomeRetry(providers.authRoutes.jwt, provisionHome);
   const app = createApp({
     auditRoutes: { access: adminAccess, sql: productionSql, resolvePerson: resolveDashboardPerson },
     oauthRoutes: {
@@ -1553,7 +1559,7 @@ export async function createLiveProductionApplication(
     coordinatorSettingsRoutes: { ...adminAccess, resolveSql: resolveSqlClient },
     cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
   });
-  registerMultiUserRoutes(app, adminAccess, productionSql, () => config.legacy_service_access === "on");
+  registerMultiUserRoutes(app, adminAccess, productionSql, () => config.legacy_service_access === "on", provisionHome);
   registerRuntimeConfigRoutes(app, {
     ...adminAccess,
     sql: resolveSqlClient,

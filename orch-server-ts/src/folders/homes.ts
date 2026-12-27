@@ -1,3 +1,4 @@
+import type { FolderProjectIdentityServiceConfig } from "./folder_project_identity_contracts.js";
 import type { AuthJwtHelper } from "../auth/auth_routes.js";
 import { randomUUID } from "node:crypto";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
@@ -5,15 +6,18 @@ import { multiUserState } from "../settings/multi_user.js";
 import { SqlFolderProjectIdentityRepository } from "./folder_project_identity_repository.js";
 import { FolderProjectIdentityService } from "./folder_project_identity_service.js";
 
-export async function ensureHome(sql: LivePostgresSql, email: string) {
+export type HomeProvisioner = (email: string) => Promise<void>;
+export type FolderSync = Pick<FolderProjectIdentityServiceConfig, "hydratePage" | "onCommitted" | "onPageUpdated">;
+
+export async function ensureHome(sql: LivePostgresSql, email: string, sync: FolderSync) {
   try {
     if (!(await multiUserState(sql)).enabled) return;
     const [person] = await sql`SELECT id, display_name FROM users WHERE email=${email} AND NOT disabled`;
     if (!person) return;
     const userId = String(person.id);
     const name = String(person.display_name ?? "").trim() || email.split("@")[0];
-    const root = await ensureFolder(sql, "People", null, null);
-    await ensureFolder(sql, "Home: " + name, userId, root);
+    const root = await ensureFolder(sql, "People", null, null, sync);
+    await ensureFolder(sql, "Home: " + name, userId, root, sync);
   } catch {
     console.warn("Home provisioning failed. Will retry at sign-in.");
   }
@@ -24,12 +28,13 @@ async function ensureFolder(
   base: string,
   userId: string | null,
   parentFolderId: string | null,
+  sync: FolderSync,
 ) {
   const repository = new SqlFolderProjectIdentityRepository(
     { resolveSql: async () => sql, close: async () => {} },
     userId ? { kind: "home", userId } : { kind: "people_root" },
   );
-  const service = new FolderProjectIdentityService({ repository, hydratePage: async () => {} });
+  const service = new FolderProjectIdentityService({ repository, ...sync });
   const actor = { actorKind: "system" as const };
   for (let attempt = 0; ; attempt++) {
     const [existing] = userId
@@ -64,11 +69,11 @@ async function ensureFolder(
 }
 
 // Dashboard, OIDC and directory sign-ins share the same issuer.
-export function installHomeRetry(jwt: AuthJwtHelper, sql: LivePostgresSql) {
+export function installHomeRetry(jwt: AuthJwtHelper, provision: HomeProvisioner) {
   const issueToken = jwt.issueToken.bind(jwt);
   jwt.issueToken = async (user) => {
     const token = await issueToken(user);
-    await ensureHome(sql, user.email);
+    await provision(user.email);
     return token;
   };
 }

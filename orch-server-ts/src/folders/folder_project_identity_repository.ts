@@ -113,14 +113,17 @@ export class SqlFolderProjectIdentityRepository implements FolderProjectIdentity
       if (!locked[0] || locked[0].pageId !== input.binding.pageId) {
         throw new Error(`folder project identity mapping changed: ${input.binding.folderId}`);
       }
-      if (input.title !== locked[0].name || input.archived !== locked[0].archived || hasOwn(input.update, "parentFolderId") || hasOwn(input.update, "sortOrder")) {
+      const siblingReorder = typeof input.update.sortOrder === "number"
+        && input.update.parentFolderId === locked[0].parentFolderId;
+      if (input.title !== locked[0].name || input.archived !== locked[0].archived ||
+          (!siblingReorder && (hasOwn(input.update, "parentFolderId") || hasOwn(input.update, "sortOrder")))) {
         const [row] = await transaction`SELECT kind, home_user_id FROM folders WHERE id = ${input.binding.folderId}`;
         if (row?.kind !== "normal" && !(this.builtin?.kind === "home" && row?.home_user_id === this.builtin.userId)) throw protectedFolder();
       }
       if (locked[0].version !== input.expectedVersion) {
         throw new CardVersionConflict("folder", input.binding.folderId, input.expectedVersion, locked[0].version);
       }
-      if (hasOwn(input.update, "parentFolderId")) {
+      if (!siblingReorder && hasOwn(input.update, "parentFolderId")) {
         await assertParent(transaction, input.update.parentFolderId ?? null, input.binding.folderId);
       }
       const destination = input.update.parentFolderId ?? null;

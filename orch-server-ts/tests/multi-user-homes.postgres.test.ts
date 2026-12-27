@@ -1,3 +1,6 @@
+import { PageRepository } from "../src/page/page_repository.js";
+import { PageYjsService } from "../src/page/page_service.js";
+import { openLivePageDocument } from "./page/page_live_document.js";
 import { CardRepository } from "../src/cards/control_plane/card_repository.js";
 import { registerFolderRoutes } from "../src/folders/folder_routes.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
@@ -24,6 +27,42 @@ it("provisions private homes only on opt-in and protects their identities while 
   const { sql } = db;
   const live = sql as unknown as LivePostgresSql;
   const app = Fastify();
+  const resolver = { resolveSql: async () => live, close: async () => {} };
+  const pages = new PageYjsService({ repository: new PageRepository(resolver) });
+  const notifications: string[] = [];
+  let broadcasts = 0;
+  const sync = {
+    hydratePage: (id: string) => pages.hydrateCommittedPage("page:" + id),
+    onCommitted: async () => {
+      broadcasts++;
+    },
+    onPageUpdated: ({ pageId }: { pageId: string }) => {
+      notifications.push(pageId);
+    },
+  };
+  const provisionHome = (email: string) => ensureHome(live, email, sync);
+  async function editOpenPage(id: string, change: () => Promise<unknown>) {
+    const doc = await openLivePageDocument(pages, id);
+    const before = broadcasts;
+    notifications.length = 0;
+    try {
+      await change();
+      expect(broadcasts).toBeGreaterThan(before);
+      expect(notifications).toContain(id);
+      const [row] = await sql`SELECT version, title FROM pages WHERE id=${id}`;
+      expect((await pages.getPage(id)).page).toMatchObject({ title: row!.title, version: Number(row!.version) });
+      const edits = async () =>
+        (await sql`SELECT count(*)::int AS count FROM board_yjs_updates WHERE document_name=${"page:" + id}`)[0]!
+          .count;
+      const previous = await edits();
+      doc.edit((d) => {
+        d.getMap("edit").set("marker", randomUUID());
+      });
+      await expect.poll(edits, { timeout: 5000 }).toBeGreaterThan(previous);
+    } finally {
+      await doc.close();
+    }
+  }
   try {
     await sql`INSERT INTO users(email, display_name, is_admin, disabled) VALUES
       ('admin@test',null,true,false),('a@test','Twin',false,false),('b@test','Twin',false,false),('d@test',null,false,true)`;
@@ -39,19 +78,20 @@ it("provisions private homes only on opt-in and protects their identities while 
       },
       sql,
       () => legacy,
+      provisionHome,
     );
     const url = "/api/admin/multi-user";
     const get = () => app.inject({ url });
     const put = (expectedVersion: number, enabled = true) =>
       app.inject({ method: "PUT", url, payload: { enabled, expectedVersion } });
-    const resolver = { resolveSql: async () => live, close: async () => {} };
-    const users = createIdentityAwareAdminUsersRepository({ sqlResolver: resolver });
+
+    const users = createIdentityAwareAdminUsersRepository({ sqlResolver: resolver, provisionHome });
     const folders = new FolderProjectIdentityService({
       repository: new SqlFolderProjectIdentityRepository({
         resolveSql: async () => live,
         close: async () => {},
       }),
-      hydratePage: async () => {},
+      ...sync,
     });
     const adapted = createFolderContentSqlAdapter(live);
     const cards = new CardControlPlaneService(adapted, { appendEventTx: async () => 0 });
@@ -104,7 +144,7 @@ it("provisions private homes only on opt-in and protects their identities while 
     agent = false;
     expect((await put(0)).json().code).toBe("LEGACY_SERVICE_ACCESS_ENABLED");
     legacy = false;
-    const invites = invitations(resolver, { enabled: async () => false }, async () => false);
+    const invites = invitations(resolver, { enabled: async () => false }, async () => false, provisionHome);
     await sql`INSERT INTO user_identities(user_id,provider,issuer,subject,last_login_at) SELECT id,'ldap','directory',email,now() FROM users WHERE is_admin`;
     async function join(address: string) {
       const { token } = await invites.create(email, address);
@@ -115,7 +155,7 @@ it("provisions private homes only on opt-in and protects their identities while 
       issueToken: () => "signed-in",
       verifyToken: () => null,
     };
-    installHomeRetry(jwt, live);
+    installHomeRetry(jwt, provisionHome);
     expect(await jwt.issueToken({ email })).toBe("signed-in");
     expect(await sql`SELECT id FROM folders WHERE kind <> 'normal'`).toHaveLength(0);
     const operation = () => ({ actor: { actorKind: "system" as const }, idempotencyKey: randomUUID() });
@@ -136,12 +176,14 @@ it("provisions private homes only on opt-in and protects their identities while 
     const visible = (await readFolderPolicy(live, a.home_user_id)).visible;
     expect(visible).toContain(a.id);
     expect(visible).not.toContain(b.id);
-    await users.updateUser("a@test", { displayName: "New" }, email);
+    await editOpenPage(a.id, () => users.updateUser("a@test", { displayName: "New" }, email));
+    expect((await sql`SELECT title FROM pages WHERE id=${a.id}`)[0]?.title).toBe("Home: New");
     expect((await sql`SELECT name FROM folders WHERE id=${a.id}`)[0]?.name).toBe("Home: New");
     expect((await put(1, false)).statusCode).toBe(200);
     const repository = new CardRepository(adapted);
-    await expect(adapted.begin(tx => repository.patchFolderTx(tx, b.id, { archived: true }, Number(b.version))))
-      .rejects.toMatchObject({ code: "BUILT_IN_FOLDER" });
+    await expect(
+      adapted.begin((tx) => repository.patchFolderTx(tx, b.id, { archived: true }, Number(b.version))),
+    ).rejects.toMatchObject({ code: "BUILT_IN_FOLDER" });
     const child = await folders.create({ ...operation(), name: "Inside", parentFolderId: b.id });
     await expect(
       folders.mutateFromFolder({
@@ -167,8 +209,10 @@ it("provisions private homes only on opt-in and protects their identities while 
             url: "/api/folders/reorder",
             payload: [{ id: f.id, sortOrder: 4, parentFolderId: child.id }],
           }),
-        ])
+        ]) {
           expect(response.statusCode, response.body).toBe(403);
+          if (viewer === "admin@test") expect(response.json().detail.error.code).toBe("BUILT_IN_FOLDER");
+        }
         await expect(catalog.deleteFolder(f.id)).rejects.toThrow("BUILT_IN_FOLDER");
         await expect(catalog.setFolderParent(f.id, child.id)).rejects.toThrow("BUILT_IN_FOLDER");
         for (const tool of [folderObjectHandlers.rename_folder, folderObjectHandlers.archive_folder]) {
@@ -226,7 +270,33 @@ it("provisions private homes only on opt-in and protects their identities while 
       await sql`SELECT f.id FROM folders f JOIN pages p ON p.id=f.project_page_id WHERE f.id=${child.id} AND f.parent_folder_id=${b.id} AND p.title='Ordinary'`,
     ).toHaveLength(1);
     await users.updateUser("d@test", { disabled: false }, email);
-    await join("late@example.org");
+    const rootId = roots[0]!.id;
+    const mounts = () => sql`SELECT l.target_page_id FROM block_links l JOIN blocks b ON b.id=l.source_block_id
+      WHERE b.page_id=${rootId} AND l.link_kind='mount'`;
+    const beforeJoin = await mounts();
+    await editOpenPage(rootId, () => join("late@example.org"));
+    const afterJoin = await mounts();
+    expect(afterJoin).toHaveLength(beforeJoin.length + 1);
+    const [joined] =
+      await sql`SELECT project_page_id FROM folders JOIN users ON users.id=folders.home_user_id WHERE users.email='late@example.org'`;
+    expect(afterJoin).toContainEqual({ target_page_id: joined!.project_page_id });
+    const siblings =
+      await sql`SELECT id FROM folders WHERE parent_folder_id IS NULL AND kind='normal' ORDER BY name`;
+    const order = [siblings[1]!.id, rootId, siblings[0]!.id];
+    const reorder = (payload: object[]) => app.inject({ method: "PATCH", url: "/api/folders/reorder", payload });
+    const result = await reorder(order.map((id, sortOrder) => ({ id, sortOrder, parentFolderId: null })));
+    expect(result.statusCode, result.body).toBe(200);
+    const readOrder = () =>
+      sql`SELECT id, sort_order FROM folders WHERE parent_folder_id IS NULL ORDER BY sort_order`;
+    const saved = await readOrder();
+    expect(saved).toEqual(order.map((id, sort_order) => ({ id, sort_order })));
+    const refused = await reorder([
+      { id: order[0], sortOrder: 7, parentFolderId: order[2] },
+      { id: rootId, sortOrder: 8, parentFolderId: order[2] },
+    ]);
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json().detail.error.code).toBe("BUILT_IN_FOLDER");
+    expect(await readOrder()).toEqual(saved);
     expect((await get()).json().people.filter((p: { homeFolderId: string }) => !p.homeFolderId)).toEqual([]);
     await sql`ALTER TABLE folders ADD CONSTRAINT simulate_failure CHECK (name <> 'Home: retry')`;
     await join("retry@example.org");
@@ -239,12 +309,13 @@ it("provisions private homes only on opt-in and protects their identities while 
       (await get()).json().people.find((p: { email: string }) => p.email === "retry@example.org").homeFolderId,
     ).toBeNull();
     await sql`ALTER TABLE folders DROP CONSTRAINT simulate_failure`;
-    await Promise.all([ensureHome(live, "retry@example.org"), ensureHome(live, "retry@example.org")]);
+    await Promise.all([provisionHome("retry@example.org"), provisionHome("retry@example.org")]);
     expect(await sql`SELECT id FROM folders WHERE name='Home: retry'`).toHaveLength(1);
     expect((await put(4)).json().people.every((p: { homeFolderId: string }) => p.homeFolderId)).toBe(true);
     expect(await sql`SELECT id FROM audit_entries WHERE action LIKE 'multi_user.%'`).toHaveLength(5);
   } finally {
     await app.close();
+    await pages.close();
     await db.cleanup();
   }
 }, 60000);

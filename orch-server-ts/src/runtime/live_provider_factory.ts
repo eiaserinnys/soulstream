@@ -233,6 +233,7 @@ export type LiveSessionStatisticsProvider = SessionStatisticsRouteOptions & {
 };
 
 export type CreateLiveOrchestratorProviderBundleOptions = {
+  readonly provisionHome?: import("../folders/homes.js").HomeProvisioner;
   readonly mcpConfigChanged?: () => void;
   readonly accountViewer?: (email: string) => Promise<Viewer | null>;
   notifyAuditFailure?: (email: string) => Promise<boolean>;
@@ -279,7 +280,7 @@ export function createLiveOrchestratorProviderBundle(
   }) : undefined;
   const access = dbSqlResolver && passwordSettings ? installAccess(dbSqlResolver, passwordSettings.configured) : undefined;
   const legacy = async () => (await configProvider.getConfig()).legacy_service_access === "on";
-  const invites = dbSqlResolver && passwordSettings ? invitations(dbSqlResolver, passwordSettings, legacy) : undefined;
+  const invites = dbSqlResolver && passwordSettings ? invitations(dbSqlResolver, passwordSettings, legacy, options.provisionHome) : undefined;
   const commands = options.runtimeServices.routeOptions.sessionActionCommandRoutes;
   const agentOwnerAccessChange = dbSqlResolver && commands ? createAgentOwnerAccessChange({
     ...commands,

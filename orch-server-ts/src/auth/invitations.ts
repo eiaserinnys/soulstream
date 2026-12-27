@@ -1,4 +1,4 @@
-import { ensureHome } from "../folders/homes.js";
+import type { HomeProvisioner } from "../folders/homes.js";
 import { recordChange } from "../audit/audit_writer.js";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -15,6 +15,7 @@ export function invitations(
   db: LiveDbSqlResolver,
   password: { enabled(): Promise<boolean> },
   legacy: () => Promise<boolean>,
+  provision?: HomeProvisioner,
 ) {
   async function guard(actor: string) {
     await requirePasswordLoginDisabled(password);
@@ -107,7 +108,7 @@ export function invitations(
           await recordChange(tx, { action: `auth.sign_in.${provider}`, channel: "web", userId: String(identity.user_id) }, "sign_in");
           return email;
         });
-        if (accepted) await ensureHome(sql, accepted);
+        if (accepted) await provision?.(accepted);
         return accepted;
       } catch (error) {
         if (postgresErrorCode(error) === "23505") return null;
