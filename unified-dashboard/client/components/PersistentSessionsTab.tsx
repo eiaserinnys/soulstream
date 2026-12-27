@@ -1,3 +1,4 @@
+import { TeamAssistantAction } from "./TeamAssistantAction";
 import { useRetryFocus } from "./useRetryFocus";
 import { adminTranslation } from "./config/admin-translation";
 import { useTranslation } from "react-i18next";
@@ -65,7 +66,8 @@ type Translate = ReturnType<typeof useTranslation>["t"];
 /** 서버가 분명히 거절한 응답(4xx)이 아니면 요청이 처리됐는지 알 수 없다. */
 const isClearRejection = (caught: unknown) => caught instanceof HttpResponseError && caught.status < 500;
 
-export function PersistentSessionsTab({ request, assignment, initialPersistentSessionId, onSessionSaved }: {
+export function PersistentSessionsTab({ isAdmin, request, assignment, initialPersistentSessionId, onSessionSaved }: {
+  isAdmin?: boolean;
   request?: typeof fetch;
   assignment?: AssignmentData;
   /** 처음 읽은 목록에서 이 세션을 골라 연다. 없는 id면 고르지 않는다. */
@@ -277,7 +279,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
         {sessions.map((session) => <SettingsListRow
           key={session.session_id}
           title={session.display_name ?? t("jobs.persistent.unnamed")}
-          meta={`${agentLabel(session, t)} · ${currentModelText(session, t)}`}
+          meta={`${session.pas_kind === "team" ? t("jobs.persistent.team") + " · " : ""}${agentLabel(session, t)} · ${currentModelText(session, t)}`}
           selected={selected?.session_id === session.session_id}
           onSelect={() => choose(session)}
         />)}
@@ -285,7 +287,10 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
     </div>}>
       {selected || defaults ? <SettingsDetailHeader selectableTitle={Boolean(selected)}
         title={selected ? selected.display_name ?? t("jobs.persistent.unnamed") : t("jobs.persistent.newPersistentSession")}
-        actions={selected ? <Button type="button" size="sm" variant="outline" disabled={busy || details.pending || nodeUnknown} onClick={() => void release()}>{t("jobs.persistent.release")}</Button> : null}
+        subtitle={selected?.pas_kind === "team" ? t("jobs.persistent.team") : null}
+        actions={selected ? <>
+          {isAdmin && selected.pas_kind !== "main" ? <TeamAssistantAction key={selected.session_id} session={selected} request={request} disabled={busy || details.pending} onSaved={applySaved} get={api.get} /> : null}
+          <Button type="button" size="sm" variant="outline" disabled={busy || details.pending || nodeUnknown} onClick={() => void release()}>{t("jobs.persistent.release")}</Button></> : null}
       /> : null}
 
       {error && !selected ? <SettingsAlert key={error.key} scrollIntoView><span data-v3-selectable-content="true">{error.message}</span></SettingsAlert> : null}

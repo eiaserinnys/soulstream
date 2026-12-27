@@ -21,7 +21,7 @@ export async function authorizeWorkerAgentSteering(options: {
   }
   const historical = turnId ? await readSteeringTurnInvokers(options.sql as unknown as SqlClient, sessionId, turnId) : [];
   const effective = await resolveAgentEffectivePermission(options.sql, sessionId, undefined, historical);
-  if (!effective.ownerEmail) throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Session owner required", 403);
+  if (!effective.teamLaunch && !effective.ownerEmail) throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Session owner required", 403);
   await requireTurn(effective.access, options.sessions, targetId, sessionId, true);
   await options.profileUse?.requireResume(targetId, async agentId => {
     if (!(await effective.resolveProfileUse())(agentId)) throw new ProfileUseDenied(agentId);

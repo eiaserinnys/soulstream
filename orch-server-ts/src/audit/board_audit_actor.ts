@@ -1,3 +1,5 @@
+import { cardLaunchJoins, launchParentId, resolveAgentEffectivePermission } from "../session/agent_effective_permission.js";
+import { effectiveSessionPerson } from "../session/effective_session_person.js";
 import type { PostgresQuerySql } from "../runtime/postgres_query_adapter.js";
 import type { AuditEntry } from "./audit_writer.js";
 import { isUuid } from "../http/uuid.js";
@@ -31,20 +33,52 @@ export async function requestBoardAuditActor(request: FastifyRequest, resolveUse
   if (request.nodeCredentialPrincipal) return { actorKind: "system", actorSessionId: null, auditChannel: "worker" };
 }
 
-export async function boardAuditActor(sql: PostgresQuerySql, actor: BoardAuditActor): Promise<Pick<AuditEntry, "channel"> & Partial<AuditEntry>> {
+export async function boardAuditActor(sql: PostgresQuerySql, actor: BoardAuditActor, teamLaunchOnly = false): Promise<Pick<AuditEntry, "channel"> & Partial<AuditEntry>> {
   if (actor.actorKind === "agent" && actor.actorSessionId) {
-    const chain = await sql<{ session_id: string; agent_id: string | null; created_by_user_id: string | null }[]>`
+    const chain = await sql<{
+      session_id: string; agent_id: string | null; created_by_user_id: string | null;
+      person: string | null; caller_session_id: string | null; team: boolean;
+    }[]>`
       WITH RECURSIVE chain AS (
-        SELECT session_id, agent_id, created_by_user_id, caller_session_id, ARRAY[session_id] AS path
-        FROM sessions WHERE session_id = ${actor.actorSessionId}
+        SELECT session_id, ARRAY[session_id] AS path FROM sessions WHERE session_id = ${actor.actorSessionId}
         UNION ALL
-        SELECT parent.session_id, parent.agent_id, parent.created_by_user_id, parent.caller_session_id,
-               chain.path || parent.session_id
-        FROM chain JOIN sessions parent ON parent.session_id = chain.caller_session_id
-        WHERE NOT parent.session_id = ANY(chain.path)
+        SELECT parent.session_id, chain.path || parent.session_id
+        FROM chain JOIN sessions s USING(session_id)
+        ${cardLaunchJoins(sql)}
+        JOIN sessions parent ON parent.session_id = ${launchParentId(sql)}
+        WHERE s.pas_kind IS DISTINCT FROM 'team' AND NOT parent.session_id = ANY(chain.path)
       )
-      SELECT session_id, agent_id, created_by_user_id FROM chain ORDER BY cardinality(path)
+      SELECT s.session_id,s.agent_id,s.created_by_user_id,s.caller_session_id,
+        ${effectiveSessionPerson(sql)} AS person, s.pas_kind='team' AS team
+      FROM chain JOIN sessions s USING(session_id) ORDER BY cardinality(path)
     `;
+    // Preserve the caller-only audit chain for ordinary launches.
+    const teamLaunch = chain.at(-1)?.team;
+    if (!teamLaunch && teamLaunchOnly) return { channel: actor.auditChannel ?? "system" };
+    if (!teamLaunch) {
+      const root = chain.findIndex(row => !row.caller_session_id);
+      if (root >= 0) chain.splice(root + 1);
+    }
+    const changed = chain.find(row => row.person !== row.created_by_user_id);
+    if (changed?.person) {
+      chain.splice(chain.indexOf(changed) + 1);
+      const recipient = changed.person;
+      for (const row of chain) {
+        if (row.created_by_user_id === changed.created_by_user_id) row.created_by_user_id = recipient;
+      }
+    }
+    if (teamLaunch) {
+      const permission = await resolveAgentEffectivePermission(sql, actor.actorSessionId);
+      const people = new Set(permission.invokerChain.flatMap(row => row.userId ? [row.userId] : []));
+      const userId = permission.launchPasOwnerUserId ?? (people.size === 1 ? [...people][0] : undefined);
+      return {
+        channel: actor.auditChannel ?? "mcp",
+        agentSessionId: isUuid(actor.actorSessionId) ? actor.actorSessionId : undefined,
+        agentProfileId: permission.agentProfileId ?? undefined,
+        agentOwnerUserId: permission.team ? undefined : userId,
+        userId, invokerChain: permission.invokerChain,
+      };
+    }
     return {
       channel: actor.auditChannel ?? "mcp",
       agentSessionId: isUuid(actor.actorSessionId) ? actor.actorSessionId : undefined,

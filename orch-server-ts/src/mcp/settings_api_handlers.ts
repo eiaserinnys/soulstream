@@ -6,6 +6,7 @@ export const settingsApiHandlers = {
     if (context.principal !== "internal" || !context.callerSessionId?.trim()) return errorResult("A trusted caller session is required");
     if (!options.app) return errorResult("Settings API is unavailable");
     const owner = await options.resolveSessionOwner?.(context.callerSessionId.trim());
+    if (owner?.team && !owner.ownerEmail) return errorResult("One person must ask for this action.");
     if (owner?.access?.restricted !== false) return errorResult("Admin access required");
     const path = args.path as string;
     const pathname = path.split("?", 1)[0]!;

@@ -127,7 +127,7 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
           throw error;
         }
       }
-      callerInfo = { source: "agent", agent_node: nodeId, agent_id: session.agent_id, email: owner.ownerEmail };
+      callerInfo = { source: "agent", agent_node: nodeId, agent_id: session.agent_id, ...(owner.ownerEmail && { email: owner.ownerEmail }) };
     }
     if (!definition) return reply.code(404).send();
     const controller = new AbortController();

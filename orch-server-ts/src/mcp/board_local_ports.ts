@@ -70,8 +70,9 @@ export function createBoardLocalPorts(options: McpHostOptions, context: McpCallC
       if (options.board.resolveMoveAccess) {
         const owner = (context.oauthPerson && { ownerEmail: context.oauthPerson.email }) ?? context.ownedAgent ?? (context.callerSessionId
           ? await options.resolveSessionOwner?.(context.callerSessionId) : null);
-        if (!owner?.ownerEmail) throw new Error("Folder access denied");
-        const access = await options.board.resolveMoveAccess(owner.ownerEmail);
+        const access = owner && "team" in owner && owner.team ? owner.access
+          : owner?.ownerEmail ? await options.board.resolveMoveAccess(owner.ownerEmail) : null;
+        if (!access) throw new Error("Folder access denied");
         if (access.restricted) {
           policy = folderPolicy(access);
           if (!policy) throw new Error("Folder access denied");

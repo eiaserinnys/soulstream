@@ -10,8 +10,43 @@
     "replace": "保存管理员密钥",
     "replaceAction": "更换管理员密钥",
     "disconnect": "断开连接",
-    "disconnectDetail": "断开连接会清除此服务器的文件夹映射和权限导入状态。",
-    "serverChangedDetail": "保存新服务器的密钥会清除现有的文件夹映射和权限导入状态。",
+    "disconnectDetail": "断开连接会清除此服务器的文件夹映射和权限导入状态。个人密钥将被清除，管理员关闭的密钥仍保持关闭。",
+    "serverChangedDetail": "保存新服务器的密钥会清除现有的文件夹映射和权限导入状态。个人密钥将被清除，管理员关闭的密钥仍保持关闭。",
+    "personal": {
+      "title": "个人密钥",
+      "intro": "Soulstream 在服务器上使用这些密钥，让每个人只能看到自己有权阅读的 Atom 结果。",
+      "empty": "首次使用需要密钥的功能时，Soulstream 会创建密钥。",
+      "failed": "无法加载个人密钥。",
+      "changed": "上次更改",
+      "make": "创建新密钥",
+      "busy": "正在创建…",
+      "state": {
+        "working": "密钥可正常使用。",
+        "next_use": "已就绪。下次需要时会创建密钥。",
+        "disconnected": "未使用。Soulstream 中的 Atom 已关闭或未连接。",
+        "server_changed": "未使用。Atom 地址已更改，请输入新服务器的管理员密钥。",
+        "duplicate": "已关闭。其他人使用了同一 Atom 账号，请在 Atom 中修正关联。",
+        "no_link": "Soulstream 已关闭此密钥，通常是因为 Atom 中的登录关联未经确认。关联正确时，下次使用会恢复。",
+        "person_off": "已关闭。此用户在 Soulstream 中已停用。",
+        "admin_off": "管理员在 Atom 中关闭或删除了此密钥。只有管理员在这里创建新密钥后才能恢复。"
+      },
+      "hint": {
+        "disabled": "请先在 Soulstream 中开启 Atom。",
+        "disconnected": "请先连接 Atom。",
+        "server_changed": "请先输入新服务器的管理员密钥。",
+        "unavailable": "请等 Atom 响应后重试连接。"
+      },
+      "error": {
+        "disconnected": "请先连接 Atom。",
+        "server_changed": "请先输入新服务器的管理员密钥。",
+        "no_link": "请在 Atom 中确认此人的登录关联。",
+        "atom_person_off": "请在 Atom 中启用此用户。",
+        "person_off": "请在 Soulstream 中启用此用户。",
+        "duplicate": "已关闭。其他人使用了同一 Atom 账号，请在 Atom 中修正关联。",
+        "not_admin_off": "已有人创建了新密钥。请重新加载列表。",
+        "unavailable": "无法创建密钥，请重试。"
+      }
+    },
     "parentBranch": "返回上一级",
     "openBranch": "浏览下级分支",
     "cancel": "取消",

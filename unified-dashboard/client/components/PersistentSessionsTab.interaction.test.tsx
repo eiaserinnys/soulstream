@@ -491,9 +491,96 @@ describe("PersistentSessionsTab", () => {
     expect(document.body.textContent).toContain("새마음 관제");
   });
 
-  async function renderTab(request: typeof fetch) {
+  // Team ownership
+  it("warns directly when there is no profile role", async () => {
+    const row = session({ session_id: "a", display_name: "Alpha", agent_id: null });
+    await renderTab(server({ sessions: [row] }).request, true);
+    await waitFor(() => expect(findButtonContaining("Alpha")).toBeDefined());
+    flushSync(() => findButtonContaining("Alpha")!.click());
+    clickButtonSync("팀 도우미로 만들기");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("프로필에 역할이 없어");
+  });
+
+  it.each([["team", false], [null, false], ["main", true]] as const)("checks labels and controls for %s", async (pas_kind, isAdmin) => {
+    const row = { ...session({ session_id: "a", display_name: "Alpha" }), pas_kind };
+    await renderTab(server({ sessions: [row] }).request, isAdmin);
+    await waitFor(() => expect(findButtonContaining("Alpha")).toBeDefined());
+    flushSync(() => findButtonContaining("Alpha")!.click());
+    expect(findButtonContaining("Alpha")!.textContent?.includes("팀")).toBe(pas_kind === "team");
+    expect(document.querySelector("header")?.textContent?.includes("팀")).toBe(pas_kind === "team");
+    expect(findButton("팀 도우미로 만들기")).toBeUndefined();
+    expect(findButton("개인에게 넘기기")).toBeUndefined();
+  });
+
+  it("keeps the draft and recipient through refusals and updates both views on success", async () => {
+    const row = { ...session({ session_id: "a", display_name: "Alpha" }), pas_kind: "extra" };
+    const base = server({ sessions: [row] });
+    const posts: unknown[] = [];
+    const statuses = [409, 500, 204, 422, 409, 204];
+    await renderTab(async (input, init) => {
+      if (!String(input).startsWith("/api/admin/agent-owners")) return base.request(input, init);
+      if (!init?.body) return jsonResponse({ users: ["a", "b"].map(id => ({ id, email: id + "@test.org" })) });
+      posts.push([input, init.method, JSON.parse(String(init.body))]);
+      const status = statuses.shift();
+      if (status === 204) row.pas_kind = String(input).endsWith("make-team") ? "team" : "extra";
+      return new Response(status === 204 ? null : "Choose an enabled user", { status });
+    }, true);
+    await waitFor(() => expect(findButtonContaining("Alpha")).toBeDefined());
+    flushSync(() => findButtonContaining("Alpha")!.click());
+    typeIntoSync(nameInput(), "draft");
+    const dialog = () => document.querySelector('[role="dialog"]');
+    const submit = () => flushSync(() => dialog()!.querySelectorAll("button")[dialog()!.querySelectorAll("button").length - 1].click());
+    async function refusal(text: string) {
+      const confirm = dialog()!.querySelector<HTMLButtonElement>('[data-slot="dialog-footer"] button:last-child')!;
+      confirm.focus();
+      const count = posts.length;
+      submit();
+      expect(document.activeElement).toBe(confirm);
+      expect(confirm.disabled).toBe(false);
+      expect(confirm.getAttribute("aria-disabled")).toBe("true");
+      submit();
+      expect(posts).toHaveLength(count + 1);
+      await waitFor(() => expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain(text));
+      expect(document.activeElement).toBe(confirm);
+      expect(confirm.hasAttribute("aria-disabled")).toBe(false);
+    }
+    clickButtonSync("팀 도우미로 만들기");
+    await refusal("인계 페이지");
+    await refusal("저장하지 못했습니다");
+    submit();
+    await waitFor(() => expect(findButton("개인에게 넘기기")).toBeDefined());
+    expect(nameInput().value).toBe("draft");
+    expect(findButtonContaining("Alpha")?.textContent).toContain("팀");
+    clickButtonSync("개인에게 넘기기");
+    const select = () => dialog()!.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    await waitFor(() => expect(select()).toBeTruthy());
+    async function pick(index: number) {
+      flushSync(() => select().click());
+      await waitFor(() => expect(document.querySelectorAll('[role="option"]')).toHaveLength(2));
+      const option = document.querySelectorAll<HTMLElement>('[role="option"]')[index];
+      flushSync(() => option.dispatchEvent(new MouseEvent("mousemove", { bubbles: true })));
+      flushSync(() => option.click());
+      await macrotasks(2);
+    }
+    await pick(0);
+    await refusal("다른 사람");
+    expect(select().textContent).toContain("a@test.org");
+    await refusal("새로고침");
+    await pick(1);
+    expect(select().textContent).toContain("b@test.org");
+    submit();
+    await waitFor(() => expect(findButton("팀 도우미로 만들기")).toBeDefined());
+    expect(nameInput().value).toBe("draft");
+    expect(findButtonContaining("Alpha")?.textContent).not.toContain("팀");
+    expect(posts).toEqual([
+      ...Array(3).fill(["/api/admin/agent-owners/make-team", "POST", { id: "a" }]),
+      ...["a", "a", "b"].map(owner_user_id => ["/api/admin/agent-owners/hand-over", "POST", { kind: "persistent_session", id: "a", owner_user_id }]),
+    ]);
+  });
+
+  async function renderTab(request: typeof fetch, isAdmin = false) {
     view = createDomView();
-    view.renderSync(createElement(PersistentSessionsTab, { request }));
+    view.renderSync(createElement(PersistentSessionsTab, { request, isAdmin }));
     await macrotasks(1);
   }
 

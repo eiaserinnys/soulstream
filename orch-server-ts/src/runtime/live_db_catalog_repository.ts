@@ -640,7 +640,7 @@ function createSessionResourceAccessRepository(
     async getSessionAccessRecord(sessionId) {
       const sql = await sqlResolver.resolveSql();
       const rows = await sql`
-        SELECT session_id, folder_id, session_type,${effectiveSessionPerson(sql)} AS access_user_id FROM session_get(${sessionId}) s LIMIT 1
+        SELECT session_id, folder_id, session_type,COALESCE(${effectiveSessionPerson(sql)},s.created_by_user_id) AS access_user_id FROM session_get(${sessionId}) s LIMIT 1
       `;
       const row = rows[0];
       if (row === undefined) return null;

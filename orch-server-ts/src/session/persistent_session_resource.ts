@@ -21,6 +21,7 @@ export type PersistentSettingsView = Omit<StoredPersistentSettings, "default_mod
   { default_model: PersistentModelSelectionView; fallback_models: PersistentModelSelectionView[]; notify_node_connected: boolean };
 
 export type PersistentSessionResource = {
+  pas_kind: string | null;
   persistent_report: PersistentReportEntry[];
   session_id: string;
   display_name: string | null;
@@ -91,6 +92,7 @@ export function buildPersistentSessionResource(
       };
   return {
     session_id: String(row.session_id),
+    pas_kind: stringOrNull(row.pas_kind),
     display_name: typeof row.display_name === "string" ? row.display_name : null,
     node_id: stringOrNull(row.node_id),
     folder_id: stringOrNull(row.folder_id),
