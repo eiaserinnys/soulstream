@@ -123,7 +123,7 @@
     "extensions": [".ts", ".tsx", ".mjs", ".cjs", ".js", ".json", ".html", ".sh", ".py", ".easignore"],
     "testDirectories": ["orch-server-ts/tests", "soul-server-ts/tests", "unified-dashboard/e2e"],
     "testExtensions": [".ts", ".tsx", ".mjs", ".cjs", ".js"],
-    "allow": "\\.(type-test|type-contract|test-fixture|fixture|native|web|ios|android)\\.|(^|/)(index|main|production_main|App)\\.tsx?$|^soul-app/src/(test-support|test-utils)/",
+    "allow": "\\.(type-test|type-contract|test-fixture|fixture|native|web|ios|android)\\.|(^|/)(index|main|production_main|App)\\.tsx?$|^soul-app/src/(test-support|test-utils)/|^orch-server-ts/src/atom/atom_skill_branches\\.ts$",
     "wireSchemaPackage": "packages/wire-schema/package.json"
   },
   "stateMachinePackages": ["orch", "worker"]
