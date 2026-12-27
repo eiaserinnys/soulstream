@@ -58,7 +58,7 @@ describe("PushNotifier", () => {
     });
     const { notifier, provider } = createHarness({ loadRecipientLanguage });
     const account = { accountId: "account", accountEmail: "account@example.com" };
-    await notifier.notifyCard({ nodeId: "node-a", cardId: "card-a", folderId: "folder-a", title: "Work", kind: "review" });
+    await notifier.notifyCard({ nodeId: "node-a", cardId: "card-a", folderId: "folder-a", title: "Work", kind: "review" }, "owner@example.com");
     await notifier.notifyClaudeAccountRelogin({ ...account, nodeId: "node-a" });
     await notifier.notifyCentralClaudeAccountRelogin({ ...account, ownerEmail: " central@example.com " });
     expect(loadRecipientLanguage.mock.calls).toEqual([["owner@example.com"], ["owner@example.com"], ["central@example.com"]]);
@@ -141,21 +141,21 @@ describe("PushNotifier", () => {
       title: "작업",
       kind: "question",
       question: "방향 확인",
-    })).toBe(false);
+    }, "owner@example.com")).toBe(false);
     expect(await harness.notifier.notifyCard({
       nodeId: "node-a",
       cardId: "card-a",
       folderId: "folder-a",
       title: "작업",
       kind: "review",
-    })).toBe(true);
+    }, "owner@example.com")).toBe(true);
     expect(await harness.notifier.notifyCard({
       nodeId: "node-a",
       cardId: "card-b",
       folderId: "hidden",
       title: "제외",
       kind: "review",
-    })).toBe(false);
+    }, "owner@example.com")).toBe(false);
 
     expect(harness.provider.send).toHaveBeenCalledOnce();
     expect(harness.provider.send).toHaveBeenCalledWith("token-1", "검수 요청: 작업", "검수 요청: 작업", {
@@ -235,7 +235,7 @@ describe("PushNotifier", () => {
       folderId: "folder-a",
       title: "작업",
       kind: "review",
-    });
+    }, "owner@example.com");
 
     expect(provider.send).toHaveBeenCalledTimes(3);
     expect(repository.deleteToken).toHaveBeenCalledOnce();
@@ -377,6 +377,7 @@ function createHarness(options: {
     provider,
     warn,
     notifier: new PushNotifier({
+      canRead: async () => true,
       canSeeClaudeAccount: options.canSeeClaudeAccount,
       provider,
       repository,
@@ -452,3 +453,50 @@ function sessionEvent(sessionId: string, event: Record<string, unknown>): NodeRe
 }
 
 let nextEventId = 1;
+
+it.each([
+  ["review", "handoff first"], ["review", "handoff second"],
+  ["question", "handoff first"], ["question", "handoff second"],
+] as const)("sends one alert for a %s with the %s", async (kind, order) => {
+  const { notifier, provider } = createHarness();
+  const email = "owner@example.com";
+  const card = { nodeId: "node-a", cardId: "card-a", folderId: "folder-a", title: "Work" };
+  const turn = () => notifier.notifyCard({ ...card, kind: "user_turn", operationId: "turn" }, email);
+  const concrete = () => kind === "review"
+    ? notifier.notifyCard({ ...card, kind, operationId: "review" }, email)
+    : notifier.notifyCardQuestion({ ...card, ownerEmail: email, cardTitle: card.title, questionId: "q", question: "Pick one" });
+  const [first, second] = order === "handoff first" ? [turn, concrete] : [concrete, turn];
+  await expect(first()).resolves.toBe(true);
+  await expect(second()).resolves.toBe(false);
+  await expect(notifier.notifyCardQuestion({
+    ...card, ownerEmail: email, cardTitle: card.title, questionId: "q2", question: "Another question",
+  })).resolves.toBe(true);
+  expect(provider.send).toHaveBeenCalledTimes(2);
+});
+
+it("still sends a card question when the workspace mute lookup fails", async () => {
+  const catalog = createCatalog();
+  catalog.listFolders = async () => { throw new Error("catalog unavailable"); };
+  const { notifier, provider, warn } = createHarness({ catalog });
+  await expect(notifier.notifyCardQuestion({
+    ownerEmail: "owner@example.com", cardId: "card", cardTitle: "Work",
+    folderId: "folder", questionId: "q", question: "Pick one",
+  })).resolves.toBe(true);
+  expect(provider.send).toHaveBeenCalledOnce();
+  expect(warn).toHaveBeenCalledOnce();
+});
+
+it("delivers a question when a concurrent handoff fails Expo delivery", async () => {
+  const provider = createProvider(async (_token, _title, _body, data) => data.kind === "card_user_turn"
+    ? { ok: false, invalidToken: false }
+    : OK);
+  const { notifier } = createHarness({ provider });
+  const email = "owner@example.com";
+  const card = { cardId: "card", folderId: "folder" };
+  const first = notifier.notifyCard({ ...card, nodeId: "node", title: "Work", kind: "user_turn" }, email);
+  const second = notifier.notifyCardQuestion({
+    ...card, ownerEmail: email, cardTitle: "Work", questionId: "q", question: "Pick one",
+  });
+  expect(await Promise.all([first, second])).toEqual([false, true]);
+  expect(provider.send).toHaveBeenCalledTimes(2);
+});

@@ -109,7 +109,7 @@ export type CardMutationParams = CardActorParams & { ruleDepth?:1; cardId: strin
 class CardNowUnchanged extends Error {
   constructor(readonly folderId:string) { super(); }
 }
-export type CardMutationChange = {result:CardMutationResult;previousStatus?:CardStatus;previousAssigneeSessionId?:string | null;committedCard?:CardRow;deliveries?:readonly RegisteredCardNotice[]};
+export type CardMutationChange = {result:CardMutationResult;previousStatus?:CardStatus;previousTurn?:CardNowTurn;previousAssigneeSessionId?:string | null;committedCard?:CardRow;deliveries?:readonly RegisteredCardNotice[]};
 type CreateCardParams = CardActorParams & {
   reviewSessionId?: string;
   authorizeReviewSession?: (owner:string,folder:string|null)=>void;
@@ -142,7 +142,7 @@ export class CardControlPlaneService {
     onReportsChanged?: PublishPersistentReports,
     private readonly warn: (message: string) => void = console.warn,
     corsAllowedOrigins: readonly string[] = [],
-    private readonly onQuestionAsked?: (input:{cardId:string;questionId:string})=>void | Promise<void>,
+    private readonly onQuestionAsked?: (input:{cardId:string;questionId:string;actorUserId?:string})=>void | Promise<void>,
     appendTimeline?: AppendReportTimeline,
     private readonly attachmentPreparation?: CardAttachmentSourceStoreDeps,
     private readonly control?: { validateReviewer?:import("./card_policy.js").ValidateReviewer; presets?:Presets; systemTimezone?: () => string; requireProfile?: (actor: FolderActorParams, agentId: string, tx: RepositorySql) => Promise<void> }) {
@@ -787,7 +787,7 @@ export class CardControlPlaneService {
       await this.patchDecisionWrites(sql,card,writes,params,eventId);
     });
     if (!result.idempotent && !editing && this.onQuestionAsked) {
-      try { await this.onQuestionAsked({ cardId:params.cardId,questionId }); }
+      try { await this.onQuestionAsked({ cardId:params.cardId,questionId,...(params.actorKind === "user" && params.actorUserId ? { actorUserId:params.actorUserId } : {}) }); }
       catch (error) { this.warn(`카드 질문 판 게시 실패(카드 ${params.cardId}): ${String(error)}`); }
     }
     return result;
@@ -1028,7 +1028,7 @@ export class CardControlPlaneService {
           await this.broadcastDependents(card.id);
       } })).catch(error=>translateAssigneeConflict(this.repoSql,error,
         typeof clean.assignee_session_id === "string" ? clean.assignee_session_id : params.actorSessionId ?? card.assignee_session_id));
-    if (!result.idempotent && notifyMutation) this.onMutation?.({result,previousStatus,previousAssigneeSessionId,committedCard,deliveries});
+    if (!result.idempotent && notifyMutation) this.onMutation?.({result,previousStatus,previousTurn:previousCard?.now?.turn,previousAssigneeSessionId,committedCard,deliveries});
     if(linked.length)await this.afterCommitMaintenance(linked);
     await this.queueCardLinkTargets(queueTargets);
     return result;

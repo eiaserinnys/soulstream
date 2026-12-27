@@ -21,6 +21,36 @@ export function createLiveUserPreferencesRepository(
       `;
       return (rows[0] as UserPreferencesRecord | undefined) ?? null;
     },
+    async patchNotifications(email, patch) {
+      try {
+        const sql = await options.sqlResolver.resolveSql();
+        const rows = await sql`
+          INSERT INTO user_preferences (email, prefs, updated_at)
+          VALUES (${email}, jsonb_build_object('notifications', ${sql.json(patch)}::jsonb), NOW())
+          ON CONFLICT (email) DO UPDATE SET
+            prefs = user_preferences.prefs || jsonb_build_object(
+              'notifications',
+              COALESCE(user_preferences.prefs->'notifications', '{}'::jsonb)
+                || (EXCLUDED.prefs->'notifications')
+                || jsonb_build_object(
+                  'categories',
+                  COALESCE(user_preferences.prefs->'notifications'->'categories', '{}'::jsonb)
+                    || COALESCE(EXCLUDED.prefs->'notifications'->'categories', '{}'::jsonb)
+                )
+            ),
+            updated_at = NOW()
+          RETURNING email, prefs, background_blob, background_mime, updated_at
+        `;
+        const row = rows[0] as UserPreferencesRecord | undefined;
+        if (!row) throw new Error("notification preferences upsert did not return a row");
+        return row;
+      } catch (error) {
+        if (postgresErrorCode(error) === "23503") {
+          throw new UserPreferencesForeignKeyViolationError(errorMessage(error));
+        }
+        throw error;
+      }
+    },
     async put(email, prefs, putOptions) {
       try {
         const sql = await options.sqlResolver.resolveSql();
@@ -29,7 +59,8 @@ export function createLiveUserPreferencesRepository(
           INSERT INTO user_preferences (email, prefs, background_blob, background_mime, updated_at)
           VALUES (${email}, ${sql.json(prefs)}::jsonb, NULL, NULL, NOW())
           ON CONFLICT (email) DO UPDATE SET
-            prefs = EXCLUDED.prefs,
+            prefs = CASE WHEN user_preferences.prefs->'notifications' IS NULL THEN EXCLUDED.prefs
+              ELSE EXCLUDED.prefs || jsonb_build_object('notifications', user_preferences.prefs->'notifications') END,
             background_blob = CASE
               WHEN ${clearBackground} THEN NULL
               ELSE user_preferences.background_blob
@@ -60,7 +91,8 @@ export function createLiveUserPreferencesRepository(
           INSERT INTO user_preferences (email, prefs, background_blob, background_mime, updated_at)
           VALUES (${email}, ${sql.json(prefs)}::jsonb, ${input.blob}, ${input.mime}, NOW())
           ON CONFLICT (email) DO UPDATE SET
-            prefs = EXCLUDED.prefs,
+            prefs = CASE WHEN user_preferences.prefs->'notifications' IS NULL THEN EXCLUDED.prefs
+              ELSE EXCLUDED.prefs || jsonb_build_object('notifications', user_preferences.prefs->'notifications') END,
             background_blob = EXCLUDED.background_blob,
             background_mime = EXCLUDED.background_mime,
             updated_at = NOW()

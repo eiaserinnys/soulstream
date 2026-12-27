@@ -42,7 +42,7 @@ export function createCardControlPlaneServiceProvider(options: {
   onReportsChanged?: PublishPersistentReports;
   appendTimeline?: AppendReportTimeline;
   corsAllowedOrigins?: readonly string[];
-  onQuestionAsked?: (input:{cardId:string;questionId:string})=>void | Promise<void>;
+  onQuestionAsked?: (input:{cardId:string;questionId:string;actorUserId?:string})=>void | Promise<void>;
   attachmentPreparation?: CardAttachmentSourceStoreDeps;
   requireProfile?: (actor: import('./control_plane/card_types.js').FolderActorParams, agentId: string, tx: RepositorySql) => Promise<void>;
 }): () => Promise<CardControlPlaneService> {
