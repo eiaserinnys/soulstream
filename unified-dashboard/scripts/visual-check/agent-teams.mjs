@@ -77,6 +77,7 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
   const dialog = page.locator(".approved-dialog").last();
   const check = async (control, description) => {
     try { await expect(control).toBeFocused(); } catch (error) {
+      console.error(description, await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 240)));
       await record("- Fail – " + description);
       throw error;
     }
@@ -147,6 +148,8 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
     for (const level of size < 1024 ? ["view", "use", "edit"] : ["edit"]) {
       const row = list.locator("[data-settings-list-row]").filter({hasText:level});
       await row.focus();
+      await settle();
+      await expect(row).toBeFocused();
       await page.keyboard.press("Enter");
       const target = level === "edit" ? page.getByTestId("agent-teams").locator("input").first() : button(t.back);
       await target.waitFor();
@@ -155,6 +158,8 @@ await Promise.all([[1440,"en","light"],[360,"ko","dark"],[360,"en","light"],[144
       if (level !== "edit") await button(t.back).click();
     }
     await button(m.remove).focus();
+    await settle();
+    await expect(button(m.remove)).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(button(m.remove)).toHaveCount(0);
     await settle();
