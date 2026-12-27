@@ -61,7 +61,7 @@ describe("live user preferences repository", () => {
       "INSERT INTO user_preferences (email, prefs, background_blob, background_mime, updated_at)",
     );
     expect(sql).toContain("VALUES (?, ?::jsonb, NULL, NULL, NOW())");
-    expect(sql).toContain("ON CONFLICT (email) DO UPDATE SET prefs = EXCLUDED.prefs");
+    expect(sql).toContain("ON CONFLICT (email) DO UPDATE SET prefs = CASE WHEN user_preferences.prefs->'notifications' IS NULL THEN EXCLUDED.prefs ELSE EXCLUDED.prefs || jsonb_build_object('notifications', user_preferences.prefs->'notifications') END");
     expect(sql).toContain(
       "background_blob = CASE WHEN ? THEN NULL ELSE user_preferences.background_blob END",
     );
@@ -114,7 +114,7 @@ describe("live user preferences repository", () => {
     );
     expect(sql).toContain("VALUES (?, ?::jsonb, ?, ?, NOW())");
     expect(sql).toContain(
-      "ON CONFLICT (email) DO UPDATE SET prefs = EXCLUDED.prefs, background_blob = EXCLUDED.background_blob, background_mime = EXCLUDED.background_mime, updated_at = NOW()",
+      "ON CONFLICT (email) DO UPDATE SET prefs = CASE WHEN user_preferences.prefs->'notifications' IS NULL THEN EXCLUDED.prefs ELSE EXCLUDED.prefs || jsonb_build_object('notifications', user_preferences.prefs->'notifications') END, background_blob = EXCLUDED.background_blob, background_mime = EXCLUDED.background_mime, updated_at = NOW()",
     );
     expect(sql).toContain(
       "RETURNING email, prefs, background_blob, background_mime, updated_at",

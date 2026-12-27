@@ -6,6 +6,9 @@ import { NodeEventIngressController } from "../src/node/event_ingress_controller
 import { EventIngressProtocolConflict } from "../src/node/event_ingress_repository.js";
 import type { EventAppendBatch } from "../src/node/event_ingress_types.js";
 
+import { createSessionNotificationSink } from "../src/notifications/session_notification_sink.js";
+import type { NodeRegistryEvent } from "../src/node/registry.js";
+
 const STREAM_ID = "018f47b7-c6de-7d64-9c8d-0b62cbbb2e10";
 
 describe("NodeEventIngressController", () => {
@@ -902,6 +905,41 @@ describe("NodeEventIngressController", () => {
         },
       }],
     });
+  });
+
+  it("pushes only a newly applied termination, even when later updates repeat the error", async () => {
+    const notifySession = vi.fn();
+    const sink = createSessionNotificationSink({
+      resolveSession: async () => ({ email: "user@example.test", ownsFailure: false, child: false }),
+      findFolder: () => null, notifier: { notifySession },
+    });
+    for (const [eventId, duplicateReceipt, applied, terminationId] of [
+      [101, false, true, 101], [101, true, true, 101], [102, false, false, 101],
+      [103, false, true, 101], [104, false, true, 104],
+    ] as const) {
+      const value = batch(1);
+      const events: NodeRegistryEvent[] = [];
+      const controller = createController({
+        committer: { commitBatch: async () => [{
+          envelope: value.events[0], eventId, duplicateReceipt,
+          sessionEffectApplication: { applied, canonicalSession: {
+            status: "error", termination_reason: "error_aborted",
+            termination_event_id: terminationId, last_event_id: eventId,
+          } },
+        }] },
+        receiveCommittedEvent: (data: Record<string, unknown>) => data.type === "session_updated"
+          ? [{ type: "node_session_session_updated", nodeId: "node-a", committedIngress: true, data }] : [],
+        publish: (updates: NodeRegistryEvent[]) => events.push(...updates),
+      });
+      controller.enqueue(value as unknown as Record<string, unknown>);
+      await controller.drain();
+      expect(events).toHaveLength(1);
+      await sink(events);
+    }
+    const id = batch(1).events[0]!.session_id;
+    expect(notifySession.mock.calls.map(([input]) => input.dedupeKey)).toEqual([
+      `session-error:${id}:101`, `session-error:${id}:104`,
+    ]);
   });
 
   it("projects a terminal effect into session cache before publishing session_ended", async () => {

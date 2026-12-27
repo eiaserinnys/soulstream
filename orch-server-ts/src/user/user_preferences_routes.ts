@@ -2,6 +2,12 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import { normalizeEmailText, timestampTextOrNull } from "../http/input_helpers.js";
 
+import {
+  normalizeNotificationPreferences,
+  parseNotificationPreferencesPatch,
+  type NotificationPreferencesPatch,
+} from "../notifications/notification_preferences.js";
+
 const EMAIL_RE = /^[^@\s]+@[^@\s]+$/;
 const ALLOWED_APPEARANCES = new Set(["system", "light", "dark", "solarized-light"]);
 const ALLOWED_WALLPAPER_MODES = new Set(["bokeh", "metal", "photo", "plain"]);
@@ -57,6 +63,7 @@ export type UserPreferencesRecord = {
 };
 
 export type UserPreferencesRepository = {
+  patchNotifications?: (email: string, patch: NotificationPreferencesPatch) => Promise<UserPreferencesRecord>;
   get: (email: string) => Promise<UserPreferencesRecord | null> | UserPreferencesRecord | null;
   put: (
     email: string,
@@ -94,6 +101,8 @@ export class UserPreferencesRouteError extends Error {
 export const userPreferencesRouteAuthRequirements = {
   "GET /api/user/preferences": true,
   "PUT /api/user/preferences": true,
+  "GET /api/user/preferences/notifications": true,
+  "PATCH /api/user/preferences/notifications": true,
 } as const;
 
 export function registerUserPreferencesRoutes(
@@ -106,6 +115,29 @@ export function registerUserPreferencesRoutes(
 
     const row = await options.repository.get(email.value);
     return serializePreferences(row ?? defaultPreferences(email.value));
+  });
+
+  app.get("/api/user/preferences/notifications", async (request, reply) => {
+    const email = await requestUserPreferencesEmail(options, request);
+    if (!email.ok) return userPreferencesError(reply, email.error);
+    const row = await options.repository.get(email.value);
+    return notificationPreferencesFromUserPrefs(row?.prefs);
+  });
+
+  app.patch("/api/user/preferences/notifications", async (request, reply) => {
+    const email = await requestUserPreferencesEmail(options, request);
+    if (!email.ok) return userPreferencesError(reply, email.error);
+
+    const patch = parseNotificationPreferencesPatch(request.body);
+    if (patch === null) return reply.code(400).send({ detail: "Invalid notification preferences" });
+    const patchNotifications = options.repository.patchNotifications;
+    if (!patchNotifications) return reply.code(503).send({ detail: "Notification preferences unavailable" });
+    try {
+      const row = await patchNotifications(email.value, patch);
+      return notificationPreferencesFromUserPrefs(row.prefs);
+    } catch (error) {
+      return userPreferencesWriteError(reply, error);
+    }
   });
 
   app.put("/api/user/preferences", async (request, reply) => {
@@ -325,6 +357,10 @@ function isSafeBackgroundUrl(value: string): boolean {
 
 function errorName(error: unknown): string {
   return error instanceof Error ? error.name : "";
+}
+
+export function notificationPreferencesFromUserPrefs(value: unknown) {
+  return normalizeNotificationPreferences(userPreferencesSource(value).notifications);
 }
 
 function userPreferencesSource(value: unknown): Record<string, unknown> {

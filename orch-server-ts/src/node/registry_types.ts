@@ -157,6 +157,8 @@ export type NodeSessionUpdatedEvent = {
   data: Record<string, unknown>;
   /** Set only by the orchestrator after the durable ingress transaction commits. */
   committedIngress?: true;
+  /** Freshly applied effect only. Replays also carry canonical session state. */
+  appliedEventId?: number;
 };
 
 export type NodeSessionDeletedEvent = {
