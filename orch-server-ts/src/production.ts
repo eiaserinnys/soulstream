@@ -52,6 +52,7 @@ import { resolveAgentEffectivePermission, sessionToolOwner } from "./session/age
 import type { AgentProfileRecord } from "./node/agent_profile_routes.js";
 import { findModelPreset, findModelProvider, resolvePresetProvider, type ModelPreset, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import { projectRuntimeExecution } from "./node/agent_profile_execution.js";
+import { isAskRun } from "./mcp/ask_assistant.js";
 import { atomAttributionNextTurn } from "./session/single_run_person.js";
 import { selectTurnAccounts, steeringNextTurn, requireWorkerScope, type ExecutionAccounts } from "./session/session_command_router.js";
 import { knownModelCatalog, knownModelPresetsAndAliases } from "./model/model_catalog_source.js";
@@ -2566,6 +2567,7 @@ export function buildProductionRouteOptions({
     ...(folderControlPlaneServiceProvider ? {
       mcpHostRoutes: {
         teamSearch,
+        ...(conversationSql && { askSql: conversationSql, isAskRun: (id: string) => isAskRun(conversationSql, id) }),
         workerRepositories: persistenceRepositoryProvider,
         single, legacyServiceAccess: config.legacyServiceAccess,
         systemBearerToken: config.systemBearerToken,

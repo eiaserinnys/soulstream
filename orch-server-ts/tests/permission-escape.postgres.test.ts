@@ -151,6 +151,13 @@ it.each(["view", "use"] as const)("limits %s to A across central tools and card 
           ...(forged && { callerInfo: { source: "system", email: "owner@local" } }),
         } },
       });
+      const ask = await app.inject({
+        method: "POST", url: "/api/mcp/host/ask_assistant", headers: relayHeaders,
+        payload: { args: { person: "Recipient", question: "Question" },
+          context: { principal: "internal", node_id: "local", caller_session_id: sandboxId } },
+      });
+      expect(ask.statusCode).toBe(200);
+      expect(ask.body).toContain("requires multi-user features");
       const normal = await request(false);
       expect(normal.statusCode).toBe(200);
       expect(normal.json().content[0].text).toBe(level === "view" ? "Folder access denied" : "skill search is not configured");

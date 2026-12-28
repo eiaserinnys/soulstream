@@ -179,6 +179,7 @@ export async function executeCreateSessionRoute(
   reservedSessionId?: string,
   verifiedProfileActor?: ProfileUseActor,
   oauthPerson?: import("../audit/board_audit_actor.js").McpOAuthAuditIdentity,
+  trustedHomeId?: string,
 ): Promise<SessionCreateRouteResponse> {
     const parsedBody = parseObjectBody(input);
     if (!parsedBody.ok) {
@@ -269,7 +270,7 @@ export async function executeCreateSessionRoute(
         } } };
       }
       await options.router.waitForNode(firstNonEmptyString(body.node_id, body.nodeId));
-      const prepared = await prepareCreateSession(options.createSessionLifecycle, request, body, verifiedProfileActor);
+      const prepared = await prepareCreateSession(options.createSessionLifecycle, request, body, verifiedProfileActor, trustedHomeId);
       const command = createSessionPayload(prepared.payload, prompt, reservedSessionId);
       {
         const selection = await options.router.selectLaunchNode({
@@ -463,9 +464,10 @@ async function prepareCreateSession(
   request: Parameters<SessionCreateLifecycle["prepare"]>[0]["request"],
   body: JsonObject,
   verifiedProfileActor?: ProfileUseActor,
+  trustedHomeId?: string,
 ): Promise<PreparedSessionCreate> {
   if (lifecycle === undefined) return { payload: body };
-  return lifecycle.prepare({ request, body, ...(verifiedProfileActor ? { verifiedProfileActor } : {}) });
+  return lifecycle.prepare({ request, body, ...(trustedHomeId ? { trustedHomeId } : {}), ...(verifiedProfileActor ? { verifiedProfileActor } : {}) });
 }
 
 /**
