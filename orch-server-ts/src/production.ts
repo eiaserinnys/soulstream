@@ -215,6 +215,7 @@ import { resetSessionStatisticsTimezone } from "./usage/session_statistics_daily
 import { SessionStoryReadRepository } from "./control_plane/repositories/session_story_read_repository.js";
 import { SessionDeliveryLookupRepository } from "./control_plane/repositories/session_delivery_lookup_repository.js";
 import { createPersistentContextCandidateRepositories } from "./persistent-context/persistent_context_candidates.js";
+import { PersonalMatches } from "./persistent-context/personal_matches.js";
 import { createPersistentContextService } from "./persistent-context/persistent_context_service.js";
 import { SqlRecurringJobRepository } from "./recurring-jobs/repository.js";
 import { RecurringJobService } from "./recurring-jobs/service.js";
@@ -1388,6 +1389,7 @@ export async function createLiveProductionApplication(
     ...atomConnection, issuer: config.soulstream_public_url, warn: context.warn,
   });
   installHomeRetry(providers.authRoutes.jwt, provisionHome);
+  const personalMatches = new PersonalMatches();
   const teamSearch = {
     sql: productionSql, person: resolveDashboardPerson,
     atom: atomConnection && { ...atomConnection, issuer: config.soulstream_public_url },
@@ -1469,6 +1471,7 @@ export async function createLiveProductionApplication(
       auth: { requireAuth: true, bearerToken: config.mcp_external_ingress_bearer_token!, allowedHosts: config.mcp_allowed_hosts! },
     } } : {}),
     ...buildProductionRouteOptions({
+      personalMatches,
       webNotifications,
       backendPermissions,
       resolveAuditSql: resolveSqlClient,
@@ -1561,7 +1564,7 @@ export async function createLiveProductionApplication(
           ),
           onCancelError: reportSearchCancelError,
         }),
-        searchProvider: dbCatalogRepository.cogitoSearchProvider,
+        teamSearch, personalMatches,
         typesafeApiKey: config.typesafe_api_key,
         logMissingInput: (sessionId, elapsedMs) => context.warn(
           `Persistent context evaluation skipped: reason input_event_not_found, session ${sessionId}, elapsed_ms ${elapsedMs}`,
@@ -2294,7 +2297,8 @@ type ProductionRouteOptionDeps = {
   readonly scheduleRepositoryProvider?: NonNullable<CreateAppOptions["scheduleHostRoutes"]>["repositoryProvider"];
   readonly folderControlPlaneServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["controlPlaneServiceProvider"];
   readonly databaseSchemaProvider?: PublicDatabaseSchemaProvider;
-  readonly teamSearch?: McpHostOptions["teamSearch"];
+  readonly personalMatches?: PersonalMatches;
+  readonly teamSearch?: McpHostOptions["teamSearch"] & { person?: (request: FastifyRequest) => Promise<{id:string} | null> };
   readonly mcpSkills?: McpHostOptions["skills"];
   readonly cardExecutionServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["cardExecutionServiceProvider"];
   readonly lifecycle?: OrchestratorLifecycle;
@@ -2340,6 +2344,7 @@ export function buildProductionRouteOptions({
   scheduleRepositoryProvider,
   folderControlPlaneServiceProvider,
   databaseSchemaProvider,
+  personalMatches,
   teamSearch,
   mcpSkills,
   cardExecutionServiceProvider,
@@ -2945,6 +2950,7 @@ export function buildProductionRouteOptions({
     },
     sessionHistoryRoutes: {
       ...providers.runtime.sessionHistoryRoutes,
+      personalMatches, person: teamSearch?.person,
       ...(archiveThaw === undefined ? {} : { archiveThaw: { service: archiveThaw, userKey: async request => (await providers.adminUsersRoutes.provider.currentEmail(request)) ?? "service" } }),
     },
     ...(conversationSql === undefined ? {} : {

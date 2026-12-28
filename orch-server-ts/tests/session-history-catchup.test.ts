@@ -1,3 +1,5 @@
+import { PersonalMatches } from "../src/persistent-context/personal_matches.js";
+import { RuntimeSessionEventHub } from "../src/runtime/session_event_hub.js";
 import Fastify from "fastify";
 import { describe, expect, it, vi } from "vitest";
 import { registerSessionHistoryRoutes } from "../src/session/session_history_routes.js";
@@ -140,3 +142,66 @@ function parseFrames(body: string) {
     return { event: lines.find((l) => l.startsWith("event: "))?.slice(7), id: lines.find((l) => l.startsWith("id: "))?.slice(4), data: JSON.parse(lines.find((l) => l.startsWith("data: "))!.slice(6)) };
   });
 }
+
+it("only sends private frames to already open owner streams, with no cursor or replay", async () => {
+  const { app: fixture, provider } = harness(rawEvents(2));
+  const app = Fastify(),
+    personalMatches = new PersonalMatches(),
+    hub = new RuntimeSessionEventHub();
+  const externalReaders = ["public link", "outside conversation", "execute proxy"].map(() => vi.fn());
+  for (const listener of externalReaders) hub.subscribe("s", listener);
+  registerSessionHistoryRoutes(app, {
+    provider,
+    personalMatches,
+    closeAfterHistorySync: false,
+    liveEvents: { subscribe: (id, listener) => hub.subscribe(id, (event) => listener({ ...event })) },
+    person: async (req) =>
+      req.headers.person === "service"
+        ? null
+        : { id: String(req.headers.person), isAdmin: req.headers.person === "admin" },
+  });
+  const base = await app.listen({ host: "127.0.0.1", port: 0 });
+  const controller = new AbortController();
+  async function open(person: string, last = 7, headers: Record<string, string> = {}) {
+    const response = await fetch(base + "/api/sessions/s/events?lastEventId=" + last, {
+      headers: { person, ...headers },
+      signal: controller.signal,
+    });
+    const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+    let data = "";
+    while (!data.includes("history_sync")) data += (await reader.read()).value;
+    expect(data).not.toContain("personal_atom_matches");
+    return reader;
+  }
+  try {
+    const owner = await open("owner"),
+      agent = await open("owner", 7, { "x-soulstream-agent-session-id": "agent" }),
+      admin = await open("admin"),
+      service = await open("service");
+    const send = personalMatches.recipient("s", "owner")!;
+    const late = await open("owner", 1);
+    send({
+      type: "personal_atom_matches",
+      input_id: "input",
+      matches: [
+        { card_id: "a", node_id: null, label: "private", line: "private", score: 3, may_be_out_of_date: false },
+      ],
+    });
+    expect(parseFrames((await owner.read()).value!)[0]).toMatchObject({
+      event: "personal_atom_matches",
+      data: { _live_only: true, input_id: "input" },
+      id: undefined,
+    });
+    await open("owner", 1);
+    for (const listener of externalReaders) expect(listener).not.toHaveBeenCalled();
+    for (const stream of [agent, admin, service, late]) {
+      expect(
+        await Promise.race([stream.read(), new Promise((resolve) => setTimeout(() => resolve("quiet"), 25))]),
+      ).toBe("quiet");
+    }
+  } finally {
+    controller.abort();
+    await app.close();
+    await fixture.close();
+  }
+}, 10000);

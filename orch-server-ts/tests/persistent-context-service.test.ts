@@ -1,3 +1,5 @@
+import { recallWords } from "../src/persistent-context/recall_words.js";
+import type { SearchDependencies, teamSearch } from "../src/search/team_search.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { createPersistentContextService } from "../src/persistent-context/persistent_context_service.js";
@@ -588,4 +590,100 @@ describe("persistent context evaluation", () => {
     expect(logNullReason).toHaveBeenCalledTimes(1);
     expect(logNullReason).toHaveBeenCalledWith("jev_failed", "current", expect.any(Number));
   });
+});
+
+it.each([
+  ["지난주 회의에서 정한 배포 정책을 정리해줘", "지난주 회의 정한 배포 정책"],
+  ["온보딩 문서에 환불 절차가 어디 있는지 확인해주세요", "온보딩 문서 환불 절차 확인"],
+  ["Can you find the handover checklist for the billing service?", "checklist handover billing service"],
+  ["#3010 카드에서 Atom 검색이 어떻게 되는지 알려줘", "#3010 atom 카드 검색"],
+  ["PR3140 후속 작업은 누가 하고 있어?", "pr3140 후속 작업"],
+  ["ＰＲ 리뷰 정책 정책을", "pr 리뷰 정책"],
+  ["https://example.com/abc 이거 봐줘", ""],
+  ["응 그렇게 해줘", ""],
+])("picks recall words for %s", (message, words) => expect(recallWords(message!).join(" ")).toBe(words));
+
+it("bounds team recall, ignores first requests and keeps open cards on timeout or failure", async () => {
+  const candidates = createRepositories(
+    {
+      sessionIsPersistent: true,
+      inputEventId: 1,
+      allowedFolderIds: ["visible"],
+      turnSummaries: [],
+      cards: [{ id: "open", title: "open", number: 2, request: "open", brief: "" }],
+      recentCompletedSessions: [],
+    },
+    false,
+  );
+  const row = {
+    folder_name: "Visible",
+    folder_id: "visible",
+    updated_at: null,
+    title: "heading".repeat(30),
+    excerpt: "line".repeat(100),
+  };
+  const search = vi.fn<typeof teamSearch>().mockResolvedValue({
+    sources: [],
+    results: [
+      { ...row, kind: "card", id: "done", number: 1 },
+      { ...row, kind: "card", id: "open", number: 2 },
+      { ...row, kind: "document", id: "doc" },
+      { ...row, kind: "page", id: "page", block_id: "block" },
+      { ...row, kind: "session", id: "other", excerpt: "FIRST REQUEST" },
+    ],
+  });
+  const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body));
+    return Response.json({ answers: Object.fromEntries(Object.keys(body.questions).map((k) => [k, { score: 2.5 }])) });
+  });
+  const evaluate = (typesafeApiKey = "configured") =>
+    createPersistentContextService({
+      teamSearch: {} as SearchDependencies,
+      search,
+      candidates,
+      typesafeApiKey,
+      logMissingInput: vi.fn(),
+      logNullReason: vi.fn(),
+      fetchImpl,
+    }).evaluatePersistentCandidates({
+      sessionId: "current",
+      inputId: "input",
+      request: "billing",
+      signal: new AbortController().signal,
+      deadlineAt: Date.now() + 20000,
+    });
+  await evaluate("");
+  expect(search).not.toHaveBeenCalled();
+  const start = Date.now();
+  const { observation } = await evaluate();
+  expect(search.mock.calls[0]!.slice(1, 5)).toEqual([
+    { restricted: true, allowedFolderIds: ["visible"] },
+    false,
+    "billing",
+    50,
+  ]);
+  expect(search.mock.calls[0]![6] - start).toBeLessThanOrEqual(12100);
+  expect(observation?.selected).toMatchObject([
+    { card_id: "done" },
+    { card_id: "open" },
+    { document_id: "doc" },
+    { page_id: "page", block_id: "block" },
+    { session_id: "other" },
+  ]);
+  expect(observation?.selected.every((c) => c.label.length <= 120 && c.line.length <= 240)).toBe(true);
+  expect(JSON.stringify(fetchImpl.mock.calls)).not.toContain("FIRST REQUEST");
+  const valid = (obs: unknown) =>
+    isPersistentJevCandidatesDebugEvent({ type: "debug", kind: "persistent_jev_candidates", observation: obs });
+  expect(valid(observation)).toBe(true);
+  expect(valid({ ...observation, selected: [{ ...observation!.selected[0], kind: "atom" }] })).toBe(false);
+  search.mockRejectedValueOnce(new Error("offline"));
+  expect((await evaluate()).observation?.selected).toMatchObject([{ card_id: "open" }]);
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(AbortSignal.timeout(15));
+  search.mockImplementationOnce(() => new Promise(() => {}));
+  try {
+    expect((await evaluate()).observation?.selected).toMatchObject([{ card_id: "open" }]);
+    expect(search.mock.calls.at(-1)![5].aborted).toBe(true);
+  } finally {
+    timeout.mockRestore();
+  }
 });

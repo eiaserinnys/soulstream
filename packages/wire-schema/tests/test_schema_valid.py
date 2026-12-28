@@ -489,7 +489,7 @@ def test_every_persisted_event_has_an_explicit_durability_class() -> None:
         event_type
         for event_type, classification in durability.items()
         if classification == "transient"
-    } == {"text_start", "text_delta", "text_end", "text_snapshot"}
+    } == {"text_start", "text_delta", "text_end", "text_snapshot", "personal_atom_matches"}
 
 
 def test_usage_execution_context_events_are_durable_and_not_timeline_events() -> None:
@@ -876,6 +876,7 @@ def test_known_sse_event_types_completeness() -> None:
         "text_delta",
         "text_end",
         "text_snapshot",
+        "personal_atom_matches",
         "tool_start",
         "tool_result",
         "tool_approval_requested",
