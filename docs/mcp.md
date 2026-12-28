@@ -4,6 +4,8 @@ Soulstream exposes a built-in MCP server that Claude Code, Codex, and other MCP 
 
 With multi-user features enabled, an internal session working for one confirmed person can call `ask_assistant` with `person` (exact sign-in email or unique display name) and `question`. Sandboxed sessions can use it too. The recipient sees the question and replies in a fresh session in their home. The run uses only access shared by both people and does not inherit the main assistant’s conversation or standing instructions. The asking session must be able to run a reply turn limited to both people. If it cannot, the question is not sent and the caller is told to use a Claude session with the sandbox enabled and an account both people can use. The asking session receives a completion notice with the answer or failure. It cannot open the other person’s home through this tool. Only one question to the same person can be open from a session, and the recipient run cannot forward questions.
 
+If shared information is insufficient, only that run can call `ask_person` with no arguments. It opens one card in the recipient’s home. The asking session must belong to the original asker alone in a private folder. Typing creates a preview. Only the recipient pressing **Send** on that preview releases the displayed answer once to the asking session. Declining sends nothing. No continuing access is granted.
+
 Internal agents in unrestricted sessions can use `search_team` to search visible documents, pages, cards and other sessions. Sandboxed restricted sessions cannot call this tool. Personal Atom results require one confirmed person and a private folder, and are excluded for external input.
 
 The current reflection source of truth is the TypeScript `soul-server-ts` MCP server.

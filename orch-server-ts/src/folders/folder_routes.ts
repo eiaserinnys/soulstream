@@ -1,3 +1,4 @@
+import { isBuiltInFolder } from "../board/folder_policy.js";
 import { protectedFolder } from "./folder_project_identity_repository.js";
 import { registerCardRoutes, cardRouteAuthRequirements } from "../cards/card_routes.js";
 import type { CardControlPlaneService } from "../cards/card_control_plane_service.js";
@@ -69,6 +70,7 @@ export type CardCommentAttachmentUploader = (
 ) => Promise<CardCommentAttachmentUploadResult>;
 
 export type FolderRouteOptions = {
+  personalStars?: (request: FastifyRequest, visible: string[]) => Promise<readonly string[] | undefined>;
   questionAccess?: (request: FastifyRequest, cardId: string, questionId: string) =>
     Promise<{access: BoardAccess; email?: string; callerId?: string} | null>;
   provider: FolderRouteProvider;
@@ -147,7 +149,7 @@ export function registerFolderRoutes(
       ? await options.resolveDashboardUserId?.(request) : null;
     const [assignments, pageStates, homeId] = await Promise.all([
       options.provider.listSessionAssignments(includeSessions),
-      loadProjectPageStates(options.provider.listProjectPageStates, visibleFolders),
+      loadProjectPageStates(options.provider.listProjectPageStates, visibleFolders, await options.personalStars?.(request,visibleFolders.map(f=>f.id))),
       email ? options.provider.findHomeFolderId?.(email) : null,
     ]);
 
@@ -196,7 +198,8 @@ export function registerFolderRoutes(
         if (!snapshot) return reply.code(404).send({ detail: { error: { code: "FOLDER_NOT_FOUND", message: item.id } } });
         const { id, ...update } = item;
         const folder = snapshot.folder;
-        if (folder.kind === "home" || folder.kind === "people_root") {
+        // Knowledge, like People, can be reordered but never reparented.
+        if (isBuiltInFolder(folder.kind)) {
           if (hasOwn(update, "parentFolderId") && update.parentFolderId !== folder.parent_folder_id) throw protectedFolder();
           update.parentFolderId = folder.parent_folder_id;
         } else if (isMove(item) && item.parentFolderId && (await cards.getFolderRow(item.parentFolderId))?.kind === "people_root") {

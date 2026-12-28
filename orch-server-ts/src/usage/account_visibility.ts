@@ -188,7 +188,17 @@ export async function providerResponse(
 ) {
   const viewer = resolve ? await resolve(reply.request) : "admin";
   if (!viewer) throw Object.assign(new Error("Authentication required"), { statusCode: 401 });
-  if (viewer === "admin") return data;
+  if (viewer === "admin") {
+    function publicSample(value: unknown) {
+      if (!isRecord(value)) return value;
+      const { credentialFingerprint: _private, ...sample } = value;
+      return sample;
+    }
+    if (provider || !isRecord(data) || !isRecord(data.providers)) return publicSample(data);
+    return { ...data, providers: Object.fromEntries(
+      Object.entries(data.providers).map(([name, value]) => [name, publicSample(value)]),
+    ) };
+  }
   function project(name: string, value: unknown) {
     if (name === "opencode_go") return value;
     if (name !== "claude" && name !== "codex" && name !== "antigravity") throw new Error("Unknown provider");

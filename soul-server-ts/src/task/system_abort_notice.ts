@@ -15,7 +15,7 @@ import {
  */
 export const SYSTEM_ABORT_NOTICE_KEY = "previous_turn_system_abort";
 
-export type SystemAbortReason = "error_aborted" | "killed" | "limit_hit";
+export type SystemAbortReason = "error_aborted" | "auth_required" | "killed" | "limit_hit";
 
 export interface PreviousSessionTermination {
   termination_reason: string | null;
@@ -50,6 +50,7 @@ export function isSystemAbortTermination(
   if (
     reason !== "error_aborted"
     && reason !== "killed"
+    && reason !== "auth_required"
     && reason !== "limit_hit"
   ) {
     return false;

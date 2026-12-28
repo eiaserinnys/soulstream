@@ -194,6 +194,10 @@ async function checkTool(
       await worktrees("use");
       break;
     }
+    case "ask_person":
+      // The ask run intentionally lacks use access to the recipient's home.
+      if (!context.callerSessionId || !await options.isAskRun?.(context.callerSessionId)) deny();
+      break;
     case "ask_assistant":
     case "search_skills":
     case "load_skill":

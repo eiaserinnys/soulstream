@@ -1,3 +1,5 @@
+import { createSessionEventFromSse } from '../../components/chat/sseGate';
+import { useChatStore } from '../../store/chatStore';
 import { renderHook } from '@testing-library/react-native';
 import { SESSION_EVENT_TYPES, useSSEStream } from '../useSSEStream';
 import {
@@ -8,6 +10,7 @@ import {
 let mockScopeGeneration = 'scope-a';
 const mockClearAuthForScope = jest.fn();
 jest.mock('../../lib/auth-scope', () => ({
+  subscribeAuthScope: jest.fn(),
   captureAuthScope: () => ({
     serverUrl: 'https://example.test',
     jwt: null,
@@ -662,4 +665,28 @@ describe('useSSEStream auth generation lifecycle', () => {
     expect(mockClearAuthForScope).toHaveBeenCalledTimes(1);
     expect(mockClearAuthForScope.mock.calls[0][0].generation).toBe('scope-b');
   });
+});
+
+test.each(['42', ''])('keeps live personal matches across inputs with SSE id "%s"', (eid) => {
+  const sid = 'personal-recall';
+  const store = useChatStore.getState();
+  store.clearSession(sid);
+  const cursors: string[] = [];
+  renderStream({
+    eventTypes: SESSION_EVENT_TYPES,
+    onEvent(type, data, id) {
+      const frame = createSessionEventFromSse(type, data, id, 'live');
+      cursors.push(frame.eventId);
+      store.mergeEvents(sid, [frame.event]);
+    },
+  });
+  const stream = globalThis.__lastSSEInstance;
+  stream.triggerEvent('user_message', { text: 'saved' }, '42');
+  for (const input_id of ['first', 'second']) {
+    stream.triggerEvent('personal_atom_matches', { _live_only: true, input_id, matches: [] }, eid);
+  }
+  expect(cursors).toEqual(['42', '', '']);
+  const events = useChatStore.getState().eventsBySession[sid]!;
+  expect(events.map(e => e.data.input_id)).toEqual([undefined, 'first', 'second']);
+  store.clearSession(sid);
 });

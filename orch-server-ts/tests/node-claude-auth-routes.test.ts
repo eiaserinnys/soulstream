@@ -891,3 +891,19 @@ describe("Claude account-pool REST routes", () => {
     await legacy.app.close();
   });
 });
+
+it.each(["browser", "headless"])("opens Claude after %s token storage without waiting for usage", async flow => {
+  const signedIn = vi.fn();
+  const refreshNode = vi.fn(() => new Promise<UsageSummarySnapshot>(() => {}));
+  const { app, sessionStore } = createClaudeAuthHarness({ usageSummary: { signedIn, refreshNode } });
+  sessionStore.seed("login-state", { verifier: "verifier", metadata: { node_id: "fake-node" } });
+  const response = flow === "browser"
+    ? await app.inject({ method: "GET", url: "/api/nodes/claude-auth/callback?code=code&state=login-state" })
+    : await app.inject({ method: "POST", url: "/api/nodes/fake-node/claude-auth/headless/submit-code",
+        payload: { code: "code#login-state" } });
+  expect(response.statusCode).toBe(flow === "browser" ? 302 : 200);
+  expect(signedIn).toHaveBeenCalledWith("fake-node", "claude");
+  expect(refreshNode).toHaveBeenCalledWith("fake-node");
+  expect(signedIn).toHaveBeenCalledBefore(refreshNode);
+  await app.close();
+});

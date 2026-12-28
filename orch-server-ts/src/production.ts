@@ -89,6 +89,7 @@ import { SqlNodeCredentialRepository } from "./node_credentials/credential_repos
 import { NodeCredentialStore } from "./node_credentials/credential_store.js";
 import type { NodeCredentialResolver } from "./node_credentials/types.js";
 import { NodePairingService } from "./node_credentials/pairing_service.js";
+import { starViewer, starEmail, personalPageFlags } from "./planner/person_stars.js";
 import { PlannerRepository } from "./planner/planner_repository.js";
 import {
   createEnvironmentConfigProvider,
@@ -215,6 +216,7 @@ import { resetSessionStatisticsTimezone } from "./usage/session_statistics_daily
 import { SessionStoryReadRepository } from "./control_plane/repositories/session_story_read_repository.js";
 import { SessionDeliveryLookupRepository } from "./control_plane/repositories/session_delivery_lookup_repository.js";
 import { createPersistentContextCandidateRepositories } from "./persistent-context/persistent_context_candidates.js";
+import { PersonalMatches } from "./persistent-context/personal_matches.js";
 import { createPersistentContextService } from "./persistent-context/persistent_context_service.js";
 import { SqlRecurringJobRepository } from "./recurring-jobs/repository.js";
 import { RecurringJobService } from "./recurring-jobs/service.js";
@@ -892,6 +894,7 @@ export async function createLiveProductionApplication(
     pageYjsRoutes: {
       authBearerToken: config.auth_bearer_token,
       nodeCredentials: nodeCredentialStore,
+      starSql: liveSql,
       browserReads: pageRepository,
       pageAccess: request => providers.sessionCatalogRoutes.accessProvider!.resolveAccess({ request }),
       readPageLinks: async (service, node, session, links, deliveryIds) => atomConnection
@@ -917,6 +920,7 @@ export async function createLiveProductionApplication(
       resolveBrowserUser: async (request) =>
         await providers.authenticatedUserResolvers.resolveUserOrOAuthEmail(request),
       createService: (logger) => pageYjsService ??= guardMethods(new PageYjsService({
+        starSql: liveSql,
         repository: pageRepository,
         documentGate: overrides.pageGate,
         logger,
@@ -1388,6 +1392,7 @@ export async function createLiveProductionApplication(
     ...atomConnection, issuer: config.soulstream_public_url, warn: context.warn,
   });
   installHomeRetry(providers.authRoutes.jwt, provisionHome);
+  const personalMatches = new PersonalMatches();
   const teamSearch = {
     sql: productionSql, person: resolveDashboardPerson,
     atom: atomConnection && { ...atomConnection, issuer: config.soulstream_public_url },
@@ -1469,6 +1474,7 @@ export async function createLiveProductionApplication(
       auth: { requireAuth: true, bearerToken: config.mcp_external_ingress_bearer_token!, allowedHosts: config.mcp_allowed_hosts! },
     } } : {}),
     ...buildProductionRouteOptions({
+      personalMatches,
       webNotifications,
       backendPermissions,
       resolveAuditSql: resolveSqlClient,
@@ -1561,7 +1567,7 @@ export async function createLiveProductionApplication(
           ),
           onCancelError: reportSearchCancelError,
         }),
-        searchProvider: dbCatalogRepository.cogitoSearchProvider,
+        teamSearch, personalMatches,
         typesafeApiKey: config.typesafe_api_key,
         logMissingInput: (sessionId, elapsedMs) => context.warn(
           `Persistent context evaluation skipped: reason input_event_not_found, session ${sessionId}, elapsed_ms ${elapsedMs}`,
@@ -2204,7 +2210,7 @@ export function createCardWorkErrorSessionEffectApplier(
   return async (sql, input) => {
     const effect = input.effect;
     if (effect.kind !== "terminal_transition" || effect.status !== "error"
-      || effect.termination_reason !== "error_aborted") return await applyEffect(sql, input);
+      || (effect.termination_reason !== "error_aborted" && effect.termination_reason !== "auth_required")) return await applyEffect(sql, input);
     const owner = (await sql<Array<{
       execution_command_id: string | null;
       execution_registration_id: string | null;
@@ -2213,7 +2219,7 @@ export function createCardWorkErrorSessionEffectApplier(
     const application = await applyEffect(sql, input);
     const canonical = application.canonicalSession;
     if (application.applied && canonical?.status === "error"
-      && canonical.termination_reason === "error_aborted"
+      && canonical.termination_reason === effect.termination_reason
       && canonical.termination_event_id === input.eventId) {
       await relayCanonicalErrorTx(sql as unknown as RepositorySql, {
         sessionId: input.envelope.session_id,
@@ -2242,9 +2248,9 @@ export function createCardWorkErrorIngressCommitter(
         const effect = result.envelope.session_effect;
         const canonical = result.sessionEffectApplication?.canonicalSession;
         if (effect?.kind === "terminal_transition" && effect.status === "error"
-          && effect.termination_reason === "error_aborted"
+          && (effect.termination_reason === "error_aborted" || effect.termination_reason === "auth_required")
           && result.sessionEffectApplication?.applied === true
-          && canonical?.status === "error" && canonical.termination_reason === "error_aborted"
+          && canonical?.status === "error" && canonical.termination_reason === effect.termination_reason
           && canonical.termination_event_id === result.eventId) {
           void kickCanonicalWorkError(result.envelope.session_id, result.eventId);
         }
@@ -2294,7 +2300,8 @@ type ProductionRouteOptionDeps = {
   readonly scheduleRepositoryProvider?: NonNullable<CreateAppOptions["scheduleHostRoutes"]>["repositoryProvider"];
   readonly folderControlPlaneServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["controlPlaneServiceProvider"];
   readonly databaseSchemaProvider?: PublicDatabaseSchemaProvider;
-  readonly teamSearch?: McpHostOptions["teamSearch"];
+  readonly personalMatches?: PersonalMatches;
+  readonly teamSearch?: McpHostOptions["teamSearch"] & { person?: (request: FastifyRequest) => Promise<{id:string} | null> };
   readonly mcpSkills?: McpHostOptions["skills"];
   readonly cardExecutionServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["cardExecutionServiceProvider"];
   readonly lifecycle?: OrchestratorLifecycle;
@@ -2340,6 +2347,7 @@ export function buildProductionRouteOptions({
   scheduleRepositoryProvider,
   folderControlPlaneServiceProvider,
   databaseSchemaProvider,
+  personalMatches,
   teamSearch,
   mcpSkills,
   cardExecutionServiceProvider,
@@ -2667,6 +2675,13 @@ export function buildProductionRouteOptions({
     } : {}),
     folderRoutes: {
       ...providers.folderRoutes,
+      async personalStars(request,visible) {
+        if (!conversationSql) return;
+        const sql = conversationSql as unknown as import("./runtime/live_db_sql.js").LivePostgresSql;
+        const user = await providers.authenticatedUserResolvers.resolveUserOrOAuthEmail(request);
+        const viewer = await starViewer(sql,starEmail(request,user?.email ?? null),visible);
+        return viewer && personalPageFlags(sql,viewer);
+      },
       accessProvider: {
         async resolveAccess(request) {
           const id = request.headers["x-soulstream-agent-session-id"];
@@ -2945,6 +2960,7 @@ export function buildProductionRouteOptions({
     },
     sessionHistoryRoutes: {
       ...providers.runtime.sessionHistoryRoutes,
+      personalMatches, person: teamSearch?.person,
       ...(archiveThaw === undefined ? {} : { archiveThaw: { service: archiveThaw, userKey: async request => (await providers.adminUsersRoutes.provider.currentEmail(request)) ?? "service" } }),
     },
     ...(conversationSql === undefined ? {} : {

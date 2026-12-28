@@ -113,6 +113,7 @@ describe("appendSystemAbortNotice", () => {
 
   it.each([
     { label: "error_aborted", reason: "error_aborted", detail: "runner process exited before execution completed", expected: true },
+    { label: "expired sign-in", reason: "auth_required", detail: null, expected: true },
     { label: "limit_hit", reason: "limit_hit", detail: "Claude usage limit reached", expected: true },
     { label: "killed/startup_reconciliation", reason: "killed", detail: "startup_reconciliation", expected: true },
     { label: "killed/shutdown", reason: "killed", detail: "shutdown", expected: true },

@@ -64,7 +64,7 @@ export function CardDecideBar({ mode, question, snooze, composing = false, busy,
         <span className="v3-card-decide-divider" data-between={view.kind} aria-hidden="true" />
       </> : null}
       <div className="v3-card-decide-group">
-        <Button variant="outline" data-card-ask-back disabled={busy} onClick={onAskBack}>{t("cards.askBack")}</Button>
+        {view.canAskBack !== false && <Button variant="outline" data-card-ask-back disabled={busy} onClick={onAskBack}>{t("cards.askBack")}</Button>}
         <Button variant="outline" data-card-answer-freely disabled={busy} onClick={onAnswerFreely}>{t("cards.answerFreely")}</Button>
         {snoozeSlot}
       </div>

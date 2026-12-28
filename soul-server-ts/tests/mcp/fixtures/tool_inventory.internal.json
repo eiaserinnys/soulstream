@@ -448,6 +448,19 @@
     "name": "ask_card_question"
   },
   {
+    "description": "Ask the person receiving this colleague’s question for one optional answer. Only the original ask run can do this, once.",
+    "execution": {
+      "taskSupport": "forbidden"
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "name": "ask_person"
+  },
+  {
     "annotations": {
       "destructiveHint": false,
       "idempotentHint": true,

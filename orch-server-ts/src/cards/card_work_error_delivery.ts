@@ -94,7 +94,7 @@ export async function recordConfirmedErrorTx(sql: RepositorySql, failure: Confir
         || failure.failureId !== canonicalWorkErrorRelationKey(related.session_id, eventId)) return null;
       const terminal = (await sql<{ session_id: string }[]>`
         SELECT session_id FROM sessions WHERE session_id=${related.session_id}
-          AND status='error' AND termination_reason='error_aborted' AND termination_event_id=${eventId}
+          AND status='error' AND termination_reason IN ('error_aborted','auth_required') AND termination_event_id=${eventId}
       `)[0];
       if (!terminal) return null;
       runtimeSessionId = related.session_id;
@@ -148,14 +148,14 @@ export async function recordConfirmedErrorTx(sql: RepositorySql, failure: Confir
 }
 
 export async function relayCanonicalErrorTx(sql: RepositorySql, input: CanonicalWorkError): Promise<SessionDeliveryRow | null> {
-  if (!input.applied || input.status !== "error" || input.terminationReason !== "error_aborted"
+  if (!input.applied || input.status !== "error" || !["error_aborted", "auth_required"].includes(input.terminationReason)
     || !Number.isInteger(input.eventId) || input.eventId <= 0
     || !input.sessionId || !input.executionCommandId || !input.registrationId || !input.message) return null;
 
   const session = (await sql<{ session_id: string }[]>`
     SELECT session_id FROM sessions
     WHERE session_id=${input.sessionId} AND status='error'
-      AND termination_reason='error_aborted' AND termination_event_id=${input.eventId}
+      AND termination_reason IN ('error_aborted','auth_required') AND termination_event_id=${input.eventId}
   `)[0];
   if (!session) return null;
 

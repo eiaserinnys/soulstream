@@ -84,6 +84,7 @@ export function registerFolderWorkspaceRoutes(app: FastifyInstance, options: Fol
           const pageStates = await loadProjectPageStates(
             options.provider.listProjectPageStates,
             record === null ? [] : [record],
+            await options.personalStars?.(request,[folderId]),
           );
           return reply.send({
             ...body,
@@ -119,7 +120,7 @@ export async function dashboardFolderActor(request: FastifyRequest, options: Pic
   const userId = await options.resolveDashboardUserId?.(request) ?? null;
   if (!userId) throw Object.assign(new Error("Authentication required"), { statusCode: 401 });
   const channel = requestAuditChannel(request);
-  return { actorKind: "user", actorSessionId: null, actorUserId: userId, ...(channel === "web" ? {} : { auditChannel: channel }) };
+  return { actorKind: "user", actorSessionId: null, actorUserId: userId, ...(request.oauthClient && { oauthClient: request.oauthClient }), ...(channel === "web" ? {} : { auditChannel: channel }) };
 }
 
 export function folderOperationError(reply: FastifyReply, error: unknown) {

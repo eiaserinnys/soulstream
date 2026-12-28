@@ -5,6 +5,7 @@ import {
   readPersistentEnabled,
   readStoredPersistentSettings,
 } from "@soulstream/wire-schema/persistent-session-settings";
+import { personalAnswerCopy } from "../cards/personal_answer.js";
 import { SERVICE_CALLER } from "../auth/service_caller.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
@@ -72,13 +73,14 @@ export const askAssistant: McpToolHandler = async (options, args, context) => {
     if (!subjectUserId || people[0]?.disabled) return refuse(unavailable);
     if (subjectUserId === userId) return refuse("You cannot ask your own assistant.");
     const [main] = await sql<
-      { home: string; agent: string; metadata: unknown; caller_metadata: unknown; preset: string; sender: string; email: string }[]
+      { home: string; agent: string; metadata: unknown; caller_metadata: unknown; preset: string; language?: string; sender: string; email: string }[]
     >`
       SELECT f.id AS home,s.agent_id AS agent,s.metadata,c.metadata AS caller_metadata,s.model_preset AS preset,
-        coalesce(nullif(btrim(a.display_name),''),a.email) AS sender,a.email
+        coalesce(nullif(btrim(a.display_name),''),a.email) AS sender,a.email,p.prefs->>'language' AS language
       FROM sessions s JOIN folders f ON f.id=s.folder_id AND f.kind='home' AND f.home_user_id=s.agent_owner_user_id
       JOIN sessions c ON c.session_id=${caller}
       JOIN users a ON a.id=${userId} AND NOT a.disabled
+      LEFT JOIN user_preferences p ON p.email=(SELECT email FROM users WHERE id=${subjectUserId})
       WHERE s.pas_kind='main' AND s.agent_owner_user_id=${subjectUserId}`;
     if (!main?.agent || !readPersistentEnabled(main.metadata)) return refuse(unavailable);
     try {
@@ -93,7 +95,7 @@ export const askAssistant: McpToolHandler = async (options, args, context) => {
     try {
       const [open] = await sql`SELECT 1 FROM sessions s JOIN steering_launch_invokers marker
         ON marker.launch_kind='session' AND marker.launch_id=${askPrefix} || s.session_id
-        WHERE s.caller_session_id=${caller} AND ${subjectUserId}::uuid=ANY(marker.user_ids)
+        WHERE s.caller_session_id=${caller} AND ${subjectUserId}::uuid=marker.user_ids[1]
         AND s.status IN ('initializing','running') LIMIT 1`;
       if (open) return refuse(duplicate);
       const defaults =
@@ -104,11 +106,11 @@ export const askAssistant: McpToolHandler = async (options, args, context) => {
         ...(settings?.fallback_models ?? defaults),
       ];
       const id = randomUUID();
-      await reserveAskRun(sql, id, subjectUserId);
+      await reserveAskRun(sql, id, subjectUserId, userId);
       const source = readPersistentEnabled(main.caller_metadata) ? "PAS" : "session";
       const prompt = [
         `From ${main.sender}’s ${source}, for ${main.sender}. Every reply here goes to ${main.sender}.`,
-        "Use only information shared by both people. Say plainly if nothing shared answers the question.",
+        personalAnswerCopy(main.language).prompt,
         "Quoted question:",
         ...String(args.question)
           .split(/\r?\n/)

@@ -194,7 +194,7 @@ describe("persistent session task list", () => {
     enableTaskTooltips();
     const card = { ...baseCard("question-answer", "blocked"), blockedKind: "question" as const,
       now: { text: "선택을 기다립니다", turn: "user" as const, ask: "계속할까요?", updatedAt: "2026-10-14T10:00:00Z", sessionId: "session" } };
-    const detail = cardDetail(card, [question("q/1", "2026-10-14T10:00:00Z", ["계속", "멈춤"])]);
+    const detail = cardDetail(card, [question("q/1", "2026-10-14T10:00:00Z", ["보내기", "답하지 않기"])]);
     let rejectPending!: (error: Error) => void;
     const pendingMutation = new Promise<CardDetail>((_resolve, reject) => { rejectPending = reject; });
     const mutate = vi.fn().mockReturnValueOnce(pendingMutation).mockResolvedValueOnce(detail);
@@ -202,10 +202,10 @@ describe("persistent session task list", () => {
     await act(() => root.render(<PersistentSessionTaskList cards={[card]} onOpenCard={() => {}}/>));
     await act(() => container.querySelector<HTMLButtonElement>(".v3-card-summary-row")!.focus());
 
-    const option = () => [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "계속")!;
+    const option = () => [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "보내기")!;
     expect(option()).toBeDefined();
     await act(async () => { option().click(); await Promise.resolve(); });
-    expect(mutate).toHaveBeenCalledWith(card.id, "/questions/q%2F1/answer", { answer: "계속" });
+    expect(mutate).toHaveBeenCalledWith(card.id, "/questions/q%2F1/answer", { mode: "choice", option: "보내기" });
     expect(option().disabled).toBe(true);
 
     await act(async () => {
@@ -219,8 +219,10 @@ describe("persistent session task list", () => {
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe("답을 보내지 못했습니다");
     expect(option().disabled).toBe(false);
 
-    await act(async () => { option().click(); await Promise.resolve(); });
+    const stop = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "답하지 않기")!;
+    await act(async () => { stop.click(); await Promise.resolve(); });
     expect(mutate).toHaveBeenCalledTimes(2);
+    expect(mutate).toHaveBeenLastCalledWith(card.id, "/questions/q%2F1/answer", { mode: "choice", option: "답하지 않기" });
     expect(document.body.querySelector('[role="alert"]')).toBeNull();
     expect(document.body.querySelector(".v3-persistent-task-tooltip .v3-surface")).toBeNull();
   });

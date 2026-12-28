@@ -149,6 +149,7 @@ export type TerminationReason =
   | "completed_ok"
   | "killed"
   | "limit_hit"
+  | "auth_required"
   | "error_aborted"
   | "unknown";
 
@@ -156,6 +157,7 @@ export const TERMINATION_REASONS = [
   "completed_ok",
   "killed",
   "limit_hit",
+  "auth_required",
   "error_aborted",
   "unknown",
 ] as const satisfies readonly TerminationReason[];
@@ -516,6 +518,7 @@ export interface Task {
   /** Stable node-local preset id selected for this session. */
   modelPreset?: string | null;
   /** Runtime backend resolved from modelPreset. Not persisted independently. */
+  executionProvider?: string | null;
   modelPresetBackend?: BackendId;
   /** Backend recorded in session metadata, used until the preset is resolved. */
   recordedModelBackend?: string;

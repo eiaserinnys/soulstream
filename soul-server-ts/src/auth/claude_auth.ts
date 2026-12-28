@@ -1,3 +1,4 @@
+import { credentialFingerprint } from "./provider_limits.js";
 import {
   chmodSync,
   existsSync,
@@ -79,6 +80,8 @@ export interface ClaudeAuthDeleteTokenResponse {
 }
 
 export interface ClaudeAuthApiResponse {
+  credentialFingerprint?: string | null;
+  unavailable?: true;
   type: string;
   requestId: string;
   success: boolean;
@@ -342,11 +345,14 @@ export class ClaudeAuthService implements ClaudeAuthCommandHandler {
     accessToken?: string,
   ): Promise<ClaudeAuthApiResponse> {
     let token: string | null;
+    let refreshToken: string | undefined;
     if (accessToken !== undefined) {
       token = accessToken;
     } else {
       try {
-        token = this.store.read()?.accessToken ?? null;
+        const stored = this.store.read();
+        token = stored?.accessToken ?? null;
+        refreshToken = stored?.refreshToken;
       } catch (err) {
         return {
           type: responseType,
@@ -361,10 +367,12 @@ export class ClaudeAuthService implements ClaudeAuthCommandHandler {
         type: responseType,
         requestId,
         success: false,
+        ...(responseType === "provider_usage_get" ? { credentialFingerprint: null } : {}),
         error: "no token",
       };
     }
 
+    const sample = responseType === "provider_usage_get" ? { credentialFingerprint: credentialFingerprint(token, refreshToken) } : {};
     const endpoint = providerUsageEndpoint(apiUrl);
     const startedAtMs = Date.now();
     if (observeProviderUsage) {
@@ -392,6 +400,8 @@ export class ClaudeAuthService implements ClaudeAuthCommandHandler {
           type: responseType,
           requestId,
           success: false,
+          ...sample,
+          ...(observeProviderUsage && (resp.status === 401 || resp.status === 403) ? { unavailable: true as const } : {}),
           error: (await resp.text()) || `HTTP ${resp.status}`,
         };
       }
@@ -409,6 +419,7 @@ export class ClaudeAuthService implements ClaudeAuthCommandHandler {
         type: responseType,
         requestId,
         success: true,
+        ...sample,
         data: isRecord(data) ? data : { value: data },
       };
     } catch (err) {
@@ -424,6 +435,7 @@ export class ClaudeAuthService implements ClaudeAuthCommandHandler {
         type: responseType,
         requestId,
         success: false,
+        ...sample,
         error: stringifyError(err),
       };
     }

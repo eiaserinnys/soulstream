@@ -41,8 +41,17 @@ export function mergeCatalogSessionsDelta(
     boardItemsDelta,
   );
 
+  // Live catalog rows are shared. Their missing star says nothing about this viewer.
+  const previousFolders = new Map(current?.folders.map((folder) => [folder.id, folder]));
+  const mergedFolders = folders.map((folder) => {
+    const previous = previousFolders.get(folder.id);
+    if (folder.starred !== undefined || previous?.starred === undefined
+      || previous.projectPageId !== folder.projectPageId) return folder;
+    return { ...folder, starred: previous.starred };
+  });
+
   return retainEqualValue(current ?? undefined, current
-    ? { ...current, folders, sessions, ...(current.boardItems || Object.keys(boardItemsDelta).length ? { boardItems } : {}) }
+    ? { ...current, folders: mergedFolders, sessions, ...(current.boardItems || Object.keys(boardItemsDelta).length ? { boardItems } : {}) }
     : { folders, sessions, boardItems });
 }
 

@@ -157,6 +157,7 @@
     "text_start": "transient",
     "text_delta": "transient",
     "text_end": "transient",
+    "personal_atom_matches": "transient",
     "text_snapshot": "transient",
     "tool_start": "durable",
     "tool_result": "durable",
@@ -1043,6 +1044,7 @@
             { "$ref": "#/$defs/SSEEventInputRequest" },
             { "$ref": "#/$defs/SSEEventInputRequestExpired" },
             { "$ref": "#/$defs/SSEEventInputRequestResponded" },
+            { "$ref": "#/$defs/SSEEventPersonalAtomMatches" },
             { "$ref": "#/$defs/SSEEventDebug" },
             { "$ref": "#/$defs/SSEEventComplete" },
             { "$ref": "#/$defs/SSEEventError" },
@@ -3567,6 +3569,206 @@
         "timestamp": { "type": "number" }
       }
     },
+    "PersistentJevDocumentCandidate": {
+      "type": "object",
+      "required": [
+        "kind",
+        "document_id",
+        "label",
+        "line",
+        "score",
+        "raw_score"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "kind": {
+          "const": "document"
+        },
+        "document_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "line": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 3
+        },
+        "raw_score": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 3
+        }
+      }
+    },
+    "PersistentJevUnselectedTopDocument": {
+      "type": "object",
+      "required": [
+        "kind",
+        "label",
+        "raw_score"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "document"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "raw_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3
+        }
+      }
+    },
+    "PersistentJevPageCandidate": {
+      "type": "object",
+      "required": [
+        "kind",
+        "page_id",
+        "label",
+        "line",
+        "score",
+        "raw_score"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "kind": {
+          "const": "page"
+        },
+        "page_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "block_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "line": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 3
+        },
+        "raw_score": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 3
+        }
+      }
+    },
+    "PersistentJevUnselectedTopPage": {
+      "type": "object",
+      "required": [
+        "kind",
+        "label",
+        "raw_score"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "page"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "raw_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3
+        }
+      }
+    },
+    "SSEEventPersonalAtomMatches": {
+      "type": "object",
+      "required": [
+        "type",
+        "input_id",
+        "matches"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "_live_only": { "const": true },
+        "type": {
+          "const": "personal_atom_matches"
+        },
+        "input_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "matches": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "required": [
+              "card_id",
+              "node_id",
+              "label",
+              "line",
+              "score",
+              "may_be_out_of_date"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "card_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "node_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "line": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240
+              },
+              "score": {
+                "type": "number",
+                "minimum": 2,
+                "maximum": 3
+              },
+              "may_be_out_of_date": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
     "SSEEventDebug": {
       "type": "object",
       "description": "SSE: debug 로그.",
@@ -3590,6 +3792,8 @@
       ],
       "additionalProperties": true,
       "properties": {
+        "documents": {"type":"integer","minimum":0,"maximum":5},
+        "pages": {"type":"integer","minimum":0,"maximum":5},
         "turn_summaries": {
           "type": "integer",
           "minimum": 0,
@@ -3686,6 +3890,12 @@
                 "$ref": "#/$defs/PersistentJevCardCandidate"
               },
               {
+                "$ref": "#/$defs/PersistentJevPageCandidate"
+              },
+              {
+                "$ref": "#/$defs/PersistentJevDocumentCandidate"
+              },
+              {
                 "$ref": "#/$defs/PersistentJevSessionCandidate"
               }
             ]
@@ -3713,6 +3923,8 @@
             "oneOf": [
               { "$ref": "#/$defs/PersistentJevUnselectedTopTurnSummary" },
               { "$ref": "#/$defs/PersistentJevUnselectedTopCard" },
+              { "$ref": "#/$defs/PersistentJevUnselectedTopPage" },
+              { "$ref": "#/$defs/PersistentJevUnselectedTopDocument" },
               { "$ref": "#/$defs/PersistentJevUnselectedTopSession" }
             ]
           }
@@ -3727,6 +3939,8 @@
       "required": ["turn_summaries", "cards", "search_sessions", "recent_completed_sessions"],
       "additionalProperties": true,
       "properties": {
+        "documents": {"type":["number","null"],"minimum":0,"maximum":3},
+        "pages": {"type":["number","null"],"minimum":0,"maximum":3},
         "turn_summaries": { "type": ["number", "null"], "minimum": 0, "maximum": 3 },
         "cards": { "type": ["number", "null"], "minimum": 0, "maximum": 3 },
         "search_sessions": { "type": ["number", "null"], "minimum": 0, "maximum": 3 },
@@ -4127,7 +4341,7 @@
         "status": { "type": "string" },
         "termination_reason": {
           "type": "string",
-          "enum": ["completed_ok", "killed", "limit_hit", "error_aborted", "unknown"]
+          "enum": ["completed_ok", "killed", "limit_hit", "auth_required", "error_aborted", "unknown"]
         },
         "termination_detail": { "type": ["string", "null"] },
         "timestamp": { "type": "number" }

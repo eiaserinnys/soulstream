@@ -26,6 +26,7 @@ const SECTION_7_TRANSIENT_STREAMING_TYPES = [
   "text_delta",
   "text_end",
   "text_snapshot",
+  "personal_atom_matches",
 ] as const;
 const SECTION_7_ALL_EVENT_TYPES = SSE_EVENT_TYPES;
 const PERSISTENCE_ONLY_EVENT_TYPES = ["metadata"] as const;
@@ -1027,7 +1028,7 @@ describe("extractSearchableText", () => {
 
 describe("EventPersistence transient boundary", () => {
   it("§7의 wire-schema SSE 이벤트 전체를 persistence 분류와 대조한다", () => {
-    expect(SECTION_7_ALL_EVENT_TYPES).toHaveLength(60);
+    expect(SECTION_7_ALL_EVENT_TYPES).toHaveLength(61);
 
     const transientTypes = new Set<string>(SECTION_7_TRANSIENT_STREAMING_TYPES);
     for (const eventType of SECTION_7_ALL_EVENT_TYPES) {
@@ -1095,6 +1096,12 @@ describe("EventPersistence transient boundary", () => {
       ingress.outbox,
       ingress.pump,
     );
+    const personal = {
+      type:"personal_atom_matches", input_id:"input",
+      matches:[{card_id:"private",node_id:null,label:"private",line:"private",score:3,may_be_out_of_date:false}],
+    } as SSEEventPayload;
+    expect(extractSearchableText(personal)).toBe("");
+    await expect(ep.enqueueEvent("sess-1", personal)).rejects.toThrow(/transient live events must not be persisted/);
     const event = { type: "text_delta", text: "partial" } as SSEEventPayload;
 
     expect(shouldPersistEvent(event)).toBe(false);

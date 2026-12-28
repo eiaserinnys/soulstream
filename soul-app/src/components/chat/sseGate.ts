@@ -103,6 +103,7 @@ function liveEventContentKey(record: Record<string, unknown>): string {
 function stableLiveEventId(type: string, data: unknown): string {
   const record = asRecord(data);
   if (!record) return `live:${type}:unknown:no-item:empty`;
+  if (type === 'personal_atom_matches') return `live:${type}:${stringField(record, 'input_id')}`;
   const rawType = stringField(record, 'raw_event_type', 'type') ?? type;
   return [
     'live',

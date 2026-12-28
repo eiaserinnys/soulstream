@@ -21,11 +21,16 @@ type Explanation = {
   nearestEntries: Grant[];
   denyingEntries: Grant[];
 };
-export type Folder = { id: string; parent_folder_id: string | null; kind: "normal" | "home" | "people_root"; home_user_id: string | null };
+export type Folder = { id: string; parent_folder_id: string | null; kind: "normal" | "knowledge" | "home" | "people_root"; home_user_id: string | null };
 type Action = Exclude<Level, "none">;
 type FolderAbility = MongoAbility<[Action, string]>;
 
+export function isBuiltInFolder(kind: unknown) {
+  return kind === "home" || kind === "people_root" || kind === "knowledge";
+}
+
 export function stopsFolderInheritance(folder: Folder) {
+  if (folder.kind === "knowledge") return false; // Inherit top-level grants.
   return folder.kind === "home" || folder.kind === "people_root";
 }
 

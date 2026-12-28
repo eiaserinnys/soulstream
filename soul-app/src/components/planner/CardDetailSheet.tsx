@@ -12,7 +12,7 @@ import { cardOperationId, useCardActions } from '../../hooks/useCardActions';
 import { useCardTransition } from '../../hooks/useCardTransition';
 import { useCardComments } from '../../hooks/useCardComments';
 import { useCardDetail } from '../../hooks/useCardDetail';
-import { useCardStore, watchCard } from '../../store/cardStore';
+import { refreshCard, useCardStore, watchCard } from '../../store/cardStore';
 import { useCardItems } from '../../hooks/useCardItems';
 import { useUIStore } from '../../store/uiStore';
 import { useSessionStore } from '../../store/sessionStore';
@@ -197,6 +197,12 @@ export function CardDetailContent(props: CardDetailContentProps) {
   const nodeId = assigned?.nodeId ?? card?.nodeId;
   const identity = { ...agent, agentPortraitUrl: portraits.forSession(agent.agentPortraitUrl, agent.agentId) || null };
   const avatar = resolveSessionCardAvatar(identity, serverUrl);
+  const confirmAnswerAdvance = useCallback(async (advance: (() => void) | null) => {
+    if (!advance || !api) return null;
+    const refreshed = await refreshCard(api, cardId).catch(() => null);
+    return refreshed && !refreshed.questions.some(question => question.answer === null && !question.withdrawnAt)
+      ? advance : null;
+  }, [api, cardId]);
   const planAnswerAdvance = useCallback((questionId: string) => {
     const questions = useCardStore.getState().details[cardId]?.questions;
     return questions?.some(question => question.id !== questionId && question.answer === null && !question.withdrawnAt)
@@ -206,13 +212,13 @@ export function CardDetailContent(props: CardDetailContentProps) {
     onChoose: (questionId, label) => {
       if (!api) return; const advance = planAnswerAdvance(questionId);
       void answerCardQuestionChoice(cardId, questionId, label,
-        () => run(() => api.answerCardQuestion(cardId, questionId, { mode: 'choice', option: label, idempotencyKey: cardOperationId() }))).then(ok => { if (ok) { onProcessed?.('answer'); advance?.(); } });
+        () => run(() => api.answerCardQuestion(cardId, questionId, { mode: 'choice', option: label, idempotencyKey: cardOperationId() }))).then(async ok => { if (ok) { const next = await confirmAnswerAdvance(advance); onProcessed?.('answer'); next?.(); } });
     },
     onAskBack: questionId => setCardQuestionTarget(cardId, { kind: 'ask', questionId }, true),
     onDone: questionId => {
       if (!api) return; const advance = planAnswerAdvance(questionId);
-      void run(() => api.answerCardQuestion(cardId, questionId, { mode: 'choice', option: CARD_REQUEST_DONE_OPTION, idempotencyKey: cardOperationId() })).then(ok => { if (ok) { onProcessed?.('answer'); advance?.(); } });
-    } }), [api, avatar.uri, cardId, run, onProcessed, planAnswerAdvance]);
+      void run(() => api.answerCardQuestion(cardId, questionId, { mode: 'choice', option: CARD_REQUEST_DONE_OPTION, idempotencyKey: cardOperationId() })).then(async ok => { if (ok) { const next = await confirmAnswerAdvance(advance); onProcessed?.('answer'); next?.(); } });
+    } }), [api, avatar.uri, cardId, run, onProcessed, planAnswerAdvance, confirmAnswerAdvance]);
   const locked = pending || statusAction.pending || comments.pending || composerBusy;
   const openQuestions = (detail?.questions ?? []).filter(item => item.answer === null && !item.withdrawnAt);
   const question = openQuestions[0];
@@ -453,7 +459,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
           </CompactTouchTarget> : null}
           {detail && tab === 'comments' && keyboardOverlap === 0 ? <CardEvidenceStrip cardId={cardId} items={cardItems} pendingConfirmations={itemActions.pendingConfirmations} tablet={tablet} /> : null}
           {card ? <CardDecideBar key={cardId} ref={decideBar} api={api} card={card} sessions={detail?.sessions} composing={composing} onProcessed={onProcessed} planAdvance={planAdvance}
-            question={question && detail ? cardQuestionViewFromDetail(question, detail.comments ?? [], card.title) : null}
+            question={question && detail ? cardQuestionViewFromDetail(question, detail.comments ?? [], card.title, Boolean(card.assigneeSessionId ?? question.sessionId)) : null}
             onInstruct={unfoldComposer} onAnswerFreely={() => { setCardQuestionTarget(cardId, null, true); unfoldComposer(); }}
             onAskBack={() => { if (question) setCardQuestionTarget(cardId, { kind: 'ask', questionId: question.id }); unfoldComposer(); }}
             onChoose={answer => { if (question) questionHandlers.onChoose(question.id, answer); }} /> : null}
@@ -462,7 +468,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
             question={question} showAnswerTarget={openQuestions.length > 1} cardLoaded={!!card} locked={locked} sending={comments.pending || pending} onBusyChange={setComposerBusy}
             sendComment={comments.send} runMutation={(mutation, onAccepted) => {
               const advance = !questionTarget.target && !selectedItem && question ? planAnswerAdvance(question.id) : null;
-              return run(mutation, onAccepted).then(ok => { answerAdvance.current = ok ? advance : null; return ok; });
+              return run(mutation, onAccepted).then(async ok => { answerAdvance.current = ok ? await confirmAnswerAdvance(advance) : null; return ok; });
             }} embedded targetItem={selectedItem}
             questionTarget={selectedItem ? null : questionTarget.target} onReleaseQuestionTarget={() => setCardQuestionTarget(cardId, null)}
             focusRequest={questionTarget.focus} questionTargetKey={cardId}

@@ -167,6 +167,7 @@ it("provisions private homes only on opt-in and protects their identities while 
     const state = (await get()).json();
     expect(state.people.every((p: { homeFolderId: string }) => p.homeFolderId)).toBe(true);
     expect(state.people.map((p: { email: string }) => p.email)).not.toContain("d@test");
+    const [knowledge] = await sql`SELECT * FROM folders WHERE kind='knowledge'`;
     const roots = await sql`SELECT * FROM folders WHERE kind='people_root'`;
     expect(roots).toHaveLength(1);
     const homes = await sql`SELECT f.*,u.email FROM folders f JOIN users u ON u.id=f.home_user_id`;
@@ -199,7 +200,7 @@ it("provisions private homes only on opt-in and protects their identities while 
       email = viewer;
       expect((await app.inject("/api/folders/" + b.id)).statusCode).toBe(200);
       expect((await app.inject("/api/folders/" + a.id)).statusCode).toBe(viewer === "b@test" ? 403 : 200);
-      for (const f of [roots[0]!, b]) {
+      for (const f of [roots[0]!, b, knowledge!]) {
         const url = "/api/folders/" + f.id;
         const mutation = { expectedVersion: Number(f.version), idempotencyKey: randomUUID() };
         for (const response of [
@@ -237,7 +238,7 @@ it("provisions private homes only on opt-in and protects their identities while 
       }
     }
     email = "admin@test";
-    for (const f of [roots[0]!, b]) {
+    for (const f of [roots[0]!, b, knowledge!]) {
       for (const patch of [
         { archived: true },
         { update: { name: "Other" } },
@@ -284,7 +285,7 @@ it("provisions private homes only on opt-in and protects their identities while 
     expect(afterJoin).toContainEqual({ target_page_id: joined!.project_page_id });
     const siblings =
       await sql`SELECT id FROM folders WHERE parent_folder_id IS NULL AND kind='normal' ORDER BY name`;
-    const order = [siblings[1]!.id, rootId, siblings[0]!.id];
+    const order = [siblings[1]!.id, rootId, siblings[0]!.id, knowledge!.id];
     const reorder = (payload: object[]) => app.inject({ method: "PATCH", url: "/api/folders/reorder", payload });
     const result = await reorder(order.map((id, sortOrder) => ({ id, sortOrder, parentFolderId: null })));
     expect(result.statusCode, result.body).toBe(200);

@@ -429,6 +429,7 @@ export class ClaudeEngineAdapter
     let accountQueryStarted = false;
     let accountQueryClosed = false;
     let terminalQuerySettled = false;
+    let authenticationFailed = false;
     let maxAccountAttempts = 0;
     let attemptedAccountIds = new Set<string>();
     const continuationWrites: ContinuationWrite[] = [];
@@ -726,6 +727,7 @@ export class ClaudeEngineAdapter
         // 이벤트를 순서대로 모아 두어, 중간에 끼어든 훅·런타임 이벤트가 합성
         // 실패를 먼저 방출하지 않게 한다.
         let pendingTransient429Events: ClaudeClientEvent[] = [];
+        authenticationFailed = false;
         let transient429RetryMessage: string | null = null;
         const flushPendingTransient429Events = async (
           includeSynthetic: boolean,
@@ -757,6 +759,11 @@ export class ClaudeEngineAdapter
             if (write) write.result = { value: clientEvent.result };
           }
 
+          if ((clientEvent.type === "assistant_error" && clientEvent.errorType === "authentication_failed")
+            || (clientEvent.type === "progress" && clientEvent.apiRetryStatus === 401)) {
+            authenticationFailed = true;
+          }
+          if (clientEvent.type === "complete" || (clientEvent.type === "result" && clientEvent.success)) authenticationFailed = false;
           if (
             clientEvent.type === "assistant_error"
             && clientEvent.errorType === "authentication_failed"
@@ -794,7 +801,9 @@ export class ClaudeEngineAdapter
               (clientEvent.errorCode === undefined || clientEvent.errorCode === "claude_sdk_result_error")
                 && isQuotaExhaustionMessage(clientEvent.message)
                 ? { ...clientEvent, errorCode: CLAUDE_GATEWAY_USAGE_LIMIT_ERROR_CODE }
-                : clientEvent,
+                : authenticationFailed
+                  ? { ...clientEvent, errorCode: "claude_auth_required" }
+                  : clientEvent,
             );
             throw new ClaudeClientFatalEventError(clientEvent.message);
           }
@@ -818,6 +827,11 @@ export class ClaudeEngineAdapter
 
         // terminal 오류 없이 스트림이 끝났다면 숨길 이유가 없으므로 그대로 전달한다.
         await flushPendingTransient429Events(true);
+        if (authenticationFailed && transient429RetryMessage === null && !controller.signal.aborted) {
+          const message = "Claude authentication failed";
+          await emitClientEvent({ type: "error", fatal: true, message, errorCode: "claude_auth_required" });
+          return;
+        }
         if (transient429RetryMessage === null) return;
 
         transient429Attempt += 1;
@@ -867,6 +881,7 @@ export class ClaudeEngineAdapter
           type: "error",
           message: err instanceof Error ? err.message : String(err),
           fatal: true,
+          ...(authenticationFailed ? { error_code: "claude_auth_required" } : {}),
           timestamp: nowSeconds(),
         } as SSEEventPayload;
         await channel.emit(engineEventFrame(payload as Record<string, unknown>));

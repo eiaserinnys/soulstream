@@ -61,6 +61,8 @@
     "newGenerationReset": "New generation · Context reset",
     "newGeneration": "New generation",
     "jevCandidates": "Jev candidates ({{total}})",
+    "atomMatches": "Your Atom cards ({{total}}), not saved",
+    "atomOutdated": "May be out of date",
     "systemPrompt": "System prompt",
     "thought": "💭 Thought",
     "failed": "Failed",

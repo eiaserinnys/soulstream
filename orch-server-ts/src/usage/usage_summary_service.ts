@@ -1,3 +1,4 @@
+import { ProviderAuthGate } from "./provider_auth_gate.js";
 import { reportedCodexIdentity } from "../session/backend_permission.js";
 import type {
   NodeCommandResponse,
@@ -62,6 +63,7 @@ export type UsageSummaryQuota = {
 };
 
 export type UsageSummaryProvider = {
+  readonly unavailable?: true;
   readonly can_use?: boolean;
   readonly can_manage?: boolean;
   readonly status: "auto" | "not_configured" | "error";
@@ -246,6 +248,7 @@ export class UsageSummaryService {
         throw new Error(`Node is not connected: ${nodeId}`);
       }
 
+      const requestedAt = this.auth.revision;
       const previous = state.snapshot;
       let snapshot: ProviderUsageSnapshot;
       let fetchedAt: string;
@@ -257,7 +260,9 @@ export class UsageSummaryService {
         fetchedAt = this.now().toISOString();
         fetchedCodex = snapshot.providers.codex;
         for (const provider of USAGE_SUMMARY_PROVIDER_NAMES) {
-          if (snapshot.providers[provider].status !== "error") {
+          const value = snapshot.providers[provider];
+          this.auth.sample(nodeId, provider, value, requestedAt);
+          if (value.status !== "error" || value.unavailable) {
             state.providerFetchedAt[provider] = fetchedAt;
           }
         }
@@ -275,9 +280,10 @@ export class UsageSummaryService {
         const providers = { ...previous.providers };
         for (const provider of ["claude", "codex", "antigravity"] as const) {
           const value = fresh[provider];
-          if (value.status === "error" && previous.providers[provider].status === "auto") continue;
+          this.auth.sample(nodeId, provider, value, requestedAt);
+          if (value.status === "error" && !value.unavailable && previous.providers[provider].status === "auto") continue;
           providers[provider] = value;
-          if (value.status !== "error") state.providerFetchedAt[provider] = fetchedAt;
+          if (value.status !== "error" || value.unavailable) state.providerFetchedAt[provider] = fetchedAt;
         }
         snapshot = {
           providers,
@@ -296,7 +302,21 @@ export class UsageSummaryService {
     }
   }
 
+  private readonly auth = new ProviderAuthGate();
+
+  isAuthRequired(node: string, provider: string): boolean {
+    return this.auth.isClosed(node, provider)
+      && !(provider === "claude" && supportsClaudeAccountPool(this.registry.getConnectedNode(node)?.capabilities));
+  }
+
+  signedIn(node: string, provider: string): void {
+    this.auth.signedIn(node, provider);
+  }
+
   observeProviderExecution(input: ProviderExecutionEvent): void {
+    if (this.auth.observe(input, supportsClaudeAccountPool(this.registry.getConnectedNode(input.nodeId)?.capabilities))) {
+      void this.refreshNode(input.nodeId).catch(error => this.onWarning(String(error)));
+    }
     observeProviderExecution({
       memory: this.providerLimitRejections,
       sharedAccountGroups: this.sharedAccountGroups,
@@ -389,7 +409,10 @@ export class UsageSummaryService {
       this.nodes.set(node.nodeId, state);
     }
 
-    const providerOwners = resolveProviderOwners(connectedNodes, this.sharedAccountGroups);
+    const requestedAt = this.auth.revision;
+    const providerOwners = resolveProviderOwners(connectedNodes, this.sharedAccountGroups, (node, provider) =>
+      this.isAuthRequired(node, provider)
+      || this.nodes.get(node)?.snapshot?.providers[provider as UsageSummaryProviderName].unavailable === true);
     const providerRequests = this.createProviderRequests(
       connectedNodes,
       providerOwners,
@@ -405,7 +428,22 @@ export class UsageSummaryService {
         if (request === undefined) {
           throw new Error(`Missing ${provider} usage request for node ${node.nodeId}`);
         }
-        return request;
+        return request.then(value => {
+          if (ownerId === node.nodeId) {
+            this.auth.sample(node.nodeId, provider, value, requestedAt);
+            return value;
+          }
+          // An owner can lose its sign-in during this very collection.
+          if (value.unavailable || this.isAuthRequired(ownerId, provider)) {
+            const revision = this.auth.revision;
+            return this.fetchNodeProvider(node.nodeId, provider).then(own => {
+              this.auth.sample(node.nodeId, provider, own, revision);
+              return own;
+            });
+          }
+          const { credentialFingerprint: _private, ...shared } = value;
+          return shared;
+        });
       };
       const results = await Promise.allSettled(USAGE_SUMMARY_PROVIDER_NAMES.map((provider) =>
         Promise.resolve().then(() => requiredProvider(provider)),
@@ -420,7 +458,7 @@ export class UsageSummaryService {
         // A fulfilled command can still carry a provider-level failure when the
         // node caught a timeout or fetch error. Treat it as a failed sample so
         // one bad cycle keeps the previous value instead of replacing it.
-        if (result.status === "fulfilled" && result.value.status !== "error") {
+        if (result.status === "fulfilled" && (result.value.status !== "error" || result.value.unavailable)) {
           fresh.set(provider, result.value);
           state.providerFetchedAt[provider] = cycleStartedAt;
           return;
@@ -691,6 +729,7 @@ export function summarizeProvider(
 ): UsageSummaryProvider {
   return {
     status: limits.status,
+    ...(limits.unavailable ? { unavailable: true as const } : {}),
     ...(limits.mode === undefined ? {} : {
       mode: limits.mode,
       accounts: limits.accounts,

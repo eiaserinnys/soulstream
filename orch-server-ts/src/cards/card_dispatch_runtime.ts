@@ -214,6 +214,7 @@ export async function createCardDispatchRuntime(options: {
     corsAllowedOrigins: options.corsAllowedOrigins,
     onQuestionAsked: options.onQuestionAsked,
     attachmentPreparation: options.attachmentImport,
+    checkAnswerTurn: (session, recipient) => options.router.checkAnswerTurn(session, recipient),
     requireProfile,
   });
   const legacyOptions: import("./card_dispatcher.js").CardDispatcherOptions = {
@@ -231,6 +232,7 @@ export async function createCardDispatchRuntime(options: {
     },
     abandonDelivery: async (deliveryId, reason) => { await new SessionDeliveryRepository(await resolveSql() as unknown as DeliverySqlClient).markUncertain(deliveryId, undefined, reason); },
     warn: options.warn,
+    refreshClaudePool: (node, preset) => options.availability.refreshClaudePool(node, preset),
     resolveTarget: (card, modelPreset) => resolveCardTarget(options, card, modelPreset),
     prepareAttachments: async (card, targetNodeId) => {
       await prepareCardInput(card.id, card.attachments ?? [], targetNodeId, card.assignee_session_id ?? undefined);

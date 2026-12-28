@@ -51,6 +51,7 @@ export function V3Navigation({
   selectedFolderId,
   starredFolders,
   starredFoldersHasMore,
+  starredFoldersComplete,
   starredFoldersLoading,
   completedFolderIds,
   onLoadMoreStarredFolders,
@@ -73,6 +74,7 @@ export function V3Navigation({
   selectedFolderId: string | null;
   starredFolders: readonly StarredPlannerFolder[];
   starredFoldersHasMore: boolean;
+  starredFoldersComplete: boolean;
   starredFoldersLoading: boolean;
   completedFolderIds: ReadonlySet<string>;
   onLoadMoreStarredFolders(): void;
@@ -201,10 +203,21 @@ export function V3Navigation({
       setPendingFolderId(null);
     }
   };
+  const isProjectStarred = (folder: CatalogFolder): boolean => {
+    if (!folder.projectPageId) return false;
+    return folderStarredState(
+      folder.projectPageId,
+      folderStarChanges,
+      showPlanner && starredFoldersComplete
+        ? starredFolderIds.includes(folder.projectPageId)
+        : folder.starred === true || starredFolderIds.includes(folder.projectPageId),
+    );
+  };
+
   const toggleFolderStar = async (folder: CatalogFolder) => {
     if (!folder.projectPageId || isSystemFolderId(folder.id) || pendingFolderId) return;
     const pageId = folder.projectPageId;
-    const starred = starredFolderIds.includes(pageId);
+    const starred = isProjectStarred(folder);
     const version = (folder as CatalogFolder & { projectPageVersion?: number | null }).projectPageVersion;
     setPendingFolderId(pageId);
     setError(null);
@@ -329,7 +342,7 @@ export function V3Navigation({
           .filter(action => (contextMenu.folder.kind ?? "normal") === "normal"
           || (action.label !== t("sessions.folderSettings") && action.label !== t("sessions.archiveFolder")))
           .concat(contextMenu.folder.projectPageId && !isSystemFolderId(contextMenu.folder.id) ? [
-          { label: starredFolderIds.includes(contextMenu.folder.projectPageId) ? t("sessions.unstar") : t("sessions.star"),
+          { label: isProjectStarred(contextMenu.folder) ? t("sessions.unstar") : t("sessions.star"),
             onSelect: () => toggleFolderStar(contextMenu.folder) },
         ] : []) : []}
       />

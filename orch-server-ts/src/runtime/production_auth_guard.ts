@@ -16,6 +16,7 @@ declare module "fastify" {
   interface FastifyRequest {
     nodeCredentialPrincipal?: NodePrincipal | null;
     authRefusalAudited?: boolean;
+    oauthClient?: Pick<OAuthResourceAccess, "clientId" | "clientName"> | null;
   }
 }
 
@@ -46,6 +47,7 @@ export function registerProductionAuthGuard(
   options: ProductionAuthGuardOptions,
 ): void {
   app.decorateRequest("nodeCredentialPrincipal", null);
+  app.decorateRequest("oauthClient", null);
   app.addHook("onRequest", async (request, reply) => {
     const routeUrl = request.routeOptions.url;
     const recordRefusal = (reason: string, email?: string) => {
@@ -121,6 +123,8 @@ export function registerProductionAuthGuard(
           ? { error: { code: "forbidden", message: result.detail } }
           : { detail: result.detail });
       }
+      // Keep the verified app identity when downstream routes resolve the same user's email.
+      request.oauthClient = { clientId: oauthAccess.clientId, clientName: oauthAccess.clientName };
       return;
     }
 

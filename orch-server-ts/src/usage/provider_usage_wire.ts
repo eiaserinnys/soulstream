@@ -35,6 +35,8 @@ export type UsageSummaryClaudeAccountPool = {
 };
 
 export type ProviderLimits = {
+  readonly unavailable?: true;
+  readonly credentialFingerprint?: string | null;
   readonly status: "auto" | "not_configured" | "error";
   readonly source?: string | null;
   readonly sourceKind?: "remote" | "rollout" | "unknown";
@@ -90,6 +92,8 @@ export function parseProviderLimits(value: unknown, provider: string): ProviderL
   if (!Array.isArray(record.quotas)) throw new Error(`${provider} limits quotas must be an array`);
   return {
     status,
+    ...(record.unavailable === true ? { unavailable: true as const } : {}),
+    credentialFingerprint: typeof record.credentialFingerprint === "string" ? record.credentialFingerprint : null,
     source: typeof record.source === "string" ? record.source : null,
     sourceKind: record.sourceKind === "remote" || record.sourceKind === "rollout"
       ? record.sourceKind : "unknown",

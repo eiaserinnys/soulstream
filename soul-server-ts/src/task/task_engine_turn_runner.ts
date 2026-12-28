@@ -25,7 +25,7 @@ import type { Task } from "./task_models.js";
 import { normalizeMcpToolRule } from "../security/host_access.js";
 import { effectiveTaskBackend } from "./task_model_preset.js";
 import { resolveTurnReasoningEffort } from "./session_effort_storage.js";
-import { claudeAccountPoolParams, isClaudeAccountPoolTarget, usageProviderForExecution } from "./usage_provider.js";
+import { nativeUsageProvider, claudeAccountPoolParams, isClaudeAccountPoolTarget, usageProviderForExecution } from "./usage_provider.js";
 
 export interface TaskEngineTurnInput {
   prompt: string;
@@ -229,6 +229,7 @@ export class TaskEngineTurnRunner {
       extraEnv,
     } = policy;
 
+    task.executionProvider = nativeUsageProvider(policy, extraEnv);
     const executeParams: EngineExecuteParams = {
       agentSessionId: task.agentSessionId,
       prompt: input.prompt,

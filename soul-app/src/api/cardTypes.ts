@@ -128,7 +128,7 @@ export interface CardReport {
 export interface CardQuestion {
   id: string;
   cardId: string;
-  sessionId: string;
+  sessionId: string | null;
   /** 정할 것 한 줄(40자까지). 옛 질문에는 없다. */
   title?: string | null;
   text: string;

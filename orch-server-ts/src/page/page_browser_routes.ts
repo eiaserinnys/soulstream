@@ -1,5 +1,8 @@
+import { randomUUID } from "node:crypto";
+import { blockDto, pageDto } from "../planner/planner_repository_reads.js";
+import { browserStars, starEmail, starViewer, changeProjectStar, projectStars } from "../planner/person_stars.js";
 import { pageIdentityError } from "../page/page_identity_error.js";
-import { pageCall, type PageAction } from "./page_access.js";
+import { pageCall, readFolders, type PageAction } from "./page_access.js";
 import type { BoardAccess } from "../board/board_access.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -53,6 +56,8 @@ export function pageBrowserUserId(user: PageBrowserUser | null): string | null {
 }
 
 export interface PageBrowserRouteOptions {
+  starSql?: import("../runtime/live_db_sql.js").LivePostgresSql;
+  onPageUpdated?: import("./page_update_notifications.js").PageUpdatedObserver;
   service: Pick<
     PageYjsService,
     | "listPages"
@@ -136,13 +141,51 @@ export const pageRoutes: Record<string, PageAction> = {
 
 async function authorize(request: FastifyRequest, reply: FastifyReply, options: PageBrowserRouteOptions, done: () => void) {
   const email = await resolveUserId(request, options);
-  if (!email) return unauthorized(reply);
+  const changingStar = request.routeOptions.url?.endsWith("/starred");
+  if (!email) {
+    if (changingStar && options.starSql && await starViewer(options.starSql,null,[]))
+      return errorReply(reply,403,"PERSON_REQUIRED","A person is required");
+    return unauthorized(reply);
+  }
   const access = await options.resolveAccess?.(request);
   const method = request.method === "HEAD" ? "GET" : request.method;
   const action = pageRoutes[method + " " + request.routeOptions.url];
   const denied = () => reply.code(403).send({ detail: "Admin access required" });
   if (typeof access?.restricted !== "boolean" || !action) return denied();
   return pageCall.run({ access, email }, async () => {
+    const sql = options.starSql;
+    const viewer = sql && await starViewer(sql,starEmail(request,email),readFolders());
+    if (viewer && sql && changingStar) {
+      const {pageId} = request.params as {pageId:string};
+      const [page] = await sql`
+        SELECT f.id AS project, f.name AS title, p.id, p.version, p.archived, p.created_at, p.updated_at
+        FROM pages p LEFT JOIN folders f ON f.project_page_id=p.id WHERE p.id=${pageId}`;
+      if (!page) return errorReply(reply,404,"PAGE_NOT_FOUND","page not found: "+pageId);
+      if (page.project) {
+        if (!viewer.userId) return errorReply(reply,403,"PERSON_REQUIRED","A person is required");
+        if (!(await projectStars(sql,viewer)).some(row=>row.page_id===pageId))
+          return errorReply(reply,404,"PAGE_NOT_FOUND","page not found: "+pageId);
+        const parsed = starredSchema.safeParse(request.body ?? {});
+        if (!parsed.success) return invalid(reply,parsed.error.message);
+        const starred = parsed.data.starred;
+        // Folder view grants the folder name. Only page readers get the document.
+        const readable = !access.restricted || await (await options.pageAccess?.())?.can(pageId, "view");
+        const [content] = readable ? await sql<{ title: string; metadata: Record<string, unknown> }[]>`
+          SELECT title, metadata FROM pages WHERE id = ${pageId}` : [];
+        const blocks = readable
+          ? (await sql`SELECT * FROM blocks WHERE page_id = ${pageId} ORDER BY position_key, id`).map(blockDto)
+          : [];
+        const { pageVersion: version, changed } = await changeProjectStar(sql, viewer, pageId, { starred });
+        if (changed) options.onPageUpdated?.({ pageId, version });
+        // The response has its own ID without creating a page history entry.
+        return reply.send({
+          page: pageDto({ ...page, ...content, version, metadata: { ...content?.metadata, starred } }),
+          blocks,
+          operation: { id: randomUUID() },
+          temp_id_mapping: {},
+        });
+      }
+    }
     if (access.restricted !== false) {
       const permissions = await options.pageAccess?.();
       if (!permissions) return denied();
@@ -153,7 +196,7 @@ async function authorize(request: FastifyRequest, reply: FastifyReply, options: 
         return errorReply(reply, 404, "PAGE_NOT_FOUND", "page not found: " + pageId);
       }
     }
-    done();
+    if (viewer) browserStars.run(viewer,done); else done();
   });
 }
 

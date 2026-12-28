@@ -57,6 +57,7 @@ export type CardNotification = {
 export type CardDispatcherOptions = {
     repository: CardDispatchRepository;
     cards: () => Promise<CardControlPlaneService>;
+    refreshClaudePool?: (node: string, preset: string) => Promise<void>;
     resolveTarget: (card: CardRow, modelPreset?: string | null) => CardTarget;
     accessContext?: (card: CardRow, target: CardTarget) => Promise<AccessContext>;
     launch: (input: CardLaunch) => Promise<unknown>;
@@ -179,10 +180,41 @@ export class CardDispatcher {
             for (const facts of await this.options.repository.reminderFacts(now, endedRootId)) {
                 if (!endedRootId && sent >= MAX_REMINDERS_PER_TICK) break;
                 try {
+                    if (endedRootId && facts.rootSessionId === endedRootId && facts.rootTerminationReason === "auth_required"
+                        && facts.cardStatus === "running" && facts.unclaimed && facts.rootEndedAfterStatus) {
+                        if (facts.pendingModelFallback) continue;
+                        if (!facts.activeDescendants && !hasLiveWork(facts)) {
+                            await this.handleUnclaimedAuthFailure(facts);
+                            continue;
+                        }
+                    }
                     if (await this.remindCard(facts, endedRootId !== undefined, now)) sent++;
                 } catch (error) { this.options.warn(`card ${facts.cardId} reminder delivery failed: ${String(error)}`); }
             }
         } catch (error) { this.options.warn(`card reminder check failed: ${String(error)}`); }
+    }
+    private async handleUnclaimedAuthFailure(facts: CardReminderFacts): Promise<void> {
+        const owner = await this.options.repository.ownerSession(facts.rootSessionId);
+        if (!owner || owner.termination_reason !== "auth_required" || hasPendingSessionModelFallback(owner.metadata)) return;
+        const cards = await this.options.cards();
+        const card = (await cards.getCard(facts.cardId))?.card;
+        if (!card || card.version !== facts.cardVersion || card.status !== "running" || card.assignee_session_id) return;
+        if (owner.node_id && owner.model_preset) {
+            try {
+                await this.options.refreshClaudePool?.(owner.node_id, owner.model_preset);
+            } catch (error) {
+                this.options.warn(`Claude pool refresh failed: ${String(error)}`);
+            }
+            const target = this.options.resolveTarget({ ...card, node_id: owner.node_id }, owner.model_preset);
+            if (!target.available) {
+                await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id,
+                    status: "queued", expectedVersion: facts.cardVersion,
+                    liveness: { now: this.options.now?.() ?? Date.now(), root: facts.rootSessionId,
+                        terminationEventId: facts.rootTerminationEventId } });
+                return;
+            }
+        }
+        await blockAssigneeError(cards, card, owner, this.options.warn);
     }
     /** 기존 상태 리마인더를 먼저 보내고, 이미 나갔으면 담당 무응답(owner_silent) 판정으로 넘어간다. */
     private async remindCard(facts: CardReminderFacts, rootEnded: boolean, now: number): Promise<boolean> {
@@ -263,7 +295,7 @@ export class CardDispatcher {
             card.now?.turn === "user" && card.status !== "review" && card.status !== "blocked")
             await this.notify(card, "user_turn", op.actor_kind === "user" ? op.actor_user_id : null, op.id);
         if (op.operation_type === "answer_card_question") {
-            await send("answer");
+            await send("answer", "personal-answer");
             const q = detail.questions.find(q=>q.id === payload.question_id);
             // 전달 대상은 배달 시점 카드의 현재 담당이다. 담당이 있으면 질문을 만든 옛 세션으로 되돌아가지 않는다.
             const answerTargetSessionId=q
@@ -305,7 +337,7 @@ export class CardDispatcher {
         for (const notice of notices) {
             try {
                 if (notice.kind === "board" && await this.options.deliveryExists(notice.delivery.deliveryId, true)) continue;
-                const attachments = notice.kind === "board" || notice.kind === "dependencies-met" ? undefined : card.attachments;
+                const attachments = notice.kind === "personal-answer" || notice.kind === "board" || notice.kind === "dependencies-met" ? undefined : card.attachments;
                 if (attachments?.length) await this.options.sendMessage(notice.sessionId, notice.text, notice.delivery, attachments);
                 else await this.options.sendMessage(notice.sessionId, notice.text, notice.delivery);
                 if (notice.commentId) await cards.markCommentDelivered(card.id, notice.commentId);

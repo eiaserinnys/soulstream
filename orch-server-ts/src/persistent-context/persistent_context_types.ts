@@ -13,6 +13,8 @@ export type PersistentContextEvaluationResult = {
 };
 
 export type PersistentContextRawCandidates = {
+  readonly deliveryId?: string | null;
+  readonly showPersonal?: boolean;
   readonly sessionIsPersistent: boolean;
   readonly inputEventId: number | null;
   readonly allowedFolderIds: readonly string[];

@@ -17,7 +17,7 @@ import {
   OPENCODE_GO_USAGE_URL,
   type OpencodeGoUsageConfig,
 } from "./opencode_go_usage.js";
-import { emptyLimits, type ProviderLimits, type ProviderQuota } from "./provider_limits.js";
+import { credentialFingerprint, emptyLimits, type ProviderLimits, type ProviderQuota } from "./provider_limits.js";
 import { claudeLimitsFromAccountPool } from "../claude_accounts/pool.js";
 import type { ClaudeAccountService } from "../claude_accounts/service.js";
 import type { ModelCatalog } from "../model_catalog.js";
@@ -369,16 +369,11 @@ export class ProviderUsageService implements ProviderUsageCommandHandler {
       durationMs: providerUsageDurationMs(startedAtMs),
       result: result.success ? "success" : "error",
     });
-    if (!result.success) {
-      return result.error === "no token"
-        ? emptyLimits()
-        : emptyLimits("error", result.error ?? "Claude usage request failed");
-    }
-    return claudeLimitsFromUsageResponse(
-      result.data ?? {},
-      undefined,
-      this.config.modelCatalog?.list(),
-    );
+    const limits = result.success
+      ? claudeLimitsFromUsageResponse(result.data ?? {}, undefined, this.config.modelCatalog?.list())
+      : result.error === "no token" ? emptyLimits() : emptyLimits("error", result.error ?? "Claude usage request failed");
+    return { ...limits, ...(result.credentialFingerprint !== undefined ? { credentialFingerprint: result.credentialFingerprint } : {}),
+      ...(result.unavailable ? { unavailable: true } : {}) };
   }
 
   private async fetchCodexLimits(
@@ -389,9 +384,18 @@ export class ProviderUsageService implements ProviderUsageCommandHandler {
     const auth = readJson(join(this.codexHome, "auth.json"));
     if (!isRecord(auth)) {
       this.logCodexFallback("oauth_not_configured", false);
-      return this.readCodexRuntimeLimits(attempts);
+      return { ...this.readCodexRuntimeLimits(attempts), credentialFingerprint: null };
     }
 
+    const tokens = oauthTokens(auth);
+    const fingerprint = credentialFingerprint(tokens.access_token, tokens.refresh_token, tokens.id_token, auth.OPENAI_API_KEY);
+    const limits = await this.readCodexLimits(auth, signal, deadlineAtMs, attempts);
+    return { ...limits, credentialFingerprint: fingerprint };
+  }
+
+  private async readCodexLimits(
+    auth: Record<string, unknown>, signal: AbortSignal, deadlineAtMs: number, attempts: ProviderUsageAttempt[],
+  ): Promise<ProviderLimits> {
     const tokens = oauthTokens(auth);
     let accessToken = optionalString(tokens.access_token);
     const accountId = optionalString(tokens.account_id) ?? optionalString(auth.account_id) ?? "";

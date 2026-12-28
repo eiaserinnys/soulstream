@@ -262,7 +262,7 @@ export class TurnSummaryRepository implements TurnSummaryRepositoryPort {
     }
     const terminationReason =
       anyStringOrNull(row.termination_reason)?.toLowerCase() ?? "";
-    return !["killed", "limit_hit", "error_aborted"].includes(
+    return !["killed", "limit_hit", "auth_required", "error_aborted"].includes(
       terminationReason,
     );
   }
