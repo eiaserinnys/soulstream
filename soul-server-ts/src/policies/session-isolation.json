@@ -25,6 +25,10 @@
     "archive_recurring_job": {
       "category": "deny"
     },
+    "ask_person": {
+      "unlisted": true,
+      "category": "allow"
+    },
     "ask_assistant": {
       "unlisted": true,
       "category": "allow"

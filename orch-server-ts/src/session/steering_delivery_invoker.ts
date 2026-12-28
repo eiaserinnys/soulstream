@@ -4,10 +4,12 @@ import { SessionResourceAccessError } from "./session_resource_access.js";
 
 export const askPrefix = "ask:";
 
-export async function reserveAskRun(sql: SqlClient, id: string, recipient: string) {
+export async function reserveAskRun(sql: SqlClient, id: string, recipient: string, asker?: string) {
+  // The launch grants only the recipient's additional restrictions. The separate
+  // ask: marker pins the recipient and original asker, in that order, for consent.
   await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
     VALUES ('session',${id},ARRAY[${recipient}::uuid],'{}'),
-           ('session',${askPrefix + id},ARRAY[${recipient}::uuid],'{}')`;
+           ('session',${askPrefix + id},array_remove(ARRAY[${recipient}::uuid,${asker ?? null}::uuid],NULL),'{}')`;
 }
 
 export async function isAskRun(sql: SqlClient, id: string) {

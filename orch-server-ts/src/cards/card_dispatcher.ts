@@ -263,7 +263,7 @@ export class CardDispatcher {
             card.now?.turn === "user" && card.status !== "review" && card.status !== "blocked")
             await this.notify(card, "user_turn", op.actor_kind === "user" ? op.actor_user_id : null, op.id);
         if (op.operation_type === "answer_card_question") {
-            await send("answer");
+            await send("answer", "personal-answer");
             const q = detail.questions.find(q=>q.id === payload.question_id);
             // 전달 대상은 배달 시점 카드의 현재 담당이다. 담당이 있으면 질문을 만든 옛 세션으로 되돌아가지 않는다.
             const answerTargetSessionId=q
@@ -305,7 +305,7 @@ export class CardDispatcher {
         for (const notice of notices) {
             try {
                 if (notice.kind === "board" && await this.options.deliveryExists(notice.delivery.deliveryId, true)) continue;
-                const attachments = notice.kind === "board" || notice.kind === "dependencies-met" ? undefined : card.attachments;
+                const attachments = notice.kind === "personal-answer" || notice.kind === "board" || notice.kind === "dependencies-met" ? undefined : card.attachments;
                 if (attachments?.length) await this.options.sendMessage(notice.sessionId, notice.text, notice.delivery, attachments);
                 else await this.options.sendMessage(notice.sessionId, notice.text, notice.delivery);
                 if (notice.commentId) await cards.markCommentDelivered(card.id, notice.commentId);
