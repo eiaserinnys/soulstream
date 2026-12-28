@@ -1207,3 +1207,15 @@ def test_node_git_command_contracts() -> None:
         request = {"type": command_type, "requestId": "r", **requests[command_type]}
         request.pop(missing)
         assert not validator.is_valid(request), (command_type, missing)
+
+
+def test_personal_atom_matches_live_marker():
+    validator = jsonschema.Draft202012Validator(_load_schema()["$defs"]["SSEEventPersonalAtomMatches"])
+    event = {"type": "personal_atom_matches", "input_id": "input", "matches": [{
+        "card_id": "card", "node_id": None, "label": "Plan", "line": "Notes",
+        "score": 2.6, "may_be_out_of_date": True,
+    }]}
+    assert validator.is_valid(event)
+    assert validator.is_valid(dict(event, _live_only=True))
+    assert not validator.is_valid(dict(event, _live_only=False))
+    assert not validator.is_valid(dict(event, extra=True))

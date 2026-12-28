@@ -129,6 +129,7 @@ export interface InputRequestQuestion {
 export type ClaudeRuntimeHookEvent = SSEEventClaudeRuntimeHookEvent;
 
 export type SoulSSEEvent =
+  | import("@soulstream/wire-schema").SSEEventPersonalAtomMatches
   | ProgressEvent
   | SessionEvent
   | InterventionSentEvent

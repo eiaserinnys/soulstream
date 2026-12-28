@@ -61,6 +61,8 @@
     "newGenerationReset": "新しい世代・コンテキストをリセット",
     "newGeneration": "新しい世代",
     "jevCandidates": "Jevの候補{{total}}件",
+    "atomMatches": "自分のAtomカード{{total}}件（保存されません）",
+    "atomOutdated": "古い可能性あり",
     "systemPrompt": "システムプロンプト",
     "thought": "💭思考",
     "failed": "失敗",

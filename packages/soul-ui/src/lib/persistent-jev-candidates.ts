@@ -33,7 +33,7 @@ export function projectPersistentChatDisplayMessages<T extends { treeNodeType: s
     if (message.treeNodeType === "generation_started") {
       return settings?.show_generation_separator === true;
     }
-    if (message.treeNodeType === "persistent_jev_candidates") {
+    if (message.treeNodeType === "persistent_jev_candidates" || message.treeNodeType === "personal_atom_matches") {
       return settings?.show_jev_candidates === true;
     }
     return true;
@@ -57,7 +57,7 @@ export function formatPersistentJevCandidates(observation: Pick<PersistentJevObs
 export function placePersistentJevCandidatesAtInputAnchors<
   T extends PersistentJevCandidatesProjectionItem,
 >(items: T[]): T[] {
-  const isCandidate = (item: T) => item.treeNodeType === "persistent_jev_candidates";
+  const isCandidate = (item: T) => item.treeNodeType === "persistent_jev_candidates" || item.treeNodeType === "personal_atom_matches";
   const timeline = items.filter((item) => !isCandidate(item));
   const inputIndexById = new Map<string, number>();
   timeline.forEach((item, index) => {
@@ -71,16 +71,33 @@ export function placePersistentJevCandidatesAtInputAnchors<
   for (const item of items) {
     if (!isCandidate(item)
       || typeof item.preparedInputId !== "string" || item.preparedInputId.length === 0
-      || typeof item.eventId !== "number" || !Number.isSafeInteger(item.eventId) || item.eventId <= 0) continue;
+      || (item.treeNodeType !== "personal_atom_matches" && (typeof item.eventId !== "number" || !Number.isSafeInteger(item.eventId) || item.eventId <= 0))) continue;
     const anchor = inputIndexById.get(item.preparedInputId);
     if (anchor === undefined) continue;
     const bucket = after.get(anchor) ?? [];
     bucket.push(item);
     after.set(anchor, bucket);
   }
-  for (const bucket of after.values()) bucket.sort((a, b) => (a.eventId ?? 0) - (b.eventId ?? 0));
+  for (const bucket of after.values()) bucket.sort((a, b) => (a.eventId ?? Infinity) - (b.eventId ?? Infinity));
 
   const ordered: T[] = [];
   timeline.forEach((item, index) => ordered.push(item, ...(after.get(index) ?? [])));
   return ordered;
+}
+
+type AtomEvent = import("@soulstream/wire-schema").SSEEventPersonalAtomMatches;
+export type AtomMatch = AtomEvent["matches"][number];
+
+export function validAtomMatches(event: AtomEvent): boolean {
+  return Object.keys(event).every(key => ["type", "input_id", "matches", "_live_only"].includes(key))
+    && (!("_live_only" in event) || event._live_only === true)
+    && typeof event.input_id === "string" && event.input_id.length > 0
+    && Array.isArray(event.matches) && event.matches.length >= 1 && event.matches.length <= 5
+    && event.matches.every(m => m != null && Object.keys(m).length === 6
+      && typeof m.card_id === "string" && m.card_id.length > 0
+      && (m.node_id === null || typeof m.node_id === "string")
+      && typeof m.label === "string" && m.label.length > 0 && [...m.label].length <= 120
+      && typeof m.line === "string" && m.line.length > 0 && [...m.line].length <= 240
+      && typeof m.score === "number" && m.score >= 2 && m.score <= 3
+      && typeof m.may_be_out_of_date === "boolean");
 }

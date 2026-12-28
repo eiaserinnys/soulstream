@@ -61,6 +61,8 @@
     "newGenerationReset": "新一代 · 上下文已重置",
     "newGeneration": "新一代",
     "jevCandidates": "{{total}} 个 Jev 候选项",
+    "atomMatches": "你的 Atom 卡片（{{total}}），不保存",
+    "atomOutdated": "可能已过时",
     "systemPrompt": "系统提示词",
     "thought": "💭 思考",
     "failed": "失败",

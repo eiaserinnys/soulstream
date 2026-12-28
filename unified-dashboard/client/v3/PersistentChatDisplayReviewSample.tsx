@@ -1,3 +1,4 @@
+import { projectManuscriptMessages } from "@seosoyoung/soul-ui/lib/manuscript-agent-message-projection";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { resolveLanguage } from "@soulstream/i18n";
@@ -87,7 +88,7 @@ const generationField: SettingField = { key: "review-generation", field_name: "s
 const candidatesField: SettingField = { key: "review-candidates", field_name: "show_jev_candidates", label: "Jev 후보 표시", description: "내 입력 아래에 Jev가 찾은 후보를 접힌 줄로 보여 줍니다.", value: true, value_type: "bool", sensitive: false, hot_reloadable: true, read_only: false };
 const workDetailsField: SettingField = { key: "review-work-details", field_name: "show_work_details", label: "작업 세부 표시", description: "요약과 도구 기록을 보여 줍니다.", value: false, value_type: "bool", sensitive: false, hot_reloadable: true, read_only: false };
 
-export function PersistentChatDisplayReviewSample() {
+export function PersistentChatDisplayReviewSample({ atomSample = false, live = false, manuscript = false } = {}) {
   const { t, i18n } = useTranslation();
   const language = resolveLanguage(i18n.resolvedLanguage, []);
   const [showGeneration, setShowGeneration] = useState(true);
@@ -95,7 +96,7 @@ export function PersistentChatDisplayReviewSample() {
   const [showWorkDetails, setShowWorkDetails] = useState(false);
   const messages = useMemo(() => {
     const context = createProcessingContext();
-    const result = processEventsBatch([
+    const events = [
       { event: { type: "assistant_message", timestamp: 1, content: "이전 세대의 답변입니다.", tool_use_id: "review-before" } as never, eventId: 1 },
       { event: { type: "complete", timestamp: 1.5, result: "Session completed" } as never, eventId: 2 },
       { event: { type: "generation_started", timestamp: 2 } as never, eventId: 3 },
@@ -109,9 +110,23 @@ export function PersistentChatDisplayReviewSample() {
       { event: { type: "user_message", timestamp: 10, text: "같은 입력에 두 기록을 표시해줘", input_id: combinedInputId } as never, eventId: 11 },
       { event: candidateEvents[3] as never, eventId: 12 },
       { event: assignedCardContextEvent(combinedInputId) as never, eventId: 13 },
-    ], context, null, "components-review-pas", null, 0, true);
-    return flattenTree(result.root, { text: { t, language } });
-  }, [language, t]);
+    ];
+    if (atomSample) {
+      events.splice(7);
+      if (live) {
+        const matches = ["Garden", "Kitchen", "Studio", "Library", "Balcony"].map((label, i) => ({
+          card_id: label, node_id: null, label, line: i ? "Spring planting schedule" : "Water the seedlings before sunrise. ".repeat(6),
+          score: i ? 2.2 : 2.7, may_be_out_of_date: !i,
+        }));
+        for (const [input_id, rows] of [[inputId, matches], [emptyInputId, matches.slice(1, 2)]] as const) {
+          events.push({ eventId: 0, event: { type: "personal_atom_matches", input_id, matches: rows, _live_only: true } as never });
+        }
+      }
+    }
+    const result = processEventsBatch(events, context, null, "components-review-pas", null, 0, true);
+    const rows = flattenTree(result.root, { text: { t, language } });
+    return manuscript ? projectManuscriptMessages(rows) : rows;
+  }, [language, t, atomSample, live, manuscript]);
   const visibleMessages = useMemo(() => projectPersistentChatDisplayMessages(projectPersistentWorkDetails(messages, showWorkDetails), {
     show_generation_separator: showGeneration,
     show_jev_candidates: showCandidates,
@@ -123,6 +138,6 @@ export function PersistentChatDisplayReviewSample() {
       <SettingFieldWidget field={candidatesField} value={String(showCandidates)} onChange={(value) => setShowCandidates(value === "true")} />
       <SettingFieldWidget field={workDetailsField} value={String(showWorkDetails)} onChange={(value) => setShowWorkDetails(value === "true")} />
     </div>
-    {visibleMessages.map((msg) => <ChatMessageItem key={msg.treeNodeId} msg={msg} />)}
+    {visibleMessages.map((msg) => <ChatMessageItem presentation={manuscript ? "manuscript" : "default"} key={msg.treeNodeId} msg={msg} />)}
   </div>;
 }

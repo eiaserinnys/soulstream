@@ -256,6 +256,12 @@ export interface GenerationStartedNode extends BaseNode {
   contextReset?: boolean;
 }
 
+export interface PersonalAtomMatchesNode extends BaseNode {
+  type: "personal_atom_matches";
+  preparedInputId: string;
+  matches: import("../lib/persistent-jev-candidates").AtomMatch[];
+}
+
 export interface PersistentJevCandidatesNode extends BaseNode {
   type: "persistent_jev_candidates";
   preparedInputId: string;
@@ -313,4 +319,5 @@ export type EventTreeNode =
   | AssignedCardContextNode
   | GenerationStartedNode
   | PersistentJevCandidatesNode
+  | PersonalAtomMatchesNode
   | PersistentInstructionRecordedNode;

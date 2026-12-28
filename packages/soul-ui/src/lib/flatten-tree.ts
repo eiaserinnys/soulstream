@@ -112,6 +112,7 @@ export interface ChatMessage extends
   assignedCardCount?: number;
   /** persistent_jev_candidates 전용 후보 표시값. */
   jevCandidates?: import("./persistent-jev-candidates").PersistentJevCandidate[];
+  atomMatches?: import("./persistent-jev-candidates").AtomMatch[];
   /** persistent_instruction_recorded 전용 캡션 표시값. */
   persistentInstructionRecorded?: PersistentInstructionRecordedData;
 }
@@ -143,7 +144,7 @@ const REFERENCE_COMPARED_FIELDS = [
   "contextItems", "agentInfo", "callerInfo", "manuscriptAgentMessages", "eventId",
   "summaryFinalResponseEventId", "summaryParentEventId", "inputId",
   "cacheKeepalive", "cardNotice", "initialInstruction", "contextReset",
-  "preparedInputId", "assignedCardCount", "jevCandidates",
+  "preparedInputId", "assignedCardCount", "jevCandidates", "atomMatches",
 ] as const satisfies readonly (keyof ChatMessage)[];
 
 function shallowEqualChatMessage(a: ChatMessage, b: ChatMessage): boolean {
@@ -536,6 +537,9 @@ function nodeToMessage(node: EventTreeNode, options: FlattenTreeOptions): ChatMe
 
     case "report_timeline_question_closed":
       return toMessage(node, "system", "", { reportTimelineClosures: node.closures });
+
+    case "personal_atom_matches":
+      return toMessage(node, "system", "", { preparedInputId: node.preparedInputId, atomMatches: node.matches });
 
     case "persistent_jev_candidates":
       return toMessage(node, "system", "", {

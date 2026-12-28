@@ -61,6 +61,8 @@
     "newGenerationReset": "새 세대 · 문맥 초기화",
     "newGeneration": "새 세대",
     "jevCandidates": "Jev 후보 {{total}}",
+    "atomMatches": "내 Atom 카드 {{total}}개 · 저장 안 됨",
+    "atomOutdated": "오래된 정보일 수 있음",
     "systemPrompt": "시스템 프롬프트",
     "thought": "💭 생각",
     "failed": "실패",
