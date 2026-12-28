@@ -25,8 +25,10 @@ export async function workerScope(
   const check = async (target: unknown, action: "view" | "use") => {
     if (typeof target !== "string") deny();
     const row = await options.cluster.readSession(target);
-    if (row?.folder_id === undefined || !policy.allows(row.folder_id, action))
-      deny();
+    if (row?.folder_id === undefined) deny();
+    if (policy.allows(row.folder_id, action)) return;
+    if (args.tool === undefined && await options.isAskRun?.(id)) return;
+    deny();
   };
   await check(id, "use");
   const cards = async () =>

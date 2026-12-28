@@ -18,6 +18,7 @@ it.each(["win32", "linux"] as const)("intersects tool permissions independently 
   const task = { executionSecurity: security, allowedTools: ["Bash", "mcp__soulstream__load_skill", "mcp__soulstream__read_atom_rule", "mcp__soulstream__search_skills"] };
   expect(explicitTools(decision, "claude", { ...agent, allowed_tools: ["mcp__soulstream__load_skill", "mcp__soulstream__search_skills"],
     disallowed_tools: ["mcp__soulstream__search_skills"] }, task)).toEqual(["load_skill"]);
+  expect(explicitTools(decision, "claude", agent, {})).toContain("ask_assistant");
   expect(explicitTools(decision, "claude", agent, {})).not.toContain("list_sessions");
 });
 it.each(["codex", "antigravity", "gemini"])("rejects only unlisted non-admin launches on %s", backend => {

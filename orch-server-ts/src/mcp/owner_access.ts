@@ -194,6 +194,7 @@ async function checkTool(
       await worktrees("use");
       break;
     }
+    case "ask_assistant":
     case "search_skills":
     case "load_skill":
     case "match_skill_catalogs":

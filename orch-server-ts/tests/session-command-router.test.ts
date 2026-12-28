@@ -88,6 +88,16 @@ describe("Session command router primitive", () => {
     });
   }
 
+  it("projects the destination folder before the session row exists", async () => {
+    const { registry } = createRegistry();
+    registerNode(registry, "local");
+    const resolveExecutionTier = vi.fn(async () => "full" as const);
+    const router = new SessionCommandRouter({registry, resolveExecutionTier});
+    await router.selectLaunchNode({}, "reserved", { folderId: "home", caller_session_id: "caller" });
+    expect(resolveExecutionTier).toHaveBeenCalledWith("reserved",
+      expect.objectContaining({ folderId: "home", callerSessionId: "caller" }), undefined, true);
+  });
+
   it("preserves Python registration order when equally loaded nodes are compatible", () => {
     const { registry } = createRegistry();
     registerNode(registry, "z-node");

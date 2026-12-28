@@ -191,3 +191,27 @@ it.each([true, false])("reads only visible project guidance (parent visible=%s)"
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(ctx.effectiveSystemPrompt).toContain("# agent instructions");
 });
+
+it("keeps the recipient's private context out of both an ask launch and a later system prompt", async () => {
+  const reads = individualReads();
+  const hidden = folder(session.folder_id, null, {
+    name: "PRIVATE folder", project_page_id: "PRIVATE page", settings: { folderPrompt: "PRIVATE instructions" },
+  });
+  reads.getFolderById.mockResolvedValue(hidden);
+  const builder = builderFor(reads, {
+    ownerScope: async () => ({
+      admin: false, visible: ["shared"], assigned: { ...assignedCardContext, total: 0, cards: [] },
+      bundle: {
+        ...bundle, folders: [hidden], cardRoleMeta: { ...cardRoleMeta, title: "PRIVATE card" },
+        resumeContext: { ...resumeContext, session: { ...session, card_id: null, caller_session_id: "sender" },
+          folderSessions: { sessions: [], total: 0 },
+          runningSessions: { sessions: [{ session_id: "private", display_name: "PRIVATE session", folder_id: session.folder_id }], total: 1 } },
+      } as unknown as import("../../src/control_plane/session_data_host_client.js").SessionStartBundle,
+    }),
+  });
+  const first = await builder.build(task(), agent);
+  const second = await builder.buildSystemPrompt(task(), agent);
+  expect(JSON.stringify([first, second])).not.toContain("PRIVATE");
+  expect(reads.getFolderById).not.toHaveBeenCalled();
+  expect(reads.getSession).not.toHaveBeenCalled();
+});
