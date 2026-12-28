@@ -334,7 +334,8 @@ it.each(["reconnect", "peer", "still available", "fallback"])("handles an unclai
   const owner = { session_id: "root", card_id: card.id, node_id: "worker-a", model_preset: "codex",
     status: "error", termination_reason: "auth_required", termination_event_id: 10, metadata: [] };
   const setCardStatus = vi.fn(async ({ status }: { status: string }) => { card.status = status; });
-  Object.assign(f.cards, { setCardStatus, updateCardNow: vi.fn() });
+  const updateCardNow = vi.fn();
+  Object.assign(f.cards, { setCardStatus, updateCardNow });
   Object.assign(f.repository, {
     ownerSession: async () => owner, endedWork: async () => [], session: async () => owner,
     assigneeErrorSession: async () => null, queued: async () => card.status === "queued" ? [card] : [],
@@ -353,6 +354,12 @@ it.each(["reconnect", "peer", "still available", "fallback"])("handles an unclai
     expectedVersion: 1, status: scenario === "still available" ? "blocked" : "queued",
   }));
   if (scenario === "still available") {
+    expect(setCardStatus).toHaveBeenCalledWith(expect.objectContaining({
+      blockedKind: "no_report", blockedDetail: "담당 세션이 오류로 끝났습니다(auth_required)",
+    }));
+    expect(updateCardNow).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      system: { code: "assigneeError" },
+    }));
     await f.dispatcher.dispatch();
     expect(f.launch).not.toHaveBeenCalled();
     return;

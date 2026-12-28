@@ -26,7 +26,7 @@ export async function blockAssigneeError(
 ): Promise<void> {
   const detail = typeof session.termination_detail === "string" && session.termination_detail
     ? `: ${session.termination_detail.slice(0, 200)}` : "";
-  const auth = session.termination_reason === "auth_required";
+  const auth = Boolean(card.assignee_session_id) && session.termination_reason === "auth_required";
   const blockedDetail = auth ? "제공업체 로그인이 만료되었습니다. 다시 로그인하면 자동으로 이어집니다." : reason ?? `담당 세션이 오류로 끝났습니다(${session.termination_reason ?? null})${detail}`;
   try {
     await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id, status: "blocked",
