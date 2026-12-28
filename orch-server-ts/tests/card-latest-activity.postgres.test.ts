@@ -1,3 +1,4 @@
+import { plannerAdmin } from "./helpers/planner_admin.js";
 import Fastify from "fastify";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
@@ -76,9 +77,9 @@ it("keeps authorized list results and detail/store refresh contracts additive", 
     const snapshot = await service.getFolder('activity-a');
     expect(snapshot!.cards.find(c=>c.id==='a')!.latest_activity).toMatchObject({body:'새 원문'});
     const planner = new PlannerRepository({resolveSql:async()=>h.liveSql,close:async()=>{}});
-    expect((await planner.getToday())!.running.find(c=>c.id==='a')!.latestActivity).toMatchObject({body:'새 원문'});
+    expect((await planner.getToday(plannerAdmin))!.running.find(c=>c.id==='a')!.latestActivity).toMatchObject({body:'새 원문'});
     await h.sql`INSERT INTO pages(id,title,version) VALUES ('activity-project','폴더',1)`;
     await h.sql`UPDATE folders SET project_page_id='activity-project' WHERE id='activity-a'`;
-    expect((await planner.getFolder('activity-a',{limit:20}))!.cards.find(c=>c.id==='a')!.latestActivity).toMatchObject({body:'새 원문'});
+    expect((await planner.getFolder('activity-a',{limit:20},plannerAdmin))!.cards.find(c=>c.id==='a')!.latestActivity).toMatchObject({body:'새 원문'});
   } finally { await app.close(); }
 });

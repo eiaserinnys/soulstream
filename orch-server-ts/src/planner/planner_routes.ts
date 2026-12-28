@@ -1,4 +1,6 @@
-import { browserStars, personalPageFlags, plannerViewer, changeProjectStar } from "./person_stars.js";
+import { plannerViewer, changeProjectStar } from "./person_stars.js";
+import { normalizeBoardAccess, isBoardFolderAllowed } from "../board/board_access.js";
+import { filterFolders } from "../folders/folder_route_access.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
@@ -28,6 +30,7 @@ export const plannerRouteAuthRequirements = {
 } as const;
 
 export interface PlannerRouteOptions {
+  pageAccess?: import("../page/page_browser_routes.js").PageBrowserRouteOptions["pageAccess"];
   resolveAccess?: import("../page/page_browser_routes.js").PageBrowserRouteOptions["resolveAccess"];
   starSql?: import("../runtime/live_db_sql.js").LivePostgresSql;
   provider: PlannerReadProvider;
@@ -53,10 +56,24 @@ export function registerPlannerRoutes(
   app: FastifyInstance,
   options: PlannerRouteOptions,
 ): void {
+  async function reader(request: FastifyRequest, user: PageBrowserUser|null) {
+    const access = normalizeBoardAccess(await options.resolveAccess?.(request) ?? {restricted:!!options.starSql});
+    const sql = options.starSql;
+    const folders = access.restricted && sql ? (await sql`SELECT id,parent_folder_id FROM folders`)
+      .map(row=>({id:String(row.id),parentFolderId:row.parent_folder_id as string|null})) : [];
+    const visible = access.restricted ? filterFolders(access,folders).map(f=>f.id) : null;
+    const sessions = visible && isBoardFolderAllowed(access,folders,null) ? [...visible,""] : visible;
+    const viewer = await plannerViewer(sql,request,pageBrowserUserId(user),()=>access);
+    if(viewer) viewer.visible = visible;
+    const pages = await options.pageAccess?.();
+    return {visible,sessions,viewer,can:async(id:string,action:"view"|"edit") =>
+      pages ? pages.can(id,action,access) : !access.restricted};
+  }
   app.get("/api/planner/today", async (request, reply) => {
-    if (!pageBrowserUserId(await options.resolveUser(request))) return unauthorized(reply);
+    const user=await options.resolveUser(request);
+    if (!pageBrowserUserId(user)) return unauthorized(reply);
     try {
-      return reply.send(await options.provider.getToday());
+      return reply.send(await options.provider.getToday(await reader(request,user)));
     } catch (error) {
       return failed(request, reply, error, "today");
     }
@@ -64,13 +81,12 @@ export function registerPlannerRoutes(
 
   app.get("/api/planner/starred-folders", async (request, reply) => {
     const user = await options.resolveUser(request);
-    const viewer = await plannerViewer(options.starSql, request, pageBrowserUserId(user), options.resolveAccess);
-    if (!user && !viewer) return unauthorized(reply);
+    const access=await reader(request,user);
+    if (!user && !access.viewer) return unauthorized(reply);
     const parsed = starredFoldersQuery.safeParse(request.query);
     if (!parsed.success) return invalid(reply, parsed.error.message);
     try {
-      const read = () => options.provider.getStarredFolders(parsed.data);
-      return reply.send(await (viewer ? browserStars.run(viewer,read) : read()));
+      return reply.send(await options.provider.getStarredFolders(parsed.data,access));
     } catch (error) {
       return failed(request, reply, error, "starred-folders");
     }
@@ -95,7 +111,7 @@ export function registerPlannerRoutes(
           pageId: parsed.data.pageId,
           beforePageId: parsed.data.beforePageId,
         });
-        notifyPageUpdates(
+        if (result.changed) notifyPageUpdates(
           [{ page: { id: parsed.data.pageId, version: result.pageVersion } }],
           options.onPageUpdated,
           request.log,
@@ -120,24 +136,22 @@ export function registerPlannerRoutes(
     const query = folderQuery.safeParse(request.query);
     if (!query.success) return invalid(reply, query.error.message);
     try {
-      const result = await options.provider.getFolder(request.params.folder_id, query.data);
-      if (result && options.starSql) {
-        const viewer = await plannerViewer(options.starSql, request, pageBrowserUserId(user), options.resolveAccess);
-        if (viewer) result.page.metadata = {...result.page.metadata,
-          starred:(await personalPageFlags(options.starSql,viewer)).includes(result.page.id)};
-      }
+      const result = await options.provider.getFolder(request.params.folder_id, query.data,await reader(request,user));
       return result ? reply.send(result) : notFound(reply, "folder not found");
     } catch (error) { return failed(request, reply, error, "folder"); }
   });
   for (const kind of ["subfolders", "sessions"] as const) {
     app.get<{ Params: { folder_id: string } }>(`/api/planner/folders/:folder_id/${kind}`, async (request, reply) => {
-      if (!await options.resolveUser(request)) return unauthorized(reply);
+      const user=await options.resolveUser(request);
+      if (!user) return unauthorized(reply);
       const query = folderSliceQuery.safeParse(request.query);
       if (!query.success) return invalid(reply, query.error.message);
       try {
         const folderId = request.params.folder_id;
-        const result = kind === "subfolders" ? await options.provider.getSubfolders(folderId, query.data)
-          : await options.provider.getSessions(folderId, query.data);
+        const access=await reader(request,user);
+        if(access.visible && !access.visible.includes(folderId)) return notFound(reply,"folder not found");
+        const result = kind === "subfolders" ? await options.provider.getSubfolders(folderId, query.data,access)
+          : await options.provider.getSessions(folderId, query.data,access);
         return reply.send(result);
       } catch (error) { return failed(request, reply, error, kind); }
     });

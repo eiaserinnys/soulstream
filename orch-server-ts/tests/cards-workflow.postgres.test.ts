@@ -1,3 +1,4 @@
+import { plannerAdmin } from "./helpers/planner_admin.js";
 import Fastify from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
@@ -265,11 +266,11 @@ describe("cards storage, HTTP and planner", () => {
       ('attention-review','cards-a','z1','Review','review',NULL),('attention-question','cards-a','z2','Question','blocked','question'),
       ('attention-report','cards-a','z3','No report','blocked','no_report'),('attention-limit','cards-a','z4','Limit','blocked','limit')`;
     const planner=new PlannerRepository(createLiveDbSqlResolver({ sql:h.liveSql }));
-    const today=(await planner.getToday())!;
+    const today=(await planner.getToday(plannerAdmin))!;
     expect(today.attention.filter(c=>typeof c.id === 'string' && c.id.startsWith('attention-')).map(c=>c.id).sort()).toEqual(['attention-limit','attention-question','attention-report','attention-review']);
     expect(today.running.length).toBeGreaterThan(0);
     expect(today.queued.map(c=>c.title)).toEqual(['둘째','첫']);
-    expect((await planner.getFolder('cards-a',{limit:10}))!).toHaveProperty('cards');
+    expect((await planner.getFolder('cards-a',{limit:10},plannerAdmin))!).toHaveProperty('cards');
   });
 
   it("fills the creating session's node and model when an explicit agent assignee is given", async () => {

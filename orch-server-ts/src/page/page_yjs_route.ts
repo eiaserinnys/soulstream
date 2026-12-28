@@ -66,6 +66,7 @@ export function registerPageYjsRoutes(
         throw new Error("Planner writes and page update notifications are not configured");
       }
       registerPlannerRoutes(app, {
+        pageAccess: () => service.pageAccess(),
         starSql: options.starSql,
         resolveAccess: options.pageAccess,
         provider: options.plannerReads,

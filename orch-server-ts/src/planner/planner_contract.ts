@@ -53,10 +53,17 @@ export const PLANNER_READ_PAGE_LIMITS = {
   folder: { default: 20, max: 50 },
 } as const;
 
+export interface PlannerReader {
+  visible: string[] | null;
+  sessions: string[] | null;
+  viewer: import("./person_stars.js").StarViewer | undefined;
+  can: (id:string, action:"view"|"edit")=>Promise<boolean>;
+}
+
 export interface PlannerReadProvider {
-  getStarredFolders(input: PlannerPageInput): Promise<PlannerPageSlice<PlannerFolderDto>>;
-  getToday(): Promise<PlannerTodayDto>;
-  getFolder(folderId: string, input: { limit: number; includeCompleted?: boolean }): Promise<PlannerFolderDetailDto | null>;
-  getSubfolders(folderId: string, input: PlannerPageInput): Promise<PlannerPageSlice<Record<string, unknown>>>;
-  getSessions(folderId: string, input: PlannerPageInput): Promise<PlannerPageSlice<PlannerSessionDto>>;
+  getStarredFolders(input: PlannerPageInput, reader: PlannerReader): Promise<PlannerPageSlice<PlannerFolderDto>>;
+  getToday(reader: PlannerReader): Promise<PlannerTodayDto>;
+  getFolder(folderId: string, input: { limit: number; includeCompleted?: boolean }, reader: PlannerReader): Promise<PlannerFolderDetailDto | null>;
+  getSubfolders(folderId: string, input: PlannerPageInput, reader: PlannerReader): Promise<PlannerPageSlice<Record<string, unknown>>>;
+  getSessions(folderId: string, input: PlannerPageInput, reader: PlannerReader): Promise<PlannerPageSlice<PlannerSessionDto>>;
 }

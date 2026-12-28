@@ -24,7 +24,7 @@ describe("folder planner HTTP", () => {
     const { app, provider } = setup();
     for (const value of [undefined, "true", "false"]) {
       await app.inject(`/api/planner/folders/f${value === undefined ? "" : `?includeCompleted=${value}`}`);
-      expect(provider.getFolder).toHaveBeenLastCalledWith("f", expect.objectContaining({includeCompleted:value !== "false"}));
+      expect(provider.getFolder).toHaveBeenLastCalledWith("f", expect.objectContaining({includeCompleted:value !== "false"}), expect.objectContaining({visible:null}));
     }
   });
   it.each([
@@ -43,7 +43,7 @@ describe("folder planner HTTP", () => {
       expect((await app.inject(`/api/planner/folders/f/${name}?limit=51`)).statusCode).toBe(422);
     }
     await app.inject("/api/planner/folders/f/sessions?cursor=c&limit=10");
-    expect(provider.getSessions).toHaveBeenCalledWith("f", { cursor: "c", limit: 10 });
+    expect(provider.getSessions).toHaveBeenCalledWith("f", { cursor: "c", limit: 10 }, expect.objectContaining({visible:null}));
   });
   it("does not expose the removed general-page document route", async () => {
     const { app } = setup();
@@ -63,7 +63,7 @@ describe("folder planner HTTP", () => {
     const response = await app.inject("/api/planner/today");
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ attention: [], running: [], queued: [], reviewSessionIds: [] });
-    expect(provider.getToday).toHaveBeenCalledWith();
+    expect(provider.getToday).toHaveBeenCalledWith(expect.objectContaining({visible:null}));
     expect(getDailyPage).not.toHaveBeenCalled();
     for (const path of ["starred-tasks", "projects/p", "tasks/p/runs"]) expect((await app.inject(`/api/planner/${path}`)).statusCode).toBe(404);
   });
