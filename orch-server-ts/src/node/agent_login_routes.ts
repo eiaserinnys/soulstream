@@ -42,6 +42,7 @@ const WORKER_REJECTION_STATUS: Readonly<Record<string, 404 | 409 | 422>> = {
 };
 
 export function registerAgentLoginRoutes(app: FastifyInstance, options: AgentLoginRouteOptions): void {
+  const consumedLogins = new Set<string>();
   app.post<{ Params: ProviderParams }>(
     "/api/nodes/:node_id/agent-logins/:provider",
     async (request, reply) => {
@@ -51,14 +52,14 @@ export function registerAgentLoginRoutes(app: FastifyInstance, options: AgentLog
       if (request.params.provider === "antigravity" && options.registry.isAntigravityEnabled?.() === false) {
         return sendLoginError(reply, 409, "ANTIGRAVITY_DISABLED", "Antigravity가 설정에서 꺼져 있습니다.");
       }
-      return sendLoginCommand(request, reply, options, request.params.node_id,
+      return sendLoginCommand(request, reply, options, consumedLogins, request.params.node_id,
         { type: "agent_login_start", provider: request.params.provider }, 202);
     },
   );
 
   app.get<{ Params: LoginParams }>(
     "/api/nodes/:node_id/agent-logins/:login_id",
-    async (request, reply) => sendLoginCommand(request, reply, options, request.params.node_id,
+    async (request, reply) => sendLoginCommand(request, reply, options, consumedLogins, request.params.node_id,
       { type: "agent_login_status", login_id: request.params.login_id }, 200),
   );
 
@@ -71,14 +72,14 @@ export function registerAgentLoginRoutes(app: FastifyInstance, options: AgentLog
       if (!body) return sendLoginError(reply, 422, "invalid_request", "올바르지 않은 인증 코드입니다.");
       if (prepare && !(await prepare(body.accountChoice))) return reply;
       const { code } = body;
-      return sendLoginCommand(request, reply, options, request.params.node_id,
+      return sendLoginCommand(request, reply, options, consumedLogins, request.params.node_id,
         { type: "agent_login_submit_code", login_id: request.params.login_id, code }, 200);
     },
   );
 
   app.delete<{ Params: LoginParams }>(
     "/api/nodes/:node_id/agent-logins/:login_id",
-    async (request, reply) => sendLoginCommand(request, reply, options, request.params.node_id,
+    async (request, reply) => sendLoginCommand(request, reply, options, consumedLogins, request.params.node_id,
       { type: "agent_login_cancel", login_id: request.params.login_id }, 200),
   );
 }
@@ -87,6 +88,7 @@ async function sendLoginCommand(
   request: FastifyRequest,
   reply: FastifyReply,
   options: AgentLoginRouteOptions,
+  consumedLogins: Set<string>,
   nodeId: string,
   payload: RequestResponseNodeCommandPayload,
   successStatus: number,
@@ -112,7 +114,12 @@ async function sendLoginCommand(
   }
   if (response.success !== true) return sendNodeRejection(reply, response);
 
-  if (isRecord(response.data) && response.data.state === "done") {
+  if (isRecord(response.data) && response.data.state === "done" && typeof response.data.login_id === "string") {
+    // Consume before awaiting refresh. Cover the worker's 10-minute retention plus in-flight polls.
+    const key = JSON.stringify([nodeId, response.data.provider, response.data.login_id]);
+    if (consumedLogins.has(key)) return reply.code(successStatus).send(response.data);
+    consumedLogins.add(key);
+    setTimeout(() => consumedLogins.delete(key), 11 * 60_000).unref();
     // 로그인이 끝났으니 그 노드의 사용량을 곧바로 다시 읽는다. 실패해도 로그인 결과는 그대로 돌려준다.
     try {
       if (typeof response.data.provider === "string") options.usageSummary.signedIn?.(nodeId, response.data.provider);

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { ProviderAuthGate } from "../src/usage/provider_auth_gate.js";
 
 import type { NodeClaudeAuthRouteOptions } from "../src/node/node_claude_auth_routes.js";
 import { createClaudeAuthHarness } from "./node-claude-auth-test-helpers.js";
@@ -256,4 +257,32 @@ describe("노드 Codex와 Antigravity 로그인 경로", () => {
     expect(withGuard).not.toContain(403);
     expect(agentLogin.statusCode).toBe(403);
   });
+});
+
+it("only a new completed login can reopen the gate after a second expiry", async () => {
+  const gate = new ProviderAuthGate();
+  const expire = (createdAt: string) => gate.observe({
+    nodeId: "fake-node", eventType: "error", createdAt,
+    payload: { type: "error", usage_provider: "codex", error_code: "codex_auth_required" },
+  }, false);
+  const { app } = createHarness({
+    signedIn: (node, provider) => gate.signedIn(node, provider),
+    ackFor: ({ login_id }) => ({ data: flow({ login_id, state: "done" }) }),
+  });
+  const poll = async (id: string) => {
+    const response = await app.inject({ method: "GET", url: `${base}/${id}` });
+    expect(response.json()).toMatchObject({ login_id: id, state: "done" });
+    return gate.isClosed("fake-node", "codex");
+  };
+  try {
+    expire("2026-11-24T15:00:00Z");
+    expect(gate.isClosed("fake-node", "codex")).toBe(true);
+    expect(await poll("login-a")).toBe(false);
+    expire("2026-11-24T15:01:00Z");
+    expect(gate.isClosed("fake-node", "codex")).toBe(true);
+    expect(await poll("login-a")).toBe(true);
+    expect(await poll("login-b")).toBe(false);
+  } finally {
+    await app.close();
+  }
 });

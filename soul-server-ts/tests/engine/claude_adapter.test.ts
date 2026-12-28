@@ -2076,3 +2076,23 @@ it("emits a fatal sign-in error for an unrecovered Claude authentication failure
   const events = await collect(makeEngine({ client }).execute({ prompt: "hello" }));
   expect(events).toContainEqual(expect.objectContaining({ type: "error", fatal: true, error_code: "claude_auth_required" }));
 });
+
+describe("Claude API retry with expired credentials", () => {
+  const retry = { type: "progress", text: "Retrying", apiRetryStatus: 401 } as const;
+
+  it("requires sign-in when the stream ends after a 401", async () => {
+    const client = makeClient([retry], []);
+    const events = await collect(makeEngine({ client }).execute({ prompt: "hello" }));
+    expect(events).toContainEqual(expect.objectContaining({ type: "error", fatal: true, error_code: "claude_auth_required" }));
+  });
+
+  it.each([
+    { type: "complete", result: "done" },
+    { type: "result", success: true, output: "done" },
+  ] as const)("clears the 401 on $type", async (success) => {
+    const client = makeClient([retry, success], []);
+    const events = await collect(makeEngine({ client }).execute({ prompt: "hello" }));
+    expect(events).toContainEqual(expect.objectContaining({ type: success.type }));
+    expect(events).not.toContainEqual(expect.objectContaining({ type: "error" }));
+  });
+});

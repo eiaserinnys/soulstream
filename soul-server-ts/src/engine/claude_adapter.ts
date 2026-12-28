@@ -759,7 +759,8 @@ export class ClaudeEngineAdapter
             if (write) write.result = { value: clientEvent.result };
           }
 
-          if (clientEvent.type === "assistant_error" && clientEvent.errorType === "authentication_failed") {
+          if ((clientEvent.type === "assistant_error" && clientEvent.errorType === "authentication_failed")
+            || (clientEvent.type === "progress" && clientEvent.apiRetryStatus === 401)) {
             authenticationFailed = true;
           }
           if (clientEvent.type === "complete" || (clientEvent.type === "result" && clientEvent.success)) authenticationFailed = false;
