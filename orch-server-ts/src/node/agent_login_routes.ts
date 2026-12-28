@@ -114,15 +114,18 @@ async function sendLoginCommand(
   }
   if (response.success !== true) return sendNodeRejection(reply, response);
 
-  if (isRecord(response.data) && response.data.state === "done" && typeof response.data.login_id === "string") {
-    // Consume before awaiting refresh. Cover the worker's 10-minute retention plus in-flight polls.
-    const key = JSON.stringify([nodeId, response.data.provider, response.data.login_id]);
-    if (consumedLogins.has(key)) return reply.code(successStatus).send(response.data);
-    consumedLogins.add(key);
-    setTimeout(() => consumedLogins.delete(key), 11 * 60_000).unref();
+  if (isRecord(response.data) && response.data.state === "done") {
     // 로그인이 끝났으니 그 노드의 사용량을 곧바로 다시 읽는다. 실패해도 로그인 결과는 그대로 돌려준다.
     try {
-      if (typeof response.data.provider === "string") options.usageSummary.signedIn?.(nodeId, response.data.provider);
+      if (typeof response.data.login_id === "string" && typeof response.data.provider === "string") {
+        const key = JSON.stringify([nodeId, response.data.provider, response.data.login_id]);
+        if (!consumedLogins.has(key)) {
+          // Cover the worker's 10-minute retention plus in-flight polls.
+          consumedLogins.add(key);
+          setTimeout(() => consumedLogins.delete(key), 11 * 60_000).unref();
+          options.usageSummary.signedIn?.(nodeId, response.data.provider);
+        }
+      }
       await options.usageSummary.refreshNode(nodeId);
     } catch {
       request.log.warn({ nodeId }, "Usage refresh after agent login failed");
