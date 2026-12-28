@@ -18,13 +18,19 @@ export async function readCardReminderFacts(sql: RepositorySql, now: number, end
     const root = card.assignee_session_id ?? (await claimableCardSessions(sql, card.id))[0]?.session_id ?? null;
     if (endedRootId && root !== endedRootId) continue;
     const rows = await sql<(CardReminderFacts & { rootMetadata: unknown })[]>`
-      WITH RECURSIVE foreign_tree AS (
-        SELECT assignee_session_id AS session_id FROM cards WHERE id<>${card.id} AND NOT archived AND assignee_session_id IS NOT NULL
+      WITH RECURSIVE up AS (
+        SELECT session_id AS leaf, session_id AS sid, caller_session_id AS parent
+        FROM sessions WHERE card_id=${card.id}
         UNION
-        SELECT child.session_id FROM sessions child JOIN foreign_tree parent ON child.caller_session_id=parent.session_id
+        SELECT up.leaf, p.session_id, p.caller_session_id
+        FROM up JOIN sessions p ON p.session_id=up.parent
+      ), foreign_leaf AS (
+        SELECT DISTINCT up.leaf FROM up
+        JOIN cards other ON other.assignee_session_id IN (up.sid, up.parent)
+        WHERE other.id<>${card.id} AND NOT other.archived
       ), tree AS (
         SELECT session_id FROM sessions WHERE session_id=${root} OR (card_id=${card.id}
-          AND session_id NOT IN (SELECT session_id FROM foreign_tree))
+          AND session_id NOT IN (SELECT leaf FROM foreign_leaf))
         UNION
         SELECT child.session_id FROM sessions child JOIN tree parent ON child.caller_session_id=parent.session_id
         WHERE NOT EXISTS (SELECT 1 FROM cards other WHERE other.assignee_session_id=child.session_id

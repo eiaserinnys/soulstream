@@ -235,6 +235,22 @@ describe("durable card status reminders", () => {
     await cards.createCard({ ...human, folderId: "f", title: "Other", request: "", assignee: { kind: "session", sessionId: "child" } });
     await dispatcher.sessionEnded("root"); await unchanged(id, "blocked");
   });
+  it("excludes a tagged grandchild until its ancestor's card is archived", async () => {
+    const id = await seed();
+    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status) VALUES ('other','node','agent-q','running')`;
+    const other = (await cards.createCard({ ...human, folderId: "f", title: "다른 카드", request: "", assignee: { kind: "session", sessionId: "other" } })).operation.target_id;
+    await h.sql`UPDATE sessions SET caller_session_id='other' WHERE session_id='child'`;
+    await h.sql`UPDATE sessions SET caller_session_id='child', card_id=${id} WHERE session_id='grand'`;
+    expect(await repo.reminderFacts(now, "root")).toMatchObject([{ activeDescendants: false }]);
+    await cards.patchCard({ ...human, cardId: other, archived: true });
+    expect(await repo.reminderFacts(now, "root")).toMatchObject([{ activeDescendants: true }]);
+  });
+  it("returns tagged members despite a caller cycle", async () => {
+    const id = await seed();
+    await h.sql`UPDATE sessions SET caller_session_id='grand' WHERE session_id='child'`;
+    await h.sql`UPDATE sessions SET caller_session_id='child', card_id=${id} WHERE session_id='grand'`;
+    expect(await repo.reminderFacts(now, "root")).toMatchObject([{ activeDescendants: true }]);
+  });
   it("uses the claimed detail when the worker starts the card after its reminder", async () => {
     const id = await seed();
     await cards.patchCard({ ...human, cardId: id, assignee: { kind: "agent", agentId: "agent-q" } });
