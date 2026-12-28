@@ -87,7 +87,7 @@ it("retains a human assignment and detaches helpers", async () => {
 });
 it("retries only offline and old workers, suppresses helper completion and cancels timers", async () => {
   await seed("parent");
-  await h.sql`INSERT INTO sessions(session_id,card_id,caller_session_id) VALUES ('helper','parent','parent'),('offline','parent',NULL),('old','parent',NULL)`;
+  await h.sql`INSERT INTO sessions(session_id,card_id,caller_session_id) VALUES ('helper','parent','parent'),('offline','parent','parent'),('old','parent',NULL)`;
   await h.sql`INSERT INTO session_deliveries(delivery_id,target_session_id,relation_key,intent,source,payload_hash)
     VALUES ('pending','helper','pending','durable_next_turn','card','hash')`;
   await h.sql`INSERT INTO soulstream_schedules(schedule_id,session_id,kind,status,prompt,source_tool,tool_use_id)
@@ -106,6 +106,7 @@ it("retries only offline and old workers, suppresses helper completion and cance
   stop.mockClear();
   expect(await detach("parent")).toMatchObject({ detached: [], stopUnconfirmed: ["offline", "old"] });
   expect(stop.mock.calls.map(([command]) => command.agentSessionId)).toEqual(["offline", "old"]);
+  expect(stop.mock.calls[0]![0].notifyCaller).toBe(false);
 });
 it("a late retry can't reattach or write", async () => {
   await seed("late");
@@ -145,6 +146,7 @@ it("a late retry can't reattach or write", async () => {
       callerSessionId: "late",
       worktreeId: "wt",
       worktreeActorSessionId: "late",
+      ownerFolderId: "f",
     }),
   ).rejects.toMatchObject(refused);
   await expect(
@@ -249,4 +251,55 @@ it("prevents sign-in resume after detachment", async () => {
   await h.sql`UPDATE cards SET blocked_kind='no_report',now='{"system":{"code":"authWait"}}' WHERE id='auth'`;
   await detach("auth");
   await expect(cards.resumeAuthCard({ cardId: "auth", sessionId: "auth" })).rejects.toThrow("no longer waiting");
+});
+it("refuses a write waiting behind the detach transaction", async () => {
+  await seed("race");
+  const before = (await cards.getCard("race"))!.card;
+  expect(await cards.detachSummary(before)).toEqual({ attached: 1, toStop: 1, stopUnconfirmed: 0 });
+  const sql = createFolderContentSqlAdapter(h.peerSql as never);
+  const writer = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx });
+  let ready!: () => void;
+  const locked = new Promise<void>((resolve) => {
+    ready = resolve;
+  });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const hold = h.lockSql.begin(async (tx) => {
+    await tx`SELECT id FROM cards WHERE id='race' FOR UPDATE`;
+    ready();
+    await gate;
+  });
+  await locked;
+  const action = detach("race");
+  try {
+    await vi.waitFor(
+      async () => {
+        const [row] = await h.concurrentSql`SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock'
+        AND query LIKE 'SELECT * FROM cards WHERE id=%FOR UPDATE' AND datname=current_database()`;
+        expect(row).toBeDefined();
+      },
+      { timeout: 3000 },
+    );
+    const write = writer.setCardStatus({
+      actorKind: "agent",
+      actorSessionId: "race",
+      cardId: "race",
+      status: "on_hold",
+    });
+    const refused = expect(write).rejects.toMatchObject({ code: "CARD_SESSION_DETACHED" });
+    await vi.waitFor(
+      async () => {
+        const [row] = await h.concurrentSql`SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock'
+      AND query LIKE 'SELECT session_id FROM sessions WHERE session_id = %FOR NO KEY UPDATE' AND datname=current_database()`;
+        expect(row).toBeDefined();
+      },
+      { timeout: 3000 },
+    );
+    release();
+    await Promise.all([hold, action, refused]);
+  } finally {
+    release();
+  }
 });

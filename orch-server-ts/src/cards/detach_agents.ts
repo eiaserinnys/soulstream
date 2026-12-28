@@ -1,3 +1,4 @@
+import { detached } from "./detached_session.js";
 import { randomUUID } from "node:crypto";
 import { clearAssignment, decideAssignmentWrite } from "./clear_assignment.js";
 import { activeAutomaticReservation } from "./card_execution_service.js";
@@ -96,7 +97,7 @@ export async function detachAgents(
       result.rows
         .filter((r) => r.stop)
         .map(async (r) => {
-          const suppress = !!r.caller && result.rows.some((other) => other.id === r.caller);
+          const suppress = await detached(db, id, r.caller);
           const reply = await stop?.({
             type: "interrupt_session",
             agentSessionId: r.id,
