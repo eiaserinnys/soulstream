@@ -951,7 +951,7 @@ it("adds empty Librarian tables without changing existing rows", async () => {
     await sql`delete from users where id=${user}`;
     expect((await rows()).suggestions).toMatchObject([{ id: suggestion, user_id: null }]);
     await sql`delete from knowledge_suggestions where id=${suggestion}`;
-    const questions = populated.questions.map(q => ({ ...q, suggestion_id: null }));
+    const questions = populated.questions.map(q => ({ ...q, id: q.id, suggestion_id: null }));
     expect((await rows()).questions).toEqual(questions);
     await sql`delete from cards where id='a'`;
     expect(await rows()).toEqual({ suggestions: [], questions, links: [populated.links[1]] });
