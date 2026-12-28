@@ -90,10 +90,12 @@ function applyProfilePolicies(terms: Term[], folders: Folder[]) {
 function explainTerms(terms: Term[], id: string | null) {
   let decidingTerm: Term | undefined;
   let entry: FolderDecision | undefined;
+  let ownHome = true;
   let rank = levels.indexOf("manage");
   for (const term of terms) {
     if (term.admin) continue;
     const candidate = term.policy?.explain(id);
+    ownHome &&= candidate?.ownHome === true;
     const candidateRank = levels.indexOf(candidate?.level ?? "none");
     if (!decidingTerm || candidateRank < rank) {
       decidingTerm = term;
@@ -101,7 +103,7 @@ function explainTerms(terms: Term[], id: string | null) {
       rank = candidateRank;
     }
   }
-  return { ...(entry?.ownHome ? {ownHome:true} : {}), level: levels[rank]!, decidingTerm: decidingTerm?.kind ?? null,
+  return { ...(decidingTerm && ownHome ? {ownHome:true} : {}), level: levels[rank]!, decidingTerm: decidingTerm?.kind ?? null,
     decidingSessionId: decidingTerm?.sessionId,
     principalId: decidingTerm?.principalId ?? null, decidingEntry: entry?.decidingEntry ?? null,
     nearestEntries: entry?.nearestEntries ?? [], denyingEntries: entry?.denyingEntries ?? [],

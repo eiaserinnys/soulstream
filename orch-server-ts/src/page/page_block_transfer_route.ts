@@ -1,3 +1,4 @@
+import { pageIdentityError } from "../page/page_identity_error.js";
 import { SessionBindingAccessError } from "./page_repository.js";
 import { pageAllowed, pageCall } from "./page_access.js";
 import { Buffer } from "node:buffer";
@@ -62,6 +63,10 @@ export function registerPageBlockTransferRoute(
     const parsed = transferSchema.safeParse(request.body ?? {});
     if (!parsed.success) return invalid(reply, parsed.error.message);
     const { source, target } = parsed.data;
+    if (target.kind === "new" && !target.folder_id) {
+      const home = await (await options.pageAccess?.())?.defaultHome(userId);
+      if (home) target.folder_id = home.id;
+    }
     if (caller?.access.restricted) {
       const permissions = await options.pageAccess?.();
       if (!permissions || !await permissions.can(source.page_id, "edit") ||
@@ -116,6 +121,8 @@ export function registerPageBlockTransferRoute(
         reason: parsed.data.reason ?? null,
       }));
     } catch (error) {
+      const identity = pageIdentityError(error);
+      if (identity) return sendDetailError(reply, identity.status, identity.code, identity.message);
       if (error instanceof SessionBindingAccessError) {
         return sendDetailError(reply, 404, "PAGE_NOT_FOUND", "page not found");
       }

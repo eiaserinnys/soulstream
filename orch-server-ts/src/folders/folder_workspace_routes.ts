@@ -1,3 +1,4 @@
+import { pageIdentityError } from "../page/page_identity_error.js";
 import { MoveAccessLossError } from "../board/move_access_loss.js";
 import {resolveRules} from "../cards/state/card_rules.js";
 import { requestAuditChannel } from "../audit/request_audit_channel.js";
@@ -127,6 +128,8 @@ export function folderOperationError(reply: FastifyReply, error: unknown) {
 }
 
 export function describeFolderOperationError(error: unknown): { status: number; code: string; message: string; reason?: string; params?: CardErrorParams; currentCard?: unknown; people?: MoveAccessLossError["people"] } {
+  const identity = pageIdentityError(error);
+  if (identity) return identity;
   if (error instanceof MoveAccessLossError) return { status: error.statusCode, code: error.code, message: error.message, people: error.people };
   if (error instanceof ZodError) return { status: 422, code: "INVALID_FOLDER_REQUEST", message: error.message };
   if (error instanceof CardVersionConflict) {

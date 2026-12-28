@@ -1,3 +1,4 @@
+import { pageIdentityError } from "../page/page_identity_error.js";
 import { pageCall, type PageAction } from "./page_access.js";
 import type { BoardAccess } from "../board/board_access.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -144,9 +145,11 @@ async function authorize(request: FastifyRequest, reply: FastifyReply, options: 
   return pageCall.run({ access, email }, async () => {
     if (access.restricted !== false) {
       const permissions = await options.pageAccess?.();
-      if (!permissions || !await permissions.any()) return denied();
+      if (!permissions) return denied();
       const { pageId } = request.params as { pageId?: string };
-      if (pageId && (pageId !== pageId.trim() || !await permissions.can(pageId, action))) {
+      if (!pageId && !await permissions.any()) return denied();
+      if (pageId && (pageId !== pageId.trim() || !await permissions.can(pageId, action) ||
+          (request.routeOptions.url?.endsWith("/starred") && await permissions.folder(pageId) === null))) {
         return errorReply(reply, 404, "PAGE_NOT_FOUND", "page not found: " + pageId);
       }
     }
@@ -400,6 +403,8 @@ function routeError(
   error: unknown,
   operation: string,
 ): FastifyReply {
+  const identity = pageIdentityError(error);
+  if (identity) return errorReply(reply, identity.status, identity.code, identity.message);
   if ((error as { code?: string })?.code === "HANDOVER_RETRY") return errorReply(reply, 503, "HANDOVER_RETRY", "Page documents are moving; retry");
   if (
     error instanceof PageMutationVersionConflictError ||

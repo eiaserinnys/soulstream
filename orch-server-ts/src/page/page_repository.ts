@@ -308,7 +308,8 @@ export async function assertDatabaseMutationVersion(
     SELECT version, folder_id FROM pages WHERE id = ${pageId} FOR UPDATE
   `;
   const caller = pageCall.getStore();
-  if (caller?.access.restricted && rows[0] && !pageAllowed(caller.access, rows[0].folder_id, "edit")) {
+  if (caller?.access.restricted && rows[0] && !pageAllowed(caller.access, rows[0].folder_id, "edit") &&
+      (rows[0].folder_id !== null || !await new PageAccess(sql).can(pageId, "edit"))) {
     throw new PageMutationIdempotencyConflictError();
   }
   const actualVersion = rows[0]?.version ?? 0;
