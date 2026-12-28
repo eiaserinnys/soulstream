@@ -1,3 +1,4 @@
+import { plannerAdmin } from "./helpers/planner_admin.js";
 import Fastify from "fastify";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
@@ -75,7 +76,7 @@ it('aggregate/snapshot excludes completed before activity projection and retains
   repo.getSubfolders=async()=>({items:[],nextCursor:null});
   repo.getSessions=async()=>({items:[],nextCursor:null});
   for(const includeCompleted of [undefined,true,false]) {
-    const aggregate=await repo.getFolder('public',{limit:20,includeCompleted});
+    const aggregate=await repo.getFolder('public',{limit:20,includeCompleted},plannerAdmin);
     expect(aggregate?.cards).toHaveLength(includeCompleted===false?1:501);
   }
   const service=new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql),{appendEventTx:async()=>1});

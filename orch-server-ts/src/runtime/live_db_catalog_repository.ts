@@ -1,3 +1,4 @@
+import { multiUserState } from "../settings/multi_user.js";
 import { requireMainPasAdmin, fixedName } from "../session/main_pas.js";
 import { effectiveSessionPerson } from "../session/effective_session_person.js";
 import type { InMemoryNodeRegistry } from "../node/registry.js";
@@ -620,11 +621,15 @@ function createSessionResourceAccessRepository(
     async pageUpdateTarget(id) {
       const sql = await sqlResolver.resolveSql();
       const [row] = await sql`
-        SELECT 'page' AS kind, folder_id FROM pages WHERE id = ${id}
+        SELECT 'page' AS kind, p.folder_id, f.id AS project_folder_id
+        FROM pages p LEFT JOIN folders f ON p.folder_id IS NULL AND f.project_page_id = p.id
+        WHERE p.id = ${id}
         UNION ALL
-        SELECT 'document', folder_id FROM markdown_documents WHERE id = ${id}
+        SELECT 'document', folder_id, NULL FROM markdown_documents WHERE id = ${id}
           AND NOT EXISTS (SELECT 1 FROM pages WHERE id = ${id})
       `;
+      const project = nonEmptyStringOrNull(row?.project_folder_id);
+      if (project && (await multiUserState(sql)).enabled) return { kind: "project", folder: project };
       return row ? { kind: row.kind === "page" ? "page" : "document", folder: nonEmptyStringOrNull(row.folder_id) } : null;
     },
     async boardTargetFolders(targets) {

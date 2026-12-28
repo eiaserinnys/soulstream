@@ -1,11 +1,12 @@
 import { errorResult, jsonResult } from "@soulstream/mcp-contract";
-import { createAtomAdminClient } from "../atom/atom_admin_client.js";
-import { createAtomConnectionRepository } from "../atom/atom_connection_repository.js";
+import { cardAccess } from "./card_access.js";
+import { listSuggestions } from "./suggestions.js";
 import type { McpToolHandler } from "../mcp/types.js";
 import { checkLibrarian } from "./eligibility.js";
 import { openQuestions, placement, QuestionError, replies } from "./questions.js";
 
 export const librarian: McpToolHandler = async (options, args, context) => {
+  const deadline = Date.now() + 27000;
   const session = context.callerSessionId;
   const deps = options.librarian;
   const denied = () => errorResult("Only the configured, eligible Librarian can use this tool.");
@@ -27,31 +28,29 @@ export const librarian: McpToolHandler = async (options, args, context) => {
     const checked = await checkLibrarian(sql, deps, session, false);
     if (typeof checked === "string")
       return checked === "atom_unavailable" || checked === "atom_disconnected"
-        ? errorResult(args.action === "ask" ? "Atom unavailable. No card was created."
-          : args.action === "settle" ? "Atom unavailable. The question was not settled."
-          : "Atom unavailable. Questions could not be listed.")
+        ? errorResult(
+            args.action === "ask"
+              ? "Atom unavailable. No card was created."
+              : args.action === "settle"
+                ? "Atom unavailable. The card was not settled."
+                : "Atom unavailable. Questions and suggestions could not be listed.",
+          )
         : denied();
     const service = await options.cards.cardServiceProvider?.();
     if (!service) return errorResult("Card service unavailable.");
     if (args.action === "settle") {
       if (typeof args.card_id !== "string" || typeof args.note !== "string")
         return errorResult("Supply card_id and note.");
+      const [suggestion] = await sql`SELECT 1 FROM cards WHERE id=${args.card_id}
+        AND external_refs @> '[{"system":"atom","kind":"suggestion"}]'`;
+      if (suggestion) return errorResult("Only a write-authorized person can resolve a suggestion.");
       await service.settleLibrarianQuestion(args.card_id, args.note);
       return jsonResult({ settled: true });
     }
     const config = await deps.config?.();
     const url = config?.atom_server_url.trim().replace(/\/+$/, "");
     if (!config?.atom_enabled || !url || !deps.issuer) return denied();
-    const client = createAtomAdminClient(url, () => createAtomConnectionRepository(sql).readKey(url));
-    const access = async (ids: string[]) => {
-      const data = await client.cardAccess(ids).catch(() => null);
-      if (!data) return "Atom unavailable.";
-      if (data.cards.length !== ids.length || data.cards.some((card, i) => !card.found || card.card_id !== ids[i]))
-        return "Unknown Atom card.";
-      const subjects = (people: typeof data.readers) =>
-        new Set(people.flatMap((p) => p.identities.filter((i) => i.issuer === deps.issuer).map((i) => i.subject)));
-      return { readers: subjects(data.readers), writers: subjects(data.writers) };
-    };
+    const access = (ids: string[]) => cardAccess(sql, url, deps.issuer, ids);
     if (args.action === "list") {
       const open = await openQuestions(sql);
       const responses = await replies(
@@ -78,7 +77,11 @@ export const librarian: McpToolHandler = async (options, args, context) => {
           };
         }),
       );
-      return jsonResult({ questions, exclude_card_ids: open.flatMap((row) => row.ids) });
+      return jsonResult({
+        ...(await listSuggestions(sql, checked.readCard, deadline)),
+        questions,
+        exclude_card_ids: open.flatMap((row) => row.ids),
+      });
     }
     if (
       args.action !== "ask" ||

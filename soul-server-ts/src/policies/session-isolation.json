@@ -25,6 +25,7 @@
     "archive_recurring_job": {
       "category": "deny"
     },
+    "suggest_knowledge": { "unlisted": true, "category": "allow" },
     "librarian": {
       "unlisted": true,
       "category": "allow"

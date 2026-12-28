@@ -116,7 +116,7 @@ export class AutoResumeTransition {
     // This path skips addIntervention, so annotate the original queued message
     // in place before prepareTaskForAutoResume clears the terminal snapshot.
     annotateTerminalSystemAbort(task, message);
-    await this.resume(task, message, onResume, { publishUserMessage: false, fromQueue: true });
+    await this.resume(task, message, onResume, { publishUserMessage: false, queuedTerminalResume: true });
     return true;
   }
 
@@ -126,7 +126,7 @@ export class AutoResumeTransition {
     onResume: AutoResumeCallback,
     options: {
       publishUserMessage?: boolean;
-      fromQueue?: boolean;
+      queuedTerminalResume?: boolean;
       afterRunningTransition?: () => Promise<void>;
     } = {},
   ): Promise<{ autoResumed: true }> {
@@ -148,7 +148,7 @@ export class AutoResumeTransition {
       ? await this.prepareLlmTurn(task, message)
       : undefined;
     // A stop can finish while runner release or LLM preparation is awaited.
-    if (options.fromQueue &&
+    if (options.queuedTerminalResume &&
         (task.discardingQueue || !task.interventionQueue.includes(message))) {
       throw new Error("Queued resume cancelled before activation");
     }
@@ -157,6 +157,7 @@ export class AutoResumeTransition {
     const activation = createExecutionActivation();
     // The executor settles this exact delivery if preparation fails before a turn.
     activation.admissionMessage = message;
+    activation.queuedTerminalResume = options.queuedTerminalResume;
     task.executionActivation = activation;
     // A finished execution may not have written its session_ended yet, and its
     // finalizer writes one only while the task reads as terminal. Overwriting

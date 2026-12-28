@@ -10,6 +10,11 @@ import {
   startPostgresTestContainer,
 } from "../../../packages/db-schema/scripts/postgres-test-container.mjs";
 
+vi.hoisted(() => {
+  // The setup file loads the Docker probe before this suite installs its mock.
+  vi.resetModules();
+});
+
 vi.mock("node:child_process", () => ({
   execFileSync: vi.fn(),
 }));

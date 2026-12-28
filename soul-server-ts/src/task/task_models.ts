@@ -196,6 +196,7 @@ export interface ExecutionActivation {
   hasFailureCompensation?(): boolean;
   /** Intervention that opened this admission, when it came from a resume. */
   admissionMessage?: InterventionMessage;
+  queuedTerminalResume?: boolean;
 }
 
 /** Exact process-runner close owner shared by recovery and foreground admission. */

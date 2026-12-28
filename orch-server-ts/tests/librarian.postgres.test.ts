@@ -681,3 +681,79 @@ it("asks once, limits disclosure and only reads eligible human replies on later 
   expect((await call(list)).structuredContent).toMatchObject({ exclude_card_ids: excluded });
   expect(JSON.stringify(await call(ask))).toContain("limit of 20");
 }, 30000);
+it("checks each suggestion with the Librarian key and counts unseen work only once", async () => {
+  const { sql } = db;
+  const issuer = "https://soul.test";
+  const [sender] = await sql`SELECT id FROM users WHERE email='reader@example.test'`;
+  const service = new CardControlPlaneService(createFolderContentSqlAdapter(db.liveSql), {
+    appendEventTx: appendCardEventTx,
+  });
+  const host = {
+    cards: { cardServiceProvider: async () => service },
+    librarian: { ...options, issuer },
+  } as unknown as McpHostOptions;
+  const call = (args: Record<string, unknown>, callerSessionId = "pas") =>
+    executeMcpTool(host, "librarian", args, { principal: "internal", callerSessionId, nodeId: "one" });
+  const hidden = randomUUID(),
+    failed = randomUUID(),
+    visible = randomUUID();
+  const reads: string[] = [];
+  vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
+    if (url.pathname.endsWith("/mcp")) {
+      const { params } = JSON.parse(String(init.body));
+      reads.push(new Headers(init.headers).get("x-api-key")!);
+      const card = params.arguments.card_id;
+      if (card === failed) throw Error("own-value");
+      if (card === hidden || params.name !== "get_card") return Response.json({ result: { isError: true } });
+      return Response.json({ result: { content: [{ type: "text", text: JSON.stringify({ id: card }) }] } });
+    }
+    if (url.pathname.endsWith("/card-access")) {
+      const { card_ids } = JSON.parse(String(init.body));
+      return Response.json({
+        cards: card_ids.map((card_id: string) => ({ card_id, found: true })),
+        readers: [],
+        writers: [],
+      });
+    }
+    return Response.json(url.pathname.endsWith("/grants") ? grants : keys);
+  });
+  expect((await put()).statusCode).toBe(200);
+  const base = Date.now() - 60000;
+  await tickLibrarian(options, base);
+  const make = async (atomId?: string) =>
+    (
+      await service.createSuggestion("knowledge", "reader@example.test", "Review", atomId ?? "new", "Reason", {
+        sender: sender!.id,
+        ...(atomId
+          ? { atomId, version: 1, first: { title: "Review", text: "Apply this?", options: ["Apply", "Refuse"] } }
+          : {}),
+      })
+    ).operation.target_id;
+  const first = await make(hidden);
+  await make(failed);
+  const third = await make(visible);
+  const fourth = await make();
+  await tickLibrarian(options, base + 120000);
+  expect(send).toHaveBeenCalledTimes(1);
+  const list = await call({ action: "list" });
+  expect(list.structuredContent).toMatchObject({ suggestions: [{ card_id: third }, { card_id: fourth }], omitted: 2 });
+  for (const secret of [first, hidden, failed, "own-value"]) expect(JSON.stringify(list)).not.toContain(secret);
+  expect(reads).toEqual(["own-value", "own-value", "own-value"]);
+  expect((await call({ action: "settle", card_id: third, note: "Attempted settlement" })).isError).toBe(true);
+  const [stillOpen] = await sql`SELECT status FROM cards WHERE id=${third}`;
+  expect(stillOpen!.status).not.toBe("done");
+
+}, 30000);
+
+it("counts failed reads without counting readable suggestions past the first 50", async () => {
+  const { listSuggestions } = await import("../src/librarian/suggestions.js");
+  const rows = Array.from({ length: 54 }, (_, i) => ({ atom_card_id: String(i) }));
+  const sql = vi.fn().mockResolvedValue(rows);
+  const result = await listSuggestions(sql as unknown as typeof db.liveSql, async id => id !== "0", Date.now() + 5000);
+  expect(result.suggestions).toEqual(rows.slice(1, 51));
+  expect(result.omitted).toBe(1);
+  const large = rows.map(row => ({ ...row, body: "📝".repeat(8000) }));
+  sql.mockResolvedValueOnce(large);
+  const bounded = await listSuggestions(sql as unknown as typeof db.liveSql, async () => true, Date.now() + 5000);
+  expect(bounded.suggestions).toEqual(large.slice(0, 2));
+});

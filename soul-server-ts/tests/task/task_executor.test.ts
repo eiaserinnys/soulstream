@@ -1,4 +1,9 @@
 import pino from "pino";
+import * as orchTransport from "../../src/control_plane/persistence_host_transport.js";
+import {
+  readWorkerTurnAccess,
+  WORKER_TURN_START_ACCESS_POLICY,
+} from "../../src/runtime/worker_turn_access.js";
 import { describe, expect, it, vi, type Mock } from "vitest";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
@@ -2706,6 +2711,118 @@ describe("TaskExecutor runner process boundary", () => {
     expect(task.executionActivation).toBeUndefined();
     expect(acquire).toHaveBeenCalledTimes(2);
   });
+
+  it.each(["explicit start", "new message", "automatic recovery", "access denial", "registered delivery", "unregistered delivery", "startup error"] as const)(
+    "handles queued turn permission failures with %s", async (scenario) => {
+      vi.useFakeTimers();
+      const mocks = makeMocks();
+      const hasDelivery = scenario === "registered delivery" || scenario === "unregistered delivery";
+      if (scenario === "unregistered delivery") {
+        Reflect.deleteProperty(mocks.persistence, "recordExecutionRegistrationAndWaitForApplication");
+      }
+      let available = false;
+      let accessCalls = 0;
+      const transport = vi.spyOn(orchTransport, "fetchOrchResponse")
+        .mockImplementation(async () => available || (hasDelivery && accessCalls % 2 === 1)
+          ? Response.json({ nonAdminOwner: false, profileAllowListed: false })
+          : new Response(null, { status: scenario === "access denial" ? 403 : 503 }));
+      const attempts: number[] = [];
+      const startedAt = Date.now();
+      const transition = new AutoResumeTransition({ logger: silentLogger, persistence: mocks.persistence });
+      const queued = { text: "queued input marker", user: "u", deliveryId: hasDelivery ? "delivery-1" : undefined };
+      const task = makeTask();
+      task.interventionQueue.push(queued);
+      const turns = vi.fn();
+      const executor = makeTaskExecutor({
+        ...mocks,
+        engineFactory: () => makeCodexEngine(async function* (params) {
+          turns(params.prompt);
+          yield { type: "result", success: true, output: "done", timestamp: 1 };
+        }),
+        turnAccess: async (sessionId, deliveryIds) => {
+          accessCalls++;
+          if (hasDelivery) expect(deliveryIds).toEqual(["delivery-1"]);
+          if (!hasDelivery || accessCalls % 2 === 0) attempts.push(Date.now() - startedAt);
+          if (scenario === "startup error") throw new Error("other startup failure");
+          return await readWorkerTurnAccess(
+            { baseUrl: "http://localhost:5200", headers: {} },
+            sessionId,
+            deliveryIds,
+            { ...WORKER_TURN_START_ACCESS_POLICY, maxAttempts: 1 },
+            { logger: silentLogger, delay: async () => undefined },
+          );
+        },
+        queuedTerminalResume: async (resumed) => {
+          // Bound the test harness itself when run on the unfixed base.
+          if (attempts.length >= 7) return;
+          await transition.resumeQueuedAfterTerminal(resumed, (next, activation) => {
+            executor.startNewExecution(next, agent, activation);
+          });
+        },
+      });
+
+      try {
+        await executor.startNewExecution(task, agent);
+        if (scenario === "startup error") {
+          await vi.advanceTimersByTimeAsync(30_000);
+          expect(attempts).toEqual(Array(7).fill(0));
+          expect(task.interventionQueue).toEqual([queued]);
+          expect(turns).not.toHaveBeenCalled();
+          return;
+        }
+        if (scenario === "automatic recovery") {
+          await vi.advanceTimersByTimeAsync(1_000);
+          expect(attempts).toEqual([0, 1000]);
+          available = true;
+          await vi.advanceTimersByTimeAsync(2_000);
+          expect(attempts).toEqual([0, 1000, 3000]);
+          expect(turns).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(queued.text));
+          expect(task.interventionQueue).toEqual([]);
+
+          // Start through the queued path so only the successful check resets the count.
+          available = false;
+          task.interventionQueue.push({ text: "another queued input", user: "u" });
+          await transition.resumeQueuedAfterTerminal(task, (next, activation) => {
+            executor.startNewExecution(next, agent, activation);
+          });
+          await vi.advanceTimersByTimeAsync(30_000);
+          expect(attempts).toEqual([0, 1000, 3000, 3000, 4000, 6000, 10000]);
+          expect(turns).toHaveBeenCalledTimes(1);
+          return;
+        }
+
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(attempts).toEqual([0, 1000, 3000, 7000]);
+        expect(task.status).toBe("error");
+        expect(task.terminationDetail).toContain("Automatic restart limit reached");
+        expect(task.interventionQueue).toEqual([queued]);
+        expect(turns).not.toHaveBeenCalled();
+        if (hasDelivery) {
+          expect(accessCalls).toBe(8);
+          expect(mocks.recordExecutionRegistrationAndWaitForApplication)
+            .toHaveBeenCalledTimes(scenario === "registered delivery" ? 4 : 0);
+          return;
+        }
+        available = true;
+        if (scenario === "new message") {
+          await transition.resume(task, { text: "new message", user: "u" }, (next, activation) => {
+            executor.startNewExecution(next, agent, activation);
+          });
+        } else {
+          task.status = "initializing";
+          task.terminationEventRecorded = false;
+          await executor.startNewExecution(task, agent);
+        }
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(turns.mock.calls.flat().join("\n").match(/queued input marker/g)).toHaveLength(1);
+        if (scenario === "new message") expect(turns.mock.calls.flat().join("\n")).toContain("new message");
+        expect(task.interventionQueue).toEqual([]);
+      } finally {
+        transport.mockRestore();
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("resumes queued input after offline replay fails without sending it to the dead runner", async () => {
     const mocks = makeMocks();

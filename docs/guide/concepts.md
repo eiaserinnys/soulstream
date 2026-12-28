@@ -24,7 +24,7 @@ Folders are hierarchical containers that group related work by project, domain, 
 
 When an Admin turns on multi-user features, Soulstream creates **Knowledge**, a shared top-level folder for asking and answering questions, and **Members**, a role with use access to that folder alone. Existing installations with the switch on get the folder at sign-in if it is missing. Knowledge inherits top-level grants. An Admin can reorder it, but nobody can rename, move, archive or delete it.
 
-Nobody receives Members automatically. An Admin can assign it to people or groups in Roles, or opt in on an invitation through the API with `members: true`. The default is off. Admins can rename the role and edit its permissions. Add a model account separately if members should run agents. Turning multi-user features off keeps the folder, role and assignments.
+Nobody receives Members automatically. An Admin can assign it to people or groups in Roles, or opt in on an invitation in Settings > Users or through the API with `members: true`. The default is off. Admins can rename the role and edit its permissions. Add a model account separately if members should run agents. Turning multi-user features off keeps the folder, role and assignments.
 
 Start with a few broad knowledge areas in Atom. Give each subject people look up its own top-level branch, named for the subject rather than a person or team. Limit a branch to a group only when its content requires it. Keep agent instructions and Personal skills outside these areas.
 

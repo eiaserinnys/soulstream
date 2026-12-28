@@ -252,6 +252,27 @@ describe("page folder permissions", () => {
     expect(await send("bob")).toBeNull();
   });
 
+  it("sends only project update metadata to folder viewers while multi-user is on", async () => {
+    const repository = createLiveDbCatalogRepository({ sql: db.liveSql }).sessionResourceAccessRepository;
+    const send = (person: string, page_id = "project-notice") => createSessionStreamEventFilter({
+      accessProvider: { resolveAccess: async () => access(person) }, repository,
+    })({} as never, { type: "page_updated", page_id, version: 7, content: "private" });
+    await db.sql`INSERT INTO pages(id,title) VALUES ('project-notice','Project'),('loose-notice','Loose')`;
+    await db.sql`UPDATE folders SET project_page_id='project-notice' WHERE id='alice'`;
+    const toggle = (enabled: boolean) => db.sql`INSERT INTO system_settings(setting_key,value,updated_by)
+      VALUES ('multi_user', jsonb_build_object('enabled',${enabled}::boolean), 'test')
+      ON CONFLICT (setting_key) DO UPDATE SET value=excluded.value`;
+    await toggle(false);
+    expect(await send("reader")).toBeNull();
+    await toggle(true);
+    expect(await send("reader")).toEqual({ type: "page_updated", page_id: "project-notice", version: 7 });
+    expect(await send("bob")).toBeNull();
+    expect(await send("reader", "loose-notice")).toBeNull();
+    expect((await app.inject({ url: "/api/pages/project-notice", headers: { person: "reader" } })).statusCode).toBe(404);
+    await toggle(false);
+    expect(await send("reader")).toBeNull();
+  });
+
   it("keeps home pages private across reads and session starts", async () => {
     await db.sql`INSERT INTO folders(id,name,kind,home_user_id)
       SELECT 'alice-home','Alice home','home',id FROM users WHERE email='alice@example.test'`;

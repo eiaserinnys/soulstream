@@ -1,3 +1,4 @@
+import { multiUserState } from "../settings/multi_user.js";
 import { registerSetupChecks } from "./backend_setup_checks.js";
 import type { SetupRoutes } from "./backend_logins.js";
 import type { BackendSetup } from "./backend_setup.js";
@@ -58,6 +59,8 @@ function normalizedEmail(value: unknown): string | undefined {
   return email || undefined;
 }
 
+export const plannerAdmins = new WeakMap<FastifyRequest, { kind: "agent" | "browser"; email: string }>();
+
 export function registerAdminSurfaces(app: import("fastify").FastifyInstance, provider: AdminAccessProvider, auth?: ServiceBearerOptions, routes: SetupRoutes = {}) {
   registerSetupChecks(app, provider, routes);
   const surface = /^\/api\/(?:agent-profiles|context-bundles|skill-guides|planner|atom)(?:\/|$)/;
@@ -69,6 +72,22 @@ export function registerAdminSurfaces(app: import("fastify").FastifyInstance, pr
     if (auth && (workerRuntimeSurface || profileUseSurface)) {
       const credential = verifyServiceBearerAuthorization(request.headers.authorization, auth);
       if (workerRuntimeSurface ? isWorkerRequest(request.headers, credential) : credential.ok) return;
+    }
+    if (routeUrl?.startsWith("/api/planner/")) {
+      if (request.headers["x-soulstream-agent-session-id"] !== undefined) {
+        const actor = await provider.agentActor?.(request);
+        if (!actor || !await provider.isAdminEmail(actor)) return reply.code(403).send({detail:"Admin access required"});
+        plannerAdmins.set(request, { kind: "agent", email: actor });
+        return;
+      }
+      if (provider.roleSql && (await multiUserState(await provider.roleSql())).enabled) {
+        if (!normalizedEmail(await provider.currentEmail(request))) return reply.code(401).send({detail:"Authentication required"});
+        return;
+      }
+      const email = await requireAdmin(request, reply, provider);
+      if (!email) return reply;
+      plannerAdmins.set(request, { kind: "browser", email });
+      return;
     }
     if (surface.test(routeUrl ?? "") && !await requireAdmin(request, reply, provider)) return reply;
   });
