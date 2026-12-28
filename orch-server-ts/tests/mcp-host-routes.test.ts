@@ -1,3 +1,4 @@
+import * as executor from "../src/mcp/tool_executor.js";
 import { unusedClusterDependencies } from "./mcp-cluster-unused-fixture.js";
 import Fastify from "fastify";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,28 @@ describe("MCP service host boundary", () => {
   const cards = { provider: { listFolders: () => [], listSessionAssignments: () => ({}) },
     resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }) };
   const apps: ReturnType<typeof Fastify>[] = [];
+  it("reuses only the caller owner without delivery ids", async () => {
+    const app = Fastify(); apps.push(app);
+    const resolveSessionOwner = vi.fn(unusedClusterDependencies.resolveSessionOwner);
+    registerMcpHostRoutes(app, { ...unusedClusterDependencies, resolveSessionOwner, board: undefined as never,
+      authBearerToken: "token", nodeCredentials: null, cards,
+      folders: { authBearerToken: "token", nodeCredentials: null, serviceProvider: vi.fn() } });
+    const execute = vi.spyOn(executor, "executeMcpTool").mockImplementationOnce(async options => {
+      await options.resolveSessionOwner!("session", []);
+      await options.resolveSessionOwner!("other");
+      await options.resolveSessionOwner!("session", ["delivery"]);
+      return { content: [] };
+    });
+    try {
+      const response = await app.inject({ method: "POST", url: "/api/mcp/host/get_folder",
+        headers: { authorization: "Bearer token" },
+        payload: { args: {}, context: { principal: "internal", caller_session_id: "session", node_id: "node" } } });
+      expect(response.statusCode).toBe(200);
+      expect(resolveSessionOwner.mock.calls).toEqual([["session"], ["other", undefined], ["session", ["delivery"]]]);
+    } finally {
+      execute.mockRestore();
+    }
+  });
   afterEach(async () => { for (const app of apps.splice(0)) await app.close(); });
   it.each([
     [undefined, "get_folder", { args: {}, context: { principal: "internal", caller_session_id: "session", node_id: "node" } }, 401],

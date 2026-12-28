@@ -272,3 +272,51 @@ it("limits profile home access to the owner or starter and never widens it throu
     await db.cleanup();
   }
 });
+
+async function withSiblingRuns(check: (sql: Awaited<ReturnType<typeof openIsolatedPostgres>>["sql"], a: string, b: string) => Promise<void>) {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const [creator, a, b] = await sql<{id:string}[]>`INSERT INTO users(email,is_admin) VALUES
+      ('creator@example.test',true),('first@example.test',false),('second@example.test',false) RETURNING id`;
+    await sql`INSERT INTO folders(id,name,kind,home_user_id) VALUES ('first','First','home',${a!.id})`;
+    await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES ('agent','Agent',${creator!.id})`;
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id) VALUES
+      ('root','agent',${creator!.id}),('shared','agent',${creator!.id})`;
+    for (const [id, owner] of [["left",a!.id],["right",b!.id]] as const) {
+      await sql`INSERT INTO sessions(session_id,created_by_user_id,agent_owner_user_id,metadata)
+        VALUES (${id},${creator!.id},${owner},'[{"type":"persistent_session","value":{"enabled":true}}]')`;
+      await sql`WITH h AS (
+        INSERT INTO handovers(user_id,atom_state,ended_at) VALUES (${creator!.id},'not_connected',now()) RETURNING id
+      ) INSERT INTO handover_items(handover_id,kind,item_id,title,decision,decided_at,given_to_user_id)
+        SELECT id,'persistent_session',${id},'Assistant','given',now(),${owner} FROM h`;
+      await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
+        VALUES ('session',${id},'{}',ARRAY['shared'])`;
+    }
+    await check(sql,a!.id,b!.id);
+  } finally {
+    await cleanup();
+  }
+}
+
+const siblings = ["left","right"].map(sessionId => ({ kind: "session" as const, sessionId }));
+
+it("reads each session row once across sibling steering runs", () => withSiblingRuns(async sql => {
+  let reads = 0;
+  const counted = new Proxy(sql, { apply(target, receiver, args) {
+    if (args[0].join("").includes("WITH session_input AS")) reads++;
+    return Reflect.apply(target, receiver, args);
+  } });
+  await resolveAgentEffectivePermission(counted,"root",undefined,siblings);
+  expect(reads).toBe(4);
+}), 60_000);
+
+it("intersects both starters of a shared steering session", () => withSiblingRuns(async (sql,a,b) => {
+  const result = await resolveAgentEffectivePermission(sql,"root",undefined,siblings);
+  expect(result.invokerChain.filter(i => i.sessionId === "shared").map(i => i.userId)).toEqual([a,b]);
+  expect(result.explain("first").level).toBe("none");
+}), 60_000);
+
+it("transfers the stored steering identity along a personal PAS chain", () => withSiblingRuns(async (sql,a) => {
+  const result = await resolveAgentEffectivePermission(sql,"left");
+  expect(result.invokerChain.map(i => i.userId)).toEqual([a,a]);
+}), 60_000);
