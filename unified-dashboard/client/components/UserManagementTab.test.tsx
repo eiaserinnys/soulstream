@@ -173,3 +173,51 @@ it("offers Handover only after disabling is saved and focuses the new list", asy
     expect(document.activeElement?.textContent).toContain("인계 목록 만들기");
   } finally { vi.unstubAllGlobals(); await view.dispose(); }
 });
+
+it("refreshes Members and roles after switch saves without replacing drafts, and resets on return", async()=>{
+  vi.stubGlobal("PointerEvent",MouseEvent);
+  const view = createDomView();
+  let enabled=false;
+  const saved=vi.fn();
+  const request:typeof fetch=async(path,init)=>{
+    if(String(path).endsWith("/multi-user")){
+      if(init?.method==="PUT") enabled=JSON.parse(String(init.body)).enabled;
+      return Response.json({enabled,version:1,people:[]});
+    }
+    if(String(path).endsWith("/invitations")) return Response.json({membersAvailable:enabled});
+    return Response.json({...USERS,roles:[{id:"m",systemKey:"members",name:enabled?"Readers":"Original",entries:[]}]});
+  };
+  const tab=<UserManagementTab isAdmin request={request} onMultiUserSaved={saved}/>;
+  const click=async(selector:string)=>act(async()=>document.querySelector<HTMLElement>(selector)!.click());
+  const box=()=>view.container.querySelector<HTMLElement>("form [role=checkbox]");
+  try {
+    await view.render(tab);
+    const email=view.container.querySelector<HTMLInputElement>("input[type=email]")!;
+    const role=view.container.querySelector<HTMLInputElement>("input[placeholder]:not([type=email])")!;
+    await act(async()=>{
+      for(const input of [email,role]){
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(input,"draft@example.org");
+        input.dispatchEvent(new Event("input",{bubbles:true}));
+      }
+    });
+    for(const next of [true,false,true]){
+      await click('[role=switch]');
+      await click('[role=alertdialog] button:last-child');
+      expect(saved).toHaveBeenLastCalledWith(next);
+      expect(email.value).toBe("draft@example.org");
+      expect(role.value).toBe("draft@example.org");
+      expect(!!box()).toBe(next);
+      await click('[aria-label="편집 또는 만들기"]');
+      expect([...document.querySelectorAll("[role=option]")].map(option=>option.textContent)).toContain(next?"Readers":"Original");
+      await click('[aria-label="편집 또는 만들기"]');
+      if(next){
+        expect(box()?.parentElement?.textContent).toContain("Readers");
+        expect(box()?.getAttribute("aria-checked")).toBe("false");
+        await click("form [role=checkbox]");
+      }
+    }
+    await view.render(<div/>);
+    await view.render(tab);
+    expect(box()?.getAttribute("aria-checked")).toBe("false");
+  } finally { await view.dispose(); vi.unstubAllGlobals(); }
+});

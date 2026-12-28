@@ -1,28 +1,51 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Input } from "@seosoyoung/soul-ui";
+import { Button, Checkbox, Input } from "@seosoyoung/soul-ui";
 
 type Status = {
   legacyServiceAccess: boolean;
-  invitations: { id: string; email: string }[];
+  membersAvailable?: boolean;
+  invitations: { id: string; email: string; members?: boolean }[];
 };
 const path = "/api/admin/invitations";
 
-export function Invitations({ request }: { request: typeof fetch }) {
+export function Invitations({
+  request,
+  refresh = 0,
+  membersName = "Members",
+}: {
+  request: typeof fetch;
+  refresh?: number;
+  membersName?: string;
+}) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<Status>();
   const [link, setLink] = useState("");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function load() {
-    const response = await request(path);
-    if (!response.ok) throw new Error();
-    setStatus(await response.json());
-  }
+  const [members, setMembers] = useState(false);
+  const [revision, reload] = useState(0);
+  const [readFailed, setReadFailed] = useState(false);
   useEffect(() => {
-    void load().catch(() => setError(t("admin.users.loadError")));
-  }, [request]);
+    let current = true;
+    setMembers(false);
+    setStatus(undefined);
+    setReadFailed(false);
+    void request(path)
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (current) setStatus(data);
+      })
+      .catch(() => {
+        if (current) setReadFailed(true);
+      });
+    return () => {
+      current = false;
+    };
+  }, [request, refresh, revision]);
+  const available = status?.membersAvailable === true;
   async function change(id?: string) {
     setBusy(true);
     setError("");
@@ -35,11 +58,21 @@ export function Invitations({ request }: { request: typeof fetch }) {
           : {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ email }),
+              body: JSON.stringify(
+                available && members ? { email, members: true } : { email },
+              ),
             },
       );
       const data = await response.json();
       if (!response.ok) {
+        if (
+          data.code === "MEMBERS_UNAVAILABLE" ||
+          data.detail === "MEMBERS_UNAVAILABLE"
+        ) {
+          setError(t("admin.users.membersUnavailable"));
+          reload((value) => value + 1);
+          return;
+        }
         setError(
           data.detail === "LEGACY_SERVICE_ACCESS_ENABLED"
             ? t("admin.users.legacy")
@@ -57,7 +90,7 @@ export function Invitations({ request }: { request: typeof fetch }) {
         setLink(window.location.origin + "/#invitation=" + data.token);
         setEmail("");
       }
-      await load();
+      reload((value) => value + 1);
     } catch {
       setError(t("admin.users.saveError"));
     } finally {
@@ -71,19 +104,32 @@ export function Invitations({ request }: { request: typeof fetch }) {
           {t("admin.users.legacy")}
         </p>
       )}
+      {readFailed && (
+        <div role="alert" className="flex flex-wrap items-center gap-2">
+          {t("admin.users.loadError")}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => reload((value) => value + 1)}
+          >
+            {t("admin.users.retry")}
+          </Button>
+        </div>
+      )}
       {error && (
         <p role="alert" className="text-destructive-foreground">
           {error}
         </p>
       )}
       <form
-        className="flex items-center gap-2"
+        className="flex flex-wrap items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           void change();
         }}
       >
         <Input
+          className="min-w-0 basis-48 grow"
           type="email"
           required
           value={email}
@@ -91,10 +137,25 @@ export function Invitations({ request }: { request: typeof fetch }) {
           placeholder={t("admin.users.email")}
           onChange={(event) => setEmail(event.target.value)}
         />
+        {available && (
+          <div className="min-w-0 basis-full space-y-1">
+            <label className="flex items-center gap-2">
+              <Checkbox
+                checked={members}
+                disabled={busy}
+                onCheckedChange={(value) => setMembers(value === true)}
+              />
+              <span className="[overflow-wrap:anywhere]">{membersName}</span>
+            </label>
+            <p className="text-muted-foreground">
+              {t("admin.users.membersHelp")}
+            </p>
+          </div>
+        )}
         <Button
           size="sm"
           type="submit"
-          disabled={busy || !status || status.legacyServiceAccess}
+          disabled={busy || status?.legacyServiceAccess}
         >
           {t("admin.users.invite")}
         </Button>
@@ -110,8 +171,14 @@ export function Invitations({ request }: { request: typeof fetch }) {
         </label>
       )}
       {status?.invitations?.map((item) => (
-        <div key={item.id} className="flex items-center justify-between gap-2">
-          <span className="break-all">{item.email}</span>
+        <div
+          key={item.id}
+          className="flex flex-wrap items-center justify-between gap-2"
+        >
+          <span className="min-w-0 basis-48 grow [overflow-wrap:anywhere]">
+            {item.email}
+            {item.members === true && <strong> · {membersName}</strong>}
+          </span>
           <Button
             size="sm"
             variant="outline"

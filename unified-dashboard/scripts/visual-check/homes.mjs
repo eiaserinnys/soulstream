@@ -55,7 +55,19 @@ try {
         else delete document.documentElement.dataset.design;
         const row={session_id:"demo",display_name:name,node_id:"demo",agent_id:"demo",agent_name:"Demo",persistent:true,
           pas_kind:state,settings:{default_model:model,fallback_models:[],turn_usage_mode:"collapsed"},runtime:{current_model:model,pending:null}};
+        const role={id:"m",name:"Knowledge contributors and documentation editors",systemKey:"members",entries:[]};
+        let available=enabled;
         const request=async(path,init)=>{
+          if(path.endsWith("/admin/users")) return Response.json({users:[],roles:[role]});
+          if(path.endsWith("/admin/invitations")){
+            if(init?.method==="POST"){
+              available=false;
+              return Response.json({code:"MEMBERS_UNAVAILABLE"},{status:409});
+            }
+            return Response.json({membersAvailable:available,invitations:[
+              {id:"one",email:"long.invitation.address.for.the.knowledge.folder@example.org",members:true}
+            ]});
+          }
           if(path.endsWith("/admin/multi-user")){
             if(init?.method==="PUT") enabled=JSON.parse(init.body).enabled;
             return Response.json({enabled,version:1,people:[{id:"one",displayName:name,homeFolderId:state==="failed"?null:"mine",mainPasId:null}]});
@@ -99,6 +111,46 @@ try {
   });
   await page.goto(url,{timeout:60000});
   await page.waitForFunction(()=>!!window.showCase);
+  if(process.argv.includes("--invitations")){
+    for(const theme of ["light","dark"]) for(const width of [1280,360,390,326]){
+      await page.setViewportSize({width:width===326?1280:width,height:900});
+      for(const enabled of [false,true]){
+        await page.evaluate(args=>window.showCase(...args),["users",enabled,theme,"en"]);
+        const email=page.locator('form input[type=email]');
+        const section=page.locator("section").filter({has:email}).last();
+        const box=section.getByRole("checkbox");
+        await expect(section.locator("strong")).toContainText("Knowledge contributors");
+        if(width===326) await section.evaluate(el=>el.style.width="326px");
+        const capture=async state=>{
+          await section.evaluate(el=>el.scrollIntoView({block:"center"}));
+          await page.waitForTimeout(200);
+          expect(await section.evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
+            [...el.querySelectorAll("button")].every(b=>b.getBoundingClientRect().right<=el.getBoundingClientRect().right+1))).toBe(true);
+          await page.screenshot({animations:"disabled",path:out+"/"+theme+"-"+width+"-"+state+".png"});
+        };
+        if(!enabled){
+          await expect(box).toHaveCount(0);
+          await capture("hidden");
+          continue;
+        }
+        await expect(box).toHaveAttribute("aria-checked","false");
+        await capture("unchecked");
+        await email.fill("reader@example.org");
+        await page.keyboard.press("Tab");
+        await expect(box).toBeFocused();
+        await page.keyboard.press("Space");
+        await expect(box).toHaveAttribute("aria-checked","true");
+        await capture("checked");
+        await section.locator("button[type=submit]").click();
+        await expect(section.getByRole("alert")).toContainText("No invitation");
+        await expect(box).toHaveCount(0);
+        await expect(email).toHaveValue("reader@example.org");
+        await capture("unavailable");
+        results.push(theme+" "+width+" hidden, unchecked, Tab and Space, checked, 409, email retained, granted row and button bounds passed.");
+      }
+    }
+    await writeFile(out+"/operations.md",results.join("\n")+"\n");
+  } else {
   await page.addStyleTag({content: "@media (min-width: 761px) { [data-visual-admin-recovery] .v3-home-pas-body[data-mode=collapsed] > .pas-main-notice { width: 326px; flex-basis: 326px; } }"});
   for(const theme of ["light","dark"]) for(const width of [1280,360]){
     await page.setViewportSize({width,height:900});
@@ -302,4 +354,5 @@ try {
     await routePage.close();
   }
   await writeFile(out+"/operations.md",results.join("\n")+"\n");
+  }
 } finally { await browser.close(); }

@@ -460,6 +460,8 @@
       "edit": "편집",
       "manage": "관리"
     },
+    "membersHelp": "처음에는 Knowledge 폴더만 사용할 수 있습니다. 모델 계정은 별도입니다.",
+    "membersUnavailable": "이 역할을 사용할 수 없어 초대를 만들지 않았습니다.",
     "invite": "초대",
     "revoke": "철회",
     "link": "이 일회용 링크를 비공개로 전달하세요. 7일 뒤 만료됩니다.",

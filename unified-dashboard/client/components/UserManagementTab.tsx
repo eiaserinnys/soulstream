@@ -93,7 +93,10 @@ export function UserManagementTab({ onMultiUserSaved, isAdmin, request = fetch, 
     [catalog.roles],
   );
 
-  const load = async () => {
+  const [refresh, setRefresh] = useState(0);
+  const loadVersion = useRef(0);
+  const load = async (background = false) => {
+    const version = ++loadVersion.current;
     setLoading(true);
     setError(null);
     setLoadError(null);
@@ -101,13 +104,16 @@ export function UserManagementTab({ onMultiUserSaved, isAdmin, request = fetch, 
       const res = await request("/api/admin/users", { credentials: "same-origin" });
       if (!res.ok) throw new Error(await readError(res));
       const data = (await res.json()) as UsersResponse;
+      if (version !== loadVersion.current) return;
       setCatalog({settingsPages:data.settingsPages,roles:data.roles??[],groups:data.groups??[],assignments:data.assignments??[],agents:data.agents??[],categories:data.categories??[]});
       setUsers((data.users??[]).map(user=>({...user,roleIds:user.roleIds??[]})));
       setFolders(data.folders ?? []);
     } catch (err) {
-      setLoadError(err instanceof Error ? { detail: err.message } : {});
+      if (version !== loadVersion.current) return;
+      if (background) setError(t("admin.users.loadError"));
+      else setLoadError(err instanceof Error ? { detail: err.message } : {});
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
   };
 
@@ -208,8 +214,12 @@ export function UserManagementTab({ onMultiUserSaved, isAdmin, request = fetch, 
         </div>
       </div>
 
-      {isAdmin && <MultiUserSection request={request} onSaved={onMultiUserSaved} />}
-      <Invitations request={request} />
+      {isAdmin && <MultiUserSection request={request} onSaved={enabled => {
+        onMultiUserSaved?.(enabled);
+        setRefresh(value => value + 1);
+        void load(true);
+      }} />}
+      <Invitations request={request} refresh={refresh} membersName={catalog.roles.find(role => role.systemKey === "members")?.name} />
       <RolesAndGroups onOpenAccessExplain={onOpenAccessExplain} unavailable={loading || !!loadError} catalog={catalog} folders={folders} users={users} request={request} reload={load}/>
       {error && (
         <div data-v3-selectable-content="true" className="rounded-floor border border-accent-red/40 bg-accent-red/10 px-3 py-2 text-sm text-destructive-foreground">
