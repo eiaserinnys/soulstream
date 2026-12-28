@@ -775,3 +775,12 @@ it("checks each suggestion with the Librarian key and counts unseen work only on
     await sql`SELECT item_id FROM audit_entries WHERE action='suggestion.settled' AND item_title IS NULL`,
   ).toHaveLength(2);
 }, 30000);
+
+it("counts failed reads without counting readable suggestions past the first 50", async () => {
+  const { listSuggestions } = await import("../src/librarian/suggestions.js");
+  const rows = Array.from({ length: 54 }, (_, i) => ({ atom_card_id: String(i) }));
+  const sql = vi.fn().mockResolvedValue(rows);
+  const result = await listSuggestions(sql as unknown as typeof db.liveSql, async id => id !== "0", Date.now() + 5000);
+  expect(result.suggestions).toEqual(rows.slice(1, 51));
+  expect(result.omitted).toBe(1);
+});

@@ -1,4 +1,4 @@
-import { errorResult, jsonResult } from "@soulstream/mcp-contract";
+import { errorResult, jsonResult, SUGGESTION_REASON_LIMIT } from "@soulstream/mcp-contract";
 import { cardAccess } from "./card_access.js";
 import { readFolderPolicy } from "../board/folder_policy.js";
 import { identify } from "../mcp/identify.js";
@@ -38,6 +38,8 @@ export const suggestKnowledge: McpToolHandler = async (options, args, context) =
         title !== undefined)
   )
     return errorResult("Supply body and reason with either title or atom_card_id and expected_version.");
+  if ([...reason].length > SUGGESTION_REASON_LIMIT)
+    return errorResult("Reason must be at most 500 Unicode code points.");
   try {
     const sql = await deps.sql();
     if (!(await multiUserState(sql)).enabled) return denied();
@@ -123,12 +125,14 @@ export async function listSuggestions(
 ) {
   const all = await openSuggestions(sql);
   const suggestions: Pending[] = [];
+  let omitted = 0;
   for (let start = 0; start < all.length && suggestions.length < 50; start += 5) {
     const batch = all.slice(start, start + 5);
     const allowed = await Promise.all(
       batch.map((s) => !s.atom_card_id || (Date.now() < deadline && read(s.atom_card_id, deadline))),
     );
+    omitted += allowed.filter(value => !value).length;
     suggestions.push(...batch.filter((_, i) => allowed[i]).slice(0, 50 - suggestions.length));
   }
-  return { suggestions, omitted: all.length - suggestions.length };
+  return { suggestions, omitted };
 }

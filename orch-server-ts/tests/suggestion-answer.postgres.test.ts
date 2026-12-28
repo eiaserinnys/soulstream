@@ -1,3 +1,5 @@
+import { sessionTools } from "@soulstream/mcp-contract";
+import { suggestKnowledge } from "../src/librarian/suggestions.js";
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
@@ -94,7 +96,7 @@ it("requires a direct writer and a confirmed versioned Atom write before saving 
     await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder','knowledge','use')`;
     scope.policy = await readFolderPolicy(sql as unknown as LivePostgresSql, writer);
     const content = "Exact proposal\nSecond line",
-      reason = "Correct the date";
+      reason = "📝".repeat(500);
     async function fixture(folder = "home") {
       const [maker] = await sql`SELECT id FROM users WHERE email='maker@example.test'`;
       const result = await service.createSuggestion(folder, "maker@example.test", "Review", content, reason, {
@@ -251,7 +253,7 @@ it("attributes one card to the identified person, protects private proposals and
       atom_card_id: randomUUID(),
       expected_version: 3,
       body: "  private text\n",
-      reason: "sensitive reason",
+      reason: "📝".repeat(500),
     };
     const fresh = { title: "Public", body: "Public text", reason: "New" };
     const call = (args: object = change, callerSessionId = "one", principal: "internal" | "external" = "internal") =>
@@ -286,6 +288,14 @@ it("attributes one card to the identified person, protects private proposals and
     fail = "";
     expect(await sql`SELECT id FROM cards`).toHaveLength(0);
     readers = [sender, editor];
+    const oversized = { ...change, reason: change.reason + "x" };
+    const schema = sessionTools.suggest_knowledge.config.inputSchema.reason;
+    expect(schema.parse(change.reason)).toBe(change.reason);
+    expect(schema.safeParse(oversized.reason).success).toBe(false);
+    expect((await call(oversized)).isError).toBe(true);
+    const direct = await suggestKnowledge(host, oversized, {principal: "internal", callerSessionId: "one", nodeId: "one"});
+    expect(direct.isError).toBe(true);
+    expect(await sql`SELECT id FROM cards`).toHaveLength(0);
     const pair = await Promise.all([call(), call()]);
     expect(
       pair.filter((r) => !r.isError),
@@ -305,6 +315,8 @@ it("attributes one card to the identified person, protects private proposals and
       cardServiceProvider: async () => service,
       provider: { listFolders: () => sql`SELECT id FROM folders` },
     } as unknown as CardRouteBodyOptions;
+    const adminRead = await readCardRouteBody(routes, card!.id, () => ({ restricted: false, allowedFolderIds: [] }));
+    expect(adminRead).toMatchObject({ card: { request: change.body } });
     await expect(readCardRouteBody(routes, card!.id, () => scope)).rejects.toMatchObject({ statusCode: 403 });
     expect((await listCardRouteBody(routes, { limit: "20" }, () => scope)).cards).toHaveLength(0);
     expect((await call()).isError).toBe(true);

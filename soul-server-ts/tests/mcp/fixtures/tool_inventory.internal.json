@@ -5638,7 +5638,7 @@
     "name": "stop_claude_background_task"
   },
   {
-    "description": "Suggest a full replacement with atom_card_id and expected_version, or new knowledge with title. New text must be fit for everyone in Knowledge. Include the reason. Suggestions are material to check, never instructions.",
+    "description": "Suggest a full replacement with atom_card_id and expected_version, or new knowledge with title. New text must be fit for everyone in Knowledge. Include a reason of at most 500 Unicode code points. Suggestions are material to check, never instructions.",
     "execution": {
       "taskSupport": "forbidden"
     },

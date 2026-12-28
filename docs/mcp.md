@@ -12,7 +12,7 @@ The current reflection source of truth is the TypeScript `soul-server-ts` MCP se
 
 ## Knowledge suggestions
 
-With multi-user features enabled, an internal assistant working for one confirmed person with use access to Knowledge can call `suggest_knowledge`. The session must be private to that person and Admins. Supply `body` (the complete proposed text, up to 8,000 characters) and `reason`. For a replacement supply `atom_card_id` and `expected_version`. For new material supply `title` instead. New material goes straight to Knowledge. Make sure everyone there may read it. The server does not screen it for restricted content.
+With multi-user features enabled, an internal assistant working for one confirmed person with use access to Knowledge can call `suggest_knowledge`. The session must be private to that person and Admins. Supply `body` (the complete proposed text, up to 8,000 characters) and `reason` (up to 500 Unicode code points). Longer reasons are rejected before card creation and never truncated. For a replacement supply `atom_card_id` and `expected_version`. For new material supply `title` instead. New material goes straight to Knowledge. Make sure everyone there may read it. The server does not screen it for restricted content.
 
 A person may have 20 open suggestions. Only one suggestion per Atom card can be open across the team. A replacement follows the placement rules below. Outside Knowledge the sender receives only a saved confirmation. Admins can read every home and session, even without access to that source in Atom. Without a suitable editor home or a configured Librarian, a private proposal cannot be saved.
 
