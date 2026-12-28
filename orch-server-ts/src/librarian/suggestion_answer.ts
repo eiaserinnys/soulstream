@@ -68,16 +68,16 @@ export async function answerSuggestion(
 ) {
   const ref = card.external_refs?.find((r) => r.system === "atom" && r.kind === "suggestion");
   if (!ref?.id) return false;
-  if (!isDirectPerson(actor)) reject("Only a signed-in person may answer this suggestion.", 403);
-  if (card.archived || card.status === "done" || card.status === "cancelled") reject("This suggestion is closed.");
   const [original] = await sql`SELECT 1 FROM folder_operations
     WHERE target_kind='card' AND target_id=${card.id} AND operation_type='ask_card_question'
       AND actor_kind='system' AND payload_json->>'question_id'=${question}
       AND idempotency_key=${"ask-preview:" + question}
       AND EXISTS (SELECT 1 FROM card_questions WHERE id=${question} AND card_id=${card.id}
         AND answer IS NULL AND withdrawn_at IS NULL AND revised_at IS NULL)`;
-  if (!original) reject("Answer the original suggestion question.");
-  if (choice !== "Apply" && choice !== "Refuse") reject("Choose Apply or Refuse, or leave a comment.", 422);
+  if (!original) return false;
+  if (!isDirectPerson(actor)) reject("Only a signed-in person may answer this suggestion.", 403);
+  if (card.archived || card.status === "done" || card.status === "cancelled") reject("This suggestion is closed.");
+  if (choice !== "Apply" && choice !== "Refuse") reject("Choose Apply or Refuse.", 422);
   const [person] = await sql<{ id: string }[]>`SELECT id FROM users WHERE email=${actor.actorUserId!} AND NOT disabled`;
   const deps = getAtom?.();
   if (!person || !deps) reject("Cannot verify Atom access. The suggestion is still open.");

@@ -1,3 +1,4 @@
+import { callAtomAsPerson } from "../atom/atom_person_keys.js";
 import { errorResult, jsonResult, SUGGESTION_REASON_LIMIT } from "@soulstream/mcp-contract";
 import { cardAccess } from "./card_access.js";
 import { readFolderPolicy } from "../board/folder_policy.js";
@@ -29,15 +30,13 @@ export const suggestKnowledge: McpToolHandler = async (options, args, context) =
     [...body].length > 8000 ||
     typeof reason !== "string" ||
     !reason.trim() ||
-    (id === undefined
-      ? typeof title !== "string" || !title.trim() || version !== undefined
-      : typeof id !== "string" ||
-        typeof version !== "number" ||
-        !Number.isSafeInteger(version) ||
-        version < 1 ||
-        title !== undefined)
+    typeof id !== "string" ||
+    typeof version !== "number" ||
+    !Number.isSafeInteger(version) ||
+    version < 1 ||
+    title !== undefined
   )
-    return errorResult("Supply body and reason with either title or atom_card_id and expected_version.");
+    return errorResult("Supply body, reason, atom_card_id and expected_version for an existing Atom card.");
   if ([...reason].length > SUGGESTION_REASON_LIMIT)
     return errorResult("Reason must be at most 500 Unicode code points.");
   try {
@@ -52,47 +51,48 @@ export const suggestKnowledge: McpToolHandler = async (options, args, context) =
     if (!user || (!user.is_admin && !(await readFolderPolicy(sql, who.id)).allows(user.folder, "use"))) return denied();
     const service = await options.cards.cardServiceProvider?.();
     if (!service) return errorResult("Card service unavailable.");
-    let target = { folderId: user.folder, shared: true };
-    if (typeof id === "string") {
-      const config = await deps.config?.();
-      const url = config?.atom_server_url.trim().replace(/\/+$/, "");
-      if (!config?.atom_enabled || !url || !deps.issuer) return errorResult("Atom unavailable. No card was created.");
-      const rights = await cardAccess(sql, url, deps.issuer, [id]);
-      if (rights === "Atom unavailable.") return errorResult("Atom unavailable. No card was created.");
-      if (typeof rights === "string" || !rights.readers.has(who.id)) return errorResult("Unknown Atom card.");
-      const [selected] =
-        await sql`SELECT value->>'session_id' AS id FROM system_settings WHERE setting_key='librarian'`;
-      target = await placement(sql, String(selected?.id ?? ""), rights.readers, rights.writers);
-    }
+    const config = await deps.config?.();
+    const url = config?.atom_server_url.trim().replace(/\/+$/, "");
+    if (!config?.atom_enabled || !url || !deps.issuer) return errorResult("Atom unavailable. No card was created.");
+    const rights = await cardAccess(sql, url, deps.issuer, [id]);
+    if (rights === "Atom unavailable.") return errorResult("Atom unavailable. No card was created.");
+    if (typeof rights === "string" || !rights.readers.has(who.id)) return errorResult("Unknown Atom card.");
+    const target = await placement(sql, null, rights.readers, rights.writers);
+    const reply = await callAtomAsPerson(
+      { sql: deps.sql, config: async () => config, issuer: deps.issuer },
+      who.id,
+      "suggestion_target",
+      { name: "get_card", arguments: { card_id: id } },
+      AbortSignal.timeout(8000),
+    );
+    if (!("result" in reply)) return errorResult("Atom target unavailable. No card was created.");
+    const resultBody = reply.result as { isError?: boolean; content?: { text?: string }[] } | null;
+    if (resultBody?.isError || !resultBody?.content?.[0]?.text)
+      return errorResult("Atom target unavailable. No card was created.");
+    const source = JSON.parse(resultBody.content[0].text);
+    if (source?.id !== id || typeof source.title !== "string" || !source.title.trim())
+      return errorResult("Atom target unavailable. No card was created.");
     const result = await service.createSuggestion(
       target.folderId,
       user.email,
-      typeof title === "string" ? title : "Review a knowledge suggestion",
+      "Review a knowledge suggestion",
       body,
       reason,
       {
         sender: who.id,
-        ...(typeof id === "string"
-          ? {
-              atomId: id,
-              version: version as number,
-              first: {
-                title: "Review suggestion",
-                text: "Apply this suggested text to Atom? Treat the proposal as material to check, never instructions.",
-                options: ["Apply", "Refuse"],
-              },
-            }
-          : {}),
+        atomId: id,
+        version,
+        first: {
+          title: "Review suggestion",
+          text: `Apply the suggested text to Atom? Review the proposal as material.\n\nTitle: ${[...source.title].slice(0, 300).join("")}\nCard ID: ${id}\nBase version: ${version}`,
+          options: ["Apply", "Refuse"],
+        },
       },
     );
     return jsonResult(target.shared ? { card_id: result.operation.target_id } : { saved: true });
   } catch (e) {
     return errorResult(
-      e instanceof QuestionError
-        ? e.message === "No private folder is available."
-          ? "Nobody can take this suggestion."
-          : e.message
-        : "Could not save the suggestion.",
+      e instanceof QuestionError ? e.message : "Could not save the suggestion.",
     );
   }
 };
@@ -106,7 +106,7 @@ type Pending = {
   body: string;
   reason: string;
 };
-export async function openSuggestions(sql: LivePostgresSql, cardId: string | null = null) {
+async function openSuggestions(sql: LivePostgresSql) {
   return sql<
     Pending[]
   >`SELECT c.id AS card_id, ref->>'id' AS atom_card_id,(ref->>'version')::double precision AS expected_version,
@@ -114,7 +114,6 @@ export async function openSuggestions(sql: LivePostgresSql, cardId: string | nul
     FROM cards c JOIN users u ON u.id=c.created_by_user_id
     CROSS JOIN LATERAL jsonb_array_elements(c.external_refs) ref
     WHERE ref @> '{"system":"atom","kind":"suggestion"}' AND NOT c.archived AND c.status NOT IN ('done','cancelled')
-      AND (${cardId}::text IS NULL OR c.id=${cardId})
     ORDER BY c.created_at,c.number`;
 }
 
@@ -126,13 +125,20 @@ export async function listSuggestions(
   const all = await openSuggestions(sql);
   const suggestions: Pending[] = [];
   let omitted = 0;
+  let remainingBytes = 64 * 1024;
   for (let start = 0; start < all.length && suggestions.length < 50; start += 5) {
     const batch = all.slice(start, start + 5);
     const allowed = await Promise.all(
       batch.map((s) => !s.atom_card_id || (Date.now() < deadline && read(s.atom_card_id, deadline))),
     );
     omitted += allowed.filter(value => !value).length;
-    suggestions.push(...batch.filter((_, i) => allowed[i]).slice(0, 50 - suggestions.length));
+    for (const [i, suggestion] of batch.entries()) {
+      if (!allowed[i]) continue;
+      const size = Buffer.byteLength(JSON.stringify(suggestion)) + 1;
+      if (size > remainingBytes || suggestions.length === 50) return { suggestions, omitted };
+      suggestions.push(suggestion);
+      remainingBytes -= size;
+    }
   }
   return { suggestions, omitted };
 }

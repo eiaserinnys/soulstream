@@ -59,7 +59,7 @@ export async function linkQuestion(sql: RepositorySql, cardId: string, ids: stri
   });
 }
 
-export async function placement(sql: LivePostgresSql, session: string, readers: Set<string>, writers: Set<string>) {
+export async function placement(sql: LivePostgresSql, session: string | null, readers: Set<string>, writers: Set<string>) {
   const [knowledge] = await sql<{ id: string }[]>`SELECT id FROM folders WHERE kind='knowledge' AND NOT archived`;
   if (!knowledge) throw new QuestionError("Knowledge is unavailable. No card was created.");
   const people = await sql<{ id: string; is_admin: boolean; home: string | null }[]>`
@@ -85,6 +85,7 @@ export async function placement(sql: LivePostgresSql, session: string, readers: 
     )
     .sort((a, b) => Number(a.is_admin) - Number(b.is_admin) || count(a.home) - count(b.home))[0];
   if (editor?.home) return { folderId: editor.home, shared: false };
+  if (session === null) throw new QuestionError("A private source needs an editor home. No proposal was saved.");
   const [own] = await sql<{ folder_id: string }[]>`SELECT folder_id FROM sessions WHERE session_id=${session}`;
   if (!own?.folder_id || [...policies.values()].some((policy) => policy.allows(own.folder_id, "view")))
     throw new QuestionError("No private folder is available.");

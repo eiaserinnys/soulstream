@@ -124,12 +124,12 @@ it("requires a direct writer and a confirmed versioned Atom write before saving 
         await sql`SELECT status,answer FROM cards JOIN card_questions ON cards.id=card_id WHERE cards.id=${current.id}`
       )[0];
     const initial = await state();
-    await expect(answer("Maybe")).rejects.toThrow(/comment/);
+    await expect(answer("Maybe")).rejects.toThrow(/Apply|선택지/);
     const { findMcpTool } = await import("../src/mcp/tool_executor.js");
     expect(findMcpTool("answer_card_question")).toBeUndefined();
     await expect(
       service.answerQuestion({ ...actor, cardId: current.id, questionId: current.questionId, answer: "Maybe" }),
-    ).rejects.toThrow(/comment/);
+    ).rejects.toThrow(/Apply|선택지/);
     await sql`UPDATE cards SET archived=true WHERE id=${current.id}`;
     await expect(answer("Apply")).rejects.toThrow();
     await sql`UPDATE cards SET archived=false WHERE id=${current.id}`;
@@ -191,6 +191,21 @@ it("requires a direct writer and a confirmed versioned Atom write before saving 
     await answer("Apply");
     expect(await state()).toEqual({ status: "done", answer: "Apply" });
     expect(updates).toHaveLength(2);
+    current = await fixture("knowledge");
+    const ordinaryQuestion = randomUUID();
+    await sql`INSERT INTO card_questions(id,card_id,title,text,options)
+      VALUES (${ordinaryQuestion},${current.id},'Follow-up','Clarify this proposal?',${sql.json(['Yes', 'No'])})`;
+    await mutateCardRouteBody(
+      routes,
+      "answer_card_question",
+      current.id,
+      { questionId: ordinaryQuestion, mode: "choice", option: "Yes", idempotencyKey: randomUUID() },
+      () => scope,
+      () => actor,
+    );
+    expect(await sql`SELECT answer FROM card_questions WHERE id=${ordinaryQuestion}`).toEqual([{ answer: "Yes" }]);
+    expect(await sql`SELECT answer FROM card_questions WHERE id=${current.questionId}`).toEqual([{ answer: null }]);
+    expect(updates).toHaveLength(2);
     const audit =
       await sql`SELECT * FROM audit_entries WHERE action IN ('suggestion.applied','suggestion.refused') ORDER BY occurred_at`;
     expect(audit.map((a) => a.action)).toEqual(["suggestion.applied", "suggestion.refused", "suggestion.applied"]);
@@ -231,8 +246,17 @@ it("attributes one card to the identified person, protects private proposals and
       writers = [editor],
       fail = "";
     const identities = (ids: string[]) =>
-      ids.map((subject) => ({ id: randomUUID(), identities: [{ issuer, subject }] }));
-    vi.stubGlobal("fetch", async (_: URL, init: RequestInit) => {
+      ids.map((subject) => ({ id: randomUUID(), email: "a@test.local", role: "editor", access_scope: "branches", is_active: true, identities: [{ issuer, subject, confirmed: true }] }));
+    const people = identities(all);
+    vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
+      const path = new URL(url).pathname.split("/").pop();
+      if (path === "people") return Response.json(people);
+      if (path === "keys") return Response.json(init.method === "POST" ? { ...JSON.parse(String(init.body)), id: randomUUID(), secret: "test-person-key", is_active: true, api_managed: true } : []);
+      if (path === "mcp") {
+        const { params } = JSON.parse(String(init.body));
+        expect(params.name).toBe("get_card");
+        return Response.json({ result: { content: [{ text: JSON.stringify({ id: params.arguments.card_id, title: "Source title" }) }] } });
+      }
       if (fail === "down") throw Error("offline");
       const { card_ids } = JSON.parse(String(init.body));
       return Response.json({
@@ -322,33 +346,23 @@ it("attributes one card to the identified person, protects private proposals and
     expect((await call()).isError).toBe(true);
     writers = [];
     const another = { ...change, atom_card_id: randomUUID() };
-    expect(JSON.stringify(await call(another))).toContain("Nobody");
+    expect(JSON.stringify(await call(another))).toContain("needs an editor home");
     await sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES ('librarian','{"session_id":"team"}','admin')`;
-    expect((await call(another)).isError).toBeFalsy();
-    expect(await sql`SELECT id FROM cards WHERE folder_id='lib'`).toHaveLength(1);
-    const [fallback] = await sql`SELECT id FROM cards WHERE folder_id='lib'`;
-    fail = "down";
-    await service.setCardStatus({
-      actorKind: "user",
-      actorUserId: "b@test.local",
-      actorSessionId: null,
-      cardId: fallback!.id,
-      status: "done",
-    });
-    fail = "";
-    expect((await call(another)).isError).toBeFalsy();
+    expect((await call(another)).isError).toBeTruthy();
+    expect(await sql`SELECT id FROM cards WHERE folder_id='lib'`).toHaveLength(0);
+    const [question] = await sql`SELECT text FROM card_questions WHERE card_id=${card!.id}`;
+    expect(question!.text).toContain("Title: Source title");
+    expect(question!.text).toContain(change.atom_card_id);
+    expect(question!.text).toContain("Base version: 3");
     readers = all;
-    expect((await call({ ...change, atom_card_id: randomUUID() })).isError).toBeFalsy();
-    expect((await call(fresh, "admin")).isError).toBeFalsy();
-    expect(
-      await sql`SELECT id FROM cards WHERE folder_id='knowledge' AND created_by_user_id=${admin} AND NOT EXISTS(SELECT 1 FROM card_questions WHERE card_id=cards.id)`,
-    ).toHaveLength(1);
-    for (let i = 0; i < 16; i++) expect((await call(fresh)).isError).toBeFalsy();
-    expect((await Promise.all([call(fresh), call(fresh)])).filter((r) => !r.isError)).toHaveLength(1);
+    expect((await call(fresh, "admin")).isError).toBeTruthy();
+    const distinct = () => call({ ...change, atom_card_id: randomUUID() });
+    for (let i = 0; i < 18; i++) expect((await distinct()).isError).toBeFalsy();
+    expect((await Promise.all([distinct(), distinct()])).filter((r) => !r.isError)).toHaveLength(1);
     expect(await sql`SELECT id FROM cards WHERE status<>'done' AND created_by_user_id=${sender}`).toHaveLength(20);
     expect(
       await sql`SELECT item_id FROM audit_entries WHERE action='suggestion.sent' AND user_id=${sender} AND item_title IS NULL`,
-    ).toHaveLength(21);
+    ).toHaveLength(20);
   } finally {
     vi.unstubAllGlobals();
     await db.cleanup();

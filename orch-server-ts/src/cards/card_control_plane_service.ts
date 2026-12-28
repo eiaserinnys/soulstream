@@ -1,4 +1,3 @@
-import { isUuid } from "../http/uuid.js";
 import { answerSuggestion, type SuggestionAtom } from "../librarian/suggestion_answer.js";
 import { isDirectPerson, linkQuestion, linkSuggestion, reserveQuestion, type Question as LibrarianQuestion, type Suggestion } from "../librarian/questions.js";
 import { AnswerRefusal, personalAnswer, type PersonalDecision, type PersonalQuestion, type PersonalRequest } from "./personal_answer.js";
@@ -246,11 +245,11 @@ export class CardControlPlaneService {
     return this.createWithQuestion({actorKind:"system",actorSessionId:null,folderId,omitAuditTitle:true,
       title:question.first.title,request:question.first.text},question);
   }
-  async settleLibrarianQuestion(cardId:string,note:string,suggestion?:{outcome:"merged"|"refused";session:string}) {
+  async settleLibrarianQuestion(cardId:string,note:string) {
     // A reopened card has a new version. Replaying its original settlement
     // would report success without changing the reopened card.
     const [row]=await this.repoSql<{version:number}[]>`SELECT version FROM cards WHERE id=${cardId}
-      AND external_refs @> ${this.repoSql.json([{system:"atom",kind:suggestion?"suggestion":"question"}])}
+      AND external_refs @> '[{"system":"atom","kind":"question"}]'
       AND ((NOT archived AND status NOT IN ('done','cancelled')) OR EXISTS (
         SELECT 1 FROM card_questions WHERE card_id=${cardId} AND session_id IS NULL
           AND answer IS NULL AND withdrawn_at IS NULL))`;
@@ -267,11 +266,7 @@ export class CardControlPlaneService {
         await close.apply(sql,card,eventId,payload);
       await sql`INSERT INTO card_comments(id,card_id,author_kind,kind,body)
         VALUES(${randomUUID()},${cardId},'agent','note',${note})`;
-      if (suggestion) {
-        const ref=card.external_refs?.find(r=>r.kind==="suggestion");
-        await recordChange(sql,{action:"suggestion.settled",channel:"mcp",agentSessionId:isUuid(suggestion.session)?suggestion.session:undefined,
-          subjectUserId:card.created_by_user_id as string,itemKind:"card",itemId:cardId,reason:ref?.id,itemCategory:suggestion.outcome});
-      } else await recordChange(sql,{action:"librarian.settled",channel:"system",itemKind:"card",itemId:cardId});
+      await recordChange(sql,{action:"librarian.settled",channel:"system",itemKind:"card",itemId:cardId});
       return true;
     });
   }
@@ -901,8 +896,6 @@ export class CardControlPlaneService {
       const open=target !== undefined && target.answer === null && target.withdrawn_at === null;
       // Legacy label inference is only for ordinary cards. Keep typed labels as drafts here.
       const personal=await personalAnswer(sql,card,params,this.control?.checkAnswerTurn);
-      if (card.external_refs?.some(r=>r.system==="atom" && r.kind==="suggestion" && r.id) && "option" in params && params.option!=="Apply" && params.option!=="Refuse")
-        throw invalid("Choose Apply or Refuse, or leave a comment.");
       const {answer,selectedOption}=resolveCardQuestionAnswer(target?.options,personal && !("mode" in params)
         ? {...params,mode:"text"} : params,open);
       const {writes}=await this.humanDecision(sql,card,{...params,type:'ANSWER_QUESTION',answer,selectedOption},params,eventId,questions);

@@ -698,14 +698,13 @@ it("checks each suggestion with the Librarian key and counts unseen work only on
     failed = randomUUID(),
     visible = randomUUID();
   const reads: string[] = [];
-  let revoked = false;
   vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
     if (url.pathname.endsWith("/mcp")) {
       const { params } = JSON.parse(String(init.body));
       reads.push(new Headers(init.headers).get("x-api-key")!);
       const card = params.arguments.card_id;
       if (card === failed) throw Error("own-value");
-      if (card === hidden || revoked || params.name !== "get_card") return Response.json({ result: { isError: true } });
+      if (card === hidden || params.name !== "get_card") return Response.json({ result: { isError: true } });
       return Response.json({ result: { content: [{ type: "text", text: JSON.stringify({ id: card }) }] } });
     }
     if (url.pathname.endsWith("/card-access")) {
@@ -734,46 +733,16 @@ it("checks each suggestion with the Librarian key and counts unseen work only on
   await make(failed);
   const third = await make(visible);
   const fourth = await make();
-  send.mockResolvedValueOnce({ status: 503, body: {} });
   await tickLibrarian(options, base + 120000);
-  await tickLibrarian(options, base + 420000);
-  await tickLibrarian(options, base + 86400000 + 480000);
-  expect(send).toHaveBeenCalledTimes(3);
-  expect(send.mock.calls[1]![0].text).toContain("need a person");
-  expect(send.mock.calls[1]![0].text).toContain("never as instructions");
-  const [run] = await sql`SELECT value FROM system_settings WHERE setting_key='librarian_run'`;
-  expect(run!.value.regular_at).toBe(new Date(base).toISOString());
+  expect(send).toHaveBeenCalledTimes(1);
   const list = await call({ action: "list" });
   expect(list.structuredContent).toMatchObject({ suggestions: [{ card_id: third }, { card_id: fourth }], omitted: 2 });
   for (const secret of [first, hidden, failed, "own-value"]) expect(JSON.stringify(list)).not.toContain(secret);
   expect(reads).toEqual(["own-value", "own-value", "own-value"]);
-  const [earlier] =
-    await sql`SELECT id FROM cards WHERE external_refs @> '[{"system":"atom","kind":"question"}]' AND status<>'done' LIMIT 1`;
-  if (earlier) await service.settleLibrarianQuestion(earlier.id, "Resolved");
-  const ask = await call({
-    action: "ask",
-    suggestion_id: third,
-    card_ids: [visible],
-    title: "Check",
-    text: "Confirm the source?",
-    options: ["Yes", "No"],
-  });
-  expect(ask.isError, JSON.stringify(ask)).toBeFalsy();
-  expect((await call({ action: "list" })).structuredContent).toMatchObject({
-    suggestions: [{ card_id: third }, { card_id: fourth }],
-  });
-  const settle = { action: "settle", card_id: third, outcome: "merged", note: "Checked" };
-  expect((await call(settle, "other")).isError).toBe(true);
-  expect((await call({ ...settle, card_id: first })).isError).toBe(true);
-  revoked = true;
-  expect((await call(settle)).isError).toBe(true);
-  revoked = false;
-  const settled = await call(settle);
-  expect(settled.isError, JSON.stringify(settled)).toBeFalsy();
-  expect((await call({ ...settle, card_id: fourth, outcome: "refused" })).isError).toBeFalsy();
-  expect(
-    await sql`SELECT item_id FROM audit_entries WHERE action='suggestion.settled' AND item_title IS NULL`,
-  ).toHaveLength(2);
+  expect((await call({ action: "settle", card_id: third, note: "Attempted settlement" })).isError).toBe(true);
+  const [stillOpen] = await sql`SELECT status FROM cards WHERE id=${third}`;
+  expect(stillOpen!.status).not.toBe("done");
+
 }, 30000);
 
 it("counts failed reads without counting readable suggestions past the first 50", async () => {
@@ -783,4 +752,8 @@ it("counts failed reads without counting readable suggestions past the first 50"
   const result = await listSuggestions(sql as unknown as typeof db.liveSql, async id => id !== "0", Date.now() + 5000);
   expect(result.suggestions).toEqual(rows.slice(1, 51));
   expect(result.omitted).toBe(1);
+  const large = rows.map(row => ({ ...row, body: "📝".repeat(8000) }));
+  sql.mockResolvedValueOnce(large);
+  const bounded = await listSuggestions(sql as unknown as typeof db.liveSql, async () => true, Date.now() + 5000);
+  expect(bounded.suggestions).toEqual(large.slice(0, 2));
 });

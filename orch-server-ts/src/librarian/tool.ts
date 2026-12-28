@@ -1,6 +1,6 @@
 import { errorResult, jsonResult } from "@soulstream/mcp-contract";
 import { cardAccess } from "./card_access.js";
-import { listSuggestions, openSuggestions } from "./suggestions.js";
+import { listSuggestions } from "./suggestions.js";
 import type { McpToolHandler } from "../mcp/types.js";
 import { checkLibrarian } from "./eligibility.js";
 import { openQuestions, placement, QuestionError, replies } from "./questions.js";
@@ -41,14 +41,9 @@ export const librarian: McpToolHandler = async (options, args, context) => {
     if (args.action === "settle") {
       if (typeof args.card_id !== "string" || typeof args.note !== "string")
         return errorResult("Supply card_id and note.");
-      const [pending] = await openSuggestions(sql, args.card_id);
-      if (pending) {
-        if (args.outcome !== "merged" && args.outcome !== "refused") return errorResult("Choose merged or refused.");
-        if (pending.atom_card_id && !(await checked.readCard(pending.atom_card_id, deadline)))
-          return errorResult("Cannot verify Atom access. The suggestion remains open.");
-        await service.settleLibrarianQuestion(args.card_id, args.note, { outcome: args.outcome, session });
-        return jsonResult({ settled: true });
-      }
+      const [suggestion] = await sql`SELECT 1 FROM cards WHERE id=${args.card_id}
+        AND external_refs @> '[{"system":"atom","kind":"suggestion"}]'`;
+      if (suggestion) return errorResult("Only a write-authorized person can resolve a suggestion.");
       await service.settleLibrarianQuestion(args.card_id, args.note);
       return jsonResult({ settled: true });
     }
@@ -97,13 +92,6 @@ export const librarian: McpToolHandler = async (options, args, context) => {
     )
       return errorResult("Supply card_ids, title, text and options.");
     const ids = [...new Set<string>(args.card_ids)];
-    if (typeof args.suggestion_id === "string") {
-      const [pending] = await openSuggestions(sql, args.suggestion_id);
-      if (!pending || (pending.atom_card_id && !(await checked.readCard(pending.atom_card_id, deadline))))
-        return errorResult("Suggestion unavailable. No question was created.");
-      if (pending.atom_card_id && !ids.includes(pending.atom_card_id))
-        return errorResult("Include the suggestion source in card_ids.");
-    }
     const rights = await access(ids);
     if (typeof rights === "string") return errorResult(rights + " No card was created.");
     const target = await placement(sql, session, rights.readers, rights.writers);
