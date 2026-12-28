@@ -324,7 +324,9 @@ export function V3Navigation({
           createFolder: () => setProjectDialog({ mode: "create", parentFolderId: contextMenu.folder.id, parentName: contextMenu.folder.name }),
           edit: () => setProjectDialog({ mode: "edit", folder: contextMenu.folder }),
           remove: () => { void requestDeleteProject(contextMenu.folder); },
-        }, t).concat(contextMenu.folder.projectPageId && !isSystemFolderId(contextMenu.folder.id) ? [
+        }, t).filter(action => (contextMenu.folder.kind ?? "normal") === "normal"
+          || (action.label !== t("sessions.folderSettings") && action.label !== t("sessions.archiveFolder")))
+          .concat(showPlanner && contextMenu.folder.projectPageId && !isSystemFolderId(contextMenu.folder.id) ? [
           { label: starredFolderIds.includes(contextMenu.folder.projectPageId) ? t("sessions.unstar") : t("sessions.star"),
             onSelect: () => toggleFolderStar(contextMenu.folder) },
         ] : []) : []}

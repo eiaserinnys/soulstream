@@ -3,6 +3,7 @@ import "./v3-project-star.css";
 import { FolderNameRowContent } from "./FolderNameRowContent";
 import type { CSSProperties, MouseEvent } from "react";
 import {
+  useDashboardStore,
   DashboardDndProvider,
   DisclosureActionIcon,
   FolderSortableContext,
@@ -132,6 +133,8 @@ function ProjectTreeNode({
   onContextMenu(event: MouseEvent, folder: CatalogFolder): void;
 }) {
   const { t } = useTranslation();
+  const mine = useDashboardStore(state => state.catalog?.homeFolderId === node.folder.id);
+  const builtIn = (node.folder.kind ?? "normal") !== "normal";
   const childIds = node.children.map((child) => child.folder.id);
   const expanded = node.children.length > 0 && isExpanded(node.folder.id);
   const dragData: FolderDragData = {
@@ -167,7 +170,7 @@ function ProjectTreeNode({
             <DisclosureActionIcon expanded={expanded} />
           </button>
         ) : <span className="v3-project-tree-toggle-spacer" />}
-        <button
+        {!builtIn && <button
           type="button"
           className="v3-project-drag-handle"
           aria-label={t("folders.navigation.moveNamed", { name: node.folder.name })}
@@ -176,8 +179,8 @@ function ProjectTreeNode({
           onClick={(event) => event.stopPropagation()}
         >
           <GripVertical aria-hidden="true" />
-        </button>
-        <FolderNameRowContent name={node.folder.name} level={depth + 1} active={active}
+        </button>}
+        <FolderNameRowContent name={mine ? t("admin.multi.home") + " · " + node.folder.name : node.folder.name} level={depth + 1} active={active}
           onSelect={() => onSelect(node.folder)}/>
       </div>
       {expanded ? (

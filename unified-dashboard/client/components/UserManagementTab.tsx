@@ -1,3 +1,4 @@
+import { MultiUserSection } from "./MultiUserSection";
 import { Invitations } from "./Invitations";
 import {RolesAndGroups,type Catalog} from "./RolesAndGroups";
 import { checkContradictionResponse, ContradictionDialog, ContradictionWarning } from "./ContradictionsTab";
@@ -71,7 +72,7 @@ const EMPTY_FORM: UserFormState = {
   roleIds: [],
 };
 
-export function UserManagementTab({ request = fetch, initialEditor, onHandover, onOpenAccessExplain }: { onHandover?: () => void; onOpenAccessExplain?: () => void; initialEditor?: "edit"; request?: typeof fetch } = {}) {
+export function UserManagementTab({ isAdmin, request = fetch, initialEditor, onHandover, onOpenAccessExplain }: { isAdmin?: boolean; onHandover?: () => void; onOpenAccessExplain?: () => void; initialEditor?: "edit"; request?: typeof fetch } = {}) {
   const { t } = useTranslation();
   const initializedEditor = useRef(false);
   const saveInFlight = useRef(false);
@@ -207,6 +208,7 @@ export function UserManagementTab({ request = fetch, initialEditor, onHandover, 
         </div>
       </div>
 
+      {isAdmin && <MultiUserSection request={request} />}
       <Invitations request={request} />
       <RolesAndGroups onOpenAccessExplain={onOpenAccessExplain} unavailable={loading || !!loadError} catalog={catalog} folders={folders} users={users} request={request} reload={load}/>
       {error && (

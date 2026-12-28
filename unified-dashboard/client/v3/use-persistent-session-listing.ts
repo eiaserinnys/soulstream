@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { useTranslation } from "react-i18next";
 import { usePersistentSessionSaved } from "./use-persistent-session-screen-parts";
 import {
@@ -46,6 +47,7 @@ export function usePersistentSessionListing(email: string | null) {
   const applySaved = usePersistentSessionSaved(setListing);
 
   const sessions = listing?.sessions ?? EMPTY_SESSIONS;
+  const homeId = useDashboardStore(state => state.catalog?.homeFolderId);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   useEffect(() => {
     if (sessions.length === 0) {
@@ -54,11 +56,13 @@ export function usePersistentSessionListing(email: string | null) {
     }
     setSelectedSessionId((current) => {
       if (current && sessions.some((session) => session.session_id === current)) return current;
+      const own = homeId && sessions.find(session => session.pas_kind === "main" && session.folder_id === homeId);
+      if (own) return own.session_id;
       const saved = email ? readPersistentSessionDevicePreferences(email).lastSessionId : null;
       if (saved && sessions.some((session) => session.session_id === saved)) return saved;
       return sessions[0]!.session_id;
     });
-  }, [email, sessions]);
+  }, [email, sessions, homeId]);
   const selectSession = useCallback((sessionId: string) => {
     setSelectedSessionId(sessionId);
     if (email) setPersistentSessionLastSessionId(email, sessionId);

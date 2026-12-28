@@ -1,3 +1,4 @@
+import { evaluateFolders } from "../src/board/folder_policy.js";
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { describe, expect, it } from "vitest";
 
@@ -21,6 +22,8 @@ const LEGACY_DEFAULT_NODE = "node-m";
 type Json = Record<string, unknown>;
 
 function buildApp(options: {
+  multi?: boolean;
+  restricted?: boolean;
   agentId?: string | null;
   profiles?: Record<string, { name: string }> | null;
   /** Presets the node advertises; undefined means every preset. */
@@ -46,6 +49,11 @@ function buildApp(options: {
   const rows = new Map<string, Json>();
   let created = 0;
   const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>CONFIGURED_DEFAULT_NODE,
+    ...(options.multi === undefined ? {} : { mainPas: {
+      enabled: async () => options.multi, find: async () => null,
+      person: async () => ({ email:"signed-in@example.test", admin:!options.restricted }),
+      options: { canUse: async () => false }, classifyExtras: async () => {},
+    } as never }),
     resolveCallerId: () => "signed-in@example.test",
     resolveOwnerUserId: options.resolveOwnerUserId,
     isAuthenticatedServiceRequest: options.isAuthenticatedServiceRequest,
@@ -55,7 +63,16 @@ function buildApp(options: {
       listPersistentSessions: async () => [],
     }),
     access: {
-      resolveAccess: async () => ({ restricted: false, allowedFolderIds: [] }) as never,
+      resolveAccess: async () => ({ restricted: options.restricted ?? false, allowedFolderIds: [],
+        policy: evaluateFolders("owner", [
+          { id:"mine", parent_folder_id:null, kind:"home", home_user_id:"owner" },
+          { id:"edit", parent_folder_id:null, kind:"normal", home_user_id:null },
+          { id:"read", parent_folder_id:null, kind:"normal", home_user_id:null },
+        ], [
+          {role_id:"one", resource_id:"edit", level:"manage"},
+          {role_id:"one", resource_id:"read", level:"view"},
+        ]),
+      }) as never,
       requireSessionAccess: async () => undefined,
       requireFolderAccess: async () => undefined,
     },
@@ -536,3 +553,20 @@ describe("POST /api/persistent-sessions caller provenance", () => {
     await app.close();
   });
 });
+
+it.each([[true,true,["edit","mine"]],[true,false,null],[false,true,undefined]] as const)(
+  "matches creation rights for multi=%s restricted=%s", async (multi, restricted, expected) => {
+    const {app} = buildApp({multi, restricted, resolveOwnerUserId:async () => "owner"});
+    try {
+      const url = "/api/persistent-sessions";
+      const list = await app.inject({url});
+      expect(list.statusCode, list.body).toBe(200);
+      const ids = list.json().create_defaults.manageable_folder_ids;
+      expect(Array.isArray(ids) ? ids.sort() : ids).toEqual(expected);
+      if (!expected) return;
+      for (const folder_id of [...expected, "read"]) {
+        const result = await app.inject({method:"POST", url, payload:createBody({folder_id})});
+        expect(result.statusCode, result.body).toBe(folder_id === "read" ? 403 : 201);
+      }
+    } finally { await app.close(); }
+  });

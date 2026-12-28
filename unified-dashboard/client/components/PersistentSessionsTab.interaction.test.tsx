@@ -20,7 +20,7 @@ vi.mock("@seosoyoung/soul-ui", async () => {
       value: selectedFolderId ?? "",
       onChange: (event: any) => onFolderChange(event.target.value || null),
     }, [React.createElement("option", { key: "empty", value: "" }, "폴더를 선택하세요"), ...folders.map((folder: any) => React.createElement("option", { key: folder.id, value: folder.id }, folder.name))]),
-    useDashboardStore: (selector: any) => selector({ catalog: { folders: [{ id: "folder-a", name: "음악" }] }, setPersistentSessionDisplaySettings: () => undefined }),
+    useDashboardStore: (selector: any) => selector({ catalog: { homeFolderId:"folder-a", folders: [{ id: "folder-a", name: "음악" }, {id:"read",name:"View only"}] }, setPersistentSessionDisplaySettings: () => undefined }),
   };
 });
 
@@ -491,6 +491,30 @@ describe("PersistentSessionsTab", () => {
     expect(document.body.textContent).toContain("새마음 관제");
   });
 
+  it("preselects home and leaves view-only folders out", async () => {
+    await renderTab(server({manageable:["folder-a"]}).request);
+    await waitFor(() => expect(document.querySelector<HTMLOptionElement>('option[value="folder-a"]')?.selected).toBe(true));
+    expect(document.querySelector('option[value="read"]')).toBeNull();
+  });
+
+  it("offers no form without a manageable folder", async () => {
+    await renderTab(server({manageable:[]}).request);
+    await waitFor(() => expect(document.body.textContent).toContain("모든 권한"));
+    expect(findButton("새 세션")).toBeUndefined();
+    expect(findButton("추가")).toBeUndefined();
+  });
+
+  it.each(["pending", "unreadable"])("hides actions while switch is %s", async state => {
+    const row = {...session({session_id:"a", display_name:"Alpha"}), pas_kind:"extra"};
+    const {request} = server({sessions:[row]});
+    await renderTab((input, init) => String(input).endsWith("/admin/multi-user")
+      ? state === "pending" ? new Promise<Response>(()=>{}) : Promise.resolve(new Response(null,{status:503}))
+      : request(input,init), true);
+    await waitFor(() => expect(findButtonContaining("Alpha")).toBeDefined());
+    flushSync(() => findButtonContaining("Alpha")!.click());
+    expect(findButton("팀 도우미로 만들기")).toBeUndefined();
+  });
+
   // Team ownership
   it.each(["extra", "team"] as const)("hides ownership actions for %s when multi-user mode is off", async (pas_kind) => {
     const row = { ...session({ session_id: "a", display_name: "Alpha" }), pas_kind };
@@ -516,6 +540,10 @@ describe("PersistentSessionsTab", () => {
     await renderTab(server({ sessions: [row] }).request, isAdmin);
     await waitFor(() => expect(findButtonContaining("Alpha")).toBeDefined());
     flushSync(() => findButtonContaining("Alpha")!.click());
+    if (pas_kind === "main") {
+      expect(findButton("영구 세션 해제")).toBeUndefined();
+      expect(document.body.textContent).toContain("사용자의 이름");
+    }
     expect(findButtonContaining("Alpha")!.textContent?.includes("팀")).toBe(pas_kind === "team");
     expect(document.querySelector("header")?.textContent?.includes("팀")).toBe(pas_kind === "team");
     expect(findButton("팀 도우미로 만들기")).toBeUndefined();
@@ -602,6 +630,7 @@ describe("PersistentSessionsTab", () => {
 });
 
 type ServerOptions = {
+  manageable?: string[];
   multiUserEnabled?: boolean;
   sessions?: ReturnType<typeof session>[];
   defaults?: { preferred_agent_id?: string | null; model_preset?: string | null };
@@ -650,6 +679,8 @@ function server(options: ServerOptions = {}) {
       return jsonResponse({
         sessions: active, total: active.length,
         create_defaults: {
+          manageable_folder_ids: options.manageable,
+          main_pas_missing: options.manageable ? false : undefined,
           node_id: "node-a",
           preferred_agent_id: options.defaults?.preferred_agent_id ?? null,
           settings: {

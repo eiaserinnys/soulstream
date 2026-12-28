@@ -81,7 +81,7 @@ const ConfigModal = lazy(() => import("../components/ConfigModal").then((module)
 /** 화면이 읽는 카탈로그 필드만 구독한다. */
 export function useDashboardCatalog(): CatalogState | null {
   return useDashboardStore(useShallow(({ catalog }) => catalog
-    && { folders: catalog.folders, sessions: catalog.sessions, sessionList: catalog.sessionList }));
+    && { homeFolderId: catalog.homeFolderId, folders: catalog.folders, sessions: catalog.sessions, sessionList: catalog.sessionList }));
 }
 export function V3DashboardLayout() {
   return <LiquidGlassProvider renderDefaultCanvas={false}><V3DashboardContent /></LiquidGlassProvider>;
@@ -729,6 +729,7 @@ function V3DashboardContent() {
   const projectTitle = parentFolder?.name ?? t("sessions.uncategorized");
   const projectFolderId = selectedFolderId;
   const folderSections = selectedFolder ? <FolderWorkspaceSections
+    pageOnly={!showPlanner}
     folder={selectedFolder}
     parentFolder={parentFolder}
     folders={catalog?.folders ?? []}
@@ -765,6 +766,7 @@ function V3DashboardContent() {
     onBlocksChanged={applyFolderBlocks}
   /> : null;
   const memberFolder = selectedFolderId && !showPlanner ? <div className="v3-task-detail-content">
+    {selectedFolderId === catalog?.homeFolderId ? folderSections : null}
     <FolderCardSection folderId={selectedFolderId} folders={catalog?.folders ?? []} nodeConnectivity={nodeConnectivity} />
     <div data-task-section="sessions">
       <FolderSessionHistory

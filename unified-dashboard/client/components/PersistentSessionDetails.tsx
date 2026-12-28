@@ -204,7 +204,7 @@ export function usePersistentSessionDetailsController({
     setErrorScope(null);
     try {
       const { session } = await api.update(resource.session_id, {
-        display_name: displayName,
+        ...(resource.pas_kind === "main" ? {} : { display_name: displayName }),
         settings: settings as Parameters<PersistentSessionsApi["update"]>[1]["settings"],
       });
       acceptSaved(session);
@@ -289,7 +289,7 @@ export function PersistentSessionDetails({
   if (showsRecord) return <div className="space-y-4">{monitoring}</div>;
 
   const nameField = <SettingFieldWidget
-    field={textField("display_name", t("jobs.persistent.name"), draft.displayName, nodeUnknown)}
+    field={textField("display_name", t("jobs.persistent.name"), draft.displayName, nodeUnknown || resource.pas_kind === "main", resource.pas_kind === "main" ? t("admin.multi.follows") : "")}
     value={draft.displayName}
     onChange={(value) => onFieldChange("displayName", value)}
   />;

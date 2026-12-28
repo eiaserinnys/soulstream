@@ -1,4 +1,24 @@
 {
+  "multi": {
+    "noFolders": "You need full control of a folder to add an assistant.",
+    "title": "Multi-user features",
+    "on": "Turn on",
+    "off": "Turn off",
+    "cancel": "Cancel",
+    "enable": "Each person gets a private home that only they and Admins can open. The next time they open Soulstream, they get a new assistant of their own. Existing assistants stay. New pages go to their creator’s home. Adding an assistant to a folder requires full control of that folder. You can turn these features off again at any time.",
+    "disable": "Nothing is deleted. Homes stay private and assistants keep working. New people won’t get a home or an assistant.",
+    "counts": "Of {{total}} people, {{homes}} have a home and {{assistants}} have an assistant. Each assistant is created when its person opens Soulstream.",
+    "missing": "Couldn’t create a home for these people",
+    "conflict": "Someone changed this setting. Check the current switch before trying again.",
+    "legacy": "Turn off legacy service access first.",
+    "person": "Sign in as an Admin to change this setting.",
+    "failed": "Couldn’t reach the multi-user settings. Try again.",
+    "home": "Your home",
+    "main": "Main",
+    "follows": "This assistant’s name follows the person’s name.",
+    "builtIn": "Built-in folders can’t be renamed or archived.",
+    "taken": "This title is already in use."
+  },
   "teams": {
     "example": "Start from an example",
     "exampleName": "Implementation team",

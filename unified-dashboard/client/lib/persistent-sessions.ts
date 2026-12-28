@@ -50,6 +50,8 @@ export type PersistentCreateDefaults = {
   unavailable_reason: string | null;
   unavailable_reasons?: Array<{ code: string; values: Record<string, string> }>;
   /** Omitted for legacy bootstrap. Null allows main bootstrap even with a default-node warning. */
+  manageable_folder_ids?: string[] | null;
+  main_pas_missing?: boolean;
   main_unavailable_reason?: string | null;
   bootstrap_enabled?: boolean;
 };
@@ -158,7 +160,11 @@ export function createPersistentSessionsApi(request: typeof fetch = fetch, trans
     return await response.json() as T;
   }
   return {
-    list: () => call<PersistentSessionList>(""),
+    list: async () => {
+      const listing = await call<PersistentSessionList>("");
+      listing.sessions.sort((a,b) => Number(b.pas_kind === "main") - Number(a.pas_kind === "main"));
+      return listing;
+    },
     get: (sessionId: string) => call<{ session: PersistentSession }>(`/${encodeURIComponent(sessionId)}`),
     dismissReport: (sessionId: string, key: string) => call<{ ok: boolean; changed: boolean; entries: { key: string; title: string }[]; persistent_report: PersistentReportEntry[] }>(`/${encodeURIComponent(sessionId)}/reports/${encodeURIComponent(key)}`, 'DELETE'),
     listAgents: async (nodeId: string): Promise<AgentInfo[]> => {

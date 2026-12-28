@@ -63,3 +63,34 @@ describe("useInitialCatalogLoad", () => {
     await act(async () => root.unmount());
   });
 });
+
+it("refreshes just the marker on creation and handover, cancelling obsolete reads", async () => {
+  const set = useDashboardStore.getState().setCatalog;
+  set({ folders: [], sessions: {}, homeFolderId: null });
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({folders: [], homeFolderId:null})).mockImplementationOnce(() => new Promise(() => {}))
+    .mockResolvedValueOnce(Response.json({ homeFolderId: "mine", folders: [] }))
+    .mockResolvedValueOnce(Response.json({ homeFolderId: null }));
+  vi.stubGlobal("fetch", fetch);
+  const Probe = () => { useInitialCatalogLoad(true); return null; };
+  const root = createRoot(document.createElement("div"));
+  const change = async (...ids: string[]) => {
+    const catalog = useDashboardStore.getState().catalog!;
+    await act(async () => set({ ...catalog, folders: ids.map(id => ({
+      id, kind:"home", name:id, status:"open" as const, archived:false, version:1, sortOrder:0,
+    })) }));
+  };
+  try {
+    await act(async () => root.render(createElement(Probe)));
+    await change("other");
+    await change("other","mine");
+    expect(fetch.mock.calls[1]![1].signal.aborted).toBe(true);
+    expect(useDashboardStore.getState().catalog?.homeFolderId).toBe("mine");
+    expect(useDashboardStore.getState().catalog?.folders).toHaveLength(2);
+    await change("other");
+    expect(useDashboardStore.getState().catalog?.homeFolderId).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(4);
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

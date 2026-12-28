@@ -31,6 +31,7 @@ export interface FolderSettings {
 
 /** 카탈로그 폴더 */
 export interface CatalogFolder {
+  kind?: string;
   id: string;
   name: string;
   sortOrder: number;
@@ -98,6 +99,7 @@ export interface CustomViewDocument {
 }
 
 export interface CatalogState {
+  homeFolderId?: string | null;
   folders: CatalogFolder[];
   sessions: Record<string, CatalogSessionAssignment>;
   boardItems?: CatalogBoardItem[];

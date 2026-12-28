@@ -62,6 +62,23 @@ describe("folder settings save", () => {
       onCreateIdentity={vi.fn()} onRename={vi.fn()} onSaveContext={onSaveContext} onSaved={vi.fn()} />,
   ));
 
+  it("saves guidance for my home without exposing rename or reading People", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const rename = vi.fn();
+    const home = { ...folder, kind:"home", parentFolderId:"people" };
+    vi.mocked(fetchProjectPageDetails).mockClear();
+    flushSync(() => root.render(<ProjectDialog target={{mode:"edit", folder:home}} folders={[home]}
+      onClose={vi.fn()} onCreateIdentity={vi.fn()} onRename={rename} onSaveContext={save} onSaved={vi.fn()} />));
+    await vi.waitFor(() => expect(field('textarea[aria-label="지침"]')).toBeTruthy());
+    expect(field<HTMLInputElement>('input[value="앰버"]').readOnly).toBe(true);
+    type(field<HTMLTextAreaElement>('textarea[aria-label="지침"]'), "Personal instructions");
+    flushSync(() => button("저장").click());
+    await vi.waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save.mock.calls[0]![2].guidance.text).toBe("Personal instructions");
+    expect(rename).not.toHaveBeenCalled();
+    expect(vi.mocked(fetchProjectPageDetails).mock.calls.map(call => call[0])).toEqual(["amber-page"]);
+  });
+
   it("keeps the dialog and every typed value when saving fails", async () => {
     const onClose = vi.fn();
     render(vi.fn().mockRejectedValue(new Error("network down")), onClose);

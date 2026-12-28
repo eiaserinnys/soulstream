@@ -1037,3 +1037,9 @@ describe("countLoadedSessionsForQuery", () => {
     ).toBe(2);
   });
 });
+
+it("keeps my home across full and delta catalog events", () => {
+  const current: CatalogState = { folders: [], sessions: {}, homeFolderId: "mine" };
+  expect(mergeCatalogSessionsDelta(current, [], {}).homeFolderId).toBe("mine");
+  expect(preserveCatalogSessionList({folders: [], sessions: {}}, current).homeFolderId).toBe("mine");
+});

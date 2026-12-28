@@ -229,14 +229,15 @@ function HomePasDockLive({
   const resolvePortrait = useAgentPortraitUrlResolver();
   const portrait = resolvePortrait(resource?.agent_id ?? null) || null;
   const connected = resource ? Boolean(resource.node_id && isNodeConnected(resource.node_id)) : null;
-  const title = resource?.display_name ?? resource?.session_id ?? t("cards.homePas.title");
+  const title = (resource?.pas_kind === "main" ? t("admin.multi.main") + " · " : "")
+    + (resource?.display_name ?? resource?.session_id ?? t("cards.homePas.title"));
 
   const body = (register: RegisterGeneratedTextActions) => {
     if (listing.loading) return <div className="v3-home-pas-state"><FrameLoading label={t("ui.constellationIndex.loadingPas")} /></div>;
     if (listing.error) return <div className="v3-home-pas-state">
       <V3ErrorNotice message={t("ui.constellationIndex.pasFailed")} detail={listing.error} onRetry={() => { retryFocus.current = true; listing.retry(); }} retryLabel={t("ui.constellationIndex.retry")} />
     </div>;
-    if (listing.sessions.length === 0) return listing.defaults ? <div className="v3-home-pas-state">
+    if (listing.defaults?.main_pas_missing || listing.sessions.length === 0) return listing.defaults ? <div className="v3-home-pas-state">
       <PersistentSessionEmptyState api={listing.api} defaults={listing.defaults} isAdmin={isAdmin}
         onOpenCodingAgents={onOpenCodingAgents} onCreate={onCreate} />
     </div> : <p className="v3-home-pas-state">{t("ui.constellationIndex.emptyPas")}</p>;

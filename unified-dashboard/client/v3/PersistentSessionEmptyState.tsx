@@ -49,13 +49,19 @@ export function PersistentSessionEmptyState({ api, defaults, isAdmin, onOpenCodi
     void run();
   }, [canBootstrap, run]);
 
+  if (defaults.main_pas_missing && reason && state.phase === 'idle') return <FrameNotice>
+    <div className="persistent-empty-state">
+      <p role="alert" data-v3-selectable-content="true">{reason}</p>
+      <Button onClick={() => void run()}>{t("persistent.retry")}</Button>
+    </div>
+  </FrameNotice>;
   if (setupPending?.openSetup) return <FrameNotice>
     <div className="persistent-empty-state">
       <p role="alert">{t("accounts.providers.loadError")}</p>
       <Button onClick={setupPending.openSetup}>{t("accounts.setup.title")}</Button>
     </div>
   </FrameNotice>;
-  if (canBootstrap) {
+  if (canBootstrap || (defaults.main_pas_missing && state.phase !== "idle")) {
     if (state.phase === 'failed') return <FrameNotice data-testid="persistent-empty-bootstrap-failed">
       <div className="persistent-empty-state">
         {state.retrying

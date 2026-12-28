@@ -93,12 +93,13 @@ export function ProjectDialog({
   const [modelValid, setModelValid] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [dialogError, setDialogError] = useState<{ key: string; cause: unknown } | null>(null);
+  const builtIn = target?.mode === "edit" && (target.folder.kind ?? "normal") !== "normal";
   const parentFolderId = target?.mode === "create" ? target.parentFolderId : target?.folder.parentFolderId ?? null;
   const parentName = target?.mode === "create"
     ? target.parentName
     : folders.find((folder) => folder.id === parentFolderId)?.name ?? null;
   const root = parentFolderId === null;
-  const inheritance = useProjectContextInheritance({ folderId: parentFolderId ?? "", folders, request });
+  const inheritance = useProjectContextInheritance({ folderId: target?.mode === "edit" && target.folder.kind === "home" ? "" : parentFolderId ?? "", folders, request });
   const inherited = inheritance.status === "ready" ? inheritance.data : null;
   const effectiveFolder = target?.mode === "edit" ? target.folder : createdFolder;
 
@@ -196,13 +197,18 @@ export function ProjectDialog({
       } else if(snapshot && rules!==snapshot.settings.cardRules) {
         const settings={...snapshot.settings,cardRules:rules};
         const response=await (request??fetch)("/api/folders/"+folder.id,{method:"PUT",headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({settings,name:value.title.trim(),expectedVersion:snapshot.version,idempotencyKey:crypto.randomUUID()})});
+          body:JSON.stringify({settings,name:builtIn ? folder.name : value.title.trim(),expectedVersion:snapshot.version,idempotencyKey:crypto.randomUUID()})});
         const result=await response.json();
-        if(!response.ok){setError(result.detail?.error?.message??response.statusText);return;}
+        if (!response.ok) {
+          const code = result.detail?.error?.code ?? result.error?.code ?? result.code;
+          setError(code === "BUILT_IN_FOLDER" ? t("admin.multi.builtIn") : code === "TITLE_TAKEN"
+            ? t("admin.multi.taken") : result.detail?.error?.message ?? response.statusText);
+          return;
+        }
         setSnapshot({...snapshot,settings,version:result.folder.version});
         useDashboardStore.getState().updateFolderSettings(folder.id,settings);
         folder={...folder,settings,name:value.title.trim(),version:result.folder.version};
-      } else if (folder.name !== value.title.trim()) {
+      } else if (!builtIn && folder.name !== value.title.trim()) {
         await onRename(folder, value.title.trim());
         folder = { ...folder, name: value.title.trim() };
       }
@@ -210,7 +216,10 @@ export function ProjectDialog({
       onSaved(folder);
       onClose();
     } catch (cause) {
-      setDialogError({ key: "folders.dialog.saveError", cause });
+      const code = (cause as {code?: string} | null)?.code;
+      if (code === "BUILT_IN_FOLDER") setError(t("admin.multi.builtIn"));
+      else if (code === "TITLE_TAKEN") setError(t("admin.multi.taken"));
+      else setDialogError({ key: "folders.dialog.saveError", cause });
     } finally {
       busy.current = false;
       setPending(false);
@@ -238,7 +247,7 @@ export function ProjectDialog({
               <V3ErrorNotice message={t("folders.dialog.loadError")} detail={folderErrorStatus(t, loadError)}
                 onRetry={() => setReload((count) => count + 1)} />
             ) : (
-              <FolderSettingsForm key={target?.mode === "edit" ? target.folder.id : "create"}
+              <FolderSettingsForm builtIn={builtIn} key={target?.mode === "edit" ? target.folder.id : "create"}
                 rulesField={snapshot && <CardRulesField value={rules} presetIds={snapshot.presetIds} disabled={pending} onChange={setRules}/>}
                 value={value} disabled={pending} root={root} parentName={parentName} inherited={inherited}
                 assignment={assignment} onChange={setValue} onModelValidityChange={setModelValid} onError={setError}
@@ -276,8 +285,9 @@ function GrowingTextarea({ value, label, placeholder, disabled, onChange }: {
     value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} />;
 }
 
-function FolderSettingsForm({ rulesField, value, disabled, root, parentName, inherited, assignment, onChange, onModelValidityChange, onError, onEditReference }: {
+function FolderSettingsForm({ builtIn, rulesField, value, disabled, root, parentName, inherited, assignment, onChange, onModelValidityChange, onError, onEditReference }: {
   rulesField?:React.ReactNode;
+  builtIn: boolean;
   value: ProjectFormValue;
   disabled: boolean;
   root: boolean;
@@ -314,8 +324,9 @@ function FolderSettingsForm({ rulesField, value, disabled, root, parentName, inh
     {parentName ? <div className="v3-form-context"><span>{t("folders.settings.parentFolder")}</span><strong>{parentName}</strong></div> : null}
     <label className="v3-creation-text-field">
       <strong>{t("folders.settings.name")}</strong>
-      <Input aria-label={t("folders.settings.name")} placeholder={t("folders.dialog.folderExample")} autoFocus value={value.title}
+      <Input aria-label={t("folders.settings.name")} placeholder={t("folders.dialog.folderExample")} readOnly={builtIn} autoFocus={!builtIn} value={value.title}
         onChange={(event) => onChange({ ...value, title: event.target.value })} />
+      {builtIn && <span className="text-sm text-muted-foreground">{t("admin.multi.builtIn")}</span>}
     </label>
     <label className="v3-creation-text-field">
       <strong>{t("folders.settings.description")}</strong>
