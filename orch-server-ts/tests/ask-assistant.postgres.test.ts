@@ -213,7 +213,7 @@ it("limits both turns to shared data and verifies home placement from the launch
   }
 }, 60000);
 
-it("creates a fresh restricted child, keeps its transcript in the recipient home and audits each decision", async () => {
+it.each(["session", "PAS"])("creates a restricted child for a %s and audits each decision", async (source) => {
   const db = await openIsolatedPostgres();
   const { sql } = db;
   try {
@@ -227,6 +227,10 @@ it("creates a fresh restricted child, keeps its transcript in the recipient home
       ('mine','Mine','home',${alice!.id}),('theirs','Theirs','home',${bob!.id})`;
     await sql`INSERT INTO sessions(session_id,folder_id,agent_id,created_by_user_id,registered_starter_user_id)
       VALUES ('caller','mine','agent',${alice!.id},${alice!.id})`;
+    if (source === "PAS") {
+      await sql`UPDATE sessions SET agent_owner_user_id=created_by_user_id,pas_kind='main',
+        metadata='[{"type":"persistent_session","value":{"enabled":true}}]' WHERE session_id='caller'`;
+    }
     const reads = new SessionReadRepository(sql as never);
     const access = async (id: string) => (await resolveAgentEffectivePermission(sql, id)).access;
     const read = vi.fn(),
@@ -318,7 +322,7 @@ it("creates a fresh restricted child, keeps its transcript in the recipient home
       caller_session_id: "caller",
       folderId: "theirs",
       notify_completion: true,
-      prompt: expect.stringContaining("From Alice’s PAS, for Alice."),
+      prompt: expect.stringContaining(`From Alice’s ${source}, for Alice.`),
     });
     expect(JSON.stringify(payload)).not.toContain("PRIVATE");
     for (const field of [

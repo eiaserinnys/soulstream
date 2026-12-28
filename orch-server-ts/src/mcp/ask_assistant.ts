@@ -72,11 +72,12 @@ export const askAssistant: McpToolHandler = async (options, args, context) => {
     if (!subjectUserId || people[0]?.disabled) return refuse(unavailable);
     if (subjectUserId === userId) return refuse("You cannot ask your own assistant.");
     const [main] = await sql<
-      { home: string; agent: string; metadata: unknown; preset: string; sender: string; email: string }[]
+      { home: string; agent: string; metadata: unknown; caller_metadata: unknown; preset: string; sender: string; email: string }[]
     >`
-      SELECT f.id AS home,s.agent_id AS agent,s.metadata,s.model_preset AS preset,
+      SELECT f.id AS home,s.agent_id AS agent,s.metadata,c.metadata AS caller_metadata,s.model_preset AS preset,
         coalesce(nullif(btrim(a.display_name),''),a.email) AS sender,a.email
       FROM sessions s JOIN folders f ON f.id=s.folder_id AND f.kind='home' AND f.home_user_id=s.agent_owner_user_id
+      JOIN sessions c ON c.session_id=${caller}
       JOIN users a ON a.id=${userId} AND NOT a.disabled
       WHERE s.pas_kind='main' AND s.agent_owner_user_id=${subjectUserId}`;
     if (!main?.agent || !readPersistentEnabled(main.metadata)) return refuse(unavailable);
@@ -104,8 +105,9 @@ export const askAssistant: McpToolHandler = async (options, args, context) => {
       ];
       const id = randomUUID();
       await reserveAskRun(sql, id, subjectUserId);
+      const source = readPersistentEnabled(main.caller_metadata) ? "PAS" : "session";
       const prompt = [
-        `From ${main.sender}’s PAS, for ${main.sender}. Every reply here goes to ${main.sender}.`,
+        `From ${main.sender}’s ${source}, for ${main.sender}. Every reply here goes to ${main.sender}.`,
         "Use only information shared by both people. Say plainly if nothing shared answers the question.",
         "Quoted question:",
         ...String(args.question)
