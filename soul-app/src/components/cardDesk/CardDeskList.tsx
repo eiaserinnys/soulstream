@@ -1,3 +1,4 @@
+import { cardNowText } from '../../i18n/cardNowText';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, Text, View, type CellRendererProps, type LayoutRectangle } from 'react-native';
@@ -146,7 +147,7 @@ function CardDeskRow({ card, selected, unread, dimmed, locale, onPress }: { card
   const fallback = <View testID={`card-desk-avatar-fallback-${card.id}`} style={[avatarStyle, { backgroundColor: t.colors.border, alignItems: 'center', justifyContent: 'center' }]}><Text style={{ color: t.colors.textPrimary }}>{fallbackChar}</Text></View>;
   const snoozed = card.snoozedUntil && Date.parse(card.snoozedUntil) > Date.now();
   const situation = snoozed ? translate('cards:snoozedUntil', { time: new Date(card.snoozedUntil!).toLocaleString(locale) })
-    : card.now?.turn === 'user' && card.now.ask?.trim() ? card.now.ask : card.now?.text ?? '';
+    : card.now?.turn === 'user' && card.now.ask?.trim() ? card.now.ask : cardNowText(card.now);
   const node = card.assigneeAgent?.nodeId ?? card.nodeId;
   const model = card.assigneeAgent?.modelLabel ?? card.assigneeAgent?.modelPreset ?? card.modelPreset;
   return <Pressable testID={`card-desk-row-${card.id}`} accessibilityRole="button" accessibilityState={{ selected }} aria-selected={selected} onPress={onPress}

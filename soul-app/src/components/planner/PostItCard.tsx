@@ -1,3 +1,4 @@
+import { cardNowText } from '../../i18n/cardNowText';
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { findNodeHandle, Platform, Pressable, Text, View } from 'react-native';
@@ -82,6 +83,7 @@ export const PostItCard = forwardRef<PostItCardHandle, PostItCardProps>(function
   api, card, variant = 'full', onOpen, boardManaged = false, alignPaper = false, canPress = () => true, canOpenContextMenu = () => true,
 }, ref) {
   const { t: translate } = useTranslation();
+  const nowText = cardNowText(card.now);
   const t = useTokens();
   const roles = createPostItRoles(t, variant, card.color ?? 'yellow');
   const rotation = postItRotation(card.id);
@@ -196,7 +198,7 @@ export const PostItCard = forwardRef<PostItCardHandle, PostItCardProps>(function
                 {cardProgressText(itemSummary) ? <Text style={roles.label} accessibilityLabel={cardProgressText(itemSummary)}>{cardProgressText(itemSummary)}</Text> : null}
               </View> : null}
               <Text testID={`postit-body-${card.id}`} style={roles.body} numberOfLines={card.now ? 1 : Math.max(1, bodyLines - (itemSummary.total ? 1 : 0) - dependencyReservedLines)} ellipsizeMode="tail">
-                {card.now?.text ? card.now.text : <>
+                {nowText ? nowText : <>
                   <Text testID={`postit-activity-chip-${card.id}`} style={{ ...roles.label, fontWeight: '600', backgroundColor: roles.colors.surfaceCode }}>
                     {`[${translate(activity?.kind === 'report' ? 'cards:report' : 'cards:instructions')}]`}
                   </Text>{' '}{body}

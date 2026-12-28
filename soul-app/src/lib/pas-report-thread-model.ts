@@ -1,5 +1,6 @@
+import { cardNowText } from '../i18n/cardNowText';
 import { translate } from '../i18n/appI18n';
-import type { CardComment, CardDetail, CardQuestion, CardReport } from '../api/cardTypes';
+import type { CardComment, CardDetail, CardNow, CardQuestion, CardReport } from '../api/cardTypes';
 import { addProgressMilestones, insertProgress, type ThreadItem } from '../../../packages/soul-ui/src/lib/pas-report-thread-core';
 
 function parseTime(value: string | null | undefined): number | null {
@@ -20,11 +21,11 @@ export function buildThread(detail: CardDetail): ThreadItem<CardComment, CardQue
   const flat: ThreadItem<CardComment, CardQuestion, CardReport>[] = [];
   if (card.request.trim() || card.attachments?.length) flat.push({ id: 'request', at: parseTime(card.createdAt) ?? 0, kind: 'request' });
   const nowEntries = detail.nowHistory?.length ? detail.nowHistory
-    : card.now ? [{ id: 'now-current', text: card.now.text, ask: card.now.ask, at: card.now.updatedAt }] : [];
+    : card.now ? [{ ...card.now, id: 'now-current', at: card.now.updatedAt }] : [];
   const seenNow = new Set<string>();
   nowEntries.forEach(entry => {
     const key = entry.id;
-    const text = entry.text.trim() || entry.ask || '';
+    const text = cardNowText(entry).trim() || entry.ask || '';
     if (!text.trim() || seenNow.has(key)) return;
     seenNow.add(key);
     flat.push({ id: entry.id, at: parseTime(entry.at) ?? 0, kind: 'milestone', tone: 'now', text });
@@ -43,7 +44,7 @@ export function buildThread(detail: CardDetail): ThreadItem<CardComment, CardQue
     flat.push({ id: `question:${question.id}`, at: parseTime(question.askedAt) ?? 0, kind: 'question', question });
   }
   for (const report of detail.reports) flat.push({ id: `report:${report.id}`, at: parseTime(report.createdAt) ?? 0, kind: 'report', report });
-  addProgressMilestones(flat, detail.progress, milestone => milestone.text?.trim() || milestone.ask || '');
+  addProgressMilestones(flat, detail.progress, milestone => cardNowText({ ...milestone, text: milestone.text ?? '', system: milestone.system as CardNow['system'] }).trim() || milestone.ask || '');
   const all = new Map<string, CardComment>();
   for (const comment of detail.comments ?? []) if (comment.kind !== 'note') all.set(comment.id, comment);
   const lines = [...all.values()].filter(comment => !(comment.questionId && questionIds.has(comment.questionId)));
