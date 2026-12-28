@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { CatalogSessionAssignment } from "@soulstream/wire-schema/catalog";
 
-import { isBoardFolderAllowed, normalizeBoardAccess, type BoardAccess } from "../board/board_access.js";
+import { folderPolicy, isBoardFolderAllowed, normalizeBoardAccess, type BoardAccess } from "../board/board_access.js";
 import {
   accessPayload,
   filterFolders,
@@ -39,6 +39,7 @@ export type FolderReorderInput = {
 };
 
 export type FolderRouteProvider = {
+  multiUserEnabled?: () => Promise<boolean>;
   findHomeFolderId?: (email: string) => Promise<string | null>;
   listFolders: () => Promise<readonly FolderRecord[]> | readonly FolderRecord[];
   listSessionAssignments: (includeSessions?: boolean) =>
@@ -144,16 +145,23 @@ export function registerFolderRoutes(
     const folders = [...(await options.provider.listFolders())];
     const includeSessions = queryValue(request.query, "sessions") !== "false";
     const visibleFolders = filterFolders(access, folders);
-    const email = request.headers["x-soulstream-agent-session-id"] === undefined
-      && visibleFolders.some(folder => folder.kind === "home")
-      ? await options.resolveDashboardUserId?.(request) : null;
+    const hasHome = visibleFolders.some(folder => folder.kind === "home");
+    const personal = request.headers["x-soulstream-agent-session-id"] === undefined;
+    const multiUser = personal && await options.provider.multiUserEnabled?.();
+    const email = personal && (hasHome || multiUser) ? await options.resolveDashboardUserId?.(request) : null;
+    const policy = folderPolicy(access);
+    const folderLevels = !multiUser || !email ? undefined
+      : !access.restricted ? null
+      : policy ? Object.fromEntries(visibleFolders.map(({ id }) => [id, policy.explain(id).level]))
+      : undefined;
     const [assignments, pageStates, homeId] = await Promise.all([
       options.provider.listSessionAssignments(includeSessions),
       loadProjectPageStates(options.provider.listProjectPageStates, visibleFolders, await options.personalStars?.(request,visibleFolders.map(f=>f.id))),
-      email ? options.provider.findHomeFolderId?.(email) : null,
+      email && hasHome ? options.provider.findHomeFolderId?.(email) : null,
     ]);
 
     return reply.send({
+      folderLevels,
       homeFolderId: visibleFolders.find(folder => folder.id === homeId)?.id ?? null,
       folders: visibleFolders.map((folder) => ({ ...folder,
         kind: folder.kind ?? "normal",

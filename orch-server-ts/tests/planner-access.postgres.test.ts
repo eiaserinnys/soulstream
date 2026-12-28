@@ -1,3 +1,5 @@
+import { isBoardFolderAllowed, normalizeBoardAccess } from "../src/board/board_access.js";
+import { createLiveFolderProvider } from "../src/runtime/live_folder_route_provider.js";
 import Fastify, { type FastifyRequest } from "fastify";
 import { it, expect } from "vitest";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
@@ -22,16 +24,24 @@ it("keeps Planner reads, bootstrap and sorting personal across switch changes", 
   const provider = new PlannerRepository(resolver);
   const email = (r: FastifyRequest) =>
     ({ admin: "admin@test", a: "a@test", b: "b@test", app: "a@test" })[String(r.headers.person)] ?? null;
+  let changedRole = false;
+  let currentAccess: ReturnType<typeof normalizeBoardAccess>;
   const access = async (r: FastifyRequest) => {
     if (email(r) === "admin@test") return { restricted: false };
     const [user] = await sql`SELECT id FROM users WHERE email=${email(r)}`;
     const folders = await db.sql<Folder[]>`SELECT id,parent_folder_id,kind,home_user_id FROM folders`;
+    const editor = email(r) === "b@test" || changedRole;
+    const role_id = editor ? "editor" : "reader";
     const policy = evaluateFolders(String(user?.id), folders, [
-      { role_id: "r", resource_id: "root", level: "manage" },
-      { role_id: "r", resource_id: "other", level: "view" },
-      { role_id: "r", resource_id: "hidden-child", effect: "deny" },
+      { role_id, resource_id: "root", level: "manage" },
+      { role_id, resource_id: "other", level: "view" },
+      { role_id, resource_id: "child1", level: editor ? "edit" : "use" },
+      { role_id, resource_id: "child2", level: "edit" },
+      { role_id, resource_id: "hidden-child", effect: "deny" },
     ]);
-    return { restricted: true, policy, allowedFolderIds: policy.visible };
+    const resolved = { restricted: true, policy, allowedFolderIds: policy.visible };
+    currentAccess = normalizeBoardAccess(resolved);
+    return resolved;
   };
   app.addHook("onRequest", async (r, reply) => {
     if (r.headers.person === "app" && oauthScopeForRoute(r.method, r.url) !== "folders:read")
@@ -58,7 +68,9 @@ it("keeps Planner reads, bootstrap and sorting personal across switch changes", 
   registerBootstrapRoutes(app);
   registerFolderRoutes(app, {
     nodeCredentials: null,
+    resolveDashboardUserId: email,
     provider: {
+      multiUserEnabled: createLiveFolderProvider(resolver).multiUserEnabled,
       listFolders: async () =>
         db.sql<
           { id: string; name: string; projectPageId: string }[]
@@ -188,6 +200,39 @@ it("keeps Planner reads, bootstrap and sorting personal across switch changes", 
       expect((await request(person, stars + "/order", true)).statusCode).toBe(401);
     }
     expect(ids(await get("admin"))).toEqual(shared);
+    const readFolders = (person: string) => get(person, "/api/folders");
+    for (const person of ["a", "b"]) {
+      const answer = await readFolders(person);
+      const own = homes.find(h => h.email === person + "@test")!;
+      expect(answer.folderLevels).toEqual({
+        root: "manage", other: "view", child1: person === "a" ? "use" : "edit", child2: "edit", [String(own.id)]: "manage",
+      });
+      expect(Object.keys(answer.folderLevels).sort()).toEqual(answer.folders.map((f: Folder) => f.id).sort());
+      const actions = ["view", "use", "edit", "manage"] as const;
+      for (const row of answer.folders) {
+        expect(row).not.toHaveProperty("folderLevels");
+        for (const action of actions) {
+          expect(actions.indexOf(action) <= actions.indexOf(answer.folderLevels[row.id]))
+            .toBe(isBoardFolderAllowed(currentAccess!, answer.folders, row.id, action));
+        }
+      }
+      expect((await get(person, "/api/bootstrap")).folders.folderLevels).toEqual(answer.folderLevels);
+    }
+    expect((await readFolders("app")).folderLevels).toEqual((await readFolders("a")).folderLevels);
+    changedRole = true;
+    expect((await readFolders("a")).folderLevels.child1).toBe("edit");
+    expect((await readFolders("admin")).folderLevels).toBeNull();
+    for (const person of ["agent", "service"]) expect(await readFolders(person)).not.toHaveProperty("folderLevels");
+    const mixed = await app.inject({ url: "/api/folders", headers: {
+      person: "a", cookie: "session=a", "x-soulstream-agent-session-id": "session",
+    } });
+    expect(mixed.statusCode).toBe(200);
+    expect(mixed.json()).not.toHaveProperty("folderLevels");
+    await toggle(false);
+    for (const person of ["a", "admin", "app", "agent", "service"])
+      expect(await readFolders(person)).not.toHaveProperty("folderLevels");
+    await toggle(true);
+    expect((await readFolders("a")).folderLevels.child1).toBe("edit");
     await toggle(false);
     await denied();
   } finally {

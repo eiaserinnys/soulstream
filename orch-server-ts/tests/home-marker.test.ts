@@ -36,6 +36,6 @@ it("keeps a visible person's home private to that request, even for admins", asy
   await broadcastCatalogDelta(provider, {append:(event:unknown)=>events.push(event)} as never, {});
   expect(events).toHaveLength(1);
   expect(events[0]).toMatchObject({folders:[{kind:"home"},{kind:"home"},{id:"ordinary"}]});
-  expect(JSON.stringify(events)).not.toMatch(/homeFolderId|home_user_id|private/);
+  expect(JSON.stringify(events)).not.toMatch(/homeFolderId|folderLevels|home_user_id|private/);
   await app.close();
 });
