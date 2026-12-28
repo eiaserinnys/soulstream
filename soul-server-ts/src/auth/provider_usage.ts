@@ -1,4 +1,3 @@
-import { credentialFingerprint } from "./provider_limits.js";
 // Existing Claude/Codex collectors and normalizers share this module; removing
 // standalone Gemini reduces its size without refactoring unrelated usage paths.
 import {
@@ -18,7 +17,7 @@ import {
   OPENCODE_GO_USAGE_URL,
   type OpencodeGoUsageConfig,
 } from "./opencode_go_usage.js";
-import { emptyLimits, type ProviderLimits, type ProviderQuota } from "./provider_limits.js";
+import { credentialFingerprint, emptyLimits, type ProviderLimits, type ProviderQuota } from "./provider_limits.js";
 import { claudeLimitsFromAccountPool } from "../claude_accounts/pool.js";
 import type { ClaudeAccountService } from "../claude_accounts/service.js";
 import type { ModelCatalog } from "../model_catalog.js";
