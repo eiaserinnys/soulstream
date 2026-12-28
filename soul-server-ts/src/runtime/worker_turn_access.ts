@@ -147,10 +147,7 @@ export async function readWorkerTurnAccess(
     }),
     elapsedMs: Math.max(0, now() - startedAtMs),
   }, "worker turn access failed");
-  const Failure = failure?.status === 401 || failure?.status === 403
-    ? Error
-    : TurnAccessUnavailableError;
-  throw new Failure(
+  throw new TurnAccessUnavailableError(
     hostMessages().hostUnavailable,
     failure === undefined ? undefined : { cause: failure.cause },
   );

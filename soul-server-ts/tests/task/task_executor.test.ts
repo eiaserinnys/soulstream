@@ -2712,19 +2712,24 @@ describe("TaskExecutor runner process boundary", () => {
     expect(acquire).toHaveBeenCalledTimes(2);
   });
 
-  it.each(["explicit start", "new message", "automatic recovery", "access denial", "startup error"] as const)(
+  it.each(["explicit start", "new message", "automatic recovery", "access denial", "registered delivery", "unregistered delivery", "startup error"] as const)(
     "handles queued turn permission failures with %s", async (scenario) => {
       vi.useFakeTimers();
       const mocks = makeMocks();
+      const hasDelivery = scenario === "registered delivery" || scenario === "unregistered delivery";
+      if (scenario === "unregistered delivery") {
+        Reflect.deleteProperty(mocks.persistence, "recordExecutionRegistrationAndWaitForApplication");
+      }
       let available = false;
+      let accessCalls = 0;
       const transport = vi.spyOn(orchTransport, "fetchOrchResponse")
-        .mockImplementation(async () => available
+        .mockImplementation(async () => available || (hasDelivery && accessCalls % 2 === 1)
           ? Response.json({ nonAdminOwner: false, profileAllowListed: false })
           : new Response(null, { status: scenario === "access denial" ? 403 : 503 }));
       const attempts: number[] = [];
       const startedAt = Date.now();
       const transition = new AutoResumeTransition({ logger: silentLogger, persistence: mocks.persistence });
-      const queued = { text: "queued input marker", user: "u" };
+      const queued = { text: "queued input marker", user: "u", deliveryId: hasDelivery ? "delivery-1" : undefined };
       const task = makeTask();
       task.interventionQueue.push(queued);
       const turns = vi.fn();
@@ -2735,7 +2740,9 @@ describe("TaskExecutor runner process boundary", () => {
           yield { type: "result", success: true, output: "done", timestamp: 1 };
         }),
         turnAccess: async (sessionId, deliveryIds) => {
-          attempts.push(Date.now() - startedAt);
+          accessCalls++;
+          if (hasDelivery) expect(deliveryIds).toEqual(["delivery-1"]);
+          if (!hasDelivery || accessCalls % 2 === 0) attempts.push(Date.now() - startedAt);
           if (scenario === "startup error") throw new Error("other startup failure");
           return await readWorkerTurnAccess(
             { baseUrl: "http://localhost:5200", headers: {} },
@@ -2756,7 +2763,7 @@ describe("TaskExecutor runner process boundary", () => {
 
       try {
         await executor.startNewExecution(task, agent);
-        if (scenario === "access denial" || scenario === "startup error") {
+        if (scenario === "startup error") {
           await vi.advanceTimersByTimeAsync(30_000);
           expect(attempts).toEqual(Array(7).fill(0));
           expect(task.interventionQueue).toEqual([queued]);
@@ -2790,6 +2797,12 @@ describe("TaskExecutor runner process boundary", () => {
         expect(task.terminationDetail).toContain("Automatic restart limit reached");
         expect(task.interventionQueue).toEqual([queued]);
         expect(turns).not.toHaveBeenCalled();
+        if (hasDelivery) {
+          expect(accessCalls).toBe(8);
+          expect(mocks.recordExecutionRegistrationAndWaitForApplication)
+            .toHaveBeenCalledTimes(scenario === "registered delivery" ? 4 : 0);
+          return;
+        }
         available = true;
         if (scenario === "new message") {
           await transition.resume(task, { text: "new message", user: "u" }, (next, activation) => {

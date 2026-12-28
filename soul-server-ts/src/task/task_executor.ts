@@ -1058,7 +1058,6 @@ export class TaskExecutor {
     const admission = task.executionActivation?.admissionMessage?.deliveryId;
     if (admission && !deliveries.includes(admission)) deliveries.push(admission);
     const decision = await this.options.turnAccess?.(task.agentSessionId, deliveries);
-    this.turnAccessFailures.delete(task);
     if (decision) this.applyAccountAccess(task, agent, backend, decision);
     const requiresIsolation = task.requiredExecutionTier === "restricted" || decision?.requiredTier === "restricted";
     if (requiresIsolation) {
@@ -1230,8 +1229,9 @@ export class TaskExecutor {
     task: Task,
     activation: ExecutionActivation | undefined,
     error: unknown,
+    runner?: TaskRunnerRuntime,
   ): Promise<void> {
-    if (await this.abandonRejectedAttempt(task, activation, error)) return;
+    if (await this.abandonRejectedAttempt(task, activation, error, runner)) return;
     let exhaustedTurnAccess = false;
     if (error instanceof TurnAccessUnavailableError && task.interventionQueue.length > 0) {
       const count = (this.turnAccessFailures.get(task)?.count ?? 0) + 1;
@@ -1643,12 +1643,7 @@ export class TaskExecutor {
       await this._consumeEventStream(task, runner, agent);
     })().catch(
       // _consumeEventStream 내부 try/catch가 못 잡는 외부 throw용 안전망.
-      async (err: unknown) => {
-        if (await this.abandonRejectedAttempt(task, activation, err, runner)) return;
-        await this.finishFailedExecution(task, activation, err, {
-          restsOnPriorTerminal: activation?.hasFailureCompensation?.() === true,
-        });
-      },
+      (err: unknown) => this.handleExecutionFailure(task, activation, err, runner),
     );
     return executionSlotHeld ? promise : this.holdExecutionSlot(task, promise);
   }
@@ -2183,6 +2178,7 @@ export class TaskExecutor {
         }
       }
     }
+    this.turnAccessFailures.delete(task);
     const empty = queued && task.interventionQueue.length === 0;
     if (empty && !stoppedInGenerationWindow()) task.status = "completed";
     const initialTurnInput = empty || stoppedInGenerationWindow()
