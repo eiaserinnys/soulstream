@@ -6,6 +6,7 @@ import { registerAgentTeams } from "./agent-teams/routes.js";
 import { isBoardFolderAllowed, normalizeBoardAccess } from "./board/board_access.js";
 import { createSessionNotificationSink } from "./notifications/session_notification_sink.js";
 import { effectiveSessionPerson } from "./session/effective_session_person.js";
+import { librarianTimer, type LibrarianOptions } from "./librarian/librarian.js";
 import { createAtomAutoSync } from "./atom/atom_auto_sync.js";
 import { RuntimeConfigRuleError } from "./system/runtime_config_issue.js";
 import { StartupPreflightError } from "./runtime/startup_preflight.js";
@@ -148,7 +149,7 @@ import {
 } from "./external_access/external_input_service.js";
 import { ExternalAccessTokenBucket } from "./external_access/external_access_token_bucket.js";
 import { ExternalReplySignal } from "./external_access/external_reply_signal.js";
-import { executeInterruptCommand } from "./session/session_action_command_errors.js";
+import { executeInterruptCommand, executeInterveneCommand } from "./session/session_action_command_errors.js";
 import type { OutboundWebhookService } from "./webhooks/outbound_service.js";
 import {
   createOrchestratorRuntimeServices,
@@ -1377,6 +1378,12 @@ export async function createLiveProductionApplication(
     return user?.id && !user.disabled ? { id: user.id, isAdmin: user.isAdmin, email } : null;
   }
   const atomConnection = providers.adminUsersRoutes.provider.atomConnection;
+  const librarianRoutes: LibrarianOptions = {
+    ...adminAccess, sql: () => sqlResolver.resolveSql(), config: atomConnection?.config,
+    hostSecrets: () => modelPresetSecretReferences(modelCatalog).map(reference => reference.secretName),
+    send: (payload) => executeInterveneCommand(providers.runtime.sessionActionCommandRoutes, payload),
+  };
+  const librarian = librarianTimer(librarianRoutes, context.warn);
   const atomAutoSync = atomConnection && createAtomAutoSync({
     ...atomConnection, issuer: config.soulstream_public_url, warn: context.warn,
   });
@@ -1486,6 +1493,7 @@ export async function createLiveProductionApplication(
       nodeCredentials: nodeCredentialStore,
       corsAllowedOrigins: config.cors_allowed_origins,
       folderProjectIdentityService,
+      homeHandover: { sync: folderSync, gate: overrides.pageGate },
       memoryStats,
       ephemeralLlmRoutes,
       cardServiceProvider: cardDispatchRuntime.serviceProvider,
@@ -1612,6 +1620,7 @@ export async function createLiveProductionApplication(
     defaultExecutionNodeRoutes: { ...adminAccess, service: defaultExecutionNode },
     installationSettingsRoutes: { ...adminAccess, service: installationSettings },
     summarySettingsRoutes: { ...adminAccess, service: summarySettings },
+    librarianRoutes,
     coordinatorSettingsRoutes: { ...adminAccess, resolveSql: resolveSqlClient },
     cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
   });
@@ -1878,6 +1887,7 @@ export async function createLiveProductionApplication(
       eventSearchOutboxWorker.start();
       claudeCentralService?.start();
       mcpCentralSync?.start();
+      librarian.start();
       atomAutoSync?.start();
       lifecycle.markReady();
       documentIndexWarmupTimer = setTimeout(() => {
@@ -1905,6 +1915,7 @@ export async function createLiveProductionApplication(
         await backgroundStart;
         if (documentIndexWarmupTimer !== undefined) { clearTimeout(documentIndexWarmupTimer); documentIndexWarmupTimer = undefined; }
       });
+      await runStopStep("librarian", () => librarian.stop());
       await runStopStep("atomAutoSync", () => atomAutoSync?.stop());
       await runStopStep("maintenance", () => maintenanceService.stop());
       await runStopStep("sessionStatistics", () => providers.sessionStatisticsRoutes.stopBackground?.());
@@ -1979,6 +1990,7 @@ export async function createLiveProductionApplication(
         clearTimeout(documentIndexWarmupTimer);
         documentIndexWarmupTimer = undefined;
       }
+      await runShutdownStep("librarian_stop", () => librarian.stop());
       await runShutdownStep("atom_auto_sync_stop", () => atomAutoSync?.stop());
       await runShutdownStep("maintenance_stop", () => maintenanceService.stop());
       await runShutdownStep("session_reconciliation_close", () => sessionReconciliation.close());
@@ -2274,6 +2286,7 @@ type ProductionRouteOptionDeps = {
   readonly usageSummary: UsageSummaryService;
   readonly nodeCredentials: NodeCredentialResolver | null;
   readonly corsAllowedOrigins?: readonly string[];
+  readonly homeHandover?: import("./folders/homes.js").HomeHandover;
   readonly folderProjectIdentityService?: FolderProjectIdentityService;
   readonly memoryStats?: ReturnType<typeof createOrchestratorMemoryStatsCollector>;
   readonly ephemeralLlmRoutes?: EphemeralLlmRouteOptions;
@@ -2320,6 +2333,7 @@ export function buildProductionRouteOptions({
   nodeCredentials,
   corsAllowedOrigins = [],
   folderProjectIdentityService,
+  homeHandover,
   memoryStats,
   ephemeralLlmRoutes,
   cardServiceProvider,
@@ -2506,7 +2520,7 @@ export function buildProductionRouteOptions({
       resolveOAuthAccess: providers.authenticatedUserResolvers.resolveOAuthAccess,
       nodeCredentials,
     },
-    adminUsersRoutes: { ...providers.adminUsersRoutes, provider: { ...providers.adminUsersRoutes.provider, ...adminAccess,
+    adminUsersRoutes: { ...providers.adminUsersRoutes, provider: { ...providers.adminUsersRoutes.provider, ...adminAccess, homeHandover,
       unrestricted: async id => (await resolveMcpSessionOwner?.(id))?.access?.restricted === false,
       backendPermissions, codexIdentity: usageSummary.codexIdentity, connectedNodes: () => runtime.registry.listConnectedNodes() } },
     atomRoutes: providers.atomRoutes,

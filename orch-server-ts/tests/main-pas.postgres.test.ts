@@ -92,3 +92,26 @@ it.each([
   },
   60000,
 );
+
+it("waits for a home move and refuses late registration after the move commits", async () => {
+  const db = await openIsolatedPostgres({ max: 3 });
+  const { sql } = db;
+  try {
+    const [person] = await sql<{id:string}[]>`INSERT INTO users(email) VALUES ('person@test') RETURNING id`;
+    const user = person!.id;
+    await sql`INSERT INTO folders(id,name,kind,home_user_id) VALUES ('old','Old','home',${user})`;
+    await sql`INSERT INTO sessions(session_id,folder_id,agent_owner_user_id,metadata)
+      VALUES ('pending','old',${user},'[{"type":"persistent_session","value":{"enabled":true}}]')`;
+    const main = new MainPas({ sql } as unknown as ConstructorParameters<typeof MainPas>[0]);
+    let registration: Promise<unknown> | undefined;
+    await sql.begin(async tx => {
+      const [lock] = await tx`SELECT pg_backend_pid() AS pid FROM folders WHERE id='old' FOR UPDATE`;
+      registration = main.register("pending", user, "old").catch(error => error);
+      await expect.poll(async () => (await sql`SELECT 1 FROM pg_stat_activity
+        WHERE ${lock!.pid} = ANY(pg_blocking_pids(pid))`).length).toBeGreaterThan(0);
+      await tx`UPDATE folders SET kind='normal',home_user_id=NULL WHERE id='old'`;
+    });
+    expect(await registration).toMatchObject({ extra: { reason: "registration_failed" } });
+    expect(await main.find(user)).toBeNull();
+  } finally { await db.cleanup(); }
+});
