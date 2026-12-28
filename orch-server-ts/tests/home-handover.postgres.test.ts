@@ -13,7 +13,7 @@ import { saveMultiUser } from "../src/settings/multi_user.js";
 it.each(["given", "deleted", "kept"])(
   "settles a home once and preserves role access when %s",
   async (decision) => {
-    const db = await openIsolatedPostgres();
+    const db = await openIsolatedPostgres({ max: 3 });
     const { sql } = db;
     const live = sql as unknown as LivePostgresSql;
     const app = Fastify();
