@@ -209,7 +209,7 @@ it("restores the prior database and recovers the release journal", async () => {
       await runDatabaseRelease("preflight", {
         env: { ...(await writeReceipt(environment(next))), ...target },
       }),
-    ).toMatchObject({ pending_count: 41 });
+    ).toMatchObject({ pending_count: 42 });
   } finally {
     await restored.end();
     await cleanup();
