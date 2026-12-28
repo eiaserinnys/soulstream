@@ -57,7 +57,7 @@ export function PersistentSessionEmptyState({ api, defaults, isAdmin, refresh, o
     const busy = state.phase === "failed" && state.retrying;
     return <div className="pas-main-notice ci-note flex max-h-[35%] shrink-0 items-center gap-2 overflow-auto p-2">
       {detail ? <>
-        <span className="min-w-0 flex-1 break-words" role="alert">{detail}</span>
+        <span className="min-w-0 flex-1 break-words" role="alert" data-v3-selectable-content="true">{detail}</span>
         <Button size="sm" disabled={busy} onClick={() => void run()}>{t("persistent.retry")}</Button>
       </> : <FrameLoading inline label={t("persistent.empty.creating")} />}
     </div>;

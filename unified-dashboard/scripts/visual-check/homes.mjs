@@ -189,5 +189,92 @@ try {
       "17. Missing home and assistant errors were visible with retry controls.",
       "18. Resizing preserved the open confirmation. The switch has no text input.");
   }
+  for (const theme of ["light", "dark"]) {
+    const routePage = await browser.newPage({ viewport: { width: 360, height: 900 }, colorScheme: theme });
+    routePage.setDefaultTimeout(15000);
+    await routePage.addInitScript(() => {
+      // The fictional backend has no live stream.
+      window.EventSource = class extends EventTarget {
+        static CONNECTING = 0;
+        static OPEN = 1;
+        static CLOSED = 2;
+        readyState = 0;
+        constructor(url) {
+          super();
+          this.url = url;
+          queueMicrotask(() => {
+            this.readyState = 1;
+            const event = new Event("open");
+            this.onopen?.(event);
+            this.dispatchEvent(event);
+          });
+        }
+        close() { this.readyState = 2; }
+      };
+    });
+    await routePage.route("**/connection/ConnectionBoundary.tsx*", route => route.fulfill({
+      contentType: "application/javascript",
+      body: "export const ConnectionBoundary = ({ children }) => children;",
+    }));
+    let bootstrapRequests = 0;
+    let canCreate = false;
+    const main = { ...extras[0], session_id: "main-demo", display_name: "Taylor", pas_kind: "main" };
+    const summaries = extras.map(item => ({
+      agentSessionId: item.session_id, displayName: item.display_name, nodeId: "demo",
+      status: "completed", sessionType: "claude", eventCount: 0,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    }));
+    await routePage.route("**/api/**", route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/auth/config") return route.fulfill({ json: { authEnabled: false } });
+      if (path === "/api/persistent-sessions/bootstrap") {
+        bootstrapRequests++;
+        expect(route.request().method()).toBe("POST");
+        return canCreate
+          ? route.fulfill({ json: { created: true, session_id: main.session_id } })
+          : route.fulfill({ status: 503, json: { error: { message: recoveryDefaults.main_unavailable_reason } } });
+      }
+      if (path === "/api/persistent-sessions") return route.fulfill({ json: {
+        sessions: canCreate ? [main, ...extras] : extras,
+        create_defaults: { bootstrap_enabled: true, main_pas_missing: !canCreate },
+      } });
+      if (path === "/api/persistent-sessions/extra-0") return route.fulfill({ json: { session: extras[0] } });
+      return route.fulfill({ json: {
+        cards: [], sessions: summaries, events: [], folders: [], nodes: [], messages: [], blocks: [],
+      } });
+    });
+    for (const path of ["/persistent", "/persistent/extra-0"]) {
+      bootstrapRequests = 0;
+      canCreate = false;
+      const target = new URL(path, url).href;
+      await routePage.goto(target, { timeout: 60000 });
+      const notice = routePage.locator(".pas-main-notice");
+      const retry = notice.getByRole("button", { name: "Retry" });
+      await expect(notice).toContainText(recoveryDefaults.main_unavailable_reason);
+      expect(bootstrapRequests).toBe(1);
+      if (path.endsWith("/extra-0")) {
+        const tasks = routePage.getByRole("button", { name: "Task list" });
+        await expect(tasks).toBeVisible();
+        const taskBox = await tasks.boundingBox();
+        const noticeBox = await notice.boundingBox();
+        expect(taskBox.y + taskBox.height).toBeLessThanOrEqual(noticeBox.y);
+        await expect(routePage.getByTestId("chat-input")).toBeVisible();
+      } else {
+        await expect(routePage.locator("[data-pas-choice]")).toHaveCount(2);
+      }
+      expect(await routePage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+      const name = path.endsWith("/extra-0") ? "persistent-selected" : "persistent-list";
+      await routePage.screenshot({ animations: "disabled", path: out + "/" + theme + "-360-" + name + ".png" });
+      canCreate = true;
+      await retry.click();
+      await expect(notice).toHaveCount(0);
+      await expect(routePage).toHaveURL(target);
+      expect(bootstrapRequests).toBe(2);
+      if (name === "persistent-list") await expect(routePage.locator("[data-pas-choice]")).toHaveCount(3);
+      else await expect(routePage.getByTestId("chat-input")).toBeVisible();
+      results.push(`## ${theme} 360 ${path}`, "16–17. The notice fit the full route. A normal Retry click sent one POST, cleared the error, and kept the current route and assistant access.");
+    }
+    await routePage.close();
+  }
   await writeFile(out+"/operations.md",results.join("\n")+"\n");
 } finally { await browser.close(); }
