@@ -147,10 +147,13 @@ export function registerAdminUsersRoutes(
       const actor = await requireAdmin(request, reply, options.provider);
       if (actor === undefined) return reply;
       const body = parseObjectBody(request.body);
-      const email = body.ok && normalizeEmail(body.value.email);
-      if (!email || !email.ok || !EMAIL_RE.test(email.value)) return badRequest(reply, "Invalid email");
+      if (!body.ok || Object.keys(body.value).some(key => key !== "email" && key !== "members") ||
+          ("members" in body.value && typeof body.value.members !== "boolean"))
+        return badRequest(reply, "Expected email and optional boolean members");
+      const email = normalizeEmail(body.value.email);
+      if (!email.ok || !EMAIL_RE.test(email.value)) return badRequest(reply, "Invalid email");
       try {
-        return reply.code(201).send(await invites.create(actor, email.value));
+        return reply.code(201).send(await invites.create(actor, email.value, body.value.members === true));
       } catch (error) { return sendProviderError(reply, error, 409); }
     });
     app.delete<{ Params: { id: string } }>("/api/admin/invitations/:id", async (request, reply) => {
@@ -287,7 +290,7 @@ function sendProviderError(
   error: unknown,
   fallbackStatusCode: number,
 ): FastifyReply {
-  if (error instanceof Error && error.message === "LEGACY_SERVICE_ACCESS_ENABLED") return reply.code(409).send({ code: error.message, detail: error.message });
+  if (error instanceof Error && ["LEGACY_SERVICE_ACCESS_ENABLED", "MEMBERS_UNAVAILABLE"].includes(error.message)) return reply.code(409).send({ code: error.message, detail: error.message });
   if (error instanceof ContradictionsFound) {
     return reply.code(409).send({ detail: error.message, contradictions: error.contradictions });
   }

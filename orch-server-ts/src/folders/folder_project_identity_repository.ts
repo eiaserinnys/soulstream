@@ -1,3 +1,4 @@
+import { isBuiltInFolder } from "../board/folder_policy.js";
 import { multiUserState } from "../settings/multi_user.js";
 import { confirmMoveAccessLoss } from "../board/move_access_loss.js";
 import type { FolderOperationActorKind } from "@soulstream/mcp-contract";
@@ -30,10 +31,12 @@ type OperationRow = Record<string, unknown> & {
   payload_json: Record<string, unknown>;
 };
 
+export type BuiltInFolder = { kind: "people_root" | "knowledge" } | { kind: "home"; userId: string };
+
 export class SqlFolderProjectIdentityRepository implements FolderProjectIdentityRepository {
   private readonly sqlResolver: FolderContentSqlResolver;
 
-  constructor(resolver: LiveDbSqlResolver, private readonly builtin?: { kind: "people_root" } | { kind: "home"; userId: string },
+  constructor(resolver: LiveDbSqlResolver, private readonly builtin?: BuiltInFolder,
     private readonly handover?: { from: string; destination: string }) {
     this.sqlResolver = new FolderContentSqlResolver(resolver);
   }
@@ -123,7 +126,7 @@ export class SqlFolderProjectIdentityRepository implements FolderProjectIdentity
       if (!handover && (input.title !== locked[0].name || input.archived !== locked[0].archived ||
           (!siblingReorder && (hasOwn(input.update, "parentFolderId") || hasOwn(input.update, "sortOrder"))))) {
         const [row] = await transaction`SELECT kind, home_user_id FROM folders WHERE id = ${input.binding.folderId}`;
-        if (row?.kind !== "normal" && !(this.builtin?.kind === "home" && row?.home_user_id === this.builtin.userId)) throw protectedFolder();
+        if ((!row || isBuiltInFolder(row.kind)) && !(this.builtin?.kind === "home" && row?.home_user_id === this.builtin.userId)) throw protectedFolder();
       }
       if (locked[0].version !== input.expectedVersion) {
         throw new CardVersionConflict("folder", input.binding.folderId, input.expectedVersion, locked[0].version);
@@ -397,6 +400,6 @@ function assertSameRequest(operation: OperationRow, request: Record<string, unkn
 }
 
 export function protectedFolder() {
-  return Object.assign(new Error("BUILT_IN_FOLDER: People and home folders are managed by the server. Only homes can be placed in People."),
+  return Object.assign(new Error("BUILT_IN_FOLDER: People, Knowledge and home folders are managed by the server. Only homes can be placed in People."),
     { statusCode: 403, code: "BUILT_IN_FOLDER" });
 }
