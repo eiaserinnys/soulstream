@@ -4,6 +4,8 @@ import { Button, FrameLoading, Input, Select, SelectItem, SelectPopup, SelectTri
 import { createPersistentSessionsApi, type PersistentSession } from "../lib/persistent-sessions";
 import { V3ErrorNotice } from "../v3/V3ErrorNotice";
 
+const resultFocus = "rounded-floor outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background";
+
 function focusResult(node: HTMLDivElement | null) {
   if (!node) return;
   node.focus({ preventScroll: true });
@@ -60,7 +62,7 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
     return () => { active = false; };
   }, [request, revision]);
 
-  if (failed) return <div ref={focusResult} tabIndex={-1}>
+  if (failed) return <div ref={focusResult} tabIndex={-1} className={resultFocus}>
     <V3ErrorNotice message={[message && label(message), label("loadFailed")].filter(Boolean).join(" ")}
       onRetry={() => reload(n => n + 1)} retryLabel={t("settings.atom.retry")} />
   </div>;
@@ -127,7 +129,7 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
           <SelectPopup>{options.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectPopup>
         </Select>
       </>}
-      {refused && <div ref={focusResult} tabIndex={-1}>
+      {refused && <div ref={focusResult} tabIndex={-1} className={resultFocus}>
         <V3ErrorNotice message={reason(refused) + " " + label("unsaved")} />
       </div>}
     </div>
@@ -137,7 +139,7 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
         disabled={saving} value={draft[field]} onChange={e => change({ [field]: e.target.value })} />
     </label>)}
     <p>{label("age")}</p>
-    {message && <div ref={focusResult} tabIndex={-1}>
+    {message && <div ref={focusResult} tabIndex={-1} className={resultFocus}>
       {message === "saved" ? <p role="status">{label(message)}</p> : <V3ErrorNotice message={label(message)} />}
     </div>}
     <Button type="submit" disabled={saving}>{label(saving ? "saving" : "save")}</Button>
