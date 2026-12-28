@@ -6,7 +6,12 @@ import { claimableCardSessions } from "./card_assignee.js";
 import type { HumanCardCommand } from "./state/card_human_command.js";
 
 export type ValidateReviewer = (nodeId: string, agentId: string, modelPreset: string) => void;
-export type Presets = (node: string) => readonly { id: string; backend: string; available: boolean }[] | undefined;
+export type Presets = (node: string) => readonly {
+  id: string;
+  backend: string;
+  available: boolean;
+  reason?: string | null;
+}[] | undefined;
 
 async function sessionInfo(sql: RepositorySql, id: string | null | undefined, presets?: Presets) {
   if (!id) return;
@@ -149,7 +154,9 @@ export async function entered(
     if (agent && !(await sql`SELECT 1 FROM agent_profiles WHERE agent_id=${agent}`).length)
       throw Object.assign(new Error(`Reviewer agent "${agent}" is unavailable.`), { statusCode: 409 });
     const writer = await sessionInfo(sql, card.assignee_session_id, presets);
-    const model = writer?.models.find((m) => m.available && m.backend !== writer.backend);
+    const model = writer?.models.find(
+      (m) => m.available && m.backend !== writer.backend && m.reason !== "quota_exhausted" && m.reason !== "limit_rejected",
+    );
     if (effect.card.assignee && (!writer?.backend || !model))
       throw Object.assign(new Error("No different backend is available for the linked card."), { statusCode: 409 });
     const render = (v: string) =>

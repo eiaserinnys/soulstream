@@ -10,6 +10,7 @@ import { replaceCardLinks } from "../src/cards/card_links.js";
 
 let db: Awaited<ReturnType<typeof openIsolatedPostgres>>, cards: CardControlPlaneService;
 let available = true;
+let blockedReason: "quota_exhausted" | "limit_rejected" | undefined;
 const agent = (actorSessionId: string) => ({ actorKind: "agent" as const, actorSessionId });
 const writer = agent("writer");
 const preset = { version: 1, ruleSet: "independent-review@1" };
@@ -43,6 +44,7 @@ beforeAll(async () => {
     {
       presets: () => [
         { id: "a", backend: "first", available: true },
+        ...(blockedReason ? [{ id: "blocked", backend: "third", available: true, reason: blockedReason }] : []),
         { id: "b", backend: "second", available },
       ],
     },
@@ -54,6 +56,7 @@ async function policy(value?: object) {
 }
 beforeEach(async () => {
   available = true;
+  blockedReason = undefined;
   await db.sql`DELETE FROM folder_operations`;
   await db.sql`DELETE FROM cards`;
   await policy(preset);
@@ -224,6 +227,17 @@ describe("independent review", () => {
     const id = await open();
     if (session === "writer") await db.sql`UPDATE cards SET assignee_session_id='second' WHERE id='work'`;
     await expect(verdict(id, "pass", session)).rejects.toMatchObject({ ruleId: "independent-verdict" });
+  });
+  it.each(["quota_exhausted", "limit_rejected"] as const)("skips an available preset marked %s", async (reason) => {
+    blockedReason = reason;
+    await open();
+  });
+  it("rolls back when the only available alternative is out of quota", async () => {
+    blockedReason = "quota_exhausted";
+    available = false;
+    await expect(open()).rejects.toMatchObject({ statusCode: 409 });
+    expect(await db.sql`SELECT status FROM cards`).toEqual([{ status: "running" }]);
+    expect(await db.sql`SELECT * FROM card_links`).toHaveLength(0);
   });
   it("rolls back if no different backend is available", async () => {
     available = false;
