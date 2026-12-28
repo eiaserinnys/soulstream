@@ -385,7 +385,7 @@ export class TaskCompletionNotifier implements CompletionNotifier {
       const target = await this.sessionLookup.getSession(targetId);
       if (!target?.agent_id || !["completed", "error", "interrupted"].includes(target.status ?? "")) return;
       const response = await requestProfileUse(
-        this.orch, this.nodeId, sourceId ?? targetId, target.agent_id, this.fetchImpl,
+        this.orch, this.nodeId, sourceId ?? targetId, target.agent_id, this.fetchImpl, sourceId ? targetId : undefined,
       );
       if (response.ok) return;
       const body = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;

@@ -83,6 +83,7 @@ export type SessionActionInlineAttachmentUpload = (
 
 export type SessionActionCommandRouteOptions =
   SessionActionCommandDispatchOptions & {
+    completionProfile?: import("./profile_use_access.js").ProfileUseAccess;
     requireResumeProfile?: (request: FastifyRequest | ServiceCaller, sessionId: string, callerSessionId?: string | null, verifiedOwner?: string | null) => Promise<void>;
     resolveWorkerCompletionCaller?: (request: FastifyRequest, targetSessionId: string, childSessionId: string | undefined, deliveryId: string | undefined) => Promise<string | null>;
     resolveWorkerSteeringSender?: (request: FastifyRequest, targetSessionId: string, callerInfo: JsonObject) => Promise<WorkerSteeringSender>;
@@ -352,18 +353,25 @@ export async function executeSessionIntervention(
   const workerRelay = !isServiceCaller(caller) && options.isWorkerRelay?.(caller) === true;
   let workerSender: WorkerSteeringSender | undefined;
   try {
+    let checkedCompletion = false;
     const relaySource = body.value.completion_source_session_id;
     if (workerRelay && (typeof relaySource === "string" || payload.value.source === "completion_notifier")) {
       auditSessionId = await options.resolveWorkerCompletionCaller?.(
         caller, targetSessionId, typeof relaySource === "string" ? relaySource : undefined, payload.value.delivery_id,
       ) ?? null;
       if (!auditSessionId) verifiedOwner = null;
+      else if (options.completionProfile) {
+        const source = auditSessionId;
+        const profile = options.completionProfile;
+        await profile.requireResume(targetSessionId, agentId => profile.requireCompletion(source, targetSessionId, agentId));
+        checkedCompletion = true;
+      }
     } else if (workerRelay && payload.value.caller_info?.source === "agent") {
       workerSender = await options.resolveWorkerSteeringSender?.(caller, targetSessionId, payload.value.caller_info);
       if (!workerSender) throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Authenticated steering sender required", 403);
       auditSessionId = workerSender.sessionId;
     }
-    await options.requireResumeProfile?.(workerRelay ? SERVICE_CALLER : caller, targetSessionId, auditSessionId, verifiedOwner);
+    if (!checkedCompletion) await options.requireResumeProfile?.(workerRelay ? SERVICE_CALLER : caller, targetSessionId, auditSessionId, verifiedOwner);
   } catch (error) {
     if (error instanceof ProfileUseDenied || error instanceof SessionResourceAccessError) {
       return { status: error.statusCode, body: { error: { code: error.code, message: error.message } } };

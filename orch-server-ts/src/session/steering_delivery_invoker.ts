@@ -2,6 +2,26 @@ import type { SqlClient } from "../control_plane/control_plane_types.js";
 import type { SteeringInvoker } from "./agent_effective_permission.js";
 import { SessionResourceAccessError } from "./session_resource_access.js";
 
+export const askPrefix = "ask:";
+
+export async function reserveAskRun(sql: SqlClient, id: string, recipient: string) {
+  await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
+    VALUES ('session',${id},ARRAY[${recipient}::uuid],'{}'),
+           ('session',${askPrefix + id},ARRAY[${recipient}::uuid],'{}')`;
+}
+
+export async function isAskRun(sql: SqlClient, id: string) {
+  const [row] = await sql`SELECT 1 FROM steering_launch_invokers
+    WHERE launch_kind='session' AND launch_id=${askPrefix + id}`;
+  return !!row;
+}
+
+export async function releaseAskRun(sql: SqlClient, id: string) {
+  await sql`DELETE FROM steering_launch_invokers WHERE launch_kind='session'
+    AND launch_id IN (${id}, ${askPrefix + id})
+    AND NOT EXISTS (SELECT 1 FROM sessions WHERE session_id=${id})`;
+}
+
 type SteeringActor = { actorUserId?: string | null; actorSessionId?: string | null };
 
 function attributionDenied(): never {

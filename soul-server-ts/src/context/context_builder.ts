@@ -242,11 +242,18 @@ export class ExecutionContextBuilder {
     task: Task,
     agent: AgentProfile,
   ): Promise<Pick<PreparedContext, "effectiveSystemPrompt" | "claudeSystemPromptBlocks">> {
+    const scope = await this.cfg.ownerScope?.(task.agentSessionId, true);
+    const member = scope?.admin === false ? scope : undefined;
+    if (member && !member.bundle) throw new Error("Missing owner startup bundle");
+    const bundle = member?.bundle && { ...member.bundle,
+      folders: member.bundle.folders.filter(folder => member.visible.includes(folder.id)),
+    };
     const { folderId, folderPrompt } = await resolveSessionFolder({
       db: this.db, logger: this.logger, sessionId: task.agentSessionId,
+      preloadedSession: bundle?.resumeContext.session, preloadedFolders: bundle?.folders,
     });
     const { filterParameters } = await resolveContextFilterContext({
-      db: this.db, logger: this.logger, task, agent, nodeId: this.cfg.nodeId, folderId,
+      db: this.db, logger: this.logger, task, agent, nodeId: this.cfg.nodeId, folderId, bundle,
     });
     const agentAtomMarkdown = (await compileAtomContext(
       this.cfg.atom, await this.scopeAtomSpecs(task, extractAgentAtomContextSpecs(agent)), this.logger, filterParameters,
