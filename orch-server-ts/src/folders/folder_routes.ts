@@ -154,6 +154,7 @@ export function registerFolderRoutes(
     return reply.send({
       homeFolderId: visibleFolders.find(folder => folder.id === homeId)?.id ?? null,
       folders: visibleFolders.map((folder) => ({ ...folder,
+        kind: folder.kind ?? "normal",
         starred: folderStarred(folder, pageStates),
         projectPageVersion: folderProjectPageVersion(folder, pageStates) })),
       sessions: includeSessions

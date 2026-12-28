@@ -10,7 +10,10 @@ it("keeps a visible person's home private to that request, even for admins", asy
       expect(email).toBe("alias@example.org");
       return [{ id: "mine" }];
     }
-    return ["mine","other"].map(id => ({ id, name:id, kind:"home", home_user_id:"private" }));
+    return [
+      ...["mine","other"].map(id => ({ id, name:id, kind:"home", home_user_id:"private" })),
+      {id:"ordinary",name:"Project",kind:"normal"},
+    ];
   };
   const provider = createLiveFolderProvider({ resolveSql: async () => sql as never, close: async () => {} });
   const app = Fastify();
@@ -21,7 +24,7 @@ it("keeps a visible person's home private to that request, even for admins", asy
   const read = async (headers = {}) => (await app.inject({url:"/api/folders?sessions=false",headers})).json();
   const response = await read();
   expect(response.homeFolderId).toBe("mine");
-  expect(response.folders.map((f:{kind:string})=>f.kind)).toEqual(["home","home"]);
+  expect(response.folders.map((f:{kind:string})=>f.kind)).toEqual(["home","home","normal"]);
   expect(JSON.stringify(response)).not.toContain("private");
   expect((await read({"x-soulstream-agent-session-id":"agent"})).homeFolderId).toBeNull();
   restricted = true;
@@ -32,6 +35,7 @@ it("keeps a visible person's home private to that request, even for admins", asy
   const events: unknown[] = [];
   await broadcastCatalogDelta(provider, {append:(event:unknown)=>events.push(event)} as never, {});
   expect(events).toHaveLength(1);
+  expect(events[0]).toMatchObject({folders:[{kind:"home"},{kind:"home"},{id:"ordinary"}]});
   expect(JSON.stringify(events)).not.toMatch(/homeFolderId|home_user_id|private/);
   await app.close();
 });

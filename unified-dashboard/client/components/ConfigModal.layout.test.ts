@@ -188,6 +188,39 @@ describe("ConfigModal layout", () => {
     }
   });
 
+  it("ignores a late enabled answer after Users has confirmed turning features off", async () => {
+    vi.stubGlobal("PointerEvent", MouseEvent);
+    const fallback = fetch;
+    let release!: (response: Response) => void;
+    const initial = new Promise<Response>(resolve => { release = resolve; });
+    let reads = 0;
+    let writes = 0;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== "/api/admin/multi-user") return fallback(input, init);
+      if (init?.method === "PUT") {
+        writes++;
+        expect(JSON.parse(String(init.body))).toEqual({enabled:false,expectedVersion:4});
+        return Response.json({enabled:false,version:5,people:[]});
+      }
+      if (++reads === 1) return initial;
+      return Response.json({enabled:true,version:4,people:[]});
+    });
+    ({container,root} = renderModal());
+    await settleConfigModal();
+    clickConfigTab("사용자");
+    await settleConfigModal();
+    const toggle = () => document.querySelector<HTMLElement>('[aria-labelledby="multi-user-label"]')!;
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    flushSync(() => toggle().click());
+    flushSync(() => document.querySelector<HTMLElement>('[role="alertdialog"] button:last-child')!.click());
+    await settleConfigModal();
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
+    release(Response.json({enabled:true,version:3,people:[]}));
+    await settleConfigModal();
+    expect(document.querySelector('[data-testid="config-category-nav"]')?.textContent).not.toContain("사서");
+    expect([reads,writes]).toEqual([2,1]);
+  });
+
   it("refreshes Librarian visibility when reopening Settings", async () => {
     let enabled = false;
     vi.stubGlobal("fetch", async () => Response.json({ enabled }));

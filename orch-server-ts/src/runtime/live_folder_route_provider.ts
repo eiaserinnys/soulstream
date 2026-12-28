@@ -119,7 +119,8 @@ function serializeFolderRow(row: Record<string, unknown>): FolderRecord[] {
   if (id === null) return [];
   const folder: FolderRecord = {
     id,
-    kind: row.kind,
+    // Ordinary folders keep their existing shared event shape.
+    ...(row.kind && row.kind !== "normal" ? { kind: row.kind } : {}),
     name: String(row.name ?? ""),
     sortOrder: coercedNumberOrUndefined(row.sort_order ?? row.sortOrder) ?? 0,
     parentFolderId: nonEmptyStringOrNull(row.parent_folder_id ?? row.parentFolderId),
