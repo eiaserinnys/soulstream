@@ -1,7 +1,6 @@
-import { browserStars, starViewer, changeProjectStar, projectStars } from "../planner/person_stars.js";
-import { readFolders } from "./page_access.js";
+import { browserStars, starEmail, starViewer, changeProjectStar, projectStars } from "../planner/person_stars.js";
 import { pageIdentityError } from "../page/page_identity_error.js";
-import { pageCall, type PageAction } from "./page_access.js";
+import { pageCall, readFolders, type PageAction } from "./page_access.js";
 import type { BoardAccess } from "../board/board_access.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -153,7 +152,7 @@ async function authorize(request: FastifyRequest, reply: FastifyReply, options: 
   if (typeof access?.restricted !== "boolean" || !action) return denied();
   return pageCall.run({ access, email }, async () => {
     const sql = options.starSql;
-    const viewer = sql && await starViewer(sql,email,readFolders());
+    const viewer = sql && await starViewer(sql,starEmail(request,email),readFolders());
     if (viewer && sql && changingStar) {
       const {pageId} = request.params as {pageId:string};
       const [page] = await sql`SELECT f.id AS project FROM pages p LEFT JOIN folders f ON f.project_page_id=p.id WHERE p.id=${pageId}`;

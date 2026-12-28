@@ -1,3 +1,5 @@
+import type { FastifyRequest } from "fastify";
+import { folderPolicy, type BoardAccess } from "../board/board_access.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import { multiUserState } from "../settings/multi_user.js";
@@ -11,6 +13,25 @@ const marker = "person_starred_folders_copied";
 export interface StarViewer {
   userId: string | null;
   visible: readonly string[] | null;
+}
+
+export function starEmail(request: FastifyRequest, email: string | null) {
+  // A session credential takes precedence even if a dashboard cookie is also present.
+  return request.headers["x-soulstream-agent-session-id"] === undefined ? email : null;
+}
+
+export async function plannerViewer(
+  sql: LivePostgresSql | undefined,
+  request: FastifyRequest,
+  email: string | null,
+  resolveAccess?: (request: FastifyRequest) => BoardAccess | Promise<BoardAccess>,
+) {
+  if (!sql) return;
+  const viewer = await starViewer(sql, starEmail(request, email), null);
+  if (!viewer?.userId) return viewer;
+  const access = await resolveAccess?.(request);
+  if (access?.restricted) viewer.visible = folderPolicy(access)?.visible ?? access.allowedFolderIds ?? [];
+  return viewer;
 }
 
 export async function starViewer(

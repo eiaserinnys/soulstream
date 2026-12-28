@@ -1,4 +1,4 @@
-import { browserStars, personalPageFlags, starViewer, changeProjectStar } from "./person_stars.js";
+import { browserStars, personalPageFlags, plannerViewer, changeProjectStar } from "./person_stars.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
@@ -28,6 +28,7 @@ export const plannerRouteAuthRequirements = {
 } as const;
 
 export interface PlannerRouteOptions {
+  resolveAccess?: import("../page/page_browser_routes.js").PageBrowserRouteOptions["resolveAccess"];
   starSql?: import("../runtime/live_db_sql.js").LivePostgresSql;
   provider: PlannerReadProvider;
   starredFolderOrder: PlannerStarredFolderOrderWriter;
@@ -63,7 +64,7 @@ export function registerPlannerRoutes(
 
   app.get("/api/planner/starred-folders", async (request, reply) => {
     const user = await options.resolveUser(request);
-    const viewer = options.starSql && await starViewer(options.starSql,pageBrowserUserId(user),null);
+    const viewer = await plannerViewer(options.starSql, request, pageBrowserUserId(user), options.resolveAccess);
     if (!user && !viewer) return unauthorized(reply);
     const parsed = starredFoldersQuery.safeParse(request.query);
     if (!parsed.success) return invalid(reply, parsed.error.message);
@@ -79,7 +80,7 @@ export function registerPlannerRoutes(
     "/api/planner/starred-folders/order",
     async (request, reply) => {
       const user = await options.resolveUser(request);
-      const viewer = options.starSql && await starViewer(options.starSql,pageBrowserUserId(user),null);
+      const viewer = await plannerViewer(options.starSql, request, pageBrowserUserId(user), options.resolveAccess);
       if (viewer && !viewer.userId) return sendDetailError(reply,403,"PERSON_REQUIRED","A person is required");
       if (!user) return unauthorized(reply);
       const parsed = starredFolderOrderBody.safeParse(request.body);
@@ -121,7 +122,7 @@ export function registerPlannerRoutes(
     try {
       const result = await options.provider.getFolder(request.params.folder_id, query.data);
       if (result && options.starSql) {
-        const viewer = await starViewer(options.starSql,pageBrowserUserId(user),null);
+        const viewer = await plannerViewer(options.starSql, request, pageBrowserUserId(user), options.resolveAccess);
         if (viewer) result.page.metadata = {...result.page.metadata,
           starred:(await personalPageFlags(options.starSql,viewer)).includes(result.page.id)};
       }

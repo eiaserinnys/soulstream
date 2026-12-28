@@ -69,7 +69,7 @@ import { registerPlannerRoutes } from "../src/planner/planner_routes.js";
 import { registerFolderRoutes } from "../src/folders/folder_routes.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
-import { personalPageFlags } from "../src/planner/person_stars.js";
+import { personalPageFlags, starEmail } from "../src/planner/person_stars.js";
 
 it("projects personal stars across the HTTP routes without opening project pages", async () => {
   const db = await openIsolatedPostgres();
@@ -100,7 +100,7 @@ it("projects personal stars across the HTTP routes without opening project pages
     pageAccess: () => pages.pageAccess(),
     resolveAccess,
   });
-  registerPlannerRoutes(app, { ...shared, provider: planner, starredFolderOrder: planner });
+  registerPlannerRoutes(app, { ...shared, resolveAccess, provider: planner, starredFolderOrder: planner });
   registerFolderRoutes(app, {
     nodeCredentials: null,
     provider: {
@@ -116,7 +116,7 @@ it("projects personal stars across the HTTP routes without opening project pages
     },
     accessProvider: { resolveAccess },
     personalStars: async (req, visible) => {
-      const viewer = await starViewer(sql, (await resolveUser(req))?.email ?? null, visible);
+      const viewer = await starViewer(sql, starEmail(req, (await resolveUser(req))?.email ?? null), visible);
       return viewer && personalPageFlags(sql, viewer);
     },
     cardServiceProvider: async () =>
@@ -162,7 +162,11 @@ it("projects personal stars across the HTTP routes without opening project pages
     });
     expect((await app.inject({ url: "/api/pages/p1", headers: { person: "reader@test" } })).statusCode).toBe(404);
     expect(updates).toEqual([{ pageId: "p1", version: 1 }]);
+    expect((await patch("p2", "reader@test")).statusCode).toBe(200);
     allowed = ["f2"];
+    expect((await get(url + "?limit=1", "reader@test")).items[0].page.id).toBe("p2");
+    expect((await move("p1", "p2", "reader@test")).statusCode).toBe(409);
+    expect((await move("p2", "p1", "reader@test")).statusCode).toBe(409);
     expect((await patch("p1", "reader@test")).statusCode).toBe(404);
     expect((await get("/api/folders", "reader@test")).folders.map((f: { id: string }) => f.id)).not.toContain(
       "f1",
@@ -170,6 +174,36 @@ it("projects personal stars across the HTTP routes without opening project pages
     allowed = ["f1", "f2"];
     expect((await get("/api/folders/f1", "reader@test")).folder.starred).toBe(true);
     for (const id of ["p1", "p2", "p3", "p1"]) expect((await patch(id, "oauth")).statusCode).toBe(200);
+    expect((await get("/api/folders/f1", "oauth")).folder.starred).toBe(true);
+    expect((await patch("p3", "oauth", false)).statusCode).toBe(200);
+    expect((await get("/api/folders/f3")).folder.starred).toBe(false);
+    expect((await patch("p3", "oauth")).statusCode).toBe(200);
+    const session = { person: "a@test", "x-soulstream-agent-session-id": "admin-run" };
+    expect((await app.inject({ url, headers: session })).json().items).toEqual([]);
+    expect((await app.inject({ url: "/api/folders/f1", headers: session })).json().folder.starred).toBe(false);
+    expect(
+      (
+        await app.inject({
+          method: "PATCH",
+          url: url + "/order",
+          headers: session,
+          payload: { pageId: "p1", beforePageId: null },
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect((await app.inject({ url: "/api/pages/p1", headers: session })).json().page.metadata.starred).toBe(
+      false,
+    );
+    expect(
+      (
+        await app.inject({
+          method: "PATCH",
+          url: "/api/pages/p1/starred",
+          headers: session,
+          payload: { starred: false, expected_version: 1, idempotency_key: "session" },
+        })
+      ).statusCode,
+    ).toBe(403);
     expect((await get("/api/pages/p1")).page.metadata.starred).toBe(true);
     expect((await get("/api/pages/p1", "b@test")).page.metadata.starred).toBe(false);
     expect((await service.getPage("p1")).page.metadata.starred).toBe(false);
@@ -183,6 +217,8 @@ it("projects personal stars across the HTTP routes without opening project pages
       "p3",
     ]);
     expect((await get("/api/pages?starred=true&limit=2")).items).toHaveLength(2);
+    expect((await get("/api/pages/p1")).page.metadata.starred).toBe(false);
+    expect((await get("/api/folders/f1")).folder.starred).toBe(false);
     expect((await get("/api/folders")).folders.find((f: { id: string }) => f.id === "f1").starred).toBe(false);
     for (const id of ["sys", "p1", "missing"]) {
       expect((await patch(id)).statusCode).toBe(404);

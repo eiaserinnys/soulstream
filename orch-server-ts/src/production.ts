@@ -89,7 +89,7 @@ import { SqlNodeCredentialRepository } from "./node_credentials/credential_repos
 import { NodeCredentialStore } from "./node_credentials/credential_store.js";
 import type { NodeCredentialResolver } from "./node_credentials/types.js";
 import { NodePairingService } from "./node_credentials/pairing_service.js";
-import { starViewer, personalPageFlags } from "./planner/person_stars.js";
+import { starViewer, starEmail, personalPageFlags } from "./planner/person_stars.js";
 import { PlannerRepository } from "./planner/planner_repository.js";
 import {
   createEnvironmentConfigProvider,
@@ -2674,7 +2674,7 @@ export function buildProductionRouteOptions({
         if (!conversationSql) return;
         const sql = conversationSql as unknown as import("./runtime/live_db_sql.js").LivePostgresSql;
         const user = await providers.authenticatedUserResolvers.resolveUserOrOAuthEmail(request);
-        const viewer = await starViewer(sql,user?.email ?? null,visible);
+        const viewer = await starViewer(sql,starEmail(request,user?.email ?? null),visible);
         return viewer && personalPageFlags(sql,viewer);
       },
       accessProvider: {

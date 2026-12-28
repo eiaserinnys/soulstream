@@ -67,6 +67,7 @@ export function registerPageYjsRoutes(
       }
       registerPlannerRoutes(app, {
         starSql: options.starSql,
+        resolveAccess: options.pageAccess,
         provider: options.plannerReads,
         starredFolderOrder: options.starredFolderOrder,
         onPageUpdated: options.onPageUpdated,
