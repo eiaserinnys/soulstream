@@ -22,6 +22,9 @@ async function checkKey(sql: LivePostgresSql, checks: Checks, node: string, agen
   try {
     const { display, runtime, revision } = await buildNodeSnapshot(sql, node, checks.hostSecrets());
     snapshotRevision = revision;
+    const [ready] = await sql`SELECT 1 FROM mcp_managed_nodes WHERE node_id=${node}
+      AND central_active AND applied_mode='central' AND applied_revision=${revision}`;
+    if (!ready) return "worker_not_ready";
     const profileId = display.agent_bindings[agent];
     const profiles = await readAtomProfiles(sql);
     const own = profiles.find((p) => p.id === profileId);
@@ -62,6 +65,19 @@ async function checkKey(sql: LivePostgresSql, checks: Checks, node: string, agen
     if (!key?.is_active) return "inactive_key";
     if (key.owner_user_id) return "personal_key";
     if (key.access_scope !== "branches") return "key_scope";
+    // Group-follow permissions are synced to Atom as grants on the profile key.
+    const writes = (await client.grants()).filter((g) => g.key_id === keyId && g.level === "write");
+    if (writes.length) {
+      const branches = await sql<{ atom_node_id: string }[]>`
+        WITH RECURSIVE knowledge(id) AS (
+          SELECT id FROM folders WHERE kind='knowledge'
+          UNION
+          SELECT f.id FROM folders f JOIN knowledge k ON f.parent_folder_id=k.id
+        )
+        SELECT m.atom_node_id FROM atom_branch_mappings m JOIN knowledge k ON m.folder_id=k.id`;
+      const allowed = new Set(branches.map((b) => b.atom_node_id));
+      if (writes.some((g) => !allowed.has(g.node_id))) return "write_outside_knowledge";
+    }
     return { node, agent, snapshotRevision };
   } catch (error) {
     return error instanceof AtomAdminError && error.reason === "disconnected"

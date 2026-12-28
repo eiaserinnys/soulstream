@@ -15,6 +15,12 @@ const id = randomUUID();
 const ref = "{{secret:atom-key-" + id + "}}";
 const record = { id, agent_id: "own", is_active: true, access_scope: "branches", api_managed: true, name: null };
 let keys: object[];
+let grants: object[];
+const root = randomUUID(), child = randomUUID(), project = randomUUID();
+const write = (node_id: string) => ({
+  node_id, id: randomUUID(), key_id: id, group_id: null, user_id: null, everyone: false, level: "write", source: "api",
+});
+const accepted = { status: 200, body: { outcome: "delivered", delivered: true } };
 const send = vi.fn<LibrarianOptions["send"]>();
 const options: LibrarianOptions = {
   sql: async () => db.liveSql,
@@ -55,9 +61,13 @@ beforeAll(async () => {
   await mcp.putProfile("profile", { mcp_servers: ["own"] });
   await mcp.setAgentBindings("team", { node_ids: ["one", "two"], mcp_profile_id: "profile" });
   await sql`INSERT INTO atom_profile_keys(profile_id,atom_key_id,mcp_server_id) VALUES ('profile',${id},'own')`;
+  await sql`INSERT INTO folders(id,name,kind,parent_folder_id) VALUES
+    ('knowledge','Knowledge','knowledge',null),('child','Child','normal','knowledge')`;
+  await sql`INSERT INTO atom_branch_mappings(atom_node_id,atom_node_title,folder_id) VALUES
+    (${root},'Knowledge','knowledge'),(${child},'Child','child'),(${project},'Project','private')`;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => Response.json(keys)),
+    vi.fn(async (url: URL) => Response.json(url.pathname.endsWith("/grants") ? grants : keys)),
   );
 }, 30000);
 afterAll(async () => {
@@ -68,7 +78,10 @@ afterAll(async () => {
 beforeEach(async () => {
   const { sql } = db;
   keys = [record];
-  send.mockReset().mockResolvedValue(true);
+  grants = [];
+  send.mockReset().mockResolvedValue(accepted);
+  await sql`UPDATE mcp_managed_nodes SET central_active=true, applied_mode='central',
+    applied_revision=(SELECT current_revision FROM mcp_config_state WHERE id=1)`;
   await sql`DELETE FROM system_settings WHERE setting_key IN ('librarian','librarian_run','multi_user')`;
   await sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES ('multi_user','{"enabled":true}','admin')`;
   await sql`DELETE FROM role_assignments WHERE principal_kind='agent_profile' OR role_id IN (SELECT id FROM roles WHERE name='limited')`;
@@ -139,6 +152,11 @@ const failures: [string, () => unknown][] = [
     () =>
       db.sql`UPDATE atom_profile_keys SET follow_kind='user',user_id=(SELECT id FROM users WHERE email='reader@example.test')`,
   ],
+  ["worker_not_ready", () => db.sql`UPDATE mcp_managed_nodes SET central_active=false WHERE node_id='one'`],
+  ["worker_not_ready", () => db.sql`UPDATE mcp_managed_nodes SET applied_mode='local' WHERE node_id='one'`],
+  ["worker_not_ready", () => db.sql`UPDATE mcp_managed_nodes SET applied_revision=applied_revision-1 WHERE node_id='one'`],
+  ["write_outside_knowledge", () => (grants = [write(root), write(project)])],
+  ["write_outside_knowledge", () => (grants = [write(randomUUID())])],
   ["inactive_key", () => (keys = [{ ...record, is_active: false }])],
   ["personal_key", () => (keys = [{ ...record, owner_user_id: randomUUID() }])],
   ["key_scope", () => (keys = [{ ...record, access_scope: "all" }])],
@@ -187,7 +205,7 @@ it("claims once across timers, wakes with only profile rights and preserves cade
     expect(rights.access.restricted).toBe(true);
     expect(rights.runPeople).toEqual([null]);
     expect(rights.explain("private").level).toBe("view");
-    return true;
+    return accepted;
   });
   await Promise.all([tick(), tickLibrarian({ ...options, sql: async () => db.peerLiveSql }, now)]);
   expect(send).toHaveBeenCalledTimes(1);
@@ -250,6 +268,51 @@ it("does not dispatch if the switch changes while waiting for Atom", async () =>
   });
   await tick();
   expect(send).not.toHaveBeenCalled();
+});
+it("defers a claim if the worker falls behind during Atom verification", async () => {
+  expect((await put()).statusCode).toBe(200);
+  vi.mocked(fetch).mockImplementationOnce(async () => {
+    await db.sql`UPDATE mcp_managed_nodes SET applied_revision=applied_revision-1 WHERE node_id='one'`;
+    return Response.json(keys);
+  });
+  await tick();
+  expect(send).not.toHaveBeenCalled();
+  expect((await get()).last_run_at).toBeNull();
+});
+
+it("allows knowledge writes including descendants, ignoring other keys and read grants", async () => {
+  grants = [write(root), write(child), { ...write(project), level: "read" }, { ...write(project), key_id: randomUUID() }];
+  expect((await put()).statusCode).toBe(200);
+  await tick();
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it.each(["delivered", "auto_resumed", "queued", "unknown"])("records %s without a quick retry", async (outcome) => {
+  await put();
+  send.mockResolvedValueOnce({ status: 200, body: { outcome, delivered: outcome === "unknown" ? null : outcome !== "queued" } });
+  await tick();
+  await tick(1);
+  expect(send).toHaveBeenCalledOnce();
+  const result = outcome === "unknown" ? "unknown" : "started";
+  expect((await get()).last_result).toBe(result);
+  const [audit] = await db.sql`SELECT action FROM audit_entries WHERE action LIKE 'librarian.%' ORDER BY occurred_at DESC LIMIT 1`;
+  expect(audit?.action).toBe("librarian." + result);
+});
+
+it.each(["deferred", "suppressed", "403", "503", "exception"])("audits %s and retries after five minutes", async (outcome) => {
+  await put();
+  if (outcome === "exception") send.mockRejectedValueOnce(Error("offline"));
+  else send.mockResolvedValueOnce({ status: Number(outcome) || 200, body: { outcome, delivered: false } });
+  await tick();
+  const retry = now + 5 * 60000;
+  expect(await get()).toMatchObject({ last_result: "failed", next_run_at: new Date(retry).toISOString() });
+  const [audit] = await db.sql`SELECT action,result FROM audit_entries WHERE action LIKE 'librarian.%' ORDER BY occurred_at DESC LIMIT 1`;
+  expect(audit).toMatchObject({ action: "librarian.failed", result: "failed" });
+  await tickLibrarian(options, retry - 1);
+  expect(send).toHaveBeenCalledOnce();
+  await tickLibrarian(options, retry);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect((await get()).last_result).toBe("started");
 });
 it("keeps the previous run when cleared and reselected", async () => {
   await put();

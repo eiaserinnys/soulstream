@@ -1,3 +1,5 @@
+import { isRecord } from "@soulstream/wire-schema/json-record";
+import type { SessionActionResponse } from "../session/session_action_command_errors.js";
 import { randomUUID } from "node:crypto";
 import { TERMINAL_SESSION_STATUSES } from "../session/session_status.js";
 import type { FastifyInstance } from "fastify";
@@ -13,7 +15,7 @@ import { checkLibrarian, type Checks } from "./eligibility.js";
 export type LibrarianOptions = Checks &
   Pick<AdminAccessProvider, "currentEmail" | "isAdminEmail"> & {
     sql: () => Promise<LivePostgresSql>;
-    send: (payload: InterveneNodeCommandPayload) => Promise<boolean>;
+    send: (payload: InterveneNodeCommandPayload) => Promise<SessionActionResponse>;
   };
 
 const path = "/api/settings/librarian";
@@ -37,7 +39,9 @@ async function read(sql: LivePostgresSql) {
   const run = rows.find((row) => row.setting_key === "librarian_run");
   const settings = config ? (config.value as Settings) : { session_id: null, interval_days: 30, card_limit: 50 };
   const state = run ? (run.value as Run) : empty;
-  const due = state.last_run_at ? Date.parse(state.last_run_at) + settings.interval_days * 86400000 : 0;
+  // Only definite failures can safely retry before the next scheduled run.
+  const delay = state.last_result === "failed" ? 5 * 60000 : settings.interval_days * 86400000;
+  const due = state.last_run_at ? Date.parse(state.last_run_at) + delay : 0;
   return { settings, state, due, version: Number(config?.version ?? 0), runVersion: Number(run?.version ?? 0) };
 }
 
@@ -127,6 +131,8 @@ export async function tickLibrarian(options: LibrarianOptions, now = Date.now())
           EXISTS (SELECT 1 FROM system_settings WHERE setting_key='multi_user' AND value @> '{"enabled":true}')
           AND EXISTS (SELECT 1 FROM sessions WHERE session_id=${id} AND node_id=${target?.node ?? null}
             AND agent_id=${target?.agent ?? null} AND status = ANY(${[...TERMINAL_SESSION_STATUSES]}::text[]))
+          AND EXISTS (SELECT 1 FROM mcp_managed_nodes WHERE node_id=${target?.node ?? null}
+            AND central_active AND applied_mode='central' AND applied_revision=${target?.snapshotRevision ?? null})
           AND EXISTS (SELECT 1 FROM mcp_config_state WHERE id=1 AND current_revision=${target?.snapshotRevision ?? null})
         ))
       ON CONFLICT(setting_key) DO UPDATE SET value=EXCLUDED.value,version=system_settings.version+1,updated_at=now()
@@ -147,9 +153,9 @@ export async function tickLibrarian(options: LibrarianOptions, now = Date.now())
   // Let the worker register this system delivery on receipt. Without an explicit
   // intent it treats the intervention as live input from a person.
   const deliveryId = randomUUID();
-  let started = false;
+  let result: "started" | "unknown" | "failed" = "failed";
   try {
-    started = await options.send({
+    const { status, body } = await options.send({
       type: "intervene",
       source: "librarian",
       delivery_intent: "durable_next_turn",
@@ -162,19 +168,26 @@ export async function tickLibrarian(options: LibrarianOptions, now = Date.now())
       user: "system",
       caller_info: { source: "system" },
     });
-  } finally {
-    await sql.begin!(async (tx) => {
-      await tx`UPDATE system_settings SET value=${tx.json({ ...next, last_result: started ? "started" : "failed" })}
-        WHERE setting_key='librarian_run' AND version=${claimed.version}`;
-      if (started)
-        await recordChange(tx, {
-          action: "librarian.started",
-          channel: "system",
-          itemKind: "session",
-          itemId: id,
-        });
-    });
+    if (status === 200 && isRecord(body)) {
+      if (body.outcome === "delivered" || body.outcome === "auto_resumed" || body.outcome === "queued")
+        result = "started";
+      else if (body.outcome === "unknown" || body.delivered === null) result = "unknown";
+    }
+  } catch {
+    // Transport exceptions may include secrets. Audit only the fixed failure code.
+    result = "failed";
   }
+  await sql.begin!(async (tx) => {
+    await tx`UPDATE system_settings SET value=${tx.json({ ...next, last_result: result })}
+      WHERE setting_key='librarian_run' AND version=${claimed.version}`;
+    await recordChange(tx, {
+      action: `librarian.${result}`,
+      result: result === "failed" ? "failed" : "allowed",
+      channel: "system",
+      itemKind: "session",
+      itemId: id,
+    });
+  });
 }
 
 export function librarianTimer(options: LibrarianOptions, warn: (message: string) => void) {

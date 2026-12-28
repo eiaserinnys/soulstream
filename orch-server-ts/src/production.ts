@@ -6,7 +6,6 @@ import { registerAgentTeams } from "./agent-teams/routes.js";
 import { isBoardFolderAllowed, normalizeBoardAccess } from "./board/board_access.js";
 import { createSessionNotificationSink } from "./notifications/session_notification_sink.js";
 import { effectiveSessionPerson } from "./session/effective_session_person.js";
-import { isRecord } from "@soulstream/wire-schema/json-record";
 import { librarianTimer, type LibrarianOptions } from "./librarian/librarian.js";
 import { createAtomAutoSync } from "./atom/atom_auto_sync.js";
 import { RuntimeConfigRuleError } from "./system/runtime_config_issue.js";
@@ -1381,10 +1380,7 @@ export async function createLiveProductionApplication(
   const librarianRoutes: LibrarianOptions = {
     ...adminAccess, sql: () => sqlResolver.resolveSql(), config: atomConnection?.config,
     hostSecrets: () => modelPresetSecretReferences(modelCatalog).map(reference => reference.secretName),
-    async send(payload) {
-      const response = await executeInterveneCommand(providers.runtime.sessionActionCommandRoutes, payload);
-      return response.status === 200 && isRecord(response.body) && response.body.delivered === true;
-    },
+    send: (payload) => executeInterveneCommand(providers.runtime.sessionActionCommandRoutes, payload),
   };
   const librarian = librarianTimer(librarianRoutes, context.warn);
   const atomAutoSync = atomConnection && createAtomAutoSync({
