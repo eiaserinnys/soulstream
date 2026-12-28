@@ -1,16 +1,12 @@
+import { clearAssignment, decideAssignmentWrite } from "../cards/clear_assignment.js";
 import { requireMainPasAdmin } from "./main_pas.js";
 import { randomUUID } from "node:crypto";
 import { recordChange } from "../audit/audit_writer.js";
 import { boardAuditActor } from "../audit/board_audit_actor.js";
 import { FolderContentSqlResolver } from "../board/folder_content_sql.js";
-import { assignmentChangedCardNow } from "../cards/card_item_rules.js";
 import { patchDecidedCardTx } from "../cards/control_plane/card_patch.js";
-import { assigneeToFields } from "../cards/control_plane/card_models.js";
 import type { CardRow } from "../cards/control_plane/card_types.js";
-import { decideCardTransition } from "../cards/state/card_decision.js";
-import { decodeCardDecision, type DecodedCardWrite } from "../cards/state/card_decision_decoder.js";
 import type { CardCommand } from "../cards/state/card_decision_facts.js";
-import { remainingCardEvidence } from "../cards/state/card_remaining_evidence.js";
 import { appendFolderOperation } from "../folders/folder_operation_store.js";
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import type {
@@ -42,31 +38,7 @@ function deletionCommands(card: CardRow, sessionId: string): CardCommand[] {
   if (card.assignee_session_id !== sessionId) return commands;
   const keepsStatus = STATUSES_KEPT_WITHOUT_ASSIGNEE.has(card.status)
     || (card.status === "blocked" && card.blocked_kind === "no_report");
-  if (!keepsStatus) commands.push({type:'SET_STATUS', status: "blocked", blockedKind: "no_report", blockedDetail: "담당 세션이 삭제됐습니다"});
-  commands.push({type:'PATCH_CARD_CONTROL', assignee: null});
-  return commands;
-}
-
-/** 명령을 차례로 판정하고 결과를 한 번의 카드 쓰기로 합친다. */
-function decideDeletionWrite(card: CardRow, sessionId: string, at: Date): DecodedCardWrite {
-  const actor = { kind: "system", sessionId: null, userId: null };
-  let current = card;
-  let merged: DecodedCardWrite | undefined;
-  for (const command of deletionCommands(card, sessionId)) {
-    const decision = decideCardTransition(current, [], remainingCardEvidence({ loaded: [] }), command, actor, at.getTime());
-    if (decision.kind !== "apply") throw new Error(`Card ${card.id} ${command.type} was not applied`);
-    const writes = decodeCardDecision(decision, {
-      card: current, command, actor, now: at, eventId: null,
-      values: { "command.control": assigneeToFields(null) },
-      lazy: { "formatted.replacement": () => assignmentChangedCardNow(at.toISOString(), null) },
-    });
-    for (const write of writes) {
-      current = { ...current, ...write.fields };
-      merged = { ...write, fields: { ...merged?.fields, ...write.fields } };
-    }
-  }
-  if (!merged) throw new Error(`Card ${card.id} has nothing to clear for the deleted session`);
-  return merged;
+  return [...commands,...clearAssignment(keepsStatus ? null : "blocked")];
 }
 
 export class SessionDeletionRepository implements SessionDeletionRepositoryPort {
@@ -99,7 +71,7 @@ export class SessionDeletionRepository implements SessionDeletionRepositoryPort 
       `;
       for (const card of cards) {
         const at = new Date();
-        const write = decideDeletionWrite(card, input.sessionId, at);
+        const write = decideAssignmentWrite(card, deletionCommands(card,input.sessionId), at);
         await patchDecidedCardTx(transaction, card, write, { actorKind: "system", actorSessionId: null }, null);
         await appendFolderOperation(transaction, {
           id: randomUUID(), folderId: card.folder_id, targetKind: "card", targetId: card.id,

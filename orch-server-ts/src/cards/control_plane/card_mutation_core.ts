@@ -1,3 +1,4 @@
+import { requireAttached } from "../detached_session.js";
 import type { FolderStatus, FolderOperationActorKind } from "@soulstream/mcp-contract";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
@@ -83,6 +84,10 @@ export class CardMutationCore {
     params: FolderMutateParams,
   ): Promise<{ operation: FolderOperationRow; eventId: number | null }> {
     await this.lockActorSessionTx(sql, params.actor.actorSessionId);
+    if (params.targetKind === "card" && params.actor.actorKind !== "user" && params.actor.actorSessionId) {
+      await sql`SELECT id FROM cards WHERE id=${params.targetId} FOR UPDATE`;
+      await requireAttached(sql,params.targetId,params.actor.actorSessionId);
+    }
     await params.preflight?.(sql);
     const operationId = randomUUID();
     const eventId = await this.appendFolderEventIfPresent(

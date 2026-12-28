@@ -88,7 +88,8 @@ export async function readCardRouteBody(options: CardRouteBodyOptions, cardId: s
   const detail = await service.getCard(cardId, allowedFolderIdsOf(folderAccess));
   if (!detail) throw new CardNotFoundError();
   assertCardFolder(folderAccess, detail.card.folder_id);
-  return reports ? { reports: detail.reports.map(serializeCardRow) } : {...serializeCardDetail(detail),...(actor && service.allowedTransitions?{allowedTransitions:await service.allowedTransitions(detail.card,actor)}:{})};
+  const detachAgents=!reports && isDirectPerson(actor) && isBoardFolderAllowed(folderAccess.access,folderAccess.folders,detail.card.folder_id,"edit") ? await service.detachSummary?.(detail.card) ?? null : null;
+  return reports ? { reports: detail.reports.map(serializeCardRow) } : {...serializeCardDetail(detail),detachAgents,detachedSessions:detail.detachedSessions?.map(serializeCardRow) ?? [],...(actor && service.allowedTransitions?{allowedTransitions:await service.allowedTransitions(detail.card,actor)}:{})};
 }
 
 export async function mutateCardRouteBody(...args: Parameters<typeof applyCardRouteMutation>) {

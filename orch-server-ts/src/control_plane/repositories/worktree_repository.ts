@@ -487,7 +487,7 @@ async function loadCreatorStates(
     status: string;
     updated_at: Date;
   }>>`
-    SELECT session_id, card_id, status, updated_at
+    SELECT session_id, COALESCE(card_id,(SELECT d.card_id FROM card_detached_sessions d WHERE d.session_id=sessions.session_id ORDER BY detached_at DESC LIMIT 1)) AS card_id, status, updated_at
     FROM sessions
     WHERE session_id = ANY(${ids}::TEXT[])
   `;

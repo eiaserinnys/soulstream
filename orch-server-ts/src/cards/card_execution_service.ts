@@ -1,3 +1,4 @@
+import { requireAttached } from "./detached_session.js";
 import { captureSteeringLaunchInvokers } from "../session/steering_delivery_invoker.js";
 import type { SqlClient as SteeringSqlClient } from "../control_plane/control_plane_types.js";
 import { ProfileUseDenied } from "../session/profile_use_access.js";
@@ -92,12 +93,14 @@ export class CardExecutionService {
   }
   async reserveTx(sql:RepositorySql,params:CardMutationParams & {idempotencyKey:string}):Promise<CardExecutionRequest> {
       const card=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${params.cardId} FOR UPDATE`)[0]!;
+      await requireAttached(sql,params.cardId,params.actorSessionId);
       const existing=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE idempotency_key=${params.idempotencyKey} OR keys ? ${params.idempotencyKey} LIMIT 1`)[0];
       const payload={cardId:params.cardId,expectedVersion:params.expectedVersion};
       if(existing){
         const prior=existing.keys[params.idempotencyKey];
         if(existing.card_id!==params.cardId || JSON.stringify(prior)!==JSON.stringify(payload)) throw failure("같은 요청 키의 내용이 다릅니다.",409,"request_key_conflict");
         if(existing.state==='failed'){
+          await requireAttached(sql,card.id,existing.session_id);
           if (existing.target.agentId) await this.options.requireProfile?.(params, existing.target.agentId, sql);
           const owner=(await sql`SELECT * FROM sessions WHERE session_id=${existing.session_id} AND card_id=${card.id}`)[0];
           return (await sql<CardExecutionRequest[]>`UPDATE card_execution_requests SET attempt_id=gen_random_uuid()::text,state='pending',sent=FALSE,error=NULL,execution=NULL,result_state=NULL,
@@ -285,7 +288,7 @@ export class CardExecutionService {
   private async response(row:CardExecutionRequest){return {card:(await this.options.cards.getCard(row.card_id))!.card,execution:{requestId:row.id,sessionId:row.session_id,state:row.state==='succeeded'?row.result_state??'started':'pending'}};}
 }
 function failure(message:string,statusCode:number,reason:CardExecutionRefusalReason,params?:CardErrorParams){return Object.assign(new Error(message),{statusCode,code:'CARD_EXECUTION_ERROR',reason,params});}
-async function activeAutomaticReservation(sql:RepositorySql,card:CardRow):Promise<string|null>{
+export async function activeAutomaticReservation(sql:RepositorySql,card:CardRow):Promise<string|null>{
   if(card.status==='running' && !card.assignee_session_id){
     const legacy=(await sql`SELECT payload_json->>'session_id' AS id FROM folder_operations WHERE target_id=${card.id} AND operation_type='dispatch_card' AND created_at>NOW() - (${CARD_EXECUTION_START_TIMEOUT_MS}::double precision * INTERVAL '1 millisecond') ORDER BY created_at DESC LIMIT 1`)[0];
     if(legacy?.id)return String(legacy.id);

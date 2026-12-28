@@ -179,6 +179,7 @@ export class CardMaintenanceService {
         const stored = prior.payload_json.result as Omit<UpdateUnstartedResult, "idempotent">;
         return { result: { ...stored, idempotent: true } };
       }
+      await sql`SELECT session_id FROM sessions WHERE session_id=${actorSessionId} FOR NO KEY UPDATE`;
       const locked = await lockCardTx(sql, params.cardId);
       await authorizeFolder(locked.folder_id);
       const command={...params,type:'UPDATE_UNSTARTED'} as const;
@@ -252,6 +253,7 @@ export class CardMaintenanceService {
         return { result: { ...stored, idempotent: true }, changes: [] };
       }
 
+      await sql`SELECT session_id FROM sessions WHERE session_id=${actorSessionId} FOR NO KEY UPDATE`;
       const locked = await lockCardsTx(sql, participantIds, new Map(participantIds.map(cardId => [cardId, cardId])));
       for (const card of locked.values()) await authorizeFolder(card.folder_id);
       const target = locked.get(params.targetCardId)!;
@@ -422,6 +424,7 @@ export class CardMaintenanceService {
         await authorizeFolder((await readCardOrFail(sql, params.cardId)).folder_id);
         return { result: prior.payload_json.result as BulkStatusItem };
       }
+      await sql`SELECT session_id FROM sessions WHERE session_id=${actorSessionId} FOR NO KEY UPDATE`;
       const locked = await lockCardTx(sql, params.cardId);
       await authorizeFolder(locked.folder_id);
       const previousStatus = locked.status;

@@ -240,6 +240,10 @@
     {
       "id": "060_card_external_refs.sql",
       "sha256": "540005b601162609de0001d11f7599b722fda5fcfa142f7fc6c48b3e3413a96e"
+    },
+    {
+      "id": "061_card_detached_sessions.sql",
+      "sha256": "274e39a00215cb92be6217078fe7a18ed6a8f6f4648ff74615e907e74f23987d"
     }
   ]
 }
