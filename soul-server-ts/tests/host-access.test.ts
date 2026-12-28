@@ -20,6 +20,7 @@ it.each(["win32", "linux"] as const)("intersects tool permissions independently 
     disallowed_tools: ["mcp__soulstream__search_skills"] }, task)).toEqual(["load_skill"]);
   expect(explicitTools(decision, "claude", agent, {})).toContain("ask_assistant");
   expect(explicitTools(decision, "claude", agent, {})).toContain("ask_person");
+  expect(explicitTools(decision, "claude", agent, {})).toContain("librarian");
   expect(explicitTools(decision, "claude", agent, {})).not.toContain("list_sessions");
 });
 it.each(["codex", "antigravity", "gemini"])("rejects only unlisted non-admin launches on %s", backend => {

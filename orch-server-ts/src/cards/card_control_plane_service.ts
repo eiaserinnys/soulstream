@@ -1,5 +1,6 @@
+import { isDirectPerson, linkQuestion, reserveQuestion, type Question as LibrarianQuestion } from "../librarian/questions.js";
 import { AnswerRefusal, personalAnswer, type PersonalDecision, type PersonalQuestion, type PersonalRequest } from "./personal_answer.js";
-import { recordRefusal } from "../audit/audit_writer.js";
+import { recordChange, recordRefusal } from "../audit/audit_writer.js";
 import { confirmMoveAccessLoss } from "../board/move_access_loss.js";
 import {recordReopen,lockTransitionCard,entered,projectTransitions,readPolicy,type Presets} from "./card_policy.js";
 import { CARD_EXECUTION_START_TIMEOUT_MS, readCardExecutionRegistration, type CardExecutionRequest } from "./card_execution_service.js";
@@ -230,6 +231,41 @@ export class CardControlPlaneService {
   setFolderStatus(params: FolderActorParams & { folderId: string; expectedVersion: number; status: FolderStatus; reason?: string | null; idempotencyKey?: string | null }) {
     return this.core.setFolderStatus(params);
   }
+  async allowsLibrarianReply(cardId:string,folderId:string,homeOwnerId:string|null) {
+    const [row]=await this.repoSql`SELECT 1 FROM cards c JOIN folders f ON f.id=c.folder_id
+      WHERE c.id=${cardId} AND f.id=${folderId} AND (f.kind='knowledge' OR (f.kind='home' AND f.home_user_id=${homeOwnerId}))
+        AND c.external_refs @> '[{"system":"atom","kind":"question"}]'`;
+    return !!row;
+  }
+  createLibrarianQuestion(folderId:string, question:LibrarianQuestion) {
+    return this.createWithQuestion({actorKind:"system",actorSessionId:null,folderId,omitAuditTitle:true,
+      title:question.first.title,request:question.first.text},question);
+  }
+  async settleLibrarianQuestion(cardId:string,note:string) {
+    // A reopened card has a new version. Replaying its original settlement
+    // would report success without changing the reopened card.
+    const [row]=await this.repoSql<{version:number}[]>`SELECT version FROM cards WHERE id=${cardId}
+      AND external_refs @> '[{"system":"atom","kind":"question"}]'
+      AND ((NOT archived AND status NOT IN ('done','cancelled')) OR EXISTS (
+        SELECT 1 FROM card_questions WHERE card_id=${cardId} AND session_id IS NULL
+          AND answer IS NULL AND withdrawn_at IS NULL))`;
+    if (!row) return;
+    const actor={actorKind:"system" as const,actorSessionId:null,cardId,
+      omitAuditTitle:true,idempotencyKey:"librarian-settle:"+cardId+":"+row.version};
+    const close=await this.prepareStatus({...actor,status:"done"});
+    await this.mutateCard(actor,"set_card_status",close.payload,async(sql,card,eventId,payload)=>{
+      await sql`UPDATE card_questions SET withdrawn_at=NOW(),withdrawal_reason=${note}
+        WHERE card_id=${cardId} AND answer IS NULL AND withdrawn_at IS NULL AND session_id IS NULL
+        AND id IN (SELECT payload_json->>'question_id' FROM folder_operations
+          WHERE target_kind='card' AND target_id=${cardId} AND operation_type='ask_card_question' AND actor_kind='system')`;
+      if (!card.archived && card.status!=="done" && card.status!=="cancelled")
+        await close.apply(sql,card,eventId,payload);
+      await sql`INSERT INTO card_comments(id,card_id,author_kind,kind,body)
+        VALUES(${randomUUID()},${cardId},'agent','note',${note})`;
+      await recordChange(sql,{action:"librarian.settled",channel:"system",itemKind:"card",itemId:cardId});
+      return true;
+    });
+  }
   createPersonalQuestion(request:PersonalRequest) {
     return this.createWithQuestion({actorKind:"system",actorSessionId:null,folderId:request.folderId,
       title:request.copy.title,request:request.request,assignee:{kind:"human",userId:request.link.receiver},
@@ -238,12 +274,12 @@ export class CardControlPlaneService {
   createCard(params: CreateCardParams) {
     return this.createWithQuestion(params);
   }
-  private async createWithQuestion(params: CreateCardParams, personal?:PersonalRequest) {
+  private async createWithQuestion(params: CreateCardParams, question?:PersonalRequest | LibrarianQuestion) {
     params = await this.prepareCreateCardParams(this.repoSql, params);
     const id=randomUUID();
     const prepared=await this.prepareCardAttachments(id,params);
     const a=assigneeToFields(params.assignee);
-    const result=await runCardMutation(id,params,()=>this.core.mutate(this.createCardMutation(params,id,prepared,personal)))
+    const result=await runCardMutation(id,params,()=>this.core.mutate(this.createCardMutation(params,id,prepared,question)))
       .catch(error=>translateAssigneeConflict(this.repoSql,error,a.assignee_session_id));
     if (!result.idempotent) {
       this.onMutation?.({result});
@@ -332,7 +368,9 @@ export class CardControlPlaneService {
     }
     return creator && await isEligibleBoardSessionForFolder(sql,creator,params.folderId) ? creator : null;
   }
-  private createCardMutation(params:CreateCardParams,id:string,prepared:PreparedCardAttachments | null,personal?:PersonalRequest):FolderMutateParams {
+  private createCardMutation(params:CreateCardParams,id:string,prepared:PreparedCardAttachments | null,question?:PersonalRequest | LibrarianQuestion):FolderMutateParams {
+    const personal=question && "link" in question ? question : undefined;
+    const librarian=question && "ids" in question ? question : undefined;
     const assignee=assigneeToFields(params.assignee);
     let firstQuestionId:string | undefined;
     return { folderId:params.folderId,targetKind:"card",targetId:id,operationType:"create_card",actor:params,
@@ -341,6 +379,7 @@ export class CardControlPlaneService {
       },
       idempotencyKey:params.idempotencyKey,payload:{ ...(personal && {personalAnswer:personal.link}),...(params.reviewSessionId ? {reviewSessionId:params.reviewSessionId} : {}),title:params.title,request:params.request,brief:params.brief ?? "",...(params.closeWhen === "machine" ? {closeWhen:params.closeWhen} : {}),attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
       apply:async (sql,eventId) => {
+        if (librarian) await reserveQuestion(sql,librarian.ids);
         await this.lockFolder(sql,params.folderId);
         await this.validateAssignee(sql,params.folderId,assignee.assignee_user_id);
         const reviewSessionId=await this.resolveReviewSession(sql,params);
@@ -353,8 +392,8 @@ export class CardControlPlaneService {
           await this.control?.requireProfile?.(params, assignee.assignee_agent_id, sql);
         }
         if (assignee.assignee_session_id) await assertSingleCardAssignee(sql,assignee.assignee_session_id,id);
-        // Quoted colleague input is literal. Never resolve a pasted path as a card attachment.
-        const sourceBody=personal ? "" : params.request;
+        // Quoted question input is literal. Never resolve a pasted path as a card attachment.
+        const sourceBody=question ? "" : params.request;
         await validateCardSourceRefsTx(sql,{cardId:id,actorKind:params.actorKind ?? "agent",actorSessionId:params.actorSessionId,body:sourceBody,existingRefs:[]});
         const legacyRefs=await resolveCardLegacySourceRefsTx(sql,{cardId:id,assigneeSessionId:assignee.assignee_session_id,actor:params,body:sourceBody,format:"markdown",attachments:params.attachments ?? [],
           ...(prepared===null ? {} : {skipLocations:prepared.skip})});
@@ -374,7 +413,8 @@ export class CardControlPlaneService {
             creation_owner(${params.actorUserId ?? null},${params.actorSessionId})
           )) RETURNING id,number,title`;
         if (params.dependsOn !== undefined) await replaceCardDependencies(sql,id,params.dependsOn,params.allowedFolderIds);
-        if (personal) firstQuestionId=await this.insertPersonalQuestion(sql,id,personal.first);
+        if (librarian) await linkQuestion(sql,id,librarian.ids);
+        if (question) firstQuestionId=await this.insertFirstQuestion(sql,id,question.first,!!librarian);
         await registerCardCreatedNoticeTx(sql,card!,params.actorSessionId);
       } };
   }
@@ -771,10 +811,10 @@ export class CardControlPlaneService {
     return {...result,card:savedCard,comment,previousStatus,questionChanged};
   }
   markCommentDelivered(cardId:string,commentId:string) { return this.repo.markCommentDelivered(cardId,commentId); }
-  private async insertPersonalQuestion(sql:RepositorySql,cardId:string,question:PersonalQuestion) {
+  private async insertFirstQuestion(sql:RepositorySql,cardId:string,question:PersonalQuestion,omitAuditTitle=false) {
     const card=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${cardId}`)[0]!;
     const {previous,...fields}=question;
-    const {params,questionId,payload,apply}=this.prepareQuestion({actorKind:"system",actorSessionId:null,cardId,...fields});
+    const {params,questionId,payload,apply}=this.prepareQuestion({actorKind:"system",actorSessionId:null,cardId,omitAuditTitle,...fields});
     await this.core.mutateTx(sql,{folderId:card.folder_id,targetKind:"card",targetId:cardId,actor:params,
       operationType:"ask_card_question",idempotencyKey:"ask-preview:"+questionId,
       payload:{...payload,...(previous && {previous})},apply:(tx,eventId)=>apply(tx,card,eventId)});
@@ -861,7 +901,7 @@ export class CardControlPlaneService {
       await this.patchDecisionWrites(sql,card,writes,params,eventId);
       if (!personal) return;
       // Resolve the temporary running state before any dispatcher or observer sees it.
-      if (personal.kind==="draft") await this.insertPersonalQuestion(sql,card.id,personal.draft);
+      if (personal.kind==="draft") await this.insertFirstQuestion(sql,card.id,personal.draft);
       else {
         const current=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${card.id}`)[0]!;
         const actor={actorKind:"system" as const,actorSessionId:null};
@@ -1041,6 +1081,11 @@ export class CardControlPlaneService {
     const card=await this.repo.getCard(params.cardId);
     if (!card) throw Object.assign(new Error("Card not found"),{ statusCode:404 });
     const clean=Object.fromEntries(Object.entries(payload).filter(([,v])=>v !== undefined));
+    // Connected apps also act as "user". Persist direct authorship while the
+    // authenticated actor is available, so later runs need no audit-log lookup.
+    if ((operationType==="answer_card_question" || operationType==="add_card_comment") &&
+        card.external_refs?.some(ref=>ref.system==="atom" && ref.kind==="question") && isDirectPerson(params))
+      clean.direct_person=true;
     let previousStatus:CardStatus | undefined,previousAssigneeSessionId:string | null | undefined,committedCard:CardRow | undefined;
     let personal:PersonalDecision|undefined;
     let deliveries:RegisteredCardNotice[]=[];

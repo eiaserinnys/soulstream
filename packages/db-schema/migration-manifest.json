@@ -236,6 +236,10 @@
     {
       "id": "059_knowledge_folder.sql",
       "sha256": "482a32ef3ee8d74f01496480dded7443d5862647680e41985900b4e9a23f2e3a"
+    },
+    {
+      "id": "060_card_external_refs.sql",
+      "sha256": "540005b601162609de0001d11f7599b722fda5fcfa142f7fc6c48b3e3413a96e"
     }
   ]
 }

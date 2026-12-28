@@ -1514,6 +1514,7 @@ export async function createLiveProductionApplication(
       nodePairing: nodePairingService,
       single: access.single,
       mainPas,
+      librarian: { ...librarianRoutes, issuer: config.soulstream_public_url },
       conversationSql: productionSql,
       archiveThaw,
       deadLetterStore,
@@ -2309,6 +2310,7 @@ type ProductionRouteOptionDeps = {
   readonly nodePairing?: NodePairingService;
   readonly single?: () => Promise<boolean>;
   readonly mainPas?: MainPas;
+  readonly librarian?: McpHostOptions["librarian"];
   readonly conversationSql?: SqlClient;
   readonly archiveThaw?: ThawService;
   readonly deadLetterStore?: Pick<FileEventIngressDeadLetterStore, "list">;
@@ -2356,6 +2358,7 @@ export function buildProductionRouteOptions({
   nodePairing,
   single,
   mainPas,
+  librarian,
   conversationSql,
   archiveThaw,
   deadLetterStore,
@@ -2588,6 +2591,7 @@ export function buildProductionRouteOptions({
     ...(ephemeralLlmRoutes === undefined ? {} : { ephemeralLlmRoutes }),
     ...(folderControlPlaneServiceProvider ? {
       mcpHostRoutes: {
+        librarian,
         teamSearch,
         ...(conversationSql && { askSql: conversationSql, isAskRun: (id: string) => isAskRun(conversationSql, id) }),
         workerRepositories: persistenceRepositoryProvider,

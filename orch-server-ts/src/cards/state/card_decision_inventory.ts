@@ -40,6 +40,7 @@ export const CARD_RUNTIME_SQL_WRITERS=[
  'cards/card_dispatch_runtime.ts:UPDATE',
  'cards/control_plane/card_patch.ts:UPDATE',
  'cards/control_plane/card_move.ts:UPDATE',
+ 'librarian/questions.ts:UPDATE',
 ] as const;
 
 /** Public entry families, independent of the state-dependent permission result. */

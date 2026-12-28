@@ -194,6 +194,10 @@ async function checkTool(
       await worktrees("use");
       break;
     }
+    case "librarian":
+      // The handler checks the configured session and eligibility on every call.
+      if (!context.callerSessionId || context.principal !== "internal") deny();
+      break;
     case "ask_person":
       // The ask run intentionally lacks use access to the recipient's home.
       if (!context.callerSessionId || !await options.isAskRun?.(context.callerSessionId)) deny();
