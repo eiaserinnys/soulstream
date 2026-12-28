@@ -13,14 +13,21 @@ import { useDashboardStore } from "../stores/dashboard-store";
 import { useUiEventTracker } from "../lib/ui-events";
 import { openBrowserNoticeTarget, subscribeBrowserAlerts, type BrowserNoticeTarget } from "./browser-notices";
 
-function devicePreferences(email?: string) {
+function deviceKey(email: string) {
+  return `soulstream-notifications-device:${email.trim().toLowerCase()}`;
+}
+
+export function readNotificationDevice(email?: string) {
   try {
-    const user = email?.trim().toLowerCase();
-    const prefs = user ? JSON.parse(localStorage.getItem(`soulstream-notifications-device:${user}`) ?? "{}") : {};
-    return { enabled: prefs?.browserEnabled !== false, silent: prefs?.silent === true };
+    const prefs = email?.trim() ? JSON.parse(localStorage.getItem(deviceKey(email)) ?? "{}") : {};
+    return { browserEnabled: prefs?.browserEnabled !== false, silent: prefs?.silent === true };
   } catch {
-    return { enabled: true, silent: false };
+    return { browserEnabled: true, silent: false };
   }
+}
+
+export function writeNotificationDevice(email: string, prefs: ReturnType<typeof readNotificationDevice>) {
+  localStorage.setItem(deviceKey(email), JSON.stringify(prefs));
 }
 
 export function useNotification(enabled = true, email?: string) {
@@ -45,8 +52,8 @@ export function useNotification(enabled = true, email?: string) {
   /** 브라우저 알림 표시 */
   const showNotification = useCallback(
     (title: string, body: string, tag?: string, source?: BrowserNoticeTarget) => {
-      const prefs = devicePreferences(email);
-      if (!enabled || !prefs.enabled) return;
+      const prefs = readNotificationDevice(email);
+      if (!enabled || !prefs.browserEnabled) return;
       if (typeof Notification === "undefined") return;
       if (Notification.permission !== "granted") return;
 
