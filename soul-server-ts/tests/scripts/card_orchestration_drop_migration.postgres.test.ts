@@ -28,7 +28,7 @@ describeWithPostgres("card orchestration ledger drop migration", () => {
       prefix: "card_orchestration_drop",
       dockerUser: "card_orchestration_drop",
       dockerPassword: "card_orchestration_drop",
-      dockerDatabase: "card_orchestration_drop_db",
+      dockerDatabase: "card_orchestration_drop_test_db",
     });
     sql = postgres(lease.url, { max: 1, idle_timeout: 1, onnotice: () => {} });
     await sql.unsafe(readFileSync(SCHEMA_PATH, "utf8"));
