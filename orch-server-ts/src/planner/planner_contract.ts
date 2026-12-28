@@ -14,6 +14,8 @@ export interface PlannerBlockDto {
 export interface PlannerFolderDto {
   folder: Record<string, unknown>;
   page: PageDto;
+  canOpenPage?: boolean;
+  canEditPage?: boolean;
   itemCounts: Record<string, number>;
   itemTotal: number;
   completedItemCount: number;
@@ -41,13 +43,18 @@ export interface PlannerTodayDto {
 export interface PlannerFolderDetailDto {
   folder: Record<string, unknown>;
   page: PageDto;
+  canOpenPage?: boolean;
+  canEditPage?: boolean;
   blocks: PlannerBlockDto[];
   cards: Record<string, unknown>[];
   subfolders: PlannerPageSlice<Record<string, unknown>>;
   sessions: PlannerPageSlice<PlannerSessionDto>;
 }
 
-export interface PlannerPageInput { cursor?: string; limit: number }
+export interface PlannerPageInput {
+  cursor?: string;
+  limit: number;
+}
 export const PLANNER_READ_PAGE_LIMITS = {
   starredFolders: { default: 50, max: 100 },
   folder: { default: 20, max: 50 },
@@ -57,13 +64,28 @@ export interface PlannerReader {
   visible: string[] | null;
   sessions: string[] | null;
   viewer: import("./person_stars.js").StarViewer | undefined;
-  can: (id:string, action:"view"|"edit")=>Promise<boolean>;
+  can: (id: string, action: "view" | "edit") => Promise<boolean>;
 }
 
 export interface PlannerReadProvider {
-  getStarredFolders(input: PlannerPageInput, reader: PlannerReader): Promise<PlannerPageSlice<PlannerFolderDto>>;
+  getStarredFolders(
+    input: PlannerPageInput,
+    reader: PlannerReader,
+  ): Promise<PlannerPageSlice<PlannerFolderDto>>;
   getToday(reader: PlannerReader): Promise<PlannerTodayDto>;
-  getFolder(folderId: string, input: { limit: number; includeCompleted?: boolean }, reader: PlannerReader): Promise<PlannerFolderDetailDto | null>;
-  getSubfolders(folderId: string, input: PlannerPageInput, reader: PlannerReader): Promise<PlannerPageSlice<Record<string, unknown>>>;
-  getSessions(folderId: string, input: PlannerPageInput, reader: PlannerReader): Promise<PlannerPageSlice<PlannerSessionDto>>;
+  getFolder(
+    folderId: string,
+    input: { limit: number; includeCompleted?: boolean },
+    reader: PlannerReader,
+  ): Promise<PlannerFolderDetailDto | null>;
+  getSubfolders(
+    folderId: string,
+    input: PlannerPageInput,
+    reader: PlannerReader,
+  ): Promise<PlannerPageSlice<Record<string, unknown>>>;
+  getSessions(
+    folderId: string,
+    input: PlannerPageInput,
+    reader: PlannerReader,
+  ): Promise<PlannerPageSlice<PlannerSessionDto>>;
 }

@@ -1,3 +1,4 @@
+import { multiUserState } from "../settings/multi_user.js";
 import { settingsGrants } from "../admin/settings_grants.js";
 import type { AdminAccessProvider } from "../admin/admin_access.js";
 import { setupPayload, type BackendSetup } from "../admin/backend_setup.js";
@@ -173,6 +174,7 @@ export function createLiveDashboardAccessProvider(
       return {
         ...(pages.length ? { settingsPages: pages } : {}),
         isAdmin: user?.isAdmin === true,
+        canUsePlanner: !!user && !user.disabled && (user.isAdmin || !!repository.roleSql && (await multiUserState(await repository.roleSql())).enabled),
         ...setupPayload(user?.isAdmin === true && !user.disabled, await options.backendSetup?.policy(email) ?? null),
         slackId: user?.slackId ?? null,
         dashboardAccess: accessPayload(accessForUser(user)),
