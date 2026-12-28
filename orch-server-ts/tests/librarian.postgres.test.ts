@@ -497,6 +497,12 @@ it("asks once, limits disclosure and only reads eligible human replies on later 
   expect((await call(list)).structuredContent).toMatchObject({
     questions: [{ answer: answer.answer, comments: [comment.body] }],
   });
+  writers = [adminId];
+  expect.soft((await call(list)).structuredContent).toMatchObject({
+    questions: [{ card_id: cardId, answer: null, selected_option: null, comments: [] }],
+    exclude_card_ids: ids,
+  });
+  writers = [reader, adminId];
   const regular = (await get()).next_run_at;
   send.mockRejectedValueOnce(Error("offline"));
   await tick(0.1);
@@ -610,7 +616,7 @@ it("asks once, limits disclosure and only reads eligible human replies on later 
   expect(JSON.stringify(audit)).not.toContain(ask.title);
   expect(JSON.stringify(audit)).not.toContain(ask.text);
 
-  // A deleted source must not hide a separate, answered Knowledge case.
+  // Keep open cases excluded when their Atom permissions cannot be verified.
   readers.push(viewer!.id);
   const shared = await call(ask);
   const sharedId = String(shared.structuredContent?.card_id);
@@ -630,13 +636,14 @@ it("asks once, limits disclosure and only reads eligible human replies on later 
   for (failure of ["unknown", "down"]) {
     expect.soft((await call(list)).structuredContent).toMatchObject({
       questions: [
-        { card_id: sharedId, card_ids: ids, answer: "Still visible" },
+        { card_id: sharedId, card_ids: ids, answer: null, selected_option: null, comments: [] },
         { card_id: limited.id, card_ids: privateAsk.card_ids, answer: null, selected_option: null, comments: [] },
       ],
       exclude_card_ids: [...ids, ...privateAsk.card_ids],
     });
   }
   failure = "";
+  writers = [reader, adminId];
   expect((await call(list)).structuredContent).toMatchObject({
     questions: [{ answer: "Still visible" }, { answer: "Editor answer", comments: ["Editor comment"] }],
   });
