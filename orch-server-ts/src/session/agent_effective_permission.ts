@@ -439,7 +439,7 @@ export async function resolveAgentEffectivePermission(
   }
   // Only the receiving launch chain carries the ask restriction. A completion
   // notice steering the asker retains the ordinary delivery rules.
-  const ask = [...launchHomeOwners].some(owner => owner !== originalInvoker);
+  const ask = originalInvoker !== "" && [...launchHomeOwners].some(owner => owner !== originalInvoker);
   const admin = !ask && terms.every(term => term.admin);
   const homeTerms = ask ? terms.map(term =>
     term.kind === "profile" || term.kind === "owner" ? term : { ...term, admin: false }) : terms;

@@ -10,6 +10,8 @@ import {
   createSessionStartSources,
 } from "../src/control_plane/repositories/session_read_composite.js";
 import type { McpHostOptions } from "../src/mcp/types.js";
+import { InMemoryNodeRegistry } from "../src/node/registry.js";
+import { SessionCommandRouter } from "../src/session/session_command_router.js";
 import { SessionCreateNodeSelectionError } from "../src/session/session_create_node_selector.js";
 import { createSessionCreateLifecycle } from "../src/session/session_create_lifecycle.js";
 import { authorizeTool, visibleSessionResults } from "../src/mcp/owner_access.js";
@@ -137,6 +139,7 @@ it("limits both turns to shared data and verifies home placement from the launch
       await checkPrompts(start);
       await expect(scope({ tool: "list_worktrees" })).rejects.toMatchObject({ statusCode: 403 });
       const child = await resolveAgentEffectivePermission(sql, "child");
+      expect(child.explain("a").level).toBe("none");
       expect(child.explain("b").level).toBe("none");
       expect(child.access.restricted).toBe(true);
       if (aliceAdmin && bobAdmin) {
@@ -152,6 +155,40 @@ it("limits both turns to shared data and verifies home placement from the launch
         });
         expect(preview.access.restricted).toBe(true);
         expect(preview.explain("b").level).toBe("none");
+        // Alice's message is captured on the team assistant's launch, but the team has no personal starter.
+        await sql`INSERT INTO sessions(session_id,agent_id,pas_kind,folder_id)
+          VALUES ('team','agent','team','shared')`;
+        await sql`INSERT INTO sessions(session_id,agent_id,folder_id,caller_session_id)
+          VALUES ('home-run','agent','a','team'),('shared-child','agent','shared','home-run')`;
+        await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
+          VALUES ('session','home-run',ARRAY[${a!.id}::uuid],'{}')`;
+        const registry = new InMemoryNodeRegistry();
+        registry.registerNode({ type: "node_register", node_id: "local", supported_backends: ["claude"] });
+        const node = registry.getConnectedNode("local")!;
+        node.capabilities.non_admin_sandbox_v1 = true;
+        const router = new SessionCommandRouter({
+          registry,
+          resolveExecutionTier: async id =>
+            (await resolveAgentEffectivePermission(sql, id)).access.restricted ? "restricted" : "full",
+        });
+        for (const [agentSessionId, tier] of [
+          ["ask", "restricted"], ["child", "restricted"],
+          ["home-run", "full"], ["shared-child", "full"],
+        ] as const) {
+          const run = await resolveAgentEffectivePermission(sql, agentSessionId);
+          expect(run.access.restricted).toBe(tier === "restricted");
+          for (const folder of ["a", "b", "other"]) {
+            expect(run.explain(folder).level, folder).toBe(tier === "restricted" ? "none" : "manage");
+          }
+          const command = await router.prepareExecutionCommand(node, { type: "ensure_session_running", agentSessionId });
+          expect(command.required_execution_tier, agentSessionId).toBe(tier);
+        }
+        // A disabled starter also loses their identity, but still denies access.
+        await sql`UPDATE users SET disabled=true WHERE id=${a!.id}`;
+        const disabled = await resolveAgentEffectivePermission(sql, "ask");
+        expect(disabled.access.restricted).toBe(true);
+        for (const folder of ["a", "b"]) expect(disabled.explain(folder).level).toBe("none");
+        await sql`UPDATE users SET disabled=false WHERE id=${a!.id}`;
         const reply = await resolveAgentEffectivePermission(sql, "alice", undefined, [
           { kind: "session", sessionId: "ask" },
         ]);
