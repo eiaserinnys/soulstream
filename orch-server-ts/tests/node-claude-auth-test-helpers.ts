@@ -40,6 +40,7 @@ export type ClaudeAuthHarnessOptions<
   timeoutMs?: number;
   withholdAck?: (message: Record<string, unknown>) => boolean;
   sessionStore?: TSessionStore;
+  onPoolLogin?: (node: string) => void;
   usageSummary?: NodeClaudeAuthRouteOptions["usageSummary"];
 };
 
@@ -190,6 +191,7 @@ export function createClaudeAuthHarness(
       if (options.profileHttpError !== undefined) throw options.profileHttpError;
       return options.profileResponse ?? { statusCode: 200, body: { profiles: [] } };
     }),
+    onPoolLogin: options.onPoolLogin,
     usageSummary: options.usageSummary ?? { refreshNode: async () => poolUsageSnapshot() },
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
   };

@@ -232,3 +232,30 @@ describe("central Claude service", () => {
     expect(sent.at(-1)?.type).toBe("claude_central_pool_sync");
   });
 });
+
+it("records a credential change after syncing renewed tokens, never for an ordinary sync", async () => {
+  const repository = new InMemoryClaudeCentralAccountRepository([centralAccountRecord({ expiresAt: null })]);
+  const { service, nodeId } = createServiceHarness({
+    repository, fetch: async () => jsonResponse({ access_token: "new-access", refresh_token: "new-refresh", expires_in: 3600 }),
+  });
+  await service.sync.sendAll();
+  expect(service.lastCredentialChange(nodeId!)).toBeUndefined();
+  await service.refresh.runOnce();
+  await vi.waitFor(() => expect(service.lastCredentialChange(nodeId!)).toBe(CENTRAL_NOW_MS));
+});
+
+it("records a synced central login on the pool node", async () => {
+  const { service, nodeId } = createServiceHarness();
+  const login = await service.logins.start();
+  const state = new URL(login.auth_url!).searchParams.get("state");
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(jsonResponse({ access_token: "access", refresh_token: "refresh", expires_in: 3600, scope: "user:profile" }))
+    .mockResolvedValueOnce(jsonResponse({ account: { uuid: CENTRAL_ACCOUNT_ID }, email: "test@example.com", plan: "max" })));
+  try {
+    await service.logins.submitCode(login.login_id, "code#" + state);
+    await vi.waitFor(() => expect(service.lastCredentialChange(nodeId!)).toBe(CENTRAL_NOW_MS));
+  } finally {
+    vi.unstubAllGlobals();
+    service.logins.close();
+  }
+});

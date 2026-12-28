@@ -69,10 +69,12 @@ export class ClaudeCentralPoolSyncService {
   }
 
   /** 연결된 풀 지원 노드 전부에 보낸다. 한 노드 실패가 다른 노드를 막지 않는다. */
-  async sendAll(): Promise<void> {
+  async sendAll(onSent?: (nodeId: string) => void): Promise<void> {
     const nodes = this.registry.listConnectedNodes()
       .filter((node) => supportsClaudeAccountPool(node.capabilities));
-    await Promise.all(nodes.map((node) => this.sendToNode(node.nodeId)));
+    await Promise.all(nodes.map(async (node) => {
+      if (await this.sendToNode(node.nodeId)) onSent?.(node.nodeId);
+    }));
   }
 
   /**

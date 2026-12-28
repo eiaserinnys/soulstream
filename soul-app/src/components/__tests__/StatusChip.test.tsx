@@ -19,3 +19,11 @@ test('CardStatusChip detail은 범용 칩으로 옮긴 뒤에도 같은 바탕, 
   expect(screen.UNSAFE_getByType('Ionicons' as never).props).toEqual(expect.objectContaining({ name: 'ellipse', size: STATUS_DOT_SIZE, color: LIGHT_COLORS.successText }));
   expect(chip.props.children.flat().filter((part: unknown) => typeof part === 'string').join('')).toContain('실행');
 });
+
+test('sign-in wait overrides a supplied blocked label', () => {
+  const card = { id: 'waiting', status: 'blocked', blockedKind: 'no_report' } as const;
+  const now = { text: '', turn: 'outside', ask: null, sessionId: 'worker', updatedAt: '', system: { code: 'authWait' } } as const;
+  const screen = render(<><CardStatusChip card={{ ...card, now }} label="막힘" /><CardStatusChip card={card} label="막힘" /></>);
+  expect(screen.getByText(/로그인 대기/)).toBeTruthy();
+  expect(screen.getByText(/막힘/)).toBeTruthy();
+});

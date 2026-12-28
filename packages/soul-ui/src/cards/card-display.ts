@@ -2,7 +2,8 @@ import { cardBoardStatusLabel } from "../lib/card-board-status-labels";
 import type { CardRow } from "./card-types";
 import type { Translate } from "@soulstream/i18n";
 
-export function cardStatusLabel(card: Pick<CardRow, "status" | "blockedKind"> & Partial<Pick<CardRow, "blockedDetail">>, t: Translate) {
+export function cardStatusLabel(card: Pick<CardRow, "status" | "blockedKind"> & Partial<Pick<CardRow, "blockedDetail" | "now">>, t: Translate) {
+  if (card.status === "blocked" && card.blockedKind === "no_report" && card.now?.system?.code === "authWait") return t("cards.authWait");
   if (card.status === "blocked") return card.blockedKind === "question" ? t("cards.question") : card.blockedKind === "limit" ? t("cards.quotaWait") : t("cards.blocked");
   return cardBoardStatusLabel(card.status, t);
 }

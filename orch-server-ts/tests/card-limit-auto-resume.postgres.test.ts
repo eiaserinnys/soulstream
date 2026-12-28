@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
 import { upsertSystemSetting } from "./helpers/schema_test_setup.js";
-import { appendCardEventTx, recordWorkReceipt } from "./card-work-postgres-fixture.js";
+import { appendCardEventTx, consumeCardDelivery, recordWorkReceipt } from "./card-work-postgres-fixture.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
@@ -75,6 +75,64 @@ describe("short quota windows resume the card assignee automatically", () => {
     await dispatcher.drain();
     return id;
   }
+  it("resumes once per sign-in failure and waits for fresh usage, credentials and room", async () => {
+    const id = await makeCard();
+    let freshUsage = false, credential = 0, full = true;
+    const sent: string[] = [];
+    const check = new CardDispatcher({
+      defaultNodeId: () => "node", repository: repo, cards: async () => cards, launch, warn,
+      resolveTarget: () => ({ ...target(), freshUsage, claudePool: true }),
+      lastCredentialChange: () => credential, isNodeSaturated: () => full,
+      notify: async () => {}, abandonDelivery: async () => {},
+      deliveryExists: async key => (await deliveries.get(key))?.aggregate_state === "consumed",
+      sendMessage: async (session, text, delivery) => {
+        expect(text).toContain("Provider sign-in was restored.");
+        sent.push(delivery!.deliveryId);
+        await consumeCardDelivery(h, delivery!.deliveryId, session);
+      },
+    });
+    async function fail() {
+      const event = await recordWorkReceipt(h, "owner", "error", null, "auth_required");
+      await dispatcher.sessionEnded("owner");
+      await dispatcher.drain();
+      expect((await cards.getCard(id))?.card.now?.system?.code).toBe("authWait");
+      return event;
+    }
+    const first = await fail();
+    await h.sql`UPDATE cards SET assignee_session_id='pas' WHERE id=${id}`;
+    expect(await repo.authWaiting()).toEqual([]);
+    await h.sql`UPDATE cards SET assignee_session_id='owner', now=NULL WHERE id=${id}`;
+    expect(await repo.authWaiting()).toEqual([]);
+    await cards.updateCardNow({ actorKind: "system", actorSessionId: null, cardId: id, now: "Waiting", turn: "outside", system: { code: "authWait" } });
+    await check.checkLimits();
+    freshUsage = true;
+    await check.checkLimits();
+    full = false;
+    await check.checkLimits();
+    credential = Date.now() + 1000;
+    available = false;
+    await check.checkLimits();
+    available = true;
+    freshUsage = false;
+    await check.checkLimits();
+    freshUsage = true;
+    full = true;
+    await check.checkLimits();
+    expect(sent).toEqual([]);
+    full = false;
+    await check.checkLimits();
+    await check.checkLimits();
+    expect(sent, JSON.stringify(warn.mock.calls)).toEqual([`card-auth-resume:${id}:owner:${first}`]);
+    expect((await cards.getCard(id))?.card).toMatchObject({ status: "running", now: { system: { code: "authResumed" } } });
+    const second = await fail();
+    await h.sql`UPDATE sessions SET termination_event_id=${first} WHERE session_id='owner'`;
+    await check.checkLimits();
+    expect(sent).toHaveLength(1);
+    await h.sql`UPDATE sessions SET termination_event_id=${second} WHERE session_id='owner'`;
+    await check.checkLimits();
+    expect(sent).toEqual([first, second].map(event => `card-auth-resume:${id}:owner:${event}`));
+  });
+
   async function limitHit(endedAt: number, resetsAt: number | null) {
     await recordWorkReceipt(h, "owner", "error", null, "limit_hit");
     if (resetsAt !== null)

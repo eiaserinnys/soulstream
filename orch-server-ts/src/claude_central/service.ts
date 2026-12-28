@@ -63,6 +63,12 @@ export class ClaudeCentralService {
   readonly logins: ClaudeCentralLoginService;
   readonly refresh: ClaudeCentralTokenRefreshService;
   readonly usage: ClaudeCentralUsageService;
+  private readonly credentialChanges = new Map<string, number>();
+  readonly recordPoolLogin = (nodeId: string) => {
+    this.credentialChanges.set(nodeId, this.now());
+  };
+  lastCredentialChange(nodeId: string) { return this.credentialChanges.get(nodeId); }
+
   readonly sync: ClaudeCentralPoolSyncService;
 
   private readonly repository: ClaudeCentralAccountRepository;
@@ -99,7 +105,7 @@ export class ClaudeCentralService {
       now: this.now,
       onAccountLoggedIn: (account) => {
         this.notifiedNeedsRelogin.delete(account.id);
-        void this.sync.sendAll();
+        void this.sync.sendAll(this.recordPoolLogin);
       },
     });
     this.refresh = new ClaudeCentralTokenRefreshService({
@@ -107,7 +113,7 @@ export class ClaudeCentralService {
       clientId: options.clientId,
       fetch: options.fetch,
       now: this.now,
-      onRefreshed: () => { void this.sync.sendAll(); },
+      onRefreshed: () => { void this.sync.sendAll(this.recordPoolLogin); },
       onRejected: (account) => {
         this.handleReloginNeeded(account);
         void this.sync.sendAll();

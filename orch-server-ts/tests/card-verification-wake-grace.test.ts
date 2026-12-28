@@ -16,7 +16,7 @@ function fixture(connected: boolean, elapsed: number) {
   const abandonDelivery = vi.fn(async () => {});
   const dispatcher = new CardDispatcher({ defaultNodeId:()=>"node-a",
     repository: {
-      limited: async () => [], awaitingVerification: async () => [card],
+      authWaiting: async () => [], limited: async () => [], awaitingVerification: async () => [card],
       ownerSession: async () => owner,
     } as never,
     cards: async () => ({ setCardStatus, resumeVerificationCard, getCard: async () => ({ card: current, questions: [] }) }) as never,

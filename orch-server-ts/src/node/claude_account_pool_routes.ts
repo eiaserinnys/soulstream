@@ -12,6 +12,7 @@ export type ClaudeAccountPoolRouteOptions = {
   viewer?: ResolveViewer;
   readonly registry: InMemoryNodeRegistry;
   readonly bridge: SessionCommandTransportBridge;
+  readonly onPoolLogin?: (nodeId: string) => void;
   readonly usageSummary: Pick<UsageSummaryService, "refreshNode">;
   readonly timeoutMs?: number;
 };
@@ -200,6 +201,7 @@ async function sendPoolCommand(
     if (response.success !== true) return sendNodeRejection(reply, response);
 
     const flowDone = action.successAction === "login_flow_done" && loginFlowIsDone(response.data);
+    if (flowDone) options.onPoolLogin?.(nodeId);
     const shouldRefresh = action.refresh === true && (
       action.successAction !== "login_flow_done" || flowDone
     );

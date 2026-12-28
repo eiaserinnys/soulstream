@@ -32,3 +32,11 @@ it("keeps configured card links firing for a system no-report block", async () =
       payload_json:{status:"blocked"}},snapshot:{folder:{id:"folder"},card:null}}} as never;
   expect(buildCardChangeNotification(change)).toBeNull();
 });
+
+it("offers replacement only if the supervisor cannot wait for sign-in", () => {
+  const notice = buildCardBlockedNotice({
+    id: "id", number: 1, title: "작업", blocked_detail: null, blocked_kind: "no_report",
+    assignee_session_id: "session", node_id: "node", assignee_agent_id: "agent", model_preset: "preset",
+  }, { node_id: "node", agent_id: "agent", model_preset: "preset", termination_reason: "auth_required" });
+  expect(notice).toContain("다시 로그인하면 자동으로 이어집니다. 기다릴 수 없을 때만 dispatch_work에 card_id와 replace_assignee=true");
+});

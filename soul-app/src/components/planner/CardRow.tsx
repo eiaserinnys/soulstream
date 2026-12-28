@@ -33,7 +33,7 @@ import { AttachmentReadContextProvider } from '../../navigation/ContentLinkConte
 const SHORT_TITLE_STATUSES: ReadonlySet<CardDto['status']> = new Set(['review', 'awaiting_verification', 'cancelled']);
 const SHORT_POSTIT_STATUSES: ReadonlySet<string> = new Set(['blockedQuestion', 'awaiting_verification', 'review']);
 
-export function CardStatusChip({ card, title = false, board = false, postIt = false, detail = false, label, colors, tone, surface, testID, flush = false }: { card: Pick<CardDto, 'id' | 'status' | 'blockedKind'>; testID?: string; title?: boolean; board?: boolean; postIt?: boolean; detail?: boolean; label?: string; colors?: ColorScheme; tone?: 'error'; surface?: string; flush?: boolean }) {
+export function CardStatusChip({ card, title = false, board = false, postIt = false, detail = false, label, colors, tone, surface, testID, flush = false }: { card: Pick<CardDto, 'id' | 'status' | 'blockedKind' | 'now'>; testID?: string; title?: boolean; board?: boolean; postIt?: boolean; detail?: boolean; label?: string; colors?: ColorScheme; tone?: 'error'; surface?: string; flush?: boolean }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const execution = useSyncExternalStore(subscribeCardWrites, () => cardExecutionState(card.id), () => undefined);
@@ -45,7 +45,8 @@ export function CardStatusChip({ card, title = false, board = false, postIt = fa
   const capsuleColor = tone === 'error' ? t.colors.error : card.status === 'running' ? t.colors.statusRunning : card.status === 'review' ? t.colors.warning : card.status === 'done'
     ? t.colors.statusCompleted : card.status === 'blocked' ? t.colors.warning : t.colors.statusIdle;
   const postItStatus = card.status === 'blocked' && card.blockedKind === 'question' ? 'blockedQuestion' : card.status;
-  const text = label ?? (
+  const text = card.status === 'blocked' && card.blockedKind === 'no_report' && card.now?.system?.code === 'authWait'
+    ? translate('cards:authWait') : label ?? (
     execution?.phase === 'pending' ? translate('cards:starting')
       : postIt && SHORT_POSTIT_STATUSES.has(postItStatus) ? translate(`app-cards:postit.status.${postItStatus}`)
       : board && card.status === 'todo' ? translate('cards:draft')

@@ -42,6 +42,8 @@ export function resolveCardTarget(
       agentId: selection.profileId,
       modelPreset: selection.modelPresetId ?? null,
       available: availability?.available ?? true,
+      freshUsage: availability?.usage_warning === false,
+      claudePool: Boolean(availability?.account_pool),
       reason: availability?.reason_label ?? availability?.reason ?? null,
     };
   } catch (error) {

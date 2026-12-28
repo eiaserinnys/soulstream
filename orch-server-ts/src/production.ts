@@ -1199,6 +1199,7 @@ export async function createLiveProductionApplication(
   cardDispatchRuntime=await createCardDispatchRuntime({sqlResolver,profileUse,router:runtimeServices.sessionRouter,bridge:runtimeServices.sessionBridge,
     isInventoryPending: sessionReconciliation.isInventoryPending,
     resolveAccountLanguage: email => resolveAccountLanguage(dbCatalogRepository.userPreferencesRepository, email),
+    lastCredentialChange: node => claudeCentralService?.lastCredentialChange(node),
     availability:providers.modelPresetAvailability,notifier:pushNotifier,admin:providers.adminUsersRoutes.provider,
     broadcaster:runtimeServices.sessionBroadcaster,defaultExecutionNodeId:defaultExecutionNode.current,warn:context.warn,
     systemTimezone:installationSettings.systemTimezone,
@@ -2785,6 +2786,7 @@ export function buildProductionRouteOptions({
     contextBundleRoutes: providers.contextBundleRoutes,
     nodeClaudeAuthRoutes: {
       ...providers.nodeClaudeAuthRoutes,
+      onPoolLogin: claudeCentral?.recordPoolLogin,
       viewer: providers.usageSummaryRoutes.viewer,
       registry: runtime.registry,
       bridge: runtime.sessionBridge,
