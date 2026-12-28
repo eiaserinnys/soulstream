@@ -46,6 +46,7 @@ import { V3_CARD_GAP_PX } from "../v3/v3-layout-metrics";
 import { useIsIndexDesign } from "../v3/v3-dashboard-styles";
 import { ContradictionsTab } from "./ContradictionsTab";
 import { AgentOwnersTab } from "./AgentOwnersTab";
+import { LibrarianTab } from "./LibrarianTab";
 import { PagePlacementTab } from "./PagePlacementTab";
 import { UserManagementTab } from "./UserManagementTab";
 import { AccessExplainTab } from "./AccessExplainTab";
@@ -158,7 +159,21 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
     else if (canManage || isAdmin) setKeepConnections(true);
   }, [open, selectedTab, canManage, isAdmin]);
   const showConnections = canManage || (open && keepConnections && selectedTab === "coding_agents");
-  const tabs = useMemo(() => visibleConfigTabs(isAdmin, t, showConnections, user?.settingsPages), [isAdmin, t, showConnections, user?.settingsPages]);
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    setEnabled(false);
+    if (!open || !isAdmin) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void (async () => {
+      try {
+        const response = await (api?.request ?? fetch)("/api/admin/multi-user", { signal });
+        if (response.ok && (await response.json()).enabled === true && !signal.aborted) setEnabled(true);
+      } catch { /* Keep the tab hidden until confirmed. */ }
+    })();
+    return () => controller.abort();
+  }, [open, isAdmin, api?.request]);
+  const tabs = useMemo(() => visibleConfigTabs(isAdmin, t, showConnections, user?.settingsPages, enabled), [enabled, isAdmin, t, showConnections, user?.settingsPages]);
 
   useEffect(() => {
     if (!selectedTab) {
@@ -312,6 +327,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 open && !mobileIndex ? <WebhooksTab request={api?.request} /> : null
               ) : selectedDefinition?.id === "contradictions" ? (
                 <ContradictionsTab request={api?.request} />
+              ) : selectedDefinition?.id === "librarian" ? (
+                open && !mobileIndex ? <LibrarianTab request={api?.request} /> : null
               ) : selectedDefinition?.id === "page_placement" ? (
                 <PagePlacementTab request={api?.request} />
               ) : selectedDefinition?.id === "agent_owners" ? (

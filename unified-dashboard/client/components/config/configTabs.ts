@@ -88,6 +88,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "session_review", label: "settings.tabs.session_review.label", description: "settings.tabs.session_review.description", group: "records", adminOnly: true, icon: ShieldCheck },
   { id: "contradictions", label: "settings.tabs.contradictions.label", description: "settings.tabs.contradictions.description", group: "records", adminOnly: true, icon: CircleAlert },
   { id: "page_placement", label: "settings.tabs.page_placement.label", description: "settings.tabs.page_placement.description", group: "records", adminOnly: true, icon: Library },
+  { id: "librarian", label: "settings.tabs.librarian.label", description: "settings.tabs.librarian.description", group: "records", adminOnly: true, icon: Library },
   { id: "agent_owners", label: "settings.tabs.agent_owners.label", description: "settings.tabs.agent_owners.description", group: "records", adminOnly: true, icon: Bot },
   { id: "users", label: "settings.tabs.users.label", description: "settings.tabs.users.description", group: "records", adminOnly: true, icon: Users },
   { id: "access_explain", label: "settings.tabs.access_explain.label", description: "settings.tabs.access_explain.description", group: "records", adminOnly: true, icon: ShieldCheck },
@@ -96,8 +97,8 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
 
 export const DEFAULT_CONFIG_TAB_ID = "appearance";
 
-export function visibleConfigTabs(isAdmin: boolean, translate: (key: string) => string, canManageAccounts = false, settingsPages: readonly string[] = []): ConfigTabDefinition[] {
-  return CONFIG_TABS.filter(tab => isAdmin || !tab.adminOnly || (tab.id !== "agent_owners" && settingsPages.includes(tab.id)) || (canManageAccounts && tab.id === "coding_agents")).map(tab => ({
+export function visibleConfigTabs(isAdmin: boolean, translate: (key: string) => string, canManageAccounts = false, settingsPages: readonly string[] = [], librarianEnabled = false): ConfigTabDefinition[] {
+  return CONFIG_TABS.filter(tab => tab.id === "librarian" ? isAdmin && librarianEnabled : isAdmin || !tab.adminOnly || (tab.id !== "agent_owners" && settingsPages.includes(tab.id)) || (canManageAccounts && tab.id === "coding_agents")).map(tab => ({
     ...tab,
     label: translate(tab.label),
     shortLabel: tab.shortLabel ? translate(tab.shortLabel) : undefined,

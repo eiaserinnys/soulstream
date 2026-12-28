@@ -126,9 +126,23 @@ describe("ConfigModal layout", () => {
     ({ container, root } = renderModal());
     await settleConfigModal();
     const names = [...document.querySelectorAll('[data-testid="config-category-nav"] button')].map(button => button.textContent);
-    expect(CONFIG_TABS).toHaveLength(36);
+    expect(CONFIG_TABS).toHaveLength(37);
     expect(names.indexOf('MCP')).toBeGreaterThanOrEqual(0);
     expect(names.slice(names.indexOf('에이전트'), names.indexOf('MCP') + 1)).toEqual(['에이전트', '컨텍스트 번들', 'MCP']);
+  });
+
+  it("refreshes Librarian visibility when reopening Settings", async () => {
+    let enabled = false;
+    vi.stubGlobal("fetch", async () => Response.json({ enabled }));
+    ({ container, root } = renderModal());
+    await settleConfigModal();
+    const nav = () => document.querySelector('[data-testid="config-category-nav"]')?.textContent;
+    expect(nav()).not.toContain("사서");
+    flushSync(() => root!.render(createElement(ConfigModal, { open: false, onOpenChange: vi.fn() })));
+    enabled = true;
+    flushSync(() => root!.render(createElement(ConfigModal, { open: true, onOpenChange: vi.fn() })));
+    await settleConfigModal();
+    expect(nav()).toContain("사서");
   });
 
   it("hides installation settings from non-administrators", async () => {
@@ -139,6 +153,7 @@ describe("ConfigModal layout", () => {
     expect(names).not.toContain("설치 환경");
     expect(names).toContain("내 활동");
     expect(names).not.toContain("감사 로그");
+    expect(names).not.toContain("사서");
   });
 
   it("keeps the outer panel from scrolling the settings columns together", async () => {
