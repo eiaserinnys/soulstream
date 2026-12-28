@@ -115,9 +115,12 @@ export async function tickLibrarian(options: LibrarianOptions, now = Date.now())
   const { settings, state, due, version, runVersion } = await read(sql);
   const id = settings.session_id;
   if (!id) return;
-  const extra = now < due;
-  if (extra) {
-    if (!state.last_run_at || state.last_result === "failed" ||
+  const retrying = state.last_result === "failed";
+  if (retrying && now < due) return;
+  // A failed claim has already recorded whether the attempt was extra.
+  const extra = retrying ? state.extra_at === state.last_run_at : now < due;
+  if (extra && !retrying) {
+    if (!state.last_run_at ||
         (state.extra_at && now < Date.parse(state.extra_at) + 86400000)) return;
     const open = await openQuestions(sql);
     if (!(await replies(sql,open.map(row => row.id),state.last_run_at)).length) return;

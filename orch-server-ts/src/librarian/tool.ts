@@ -27,7 +27,9 @@ export const librarian: McpToolHandler = async (options, args, context) => {
     const checked = await checkLibrarian(sql, deps, session, false);
     if (typeof checked === "string")
       return checked === "atom_unavailable" || checked === "atom_disconnected"
-        ? errorResult("Atom unavailable. No card was created.")
+        ? errorResult(args.action === "ask" ? "Atom unavailable. No card was created."
+          : args.action === "settle" ? "Atom unavailable. The question was not settled."
+          : "Atom unavailable. Questions could not be listed.")
         : denied();
     const service = await options.cards.cardServiceProvider?.();
     if (!service) return errorResult("Card service unavailable.");

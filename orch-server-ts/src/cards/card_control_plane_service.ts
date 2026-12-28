@@ -231,9 +231,9 @@ export class CardControlPlaneService {
   setFolderStatus(params: FolderActorParams & { folderId: string; expectedVersion: number; status: FolderStatus; reason?: string | null; idempotencyKey?: string | null }) {
     return this.core.setFolderStatus(params);
   }
-  async isKnowledgeQuestion(cardId:string,folderId:string) {
+  async allowsLibrarianReply(cardId:string,folderId:string,homeOwnerId:string|null) {
     const [row]=await this.repoSql`SELECT 1 FROM cards c JOIN folders f ON f.id=c.folder_id
-      WHERE c.id=${cardId} AND f.id=${folderId} AND f.kind='knowledge'
+      WHERE c.id=${cardId} AND f.id=${folderId} AND (f.kind='knowledge' OR (f.kind='home' AND f.home_user_id=${homeOwnerId}))
         AND c.external_refs @> '[{"system":"atom","kind":"question"}]'`;
     return !!row;
   }

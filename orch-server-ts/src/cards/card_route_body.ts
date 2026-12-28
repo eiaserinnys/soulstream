@@ -129,7 +129,7 @@ async function applyCardRouteMutation(options: CardRouteBodyOptions, operation: 
     const own = (operation === "answer_card_question" && verifiedAnswer === "question-session") ||
       (!!target.created_by_user_id && target.created_by_user_id === policy?.userId);
     if (scope.access.restricted && !own && policy && (operation==="answer_card_question" || operation==="add_card_comment")
-        && await service.isKnowledgeQuestion?.(target.id,target.folder_id))
+        && await service.allowsLibrarianReply?.(target.id, target.folder_id, operation === "answer_card_question" ? policy.userId : null))
       replyActor = await resolveActor();
     const personReply = isDirectPerson(replyActor);
     if (operation==="answer_card_question" && scope.access.restricted && !own && !reportAnswer && !personReply) throw folderAccessDeniedError();
@@ -138,7 +138,7 @@ async function applyCardRouteMutation(options: CardRouteBodyOptions, operation: 
     assertCardFolder(scope,target.folder_id,operation==="move_card" || body.archived===true ? "manage" : (own && control) || personReply ? "use":"edit");
   }
   if (operation === "move_card") await assertBodyFolder();
-  // Reuse the actor when the Knowledge reply exception already required authentication.
+  // Reuse the actor when the Librarian reply exception already required authentication.
   const resolvedActor = replyActor ?? await resolveActor();
   const actor = operation === "answer_card_question" && verifiedAnswer
     ? { ...resolvedActor, requireSteeringAttribution: true }

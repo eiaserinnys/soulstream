@@ -439,7 +439,8 @@ it("asks once, limits disclosure and only reads eligible human replies on later 
     card: string | undefined,
     body: object,
     who: Parameters<typeof mutateCardRouteBody>[5] = () => actor,
-  ) => mutateCardRouteBody(routes, op, card, { ...body, idempotencyKey: randomUUID() }, () => access, who);
+    scope = access,
+  ) => mutateCardRouteBody(routes, op, card, { ...body, idempotencyKey: randomUUID() }, () => scope, who);
   for (failure of ["down", "unknown"]) {
     const refused = await call(ask);
     expect(refused.isError).toBe(true);
@@ -496,10 +497,19 @@ it("asks once, limits disclosure and only reads eligible human replies on later 
   expect((await call(list)).structuredContent).toMatchObject({
     questions: [{ answer: answer.answer, comments: [comment.body] }],
   });
+  const regular = (await get()).next_run_at;
+  send.mockRejectedValueOnce(Error("offline"));
   await tick(0.1);
   await mutate("add_card_comment", cardId, { body: "Another" });
-  await tick(0.2);
   expect(send).toHaveBeenCalledTimes(2);
+  const failed = await get();
+  expect(failed.last_result).toBe("failed");
+  const retry = Date.parse(failed.next_run_at);
+  await tickLibrarian(options, retry - 1);
+  expect(send).toHaveBeenCalledTimes(2);
+  await tickLibrarian(options, retry);
+  expect(send).toHaveBeenCalledTimes(3);
+  expect(await get()).toMatchObject({ last_result: "started", next_run_at: regular });
   expect(await settle(cardId)).toMatchObject({ structuredContent: { settled: true } });
   expect(await sql`SELECT status FROM cards WHERE id=${cardId}`).toMatchObject([{ status: "done" }]);
   expect((await call(list)).structuredContent).toMatchObject({ exclude_card_ids: [] });
@@ -567,7 +577,11 @@ it("asks once, limits disclosure and only reads eligible human replies on later 
       expect(surfaces).not.toContain(secret);
   }
   const answerHome = { questionId: home.question, answer: "Editor reply" };
-  await cards.answerQuestion({ ...actor, cardId: home.id, ...answerHome });
+  await expect(mutate("answer_card_question", home.id, answerHome,
+    () => ({ ...actor, actorUserId: "unlinked@example.test" }), { ...access, policy: viewerAccess.policy },
+  )).rejects.toMatchObject({ statusCode: 403 });
+  const homeAccess = { ...access, policy: await readFolderPolicy(db.liveSql, reader) };
+  await mutate("answer_card_question", home.id, answerHome, () => actor, homeAccess);
   expect((await call(list)).structuredContent).toMatchObject({ questions: [{ answer: "Editor reply" }] });
   writers = [adminId];
   expect((await call(list)).structuredContent).toMatchObject({ questions: [{ answer: null }] });
@@ -646,7 +660,7 @@ it("asks once, limits disclosure and only reads eligible human replies on later 
     questions: [{ card_id: appId, answer: null, comments: [] }],
   });
   await tick(1.2);
-  expect(send).toHaveBeenCalledTimes(2);
+  expect(send).toHaveBeenCalledTimes(3);
   expect((await settle(appId)).isError).toBeFalsy();
   await cards.setCardStatus({ ...editor, cardId: appId, status: "todo" });
   expect((await call(list)).structuredContent).toMatchObject({ exclude_card_ids: ids });
