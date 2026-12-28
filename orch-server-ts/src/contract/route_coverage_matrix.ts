@@ -25,6 +25,7 @@ import { archiveRunRouteAuthRequirements } from "../admin/archive_run_routes.js"
 import { r2SettingsRouteAuthRequirements } from "../admin/r2_settings_routes.js";
 import { adminUsersRouteAuthRequirements } from "../admin/admin_users_routes.js";
 import { handoverRequirements } from "../admin/agent_owners_routes.js";
+import { librarianAuth } from "../librarian/librarian.js";
 import { coordinatorSettingsRouteAuthRequirements } from "../session/coordinator_settings_routes.js";
 import { cardDispatchSettingsRouteAuthRequirements } from "../cards/card_dispatch_settings_routes.js";
 import { atomRouteAuthRequirements } from "../atom/atom_routes.js";
@@ -106,6 +107,7 @@ export const routeCoverageOwners = [
   {owner:"admin.installation-settings",authRequirements:installationSettingsRouteAuthRequirements},
   {owner:"admin.default-execution-node",authRequirements:defaultExecutionNodeRouteAuthRequirements},
   {owner:"admin.summary-settings",authRequirements:summarySettingsRouteAuthRequirements},
+  {owner:"librarian.settings",authRequirements:librarianAuth},
   {owner:"coordinator.settings",authRequirements:coordinatorSettingsRouteAuthRequirements},
   {owner:"cards.settings",authRequirements:cardDispatchSettingsRouteAuthRequirements},
   { owner: "admin.users", authRequirements: { ...adminUsersRouteAuthRequirements, ...handoverRequirements, ...placementRequirements, ...r2SettingsRouteAuthRequirements, ...archiveStorageRouteAuthRequirements, ...archiveRunRouteAuthRequirements } },
