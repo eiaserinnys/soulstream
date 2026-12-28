@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { expect, it, vi } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
 import { MultiUserSection } from "./MultiUserSection";
 import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 enableReactAct();
 vi.stubGlobal("PointerEvent", MouseEvent);
+afterAll(() => vi.unstubAllGlobals());
 
 const click = async (selector: string) => {
   await act(async () => document.querySelector<HTMLElement>(selector)!.click());

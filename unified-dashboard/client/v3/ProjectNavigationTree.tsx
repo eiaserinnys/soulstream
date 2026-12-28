@@ -170,7 +170,7 @@ function ProjectTreeNode({
             <DisclosureActionIcon expanded={expanded} />
           </button>
         ) : <span className="v3-project-tree-toggle-spacer" />}
-        {!builtIn && <button
+        {builtIn ? <span aria-hidden="true" /> : <button
           type="button"
           className="v3-project-drag-handle"
           aria-label={t("folders.navigation.moveNamed", { name: node.folder.name })}

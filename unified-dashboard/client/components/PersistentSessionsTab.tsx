@@ -316,13 +316,13 @@ export function PersistentSessionsTab({ isAdmin, request, assignment, initialPer
         />)}
       </SettingsListSection> : loadError ? null : <FrameLoading inline label={t("jobs.common.loading")} />}
     </div>}>
-      {selected || canCreate ? <SettingsDetailHeader selectableTitle={Boolean(selected)}
+      {selected || canCreate ? <div className="min-w-0 [overflow-wrap:anywhere]"><SettingsDetailHeader selectableTitle={Boolean(selected)}
         title={selected ? selected.display_name ?? t("jobs.persistent.unnamed") : t("jobs.persistent.newPersistentSession")}
         subtitle={selected?.pas_kind === "main" ? t("admin.multi.main") : selected?.pas_kind === "team" ? t("jobs.persistent.team") : null}
         actions={selected ? <>
           {isAdmin && multiUserEnabled && selected.pas_kind !== "main" ? <TeamAssistantAction key={selected.session_id} session={selected} request={request} disabled={busy || details.pending} onSaved={applySaved} get={api.get} /> : null}
           {selected.pas_kind !== "main" && <Button type="button" size="sm" variant="outline" disabled={busy || details.pending || nodeUnknown} onClick={() => void release()}>{t("jobs.persistent.release")}</Button>}</> : null}
-      /> : null}
+      /></div> : null}
 
       {error && !selected ? <SettingsAlert key={error.key} scrollIntoView><span data-v3-selectable-content="true">{error.message}</span></SettingsAlert> : null}
 

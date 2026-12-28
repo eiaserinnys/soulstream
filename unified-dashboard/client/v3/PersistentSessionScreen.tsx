@@ -238,7 +238,8 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
   const readOpeningList = useCallback(async () => {
     const seeded = peekBootstrapSection('persistentSessions') as PersistentSessionList | null;
     if (!seeded || (sessionId && !seeded.sessions.some(session => session.session_id === sessionId))) return refreshPersistentReports();
-    return applyPersistentReports(seeded, {});
+    const sessions = [...seeded.sessions].sort((a,b) => Number(b.pas_kind === "main") - Number(a.pas_kind === "main"));
+    return applyPersistentReports({...seeded, sessions}, {});
   }, [refreshPersistentReports, sessionId]);
   // 설정창을 닫으면 PAS 창에 그대로 있는다. 영구 세션이 하나도 없던 빈 상태에서만 목록을 다시 읽어,
   // 방금 만들었거나 코딩 에이전트를 연결했으면 첫 세션으로 가거나 기본 세션 만들기를 이어 간다.
@@ -249,7 +250,7 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
     void refreshPersistentReports().then(result => {
       setListing(result);
       const first = result.sessions[0];
-      if (first) navigateDashboard(`/persistent/${encodeURIComponent(first.session_id)}`, true);
+      if (first && !result.create_defaults?.main_pas_missing) navigateDashboard(`/persistent/${encodeURIComponent(first.session_id)}`, true);
     }).catch(caught => setError(caught instanceof Error ? caught.message : String(caught)));
   }, [listing, refreshPersistentReports, sessionId]);
   useEffect(() => {
@@ -261,7 +262,7 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
       if (sessionId) consumeBootstrapSection('persistentSessions');
       setListing(result);
       if (!sessionId) {
-        if (result.sessions.length === 1) navigateDashboard(`/persistent/${encodeURIComponent(result.sessions[0]!.session_id)}`, true);
+        if (!result.create_defaults?.main_pas_missing && result.sessions.length === 1) navigateDashboard(`/persistent/${encodeURIComponent(result.sessions[0]!.session_id)}`, true);
         return;
       }
       const selectedSession = result.sessions.find(session => session.session_id === sessionId && session.persistent);
@@ -311,7 +312,7 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
       onToggleUsage={sessionId && usageAvailable && user?.email ? toggleWeeklyUsage : undefined}/>
     <main ref={mainRef} tabIndex={-1} className="persistent-session-main">
       {details.error && <div className="persistent-session-save-error"><SettingsAlert>{details.error}</SettingsAlert></div>}
-      {!frameReady && (loading ? <FrameLoading label={t("persistent.loading")} /> : error ? <FrameNotice>{errorContent}</FrameNotice> : !sessionId ? (listing && (listing.create_defaults.main_pas_missing || listing.sessions.length === 0) ? <PersistentSessionEmptyState api={api} defaults={listing.create_defaults} isAdmin={user?.isAdmin === true || user?.canManageAccounts === true} onOpenCodingAgents={() => setConfig({ tab: 'coding_agents', sessionId: null })} onCreate={() => setConfig({ tab: 'persistent', sessionId: null })}/> : <div className="persistent-session-choices">{listing?.sessions.map(session => <div key={session.session_id} data-pas-choice={session.session_id}><PersistentSessionChoiceRow session={session} selected={lastId === session.session_id} onSelect={() => navigateDashboard(`/persistent/${encodeURIComponent(session.session_id)}`)}/></div>)}</div>) : null)}
+      {!frameReady && (loading ? <FrameLoading label={t("persistent.loading")} /> : error ? <FrameNotice>{errorContent}</FrameNotice> : !sessionId ? (listing && (listing.create_defaults?.main_pas_missing || listing.sessions.length === 0) ? <PersistentSessionEmptyState api={api} defaults={listing.create_defaults} isAdmin={user?.isAdmin === true || user?.canManageAccounts === true} onOpenCodingAgents={() => setConfig({ tab: 'coding_agents', sessionId: null })} onCreate={() => setConfig({ tab: 'persistent', sessionId: null })}/> : <div className="persistent-session-choices">{listing?.sessions.map(session => <div key={session.session_id} data-pas-choice={session.session_id}><PersistentSessionChoiceRow session={session} selected={lastId === session.session_id} onSelect={() => navigateDashboard(`/persistent/${encodeURIComponent(session.session_id)}`)}/></div>)}</div>) : null)}
       {frameReady && <PersistentSessionChatView key={sessionId} sessionId={sessionId!} hideCardStatusTimelineRows noticeInputLines presentation="manuscript" composerAnchorRef={composerAnchorRef} {...chatProps}/>}
     </main>
     {frameReady && <>

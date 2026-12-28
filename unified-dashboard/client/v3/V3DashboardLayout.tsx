@@ -32,7 +32,7 @@ import { MobilePlannerTabs, useMobilePlannerMode } from "./MobilePlannerTabs";
 import { MobileProjectList } from "./MobileProjectList";
 import { FolderWorkspace } from "./FolderWorkspace";
 import { FolderDetailPane } from "./FolderDetailPane";
-import { FolderWorkspaceSections } from "./FolderWorkspaceSections";
+import { FolderWorkspaceSections, MemberHomePage } from "./FolderWorkspaceSections";
 import { FolderArchiveDialog } from "./FolderArchiveDialog";
 import { ProjectDialog, type ProjectDialogTarget } from "./ProjectDialog";
 import { saveProjectFormContext } from "./project-form-actions";
@@ -766,7 +766,7 @@ function V3DashboardContent() {
     onBlocksChanged={applyFolderBlocks}
   /> : null;
   const memberFolder = selectedFolderId && !showPlanner ? <div className="v3-task-detail-content">
-    {selectedFolderId === catalog?.homeFolderId ? folderSections : null}
+    <MemberHomePage folderId={selectedFolderId} homeFolderId={catalog?.homeFolderId}>{folderSections}</MemberHomePage>
     <FolderCardSection folderId={selectedFolderId} folders={catalog?.folders ?? []} nodeConnectivity={nodeConnectivity} />
     <div data-task-section="sessions">
       <FolderSessionHistory

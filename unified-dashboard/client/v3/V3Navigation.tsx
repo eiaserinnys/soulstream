@@ -318,7 +318,8 @@ export function V3Navigation({
           toggleStar: () => clearFolderStar(contextMenu.task),
           moveToParent: () => onMoveFolderToParent(contextMenu.task),
           complete: () => onCompleteFolder(contextMenu.task),
-        }, t) : contextMenu?.kind === "folder" ? buildProjectContextMenuActions({
+        }, t).filter(action => (starredContextFolder.kind ?? "normal") === "normal"
+          || action.label !== t("sessions.moveToFolder")) : contextMenu?.kind === "folder" ? buildProjectContextMenuActions({
           open: () => onSelectFolder(contextMenu.folder),
           copyId: () => navigator.clipboard.writeText(contextMenu.folder.id),
           createFolder: () => setProjectDialog({ mode: "create", parentFolderId: contextMenu.folder.id, parentName: contextMenu.folder.name }),

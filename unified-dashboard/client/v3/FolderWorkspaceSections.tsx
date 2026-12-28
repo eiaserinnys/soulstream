@@ -19,6 +19,14 @@ import type { PlannerFolder } from "./planner-data";
 import type { SessionNodeConnectivity } from "@seosoyoung/soul-ui/lib/session-node-connectivity";
 import { plannerEntryForFolder } from "./folder-workspace-model";
 
+export function MemberHomePage({folderId, homeFolderId, children}: {
+  folderId: string;
+  homeFolderId?: string | null;
+  children: React.ReactNode;
+}) {
+  return folderId === homeFolderId ? children : null;
+}
+
 export function FolderWorkspaceSections({
   pageOnly = false,
   folder,

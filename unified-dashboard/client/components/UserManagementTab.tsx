@@ -72,7 +72,7 @@ const EMPTY_FORM: UserFormState = {
   roleIds: [],
 };
 
-export function UserManagementTab({ isAdmin, request = fetch, initialEditor, onHandover, onOpenAccessExplain }: { isAdmin?: boolean; onHandover?: () => void; onOpenAccessExplain?: () => void; initialEditor?: "edit"; request?: typeof fetch } = {}) {
+export function UserManagementTab({ onMultiUserSaved, isAdmin, request = fetch, initialEditor, onHandover, onOpenAccessExplain }: { onMultiUserSaved?(enabled: boolean): void; isAdmin?: boolean; onHandover?: () => void; onOpenAccessExplain?: () => void; initialEditor?: "edit"; request?: typeof fetch } = {}) {
   const { t } = useTranslation();
   const initializedEditor = useRef(false);
   const saveInFlight = useRef(false);
@@ -208,7 +208,7 @@ export function UserManagementTab({ isAdmin, request = fetch, initialEditor, onH
         </div>
       </div>
 
-      {isAdmin && <MultiUserSection request={request} />}
+      {isAdmin && <MultiUserSection request={request} onSaved={onMultiUserSaved} />}
       <Invitations request={request} />
       <RolesAndGroups onOpenAccessExplain={onOpenAccessExplain} unavailable={loading || !!loadError} catalog={catalog} folders={folders} users={users} request={request} reload={load}/>
       {error && (

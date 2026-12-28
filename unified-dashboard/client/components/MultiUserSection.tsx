@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  AlertDialog, AlertDialogPopup, AlertDialogTitle, AlertDialogHeader, AlertDialogDescription,
-  AlertDialogFooter, Button, Switch, FrameLoading,
+  Dialog, DialogPopup, DialogTitle, DialogHeader, DialogDescription,
+  DialogFooter, DialogPanel, Button, Switch, FrameLoading,
 } from "@seosoyoung/soul-ui";
 
 type State = {
@@ -26,6 +26,7 @@ export function MultiUserSection({request, onSaved}: {request: typeof fetch; onS
     void request(endpoint, {signal: controller.signal}).then(async response => {
       if (!response.ok) throw new Error();
       const state: State = await response.json();
+      if (!Array.isArray(state.people) || typeof state.enabled !== "boolean" || !Number.isInteger(state.version)) throw new Error();
       if (!controller.signal.aborted) setData(state);
     }).catch(() => { if (!controller.signal.aborted) setError(t("admin.multi.failed")); });
     return () => controller.abort();
@@ -62,7 +63,7 @@ export function MultiUserSection({request, onSaved}: {request: typeof fetch; onS
     : <FrameLoading inline label={t("jobs.common.loading")} />;
   const missing = data.people.filter(person => !person.homeFolderId);
   const failure = error && <p role="alert" className="text-sm text-destructive-foreground">{error}</p>;
-  return <section className="min-w-0 space-y-2 rounded-floor border p-3 text-sm" data-v3-selectable-content="true">
+  return <section className="min-w-0 space-y-2 rounded-floor border border-border p-3 text-sm" data-v3-selectable-content="true">
     <div className="flex items-center justify-between gap-2">
       <h3 className="font-semibold" id="multi-user-label">{t("admin.multi.title")}</h3>
       <Switch ref={trigger} aria-labelledby="multi-user-label" checked={data.enabled} disabled={busy}
@@ -78,20 +79,22 @@ export function MultiUserSection({request, onSaved}: {request: typeof fetch; onS
       </div>}
     </>}
     {target === null && failure}
-    <AlertDialog open={target !== null} onOpenChange={open => { if (!open && !busy) { setTarget(null); setError(""); } }}>
-      <AlertDialogPopup finalFocus={trigger}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t("admin.multi.title")}</AlertDialogTitle>
-          <AlertDialogDescription>{target ? t("admin.multi.enable") : t("admin.multi.disable")}</AlertDialogDescription>
-        </AlertDialogHeader>
-        {failure}
-        <AlertDialogFooter>
+    <Dialog open={target !== null} onOpenChange={open => { if (!open && !busy) { setTarget(null); setError(""); } }}>
+      <DialogPopup role="alertdialog" showCloseButton={false} finalFocus={trigger}>
+        <DialogHeader>
+          <DialogTitle>{t("admin.multi.title")}</DialogTitle>
+        </DialogHeader>
+        <DialogPanel className="space-y-2" data-v3-selectable-content="true">
+          <DialogDescription>{target ? t("admin.multi.enable") : t("admin.multi.disable")}</DialogDescription>
+          {failure}
+        </DialogPanel>
+        <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={() => { setTarget(null); setError(""); }}>{t("admin.multi.cancel")}</Button>
           <Button disabled={busy} onClick={() => target !== null && void save(target)}>
             {error ? t("admin.users.retry") : target ? t("admin.multi.on") : t("admin.multi.off")}
           </Button>
-        </AlertDialogFooter>
-      </AlertDialogPopup>
-    </AlertDialog>
+        </DialogFooter>
+      </DialogPopup>
+    </Dialog>
   </section>;
 }

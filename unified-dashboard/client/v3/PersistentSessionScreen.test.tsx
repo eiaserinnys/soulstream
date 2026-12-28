@@ -193,6 +193,14 @@ it('draws the manual empty state for zero PAS without bootstrap and opens the cr
  await press('설정 닫기');
  expect(host.querySelector('[data-testid="config"]')).toBeNull();expect(mocks.navigate).toHaveBeenCalledWith('/persistent/made',true);
 });
+it('creates my missing main before routing to another visible session',async()=>{
+ mocks.list.mockResolvedValue({...emptyListing({bootstrap_enabled:true,main_pas_missing:true}),sessions:[session('other')]});
+ mocks.bootstrap.mockResolvedValue({created:true,session_id:'mine'});
+ await mount();
+ expect(mocks.bootstrap).toHaveBeenCalledTimes(1);
+ expect(mocks.navigate).toHaveBeenCalledWith('/persistent/mine',true);
+ expect(mocks.navigate).not.toHaveBeenCalledWith('/persistent/other',true);
+});
 it('blocks main bootstrap even when extra session defaults are available',async()=>{
  mocks.list.mockResolvedValue(emptyListing({bootstrap_enabled:true,main_unavailable_reason:'No access'}));await mount();
  expect(host.querySelector('[data-testid="persistent-empty-unavailable"]')).not.toBeNull();
