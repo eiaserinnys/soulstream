@@ -35,14 +35,18 @@ export async function provisionTestDatabase({
 
 function assertSafeTestUrl(value: string): URL {
   const url = new URL(value);
-  const database = url.pathname.slice(1).toLowerCase();
+  assertSafeTestDatabaseName(url.pathname.slice(1));
+  return url;
+}
+
+function assertSafeTestDatabaseName(name: string): void {
+  const database = name.toLowerCase();
   if (!/^[a-z0-9_]+$/.test(database)
     || !database.includes("test")
     || ["atom_db", "reverie", "soulstream", "serendipity"].some((name) =>
       database.includes(name))) {
     throw new Error(`unsafe TEST_DATABASE_URL database name: ${database}`);
   }
-  return url;
 }
 
 async function provisionDatabaseOnServer(value: string, prefix: string) {
@@ -103,14 +107,18 @@ async function provisionDockerDatabase({
   dockerPassword: string;
   dockerDatabase: string;
 }) {
+  assertSafeTestDatabaseName(dockerDatabase);
+  const databaseUrl = new URL("postgresql://127.0.0.1");
+  databaseUrl.username = dockerUser;
+  databaseUrl.password = dockerPassword;
+  databaseUrl.pathname = dockerDatabase;
   const container = startPostgresTestContainer({
     user: dockerUser,
     password: dockerPassword,
     database: dockerDatabase,
   });
-  const url = assertSafeTestUrl(
-    `postgresql://${dockerUser}:${dockerPassword}@127.0.0.1:${container.port}/${dockerDatabase}`,
-  ).toString();
+  databaseUrl.port = container.port;
+  const url = databaseUrl.toString();
   const sql = postgres(url, { max: 1, idle_timeout: 1, connect_timeout: 1 });
   let lastError: unknown = null;
   for (let attempt = 0; attempt < 60; attempt += 1) {
