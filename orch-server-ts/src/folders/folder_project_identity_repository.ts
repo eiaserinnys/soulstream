@@ -33,7 +33,8 @@ type OperationRow = Record<string, unknown> & {
 export class SqlFolderProjectIdentityRepository implements FolderProjectIdentityRepository {
   private readonly sqlResolver: FolderContentSqlResolver;
 
-  constructor(resolver: LiveDbSqlResolver, private readonly builtin?: { kind: "people_root" } | { kind: "home"; userId: string }) {
+  constructor(resolver: LiveDbSqlResolver, private readonly builtin?: { kind: "people_root" } | { kind: "home"; userId: string },
+    private readonly handover?: { from: string; destination: string }) {
     this.sqlResolver = new FolderContentSqlResolver(resolver);
   }
 
@@ -113,10 +114,14 @@ export class SqlFolderProjectIdentityRepository implements FolderProjectIdentity
       if (!locked[0] || locked[0].pageId !== input.binding.pageId) {
         throw new Error(`folder project identity mapping changed: ${input.binding.folderId}`);
       }
+      const handover = this.handover;
+      if (handover && (input.update.parentFolderId !== handover.destination || input.title !== locked[0].name ||
+          !(await transaction`SELECT 1 FROM folders WHERE id=${input.binding.folderId}
+            AND home_user_id=${handover.from}`).length)) throw protectedFolder();
       const siblingReorder = typeof input.update.sortOrder === "number"
         && input.update.parentFolderId === locked[0].parentFolderId;
-      if (input.title !== locked[0].name || input.archived !== locked[0].archived ||
-          (!siblingReorder && (hasOwn(input.update, "parentFolderId") || hasOwn(input.update, "sortOrder")))) {
+      if (!handover && (input.title !== locked[0].name || input.archived !== locked[0].archived ||
+          (!siblingReorder && (hasOwn(input.update, "parentFolderId") || hasOwn(input.update, "sortOrder"))))) {
         const [row] = await transaction`SELECT kind, home_user_id FROM folders WHERE id = ${input.binding.folderId}`;
         if (row?.kind !== "normal" && !(this.builtin?.kind === "home" && row?.home_user_id === this.builtin.userId)) throw protectedFolder();
       }
@@ -127,7 +132,7 @@ export class SqlFolderProjectIdentityRepository implements FolderProjectIdentity
         await assertParent(transaction, input.update.parentFolderId ?? null, input.binding.folderId);
       }
       const destination = input.update.parentFolderId ?? null;
-      const reason = hasOwn(input.update, "parentFolderId") && destination !== locked[0].parentFolderId
+      const reason = !handover && hasOwn(input.update, "parentFolderId") && destination !== locked[0].parentFolderId
         ? await confirmMoveAccessLoss(transaction, [{ folderId: input.binding.folderId }], destination, input.update.confirmAccessLoss, input.binding.folderId)
         : undefined;
       const pageCommit = await commitPage(transaction, input);
@@ -137,6 +142,8 @@ export class SqlFolderProjectIdentityRepository implements FolderProjectIdentity
       await transaction`
         UPDATE folders
         SET name = ${input.title},
+            kind = CASE WHEN ${!!handover} THEN 'normal' ELSE kind END,
+            home_user_id = CASE WHEN ${!!handover} THEN NULL ELSE home_user_id END,
             version = version + 1, updated_at = NOW(),
             archived = ${input.archived},
             sort_order = CASE WHEN ${hasSortOrder} THEN ${input.update.sortOrder ?? 0} ELSE sort_order END,

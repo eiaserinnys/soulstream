@@ -93,6 +93,7 @@ export interface FolderProjectIdentityServiceConfig {
   repository: FolderProjectIdentityRepository;
   createId?: () => string;
   createOperationId?: () => string;
+  afterCommit?: (publish: () => Promise<void>) => void;
   hydratePage: (pageId: string) => Promise<void>;
   onCommitted?: () => Promise<void>;
   onPageUpdated?: PageUpdatedObserver;

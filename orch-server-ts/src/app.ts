@@ -37,6 +37,7 @@ import { registerArchiveStorageRoutes, type ArchiveStorageProvider } from "./adm
 import { registerArchiveRunRoutes, type ArchiveRunProvider } from "./admin/archive_run_routes.js";
 import { registerR2SettingsRoutes, type R2SettingsProvider } from "./admin/r2_settings_routes.js";
 import Fastify, { type FastifyInstance } from "fastify";
+import { registerLibrarianRoutes, type LibrarianOptions } from "./librarian/librarian.js";
 import { registerCoordinatorSettingsRoutes, type CoordinatorSettingsRouteOptions } from "./session/coordinator_settings_routes.js";
 import { registerCardDispatchSettingsRoutes, type CardDispatchSettingsRouteOptions } from "./cards/card_dispatch_settings_routes.js";
 import { registerPersistentContextHostRoutes, type PersistentContextHostRouteOptions } from "./persistent-context/persistent_context_host_routes.js";
@@ -265,6 +266,7 @@ export type CreateAppOptions = {
   defaultExecutionNodeRoutes?: DefaultExecutionNodeRoutes;
   installationSettingsRoutes?: InstallationSettingsRoutes;
   summarySettingsRoutes?: SummarySettingsRoutes;
+  librarianRoutes?: LibrarianOptions;
   coordinatorSettingsRoutes?: CoordinatorSettingsRouteOptions;
   cardDispatchSettingsRoutes?:CardDispatchSettingsRouteOptions;
   nodeClaudeAuthRoutes?: NodeClaudeAuthRouteOptions;
@@ -558,6 +560,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   if (options.defaultExecutionNodeRoutes) registerDefaultExecutionNodeRoutes(app, options.defaultExecutionNodeRoutes);
   if (options.installationSettingsRoutes) registerInstallationSettingsRoutes(app, options.installationSettingsRoutes);
   if (options.summarySettingsRoutes) registerSummarySettingsRoutes(app, options.summarySettingsRoutes);
+  if (options.librarianRoutes) registerLibrarianRoutes(app, options.librarianRoutes);
   if (options.coordinatorSettingsRoutes) registerCoordinatorSettingsRoutes(app, options.coordinatorSettingsRoutes);
   if (options.cardDispatchSettingsRoutes) registerCardDispatchSettingsRoutes(app,options.cardDispatchSettingsRoutes);
   if (options.folderRoutes !== undefined) {
