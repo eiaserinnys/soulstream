@@ -888,7 +888,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/cards/card_control_plane_service.ts | 1 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_dispatch_repository.ts | 0 | 0 | 8 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_dispatch_runtime.ts | 3 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
-| src/cards/card_dispatcher.ts | 9 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
+| src/cards/card_dispatcher.ts | 11 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_execution_service.ts | 3 | 2 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_interruption_recovery.ts | 1 | 0 | 0 | 자동 재개 직전에 카드가 여전히 진행 중인지 확인한다. |
 | src/cards/card_question_board.ts | 0 | 0 | 1 | 카드가 실행 중이거나 차단된 상태에서 세션 실패 알림을 맡는지 확인한다. |
@@ -963,13 +963,14 @@ state "한도 재개 예약" as sessionReservation {
 | src/turn-summary/turn_summary_pipeline.ts | 1 | 0 | 0 | 요약 완료 증거의 세션 종료 상태. |
 | src/turn-summary/turn_summary_repository.ts | 1 | 1 | 0 | 사건 종류와 작업 상태. |
 | src/ui-events/ui_event_contract.ts | 0 | 1 | 0 | UI 사건 상태. |
+| src/usage/provider_auth_gate.ts | 2 | 0 | 0 | 공급자 인증 오류와 실행 완료 상태. |
 | src/usage/provider_limit_rejection.ts | 2 | 0 | 0 | 공급자 오류·사용 상태. |
 | src/usage/provider_usage_wire.ts | 1 | 0 | 0 | 공급자 오류·사용 상태. |
 | src/usage/session_statistics_normalizer.ts | 0 | 1 | 0 | 공급자 오류·사용 상태. |
 | src/usage/session_statistics_usage_candidates.ts | 2 | 0 | 0 | 공급자 오류·사용 상태. |
 | src/usage/usage_summary_service.ts | 5 | 0 | 0 | 공급자 오류·사용 상태. |
 
-파일 95개, 비교 97줄, 목록 29줄, SQL 67줄이다.
+파일 96개, 비교 101줄, 목록 29줄, SQL 67줄이다.
 
 ## 다시 만들기
 
