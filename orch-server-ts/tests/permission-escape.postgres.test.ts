@@ -156,6 +156,12 @@ it.each(["view", "use"] as const)("limits %s to A across central tools and card 
         payload: { args: { person: "Recipient", question: "Question" },
           context: { principal: "internal", node_id: "local", caller_session_id: sandboxId } },
       });
+      const person = await app.inject({
+        method: "POST", url: "/api/mcp/host/ask_person", headers: relayHeaders,
+        payload: { args: {}, context: { principal: "internal", node_id: "local", caller_session_id: sandboxId } },
+      });
+      expect(person.statusCode).toBe(200);
+      expect(person.body).toContain("Folder access denied");
       expect(ask.statusCode).toBe(200);
       expect(ask.body).toContain(level === "view" ? "Folder access denied" : "requires multi-user features");
       const normal = await request(false);

@@ -214,6 +214,7 @@ export async function createCardDispatchRuntime(options: {
     corsAllowedOrigins: options.corsAllowedOrigins,
     onQuestionAsked: options.onQuestionAsked,
     attachmentPreparation: options.attachmentImport,
+    checkAnswerTurn: (session, recipient) => options.router.checkAnswerTurn(session, recipient),
     requireProfile,
   });
   const legacyOptions: import("./card_dispatcher.js").CardDispatcherOptions = {

@@ -192,7 +192,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
    const answerReferences=markdownAttachmentReferences(answerMarkdown,card.id,origin,t);
    const answerLink=sourceLinkComponent(card.id,origin,answerReferences,openReference,internalLinkClick,t,true);
    if(detailQuestions){
-    const view=cardQuestionDetailView(q,detail?.comments??[],card.title);
+    const view=cardQuestionDetailView(q,detail?.comments??[],card.title,Boolean(card.assigneeSessionId ?? q.sessionId));
     const openOrder=openQuestionsInOrder(detail?.questions);
     const sequence=openOrder.findIndex(question=>question.id===q.id);
     return [

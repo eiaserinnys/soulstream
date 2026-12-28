@@ -65,7 +65,7 @@ export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseA
     const cached = viewCache.current.get(question.id);
     if (cached && cached.question === question && cached.comments.length === relevant.length
       && cached.comments.every((comment, index) => comment === relevant[index])) return cached.view;
-    const view = cardQuestionViewFromDetail(question, detail.comments ?? [], detail.card.title);
+    const view = cardQuestionViewFromDetail(question, detail.comments ?? [], detail.card.title, Boolean(detail.card.assigneeSessionId ?? question.sessionId));
     viewCache.current.set(question.id, { question, comments: relevant, view });
     return view;
   };

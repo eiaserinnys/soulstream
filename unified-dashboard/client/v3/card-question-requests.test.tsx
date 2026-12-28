@@ -98,10 +98,10 @@ describe('card detail question actions', () => {
     textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
     await Promise.resolve(); await Promise.resolve();
   });
-  const render = async (questions: CardQuestion[], comments: CardComment[] = []) => {
-    const detail = detailOf(questions, comments);
-    useCardStore.setState({ byId: { inherit: card }, details: { inherit: detail }, loadCard: vi.fn().mockResolvedValue(detail), mutate, addComment });
-    await act(() => root.render(<CardDetailPane cardId="inherit" folders={[]} onClose={() => {}} onOpenSession={() => {}} />));
+  const render = async (questions: CardQuestion[], comments: CardComment[] = [], planAdvance?: (id: string) => (() => void) | null, row = card) => {
+    const detail = { ...detailOf(questions, comments), card: row };
+    useCardStore.setState({ byId: { inherit: row }, details: { inherit: detail }, loadCard: vi.fn().mockResolvedValue(detail), mutate, addComment });
+    await act(() => root.render(<CardDetailPane cardId="inherit" folders={[]} planAdvance={planAdvance} onClose={() => {}} onOpenSession={() => {}} />));
   };
   beforeEach(() => {
     vi.stubGlobal('PointerEvent', MouseEvent);
@@ -113,6 +113,33 @@ describe('card detail question actions', () => {
     ({ container, root } = createDomView());
   });
   afterEach(async () => { await act(() => root.unmount()); container.remove(); clearCardQuestionTarget(cardDetailTargetScope('inherit')); useCardStore.getState().reset(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it.each([true, false])('checks for a newly opened question before advancing (%s)', async (opensPreview) => {
+    const advance = vi.fn();
+    await render([question], [], () => advance);
+    const preview = { ...question, id: 'preview', options: ['보내기'], optionDetails: [] };
+    const refreshed = detailOf([
+      { ...question, answer: '초안', answeredAt: askedAt },
+      ...(opensPreview ? [preview] : []),
+    ]);
+    mutate.mockImplementationOnce(async () => {
+      vi.mocked(useCardStore.getState().loadCard).mockResolvedValue(refreshed);
+    });
+    await act(() => exact('다르게 답하기').click());
+    await type('초안');
+    await send();
+    expect(advance).toHaveBeenCalledTimes(opensPreview ? 0 : 1);
+  });
+
+  it('hides ask-back and the waiting indicator when neither side has a session', async () => {
+    const comment: CardComment = {
+      id: 'unrouted-comment', cardId: card.id, authorKind: 'user', authorId: 'user', sessionId: null,
+      kind: 'comment', questionId: question.id, body: '이전 질문', createdAt: askedAt,
+    };
+    await render([{ ...question, sessionId: null }], [comment], undefined, { ...card, assigneeSessionId: null });
+    expect(container.querySelector('[data-card-ask-back]')).toBeNull();
+    expect(container.querySelector('.v3-card-question-waiting-chip, [data-waiting]')).toBeNull();
+  });
 
   it('offers the open choices on the decide bar and leaves the timeline read-only', async () => {
     await render([question]);

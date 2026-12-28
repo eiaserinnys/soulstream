@@ -15,9 +15,10 @@ import { readCardDispatchSettings } from "./card_dispatch_settings.js";
 import { CardRepositoryRead } from "./control_plane/card_repository_read.js";
 import type { CardRow, FolderOperationRow, RepositorySql, SqlClient } from "./control_plane/card_types.js";
 
+import { refuseRepeatedAnswer, type PersonalDecision } from "./personal_answer.js";
 import { fireCardLinksTx, type CardLinkQueueTarget } from "./card_links.js";
 
-export type CardNoticeKind = "comment" | "state" | "question-comment" | "answer" | "dependencies-met" | "board";
+export type CardNoticeKind = "comment" | "state" | "question-comment" | "answer" | "personal-answer" | "dependencies-met" | "board";
 export type RegisteredCardNotice = {
   kind: CardNoticeKind;
   sessionId: string;
@@ -30,6 +31,7 @@ export type CardNoticeChange = {
   previousStatus?: CardStatus;
   previousAssigneeSessionId?: string | null;
   committedCard?: CardRow;
+  personal?: PersonalDecision;
   requireSteeringAttribution?: boolean;
 };
 type PlannedNotice = Omit<RegisteredCardNotice, "delivery"> & { delivery: CardChangeDelivery };
@@ -60,7 +62,7 @@ export async function registerCardCreatedNoticeTx(sql: RepositorySql,
 export async function registerCardNoticesTx(sql: RepositorySql, change: CardNoticeChange) {
   const card = change.committedCard;
   let queueTargets: CardLinkQueueTarget[] = [];
-  if (card && change.previousStatus !== undefined && change.previousStatus !== card.status
+  if (!change.personal && card && change.previousStatus !== undefined && change.previousStatus !== card.status
     && ["review", "done", "cancelled", "blocked"].includes(card.status)) {
     queueTargets = await fireCardLinksTx(sql, card, change.operation);
   }
@@ -69,11 +71,12 @@ export async function registerCardNoticesTx(sql: RepositorySql, change: CardNoti
     const parsed = cardChangeIntervenePayload(notice.sessionId, notice.text, notice.delivery);
     if (!parsed.ok) throw new Error(parsed.message);
     const operation = change.operation;
-    const { row } = await registerSessionDelivery(sql as unknown as DeliverySqlClient, cardChangeDeliveryRegistration(parsed.value), false,
-      notice.kind === "answer" ? (tx, id) => recordSteeringDeliveryInvoker(tx, id, {
+    const { row, conflict, inserted } = await registerSessionDelivery(sql as unknown as DeliverySqlClient, cardChangeDeliveryRegistration(parsed.value), false,
+      notice.kind === "answer" || notice.kind === "personal-answer" ? (tx, id) => recordSteeringDeliveryInvoker(tx, id, {
         actorUserId: operation.actor_user_id,
         actorSessionId: operation.actor_session_id,
-      }, change.requireSteeringAttribution) : undefined);
+      }, !!change.personal || change.requireSteeringAttribution) : undefined);
+    if (change.personal?.kind === "send" && (conflict || !inserted)) refuseRepeatedAnswer(change.personal);
     registered.push({ ...notice, delivery: { ...notice.delivery, registeredRow: row } });
   }
   return { deliveries: registered, queueTargets };
@@ -82,6 +85,12 @@ export async function registerCardNoticesTx(sql: RepositorySql, change: CardNoti
 async function planCardNoticesTx(sql: RepositorySql, change: CardNoticeChange): Promise<PlannedNotice[]> {
   const { operation: op, committedCard: card, previousStatus, previousAssigneeSessionId } = change;
   if (!card) return [];
+  if (change.personal) {
+    if (change.personal.kind !== "send") return [];
+    const { sessionId, text, deliveryId } = change.personal.delivery;
+    return [{ kind: "personal-answer", sessionId, text, commentId: null,
+      delivery: { deliveryId, actorKind: "user", actorSessionId: null } }];
+  }
   const notificationChange = { result: { operation: op, idempotent: false }, previousStatus, previousAssigneeSessionId, committedCard: card };
   const payload = op.payload_json;
   const actor = { actorKind: op.actor_kind, actorSessionId: op.actor_session_id };
