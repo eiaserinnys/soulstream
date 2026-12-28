@@ -1,3 +1,4 @@
+import { nativeUsageProvider, stampUsageProvider } from "../task/usage_provider.js";
 import { randomUUID } from "node:crypto";
 
 import type {
@@ -390,6 +391,7 @@ export class InProcessRunnerCommandDispatcher implements RunnerCommandDispatcher
         let eventFrame = frame;
         if (frame.kind === "engine_event") {
           const payload = frame.payload;
+          stampUsageProvider(payload, nativeUsageProvider(params?.usage_snapshot, params?.extraEnv));
           if (this.sessionCost) {
             this.sessionCost = stampSessionCost(payload, this.sessionCost);
           }

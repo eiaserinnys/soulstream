@@ -4340,7 +4340,7 @@
         "status": { "type": "string" },
         "termination_reason": {
           "type": "string",
-          "enum": ["completed_ok", "killed", "limit_hit", "error_aborted", "unknown"]
+          "enum": ["completed_ok", "killed", "limit_hit", "auth_required", "error_aborted", "unknown"]
         },
         "termination_detail": { "type": ["string", "null"] },
         "timestamp": { "type": "number" }

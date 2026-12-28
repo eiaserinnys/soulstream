@@ -2207,7 +2207,7 @@ export function createCardWorkErrorSessionEffectApplier(
   return async (sql, input) => {
     const effect = input.effect;
     if (effect.kind !== "terminal_transition" || effect.status !== "error"
-      || effect.termination_reason !== "error_aborted") return await applyEffect(sql, input);
+      || (effect.termination_reason !== "error_aborted" && effect.termination_reason !== "auth_required")) return await applyEffect(sql, input);
     const owner = (await sql<Array<{
       execution_command_id: string | null;
       execution_registration_id: string | null;
@@ -2216,7 +2216,7 @@ export function createCardWorkErrorSessionEffectApplier(
     const application = await applyEffect(sql, input);
     const canonical = application.canonicalSession;
     if (application.applied && canonical?.status === "error"
-      && canonical.termination_reason === "error_aborted"
+      && canonical.termination_reason === effect.termination_reason
       && canonical.termination_event_id === input.eventId) {
       await relayCanonicalErrorTx(sql as unknown as RepositorySql, {
         sessionId: input.envelope.session_id,
@@ -2245,9 +2245,9 @@ export function createCardWorkErrorIngressCommitter(
         const effect = result.envelope.session_effect;
         const canonical = result.sessionEffectApplication?.canonicalSession;
         if (effect?.kind === "terminal_transition" && effect.status === "error"
-          && effect.termination_reason === "error_aborted"
+          && (effect.termination_reason === "error_aborted" || effect.termination_reason === "auth_required")
           && result.sessionEffectApplication?.applied === true
-          && canonical?.status === "error" && canonical.termination_reason === "error_aborted"
+          && canonical?.status === "error" && canonical.termination_reason === effect.termination_reason
           && canonical.termination_event_id === result.eventId) {
           void kickCanonicalWorkError(result.envelope.session_id, result.eventId);
         }

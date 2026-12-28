@@ -1100,3 +1100,93 @@ it("requests only Claude and Codex from a worker that does not advertise Antigra
   await service.collectOnce();
   expect((registry.createCommand as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[1].provider)).toEqual(["claude", "codex"]);
 });
+
+describe("node-local sign-in failures", () => {
+  const preset = { id: "codex", label: "Codex", backend: "codex", available: true, usage_provider: "codex" } as const;
+  it.each(["refresh", "collect"])("keeps a good sample on timeout but replaces it on refusal via %s", async path => {
+    let failure = "";
+    const service = serviceFor(fakeRegistry(["a", "b"]), ({ node, command }) => {
+      const value = node.nodeId === "a" && failure
+        ? { ...providerErrorLimits(), unavailable: failure === "refused" }
+        : limits(10, 10, []);
+      if (command.message.provider) return { success: true, data: command.message.provider === "codex" ? value : limits(10, 10, []) };
+      const response = successResponse(10, 10);
+      Object.assign(response.data.providers.codex, value);
+      return response;
+    }, { now: () => new Date(T0), sharedAccountGroups: [{ provider: "codex", nodeIds: ["a", "b"] }] });
+    const poll = () => path === "refresh" ? service.refreshNode("a") : service.collectOnce();
+    const availability = (node: string) => resolvePresetAvailability(node, preset, service.getSummary(), new Date(T0));
+    await service.collectOnce();
+    failure = "timeout";
+    await poll();
+    expect(service.getSummary().nodes.find(n => n.nodeId === "a")?.providers.codex?.status).toBe("auto");
+    failure = "refused";
+    await poll();
+    expect(availability("a")).toMatchObject({ available: false, reason: "not_authenticated" });
+    expect(availability("b").available).toBe(true);
+    await service.collectOnce();
+    expect(availability("a").available).toBe(false);
+    expect(availability("b").available).toBe(true);
+  });
+
+  it("requires changed credentials, sign-in, or a later attributed success and never shares the gate", async () => {
+    let fingerprint = "one";
+    const service = serviceFor(fakeRegistry(["a", "b"]), ({ node, command }) => {
+      const value = { ...limits(10, 10, []), credentialFingerprint: node.nodeId === "a" ? fingerprint : "peer" };
+      if (command.message.provider) return { success: true, data: value };
+      const response = successResponse(10, 10);
+      Object.assign(response.data.providers.codex, value);
+      return response;
+    }, { sharedAccountGroups: [{ provider: "codex", nodeIds: ["a", "b"] }] });
+    const reject = () => service.observeProviderExecution({ nodeId: "a", eventType: "error", createdAt: T0,
+      payload: { type: "error", usage_provider: "codex", error_code: "codex_auth_required" } });
+    const success = (usage_provider: string | null, offset: number) => service.observeProviderExecution({
+      nodeId: "a", eventType: "complete", createdAt: new Date(Date.parse(T0) + offset).toISOString(),
+      payload: { type: "complete", status: "completed", usage_provider },
+    });
+    await service.collectOnce();
+    expect(JSON.stringify(service.getSummary())).not.toContain("credentialFingerprint");
+    reject();
+    await service.collectOnce();
+    expect(service.isAuthRequired("a", "codex")).toBe(true);
+    expect(service.isAuthRequired("b", "codex")).toBe(false);
+    fingerprint = "two";
+    await service.refreshNode("a");
+    expect(service.isAuthRequired("a", "codex")).toBe(false);
+    reject();
+    service.signedIn("a", "codex");
+    expect(service.isAuthRequired("a", "codex")).toBe(false);
+    reject();
+    success(null, 1000);
+    success("codex", 0);
+    expect(service.isAuthRequired("a", "codex")).toBe(true);
+    success("codex", 1000);
+    expect(service.isAuthRequired("a", "codex")).toBe(false);
+  });
+
+  it("does not gate a Claude account pool", () => {
+    const service = serviceFor(poolRegistry(["a"]), () => successResponse(10));
+    service.observeProviderExecution({ nodeId: "a", eventType: "error", createdAt: T0,
+      payload: { type: "error", usage_provider: "claude", error_code: "claude_accounts_need_relogin" } });
+    expect(service.isAuthRequired("a", "claude")).toBe(false);
+  });
+});
+
+it("ignores a poll already running at rejection and establishes the first later fingerprint as baseline", async () => {
+  let fingerprint = "before";
+  const service = serviceFor(fakeRegistry(["a"]), () => {
+    const response = successResponse(10);
+    Object.assign(response.data.providers.codex, { credentialFingerprint: fingerprint });
+    return response;
+  });
+  const pending = service.collectOnce();
+  service.observeProviderExecution({ nodeId: "a", eventType: "error", createdAt: T0,
+    payload: { usage_provider: "codex", error_code: "codex_auth_required" } });
+  await pending;
+  fingerprint = "baseline";
+  await service.collectOnce();
+  expect(service.isAuthRequired("a", "codex")).toBe(true);
+  fingerprint = "replacement";
+  await service.collectOnce();
+  expect(service.isAuthRequired("a", "codex")).toBe(false);
+});

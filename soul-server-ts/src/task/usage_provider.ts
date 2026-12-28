@@ -60,3 +60,22 @@ export function claudeAccountPoolParams(
     ...(usageModelId ? { claudeUsageModelId: usageModelId } : {}),
   };
 }
+
+export function nativeUsageProvider(
+  execution: { backend: string; provider: string } | undefined, env?: Record<string, string>,
+): string | null {
+  const provider = execution?.provider;
+  return provider === execution?.backend && (
+    (provider === "claude" && env?.ANTHROPIC_BASE_URL === undefined)
+    || (provider === "codex" && env?.OPENAI_BASE_URL === undefined)
+    || provider === "antigravity"
+  ) ? provider : null;
+}
+
+// Durable runner frames are written before the host publisher sees them.
+export function stampUsageProvider(event: Record<string, unknown>, provider: string | null): void {
+  if (event.type === "error" || (event.type === "result" && event.success === true)
+    || (event.type === "complete" && event.status === "completed")) {
+    event.usage_provider = provider;
+  }
+}

@@ -32,6 +32,14 @@ describe("Codex home for provider usage", () => {
       const service = new ProviderUsageService({ homeDir: join(root, "user"), codexHome, fetchImpl });
       await service.fetchUsage("req-codex-home", "provider_usage_get", "codex");
 
+      const first = await service.fetchProvider("codex");
+      expect(first.credentialFingerprint).toMatch(/^[a-f0-9]{64}$/);
+      expect(JSON.stringify(first)).not.toContain("agent-access");
+      await writeFile(join(codexHome, "auth.json"), JSON.stringify({ tokens: { access_token: "agent-access", account_id: "changed" } }));
+      expect((await service.fetchProvider("codex")).credentialFingerprint).toBe(first.credentialFingerprint);
+      await writeFile(join(codexHome, "auth.json"), JSON.stringify({ tokens: { access_token: "new-access" } }));
+      expect((await service.fetchProvider("codex")).credentialFingerprint).not.toBe(first.credentialFingerprint);
+
       const authorizations = vi.mocked(fetchImpl).mock.calls.map(([, init]) =>
         (init?.headers as Record<string, string> | undefined)?.Authorization);
       expect(authorizations).toContain("Bearer agent-access");

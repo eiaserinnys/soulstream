@@ -102,7 +102,7 @@ export type NodeClaudeAuthHttpClient = (
   request: NodeClaudeAuthHttpRequest,
 ) => Promise<NodeClaudeAuthHttpResponse>;
 
-export type NodeClaudeAuthRouteOptions = ClaudeAccountPoolRouteOptions & Pick<AgentLoginRouteOptions, "adminAccess"> & {
+export type NodeClaudeAuthRouteOptions = ClaudeAccountPoolRouteOptions & Pick<AgentLoginRouteOptions, "adminAccess" | "usageSummary"> & {
   provider: NodeClaudeAuthRouteProvider;
   pkce: ClaudeAuthPkceProvider;
   sessionStore: ClaudeAuthSessionStore;
@@ -214,6 +214,8 @@ export function registerNodeClaudeAuthRoutes(
         setTokenPayload(exchanged.token),
       );
       if (!command.ok) return command.reply;
+      if (isUnsuccessfulAck(command.response)) return detail(reply, 400, ackErrorDetail(command.response));
+      refreshAfterClaudeLogin(options, nodeId, request);
       return redirect(reply, "/?claude_auth=success");
     },
   );
@@ -345,6 +347,8 @@ export function registerNodeClaudeAuthRoutes(
         setTokenPayload(exchanged.token),
       );
       if (!command.ok) return command.reply;
+      if (isUnsuccessfulAck(command.response)) return detail(reply, 400, ackErrorDetail(command.response));
+      refreshAfterClaudeLogin(options, nodeId, request);
       return reply.send({ success: true });
     },
   );
@@ -375,6 +379,13 @@ export function registerNodeClaudeAuthRoutes(
 
   registerClaudeAccountPoolRoutes(app, options);
   registerAgentLoginRoutes(app, options);
+}
+
+function refreshAfterClaudeLogin(options: NodeClaudeAuthRouteOptions, nodeId: string, request: FastifyRequest): void {
+  options.usageSummary.signedIn?.(nodeId, "claude");
+  void Promise.resolve().then(() => options.usageSummary.refreshNode(nodeId)).catch(() => {
+    request.log.warn({ nodeId }, "Usage refresh after Claude login failed");
+  });
 }
 
 function antigravityOff(options: NodeClaudeAuthRouteOptions): boolean {

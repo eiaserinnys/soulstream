@@ -20,7 +20,7 @@ import { codexTurnCostUsd } from "../list_price.js";
 import type { ModelCatalogConfig } from "@soulstream/model-catalog";
 import { mapItemCompleted, mapItemStarted } from "./item_mapper.js";
 import { firstMeaningfulText } from "./text_sanitizer.js";
-import { isUsageLimitTurnError } from "./usage_limit.js";
+import { isAuthRequiredTurnError, isUsageLimitTurnError } from "./usage_limit.js";
 
 export function mapAppServerNotification(
   notification: AppServerNotification,
@@ -70,6 +70,7 @@ export function mapAppServerNotification(
       const contextPayloads = contextUsage ? [contextUsage as SSEEventPayload] : [];
       if (turn.status === "failed") {
         const isUsageLimit = willRetry !== true && isUsageLimitTurnError(turn.error);
+        const authRequired = willRetry !== true && isAuthRequiredTurnError(turn.error);
         const usage = tokenUsage ? codexTurnUsage(tokenUsage) : undefined;
         const firstCall = tokenUsage?.first;
         const turnCostUsd = usage && turnContext?.catalog
@@ -80,7 +81,8 @@ export function mapAppServerNotification(
           {
             type: "error",
             message: errorMessage(turn.error),
-            fatal: isUsageLimit,
+            fatal: isUsageLimit || authRequired,
+            ...(authRequired ? { error_code: "codex_auth_required" } : {}),
             ...(isUsageLimit ? { error_code: CODEX_USAGE_LIMIT_ERROR_CODE } : {}),
             timestamp: nowEpochSec(),
             error_info: turn.error?.codexErrorInfo ?? null,
@@ -232,11 +234,13 @@ export function mapAppServerNotification(
       };
       const isUsageLimit =
         params.willRetry !== true && isUsageLimitTurnError(params.error);
+      const authRequired = params.willRetry !== true && isAuthRequiredTurnError(params.error);
       return [
         {
           type: "error",
           message: errorMessage(params.error),
-          fatal: isUsageLimit,
+          fatal: isUsageLimit || authRequired,
+          ...(authRequired ? { error_code: "codex_auth_required" } : {}),
           will_retry: params.willRetry ?? false,
           ...(isUsageLimit ? { error_code: CODEX_USAGE_LIMIT_ERROR_CODE } : {}),
           timestamp: nowEpochSec(),

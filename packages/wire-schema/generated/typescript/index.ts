@@ -1323,7 +1323,7 @@ export interface SSEEventCredentialAlert {
 export interface SSEEventSessionEnded {
   type: "session_ended";
   status: string;
-  termination_reason: "completed_ok" | "killed" | "limit_hit" | "error_aborted" | "unknown";
+  termination_reason: "completed_ok" | "killed" | "limit_hit" | "auth_required" | "error_aborted" | "unknown";
   termination_detail?: string | null;
   timestamp?: number;
   [k: string]: unknown;

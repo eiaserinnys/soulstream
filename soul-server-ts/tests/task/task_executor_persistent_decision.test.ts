@@ -829,8 +829,11 @@ describe("TaskExecutor persistent decision wiring", () => {
     expect(task.terminationReason).toBe("limit_hit");
   });
 
-  it.each(["claude_accounts_need_relogin", "claude_account_unavailable"])(
-    "aborts for %s without a decision, fallback or resume", async (error_code) => {
+  it.each([
+    ["claude_accounts_need_relogin", "auth_required"],
+    ["claude_account_unavailable", "error_aborted"],
+  ])(
+    "aborts for %s without a decision, fallback or resume", async (error_code, expectedReason) => {
     const task = makeTask();
     const runtime = makeRuntime(task, []);
     const rollover = vi.spyOn(runtime.persistentSessions, "requestGenerationRollover");
@@ -840,7 +843,7 @@ describe("TaskExecutor persistent decision wiring", () => {
       throw new Error("Account error");
     }, { workspaceDir: "/tmp/claude-default" });
     await runTurn(taskExecutor(task, runtime, () => engine), task);
-    expect(task.terminationReason).toBe("error_aborted");
+    expect(task.terminationReason).toBe(expectedReason);
     expect(runtime.persistenceDouble.enqueueEvent.mock.calls.some(
       call => (call[1] as Record<string, unknown>).kind === "persistent_decision",
     )).toBe(false);

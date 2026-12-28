@@ -163,3 +163,10 @@ it("uses the visible Claude account's plan and observation in the provider respo
   expect(JSON.stringify(result)).not.toContain("max_20x");
   expect(JSON.stringify(result)).not.toContain(hiddenAt);
 });
+
+it("omits credential fingerprints on both public admin usage routes", async () => {
+  const sample = { status: "auto", credentialFingerprint: "private" };
+  expect(await providerResponse({} as never, undefined, "node", sample, "codex")).toEqual({ status: "auto" });
+  expect(await providerResponse({} as never, undefined, "node", { providers: { codex: sample } }))
+    .toEqual({ providers: { codex: { status: "auto" } } });
+});

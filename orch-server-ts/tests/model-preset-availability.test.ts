@@ -1131,3 +1131,14 @@ it("scopes worker requests to the session host and excludes setup rights", async
       .toEqual([true, true, true, true]);
   } finally { await app.close(); }
 });
+
+it("keeps a rejected node unavailable without a fresh usage sample", () => {
+  const service = new ModelPresetAvailabilityService({
+    getConnectedNode: () => poolNode({}, [quebecPreset]) as unknown as NodeConnectionSnapshot,
+  }, {
+    getSummary: () => summary(null), getLimitRejection: () => null,
+    getClaudePoolAccountsForAvailability: () => [],
+    isAuthRequired: (node, provider) => node === "node-a" && provider === "codex",
+  }, catalog, () => now);
+  expect(service.resolveForNode("node-a", quebecPreset.id)).toMatchObject({ available: false, reason: "not_authenticated" });
+});

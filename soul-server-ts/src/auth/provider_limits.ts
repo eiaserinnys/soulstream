@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ClaudeAccountPool } from "@soulstream/wire-schema";
 import type { ClaudeAccountView } from "../claude_accounts/index.js";
 
@@ -34,6 +35,7 @@ export interface ProviderLimits {
   quotas: ProviderQuota[];
   error?: string;
   unavailable?: true;
+  credentialFingerprint?: string | null;
   mode?: "pool" | "legacy";
   accounts?: ClaudeAccountView[];
   pool?: ClaudeAccountPool;
@@ -61,4 +63,9 @@ export function emptyLimits(
     quotas: [],
     ...(error ? { error } : {}),
   };
+}
+
+export function credentialFingerprint(...values: unknown[]): string | null {
+  const tokens = values.filter((value): value is string => typeof value === "string" && value.length > 0);
+  return tokens.length ? createHash("sha256").update(JSON.stringify(tokens)).digest("hex") : null;
 }

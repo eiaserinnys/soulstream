@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { ProviderAuthGate } from "../src/usage/provider_auth_gate.js";
 
 import type { NodeClaudeAuthRouteOptions } from "../src/node/node_claude_auth_routes.js";
 import { createClaudeAuthHarness } from "./node-claude-auth-test-helpers.js";
@@ -30,12 +31,13 @@ function createHarness(options: {
   capable?: boolean;
   ackFor?: (message: Record<string, unknown>) => Record<string, unknown>;
   refreshNode?: () => Promise<UsageSummarySnapshot>;
+  signedIn?: (nodeId: string, provider: string) => void;
   registerNode?: boolean;
 } = {}) {
   const harness = createClaudeAuthHarness({
     registerNode: false,
     attachTransport: false,
-    usageSummary: { refreshNode: options.refreshNode ?? (async () => emptySummary) },
+    usageSummary: { ...(options.signedIn ? { signedIn: options.signedIn } : {}), refreshNode: options.refreshNode ?? (async () => emptySummary) },
   });
   if (options.registerNode !== false) {
     const registration = loadContractFixtures().fakeNodeReconnect.registration as NodeRegistrationPayload;
@@ -89,13 +91,16 @@ describe("노드 Codex와 Antigravity 로그인 경로", () => {
 
   it("스냅샷이 done이면 그 노드의 사용량을 곧바로 다시 읽는다", async () => {
     const refreshNode = vi.fn(async () => emptySummary);
+    const signedIn = vi.fn();
     const { app } = createHarness({
-      refreshNode,
+      signedIn, refreshNode,
       ackFor: (message) => message.type === "agent_login_status" ? { data: flow({ state: "done", auth_url: null, user_code: null }) } : {},
     });
     const status = await app.inject({ method: "GET", url: `${base}/login-a` });
     expect(status.statusCode).toBe(200);
     expect(status.json()).toMatchObject({ state: "done" });
+    expect(signedIn).toHaveBeenCalledWith("fake-node", "codex");
+    expect(signedIn).toHaveBeenCalledBefore(refreshNode);
     expect(refreshNode).toHaveBeenCalledTimes(1);
     expect(refreshNode).toHaveBeenCalledWith("fake-node");
     await app.close();
@@ -252,4 +257,32 @@ describe("노드 Codex와 Antigravity 로그인 경로", () => {
     expect(withGuard).not.toContain(403);
     expect(agentLogin.statusCode).toBe(403);
   });
+});
+
+it("only a new completed login can reopen the gate after a second expiry", async () => {
+  const gate = new ProviderAuthGate();
+  const expire = (createdAt: string) => gate.observe({
+    nodeId: "fake-node", eventType: "error", createdAt,
+    payload: { type: "error", usage_provider: "codex", error_code: "codex_auth_required" },
+  }, false);
+  const { app } = createHarness({
+    signedIn: (node, provider) => gate.signedIn(node, provider),
+    ackFor: ({ login_id }) => ({ data: flow({ login_id, state: "done" }) }),
+  });
+  const poll = async (id: string) => {
+    const response = await app.inject({ method: "GET", url: `${base}/${id}` });
+    expect(response.json()).toMatchObject({ login_id: id, state: "done" });
+    return gate.isClosed("fake-node", "codex");
+  };
+  try {
+    expire("2026-11-24T15:00:00Z");
+    expect(gate.isClosed("fake-node", "codex")).toBe(true);
+    expect(await poll("login-a")).toBe(false);
+    expire("2026-11-24T15:01:00Z");
+    expect(gate.isClosed("fake-node", "codex")).toBe(true);
+    expect(await poll("login-a")).toBe(true);
+    expect(await poll("login-b")).toBe(false);
+  } finally {
+    await app.close();
+  }
 });

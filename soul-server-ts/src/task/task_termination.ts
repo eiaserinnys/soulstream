@@ -6,8 +6,9 @@ import type {
 
 const HINT_PRECEDENCE: Record<PendingTerminationHint, number> = {
   error_aborted: 1,
-  limit_hit: 2,
-  killed: 3,
+  auth_required: 2,
+  limit_hit: 3,
+  killed: 4,
 };
 
 export interface TerminationResolution {

@@ -96,6 +96,8 @@ export type ModelPresetAvailabilityRegistry = {
 
 export type ModelPresetUsageSummary = {
   getSummary(): UsageSummarySnapshot;
+  isAuthRequired?(node: string, provider: string): boolean;
+  refreshNode?(node: string): Promise<UsageSummarySnapshot>;
   getLimitRejection(
     nodeId: string,
     provider: ProviderLimitProvider,
@@ -262,6 +264,13 @@ export class ModelPresetAvailabilityService {
     return preset;
   }
 
+  async refreshClaudePool(nodeId: string, presetId: string): Promise<void> {
+    if (supportsClaudeAccountPool(this.registry.getConnectedNode(nodeId)?.capabilities)
+      && this.resolveStaticForNode(nodeId, presetId).usage_provider === "claude") {
+      await this.usageSummary.refreshNode?.(nodeId);
+    }
+  }
+
   resolveForNode(
     nodeId: string,
     presetId: string,
@@ -286,6 +295,12 @@ export class ModelPresetAvailabilityService {
     summary: UsageSummarySnapshot,
   ): ModelPresetAvailability {
     const provider = preset.usage_provider;
+    if (provider === "claude" && this.isCustomEndpoint(preset.id)) {
+      return resolvePresetAvailability(nodeId, { ...preset, usage_provider: null }, summary, this.now());
+    }
+    if (provider && this.usageSummary.isAuthRequired?.(nodeId, provider)) {
+      return resolvePresetAvailability(nodeId, { ...preset, reason: "not_authenticated" }, summary, this.now());
+    }
     const node = this.registry.getConnectedNode(nodeId);
     const supportsPool = supportsClaudeAccountPool(node?.capabilities);
     const nodeUsage = summary.nodes.find((node) => node.nodeId === nodeId);
@@ -427,7 +442,7 @@ export function resolvePresetAvailability(
   }
 
   const freshProvider = !usageStale ? provider : null;
-  if (freshProvider?.status === "not_configured") {
+  if (freshProvider?.unavailable || freshProvider?.status === "not_configured") {
     return {
       ...base,
       available: false,
