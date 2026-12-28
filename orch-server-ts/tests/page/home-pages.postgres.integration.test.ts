@@ -156,7 +156,9 @@ it("isolates home instructions and defaults creation to the single run person", 
     expect((await app.inject({ method: "PATCH", url: url + "/folder", payload: {} })).statusCode).toBe(404);
     const star = await app.inject({method:"PATCH",url:url+"/starred",payload:{starred:true,expected_version:1,idempotency_key:"home-star"}});
     expect(star.statusCode,star.body).toBe(200);
-    expect(star.json()).toMatchObject({page:{id:home,metadata:{starred:true}},blocks:[]});
+    expect(star.json()).toMatchObject({ page: { id: home, metadata: { starred: true } } });
+    expect(star.json().blocks).toEqual((await read()).blocks);
+    expect(star.json().blocks).toContainEqual(expect.objectContaining({ text: "instructions" }));
     await sql`UPDATE system_settings SET value='{"enabled":false}' WHERE setting_key='multi_user'`;
     expect((await call("admin@test", "create_page", { title: "Off admin" })).isError).toBeFalsy();
     expect(await sql`SELECT folder_id FROM pages WHERE title='Off admin'`).toMatchObject([{ folder_id: null }]);
