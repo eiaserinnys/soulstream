@@ -19,7 +19,7 @@ import {
 import { DEFAULT_SESSION_CREATE_RECONCILE_TIMEOUT_MS } from "../node/node_timeouts.js";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import { allowsAccount } from "@soulstream/wire-schema/account-scope";
-import type { AgentLaunchProjection, AccountScopes } from "./agent_effective_permission.js";
+import type { AgentLaunchProjection, AccountScopes, SteeringInvoker } from "./agent_effective_permission.js";
 
 type ExecutionTier = "full" | "restricted";
 
@@ -121,7 +121,7 @@ export type SessionCommandRouterOptions = {
   findSessionOwnerNodeId?: SessionOwnerNodeIdLookup;
   findRescuableSessionOwnerNodeId?: SessionOwnerNodeIdLookup;
   agentProfiles?: () => readonly AgentProfileRecord[];
-  resolveExecutionTier?: (id: string, launch?: AgentLaunchProjection, deliveryId?: string, preview?: boolean) => Promise<ExecutionTier | {
+  resolveExecutionTier?: (id: string, launch?: AgentLaunchProjection, deliveryId?: string, preview?: boolean, invokers?: readonly SteeringInvoker[]) => Promise<ExecutionTier | {
     tier: ExecutionTier;
     steeringNextTurn: boolean;
     attributeNextTurn?: boolean;
@@ -320,6 +320,32 @@ export class SessionCommandRouter {
   }
   async waitForNode(nodeId?: string): Promise<void> { await this.registry.waitForNode(nodeId); }
 
+  async checkAnswerTurn(id: string, recipient: string) {
+    const node = await this.requireNodeForExistingSession(id);
+    await this.checkIntervention(node, id, undefined, [{ kind: "user", userId: recipient }]);
+  }
+
+  private async checkIntervention(node: NodeConnectionSnapshot, id: string, deliveryId?: string,
+    invokers?: readonly SteeringInvoker[]) {
+    if (!this.resolveExecutionTier) throw new Error("Missing execution tier resolver");
+    const resolution = invokers
+      ? await this.resolveExecutionTier(id, undefined, undefined, true, invokers)
+      : await this.resolveExecutionTier(id, undefined, deliveryId);
+    const tier = typeof resolution === "string" ? resolution : resolution.tier;
+    if (typeof resolution !== "string") requireAccount(resolution.accounts, resolution.backend, node, id, resolution.steeringNextTurn);
+    this.requireExecutionCapability(node, id, tier, typeof resolution === "string" ? undefined : resolution.backend);
+    if (typeof resolution !== "string" && resolution.steeringNextTurn && node.capabilities.steering_scope_v1 !== true) {
+      this.reportIsolationRefusal?.(id);
+      throw new SessionCommandRouteError({
+        code: "SESSION_ISOLATION_UNAVAILABLE",
+        message: "This node cannot apply a steering sender’s permissions to a turn",
+        agentSessionId: id,
+        nodeId: node.nodeId,
+      });
+    }
+    return { tier, resolution };
+  }
+
   async prepareExecutionCommand(
     node: NodeConnectionSnapshot,
     payload: Record<string, unknown>,
@@ -328,19 +354,7 @@ export class SessionCommandRouter {
     const id = optionalNonEmptyString(payload.agentSessionId);
     if (!id) return payload;
     if (payload.type === "intervene" || payload.type === "ensure_session_running") {
-      const resolution = await this.resolveExecutionTier(id, undefined, optionalNonEmptyString(payload.delivery_id));
-      const tier = typeof resolution === "string" ? resolution : resolution.tier;
-      if (typeof resolution !== "string") requireAccount(resolution.accounts, resolution.backend, node, id, resolution.steeringNextTurn);
-      this.requireExecutionCapability(node, id, tier, typeof resolution === "string" ? undefined : resolution.backend);
-      if (typeof resolution !== "string" && resolution.steeringNextTurn && node.capabilities.steering_scope_v1 !== true) {
-        this.reportIsolationRefusal?.(id);
-        throw new SessionCommandRouteError({
-          code: "SESSION_ISOLATION_UNAVAILABLE",
-          message: "This node cannot apply a steering sender’s permissions to a turn",
-          agentSessionId: id,
-          nodeId: node.nodeId,
-        });
-      }
+      const { tier, resolution } = await this.checkIntervention(node, id, optionalNonEmptyString(payload.delivery_id));
       return { ...payload, required_execution_tier: tier,
         ...(typeof resolution !== "string" && (resolution.steeringNextTurn || resolution.attributeNextTurn) ? { steering_next_turn: true } : {}) };
     }

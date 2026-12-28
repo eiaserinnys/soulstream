@@ -824,12 +824,12 @@ export async function createLiveProductionApplication(
     findRescuableSessionOwnerNodeId:
       dbCatalogRepository.findRescuableSessionOwnerNodeId,
     agentProfiles: dbCatalogRepository.agentProfileRepository.snapshot,
-    resolveExecutionTier: async (id, launch, deliveryId, preview) => {
+    resolveExecutionTier: async (id, launch, deliveryId, preview, proposedInvokers) => {
       const sql = await sqlResolver.resolveSql();
       if (!preview && launch?.callerSessionId) {
         await captureSteeringLaunchInvokers(sql as unknown as SqlClient, "session", id, launch.callerSessionId);
       }
-      const invokers = deliveryId ? await readSteeringDeliveryInvokers(sql as unknown as SqlClient, id, [deliveryId]) : [];
+      const invokers = proposedInvokers ?? (deliveryId ? await readSteeringDeliveryInvokers(sql as unknown as SqlClient, id, [deliveryId]) : []);
       const permission = await resolveAgentEffectivePermission(sql, id, launch, invokers);
       const [session] = launch ? [] : await sql<{ access_user_id: string | null; model_preset: string | null; model: string | null; session_type: string | null }[]>`
         SELECT ${effectiveSessionPerson(sql)} AS access_user_id, model_preset, model, session_type FROM sessions s WHERE session_id = ${id}
@@ -2814,6 +2814,7 @@ export function buildProductionRouteOptions({
           configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
         })),
       ...providers.runtime.sessionActionCommandRoutes,
+      completionProfile: providers.profileUse,
       resolveWorkerSteeringSender: async (request, targetId, callerInfo) => {
         const nodeId = request.headers["x-soulstream-node-id"];
         if (typeof nodeId !== "string" || !conversationSql) {
@@ -2909,6 +2910,18 @@ export function buildProductionRouteOptions({
     },
     sessionCommandRoutes: {
       ...providers.runtime.sessionCommandRoutes,
+      completionProfile: providers.profileUse && {
+        requireCompletion: providers.profileUse.requireCompletion,
+        verifiedSource: async request => {
+          const id = request.headers["x-soulstream-agent-session-id"];
+          if (typeof id !== "string" || !id) return null;
+          const auth = verifyServiceBearerAuthorization(request.headers.authorization, {
+            configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
+          });
+          const source = await (await persistenceRepositoryProvider()).sessionReads.getSession(id);
+          return sessionCredentialMatchesNode(auth, source?.node_id, request.headers["x-soulstream-node-id"]) ? id : null;
+        },
+      },
       requireProfileUse: async (request, agentId) => {
         const access = await sessionAccessProvider.resolveAccess({ request });
         await access.requireProfileUse?.(agentId);

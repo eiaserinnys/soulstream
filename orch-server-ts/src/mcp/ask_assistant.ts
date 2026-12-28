@@ -10,6 +10,7 @@ import type { SqlClient } from "../control_plane/control_plane_types.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import { resolveAgentEffectivePermission } from "../session/agent_effective_permission.js";
 import { executeCreateSessionRoute } from "../session/session_command_routes.js";
+import { askPrefix, releaseAskRun, reserveAskRun } from "../session/steering_delivery_invoker.js";
 import { singleRunPerson } from "../session/single_run_person.js";
 import { multiUserState } from "../settings/multi_user.js";
 import type { McpToolHandler } from "./types.js";
@@ -18,18 +19,7 @@ async function personFor(sql: SqlClient, id: string) {
   return singleRunPerson((await resolveAgentEffectivePermission(sql, id)).runPeople);
 }
 
-export async function isAskRun(sql: SqlClient, id: string) {
-  const [row] = await sql<{ caller: string; owner: string }[]>`
-    SELECT s.caller_session_id AS caller, u.id AS owner FROM sessions s
-    JOIN folders f ON f.id=s.folder_id AND f.kind='home'
-    JOIN users u ON u.id=f.home_user_id AND NOT u.disabled
-    JOIN steering_launch_invokers l ON l.launch_kind='session' AND l.launch_id=s.session_id
-      AND u.id=ANY(l.user_ids)
-    WHERE s.session_id=${id} AND s.caller_session_id IS NOT NULL`;
-  if (!row) return false;
-  const caller = await personFor(sql, row.caller);
-  return caller !== null && caller !== row.owner;
-}
+export { isAskRun } from "../session/steering_delivery_invoker.js";
 
 const unavailable = "This person’s main assistant is unavailable.";
 const modelErrors = new Set([
@@ -90,15 +80,20 @@ export const askAssistant: McpToolHandler = async (options, args, context) => {
       JOIN users a ON a.id=${userId} AND NOT a.disabled
       WHERE s.pas_kind='main' AND s.agent_owner_user_id=${subjectUserId}`;
     if (!main?.agent || !readPersistentEnabled(main.metadata)) return refuse(unavailable);
+    try {
+      await options.cluster.sessions.router.checkAnswerTurn?.(caller, subjectUserId);
+    } catch {
+      return refuse("This session can't receive an answer limited to both people. Ask from a Claude session on a computer with the sandbox enabled and an account both people can use.");
+    }
     const key = caller + ":" + subjectUserId;
     const duplicate = "There is already an open question to this person from this session.";
     if (creating.has(key)) return refuse(duplicate);
     creating.add(key);
     try {
-      const [open] = await sql`SELECT 1 FROM sessions s JOIN steering_launch_invokers l
-        ON l.launch_kind='session' AND l.launch_id=s.session_id
-        WHERE s.caller_session_id=${caller} AND s.folder_id=${main.home}
-        AND ${subjectUserId}::uuid=ANY(l.user_ids) AND s.status IN ('initializing','running') LIMIT 1`;
+      const [open] = await sql`SELECT 1 FROM sessions s JOIN steering_launch_invokers marker
+        ON marker.launch_kind='session' AND marker.launch_id=${askPrefix} || s.session_id
+        WHERE s.caller_session_id=${caller} AND ${subjectUserId}::uuid=ANY(marker.user_ids)
+        AND s.status IN ('initializing','running') LIMIT 1`;
       if (open) return refuse(duplicate);
       const defaults =
         options.cluster.centralAgentProfiles.modelCatalog?.snapshot().persistent_defaults.fallback_models ?? [];
@@ -108,8 +103,7 @@ export const askAssistant: McpToolHandler = async (options, args, context) => {
         ...(settings?.fallback_models ?? defaults),
       ];
       const id = randomUUID();
-      await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
-        VALUES ('session',${id},ARRAY[${subjectUserId}::uuid],'{}')`;
+      await reserveAskRun(sql, id, subjectUserId);
       const prompt = [
         `From ${main.sender}’s PAS, for ${main.sender}. Every reply here goes to ${main.sender}.`,
         "Use only information shared by both people. Say plainly if nothing shared answers the question.",
@@ -155,8 +149,7 @@ export const askAssistant: McpToolHandler = async (options, args, context) => {
           : "The assistant profile is unavailable to this session.";
         break;
       }
-      await sql`DELETE FROM steering_launch_invokers WHERE launch_kind='session' AND launch_id=${id}
-        AND NOT EXISTS (SELECT 1 FROM sessions WHERE session_id=${id})`;
+      await releaseAskRun(sql, id);
       return refuse(declined);
     } finally {
       creating.delete(key);

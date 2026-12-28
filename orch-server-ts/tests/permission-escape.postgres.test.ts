@@ -157,7 +157,7 @@ it.each(["view", "use"] as const)("limits %s to A across central tools and card 
           context: { principal: "internal", node_id: "local", caller_session_id: sandboxId } },
       });
       expect(ask.statusCode).toBe(200);
-      expect(ask.body).toContain("requires multi-user features");
+      expect(ask.body).toContain(level === "view" ? "Folder access denied" : "requires multi-user features");
       const normal = await request(false);
       expect(normal.statusCode).toBe(200);
       expect(normal.json().content[0].text).toBe(level === "view" ? "Folder access denied" : "skill search is not configured");

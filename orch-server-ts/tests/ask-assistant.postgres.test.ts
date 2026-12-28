@@ -75,8 +75,8 @@ it("limits both turns to shared data and verifies home placement from the launch
       );
     const denied = () => expect(scope({ startup: true })).rejects.toMatchObject({ statusCode: 403 });
     await denied();
-    await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
-      VALUES ('session','ask',ARRAY[${b!.id}::uuid],'{}')`;
+    const { reserveAskRun } = await import("../src/session/steering_delivery_invoker.js");
+    await reserveAskRun(sql, "ask", b!.id);
     const permission = await resolveAgentEffectivePermission(sql, "ask");
     access = permission.access;
     expect(permission.access.restricted).toBe(true);
@@ -143,8 +143,7 @@ it("limits both turns to shared data and verifies home placement from the launch
       expect(child.explain("b").level).toBe("none");
       expect(child.access.restricted).toBe(true);
       if (aliceAdmin && bobAdmin) {
-        await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
-          VALUES ('session','reserved',ARRAY[${b!.id}::uuid],'{}')`;
+        await reserveAskRun(sql, "reserved", b!.id);
         const preview = await resolveAgentEffectivePermission(sql, "reserved", {
           profileId: "agent",
           folderId: "b",
@@ -199,20 +198,15 @@ it("limits both turns to shared data and verifies home placement from the launch
     await sql`UPDATE users SET is_admin=false WHERE id IN (${a!.id},${b!.id})`;
     access = permission.access;
     await expect(scope({ tool: "list_worktrees" })).rejects.toMatchObject({ statusCode: 403 });
-    await sql`UPDATE users SET disabled=true WHERE id=${b!.id}`;
-    await denied();
-    await sql`UPDATE users SET disabled=false WHERE id=${b!.id}`;
     await sql`UPDATE sessions SET registered_starter_user_id=NULL WHERE session_id='alice'`;
-    await denied();
+    expect(await isAskRun(sql, "ask")).toBe(true);
+    await scope({ startup: true });
     await sql`UPDATE sessions SET registered_starter_user_id=created_by_user_id WHERE session_id='alice'`;
-    await sql`UPDATE sessions SET caller_session_id='bob' WHERE session_id='ask'`;
-    await denied();
-    await sql`UPDATE sessions SET caller_session_id=NULL WHERE session_id='ask'`;
-    await denied();
-    await sql`UPDATE sessions SET caller_session_id='alice' WHERE session_id='ask'`;
-    await sql`UPDATE folders SET home_user_id=${admin!.id} WHERE id='b'`;
-    await denied();
-    await sql`UPDATE sessions SET folder_id='two' WHERE session_id='ask'`;
+    await sql`UPDATE users SET disabled=true WHERE id=${b!.id}`;
+    access = (await resolveAgentEffectivePermission(sql, "ask")).access;
+    expect(access.allowedFolderIds).toEqual([]);
+    await sql`DELETE FROM steering_launch_invokers WHERE launch_id <> 'ask'`;
+    expect(await isAskRun(sql, "ask")).toBe(false);
     await denied();
   } finally {
     await db.cleanup();

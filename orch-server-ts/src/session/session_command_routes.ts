@@ -58,6 +58,10 @@ export type SessionCommandRouteOptions = {
   /** One-shot durable owner lookup after a lost create ack (card #1326). */
   findSessionOwnerNodeId?: SessionOwnerNodeIdLookup;
   createSessionLifecycle?: SessionCreateLifecycle;
+  completionProfile?: {
+    verifiedSource(request: FastifyRequest): Promise<string | null>;
+    requireCompletion: import("./profile_use_access.js").ProfileUseAccess["requireCompletion"];
+  };
   requireProfileUse?: (request: FastifyRequest, agentId: string) => Promise<void>;
   modelPresetAvailability?: Pick<ModelPresetAvailabilityService, "requireAvailable">
     & Partial<Pick<ModelPresetAvailabilityService, "chooseUsablePreset">>;
@@ -92,6 +96,14 @@ export function registerSessionCommandRoutes(
 ): void {
   app.post<{ Params: { agent_id: string } }>("/api/agent-profiles/:agent_id/use", async (request, reply) => {
     try {
+      const target = (request.body as { completion_target_session_id?: unknown } | null)?.completion_target_session_id;
+      if (options.completionProfile && typeof target === "string" && target) {
+        const source = await options.completionProfile.verifiedSource(request);
+        if (source) {
+          await options.completionProfile.requireCompletion(source, target, request.params.agent_id);
+          return reply.code(204).send();
+        }
+      }
       await options.requireProfileUse?.(request, request.params.agent_id);
       return reply.code(204).send();
     } catch (error) {
