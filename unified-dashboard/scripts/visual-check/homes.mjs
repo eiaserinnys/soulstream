@@ -47,7 +47,8 @@ try {
       useDashboardStore.getState().setCatalog({folders,homeFolderId:"mine",sessions:{}});
       const noop=()=>{};
       let key=0;
-      window.showCase=(state,enabled,theme)=>{
+      window.showCase=async (state,enabled,theme,language="en")=>{
+        await i18n.changeLanguage(language);
         document.documentElement.classList.toggle("dark",theme==="dark");
         document.documentElement.toggleAttribute("data-solarized-light",state==="constellation" && theme==="light");
         if(state==="constellation") document.documentElement.dataset.design="index";
@@ -67,18 +68,18 @@ try {
           h(FolderDetailPane,{task:{folderId:"mine",page:{id:"instructions",title:"Taylor’s home",metadata:{}},blocks:[],sessionIds:["demo"],status:"open"},
             folders,sessions:[history],runSessionLoadStates:new Map([["demo","ready"]]),runHistoryTotal:1,placement:"inline",
             onRenameFolderTitle:noop,onArchiveFolder:noop,nodeConnectivity:{ready:true,connectedNodeIds:new Set()},folderMoveTargets:[]}));
-        const dockProps={isAdmin:false,onCreate:noop,onOpenCodingAgents:noop};
+        const dockProps={isAdmin:state==="admin-recovery",onCreate:noop,onOpenCodingAgents:noop};
         const sessions=${JSON.stringify(extras)};
         useDashboardStore.getState().setCatalog({folders,homeFolderId:"mine",sessions:{},sessionList:sessions.map(item=>({...history,agentSessionId:item.session_id,displayName:item.display_name}))});
         if(state==="constellation"){
           useDashboardStore.getState().setActiveSession("extra-0");
           useDashboardStore.getState().setActiveSessionSummary({...history,agentSessionId:"extra-0",displayName:"Notes"});
         }
-        const mode=state==="collapsed"?"collapsed":"default";
+        const mode=state==="collapsed"||state==="admin-recovery"?"collapsed":"default";
         const dashboard=child=>h("main",{className:"v3-main"},h("section",{className:"v3-planner glass-strong"},
           h("div",{className:"v3-planner-scroll","data-home":String(state!=="admin-home")},child)));
         const content=state==="admin-home"?dashboard(pane)
-          :state==="dock"||state==="collapsed"?dashboard(h("div",{className:"v3-card-home","data-pas":mode,"data-mseg":mode==="collapsed"?"cockpit":"pas"},
+          :["dock","collapsed","admin-recovery"].includes(state)?dashboard(h("div",{className:"v3-card-home","data-pas":mode,"data-mseg":mode==="collapsed"?"cockpit":"pas","data-visual-admin-recovery":state==="admin-recovery"?"true":undefined},
             h(ManagerCockpit,{cards:[],folders,nodes:new Map(),nodeConnectivity:{ready:true,connectedNodeIds:new Set()},onOpenCard:noop,onOpenFolder:noop,onInsertRef:noop}),
             h(HomePasDock,{...dockProps,email:null,isMobile:innerWidth<760,mode,onModeChange:noop,onRestore:noop,isNodeConnected:()=>true})))
           :state==="constellation"?h("div",{className:"constellation-index v3-surface","data-surface":"constellation-index-surface","data-left":"false","data-right":"false"},
@@ -98,6 +99,7 @@ try {
   });
   await page.goto(url,{timeout:60000});
   await page.waitForFunction(()=>!!window.showCase);
+  await page.addStyleTag({content: "@media (min-width: 761px) { [data-visual-admin-recovery] .v3-home-pas-body[data-mode=collapsed] > .pas-main-notice { width: 326px; flex-basis: 326px; } }"});
   for(const theme of ["light","dark"]) for(const width of [1280,360]){
     await page.setViewportSize({width,height:900});
     const show=(state,enabled=true)=>page.evaluate(args=>window.showCase(...args),[state,enabled,theme]);
@@ -123,7 +125,7 @@ try {
     for(const state of ["dock","collapsed","constellation"]){
       await show(state);
       const notice=page.locator(".pas-main-notice");
-      await expect(notice).toContainText("No connected node");
+      await expect(notice).toContainText("An admin must sign in to a coding agent");
       await expect(notice.getByRole("button",{name:"Retry"})).toBeVisible();
       const input=page.getByTestId("chat-input");
       await expect(input).toBeVisible();
@@ -135,6 +137,29 @@ try {
       expect(b.y+b.height).toBeLessThanOrEqual(901);
     }
     results.push("## "+theme+" "+width+" recovery","The built-in header and main session menu omit editing. Retry and the chat input fit together in both docks and in collapsed mode.");
+    for (const [language, message, labels] of [
+      ["en", "Sign in to a coding agent", ["Retry", "Connect a coding agent", "Close"]],
+      ["ko", "기본 영구 세션을 만들기 위해", ["다시 시도", "코딩 에이전트 연결", "닫기"]],
+    ]) {
+      await page.evaluate(args => window.showCase(...args), ["admin-recovery", true, theme, language]);
+      const notice = page.locator(".pas-main-notice");
+      const alert = notice.getByRole("alert");
+      await expect(alert).toContainText(message);
+      const bounds = await notice.boundingBox();
+      expect((await alert.boundingBox()).width).toBeGreaterThanOrEqual(bounds.width * 0.8);
+      for (const label of labels) {
+        const button = notice.getByRole("button", { name: label, exact: true });
+        await expect(button).toBeVisible();
+        expect(await button.evaluate(element => {
+          const button = element.getBoundingClientRect();
+          const notice = element.closest(".pas-main-notice").getBoundingClientRect();
+          return button.left >= notice.left && button.right <= notice.right
+            && button.top >= notice.top && button.bottom <= notice.bottom
+            && element.scrollWidth <= element.clientWidth;
+        })).toBe(true);
+      }
+      await snap("admin-recovery-" + language);
+    }
     await page.unroute("**/api/auth/config");
     await page.unroute("**/api/auth/status");
     await show("users",false);
@@ -180,8 +205,7 @@ try {
     await page.getByTestId("persistent-empty-creating").waitFor();
     await snap("creating");
     await show("unavailable");
-    await expect(page.getByRole("alert")).toContainText("No connected node");
-    await expect(page.getByRole("button",{name:"Retry"})).toBeVisible();
+    await expect(page.getByTestId("persistent-empty-unavailable")).toContainText("An admin must sign in to a coding agent");
     await snap("unavailable");
     results.push("## "+theme+" "+width,"14. Escape returned focus to the switch.",
       "15. Tab remained in the confirmation dialog and Escape closed it.",
@@ -250,7 +274,8 @@ try {
       await routePage.goto(target, { timeout: 60000 });
       const notice = routePage.locator(".pas-main-notice");
       const retry = notice.getByRole("button", { name: "Retry" });
-      await expect(notice).toContainText(recoveryDefaults.main_unavailable_reason);
+      await expect(notice).toContainText("Could not create the default persistent session.");
+      await expect(notice).not.toContainText(recoveryDefaults.main_unavailable_reason);
       expect(bootstrapRequests).toBe(1);
       if (path.endsWith("/extra-0")) {
         const tasks = routePage.getByRole("button", { name: "Task list" });

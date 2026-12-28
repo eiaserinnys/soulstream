@@ -61,6 +61,16 @@ export function PersistentSessionEmptyState({ api, defaults, isAdmin, refresh, o
   if (refresh && defaults.main_pas_missing) {
     if (dismissed) return null;
     const failed = state.phase === "failed";
+    if (!setupPending?.openSetup && state.phase === "idle" && isAdmin && reason) {
+      return <div className="pas-main-notice ci-note flex shrink-0 flex-wrap items-center gap-2 overflow-auto p-2">
+        <span className="flex-[1_0_12rem]" role="alert"><Trans t={t} i18nKey="persistent.empty.signIn" /></span>
+        <div className="flex max-w-full flex-wrap gap-2">
+          <Button size="sm" onClick={() => void run()}>{t("persistent.retry")}</Button>
+          <Button size="sm" onClick={onOpenCodingAgents}>{t("persistent.empty.connect")}</Button>
+          <Button size="sm" variant="outline" onClick={() => setDismissed(true)}>{t("persistent.close")}</Button>
+        </div>
+      </div>;
+    }
     return <div className="pas-main-notice ci-note flex max-h-[35%] shrink-0 items-center gap-2 overflow-auto p-2">
       {setupPending?.openSetup ? <>
         <span className="min-w-0 flex-1" role="alert">{t("accounts.providers.loadError")}</span>
