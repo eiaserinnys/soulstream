@@ -1,7 +1,5 @@
 {
   "notifications": {
-    "label": "通知",
-    "description": "受け取る通知と端末を設定します。",
     "browser": "このブラウザー",
     "default": "通知の許可が必要です",
     "granted": "通知は許可されています",
@@ -357,6 +355,10 @@
     "my_activity": {
       "label": "自分のアクティビティ",
       "description": "自分と自分のエージェントの操作を表示します。"
+    },
+    "notifications": {
+      "label": "通知",
+      "description": "受け取る通知と端末を設定します。"
     },
     "audit_log": {
       "label": "監査ログ",

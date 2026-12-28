@@ -1,7 +1,5 @@
 {
   "notifications": {
-    "label": "Notifications",
-    "description": "Choose which alerts you receive and where.",
     "browser": "This browser",
     "default": "Permission needed",
     "granted": "Permission granted",
@@ -357,6 +355,10 @@
     "my_activity": {
       "label": "My activity",
       "description": "View your actions and those of your agents."
+    },
+    "notifications": {
+      "label": "Notifications",
+      "description": "Choose which alerts you receive and where."
     },
     "audit_log": {
       "label": "Audit log",

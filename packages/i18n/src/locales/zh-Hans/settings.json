@@ -1,7 +1,5 @@
 {
   "notifications": {
-    "label": "通知",
-    "description": "选择要接收的通知和设备。",
     "browser": "此浏览器",
     "default": "需要通知权限",
     "granted": "已允许通知",
@@ -357,6 +355,10 @@
     "my_activity": {
       "label": "我的活动",
       "description": "查看您和您的代理的操作。"
+    },
+    "notifications": {
+      "label": "通知",
+      "description": "选择要接收的通知和设备。"
     },
     "audit_log": {
       "label": "审计日志",

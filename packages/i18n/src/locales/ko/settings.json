@@ -1,7 +1,5 @@
 {
   "notifications": {
-    "label": "알림",
-    "description": "받을 알림과 기기를 설정하세요.",
     "browser": "이 브라우저",
     "default": "알림 권한 필요",
     "granted": "알림 허용됨",
@@ -357,6 +355,10 @@
     "my_activity": {
       "label": "내 활동",
       "description": "나와 내 에이전트의 활동을 확인합니다."
+    },
+    "notifications": {
+      "label": "알림",
+      "description": "받을 알림과 기기를 설정하세요."
     },
     "audit_log": {
       "label": "감사 로그",
