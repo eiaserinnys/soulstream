@@ -171,7 +171,7 @@ export class SessionReadCompositeRepository {
     }
 
     const [folderSessions, predecessor] = await Promise.all([
-      session.folder_id
+      session.folder_id && (!visible || visible.includes(session.folder_id))
         ? this.sessions.listSessionsSummary({
             limit,
             offset: 0,

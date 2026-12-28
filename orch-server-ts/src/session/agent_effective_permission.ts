@@ -5,7 +5,7 @@ import { evaluateFolders, levels, readFolderGrants, type Folder, type FolderPoli
 import type { DashboardAccess } from "../runtime/live_dashboard_access_provider.js";
 import { canUseProfile, readProfileUsePolicy, readProfileUseResources } from "./profile_use_policy.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
-import { readActiveSteeringInvokers, readSteeringLaunchInvokers } from "./steering_delivery_invoker.js";
+import { askPrefix, readActiveSteeringInvokers, readSteeringLaunchInvokers } from "./steering_delivery_invoker.js";
 
 type Query = Parameters<typeof readFolderGrants>[0];
 type FolderDecision = ReturnType<FolderPolicy["explain"]>;
@@ -21,6 +21,7 @@ type Term = {
   unavailable?: "disabled" | "missing";
 };
 type SessionTerms = {
+  ask_run: boolean;
   team: boolean;
   personal: boolean;
   profile_id: string | null;
@@ -208,6 +209,7 @@ export async function resolveAgentProfilePermission(sql: Query, agentId: string)
 }
 
 export interface AgentLaunchProjection {
+  folderId?: string;
   model?: string;
   profileId: string;
   callerEmail: string | null;
@@ -280,6 +282,7 @@ export async function resolveAgentEffectivePermission(
   let personOwnedPas = false;
   let launchPasOwnerUserId: string | null = null;
   let originalInvoker = "";
+  let ask = false;
   let creatorShortcutAllowed = true;
   const launches = new Map<string, { parentId: string | null; invoker: Term | null }>();
 
@@ -313,12 +316,12 @@ export async function resolveAgentEffectivePermission(
     const input = id === sessionId ? launch : undefined;
     const [row] = await sql<SessionTerms[]>`
       WITH session_input AS (
-        SELECT session_id, agent_id, caller_session_id, card_id, metadata,
+        SELECT session_id, agent_id, caller_session_id, folder_id, card_id, metadata,
           agent_owner_user_id, created_by_user_id, pas_kind, registered_starter_user_id
         FROM sessions WHERE session_id = ${id}
         UNION ALL
         SELECT ${id}, ${input?.profileId ?? null}, ${input?.callerSessionId ?? null},
-          ${input?.cardId ?? null}, NULL::jsonb, NULL::uuid,
+          ${input?.folderId ?? null}, ${input?.cardId ?? null}, NULL::jsonb, NULL::uuid,
           creation_owner(${input?.callerEmail ?? null}, ${input?.callerSessionId ?? null},
             ${input?.predecessorSessionId ?? null}), NULL::text, NULL::uuid
         WHERE ${input !== undefined} AND NOT EXISTS (SELECT 1 FROM sessions WHERE session_id = ${id})
@@ -326,6 +329,8 @@ export async function resolveAgentEffectivePermission(
       SELECT s.pas_kind='team' AS team, s.agent_id AS profile_id, p.principal_id, COALESCE(pas.enabled, false) AS personal,
         CASE WHEN pas.enabled THEN s.agent_owner_user_id ELSE p.owner_user_id END AS owner_id,
         ${launchParentId(sql)} AS parent_id,
+        EXISTS (SELECT 1 FROM steering_launch_invokers marker
+          WHERE marker.launch_kind='session' AND marker.launch_id=${askPrefix} || s.session_id) AS ask_run,
         s.created_by_user_id AS creator_id, ${effectiveSessionPerson(sql)} AS starter_id,
         s.registered_starter_user_id AS registered_starter_id,
         c.id AS card_request_id, c.actor_user_id AS card_user_id,
@@ -350,6 +355,8 @@ export async function resolveAgentEffectivePermission(
       ) j ON true
       WHERE s.session_id = ${id}`;
     if (!row) return [{ kind: "parent", principalId: id, admin: false, sessionId: id }];
+    // A completion sender is not part of the receiving launch chain.
+    if (receiving && row.ask_run) ask = true;
     const ownedPasUserId = !row.team && row.personal ? row.owner_id : null;
     if (receiving) launchPasOwnerUserId ??= ownedPasUserId;
     if (id === sessionId) {
@@ -429,9 +436,20 @@ export async function resolveAgentEffectivePermission(
       runPeople.push(term.policy ? term.principalId : null);
     }
   }
-  const admin = terms.every(term => term.admin);
+  const admin = !ask && terms.every(term => term.admin);
+  const homeTerms = ask ? terms.map(term =>
+    term.kind === "profile" || term.kind === "owner" ? term : { ...term, admin: false }) : terms;
+  const byId = new Map(ask ? folders.map(folder => [folder.id, folder] as const) : []);
+  function inHome(id: string | null) {
+    let folder = id ? byId.get(id) : undefined;
+    while (folder) {
+      if (folder.kind === "home") return true;
+      folder = folder.parent_folder_id ? byId.get(folder.parent_folder_id) : undefined;
+    }
+    return false;
+  }
   const decisions = new Map([null, ...folders.map(folder => folder.id)].map(id => {
-    return [id, explainTerms(terms, id)] as const;
+    return [id, explainTerms(ask && inHome(id) ? homeTerms : terms, id)] as const;
   }));
   const visible = [...decisions].filter(([, decision]) => decision.level !== "none").map(([id]) => id ?? "");
   const explain = (id: string | null) => decisions.get(id) ?? {

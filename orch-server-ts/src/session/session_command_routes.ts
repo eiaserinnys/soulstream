@@ -58,6 +58,10 @@ export type SessionCommandRouteOptions = {
   /** One-shot durable owner lookup after a lost create ack (card #1326). */
   findSessionOwnerNodeId?: SessionOwnerNodeIdLookup;
   createSessionLifecycle?: SessionCreateLifecycle;
+  completionProfile?: {
+    verifiedSource(request: FastifyRequest): Promise<string | null>;
+    requireCompletion: import("./profile_use_access.js").ProfileUseAccess["requireCompletion"];
+  };
   requireProfileUse?: (request: FastifyRequest, agentId: string) => Promise<void>;
   modelPresetAvailability?: Pick<ModelPresetAvailabilityService, "requireAvailable">
     & Partial<Pick<ModelPresetAvailabilityService, "chooseUsablePreset">>;
@@ -92,6 +96,14 @@ export function registerSessionCommandRoutes(
 ): void {
   app.post<{ Params: { agent_id: string } }>("/api/agent-profiles/:agent_id/use", async (request, reply) => {
     try {
+      const target = (request.body as { completion_target_session_id?: unknown } | null)?.completion_target_session_id;
+      if (options.completionProfile && typeof target === "string" && target) {
+        const source = await options.completionProfile.verifiedSource(request);
+        if (source) {
+          await options.completionProfile.requireCompletion(source, target, request.params.agent_id);
+          return reply.code(204).send();
+        }
+      }
       await options.requireProfileUse?.(request, request.params.agent_id);
       return reply.code(204).send();
     } catch (error) {
@@ -179,6 +191,7 @@ export async function executeCreateSessionRoute(
   reservedSessionId?: string,
   verifiedProfileActor?: ProfileUseActor,
   oauthPerson?: import("../audit/board_audit_actor.js").McpOAuthAuditIdentity,
+  trustedHomeId?: string,
 ): Promise<SessionCreateRouteResponse> {
     const parsedBody = parseObjectBody(input);
     if (!parsedBody.ok) {
@@ -269,7 +282,7 @@ export async function executeCreateSessionRoute(
         } } };
       }
       await options.router.waitForNode(firstNonEmptyString(body.node_id, body.nodeId));
-      const prepared = await prepareCreateSession(options.createSessionLifecycle, request, body, verifiedProfileActor);
+      const prepared = await prepareCreateSession(options.createSessionLifecycle, request, body, verifiedProfileActor, trustedHomeId);
       const command = createSessionPayload(prepared.payload, prompt, reservedSessionId);
       {
         const selection = await options.router.selectLaunchNode({
@@ -463,9 +476,10 @@ async function prepareCreateSession(
   request: Parameters<SessionCreateLifecycle["prepare"]>[0]["request"],
   body: JsonObject,
   verifiedProfileActor?: ProfileUseActor,
+  trustedHomeId?: string,
 ): Promise<PreparedSessionCreate> {
   if (lifecycle === undefined) return { payload: body };
-  return lifecycle.prepare({ request, body, ...(verifiedProfileActor ? { verifiedProfileActor } : {}) });
+  return lifecycle.prepare({ request, body, ...(trustedHomeId ? { trustedHomeId } : {}), ...(verifiedProfileActor ? { verifiedProfileActor } : {}) });
 }
 
 /**

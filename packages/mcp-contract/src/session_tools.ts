@@ -85,6 +85,10 @@ export interface PersistentSessionHistoryResult {
 }
 
 export const sessionTools = {
+  ask_assistant: { name: "ask_assistant", audience: "internal", strictInputSchema: true, timeoutMs: 35000, config: {
+    description: "Ask another person's main assistant using shared access. The recipient sees the question and answer. The answer or failure arrives as a completion notice.",
+    inputSchema: { person: z.string().trim().min(1).describe("Exact sign-in email or unique name"), question: z.string().trim().min(1) },
+  } },
   list_sessions: { name: "list_sessions", audience: "all", timeoutMs: 35_000, config: {
       description:
         "세션 목록을 페이지네이션하여 조회한다. 기간을 제한할 때 since와 until을 함께 지정하며, 둘 다 생략하면 기간 제한 없이 조회한다. "

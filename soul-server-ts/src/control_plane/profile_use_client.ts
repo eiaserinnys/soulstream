@@ -8,8 +8,10 @@ export function requestProfileUse(
   callerSessionId: string,
   agentId: string,
   fetchImpl?: typeof fetch,
+  completionTarget?: string,
 ): Promise<Response> {
-  return fetchOrchResponse(orch, "POST", `/api/agent-profiles/${encodeURIComponent(agentId)}/use`, {}, {
+  const body = completionTarget ? { completion_target_session_id: completionTarget } : {};
+  return fetchOrchResponse(orch, "POST", `/api/agent-profiles/${encodeURIComponent(agentId)}/use`, body, {
     headers: { [SOULSTREAM_AGENT_SESSION_HEADER]: callerSessionId, "x-soulstream-node-id": nodeId },
     fetchImpl,
   });

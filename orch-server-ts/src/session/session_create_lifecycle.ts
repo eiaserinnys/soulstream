@@ -28,6 +28,7 @@ export type PreparedSessionCreate = {
 export type PrepareSessionCreateInput = {
   readonly request: FastifyRequest | ServiceCaller;
   readonly body: JsonObject;
+  readonly trustedHomeId?: string;
   readonly verifiedProfileActor?: ProfileUseActor;
 };
 
@@ -96,7 +97,7 @@ async function prepareSessionCreate(
     request: input.request,
     accessEmail,
   });
-  if (access.restricted) {
+  if (access.restricted && !(isServiceCaller(input.request) && input.trustedHomeId && input.trustedHomeId === payload.folderId)) {
     let folderId = nonEmptyStringOrNull(payload.folderId);
     if (folderId === null && !folderPolicy(access)) {
       folderId = firstAllowedSessionFolderId(access, await options.boardItems.listFolders());

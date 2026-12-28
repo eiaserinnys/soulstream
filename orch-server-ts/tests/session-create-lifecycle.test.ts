@@ -195,3 +195,15 @@ function accessProvider(
     requireFolderAccess,
   };
 }
+
+it("a forged home placement in a body or header still requires folder use", async () => {
+  const requireFolderAccess = vi.fn().mockRejectedValue(new Error("Denied"));
+  const lifecycle = createSessionCreateLifecycle({
+    resolveCallerInfo: async () => ({source:"browser"}), boardItems: boardItemProvider(),
+    access: accessProvider({restricted:true,allowedFolderIds:[]}, requireFolderAccess),
+  });
+  const req = request();
+  req.headers["x-trusted-home-id"] = "other";
+  await expect(lifecycle.prepare({request:req,body:{folderId:"other",trustedHomeId:"other"}})).rejects.toThrow();
+  expect(requireFolderAccess).toHaveBeenCalledOnce();
+});

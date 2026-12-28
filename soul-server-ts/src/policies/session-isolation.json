@@ -25,6 +25,10 @@
     "archive_recurring_job": {
       "category": "deny"
     },
+    "ask_assistant": {
+      "unlisted": true,
+      "category": "allow"
+    },
     "ask_card_question": {
       "category": "allow"
     },

@@ -5,7 +5,7 @@ import { isTerminalSessionStatus } from "./session_status.js";
 import { resolveAgentEffectivePermission } from "./agent_effective_permission.js";
 import { canUseProfile, readProfileUsePolicy, readProfileUseResources } from "./profile_use_policy.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
-import { readSteeringDeliveryInvokers } from "./steering_delivery_invoker.js";
+import { isAskRun, readSteeringDeliveryInvokers } from "./steering_delivery_invoker.js";
 
 type ProfileUseQuery = Parameters<typeof readProfileUseResources>[0];
 
@@ -57,6 +57,19 @@ export function createProfileUseAccess(
     throw new ProfileUseDenied(agentId);
   }
 
+  // Only a completion may resume the original asker with its own profile.
+  // A new launch (even with the same source and profile) always goes through require.
+  async function authorizeAskReply(source: string, target: string, agentId: string, channel: AuditEntry["channel"]) {
+    const sql = await db.resolveSql();
+    if (!await isAskRun(sql as unknown as SqlClient, source)) return false;
+    const [match] = await sql`SELECT 1 FROM sessions child
+      JOIN sessions asker ON asker.session_id=child.caller_session_id
+      WHERE child.session_id=${source} AND asker.session_id=${target} AND asker.agent_id=${agentId}`;
+    if (!match) return false;
+    await require({ sessionId: target }, agentId, channel);
+    return true;
+  }
+
   async function requireResume(
     sessionId: string,
     authorize: (agentId: string) => Promise<void> = agentId => require({ sessionId }, agentId, "system"),
@@ -72,13 +85,20 @@ export function createProfileUseAccess(
     resolve,
     require,
     requireResume,
+    async requireCompletion(source: string, target: string, agentId: string) {
+      if (!await authorizeAskReply(source, target, agentId, "mcp")) {
+        await require({ sessionId: source }, agentId, "mcp");
+      }
+    },
     async requireDeliveryResume(
-      row: Pick<SessionDeliveryRow, "delivery_id" | "source_session_id"> & Partial<Pick<SessionDeliveryRow, "source">>,
+      row: Pick<SessionDeliveryRow, "delivery_id" | "source_session_id"> & Partial<Pick<SessionDeliveryRow, "source" | "intent">>,
       sessionId: string,
     ) {
       await requireResume(sessionId, async agentId => {
         let actor: ProfileUseActor = { sessionId: row.source_session_id ?? sessionId };
         if (row.source_session_id) {
+          if (row.intent === "completion_notification" &&
+              await authorizeAskReply(row.source_session_id, sessionId, agentId, "system")) return;
           const sql = await db.resolveSql();
           const invokers = await readSteeringDeliveryInvokers(sql as unknown as SqlClient, sessionId, [row.delivery_id]);
           if (invokers.length) {
