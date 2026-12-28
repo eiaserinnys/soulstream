@@ -55,12 +55,7 @@ export async function linkQuestion(sql: RepositorySql, cardId: string, ids: stri
   });
 }
 
-export async function placement(
-  sql: LivePostgresSql,
-  session: string,
-  readers: Set<string>,
-  writers: Set<string>,
-) {
+export async function placement(sql: LivePostgresSql, session: string, readers: Set<string>, writers: Set<string>) {
   const [knowledge] = await sql<{ id: string }[]>`SELECT id FROM folders WHERE kind='knowledge' AND NOT archived`;
   if (!knowledge) throw new QuestionError("Knowledge is unavailable. No card was created.");
   const people = await sql<{ id: string; is_admin: boolean; home: string | null }[]>`
@@ -116,4 +111,32 @@ export async function replies(sql: LivePostgresSql, ids: string[], since: string
           AND op.payload_json->>'comment_id'=card_comments.id AND op.payload_json @> '{"direct_person":true}')
     ) r JOIN users u ON (u.id::text=r.author OR u.email=r.author) AND NOT u.disabled
     WHERE (${since}::timestamptz IS NULL OR r.at>${since}) ORDER BY r.at`;
+}
+
+export type Suggestion = {
+  sender: string;
+  atomId?: string;
+  version?: number;
+  first?: Question["first"];
+};
+
+export async function linkSuggestion(sql: RepositorySql, card: string, suggestion: Suggestion) {
+  const { sender, atomId, version } = suggestion;
+  await sql`SELECT pg_advisory_xact_lock(hashtext('knowledge.suggestions'))`;
+  const [row] = await sql`SELECT count(*) FILTER (WHERE created_by_user_id=${sender}) AS total,
+    bool_or(external_refs @> ${sql.json([{ system: "atom", kind: "suggestion", id: atomId ?? "" }])}) AS duplicate
+    FROM cards WHERE external_refs @> '[{"system":"atom","kind":"suggestion"}]'
+    AND NOT archived AND status NOT IN ('done','cancelled')`;
+  if (row?.duplicate) throw new QuestionError("An open suggestion already exists for this card.");
+  if (Number(row?.total) >= 20) throw new QuestionError("You already have 20 open suggestions.");
+  const ref = { system: "atom", kind: "suggestion", ...(atomId ? { id: atomId, version: version! } : {}) };
+  await sql`UPDATE cards SET external_refs=${sql.json([ref])} WHERE id=${card}`;
+  await recordChange(sql, {
+    action: "suggestion.sent",
+    channel: "mcp",
+    userId: sender,
+    itemKind: "card",
+    itemId: card,
+    reason: atomId,
+  });
 }

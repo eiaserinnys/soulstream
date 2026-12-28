@@ -44,6 +44,7 @@ export function createCardControlPlaneServiceProvider(options: {
   corsAllowedOrigins?: readonly string[];
   onQuestionAsked?: (input:{cardId:string;questionId:string;actorUserId?:string})=>void | Promise<void>;
   attachmentPreparation?: CardAttachmentSourceStoreDeps;
+  suggestionAtom?: import("../librarian/suggestion_answer.js").SuggestionAtom;
   checkAnswerTurn?: (session: string, recipient: string) => Promise<void>;
   requireProfile?: (actor: import('./control_plane/card_types.js').FolderActorParams, agentId: string, tx: RepositorySql) => Promise<void>;
 }): () => Promise<CardControlPlaneService> {
@@ -68,7 +69,7 @@ export function createCardControlPlaneServiceProvider(options: {
         await appendCardUpdated(options, service!, cardId, folderId);
       },
     },options.onMutation,options.onReportsChanged,options.warn,options.corsAllowedOrigins,options.onQuestionAsked,options.appendTimeline,
-      options.attachmentPreparation,{checkAnswerTurn:options.checkAnswerTurn,systemTimezone:options.systemTimezone,presets:options.presets,validateReviewer:options.validateReviewer,requireProfile:options.requireProfile});
+      options.attachmentPreparation,{suggestionAtom:options.suggestionAtom,checkAnswerTurn:options.checkAnswerTurn,systemTimezone:options.systemTimezone,presets:options.presets,validateReviewer:options.validateReviewer,requireProfile:options.requireProfile});
     return service;
   };
 }

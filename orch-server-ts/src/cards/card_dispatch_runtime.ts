@@ -62,6 +62,7 @@ function systemCallerInfo(ownerEmail:string|null) {
 import type { ProfileUseAccess } from "../session/profile_use_access.js";
 
 export async function createCardDispatchRuntime(options: {
+  suggestionAtom?: import("../librarian/suggestion_answer.js").SuggestionAtom;
   profileUse?: ProfileUseAccess;
   resolveAccountLanguage: (email: string) => Promise<"ko" | "en" | "ja" | "zh-Hans" | undefined>;
   sqlResolver: LiveDbSqlResolver;
@@ -214,6 +215,7 @@ export async function createCardDispatchRuntime(options: {
     corsAllowedOrigins: options.corsAllowedOrigins,
     onQuestionAsked: options.onQuestionAsked,
     attachmentPreparation: options.attachmentImport,
+    suggestionAtom: options.suggestionAtom,
     checkAnswerTurn: (session, recipient) => options.router.checkAnswerTurn(session, recipient),
     requireProfile,
   });
