@@ -246,10 +246,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const claudeRuntimeStartupRecovery = claudeRuntime.startupRecovery
     ?? composeQueuedDeliveryStartupRecovery(queuedRecoveryParams);
   taskManager = new TaskManager(
-    env.SOULSTREAM_NODE_ID,
-    db,
-    broadcaster,
-    logger,
+    env.SOULSTREAM_NODE_ID, db, broadcaster, logger,
     persistence,
     contextBuilder,
     agentRegistry,
