@@ -9,7 +9,7 @@ type Row = {
   user_id: string; server_url: string; atom_person_id: string; atom_agent_id: string;
   secret: string | null; atom_key_id: string | null; turned_off_at: Date | null; admin_off_at: Date | null;
 };
-const tools = { apply_suggestion: "update_card", suggestion_target: "get_card", page_links: "compile_subtree", team_search: "search_cards", reusable_knowledge: "create_card", personal_skills: "compile_subtree" };
+const tools = { suggestion_place: "get_node", apply_new_suggestion: "create_card", apply_suggestion: "update_card", suggestion_target: "get_card", page_links: "compile_subtree", team_search: "search_cards", reusable_knowledge: "create_card", personal_skills: "compile_subtree" };
 type Call = { name: string; arguments: Record<string, unknown> };
 type Output = { result: unknown } | { reason: string };
 const unavailable = { reason: "unavailable" };
