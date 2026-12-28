@@ -2459,6 +2459,7 @@ export interface InterveneAck {
  */
 export interface InterruptSessionAck {
   type: "interrupt_session_ack";
+  queueDiscarded?: boolean;
   requestId: string;
   status: "ok" | "error";
   interrupted?: boolean;
@@ -2853,6 +2854,8 @@ export interface EnsureSessionRunningAck {
  */
 export interface InterruptSession {
   type: "interrupt_session";
+  discardQueued?: boolean;
+  notifyCaller?: boolean;
   agentSessionId: string;
   reason?: string;
   requestId?: string;

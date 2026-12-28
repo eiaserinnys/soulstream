@@ -1578,6 +1578,7 @@
       "additionalProperties": true,
       "properties": {
         "type": { "const": "interrupt_session_ack" },
+        "queueDiscarded": { "type": "boolean" },
         "requestId": { "type": "string" },
         "status": { "type": "string", "enum": ["ok", "error"] },
         "interrupted": { "type": "boolean" },
@@ -2035,6 +2036,8 @@
       "additionalProperties": true,
       "properties": {
         "type": { "const": "interrupt_session" },
+        "discardQueued": { "type": "boolean" },
+        "notifyCaller": { "type": "boolean" },
         "agentSessionId": { "type": "string" },
         "reason": { "type": "string" },
         "requestId": { "type": "string" },

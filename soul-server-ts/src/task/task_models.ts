@@ -697,6 +697,7 @@ export interface Task {
    * input automatically after that failure; an explicit resume clears this.
    */
   queuedTerminalResumeBlocked?: boolean;
+  discardingQueue?: boolean;
 
   /**
    * Runtime-only explicit cancel request serialized against turn finalization.

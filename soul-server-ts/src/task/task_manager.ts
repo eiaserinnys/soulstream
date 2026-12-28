@@ -20,11 +20,12 @@ import { isTerminalTaskStatus, type Task } from "./task_models.js";
 import { AutoResumeTransition } from "./task_auto_resume_transition.js";
 import type { LlmContinuation } from "./task_llm_continuation.js";
 import { createEvictedTaskLoader } from "./task_evicted_hydration.js";
-import { TaskLifecycleTransition, type TerminationCleanupPorts } from "./task_lifecycle_transition.js";
+import { isUserStopConverged, TaskLifecycleTransition, type TerminationCleanupPorts } from "./task_lifecycle_transition.js";
 import { TaskRunnerRecovery } from "./task_runner_recovery.js";
 import {
   TaskLifecycleRoute,
   type FinalizeTaskParams,
+  type StopOptions,
 } from "./task_lifecycle_route.js";
 import { ToolApprovalRecovery } from "./task_tool_approval_recovery.js";
 import { RunningInterventionTransition } from "./task_running_intervention_transition.js";
@@ -603,8 +604,46 @@ export class TaskManager {
    * 사용자 중단 상태와 terminal persistence를 확정한다. interrupt 결과에 따라
    * interrupted 또는 stop_failed로 기록되며, TaskExecutorFinalizer가 terminal event를 반영한다.
    */
-  async cancelTask(sessionId: string, reason?: string): Promise<boolean> {
-    return await this.lifecycleRoute.cancelTask(sessionId, reason);
+  async cancelTask(
+    sessionId: string,
+    reason?: string,
+    options: StopOptions = {},
+  ): Promise<boolean> {
+    if (!options.discardQueued) {
+      return this.lifecycleRoute.cancelTask(sessionId, reason, options);
+    }
+    const task = this.tasks.get(sessionId) ?? await this.loadEvictedTask(sessionId);
+    if (!task) return this.lifecycleRoute.cancelTask(sessionId, reason, options);
+    if (task.discardingQueue) return false;
+    task.discardingQueue = true;
+    try {
+      if (task.executionActivation) await task.executionActivation.promise.catch(() => undefined);
+      if (task.interruptBarrierKind === "intervention_handoff") {
+        await task.interruptRequest?.catch(() => false);
+      }
+      if (task.runnerReleaseClaim) await task.runnerReleaseClaim.completion;
+      const execution = task.executionPromise;
+      if (isTerminalTaskStatus(task.status)) await execution?.catch(() => undefined);
+      if (!await this.lifecycleRoute.cancelTask(sessionId, reason, options)) return false;
+      // A stopped preparation may put its message back as it unwinds.
+      await execution?.catch(() => undefined);
+      for (const message of [...task.interventionQueue]) {
+        if (message.deliveryId) {
+          const row = await this.deliveryRepository?.markUncertain(
+            message.deliveryId, message.deliveryAttemptToken, "session_queue_discarded",
+          ) ?? await this.deliveryRepository?.get(message.deliveryId);
+          if (row?.aggregate_state !== "dead_letter" && row?.aggregate_state !== "consumed") return false;
+        }
+        const index = task.interventionQueue.indexOf(message);
+        if (index >= 0) task.interventionQueue.splice(index, 1);
+      }
+      return isUserStopConverged(task) && !task.executionActivation && !task.interventionQueue.length;
+    } catch (err) {
+      this.logger.warn({ err, sessionId }, "Failed to stop and discard queued messages");
+      return false;
+    } finally {
+      task.discardingQueue = undefined;
+    }
   }
 
   /**

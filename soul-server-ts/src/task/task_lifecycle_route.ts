@@ -21,10 +21,15 @@ export interface FinalizeTaskParams extends ExternalFinalizeParams {
   agentSessionId: string;
 }
 
+export interface StopOptions {
+  discardQueued?: boolean;
+  notifyCaller?: boolean;
+}
+
 export interface TaskLifecycleTransitionPort {
   cancelRunningTask(
     task: Task | undefined,
-    options?: { forDelete?: boolean; reason?: string },
+    options?: { forDelete?: boolean; reason?: string; notifyCaller?: boolean },
   ): Promise<boolean>;
   interruptAndDrain(task: Task): Promise<void>;
   markRunningTaskInterruptedForShutdown(
@@ -62,14 +67,15 @@ interface TaskLifecycleRouteDeps {
 export class TaskLifecycleRoute {
   constructor(private readonly deps: TaskLifecycleRouteDeps) {}
 
-  async cancelTask(sessionId: string, reason?: string): Promise<boolean> {
+  async cancelTask(sessionId: string, reason?: string, options: StopOptions = {}): Promise<boolean> {
     const task = this.deps.getTask(sessionId);
+    if (!task && options.discardQueued) return this.closeSessionRuntimeIfPresent(sessionId, "explicit_cancel");
     const wasActive = Boolean(task && isActiveTaskStatus(task.status));
     if (isUserStopConverged(task)) {
       return await this.closeSessionRuntimeIfPresent(sessionId, "explicit_cancel");
     }
-    const cancelled = reason
-      ? await this.deps.lifecycleTransition.cancelRunningTask(task, { reason })
+    const cancelled = reason || options.notifyCaller === false
+      ? await this.deps.lifecycleTransition.cancelRunningTask(task, { reason, ...options })
       : await this.deps.lifecycleTransition.cancelRunningTask(task);
     if (!task || isActiveTaskStatus(task.status)) return cancelled;
     const runtimeClosed = await this.closeSessionRuntimeIfPresent(
