@@ -4,8 +4,11 @@ export function getChildFolders(
   folders: readonly CatalogFolder[],
   parentFolderId: string | null,
 ): CatalogFolder[] {
+  const ids = new Set(folders.map(folder => folder.id));
   return folders
-    .filter((folder) => (folder.parentFolderId ?? null) === parentFolderId)
+    .filter(folder => parentFolderId === null
+      ? !folder.parentFolderId || !ids.has(folder.parentFolderId)
+      : folder.parentFolderId === parentFolderId)
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
 }
 

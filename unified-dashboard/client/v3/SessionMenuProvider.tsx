@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { SessionContextMenu, SessionMenuOwnerProvider, useDashboardStore, useSessionListProvider,
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { SessionContextMenu, SessionMenuOwnerProvider, useAuth, useDashboardStore, useSessionListProvider,
   type SessionContextMenuState, type SessionSummary } from "@seosoyoung/soul-ui";
 import { createPageApiClient } from "@seosoyoung/soul-ui/page";
 import { orchestratorSessionProvider } from "../providers";
 import { resolveContinueSessionTarget } from "../lib/continue-session";
+import { createPersistentSessionsApi } from "../lib/persistent-sessions";
 import { FolderMoveDialog } from "./FolderMoveDialog";
 import { SessionSuccessionModal } from "./SessionSuccessionModal";
 import { prepareSessionMenuSuccession } from "./prepare-session-menu-succession";
@@ -40,9 +41,29 @@ export function SessionMenuProvider({children,sessions,onRename,onDelete,onMove,
   const findFolderId = (id:string) => catalog?.sessions[id] ? catalog.sessions[id].folderId : lookup.get(id)?.folderId ?? null;
   const onOpen = useCallback((next:SessionContextMenuState)=>setMenu(next),[]);
 
+  const { user } = useAuth();
+  const folderId = menu ? findFolderId(menu.sessionId) : null;
+  const homeMenu = folderId && catalog?.folders.find(folder => folder.id === folderId)?.kind === "home" ? menu : null;
+  const [checked, setChecked] = useState<{ menu: SessionContextMenuState; main: boolean } | null>(null);
+  useEffect(() => {
+    setChecked(null);
+    if (!homeMenu) return;
+    let current = true;
+    void createPersistentSessionsApi().get(homeMenu.sessionId).then(({ session }) => {
+      if (current) setChecked({ menu: homeMenu, main: session.pas_kind === "main" });
+    }).catch(() => { /* Keep restricted actions hidden when the kind is unknown. */ });
+    return () => { current = false; };
+  }, [homeMenu]);
+
   return <SessionMenuOwnerProvider onOpen={onOpen}>
     {children}
     <SessionContextMenu contextMenu={menu} onClose={()=>setMenu(null)}
+      hiddenActions={() => {
+        if (!homeMenu) return [];
+        if (checked?.menu !== homeMenu) return ["rename", "move", "delete"];
+        if (!checked.main) return [];
+        return user?.isAdmin ? ["rename", "move"] : ["rename", "move", "delete"];
+      }}
       onRenameSession={onRename} onDeleteSessions={onDelete}
       getSessionName={id=>lookup.get(id)?.displayName ?? ""}
       resolveSessionIds={id=>[id]}

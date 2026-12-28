@@ -8,6 +8,16 @@ import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 enableReactAct();
 
 const USERS = { users: [{ email: "qa@example.test", displayName: "QA", isAdmin: true, allowedFolderIds: [], createdAt: "2026-10-01T00:00:00Z", createdBy: null }], folders: [] };
+it("does not read or display multi-user settings for a non-admin", async () => {
+  const request = vi.fn(async (_input: RequestInfo | URL) => Response.json(USERS));
+  const view = createDomView();
+  try {
+    await view.render(<UserManagementTab isAdmin={false} request={request}/>);
+    expect(view.container.querySelector("#multi-user-label")).toBeNull();
+    expect(request.mock.calls.some(([path]) => String(path).endsWith("/admin/multi-user"))).toBe(false);
+  } finally { await view.dispose(); }
+});
+
 const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 10)); });
 
 it("목록 조회가 실패하면 빈 목록 문구 대신 오류 안내를 보이고, 다시 불러오면 목록이 선다", async () => {

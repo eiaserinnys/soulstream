@@ -63,7 +63,7 @@ try {
     const resize = width => page.setViewportSize({width,height:900});
     for (const width of [1280,360]) {
       await resize(width);
-      await page.goto(url);
+      await page.goto(url, {timeout: 60000});
       await page.locator(".config-dialog").waitFor();
       await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--v3-layer-modal").trim())).toBe("60");
       const snap = async state => {

@@ -19,7 +19,7 @@ vi.mock('@seosoyoung/soul-ui', async () => {
  const real = await vi.importActual<typeof import('@seosoyoung/soul-ui')>('@seosoyoung/soul-ui');
  return { ...real, LiquidGlassProvider: ({children}:any) => children, useAuth: () => ({ user:{email:mocks.email,isAdmin:mocks.admin},refreshAuthStatus:vi.fn() }), useUserPreferencesSync:vi.fn(), useInitialCatalogLoad:vi.fn(), useSessionProvider:(o:any)=> {mocks.provider(o);return {status:mocks.streamStatus,reconnect:mocks.reconnect,synchronizedSessionKey:mocks.sync ? o.sessionKey : null}}, initTheme:vi.fn() };
 });
-vi.mock('../lib/persistent-sessions',()=>({createPersistentSessionsApi:()=>({list:mocks.list,get:mocks.get,update:mocks.update,bootstrap:mocks.bootstrap})}));
+vi.mock('../lib/persistent-sessions',async (original)=>({ ...await original<typeof import('../lib/persistent-sessions')>(),createPersistentSessionsApi:()=>({list:mocks.list,get:mocks.get,update:mocks.update,bootstrap:mocks.bootstrap})}));
 vi.mock('../providers',()=>({orchestratorSessionProvider:{fetchSessions:mocks.fetchSessions}}));
 vi.mock('@seosoyoung/soul-ui/cards/card-api',()=>({cardRequest:mocks.cardRequest}));
 vi.mock('../dashboard-navigation',()=>({navigateDashboard:(...args:any[])=>mocks.navigate(...args)}));
@@ -193,6 +193,14 @@ it('draws the manual empty state for zero PAS without bootstrap and opens the cr
  await press('설정 닫기');
  expect(host.querySelector('[data-testid="config"]')).toBeNull();expect(mocks.navigate).toHaveBeenCalledWith('/persistent/made',true);
 });
+it('creates my missing main before routing to another visible session',async()=>{
+ mocks.list.mockResolvedValue({...emptyListing({bootstrap_enabled:true,main_pas_missing:true}),sessions:[session('other')]});
+ mocks.bootstrap.mockResolvedValue({created:true,session_id:'mine'});
+ await mount();
+ expect(mocks.bootstrap).toHaveBeenCalledTimes(1);
+ expect(mocks.navigate).toHaveBeenCalledWith('/persistent/mine',true);
+ expect(mocks.navigate).not.toHaveBeenCalledWith('/persistent/other',true);
+});
 it('blocks main bootstrap even when extra session defaults are available',async()=>{
  mocks.list.mockResolvedValue(emptyListing({bootstrap_enabled:true,main_unavailable_reason:'No access'}));await mount();
  expect(host.querySelector('[data-testid="persistent-empty-unavailable"]')).not.toBeNull();
@@ -229,7 +237,7 @@ it('shows a localized bootstrap refusal in the empty screen', async () => {
 });
 it('keeps a failed bootstrap on the screen and retries it with the retry button',async()=>{
  mocks.list.mockResolvedValue(emptyListing({bootstrap_enabled:true}));mocks.bootstrap.mockRejectedValueOnce(new Error('서버가 거절했습니다'));await mount();
- expect(text()).toContain('서버가 거절했습니다');expect(mocks.navigate).not.toHaveBeenCalled();expect(mocks.bootstrap).toHaveBeenCalledTimes(1);
+ expect(text()).toContain('기본 영구 세션을 만들지 못했습니다.');expect(text()).not.toContain('서버가 거절했습니다');expect(mocks.navigate).not.toHaveBeenCalled();expect(mocks.bootstrap).toHaveBeenCalledTimes(1);
  mocks.bootstrap.mockResolvedValueOnce({created:true,session_id:'retried'});await press('다시 시도');
  expect(mocks.bootstrap).toHaveBeenCalledTimes(2);expect(mocks.navigate).toHaveBeenCalledWith('/persistent/retried',true);
 });
@@ -456,4 +464,36 @@ it('shows unread task dots, preserves them across remount, and clears on open or
  await act(async()=>markAll.click());
  expect(document.activeElement).toBe(host.querySelector('[aria-label="작업 목록 닫기"]'));
  expect(host.querySelectorAll('.v3-card-unread-dot')).toHaveLength(0);
+});
+
+it.each([1,2])('keeps %i assistants selectable when main setup fails',async count=>{
+ const sessions=[session('other'),session('extra')].slice(0,count);
+ mocks.list.mockResolvedValue({...emptyListing({bootstrap_enabled:true,main_pas_missing:true,main_unavailable_reason:'No model'}),sessions});
+ await mount();
+ expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+ expect(text()).not.toContain('No model');
+ expect(host.querySelectorAll('[data-pas-choice]')).toHaveLength(count);
+ mocks.bootstrap.mockResolvedValue({created:true,session_id:'mine'});
+ mocks.list.mockResolvedValue({...emptyListing(),sessions:[session('mine'),...sessions]});
+ await press('다시 시도');
+ expect(mocks.bootstrap).toHaveBeenCalledTimes(1);
+ expect(mocks.navigate).not.toHaveBeenCalled();
+ expect(host.querySelectorAll('[data-pas-choice]')).toHaveLength(count+1);
+ await act(async()=>host.querySelector<HTMLButtonElement>('[data-pas-choice="other"] button')!.click());
+ expect(mocks.navigate).toHaveBeenCalledWith('/persistent/other');
+});
+
+it('does not replace a chosen assistant when automatic creation finishes late',async()=>{
+ let finish!: (value:unknown)=>void;
+ mocks.list.mockResolvedValue({...emptyListing({bootstrap_enabled:true,main_pas_missing:true}),sessions:[session('other')]});
+ mocks.bootstrap.mockReturnValue(new Promise(resolve=>{finish=resolve;}));
+ await mount();
+ await act(async()=>host.querySelector<HTMLButtonElement>('[data-pas-choice="other"] button')!.click());
+ await mount('other');
+ mocks.list.mockResolvedValue({...emptyListing(),sessions:[session('mine'),session('other')]});
+ await act(async()=>finish({session_id:'mine'}));
+ expect(mocks.bootstrap).toHaveBeenCalledTimes(1);
+ expect(mocks.navigate).toHaveBeenCalledWith('/persistent/other');
+ expect(mocks.navigate).not.toHaveBeenCalledWith('/persistent/mine',true);
+ expect(host.querySelector('[data-testid="chat"]')).toBeTruthy();
 });

@@ -16,7 +16,7 @@ export interface BootstrapPayload {
   auth: BootstrapAuth;
   minCacheSchemaVersion: number;
   preferences?: unknown;
-  folders?: { folders: CatalogFolder[] } | null;
+  folders?: { homeFolderId?: string | null; folders: CatalogFolder[] } | null;
   starredFolders?: unknown;
   persistentSessions?: unknown;
 }

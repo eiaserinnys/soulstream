@@ -331,13 +331,17 @@ export function V3Navigation({
           toggleStar: () => clearFolderStar(contextMenu.task),
           moveToParent: () => onMoveFolderToParent(contextMenu.task),
           complete: () => onCompleteFolder(contextMenu.task),
-        }, t) : contextMenu?.kind === "folder" ? buildProjectContextMenuActions({
+        }, t).filter(action => (starredContextFolder.kind ?? "normal") === "normal"
+          || action.label !== t("sessions.moveToFolder")) : contextMenu?.kind === "folder" ? buildProjectContextMenuActions({
           open: () => onSelectFolder(contextMenu.folder),
           copyId: () => navigator.clipboard.writeText(contextMenu.folder.id),
           createFolder: () => setProjectDialog({ mode: "create", parentFolderId: contextMenu.folder.id, parentName: contextMenu.folder.name }),
           edit: () => setProjectDialog({ mode: "edit", folder: contextMenu.folder }),
           remove: () => { void requestDeleteProject(contextMenu.folder); },
-        }, t).concat(contextMenu.folder.projectPageId && !isSystemFolderId(contextMenu.folder.id) ? [
+        }, t).filter(action => contextMenu.folder.kind !== "people_root" || action.label !== t("sessions.newFolder"))
+          .filter(action => (contextMenu.folder.kind ?? "normal") === "normal"
+          || (action.label !== t("sessions.folderSettings") && action.label !== t("sessions.archiveFolder")))
+          .concat(contextMenu.folder.projectPageId && !isSystemFolderId(contextMenu.folder.id) ? [
           { label: isProjectStarred(contextMenu.folder) ? t("sessions.unstar") : t("sessions.star"),
             onSelect: () => toggleFolderStar(contextMenu.folder) },
         ] : []) : []}

@@ -39,6 +39,7 @@ export type FolderReorderInput = {
 };
 
 export type FolderRouteProvider = {
+  findHomeFolderId?: (email: string) => Promise<string | null>;
   listFolders: () => Promise<readonly FolderRecord[]> | readonly FolderRecord[];
   listSessionAssignments: (includeSessions?: boolean) =>
     | Promise<Record<string, CatalogSessionAssignment>>
@@ -143,13 +144,19 @@ export function registerFolderRoutes(
     const folders = [...(await options.provider.listFolders())];
     const includeSessions = queryValue(request.query, "sessions") !== "false";
     const visibleFolders = filterFolders(access, folders);
-    const [assignments, pageStates] = await Promise.all([
+    const email = request.headers["x-soulstream-agent-session-id"] === undefined
+      && visibleFolders.some(folder => folder.kind === "home")
+      ? await options.resolveDashboardUserId?.(request) : null;
+    const [assignments, pageStates, homeId] = await Promise.all([
       options.provider.listSessionAssignments(includeSessions),
       loadProjectPageStates(options.provider.listProjectPageStates, visibleFolders, await options.personalStars?.(request,visibleFolders.map(f=>f.id))),
+      email ? options.provider.findHomeFolderId?.(email) : null,
     ]);
 
     return reply.send({
+      homeFolderId: visibleFolders.find(folder => folder.id === homeId)?.id ?? null,
       folders: visibleFolders.map((folder) => ({ ...folder,
+        kind: folder.kind ?? "normal",
         starred: folderStarred(folder, pageStates),
         projectPageVersion: folderProjectPageVersion(folder, pageStates) })),
       sessions: includeSessions

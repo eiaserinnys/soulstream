@@ -160,10 +160,16 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
   }, [open, selectedTab, canManage, isAdmin]);
   const showConnections = canManage || (open && keepConnections && selectedTab === "coding_agents");
   const [enabled, setEnabled] = useState(false);
+  const initialSwitchRead = useRef<AbortController | null>(null);
+  const switchSaved = (value: boolean) => {
+    initialSwitchRead.current?.abort();
+    setEnabled(value);
+  };
   useEffect(() => {
     setEnabled(false);
     if (!open || !isAdmin) return;
     const controller = new AbortController();
+    initialSwitchRead.current = controller;
     const { signal } = controller;
     void (async () => {
       try {
@@ -336,7 +342,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
               ) : selectedDefinition?.id === "access_explain" ? (
                 <AccessExplainTab request={api?.request} />
               ) : selectedDefinition?.id === "users" ? (
-                <UserManagementTab onHandover={() => openTab("agent_owners", () => {})} onOpenAccessExplain={() => openTab("access_explain", () => {})} request={api?.request} initialEditor={userEditor} />
+                <UserManagementTab isAdmin={isAdmin} onMultiUserSaved={switchSaved} onHandover={() => openTab("agent_owners", () => {})} onOpenAccessExplain={() => openTab("access_explain", () => {})} request={api?.request} initialEditor={userEditor} />
               ) : selectedDefinition?.id === "notifications" ? (
                 open && !detailHidden ? <NotificationsSettingsTab key={userEmail} email={userEmail} request={api?.request} /> : null
               ) : selectedDefinition?.id === "login" ? (

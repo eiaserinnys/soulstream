@@ -78,6 +78,7 @@ export type PersistentCreateDefaults = {
   unavailable_reasons: PersistentCreateReason[];
   /** True when the dashboard may ask for the default session instead of showing an empty list. */
   bootstrap_enabled: boolean;
+  manageable_folder_ids?: string[] | null;
   main_pas_missing?: boolean;
   main_unavailable_reason?: string | null;
 };
@@ -133,6 +134,10 @@ export type PersistentSessionMcpFilter = {
   query?: string;
 };
 
+function mayAddAssistant(access: BoardAccess, folder: string | null) {
+  return !access.restricted || folderPolicy(access)?.allows(folder, "manage") === true;
+}
+
 export class PersistentSessionSettingsService {
   private readonly instructions: PersistentSessionInstructionsService;
   private readonly bootstraps = new SingleFlightByKey<{ status: number; body: Record<string, unknown> }>();
@@ -152,6 +157,10 @@ export class PersistentSessionSettingsService {
       const email = this.deps.isAuthenticatedServiceRequest?.(request) ? null : await this.deps.resolveCallerId?.(request);
       const user = email && await this.deps.resolveOwnerUserId?.(email);
       if (user) {
+        const access = await this.deps.access.resolveAccess({ request });
+        defaults.manageable_folder_ids = access.restricted
+          ? (folderPolicy(access)?.visible ?? []).filter(id => id !== "" && mayAddAssistant(access, id))
+          : null;
         const id = await main.find(user);
         defaults.bootstrap_enabled = true;
         defaults.main_pas_missing = !id || !readPersistentEnabled((await this.requireRow(id)).metadata);
@@ -313,7 +322,7 @@ export class PersistentSessionSettingsService {
 
   private async requireManage(request: CallerRequest, folder: string | null, verifiedAccess?: BoardAccess) {
     const access = verifiedAccess ?? await this.deps.access.resolveAccess({ request });
-    if (access.restricted && !folderPolicy(access)?.allows(folder, "manage"))
+    if (!mayAddAssistant(access, folder))
       throw new PersistentSessionApiError(403, "SESSION_ACCESS_DENIED", "Managing this folder is required to add a PAS");
   }
 

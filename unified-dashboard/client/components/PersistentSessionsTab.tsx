@@ -99,7 +99,9 @@ export function PersistentSessionsTab({ isAdmin, request, assignment, initialPer
 
   const retryFocus = useRetryFocus(loaded && loadError === null);
   const initialSelection = useRef(initialPersistentSessionId ?? null);
-  const refresh = useCallback(async ({ select = null, keepEditor = false }: { select?: string | null; keepEditor?: boolean } = {}) => {
+  const refresh = useCallback(async ({ select = null, keepEditor = false, preserveSelection = false }: {
+    select?: string | null; keepEditor?: boolean; preserveSelection?: boolean;
+  } = {}) => {
     let result;
     try {
       result = await api.list();
@@ -112,6 +114,7 @@ export function PersistentSessionsTab({ isAdmin, request, assignment, initialPer
     setLoaded(true);
     setSessions(result.sessions);
     setDefaults(result.create_defaults);
+    if (preserveSelection) return true;
     setSelected(next);
     if (!keepEditor || (select && !next)) setEditor(editorFromDefaults(result.create_defaults));
     return true;
@@ -149,9 +152,22 @@ export function PersistentSessionsTab({ isAdmin, request, assignment, initialPer
     return () => { active = false; };
   }, [api, fail, nodeId, selected, agentCatalog?.nodeId]);
 
+  const permitted = defaults?.manageable_folder_ids;
+  const canCreate = defaults !== null && permitted?.length !== 0;
+  const creationFolders = (catalog?.folders ?? []).filter(folder => !permitted || permitted.includes(folder.id));
+  const home = defaults?.main_pas_missing !== undefined && catalog?.homeFolderId
+    && (!permitted || permitted.includes(catalog.homeFolderId)) ? catalog.homeFolderId : "";
+  useEffect(() => {
+    if (!selected && defaults) {
+      setEditor(current => current.folderId && (!permitted || permitted.includes(current.folderId))
+        ? current : { ...current, folderId: home });
+    }
+  }, [home, permitted, defaults, selected]);
+
   const startCreate = () => {
+    if (permitted) void refresh({ preserveSelection: true });
     setSelected(null);
-    setEditor(editorFromDefaults(defaults));
+    setEditor({ ...editorFromDefaults(defaults), folderId: home });
     setRegistration(null);
     setError(null);
   };
@@ -282,9 +298,10 @@ export function PersistentSessionsTab({ isAdmin, request, assignment, initialPer
         description={t("jobs.persistent.list")}
         actions={<>
           <Button type="button" size="sm" variant="outline" data-testid="persistent-sessions-refresh" onClick={() => void refresh({ select: selected?.session_id ?? null, keepEditor: true })}>{t("jobs.common.refresh")}</Button>
-          <Button type="button" size="sm" variant="outline" onClick={startCreate}>{t("jobs.persistent.newSession")}</Button>
+          {canCreate && <Button type="button" size="sm" variant="outline" onClick={startCreate}>{t("jobs.persistent.newSession")}</Button>}
         </>}
       />
+      {permitted?.length === 0 && <p className="text-sm text-muted-foreground">{t("admin.multi.noFolders")}</p>}
       {loadError ? <div className="mb-4 space-y-2" data-retry-error>
         <SettingsAlert><span data-v3-selectable-content="true">{loadError}</span></SettingsAlert>
         <Button type="button" size="sm" variant="outline" aria-disabled={retryFocus.pending || undefined} onClick={(event) => {
@@ -296,19 +313,19 @@ export function PersistentSessionsTab({ isAdmin, request, assignment, initialPer
         {sessions.map((session) => <SettingsListRow
           key={session.session_id}
           title={session.display_name ?? t("jobs.persistent.unnamed")}
-          meta={`${session.pas_kind === "team" ? t("jobs.persistent.team") + " · " : ""}${agentLabel(session, t)} · ${currentModelText(session, t)}`}
+          meta={`${session.pas_kind === "main" ? t("admin.multi.main") + " · " : session.pas_kind === "team" ? t("jobs.persistent.team") + " · " : ""}${agentLabel(session, t)} · ${currentModelText(session, t)}`}
           selected={selected?.session_id === session.session_id}
           onSelect={() => choose(session)}
         />)}
       </SettingsListSection> : loadError ? null : <FrameLoading inline label={t("jobs.common.loading")} />}
     </div>}>
-      {selected || defaults ? <SettingsDetailHeader selectableTitle={Boolean(selected)}
+      {selected || canCreate ? <div className="min-w-0 [overflow-wrap:anywhere]"><SettingsDetailHeader selectableTitle={Boolean(selected)}
         title={selected ? selected.display_name ?? t("jobs.persistent.unnamed") : t("jobs.persistent.newPersistentSession")}
-        subtitle={selected?.pas_kind === "team" ? t("jobs.persistent.team") : null}
+        subtitle={selected?.pas_kind === "main" ? t("admin.multi.main") : selected?.pas_kind === "team" ? t("jobs.persistent.team") : null}
         actions={selected ? <>
           {isAdmin && multiUserEnabled && selected.pas_kind !== "main" ? <TeamAssistantAction key={selected.session_id} session={selected} request={request} disabled={busy || details.pending} onSaved={applySaved} get={api.get} /> : null}
-          <Button type="button" size="sm" variant="outline" disabled={busy || details.pending || nodeUnknown} onClick={() => void release()}>{t("jobs.persistent.release")}</Button></> : null}
-      /> : null}
+          {selected.pas_kind !== "main" && <Button type="button" size="sm" variant="outline" disabled={busy || details.pending || nodeUnknown} onClick={() => void release()}>{t("jobs.persistent.release")}</Button>}</> : null}
+      /></div> : null}
 
       {error && !selected ? <SettingsAlert key={error.key} scrollIntoView><span data-v3-selectable-content="true">{error.message}</span></SettingsAlert> : null}
 
@@ -321,7 +338,7 @@ export function PersistentSessionsTab({ isAdmin, request, assignment, initialPer
         localError={error?.message ?? null}
         busy={busy}
         modelPresetCatalog={modelPresetCatalog}
-      /> : defaults ? <>
+      /> : defaults && canCreate ? <>
         {unavailableReason ? <SettingsAlert><span data-v3-selectable-content="true">{unavailableReason}</span></SettingsAlert> : null}
         {registration ? <SettingsAlert scrollIntoView><span data-v3-selectable-content="true">{t("jobs.persistent.registrationFailed", { name: registration.name })}</span></SettingsAlert> : null}
         {createUnknown ? <SettingsAlert scrollIntoView><span data-v3-selectable-content="true">{t("jobs.persistent.creationUnknown")}</span></SettingsAlert> : null}
@@ -350,7 +367,7 @@ export function PersistentSessionsTab({ isAdmin, request, assignment, initialPer
           <div className="config-box-rows">
             <SettingSelectRow label={t("jobs.persistent.creationFolder")}>{(triggerId) => <NewSessionFolderSelector
               triggerId={triggerId}
-              folders={catalog?.folders ?? []}
+              folders={creationFolders}
               selectedFolderId={editor.folderId || null}
               onFolderChange={(folderId) => setEditor((current) => ({ ...current, folderId: folderId ?? "" }))}
               placeholder={t("jobs.common.selectFolder")}

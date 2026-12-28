@@ -131,6 +131,96 @@ describe("ConfigModal layout", () => {
     expect(names.slice(names.indexOf('에이전트'), names.indexOf('MCP') + 1)).toEqual(['에이전트', '컨텍스트 번들', 'MCP']);
   });
 
+  it("changes Librarian and team actions in open Settings only after a confirmed save", async () => {
+    vi.stubGlobal("PointerEvent", MouseEvent);
+    const fallback = fetch;
+    let enabled = false;
+    let refused = true;
+    let reads = 0;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/api/admin/multi-user") {
+        if (init?.method === "PUT") {
+          if (refused) return Response.json({code:"PERSON_REQUIRED"},{status:403});
+          enabled = JSON.parse(String(init.body)).enabled;
+        } else reads++;
+        return Response.json({enabled,version:1,people:[]});
+      }
+      if (String(input) === "/api/persistent-sessions") {
+        const model = {model_preset:"sample",reasoning_effort:null};
+        const row = {session_id:"demo",display_name:"Alpha",node_id:"demo", agent_id:"demo",
+          agent_name:"Demo",persistent:true,pas_kind:"extra",
+          settings:{default_model:model,fallback_models:[],turn_usage_mode:"collapsed"},
+          runtime:{current_model:model,pending:null}};
+        return Response.json({sessions:[row,{...row,session_id:"two",display_name:"Beta",pas_kind:"team"}]});
+      }
+      if (String(input).endsWith("/instructions")) return Response.json({instructions:[]});
+      if (String(input).endsWith("/model-presets")) return Response.json({model_presets:[]});
+      if (String(input).includes("/timeline")) return Response.json({messages:[],next_cursor:null});
+      return fallback(input,init);
+    });
+    ({container,root} = renderModal());
+    const nav = () => document.querySelector('[data-testid="config-category-nav"]')?.textContent;
+    const click = async (selector:string) => {
+      flushSync(() => document.querySelector<HTMLElement>(selector)!.click());
+      await settleConfigModal();
+    };
+    for (const desired of [true,false]) {
+      clickConfigTab("사용자");
+      await settleConfigModal();
+      await click('[aria-labelledby="multi-user-label"]');
+      const before = reads;
+      if (refused) {
+        await click('[role="alertdialog"] button:last-child');
+        expect(nav()).not.toContain("사서");
+        refused = false;
+      }
+      await click('[role="alertdialog"] button:last-child');
+      expect(reads).toBe(before);
+      expect(nav()?.includes("사서")).toBe(desired);
+      clickConfigTab("영구 에이전트 세션");
+      await settleConfigModal();
+      for (const [name,label] of [["Alpha","팀 도우미로 만들기"],["Beta","개인에게 넘기기"]] as const) {
+        const host = document.querySelector('[data-testid="persistent-sessions-tab"]')!;
+        flushSync(() => Array.from(host.querySelectorAll("button")).find(b=>b.textContent?.includes(name))!.click());
+        await settleConfigModal();
+        expect(host.textContent?.includes(label)).toBe(desired);
+      }
+    }
+  });
+
+  it("ignores a late enabled answer after Users has confirmed turning features off", async () => {
+    vi.stubGlobal("PointerEvent", MouseEvent);
+    const fallback = fetch;
+    let release!: (response: Response) => void;
+    const initial = new Promise<Response>(resolve => { release = resolve; });
+    let reads = 0;
+    let writes = 0;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== "/api/admin/multi-user") return fallback(input, init);
+      if (init?.method === "PUT") {
+        writes++;
+        expect(JSON.parse(String(init.body))).toEqual({enabled:false,expectedVersion:4});
+        return Response.json({enabled:false,version:5,people:[]});
+      }
+      if (++reads === 1) return initial;
+      return Response.json({enabled:true,version:4,people:[]});
+    });
+    ({container,root} = renderModal());
+    await settleConfigModal();
+    clickConfigTab("사용자");
+    await settleConfigModal();
+    const toggle = () => document.querySelector<HTMLElement>('[aria-labelledby="multi-user-label"]')!;
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    flushSync(() => toggle().click());
+    flushSync(() => document.querySelector<HTMLElement>('[role="alertdialog"] button:last-child')!.click());
+    await settleConfigModal();
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
+    release(Response.json({enabled:true,version:3,people:[]}));
+    await settleConfigModal();
+    expect(document.querySelector('[data-testid="config-category-nav"]')?.textContent).not.toContain("사서");
+    expect([reads,writes]).toEqual([2,1]);
+  });
+
   it("refreshes Librarian visibility when reopening Settings", async () => {
     let enabled = false;
     vi.stubGlobal("fetch", async () => Response.json({ enabled }));

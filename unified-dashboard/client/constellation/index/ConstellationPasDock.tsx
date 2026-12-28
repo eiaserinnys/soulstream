@@ -125,7 +125,7 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
     };
   }, [expanded, cardDetailOpen, resource?.session_id]);
 
-  if (!listing.loading && !listing.error && listing.sessions.length === 0 && listing.defaults) {
+  if (!listing.loading && !listing.error && listing.defaults && listing.sessions.length === 0) {
     return (
       <div ref={attachEmpty as Ref<HTMLDivElement>} className="ci-pas-dock is-empty" data-camera-guard data-obstacle data-testid="ci-pas-dock" data-expanded="false">
         <PersistentSessionEmptyState
@@ -156,7 +156,7 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
       {expanded && <div ref={fullObstacleRef} className="ci-dock-obstacle is-full" data-obstacle aria-hidden="true" />}
       <header ref={headerObstacleRef} className="ci-dock-head" data-camera-guard data-obstacle onClick={(event) => { if (!isTextSelectionClick(event)) onExpandedChange(true); }}>
         <button type="button" className="ci-dock-name" onClick={onPick} title={t("ui.constellationIndex.pasPicker")}>
-          {resource?.display_name ?? resource?.session_id ?? t("ui.constellationIndex.pasSection")}
+          {resource?.pas_kind === "main" && t("admin.multi.main") + " · "}{resource?.display_name ?? resource?.session_id ?? t("ui.constellationIndex.pasSection")}
         </button>
         <span className="ci-dock-meta">{resource?.agent_name ?? ""}</span>
         <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.pasPicker")} onClick={onPick}>
@@ -174,15 +174,19 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
         ) : !resource ? (
           <p className="ci-note">{t("ui.constellationIndex.emptyPas")}</p>
         ) : (
-          <PersistentSessionChatView
-            key={resource.session_id}
-            sessionId={resource.session_id}
-            presentation="manuscript"
-            hideCardStatusTimelineRows
-            noticeInputLines
-            composerAnchorRef={composerAnchorRef}
-            {...chat.chatProps}
-          />
+          <>
+            {listing.defaults?.main_pas_missing && <PersistentSessionEmptyState api={listing.api} defaults={listing.defaults}
+              refresh={listing.refresh} isAdmin={isAdmin} onOpenCodingAgents={onOpenCodingAgents} onCreate={onCreate} />}
+            <PersistentSessionChatView
+              key={resource.session_id}
+              sessionId={resource.session_id}
+              presentation="manuscript"
+              hideCardStatusTimelineRows
+              noticeInputLines
+              composerAnchorRef={composerAnchorRef}
+              {...chat.chatProps}
+            />
+          </>
         )}
       </div>
       {!expanded && !cardDetailOpen && <div ref={bodyObstacleRef} className="ci-dock-obstacle is-body" data-obstacle aria-hidden="true" />}

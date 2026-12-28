@@ -8,7 +8,7 @@ import { type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mergeCatalogSessionsDelta } from "../../../packages/soul-ui/src/hooks/session-catalog-helpers";
-import type { CatalogFolder, CatalogFolderReorderItem } from "@seosoyoung/soul-ui";
+import { useDashboardStore, type CatalogFolder, type CatalogFolderReorderItem } from "@seosoyoung/soul-ui";
 
 import { resetFolderStarChangesForTest } from "./folder-star-store";
 import { V3Navigation } from "./V3Navigation";
@@ -122,6 +122,21 @@ describe("V3Navigation frame contract", () => {
     expect(reorder).toHaveBeenCalledExactlyOnceWith([
       sidebarDrop.items[0], { ...sidebarDrop.items[1], confirmAccessLoss: true },
     ]);
+  });
+
+  it.each(["home", "people_root", "knowledge"])("protects %s in the tree", kind => {
+    const item = {...folder("item", "Example"), kind, parentFolderId: "hidden"};
+    const store = useDashboardStore.getState();
+    store.setCatalog({folders:[item],sessions:{},homeFolderId:kind === "home" ? item.id : null});
+    flushSync(() => root.render(navigation({folders:[item],showPlanner:false})));
+    const row = container.querySelector('[data-testid="v3-project-row-item"]')!;
+    expect(row.textContent?.includes("내 홈")).toBe(kind === "home");
+    expect(row.querySelector(".v3-project-drag-handle")).toBeNull();
+    flushSync(()=>row.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true})));
+    const menu = container.querySelector('[data-testid="v3-context-menu"]')!;
+    expect(menu.textContent).not.toMatch(/설정|보관|이동/);
+    expect(menu.textContent?.includes("새 폴더")).toBe(kind !== "people_root");
+    store.setCatalog({folders:[],sessions:{}});
   });
 
   it("removes a saved personal star with planner navigation disabled", async () => {

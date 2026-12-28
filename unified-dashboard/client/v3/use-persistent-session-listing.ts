@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { useTranslation } from "react-i18next";
 import { usePersistentSessionSaved } from "./use-persistent-session-screen-parts";
 import {
@@ -19,6 +20,7 @@ export interface PersistentSessionListing {
   sessions: PersistentSession[];
   loading: boolean;
   error: string | null;
+  refresh(): Promise<void>;
   retry(): void;
   api: PersistentSessionsApi;
   defaults: PersistentCreateDefaults | null;
@@ -43,23 +45,28 @@ export function usePersistentSessionListing(email: string | null) {
     return () => { current = false; };
   }, [api, retryKey]);
   const retry = useCallback(() => setRetryKey((value) => value + 1), []);
+  const refresh = useCallback(async () => setListing(await api.list()), [api]);
   const applySaved = usePersistentSessionSaved(setListing);
 
   const sessions = listing?.sessions ?? EMPTY_SESSIONS;
+  const homeId = useDashboardStore(state => state.catalog?.homeFolderId);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  const explicitSelection = useRef<{ email: string | null; id: string } | null>(null);
   useEffect(() => {
     if (sessions.length === 0) {
       setSelectedSessionId(null);
       return;
     }
-    setSelectedSessionId((current) => {
-      if (current && sessions.some((session) => session.session_id === current)) return current;
-      const saved = email ? readPersistentSessionDevicePreferences(email).lastSessionId : null;
-      if (saved && sessions.some((session) => session.session_id === saved)) return saved;
-      return sessions[0]!.session_id;
-    });
-  }, [email, sessions]);
+    const explicit = explicitSelection.current;
+    const saved = explicit?.email === email ? explicit.id
+      : email ? readPersistentSessionDevicePreferences(email).lastSessionId : null;
+    const preferred = sessions.find(session => session.session_id === saved)
+      ?? sessions.find(session => homeId && session.pas_kind === "main" && session.folder_id === homeId)
+      ?? sessions[0]!;
+    setSelectedSessionId(preferred.session_id);
+  }, [email, sessions, homeId]);
   const selectSession = useCallback((sessionId: string) => {
+    explicitSelection.current = { email, id: sessionId };
     setSelectedSessionId(sessionId);
     if (email) setPersistentSessionLastSessionId(email, sessionId);
   }, [email]);
@@ -69,6 +76,7 @@ export function usePersistentSessionListing(email: string | null) {
     loading,
     error,
     retry,
+    refresh,
     api,
     defaults: listing?.create_defaults ?? null,
     applySaved,

@@ -295,10 +295,11 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     loading: pas.loading,
     error: pas.error,
     retry: pas.retry,
+    refresh: pas.refresh,
     api: pas.api,
     defaults: pas.defaults,
     applySaved: pas.applySaved,
-  }), [pas.sessions, pas.loading, pas.error, pas.retry, pas.api, pas.defaults, pas.applySaved]);
+  }), [pas.sessions, pas.loading, pas.error, pas.retry, pas.refresh, pas.api, pas.defaults, pas.applySaved]);
   const openPasPicker = useCallback(() => setPasPickerOpen(true), []);
   const createPas = useCallback(() => setConfig({ tab: "persistent", sessionId: null }), []);
   const openCodingAgents = useCallback(() => setConfig({ tab: "coding_agents", sessionId: null }), []);

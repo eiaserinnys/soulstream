@@ -22,7 +22,7 @@ export function PanelHeaderLayout({ leading, chips, actions, title }: {
 }
 
 export function FolderPanelHeader({ title, onRename, backLabel, onBack, inline, status, actions, onStartChat, startChatRef, startChatPending }: {
-  title: string; onRename(title: string): Promise<void>;
+  title: string; onRename?(title: string): Promise<void>;
   backLabel: string; onBack(): void; inline?: boolean;
   status?: { value: string; icon: ReactNode; label: string }; actions: ReactNode;
   onStartChat?(): void; startChatRef?: Ref<HTMLButtonElement>; startChatPending?: boolean;

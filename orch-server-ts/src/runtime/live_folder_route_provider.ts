@@ -25,6 +25,15 @@ export function createLiveFolderProvider(
   sqlResolver: LiveDbSqlResolver,
 ): LiveFolderProvider {
   return {
+    async findHomeFolderId(email) {
+      const sql = await sqlResolver.resolveSql();
+      const normalized = email.trim().toLowerCase();
+      const [home] = await sql`
+        SELECT id FROM folders WHERE kind='home' AND home_user_id=COALESCE(
+          (SELECT user_id FROM user_email_aliases WHERE email=${normalized}),
+          (SELECT id FROM users WHERE email=${normalized}))`;
+      return home ? String(home.id) : null;
+    },
     async listFolders() {
       const sql = await sqlResolver.resolveSql();
       const rows = await sql`
@@ -110,6 +119,8 @@ function serializeFolderRow(row: Record<string, unknown>): FolderRecord[] {
   if (id === null) return [];
   const folder: FolderRecord = {
     id,
+    // Ordinary folders keep their existing shared event shape.
+    ...(row.kind && row.kind !== "normal" ? { kind: row.kind } : {}),
     name: String(row.name ?? ""),
     sortOrder: coercedNumberOrUndefined(row.sort_order ?? row.sortOrder) ?? 0,
     parentFolderId: nonEmptyStringOrNull(row.parent_folder_id ?? row.parentFolderId),

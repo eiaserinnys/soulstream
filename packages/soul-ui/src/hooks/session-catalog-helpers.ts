@@ -239,6 +239,9 @@ export function preserveCatalogSessionList(
   incoming: CatalogState,
   current: CatalogState | null,
 ): CatalogState {
+  if (current?.homeFolderId !== undefined) {
+    incoming = { ...incoming, homeFolderId: current.homeFolderId };
+  }
   if (incoming.sessionList) return incoming;
   if (!current?.sessionList) return incoming;
   return { ...incoming, sessionList: current.sessionList };
