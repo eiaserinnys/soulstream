@@ -7,6 +7,7 @@ import { isPostgresTestFile } from "../../../packages/db-schema/scripts/postgres
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const harness = /(?:postgres-test-container|isolated_postgres_harness|full_schema_postgres_harness|postgres_test_harness|database_test_harness|board_yjs_postgres_harness|page_postgres_harness|report-timeline-postgres-database|board-roundtrip-harness)/;
 const exemptions: Record<string, string> = {
+  "soul-server-ts/tests/scripts/database_test_harness.test.ts": "Checks harness validation and Docker probes with mocks without opening a database.",
   "soul-server-ts/tests/scripts/postgres_test_container.test.ts": "Mocks Docker to test the container helper without opening a database.",
   "soul-server-ts/tests/scripts/release_executor_ci_contract.test.ts": "Reads workflow and source text without opening a database.",
   "soul-server-ts/tests/scripts/postgres_test_filename_contract.test.ts": "Checks a synthetic import string without opening a database.",
