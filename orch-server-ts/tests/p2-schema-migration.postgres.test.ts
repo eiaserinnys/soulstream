@@ -879,3 +879,86 @@ it("preserves folders and invitations when adding Knowledge and an optional role
     await cleanup();
   }
 }, 60000);
+
+it("adds empty Librarian tables without changing existing rows", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const apply = (path: string) => sql.unsafe(readFileSync(
+      new URL("../../packages/db-schema/sql/" + path, import.meta.url), "utf8",
+    ));
+    const migrate = () => apply("migrations/060_librarian.sql");
+    const tables = ["knowledge_suggestions", "librarian_questions", "librarian_question_cards"];
+    const shape = async () => ({
+      columns: await sql`select table_name, column_name, udt_name, is_nullable, column_default
+        from information_schema.columns where table_schema=current_schema()
+        and table_name in ${sql(tables)} order by table_name, ordinal_position`,
+      constraints: await sql`select conrelid::regclass::text, conname, pg_get_constraintdef(oid)
+        from pg_constraint where conrelid::regclass::text in ${sql(tables)} order by conname`,
+      indexes: await sql`select indexdef from pg_indexes where schemaname=current_schema()
+        and tablename in ${sql(tables)} order by indexname`,
+    });
+    expect(await sql`select table_name, data_type from information_schema.columns
+      where table_schema=current_schema() and column_name='id'
+      and table_name in ('users','cards') order by table_name`).toEqual([
+      { table_name: "cards", data_type: "text" }, { table_name: "users", data_type: "uuid" },
+    ]);
+    const fresh = await shape();
+    await sql`drop table librarian_question_cards, librarian_questions, knowledge_suggestions`;
+    const owner = (await sql`insert into users(email) values ('owner60@test') returning id`)[0]!.id;
+    const user = (await sql`insert into users(email) values ('author60@test') returning id`)[0]!.id;
+    await sql`insert into sessions(session_id,created_by_user_id) values ('s',${owner})`;
+    await sql`insert into folders(id,name,created_by_user_id) values ('f','Folder',${owner})`;
+    await sql`insert into cards(id,folder_id,position_key,title,created_by_user_id)
+      values ('a','f','a','A',${owner}), ('b','f','b','B',${owner})`;
+    const existing = async () => ({
+      users: await sql`select * from users order by id`,
+      sessions: await sql`select * from sessions order by session_id`,
+      folders: await sql`select * from folders order by id`,
+      cards: await sql`select * from cards order by id`,
+    });
+    const rows = async () => ({
+      suggestions: await sql`select * from knowledge_suggestions order by id`,
+      questions: await sql`select * from librarian_questions order by id`,
+      links: await sql`select * from librarian_question_cards order by card_id`,
+    });
+    const before = await existing();
+    await migrate();
+    expect(await existing()).toEqual(before);
+    expect(await shape()).toEqual(fresh);
+    expect(await rows()).toEqual({ suggestions: [], questions: [], links: [] });
+
+    const suggestion = (await sql`insert into knowledge_suggestions(user_id,title,body)
+      values (${user},'Title','Body') returning id`)[0]!.id;
+    await expect(sql`update knowledge_suggestions set outcome='other', settled_at=now()`)
+      .rejects.toMatchObject({ code: "23514" });
+    await expect(sql`update knowledge_suggestions set settled_at=now()`)
+      .rejects.toMatchObject({ code: "23514" });
+    await expect(sql`update knowledge_suggestions set outcome='merged'`)
+      .rejects.toMatchObject({ code: "23514" });
+    await expect(sql`insert into librarian_questions(atom_card_ids,limited) values ('{}',false)`)
+      .rejects.toMatchObject({ code: "23514" });
+    const question = async () => (await sql`insert into librarian_questions(atom_card_ids,limited,suggestion_id)
+      values (array[gen_random_uuid()],true,${suggestion}) returning id`)[0]!.id;
+    const first = await question();
+    const second = await question();
+    await sql`insert into librarian_question_cards values (${first},'a'), (${first},'b')`;
+    await expect(sql`insert into librarian_question_cards values (${second},'a')`)
+      .rejects.toMatchObject({ code: "23505" });
+    const populated = await rows();
+    await migrate();
+    await apply("schema.sql");
+    expect(await rows()).toEqual(populated);
+    await sql`delete from users where id=${user}`;
+    expect((await rows()).suggestions).toMatchObject([{ id: suggestion, user_id: null }]);
+    await sql`delete from knowledge_suggestions where id=${suggestion}`;
+    const questions = populated.questions.map(q => ({ ...q, suggestion_id: null }));
+    expect((await rows()).questions).toEqual(questions);
+    await sql`delete from cards where id='a'`;
+    expect(await rows()).toEqual({ suggestions: [], questions, links: [populated.links[1]] });
+    await sql`delete from librarian_questions where id=${first}`;
+    expect(await rows()).toEqual({ suggestions: [], questions: questions.filter(q => q.id === second), links: [] });
+    expect(await sql`select id from cards where id='b'`).toHaveLength(1);
+  } finally {
+    await cleanup();
+  }
+}, 60000);

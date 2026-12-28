@@ -236,6 +236,10 @@
     {
       "id": "059_knowledge_folder.sql",
       "sha256": "482a32ef3ee8d74f01496480dded7443d5862647680e41985900b4e9a23f2e3a"
+    },
+    {
+      "id": "060_librarian.sql",
+      "sha256": "38928dce5fd8de8b1d26aaa1dcffaa16019b9e78e91e9444a6cc88e9f64246e2"
     }
   ]
 }
