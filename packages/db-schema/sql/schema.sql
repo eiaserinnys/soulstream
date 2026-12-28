@@ -4413,6 +4413,7 @@ CREATE TABLE IF NOT EXISTS card_execution_requests (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE INDEX IF NOT EXISTS idx_card_execution_requests_session ON card_execution_requests (session_id, created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_card_execution_pending ON card_execution_requests(card_id) WHERE state='pending';
 
 CREATE OR REPLACE VIEW steering_delivery_scope AS
