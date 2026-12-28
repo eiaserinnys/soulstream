@@ -6,7 +6,7 @@ import type { PageDto } from "../../../packages/page-model/src/types";
 import type { PageApiClient } from "@seosoyoung/soul-ui/page";
 
 import { createFolder } from "../lib/folder-operations";
-import { resolveProjectPage } from "./project-page-actions";
+import { catalogProjectPage, resolveProjectPage } from "./project-page-actions";
 
 export type ProjectFolderResolution =
   | { status: "idle"; folderId: null; project: null; message: null }
@@ -21,7 +21,7 @@ interface ResolutionInput {
   notify(message: string): void;
 }
 
-export function useProjectFolderController(showPlanner = true) {
+export function useProjectFolderController(showPlanner = true, personal = false) {
   const { t } = useTranslation();
   const [resolution, setResolution] = useState<ProjectFolderResolution>({
     status: "idle",
@@ -40,7 +40,7 @@ export function useProjectFolderController(showPlanner = true) {
     }
     setResolution({ status: "loading", folderId: input.folder.id, project: null, message: null });
     try {
-      const project = await resolveProjectPage(input.api, input.folder, input.knownPages);
+      const project = personal ? catalogProjectPage(input.folder) : await resolveProjectPage(input.api, input.folder, input.knownPages);
       if (generation === requestGeneration.current) {
         setResolution({ status: "ready", folderId: input.folder.id, project, message: null });
       }
@@ -54,7 +54,7 @@ export function useProjectFolderController(showPlanner = true) {
       });
       input.notify(t("folders.errors.openFolder"));
     }
-  }, [t, showPlanner]);
+  }, [t, showPlanner, personal]);
 
   const openFolder = useCallback(async (
     api: PageApiClient,

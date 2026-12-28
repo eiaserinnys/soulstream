@@ -6,7 +6,7 @@ import { useTextareaAutoHeight } from "@seosoyoung/soul-ui/components/chat/useTe
 import { Check, Pencil } from "lucide-react";
 
 export function FolderDescriptionPanel({
-  markdown,
+  markdown, readOnly = false,
   onSave,
   ariaLabel: ariaLabelProp,
   emptyText: emptyTextProp,
@@ -16,6 +16,7 @@ export function FolderDescriptionPanel({
   testId,
 }: {
   markdown: string;
+  readOnly?: boolean;
   onSave(markdown: string): Promise<void>;
   ariaLabel?: string;
   emptyText?: string;
@@ -42,6 +43,7 @@ export function FolderDescriptionPanel({
   }, [editing, markdown]);
 
   const changeEditing = (next: boolean) => {
+    if (readOnly) return;
     setEditing(next);
     onEditingChange?.(next);
   };
@@ -71,7 +73,7 @@ export function FolderDescriptionPanel({
       data-testid={testId}
       style={chatTypographyStyle}
     >
-      {editing ? (
+      {editing && !readOnly ? (
         <div className="v3-description-editor control-surface" data-editor-variant={variant}>
           <textarea
             data-slot="chat-input-body"
@@ -114,11 +116,11 @@ export function FolderDescriptionPanel({
           >
             {markdown ? <MarkdownContent content={markdown} codeBlockLayout="document" /> : <span className="v3-description-empty">{emptyText}</span>}
           </div>
-          <div className="v3-description-actions">
+          {!readOnly && <div className="v3-description-actions">
             <DashboardIconCap size="small" label={t("folders.description.edit", { label: ariaLabel })} onClick={() => changeEditing(true)}>
               <Pencil className="h-4 w-4" aria-hidden="true" />
             </DashboardIconCap>
-          </div>
+          </div>}
         </div>
       )}
     </div>

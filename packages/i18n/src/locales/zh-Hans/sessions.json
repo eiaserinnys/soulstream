@@ -107,7 +107,7 @@
   "noRunning": "没有执行中的会话。",
   "noSelectedSession": "未选择会话",
   "noSessionDetails": "无会话详情",
-  "noStarredFolders": "没有星标文件夹。",
+  "noStarredFolders": "在文件夹菜单中为项目加星标。",
   "noStartedSessions": "暂无已启动的会话。",
   "notGit": "当前目录并非 Git 工作目录。",
   "noWorkspace": "没有工作目录。",

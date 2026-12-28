@@ -23,6 +23,7 @@ import {
 import "./v3-content-boundary.css";
 
 type PlannerFolderCardProps = {
+  rights?: { edit: boolean; manage: boolean };
   task: PlannerFolder;
   sessions: readonly SessionSummary[];
   nodeConnectivity: SessionNodeConnectivity;
@@ -41,7 +42,7 @@ export function PlannerFolderCard(props: PlannerFolderCardProps) {
 
 /** Same operational markup, with state and mutation callbacks supplied by its owner. */
 export function PlannerFolderCardView({
-  task,
+  task, rights,
   sessions,
   nodeConnectivity,
   onOpen,
@@ -51,7 +52,7 @@ export function PlannerFolderCardView({
   onRename,
   onArchive,
   folderStar,
-}: PlannerFolderCardProps & { folderStar: ReturnType<typeof useFolderStar> }) {
+}: PlannerFolderCardProps & { folderStar: Pick<ReturnType<typeof useFolderStar>, "pending" | "starred" | "toggle" | "error"> }) {
   const { t } = useTranslation();
   const [contextMenu, setContextMenu] = useState<V3ContextMenuTarget | null>(null);
   const status = plannerStatusPresentation(task.status, t);
@@ -77,7 +78,7 @@ export function PlannerFolderCardView({
         status={{label:navigationLabel ?? (task.status === "in_progress" || task.status === "review" ? t("folders.planner.cardStatus", { status: status.label }) : t("folders.planner.folderStatus", { status: task.status === "open" ? t("folders.planner.folderOpen") : status.label })),tone:navigationLabel?undefined:task.status}}
         secondaryStatus={showRun && run ? {label:t("folders.planner.sessionRun", { number: run.number, status: runState }),tone:runStatus??undefined} : undefined}
         actions={[
-          ...(onRename ? [{kind:"menu" as const,label:t("folders.planner.manageFolder", { name: task.page.title }),onAction:(event:MouseEvent<HTMLButtonElement>)=>{const rect=event.currentTarget.getBoundingClientRect();setContextMenu({x:rect.left,y:rect.bottom});}}] : []),
+          ...(onRename && rights?.edit !== false ? [{kind:"menu" as const,label:t("folders.planner.manageFolder", { name: task.page.title }),onAction:(event:MouseEvent<HTMLButtonElement>)=>{const rect=event.currentTarget.getBoundingClientRect();setContextMenu({x:rect.left,y:rect.bottom});}}] : []),
           {kind:"star",label:t(folderStar.starred ? "folders.planner.unstarFolder" : "folders.planner.starFolder", { name: task.page.title }),pressed:folderStar.starred,pending:folderStar.pending,onAction:()=>{void folderStar.toggle();}},
         ]}/>
 
@@ -86,7 +87,7 @@ export function PlannerFolderCardView({
         onClose={() => setContextMenu(null)}
         actions={buildFolderContextMenuActions({
           starred: folderStar.starred,
-          completed: task.status === "completed",
+          rights, completed: task.status === "completed",
         }, {
           open: onOpen,
           copyId: () => navigator.clipboard.writeText(task.folderId),
@@ -95,7 +96,7 @@ export function PlannerFolderCardView({
           complete: onComplete,
           rename: onRename,
           archive: onArchive,
-        })}
+        }, t)}
       />
     </>
   );

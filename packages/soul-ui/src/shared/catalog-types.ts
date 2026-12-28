@@ -38,6 +38,7 @@ export interface CatalogFolder {
   parentFolderId?: string | null;
   projectPageId?: string | null;
   starred?: boolean;
+  projectPageVersion?: number | null;
   status: "open" | "completed";
   version: number;
   archived: boolean;
@@ -101,6 +102,7 @@ export interface CustomViewDocument {
 
 export interface CatalogState {
   homeFolderId?: string | null;
+  folderLevels?: Record<string, "view" | "use" | "edit" | "manage"> | null;
   folders: CatalogFolder[];
   sessions: Record<string, CatalogSessionAssignment>;
   boardItems?: CatalogBoardItem[];

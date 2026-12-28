@@ -1,3 +1,4 @@
+import { folderRights, useFolderLevels } from "./folder-rights";
 import { MoveAccessLossList, type MoveAccessLoss } from "./move-access-preview";
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useState } from "react";
@@ -24,6 +25,7 @@ export interface FolderParentMoveDialogProps {
 export function FolderParentMoveDialog({ starredFolderIds, task, currentFolderId, folders, pending, error, warning, onMove, onClose }: FolderParentMoveDialogProps) {
   const { t } = useTranslation();
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
+  const levels = useFolderLevels();
   const people = warning && warning.folderId === selectedFolderId ? warning.people : [];
   const stars = useFolderPickerStars(task !== null, folders, starredFolderIds);
   const disabledFolderIds = useMemo(() => {
@@ -40,8 +42,8 @@ export function FolderParentMoveDialog({ starredFolderIds, task, currentFolderId
       }
     };
     if (task) append(task.folderId);
-    return new Set(folders.filter((folder) => !allowed.has(folder.id) || descendants.has(folder.id)).map((folder) => folder.id));
-  }, [currentFolderId, folders, task]);
+    return new Set(folders.filter((folder) => !folderRights(levels, folder.id).edit || folder.kind === "people_root" || !allowed.has(folder.id) || descendants.has(folder.id)).map((folder) => folder.id));
+  }, [currentFolderId, folders, task, levels]);
   useEffect(() => { setSelectedFolderId(null); }, [task?.folderId]);
 
   return (

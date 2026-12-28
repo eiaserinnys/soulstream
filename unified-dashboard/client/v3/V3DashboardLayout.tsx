@@ -1,3 +1,4 @@
+import { dashboardAccess, reloadFolderAccess } from "./folder-rights";
 import { FolderSessionHistory } from "./FolderSessionHistory";
 import { FolderCardSection } from "./FolderCardSection";
 import { useTranslation } from "react-i18next";
@@ -45,7 +46,7 @@ import { V3Toast } from "./V3Toast";
 import { useV3PlannerActions } from "./use-v3-planner-actions";
 import { useV3Notifications } from "./use-v3-notifications";
 import { reduceMobilePlannerEscape, resolveSessionIntentTabPress, revealAttentionDetail, selectMobilePlannerTab, shouldApplyRememberedChatTab, type MobilePlannerState, type MobilePlannerTab } from "./mobile-planner-state";
-import { useFolderStarChanges } from "./folder-star-store";
+import { PlannerStarOrder, useFolderStarChanges } from "./folder-star-store";
 import { createPlannerDataDependencies, isPlannerFolder, starredFolderPage, type PlannerFolder } from "./planner-data";
 import { fetchPageSessionDefaults, type PageSessionDefaults } from "./folder-workspace-page-api";
 import { activateRunSession, buildRunTree, resolveRunSessions } from "./folder-workspace-run-model";
@@ -81,7 +82,7 @@ const ConfigModal = lazy(() => import("../components/ConfigModal").then((module)
 /** 화면이 읽는 카탈로그 필드만 구독한다. */
 export function useDashboardCatalog(): CatalogState | null {
   return useDashboardStore(useShallow(({ catalog }) => catalog
-    && { homeFolderId: catalog.homeFolderId, folders: catalog.folders, sessions: catalog.sessions, sessionList: catalog.sessionList }));
+    && { folderLevels: catalog.folderLevels, homeFolderId: catalog.homeFolderId, folders: catalog.folders, sessions: catalog.sessions, sessionList: catalog.sessionList }));
 }
 export function V3DashboardLayout() {
   return <LiquidGlassProvider renderDefaultCanvas={false}><V3DashboardContent /></LiquidGlassProvider>;
@@ -94,9 +95,20 @@ function V3DashboardContent() {
   const dataDependencies = useMemo(() => createPlannerDataDependencies(), []);
   const { user, refreshAuthStatus, isLoading: authLoading, isAuthenticated } = useAuth();
   const desk = useCardDeskList(user?.email, cardNavigation.cardId, cardNavigation.open);
-  const showPlanner = user?.isAdmin === true;
-  const projectSelection = useProjectFolderController(showPlanner);
+  const catalog = useDashboardCatalog();
+  const personal = catalog?.folderLevels !== undefined;
+  const { showPlanner, assistantAdmin } = dashboardAccess(user);
+  const projectSelection = useProjectFolderController(showPlanner, personal);
   const { resolution, selectedFolderId, selectedProject, clearProject } = projectSelection;
+  const previousPlanner = useRef(showPlanner);
+  useEffect(() => {
+    if (previousPlanner.current === showPlanner) return;
+    previousPlanner.current = showPlanner;
+    clearProject();
+    const controller = new AbortController();
+    void reloadFolderAccess(controller.signal).catch(() => { if (!controller.signal.aborted) notify(t("sessions.plannerLoadFailed")); });
+    return () => controller.abort();
+  }, [showPlanner, clearProject]);
   const workspaceOpen = selectedFolderId !== null;
   const selectedProjectId = selectedProject?.id ?? null;
   const plannerInvalidationKeys = useV3PlannerInvalidationKeys();
@@ -205,7 +217,6 @@ function V3DashboardContent() {
     setMobileTab(noticeOpen.consumeReturnTab(cardDeskReturnTab(selectedFolderId ? "task" : "today")));
     if (fromNotice) focusMain();
   }, [cardDeskReturnTab, cardNavigation.cardId, cardNavigation.close, cardNavigation.initialSessionId, focusMain, noticeOpen.consumeReturnTab, noticeOpen.takeNoticeClose, selectedFolderId]);
-  const catalog = useDashboardCatalog();
   const deskCardList = useMemo<CardListControl>(() => ({
     cards: desk.membership.cards,
     unreadIds: desk.unreadIds,
@@ -239,11 +250,17 @@ function V3DashboardContent() {
   const setActiveTab = useDashboardStore((state) => state.setActiveTab);
   const { nodes, nodeConnectivity } = useSessionNodeConnectivity();
   const folderStarChanges = useFolderStarChanges();
+  const visibleIds = personal ? JSON.stringify(catalog?.folders.filter(f => !f.archived).map(f => f.id).sort()) : "";
+  const previousIds = useRef(visibleIds);
+  useEffect(() => {
+    if (previousIds.current && previousIds.current !== visibleIds) invalidateV3("starred_page");
+    previousIds.current = visibleIds;
+  }, [visibleIds]);
   const {
     todayData,
     project,
     projects,
-    starredFolders,
+    starredFolders: loadedStars,
     starredFoldersHasMore,
     starredFoldersComplete,
     starredFoldersLoading,
@@ -289,11 +306,24 @@ function V3DashboardContent() {
     initial: (showPlanner ? folderAggregate?.sessions : memberPage.data) ?? null,
     notify,
   });
+  const starredFolders = useMemo(() => {
+    if (!personal) return loadedStars;
+    const visible = new Set(catalog?.folders.filter(f => !f.archived).map(f => f.projectPageId));
+    return loadedStars.filter(task => visible.has(starredFolderPage(task).id));
+  }, [personal, loadedStars, catalog?.folders]);
+  const starOrder = useMemo(() => personal && showPlanner ? {
+    pageIds: starredFolders.map(task => starredFolderPage(task).id),
+    complete: starredFoldersComplete,
+    reorder: reorderStarredFolders,
+  } : null, [personal, showPlanner, starredFolders, starredFoldersComplete, reorderStarredFolders]);
   const currentFolderEntries = useMemo(
     () => starredFolders.filter(isPlannerFolder),
     [starredFolders],
   );
   const selectedFolder = catalog?.folders.find((folder) => folder.id === selectedFolderId) ?? null;
+  useEffect(() => {
+    if (personal && selectedFolderId && (!selectedFolder || selectedFolder.archived)) clearProject();
+  }, [personal, selectedFolderId, selectedFolder, clearProject]);
   const childFolders = useMemo(() => (catalog?.folders ?? []).filter(
     (folder) => !folder.archived && folder.parentFolderId === selectedFolderId,
   ), [catalog?.folders, selectedFolderId]);
@@ -302,7 +332,7 @@ function V3DashboardContent() {
   const folderWorkspace = useFolderWorkspaceFolder({
     folder: selectedFolder,
     aggregate: folderAggregate,
-    knownFolder: knownWorkspaceFolder,
+    knownFolder: personal && !folderAggregate ? null : knownWorkspaceFolder,
   });
   const selectedFolderEntry = folderWorkspace.folder;
   const selectFolder = useCallback(async (folder: typeof selectedFolder, task?: PlannerFolder, preserveSession = false) => {
@@ -582,8 +612,9 @@ function V3DashboardContent() {
     () => buildMobileFolderOptions(catalog?.folders ?? [], sessions),
     [catalog?.folders, sessions],
   );
+  const allowDefaults = !personal || (folderAggregate !== null && folderAggregate.canOpenPage !== false);
   useEffect(() => {
-    if (!selectedProjectId) {
+    if (!selectedProjectId || !allowDefaults) {
       setSessionDefaults(null);
       return;
     }
@@ -594,7 +625,7 @@ function V3DashboardContent() {
       if (active) notify(t("sessions.runDefaultsError", { detail: errorText(error) }));
     });
     return () => { active = false; };
-  }, [t, notify, selectedProjectId]);
+  }, [t, notify, selectedProjectId, allowDefaults]);
   const activeSession = catalogSessions.find((session) => session.agentSessionId === activeSessionKey)
     ?? sessions.find((session) => session.agentSessionId === activeSessionKey)
     ?? (activeSessionSummary?.agentSessionId === activeSessionKey ? activeSessionSummary : undefined);
@@ -731,6 +762,9 @@ function V3DashboardContent() {
   const projectFolderId = selectedFolderId;
   const folderSections = selectedFolder ? <FolderWorkspaceSections
     pageOnly={!showPlanner}
+    personal={personal}
+    canOpenPage={!personal || (folderAggregate != null && folderAggregate.canOpenPage !== false)}
+    canEditPage={folderAggregate?.canEditPage !== false}
     folder={selectedFolder}
     parentFolder={parentFolder}
     folders={catalog?.folders ?? []}
@@ -782,10 +816,13 @@ function V3DashboardContent() {
       />
     </div>
   </div> : null;
-  const renameSelectedFolder = (title: string) => workspaceFolderEntry
+  const renameSelectedFolder = (title: string) => personal && selectedFolder
+    ? projectNavigationMutations.onRenameProject(selectedFolder, title).then(() => title)
+    : workspaceFolderEntry
     ? plannerActions.renameFolderPageTitle(workspaceFolderEntry, title)
     : Promise.reject(new Error(t("sessions.noLinkedFolder")));
   return (
+    <PlannerStarOrder.Provider value={starOrder}>
     <SessionMenuProvider sessions={sessions} onRename={plannerActions.renameSession}
       onDelete={plannerActions.deleteSessions} onMove={plannerActions.moveSession} onCreated={sessionPanel.openSession}>
     <SearchBandProvider value={searchBandActions}>
@@ -807,7 +844,7 @@ function V3DashboardContent() {
         onSelectStarredFolder={(task) => { void openStarredFolder(task); }} onCompleteFolder={plannerActions.completeStarredFolder}
         onMoveFolderToParent={(task) => { void folderParentMove.openPage(task); }} {...projectNavigationMutations}
       />
-      {mobileMode && mobileTab === "projects" && !selectedFolderId ? <MobileProjectList folders={catalog?.folders ?? []} onSelect={(folder) => { void selectFolder(folder); }} /> : null}
+      {!showPlanner && mobileMode && mobileTab === "projects" && !selectedFolderId ? <MobileProjectList folders={catalog?.folders ?? []} onSelect={(folder) => { void selectFolder(folder); }} /> : null}
       <div className="v3-navigation-resize" data-testid="v3-navigation-resize-handle" aria-hidden="true">
         <DragHandle onDrag={resizeNavigation} widthPx={V3_PANEL_GAP_PX} />
       </div>
@@ -876,7 +913,7 @@ function V3DashboardContent() {
                 if (folder) void selectFolder(folder);
               }}
               email={user?.email ?? null}
-              isAdmin={showPlanner || user?.canManageAccounts === true}
+              isAdmin={assistantAdmin}
               isMobile={mobileMode}
               onConnectionError={handleStreamConnectionError}
               onCreate={() => openConfig("persistent")}
@@ -945,7 +982,7 @@ function V3DashboardContent() {
           }}
           onCloseChat={() => { if (mobileMode) switchMobileTab("task"); else setChatOpen(false); }}
           onOpenSession={openSession}
-          onRenameFolderTitle={(title) => workspaceFolderEntry ? plannerActions.renameFolderPageTitle(workspaceFolderEntry, title) : Promise.reject(new Error(t("sessions.noLinkedFolder")))}
+          onRenameFolderTitle={renameSelectedFolder}
           onSaveDescription={saveDescription}
 
           onFolderBlocksChanged={applyFolderBlocks}
@@ -997,5 +1034,6 @@ function V3DashboardContent() {
     </div>
     </SearchBandProvider>
     </SessionMenuProvider>
+    </PlannerStarOrder.Provider>
   );
 }

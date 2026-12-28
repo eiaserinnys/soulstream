@@ -1,3 +1,4 @@
+import { refreshRejectedFolder } from "./folder-rights";
 import { folderErrorText } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import { useCallback } from "react";
@@ -67,6 +68,7 @@ export function useV3PlannerActions({
       notify(t("folders.planner.folderCompleted", { name: task.page.title }));
     } catch (error) {
       rollback();
+      await refreshRejectedFolder();
       notifyWriteFailure(t("folders.planner.completeFolder"), error);
       throw error;
     }
@@ -184,6 +186,7 @@ export function useV3PlannerActions({
       notify(t("folders.planner.folderMoved", { name: folders.find((candidate) => candidate.id === target.folderId)?.name ?? target.folderId }));
     } catch (error) {
       rollback();
+      await refreshRejectedFolder();
       refreshFolder(task.page.id);
       notifyWriteFailure(t("folders.move.title"), error);
       throw error;

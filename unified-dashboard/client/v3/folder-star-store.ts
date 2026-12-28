@@ -1,7 +1,15 @@
-import { useSyncExternalStore } from "react";
+import { invalidateV3 } from "./v3-live-invalidation-plane";
+import { createContext, useSyncExternalStore } from "react";
 import type { PageDto } from "../../../packages/page-model/src/types";
 
+export const PlannerStarOrder = createContext<{
+  pageIds: readonly string[];
+  complete: boolean;
+  reorder(pageId: string, ids: readonly string[]): Promise<void>;
+} | null>(null);
+
 export interface FolderStarChange {
+  saved?: boolean;
   page: PageDto;
   starred: boolean;
 }
@@ -29,6 +37,21 @@ export function clearFolderStarChange(pageId: string, mutationId: number): void 
   if (next.length === snapshot.length) return;
   snapshot = next;
   for (const listener of listeners) listener();
+}
+
+export function saveFolderStarChange(change: FolderStarChange, personal: boolean) {
+  publishFolderStarChange({ ...change, saved: personal });
+  if (personal) invalidateV3("starred_page");
+}
+
+// A read may retire only saves already complete when that read began.
+export function pendingStarReconciliation() {
+  const saved = snapshot.filter(change => change.saved);
+  return () => {
+    if (!saved.length) return;
+    snapshot = snapshot.filter(change => !saved.includes(change));
+    for (const listener of listeners) listener();
+  };
 }
 
 export function useFolderStarChanges(): readonly FolderStarChange[] {

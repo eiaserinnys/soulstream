@@ -1,3 +1,4 @@
+import { useFolderLevels } from "./folder-rights";
 import { useEffect, useMemo, useState } from "react";
 import type { CatalogFolder } from "@seosoyoung/soul-ui";
 
@@ -8,7 +9,7 @@ import {
   mergeProjectContextPages,
   type ProjectContextPreviewState,
 } from "./project-context-inheritance";
-import { fetchProjectPageDetails } from "./project-page-details";
+import { fetchFolderContext, fetchProjectPageDetails } from "./project-page-details";
 
 export function useProjectContextInheritance({
   folderId,
@@ -21,6 +22,7 @@ export function useProjectContextInheritance({
   invalidationKey?: number;
   request?: typeof fetch;
 }): ProjectContextPreviewState {
+  const personal = useFolderLevels() !== undefined;
   const resolution = useMemo(
     () => folderProjectContextSources(folderId, folders),
     [folderId, folders],
@@ -39,7 +41,7 @@ export function useProjectContextInheritance({
     let active = true;
     void Promise.all(resolution.sources.map(async (source) => ({
       source,
-      details: await fetchProjectPageDetails(source.pageId, request),
+      details: personal ? await fetchFolderContext(source.folderId, request) : await fetchProjectPageDetails(source.pageId, request),
     }))).then((pages) => {
       if (!active) return;
       const next: Extract<ProjectContextPreviewState, { status: "ready" }> = {
@@ -61,7 +63,7 @@ export function useProjectContextInheritance({
           });
     });
     return () => { active = false; };
-  }, [folderId, invalidationKey, request, resolution]);
+  }, [personal, folderId, invalidationKey, request, resolution]);
 
   return state;
 }

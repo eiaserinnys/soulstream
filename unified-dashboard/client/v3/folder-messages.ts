@@ -23,6 +23,13 @@ export class FolderMessageError extends Error {
   }
 }
 
+export function folderWriteError(t: FolderTranslate, error: unknown): string {
+  const status = error instanceof FolderMessageError ? error.options?.status : (error as {status?: number})?.status;
+  if (status === 403) return t("folders.errors.denied");
+  if (status === 409) return t("folders.errors.conflict");
+  return error instanceof FolderMessageError ? error.translate(t) : t("folders.errors.saveFailed");
+}
+
 export function folderErrorText(t: FolderTranslate, error: unknown): string {
   if (error instanceof FolderMessageError) return error.translate(t);
   return error instanceof Error && error.message ? error.message : String(error);

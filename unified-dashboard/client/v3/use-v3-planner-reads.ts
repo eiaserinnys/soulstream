@@ -1,3 +1,5 @@
+import { useDashboardStore } from "@seosoyoung/soul-ui";
+import { pendingStarReconciliation } from "./folder-star-store";
 import { folderErrorText } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -105,6 +107,7 @@ export function usePlannerCollections({
     if (!enabled) return;
     let active = true;
     const refreshKey = refreshKeys.starred;
+    const reconcile = pendingStarReconciliation();
     const orderRevision = starredOrderRevisionRef.current;
     const hadCurrentSnapshot = isStarredFolderSnapshotCurrent({
       loadedRefreshKey: starredLoadedRefreshKeyRef.current,
@@ -129,6 +132,16 @@ export function usePlannerCollections({
         currentOrderRevision: starredOrderRevisionRef.current,
       })) {
         consumeBootstrapSection("starredFolders");
+        const store = useDashboardStore.getState();
+        const catalog = store.catalog;
+        if (catalog?.folderLevels !== undefined) {
+          const ids = new Set(data.items.map(item => starredFolderPage(item).id));
+          store.setCatalog({ ...catalog, folders: catalog.folders.map(folder => {
+            const starred = ids.has(folder.projectPageId ?? "");
+            return !starred && data.nextCursor ? folder : { ...folder, starred };
+          }) });
+          reconcile();
+        }
         starredLoadedRefreshKeyRef.current = refreshKey;
         setStarredLoadedRefreshKey(refreshKey);
         setStarredFolderIndex((current) => isStarredFolderRequestCurrent({

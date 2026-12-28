@@ -1,3 +1,4 @@
+import { canEditRoot, folderRights, useFolderLevels } from "./folder-rights";
 import { useTranslation } from "react-i18next";
 import "./v3-project-star.css";
 import { FolderNameRowContent } from "./FolderNameRowContent";
@@ -85,13 +86,13 @@ function ProjectTreeBody({
   const folderDragActive = useFolderDragActive();
   return (
     <>
-      <div
+      {canEditRoot() && <div
         ref={rootDrop.setNodeRef}
         className={`v3-project-root-drop${folderDragActive ? " is-visible" : ""}${rootDrop.isOver ? " is-drop-target" : ""}`}
         data-testid="v3-project-root-drop"
       >
         {t("folders.navigation.moveRoot")}
-      </div>
+      </div>}
       <div className="v3-project-tree-root" data-testid="v3-project-tree-root">
         <FolderSortableContext ids={rootIds}>
           {roots.map((node) => (
@@ -133,6 +134,7 @@ function ProjectTreeNode({
   onContextMenu(event: MouseEvent, folder: CatalogFolder): void;
 }) {
   const { t } = useTranslation();
+  const rights = folderRights(useFolderLevels(), node.folder.id);
   const mine = useDashboardStore(state => state.catalog?.homeFolderId === node.folder.id);
   const builtIn = (node.folder.kind ?? "normal") !== "normal";
   const childIds = node.children.map((child) => child.folder.id);
@@ -170,7 +172,7 @@ function ProjectTreeNode({
             <DisclosureActionIcon expanded={expanded} />
           </button>
         ) : <span className="v3-project-tree-toggle-spacer" />}
-        {builtIn ? <span aria-hidden="true" /> : <button
+        {builtIn || !rights.manage ? <span aria-hidden="true" /> : <button
           type="button"
           className="v3-project-drag-handle"
           aria-label={t("folders.navigation.moveNamed", { name: node.folder.name })}

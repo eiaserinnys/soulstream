@@ -11,6 +11,7 @@ import { mergeCatalogSessionsDelta } from "../../../packages/soul-ui/src/hooks/s
 import { useDashboardStore, type CatalogFolder, type CatalogFolderReorderItem } from "@seosoyoung/soul-ui";
 
 import { resetFolderStarChangesForTest } from "./folder-star-store";
+import { dashboardAccess } from "./folder-rights";
 import { V3Navigation } from "./V3Navigation";
 import { createDomView } from "../tests/dom_test_helpers";
 
@@ -58,6 +59,35 @@ describe("V3Navigation frame contract", () => {
     container.remove();
     document.body.replaceChildren();
     resetFolderStarChangesForTest();
+  });
+
+  it.each([[true,true], [true,false], [false,true], [false,false]])(
+    "uses status for Planner (admin %s, enabled %s)", (isAdmin, canUsePlanner) => {
+      const access = dashboardAccess({ isAdmin, canUsePlanner });
+      flushSync(() => root.render(navigation({ showPlanner: access.showPlanner })));
+      expect(!!container.querySelector('[data-testid="v3-starred-tasks"]')).toBe(canUsePlanner);
+      expect(access.assistantAdmin).toBe(isAdmin);
+      flushSync(() => root.render(navigation({ showPlanner: dashboardAccess({isAdmin,canUsePlanner:!canUsePlanner}).showPlanner })));
+      expect(!!container.querySelector('[data-testid="v3-starred-tasks"]')).toBe(!canUsePlanner);
+    });
+
+  it("lets a viewer star a closed folder from its menu and rolls back a refusal", async () => {
+    const folders = [{ ...folder("p", "Project"), projectPageId:"closed" }];
+    const request = vi.fn(async () => Response.json({ detail: "raw refusal" }, {status:403}));
+    vi.stubGlobal("fetch", request);
+    useDashboardStore.setState({catalog:{ folders, sessions:{}, folderLevels:{p:"view"} }});
+    try {
+      flushSync(() => root.render(navigation({folders})));
+      const row = container.querySelector('[data-testid="v3-project-row-p"]')!;
+      expect(row.querySelector(".v3-project-drag-handle")).toBeNull();
+      flushSync(() => row.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true})));
+      const menu = container.querySelector('[data-testid="v3-context-menu"]')!;
+      expect(menu.textContent).not.toMatch(/새 폴더|폴더 설정|보관/);
+      flushSync(() => Array.from(menu.querySelectorAll("button")).find(b=>b.textContent==="별표 추가")!.click());
+      await vi.waitFor(()=>expect(container.querySelector('[role="alert"]')?.textContent).toContain("권한"));
+      expect(menu.textContent).toContain("별표 추가");
+      expect(request).toHaveBeenCalledExactlyOnceWith("/api/pages/closed/starred",expect.objectContaining({method:"PATCH"}));
+    } finally { useDashboardStore.setState({catalog:null}); }
   });
 
   it("keeps folders and cards available without planner navigation", () => {

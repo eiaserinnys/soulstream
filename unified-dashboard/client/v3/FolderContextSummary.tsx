@@ -19,16 +19,16 @@ export function FolderContextSummary({ load, inherited, assignment, onOpenSettin
   load: FolderContextLoad;
   inherited: ProjectContextInheritance | null;
   assignment?: AssignmentData;
-  onOpenSettings(): void;
+  onOpenSettings?(): void;
 }) {
   const { t } = useTranslation();
   return (
     <section className="v3-project-context" data-testid="v3-project-context" aria-busy={load.status === "loading" || undefined}>
       <div className="v3-detail-section-head">
         <h3>{t("folders.settings.context")}</h3><span className="v3-spacer" />
-        <DashboardIconCap size="small" label={t("folders.settings.settings")} onClick={onOpenSettings}>
+        {onOpenSettings && <DashboardIconCap size="small" label={t("folders.settings.settings")} onClick={onOpenSettings}>
           <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-        </DashboardIconCap>
+        </DashboardIconCap>}
       </div>
       {load.status === "loading" ? <FrameLoading inline label={t("folders.context.loading")} />
         : load.status === "error" ? <V3ErrorNotice message={t("folders.context.loadError")} detail={folderErrorStatus(t, load.error)} onRetry={load.onRetry} />

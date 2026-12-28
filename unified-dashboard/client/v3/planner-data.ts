@@ -13,7 +13,12 @@ import {
   folderContextCount,
 } from "./planner-model";
 
-export interface PlannerFolder {
+interface ProjectPagePermissions {
+  canOpenPage?: boolean;
+  canEditPage?: boolean;
+}
+
+export interface PlannerFolder extends ProjectPagePermissions {
   page: PageDto;
   blocks: BlockDto[];
   stateVector: string;
@@ -43,7 +48,7 @@ export interface TodayPlannerData {
   reviewSessionIds: string[];
 }
 
-export interface FolderPlannerData {
+export interface FolderPlannerData extends ProjectPagePermissions {
   folder: CatalogFolder;
   project: PageDto;
   blocks: BlockDto[];
@@ -73,8 +78,7 @@ export function createPlannerDataDependencies(
         headers: { Accept: "application/json" },
       });
       if (!response.ok) {
-        const detail = await plannerResponseDetail(response);
-        throw Object.assign(new FolderMessageError("folders.errors.plannerHttp", { status: response.status }, detail), {status: response.status});
+        throw Object.assign(new FolderMessageError("folders.errors.plannerHttp", { status: response.status }), {status: response.status});
       }
       return await response.json();
     },
@@ -89,40 +93,12 @@ export function createPlannerDataDependencies(
         body: JSON.stringify({ pageId, beforePageId }),
       });
       if (!response.ok) {
-        const detail = await plannerResponseDetail(response);
-        throw new FolderMessageError("folders.errors.saveStarOrderHttp", { status: response.status }, detail);
+        throw new FolderMessageError("folders.errors.saveStarOrderHttp", { status: response.status });
       }
       const payload = await response.json() as { ok?: unknown };
       if (payload?.ok !== true) throw new FolderMessageError("folders.errors.invalidStarOrder");
     },
   };
-}
-
-async function plannerResponseDetail(response: Response): Promise<string | null> {
-  let raw: string;
-  try {
-    raw = await response.text();
-  } catch {
-    return null;
-  }
-  if (!raw.trim()) return null;
-  try {
-    const payload = JSON.parse(raw) as unknown;
-    if (typeof payload === "string") return payload;
-    if (!payload || typeof payload !== "object") return raw;
-    const record = payload as Record<string, unknown>;
-    const detail = record.detail;
-    if (typeof detail === "string") return detail;
-    if (detail && typeof detail === "object") {
-      const message = (detail as Record<string, unknown>).message;
-      if (typeof message === "string") return message;
-    }
-    if (typeof record.error === "string") return record.error;
-    if (typeof record.message === "string") return record.message;
-    return raw;
-  } catch {
-    return raw;
-  }
 }
 
 export async function loadTodayPlanner(
@@ -152,6 +128,7 @@ export async function loadFolderPlanner(
   return {
     folder: payload.folder,
     project: payload.page,
+    canOpenPage: payload.canOpenPage, canEditPage: payload.canEditPage,
     blocks: payload.blocks,
     cards: payload.cards,
     subfolders: payload.subfolders.items,
@@ -217,7 +194,7 @@ export async function loadPlannerFolderById(
   const payload = await createPlannerDataDependencies().fetchPlanner(
     `/api/planner/folders/${encodeURIComponent(folderId)}${options?.includeCompleted===undefined?"":`?includeCompleted=${options.includeCompleted}`}`,
   ) as PlannerFolderAggregate;
-  return { ...plannerFolder({ folder: payload.folder, page: payload.page,
+  return { ...plannerFolder({ ...payload,
     itemCounts: {}, itemTotal: payload.cards.length,
     completedItemCount: payload.cards.filter((item) => item.status === "done").length,
     assignee: null }),
@@ -250,7 +227,7 @@ interface PlannerTodayPayload {
   reviewSessionIds: string[];
 }
 
-interface PlannerFolderPayload {
+interface PlannerFolderPayload extends ProjectPagePermissions {
   folder: CatalogFolder;
   page: PageDto;
   itemCounts: Record<string, number>;
@@ -259,7 +236,7 @@ interface PlannerFolderPayload {
   assignee: string | null;
 }
 
-interface PlannerFolderAggregate {
+interface PlannerFolderAggregate extends ProjectPagePermissions {
   folder: CatalogFolder;
   page: PageDto;
   blocks: BlockDto[];
@@ -276,6 +253,7 @@ interface FolderSlicePayload<T> {
 function plannerFolder(payload: PlannerFolderPayload): PlannerFolder {
   const { folder, page } = payload;
   return {
+    canOpenPage: payload.canOpenPage, canEditPage: payload.canEditPage,
     page,
     blocks: [],
     stateVector: "",

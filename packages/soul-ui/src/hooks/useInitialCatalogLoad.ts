@@ -55,19 +55,21 @@ export function useInitialCatalogLoad(enabled: boolean): CatalogLoadState {
       const homes = (folders: typeof catalog.folders) =>
         folders.filter(f => f.kind === "home").map(f => f.id).sort();
       const ids = homes(catalog.folders);
-      if (JSON.stringify(ids) === JSON.stringify(homes(previous.catalog.folders))) return;
+      const levels = catalog.folderLevels;
+      const missing = levels && catalog.folders.some(f => !f.archived && !levels[f.id] && !previous.catalog?.folders.some(old => old.id === f.id && !old.archived));
+      if (!missing && JSON.stringify(ids) === JSON.stringify(homes(previous.catalog.folders))) return;
       pending?.abort();
-      if (catalog.homeFolderId && ids.includes(catalog.homeFolderId)) return;
+      if (!missing && catalog.homeFolderId && ids.includes(catalog.homeFolderId)) return;
       const controller = new AbortController();
       pending = controller;
       const { signal } = controller;
       void orchestratorFetch(fetch, "/api/folders?sessions=false", { signal })
         .then(async response => {
           if (!response.ok) return;
-          const { homeFolderId } = await response.json();
+          const { homeFolderId, folderLevels } = await response.json();
           const store = useDashboardStore.getState();
-          if (!signal.aborted && store.catalog && (homeFolderId === null || ids.includes(homeFolderId))) {
-            store.setCatalog({ ...store.catalog, homeFolderId });
+          if (!signal.aborted && store.catalog && (missing || homeFolderId === null || ids.includes(homeFolderId))) {
+            store.setCatalog({ ...store.catalog, homeFolderId, folderLevels });
           }
         })
         .catch(() => { /* Keep the last value until the next home change. */ });
@@ -102,7 +104,7 @@ export function useInitialCatalogLoad(enabled: boolean): CatalogLoadState {
           return;
         }
         const store = useDashboardStore.getState();
-        const catalog = { ...store.catalog, folders: data.folders, homeFolderId: data.homeFolderId, sessions: store.catalog?.sessions ?? {} };
+        const catalog = { ...store.catalog, folders: data.folders, folderLevels: data.folderLevels, homeFolderId: data.homeFolderId, sessions: store.catalog?.sessions ?? {} };
         store.setCatalog(catalog);
         setLoadState({ status: "ready", message: null });
 

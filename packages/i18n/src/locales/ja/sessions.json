@@ -107,7 +107,7 @@
   "noRunning": "実行中のセッションがありません。",
   "noSelectedSession": "セッション未選択",
   "noSessionDetails": "セッションの詳細なし",
-  "noStarredFolders": "スター付きフォルダーがありません。",
+  "noStarredFolders": "フォルダーのメニューからスターを付けられます。",
   "noStartedSessions": "まだ開始されたセッションがありません。",
   "notGit": "Gitの作業フォルダーではありません。",
   "noWorkspace": "作業フォルダーがありません。",

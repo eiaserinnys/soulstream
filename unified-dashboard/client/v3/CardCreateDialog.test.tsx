@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import {useDashboardStore} from "@seosoyoung/soul-ui";
 import {act} from "react";
 import { type Root } from "react-dom/client";
 import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
@@ -17,6 +18,18 @@ beforeEach(()=>{
  vi.stubGlobal("fetch",vi.fn(async(input:unknown)=>({ok:true,json:async()=>String(input).startsWith("/api/cards")?{cards:[]}:String(input).includes("model-presets")?{model_presets:[{id:"sol",label:"Quebec",backend:"codex",available:true}]}:{agents:[{id:"agent-q",name:"라온빈",default_preset:"sol"}]}})));
 });
 afterEach(async()=>{await act(()=>root.unmount());container.remove();vi.unstubAllGlobals();});
+it("saves a use-only draft without agent fields or assignment",async()=>{
+ const onSave=vi.fn(async()=>({id:"created"}));
+ useDashboardStore.setState({catalog:{folders:[],sessions:{},folderLevels:{f:"use"}}});
+ try {
+  await act(()=>root.render(<QueryClientProvider client={new QueryClient()}><CardCreateDialog folders={[{id:"f",name:"폴더"} as any]} initialFolderId="f" onSave={onSave} onClose={()=>{}}/></QueryClientProvider>));
+  expect(document.querySelector('[aria-label="에이전트 선택"]')).toBeNull();
+  const title=document.querySelector<HTMLInputElement>('[aria-label="카드 제목"]')!;
+  await act(()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(title,"Draft");title.dispatchEvent(new Event("input",{bubbles:true}));});
+  await act(()=>document.querySelector<HTMLButtonElement>('[aria-label="카드 저장"]')!.click());
+  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({folderId:"f",assignee:null,modelPreset:null}));
+ } finally {useDashboardStore.setState({catalog:null});}
+});
 it("opens the complete card dialog",async()=>{
  const onClose=vi.fn();
  await act(()=>root.render(<QueryClientProvider client={new QueryClient()}><CardCreateDialog folders={[{id:"f",name:"폴더"} as any]} onClose={onClose}/></QueryClientProvider>));

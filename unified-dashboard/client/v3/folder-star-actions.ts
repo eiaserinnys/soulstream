@@ -11,6 +11,7 @@ export async function setFolderStarred(
   page: { id: string; version?: number | null },
   starred: boolean,
   idFactory: FolderStarOperationIdFactory = operationId,
+  personal = false,
 ): Promise<PageDto> {
   const write = async (expectedVersion: number) => (await api.setStarred(page.id, {
     starred,
@@ -18,6 +19,7 @@ export async function setFolderStarred(
     idempotencyKey: idFactory("folder-star"),
     reason: "v3 planner folder star toggle",
   })).page;
+  if (personal) return write(Math.max(1, page.version ?? 1));
   const readVersion = async () => (await api.getPage(page.id)).page.version;
   const held = [page.version, writtenVersions.get(page.id)].filter((version) => typeof version === "number");
   let updated: PageDto;

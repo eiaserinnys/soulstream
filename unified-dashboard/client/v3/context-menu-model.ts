@@ -16,7 +16,7 @@ export interface V3ContextMenuAction {
 }
 
 export function buildFolderContextMenuActions(
-  state: { starred: boolean; completed: boolean },
+  state: { starred: boolean; completed: boolean; rights?: { edit: boolean; manage: boolean } },
   actions: {
     open(): void | Promise<void>;
     copyId(): void | Promise<void>;
@@ -36,17 +36,16 @@ export function buildFolderContextMenuActions(
       onSelect: actions.toggleStar,
       separatorBefore: true,
     },
-    {
-      label: t("sessions.moveToFolder"),
-      onSelect: actions.moveToParent,
-    },
-    {
+    ...(state.rights?.manage === false ? [] : [{ label: t("sessions.moveToFolder"), onSelect: actions.moveToParent }]),
+    ...(state.rights?.edit === false ? [] : [{
       label: t("sessions.markComplete"),
       onSelect: actions.complete,
       disabled: state.completed,
-    },
-    ...(actions.rename && actions.archive ? [
+    }]),
+    ...(state.rights?.edit !== false && actions.rename ? [
       { label: t("sessions.rename"), onSelect: actions.rename, separatorBefore: true },
+    ] : []),
+    ...(state.rights?.manage !== false && actions.archive ? [
       { label: t("sessions.archiveFolder"), onSelect: actions.archive, destructive: true },
     ] : []),
   ];

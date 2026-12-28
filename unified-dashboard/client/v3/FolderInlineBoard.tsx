@@ -1,3 +1,4 @@
+import { folderRights, useFolderLevels } from "./folder-rights";
 import { folderErrorText } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -71,6 +72,7 @@ export function FolderInlineBoard({
   onMarkdownDocumentsChanged(documents: FolderBoardMarkdownDocument[]): void;
 }) {
   const { t, i18n } = useTranslation();
+  const canEdit = folderRights(useFolderLevels(), folderId).edit;
   const number = new Intl.NumberFormat(i18n.resolvedLanguage);
   const [items, setItems] = useState<CatalogBoardItem[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -260,14 +262,14 @@ export function FolderInlineBoard({
             <DisclosureActionIcon expanded={boardExpanded} className="h-4 w-4" />
           </DashboardIconCap>
         ) : null}
-        <DashboardIconCap
+        {canEdit && <DashboardIconCap
           size="small"
           label={t("folders.board.addMarkdown")}
           disabled={status !== "ready" || creating}
           onClick={() => { void createMarkdown(); }}
         >
           <FilePlus2 className="h-4 w-4" aria-hidden="true" />
-        </DashboardIconCap>
+        </DashboardIconCap>}
       </div>
       {status === "loading" ? <FrameLoading label={t("folders.board.loading")} /> : null}
       {status === "error" ? <p className="v3-inline-board-error" role="alert">{t("folders.board.loadError")}</p> : null}
@@ -282,8 +284,8 @@ export function FolderInlineBoard({
             return (
               <InlineMarkdownCard key={item.id} title={title} expanded={expanded}
                 onToggle={() => setExpandedId(expanded ? null : item.id)}
-                onRename={() => beginRename(item)}
-                rowProps={{
+                onRename={() => beginRename(item)} readOnly={!canEdit}
+                rowProps={!canEdit ? {} : {
                   onContextMenu: (event) => {
                     event.preventDefault();
                     event.stopPropagation();
@@ -336,7 +338,7 @@ export function FolderInlineBoard({
                 ) : undefined}
                 error={activeRename?.error}
               >
-                {expanded ? <InlineMarkdown documentId={item.itemId} invalidationKey={pageInvalidationKey} /> : null}
+                {expanded ? <InlineMarkdown readOnly={!canEdit} documentId={item.itemId} invalidationKey={pageInvalidationKey} /> : null}
               </InlineMarkdownCard>
             );
           }
@@ -382,7 +384,7 @@ function createMoveIdempotencyKey(boardItemId: string, targetFolderId: string): 
   return `board-item-move:${boardItemId}:task:${targetFolderId}:${randomPart}`;
 }
 
-function InlineMarkdown({ documentId, invalidationKey }: { documentId: string; invalidationKey: number }) {
+function InlineMarkdown({ readOnly, documentId, invalidationKey }: { readOnly: boolean; documentId: string; invalidationKey: number }) {
   const { t } = useTranslation();
   const [document, setDocument] = useState<MarkdownDocument | null>(null);
   const [error, setError] = useState(false);
@@ -401,7 +403,7 @@ function InlineMarkdown({ documentId, invalidationKey }: { documentId: string; i
   return (
     <div className="v3-inline-markdown" data-testid="v3-inline-markdown">
       <FolderDescriptionPanel
-        markdown={document.body}
+        readOnly={readOnly} markdown={document.body}
         ariaLabel={t("folders.board.documentLabel", { name: document.title })}
         emptyText={t("folders.board.bodyEmpty")}
         variant="inline"

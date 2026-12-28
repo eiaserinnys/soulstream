@@ -1,7 +1,7 @@
 import type { useTranslation } from "react-i18next";
 import type { CatalogState, SessionSummary } from "@seosoyoung/soul-ui";
 import { folderProjectContextSources, mergeProjectContextPages } from "./project-context-inheritance";
-import { fetchProjectPageDetails } from "./project-page-details";
+import { fetchFolderContext, fetchProjectPageDetails } from "./project-page-details";
 import { buildFolderSessionContextItems } from "./folder-session-context-items";
 import { fetchFolderBoardItems } from "./folder-inline-board-api";
 import { boardMarkdownDocuments } from "./folder-inline-board-model";
@@ -15,7 +15,7 @@ export async function prepareSessionMenuSuccession(session:SessionSummary,folder
   if (sources.status === "unavailable") throw new Error(t("sessions.folderInfoMissing"));
   const pages = await Promise.all(sources.sources.map(async source=>({
     source: source.folderId === folderId ? {...source, folderName:"이 폴더"} : source, // i18n-ignore: sentinel matched by contextSourceLabel
-    snapshot:await fetchProjectPageDetails(source.pageId),
+    snapshot:catalog?.folderLevels !== undefined ? await fetchFolderContext(source.folderId) : await fetchProjectPageDetails(source.pageId),
   })));
   const merged = mergeProjectContextPages(pages.map(({source,snapshot})=>({source,details:snapshot})));
   const pageId = folder?.projectPageId ?? "";

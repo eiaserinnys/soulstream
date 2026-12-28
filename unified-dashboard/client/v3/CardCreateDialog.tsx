@@ -1,3 +1,4 @@
+import { folderRights, useFolderLevels } from "./folder-rights";
 import { MoveAccessLossList, previewMove, type MoveAccessLoss } from "./move-access-preview";
 import { useTranslation } from "react-i18next";
 import {CreationDisclosure} from "./CreationDisclosure";
@@ -34,6 +35,9 @@ export function CardCreateDialog({folders,initialFolderId="",onClose,onCreated,o
 }) {
  const {t}=useTranslation();
  const [title,setTitle]=useState(""),[request,setRequest]=useState(""),[folderId,setFolderId]=useState(executionSettings?.card.folderId??initialFolderId);
+ const levels=useFolderLevels();
+ const rights=folderRights(levels,folderId);
+ const canAssign=!!executionSettings||rights.edit;
  const [nodeId,setNodeId]=useState(executionSettings?.card.nodeId??""),[agentId,setAgentId]=useState(executionSettings?.card.assigneeAgentId??""),[agent,setAgent]=useState<AgentInfo|null>(null),[modelPreset,setModelPreset]=useState(executionSettings?.card.modelPreset??""),[modelInfo,setModelInfo]=useState<ModelPresetAvailability|null>(null),[valid,setValid]=useState(false);
  const [folderOpen,setFolderOpen]=useState(false),[pending,setPending]=useState(false),[error,setError]=useState<string|null>(null);
  const [people,setPeople]=useState<MoveAccessLoss[]>([]);
@@ -51,7 +55,7 @@ export function CardCreateDialog({folders,initialFolderId="",onClose,onCreated,o
  const onAgentChange=useCallback((value:AgentInfo|null)=>{if(attempt.current)return;setAgent(value);if(!explicitPreset.current)setModelPreset(value?.default_preset??"");},[]);
  const onPresetChange=useCallback((value:string)=>{if(attempt.current)return;explicitPreset.current=true;setModelPreset(value);},[]);
  const locked=pending||uncertain;
- const ready=!pending&&(uncertain?!!attempt.current:executionSettings?(!!folderId&&(!modelPreset||valid)&&(!executionSettings.startAfterSave||!!nodeId&&!!agentId&&!!modelPreset&&valid)):!!title.trim()&&!!folderId&&upload.isReady&&(!upload.files.length||!!nodeId));
+ const ready=(!!executionSettings||rights.use)&&!pending&&(uncertain?!!attempt.current:executionSettings?(!!folderId&&(!modelPreset||valid)&&(!executionSettings.startAfterSave||!!nodeId&&!!agentId&&!!modelPreset&&valid)):!!title.trim()&&!!folderId&&upload.isReady&&(!upload.files.length||!!nodeId));
  const close=async()=>{if(submitting.current||attempt.current)return;await upload.cancel();onClose();};
  const save=async()=>{
   if(!ready||submitting.current||completed.current)return;submitting.current=true;setPending(true);setError(null);setStartRefused(false);
@@ -65,7 +69,7 @@ export function CardCreateDialog({folders,initialFolderId="",onClose,onCreated,o
      return;
     }
    }
-   if(!attempt.current)attempt.current={idempotencyKey:cardMutationKey(),folderId,title:title.trim(),request,nodeId:nodeId||null,assignee:agentId?{kind:"agent" as const,agentId}:null,modelPreset:modelPreset||null,queue:false as const,...closeWhen==="machine"?{closeWhen}:{},
+   if(!attempt.current)attempt.current={idempotencyKey:cardMutationKey(),folderId,title:title.trim(),request,nodeId:canAssign?nodeId||null:null,assignee:canAssign&&agentId?{kind:"agent" as const,agentId}:null,modelPreset:canAssign?modelPreset||null:null,queue:false as const,...closeWhen==="machine"?{closeWhen}:{},
     attachments:upload.files.map(file=>({nodeId,path:file.path!,name:file.file.name,mimeType:file.file.type||"application/octet-stream"}))};
    const input=attempt.current;
    if(executionSettings){
@@ -77,7 +81,7 @@ export function CardCreateDialog({folders,initialFolderId="",onClose,onCreated,o
   }catch(cause){
    const rejected=cause instanceof CardStartRefusedError||cause instanceof CardApiError&&[400,403,404,422,...(executionSettings?[409]:[])].includes(cause.status);
    if(rejected){attempt.current=null;setPeople([]);}
-   setUncertain(!rejected);setStartRefused(cause instanceof CardStartRefusedError);setError(cause instanceof Error?cause.message:String(cause));
+   setUncertain(!rejected);setStartRefused(cause instanceof CardStartRefusedError);setError(cause instanceof CardApiError && cause.status === 403 ? t("folders.errors.denied") : cause instanceof Error?cause.message:String(cause));
   }finally{submitting.current=false;setPending(false);}
  };
  const uploadError=upload.files.find(file=>file.status==="error")?.errorMessage;
@@ -90,7 +94,7 @@ export function CardCreateDialog({folders,initialFolderId="",onClose,onCreated,o
     {uncertain?<p role="status" className="v3-form-intent" data-v3-selectable-content="true">{t("cards.saveUnconfirmedHint")}</p>:null}
     <div className="v3-succession-context-editor">
      <section><strong>{t("cards.folder")}</strong><Popover open={folderOpen} onOpenChange={setFolderOpen}><PopoverTrigger render={<Button variant="outline" disabled={locked}/>} aria-label={t("cards.selectFolder")}>{folders.find(f=>f.id===folderId)?.name??t("cards.selectFolder")}</PopoverTrigger>
-      <PopoverPopup className="v3-surface v3-card-folder-picker" side="bottom" align="start"><FolderPicker folders={folders} starredFolderIds={stars.folderIds} selectedFolderId={folderId} disabledFolderIds={new Set(["claude","llm"])} pending={locked} onSelect={folder=>{if(attempt.current)return;setFolderId(folder.id);setPeople([]);setFolderOpen(false);}}/></PopoverPopup>
+      <PopoverPopup className="v3-surface v3-card-folder-picker" side="bottom" align="start"><FolderPicker folders={folders} starredFolderIds={stars.folderIds} selectedFolderId={folderId} disabledFolderIds={new Set(["claude","llm",...folders.filter(f=>!executionSettings&&!folderRights(levels,f.id).use).map(f=>f.id)])} pending={locked} onSelect={folder=>{if(attempt.current)return;setFolderId(folder.id);setPeople([]);setFolderOpen(false);}}/></PopoverPopup>
      </Popover></section>
      <p className="v3-form-intent">{executionSettings?(executionSettings.startAfterSave?t("cards.saveAndRunHint"):t("cards.saveSettingsHint")):t("cards.saveDraftHint")}</p>
      {!executionSettings?<>
@@ -99,8 +103,8 @@ export function CardCreateDialog({folders,initialFolderId="",onClose,onCreated,o
      <label className="v3-creation-text-field"><strong>{t("cards.requestBody")} <small>{t("cards.optional")}</small></strong><textarea ref={textarea} aria-label={t("cards.rawRequest")} placeholder={t("cards.requestPlaceholder")} rows={1} className="v3-creation-request max-h-[120px]" value={request} disabled={locked} onChange={event=>{if(!attempt.current)setRequest(event.target.value);}} onPaste={event=>{if(nodeId&&!locked)handleClipboardFiles(event,upload.addFiles);}}/></label>
      <fieldset className="contents" disabled={locked}><SessionAttachmentFields files={upload.files} pending={locked} nodeId={nodeId} isUploading={upload.isUploading} addFiles={files=>{if(!attempt.current)upload.addFiles(files);}} removeFile={id=>{if(!attempt.current)upload.removeFile(id);}}/></fieldset>
      </>:null}
-     <CreationDisclosure title={executionSettings?t("cards.executionEnvironment"):t("cards.executionEnvironmentOptional")} invalid={!!executionSettings&&(!valid || !nodeId || !agentId || (!!executionSettings.startAfterSave&&!modelPreset))} summary={`${agent?.name ?? t("cards.selectAgent")} · ${nodeId || t("cards.selectNode")} · ${modelInfo?.label ?? (modelPreset || (executionSettings?.startAfterSave?t("cards.selectModel"):t("cards.defaultModel")))}`}><section><AgentNodeAssignmentFields data={assignment} fallbackToAvailable={!!executionSettings && !agentId} nodeId={nodeId} agentId={agentId} modelPreset={modelPreset} disabled={locked}
-      onNodeIdChange={onNodeChange} onAgentIdChange={value=>{if(!attempt.current)setAgentId(value);}} onAgentInfoChange={onAgentChange} onModelPresetChange={onPresetChange} onModelPresetInfoChange={setModelInfo} onModelPresetValidityChange={setValid} onError={setError}/></section></CreationDisclosure>
+     {canAssign && <CreationDisclosure title={executionSettings?t("cards.executionEnvironment"):t("cards.executionEnvironmentOptional")} invalid={!!executionSettings&&(!valid || !nodeId || !agentId || (!!executionSettings.startAfterSave&&!modelPreset))} summary={`${agent?.name ?? t("cards.selectAgent")} · ${nodeId || t("cards.selectNode")} · ${modelInfo?.label ?? (modelPreset || (executionSettings?.startAfterSave?t("cards.selectModel"):t("cards.defaultModel")))}`}><section><AgentNodeAssignmentFields data={assignment} fallbackToAvailable={!!executionSettings && !agentId} nodeId={nodeId} agentId={agentId} modelPreset={modelPreset} disabled={locked}
+      onNodeIdChange={onNodeChange} onAgentIdChange={value=>{if(!attempt.current)setAgentId(value);}} onAgentInfoChange={onAgentChange} onModelPresetChange={onPresetChange} onModelPresetInfoChange={setModelInfo} onModelPresetValidityChange={setValid} onError={setError}/></section></CreationDisclosure>}
      {!executionSettings?<CardCloseWhenField value={closeWhen} disabled={locked} onChange={value=>{if(!attempt.current)setCloseWhen(value);}}/>:null}
 
     </div>
