@@ -1,3 +1,4 @@
+import { browserStars, personalPageFlags, starViewer, changeProjectStar } from "./person_stars.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
@@ -27,6 +28,7 @@ export const plannerRouteAuthRequirements = {
 } as const;
 
 export interface PlannerRouteOptions {
+  starSql?: import("../runtime/live_db_sql.js").LivePostgresSql;
   provider: PlannerReadProvider;
   starredFolderOrder: PlannerStarredFolderOrderWriter;
   onPageUpdated: PageUpdatedObserver;
@@ -60,11 +62,14 @@ export function registerPlannerRoutes(
   });
 
   app.get("/api/planner/starred-folders", async (request, reply) => {
-    if (!await options.resolveUser(request)) return unauthorized(reply);
+    const user = await options.resolveUser(request);
+    const viewer = options.starSql && await starViewer(options.starSql,pageBrowserUserId(user),null);
+    if (!user && !viewer) return unauthorized(reply);
     const parsed = starredFoldersQuery.safeParse(request.query);
     if (!parsed.success) return invalid(reply, parsed.error.message);
     try {
-      return reply.send(await options.provider.getStarredFolders(parsed.data));
+      const read = () => options.provider.getStarredFolders(parsed.data);
+      return reply.send(await (viewer ? browserStars.run(viewer,read) : read()));
     } catch (error) {
       return failed(request, reply, error, "starred-folders");
     }
@@ -73,14 +78,19 @@ export function registerPlannerRoutes(
   app.patch<{ Body: { pageId: string; beforePageId: string | null } }>(
     "/api/planner/starred-folders/order",
     async (request, reply) => {
-      if (!await options.resolveUser(request)) return unauthorized(reply);
+      const user = await options.resolveUser(request);
+      const viewer = options.starSql && await starViewer(options.starSql,pageBrowserUserId(user),null);
+      if (viewer && !viewer.userId) return sendDetailError(reply,403,"PERSON_REQUIRED","A person is required");
+      if (!user) return unauthorized(reply);
       const parsed = starredFolderOrderBody.safeParse(request.body);
       if (!parsed.success) return invalidStarredOrder(reply, parsed.error.message);
       if (parsed.data.pageId === parsed.data.beforePageId) {
         return invalidStarredOrder(reply, "source and target must differ");
       }
       try {
-        const result = await options.starredFolderOrder.moveStarredFolder({
+        const result = viewer && options.starSql
+          ? await changeProjectStar(options.starSql,viewer,parsed.data.pageId,parsed.data)
+          : await options.starredFolderOrder.moveStarredFolder({
           pageId: parsed.data.pageId,
           beforePageId: parsed.data.beforePageId,
         });
@@ -104,11 +114,17 @@ export function registerPlannerRoutes(
   );
 
   app.get<{ Params: { folder_id: string } }>("/api/planner/folders/:folder_id", async (request, reply) => {
-    if (!await options.resolveUser(request)) return unauthorized(reply);
+    const user = await options.resolveUser(request);
+    if (!user) return unauthorized(reply);
     const query = folderQuery.safeParse(request.query);
     if (!query.success) return invalid(reply, query.error.message);
     try {
       const result = await options.provider.getFolder(request.params.folder_id, query.data);
+      if (result && options.starSql) {
+        const viewer = await starViewer(options.starSql,pageBrowserUserId(user),null);
+        if (viewer) result.page.metadata = {...result.page.metadata,
+          starred:(await personalPageFlags(options.starSql,viewer)).includes(result.page.id)};
+      }
       return result ? reply.send(result) : notFound(reply, "folder not found");
     } catch (error) { return failed(request, reply, error, "folder"); }
   });

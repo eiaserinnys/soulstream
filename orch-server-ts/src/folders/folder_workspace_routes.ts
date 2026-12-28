@@ -84,6 +84,7 @@ export function registerFolderWorkspaceRoutes(app: FastifyInstance, options: Fol
           const pageStates = await loadProjectPageStates(
             options.provider.listProjectPageStates,
             record === null ? [] : [record],
+            await options.personalStars?.(request,[folderId]),
           );
           return reply.send({
             ...body,

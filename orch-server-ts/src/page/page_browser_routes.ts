@@ -1,3 +1,5 @@
+import { browserStars, starViewer, changeProjectStar, projectStars } from "../planner/person_stars.js";
+import { readFolders } from "./page_access.js";
 import { pageIdentityError } from "../page/page_identity_error.js";
 import { pageCall, type PageAction } from "./page_access.js";
 import type { BoardAccess } from "../board/board_access.js";
@@ -53,6 +55,8 @@ export function pageBrowserUserId(user: PageBrowserUser | null): string | null {
 }
 
 export interface PageBrowserRouteOptions {
+  starSql?: import("../runtime/live_db_sql.js").LivePostgresSql;
+  onPageUpdated?: import("./page_update_notifications.js").PageUpdatedObserver;
   service: Pick<
     PageYjsService,
     | "listPages"
@@ -136,13 +140,36 @@ export const pageRoutes: Record<string, PageAction> = {
 
 async function authorize(request: FastifyRequest, reply: FastifyReply, options: PageBrowserRouteOptions, done: () => void) {
   const email = await resolveUserId(request, options);
-  if (!email) return unauthorized(reply);
+  const changingStar = request.routeOptions.url?.endsWith("/starred");
+  if (!email) {
+    if (changingStar && options.starSql && await starViewer(options.starSql,null,[]))
+      return errorReply(reply,403,"PERSON_REQUIRED","A person is required");
+    return unauthorized(reply);
+  }
   const access = await options.resolveAccess?.(request);
   const method = request.method === "HEAD" ? "GET" : request.method;
   const action = pageRoutes[method + " " + request.routeOptions.url];
   const denied = () => reply.code(403).send({ detail: "Admin access required" });
   if (typeof access?.restricted !== "boolean" || !action) return denied();
   return pageCall.run({ access, email }, async () => {
+    const sql = options.starSql;
+    const viewer = sql && await starViewer(sql,email,readFolders());
+    if (viewer && sql && changingStar) {
+      const {pageId} = request.params as {pageId:string};
+      const [page] = await sql`SELECT f.id AS project FROM pages p LEFT JOIN folders f ON f.project_page_id=p.id WHERE p.id=${pageId}`;
+      if (!page) return errorReply(reply,404,"PAGE_NOT_FOUND","page not found: "+pageId);
+      if (page.project) {
+        if (!viewer.userId) return errorReply(reply,403,"PERSON_REQUIRED","A person is required");
+        if (!(await projectStars(sql,viewer)).some(row=>row.page_id===pageId))
+          return errorReply(reply,404,"PAGE_NOT_FOUND","page not found: "+pageId);
+        const parsed = starredSchema.safeParse(request.body ?? {});
+        if (!parsed.success) return invalid(reply,parsed.error.message);
+        const starred = parsed.data.starred;
+        const {pageVersion:version,changed} = await changeProjectStar(sql,viewer,pageId,{starred});
+        if (changed) options.onPageUpdated?.({pageId,version});
+        return reply.send({page:{id:pageId,version,metadata:{starred}},blocks:[],temp_id_mapping:{}});
+      }
+    }
     if (access.restricted !== false) {
       const permissions = await options.pageAccess?.();
       if (!permissions) return denied();
@@ -153,7 +180,7 @@ async function authorize(request: FastifyRequest, reply: FastifyReply, options: 
         return errorReply(reply, 404, "PAGE_NOT_FOUND", "page not found: " + pageId);
       }
     }
-    done();
+    if (viewer) browserStars.run(viewer,done); else done();
   });
 }
 

@@ -17,6 +17,7 @@ export type ProjectPageStateLoader = (
 export async function loadProjectPageStates(
   loader: ProjectPageStateLoader | undefined,
   folders: readonly FolderRecord[],
+  personal?: readonly string[],
 ): Promise<ReadonlyMap<string, ProjectPageState>> {
   if (loader === undefined) return new Map();
   const pageIds = [...new Set(folders.flatMap((folder) => {
@@ -24,7 +25,8 @@ export async function loadProjectPageStates(
     return typeof pageId === "string" && pageId.length > 0 ? [pageId] : [];
   }))];
   if (pageIds.length === 0) return new Map();
-  return new Map((await loader(pageIds)).map((state) => [state.pageId, state]));
+  const stars = personal && new Set(personal);
+  return new Map((await loader(pageIds)).map((state) => [state.pageId, stars ? {...state,starred:stars.has(state.pageId)} : state]));
 }
 
 export function folderStarred(

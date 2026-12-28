@@ -89,6 +89,7 @@ import { SqlNodeCredentialRepository } from "./node_credentials/credential_repos
 import { NodeCredentialStore } from "./node_credentials/credential_store.js";
 import type { NodeCredentialResolver } from "./node_credentials/types.js";
 import { NodePairingService } from "./node_credentials/pairing_service.js";
+import { starViewer, personalPageFlags } from "./planner/person_stars.js";
 import { PlannerRepository } from "./planner/planner_repository.js";
 import {
   createEnvironmentConfigProvider,
@@ -892,6 +893,7 @@ export async function createLiveProductionApplication(
     pageYjsRoutes: {
       authBearerToken: config.auth_bearer_token,
       nodeCredentials: nodeCredentialStore,
+      starSql: liveSql,
       browserReads: pageRepository,
       pageAccess: request => providers.sessionCatalogRoutes.accessProvider!.resolveAccess({ request }),
       readPageLinks: async (service, node, session, links, deliveryIds) => atomConnection
@@ -917,6 +919,7 @@ export async function createLiveProductionApplication(
       resolveBrowserUser: async (request) =>
         await providers.authenticatedUserResolvers.resolveUserOrOAuthEmail(request),
       createService: (logger) => pageYjsService ??= guardMethods(new PageYjsService({
+        starSql: liveSql,
         repository: pageRepository,
         documentGate: overrides.pageGate,
         logger,
@@ -2667,6 +2670,13 @@ export function buildProductionRouteOptions({
     } : {}),
     folderRoutes: {
       ...providers.folderRoutes,
+      async personalStars(request,visible) {
+        if (!conversationSql) return;
+        const sql = conversationSql as unknown as import("./runtime/live_db_sql.js").LivePostgresSql;
+        const user = await providers.authenticatedUserResolvers.resolveUserOrOAuthEmail(request);
+        const viewer = await starViewer(sql,user?.email ?? null,visible);
+        return viewer && personalPageFlags(sql,viewer);
+      },
       accessProvider: {
         async resolveAccess(request) {
           const id = request.headers["x-soulstream-agent-session-id"];

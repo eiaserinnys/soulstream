@@ -59,6 +59,7 @@ it("isolates home instructions and defaults creation to the single run person", 
     };
     const person = (req: { headers: Record<string, unknown> }) => String(req.headers.person ?? "a@test");
     registerPageBrowserRoutes(app, {
+      starSql: liveSql,
       service,
       reads: repository,
       pageAccess: () => repository.pageAccess(),
@@ -152,8 +153,10 @@ it("isolates home instructions and defaults creation to the single run person", 
       );
       expect(tool.structuredContent?.code).toBe("BUILT_IN_FOLDER");
     }
-    for (const path of ["starred", "folder"])
-      expect((await app.inject({ method: "PATCH", url: url + "/" + path, payload: {} })).statusCode).toBe(404);
+    expect((await app.inject({ method: "PATCH", url: url + "/folder", payload: {} })).statusCode).toBe(404);
+    const star = await app.inject({method:"PATCH",url:url+"/starred",payload:{starred:true,expected_version:1,idempotency_key:"home-star"}});
+    expect(star.statusCode,star.body).toBe(200);
+    expect(star.json()).toMatchObject({page:{id:home,metadata:{starred:true}},blocks:[]});
     await sql`UPDATE system_settings SET value='{"enabled":false}' WHERE setting_key='multi_user'`;
     expect((await call("admin@test", "create_page", { title: "Off admin" })).isError).toBeFalsy();
     expect(await sql`SELECT folder_id FROM pages WHERE title='Off admin'`).toMatchObject([{ folder_id: null }]);

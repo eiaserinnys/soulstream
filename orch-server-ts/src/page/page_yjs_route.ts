@@ -24,6 +24,7 @@ export interface PageYjsRouteOptions {
   nodeCredentials: NodeCredentialResolver | null;
   readPageLinks?: PageYjsHostOperationOptions["readPageLinks"];
   resolveContextAccess?: PageYjsHostOperationOptions["resolveContextAccess"];
+  starSql?: PageBrowserRouteOptions["starSql"];
   pageAccess?: PageBrowserRouteOptions["resolveAccess"];
   resolveBrowserUser?: PageBrowserRouteOptions["resolveUser"];
   browserReads?: PageBrowserRouteOptions["reads"];
@@ -52,6 +53,8 @@ export function registerPageYjsRoutes(
     }
     registerPageBrowserRoutes(app, {
       service,
+      starSql: options.starSql,
+      onPageUpdated: options.onPageUpdated,
       reads: options.browserReads,
       resolveAccess: options.pageAccess,
       pageAccess: () => service.pageAccess(),
@@ -63,6 +66,7 @@ export function registerPageYjsRoutes(
         throw new Error("Planner writes and page update notifications are not configured");
       }
       registerPlannerRoutes(app, {
+        starSql: options.starSql,
         provider: options.plannerReads,
         starredFolderOrder: options.starredFolderOrder,
         onPageUpdated: options.onPageUpdated,
