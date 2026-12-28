@@ -340,6 +340,7 @@ export const SESSION_STATUS_LITERAL_ALLOWLIST: SessionStatusLiteralFile[] = [
   { file: "src/external_access/public_link_routes.ts", comparisons: 1, lists: 0, sql: 0, note: "외부 요청 상태가 끝나는 값(completed)인지 비교한다. 세션 상태 글자와 이름만 같다." },
   { file: "src/folders/folder_operations.ts", comparisons: 0, lists: 1, sql: 0, note: "폴더 운영 상태." },
   { file: "src/llm/codex_ephemeral_executor.ts", comparisons: 1, lists: 0, sql: 0, note: "codex JSONL 사건 종류." },
+  { file: "src/mcp/ask_assistant.ts", comparisons: 0, lists: 0, sql: 1, note: "같은 세션에서 같은 사람에게 보낸 질문이 초기화 중이거나 실행 중이면 중복 요청을 막는다." },
   { file: "src/model/model_preset_availability.ts", comparisons: 1, lists: 0, sql: 0, note: "모델 공급자 상태." },
   { file: "src/node/control_ws_route.ts", comparisons: 1, lists: 0, sql: 0, note: "노드 제어 프레임 상태." },
   { file: "src/node/event_feed_projection_applier.ts", comparisons: 2, lists: 0, sql: 0, note: "사건 피드 표시 제목과 사건 종류." },
