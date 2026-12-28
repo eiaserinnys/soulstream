@@ -60,7 +60,7 @@ try {
     await page.getByRole("button", { name: strings.title, exact: true }).first().click();
     await page.locator(".config-layout").waitFor();
     if (await page.locator(".config-back").isVisible()) await page.locator(".config-back").click();
-    await page.locator(".config-category-item").filter({ hasText: labels.label }).first().click();
+    await page.locator(".config-category-item").filter({ hasText: strings.tabs.notifications.label }).first().click();
     const panel = page.locator(".config-detail");
     const toggle = name => panel.getByRole("switch", { name, exact: true });
     await panel.getByText(labels[permission], { exact: true }).waitFor();
