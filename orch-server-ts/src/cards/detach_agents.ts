@@ -1,4 +1,3 @@
-import { detached } from "./detached_session.js";
 import { randomUUID } from "node:crypto";
 import { clearAssignment, decideAssignmentWrite } from "./clear_assignment.js";
 import { activeAutomaticReservation } from "./card_execution_service.js";
@@ -84,7 +83,11 @@ export async function detachAgents(
         WHERE session_id=ANY(${stops}::text[]) AND status IN ('active','dispatching','firing')`;
       await sql`INSERT INTO folder_operations(id,folder_id,target_kind,target_id,operation_type,actor_kind,actor_user_id,payload_json)
         VALUES(${randomUUID()},${folderId},'card',${id},'detach_card_agents','user',${actor.actorUserId},${sql.json({ session_ids: fresh })})`;
-      return { fresh, rows };
+      // Include callers already confirmed on a previous stop attempt.
+      const callers = rows.flatMap(row => row.caller ? [row.caller] : []);
+      const suppressed = await sql<{session_id:string}[]>`SELECT session_id FROM card_detached_sessions
+        WHERE card_id=${id} AND session_id=ANY(${callers}::text[])`;
+      return { fresh, rows, suppressed: new Set(suppressed.map(row => row.session_id)) };
     });
   }
   for (;;) {
@@ -97,7 +100,7 @@ export async function detachAgents(
       result.rows
         .filter((r) => r.stop)
         .map(async (r) => {
-          const suppress = await detached(db, id, r.caller);
+          const suppress = r.caller && result.suppressed.has(r.caller);
           const reply = await stop?.({
             type: "interrupt_session",
             agentSessionId: r.id,
