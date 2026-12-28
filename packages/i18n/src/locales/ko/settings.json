@@ -365,6 +365,7 @@
       "description": "감사 기록을 검색하고 내보냅니다."
     },
     "librarian": {
+      "blocked": "점검을 시작할 수 없습니다.",
       "label": "사서",
       "description": "팀 지식을 점검할 팀 도우미를 선택합니다.",
       "none": "없음",

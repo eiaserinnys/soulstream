@@ -28,6 +28,9 @@ it.each("not_configured busy multi_user_off not_team not_persistent archived adm
   await render(async () => Response.json({ settings: { ...settings, reason }, sessions: team }));
   expect(content()).toContain(en.t("settings.tabs.librarian.reasons." + reason));
   expect(content()).not.toContain("Next check");
+  const blocked = !["busy", "not_configured"].includes(reason);
+  expect(Boolean(view.container.querySelector("[role=alert]"))).toBe(blocked);
+  expect(content()?.includes("Checks can’t run.")).toBe(blocked);
 });
 
 it("guides setup and hides unavailable identifiers and unknown codes", async () => {
@@ -54,6 +57,7 @@ it("retries loading, explains save errors and preserves edits across conflicts",
   request.mockRejectedValueOnce(new Error());
   await render(request);
   expect(content()).toContain("Couldn’t load");
+  expect(document.activeElement?.querySelector("[role=alert]")).toBeTruthy();
   await act(async () => view.container.querySelector("button")!.click());
   expect(content()).toContain("Within about a minute");
   const input = view.container.querySelector<HTMLInputElement>("input[type=number]")!;
@@ -64,13 +68,17 @@ it("retries loading, explains save errors and preserves edits across conflicts",
   await save();
   expect(content()).toContain("shared Atom key");
   expect(content()).toContain("Nothing was saved");
+  expect(document.activeElement?.textContent).toContain("Nothing was saved");
   await save();
   expect(content()).toContain("Couldn’t save");
+  expect(document.activeElement?.textContent).toContain("Couldn’t save");
   await save();
   expect(content()).toContain("Someone else");
+  expect(document.activeElement?.textContent).toContain("Someone else");
   await save();
   expect(puts[3]).toEqual({ session_id: "private-id", interval_days: 8, card_limit: 12, expectedVersion: 3 });
   expect(content()).toContain("Saved.");
+  expect(document.activeElement?.textContent).toBe("Saved.");
 });
 
 it("shows progress during the live check and refreshes status after saving None", async () => {

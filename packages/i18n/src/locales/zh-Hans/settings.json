@@ -365,6 +365,7 @@
       "description": "搜索并导出审计记录。"
     },
     "librarian": {
+      "blocked": "无法开始检查。",
       "label": "图书管理员",
       "description": "选择检查团队知识的团队助手。",
       "none": "无",

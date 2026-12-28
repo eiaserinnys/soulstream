@@ -2,6 +2,13 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, FrameLoading, Input, Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@seosoyoung/soul-ui";
 import { createPersistentSessionsApi, type PersistentSession } from "../lib/persistent-sessions";
+import { V3ErrorNotice } from "../v3/V3ErrorNotice";
+
+function focusResult(node: HTMLDivElement | null) {
+  if (!node) return;
+  node.focus({ preventScroll: true });
+  node.scrollIntoView?.({ block: "center" });
+}
 
 const url = "/api/settings/librarian";
 type Settings = {
@@ -53,9 +60,9 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
     return () => { active = false; };
   }, [request, revision]);
 
-  if (failed) return <div role="alert" className="space-y-4">
-    <p>{message && label(message)} {label("loadFailed")}</p>
-    <Button onClick={() => reload(n => n + 1)}>{t("settings.atom.retry")}</Button>
+  if (failed) return <div ref={focusResult} tabIndex={-1}>
+    <V3ErrorNotice message={[message && label(message), label("loadFailed")].filter(Boolean).join(" ")}
+      onRetry={() => reload(n => n + 1)} retryLabel={t("settings.atom.retry")} />
   </div>;
   if (!data || !draft) return <FrameLoading />;
 
@@ -100,15 +107,18 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
     notify("");
     if ("assistant" in patch) refuse("");
   };
+  const blocked = data.reason && !["busy", "not_configured"].includes(data.reason);
   return <form className="space-y-4 [overflow-wrap:anywhere]" onSubmit={event => {
     event.preventDefault();
     void save(draft, data.version);
   }}>
-    <div role="status">
-      <p>{data.last_run_at ? [label("last"), date(data.last_run_at), data.last_result && label(data.last_result)].join(" ") : label("never")}</p>
-      <p>{data.reason ? reason(data.reason) : data.next_run_at && [label("next"), Date.parse(data.next_run_at) <= Date.now() ? label("soon") : date(data.next_run_at)].join(" ")}</p>
-    </div>
     <div className="space-y-2">
+      <p>{data.last_run_at ? [label("last"), date(data.last_run_at), data.last_result && label(data.last_result)].join(" ") : label("never")}</p>
+      {blocked && data.reason
+        ? <V3ErrorNotice message={label("blocked") + " " + reason(data.reason)} />
+        : <p>{data.reason ? reason(data.reason) : data.next_run_at && [label("next"), Date.parse(data.next_run_at) <= Date.now() ? label("soon") : date(data.next_run_at)].join(" ")}</p>}
+    </div>
+    <div className="flex flex-col gap-2">
       {!team.length && <p>{label("guide")}</p>}
       {(team.length > 0 || data.session_id) && <>
         <p>{label("label")}</p>
@@ -117,15 +127,19 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
           <SelectPopup>{options.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectPopup>
         </Select>
       </>}
-      {refused && <p role="alert">{reason(refused)} {label("unsaved")}</p>}
+      {refused && <div ref={focusResult} tabIndex={-1}>
+        <V3ErrorNotice message={reason(refused) + " " + label("unsaved")} />
+      </div>}
     </div>
-    {(["days", "cards"] as const).map(field => <label className="block space-y-2" key={field}>
+    {(["days", "cards"] as const).map(field => <label className="flex flex-col gap-2" key={field}>
       <span>{label(field)}</span>
       <Input type="number" required min={1} max={field === "days" ? 365 : 500} step={1}
         disabled={saving} value={draft[field]} onChange={e => change({ [field]: e.target.value })} />
     </label>)}
     <p>{label("age")}</p>
-    {message && <p role="status">{label(message)}</p>}
+    {message && <div ref={focusResult} tabIndex={-1}>
+      {message === "saved" ? <p role="status">{label(message)}</p> : <V3ErrorNotice message={label(message)} />}
+    </div>}
     <Button type="submit" disabled={saving}>{label(saving ? "saving" : "save")}</Button>
   </form>;
 }

@@ -365,6 +365,7 @@
       "description": "Search and export audit entries."
     },
     "librarian": {
+      "blocked": "Checks can’t run.",
       "label": "Librarian",
       "description": "Choose a team assistant to check the team’s knowledge.",
       "none": "None",
