@@ -1,3 +1,4 @@
+import { isDirectPerson } from "../librarian/questions.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { isRecord } from "@soulstream/wire-schema/json-record";
@@ -130,8 +131,7 @@ async function applyCardRouteMutation(options: CardRouteBodyOptions, operation: 
     if (scope.access.restricted && !own && policy && (operation==="answer_card_question" || operation==="add_card_comment")
         && await service.isKnowledgeQuestion?.(target.id,target.folder_id))
       replyActor = await resolveActor();
-    const personReply = replyActor?.actorKind === "user" && !!replyActor.actorUserId &&
-      !replyActor.actorSessionId && !replyActor.oauthClient && !replyActor.ownedAgent && replyActor.auditChannel !== "mcp";
+    const personReply = isDirectPerson(replyActor);
     if (operation==="answer_card_question" && scope.access.restricted && !own && !reportAnswer && !personReply) throw folderAccessDeniedError();
     if (reportAnswer && scope.access.restricted && !own && !policy) throw folderAccessDeniedError();
     const control = ["set_card_status","answer_card_question","add_card_comment","start_card_work"].includes(operation);

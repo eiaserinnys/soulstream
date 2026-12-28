@@ -1,7 +1,18 @@
 import { recordChange } from "../audit/audit_writer.js";
 import { readFolderPolicy } from "../board/folder_policy.js";
-import type { RepositorySql } from "../cards/control_plane/card_types.js";
+import type { FolderActorParams, RepositorySql } from "../cards/control_plane/card_types.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
+
+export function isDirectPerson(actor: FolderActorParams | undefined) {
+  return (
+    actor?.actorKind === "user" &&
+    !!actor.actorUserId &&
+    !actor.actorSessionId &&
+    !actor.oauthClient &&
+    !actor.ownedAgent &&
+    actor.auditChannel !== "mcp"
+  );
+}
 
 export class QuestionError extends Error {}
 export type Question = {
@@ -96,10 +107,13 @@ export async function replies(sql: LivePostgresSql, ids: string[], since: string
       FROM card_questions WHERE card_id=ANY(${ids}::text[]) AND session_id IS NULL AND answer IS NOT NULL
         AND EXISTS (SELECT 1 FROM folder_operations op WHERE op.target_id=card_questions.card_id
           AND op.target_kind='card' AND op.operation_type='answer_card_question'
-          AND op.payload_json->>'question_id'=card_questions.id AND op.actor_kind='user' AND op.actor_session_id IS NULL)
+          AND op.payload_json->>'question_id'=card_questions.id AND op.payload_json @> '{"direct_person":true}')
       UNION ALL
       SELECT card_id,author_id,NULL,NULL,body,created_at FROM card_comments
       WHERE card_id=ANY(${ids}::text[]) AND session_id IS NULL AND author_kind='user' AND kind='comment'
+        AND EXISTS (SELECT 1 FROM folder_operations op WHERE op.target_id=card_comments.card_id
+          AND op.target_kind='card' AND op.operation_type='add_card_comment'
+          AND op.payload_json->>'comment_id'=card_comments.id AND op.payload_json @> '{"direct_person":true}')
     ) r JOIN users u ON (u.id::text=r.author OR u.email=r.author) AND NOT u.disabled
     WHERE (${since}::timestamptz IS NULL OR r.at>${since}) ORDER BY r.at`;
 }

@@ -440,7 +440,11 @@ it("asks once, limits disclosure and only reads eligible human replies on later 
     body: object,
     who: Parameters<typeof mutateCardRouteBody>[5] = () => actor,
   ) => mutateCardRouteBody(routes, op, card, { ...body, idempotencyKey: randomUUID() }, () => access, who);
-  for (failure of ["down", "unknown"]) expect((await call(ask)).isError).toBe(true);
+  for (failure of ["down", "unknown"]) {
+    const refused = await call(ask);
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused)).toContain(failure === "down" ? "Atom unavailable" : "Unknown Atom card");
+  }
   failure = "";
   expect(await sql`SELECT id FROM cards`).toHaveLength(0);
   await sql`ALTER TABLE card_questions ADD CONSTRAINT fail_ask CHECK (text <> 'Confidential question')`;
@@ -592,7 +596,68 @@ it("asks once, limits disclosure and only reads eligible human replies on later 
   expect(JSON.stringify(audit)).not.toContain(ask.title);
   expect(JSON.stringify(audit)).not.toContain(ask.text);
 
+  // A deleted source must not hide a separate, answered Knowledge case.
   readers.push(viewer!.id);
+  const shared = await call(ask);
+  const sharedId = String(shared.structuredContent?.card_id);
+  const [sharedQuestion] = await sql`SELECT id FROM card_questions WHERE card_id=${sharedId}`;
+  await cards.answerQuestion({
+    ...actor,
+    cardId: sharedId,
+    questionId: sharedQuestion!.id,
+    answer: "Still visible",
+  });
+  readers.pop();
+  writers = [adminId];
+  const limited = await askIn("admin-home");
+  const editor = { ...actor, actorUserId: "admin@example.test", cardId: limited.id };
+  await cards.addComment({ ...editor, body: "Editor comment" });
+  await cards.answerQuestion({ ...editor, questionId: limited.question, answer: "Editor answer" });
+  for (failure of ["unknown", "down"]) {
+    expect.soft((await call(list)).structuredContent).toMatchObject({
+      questions: [
+        { card_id: sharedId, card_ids: ids, answer: "Still visible" },
+        { card_id: limited.id, card_ids: privateAsk.card_ids, answer: null, selected_option: null, comments: [] },
+      ],
+      exclude_card_ids: [...ids, ...privateAsk.card_ids],
+    });
+  }
+  failure = "";
+  expect((await call(list)).structuredContent).toMatchObject({
+    questions: [{ answer: "Still visible" }, { answer: "Editor answer", comments: ["Editor comment"] }],
+  });
+  expect((await settle(limited.id)).isError).toBeFalsy();
+  expect((await settle(sharedId)).isError).toBeFalsy();
+
+  // A connected app with existing edit rights can write, but cannot speak for a person.
+  readers.push(viewer!.id);
+  const appCard = await call(ask);
+  const appId = String(appCard.structuredContent?.card_id);
+  const [appQuestion] = await sql`SELECT id FROM card_questions WHERE card_id=${appId}`;
+  const appActor = {
+    ...editor,
+    cardId: appId,
+    auditChannel: "mcp" as const,
+    oauthClient: { clientId: "client", clientName: "Connected app" },
+  };
+  await cards.addComment({ ...appActor, body: "App comment" });
+  await cards.answerQuestion({ ...appActor, questionId: appQuestion!.id, answer: "App answer" });
+  expect.soft((await call(list)).structuredContent).toMatchObject({
+    questions: [{ card_id: appId, answer: null, comments: [] }],
+  });
+  await tick(1.2);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect((await settle(appId)).isError).toBeFalsy();
+  await cards.setCardStatus({ ...editor, cardId: appId, status: "todo" });
+  expect((await call(list)).structuredContent).toMatchObject({ exclude_card_ids: ids });
+  expect((await settle(appId)).isError).toBeFalsy();
+  expect.soft(await sql`SELECT status FROM cards WHERE id=${appId}`).toMatchObject([{ status: "done" }]);
+  expect.soft((await call(list)).structuredContent).toMatchObject({ exclude_card_ids: [] });
+  expect((await settle(appId)).isError).toBeFalsy();
+  expect
+    .soft(await sql`SELECT action FROM audit_entries WHERE item_id=${appId} AND action='librarian.settled'`)
+    .toHaveLength(2);
+
   const excluded: string[] = [];
   for (let i = 0; i < 20; i++) {
     const batch = Array.from({ length: 10 }, () => randomUUID());

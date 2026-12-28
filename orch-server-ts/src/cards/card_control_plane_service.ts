@@ -1,4 +1,4 @@
-import { linkQuestion, reserveQuestion, type Question as LibrarianQuestion } from "../librarian/questions.js";
+import { isDirectPerson, linkQuestion, reserveQuestion, type Question as LibrarianQuestion } from "../librarian/questions.js";
 import { AnswerRefusal, personalAnswer, type PersonalDecision, type PersonalQuestion, type PersonalRequest } from "./personal_answer.js";
 import { recordChange, recordRefusal } from "../audit/audit_writer.js";
 import { confirmMoveAccessLoss } from "../board/move_access_loss.js";
@@ -242,11 +242,16 @@ export class CardControlPlaneService {
       title:question.first.title,request:question.first.text},question);
   }
   async settleLibrarianQuestion(cardId:string,note:string) {
-    const [row]=await this.repoSql`SELECT id FROM cards WHERE id=${cardId}
-      AND external_refs @> '[{"system":"atom","kind":"question"}]'`;
+    // A reopened card has a new version. Replaying its original settlement
+    // would report success without changing the reopened card.
+    const [row]=await this.repoSql<{version:number}[]>`SELECT version FROM cards WHERE id=${cardId}
+      AND external_refs @> '[{"system":"atom","kind":"question"}]'
+      AND ((NOT archived AND status NOT IN ('done','cancelled')) OR EXISTS (
+        SELECT 1 FROM card_questions WHERE card_id=${cardId} AND session_id IS NULL
+          AND answer IS NULL AND withdrawn_at IS NULL))`;
     if (!row) return;
     const actor={actorKind:"system" as const,actorSessionId:null,cardId,
-      omitAuditTitle:true,idempotencyKey:"librarian-settle:"+cardId};
+      omitAuditTitle:true,idempotencyKey:"librarian-settle:"+cardId+":"+row.version};
     const close=await this.prepareStatus({...actor,status:"done"});
     await this.mutateCard(actor,"set_card_status",close.payload,async(sql,card,eventId,payload)=>{
       await sql`UPDATE card_questions SET withdrawn_at=NOW(),withdrawal_reason=${note}
@@ -1076,6 +1081,11 @@ export class CardControlPlaneService {
     const card=await this.repo.getCard(params.cardId);
     if (!card) throw Object.assign(new Error("Card not found"),{ statusCode:404 });
     const clean=Object.fromEntries(Object.entries(payload).filter(([,v])=>v !== undefined));
+    // Connected apps also act as "user". Persist direct authorship while the
+    // authenticated actor is available, so later runs need no audit-log lookup.
+    if ((operationType==="answer_card_question" || operationType==="add_card_comment") &&
+        card.external_refs?.some(ref=>ref.system==="atom" && ref.kind==="question") && isDirectPerson(params))
+      clean.direct_person=true;
     let previousStatus:CardStatus | undefined,previousAssigneeSessionId:string | null | undefined,committedCard:CardRow | undefined;
     let personal:PersonalDecision|undefined;
     let deliveries:RegisteredCardNotice[]=[];

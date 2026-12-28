@@ -42,11 +42,10 @@ export const librarian: McpToolHandler = async (options, args, context) => {
     if (!config?.atom_enabled || !url || !deps.issuer) return denied();
     const client = createAtomAdminClient(url, () => createAtomConnectionRepository(sql).readKey(url));
     const access = async (ids: string[]) => {
-      const data = await client.cardAccess(ids).catch(() => {
-        throw new QuestionError("Atom unavailable. No card was created.");
-      });
+      const data = await client.cardAccess(ids).catch(() => null);
+      if (!data) return "Atom unavailable.";
       if (data.cards.length !== ids.length || data.cards.some((card, i) => !card.found || card.card_id !== ids[i]))
-        throw new QuestionError("Unknown Atom card. No card was created.");
+        return "Unknown Atom card.";
       const subjects = (people: typeof data.readers) =>
         new Set(people.flatMap((p) => p.identities.filter((i) => i.issuer === deps.issuer).map((i) => i.subject)));
       return { readers: subjects(data.readers), writers: subjects(data.writers) };
@@ -59,8 +58,13 @@ export const librarian: McpToolHandler = async (options, args, context) => {
       );
       const questions = await Promise.all(
         open.map(async (row) => {
-          const writers = row.knowledge ? null : (await access(row.ids)).writers;
-          const visible = responses.filter((r) => r.card_id === row.id && (!writers || writers.has(r.person)));
+          // A deleted source or failed lookup must not remove a case from the
+          // exclusion list. Without verified writers, withhold just its replies.
+          const rights = row.knowledge ? null : await access(row.ids);
+          const visible =
+            typeof rights === "string"
+              ? []
+              : responses.filter((r) => r.card_id === row.id && (!rights || rights.writers.has(r.person)));
           const answer = visible.find((r) => r.answer !== null);
           return {
             card_id: row.id,
@@ -83,8 +87,9 @@ export const librarian: McpToolHandler = async (options, args, context) => {
     )
       return errorResult("Supply card_ids, title, text and options.");
     const ids = [...new Set<string>(args.card_ids)];
-    const { readers, writers } = await access(ids);
-    const target = await placement(sql, session, readers, writers);
+    const rights = await access(ids);
+    if (typeof rights === "string") return errorResult(rights + " No card was created.");
+    const target = await placement(sql, session, rights.readers, rights.writers);
     const title = target.shared ? args.title : "Please review a knowledge question.";
     const result = await service.createLibrarianQuestion(target.folderId, {
       ids,
