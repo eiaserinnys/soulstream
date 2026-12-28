@@ -334,7 +334,11 @@ export class CardControlPlaneService {
   }
   private createCardMutation(params:CreateCardParams,id:string,prepared:PreparedCardAttachments | null,personal?:PersonalRequest):FolderMutateParams {
     const assignee=assigneeToFields(params.assignee);
+    let firstQuestionId:string | undefined;
     return { folderId:params.folderId,targetKind:"card",targetId:id,operationType:"create_card",actor:params,
+      afterCommit:async()=>{
+        if (firstQuestionId) await this.notifyQuestionAsked(id,firstQuestionId);
+      },
       idempotencyKey:params.idempotencyKey,payload:{ ...(personal && {personalAnswer:personal.link}),...(params.reviewSessionId ? {reviewSessionId:params.reviewSessionId} : {}),title:params.title,request:params.request,brief:params.brief ?? "",...(params.closeWhen === "machine" ? {closeWhen:params.closeWhen} : {}),attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
       apply:async (sql,eventId) => {
         await this.lockFolder(sql,params.folderId);
@@ -370,7 +374,7 @@ export class CardControlPlaneService {
             creation_owner(${params.actorUserId ?? null},${params.actorSessionId})
           )) RETURNING id,number,title`;
         if (params.dependsOn !== undefined) await replaceCardDependencies(sql,id,params.dependsOn,params.allowedFolderIds);
-        if (personal) await this.insertPersonalQuestion(sql,id,personal.first);
+        if (personal) firstQuestionId=await this.insertPersonalQuestion(sql,id,personal.first);
         await registerCardCreatedNoticeTx(sql,card!,params.actorSessionId);
       } };
   }
@@ -774,6 +778,7 @@ export class CardControlPlaneService {
     await this.core.mutateTx(sql,{folderId:card.folder_id,targetKind:"card",targetId:cardId,actor:params,
       operationType:"ask_card_question",idempotencyKey:"ask-preview:"+questionId,
       payload:{...payload,...(previous && {previous})},apply:(tx,eventId)=>apply(tx,card,eventId)});
+    return questionId;
   }
   private prepareQuestion(input:Parameters<CardControlPlaneService["askQuestion"]>[0]) {
     const params=input.actorKind === "agent" ? normalizeCardQuestionText(input) : input;
@@ -825,11 +830,13 @@ export class CardControlPlaneService {
     options?:(string | CardQuestionOption)[]; attachments?:CardQuestionAttachmentInput[]; questionId?:string }) {
     const {params,questionId,editing,payload,apply}=this.prepareQuestion(input);
     const result=await this.mutateCard(params,"ask_card_question",payload,apply);
-    if (!result.idempotent && !editing && this.onQuestionAsked) {
-      try { await this.onQuestionAsked({ cardId:params.cardId,questionId,...(params.actorKind === "user" && params.actorUserId ? { actorUserId:params.actorUserId } : {}) }); }
-      catch (error) { this.warn(`카드 질문 판 게시 실패(카드 ${params.cardId}): ${String(error)}`); }
-    }
+    if (!result.idempotent && !editing)
+      await this.notifyQuestionAsked(params.cardId,questionId,params.actorKind === "user" ? params.actorUserId : null);
     return result;
+  }
+  private async notifyQuestionAsked(cardId:string,questionId:string,actorUserId?:string|null) {
+    try { await this.onQuestionAsked?.({cardId,questionId,...(actorUserId ? {actorUserId} : {})}); }
+    catch (error) { this.warn(`카드 질문 판 게시 실패(카드 ${cardId}): ${String(error)}`); }
   }
   async answerQuestion(params: CardMutationParams & CardQuestionAnswerInput) {
     assertCardCommandEntrance('ANSWER_QUESTION',{}, {kind:params.actorKind,sessionId:params.actorSessionId});

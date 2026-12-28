@@ -1,3 +1,8 @@
+import Fastify from "fastify";
+import { registerCardRoutes } from "../src/cards/card_routes.js";
+import type { FolderRouteOptions } from "../src/folders/folder_routes.js";
+import { createLiveAuthenticatedUserResolvers } from "../src/runtime/live_authenticated_user_resolver.js";
+import { registerProductionAuthGuard } from "../src/runtime/production_auth_guard.js";
 import { expect, it, vi } from "vitest";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
@@ -37,6 +42,7 @@ it("only an explicit choice releases the receiver's exact draft once", async () 
     await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'user',${c!.id})`;
     await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder','b','edit')`;
     const turn = vi.fn(async () => {});
+    const onQuestionAsked = vi.fn();
     const cards = new CardControlPlaneService(
       createFolderContentSqlAdapter(sql as never),
       { appendEventTx: appendCardEventTx },
@@ -45,7 +51,7 @@ it("only an explicit choice releases the receiver's exact draft once", async () 
       undefined,
       undefined,
       undefined,
-      undefined,
+      onQuestionAsked,
       undefined,
       undefined,
       { checkAnswerTurn: turn },
@@ -99,7 +105,10 @@ it("only an explicit choice releases the receiver's exact draft once", async () 
       VALUES ('child','b','private','run',${asker})`;
     for (const id of ["child", "caller", null]) expect((await call(id)).isError).toBe(true);
     expect((await call("run", "external")).isError).toBe(true);
+    const originalQuestion = await open(cardId);
+    expect.soft(onQuestionAsked).toHaveBeenCalledExactlyOnceWith({ cardId, questionId: originalQuestion.id });
     await call("run");
+    expect.soft(onQuestionAsked).toHaveBeenCalledTimes(1);
     expect(await sql`SELECT * FROM cards WHERE folder_id='b'`).toHaveLength(1);
     const first = await open(cardId);
     expect(first).toMatchObject({
@@ -109,7 +118,51 @@ it("only an explicit choice releases the receiver's exact draft once", async () 
       attachments: [],
     });
     const text = "SECRET answer\n\n````\n<!-- hidden --> [link](https://example.org)";
-    await cards.answerQuestion({ ...actor, cardId, questionId: first.id, mode: "text", answer: "First draft" });
+    const api = Fastify();
+    const users = createLiveAuthenticatedUserResolvers({
+      jwt: {
+        issueToken: async () => "dashboard",
+        verifyToken: async (token) => (token === "dashboard" ? { email: actor.actorUserId } : null),
+      },
+      resolveOAuthToken: async (token) =>
+        token === "connected-app"
+          ? {
+              email: actor.actorUserId,
+              displayName: "Bob",
+              clientId: "connected",
+              clientName: "Connected",
+              scopes: ["cards:read"],
+            }
+          : null,
+    });
+    registerProductionAuthGuard(api, {
+      resolveTokenAccess: async (request) =>
+        (await users.resolveUser(request))
+          ? { ok: true }
+          : { ok: false, statusCode: 401, detail: "Authentication required" },
+      resolveOAuthAccess: users.resolveOAuthAccess,
+    });
+    registerCardRoutes(api, {
+      provider: { listFolders: () => [{ id: "b" }] },
+      accessProvider: { resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }) },
+      resolveDashboardUserId: users.resolveEmail,
+      cardServiceProvider: async () => cards,
+      environment: "production",
+    } as unknown as FolderRouteOptions);
+    const answerViaHttp = (questionId: string, token: string, payload: Record<string, string>) =>
+      api.inject({
+        method: "POST",
+        url: "/api/cards/" + cardId + "/questions/" + questionId + "/answer",
+        headers: { authorization: "Bearer " + token },
+        payload: { ...payload, idempotencyKey: "http-" + token + "-" + questionId },
+      });
+    const typedInput = { mode: "text", answer: "First draft" };
+    const refused = await answerViaHttp(first.id, "connected-app", typedInput);
+    expect(refused.statusCode, refused.body).toBe(422);
+    expect(refused.json().detail.error.message).toContain("Only the person originally asked");
+    expect((await open(cardId)).id).toBe(first.id);
+    const direct = await answerViaHttp(first.id, "dashboard", typedInput);
+    expect(direct.statusCode, direct.body).toBe(200);
     const initial = await open(cardId);
     // An old client may send only the label as free text.
     await cards.answerQuestion({ ...actor, cardId, questionId: initial.id, answer: "Send" });
@@ -120,6 +173,12 @@ it("only an explicit choice releases the receiver's exact draft once", async () 
     expect(draft.text).toContain("`````\n" + text + "\n`````");
     expect(await deliveries()).toHaveLength(0);
     expect(draft.text).toContain("Send this answer to Alice, a@test.org?");
+    const deniedSend = await answerViaHttp(draft.id, "connected-app", { mode: "choice", option: "Send" });
+    expect(deniedSend.statusCode, deniedSend.body).toBe(422);
+    expect(deniedSend.json().detail.error.message).toContain("Only the person originally asked");
+    expect((await open(cardId)).id).toBe(draft.id);
+    expect(await deliveries()).toHaveLength(0);
+    await api.close();
     const send = { ...actor, cardId, questionId: draft.id, mode: "choice" as const, option: "Send" };
     await expect(cards.answerQuestion({ ...send, answer: "extra" })).rejects.toThrow();
     await expect(
