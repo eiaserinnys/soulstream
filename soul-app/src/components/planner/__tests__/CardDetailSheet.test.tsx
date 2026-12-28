@@ -36,6 +36,7 @@ jest.mock('../../useSessionCardAnimation', () => ({ useSessionCardAnimation: () 
 } }));
 jest.mock('../CardAssignmentSheet', () => ({ CardAssignmentSheet: () => null }));
 import { CardCreateSheet } from '../CardCreateSheet';
+import { CardDeskAdvance } from '../../cardDesk/CardDeskAdvance';
 import { CardDetailContent } from '../CardDetailSheet';
 import { PersistentSessionCardOverlay } from '../../persistent/PersistentSessionCardOverlay';
 import { cardFixture } from '../../../test-support/cards';
@@ -505,6 +506,43 @@ test('질문 선택지는 누르면 바로 답을 보내고 덧붙이기 대상�
   expect(screen.getByTestId('settings-segment-card-detail-comments').props.accessibilityState.selected).toBe(true);
   fireEvent.press(screen.getByTestId('settings-segment-card-detail-sessions'));
   expect(screen.getByText('실행 세션')).toBeTruthy();
+  await settleTimers();
+});
+
+test.each([true, false])('refreshes before advancing to another card (preview: %s)', async (opensPreview) => {
+  const draft = { ...detail.questions[0], sessionId: null };
+  const preview = { ...draft, id: 'preview', title: '전송 승인', options: ['보내기'] };
+  const before = { ...detail, questions: [draft] };
+  const after = { ...before, questions: [
+    { ...draft, answer: '초안' },
+    ...(opensPreview ? [preview] : []),
+  ] };
+  let submitted = false;
+  const api = {
+    getCard: jest.fn(async () => submitted ? after : before),
+    answerCardQuestion: jest.fn(async () => {
+      submitted = true;
+      return { card, folderId: card.folderId };
+    }),
+  };
+  const onSelect = jest.fn();
+  const next = { ...card, id: 'next', positionKey: 'b' };
+  const screen = render(
+    <CardDeskAdvance cards={[card, next]} selectedCardId={card.id} active onSelect={onSelect} markSeen={jest.fn()}>
+      <CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />
+    </CardDeskAdvance>,
+  );
+  await waitFor(() => expect(within(screen.getByTestId('card-decide-bar')).getByLabelText('파랑')).toBeTruthy());
+  expect(screen.queryByLabelText('되묻기')).toBeNull();
+  openComposer(screen, true);
+  fireEvent.changeText(screen.getByTestId('chat-composer-text-input'), '초안');
+  await act(async () => fireEvent.press(screen.getByLabelText('답 보내기')));
+  if (opensPreview) {
+    await waitFor(() => expect(within(screen.getByTestId('card-decide-bar')).getByLabelText('보내기')).toBeTruthy());
+    expect(onSelect).not.toHaveBeenCalled();
+  } else {
+    expect(onSelect).toHaveBeenCalledWith(next.id);
+  }
   await settleTimers();
 });
 

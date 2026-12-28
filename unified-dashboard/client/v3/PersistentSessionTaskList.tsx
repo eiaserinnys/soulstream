@@ -1,3 +1,4 @@
+import { cardQuestionChoiceAnswer } from "@seosoyoung/soul-ui/cards/card-api";
 import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
 import { useTranslation } from "react-i18next";
 import type { CardDetail, CardQuestion, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
@@ -96,13 +97,13 @@ function PersistentTaskTooltip({ card, row, titleRef, openQuestionCardId, update
     }
   };
 
-  const sendAnswer = async (answer: string) => {
+  const sendAnswer = async (option: string) => {
     if (!question || sending) return;
     setSending(true);
     setSendError(false);
     try {
       await useCardStore.getState().mutate(card.id,
-        `/questions/${encodeURIComponent(question.id)}/answer`, { answer });
+        `/questions/${encodeURIComponent(question.id)}/answer`, cardQuestionChoiceAnswer(option));
       setOpen(false);
     } catch {
       setSendError(true);

@@ -34,6 +34,7 @@ export type CardQuestionView = {
   answer: string | null;
   revisedAt: string | null;
   awaitingAgent: boolean;
+  canAskBack?: boolean;
 };
 
 export function isOpenCardQuestion(question: CardQuestion) {
@@ -50,7 +51,7 @@ function revisedTime(revisedAt: string | null | undefined, revision: number | nu
   return (revision ?? 1) >= 2 && revisedAt ? revisedAt : null;
 }
 
-export function cardQuestionDetailView(question: CardQuestion, comments: readonly CardComment[], _cardTitle: string): CardQuestionView {
+export function cardQuestionDetailView(question: CardQuestion, comments: readonly CardComment[], _cardTitle: string, canAskBack?: boolean): CardQuestionView {
   const thread = comments
     .filter(comment => comment.questionId === question.id && comment.kind !== "note")
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id))
@@ -68,7 +69,8 @@ export function cardQuestionDetailView(question: CardQuestion, comments: readonl
     selectedOption: question.selectedOption ?? null,
     answer: open ? null : question.answer,
     revisedAt: revisedTime(question.revisedAt, question.revision),
-    awaitingAgent: open && thread.at(-1)?.author === "user",
+    ...(canAskBack === undefined ? {} : { canAskBack }),
+    awaitingAgent: canAskBack !== false && open && thread.at(-1)?.author === "user",
   };
 }
 
@@ -204,7 +206,7 @@ export function CardQuestionActions({ view, pending = false, onAnswerFreely, onA
   if (!view.open) return null;
   return <div className="chat-ui-actions v3-card-question-actions">
     {composerVisible ? null : <Button variant="outline" disabled={pending} onClick={onAnswerFreely}>{t("cards.answerFreely")}</Button>}
-    <Button variant="outline" disabled={pending} onClick={onAskBack}>{t("cards.askBack")}</Button>
+    {view.canAskBack !== false && <Button variant="outline" disabled={pending} onClick={onAskBack}>{t("cards.askBack")}</Button>}
     {view.kind === "request" ? <Button variant="default" disabled={pending} onClick={onDone}>{t("cards.doneResponse")}</Button> : null}
   </div>;
 }

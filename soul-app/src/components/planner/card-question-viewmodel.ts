@@ -24,6 +24,7 @@ export type CardQuestionView = {
   /** revision이 2 이상일 때만 채운다. */
   revisedAt: string | null;
   awaitingAgent: boolean;
+  canAskBack?: boolean;
 };
 
 function viewOptions(
@@ -66,6 +67,7 @@ export function cardQuestionViewFromDetail(
   question: CardQuestion,
   comments: readonly CardComment[],
   cardTitle: string,
+  canAskBack?: boolean,
 ): CardQuestionView {
   const options = viewOptions(question.optionDetails, question.options);
   const answer = question.answer ?? null;
@@ -93,7 +95,8 @@ export function cardQuestionViewFromDetail(
     selectedOption: selectedFromAnswer(question.selectedOption, answer, options),
     answer,
     revisedAt: closedAt(question.revisedAt, question.revision),
-    awaitingAgent: awaiting(open, thread),
+    ...(canAskBack === undefined ? {} : { canAskBack }),
+    awaitingAgent: canAskBack !== false && awaiting(open, thread),
   };
 }
 

@@ -204,7 +204,7 @@ export function CardQuestionActions({ view, composerVisible = false, busy = fals
     {bar && view.kind === 'choice' ? view.options.map(option => button(`${option.label}${option.recommended ? ` · ${translate('cards:recommended')}` : ''}`, () => onChoose?.(option.label), option.recommended)) : null}
     {bar && view.kind === 'request' ? button(translate('cards:doneResponse'), () => onDone?.(), true) : null}
     {!bar && !composerVisible ? button(translate('cards:answerFreely'), onAnswerFreely) : null}
-    {button(translate('cards:askBack'), onAskBack)}
+    {view.canAskBack !== false ? button(translate('cards:askBack'), onAskBack) : null}
     {bar && !composerVisible ? button(translate('cards:answerFreely'), onAnswerFreely) : null}
     {!bar && view.kind === 'request' ? button(translate('cards:doneResponse'), () => onDone?.(), true) : null}
   </>;

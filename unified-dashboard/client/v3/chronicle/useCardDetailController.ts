@@ -202,10 +202,15 @@ export function useCardDetailController(props:CardDetailPaneProps){
   if(openQuestion.id!==selectedQuestionId)setSelectedQuestionId(openQuestion.id);
  },[openQuestion,selectedQuestionId]);
  const planAnswerAdvance=(questionId:string)=>openQuestions.some(question=>question.id!==questionId)?null:planAdvance();
+ const advanceAfterAnswer=async(advance:(()=>void)|null|undefined)=>{
+  if(!advance)return;
+  const refreshed=await useCardStore.getState().loadCard(cardId,t).catch(()=>null);
+  if(refreshed && openQuestionsInOrder(refreshed.questions).length===0)advance();
+ };
  const answer=async(questionId:string,text:string)=>{
   const generation=cardQuestionTargetGeneration(questionScope),advance=planAnswerAdvance(questionId);
   decision.clear();setPending(true);
-  try {await useCardStore.getState().mutate(cardId,`/questions/${encodeURIComponent(questionId)}/answer`,cardQuestionChoiceAnswer(text),"POST",t);if(text!=="했어"&&cardQuestionTargetGeneration(questionScope)===generation)setCardQuestionTarget(questionScope,{kind:"append",questionId,label:text});advance?.();} // i18n-ignore: 부탁을 마쳤음을 나타내는 응답 값.
+  try {await useCardStore.getState().mutate(cardId,`/questions/${encodeURIComponent(questionId)}/answer`,cardQuestionChoiceAnswer(text),"POST",t);if(text!=="했어"&&cardQuestionTargetGeneration(questionScope)===generation)setCardQuestionTarget(questionScope,{kind:"append",questionId,label:text});await advanceAfterAnswer(advance);} // i18n-ignore: 부탁을 마쳤음을 나타내는 응답 값.
   catch {setSelectedQuestionId(questionId);decision.report(t("cards.answerFailed"));} finally {setPending(false);}
  };
  const submitRef=useRef<(comment:string)=>Promise<boolean>>(async()=>false);
@@ -227,7 +232,7 @@ export function useCardDetailController(props:CardDetailPaneProps){
    else if(itemId===null&&openQuestion)await useCardStore.getState().mutate(cardId,`/questions/${encodeURIComponent(openQuestion.id)}/answer`,cardQuestionTextAnswer(comment.trim()),"POST",t);
    else await useCardStore.getState().addComment(cardId,comment.trim(),cardMutationKey(),itemId??undefined,undefined,t);
    decision.clear();followSent();setTargetItemId(null);composer.fold(cardId);clearCardQuestionTarget(questionScope);setSentNotice(true);setNoticeVersion(value=>value+1);
-   advance?.();
+   await advanceAfterAnswer(advance);
    return true;
   } catch {
    if(itemId===null&&!qTarget&&openQuestion){setSelectedQuestionId(openQuestion.id);decision.report(t("cards.answerFailed"));}
@@ -283,7 +288,7 @@ export function useCardDetailController(props:CardDetailPaneProps){
  const olderHistory=useMemo(()=>activeSample||streamTotal==null?undefined:{total:streamTotal,cursor:streamCursor,status:streamStatus,onLoad:loadOlderHistory},[activeSample,streamTotal,streamCursor,streamStatus,loadOlderHistory]);
  if(!card)return {ready:false as const,error,t,cardId};
  const decideQuestion=openQuestion?{
-  view:cardQuestionDetailView(openQuestion,detail?.comments??[],card.title),
+  view:cardQuestionDetailView(openQuestion,detail?.comments??[],card.title,Boolean(card.assigneeSessionId ?? openQuestion.sessionId)),
   onChoose:(text:string)=>void answer(openQuestion.id,text),
   onAskBack:()=>{setTargetItemId(null);composer.unfold("[data-card-ask-back]");setCardQuestionTarget(questionScope,{kind:"ask",questionId:openQuestion.id},true);},
   onAnswerFreely:()=>{setTargetItemId(null);composer.unfold("[data-card-answer-freely]");setCardQuestionTarget(questionScope,null,true);},
