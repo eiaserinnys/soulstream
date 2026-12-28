@@ -19,7 +19,7 @@ vi.mock('@seosoyoung/soul-ui', async () => {
  const real = await vi.importActual<typeof import('@seosoyoung/soul-ui')>('@seosoyoung/soul-ui');
  return { ...real, LiquidGlassProvider: ({children}:any) => children, useAuth: () => ({ user:{email:mocks.email,isAdmin:mocks.admin},refreshAuthStatus:vi.fn() }), useUserPreferencesSync:vi.fn(), useInitialCatalogLoad:vi.fn(), useSessionProvider:(o:any)=> {mocks.provider(o);return {status:mocks.streamStatus,reconnect:mocks.reconnect,synchronizedSessionKey:mocks.sync ? o.sessionKey : null}}, initTheme:vi.fn() };
 });
-vi.mock('../lib/persistent-sessions',()=>({createPersistentSessionsApi:()=>({list:mocks.list,get:mocks.get,update:mocks.update,bootstrap:mocks.bootstrap})}));
+vi.mock('../lib/persistent-sessions',async (original)=>({ ...await original<typeof import('../lib/persistent-sessions')>(),createPersistentSessionsApi:()=>({list:mocks.list,get:mocks.get,update:mocks.update,bootstrap:mocks.bootstrap})}));
 vi.mock('../providers',()=>({orchestratorSessionProvider:{fetchSessions:mocks.fetchSessions}}));
 vi.mock('@seosoyoung/soul-ui/cards/card-api',()=>({cardRequest:mocks.cardRequest}));
 vi.mock('../dashboard-navigation',()=>({navigateDashboard:(...args:any[])=>mocks.navigate(...args)}));
@@ -232,7 +232,7 @@ it('shows a localized bootstrap refusal in the empty screen', async () => {
  mocks.bootstrap.mockImplementationOnce(createPersistentSessionsApi(request, i18n.t).bootstrap);
  await act(async () => root.render(<I18nextProvider i18n={i18n}><DashboardInternalLinks><PersistentSessionScreen/></DashboardInternalLinks></I18nextProvider>));
  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
-  'Could not create the default persistent session.',
+  'Could not create the default persistent session. No agent is configured for the default persistent session.',
  );
 });
 it('keeps a failed bootstrap on the screen and retries it with the retry button',async()=>{

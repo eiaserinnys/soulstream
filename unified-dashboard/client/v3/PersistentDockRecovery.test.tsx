@@ -9,7 +9,7 @@ import { ConstellationPasDock } from "../constellation/index/ConstellationPasDoc
 import { usePersistentSessionListing } from "./use-persistent-session-listing";
 
 const api=vi.hoisted(()=>({list:vi.fn(),bootstrap:vi.fn()}));
-vi.mock("../lib/persistent-sessions",()=>({createPersistentSessionsApi:()=>api}));
+vi.mock("../lib/persistent-sessions",async (original)=>({ ...await original<typeof import("../lib/persistent-sessions")>(),createPersistentSessionsApi:()=>api}));
 vi.mock("../constellation/index/use-pas-chat",()=>({usePasChat:()=>({chatProps:{}})}));
 vi.mock("./PersistentSessionChatView",()=>({PersistentSessionChatView:({sessionId}:{sessionId:string})=><textarea data-chat={sessionId}/>}));
 vi.mock("./PersistentSessionEntry",()=>({PersistentSessionChoiceRow:({session,onSelect}:any)=><button data-choice={session.session_id} onClick={onSelect}/>}));

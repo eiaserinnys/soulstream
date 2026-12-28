@@ -37,7 +37,7 @@ it("confirms each versioned change and retries a failed home", async () => {
   } finally { await view.dispose(); }
 });
 
-it.each([["VERSION_CONFLICT","다른 사람"],["PERSON_REQUIRED","로그인"],["LEGACY_SERVICE_ACCESS_ENABLED","서비스 접근"]])("explains %s inside the dialog", async (code,message) => {
+it.each([["PERSON_REQUIRED","로그인"],["LEGACY_SERVICE_ACCESS_ENABLED","서비스 접근"]])("explains %s inside the dialog", async (code,message) => {
   const view = createDomView();
   const onSaved = vi.fn();
   try {
@@ -48,5 +48,23 @@ it.each([["VERSION_CONFLICT","다른 사람"],["PERSON_REQUIRED","로그인"],["
     await click(confirm);
     expect(document.querySelector('[role="alertdialog"] [role="alert"]')?.textContent).toContain(message);
     expect(onSaved).not.toHaveBeenCalled();
+  } finally { await view.dispose(); }
+});
+
+it("reloads the switch and closes the dialog after a version conflict", async () => {
+  const view = createDomView();
+  const onSaved = vi.fn();
+  const request = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ enabled: false, version: 4, people: [] }))
+    .mockResolvedValueOnce(Response.json({ code: "VERSION_CONFLICT" }, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ enabled: true, version: 5, people: [] }));
+  try {
+    await view.render(<MultiUserSection onSaved={onSaved} request={request} />);
+    await click('[role="switch"]');
+    await click(confirm);
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(view.container.querySelector('section [role="alert"]')?.textContent).toContain("다른 사람");
+    expect(view.container.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true");
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith(true);
   } finally { await view.dispose(); }
 });

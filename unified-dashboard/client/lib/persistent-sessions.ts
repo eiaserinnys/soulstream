@@ -108,6 +108,7 @@ export class PersistentSessionError extends HttpResponseError {
     status: number,
     readonly code: string | null,
     readonly createdSession: { session_id: string; display_name: string | null } | null,
+    readonly localizedDetail?: string,
   ) {
     super(message, status);
     this.name = "PersistentSessionError";
@@ -195,6 +196,7 @@ export type PersistentSessionsApi = ReturnType<typeof createPersistentSessionsAp
 async function failure(response: Response, t: Translate): Promise<PersistentSessionError> {
   let message = t("jobs.persistent.requestError", { status: response.status });
   let code: string | null = null;
+  let localizedDetail: string | undefined;
   let createdSession: PersistentSessionError["createdSession"] = null;
   try {
     const payload = await response.json() as {
@@ -210,18 +212,17 @@ async function failure(response: Response, t: Translate): Promise<PersistentSess
       if (typeof payload.error?.code === "string") code = payload.error.code;
     }
     if (code === "bootstrap_unavailable") {
-      if (payload.reason === "no_model") message = t("persistent.empty.bootstrapNoModel");
-      else if (payload.reason === "no_agent") message = t("persistent.empty.bootstrapNoAgent");
+      if (payload.reason === "no_model") localizedDetail = t("persistent.empty.bootstrapNoModel");
+      else if (payload.reason === "no_agent") localizedDetail = t("persistent.empty.bootstrapNoAgent");
       else {
-        const localized = payload.reasons === undefined
+        localizedDetail = payload.reasons === undefined
           ? createReason(t, payload.reason, payload.values)
           : createReasons(t, payload.reasons);
-        message = localized ?? message;
       }
     } else if (code === "bootstrap_disabled") {
-      message = t("persistent.empty.bootstrapDisabled");
+      localizedDetail = t("persistent.empty.bootstrapDisabled");
     } else if (code === "INVALID_MODEL_PRESET" && payload.reason === "no_connected_node") {
-      message = t("persistent.empty.createNoConnectedNode");
+      localizedDetail = t("persistent.empty.createNoConnectedNode");
     }
     if (typeof payload.created_session?.session_id === "string") {
       createdSession = {
@@ -232,5 +233,5 @@ async function failure(response: Response, t: Translate): Promise<PersistentSess
   } catch {
     // 본문을 읽을 수 없으면 상태 코드를 담은 기본 문구를 쓴다.
   }
-  return new PersistentSessionError(message, response.status, code, createdSession);
+  return new PersistentSessionError(localizedDetail ?? message, response.status, code, createdSession, localizedDetail);
 }
