@@ -332,7 +332,7 @@ export class TaskLifecycleTransition {
       return await retry;
     }
     if (!isActiveTaskStatus(task.status)) {
-      if (!options.discardQueued || !task.runner) return false;
+      if (!options.discardQueued || !task.runner || task.runnerRetainedForDetachedWork) return false;
       const retry = this.retryUserStopFinalization(task, forDelete, options.notifyCaller);
       applyNodeBarrier(task, "STOP_REQUESTED", retry);
       return await retry;

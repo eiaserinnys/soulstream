@@ -29,7 +29,7 @@ export interface StopOptions {
 export interface TaskLifecycleTransitionPort {
   cancelRunningTask(
     task: Task | undefined,
-    options?: { forDelete?: boolean; reason?: string; notifyCaller?: boolean },
+    options?: { forDelete?: boolean; reason?: string; notifyCaller?: boolean; discardQueued?: boolean },
   ): Promise<boolean>;
   interruptAndDrain(task: Task): Promise<void>;
   markRunningTaskInterruptedForShutdown(

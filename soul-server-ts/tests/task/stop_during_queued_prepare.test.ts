@@ -185,3 +185,19 @@ it("retries closing the retained runner after a failed discard", async () => {
   expect(close).toHaveBeenCalledTimes(2);
   expect(task.runner).toBeUndefined();
 });
+
+it("preserves the runner and queue while detached work continues after completion", async () => {
+  const world = makeWorld(sessionRow());
+  const task = await hydrate(world);
+  const close = vi.fn(async () => {});
+  const { runner } = fakeRunner({ close });
+  task.status = "completed";
+  task.runner = runner;
+  task.runnerRetainedForDetachedWork = true;
+  task.interventionQueue.push({ text: "waiting", user: "browser" });
+
+  expect(await discard(world)).toMatchObject({ status: "error" });
+  expect(close).not.toHaveBeenCalled();
+  expect(task.runner).toBe(runner);
+  expect(task.interventionQueue.map(message => message.text)).toEqual(["waiting"]);
+});
