@@ -1,3 +1,4 @@
+import { MainPas } from "./session/main_pas.js";
 import { registerMultiUserRoutes } from "./admin/multi_user_routes.js";
 import { ensureHome, installHomeRetry, type FolderSync } from "./folders/homes.js";
 import { WebSseNotificationChannel } from "./notifications/web_sse_notification_channel.js";
@@ -600,6 +601,7 @@ export async function createLiveProductionApplication(
   const provisionHome = (email: string): Promise<void> => ensureHome(liveSql, email, folderSync, overrides.pageGate);
   const dbCatalogRepository = createLiveDbCatalogRepository({
     provisionHome,
+    syncMainPasName: async (id): Promise<void> => mainPas.syncName(id),
     systemTimezone: installationSettings.systemTimezone,
     sqlResolver,
     searchDbConnectionFactory,
@@ -658,6 +660,20 @@ export async function createLiveProductionApplication(
     if (!user.id) throw new Error("Backend permissions unavailable");
     return backendPermissions({ kind: "user", id: user.id });
   };
+  const mainPas: MainPas = new MainPas({
+    sql: liveSql, provisionHome, language: config.install_language,
+    broadcastRename: async id => broadcastTargetedSessionCatalogDelta(
+      dbCatalogRepository.folderRouteProvider, runtimeServices.sessionBroadcaster, [id]),
+    remove: id => providers.sessionCatalogRoutes.provider.deleteSession(id),
+    async canUse(user, agent) {
+      return !!providers.profileUse && (await providers.profileUse.resolve({ user })).allows(agent);
+    },
+    async models(email, node) {
+      const viewer = await accountViewer(email);
+      if (!viewer) return [];
+      return providers.modelPresetAvailability.listForNode(node, viewer === "admin" ? viewer : { ...viewer, restricted: true }) ?? [];
+    },
+  });
   const webNotifications = new WebSseNotificationChannel();
   const pushNotifier = new PushNotifier({
     webNotifications,
@@ -1485,6 +1501,7 @@ export async function createLiveProductionApplication(
       workDispatchServiceProvider: cardDispatchRuntime.workDispatchServiceProvider,
       nodePairing: nodePairingService,
       single: access.single,
+      mainPas,
       conversationSql: productionSql,
       archiveThaw,
       deadLetterStore,
@@ -2274,6 +2291,7 @@ type ProductionRouteOptionDeps = {
   readonly workDispatchServiceProvider?: NonNullable<McpHostOptions["cards"]["workDispatchServiceProvider"]>;
   readonly nodePairing?: NodePairingService;
   readonly single?: () => Promise<boolean>;
+  readonly mainPas?: MainPas;
   readonly conversationSql?: SqlClient;
   readonly archiveThaw?: ThawService;
   readonly deadLetterStore?: Pick<FileEventIngressDeadLetterStore, "list">;
@@ -2319,6 +2337,7 @@ export function buildProductionRouteOptions({
   workDispatchServiceProvider,
   nodePairing,
   single,
+  mainPas,
   conversationSql,
   archiveThaw,
   deadLetterStore,
@@ -2393,6 +2412,7 @@ export function buildProductionRouteOptions({
     },
   };
   const persistentSessionSettingsService = new PersistentSessionSettingsService({
+    mainPas,
     reads: async () => (await persistenceRepositoryProvider()).sessionReads,
     access: sessionAccessProvider,
     catalog: providers.sessionCatalogRoutes.provider,

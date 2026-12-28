@@ -193,6 +193,17 @@ it('draws the manual empty state for zero PAS without bootstrap and opens the cr
  await press('설정 닫기');
  expect(host.querySelector('[data-testid="config"]')).toBeNull();expect(mocks.navigate).toHaveBeenCalledWith('/persistent/made',true);
 });
+it('blocks main bootstrap even when extra session defaults are available',async()=>{
+ mocks.list.mockResolvedValue(emptyListing({bootstrap_enabled:true,main_unavailable_reason:'No access'}));await mount();
+ expect(host.querySelector('[data-testid="persistent-empty-unavailable"]')).not.toBeNull();
+ expect(mocks.bootstrap).not.toHaveBeenCalled();
+});
+it('bootstraps on another node despite the extra session form warning',async()=>{
+ mocks.list.mockResolvedValue(emptyListing({bootstrap_enabled:true,main_unavailable_reason:null,unavailable_reason:'Missing profile'}));
+ mocks.bootstrap.mockResolvedValue({created:true,session_id:'secondary'});await mount();
+ expect(mocks.bootstrap).toHaveBeenCalledTimes(1);
+ expect(mocks.navigate).toHaveBeenCalledWith('/persistent/secondary',true);
+});
 it('bootstraps the default PAS exactly once under StrictMode and replaces the route on success',async()=>{
  mocks.list.mockResolvedValue(emptyListing({bootstrap_enabled:true}));mocks.bootstrap.mockResolvedValue({created:true,session_id:'new one'});
  await act(async()=>{root.render(<StrictMode><DashboardInternalLinks><PersistentSessionScreen/></DashboardInternalLinks></StrictMode>);});

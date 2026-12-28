@@ -34,6 +34,7 @@ export type LiveAdminUsersRepository = DashboardUserRepository & Pick<
 >;
 
 export type CreateLiveAdminUsersRepositoryOptions = {
+  readonly syncMainPasName?: (id: string) => Promise<void>;
   readonly provisionHome?: HomeProvisioner;
   readonly atomConfig?: import("./live_provider_dependencies.js").LiveConfigProviderBoundary["getConfig"];
   readonly sqlResolver: LiveDbSqlResolver;
@@ -283,6 +284,7 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
         return saveWithContradictionCheck(tx as unknown as LivePostgresSql, actorId, update.confirmContradictions,
           () => save(tx, actorId));
       });
+      if (update.displayName !== undefined && user.id) await options.syncMainPasName?.(user.id);
       if (!user.disabled && (accessChanged || update.displayName !== undefined)) await options.provisionHome?.(user.email);
       if (accessChanged) {
         void retryAtomHandovers(sql, options.atomConfig, user.id)

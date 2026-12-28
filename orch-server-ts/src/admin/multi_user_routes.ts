@@ -40,8 +40,8 @@ export function registerMultiUserRoutes(
           for (const user of await sql`SELECT email FROM users WHERE NOT disabled ORDER BY email`)
             await provision(String(user.email));
       }
-      const people = await sql`SELECT u.id, u.email, u.display_name AS "displayName", f.id AS "homeFolderId"
-      FROM users u LEFT JOIN folders f ON f.home_user_id=u.id WHERE NOT u.disabled ORDER BY u.email`;
+      const people = await sql`SELECT u.id, u.email, u.display_name AS "displayName", f.id AS "homeFolderId", s.session_id AS "mainPasId"
+      FROM users u LEFT JOIN folders f ON f.home_user_id=u.id LEFT JOIN sessions s ON s.agent_owner_user_id=u.id AND s.pas_kind='main' WHERE NOT u.disabled ORDER BY u.email`;
       return { ...(await multiUserState(db)), people };
     },
   });

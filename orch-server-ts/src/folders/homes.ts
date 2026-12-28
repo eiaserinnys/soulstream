@@ -10,13 +10,17 @@ import { FolderProjectIdentityService } from "./folder_project_identity_service.
 export type HomeProvisioner = (email: string) => Promise<void>;
 export type FolderSync = Pick<FolderProjectIdentityServiceConfig, "hydratePage" | "onCommitted" | "onPageUpdated">;
 
+export function personName(displayName: unknown, email: string): string {
+  return String(displayName ?? "").trim() || email.split("@")[0]!;
+}
+
 export async function ensureHome(sql: LivePostgresSql, email: string, sync: FolderSync, pageGate?: HandoverGate) {
   try {
     if (!(await multiUserState(sql)).enabled) return;
     const [person] = await sql`SELECT id, display_name FROM users WHERE email=${email} AND NOT disabled`;
     if (!person) return;
     const userId = String(person.id);
-    const name = String(person.display_name ?? "").trim() || email.split("@")[0];
+    const name = personName(person.display_name, email);
     const root = await ensureFolder(sql, "People", null, null, sync, pageGate);
     await ensureFolder(sql, "Home: " + name, userId, root, sync, pageGate);
   } catch {
