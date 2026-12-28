@@ -456,6 +456,8 @@ describe("card dispatcher node concurrency saturation", () => {
 it("blocks a claimed auth failure without requeueing", async () => {
   const f = makeDispatcher({ reason: "auth_required" });
   await f.dispatcher.sessionEnded(SESSION_ID);
+  expect(f.updateCardNow).toHaveBeenCalledWith(expect.objectContaining({ system: { code: "authWait" } }));
+  expect(f.setCardStatus).toHaveBeenCalledWith(expect.objectContaining({ blockedKind: "no_report", blockedDetail: expect.stringContaining("로그인") }));
   expect(f.setCardStatus).toHaveBeenCalledOnce();
   expect(f.setCardStatus).toHaveBeenCalledWith(expect.objectContaining({ status: "blocked", expectedVersion: 3 }));
   expect(f.sendMessage).not.toHaveBeenCalled();

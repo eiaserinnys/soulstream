@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createClaudeAuthHarness } from "./node-claude-auth-test-helpers.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
 import { upsertSystemSetting } from "./helpers/schema_test_setup.js";
-import { appendCardEventTx, recordWorkReceipt } from "./card-work-postgres-fixture.js";
+import { appendCardEventTx, consumeCardDelivery, recordWorkReceipt } from "./card-work-postgres-fixture.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
@@ -75,6 +76,118 @@ describe("short quota windows resume the card assignee automatically", () => {
     await dispatcher.drain();
     return id;
   }
+  it("resumes once per sign-in failure and waits for fresh usage, credentials and room", async () => {
+    const id = await makeCard();
+    let freshUsage = false, credential = 0, full = true;
+    let observedAt = 0;
+    const sent: string[] = [];
+    const check = new CardDispatcher({
+      defaultNodeId: () => "node", repository: repo, cards: async () => cards, launch, warn,
+      resolveTarget: () => ({ ...target(), freshUsage, claudePool: true }),
+      lastCredentialChange: () => credential, isNodeSaturated: () => full,
+      notify: async () => {}, abandonDelivery: async () => {},
+      deliveryExists: async key => (await deliveries.get(key))?.aggregate_state === "consumed",
+      sendMessage: async (session, text, delivery) => {
+        expect(text).toContain("Provider sign-in was restored.");
+        sent.push(delivery!.deliveryId);
+        await consumeCardDelivery(h, delivery!.deliveryId, session);
+        await cards.updateCardNow({ actorKind: "system", actorSessionId: null, cardId: id,
+          now: "Waiting for sign-in", turn: "outside", system: { code: "authWait" } });
+      },
+    });
+    async function fail() {
+      const event = await recordWorkReceipt(h, "owner", "error", null, "auth_required");
+      await dispatcher.sessionEnded("owner");
+      await dispatcher.drain();
+      expect((await cards.getCard(id))?.card.now?.system?.code).toBe("authWait");
+      return event;
+    }
+    const auth = createClaudeAuthHarness({
+      claudeAccountPoolEnabled: true,
+      onPoolLogin: () => { credential = observedAt; },
+      ackFor: message => ({ success: true, data: { state: "done", login_id: message.login_id } }),
+    });
+    async function readCompletedLogin(loginId: string) {
+      observedAt = (await repo.authWaiting())[0]!.failed_at.getTime() + 1;
+      const response = await auth.app.inject({ method: "GET", url: `/api/nodes/fake-node/claude-auth/logins/${loginId}` });
+      expect(response.statusCode).toBe(200);
+    }
+    try {
+      const first = await fail();
+      await h.sql`UPDATE cards SET assignee_session_id='pas' WHERE id=${id}`;
+      expect(await repo.authWaiting()).toEqual([]);
+      await h.sql`UPDATE cards SET assignee_session_id='owner', now=NULL WHERE id=${id}`;
+      expect(await repo.authWaiting()).toEqual([]);
+      await cards.updateCardNow({ actorKind: "system", actorSessionId: null, cardId: id, now: "Waiting", turn: "outside", system: { code: "authWait" } });
+      await check.checkLimits();
+      freshUsage = true;
+      await check.checkLimits();
+      full = false;
+      await check.checkLimits();
+      await readCompletedLogin("login-first");
+      available = false;
+      await check.checkLimits();
+      available = true;
+      freshUsage = false;
+      await check.checkLimits();
+      freshUsage = true;
+      full = true;
+      await check.checkLimits();
+      expect(sent).toEqual([]);
+      full = false;
+      await check.checkLimits();
+      await check.checkLimits();
+      expect(sent, JSON.stringify(warn.mock.calls)).toEqual([`card-auth-resume:${id}:owner:${first}`]);
+      expect((await cards.getCard(id))?.card).toMatchObject({ status: "running", now: { system: { code: "authResumed" } } });
+      const second = await fail();
+      await h.sql`UPDATE sessions SET termination_event_id=${first} WHERE session_id='owner'`;
+      await check.checkLimits();
+      expect(sent).toHaveLength(1);
+      await h.sql`UPDATE sessions SET termination_event_id=${second} WHERE session_id='owner'`;
+      await check.checkLimits();
+      await readCompletedLogin("login-first");
+      await check.checkLimits();
+      expect(sent).toHaveLength(1);
+      expect((await cards.getCard(id))?.card.status).toBe("blocked");
+      await readCompletedLogin("login-second");
+      await check.checkLimits();
+      expect(sent).toEqual([first, second].map(event => `card-auth-resume:${id}:owner:${event}`));
+    } finally {
+      await auth.app.close();
+    }
+  });
+
+  it("reserves the slot while the resumed session is still in error", async () => {
+    const first = await makeCard();
+    await upsertSystemSetting(h.sql, "card_dispatch", { nodeConcurrency: { default: 1 } });
+    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status)
+      VALUES('owner-2','node','worker','model','running')`;
+    const second = (await cards.createCard({ ...human, folderId: "limit-folder", title: "Second card", request: "Run",
+      assignee: { kind: "session", sessionId: "owner-2" }, nodeId: "node", modelPreset: "model" })).operation.target_id;
+    await h.sql`UPDATE cards SET status='running' WHERE id=${second}`;
+    await h.sql`UPDATE sessions SET card_id=${second} WHERE session_id='owner-2'`;
+    for (const [cardId, sessionId] of [[first, "owner"], [second, "owner-2"]] as const) {
+      await h.sql`INSERT INTO folder_operations(id,folder_id,target_kind,target_id,operation_type,payload_json)
+        VALUES(${"dispatch-" + cardId},'limit-folder','card',${cardId},'dispatch_card',
+          ${h.sql.json({ node_id: "node", session_id: sessionId })})`;
+      await recordWorkReceipt(h, sessionId, "error", null, "auth_required");
+      await dispatcher.sessionEnded(sessionId);
+    }
+    await dispatcher.drain();
+    expect(await repo.authWaiting()).toHaveLength(2);
+    messages.mockClear();
+    const check = new CardDispatcher({
+      defaultNodeId: () => "node", repository: repo, cards: async () => cards, launch, warn,
+      resolveTarget: () => ({ ...target(), freshUsage: true }),
+      notify: async () => {}, abandonDelivery: async () => {}, deliveryExists: async () => false,
+      sendMessage: messages,
+    });
+    await check.checkLimits();
+    expect(messages.mock.calls.filter(([, text]) => text.includes("Provider sign-in was restored."))).toHaveLength(1);
+    expect(await repo.authWaiting()).toHaveLength(1);
+    expect(await repo.occupancy()).toEqual({ node: 1 });
+  });
+
   async function limitHit(endedAt: number, resetsAt: number | null) {
     await recordWorkReceipt(h, "owner", "error", null, "limit_hit");
     if (resetsAt !== null)

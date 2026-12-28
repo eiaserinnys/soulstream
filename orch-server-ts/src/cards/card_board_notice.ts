@@ -25,8 +25,11 @@ export function selectCardBoardNotice({operationType, actorKind, previousStatus,
 
 export function buildCardBlockedNotice(
   card: Pick<CardRow, "id" | "number" | "title" | "blocked_detail" | "blocked_kind" | "assignee_session_id" | "node_id" | "assignee_agent_id" | "model_preset">,
-  owner: Pick<CardOwnerSession, "node_id" | "agent_id" | "model_preset"> | null,
+  owner: Pick<CardOwnerSession, "node_id" | "agent_id" | "model_preset"> & { termination_reason?: string | null } | null,
 ): string {
+  if (card.blocked_kind === "no_report" && owner?.termination_reason === "auth_required") {
+    return `${CARD_NOTICE_TAGS[0]}${CARD_NOTICE_LEAD}${card.number} 「${card.title}」(${card.id})의 제공업체 로그인이 만료되었습니다. 다시 로그인하면 자동으로 이어집니다. 기다릴 수 없을 때만 dispatch_work에 card_id와 replace_assignee=true를 보내세요.`;
+  }
   const node = card.assignee_session_id ? owner?.node_id : card.node_id;
   const agent = card.assignee_session_id ? owner?.agent_id : card.assignee_agent_id;
   const model = card.assignee_session_id ? owner?.model_preset : card.model_preset;

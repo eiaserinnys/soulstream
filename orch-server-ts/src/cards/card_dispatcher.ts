@@ -1,3 +1,4 @@
+import type { AdmittedAttachmentInput } from "../attachments/attachment_input_admission.js";
 import { accessQuestion, accessRefusal, type AccessContext } from "./card_access_question.js";
 import { CARD_EXECUTION_START_TIMEOUT_MS } from "./card_execution_service.js";
 import { CardVersionConflict } from "./control_plane/card_models.js";
@@ -30,6 +31,8 @@ export type CardTarget = {
     agentId: string;
     modelPreset: string | null;
     available: boolean;
+    freshUsage?: boolean;
+    claudePool?: boolean;
     reason: string | null;
 };
 export type CardLaunch = {
@@ -58,11 +61,12 @@ export type CardDispatcherOptions = {
     repository: CardDispatchRepository;
     cards: () => Promise<CardControlPlaneService>;
     refreshClaudePool?: (node: string, preset: string) => Promise<void>;
+    lastCredentialChange?: (node: string) => number | undefined;
     resolveTarget: (card: CardRow, modelPreset?: string | null) => CardTarget;
     accessContext?: (card: CardRow, target: CardTarget) => Promise<AccessContext>;
     launch: (input: CardLaunch) => Promise<unknown>;
     sendMessage: (sessionId: string, text: string, changeDelivery?:CardChangeDelivery, attachments?:readonly CardAttachment[]) => Promise<void>;
-    prepareAttachments?: (card: CardRow, targetNodeId: string) => Promise<void>;
+    prepareAttachments?: (card: CardRow, targetNodeId: string) => Promise<AdmittedAttachmentInput>;
     deliveryExists: (deliveryId: string, acceptedOnly?: boolean) => Promise<boolean>;
     abandonDelivery: (deliveryId: string, reason: string) => Promise<void>;
     notify: (input: CardNotification) => Promise<unknown>;
@@ -101,7 +105,7 @@ export class CardDispatcher {
     async pause(): Promise<void> { this.fence(); await this.drain(); }
     resume(): void { this.paused = false; }
     dispatch(): Promise<void> { return this.enqueue(() => this.dispatchOnce()); }
-    checkLimits(): Promise<void> { return this.enqueue(async () => { await this.resumeAutoLimits(); await this.wakeAwaitingVerifications(this.options.now?.() ?? Date.now()); await this.resumeLimits(); await this.dispatchOnce(); }); }
+    checkLimits(): Promise<void> { return this.enqueue(async () => { await this.resumeAutoLimits(); await this.wakeAwaitingVerifications(this.options.now?.() ?? Date.now()); await this.resumeLimits(); await this.resumeAuth(); await this.dispatchOnce(); }); }
     async tick(): Promise<void> {
         await this.enqueue(() => resumeInterruptedCards(this.options));
         const now = this.options.now?.() ?? Date.now();
@@ -474,6 +478,43 @@ export class CardDispatcher {
             return;
         }
         await cards.resumeLimitedCard({cardId:card.id,sessionId:owner.session_id,resumeAt:new Date(resumeAt).toISOString(),now:this.options.now?.() ?? Date.now()});
+    }
+    private async resumeAuth(): Promise<void> {
+        const repo = this.options.repository;
+        for (const card of await repo.authWaiting()) {
+            try {
+                const owner = await repo.ownerSession(card.assignee_session_id!);
+                if (!owner?.node_id || !owner.model_preset || owner.status !== "error"
+                    || owner.termination_reason !== "auth_required" || !owner.termination_event_id
+                    || hasPendingSessionModelFallback(owner.metadata) || await repo.hasPendingExecution(card.id)) continue;
+                const deliveryId = `card-auth-resume:${card.id}:${owner.session_id}:${owner.termination_event_id}`;
+                if (await this.options.deliveryExists(deliveryId, true)) continue;
+                const target = this.options.resolveTarget({ ...card, node_id: owner.node_id, assignee_agent_id: owner.agent_id }, owner.model_preset);
+                if (!target.available || !target.freshUsage || target.nodeId !== owner.node_id
+                    || target.modelPreset !== owner.model_preset || this.options.isNodeSaturated?.(target.nodeId)) continue;
+                if (target.claudePool && !((this.options.lastCredentialChange?.(target.nodeId) ?? 0) > card.failed_at.getTime())) continue;
+                const settings = await repo.settings();
+                const occupancy = await repo.occupancy();
+                if ((occupancy[target.nodeId] ?? 0) >= (settings.nodeConcurrency[target.nodeId] ?? settings.nodeConcurrency.default)) continue;
+                const preparedAttachments = await this.options.prepareAttachments?.(card, owner.node_id);
+                if (!preparedAttachments) cardAttachmentPaths(card.attachments ?? [], owner.node_id);
+                const cards = await this.options.cards();
+                const latest = (await cards.getCard(card.id))?.card;
+                if (!latest || latest.version !== card.version || latest.archived || latest.status !== "blocked"
+                    || latest.blocked_kind !== "no_report" || latest.now?.system?.code !== "authWait"
+                    || latest.assignee_session_id !== owner.session_id
+                    || await repo.hasPendingExecution(card.id)) continue;
+                const actor = { actorKind: "system" as const, actorSessionId: null };
+                await this.deliver(card, owner.session_id,
+                    "Provider sign-in was restored. Continue this card from the saved session. Check the current state of the repository and the card before repeating any action that may already be done.",
+                    { deliveryId, ...actor, preparedAttachments });
+                const result = await cards.resumeAuthCard({ cardId: card.id, sessionId: owner.session_id });
+                await cards.updateCardNow({ ...actor, cardId: card.id, expectedVersion: result.snapshot.card!.version,
+                    now: "로그인 후 작업을 재개했습니다", turn: "agent", system: { code: "authResumed" } });
+            } catch (error) {
+                this.options.warn(`card ${card.id} sign-in resume failed: ${String(error)}`);
+            }
+        }
     }
     private async resumeLimits(): Promise<void> {
         const cards = await this.options.cards();

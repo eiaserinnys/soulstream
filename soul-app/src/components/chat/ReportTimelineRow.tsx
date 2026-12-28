@@ -50,8 +50,9 @@ export function ReportTimelineRow({ line, presentation = 'default', onOpenCard }
   const styles = useMemo(() => makeStyles(t, presentation), [t, presentation]);
   const openContentLink = useOpenContentLink();
   const liveCard = useCardStore((state) => (line.card_id ? state.rows[line.card_id] : undefined));
-  const shown = liveCard !== undefined && isCardStatusRow(line) ? liveRow(line, liveCard) : line;
-  const card = statusCard(shown);
+  const current = isCardStatusRow(line) ? liveCard : undefined;
+  const shown = current ? liveRow(line, current) : line;
+  const card = current ?? statusCard(shown);
   const content = <>
     <View style={styles.badge}>
       <CardStatusChip card={card} detail label={reportTimelineStatusLabel(shown.status, translateShared)} />

@@ -8,6 +8,8 @@
     "verificationWait": "{{waitingFor}}。{{time, datetime}}に再確認します。",
     "ownerSilent": "担当のターン終了から30分後に再開を促しましたが、その後30分間動きがありませんでした。",
     "stalledNoReport": "状態確認後にカードを更新せず全セッションがターンを終えたため、ブロックされました。",
+    "authWait": "プロバイダーへのログインを待っています。",
+    "authResumed": "ログイン後に作業を再開しました。",
     "assigneeError": "担当セッションがエラーで終了したため停止しました。"
   },
   "attachmentLoadError": "添付ファイルを読み込めませんでした。",
@@ -15,6 +17,7 @@
   "attachmentMissing": "添付ファイルが見つかりません。",
   "attachmentUnavailable": "添付ファイルを利用できません。",
   "question": "質問",
+  "authWait": "ログイン待ち",
   "quotaWait": "上限解除待ち",
   "blocked": "ブロック中",
   "archived": "アーカイブ済み",

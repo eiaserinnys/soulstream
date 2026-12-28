@@ -8,6 +8,8 @@
     "verificationWait": "{{waitingFor}}，将在 {{time, datetime}} 再次检查。",
     "ownerSilent": "负责人结束轮次 30 分钟后收到唤醒提醒，此后 30 分钟内没有活动。",
     "stalledNoReport": "状态检查后所有会话均结束轮次且未更新卡片，卡片已阻塞。",
+    "authWait": "正在等待登录服务提供商。",
+    "authResumed": "登录后已继续工作。",
     "assigneeError": "负责人的会话因错误结束，工作已暂停。"
   },
   "attachmentLoadError": "无法加载附件。",
@@ -15,6 +17,7 @@
   "attachmentMissing": "找不到附件。",
   "attachmentUnavailable": "附件不可用。",
   "question": "问题",
+  "authWait": "等待登录",
   "quotaWait": "等待配额",
   "blocked": "受阻",
   "archived": "已归档",

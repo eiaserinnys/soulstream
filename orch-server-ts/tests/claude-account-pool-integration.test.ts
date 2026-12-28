@@ -12,8 +12,10 @@ describe("Claude account-pool route and usage-summary integration", () => {
     let failRefresh = false;
     let now = new Date("2026-10-28T04:00:00.000Z");
     let service: UsageSummaryService;
+    const logins: string[] = [];
     const harness = createClaudeAuthHarness({
       claudeAccountPoolEnabled: true,
+      onPoolLogin: node => logins.push(node),
       usageSummary: { refreshNode: (nodeId) => service.refreshNode(nodeId) },
       ackFor: (message) => {
         if (message.type === "provider_usage_get") {
@@ -111,6 +113,7 @@ describe("Claude account-pool route and usage-summary integration", () => {
       });
       expect(loginResponse.status).toBe(200);
       expect(await loginResponse.json()).toMatchObject({ state: "done" });
+      expect(logins).toEqual(["fake-node"]);
       await expectSummaryAndStream(origin, reader, buffered, { accountIds: [loggedInAccount.id] });
 
       failRefresh = true;

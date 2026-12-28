@@ -1,3 +1,4 @@
+import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDown, ChevronUp } from "lucide-react";
@@ -12,6 +13,7 @@ export function ChronicleJumpBar({ card, detail, newReports, sessionsOpen, onSta
   onStatus(): void; onSessions(): void; onNow(): void; onLatest(): void;
 }) {
   const { t } = useTranslation();
+  const nowText = card.now ? cardNowText(card.now, t).trim() : "";
   const bar = useRef<HTMLElement>(null);
   const nowChip = useRef<HTMLButtonElement>(null);
   const nowLabel = useRef<HTMLSpanElement>(null);
@@ -40,12 +42,11 @@ export function ChronicleJumpBar({ card, detail, newReports, sessionsOpen, onSta
     void document.fonts?.ready.then(() => { if (alive) measure(); });
     return () => { alive = false; observer.disconnect(); };
   }, [measure]);
-  useLayoutEffect(() => { measure(); }, [measure, detail, newReports, sessionsOpen, card.now]);
+  useLayoutEffect(() => { measure(); }, [measure, detail, newReports, sessionsOpen, nowText]);
   const sessions = detail ? [...detail.sessions, ...(detail.descendantSessions ?? [])] : [];
   const count = new Set(sessions.map(session => session.sessionId)).size;
   const running = sessions.some(session => session.status === "running");
   const hasQuestion = detail?.questions.some(isOpenCardQuestion) ?? false;
-  const nowText = card.now?.text.trim() ?? "";
   return <nav ref={bar} className="v3-chronicle-jump v3-detail-gutter" data-testid="chronicle-jump" aria-label={t("cards.chronicleJump")}>
     <span ref={ruler} className="v3-chronicle-jump-ruler" aria-hidden="true">……</span>
     <button type="button" className="v3-card-stream-chip v3-chronicle-jump-chip v3-chronicle-jump-status" data-jump-status data-tone={cardStatusTone(card)} onClick={onStatus}>

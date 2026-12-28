@@ -186,3 +186,15 @@ it("keeps the current state unchanged and prevents duplicate writes while pendin
  const c=await render(vi.fn().mockResolvedValue(d),change);await click("카드 상태 변경");await click("드래프트");expect(change).not.toHaveBeenCalled();
  await click("완료");await click("완료");expect(change).toHaveBeenCalledTimes(1);expect(c.onOpen).not.toHaveBeenCalled();await act(async()=>{resolve();await new Promise(done=>setTimeout(done,20));});
 });
+
+it("names the selected blocked status when the live card is waiting for sign-in", async () => {
+ const d = detail();
+ d.card = {
+  ...d.card, status: "blocked", blockedKind: "no_report",
+  now: { text: "Waiting", turn: "outside", ask: null, sessionId: null, updatedAt: "2026-10-01T00:00:00Z", system: { code: "authWait" } },
+ };
+ await render(vi.fn().mockResolvedValue(d));
+ await click("카드 상태 변경");
+ const selected = document.querySelector('[data-card-status-picker] button[aria-pressed="true"]');
+ expect(selected?.textContent).toBe("로그인 대기");
+});

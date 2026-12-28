@@ -12,6 +12,7 @@ export type ClaudeAccountPoolRouteOptions = {
   viewer?: ResolveViewer;
   readonly registry: InMemoryNodeRegistry;
   readonly bridge: SessionCommandTransportBridge;
+  readonly onPoolLogin?: (nodeId: string) => void;
   readonly usageSummary: Pick<UsageSummaryService, "refreshNode">;
   readonly timeoutMs?: number;
 };
@@ -60,6 +61,9 @@ export function registerClaudeAccountPoolRoutes(
   app: FastifyInstance,
   options: ClaudeAccountPoolRouteOptions,
 ): void {
+  // The worker retains completed pool flows, so their IDs must remain consumed.
+  const completedLogins = new Set<string>();
+
   app.get<{ Params: NodeParams }>(
     "/api/nodes/:node_id/claude-auth/accounts",
     async (request, reply) => sendPoolCommand(
@@ -128,7 +132,7 @@ export function registerClaudeAccountPoolRoutes(
       options,
       request.params.node_id,
       { type: "claude_auth_login_status", login_id: request.params.login_id },
-      { successAction: "login_flow_done", refresh: true },
+      { successAction: "login_flow_done", refresh: true, completedLogins },
     ),
   );
 
@@ -146,7 +150,7 @@ export function registerClaudeAccountPoolRoutes(
           login_id: request.params.login_id,
           code,
         },
-        { successAction: "login_flow_done", refresh: true },
+        { successAction: "login_flow_done", refresh: true, completedLogins },
       );
     },
   );
@@ -186,6 +190,7 @@ async function sendPoolCommand(
     readonly successAction: SuccessAction;
     readonly successStatus?: number;
     readonly refresh?: boolean;
+    readonly completedLogins?: Set<string>;
   },
 ): Promise<FastifyReply> {
   const node = options.registry.getConnectedNode(nodeId);
@@ -200,6 +205,13 @@ async function sendPoolCommand(
     if (response.success !== true) return sendNodeRejection(reply, response);
 
     const flowDone = action.successAction === "login_flow_done" && loginFlowIsDone(response.data);
+    if (flowDone && action.completedLogins && isRecord(response.data) && typeof response.data.login_id === "string") {
+      const key = JSON.stringify([nodeId, response.data.login_id]);
+      if (!action.completedLogins.has(key)) {
+        action.completedLogins.add(key);
+        options.onPoolLogin?.(nodeId);
+      }
+    }
     const shouldRefresh = action.refresh === true && (
       action.successAction !== "login_flow_done" || flowDone
     );

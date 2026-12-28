@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
+import { isCardWaitingForSignIn } from "@seosoyoung/soul-ui/cards/card-display";
 import { reportTimelineStatusLabel, type ReportTimelineRowLine } from "../../../packages/wire-schema/src/persistent_report";
 import { StatusChip, useInternalLinkClick, type ReportTimelineAlignmentInset } from "@seosoyoung/soul-ui";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
@@ -33,15 +34,17 @@ export function ReportTimelineRow({
 }) {
   const { t } = useTranslation();
   const internalLinkClick = useInternalLinkClick();
-  const liveCard = useCardStore((state) => (line.card_id ? state.byId[line.card_id] : undefined));
-  const shown = liveCard !== undefined && isCardStatusRow(line) ? liveRow(line, liveCard, t) : line;
+  const storedCard = useCardStore((state) => (line.card_id ? state.byId[line.card_id] : undefined));
+  const liveCard = isCardStatusRow(line) ? storedCard : undefined;
+  const shown = liveCard ? liveRow(line, liveCard, t) : line;
+  const label = liveCard && isCardWaitingForSignIn(liveCard) ? t("cards.authWait") : reportTimelineStatusLabel(shown.status, t);
   const content = <span
     className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap"
     data-slot="report-timeline-content"
   >
     <StatusChip
       className="shrink-0"
-      label={reportTimelineStatusLabel(shown.status, t)}
+      label={label}
       {...(shown.status === "report" ? {} : { tone: shown.status })}
     />
     {shown.card_number !== null ? <span className="shrink-0 text-xs text-muted-foreground">#{shown.card_number}</span> : null}

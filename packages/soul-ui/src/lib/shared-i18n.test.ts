@@ -40,3 +40,10 @@ describe("shared display translations", () => {
     expect(agendaKindLabel("question", en)).toBe("Question");
   });
 });
+
+it("distinguishes expired sign-ins from other blocked cards", () => {
+  const card = { status: "blocked", blockedKind: "no_report" } as const;
+  expect(cardStatusLabel(card, en)).toBe("Blocked");
+  const now = { text: "", turn: "outside", ask: null, sessionId: null, updatedAt: "", system: { code: "authWait" } } as const;
+  expect(cardStatusLabel({ ...card, now }, en)).toBe("Waiting for sign-in");
+});

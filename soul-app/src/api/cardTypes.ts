@@ -57,6 +57,7 @@ export interface CardCheckItem {
   effectiveCheck?: CardCheck | null;
 }
 export interface CardNow {
+  system?: { code: string } | null;
   text: string;
   turn: 'agent' | 'user' | 'outside';
   ask: string | null;

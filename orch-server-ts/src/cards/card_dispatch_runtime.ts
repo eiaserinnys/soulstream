@@ -68,6 +68,7 @@ export async function createCardDispatchRuntime(options: {
   router: SessionCommandRouter;
   bridge: SessionCommandTransportBridge;
   availability: ModelPresetAvailabilityService;
+  lastCredentialChange?: (node: string) => number | undefined;
   notifier: PushNotifier;
   admin: AdminAccessProvider;
   broadcaster: InMemorySseReplayBroadcaster<SessionStreamEvent>;
@@ -233,9 +234,10 @@ export async function createCardDispatchRuntime(options: {
     abandonDelivery: async (deliveryId, reason) => { await new SessionDeliveryRepository(await resolveSql() as unknown as DeliverySqlClient).markUncertain(deliveryId, undefined, reason); },
     warn: options.warn,
     refreshClaudePool: (node, preset) => options.availability.refreshClaudePool(node, preset),
+    lastCredentialChange: options.lastCredentialChange,
     resolveTarget: (card, modelPreset) => resolveCardTarget(options, card, modelPreset),
     prepareAttachments: async (card, targetNodeId) => {
-      await prepareCardInput(card.id, card.attachments ?? [], targetNodeId, card.assignee_session_id ?? undefined);
+      return prepareCardInput(card.id, card.attachments ?? [], targetNodeId, card.assignee_session_id ?? undefined);
     },
     accessContext: async (card, target) => {
       const email = await notificationRecipients.resolveRecipient(card);
@@ -282,8 +284,8 @@ export async function createCardDispatchRuntime(options: {
         caller_info: { source: "system" },
       });
       if (!parsed.ok) throw new Error(parsed.message);
-      let admittedAttachments: AdmittedAttachmentInput | undefined;
-      if (attachments?.length) {
+      let admittedAttachments = changeDelivery?.preparedAttachments;
+      if (attachments?.length && !admittedAttachments) {
         const session = await cardDispatchRepository.session(sessionId);
         if (!session) throw new Error("Card attachment session is missing");
         admittedAttachments = await prepareCardInput(session.card_id, attachments, session.node_id, sessionId);

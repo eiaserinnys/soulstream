@@ -22,6 +22,8 @@ export type ClaudeCentralPoolSyncServiceOptions = {
   readonly bridge: Pick<SessionCommandTransportBridge, "sendPendingCommand">;
   readonly settings: Pick<ClaudeCentralSettingsRepository, "read">;
   readonly listAccounts: () => Promise<readonly ClaudeCentralPoolAccount[]>;
+  readonly credentialChangeAt?: () => number | undefined;
+  readonly onCredentialSync?: (nodeId: string, changedAt: number) => void;
   readonly timeoutMs?: number;
   readonly now?: () => number;
   readonly onWarning?: (message: string, error?: unknown) => void;
@@ -32,10 +34,12 @@ type Deferred<TValue> = {
   readonly resolve: (value: TValue) => void;
 };
 
+type SyncResult = "received" | "cleared" | false;
+
 /** 한 노드로 가는 전송을 직렬화하고, 도는 동안 들어온 요청을 하나로 합친다. */
 type NodeSendQueue = {
   running: boolean;
-  followUp: Deferred<boolean> | null;
+  followUp: Deferred<SyncResult> | null;
 };
 
 /**
@@ -49,6 +53,8 @@ export class ClaudeCentralPoolSyncService {
   private readonly bridge: Pick<SessionCommandTransportBridge, "sendPendingCommand">;
   private readonly settings: Pick<ClaudeCentralSettingsRepository, "read">;
   private readonly listAccounts: () => Promise<readonly ClaudeCentralPoolAccount[]>;
+  private readonly credentialChangeAt?: () => number | undefined;
+  private readonly onCredentialSync?: (nodeId: string, changedAt: number) => void;
   private readonly timeoutMs: number;
   private readonly now: () => number;
   private readonly onWarning?: (message: string, error?: unknown) => void;
@@ -66,13 +72,17 @@ export class ClaudeCentralPoolSyncService {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_SYNC_TIMEOUT_MS;
     this.now = options.now ?? Date.now;
     this.onWarning = options.onWarning;
+    this.credentialChangeAt = options.credentialChangeAt;
+    this.onCredentialSync = options.onCredentialSync;
   }
 
   /** 연결된 풀 지원 노드 전부에 보낸다. 한 노드 실패가 다른 노드를 막지 않는다. */
-  async sendAll(): Promise<void> {
+  async sendAll(onSent?: (nodeId: string) => void): Promise<void> {
     const nodes = this.registry.listConnectedNodes()
       .filter((node) => supportsClaudeAccountPool(node.capabilities));
-    await Promise.all(nodes.map((node) => this.sendToNode(node.nodeId)));
+    await Promise.all(nodes.map(async (node) => {
+      if (await this.syncNode(node.nodeId) === "received") onSent?.(node.nodeId);
+    }));
   }
 
   /**
@@ -81,11 +91,15 @@ export class ClaudeCentralPoolSyncService {
    * 이후의 설정을 읽은 전송이 끝나야 풀린다.
    */
   async sendToNode(nodeId: string): Promise<boolean> {
+    return (await this.syncNode(nodeId)) !== false;
+  }
+
+  private async syncNode(nodeId: string): Promise<SyncResult> {
     if (!this.canSend(nodeId)) return false;
 
     const queue = this.sendQueue(nodeId);
     if (queue.running) {
-      queue.followUp ??= createDeferred<boolean>();
+      queue.followUp ??= createDeferred<SyncResult>();
       return queue.followUp.promise;
     }
     queue.running = true;
@@ -106,7 +120,7 @@ export class ClaudeCentralPoolSyncService {
     }
   }
 
-  private async runSendQueue(nodeId: string, queue: NodeSendQueue): Promise<boolean> {
+  private async runSendQueue(nodeId: string, queue: NodeSendQueue): Promise<SyncResult> {
     try {
       let result = await this.sendOnce(nodeId);
       while (queue.followUp !== null) {
@@ -131,7 +145,7 @@ export class ClaudeCentralPoolSyncService {
     }
   }
 
-  private async sendOnce(nodeId: string): Promise<boolean> {
+  private async sendOnce(nodeId: string): Promise<SyncResult> {
     if (!this.canSend(nodeId)) return false;
     const node = this.registry.getConnectedNode(nodeId);
     if (node === undefined) return false;
@@ -142,6 +156,7 @@ export class ClaudeCentralPoolSyncService {
       const revision = this.nextRevision();
       const settings = await this.settings.read();
       const receive = settings.nodes[nodeId] ?? settings.default_receive;
+      const changedAt = this.credentialChangeAt?.();
       const accounts = receive ? [...await this.listAccounts()] : [];
       const payload: ClaudeCentralPoolSyncNodeCommandPayload = {
         type: "claude_central_pool_sync",
@@ -164,7 +179,8 @@ export class ClaudeCentralPoolSyncService {
         this.warn(`claude_central_pool_sync was rejected by node ${nodeId}: ${message}`);
         return false;
       }
-      return true;
+      if (receive && changedAt !== undefined) this.onCredentialSync?.(nodeId, changedAt);
+      return receive ? "received" : "cleared";
     } catch (error) {
       if (isUnsupportedCommandError(error)) {
         this.warnUnsupported(nodeId, node.connectionId, unsupportedErrorMessage(error));

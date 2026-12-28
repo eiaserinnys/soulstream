@@ -1,3 +1,4 @@
+import { isCardWaitingForSignIn } from '../../../../packages/soul-ui/src/lib/card-sign-in-wait';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { cardBoardStatusLabel } from '../../../../packages/soul-ui/src/lib/card-board-status-labels';
@@ -13,6 +14,7 @@ export function PersistentCardNotice({ cards, unreadIds, onOpenCard }: {
   const { t: translate, i18n } = useTranslation();
   const t = useTokens();
   const { count, latest, openId } = cardDeskNotice(cards, unreadIds);
+  const statusLabel = latest && (isCardWaitingForSignIn(latest) ? translate('cards:authWait') : cardBoardStatusLabel(latest.status, translateShared));
   const situation = latest?.now?.turn === 'user' && latest.now.ask?.trim() ? latest.now.ask : latest?.now?.text ?? '';
   return <Pressable testID="persistent-card-notice" accessibilityRole="button" accessibilityHint={translate('persistent:notice.hint')} disabled={!openId}
     onPress={() => { if (openId) onOpenCard(openId); }} style={{ backgroundColor: t.persistentSession.panel,
@@ -24,7 +26,7 @@ export function PersistentCardNotice({ cards, unreadIds, onOpenCard }: {
         <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{formatRelativeTime(latest.statusChangedAt ?? latest.updatedAt)}</Text>
       </View>
       <Text numberOfLines={1} style={{ ...t.foundation.typography.cardTitle, color: t.colors.textPrimary }}>{latest.number == null ? latest.title : `#${latest.number} ${latest.title}`}</Text>
-      <Text numberOfLines={2} style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{[translate('persistent:notice.changed', { status: cardBoardStatusLabel(latest.status, translateShared) }), situation].filter(Boolean).join(' ')}</Text>
+      <Text numberOfLines={2} style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{[translate('persistent:notice.changed', { status: statusLabel }), situation].filter(Boolean).join(' ')}</Text>
     </>}
   </Pressable>;
 }
