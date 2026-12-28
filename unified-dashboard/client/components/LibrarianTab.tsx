@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, FrameLoading, Input, Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@seosoyoung/soul-ui";
 import { createPersistentSessionsApi, type PersistentSession } from "../lib/persistent-sessions";
@@ -32,6 +32,7 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
   const [data, setData] = useState<Settings>();
   const [team, setTeam] = useState<PersistentSession[]>([]);
   const [draft, edit] = useState<Draft>();
+  const seedDraft = useRef(true);
   const [revision, reload] = useState(0);
   const [failed, fail] = useState(false);
   const [saving, lock] = useState(false);
@@ -41,7 +42,6 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
   useEffect(() => {
     let active = true;
     fail(false);
-    setData(undefined);
     void (async () => {
       try {
         const [response, { sessions }] = await Promise.all([request(url), createPersistentSessionsApi(request).list()]);
@@ -50,13 +50,21 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
         if (!active) return;
         setTeam(sessions.filter(s => s.persistent && s.pas_kind === "team"));
         setData(settings);
-        edit(previous => previous ?? {
-          assistant: settings.session_id ?? "",
-          days: String(settings.interval_days),
-          cards: String(settings.card_limit),
-        });
+        if (seedDraft.current) {
+          edit({
+            assistant: settings.session_id ?? "",
+            days: String(settings.interval_days),
+            cards: String(settings.card_limit),
+          });
+          seedDraft.current = false;
+        }
       } catch {
-        if (active) fail(true);
+        if (active) {
+          setData(undefined);
+          fail(true);
+        }
+      } finally {
+        if (active) lock(false);
       }
     })();
     return () => { active = false; };
@@ -84,19 +92,21 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
         }),
       });
       if (response.ok || response.status === 409) {
-        if (response.ok) edit(undefined);
+        // Keep the focused result mounted while fetching the new version.
+        seedDraft.current = response.ok;
         notify(response.ok ? "saved" : "conflict");
         reload(n => n + 1);
-      } else if (response.status === 422) {
+        return;
+      }
+      if (response.status === 422) {
         const body = await response.json();
         if (body.reason) refuse(body.reason);
         else notify("invalid");
       } else notify([401, 403].includes(response.status) ? "denied" : "saveFailed");
     } catch {
       notify("saveFailed");
-    } finally {
-      lock(false);
     }
+    lock(false);
   }
 
   const options = [{ value: "", label: label("none") }, ...team.map(s => ({

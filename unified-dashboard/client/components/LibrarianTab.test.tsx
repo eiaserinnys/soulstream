@@ -119,3 +119,30 @@ it.each([
   expect(content()).toContain(message);
   expect(content()).not.toMatch(/Succeeded|Finished/);
 });
+
+it.each([409, 200])("keeps the %i notice focused throughout a deferred refresh", async status => {
+  let refresh!: (response: Response) => void;
+  let loaded = false;
+  await render(async (url, init) => {
+    if (String(url).endsWith("persistent-sessions")) return Response.json({ sessions: team });
+    if (init?.method === "PUT") return Response.json({}, { status });
+    if (loaded) return new Promise(resolve => { refresh = resolve; });
+    loaded = true;
+    return Response.json({ settings });
+  });
+
+  const form = view.container.querySelector("form")!;
+  const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  button.focus();
+  await save();
+  const notice = document.activeElement;
+  expect(notice?.textContent).toContain(status === 409 ? "Someone else" : "Saved.");
+  expect(form.contains(notice)).toBe(true);
+  expect(view.container.querySelector('[data-slot="frame-loading"]')).toBeNull();
+  expect(button.disabled).toBe(true);
+
+  await act(async () => refresh(Response.json({ settings: { ...settings, version: 3, interval_days: 15 } })));
+  expect(document.activeElement).toBe(notice);
+  expect(button.disabled).toBe(false);
+  expect(form.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe(status === 409 ? "7" : "15");
+});
