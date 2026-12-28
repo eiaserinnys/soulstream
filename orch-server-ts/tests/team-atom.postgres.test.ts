@@ -1,3 +1,7 @@
+import { registerSessionHistoryRoutes } from "../src/session/session_history_routes.js";
+import { createSessionResourceAccessProvider } from "../src/session/session_resource_access.js";
+import { createLiveSessionHistoryProvider } from "../src/runtime/live_session_history_provider.js";
+import { isPersistentJevCandidatesDebugEvent } from "@soulstream/wire-schema/persistent-jev-candidates";
 import { readFolderPolicy } from "../src/board/folder_policy.js";
 import { encodeArchive, decodeArchive } from "../src/archive/archive_format.js";
 import { createPersistentContextService } from "../src/persistent-context/persistent_context_service.js";
@@ -540,9 +544,55 @@ it("checks the pending sender and private stream before any personal key use", a
     await sql`UPDATE sessions SET pas_kind='team',agent_owner_user_id=null WHERE session_id='pas'`;
     expect((await run()).observation?.selected).toHaveLength(1);
     await sql`UPDATE sessions SET pas_kind=null,agent_owner_user_id=${a} WHERE session_id='pas'`;
+    // Before sharing, the owner can recall documents and pages across folders.
+    const [extra] = await sql`INSERT INTO roles(name) VALUES ('Owner only') RETURNING id`;
+    await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level)
+      VALUES (${extra!.id},'folder','hidden','view')`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+      VALUES (${extra!.id},'user',${a})`;
+    const unshared = await run();
+    expect(unshared.observation?.selected).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "document", document_id: "doc" }),
+      expect.objectContaining({ kind: "page", page_id: "page" }),
+    ]));
+    call.mockClear();
     await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'user',${b})`;
-    await run();
+    const shared = await run();
     expect(call).not.toHaveBeenCalled();
+    const debug = { ...payload, observation: shared.observation };
+    expect(isPersistentJevCandidatesDebugEvent(debug)).toBe(true);
+    expect(shared.observation?.selected).toEqual([expect.objectContaining({ document_id: "visible" })]);
+    const [savedRow] = await sql`INSERT INTO events(session_id,id,event_type,payload)
+      VALUES ('pas',6,'debug',${sql.json(JSON.parse(JSON.stringify(debug)))}) RETURNING payload`;
+    expect(JSON.stringify(savedRow!.payload)).not.toContain("HIDDEN");
+
+    const viewer = await readFolderPolicy(sql, b);
+    expect(viewer.allows("private", "view")).toBe(true);
+    expect(viewer.allows("hidden", "view")).toBe(false);
+    const history = createLiveSessionHistoryProvider({
+      sqlResolver: { resolveSql: async () => sql as unknown as LivePostgresSql, close: async () => {} },
+    });
+    const app = Fastify();
+    registerSessionHistoryRoutes(app, {
+      provider: history,
+      closeAfterHistorySync: true,
+      accessProvider: createSessionResourceAccessProvider({
+        accessProvider: { resolveAccess: () => ({ restricted: true, policy: viewer, allowedFolderIds: viewer.visible }) },
+        repository: {
+          getSessionAccessRecord: async sessionId => {
+            const [row] = await sql`SELECT folder_id FROM sessions WHERE session_id=${sessionId}`;
+            return row ? { sessionId, folderId: row.folder_id } : null;
+          },
+          listFoldersForAccess: async () => sql<{ id: string }[]>`SELECT id FROM folders`,
+        },
+      }),
+    });
+    const replay = await app.inject("/api/sessions/pas/events?lastEventId=5");
+    await app.close();
+    expect(replay.statusCode).toBe(200);
+    expect(replay.body).toContain("persistent_jev_candidates");
+    expect(replay.body).toContain("visible");
+    expect(replay.body).not.toContain("HIDDEN");
   } finally {
     call.mockRestore();
     await db.cleanup();

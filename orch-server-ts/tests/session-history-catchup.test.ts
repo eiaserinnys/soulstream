@@ -162,9 +162,9 @@ it("only sends private frames to already open owner streams, with no cursor or r
   });
   const base = await app.listen({ host: "127.0.0.1", port: 0 });
   const controller = new AbortController();
-  async function open(person: string, last = 7) {
+  async function open(person: string, last = 7, headers: Record<string, string> = {}) {
     const response = await fetch(base + "/api/sessions/s/events?lastEventId=" + last, {
-      headers: { person },
+      headers: { person, ...headers },
       signal: controller.signal,
     });
     const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
@@ -175,6 +175,7 @@ it("only sends private frames to already open owner streams, with no cursor or r
   }
   try {
     const owner = await open("owner"),
+      agent = await open("owner", 7, { "x-soulstream-agent-session-id": "agent" }),
       admin = await open("admin"),
       service = await open("service");
     const send = personalMatches.recipient("s", "owner")!;
@@ -188,11 +189,12 @@ it("only sends private frames to already open owner streams, with no cursor or r
     });
     expect(parseFrames((await owner.read()).value!)[0]).toMatchObject({
       event: "personal_atom_matches",
+      data: { _live_only: true, input_id: "input" },
       id: undefined,
     });
     await open("owner", 1);
     for (const listener of externalReaders) expect(listener).not.toHaveBeenCalled();
-    for (const stream of [admin, service, late]) {
+    for (const stream of [agent, admin, service, late]) {
       expect(
         await Promise.race([stream.read(), new Promise((resolve) => setTimeout(() => resolve("quiet"), 25))]),
       ).toBe("quiet");

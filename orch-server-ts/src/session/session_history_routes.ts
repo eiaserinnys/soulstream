@@ -372,7 +372,9 @@ async function sendSessionEventsStream(
 ): Promise<FastifyReply> {
   const sessionId = sessionParams(request).session_id;
   if (!(await ensureSessionAccess(options, request, reply))) return reply;
-  const person = await options.person?.(request).catch(() => null);
+  const person = request.headers["x-soulstream-agent-session-id"] === undefined
+    ? await options.person?.(request).catch(() => null)
+    : null;
   const releaseObserver = options.foregroundObservers?.observe(sessionId);
   let pendingLiveEvents: Record<string, unknown>[] = [];
   let liveStream: ReturnType<typeof createSseStream>["stream"] | null = null;
@@ -459,7 +461,7 @@ async function sendSessionEventsStream(
       push(": keepalive\n\n");
     }, options.keepaliveMs ?? DEFAULT_KEEPALIVE_MS);
     const leave = person && options.personalMatches?.subscribe(sessionId, person.id, event =>
-      push(formatSessionHistorySseFrame({ event: event.type, data: JSON.stringify(event) })));
+      push(formatSessionHistorySseFrame({ event: event.type, data: JSON.stringify({ ...event, _live_only: true }) })));
     let cleaned = false;
     const cleanup = () => {
       if (cleaned) return;
