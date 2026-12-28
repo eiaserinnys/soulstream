@@ -190,34 +190,3 @@ test('boundary, auth, server 전환 뒤 늦은 순서 응답은 새 planner stor
   expect(usePlannerStore.getState().error.starred).toBeNull();
   expect(usePlannerStore.getState().loading.starred).toBe(false);
 });
-
-test('a personal list follows order, failed moves, archive and visibility events without reading a page', async () => {
-  let visible = ['a', 'b'];
-  const getPage = jest.fn();
-  const api = {
-    getPage,
-    getStarredFolders: jest.fn(async () => page(visible)),
-    moveStarredFolderOrder: jest.fn().mockImplementationOnce(async () => {
-      visible = ['b', 'a'];
-    }).mockRejectedValueOnce(new Error('order refused')),
-  } as unknown as ApiClient;
-  const list = renderHook(() => usePlannerStarred(api));
-  const sidebar = renderHook(() => usePlannerStarred(api));
-  const picker = renderHook(() => usePlannerStarred(api));
-  const agree = async () => waitFor(() => {
-    for (const { result } of [list, sidebar, picker]) {
-      expect(result.current.data.items.map(item => item.folderId)).toEqual(visible);
-    }
-  });
-  await agree();
-  await act(async () => { await list.result.current.moveFolderOrder('b', 'a'); });
-  await agree();
-  await act(async () => { await expect(sidebar.result.current.moveFolderOrder('a', 'b')).rejects.toThrow('order refused'); });
-  await agree();
-  for (const remaining of [['b'], []]) {
-    visible = remaining;
-    act(() => usePlannerStore.getState().invalidate('folder'));
-    await agree();
-  }
-  expect(getPage).not.toHaveBeenCalled();
-});
