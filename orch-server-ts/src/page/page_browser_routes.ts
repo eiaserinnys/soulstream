@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { blockDto, pageDto } from "../planner/planner_repository_reads.js";
 import { browserStars, starEmail, starViewer, changeProjectStar, projectStars } from "../planner/person_stars.js";
 import { pageIdentityError } from "../page/page_identity_error.js";
 import { pageCall, readFolders, type PageAction } from "./page_access.js";
@@ -155,7 +157,9 @@ async function authorize(request: FastifyRequest, reply: FastifyReply, options: 
     const viewer = sql && await starViewer(sql,starEmail(request,email),readFolders());
     if (viewer && sql && changingStar) {
       const {pageId} = request.params as {pageId:string};
-      const [page] = await sql`SELECT f.id AS project FROM pages p LEFT JOIN folders f ON f.project_page_id=p.id WHERE p.id=${pageId}`;
+      const [page] = await sql`
+        SELECT f.id AS project, f.name AS title, p.id, p.version, p.archived, p.created_at, p.updated_at
+        FROM pages p LEFT JOIN folders f ON f.project_page_id=p.id WHERE p.id=${pageId}`;
       if (!page) return errorReply(reply,404,"PAGE_NOT_FOUND","page not found: "+pageId);
       if (page.project) {
         if (!viewer.userId) return errorReply(reply,403,"PERSON_REQUIRED","A person is required");
@@ -164,9 +168,22 @@ async function authorize(request: FastifyRequest, reply: FastifyReply, options: 
         const parsed = starredSchema.safeParse(request.body ?? {});
         if (!parsed.success) return invalid(reply,parsed.error.message);
         const starred = parsed.data.starred;
-        const {pageVersion:version,changed} = await changeProjectStar(sql,viewer,pageId,{starred});
-        if (changed) options.onPageUpdated?.({pageId,version});
-        return reply.send({page:{id:pageId,version,metadata:{starred}},blocks:[],temp_id_mapping:{}});
+        // Folder view grants the folder name. Only page readers get the document.
+        const readable = !access.restricted || await (await options.pageAccess?.())?.can(pageId, "view");
+        const [content] = readable ? await sql<{ title: string; metadata: Record<string, unknown> }[]>`
+          SELECT title, metadata FROM pages WHERE id = ${pageId}` : [];
+        const blocks = readable
+          ? (await sql`SELECT * FROM blocks WHERE page_id = ${pageId} ORDER BY position_key, id`).map(blockDto)
+          : [];
+        const { pageVersion: version, changed } = await changeProjectStar(sql, viewer, pageId, { starred });
+        if (changed) options.onPageUpdated?.({ pageId, version });
+        // The response has its own ID without creating a page history entry.
+        return reply.send({
+          page: pageDto({ ...page, ...content, version, metadata: { ...content?.metadata, starred } }),
+          blocks,
+          operation: { id: randomUUID() },
+          temp_id_mapping: {},
+        });
       }
     }
     if (access.restricted !== false) {

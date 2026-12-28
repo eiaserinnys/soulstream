@@ -146,6 +146,25 @@ it("projects personal stars across the HTTP routes without opening project pages
     ] as const) {
       await service.createPage({
         page: { id, title, dailyDate: null },
+        initialCommand:
+          id === "p1"
+            ? {
+                type: "batch_operations",
+                operations: [
+                  {
+                    op: "create_block",
+                    tempId: "description",
+                    parentId: null,
+                    parentTempId: null,
+                    afterBlockId: null,
+                    afterTempId: null,
+                    blockType: "paragraph",
+                    text: "Private description",
+                    properties: {},
+                  },
+                ],
+              }
+            : undefined,
         actor,
         idempotencyKey: "create_page:a:" + id,
       });
@@ -156,7 +175,17 @@ it("projects personal stars across the HTTP routes without opening project pages
     updates.length = 0;
     const answer = await patch("p1", "reader@test");
     expect(answer.json()).toEqual({
-      page: { id: "p1", version: 1, metadata: { starred: true } },
+      page: {
+        id: "p1",
+        title: "One",
+        version: 1,
+        archived: false,
+        daily_date: null,
+        created_at: expect.any(String),
+        updated_at: expect.any(String),
+        metadata: { starred: true },
+      },
+      operation: { id: expect.any(String) },
       blocks: [],
       temp_id_mapping: {},
     });
@@ -174,6 +203,13 @@ it("projects personal stars across the HTTP routes without opening project pages
     allowed = ["f1", "f2"];
     expect((await get("/api/folders/f1", "reader@test")).folder.starred).toBe(true);
     for (const id of ["p1", "p2", "p3", "p1"]) expect((await patch(id, "oauth")).statusCode).toBe(200);
+    const readable = (await patch("p1")).json();
+    expect(readable.page).toEqual((await get("/api/pages/p1")).page);
+    expect(readable.page.title).toBe("Secret");
+    expect(readable.blocks).toEqual([
+      expect.objectContaining({ block_type: "paragraph", text: "Private description" }),
+    ]);
+    expect(readable.operation.id).toEqual(expect.any(String));
     expect((await get("/api/folders/f1", "oauth")).folder.starred).toBe(true);
     expect((await patch("p3", "oauth", false)).statusCode).toBe(200);
     expect((await get("/api/folders/f3")).folder.starred).toBe(false);
