@@ -7,8 +7,7 @@ import { flushSync } from "react-dom";
 import { type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useDashboardStore } from "@seosoyoung/soul-ui";
-import type { CatalogFolder, CatalogFolderReorderItem } from "@seosoyoung/soul-ui";
+import { useDashboardStore, type CatalogFolder, type CatalogFolderReorderItem } from "@seosoyoung/soul-ui";
 
 import { V3Navigation } from "./V3Navigation";
 import { createDomView } from "../tests/dom_test_helpers";

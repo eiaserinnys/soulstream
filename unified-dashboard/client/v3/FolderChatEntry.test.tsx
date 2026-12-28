@@ -8,6 +8,10 @@ import type { SessionSummary } from "@seosoyoung/soul-ui";
 import { FolderDetailPane } from "./FolderDetailPane";
 import { SessionMenuProvider } from "./SessionMenuProvider";
 
+vi.mock("@seosoyoung/soul-ui", async importOriginal => ({
+  ...await importOriginal<typeof import("@seosoyoung/soul-ui")>(),
+  useAuth: () => ({ user: null, isLoading: false, isAuthenticated: false }),
+}));
 vi.mock("./FolderInlineBoard", () => ({ FolderInlineBoard: () => null }));
 vi.mock("./FolderCardSection", () => ({ FolderCardSection: () => null }));
 vi.mock("./prepare-session-menu-succession", () => ({
