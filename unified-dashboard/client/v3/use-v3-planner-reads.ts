@@ -323,6 +323,9 @@ export function usePlannerCollections({
     selectedProject,
     starredFolders,
     starredFoldersHasMore: Boolean(starredFolderIndex.data?.nextCursor),
+    starredFoldersComplete: starredFolderIndex.status === "ready"
+      && starredFolderIndex.data?.nextCursor === null
+      && isStarredFolderRefreshCurrent(starredLoadedRefreshKey, refreshKeys.starred),
     starredFoldersLoading: !starredFolderIndex.data && (starredFolderIndex.status === "loading"
       || !isStarredFolderRefreshCurrent(starredLoadedRefreshKey, refreshKeys.starred)),
     starredFoldersLoadingMore,

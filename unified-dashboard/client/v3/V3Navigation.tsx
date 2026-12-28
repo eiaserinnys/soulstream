@@ -51,6 +51,7 @@ export function V3Navigation({
   selectedFolderId,
   starredFolders,
   starredFoldersHasMore,
+  starredFoldersComplete,
   starredFoldersLoading,
   completedFolderIds,
   onLoadMoreStarredFolders,
@@ -73,6 +74,7 @@ export function V3Navigation({
   selectedFolderId: string | null;
   starredFolders: readonly StarredPlannerFolder[];
   starredFoldersHasMore: boolean;
+  starredFoldersComplete: boolean;
   starredFoldersLoading: boolean;
   completedFolderIds: ReadonlySet<string>;
   onLoadMoreStarredFolders(): void;
@@ -206,7 +208,9 @@ export function V3Navigation({
     return folderStarredState(
       folder.projectPageId,
       folderStarChanges,
-      folder.starred === true || starredFolderIds.includes(folder.projectPageId),
+      showPlanner && starredFoldersComplete
+        ? starredFolderIds.includes(folder.projectPageId)
+        : folder.starred === true || starredFolderIds.includes(folder.projectPageId),
     );
   };
 

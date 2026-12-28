@@ -7,6 +7,7 @@ import { flushSync } from "react-dom";
 import { type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mergeCatalogSessionsDelta } from "../../../packages/soul-ui/src/hooks/session-catalog-helpers";
 import type { CatalogFolder, CatalogFolderReorderItem } from "@seosoyoung/soul-ui";
 
 import { resetFolderStarChangesForTest } from "./folder-star-store";
@@ -131,10 +132,11 @@ describe("V3Navigation frame contract", () => {
         : page,
     }));
     vi.stubGlobal("fetch", request);
-    flushSync(() => root.render(navigation({
-      showPlanner: false,
-      folders: [{ ...folder("project", "Project"), projectPageId: page.id, starred: true }],
-    })));
+    const liveFolder = { ...folder("project", "Project"), projectPageId: page.id };
+    const initial = { folders: [{ ...liveFolder, starred: true }], sessions: {} };
+    flushSync(() => root.render(navigation({ showPlanner: false, folders: initial.folders })));
+    const merged = mergeCatalogSessionsDelta(initial, [{ ...liveFolder, name: "Renamed" }], {});
+    flushSync(() => root.render(navigation({ showPlanner: false, folders: merged.folders })));
 
     const row = container.querySelector('[data-testid="v3-project-row-project"]')!;
     flushSync(() => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
@@ -151,6 +153,23 @@ describe("V3Navigation frame contract", () => {
       }));
       expect(menu.textContent).toContain("별표 추가");
     });
+  });
+
+  it("uses the catalog for a partial planner list and follows a complete refresh", () => {
+    const folders = [{ ...folder("project", "Project"), projectPageId: STARRED_PAGE_FIXTURE.id, starred: true }];
+    flushSync(() => root.render(navigation({ folders, starredFolders: [STARRED_PAGE] })));
+    const row = container.querySelector('[data-testid="v3-project-row-project"]')!;
+    flushSync(() => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    const menu = container.querySelector('[data-testid="v3-context-menu"]')!;
+    expect(menu.textContent).toContain("별표 해제");
+
+    flushSync(() => root.render(navigation({
+      folders, starredFoldersHasMore: true, starredFoldersComplete: false,
+    })));
+    expect(menu.textContent).toContain("별표 해제");
+
+    flushSync(() => root.render(navigation({ folders })));
+    expect(menu.textContent).toContain("별표 추가");
   });
 
   it("opens the folder context menu from the drag handle", () => {
@@ -194,6 +213,7 @@ function navigation(overrides: Partial<ComponentProps<typeof V3Navigation>> = {}
       selectedFolderId={null}
       starredFolders={[]}
       starredFoldersHasMore={false}
+      starredFoldersComplete={true}
       starredFoldersLoading={false}
       completedFolderIds={new Set()}
       onLoadMoreStarredFolders={vi.fn()}
