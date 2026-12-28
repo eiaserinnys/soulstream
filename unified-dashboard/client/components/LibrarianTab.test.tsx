@@ -33,6 +33,19 @@ it.each("not_configured busy multi_user_off not_team not_persistent archived adm
   expect(content()?.includes("Checks can’t run.")).toBe(blocked);
 });
 
+it("shows the scheduled time when busy before the next check", async () => {
+  const next = new Date(Date.now() + 60_000);
+  await render(async () => Response.json({ settings: { ...settings, reason: "busy", next_run_at: next.toISOString() }, sessions: team }));
+  expect(content()).toContain(`Next check ${next.toLocaleString(en.language)}`);
+  expect(content()).not.toContain(en.t("settings.tabs.librarian.reasons.busy"));
+});
+
+it.each([null, "invalid"])("shows busy without a valid next check (%s)", async next_run_at => {
+  await render(async () => Response.json({ settings: { ...settings, reason: "busy", next_run_at }, sessions: team }));
+  expect(content()).toContain(en.t("settings.tabs.librarian.reasons.busy"));
+  expect(content()).not.toContain("Next check");
+});
+
 it("guides setup and hides unavailable identifiers and unknown codes", async () => {
   await render(async () => Response.json({ settings: { ...settings, reason: "unexpected_code" }, sessions: [] }));
   expect(content()).toContain("Make team assistant");

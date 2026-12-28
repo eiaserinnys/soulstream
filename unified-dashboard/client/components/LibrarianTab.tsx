@@ -120,6 +120,9 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
     if ("assistant" in patch) refuse("");
   };
   const blocked = data.reason && !["busy", "not_configured"].includes(data.reason);
+  const nextRun = data.next_run_at ? Date.parse(data.next_run_at) : NaN;
+  const now = Date.now();
+  const displayReason = data.reason === "busy" && nextRun > now ? null : data.reason;
   return <form className="space-y-4 [overflow-wrap:anywhere]" onSubmit={event => {
     event.preventDefault();
     void save(draft, data.version);
@@ -128,7 +131,7 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
       <p>{data.last_run_at ? [label("last"), date(data.last_run_at), data.last_result && label(data.last_result)].join(" ") : label("never")}</p>
       {blocked && data.reason
         ? <V3ErrorNotice message={label("blocked") + " " + reason(data.reason)} />
-        : <p>{data.reason ? reason(data.reason) : data.next_run_at && [label("next"), Date.parse(data.next_run_at) <= Date.now() ? label("soon") : date(data.next_run_at)].join(" ")}</p>}
+        : <p>{displayReason ? reason(displayReason) : data.next_run_at && [label("next"), nextRun <= now ? label("soon") : date(data.next_run_at)].join(" ")}</p>}
     </div>
     <div className="flex flex-col gap-2">
       {!team.length && <p>{label("guide")}</p>}
