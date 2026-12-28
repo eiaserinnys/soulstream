@@ -879,3 +879,31 @@ it("preserves folders and invitations when adding Knowledge and an optional role
     await cleanup();
   }
 }, 60000);
+
+it("adds empty external references without changing existing cards", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const shape = async () => ({
+      column: await sql`select data_type, is_nullable, column_default from information_schema.columns
+        where table_schema=current_schema() and table_name='cards' and column_name='external_refs'`,
+      checks: await sql`select conname, pg_get_constraintdef(oid) as definition from pg_constraint
+        where conrelid='cards'::regclass and contype='c' order by conname`,
+    });
+    const fresh = await shape();
+    await sql`alter table cards drop column external_refs`;
+    const owner = (await sql`insert into users(email) values ('refs@test') returning id`)[0]!.id;
+    await sql`insert into folders(id,name,created_by_user_id) values ('refs','Refs',${owner})`;
+    await sql`insert into cards(id,folder_id,position_key,title,created_by_user_id)
+      values ('a','refs','a','First',${owner}), ('b','refs','b','Second',${owner})`;
+    const rows = () => sql`select * from cards order by id`;
+    const before = await rows();
+    await sql.unsafe(readFileSync(new URL(
+      "../../packages/db-schema/sql/migrations/060_card_external_refs.sql", import.meta.url,
+    ), "utf8"));
+    expect(await rows()).toEqual(before.map(row => ({ ...row, external_refs: [] })));
+    expect(await shape()).toEqual(fresh);
+    await expect(sql`update cards set external_refs='{}'::jsonb`).rejects.toMatchObject({ code: "23514" });
+  } finally {
+    await cleanup();
+  }
+}, 60000);

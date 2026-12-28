@@ -3513,6 +3513,7 @@ CREATE TABLE IF NOT EXISTS cards (
     request              TEXT NOT NULL DEFAULT '',
     attachments          JSONB NOT NULL DEFAULT '[]'::jsonb,
     attachment_refs      JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(attachment_refs) = 'array'),
+    external_refs        JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(external_refs) = 'array'),
     items                JSONB NOT NULL DEFAULT '[]'::jsonb,
     now                  JSONB,
     brief                TEXT NOT NULL DEFAULT '',
