@@ -27,7 +27,7 @@ function resourceKey(resource: Resource) {
 
 export interface Catalog {
   settingsPages?: string[];
-  roles: (Named & { teamEntries?: TeamGrant[]; entries: Entry[]; backendEntries?: Rule[]; settingsEntries?: { settingsId: string }[] })[];
+  roles: (Named & { systemKey?: string | null; teamEntries?: TeamGrant[]; entries: Entry[]; backendEntries?: Rule[]; settingsEntries?: { settingsId: string }[] })[];
   groups: (Named & { memberIds: string[] })[];
   agents?: Agent[];
   categories?: Category[];

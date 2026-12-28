@@ -460,6 +460,8 @@
       "edit": "Edit",
       "manage": "Manage"
     },
+    "membersHelp": "By default, this role only gives access to the Knowledge folder. A model account is separate.",
+    "membersUnavailable": "This role is unavailable. No invitation was created.",
     "invite": "Invite",
     "revoke": "Revoke",
     "link": "Share this single-use link privately. It expires in 7 days.",

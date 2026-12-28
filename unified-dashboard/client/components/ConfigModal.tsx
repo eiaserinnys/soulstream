@@ -342,7 +342,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
               ) : selectedDefinition?.id === "access_explain" ? (
                 <AccessExplainTab request={api?.request} />
               ) : selectedDefinition?.id === "users" ? (
-                <UserManagementTab isAdmin={isAdmin} onMultiUserSaved={switchSaved} onHandover={() => openTab("agent_owners", () => {})} onOpenAccessExplain={() => openTab("access_explain", () => {})} request={api?.request} initialEditor={userEditor} />
+                <UserManagementTab active={open && !detailHidden} isAdmin={isAdmin} onMultiUserSaved={switchSaved} onHandover={() => openTab("agent_owners", () => {})} onOpenAccessExplain={() => openTab("access_explain", () => {})} request={api?.request} initialEditor={userEditor} />
               ) : selectedDefinition?.id === "notifications" ? (
                 open && !detailHidden ? <NotificationsSettingsTab key={userEmail} email={userEmail} request={api?.request} /> : null
               ) : selectedDefinition?.id === "login" ? (
