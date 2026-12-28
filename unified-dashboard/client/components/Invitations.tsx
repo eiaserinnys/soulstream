@@ -12,10 +12,12 @@ const path = "/api/admin/invitations";
 export function Invitations({
   request,
   refresh = 0,
+  active = true,
   membersName = "Members",
 }: {
   request: typeof fetch;
   refresh?: number;
+  active?: boolean;
   membersName?: string;
 }) {
   const { t } = useTranslation();
@@ -45,7 +47,10 @@ export function Invitations({
       current = false;
     };
   }, [request, refresh, revision]);
-  const available = status?.membersAvailable === true;
+  useEffect(() => {
+    if (!active) setMembers(false);
+  }, [active]);
+  const available = active && status?.membersAvailable === true;
   async function change(id?: string) {
     setBusy(true);
     setError("");

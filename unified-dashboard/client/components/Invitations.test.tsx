@@ -167,3 +167,90 @@ it("allows plain submission while loading or after a failed read", async () => {
     await view.dispose();
   }
 });
+
+vi.mock("@seosoyoung/soul-ui", async (original) => ({
+  ...(await original<typeof import("@seosoyoung/soul-ui")>()),
+  useAuth: () => ({
+    isLoading: false,
+    authEnabled: true,
+    isAuthenticated: true,
+    user: { email: "admin@example.org", isAdmin: true },
+  }),
+}));
+
+it("clears only the grant on All settings → Users in the narrow modal", async () => {
+  const { ConfigModal } = await import("./ConfigModal");
+  const view = createDomView();
+  const posts: unknown[] = [];
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media,
+    matches: media.includes("max-width"),
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+  }));
+  const request: typeof fetch = async (path, init) => {
+    if (String(path).endsWith("/multi-user"))
+      return Response.json({ enabled: true, version: 1, people: [] });
+    if (String(path).endsWith("/invitations")) {
+      if (init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return Response.json({ token: "sample" });
+      }
+      return Response.json({ membersAvailable: true, invitations: [] });
+    }
+    return Response.json({ users: [], roles: [], categories: [] });
+  };
+  vi.stubGlobal("fetch", request);
+  const box = () =>
+    document.querySelector<HTMLElement>("form [role=checkbox]")!;
+  const users = () =>
+    act(async () => {
+      const tabs = document.querySelectorAll<HTMLButtonElement>(
+        "[data-testid=config-category-nav] button",
+      );
+      [...tabs].find((tab) => tab.textContent === "사용자")!.click();
+    });
+  try {
+    await view.render(<ConfigModal open onOpenChange={vi.fn()} />);
+    await users();
+    await enterEmail(document.body);
+    await act(async () => {
+      const role = document.querySelector<HTMLInputElement>(
+        'input[placeholder="역할 이름"]',
+      )!;
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(role, "Draft");
+      role.dispatchEvent(new Event("input", { bubbles: true }));
+      box().click();
+    });
+    expect(box().getAttribute("aria-checked")).toBe("true");
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>(".config-back")!.click(),
+    );
+    expect(
+      document
+        .querySelector(".config-layout")
+        ?.getAttribute("data-mobile-index"),
+    ).toBe("true");
+    await users();
+    expect(box().getAttribute("aria-checked")).toBe("false");
+    expect(
+      document.querySelector<HTMLInputElement>(
+        'input[placeholder="역할 이름"]',
+      )!.value,
+    ).toBe("Draft");
+    const email = document.querySelector<HTMLInputElement>(
+      "form input[type=email]",
+    )!;
+    expect(email.value).toBe("a@example.org");
+    await act(async () => email.form!.requestSubmit());
+    expect(posts).toEqual([{ email: "a@example.org" }]);
+  } finally {
+    await view.dispose();
+    vi.unstubAllGlobals();
+  }
+}, 30000);

@@ -72,7 +72,7 @@ const EMPTY_FORM: UserFormState = {
   roleIds: [],
 };
 
-export function UserManagementTab({ onMultiUserSaved, isAdmin, request = fetch, initialEditor, onHandover, onOpenAccessExplain }: { onMultiUserSaved?(enabled: boolean): void; isAdmin?: boolean; onHandover?: () => void; onOpenAccessExplain?: () => void; initialEditor?: "edit"; request?: typeof fetch } = {}) {
+export function UserManagementTab({ active = true, onMultiUserSaved, isAdmin, request = fetch, initialEditor, onHandover, onOpenAccessExplain }: { active?: boolean; onMultiUserSaved?(enabled: boolean): void; isAdmin?: boolean; onHandover?: () => void; onOpenAccessExplain?: () => void; initialEditor?: "edit"; request?: typeof fetch } = {}) {
   const { t } = useTranslation();
   const initializedEditor = useRef(false);
   const saveInFlight = useRef(false);
@@ -219,7 +219,7 @@ export function UserManagementTab({ onMultiUserSaved, isAdmin, request = fetch, 
         setRefresh(value => value + 1);
         void load(true);
       }} />}
-      <Invitations request={request} refresh={refresh} membersName={catalog.roles.find(role => role.systemKey === "members")?.name} />
+      <Invitations active={active} request={request} refresh={refresh} membersName={catalog.roles.find(role => role.systemKey === "members")?.name} />
       <RolesAndGroups onOpenAccessExplain={onOpenAccessExplain} unavailable={loading || !!loadError} catalog={catalog} folders={folders} users={users} request={request} reload={load}/>
       {error && (
         <div data-v3-selectable-content="true" className="rounded-floor border border-accent-red/40 bg-accent-red/10 px-3 py-2 text-sm text-destructive-foreground">
