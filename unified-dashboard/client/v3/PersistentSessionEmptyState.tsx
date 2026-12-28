@@ -23,7 +23,7 @@ export function PersistentSessionEmptyState({ api, defaults, isAdmin, onOpenCodi
 }) {
   const { t } = useTranslation();
   const bootstrapEnabled = defaults.bootstrap_enabled === true;
-  const reason = defaults.unavailable_reason;
+  const { main_unavailable_reason: reason = defaults.unavailable_reason } = defaults;
   const setupPending = useContext(BackendSetupPending);
   const canBootstrap = bootstrapEnabled && !reason && !setupPending;
   const [state, setState] = useState<Bootstrap>({ phase: 'idle' });
@@ -70,7 +70,7 @@ export function PersistentSessionEmptyState({ api, defaults, isAdmin, onOpenCodi
     </FrameNotice>;
     return <FrameLoading label={t("persistent.empty.creating")} data-testid="persistent-empty-creating" />;
   }
-  // 서버가 보낸 사유(unavailable_reason)는 기술 문장이라 화면에 그리지 않는다. canBootstrap 판정에만 쓴다.
+  // 서버가 보낸 사유는 기술 문장이라 화면에 그리지 않는다. canBootstrap 판정에만 쓴다.
   if (bootstrapEnabled) return <FrameNotice data-testid="persistent-empty-unavailable">
     <div className="persistent-empty-state persistent-empty-state--steps">
       {isAdmin

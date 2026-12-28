@@ -1,3 +1,4 @@
+import { requireMainPasAdmin } from "./main_pas.js";
 import { randomUUID } from "node:crypto";
 import { recordChange } from "../audit/audit_writer.js";
 import { boardAuditActor } from "../audit/board_audit_actor.js";
@@ -86,9 +87,10 @@ export class SessionDeletionRepository implements SessionDeletionRepositoryPort 
     const sql = await this.sqlResolver.resolveSql();
     const updatedCards: SessionDeletionCardUpdate[] = [];
     await sql.begin(async (transaction) => {
-      const [session] = await transaction<{ display_name: string | null; folder_id: string | null }[]>`
-        SELECT display_name, folder_id FROM sessions WHERE session_id = ${input.sessionId} FOR UPDATE
+      const [session] = await transaction<{ display_name: string | null; folder_id: string | null; pas_kind: string | null }[]>`
+        SELECT display_name, folder_id, pas_kind FROM sessions WHERE session_id = ${input.sessionId} FOR UPDATE
       `;
+      if (session?.pas_kind === "main") await requireMainPasAdmin(transaction, input.actor);
       const actor = session ? await boardAuditActor(transaction, input.actor ?? { actorSessionId: null }) : undefined;
       const cards = await transaction<CardRow[]>`
         SELECT * FROM cards

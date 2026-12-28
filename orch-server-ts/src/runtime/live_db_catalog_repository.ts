@@ -1,3 +1,4 @@
+import { requireMainPasAdmin, fixedName } from "../session/main_pas.js";
 import { effectiveSessionPerson } from "../session/effective_session_person.js";
 import type { InMemoryNodeRegistry } from "../node/registry.js";
 import { hasOwn } from "../http/route_validation.js";
@@ -20,6 +21,7 @@ import type {
 import type { PushSessionReviewState } from "../push/push_notifier.js";
 import {
   firstAllowedSessionFolderId,
+  SessionResourceAccessError,
   type SessionResourceAccessRepository,
 } from "../session/session_resource_access.js";
 import {
@@ -149,6 +151,7 @@ export type ListSessionSnapshotsInput = LoadSessionSnapshotInput & {
 };
 
 export type CreateLiveDbCatalogRepositoryOptions = {
+  readonly syncMainPasName?: (id: string) => Promise<void>;
   readonly provisionHome?: import("../folders/homes.js").HomeProvisioner;
   readonly systemTimezone?: () => string;
   readonly sql?: LivePostgresSql;
@@ -200,7 +203,7 @@ export function createLiveDbCatalogRepository(
         throw new Error("searchDbConnectionFactory is required");
       },
     };
-  const adminUsersRepository = createIdentityAwareAdminUsersRepository({ sqlResolver, provisionHome: options.provisionHome, atomConfig: options.configProvider?.getConfig });
+  const adminUsersRepository = createIdentityAwareAdminUsersRepository({ sqlResolver, syncMainPasName: options.syncMainPasName, provisionHome: options.provisionHome, atomConfig: options.configProvider?.getConfig });
   const agentPortraitRepository = createLiveAgentPortraitRepository(sqlResolver, options.warn);
   const agentPortraitUrl: AgentPortraitUrlResolver = (agentId) =>
     agentPortraitUrlFor(agentPortraitRepository, agentId);
@@ -749,15 +752,21 @@ function createSessionCatalogProvider(
       }
       return moved;
     },
-    async getSessionDeleteTarget(sessionId) {
+    async requireRenameAllowed(sessionId) {
+      const sql = await sqlResolver.resolveSql();
+      const [main] = await sql`SELECT 1 FROM sessions WHERE session_id=${sessionId} AND pas_kind='main'`;
+      if (main) throw new SessionResourceAccessError("MAIN_PAS_NAME", fixedName, 409);
+    },
+    async getSessionDeleteTarget(sessionId, actor) {
       const sql = await sqlResolver.resolveSql();
       const rows = await sql`
-        SELECT node_id, status
+        SELECT node_id, status, pas_kind
         FROM sessions
         WHERE session_id = ${sessionId}
         LIMIT 1
       `;
       if (!rows[0]) return null;
+      if (rows[0].pas_kind === "main") await requireMainPasAdmin(sql, actor);
       return {
         nodeId: nonEmptyStringOrNull(rows[0].node_id),
         status: nonEmptyStringOrNull(rows[0].status),

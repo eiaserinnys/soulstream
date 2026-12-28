@@ -31,6 +31,10 @@ const handOverBody = z.discriminatedUnion("kind", [
   z.object({ ...target, kind: z.literal("persistent_session") }),
 ]);
 
+function isOwnershipConflict(error: unknown) {
+  return error instanceof Error && "code" in error && error.code === "23505";
+}
+
 async function transferAgent(
   tx: LivePostgresSql,
   kind: string,
@@ -48,7 +52,7 @@ async function transferAgent(
       `
     : await tx`
         UPDATE sessions s SET agent_owner_user_id = ${owner},
-          pas_kind = CASE WHEN s.pas_kind='team' THEN 'extra' ELSE s.pas_kind END
+          pas_kind = CASE WHEN s.pas_kind IN ('team','main') THEN 'extra' ELSE s.pas_kind END
         WHERE s.session_id = ${id} AND (${revision}::text IS NULL OR s.xmin::text=${revision})
           AND (s.pas_kind IS DISTINCT FROM 'team' OR s.status NOT IN ('running','initializing'))
           AND (s.agent_owner_user_id IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = s.agent_owner_user_id AND disabled))
@@ -186,8 +190,8 @@ export function registerAgentOwnersRoutes(
       const [previous] = kind === "persistent_session" ? await tx<{ person: string; pas_kind: string | null; folder_id: string | null; agent_id: string | null; status: string }[]>`
         SELECT COALESCE(agent_owner_user_id,created_by_user_id) AS person, pas_kind, folder_id, agent_id, status
         FROM sessions WHERE session_id=${input.id} FOR UPDATE` : [];
-      if (previous?.pas_kind === "team") {
-        if (isSessionActive(previous)) return "agent_changed";
+      if (previous?.pas_kind === "team" || previous?.pas_kind === "main") {
+        if (previous.pas_kind === "team" && isSessionActive(previous)) return "agent_changed";
         if (!recipient.is_admin && !await canReceiveAgent(tx, input.owner_user_id, previous.folder_id, previous.agent_id)) {
           return "recipient_unavailable";
         }
@@ -223,6 +227,9 @@ export function registerAgentOwnersRoutes(
         itemVersion: typeof changed.version === "number" ? changed.version : undefined,
       });
       return "handed_over";
+    }).catch((error: unknown) => {
+      if (isOwnershipConflict(error)) return "agent_changed";
+      throw error;
     });
 
     if (outcome === "recipient_unavailable") return reply.code(422).send({ detail: "Choose an enabled user" });
@@ -276,8 +283,12 @@ export function registerAgentOwnersRoutes(
             refreshBoard = !!pas;
           }
           return status;
+        }).catch((error: unknown) => {
+          if (route === "decide" && isOwnershipConflict(error)) return 409;
+          throw error;
         });
         if (collectUser) await retryAtomHandovers(sql as unknown as SqlClient, provider.atomConfig, collectUser);
+        if (route === "decide" && result === 409) return reply.code(409).send({ detail: "Agent changed. Refresh the list." });
         if (refreshBoard) await provider.broadcastAccessChange?.();
         return reply.code(result).send();
       },
