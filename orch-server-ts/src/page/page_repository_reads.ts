@@ -1,3 +1,4 @@
+import { browserStars, projectStars } from "../planner/person_stars.js";
 import { readFolders } from "./page_access.js";
 import { Buffer } from "node:buffer";
 
@@ -75,10 +76,18 @@ export async function listPages(
   const cursorId = cursor?.id ?? "";
   const starred = input.starred ?? null;
   const folders = readFolders();
+  const viewer = browserStars.getStore();
+  const flags = viewer && projectStars(sql as unknown as import("../runtime/live_db_sql.js").LivePostgresSql,viewer);
   const rows = await sql<readonly PageRow[]>`
     SELECT id, title, NULL::text AS daily_date, version, archived,
            metadata, created_at, updated_at
-    FROM pages
+    FROM (
+      SELECT p.id,p.title,p.version,p.archived,p.created_at,p.updated_at,p.folder_id,
+        CASE WHEN ${!!viewer} AND EXISTS(SELECT 1 FROM folders f WHERE f.project_page_id=p.id)
+          THEN p.metadata || jsonb_build_object('starred',${flags ? sql`p.id IN (SELECT page_id FROM (${flags}) stars WHERE position IS NOT NULL)` : false}::boolean)
+          ELSE p.metadata END AS metadata
+      FROM pages p
+    ) pages
     WHERE archived = FALSE
       AND (${folders === null} OR folder_id = ANY(${sql.array(folders ?? [])}::text[]))
       AND (

@@ -1,3 +1,4 @@
+import { browserStars, projectStars } from "./person_stars.js";
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import { serializeCardRow } from "../folders/folder_contracts.js";
 import { serializeSessionRow } from "../runtime/live_session_serialization.js";
@@ -15,7 +16,13 @@ export class PlannerRepository implements PlannerReadProvider {
   async getStarredFolders(input: PlannerPageInput) {
     const sql = await this.resolver.resolveSql();
     const cursor = decodeStarredFolderCursor(input.cursor);
-    const rows = await sql`
+    const viewer = browserStars.getStore();
+    const rows = viewer ? await sql`
+      SELECT * FROM (${projectStars(sql,viewer)}) stars
+      WHERE position IS NOT NULL AND (${cursor?.position ?? null}::bigint IS NULL
+        OR (position::bigint,page_id) > (${cursor?.position ?? null}::bigint,${cursor?.second ?? ""}))
+      ORDER BY position::bigint,page_id LIMIT ${input.limit+1}
+    ` : await sql`
       SELECT f.id, p.id AS page_id, o.position::text AS position
       FROM planner_starred_page_order o JOIN pages p ON p.id = o.page_id
       JOIN folders f ON f.project_page_id = p.id
@@ -25,7 +32,9 @@ export class PlannerRepository implements PlannerReadProvider {
       ORDER BY o.position, p.id LIMIT ${input.limit + 1}
     `;
     const slice = sliceRows(rows, input.limit, "starred-folder", r => [String(r.position), String(r.page_id)], r => String(r.id));
-    return { items: await loadPlannerFolders(sql, slice.items), nextCursor: slice.nextCursor };
+    const items = await loadPlannerFolders(sql, slice.items);
+    if (viewer) for (const item of items) item.page.metadata = {...item.page.metadata, starred:true};
+    return { items, nextCursor: slice.nextCursor };
   }
   async getToday(): Promise<PlannerTodayDto> {
     const sql = await this.resolver.resolveSql();

@@ -1,4 +1,5 @@
 // 500줄 예외: 페이지 문서와 연결의 수명주기를 한 서비스에서 소유한다.
+import { projectMetadata } from "../planner/person_stars.js";
 import { randomUUID } from "node:crypto";
 import type { HandoverGate } from "../runtime/handover_gate.js";
 
@@ -76,6 +77,7 @@ export interface PageServiceRepository extends PageYjsPersistenceRepository {
 }
 
 export interface PageYjsServiceConfig {
+  starSql?: import("../runtime/live_db_sql.js").LivePostgresSql;
   documentGate?: HandoverGate;
   storeDebounceMs?: number;
   storeMaxDebounceMs?: number;
@@ -172,6 +174,16 @@ export class PageYjsService {
   }
 
   async mutatePage(input: PageMutationInput): Promise<PageServiceMutationResult> {
+    return this.projectResult(await this.applyMutation(input));
+  }
+
+  private async projectResult(result: PageServiceMutationResult) {
+    if (!this.config.starSql) return result;
+    const metadata = await projectMetadata(this.config.starSql,result.page.id,result.page.metadata);
+    return {...result,page:{...result.page,metadata}};
+  }
+
+  private async applyMutation(input: PageMutationInput): Promise<PageServiceMutationResult> {
     const folderIdentityResult = await this.config.mutateFolderIdentity?.(input);
     if (folderIdentityResult) {
       notifyPageUpdates([folderIdentityResult], this.config.onPageUpdated, this.config.logger);
@@ -232,7 +244,7 @@ export class PageYjsService {
       this.config.onPageUpdated,
       this.config.logger,
     );
-    return result;
+    return {...result, source:await this.projectResult(result.source), target:await this.projectResult(result.target)};
   }
 
   async getPage(pageId: string): Promise<PageServiceReadResult> {
@@ -254,8 +266,10 @@ export class PageYjsService {
         const replica = readPageYDocReplica(pageId, document);
         const times = await this.config.repository.getPageTimestamps(replica.page.id);
         if (!times) throw new Error(`page not found: ${replica.page.id}`);
+        const result = toReadResult(replica, times.pageCreatedAt, times.pageUpdatedAt);
+        const metadata = this.config.starSql ? await projectMetadata(this.config.starSql,pageId,result.page.metadata) : result.page.metadata;
         return {
-          ...toReadResult(replica, times.pageCreatedAt, times.pageUpdatedAt),
+          ...result, page:{...result.page,metadata},
           state_vector: Buffer.from(Y.encodeStateVector(document)).toString("base64"),
         };
       } finally {

@@ -245,6 +245,7 @@ function V3DashboardContent() {
     projects,
     starredFolders,
     starredFoldersHasMore,
+    starredFoldersComplete,
     starredFoldersLoading,
     starredFoldersLoadingMore,
     starredFoldersReordering,
@@ -796,7 +797,7 @@ function V3DashboardContent() {
       <V3Navigation
         showPlanner={showPlanner}
         onSelectHome={returnToPlanner} homeSelected={!selectedFolderId} folders={catalog?.folders ?? []} catalogLoadError={catalogLoadError} selectedFolderId={selectedFolderId}
-        starredFolders={starredFolders} starredFoldersHasMore={starredFoldersHasMore} starredFoldersLoading={starredFoldersLoading || starredFoldersLoadingMore || starredFoldersReordering}
+        starredFolders={starredFolders} starredFoldersHasMore={starredFoldersHasMore} starredFoldersComplete={starredFoldersComplete} starredFoldersLoading={starredFoldersLoading || starredFoldersLoadingMore || starredFoldersReordering}
         completedFolderIds={new Set(currentFolderEntries.filter((task) => task.status === "completed").map((task) => task.page.id))}
         onLoadMoreStarredFolders={() => { void loadMoreStarredFolders(); }}
         onReorderStarredFolders={reorderStarredFolders}

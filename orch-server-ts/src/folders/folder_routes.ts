@@ -69,6 +69,7 @@ export type CardCommentAttachmentUploader = (
 ) => Promise<CardCommentAttachmentUploadResult>;
 
 export type FolderRouteOptions = {
+  personalStars?: (request: FastifyRequest, visible: string[]) => Promise<readonly string[] | undefined>;
   questionAccess?: (request: FastifyRequest, cardId: string, questionId: string) =>
     Promise<{access: BoardAccess; email?: string; callerId?: string} | null>;
   provider: FolderRouteProvider;
@@ -144,7 +145,7 @@ export function registerFolderRoutes(
     const visibleFolders = filterFolders(access, folders);
     const [assignments, pageStates] = await Promise.all([
       options.provider.listSessionAssignments(includeSessions),
-      loadProjectPageStates(options.provider.listProjectPageStates, visibleFolders),
+      loadProjectPageStates(options.provider.listProjectPageStates, visibleFolders, await options.personalStars?.(request,visibleFolders.map(f=>f.id))),
     ]);
 
     return reply.send({
