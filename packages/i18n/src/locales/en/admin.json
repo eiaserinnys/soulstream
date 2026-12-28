@@ -7,7 +7,7 @@
     "cancel": "Cancel",
     "enable": "Each person gets a private home that only they and Admins can open. The next time they open Soulstream, they get a new assistant of their own. Existing assistants stay. New pages go to their creator’s home. Adding an assistant to a folder requires full control of that folder. You can turn these features off again at any time.",
     "disable": "Nothing is deleted. Homes stay private and assistants keep working. New people won’t get a home or an assistant.",
-    "counts": "Homes {{homes}} of {{total}} · Assistants {{assistants}} of {{total}}. Each assistant is created when its person opens Soulstream.",
+    "counts": "People ({{total}}) · Homes ({{homes}}) · Assistants ({{assistants}}). Each assistant is created when its person opens Soulstream.",
     "missing": "Couldn’t create a home for these people",
     "conflict": "Someone changed this setting. Check the current switch before trying again.",
     "legacy": "Turn off legacy service access first.",
