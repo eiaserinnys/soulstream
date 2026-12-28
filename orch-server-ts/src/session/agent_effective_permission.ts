@@ -303,6 +303,8 @@ export async function resolveAgentEffectivePermission(
 
   const users = userReads(), profiles = profileReads();
   const sessionRows = memo<SessionTerms[]>(), steering = memo<SteeringInvoker[]>();
+  // Each steering session has its own launch chain. Intersect its permissions
+  // with the receiver's without pooling the two runs' home eligibility.
   async function collectRun(id: string, receiving: boolean, settled: ReadonlySet<string>, transfer?: Transfer) {
     const launchTerms: Term[] = [];
     const terms = await collect(id, new Set(), receiving, settled, launchTerms, transfer);
@@ -312,6 +314,8 @@ export async function resolveAgentEffectivePermission(
 
   async function collect(id: string, ancestors: ReadonlySet<string>, receiving: boolean,
     settled: ReadonlySet<string>, launchTerms: Term[], transfer?: Transfer): Promise<Term[]> {
+    // A descendant steering its ancestor still inherits the ancestor's starter.
+    // Reuse only launch identities, without repeating access or steering terms.
     if (settled.has(id)) {
       const seen = new Set<string>();
       let ancestor: string | null = id;
@@ -324,6 +328,8 @@ export async function resolveAgentEffectivePermission(
       return [];
     }
     if (ancestors.has(id)) return [{ kind: "parent", principalId: id, admin: false, sessionId: id }];
+    // An agent-issued resume has no new human invoker. Keep the original
+    // run or queue identity and the session's stored caller chain.
     const input = id === sessionId ? launch : undefined;
     const [row] = await sessionRows(id, async () => sql<SessionTerms[]>`
       WITH session_input AS (
@@ -366,6 +372,7 @@ export async function resolveAgentEffectivePermission(
       ) j ON true
       WHERE s.session_id = ${id}`);
     if (!row) return [{ kind: "parent", principalId: id, admin: false, sessionId: id }];
+    // A completion sender is not part of the receiving launch chain.
     if (receiving && row.ask_run) ask = true;
     const ownedPasUserId = !row.team && row.personal ? row.owner_id : null;
     if (receiving) launchPasOwnerUserId ??= ownedPasUserId;
@@ -388,6 +395,8 @@ export async function resolveAgentEffectivePermission(
       applyProfilePolicies([profile], folders);
       return [profile];
     }
+    // Only stored launch identities follow the transfer. Live steering below
+    // starts a separate chain without this substitution.
     if (row.personal && row.creator_id && row.starter_id && row.creator_id !== row.starter_id) {
       transfer ??= { from: row.creator_id, to: row.starter_id };
     }
@@ -400,10 +409,13 @@ export async function resolveAgentEffectivePermission(
       ? await userTerm(sql, folders, "card", cardUserId, transfer, users)
       : row.job_id ? await userTerm(sql, folders, "timer", row.job_user_id, transfer, users)
         : parentId ? null : await userTerm(sql, folders, "starter", row.starter_id, transfer, users);
+    // Ordinary profile ownership constrains access but does not identify the caller.
     if (row.personal) runPeople.push(terms[0]?.policy ? terms[0].principalId : null);
     launches.set(id, { parentId, invoker });
     invokerChain.push({sessionId: id, ...(invoker?.policy && invoker.principalId ? {userId: invoker.principalId} : {})});
     if (receiving && !originalInvoker && invoker?.policy && invoker.principalId) originalInvoker = invoker.principalId;
+    // ACL ownership can fall back to an Admin during registration. Only a
+    // recorded starter may contribute a personal Atom key.
     if (invoker?.kind === "starter" && !row.personal && row.registered_starter_id !== row.starter_id) {
       runPeople.push(null);
     }
