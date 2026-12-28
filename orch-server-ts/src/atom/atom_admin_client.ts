@@ -25,6 +25,11 @@ const person = z.object({
   })),
 });
 
+const accessPeople = z.array(z.object({
+  id: z.string().uuid(),
+  identities: z.array(z.object({ issuer: z.string(), subject: z.string() })),
+}));
+
 const grant = z.object({
   id: z.string().uuid(),
   node_id: z.string().uuid(),
@@ -109,6 +114,10 @@ export function createAtomAdminClient(
   }
 
   return {
+    cardAccess: (card_ids: string[]) => send("POST", "card-access", z.object({
+      cards: z.array(z.object({ card_id: z.string().uuid(), found: z.boolean() })),
+      readers: accessPeople, writers: accessPeople,
+    }), { card_ids }),
     people: () => read("people", z.array(person)),
     groups: () => read("groups", z.array(z.object({ id: z.string().uuid(), members: z.array(z.string().uuid()) }))),
     removeGrant: (id: string) => read("grants/" + id, z.undefined(), undefined, undefined, { method: "DELETE" }),

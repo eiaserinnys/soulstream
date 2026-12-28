@@ -48,6 +48,7 @@ export interface McpCallContext {
 export interface McpHostOptions {
   audit?: import("../auth/auth_routes.js").AuthRouteOptions["audit"];
   isAskRun?: (id: string) => Promise<boolean>;
+  librarian?: import("../librarian/librarian.js").LibrarianOptions & { issuer: string };
   askSql?: import("../control_plane/control_plane_types.js").SqlClient;
   workerRepositories?: () => Promise<Pick<import("../control_plane/persistence_host_runtime.js").PersistenceHostRepositories, "sessionReadComposites" | "sessionReads" | "worktrees">>;
   single?: (() => Promise<boolean>) | undefined;

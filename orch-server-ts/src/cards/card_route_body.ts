@@ -116,6 +116,7 @@ async function applyCardRouteMutation(options: CardRouteBodyOptions, operation: 
     const folderId = z.string().min(1).parse(body.folderId);
     assertCardFolder(await folderAccess(), folderId,operation==="create_card" && !body.assignee ? "use":"edit");
   };
+  let replyActor: FolderActorParams | undefined;
   let target: CardTarget | null = null;
   if (operation === "create_card") await assertBodyFolder();
   else {
@@ -126,14 +127,19 @@ async function applyCardRouteMutation(options: CardRouteBodyOptions, operation: 
     const reportAnswer = verifiedAnswer === "report";
     const own = (operation === "answer_card_question" && verifiedAnswer === "question-session") ||
       (!!target.created_by_user_id && target.created_by_user_id === policy?.userId);
-    if (operation==="answer_card_question" && scope.access.restricted && !own && !reportAnswer) throw folderAccessDeniedError();
+    if (scope.access.restricted && !own && policy && (operation==="answer_card_question" || operation==="add_card_comment")
+        && await service.isKnowledgeQuestion?.(target.id,target.folder_id))
+      replyActor = await resolveActor();
+    const personReply = replyActor?.actorKind === "user" && !!replyActor.actorUserId &&
+      !replyActor.actorSessionId && !replyActor.oauthClient && !replyActor.ownedAgent && replyActor.auditChannel !== "mcp";
+    if (operation==="answer_card_question" && scope.access.restricted && !own && !reportAnswer && !personReply) throw folderAccessDeniedError();
     if (reportAnswer && scope.access.restricted && !own && !policy) throw folderAccessDeniedError();
     const control = ["set_card_status","answer_card_question","add_card_comment","start_card_work"].includes(operation);
-    assertCardFolder(scope,target.folder_id,operation==="move_card" || body.archived===true ? "manage" : own && control ? "use":"edit");
+    assertCardFolder(scope,target.folder_id,operation==="move_card" || body.archived===true ? "manage" : (own && control) || personReply ? "use":"edit");
   }
   if (operation === "move_card") await assertBodyFolder();
-  // Laziness preserves the existing request's access checks before actor authentication.
-  const resolvedActor = await resolveActor();
+  // Reuse the actor when the Knowledge reply exception already required authentication.
+  const resolvedActor = replyActor ?? await resolveActor();
   const actor = operation === "answer_card_question" && verifiedAnswer
     ? { ...resolvedActor, requireSteeringAttribution: true }
     : resolvedActor;

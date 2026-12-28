@@ -85,6 +85,18 @@ export interface PersistentSessionHistoryResult {
 }
 
 export const sessionTools = {
+  librarian: { name: "librarian", audience: "internal", strictInputSchema: true, timeoutMs: 35000, config: {
+    description: "Only the selected Librarian. List open questions first. Ask with every Atom card ID used in the text, title, and options. Settle by Soulstream card_id with a short note.",
+    inputSchema: {
+      action: z.enum(["ask","list","settle"]),
+      card_ids: z.array(z.string().uuid().toLowerCase()).min(1).max(10).optional(),
+      title: z.string().trim().min(1).max(40).optional(),
+      text: z.string().trim().min(1).optional(),
+      options: z.array(z.string().trim().min(1)).min(1).max(3).optional(),
+      card_id: z.string().uuid().optional(),
+      note: z.string().trim().min(1).max(500).optional(),
+    },
+  } },
   ask_person: { name: "ask_person", audience: "internal", strictInputSchema: true, timeoutMs: 35000, config: {
     description: "Ask the person receiving this colleague’s question for one optional answer. Only the original ask run can do this, once.",
     inputSchema: {},

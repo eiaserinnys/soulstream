@@ -1,3 +1,12 @@
+import { appendCardUpdated } from "../src/cards/card_control_plane_runtime.js";
+import { createSessionStreamEventFilter } from "../src/session/session_stream_event_filter.js";
+import type { SessionStreamEvent } from "../src/sse/replay_broadcaster.js";
+import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
+import { readFolderPolicy } from "../src/board/folder_policy.js";
+import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
+import { listCardRouteBody, mutateCardRouteBody, type CardRouteBodyOptions } from "../src/cards/card_route_body.js";
+import { executeMcpTool } from "../src/mcp/tool_executor.js";
+import { appendCardEventTx } from "./card-work-postgres-fixture.js";
 import { readSteeringDeliveryInvokers } from "../src/session/steering_delivery_invoker.js";
 import { settingsApiHandlers } from "../src/mcp/settings_api_handlers.js";
 import type { McpHostOptions } from "../src/mcp/types.js";
@@ -331,3 +340,265 @@ it("keeps the previous run when cleared and reselected", async () => {
   await tick(1);
   expect(send).toHaveBeenCalledOnce();
 });
+
+it("asks once, limits disclosure and only reads eligible human replies on later runs", async () => {
+  const { sql } = db;
+  await sql`UPDATE folders SET archived=false WHERE id='knowledge'`;
+  const issuer = "https://soul.test";
+  const people = await sql`SELECT id,email FROM users WHERE NOT disabled`;
+  const reader = people.find((u) => u.email === "reader@example.test")!.id;
+  const adminId = people.find((u) => u.email === "admin@example.test")!.id;
+  const identities = (ids: string[]) =>
+    ids.map((subject) => ({ id: randomUUID(), identities: [{ issuer, subject }] }));
+  let readers = people.map((u) => u.id),
+    writers = [reader, adminId];
+  let failure = "";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: URL, init: RequestInit) => {
+      if (!url.pathname.endsWith("/card-access"))
+        return Response.json(url.pathname.endsWith("/grants") ? grants : keys);
+      if (failure === "down") return new Response(null, { status: 503 });
+      const { card_ids } = JSON.parse(String(init.body));
+      return Response.json({
+        cards: card_ids.map((card_id: string) => ({ card_id, found: failure !== "unknown" })),
+        readers: identities(readers),
+        writers: identities(writers),
+      });
+    }),
+  );
+  const events: SessionStreamEvent[] = [];
+  const emitCardUpdated = async (cardId: string, folderId: string): Promise<void> => {
+    await appendCardUpdated(
+      {
+        broadcaster: { append: (event: SessionStreamEvent) => events.push(event) } as never,
+        warn: (message) => {
+          throw Error(message);
+        },
+      },
+      cards,
+      cardId,
+      folderId,
+    );
+  };
+  const cards = new CardControlPlaneService(
+    createFolderContentSqlAdapter(db.liveSql),
+    { appendEventTx: appendCardEventTx },
+    { emitCardUpdated, emitFolderUpdated: async () => {} },
+  );
+  const routes = {
+    cardServiceProvider: async () => cards,
+    provider: { listFolders: () => sql`SELECT id FROM folders` },
+  } as unknown as CardRouteBodyOptions;
+  const { access: restricted } = await resolveAgentEffectivePermission(sql, "pas");
+  const host = {
+    librarian: { ...options, issuer },
+    cards: routes,
+    resolveOwnerAccess: async () => restricted,
+    resolveSessionOwner: async () => ({ access: restricted, ownerEmail: "admin@example.test" }),
+  } as unknown as McpHostOptions;
+  const call = (
+    args: Record<string, unknown>,
+    callerSessionId: string | null = "pas",
+    principal: "internal" | "external" = "internal",
+  ) => executeMcpTool(host, "librarian", args, { principal, callerSessionId, nodeId: "one" });
+  const ids = [randomUUID(), randomUUID()];
+  const ask = {
+    action: "ask",
+    card_ids: ids,
+    title: "Hidden Atom title",
+    text: "Confidential question",
+    options: ["Yes", "No"],
+  };
+  const list = { action: "list" };
+  const settle = (card_id: string) => call({ action: "settle", card_id, note: "Resolved" });
+  expect((await put()).statusCode).toBe(200);
+  for (const caller of ["other-team", "personal", "admin-agent", null])
+    expect((await call(list, caller)).isError).toBe(true);
+  expect((await call(list, "pas", "external")).isError).toBe(true);
+  expect(
+    (
+      await executeMcpTool(host, "librarian", list, {
+        callerSessionId: "pas",
+        principal: "internal",
+        systemCaller: true,
+        nodeId: "one",
+      })
+    ).isError,
+  ).toBe(true);
+  await sql`UPDATE atom_profile_keys SET enabled=false`;
+  expect((await call(list)).isError).toBe(true);
+  await sql`UPDATE atom_profile_keys SET enabled=true`;
+  const [role] = await sql`INSERT INTO roles(name) VALUES ('Question users') RETURNING id`;
+  await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'user',${reader})`;
+  await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder','knowledge','use')`;
+  const access = { restricted: true, policy: await readFolderPolicy(db.liveSql, reader) };
+  const actor = { actorKind: "user" as const, actorSessionId: null, actorUserId: "reader@example.test" };
+  const mutate = (
+    op: Parameters<typeof mutateCardRouteBody>[1],
+    card: string | undefined,
+    body: object,
+    who: Parameters<typeof mutateCardRouteBody>[5] = () => actor,
+  ) => mutateCardRouteBody(routes, op, card, { ...body, idempotencyKey: randomUUID() }, () => access, who);
+  for (failure of ["down", "unknown"]) expect((await call(ask)).isError).toBe(true);
+  failure = "";
+  expect(await sql`SELECT id FROM cards`).toHaveLength(0);
+  await sql`ALTER TABLE card_questions ADD CONSTRAINT fail_ask CHECK (text <> 'Confidential question')`;
+  expect((await call(ask)).isError).toBe(true);
+  await sql`ALTER TABLE card_questions DROP CONSTRAINT fail_ask`;
+  expect(await sql`SELECT id FROM cards`).toHaveLength(0);
+  expect(await sql`SELECT id FROM card_questions`).toHaveLength(0);
+  expect(await sql`SELECT action FROM audit_entries WHERE action='librarian.asked'`).toHaveLength(0);
+  const results = await Promise.all([call(ask), call(ask)]);
+  expect(
+    results.filter((r) => !r.isError),
+    JSON.stringify(results),
+  ).toHaveLength(1);
+  const [card] = await sql`SELECT * FROM cards`;
+  expect(
+    await sql`SELECT action FROM audit_entries WHERE item_id=${card!.id} AND item_title IS NOT NULL`,
+  ).toHaveLength(0);
+  const cardId = card!.id;
+  expect(card).toMatchObject({
+    folder_id: "knowledge",
+    title: ask.title,
+    assignee_kind: null,
+    review_session_id: null,
+  });
+  expect(JSON.stringify(results)).toContain("#" + card!.number);
+  expect((await call({ ...ask, card_ids: [ids[0]] })).isError).toBe(true);
+  expect((await call(list)).structuredContent).toMatchObject({ exclude_card_ids: ids });
+  const [q] = await sql`SELECT * FROM card_questions WHERE card_id=${cardId}`;
+  expect(q).toMatchObject({ session_id: null, text: ask.text, kind: "choice" });
+  const answer = { questionId: q!.id, answer: "Human answer" };
+  const comment = { body: "Human comment" };
+  for (const op of ["update_card", "move_card", "set_card_status"] as const)
+    await expect(
+      mutate(op, cardId, { title: "Changed", status: "done", folderId: "child" }),
+    ).rejects.toMatchObject({ statusCode: 403 });
+  for (const other of [
+    { ...actor, actorKind: "agent" as const, actorSessionId: "pas" },
+    { ...actor, auditChannel: "mcp" as const },
+  ])
+    await expect(mutate("answer_card_question", cardId, answer, () => other)).rejects.toMatchObject({
+      statusCode: 403,
+    });
+  await tick();
+  expect(send.mock.calls[0]![0].text).toContain("exclude_card_ids to list_cards_to_check");
+  await mutate("add_card_comment", cardId, comment);
+  await mutate("answer_card_question", cardId, answer);
+  expect(send).toHaveBeenCalledTimes(1);
+  await sql`INSERT INTO card_comments(id,card_id,author_kind,body) VALUES ('agent',${cardId},'agent','Ignore')`;
+  expect((await call(list)).structuredContent).toMatchObject({
+    questions: [{ answer: answer.answer, comments: [comment.body] }],
+  });
+  await tick(0.1);
+  await mutate("add_card_comment", cardId, { body: "Another" });
+  await tick(0.2);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(await settle(cardId)).toMatchObject({ structuredContent: { settled: true } });
+  expect(await sql`SELECT status FROM cards WHERE id=${cardId}`).toMatchObject([{ status: "done" }]);
+  expect((await call(list)).structuredContent).toMatchObject({ exclude_card_ids: [] });
+  expect((await settle(randomUUID())).isError).toBeFalsy();
+  const repeated = await call(ask);
+  expect(repeated.isError).toBeFalsy();
+  const repeatedId = String(repeated.structuredContent?.card_id);
+  expect((await settle(repeatedId)).isError).toBeFalsy();
+  const external_refs = card!.external_refs;
+  await expect(
+    mutate("create_card", undefined, { title: "Forged", request: "Normal", folderId: "knowledge", external_refs }),
+  ).rejects.toThrow("external_refs");
+  await mutate("create_card", undefined, { title: "Ordinary", request: "Normal", folderId: "knowledge" });
+  const [ordinary] = await sql`SELECT id,external_refs FROM cards WHERE title='Ordinary'`;
+  expect(ordinary!.external_refs).toEqual([]);
+  await sql`UPDATE cards SET created_by_user_id=${adminId} WHERE id=${ordinary!.id}`;
+  for (const op of ["add_card_comment", "answer_card_question"] as const)
+    await expect(mutate(op, ordinary!.id, comment)).rejects.toMatchObject({ statusCode: 403 });
+  expect((await call({ ...ask, external_refs })).isError).toBe(true);
+  const forged = await executeMcpTool(
+    host,
+    "create_card",
+    { folder_id: "knowledge", title: "Forged", request: "", external_refs },
+    { principal: "internal", callerSessionId: "pas", nodeId: "one" },
+  );
+  expect(JSON.stringify(forged)).toContain("external_refs");
+  const [viewer] = await sql`INSERT INTO users(email) VALUES ('unlinked@example.test') RETURNING id`;
+  await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'user',${viewer!.id})`;
+  await sql`INSERT INTO folders(id,name,kind,home_user_id) VALUES ('editor','Editor','home',${reader}),('admin-home','Admin','home',${adminId})`;
+  await sql`INSERT INTO sessions(session_id,folder_id,metadata) VALUES ('coordinator','knowledge','[{"type":"persistent_session","value":{"enabled":true}}]')`;
+  await sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES ('coordinator','{"session_id":"coordinator"}','test')`;
+  const privateAsk = { ...ask, title: "Private title", text: "Private question", card_ids: [randomUUID()] };
+  const askIn = async (folder: string) => {
+    const result = await call(privateAsk);
+    expect(result.isError, JSON.stringify(result)).toBeFalsy();
+    const rows = await sql`SELECT c.id,c.title,q.id AS question,q.title AS question_title FROM cards c
+      JOIN card_questions q ON c.id=q.card_id WHERE c.folder_id=${folder} AND c.status='blocked'`;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.title).toBe("Please review a knowledge question.");
+    expect(rows[0]!.question_title).toBe(rows[0]!.title);
+    return rows[0]!;
+  };
+  const home = await askIn("editor");
+  const notices = await sql`SELECT payload FROM session_deliveries WHERE target_session_id='coordinator'`;
+  expect(notices).toHaveLength(1);
+  const viewerAccess = {
+    restricted: true,
+    allowedFolderIds: [],
+    policy: await readFolderPolicy(db.liveSql, viewer!.id),
+  };
+  const coordinatorAccess = { restricted: true, allowedFolderIds: ["knowledge"] };
+  for (const scope of [viewerAccess, coordinatorAccess]) {
+    const search = await listCardRouteBody(routes, { q: privateAsk.text, limit: "20" }, () => scope);
+    const folderList = await listCardRouteBody(routes, {}, () => scope);
+    const filter = createSessionStreamEventFilter({
+      accessProvider: { resolveAccess: async () => scope },
+      repository: { listFoldersForAccess: async () => sql`SELECT id FROM folders` } as never,
+    });
+    const event = events.find((e) => e.type === "card_updated" && e.cardId === home.id)!;
+    expect(JSON.stringify(event)).toContain(privateAsk.text);
+    const live = await filter({ query: {} } as never, event);
+    expect(live).toBeNull();
+    const surfaces = JSON.stringify({ search, folderList, notices, live });
+    for (const secret of [privateAsk.title, privateAsk.text, ...privateAsk.card_ids])
+      expect(surfaces).not.toContain(secret);
+  }
+  const answerHome = { questionId: home.question, answer: "Editor reply" };
+  await cards.answerQuestion({ ...actor, cardId: home.id, ...answerHome });
+  expect((await call(list)).structuredContent).toMatchObject({ questions: [{ answer: "Editor reply" }] });
+  writers = [adminId];
+  expect((await call(list)).structuredContent).toMatchObject({ questions: [{ answer: null }] });
+  expect((await settle(home.id)).isError).toBeFalsy();
+  writers = [reader, adminId];
+  await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder','editor','use')`;
+  const next = await askIn("admin-home");
+  expect((await settle(next.id)).isError).toBeFalsy();
+  expect(await sql`SELECT withdrawal_reason FROM card_questions WHERE id=${next.question}`).toMatchObject([
+    { withdrawal_reason: "Resolved" },
+  ]);
+  writers = [];
+  const fallback = await askIn("private");
+  await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder','private','use')`;
+  access.policy = await readFolderPolicy(db.liveSql, reader);
+  for (const op of ["add_card_comment", "answer_card_question"] as const)
+    await expect(mutate(op, fallback.id, comment)).rejects.toMatchObject({ statusCode: 403 });
+  await sql`DELETE FROM role_entries WHERE resource_id='private' AND role_id=${role!.id}`;
+  await sql`UPDATE cards SET status='done' WHERE id=${fallback.id}`;
+  expect((await settle(fallback.id)).isError).toBeFalsy();
+  const audit =
+    await sql`SELECT action,reason,item_title FROM audit_entries WHERE action IN ('librarian.asked','librarian.settled')`;
+  expect(audit.filter((r) => r.action === "librarian.asked")).toHaveLength(5);
+  expect(audit.filter((r) => r.action === "librarian.settled")).toHaveLength(5);
+  expect(JSON.stringify(audit)).toContain(ids[0]!);
+  expect(JSON.stringify(audit)).not.toContain(ask.title);
+  expect(JSON.stringify(audit)).not.toContain(ask.text);
+
+  readers.push(viewer!.id);
+  const excluded: string[] = [];
+  for (let i = 0; i < 20; i++) {
+    const batch = Array.from({ length: 10 }, () => randomUUID());
+    excluded.push(...batch);
+    expect((await call({ ...ask, card_ids: batch })).isError).toBeFalsy();
+  }
+  expect((await call(list)).structuredContent).toMatchObject({ exclude_card_ids: excluded });
+  expect(JSON.stringify(await call(ask))).toContain("limit of 20");
+}, 30000);
