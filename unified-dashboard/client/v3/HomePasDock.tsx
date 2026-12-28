@@ -244,7 +244,7 @@ function HomePasDockLive({
     if (resource) return <>
       {listing.defaults?.main_pas_missing && <PersistentSessionEmptyState api={listing.api} defaults={listing.defaults}
         refresh={listing.refresh} isAdmin={isAdmin} onOpenCodingAgents={onOpenCodingAgents} onCreate={onCreate} />}
-        <PersistentSessionChatView
+      <PersistentSessionChatView
         {...chat.chatProps}
         key={resource.session_id}
         sessionId={resource.session_id}
@@ -252,8 +252,9 @@ function HomePasDockLive({
         storeScope={storeScope}
         noticeInputLines
         hideCardStatusTimelineRows
-      registerGeneratedTextActions={register}
-    /></>;
+        registerGeneratedTextActions={register}
+      />
+    </>;
     return <p className="v3-home-pas-state">{t("ui.constellationIndex.emptyPas")}</p>;
   };
 
