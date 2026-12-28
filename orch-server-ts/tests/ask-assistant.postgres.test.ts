@@ -26,15 +26,16 @@ it("limits both turns to shared data and verifies home placement from the launch
     await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
       SELECT id,'agent_profile',${profile!.principal_id} FROM roles WHERE system_key='admin'`;
     await sql`INSERT INTO folders(id,name,kind,home_user_id) VALUES
-      ('a','Alice home','home',${a!.id}),('b','PRIVATE home','home',${b!.id})`;
+      ('a','PRIVATE Alice home','home',${a!.id}),('b','PRIVATE home','home',${b!.id})`;
     await sql`INSERT INTO folders(id,name) VALUES ('shared','Shared'),('one','One'),('two','Two')`;
+    await sql`INSERT INTO folders(id,name,parent_folder_id) VALUES ('inner','Shared inside home','b'),('other','PRIVATE sibling','b')`;
     for (const [person, only] of [
       [a!.id, "one"],
       [b!.id, "two"],
     ]) {
       const [role] = await sql`INSERT INTO roles(name) VALUES (${only}) RETURNING id`;
       await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level)
-        VALUES (${role!.id},'folder','shared','use'),(${role!.id},'folder',${only},'use')`;
+        VALUES (${role!.id},'folder','inner','use'),(${role!.id},'folder','shared','use'),(${role!.id},'folder',${only},'use')`;
       await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'user',${person})`;
     }
     await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,folder_id,display_name)
@@ -77,6 +78,7 @@ it("limits both turns to shared data and verifies home placement from the launch
     const permission = await resolveAgentEffectivePermission(sql, "ask");
     access = permission.access;
     expect(permission.access.restricted).toBe(true);
+    expect(permission.explain("inner").level).toBe("use");
     expect(permission.explain("shared").level).toBe("use");
     for (const folder of ["a", "b", "one", "two"]) expect(permission.explain(folder).level, folder).toBe("none");
     expect(await identify({ sql } as never, "ask")).toEqual({ reason: "shared_run" });
@@ -98,14 +100,68 @@ it("limits both turns to shared data and verifies home placement from the launch
       bundle: { resumeContext: { folderSessions: { sessions: [], total: 0 } } },
     });
     expect(JSON.stringify([startup, await scope()])).not.toContain("PRIVATE");
-    await expect(scope({ tool: "list_worktrees" })).rejects.toMatchObject({ statusCode: 403 });
-    for (const id of [a!.id, b!.id]) {
-      await sql`UPDATE users SET is_admin=true WHERE id=${id}`;
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,folder_id,caller_session_id)
+      VALUES ('child','agent',${a!.id},'shared','ask')`;
+    for (const [aliceAdmin, bobAdmin] of [
+      [true, false],
+      [false, true],
+      [true, true],
+    ] as const) {
+      await sql`UPDATE users SET is_admin=CASE WHEN id=${a!.id} THEN ${aliceAdmin}::boolean ELSE ${bobAdmin}::boolean END
+        WHERE id IN (${a!.id},${b!.id})`;
       const p = await resolveAgentEffectivePermission(sql, "ask");
-      expect(p.access.restricted).toBe(true);
-      expect(p.explain(id === a!.id ? "one" : "two").level).toBe("none");
-      await sql`UPDATE users SET is_admin=false WHERE id=${id}`;
+      access = p.access;
+      expect(access.restricted).toBe(true);
+      for (const id of ["a", "b", "other"]) {
+        expect(p.explain(id).level, id).toBe("none");
+        expect(access.allowedFolderIds).not.toContain(id);
+      }
+      expect(p.explain("shared").level).toBe(aliceAdmin && bobAdmin ? "manage" : "use");
+      expect(p.explain("inner").level).toBe("use");
+      if (!bobAdmin) {
+        expect(p.explain("one").level).toBe("none");
+        expect(p.explain("two").level).toBe("use");
+      }
+      if (!aliceAdmin) {
+        expect(p.explain("two").level).toBe("none");
+        expect(p.explain("one").level).toBe("use");
+      }
+      const start = await scope({ startup: true });
+      const later = await scope();
+      for (const response of [start, later]) {
+        expect(response).toMatchObject({ admin: false, visible: expect.arrayContaining(["shared", "inner"]) });
+        expect(response).not.toMatchObject({ visible: expect.arrayContaining(["a"]) });
+        expect(response).not.toMatchObject({ visible: expect.arrayContaining(["b"]) });
+        expect(JSON.stringify(response)).not.toContain("PRIVATE");
+      }
+      await checkPrompts(start);
+      await expect(scope({ tool: "list_worktrees" })).rejects.toMatchObject({ statusCode: 403 });
+      const child = await resolveAgentEffectivePermission(sql, "child");
+      expect(child.explain("b").level).toBe("none");
+      expect(child.access.restricted).toBe(true);
+      if (aliceAdmin && bobAdmin) {
+        await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
+          VALUES ('session','reserved',ARRAY[${b!.id}::uuid],'{}')`;
+        const preview = await resolveAgentEffectivePermission(sql, "reserved", {
+          profileId: "agent",
+          folderId: "b",
+          callerSessionId: "alice",
+          callerEmail: "a@test.org",
+          cardId: null,
+          predecessorSessionId: null,
+        });
+        expect(preview.access.restricted).toBe(true);
+        expect(preview.explain("b").level).toBe("none");
+        const reply = await resolveAgentEffectivePermission(sql, "alice", undefined, [
+          { kind: "session", sessionId: "ask" },
+        ]);
+        expect(reply.access.restricted).toBe(false);
+        expect((await resolveAgentEffectivePermission(sql, "bob")).access.restricted).toBe(false);
+      }
     }
+    await sql`UPDATE users SET is_admin=false WHERE id IN (${a!.id},${b!.id})`;
+    access = permission.access;
+    await expect(scope({ tool: "list_worktrees" })).rejects.toMatchObject({ statusCode: 403 });
     await sql`UPDATE users SET disabled=true WHERE id=${b!.id}`;
     await denied();
     await sql`UPDATE users SET disabled=false WHERE id=${b!.id}`;
@@ -283,3 +339,41 @@ it("creates a fresh restricted child, keeps its transcript in the recipient home
     await db.cleanup();
   }
 }, 60000);
+
+// Exercise the worker with the actual restricted bundle from PostgreSQL.
+async function checkPrompts(startup: unknown) {
+  const { ExecutionContextBuilder } = await vi.importActual<{
+    ExecutionContextBuilder: new (...args: unknown[]) => {
+      build(task: unknown, agent: unknown): Promise<unknown>;
+      buildSystemPrompt(task: unknown, agent: unknown): Promise<unknown>;
+    };
+  }>("../../soul-server-ts/src/context/context_builder.js");
+  const { AgentRegistry } = await vi.importActual<{ AgentRegistry: new (profiles: unknown[]) => unknown }>(
+    "../../soul-server-ts/src/agent_registry.js",
+  );
+  const agent = { id: "agent", name: "Agent", backend: "claude", workspace_dir: "/workspace" };
+  const task = {
+    agentSessionId: "ask",
+    profileId: "agent",
+    prompt: "Shared question",
+    status: "running",
+    createdAt: new Date(),
+    lastEventId: 0,
+    lastReadEventId: 0,
+    interventionQueue: [],
+  };
+  const getFolderById = vi.fn();
+  const builder = new ExecutionContextBuilder(
+    { getFolderById },
+    new AgentRegistry([agent]),
+    {
+      nodeId: "local",
+      atom: { enabled: false },
+      ownerScope: async () => startup,
+    },
+    { warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
+  );
+  expect(JSON.stringify(await builder.build(task, agent))).not.toContain("PRIVATE");
+  expect(JSON.stringify(await builder.buildSystemPrompt(task, agent))).not.toContain("PRIVATE");
+  expect(getFolderById).not.toHaveBeenCalled();
+}

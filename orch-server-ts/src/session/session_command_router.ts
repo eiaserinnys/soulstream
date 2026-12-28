@@ -111,6 +111,7 @@ function launchFor(payload: Record<string, unknown>, profileId: string): AgentLa
   const caller = isRecord(payload.caller_info) ? payload.caller_info : undefined;
   return {profileId, model:optionalNonEmptyString(payload.model)?.trim() || undefined, callerEmail:optionalNonEmptyString(caller?.email) ?? null,
     callerSessionId:optionalNonEmptyString(payload.caller_session_id) ?? null,
+    folderId:optionalNonEmptyString(payload.folderId),
     predecessorSessionId:optionalNonEmptyString(payload.predecessor_session_id) ?? null,
     cardId:optionalNonEmptyString(payload.cardId) ?? null};
 }
