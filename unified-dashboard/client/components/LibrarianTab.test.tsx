@@ -72,3 +72,42 @@ it("retries loading, explains save errors and preserves edits across conflicts",
   expect(puts[3]).toEqual({ session_id: "private-id", interval_days: 8, card_limit: 12, expectedVersion: 3 });
   expect(content()).toContain("Saved.");
 });
+
+it("shows progress during the live check and refreshes status after saving None", async () => {
+  let finishLoad!: (response: Response) => void;
+  let finishSave!: (response: Response) => void;
+  let checks = 0;
+  const empty = { ...settings, session_id: null, reason: "not_configured" };
+  const request: typeof fetch = async (url, init) => {
+    if (String(url).endsWith("persistent-sessions")) return Response.json({ sessions: [] });
+    if (init?.method === "PUT") {
+      expect(JSON.parse(String(init.body)).session_id).toBeNull();
+      return new Promise(resolve => { finishSave = resolve; });
+    }
+    if (++checks === 1) return new Promise(resolve => { finishLoad = resolve; });
+    return Response.json({ settings: { ...empty, version: 3 } });
+  };
+  await render(request);
+  expect(view.container.querySelector('[data-slot="frame-loading"]')).toBeTruthy();
+  await act(async () => finishLoad(Response.json({ settings: empty })));
+  expect(content()).toContain("No check yet");
+  expect(view.container.querySelector('[role="combobox"]')).toBeNull();
+  await save();
+  expect(content()).toContain("Saving…");
+  await act(async () => finishSave(Response.json({ settings: { version: 3 } })));
+  expect(checks).toBe(2);
+  expect(content()).toContain("No Librarian chosen.");
+});
+
+it.each([
+  ["started", "Started"],
+  ["claimed", "Starting"],
+  ["unknown", "The next check is on the usual date."],
+  ["failed", "Soulstream tries again in about five minutes."],
+])("reports the last result %s", async (last_result, message) => {
+  await render(async () => Response.json({
+    sessions: team, settings: { ...settings, last_result, last_run_at: "2026-12-01" },
+  }));
+  expect(content()).toContain(message);
+  expect(content()).not.toMatch(/Succeeded|Finished/);
+});
