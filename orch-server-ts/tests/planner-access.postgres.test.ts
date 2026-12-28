@@ -205,7 +205,7 @@ it("keeps Planner reads, bootstrap and sorting personal across switch changes", 
       const answer = await readFolders(person);
       const own = homes.find(h => h.email === person + "@test")!;
       expect(answer.folderLevels).toEqual({
-        root: "manage", other: "view", child1: person === "a" ? "use" : "edit", child2: "edit", [own.id]: "manage",
+        root: "manage", other: "view", child1: person === "a" ? "use" : "edit", child2: "edit", [String(own.id)]: "manage",
       });
       expect(Object.keys(answer.folderLevels).sort()).toEqual(answer.folders.map((f: Folder) => f.id).sort());
       const actions = ["view", "use", "edit", "manage"] as const;
