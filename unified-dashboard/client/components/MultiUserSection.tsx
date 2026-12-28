@@ -44,7 +44,12 @@ export function MultiUserSection({request, onSaved}: {request: typeof fetch; onS
         if (result.code === "VERSION_CONFLICT") {
           setError(t("admin.multi.conflict"));
           const latest = await request(endpoint);
-          if (latest.ok) setData(await latest.json());
+          if (latest.ok) {
+            const current = await latest.json();
+            setData(current);
+            onSaved?.(current.enabled);
+            setTarget(null);
+          }
         } else setError(result.code === "LEGACY_SERVICE_ACCESS_ENABLED" ? t("admin.multi.legacy")
           : result.code === "PERSON_REQUIRED" ? t("admin.multi.person") : t("admin.multi.failed"));
         return;
@@ -75,7 +80,7 @@ export function MultiUserSection({request, onSaved}: {request: typeof fetch; onS
       {missing.length > 0 && <div className="space-y-2">
         <p>{t("admin.multi.missing")}</p>
         <ul>{missing.map(person => <li key={person.id} className="[overflow-wrap:anywhere]">{person.displayName || person.email}</li>)}</ul>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void save(true)}>{t("admin.users.retry")}</Button>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void save(true)}>{t("persistent.retry")}</Button>
       </div>}
     </>}
     {target === null && failure}
@@ -91,7 +96,7 @@ export function MultiUserSection({request, onSaved}: {request: typeof fetch; onS
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={() => { setTarget(null); setError(""); }}>{t("admin.multi.cancel")}</Button>
           <Button disabled={busy} onClick={() => target !== null && void save(target)}>
-            {error ? t("admin.users.retry") : target ? t("admin.multi.on") : t("admin.multi.off")}
+            {error ? t("persistent.retry") : target ? t("admin.multi.on") : t("admin.multi.off")}
           </Button>
         </DialogFooter>
       </DialogPopup>

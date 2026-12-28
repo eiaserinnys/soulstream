@@ -232,12 +232,12 @@ it('shows a localized bootstrap refusal in the empty screen', async () => {
  mocks.bootstrap.mockImplementationOnce(createPersistentSessionsApi(request, i18n.t).bootstrap);
  await act(async () => root.render(<I18nextProvider i18n={i18n}><DashboardInternalLinks><PersistentSessionScreen/></DashboardInternalLinks></I18nextProvider>));
  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
-  'Could not create the default persistent session. No agent is configured for the default persistent session.',
+  'Could not create the default persistent session.',
  );
 });
 it('keeps a failed bootstrap on the screen and retries it with the retry button',async()=>{
  mocks.list.mockResolvedValue(emptyListing({bootstrap_enabled:true}));mocks.bootstrap.mockRejectedValueOnce(new Error('서버가 거절했습니다'));await mount();
- expect(text()).toContain('서버가 거절했습니다');expect(mocks.navigate).not.toHaveBeenCalled();expect(mocks.bootstrap).toHaveBeenCalledTimes(1);
+ expect(text()).toContain('기본 영구 세션을 만들지 못했습니다.');expect(text()).not.toContain('서버가 거절했습니다');expect(mocks.navigate).not.toHaveBeenCalled();expect(mocks.bootstrap).toHaveBeenCalledTimes(1);
  mocks.bootstrap.mockResolvedValueOnce({created:true,session_id:'retried'});await press('다시 시도');
  expect(mocks.bootstrap).toHaveBeenCalledTimes(2);expect(mocks.navigate).toHaveBeenCalledWith('/persistent/retried',true);
 });
@@ -470,7 +470,8 @@ it.each([1,2])('keeps %i assistants selectable when main setup fails',async coun
  const sessions=[session('other'),session('extra')].slice(0,count);
  mocks.list.mockResolvedValue({...emptyListing({bootstrap_enabled:true,main_pas_missing:true,main_unavailable_reason:'No model'}),sessions});
  await mount();
- expect(host.querySelector('[role="alert"]')?.textContent).toContain('No model');
+ expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+ expect(text()).not.toContain('No model');
  expect(host.querySelectorAll('[data-pas-choice]')).toHaveLength(count);
  mocks.bootstrap.mockResolvedValue({created:true,session_id:'mine'});
  mocks.list.mockResolvedValue({...emptyListing(),sessions:[session('mine'),...sessions]});

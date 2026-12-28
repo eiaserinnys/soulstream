@@ -6,7 +6,7 @@ import type { PersistentCreateDefaults, PersistentSessionsApi } from '../lib/per
 
 export const BackendSetupPending = createContext<{ openSetup?: () => void } | null>(null);
 
-type Bootstrap = { phase: 'idle' } | { phase: 'creating' } | { phase: 'failed'; message: string; retrying: boolean };
+type Bootstrap = { phase: 'idle' } | { phase: 'creating' } | { phase: 'failed'; retrying: boolean };
 
 /**
  * PAS 창에 영구 세션이 하나도 없을 때의 본문. 세 경우를 가른다.
@@ -28,6 +28,7 @@ export function PersistentSessionEmptyState({ api, defaults, isAdmin, refresh, o
   const setupPending = useContext(BackendSetupPending);
   const canBootstrap = bootstrapEnabled && !reason && !setupPending;
   const [state, setState] = useState<Bootstrap>({ phase: 'idle' });
+  const [dismissed, setDismissed] = useState(false);
   const started = useRef(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -40,8 +41,8 @@ export function PersistentSessionEmptyState({ api, defaults, isAdmin, refresh, o
       if (!alive.current) return;
       if (refresh) await refresh(session_id, automatic);
       else navigateDashboard(`/persistent/${encodeURIComponent(session_id)}`, true);
-    } catch (caught) {
-      if (alive.current) setState({ phase: 'failed', message: caught instanceof Error ? caught.message : String(caught), retrying: false });
+    } catch {
+      if (alive.current) setState({ phase: 'failed', retrying: false });
     }
   }, [api, refresh]);
 
@@ -53,21 +54,25 @@ export function PersistentSessionEmptyState({ api, defaults, isAdmin, refresh, o
   }, [canBootstrap, run]);
 
   if (refresh && defaults.main_pas_missing) {
-    const detail = state.phase === "failed" ? state.message : state.phase === "idle" ? reason : null;
-    const busy = state.phase === "failed" && state.retrying;
+    if (dismissed) return null;
+    const failed = state.phase === "failed";
     return <div className="pas-main-notice ci-note flex max-h-[35%] shrink-0 items-center gap-2 overflow-auto p-2">
-      {detail ? <>
-        <span className="min-w-0 flex-1 break-words" role="alert" data-v3-selectable-content="true">{detail}</span>
-        <Button size="sm" disabled={busy} onClick={() => void run()}>{t("persistent.retry")}</Button>
-      </> : <FrameLoading inline label={t("persistent.empty.creating")} />}
+      {setupPending?.openSetup ? <>
+        <span className="min-w-0 flex-1" role="alert">{t("accounts.providers.loadError")}</span>
+        <Button size="sm" onClick={setupPending.openSetup}>{t("accounts.setup.title")}</Button>
+      </> : failed ? <>
+        <span className="min-w-0 flex-1" role="alert">{t("persistent.empty.createFailed")}</span>
+        <Button size="sm" disabled={state.retrying} onClick={() => void run()}>{t("persistent.retry")}</Button>
+      </> : state.phase === "creating" || canBootstrap ? <FrameLoading inline label={t("persistent.empty.creating")} /> : <>
+        <span className="min-w-0 flex-1" role="alert">
+          <Trans t={t} i18nKey={isAdmin ? "persistent.empty.signIn" : "persistent.empty.adminSignIn"} />
+        </span>
+        {reason && <Button size="sm" onClick={() => void run()}>{t("persistent.retry")}</Button>}
+        {isAdmin && <Button size="sm" onClick={onOpenCodingAgents}>{t("persistent.empty.connect")}</Button>}
+      </>}
+      <Button size="sm" variant="outline" onClick={() => setDismissed(true)}>{t("persistent.close")}</Button>
     </div>;
   }
-  if (defaults.main_pas_missing && reason && state.phase === 'idle') return <FrameNotice>
-    <div className="persistent-empty-state">
-      <p role="alert" data-v3-selectable-content="true">{reason}</p>
-      <Button onClick={() => void run()}>{t("persistent.retry")}</Button>
-    </div>
-  </FrameNotice>;
   if (setupPending?.openSetup) return <FrameNotice>
     <div className="persistent-empty-state">
       <p role="alert">{t("accounts.providers.loadError")}</p>
@@ -79,7 +84,7 @@ export function PersistentSessionEmptyState({ api, defaults, isAdmin, refresh, o
       <div className="persistent-empty-state">
         {state.retrying
           ? <FrameLoading inline label={t("persistent.empty.retrying")} data-testid="persistent-empty-retrying" />
-          : <p role="alert" data-v3-selectable-content="true">{t("persistent.empty.createFailed", { detail: state.message })}</p>}
+          : <p role="alert" data-v3-selectable-content="true">{t("persistent.empty.createFailed")}</p>}
         <Button
           className="aria-disabled:pointer-events-none aria-disabled:opacity-64 aria-disabled:shadow-none"
           aria-disabled={state.retrying ? 'true' : undefined}
@@ -90,7 +95,7 @@ export function PersistentSessionEmptyState({ api, defaults, isAdmin, refresh, o
     return <FrameLoading label={t("persistent.empty.creating")} data-testid="persistent-empty-creating" />;
   }
   // 서버가 보낸 사유는 기술 문장이라 화면에 그리지 않는다. canBootstrap 판정에만 쓴다.
-  if (bootstrapEnabled) return <FrameNotice data-testid="persistent-empty-unavailable">
+  if (bootstrapEnabled || defaults.main_pas_missing) return <FrameNotice data-testid="persistent-empty-unavailable">
     <div className="persistent-empty-state persistent-empty-state--steps">
       {isAdmin
         ? <p><Trans t={t} i18nKey="persistent.empty.signIn" /></p>

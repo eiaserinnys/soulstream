@@ -99,7 +99,9 @@ export function PersistentSessionsTab({ isAdmin, request, assignment, initialPer
 
   const retryFocus = useRetryFocus(loaded && loadError === null);
   const initialSelection = useRef(initialPersistentSessionId ?? null);
-  const refresh = useCallback(async ({ select = null, keepEditor = false }: { select?: string | null; keepEditor?: boolean } = {}) => {
+  const refresh = useCallback(async ({ select = null, keepEditor = false, preserveSelection = false }: {
+    select?: string | null; keepEditor?: boolean; preserveSelection?: boolean;
+  } = {}) => {
     let result;
     try {
       result = await api.list();
@@ -112,6 +114,7 @@ export function PersistentSessionsTab({ isAdmin, request, assignment, initialPer
     setLoaded(true);
     setSessions(result.sessions);
     setDefaults(result.create_defaults);
+    if (preserveSelection) return true;
     setSelected(next);
     if (!keepEditor || (select && !next)) setEditor(editorFromDefaults(result.create_defaults));
     return true;
@@ -162,7 +165,7 @@ export function PersistentSessionsTab({ isAdmin, request, assignment, initialPer
   }, [home, permitted, defaults, selected]);
 
   const startCreate = () => {
-    if (permitted) void refresh({keepEditor:true});
+    if (permitted) void refresh({ preserveSelection: true });
     setSelected(null);
     setEditor({ ...editorFromDefaults(defaults), folderId: home });
     setRegistration(null);

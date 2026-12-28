@@ -132,6 +132,7 @@ describe("V3Navigation frame contract", () => {
     flushSync(()=>row.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true})));
     const menu = container.querySelector('[data-testid="v3-context-menu"]')!;
     expect(menu.textContent).not.toMatch(/설정|보관|이동/);
+    expect(menu.textContent?.includes("새 폴더")).toBe(kind !== "people_root");
     store.setCatalog({folders:[],sessions:{}});
   });
 

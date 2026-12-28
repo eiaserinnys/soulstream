@@ -18,7 +18,8 @@ it("requests once across rerenders and retries after a failure", async () => {
     await view.render(screen(bootstrap,true));
     await view.render(screen(bootstrap,true));
     expect(bootstrap).toHaveBeenCalledTimes(1);
-    expect(view.container.textContent).toContain("No available default PAS model");
+    expect(view.container.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+    expect(view.container.textContent).not.toContain("No available default PAS model");
     await act(async()=>view.container.querySelector("button")!.click());
     expect(bootstrap).toHaveBeenCalledTimes(2);
   } finally { await view.dispose(); }
@@ -31,13 +32,13 @@ it("leaves disabled bootstrap alone", async () => {
 });
 it.each(["No default PAS profile is configured", "No access to the default PAS profile",
   "연결된 노드가 없습니다. 노드를 연결한 뒤 다시 만드세요.", "No connected node has the default PAS profile",
-  "No available Claude sandbox and account for this person", "No available default PAS model"])("shows %s with retry", async reason=>{
+  "No available Claude sandbox and account for this person", "No available default PAS model"])("offers recovery without exposing %s", async reason=>{
   const view=createDomView();
   const bootstrap=vi.fn().mockRejectedValue(new Error(reason));
   try {
     await view.render(screen(bootstrap,true,reason));
-    expect(view.container.textContent).toContain(reason);
-    await act(async()=>view.container.querySelector("button")!.click());
-    expect(bootstrap).toHaveBeenCalledTimes(1);
+    expect(view.container.querySelector('[data-testid="persistent-empty-unavailable"]')).not.toBeNull();
+    expect(view.container.textContent).not.toContain(reason);
+    expect(bootstrap).not.toHaveBeenCalled();
   } finally { await view.dispose(); }
 });

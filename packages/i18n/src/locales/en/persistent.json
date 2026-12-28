@@ -155,7 +155,7 @@
     "createNoConnectedNode": "No nodes are connected. Connect a node and try again.",
     "bootstrapNoModel": "No models are available. Connect a coding agent first.",
     "bootstrapNoAgent": "No agent is configured for the default persistent session.",
-    "createFailed": "Could not create the default persistent session. {{detail}}",
+    "createFailed": "Could not create the default persistent session.",
     "signIn": "Sign in to a coding agent<br />to create the default persistent session.",
     "adminSignIn": "An admin must sign in to a coding agent<br />to create the default persistent session.",
     "retrying": "Retrying session creation…",

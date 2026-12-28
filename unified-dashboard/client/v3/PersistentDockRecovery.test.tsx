@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
+import { useDashboardStore } from "@seosoyoung/soul-ui";
+import { persistentSessionDevicePreferenceKey } from "../lib/persistent-session-device-preferences";
 import { expect, it, vi } from "vitest";
 import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 import { HomePasDock } from "./HomePasDock";
@@ -29,7 +31,8 @@ it.each(["home","constellation"])("keeps the selected %s chat and draft through 
   try {
     await view.render(design==="home"?<HomePasDock {...common} email={null} isMobile={false} mode="default" onModeChange={vi.fn()} onRestore={vi.fn()} isNodeConnected={()=>true}/>:<Constellation/>);
     expect(view.container.querySelector('[data-chat="one"]')).toBeTruthy();
-    expect(view.container.querySelector('[role="alert"]')?.textContent).toBe("No model");
+    expect(view.container.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+    expect(view.container.textContent).not.toContain("No model");
     if(design==="home"){
       await click('[data-testid="home-pas-switch"]');
       await click('[data-choice="two"]');
@@ -44,4 +47,34 @@ it.each(["home","constellation"])("keeps the selected %s chat and draft through 
     expect(input.value).toBe("my draft");
     expect(view.container.querySelector('[role="alert"]')).toBeNull();
   } finally {await view.dispose();}
+});
+
+it("switches to the late home default only when no session was chosen", async () => {
+  const view = createDomView();
+  const store = useDashboardStore.getState();
+  const email = "late-home@example.com";
+  const sessions = [
+    { session_id: "other", pas_kind: "main", folder_id: "other-home" },
+    { session_id: "mine", pas_kind: "main", folder_id: "my-home" },
+  ];
+  function Listing() {
+    const { selectedSessionId, selectSession } = usePersistentSessionListing(email);
+    return <button onClick={() => selectSession("other")}>{selectedSessionId}</button>;
+  }
+  api.list.mockResolvedValue({ sessions, create_defaults: {} });
+  try {
+    store.setCatalog({ folders: [], sessions: {} });
+    await view.render(<Listing />);
+    expect(view.container.textContent).toBe("other");
+    await act(async () => store.setCatalog({ folders: [], sessions: {}, homeFolderId: "my-home" }));
+    expect(view.container.textContent).toBe("mine");
+    await act(async () => view.container.querySelector("button")!.click());
+    await act(async () => store.setCatalog({ folders: [], sessions: {} }));
+    await act(async () => store.setCatalog({ folders: [], sessions: {}, homeFolderId: "my-home" }));
+    expect(view.container.textContent).toBe("other");
+  } finally {
+    await view.dispose();
+    store.setCatalog({ folders: [], sessions: {} });
+    localStorage.removeItem(persistentSessionDevicePreferenceKey(email));
+  }
 });

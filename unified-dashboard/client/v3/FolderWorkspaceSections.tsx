@@ -158,9 +158,9 @@ export function FolderWorkspaceSections({
         <div className="v3-section-head">
           <h2>{t("folders.workspace.subfolders")}</h2><span>{t("folders.common.itemCount", { total: number.format(children.length) })}</span>
           <span className="v3-spacer" />
-          <DashboardIconCap size="small" label={t("folders.common.newFolder")} onClick={onCreateSubfolder}>
+          {folder.kind !== "people_root" && <DashboardIconCap size="small" label={t("folders.common.newFolder")} onClick={onCreateSubfolder}>
             <FolderPlus className="h-4 w-4" aria-hidden="true" />
-          </DashboardIconCap>
+          </DashboardIconCap>}
         </div>
         <div className="v3-task-list">
           {parentFolder && parentTask ? <div data-testid={`v3-parent-folder-${parentFolder.id}`}>
