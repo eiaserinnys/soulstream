@@ -110,6 +110,20 @@ describe("ReportTimelineRow", () => {
     expect(host?.querySelector('[data-slot="report-timeline-detail"]')).toBeNull();
   });
 
+  it("distinguishes a live sign-in wait from an ordinary blocked card", () => {
+    const blocked = cardRow({ status: "blocked", blockedKind: "no_report" });
+    const waiting = { ...blocked, now: {
+      text: "Waiting", turn: "outside", ask: null, sessionId: null,
+      updatedAt: "2026-10-01T00:00:00Z", system: { code: "authWait" },
+    } } satisfies CardRow;
+    useCardStore.setState({ byId: { [waiting.id]: waiting } });
+    act(() => root?.render(<ReportTimelineRow line={line({ status: "blocked" })} alignmentInset="content" />));
+    const label = () => host?.querySelector('[data-slot="status-chip"]')?.getAttribute("aria-label");
+    expect.soft(label()).toBe("로그인 대기");
+    act(() => useCardStore.setState({ byId: { [blocked.id]: blocked } }));
+    expect(label()).toBe(reportTimelineStatusLabel("blocked", createI18n("ko").t));
+  });
+
   it("leaves question and report rows to their recorded line", () => {
     useCardStore.setState({ byId: { "card-812": cardRow({ status: "running" }) } });
     act(() => root?.render(<ReportTimelineRow line={line({

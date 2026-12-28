@@ -1,3 +1,4 @@
+import { isCardWaitingForSignIn } from '../../../../packages/soul-ui/src/cards/card-display';
 import {cardExecutionState,subscribeCardWrites} from '../../lib/card-transition';
 import { useMemo, useSyncExternalStore } from 'react';
 import { Text, Pressable, View, StyleSheet } from 'react-native';
@@ -45,7 +46,7 @@ export function CardStatusChip({ card, title = false, board = false, postIt = fa
   const capsuleColor = tone === 'error' ? t.colors.error : card.status === 'running' ? t.colors.statusRunning : card.status === 'review' ? t.colors.warning : card.status === 'done'
     ? t.colors.statusCompleted : card.status === 'blocked' ? t.colors.warning : t.colors.statusIdle;
   const postItStatus = card.status === 'blocked' && card.blockedKind === 'question' ? 'blockedQuestion' : card.status;
-  const text = card.status === 'blocked' && card.blockedKind === 'no_report' && card.now?.system?.code === 'authWait'
+  const text = isCardWaitingForSignIn(card)
     ? translate('cards:authWait') : label ?? (
     execution?.phase === 'pending' ? translate('cards:starting')
       : postIt && SHORT_POSTIT_STATUSES.has(postItStatus) ? translate(`app-cards:postit.status.${postItStatus}`)

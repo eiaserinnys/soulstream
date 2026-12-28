@@ -10,7 +10,7 @@ import type { CardStatus } from "../../../packages/wire-schema/generated/typescr
 import { type CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { Button, DashboardIconCap, FrameLoading, StatusChip, useDashboardStore, Popover, PopoverPopup, PopoverTrigger, AlertDialog, AlertDialogPopup, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter } from "@seosoyoung/soul-ui";
 import type { CardQueueStatusActivator } from "@seosoyoung/soul-ui/cards/CardQueue";
-import { cardStatusLabel } from "@seosoyoung/soul-ui/cards/card-display";
+import { cardStatusLabel, isCardWaitingForSignIn } from "@seosoyoung/soul-ui/cards/card-display";
 import { cardDependencyStatus } from "./CardActions";
 import "./v3-card-status-picker.css";
 
@@ -58,7 +58,8 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
   }});
   const {open,view,changeOpen,detail,loaded,loading,busy,error,refresh,unavailable,change,changeColor,showColors,showStatuses}=state;
   const currentColor=detail?.card.color??card.color??"yellow";
-  const currentStatus=detail?.card.status??card.status;
+  const currentCard=detail?.card??card;
+  const currentStatus=currentCard.status;
   const statusOutsideChoices=(cardStatusChoices as readonly CardStatus[]).includes(currentStatus)?null:currentStatus;
   const colorButtonRef=(color:CardColor)=>{
     let callback=colorButtonRefCallbacks.current.get(color);
@@ -134,8 +135,8 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
           <div ref={statusList} className="v3-card-picker-options" aria-label={t("cards.statusList")}>{cardStatusChoices.map(status => {
             const entry=detail?.allowedTransitions?.find(item=>item.command==="set_card_status"&&item.to===status);
             return <Button key={status} variant="menu"
-            aria-pressed={status === (detail?.card.status ?? card.status)} disabled={unavailable||entry?.allowed===false}
-            onClick={() => { void change(status); keepFocusOnMovedCard(card.id); }}>{cardStatusLabel({...card, status,blockedKind:null,blockedDetail:null},t)}
+            aria-pressed={status === currentStatus} disabled={unavailable||entry?.allowed===false}
+            onClick={() => { void change(status); keepFocusOnMovedCard(card.id); }}>{status === "blocked" && isCardWaitingForSignIn(currentCard) ? t("cards.authWait") : cardStatusLabel({...card, status,blockedKind:null,blockedDetail:null},t)}
             {entry?.deniedBy && <span className="v3-rule-guidance">{entry.deniedBy} · {entry.guidance}</span>}</Button>;
           })}</div>
           {control.changeColor?<Button variant="menu" aria-pressed="false" disabled={unavailable} onClick={showColors}>
