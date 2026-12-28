@@ -8,7 +8,6 @@ import { createSessionNotificationSink } from "./notifications/session_notificat
 import { effectiveSessionPerson } from "./session/effective_session_person.js";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import { librarianTimer, type LibrarianOptions } from "./librarian/librarian.js";
-import { executeInterveneCommand } from "./session/session_action_command_errors.js";
 import { createAtomAutoSync } from "./atom/atom_auto_sync.js";
 import { RuntimeConfigRuleError } from "./system/runtime_config_issue.js";
 import { StartupPreflightError } from "./runtime/startup_preflight.js";
@@ -150,7 +149,7 @@ import {
 } from "./external_access/external_input_service.js";
 import { ExternalAccessTokenBucket } from "./external_access/external_access_token_bucket.js";
 import { ExternalReplySignal } from "./external_access/external_reply_signal.js";
-import { executeInterruptCommand } from "./session/session_action_command_errors.js";
+import { executeInterruptCommand, executeInterveneCommand } from "./session/session_action_command_errors.js";
 import type { OutboundWebhookService } from "./webhooks/outbound_service.js";
 import {
   createOrchestratorRuntimeServices,
