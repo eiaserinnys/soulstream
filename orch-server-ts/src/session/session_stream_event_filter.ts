@@ -53,7 +53,11 @@ export function createSessionStreamEventFilter(
       const allowed = target.kind === "page"
         ? pageAllowed(access, target.folder, "view", folders)
         : isBoardFolderAllowed(access, folders, target.folder, "view");
-      return allowed ? event : null;
+      if (!allowed) return null;
+      // Folder visibility permits a refresh signal without granting access to the project page.
+      return target.kind === "project"
+        ? { type: event.type, page_id: event.page_id, version: event.version }
+        : event;
     }
     if (event.type === "catalog_updated") {
       return filterCatalogUpdatedEvent(event, access, feedOnly, options.repository);
