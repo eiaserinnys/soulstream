@@ -59,7 +59,7 @@ function normalizedEmail(value: unknown): string | undefined {
   return email || undefined;
 }
 
-export const plannerAgents = new WeakMap<FastifyRequest,string>();
+export const plannerAdmins = new WeakMap<FastifyRequest, { kind: "agent" | "browser"; email: string }>();
 
 export function registerAdminSurfaces(app: import("fastify").FastifyInstance, provider: AdminAccessProvider, auth?: ServiceBearerOptions, routes: SetupRoutes = {}) {
   registerSetupChecks(app, provider, routes);
@@ -77,13 +77,17 @@ export function registerAdminSurfaces(app: import("fastify").FastifyInstance, pr
       if (request.headers["x-soulstream-agent-session-id"] !== undefined) {
         const actor = await provider.agentActor?.(request);
         if (!actor || !await provider.isAdminEmail(actor)) return reply.code(403).send({detail:"Admin access required"});
-        plannerAgents.set(request,actor);
+        plannerAdmins.set(request, { kind: "agent", email: actor });
         return;
       }
       if (provider.roleSql && (await multiUserState(await provider.roleSql())).enabled) {
         if (!normalizedEmail(await provider.currentEmail(request))) return reply.code(401).send({detail:"Authentication required"});
         return;
       }
+      const email = await requireAdmin(request, reply, provider);
+      if (!email) return reply;
+      plannerAdmins.set(request, { kind: "browser", email });
+      return;
     }
     if (surface.test(routeUrl ?? "") && !await requireAdmin(request, reply, provider)) return reply;
   });

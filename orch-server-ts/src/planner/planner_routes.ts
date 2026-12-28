@@ -1,4 +1,4 @@
-import { plannerAgents } from "../admin/admin_access.js";
+import { plannerAdmins } from "../admin/admin_access.js";
 import { plannerViewer, changeProjectStar } from "./person_stars.js";
 import { normalizeBoardAccess, isBoardFolderAllowed } from "../board/board_access.js";
 import { filterFolders } from "../folders/folder_route_access.js";
@@ -56,14 +56,18 @@ const folderSliceQuery = cursorPageQuery(PLANNER_READ_PAGE_LIMITS.folder);
 
 export function registerPlannerRoutes(app: FastifyInstance, options: PlannerRouteOptions): void {
   async function resolveUser(request: FastifyRequest) {
-    const email = plannerAgents.get(request);
-    return email ? { email } : options.resolveUser(request);
+    const admin = plannerAdmins.get(request);
+    return admin?.kind === "agent" ? { email: admin.email } : options.resolveUser(request);
   }
   async function reader(request: FastifyRequest, user: PageBrowserUser | null) {
-    const access = normalizeBoardAccess(
-      (await options.resolveAccess?.(request)) ?? { restricted: !!options.starSql },
-    );
     const sql = options.starSql;
+    const viewer = await plannerViewer(sql, request, pageBrowserUserId(user));
+    // In no-login development the catalog sees a service bypass even after the
+    // browser passed requireAdmin. Only that gate can grant legacy Admin reads.
+    const legacyAdmin = !viewer && plannerAdmins.get(request)?.kind === "browser";
+    const access = normalizeBoardAccess(
+      legacyAdmin ? { restricted: false } : (await options.resolveAccess?.(request)) ?? { restricted: !!sql },
+    );
     const folders =
       access.restricted && sql
         ? (await sql`SELECT id,parent_folder_id FROM folders`).map((row) => ({
@@ -73,7 +77,6 @@ export function registerPlannerRoutes(app: FastifyInstance, options: PlannerRout
         : [];
     const visible = access.restricted ? filterFolders(access, folders).map((f) => f.id) : null;
     const sessions = visible && isBoardFolderAllowed(access, folders, null) ? [...visible, ""] : visible;
-    const viewer = await plannerViewer(sql, request, pageBrowserUserId(user), () => access);
     if (viewer) viewer.visible = visible;
     const pages = access.restricted ? await options.pageAccess?.() : undefined;
     return {

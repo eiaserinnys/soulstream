@@ -181,7 +181,12 @@ it("keeps Planner reads, bootstrap and sorting personal across switch changes", 
       expect((await request(person, stars + "/order", true)).statusCode).toBe(403);
     expect((await request("app", today)).statusCode).toBe(403);
     expect((await request("member-agent")).statusCode).toBe(403);
-    for (const person of ["service", "anonymous"]) expect((await request(person)).statusCode).toBe(401);
+    for (const person of ["service", "anonymous"]) {
+      for (const path of [today, stars, folder + "root", folder + "root/subfolders", folder + "root/sessions"]) {
+        expect((await request(person, path)).statusCode).toBe(401);
+      }
+      expect((await request(person, stars + "/order", true)).statusCode).toBe(401);
+    }
     expect(ids(await get("admin"))).toEqual(shared);
     await toggle(false);
     await denied();
