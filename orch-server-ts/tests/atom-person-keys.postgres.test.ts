@@ -159,7 +159,7 @@ it("reserves a shared account once, recovers lost replies and respects Admin rev
   url = "https://other.test";
   expect(await use(b)).toHaveProperty("reason");
   url = original;
-  for (const [useCase,name] of [["fourth","search_cards"],["team_search","create_card"]] as const) {
+  for (const [useCase,name] of [["apply_suggestion","search_cards"],["apply_suggestion","create_card"],["apply_suggestion","compile_subtree"],["fourth","search_cards"],["team_search","create_card"]] as const) {
     expect(await callAtomAsPerson(deps,b,useCase as "team_search",{name,arguments:{}})).toEqual({reason:"forbidden"});
   }
   expect(fetcher).not.toHaveBeenCalled();

@@ -12,7 +12,7 @@ export function registerSessionQueryTools(server: McpServer, runtime: McpRuntime
   registerOrchestratorTools(server, runtime, [sessionTools.get_session_turn_summaries]);
   registerOrchestratorTools(server, runtime, [sessionTools.expand_session_turn]);
   registerOrchestratorTools(server, runtime, [sessionTools.list_sessions]);
-  registerOrchestratorTools(server, runtime, [sessionTools.ask_assistant, sessionTools.ask_person, sessionTools.librarian]);
+  registerOrchestratorTools(server, runtime, [sessionTools.ask_assistant, sessionTools.ask_person, sessionTools.librarian, sessionTools.suggest_knowledge]);
   registerOrchestratorTools(server, runtime, [sessionTools.list_session_events]);
   registerOrchestratorTools(server, runtime, [sessionTools.get_session_event]);
   registerOrchestratorTools(server, runtime, [sessionTools.list_user_messages]);
