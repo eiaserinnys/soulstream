@@ -1,3 +1,6 @@
+import { ReportTimelineRow } from "../chat/ReportTimelineRow";
+import { useCardStore } from "../../store/cardStore";
+import { cardFixture } from "../../test-support/cards";
 import { StyleSheet } from 'react-native';
 import { render } from '@testing-library/react-native';
 import { CardStatusChip } from '../planner/CardRow';
@@ -26,4 +29,16 @@ test('sign-in wait overrides a supplied blocked label', () => {
   const screen = render(<><CardStatusChip card={{ ...card, now }} label="막힘" /><CardStatusChip card={card} label="막힘" /></>);
   expect(screen.getByText(/로그인 대기/)).toBeTruthy();
   expect(screen.getByText(/막힘/)).toBeTruthy();
+});
+
+test('report timeline keeps the live sign-in wait when replacing a recorded status', () => {
+  const card = cardFixture({
+    id: 'waiting', status: 'blocked', blockedKind: 'no_report',
+    now: { text: 'Waiting', turn: 'outside', ask: null, sessionId: 'worker', updatedAt: '', system: { code: 'authWait' } },
+  });
+  useCardStore.setState({ rows: { waiting: card } });
+  const screen = render(<ReportTimelineRow line={{
+    line_key: 'waiting', card_id: 'waiting', card_number: 1, title: 'Task', detail: '', status: 'running',
+  }} />);
+  expect(screen.getByText(/로그인 대기/)).toBeTruthy();
 });

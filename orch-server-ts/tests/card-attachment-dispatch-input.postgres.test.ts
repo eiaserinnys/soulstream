@@ -49,6 +49,11 @@ describe("card attachment dispatch input", () => {
         await recordWorkReceipt(h, payload.agentSessionId, "running", proof);
         return { type: "session_created", status: "ok", agentSessionId: payload.agentSessionId };
       }
+      if (payload.type === "intervene" && payload.delivery_id?.startsWith("card-auth-resume:")) {
+        await h.sql`UPDATE session_deliveries SET state='queued',queued_at=NOW(),updated_at=NOW()
+          WHERE delivery_id=${payload.delivery_id}`;
+        return { type: "intervene_ack", status: "ok", outcome: "queued" };
+      }
       if (payload.type === "ensure_session_running") {
         return { state: "started", execution: { registrationId: `registration-${payload.agentSessionId}`, executionCommandId: `command-${payload.agentSessionId}` } };
       }
@@ -65,7 +70,7 @@ describe("card attachment dispatch input", () => {
         waitForCreatedSession: async () => true,
       } as any,
       bridge: { sendPendingCommand } as any,
-      availability: { resolveForNode: () => ({ available: true }), requireAvailable: () => undefined } as any,
+      availability: { resolveForNode: () => ({ available: true, usage_warning: false }), requireAvailable: () => undefined } as any,
       notifier: {} as any,
       admin: {} as any,
       broadcaster: { append: () => undefined } as any,
@@ -160,6 +165,30 @@ describe("card attachment dispatch input", () => {
     });
     expect(command.attachment_paths).not.toContain(IMAGE_A);
     expect(command.attachment_paths).not.toContain(IMAGE_B);
+  });
+
+  it("resumes a directly assigned worker once with the assigned card's attachments", async () => {
+    const asset = `asset-${randomUUID()}`;
+    await addAttachment(asset, SOURCE_NODE, IMAGE_A);
+    const { cards, cardId } = await makeCard([attachment(SOURCE_NODE, IMAGE_A)]);
+    const sessionId = randomUUID();
+    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,folder_id,model_preset)
+      VALUES(${sessionId},${TARGET_NODE},'profile','running','attachment-dispatch','model')`;
+    await h.sql`UPDATE cards SET status='running',assignee_kind='session',
+      assignee_agent_id=NULL,assignee_session_id=${sessionId} WHERE id=${cardId}`;
+    const event = await recordWorkReceipt(h, sessionId, "error", null, "auth_required");
+    await runtime.dispatcher.sessionEnded(sessionId);
+    await runtime.dispatcher.drain();
+    expect((await cards.getCard(cardId))!.card.now?.system?.code).toBe("authWait");
+    await runtime.dispatcher.checkLimits();
+    await runtime.dispatcher.checkLimits();
+    await runtime.dispatcher.drain();
+    const deliveryId = `card-auth-resume:${cardId}:${sessionId}:${event}`;
+    expect(sent.filter(payload => payload.delivery_id === deliveryId)).toEqual([expect.objectContaining({
+      agentSessionId: sessionId, attachment_ids: [asset],
+      attachment_bindings: [{ attachment_id: asset, node_id: SOURCE_NODE, path: IMAGE_A }],
+    })]);
+    expect((await cards.getCard(cardId))!.card).toMatchObject({ status: "running", now: { system: { code: "authResumed" } } });
   });
 
   it("admits legacy limit resume and durable comment delivery through the runtime bridge", async () => {

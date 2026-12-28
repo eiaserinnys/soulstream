@@ -109,7 +109,7 @@ export class CardDispatchRepository {
         return sql<(DispatchCard & { failed_at: Date })[]>`SELECT c.*, f.name AS folder_name,
             COALESCE(receipt.created_at, c.status_changed_at) AS failed_at
           FROM cards c JOIN folders f ON f.id=c.folder_id
-          JOIN sessions s ON s.session_id=c.assignee_session_id AND s.card_id=c.id
+          JOIN sessions s ON s.session_id=c.assignee_session_id
           LEFT JOIN event_ingress_receipts receipt ON receipt.session_id=s.session_id AND receipt.event_id=s.termination_event_id
           WHERE c.status='blocked' AND c.blocked_kind='no_report' AND NOT c.archived AND NOT f.archived
             AND c.now->'system'->>'code'='authWait'

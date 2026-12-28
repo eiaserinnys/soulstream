@@ -1,3 +1,4 @@
+import type { AdmittedAttachmentInput } from "../attachments/attachment_input_admission.js";
 import { accessQuestion, accessRefusal, type AccessContext } from "./card_access_question.js";
 import { CARD_EXECUTION_START_TIMEOUT_MS } from "./card_execution_service.js";
 import { CardVersionConflict } from "./control_plane/card_models.js";
@@ -65,7 +66,7 @@ export type CardDispatcherOptions = {
     accessContext?: (card: CardRow, target: CardTarget) => Promise<AccessContext>;
     launch: (input: CardLaunch) => Promise<unknown>;
     sendMessage: (sessionId: string, text: string, changeDelivery?:CardChangeDelivery, attachments?:readonly CardAttachment[]) => Promise<void>;
-    prepareAttachments?: (card: CardRow, targetNodeId: string) => Promise<void>;
+    prepareAttachments?: (card: CardRow, targetNodeId: string) => Promise<AdmittedAttachmentInput>;
     deliveryExists: (deliveryId: string, acceptedOnly?: boolean) => Promise<boolean>;
     abandonDelivery: (deliveryId: string, reason: string) => Promise<void>;
     notify: (input: CardNotification) => Promise<unknown>;
@@ -495,8 +496,8 @@ export class CardDispatcher {
                 const settings = await repo.settings();
                 const occupancy = await repo.occupancy();
                 if ((occupancy[target.nodeId] ?? 0) >= (settings.nodeConcurrency[target.nodeId] ?? settings.nodeConcurrency.default)) continue;
-                if (this.options.prepareAttachments) await this.options.prepareAttachments(card, owner.node_id);
-                else cardAttachmentPaths(card.attachments ?? [], owner.node_id);
+                const preparedAttachments = await this.options.prepareAttachments?.(card, owner.node_id);
+                if (!preparedAttachments) cardAttachmentPaths(card.attachments ?? [], owner.node_id);
                 const cards = await this.options.cards();
                 const latest = (await cards.getCard(card.id))?.card;
                 if (!latest || latest.version !== card.version || latest.archived || latest.status !== "blocked"
@@ -505,7 +506,7 @@ export class CardDispatcher {
                 const actor = { actorKind: "system" as const, actorSessionId: null };
                 await this.deliver(card, owner.session_id,
                     "Provider sign-in was restored. Continue this card from the saved session. Check the current state of the repository and the card before repeating any action that may already be done.",
-                    { deliveryId, ...actor });
+                    { deliveryId, ...actor, preparedAttachments });
                 const result = await cards.setCardStatus({ ...actor, cardId: card.id, expectedVersion: card.version, status: "running" });
                 await cards.updateCardNow({ ...actor, cardId: card.id, expectedVersion: result.snapshot.card!.version,
                     now: "로그인 후 작업을 재개했습니다", turn: "agent", system: { code: "authResumed" } });

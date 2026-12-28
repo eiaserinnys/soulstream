@@ -236,7 +236,7 @@ export async function createCardDispatchRuntime(options: {
     lastCredentialChange: options.lastCredentialChange,
     resolveTarget: (card, modelPreset) => resolveCardTarget(options, card, modelPreset),
     prepareAttachments: async (card, targetNodeId) => {
-      await prepareCardInput(card.id, card.attachments ?? [], targetNodeId, card.assignee_session_id ?? undefined);
+      return prepareCardInput(card.id, card.attachments ?? [], targetNodeId, card.assignee_session_id ?? undefined);
     },
     accessContext: async (card, target) => {
       const email = await notificationRecipients.resolveRecipient(card);
@@ -283,8 +283,8 @@ export async function createCardDispatchRuntime(options: {
         caller_info: { source: "system" },
       });
       if (!parsed.ok) throw new Error(parsed.message);
-      let admittedAttachments: AdmittedAttachmentInput | undefined;
-      if (attachments?.length) {
+      let admittedAttachments = changeDelivery?.preparedAttachments;
+      if (attachments?.length && !admittedAttachments) {
         const session = await cardDispatchRepository.session(sessionId);
         if (!session) throw new Error("Card attachment session is missing");
         admittedAttachments = await prepareCardInput(session.card_id, attachments, session.node_id, sessionId);

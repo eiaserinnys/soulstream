@@ -32,10 +32,12 @@ type Deferred<TValue> = {
   readonly resolve: (value: TValue) => void;
 };
 
+type SyncResult = "received" | "cleared" | false;
+
 /** 한 노드로 가는 전송을 직렬화하고, 도는 동안 들어온 요청을 하나로 합친다. */
 type NodeSendQueue = {
   running: boolean;
-  followUp: Deferred<boolean> | null;
+  followUp: Deferred<SyncResult> | null;
 };
 
 /**
@@ -73,7 +75,7 @@ export class ClaudeCentralPoolSyncService {
     const nodes = this.registry.listConnectedNodes()
       .filter((node) => supportsClaudeAccountPool(node.capabilities));
     await Promise.all(nodes.map(async (node) => {
-      if (await this.sendToNode(node.nodeId)) onSent?.(node.nodeId);
+      if (await this.syncNode(node.nodeId) === "received") onSent?.(node.nodeId);
     }));
   }
 
@@ -83,11 +85,15 @@ export class ClaudeCentralPoolSyncService {
    * 이후의 설정을 읽은 전송이 끝나야 풀린다.
    */
   async sendToNode(nodeId: string): Promise<boolean> {
+    return (await this.syncNode(nodeId)) !== false;
+  }
+
+  private async syncNode(nodeId: string): Promise<SyncResult> {
     if (!this.canSend(nodeId)) return false;
 
     const queue = this.sendQueue(nodeId);
     if (queue.running) {
-      queue.followUp ??= createDeferred<boolean>();
+      queue.followUp ??= createDeferred<SyncResult>();
       return queue.followUp.promise;
     }
     queue.running = true;
@@ -108,7 +114,7 @@ export class ClaudeCentralPoolSyncService {
     }
   }
 
-  private async runSendQueue(nodeId: string, queue: NodeSendQueue): Promise<boolean> {
+  private async runSendQueue(nodeId: string, queue: NodeSendQueue): Promise<SyncResult> {
     try {
       let result = await this.sendOnce(nodeId);
       while (queue.followUp !== null) {
@@ -133,7 +139,7 @@ export class ClaudeCentralPoolSyncService {
     }
   }
 
-  private async sendOnce(nodeId: string): Promise<boolean> {
+  private async sendOnce(nodeId: string): Promise<SyncResult> {
     if (!this.canSend(nodeId)) return false;
     const node = this.registry.getConnectedNode(nodeId);
     if (node === undefined) return false;
@@ -166,7 +172,7 @@ export class ClaudeCentralPoolSyncService {
         this.warn(`claude_central_pool_sync was rejected by node ${nodeId}: ${message}`);
         return false;
       }
-      return true;
+      return receive ? "received" : "cleared";
     } catch (error) {
       if (isUnsupportedCommandError(error)) {
         this.warnUnsupported(nodeId, node.connectionId, unsupportedErrorMessage(error));

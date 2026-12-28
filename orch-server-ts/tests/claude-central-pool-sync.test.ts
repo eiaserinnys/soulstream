@@ -321,3 +321,12 @@ describe("central Claude pool sync", () => {
     expect(await blocked).toBe(false);
   });
 });
+
+it("does not report credentials to a node that only received a pool clear", async () => {
+  const harness = createSyncHarness({ accounts: [syncAccount()] });
+  harness.settings.current = { default_receive: true, nodes: { [harness.nodeId]: false } };
+  const received: string[] = [];
+  await harness.service.sendAll(node => received.push(node));
+  expect(harness.sent[0]).toMatchObject({ receive: false, accounts: [] });
+  expect(received).toEqual([]);
+});
