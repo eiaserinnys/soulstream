@@ -8,7 +8,7 @@ import { recordChange } from "../audit/audit_writer.js";
 import { isUuid } from "../http/uuid.js";
 import { createHash } from "node:crypto";
 import { moveHome, type FolderSync } from "../folders/homes.js";
-import { evaluateFolders, readFolderGrants, type Folder, readFolderPolicy } from "../board/folder_policy.js";
+import { evaluateFolders, levels, readFolderGrants, type Folder, readFolderPolicy } from "../board/folder_policy.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 
 // Card and session repositories start transactions. A savepoint keeps their writes
@@ -111,10 +111,11 @@ async function homeAccess(sql: LivePostgresSql, id: string, leaver: string) {
     const grants = await readFolderGrants(sql, person.id);
     // Evaluate roles alone for the departing owner, without their implicit home grant.
     const policy = evaluateFolders(person.id === leaver ? "" : person.id, folders, grants);
-    const visible = subtree.filter(folder => policy.allows(folder.id, "view"));
-    readers.push({ ...person, ids: visible.map(f => f.id), folders: visible.map(f => f.name) });
+    const access = Object.fromEntries(subtree.map(folder => [folder.id, policy.explain(folder.id).level] as const));
+    const visible = subtree.filter(folder => access[folder.id] !== "none");
+    readers.push({ ...person, access, folders: visible.map(f => f.name) });
   }
-  const revision = createHash("sha256").update(JSON.stringify([subtree, readers.filter(reader => reader.ids.length)])).digest("hex");
+  const revision = createHash("sha256").update(JSON.stringify([subtree, readers.filter(reader => reader.folders.length)])).digest("hex");
   return { readers, revision, count: subtree.length };
 }
 
@@ -166,7 +167,7 @@ export async function readHandovers(sql: LivePostgresSql) {
       if (item.kind === "home" && !item.decision && current.some(row => row.kind === "home" && row.item_id === item.item_id)) {
         const access = await homeAccess(sql, String(item.item_id), handover.user_id);
         item.revision = access.revision;
-        item.readers = access.readers.filter(reader => reader.ids.length).map(({ name, folders }) => ({ name, folders }));
+        item.readers = access.readers.filter(reader => reader.folders.length).map(({ name, folders }) => ({ name, folders }));
       }
       item.still_theirs = item.kind === "atom_branch" ? item.decision == null : current.some(row => row.kind === item.kind && row.item_id === item.item_id);
     }
@@ -230,12 +231,15 @@ export async function decide(
         const gained: string[] = [], lost: string[] = [];
         for (const person of after.readers) {
           if (person.id === to) {
-            if (person.ids.length !== after.count) lost.push(person.name);
+            if (person.folders.length !== after.count) lost.push(person.name);
             continue;
           }
-          const previous = before.readers.find(reader => reader.id === person.id)?.ids ?? [];
-          if (person.ids.some(folder => !previous.includes(folder))) gained.push(person.name);
-          if (previous.some(folder => !person.ids.includes(folder))) lost.push(person.name);
+          const previous = before.readers.find(reader => reader.id === person.id)?.access;
+          const changes = Object.entries(person.access).map(([folder, level]) =>
+            levels.indexOf(level) - levels.indexOf(previous?.[folder] ?? "none")
+          );
+          if (changes.some(change => change > 0)) gained.push(person.name);
+          if (changes.some(change => change < 0)) lost.push(person.name);
         }
         if (gained.length || lost.length) throw new HomeAccessConflict(gained, lost);
         await sql`UPDATE sessions SET pas_kind='extra' WHERE agent_owner_user_id=${user} AND pas_kind='main'`;

@@ -67,6 +67,8 @@ try {
         await row.locator("li button").nth(action==="give"?0:2).click();
         const dialog = page.getByRole("dialog",{name:"Home "+i,exact:true});
         await expect(dialog).toBeVisible();
+        await expect(dialog).toHaveCSS("opacity", "1");
+        await dialog.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
         await expect(dialog).toContainText(action==="give"?labels.home_given:labels.home_deleted);
         await expect(dialog).toContainText(i?labels.homeReaders:labels.homeNobody);
         if(i) await expect(dialog).toContainText("Morgan 2");

@@ -48,7 +48,7 @@ it.each(["given", "deleted", "kept"])(
         return role!.id;
       };
       await grant(sam, "child");
-      await grant(jo, id);
+      const homeRole = await grant(jo, id);
       await grant(lee, null);
       await grant(lee, home!.parent_folder_id);
       await sql`UPDATE users SET disabled=true WHERE id=${old}`;
@@ -142,7 +142,19 @@ it.each(["given", "deleted", "kept"])(
           const denied = await choose(item, decision, {}, admin);
           expect(denied.statusCode).toBe(422);
           expect(denied.json()).toMatchObject({ reason: "home_access", gained: ["Sam"] });
+          // Jo can already see every folder. A stronger inherited grant must
+          // still block the move even though the set of readers is identical.
+          await sql`UPDATE role_assignments SET principal_id=${jo} WHERE role_id=${role}`;
+          await sql`UPDATE role_entries SET level='manage' WHERE role_id=${role}`;
+          const escalation = await choose(item, decision, {}, admin);
+          expect(escalation.statusCode).toBe(422);
+          expect(escalation.json()).toMatchObject({ reason: "home_access", gained: ["Jo"] });
+          const unchanged = await readFolderPolicy(live, jo);
+          for (const folder of [id, "child", "private"]) expect(unchanged.explain(folder).level).toBe("view");
           await sql`DELETE FROM role_entries WHERE role_id=${role}`;
+          await sql`UPDATE role_entries SET level='use' WHERE role_id=${homeRole}`;
+          expect((await choose()).statusCode).toBe(409);
+          item.revision = (await list())[0].revision;
         }
         expect(published).toEqual([]);
         expect(await sql`SELECT id FROM folders WHERE home_user_id=${old}`).toEqual([{ id }]);
