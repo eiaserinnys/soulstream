@@ -4,7 +4,7 @@ import { createPersistentContextService } from "../src/persistent-context/persis
 import { createPersistentContextCandidateRepositories } from "../src/persistent-context/persistent_context_candidates.js";
 import { PersonalMatches } from "../src/persistent-context/personal_matches.js";
 import { SessionStoryReadRepository } from "../src/control_plane/repositories/session_story_read_repository.js";
-import type { LiveSearchSql } from "../src/runtime/live_db_sql.js";
+import type { LivePostgresSql, LiveSearchSql } from "../src/runtime/live_db_sql.js";
 import * as atomKeys from "../src/atom/atom_person_keys.js";
 import { CardMcpReadService } from "../src/cards/card_mcp_read.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
@@ -27,7 +27,6 @@ import { executeMcpTool } from "../src/mcp/tool_executor.js";
 import { buildNodeSnapshot } from "../src/mcp_central/node_snapshot.js";
 import { searchSessions } from "../src/search/team_sessions.js";
 import { teamSearch, type SearchDependencies } from "../src/search/team_search.js";
-import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 
 it("uses only the caller's key and keeps local sources on failures and shared runs", async () => {
   const db = await openIsolatedPostgres();

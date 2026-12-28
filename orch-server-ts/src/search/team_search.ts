@@ -104,8 +104,11 @@ export async function teamSearch(
       if (batch.status === "rejected") continue;
       for (const hit of batch.value.results) {
         const seen = found.get(hit.id);
-        if (seen) seen.count++;
-        else found.set(hit.id, { hit, count: 1 });
+        if (seen) {
+          seen.count++;
+          // Keep the first matching block and its excerpt without changing the page’s rank.
+          if (!seen.hit.block_id && hit.block_id) seen.hit = hit;
+        } else found.set(hit.id, { hit, count: 1 });
       }
     }
     const results = [...found.values()]

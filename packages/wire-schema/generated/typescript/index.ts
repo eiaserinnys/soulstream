@@ -1162,7 +1162,7 @@ export interface PersistentJevCardCandidate {
 export interface PersistentJevPageCandidate {
   kind: "page";
   page_id: string;
-  block_id: string;
+  block_id?: string;
   label: string;
   line: string;
   score: number;

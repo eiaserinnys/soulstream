@@ -3639,7 +3639,6 @@
       "required": [
         "kind",
         "page_id",
-        "block_id",
         "label",
         "line",
         "score",

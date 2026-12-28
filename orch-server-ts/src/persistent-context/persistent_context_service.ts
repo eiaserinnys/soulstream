@@ -39,7 +39,7 @@ export type PersistentContextNullReason =
   | "unexpected_error";
 type CandidateSelection =
   | { kind: "document"; document_id: string }
-  | { kind: "page"; page_id: string; block_id: string }
+  | { kind: "page"; page_id: string; block_id?: string }
   | Pick<PersistentJevTurnSummaryCandidate, "kind" | "session_id" | "summary_event_id" | "turn_number">
   | Pick<PersistentJevCardCandidate, "kind" | "card_id" | "card_number">
   | Pick<PersistentJevSessionCandidate, "kind" | "session_id" | "sources">;
@@ -404,8 +404,8 @@ function buildCandidates(input: {
       .forEach((hit, index) => {
         const label = clipUtf8(hit.title || kind, 120);
         if (kind === "document") add("document-" + index, label, hit.excerpt, { kind, document_id: hit.id }, label);
-        else if (hit.block_id)
-          add("page-" + index, label, hit.excerpt, { kind, page_id: hit.id, block_id: hit.block_id }, label);
+        else
+          add("page-" + index, label, hit.excerpt, { kind, page_id: hit.id, ...(hit.block_id ? { block_id: hit.block_id } : {}) }, label);
       });
   }
   input.searchedSessions.forEach((session) => {

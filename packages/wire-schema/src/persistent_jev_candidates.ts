@@ -84,7 +84,7 @@ function isSelectedCandidate(value: unknown): boolean {
       && isBoundedText(value.label, 32);
   }
   if (value.kind === "document") return isNonEmptyText(value.document_id);
-  if (value.kind === "page") return isNonEmptyText(value.page_id) && isNonEmptyText(value.block_id);
+  if (value.kind === "page") return isNonEmptyText(value.page_id) && (value.block_id === undefined || isNonEmptyText(value.block_id));
   if (value.kind === "card") {
     return hasRequiredKeys(value, ["kind", "card_id", "label", "line", "score", "raw_score"])
       && isNonEmptyText(value.card_id)

@@ -1,4 +1,6 @@
-import { teamSearch } from "../src/search/team_search.js";
+import { createPersistentContextService } from "../src/persistent-context/persistent_context_service.js";
+import { SessionStoryReadRepository } from "../src/control_plane/repositories/session_story_read_repository.js";
+import { isPersistentJevCandidatesDebugEvent } from "@soulstream/wire-schema/persistent-jev-candidates";
 import { recallWords } from "../src/persistent-context/recall_words.js";
 import { resolveEventTypes } from "../src/runtime/live_cogito_search_helpers.js";
 import { buildSearchPreview } from "@soulstream/search-contract";
@@ -12,7 +14,7 @@ import { CardMcpReadService } from "../src/cards/card_mcp_read.js";
 import { registerTeamSearch } from "../src/cogito/team_search_routes.js";
 import { searchText, textQuery } from "../src/search/team_text.js";
 import { searchSessions } from "../src/search/team_sessions.js";
-import { collect, merge } from "../src/search/team_search.js";
+import { collect, merge, teamSearch } from "../src/search/team_search.js";
 
 let db: IsolatedPostgres;
 const app = Fastify();
@@ -520,4 +522,44 @@ it("ranks two words before newer one-word documents and pages, within recall sco
   expect(
     (await run([])).sources.filter((s) => s.kind !== "session").every((s) => s.reason === "no_searchable_terms"),
   ).toBe(true);
+});
+
+it("recalls title-only pages and keeps a block found by a later word", async () => {
+  const { sql, url } = db;
+  await sql`INSERT INTO folders(id,name) VALUES ('page-recall','Pages')`;
+  await sql`INSERT INTO pages(id,folder_id,title) VALUES
+    ('t1','page-recall','배포 정책'), ('t2','page-recall','배포')`;
+  await sql`INSERT INTO blocks(id,page_id,position_key,text_plain) VALUES
+    ('b1','t1','x','unrelated body'), ('b2','t2','x','정책 body')`;
+  const searchDbConnectionFactory = createLiveSearchDbConnectionFactory({ databaseUrl: url });
+  const service = createPersistentContextService({
+    teamSearch: {
+      sql,
+      cards: async () => new CardMcpReadService(createFolderContentSqlAdapter(sql as unknown as LivePostgresSql)),
+      sessions: createLiveCogitoSearchProvider({ searchDbConnectionFactory }),
+    },
+    candidates: {
+      storyReads: new SessionStoryReadRepository(sql, searchDbConnectionFactory),
+      readSessionAndBoundedCandidates: async () => ({
+        sessionIsPersistent: true, inputEventId: 1, allowedFolderIds: ["page-recall"],
+        turnSummaries: [], cards: [], recentCompletedSessions: [],
+      }),
+    },
+    typesafeApiKey: "test",
+    logMissingInput: () => {},
+    logNullReason: () => {},
+    fetchImpl: async (_, init) => {
+      const keys = Object.keys(JSON.parse(String(init?.body)).questions);
+      return Response.json({ answers: Object.fromEntries(keys.map(key => [key, { score: 3 }])) });
+    },
+  });
+  const { observation } = await service.evaluatePersistentCandidates({
+    sessionId: "current", inputId: "input", request: "배포 정책",
+    signal: new AbortController().signal, deadlineAt: Date.now() + 5000,
+  });
+  const pages = observation?.selected.filter(hit => hit.kind === "page");
+  expect(pages).toHaveLength(2);
+  expect(pages?.find(hit => hit.page_id === "t1")).not.toHaveProperty("block_id");
+  expect(pages).toContainEqual(expect.objectContaining({ page_id: "t2", block_id: "b2" }));
+  expect(isPersistentJevCandidatesDebugEvent({ type: "debug", kind: "persistent_jev_candidates", observation })).toBe(true);
 });
