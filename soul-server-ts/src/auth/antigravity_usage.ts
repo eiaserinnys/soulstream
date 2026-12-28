@@ -55,7 +55,7 @@ export class AntigravityUsageChildren {
 // 파이프 입력이면 "authentication required"를, stdin이 /dev/null이면(지금 띄우는 방식) "Waiting for authentication"과
 // 붙여 넣기 안내를 찍는다(관찰 보고 U14b). 셋 다 로그인이 안 된 상태이므로 곧바로 끝낸다.
 const AUTH_REQUIRED_MESSAGE = "Antigravity authentication required";
-const AUTH_REQUIRED_PATTERN = /authentication required|waiting for authentication|paste the authorization code/i;
+export const AUTH_REQUIRED_PATTERN = /authentication required|waiting for authentication|paste the authorization code/i;
 
 /** Account lookup only: no model, conversation, agent definition or prompt. */
 export async function collectAntigravityUsage(

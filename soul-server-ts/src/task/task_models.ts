@@ -518,6 +518,7 @@ export interface Task {
   /** Stable node-local preset id selected for this session. */
   modelPreset?: string | null;
   /** Runtime backend resolved from modelPreset. Not persisted independently. */
+  executionProvider?: string | null;
   modelPresetBackend?: BackendId;
   /** Backend recorded in session metadata, used until the preset is resolved. */
   recordedModelBackend?: string;

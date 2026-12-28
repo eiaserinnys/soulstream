@@ -9,12 +9,13 @@ type SharedProviderGroup = {
 export function resolveProviderOwners(
   connectedNodes: readonly NodeConnectionSnapshot[],
   groups: readonly SharedProviderGroup[],
+  isolated?: (node: string, provider: string) => boolean,
 ): Map<string, string> {
   const owners = new Map<string, string>();
   const connectedById = new Map(connectedNodes.map((node) => [node.nodeId, node]));
   for (const group of groups) {
     const connectedMembers = group.nodeIds
-      .map((nodeId) => connectedById.get(nodeId))
+      .map((nodeId) => isolated?.(nodeId, group.provider) ? undefined : connectedById.get(nodeId))
       .filter((node): node is NodeConnectionSnapshot => node !== undefined);
     const sharedMembers = group.provider === "claude"
       ? connectedMembers.filter((node) => !supportsClaudeAccountPool(node.capabilities))

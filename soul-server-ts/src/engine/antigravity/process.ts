@@ -1,3 +1,4 @@
+import { AUTH_REQUIRED_PATTERN } from "../../auth/antigravity_usage.js";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -130,7 +131,10 @@ export function launchAntigravityProcess(options: {
   const lines = createInterface({ input: child.stdout });
   const iterator = lines[Symbol.asyncIterator]();
   // Do not retain or log stderr: diagnostics may include credentials and input.
-  child.stderr.resume();
+  let authRequired = false;
+  child.stderr.on("data", (chunk: Buffer) => {
+    authRequired ||= AUTH_REQUIRED_PATTERN.test(chunk.toString("utf8"));
+  });
   child.stdin.on("error", (error: Error) => { failure ??= error.message; });
   child.on("error", (error: Error) => { failure ??= error.message; });
   function clearExitGraceTimer(): void {
@@ -191,7 +195,7 @@ export function launchAntigravityProcess(options: {
       } catch {
         failure ??= "Antigravity tool descendant cleanup failed";
       }
-      resolve({ code, signal, ...(failure ? { error: failure } : {}),
+      resolve({ code, signal, ...(authRequired ? { authRequired } : {}), ...(failure ? { error: failure } : {}),
         ...(forcedAfterResult ? { forcedAfterResult: true } : {}) });
     });
   });

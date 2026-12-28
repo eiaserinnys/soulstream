@@ -1,3 +1,8 @@
+import { nativeUsageProvider } from "../../src/task/usage_provider.js";
+import { finalizeTaskTermination } from "../../src/task/task_termination.js";
+import { launchAntigravityProcess } from "../../src/engine/antigravity/process.js";
+import { AntigravityEventMapper } from "../../src/engine/antigravity/events.js";
+import { mapAppServerNotification } from "../../src/engine/codex_app_server/event_mapper.js";
 import type { Logger } from "pino";
 import { describe, expect, it, vi } from "vitest";
 
@@ -984,4 +989,56 @@ describe("TaskEngineEventPublisher", () => {
     });
     expect(task.claudeRuntime?.tasks["task-sync-1"]?.isBackgrounded).not.toBe(true);
   });
+});
+
+
+it.each([
+  ["codex", "codex_auth_required"], ["antigravity", "antigravity_auth_required"],
+  ["claude", "claude_auth_required"], ["claude", "claude_accounts_need_relogin"],
+] as const)("publishes %s %s with the terminal reason", async (provider, error_code) => {
+  const deps = makePublisherDeps();
+  const task = makeTask({ status: "error", executionProvider: nativeUsageProvider({ backend: provider, provider }) });
+  const publisher = new TaskEngineEventPublisher(deps);
+  await publisher.publishEngineEvent(task, { type: "error", fatal: true, error_code, message: "expired" } as SSEEventPayload);
+  expect(deps.enqueueEvent.mock.calls[0]?.[1]).toMatchObject({ usage_provider: provider, error_code });
+  expect(finalizeTaskTermination(task).reason).toBe("auth_required");
+});
+
+it("keeps a custom Claude 401 out of provider attribution", async () => {
+  const deps = makePublisherDeps();
+  const task = makeTask({ status: "error", executionProvider: nativeUsageProvider(
+    { backend: "claude", provider: "claude" }, { ANTHROPIC_BASE_URL: "https://custom.invalid" }) });
+  await new TaskEngineEventPublisher(deps).publishEngineEvent(task, {
+    type: "error", fatal: true, error_code: "claude_auth_required", message: "401",
+  } as SSEEventPayload);
+  expect(deps.enqueueEvent.mock.calls[0]?.[1]).toMatchObject({ usage_provider: null });
+  expect(finalizeTaskTermination(task).reason).toBe("error_aborted");
+});
+
+it.each(["turn/completed", "error"])("recognizes structured Codex failures on %s only when final", method => {
+  function mapped(codexErrorInfo: unknown, willRetry: boolean) {
+    const error = { message: "unauthorized 401", codexErrorInfo };
+    return mapAppServerNotification({ method, params: { willRetry, error, turn: { status: "failed", error } } } as never)[0];
+  }
+  for (const info of ["unauthorized", { httpConnectionFailed: { httpStatusCode: 401 } }, { httpStatusCode: 401 }]) {
+    expect(mapped(info, false)).toMatchObject({ fatal: true, error_code: "codex_auth_required" });
+    expect(mapped(info, true)).toMatchObject({ fatal: false });
+    expect(mapped(info, true)).not.toHaveProperty("error_code");
+  }
+  expect(mapped(null, false)).not.toHaveProperty("error_code");
+  expect(mapped("usageLimitExceeded", false)).toMatchObject({ error_code: "codex_usage_limit_exceeded" });
+});
+
+it("classifies failed Antigravity stderr without retaining diagnostics in events or logs", async () => {
+  const warn = vi.fn();
+  const child = launchAntigravityProcess({
+    executablePath: process.execPath, cwd: process.cwd(), env: {}, input: "", logger: { warn },
+    args: ["-e", "process.stderr.write('authentication required PRIVATE_FIXTURE'); process.exitCode=1"],
+  });
+  const events = [];
+  for await (const event of child.events) events.push(event);
+  const exit = await child.done;
+  const terminal = new AntigravityEventMapper("turn").terminal(exit, false);
+  expect(terminal).toContainEqual(expect.objectContaining({ fatal: true, error_code: "antigravity_auth_required" }));
+  expect(JSON.stringify([events, exit, terminal, warn.mock.calls])).not.toContain("PRIVATE_FIXTURE");
 });

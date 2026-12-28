@@ -278,6 +278,7 @@ describe("TurnSummaryRepository", () => {
     [{ status: "completed", termination_reason: "completed_ok" }, true],
     [{ status: "interrupted", termination_reason: "killed" }, false],
     [{ status: "error", termination_reason: "error_aborted" }, false],
+    [{ status: "error", termination_reason: "auth_required" }, false],
     [{ status: "completed", termination_reason: "limit_hit" }, false],
   ])("filters terminal interruption and error state %j", async (row, expected) => {
     const { repository } = repositoryWithResponses([[row]]);

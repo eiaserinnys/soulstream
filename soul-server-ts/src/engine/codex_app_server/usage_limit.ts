@@ -6,6 +6,14 @@ export interface UsageLimitStopInfo {
   resetsAt?: string;
 }
 
+export function isAuthRequiredTurnError(error: unknown): boolean {
+  if (!isRecord(error)) return false;
+  const info = error.codexErrorInfo;
+  return info === "unauthorized" || (isRecord(info) && (
+    info.httpStatusCode === 401 || Object.values(info).some(value => isRecord(value) && value.httpStatusCode === 401)
+  ));
+}
+
 export function isUsageLimitTurnError(error: unknown): boolean {
   return isRecord(error) && error.codexErrorInfo === "usageLimitExceeded";
 }

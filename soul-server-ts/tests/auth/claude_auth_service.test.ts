@@ -401,3 +401,15 @@ describe("ClaudeAuthService profile/usage API", () => {
     });
   });
 });
+
+it.each([401, 403])("marks Claude usage HTTP %i unavailable without disclosing the token", async status => {
+  await withTempStore(async tokenPath => {
+    await writeFile(tokenPath, JSON.stringify({ claudeAiOauth: { accessToken: VALID_TOKEN } }));
+    const claudeAuth = makeService(tokenPath, async () => ({
+      status, text: async () => "refused", json: async () => ({}),
+    }));
+    const value = await new ProviderUsageService({ claudeAuth }).fetchProvider("claude");
+    expect(value).toMatchObject({ status: "error", unavailable: true, credentialFingerprint: expect.stringMatching(/^[a-f0-9]{64}$/) });
+    expect(JSON.stringify(value)).not.toContain(VALID_TOKEN);
+  });
+});

@@ -12,7 +12,7 @@ import type { UsageSummaryService } from "../usage/usage_summary_service.js";
 export type AgentLoginRouteOptions = {
   readonly registry: InMemoryNodeRegistry;
   readonly bridge: SessionCommandTransportBridge;
-  readonly usageSummary: Pick<UsageSummaryService, "refreshNode">;
+  readonly usageSummary: Pick<UsageSummaryService, "refreshNode"> & Partial<Pick<UsageSummaryService, "signedIn">>;
   readonly timeoutMs?: number;
   /** 공통 설정 권한 검사를 등록하지 않은 서버의 관리자 검사. */
   readonly adminAccess?: AdminAccessProvider;
@@ -115,6 +115,7 @@ async function sendLoginCommand(
   if (isRecord(response.data) && response.data.state === "done") {
     // 로그인이 끝났으니 그 노드의 사용량을 곧바로 다시 읽는다. 실패해도 로그인 결과는 그대로 돌려준다.
     try {
+      if (typeof response.data.provider === "string") options.usageSummary.signedIn?.(nodeId, response.data.provider);
       await options.usageSummary.refreshNode(nodeId);
     } catch {
       request.log.warn({ nodeId }, "Usage refresh after agent login failed");

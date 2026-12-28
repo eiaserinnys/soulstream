@@ -1,3 +1,4 @@
+import { AUTH_REQUIRED_PATTERN } from "../../auth/antigravity_usage.js";
 import type { SSEEventPayload } from "../protocol.js";
 import { makeContextUsagePayload } from "../context_usage.js";
 import { antigravityTurnCostUsd } from "../list_price.js";
@@ -34,6 +35,7 @@ export interface AntigravityEvent {
   result?: { status: string; response?: string; error?: string; usage?: Record<string, number> };
 }
 export interface AntigravityExit {
+  authRequired?: boolean;
   code: number | null;
   signal: NodeJS.Signals | null;
   error?: string;
@@ -245,7 +247,9 @@ export class AntigravityEventMapper {
     }
     return [
       ...(contextUsage ? [contextUsage] : []),
-      { type: "error", ...common, ...usage, ...billing, fatal: true, message },
+      { type: "error", ...common, ...usage, ...billing, fatal: true, message,
+        ...(exit.authRequired || AUTH_REQUIRED_PATTERN.test(result?.error ?? "") || AUTH_REQUIRED_PATTERN.test(exit.error ?? "")
+          ? { error_code: "antigravity_auth_required" } : {}) },
     ];
   }
 }

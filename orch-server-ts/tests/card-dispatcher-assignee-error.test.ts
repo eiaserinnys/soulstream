@@ -452,3 +452,11 @@ describe("card dispatcher node concurrency saturation", () => {
     }
   });
 });
+
+it("blocks a claimed auth failure without requeueing", async () => {
+  const f = makeDispatcher({ reason: "auth_required" });
+  await f.dispatcher.sessionEnded(SESSION_ID);
+  expect(f.setCardStatus).toHaveBeenCalledOnce();
+  expect(f.setCardStatus).toHaveBeenCalledWith(expect.objectContaining({ status: "blocked", expectedVersion: 3 }));
+  expect(f.sendMessage).not.toHaveBeenCalled();
+});

@@ -1,3 +1,4 @@
+import { stampUsageProvider } from "./usage_provider.js";
 import type { Logger } from "pino";
 
 import {
@@ -46,6 +47,10 @@ export class TaskEngineEventPublisher {
   ): Promise<void> {
     const eventType = (event as { type: string }).type;
 
+    const payload = event as Record<string, unknown>;
+    if (!options.alreadyPersisted || !("usage_provider" in payload)) {
+      stampUsageProvider(payload, task.executionProvider ?? null);
+    }
     const message = eventType === "error"
       ? claudeAccountErrorMessage((event as { error_code?: string }).error_code, task.replyLanguage, (event as { account_reason?: string }).account_reason)
       : undefined;
@@ -58,6 +63,13 @@ export class TaskEngineEventPublisher {
       recordTerminationHint(task, "error_aborted", message);
     }
 
+    if (eventType === "error" && payload.fatal !== false && (
+      payload.error_code === "codex_auth_required" || payload.error_code === "antigravity_auth_required"
+      || payload.error_code === "claude_auth_required" || payload.error_code === "claude_accounts_need_relogin"
+    )) {
+      recordTerminationHint(task, payload.usage_provider ? "auth_required" : "error_aborted",
+        message ?? String(payload.message ?? ""));
+    }
     const sessionEffect = this.captureSessionId(task, event, eventType);
     this.captureGenerationFirstCall(task, event, eventType);
     this.captureClaudeRuntimeState(task, event);

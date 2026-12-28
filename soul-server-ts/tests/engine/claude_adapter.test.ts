@@ -2070,3 +2070,9 @@ describe("Claude transient 429 retry", () => {
     }
   });
 });
+
+it("emits a fatal sign-in error for an unrecovered Claude authentication failure", async () => {
+  const client = makeClient([{ type: "assistant_error", errorType: "authentication_failed" }], []);
+  const events = await collect(makeEngine({ client }).execute({ prompt: "hello" }));
+  expect(events).toContainEqual(expect.objectContaining({ type: "error", fatal: true, error_code: "claude_auth_required" }));
+});

@@ -106,12 +106,13 @@ function makeDispatcher(options: {
       reason: available ? null : "unavailable",
     };
   });
+  const sendMessage = vi.fn(async () => {});
   const dispatcher = new CardDispatcher({
     repository: repository as never,
     cards: async () => cards as never,
     resolveTarget: resolveTarget as never,
     launch: launch as never,
-    sendMessage: vi.fn(async () => {}),
+    sendMessage,
     deliveryExists: vi.fn(async () => false),
     abandonDelivery: vi.fn(async () => {}),
     notify: vi.fn(async () => {}),
@@ -120,7 +121,7 @@ function makeDispatcher(options: {
     ...(options.isNodeSaturated ? { isNodeSaturated: options.isNodeSaturated } : {}),
     ...(options.pickLeastLoadedNode ? { pickLeastLoadedNode: options.pickLeastLoadedNode } : {}),
   });
-  return { dispatcher, cards, repository, launch, recordDispatch, resolveTarget };
+  return { dispatcher, cards, repository, launch, recordDispatch, resolveTarget, sendMessage, unavailable };
 }
 
 describe("card dispatcher pool balance", () => {
@@ -322,4 +323,46 @@ describe("card dispatch worker pool settings", () => {
       await app.close();
     }
   });
+});
+
+it.each(["reconnect", "peer", "still available", "fallback"])("handles an unclaimed auth stop: %s", async scenario => {
+  const card = testCard({ status: "running", model_preset: "codex" });
+  const f = makeDispatcher({
+    queuedCards: [card], unavailableNodes: scenario === "still available" ? [] : ["worker-a"],
+    workerPools: scenario === "peer" ? [["worker-a", "worker-b"]] : [],
+  });
+  const owner = { session_id: "root", card_id: card.id, node_id: "worker-a", model_preset: "codex",
+    status: "error", termination_reason: "auth_required", termination_event_id: 10, metadata: [] };
+  const setCardStatus = vi.fn(async ({ status }: { status: string }) => { card.status = status; });
+  Object.assign(f.cards, { setCardStatus, updateCardNow: vi.fn() });
+  Object.assign(f.repository, {
+    ownerSession: async () => owner, endedWork: async () => [], session: async () => owner,
+    assigneeErrorSession: async () => null, queued: async () => card.status === "queued" ? [card] : [],
+    reminderFacts: async () => [{ cardId: card.id, cardStatus: card.status, cardVersion: card.version, unclaimed: true,
+      rootSessionId: "root", rootStatus: "error", rootTerminationReason: "auth_required", rootTerminationEventId: 10,
+      pendingModelFallback: scenario === "fallback", rootEndedAfterStatus: true }],
+  });
+  await f.dispatcher.sessionEnded("root");
+  expect(f.sendMessage).not.toHaveBeenCalled();
+  if (scenario === "fallback") {
+    expect(setCardStatus).not.toHaveBeenCalled();
+    expect(f.launch).not.toHaveBeenCalled();
+    return;
+  }
+  expect(setCardStatus).toHaveBeenCalledWith(expect.objectContaining({
+    expectedVersion: 1, status: scenario === "still available" ? "blocked" : "queued",
+  }));
+  if (scenario === "still available") {
+    await f.dispatcher.dispatch();
+    expect(f.launch).not.toHaveBeenCalled();
+    return;
+  }
+  if (scenario === "reconnect") {
+    await f.dispatcher.dispatch();
+    expect(f.launch).not.toHaveBeenCalled();
+    f.unavailable.clear();
+    await f.dispatcher.dispatch();
+  }
+  expect(f.launch).toHaveBeenCalledOnce();
+  expect(f.launch).toHaveBeenCalledWith(expect.objectContaining({ nodeId: scenario === "peer" ? "worker-b" : "worker-a" }));
 });

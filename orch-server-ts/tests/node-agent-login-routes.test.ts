@@ -30,12 +30,13 @@ function createHarness(options: {
   capable?: boolean;
   ackFor?: (message: Record<string, unknown>) => Record<string, unknown>;
   refreshNode?: () => Promise<UsageSummarySnapshot>;
+  signedIn?: (nodeId: string, provider: string) => void;
   registerNode?: boolean;
 } = {}) {
   const harness = createClaudeAuthHarness({
     registerNode: false,
     attachTransport: false,
-    usageSummary: { refreshNode: options.refreshNode ?? (async () => emptySummary) },
+    usageSummary: { ...(options.signedIn ? { signedIn: options.signedIn } : {}), refreshNode: options.refreshNode ?? (async () => emptySummary) },
   });
   if (options.registerNode !== false) {
     const registration = loadContractFixtures().fakeNodeReconnect.registration as NodeRegistrationPayload;
@@ -89,13 +90,16 @@ describe("노드 Codex와 Antigravity 로그인 경로", () => {
 
   it("스냅샷이 done이면 그 노드의 사용량을 곧바로 다시 읽는다", async () => {
     const refreshNode = vi.fn(async () => emptySummary);
+    const signedIn = vi.fn();
     const { app } = createHarness({
-      refreshNode,
+      signedIn, refreshNode,
       ackFor: (message) => message.type === "agent_login_status" ? { data: flow({ state: "done", auth_url: null, user_code: null }) } : {},
     });
     const status = await app.inject({ method: "GET", url: `${base}/login-a` });
     expect(status.statusCode).toBe(200);
     expect(status.json()).toMatchObject({ state: "done" });
+    expect(signedIn).toHaveBeenCalledWith("fake-node", "codex");
+    expect(signedIn).toHaveBeenCalledBefore(refreshNode);
     expect(refreshNode).toHaveBeenCalledTimes(1);
     expect(refreshNode).toHaveBeenCalledWith("fake-node");
     await app.close();

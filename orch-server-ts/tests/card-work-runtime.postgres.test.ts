@@ -333,6 +333,35 @@ describe("card work runtime and internal MCP integration", () => {
       AND payload->>'text' LIKE '%unrelated fatal%'`).toHaveLength(0);
   }, 60000);
 
+  it("relays a committed auth stop to its dispatch caller", async () => {
+    const dispatch = await runtime.workDispatchServiceProvider(async () => undefined);
+    const accepted = await dispatch.accept({
+      kind: "create", title: "sign-in", request: "fixture", idempotencyKey: "auth-stop", nodeId: "node-auth",
+    }, ACTOR);
+    if (accepted.work.kind !== "execution") throw new Error("Expected execution reservation");
+    const { sessionId } = accepted.work;
+    await runtime.kickPendingWorkForNode("node-auth");
+    await h.sql`UPDATE sessions SET status='initializing' WHERE session_id=${sessionId}`;
+    const repository = new EventIngressRepository(
+      new LiveEventIngressSqlProvider({ resolveSql: async () => h.liveSql, close: async () => undefined }),
+      createCardWorkErrorSessionEffectApplier(), undefined, { modelCatalog: sampleModelCatalogStore() },
+    );
+    const kick = vi.fn(async () => {});
+    const committer = createCardWorkErrorIngressCommitter(repository, kick);
+    await committer.commitBatch("node-auth", eventBatch(sessionId, {
+      kind: "execution_registration", registration_id: "auth-reg", execution_command_id: "auth-command",
+      review_state: "not_required", updated_at: new Date().toISOString(),
+    }));
+    const [result] = await committer.commitBatch("node-auth", eventBatch(sessionId, {
+      kind: "terminal_transition", status: "error", termination_reason: "auth_required",
+      termination_detail: "sign-in expired", review_state: "not_required", updated_at: new Date().toISOString(),
+    }, "auth-reg"));
+    if (result?.outcome !== "committed") throw new Error("Expected committed auth stop");
+    expect(kick).toHaveBeenCalledWith(sessionId, result.eventId);
+    expect(await h.sql`SELECT target_session_id FROM session_deliveries
+      WHERE delivery_id=${canonicalWorkErrorDeliveryId(sessionId, result.eventId)}`).toEqual([{ target_session_id: CALLER_ID }]);
+  });
+
   it("a node kick confirms a person's receipt-backed pending request without relaunching", async () => {
     const cards = await runtime.serviceProvider();
     const card = await cards.createCard({
