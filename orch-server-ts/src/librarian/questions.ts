@@ -43,9 +43,13 @@ export async function reserveQuestion(sql: RepositorySql, ids: string[]) {
   if (open.length >= 20) throw new QuestionError("Already at the limit of 20 open questions.");
 }
 
+async function writeAtomRefs(sql: RepositorySql, cardId: string, refs: { system: string; kind: string; id?: string; version?: number }[]) {
+  await sql`UPDATE cards SET external_refs=${sql.json(refs)} WHERE id=${cardId}`;
+}
+
 export async function linkQuestion(sql: RepositorySql, cardId: string, ids: string[]) {
   const refs = ids.map((id) => ({ system: "atom", kind: "question", id }));
-  await sql`UPDATE cards SET external_refs=${sql.json(refs)} WHERE id=${cardId}`;
+  await writeAtomRefs(sql, cardId, refs);
   await recordChange(sql, {
     action: "librarian.asked",
     channel: "system",
@@ -130,7 +134,7 @@ export async function linkSuggestion(sql: RepositorySql, card: string, suggestio
   if (row?.duplicate) throw new QuestionError("An open suggestion already exists for this card.");
   if (Number(row?.total) >= 20) throw new QuestionError("You already have 20 open suggestions.");
   const ref = { system: "atom", kind: "suggestion", ...(atomId ? { id: atomId, version: version! } : {}) };
-  await sql`UPDATE cards SET external_refs=${sql.json([ref])} WHERE id=${card}`;
+  await writeAtomRefs(sql, card, [ref]);
   await recordChange(sql, {
     action: "suggestion.sent",
     channel: "mcp",
