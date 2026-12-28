@@ -202,12 +202,17 @@ export class FolderProjectIdentityService {
   private async hydrate(
     result: FolderProjectIdentityMutationResult,
   ): Promise<FolderProjectIdentityMutationResult> {
+    if (this.config.afterCommit) this.config.afterCommit(() => this.publish(result));
+    else await this.publish(result);
+    return result;
+  }
+
+  private async publish(result: FolderProjectIdentityMutationResult): Promise<void> {
     await this.config.hydratePage(result.pageId);
     for (const update of result.parentPageUpdates ?? []) await this.config.hydratePage(update.pageId);
     notifyPageUpdates((result.parentPageUpdates ?? []).map(update => ({ page: { id: update.pageId, version: update.version } })), this.config.onPageUpdated);
     this.notifyPageUpdate(result);
     if (!result.idempotent) await this.config.onCommitted?.();
-    return result;
   }
 
   private notifyPageUpdate(

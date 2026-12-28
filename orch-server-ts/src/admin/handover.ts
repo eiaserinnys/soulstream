@@ -6,7 +6,9 @@ import { cancelPendingRunsOnArchiveWith } from "../recurring-jobs/repository_run
 import { createProfileUseAccess } from "../session/profile_use_access.js";
 import { recordChange } from "../audit/audit_writer.js";
 import { isUuid } from "../http/uuid.js";
-import { readFolderPolicy } from "../board/folder_policy.js";
+import { createHash } from "node:crypto";
+import { moveHome, type FolderSync } from "../folders/homes.js";
+import { evaluateFolders, levels, readFolderGrants, type Folder, readFolderPolicy } from "../board/folder_policy.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 
 // Card and session repositories start transactions. A savepoint keeps their writes
@@ -34,7 +36,8 @@ export async function inventory(sql: LivePostgresSql, user: string) {
     { kind: string; item_id: string; title: string; folder: string | null; place: string | null }[]
   >`
     WITH owned(kind,item_id,title,folder) AS (
-      SELECT 'agent_profile', agent_id, name, NULL::text FROM agent_profiles WHERE owner_user_id=${user}
+      SELECT 'home', id, name, NULL::text FROM folders WHERE home_user_id=${user}
+      UNION ALL SELECT 'agent_profile', agent_id, name, NULL::text FROM agent_profiles WHERE owner_user_id=${user}
       UNION ALL SELECT 'persistent_session', session_id, COALESCE(NULLIF(display_name,''),session_id), folder_id
         FROM sessions WHERE agent_owner_user_id=${user} AND (
           SELECT marker->'value'->'enabled' FROM jsonb_array_elements(
@@ -88,6 +91,38 @@ export async function saveInventory(sql: LivePostgresSql, user: string) {
   return rows.length;
 }
 
+// Include archived descendants. The leaver loses implicit ownership, but
+// explicit roles still matter if they return.
+async function homeAccess(sql: LivePostgresSql, id: string, leaver: string) {
+  const folders = await sql<(Folder & { name: string; revision: string })[]>`
+    WITH RECURSIVE tree AS (
+      SELECT id FROM folders WHERE id=${id}
+      UNION SELECT f.id FROM folders f JOIN tree ON f.parent_folder_id=tree.id
+    )
+    SELECT id,name,kind,parent_folder_id,home_user_id,xmin::text AS revision FROM folders
+    WHERE id IN (SELECT id FROM tree) OR id=(SELECT parent_folder_id FROM folders WHERE id=${id})
+    ORDER BY id`;
+  const root = folders.find(folder => folder.id === id)!;
+  const subtree = folders.filter(folder => folder.id !== root.parent_folder_id);
+  const people = await sql<{id:string; name:string}[]>`
+    SELECT id, COALESCE(NULLIF(trim(display_name),''),email) AS name FROM users WHERE NOT is_admin ORDER BY id`;
+  const readers = [];
+  for (const person of people) {
+    const grants = await readFolderGrants(sql, person.id);
+    // Evaluate roles alone for the departing owner, without their implicit home grant.
+    const policy = evaluateFolders(person.id === leaver ? "" : person.id, folders, grants);
+    const access = Object.fromEntries(subtree.map(folder => [folder.id, policy.explain(folder.id).level] as const));
+    const visible = subtree.filter(folder => access[folder.id] !== "none");
+    readers.push({ ...person, access, folders: visible.map(f => f.name) });
+  }
+  const revision = createHash("sha256").update(JSON.stringify([subtree, readers.filter(reader => reader.folders.length)])).digest("hex");
+  return { readers, revision, count: subtree.length };
+}
+
+export class HomeAccessConflict extends Error {
+  constructor(readonly gained: string[], readonly lost: string[]) { super("Home access would change"); }
+}
+
 export async function readHandovers(sql: LivePostgresSql) {
   const handovers = await sql<{ id: string; user_id: string; email: string; display_name: string | null;
     started_at: Date; ended_at: Date | null; atom_state: string; atom_branches_pending: boolean }[]>`SELECT h.id,h.user_id,u.email,u.display_name,h.started_at,h.ended_at,h.atom_state,
@@ -96,12 +131,13 @@ export async function readHandovers(sql: LivePostgresSql) {
     WHERE h.ended_at IS NULL OR h.atom_state IN ('waiting','manual') ORDER BY h.started_at DESC`;
   const items = await sql`
     SELECT i.*, CASE WHEN i.kind='atom_branch' THEN i.xmin::text ELSE COALESCE(p.xmin,s.xmin,j.xmin,c.xmin,g.xmin,w.xmin,e.xmin)::text END AS revision,
-      COALESCE(p.created_by_user_id,s.created_by_user_id,c.created_by_user_id,j.created_by_user_id,maker.id) AS created_by_user_id,
+      COALESCE(f.created_by_user_id,p.created_by_user_id,s.created_by_user_id,c.created_by_user_id,j.created_by_user_id,maker.id) AS created_by_user_id,
       COALESCE(person.email,j.created_by,'not recorded') AS maker,
       CASE WHEN js.session_id IS NOT NULL THEN 'session' WHEN je.id IS NOT NULL THEN 'external_agent' END AS made_via,
       EXISTS(SELECT 1 FROM atom_profile_keys k WHERE k.profile_id IN (SELECT mcp_profile_id FROM mcp_agent_bindings WHERE agent_id=COALESCE(p.agent_id,s.agent_id) UNION SELECT COALESCE(p.mcp_profile,sp.mcp_profile))
         AND k.user_id=h.user_id) AS atom_follows_leaver
     FROM handover_items i JOIN handovers h ON h.id=i.handover_id
+    LEFT JOIN folders f ON i.kind='home' AND f.id=i.item_id
     LEFT JOIN agent_profiles p ON i.kind='agent_profile' AND p.agent_id=i.item_id
     LEFT JOIN sessions s ON i.kind='persistent_session' AND s.session_id=i.item_id
     LEFT JOIN agent_profiles sp ON sp.agent_id=s.agent_id
@@ -121,13 +157,18 @@ export async function readHandovers(sql: LivePostgresSql) {
           AND agent_profile_id=p.agent_id
       ) candidates HAVING count(DISTINCT candidate)=1
     ) maker ON true
-    LEFT JOIN users person ON person.id=COALESCE(p.created_by_user_id,s.created_by_user_id,c.created_by_user_id,j.created_by_user_id,maker.id)
-    WHERE h.ended_at IS NULL ORDER BY i.kind,i.title,i.id`;
+    LEFT JOIN users person ON person.id=COALESCE(f.created_by_user_id,p.created_by_user_id,s.created_by_user_id,c.created_by_user_id,j.created_by_user_id,maker.id)
+    WHERE h.ended_at IS NULL ORDER BY (i.kind='home') DESC,i.kind,i.title,i.id`;
   for (const handover of handovers) {
     const rows = items.filter(item => item.handover_id === handover.id);
     if (!rows.length) continue;
     const current = await inventory(sql, handover.user_id);
     for (const item of rows) {
+      if (item.kind === "home" && !item.decision && current.some(row => row.kind === "home" && row.item_id === item.item_id)) {
+        const access = await homeAccess(sql, String(item.item_id), handover.user_id);
+        item.revision = access.revision;
+        item.readers = access.readers.filter(reader => reader.folders.length).map(({ name, folders }) => ({ name, folders }));
+      }
       item.still_theirs = item.kind === "atom_branch" ? item.decision == null : current.some(row => row.kind === item.kind && row.item_id === item.item_id);
     }
   }
@@ -146,6 +187,7 @@ export async function decide(
   ) => Promise<readonly Record<string, unknown>[]>,
   actor: string,
   input: Choice,
+  sync?: FolderSync,
 ) {
   const [item] = await sql<{ kind: string; item_id: string; user_id: string }[]>`
     SELECT i.kind,i.item_id,h.user_id FROM handover_items i JOIN handovers h ON h.id=i.handover_id
@@ -159,12 +201,12 @@ export async function decide(
   const remove = input.decision === "deleted";
   const owner = give ? input.owner_user_id : undefined;
   const rev = input.revision;
-  if (give && (!owner || !["agent_profile", "persistent_session", "recurring_job", "card"].includes(kind))) return 422;
+  if (give && (!owner || !["home", "agent_profile", "persistent_session", "recurring_job", "card"].includes(kind))) return 422;
   const [recipient] = await sql<{ email: string; is_admin: boolean }[]>`SELECT email,is_admin FROM users
     WHERE id=${owner ?? null} AND NOT disabled FOR SHARE`;
   if (owner && !recipient) return 422;
 
-  if (owner && !recipient?.is_admin) {
+  if (kind !== "home" && owner && !recipient?.is_admin) {
     const [profile] = await sql<{ agent_id: string }[]>`
       SELECT agent_id FROM agent_profiles WHERE ${kind} = 'agent_profile' AND agent_id=${id}
       UNION ALL SELECT agent_id FROM sessions WHERE ${kind}='persistent_session' AND session_id=${id}
@@ -173,6 +215,36 @@ export async function decide(
   }
   async function change() {
     switch (kind) {
+      case "home": {
+        // Keep the compared tree and role memberships stable through commit.
+        await sql`LOCK TABLE folders IN SHARE ROW EXCLUSIVE MODE`;
+        await sql`LOCK TABLE role_entries,role_assignments,group_members IN SHARE MODE`;
+        const [home] = await sql`SELECT version FROM folders WHERE id=${id} AND home_user_id=${user} FOR UPDATE`;
+        if (!home) return [];
+        const before = await homeAccess(sql, id, user);
+        if (before.revision !== rev) return [];
+        if (!give && !remove) return [home];
+        if (!sync) throw new Error("Missing home handover provider");
+        const to = owner ?? actor;
+        await moveHome(nestedSql(sql), sync, { id, version: Number(home.version), from: user, to, actor, archive: remove });
+        const after = await homeAccess(sql, id, user);
+        const gained: string[] = [], lost: string[] = [];
+        for (const person of after.readers) {
+          if (person.id === to) {
+            if (person.folders.length !== after.count) lost.push(person.name);
+            continue;
+          }
+          const previous = before.readers.find(reader => reader.id === person.id)?.access;
+          const changes = Object.entries(person.access).map(([folder, level]) =>
+            levels.indexOf(level) - levels.indexOf(previous?.[folder] ?? "none")
+          );
+          if (changes.some(change => change > 0)) gained.push(person.name);
+          if (changes.some(change => change < 0)) lost.push(person.name);
+        }
+        if (gained.length || lost.length) throw new HomeAccessConflict(gained, lost);
+        await sql`UPDATE sessions SET pas_kind='extra' WHERE agent_owner_user_id=${user} AND pas_kind='main'`;
+        return [home];
+      }
       case "agent_profile":
         if (remove)
           return sql`DELETE FROM agent_profiles WHERE agent_id=${id} AND xmin::text=${rev} RETURNING agent_id`;

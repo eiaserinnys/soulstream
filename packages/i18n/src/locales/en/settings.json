@@ -1,4 +1,29 @@
 {
+  "notifications": {
+    "browser": "This browser",
+    "default": "Permission needed",
+    "granted": "Permission granted",
+    "denied": "Blocked. Allow notifications in your browser settings.",
+    "unsupported": "This browser doesn’t support notifications.",
+    "allow": "Allow notifications",
+    "test": "Send test",
+    "testTitle": "Test notification from Soulstream",
+    "enabled": "Show notifications",
+    "silent": "Silent notifications",
+    "deviceError": "Couldn’t complete this action. Check your browser settings.",
+    "loading": "Loading preferences…",
+    "loadError": "Couldn’t load all settings.",
+    "saveError": "Couldn’t save changes. Try again.",
+    "shared": "Mobile and browser",
+    "need_to_intervene": "Questions, approvals and blocked cards",
+    "ready_for_review": "Cards ready for review",
+    "errors_and_auth": "Errors and sign-in requests",
+    "session_complete": "Session completion",
+    "browserOnly": "Browser only",
+    "activity_updates": "Messages and activity notices",
+    "mute": "Mute folders on all devices",
+    "empty": "No folders available."
+  },
   "atom": {
     "connection": "Connection",
     "loading": "Loading Atom settings…",
@@ -331,6 +356,10 @@
       "label": "My activity",
       "description": "View your actions and those of your agents."
     },
+    "notifications": {
+      "label": "Notifications",
+      "description": "Choose which alerts you receive and where."
+    },
     "audit_log": {
       "label": "Audit log",
       "description": "Search and export audit entries."
@@ -419,6 +448,10 @@
     "recurring_jobs": {
       "label": "Recurring jobs",
       "description": "Manage recurring jobs and their next run."
+    },
+    "agent_teams": {
+      "label": "Agent teams",
+      "description": "Choose members and start a team in a folder."
     },
     "agents": {
       "label": "Agents",

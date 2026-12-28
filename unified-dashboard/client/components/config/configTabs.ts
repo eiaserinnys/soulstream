@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bell,
   Bot,
   Boxes,
   CalendarClock,
@@ -58,6 +59,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "access_links", label: "settings.tabs.access_links.label", description: "settings.tabs.access_links.description", group: "personal", adminOnly: false, icon: Link },
   { id: "webhooks", label: "settings.tabs.webhooks.label", description: "settings.tabs.webhooks.description", group: "personal", adminOnly: false, icon: Webhook },
   { id: "my_activity", label: "settings.tabs.my_activity.label", description: "settings.tabs.my_activity.description", group: "personal", adminOnly: false, icon: Activity },
+  { id: "notifications", label: "settings.tabs.notifications.label", description: "settings.tabs.notifications.description", group: "personal", adminOnly: false, icon: Bell },
 
   { id: "persistent", label: "settings.tabs.persistent.label", shortLabel: "settings.tabs.persistent.shortLabel", description: "settings.tabs.persistent.description", group: "sessions", adminOnly: false, icon: InfinityIcon },
   { id: "persistent_defaults", label: "settings.tabs.persistent_defaults.label", shortLabel: "settings.tabs.persistent_defaults.shortLabel", description: "settings.tabs.persistent_defaults.description", group: "sessions", adminOnly: true, icon: Sparkles },
@@ -65,6 +67,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "card_dispatch", label: "settings.tabs.card_dispatch.label", description: "settings.tabs.card_dispatch.description", group: "sessions", adminOnly: true, icon: Workflow },
   { id: "recurring_jobs", label: "settings.tabs.recurring_jobs.label", description: "settings.tabs.recurring_jobs.description", group: "sessions", adminOnly: false, icon: CalendarClock },
 
+  { id: "agent_teams", label: "admin.teams.title", description: "admin.teams.subtitle", group: "agents", adminOnly: false, icon: Users },
   { id: "agents", label: "settings.tabs.agents.label", shortLabel: "settings.tabs.agents.shortLabel", description: "settings.tabs.agents.description", group: "agents", adminOnly: true, icon: Bot },
   { id: "context_bundles", label: "settings.tabs.context_bundles.label", description: "settings.tabs.context_bundles.description", group: "agents", adminOnly: true, icon: Layers },
   { id: "mcp", label: "settings.tabs.mcp.label", description: "settings.tabs.mcp.description", group: "agents", adminOnly: true, icon: Plug },

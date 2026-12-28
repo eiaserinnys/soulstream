@@ -56,6 +56,7 @@ export type AdminUsersRouteProvider = PlacementProvider & {
   agentOwnerAccessChange?: AgentOwnerAccessChange;
   codexIdentity?: (node: string) => Promise<string | null>;
   atomConfig?: import("../runtime/live_provider_dependencies.js").LiveConfigProviderBoundary["getConfig"];
+  homeHandover?: import("../folders/homes.js").HomeHandover;
   roleSql?: () => Promise<LivePostgresSql>;
   atomConnection?: AtomConnectionDependencies;
   agentActor?: AdminAccessProvider["agentActor"];

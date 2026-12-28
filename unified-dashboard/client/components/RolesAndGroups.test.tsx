@@ -9,7 +9,7 @@ import { createDomView, enableReactAct, typeInto } from "../tests/dom_test_helpe
 
 enableReactAct();
 function withAccounts(save:typeof fetch):typeof fetch {
-  return async (url,init)=>String(url)==="/api/usage/summary"?Response.json({nodes:[]}):String(url)==="/api/claude-auth/central/accounts"?Response.json({accounts:[]}):save(url,init);
+  return async (url,init)=>String(url)==="/api/agent-teams"?Response.json({teams:[]}):String(url)==="/api/usage/summary"?Response.json({nodes:[]}):String(url)==="/api/claude-auth/central/accounts"?Response.json({accounts:[]}):save(url,init);
 }
 
 it("offers Deny for a folder and excludes it from All folders", async () => {
@@ -739,6 +739,48 @@ it("shows the installation warning and saves only the selected Settings pages", 
     expect(JSON.parse(String(save.mock.calls[0]?.[1]?.body))).toMatchObject({
       replaceSettingsEntries: true,
       entries: [{ kind: "settings_tab", settingsId: "audit_log", level: "view", effect: "allow" }],
+    });
+  } finally {
+    await act(async () => view.root.unmount());
+    view.container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([true, false])("saves team access separately only when loaded and changed (loaded %s)", async loaded => {
+  const view = createDomView();
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  const writes: unknown[] = [];
+  const request: typeof fetch = async (url, init) => {
+    if (String(url) === "/api/agent-teams") return loaded
+      ? Response.json({ teams: [{ id: "team", name: "Studio", ownerUserId: null }, { id: "other", name: "Studio", ownerUserId: "u" }] })
+      : Response.json({}, { status: 503 });
+    if (!init?.body) return Response.json({ nodes: [], accounts: [] });
+    writes.push(JSON.parse(String(init.body)));
+    return Response.json({ id: "new" });
+  };
+  try {
+    await act(async () => view.root.render(<RolesAndGroups catalog={{ roles: [], groups: [], assignments: [] }}
+      folders={[]} users={[{ id: "u", email: "owner@example.org" }]} request={request} reload={async () => {}} />));
+    if (loaded) {
+      expect(view.container.textContent).toContain("Studio · owner@example.org");
+      await act(async () => view.container.querySelector<HTMLElement>('[aria-label="Studio · 공유 팀"]')!.click());
+      const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.textContent === "사용")!;
+      await act(async () => {
+        const down = new MouseEvent("pointerdown", { bubbles: true });
+        Object.defineProperty(down, "pointerType", { value: "touch" });
+        option.dispatchEvent(down);
+        option.click();
+      });
+    } else expect(view.container.textContent).toContain("팀을 불러오지 못했습니다");
+    await typeInto(view.container.querySelector<HTMLInputElement>('input[aria-label="이름"]')!, "Readers");
+    await act(async () => [...view.container.querySelectorAll("button")].find(el => el.textContent === "역할 저장")!.click());
+    expect(writes).toHaveLength(loaded ? 2 : 1);
+    expect(writes[0]).not.toHaveProperty("replaceTeamEntries");
+    expect(writes[0]).not.toHaveProperty("teamEntries");
+    if (loaded) expect(writes[1]).toEqual({
+      id: "new", name: "Readers", entries: [], replaceTeamEntries: true,
+      teamEntries: [{ agentTeamId: "team", effect: "allow", level: "use" }],
     });
   } finally {
     await act(async () => view.root.unmount());

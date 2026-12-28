@@ -28,6 +28,7 @@ type Handover = {
 };
 type Decision = "given" | "kept" | "deleted";
 type Item = {
+  readers?: { name: string; folders: string[] }[];
   id: string; handover_id: string; kind: string; title: string; place: string;
   suggested_user_id: string | null; maker: string; made_via: string | null;
   decision: Decision | null; given_to_user_id: string | null; decided_by: string | null;
@@ -35,7 +36,7 @@ type Item = {
 };
 type Result = AgentOwners & { people: Person[]; handovers: Handover[]; items: Item[] };
 const handoversPath = "/api/admin/handovers";
-const transferable = ["agent_profile", "persistent_session", "recurring_job", "card", "atom_branch"];
+const transferable = ["home", "agent_profile", "persistent_session", "recurring_job", "card", "atom_branch"];
 const branchErrors = new Map([
   ["person_off", "personOff"],
   ["no_account", "noAccount"],
@@ -63,6 +64,7 @@ export function AgentOwnersTab({ request = fetch, onAtom }: { onAtom?: () => voi
   const [recipient, setRecipient] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [accessError, setAccessError] = useState("");
   const [checking, setChecking] = useState<string | null>(null);
   const [checkFailed, setCheckFailed] = useState<string | null>(null);
   const select = useRef<HTMLButtonElement>(null);
@@ -187,6 +189,16 @@ export function AgentOwnersTab({ request = fetch, onAtom }: { onAtom?: () => voi
           ...(give ? { owner_user_id: recipient } : {}),
         } : { user_id: userId }),
       });
+      if (action?.item.kind === "home" && response.status === 422) {
+        const body = await response.json().catch(() => null);
+        if (body?.reason === "home_access") {
+          setAccessError([
+            body.gained.length && label("homeGain") + " " + body.gained.join(", "),
+            body.lost.length && label("homeLoss") + " " + body.lost.join(", "),
+          ].filter(Boolean).join(" "));
+          return setError("home_access");
+        }
+      }
       if (branch && !response.ok) {
         const body = await response.json().catch(() => null);
         return setError(branchErrors.get(body?.reason) ?? (response.status === 409 ? "changed" : "failed"));
@@ -353,11 +365,22 @@ export function AgentOwnersTab({ request = fetch, onAtom }: { onAtom?: () => voi
           <DialogHeader><DialogTitle className="break-words pr-6">{agent?.name ?? action?.item.title}</DialogTitle></DialogHeader>
           <DialogPanel className="space-y-2">
             {branch && <p>{label("branch_" + action.decision)}</p>}
-            {action && !branch && action.decision !== "given" && <p>{label("confirm_" + action.decision)}</p>}
+            {action?.item.kind === "home" && <>
+              <p>{label("home_" + action.decision)}</p>
+              {action.decision !== "kept" && (action.item.readers?.length ? <>
+                <p className="font-medium">{label("homeReaders")}</p>
+                <ul className="space-y-2 break-words">
+                  {action.item.readers.map(({ name, folders }, index) => (
+                    <li key={index}>{name} · {folders.join(", ")}</li>
+                  ))}
+                </ul>
+              </> : <p>{label("homeNobody")}</p>)}
+            </>}
+            {action && action.item.kind !== "home" && !branch && action.decision !== "given" && <p>{label("confirm_" + action.decision)}</p>}
             {give && (action?.item.kind ?? agent?.kind) === "persistent_session" && <p>{label("history")}</p>}
             {action?.item.kind === "recurring_job" && action.decision !== "deleted" && <p>{label("paused")}</p>}
             {give && (recipients.length > 0 ? (
-              <Select items={recipients} value={recipient} onValueChange={setRecipient} disabled={busy}>
+              <Select items={recipients} value={recipient} onValueChange={value => { setRecipient(value); if (error === "home_access") setError(null); }} disabled={busy}>
                 <SelectTrigger ref={select} aria-label={t("admin.agentOwners.chooseUser")}>
                   <SelectValue placeholder={t("admin.agentOwners.chooseUser")} />
                 </SelectTrigger>
@@ -368,7 +391,7 @@ export function AgentOwnersTab({ request = fetch, onAtom }: { onAtom?: () => voi
                 </SelectPopup>
               </Select>
             ) : <p>{t("admin.agentOwners.noEnabledUsers")}</p>)}
-            {error && <V3ErrorNotice message={action ? label(error) : t("admin.agentOwners." + error)} />}
+            {error && <V3ErrorNotice message={error === "home_access" ? accessError : action ? label(error) : t("admin.agentOwners." + error)} />}
           </DialogPanel>
           <DialogFooter>
             {changedRow ? checkButton(changedRow, true) : error === "changed" ? (

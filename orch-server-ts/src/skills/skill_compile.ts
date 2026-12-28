@@ -6,17 +6,18 @@ import {
   DEFAULT_MIN_JEV_SCORE,
   type ActiveDomainCatalogBinding,
   type DomainCatalogEntry,
-  type LoadedAtomBody,
+  type LoadedAtomBody as SharedBody,
   type SkillCatalogEntry,
 } from "./skill_catalog.js";
 import { planPickSelections, type ResolvedIncludeTarget } from "./skill_pick_planner.js";
 
+type LoadedAtomBody = Omit<SharedBody, "version"> & { version?: number };
 const COMPILE_DEADLINE_MS = 170_000;
 const LARGE_CATALOG_CHARS = 8_000;
 
 export interface LinkSource {
   node_id: string;
-  version: number;
+  version?: number;
   sha256: string;
   chars: number;
 }
@@ -59,8 +60,8 @@ export interface SkillCompileWarning {
 
 export interface CompileSkillResult {
   name: string;
-  entry_version: number;
-  body_version: number;
+  entry_version?: number;
+  body_version?: number;
   compiled_markdown: string;
   links: CompiledLink[];
   active_bindings: ActiveDomainCatalogBinding[];
@@ -79,9 +80,10 @@ export interface SkillScoreInput {
 
 export interface CompileSkillInput {
   skill: SkillCatalogEntry;
-  entryVersion: number;
+  entryVersion?: number;
   body: LoadedAtomBody;
   skills: SkillCatalogEntry[];
+  personalSkills?: SkillCatalogEntry[];
   readBody: (nodeId: string, options?: { depth?: number }) => Promise<LoadedAtomBody>;
   loadCatalogs: () => Promise<DomainCatalogEntry[]>;
   score: (input: SkillScoreInput) => Promise<Array<{ key: string; score: number }>>;
@@ -160,12 +162,13 @@ async function compileWithinDeadline(input: CompileSkillInput, deadlineAt: numbe
   const mainPicks = parsedMain.blocks.filter(({ kind }) => kind === "pick");
   const mainIncludes = parsedMain.blocks.filter(({ kind }) => kind === "include");
   const skillByName = new Map(input.skills.map((skill) => [normalizedName(skill.name), skill]));
+  const personalByName = new Map(input.personalSkills?.map(skill => [normalizedName(skill.name), skill]));
   const includeTargets = new Map<number, ResolvedIncludeTarget>();
   if (mainIncludes.length > 0) {
     const allCatalogs = await loadCatalogList();
     for (const block of mainIncludes) {
       const name = normalizedName(block.fields.include!);
-      const targetSkill = skillByName.get(name);
+      const targetSkill = skillByName.get(name) ?? personalByName.get(name);
       const targetCatalogs = allCatalogs.filter((catalog) => normalizedName(catalog.name) === name);
       includeTargets.set(block.startOffset, {
         ...(targetSkill ? { skill: targetSkill } : {}),
@@ -193,11 +196,11 @@ async function compileWithinDeadline(input: CompileSkillInput, deadlineAt: numbe
     values.push(binding);
     bindingsBySource.set(binding.source_catalog, values);
   }
+  type LinkSourceKind = "main" | "shared" | "personal";
   const renderLinkText = async (
     markdown: string,
     blocks: LinkBlock[],
-    allowIncludeAndPick: boolean,
-    nested: boolean,
+    sourceKind: LinkSourceKind,
   ): Promise<string> => {
     let output = "";
     let cursor = 0;
@@ -206,7 +209,8 @@ async function compileWithinDeadline(input: CompileSkillInput, deadlineAt: numbe
       cursor = block.endOffset;
       const fields = block.fields;
       if (block.kind === "call") {
-        const target = skillByName.get(normalizedName(fields.call!));
+        const name = normalizedName(fields.call!);
+        const target = skillByName.get(name) ?? (sourceKind === "shared" ? undefined : personalByName.get(name));
         const link: CompiledLink = {
           kind: "call",
           line: block.line,
@@ -227,7 +231,7 @@ async function compileWithinDeadline(input: CompileSkillInput, deadlineAt: numbe
         continue;
       }
 
-      if (nested || !allowIncludeAndPick) {
+      if (sourceKind !== "main") {
         warnings.push(warning("nested_link_unresolved", `펼친 글 안의 ${block.kind} 블록은 직접 해석하지 않았습니다.`, block.line));
         output += markdown.slice(block.startOffset, block.endOffset);
         continue;
@@ -289,10 +293,11 @@ async function compileWithinDeadline(input: CompileSkillInput, deadlineAt: numbe
           ...(fields.note ? { note: fields.note } : {}),
         };
         links.push(link);
-        output += `> 링크: include ${targetName}${fields.section ? ` 「${fields.section}」` : ""} (v${targetBody.version})\n`;
+        output += `> 링크: include ${targetName}${fields.section ? ` 「${fields.section}」` : ""}${targetBody.version === undefined ? "" : ` (v${targetBody.version})`}\n`;
         const includeBindings = targetCatalog ? bindingsBySource.get(targetCatalog.name) ?? [] : [];
         if (includeBindings.length > 0) output += includeBindings.map(bindingLine).join("\n") + "\n";
-        const nestedResult = await renderExpandedText(text, false, true);
+        const personal = targetSkill && personalByName.get(normalizedName(targetName)) === targetSkill;
+        const nestedResult = await renderExpandedText(text, personal ? "personal" : "shared");
         output += nestedResult;
         if (!nestedResult.endsWith("\n")) output += "\n";
         continue;
@@ -366,7 +371,7 @@ async function compileWithinDeadline(input: CompileSkillInput, deadlineAt: numbe
             }
             const parts: string[] = [];
             for (const shardBody of shardBodies) {
-              const rendered = await renderExpandedText(shardBody.markdown, false, true);
+              const rendered = await renderExpandedText(shardBody.markdown, "shared");
               parts.push(`> 갈래: ${shardBody.name} (jev ${shardBody.jevScore.toFixed(2)})\n${rendered.endsWith("\n") ? rendered : `${rendered}\n`}`);
             }
             shardField = shardBodies.map(({ name, nodeId, jevScore }) => ({
@@ -402,7 +407,7 @@ async function compileWithinDeadline(input: CompileSkillInput, deadlineAt: numbe
         const selectedText = selection.catalog.shards?.length
           ? `${selectedBody.markdown}\n\n${renderShardTable(selection.catalog)}`
           : selectedBody.markdown;
-        const nestedResult = await renderExpandedText(selectedText, false, true);
+        const nestedResult = await renderExpandedText(selectedText, "shared");
         output += nestedResult;
         if (!nestedResult.endsWith("\n")) output += "\n";
         output += shardText;
@@ -424,13 +429,13 @@ async function compileWithinDeadline(input: CompileSkillInput, deadlineAt: numbe
     return output;
   };
 
-  async function renderExpandedText(text: string, allowIncludeAndPick: boolean, nested: boolean): Promise<string> {
+  async function renderExpandedText(text: string, sourceKind: LinkSourceKind): Promise<string> {
     const parsed = parseLinkBlocks(text);
     for (const error of parsed.errors) warnings.push(warning("invalid_link_block", error.message, error.line));
-    return renderLinkText(text, parsed.blocks, allowIncludeAndPick, nested);
+    return renderLinkText(text, parsed.blocks, sourceKind);
   }
 
-  const compiledMarkdown = await renderExpandedText(input.body.markdown, true, false);
+  const compiledMarkdown = await renderExpandedText(input.body.markdown, "main");
   if (brokenIncludes.length > 0) throw new IncludeResolutionError(brokenIncludes);
   const totalChars = charCount(compiledMarkdown);
   const uniquePins = [...new Set([...pickPlans.values()].flatMap((plan) => plan.selections.map(({ catalog }) => catalog.name)))];

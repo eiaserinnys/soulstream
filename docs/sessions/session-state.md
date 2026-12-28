@@ -837,7 +837,7 @@ state "한도 재개 예약" as sessionReservation {
 | session_apply_last_chat_message | 아니오 | packages/db-schema/sql/schema.sql | src/node/event_session_effect_applier.ts (1곳) | last_message만 쓴다. |
 | session_update_last_message | 아니오 | packages/db-schema/sql/schema.sql | 없음 | last_message만 쓴다. |
 | session_update_read_position | 아니오 | packages/db-schema/sql/schema.sql | src/runtime/live_db_catalog_repository.ts (1곳) | last_read_event_id만 쓴다. |
-| session_rename | 아니오 | packages/db-schema/sql/schema.sql | src/control_plane/repositories/session_mutation_repository.ts (1곳)<br>src/runtime/live_db_catalog_repository.ts (2곳) | display_name만 쓴다. |
+| session_rename | 아니오 | packages/db-schema/sql/schema.sql | src/control_plane/repositories/session_mutation_repository.ts (1곳)<br>src/runtime/live_db_catalog_repository.ts (2곳)<br>src/session/main_pas.ts (1곳) | display_name만 쓴다. |
 | session_assign_folder | 아니오 | packages/db-schema/sql/schema.sql | src/folders/folder_control_plane_service.ts (1곳)<br>src/session/session_folder_move_repository.ts (1곳) | folder_id만 쓴다. |
 | event_append | 아니오 | packages/db-schema/sql/schema.sql | src/board/custom_view_repository.ts (1곳)<br>src/cards/card_control_plane_runtime.ts (1곳)<br>src/conversation/conversation_execution.ts (2곳)<br>src/node/event_ingress_repository.ts (1곳)<br>src/page/page_repository.ts (1곳)<br>src/session/report_timeline_publisher.ts (1곳)<br>src/turn-summary/turn_summary_repository.ts (1곳) | last_event_id만 쓴다. |
 
@@ -853,6 +853,9 @@ state "한도 재개 예약" as sessionReservation {
 | src/control_plane/repositories/session_mutation_repository.ts | 예 | 노드 끊김 정리에서 interrupted와 검수 칸을 쓴다. |
 | src/runtime/live_provider_factory.ts | 아니오 | node_id, display_name, folder_id만 쓴다. |
 | src/node/event_feed_projection_applier.ts | 아니오 | last_event_id, last_read_event_id, updated_at만 쓴다. |
+| src/admin/handover.ts | 아니오 | 홈 인계와 보관 시 이전 소유자의 main을 extra로 바꾼다. |
+| src/session/main_pas.ts | 아니오 | 기존 개인 영구 세션을 extra로 분류한다. |
+| src/session/main_pas.ts | 아니오 | 등록된 개인 영구 세션을 main으로 지정한다. |
 | src/admin/agent_owners_routes.ts | 아니오 | 인계할 때 agent_owner_user_id와 pas_kind를 함께 쓴다. |
 | src/admin/agent_owners_routes.ts | 아니오 | 팀 영구 세션으로 바꿀 때 소유자를 비운다. |
 | src/node/event_session_effect_applier.ts | 아니오 | 팀 영구 세션을 제외하고 영구 세션 표시와 소유자를 함께 저장한다. |

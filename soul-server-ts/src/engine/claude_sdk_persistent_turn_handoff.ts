@@ -6,7 +6,7 @@ import type { Logger } from "pino";
 import type { ClaudeRunOptions } from "./claude_adapter.js";
 import type { ClaudeClientEvent } from "./claude_client_event.js";
 import { createEventQueue } from "./claude_sdk_event_queue.js";
-import { makeUserMessage } from "./claude_sdk_user_message.js";
+import { imageOmissionLogger, makeUserMessage } from "./claude_sdk_user_message.js";
 import { ClaudeRuntimeFollowupWatchdog } from "./claude_runtime_followup_watchdog.js";
 import type { ClaudeSessionRuntime } from "./claude_session_runtime.js";
 import {
@@ -61,6 +61,7 @@ export function startPersistentForegroundTurn({
       uuid,
       priority: runtime.snapshot().foregroundPhase === "idle" ? "now" : "next",
     },
+    { onImagesOmitted: imageOmissionLogger(logger, "foreground") },
   );
   const origin = normalizePersistentTurnOwner(options.turnOrigin, uuid);
   const admission = runtime.enqueueInput({

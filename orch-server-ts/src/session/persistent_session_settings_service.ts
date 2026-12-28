@@ -1,3 +1,4 @@
+import { fixedName, unavailable, type MainPas } from "./main_pas.js";
 import type { FastifyRequest } from "fastify";
 import {
   PERSISTENT_SETTINGS_DEFAULTS,
@@ -9,7 +10,7 @@ import {
 } from "@soulstream/wire-schema/persistent-session-settings";
 import { persistentFirstMessage } from "@soulstream/wire-schema/conversation-visibility";
 import { isServiceCaller, SERVICE_CALLER, type ServiceCaller } from "../auth/service_caller.js";
-import type { BoardAccess } from "../board/board_access.js";
+import { folderPolicy, type BoardAccess } from "../board/board_access.js";
 import { normalizeReasoningEffort } from "@soulstream/model-catalog";
 import type {
   HostPersistentSessionRow,
@@ -77,6 +78,8 @@ export type PersistentCreateDefaults = {
   unavailable_reasons: PersistentCreateReason[];
   /** True when the dashboard may ask for the default session instead of showing an empty list. */
   bootstrap_enabled: boolean;
+  main_pas_missing?: boolean;
+  main_unavailable_reason?: string | null;
 };
 
 export type PersistentSessionSettingsServiceDeps = {
@@ -102,6 +105,7 @@ export type PersistentSessionSettingsServiceDeps = {
   defaultPasAgentId?: string | null;
   /** PERSISTENT_SESSION_BOOTSTRAP; absent means off. */
   bootstrapEnabled?: boolean;
+  mainPas?: MainPas;
   /** SOULSTREAM_INSTALL_LANGUAGE: language of the default first instruction; absent means Korean. */
   installLanguage?: string;
   /** Stable id of the signed-in caller (its address), or null when the request carries none. */
@@ -142,7 +146,20 @@ export class PersistentSessionSettingsService {
   }
 
   async list(request: CallerRequest) {
-    return { ...(await this.listVisible(request)), create_defaults: await this.createDefaults() };
+    const defaults = await this.createDefaults();
+    const main = this.deps.mainPas;
+    if (main && await main.enabled() && !isServiceCaller(request)) {
+      const email = this.deps.isAuthenticatedServiceRequest?.(request) ? null : await this.deps.resolveCallerId?.(request);
+      const user = email && await this.deps.resolveOwnerUserId?.(email);
+      if (user) {
+        const id = await main.find(user);
+        defaults.bootstrap_enabled = true;
+        defaults.main_pas_missing = !id || !readPersistentEnabled((await this.requireRow(id)).metadata);
+        // Main bootstrap can use any eligible node. Keep the form's default-node reasons intact.
+        defaults.main_unavailable_reason = id ? null : await this.mainUnavailableReason(main, user);
+      }
+    }
+    return { ...(await this.listVisible(request)), create_defaults: defaults };
   }
 
   private async listVisible(request: CallerRequest) {
@@ -238,6 +255,15 @@ export class PersistentSessionSettingsService {
       ...(verifiedAccess === undefined ? {} : { verifiedAccess, action: "edit" as const }),
     });
     const row = await this.requireRow(sessionId);
+    if (row.pas_kind === "main") {
+      if (body.display_name !== undefined && body.display_name !== row.display_name)
+        throw new PersistentSessionApiError(409, "MAIN_PAS_NAME", fixedName);
+      if (body.enabled === false)
+        throw new PersistentSessionApiError(409, "MAIN_PAS_REQUIRED", "A main PAS must stay persistent");
+    }
+    const promotion = body.enabled === true && !readPersistentEnabled(row.metadata);
+    const extra = promotion && row.pas_kind !== "main" && await this.deps.mainPas?.enabled();
+    if (extra) await this.requireManage(request, row.folder_id, verifiedAccess);
     if (row.session_type === "llm") {
       throw new PersistentSessionApiError(422, "INVALID_REQUEST", "LLM sessions cannot be persistent");
     }
@@ -268,7 +294,7 @@ export class PersistentSessionSettingsService {
     if (body.enabled === true && settings === undefined && !hasStoredFallbacks(row.metadata)) {
       settings = { fallback_models: this.deps.modelCatalog.snapshot().persistent_defaults.fallback_models };
     }
-    const ownerUserId = body.enabled === true && !readPersistentEnabled(row.metadata)
+    const ownerUserId = promotion && row.pas_kind !== "main"
       ? await this.resolveNewOwnerUserId(request) : undefined;
     if (body.display_name !== undefined && body.display_name !== row.display_name) {
       await this.deps.catalog.renameSession(sessionId, body.display_name);
@@ -278,10 +304,17 @@ export class PersistentSessionSettingsService {
       ...(ownerUserId === undefined ? {} : { ownerUserId }),
       ...(settings === undefined ? {} : { settings }),
     });
+    if (extra && ownerUserId && ack.persistent) await this.deps.mainPas!.classifyExtras(ownerUserId);
     return {
       session: await this.resource(await this.requireRow(sessionId)),
       model_change: ack.modelChange,
     };
+  }
+
+  private async requireManage(request: CallerRequest, folder: string | null, verifiedAccess?: BoardAccess) {
+    const access = verifiedAccess ?? await this.deps.access.resolveAccess({ request });
+    if (access.restricted && !folderPolicy(access)?.allows(folder, "manage"))
+      throw new PersistentSessionApiError(403, "SESSION_ACCESS_DENIED", "Managing this folder is required to add a PAS");
   }
 
   /** A user's create request lands on the node the create form shows (createDefaultsNodeId). */
@@ -304,9 +337,16 @@ export class PersistentSessionSettingsService {
     request: CallerRequest,
     input: unknown,
     logger: Pick<FastifyRequest["log"], "warn">,
+    bootstrap?: { main: MainPas; user: string; home: string },
   ): Promise<{ status: number; body: Record<string, unknown> }> {
     const body = parseCreateBody(input);
-    const ownerUserId = await this.resolveNewOwnerUserId(request);
+    const ownerUserId = bootstrap?.user ?? await this.resolveNewOwnerUserId(request);
+    const extra = !bootstrap && await this.deps.mainPas?.enabled();
+    if (extra) {
+      const main = this.deps.mainPas!;
+      if (!body.folder_id && ownerUserId) body.folder_id = await main.home(ownerUserId, (await main.person(ownerUserId)).email);
+      if (body.folder_id) await this.requireManage(request, body.folder_id);
+    }
     let catalogModels: {
       default_model: PersistentModelSelection | null;
       fallback_models: PersistentModelSelection[];
@@ -358,7 +398,7 @@ export class PersistentSessionSettingsService {
       profile: body.agent_id,
       nodeId: initialNodeId,
       model_preset: initialCandidate.model_preset,
-      bypass_concurrency_limit: true,
+      ...(bootstrap ? {} : { bypass_concurrency_limit: true }),
       ...(initialCandidate.reasoning_effort === null ? {} : { reasoningEffort: initialCandidate.reasoning_effort }),
       ...(body.folder_id === undefined ? {} : { folderId: body.folder_id }),
       initial_instruction: body.initial_instruction || persistentFirstMessage(this.deps.installLanguage).instruction,
@@ -371,12 +411,25 @@ export class PersistentSessionSettingsService {
       // session_rename updates silently when the row is missing, so require the row first.
       await this.requireRow(sessionId);
       await this.deps.catalog.renameSession(sessionId, body.display_name);
-      await this.sendSettings(sessionId, {
+      const ack = await this.sendSettings(sessionId, {
         enabled: true,
         ...(ownerUserId === undefined ? {} : { ownerUserId }),
         settings: { default_model: defaultModel, fallback_models: fallbackModels },
       });
+      if (bootstrap) {
+        if (!ack.persistent) unavailable("registration_failed", "Persistence was not confirmed");
+        await bootstrap.main.register(sessionId, bootstrap.user, bootstrap.home);
+        return { status: 201, body: { created: true, session_id: sessionId } };
+      }
+      if (extra && ownerUserId) await this.deps.mainPas!.classifyExtras(ownerUserId);
     } catch (error) {
+      if (bootstrap) {
+        await bootstrap.main.options.remove(sessionId).catch(reason => logger.warn({ reason }, "Failed to remove incomplete PAS"));
+        if ((error as { code?: string }).code === "23505") {
+          const winner = await bootstrap.main.find(bootstrap.user);
+          if (winner) return { status: 200, body: { created: false, session_id: winner } };
+        }
+      }
       throw new PersistentSessionApiError(
         503,
         "PERSISTENT_REGISTRATION_FAILED",
@@ -405,11 +458,91 @@ export class PersistentSessionSettingsService {
     logger: Pick<FastifyRequest["log"], "warn">,
   ): Promise<{ status: number; body: Record<string, unknown> }> {
     parseBootstrapBody(input);
+    const main = this.deps.mainPas;
+    if (main && await main.enabled()) {
+      const user = request.headers["x-soulstream-agent-session-id"] === undefined && await this.resolveNewOwnerUserId(request);
+      if (!user) throw new PersistentSessionApiError(403, "PERSON_REQUIRED", "Sign in as a person to create a main PAS");
+      return this.bootstraps.run(user, () => this.bootstrapMain(main, user, request, logger));
+    }
     if (this.deps.bootstrapEnabled !== true) {
       throw new PersistentSessionApiError(409, "bootstrap_disabled", "기본 영구 세션 만들기가 꺼져 있습니다.");
     }
     const callerId = await this.deps.resolveCallerId?.(request);
     return this.bootstraps.run(bootstrapUserKey(callerId ?? null), () => this.bootstrapOnce(request, logger));
+  }
+
+  private async bootstrapMain(main: MainPas, user: string, request: FastifyRequest, logger: Pick<FastifyRequest["log"], "warn">) {
+    const person = await main.person(user);
+    await main.classifyExtras(user);
+    const existing = await main.find(user);
+    if (existing) {
+      await main.syncName(user);
+      if (!readPersistentEnabled((await this.requireRow(existing)).metadata)) {
+        const ack = await this.sendSettings(existing, { enabled: true });
+        if (!ack.persistent) unavailable("registration_failed", "Persistence was not confirmed");
+      }
+      return { status: 200, body: { created: false, session_id: existing } };
+    }
+
+    const home = await main.home(user, person.email);
+    let capacity: SessionCreateRouteResponse | undefined;
+    for await (const { node, agent, usable } of this.mainCandidates(main, user, person)) {
+      const result = await this.createOnNode(node, request, {
+        agent_id: agent, folder_id: home, display_name: person.name,
+        settings: { default_model: usable[0], fallback_models: usable.slice(1) },
+      }, logger, { main, user, home });
+      const error = result.body.error;
+      if (result.status !== 429 || !error || typeof error !== "object" ||
+          !("code" in error) || error.code !== "NODE_CONCURRENCY_LIMIT") return result;
+      capacity = result;
+    }
+    if (capacity) return capacity;
+    unavailable("model_unavailable", "No available default PAS model");
+  }
+
+  private async mainUnavailableReason(main: MainPas, user: string) {
+    const person = await main.person(user);
+    try {
+      for await (const _candidate of this.mainCandidates(main, user, person)) return null;
+      return "No available default PAS model";
+    } catch (error) {
+      if (error instanceof PersistentSessionApiError &&
+          (error.code === "bootstrap_unavailable" || error.code === "PROFILE_ACCESS_DENIED")) return error.message;
+      throw error;
+    }
+  }
+
+  private async *mainCandidates(main: MainPas, user: string, person: Awaited<ReturnType<MainPas["person"]>>) {
+    const agent = this.defaultPasAgentId();
+    if (!agent) unavailable("profile_missing", "No default PAS profile is configured");
+    if (!await main.options.canUse(user, agent))
+      throw new PersistentSessionApiError(403, "PROFILE_ACCESS_DENIED", "No access to the default PAS profile");
+    const nodes = [...this.deps.connectedNodeIds()];
+    if (!nodes.length) unavailable("no_connected_node", NO_CONNECTED_NODE_MESSAGE);
+    const preferred = this.deps.defaultExecutionNodeId();
+    nodes.sort((a, b) => Number(b === preferred) - Number(a === preferred));
+    let hasCandidate = false;
+    let hasProfile = false;
+    let sandboxDenied = false;
+    const candidates = this.catalogCandidates();
+    for (const node of nodes) {
+      if (!(await this.deps.profiles.listAgentProfiles(node))?.[agent]) continue;
+      hasProfile = true;
+      const models = await main.options.models(person.email, node);
+      const usable = candidates.filter(candidate => {
+        const model = models.find(m => m.id === candidate.model_preset);
+        if (!model) return false;
+        if (!person.admin && (model.backend !== "claude" || !model.available)) sandboxDenied = true;
+        return model.available && (person.admin || model.backend === "claude");
+      });
+      if (!usable.length) continue;
+      hasCandidate = true;
+      yield { node, agent, usable };
+    }
+    if (hasCandidate) return;
+    if (!hasProfile) unavailable("profile_missing", "No connected node has the default PAS profile");
+    if (sandboxDenied) unavailable("sandbox_unavailable", "No available Claude sandbox and account for this person");
+    unavailable("model_unavailable", "No available default PAS model");
   }
 
   private async bootstrapOnce(

@@ -1,4 +1,29 @@
 {
+  "notifications": {
+    "browser": "このブラウザー",
+    "default": "通知の許可が必要です",
+    "granted": "通知は許可されています",
+    "denied": "ブロックされています。ブラウザーの設定で通知を許可してください。",
+    "unsupported": "このブラウザーは通知に対応していません。",
+    "allow": "通知を許可",
+    "test": "テスト送信",
+    "testTitle": "Soulstream のテスト通知",
+    "enabled": "通知を表示",
+    "silent": "サイレント通知",
+    "deviceError": "操作できませんでした。ブラウザーの設定を確認してください。",
+    "loading": "設定を読み込み中…",
+    "loadError": "一部の設定を読み込めませんでした。",
+    "saveError": "保存できませんでした。もう一度お試しください。",
+    "shared": "モバイルとブラウザー",
+    "need_to_intervene": "質問、承認依頼、ブロックされたカード",
+    "ready_for_review": "レビュー待ちのカード",
+    "errors_and_auth": "エラーとログインの要求",
+    "session_complete": "セッションの完了",
+    "browserOnly": "ブラウザーのみ",
+    "activity_updates": "メッセージと活動のお知らせ",
+    "mute": "すべての端末でフォルダーをミュート",
+    "empty": "利用できるフォルダーはありません。"
+  },
   "atom": {
     "connection": "接続",
     "loading": "Atom の設定を読み込んでいます…",
@@ -331,6 +356,10 @@
       "label": "自分のアクティビティ",
       "description": "自分と自分のエージェントの操作を表示します。"
     },
+    "notifications": {
+      "label": "通知",
+      "description": "受け取る通知と端末を設定します。"
+    },
     "audit_log": {
       "label": "監査ログ",
       "description": "監査記録を検索してエクスポートします。"
@@ -419,6 +448,10 @@
     "recurring_jobs": {
       "label": "繰り返し作業",
       "description": "繰り返す作業と次の実行時刻を管理します。"
+    },
+    "agent_teams": {
+      "label": "エージェントチーム",
+      "description": "メンバーを選び、フォルダーでチームを開始します。"
     },
     "agents": {
       "label": "エージェント",

@@ -170,11 +170,27 @@ export async function searchDeskSampleRoute(
       },
     });
   }
-  if (path === "/cogito/search") {
+  if (path === "/cogito/search" || (path === "/api/team-search" && method === "GET")) {
     if (state === "error") {
       return Response.json({ detail: "검색을 처리하지 못했습니다." }, { status: 503 });
     }
     if (state === "loading") await new Promise((resolve) => setTimeout(resolve, 5000));
+    if (path === "/api/team-search") {
+      const session = sessionRows[1]!;
+      return Response.json({
+        results: state === "empty" ? [] : [{
+          kind: "session",
+          id: session.session_id,
+          title: session.display_name,
+          excerpt: eventResults[0]!.preview,
+          folder_name: session.folder_name,
+          updated_at: session.updated_at,
+        }],
+        sources: ["atom", "document", "page", "card", "session"].map(kind => ({
+          kind, status: "complete", reason: null,
+        })),
+      });
+    }
     if (state === "empty") {
       return Response.json({ results: [], navigation_results: [], session_results: [] });
     }

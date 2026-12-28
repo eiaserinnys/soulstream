@@ -41,6 +41,7 @@ it("covers all 44 actual variants exactly once in the requested shape groups", (
   expect([...ids].sort()).toEqual(dialoguesInventory.map(item => item.id).sort());
   expect(webDialogueGroups.find(group => group.id === "expand")?.ids).toContain("card-attachments");
   expect(dialoguesInventory.find(item => item.id === "card-attachments")?.name).toBe("카드 첨부 미리보기");
+  expect(dialoguesInventory.find(item => item.id === "search")?.name).toBe("세션 및 팀 지식 검색");
 });
 it("mounts actual iframe documents only at the visible boundary and searches names", async () => {
   await act(async () => root.render(<DialogueGallery platform="web" description="실제 창" groups={[{id:"create", title:"생성", items:[{id:"one",title:"새 폴더",src:"/dialogues?sample=project-create"},{id:"two",title:"새 카드",src:"/dialogues?sample=card-create"}]}]}/>));

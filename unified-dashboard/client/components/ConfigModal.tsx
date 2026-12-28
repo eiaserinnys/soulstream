@@ -1,3 +1,5 @@
+import { NotificationsSettingsTab } from "./config/NotificationsSettingsTab";
+import { AgentTeamsTab } from "./AgentTeamsTab";
 import { AtomSettingsTab } from "./config/AtomSettingsTab";
 import { AuditEntriesTab } from "./AuditEntriesTab";
 import { InstallationSettingsTab } from "./installation/InstallationSettingsTab";
@@ -258,6 +260,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 </div>
               ) : selectedDefinition?.id === "recurring_jobs" ? (
                 <RecurringJobsTab api={api?.recurring} assignment={api?.assignment} />
+              ) : selectedDefinition?.id === "agent_teams" ? (
+                <AgentTeamsTab isAdmin={isAdmin} request={api?.request} />
               ) : selectedDefinition?.id === "persistent" ? (
                 <PersistentSessionsTab isAdmin={isAdmin} request={api?.request} assignment={api?.assignment} initialPersistentSessionId={initialPersistentSessionId} onSessionSaved={onPersistentSessionSaved} />
               ) : selectedDefinition?.id === "my_activity" || selectedDefinition?.id === "audit_log" ? (
@@ -316,6 +320,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 <AccessExplainTab request={api?.request} />
               ) : selectedDefinition?.id === "users" ? (
                 <UserManagementTab onHandover={() => openTab("agent_owners", () => {})} onOpenAccessExplain={() => openTab("access_explain", () => {})} request={api?.request} initialEditor={userEditor} />
+              ) : selectedDefinition?.id === "notifications" ? (
+                open && !detailHidden ? <NotificationsSettingsTab key={userEmail} email={userEmail} request={api?.request} /> : null
               ) : selectedDefinition?.id === "login" ? (
                 <LoginSettingsTab userSlackId={user && "slackId" in user && typeof user.slackId === "string" ? user.slackId : null} request={api?.request} userEmail={userEmail ?? undefined} isAdmin={isAdmin} onEmailChanged={refreshAuthStatus} />
               ) : activeCategory ? (
@@ -344,7 +350,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
           onDiscardAll={() => onOpenChange(false)}
           hasChanges={hasChanges}
           saving={saving}
-          status={isUsageStatsTab ? null : hasChanges ? t("settings.changedCount", { count: changedKeys.length }) : selectedDefinition?.id === "appearance" ? <><Check className="size-4" aria-hidden="true"/> {t("settings.applied")}</> : selectedDefinition ? t("settings.applyIndividually") : t("settings.restartNotice")}
+          status={isUsageStatsTab ? null : hasChanges ? t("settings.changedCount", { count: changedKeys.length }) : selectedDefinition?.id === "appearance" || selectedDefinition?.id === "notifications" ? <><Check className="size-4" aria-hidden="true"/> {t("settings.applied")}</> : selectedDefinition ? t("settings.applyIndividually") : t("settings.restartNotice")}
           showSave={!isUsageStatsTab && (hasChanges || !selectedDefinition)}
           onClose={close}
           onSave={() => void saveChanges()}

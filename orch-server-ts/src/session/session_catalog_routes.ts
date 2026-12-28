@@ -74,8 +74,9 @@ export type SessionCatalogProvider = {
     policy?: FolderPolicy,
     actor?: BoardAuditActor,
   ) => Promise<void | MoveSessionsResult>;
+  requireRenameAllowed?: (sessionId: string) => Promise<void>;
   getSessionDeleteTarget: (
-    sessionId: string,
+    sessionId: string, actor?: BoardAuditActor,
   ) => Promise<SessionDeleteTarget | null>;
   deleteSession: (
     sessionId: string,

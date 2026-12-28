@@ -324,6 +324,14 @@ describe("durable card status reminders", () => {
     expect(messages.mock.calls[0]![2]!.deliveryId).toBe(`card-reminder:${id}:comment_unhandled:${comment.id}:root`);
     await unchanged(id, "review");
   });
+  it("does not remind about an unhandled comment on a cancelled card", async () => {
+    const id = await seed("cancelled", undefined, "running");
+    await deliveredComment(id, "수정해 주세요", "cancelled-comment");
+    await receipt("root");
+    await dispatcher.sessionEnded("root");
+    expect(messages).not.toHaveBeenCalled();
+    await unchanged(id, "cancelled");
+  });
   it("does not remind after the assigned session replies to the delivered comment", async () => {
     const id = await seed("review", undefined, "running");
     await deliveredComment(id, "질문이 있습니다", "answered-comment");

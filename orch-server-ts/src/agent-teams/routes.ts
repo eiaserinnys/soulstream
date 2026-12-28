@@ -71,12 +71,12 @@ async function visible(sql: Sql, user: Person, id: string | null) {
           WHERE g.group_id=a.principal_id AND g.user_id=${user.id})))
         ORDER BY array_position(ARRAY['view','use','edit','manage'],e.level) DESC LIMIT 1
       ) END AS level FROM agent_teams t WHERE (${id}::uuid IS NULL OR t.id=${id})
-    ) SELECT id,name,description,"ownerUserId",level,stamp || ':' || coalesce(m.versions,'') AS revision,
+    ) SELECT id,name,description,"ownerUserId",coalesce("ownerUserId"=${user.id},false) AS "isOwn",level,stamp || ':' || coalesce(m.versions,'') AS revision,
       coalesce(m.places,'[]') AS members FROM visible v CROSS JOIN LATERAL (
         SELECT string_agg(p.xmin::text,',' ORDER BY position) AS versions,
-          jsonb_agg(jsonb_build_object('id',p.id,'agentId',agent_id,'isLead',is_lead,
+          jsonb_agg(jsonb_build_object('id',p.id,'agentId',p.agent_id,'agentName',profile.name,'isLead',is_lead,
           'roleCardNodeId',role_card_node_id,'modelPreset',model_preset) ORDER BY position) AS places
-        FROM agent_team_members p WHERE p.team_id=v.id
+        FROM agent_team_members p LEFT JOIN agent_profiles profile ON profile.agent_id=p.agent_id WHERE p.team_id=v.id
       ) m WHERE level IS NOT NULL ORDER BY name,id`;
 }
 async function read(sql: Sql, user: Person, id: string, level: Level) {

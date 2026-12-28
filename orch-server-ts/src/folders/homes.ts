@@ -8,7 +8,11 @@ import { SqlFolderProjectIdentityRepository } from "./folder_project_identity_re
 import { FolderProjectIdentityService } from "./folder_project_identity_service.js";
 
 export type HomeProvisioner = (email: string) => Promise<void>;
-export type FolderSync = Pick<FolderProjectIdentityServiceConfig, "hydratePage" | "onCommitted" | "onPageUpdated">;
+export type FolderSync = Pick<FolderProjectIdentityServiceConfig, "hydratePage" | "afterCommit" | "onCommitted" | "onPageUpdated">;
+
+export function personName(displayName: unknown, email: string): string {
+  return String(displayName ?? "").trim() || email.split("@")[0]!;
+}
 
 export async function ensureHome(sql: LivePostgresSql, email: string, sync: FolderSync, pageGate?: HandoverGate) {
   try {
@@ -16,12 +20,37 @@ export async function ensureHome(sql: LivePostgresSql, email: string, sync: Fold
     const [person] = await sql`SELECT id, display_name FROM users WHERE email=${email} AND NOT disabled`;
     if (!person) return;
     const userId = String(person.id);
-    const name = String(person.display_name ?? "").trim() || email.split("@")[0];
+    const name = personName(person.display_name, email);
     const root = await ensureFolder(sql, "People", null, null, sync, pageGate);
     await ensureFolder(sql, "Home: " + name, userId, root, sync, pageGate);
   } catch {
     console.warn("Home provisioning failed. Will retry at sign-in.");
   }
+}
+
+export type HomeHandover = { sync: FolderSync; gate?: HandoverGate };
+
+export async function moveHome(sql: LivePostgresSql, sync: FolderSync, input: {
+  id: string; version: number; from: string; to: string; actor: string; archive: boolean;
+}) {
+  const [existing] = await sql`SELECT id FROM folders WHERE home_user_id=${input.to} FOR SHARE`;
+  let destination: string;
+  if (existing) destination = String(existing.id);
+  else {
+    const [person] = await sql`SELECT display_name,email FROM users WHERE id=${input.to}`;
+    if (!person) throw new Error("Missing home recipient");
+    const root = await ensureFolder(sql, "People", null, null, sync);
+    destination = await ensureFolder(sql, "Home: " + personName(person.display_name, String(person.email)), input.to, root, sync);
+  }
+  const repository = new SqlFolderProjectIdentityRepository(
+    { resolveSql: async () => sql, close: async () => {} }, undefined, { from: input.from, destination },
+  );
+  const service = new FolderProjectIdentityService({ repository, ...sync });
+  await service.mutateFromFolder({
+    folderId: input.id, expectedVersion: input.version, idempotencyKey: randomUUID(),
+    actor: { actorKind: "user", actorUserId: input.actor }, update: { parentFolderId: destination },
+    ...(input.archive ? { archived: true } : {}),
+  });
 }
 
 async function ensureFolder(

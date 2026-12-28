@@ -1,3 +1,4 @@
+import { SessionResourceAccessError } from "../session/session_resource_access.js";
 import type { FolderContentSql } from "../board/folder_content_sql.js";
 
 interface FolderRow {
@@ -19,7 +20,12 @@ export class FolderControlPlaneService {
   constructor(private readonly sql: FolderContentSql) {}
 
   async assignSessionToFolder(sessionId: string, folderId: string | null): Promise<void> {
-    await this.sql`SELECT session_assign_folder(${sessionId}, ${folderId})`;
+    await this.sql.begin(async tx => {
+      const [row] = await tx`SELECT folder_id,pas_kind FROM sessions WHERE session_id=${sessionId} FOR UPDATE`;
+      if (row?.pas_kind === "main" && row.folder_id !== folderId)
+        throw new SessionResourceAccessError("MAIN_PAS_HOME", "A main PAS must stay in its person's home", 409);
+      await tx`SELECT session_assign_folder(${sessionId}, ${folderId})`;
+    });
   }
 
   async getDefaultFolder(name: string): Promise<{ id: string; name: string } | null> {

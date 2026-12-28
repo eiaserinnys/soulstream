@@ -22,6 +22,7 @@ export function withSessionCatalogMutationBroadcasts(
   return {
     ...provider,
     async renameSession(sessionId, displayName, callerInfo) {
+      await provider.requireRenameAllowed?.(sessionId);
       await provider.renameSession(sessionId, displayName, callerInfo);
       await broadcastSessions([sessionId]);
     },
@@ -31,6 +32,7 @@ export function withSessionCatalogMutationBroadcasts(
       return result;
     },
     async updateSessionCatalog(sessionId, update, callerInfo, policy, actor) {
+      if (Object.hasOwn(update, "displayName")) await provider.requireRenameAllowed?.(sessionId);
       const result = await provider.updateSessionCatalog(sessionId, update, callerInfo, policy, ...(actor ? [actor] as const : []));
       if (result?.didCommit !== false) await broadcastSessions(result?.sessionIds ?? [sessionId]);
       return result;
@@ -38,7 +40,7 @@ export function withSessionCatalogMutationBroadcasts(
     async deleteSession(sessionId, callerInfo, actor) {
       const deletedBoardItemIds =
         await folderProvider.listBoardItemIdsForSessionDeletion(sessionId);
-      const target = await provider.getSessionDeleteTarget(sessionId);
+      const target = await provider.getSessionDeleteTarget(sessionId, actor);
       const outcome = await deleteSessionWithNode({
         sessionId,
         target,

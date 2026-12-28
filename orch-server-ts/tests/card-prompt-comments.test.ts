@@ -48,6 +48,6 @@ describe("card comment prompt and reporting guidance", () => {
         { id: "c1", folder_id: "f1", number: 1, title: "자기 자신" },
         { id: "c2", folder_id: "f2", number: null, title: "다른 폴더" },
       ] });
-    expect(prompt).toBe("[카드 실행] 이 세션은 카드 c1 「현재」(폴더 실험)을 맡았다.\n\n## 카드 도구를 쓸 때\n판 충돌(카드의 판이 바뀌었다는 거절)이 나면 get_card로 card.version을 다시 읽고 한 번 더 부른다.\n\n## 카드 현황\n판 번호: 1\n확인 항목: 없음\n미답 질문: 없음\n요청, 인계 요약, 커멘트와 위 현황이 실려 있다. 노트와 연결 세션이 필요할 때만 get_card를 부른다. start_card_work는 위 판 번호로 부른다.\n\n## 요청 원문\n원문\n\n## 인계 요약 (지금까지)\n경과");
+    expect(prompt).toBe("[카드 실행] 이 세션은 카드 c1 「현재」(폴더 실험)을 맡았다.\n\n## 카드 도구를 쓸 때\n도구가 권한 부족으로 거부하면 다른 에이전트나 세션을 통해서도 우회하지 말고, 거부된 작업과 필요한 권한을 밝혀 ask_card_question으로 카드에서 묻는다.\n판 충돌(카드의 판이 바뀌었다는 거절)이 나면 get_card로 card.version을 다시 읽고 한 번 더 부른다.\n\n## 카드 현황\n판 번호: 1\n확인 항목: 없음\n미답 질문: 없음\n요청, 인계 요약, 커멘트와 위 현황이 실려 있다. 노트와 연결 세션이 필요할 때만 get_card를 부른다. start_card_work는 위 판 번호로 부른다.\n\n## 요청 원문\n원문\n\n## 인계 요약 (지금까지)\n경과");
   });
 });

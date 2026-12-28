@@ -48,7 +48,7 @@ function createMockSql(resultFor?: (call: MockCall) => unknown[]) {
     }
   }) as typeof fn.begin;
 
-  return { sql: fn as unknown as SqlClient, calls, begin: fn.begin };
+  return { sql: fn, calls, begin: fn.begin };
 }
 
 function createFolderHostedDb(sql: SqlClient): SessionDB {
@@ -59,18 +59,18 @@ function createFolderHostedDb(sql: SqlClient): SessionDB {
 }
 
 describe("SessionDB folder ops (B-5)", () => {
-  it("assignSessionToFolder → session_assign_folder(sessionId, folderId)", async () => {
+  it.each(["folder-42", null])("assignSessionToFolder → 한 트랜잭션에서 세션 잠금 후 폴더 지정 (%s)", async folderId => {
     const { sql, calls } = createMockSql();
-    await createFolderHostedDb(sql).assignSessionToFolder("sess-1", "folder-42");
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.values).toEqual(["sess-1", "folder-42"]);
-    expect(calls[0]!.fragments.join("|")).toContain("session_assign_folder");
-  });
+    const begin = vi.spyOn(sql, "begin");
+    await createFolderHostedDb(sql).assignSessionToFolder("sess-1", folderId);
 
-  it("assignSessionToFolder(folderId=null) → stored proc에 NULL 전달 (폴더 해제)", async () => {
-    const { sql, calls } = createMockSql();
-    await createFolderHostedDb(sql).assignSessionToFolder("sess-1", null);
-    expect(calls[0]!.values).toEqual(["sess-1", null]);
+    expect(begin).toHaveBeenCalledTimes(1);
+    expect(calls).toMatchObject([
+      { inTransaction: true, values: ["sess-1"] },
+      { inTransaction: true, values: ["sess-1", folderId] },
+    ]);
+    expect(calls[0]!.fragments.join("|")).toMatch(/FROM sessions.*FOR UPDATE/is);
+    expect(calls[1]!.fragments.join("|")).toContain("session_assign_folder");
   });
 
   it("getDefaultFolder(name) → folder_get_default 호출, 첫 행 반환 또는 null", async () => {

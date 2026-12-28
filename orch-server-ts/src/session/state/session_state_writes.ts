@@ -152,6 +152,7 @@ export const SESSION_SQL_WRITERS: SessionSqlWriter[] = [
     callSites: [
       { file: "src/control_plane/repositories/session_mutation_repository.ts", count: 1 },
       { file: "src/runtime/live_db_catalog_repository.ts", count: 2 },
+      { file: "src/session/main_pas.ts", count: 1 },
     ],
     note: "display_name만 쓴다.",
   },
@@ -231,6 +232,9 @@ export const SESSION_DIRECT_WRITES: SessionDirectWrite[] = [
     writesStatus: false,
     note: "last_event_id, last_read_event_id, updated_at만 쓴다.",
   },
+  { file: "src/admin/handover.ts", statement: "UPDATE", writesStatus: false, note: "홈 인계와 보관 시 이전 소유자의 main을 extra로 바꾼다." },
+  { file: "src/session/main_pas.ts", statement: "UPDATE", writesStatus: false, note: "기존 개인 영구 세션을 extra로 분류한다." },
+  { file: "src/session/main_pas.ts", statement: "UPDATE", writesStatus: false, note: "등록된 개인 영구 세션을 main으로 지정한다." },
   {
     file: "src/admin/agent_owners_routes.ts",
     statement: "UPDATE",

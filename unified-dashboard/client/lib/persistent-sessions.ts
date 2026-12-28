@@ -49,7 +49,8 @@ export type PersistentCreateDefaults = {
   initial_instruction: string;
   unavailable_reason: string | null;
   unavailable_reasons?: Array<{ code: string; values: Record<string, string> }>;
-  /** 설치기가 켠 서버만 true다. 없으면 false로 본다. */
+  /** Omitted for legacy bootstrap. Null allows main bootstrap even with a default-node warning. */
+  main_unavailable_reason?: string | null;
   bootstrap_enabled?: boolean;
 };
 

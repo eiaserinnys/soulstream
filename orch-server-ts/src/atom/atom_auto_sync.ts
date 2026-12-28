@@ -1,3 +1,5 @@
+import { multiUserState } from "../settings/multi_user.js";
+import { ensureAtomSkillBranch } from "./atom_skill_branches.js";
 import { checkPersonKeys } from "./atom_person_keys.js";
 import { retryAtomHandovers } from "./atom_handover.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
@@ -124,10 +126,47 @@ export function createAtomAutoSync(dependencies: Dependencies) {
 
   let nextCheck = 0;
   let checking: Promise<void> | undefined;
+  let branchServer: string | undefined;
+  const checkedBranches = new Map<string, string>();
+  const retryAfter = new Map<string, number>();
+  async function ensureBranches() {
+    const sql = await dependencies.sql();
+    const [connection] = await sql<{ server_url: string }[]>`SELECT server_url FROM atom_connection WHERE auto_sync`;
+    if (connection?.server_url !== branchServer) {
+      branchServer = connection?.server_url;
+      checkedBranches.clear();
+      retryAfter.clear();
+    }
+    if (!connection) return;
+    if (!(await multiUserState(sql)).enabled) return;
+    // Branch rows survive a server switch. Only skip IDs verified on this server.
+    const users = await sql<{ id: string; nodes: string[] }[]>`
+      SELECT u.id, ARRAY(SELECT atom_node_id FROM atom_skill_branches WHERE user_id=u.id) AS nodes
+      FROM users u WHERE NOT disabled AND lower(email) <> 'owner@local'`;
+    for (const user of users) {
+      const checked = checkedBranches.get(user.id);
+      if (checked && user.nodes.includes(checked)) continue;
+      if ((retryAfter.get(user.id) ?? 0) > now().getTime()) continue;
+      const result = await ensureAtomSkillBranch(dependencies, user.id);
+      if ("nodeId" in result) {
+        checkedBranches.set(user.id, result.nodeId);
+        retryAfter.delete(user.id);
+        continue;
+      }
+      dependencies.warn(`Could not create Atom skill branch: ${result.reason}`);
+      if (["disconnected", "instruction_key_required", "parent_moved", "parent_readable", "privacy_unknown"].includes(result.reason)) return;
+      if (result.reason === "no_account" || result.reason === "atom_write_required") {
+        retryAfter.set(user.id, now().getTime() + 60 * 60_000);
+      }
+    }
+  }
   function checkKeys() {
     if (checking || now().getTime() < nextCheck) return;
     nextCheck = now().getTime() + maxRetry;
-    checking = checkPersonKeys(dependencies).catch(() => dependencies.warn("Could not check Atom person keys"))
+    checking = Promise.all([
+      checkPersonKeys(dependencies).catch(() => dependencies.warn("Could not check Atom person keys")),
+      ensureBranches().catch(() => dependencies.warn("Could not check Atom skill branches")),
+    ]).then(() => undefined)
       .finally(() => { checking = undefined; });
   }
   let departures: Promise<void> | undefined;
