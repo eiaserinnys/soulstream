@@ -36,6 +36,7 @@ export interface CatalogFolder {
   sortOrder: number;
   parentFolderId?: string | null;
   projectPageId?: string | null;
+  starred?: boolean;
   status: "open" | "completed";
   version: number;
   archived: boolean;

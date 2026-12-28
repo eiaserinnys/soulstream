@@ -9,15 +9,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogFolder, CatalogFolderReorderItem } from "@seosoyoung/soul-ui";
 
+import { resetFolderStarChangesForTest } from "./folder-star-store";
 import { V3Navigation } from "./V3Navigation";
 import { createDomView } from "../tests/dom_test_helpers";
 
 vi.mock("./V3ContextMenu", () => ({
   V3ContextMenu: ({ target, actions }: {
     target: { x: number; y: number } | null;
-    actions: readonly { label: string }[];
+    actions: readonly { label: string; onSelect(): void }[];
   }) => target
-    ? <div data-testid="v3-context-menu">{actions.map((action) => <span key={action.label}>{action.label}</span>)}</div>
+    ? <div data-testid="v3-context-menu">{actions.map((action) => <button key={action.label} onClick={action.onSelect}>{action.label}</button>)}</div>
     : null,
 }));
 
@@ -55,6 +56,7 @@ describe("V3Navigation frame contract", () => {
     flushSync(() => root.unmount());
     container.remove();
     document.body.replaceChildren();
+    resetFolderStarChangesForTest();
   });
 
   it("keeps folders and cards available without planner navigation", () => {
@@ -121,6 +123,36 @@ describe("V3Navigation frame contract", () => {
     ]);
   });
 
+  it("removes a saved personal star with planner navigation disabled", async () => {
+    const page = { ...STARRED_PAGE_FIXTURE, id: "project-page", version: 7 };
+    const request = vi.fn(async (url: string) => Response.json({
+      page: url.endsWith("/starred")
+        ? { ...page, version: 8, metadata: { starred: false } }
+        : page,
+    }));
+    vi.stubGlobal("fetch", request);
+    flushSync(() => root.render(navigation({
+      showPlanner: false,
+      folders: [{ ...folder("project", "Project"), projectPageId: page.id, starred: true }],
+    })));
+
+    const row = container.querySelector('[data-testid="v3-project-row-project"]')!;
+    flushSync(() => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    const menu = container.querySelector('[data-testid="v3-context-menu"]')!;
+    const unstar = Array.from(menu.querySelectorAll("button"))
+      .find(button => button.textContent === "별표 해제");
+    expect(unstar).toBeDefined();
+    flushSync(() => unstar!.click());
+
+    await vi.waitFor(() => {
+      expect(request).toHaveBeenCalledWith("/api/pages/project-page/starred", expect.objectContaining({
+        method: "PATCH",
+        body: expect.stringContaining('"starred":false'),
+      }));
+      expect(menu.textContent).toContain("별표 추가");
+    });
+  });
+
   it("opens the folder context menu from the drag handle", () => {
     flushSync(() => root.render(navigation({ folders: [{ ...folder("folder-starred-a", "중요 작업 A"), projectPageId: "starred-a" }], starredFolders: [STARRED_PAGE] })));
     const handle = container.querySelector<HTMLButtonElement>(
@@ -143,7 +175,7 @@ describe("V3Navigation frame contract", () => {
   });
 });
 
-const STARRED_PAGE = {
+const STARRED_PAGE_FIXTURE = {
   id: "starred-a",
   title: "중요 작업 A",
   daily_date: null,
@@ -152,7 +184,8 @@ const STARRED_PAGE = {
   metadata: { starred: true },
   created_at: "2026-07-15T00:00:00Z",
   updated_at: "2026-07-15T00:00:00Z",
-} as never;
+};
+const STARRED_PAGE = STARRED_PAGE_FIXTURE as never;
 
 function navigation(overrides: Partial<ComponentProps<typeof V3Navigation>> = {}) {
   return (
