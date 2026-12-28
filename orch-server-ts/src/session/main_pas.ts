@@ -75,8 +75,11 @@ export class MainPas {
 
   async register(id: string, user: string, home: string) {
     const [row] = await this.options.sql`
-      UPDATE sessions SET pas_kind='main' WHERE session_id=${id} AND agent_owner_user_id=${user}
-        AND folder_id=${home} AND pas_kind IS DISTINCT FROM 'team'
+      WITH owned_home AS (
+        SELECT id FROM folders WHERE id=${home} AND home_user_id=${user} FOR SHARE
+      )
+      UPDATE sessions SET pas_kind='main' FROM owned_home WHERE session_id=${id} AND agent_owner_user_id=${user}
+        AND folder_id=owned_home.id AND pas_kind IS DISTINCT FROM 'team'
         AND metadata @> '[{"type":"persistent_session","value":{"enabled":true}}]'::jsonb
       RETURNING session_id`;
     if (!row) unavailable("registration_failed", "The worker did not confirm ownership and persistence in the home");

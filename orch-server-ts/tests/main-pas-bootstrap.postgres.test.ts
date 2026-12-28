@@ -162,6 +162,10 @@ async function setup() {
           if (state.failure === "settings") throw new Error("settings failed");
           await sql`UPDATE sessions SET agent_owner_user_id=coalesce(agent_owner_user_id,${state.failure === "owner" ? null : (p.ownerUserId ?? null)}),
           metadata='[{"type":"persistent_session","value":{"enabled":true}}]' WHERE session_id=${p.agentSessionId}`;
+          if (state.failure === "handover") {
+            await sql`UPDATE folders SET kind='normal',home_user_id=NULL,parent_folder_id='shared'
+              WHERE home_user_id=${state.person.id}`;
+          }
           if (state.failure === "clash")
             await sql`INSERT INTO sessions(session_id,folder_id,pas_kind,agent_owner_user_id,metadata)
           SELECT 'winner',folder_id,'main',agent_owner_user_id,metadata FROM sessions WHERE session_id=${p.agentSessionId}`;
@@ -201,6 +205,25 @@ async function setup() {
     },
   };
 }
+
+it("removes a pending assistant when its home changes during setup and starts fresh on return", async () => {
+  const h = await setup();
+  const { sql, user, state, main, boot } = h;
+  try {
+    await h.switchTo(true);
+    await sql`UPDATE folders SET kind='home', home_user_id=${h.admin.id} WHERE id='shared'`;
+    await sql`INSERT INTO folders(id,name,kind,home_user_id) VALUES ('former','Earlier home','home',${user.id})`;
+    state.failure = "handover";
+    const refusal = await boot();
+    expect(refusal.statusCode).toBe(503);
+    expect(refusal.body).toContain("PERSISTENT_REGISTRATION_FAILED");
+    expect(await sql`SELECT session_id FROM sessions`).toHaveLength(0);
+    expect(await main.find(user.id)).toBeNull();
+    state.failure = "";
+    expect((await boot()).statusCode).toBe(201);
+    expect(await sql`SELECT folder_id FROM sessions WHERE pas_kind='main'`).toEqual([{ folder_id: user.email }]);
+  } finally { await h.close(); }
+});
 
 it("keeps the legacy path and creates one separate main per person, retrying failed registrations", async () => {
   const h = await setup();

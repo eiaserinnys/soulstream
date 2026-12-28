@@ -2,7 +2,7 @@ import { decideBranch } from "../atom/atom_branch_handover.js";
 import { retryAtomHandovers } from "../atom/atom_handover.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
-import { canReceiveAgent, decide, readHandovers, saveInventory } from "./handover.js";
+import { HomeAccessConflict, canReceiveAgent, decide, readHandovers, saveInventory } from "./handover.js";
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { z } from "zod";
 
@@ -69,7 +69,7 @@ async function transferAgent(
 
 export function registerAgentOwnersRoutes(
   app: FastifyInstance,
-  provider: Pick<AdminUsersRouteProvider, "roleSql" | "atomConfig" | "agentActor" | "currentEmail" | "isAdminEmail"> & Partial<Pick<AdminUsersRouteProvider, "broadcastAccessChange">>,
+  provider: Pick<AdminUsersRouteProvider, "homeHandover" | "roleSql" | "atomConfig" | "agentActor" | "currentEmail" | "isAdminEmail"> & Partial<Pick<AdminUsersRouteProvider, "broadcastAccessChange">>,
 ) {
   async function signedInAdmin(request: FastifyRequest, reply: FastifyReply) {
     if (
@@ -260,33 +260,47 @@ export function registerAgentOwnersRoutes(
         }
         let collectUser: string | undefined;
         let refreshBoard = false;
-        const result = await sql.begin(async (tx) => {
-          const [actor] = await tx<{ id: string }[]>`SELECT id FROM users WHERE email=${email} AND NOT disabled`;
-          if (!actor) return 403;
-          if (route === "collect") {
-            const parsed = z.object({ user_id: z.string().uuid() }).safeParse(request.body);
+        const home = provider.homeHandover;
+        const publish: Array<() => Promise<void>> = [];
+        const begin = sql.begin;
+        const run = async () => {
+          const status = await begin(async (tx) => {
+            const [actor] = await tx<{ id: string }[]>`SELECT id FROM users WHERE email=${email} AND NOT disabled`;
+            if (!actor) return 403;
+            if (route === "collect") {
+              const parsed = z.object({ user_id: z.string().uuid() }).safeParse(request.body);
+              if (!parsed.success) return 422;
+              const user = parsed.data.user_id;
+              const [disabled] = await tx`SELECT id FROM users WHERE id=${user} AND disabled FOR UPDATE`;
+              if (!disabled) return 409;
+              await tx`INSERT INTO handovers(user_id,started_by,atom_state,atom_retry_at)
+                VALUES (${user},${actor.id},'waiting',now()) ON CONFLICT (user_id) WHERE ended_at IS NULL DO UPDATE SET atom_retry_at=now()`;
+              collectUser = user;
+              await saveInventory(tx, user);
+              return 204;
+            }
+            const parsed = choice;
             if (!parsed.success) return 422;
-            const user = parsed.data.user_id;
-            const [disabled] = await tx`SELECT id FROM users WHERE id=${user} AND disabled FOR UPDATE`;
-            if (!disabled) return 409;
-            await tx`INSERT INTO handovers(user_id,started_by,atom_state,atom_retry_at)
-              VALUES (${user},${actor.id},'waiting',now()) ON CONFLICT (user_id) WHERE ended_at IS NULL DO UPDATE SET atom_retry_at=now()`;
-            collectUser = user;
-            await saveInventory(tx, user);
-            return 204;
-          }
-          const parsed = choice;
-          if (!parsed.success) return 422;
-          const status = await decide(tx, transferAgent, actor.id, parsed.data);
-          if (status === 204 && parsed.data.decision === "given") {
-            const [pas] = await tx`SELECT id FROM handover_items WHERE id=${parsed.data.item_id} AND kind='persistent_session'`;
-            refreshBoard = !!pas;
-          }
+            const status = await decide(tx, transferAgent, actor.id, parsed.data, home && {
+              ...home.sync, afterCommit: task => publish.push(task),
+            });
+            if (status === 204 && parsed.data.decision === "given") {
+              const [pas] = await tx`SELECT id FROM handover_items WHERE id=${parsed.data.item_id} AND kind='persistent_session'`;
+              refreshBoard = !!pas;
+            }
+            return status;
+          }).catch((error: unknown) => {
+            if (error instanceof HomeAccessConflict) return error;
+            if (route === "decide" && isOwnershipConflict(error)) return 409;
+            throw error;
+          });
+          if (status === 204) for (const task of publish) await task();
           return status;
-        }).catch((error: unknown) => {
-          if (route === "decide" && isOwnershipConflict(error)) return 409;
-          throw error;
-        });
+        };
+        const result = home?.gate && route === "decide" ? await home.gate.run(run) : await run();
+        if (result instanceof HomeAccessConflict) {
+          return reply.code(422).send({ reason: "home_access", gained: result.gained, lost: result.lost });
+        }
         if (collectUser) await retryAtomHandovers(sql as unknown as SqlClient, provider.atomConfig, collectUser);
         if (route === "decide" && result === 409) return reply.code(409).send({ detail: "Agent changed. Refresh the list." });
         if (refreshBoard) await provider.broadcastAccessChange?.();

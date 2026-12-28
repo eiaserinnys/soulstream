@@ -1485,6 +1485,7 @@ export async function createLiveProductionApplication(
       nodeCredentials: nodeCredentialStore,
       corsAllowedOrigins: config.cors_allowed_origins,
       folderProjectIdentityService,
+      homeHandover: { sync: folderSync, gate: overrides.pageGate },
       memoryStats,
       ephemeralLlmRoutes,
       cardServiceProvider: cardDispatchRuntime.serviceProvider,
@@ -2273,6 +2274,7 @@ type ProductionRouteOptionDeps = {
   readonly usageSummary: UsageSummaryService;
   readonly nodeCredentials: NodeCredentialResolver | null;
   readonly corsAllowedOrigins?: readonly string[];
+  readonly homeHandover?: import("./folders/homes.js").HomeHandover;
   readonly folderProjectIdentityService?: FolderProjectIdentityService;
   readonly memoryStats?: ReturnType<typeof createOrchestratorMemoryStatsCollector>;
   readonly ephemeralLlmRoutes?: EphemeralLlmRouteOptions;
@@ -2319,6 +2321,7 @@ export function buildProductionRouteOptions({
   nodeCredentials,
   corsAllowedOrigins = [],
   folderProjectIdentityService,
+  homeHandover,
   memoryStats,
   ephemeralLlmRoutes,
   cardServiceProvider,
@@ -2505,7 +2508,7 @@ export function buildProductionRouteOptions({
       resolveOAuthAccess: providers.authenticatedUserResolvers.resolveOAuthAccess,
       nodeCredentials,
     },
-    adminUsersRoutes: { ...providers.adminUsersRoutes, provider: { ...providers.adminUsersRoutes.provider, ...adminAccess,
+    adminUsersRoutes: { ...providers.adminUsersRoutes, provider: { ...providers.adminUsersRoutes.provider, ...adminAccess, homeHandover,
       unrestricted: async id => (await resolveMcpSessionOwner?.(id))?.access?.restricted === false,
       backendPermissions, codexIdentity: usageSummary.codexIdentity, connectedNodes: () => runtime.registry.listConnectedNodes() } },
     atomRoutes: providers.atomRoutes,
