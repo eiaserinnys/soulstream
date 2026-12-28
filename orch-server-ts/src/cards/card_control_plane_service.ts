@@ -855,6 +855,18 @@ export class CardControlPlaneService {
     });
   }
   /** Resume only the unchanged, due short reservation, independent of session liveness. */
+  resumeAuthCard(params: { cardId: string; sessionId: string }) {
+    const actor = { actorKind: "system" as const, actorSessionId: null };
+    return this.mutateCard({ ...actor, cardId: params.cardId }, "resume_card",
+      { session_id: params.sessionId }, async (sql, card, eventId) => {
+        if (card.archived || card.status !== "blocked" || card.blocked_kind !== "no_report"
+            || card.now?.system?.code !== "authWait" || card.assignee_session_id !== params.sessionId) {
+          throw invalid("Card is no longer waiting for this session to sign in");
+        }
+        const { writes } = await this.humanDecision(sql, card, { type: "SET_STATUS", status: "running" }, actor, eventId);
+        await this.patchDecisionWrites(sql, card, writes, actor, eventId);
+      });
+  }
   resumeLimitedCard(params:{cardId:string;sessionId:string;resumeAt:string;now:number}) {
     const actor={actorKind:"system" as const,actorSessionId:null};
     return this.mutateCard({...actor,cardId:params.cardId},"resume_card",{session_id:params.sessionId,limit_resume_at:params.resumeAt},async(sql,card,eventId)=>{

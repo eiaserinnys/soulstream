@@ -91,6 +91,8 @@ describe("short quota windows resume the card assignee automatically", () => {
         expect(text).toContain("Provider sign-in was restored.");
         sent.push(delivery!.deliveryId);
         await consumeCardDelivery(h, delivery!.deliveryId, session);
+        await cards.updateCardNow({ actorKind: "system", actorSessionId: null, cardId: id,
+          now: "Waiting for sign-in", turn: "outside", system: { code: "authWait" } });
       },
     });
     async function fail() {
@@ -153,6 +155,37 @@ describe("short quota windows resume the card assignee automatically", () => {
     } finally {
       await auth.app.close();
     }
+  });
+
+  it("reserves the slot while the resumed session is still in error", async () => {
+    const first = await makeCard();
+    await upsertSystemSetting(h.sql, "card_dispatch", { nodeConcurrency: { default: 1 } });
+    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status)
+      VALUES('owner-2','node','worker','model','running')`;
+    const second = (await cards.createCard({ ...human, folderId: "limit-folder", title: "Second card", request: "Run",
+      assignee: { kind: "session", sessionId: "owner-2" }, nodeId: "node", modelPreset: "model" })).operation.target_id;
+    await h.sql`UPDATE cards SET status='running' WHERE id=${second}`;
+    await h.sql`UPDATE sessions SET card_id=${second} WHERE session_id='owner-2'`;
+    for (const [cardId, sessionId] of [[first, "owner"], [second, "owner-2"]] as const) {
+      await h.sql`INSERT INTO folder_operations(id,folder_id,target_kind,target_id,operation_type,payload_json)
+        VALUES(${"dispatch-" + cardId},'limit-folder','card',${cardId},'dispatch_card',
+          ${h.sql.json({ node_id: "node", session_id: sessionId })})`;
+      await recordWorkReceipt(h, sessionId, "error", null, "auth_required");
+      await dispatcher.sessionEnded(sessionId);
+    }
+    await dispatcher.drain();
+    expect(await repo.authWaiting()).toHaveLength(2);
+    messages.mockClear();
+    const check = new CardDispatcher({
+      defaultNodeId: () => "node", repository: repo, cards: async () => cards, launch, warn,
+      resolveTarget: () => ({ ...target(), freshUsage: true }),
+      notify: async () => {}, abandonDelivery: async () => {}, deliveryExists: async () => false,
+      sendMessage: messages,
+    });
+    await check.checkLimits();
+    expect(messages.mock.calls.filter(([, text]) => text.includes("Provider sign-in was restored."))).toHaveLength(1);
+    expect(await repo.authWaiting()).toHaveLength(1);
+    expect(await repo.occupancy()).toEqual({ node: 1 });
   });
 
   async function limitHit(endedAt: number, resetsAt: number | null) {

@@ -64,9 +64,15 @@ export class ClaudeCentralService {
   readonly refresh: ClaudeCentralTokenRefreshService;
   readonly usage: ClaudeCentralUsageService;
   private readonly credentialChanges = new Map<string, number>();
-  readonly recordPoolLogin = (nodeId: string) => {
-    this.credentialChanges.set(nodeId, this.now());
+  private lastCentralCredentialChangeAt: number | undefined;
+  readonly recordPoolLogin = (nodeId: string, changedAt = this.now()) => {
+    this.credentialChanges.set(nodeId, Math.max(this.credentialChanges.get(nodeId) ?? changedAt, changedAt));
   };
+
+  private syncCredentialChange(): void {
+    this.lastCentralCredentialChangeAt = this.now();
+    void this.sync.sendAll();
+  }
   lastCredentialChange(nodeId: string) { return this.credentialChanges.get(nodeId); }
 
   readonly sync: ClaudeCentralPoolSyncService;
@@ -96,6 +102,8 @@ export class ClaudeCentralService {
       bridge: options.bridge,
       settings: options.settingsRepository,
       listAccounts: () => this.listSyncAccounts(),
+      credentialChangeAt: () => this.lastCentralCredentialChangeAt,
+      onCredentialSync: this.recordPoolLogin,
       now: this.now,
       onWarning: options.onWarning,
     });
@@ -105,7 +113,7 @@ export class ClaudeCentralService {
       now: this.now,
       onAccountLoggedIn: (account) => {
         this.notifiedNeedsRelogin.delete(account.id);
-        void this.sync.sendAll(this.recordPoolLogin);
+        this.syncCredentialChange();
       },
     });
     this.refresh = new ClaudeCentralTokenRefreshService({
@@ -113,7 +121,7 @@ export class ClaudeCentralService {
       clientId: options.clientId,
       fetch: options.fetch,
       now: this.now,
-      onRefreshed: () => { void this.sync.sendAll(this.recordPoolLogin); },
+      onRefreshed: () => { this.syncCredentialChange(); },
       onRejected: (account) => {
         this.handleReloginNeeded(account);
         void this.sync.sendAll();

@@ -22,6 +22,8 @@ export type ClaudeCentralPoolSyncServiceOptions = {
   readonly bridge: Pick<SessionCommandTransportBridge, "sendPendingCommand">;
   readonly settings: Pick<ClaudeCentralSettingsRepository, "read">;
   readonly listAccounts: () => Promise<readonly ClaudeCentralPoolAccount[]>;
+  readonly credentialChangeAt?: () => number | undefined;
+  readonly onCredentialSync?: (nodeId: string, changedAt: number) => void;
   readonly timeoutMs?: number;
   readonly now?: () => number;
   readonly onWarning?: (message: string, error?: unknown) => void;
@@ -51,6 +53,8 @@ export class ClaudeCentralPoolSyncService {
   private readonly bridge: Pick<SessionCommandTransportBridge, "sendPendingCommand">;
   private readonly settings: Pick<ClaudeCentralSettingsRepository, "read">;
   private readonly listAccounts: () => Promise<readonly ClaudeCentralPoolAccount[]>;
+  private readonly credentialChangeAt?: () => number | undefined;
+  private readonly onCredentialSync?: (nodeId: string, changedAt: number) => void;
   private readonly timeoutMs: number;
   private readonly now: () => number;
   private readonly onWarning?: (message: string, error?: unknown) => void;
@@ -68,6 +72,8 @@ export class ClaudeCentralPoolSyncService {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_SYNC_TIMEOUT_MS;
     this.now = options.now ?? Date.now;
     this.onWarning = options.onWarning;
+    this.credentialChangeAt = options.credentialChangeAt;
+    this.onCredentialSync = options.onCredentialSync;
   }
 
   /** 연결된 풀 지원 노드 전부에 보낸다. 한 노드 실패가 다른 노드를 막지 않는다. */
@@ -150,6 +156,7 @@ export class ClaudeCentralPoolSyncService {
       const revision = this.nextRevision();
       const settings = await this.settings.read();
       const receive = settings.nodes[nodeId] ?? settings.default_receive;
+      const changedAt = this.credentialChangeAt?.();
       const accounts = receive ? [...await this.listAccounts()] : [];
       const payload: ClaudeCentralPoolSyncNodeCommandPayload = {
         type: "claude_central_pool_sync",
@@ -172,6 +179,7 @@ export class ClaudeCentralPoolSyncService {
         this.warn(`claude_central_pool_sync was rejected by node ${nodeId}: ${message}`);
         return false;
       }
+      if (receive && changedAt !== undefined) this.onCredentialSync?.(nodeId, changedAt);
       return receive ? "received" : "cleared";
     } catch (error) {
       if (isUnsupportedCommandError(error)) {

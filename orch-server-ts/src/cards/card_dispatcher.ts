@@ -501,13 +501,14 @@ export class CardDispatcher {
                 const cards = await this.options.cards();
                 const latest = (await cards.getCard(card.id))?.card;
                 if (!latest || latest.version !== card.version || latest.archived || latest.status !== "blocked"
-                    || latest.blocked_kind !== "no_report" || latest.assignee_session_id !== owner.session_id
+                    || latest.blocked_kind !== "no_report" || latest.now?.system?.code !== "authWait"
+                    || latest.assignee_session_id !== owner.session_id
                     || await repo.hasPendingExecution(card.id)) continue;
                 const actor = { actorKind: "system" as const, actorSessionId: null };
                 await this.deliver(card, owner.session_id,
                     "Provider sign-in was restored. Continue this card from the saved session. Check the current state of the repository and the card before repeating any action that may already be done.",
                     { deliveryId, ...actor, preparedAttachments });
-                const result = await cards.setCardStatus({ ...actor, cardId: card.id, expectedVersion: card.version, status: "running" });
+                const result = await cards.resumeAuthCard({ cardId: card.id, sessionId: owner.session_id });
                 await cards.updateCardNow({ ...actor, cardId: card.id, expectedVersion: result.snapshot.card!.version,
                     now: "로그인 후 작업을 재개했습니다", turn: "agent", system: { code: "authResumed" } });
             } catch (error) {

@@ -28,6 +28,7 @@ function createServiceHarness(options: {
   settings?: InMemoryClaudeCentralSettingsRepository;
   fetch?: typeof fetch;
   registerNode?: boolean;
+  now?: () => number;
 } = {}) {
   const repository = options.repository ?? new InMemoryClaudeCentralAccountRepository();
   const settings = options.settings ?? new InMemoryClaudeCentralSettingsRepository();
@@ -39,7 +40,7 @@ function createServiceHarness(options: {
   let connectionId: string | undefined;
   const transports = new NodeCommandTransportHub();
   const sent: Array<Record<string, unknown>> = [];
-  if (options.registerNode ?? true) {
+  function connectNode() {
     const registration = loadContractFixtures().fakeNodeReconnect
       .registration as NodeRegistrationPayload;
     const registered = registry.registerNode({
@@ -65,7 +66,9 @@ function createServiceHarness(options: {
         },
       },
     });
+    return registered.events;
   }
+  if (options.registerNode ?? true) connectNode();
   const bridge = new SessionCommandTransportBridge({ registry, transports });
   const notifyRelogin = vi.fn();
   const onWarning = vi.fn();
@@ -77,10 +80,10 @@ function createServiceHarness(options: {
     clientId: () => "claude-client-id",
     notifyRelogin,
     onWarning,
-    now: () => CENTRAL_NOW_MS,
+    now: options.now ?? (() => CENTRAL_NOW_MS),
     fetch: options.fetch,
   });
-  return { service, repository, settings, sent, notifyRelogin, onWarning, nodeId };
+  return { service, repository, settings, sent, notifyRelogin, connectNode, get nodeId() { return nodeId; } };
 }
 
 describe("central Claude service", () => {
@@ -244,8 +247,10 @@ it("records a credential change after syncing renewed tokens, never for an ordin
   await vi.waitFor(() => expect(service.lastCredentialChange(nodeId!)).toBe(CENTRAL_NOW_MS));
 });
 
-it("records a synced central login on the pool node", async () => {
-  const { service, nodeId } = createServiceHarness();
+it("syncs the original login time to a node that connects later", async () => {
+  let now = CENTRAL_NOW_MS;
+  const harness = createServiceHarness({ registerNode: false, now: () => now });
+  const { service, sent } = harness;
   const login = await service.logins.start();
   const state = new URL(login.auth_url!).searchParams.get("state");
   vi.stubGlobal("fetch", vi.fn()
@@ -253,7 +258,13 @@ it("records a synced central login on the pool node", async () => {
     .mockResolvedValueOnce(jsonResponse({ account: { uuid: CENTRAL_ACCOUNT_ID }, email: "test@example.com", plan: "max" })));
   try {
     await service.logins.submitCode(login.login_id, "code#" + state);
-    await vi.waitFor(() => expect(service.lastCredentialChange(nodeId!)).toBe(CENTRAL_NOW_MS));
+    expect(sent).toHaveLength(0);
+    now += 60_000;
+    service.acceptNodeEvents(harness.connectNode());
+    await vi.waitFor(() => expect(service.lastCredentialChange(harness.nodeId!)).toBe(CENTRAL_NOW_MS));
+    service.logins.status(login.login_id);
+    expect(await service.sync.sendToNode(harness.nodeId!)).toBe(true);
+    expect(service.lastCredentialChange(harness.nodeId!)).toBe(CENTRAL_NOW_MS);
   } finally {
     vi.unstubAllGlobals();
     service.logins.close();

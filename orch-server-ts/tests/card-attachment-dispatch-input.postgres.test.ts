@@ -22,6 +22,7 @@ describe("card attachment dispatch input", () => {
   let routeExisting: ReturnType<typeof vi.fn>;
   let sendPendingCommand: ReturnType<typeof vi.fn>;
   let sent: Record<string, any>[];
+  const warn = vi.fn();
 
   beforeAll(async () => {
     h = await createPagePostgresHarness({ currentSchema: true });
@@ -74,7 +75,7 @@ describe("card attachment dispatch input", () => {
       notifier: {} as any,
       admin: {} as any,
       broadcaster: { append: () => undefined } as any,
-      warn: vi.fn(),
+      warn,
       onFolderHeaderUpdated: async () => undefined,
       resolveSessionOwner: async () => null,
       findUserByEmail: async (email) => ({ email, isAdmin: true, allowedFolderIds: [] }),
@@ -94,6 +95,7 @@ describe("card attachment dispatch input", () => {
     routeExisting.mockClear();
     sendPendingCommand.mockClear();
     sent.length = 0;
+    warn.mockClear();
   });
 
   async function addAttachment(id: string, nodeId: string, path: string) {
@@ -180,14 +182,16 @@ describe("card attachment dispatch input", () => {
     await runtime.dispatcher.sessionEnded(sessionId);
     await runtime.dispatcher.drain();
     expect((await cards.getCard(cardId))!.card.now?.system?.code).toBe("authWait");
+    sent.length = 0;
     await runtime.dispatcher.checkLimits();
     await runtime.dispatcher.checkLimits();
     await runtime.dispatcher.drain();
     const deliveryId = `card-auth-resume:${cardId}:${sessionId}:${event}`;
-    expect(sent.filter(payload => payload.delivery_id === deliveryId)).toEqual([expect.objectContaining({
-      agentSessionId: sessionId, attachment_ids: [asset],
+    expect(sent.filter(payload => payload.type === "intervene" && payload.agentSessionId === sessionId)).toEqual([expect.objectContaining({
+      delivery_id: deliveryId, attachment_ids: [asset],
       attachment_bindings: [{ attachment_id: asset, node_id: SOURCE_NODE, path: IMAGE_A }],
     })]);
+    expect(warn.mock.calls.flat().join("\n")).not.toContain("Card attachment session is missing");
     expect((await cards.getCard(cardId))!.card).toMatchObject({ status: "running", now: { system: { code: "authResumed" } } });
   });
 
