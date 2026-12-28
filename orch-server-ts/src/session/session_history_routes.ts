@@ -39,6 +39,8 @@ import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { ThawService } from "../archive/thaw_service.js";
 
 export type SessionHistoryRouteOptions = {
+  personalMatches?: import("../persistent-context/personal_matches.js").PersonalMatches;
+  person?: (request: FastifyRequest) => Promise<{id:string} | null>;
   provider: SessionHistoryProvider;
   accessProvider?: SessionResourceAccessProvider;
   liveEvents?: SessionHistoryLiveEventSource;
@@ -370,6 +372,7 @@ async function sendSessionEventsStream(
 ): Promise<FastifyReply> {
   const sessionId = sessionParams(request).session_id;
   if (!(await ensureSessionAccess(options, request, reply))) return reply;
+  const person = await options.person?.(request).catch(() => null);
   const releaseObserver = options.foregroundObservers?.observe(sessionId);
   let pendingLiveEvents: Record<string, unknown>[] = [];
   let liveStream: ReturnType<typeof createSseStream>["stream"] | null = null;
@@ -455,10 +458,13 @@ async function sendSessionEventsStream(
     const keepalive = setInterval(() => {
       push(": keepalive\n\n");
     }, options.keepaliveMs ?? DEFAULT_KEEPALIVE_MS);
+    const leave = person && options.personalMatches?.subscribe(sessionId, person.id, event =>
+      push(formatSessionHistorySseFrame({ event: event.type, data: JSON.stringify(event) })));
     let cleaned = false;
     const cleanup = () => {
       if (cleaned) return;
       cleaned = true;
+      leave?.();
       clearInterval(keepalive);
       unsubscribe();
       releaseObserver?.();

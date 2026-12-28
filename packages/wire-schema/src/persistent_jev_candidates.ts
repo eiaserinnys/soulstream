@@ -43,6 +43,10 @@ function isObservation(value: unknown): value is PersistentJevObservation {
     const count = value.candidate_counts[key];
     if (!isNonNegativeInteger(count) || count > limit) return false;
   }
+  for (const key of ["documents", "pages"]) {
+    const count = value.candidate_counts[key];
+    if (count !== undefined && (!isNonNegativeInteger(count) || count > 5)) return false;
+  }
   return Array.isArray(value.selected)
     && value.selected.length <= 5
     && value.selected.every((candidate) => isSelectedCandidate(candidate)
@@ -58,13 +62,13 @@ function isUnselectedTop(value: unknown): boolean {
         || !isNonEmptyText(candidate.label)
         || !isRawScore(candidate.raw_score)) return false;
       if (candidate.kind === "session") return isValidSources(candidate.sources);
-      return candidate.kind === "turn_summary" || candidate.kind === "card";
+      return candidate.kind === "document" || candidate.kind === "page" || candidate.kind === "turn_summary" || candidate.kind === "card";
     });
 }
 
 function isTopRawScores(value: unknown): boolean {
   if (!isRecord(value) || !hasRequiredKeys(value, Object.keys(COUNT_LIMITS))) return false;
-  return Object.keys(COUNT_LIMITS).every((key) => value[key] === null || isRawScore(value[key]));
+  return [...Object.keys(COUNT_LIMITS), ...["documents", "pages"].filter(key => key in value)].every((key) => value[key] === null || isRawScore(value[key]));
 }
 
 function isSelectedCandidate(value: unknown): boolean {
@@ -79,6 +83,8 @@ function isSelectedCandidate(value: unknown): boolean {
       && isPositiveInteger(value.turn_number)
       && isBoundedText(value.label, 32);
   }
+  if (value.kind === "document") return isNonEmptyText(value.document_id);
+  if (value.kind === "page") return isNonEmptyText(value.page_id) && isNonEmptyText(value.block_id);
   if (value.kind === "card") {
     return hasRequiredKeys(value, ["kind", "card_id", "label", "line", "score", "raw_score"])
       && isNonEmptyText(value.card_id)

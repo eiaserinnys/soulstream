@@ -1,3 +1,4 @@
+import { readStoredPersistentSettings } from "@soulstream/wire-schema/persistent-session-settings";
 import type { DashboardAccess } from "../runtime/live_dashboard_access_provider.js";
 import { effectiveSessionPerson } from "../session/effective_session_person.js";
 import {readFolderPolicy} from "../board/folder_policy.js";
@@ -35,25 +36,26 @@ export function createPersistentContextCandidateRepositories(options: {
     async readSessionAndBoundedCandidates(sessionId, inputId, signal, deadlineAt) {
       return run(signal, deadlineAt, async (query) => {
         const sessionRows = await query((sql) => sql<Array<{
-          persistent: boolean;
+          persistent: boolean; metadata: unknown; delivery_id: string | null;
           team:boolean; owner_id:string;
           admin:boolean;
           disabled:boolean;
           input_event_id: number | string | null;
         }>>`
           SELECT
+            s.metadata, input_event.payload->>'delivery_id' AS delivery_id,
             s.pas_kind='team' AS team,owner.id AS owner_id, owner.is_admin AS admin,owner.disabled,
             COALESCE(latest_marker.value->'value'->>'enabled' = 'true', false) AS persistent,
-            (
-              SELECT input_event.id
+            input_event.id AS input_event_id
+          FROM sessions s
+          LEFT JOIN LATERAL (SELECT input_event.id, input_event.payload
               FROM events input_event
               WHERE input_event.session_id = s.session_id
                 AND input_event.event_type = 'user_message'
                 AND input_event.payload->>'input_id' = ${inputId}
               ORDER BY input_event.id DESC
               LIMIT 1
-            ) AS input_event_id
-          FROM sessions s
+            ) input_event ON TRUE
           LEFT JOIN LATERAL (
             SELECT marker.value
             FROM jsonb_array_elements(
@@ -161,6 +163,8 @@ export function createPersistentContextCandidateRepositories(options: {
             ordered_recent.session_id COLLATE "C"
         `);
         return {
+          deliveryId: session.delivery_id,
+          showPersonal: !session.team && readStoredPersistentSettings(session.metadata, [])?.show_jev_candidates === true,
           sessionIsPersistent: session.persistent === true,
           inputEventId,
           allowedFolderIds,

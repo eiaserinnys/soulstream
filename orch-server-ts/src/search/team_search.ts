@@ -9,6 +9,10 @@ const weights = { atom: 2, document: 1, page: 1, card: 1, session: 0.5 };
 type Kind = keyof typeof weights;
 type Hit = {
   kind: Kind;
+  number?: number | null;
+  block_id?: string | null;
+  node_id?: string | null;
+  may_be_out_of_date?: boolean;
   id: string;
   folder_id: string | null;
   title: string;
@@ -81,6 +85,7 @@ export async function teamSearch(
   deadlineAt: number,
   identify: () => Promise<Identity>,
   exclude?: string,
+  words?: readonly string[],
 ) {
   const { sql, cards, sessions } = deps;
   const folders = await sql<{ id: string; name: string }[]>`SELECT id,name FROM folders
@@ -89,14 +94,42 @@ export async function teamSearch(
   const names = new Map(folders.map((f) => [f.id, f.name]));
   const ids = [...names.keys()];
   const empty = { results: [], reason: "empty_query" };
+  const noTerms = { results: [], reason: "no_searchable_terms" };
+  async function text(kind: "document" | "page"): Promise<Batch> {
+    if (!words) return searchText(sql, kind, q, ids, admin, deadlineAt);
+    if (!words.length) return noTerms;
+    const batches = await Promise.allSettled(words.map((word) => searchText(sql, kind, word, ids, admin, deadlineAt)));
+    const found = new Map<string, { hit: Hit; count: number }>();
+    for (const batch of batches) {
+      if (batch.status === "rejected") continue;
+      for (const hit of batch.value.results) {
+        const seen = found.get(hit.id);
+        if (seen) seen.count++;
+        else found.set(hit.id, { hit, count: 1 });
+      }
+    }
+    const results = [...found.values()]
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10)
+      .map((row) => row.hit);
+    return batches.some((b) => b.status === "rejected")
+      ? { results, partial: true, reason: "source_failed" }
+      : { results };
+  }
   const response = await collect(
     {
-      atom: async () => q ? searchAtom(deps, q, identify, signal) : empty,
-      document: () => searchText(sql, "document", q, ids, admin, deadlineAt),
-      page: () => searchText(sql, "page", q, ids, admin, deadlineAt),
+      atom: async () =>
+        words?.length === 0
+          ? noTerms
+          : q
+            ? searchAtom(deps, words?.map((w) => w.replace(/^#/, "")).join(" OR ") ?? q, identify, signal)
+            : empty,
+      document: () => text("document"),
+      page: () => text("page"),
       async card() {
+        if (words?.length === 0) return noTerms;
         if (!q) return empty;
-        const found = await (await cards()).searchCards({ query: q, limit: 10 }, ids);
+        const found = await (await cards()).searchCards({ query: words?.join(" ") ?? q, limit: 10 }, ids);
         return {
           results: found.results.map((c) => ({
             kind: "card",

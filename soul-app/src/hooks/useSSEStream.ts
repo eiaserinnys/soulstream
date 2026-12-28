@@ -405,6 +405,7 @@ export const NODE_STREAM_EVENTS = [
 // 세션 이벤트 스트림 타입 (/api/sessions/{id}/events)
 export const SESSION_EVENT_TYPES = [
   'text_snapshot',
+  'personal_atom_matches',
   'text_start',
   'text_delta',
   'text_end',

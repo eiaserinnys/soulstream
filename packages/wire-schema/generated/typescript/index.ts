@@ -455,6 +455,7 @@ export interface SessionEventEnvelope {
     | SSEEventInputRequest
     | SSEEventInputRequestExpired
     | SSEEventInputRequestResponded
+    | SSEEventPersonalAtomMatches
     | SSEEventDebug
     | SSEEventComplete
     | SSEEventError
@@ -739,6 +740,145 @@ export interface SSEEventInputRequestResponded {
   timestamp: number;
   [k: string]: unknown;
 }
+export interface SSEEventPersonalAtomMatches {
+  type: "personal_atom_matches";
+  input_id: string;
+  /**
+   * @minItems 1
+   * @maxItems 5
+   */
+  matches:
+    | [
+        {
+          card_id: string;
+          node_id: string | null;
+          label: string;
+          line: string;
+          score: number;
+          may_be_out_of_date: boolean;
+        }
+      ]
+    | [
+        {
+          card_id: string;
+          node_id: string | null;
+          label: string;
+          line: string;
+          score: number;
+          may_be_out_of_date: boolean;
+        },
+        {
+          card_id: string;
+          node_id: string | null;
+          label: string;
+          line: string;
+          score: number;
+          may_be_out_of_date: boolean;
+        }
+      ]
+    | [
+        {
+          card_id: string;
+          node_id: string | null;
+          label: string;
+          line: string;
+          score: number;
+          may_be_out_of_date: boolean;
+        },
+        {
+          card_id: string;
+          node_id: string | null;
+          label: string;
+          line: string;
+          score: number;
+          may_be_out_of_date: boolean;
+        },
+        {
+          card_id: string;
+          node_id: string | null;
+          label: string;
+          line: string;
+          score: number;
+          may_be_out_of_date: boolean;
+        }
+      ]
+    | [
+        {
+          card_id: string;
+          node_id: string | null;
+          label: string;
+          line: string;
+          score: number;
+          may_be_out_of_date: boolean;
+        },
+        {
+          card_id: string;
+          node_id: string | null;
+          label: string;
+          line: string;
+          score: number;
+          may_be_out_of_date: boolean;
+        },
+        {
+          card_id: string;
+          node_id: string | null;
+          label: string;
+          line: string;
+          score: number;
+          may_be_out_of_date: boolean;
+        },
+        {
+          card_id: string;
+          node_id: string | null;
+          label: string;
+          line: string;
+          score: number;
+          may_be_out_of_date: boolean;
+        }
+      ]
+    | [
+        {
+          card_id: string;
+          node_id: string | null;
+          label: string;
+          line: string;
+          score: number;
+          may_be_out_of_date: boolean;
+        },
+        {
+          card_id: string;
+          node_id: string | null;
+          label: string;
+          line: string;
+          score: number;
+          may_be_out_of_date: boolean;
+        },
+        {
+          card_id: string;
+          node_id: string | null;
+          label: string;
+          line: string;
+          score: number;
+          may_be_out_of_date: boolean;
+        },
+        {
+          card_id: string;
+          node_id: string | null;
+          label: string;
+          line: string;
+          score: number;
+          may_be_out_of_date: boolean;
+        },
+        {
+          card_id: string;
+          node_id: string | null;
+          label: string;
+          line: string;
+          score: number;
+          may_be_out_of_date: boolean;
+        }
+      ];
+}
 /**
  * SSE: debug 로그.
  */
@@ -760,28 +900,118 @@ export interface PersistentJevObservation {
    */
   selected:
     | []
-    | [PersistentJevTurnSummaryCandidate | PersistentJevCardCandidate | PersistentJevSessionCandidate]
     | [
-        PersistentJevTurnSummaryCandidate | PersistentJevCardCandidate | PersistentJevSessionCandidate,
-        PersistentJevTurnSummaryCandidate | PersistentJevCardCandidate | PersistentJevSessionCandidate
+        | PersistentJevTurnSummaryCandidate
+        | PersistentJevCardCandidate
+        | PersistentJevPageCandidate
+        | PersistentJevDocumentCandidate
+        | PersistentJevSessionCandidate
       ]
     | [
-        PersistentJevTurnSummaryCandidate | PersistentJevCardCandidate | PersistentJevSessionCandidate,
-        PersistentJevTurnSummaryCandidate | PersistentJevCardCandidate | PersistentJevSessionCandidate,
-        PersistentJevTurnSummaryCandidate | PersistentJevCardCandidate | PersistentJevSessionCandidate
+        (
+          | PersistentJevTurnSummaryCandidate
+          | PersistentJevCardCandidate
+          | PersistentJevPageCandidate
+          | PersistentJevDocumentCandidate
+          | PersistentJevSessionCandidate
+        ),
+        (
+          | PersistentJevTurnSummaryCandidate
+          | PersistentJevCardCandidate
+          | PersistentJevPageCandidate
+          | PersistentJevDocumentCandidate
+          | PersistentJevSessionCandidate
+        )
       ]
     | [
-        PersistentJevTurnSummaryCandidate | PersistentJevCardCandidate | PersistentJevSessionCandidate,
-        PersistentJevTurnSummaryCandidate | PersistentJevCardCandidate | PersistentJevSessionCandidate,
-        PersistentJevTurnSummaryCandidate | PersistentJevCardCandidate | PersistentJevSessionCandidate,
-        PersistentJevTurnSummaryCandidate | PersistentJevCardCandidate | PersistentJevSessionCandidate
+        (
+          | PersistentJevTurnSummaryCandidate
+          | PersistentJevCardCandidate
+          | PersistentJevPageCandidate
+          | PersistentJevDocumentCandidate
+          | PersistentJevSessionCandidate
+        ),
+        (
+          | PersistentJevTurnSummaryCandidate
+          | PersistentJevCardCandidate
+          | PersistentJevPageCandidate
+          | PersistentJevDocumentCandidate
+          | PersistentJevSessionCandidate
+        ),
+        (
+          | PersistentJevTurnSummaryCandidate
+          | PersistentJevCardCandidate
+          | PersistentJevPageCandidate
+          | PersistentJevDocumentCandidate
+          | PersistentJevSessionCandidate
+        )
       ]
     | [
-        PersistentJevTurnSummaryCandidate | PersistentJevCardCandidate | PersistentJevSessionCandidate,
-        PersistentJevTurnSummaryCandidate | PersistentJevCardCandidate | PersistentJevSessionCandidate,
-        PersistentJevTurnSummaryCandidate | PersistentJevCardCandidate | PersistentJevSessionCandidate,
-        PersistentJevTurnSummaryCandidate | PersistentJevCardCandidate | PersistentJevSessionCandidate,
-        PersistentJevTurnSummaryCandidate | PersistentJevCardCandidate | PersistentJevSessionCandidate
+        (
+          | PersistentJevTurnSummaryCandidate
+          | PersistentJevCardCandidate
+          | PersistentJevPageCandidate
+          | PersistentJevDocumentCandidate
+          | PersistentJevSessionCandidate
+        ),
+        (
+          | PersistentJevTurnSummaryCandidate
+          | PersistentJevCardCandidate
+          | PersistentJevPageCandidate
+          | PersistentJevDocumentCandidate
+          | PersistentJevSessionCandidate
+        ),
+        (
+          | PersistentJevTurnSummaryCandidate
+          | PersistentJevCardCandidate
+          | PersistentJevPageCandidate
+          | PersistentJevDocumentCandidate
+          | PersistentJevSessionCandidate
+        ),
+        (
+          | PersistentJevTurnSummaryCandidate
+          | PersistentJevCardCandidate
+          | PersistentJevPageCandidate
+          | PersistentJevDocumentCandidate
+          | PersistentJevSessionCandidate
+        )
+      ]
+    | [
+        (
+          | PersistentJevTurnSummaryCandidate
+          | PersistentJevCardCandidate
+          | PersistentJevPageCandidate
+          | PersistentJevDocumentCandidate
+          | PersistentJevSessionCandidate
+        ),
+        (
+          | PersistentJevTurnSummaryCandidate
+          | PersistentJevCardCandidate
+          | PersistentJevPageCandidate
+          | PersistentJevDocumentCandidate
+          | PersistentJevSessionCandidate
+        ),
+        (
+          | PersistentJevTurnSummaryCandidate
+          | PersistentJevCardCandidate
+          | PersistentJevPageCandidate
+          | PersistentJevDocumentCandidate
+          | PersistentJevSessionCandidate
+        ),
+        (
+          | PersistentJevTurnSummaryCandidate
+          | PersistentJevCardCandidate
+          | PersistentJevPageCandidate
+          | PersistentJevDocumentCandidate
+          | PersistentJevSessionCandidate
+        ),
+        (
+          | PersistentJevTurnSummaryCandidate
+          | PersistentJevCardCandidate
+          | PersistentJevPageCandidate
+          | PersistentJevDocumentCandidate
+          | PersistentJevSessionCandidate
+        )
       ];
   candidate_counts: PersistentJevCandidateCounts;
   model: "jev-latest";
@@ -792,28 +1022,118 @@ export interface PersistentJevObservation {
    */
   unselected_top?:
     | []
-    | [PersistentJevUnselectedTopTurnSummary | PersistentJevUnselectedTopCard | PersistentJevUnselectedTopSession]
     | [
-        PersistentJevUnselectedTopTurnSummary | PersistentJevUnselectedTopCard | PersistentJevUnselectedTopSession,
-        PersistentJevUnselectedTopTurnSummary | PersistentJevUnselectedTopCard | PersistentJevUnselectedTopSession
+        | PersistentJevUnselectedTopTurnSummary
+        | PersistentJevUnselectedTopCard
+        | PersistentJevUnselectedTopPage
+        | PersistentJevUnselectedTopDocument
+        | PersistentJevUnselectedTopSession
       ]
     | [
-        PersistentJevUnselectedTopTurnSummary | PersistentJevUnselectedTopCard | PersistentJevUnselectedTopSession,
-        PersistentJevUnselectedTopTurnSummary | PersistentJevUnselectedTopCard | PersistentJevUnselectedTopSession,
-        PersistentJevUnselectedTopTurnSummary | PersistentJevUnselectedTopCard | PersistentJevUnselectedTopSession
+        (
+          | PersistentJevUnselectedTopTurnSummary
+          | PersistentJevUnselectedTopCard
+          | PersistentJevUnselectedTopPage
+          | PersistentJevUnselectedTopDocument
+          | PersistentJevUnselectedTopSession
+        ),
+        (
+          | PersistentJevUnselectedTopTurnSummary
+          | PersistentJevUnselectedTopCard
+          | PersistentJevUnselectedTopPage
+          | PersistentJevUnselectedTopDocument
+          | PersistentJevUnselectedTopSession
+        )
       ]
     | [
-        PersistentJevUnselectedTopTurnSummary | PersistentJevUnselectedTopCard | PersistentJevUnselectedTopSession,
-        PersistentJevUnselectedTopTurnSummary | PersistentJevUnselectedTopCard | PersistentJevUnselectedTopSession,
-        PersistentJevUnselectedTopTurnSummary | PersistentJevUnselectedTopCard | PersistentJevUnselectedTopSession,
-        PersistentJevUnselectedTopTurnSummary | PersistentJevUnselectedTopCard | PersistentJevUnselectedTopSession
+        (
+          | PersistentJevUnselectedTopTurnSummary
+          | PersistentJevUnselectedTopCard
+          | PersistentJevUnselectedTopPage
+          | PersistentJevUnselectedTopDocument
+          | PersistentJevUnselectedTopSession
+        ),
+        (
+          | PersistentJevUnselectedTopTurnSummary
+          | PersistentJevUnselectedTopCard
+          | PersistentJevUnselectedTopPage
+          | PersistentJevUnselectedTopDocument
+          | PersistentJevUnselectedTopSession
+        ),
+        (
+          | PersistentJevUnselectedTopTurnSummary
+          | PersistentJevUnselectedTopCard
+          | PersistentJevUnselectedTopPage
+          | PersistentJevUnselectedTopDocument
+          | PersistentJevUnselectedTopSession
+        )
       ]
     | [
-        PersistentJevUnselectedTopTurnSummary | PersistentJevUnselectedTopCard | PersistentJevUnselectedTopSession,
-        PersistentJevUnselectedTopTurnSummary | PersistentJevUnselectedTopCard | PersistentJevUnselectedTopSession,
-        PersistentJevUnselectedTopTurnSummary | PersistentJevUnselectedTopCard | PersistentJevUnselectedTopSession,
-        PersistentJevUnselectedTopTurnSummary | PersistentJevUnselectedTopCard | PersistentJevUnselectedTopSession,
-        PersistentJevUnselectedTopTurnSummary | PersistentJevUnselectedTopCard | PersistentJevUnselectedTopSession
+        (
+          | PersistentJevUnselectedTopTurnSummary
+          | PersistentJevUnselectedTopCard
+          | PersistentJevUnselectedTopPage
+          | PersistentJevUnselectedTopDocument
+          | PersistentJevUnselectedTopSession
+        ),
+        (
+          | PersistentJevUnselectedTopTurnSummary
+          | PersistentJevUnselectedTopCard
+          | PersistentJevUnselectedTopPage
+          | PersistentJevUnselectedTopDocument
+          | PersistentJevUnselectedTopSession
+        ),
+        (
+          | PersistentJevUnselectedTopTurnSummary
+          | PersistentJevUnselectedTopCard
+          | PersistentJevUnselectedTopPage
+          | PersistentJevUnselectedTopDocument
+          | PersistentJevUnselectedTopSession
+        ),
+        (
+          | PersistentJevUnselectedTopTurnSummary
+          | PersistentJevUnselectedTopCard
+          | PersistentJevUnselectedTopPage
+          | PersistentJevUnselectedTopDocument
+          | PersistentJevUnselectedTopSession
+        )
+      ]
+    | [
+        (
+          | PersistentJevUnselectedTopTurnSummary
+          | PersistentJevUnselectedTopCard
+          | PersistentJevUnselectedTopPage
+          | PersistentJevUnselectedTopDocument
+          | PersistentJevUnselectedTopSession
+        ),
+        (
+          | PersistentJevUnselectedTopTurnSummary
+          | PersistentJevUnselectedTopCard
+          | PersistentJevUnselectedTopPage
+          | PersistentJevUnselectedTopDocument
+          | PersistentJevUnselectedTopSession
+        ),
+        (
+          | PersistentJevUnselectedTopTurnSummary
+          | PersistentJevUnselectedTopCard
+          | PersistentJevUnselectedTopPage
+          | PersistentJevUnselectedTopDocument
+          | PersistentJevUnselectedTopSession
+        ),
+        (
+          | PersistentJevUnselectedTopTurnSummary
+          | PersistentJevUnselectedTopCard
+          | PersistentJevUnselectedTopPage
+          | PersistentJevUnselectedTopDocument
+          | PersistentJevUnselectedTopSession
+        ),
+        (
+          | PersistentJevUnselectedTopTurnSummary
+          | PersistentJevUnselectedTopCard
+          | PersistentJevUnselectedTopPage
+          | PersistentJevUnselectedTopDocument
+          | PersistentJevUnselectedTopSession
+        )
       ];
   top_raw_scores?: PersistentJevTopRawScores;
   [k: string]: unknown;
@@ -839,6 +1159,25 @@ export interface PersistentJevCardCandidate {
   raw_score: number;
   [k: string]: unknown;
 }
+export interface PersistentJevPageCandidate {
+  kind: "page";
+  page_id: string;
+  block_id: string;
+  label: string;
+  line: string;
+  score: number;
+  raw_score: number;
+  [k: string]: unknown;
+}
+export interface PersistentJevDocumentCandidate {
+  kind: "document";
+  document_id: string;
+  label: string;
+  line: string;
+  score: number;
+  raw_score: number;
+  [k: string]: unknown;
+}
 export interface PersistentJevSessionCandidate {
   kind: "session";
   session_id: string;
@@ -854,6 +1193,8 @@ export interface PersistentJevSessionCandidate {
   [k: string]: unknown;
 }
 export interface PersistentJevCandidateCounts {
+  documents?: number;
+  pages?: number;
   turn_summaries: number;
   cards: number;
   search_sessions: number;
@@ -872,6 +1213,16 @@ export interface PersistentJevUnselectedTopCard {
   raw_score: number;
   [k: string]: unknown;
 }
+export interface PersistentJevUnselectedTopPage {
+  kind: "page";
+  label: string;
+  raw_score: number;
+}
+export interface PersistentJevUnselectedTopDocument {
+  kind: "document";
+  label: string;
+  raw_score: number;
+}
 export interface PersistentJevUnselectedTopSession {
   kind: "session";
   label: string;
@@ -884,6 +1235,8 @@ export interface PersistentJevUnselectedTopSession {
   [k: string]: unknown;
 }
 export interface PersistentJevTopRawScores {
+  documents?: number | null;
+  pages?: number | null;
   turn_summaries: number | null;
   cards: number | null;
   search_sessions: number | null;
@@ -3743,6 +4096,7 @@ export const EVENT_DURABILITY = {
   "text_start": "transient",
   "text_delta": "transient",
   "text_end": "transient",
+  "personal_atom_matches": "transient",
   "text_snapshot": "transient",
   "tool_start": "durable",
   "tool_result": "durable",
@@ -3801,6 +4155,7 @@ export const SSE_EVENT_TYPES = [
   "input_request",
   "input_request_expired",
   "input_request_responded",
+  "personal_atom_matches",
   "debug",
   "input_material_manifest",
   "usage_observation",

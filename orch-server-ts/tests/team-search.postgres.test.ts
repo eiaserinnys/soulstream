@@ -1,3 +1,5 @@
+import { teamSearch } from "../src/search/team_search.js";
+import { recallWords } from "../src/persistent-context/recall_words.js";
 import { resolveEventTypes } from "../src/runtime/live_cogito_search_helpers.js";
 import { buildSearchPreview } from "@soulstream/search-contract";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -475,4 +477,47 @@ it("keeps lexical results when the ranking deadline expires", async () => {
     }, "deadline", ["a"], signal, Date.now() + 500);
     expect(result).toMatchObject({ partial: true, reason: "timeout", results: [{ id: "deadline-lexical" }] });
   });
+});
+
+it("ranks two words before newer one-word documents and pages, within recall scope", async () => {
+  const { sql, url } = db;
+  await sql`INSERT INTO folders(id,name) VALUES ('recall','Recall'),('hidden-recall','Hidden')`;
+  for (const [id, folder, title] of [
+    ["both", "recall", "배포 정책"],
+    ["newer", "recall", "배포"],
+    ["secret", "hidden-recall", "배포 정책"],
+  ] as const) {
+    await sql`INSERT INTO markdown_documents(id,folder_id,title) VALUES (${id},${folder},${title})`;
+    await sql`INSERT INTO pages(id,folder_id,title) VALUES (${id},${folder},${id})`;
+    await sql`INSERT INTO blocks(id,page_id,position_key,text_plain) VALUES (${id},${id},'x',${title})`;
+    await sql`INSERT INTO cards(id,folder_id,title,position_key,status) VALUES (${id},${folder},${title},'x','done')`;
+  }
+  const q = "지난주 회의에서 정한 배포 정책을 정리해줘";
+  const deps = {
+    sql,
+    cards: async () => new CardMcpReadService(createFolderContentSqlAdapter(sql as unknown as LivePostgresSql)),
+    sessions: createLiveCogitoSearchProvider({
+      searchDbConnectionFactory: createLiveSearchDbConnectionFactory({ databaseUrl: url }),
+    }),
+  };
+  const run = (words: string[]) =>
+    teamSearch(
+      deps,
+      { restricted: true, allowedFolderIds: ["recall"] },
+      false,
+      q,
+      50,
+      new AbortController().signal,
+      Date.now() + 5000,
+      async () => ({ reason: "shared_run" }),
+      "current",
+      words,
+    );
+  const { results } = await run(recallWords(q));
+  for (const kind of ["document", "page"])
+    expect(results.filter((h) => h.kind === kind).map((h) => h.id)).toEqual(["both", "newer"]);
+  expect(results.some((h) => h.id === "secret")).toBe(false);
+  expect(
+    (await run([])).sources.filter((s) => s.kind !== "session").every((s) => s.reason === "no_searchable_terms"),
+  ).toBe(true);
 });
