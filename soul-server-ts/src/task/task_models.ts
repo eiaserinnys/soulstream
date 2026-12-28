@@ -149,6 +149,7 @@ export type TerminationReason =
   | "completed_ok"
   | "killed"
   | "limit_hit"
+  | "auth_required"
   | "error_aborted"
   | "unknown";
 
@@ -156,6 +157,7 @@ export const TERMINATION_REASONS = [
   "completed_ok",
   "killed",
   "limit_hit",
+  "auth_required",
   "error_aborted",
   "unknown",
 ] as const satisfies readonly TerminationReason[];
