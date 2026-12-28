@@ -1,4 +1,4 @@
-import { isCardWaitingForSignIn } from '../../../../packages/soul-ui/src/cards/card-display';
+import { isCardWaitingForSignIn } from '../../../../packages/soul-ui/src/lib/card-sign-in-wait';
 import {cardExecutionState,subscribeCardWrites} from '../../lib/card-transition';
 import { useMemo, useSyncExternalStore } from 'react';
 import { Text, Pressable, View, StyleSheet } from 'react-native';

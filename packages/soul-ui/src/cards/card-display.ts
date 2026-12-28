@@ -1,10 +1,9 @@
+import { isCardWaitingForSignIn } from "../lib/card-sign-in-wait";
 import { cardBoardStatusLabel } from "../lib/card-board-status-labels";
 import type { CardRow } from "./card-types";
 import type { Translate } from "@soulstream/i18n";
 
-export function isCardWaitingForSignIn(card: Pick<CardRow, "status" | "blockedKind"> & { now?: { system?: { code: string } | null } | null }) {
-  return card.status === "blocked" && card.blockedKind === "no_report" && card.now?.system?.code === "authWait";
-}
+export { isCardWaitingForSignIn };
 
 export function cardStatusLabel(card: Pick<CardRow, "status" | "blockedKind"> & Partial<Pick<CardRow, "blockedDetail" | "now">>, t: Translate) {
   if (isCardWaitingForSignIn(card)) return t("cards.authWait");

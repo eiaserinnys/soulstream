@@ -1,4 +1,4 @@
-import { isCardWaitingForSignIn } from '../../../../packages/soul-ui/src/cards/card-display';
+import { isCardWaitingForSignIn } from '../../../../packages/soul-ui/src/lib/card-sign-in-wait';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { cardBoardStatusLabel } from '../../../../packages/soul-ui/src/lib/card-board-status-labels';
