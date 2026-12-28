@@ -293,6 +293,7 @@ function props(over: Partial<ConstellationIndexViewProps> = {}): ConstellationIn
       loading: false,
       error: null,
       retry: vi.fn(),
+      refresh: vi.fn(async () => {}),
       api: {} as ConstellationIndexViewProps["pas"]["api"],
       defaults: null,
       applySaved: vi.fn(),

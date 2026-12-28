@@ -70,6 +70,8 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
   useNodes(onConnectionError);
   const { nodes } = useSessionNodeConnectivity();
   const api = useMemo(() => createPersistentSessionsApi(fetch, i18n.t), [i18n]);
+  const chosen = useRef(sessionId);
+  useEffect(() => { chosen.current = sessionId; }, [sessionId]);
   const [listing, setListing] = useState<PersistentSessionList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -311,8 +313,16 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
       showWeeklyUsage={sessionId && usageAvailable && user?.email ? showWeeklyUsage : undefined}
       onToggleUsage={sessionId && usageAvailable && user?.email ? toggleWeeklyUsage : undefined}/>
     <main ref={mainRef} tabIndex={-1} className="persistent-session-main">
+      {!!listing?.sessions.length && listing.create_defaults?.main_pas_missing && <PersistentSessionEmptyState api={api} defaults={listing.create_defaults}
+        refresh={async (id, automatic) => {
+          if (automatic && !chosen.current) navigateDashboard(`/persistent/${encodeURIComponent(id)}`, true);
+          else setListing(await refreshPersistentReports());
+        }} isAdmin={user?.isAdmin === true}
+        onOpenCodingAgents={() => setConfig({ tab: 'coding_agents', sessionId: null })}
+        onCreate={() => setConfig({ tab: 'persistent', sessionId: null })} />}
       {details.error && <div className="persistent-session-save-error"><SettingsAlert>{details.error}</SettingsAlert></div>}
-      {!frameReady && (loading ? <FrameLoading label={t("persistent.loading")} /> : error ? <FrameNotice>{errorContent}</FrameNotice> : !sessionId ? (listing && (listing.create_defaults?.main_pas_missing || listing.sessions.length === 0) ? <PersistentSessionEmptyState api={api} defaults={listing.create_defaults} isAdmin={user?.isAdmin === true || user?.canManageAccounts === true} onOpenCodingAgents={() => setConfig({ tab: 'coding_agents', sessionId: null })} onCreate={() => setConfig({ tab: 'persistent', sessionId: null })}/> : <div className="persistent-session-choices">{listing?.sessions.map(session => <div key={session.session_id} data-pas-choice={session.session_id}><PersistentSessionChoiceRow session={session} selected={lastId === session.session_id} onSelect={() => navigateDashboard(`/persistent/${encodeURIComponent(session.session_id)}`)}/></div>)}</div>) : null)}
+      {!frameReady && (loading ? <FrameLoading label={t("persistent.loading")} /> : error ? <FrameNotice>{errorContent}</FrameNotice> : !sessionId ? (listing && listing.sessions.length === 0 ? <PersistentSessionEmptyState api={api} defaults={listing.create_defaults} isAdmin={user?.isAdmin === true || user?.canManageAccounts === true} onOpenCodingAgents={() => setConfig({ tab: 'coding_agents', sessionId: null })} onCreate={() => setConfig({ tab: 'persistent', sessionId: null })}/> : <div className="persistent-session-choices">
+        {listing?.sessions.map(session => <div key={session.session_id} data-pas-choice={session.session_id}><PersistentSessionChoiceRow session={session} selected={lastId === session.session_id} onSelect={() => { chosen.current = session.session_id; navigateDashboard(`/persistent/${encodeURIComponent(session.session_id)}`); }}/></div>)}</div>) : null)}
       {frameReady && <PersistentSessionChatView key={sessionId} sessionId={sessionId!} hideCardStatusTimelineRows noticeInputLines presentation="manuscript" composerAnchorRef={composerAnchorRef} {...chatProps}/>}
     </main>
     {frameReady && <>

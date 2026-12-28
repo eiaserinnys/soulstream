@@ -413,3 +413,25 @@
     transition: none;
   }
 }
+
+.v3-home-pas-body[data-mode="collapsed"]:has(> .pas-main-notice) {
+  flex-wrap: wrap;
+}
+
+.v3-home-pas-body[data-mode="collapsed"] > .pas-main-notice {
+  order: -1;
+  flex-basis: 100%;
+  max-height: none;
+}
+
+@media (max-width: 760px) {
+  .v3-card-home[data-mseg="cockpit"] .v3-home-pas-body:has(> .pas-main-notice) {
+    flex-wrap: wrap;
+  }
+
+  .v3-card-home[data-mseg="cockpit"] .v3-home-pas-body > .pas-main-notice {
+    order: -1;
+    flex-basis: 100%;
+    max-height: none;
+  }
+}

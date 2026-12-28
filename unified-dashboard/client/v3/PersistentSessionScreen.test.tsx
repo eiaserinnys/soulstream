@@ -465,3 +465,34 @@ it('shows unread task dots, preserves them across remount, and clears on open or
  expect(document.activeElement).toBe(host.querySelector('[aria-label="작업 목록 닫기"]'));
  expect(host.querySelectorAll('.v3-card-unread-dot')).toHaveLength(0);
 });
+
+it.each([1,2])('keeps %i assistants selectable when main setup fails',async count=>{
+ const sessions=[session('other'),session('extra')].slice(0,count);
+ mocks.list.mockResolvedValue({...emptyListing({bootstrap_enabled:true,main_pas_missing:true,main_unavailable_reason:'No model'}),sessions});
+ await mount();
+ expect(host.querySelector('[role="alert"]')?.textContent).toContain('No model');
+ expect(host.querySelectorAll('[data-pas-choice]')).toHaveLength(count);
+ mocks.bootstrap.mockResolvedValue({created:true,session_id:'mine'});
+ mocks.list.mockResolvedValue({...emptyListing(),sessions:[session('mine'),...sessions]});
+ await press('다시 시도');
+ expect(mocks.bootstrap).toHaveBeenCalledTimes(1);
+ expect(mocks.navigate).not.toHaveBeenCalled();
+ expect(host.querySelectorAll('[data-pas-choice]')).toHaveLength(count+1);
+ await act(async()=>host.querySelector<HTMLButtonElement>('[data-pas-choice="other"] button')!.click());
+ expect(mocks.navigate).toHaveBeenCalledWith('/persistent/other');
+});
+
+it('does not replace a chosen assistant when automatic creation finishes late',async()=>{
+ let finish!: (value:unknown)=>void;
+ mocks.list.mockResolvedValue({...emptyListing({bootstrap_enabled:true,main_pas_missing:true}),sessions:[session('other')]});
+ mocks.bootstrap.mockReturnValue(new Promise(resolve=>{finish=resolve;}));
+ await mount();
+ await act(async()=>host.querySelector<HTMLButtonElement>('[data-pas-choice="other"] button')!.click());
+ await mount('other');
+ mocks.list.mockResolvedValue({...emptyListing(),sessions:[session('mine'),session('other')]});
+ await act(async()=>finish({session_id:'mine'}));
+ expect(mocks.bootstrap).toHaveBeenCalledTimes(1);
+ expect(mocks.navigate).toHaveBeenCalledWith('/persistent/other');
+ expect(mocks.navigate).not.toHaveBeenCalledWith('/persistent/mine',true);
+ expect(host.querySelector('[data-testid="chat"]')).toBeTruthy();
+});

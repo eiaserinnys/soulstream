@@ -237,20 +237,23 @@ function HomePasDockLive({
     if (listing.error) return <div className="v3-home-pas-state">
       <V3ErrorNotice message={t("ui.constellationIndex.pasFailed")} detail={listing.error} onRetry={() => { retryFocus.current = true; listing.retry(); }} retryLabel={t("ui.constellationIndex.retry")} />
     </div>;
-    if (listing.defaults?.main_pas_missing || listing.sessions.length === 0) return listing.defaults ? <div className="v3-home-pas-state">
+    if (listing.sessions.length === 0) return listing.defaults ? <div className="v3-home-pas-state">
       <PersistentSessionEmptyState api={listing.api} defaults={listing.defaults} isAdmin={isAdmin}
         onOpenCodingAgents={onOpenCodingAgents} onCreate={onCreate} />
     </div> : <p className="v3-home-pas-state">{t("ui.constellationIndex.emptyPas")}</p>;
-    if (resource) return <PersistentSessionChatView
-      {...chat.chatProps}
-      key={resource.session_id}
-      sessionId={resource.session_id}
-      presentation="manuscript"
-      storeScope={storeScope}
-      noticeInputLines
-      hideCardStatusTimelineRows
+    if (resource) return <>
+      {listing.defaults?.main_pas_missing && <PersistentSessionEmptyState api={listing.api} defaults={listing.defaults}
+        refresh={listing.refresh} isAdmin={isAdmin} onOpenCodingAgents={onOpenCodingAgents} onCreate={onCreate} />}
+        <PersistentSessionChatView
+        {...chat.chatProps}
+        key={resource.session_id}
+        sessionId={resource.session_id}
+        presentation="manuscript"
+        storeScope={storeScope}
+        noticeInputLines
+        hideCardStatusTimelineRows
       registerGeneratedTextActions={register}
-    />;
+    /></>;
     return <p className="v3-home-pas-state">{t("ui.constellationIndex.emptyPas")}</p>;
   };
 

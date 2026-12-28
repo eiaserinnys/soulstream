@@ -20,6 +20,7 @@ export interface PersistentSessionListing {
   sessions: PersistentSession[];
   loading: boolean;
   error: string | null;
+  refresh(): Promise<void>;
   retry(): void;
   api: PersistentSessionsApi;
   defaults: PersistentCreateDefaults | null;
@@ -44,6 +45,7 @@ export function usePersistentSessionListing(email: string | null) {
     return () => { current = false; };
   }, [api, retryKey]);
   const retry = useCallback(() => setRetryKey((value) => value + 1), []);
+  const refresh = useCallback(async () => setListing(await api.list()), [api]);
   const applySaved = usePersistentSessionSaved(setListing);
 
   const sessions = listing?.sessions ?? EMPTY_SESSIONS;
@@ -73,6 +75,7 @@ export function usePersistentSessionListing(email: string | null) {
     loading,
     error,
     retry,
+    refresh,
     api,
     defaults: listing?.create_defaults ?? null,
     applySaved,

@@ -486,3 +486,15 @@ html[data-design="index"] .constellation-index :is(textarea, input) {
     --ci-chat-x: calc(var(--ci-l) + var(--cst-space-2) + var(--ci-chat-w) / 2);
   }
 }
+
+/* The corner legend and a usable composer cannot fit side by side here. */
+@media (max-width: 640px) {
+  .constellation-index[data-right="false"]:has(.pas-main-notice) {
+    --ci-chat-w: calc(100vw - var(--ci-float) * 2);
+    --ci-chat-x: 50vw;
+  }
+
+  .constellation-index:has(.pas-main-notice) .ci-corner {
+    bottom: calc(clamp(360px, 48vh, 480px) + var(--ci-gap) + var(--ci-float));
+  }
+}

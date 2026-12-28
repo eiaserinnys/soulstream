@@ -189,6 +189,7 @@ export function FolderDetailPane({
   const folderStarLabel = t(folderStar.starred ? "folders.common.removeStar" : "folders.common.addStar");
   const backLabel = parentFolder ? t("folders.workspace.goParent") : t("folders.workspace.backToCards");
   const goBack = () => parentFolder ? onOpenParent(parentFolder) : onReturnToToday();
+  const builtIn = (folders.find(folder => folder.id === task.folderId)?.kind ?? "normal") !== "normal";
   const actions = <>
     <DashboardIconCap
       className="v3-task-detail-star"
@@ -200,10 +201,10 @@ export function FolderDetailPane({
     >
       <Star className="h-4 w-4" fill={folderStar.starred ? "currentColor" : "none"} aria-hidden="true" />
     </DashboardIconCap>
-    <DashboardIconCap label={t("folders.workspace.menu")} onClick={(event) => setFolderMenu({ x: event.clientX, y: event.clientY })}>
+    {!builtIn && onArchiveFolder && <DashboardIconCap label={t("folders.workspace.menu")} onClick={(event) => setFolderMenu({ x: event.clientX, y: event.clientY })}>
       <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-    </DashboardIconCap>
-    <V3ContextMenu target={folderMenu} onClose={() => setFolderMenu(null)} actions={onArchiveFolder ? [{
+    </DashboardIconCap>}
+    <V3ContextMenu target={builtIn ? null : folderMenu} onClose={() => setFolderMenu(null)} actions={onArchiveFolder ? [{
       label: t("folders.archive.action"),
       separatorBefore: true,
       destructive: true,
@@ -217,7 +218,7 @@ export function FolderDetailPane({
       className={`v3-detail-pane${inline ? " v3-detail-pane--inline" : " border border-glass-border glass-strong glass-chrome lg-rim"}`}
       data-liquid-glass-webgl={webglActive ? "true" : undefined}
     >
-      <FolderPanelHeader title={task.page.title} onRename={onRenameFolderTitle} inline={inline}
+      <FolderPanelHeader title={task.page.title} onRename={builtIn ? undefined : onRenameFolderTitle} inline={inline}
         startChatRef={startChatRef} startChatPending={chatPending}
         onStartChat={() => setChatDialogFolderId(task.folderId)}
         backLabel={backLabel} onBack={goBack} status={{value:task.status,icon:status.icon,label:status.label}} actions={actions}/>
@@ -244,7 +245,7 @@ export function FolderDetailPane({
           }}
         />
       ) : null}
-      <FolderDetailArchiveDialog open={archiveOpen} onOpenChange={setArchiveOpen} title={task.page.title} error={archiveError} onArchive={() => {
+      <FolderDetailArchiveDialog open={!builtIn && archiveOpen} onOpenChange={setArchiveOpen} title={task.page.title} error={archiveError} onArchive={() => {
         if (!onArchiveFolder) return;
         void onArchiveFolder().then(() => setArchiveOpen(false)).catch((error: unknown) => setArchiveError(folderErrorText(t, error)));
       }}/>

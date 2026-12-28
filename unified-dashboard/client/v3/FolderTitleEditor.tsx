@@ -10,7 +10,7 @@ export function FolderTitleEditor({
   variant = "default",
 }: {
   title: string;
-  onRename(title: string): Promise<void>;
+  onRename?(title: string): Promise<void>;
   headingLevel?: 1 | 2;
   variant?: "default" | "card";
 }) {
@@ -55,7 +55,7 @@ export function FolderTitleEditor({
     setSaving(true);
     setError(null);
     try {
-      await onRename(nextTitle);
+      await onRename?.(nextTitle);
       setEditing(false);
     } catch (cause) {
       restoreFocus.current = false;
@@ -76,11 +76,11 @@ export function FolderTitleEditor({
       setEditing(true);
     },
   };
-  const titleButton = <button ref={titleRef} type="button" {...titleProps}>{title}</button>;
+  const titleButton = !onRename ? title : <button ref={titleRef} type="button" {...titleProps}>{title}</button>;
 
   return (
       <div className={`v3-task-title-editor${variant === "card" ? " v3-card-title-editor" : ""}`}>
-      {editing ? (
+      {editing && onRename ? (
         <input
           autoFocus
           className={`v3-task-title-input${variant === "card" ? " v3-card-title-input" : ""}`}

@@ -33,6 +33,7 @@ export interface SessionContextMenuProps {
   onRenameSession?: (sessionId: string, displayName: string | null) => Promise<void>;
   /** 세션 폴더 이동 콜백. 미지정 시 폴더 이동 메뉴 비활성화 */
   onRequestMoveSession?: (sessionId: string) => void;
+  hiddenActions?: (sessionId: string) => readonly ("rename" | "move" | "delete")[];
   getMoveSessionDisabledReason?: (sessionId: string) => string | null;
   /** 세션 삭제 콜백. 미지정 시 삭제 메뉴 비활성화 */
   onDeleteSessions?: (sessionIds: string[]) => Promise<void>;
@@ -85,6 +86,7 @@ export function SessionContextMenu({
   onClose,
   onRenameSession,
   onRequestMoveSession,
+  hiddenActions,
   getMoveSessionDisabledReason,
   onDeleteSessions,
   onContinueSession,
@@ -343,17 +345,18 @@ export function SessionContextMenu({
 
   const moveReason = !onRequestMoveSession ? t("ui.session.moveUnsupported")
     : contextMenu ? getMoveSessionDisabledReason?.(contextMenu.sessionId) : null;
+  const hidden = contextMenu && hiddenActions?.(contextMenu.sessionId);
   const actions = [
     {label:t("ui.session.copyId"),onClick:handleCopyId},
     {label:t("ui.session.continue"),onClick:handleContinueClick,
       disabled:!!continueDisabledReason,description:continueDisabledReason ?? undefined},
     ...menuExtraActions,
-    {label:t("ui.session.rename"),onClick:handleRenameClick,disabled:!onRenameSession,
-      description:!onRenameSession ? t("ui.session.renameUnsupported") : undefined},
-    {label:t("ui.session.move"),onClick:handleMoveClick,disabled:!!moveReason,
-      description:moveReason ?? undefined},
-    {label:t("ui.common.delete"),onClick:handleDeleteClick,disabled:!onDeleteSessions,className:"text-destructive",
-      description:!onDeleteSessions ? t("ui.session.deleteUnsupported") : undefined},
+    ...(hidden?.includes("rename") ? [] : [{label:t("ui.session.rename"),onClick:handleRenameClick,disabled:!onRenameSession,
+      description:!onRenameSession ? t("ui.session.renameUnsupported") : undefined}]),
+    ...(hidden?.includes("move") ? [] : [{label:t("ui.session.move"),onClick:handleMoveClick,disabled:!!moveReason,
+      description:moveReason ?? undefined}]),
+    ...(hidden?.includes("delete") ? [] : [{label:t("ui.common.delete"),onClick:handleDeleteClick,disabled:!onDeleteSessions,className:"text-destructive",
+      description:!onDeleteSessions ? t("ui.session.deleteUnsupported") : undefined}]),
   ];
   return (
     <>

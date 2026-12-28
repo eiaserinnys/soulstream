@@ -125,7 +125,7 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
     };
   }, [expanded, cardDetailOpen, resource?.session_id]);
 
-  if (!listing.loading && !listing.error && listing.defaults && (listing.defaults.main_pas_missing || listing.sessions.length === 0)) {
+  if (!listing.loading && !listing.error && listing.defaults && listing.sessions.length === 0) {
     return (
       <div ref={attachEmpty as Ref<HTMLDivElement>} className="ci-pas-dock is-empty" data-camera-guard data-obstacle data-testid="ci-pas-dock" data-expanded="false">
         <PersistentSessionEmptyState
@@ -174,15 +174,19 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
         ) : !resource ? (
           <p className="ci-note">{t("ui.constellationIndex.emptyPas")}</p>
         ) : (
-          <PersistentSessionChatView
-            key={resource.session_id}
-            sessionId={resource.session_id}
-            presentation="manuscript"
-            hideCardStatusTimelineRows
-            noticeInputLines
-            composerAnchorRef={composerAnchorRef}
-            {...chat.chatProps}
-          />
+          <>
+            {listing.defaults?.main_pas_missing && <PersistentSessionEmptyState api={listing.api} defaults={listing.defaults}
+              refresh={listing.refresh} isAdmin={isAdmin} onOpenCodingAgents={onOpenCodingAgents} onCreate={onCreate} />}
+            <PersistentSessionChatView
+              key={resource.session_id}
+              sessionId={resource.session_id}
+              presentation="manuscript"
+              hideCardStatusTimelineRows
+              noticeInputLines
+              composerAnchorRef={composerAnchorRef}
+              {...chat.chatProps}
+            />
+          </>
         )}
       </div>
       {!expanded && !cardDetailOpen && <div ref={bodyObstacleRef} className="ci-dock-obstacle is-body" data-obstacle aria-hidden="true" />}

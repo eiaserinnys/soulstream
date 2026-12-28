@@ -10,15 +10,27 @@ try {
   page.setDefaultTimeout(9000);
   page.on("pageerror", console.error);
   await page.route("**/api/**", route => route.fulfill({json: {
-    page:{id:"instructions"},blocks:[{id:"g",block_type:"guidance",properties:{enabled:true},text:"Summarize decisions and list the next steps."}]
+    cards:[],sessions:[],events:[],page:{id:"instructions"},blocks:[{id:"g",block_type:"guidance",properties:{enabled:true},text:"Summarize decisions and list the next steps."}]
   }}));
+  const recoveryDefaults={main_pas_missing:true,bootstrap_enabled:true,main_unavailable_reason:"No connected node has the default PAS profile"};
+  const extras=["Notes","Planning"].map((display_name,index)=>({session_id:"extra-"+index,display_name,agent_name:"Demo",agent_id:"demo",
+    persistent:true,node_id:"demo",settings:{default_model:{model_preset:null},fallback_models:[]},runtime:{current_model:{},pending:null}}));
+  await page.route("**/api/persistent-sessions",route=>route.fulfill({json:{sessions:extras,create_defaults:recoveryDefaults}}));
+  await page.route("**/api/persistent-sessions/demo",route=>route.fulfill({json:{session:{...extras[0],session_id:"demo",pas_kind:"main"}}}));
+  await page.route("**/api/persistent-sessions/extra-*",route=>route.fulfill({json:{session:extras[0]}}));
   await page.route("**/client/main.tsx*", async route => {
     const imports = (await (await route.fetch()).text()).split("\n").filter(line=>line.startsWith("import ") &&
-      /globals.css|v3-visual-system.css|deps\/react.js\?|react-i18next.js|admin-translation.ts|react-dom_client.js|src\/providers/.test(line)).join("\n");
+      /QueryClientProvider|globals.css|v3-visual-system.css|deps\/react.js\?|react-i18next.js|admin-translation.ts|react-dom_client.js|src\/providers/.test(line)).join("\n");
     const treeSource = await (await page.request.get(new URL("/client/v3/ProjectNavigationTree.tsx",url).href)).text();
     const ui = treeSource.match(/from "([^"]+soul-ui\/src\/index\.ts[^"]*)"/)[1];
     await route.fulfill({contentType:"application/javascript",body:imports+`
       import "/client/v3/v3-dashboard-styles.ts";
+      import { FolderDetailPane } from "/client/v3/FolderDetailPane.tsx";
+      import { SessionMenuProvider } from "/client/v3/SessionMenuProvider.tsx";
+      import { ManagerCockpit } from "/client/v3/ManagerCockpit.tsx";
+      import { HomePasDock } from "/client/v3/HomePasDock.tsx";
+      import { ConstellationPasDock } from "/client/constellation/index/ConstellationPasDock.tsx";
+      import "/client/constellation/index/ConstellationIndexView.tsx";
       import { ConfigModal } from "/client/components/ConfigModal.tsx";
       import { ProjectNavigationTree } from "/client/v3/ProjectNavigationTree.tsx";
       import { FolderWorkspaceSections } from "/client/v3/FolderWorkspaceSections.tsx";
@@ -37,6 +49,9 @@ try {
       let key=0;
       window.showCase=(state,enabled,theme)=>{
         document.documentElement.classList.toggle("dark",theme==="dark");
+        document.documentElement.toggleAttribute("data-solarized-light",state==="constellation" && theme==="light");
+        if(state==="constellation") document.documentElement.dataset.design="index";
+        else delete document.documentElement.dataset.design;
         const row={session_id:"demo",display_name:name,node_id:"demo",agent_id:"demo",agent_name:"Demo",persistent:true,
           pas_kind:state,settings:{default_model:model,fallback_models:[],turn_usage_mode:"collapsed"},runtime:{current_model:model,pending:null}};
         const request=async(path,init)=>{
@@ -46,7 +61,30 @@ try {
           }
           return Response.json({teams:[],users:[],folders:[],sessions:[row],session:row,agents:[],categories:[],instructions:[],messages:[],model_presets:[]});
         };
-        const content=state==="home" ? h("div",{className:"v3-surface p-4 space-y-4"},
+        const history={agentSessionId:"demo",displayName:"Taylor’s assistant",folderId:"mine",nodeId:"demo",status:"completed",sessionType:"claude",
+          createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),eventCount:0};
+        const pane=h(SessionMenuProvider,{sessions:[history],onRename:noop,onDelete:noop,onMove:noop,onCreated:noop},
+          h(FolderDetailPane,{task:{folderId:"mine",page:{id:"instructions",title:"Taylor’s home",metadata:{}},blocks:[],sessionIds:["demo"],status:"open"},
+            folders,sessions:[history],runSessionLoadStates:new Map([["demo","ready"]]),runHistoryTotal:1,placement:"inline",
+            onRenameFolderTitle:noop,onArchiveFolder:noop,nodeConnectivity:{ready:true,connectedNodeIds:new Set()},folderMoveTargets:[]}));
+        const dockProps={isAdmin:false,onCreate:noop,onOpenCodingAgents:noop};
+        const sessions=${JSON.stringify(extras)};
+        useDashboardStore.getState().setCatalog({folders,homeFolderId:"mine",sessions:{},sessionList:sessions.map(item=>({...history,agentSessionId:item.session_id,displayName:item.display_name}))});
+        if(state==="constellation"){
+          useDashboardStore.getState().setActiveSession("extra-0");
+          useDashboardStore.getState().setActiveSessionSummary({...history,agentSessionId:"extra-0",displayName:"Notes"});
+        }
+        const mode=state==="collapsed"?"collapsed":"default";
+        const dashboard=child=>h("main",{className:"v3-main"},h("section",{className:"v3-planner glass-strong"},
+          h("div",{className:"v3-planner-scroll","data-home":String(state!=="admin-home")},child)));
+        const content=state==="admin-home"?dashboard(pane)
+          :state==="dock"||state==="collapsed"?dashboard(h("div",{className:"v3-card-home","data-pas":mode,"data-mseg":mode==="collapsed"?"cockpit":"pas"},
+            h(ManagerCockpit,{cards:[],folders,nodes:new Map(),nodeConnectivity:{ready:true,connectedNodeIds:new Set()},onOpenCard:noop,onOpenFolder:noop,onInsertRef:noop}),
+            h(HomePasDock,{...dockProps,email:null,isMobile:innerWidth<760,mode,onModeChange:noop,onRestore:noop,isNodeConnected:()=>true})))
+          :state==="constellation"?h("div",{className:"constellation-index v3-surface","data-surface":"constellation-index-surface","data-left":"false","data-right":"false"},
+            h(ConstellationPasDock,{...dockProps,resource:sessions[0],listing:{sessions,defaults:${JSON.stringify(recoveryDefaults)},api:{},refresh:noop},
+              chat:{chatProps:{historyEnabled:false,loadDisplaySettings:false,chatInputDisabled:false}},expanded:false,onExpandedChange:noop,onPick:noop}))
+          :state==="home" ? h("div",{className:"v3-surface p-4 space-y-4"},
           h("nav",{className:"v3-nav-list"},h(ProjectNavigationTree,{folders,selectedFolderId:"mine",isExpanded:()=>false,onSelect:noop})),
           h(FolderWorkspaceSections,{folder,folders,children:[],knownPages:[],pageOnly:true,onOpenSettings:noop}))
           : ["creating","unavailable"].includes(state) ? h("div",{className:"v3-home-pas-state"},h(PersistentSessionEmptyState,{
@@ -54,7 +92,7 @@ try {
             api:{bootstrap:()=>new Promise(()=>{})}}))
           : h(ConfigModal,{open:true,api:{request,nodes:new Map()},initialTab:["users","failed"].includes(state)?"users":"persistent",
             initialPersistentSessionId:"demo",onOpenChange:noop});
-        root.render(h(AuthProvider,{key:++key},h("div",{className:"v3-shell"},content)));
+        root.render(h(QueryClientProvider,{client:new QueryClient()},h(AuthProvider,{key:++key},h("div",{className:"v3-shell","data-mobile-tab":"home","data-mobile-project-open":"true"},content))));
       };
     `});
   });
@@ -71,6 +109,34 @@ try {
     };
     const toggle=page.locator('[aria-labelledby="multi-user-label"]');
     const dialog=page.getByRole("alertdialog");
+    await page.route("**/api/auth/config",route=>route.fulfill({json:{authEnabled:true}}));
+    await page.route("**/api/auth/status",route=>route.fulfill({json:{authenticated:true,user:{email:"admin@example.org",isAdmin:true}}}));
+    await show("admin-home");
+    await expect(page.getByRole("heading",{name:"Taylor’s home"})).toBeVisible();
+    await expect(page.locator("h1 button")).toHaveCount(0);
+    await snap("admin-home");
+    await page.getByText("Taylor’s assistant",{exact:true}).first().click({button:"right"});
+    await expect(page.getByText(/Copy session ID/i)).toBeVisible();
+    await expect(page.getByText("Rename",{exact:true})).toHaveCount(0);
+    await snap("main-menu");
+    await page.keyboard.press("Escape");
+    for(const state of ["dock","collapsed","constellation"]){
+      await show(state);
+      const notice=page.locator(".pas-main-notice");
+      await expect(notice).toContainText("No connected node");
+      await expect(notice.getByRole("button",{name:"Retry"})).toBeVisible();
+      const input=page.getByTestId("chat-input");
+      await expect(input).toBeVisible();
+      await snap(state);
+      const a=await notice.boundingBox(),b=await input.boundingBox();
+      expect(a.width).toBeGreaterThan(200);
+      expect(b.width).toBeGreaterThan(150);
+      expect(a.y+a.height).toBeLessThanOrEqual(b.y+1);
+      expect(b.y+b.height).toBeLessThanOrEqual(901);
+    }
+    results.push("## "+theme+" "+width+" recovery","The built-in header and main session menu omit editing. Retry and the chat input fit together in both docks and in collapsed mode.");
+    await page.unroute("**/api/auth/config");
+    await page.unroute("**/api/auth/status");
     await show("users",false);
     await expect(toggle).toHaveAttribute("aria-checked","false");
     await snap("off");
