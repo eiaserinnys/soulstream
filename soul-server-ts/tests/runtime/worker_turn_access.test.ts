@@ -8,6 +8,8 @@ import {
   readWorkerTurnAccess,
 } from "../../src/runtime/worker_turn_access.js";
 
+import { TurnAccessUnavailableError } from "../../src/security/host_access.js";
+
 const orch = { baseUrl: "http://localhost:5200", headers: {} };
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -47,6 +49,7 @@ describe("readWorkerTurnAccess policies", () => {
     }
 
     expect(error).toBeInstanceOf(Error);
+    expect(error).toBeInstanceOf(TurnAccessUnavailableError);
     expect((error as Error).message).toBe("The host allow-list is unavailable.");
     expect((error as Error).cause).toMatchObject({ name: "TimeoutError" });
     expect(attemptTimeouts).toEqual([10_000, 10_000, 10_000, 10_000, 1_250]);
@@ -79,17 +82,17 @@ describe("readWorkerTurnAccess policies", () => {
     });
   });
 
-  it("rejects a 403 immediately after one attempt", async () => {
+  it.each([401, 403])("rejects HTTP %i immediately after one attempt", async (status) => {
     let nowMs = 0;
     const fetchSpy = vi.spyOn(transport, "fetchOrchResponse").mockImplementation(async () => {
       nowMs += 12;
-      return new Response(null, { status: 403 });
+      return new Response(null, { status });
     });
     const delay = vi.fn(async () => undefined);
     const { logger, warnings, infos } = recordingLogger();
     let error: unknown;
     try {
-      await readWorkerTurnAccess(orch, "sess-403", ["delivery-1"], WORKER_TURN_START_ACCESS_POLICY, {
+      await readWorkerTurnAccess(orch, "sess-denied", ["delivery-1"], WORKER_TURN_START_ACCESS_POLICY, {
         logger,
         now: () => nowMs,
         delay,
@@ -100,25 +103,25 @@ describe("readWorkerTurnAccess policies", () => {
 
     expect((error as Error).message).toBe("The host allow-list is unavailable.");
     expect((error as Error & { cause?: Error }).cause?.message)
-      .toBe("worker turn access failed with HTTP 403");
+      .toBe(`worker turn access failed with HTTP ${status}`);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(delay).not.toHaveBeenCalled();
     expect(infos).toEqual([]);
     expect(warnings).toHaveLength(2);
     expect(warnings[0]).toMatchObject({
-      sessionId: "sess-403",
+      sessionId: "sess-denied",
       policy: "turn-start",
       attempt: 1,
       failureKind: "http",
-      status: 403,
+      status,
       attemptElapsedMs: 12,
     });
     expect(warnings[1]).toMatchObject({
-      sessionId: "sess-403",
+      sessionId: "sess-denied",
       policy: "turn-start",
       attempts: 1,
       failureKind: "http",
-      status: 403,
+      status,
       elapsedMs: 12,
     });
   });

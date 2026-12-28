@@ -289,6 +289,7 @@ describe("TaskLifecycleTransition.cancelRunningTask", () => {
       Object.assign(Object.create(TaskExecutor.prototype), {
         lateFatalEngineErrors: new WeakMap(),
         fatalReadEnded: new WeakMap(),
+        turnAccessFailures: new WeakMap(),
       }),
       task,
       finalizer.finalize(task, consumeSuccessfulDeliveries),
