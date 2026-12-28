@@ -4,7 +4,7 @@ import type { AuthJwtHelper } from "../auth/auth_routes.js";
 import { randomUUID } from "node:crypto";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import { multiUserState } from "../settings/multi_user.js";
-import { SqlFolderProjectIdentityRepository } from "./folder_project_identity_repository.js";
+import { type BuiltInFolder, SqlFolderProjectIdentityRepository } from "./folder_project_identity_repository.js";
 import { FolderProjectIdentityService } from "./folder_project_identity_service.js";
 
 export type HomeProvisioner = (email: string) => Promise<void>;
@@ -19,10 +19,24 @@ export async function ensureHome(sql: LivePostgresSql, email: string, sync: Fold
     if (!(await multiUserState(sql)).enabled) return;
     const [person] = await sql`SELECT id, display_name FROM users WHERE email=${email} AND NOT disabled`;
     if (!person) return;
+    try {
+      const folder = await ensureFolder(sql, "Knowledge", { kind: "knowledge" }, null, sync, pageGate);
+      // Only the transaction that inserts Members seeds its permissions.
+      await sql`WITH enabled AS (
+        SELECT 1 FROM system_settings WHERE setting_key='multi_user' AND value->'enabled'='true'::jsonb FOR SHARE
+      ), created AS (
+        INSERT INTO roles(name,system_key) SELECT 'Members','members' FROM enabled
+        ON CONFLICT (system_key) DO NOTHING RETURNING id
+      )
+      INSERT INTO role_entries(role_id,resource_kind,resource_id,level)
+        SELECT id,'folder',${folder},'use' FROM created`;
+    } catch {
+      console.warn("Knowledge provisioning failed. Will retry at sign-in.");
+    }
     const userId = String(person.id);
     const name = personName(person.display_name, email);
-    const root = await ensureFolder(sql, "People", null, null, sync, pageGate);
-    await ensureFolder(sql, "Home: " + name, userId, root, sync, pageGate);
+    const root = await ensureFolder(sql, "People", { kind: "people_root" }, null, sync, pageGate);
+    await ensureFolder(sql, "Home: " + name, { kind: "home", userId }, root, sync, pageGate);
   } catch {
     console.warn("Home provisioning failed. Will retry at sign-in.");
   }
@@ -39,8 +53,8 @@ export async function moveHome(sql: LivePostgresSql, sync: FolderSync, input: {
   else {
     const [person] = await sql`SELECT display_name,email FROM users WHERE id=${input.to}`;
     if (!person) throw new Error("Missing home recipient");
-    const root = await ensureFolder(sql, "People", null, null, sync);
-    destination = await ensureFolder(sql, "Home: " + personName(person.display_name, String(person.email)), input.to, root, sync);
+    const root = await ensureFolder(sql, "People", { kind: "people_root" }, null, sync);
+    destination = await ensureFolder(sql, "Home: " + personName(person.display_name, String(person.email)), { kind: "home", userId: input.to }, root, sync);
   }
   const repository = new SqlFolderProjectIdentityRepository(
     { resolveSql: async () => sql, close: async () => {} }, undefined, { from: input.from, destination },
@@ -56,22 +70,23 @@ export async function moveHome(sql: LivePostgresSql, sync: FolderSync, input: {
 async function ensureFolder(
   sql: LivePostgresSql,
   base: string,
-  userId: string | null,
+  builtin: BuiltInFolder,
   parentFolderId: string | null,
   sync: FolderSync,
   pageGate?: HandoverGate,
 ) {
   const repository = new SqlFolderProjectIdentityRepository(
     { resolveSql: async () => sql, close: async () => {} },
-    userId ? { kind: "home", userId } : { kind: "people_root" },
+    builtin,
   );
+  const userId = builtin.kind === "home" ? builtin.userId : null;
   const identity = new FolderProjectIdentityService({ repository, ...sync });
   const service = pageGate ? guardMethods(identity, pageGate, ["create", "mutateFromFolder"]) : identity;
   const actor = { actorKind: "system" as const };
   for (let attempt = 0; ; attempt++) {
     const [existing] = userId
       ? await sql`SELECT id, name, version FROM folders WHERE home_user_id=${userId}`
-      : await sql`SELECT id, name, version FROM folders WHERE kind='people_root'`;
+      : await sql`SELECT id, name, version FROM folders WHERE kind=${builtin.kind}`;
     if (existing && !userId) return String(existing.id);
     const id = existing ? String(existing.id) : randomUUID();
     let name = base;

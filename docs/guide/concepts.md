@@ -20,6 +20,14 @@ Folders are hierarchical containers that group related work by project, domain, 
 - Folder-scoped guidance, knowledge references (`atom_ref`), and page context are injected into sessions created inside the folder unless an agent profile sets `context_scope: minimal`. For a restricted run with one non-Admin participant, project-page Atom links use that person’s current access, and session history records only the node ID and a note for each link.
 - In the web dashboard, `FolderWorkspace` renders the folder tree and item counts alongside the active card and session views.
 
+## Knowledge and Members
+
+When an Admin turns on multi-user features, Soulstream creates **Knowledge**, a shared top-level folder for asking and answering questions, and **Members**, a role with use access to that folder alone. Existing installations with the switch on get the folder at sign-in if it is missing. Knowledge inherits top-level grants. An Admin can reorder it, but nobody can rename, move, archive or delete it.
+
+Nobody receives Members automatically. An Admin can assign it to people or groups in Roles, or opt in on an invitation through the API with `members: true`. The default is off. Admins can rename the role and edit its permissions. Add a model account separately if members should run agents. Turning multi-user features off keeps the folder, role and assignments.
+
+Start with a few broad knowledge areas in Atom. Give each subject people look up its own top-level branch, named for the subject rather than a person or team. Limit a branch to a group only when its content requires it. Keep agent instructions and Personal skills outside these areas.
+
 ## Cards
 
 A card is the canonical unit of work inside a folder. Both human users and delegating agent sessions create and update cards.
