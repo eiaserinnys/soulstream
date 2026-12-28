@@ -283,3 +283,18 @@ it("lets an Admin give to another person after a 422", async () => {
   await click(buttonByText(key, dialog));
   expect(request.mock.calls[4]?.[1]?.body).toContain('"owner_user_id":"second"');
 });
+
+it.each(["given", "deleted"])("shows who keeps access and who would gain it when a home is %s", async decision => {
+  const home = { ...items[4], kind: "home", title: "Home", readers: [{ name: "Sam", folders: ["Plans", "Reports"] }] };
+  const { host, request } = await show([home]);
+  expect(host.querySelector("li")?.textContent).toContain("admin.handover.home");
+  const key = "admin.handover.do_" + decision;
+  await click(buttonByText(key));
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+  expect(dialog.textContent).toContain("admin.handover.home_" + decision);
+  expect(dialog.textContent).toContain("Sam · Plans, Reports");
+  if (decision === "given") await chooseRecipient();
+  request.mockResolvedValueOnce(Response.json({ reason: "home_access", gained: ["Lee"], lost: [] }, { status: 422 }));
+  await click(buttonByText(key, dialog));
+  expect(dialog.textContent).toContain("admin.handover.homeGain Lee");
+});
