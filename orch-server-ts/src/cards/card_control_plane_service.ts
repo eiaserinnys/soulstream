@@ -1,7 +1,6 @@
 import { isUuid } from "../http/uuid.js";
-import { linkSuggestion, type Suggestion } from "../librarian/questions.js";
 import { answerSuggestion, type SuggestionAtom } from "../librarian/suggestion_answer.js";
-import { isDirectPerson, linkQuestion, reserveQuestion, type Question as LibrarianQuestion } from "../librarian/questions.js";
+import { isDirectPerson, linkQuestion, linkSuggestion, reserveQuestion, type Question as LibrarianQuestion, type Suggestion } from "../librarian/questions.js";
 import { AnswerRefusal, personalAnswer, type PersonalDecision, type PersonalQuestion, type PersonalRequest } from "./personal_answer.js";
 import { recordChange, recordRefusal } from "../audit/audit_writer.js";
 import { confirmMoveAccessLoss } from "../board/move_access_loss.js";
