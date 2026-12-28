@@ -19,7 +19,6 @@ import {
   moveFolderSessionProjection,
   renameFolderSessionProjection,
   replaceFolderProjection,
-  setFolderStarredProjection,
   type PlannerProjectionState,
 } from '../lib/planner-mutation-projection';
 import { beginPlannerDescriptionMutation } from '../lib/planner-description-mutation-ownership';
@@ -206,10 +205,24 @@ export function createPlannerActions(
 
     setFolderStarred: (folder: PlannerFolder, starred: boolean) => {
       const client = requireApi();
-      return pageTransaction(client, folder.page.id, {
-        project: (before) => setFolderStarredProjection(before, folder.page.id, starred),
-        mutate: () => client.plannerMutations.setFolderStarred(folder.page.id, starred),
-        merge: (result) => mergeFolderPage(folder.page.id, result),
+      const updateCatalog = (version: number) => replaceCatalogFolders(rows => rows.map(row =>
+        row.id === folder.folderId ? { ...row, starred, projectPageVersion: version } : row));
+      return runPlannerMutationTransaction({
+        capture: projectionSnapshot,
+        project: ({ planner }) => {
+          applyPlanner(replaceFolderProjection(planner, { ...folder, page: { ...folder.page,
+            metadata: { ...folder.page.metadata, starred } } }));
+          updateCatalog(folder.page.version);
+        },
+        mutate: () => client.plannerMutations.setFolderStarred(folder.page.id, starred, folder.page.version),
+        merge: result => {
+          if (!isCurrent()) return;
+          mergeFolderPage(folder.page.id, result);
+          updateCatalog(result.page.version);
+          markChanged("page");
+        },
+        restore: restoreProjection,
+        revalidate: () => markChanged("page"),
       });
     },
 

@@ -1,3 +1,4 @@
+import { canCreateAtRoot } from '../lib/planner-access';
 import { useTranslation } from 'react-i18next';
 import React, { useMemo, useState } from 'react';
 import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -26,6 +27,7 @@ export function ProjectHeaderAddButton() {
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const createProject = useCreateProject();
+  if (!canCreateAtRoot()) return null;
   return (
     <TouchableOpacity
       testID="project-header-add"

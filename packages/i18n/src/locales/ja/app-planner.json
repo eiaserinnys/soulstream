@@ -134,6 +134,7 @@
     "defaultsLabel": "既定の環境"
   },
   "error": {
+    "folderPermissionDenied": "このフォルダを変更する権限がありません。",
     "atomNodeMissing": "atomコンテキストのノード情報がありません。",
     "atomDepthRange": "atomコンテキストの深さは1から5にしてください。",
     "defaultAssigneeIncomplete": "既定の担当はエージェントとノードの両方を選択してください。",

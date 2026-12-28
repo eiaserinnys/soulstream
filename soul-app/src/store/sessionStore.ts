@@ -504,7 +504,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
           displayName: row.displayName ?? null,
         };
       }
-      const catalog = { folders: snapshot.folders, sessions: catalogSessions };
+      const catalog = { folderLevels: state.catalog.folderLevels, folders: liveFolders(state.catalog, snapshot.folders), sessions: catalogSessions };
       return {
         sessions,
         pendingAttentionVersionsBySession,
@@ -576,7 +576,9 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   setCatalog: (catalog) =>
     set((state) => {
       return {
-        catalog,
+        catalog: catalog.folderLevels === undefined
+          ? { ...catalog, folders: liveFolders(state.catalog, catalog.folders), folderLevels: state.catalog.folderLevels }
+          : catalog,
         feedSessionIds: computeFeedSessionIds(
           state.sessions,
           catalog,
@@ -594,7 +596,8 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   applyCatalogDelta: (folders, sessionsDelta) =>
     set((state) => {
       const catalog = {
-        folders,
+        folderLevels: state.catalog.folderLevels,
+        folders: liveFolders(state.catalog, folders),
         sessions: mergeCatalogSessionsDelta(
           state.catalog.sessions,
           sessionsDelta,
@@ -655,4 +658,16 @@ export function setSessionProjectionForScope(
   if (!isSessionStoreScopeCurrent(generation)) return false;
   useSessionStore.setState(projection);
   return true;
+}
+
+// Live snapshots describe the shared tree. Personal star values arrive from GET /folders.
+function liveFolders(previous: Catalog, rows: Folder[]) {
+  if (previous.folderLevels === undefined) return rows;
+  const known = new Map(previous.folders.map(folder => [folder.id, folder]));
+  return rows.map(row => {
+    const personal = known.get(row.id);
+    if (!personal) return row;
+    return { ...row, starred: personal.starred, kind: row.kind ?? personal.kind,
+      projectPageVersion: row.projectPageVersion ?? personal.projectPageVersion };
+  });
 }

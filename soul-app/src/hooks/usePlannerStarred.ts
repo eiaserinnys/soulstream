@@ -55,6 +55,7 @@ export function usePlannerStarred(api: ApiClient | null, enabled = true) {
       return 'refreshed';
     } catch (cause) {
       if (!isCurrentRequest(requestGeneration, generation, scopeGeneration)) return 'superseded';
+      setStarredRefreshRequired(true);
       setError('starred', errorText(cause));
       return 'failed';
     } finally {

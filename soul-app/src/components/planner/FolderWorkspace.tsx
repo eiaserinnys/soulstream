@@ -1,3 +1,4 @@
+import { canEditFolder, canStarFolder, isRegularFolder } from '../../lib/planner-access';
 import { usePersistentDraft } from '../../hooks/usePersistentDraft';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -85,10 +86,16 @@ export function FolderWorkspace({
   const folders = useSessionStore((state) => state.catalog.folders);
   const catalogFolder = folders.find((candidate) => candidate.id === folderId)
     ?? folders.find((candidate) => candidate.projectPageId === folderPageId);
-  const pageDetail = usePlannerPageDetail(api, folderPageId, active);
-  const planner = usePlannerFolderDetail(api, catalogFolder?.id ?? folderId ?? null, active);
+  const levels = useSessionStore((state) => state.catalog.folderLevels);
+  const unavailable = catalogFolder?.archived === true || (levels !== undefined && !catalogFolder);
+  useEffect(() => { if (unavailable) onClose?.(); }, [unavailable, onClose]);
+  const planner = usePlannerFolderDetail(api, catalogFolder?.id ?? folderId ?? null, active && !unavailable);
+  const pageDetail = usePlannerPageDetail(api, folderPageId, active && !unavailable && !!planner.data && planner.data.canOpenPage !== false);
   const folder = planner.data?.folder ?? catalogFolder;
-  const folderSummary = useMemo(() => planner.data && folder?.projectPageId
+  const regular = !folder || isRegularFolder(catalogFolder?.kind ? catalogFolder : folder);
+  const starAllowed = canStarFolder(folder?.id ?? folderId ?? storedFolderSummary?.folderId ?? '');
+  const renameAllowed = regular && canEditFolder(levels, folder?.id ?? '');
+  const summary = useMemo(() => planner.data && folder?.projectPageId
     ? plannerFolderDetailToSummary(planner.data)
     : storedFolderSummary ?? (folder && folder.projectPageId
     ? folderWorkspaceSummary(
@@ -97,6 +104,12 @@ export function FolderWorkspace({
         pageDetail.data?.blocks ?? [],
       )
     : undefined), [folder, pageDetail.data, planner.data, storedFolderSummary]);
+  const folderSummary = useMemo(() => {
+    if (!summary || catalogFolder?.starred === undefined) return summary;
+    return { ...summary, page: { ...summary.page,
+      version: catalogFolder.projectPageVersion ?? summary.page.version,
+      metadata: { ...summary.page.metadata, starred: catalogFolder.starred } } };
+  }, [summary, catalogFolder]);
   const localCardDisplay = useCardDisplay(folderSummary?.folderId ?? folderId ?? folderPageId);
   const folderCardDisplay = cardDisplay ?? localCardDisplay;
   const folderCardsRef = useRef<FolderCardsHandle>(null);
@@ -152,7 +165,7 @@ export function FolderWorkspace({
   const railActions: PhoneRailAction[] = [
     ...(onClose ? [{ id: 'back', label: translate(tablet ? 'app-planner:folder.closePanel' : 'app-shell:chatScreen.back'), icon: (tablet ? 'close' : 'chevron-back') as PhoneRailAction['icon'],
       onPress: () => coordinateFolderWorkspaceClose(folderSummary?.page.id ?? folderPageId, onClose) }] : []),
-    ...(folderSummary && folder?.id !== 'claude' && folder?.id !== 'llm' ? [
+    ...(folderSummary && starAllowed ? [
       { id: 'starred', label: translate('app-planner:folder.important'), menuLabel: translate(folderSummary.page.metadata.starred === true ? 'app-planner:folder.removeImportant' : 'app-planner:folder.markImportant'), icon: (folderSummary.page.metadata.starred ? 'star' : 'star-outline') as PhoneRailAction['icon'], selected: folderSummary.page.metadata.starred === true, disabled: !scopedApi, onPress: () => { void runRailToggle(); } },
     ] : []),
     ...(folder?.projectPageId ? [{ id: 'menu', kind: 'menu' as const, label: translate('folders:workspace.menu'), icon: 'ellipsis-horizontal' as const,
@@ -277,6 +290,7 @@ export function FolderWorkspace({
     setEditingTabletTitle(false);
   }, [folderSummary?.page.id]);
 
+  if (unavailable) return null;
   if (!folderSummary) {
     return <View style={styles.empty}><Text style={styles.emptyText}>{translate('app-planner:folder.loading')}</Text></View>;
   }
@@ -362,7 +376,7 @@ export function FolderWorkspace({
     <FolderWorkspaceToggleActions
       key={folderSummary.page.id}
       starred={folderSummary.page.metadata.starred === true}
-      showToggles={folder?.id !== 'claude' && folder?.id !== 'llm'}
+      showToggles={starAllowed}
       starredDisabled={!scopedApi}
       onToggleStarred={() => actions.setFolderStarred(
         folderSummary,
@@ -381,7 +395,7 @@ export function FolderWorkspace({
     />
   );
 
-  const tabletTitle = editingTabletTitle ? (
+  const tabletTitle = !renameAllowed ? <Text style={styles.tabletTitle}>{visibleTitle}</Text> : editingTabletTitle ? (
     <GrowingMultilineInput
       testID="task-workspace-tablet-title"
       autoFocus
@@ -475,10 +489,10 @@ export function FolderWorkspace({
       <FolderWorkspaceList scrollMemoryKey={JSON.stringify(['folder', folderPageId, 'sessions'])} api={api} folderId={folderSummary.folderId} active={active} cardDisplay={folderCardDisplay} onOpenSession={onOpenSession} onNearEnd={notifySessionNearEnd}
         contentContainerStyle={styles.content}
         header={<>
-        {pageDetail.error ? <Text style={styles.error}>{pageDetail.error}</Text> : null}
+        {planner.data?.canOpenPage !== false && pageDetail.error ? <Text style={styles.error}>{pageDetail.error}</Text> : null}
         <FolderWorkspaceDetails
           folderSummary={folderSummary}
-          onEditTitle={!tablet && !editingPhoneTitle
+          onEditTitle={renameAllowed && !tablet && !editingPhoneTitle
             ? () => setEditingPhoneTitle(true)
             : undefined}
         />
@@ -514,9 +528,9 @@ export function FolderWorkspace({
             </View>
           </AppGlassCard>
         ) : null}
-        <View style={styles.sectionGroup}>
+        {(planner.data || pageDetail.data) && planner.data?.canOpenPage !== false ? <><View style={styles.sectionGroup}>
           <PlannerSectionHeader title={translate('folders:settings.description')} testID="planner-section-header-description" />
-          {tablet ? (
+          {planner.data?.canEditPage === false ? <Text style={styles.description}>{plannerDescriptionText(planner.data.blocks)}</Text> : tablet ? (
             <TabletMarkdownEditor ready={persistentDescription.ready}
               testID="task-description"
               ownerKey={draftOwnerKey}
@@ -561,7 +575,7 @@ export function FolderWorkspace({
           )}
         </View>
         <FolderContextSection api={api} folderId={folderSummary.folderId} folderPageId={folderSummary.page.id}
-          folders={folders} active={active} onOpenSettings={() => setSettingsOpen(true)} />
+          folders={folders} active={active} onOpenSettings={planner.data?.canEditPage === false ? undefined : () => setSettingsOpen(true)} /></> : null}
         <FolderCards ref={folderCardsRef} api={api} folderId={folderSummary.folderId} active={active} onOpenSession={onOpenSession} cardDisplay={folderCardDisplay} virtualHost/>
         </>}
         footer={<>

@@ -1,3 +1,4 @@
+jest.mock('../../settings/useDashboardAdminStatus', () => ({ ...jest.requireActual('../../settings/useDashboardAdminStatus'), usePlannerAccess: () => true }));
 const mockRefreshStarred = jest.fn();
 const mockMoveStarredFolderOrder = jest.fn();
 const mockStarredFolderListProps = jest.fn();

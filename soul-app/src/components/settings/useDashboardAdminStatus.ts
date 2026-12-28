@@ -6,14 +6,18 @@ import { useSettingsStore } from '../../store/settingsStore';
 
 /** `null` while the server has not answered yet. */
 export function useDashboardAdminStatus(enabled = true): boolean | null {
+  return useDashboardAccess(enabled, false);
+}
+
+function useDashboardAccess(enabled: boolean, planner: boolean): boolean | null {
   const serverUrl = useSettingsStore((state) => state.serverUrl);
   const jwt = useAuthStore((state) => state.jwt);
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [allowed, setAllowed] = useState<boolean | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const signedIn = enabled && serverUrl && jwt;
-    setIsAdmin(signedIn ? null : false);
+    setAllowed(signedIn ? null : false);
     if (!signedIn) {
       return () => {
         cancelled = true;
@@ -25,17 +29,25 @@ export function useDashboardAdminStatus(enabled = true): boolean | null {
       .getAuthStatus()
       .then((status) => {
         if (!cancelled && isAuthScopeCurrent(scope)) {
-          setIsAdmin(status.user?.isAdmin === true);
+          setAllowed(planner ? hasPlannerAccess(status.user) : status.user?.isAdmin === true);
         }
       })
       .catch(() => {
-        if (!cancelled && isAuthScopeCurrent(scope)) setIsAdmin(false);
+        if (!cancelled && isAuthScopeCurrent(scope)) setAllowed(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [enabled, jwt, serverUrl]);
+  }, [enabled, jwt, serverUrl, planner]);
 
-  return isAdmin;
+  return allowed;
+}
+
+export function usePlannerAccess() {
+  return useDashboardAccess(true, true);
+}
+
+export function hasPlannerAccess(user: { canUsePlanner?: boolean; isAdmin?: boolean } | null) {
+  return (user?.canUsePlanner ?? user?.isAdmin) === true;
 }

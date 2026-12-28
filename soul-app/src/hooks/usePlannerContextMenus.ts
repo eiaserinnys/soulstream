@@ -1,3 +1,6 @@
+import { usePlannerCatalog } from './usePlannerCatalog';
+import { canCreateChild, canStarFolder, canEditFolder, canManageFolder, isRegularFolder } from '../lib/planner-access';
+import { folderPage, folderWorkspaceSummary } from '../components/planner/folderWorkspaceModel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import * as Crypto from 'expo-crypto';
@@ -40,13 +43,14 @@ export function usePlannerContextMenus(api: ApiClient | null) {
   const actions = usePlannerActions(api);
   const scopeGeneration = useAuthScopeGeneration();
   const folders = useSessionStore((state) => state.catalog.folders);
+  const levels = usePlannerCatalog(api);
   const [sessionSuccession, setSessionSuccession] = useState<SessionSuccessionRequest | null>(null);
   const resumeAfterLimitInFlight = useRef(new Set<string>());
   useEffect(() => setSessionSuccession(null), [scopeGeneration]);
 
   const openFolderMenu = useCallback((folder: PlannerFolder, onOpen: () => void) => {
     const projectTargets = folders.filter((candidate) =>
-      !!candidate.projectPageId && !candidate.archived && candidate.id !== folder.folderId);
+      canCreateChild(levels, candidate) && !!candidate.projectPageId && !candidate.archived && candidate.id !== folder.folderId);
     showAppContextMenu(buildFolderContextMenuActions({
       state: {
         starred: folder.page.metadata.starred === true,
@@ -90,8 +94,8 @@ export function usePlannerContextMenus(api: ApiClient | null) {
           () => report(actions.completeFolder(folder)),
         ),
       },
-    }), folder.page.title);
-  }, [actions, folders]);
+    }).filter(({ key }) => key === 'complete' ? canEditFolder(levels, folder.folderId) : key !== 'move-project' || canManageFolder(levels, folder.folderId)), folder.page.title);
+  }, [actions, folders, levels]);
 
   const projectMenuItems = useCallback((input: {
     folder: Folder;
@@ -99,7 +103,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
     onOpen(): void;
     onCreateFolder(): void;
   }) => {
-    return buildProjectContextMenuActions({
+    const items = buildProjectContextMenuActions({
       completed: input.folder.status === 'completed',
       actions: {
         open: input.onOpen,
@@ -122,7 +126,17 @@ export function usePlannerContextMenus(api: ApiClient | null) {
         })()),
       },
     });
-  }, [api]);
+    const folder = folders.find((item) => item.id === input.folder.id) ?? input.folder;
+    if (canStarFolder(folder.id) && folder.projectPageVersion && !folder.archived) {
+      items.push({ key: 'toggle-star', label: translate(folder.starred ? 'folders:common.removeStar' : 'folders:common.addStar'),
+        onSelect: () => report(actions.setFolderStarred(folderWorkspaceSummary(folder, folderPage(folder)), !folder.starred)) });
+    }
+    return items.filter(({ key }) => {
+      if (key === 'create-task') return canCreateChild(levels, folder);
+      if (key === 'set-folder-status') return isRegularFolder(folder) && canEditFolder(levels, folder.id);
+      return true;
+    });
+  }, [api, actions, folders, levels]);
 
   const openProjectMenu = useCallback((input: Parameters<typeof projectMenuItems>[0]) => {
     showAppContextMenu(projectMenuItems(input), input.folder.name);
@@ -146,7 +160,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
       kind: 'folder',
       extraActions: [{
         key: 'move', label: translate('folders:common.move'),
-        onSelect: () => showPicker(translate('app-planner:menu.chooseParentFolder'), targets.map((target) => ({
+        onSelect: () => showPicker(translate('app-planner:menu.chooseParentFolder'), targets.filter(target => canEditFolder(levels, target.folderId) && !folders.some(item => item.id === target.folderId && item.kind === 'people_root')).map((target) => ({
           key: target.folderId ?? 'root',
           label: target.label,
           disabled: target.disabled,
@@ -162,7 +176,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
         }))),
       }],
     });
-  }, [actions, api, folders]);
+  }, [actions, api, folders, levels]);
 
   const openSessionMenu = useCallback((input: {
     sessionId: string;
@@ -292,6 +306,7 @@ function promptForName(current: string, onSubmit: (value: string | null) => void
 }
 
 function errorText(error: unknown): string {
+  if (error instanceof Error && 'status' in error && error.status === 403) return translate('app-planner:error.folderPermissionDenied');
   return error instanceof Error ? error.message : String(error);
 }
 

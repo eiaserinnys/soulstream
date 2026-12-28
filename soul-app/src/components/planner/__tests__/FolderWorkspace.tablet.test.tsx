@@ -1,3 +1,4 @@
+import { createReviewApi } from '../../../component-review/fixtures';
 jest.mock('expo-image-picker', () => ({}));
 jest.mock('expo-document-picker', () => ({}));
 const mockRenameFolder = jest.fn(async () => undefined);
@@ -756,5 +757,35 @@ test('폰에서 닫은 설명 초안은 태블릿 편집에 복원되고 취소�
   expect(useDraftStore.getState().drafts).toEqual({});
   fireEvent.press(tablet.getByTestId('task-description-edit-action'));
   expect(tablet.getByTestId('task-description-input').props.value).toBe('');
+  await settleTimers();
+});
+
+test.each([
+  ['closed', false, false],
+  ['read-only', true, false],
+  ['home', true, true],
+] as const)('folder description permissions for %s', async (name, canOpenPage, canEditPage) => {
+  mockDeviceType = 'phone';
+  useSessionStore.setState({ catalog: { folders: [folder], sessions: {}, folderLevels: { [folder.id]: 'view' } } });
+  const getPage = jest.fn();
+  const getPageSessionDefaults = jest.fn(async () => null);
+  const api = {
+    ...createReviewApi('normal'),
+    getPlannerFolder: jest.fn(async () => ({
+      folder, page: { ...plannerFolder.page, title: name }, canOpenPage, canEditPage,
+      blocks: [], cards: [], sessions: { items: [], nextCursor: null }, subfolders: { items: [], nextCursor: null },
+    })),
+    getPage, getPageSessionDefaults,
+  } as unknown as ApiClient;
+  const screen = render(<FolderWorkspace api={api} folderPageId={folder.id} />);
+  await waitFor(() => expect(screen.getByTestId('task-workspace-phone-title').props.children).toBe(name));
+  expect(Boolean(screen.queryByTestId('planner-section-header-description'))).toBe(canOpenPage);
+  expect(Boolean(screen.queryByTestId('folder-description-input'))).toBe(canEditPage);
+  expect(Boolean(screen.queryByTestId('task-workspace-save-action'))).toBe(canEditPage);
+  if (!canOpenPage) {
+    expect(getPage).not.toHaveBeenCalled();
+    expect(getPageSessionDefaults).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('folder-context-summary')).toBeNull();
+  }
   await settleTimers();
 });

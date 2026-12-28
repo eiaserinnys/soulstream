@@ -15,7 +15,7 @@ import { selectPlannerInvalidationKeys } from '../../lib/planner-invalidation';
 import { usePlannerStore } from '../../store/plannerStore';
 import { sheetErrorDetail } from './SheetErrorNotice';
 
-type ContextApi = Pick<ApiClient, 'getPage' | 'getPageSessionDefaults'>;
+type ContextApi = Partial<Pick<ApiClient, 'getPlannerFolder'>> & Pick<ApiClient, 'getPage' | 'getPageSessionDefaults'>;
 type NamesApi = Pick<ApiClient, 'listNodes' | 'listNodeAgents' | 'listModelPresets'>;
 
 interface Loaded<T> {
@@ -67,10 +67,14 @@ export function useFolderContextChain(
   const key = api && active && resolution?.status === 'resolved'
     ? JSON.stringify([refresh, sources.map((source) => [source.pageId, source.folderName])])
     : null;
-  return useLoaded(key, api ? async () => mergeFolderContextPages(await Promise.all(sources.map(async (source) => ({
-    source,
-    details: parseFolderPageContext((await api.getPage(source.pageId)).blocks),
-  })))) : null);
+  return useLoaded(key, api ? async () => mergeFolderContextPages(await Promise.all(sources.map(async (source) => {
+    const detail = await api.getPlannerFolder?.(source.folderId);
+    const blocks = detail?.canOpenPage === false ? [] : detail?.canOpenPage === true ? detail.blocks : (await api.getPage(source.pageId)).blocks;
+    return {
+      source,
+      details: parseFolderPageContext(blocks),
+    };
+  }))) : null);
 }
 
 export interface ResolvedPageDefaults {
@@ -88,7 +92,11 @@ export function usePageSessionDefaults(
 ): Retryable<ResolvedPageDefaults> {
   const refresh = usePageRefreshKey();
   const key = api && active && pageId ? `${refresh}\u0000${pageId}` : null;
-  const loaded = useLoaded<PageSessionDefaults | null>(key, api && pageId ? () => api.getPageSessionDefaults(pageId) : null);
+  const loaded = useLoaded<PageSessionDefaults | null>(key, api && pageId ? async () => {
+    const folder = folders.find(candidate => candidate.projectPageId === pageId);
+    if (folder && api.getPlannerFolder && (await api.getPlannerFolder(folder.id)).canOpenPage === false) return null;
+    return api.getPageSessionDefaults(pageId);
+  } : null);
   return useMemo(() => ({
     ...loaded,
     data: loaded.data ? {

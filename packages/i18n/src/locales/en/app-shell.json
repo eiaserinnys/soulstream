@@ -142,6 +142,6 @@
     "closeBoardMenu": "Close board menu"
   },
   "starredFolders": {
-    "empty": "No starred cards."
+    "empty": "Tap the star in a project to add it here."
   }
 }

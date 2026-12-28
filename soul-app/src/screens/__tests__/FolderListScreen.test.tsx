@@ -1,3 +1,5 @@
+let mockAllowed = true;
+jest.mock('../../components/settings/useDashboardAdminStatus', () => ({ usePlannerAccess: () => mockAllowed }));
 import { fireEvent, render } from '@testing-library/react-native';
 import { FolderListScreen } from '../FolderListScreen';
 
@@ -32,4 +34,12 @@ test('중요 작업으로 시작하고 기존 두 목록의 폴더 진입을 그
 test('비활성 폴더 화면에서는 중요 목록의 자동 갱신을 중지한다', () => {
   const screen = render(<FolderListScreen active={false} />);
   expect(screen.getByTestId('existing-starred-list').props.accessibilityState.disabled).toBe(true);
+});
+
+test('people without Planner start on all folders with no starred tab', () => {
+  mockAllowed = false;
+  const screen = render(<FolderListScreen onOpenFolder={jest.fn()} onOpenProject={jest.fn()} />);
+  expect(screen.getByTestId('existing-project-list')).toBeTruthy();
+  expect(screen.queryByTestId('folder-list-tabs')).toBeNull();
+  expect(screen.queryByTestId('existing-starred-list')).toBeNull();
 });

@@ -1,3 +1,5 @@
+import { canCreateAtRoot } from '../lib/planner-access';
+import { usePlannerAccess } from '../components/settings/useDashboardAdminStatus';
 import { useTranslation } from 'react-i18next';
 import React, { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
@@ -367,13 +369,14 @@ function DailyNavigator() {
 function PhoneFolderListScreen({ navigation }: NativeStackScreenProps<FolderStackParamList, 'FolderList'>) {
   const { t: translate } = useTranslation();
   const duo = useDuoSideBand();
+  const allowed = usePlannerAccess();
   const [tab, setTab] = useState<FolderListTab>('starred');
   const createProject = useCreateProject();
   const railActions = useMemo<PhoneRailAction[]>(() => [
-    { id: 'starred', kind: 'view', label: translate('sessions:importantWork'), icon: 'star-outline', selected: tab === 'starred', onPress: () => setTab('starred') },
+    ...(allowed ? [{ id: 'starred', kind: 'view', label: translate('sessions:importantWork'), icon: 'star-outline', selected: tab === 'starred', onPress: () => setTab('starred') } as PhoneRailAction] : []),
     { id: 'all-folders', kind: 'view', label: translate('folders:mobile.allFolders'), icon: 'folder-outline', selected: tab === 'all', onPress: () => setTab('all') },
-    ...(tab === 'all' ? [{ id: 'project-create', label: translate('app-shell:tabNavigation.newProject'), icon: 'add' as const, onPress: createProject }] : []),
-  ], [tab, createProject, translate]);
+    ...(tab === 'all' && canCreateAtRoot() ? [{ id: 'project-create', label: translate('app-shell:tabNavigation.newProject'), icon: 'add' as const, onPress: createProject }] : []),
+  ], [allowed, tab, createProject, translate]);
   useRegisterPhoneRailActions('FolderTab', duo, railActions);
   const onTabChange = useCallback((tab: FolderListTab) => {
     setTab(tab);

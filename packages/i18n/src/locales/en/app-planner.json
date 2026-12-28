@@ -134,6 +134,7 @@
     "defaultsLabel": "Default environment"
   },
   "error": {
+    "folderPermissionDenied": "You don’t have permission to change this folder.",
     "atomNodeMissing": "The Atom context is missing node details.",
     "atomDepthRange": "Atom context depth must be between 1 and 5.",
     "defaultAssigneeIncomplete": "Choose both an agent and a node for the default assignee.",

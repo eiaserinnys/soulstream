@@ -134,6 +134,7 @@
     "defaultsLabel": "기본 실행 환경"
   },
   "error": {
+    "folderPermissionDenied": "이 폴더를 변경할 권한이 없습니다.",
     "atomNodeMissing": "Atom 컨텍스트의 노드 정보가 없습니다.",
     "atomDepthRange": "Atom 컨텍스트 depth는 1에서 5 사이여야 합니다.",
     "defaultAssigneeIncomplete": "기본 담당은 에이전트와 노드를 모두 선택해야 합니다.",
