@@ -86,7 +86,7 @@ it.each(["interrupt", "close", "ledger"])("does not confirm failed %s", async fa
   expect(ack).not.toMatchObject({ queueDiscarded: true });
 });
 
-it("waits for queued turn preparation to return its message before confirming", async () => {
+it.each([false, true])("waits for queued preparation before confirming (prior stop: %s)", async priorStop => {
   const held = deferred();
   const runner = fakeRunner();
   const world = makeWorld(sessionRow(), { runner, contextBuilder: {
@@ -98,6 +98,7 @@ it("waits for queued turn preparation to return its message before confirming", 
   task.status = "initializing";
   void world.executor.startNewExecution(task, cellAgent, createExecutionActivation()).catch(() => undefined);
   await flush();
+  if (priorStop) expect(await stopTask(world)).toBe(true);
   const stopped = track(discard(world));
   await flush();
   expect(stopped.settled).toBe(false);
@@ -150,4 +151,37 @@ it("checks storage before confirming an absent session", async () => {
   world.setCentralRow(null);
   expect(await discard(world)).toMatchObject({ status: "ok", queueDiscarded: true });
   expect(world.getSession).toHaveBeenCalled();
+});
+
+it("accepts a new intervention and stops its execution after runner close fails", async () => {
+  const world = makeWorld(sessionRow());
+  const task = await hydrate(world);
+  task.runner = fakeRunner({
+    close: async () => { throw new Error("close failed"); },
+  }).runner;
+
+  expect(await discard(world)).toMatchObject({ status: "error" });
+  expect(task.interruptRequest).toBeUndefined();
+
+  await intervene(world, "new message");
+  expect(world.resumes).toHaveLength(1);
+  const nextRunner = fakeRunner();
+  task.runner = nextRunner.runner;
+  expect(await stopTask(world)).toBe(true);
+  expect(nextRunner.interrupt).toHaveBeenCalledOnce();
+  expect(task.interruptRequest).toBeUndefined();
+});
+
+it("retries closing the retained runner after a failed discard", async () => {
+  const world = makeWorld(sessionRow());
+  const task = await hydrate(world);
+  const close = vi.fn<() => Promise<void>>()
+    .mockRejectedValueOnce(new Error("close failed"))
+    .mockResolvedValueOnce(undefined);
+  task.runner = fakeRunner({ close }).runner;
+
+  expect(await discard(world)).toMatchObject({ status: "error" });
+  expect(await discard(world)).toMatchObject({ queueDiscarded: true });
+  expect(close).toHaveBeenCalledTimes(2);
+  expect(task.runner).toBeUndefined();
 });

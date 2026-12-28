@@ -133,6 +133,7 @@ export class TaskManager {
     observePersistentResume?: PersistentResumeObserver,
     prepareAttachmentInput?: PrepareAttachmentInput,
     resolveNotificationScope?: TaskInterventionRouteDeps["resolveNotificationScope"],
+    private readonly queuedDeliveryRecoveryComplete?: () => boolean,
   ) {
     this.sessionMutations = sessionMutations ?? createMissingSessionMutationHost();
     const loadEvictedTask = createEvictedTaskLoader({ db, logger, nodeId, agentRegistry });
@@ -612,6 +613,7 @@ export class TaskManager {
     if (!options.discardQueued) {
       return this.lifecycleRoute.cancelTask(sessionId, reason, options);
     }
+    if (this.queuedDeliveryRecoveryComplete?.() === false) return false;
     const task = this.tasks.get(sessionId) ?? await this.loadEvictedTask(sessionId);
     if (!task) return this.lifecycleRoute.cancelTask(sessionId, reason, options);
     if (task.discardingQueue) return false;
@@ -622,11 +624,13 @@ export class TaskManager {
         await task.interruptRequest?.catch(() => false);
       }
       if (task.runnerReleaseClaim) await task.runnerReleaseClaim.completion;
+      await task.stoppedExecutionDrain?.catch(() => undefined);
       const execution = task.executionPromise;
       if (isTerminalTaskStatus(task.status)) await execution?.catch(() => undefined);
       if (!await this.lifecycleRoute.cancelTask(sessionId, reason, options)) return false;
       // A stopped preparation may put its message back as it unwinds.
       await execution?.catch(() => undefined);
+      await task.stoppedExecutionDrain?.catch(() => undefined);
       for (const message of [...task.interventionQueue]) {
         if (message.deliveryId) {
           const row = await this.deliveryRepository?.markUncertain(

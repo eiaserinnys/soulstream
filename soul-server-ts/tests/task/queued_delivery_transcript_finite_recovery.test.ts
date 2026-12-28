@@ -1,4 +1,4 @@
-import { hydrate, makeWorld, sessionRow } from "./card1266_request_cells_harness.js";
+import { deferred, hydrate, makeWorld, sessionRow } from "./card1266_request_cells_harness.js";
 import type { Logger } from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -21,6 +21,30 @@ afterEach(() => {
 });
 
 describe("queued transcript finite restart recovery", () => {
+  it("refuses to confirm discard before boot recovery has finished", async () => {
+    const held = deferred();
+    const startup = new ClaudeRuntimeStartupRecovery({
+      recoverQueuedDeliveries: async () => {
+        await held.promise;
+        return { claimed: 0, settled: 0 };
+      },
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      nodeId: "node-cell",
+    });
+    const world = makeWorld(sessionRow({ status: "error" }), {
+      queuedDeliveryRecoveryComplete: () => startup.isQueuedDeliveryRecoveryComplete(),
+    });
+    const discard = () => world.manager.cancelTask("sess-cell", undefined, { discardQueued: true });
+
+    expect(await discard()).toBe(false);
+    const recovering = startup.afterRunnerRecovery();
+    expect(await discard()).toBe(false);
+    expect(world.getSession).not.toHaveBeenCalled();
+    held.resolve();
+    await recovering;
+    expect(await discard()).toBe(true);
+  });
+
   it("does not replay a delivery discarded by a worker stop after restart", async () => {
     const world = makeWorld(sessionRow({ status: "error" }));
     const task = await hydrate(world);

@@ -253,6 +253,7 @@ export interface WorldOptions {
   /** 세대 넘김이 목표 프리셋을 찾는 목록과 새 세대 맥락을 짓는 쪽이다. */
   modelCatalog?: unknown;
   contextBuilder?: unknown;
+  queuedDeliveryRecoveryComplete?: () => boolean;
 }
 
 /** 운영 조립과 같은 TaskManager와 TaskExecutor다. */
@@ -300,6 +301,10 @@ export function makeWorld(row: SessionRow | null = sessionRow(), options: WorldO
     undefined,
     undefined,
     sessionMutations,
+    undefined,
+    undefined,
+    undefined,
+    options.queuedDeliveryRecoveryComplete,
   );
   const completionNotifier = {
     notify: vi.fn(async () => undefined),

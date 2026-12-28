@@ -298,7 +298,7 @@ export class TaskLifecycleTransition {
 
   async cancelRunningTask(
     task: Task | undefined,
-    options: { forDelete?: boolean; reason?: string; notifyCaller?: boolean } = {},
+    options: { forDelete?: boolean; reason?: string; notifyCaller?: boolean; discardQueued?: boolean } = {},
   ): Promise<boolean> {
     const forDelete = options.forDelete === true;
     if (!task) return false;
@@ -331,7 +331,12 @@ export class TaskLifecycleTransition {
       applyNodeBarrier(task, "STOP_REQUESTED", retry);
       return await retry;
     }
-    if (!isActiveTaskStatus(task.status)) return false;
+    if (!isActiveTaskStatus(task.status)) {
+      if (!options.discardQueued || !task.runner) return false;
+      const retry = this.retryUserStopFinalization(task, forDelete, options.notifyCaller);
+      applyNodeBarrier(task, "STOP_REQUESTED", retry);
+      return await retry;
+    }
     if (!task.runner) {
       // 러너 없이 DB에서 올린 활성 task는 멈출 실행이 없어도 종료 기록을 만든다
       // (SESSION_NOT_RUNNING으로 돌려보내면 세션이 영구 running으로 남는다).
@@ -471,12 +476,21 @@ export class TaskLifecycleTransition {
           { err, sessionId: task.agentSessionId },
           "runner close failed after explicit stop was fenced",
         );
-        if (task.discardingQueue) return false;
+        if (task.discardingQueue) {
+          applyNodeBarrier(task, "STOP_DONE");
+          return false;
+        }
       }
       releaseTaskRunner(task, runner);
     }
-    if (task.executionPromise === executionPromise) {
+    if (executionPromise && task.executionPromise === executionPromise) {
       task.executionPromise = undefined;
+      // Queued turn preparation can still restore an unstarted input while unwinding.
+      task.stoppedExecutionDrain = executionPromise;
+      const releaseDrain = () => {
+        if (task.stoppedExecutionDrain === executionPromise) task.stoppedExecutionDrain = undefined;
+      };
+      void executionPromise.then(releaseDrain, releaseDrain);
     }
     applyNodeBarrier(task, "STOP_DONE");
     return interrupted;

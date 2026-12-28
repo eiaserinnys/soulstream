@@ -243,6 +243,8 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     logger,
     getModelCatalog: () => modelCatalog.snapshot(),
   });
+  const claudeRuntimeStartupRecovery = claudeRuntime.startupRecovery
+    ?? composeQueuedDeliveryStartupRecovery(queuedRecoveryParams);
   taskManager = new TaskManager(
     env.SOULSTREAM_NODE_ID,
     db,
@@ -259,6 +261,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     sessionMutations,
     observePersistentResume, attachmentRuntime.taskRuntime.prepareAttachmentInput,
     createNotificationScopeResolver(orchProxyConfig, logger, identity),
+    () => claudeRuntimeStartupRecovery.isQueuedDeliveryRecoveryComplete(),
   );
   registerWorkerNodeConcurrencyGate(taskManager, agentRegistry, env.MAX_CONCURRENT_SESSIONS, params.workerRuntimeConfigSource);
   worktreeService = composeWorktreeService(env, orchHostClientDeps,
@@ -484,7 +487,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     sessionPageBindingService,
     ...(worktreeSweeper ? { worktreeSweeper } : {}),
     claudeSessionClientRegistry,
-    claudeRuntimeStartupRecovery: claudeRuntime.startupRecovery ?? composeQueuedDeliveryStartupRecovery(queuedRecoveryParams),
+    claudeRuntimeStartupRecovery,
     eventOutbox,
     eventOutboxPump,
     eventOutboxPumpMux,
