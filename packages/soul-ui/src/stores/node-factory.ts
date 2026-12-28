@@ -21,7 +21,7 @@ import { isAssignedCardContextSnapshotEvent } from "@soulstream/wire-schema/assi
 import { isCardNoticeInput, isPersistentInitialInstructionInput } from "@soulstream/wire-schema/conversation-visibility";
 import { mapAttachmentEventSignals } from "../lib/attachment-event-signals";
 import { isCacheKeepaliveInput } from "../lib/persistent-cache-keepalive";
-import { isPersistentJevCandidatesDebugEvent } from "../lib/persistent-jev-candidates";
+import { isPersistentJevCandidatesDebugEvent, validAtomMatches } from "../lib/persistent-jev-candidates";
 import { isPersistentInstructionRecordedDebugEvent } from "../lib/persistent-instruction-recorded";
 import { type ProcessingContext, makeNode } from "./processing-context";
 import { TRUNCATE_THRESHOLD } from "./event-update";
@@ -301,6 +301,12 @@ export function createNodeFromEvent(
     case "away_summary":
       return settledNode(`away-summary-${eventId}`, "away_summary", event.content, {
         timestamp: event.timestamp,
+      });
+
+    case "personal_atom_matches":
+      if (!validAtomMatches(event)) return null;
+      return settledNode(`personal-atom-matches-${event.input_id}-live`, event.type, "", {
+        preparedInputId: event.input_id, matches: event.matches,
       });
 
     case "debug": {

@@ -3712,6 +3712,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "_live_only": { "const": true },
         "type": {
           "const": "personal_atom_matches"
         },

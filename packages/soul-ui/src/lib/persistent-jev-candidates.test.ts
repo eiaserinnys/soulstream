@@ -104,3 +104,53 @@ describe("persistent Jev candidate projection", () => {
     expect(restored[2]).toBe(candidate);
   });
 });
+
+describe("live Atom projection", () => {
+  it("keeps saved rows intact across malformed, duplicate, missing and early matches", async () => {
+    const { createChatSessionStore, isSessionUnread } = await import("../stores/dashboard-store");
+    const { projectManuscriptMessages } = await import("./manuscript-agent-message-projection");
+    const input_id = "input-a";
+    const match = { label: "Garden", line: "Water lilies", card_id: "a", node_id: null, score: 2.7, may_be_out_of_date: true };
+    const live = { type: "personal_atom_matches", input_id, matches: [match], _live_only: true };
+    const settings = { show_generation_separator: false, show_jev_candidates: true };
+    function load() {
+      const scope = createChatSessionStore("sample");
+      const send = (event: unknown, id = 0) => scope.store.getState().processEvent(event as never, id);
+      send({ type: "user_message", input_id, text: "go" }, 10);
+      const rows = () => scope.flattenTree(scope.store.getState().tree);
+      return { send, rows, store: scope.store };
+    }
+    const { send, rows, store } = load();
+    const saved = event(input_id, 11);
+    send(saved, 11);
+    const before = rows();
+    expect(before.map(m => m.treeNodeType)).toEqual(["user_message", "persistent_jev_candidates"]);
+    for (const change of [{ matches: [] }, { matches: Array(6).fill(match) }, { matches: [{ ...match, score: 4 }] },
+      { extra: true }, { _live_only: false }, { input_id: "unloaded" }]) {
+      send({ ...live, ...change });
+      expect(rows()).toEqual(before);
+    }
+    const summary = { lastEventId: 11, lastReadEventId: 11, feedLastEventId: 11 } as NonNullable<ReturnType<typeof store.getState>["activeSessionSummary"]>;
+    store.setState({ activeSessionSummary: summary });
+    const notifications = store.getState().pendingNotifications;
+    send(live);
+    send(live);
+    expect(store.getState().lastEventId).toBe(11);
+    expect(store.getState().pendingNotifications).toEqual(notifications);
+    expect(isSessionUnread(store.getState().activeSessionSummary!)).toBe(false);
+    const visible = projectPersistentChatDisplayMessages(rows(), settings);
+    expect(visible.slice(0, 2)).toEqual(before);
+    expect(visible).toHaveLength(3);
+    expect(visible[2].atomMatches).toEqual([match]);
+    expect(projectManuscriptMessages(visible)).toEqual(visible);
+    expect(projectPersistentChatDisplayMessages(rows(), { ...settings, show_jev_candidates: false })).toEqual(before.slice(0, 1));
+    const fresh = load();
+    fresh.send(saved, 11);
+    expect(fresh.rows()).toEqual(before);
+    const early = load();
+    early.send(live);
+    expect(early.rows().map(m => m.treeNodeType)).toEqual(["user_message", "personal_atom_matches"]);
+    early.send(saved, 11);
+    expect(early.rows()).toEqual(visible);
+  });
+});

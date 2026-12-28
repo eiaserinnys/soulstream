@@ -741,6 +741,7 @@ export interface SSEEventInputRequestResponded {
   [k: string]: unknown;
 }
 export interface SSEEventPersonalAtomMatches {
+  _live_only?: true;
   type: "personal_atom_matches";
   input_id: string;
   /**

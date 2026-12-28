@@ -200,13 +200,14 @@ export function placeInTree(
   root: EventTreeNode,
 ): void {
   // ancestor 동봉으로 같은 배치 내 중복 진입 차단 (event-processor dedup은 배치 간 중복만 차단).
-  if (ctx.nodeMap.has(String(eventId))) {
+  const key = node.type === "personal_atom_matches" ? node.id : String(eventId);
+  if (ctx.nodeMap.has(key)) {
     diag("tree-placer", "→ skip (already in nodeMap)", { eventId, nodeId: node.id });
     return;
   }
 
   registerNode(ctx, node);
-  ctx.nodeMap.set(String(eventId), node);
+  if (key !== node.id) ctx.nodeMap.set(key, node);
 
   // tool_start: tool_use_id로도 등록 (tool_result 매칭에 필수)
   if (event.type === "tool_start" && (event as ToolStartEvent).tool_use_id) {

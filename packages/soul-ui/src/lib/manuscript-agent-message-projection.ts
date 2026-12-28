@@ -61,6 +61,7 @@ function isManuscriptTurnEndCaption(message: ChatMessage): boolean {
     || message.treeNodeType === "context_usage"
     || message.treeNodeType === "turn_summary"
     || message.treeNodeType === "persistent_instruction_recorded"
+    || message.treeNodeType === "personal_atom_matches"
     || message.treeNodeType === "persistent_jev_candidates";
 }
 

@@ -54,6 +54,7 @@ const CHAT_MESSAGE_EVENT_ID_INVENTORY = {
   report_timeline: "render",
   report_timeline_question_closed: "render",
   persistent_jev_candidates: "render",
+  personal_atom_matches: "synthetic",
   persistent_instruction_recorded: "conditional",
   context_usage: "hidden",
 } as const satisfies Record<

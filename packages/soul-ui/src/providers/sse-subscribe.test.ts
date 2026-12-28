@@ -506,3 +506,37 @@ describe("createSSESubscribe — 재연결 및 lastEventId 전달", () => {
     unsubscribe();
   });
 });
+
+describe("personal Atom matches", () => {
+  it("keeps the preceding numbered message when EventSource repeats its ID", async () => {
+    const subscribe = await loadModule();
+    const { processEventsBatch } = await import("../stores/event-processor");
+    const { createProcessingContext } = await import("../stores/processing-context");
+    const { flattenTree } = await import("../lib/flatten-tree");
+    const { createI18n } = await import("@soulstream/i18n");
+    const ctx = createProcessingContext();
+    let batch = processEventsBatch([], ctx, null, "abc", null, 0);
+    const stop = subscribe({
+      baseUrl: "/api/sessions/abc/events",
+      getLastEventId: () => batch.maxEventId,
+      onEvent(event, eventId) {
+        batch = processEventsBatch([{ event, eventId }], ctx, batch.root, "abc", null, batch.maxEventId);
+      },
+    });
+    const input_id = "test-123456789012";
+    instances[0].emit("user_message", { type: "user_message", input_id, text: "go", _event_id: 10 }, 10);
+    instances[0].emit("personal_atom_matches", {
+      type: "personal_atom_matches", input_id, _live_only: true,
+      matches: [{ card_id: "a", node_id: null, label: "Plan", line: "Notes", score: 2.7, may_be_out_of_date: true }],
+    }, 10);
+    expect(batch.maxEventId).toBe(10);
+    expect(batch.notifications).toEqual([]);
+    const history = processEventsBatch([{ event: { type: "user_message", text: "old" } as never, eventId: 5 }],
+      ctx, batch.root, "abc", null, 10, true);
+    const rows = flattenTree(history.root, { text: { t: createI18n("en").t, language: "en" } });
+    expect(rows.map(row => row.eventId)).toEqual([5, 10, undefined]);
+    expect(rows[1].content).toBe("go");
+    expect(rows[2].treeNodeType).toBe("personal_atom_matches");
+    stop();
+  });
+});
