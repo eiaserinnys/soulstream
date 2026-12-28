@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bell,
   Bot,
   Boxes,
   CalendarClock,
@@ -58,6 +59,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "access_links", label: "settings.tabs.access_links.label", description: "settings.tabs.access_links.description", group: "personal", adminOnly: false, icon: Link },
   { id: "webhooks", label: "settings.tabs.webhooks.label", description: "settings.tabs.webhooks.description", group: "personal", adminOnly: false, icon: Webhook },
   { id: "my_activity", label: "settings.tabs.my_activity.label", description: "settings.tabs.my_activity.description", group: "personal", adminOnly: false, icon: Activity },
+  { id: "notifications", label: "settings.notifications.label", description: "settings.notifications.description", group: "personal", adminOnly: false, icon: Bell },
 
   { id: "persistent", label: "settings.tabs.persistent.label", shortLabel: "settings.tabs.persistent.shortLabel", description: "settings.tabs.persistent.description", group: "sessions", adminOnly: false, icon: InfinityIcon },
   { id: "persistent_defaults", label: "settings.tabs.persistent_defaults.label", shortLabel: "settings.tabs.persistent_defaults.shortLabel", description: "settings.tabs.persistent_defaults.description", group: "sessions", adminOnly: true, icon: Sparkles },
