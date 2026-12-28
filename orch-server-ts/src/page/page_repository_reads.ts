@@ -84,7 +84,7 @@ export async function listPages(
     FROM (
       SELECT p.id,p.title,p.version,p.archived,p.created_at,p.updated_at,p.folder_id,
         CASE WHEN ${!!viewer} AND EXISTS(SELECT 1 FROM folders f WHERE f.project_page_id=p.id)
-          THEN p.metadata || jsonb_build_object('starred',${flags ? sql`p.id IN (SELECT page_id FROM (${flags}) stars WHERE position IS NOT NULL)` : false})
+          THEN p.metadata || jsonb_build_object('starred',${flags ? sql`p.id IN (SELECT page_id FROM (${flags}) stars WHERE position IS NOT NULL)` : false}::boolean)
           ELSE p.metadata END AS metadata
       FROM pages p
     ) pages
