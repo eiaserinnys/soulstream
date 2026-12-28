@@ -1,7 +1,7 @@
 import { it, expect } from "vitest";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
-import { starViewer, changeProjectStar, projectStars, type StarViewer } from "../src/planner/person_stars.js";
+import { starViewer, changeProjectStar, projectStars, personalPageFlags, starEmail, type StarViewer } from "../src/planner/person_stars.js";
 
 it("copies once, serializes one person's edits and preserves hidden rows", async () => {
   const db = await openIsolatedPostgres({ max: 4 });
@@ -69,7 +69,6 @@ import { registerPlannerRoutes } from "../src/planner/planner_routes.js";
 import { registerFolderRoutes } from "../src/folders/folder_routes.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
-import { personalPageFlags, starEmail } from "../src/planner/person_stars.js";
 
 it("projects personal stars across the HTTP routes without opening project pages", async () => {
   const db = await openIsolatedPostgres();
