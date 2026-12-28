@@ -26,7 +26,7 @@ export async function guardRegistration(
   input: { cardId?: string | null; sessionId: string; callerSessionId?: string | null },
 ) {
   if (!input.cardId) return;
-  await sql`SELECT session_id FROM sessions WHERE session_id IN (${input.sessionId},${input.callerSessionId ?? null}) ORDER BY session_id FOR UPDATE`;
+  await sql`SELECT session_id FROM sessions WHERE session_id IN (${input.sessionId},${input.callerSessionId ?? null}) ORDER BY session_id FOR NO KEY UPDATE`;
   await sql`SELECT id FROM cards WHERE id=${input.cardId} FOR UPDATE`;
   await requireAttached(sql, input.cardId, input.sessionId);
   await requireAttached(sql, input.cardId, input.callerSessionId);

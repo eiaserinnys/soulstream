@@ -55,7 +55,7 @@ export async function detachAgents(
       const before = (await sql<CardRow[]>`SELECT * FROM cards WHERE id=${id}`)[0];
       if (!before) throw Object.assign(new Error("Card not found"), { statusCode: 404 });
       const ids = (await targets(sql, before)).map((r) => r.id);
-      await sql`SELECT session_id FROM sessions WHERE session_id=ANY(${ids}::text[]) ORDER BY session_id FOR UPDATE`;
+      await sql`SELECT session_id FROM sessions WHERE session_id=ANY(${ids}::text[]) ORDER BY session_id FOR NO KEY UPDATE`;
       const card = (await sql<CardRow[]>`SELECT * FROM cards WHERE id=${id} FOR UPDATE`)[0];
       if (!card || card.folder_id !== folderId) throw Object.assign(new Error("Folder changed"), { statusCode: 409 });
       const rows = await targets(sql, card);

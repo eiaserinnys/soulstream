@@ -110,7 +110,7 @@ it("retries only offline and old workers, suppresses helper completion and cance
 });
 it("a late retry can't reattach or write", async () => {
   await seed("late");
-  await h.sql`INSERT INTO card_execution_requests(id,idempotency_key,keys,card_id,session_id,mode,target,previous_status) VALUES ('old','old','{"old":{"cardId":"late"}}','late','reserved','create','{}','todo')`;
+  const [request] = await h.sql`INSERT INTO card_execution_requests(id,idempotency_key,keys,card_id,session_id,mode,target,previous_status) VALUES ('old','old','{"old":{"cardId":"late"}}','late','reserved','create','{}','todo') RETURNING attempt_id`;
   const { card } = await detach("late");
   const params = {
     actorKind: "agent" as const,
@@ -153,7 +153,7 @@ it("a late retry can't reattach or write", async () => {
     cards.patchCard({ ...actor, cardId: "late", assignee: { kind: "session", sessionId: "late" } }),
   ).rejects.toMatchObject(refused);
   await expect(
-    cards.recordExecution({ ...actor, cardId: "late", requestId: "old", sessionId: "late" }),
+    cards.recordExecution({ ...actor, cardId: "late", requestId: "old", sessionId: "reserved", attemptId: request!.attempt_id }),
   ).rejects.toMatchObject(refused);
   await expect(cards.setCardStatus({ ...params, status: "on_hold" })).rejects.toMatchObject(refused);
   const authorize = async () => {};
@@ -270,6 +270,8 @@ it("refuses a write waiting behind the detach transaction", async () => {
     await tx`SELECT id FROM cards WHERE id='race' FOR UPDATE`;
     ready();
     await gate;
+    await tx`INSERT INTO session_deliveries(delivery_id,target_session_id,relation_key,intent,source,payload_hash)
+      VALUES ('race-notice','race','race-notice','durable_next_turn','card','hash')`;
   });
   await locked;
   const action = detach("race");
@@ -299,6 +301,9 @@ it("refuses a write waiting behind the detach transaction", async () => {
     );
     release();
     await Promise.all([hold, action, refused]);
+    expect(await h.sql`SELECT aggregate_state FROM session_deliveries WHERE delivery_id='race-notice'`).toMatchObject([
+      { aggregate_state: "dead_letter" },
+    ]);
   } finally {
     release();
   }

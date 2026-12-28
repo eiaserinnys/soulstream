@@ -845,6 +845,7 @@ state "한도 재개 예약" as sessionReservation {
 
 | 파일 (같은 파일은 소스 순서) | 상태를 쓰는가 | 뜻 |
 | :-- | :-- | :-- |
+| src/cards/detach_agents.ts | 아니오 | 카드에서 에이전트를 분리할 때 해당 세션의 card_id만 비운다. |
 | src/control_plane/repositories/node_startup_reconciliation.ts | 예 | 시작 정리에서 사라진 세션을 interrupted로 쓴다. |
 | src/control_plane/repositories/node_startup_reconciliation.ts | 예 | 시작 정리에서 살아 있는 세션을 running으로 되살린다. |
 | src/control_plane/repositories/session_mutation_repository.ts | 아니오 | card_id만 쓴다. |
@@ -898,6 +899,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/cards/card_work_error_delivery.ts | 1 | 0 | 2 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_work_lifecycle.ts | 0 | 0 | 2 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/control_plane/card_repository.ts | 5 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
+| src/cards/detach_agents.ts | 1 | 1 | 0 | 담당 해제 시 카드 상태와 작업 중단 응답의 오류 여부를 확인한다. |
 | src/cards/state/card_decision_facts.ts | 0 | 2 | 0 | 카드 결정 기계의 카드 상태 글자. |
 | src/cards/state/card_decision_guards.ts | 0 | 1 | 0 | 카드 결정 기계의 카드 상태 글자. |
 | src/claude_central/login_service.ts | 0 | 2 | 0 | Claude 로그인 스냅샷의 error 속성 타입 참조. |
@@ -971,7 +973,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/usage/session_statistics_usage_candidates.ts | 2 | 0 | 0 | 공급자 오류·사용 상태. |
 | src/usage/usage_summary_service.ts | 5 | 0 | 0 | 공급자 오류·사용 상태. |
 
-파일 97개, 비교 102줄, 목록 29줄, SQL 69줄이다.
+파일 98개, 비교 103줄, 목록 30줄, SQL 69줄이다.
 
 ## 다시 만들기
 

@@ -480,11 +480,13 @@ export class CardControlPlaneService {
   /** Records the requesting side's execution evidence; it is not an assignee session's declaration. */
   async recordExecution(params:CardMutationParams & {attemptId?:string;requestId:string;sessionId:string;execution?:CardWorkExecution}) {
     return this.mutateCard(params,"execute_card",{request_id:params.requestId,session_id:params.sessionId,execution:params.execution},async(sql,card,eventId)=>{
-      await requireAttached(sql,card.id,params.sessionId);
       if(params.attemptId!==undefined){
         const pending=await sql`SELECT id FROM card_execution_requests WHERE id=${params.requestId}
           AND card_id=${card.id} AND session_id=${params.sessionId} AND attempt_id=${params.attemptId} AND state='pending' FOR UPDATE`;
-        if(!pending.length)throw new StaleCardExecutionAttemptError();
+        if(!pending.length){
+          await requireAttached(sql,card.id,params.sessionId);
+          throw new StaleCardExecutionAttemptError();
+        }
       }
       const alreadyRunning = isRunningStatus(card.status) && card.assignee_session_id === params.sessionId;
       const writes = await this.serverDecision(sql,card,{...params,type:'CONFIRM_EXECUTION'},params,eventId);

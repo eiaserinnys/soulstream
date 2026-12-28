@@ -11,10 +11,10 @@ export function clearAssignment(target: "todo" | "blocked" | null): CardCommand[
   if (target)
     commands.push(
       target === "todo"
-        ? { type: "SET_STATUS", status: target }
-        : { type: "SET_STATUS", status: target, blockedKind: "no_report", blockedDetail: "담당 세션이 삭제됐습니다" },
+        ? { type:'SET_STATUS', status: target }
+        : { type:'SET_STATUS', status: target, blockedKind: "no_report", blockedDetail: "담당 세션이 삭제됐습니다" },
     );
-  commands.push({ type: "PATCH_CARD_CONTROL", assignee: null });
+  commands.push({ type:'PATCH_CARD_CONTROL', assignee: null });
   return commands;
 }
 
