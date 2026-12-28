@@ -2,7 +2,7 @@ import type { Logger } from "pino";
 
 import { fetchOrchResponse } from "../control_plane/persistence_host_transport.js";
 import type { OrchProxyConfig } from "../mcp/runtime.js";
-import { hostMessages, readAccountScopes, type HostDecision } from "../security/host_access.js";
+import { hostMessages, readAccountScopes, TurnAccessUnavailableError, type HostDecision } from "../security/host_access.js";
 
 export interface WorkerTurnAccessPolicy {
   readonly name: string;
@@ -147,7 +147,10 @@ export async function readWorkerTurnAccess(
     }),
     elapsedMs: Math.max(0, now() - startedAtMs),
   }, "worker turn access failed");
-  throw new Error(
+  const Failure = failure?.status === 401 || failure?.status === 403
+    ? Error
+    : TurnAccessUnavailableError;
+  throw new Failure(
     hostMessages().hostUnavailable,
     failure === undefined ? undefined : { cause: failure.cause },
   );

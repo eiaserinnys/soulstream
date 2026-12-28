@@ -8,6 +8,8 @@ import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { Task } from "../task/task_models.js";
 import { matchesSoulstreamMcpTool } from "@soulstream/mcp-contract";
 
+export class TurnAccessUnavailableError extends Error {}
+
 export function hostMessages(language?: string) {
   return (language === "ko" ? ko : language === "ja" ? ja : language === "zh-Hans" ? zh : en).profile.execution;
 }
