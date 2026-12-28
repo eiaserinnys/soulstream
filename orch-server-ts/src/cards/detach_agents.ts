@@ -23,12 +23,15 @@ async function targets(sql: RepositorySql, card: CardRow) {
       UNION SELECT session_id FROM card_detached_sessions WHERE card_id=${card.id} AND stop_confirmed_at IS NULL
     )
     SELECT ids.id, s.caller_session_id AS caller, d.session_id IS NOT NULL AS retry,
-      s.pas_kind IS NULL AND NOT COALESCE(s.metadata @> '[{"type":"persistent_session"}]'::jsonb,false)
+      s.session_id IS NOT NULL AND s.pas_kind IS NULL AND NOT COALESCE(s.metadata @> '[{"type":"persistent_session"}]'::jsonb,false)
       AND (s.card_id IS NULL OR s.card_id=${card.id})
       AND NOT EXISTS (SELECT 1 FROM cards c WHERE c.id<>${card.id} AND c.assignee_session_id=ids.id) AS stop
     FROM ids LEFT JOIN sessions s ON s.session_id=ids.id
     LEFT JOIN card_detached_sessions d ON d.card_id=${card.id} AND d.session_id=ids.id
-    WHERE ids.id IS NOT NULL AND d.stop_confirmed_at IS NULL ORDER BY ids.id`;
+    WHERE ids.id IS NOT NULL AND d.stop_confirmed_at IS NULL
+      AND (ids.id IS DISTINCT FROM ${card.review_session_id ?? null}::text
+           OR ids.id=${card.assignee_session_id} OR d.session_id IS NOT NULL)
+    ORDER BY ids.id`;
 }
 
 export async function detachSummary(sql: RepositorySql, card: CardRow) {

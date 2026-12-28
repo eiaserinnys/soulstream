@@ -49,6 +49,24 @@ async function seed(id: string, status = "todo") {
     VALUES (${id},'f',${id},${id},${status},'session',${id},${status === "awaiting_verification" ? new Date() : null},${status === "awaiting_verification" ? "later" : null})`;
   await h.sql`UPDATE sessions SET card_id=${id} WHERE session_id=${id}`;
 }
+function registrationFor(cardId: string, sessionId: string) {
+  return {
+    idempotencyKey: "register-" + sessionId,
+    sessionId,
+    nodeId: "node",
+    agentId: "a",
+    claudeSessionId: null,
+    sessionType: "agent",
+    prompt: "run",
+    clientId: null,
+    status: "running",
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    callerSessionId: null,
+    predecessorSessionId: null,
+    cardId,
+  };
+}
 const detach = (id: string) => cards.detachAgents(id, "f", actor);
 it("detaches a todo card whose assignee session is running", async () => {
   await seed("todo");
@@ -110,7 +128,8 @@ it("retries only offline and old workers, suppresses helper completion and cance
 });
 it("a late retry can't reattach or write", async () => {
   await seed("late");
-  const [request] = await h.sql`INSERT INTO card_execution_requests(id,idempotency_key,keys,card_id,session_id,mode,target,previous_status) VALUES ('old','old','{"old":{"cardId":"late"}}','late','reserved','create','{}','todo') RETURNING attempt_id`;
+  const [request] =
+    await h.sql`INSERT INTO card_execution_requests(id,idempotency_key,keys,card_id,session_id,mode,target,previous_status) VALUES ('old','old','{"old":{"cardId":"late"}}','late','reserved','create','{}','todo') RETURNING attempt_id`;
   const { card } = await detach("late");
   const params = {
     actorKind: "agent" as const,
@@ -121,22 +140,7 @@ it("a late retry can't reattach or write", async () => {
   const refused = { code: "CARD_SESSION_DETACHED" };
   const sql = createFolderContentSqlAdapter(h.liveSql);
   const sessions = new SessionMutationRepository(h.sql as never);
-  const registration = {
-    idempotencyKey: "late-register",
-    sessionId: "reserved",
-    nodeId: "node",
-    agentId: "a",
-    claudeSessionId: null,
-    sessionType: "agent",
-    prompt: "run",
-    clientId: null,
-    status: "running",
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    callerSessionId: null,
-    predecessorSessionId: null,
-    cardId: "late",
-  };
+  const registration = registrationFor("late", "reserved");
   await expect(sessions.registerSession(registration)).rejects.toMatchObject(refused);
   await expect(
     sessions.registerSessionWithWorktree({
@@ -153,7 +157,13 @@ it("a late retry can't reattach or write", async () => {
     cards.patchCard({ ...actor, cardId: "late", assignee: { kind: "session", sessionId: "late" } }),
   ).rejects.toMatchObject(refused);
   await expect(
-    cards.recordExecution({ ...actor, cardId: "late", requestId: "old", sessionId: "reserved", attemptId: request!.attempt_id }),
+    cards.recordExecution({
+      ...actor,
+      cardId: "late",
+      requestId: "old",
+      sessionId: "reserved",
+      attemptId: request!.attempt_id,
+    }),
   ).rejects.toMatchObject(refused);
   await expect(cards.setCardStatus({ ...params, status: "on_hold" })).rejects.toMatchObject(refused);
   const authorize = async () => {};
@@ -240,7 +250,7 @@ it("clears an agent reservation and protects persistent and shared sessions", as
     card: { assignee_kind: null, status: "todo" },
     detached: ["pas", "shared", "starting"],
   });
-  expect(stop.mock.calls.map(([command]) => command.agentSessionId)).toEqual(["starting"]);
+  expect(stop).not.toHaveBeenCalled();
   expect((await cards.getCard("second"))!.card).toMatchObject({
     assignee_session_id: "shared",
     review_session_id: "pas",
@@ -301,10 +311,99 @@ it("refuses a write waiting behind the detach transaction", async () => {
     );
     release();
     await Promise.all([hold, action, refused]);
-    expect(await h.sql`SELECT aggregate_state FROM session_deliveries WHERE delivery_id='race-notice'`).toMatchObject([
-      { aggregate_state: "dead_letter" },
-    ]);
+    expect(await h.sql`SELECT aggregate_state FROM session_deliveries WHERE delivery_id='race-notice'`).toMatchObject(
+      [{ aggregate_state: "dead_letter" }],
+    );
   } finally {
     release();
   }
+});
+
+async function sentRequest(cardId: string, sessionId: string, state: "pending" | "failed") {
+  await h.sql`INSERT INTO card_execution_requests(id,idempotency_key,keys,card_id,session_id,mode,target,previous_status,state,sent)
+    VALUES (${cardId},${cardId},'{}',${cardId},${sessionId},'create','{}','todo',${state},true)`;
+}
+it.each(["pending", "failed"] as const)(
+  "blocks a sent %s create without stopping a missing session",
+  async (state) => {
+    const id = "missing-" + state;
+    await h.sql`INSERT INTO cards(id,folder_id,title,position_key) VALUES (${id},'f',${id},${id})`;
+    await sentRequest(id, id, state);
+    stop.mockClear();
+    expect(await cards.detachSummary((await cards.getCard(id))!.card)).toMatchObject({ attached: 1, toStop: 0 });
+    expect(await detach(id)).toMatchObject({ detached: [id], stopUnconfirmed: [] });
+    expect(await h.sql`SELECT stop_confirmed_at FROM card_detached_sessions WHERE card_id=${id}`).toMatchObject([
+      { stop_confirmed_at: expect.any(Date) },
+    ]);
+    expect(await detach(id)).toMatchObject({ detached: [], stopUnconfirmed: [] });
+    expect(stop).not.toHaveBeenCalled();
+    await expect(
+      new SessionMutationRepository(h.sql as never).registerSession(registrationFor(id, id)),
+    ).rejects.toMatchObject({ code: "CARD_SESSION_DETACHED" });
+  },
+);
+it("keeps a failed stop for a registered pending start until its row disappears", async () => {
+  await seed("pending-start");
+  await sentRequest("pending-start", "pending-start", "pending");
+  stop.mockClear();
+  stop.mockRejectedValueOnce(new Error("unreachable"));
+  expect(await detach("pending-start")).toMatchObject({ stopUnconfirmed: ["pending-start"] });
+  await h.sql`DELETE FROM sessions WHERE session_id='pending-start'`;
+  expect(await detach("pending-start")).toMatchObject({ stopUnconfirmed: [] });
+  expect(stop).toHaveBeenCalledTimes(1);
+});
+it("keeps a linked supervisor and its previous rights, notices and timers", async () => {
+  await seed("supervised");
+  await h.sql`INSERT INTO sessions(session_id,card_id,last_event_id) VALUES ('supervisor','supervised',0)`;
+  await h.sql`UPDATE cards SET review_session_id='supervisor' WHERE id='supervised'`;
+  await sentRequest("supervised", "supervisor", "failed");
+  await h.sql`INSERT INTO session_deliveries(delivery_id,target_session_id,relation_key,intent,source,payload_hash)
+    VALUES ('review','supervisor','review','durable_next_turn','card','hash')`;
+  await h.sql`INSERT INTO soulstream_schedules(schedule_id,session_id,kind,status,prompt,source_tool,tool_use_id)
+    VALUES ('review','supervisor','wakeup','active','wake','tool','review')`;
+  const summary = async () => cards.detachSummary((await cards.getCard("supervised"))!.card);
+  expect(await summary()).toMatchObject({ attached: 1, toStop: 1 });
+  stop.mockClear();
+  expect(await detach("supervised")).toMatchObject({
+    detached: ["supervised"],
+    card: { review_session_id: "supervisor" },
+  });
+  expect(await summary()).toMatchObject({ attached: 0, toStop: 0 });
+  expect(stop.mock.calls.map(([cmd]) => cmd.agentSessionId)).toEqual(["supervised"]);
+  expect(await h.sql`SELECT card_id FROM sessions WHERE session_id='supervisor'`).toMatchObject([
+    { card_id: "supervised" },
+  ]);
+  expect(await h.sql`SELECT 1 FROM card_detached_sessions WHERE session_id='supervisor'`).toHaveLength(0);
+  expect(await h.sql`SELECT status FROM soulstream_schedules WHERE schedule_id='review'`).toMatchObject([
+    { status: "active" },
+  ]);
+  expect(await h.sql`SELECT state FROM session_deliveries WHERE delivery_id='review'`).toMatchObject([
+    { state: "pending" },
+  ]);
+  const supervisor = { actorKind: "agent" as const, actorSessionId: "supervisor", cardId: "supervised" };
+  expect(await cards.addComment({ ...supervisor, kind: "spoken", body: "Review received." })).toMatchObject({
+    kind: "spoken",
+  });
+  expect((await cards.getCard("supervised"))!.card.assignee_kind).toBeNull();
+  const error = await cards.addCardNote({ ...supervisor, text: "note" }).then(
+    () => null,
+    (e) => e,
+  );
+  expect(error.message).toContain("현재 담당 세션만");
+  expect(error.code).not.toBe("CARD_SESSION_DETACHED");
+});
+it("detaches a persistent supervisor who is also assigned without stopping it", async () => {
+  await seed("both");
+  await h.sql`UPDATE cards SET review_session_id='both' WHERE id='both'`;
+  await h.sql`UPDATE sessions SET metadata='[{"type":"persistent_session","value":{"enabled":true}}]' WHERE session_id='both'`;
+  stop.mockClear();
+  expect(await detach("both")).toMatchObject({
+    card: { review_session_id: "both", assignee_kind: null },
+    detached: ["both"],
+    stopUnconfirmed: [],
+  });
+  expect(stop).not.toHaveBeenCalled();
+  await expect(
+    cards.addCardNote({ actorKind: "agent", actorSessionId: "both", cardId: "both", text: "note" }),
+  ).rejects.toMatchObject({ code: "CARD_SESSION_DETACHED" });
 });
