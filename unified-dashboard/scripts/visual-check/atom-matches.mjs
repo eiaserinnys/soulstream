@@ -9,7 +9,7 @@ try {
   for (const manuscript of [false, true]) for (const width of [1280, 390]) {
     const theme = (width === 390) !== manuscript ? "dark" : "light";
     const tag = [manuscript ? "manuscript" : "classic", width, theme].join("-");
-    const page = await browser.newPage({ viewport: { width, height: 950 }, reducedMotion: "reduce" });
+    const page = await browser.newPage({ viewport: { width, height: 1100 }, reducedMotion: "reduce" });
     page.on("pageerror", console.error);
     await page.route("**/api/**", route => route.fulfill({ json: {} }));
     await page.route("**/client/main.tsx*", async route => {
@@ -49,6 +49,7 @@ try {
     await expect(atom).toHaveCount(2);
     await expect(atom.first()).toHaveAttribute("aria-expanded","false");
     await shot("folded");
+    await saved.click();
     await atom.first().click();
     await expect(atom.first()).toBeFocused();
     await page.keyboard.press("Tab");
@@ -56,6 +57,19 @@ try {
     await page.keyboard.press("Enter");
     await expect(sample.getByText(/May be out of date/)).toBeVisible();
     await expect(sample.getByText(/Spring planting/)).toHaveCount(5);
+    const rightEdge = locator => locator.evaluate(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().right;
+    });
+    const jevRows = sample.getByText(/^(T38|#412|PAS 웹 채팅) ·/);
+    await expect(jevRows).toHaveCount(3);
+    const jevEdge = await rightEdge(jevRows.first());
+    const scores = sample.getByText(/^· [23]\/3/);
+    await expect(scores).toHaveCount(6);
+    for (const row of [...await jevRows.all(), ...await scores.all()]) {
+      expect(Math.abs(await rightEdge(row) - jevEdge), tag).toBeLessThan(1);
+    }
     await shot("open");
     await expect(sample.getByText(/Garden · Water/)).toBeVisible();
     await expect(sample.getByText(/3\/3 · May be out of date/)).toBeVisible();
@@ -68,7 +82,7 @@ try {
     await expect(saved).toHaveCount(1);
     await expect(atom).toHaveCount(0);
     await shot("reload");
-    results.push(tag + " passed disclosure focus, Tab, Enter, setting and reload.");
+    results.push(tag + " passed Jev and Atom row alignment, disclosure focus, Tab, Enter, setting and reload.");
     await page.close();
   }
   await writeFile(out + "/operations.md", results.join("\n"));

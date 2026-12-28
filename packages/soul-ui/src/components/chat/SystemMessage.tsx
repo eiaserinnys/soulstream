@@ -23,7 +23,7 @@ export const SystemMessage = memo(function SystemMessage({ msg, presentation = "
     const matches = msg.atomMatches;
     if (!matches?.length) return null;
     return <CollapsibleCaption title={t("ui.chat.atomMatches", { total: matches.length })} align="end" alignmentInset={alignmentInset}>
-      {matches.map((match, index) => <div key={index} className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+      {matches.map((match, index) => <div key={index} className="flex min-w-0 items-center justify-end gap-1 text-xs text-muted-foreground">
         <span className="truncate">{match.label} · {match.line}</span>
         <span className="shrink-0">· {Math.round(match.score)}/3{match.may_be_out_of_date && ` · ${t("ui.chat.atomOutdated")}`}</span>
       </div>)}
