@@ -1,4 +1,5 @@
-import Fastify from "fastify";
+import Fastify, { type FastifyRequest } from "fastify";
+import { readFolderPolicy } from "../src/board/folder_policy.js";
 import { registerCardRoutes } from "../src/cards/card_routes.js";
 import type { FolderRouteOptions } from "../src/folders/folder_routes.js";
 import { createLiveAuthenticatedUserResolvers } from "../src/runtime/live_authenticated_user_resolver.js";
@@ -122,7 +123,8 @@ it.each(["manual", "assistant"])("only an explicit choice releases the receiverâ
     const users = createLiveAuthenticatedUserResolvers({
       jwt: {
         issueToken: async () => "dashboard",
-        verifyToken: async (token) => (token === "dashboard" ? { email: actor.actorUserId } : null),
+        verifyToken: async (token) => token === "editor" ? { email: "c@test.org" } :
+          token === "dashboard" ? { email: actor.actorUserId } : null,
       },
       resolveOAuthToken: async (token) =>
         token === "connected-app"
@@ -142,9 +144,21 @@ it.each(["manual", "assistant"])("only an explicit choice releases the receiverâ
           : { ok: false, statusCode: 401, detail: "Authentication required" },
       resolveOAuthAccess: users.resolveOAuthAccess,
     });
+    const policySql = sql as unknown as Parameters<typeof readFolderPolicy>[0];
+    const receiverPolicy = await readFolderPolicy(policySql, receiver);
+    const editorPolicy = await readFolderPolicy(policySql, c!.id);
+    expect(receiverPolicy.allows("b", "use")).toBe(true);
+    expect(editorPolicy.allows("b", "edit")).toBe(true);
     registerCardRoutes(api, {
       provider: { listFolders: () => [{ id: "b" }] },
-      accessProvider: { resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }) },
+      accessProvider: {
+        resolveAccess: async (request: FastifyRequest) => {
+          const email = await users.resolveEmail(request);
+          if (email === actor.actorUserId) return { restricted: true, policy: receiverPolicy };
+          if (email === "c@test.org") return { restricted: true, policy: editorPolicy };
+          throw new Error("Unexpected dashboard identity");
+        },
+      },
       resolveDashboardUserId: users.resolveEmail,
       cardServiceProvider: async () => cards,
       environment: "production",
@@ -154,7 +168,7 @@ it.each(["manual", "assistant"])("only an explicit choice releases the receiverâ
         method: "POST",
         url: "/api/cards/" + cardId + "/questions/" + questionId + "/answer",
         headers: { authorization: "Bearer " + token },
-        payload: { ...payload, idempotencyKey: "http-" + token + "-" + questionId },
+        payload: { ...payload, idempotencyKey: "http-" + token + "-" + questionId + (payload.option ?? "") },
       });
     const typedInput = { mode: "text", answer: "First draft" };
     if (source === "assistant") {
@@ -185,6 +199,13 @@ it.each(["manual", "assistant"])("only an explicit choice releases the receiverâ
       expect(waiting.options).toEqual(["Send", "Don't send", "Start over"]);
       expect(waiting.text).toContain("\n" + text + "\n");
       expect((await propose("own")).content[0]).toMatchObject({ text: expect.stringContaining("Start over") });
+      // Folder edit access alone cannot approve or discard another personâ€™s draft.
+      for (const option of ["Start over", "Send"]) {
+        const denied = await answerViaHttp(waiting.id, "editor", { mode: "choice", option });
+        expect(denied.statusCode, denied.body).toBe(403);
+        expect((await open(cardId)).id).toBe(waiting.id);
+      }
+      expect(await deliveries()).toHaveLength(0);
       const reset = await answerViaHttp(waiting.id, "dashboard", { mode: "choice", option: "Start over" });
       expect(reset.statusCode, reset.body).toBe(200);
       const again = await open(cardId);
