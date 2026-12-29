@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
@@ -76,23 +76,30 @@ describe("PAS report commit and lock ordering on production schema", () => {
   it("commits human completion and the assigned PAS note without deadlock or lost audit", async () => {
     const id = "pas-lock-order";
     const { cardId, reports } = await world(id, () => undefined);
-    const cardLocked = gate(), releaseCard = gate(), sessionLocked = gate();
+    const cardLocked = gate(), releaseCard = gate();
     const completed = new CardControlPlaneService(observe(adapted, async text => {
       if (text.startsWith("SELECT * FROM cards") && text.includes("FOR UPDATE")) {
         cardLocked.resolve();
         await releaseCard.promise;
       }
     }), audit, undefined, undefined, () => undefined);
-    const notes = new CardControlPlaneService(observe(adapted, async text => {
-      if (text.startsWith("SELECT event_append")) sessionLocked.resolve();
-    }), audit, undefined, undefined, () => undefined);
+    const notes = new CardControlPlaneService(adapted, audit, undefined, undefined, () => undefined);
     const completion = completed.setCardStatus({ ...human, cardId, status: "done" });
     await cardLocked.promise;
     const note = notes.addCardNote({
       actorKind: "agent", actorSessionId: id, cardId, text: "노트 보존",
     });
-    await sessionLocked.promise;
-    releaseCard.resolve();
+    // The note locks the card before appending its audit event.
+    try {
+      await vi.waitFor(async () => {
+        const [waiting] = await sql`SELECT 1 FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'
+            AND query LIKE 'SELECT id FROM cards WHERE id=%FOR UPDATE%'`;
+        expect(waiting).toBeDefined();
+      }, { timeout: 3000 });
+    } finally {
+      releaseCard.resolve();
+    }
     const results = await Promise.allSettled([completion, note]);
     for (const result of results) if (result.status === "rejected") throw result.reason;
     expect(results.map(r => r.status)).toEqual(["fulfilled", "fulfilled"]);
