@@ -205,11 +205,20 @@ export async function projectCardQuestionRows<T extends Record<string, unknown>>
       if (id !== undefined) ids.add(id);
     }
   }
+  const previewKeys = rows.flatMap(row =>
+    row.session_id === null && row.revision === 1 && typeof row.id === "string" ? ["ask-preview:" + row.id] : []);
+  const previewRows = previewKeys.length ? await sql<{ id: string }[]>`
+    SELECT payload_json->>'question_id' AS id FROM folder_operations
+    WHERE target_kind='card' AND actor_kind='system' AND operation_type='ask_card_question'
+      AND idempotency_key=ANY(${sql.array(previewKeys)}::text[]) AND payload_json ? 'previous'
+  ` : [];
+  const previews = new Set(previewRows.map(row => row.id));
   const assets = await loadAttachmentAssets(sql, ids);
   return rows.map((row) => {
     const rowCardId = cardId ?? stringValue(row.card_id);
     return {
       ...row,
+      ...(typeof row.id === "string" && previews.has(row.id) && { answer_preview: true }),
       options: cardQuestionOptionLabels(row.options),
       option_details: normalizeCardQuestionOptions(row.options),
       kind: row.kind === "request" ? "request" : "choice",

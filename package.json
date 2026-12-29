@@ -5,7 +5,10 @@
     "typecheck": "node scripts/with-heavy-slot.mjs corepack pnpm -r typecheck",
     "build": "node scripts/with-heavy-slot.mjs corepack pnpm -r build",
     "check-ts-guards": "node scripts/with-heavy-slot.mjs node scripts/check-ts-guards.mjs",
-    "test:upgrade-regression": "corepack pnpm --dir orch-server-ts exec vitest run tests/multi-user-upgrade-regression.postgres.test.ts --minWorkers=1 --maxWorkers=1 && corepack pnpm --dir soul-server-ts exec vitest run tests/mcp/scripted-worker-driver.test.ts --minWorkers=1 --maxWorkers=1"
+    "test:upgrade-regression": "corepack pnpm --dir orch-server-ts exec vitest run tests/multi-user-upgrade-regression.postgres.test.ts --minWorkers=1 --maxWorkers=1 && corepack pnpm --dir soul-server-ts exec vitest run tests/mcp/scripted-worker-driver.test.ts --minWorkers=1 --maxWorkers=1",
+    "test:affected": "node scripts/run-local.mjs affected",
+    "build:local": "node scripts/run-local.mjs build",
+    "test:local": "node scripts/run-local.mjs test"
   },
   "pnpm": {
     "patchedDependencies": {

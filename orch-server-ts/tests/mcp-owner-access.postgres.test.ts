@@ -89,6 +89,29 @@ it("rechecks an external owner's view grant after revocation", async () => {
   expect(await read()).toMatchObject({ isError: true, content: [{ text: "Folder access denied" }] });
 });
 
+it("refuses draft_answer after the caller folder is reduced to view", async () => {
+  const folders = [{ id: folder, kind: "normal" as const, home_user_id: null, parent_folder_id: null }];
+  const draftAnswer = vi.fn(async () => ({ message: "Saved draft" }));
+  const resolve = vi.fn();
+  const host = {
+    ...options,
+    resolveOwnerAccess: resolve,
+    cards: { cardServiceProvider: async () => ({ draftAnswer }) },
+  } as unknown as McpHostOptions;
+  const call = () => executeMcpTool(host, "draft_answer", { card_id: doc, text: "Draft" }, actor);
+  for (const level of ["use", "view"] as const) {
+    const policy = evaluateFolders("owner", folders, [{ role_id: "r", resource_id: folder, level }]);
+    resolve.mockResolvedValueOnce({ restricted: true, policy, allowedFolderIds: [folder] });
+    const result = await call();
+    if (level === "use") expect(result.structuredContent).toEqual({ message: "Saved draft" });
+    else expect(result).toMatchObject({ isError: true, content: [{ text: "Folder access denied" }] });
+  }
+  const policy = evaluateFolders("owner", folders, [{ role_id:"r",resource_id:folder,level:"view" }]);
+  resolve.mockResolvedValueOnce({ restricted:true,policy,allowedFolderIds:[folder] });
+  expect(await executeMcpTool(host,"offer_knowledge",{card_id:doc,title:"Title",place_node_id:doc,body:"Answer",reason:"Useful"},actor)).toMatchObject({isError:true,content:[{text:"Folder access denied"}]});
+  expect(draftAnswer).toHaveBeenCalledTimes(1);
+});
+
 it("allows tools in the caller's use folder and only its own deliveries", async () => {
   const policy = evaluateFolders("owner", [{ id: folder, kind: "normal" as const, home_user_id: null, parent_folder_id: null }],
     [{ role_id: "r", resource_id: folder, level: "use" }]);

@@ -1,8 +1,6 @@
-import { TEST_SCHEMA_PATTERN } from "../../../packages/db-schema/scripts/postgres-test-policy.mjs";
 import postgres from "postgres";
 
-import { startPostgresTestContainer } from
-  "../../../packages/db-schema/scripts/postgres-test-container.mjs";
+import { acquireTestDatabase } from "../../../packages/db-schema/scripts/test-database-lease.mjs";
 type SqlClient = ReturnType<typeof postgres>;
 
 export interface PostgresTestHarness {
@@ -10,35 +8,19 @@ export interface PostgresTestHarness {
   cleanup(): Promise<void>;
 }
 
-const TEST_DB_NAME = "schedule_test_db";
-const TEST_USER = "schedule_test";
-const TEST_PASSWORD = "schedule_test";
-
 export async function createPostgresTestHarness(): Promise<PostgresTestHarness> {
-  const externalUrl = process.env.TEST_DATABASE_URL?.trim();
-  if (externalUrl) {
-    await assertSafeExternalDatabase(externalUrl);
-    return await connectWithIsolatedSchema(externalUrl, undefined);
-  }
-
-  const container = startPostgresTestContainer({
-    user: TEST_USER,
-    password: TEST_PASSWORD,
-    database: TEST_DB_NAME,
-  });
-
+  const lease = await acquireTestDatabase();
   try {
-    const url = `postgres://${TEST_USER}:${TEST_PASSWORD}@127.0.0.1:${container.port}/${TEST_DB_NAME}`;
-    return await connectWithIsolatedSchema(url, container.stop);
-  } catch (err) {
-    container.stop();
-    throw err;
+    return await connectWithIsolatedSchema(lease.url, lease.release);
+  } catch (error) {
+    lease.release();
+    throw error;
   }
 }
 
 async function connectWithIsolatedSchema(
   url: string,
-  stopContainer: (() => void) | undefined,
+  releaseLease: (() => void) | undefined,
 ): Promise<PostgresTestHarness> {
   const schema = `schedule_${Date.now()}_${Math.random().toString(36).slice(2)}`;
   const sql = postgres(url, { max: 1, idle_timeout: 1 });
@@ -54,38 +36,10 @@ async function connectWithIsolatedSchema(
         await sql.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
       } finally {
         await sql.end();
-        stopContainer?.();
+        releaseLease?.();
       }
     },
   };
-}
-
-async function assertSafeExternalDatabase(url: string): Promise<void> {
-  const parsed = new URL(url);
-  const name = parsed.pathname.replace(/^\//, "").toLowerCase();
-  const full = `${parsed.hostname}/${name}`.toLowerCase();
-  const banned = ["atom_db", "reverie", "soulstream", "serendipity"];
-  if (!name.includes("test")) {
-    throw new Error("TEST_DATABASE_URL database name must include 'test'");
-  }
-  if (banned.some((token) => full.includes(token))) {
-    throw new Error("TEST_DATABASE_URL points at a protected database name");
-  }
-
-  const sql = postgres(url, { max: 1, idle_timeout: 1 });
-  try {
-    const rows = await sql<Array<{ count: string | number }>>`
-      SELECT COUNT(*)::int AS count
-      FROM information_schema.tables
-      WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
-        AND table_schema !~ ${TEST_SCHEMA_PATTERN}
-    `;
-    if (Number(rows[0]?.count ?? 0) > 0) {
-      throw new Error("TEST_DATABASE_URL must point at an empty test database");
-    }
-  } finally {
-    await sql.end();
-  }
 }
 
 async function waitForPostgres(sql: SqlClient): Promise<void> {
@@ -102,7 +56,6 @@ async function waitForPostgres(sql: SqlClient): Promise<void> {
   }
   throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
-
 
 async function createMinimalScheduleSchema(sql: SqlClient): Promise<void> {
   await sql`CREATE TABLE system_settings (setting_key TEXT PRIMARY KEY, value JSONB NOT NULL)`;

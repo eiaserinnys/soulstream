@@ -476,12 +476,53 @@ def run(args: argparse.Namespace) -> int:
     return 0
 
 
+def check_question_layout(base: str, output: Path) -> int:
+    output.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        open_surface(page, base, "question", 1440, 1000, state="ordinary-log")
+        card = page.locator(".v3-card-question-body")
+        more = card.locator("[data-question-body-more]")
+        assert card.locator(".v3-card-three-lines").count() == 1
+        capture(page, output, "ordinary-question-collapsed")
+        more.click()
+        assert more.get_attribute("aria-expanded") == "true"
+        assert more.evaluate("(button) => button === document.activeElement")
+        pre = card.locator("pre.max-h-60")
+        assert pre.evaluate("(block) => block.scrollHeight > block.clientHeight")
+        capture(page, output, "ordinary-question-expanded")
+        open_surface(page, base, "question", 360, 800, state="answer-preview")
+        assert more.count() == 0
+        pre = card.locator('pre[data-markdown-code-layout="document"]')
+        assert pre.evaluate("(block) => block.scrollHeight === block.clientHeight")
+        assert "End of answer" in pre.inner_text()
+        capture(page, output, "answer-preview-narrow")
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        assert card.evaluate("(el) => el.scrollWidth <= el.clientWidth")
+        capture(page, output, "answer-preview-wide")
+        browser.close()
+    (output / "operations.md").write_text(
+        "Ordinary question starts collapsed. Show more expands it and keeps focus. "
+        "The log scrolls inside its code block. The answer preview shows the final line "
+        "without inner scrolling at 360px and fits after resizing to 1440px. "
+        "No dialog, loading, or error state changes in this scenario.\n",
+        encoding="utf-8",
+    )
+    print("Question layout checks passed")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="마크다운 줄바꿈 시각 검수 (카드 #1342)")
     parser.add_argument("base", help="개발 서버 주소 (예: http://127.0.0.1:5173)")
     parser.add_argument("output", help="캡처와 측정을 남길 폴더")
     parser.add_argument("--mode", choices=("after", "before"), default="after")
-    return run(parser.parse_args())
+    parser.add_argument("--question-layout", action="store_true")
+    args = parser.parse_args()
+    if args.question_layout:
+        return check_question_layout(args.base, Path(args.output))
+    return run(args)
 
 
 if __name__ == "__main__":

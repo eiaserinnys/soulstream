@@ -1238,3 +1238,59 @@ describe('선행 카드 묶음', () => {
     await settleTimers();
   });
 });
+
+test('detached runs remain in history without becoming the composer session', async()=>{
+  mockDevice='phone';
+  const loaded={...commentDetail(0),sessions:[],detachedSessions:detail.sessions};
+  const api={getCard:jest.fn().mockResolvedValue(loaded)};
+  const alert=jest.spyOn(Alert,'alert').mockImplementation(()=>{});
+  const screen=render(<DuoSideBandContext.Provider value={true}>
+    <CardDetailContent api={api as any} cardId={card.id} onClose={()=>{}} />
+  </DuoSideBandContext.Provider>);
+  await screen.findByTestId('card-timeline');
+  expect(screen.queryByTestId('card-active-session-s1')).toBeNull();
+  const tab=(id:string)=>act(()=>usePhoneRailActions.getState().overrides.at(-1)!.actions.find(a=>a.id===id)!.onPress());
+  tab('tab-sessions');
+  expect(screen.getByText('실행 세션')).toBeTruthy();
+  expect(screen.getByText('연결 해제됨')).toBeTruthy();
+  tab('tab-comments');
+  openComposer(screen);
+  fireEvent.press(screen.getByTestId('chat-composer-attach-button'));
+  expect(alert).toHaveBeenCalledWith('곧 지원','담당 세션이 연결되면 첨부를 올릴 수 있습니다.');
+  alert.mockRestore();
+});
+
+test('detail status menu can retry an unconfirmed stop after Detach moves the card to Todo', async () => {
+  const running = cardFixture({ id: 'detach-detail', status: 'running', assigneeSessionId: 'owner' });
+  const detached = { ...running, status: 'todo' as const, assigneeSessionId: null, version: running.version + 1 };
+  let current = { ...detail, card: running, questions: [],
+    detachAgents: { attached: 1, toStop: 1, stopUnconfirmed: 0 } };
+  const api = {
+    getCard: jest.fn(async () => current),
+    detachCardAgents: jest.fn()
+      .mockImplementationOnce(async () => {
+        current = { ...current, card: detached, detachAgents: { attached: 0, toStop: 0, stopUnconfirmed: 1 } };
+        return { card: detached, stopUnconfirmed: ['owner'] };
+      })
+      .mockImplementationOnce(async () => {
+        current = { ...current, detachAgents: { attached: 0, toStop: 0, stopUnconfirmed: 0 } };
+        return { card: detached, stopUnconfirmed: [] };
+      }),
+  };
+  const screen = render(<DuoSideBandContext.Provider value={true}>
+    <CardDetailContent api={api as any} cardId={running.id} onClose={jest.fn()} />
+  </DuoSideBandContext.Provider>);
+  const press = async (label: string) => {
+    const button = await screen.findByLabelText(label);
+    await act(async () => fireEvent.press(button));
+  };
+
+  await press('상태 변경 메뉴');
+  await press('모든 에이전트 연결 해제');
+  await press('모두 연결 해제');
+  expect(await screen.findByText(/세션 1개의 중지가 확인되지 않았습니다/)).toBeTruthy();
+  expect(useCardStore.getState().rows[running.id].status).toBe('todo');
+  await press('다시 중지');
+  await waitFor(() => expect(screen.queryByLabelText('다시 중지')).toBeNull());
+  expect(api.detachCardAgents.mock.calls).toEqual([[running.id], [running.id]]);
+});

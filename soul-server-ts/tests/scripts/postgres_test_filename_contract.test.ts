@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { isPostgresTestFile } from "../../../packages/db-schema/scripts/postgres-test-policy.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
-const harness = /(?:postgres-test-container|isolated_postgres_harness|full_schema_postgres_harness|postgres_test_harness|database_test_harness|board_yjs_postgres_harness|page_postgres_harness|report-timeline-postgres-database|board-roundtrip-harness)/;
+const harness = /(?:postgres-test-container|isolated_postgres_harness|full_schema_postgres_harness|postgres_test_harness|database_test_harness|board_yjs_postgres_harness|page_postgres_harness|report-timeline-postgres-database|board-roundtrip-harness|test-database-lease)/;
 const exemptions: Record<string, string> = {
   "soul-server-ts/tests/scripts/database_test_harness.test.ts": "Checks harness validation and Docker probes with mocks without opening a database.",
   "soul-server-ts/tests/scripts/postgres_test_container.test.ts": "Mocks Docker to test the container helper without opening a database.",
@@ -37,9 +37,11 @@ function containerWithoutExternalDatabase(entries: Array<{ path: string; source:
 }
 
 describe("PostgreSQL test filename contract", () => {
-  it("detects an incorrectly named test that imports a harness", () => {
-    expect(violations([{ path: "tests/missing.test.ts", source: 'import { x } from "./page_postgres_harness.js";' }])).toEqual(["tests/missing.test.ts"]);
-  });
+  it.each(["page_postgres_harness.js", "test-database-lease.mjs"])(
+    "detects an incorrectly named test importing %s", (harnessFile) => {
+      expect(violations([{ path: "tests/missing.test.ts", source: `import { x } from "./${harnessFile}";` }])).toEqual(["tests/missing.test.ts"]);
+    },
+  );
 
   it("names direct harness users for the PostgreSQL test policy", () => {
     const entries = ["soul-server-ts/tests", "orch-server-ts/tests"].flatMap((dir) => files(resolve(root, dir)))

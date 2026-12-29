@@ -2,8 +2,7 @@ import { installFixtureOwner } from "./helpers/schema_test_setup.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
-import { TEST_SCHEMA_PATTERN } from "../../packages/db-schema/scripts/postgres-test-policy.mjs";
-import { startPostgresTestContainer } from "../../packages/db-schema/scripts/postgres-test-container.mjs";
+import { acquireTestDatabase } from "../../packages/db-schema/scripts/test-database-lease.mjs";
 
 export interface IsolatedPostgresOptions {
   /** 시험 풀의 최대 연결 수. */
@@ -22,30 +21,19 @@ export interface IsolatedPostgres {
   cleanup(): Promise<void>;
 }
 
-const CONTAINER_LOGIN = { user: "isolated_test", password: "isolated_test", database: "isolated_test_db" };
 const SCHEMA_SQL_URL = new URL("../../packages/db-schema/sql/schema.sql", import.meta.url);
 
 /**
  * schema.sql을 적용한 시험 전용 스키마를 가진 PostgreSQL.
  *
- * TEST_DATABASE_URL이 있으면 그 DB 안에 임시 스키마를 만들고, 없으면 전용 컨테이너를 띄운다(CI 기본 경로).
+ * 실행 단위로 공유하는 DB에서 시험마다 임시 스키마를 만든다.
  */
 export async function openIsolatedPostgres(options: IsolatedPostgresOptions = {}): Promise<IsolatedPostgres> {
-  const externalUrl = process.env.TEST_DATABASE_URL?.trim();
-  if (externalUrl) {
-    await assertSafeExternalDatabase(externalUrl);
-    return await connectWithSchema(externalUrl, options);
-  }
-  const container = startPostgresTestContainer(CONTAINER_LOGIN);
+  const lease = await acquireTestDatabase();
   try {
-    const { user, password, database } = CONTAINER_LOGIN;
-    return await connectWithSchema(
-      `postgres://${user}:${password}@127.0.0.1:${container.port}/${database}`,
-      options,
-      container.stop,
-    );
+    return await connectWithSchema(lease.url, options, lease.release);
   } catch (error) {
-    container.stop();
+    lease.release();
     throw error;
   }
 }
@@ -53,7 +41,7 @@ export async function openIsolatedPostgres(options: IsolatedPostgresOptions = {}
 async function connectWithSchema(
   baseUrl: string,
   options: IsolatedPostgresOptions,
-  stopContainer?: () => void,
+  releaseLease?: () => void,
 ): Promise<IsolatedPostgres> {
   const schema = `isolated_${Date.now()}_${Math.random().toString(36).slice(2)}`;
   const bootstrap = postgres(baseUrl, { max: 1, idle_timeout: 1, onnotice: () => undefined });
@@ -95,37 +83,11 @@ async function connectWithSchema(
         try {
           await dropSchema(baseUrl, schema);
         } finally {
-          stopContainer?.();
+          releaseLease?.();
         }
       }
     },
   };
-}
-
-async function assertSafeExternalDatabase(url: string): Promise<void> {
-  const parsed = new URL(url);
-  const name = parsed.pathname.replace(/^\//, "").toLowerCase();
-  const target = `${parsed.hostname}/${name}`.toLowerCase();
-  if (!name.includes("test")) {
-    throw new Error("TEST_DATABASE_URL database name must include 'test'");
-  }
-  if (["atom_db", "reverie", "soulstream", "serendipity"].some((protectedName) => target.includes(protectedName))) {
-    throw new Error("TEST_DATABASE_URL points at a protected database name");
-  }
-  const sql = postgres(url, { max: 1, idle_timeout: 1 });
-  try {
-    const rows = await sql<readonly { count: number }[]>`
-      SELECT COUNT(*)::int AS count
-      FROM information_schema.tables
-      WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
-        AND table_schema !~ ${TEST_SCHEMA_PATTERN}
-    `;
-    if ((rows[0]?.count ?? 0) > 0) {
-      throw new Error("TEST_DATABASE_URL must point at an empty test database");
-    }
-  } finally {
-    await sql.end({ timeout: 2 });
-  }
 }
 
 async function dropSchema(url: string, schema: string): Promise<void> {

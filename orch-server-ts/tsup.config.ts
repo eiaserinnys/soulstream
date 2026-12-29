@@ -7,7 +7,6 @@ export default defineConfig({
   },
   format: ["esm"],
   target: "node24",
-  dts: true,
   clean: true,
   // Workspace packages export raw TypeScript and must never remain as runtime imports.
   noExternal: [/^@soulstream\//],

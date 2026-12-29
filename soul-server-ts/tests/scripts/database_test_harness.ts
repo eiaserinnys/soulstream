@@ -2,10 +2,7 @@ import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
 import postgres from "postgres";
-import { inject } from "vitest";
-
-import { startPostgresTestContainer } from
-  "../../../packages/db-schema/scripts/postgres-test-container.mjs";
+import { acquireTestDatabase } from "../../../packages/db-schema/scripts/test-database-lease.mjs";
 
 export interface TestDatabaseLease {
   url: string;
@@ -28,9 +25,12 @@ export async function provisionTestDatabase({
   dockerPassword: string;
   dockerDatabase: string;
 }): Promise<TestDatabaseLease> {
-  const adminUrl = process.env.TEST_DATABASE_URL?.trim() || inject("sharedPostgresTestUrl");
-  if (adminUrl) return await provisionDatabaseOnServer(adminUrl, prefix);
-  return await provisionDockerDatabase({ dockerUser, dockerPassword, dockerDatabase });
+  assertSafeTestDatabaseName(dockerDatabase);
+  const lease = await acquireTestDatabase({
+    user: dockerUser, password: dockerPassword, database: dockerDatabase,
+  });
+  if (lease.owned) return { url: lease.url, cleanup: async () => lease.release() };
+  return await provisionDatabaseOnServer(lease.controlUrl, prefix);
 }
 
 function assertSafeTestUrl(value: string): URL {
@@ -96,45 +96,4 @@ async function dropTestDatabase(adminUrl: URL, database: string): Promise<void> 
   } finally {
     await cleanupSql.end({ timeout: 5 });
   }
-}
-
-async function provisionDockerDatabase({
-  dockerUser,
-  dockerPassword,
-  dockerDatabase,
-}: {
-  dockerUser: string;
-  dockerPassword: string;
-  dockerDatabase: string;
-}) {
-  assertSafeTestDatabaseName(dockerDatabase);
-  const databaseUrl = new URL("postgresql://127.0.0.1");
-  databaseUrl.username = dockerUser;
-  databaseUrl.password = dockerPassword;
-  databaseUrl.pathname = dockerDatabase;
-  const container = startPostgresTestContainer({
-    user: dockerUser,
-    password: dockerPassword,
-    database: dockerDatabase,
-  });
-  databaseUrl.port = container.port;
-  const url = databaseUrl.toString();
-  const sql = postgres(url, { max: 1, idle_timeout: 1, connect_timeout: 1 });
-  let lastError: unknown = null;
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    try {
-      await sql`SELECT 1`;
-      await sql.end({ timeout: 5 });
-      return {
-        url,
-        cleanup: async () => container.stop(),
-      };
-    } catch (error) {
-      lastError = error;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-  }
-  await sql.end({ timeout: 5 });
-  container.stop();
-  throw lastError;
 }

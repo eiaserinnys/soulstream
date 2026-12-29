@@ -67,6 +67,7 @@ export interface CardRow {
 export interface CardReport { id: string; title: string; format: "markdown" | "html"; body: string; createdAt: string; sessionId: string | null }
 export interface CardQuestion {
   sessionId?: string | null;
+  answerPreview?: boolean;
   id: string; text: string; options: string[] | null; answer: string | null; askedAt: string; answeredAt: string | null;
   withdrawnAt?: string | null; withdrawalReason?: string | null;
   title?: string | null; kind?: CardQuestionKind; optionDetails?: CardQuestionOption[];
@@ -76,5 +77,5 @@ export interface CardLinkedSession { sessionId: string; cardId: string | null; d
   agentName?: string | null; agentPortraitUrl?: string | null; lastActivity?: LastActivity | null;
   modelPreset?: string | null; modelLabel?: string | null; backend?: string | null; lastMessage?: LastChatMessage | null; sessionType?: "claude" | "llm" | null }
 export interface CardComment { id: string; cardId: string; authorKind: "user" | "agent"; authorId: string; sessionId: string | null; kind: "comment" | "spoken" | "note"; itemId?: number | null; questionId?: string | null; body: string; createdAt: string; deliveredAt?: string | null }
-export interface CardDetail { allowedTransitions?: {command:string;to:string;allowed:boolean;deniedBy?:string;guidance?:string}[]; card: CardRow; reports: CardReport[]; questions: CardQuestion[]; sessions: CardLinkedSession[]; descendantSessions?: CardLinkedSession[]; comments?: CardComment[]; notes?: CardComment[]; nowHistory?: CardNowHistoryEntry[]; nowHistoryTotal?: number; nowHistoryCursor?: string | null; statusHistory?: CardStatusHistoryEntry[]; progress?: CardProgress; progressError?: boolean; progressLoading?: boolean }
+export interface CardDetail { detachAgents?: import("./detach-agents").DetachSummary | null; detachedSessions?: CardLinkedSession[]; allowedTransitions?: {command:string;to:string;allowed:boolean;deniedBy?:string;guidance?:string}[]; card: CardRow; reports: CardReport[]; questions: CardQuestion[]; sessions: CardLinkedSession[]; descendantSessions?: CardLinkedSession[]; comments?: CardComment[]; notes?: CardComment[]; nowHistory?: CardNowHistoryEntry[]; nowHistoryTotal?: number; nowHistoryCursor?: string | null; statusHistory?: CardStatusHistoryEntry[]; progress?: CardProgress; progressError?: boolean; progressLoading?: boolean }
 export interface CardAssignment { folderId: string; nodeId: string; agentId: string; modelPreset: string }

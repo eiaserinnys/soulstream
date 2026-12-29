@@ -5,7 +5,6 @@
   "description": "Production TypeScript orchestrator and API.",
   "type": "module",
   "main": "dist/index.js",
-  "types": "dist/index.d.ts",
   "scripts": {
     "build": "node ../scripts/with-heavy-slot.mjs sh -c \"tsup && npm run verify:bundle\"",
     "start": "node dist/production_main.js",

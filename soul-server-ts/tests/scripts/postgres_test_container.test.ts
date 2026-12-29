@@ -4,11 +4,10 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as containers from "../../../packages/db-schema/scripts/postgres-test-container.mjs";
+import setup from "../../../packages/db-schema/scripts/vitest-postgres-global-setup.mjs";
 
-import {
-  SOULSTREAM_TEST_HARNESS_LABEL,
-  startPostgresTestContainer,
-} from "../../../packages/db-schema/scripts/postgres-test-container.mjs";
+const { SOULSTREAM_TEST_HARNESS_LABEL, startPostgresTestContainer } = containers;
 
 vi.hoisted(() => {
   // The setup file loads the Docker probe before this suite installs its mock.
@@ -21,6 +20,36 @@ vi.mock("node:child_process", () => ({
 
 const docker = vi.mocked(execFileSync);
 const NOW = new Date("2026-08-13T00:00:00.000Z");
+
+describe("Vitest PostgreSQL global setup", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("warns and leaves the shared URL unset when Docker cannot start the image", async () => {
+    vi.stubEnv("TEST_DATABASE_URL", undefined);
+    docker.mockReset().mockReturnValue(Buffer.alloc(0));
+    const failure = new Error("Linux image unavailable");
+    vi.spyOn(containers, "startPostgresTestContainer").mockImplementation(() => { throw failure; });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const provide = vi.fn();
+
+    await expect(setup({ provide, getProvidedContext: () => ({ includesPostgresTests: true }) })).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("PostgreSQL"), failure);
+    expect(provide).not.toHaveBeenCalled();
+  });
+
+  it("aborts on an unsafe explicit database URL without falling back to Docker", async () => {
+    vi.stubEnv("TEST_DATABASE_URL", "postgres://localhost/production");
+    docker.mockReset();
+    const provide = vi.fn();
+
+    await expect(setup({ provide, getProvidedContext: () => ({ includesPostgresTests: true }) })).rejects.toThrow("database name must include 'test'");
+    expect(provide).not.toHaveBeenCalled();
+    expect(docker).not.toHaveBeenCalled();
+  });
+});
 
 describe("PostgreSQL test container lifecycle", () => {
   beforeEach(() => {
@@ -183,3 +212,25 @@ function findTypeScriptFiles(directory: string): string[] {
     return entry.isFile() && entry.name.endsWith(".ts") ? [target] : [];
   });
 }
+
+it("reclaims catalog space only for long-lived Vitest containers", () => {
+  docker.mockReset();
+  docker.mockImplementation((_command, args) => {
+    const command = (args as string[])[0];
+    if (command === "run") return "shared-run\n";
+    if (command === "port") return "127.0.0.1:54321\n";
+    return "";
+  });
+  const lease = startPostgresTestContainer({
+    user: "shared_test", password: "shared_test", database: "shared_test_db", sharedRun: true,
+  });
+  try {
+    const run = docker.mock.calls.find(([, args]) => (args as string[])[0] === "run")!;
+    expect(run[1]).toEqual(expect.arrayContaining([
+      "postgres:17-alpine", "/var/lib/postgresql/data:rw,size=512m", "max_wal_size=128MB",
+      "autovacuum=on", "autovacuum_naptime=2s",
+    ]));
+  } finally {
+    lease.stop();
+  }
+});

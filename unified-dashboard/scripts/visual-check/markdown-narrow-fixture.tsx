@@ -15,9 +15,10 @@ import { UserMessage } from "@seosoyoung/soul-ui/components/chat/UserMessage";
 import { ChatUiFallback } from "@seosoyoung/soul-ui/components/chat-ui/ChatUiMessage";
 import type { ChatMessage } from "@seosoyoung/soul-ui/lib/flatten-tree";
 import type { ChatAttachmentItem } from "@seosoyoung/soul-ui/lib/chat-attachment-model";
-import type { CardComment } from "@seosoyoung/soul-ui/cards/card-types";
+import type { CardComment, CardQuestion } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardNotes } from "../../client/v3/CardNotes";
-import { CardQuestionBody, type CardQuestionView } from "../../client/v3/CardQuestionBlock";
+import { CardQuestionBody, cardQuestionDetailView, type CardQuestionView } from "../../client/v3/CardQuestionBlock";
+import { ChronicleQuestionCard } from "../../client/v3/chronicle/question/ChronicleQuestionCard";
 import { DocumentReaderDialog } from "../../client/v3/DocumentReaderDialog";
 
 const params = new URLSearchParams(location.search);
@@ -319,7 +320,20 @@ function NotesSurface() {
 }
 
 function QuestionSurface() {
-  return <div className="p-3"><CardQuestionBody view={questionView} portraitUrl={null} /></div>;
+  const approval = state === "answer-preview";
+  const tallCode = approval || state === "ordinary-log";
+  if (!tallCode) return <div className="p-3"><CardQuestionBody view={questionView} portraitUrl={null} /></div>;
+  const question: CardQuestion = {
+    id: questionView.id,
+    title: approval ? "Confirm your answer" : "Review the log",
+    options: approval ? ["Send", "Don’t send", "Start over"] : ["확인했습니다"],
+    answer: null,
+    askedAt: "2026-11-16T07:00:00.000Z",
+    answeredAt: null,
+    text: questionView.background + "\n\n~~~text\n" + "Please confirm the schedule.\n".repeat(24) + "End of answer\n~~~",
+    answerPreview: approval,
+  };
+  return <div className="v3-surface p-3"><ChronicleQuestionCard question={question} view={cardQuestionDetailView(question, [], "")} portraitUrl={null} /></div>;
 }
 
 function Fixture() {

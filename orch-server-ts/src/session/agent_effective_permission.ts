@@ -89,16 +89,43 @@ async function profileTerm(sql: Query, id: string | null, owner: string | null, 
   return { kind: "profile", principalId: id, admin: admin?.is_admin === true, profileGrants: grants, profileOwner: owner };
 }
 
-function applyProfilePolicies(terms: Term[], folders: Folder[]) {
+// Only home owners change a profile's result, so runs that differ in other
+// starters share one policy. A policy holds an entry for every folder.
+function applyProfilePolicies(terms: Term[], folders: Folder[], policies = new Map<string, FolderPolicy>()) {
+  const homeOwners = new Set(folders.flatMap(folder => folder.home_user_id ? [folder.home_user_id] : []));
   const starters = terms.flatMap(term =>
     (term.kind === "starter" || term.kind === "card" || term.kind === "timer") && term.policy && term.principalId
       ? [term.principalId] : []);
   for (const term of terms) {
     if (!term.profileGrants || !term.principalId) continue;
-    const users = term.profileOwner ? [...starters, term.profileOwner] : starters;
-    term.policy = evaluateFolders(term.principalId, folders, term.profileGrants, users);
+    const users = [...new Set(term.profileOwner ? [...starters, term.profileOwner] : starters)]
+      .filter(user => homeOwners.has(user)).sort();
+    const key = JSON.stringify([term.principalId, ...users]);
+    const policy = policies.get(key) ?? evaluateFolders(term.principalId, folders, term.profileGrants, users);
+    policies.set(key, policy);
+    term.policy = policy;
   }
 }
+
+/** Keeps the first of identical terms, so the deciding term stays the same. */
+function distinctTerms(terms: Term[]) {
+  const seen = new Map<FolderPolicy | undefined, Set<string>>();
+  return terms.filter(term => {
+    const key = JSON.stringify([term.kind, term.principalId, term.admin, term.sessionId, term.email, term.unavailable]);
+    const keys = seen.get(term.policy) ?? new Set<string>();
+    if (keys.has(key)) return false;
+    seen.set(term.policy, keys.add(key));
+    return true;
+  });
+}
+
+function folderLevel(policies: Iterable<FolderPolicy | undefined>, id: string | null) {
+  let rank = levels.indexOf("manage");
+  for (const policy of policies) rank = Math.min(rank, levels.indexOf(policy?.explain(id).level ?? "none"));
+  return levels[rank]!;
+}
+
+const limitingPolicies = (terms: Term[]) => new Set(terms.filter(term => !term.admin).map(term => term.policy));
 
 function explainTerms(terms: Term[], id: string | null) {
   let decidingTerm: Term | undefined;
@@ -287,7 +314,6 @@ export async function resolveAgentEffectivePermission(
 ) {
   const folders = await sql<Folder[]>`SELECT id, parent_folder_id, kind, home_user_id FROM folders`;
   const runPeople: (string | null)[] = [];
-  const invokerChain: {sessionId: string; userId?: string}[] = [];
   let agentProfileId: string | null = null;
   let agentOwnerUserId: string | null = null;
   let ownerEmail: string | null = null;
@@ -303,28 +329,60 @@ export async function resolveAgentEffectivePermission(
 
   const users = userReads(), profiles = profileReads();
   const sessionRows = memo<SessionTerms[]>(), steering = memo<SteeringInvoker[]>();
+  const policies = new Map<string, FolderPolicy>();
+  const visited = new Set<string>();
+  const firstVisit = (step: "run" | "steering", id: string, transfer?: Transfer) => {
+    const key = JSON.stringify([step, id, transfer?.from, transfer?.to]);
+    return !visited.has(key) && Boolean(visited.add(key));
+  };
+  // Audit records name the last person in the chain, so a repeated invoker moves
+  // to the end. The session itself stays first.
+  let firstInvoker: {sessionId: string; userId?: string} | undefined;
+  const laterInvokers = new Map<string, {sessionId: string; userId?: string}>();
+  function recordInvoker(sessionId: string, userId?: string | null) {
+    const entry = {sessionId, ...(userId ? {userId} : {})};
+    if (!firstInvoker) {
+      firstInvoker = entry;
+      return;
+    }
+    const key = JSON.stringify([sessionId, userId ?? null]);
+    laterInvokers.delete(key);
+    laterInvokers.set(key, entry);
+  }
+  function launchChain(id: string) {
+    const seen = new Map<string, Term | null>();
+    for (let next: string | null = id; next && !seen.has(next); ) {
+      const launch = launches.get(next);
+      if (!launch) break;
+      seen.set(next, launch.invoker);
+      next = launch.parentId;
+    }
+    return seen;
+  }
   // Each steering session has its own launch chain. Intersect its permissions
   // with the receiver's without pooling the two runs' home eligibility.
-  async function collectRun(id: string, receiving: boolean, settled: ReadonlySet<string>, transfer?: Transfer) {
+  // Sessions that steer each other are reachable over exponentially many paths,
+  // so a run is walked once per transfer. Its terms never depend on the path:
+  // skipping a session because one path had seen it could drop a limit.
+  async function collectRun(id: string, receiving: boolean, transfer?: Transfer) {
+    if (!firstVisit("run", id, transfer)) {
+      for (const [session, invoker] of launchChain(id)) {
+        if (session !== sessionId) recordInvoker(session, invoker?.policy && invoker.principalId);
+      }
+      return [];
+    }
     const launchTerms: Term[] = [];
-    const terms = await collect(id, new Set(), receiving, settled, launchTerms, transfer);
-    applyProfilePolicies(launchTerms, folders);
+    const terms = await collect(id, new Set(), receiving, launchTerms, transfer);
+    applyProfilePolicies(launchTerms, folders, policies);
     return terms;
   }
 
   async function collect(id: string, ancestors: ReadonlySet<string>, receiving: boolean,
-    settled: ReadonlySet<string>, launchTerms: Term[], transfer?: Transfer): Promise<Term[]> {
-    // A descendant steering its ancestor still inherits the ancestor's starter.
+    launchTerms: Term[], transfer?: Transfer): Promise<Term[]> {
+    // A descendant steering this session still inherits this session's starter.
     // Reuse only launch identities, without repeating access or steering terms.
-    if (settled.has(id)) {
-      const seen = new Set<string>();
-      let ancestor: string | null = id;
-      while (ancestor && !seen.has(ancestor)) {
-        seen.add(ancestor);
-        const launch = launches.get(ancestor);
-        if (launch?.invoker) launchTerms.push(launch.invoker);
-        ancestor = launch?.parentId ?? null;
-      }
+    if (!receiving && id === sessionId) {
+      for (const invoker of launchChain(id).values()) if (invoker) launchTerms.push(invoker);
       return [];
     }
     if (ancestors.has(id)) return [{ kind: "parent", principalId: id, admin: false, sessionId: id }];
@@ -390,9 +448,9 @@ export async function resolveAgentEffectivePermission(
         creatorShortcutAllowed = false;
       }
       launches.set(id, { parentId: null, invoker: null });
-      invokerChain.push({ sessionId: id });
+      recordInvoker(id);
       const profile = { ...await profileTerm(sql, row.principal_id, null, profiles), sessionId: id };
-      applyProfilePolicies([profile], folders);
+      applyProfilePolicies([profile], folders, policies);
       return [profile];
     }
     // Only stored launch identities follow the transfer. Live steering below
@@ -412,7 +470,7 @@ export async function resolveAgentEffectivePermission(
     // Ordinary profile ownership constrains access but does not identify the caller.
     if (row.personal) runPeople.push(terms[0]?.policy ? terms[0].principalId : null);
     launches.set(id, { parentId, invoker });
-    invokerChain.push({sessionId: id, ...(invoker?.policy && invoker.principalId ? {userId: invoker.principalId} : {})});
+    recordInvoker(id, invoker?.policy && invoker.principalId);
     if (receiving && !originalInvoker && invoker?.policy && invoker.principalId) originalInvoker = invoker.principalId;
     // ACL ownership can fall back to an Admin during registration. Only a
     // recorded starter may contribute a personal Atom key.
@@ -423,31 +481,34 @@ export async function resolveAgentEffectivePermission(
     const sessionTerms: Term[] = terms.map(term => ({ ...term, sessionId: id }));
     launchTerms.push(...sessionTerms);
     const seen = new Set([...ancestors, id]);
-    if (parentId) sessionTerms.push(...await collect(parentId, seen, receiving, settled, launchTerms, transfer));
+    if (parentId) sessionTerms.push(...await collect(parentId, seen, receiving, launchTerms, transfer));
+    if (!firstVisit("steering", id, transfer)) return sessionTerms;
     const inherited = await steering(id, () => readSteeringLaunchInvokers(db, id,
       [row.card_operation_id, row.queued_operation_id].filter((value): value is string => value !== null)));
-    sessionTerms.push(...await steeringTerms(id, inherited, new Set([...settled, ...seen]), transfer));
+    sessionTerms.push(...await steeringTerms(id, inherited, transfer));
     return sessionTerms;
   }
 
-  async function steeringTerms(id: string, invokers: readonly SteeringInvoker[], settled: ReadonlySet<string>, transfer?: Transfer) {
+  async function steeringTerms(id: string, invokers: readonly SteeringInvoker[], transfer?: Transfer) {
     const terms: Term[] = [];
     for (const invoker of invokers) {
       if (invoker.kind === "user") {
         const term = await userTerm(sql, folders, "steering", invoker.userId, transfer, users);
         if (!term.policy || term.principalId !== originalInvoker) creatorShortcutAllowed = false;
         terms.push({ ...term, sessionId: id });
-        invokerChain.push({ sessionId: id, userId: term.principalId ?? invoker.userId });
+        recordInvoker(id, term.principalId ?? invoker.userId);
       } else if (invoker.sessionId !== id) {
         creatorShortcutAllowed = false;
-        terms.push(...await collectRun(invoker.sessionId, false, settled, transfer));
+        if (invoker.sessionId === sessionId) continue;
+        terms.push(...await collectRun(invoker.sessionId, false, transfer));
       }
     }
     return terms;
   }
-  const terms = await collectRun(sessionId, true, new Set());
-  terms.push(...await steeringTerms(sessionId,
-    [...await readActiveSteeringInvokers(db, sessionId), ...steeringInvokers], new Set([sessionId])));
+  const collected = await collectRun(sessionId, true);
+  const steered = await steeringTerms(sessionId, [...await readActiveSteeringInvokers(db, sessionId), ...steeringInvokers]);
+  const invokerChain = [...(firstInvoker ? [firstInvoker] : []), ...laterInvokers.values()];
+  const terms = distinctTerms([...collected, ...steered]);
   for (const term of terms) {
     if (term.kind !== "profile" && term.kind !== "owner") {
       runPeople.push(term.policy ? term.principalId : null);
@@ -465,11 +526,12 @@ export async function resolveAgentEffectivePermission(
     }
     return false;
   }
-  const decisions = new Map([null, ...folders.map(folder => folder.id)].map(id => {
-    return [id, explainTerms(ask && inHome(id) ? homeTerms : terms, id)] as const;
-  }));
-  const visible = [...decisions].filter(([, decision]) => decision.level !== "none").map(([id]) => id ?? "");
-  const explain = (id: string | null) => decisions.get(id) ?? {
+  // Hold one level per folder. Explanations list every term, so build them on request.
+  const limits = limitingPolicies(terms), homeLimits = limitingPolicies(homeTerms);
+  const folderLevels = new Map([null, ...folders.map(folder => folder.id)].map(id =>
+    [id, folderLevel(ask && inHome(id) ? homeLimits : limits, id)] as const));
+  const visible = [...folderLevels].filter(([, level]) => level !== "none").map(([id]) => id ?? "");
+  const explain = (id: string | null) => folderLevels.has(id) ? explainTerms(ask && inHome(id) ? homeTerms : terms, id) : {
     level: "none" as const, decidingTerm: null, decidingSessionId: undefined, principalId: null, decidingEntry: null, nearestEntries: [], denyingEntries: [], unavailable: null, terms: [],
   };
   const access: DashboardAccess = {
@@ -479,7 +541,7 @@ export async function resolveAgentEffectivePermission(
       userId: creatorShortcutAllowed ? originalInvoker : "",
       visible,
       explain,
-      allows: (id, action) => levels.indexOf(explain(id).level) >= levels.indexOf(action),
+      allows: (id, action) => levels.indexOf(folderLevels.get(id) ?? "none") >= levels.indexOf(action),
     },
   };
   const ownerUserIds = terms.flatMap(term => term.kind === "owner" && term.principalId ? [term.principalId] : []);

@@ -166,6 +166,7 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
   onCreateCard?(body: Parameters<ApiClient['createCard']>[0]): void } = {}) {
   const cards = new Map((options.emptyCards || options.board ? [] : initialCards).map((card) => [card.id, { ...card }]));
   if (options.board) for (const card of boardFixtureCards(options.board)) cards.set(card.id, { ...card });
+  const detached = new Map<string, number>();
   const failedDirectReads = new Set<string>();
   if (options.directCardTouch) for (const [id, title] of [
     ['public-direct-done', '완료 카드 실제 본문·담당 홀드'],
@@ -234,7 +235,7 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
     if (state === 'loading') return new Promise(() => {});
     return value;
   };
-  const api: Pick<ApiClient, 'sessionEventsUrl' | 'getTimeline' | 'uploadAttachment' | 'getPage' | 'getPlannerFolder' | 'getFolderSnapshot' | 'getPlannerFolderSessions' | 'getPlannerFolderSubfolders' | 'getFolderBoardItems' | 'listCards' | 'listCompletedCards' | 'getCard' | 'getCardProgress' | 'createCard' | 'executeCard' | 'updateCard' | 'getCardExecution' | 'saveCardExecutionSettings' | 'getSessionsByIds' | 'setCardStatus' | 'getStarredFolders' | 'listNodes' | 'listNodeAgents' | 'listModelPresets'> = {
+  const api: Pick<ApiClient, 'sessionEventsUrl' | 'getTimeline' | 'uploadAttachment' | 'getPage' | 'getPlannerFolder' | 'getFolderSnapshot' | 'getPlannerFolderSessions' | 'getPlannerFolderSubfolders' | 'getFolderBoardItems' | 'listCards' | 'listCompletedCards' | 'getCard' | 'detachCardAgents' | 'getCardProgress' | 'createCard' | 'executeCard' | 'updateCard' | 'getCardExecution' | 'saveCardExecutionSettings' | 'getSessionsByIds' | 'setCardStatus' | 'getStarredFolders' | 'listNodes' | 'listNodeAgents' | 'listModelPresets'> = {
     sessionEventsUrl: reviewSessionEventsUrl,
     getTimeline: async (id, params) => {
       const history = bandDialogueMessages(id);
@@ -353,6 +354,15 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
         ] : []),
       ],
     } : { cardId: id, sessionIds: [], bundles: [] }),
+    detachCardAgents: async id => {
+      await new Promise(resolve => setTimeout(resolve, 600));
+      if (options.failWrites) throw Object.assign(new Error('Refused'), {status: 403});
+      const card = { ...cards.get(id)!, assigneeKind: null, assigneeSessionId: null, assigneeAgentId: null, status: 'todo' as const, version: cards.get(id)!.version + 1 };
+      cards.set(id, card);
+      const pending = detached.has(id) ? [] : [sessions[0].agentSessionId];
+      detached.set(id, pending.length);
+      return {card, detached: [], stopUnconfirmed: pending};
+    },
     getCard: async (id) => {
       if (options.directCardTouch && id.startsWith('public-direct-error-') && !failedDirectReads.has(id)) {
         failedDirectReads.add(id);
@@ -360,7 +370,10 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
       }
       const card = cards.get(id);
       if (!card) throw new Error('알 수 없는 공개 예시 카드');
-      return { card, reports: card.status === 'review' || card.status === 'done' ? [{ id: `report-${id}`, cardId: id, title: '공개 보고', format: 'markdown', body: '변경을 확인해 주세요.', createdAt: time }] : [], comments: [{id:'public-comment',cardId:id,authorKind:'user',authorId:'public-user',sessionId:null,kind:'comment',body:'요청과 결과를 확인합니다.',createdAt:time}], questions: card.blockedKind === 'question' ? [{ id: 'public-question', cardId: id, sessionId: 'public-session', text: '공개 질문입니다.', options: null, answer: null, askedAt: time }] : [], sessions:options.entryShell
+      return { card, ...(options.home ? {
+        detachAgents: detached.has(id) ? {attached:0,toStop:0,stopUnconfirmed:detached.get(id)!} : {attached:2,toStop:2,stopUnconfirmed:0},
+        detachedSessions: detached.has(id) ? [sessions[1],sessions[0]] : [sessions[1]],
+      } : {}), reports: card.status === 'review' || card.status === 'done' ? [{ id: `report-${id}`, cardId: id, title: '공개 보고', format: 'markdown', body: '변경을 확인해 주세요.', createdAt: time }] : [], comments: [{id:'public-comment',cardId:id,authorKind:'user',authorId:'public-user',sessionId:null,kind:'comment',body:'요청과 결과를 확인합니다.',createdAt:time}], questions: card.blockedKind === 'question' ? [{ id: 'public-question', cardId: id, sessionId: 'public-session', text: '공개 질문입니다.', options: null, answer: null, askedAt: time }] : [], sessions:options.entryShell
         ? reviewSessions.filter((session) => session.agentSessionId === card.assigneeSessionId || session.cardId === id)
         : card.assigneeSessionId?[{...sessions[0],status:options.assignment==='live'?'running':'completed',cardId:id,nodeId:'public-node',agentId:'public-agent'}]:[] };
     },

@@ -1,3 +1,4 @@
+import { offerKnowledge } from "../librarian/offer.js";
 import { suggestKnowledge } from "../librarian/suggestions.js";
 import { visibleSessionResults } from "./owner_access.js";
 import { createHash } from "node:crypto";
@@ -10,7 +11,7 @@ import type { SessionCatalogProvider } from "../session/session_catalog_routes.j
 import { isBoardFolderAllowed, normalizeBoardAccess, type BoardAccess } from "../board/board_access.js";
 import { sessionReadAdapter } from "./session_read_adapter.js";
 import { librarian } from "../librarian/tool.js";
-import { askPerson } from "./ask_person.js";
+import { askPerson, draftAnswer } from "./ask_person.js";
 import { askAssistant } from "./ask_assistant.js";
 import { sessionQueryHandlers } from "./session_query_handlers.js";
 import type { McpToolHandler } from "./types.js";
@@ -111,4 +112,4 @@ const sessionSearchHandlers = {
 function sdkError(error: unknown) {
   return { content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }], isError: true };
 }
-export const sessionHandlers = { suggest_knowledge:suggestKnowledge, librarian, ask_assistant: askAssistant, ask_person: askPerson, ...sessionQueryHandlers, ...sessionNameHandlers, ...sessionSearchHandlers };
+export const sessionHandlers = { offer_knowledge:offerKnowledge, draft_answer:draftAnswer, suggest_knowledge:suggestKnowledge, librarian, ask_assistant: askAssistant, ask_person: askPerson, ...sessionQueryHandlers, ...sessionNameHandlers, ...sessionSearchHandlers };

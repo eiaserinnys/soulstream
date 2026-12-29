@@ -1,10 +1,12 @@
 import { configDefaults, defineConfig } from "vitest/config";
 import { postgresVitestOptions } from "../packages/db-schema/scripts/postgres-test-policy.mjs";
+import { postgresSelectionPlugin } from "../packages/db-schema/scripts/vitest-postgres-selection-plugin.mjs";
 
 const postgres = postgresVitestOptions();
 
 // soul-ui/vitest.config.ts 패턴 기반 (environment: node, include *.test.ts).
 export default defineConfig({
+  plugins: [postgresSelectionPlugin],
   test: {
     pool: "forks",
     poolOptions: { forks: { execArgv: ["--max-old-space-size=1536"] } },
@@ -12,7 +14,7 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     exclude: [...configDefaults.exclude, ...postgres.exclude],
     passWithNoTests: postgres.passWithNoTests,
-    globalSetup: ["tests/setup/postgres_global_container.ts"],
+    globalSetup: ["../packages/db-schema/scripts/vitest-postgres-global-setup.mjs"],
     setupFiles: ["tests/setup/temp_dir_cleanup.ts", "tests/setup/require_postgres_in_ci.ts"],
     testTimeout: 10000,
     maxWorkers: 2,
