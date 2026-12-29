@@ -7,6 +7,8 @@ on:
   push:
     branches: [main]
     paths:
+      - 'scripts/audit-n-plus-one*'
+      - 'soul-app/src/**'
       - 'packages/**'
       - 'unified-dashboard/**'
       # unified-dashboard/client/v3/IosComponentsReviewPage.tsx imports soul-app/src/component-review/dialogue-metadata.json.
@@ -51,6 +53,8 @@ on:
       - '.github/workflows/**'
   pull_request:
     paths:
+      - 'scripts/audit-n-plus-one*'
+      - 'soul-app/src/**'
       - 'packages/**'
       - 'unified-dashboard/**'
       # unified-dashboard/client/v3/IosComponentsReviewPage.tsx imports soul-app/src/component-review/dialogue-metadata.json.
@@ -99,6 +103,16 @@ permissions:
   contents: read
 
 jobs:
+  query-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack pnpm install --frozen-lockfile
+      - run: node --test scripts/audit-n-plus-one.test.mjs
+      - run: node scripts/audit-n-plus-one.mjs
   dashboard-review-e2e:
     name: Dashboard ${{ matrix.suite }} e2e
     runs-on: ubuntu-latest
