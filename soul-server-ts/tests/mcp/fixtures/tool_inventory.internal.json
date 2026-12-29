@@ -3957,7 +3957,7 @@
     "name": "observe_node_services"
   },
   {
-    "description": "Search first. Offer only an answer someone else will probably need again, that is not personal and is not in Atom yet. Ask in chat at most once per finished card, in one sentence. Call only after the person says yes. Leave room for the source link in the 8000 character body.",
+    "description": "For personal assistants only. Search first. Offer only an answer someone else will probably need again, that is not personal and is not in Atom yet. Ask in chat at most once per finished card, in one sentence. Call only after the person says yes. Leave room for the source link in the 8000 character body.",
     "execution": {
       "taskSupport": "forbidden"
     },
