@@ -251,6 +251,7 @@ export function ProjectDialog({
           <span aria-hidden="true">{editor ? editor.index === null ? <Plus /> : <Pencil /> : <SlidersHorizontal />}</span>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
+        {visibleError ? <V3ErrorNotice className="mx-[18px] mt-4 shrink-0" message={visibleError} /> : null}
         <DialogPanel className="v3-succession-body" scrollFade={false}>
           {editor ? <ReferencePicker request={request} value={editor.value} disabled={pending}
             selectorOpen={treeOpen} onSelectorOpenChange={setTreeOpen} onSelectorStatusChange={setTreeStatus}
@@ -269,7 +270,6 @@ export function ProjectDialog({
                   : { index, value: value.atomReferences[index] }, element)} />
             )}
           </div>
-          {visibleError ? <p className="v3-project-star-error" role="alert" data-v3-selectable-content="true">{visibleError}</p> : null}
         </DialogPanel>
         <DialogFooter className="v3-succession-footer">
           {editor ? <>

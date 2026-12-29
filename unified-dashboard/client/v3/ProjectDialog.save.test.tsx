@@ -115,7 +115,11 @@ describe("folder settings save", () => {
     flushSync(() => button("저장").click());
     await vi.waitFor(() => expect(reads).toBe(2));
     await vi.waitFor(() => expect(button("저장").disabled).toBe(false));
-    expect(field('[role="alert"]').textContent).toBeTruthy();
+    const notice = field('[role="alert"]');
+    const scroller = field('[data-slot="dialog-panel-scroll"]');
+    expect(notice.textContent).toBeTruthy();
+    expect(scroller.contains(notice)).toBe(false);
+    expect(notice.compareDocumentPosition(scroller) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(field<HTMLTextAreaElement>('textarea[aria-label="지침"]').value).toBe("Draft guidance");
     expect(preset()?.getAttribute("aria-pressed")).toBe("true");
     flushSync(() => button("저장").click());
