@@ -9,6 +9,7 @@ const requests = []
 let phase = 'mount'
 const server = await createServer({
   cacheDir: '.vite-cache/perf',
+  optimizeDeps: { entries: ['tests/perf/index.html'] },
   resolve: {alias: {'react-virtuoso': resolve('../packages/soul-ui/node_modules/react-virtuoso')}},
   server:{host:'127.0.0.1', port:0, open:false, headers:{
     'Cross-Origin-Opener-Policy': 'same-origin',
