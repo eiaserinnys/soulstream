@@ -129,7 +129,7 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
   const nextRun = data.next_run_at ? Date.parse(data.next_run_at) : NaN;
   const now = Date.now();
   const displayReason = data.reason === "busy" && nextRun > now ? null : data.reason;
-  return <form className="space-y-4 [overflow-wrap:anywhere]" onSubmit={event => {
+  return <form className="space-y-4 [overflow-wrap:anywhere] [word-break:var(--locale-word-break,keep-all)]" onSubmit={event => {
     event.preventDefault();
     void save(draft, data.version);
   }}>

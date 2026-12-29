@@ -160,6 +160,11 @@ it.each([409, 200])("keeps the %i notice focused throughout a deferred refresh",
   expect(form.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe(status === 409 ? "7" : "15");
 });
 
+it("uses locale word breaks even when the host page does not set them", async () => {
+  await render(async () => Response.json({ settings, sessions: team }));
+  expect(view.container.querySelector("form")!.classList.contains("[word-break:var(--locale-word-break,keep-all)]")).toBe(true);
+});
+
 it("edits both bounded alert limits without a selected Librarian", async () => {
   let body;
   await render(async (_, init) => {
