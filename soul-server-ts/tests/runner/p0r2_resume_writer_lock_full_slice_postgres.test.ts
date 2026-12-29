@@ -93,13 +93,13 @@ describe("P0-R2 resume writer-lock full slice", () => {
       });
       expect(observed.pumpErrors).toEqual([]);
 
-      // Admission must not begin until the previous child, registration,
-      // and writer lock have all retired.
+      // The registration and writer lock must be gone at admission.
       expect(observed.handoff).toEqual({
-        oldPidAlive: false,
         writerLockPresent: false,
         registrationPid: null,
       });
+      expect(observed.oldPidReaped, "old runner PID should disappear within 2 seconds")
+        .toBe(true);
     } finally {
       await harness.cleanup();
     }

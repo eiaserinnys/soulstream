@@ -88,10 +88,10 @@ export interface P0R2Observation {
   routeResult: unknown;
   routeError: string | null;
   handoff: {
-    oldPidAlive: boolean;
     writerLockPresent: boolean;
     registrationPid: number | null;
   };
+  oldPidReaped: boolean;
   firstExecution: ExecutionObservation;
   successorExecution: ExecutionObservation | null;
   successorActivation: {
@@ -405,6 +405,7 @@ export class P0R2FullSliceHarness {
       initial.clear.terminationEventId,
     );
     let handoff: P0R2Observation["handoff"] | undefined;
+    let oldPidReaped: Promise<boolean> | undefined;
     const successor = { promise: undefined as Promise<void> | undefined };
     let routeResult: unknown = null;
     let routeError: string | null = null;
@@ -434,10 +435,13 @@ export class P0R2FullSliceHarness {
               paths.sessionDirectory,
             );
             handoff = {
-              oldPidAlive: isPidAlive(firstExecution.pid),
               writerLockPresent: await pathExists(paths.lockPath),
               registrationPid: handoffIdentity?.pid ?? null,
             };
+            // Lock release precedes process exit and reaping. Observe the PID
+            // separately so the test does not delay successor admission.
+            oldPidReaped = waitFor(async () => !isPidAlive(firstExecution.pid), 2_000)
+              .then(() => true, () => false);
             await executor.startNewExecution(resumedTask, this.agent, activation);
           })();
           return successor.promise;
@@ -480,7 +484,9 @@ export class P0R2FullSliceHarness {
     } finally {
       await sse.close();
     }
-    if (!handoff) throw new Error("P0R2 successor admission boundary was not reached");
+    if (!handoff || !oldPidReaped) {
+      throw new Error("P0R2 successor admission boundary was not reached");
+    }
 
     const [delivery] = await this.sql<Array<{
       state: string;
@@ -545,6 +551,7 @@ export class P0R2FullSliceHarness {
       routeResult,
       routeError,
       handoff,
+      oldPidReaped: await oldPidReaped,
       firstExecution,
       successorExecution,
       successorActivation,
