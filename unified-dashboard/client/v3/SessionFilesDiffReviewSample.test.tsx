@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { SessionFilesDiffReviewSample } from "./SessionFilesDiffReviewSample";

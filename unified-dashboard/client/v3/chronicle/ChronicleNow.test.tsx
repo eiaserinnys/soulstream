@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 
 import { createI18n } from "@soulstream/i18n";
 import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";

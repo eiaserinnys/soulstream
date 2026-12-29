@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 import { act } from "react";
 import { CardApiError } from "@seosoyoung/soul-ui/cards/card-api";
 import { AccessExplainTab } from "./AccessExplainTab";

@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 import { act, useState } from "react";
 import { expect, it, vi } from "vitest";
 import { UserManagementTab } from "./UserManagementTab";

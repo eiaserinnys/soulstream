@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 
 import { createI18n, supportedLanguages } from "@soulstream/i18n";
 import { act } from "react";

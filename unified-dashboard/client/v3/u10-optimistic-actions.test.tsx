@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
 import { PageApiError, type PageApiClient } from "@seosoyoung/soul-ui/page";
 import type { SessionSummary } from "@seosoyoung/soul-ui";

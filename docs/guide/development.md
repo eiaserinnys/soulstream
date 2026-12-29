@@ -46,6 +46,8 @@ For the standalone Expo mobile app ([`soul-app/package.json`](../../soul-app/pac
 npm --prefix soul-app test
 ```
 
+For a warm local Vitest session, run `pnpm --dir unified-dashboard exec vitest --standalone` in the worktree you are editing. Substitute another Vitest package as needed. Press `p` to filter by filename or `a` to run all tests, and `q` to quit. Start a separate session for each worktree.
+
 ## Playwright end-to-end tests and screenshots
 
 Install the Playwright Chromium browser once before running browser suites in `unified-dashboard`:

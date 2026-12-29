@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 import { act, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useDashboardStore, useBrowserNoticeOpener, openBrowserNoticeTarget, type SessionSummary } from "@seosoyoung/soul-ui";

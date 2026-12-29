@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buttonByText, click, createDomView, jsonResponse, selectOptionSync, settle, typeInto, waitFor, type DomView } from "../tests/dom_test_helpers";

@@ -57,5 +57,9 @@ jobs:
         run: node scripts/check-ts-guards.mjs soul-app/tsconfig.json
       - name: Typecheck app
         run: npx --no-install tsc --noEmit
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/soulstream-jest
+          key: jest-${{ runner.os }}-node24-${{ hashFiles('soul-app/package-lock.json', 'soul-app/jest.config.js', 'soul-app/babel.config.*') }}
       - name: Test app
         run: npm test -- --ci --maxWorkers=2 --testTimeout=60000

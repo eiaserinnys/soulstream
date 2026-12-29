@@ -6,7 +6,7 @@
  * soul-ui 스크롤 상자(ui/scroll-area.tsx)와 같은 공용 초점 클래스를 쓰는지
  * 확인하고, 초점 클래스 밖의 모양 클래스가 바뀌지 않았는지 함께 고정한다.
  *
- * @vitest-environment jsdom
+ * @vitest-environment happy-dom
  */
 
 import { createElement, type ReactElement } from "react";

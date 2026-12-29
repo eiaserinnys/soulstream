@@ -11,10 +11,18 @@ const __dirname = path.dirname(__filename);
 // packages/soul-ui/vitest.config.ts → 2단계 상위 = soulstream 루트
 const PROJECT_ROOT = path.resolve(__dirname, "../..");
 
+// Vitest disables dependency discovery. Prebundle these imports explicitly.
+const optimizer = {
+  enabled: true,
+  include: ["lucide-react", "@base-ui/react", "zod", "zustand", "@tanstack/react-query", "@soulstream/i18n"],
+};
+
 export default defineConfig({
+  resolve: { dedupe: ["zod", "zustand", "react", "react-dom"] },
   test: {
-    pool: "forks",
-    poolOptions: { forks: { execArgv: ["--max-old-space-size=1536"] } },
+    pool: "threads",
+    isolate: true,
+    deps: { optimizer: { ssr: optimizer, web: optimizer } },
     // 부하 중 워커 경쟁으로 기본 5초가 걸린다. 앱 jest 설정과 같은 60초를 쓴다.
     testTimeout: 60000,
     maxWorkers: 2,
@@ -30,16 +38,6 @@ export default defineConfig({
       "@shared": `${PROJECT_ROOT}/packages/soul-ui/src/shared`,
       "@seosoyoung/soul-ui": `${PROJECT_ROOT}/packages/soul-ui/src`,
       "zod": `${PROJECT_ROOT}/packages/soul-ui/node_modules/zod`,
-    },
-    server: {
-      deps: {
-        moduleDirectories: [
-          `${PROJECT_ROOT}/unified-dashboard/node_modules`,
-          `${PROJECT_ROOT}/packages/soul-ui/node_modules`,
-          "node_modules",
-        ],
-        inline: [/zustand/, /@hookform\/resolvers/, /zod/],
-      },
     },
   },
 });

@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 import { useCardBoardNoticeOpen } from "./notification-open";
 import { act, useState } from "react";
 import { type Root } from "react-dom/client";

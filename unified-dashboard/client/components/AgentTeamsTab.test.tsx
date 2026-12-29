@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { buttonByText, click, createDomView, enableReactAct, typeInto } from "../tests/dom_test_helpers";

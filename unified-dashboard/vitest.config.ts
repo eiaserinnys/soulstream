@@ -23,13 +23,21 @@ const soulUiAliases = {
 // 테스트는 isTauri 같은 순수 함수만 검증하므로 PWA·React plugin이 불필요하고,
 // inherit 시 빌드 사이드 이펙트가 테스트 시작에 영향을 줄 수 있다.
 // 본 config는 vite.config와 분리하여 minimal하게 유지한다(design-principles §1·§3).
+// Vitest disables dependency discovery. Prebundle these imports explicitly.
+const optimizer = {
+  enabled: true,
+  include: ["lucide-react", "@base-ui/react", "zod", "zustand", "@tanstack/react-query", "@soulstream/i18n"],
+};
+
 export default defineConfig({
   resolve: {
+    dedupe: ["zod", "zustand", "react", "react-dom"],
     alias: soulUiAliases,
   },
   test: {
-    pool: "forks",
-    poolOptions: { forks: { execArgv: ["--max-old-space-size=1536"] } },
+    pool: "threads",
+    isolate: true,
+    deps: { optimizer: { ssr: optimizer, web: optimizer } },
     // 부하 중 워커 경쟁으로 기본 5초가 걸린다. 앱 jest 설정과 같은 60초를 쓴다.
     testTimeout: 60000,
     maxWorkers: 2,
@@ -38,15 +46,5 @@ export default defineConfig({
     include: ["client/**/*.test.ts", "client/**/*.test.tsx"],
     environment: "node",
     alias: soulUiAliases,
-    server: {
-      deps: {
-        moduleDirectories: [
-          `${PROJECT_ROOT}/unified-dashboard/node_modules`,
-          `${PROJECT_ROOT}/packages/soul-ui/node_modules`,
-          "node_modules",
-        ],
-        inline: [/zustand/, /@hookform\/resolvers/, /zod/],
-      },
-    },
   },
 });

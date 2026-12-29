@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 import {afterEach,expect,it} from "vitest";
 import {cardWorkspaceLayout,cardWorkspaceLayoutForKey,resizeCardWorkspace} from "./card-workspace-layout";
 import {readV3CardWorkspaceLayout,writeV3CardWorkspaceLayout,V3_CARD_WORKSPACE_STORAGE_KEY} from "./v3-session-panel-width";

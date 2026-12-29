@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 import { act } from 'react';import { createRoot } from 'react-dom/client';import { beforeEach,expect,it,vi } from 'vitest';
 import { usePersistentSessionStartup } from './use-persistent-session-startup';
 import { setPersistentSessionLastSessionId,setPersistentSessionStartScreen } from '../lib/persistent-session-device-preferences';

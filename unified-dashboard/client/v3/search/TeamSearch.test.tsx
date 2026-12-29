@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useSearchSessionStore } from "../../lib/search-session-store";

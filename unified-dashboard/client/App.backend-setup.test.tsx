@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 import { act } from "react";
 import { navigateDashboard } from "./dashboard-navigation";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 import { act } from "react";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { persistentSessionDevicePreferenceKey } from "../lib/persistent-session-device-preferences";

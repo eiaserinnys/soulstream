@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 import { act } from 'react';import { createRoot } from 'react-dom/client';import { afterEach,expect,it,vi } from 'vitest';
 import { PersistentSessionEntry, PersistentSessionSwitch } from './PersistentSessionEntry';
 import { V3GlobalToolbar } from './V3GlobalToolbar';

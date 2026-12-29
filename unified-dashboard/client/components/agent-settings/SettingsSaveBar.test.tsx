@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 import { expect, it, vi } from "vitest";
 import { createDomView, enableReactAct } from "../../tests/dom_test_helpers";
 import { SettingsLeaveConfirm, SettingsSaveBar } from "./SettingsSaveBar";

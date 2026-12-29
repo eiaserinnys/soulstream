@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { expect, it, vi } from "vitest";

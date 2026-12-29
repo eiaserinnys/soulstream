@@ -1,4 +1,4 @@
-/** @vitest-environment jsdom */
+/** @vitest-environment happy-dom */
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { useSessionMenu } from "@seosoyoung/soul-ui";

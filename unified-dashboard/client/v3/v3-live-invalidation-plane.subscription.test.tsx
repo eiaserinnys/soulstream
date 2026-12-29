@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 import { act } from "react";
 import { flushSync } from "react-dom";
 import { type Root } from "react-dom/client";
