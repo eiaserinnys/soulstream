@@ -58,7 +58,10 @@ export type NodeEventIngressControllerOptions = {
 
 export class NodeEventIngressController {
   private tail: Promise<void> = Promise.resolve();
-  private readonly pending = new Map<string, Set<Record<string, unknown>>>();
+  private readonly coalescible = new Map<string, Set<{
+    firstSeq: number;
+    frame: Record<string, unknown>;
+  }>>();
   private accepting = true;
   private readonly watchdog: EventIngressFrameWatchdog;
 
@@ -69,23 +72,30 @@ export class NodeEventIngressController {
   }
 
   /**
-   * The outbox window bounds new batches from a healthy stream. A watchdog
-   * resend of a pending batch shares its original ACK or retryable rejection,
-   * so repeated timeouts do not grow the queue. Once a batch leaves the queue,
-   * the repository handles any later replay using its durable receipts.
+   * Coalesce identical pending frames while their response can still follow
+   * the worker's window order. A retryable rejection rewinds that window.
+   * The worker ignores tail ACKs before the retried head, so a newly queued
+   * head makes older tail copies ineligible to absorb resends.
    */
   enqueue(frame: Record<string, unknown>): void {
     if (!this.accepting) return;
-    const key = typeof frame.stream_id === "string" && Number.isSafeInteger(frame.first_seq)
-      ? JSON.stringify([frame.stream_id, frame.first_seq])
+    const streamId = frame.stream_id;
+    const firstSeq = frame.first_seq;
+    const entry = typeof firstSeq === "number" && Number.isSafeInteger(firstSeq)
+      ? { firstSeq, frame }
       : undefined;
-    if (key !== undefined) {
-      const candidates = this.pending.get(key);
+    if (typeof streamId === "string" && entry) {
+      const candidates = this.coalescible.get(streamId) ?? new Set();
       // Matching coordinates alone do not prove a resend. Let validation and
       // durable receipt handling see any frame whose content differs.
-      if (candidates && [...candidates].some(candidate => isDeepStrictEqual(candidate, frame))) return;
-      if (candidates) candidates.add(frame);
-      else this.pending.set(key, new Set([frame]));
+      for (const candidate of candidates) {
+        if (candidate.firstSeq === entry.firstSeq && isDeepStrictEqual(candidate.frame, frame)) return;
+      }
+      for (const candidate of candidates) {
+        if (candidate.firstSeq > entry.firstSeq) candidates.delete(candidate);
+      }
+      candidates.add(entry);
+      this.coalescible.set(streamId, candidates);
     }
     this.tail = this.tail.then(async () => await this.process(frame)).catch((error) => {
       this.options.logError(error, "Event ingress controller failed");
@@ -103,10 +113,10 @@ export class NodeEventIngressController {
         this.options.logError(sendError, "Event ingress transient failure report failed");
       }
     }).finally(() => {
-      if (key === undefined) return;
-      const candidates = this.pending.get(key);
-      candidates?.delete(frame);
-      if (candidates?.size === 0) this.pending.delete(key);
+      if (typeof streamId !== "string" || !entry) return;
+      const candidates = this.coalescible.get(streamId);
+      candidates?.delete(entry);
+      if (candidates?.size === 0) this.coalescible.delete(streamId);
     });
   }
 

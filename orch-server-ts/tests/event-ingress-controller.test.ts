@@ -257,7 +257,9 @@ describe("NodeEventIngressController", () => {
     });
 
     controller.enqueue(resultBatch as unknown as Record<string, unknown>);
+    controller.enqueue(structuredClone(resultBatch) as unknown as Record<string, unknown>);
     await controller.drain();
+    expect(commitBatch).toHaveBeenCalledTimes(1);
     controller.enqueue(resultBatch as unknown as Record<string, unknown>);
     controller.enqueue(tailBatch as unknown as Record<string, unknown>);
     await controller.drain();
@@ -288,6 +290,7 @@ describe("NodeEventIngressController", () => {
     });
 
     controller.enqueue(batch(1));
+    controller.enqueue(batch(1));
     await controller.drain();
     controller.stop();
 
@@ -302,6 +305,47 @@ describe("NodeEventIngressController", () => {
       retryable: true,
     });
     expect(close).not.toHaveBeenCalled();
+  });
+
+  it("ACKs the resent tail again after a rejected window head is retried", async () => {
+    let releaseTail!: () => void;
+    const tailGate = new Promise<void>(resolve => { releaseTail = resolve; });
+    let rejectedHead = false;
+    let nextAck = 1;
+    const committed = new Set<number>();
+    const ackOrder: number[] = [];
+    const controller = createController({
+      committer: {
+        async commitBatch(_nodeId: string, value: EventAppendBatch) {
+          if (value.first_seq === 1 && !rejectedHead) {
+            rejectedHead = true;
+            throw new Error("database unavailable");
+          }
+          if (value.first_seq === 2) await tailGate;
+          return value.events.map(envelope => {
+            const seq = envelope.source_seq;
+            const duplicateReceipt = committed.has(seq);
+            committed.add(seq);
+            return { envelope, eventId: seq + 100, duplicateReceipt };
+          });
+        },
+      },
+      send(frame: Record<string, unknown>) {
+        if (frame.status === 503) return;
+        const seq = Number(frame.acked_through);
+        ackOrder.push(seq);
+        // The worker ignores ACKs for later batches while its head is pending.
+        if (seq === nextAck) nextAck += 1;
+      },
+    });
+    for (const seq of [1, 2, 3, 4]) controller.enqueue(batch(seq));
+    await vi.waitFor(() => expect(rejectedHead).toBe(true));
+    for (const seq of [1, 2, 3, 4]) controller.enqueue(batch(seq));
+    releaseTail();
+    await controller.drain();
+
+    expect(ackOrder).toEqual([2, 3, 4, 1, 2, 3, 4]);
+    expect(nextAck).toBe(5);
   });
 
   it("dead-letters two deleted-session head events, warns, advances ACK, and keeps the connection", async () => {
