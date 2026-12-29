@@ -1,10 +1,9 @@
-import { clock24Options } from "@soulstream/i18n";
-import type { useTranslation } from "react-i18next";
-import type { CardNow } from "./card-types";
+import { clock24Options } from "../../../i18n/src/languages";
+import type { CardNowSystem } from "../../../wire-schema/src/card_now";
 
-type CardNowText = Pick<CardNow, "text" | "system"> & { updatedAt?: string; at?: string };
+type CardNowText = { text: string; system?: CardNowSystem | null; updatedAt?: string; at?: string };
 
-export function cardNowText(now: CardNowText, t: ReturnType<typeof useTranslation>["t"]): string {
+export function cardNowText(now: CardNowText, t: (key: string, options?: Record<string, unknown>) => string): string {
   const system = now.system;
   switch (system?.code) {
     case "assignmentChanged":

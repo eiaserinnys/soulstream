@@ -20,6 +20,7 @@ export function startTestContainer(options: {
   containerPort: number;
   env?: Record<string, string>;
   command?: string[];
+  dockerArgs?: string[];
   staleAfterMs?: number;
 }): PostgresTestContainerLease;
 

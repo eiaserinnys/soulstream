@@ -57,7 +57,7 @@ export interface CardCheckItem {
   effectiveCheck?: CardCheck | null;
 }
 export interface CardNow {
-  system?: { code: string } | null;
+  system?: import('../../../packages/wire-schema/src/card_now').CardNowSystem | null;
   text: string;
   turn: 'agent' | 'user' | 'outside';
   ask: string | null;
@@ -65,6 +65,7 @@ export interface CardNow {
   sessionId: string;
 }
 export interface CardNowHistoryEntry {
+  system?: CardNow['system'];
   id: string;
   text: string;
   turn: CardNow['turn'];

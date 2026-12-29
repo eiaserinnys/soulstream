@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { cardNowText } from '../../i18n/cardNowText';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CardDto } from '../../api/cardTypes';
@@ -30,7 +32,7 @@ function liveRow(line: ReportTimelineRowLine, card: CardDto): ReportTimelineRowL
   const status = card.status === 'blocked' && card.blockedKind === 'question' ? 'question' : card.status;
   const detail = card.status === 'done' || card.status === 'cancelled' || card.status === 'on_hold'
     ? ''
-    : ((card.now?.turn === 'user' && card.now.ask ? card.now.ask : card.now?.text) || card.blockedDetail || line.detail);
+    : ((card.now?.turn === 'user' && card.now.ask ? card.now.ask : cardNowText(card.now)) || card.blockedDetail || line.detail);
   return { ...line, status, title: card.title || line.title, detail };
 }
 
@@ -46,6 +48,7 @@ function statusCard(line: ReportTimelineRowLine): CardDto {
 }
 
 export function ReportTimelineRow({ line, presentation = 'default', onOpenCard }: Props) {
+  useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t, presentation), [t, presentation]);
   const openContentLink = useOpenContentLink();

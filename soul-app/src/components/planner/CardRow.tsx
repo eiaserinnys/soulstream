@@ -1,3 +1,4 @@
+import { cardNowText } from '../../i18n/cardNowText';
 import { isCardWaitingForSignIn } from '../../../../packages/soul-ui/src/lib/card-sign-in-wait';
 import {cardExecutionState,subscribeCardWrites} from '../../lib/card-transition';
 import { useMemo, useSyncExternalStore } from 'react';
@@ -164,7 +165,8 @@ function StandardCardRow({ api, card, onOpen, today, queueIndex, board = false }
     assignee, nodeId, model].filter(Boolean).join(' · ');
   const report = detail?.reports.reduce((latest, item) => !latest || item.createdAt >= latest.createdAt ? item : latest, undefined as typeof detail.reports[number] | undefined);
   const comment = detail?.comments?.reduce((latest, item) => !latest || item.createdAt >= latest.createdAt ? item : latest, undefined as NonNullable<typeof detail.comments>[number] | undefined);
-  const preview = (card.now?.text || report?.title || comment?.body || card.request).split('\n')[0];
+  const nowText = cardNowText(card.now);
+  const preview = (nowText || report?.title || comment?.body || card.request).split('\n')[0];
   const { transition, pending } = useCardTransition(api, card.id);
   const time = <Text style={styles.time} numberOfLines={1}>{formatRelativeTime(card.updatedAt)}</Text>;
   const complete = card.status === 'review' ? <GlassButton iconOnly size={board ? 'compact' : 'card'} borderRadius={t.foundation.radius.capsule} accessibilityLabel={translate('cards:complete')}
@@ -198,7 +200,7 @@ function StandardCardRow({ api, card, onOpen, today, queueIndex, board = false }
         <View style={styles.card}>{identityContent}</View>
         <AttachmentReadContextProvider context={{ type: 'card', id: card.id }}><View testID={`card-${card.id}-board-body`} style={{ paddingHorizontal: styles.card.paddingHorizontal, paddingBottom: styles.card.paddingVertical, gap: t.uiSpacing.md }}>
           <CardRequestView request={card.request} attachments={card.attachments} />
-          {card.now ? <Text testID={`card-${card.id}-now-preview`} style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }} numberOfLines={1}>{card.now.text}</Text>
+          {card.now ? <Text testID={`card-${card.id}-now-preview`} style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }} numberOfLines={1}>{nowText}</Text>
             : card.latestActivity ? <View style={{ gap: t.uiSpacing.xs }}>
             <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{translate(card.latestActivity.kind === 'report' ? 'app-cards:row.latestReport' : 'app-cards:row.latestInstruction')}</Text>
             {card.latestActivity.format === 'html' ? <CardReportView report={{ ...card.latestActivity, id: `${card.id}-activity`, cardId: card.id, title: '' }} />

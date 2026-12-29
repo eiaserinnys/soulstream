@@ -67,6 +67,7 @@ export interface CardRow {
 export interface CardReport { id: string; title: string; format: "markdown" | "html"; body: string; createdAt: string; sessionId: string | null }
 export interface CardQuestion {
   sessionId?: string | null;
+  answerPreview?: boolean;
   id: string; text: string; options: string[] | null; answer: string | null; askedAt: string; answeredAt: string | null;
   withdrawnAt?: string | null; withdrawalReason?: string | null;
   title?: string | null; kind?: CardQuestionKind; optionDetails?: CardQuestionOption[];

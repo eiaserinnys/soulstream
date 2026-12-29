@@ -21,6 +21,7 @@ it.each(["win32", "linux"] as const)("intersects tool permissions independently 
   expect(explicitTools(decision, "claude", agent, {})).toContain("ask_assistant");
   expect(explicitTools(decision, "claude", agent, {})).toContain("ask_person");
   expect(explicitTools(decision, "claude", agent, {})).toContain("librarian");
+  expect(explicitTools(decision, "claude", agent, {})).toContain("draft_answer");
   expect(explicitTools(decision, "claude", agent, {})).toContain("suggest_knowledge");
   expect(explicitTools(decision, "claude", agent, {})).not.toContain("list_sessions");
 });
