@@ -18,6 +18,7 @@ export default defineConfig({
       : undefined,
   },
   test: {
+    ...(process.env.CI === "true" ? {} : { maxWorkers: 2 }),
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test-setup.ts"],
