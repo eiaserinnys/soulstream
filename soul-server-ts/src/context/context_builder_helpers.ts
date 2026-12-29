@@ -34,7 +34,7 @@ import {
   joinInputMaterialSegments,
   type InputMaterialTextSegment,
 } from "./input_material_parts.js";
-import { resolvePrimarySessionFolderContext, type PrimarySessionFolderContext } from "./session_folder_context.js";
+import { resolvePrimarySessionFolderContext, type PrimarySessionFolderContext, type ResolvedSessionFolderRows, type RestrictedSessionFolderContext } from "./session_folder_context.js";
 
 export interface FolderChainEntry {
   id: string;
@@ -254,6 +254,7 @@ export async function resolveContextFilterContext(args: {
   nodeId: string;
   folderId?: string;
   bundle?: SessionStartBundle;
+  restricted?: RestrictedSessionFolderContext;
 }): Promise<{
   primaryFolder: PrimarySessionFolderContext | null;
   filterParameters: ContextFilterParameters;
@@ -264,6 +265,7 @@ export async function resolveContextFilterContext(args: {
     args.task.agentSessionId,
     args.folderId,
     args.bundle,
+    args.restricted,
   );
   return {
     primaryFolder,
@@ -272,6 +274,7 @@ export async function resolveContextFilterContext(args: {
 }
 
 export interface ResolvedSessionFolder {
+  rows?: ResolvedSessionFolderRows;
   folderId?: string;
   folderName?: string;
   folderPrompt?: string;
@@ -318,6 +321,7 @@ export async function resolveSessionFolder(args: {
     args.visibleFolderIds,
   );
   return {
+    rows: { session: sessionRow, folder: folderRow },
     folderId: folderRow.id,
     folderName: folderRow.name,
     folderPrompt: composeFolderPromptChain(chain),

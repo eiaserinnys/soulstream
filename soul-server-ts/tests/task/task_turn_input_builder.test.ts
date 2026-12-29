@@ -1765,12 +1765,14 @@ describe("Antigravity follow-up system contract", () => {
 });
 
 describe("Claude folder access", () => {
-  function setup(admin = false, withLookup = true) {
+  function setup(admin = false, withLookup = true, atomEnabled = false) {
     const folders = ["own", "parent", "hidden"].map((id, i, ids) => ({
       id, name: id, parent_folder_id: ids[i + 1] ?? null, archived: false,
       settings: { folderPrompt: id + " instructions" },
     }));
-    const session = { folder_id: "own" };
+    const session = { folder_id: "own", card_id: atomEnabled ? "card" : null };
+    const card = { id: "card", folderId: "own", assigneeSessionId: "sess-turn-input" };
+    const getCard = vi.fn(async () => ({ card }));
     const running = { sessions: [], total: 0 };
     const resumeContext = { session, runningSessions: running, folderSessions: running, predecessor: null };
     const visible = ["own", "parent"];
@@ -1781,14 +1783,17 @@ describe("Claude folder access", () => {
           bundle: startup ? { resumeContext, folders, assignedCardContext: assigned } as unknown as
             import("../../src/control_plane/session_data_host_client.js").SessionStartBundle : undefined });
     const getAllFolders = vi.fn(async () => folders.filter(f => !f.archived));
-    const db = { getSession: async () => session, getFolderById: async () => folders[0],
+    const getSession = vi.fn(async () => session);
+    const getFolderById = vi.fn(async () => folders[0]);
+    const db = { getSession, getFolderById, getCard,
       getGenerationCheckpointMaterial: async () => EMPTY_GENERATION_CHECKPOINT_MATERIAL,
       getTurnExcerpt: async () => "",
       getAssignedCardContext: async () => assigned,
       getAllFolders, getResumeContext: async () => resumeContext } as unknown as SessionDB;
     const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() } as unknown as Logger;
     const contextBuilder = new ExecutionContextBuilder(db, new AgentRegistry([claudeAgent]), {
-      nodeId: "test", atom: { enabled: false, serverUrl: "" }, ownerScope: withLookup ? ownerScope : undefined,
+      nodeId: "test", atom: { enabled: atomEnabled, serverUrl: "https://atom.test",
+        ruleRootIds: ["folder-rule", "card-rule"] }, ownerScope: withLookup ? ownerScope : undefined,
     }, logger);
     const builder = new TaskTurnInputBuilder({ contextBuilder, logger, initialMessagePublisher: {
       publishInitialMessages: vi.fn(), publishContextManifestBestEffort: vi.fn(),
@@ -1796,7 +1801,7 @@ describe("Claude folder access", () => {
     const task = makeTask(admin ? {} : { explicitTools: [] });
     const message = { text: "continue", user: "u" };
     const next = () => builder.prepareFollowupTurnInput(task, claudeAgent, [message]);
-    return { task, builder, contextBuilder, next, message, visible, folders, getAllFolders, ownerScope };
+    return { task, builder, contextBuilder, next, message, visible, folders, getAllFolders, ownerScope, getSession, getFolderById, getCard, card };
   }
 
   it.each([false, true])("uses the first turn's visible chain (waiting=%s)", async waiting => {
@@ -1829,6 +1834,43 @@ describe("Claude folder access", () => {
     expect((await next()).systemPrompt).not.toContain("parent instructions");
     visible.pop();
     expect(JSON.stringify(await next())).not.toContain("own instructions");
+  });
+
+
+  it("filters Atom rules by fresh follow-up folder and card visibility", async () => {
+    const { task, builder, visible, getSession, getFolderById, getAllFolders, getCard, card } = setup(false, true, true);
+    const agent: AgentProfile = { ...claudeAgent, atom_contexts: [
+      { node_id: "folder-rule", depth: 0, titles_only: false, applies_when: { folder_id: ["own"] } },
+      { node_id: "card-rule", depth: 0, titles_only: false, applies_when: { card_role: ["assignee"] } },
+    ] };
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async url => {
+      const nodeId = new URL(String(url)).pathname.split("/").at(-2);
+      return new Response(JSON.stringify({ markdown: nodeId + " instructions" }));
+    });
+    const next = () => builder.prepareFollowupTurnInput(task, agent, [{ text: "continue", user: "u" }]);
+    try {
+      const visibleInput = await next();
+      expect(visibleInput.systemPrompt).toContain("folder-rule instructions");
+      expect(visibleInput.systemPrompt).toContain("card-rule instructions");
+      expect(getSession).toHaveBeenCalledTimes(1);
+      expect(getFolderById).toHaveBeenCalledTimes(1);
+      expect(getAllFolders).toHaveBeenCalledTimes(1);
+      expect(getCard).toHaveBeenCalledTimes(1);
+
+      card.folderId = "hidden";
+      const hiddenCardInput = await next();
+      expect(hiddenCardInput.systemPrompt).toContain("folder-rule instructions");
+      expect(hiddenCardInput.systemPrompt).not.toContain("card-rule instructions");
+
+      visible.splice(visible.indexOf("own"), 1);
+      fetch.mockClear();
+      const hiddenFolderInput = await next();
+      expect(hiddenFolderInput.systemPrompt ?? "").not.toContain("folder-rule instructions");
+      expect(hiddenFolderInput.systemPrompt ?? "").not.toContain("card-rule instructions");
+      expect(fetch.mock.calls.some(([url]) => new URL(String(url)).pathname.endsWith("/compile"))).toBe(false);
+    } finally {
+      fetch.mockRestore();
+    }
   });
 
   it("rejects a restricted turn without an owner lookup", async () => {

@@ -256,13 +256,15 @@ export class ExecutionContextBuilder {
     const bundle = member?.bundle && { ...member.bundle,
       folders: member.bundle.folders.filter(folder => member.visible.includes(folder.id)),
     };
-    const { folderId, folderPrompt } = await resolveSessionFolder({
+    const visibleFolderIds = followup?.folderAccess?.admin === false ? followup.folderAccess.visible : undefined;
+    const { folderId, folderPrompt, rows } = await resolveSessionFolder({
       db: this.db, logger: this.logger, sessionId: task.agentSessionId,
       preloadedSession: bundle?.resumeContext.session, preloadedFolders: bundle?.folders,
-      visibleFolderIds: followup?.folderAccess?.admin === false ? followup.folderAccess.visible : undefined,
+      visibleFolderIds,
     });
     const { filterParameters } = await resolveContextFilterContext({
       db: this.db, logger: this.logger, task, agent, nodeId: this.cfg.nodeId, folderId, bundle,
+      restricted: visibleFolderIds ? { rows: rows ?? null, visibleFolderIds } : undefined,
     });
     const agentAtomMarkdown = (await compileAtomContext(
       this.cfg.atom, await this.scopeAtomSpecs(task, extractAgentAtomContextSpecs(agent)), this.logger, filterParameters,
