@@ -35,6 +35,9 @@ export function registerTeamSearch(app: FastifyInstance, options: TeamSearchOpti
         controller.signal,
         deadline,
         async () => person,
+        undefined,
+        undefined,
+        { allowArchivedCardNumberLookup: true },
       );
     };
     let timer: NodeJS.Timeout;

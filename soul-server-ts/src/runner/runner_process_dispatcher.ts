@@ -1324,6 +1324,7 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
     if (!this.outbox || !execution) return;
     await this.ensurePump();
     const pending = await this.outbox.readPendingIpcFrames();
+    let lastPushed: number | undefined;
     for (const entry of pending) {
       // The storage worker answers a message round trip later, so this read can
       // land after the next execution is installed and describe rows the host
@@ -1331,8 +1332,12 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
       // and the new execution's own replay reads them fresh.
       if (this.activeExecution !== execution) return;
       if (!this.pushActiveFrame(entry.frame, entry.frame_seq)) continue;
-      const record = await this.outbox.readRecord(entry.outbox_source_seq);
-      if (record) this.latestPendingRecord = record;
+      lastPushed = entry.outbox_source_seq;
+    }
+    // Only the final accepted frame determines the pending record.
+    if (lastPushed !== undefined) {
+      const record = await this.outbox.readRecord(lastPushed);
+      if (record && this.activeExecution === execution) this.latestPendingRecord = record;
     }
   }
 

@@ -33,15 +33,16 @@ export function registerBoardHttpAudit(
   app.addHook("preSerialization", async (request, reply, payload) => {
     const route = request.routeOptions.url;
     const [, prefix, collection] = route?.split("/") ?? [];
-    const search = route === "/cogito/search" || route === "/api/team-search";
+    const cardSearch = route === "/api/cards/search";
+    const search = cardSearch || route === "/cogito/search" || route === "/api/team-search";
     if (!search && (prefix !== "api" || !collection || !Object.hasOwn(boardRoutes, collection))) return payload;
-    const [kind, param] = search ? ["board", ""] : boardRoutes[collection as keyof typeof boardRoutes];
+    const [kind, param] = search ? [cardSearch ? "card" : "board", ""] : boardRoutes[collection as keyof typeof boardRoutes];
     const params = isRecord(request.params) ? request.params : {};
     const target = typeof params[param] === "string" ? params[param] : undefined;
     const data = isRecord(payload) ? payload : {};
     const detail = isRecord(data.detail) ? data.detail : data;
     const error = isRecord(detail.error) ? detail.error : detail;
-    const refused = reply.statusCode === 403;
+    const refused = reply.statusCode === 403 || (cardSearch && reply.statusCode === 401);
     if (refused && request.authRefusalAudited) return payload;
     if (!refused && (request.method !== "GET" || reply.statusCode >= 300)) return payload;
     const row = isRecord(data[kind]) ? data[kind] : data;
@@ -53,7 +54,7 @@ export function registerBoardHttpAudit(
     const record = audit[type];
     if (!record) return payload;
     const entry = {
-      action: `${kind}.${refused ? "authorize" : search ? "search" : type === "recordSearch" ? "list" : "read"}`,
+      action: `${kind}.${refused && !cardSearch ? "authorize" : search ? "search" : type === "recordSearch" ? "list" : "read"}`,
       channel: requestAuditChannel(request),
       itemKind: kind,
       itemId: target ?? itemId(row),

@@ -93,7 +93,9 @@ async function inspect(deps: Atom, user: string, node: string) {
   const config = await deps.config();
   const url = config.atom_server_url.trim().replace(/\/+$/, "");
   if (!config.atom_enabled || !url || !deps.issuer) return;
-  const place = await readPlace(deps, user, node, () => { throw new AtomUnavailable(); });
+  const place = await readPlace(deps, user, node, () => {
+    throw new AtomUnavailable();
+  });
   if (!place || place.linked) return;
   const rights = await cardAccess(sql, url, deps.issuer, [place.card]);
   if (rights === "Atom unavailable.") throw new AtomUnavailable();
@@ -105,7 +107,55 @@ async function inspect(deps: Atom, user: string, node: string) {
     >`SELECT f.id,u.is_admin FROM folders f JOIN users u ON u.id=${user} WHERE f.kind='knowledge' AND NOT f.archived`;
     if (!knowledge || (!knowledge.is_admin && !(await readFolderPolicy(sql, user)).allows(knowledge.id, "use"))) return;
   }
-  return { place, direct, suggestionTarget: direct ? undefined : await placement(sql, null, rights.readers, rights.writers) };
+  return {
+    place,
+    direct,
+    suggestionTarget: direct ? undefined : await placement(sql, null, rights.readers, rights.writers),
+  };
+}
+
+export async function personalCaller(
+  options: Parameters<McpToolHandler>[0],
+  ctx: Parameters<McpToolHandler>[2],
+  known: (id: string) => void,
+) {
+  const session = ctx.callerSessionId,
+    deps = options.librarian;
+  if (
+    !session ||
+    ctx.principal !== "internal" ||
+    ctx.systemCaller ||
+    ctx.ownedAgent ||
+    ctx.oauthPerson ||
+    ctx.externalCaller ||
+    !options.teamSearch ||
+    !deps?.config ||
+    !deps.issuer
+  )
+    return null;
+  const who = await identify(options.teamSearch, session);
+  if (!("id" in who)) return null;
+  const user = who.id;
+  known(user);
+  const sql = await deps.sql();
+  const [person] = await sql<
+    { id: string; lang: string; is_admin: boolean }[]
+  >`SELECT f.id,p.prefs->>'language' AS lang,u.is_admin FROM users u
+ JOIN folders f ON f.kind='home' AND f.home_user_id=u.id AND NOT f.archived
+ LEFT JOIN user_preferences p ON p.email=u.email WHERE u.id=${user} AND NOT u.disabled`;
+  if (!person) return null;
+  let language: Language = "en";
+  if (person.lang === "ko" || person.lang === "ja" || person.lang === "zh-Hans") language = person.lang;
+  const [assistant] = await sql`WITH RECURSIVE chain AS (
+ SELECT session_id,caller_session_id FROM sessions WHERE session_id=${session}
+ UNION SELECT s.session_id,s.caller_session_id FROM sessions s JOIN chain c ON c.caller_session_id=s.session_id)
+ SELECT 1 FROM sessions s WHERE s.session_id=${session}
+ AND s.agent_owner_user_id=${user} AND s.pas_kind IN ('main','extra')
+ AND NOT EXISTS(SELECT 1 FROM chain JOIN steering_launch_invokers m ON m.launch_kind='session' AND m.launch_id=${askPrefix} || chain.session_id)`;
+  if (!assistant) return null;
+  const others = await sql<{ id: string }[]>`SELECT id FROM users WHERE NOT disabled AND NOT is_admin AND id<>${user}`;
+  for (const other of others) if ((await readFolderPolicy(sql, other.id)).allows(person.id, "view")) return null;
+  return { user, sql, person, language, deps, config: deps.config };
 }
 
 export const offerKnowledge: McpToolHandler = async (options, args, ctx) => {
@@ -116,31 +166,13 @@ export const offerKnowledge: McpToolHandler = async (options, args, ctx) => {
     return errorResult(message);
   };
   try {
-    const session = ctx.callerSessionId,
-      deps = options.librarian;
-    if (
-      !session ||
-      ctx.principal !== "internal" ||
-      ctx.systemCaller ||
-      ctx.ownedAgent ||
-      ctx.oauthPerson ||
-      ctx.externalCaller ||
-      !options.teamSearch ||
-      !deps?.config ||
-      !deps.issuer
-    )
-      return deny();
-    const who = await identify(options.teamSearch, session);
-    if (!("id" in who)) return deny();
-    user = who.id;
-    const sql = await deps.sql();
-    const [person] = await sql<
-      { id: string; lang: string; is_admin: boolean }[]
-    >`SELECT f.id,p.prefs->>'language' AS lang,u.is_admin FROM users u
- JOIN folders f ON f.kind='home' AND f.home_user_id=u.id AND NOT f.archived
- LEFT JOIN user_preferences p ON p.email=u.email WHERE u.id=${user} AND NOT u.disabled`;
-    if (!person) return deny();
-    if (person.lang === "ko" || person.lang === "ja" || person.lang === "zh-Hans") language = person.lang;
+    const caller = await personalCaller(options, ctx, (id) => {
+      user = id;
+    });
+    if (!caller) return deny();
+    const { sql, person, deps } = caller;
+    user = caller.user;
+    language = caller.language;
     const { card_id: source, place_node_id: node, title, body, reason } = args;
     if (
       typeof source !== "string" ||
@@ -157,20 +189,12 @@ export const offerKnowledge: McpToolHandler = async (options, args, ctx) => {
       return deny();
     const request = body + "\n\n[/?card=" + source + "](/?card=" + source + ")";
     if ([...request].length > 8000) return deny();
-    const [card] = await sql<{ folder_id: string }[]>`WITH RECURSIVE chain AS (
- SELECT session_id,caller_session_id FROM sessions WHERE session_id=${session}
- UNION SELECT s.session_id,s.caller_session_id FROM sessions s JOIN chain c ON c.caller_session_id=s.session_id)
- SELECT c.folder_id FROM cards c JOIN sessions s ON s.session_id=${session}
- WHERE s.agent_owner_user_id=${user} AND s.pas_kind IN ('main','extra')
- AND c.id=${source} AND c.created_by_user_id=${user} AND c.status='done' AND NOT c.archived
- AND NOT EXISTS(SELECT 1 FROM chain JOIN steering_launch_invokers m ON m.launch_kind='session' AND m.launch_id=${askPrefix} || chain.session_id)`;
+    const [card] = await sql<
+      { folder_id: string }[]
+    >`SELECT folder_id FROM cards WHERE id=${source} AND created_by_user_id=${user} AND status='done' AND NOT archived`;
     if (!card || (!person.is_admin && !(await readFolderPolicy(sql, user)).allows(card.folder_id, "view")))
       return deny();
-    const others = await sql<
-      { id: string }[]
-    >`SELECT id FROM users WHERE NOT disabled AND NOT is_admin AND id<>${user}`;
-    for (const other of others) if ((await readFolderPolicy(sql, other.id)).allows(person.id, "view")) return deny();
-    const target = await inspect({ sql: deps.sql, config: deps.config, issuer: deps.issuer }, user, node);
+    const target = await inspect({ sql: deps.sql, config: caller.config, issuer: deps.issuer }, user, node);
     const service = await options.cards.cardServiceProvider?.();
     if (!target || !service) return deny();
     const {
@@ -230,13 +254,18 @@ export async function answerOffer(
   const b = original.binding,
     m = messages[b.language];
   const audit = {
-    ...await boardAuditActor(sql, actor),
+    ...(await boardAuditActor(sql, actor)),
     channel: actor.auditChannel ?? "web",
     itemKind: "card" as const,
     itemId: card.id,
   };
   function reject(message: string = m.changed): never {
-    throw new AnswerRefusal(message, { ...audit, action: "knowledge.refused", subjectUserId: audit.userId !== b.user || !isDirectPerson(actor) ? b.user : undefined, reason: b.node });
+    throw new AnswerRefusal(message, {
+      ...audit,
+      action: "knowledge.refused",
+      subjectUserId: audit.userId !== b.user || !isDirectPerson(actor) ? b.user : undefined,
+      reason: b.node,
+    });
   }
   const [person] = await sql<
     { email: string }[]

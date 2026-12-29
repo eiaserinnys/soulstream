@@ -1,3 +1,5 @@
+import { normalizeBoardAccess, visibleBoardFolderIds, type BoardAccess } from "../board/board_access.js";
+import { parseCardSearchQuery, type CardSearchMatchSource } from "@soulstream/search-contract";
 import {createHash} from "node:crypto";
 import {projectTransitions,type Presets} from "./card_policy.js";
 import type { CardRow, FolderActorParams, SqlClient } from "./control_plane/card_types.js";
@@ -50,7 +52,7 @@ const getInputSchema = z.object({
 export type CardMcpListInput = z.infer<typeof listInputSchema>;
 export type CardMcpSearchInput = z.infer<typeof searchInputSchema>;
 export type CardMcpGetInput = z.infer<typeof getInputSchema>;
-export type CardMcpSearchMatchSource = "number" | "title" | "now" | "items" | "request" | "brief" | "notes" | "reports" | "comments";
+export type CardMcpSearchMatchSource = CardSearchMatchSource;
 export type CardMcpListCard = {
   id: string;
   number: number | null;
@@ -69,6 +71,9 @@ export type CardMcpListCard = {
 export type CardMcpSearchResult = CardMcpListCard & {
   folderId: string;
   now: unknown;
+  folderName: string;
+  archived: boolean;
+  exactNumberPin: boolean;
   matchSource: CardMcpSearchMatchSource;
   snippet: string;
 };
@@ -107,13 +112,56 @@ function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
   return result.data;
 }
 
-function buildCardSearchSnippet(text: string, tokens: readonly string[]): string {
+// Match the CJK ranges used by PostgreSQL text_search_terms.
+const indexedSearchRuns = /([ᄀ-ᇿꥠ-꥿ힰ-퟿가-힣ぁ-ヿ㐀-䶿一-鿿]+)|([^ᄀ-ᇿꥠ-꥿ힰ-퟿가-힣ぁ-ヿ㐀-䶿一-鿿\s\p{P}\p{S}]+)/gu;
+
+function indexedSnippetTerms(tokens: readonly string[]) {
+  const words = new Set<string>();
+  const cjkTerms = new Set<string>();
+  for (const token of tokens) {
+    for (const [, cjk, word] of token.normalize("NFKC").toLowerCase().matchAll(indexedSearchRuns)) {
+      if (cjk) {
+        for (let i = 0; i < Math.max(1, cjk.length - 1); i++) cjkTerms.add(cjk.slice(i, i + 2));
+      } else if (word) {
+        words.add(word);
+      }
+    }
+  }
+  return { words, cjkTerms };
+}
+
+function buildCardSearchSnippet(text: string, tokens: readonly string[], indexed?: ReturnType<typeof indexedSnippetTerms>): string {
   const normalized = text.replace(/\s+/g, " ").trim();
-  const lower = normalized.toLowerCase();
-  const firstMatch = tokens.map((token) => lower.indexOf(token.toLowerCase()))
-    .filter((position) => position >= 0)
-    .reduce((first, position) => Math.min(first, position), Number.POSITIVE_INFINITY);
-  if (!Number.isFinite(firstMatch)) return normalized.slice(0, 160);
+  const findMatch = (value: string) => {
+    const literalMatch = tokens.map((token) => value.indexOf(token.toLowerCase()))
+      .filter((position) => position >= 0)
+      .reduce((first, position) => Math.min(first, position), Number.POSITIVE_INFINITY);
+    if (Number.isFinite(literalMatch) || !indexed) return literalMatch;
+    for (const match of value.matchAll(indexedSearchRuns)) {
+      const [, cjk, word] = match;
+      if (word && indexed.words.has(word)) return match.index;
+      if (!cjk) continue;
+      const offsets = [...indexed.cjkTerms].map((term) => cjk.indexOf(term)).filter((offset) => offset >= 0);
+      if (offsets.length > 0) return match.index + Math.min(...offsets);
+    }
+    return Number.POSITIVE_INFINITY;
+  };
+  let firstMatch = findMatch(normalized.toLowerCase());
+  if (!Number.isFinite(firstMatch)) {
+    const canonicalMatch = findMatch(normalized.normalize("NFKC").toLowerCase());
+    if (!Number.isFinite(canonicalMatch)) return normalized.slice(0, 160);
+
+    // Map a compatibility match back to the original text for display.
+    let canonicalOffset = 0;
+    for (const { segment, index } of new Intl.Segmenter().segment(normalized)) {
+      canonicalOffset += segment.normalize("NFKC").toLowerCase().length;
+      if (canonicalOffset > canonicalMatch) {
+        firstMatch = index;
+        break;
+      }
+    }
+    if (!Number.isFinite(firstMatch)) return normalized.slice(0, 160);
+  }
   const start = Math.max(0, firstMatch - 64);
   const end = Math.min(normalized.length, start + 160);
   return `${start > 0 ? "..." : ""}${normalized.slice(start, end).trim()}${end < normalized.length ? "..." : ""}`;
@@ -257,11 +305,12 @@ export class CardMcpReadService {
     this.repository = new CardMcpReadRepository(sql);
   }
 
-  async listCards(input: CardMcpListInput, allowedFolderIds: readonly string[] | null): Promise<CardMcpListResponse> {
+  async listCards(input: CardMcpListInput, allowedFolderIds: readonly string[] | null,
+    options: Pick<CardMcpSearchQuery, "deadlineAt"> = {}): Promise<CardMcpListResponse> {
     const parsed = parseInput(listInputSchema, input);
     if (parsed.query !== undefined) {
       const searched = await this.searchCards({ query: parsed.query, folder_id: parsed.folder_id,
-        status: parsed.status, limit: parsed.limit }, allowedFolderIds);
+        status: parsed.status, limit: parsed.limit }, allowedFolderIds, options);
       return { cards: searched.results, nextCursor: null, truncated: searched.truncated };
     }
     const folderId = parsed.folder_id ?? null;
@@ -290,7 +339,17 @@ export class CardMcpReadService {
     };
   }
 
-  async searchCards(input: CardMcpSearchInput, allowedFolderIds: readonly string[] | null, signal?: AbortSignal): Promise<CardMcpSearchResponse> {
+  async allowedSearchFolders(access: BoardAccess, deadlineAt: number): Promise<readonly string[] | null> {
+    if (!access.restricted) return null;
+    return [...visibleBoardFolderIds(normalizeBoardAccess(access), await this.repository.listSearchFolders(deadlineAt))];
+  }
+
+  async searchCards(
+    input: CardMcpSearchInput,
+    allowedFolderIds: readonly string[] | null,
+    options: Pick<CardMcpSearchQuery, "matchMode" | "archiveScope" | "includeArchived" |
+      "allowPureNumberArchiveBypass" | "statuses" | "includeClosed" | "deadlineAt" | "signal"> = {},
+  ): Promise<CardMcpSearchResponse> {
     const parsed = parseInput(searchInputSchema, input);
     const query: CardMcpSearchQuery = {
       query: parsed.query,
@@ -298,10 +357,14 @@ export class CardMcpReadService {
       status: parsed.status ?? null,
       limit: parsed.limit ?? 20,
       allowedFolderIds,
+      ...options,
     };
-    const result = await this.repository.searchCards(query, signal);
-    const tokens = parsed.query.trim().split(/\s+/).filter(Boolean)
-      .map((token) => /^#\d+$/.test(token) ? token.slice(1) : token);
+    const result = await this.repository.searchCards(query);
+    const tokens = [
+      ...parsed.query.trim().split(/\s+/).filter(Boolean),
+      ...(parseCardSearchQuery(parsed.query)?.tokens ?? []),
+    ];
+    const indexedTerms = query.matchMode === "indexed" ? indexedSnippetTerms(tokens) : undefined;
     const results = result.rows.map((row) => ({
       ...serializeCardRow({
         id: row.id, number: row.number, folder_id: row.folder_id, title: row.title, status: row.status, now: row.now,
@@ -309,8 +372,11 @@ export class CardMcpReadService {
         assignee_session_id: row.assignee_session_id, assignee_user_id: row.assignee_user_id, updated_at: row.updated_at,
         ...(row.dependsOn !== undefined ? { dependsOn: row.dependsOn } : {}),
       }) as CardMcpSearchResult,
+      folderName: row.folder_name,
+      archived: row.archived,
+      exactNumberPin: row.exact_number_pin,
       matchSource: row.match_source as CardMcpSearchMatchSource,
-      snippet: buildCardSearchSnippet(row.snippet_text, tokens),
+      snippet: buildCardSearchSnippet(row.snippet_text, tokens, indexedTerms),
     }));
     return { query: parsed.query, results, truncated: result.truncated };
   }

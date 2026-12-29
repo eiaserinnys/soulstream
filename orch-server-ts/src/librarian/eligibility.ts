@@ -1,3 +1,5 @@
+import { branchMappings, scopedMatches, terms } from "./team_scope.js";
+import { cardAccess } from "./card_access.js";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import { readPersistentEnabled } from "@soulstream/wire-schema/persistent-session-settings";
 import { AtomAdminError, createAtomAdminClient } from "../atom/atom_admin_client.js";
@@ -19,6 +21,7 @@ export type Checks = {
 async function checkKey(sql: LivePostgresSql, checks: Checks, node: string, agent: string) {
   let keyId: string;
   let snapshotRevision: number;
+  let search: (url: string, query: string, root: string, deadline: number) => Promise<unknown>;
   let readCard: (url: string, id: string, deadline: number) => Promise<boolean>;
   try {
     const { display, runtime, revision } = await buildNodeSnapshot(sql, node, checks.hostSecrets());
@@ -54,6 +57,8 @@ async function checkKey(sql: LivePostgresSql, checks: Checks, node: string, agen
     if (resolved?.allow_in_sandbox !== true) return "sandbox_denied";
     const key = isRecord(resolved.headers) ? resolved.headers[keys[0]![0]] : null;
     if (typeof key !== "string" || !key) return "wrong_key_link";
+    search = (url, query, root, deadline) =>
+      call(url, key, deadline, "search_cards", { query, root_node_id: root, strategy: "strict", limit: 10 });
     readCard = (url, card, deadline) => canReadCard(url, key, card, deadline);
   } catch {
     // Snapshot exceptions may include resolved credentials. Only expose a fixed code.
@@ -72,20 +77,24 @@ async function checkKey(sql: LivePostgresSql, checks: Checks, node: string, agen
     // Group-follow permissions are synced to Atom as grants on the profile key.
     const writes = (await client.grants()).filter((g) => g.key_id === keyId && g.level === "write");
     if (writes.length) {
-      const branches = await sql<{ atom_node_id: string }[]>`
-        WITH RECURSIVE knowledge(id) AS (
-          SELECT id FROM folders WHERE kind='knowledge'
-          UNION
-          SELECT f.id FROM folders f JOIN knowledge k ON f.parent_folder_id=k.id
-        )
-        SELECT m.atom_node_id FROM atom_branch_mappings m JOIN knowledge k ON m.folder_id=k.id`;
-      const allowed = new Set(branches.map((b) => b.atom_node_id));
-      if (writes.some((g) => !allowed.has(g.node_id))) return "write_outside_knowledge";
+      const allowed = await branchMappings(sql);
+      if (writes.some((g) => !allowed.get(g.node_id))) return "write_outside_knowledge";
     }
     return {
       node,
       agent,
       snapshotRevision,
+      async checkTeam(query: string, user: string, issuer: string, deadline: number) {
+        const tree = await client.branchTree(AbortSignal.timeout(Math.max(1, deadline - Date.now())), true);
+        const ids = await scopedMatches(sql, tree, (root) => search(url, query, root, deadline));
+        for (const id of ids) {
+          if (Date.now() >= deadline) throw Error();
+          const access = await cardAccess(sql, url, issuer, [id]);
+          if (typeof access === "string") throw Error();
+          if (!access.readers.has(user)) return { result: "limited" as const, access };
+        }
+        return { result: ids.size ? ("found" as const) : ("not_found" as const) };
+      },
       readCard: (card: string, deadline: number) => readCard(url, card, deadline),
     };
   } catch (error) {
@@ -132,32 +141,66 @@ export async function checkLibrarian(sql: LivePostgresSql, checks: Checks, id: s
 // Return a capability, never a resolved header or Atom content.
 async function canReadCard(url: string, key: string, id: string, deadline: number) {
   try {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) return false;
-    const response = await fetch(new URL(url + "/mcp"), {
-      method: "POST",
-      redirect: "error",
-      signal: AbortSignal.timeout(Math.min(3000, remaining)),
-      headers: { "x-api-key": key, "content-type": "application/json", accept: "application/json, text/event-stream" },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name: "get_card", arguments: { card_id: id } },
-      }),
-    });
-    if (!response.ok) return false;
-    const body = await response.text();
-    const data = response.headers.get("content-type")?.includes("text/event-stream")
-      ? body
-          .split("\n")
-          .find((line) => line.startsWith("data: "))
-          ?.slice(6)
-      : body;
-    if (!data) return false;
-    const reply = JSON.parse(data);
-    return !reply.error && !reply.result.isError && JSON.parse(reply.result.content[0].text).id === id;
+    return (await call(url, key, deadline, "get_card", { card_id: id })).id === id;
   } catch {
     return false;
+  }
+}
+
+async function call(url: string, key: string, deadline: number, name: string, args: Record<string, unknown>) {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw Error();
+  const response = await fetch(new URL(url + "/mcp"), {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(Math.min(3000, remaining)),
+    headers: { "x-api-key": key, "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name, arguments: args },
+    }),
+  });
+  if (!response.ok) throw Error();
+  const body = await response.text();
+  const data = response.headers.get("content-type")?.includes("text/event-stream")
+    ? body
+        .split("\n")
+        .find((line) => line.startsWith("data: "))
+        ?.slice(6)
+    : body;
+  if (!data) throw Error();
+  const reply = JSON.parse(data);
+  if (reply.error || reply.result.isError) throw Error();
+  return JSON.parse(reply.result.content[0].text);
+}
+
+export async function checkTeam(sql: LivePostgresSql, checks: Checks, issuer: string, user: string, question: string) {
+  const unavailable = { result: "unavailable" as const };
+  const query = terms(question);
+  if (!query) return unavailable;
+  const deadline = Date.now() + 4500;
+  async function run() {
+    const [setting] = await sql<
+      { id: string }[]
+    >`SELECT value->>'session_id' AS id FROM system_settings WHERE setting_key='librarian'`;
+    if (!setting?.id) return unavailable;
+    const checked = await checkLibrarian(sql, checks, setting.id, false);
+    if (typeof checked === "string" || Date.now() >= deadline) return unavailable;
+    return checked.checkTeam(query!, user, issuer, deadline);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      run(),
+      new Promise<typeof unavailable>((resolve) => {
+        timer = setTimeout(() => resolve(unavailable), 4500);
+      }),
+    ]);
+  } catch {
+    return unavailable;
+  } finally {
+    clearTimeout(timer);
   }
 }

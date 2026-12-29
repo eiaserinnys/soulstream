@@ -1,4 +1,5 @@
-import { createHash, generateKeyPairSync, randomBytes, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { createHash, generateKeyPair, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import middie from "@fastify/middie";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -551,7 +552,7 @@ async function getOrCreateOAuthKeys(sql: SqlClient): Promise<{ jwks: NonNullable
     SELECT payload FROM oauth_entities WHERE kind = 'ServerKey' AND id = 'primary'
   `;
   if (rows[0]) return rows[0].payload;
-  const key = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "jwk" });
+  const key = (await promisify(generateKeyPair)("rsa", { modulusLength: 2048 })).privateKey.export({ format: "jwk" });
   const payload = { jwks: { keys: [{ ...key, use: "sig", alg: "RS256", kid: randomBytes(16).toString("hex") }] }, cookieKeys: [randomBytes(32).toString("base64url")] };
   await sql`INSERT INTO oauth_entities (kind, id, payload) VALUES ('ServerKey', 'primary', ${sql.json(payload)}) ON CONFLICT DO NOTHING`;
   const stored = await sql<{ payload: typeof payload }[]>`SELECT payload FROM oauth_entities WHERE kind = 'ServerKey' AND id = 'primary'`;

@@ -138,64 +138,50 @@ export class SessionDeliveryRecoveryRepository {
         transaction as unknown as SqlClient,
         superseded.map((row) => row.delivery_id),
       );
-      const due = await transaction<SessionDeliveryRow[]>`
-        SELECT delivery.*
-        FROM session_deliveries AS delivery
-        WHERE (
-          (delivery.intent = 'completion_notification'
-            AND delivery.source = 'completion_notifier')
-          OR (delivery.intent = 'runtime_followup'
-            AND delivery.source = 'claude_runtime_task_followup')
-          OR delivery.intent IN ('durable_next_turn', 'human_live_steer')
-        )
-          AND delivery.state = 'pending'
-          AND delivery.next_attempt_at <= NOW()
-        ORDER BY delivery.next_attempt_at, delivery.created_at, delivery.enqueue_sequence
-        FOR UPDATE OF delivery SKIP LOCKED
-        LIMIT ${limit}
-      `;
-      const claimed: SessionDeliveryRow[] = [];
-      for (const row of due) {
-        let targetSessionId = row.target_session_id;
-        if (targetSessionId) {
-          const targets = await transaction<Array<{ session_id: string }>>`
-            SELECT session_id FROM sessions WHERE session_id = ${targetSessionId}
-          `;
-          targetSessionId = targets[0]?.session_id ?? null;
-        }
-        if (!targetSessionId) {
-          const deferred = await transaction<Array<
-            Pick<SessionDeliveryRow, "aggregate_state">
-          >>`
-            UPDATE session_deliveries
-            SET ${deliveryRetryOrDeadLetterSet(transaction as unknown as SqlClient, {
-              reason: "no_current_target",
-              retryState: "pending",
-            })}
-            WHERE delivery_id = ${row.delivery_id} AND state = 'pending'
-            RETURNING aggregate_state
-          `;
-          await appendSessionDeliveryAttempt(transaction as unknown as SqlClient, {
-            deliveryId: row.delivery_id,
-            outcome: deferred[0]
-              ? attemptOutcomeFor(deferred[0])
-              : "retryable",
-            reason: "no_current_target",
-          });
-          continue;
-        }
-        const updated = await transaction<SessionDeliveryRow[]>`
+      return await transaction<SessionDeliveryRow[]>`
+        WITH due AS (
+          SELECT delivery.delivery_id, delivery.target_session_id, delivery.next_attempt_at,
+                 delivery.created_at, delivery.enqueue_sequence
+          FROM session_deliveries AS delivery
+          WHERE (
+            (delivery.intent = 'completion_notification'
+              AND delivery.source = 'completion_notifier')
+            OR (delivery.intent = 'runtime_followup'
+              AND delivery.source = 'claude_runtime_task_followup')
+            OR delivery.intent IN ('durable_next_turn', 'human_live_steer')
+          )
+            AND delivery.state = 'pending'
+            AND delivery.next_attempt_at <= NOW()
+          ORDER BY delivery.next_attempt_at, delivery.created_at, delivery.enqueue_sequence
+          FOR UPDATE OF delivery SKIP LOCKED
+          LIMIT ${limit}
+        ), deferred AS (
           UPDATE session_deliveries
-          SET target_session_id = ${targetSessionId}, state = 'claimed',
-              claimed_at = NOW(), attempt_token = ${attemptToken},
+          SET ${deliveryRetryOrDeadLetterSet(transaction as unknown as SqlClient, {
+            reason: "no_current_target", retryState: "pending",
+          })}
+          WHERE delivery_id IN (SELECT delivery_id FROM due WHERE target_session_id IS NULL)
+          RETURNING delivery_id, attempt_token, payload_hash, aggregate_state
+        ), attempts AS (
+          INSERT INTO session_delivery_attempts
+            (delivery_id, attempt_number, attempt_token, payload_hash, outcome, reason)
+          SELECT d.delivery_id, COALESCE((SELECT MAX(a.attempt_number) + 1
+            FROM session_delivery_attempts a WHERE a.delivery_id = d.delivery_id), 1),
+            d.attempt_token, d.payload_hash,
+            CASE WHEN d.aggregate_state = 'dead_letter' THEN 'rejected' ELSE 'retryable' END,
+            'no_current_target'
+          FROM deferred d
+        ), claimed AS (
+          UPDATE session_deliveries
+          SET state = 'claimed', claimed_at = NOW(), attempt_token = ${attemptToken},
               attempt_expires_at = NOW() + (${attemptTtlMs}::double precision * INTERVAL '1 millisecond'),
               updated_at = NOW()
-          WHERE delivery_id = ${row.delivery_id} AND state = 'pending'
+          WHERE delivery_id IN (SELECT delivery_id FROM due WHERE target_session_id IS NOT NULL)
           RETURNING *
-        `;
-        if (updated[0]) claimed.push(updated[0]);
-      }
-      return claimed;
+        )
+        SELECT claimed.* FROM claimed JOIN due USING (delivery_id)
+        ORDER BY due.next_attempt_at, due.created_at, due.enqueue_sequence
+      `;
     });
   }
 

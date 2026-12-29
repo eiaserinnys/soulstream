@@ -6,7 +6,7 @@ import type {
   SqlClient,
 } from "../control_plane_types.js";
 import { asPostgresJsonValue } from "../repository_helpers.js";
-import { appendSessionDeliveryAttempt } from
+import { appendSessionDeliveryAttempt, appendSessionDeliveryAttempts } from
   "./session_delivery_attempt_repository.js";
 import { validateNotificationPayload } from
   "./session_delivery_notification_payload.js";
@@ -468,25 +468,26 @@ export class SessionDeliveryNotificationRepository {
           )
         RETURNING delivery_id, state
       `;
-      for (const row of [...expired, ...capped]) {
+      const verdicts = [...expired, ...capped].map(row => {
         const rejected = row.state === "dead_letter";
-        const reason = rejected
-          ? "notification retry ceiling exceeded"
-          : "notification attempt expired";
+        return {
+          id: row.delivery_id,
+          outcome: rejected ? "rejected" as const : "retryable" as const,
+          reason: rejected ? "notification retry ceiling exceeded" : "notification attempt expired",
+        };
+      });
+      if (verdicts.length) {
         await transaction`
-          UPDATE session_deliveries
-          SET aggregate_state = ${rejected ? "dead_letter" : "pending"},
-              dead_letter_reason = ${rejected ? reason : null},
-              dead_lettered_at = ${rejected ? new Date() : null},
-              last_error = ${reason}, updated_at = NOW()
-          WHERE delivery_id = ${row.delivery_id}
-            AND aggregate_state NOT IN ('consumed', 'dead_letter')
+          UPDATE session_deliveries d
+          SET aggregate_state = CASE WHEN v.outcome = 'rejected' THEN 'dead_letter' ELSE 'pending' END,
+              dead_letter_reason = CASE WHEN v.outcome = 'rejected' THEN v.reason END,
+              dead_lettered_at = CASE WHEN v.outcome = 'rejected' THEN NOW() END,
+              last_error = v.reason, updated_at = NOW()
+          FROM jsonb_to_recordset(${transaction.json(verdicts)}::jsonb)
+            AS v(id text, outcome text, reason text)
+          WHERE d.delivery_id = v.id AND d.aggregate_state NOT IN ('consumed', 'dead_letter')
         `;
-        await appendSessionDeliveryAttempt(transaction as unknown as SqlClient, {
-          deliveryId: row.delivery_id,
-          outcome: rejected ? "rejected" : "retryable",
-          reason,
-        });
+        await appendSessionDeliveryAttempts(transaction as unknown as SqlClient, verdicts);
       }
       return expired.length + capped.length;
     });

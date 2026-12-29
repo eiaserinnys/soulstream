@@ -29,7 +29,7 @@ it("audits one card search with its filter and returned IDs", async () => {
     cards: {
       provider: { listFolders: async () => [] },
       cardServiceProvider: async () => ({
-        mcpRead: { searchCards: async () => ({ results: [{ id: doc }] }) },
+        mcpRead: { allowedSearchFolders: async () => null, searchCards: async () => ({ results: [{ id: doc }] }) },
       }),
     },
   } as unknown as McpHostOptions;
@@ -109,6 +109,8 @@ it("refuses draft_answer after the caller folder is reduced to view", async () =
   const policy = evaluateFolders("owner", folders, [{ role_id:"r",resource_id:folder,level:"view" }]);
   resolve.mockResolvedValueOnce({ restricted:true,policy,allowedFolderIds:[folder] });
   expect(await executeMcpTool(host,"offer_knowledge",{card_id:doc,title:"Title",place_node_id:doc,body:"Answer",reason:"Useful"},actor)).toMatchObject({isError:true,content:[{text:"Folder access denied"}]});
+  resolve.mockResolvedValueOnce({ restricted:true,policy,allowedFolderIds:[folder] });
+  expect(await executeMcpTool(host,"ask_team",{question:"Team question"},actor)).toMatchObject({isError:true,content:[{text:"Folder access denied"}]});
   expect(draftAnswer).toHaveBeenCalledTimes(1);
 });
 

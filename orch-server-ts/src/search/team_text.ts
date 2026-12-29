@@ -85,7 +85,7 @@ export async function searchText(
   const [terms] = await runPoolQuery(signal, () => sql`SELECT cardinality(text_search_terms(${q})) AS count`, console.error);
   if (!terms?.count) return { results: [], reason: "no_searchable_terms" };
   const params = [q, sql.array(ids), ...(kind === "page" ? [admin] : [])];
-  const rows = await withSearchDeadline(sql, deadlineAt, signal, (tx) => tx.unsafe<Row[]>(textQuery(kind), params));
+  const rows = await withSearchDeadline(sql, deadlineAt, signal, (tx, query) => query(() => tx.unsafe<Row[]>(textQuery(kind), params)));
   return {
     results: rows.map(({ block_id, ...row }) => ({ ...row, kind, ...(kind === "page" ? { block_id } : {}) })),
   };

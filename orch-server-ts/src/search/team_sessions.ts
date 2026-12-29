@@ -60,11 +60,11 @@ export async function searchSessions(
     if (incomplete) reason = incomplete.reason ?? "incomplete";
     const sessions = found.session_results ?? [];
     if (!sessions.length) return;
-    const eligible = await withSearchDeadline(sql, deadlineAt, signal, (tx) => tx<{ session_id: string }[]>`
+    const eligible = await withSearchDeadline(sql, deadlineAt, signal, (tx, query) => query(() => tx<{ session_id: string }[]>`
       SELECT session_id FROM sessions
       WHERE session_id=ANY(${sql.array(sessions.map((session) => String(session.session_id)))}::text[])
         AND folder_id=ANY(${sql.array(ids)}::text[]) AND coalesce(session_type,'')<>'llm'
-    `);
+    `));
     const eligibleIds = new Set(eligible.map(({ session_id }) => session_id));
     for (const s of sessions) {
       if (typeof s.folder_id === "string" && typeof s.session_id === "string" && eligibleIds.has(s.session_id))
@@ -91,7 +91,7 @@ export async function searchSessions(
       sql,
       deadlineAt,
       signal,
-      (tx) => tx<(Session & { matched: string | null })[]>`
+      (tx, query) => query(() => tx<(Session & { matched: string | null })[]>`
       WITH query AS (
         SELECT lower(${q}) AS phrase, session_search_compact(${q}) AS compact,
           ARRAY(SELECT DISTINCT unnest(event_search_tokenize(${q}))) AS terms
@@ -176,7 +176,7 @@ export async function searchSessions(
       )
       SELECT w.session_id,w.folder_id,w.display_name,w.updated_at,coalesce(w.matched,e.searchable_text) AS matched
       FROM winners w LEFT JOIN events e ON e.session_id=w.session_id AND e.id=w.event_id
-      ORDER BY w.rank`,
+      ORDER BY w.rank`),
     );
     const fallback = new Map(hits);
     hits.clear();

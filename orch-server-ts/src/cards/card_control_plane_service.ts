@@ -1,8 +1,9 @@
+import {answerTeam,reserveTeam,type Team,type TeamDeps} from "../librarian/team.js";
 import {answerOffer,reserveOffer,type Offer} from "../librarian/offer.js";
 import { detachAgents, detachSummary, type StopAgent } from "./detach_agents.js";
 import { requireAttached } from "./detached_session.js";
 import { answerSuggestion, suggestionQuestion, type SuggestionAtom } from "../librarian/suggestion_answer.js";
-import { isDirectPerson, linkQuestion, linkSuggestion, reserveQuestion, type Question as LibrarianQuestion, type Suggestion } from "../librarian/questions.js";
+import { isDirectPerson, linkQuestion, linkSuggestion, writeAtomRefs, reserveQuestion, type Question as LibrarianQuestion, type Suggestion } from "../librarian/questions.js";
 import { AnswerRefusal, storeAssistantDraft, personalAnswer, type PersonalDecision, type PersonalQuestion, type PersonalRequest } from "./personal_answer.js";
 import { recordChange, recordRefusal } from "../audit/audit_writer.js";
 import { confirmMoveAccessLoss } from "../board/move_access_loss.js";
@@ -57,7 +58,7 @@ import {
 } from "@soulstream/mcp-contract";
 import { cardQuestionOptionLabels, type CardQuestionAttachmentInput, type CardQuestionKind, type CardQuestionOption } from "@soulstream/wire-schema/card-questions";
 import { resolveCardQuestionAnswer, type CardQuestionAnswerInput } from "./card_question_rules.js";
-import { findCardSessionByOrdinal, findCardsByNumber, readCardChildOrdinals, readSessionReferences } from "./card_reference_repository.js";
+import { numberedSessions, findCardsByNumber, readCardChildOrdinals, readSessionReferences } from "./card_reference_repository.js";
 import type { CardWorkExecution } from "./card_work_lifecycle.js";
 import { CardMcpReadService } from "./card_mcp_read.js";
 import { readCardSessionMessages, type CardSessionMessagesQuery } from "./card_session_messages.js";
@@ -152,7 +153,7 @@ export class CardControlPlaneService {
     private readonly onQuestionAsked?: (input:{cardId:string;questionId:string;actorUserId?:string})=>void | Promise<void>,
     appendTimeline?: AppendReportTimeline,
     private readonly attachmentPreparation?: CardAttachmentSourceStoreDeps,
-    private readonly control?: { stopAgent?:StopAgent; suggestionAtom?: SuggestionAtom; checkAnswerTurn?: (session:string,receiver:string)=>Promise<void>; validateReviewer?:import("./card_policy.js").ValidateReviewer; presets?:Presets; systemTimezone?: () => string; requireProfile?: (actor: FolderActorParams, agentId: string, tx: RepositorySql) => Promise<void> }) {
+    private readonly control?: { stopAgent?:StopAgent; suggestionAtom?: SuggestionAtom; teamDeps?: () => TeamDeps; checkAnswerTurn?: (session:string,receiver:string)=>Promise<void>; validateReviewer?:import("./card_policy.js").ValidateReviewer; presets?:Presets; systemTimezone?: () => string; requireProfile?: (actor: FolderActorParams, agentId: string, tx: RepositorySql) => Promise<void> }) {
     this.repo=new CardRepository(repoSql, corsAllowedOrigins);
     this.core=new CardMutationCore(db,this.repo,broadcaster);
     this.reports=onReportsChanged ? new PersistentReportService(repoSql,onReportsChanged,appendTimeline) : undefined;
@@ -179,17 +180,31 @@ export class CardControlPlaneService {
     const parsed = refs.map(ref => ({ ref, reference: parseCardReference(ref) }));
     const numbers = new Set(parsed.flatMap(({ reference }) => reference ? [reference.cardNumber] : []));
     const cards = new Map((await findCardsByNumber(this.repoSql, [...numbers])).map(card => [card.number, card]));
-    return Promise.all(parsed.map(async ({ ref, reference }): Promise<CardReferenceLookupResult> => {
+    const visible = parsed.map(({ reference }) => {
+      if (!reference || (reference.kind !== "session" && reference.kind !== "card")) return;
+      const card = cards.get(reference.cardNumber);
+      return card && allowFolder(card.folder_id) ? card : undefined;
+    });
+    const ids = visible.flatMap((card, i) => card && parsed[i]?.reference?.kind === "session" ? [card.id] : []);
+    const rows = await numberedSessions(this.repoSql, [...new Set(ids)]);
+    const sessions = new Map<string, typeof rows>();
+    for (const row of rows) {
+      const group = sessions.get(row.card_id) ?? [];
+      group[row.ordinal - 1] = row;
+      sessions.set(row.card_id, group);
+    }
+    return parsed.map(({ ref, reference }, i): CardReferenceLookupResult => {
       if (!reference || (reference.kind !== "card" && reference.kind !== "session"))
         return { ref, error: `카드 번호(#412)와 카드에 붙은 세션 번호(#412.s2)만 풀 수 있습니다: ${ref}` };
-      const card = cards.get(reference.cardNumber);
-      if (!card || !allowFolder(card.folder_id)) return { ref, error: `#${reference.cardNumber} 번호의 카드가 없습니다.` };
+      const card = visible[i];
+      if (!card) return { ref, error: `#${reference.cardNumber} 번호의 카드가 없습니다.` };
       if (reference.kind === "card") return { ref, kind: "card", id: card.id, title: shortTitle(card.title) };
-      const { session, total } = await findCardSessionByOrdinal(this.repoSql, card.id, reference.ordinal!);
+      const group = sessions.get(card.id) ?? [];
+      const session = group[reference.ordinal! - 1], total = group.length;
       return session
         ? { ref, kind: "session", id: session.session_id, title: session.display_name ? shortTitle(session.display_name) : "이름 없음" }
         : { ref, error: `카드 #${card.number}에 붙은 세션은 ${total}개입니다. ${ref}는 없습니다.` };
-    }));
+    });
   }
   getFolder(folderId: string, includeCompleted = true, allowedFolderIds: readonly string[] | null = null) { return this.repo.getSnapshot(folderId, includeCompleted, allowedFolderIds); }
   getFolderRow(folderId: string) { return this.repo.getFolder(folderId); }
@@ -251,10 +266,16 @@ export class CardControlPlaneService {
   setFolderStatus(params: FolderActorParams & { folderId: string; expectedVersion: number; status: FolderStatus; reason?: string | null; idempotencyKey?: string | null }) {
     return this.core.setFolderStatus(params);
   }
-  async allowsLibrarianReply(cardId:string,folderId:string,homeOwnerId:string|null) {
+  async allowsLibrarianReply(cardId:string,folderId:string,homeOwnerId:string|null,questionId?:string) {
     const [row]=await this.repoSql`SELECT 1 FROM cards c JOIN folders f ON f.id=c.folder_id
       WHERE c.id=${cardId} AND f.id=${folderId} AND (f.kind='knowledge' OR (f.kind='home' AND f.home_user_id=${homeOwnerId}))
-        AND (c.external_refs @> '[{"system":"atom","kind":"question"}]' OR c.external_refs @> '[{"system":"atom","kind":"suggestion"}]')`;
+        AND ((c.external_refs @> '[{"system":"atom","kind":"team"}]' AND EXISTS(
+          SELECT 1 FROM card_questions q JOIN folder_operations a ON a.target_kind='card' AND a.target_id=q.card_id AND a.actor_kind='system'
+          AND a.operation_type='ask_card_question' AND a.idempotency_key='ask-preview:'||q.id AND a.payload_json->>'text'=q.text
+          JOIN folder_operations op ON op.target_kind='card' AND op.target_id=q.card_id AND op.operation_type='create_card' AND op.actor_kind='system'
+          WHERE op.payload_json->'team'->>'folder'=f.id AND op.payload_json->'team'->>'privateId' IS NOT NULL
+          AND q.card_id=c.id AND q.id=${questionId??null} AND q.revision=1 AND q.revised_at IS NULL AND q.session_id IS NULL))
+          OR c.external_refs @> '[{"system":"atom","kind":"question"}]' OR c.external_refs @> '[{"system":"atom","kind":"suggestion"}]')`;
     return !!row;
   }
   createSuggestion(folderId:string,email:string,title:string,request:string,brief:string,suggestion:Suggestion,idempotencyKey?:string) {
@@ -299,6 +320,21 @@ export class CardControlPlaneService {
       .catch(()=>this.warn("Could not broadcast answer draft for "+cardId));
     return {message:saved?.message,error:saved?.error};
   }
+  async deliverTeamAnswer(sql:RepositorySql,card:CardRow,body:string){
+    const actor={actorKind:"system" as const,actorSessionId:null,omitAuditTitle:true};
+    const review=await this.prepareStatus({...actor,cardId:card.id,status:"review"});
+    await this.core.mutateTx(sql,{folderId:card.folder_id,targetKind:"card",targetId:card.id,actor,
+      operationType:"set_card_status",idempotencyKey:"team-answer:"+card.id,payload:review.payload,
+      apply:async(tx,eventId)=>{
+        await review.apply(tx,card,eventId,review.payload);
+        await tx`INSERT INTO card_comments(id,card_id,author_kind,kind,body) VALUES(${randomUUID()},${card.id},'agent','note',${body})`;
+      }});
+  }
+  createTeam(request:string,question:Team){
+    const b=question.team;
+    return this.createWithQuestion({actorKind:"system",actorSessionId:null,folderId:b.folder,title:question.first.title,request,omitAuditTitle:true,
+      ...(b.privateId?{idempotencyKey:"team:"+b.privateId+":"+(b.editor?"editor":"knowledge")}:{assignee:{kind:"human" as const,userId:b.user}})},question);
+  }
   createOffer(folderId:string,request:string,brief:string,question:Offer){
     return this.createWithQuestion({actorKind:"system",actorSessionId:null,folderId,title:question.first.title,request,brief,omitAuditTitle:true,assignee:{kind:"human",userId:question.offer.user}},question);
   }
@@ -310,7 +346,7 @@ export class CardControlPlaneService {
   createCard(params: CreateCardParams) {
     return this.createWithQuestion(params);
   }
-  private async createWithQuestion(params: CreateCardParams, question?:PersonalRequest | LibrarianQuestion | Suggestion | Offer) {
+  private async createWithQuestion(params: CreateCardParams, question?:PersonalRequest | LibrarianQuestion | Suggestion | Offer | Team) {
     params = await this.prepareCreateCardParams(this.repoSql, params);
     const id=randomUUID();
     const prepared=await this.prepareCardAttachments(id,params);
@@ -404,7 +440,8 @@ export class CardControlPlaneService {
     }
     return creator && await isEligibleBoardSessionForFolder(sql,creator,params.folderId) ? creator : null;
   }
-  private createCardMutation(params:CreateCardParams,id:string,prepared:PreparedCardAttachments | null,question?:PersonalRequest | LibrarianQuestion | Suggestion | Offer):FolderMutateParams {
+  private createCardMutation(params:CreateCardParams,id:string,prepared:PreparedCardAttachments | null,question?:PersonalRequest | LibrarianQuestion | Suggestion | Offer | Team):FolderMutateParams {
+    const team=question && "team" in question ? question.team : undefined;
     const personal=question && "link" in question ? question : undefined;
     const librarian=question && "ids" in question ? question : undefined;
     const assignee=assigneeToFields(params.assignee);
@@ -413,10 +450,11 @@ export class CardControlPlaneService {
       afterCommit:async()=>{
         if (firstQuestionId) await this.notifyQuestionAsked(id,firstQuestionId);
       },
-      idempotencyKey:params.idempotencyKey,payload:{ ...(question && "offer" in question && {offer:question.offer}), ...(question && "sender" in question && question.place && {place:question.place}), ...(personal && {personalAnswer:personal.link}),...(params.reviewSessionId ? {reviewSessionId:params.reviewSessionId} : {}),title:params.title,request:params.request,brief:params.brief ?? "",...(params.closeWhen === "machine" ? {closeWhen:params.closeWhen} : {}),attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
+      idempotencyKey:params.idempotencyKey,payload:{ ...(team && {team}), ...(question && "offer" in question && {offer:question.offer}), ...(question && "sender" in question && question.place && {place:question.place}), ...(personal && {personalAnswer:personal.link}),...(params.reviewSessionId ? {reviewSessionId:params.reviewSessionId} : {}),title:params.title,request:params.request,brief:params.brief ?? "",...(params.closeWhen === "machine" ? {closeWhen:params.closeWhen} : {}),attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
       apply:async (sql,eventId) => {
         if (librarian) await reserveQuestion(sql,librarian.ids);
         await this.lockFolder(sql,params.folderId);
+        if(team) await reserveTeam(sql,team);
         if(question && "offer" in question) await reserveOffer(sql,question.offer,id);
         await this.validateAssignee(sql,params.folderId,assignee.assignee_user_id);
         const reviewSessionId=await this.resolveReviewSession(sql,params);
@@ -444,16 +482,17 @@ export class CardControlPlaneService {
           VALUES(${id},${params.folderId},${position},${queuePosition},${params.title},${params.request},${params.brief ?? ""},${sql.json(params.attachments ?? [])},${sql.json(refs)},${initial.status},
           ${initial.assignee_kind},${initial.assignee_agent_id},${initial.assignee_session_id},${initial.assignee_user_id},${params.nodeId ?? null},${params.modelPreset ?? null},
           ${params.actorSessionId},${eventId},${params.actorSessionId},${eventId},${params.closeWhen ?? "review"},
-          ${reviewSessionId},COALESCE(${personal?.link.receiver ?? (question && "offer" in question ? question.offer.user : null)}::uuid,
+          ${reviewSessionId},COALESCE(${(team && !team.privateId ? team.user : null) ?? personal?.link.receiver ?? (question && "offer" in question ? question.offer.user : null)}::uuid,
             (SELECT ${effectiveSessionPerson(sql)} FROM sessions s
               WHERE s.session_id=${params.actorSessionId} AND NULLIF(btrim(${params.actorUserId ?? null}), '') IS NULL),
             creation_owner(${params.actorUserId ?? null},${params.actorSessionId})
           )) RETURNING id,number,title`;
         if (params.dependsOn !== undefined) await replaceCardDependencies(sql,id,params.dependsOn,params.allowedFolderIds);
+        if(team) await writeAtomRefs(sql,id,[{system:"atom",kind:"team",id:team.privateId??id}]);
         if (librarian) await linkQuestion(sql,id,librarian.ids);
         if (question && "sender" in question) await linkSuggestion(sql,id,question);
         if (question?.first) firstQuestionId=await this.insertFirstQuestion(sql,id,question.first,!personal);
-        if (!(question && "offer" in question)) await registerCardCreatedNoticeTx(sql,card!,params.actorSessionId);
+        if (!team && !(question && "offer" in question)) await registerCardCreatedNoticeTx(sql,card!,params.actorSessionId);
       } };
   }
   updateUnstartedCard(params:CardMutationParams & UpdateUnstartedFields & {idempotencyKey:string;allowedFolderIds?:readonly string[] | null}, authorizeFolder:AuthorizeFolder):Promise<UpdateUnstartedResult> {
@@ -938,7 +977,8 @@ export class CardControlPlaneService {
       answer:"option" in params && params.answer === undefined ? params.option : params.answer };
     if ("mode" in params) payload.mode=params.mode;
     if ("option" in params && params.option !== undefined) payload.option=params.option;
-    return this.mutateCard(params,"answer_card_question",payload,async (sql,card,eventId) => {
+    let delivered:{id:string;folder:string}|undefined;
+    const result=await this.mutateCard(params,"answer_card_question",payload,async (sql,card,eventId) => {
       const questions=await sql<Record<string,unknown>[]>`SELECT id,session_id,answer,withdrawn_at,options FROM card_questions WHERE card_id=${card.id}`;
       const target=questions.find(question=>question.id===params.questionId);
       const open=target !== undefined && target.answer === null && target.withdrawn_at === null;
@@ -948,6 +988,8 @@ export class CardControlPlaneService {
       const {answer,selectedOption}=resolveCardQuestionAnswer(target?.options,personal && !("mode" in params)
         ? {...params,mode:"text"} : params,open);
       const {writes}=await this.humanDecision(sql,card,{...params,type:'ANSWER_QUESTION',answer,selectedOption},params,eventId,questions);
+      const team=await answerTeam(sql,this.repoSql,card,params,selectedOption,answer,this,this.control?.teamDeps?.());
+      if(typeof team==="object") delivered=team;
       const offer=await answerOffer(sql,this.repoSql,card,params,selectedOption,this.control?.suggestionAtom,this);
       const suggestion=await answerSuggestion(sql,card,params,this.repoSql,approval,selectedOption,this.control?.suggestionAtom);
       const fields=writes.find(write=>write.kind==='questionAnswer')!.fields;
@@ -955,7 +997,7 @@ export class CardControlPlaneService {
         WHERE id=${params.questionId} AND card_id=${card.id} AND answer IS NULL AND withdrawn_at IS NULL RETURNING id`;
       if (!rows.length) throw invalid(CARD_FAILURES.openQuestion!.message);
       await this.patchDecisionWrites(sql,card,writes,params,eventId);
-      if (!personal && !suggestion && !offer) return;
+      if (!personal && !suggestion && !offer && team!=="close" && !delivered) return;
       // Resolve the temporary running state before any dispatcher or observer sees it.
       if (personal?.kind==="draft") await this.insertFirstQuestion(sql,card.id,personal.draft);
       else {
@@ -970,6 +1012,9 @@ export class CardControlPlaneService {
       if(error instanceof AnswerRefusal) await recordRefusal(this.repoSql,error.entry);
       throw error;
     });
+    if(delivered) await this.emitCardFrom({actorKind:"system",actorSessionId:null},delivered.id,delivered.folder)
+      .catch(()=>this.warn("Could not broadcast team reply"));
+    return result;
   }
   async withdrawQuestion(params: CardMutationParams & { questionId:string; reason:string }) {
     const reason=params.reason.trim();
@@ -1176,7 +1221,7 @@ export class CardControlPlaneService {
         throw new CardVersionConflict("card",card.id,params.expectedVersion,locked.version,locked.number);
       return locked;
     };
-    const result=await runCardMutation(card.id,params,()=>this.core.mutate({ folderId:card.folder_id,targetKind:"card",targetId:card.id,operationType,actor:privateOffer || card.external_refs?.some(r=>r.kind==="suggestion")?{...params,omitAuditTitle:true}:params,
+    const result=await runCardMutation(card.id,params,()=>this.core.mutate({ folderId:card.folder_id,targetKind:"card",targetId:card.id,operationType,actor:privateOffer || card.external_refs?.some(r=>r.kind==="suggestion"||r.kind==="team")?{...params,omitAuditTitle:true}:params,
       idempotencyKey:params.idempotencyKey,reason:params.reason,payload:clean,
       ...(beforeApply && {preflight:async(sql:RepositorySql)=>{
         preflightCard=await lockCard(sql);

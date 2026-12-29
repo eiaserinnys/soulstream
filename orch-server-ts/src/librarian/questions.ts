@@ -43,7 +43,7 @@ export async function reserveQuestion(sql: RepositorySql, ids: string[]) {
   if (open.length >= 20) throw new QuestionError("Already at the limit of 20 open questions.");
 }
 
-async function writeAtomRefs(sql: RepositorySql, cardId: string, refs: { system: string; kind: string; id?: string; version?: number }[]) {
+export async function writeAtomRefs(sql: RepositorySql, cardId: string, refs: { system: string; kind: string; id?: string; version?: number }[]) {
   await sql`UPDATE cards SET external_refs=${sql.json(refs)} WHERE id=${cardId}`;
 }
 

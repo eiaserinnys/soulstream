@@ -4,6 +4,7 @@
 process.env.NODE_ENV = 'test';
 
 module.exports = {
+  ...(process.env.CI === 'true' ? {} : { maxWorkers: 2 }),
   preset: 'jest-expo',
   // README and the GitHub app-validation job both run with --testTimeout=60000.
   // Putting it in the config keeps local, agent, and CI runs on the same limit;

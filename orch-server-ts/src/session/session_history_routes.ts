@@ -445,12 +445,11 @@ async function sendSessionEventsStream(
       return reply.send(frames.map(formatSessionHistorySseFrame).join(""));
     }
 
-    const { stream, push } = createSseStream();
+    const { stream, push } = createSseStream({
+      initialFrames: frames.map(formatSessionHistorySseFrame),
+    });
     liveStream = stream;
     livePush = push;
-    for (const frame of frames) {
-      push(formatSessionHistorySseFrame(frame));
-    }
     initialFlushed = true;
     for (const envelope of pendingLiveEvents) {
       const frame = liveSessionEventFrame(envelope, history);

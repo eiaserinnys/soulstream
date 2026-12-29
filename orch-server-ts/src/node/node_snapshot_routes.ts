@@ -132,8 +132,9 @@ async function sendNodeStream(
     return reply.send(formatNodeStreamFrame(snapshotFrame));
   }
 
-  const { stream, push } = createSseStream();
-  push(formatNodeStreamFrame(snapshotFrame));
+  const { stream, push } = createSseStream({
+    initialFrames: [formatNodeStreamFrame(snapshotFrame)],
+  });
 
   const unsubscribe = options.broadcaster.subscribe((frame) => {
     push(formatNodeStreamFrame(frame));

@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import postgres from "postgres";
 import {
   createFullSchemaPostgresHarness,
   type FullSchemaPostgresHarness,
@@ -223,14 +222,14 @@ describe("outbound webhook publisher", () => {
 
     await insertEvent("s1", 2, "complete", { type: "complete", result: "again" });
     await harness.sql`UPDATE sessions SET last_event_id = 2 WHERE session_id = 's1'`;
-    const second = await openSecondClient();
+    const second = harness.connect();
     try {
       await Promise.all([
         publishSubscription(harness.sql, subscription.id, new Date()),
-        publishSubscription(second ?? harness.sql, subscription.id, new Date()),
+        publishSubscription(second, subscription.id, new Date()),
       ]);
     } finally {
-      await second?.end({ timeout: 2 });
+      await second.end({ timeout: 2 });
     }
     expect(await deliveryCount()).toBe(2);
   });
@@ -261,16 +260,4 @@ async function deliveryCount(): Promise<number> {
     SELECT COUNT(*)::int AS count FROM webhook_deliveries
   `;
   return row!.count;
-}
-
-async function openSecondClient(): Promise<ReturnType<typeof postgres> | null> {
-  const url = process.env.TEST_DATABASE_URL?.trim();
-  if (!url) return null;
-  const [row] = await harness.sql<Array<{ current_schema: string }>>`SELECT current_schema()`;
-  return postgres(url, {
-    max: 2,
-    idle_timeout: 1,
-    onnotice: () => {},
-    connection: { search_path: row!.current_schema },
-  });
 }
