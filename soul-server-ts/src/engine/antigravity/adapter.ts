@@ -42,6 +42,10 @@ import {
 import { antigravityWorkspacePaths, prepareAntigravityWorkspaceLink, writeAntigravityDefaultWorkspace } from "./default_workspace.js";
 
 const ANTIGRAVITY_INVALID_ARGUMENT_400 = /INVALID_ARGUMENT \(code 400\)/;
+// agy checks --effort against a model list it fetches at start. When that fetch
+// goes wrong it rejects a pair it accepts seconds earlier and later.
+const ANTIGRAVITY_EFFORT_REJECTED = /invalid model selection \(.*\): --effort is not supported for model/;
+type AntigravityRetry = { kind: "resume"; sessionId: string } | { kind: "relaunch" };
 const ANTIGRAVITY_CONTINUATION_PROMPT =
   "일시적 API 400 오류로 직전 응답이 중단되었습니다. 이미 끝낸 도구 작업은 반복하지 말고 직전 요청에 이어서 계속 진행하세요.";
 
@@ -122,7 +126,10 @@ export class AntigravityEngineAdapter implements EnginePort {
     if (this.closed) throw new Error("Antigravity engine is closed");
     if (this.executing) throw new Error("Antigravity engine already has an active turn");
     this.executing = true;
-    let attempt = this.executeAttempt(params, true);
+    let current = params;
+    let allowResume = true;
+    let allowRelaunch = true;
+    let attempt = this.executeAttempt(current, allowResume, allowRelaunch);
     try {
       while (true) {
         const next = await attempt.next();
@@ -130,18 +137,28 @@ export class AntigravityEngineAdapter implements EnginePort {
           yield next.value;
           continue;
         }
-        const resumeSessionId = next.value;
-        if (resumeSessionId === undefined) return;
-        yield engineEventFrame({
-          type: "progress",
-          text: "일시적 Gemini 400(INVALID_ARGUMENT) 오류로 같은 대화를 한 번 이어 갑니다",
-        });
-        attempt = this.executeAttempt({
-          ...params,
-          resumeSessionId,
-          systemPrompt: undefined,
-          prompt: ANTIGRAVITY_CONTINUATION_PROMPT,
-        }, false);
+        const retry = next.value;
+        if (retry === undefined) return;
+        if (retry.kind === "relaunch") {
+          allowRelaunch = false;
+          yield engineEventFrame({
+            type: "progress",
+            text: "Antigravity가 시작 전에 모델 선택을 거부해 같은 입력으로 한 번 다시 시작합니다",
+          });
+        } else {
+          allowResume = false;
+          current = {
+            ...params,
+            resumeSessionId: retry.sessionId,
+            systemPrompt: undefined,
+            prompt: ANTIGRAVITY_CONTINUATION_PROMPT,
+          };
+          yield engineEventFrame({
+            type: "progress",
+            text: "일시적 Gemini 400(INVALID_ARGUMENT) 오류로 같은 대화를 한 번 이어 갑니다",
+          });
+        }
+        attempt = this.executeAttempt(current, allowResume, allowRelaunch);
       }
     } finally {
       await attempt.return(undefined);
@@ -152,7 +169,8 @@ export class AntigravityEngineAdapter implements EnginePort {
   private async *executeAttempt(
     params: EngineExecuteParams,
     allowResume: boolean,
-  ): AsyncGenerator<RunnerEventFrame, string | undefined> {
+    allowRelaunch: boolean,
+  ): AsyncGenerator<RunnerEventFrame, AntigravityRetry | undefined> {
     const resumeStructure = Boolean(params.resumeSessionId) && params.systemPrompt === undefined;
     const internalServerName = this.options.resolvedMcpServers?.find(
       server => isSoulstreamInternalMcpServer({ name: server.name, type: server.type }),
@@ -279,7 +297,13 @@ export class AntigravityEngineAdapter implements EnginePort {
         && lastTerminal.error_code !== ANTIGRAVITY_QUOTA_ERROR_CODE
         && mapper.nativeSessionId !== undefined
         && mapper.generationUsage.model_call_count >= 2;
-      if (terminalEvents.length > 0 && !resumable) {
+      // Nothing was sent to the model, so the same input can start again.
+      const relaunchable = allowRelaunch && !process.interruptSignalled
+        && lastTerminal?.type === "error" && lastTerminal.fatal === true
+        && ANTIGRAVITY_EFFORT_REJECTED.test(lastTerminal.message)
+        && mapper.nativeSessionId === undefined
+        && mapper.generationUsage.model_call_count === 0;
+      if (terminalEvents.length > 0 && !resumable && !relaunchable) {
         const usage = addAntigravityUsage(this.usageCarry, mapper.usage);
         const firstCall = this.firstCallCarry ?? mapper.firstCall ?? undefined;
         this.usageCarry = undefined;
@@ -314,7 +338,12 @@ export class AntigravityEngineAdapter implements EnginePort {
           this.resumeStructureCarry = resumeStructure;
         }
       }
-      return resumable ? mapper.nativeSessionId : undefined;
+      if (relaunchable) {
+        this.logger.warn({ agentSessionId: params.agentSessionId, message: lastTerminal.message },
+          "Antigravity rejected the model selection before starting; relaunching once");
+        return { kind: "relaunch" };
+      }
+      return resumable ? { kind: "resume", sessionId: mapper.nativeSessionId! } : undefined;
     } catch (error) {
       await watch?.stop();
       if (process) { process.interrupt(); await process.done; }

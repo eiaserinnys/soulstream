@@ -36,6 +36,13 @@ let input=''; for await(const chunk of process.stdin) input+=chunk;
 const prompt=JSON.parse(input).message.content;
 const requested=args.includes('--conversation')?value('--conversation'):undefined;
 const id=requested==='missing-conversation'?'replacement-conversation':requested??'fixture-conversation';
+if(model==='effort-rejected-once'||model==='effort-rejected-always'){
+ writeFileSync('launches.log','launch\\n',{flag:'a'});
+ if(model==='effort-rejected-always'||readFileSync('launches.log','utf8').trim().split('\\n').length===1){
+  emit({event:'result',result:{status:'ERROR',error:'invalid model selection (--model "gemini-4-neon" --effort "high"): --effort is not supported for model "gemini-4-neon"'}});
+  process.exit(1);
+ }
+}
 emit({event:'init',conversation_id:id,init:{model}});
 emit({event:'step_update',step_update:{conversation_id:id,step_index:0,state:'DONE',step_type:'agent_response',text_delta:'한글',usage:{input_tokens:2,cache_read_tokens:3,output_tokens:4,thinking_tokens:1}}});
 const recordCall=()=>writeFileSync('calls.log',(requested===undefined?'new':requested)+'\\n',{flag:'a'});
@@ -384,6 +391,30 @@ describe("AntigravityEngineAdapter", () => {
         generation_usage: { model_call_count: 3, context_growth_tokens: 1, context_growth_samples: 1 },
       });
       expect(readFileSync(join(directory, "calls.log"), "utf8")).toBe("new\nfixture-conversation\n");
+    } finally { await engine.close(); }
+  });
+  it("starts the same input once more when agy rejects a supported effort before starting", async () => {
+    const { engine, directory } = fixture();
+    try {
+      const events = await collect(engine, { ...input, model: "effort-rejected-once" });
+      expect(events.filter(event => event.type === "error")).toEqual([]);
+      expect(events.filter(event => event.type === "progress")).toEqual([
+        expect.objectContaining({ text: "Antigravity가 시작 전에 모델 선택을 거부해 같은 입력으로 한 번 다시 시작합니다" }),
+      ]);
+      expect(events.filter(event => event.type === "complete")).toHaveLength(1);
+      expect(readFileSync(join(directory, "launches.log"), "utf8").trim().split("\n")).toHaveLength(2);
+    } finally { await engine.close(); }
+  });
+  it("reports the rejected effort when the second start is rejected too", async () => {
+    const { engine, directory } = fixture();
+    try {
+      const events = await collect(engine, { ...input, model: "effort-rejected-always" });
+      expect(events.filter(event => event.type === "progress")).toHaveLength(1);
+      const errors = events.filter(event => event.type === "error");
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toMatchObject({ fatal: true, message: expect.stringContaining("--effort is not supported for model") });
+      expect(events.filter(event => event.type === "complete")).toEqual([]);
+      expect(readFileSync(join(directory, "launches.log"), "utf8").trim().split("\n")).toHaveLength(2);
     } finally { await engine.close(); }
   });
   it("gives up with one fatal error when the resumed conversation also fails with INVALID_ARGUMENT 400", async () => {
