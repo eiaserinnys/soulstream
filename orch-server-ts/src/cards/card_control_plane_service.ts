@@ -1,3 +1,4 @@
+import {answerOffer,reserveOffer,type Offer} from "../librarian/offer.js";
 import { detachAgents, detachSummary, type StopAgent } from "./detach_agents.js";
 import { requireAttached } from "./detached_session.js";
 import { answerSuggestion, suggestionQuestion, type SuggestionAtom } from "../librarian/suggestion_answer.js";
@@ -256,8 +257,8 @@ export class CardControlPlaneService {
         AND (c.external_refs @> '[{"system":"atom","kind":"question"}]' OR c.external_refs @> '[{"system":"atom","kind":"suggestion"}]')`;
     return !!row;
   }
-  createSuggestion(folderId:string,email:string,title:string,request:string,brief:string,suggestion:Suggestion) {
-    return this.createWithQuestion({actorKind:"system",actorUserId:email,actorSessionId:null,folderId,omitAuditTitle:true,title,request,brief},suggestion);
+  createSuggestion(folderId:string,email:string,title:string,request:string,brief:string,suggestion:Suggestion,idempotencyKey?:string) {
+    return this.createWithQuestion({actorKind:"system",actorUserId:email,actorSessionId:null,folderId,omitAuditTitle:true,title,request,brief,idempotencyKey},suggestion);
   }
   createLibrarianQuestion(folderId:string, question:LibrarianQuestion) {
     return this.createWithQuestion({actorKind:"system",actorSessionId:null,folderId,omitAuditTitle:true,
@@ -298,6 +299,9 @@ export class CardControlPlaneService {
       .catch(()=>this.warn("Could not broadcast answer draft for "+cardId));
     return {message:saved?.message,error:saved?.error};
   }
+  createOffer(folderId:string,request:string,brief:string,question:Offer){
+    return this.createWithQuestion({actorKind:"system",actorSessionId:null,folderId,title:question.first.title,request,brief,omitAuditTitle:true,assignee:{kind:"human",userId:question.offer.user}},question);
+  }
   createPersonalQuestion(request:PersonalRequest) {
     return this.createWithQuestion({actorKind:"system",actorSessionId:null,folderId:request.folderId,
       title:request.copy.title,request:request.request,assignee:{kind:"human",userId:request.link.receiver},
@@ -306,7 +310,7 @@ export class CardControlPlaneService {
   createCard(params: CreateCardParams) {
     return this.createWithQuestion(params);
   }
-  private async createWithQuestion(params: CreateCardParams, question?:PersonalRequest | LibrarianQuestion | Suggestion) {
+  private async createWithQuestion(params: CreateCardParams, question?:PersonalRequest | LibrarianQuestion | Suggestion | Offer) {
     params = await this.prepareCreateCardParams(this.repoSql, params);
     const id=randomUUID();
     const prepared=await this.prepareCardAttachments(id,params);
@@ -400,7 +404,7 @@ export class CardControlPlaneService {
     }
     return creator && await isEligibleBoardSessionForFolder(sql,creator,params.folderId) ? creator : null;
   }
-  private createCardMutation(params:CreateCardParams,id:string,prepared:PreparedCardAttachments | null,question?:PersonalRequest | LibrarianQuestion | Suggestion):FolderMutateParams {
+  private createCardMutation(params:CreateCardParams,id:string,prepared:PreparedCardAttachments | null,question?:PersonalRequest | LibrarianQuestion | Suggestion | Offer):FolderMutateParams {
     const personal=question && "link" in question ? question : undefined;
     const librarian=question && "ids" in question ? question : undefined;
     const assignee=assigneeToFields(params.assignee);
@@ -409,10 +413,11 @@ export class CardControlPlaneService {
       afterCommit:async()=>{
         if (firstQuestionId) await this.notifyQuestionAsked(id,firstQuestionId);
       },
-      idempotencyKey:params.idempotencyKey,payload:{ ...(question && "sender" in question && question.place && {place:question.place}), ...(personal && {personalAnswer:personal.link}),...(params.reviewSessionId ? {reviewSessionId:params.reviewSessionId} : {}),title:params.title,request:params.request,brief:params.brief ?? "",...(params.closeWhen === "machine" ? {closeWhen:params.closeWhen} : {}),attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
+      idempotencyKey:params.idempotencyKey,payload:{ ...(question && "offer" in question && {offer:question.offer}), ...(question && "sender" in question && question.place && {place:question.place}), ...(personal && {personalAnswer:personal.link}),...(params.reviewSessionId ? {reviewSessionId:params.reviewSessionId} : {}),title:params.title,request:params.request,brief:params.brief ?? "",...(params.closeWhen === "machine" ? {closeWhen:params.closeWhen} : {}),attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
       apply:async (sql,eventId) => {
         if (librarian) await reserveQuestion(sql,librarian.ids);
         await this.lockFolder(sql,params.folderId);
+        if(question && "offer" in question) await reserveOffer(sql,question.offer,id);
         await this.validateAssignee(sql,params.folderId,assignee.assignee_user_id);
         const reviewSessionId=await this.resolveReviewSession(sql,params);
         const position=await cardPositionTx(sql,params.folderId,null);
@@ -439,7 +444,7 @@ export class CardControlPlaneService {
           VALUES(${id},${params.folderId},${position},${queuePosition},${params.title},${params.request},${params.brief ?? ""},${sql.json(params.attachments ?? [])},${sql.json(refs)},${initial.status},
           ${initial.assignee_kind},${initial.assignee_agent_id},${initial.assignee_session_id},${initial.assignee_user_id},${params.nodeId ?? null},${params.modelPreset ?? null},
           ${params.actorSessionId},${eventId},${params.actorSessionId},${eventId},${params.closeWhen ?? "review"},
-          ${reviewSessionId},COALESCE(${personal?.link.receiver ?? null}::uuid,
+          ${reviewSessionId},COALESCE(${personal?.link.receiver ?? (question && "offer" in question ? question.offer.user : null)}::uuid,
             (SELECT ${effectiveSessionPerson(sql)} FROM sessions s
               WHERE s.session_id=${params.actorSessionId} AND NULLIF(btrim(${params.actorUserId ?? null}), '') IS NULL),
             creation_owner(${params.actorUserId ?? null},${params.actorSessionId})
@@ -448,7 +453,7 @@ export class CardControlPlaneService {
         if (librarian) await linkQuestion(sql,id,librarian.ids);
         if (question && "sender" in question) await linkSuggestion(sql,id,question);
         if (question?.first) firstQuestionId=await this.insertFirstQuestion(sql,id,question.first,!personal);
-        await registerCardCreatedNoticeTx(sql,card!,params.actorSessionId);
+        if (!(question && "offer" in question)) await registerCardCreatedNoticeTx(sql,card!,params.actorSessionId);
       } };
   }
   updateUnstartedCard(params:CardMutationParams & UpdateUnstartedFields & {idempotencyKey:string;allowedFolderIds?:readonly string[] | null}, authorizeFolder:AuthorizeFolder):Promise<UpdateUnstartedResult> {
@@ -943,13 +948,14 @@ export class CardControlPlaneService {
       const {answer,selectedOption}=resolveCardQuestionAnswer(target?.options,personal && !("mode" in params)
         ? {...params,mode:"text"} : params,open);
       const {writes}=await this.humanDecision(sql,card,{...params,type:'ANSWER_QUESTION',answer,selectedOption},params,eventId,questions);
+      const offer=await answerOffer(sql,this.repoSql,card,params,selectedOption,this.control?.suggestionAtom,this);
       const suggestion=await answerSuggestion(sql,card,params,this.repoSql,approval,selectedOption,this.control?.suggestionAtom);
       const fields=writes.find(write=>write.kind==='questionAnswer')!.fields;
       const rows=await sql`UPDATE card_questions SET answer=${fields.answer},selected_option=${fields.selected_option == null ? null : String(fields.selected_option)},answered_at=NOW(),answered_by=${fields.answered_by}
         WHERE id=${params.questionId} AND card_id=${card.id} AND answer IS NULL AND withdrawn_at IS NULL RETURNING id`;
       if (!rows.length) throw invalid(CARD_FAILURES.openQuestion!.message);
       await this.patchDecisionWrites(sql,card,writes,params,eventId);
-      if (!personal && !suggestion) return;
+      if (!personal && !suggestion && !offer) return;
       // Resolve the temporary running state before any dispatcher or observer sees it.
       if (personal?.kind==="draft") await this.insertFirstQuestion(sql,card.id,personal.draft);
       else {
@@ -1142,6 +1148,8 @@ export class CardControlPlaneService {
   private async mutateCard(params:CardMutationParams,operationType:string,payload:Record<string,unknown>,apply:(sql:RepositorySql,card:CardRow,eventId:number | null,payload:Record<string,unknown>)=>Promise<void | boolean | string | PersonalDecision>,notifyMutation=true,beforeApply?:(card:CardRow,payload:Record<string,unknown>)=>void,sessionIdToLock?:string | null) {
     const card=await this.repo.getCard(params.cardId);
     if (!card) throw Object.assign(new Error("Card not found"),{ statusCode:404 });
+    const privateOffer=card.assignee_kind==="human" && (await this.repoSql`SELECT 1 FROM folder_operations
+      WHERE target_kind='card' AND target_id=${card.id} AND operation_type='create_card' AND actor_kind='system' AND payload_json->'offer' IS NOT NULL`).length>0;
     const clean=Object.fromEntries(Object.entries(payload).filter(([,v])=>v !== undefined));
     // Connected apps also act as "user". Persist direct authorship while the
     // authenticated actor is available, so later runs need no audit-log lookup.
@@ -1168,7 +1176,7 @@ export class CardControlPlaneService {
         throw new CardVersionConflict("card",card.id,params.expectedVersion,locked.version,locked.number);
       return locked;
     };
-    const result=await runCardMutation(card.id,params,()=>this.core.mutate({ folderId:card.folder_id,targetKind:"card",targetId:card.id,operationType,actor:card.external_refs?.some(r=>r.kind==="suggestion")?{...params,omitAuditTitle:true}:params,
+    const result=await runCardMutation(card.id,params,()=>this.core.mutate({ folderId:card.folder_id,targetKind:"card",targetId:card.id,operationType,actor:privateOffer || card.external_refs?.some(r=>r.kind==="suggestion")?{...params,omitAuditTitle:true}:params,
       idempotencyKey:params.idempotencyKey,reason:params.reason,payload:clean,
       ...(beforeApply && {preflight:async(sql:RepositorySql)=>{
         preflightCard=await lockCard(sql);
