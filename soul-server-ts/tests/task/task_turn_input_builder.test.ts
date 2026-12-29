@@ -1765,7 +1765,7 @@ describe("Antigravity follow-up system contract", () => {
 });
 
 describe("Claude folder access", () => {
-  function setup(admin = false) {
+  function setup(admin = false, withLookup = true) {
     const folders = ["own", "parent", "hidden"].map((id, i, ids) => ({
       id, name: id, parent_folder_id: ids[i + 1] ?? null, archived: false,
       settings: { folderPrompt: id + " instructions" },
@@ -1788,7 +1788,7 @@ describe("Claude folder access", () => {
       getAllFolders, getResumeContext: async () => resumeContext } as unknown as SessionDB;
     const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() } as unknown as Logger;
     const contextBuilder = new ExecutionContextBuilder(db, new AgentRegistry([claudeAgent]), {
-      nodeId: "test", atom: { enabled: false, serverUrl: "" }, ownerScope,
+      nodeId: "test", atom: { enabled: false, serverUrl: "" }, ownerScope: withLookup ? ownerScope : undefined,
     }, logger);
     const builder = new TaskTurnInputBuilder({ contextBuilder, logger, initialMessagePublisher: {
       publishInitialMessages: vi.fn(), publishContextManifestBestEffort: vi.fn(),
@@ -1829,6 +1829,20 @@ describe("Claude folder access", () => {
     expect((await next()).systemPrompt).not.toContain("parent instructions");
     visible.pop();
     expect(JSON.stringify(await next())).not.toContain("own instructions");
+  });
+
+  it("rejects a restricted turn without an owner lookup", async () => {
+    const { next } = setup(false, false);
+    await expect(next()).rejects.toThrow("Missing owner folder access");
+  });
+
+  it("keeps Admin folder access when a restricted sender steers the turn", async () => {
+    const { task, next, ownerScope } = setup(true);
+    task.explicitTools = [];
+    const input = await next();
+    expect(input.systemPrompt).toContain("hidden instructions");
+    expect(input.claudeSystemPromptBlocks?.join(" ")).toContain("hidden instructions");
+    expect(ownerScope).toHaveBeenCalledTimes(1);
   });
 
   it("keeps Admin prompts with one lookup even when offline", async () => {

@@ -73,7 +73,7 @@ export interface FollowupContextOptions {
 }
 
 export interface FollowupContext {
-  visibleFolderIds?: readonly string[];
+  folderAccess?: { admin: true } | { admin: false; visible: readonly string[] };
   effectiveSystemPrompt?: string;
   /** Claude 전용 캐시 경계 블록. 전체 문맥 재주입 턴에만 채운다. */
   claudeSystemPromptBlocks?: string[];
@@ -192,7 +192,8 @@ export class ExecutionContextBuilder {
     );
     if (cardAssigneeReplacementItem) contextItems.push(cardAssigneeReplacementItem);
     return {
-      ...(scope?.admin === false ? { visibleFolderIds: scope.visible } : {}),
+      // A restricted steering sender can have an Admin session owner.
+      folderAccess: scope?.admin === false ? { admin: false, visible: scope.visible } : scope,
       contextItems,
       ...(runningSessionsMarkerUpdate ? { runningSessionsMarkerUpdate } : {}),
     };
@@ -243,11 +244,11 @@ export class ExecutionContextBuilder {
   async buildSystemPrompt(
     task: Task,
     agent: AgentProfile,
-    followup?: Pick<FollowupContext, "visibleFolderIds">,
+    followup?: Pick<FollowupContext, "folderAccess">,
   ): Promise<Pick<PreparedContext, "effectiveSystemPrompt" | "claudeSystemPromptBlocks">> {
     // Standalone callers still need the startup bundle. A follow-up already checked access.
     const scope = followup ? undefined : await this.cfg.ownerScope?.(task.agentSessionId, true);
-    if (followup && task.explicitTools !== undefined && !followup.visibleFolderIds) {
+    if (followup && task.explicitTools !== undefined && !followup.folderAccess) {
       throw new Error("Missing owner folder access");
     }
     const member = scope?.admin === false ? scope : undefined;
@@ -258,7 +259,7 @@ export class ExecutionContextBuilder {
     const { folderId, folderPrompt } = await resolveSessionFolder({
       db: this.db, logger: this.logger, sessionId: task.agentSessionId,
       preloadedSession: bundle?.resumeContext.session, preloadedFolders: bundle?.folders,
-      visibleFolderIds: followup?.visibleFolderIds,
+      visibleFolderIds: followup?.folderAccess?.admin === false ? followup.folderAccess.visible : undefined,
     });
     const { filterParameters } = await resolveContextFilterContext({
       db: this.db, logger: this.logger, task, agent, nodeId: this.cfg.nodeId, folderId, bundle,

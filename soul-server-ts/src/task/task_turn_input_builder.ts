@@ -277,7 +277,7 @@ export class TaskTurnInputBuilder {
       ? await this.deps.contextBuilder?.buildSystemPrompt(
           currentCallerInfo ? { ...task, callerInfo: currentCallerInfo } : task,
           agent,
-          { visibleFolderIds: ctx?.visibleFolderIds },
+          { folderAccess: ctx?.folderAccess },
         )
       : ctx;
     const includesSeparateSystemPrompt = backend === "claude"
