@@ -26,3 +26,7 @@
 - `skill.skill_link_blocks.body`の`section: "担当と所属"`は、展開されない説明用フェンスの例である。原文の「담당과 소속」は`card-work`の実在見出しではない。実際にincludeするときは対象の見出しをそのまま使うよう追記した。
 - `skill.work_plan.body`、`skill.work_plan_execute.body`、`skill.recurring_jobs.body`、`skill.daily_review.body`から`card-work`の各節を指す箇所は、エージェントが読む案内である。日本語版のskills-aを合わせる際に節名の表記を照合する。
 - 「日次まとめ」はガイドの設定カードとPASの役割カードでも同じ名前にする。「ソ・ソヨン常駐セッション」と「常駐セッション(PAS)を探す」は、`card-work`から参照する箇所でも照合する。
+
+## team-qa
+
+- チームの知識を検索して回答するときやチームに質問するときに使う。 `ask_team` → ask_teamを使う前に、チームに質問してよいかチャットで尋ね、同意を待つ。ツールは個人用カードを準備するだけで、本人がカードのボタンを押すと確認と共有が始まる。

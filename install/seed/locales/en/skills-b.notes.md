@@ -23,3 +23,7 @@
 ## Line breaking
 
 - `skill.html_make.body` retains `word-break: keep-all` for Korean text and spells out the defaults for English, Japanese, and Chinese. It uses `overflow-wrap: anywhere` for all languages and allows `auto-phrase` for Japanese where supported.
+
+## team-qa
+
+- Use when answering from team knowledge or asking the team. `ask_team` → Before using ask_team, ask in chat whether to ask the team and wait for consent. The tool only prepares a private card. The person presses the button on that card to start the check and sharing.
