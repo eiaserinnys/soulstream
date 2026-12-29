@@ -26,7 +26,7 @@ it("keeps matches from readable Knowledge branches when another search fails", a
   const card = "10000000-0000-4000-8000-000000000003";
   const roots = [unreadable, readable];
   const sql = (async (query: TemplateStringsArray) =>
-    query[0].includes("atom_branch_mappings")
+    query[0]?.includes("atom_branch_mappings")
       ? roots.map(atom_node_id => ({ atom_node_id, inside: true }))
       : []) as unknown as Parameters<typeof scopedMatches>[0];
   const tree = new Map(roots.map(root => [root, { ancestorIds: [] }]));
