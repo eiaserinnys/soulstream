@@ -3,7 +3,7 @@ import {
   type SearchEventCategory,
 } from "./search_core.js";
 
-export type SearchScope = "all" | "sessions" | "messages";
+export type SearchScope = "all" | "cards" | "sessions" | "messages";
 export type SearchPeriod = "today" | "7d" | "30d" | "all";
 
 export interface SearchFilters {
@@ -206,4 +206,69 @@ export function readToolIndexRetentionDays(payload: unknown): number | null {
     && raw <= 3650
     ? raw
     : null;
+}
+
+export type CardSearchMatchSource =
+  | "number" | "title" | "items" | "outcome" | "request" | "brief"
+  | "now" | "questions" | "notes" | "reports" | "comments";
+
+export interface CardSearchHit {
+  id: string;
+  number: number | null;
+  folderId: string;
+  folderName: string;
+  title: string;
+  status: string;
+  archived: boolean;
+  now: { text: string; turn?: string; ask?: string | null } | null;
+  assigneeKind: string | null;
+  assigneeAgentId: string | null;
+  assigneeSessionId: string | null;
+  updatedAt: string;
+  matchSource: CardSearchMatchSource;
+  exactNumberPin: boolean;
+  snippet: string;
+}
+
+const cardNumberPattern = /^#?([1-9]\d{0,8})$/;
+
+export function parseCardSearchQuery(raw: string) {
+  const query = raw.normalize("NFKC").trim();
+  if (!query) return null;
+
+  const exactMatch = cardNumberPattern.exec(query);
+  const numericTokens = new Set<number>();
+  const tokens = new Set<string>();
+  for (const token of query.split(/\s+/)) {
+    const match = cardNumberPattern.exec(token);
+    if (match) numericTokens.add(Number(match[1]));
+    tokens.add(match?.[1] ?? token);
+  }
+
+  return {
+    query,
+    tokens: [...tokens],
+    numericTokens: [...numericTokens],
+    exactNumber: exactMatch ? Number(exactMatch[1]) : null,
+    isPureNumberIntent: exactMatch !== null,
+    isExplicitHashNumber: exactMatch !== null && query.startsWith("#"),
+  };
+}
+
+export interface CardSearchParams {
+  q: string;
+  limit: number;
+  folderId?: string | null;
+  statuses?: readonly string[];
+  includeClosed?: boolean;
+  includeArchived?: boolean;
+}
+
+export function buildCardSearchQuery(params: CardSearchParams): URLSearchParams {
+  const query = new URLSearchParams({ q: params.q.trim(), limit: String(params.limit) });
+  if (params.folderId != null) query.set("folderId", params.folderId);
+  if (params.statuses?.length) query.set("status", params.statuses.join(","));
+  if (params.includeClosed === false) query.set("includeClosed", "false");
+  if (params.includeArchived !== undefined) query.set("includeArchived", String(params.includeArchived));
+  return query;
 }

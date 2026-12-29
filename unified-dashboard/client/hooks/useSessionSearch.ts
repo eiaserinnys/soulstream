@@ -152,7 +152,7 @@ export function useSessionSearch(request: typeof fetch = fetch) {
       trigger: SearchTrigger = "typing",
       scope: SearchScope = "all",
     ) => {
-      if (!query.trim()) return clear();
+      if (scope === "cards" || !query.trim()) return clear();
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
