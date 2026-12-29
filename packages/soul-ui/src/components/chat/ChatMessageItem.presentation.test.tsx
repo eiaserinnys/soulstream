@@ -32,7 +32,11 @@ function makeMessage(role: ChatMessage["role"], id: string, extra: Partial<ChatM
 }
 
 describe("ChatMessageItem presentation", () => {
-  it.each(["Reply 123", "잠시  기다려 주세요", "**bold**", "    code", "first\nsecond"])(
+  it.each([
+    "Reply 123", "잠시  기다려 주세요.", "All done, ready? Yes!", "First. Second.",
+    "**bold**", "    code", "first\nsecond", "1. item", "www.example.org", "trailing ",
+    "[notes](https://example.org)", "Use `npm test`.", "- first\n- second",
+  ])(
     "keeps assistant paragraph markup identical to Markdown for %s", content => {
       const msg = makeMessage("assistant", "paragraph", { content });
       const row = document.createElement("div");

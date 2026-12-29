@@ -20,6 +20,10 @@ import { EventTruncationMetadata } from "./EventTruncationMetadata";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 
 /** text 노드: 일반 텍스트 표시 */
+// Require a leading letter (no ordered list), and only sentence-final
+// periods (no GFM autolinks). Other syntax stays with the Markdown parser.
+const plainSentence = /^\p{L}(?:[\p{L}\p{N} ,!?:]|\.(?= |$))*$/u;
+
 export const AssistantMessage = memo(function AssistantMessage({
   msg,
   llmContext,
@@ -116,8 +120,7 @@ export const AssistantMessage = memo(function AssistantMessage({
           <StreamingMarkdown content={displayContent} manuscript={manuscript} />
         ) : (
           <div data-slot="chat-body" className={cn(markdownBodyClass, manuscript ? markdownManuscriptBodyClass : markdownPlainBodyClass)}>
-          {/* Only plain words with no Markdown syntax or edge whitespace can skip parsing. */}
-          {children ?? (/^[\p{L}\p{N}]+(?: +[\p{L}\p{N}]+)*$/u.test(displayContent) ? (
+          {children ?? (plainSentence.test(displayContent) && !displayContent.endsWith(' ') ? (
             <MarkdownParagraph>{displayContent}</MarkdownParagraph>
           ) : (
             <MarkdownContent
