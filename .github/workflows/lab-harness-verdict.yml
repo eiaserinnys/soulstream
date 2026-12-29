@@ -33,14 +33,19 @@ jobs:
     # 랩과 같은 메이저 버전. schema.sql은 identity 컬럼과 jsonb CHECK를 쓴다.
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:17-alpine
         env:
           POSTGRES_USER: soulstream_lab_ci
           POSTGRES_PASSWORD: soulstream_lab_ci
           POSTGRES_DB: soulstream_lab_ci
         ports:
           - 5432:5432
+        command: >-
+          postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          -c checkpoint_timeout=1h -c max_wal_size=1GB -c shared_buffers=128MB -c autovacuum=off
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=512m
+          --memory=1g
           --health-cmd pg_isready
           --health-interval 5s
           --health-timeout 5s
