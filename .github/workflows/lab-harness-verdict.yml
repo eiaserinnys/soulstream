@@ -33,7 +33,7 @@ jobs:
     # 랩과 같은 메이저 버전. schema.sql은 identity 컬럼과 jsonb CHECK를 쓴다.
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:16-alpine
         env:
           POSTGRES_USER: soulstream_lab_ci
           POSTGRES_PASSWORD: soulstream_lab_ci
