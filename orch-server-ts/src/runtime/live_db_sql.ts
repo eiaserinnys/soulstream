@@ -69,7 +69,8 @@ export type LiveSearchDbConnection = {
 };
 
 export type LiveSearchDbConnectionFactory = {
-  readonly open: (remainingBudgetMs: number) => Promise<LiveSearchDbConnection>;
+  readonly indexInitialization?: LiveSearchDbConnectionFactory;
+  readonly open: (remainingBudgetMs: number, signal?: AbortSignal) => Promise<LiveSearchDbConnection>;
 };
 
 export type LiveSearchQueryRunner = <T extends readonly Record<string, unknown>[]>(
@@ -194,7 +195,7 @@ export async function withLiveSearchDbConnection<T>(
       requestController.abort(new LiveSearchDeadlineError());
       throw searchAbortReason(requestSignal);
     }
-    const opening = factory.open(Math.max(1, Math.floor(openBudgetMs)));
+    const opening = factory.open(Math.floor(openBudgetMs), requestSignal);
     void opening.then((opened) => {
       if (requestSignal.aborted && connection === undefined) {
         connection = opened;
@@ -422,7 +423,7 @@ function defaultLivePostgresFactory(
   databaseUrl: string,
   options: LivePostgresOptions,
 ): LivePostgresSql {
-  return postgres(databaseUrl, options) as unknown as LivePostgresSql;
+  return postgres(databaseUrl, { ...options, idle_timeout: 60, max_lifetime: 1800 }) as unknown as LivePostgresSql;
 }
 
 function defaultLiveSearchPostgresFactory(
@@ -430,4 +431,141 @@ function defaultLiveSearchPostgresFactory(
   options: LivePostgresOptions & { readonly pipeline: false },
 ): LiveSearchSql {
   return postgres(databaseUrl, options) as unknown as LiveSearchSql;
+}
+
+export function createWorkstationSqlResolver(databaseUrl: string, maxConnections?: number) {
+  return createLiveDbSqlResolver({ databaseUrl, maxConnections });
+}
+
+// Each lease owns a backend so statement_timeout stays local to the request.
+// Two single-connection slots let discard destroy only the hung backend.
+export function createProductionSearchPool(databaseUrl: string) {
+  const max = 2;
+  const slots: { sql?: LiveSearchSql }[] = Array.from({ length: max }, () => ({}));
+  const free = [...slots];
+  const waiters = new Set<{ accept: (slot: typeof slots[number]) => void; reject: (error: Error) => void }>();
+  let closed = false;
+
+  async function open(budget: number, signal?: AbortSignal): Promise<LiveSearchDbConnection> {
+    if (closed) throw new Error("Search pool closed");
+    if (signal?.aborted) throw searchAbortReason(signal);
+    const deadline = Date.now() + budget;
+    const slot = free.pop() ?? await new Promise<typeof slots[number]>((resolve, reject) => {
+      const cleanup = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+        waiters.delete(waiter);
+      };
+      const waiter = {
+        accept(slot: typeof slots[number]) {
+          cleanup();
+          resolve(slot);
+        },
+        reject(error: Error) {
+          cleanup();
+          reject(error);
+        },
+      };
+      const onAbort = () => {
+        if (signal) waiter.reject(searchAbortReason(signal));
+      };
+      const timer = setTimeout(() => waiter.reject(new LiveSearchDeadlineError()), budget);
+      waiters.add(waiter);
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+    let cleanup: Promise<void> | undefined;
+    const release = (discard: boolean) => cleanup ??= (async () => {
+      try {
+        if (discard) {
+          const client = slot.sql;
+          delete slot.sql;
+          await client?.end?.({ timeout: 0 });
+        }
+      } finally {
+        const next = waiters.values().next().value;
+        if (next) next.accept(slot);
+        else free.push(slot);
+      }
+    })();
+    const remainingBudget = deadline - Date.now();
+    if (closed || signal?.aborted || remainingBudget <= 0) {
+      await release(false);
+      if (closed) throw new Error("Search pool closed");
+      if (signal?.aborted) throw searchAbortReason(signal);
+      throw new LiveSearchDeadlineError();
+    }
+    try {
+      if (!slot.sql) {
+        const client = postgres(databaseUrl, {
+          max: 1, idle_timeout: 30, max_lifetime: 1800, connect_timeout: 1,
+          connection: { jit: "off", statement_timeout: SEARCH_DB_STATEMENT_TIMEOUT_MS },
+        });
+        slot.sql = Object.assign(client, {
+          async setStatementTimeout(ms: number) {
+            await client`SELECT set_config('statement_timeout', ${ms + "ms"}, false)`;
+          },
+        }) as unknown as LiveSearchSql;
+      }
+      const setup = slot.sql.setStatementTimeout!(Math.min(SEARCH_DB_STATEMENT_TIMEOUT_MS, remainingBudget));
+      await (signal ? raceWithSearchAbort(setup, signal) : setup);
+      return { sql: slot.sql, close: () => release(false), discard: () => release(true) };
+    } catch (error) {
+      await release(true);
+      throw error;
+    }
+  }
+
+  return {
+    open,
+    // Both search slots can be awaiting the same cold index build.
+    indexInitialization: createLiveSearchDbConnectionFactory({ databaseUrl }),
+    async close() {
+      closed = true;
+      for (const waiter of waiters) waiter.reject(new Error("Search pool closed"));
+      await Promise.all(slots.map(slot => slot.sql?.end?.({ timeout: 1 })));
+    },
+  };
+}
+
+/**
+ * 공유 풀에서 낸 질의 하나를 요청 중단 신호에 묶는다. 검색처럼 요청 소유
+ * 연결을 열지 않고(이 조회는 하루 수만 번이라 연결 수와 생성 비용이 문제다),
+ * 신호가 오면 그 질의만 취소해 연결을 풀로 돌려보낸다. 질의를 await하기 전에
+ * pending으로 잡아 두고, 끝나면 리스너를 뗀다. 이미 중단된 신호에는 질의를 내지 않는다.
+ */
+export async function runPoolQuery<T extends readonly Record<string, unknown>[]>(
+  signal: AbortSignal | undefined,
+  createQuery: () => Promise<T>,
+  reportError: (error: unknown) => void,
+): Promise<T> {
+  if (signal === undefined) return await createQuery();
+  if (signal.aborted) throw abortReasonFromSignal(signal, "event read was cancelled");
+  const pending = createQuery() as LiveSearchPendingQuery<T>;
+  const onAbort = () => {
+    cancelLiveSearchQuerySafely(
+      pending,
+      reportError,
+    );
+  };
+  signal.addEventListener("abort", onAbort, { once: true });
+  if (signal.aborted) {
+    // 리스너를 붙이기 전에 중단됐다면 이벤트가 다시 오지 않는다. 직접 취소하고 끝낸다.
+    signal.removeEventListener("abort", onAbort);
+    cancelLiveSearchQuerySafely(
+      pending,
+      reportError,
+    );
+    throw abortReasonFromSignal(signal, "event read was cancelled");
+  }
+  try {
+    return await pending;
+  } catch (error) {
+    // 취소로 난 57014는 검색 중단과 같은 취소 오류로 바꾼다. 연결은 풀로 돌아간다.
+    if (signal.aborted) {
+      throw abortReasonFromSignal(signal, "event read was cancelled");
+    }
+    throw error;
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
 }

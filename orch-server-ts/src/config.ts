@@ -36,6 +36,7 @@ export type OrchServerEnvironmentConfig = Partial<ExternalIngressEnvironmentConf
   readonly port: number;
   readonly trusted_proxy: typeof DEFAULT_TRUSTED_PROXY;
   readonly database_url: string;
+  readonly postgres_max_connections?: number;
   readonly dashboard_dir: string;
   readonly agent_characters_dir: string | null;
   readonly soulstream_public_url: string;
@@ -81,6 +82,7 @@ export const ORCH_SERVER_ENVIRONMENT_VARIABLES = [
   "HOST",
   "PORT",
   "DATABASE_URL",
+  "POSTGRES_MAX_CONNECTIONS",
   "DASHBOARD_DIR",
   "AGENT_CHARACTERS_DIR",
   "SOULSTREAM_PUBLIC_URL",
@@ -222,6 +224,9 @@ export function loadOrchServerEnvironment(
     port: parsePort(env.PORT),
     trusted_proxy: DEFAULT_TRUSTED_PROXY,
     database_url: requiredEnvString(env, "DATABASE_URL"),
+    ...(env.POSTGRES_MAX_CONNECTIONS?.trim() ? {
+      postgres_max_connections: parsePositiveInteger(env.POSTGRES_MAX_CONNECTIONS, "POSTGRES_MAX_CONNECTIONS", 20),
+    } : {}),
     dashboard_dir: env.DASHBOARD_DIR ?? "",
     agent_characters_dir: optionalNonEmptyString(env.AGENT_CHARACTERS_DIR),
     soulstream_public_url: soulstreamPublicUrl,

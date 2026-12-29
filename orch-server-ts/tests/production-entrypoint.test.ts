@@ -282,7 +282,7 @@ describe("production orchestrator entrypoint", () => {
       "atom_auto_sync_stop",
       "maintenance_stop", "session_reconciliation_close", "recurring_scheduler_stop",
       "usage_summary_stop", "claude_central_stop", "card_dispatch_drain", "turn_summary_drain",
-      "push_notifier_close", "db_catalog_close",
+      "push_notifier_close", "search_pool_close", "cogito_search_pool_close", "db_catalog_close",
     ]);
   });
 

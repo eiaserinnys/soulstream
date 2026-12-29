@@ -181,6 +181,7 @@ export function createLiveCogitoSearchProvider(
         metadataAttempted = true;
         incompleteSearch ??= { status: "partial", stage, reason };
       };
+      let rerankDocuments: (() => Promise<void>) | undefined;
       let navigationRows: readonly Record<string, unknown>[] = [];
       let connectionOpenMs = 0;
       let metadataSqlMs = 0;
@@ -231,7 +232,7 @@ export function createLiveCogitoSearchProvider(
           throw new SearchDeadlineError("search request deadline is too near for a database connection");
         }
         const connectionStartedAt = Date.now();
-        connection = await options.searchDbConnectionFactory.open(remainingBudgetMs);
+        connection = await options.searchDbConnectionFactory.open(remainingBudgetMs, signal);
         connectionOpenMs = Math.max(0, Date.now() - connectionStartedAt);
         assertSearchMayContinue(signal, deadlineAt);
         const baseVariants = buildQueryVariants(params.q, [], isProductSearch);
@@ -352,29 +353,32 @@ export function createLiveCogitoSearchProvider(
               documentSource = { status: "complete" };
               expandedSessionResults = finalizeSessionResults(pool, null);
               if (options.typesafeApiKey) {
-                const rerank = await rerankSessionDocuments(
-                  options.typesafeApiKey,
-                  params.q,
-                  pool.map(({ session_id, card }) => ({ session_id, card })),
-                  {
-                    ...(options.jevFetcher === undefined ? {} : { fetcher: options.jevFetcher }),
-                    signal,
-                  },
-                );
-                rerankSource = {
-                  status: rerank.status,
-                  latency_ms: rerank.latencyMs,
-                  ...(rerank.status === "partial" ? { reason: rerank.reason } : {}),
-                };
-                expansionWaitMs = rerank.latencyMs;
-                if (rerank.status === "partial") {
-                  incompleteSearch ??= {
-                    status: "partial",
-                    stage: "semantic",
-                    reason: rerank.reason,
+                const apiKey = options.typesafeApiKey;
+                rerankDocuments = async () => {
+                  const rerank = await rerankSessionDocuments(
+                    apiKey,
+                    params.q,
+                    pool.map(({ session_id, card }) => ({ session_id, card })),
+                    {
+                      ...(options.jevFetcher === undefined ? {} : { fetcher: options.jevFetcher }),
+                      signal,
+                    },
+                  );
+                  rerankSource = {
+                    status: rerank.status,
+                    latency_ms: rerank.latencyMs,
+                    ...(rerank.status === "partial" ? { reason: rerank.reason } : {}),
                   };
-                }
-                expandedSessionResults = finalizeSessionResults(pool, rerank.scores);
+                  expansionWaitMs = rerank.latencyMs;
+                  if (rerank.status === "partial") {
+                    incompleteSearch ??= {
+                      status: "partial",
+                      stage: "semantic",
+                      reason: rerank.reason,
+                    };
+                  }
+                  expandedSessionResults = finalizeSessionResults(pool, rerank.scores);
+                };
               } else {
                 rerankSource = { status: "skipped", latency_ms: 0 };
               }
@@ -423,6 +427,12 @@ export function createLiveCogitoSearchProvider(
           LIMIT ${Math.min(500, candidateLimit)}
         `, signal, deadlineAt, connection.sql);
         navigationSqlMs = Math.max(0, Date.now() - navigationStartedAt);
+        if (rerankDocuments !== undefined) {
+          await connection.close();
+          connection = undefined;
+          searchStage = "semantic";
+          await rerankDocuments();
+        }
       } catch (error) {
         if (!signal.aborted && (error instanceof SearchDeadlineError || Date.now() >= deadlineAt)) {
           deadlineExpired = true;
