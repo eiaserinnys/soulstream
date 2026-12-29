@@ -1,7 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from
   "node:fs/promises";
-import { createRequire } from "node:module";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
@@ -44,8 +43,7 @@ const R25C_DELIVERY_ID = "r25c-restart-window-queued";
 const R25C_OFFLINE_WINDOW_MS = 16_000;
 const testDirectory = dirname(fileURLToPath(import.meta.url));
 const childFixturePath = join(testDirectory, "fixtures/runner_process_e2e_child.ts");
-const requireFromTest = createRequire(import.meta.url);
-const tsxImportUrl = pathToFileURL(requireFromTest.resolve("tsx")).href;
+const loaderUrl = new URL("./full_slice_typescript.mjs", import.meta.url).href;
 const pendingTestCleanup = new Set<ProductionFullSliceHarness>();
 
 type NodeSnapshot = {
@@ -445,12 +443,12 @@ export class ProductionFullSliceHarness {
     }
     const child = spawn(
       process.execPath,
-      ["--import", tsxImportUrl, join(testDirectory, "full_slice_worker_child.ts"), WORKER_ROLE],
+      [join(testDirectory, "full_slice_worker_child.ts"), WORKER_ROLE],
       {
         env: withoutAnthropicApiKey({
           ...process.env,
           NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE ?? join(this.root, "node-compile-cache"),
-          NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import ${tsxImportUrl}`]
+          NODE_OPTIONS: [process.env.NODE_OPTIONS, `--experimental-transform-types --import ${loaderUrl}`]
             .filter(Boolean).join(" "),
           SOULSTREAM_NODE_ID: NODE_ID,
           SOULSTREAM_UPSTREAM_URL: upstream.toString(),
