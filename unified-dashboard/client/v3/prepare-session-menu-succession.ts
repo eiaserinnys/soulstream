@@ -19,13 +19,16 @@ export async function prepareSessionMenuSuccession(session:SessionSummary,folder
   })));
   const merged = mergeProjectContextPages(pages.map(({source,snapshot})=>({source,details:snapshot})));
   const pageId = folder?.projectPageId ?? "";
-  const blocks = pages.find(page=>page.source.pageId===pageId)?.snapshot.blocks ?? [];
+  const ownPage = pages.find(page => page.source.folderId === folderId)?.snapshot;
+  const canAnchor = ownPage && (!("canOpenPage" in ownPage) || ownPage.canOpenPage !== false)
+    && (!("canEditPage" in ownPage) || ownPage.canEditPage !== false);
+  const blocks = ownPage?.blocks ?? [];
   const defaults = merged.sessionDefaults.at(-1);
   return {
-    folderTitle:folder?.name ?? t("sessions.session"),folderId,folderPageId:pageId,currentSession:session,
+    folderTitle:folder?.name ?? t("sessions.session"),folderId,folderPageId:canAnchor ? pageId : "",currentSession:session,
     predecessorOptions:[{sessionId:session.agentSessionId,label:session.displayName ?? null,runNumber:null}],
     contextItems:buildFolderSessionContextItems(merged,blocks,pageId,t),
-    documentOptions: folderId
+    documentOptions: canAnchor && folderId
       ? boardMarkdownDocuments(await fetchFolderBoardItems(folderId))
         .map(document=>({pageId:document.pageId,title:document.title}))
       : [],

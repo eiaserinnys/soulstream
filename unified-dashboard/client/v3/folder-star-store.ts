@@ -47,10 +47,14 @@ export function saveFolderStarChange(change: FolderStarChange, personal: boolean
 // A read may retire only saves already complete when that read began.
 export function pendingStarReconciliation() {
   const saved = snapshot.filter(change => change.saved);
-  return () => {
-    if (!saved.length) return;
-    snapshot = snapshot.filter(change => !saved.includes(change));
-    for (const listener of listeners) listener();
+  return {
+    saved,
+    reconcile(confirmed: (change: FolderStarChange) => boolean) {
+      const settled = saved.filter(confirmed);
+      if (!settled.length) return;
+      snapshot = snapshot.filter(change => !settled.includes(change));
+      for (const listener of listeners) listener();
+    },
   };
 }
 

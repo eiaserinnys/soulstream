@@ -1,5 +1,5 @@
 import { catalogProjectPage } from "./project-page-actions";
-import { useFolderLevels } from "./folder-rights";
+import { folderRights, useFolderLevels } from "./folder-rights";
 import { MoveAccessLossList, previewMove, type MoveAccessLoss, type MoveSource } from "./move-access-preview";
 import { folderErrorText } from "./folder-messages";
 import { useTranslation } from "react-i18next";
@@ -29,12 +29,13 @@ export function FolderMoveDialog({
   const [moveError, setMoveError] = useState<string | null>(null);
   const [people, setPeople] = useState<MoveAccessLoss[]>([]);
   const folders = useDashboardStore((state) => state.catalog?.folders);
-  const personal = useFolderLevels() !== undefined;
+  const levels = useFolderLevels();
+  const personal = levels !== undefined;
   const pickerFolders = useMemo(() => sampleFolders ?? folders ?? [], [folders, sampleFolders]);
   const stars = useFolderPickerStars(open, pickerFolders, starredFolderIds);
   const disabledFolderIds = useMemo(() => new Set(pickerFolders
-    .filter((folder) => folder.id === currentFolderId || !folder.projectPageId)
-    .map((folder) => folder.id)), [currentFolderId, pickerFolders]);
+    .filter((folder) => folder.id === currentFolderId || !folder.projectPageId || !folderRights(levels, folder.id).edit)
+    .map((folder) => folder.id)), [currentFolderId, levels, pickerFolders]);
   useEffect(() => { setSelectedFolderId(null); setMoveError(null); setPeople([]); }, [open]);
 
   const close = () => { if (!movePending) onClose(); };

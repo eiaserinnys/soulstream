@@ -105,7 +105,7 @@ export function usePlannerCollections({
     if (!enabled) return;
     let active = true;
     const refreshKey = refreshKeys.starred;
-    const reconcile = pendingStarReconciliation();
+    const { saved, reconcile } = pendingStarReconciliation();
     const orderRevision = starredOrderRevisionRef.current;
     const hadCurrentSnapshot = isStarredFolderSnapshotCurrent({
       loadedRefreshKey: starredLoadedRefreshKeyRef.current,
@@ -134,11 +134,15 @@ export function usePlannerCollections({
         const catalog = store.catalog;
         if (catalog?.folderLevels !== undefined) {
           const ids = new Set(data.items.map(item => starredFolderPage(item).id));
+          const savedStates = new Map(saved.map(change => [change.page.id, change.starred]));
           store.setCatalog({ ...catalog, folders: catalog.folders.map(folder => {
-            const starred = ids.has(folder.projectPageId ?? "");
-            return !starred && data.nextCursor ? folder : { ...folder, starred };
+            const pageId = folder.projectPageId ?? "";
+            if (ids.has(pageId)) return { ...folder, starred: true };
+            const starred = data.nextCursor ? savedStates.get(pageId) : false;
+            return starred === undefined ? folder : { ...folder, starred };
           }) });
-          reconcile();
+          // A partial page cannot confirm an addition that falls beyond its cursor.
+          reconcile(change => !data.nextCursor || !change.starred || ids.has(change.page.id));
         }
         starredLoadedRefreshKeyRef.current = refreshKey;
         setStarredLoadedRefreshKey(refreshKey);

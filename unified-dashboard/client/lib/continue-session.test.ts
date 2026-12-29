@@ -59,6 +59,13 @@ describe("continue-session helpers", () => {
     });
   });
 
+  it.each(["view", "use"] as const)("requires use access to continue in a normal folder (%s)", level => {
+    const result = resolveContinueSessionTarget({
+      session: session(), catalog: { ...catalog, folderLevels: { "folder-a": level } },
+    });
+    expect(result.disabledReason === null).toBe(level === "use");
+  });
+
   it("disables orchestrator continuation when the source node is missing", () => {
     expect(resolveContinueSessionTarget({
       session: session({ nodeId: undefined }),

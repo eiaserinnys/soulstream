@@ -5,13 +5,13 @@ import { useSessionMenu } from "@seosoyoung/soul-ui";
 import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 import { SessionMenuProvider } from "./SessionMenuProvider";
 
-const state=vi.hoisted(()=>({admin:false,get:vi.fn()}));
+const state=vi.hoisted(()=>({admin:false,get:vi.fn(),levels:undefined as undefined | { f: "use" | "manage" }}));
 vi.mock("../lib/persistent-sessions",()=>({createPersistentSessionsApi:()=>({get:state.get})}));
 vi.mock("@seosoyoung/soul-ui",async importOriginal=>({
   ...await importOriginal<typeof import("@seosoyoung/soul-ui")>(),
   useAuth:()=>({user:{isAdmin:state.admin}}),
   useSessionListProvider:()=>({sessions:[]}),
-  useDashboardStore:(select:Function)=>select({catalog:{folders:[{id:"h",kind:"home"}],sessions:{}}}),
+  useDashboardStore:(select:Function)=>select({catalog:{folders:[{id:"h",kind:"home"},{id:"f",kind:"normal"}],sessions:{},folderLevels:state.levels}}),
 }));
 vi.mock("./FolderMoveDialog",()=>({FolderMoveDialog:()=>null}));
 function Triggers(){
@@ -31,6 +31,13 @@ it("restricts only home sessions, ignores stale reads and allows Admin delete",a
     await open(2);
     expect(state.get).not.toHaveBeenCalled();
     expect(actions()).toContain("이름 변경");
+    expect(actions()).toContain("다른 폴더로 이동");
+    state.levels={f:"use"};
+    await render();
+    expect(actions()).not.toContain("다른 폴더로 이동");
+    state.levels={f:"manage"};
+    await render();
+    expect(actions()).toContain("다른 폴더로 이동");
     let resolve!: (value:unknown)=>void;
     state.get.mockReturnValueOnce(new Promise(done=>{resolve=done;}));
     await open(0);
@@ -52,5 +59,5 @@ it("restricts only home sessions, ignores stale reads and allows Admin delete",a
     await open(1);
     expect(actions()).toContain("이름 변경");
     expect(actions()).toContain("다른 폴더로 이동");
-  } finally {await view.dispose();vi.unstubAllGlobals();}
+  } finally {state.levels=undefined;await view.dispose();vi.unstubAllGlobals();}
 });

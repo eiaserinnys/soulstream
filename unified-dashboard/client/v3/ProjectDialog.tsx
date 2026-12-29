@@ -207,10 +207,15 @@ export function ProjectDialog({
           body:JSON.stringify({settings,name:builtIn ? folder.name : value.title.trim(),expectedVersion:snapshot.version,idempotencyKey:crypto.randomUUID()})});
         const result=await response.json();
         if (!response.ok) {
-          if (response.status === 409) { await refreshRejectedFolder(); setReload(count => count + 1); }
           const code = result.detail?.error?.code ?? result.error?.code ?? result.code;
           setError(code === "BUILT_IN_FOLDER" ? t("admin.multi.builtIn") : code === "TITLE_TAKEN"
             ? t("admin.multi.taken") : folderWriteError(t, response));
+          if (response.status === 409) {
+            const latest = await (request ?? fetch)("/api/folders/" + folder.id + "/card-rules").catch(() => null);
+            const updated: RulesSnapshot | null = latest?.ok ? await latest.json().catch(() => null) : null;
+            if (updated && Array.isArray(updated.presetIds)) setSnapshot(updated);
+            await refreshRejectedFolder();
+          }
           return;
         }
         setSnapshot({...snapshot,settings,version:result.folder.version});

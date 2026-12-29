@@ -18,11 +18,17 @@ it("shares view-only picker, folder and Planner changes with page_updated and fo
   const folders = ["a","b","llm"].map(id => ({id,name:id,projectPageId:id,sortOrder:0,status:"open" as const,archived:false,version:1}));
   const page = (id:string) => ({id,title:id,metadata:{starred:order.includes(id)},version:1,archived:false,created_at:"",updated_at:"",daily_date:null});
   let order:string[] = [];
+  let paginated = false;
   const request = vi.fn(async (path:string, init?:RequestInit) => {
     if (path === "/api/planner/today") return Response.json({attention:[],running:[],queued:[],reviewSessionIds:[]});
-    if (path === "/api/planner/starred-folders") return Response.json({
-      items:order.map(id=>({folder:folders.find(f=>f.id===id),page:page(id),itemCounts:{},itemTotal:0,completedItemCount:0,canOpenPage:false})),nextCursor:null,
-    });
+    if (path.startsWith("/api/planner/starred-folders") && !path.endsWith("/order")) {
+      const first = !path.includes("cursor=");
+      const ids = paginated ? first ? order.filter(id => id !== "a") : order.filter(id => id === "a") : order;
+      return Response.json({
+        items: ids.map(id => ({ folder: folders.find(f => f.id === id), page: page(id), itemCounts: {}, itemTotal: 0, completedItemCount: 0, canOpenPage: false })),
+        nextCursor: paginated && first ? "next" : null,
+      });
+    }
     if (path === "/api/planner/starred-folders/order") {
       const {pageId,beforePageId}=JSON.parse(String(init?.body));
       order=order.filter(id=>id!==pageId);
@@ -76,7 +82,14 @@ it("shares view-only picker, folder and Planner changes with page_updated and fo
     await act(async()=>view.container.querySelector<HTMLButtonElement>("#detail")!.click());
     check("b");
     order=["a","b"]; await sync(); check("a,b");
-    order=["b"]; await sync(); check("b");
+    paginated = true;
+    await sync();
+    expect(pickerStar().getAttribute("aria-pressed")).toBe("true");
+    await act(async () => pickerStar().click());
+    check("b");
+    expect(useDashboardStore.getState().catalog?.folders.find(folder => folder.id === "a")?.starred).toBe(false);
+    paginated = false;
+    await sync();
     for(const archived of [true,false]){
       order=[];
       await act(async()=>{

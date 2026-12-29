@@ -1,3 +1,4 @@
+import { FolderMessageError } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 
 export type MoveSource = { kind: "card" | "session" | "board_item" | "folder" | "document"; id: string };
@@ -9,7 +10,7 @@ export async function previewMove(source: MoveSource, folderId: string | null): 
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ kind: source.kind, ids: [source.id], folderId }),
   });
-  if (!response.ok) throw new Error(`Move preview failed (${response.status})`);
+  if (!response.ok) throw new FolderMessageError(response.status === 403 ? "folders.errors.denied" : "folders.errors.saveFailed", { status: response.status });
   const result = await response.json() as { people: MoveAccessLoss[] };
   return result.people;
 }

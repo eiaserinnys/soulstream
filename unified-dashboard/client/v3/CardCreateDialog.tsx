@@ -1,3 +1,5 @@
+import { CatalogSelectionField } from "../components/CatalogSelectionField";
+import { useOrchestratorStore } from "../store/orchestrator-store";
 import { folderRights, useFolderLevels } from "./folder-rights";
 import { MoveAccessLossList, previewMove, type MoveAccessLoss } from "./move-access-preview";
 import { useTranslation } from "react-i18next";
@@ -38,6 +40,8 @@ export function CardCreateDialog({folders,initialFolderId="",onClose,onCreated,o
  const levels=useFolderLevels();
  const rights=folderRights(levels,folderId);
  const canAssign=!!executionSettings||rights.edit;
+ const nodes = useOrchestratorStore(state => state.nodes);
+ const uploadNodes = (assignment?.nodes ?? [...nodes.values()]).filter(node => node.status === "connected");
  const [nodeId,setNodeId]=useState(executionSettings?.card.nodeId??""),[agentId,setAgentId]=useState(executionSettings?.card.assigneeAgentId??""),[agent,setAgent]=useState<AgentInfo|null>(null),[modelPreset,setModelPreset]=useState(executionSettings?.card.modelPreset??""),[modelInfo,setModelInfo]=useState<ModelPresetAvailability|null>(null),[valid,setValid]=useState(false);
  const [folderOpen,setFolderOpen]=useState(false),[pending,setPending]=useState(false),[error,setError]=useState<string|null>(null);
  const [people,setPeople]=useState<MoveAccessLoss[]>([]);
@@ -101,6 +105,11 @@ export function CardCreateDialog({folders,initialFolderId="",onClose,onCreated,o
 
      <label className="v3-creation-text-field"><strong>{t("cards.title")}</strong><Input autoFocus aria-label={t("cards.title")} placeholder={t("cards.title")} value={title} onChange={event=>{if(!attempt.current)setTitle(event.target.value);}} disabled={locked}/></label>
      <label className="v3-creation-text-field"><strong>{t("cards.requestBody")} <small>{t("cards.optional")}</small></strong><textarea ref={textarea} aria-label={t("cards.rawRequest")} placeholder={t("cards.requestPlaceholder")} rows={1} className="v3-creation-request max-h-[120px]" value={request} disabled={locked} onChange={event=>{if(!attempt.current)setRequest(event.target.value);}} onPaste={event=>{if(nodeId&&!locked)handleClipboardFiles(event,upload.addFiles);}}/></label>
+     {!canAssign && rights.use && <CatalogSelectionField className="v3-assignment-field" value={nodeId}
+       disabled={locked || upload.files.length > 0} label={t("agents.assignment.node")}
+       ariaLabel={t("agents.assignment.chooseNode")} selectedLabel={nodeId || t("cards.selectNode")}
+       options={uploadNodes.map(node => ({ value: node.nodeId, label: node.nodeId }))}
+       onValueChange={onNodeChange} />}
      <fieldset className="contents" disabled={locked}><SessionAttachmentFields files={upload.files} pending={locked} nodeId={nodeId} isUploading={upload.isUploading} addFiles={files=>{if(!attempt.current)upload.addFiles(files);}} removeFile={id=>{if(!attempt.current)upload.removeFile(id);}}/></fieldset>
      </>:null}
      {canAssign && <CreationDisclosure title={executionSettings?t("cards.executionEnvironment"):t("cards.executionEnvironmentOptional")} invalid={!!executionSettings&&(!valid || !nodeId || !agentId || (!!executionSettings.startAfterSave&&!modelPreset))} summary={`${agent?.name ?? t("cards.selectAgent")} · ${nodeId || t("cards.selectNode")} · ${modelInfo?.label ?? (modelPreset || (executionSettings?.startAfterSave?t("cards.selectModel"):t("cards.defaultModel")))}`}><section><AgentNodeAssignmentFields data={assignment} fallbackToAvailable={!!executionSettings && !agentId} nodeId={nodeId} agentId={agentId} modelPreset={modelPreset} disabled={locked}

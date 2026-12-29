@@ -232,7 +232,7 @@ export function FolderDetailPane({
           startFresh
           returnFocusRef={startChatRef}
           folderTitle={task.page.title}
-          folderPageId={task.page.id}
+          folderPageId={task.canOpenPage === false || task.canEditPage === false ? "" : task.page.id}
           folderId={task.folderId}
           contextItems={contextItems}
           documentOptions={boardDocuments}

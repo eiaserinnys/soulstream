@@ -30,6 +30,36 @@ it("saves a use-only draft without agent fields or assignment",async()=>{
   expect(onSave).toHaveBeenCalledWith(expect.objectContaining({folderId:"f",assignee:null,modelPreset:null}));
  } finally {useDashboardStore.setState({catalog:null});}
 });
+it("uploads a use-only attachment without setting the execution node", async () => {
+ const onSave = vi.fn(async () => ({ id: "created" }));
+ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+  if (String(input).includes("/api/attachments/sessions?nodeId=node")) return Response.json({ path: "/uploads/notes.txt" });
+  return Response.json({ cards: [] });
+ });
+ vi.stubGlobal("fetch", fetchMock);
+ useDashboardStore.setState({ catalog: { folders: [], sessions: {}, folderLevels: { f: "use" } } });
+ try {
+  await act(() => root.render(<QueryClientProvider client={new QueryClient()}><CardCreateDialog
+    folders={[{ id: "f", name: "Folder" } as any]} initialFolderId="f" onSave={onSave} onClose={() => {}} />
+  </QueryClientProvider>));
+  await act(() => document.querySelector<HTMLButtonElement>('[aria-label="노드 선택"]')!.click());
+  await act(() => [...document.querySelectorAll<HTMLElement>('[data-slot="select-item"]')].find(item => item.textContent?.trim() === "node")!.click());
+  const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+  expect(fileInput.disabled).toBe(false);
+  Object.defineProperty(fileInput, "files", { value: [new File(["notes"], "notes.txt", { type: "text/plain" })] });
+  await act(() => fileInput.dispatchEvent(new Event("change", { bubbles: true })));
+  const title = document.querySelector<HTMLInputElement>('[aria-label="카드 제목"]')!;
+  await act(() => {
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(title, "Draft");
+   title.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(() => document.querySelector<HTMLButtonElement>('[aria-label="카드 저장"]')!.click());
+  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+   nodeId: null, attachments: [{ nodeId: "node", path: "/uploads/notes.txt", name: "notes.txt", mimeType: "text/plain" }],
+  }));
+ } finally { useDashboardStore.setState({ catalog: null }); }
+});
+
 it("opens the complete card dialog",async()=>{
  const onClose=vi.fn();
  await act(()=>root.render(<QueryClientProvider client={new QueryClient()}><CardCreateDialog folders={[{id:"f",name:"폴더"} as any]} onClose={onClose}/></QueryClientProvider>));

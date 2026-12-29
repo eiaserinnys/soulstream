@@ -186,10 +186,10 @@ export function SessionSuccessionModal({
     uploadedPaths,
   } = uploadController ?? localUpload;
   const contextSelection = useMemo(() => buildSessionContextSelection({
-    inheritCard,
+    inheritCard: Boolean(folderPageId) && inheritCard,
     folderPageId,
     documentPageIds: documentOptions
-      .filter((document) => selectedDocumentIds.has(document.pageId))
+      .filter((document) => folderPageId && selectedDocumentIds.has(document.pageId))
       .map((document) => document.pageId),
     atomNodes: references.map((reference) => ({ nodeId: reference.nodeId, title: reference.nodeTitle, depth: reference.depth, titlesOnly: reference.titlesOnly, mode: reference.mode })),
     guidance: "",
@@ -276,7 +276,7 @@ export function SessionSuccessionModal({
       onClose();
     } catch (caught) {
       console.error("[v3/session-succession] 세션 시작 실패", caught); // i18n-ignore: diagnostic log
-      setError(errorText(caught));
+      setError(t("sessions.startFailed"));
     } finally {
       submitting.current = false;
       setPending(false);
@@ -426,7 +426,7 @@ export function SessionSuccessionModal({
               <div className="v3-session-materials">
                 <label className="v3-material-toggle">
                   <span className="v3-material-text"><strong>{t("sessions.folderContext")}</strong><small>{folderContextMeta}</small></span>
-                  <Switch aria-label={t("sessions.folderContext")} checked={inheritCard} disabled={!folderPageId} onCheckedChange={setInheritCard} />
+                  <Switch aria-label={t("sessions.folderContext")} checked={Boolean(folderPageId) && inheritCard} disabled={!folderPageId} onCheckedChange={setInheritCard} />
                 </label>
                 <div className="v3-material">
                   <label className="v3-material-toggle">
@@ -442,7 +442,7 @@ export function SessionSuccessionModal({
                       setSelectedPredecessorId(option?.sessionId ?? null);
                     }} /> : null}
                 </div>
-                {documentOptions.length > 0 ? <div className="v3-material">
+                {folderPageId && documentOptions.length > 0 ? <div className="v3-material">
                   <strong>{t("sessions.boardDocuments")}</strong>
                   <div className="v3-material-documents">
                   {documentOptions.map((document) => (
@@ -494,8 +494,4 @@ export function SessionSuccessionModal({
       </DialogPopup>
     </Dialog>
   );
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : String(error);
 }
