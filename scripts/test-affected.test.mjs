@@ -40,7 +40,7 @@ function repository() {
   write('pnpm-workspace.yaml', "packages:\n  - 'pkg-a'\n  - 'libs/*'\n");
   const vitestPackage = (name) => JSON.stringify({ name, devDependencies: { vitest: '^2.1.9' } });
   write('pkg-a/package.json', vitestPackage('pkg-a'));
-  write('libs/pkg-b/package.json', vitestPackage('pkg-b'));
+  write('libs/pkg-b/package.json', JSON.stringify({ ...JSON.parse(vitestPackage('pkg-b')), dependencies: { 'pkg-a': 'workspace:*' } }));
   write('libs/plain/package.json', JSON.stringify({ name: 'plain' }));
   write('pkg-a/src/a.ts');
   write('pkg-a/src/sub/b.ts');
@@ -153,4 +153,75 @@ test('끝 쉼표가 있는 여러 줄 URL을 파일 목록과 기존 목록에�
   const list = repo.list('--base', 'main');
   assert.equal(list.status, 0, list.stdout + list.stderr);
   assert.ok(readsOf(list.stdout).includes('pkg-a/tests/multiline.test.ts <- pkg-a/src/a.ts'));
+});
+
+function workspace() {
+  const repo = repository();
+  repo.write('pnpm-workspace.yaml', "packages:\n  - 'pkg-a'\n  - 'libs/*'\n  - 'orch-server-ts'\n  - 'unified-dashboard'\n  - 'packages/*'\n");
+  for (const name of ['orch-server-ts', 'unified-dashboard', 'packages/chat-ui']) {
+    const dependencies = name === 'unified-dashboard' ? { 'pkg-b': 'workspace:*' } : {};
+    repo.write(name + '/package.json', JSON.stringify({ name, dependencies, devDependencies: { vitest: '*' } }));
+  }
+  repo.write('docs/cards/generated/chart.json');
+  repo.write('scripts/example.test.mjs');
+  repo.commit('workspace');
+  return { ...repo, plan() {
+    const result = repo.list('--base', 'HEAD');
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  } };
+}
+
+test('an edit reaches transitive consumers only', () => {
+  const repo = workspace();
+  repo.write('pkg-a/src/a.ts', 'changed');
+  const plan = repo.plan();
+  assert.match(plan, /package unified-dashboard:/);
+  assert.doesNotMatch(plan, /package orch-server-ts:|package soul-app:/);
+});
+
+test('component JSON selects dashboard and Jest', () => {
+  const repo = workspace();
+  repo.write('soul-app/src/component-review/dialogue-metadata.json');
+  const plan = repo.plan();
+  assert.match(plan, /package unified-dashboard:/);
+  assert.match(plan, /npm --prefix soul-app test/);
+});
+
+test('deleted card data runs the full orchestrator suite', () => {
+  const repo = workspace();
+  repo.git('rm', 'docs/cards/generated/chart.json');
+  assert.match(repo.plan(), /package orch-server-ts: .*vitest run /);
+});
+
+for (const file of ['soul-app/src/app.ts', 'packages/chat-ui/src/button.ts']) {
+  test(file + ' selects related Jest tests', () => {
+    const repo = workspace();
+    repo.write(file);
+    const plan = repo.plan();
+    assert.match(plan, /npm --prefix soul-app test -- --bail --findRelatedTests --maxWorkers=2/);
+    assert.doesNotMatch(plan, /package unified-dashboard:/);
+  });
+}
+
+test('script edit runs Node tests only', () => {
+  const repo = workspace();
+  repo.write('scripts/example.mjs');
+  const plan = repo.plan();
+  assert.match(plan, /node --test .*example.test.mjs/);
+  assert.doesNotMatch(plan, /vitest related/);
+});
+
+test('shared lock change runs full suites', () => {
+  const repo = workspace();
+  repo.write('pnpm-lock.yaml');
+  const plan = repo.plan();
+  assert.match(plan, /package pkg-a: .*vitest run /);
+  assert.doesNotMatch(plan, /passWithNoTests|findRelatedTests/);
+});
+
+test('renamed file forces full suites for consumers', () => {
+  const repo = workspace();
+  repo.git('mv', 'pkg-a/src/a.ts', 'pkg-a/src/new.ts');
+  assert.match(repo.plan(), /package unified-dashboard: .*vitest run /);
 });

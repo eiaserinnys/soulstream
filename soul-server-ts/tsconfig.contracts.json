@@ -1,6 +1,8 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "incremental": true,
+    "tsBuildInfoFile": "./tsconfig.contracts.tsbuildinfo",
     "noEmit": true,
     "rootDir": "."
   },

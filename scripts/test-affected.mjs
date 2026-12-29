@@ -198,27 +198,90 @@ function printAffected(root, names) {
   for (const line of [...output].sort()) console.log(line);
 }
 
-function vitestArguments(files) {
-  return ['pnpm', 'exec', 'vitest', 'related', '--run', '--passWithNoTests', '--minWorkers=1', '--maxWorkers=2', ...files];
-}
+const appImports = new Set(['chat-ui', 'i18n', 'search-contract', 'soul-ui', 'wire-schema']);
+const config = /^(?:tsconfig.*\.json|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|package-lock\.json|(?:jest|vitest|vite)\.config\..+)$/;
 
 function plan(root, base) {
   const changed = changedFiles(root, base);
-  const existing = changed.filter((file) => existsSync(file));
+  const workspace = workspacePackages(root);
   const packages = vitestPackages(root);
   const matches = readerMatches(root, packages, changed);
   const postgres = decidePostgresTests();
-  const addedTests = new Map(packages.map((directory) => [directory, new Set()]));
   const deferred = new Set();
-  for (const { directory, testFile } of matches) {
-    if (postgres.excludePostgres && isPostgresTestFile(testFile)) deferred.add(testFile);
-    else addedTests.get(directory).add(testFile);
+  const selected = new Map();
+  const app = path.join(root, 'soul-app');
+  const scripts = path.join(root, 'scripts');
+  const consumers = new Map();
+  for (const { directory, manifest } of workspace.values()) {
+    const deps = { ...manifest.dependencies, ...manifest.devDependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies };
+    for (const name of Object.keys(deps)) {
+      const dependency = workspace.get(name);
+      if (!dependency) continue;
+      if (!consumers.has(dependency.directory)) consumers.set(dependency.directory, []);
+      consumers.get(dependency.directory).push(directory);
+    }
   }
-  const runs = packages.map((directory) => ({
-    directory,
-    files: [...new Set([...existing, ...addedTests.get(directory)])],
-  }));
-  return { changed, packages, matches, postgres, deferred: [...deferred].sort(), runs };
+
+  function select(directory, file, full) {
+    if (!selected.has(directory)) selected.set(directory, { files: new Set(), full: false });
+    const selection = selected.get(directory);
+    selection.full ||= full;
+    selection.files.add(file);
+  }
+
+  for (const file of changed) {
+    const name = rel(root, file);
+    const shared = config.test(path.basename(file));
+    const full = shared || !existsSync(file);
+    const affected = new Set();
+    for (const { directory } of workspace.values()) {
+      if (isWithin(directory, file) || (shared && path.dirname(file) === root)) affected.add(directory);
+    }
+    if (name.startsWith('soul-app/src/component-review/') && name.endsWith('.json')) {
+      affected.add(path.join(root, 'unified-dashboard'));
+    }
+    if (name.startsWith('docs/cards/')) affected.add(path.join(root, 'orch-server-ts'));
+    // Set iteration visits newly added consumers and terminates even on cycles.
+    for (const directory of affected) {
+      select(directory, file, full);
+      for (const consumer of consumers.get(directory) ?? []) affected.add(consumer);
+      if (path.dirname(directory) === path.join(root, 'packages') && appImports.has(path.basename(directory))) {
+        select(app, file, full);
+      }
+    }
+    if (isWithin(app, file) || (shared && path.dirname(file) === root)) select(app, file, full);
+    if (isWithin(scripts, file) && name.endsWith('.mjs')) select(scripts, file, true);
+  }
+  for (const { directory, testFile, file } of matches) {
+    if (postgres.excludePostgres && isPostgresTestFile(testFile)) deferred.add(testFile);
+    else select(directory, testFile, !existsSync(file) || config.test(path.basename(file)));
+  }
+
+  const runs = [];
+  const workers = ['--minWorkers=1', '--maxWorkers=2'];
+  for (const { directory, manifest } of workspace.values()) {
+    const selection = selected.get(directory);
+    if (!selection) continue;
+    if (packages.includes(directory)) {
+      const args = selection.full ? ['run', ...workers] :
+        ['related', '--run', '--passWithNoTests', ...workers, ...selection.files];
+      runs.push({ directory, command: ['corepack', 'pnpm', 'exec', 'vitest', ...args] });
+    } else if (manifest.scripts?.test) {
+      runs.push({ directory, command: ['corepack', 'pnpm', 'test'] });
+    }
+  }
+  if (selected.has(app)) {
+    const { files, full } = selected.get(app);
+    const args = full ? ['--maxWorkers=2'] : ['--findRelatedTests', '--maxWorkers=2', ...files];
+    runs.push({ directory: app, cwd: root, command: ['npm', '--prefix', 'soul-app', 'test', '--', '--bail', ...args] });
+  }
+  if (selected.has(scripts)) {
+    const tests = testFilesUnder(scripts).filter(file => file.endsWith('.test.mjs') &&
+      (path.dirname(file) === scripts || path.dirname(file) === path.join(scripts, 'tests') ||
+       changed.some(source => path.dirname(source) === path.dirname(file)))).sort();
+    if (tests.length) runs.push({ directory: scripts, cwd: root, command: ['node', '--test', '--test-concurrency=2', ...tests] });
+  }
+  return { changed, matches, postgres, deferred: [...deferred].sort(), runs };
 }
 
 function printPlan(root, { changed, matches, postgres, deferred, runs }) {
@@ -230,17 +293,16 @@ function printPlan(root, { changed, matches, postgres, deferred, runs }) {
     console.log('postgres 시험은 이 노드에 시험 DB가 없어 CI에서만 돈다' + (deferred.length > 0 ? ':' : ''));
     for (const file of deferred) console.log(`  ${rel(root, file)}`);
   }
-  for (const { directory, files } of runs) {
-    console.log(`package ${rel(root, directory)}: corepack ${vitestArguments(files.map((file) => rel(root, file))).join(' ')}`);
+  for (const { directory, command } of runs) {
+    console.log(`package ${rel(root, directory)}: ${command.join(' ')}`);
   }
 }
 
 function runAll(root, { runs }) {
   const results = [];
-  for (const { directory, files } of runs) {
-    if (files.length === 0) continue;
+  for (const { directory, cwd = directory, command: [program, ...args] } of runs) {
     console.log(`\n== ${rel(root, directory)} ==`);
-    const result = spawnSync('corepack', vitestArguments(files), { cwd: directory, stdio: 'inherit' });
+    const result = spawnSync(program, args, { cwd, stdio: 'inherit' });
     results.push({ name: rel(root, directory), code: result.status ?? 1 });
   }
   console.log('\n패키지별 결과');
