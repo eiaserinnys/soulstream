@@ -16,7 +16,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
 import { createMcpCentralService } from "../src/mcp_central/service.js";
 import { resolveAgentEffectivePermission } from "../src/session/agent_effective_permission.js";
-import { registerLibrarianRoutes, tickLibrarian, type LibrarianOptions } from "../src/librarian/librarian.js";
+import { registerLibrarianRoutes, tickLibrarian, librarianTimer, type LibrarianOptions } from "../src/librarian/librarian.js";
 
 let db: PagePostgresHarness;
 const app = fastify();
@@ -42,7 +42,7 @@ const options: LibrarianOptions = {
 const url = "/api/settings/librarian";
 const admin = { "test-email": "admin@example.test" };
 const choice = { session_id: "pas", interval_days: 3, card_limit: 17, expectedVersion: 0 };
-const put = (payload = choice) => app.inject({ url, method: "PUT", headers: admin, payload });
+const put = (payload: Record<string, unknown> = choice) => app.inject({ url, method: "PUT", headers: admin, payload });
 const get = async () => (await app.inject({ url, headers: admin })).json().settings;
 const now = Date.UTC(2026, 11, 1);
 const tick = (days = 0) => tickLibrarian(options, now + days * 86400000);
@@ -113,7 +113,7 @@ it("requires a signed-in human Admin, bounded integers and the current version",
   ]) {
     for (const method of ["GET", "PUT"] as const)
       expect([401, 403]).toContain(
-        (await app.inject({ url, method, headers, ...(method === "PUT" ? { payload: choice } : {}) })).statusCode,
+        (await app.inject({ url, method, headers, ...(method === "PUT" ? { payload: { ...choice, weekly_misses: 9, monthly_percent: 18 } } : {}) })).statusCode,
       );
   }
   expect(await get()).toMatchObject({ session_id: null, interval_days: 30, card_limit: 50, version: 0 });
@@ -769,4 +769,77 @@ it("counts failed reads without counting readable suggestions past the first 50"
   sql.mockResolvedValueOnce(large);
   const bounded = await listSuggestions(sql as unknown as typeof db.liveSql, async () => true, Date.now() + 5000);
   expect(bounded.suggestions).toEqual(large.slice(0, 2));
+});
+
+it("alerts once across servers and retries, with only aggregate counts in Knowledge", async () => {
+  const { checkAlerts, defaults } = await import("../src/librarian/alerts.js");
+  const { sql } = db;
+  const run = (client = db.liveSql) => checkAlerts(client, {
+    language: "en", serviceProvider: async () => new CardControlPlaneService(
+      createFolderContentSqlAdapter(client), { appendEventTx: appendCardEventTx }),
+  }, defaults);
+  async function add(reason: string, count: number, age = 0) {
+    await sql`INSERT INTO audit_entries(entry_type,action,result,channel,item_kind,item_id,reason,item_title,occurred_at)
+      SELECT 'change','team.check','allowed','web','card','private-' || gen_random_uuid(),${reason},'Hidden asker',
+        now() - ${age} * interval '1 day' FROM generate_series(1,${count}::int)`;
+  }
+  const alerts = () => sql`SELECT c.folder_id,c.title,c.request,o.payload_json FROM cards c
+    JOIN folder_operations o ON o.target_id=c.id WHERE o.idempotency_key LIKE 'team-alert:%'`;
+  await add("not_found", 5);
+  await run();
+  expect(await alerts()).toHaveLength(0);
+  await add("not_found", 1);
+  await sql`UPDATE system_settings SET value='{"enabled":false}' WHERE setting_key='multi_user'`;
+  await run();
+  expect(await alerts()).toHaveLength(0);
+  await sql`UPDATE system_settings SET value='{"enabled":true}' WHERE setting_key='multi_user'`;
+  await Promise.all([run(), run(db.peerLiveSql)]);
+  await run();
+  const rows = await alerts();
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ folder_id: "knowledge", title: "Team questions without answers",
+    request: "In the last 7 days, 6 of 6 team questions found no answer. Open team questions are in this Knowledge folder." });
+  await add("limited", 3);
+  await add("found", 10);
+  await add("unavailable", 5);
+  await run();
+  expect(await alerts()).toHaveLength(1);
+  await add("found", 1);
+  await checkAlerts(db.liveSql, { language: "en", serviceProvider: async () => { throw Error("offline"); } },
+    { ...defaults, monthly_percent: 30 });
+  expect(await alerts()).toHaveLength(1);
+  await expect(checkAlerts(db.liveSql, { language: "en", serviceProvider: async () => { throw Error("offline"); } },
+    defaults)).rejects.toThrow("offline");
+  await add("found", 10, 8);
+  await run(); // 6 of 30 is exactly 20%.
+  expect(await alerts()).toHaveLength(1);
+  await put({ ...choice, session_id: null, monthly_percent: 19, expectedVersion: 0 });
+  const timer = librarianTimer(options, message => { throw Error(message); }, {
+    language: "en", serviceProvider: async () => new CardControlPlaneService(
+      createFolderContentSqlAdapter(db.liveSql), { appendEventTx: appendCardEventTx }),
+  });
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    timer.start();
+    vi.advanceTimersByTime(60000);
+    await timer.stop();
+  } finally { vi.useRealTimers(); }
+  await run();
+  const both = await alerts();
+  expect(both).toHaveLength(2);
+  expect(both.map(row => row.request)).toContain("In the last 30 days, 6 of 30 team questions found no answer. Open team questions are in this Knowledge folder.");
+  const audit = await sql`SELECT a.* FROM audit_entries a JOIN folder_operations o ON o.target_id=a.item_id
+    WHERE o.idempotency_key LIKE 'team-alert:%' AND a.item_kind='card'`;
+  expect(audit.length).toBeGreaterThanOrEqual(2);
+  expect(JSON.stringify([both, audit])).not.toMatch(/private-|Hidden asker|limited|not_found|https?:|\?card=/);
+});
+
+it("preserves alert limits on older saves under the same version check", async () => {
+  const payload = { ...choice, session_id: null, weekly_misses: 2, monthly_percent: 45 };
+  for (const field of ["weekly_misses", "monthly_percent"])
+    for (const value of [0, 101, 1.5])
+      expect((await app.inject({ url, method: "PUT", headers: admin, payload: { ...payload, [field]: value } })).statusCode).toBe(422);
+  expect((await app.inject({ url, method: "PUT", headers: admin, payload })).statusCode).toBe(200);
+  expect((await put({ ...choice, session_id: null, expectedVersion: 1 })).statusCode).toBe(200);
+  expect(await get()).toMatchObject({ weekly_misses: 2, monthly_percent: 45, version: 2 });
 });

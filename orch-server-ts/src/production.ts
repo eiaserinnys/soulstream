@@ -1390,7 +1390,9 @@ export async function createLiveProductionApplication(
     hostSecrets: () => modelPresetSecretReferences(modelCatalog).map(reference => reference.secretName),
     send: (payload) => executeInterveneCommand(providers.runtime.sessionActionCommandRoutes, payload),
   };
-  const librarian = librarianTimer(librarianRoutes, context.warn);
+  const librarian = librarianTimer(librarianRoutes, context.warn, {
+    serviceProvider: cardDispatchRuntime.serviceProvider, language: config.install_language,
+  });
   const atomAutoSync = atomConnection && createAtomAutoSync({
     ...atomConnection, issuer: config.soulstream_public_url, warn: context.warn,
   });

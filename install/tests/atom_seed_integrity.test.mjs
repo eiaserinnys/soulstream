@@ -48,8 +48,8 @@ function seedTexts(seed) {
 
 test('seed shape: schema and roots', () => {
   assert.equal(SEED.schema_version, 1);
-  assert.equal(SEED.entries.length, 223);
-  assert.equal(CARDS.length, 185);
+  assert.equal(SEED.entries.length, 225);
+  assert.equal(CARDS.length, 187);
   assert.equal(SYMLINKS.length, 38);
   assert.equal(Object.keys(SEED.exported_keys).length, 24);
   const roots = SEED.entries.filter((entry) => (entry.parent ?? null) === null).map((entry) => entry.title);
@@ -95,10 +95,10 @@ test('validateSeed accepts the approved seed and rejects contract violations', (
   assert.throws(() => validateSeed(badExport), /does not exist/);
 });
 
-test('buildCreatePayload: 185 creates, seed order, positions, body under the Fastify limit', () => {
+test('buildCreatePayload: 187 creates, seed order, positions, body under the Fastify limit', () => {
   const installId = '00000000-0000-4000-8000-000000000000';
   const payload = buildCreatePayload(SEED, installId);
-  assert.equal(payload.creates.length, 185);
+  assert.equal(payload.creates.length, 187);
   assert.deepEqual(payload.creates.map((item) => item.temp_id), CARDS.map((entry) => entry.key));
   const size = Buffer.byteLength(JSON.stringify(payload));
   assert.ok(size < 1_048_576, `batch body is ${size} bytes`);
@@ -350,7 +350,7 @@ for (const lang of completeLanguages) {
     }
   });
 
-  test(`${lang} placeholders: 52 cards, 85 references, 73 distinct card keys, no card_id form`, () => {
+  test(`${lang} placeholders: 53 cards, 86 references, 74 distinct card keys, no card_id form`, () => {
     const replacements = cards.filter((entry) => placeholderKeys(entry.content ?? '').length > 0);
     const symlinks = seed.entries.filter((entry) => entry.entry_kind === 'symlink');
     const cardKeys = new Set(cards.map((entry) => entry.key));
@@ -363,9 +363,9 @@ for (const lang of completeLanguages) {
         assert.ok(cardKeys.has(key), `placeholder points at a non-card key: ${key}`);
       }
     }
-    assert.equal(replacements.length, 52);
-    assert.equal(references, 85);
-    assert.equal(distinct.size, 73);
+    assert.equal(replacements.length, 53);
+    assert.equal(references, 86);
+    assert.equal(distinct.size, 74);
     for (const [, text] of seedTexts(seed)) {
       assert.equal(text.includes('{{card_id:'), false, 'seed must not use the {{card_id: placeholder form');
     }
