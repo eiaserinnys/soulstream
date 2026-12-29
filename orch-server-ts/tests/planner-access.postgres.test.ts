@@ -33,6 +33,10 @@ it("keeps Planner reads, bootstrap and sorting personal across switch changes", 
     const editor = email(r) === "b@test" || changedRole;
     const role_id = editor ? "editor" : "reader";
     const policy = evaluateFolders(String(user?.id), folders, [
+      { role_id, resource_id: null, level: editor && email(r) ? "edit" : "none" },
+      // Keep the same visible folders when the editor inherits access from the top level.
+      ...folders.filter(f => f.parent_folder_id === null && !["root", "other"].includes(f.id))
+        .map(f => ({ role_id, resource_id: f.id, effect: "deny" as const })),
       { role_id, resource_id: "root", level: "manage" },
       { role_id, resource_id: "other", level: "view" },
       { role_id, resource_id: "child1", level: editor ? "edit" : "use" },
@@ -200,7 +204,20 @@ it("keeps Planner reads, bootstrap and sorting personal across switch changes", 
       expect((await request(person, stars + "/order", true)).statusCode).toBe(401);
     }
     expect(ids(await get("admin"))).toEqual(shared);
-    const readFolders = (person: string) => get(person, "/api/folders");
+    const readFolders = async (person: string) => {
+      const answer = await get(person, "/api/folders");
+      if (!("folderLevels" in answer)) expect(answer).not.toHaveProperty("folderRootLevel");
+      else if (answer.folderLevels === null) expect(answer.folderRootLevel).toBeNull();
+      else {
+        expect(answer.folderRootLevel).toBe(person === "b" || changedRole ? "edit" : "none");
+        const actions = ["view", "use", "edit", "manage"] as const;
+        for (const action of actions) {
+          expect(actions.indexOf(action) <= actions.indexOf(answer.folderRootLevel))
+            .toBe(isBoardFolderAllowed(currentAccess!, answer.folders, null, action));
+        }
+      }
+      return answer;
+    };
     for (const person of ["a", "b"]) {
       const answer = await readFolders(person);
       const own = homes.find(h => h.email === person + "@test")!;
@@ -210,13 +227,16 @@ it("keeps Planner reads, bootstrap and sorting personal across switch changes", 
       expect(Object.keys(answer.folderLevels).sort()).toEqual(answer.folders.map((f: Folder) => f.id).sort());
       const actions = ["view", "use", "edit", "manage"] as const;
       for (const row of answer.folders) {
+        expect(row).not.toHaveProperty("folderRootLevel");
         expect(row).not.toHaveProperty("folderLevels");
         for (const action of actions) {
           expect(actions.indexOf(action) <= actions.indexOf(answer.folderLevels[row.id]))
             .toBe(isBoardFolderAllowed(currentAccess!, answer.folders, row.id, action));
         }
       }
-      expect((await get(person, "/api/bootstrap")).folders.folderLevels).toEqual(answer.folderLevels);
+      const bootstrap = (await get(person, "/api/bootstrap")).folders;
+      expect(bootstrap.folderLevels).toEqual(answer.folderLevels);
+      expect(bootstrap.folderRootLevel).toBe(answer.folderRootLevel);
     }
     expect((await readFolders("app")).folderLevels).toEqual((await readFolders("a")).folderLevels);
     changedRole = true;
@@ -228,6 +248,7 @@ it("keeps Planner reads, bootstrap and sorting personal across switch changes", 
     } });
     expect(mixed.statusCode).toBe(200);
     expect(mixed.json()).not.toHaveProperty("folderLevels");
+    expect(mixed.json()).not.toHaveProperty("folderRootLevel");
     await toggle(false);
     for (const person of ["a", "admin", "app", "agent", "service"])
       expect(await readFolders(person)).not.toHaveProperty("folderLevels");
