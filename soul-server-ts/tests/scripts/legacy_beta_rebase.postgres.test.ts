@@ -10,6 +10,10 @@ import { seedLegacyBetaV1Ledger } from "../../../packages/db-schema/tests/fixtur
 import { makeTempDirSync } from "../helpers/temp_dir.js";
 import { hasTestDatabaseResource, provisionTestDatabase } from "./database_test_harness.js";
 
+declare module "../../../packages/db-schema/tests/fixtures/legacy_v1_ledger.mjs" {
+  export function seedLegacyBetaV1Ledger(sql: postgres.Sql, releaseId?: string): Promise<void>;
+}
+
 it.runIf(hasTestDatabaseResource())("upgrades the public beta through the installer", async () => {
   const lease = await provisionTestDatabase({
     prefix: "beta", dockerUser: "beta_test", dockerPassword: "beta_test", dockerDatabase: "beta_test_db",
