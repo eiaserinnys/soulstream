@@ -201,6 +201,52 @@ function printAffected(root, names) {
 const appImports = new Set(['chat-ui', 'i18n', 'search-contract', 'soul-ui', 'wire-schema']);
 const config = /^(?:tsconfig.*\.json|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|package-lock\.json|(?:jest|vitest|vite)\.config\..+)$/;
 
+const sourceFile = /\.[cm]?[jt]sx?$/;
+
+// Include non-workspace plugin trees and use the same key for .js imports
+// and their .ts sources, even when the changed source was deleted.
+function dependencyGraph(root, workspace) {
+  const directories = new Set([...workspace.values()].map(pkg => pkg.directory));
+  function owner(file) {
+    const [first, second] = rel(root, file).split('/');
+    const top = path.join(root, first);
+    if (directories.has(top)) return top;
+    const nested = second && path.join(top, second);
+    if (directories.has(nested) || (first === 'plugins' && second)) return nested;
+    return file.replace(sourceFile, '');
+  }
+
+  const consumers = new Map();
+  function connect(dependency, consumer) {
+    if (dependency === consumer) return;
+    if (!consumers.has(dependency)) consumers.set(dependency, new Set());
+    consumers.get(dependency).add(consumer);
+  }
+  for (const { directory, manifest } of workspace.values()) {
+    const deps = { ...manifest.dependencies, ...manifest.devDependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies };
+    for (const name of Object.keys(deps)) {
+      const dependency = workspace.get(name);
+      if (dependency) connect(dependency.directory, directory);
+    }
+  }
+
+  const files = git(root, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']);
+  for (const name of files.split('\0')) {
+    if (!sourceFile.test(name)) continue;
+    const file = path.join(root, name);
+    if (!existsSync(file)) continue;
+    const consumer = owner(file);
+    const text = readFileSync(file, 'utf8');
+    if (!text.includes('./')) continue;
+    for (const match of text.matchAll(IMPORT_LITERAL)) {
+      const specifier = match[2] ?? match[4];
+      if (!specifier.startsWith('.')) continue;
+      connect(owner(path.resolve(path.dirname(file), specifier)), consumer);
+    }
+  }
+  return { owner, consumers };
+}
+
 function plan(root, base) {
   const changed = changedFiles(root, base);
   const workspace = workspacePackages(root);
@@ -211,16 +257,8 @@ function plan(root, base) {
   const selected = new Map();
   const app = path.join(root, 'soul-app');
   const scripts = path.join(root, 'scripts');
-  const consumers = new Map();
-  for (const { directory, manifest } of workspace.values()) {
-    const deps = { ...manifest.dependencies, ...manifest.devDependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies };
-    for (const name of Object.keys(deps)) {
-      const dependency = workspace.get(name);
-      if (!dependency) continue;
-      if (!consumers.has(dependency.directory)) consumers.set(dependency.directory, []);
-      consumers.get(dependency.directory).push(directory);
-    }
-  }
+  const testable = new Set([...workspace.values()].filter(pkg => pkg.manifest.scripts?.test).map(pkg => pkg.directory));
+  const { owner, consumers } = dependencyGraph(root, workspace);
 
   function select(directory, file, full) {
     if (!selected.has(directory)) selected.set(directory, { files: new Set(), full: false });
@@ -233,7 +271,7 @@ function plan(root, base) {
     const name = rel(root, file);
     const shared = config.test(path.basename(file));
     const full = shared || !existsSync(file);
-    const affected = new Set();
+    const affected = new Set([owner(file)]);
     for (const { directory } of workspace.values()) {
       if (isWithin(directory, file) || (shared && path.dirname(file) === root)) affected.add(directory);
     }
@@ -241,13 +279,19 @@ function plan(root, base) {
       affected.add(path.join(root, 'unified-dashboard'));
     }
     if (name.startsWith('docs/cards/')) affected.add(path.join(root, 'orch-server-ts'));
+    let covered = isWithin(app, file) || (isWithin(scripts, file) && name.endsWith('.mjs'));
     // Set iteration visits newly added consumers and terminates even on cycles.
     for (const directory of affected) {
+      if (packages.includes(directory) || testable.has(directory)) covered = true;
       select(directory, file, full);
       for (const consumer of consumers.get(directory) ?? []) affected.add(consumer);
       if (path.dirname(directory) === path.join(root, 'packages') && appImports.has(path.basename(directory))) {
+        covered = true;
         select(app, file, full);
       }
+    }
+    if (!covered && sourceFile.test(name) && !matches.some(match => match.file === file)) {
+      throw new InputError('No test owner for changed source: ' + name);
     }
     if (isWithin(app, file) || (shared && path.dirname(file) === root)) select(app, file, full);
     if (isWithin(scripts, file) && name.endsWith('.mjs')) select(scripts, file, true);

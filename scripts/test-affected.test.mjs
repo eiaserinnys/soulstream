@@ -225,3 +225,24 @@ test('renamed file forces full suites for consumers', () => {
   repo.git('mv', 'pkg-a/src/a.ts', 'pkg-a/src/new.ts');
   assert.match(repo.plan(), /package unified-dashboard: .*vitest run /);
 });
+
+test('relative imports connect plugins and transitive workspace consumers', () => {
+  const repo = workspace();
+  repo.write('plugins/widget/src/data.ts');
+  repo.write('libs/plain/src/index.ts', "export * from '../../../plugins/widget/src/data.js';");
+  repo.write('pkg-a/src/consumer.ts', "import '../../libs/plain/src/index.js';");
+  repo.commit('relative imports');
+  repo.write('plugins/widget/src/data.ts', 'export const value = 1;');
+  const plan = repo.plan();
+  assert.match(plan, /package pkg-a:/);
+  assert.match(plan, /package libs\/pkg-b:/);
+  assert.doesNotMatch(plan, /package orch-server-ts:/);
+});
+
+test('unowned source cannot silently pass', () => {
+  const repo = workspace();
+  repo.write('outside/unknown.ts');
+  const result = repo.list('--base', 'HEAD');
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /outside\/unknown.ts/);
+});
