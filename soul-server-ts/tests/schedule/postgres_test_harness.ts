@@ -1,3 +1,4 @@
+import { countHarness } from "../../../packages/db-schema/scripts/count-harness.mjs";
 import postgres from "postgres";
 
 import { acquireFixture } from "../../../packages/db-schema/scripts/test-database-lease.mjs";
@@ -9,6 +10,7 @@ export interface PostgresTestHarness {
 }
 
 export async function createPostgresTestHarness(): Promise<PostgresTestHarness> {
+  countHarness("schedule.empty");
   const lease = await acquireFixture({schemaKind: "schedule", ddlSql: scheduleSql, fixtureOwnerSeed: ""});
   try {
     return await connectWithIsolatedSchema(lease.url, lease.schema, lease.release);

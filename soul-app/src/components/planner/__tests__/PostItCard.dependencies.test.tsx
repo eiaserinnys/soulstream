@@ -115,3 +115,16 @@ test('길게 누르기 메뉴에서 실행 중을 고르고 시작 확인을 취
   await waitFor(() => expect(alert).toHaveBeenCalledTimes(2));
   alert.mockRestore();
 });
+
+test.each(['full', 'compact'] as const)('board status chip hides Detach (%s)', async variant => {
+  const card = cardFixture({ status: 'running', assigneeSessionId: 'owner' });
+  const api = { getCard: jest.fn().mockResolvedValue({
+    card, reports: [], questions: [], sessions: [],
+    detachAgents: { attached: 1, toStop: 1, stopUnconfirmed: 0 },
+  }) };
+  const screen = render(<PostItCard api={api as any} card={card} variant={variant} onOpen={() => {}} />);
+
+  fireEvent.press(screen.getByLabelText('상태 변경'));
+  await screen.findByLabelText(/^실행 중.*이동$/);
+  expect(screen.queryByLabelText('모든 에이전트 연결 해제')).toBeNull();
+});

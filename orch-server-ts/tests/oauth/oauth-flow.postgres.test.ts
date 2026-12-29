@@ -1,3 +1,4 @@
+import { countHarness } from "../../../packages/db-schema/scripts/count-harness.mjs";
 import { createUserEmailRepository } from "../../src/auth/user_email_repository.js";
 import { AUTH_COOKIE_NAME } from "../../src/auth/auth_cookie.js";
 import { createHash, createSign, generateKeyPairSync } from "node:crypto";
@@ -283,6 +284,7 @@ async function followInteractionRedirects(response: Response, cookies: Map<strin
 }
 
 beforeAll(async () => {
+  countHarness("oauth-flow.full");
   const { url, release } = await acquireTestDatabase();
   releaseLease = release;
   sql = postgres(url, { max: 4, onnotice: () => {}, connection: { search_path: schema } });

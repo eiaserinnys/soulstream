@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, test } from 'node:test';
@@ -40,7 +40,7 @@ function repository() {
   write('pnpm-workspace.yaml', "packages:\n  - 'pkg-a'\n  - 'libs/*'\n");
   const vitestPackage = (name) => JSON.stringify({ name, devDependencies: { vitest: '^2.1.9' } });
   write('pkg-a/package.json', vitestPackage('pkg-a'));
-  write('libs/pkg-b/package.json', vitestPackage('pkg-b'));
+  write('libs/pkg-b/package.json', JSON.stringify({ ...JSON.parse(vitestPackage('pkg-b')), dependencies: { 'pkg-a': 'workspace:*' } }));
   write('libs/plain/package.json', JSON.stringify({ name: 'plain' }));
   write('pkg-a/src/a.ts');
   write('pkg-a/src/sub/b.ts');
@@ -101,7 +101,7 @@ test('vitest가 있는 패키지만 돌릴 명령에 오른다', () => {
   const repo = repository();
   repo.write('pkg-a/src/a.ts', '// edited\n');
   const result = repo.list('--base', 'main');
-  assert.match(result.stdout, /^package pkg-a: .*vitest related --run --passWithNoTests/m);
+  assert.match(result.stdout, /^package pkg-a: .*vitest\.mjs related --run --passWithNoTests/m);
   assert.match(result.stdout, /^package libs\/pkg-b: /m);
   assert.doesNotMatch(result.stdout, /libs\/plain/);
 });
@@ -154,3 +154,281 @@ test('끝 쉼표가 있는 여러 줄 URL을 파일 목록과 기존 목록에�
   assert.equal(list.status, 0, list.stdout + list.stderr);
   assert.ok(readsOf(list.stdout).includes('pkg-a/tests/multiline.test.ts <- pkg-a/src/a.ts'));
 });
+
+function workspace() {
+  const repo = repository();
+  repo.write('pnpm-workspace.yaml', "packages:\n  - 'pkg-a'\n  - 'libs/*'\n  - 'orch-server-ts'\n  - 'unified-dashboard'\n  - 'packages/*'\n");
+  for (const name of ['orch-server-ts', 'unified-dashboard', 'packages/chat-ui']) {
+    const dependencies = name === 'unified-dashboard' ? { 'pkg-b': 'workspace:*' } : {};
+    repo.write(name + '/package.json', JSON.stringify({ name, dependencies, devDependencies: { vitest: '*' } }));
+  }
+  repo.write('docs/cards/generated/chart.json');
+  repo.write('scripts/example.test.mjs');
+  repo.commit('workspace');
+  return { ...repo, plan() {
+    const result = repo.list('--base', 'HEAD');
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  } };
+}
+
+test('an edit reaches transitive consumers only', () => {
+  const repo = workspace();
+  repo.write('pkg-a/src/a.ts', 'changed');
+  const plan = repo.plan();
+  assert.match(plan, /package unified-dashboard:/);
+  assert.doesNotMatch(plan, /package orch-server-ts:|package soul-app:/);
+});
+
+test('component JSON selects dashboard and Jest', () => {
+  const repo = workspace();
+  repo.write('soul-app/src/component-review/dialogue-metadata.json');
+  const plan = repo.plan();
+  assert.match(plan, /package unified-dashboard:/);
+  assert.match(plan, /node node_modules\/jest\/bin\/jest\.js/);
+});
+
+test('deleted card data runs the full orchestrator suite', () => {
+  const repo = workspace();
+  repo.git('rm', 'docs/cards/generated/chart.json');
+  assert.match(repo.plan(), /package orch-server-ts: .*vitest\.mjs run /);
+});
+
+for (const file of ['soul-app/src/app.ts', 'packages/chat-ui/src/button.ts']) {
+  test(file + ' selects related Jest tests', () => {
+    const repo = workspace();
+    repo.write(file);
+    const plan = repo.plan();
+    assert.match(plan, /node node_modules\/jest\/bin\/jest\.js --bail --findRelatedTests --maxWorkers=2 --passWithNoTests/);
+    assert.doesNotMatch(plan, /package unified-dashboard:/);
+  });
+}
+
+test('script edit runs Node tests only', () => {
+  const repo = workspace();
+  repo.write('scripts/example.mjs');
+  const plan = repo.plan();
+  assert.match(plan, /node --test .*example.test.mjs/);
+  assert.doesNotMatch(plan, /vitest\.mjs related/);
+});
+
+test('shared lock change runs full suites', () => {
+  const repo = workspace();
+  repo.write('pnpm-lock.yaml');
+  const plan = repo.plan();
+  assert.match(plan, /package pkg-a: .*vitest\.mjs run /);
+  assert.doesNotMatch(plan, /passWithNoTests|findRelatedTests/);
+});
+
+test('renamed file forces full suites for consumers', () => {
+  const repo = workspace();
+  repo.git('mv', 'pkg-a/src/a.ts', 'pkg-a/src/new.ts');
+  assert.match(repo.plan(), /package unified-dashboard: .*vitest\.mjs run /);
+});
+
+test('relative imports connect plugins and transitive workspace consumers', () => {
+  const repo = workspace();
+  repo.write('plugins/widget/src/data.ts');
+  repo.write('libs/plain/src/index.ts', "export * from '../../../plugins/widget/src/data.js';");
+  repo.write('pkg-a/src/consumer.ts', "import '../../libs/plain/src/index.js';");
+  repo.commit('relative imports');
+  repo.write('plugins/widget/src/data.ts', 'export const value = 1;');
+  const plan = repo.plan();
+  assert.match(plan, /package pkg-a:/);
+  assert.match(plan, /package libs\/pkg-b:/);
+  assert.doesNotMatch(plan, /package orch-server-ts:/);
+});
+
+test('unowned source cannot silently pass', () => {
+  const repo = workspace();
+  repo.write('outside/unknown.ts');
+  const result = repo.list('--base', 'HEAD');
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /outside\/unknown.ts/);
+});
+
+test('cross-package fixture imports select only their direct test reader', () => {
+  const repo = workspace();
+  repo.write('packages/chat-ui/tests/contract.test.ts', "import '../../../orch-server-ts/tests/fixture.json';");
+  repo.write('orch-server-ts/tests/fixture.json', '{}');
+  repo.write('orch-server-ts/src/server.ts');
+  repo.commit('cross-package test fixture');
+
+  repo.write('orch-server-ts/src/server.ts', '// edited');
+  assert.match(repo.plan(), /package packages\/chat-ui: .*server\.ts/);
+  assert.doesNotMatch(repo.plan(), /package soul-app:/);
+  repo.git('restore', 'orch-server-ts/src/server.ts');
+
+  repo.write('orch-server-ts/tests/fixture.json', '{"changed":true}');
+  const plan = repo.plan();
+  assert.match(plan, /package packages\/chat-ui: .*fixture\.json/);
+  assert.doesNotMatch(plan, /package soul-app:/);
+});
+
+test('app Jest indexes all shared app packages and their workspace dependencies', () => {
+  const repo = workspace();
+  const shared = ['chat-ui', 'i18n', 'search-contract', 'soul-ui', 'wire-schema'];
+  for (const name of shared) {
+    const dependencies = name === 'wire-schema' ? { plain: 'workspace:*' } : {};
+    repo.write('packages/' + name + '/package.json', JSON.stringify({ name, dependencies }));
+    repo.write('packages/' + name + '/src/index.ts');
+  }
+  repo.commit('app workspace packages');
+  for (const name of shared) {
+    const file = 'packages/' + name + '/src/index.ts';
+    repo.write(file, '// changed');
+    const command = repo.plan().split('\n').find(line => line.startsWith('package soul-app:'));
+    const roots = command.split('--roots ')[1].split(' --testMatch')[0].split(' ');
+    for (const pkg of shared) assert.ok(roots.includes(join(repo.root, 'packages', pkg)));
+    assert.ok(roots.includes(join(repo.root, 'libs/plain')));
+    assert.ok(command.endsWith(join(repo.root, file)));
+    repo.git('restore', file);
+  }
+});
+
+test('standalone sources select their CI test suites and visual checks plan cleanly', () => {
+  const repo = workspace();
+  const suites = [
+    ['install/lib/example.mjs', 'install'],
+    ['portable-node/lib/example.mjs', 'portable-node'],
+    ['.github/scripts/check-ci-paths.mjs', '.github/scripts'],
+  ];
+  for (const [file] of suites) repo.write(file);
+  repo.write('scripts/visual-check/wallpaper_contrast.spec.mts');
+  const plan = repo.plan();
+  for (const [, directory] of suites) {
+    assert.ok(plan.includes('package ' + directory + ': node --test'));
+  }
+  assert.doesNotMatch(plan, /package scripts\/visual-check:/);
+});
+
+for (const input of ['src/server.ts', 'test/groups.test.ts']) {
+  test('plugin ' + input + ' selects the plugin suite', () => {
+    const repo = workspace();
+    repo.write('plugins/chatgpt-card-renderer/' + input);
+    assert.match(repo.plan(), /^package plugins\/chatgpt-card-renderer: node --test .*test\/\*\.test\.ts/m);
+  });
+}
+
+for (const input of ['app.json', 'eas.json', 'jest.setup.js', 'scripts/jest-chat-ui-resolver.cjs']) {
+  test('app ' + input + ' selects full Jest', () => {
+    const repo = workspace();
+    repo.write('soul-app/' + input);
+    assert.match(repo.plan(), /^package soul-app: .*jest\.js --bail --maxWorkers=2$/m);
+  });
+}
+
+test('extension setup selects full Vitest', () => {
+  const repo = workspace();
+  repo.write('pnpm-workspace.yaml', "packages:\n  - 'chrome-extension'\n");
+  repo.write('chrome-extension/package.json', '{"name":"chrome-extension","devDependencies":{"vitest":"*"}}');
+  repo.commit('extension workspace');
+  repo.write('chrome-extension/test/setup.ts');
+  assert.match(repo.plan(), /^package chrome-extension: .*vitest\.mjs run /m);
+});
+
+test('missing app dependencies explain the separate install', () => {
+  const repo = workspace();
+  repo.write('soul-app/app.json', '{}');
+  const result = spawnSync(process.execPath, [script, '--base', 'HEAD'], { cwd: repo.root, encoding: 'utf8' });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /npm --prefix soul-app ci --include=dev/);
+});
+
+test('local wrapper sets the cache before Node starts and preserves overrides', async () => {
+  const { compileCachePath } = await import('./local-command.mjs');
+  assert.equal(compileCachePath('', tmpdir()), join(tmpdir(), 'soulstream-node-compile-cache'));
+  const repo = workspace();
+  const wrapper = fileURLToPath(new URL('./run-local.mjs', import.meta.url));
+  repo.write('scripts/test-affected.mjs', 'console.log(JSON.stringify([process.env.NODE_COMPILE_CACHE, ...process.argv.slice(2)]));');
+  for (const override of [undefined, '', join(repo.root, 'cache override')]) {
+    const env = { ...process.env, HOME: '' };
+    delete env.NODE_COMPILE_CACHE;
+    if (override !== undefined) env.NODE_COMPILE_CACHE = override;
+    const result = spawnSync(process.execPath, [wrapper, 'affected', '--base', 'a ref'], {
+      cwd: repo.root, env, encoding: 'utf8',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), [override ?? compileCachePath(process.platform === 'win32' ? homedir() : '', tmpdir()), '--base', 'a ref']);
+  }
+});
+
+test('root and nested editor settings are ignored', () => {
+  const repo = workspace();
+  const ignore = fileURLToPath(new URL('../.gitignore', import.meta.url));
+  const settings = ['.vscode/settings.json', 'soul-app/.vscode/settings.json'];
+  assert.equal(repo.git('-c', 'core.excludesFile=' + ignore, 'check-ignore', ...settings).trim(),
+    settings.join('\n'));
+});
+
+test('installer suite runs with the repository root as its working directory', () => {
+  const repo = workspace();
+  repo.write('install/tests/cwd.test.mjs', `
+    import assert from 'node:assert/strict';
+    import { readFileSync } from 'node:fs';
+    import { test } from 'node:test';
+    test('installer can open root-relative files', () => {
+      assert.match(readFileSync('pnpm-workspace.yaml', 'utf8'), /^packages:/);
+    });
+  `);
+  repo.commit('installer test fixture');
+  repo.write('install/changed.mjs');
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync(process.execPath, [script, '--base', 'HEAD'], { cwd: repo.root, env, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /installer can open root-relative files/);
+});
+
+test('Windows installer selection excludes the umask test', () => {
+  const repo = workspace();
+  repo.write('install/tests/install_umask.test.mjs');
+  repo.write('install/tests/portable.test.mjs');
+  repo.commit('installer tests');
+  repo.write('install/changed.mjs');
+  const windows = 'data:text/javascript,Object.defineProperty(process,"platform",{value:"win32"})';
+  const result = spawnSync(process.execPath, ['--import', windows, script, '--list', '--base', 'HEAD'], {
+    cwd: repo.root, encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^package install: .*portable\.test\.mjs$/m);
+  assert.doesNotMatch(result.stdout, /install_umask\.test\.mjs/);
+});
+
+for (const [suite, source] of [
+  ['plugins/chatgpt-card-renderer', 'unified-dashboard/src/helper.ts'],
+  ['soul-app', 'packages/chat-ui/src/helper.ts'],
+]) {
+  test(suite + ' defers transitive missing dependencies and fails for direct or strict runs', () => {
+    const repo = workspace();
+    if (suite.startsWith('plugins/')) {
+      repo.write(suite + '/package.json', '{"dependencies":{"react":"*"},"devDependencies":{"jsdom":"*"}}');
+      repo.write(suite + '/src/server.ts', "import '../../../unified-dashboard/src/helper.js';");
+    }
+    repo.write('.gitignore', 'node_modules/\n');
+    repo.write(source);
+    repo.commit('consumer fixture');
+    repo.write(source, '// edited');
+    const ready = source.split('/src/')[0];
+    repo.write(ready + '/node_modules/vitest/vitest.mjs', 'console.log("ready suite ran")');
+    const run = (...args) => spawnSync(process.execPath, [script, '--base', 'HEAD', ...args], {
+      cwd: repo.root, encoding: 'utf8',
+    });
+    const install = 'npm --prefix ' + suite + ' ci --include=dev';
+    const deferred = run();
+    assert.equal(deferred.status, 0, deferred.stdout + deferred.stderr);
+    assert.ok(deferred.stdout.includes(suite + ' tests deferred (dependencies are uninstalled)'));
+    assert.ok(deferred.stdout.includes(install));
+    assert.match(deferred.stdout, /ready suite ran/);
+    assert.ok(!deferred.stdout.includes('== ' + suite + ' =='));
+
+    const assertMissing = result => {
+      assert.equal(result.status, 2, result.stdout + result.stderr);
+      assert.ok(result.stderr.includes(install));
+      assert.doesNotMatch(result.stdout, /ready suite ran/);
+    };
+    assertMissing(run('--strict-missing-deps'));
+    repo.write(suite + '/changed.ts');
+    assertMissing(run());
+  });
+}

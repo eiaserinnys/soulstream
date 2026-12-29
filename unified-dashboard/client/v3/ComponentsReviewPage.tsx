@@ -370,7 +370,9 @@ export function ComponentsReviewPage() {
                     msg={{id:"header-first-message",role:"assistant",treeNodeId:"header-first-message",treeNodeType:"text",content:"머리 아래 첫 채팅입니다. 구분선 양쪽 여백을 함께 확인합니다."}}/></div>
                 </section>
                 <CardDetailPane cardId={reviewCard.id} folders={reviewFolders} onClose={() => open("닫기")}
-                  onOpenSession={() => open("세션")} sampleDetail={{...reviewDetail,card:{...reviewCard,title:reviewTitle}}}
+                  onOpenSession={() => open("세션")} sampleDetachRefused={sampleParams.get("detach")==="refused"}
+                  sampleDetail={{...reviewDetail,card:{...reviewCard,title:reviewTitle},detachAgents:{attached:2,toStop:2,stopUnconfirmed:0},
+                    detachedSessions:[{sessionId:"sample-old",cardId:null,displayName:"Previous session",nodeId:"public-node",agentId:"agent-q",status:"completed",createdAt:reviewCard.createdAt,updatedAt:reviewCard.updatedAt,callerSessionId:null}]}}
                   leadingAction={<DashboardIconCap data-card-list-toggle label="카드 목록" onClick={() => open("카드 목록")}><List className="h-4 w-4"/></DashboardIconCap>}
                   trailingAction={!mobileMode ? <DashboardIconCap data-card-chat-toggle label="세션 채팅" onClick={() => open("세션 채팅")}><MessageSquare className="h-4 w-4"/></DashboardIconCap> : undefined}/>
               </div>

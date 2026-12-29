@@ -5,7 +5,7 @@ import { useFileUpload } from "@seosoyoung/soul-ui/hooks/useFileUpload";
 import { useCardComposerFold, useCardDecision } from "../CardDecideState";
 import { useAuth, useAgentPortraitUrlResolver, useDashboardStore, useGlassSurface } from "@seosoyoung/soul-ui";
 import { selectCardNowHistory, useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
-import { cardMutationKey, cardQuestionChoiceAnswer, cardQuestionTextAnswer } from "@seosoyoung/soul-ui/cards/card-api";
+import { detachCardAgents, cardMutationKey, cardQuestionChoiceAnswer, cardQuestionTextAnswer } from "@seosoyoung/soul-ui/cards/card-api";
 import { cardExecutionState, subscribeCardExecution } from "@seosoyoung/soul-ui/cards/card-execution";
 import type { CardStatusControl, CardStatusHandle } from "../CardStatusPicker";
 import { cardQuestionDetailView } from "../CardQuestionBlock";
@@ -295,6 +295,19 @@ export function useCardDetailController(props:CardDetailPaneProps){
  }:null;
  const changeStatus=async(...[latest,status,reason]:Parameters<CardStatusControl["change"]>)=>{if(sampleDetail)updateSample(current=>({...current,card:{...current.card,...latest,status,...(status==="running"?{assigneeKind:"session",assigneeSessionId:current.sessions[0]?.sessionId??"sample-session"}: {})}}));else if(status==="running")await useCardStore.getState().execute(cardId,latest.version,t,resolveLanguage(i18n.resolvedLanguage,[i18n.language]));else await useCardStore.getState().mutate(cardId,"/status",{status,...(reason?{reason}:{})},"POST",t);};
  const statusControl:CardStatusControl={pending,
+  detach:sampleDetail?async()=>{
+   await new Promise(resolve=>setTimeout(resolve,600));
+   if(props.sampleDetachRefused)throw Object.assign(new Error("Refused"),{status:403});
+   const pending=activeSample?.detachAgents?.attached ? ["sample-session"] : [];
+   updateSample(current=>({...current,card:{...current.card,assigneeSessionId:null,assigneeAgentId:null,assigneeKind:null,status:"todo",version:current.card.version+1},
+     detachAgents:{attached:0,toStop:0,stopUnconfirmed:pending.length},detachedSessions:[...(current.detachedSessions??[]),...current.sessions],sessions:[]}));
+   return {card:{version:card.version+1},stopUnconfirmed:pending};
+  }:async()=>{
+   const result=await detachCardAgents(cardId);
+   useCardStore.getState().putCards([result.card]);
+   useCardStore.getState().markLocalChange(cardId);
+   return result;
+  },
   assignment:sampleDetail?dialoguesAssignment:undefined,folders,
   saveSettings:sampleDetail?async(value)=>{const saved={...card,folderId:value.folderId,nodeId:value.nodeId,assigneeAgentId:value.agentId,modelPreset:value.modelPreset,version:card.version+1};updateSample(current=>({...current,card:saved}));return saved;}:undefined,
   load:()=>sampleDetail ? Promise.resolve(activeSample!) : useCardStore.getState().loadCard(cardId,t),

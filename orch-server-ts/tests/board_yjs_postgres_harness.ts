@@ -1,3 +1,4 @@
+import { countHarness } from "../../packages/db-schema/scripts/count-harness.mjs";
 import { installFixtureOwner } from "./helpers/schema_test_setup.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -12,6 +13,7 @@ export interface FullSchemaPostgresHarness {
 export async function createFullSchemaPostgresHarness(
   options: { serialKey?: string } = {},
 ): Promise<FullSchemaPostgresHarness> {
+  countHarness("board.full");
   const lease = await acquireFixture();
   try {
     return await connect(lease.url, lease.schema, lease.controlUrl, lease.release, options.serialKey);

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ChronicleMenu } from "./chronicle/ChronicleMenu";
 import { act } from "react";
 import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -197,4 +198,58 @@ it("names the selected blocked status when the live card is waiting for sign-in"
  await click("카드 상태 변경");
  const selected = document.querySelector('[data-card-status-picker] button[aria-pressed="true"]');
  expect(selected?.textContent).toBe("로그인 대기");
+});
+
+const attached={attached:2,toStop:2,stopUnconfirmed:0};
+async function openDetach(counts:CardDetail["detachAgents"],detach=vi.fn()){
+ const current={...detail(),detachAgents:counts};
+ const load=vi.fn().mockResolvedValue(current);
+ await act(()=>root.render(<ChronicleMenu card={current.card} detail={current} control={{load,detach,pending:false,change:vi.fn()}} sessionIds={[]} onOpenSession={()=>{}} onSnooze={()=>{}}/>));
+ await click("상태 변경 메뉴");
+ return {load,detach,current};
+}
+it.each([null,undefined,{attached:0,toStop:0,stopUnconfirmed:0}])("hides detach without authority or targets %j",async counts=>{
+ await openDetach(counts);
+ expect(button("모든 에이전트 연결 해제")).toBeUndefined();
+});
+it("never adds detach to the board chip",async()=>{
+ await render(vi.fn().mockResolvedValue({...detail(),detachAgents:attached}));
+ await click("카드 상태 변경");
+ expect(button("모든 에이전트 연결 해제")).toBeUndefined();
+});
+it("cancels without writing and rechecks counts before a single detach",async()=>{
+ const {load,detach,current}=await openDetach(attached);
+ await click("모든 에이전트 연결 해제");
+ expect(document.body.textContent).toContain("세션 2개");
+ await click("취소");
+ expect(detach).not.toHaveBeenCalled();
+ await click("상태 변경 메뉴");await click("모든 에이전트 연결 해제");
+ await act(async()=>{button("취소").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));});
+ expect(document.querySelector('[role="alertdialog"] button')).toBeNull();
+ expect(detach).not.toHaveBeenCalled();
+ await click("상태 변경 메뉴");await click("모든 에이전트 연결 해제");
+ load.mockResolvedValue({...current,detachAgents:{...attached,toStop:0}});
+ await click("모두 연결 해제");
+ expect(detach).not.toHaveBeenCalled();
+ expect(document.body.textContent).toContain("이 카드에서 에이전트 연결을 해제합니다");
+ let finish!:(result:unknown)=>void;
+ detach.mockReturnValue(new Promise(resolve=>{finish=resolve;}));
+ await act(async()=>{const send=button("모두 연결 해제");send.click();send.click();});
+ expect(detach).toHaveBeenCalledTimes(1);
+ expect(document.querySelector('[role="alertdialog"] [aria-busy="true"]')).toBeTruthy();
+ await act(async()=>finish({card:current.card,stopUnconfirmed:[]}));
+ expect(document.querySelector('[role="alertdialog"] button')).toBeNull();
+});
+it("opens pending directly, keeps retry available, and reloads a lost response",async()=>{
+ const {load,detach,current}=await openDetach({attached:0,toStop:0,stopUnconfirmed:1});
+ await click("모든 에이전트 연결 해제");
+ expect(document.body.textContent).toContain("세션 1개의 중지");
+ detach.mockResolvedValueOnce({card:current.card,stopUnconfirmed:["a"]}).mockRejectedValueOnce({status:403}).mockImplementationOnce(()=>{
+   load.mockResolvedValue({...current,detachAgents:null});throw new TypeError("network");
+ });
+ await click("다시 중지");await click("다시 중지");
+ expect(document.body.textContent).toContain("변경된 내용은 없습니다");
+ await click("다시 시도");
+ expect(detach).toHaveBeenCalledTimes(3);
+ expect(document.querySelector('[role="alertdialog"] button')).toBeNull();
 });
