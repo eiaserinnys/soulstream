@@ -27,7 +27,7 @@ export function startPostgresTestContainer({
       "-c", "synchronous_commit=off",
       "-c", "full_page_writes=off",
       "-c", "checkpoint_timeout=1h",
-      "-c", "max_wal_size=1GB",
+      "-c", "max_wal_size=128MB",
       "-c", "shared_buffers=128MB",
       "-c", "autovacuum=off",
     ],
