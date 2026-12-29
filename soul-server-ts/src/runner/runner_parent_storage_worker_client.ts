@@ -80,11 +80,6 @@ const WORKER_ENTRY_CANDIDATES = [
 export class RunnerParentStorageWorkerClient {
   private static shared: Worker | undefined;
   private static readonly sessions = new Map<string, RunnerParentStorageWorkerClient>();
-  // Recovery clients have no outbox and use their own routing key.
-  private get route(): string {
-    return this.sharedInput?.sessionId ?? this.clientId;
-  }
-
   private sharedInput?: RunnerParentStorageOutboxOpenInput;
   private reopening?: Promise<void>;
   private readonly clientId = randomUUID();
@@ -131,7 +126,7 @@ export class RunnerParentStorageWorkerClient {
     this.worker = undefined;
     if (!worker) return;
     try {
-      if (!this.options.workerFactory) this.releaseSession(worker);
+      if (this.sharedInput) this.releaseSession(worker);
       else await worker.terminate();
     } catch {
       // The worker may already be gone after a transport failure.
@@ -283,7 +278,7 @@ export class RunnerParentStorageWorkerClient {
     this.closeRequestId = requestId;
     try {
       worker.postMessage({
-        ...(!this.options.workerFactory && { sessionId: this.route }),
+        ...(this.sharedInput && { sessionId: this.sharedInput.sessionId }),
         type: "request",
         requestId,
         operation: "close",
@@ -307,8 +302,13 @@ export class RunnerParentStorageWorkerClient {
       return;
     }
     const url = await resolveWorkerEntryUrl();
+    if (!this.sharedInput) {
+      this.worker = this.createWorker(url);
+      this.attachWorker(this.worker);
+      return;
+    }
     const pool = RunnerParentStorageWorkerClient;
-    const sessionId = this.route;
+    const { sessionId } = this.sharedInput;
     if (pool.sessions.has(sessionId)) throw new Error("runner storage session already open");
     if (!pool.shared) {
       const worker = this.createWorker(url);
@@ -332,8 +332,8 @@ export class RunnerParentStorageWorkerClient {
 
   private releaseSession(worker: Worker): void {
     const pool = RunnerParentStorageWorkerClient;
-    if (pool.shared !== worker) return;
-    pool.sessions.delete(this.route);
+    if (pool.shared !== worker || !this.sharedInput) return;
+    pool.sessions.delete(this.sharedInput.sessionId);
     if (!pool.sessions.size) {
       pool.shared = undefined;
       void worker.terminate().catch(() => {});
@@ -429,11 +429,7 @@ export class RunnerParentStorageWorkerClient {
         operation,
         input,
       } as unknown as RunnerParentStorageRequest;
-      worker.postMessage(this.options.workerFactory ? request : {
-        ...request,
-        sessionId: this.route,
-        recovery: !this.sharedInput,
-      });
+      worker.postMessage(this.sharedInput ? { ...request, sessionId: this.sharedInput.sessionId } : request);
     } catch (error) {
       this.fail(new Error("runner parent storage worker postMessage failed", { cause: error }));
     }
@@ -484,7 +480,7 @@ export class RunnerParentStorageWorkerClient {
   }
 
   private handleCloseResult(message: RunnerParentStorageResponse): void {
-    if (!this.options.workerFactory && this.worker) {
+    if (this.sharedInput && this.worker) {
       this.releaseSession(this.worker);
       this.exitCode = 0;
     }
@@ -626,7 +622,7 @@ export class RunnerParentStorageWorkerClient {
     this.settleClose(error);
     const worker = this.worker;
     this.worker = undefined;
-    if (worker && !this.options.workerFactory) {
+    if (worker && this.sharedInput) {
       this.releaseSession(worker);
     } else if (worker) {
       void worker.terminate().catch(() => {});

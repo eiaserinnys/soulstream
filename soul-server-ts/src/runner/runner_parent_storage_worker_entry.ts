@@ -115,14 +115,11 @@ const transactionObserver = (event: RunnerSqliteTransactionEvent): void => {
 };
 
 let queue = Promise.resolve();
-port.on("message", (request: RunnerParentStorageRequest & { sessionId?: string; recovery?: boolean }) => {
+port.on("message", (request: RunnerParentStorageRequest & { sessionId?: string }) => {
   queue = queue
     .then(async () => {
       sessionId = request.sessionId;
-      if (sessionId !== undefined) {
-        storage = sessions.get(sessionId);
-        mode = request.recovery ? "recovery" : "normal";
-      }
+      if (sessionId !== undefined) storage = sessions.get(sessionId);
       await handle(request);
       if (sessionId !== undefined) storage = undefined;
     })
