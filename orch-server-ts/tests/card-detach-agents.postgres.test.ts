@@ -29,7 +29,6 @@ beforeAll(async () => {
   );
   await h.sql.unsafe(migration);
   await h.sql.unsafe(migration);
-  await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/064_detached_session_card_membership.sql", import.meta.url), "utf8"));
   await h.sql`INSERT INTO folders(id,name) VALUES ('f','folder')`;
   cards = new CardControlPlaneService(
     createFolderContentSqlAdapter(h.liveSql),
@@ -156,7 +155,7 @@ it("a late retry can't reattach or write", async () => {
     }),
   ).rejects.toMatchObject(refused);
   await expect(
-    cards.patchCard({ ...actor, cardId: "late", assignee: { kind: "session", sessionId: "late" } }),
+    cards.patchCard({ ...params, assignee: { kind: "session", sessionId: "late" } }),
   ).rejects.toMatchObject(refused);
   await expect(
     cards.recordExecution({
@@ -241,7 +240,7 @@ it("lets the next agent use the detached creator's worktree", async () => {
 it("clears an agent reservation and protects persistent and shared sessions", async () => {
   await h.sql`INSERT INTO cards(id,folder_id,position_key,title,status,assignee_kind,assignee_agent_id)
     VALUES ('auto','f','auto','auto','running','agent','builder'),('empty','f','empty','empty','queued','agent','builder')`;
-  await h.sql`INSERT INTO sessions(session_id,card_id,metadata) VALUES ('pas','auto','[{"type":"persistent_session","value":{"enabled":true}}]'),('shared','auto',NULL)`;
+  await h.sql`INSERT INTO sessions(session_id,card_id,pas_kind) VALUES ('pas','auto','team'),('shared','auto',NULL)`;
   await h.sql`INSERT INTO cards(id,folder_id,position_key,title,assignee_kind,assignee_session_id,review_session_id)
     VALUES ('second','f','second','second','session','shared','pas')`;
   await h.sql`INSERT INTO folder_operations(id,folder_id,target_kind,target_id,operation_type,payload_json)
@@ -250,7 +249,7 @@ it("clears an agent reservation and protects persistent and shared sessions", as
   expect(await detach("empty")).toMatchObject({ card: { assignee_kind: null, status: "todo" }, detached: [] });
   expect(await detach("auto")).toMatchObject({
     card: { assignee_kind: null, status: "todo" },
-    detached: ["pas", "shared", "starting"],
+    detached: ["shared", "starting"],
   });
   expect(stop).not.toHaveBeenCalled();
   expect((await cards.getCard("second"))!.card).toMatchObject({
@@ -394,20 +393,35 @@ it("keeps a linked supervisor and its previous rights, notices and timers", asyn
   expect(error.message).toContain("현재 담당 세션만");
   expect(error.code).not.toBe("CARD_SESSION_DETACHED");
 });
-it("detaches a persistent supervisor who is also assigned without stopping it", async () => {
+it("clears a persistent supervisor's assignment while preserving supervision and unrelated children", async () => {
   await seed("both");
   await h.sql`UPDATE cards SET review_session_id='both' WHERE id='both'`;
   await h.sql`UPDATE sessions SET metadata='[{"type":"persistent_session","value":{"enabled":true}}]' WHERE session_id='both'`;
+  await h.sql`INSERT INTO sessions(session_id,caller_session_id) VALUES ('unrelated-child','both')`;
   stop.mockClear();
   expect(await detach("both")).toMatchObject({
     card: { review_session_id: "both", assignee_kind: null },
-    detached: ["both"],
+    detached: [],
     stopUnconfirmed: [],
   });
   expect(stop).not.toHaveBeenCalled();
-  await expect(
-    cards.addCardNote({ actorKind: "agent", actorSessionId: "both", cardId: "both", text: "note" }),
-  ).rejects.toMatchObject({ code: "CARD_SESSION_DETACHED" });
+  expect(await h.sql`SELECT session_id FROM card_detached_sessions WHERE card_id='both'`).toEqual([]);
+  expect(await h.sql`SELECT card_id FROM sessions WHERE session_id='both'`).toEqual([{ card_id: "both" }]);
+});
+
+it("clears only the reassigned session's block after explicit human reassignment", async () => {
+  await seed("reassign");
+  await h.sql`INSERT INTO sessions(session_id,card_id) VALUES ('other-detached','reassign')`;
+  await detach("reassign");
+  const patch = { ...actor, cardId: "reassign", assignee: { kind: "session" as const, sessionId: "reassign" } };
+  await expect(cards.patchCard({ ...patch, auditChannel: "mcp" })).rejects.toMatchObject({
+    code: "CARD_SESSION_DETACHED",
+  });
+  await cards.patchCard(patch);
+  expect((await cards.getCard("reassign"))!.card.assignee_session_id).toBe("reassign");
+  expect(await h.sql`SELECT session_id FROM card_detached_sessions WHERE card_id='reassign'`).toEqual([
+    { session_id: "other-detached" },
+  ]);
 });
 
 function notice(source: string, target: string, revision: number) {

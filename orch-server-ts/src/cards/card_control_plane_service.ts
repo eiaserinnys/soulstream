@@ -454,8 +454,13 @@ export class CardControlPlaneService {
     return this.mutateCard(params,"update_card",{ title:params.title,brief:params.brief,archived:params.archived,
       ...(Object.hasOwn(params,"assignee") ? assigneeToFields(params.assignee) : {}),node_id:params.nodeId,model_preset:params.modelPreset,color:params.color,snoozed_until:params.snoozedUntil },
     async (sql,card,eventId,payload) => {
-      await requireAttached(sql,card.id,assigneeToFields(params.assignee).assignee_session_id);
-      await this.validateAssignee(sql,card.folder_id,assigneeToFields(params.assignee).assignee_user_id);
+      const assignee = assigneeToFields(params.assignee);
+      if (assignee.assignee_session_id && isDirectPerson(params)) {
+        await sql`DELETE FROM card_detached_sessions WHERE card_id=${card.id} AND session_id=${assignee.assignee_session_id}`;
+      } else {
+        await requireAttached(sql,card.id,assignee.assignee_session_id);
+      }
+      await this.validateAssignee(sql,card.folder_id,assignee.assignee_user_id);
       const {writes}=await this.humanDecision(sql,card,{...params,type:'PATCH_CARD_CONTROL'},params,eventId,[],{}, {values:{'command.control':payload}});
       await this.patchDecisionWrites(sql,card,writes,params,eventId);
     });

@@ -251,11 +251,7 @@
     },
     {
       "id": "063_card_detached_sessions.sql",
-      "sha256": "a38c49bc84b73e6bfc6e5fdcf67e42b23b66035dcad98c47feef80fe0296ebfa"
-    },
-    {
-      "id": "064_detached_session_card_membership.sql",
-      "sha256": "3cd86e71d9842e7ca72e9aa315de83c782557aaa7f9bdeb0c8d7c28daa62c142"
+      "sha256": "aabfc577832fdb974a38d191b15ba3cefc84c6c18612b0f5df1bc23cb41c1599"
     }
   ]
 }
