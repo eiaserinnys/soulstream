@@ -10,7 +10,7 @@ import type { UiEventEntry, UiEventTargetKind, UiEventType } from "@soulstream/w
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { UiEventClientKind } from "../ui-events/ui_event_contract.js";
 import { readUiEventCollectionConfig } from "../ui-events/ui_event_settings.js";
-import type { LiveDbSqlResolver } from "./live_db_sql.js";
+import { runPoolQuery, type LiveDbSqlResolver } from "./live_db_sql.js";
 
 export type CreateLiveUiEventRepositoryOptions = {
   readonly sqlResolver: LiveDbSqlResolver;
@@ -87,10 +87,10 @@ export function createLiveUiEventRepository(
       });
     },
 
-    async query(query: UiEventQuery) {
+    async query(query: UiEventQuery, signal) {
       const sql = await sqlClient();
       // user_email은 호출자 신원에서만 오고 절대 파라미터로 열지 않는다.
-      const rows = await sql`
+      const rows = await runPoolQuery(signal, () => sql`
         SELECT event_id, seq, occurred_at, received_at, client_kind, install_id,
                client_session_key, app_version, event_type, target_kind, target_id,
                from_kind, from_id, entry, flow_id, attrs
@@ -109,13 +109,13 @@ export function createLiveUiEventRepository(
           )
         ORDER BY occurred_at ASC, event_id ASC
         LIMIT ${query.limit}
-      `;
+      `, console.error);
       return rows.map(toStoredUiEvent);
     },
 
-    async listInstalls(query) {
+    async listInstalls(query, signal) {
       const sql = await sqlClient();
-      const rows = await sql`
+      const rows = await runPoolQuery(signal, () => sql`
         SELECT install_id,
                client_kind,
                MAX(app_version)   AS app_version,
@@ -128,7 +128,7 @@ export function createLiveUiEventRepository(
           AND occurred_at <= ${query.to}
         GROUP BY install_id, client_kind
         ORDER BY MAX(occurred_at) DESC
-      `;
+      `, console.error);
       return rows.map((row): UiEventInstall => ({
         installId: text(row.install_id),
         clientKind: text(row.client_kind) as UiEventClientKind,

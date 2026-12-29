@@ -183,8 +183,8 @@ import { broadcastTargetedSessionCatalogDelta } from
 import { boardItemsDelta } from "@soulstream/wire-schema/catalog";
 import { isTerminalSessionStatus } from "./session/session_status.js";
 import {
-  createLiveSearchDbConnectionFactory,
-  createLiveDbSqlResolver,
+  createProductionSearchPool,
+  createWorkstationSqlResolver,
   type LiveDbSqlResolver,
   type LivePostgresSql,
 } from "./runtime/live_db_sql.js";
@@ -463,7 +463,7 @@ export async function createLiveProductionApplication(
   overrides: LiveProductionApplicationOverrides,
 ): Promise<ProductionApplication> {
   const sqlResolver = overrides.sqlResolver ??
-    createLiveDbSqlResolver({ databaseUrl: bootstrapConfig.database_url });
+    createWorkstationSqlResolver(bootstrapConfig.database_url, bootstrapConfig.postgres_max_connections);
   const resolveSqlClient = async () => await sqlResolver.resolveSql() as unknown as SqlClient;
   const validateCentralRuntimeConfig = createCentralRuntimeConfigValidator(bootstrapConfig, sqlResolver);
   const config = await loadEffectiveRuntimeConfig(
@@ -512,9 +512,7 @@ export async function createLiveProductionApplication(
   );
   await persistentDefaults.start();
   const summarySettings = new SummarySettings(resolveSqlClient, persistentDefaults, context.warn);
-  const searchDbConnectionFactory = createLiveSearchDbConnectionFactory({
-    databaseUrl: config.database_url,
-  });
+  const searchDbConnectionFactory = createProductionSearchPool(config.database_url);
   const reportSearchCancelError = (error: unknown) => {
     context.warn(`Search database cancellation failed; closing request-owned connection: ${String(error)}`);
   };
@@ -2022,6 +2020,7 @@ export async function createLiveProductionApplication(
     defaultExecutionNode.close();
     installationSettings.close();
     await runShutdownStep("push_notifier_close", () => pushNotifier.close());
+    await runShutdownStep("search_pool_close", () => searchDbConnectionFactory.close());
     await runShutdownStep("db_catalog_close", () => dbCatalogRepository.close());
   };
   return {
