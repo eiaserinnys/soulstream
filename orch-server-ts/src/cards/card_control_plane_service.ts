@@ -451,19 +451,25 @@ export class CardControlPlaneService {
     return this.maintenance.bulkSetCardStatus(params, authorizeFolder);
   }
   async patchCard(params: CardMutationParams & { title?: string; brief?: string; archived?: boolean; assignee?: CardAssigneeInput | null; nodeId?: string | null; modelPreset?: string | null; color?: CardColor; snoozedUntil?: string | null }) {
+    const assignee = assigneeToFields(params.assignee);
+    const reassignedSessionId = isDirectPerson(params) ? assignee.assignee_session_id : null;
     return this.mutateCard(params,"update_card",{ title:params.title,brief:params.brief,archived:params.archived,
       ...(Object.hasOwn(params,"assignee") ? assigneeToFields(params.assignee) : {}),node_id:params.nodeId,model_preset:params.modelPreset,color:params.color,snoozed_until:params.snoozedUntil },
     async (sql,card,eventId,payload) => {
-      const assignee = assigneeToFields(params.assignee);
-      if (assignee.assignee_session_id && isDirectPerson(params)) {
-        await sql`DELETE FROM card_detached_sessions WHERE card_id=${card.id} AND session_id=${assignee.assignee_session_id}`;
+      if (reassignedSessionId) {
+        await sql`WITH detached AS (
+          DELETE FROM card_detached_sessions WHERE card_id=${card.id} AND session_id=${reassignedSessionId}
+          RETURNING session_id, had_card_membership
+        )
+        UPDATE sessions s SET card_id=${card.id} FROM detached d
+        WHERE s.session_id=d.session_id AND s.card_id IS NULL AND d.had_card_membership`;
       } else {
         await requireAttached(sql,card.id,assignee.assignee_session_id);
       }
       await this.validateAssignee(sql,card.folder_id,assignee.assignee_user_id);
       const {writes}=await this.humanDecision(sql,card,{...params,type:'PATCH_CARD_CONTROL'},params,eventId,[],{}, {values:{'command.control':payload}});
       await this.patchDecisionWrites(sql,card,writes,params,eventId);
-    });
+    },true,undefined,reassignedSessionId);
   }
   async updateCardBrief(params: CardMutationParams & { brief:string }) {
     return this.mutateCard(params,"update_card",{ brief:params.brief },async (sql,card,eventId) => {
@@ -1123,7 +1129,7 @@ export class CardControlPlaneService {
     });
     return linked;
   }
-  private async mutateCard(params:CardMutationParams,operationType:string,payload:Record<string,unknown>,apply:(sql:RepositorySql,card:CardRow,eventId:number | null,payload:Record<string,unknown>)=>Promise<void | boolean | string | PersonalDecision>,notifyMutation=true,beforeApply?:(card:CardRow,payload:Record<string,unknown>)=>void) {
+  private async mutateCard(params:CardMutationParams,operationType:string,payload:Record<string,unknown>,apply:(sql:RepositorySql,card:CardRow,eventId:number | null,payload:Record<string,unknown>)=>Promise<void | boolean | string | PersonalDecision>,notifyMutation=true,beforeApply?:(card:CardRow,payload:Record<string,unknown>)=>void,sessionIdToLock?:string | null) {
     const card=await this.repo.getCard(params.cardId);
     if (!card) throw Object.assign(new Error("Card not found"),{ statusCode:404 });
     const clean=Object.fromEntries(Object.entries(payload).filter(([,v])=>v !== undefined));
@@ -1141,6 +1147,9 @@ export class CardControlPlaneService {
     let applyQuestionChanged=false;
     let preflightCard:CardRow | undefined;
     const lockCard=async(sql:RepositorySql)=>{
+      // Detach also locks sessions before the card.
+      if (sessionIdToLock)
+        await sql`SELECT session_id FROM sessions WHERE session_id=${sessionIdToLock} FOR NO KEY UPDATE`;
       const locked=await lockTransitionCard(sql,card.id);
       if (!locked) throw Object.assign(new Error("Card not found"),{ statusCode:404 });
       const ownStart=operationType === "start_card_work" && (locked.status === "running" || locked.status === "queued" || locked.status === "todo") && locked.assignee_kind === "session"

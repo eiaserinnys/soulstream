@@ -18,7 +18,13 @@ async function targets(sql: RepositorySql, card: CardRow) {
   return sql<{ id: string; stop: boolean; retry: boolean; persistent: boolean }[]>`
     WITH RECURSIVE persistent_sessions AS NOT MATERIALIZED (
       SELECT session_id FROM sessions
-      WHERE pas_kind IS NOT NULL OR metadata @> '[{"type":"persistent_session"}]'::jsonb
+      WHERE pas_kind IS NOT NULL OR (
+        SELECT entry #> '{value,enabled}'
+        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(metadata) = 'array'
+          THEN metadata ELSE '[]'::jsonb END) WITH ORDINALITY AS entries(entry, position)
+        WHERE entry->>'type' = 'persistent_session'
+        ORDER BY position DESC LIMIT 1
+      ) = 'true'::jsonb
     ), tree(id) AS (
       SELECT s.session_id FROM sessions s
       WHERE (s.card_id=${card.id} OR (s.card_id IS NULL AND s.session_id=${card.assignee_session_id}))
@@ -119,10 +125,10 @@ export async function detachAgents(
     await Promise.all(
       result.rows
         .filter((r) => r.stop)
-        .map((r) => db.begin(async (sql) => {
-          // Reassignment deletes this row. Keep it locked until the stop attempt finishes.
-          const [pending] = await sql<{ session_id: string }[]>`SELECT session_id FROM card_detached_sessions
-            WHERE card_id=${id} AND session_id=${r.id} AND stop_confirmed_at IS NULL FOR UPDATE`;
+        .map(async (r) => {
+          // Reassignment may have cleared this stop since the detach committed.
+          const [pending] = await db<{ session_id: string }[]>`SELECT session_id FROM card_detached_sessions
+            WHERE card_id=${id} AND session_id=${r.id} AND stop_confirmed_at IS NULL`;
           if (!pending) return;
           const reply = await stop?.({
             type: "interrupt_session",
@@ -130,10 +136,10 @@ export async function detachAgents(
             discardQueued: true,
           }).catch(() => null);
           if (reply && reply.status !== "error" && reply.type !== "error" && reply.queueDiscarded === true)
-            await sql`UPDATE card_detached_sessions d SET stop_confirmed_at=now(),
+            await db`UPDATE card_detached_sessions d SET stop_confirmed_at=now(),
               stopped_event_id=COALESCE(s.last_event_id,0) FROM sessions s
               WHERE d.card_id=${id} AND d.session_id=${r.id} AND s.session_id=d.session_id AND d.stop_confirmed_at IS NULL`;
-        })),
+        }),
     );
     const pending = await db<
       { session_id: string }[]

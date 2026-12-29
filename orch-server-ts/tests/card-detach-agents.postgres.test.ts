@@ -407,11 +407,55 @@ it("clears a persistent supervisor's assignment while preserving supervision and
   expect(stop).not.toHaveBeenCalled();
   expect(await h.sql`SELECT session_id FROM card_detached_sessions WHERE card_id='both'`).toEqual([]);
   expect(await h.sql`SELECT card_id FROM sessions WHERE session_id='both'`).toEqual([{ card_id: "both" }]);
+  expect(await cards.addComment({
+    actorKind: "agent", actorSessionId: "both", cardId: "both", kind: "spoken", body: "Review received.",
+  })).toMatchObject({ kind: "spoken" });
+});
+
+it("detaches a session whose last persistent entry disables it", async () => {
+  await seed("disabled-persistent");
+  await h.sql`UPDATE sessions SET metadata='[
+    {"type":"persistent_session","value":{"enabled":true}},
+    {"type":"persistent_session","value":{"enabled":false}}
+  ]' WHERE session_id='disabled-persistent'`;
+  expect(await detach("disabled-persistent")).toMatchObject({
+    detached: ["disabled-persistent"], stopUnconfirmed: [],
+  });
+});
+
+it("allows reassignment while the stop response is pending", async () => {
+  await seed("pending-stop");
+  const entered = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<{ type: string; queueDiscarded: boolean }>();
+  stop.mockImplementationOnce(() => {
+    entered.resolve();
+    return finish.promise;
+  });
+  const detaching = detach("pending-stop");
+  await Promise.race([entered.promise, detaching]);
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      cards.patchCard({
+        ...actor, cardId: "pending-stop", assignee: { kind: "session", sessionId: "pending-stop" },
+      }),
+      new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(new Error("Reassignment blocked on stop RPC")), 2000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+    finish.resolve({ type: "ack", queueDiscarded: true });
+    await detaching;
+  }
+  expect(await detaching).toMatchObject({ stopUnconfirmed: [] });
 });
 
 it("clears only the reassigned session's block after explicit human reassignment", async () => {
   await seed("reassign");
   await h.sql`INSERT INTO sessions(session_id,card_id) VALUES ('other-detached','reassign')`;
+  await h.sql`INSERT INTO worktrees(id,node_id,repo_id,canonical_path,branch,created_from_sha,created_by_session_id,worktree_identity)
+    VALUES ('reassigned-worktree','reassign-node','repo','/tmp/reassign','reassign','sha','reassign','reassign-identity')`;
   await detach("reassign");
   const patch = { ...actor, cardId: "reassign", assignee: { kind: "session" as const, sessionId: "reassign" } };
   await expect(cards.patchCard({ ...patch, auditChannel: "mcp" })).rejects.toMatchObject({
@@ -422,6 +466,15 @@ it("clears only the reassigned session's block after explicit human reassignment
   expect(await h.sql`SELECT session_id FROM card_detached_sessions WHERE card_id='reassign'`).toEqual([
     { session_id: "other-detached" },
   ]);
+  await cards.addCardNote({ actorKind: "agent", actorSessionId: "reassign", cardId: "reassign", text: "Reassigned." });
+  await h.sql`INSERT INTO sessions(session_id,card_id) VALUES ('replacement','reassign')`;
+  await cards.patchCard({ ...patch, assignee: { kind: "session", sessionId: "replacement" } });
+  const worktrees = new WorktreeRepository(h.sql as never);
+  const list = () => worktrees.list({ actorSessionId: "replacement", nodeId: "reassign-node" });
+  expect(await list()).toMatchObject([{ mutableByCaller: true }]);
+  await detach("reassign");
+  await cards.patchCard({ ...patch, assignee: { kind: "session", sessionId: "replacement" } });
+  expect(await list()).toMatchObject([{ mutableByCaller: true }]);
 });
 
 function notice(source: string, target: string, revision: number) {
