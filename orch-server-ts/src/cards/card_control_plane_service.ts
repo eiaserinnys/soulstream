@@ -299,8 +299,8 @@ export class CardControlPlaneService {
       .catch(()=>this.warn("Could not broadcast answer draft for "+cardId));
     return {message:saved?.message,error:saved?.error};
   }
-  createOffer(folderId:string,title:string,request:string,brief:string,question:Offer){
-    return this.createWithQuestion({actorKind:"system",actorSessionId:null,folderId,title,request,brief,omitAuditTitle:true,assignee:{kind:"human",userId:question.offer.user}},question);
+  createOffer(folderId:string,request:string,brief:string,question:Offer){
+    return this.createWithQuestion({actorKind:"system",actorSessionId:null,folderId,title:question.first.title,request,brief,omitAuditTitle:true,assignee:{kind:"human",userId:question.offer.user}},question);
   }
   createPersonalQuestion(request:PersonalRequest) {
     return this.createWithQuestion({actorKind:"system",actorSessionId:null,folderId:request.folderId,
@@ -453,7 +453,7 @@ export class CardControlPlaneService {
         if (librarian) await linkQuestion(sql,id,librarian.ids);
         if (question && "sender" in question) await linkSuggestion(sql,id,question);
         if (question?.first) firstQuestionId=await this.insertFirstQuestion(sql,id,question.first,!personal);
-        await registerCardCreatedNoticeTx(sql,card!,params.actorSessionId);
+        if (!(question && "offer" in question)) await registerCardCreatedNoticeTx(sql,card!,params.actorSessionId);
       } };
   }
   updateUnstartedCard(params:CardMutationParams & UpdateUnstartedFields & {idempotencyKey:string;allowedFolderIds?:readonly string[] | null}, authorizeFolder:AuthorizeFolder):Promise<UpdateUnstartedResult> {

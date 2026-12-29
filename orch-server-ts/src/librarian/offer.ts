@@ -69,6 +69,7 @@ const messages = {
 } as const;
 type Language = keyof typeof messages;
 type Binding = {
+  title: string;
   user: string;
   source: string;
   node: string;
@@ -170,8 +171,8 @@ export const offerKnowledge: McpToolHandler = async (options, args, ctx) => {
       place: { card: id, name },
     } = target;
     const m = messages[language];
-    await service.createOffer(person.id, title, request, reason, {
-      offer: { user, source, node, card: id, name, direct, language },
+    await service.createOffer(person.id, request, reason, {
+      offer: { title, user, source, node, card: id, name, direct, language },
       first: {
         title: m.question,
         text: [direct ? m.direct : m.suggest, m.title, literal(title), m.place, literal(name), node].join("\n"),
@@ -254,7 +255,7 @@ export async function answerOffer(
         await committed`INSERT INTO folder_operations(id,folder_id,target_kind,target_id,operation_type,actor_kind)
  VALUES(${"offer-attempt:" + card.id},${card.folder_id},'card',${card.id},'offer_attempt','system') ON CONFLICT(id) DO NOTHING RETURNING id`;
       if (!attempt) reject(m.uncertain);
-      result = await createKnowledge(deps, b.user, b.node, card.title, card.request, "reusable_knowledge").catch(() =>
+      result = await createKnowledge(deps, b.user, b.node, b.title, card.request, "reusable_knowledge").catch(() =>
         reject(m.uncertain),
       );
       action = "saved";
@@ -269,7 +270,7 @@ export async function answerOffer(
           "Review a knowledge suggestion",
           card.request,
           card.brief,
-          newSuggestion(b.user, b.node, card.title, b.card, b.name),
+          newSuggestion(b.user, b.node, b.title, b.card, b.name),
           "offer-suggestion:" + card.id,
         )
         .catch(() => reject());

@@ -1,3 +1,7 @@
+import Fastify from "fastify";
+import { registerCardRoutes } from "../src/cards/card_routes.js";
+import { registerBoardHttpAudit } from "../src/audit/board_http_audit.js";
+import { createAuditWriter } from "../src/audit/audit_writer.js";
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
@@ -164,8 +168,11 @@ it("offers a private answer and binds Save to the displayed destination", async 
       audit: { recordRefusal: refused },
     } as unknown as import("../src/mcp/types.js").McpHostOptions;
     await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES ('agent','Agent',${writer})`;
+    const mainSession: string = randomUUID();
     await sql`INSERT INTO sessions(session_id,agent_id,folder_id,created_by_user_id,registered_starter_user_id,pas_kind,agent_owner_user_id) VALUES
-    ('one','agent','home',${writer},${writer},'main',${writer}),('team','agent','home',${writer},${writer},'team',null)`;
+    (${mainSession},'agent','home',${writer},${writer},'main',${writer}),('team','agent','home',${writer},${writer},'team',null)`;
+    await sql`UPDATE sessions SET metadata='[{"type":"persistent_session","value":{"enabled":true}}]' WHERE session_id='team'`;
+    await sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES ('coordinator','{"session_id":"team"}','admin')`;
     const source = randomUUID();
     await sql`INSERT INTO cards(id,folder_id,title,position_key,status,created_by_user_id) VALUES (${source},'home','Finished','x','done',${writer})`;
     const args = {
@@ -175,7 +182,7 @@ it("offers a private answer and binds Save to the displayed destination", async 
       body: "Exact answer",
       reason: "Useful",
     };
-    const call = (card_id = source, callerSessionId = "one", principal: "internal" | "external" = "internal") =>
+    const call = (card_id = source, callerSessionId = mainSession, principal: "internal" | "external" = "internal") =>
       executeMcpTool(host, "offer_knowledge", { ...args, card_id }, { principal, callerSessionId, nodeId: "one" });
     const content = args.body + "\n\n[/?card=" + source + "](/?card=" + source + ")";
     const offer = async () => {
@@ -190,6 +197,45 @@ it("offers a private answer and binds Save to the displayed destination", async 
       return { id: String(q!.card), questionId: String(q!.id) };
     };
     let current = await offer();
+    const app = Fastify();
+    const audit = createAuditWriter(live, vi.fn());
+    const readAudit = { recordRead: audit.recordItemRead };
+    try {
+      registerBoardHttpAudit(app, readAudit as Parameters<typeof registerBoardHttpAudit>[1]);
+      registerCardRoutes(app, {
+        ...routes,
+        nodeCredentials: null,
+        environment: "test",
+        accessProvider: { resolveAccess: () => scope },
+        resolveDashboardUserId: () => email,
+      } as Parameters<typeof registerCardRoutes>[1]);
+      const response = await app.inject({ method: "GET", url: "/api/cards/" + current.id });
+      expect(response.statusCode, response.body).toBe(200);
+      const read = await executeMcpTool(
+        {
+          ...host,
+          cards: { ...host.cards, resolveAccess: async () => scope },
+          audit: { ...host.audit, ...readAudit },
+        } as typeof host,
+        "get_card",
+        { card_id: current.id },
+        { principal: "internal", callerSessionId: mainSession, nodeId: "one" },
+      );
+      expect(read.isError, JSON.stringify(read)).not.toBe(true);
+      await new Promise((resolve) => setImmediate(resolve));
+    } finally {
+      await app.close();
+      await audit.close();
+    }
+    const entries =
+      await sql`SELECT channel,item_title FROM audit_entries WHERE action='card.read' AND item_id=${current.id} ORDER BY channel`;
+    expect.soft(entries).toEqual([
+      { channel: "mcp", item_title: "Save this answer?" },
+      { channel: "web", item_title: "Save this answer?" },
+    ]);
+    expect(
+      await sql`SELECT delivery_id FROM session_deliveries WHERE delivery_id=${"card:" + current.id + ":created"}`,
+    ).toEqual([]);
     const answer = (option: string) =>
       mutateCardRouteBody(
         routes,
@@ -230,6 +276,9 @@ it("offers a private answer and binds Save to the displayed destination", async 
     node.is_symlink = true;
     await expect(answer("Save")).rejects.toThrow(/new offer/);
     node.is_symlink = false;
+    await sql`UPDATE cards SET title='Changed' WHERE id=${current.id}`;
+    await expect(answer("Save")).rejects.toThrow(/new offer/);
+    await sql`UPDATE cards SET title='Save this answer?' WHERE id=${current.id}`;
     await sql`UPDATE cards SET request='Changed' WHERE id=${current.id}`;
     await expect(answer("Save")).rejects.toThrow(/new offer/);
     await answer("Don't save");
@@ -240,7 +289,9 @@ it("offers a private answer and binds Save to the displayed destination", async 
     canEdit = false;
     current = await offer();
     await answer("Save");
-    expect((await listSuggestions(live, async () => true, Date.now() + 5000)).suggestions).toHaveLength(1);
+    expect((await listSuggestions(live, async () => true, Date.now() + 5000)).suggestions).toMatchObject([
+      { place: { title: place.title, node: place.node }, body: content },
+    ]);
     expect(createAttempts).toBe(2);
     expect(
       (
@@ -252,16 +303,16 @@ it("offers a private answer and binds Save to the displayed destination", async 
       ).isError,
     ).toBe(true);
     expect((await call(source, "team")).isError).toBe(true);
-    expect((await call(source, "one", "external")).isError).toBe(true);
+    expect((await call(source, mainSession, "external")).isError).toBe(true);
     await sql`UPDATE cards SET status='todo' WHERE id=${source}`;
     expect((await call()).isError).toBe(true);
     await sql`UPDATE cards SET status='done',created_by_user_id=${others[0]!.identities[0]!.subject} WHERE id=${source}`;
     expect((await call()).isError).toBe(true);
     await sql`UPDATE cards SET created_by_user_id=${writer} WHERE id=${source}`;
-    await sql`UPDATE sessions SET execution_registration_id='r' WHERE session_id='one'`;
-    await sql`INSERT INTO steering_active_turns VALUES ('one','r','turn',ARRAY['notice'],true)`;
+    await sql`UPDATE sessions SET execution_registration_id='r' WHERE session_id=${mainSession}`;
+    await sql`INSERT INTO steering_active_turns VALUES (${mainSession},'r','turn',ARRAY['notice'],true)`;
     expect((await call()).isError).toBe(true);
-    await sql`DELETE FROM steering_active_turns WHERE session_id='one'`;
+    await sql`DELETE FROM steering_active_turns WHERE session_id=${mainSession}`;
     expect(refused).toHaveBeenCalledWith(expect.objectContaining({ action: "knowledge.refused", userId: writer }));
     expect(JSON.stringify(refused.mock.calls)).not.toContain(args.reason);
     await sql`INSERT INTO folders(id,name,kind,home_user_id) VALUES ('other','Other','home',${secondId})`;
@@ -273,7 +324,7 @@ it("offers a private answer and binds Save to the displayed destination", async 
     const { searchAtom } = await import("../src/search/team_atom.js");
     canEdit = true;
     for (const [id, session, key, folder, address] of [
-      [writer, "one", secret, "home", email],
+      [writer, mainSession, secret, "home", email],
       [secondId, "two", secondKey, "other", second!.email],
     ] as const) {
       const start = calls.length;
@@ -310,9 +361,9 @@ it("offers a private answer and binds Save to the displayed destination", async 
       const outputs = JSON.stringify([found, prompt, offered, saved, logs, await sql`SELECT * FROM audit_entries`]);
       for (const value of [secret, secondKey]) expect(outputs).not.toContain(value);
     }
-    await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids) VALUES ('session','ask:one',ARRAY[${secondId}]::uuid[],'{}')`;
+    await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids) VALUES ('session',${"ask:" + mainSession},ARRAY[${secondId}]::uuid[],'{}')`;
     expect((await call()).isError).toBe(true);
-    await sql`DELETE FROM steering_launch_invokers WHERE launch_id='ask:one'`;
+    await sql`DELETE FROM steering_launch_invokers WHERE launch_id=${"ask:" + mainSession}`;
     await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'user',${secondId})`;
     await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder','home','view')`;
     expect((await call()).isError).toBe(true);
