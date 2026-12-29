@@ -231,7 +231,9 @@ describe("card MCP execution", () => {
       await call(h.options, "list_cards", { query: "키워드", cursor: "ignored", all: true });
       expect(h.mcpRead.listCards).toHaveBeenLastCalledWith({ query: "키워드", cursor: "ignored", all: true },
         ["folder-1", "child-1"], { deadlineAt: 15_000 });
-      expect(h.mcpRead.allowedSearchFolders.mock.calls.map(([, deadline]) => deadline)).toEqual([15_000, 15_000]);
+      expect(h.mcpRead.allowedSearchFolders).toHaveBeenCalledTimes(2);
+      expect(h.mcpRead.allowedSearchFolders).toHaveBeenNthCalledWith(1, expect.anything(), 15_000);
+      expect(h.mcpRead.allowedSearchFolders).toHaveBeenNthCalledWith(2, expect.anything(), 15_000);
     } finally {
       clock.mockRestore();
     }
