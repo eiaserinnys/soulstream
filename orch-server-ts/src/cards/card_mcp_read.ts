@@ -112,15 +112,37 @@ function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
   return result.data;
 }
 
-function buildCardSearchSnippet(text: string, tokens: readonly string[], splitTerms: ReadonlySet<string>): string {
+// Match the CJK ranges used by PostgreSQL text_search_terms.
+const indexedSearchRuns = /([ᄀ-ᇿꥠ-꥿ힰ-퟿가-힣ぁ-ヿ㐀-䶿一-鿿]+)|([^ᄀ-ᇿꥠ-꥿ힰ-퟿가-힣ぁ-ヿ㐀-䶿一-鿿\s\p{P}\p{S}]+)/gu;
+
+function indexedSnippetTerms(tokens: readonly string[]) {
+  const words = new Set<string>();
+  const cjkTerms = new Set<string>();
+  for (const token of tokens) {
+    for (const [, cjk, word] of token.normalize("NFKC").toLowerCase().matchAll(indexedSearchRuns)) {
+      if (cjk) {
+        for (let i = 0; i < Math.max(1, cjk.length - 1); i++) cjkTerms.add(cjk.slice(i, i + 2));
+      } else {
+        words.add(word);
+      }
+    }
+  }
+  return { words, cjkTerms };
+}
+
+function buildCardSearchSnippet(text: string, tokens: readonly string[], indexed?: ReturnType<typeof indexedSnippetTerms>): string {
   const normalized = text.replace(/\s+/g, " ").trim();
   const findMatch = (value: string) => {
     const literalMatch = tokens.map((token) => value.indexOf(token.toLowerCase()))
       .filter((position) => position >= 0)
       .reduce((first, position) => Math.min(first, position), Number.POSITIVE_INFINITY);
-    if (Number.isFinite(literalMatch) || splitTerms.size === 0) return literalMatch;
-    for (const term of value.matchAll(/[^\s\p{P}\p{S}]+/gu)) {
-      if (splitTerms.has(term[0])) return term.index;
+    if (Number.isFinite(literalMatch) || !indexed) return literalMatch;
+    for (const match of value.matchAll(indexedSearchRuns)) {
+      const [, cjk, word] = match;
+      if (indexed.words.has(word)) return match.index;
+      if (!cjk) continue;
+      const offsets = [...indexed.cjkTerms].map((term) => cjk.indexOf(term)).filter((offset) => offset >= 0);
+      if (offsets.length > 0) return match.index + Math.min(...offsets);
     }
     return Number.POSITIVE_INFINITY;
   };
@@ -342,10 +364,7 @@ export class CardMcpReadService {
       ...parsed.query.trim().split(/\s+/).filter(Boolean),
       ...(parseCardSearchQuery(parsed.query)?.tokens ?? []),
     ];
-    const splitTerms = new Set(query.matchMode === "indexed" ? tokens.flatMap((token) => {
-      const parts = token.normalize("NFKC").toLowerCase().split(/[\p{P}\p{S}]+/u);
-      return parts.length > 1 ? parts.filter(Boolean) : [];
-    }) : []);
+    const indexedTerms = query.matchMode === "indexed" ? indexedSnippetTerms(tokens) : undefined;
     const results = result.rows.map((row) => ({
       ...serializeCardRow({
         id: row.id, number: row.number, folder_id: row.folder_id, title: row.title, status: row.status, now: row.now,
@@ -357,7 +376,7 @@ export class CardMcpReadService {
       archived: row.archived,
       exactNumberPin: row.exact_number_pin,
       matchSource: row.match_source as CardMcpSearchMatchSource,
-      snippet: buildCardSearchSnippet(row.snippet_text, tokens, splitTerms),
+      snippet: buildCardSearchSnippet(row.snippet_text, tokens, indexedTerms),
     }));
     return { query: parsed.query, results, truncated: result.truncated };
   }

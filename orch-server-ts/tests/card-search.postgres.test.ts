@@ -412,3 +412,20 @@ it("requires all indexed terms in the same field for a single search token", asy
   );
   expect(search.results).toMatchObject([{ id: "joined-terms", snippet: expect.stringContaining("up and follow") }]);
 });
+
+it.each([
+  ["push", "푸시-알림", "푸시를 보내면 알림이 온다"],
+  ["api", "API검색", "API 그리고 검색 기능"],
+  ["japanese", "検索-結果", "結果を検索する"],
+])("finds a late indexed snippet for %s", async (fixture, term, match) => {
+  const id = "snippet-" + fixture;
+  await db.sql`INSERT INTO cards(id,folder_id,title,request,position_key,status) VALUES
+    (${id},'visible','Snippet fixture',${"background ".repeat(30) + match},${id},'todo')`;
+  const search = await cardService.mcpRead.searchCards({ query: term }, ["visible"], { matchMode: "indexed" });
+  expect(search.results).toContainEqual(expect.objectContaining({ id, snippet: expect.stringContaining(match) }));
+});
+
+it("honors an expired deadline when listCards delegates to search", async () => {
+  await expect(cardService.mcpRead.listCards({ query: "fixture" }, ["visible"], { deadlineAt: Date.now() - 1 }))
+    .rejects.toMatchObject({ code: "57014" });
+});
