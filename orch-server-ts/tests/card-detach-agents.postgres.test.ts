@@ -416,7 +416,8 @@ it("clears a persistent supervisor's assignment while preserving supervision and
 it("detaches a classified PAS whose last persistent entry disables it", async () => {
   await seed("disabled-persistent");
   stop.mockClear();
-  await h.sql`UPDATE sessions SET pas_kind='extra', metadata='[
+  const [owner] = await h.sql<{ id: string }[]>`INSERT INTO users(email) VALUES ('disabled-persistent@test.local') RETURNING id`;
+  await h.sql`UPDATE sessions SET pas_kind='extra', agent_owner_user_id=${owner!.id}, metadata='[
     {"type":"persistent_session","value":{"enabled":true}},
     {"type":"persistent_session","value":{"enabled":false}}
   ]' WHERE session_id='disabled-persistent'`;
