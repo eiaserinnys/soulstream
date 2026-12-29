@@ -23,13 +23,12 @@ export interface FinalizeTaskParams extends ExternalFinalizeParams {
 
 export interface StopOptions {
   discardQueued?: boolean;
-  notifyCaller?: boolean;
 }
 
 export interface TaskLifecycleTransitionPort {
   cancelRunningTask(
     task: Task | undefined,
-    options?: { forDelete?: boolean; reason?: string; notifyCaller?: boolean; discardQueued?: boolean },
+    options?: { forDelete?: boolean; reason?: string; discardQueued?: boolean },
   ): Promise<boolean>;
   interruptAndDrain(task: Task): Promise<void>;
   markRunningTaskInterruptedForShutdown(
@@ -74,7 +73,7 @@ export class TaskLifecycleRoute {
     if (isUserStopConverged(task)) {
       return await this.closeSessionRuntimeIfPresent(sessionId, "explicit_cancel");
     }
-    const cancelled = reason || options.notifyCaller === false || options.discardQueued
+    const cancelled = reason || options.discardQueued
       ? await this.deps.lifecycleTransition.cancelRunningTask(task, { reason, ...options })
       : await this.deps.lifecycleTransition.cancelRunningTask(task);
     if (!task || isActiveTaskStatus(task.status)) return cancelled;

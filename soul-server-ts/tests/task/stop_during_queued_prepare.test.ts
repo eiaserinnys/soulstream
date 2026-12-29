@@ -41,11 +41,11 @@ it("discards between attempts before the next automatic resume", async () => {
   expect(world.resumes).toHaveLength(0);
 });
 
-async function discard(world: ReturnType<typeof makeWorld>, notifyCaller?: boolean) {
+async function discard(world: ReturnType<typeof makeWorld>) {
   const send = vi.fn(async (_ack: unknown) => {});
   const commands = createSessionCommandFamily({ send, taskManager: world.manager } as never);
   const cmd = { type: "interrupt_session", requestId: "stop", agentSessionId: "sess-cell",
-    discardQueued: true, ...(notifyCaller === undefined ? {} : { notifyCaller }) };
+    discardQueued: true };
   await commands.interrupt_session!(cmd);
   return send.mock.calls[0]![0];
 }
@@ -63,13 +63,13 @@ it.each(["running", "error", "completed"] as const)("confirms discard while %s a
   expect(world.resumes).toHaveLength(0);
 });
 
-it.each([false, undefined])("applies notifyCaller %s only to the helper stop", async notify => {
+it("notifies the caller when stopping with queue discard", async () => {
   const world = makeWorld(sessionRow());
   const task = await hydrate(world);
   task.callerSessionId = "caller";
   task.runner = fakeRunner().runner;
-  expect(await discard(world, notify)).toMatchObject({ queueDiscarded: true });
-  expect(world.completionNotifier.notify).toHaveBeenCalledTimes(notify === false ? 0 : 1);
+  expect(await discard(world)).toMatchObject({ queueDiscarded: true });
+  expect(world.completionNotifier.notify).toHaveBeenCalledTimes(1);
   expect(task.callerSessionId).toBe("caller");
 });
 

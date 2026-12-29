@@ -2037,7 +2037,6 @@
       "properties": {
         "type": { "const": "interrupt_session" },
         "discardQueued": { "type": "boolean" },
-        "notifyCaller": { "type": "boolean" },
         "agentSessionId": { "type": "string" },
         "reason": { "type": "string" },
         "requestId": { "type": "string" },

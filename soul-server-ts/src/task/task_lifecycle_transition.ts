@@ -298,7 +298,7 @@ export class TaskLifecycleTransition {
 
   async cancelRunningTask(
     task: Task | undefined,
-    options: { forDelete?: boolean; reason?: string; notifyCaller?: boolean; discardQueued?: boolean } = {},
+    options: { forDelete?: boolean; reason?: string; discardQueued?: boolean } = {},
   ): Promise<boolean> {
     const forDelete = options.forDelete === true;
     if (!task) return false;
@@ -327,13 +327,13 @@ export class TaskLifecycleTransition {
       if (task.interruptRequest !== previousRequest) {
         return await task.interruptRequest;
       }
-      const retry = this.retryUserStopFinalization(task, forDelete, options.notifyCaller);
+      const retry = this.retryUserStopFinalization(task, forDelete);
       applyNodeBarrier(task, "STOP_REQUESTED", retry);
       return await retry;
     }
     if (!isActiveTaskStatus(task.status)) {
       if (!options.discardQueued || !task.runner || task.runnerRetainedForDetachedWork) return false;
-      const retry = this.retryUserStopFinalization(task, forDelete, options.notifyCaller);
+      const retry = this.retryUserStopFinalization(task, forDelete);
       applyNodeBarrier(task, "STOP_REQUESTED", retry);
       return await retry;
     }
@@ -348,7 +348,6 @@ export class TaskLifecycleTransition {
         true,
         forDelete,
         options.reason,
-        options.notifyCaller,
       );
       applyNodeBarrier(task, "STOP_REQUESTED", stopWithoutRunner);
       return await stopWithoutRunner;
@@ -373,7 +372,6 @@ export class TaskLifecycleTransition {
         interrupted,
         forDelete,
         options.reason,
-        options.notifyCaller,
       );
     })();
     applyNodeBarrier(task, "STOP_REQUESTED", request);
@@ -383,7 +381,6 @@ export class TaskLifecycleTransition {
   private retryUserStopFinalization(
     task: Task,
     forDelete: boolean,
-    notifyCaller = true,
   ): Promise<boolean> {
     return this.finalizeUserStop(
       task,
@@ -391,8 +388,6 @@ export class TaskLifecycleTransition {
       task.executionPromise,
       task.pendingTerminationHint === "killed",
       forDelete,
-      undefined,
-      notifyCaller,
     );
   }
 
@@ -403,7 +398,6 @@ export class TaskLifecycleTransition {
     interrupted: boolean,
     forDelete: boolean,
     reason?: string,
-    notifyCaller = true,
   ): Promise<boolean> {
     if (isActiveTaskStatus(task.status)) {
       const projection = USER_STOP_PROJECTION[String(interrupted) as "true" | "false"];
@@ -421,7 +415,7 @@ export class TaskLifecycleTransition {
     task.completedAt = stopCompletedAt;
     let persistence: TaskFinalStatePersistenceResult;
     try {
-      persistence = await this.persistFinalState(task, true, { settleCompletion: notifyCaller });
+      persistence = await this.persistFinalState(task, true, { settleCompletion: true });
     } catch (err) {
       this.deps.logger.warn(
         { err, sessionId: task.agentSessionId },
@@ -455,7 +449,7 @@ export class TaskLifecycleTransition {
 
       // 설계 결정(261112): 멈춤 버튼도 부른 세션에 알린다. 통지 등록이 끝난 뒤에
       // 러너를 닫아야 삭제 경로가 등록을 잃지 않는다.
-      const notified = !notifyCaller || await this.notifyCompletionIfApplied(task, persistence, {
+      const notified = await this.notifyCompletionIfApplied(task, persistence, {
         requireRegistration: forDelete,
       });
       if (forDelete && !notified) {

@@ -2855,7 +2855,6 @@ export interface EnsureSessionRunningAck {
 export interface InterruptSession {
   type: "interrupt_session";
   discardQueued?: boolean;
-  notifyCaller?: boolean;
   agentSessionId: string;
   reason?: string;
   requestId?: string;

@@ -71,7 +71,6 @@ interface CreateSessionCmd extends CommandLike {
 interface InterruptSessionCmd extends CommandLike {
   type: "interrupt_session";
   discardQueued?: boolean;
-  notifyCaller?: boolean;
   agentSessionId?: string;
   reason?: string;
 }
@@ -382,10 +381,8 @@ async function handleInterruptSession(
 
   const reason = typeof cmd.reason === "string" ? cmd.reason : undefined;
   const discardQueued = cmd.discardQueued === true;
-  const interrupted = discardQueued || cmd.notifyCaller === false
-    ? await deps.taskManager.cancelTask(sessionId, reason, {
-        discardQueued, notifyCaller: cmd.notifyCaller !== false,
-      })
+  const interrupted = discardQueued
+    ? await deps.taskManager.cancelTask(sessionId, reason, { discardQueued })
     : reason !== undefined
       ? await deps.taskManager.cancelTask(sessionId, reason)
       : await deps.taskManager.cancelTask(sessionId);
