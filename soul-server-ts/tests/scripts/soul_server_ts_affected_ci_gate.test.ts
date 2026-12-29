@@ -111,6 +111,7 @@ describe("soul-server-ts affected CI gate", () => {
       {
         name: "workspace-validation.yml",
         jobs: [
+          "query-audit",
           "dashboard-review-e2e",
           "workspace-postgres-tests",
           "workspace-tests",
