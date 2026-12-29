@@ -1,3 +1,4 @@
+import { countHarness } from "../../packages/db-schema/scripts/count-harness.mjs";
 import { installFixtureOwner } from "./helpers/schema_test_setup.js";
 import { TEST_SCHEMA_PATTERN } from "../../packages/db-schema/scripts/postgres-test-policy.mjs";
 import { readFileSync } from "node:fs";
@@ -13,6 +14,7 @@ export interface FullSchemaPostgresHarness {
 export async function createFullSchemaPostgresHarness(
   options: { serialKey?: string } = {},
 ): Promise<FullSchemaPostgresHarness> {
+  countHarness("board.full");
   const externalUrl = process.env.TEST_DATABASE_URL?.trim();
   if (externalUrl) {
     await assertSafeExternalDatabase(externalUrl);

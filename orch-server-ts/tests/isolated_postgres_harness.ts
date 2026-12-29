@@ -1,3 +1,4 @@
+import { countHarness } from "../../packages/db-schema/scripts/count-harness.mjs";
 import { installFixtureOwner } from "./helpers/schema_test_setup.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -31,6 +32,7 @@ const SCHEMA_SQL_URL = new URL("../../packages/db-schema/sql/schema.sql", import
  * TEST_DATABASE_URL이 있으면 그 DB 안에 임시 스키마를 만들고, 없으면 전용 컨테이너를 띄운다(CI 기본 경로).
  */
 export async function openIsolatedPostgres(options: IsolatedPostgresOptions = {}): Promise<IsolatedPostgres> {
+  countHarness("isolated.full");
   const externalUrl = process.env.TEST_DATABASE_URL?.trim();
   if (externalUrl) {
     await assertSafeExternalDatabase(externalUrl);

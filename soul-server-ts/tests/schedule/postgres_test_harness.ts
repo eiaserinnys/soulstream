@@ -1,3 +1,4 @@
+import { countHarness } from "../../../packages/db-schema/scripts/count-harness.mjs";
 import { TEST_SCHEMA_PATTERN } from "../../../packages/db-schema/scripts/postgres-test-policy.mjs";
 import postgres from "postgres";
 
@@ -15,6 +16,7 @@ const TEST_USER = "schedule_test";
 const TEST_PASSWORD = "schedule_test";
 
 export async function createPostgresTestHarness(): Promise<PostgresTestHarness> {
+  countHarness("schedule.empty");
   const externalUrl = process.env.TEST_DATABASE_URL?.trim();
   if (externalUrl) {
     await assertSafeExternalDatabase(externalUrl);

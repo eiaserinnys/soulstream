@@ -1,3 +1,4 @@
+import { countHarness } from "../../../packages/db-schema/scripts/count-harness.mjs";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
@@ -28,6 +29,7 @@ export async function provisionTestDatabase({
   dockerPassword: string;
   dockerDatabase: string;
 }): Promise<TestDatabaseLease> {
+  countHarness("scripts.database");
   const adminUrl = process.env.TEST_DATABASE_URL?.trim() || inject("sharedPostgresTestUrl");
   if (adminUrl) return await provisionDatabaseOnServer(adminUrl, prefix);
   return await provisionDockerDatabase({ dockerUser, dockerPassword, dockerDatabase });

@@ -1,3 +1,4 @@
+import { profileHttp } from "./runtime/profile.js";
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
 
 import type { McpRestrictedAuthConfig } from "./mcp/auth.js";
@@ -100,6 +101,7 @@ export async function buildServer(params: ServerParams): Promise<ServerInstance>
     disableRequestLogging: false,
   });
 
+  profileHttp(fastify);
   fastify.get("/health", async (_request, reply) => {
     const release = params.releaseActivationState?.health();
     if (release && release.ready !== true) reply.code(503);
@@ -160,6 +162,7 @@ export async function buildInternalMcpServer(
     loggerInstance: params.logger,
     disableRequestLogging: false,
   });
+  profileHttp(fastify, "mcp");
   const mcpRoutes = registerMcpRoutes(fastify, params.runtime, {
     path: params.path,
     auth: params.auth,

@@ -1,3 +1,4 @@
+import { countHarness } from "../../../packages/db-schema/scripts/count-harness.mjs";
 import { readFile } from "node:fs/promises";
 import { TEST_SCHEMA_PATTERN } from "../../../packages/db-schema/scripts/postgres-test-policy.mjs";
 import postgres from "postgres";
@@ -33,6 +34,7 @@ const TEST_PASSWORD = "page_mutation_test";
 export async function createPagePostgresHarness(
   options: PagePostgresHarnessOptions = {},
 ): Promise<PagePostgresHarness> {
+  countHarness(options.currentSchema ? "page.full" : "page.reduced");
   const externalUrl = process.env.TEST_DATABASE_URL?.trim();
   if (externalUrl) {
     await assertSafeExternalDatabase(externalUrl);

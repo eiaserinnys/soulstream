@@ -1,3 +1,4 @@
+import { startProfile } from "../../../packages/runtime-profile.mjs";
 import { readFile } from "node:fs/promises";
 
 import pino from "pino";
@@ -68,6 +69,7 @@ async function runAntigravityMcpProxyMode(): Promise<void> {
 }
 
 async function runSessionRunner(): Promise<void> {
+  startProfile("runner");
   Error.stackTraceLimit = 50;
   const configPath = readConfigArgument(process.argv.slice(2));
   const parsed = JSON.parse(await readFile(configPath, "utf8")) as unknown;

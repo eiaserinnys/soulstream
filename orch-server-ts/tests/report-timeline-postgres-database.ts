@@ -1,3 +1,4 @@
+import { countHarness } from "../../packages/db-schema/scripts/count-harness.mjs";
 import { installFixtureOwner } from "./helpers/schema_test_setup.js";
 import { readFileSync } from "node:fs";
 import postgres from "postgres";
@@ -25,6 +26,7 @@ export async function openTimelinePostgresDatabase(options: {
   password: string;
   database: string;
 }): Promise<TimelinePostgresDatabase> {
+  countHarness("timeline.full");
   const externalUrl = process.env.TEST_DATABASE_URL?.trim();
   if (externalUrl) {
     assertSafeExternalDatabase(externalUrl);
