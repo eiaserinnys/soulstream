@@ -10,6 +10,7 @@ import { resolve, dirname } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { randomUUID } from "node:crypto";
+import { startPostgresTestContainer } from "../../packages/db-schema/scripts/postgres-test-container.mjs";
 
 const read = (path) => readFileSync(path, "utf8");
 const run = (bin, ...args) =>
@@ -24,20 +25,37 @@ export const guest = (raw) => ({
   mem: counter(raw, "MemTotal") - counter(raw, "MemAvailable"),
   swap: counter(raw, "SwapTotal") - counter(raw, "SwapFree"),
 });
-export function verdict(rows) {
-  const mixes = ["C1", "C2"].map((name) =>
-    rows.find((row) => row.name === name),
-  );
-  if (mixes.some((row) => !row)) return "INCOMPLETE";
-  return mixes.every(
-    (r) =>
-      r.ok &&
-      r.peakMemKiB <= 28 * 2 ** 20 &&
-      r.swapGrowthKiB === 0 &&
-      r.peakCores <= 15.7,
-  )
-    ? "PASS"
-    : "HOLD";
+const thresholdMetrics = {
+  "max-memory-gib": ["peakMemKiB", 2 ** 20],
+  "max-swap-growth-gib": ["swapGrowthKiB", 2 ** 20],
+  "max-cores": ["peakCores", 1],
+};
+
+function readThresholds(values) {
+  return Object.entries(thresholdMetrics).flatMap(([flag, [metric, scale]]) => {
+    if (values[flag] === undefined) return [];
+    const limit = Number(values[flag]) * scale;
+    if (!values[flag].trim() || !Number.isFinite(limit) || limit < 0)
+      throw Error("--" + flag + " requires a non-negative finite number");
+    return [{ flag, metric, limit }];
+  });
+}
+
+export async function withCleanup(work, cleanup) {
+  let failed = false;
+  try {
+    return await work();
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    try {
+      cleanup();
+    } catch (error) {
+      if (!failed) throw error;
+      console.error("Benchmark cleanup failed:", error);
+    }
+  }
 }
 
 function snapshot() {
@@ -50,13 +68,20 @@ function snapshot() {
     ms: performance.now(),
   };
 }
-const groups = new Set();
+// A detached launcher starts a session. Keep its ID after it exits so
+// reparented workers and workers in their own process groups stay visible.
+const sessions = new Set();
 const containers = [];
+function workloads() {
+  if (!sessions.size) return [];
+  return run("ps", "-eo", "pid=,sid=,stat=").split("\n").flatMap((line) => {
+    const [pid, sid, state] = line.trim().split(/\s+/);
+    return sessions.has(Number(sid)) && !state.startsWith("Z") ? [Number(pid)] : [];
+  });
+}
 function treePss() {
   let total = 0;
-  for (const line of run("ps", "-eo", "pid=,pgid=").split("\n")) {
-    const [pid, group] = line.trim().split(/\s+/).map(Number);
-    if (!groups.has(group)) continue;
+  for (const pid of workloads()) {
     try {
       total += pss(read("/proc/" + pid + "/smaps_rollup"));
     } catch (error) {
@@ -66,16 +91,28 @@ function treePss() {
   return total;
 }
 function cleanup() {
-  for (const id of groups) {
+  const errors = [];
+  function attempt(fn) {
     try {
-      process.kill(-id, "SIGKILL");
-    } catch (e) {
-      if (e.code !== "ESRCH") throw e;
+      fn();
+    } catch (error) {
+      errors.push(error);
     }
   }
-  groups.clear();
-  if (containers.length) run("docker", "rm", "-f", "-v", ...containers);
-  containers.length = 0;
+  attempt(() => {
+    for (const pid of workloads()) {
+      attempt(() => {
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch (error) {
+          if (error.code !== "ESRCH") throw error;
+        }
+      });
+    }
+  });
+  sessions.clear();
+  for (const lease of containers.splice(0)) attempt(() => lease.stop());
+  if (errors.length) throw new AggregateError(errors, "Benchmark cleanup failed");
 }
 function job(root, tool, args = [], env = {}) {
   const cwd = resolve(root, tool === "jest" ? "soul-app" : "orch-server-ts");
@@ -85,57 +122,30 @@ function job(root, tool, args = [], env = {}) {
     stdio: ["ignore", 2, 2],
     env: { ...process.env, ...env },
   });
-  if (child.pid) groups.add(child.pid);
+  if (child.pid) sessions.add(child.pid);
   return new Promise((done) => {
     child.on("error", (error) => {
       console.error(error);
       done(false);
     });
     child.on("exit", (code) => done(code === 0));
-  }).finally(() => groups.delete(child.pid));
+  });
 }
 async function databases(signal) {
   const urls = [];
   for (let i = 0; i < 4; i++) {
+    signal.throwIfAborted();
     const password = randomUUID();
-    const id = run(
-      "docker",
-      "run",
-      "-d",
-      "--rm",
-      "-p",
-      "127.0.0.1::5432",
-      "-e",
-      "POSTGRES_PASSWORD=" + password,
-      "-e",
-      "POSTGRES_DB=bench_test",
-      "postgres:17-alpine",
-    );
-    containers.push(id);
-    const port = run("docker", "port", id, "5432/tcp").split(":").at(-1);
-    urls.push(
-      "postgres://postgres:" + password + "@127.0.0.1:" + port + "/bench_test",
-    );
-  }
-  for (const id of containers) {
-    for (let i = 0; ; i++) {
-      try {
-        run(
-          "docker",
-          "exec",
-          id,
-          "pg_isready",
-          "-h",
-          "127.0.0.1",
-          "-U",
-          "postgres",
-        );
-        break;
-      } catch (e) {
-        if (i >= 60) throw e;
-        await wait(500, undefined, { signal });
-      }
-    }
+    const lease = startPostgresTestContainer({
+      user: "postgres",
+      password,
+      database: "bench_test",
+      installCleanupHooks: false,
+    });
+    containers.push(lease);
+    urls.push("postgres://postgres:" + password + "@127.0.0.1:" + lease.port + "/bench_test");
+    // Let pending interrupts run between synchronous harness launches.
+    await wait(0, undefined, { signal });
   }
   return urls;
 }
@@ -150,7 +160,7 @@ async function measure(name, roots, signal) {
   );
   if (dirty)
     writeFileSync(edit, "export const dirtyEdit = 1;\n", { flag: "wx" });
-  try {
+  return withCleanup(async () => {
     const hz = Number(run("getconf", "CLK_TCK"));
     const start = snapshot();
     let prev = start;
@@ -233,9 +243,9 @@ async function measure(name, roots, signal) {
     sample();
     row.ok = (await result) && row.peakPssKiB > 0;
     return row;
-  } finally {
+  }, () => {
     if (dirty) unlinkSync(edit);
-  }
+  });
 }
 
 async function main() {
@@ -246,8 +256,10 @@ async function main() {
       out: { type: "string" },
       state: { type: "string", default: "cold" },
       only: { type: "string" },
+      ...Object.fromEntries(Object.keys(thresholdMetrics).map((flag) => [flag, { type: "string" }])),
     },
   });
+  const thresholds = readThresholds(values);
   const roots = positionals.map((p) => realpathSync(p));
   const sha = (root) => run("git", "-C", root, "rev-parse", "HEAD");
   const all = ["jest", "tsc", "tsup", "C1", "C2"];
@@ -264,7 +276,6 @@ async function main() {
     state: values.state,
     plan,
     runs: [],
-    verdict: "INCOMPLETE",
     node: process.version,
   };
   if (!values["dry-run"]) {
@@ -285,19 +296,20 @@ async function main() {
     writeFileSync(out, JSON.stringify(data), { flag: "wx" });
     const controller = new AbortController();
     for (const signal of ["SIGINT", "SIGTERM"])
-      process.once(signal, () => {
+      process.on(signal, () => {
         controller.abort();
       });
     for (const name of plan) {
       controller.signal.throwIfAborted();
-      try {
-        data.runs.push(await measure(name, roots, controller.signal));
-      } finally {
-        cleanup();
+      const row = await withCleanup(() => measure(name, roots, controller.signal), cleanup);
+      data.runs.push(row);
+      for (const { flag, metric, limit } of thresholds) {
+        if (row[metric] <= limit) continue;
+        console.error(name + " exceeded --" + flag + " (" + row[metric] + " > " + limit + " in " + metric + " units)");
+        process.exitCode = 1;
       }
-      data.verdict = verdict(data.runs);
       writeFileSync(out, JSON.stringify(data, null, 2));
-      if (!data.runs.at(-1).ok) process.exitCode = 1;
+      if (!row.ok) process.exitCode = 1;
     }
   }
   console.log(JSON.stringify(data, null, 2));

@@ -16,6 +16,7 @@ export function startPostgresTestContainer({
   password,
   database,
   staleAfterMs = DEFAULT_STALE_CONTAINER_AGE_MS,
+  installCleanupHooks = true,
 }) {
   const lease = startTestContainer({
     image: POSTGRES_IMAGE,
@@ -33,17 +34,22 @@ export function startPostgresTestContainer({
     ],
     env: { POSTGRES_USER: user, POSTGRES_PASSWORD: password, POSTGRES_DB: database },
     staleAfterMs,
+    installCleanupHooks,
   });
   try {
     waitUntilAcceptingTcp(lease.containerId, { user, database });
     return lease;
   } catch (error) {
-    lease.stop();
+    try {
+      lease.stop();
+    } catch (cleanupError) {
+      console.error("Failed to clean up PostgreSQL test container:", cleanupError);
+    }
     throw error;
   }
 }
 
-export function startTestContainer({ image, containerPort, env = {}, dockerArgs = [], command = [], staleAfterMs = DEFAULT_STALE_CONTAINER_AGE_MS }) {
+export function startTestContainer({ image, containerPort, env = {}, dockerArgs = [], command = [], staleAfterMs = DEFAULT_STALE_CONTAINER_AGE_MS, installCleanupHooks = true }) {
   try {
     checkDockerDaemon();
   } catch (error) {
@@ -72,8 +78,10 @@ export function startTestContainer({ image, containerPort, env = {}, dockerArgs 
     }
   }
 
-  activeContainerIds.add(containerId);
-  installProcessHooks();
+  if (installCleanupHooks) {
+    activeContainerIds.add(containerId);
+    installProcessHooks();
+  }
   try {
     const port = dockerMappedPort(containerId, containerPort);
     let stopped = false;
@@ -88,7 +96,11 @@ export function startTestContainer({ image, containerPort, env = {}, dockerArgs 
       },
     };
   } catch (error) {
-    stopPostgresTestContainer(containerId);
+    try {
+      stopPostgresTestContainer(containerId);
+    } catch (cleanupError) {
+      console.error("Failed to clean up PostgreSQL test container:", cleanupError);
+    }
     throw error;
   }
 }

@@ -30,19 +30,31 @@ The default order is full soul-app Jest (two workers, all discovered suites),
 orch tsc --noEmit with one temporary source file, orch tsup including the
 configured declaration step, then both mixes. C1 runs tsc in A and tsup in B.
 C2 runs full Jest in A and B. Each mix loops two PostgreSQL-backed Vitest files
-per tree with two workers against four separate disposable local databases.
+per tree with two workers against four separate disposable local databases
+from the shared PostgreSQL test harness.
 The last Vitest batches finish before timing stops. Ctrl+C stops the job
 groups, removes the temporary source and removes owned containers. Completed
 rows are saved after each run. Child output goes to stderr.
 
-PSS sums Linux smaps_rollup Pss across the spawned process groups every
+PSS sums Linux smaps_rollup Pss across the spawned workload sessions every
 roughly 500 ms. Docker daemons and database processes outside those groups
 are included in guest metrics only. Guest RAM is MemTotal minus MemAvailable.
 Swap growth uses peak SwapUsed above the starting value, even if later freed.
 CPU core-seconds and peak interval active cores use guest /proc/stat busy
 ticks, including other services. Compare timestamps against host activity.
 
-## Windows capture and P1.1
+## Optional thresholds
+
+By default, a successful measurement exits with status 0 and prints and
+saves JSON. Workload or benchmark failures return a nonzero status.
+
+Pass `--max-memory-gib`, `--max-swap-growth-gib` or `--max-cores` to check
+peak guest RAM, peak swap growth or peak interval active cores. Each supplied
+limit applies to every measured row. A value equal to the limit passes. A
+value above it produces a diagnostic and a nonzero exit status. Measurements
+are still saved and printed.
+
+## Optional Windows capture
 
 Start this in Windows PowerShell before the Linux run and interrupt with
 Ctrl+C afterward. Save separate CSVs for before and after. Match UTC times
@@ -56,9 +68,3 @@ while ($true) {
   Start-Sleep 1
 }
 ```
-
-Both mixes must succeed and each must stay at or below 28 GiB guest RAM,
-zero swap growth and 15.7 active cores for PASS. HOLD means a failed mix or
-exceeded threshold. INCOMPLETE means a mix is missing. Inspect the Windows
-capture alongside a PASS before retaining 36 GB / 16 vCPU. This tool never
-changes WSL settings or restarts services.
