@@ -1,3 +1,4 @@
+import { countHarness } from "../../../packages/db-schema/scripts/count-harness.mjs";
 import { createOidcClientRepository } from "../../src/auth/oidc_client_repository.js";
 import { readAtomPermissionSnapshot } from "../../src/atom/atom_permission_description.js";
 import { createIdentityAwareAdminUsersRepository } from "../../src/runtime/live_admin_users_route_provider.js";
@@ -92,6 +93,7 @@ async function refresh(clientId: string, token: string) {
   return exchange({ grant_type: "refresh_token", client_id: clientId, refresh_token: token });
 }
 beforeAll(async () => {
+  countHarness("oidc-signin.full");
   if (!process.env.TEST_DATABASE_URL) {
     const container = startPostgresTestContainer({
       user: "oauth_test", password: "oauth_test", database: "oauth_test_db",

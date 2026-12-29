@@ -101,3 +101,20 @@ test("recording CPU per request is below 1% of a Fastify JSON request", async ()
   console.log({ baselineUs: baseline, recordingPercent: percent });
   expect(percent).toBeLessThan(1);
 });
+
+test("PG query shapes distinguish SELECTs without leaking comments or constants", async () => {
+  const { statements } = await topStatements(async () => [
+    { query: "/* private /* nested */ private */ SELECT id FROM cards WHERE title = 'it''s private' AND n = 123.45e6", calls: 7 },
+    { query: "SELECT name FROM users WHERE id = $1 -- private" },
+    { query: 'SELECT $tag$private$tag$, "private", 0xDEAD, E\'private\\\'private\'' },
+    { query: "SET application_name = 'private'" },
+    { query: "SELECT 'private" },
+  ]);
+  expect(statements).toEqual([
+    { query: "SELECT id FROM cards WHERE title = ? AND n = ?", calls: 7 },
+    { query: "SELECT name FROM users WHERE id = $1" },
+    { query: "SELECT ?, ?, ?, ?" },
+    { query: "OTHER ?" },
+    { query: "OTHER ?" },
+  ]);
+});

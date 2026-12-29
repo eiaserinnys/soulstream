@@ -1,3 +1,4 @@
+import { countHarness } from "../../../packages/db-schema/scripts/count-harness.mjs";
 import { createUserEmailRepository } from "../../src/auth/user_email_repository.js";
 import { AUTH_COOKIE_NAME } from "../../src/auth/auth_cookie.js";
 import { createHash, createSign, generateKeyPairSync } from "node:crypto";
@@ -285,6 +286,7 @@ async function followInteractionRedirects(response: Response, cookies: Map<strin
 }
 
 beforeAll(async () => {
+  countHarness("oauth-flow.full");
   if (!process.env.TEST_DATABASE_URL) {
     const container = startPostgresTestContainer({
       user: "oauth_test", password: "oauth_test", database: "oauth_test_db",

@@ -1,3 +1,4 @@
+import { countHarness } from "../../../packages/db-schema/scripts/count-harness.mjs";
 import { TEST_SCHEMA_PATTERN } from "../../../packages/db-schema/scripts/postgres-test-policy.mjs";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -468,6 +469,7 @@ interface PostgresHarness {
 }
 
 async function createHarness(): Promise<PostgresHarness> {
+  countHarness("session.full");
   const externalUrl = process.env.TEST_DATABASE_URL?.trim();
   if (externalUrl) {
     await assertSafeExternalDatabase(externalUrl);

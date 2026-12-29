@@ -22,6 +22,7 @@ on:
       - 'soul-desktop/src/**'
       - 'chrome-extension/src/**'
       - 'packages/*/src/**'
+      - 'packages/runtime-profile.mts'
       - 'packages/*/generated/**'
       # Node and runner chart tests compare these generated documents.
       - 'docs/nodes/node-state.md'
@@ -59,6 +60,7 @@ on:
       - 'soul-desktop/src/**'
       - 'chrome-extension/src/**'
       - 'packages/*/src/**'
+      - 'packages/runtime-profile.mts'
       - 'packages/*/generated/**'
       # Node and runner chart tests compare these generated documents.
       - 'docs/nodes/node-state.md'

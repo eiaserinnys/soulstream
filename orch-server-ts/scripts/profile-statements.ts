@@ -10,7 +10,7 @@ if (!process.env.DATABASE_URL) {
     connection: { default_transaction_read_only: true, statement_timeout: 5000 },
   });
   try {
-    console.log(JSON.stringify(await topStatements(query => sql.unsafe(query))));
+    console.log(JSON.stringify(await topStatements(query => sql.unsafe<{ query: string | null }[]>(query))));
   } finally {
     await sql.end();
   }
