@@ -109,7 +109,12 @@ export function registerAuditRoutes(app: FastifyInstance, { sql, resolvePerson, 
       const rows = await sql`
         SELECT e.id::text AS id, e.occurred_at, e.entry_type, e.action, e.result, e.channel,
           e.user_id, e.agent_profile_id, e.agent_session_id, e.agent_owner_user_id, e.item_kind,
-          e.item_id, e.item_title, e.read_count, e.reason, e.actor_label, e.reported_by, e.subject_user_id
+          e.item_id, e.item_title, e.read_count,
+          ${installation || person.isAdmin ? sql`e.reason` : sql`CASE
+            WHEN e.action = 'team.check' AND e.reason IS DISTINCT FROM 'limited' THEN NULL
+            ELSE e.reason
+          END`} AS reason,
+          e.actor_label, e.reported_by, e.subject_user_id
           ${csv ? sql`` : sql`, CASE
             WHEN e.item_kind = 'card' AND EXISTS (SELECT 1 FROM cards WHERE id = e.item_id) THEN 'card'
             WHEN e.item_kind = 'session' AND EXISTS (SELECT 1 FROM sessions WHERE session_id = e.item_id) THEN 'session'

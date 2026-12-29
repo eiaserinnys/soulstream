@@ -87,16 +87,13 @@ async function checkKey(sql: LivePostgresSql, checks: Checks, node: string, agen
       async checkTeam(query: string, user: string, issuer: string, deadline: number) {
         const tree = await client.branchTree(AbortSignal.timeout(Math.max(1, deadline - Date.now())), true);
         const ids = await scopedMatches(sql, tree, (root) => search(url, query, root, deadline));
-        let limited;
         for (const id of ids) {
           if (Date.now() >= deadline) throw Error();
           const access = await cardAccess(sql, url, issuer, [id]);
           if (typeof access === "string") throw Error();
-          if (!access.readers.has(user)) limited ??= access;
+          if (!access.readers.has(user)) return { result: "limited" as const, access };
         }
-        return limited
-          ? { result: "limited" as const, access: limited }
-          : { result: ids.size ? ("found" as const) : ("not_found" as const) };
+        return { result: ids.size ? ("found" as const) : ("not_found" as const) };
       },
       readCard: (card: string, deadline: number) => readCard(url, card, deadline),
     };

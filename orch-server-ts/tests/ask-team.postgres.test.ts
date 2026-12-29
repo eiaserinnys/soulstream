@@ -93,8 +93,8 @@ it("keeps a team question private until approval and delivers one reply", async 
     ) => executeMcpTool(host, "ask_team", { question }, { principal, callerSessionId: session, nodeId: "one" });
     const current = async (folder: string) => {
       const [row] = await sql<
-        { id: string; questionId: string; request: string }[]
-      >`SELECT c.id,q.id AS "questionId",c.request FROM cards c JOIN card_questions q ON c.id=q.card_id WHERE c.folder_id=${folder} AND q.answer IS NULL ORDER BY c.number DESC`;
+        { id: string; questionId: string; request: string; status: string }[]
+      >`SELECT c.id,q.id AS "questionId",c.request,c.status FROM cards c JOIN card_questions q ON c.id=q.card_id WHERE c.folder_id=${folder} AND q.answer IS NULL ORDER BY c.number DESC`;
       return row!;
     };
     const reply = async (folder: string, word: string, mode = "choice", person = writer, extra = {}) => {
@@ -248,6 +248,7 @@ it("keeps a team question private until approval and delivers one reply", async 
         case "card-access": {
           const requested = JSON.parse(String(init.body)).card_ids[0];
           access.push(requested);
+          if (requested !== match) throw Error("Later access check failed");
           return Response.json({ cards: [{ card_id: requested, found: true }], readers: [person], writers: [person] });
         }
         case "mcp": {
@@ -261,6 +262,7 @@ it("keeps a team question private until approval and delivers one reply", async 
             title: "Sensitive title",
             score: 714,
           }));
+          if (scenario === "limited") hits.push({ ...hits.at(-1)!, card_id: randomUUID() });
           return Response.json({ result: { content: [{ text: JSON.stringify(hits) }] } });
         }
       }
@@ -310,6 +312,14 @@ it("keeps a team question private until approval and delivers one reply", async 
       expect(await current("knowledge")).toBeUndefined();
       scope.policy = await readFolderPolicy(live, secondId);
       expect((await current("editor")).request).toContain(question);
+      if (option === "Ask everyone") {
+        for (const [status, archived] of [["done", false], ["cancelled", false], [home.status, true]] as const) {
+          await sql`UPDATE cards SET status=${status}, archived=${archived} WHERE id=${home.id}`;
+          await expect(reply("editor", option, "choice", secondId)).rejects.toThrow(/closed or unavailable/);
+          expect(await current("knowledge")).toBeUndefined();
+        }
+        await sql`UPDATE cards SET status=${home.status}, archived=false WHERE id=${home.id}`;
+      }
       await reply("editor", option, "choice", secondId);
       if (option === "Ask everyone") await reply("knowledge", "Shared answer", "text", secondId);
       expect(await sql`SELECT body FROM card_comments WHERE card_id=${home.id} AND body NOT LIKE 'There may%'`).toEqual(

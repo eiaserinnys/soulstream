@@ -59,17 +59,29 @@ export async function scopedMatches(
     ),
   );
   const ids = new Set<string>();
+  let searched = false;
+  let searchFailure: unknown;
   for (const [root, inside] of mappings) {
     if (!inside) continue;
     const branch = tree.get(root);
     if (!branch) throw new Error("Unknown branch");
     if ([...branch.ancestorIds, root].some((id) => skills.has(id))) continue;
-    for (const match of matches.parse(await search(root))) {
+    let results;
+    try {
+      results = await search(root);
+    } catch (error) {
+      searchFailure = error;
+      continue;
+    }
+    const parsed = matches.parse(results);
+    searched = true;
+    for (const match of parsed) {
       if (!match.node_id || match.is_symlink) continue;
       const position = tree.get(match.node_id);
       if (!position) throw new Error("Unknown position");
       if (inScope(match, root, position.ancestorIds, mappings, skills)) ids.add(match.card_id);
     }
   }
+  if (!searched && searchFailure !== undefined) throw searchFailure;
   return ids;
 }

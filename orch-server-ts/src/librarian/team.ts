@@ -256,6 +256,7 @@ export async function answerTeam(
   }
   const privateId = b.privateId ?? card.id;
   if (!b.privateId || (b.editor && mode === "choice" && choice === m.all)) {
+    if (b.privateId && !(await lockPrivateQuestion())) return reject(m.closed);
     const checked = b.privateId
       ? { limited: false, editor: undefined }
       : await inspect(committed, card, b, deps, actor.auditChannel ?? "web");
@@ -275,12 +276,17 @@ export async function answerTeam(
     return b.privateId ? "close" : "waiting";
   }
   if (mode !== "text" && !(mode === "choice" && choice === m.no)) reject();
-  const [updated] = await sql<CardRow[]>`SELECT c.* FROM cards c JOIN folders f ON f.id=c.folder_id
- WHERE c.id=${privateId} AND f.kind='home' AND f.home_user_id=${b.user}
- AND c.assignee_user_id=${b.user} AND NOT c.archived AND c.status NOT IN ('done','cancelled') FOR UPDATE OF c`;
+  const updated = await lockPrivateQuestion();
   if (!updated) return reject(m.closed);
   await service.deliverTeamAnswer(sql, updated, mode === "choice" ? m.none : answer);
   return { id: updated.id, folder: updated.folder_id };
+
+  async function lockPrivateQuestion() {
+    const [original] = await sql<CardRow[]>`SELECT c.* FROM cards c JOIN folders f ON f.id=c.folder_id
+   WHERE c.id=${privateId} AND f.kind='home' AND f.home_user_id=${b.user}
+   AND c.assignee_user_id=${b.user} AND NOT c.archived AND c.status NOT IN ('done','cancelled') FOR UPDATE OF c`;
+    return original;
+  }
 }
 async function note(sql: RepositorySql, id: string, body: string) {
   await sql`INSERT INTO card_comments(id,card_id,author_kind,kind,body) VALUES(${randomUUID()},${id},'agent','note',${body})`;
