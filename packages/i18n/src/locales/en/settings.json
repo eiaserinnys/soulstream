@@ -373,7 +373,7 @@
       "days": "Days between checks",
       "cards": "Cards per check",
       "alerts": "Team question alerts",
-      "alertHelp": "An alert appears in Knowledge when either limit is exceeded, even without a Librarian. The 30-day limit applies from 20 questions onward.",
+      "alertHelp": "Only team questions checked by the Librarian count toward these limits. An alert appears in the Knowledge folder when either limit is exceeded. The 30-day limit applies when at least 20 questions were checked.",
       "weekly": "Unanswered questions in 7 days",
       "monthly": "Unanswered share in 30 days (%)",
       "save": "Save",

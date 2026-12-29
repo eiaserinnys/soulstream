@@ -171,6 +171,7 @@ it("edits both bounded alert limits without a selected Librarian", async () => {
     if (init?.method === "PUT") body = JSON.parse(String(init.body));
     return Response.json({ settings: { ...settings, session_id: null }, sessions: [] });
   });
+  expect(content()).toContain("Only team questions checked by the Librarian count toward these limits.");
   const inputs = view.container.querySelectorAll<HTMLInputElement>("fieldset input");
   expect(inputs).toHaveLength(2);
   for (const [index, input] of Array.from(inputs).entries()) {
