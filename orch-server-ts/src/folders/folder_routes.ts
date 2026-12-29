@@ -150,10 +150,12 @@ export function registerFolderRoutes(
     const multiUser = personal && await options.provider.multiUserEnabled?.();
     const email = personal && (hasHome || multiUser) ? await options.resolveDashboardUserId?.(request) : null;
     const policy = folderPolicy(access);
-    const folderLevels = !multiUser || !email ? undefined
-      : !access.restricted ? null
-      : policy ? Object.fromEntries(visibleFolders.map(({ id }) => [id, policy.explain(id).level]))
-      : undefined;
+    const levels = !multiUser || !email ? undefined
+      : !access.restricted ? { folderLevels: null, folderRootLevel: null }
+      : policy ? {
+        folderLevels: Object.fromEntries(visibleFolders.map(({ id }) => [id, policy.explain(id).level])),
+        folderRootLevel: policy.explain(null).level,
+      } : undefined;
     const [assignments, pageStates, homeId] = await Promise.all([
       options.provider.listSessionAssignments(includeSessions),
       loadProjectPageStates(options.provider.listProjectPageStates, visibleFolders, await options.personalStars?.(request,visibleFolders.map(f=>f.id))),
@@ -161,7 +163,7 @@ export function registerFolderRoutes(
     ]);
 
     return reply.send({
-      folderLevels,
+      ...levels,
       homeFolderId: visibleFolders.find(folder => folder.id === homeId)?.id ?? null,
       folders: visibleFolders.map((folder) => ({ ...folder,
         kind: folder.kind ?? "normal",
