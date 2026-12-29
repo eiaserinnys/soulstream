@@ -19,7 +19,7 @@ export interface CardChildOrdinals {
 type NumberedSession = { card_id: string; session_id: string; display_name: string | null; ordinal: number };
 
 /** Every session attached to the given cards, numbered per card. All session numbering goes through here. */
-async function numberedSessions(sql: RepositorySql, cardIds: string[]): Promise<NumberedSession[]> {
+export async function numberedSessions(sql: RepositorySql, cardIds: string[]): Promise<NumberedSession[]> {
   if (cardIds.length === 0) return [];
   return [...await sql<NumberedSession[]>`
     SELECT card_id, session_id, display_name,

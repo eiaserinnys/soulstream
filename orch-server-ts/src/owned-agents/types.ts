@@ -6,7 +6,7 @@ export interface OwnedAgentRepository {
   find(id: string): Promise<OwnedAgent | null>;
   create(ownerEmail: string, name: string): Promise<OwnedAgent>;
   update(id: string, ownerEmail: string, update: { name?: string; enabled?: boolean }): Promise<OwnedAgent | null>;
-  keys(agentId: string): Promise<AgentCredential[]>;
+  keys(agentIds: string[]): Promise<AgentCredential[]>;
   credential(hash: string): Promise<CredentialRecord | null>;
   issue(agentId: string, createdBy: string, hash: string): Promise<AgentCredential>;
   revoke(agentId: string, keyId: string): Promise<boolean>;

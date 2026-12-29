@@ -30,8 +30,8 @@ export class SqlOwnedAgentRepository implements OwnedAgentRepository {
       enabled=COALESCE(${input.enabled ?? null},enabled),updated_at=NOW() WHERE id=${id} AND owner_email=${email} RETURNING *`;
     return rows[0] ? agent(rows[0]) : null;
   }
-  async keys(id: string) { const sql = await this.resolver.resolveSql();
-    return (await sql`SELECT id,agent_id,created_at,last_used_at,revoked_at FROM external_agent_credentials WHERE agent_id=${id} ORDER BY created_at,id`).map(key); }
+  async keys(ids: string[]) { const sql = await this.resolver.resolveSql();
+    return (await sql`SELECT id,agent_id,created_at,last_used_at,revoked_at FROM external_agent_credentials WHERE agent_id=ANY(${sql.array(ids)}::uuid[]) ORDER BY created_at,id`).map(key); }
   async credential(hash: string) { return credential(await this.resolver.resolveSql(), hash); }
   async issue(id: string, email: string, hash: string) { const sql = await this.resolver.resolveSql();
     return key((await sql`INSERT INTO external_agent_credentials(agent_id,token_hash,created_by)

@@ -16,102 +16,75 @@ interface SessionDefaultsRow extends Record<string, unknown> {
   properties: Record<string, unknown>;
 }
 
-interface MountParentRow extends Record<string, unknown> {
-  page_id: string;
-  block_id: string;
-  position_key: string;
-}
-
 export async function resolvePageSessionDefaults(
   sql: PageReadQuerySql,
   pageId: string,
   maxPages = 64,
 ): Promise<PageSessionDefaultsDto | null> {
-  const queue: Array<{ pageId: string; entryBlockId: string | null }> = [
-    { pageId, entryBlockId: null },
-  ];
-  const visited = new Set<string>();
+  if (maxPages <= 0) return null;
+  const local = await sql<readonly SessionDefaultsRow[]>`
+    SELECT id, page_id, position_key, properties FROM blocks
+    WHERE page_id = ${pageId} AND block_type = 'session_defaults'
+    ORDER BY position_key, id`;
+  for (const row of local) {
+    const result = sessionDefaultsDto(row);
+    if (result) return result;
+  }
+  if (maxPages <= 1) return null;
 
-  while (queue.length > 0 && visited.size < maxPages) {
-    const current = queue.shift();
-    if (!current || visited.has(current.pageId)) continue;
-    visited.add(current.pageId);
+  const folders = readFolders();
+  // UNION visits each directed mount once, even on cycles and diamond graphs.
+  const rows = await sql<(SessionDefaultsRow & { child: string; entry: string })[]>`
+    WITH RECURSIVE mounts(child, page_id, entry, pos) AS (
+      SELECT NULL::text, ${pageId}::text, NULL::text, NULL::text
+      UNION
+      SELECT m.page_id, source.page_id, source.id, source.position_key
+      FROM mounts m
+      JOIN block_links link ON link.link_kind = 'mount'
+      JOIN blocks source ON source.id = link.source_block_id
+      JOIN pages parent ON parent.id = source.page_id
+      LEFT JOIN blocks target ON target.id = link.target_block_id
+      WHERE (link.target_page_id = m.page_id OR target.page_id = m.page_id)
+        AND source.page_id <> m.page_id
+        AND (${folders === null} OR parent.folder_id = ANY(${sql.array(folders ?? [])}::text[]))
+    ), ancestors AS (
+      SELECT DISTINCT m.entry, b.id, b.page_id, b.parent_id, 0 AS depth, ARRAY[b.id]::text[] AS path
+      FROM mounts m JOIN blocks b ON b.id = m.entry
+      UNION ALL
+      SELECT a.entry, b.id, b.page_id, b.parent_id, a.depth + 1, a.path || b.id
+      FROM ancestors a JOIN blocks b ON b.id = a.parent_id AND b.page_id = a.page_id
+      WHERE NOT b.id = ANY(a.path)
+    )
+    SELECT m.child, m.page_id, m.entry, b.id, CASE WHEN b.block_type = 'session_defaults' THEN b.properties ELSE '{}'::jsonb END AS properties, b.position_key
+    FROM mounts m JOIN ancestors a ON a.entry = m.entry JOIN blocks b ON b.id = a.id
+    WHERE a.depth = 0 OR b.block_type = 'session_defaults'
+    ORDER BY m.page_id, m.pos, m.entry, a.depth`;
 
-    const candidates = current.entryBlockId === null
-      ? await localSessionDefaults(sql, current.pageId)
-      : await ancestorSessionDefaults(sql, current.pageId, current.entryBlockId);
-    for (const candidate of candidates) {
-      const resolved = sessionDefaultsDto(candidate);
-      if (resolved) return resolved;
-    }
-
-    const parents = await reverseMountParents(sql, current.pageId);
-    for (const parent of parents) {
-      if (!visited.has(parent.page_id)) {
-        queue.push({ pageId: parent.page_id, entryBlockId: parent.block_id });
+  // The first incoming mount decides which ancestor chain applies to a page.
+  const parents = new Map<string, Map<string, typeof rows>>();
+  for (const row of rows) {
+    const entries = parents.get(row.child) ?? new Map<string, typeof rows>();
+    const chain = entries.get(row.entry) ?? [];
+    chain.push(row);
+    entries.set(row.entry, chain);
+    parents.set(row.child, entries);
+  }
+  const visited = new Set([pageId]);
+  const queue = [pageId];
+  for (const child of queue) {
+    for (const chain of parents.get(child)?.values() ?? []) {
+      const parent = chain[0]!.page_id;
+      if (visited.has(parent)) continue;
+      if (visited.size >= maxPages) return null;
+      visited.add(parent);
+      queue.push(parent);
+      for (const row of chain) {
+        const result = sessionDefaultsDto(row);
+        if (result) return result;
       }
     }
   }
   return null;
-}
-
-async function localSessionDefaults(
-  sql: PageReadQuerySql,
-  pageId: string,
-): Promise<readonly SessionDefaultsRow[]> {
-  return await sql<readonly SessionDefaultsRow[]>`
-    SELECT id, page_id, position_key, properties
-    FROM blocks
-    WHERE page_id = ${pageId}
-      AND block_type = 'session_defaults'
-    ORDER BY position_key ASC, id ASC
-  `;
-}
-
-async function ancestorSessionDefaults(
-  sql: PageReadQuerySql,
-  pageId: string,
-  entryBlockId: string,
-): Promise<readonly SessionDefaultsRow[]> {
-  return await sql<readonly SessionDefaultsRow[]>`
-    WITH RECURSIVE ancestors AS (
-      SELECT id, page_id, parent_id, position_key, block_type, properties,
-             0 AS depth, ARRAY[id]::text[] AS path
-      FROM blocks
-      WHERE id = ${entryBlockId} AND page_id = ${pageId}
-      UNION ALL
-      SELECT parent.id, parent.page_id, parent.parent_id, parent.position_key,
-             parent.block_type, parent.properties, child.depth + 1,
-             child.path || parent.id
-      FROM blocks parent
-      JOIN ancestors child ON child.parent_id = parent.id
-      WHERE parent.page_id = ${pageId}
-        AND NOT parent.id = ANY(child.path)
-    )
-    SELECT id, page_id, position_key, properties
-    FROM ancestors
-    WHERE block_type = 'session_defaults'
-    ORDER BY depth ASC, position_key ASC, id ASC
-  `;
-}
-
-async function reverseMountParents(
-  sql: PageReadQuerySql,
-  pageId: string,
-): Promise<readonly MountParentRow[]> {
-  const folders = readFolders();
-  return await sql<readonly MountParentRow[]>`
-    SELECT source.page_id, source.id AS block_id, source.position_key
-    FROM block_links link
-    JOIN blocks source ON source.id = link.source_block_id
-    JOIN pages parent ON parent.id = source.page_id
-    LEFT JOIN blocks target ON target.id = link.target_block_id
-    WHERE (link.target_page_id = ${pageId} OR target.page_id = ${pageId})
-      AND link.link_kind = 'mount'
-      AND source.page_id <> ${pageId}
-      AND (${folders === null} OR parent.folder_id = ANY(${sql.array(folders ?? [])}::text[]))
-    ORDER BY source.page_id ASC, source.position_key ASC, source.id ASC
-  `;
 }
 
 function sessionDefaultsDto(row: SessionDefaultsRow): PageSessionDefaultsDto | null {

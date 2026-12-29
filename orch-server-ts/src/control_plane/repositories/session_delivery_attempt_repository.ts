@@ -30,3 +30,21 @@ export async function appendSessionDeliveryAttempt(
     WHERE delivery.delivery_id = ${input.deliveryId}
   `;
 }
+
+/** The caller holds the delivery locks and supplies one verdict per delivery. */
+export async function appendSessionDeliveryAttempts(
+  sql: SqlClient,
+  attempts: Array<{ id: string; token?: string | null; outcome: SessionDeliveryAttemptOutcome; reason: string }>,
+): Promise<void> {
+  if (!attempts.length) return;
+  await sql`
+    INSERT INTO session_delivery_attempts
+      (delivery_id, attempt_number, attempt_token, payload_hash, outcome, reason)
+    SELECT d.delivery_id, COALESCE((SELECT MAX(a.attempt_number) + 1
+      FROM session_delivery_attempts a WHERE a.delivery_id = d.delivery_id), 1),
+      COALESCE(v.token, d.attempt_token), d.payload_hash, v.outcome, v.reason
+    FROM jsonb_to_recordset(${sql.json(attempts)}::jsonb)
+      AS v(id text, token text, outcome text, reason text)
+    JOIN session_deliveries d ON d.delivery_id = v.id
+  `;
+}
