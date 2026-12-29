@@ -1,4 +1,4 @@
-import { bindingTargetId } from "./service_shared.js";
+import { bindingTargetId } from "./types.js";
 import {
   iso,
   mapBinding,

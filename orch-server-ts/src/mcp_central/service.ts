@@ -14,7 +14,6 @@ import { createRollbackService } from "./rollback_service.js";
 import { assertSecretName, extractServerSecrets } from "./secret_refs.js";
 import {
   applyIconChange,
-  bindingTargetId,
   profileSnapshot,
   assertServerId,
   assertTransportNames,
@@ -26,6 +25,7 @@ import {
 } from "./service_shared.js";
 import { assertSandboxServerWrite, parseServerInput, parseWriteOptions } from "./server_validation.js";
 import {
+  bindingTargetId,
   type McpConfigView,
   type McpManagedNodeAck,
   type McpRevisionRecord,
