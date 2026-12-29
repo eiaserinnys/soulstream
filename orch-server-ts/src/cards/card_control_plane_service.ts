@@ -58,7 +58,7 @@ import {
 } from "@soulstream/mcp-contract";
 import { cardQuestionOptionLabels, type CardQuestionAttachmentInput, type CardQuestionKind, type CardQuestionOption } from "@soulstream/wire-schema/card-questions";
 import { resolveCardQuestionAnswer, type CardQuestionAnswerInput } from "./card_question_rules.js";
-import { findCardSessionByOrdinal, findCardsByNumber, readCardChildOrdinals, readSessionReferences } from "./card_reference_repository.js";
+import { numberedSessions, findCardsByNumber, readCardChildOrdinals, readSessionReferences } from "./card_reference_repository.js";
 import type { CardWorkExecution } from "./card_work_lifecycle.js";
 import { CardMcpReadService } from "./card_mcp_read.js";
 import { readCardSessionMessages, type CardSessionMessagesQuery } from "./card_session_messages.js";
@@ -180,17 +180,31 @@ export class CardControlPlaneService {
     const parsed = refs.map(ref => ({ ref, reference: parseCardReference(ref) }));
     const numbers = new Set(parsed.flatMap(({ reference }) => reference ? [reference.cardNumber] : []));
     const cards = new Map((await findCardsByNumber(this.repoSql, [...numbers])).map(card => [card.number, card]));
-    return Promise.all(parsed.map(async ({ ref, reference }): Promise<CardReferenceLookupResult> => {
+    const visible = parsed.map(({ reference }) => {
+      if (!reference || (reference.kind !== "session" && reference.kind !== "card")) return;
+      const card = cards.get(reference.cardNumber);
+      return card && allowFolder(card.folder_id) ? card : undefined;
+    });
+    const ids = visible.flatMap((card, i) => card && parsed[i]?.reference?.kind === "session" ? [card.id] : []);
+    const rows = await numberedSessions(this.repoSql, [...new Set(ids)]);
+    const sessions = new Map<string, typeof rows>();
+    for (const row of rows) {
+      const group = sessions.get(row.card_id) ?? [];
+      group[row.ordinal - 1] = row;
+      sessions.set(row.card_id, group);
+    }
+    return parsed.map(({ ref, reference }, i): CardReferenceLookupResult => {
       if (!reference || (reference.kind !== "card" && reference.kind !== "session"))
         return { ref, error: `카드 번호(#412)와 카드에 붙은 세션 번호(#412.s2)만 풀 수 있습니다: ${ref}` };
-      const card = cards.get(reference.cardNumber);
-      if (!card || !allowFolder(card.folder_id)) return { ref, error: `#${reference.cardNumber} 번호의 카드가 없습니다.` };
+      const card = visible[i];
+      if (!card) return { ref, error: `#${reference.cardNumber} 번호의 카드가 없습니다.` };
       if (reference.kind === "card") return { ref, kind: "card", id: card.id, title: shortTitle(card.title) };
-      const { session, total } = await findCardSessionByOrdinal(this.repoSql, card.id, reference.ordinal!);
+      const group = sessions.get(card.id) ?? [];
+      const session = group[reference.ordinal! - 1], total = group.length;
       return session
         ? { ref, kind: "session", id: session.session_id, title: session.display_name ? shortTitle(session.display_name) : "이름 없음" }
         : { ref, error: `카드 #${card.number}에 붙은 세션은 ${total}개입니다. ${ref}는 없습니다.` };
-    }));
+    });
   }
   getFolder(folderId: string, includeCompleted = true, allowedFolderIds: readonly string[] | null = null) { return this.repo.getSnapshot(folderId, includeCompleted, allowedFolderIds); }
   getFolderRow(folderId: string) { return this.repo.getFolder(folderId); }

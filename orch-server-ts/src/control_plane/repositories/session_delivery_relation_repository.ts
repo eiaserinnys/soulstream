@@ -287,18 +287,19 @@ export async function recordObservedChildCompletions(
     const validationOrder = [...params].sort((left, right) =>
       left.childSessionId.localeCompare(right.childSessionId)
       || left.relationKey.localeCompare(right.relationKey));
+    if (!params.length) return { status: "recorded" };
+    const children = await transaction<Array<{
+      session_id: string; caller_session_id: string | null;
+      status: string | null; last_event_id: number | null;
+    }>>`
+      SELECT s.session_id, s.caller_session_id, s.status, s.last_event_id
+      FROM unnest(${transaction.array(validationOrder.map(p => p.childSessionId))}::text[])
+        WITH ORDINALITY AS input(id, ord)
+      JOIN sessions s ON s.session_id = input.id
+      ORDER BY input.ord FOR SHARE OF s`;
+    const byId = new Map(children.map(child => [child.session_id, child]));
     for (const observation of validationOrder) {
-      const childRows = await transaction<Array<{
-        caller_session_id: string | null;
-        status: string | null;
-        last_event_id: number | null;
-      }>>`
-        SELECT caller_session_id, status, last_event_id
-        FROM sessions
-        WHERE session_id = ${observation.childSessionId}
-        FOR SHARE
-      `;
-      const child = childRows[0];
+      const child = byId.get(observation.childSessionId);
       if (!child) {
         return {
           status: "not_found",
@@ -333,14 +334,50 @@ export async function recordObservedChildCompletions(
 
     const writeOrder = [...params].sort((left, right) =>
       left.relationKey.localeCompare(right.relationKey));
+    const unique = new Map<string, RecordObservedChildCompletionParams>();
     for (const observation of writeOrder) {
-      // The child row was share-locked and validated against the canonical
-      // parent above, so a tombstone left under the previous assignee follows
-      // that parent instead of rejecting a legitimate observation.
-      await recordRelationConsumedInTransaction(transaction, observation, {
-        allowReassignedChildCaller: true,
-      });
+      const prior = unique.get(observation.relationKey);
+      if (prior && prior.completionId !== observation.completionId) {
+        throw new Error(`Completion relation identity conflict: ${observation.relationKey}`);
+      }
+      unique.set(observation.relationKey, prior ? { ...prior, callerSessionId: observation.callerSessionId } : observation);
     }
+    // Keep advisory locks in the same locale order as individual observations.
+    const keys = transaction.array([...unique.keys()]);
+    await transaction`
+      SELECT pg_advisory_xact_lock(hashtextextended(key, 0))
+      FROM unnest(${keys}::text[]) WITH ORDINALITY AS input(key, ord) ORDER BY ord`;
+    const input = transaction.json([...unique.values()].map(p => ({
+      relation_key: p.relationKey, completion_id: p.completionId,
+      caller_session_id: p.callerSessionId, consumed_turn_id: p.consumedTurnId,
+    })));
+    const saved = await transaction<{ relation_key: string }[]>`
+      INSERT INTO session_delivery_relation_consumptions AS r
+        (relation_key, completion_id, caller_session_id, consumed_turn_id)
+      SELECT * FROM jsonb_to_recordset(${input}::jsonb)
+        AS i(relation_key text, completion_id text, caller_session_id text, consumed_turn_id text)
+      ON CONFLICT (relation_key) DO UPDATE SET caller_session_id = EXCLUDED.caller_session_id
+        WHERE r.completion_id = EXCLUDED.completion_id
+      RETURNING relation_key`;
+    if (saved.length !== unique.size) {
+      const recorded = new Set(saved.map(row => row.relation_key));
+      const conflict = writeOrder.find(row => !recorded.has(row.relationKey));
+      throw new Error(`Completion relation identity conflict: ${conflict?.relationKey}`);
+    }
+    const consumed = await transaction<{ delivery_id: string }[]>`
+      UPDATE session_deliveries d SET state = 'consumed', aggregate_state = 'consumed',
+        caller_turn_id = i.turn, target_receipt_id = COALESCE(d.target_receipt_id, i.turn),
+        target_receipt_at = COALESCE(d.target_receipt_at, r.consumed_at),
+        consumed_at = r.consumed_at, consumed_reason = 'exact relation receipt',
+        attempt_token = NULL, attempt_expires_at = NULL, updated_at = NOW()
+      FROM session_delivery_relation_consumptions r
+      JOIN (SELECT relation_key, consumed_turn_id AS turn FROM jsonb_to_recordset(${input}::jsonb)
+        AS x(relation_key text, consumed_turn_id text)) i USING (relation_key)
+      WHERE d.relation_key = r.relation_key AND d.completion_id = r.completion_id
+        AND (d.state IN ('pending', 'claimed', 'delivered')
+          OR (d.intent = 'runtime_followup' AND d.state IN ('dispatching', 'queued')))
+      RETURNING d.delivery_id`;
+    await discardSessionDeliveryNotificationProjections(transaction, consumed.map(row => row.delivery_id));
     return { status: "recorded" };
   });
 }
@@ -348,7 +385,6 @@ export async function recordObservedChildCompletions(
 async function recordRelationConsumedInTransaction(
   transaction: SqlClient,
   params: RecordSessionDeliveryRelationConsumptionParams,
-  options: { allowReassignedChildCaller?: boolean } = {},
 ): Promise<RecordSessionDeliveryRelationConsumptionResult> {
   await lockRelation(transaction, params.relationKey);
   const insertedRows =
@@ -369,23 +405,7 @@ async function recordRelationConsumedInTransaction(
         FROM session_delivery_relation_consumptions
         WHERE relation_key = ${params.relationKey}
       `;
-  let relation = relationRows[0];
-  if (
-    relation &&
-    options.allowReassignedChildCaller &&
-    relation.completion_id === params.completionId &&
-    relation.caller_session_id !== params.callerSessionId
-  ) {
-    const reassignedRows =
-      await transaction<SessionDeliveryRelationConsumptionRow[]>`
-        UPDATE session_delivery_relation_consumptions
-        SET caller_session_id = ${params.callerSessionId}
-        WHERE relation_key = ${params.relationKey}
-          AND completion_id = ${params.completionId}
-        RETURNING *
-      `;
-    relation = reassignedRows[0];
-  }
+  const relation = relationRows[0];
   if (
     !relation ||
     relation.completion_id !== params.completionId ||

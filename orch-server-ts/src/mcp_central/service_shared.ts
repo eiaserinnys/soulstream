@@ -76,10 +76,6 @@ export function profileSnapshot(profile: McpProfileRecord): Record<string, unkno
   return { ...profile };
 }
 
-export function bindingTargetId(agentId: string, nodeId: string): string {
-  return `${agentId}:${nodeId}`;
-}
-
 export function secretReferences(
   servers: readonly McpServerRecord[],
   profiles: readonly McpProfileRecord[],
