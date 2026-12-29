@@ -74,7 +74,7 @@ function cleanup() {
     }
   }
   groups.clear();
-  if (containers.length) run("docker", "rm", "-f", ...containers);
+  if (containers.length) run("docker", "rm", "-f", "-v", ...containers);
   containers.length = 0;
 }
 function job(root, tool, args = [], env = {}) {
