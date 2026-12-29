@@ -19,15 +19,15 @@ export type Question = {
   first: { title: string; text: string; options: string[] };
   ids: string[];
 };
-type Open = { id: string; number: number; folder_id: string; knowledge: boolean; ids: string[] };
+type Open = { id: string; number: number; folder_id: string; ids: string[] };
 
 // An answered question is still pending until the Librarian settles its card.
 export async function openQuestions(sql: LivePostgresSql) {
   return sql<Open[]>`
-    SELECT c.id,c.number,c.folder_id,f.kind='knowledge' AS knowledge,
+    SELECT c.id,c.number,c.folder_id,
       ARRAY(SELECT ref->>'id' FROM jsonb_array_elements(c.external_refs) ref
         WHERE ref @> '{"system":"atom","kind":"question"}') AS ids
-    FROM cards c JOIN folders f ON f.id=c.folder_id
+    FROM cards c
     WHERE c.external_refs @> '[{"system":"atom","kind":"question"}]'
       AND NOT c.archived AND c.status NOT IN ('done','cancelled')
     ORDER BY c.number`;

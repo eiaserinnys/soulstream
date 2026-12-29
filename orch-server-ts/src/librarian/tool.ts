@@ -61,11 +61,11 @@ export const librarian: McpToolHandler = async (options, args, context) => {
         open.map(async (row) => {
           // A deleted source or failed lookup must not remove a case from the
           // exclusion list. Without verified writers, withhold just its replies.
-          const rights = row.knowledge ? null : await access(row.ids);
+          const rights = await access(row.ids);
           const visible =
             typeof rights === "string"
               ? []
-              : responses.filter((r) => r.card_id === row.id && (!rights || rights.writers.has(r.person)));
+              : responses.filter((r) => r.card_id === row.id && rights.writers.has(r.person));
           const answer = visible.find((r) => r.answer !== null);
           return {
             card_id: row.id,
