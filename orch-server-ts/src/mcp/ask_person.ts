@@ -39,7 +39,7 @@ export const askPerson: McpToolHandler = async (options, args, context) => {
 
 export const draftAnswer: McpToolHandler = async (options, args, context) => {
   const session = context.callerSessionId;
-  const denied = personalAnswerCopy(String(context.callerInfo?.language)).denied;
+  const denied = personalAnswerCopy().denied;
   if (!session || context.principal !== "internal" || context.systemCaller || context.ownedAgent ||
       context.oauthPerson || context.externalCaller || typeof args.card_id !== "string" ||
       typeof args.text !== "string" || !args.text.trim()) return errorResult(denied);
@@ -48,7 +48,10 @@ export const draftAnswer: McpToolHandler = async (options, args, context) => {
     const result = await service?.draftAnswer(args.card_id, session, args.text);
     return result?.message ? jsonResult({ message: result.message }) : errorResult(result?.error ?? denied);
   } catch (error) {
-    if (error instanceof AnswerRefusal) return errorResult(error.message);
+    if (error instanceof AnswerRefusal) {
+      options.audit?.recordRefusal?.(error.entry);
+      return errorResult(error.message);
+    }
     options.cluster?.logger?.warn({ session, name: error instanceof Error ? error.name : "unknown" }, "Draft failed");
     return errorResult(denied);
   }

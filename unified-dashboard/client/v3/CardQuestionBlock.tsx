@@ -35,6 +35,7 @@ export type CardQuestionView = {
   revisedAt: string | null;
   awaitingAgent: boolean;
   canAskBack?: boolean;
+  answerPreview?: boolean;
 };
 
 export function isOpenCardQuestion(question: CardQuestion) {
@@ -59,6 +60,7 @@ export function cardQuestionDetailView(question: CardQuestion, comments: readonl
   const open = isOpenCardQuestion(question);
   return {
     id: question.id,
+    answerPreview: question.answerPreview,
     title: question.title?.trim() || null,
     background: question.text,
     kind: question.kind === "request" ? "request" : "choice",
@@ -83,6 +85,7 @@ export function cardQuestionSheetView(entry: PersistentReportEntry): CardQuestio
   const answer = open ? null : entry.answer || null;
   return {
     id: entry.question_id ?? entry.key,
+    answerPreview: entry.question_answer_preview,
     title: entry.question_title?.trim() || entry.title,
     background: entry.question_text ?? entry.context,
     kind: entry.question_kind === "request" ? "request" : "choice",
@@ -135,13 +138,13 @@ export function CardQuestionBody({ view, portraitUrl, userPortraitUrl, pending =
   const images = view.attachments.filter(item => item.type === "image");
   const links = view.attachments.filter(item => item.type === "link");
   const choices = view.kind === "request" ? [] : view.options;
-  const collapsible = bodyClamp && view.background.length > QUESTION_BODY_LIMIT && !/^ {0,3}(?:`{3,}|~{3,})/m.test(view.background);
+  const collapsible = bodyClamp && !view.answerPreview && view.background.length > QUESTION_BODY_LIMIT;
   const clamped = collapsible && !bodyOpen;
   const optionContent = (choice: CardQuestionView["options"][number]) => <InputRequestOptionContent layout={layout} option={{ label: choice.label, description: choice.description ?? undefined }}
     descriptionClassName="v3-card-question-effect"
     labelAccessory={choice.recommended ? <Badge variant="info" size="sm" className="v3-card-question-recommended">{t("cards.recommended")}</Badge> : null} />;
   return <div className="v3-card-question-body" data-question-kind={view.kind} data-open={view.open || undefined}>
-    <div className={`v3-card-question-background${clamped ? " v3-card-three-lines" : ""}`} data-question-body hidden={bodyHidden || undefined} data-v3-selectable-content="true"><MarkdownContent content={view.background} codeBlockLayout="document" /></div>
+    <div className={`v3-card-question-background${clamped ? " v3-card-three-lines" : ""}`} data-question-body hidden={bodyHidden || undefined} data-v3-selectable-content="true"><MarkdownContent content={view.background} codeBlockLayout={view.answerPreview ? "document" : "bounded"} /></div>
     {collapsible ? <button type="button" className="v3-card-question-more" data-question-body-more aria-expanded={bodyOpen}
       onClick={() => setBodyOpen(current => !current)}>{bodyOpen ? t("cards.collapse") : t("cards.showMore")}</button> : null}
     {images.length ? <div className="v3-card-check-item-evidence" data-evidence-type="image" hidden={bodyHidden || undefined}>{images.map((item, index) =>

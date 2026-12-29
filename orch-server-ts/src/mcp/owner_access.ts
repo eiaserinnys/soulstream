@@ -195,6 +195,9 @@ async function checkTool(
       break;
     }
     case "draft_answer":
+      if (!context.callerSessionId || context.principal !== "internal") deny();
+      await session(context.callerSessionId, "use");
+      break;
     case "suggest_knowledge":
     case "librarian":
       // The handler checks the configured session and eligibility on every call.

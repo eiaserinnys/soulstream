@@ -57,7 +57,9 @@ it.each(["manual", "assistant"])("only an explicit choice releases the receiverâ
       undefined,
       { checkAnswerTurn: turn },
     );
+    const recordRefusal = vi.fn();
     const options = {
+      audit: { recordRefusal },
       askSql: sql,
       isAskRun: (id: string) => isAskRun(sql, id),
       cards: { cardServiceProvider: async () => cards },
@@ -194,8 +196,25 @@ it.each(["manual", "assistant"])("only an explicit choice releases the receiverâ
       await cards.askQuestion({ actorKind: "agent", actorSessionId: "assistant", cardId: ordinaryId, text: "Ready?", options: ["Yes"] });
       expect((await propose("own", ordinaryId)).content).toEqual(missing.content);
       expect(await propose("own", cardId, "internal", " ")).toMatchObject({ isError: true });
+      const oversized = await propose("own", cardId, "internal", "SECRET ".repeat(200));
+      expect(oversized.isError).toBe(true);
+      expect(recordRefusal).toHaveBeenCalledWith(expect.objectContaining({
+        action: "ask_person.refused",
+        reason: "long",
+      }));
+      expect(JSON.stringify(recordRefusal.mock.calls)).not.toContain("SECRET");
+      expect((await open(cardId)).id).toBe(first.id);
       expect(await propose("own")).toMatchObject({ structuredContent: { message: expect.stringContaining("press Send") } });
       const waiting = await open(cardId);
+      const detail = await api.inject({
+        method: "GET",
+        url: "/api/cards/" + cardId,
+        headers: { authorization: "Bearer dashboard" },
+      });
+      expect(detail.statusCode, detail.body).toBe(200);
+      const questions = detail.json().questions;
+      expect(questions).toContainEqual(expect.objectContaining({ id: waiting.id, answerPreview: true }));
+      expect(questions.find((question: { id: string }) => question.id === first.id)).not.toHaveProperty("answerPreview");
       expect(waiting.options).toEqual(["Send", "Don't send", "Start over"]);
       expect(waiting.text).toContain("\n" + text + "\n");
       expect((await propose("own")).content[0]).toMatchObject({ text: expect.stringContaining("Start over") });
