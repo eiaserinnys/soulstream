@@ -25,6 +25,7 @@ type Input = {
   backends: readonly AgentBackend[];
   workDirectory: string;
   claudeExecutablePath: string | undefined;
+  claudeQuery?: typeof query;
   claudeAuth: ClaudeAuthService;
   claudeAccounts: ClaudeAccountService | undefined;
   codexCliPath: string | undefined;
@@ -60,7 +61,14 @@ export function startNodeModelDiscovery(input: Input): ModelDiscovery {
       ? undefined
       : await discoverAntigravityModels({ run, signal });
   }
-  const discovery = new ModelDiscovery({ store: input.store, sources, logger: input.logger });
+  const unsubscribe = input.claudeAccounts?.onAccountAvailable((reason) => {
+    if (reason === "login" || !input.store.models().some((model) => model.backend === "claude")) {
+      void discovery.refreshBackend("claude");
+    }
+  });
+  const discovery = new ModelDiscovery({
+    store: input.store, sources, logger: input.logger, onClose: () => unsubscribe?.(),
+  });
   input.agentLogin?.onSucceeded(() => { void discovery.refresh(); });
   discovery.start();
   return discovery;
@@ -70,7 +78,7 @@ function claudeSource(input: Input): ModelSource {
   return async (signal) => {
     const baseEnv = buildClaudeEnvironment({ processEnv: input.claudeAuth.buildProcessEnv(process.env) });
     const lookUp = (env: Record<string, string> | undefined) => discoverClaudeModels({
-      query,
+      query: input.claudeQuery ?? query,
       signal,
       options: {
         cwd: input.workDirectory,
