@@ -78,6 +78,9 @@ export function openRunnerSqliteDatabase(
     });
     try {
       database.exec(`PRAGMA busy_timeout = ${RUNNER_SQLITE_BUSY_TIMEOUT_MS}`);
+      database.exec("PRAGMA cache_size = -4000");
+      database.exec("PRAGMA journal_size_limit = 16777216");
+      database.exec("PRAGMA synchronous = FULL");
       return database;
     } catch (error) {
       database.close();

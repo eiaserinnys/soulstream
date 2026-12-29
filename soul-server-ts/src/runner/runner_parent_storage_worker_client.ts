@@ -78,6 +78,15 @@ const WORKER_ENTRY_CANDIDATES = [
 ];
 
 export class RunnerParentStorageWorkerClient {
+  private static shared: Worker | undefined;
+  private static readonly sessions = new Map<string, RunnerParentStorageWorkerClient>();
+  // Recovery clients have no outbox and use their own routing key.
+  private get route(): string {
+    return this.sharedInput?.sessionId ?? this.clientId;
+  }
+
+  private sharedInput?: RunnerParentStorageOutboxOpenInput;
+  private reopening?: Promise<void>;
   private readonly clientId = randomUUID();
   private readonly pending = new Map<number, PendingRequest>();
   private readonly openPhases = new Map<number, OpenPhase>();
@@ -99,6 +108,7 @@ export class RunnerParentStorageWorkerClient {
   async open(
     input: RunnerParentStorageOutboxOpenInput,
   ): Promise<RunnerParentStorageSnapshot> {
+    if (!this.options.workerFactory) this.sharedInput = input;
     await this.startWorker();
     const result = await this.request("open", input);
     this.state = "open";
@@ -121,7 +131,8 @@ export class RunnerParentStorageWorkerClient {
     this.worker = undefined;
     if (!worker) return;
     try {
-      await worker.terminate();
+      if (!this.options.workerFactory) this.releaseSession(worker);
+      else await worker.terminate();
     } catch {
       // The worker may already be gone after a transport failure.
     }
@@ -249,6 +260,7 @@ export class RunnerParentStorageWorkerClient {
 
   close(): Promise<void> {
     if (this.closePromise) return this.closePromise;
+    if (this.reopening) return this.reopening.then(() => this.close());
     if (this.state === "failed") {
       this.closePromise = Promise.reject(this.terminalError);
       return this.closePromise;
@@ -271,6 +283,7 @@ export class RunnerParentStorageWorkerClient {
     this.closeRequestId = requestId;
     try {
       worker.postMessage({
+        ...(!this.options.workerFactory && { sessionId: this.route }),
         type: "request",
         requestId,
         operation: "close",
@@ -288,14 +301,59 @@ export class RunnerParentStorageWorkerClient {
 
   private async startWorker(): Promise<void> {
     this.state = "opening";
-    this.worker = await this.createWorker();
-    this.attachWorker(this.worker);
+    if (this.options.workerFactory) {
+      this.worker = this.options.workerFactory({});
+      this.attachWorker(this.worker);
+      return;
+    }
+    const url = await resolveWorkerEntryUrl();
+    const pool = RunnerParentStorageWorkerClient;
+    const sessionId = this.route;
+    if (pool.sessions.has(sessionId)) throw new Error("runner storage session already open");
+    if (!pool.shared) {
+      const worker = this.createWorker(url);
+      pool.shared = worker;
+      worker.on("message", (message: RunnerParentStorageWorkerMessage & { sessionId: string }) => {
+        if (pool.shared === worker) pool.sessions.get(message.sessionId)?.handleMessage(message);
+      });
+      const lost = (error: Error) => {
+        if (pool.shared !== worker) return;
+        pool.shared = undefined;
+        const clients = [...pool.sessions.values()];
+        pool.sessions.clear();
+        for (const client of clients) client.fail(error);
+      };
+      worker.on("error", error => lost(new Error("runner parent storage worker failed", { cause: error })));
+      worker.on("exit", code => lost(new Error(`runner parent storage worker exited with code ${code}`)));
+    }
+    this.worker = pool.shared;
+    pool.sessions.set(sessionId, this);
   }
 
-  private async createWorker(): Promise<Worker> {
-    const workerData: Record<string, unknown> = {};
-    if (this.options.workerFactory) return this.options.workerFactory(workerData);
-    const entryUrl = await resolveWorkerEntryUrl();
+  private releaseSession(worker: Worker): void {
+    const pool = RunnerParentStorageWorkerClient;
+    if (pool.shared !== worker) return;
+    pool.sessions.delete(this.route);
+    if (!pool.sessions.size) {
+      pool.shared = undefined;
+      void worker.terminate().catch(() => {});
+    }
+  }
+
+  private async reopen(input: RunnerParentStorageOutboxOpenInput): Promise<void> {
+    this.finished = false;
+    try {
+      await this.open(input);
+    } catch (error) {
+      this.fail(error as Error);
+      throw error;
+    } finally {
+      this.reopening = undefined;
+    }
+  }
+
+  private createWorker(entryUrl: URL): Worker {
+    const workerData = {};
     if (entryUrl.pathname.endsWith(".js")) {
       return new Worker(entryUrl, { workerData });
     }
@@ -328,6 +386,10 @@ export class RunnerParentStorageWorkerClient {
     input: RunnerParentStorageOperationMap[K]["input"],
     observation?: RunnerParentStorageRequestObservation,
   ): Promise<RunnerParentStorageSnapshotResult<RunnerParentStorageOperationMap[K]["output"]>> {
+    if (operation !== "open" && this.sharedInput && !this.closePromise) {
+      if (this.state === "failed") this.reopening ??= this.reopen(this.sharedInput);
+      if (this.reopening) await this.reopening;
+    }
     if (this.state === "failed") {
       return Promise.reject(this.terminalError);
     }
@@ -367,7 +429,11 @@ export class RunnerParentStorageWorkerClient {
         operation,
         input,
       } as unknown as RunnerParentStorageRequest;
-      worker.postMessage(request);
+      worker.postMessage(this.options.workerFactory ? request : {
+        ...request,
+        sessionId: this.route,
+        recovery: !this.sharedInput,
+      });
     } catch (error) {
       this.fail(new Error("runner parent storage worker postMessage failed", { cause: error }));
     }
@@ -418,6 +484,10 @@ export class RunnerParentStorageWorkerClient {
   }
 
   private handleCloseResult(message: RunnerParentStorageResponse): void {
+    if (!this.options.workerFactory && this.worker) {
+      this.releaseSession(this.worker);
+      this.exitCode = 0;
+    }
     if (!message.ok) {
       this.finished = true;
       this.state = "closed";
@@ -555,7 +625,10 @@ export class RunnerParentStorageWorkerClient {
     this.openPhases.clear();
     this.settleClose(error);
     const worker = this.worker;
-    if (worker) {
+    this.worker = undefined;
+    if (worker && !this.options.workerFactory) {
+      this.releaseSession(worker);
+    } else if (worker) {
       void worker.terminate().catch(() => {});
     }
   }

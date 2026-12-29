@@ -676,6 +676,8 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
       : {};
   }
 
+  // Normal and adopted runners use the shared storage worker. Closing the
+  // outbox releases only this dispatcher’s session.
   private parentOutboxOptions(): NonNullable<Parameters<typeof RunnerParentOutbox.open>[2]> {
     return {
       onCheckpointAdvanced: async (ack) => await this.synchronizeChildCheckpoint(ack),

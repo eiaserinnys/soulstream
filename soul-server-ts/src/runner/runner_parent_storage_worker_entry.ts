@@ -28,13 +28,16 @@ if (!port) {
   throw new Error("runner parent storage worker requires parentPort");
 }
 
+// The queue serializes complete operations, including their observation messages.
+const sessions = new Map<string, RunnerParentOutboxStorage>();
+let sessionId: string | undefined;
 let storage: RunnerParentOutboxStorage | undefined;
 let mode: "normal" | "closed_tail" | "recovery" | undefined;
 let currentRequestId = 0;
 let phaseSequence = 0;
 
 function post(message: RunnerParentStorageWorkerMessage): void {
-  port!.postMessage(message);
+  port!.postMessage(sessionId === undefined ? message : { ...message, sessionId });
 }
 
 const phaseExecutor: RunnerPhaseExecutor = {
@@ -112,10 +115,16 @@ const transactionObserver = (event: RunnerSqliteTransactionEvent): void => {
 };
 
 let queue = Promise.resolve();
-port.on("message", (request: RunnerParentStorageRequest) => {
+port.on("message", (request: RunnerParentStorageRequest & { sessionId?: string; recovery?: boolean }) => {
   queue = queue
     .then(async () => {
+      sessionId = request.sessionId;
+      if (sessionId !== undefined) {
+        storage = sessions.get(sessionId);
+        mode = request.recovery ? "recovery" : "normal";
+      }
       await handle(request);
+      if (sessionId !== undefined) storage = undefined;
     })
     .catch(() => {
       // handle() reports operation failures as error results. This catch only
@@ -144,7 +153,8 @@ async function handle(request: RunnerParentStorageRequest): Promise<void> {
         error: serializeRunnerParentStorageError(error),
       });
     } finally {
-      port!.close();
+      if (sessionId === undefined) port!.close();
+      else sessions.delete(sessionId);
     }
     return;
   }
@@ -184,6 +194,7 @@ async function execute(
         phaseExecutor,
         transactionObserver,
       });
+      if (sessionId !== undefined) sessions.set(sessionId, storage);
       return { value: undefined, snapshot: storage.snapshot() };
     case "readBootstrap": {
       const current = requireStorage();

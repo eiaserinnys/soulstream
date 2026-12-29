@@ -20,7 +20,7 @@ import {
 } from "../../src/runner/runner_host_state_store.js";
 import { writeRunnerRegistrationIdentity } from
   "../../src/runner/runner_registration_identity.js";
-import type { RunnerSqliteTransactionEvent } from
+import { openRunnerSqliteDatabase, type RunnerSqliteTransactionEvent } from
   "../../src/runner/runner_sqlite_connection.js";
 import {
   RunnerSqliteEventOutbox,
@@ -51,6 +51,41 @@ afterEach(async () => {
 });
 
 describe("RunnerParentOutbox worker boundary", () => {
+  it("reopens existing runner data with bounded cache and WAL retention and full sync", async () => {
+    const { databasePath } = await createRunnerDatabase({});
+    const db = openRunnerSqliteDatabase(databasePath);
+    try {
+      expect(db.prepare("PRAGMA cache_size").get()).toMatchObject({ cache_size: -4000 });
+      expect(db.prepare("PRAGMA journal_size_limit").get()).toMatchObject({ journal_size_limit: 16777216 });
+      expect(db.prepare("PRAGMA synchronous").get()).toMatchObject({ synchronous: 2 });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("shares one worker, rejects all pending reads on exit and reopens both databases", async () => {
+    const a = await createRunnerDatabase({ events: ["first"] });
+    const b = await createRunnerDatabase({ sessionId: "session-b", events: ["second"] });
+    const [left, right] = await Promise.all([
+      openOutbox(a.databasePath), openOutbox(b.databasePath, "session-b"),
+    ]);
+    const workerOf = (box: RunnerParentOutbox) =>
+      (box as unknown as { client: { worker: Worker } }).client.worker;
+    const worker = workerOf(left);
+    expect(worker).toBe(workerOf(right));
+    const exit = worker.terminate();
+    const reads = Promise.allSettled([left.readBatch(), right.readBatch()]);
+    await exit;
+    expect((await reads).map(r => r.status)).toEqual(["rejected", "rejected"]);
+    const batches = await Promise.all([left.readBatch(), right.readBatch()]);
+    expect(batches.map(batch => batch?.events[0]?.searchable_text)).toEqual(["first", "second"]);
+    expect(workerOf(left)).toBe(workerOf(right));
+    expect(workerOf(left)).not.toBe(worker);
+    await expect(left.acknowledge("wrong-stream", 2)).rejects.toThrow();
+    await left.close();
+    expect((await right.readBatch())?.events[0]?.searchable_text).toBe("second");
+  });
+
   it("opens and closes a normal parent outbox through a real worker", async () => {
     const { databasePath, bootstrap, events } = await createRunnerDatabase({
       events: ["one"],
@@ -614,6 +649,7 @@ interface RunnerDatabaseFixture {
 }
 
 async function createRunnerDatabase(options: {
+  sessionId?: string;
   events?: string[];
   bootstrap?: boolean;
   ipcFrame?: string;
@@ -632,10 +668,10 @@ async function createRunnerDatabase(options: {
         ipcRecord: null,
       };
     }
-    const bootstrap = await writer.initializeBootstrap(bootstrapInput());
+    const bootstrap = await writer.initializeBootstrap({ ...bootstrapInput(), session_id: options.sessionId ?? "session-a" });
     const events: EventOutboxRecord[] = [];
     for (const content of options.events ?? []) {
-      events.push(await writer.append(eventInput(content)));
+      events.push(await writer.append({ ...eventInput(content), session_id: options.sessionId ?? "session-a" }));
     }
     let ipcRecord: EventOutboxRecord | null = null;
     if (options.ipcFrame !== undefined) {
