@@ -1,4 +1,3 @@
-import { bindingTargetId } from "./types.js";
 import {
   iso,
   mapBinding,
@@ -13,12 +12,13 @@ import {
   type SecretRow,
   type Sql,
 } from "./store_types.js";
-import type {
-  McpBindingRecord,
-  McpManagedNodeRecord,
-  McpProfileRecord,
-  McpRevisionRecord,
-  McpRevisionTarget,
+import {
+  bindingTargetId,
+  type McpBindingRecord,
+  type McpManagedNodeRecord,
+  type McpProfileRecord,
+  type McpRevisionRecord,
+  type McpRevisionTarget,
 } from "./types.js";
 
 export function createProfileStore() {
