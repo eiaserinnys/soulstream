@@ -320,3 +320,32 @@ it("transfers the stored steering identity along a personal PAS chain", () => wi
   const result = await resolveAgentEffectivePermission(sql,"left");
   expect(result.invokerChain.map(i => i.userId)).toEqual([a,a]);
 }), 60_000);
+
+it("resolves sessions that all steer each other without walking every path", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const [admin, member] = await sql<{id:string}[]>`INSERT INTO users(email,is_admin) VALUES
+      ('admin@mesh.test',true),('member@mesh.test',false) RETURNING id`;
+    await sql`INSERT INTO folders(id,name) SELECT 'f' || n, 'F' || n FROM generate_series(1,300) n`;
+    await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES ('agent','Agent',${admin!.id})`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+      SELECT r.id,'agent_profile',p.principal_id FROM roles r, agent_profiles p WHERE r.system_key='admin'`;
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id)
+      SELECT 's' || n,'agent',${admin!.id} FROM generate_series(1,40) n`;
+    await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids)
+      SELECT 'session','s' || n,'{}',ARRAY(SELECT 's' || m FROM generate_series(1,40) m WHERE m <> n)
+      FROM generate_series(1,40) n`;
+    const open = await resolveAgentEffectivePermission(sql, "s1");
+    expect(open.access.restricted).toBe(false);
+    expect(open.invokerChain).toHaveLength(40);
+    expect(open.explain("f1").terms).toHaveLength(120);
+    // One limited person anywhere in the mesh still limits every session in it.
+    await sql`UPDATE sessions SET created_by_user_id=${member!.id} WHERE session_id='s40'`;
+    const limited = await resolveAgentEffectivePermission(sql, "s1");
+    expect(limited.access.restricted).toBe(true);
+    expect(limited.access.allowedFolderIds).toEqual([]);
+    expect(limited.explain("f1")).toMatchObject({ level: "none", decidingTerm: "starter", decidingSessionId: "s40" });
+  } finally {
+    await cleanup();
+  }
+}, 60_000);
