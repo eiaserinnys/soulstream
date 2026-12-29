@@ -7,7 +7,7 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsup && npm run verify:bundle",
+    "build": "node ../scripts/with-heavy-slot.mjs sh -c \"tsup && npm run verify:bundle\"",
     "start": "node dist/production_main.js",
     "auth:enable-password": "tsx scripts/auth-enable-password.ts",
     "runtime-config:recover": "tsx scripts/runtime-config-recovery.ts",
@@ -22,7 +22,7 @@
     "check:session-machine": "vitest run tests/session-machine-inventory.test.ts tests/session-machine-charts.test.ts --maxWorkers=2",
     "gen:session-docs": "tsx scripts/session-state-charts.ts",
     "verify:bundle": "node --test ../scripts/verify-workspace-bundle.test.mjs && node ../scripts/verify-workspace-bundle.mjs dist && node ../scripts/verify-bundle-load.mjs dist",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "node ../scripts/with-heavy-slot.mjs tsc --noEmit"
   },
   "dependencies": {
     "@casl/ability": "^6.8.4",

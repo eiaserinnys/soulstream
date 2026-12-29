@@ -6,6 +6,8 @@ const postgres = postgresVitestOptions();
 // soul-ui/vitest.config.ts 패턴 기반 (environment: node, include *.test.ts).
 export default defineConfig({
   test: {
+    pool: "forks",
+    poolOptions: { forks: { execArgv: ["--max-old-space-size=1536"] } },
     environment: "node",
     include: ["tests/**/*.test.ts"],
     exclude: [...configDefaults.exclude, ...postgres.exclude],

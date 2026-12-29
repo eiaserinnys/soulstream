@@ -1,3 +1,5 @@
+import { acquireHeavySlot } from "./with-heavy-slot.mjs";
+await acquireHeavySlot();
 import { createRequire } from 'node:module';
 import path from 'node:path';
 

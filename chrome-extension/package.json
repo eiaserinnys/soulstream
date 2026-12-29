@@ -5,9 +5,9 @@
   "type": "module",
   "description": "Chrome MV3 extension for sending page actions to Soulstream sessions.",
   "scripts": {
-    "build": "node scripts/copy-static.mjs && tsc -p tsconfig.json",
+    "build": "node ../scripts/with-heavy-slot.mjs sh -c \"node scripts/copy-static.mjs && tsc -p tsconfig.json\"",
     "package": "node scripts/package-extension.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "node ../scripts/with-heavy-slot.mjs tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "devDependencies": {

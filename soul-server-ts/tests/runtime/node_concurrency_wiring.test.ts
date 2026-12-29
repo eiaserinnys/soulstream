@@ -21,7 +21,7 @@ const healthyResources: NodeResourceSnapshot = {
 
 function registerGate(
   tasks: Task[],
-  maxConcurrent: number,
+  maxConcurrent: number | undefined,
   resourceSnapshotProvider: () => NodeResourceSnapshot | null | undefined = () => healthyResources,
 ): NodeConcurrencyGate {
   const taskManager = { listTasks: () => tasks };
@@ -50,6 +50,15 @@ function closedEngineFailureTask(agentSessionId: string): Task {
 }
 
 describe("worker node concurrency gate wiring", () => {
+  it("defaults to four sessions and caps larger configured limits", () => {
+    expect(registerGate([], undefined).getMaxConcurrent()).toBe(4);
+    const gate = registerGate([], 12);
+    const leases = Array.from({ length: 4 }, () => gate.tryAcquire());
+    expect(leases.every(lease => lease.allowed)).toBe(true);
+    expect(gate.tryAcquire()).toEqual({ allowed: false, active: 4, maxConcurrent: 4 });
+    for (const lease of leases) if (lease.allowed) lease.release();
+  });
+
   it("does not count ghost tasks as occupying active slots", () => {
     const ghostTasks = [
       closedEngineFailureTask("engine-dead"),

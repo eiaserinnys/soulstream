@@ -13,7 +13,7 @@
   },
   "scripts": {
     "test": "vitest run --config vitest.config.ts --maxWorkers=2",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "node ../../scripts/with-heavy-slot.mjs tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
     "react": "^18 || ^19",
