@@ -1,3 +1,4 @@
+import { folderPage, folderWorkspaceSummary } from '../../components/planner/folderWorkspaceModel';
 import { render, renderHook, waitFor } from '@testing-library/react-native';
 import { createApiClient } from "../../api/client";
 import { jsonResponse } from "../../test-support/sessions-stream";
@@ -54,4 +55,16 @@ test('a folder read updates the already mounted header independently of folder l
   } finally {
     fetch.mockRestore();
   }
+});
+
+test('the starred home keeps its star action but has no completion or move action', () => {
+  const home = { ...child, kind: 'home' as const, projectPageId: 'home-page' };
+  useSessionStore.setState({ catalog: { folders: [home], sessions: {}, folderLevels: { child: 'manage' } } });
+  const { result } = renderHook(() => usePlannerContextMenus(null));
+  result.current.openFolderMenu(folderWorkspaceSummary(home, folderPage(home)), jest.fn());
+  const menus = jest.mocked(showAppContextMenu).mock.calls;
+  const actions = menus[menus.length - 1][0].map(item => item.key);
+  expect(actions).toContain('toggle-star');
+  expect(actions).not.toContain('complete');
+  expect(actions).not.toContain('move-project');
 });

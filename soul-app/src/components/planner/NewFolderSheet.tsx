@@ -1,3 +1,5 @@
+import { canCreateChild } from '../../lib/planner-access';
+import { useSessionStore } from '../../store/sessionStore';
 import { usePersistentDraft } from '../../hooks/usePersistentDraft';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -73,7 +75,10 @@ export function NewFolderSheet({
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
-  const options = useMemo(() => projectOptionsFromFolders(folders), [folders]);
+  const levels = useSessionStore(state => state.catalog.folderLevels);
+  const options = useMemo(() => projectOptionsFromFolders(
+    folders.filter(folder => canCreateChild(levels, folder)),
+  ), [folders, levels]);
   const scopeGeneration = useAuthScopeGeneration();
   const editFolder = target.kind === 'edit' ? target.folder : null;
   const draftTarget = [target.kind === 'create' ? target.parentProjectPageId ?? 'root' : `edit:${editFolder!.page.id}`];

@@ -1,5 +1,5 @@
 import { usePlannerCatalog } from './usePlannerCatalog';
-import { canCreateAtRoot, canCreateChild, canStarFolder, canEditFolder, canManageFolder, isRegularFolder } from '../lib/planner-access';
+import { canCreateAtRoot, canCreateChild, canStarFolder, canEditFolder, canManageFolder, isRegularFolder, canEditProject } from '../lib/planner-access';
 import { folderPage, folderWorkspaceSummary } from '../components/planner/folderWorkspaceModel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
@@ -50,6 +50,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
   useEffect(() => setSessionSuccession(null), [scopeGeneration]);
 
   const openFolderMenu = useCallback((folder: PlannerFolder, onOpen: () => void) => {
+    const catalogFolder = folders.find(candidate => candidate.id === folder.folderId);
     const projectTargets = folders.filter((candidate) =>
       canCreateChild(levels, candidate) && !!candidate.projectPageId && !candidate.archived && candidate.id !== folder.folderId);
     showAppContextMenu(buildFolderContextMenuActions({
@@ -95,7 +96,11 @@ export function usePlannerContextMenus(api: ApiClient | null) {
           () => report(actions.completeFolder(folder)),
         ),
       },
-    }).filter(({ key }) => key === 'complete' ? canEditFolder(levels, folder.folderId) : key !== 'move-project' || canManageFolder(levels, folder.folderId)), folder.page.title);
+    }).filter(({ key }) => {
+      if (key === 'complete') return catalogFolder ? canEditProject(levels, catalogFolder) : canEditFolder(levels, folder.folderId);
+      if (key === 'move-project') return (!catalogFolder || isRegularFolder(catalogFolder)) && canManageFolder(levels, folder.folderId);
+      return true;
+    }), folder.page.title);
   }, [actions, folders, levels]);
 
   const projectMenuItems = useCallback((input: {
@@ -134,7 +139,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
     }
     return items.filter(({ key }) => {
       if (key === 'create-task') return canCreateChild(levels, folder);
-      if (key === 'set-folder-status') return isRegularFolder(folder) && canEditFolder(levels, folder.id);
+      if (key === 'set-folder-status') return canEditProject(levels, folder);
       return true;
     });
   }, [api, actions, folders, levels]);

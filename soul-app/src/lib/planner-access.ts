@@ -1,3 +1,4 @@
+import type { PlannerFolder } from '../api/plannerTypes';
 import type { Catalog, Folder } from '../api/types';
 
 export function canEditFolder(levels: Catalog['folderLevels'], id: string) {
@@ -23,4 +24,12 @@ export function canStarFolder(id: string) {
 
 export function canCreateChild(levels: Catalog['folderLevels'], folder: Folder) {
   return folder.kind !== 'people_root' && canEditFolder(levels, folder.id);
+}
+
+export function canAnchorSession(page: Pick<PlannerFolder, 'canOpenPage' | 'canEditPage'>) {
+  return page.canOpenPage !== false && page.canEditPage !== false;
+}
+
+export function canEditProject(levels: Catalog['folderLevels'], folder: Folder) {
+  return isRegularFolder(folder) && canEditFolder(levels, folder.id);
 }

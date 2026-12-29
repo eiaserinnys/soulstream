@@ -1,5 +1,5 @@
 import { useSessionStore } from '../../store/sessionStore';
-import { canEditFolder, canManageFolder, isRegularFolder } from '../../lib/planner-access';
+import { canEditProject, canManageFolder } from '../../lib/planner-access';
 import { Alert } from 'react-native';
 import { translate } from '../../i18n/appI18n';
 import type { Folder } from '../../api/types';
@@ -41,7 +41,7 @@ export function buildProjectManagementActions(
     actions: { rename, archive },
   });
   const { folderLevels } = useSessionStore.getState().catalog;
-  if (!isRegularFolder(folder) || !canEditFolder(folderLevels, folder.id)) return [];
+  if (!canEditProject(folderLevels, folder)) return [];
   return [
     options.separatorBefore ? { ...renameAction!, separatorBefore: true } : renameAction!,
     ...(canManageFolder(folderLevels, folder.id) ? [archiveAction!] : []),

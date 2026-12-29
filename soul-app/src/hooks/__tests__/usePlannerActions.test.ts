@@ -186,3 +186,14 @@ test('live folder lists keep personal stars and levels while removing inaccessib
   store.applyCatalogDelta([], {});
   expect(useSessionStore.getState().catalog.folders).toEqual([]);
 });
+
+test.each([false, true])('catalog-only session entry checks page rights before creating an anchor (open=%s)', async canOpenPage => {
+  const createPageAnchor = jest.fn();
+  const createFolderSession = jest.fn().mockResolvedValue({ agentSessionId: 'session-1' });
+  const getPlannerFolder = jest.fn().mockResolvedValue({ canOpenPage, canEditPage: false });
+  const api = { getPlannerFolder, plannerMutations: { createPageAnchor, createFolderSession } } as unknown as ApiClient;
+  await createPlannerActions(api).createFolderSession({ folder, needsPageAnchor: true });
+  expect(getPlannerFolder).toHaveBeenCalledWith(folder.folderId, { includeCompleted: false });
+  expect(createPageAnchor).not.toHaveBeenCalled();
+  expect(createFolderSession).toHaveBeenCalledWith(expect.objectContaining({ folder, pageAnchor: undefined }));
+});

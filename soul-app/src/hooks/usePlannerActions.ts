@@ -1,3 +1,4 @@
+import { canAnchorSession } from '../lib/planner-access';
 import { useMemo } from 'react';
 import type { ApiClient } from '../api/client';
 import type { InitialFolderContext } from '../api/initialFolderContext';
@@ -257,10 +258,17 @@ export function createPlannerActions(
       attachmentPaths?: string[];
     }) => {
       const client = requireApi();
-      requirePlannerFolderId(input.folder);
-      const anchor = input.needsPageAnchor === false
-        ? undefined
-        : await client.plannerMutations.createPageAnchor(input.folder.page.id);
+      const folderId = requirePlannerFolderId(input.folder);
+      let access: Pick<PlannerFolder, 'canOpenPage' | 'canEditPage'> = input.folder;
+      // Chat and feed entries can carry only the catalog identity.
+      if (input.needsPageAnchor !== false && access.canOpenPage === undefined
+          && access.canEditPage === undefined && client.getPlannerFolder) {
+        access = await client.getPlannerFolder(folderId, { includeCompleted: false });
+        assertCurrent();
+      }
+      const anchor = input.needsPageAnchor !== false && canAnchorSession(access)
+        ? await client.plannerMutations.createPageAnchor(input.folder.page.id)
+        : undefined;
       if (anchor) markChanged('page');
       const tempId = pendingId('session');
       const pending = pendingPlannerSession(tempId, input);

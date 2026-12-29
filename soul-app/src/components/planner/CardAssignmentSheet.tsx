@@ -41,9 +41,10 @@ export function CardAssignmentSheet({ api, value, onClose, onSave, mode = 'assig
     setError(null);
     void api.getPlannerFolder(pickedFolderId,{includeCompleted:false}).then(async (detail) => {
       const parent = folders.find((folder) => folder.id === detail.folder.parentFolderId);
-      const inherited = parent?.projectPageId ? await api.getPage(parent.projectPageId) : null;
+      const inherited = parent?.projectPageId ? await api.getPlannerFolder(parent.id, { includeCompleted: false }) : null;
       const { assignment } = buildPlannerContextPresentation({ projectName: parent?.name ?? translate('cards:folder'),
-        projectBlocks: inherited?.blocks ?? [], folderBlocks: detail.blocks });
+        projectBlocks: inherited?.canOpenPage === false ? [] : inherited?.blocks ?? [],
+        folderBlocks: detail.canOpenPage === false ? [] : detail.blocks });
       if (current) setDefaults({ folderId: pickedFolderId, nodeId: assignment?.nodeId ?? null,
         agentId: assignment?.agentId ?? null, modelPreset: assignment?.modelPreset ?? null });
     }).catch((cause) => { if (current) setError(cardErrorText(cause)); })
