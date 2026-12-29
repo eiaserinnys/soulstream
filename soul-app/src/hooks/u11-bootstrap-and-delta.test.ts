@@ -107,3 +107,18 @@ test('bootstrap root access survives live replacements, deltas and feed snapshot
   store.applyFeedSnapshot({ folders, sessions: [], total: 0, hasMore: false, nextCursor: null });
   expect(useSessionStore.getState().catalog).toMatchObject({ folderLevels, folderRootLevel: 'use' });
 });
+
+test.each([
+  ['none', { folderLevels: {}, folderRootLevel: 'none' }, 'none'],
+  ['unrestricted', { folderLevels: null, folderRootLevel: null }, null],
+  ['omitted', {}, undefined],
+] as const)('root access stays distinct through bootstrap and live updates: %s', async (_, fields, expected) => {
+  useSessionStore.setState({ catalog: { folders, sessions: {}, folderRootLevel: 'edit' } });
+  respond = () => jsonResponse({ minCacheSchemaVersion: 1, folders: { folders, ...fields } });
+  await loadBootstrap(createApiClient('https://feed.test'));
+  const store = useSessionStore.getState();
+  expect(store.catalog.folderRootLevel).toBe(expected);
+  store.setCatalog({ folders, sessions: {} });
+  store.applyCatalogDelta(folders, {});
+  expect(useSessionStore.getState().catalog.folderRootLevel).toBe(expected);
+});
