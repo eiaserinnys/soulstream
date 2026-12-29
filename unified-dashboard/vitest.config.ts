@@ -28,6 +28,8 @@ export default defineConfig({
     alias: soulUiAliases,
   },
   test: {
+    pool: "forks",
+    poolOptions: { forks: { execArgv: ["--max-old-space-size=1536"] } },
     // 부하 중 워커 경쟁으로 기본 5초가 걸린다. 앱 jest 설정과 같은 60초를 쓴다.
     testTimeout: 60000,
     maxWorkers: 2,
