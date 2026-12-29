@@ -27,6 +27,8 @@ type Json = Record<string, unknown>;
 
 type Options = {
   enabled?: boolean;
+  discovered?: readonly Json[];
+  mainModels?: readonly Json[];
   /** Persistent sessions the repository lists before the call. */
   existing?: Json[];
   /** Folders the caller may not see. */
@@ -128,7 +130,20 @@ function buildApp(options: Options = {}): {
       });
       return { status: 201, body: { agentSessionId: sessionId } };
     },
+    ...(options.mainModels && {
+      resolveOwnerUserId: async () => "sample-owner",
+      mainPas: {
+        enabled: async () => true,
+        person: async () => ({ email: "member@example.test", admin: false, name: "Member" }),
+        classifyExtras: async () => {},
+        find: async () => null,
+        home: async () => "sample-home",
+        register: async () => {},
+        options: { canUse: async () => true, models: async () => options.mainModels },
+      },
+    }),
     presets: {
+      listForNode: () => options.discovered,
       resolveStaticForNode: (_nodeId: string, presetId: string) => {
         if (options.advertisedPresets !== undefined && !options.advertisedPresets.includes(presetId)) {
           throw new ModelPresetAvailabilityError(
@@ -148,7 +163,9 @@ function buildApp(options: Options = {}): {
     },
     profiles: { listAgentProfiles: async () =>
       options.profiles === null ? undefined : options.profiles ?? { [PAS_AGENT]: { name: "새마음 (PAS)" } } },
-    modelCatalog: catalog,
+    modelCatalog: options.discovered || options.mainModels ? {
+      snapshot: () => ({ ...catalog.snapshot(), persistent_defaults: { fallback_models: [] } }),
+    } : catalog,
   } as never);
   const app = Fastify();
   registerPersistentSessionSettingsRoutes(app, { service });
@@ -160,6 +177,47 @@ function post(app: FastifyInstance, payload?: unknown) {
 }
 
 describe("POST /api/persistent-sessions/bootstrap", () => {
+  it("uses available base presets in node order when defaults are empty", async () => {
+    const { app, createBodies, sentSettings } = buildApp({ enabled: true, discovered: [
+      { id: "offline", available: false },
+      { id: "alias", available: true, alias_of: "claude-first" },
+      { id: "claude-first", available: true, default_effort: "medium" },
+      { id: "codex-next", available: true, default_effort: "high" },
+    ] });
+    const settings = {
+      default_model: { model_preset: "claude-first", reasoning_effort: "medium" },
+      fallback_models: [{ model_preset: "codex-next", reasoning_effort: "high" }],
+    };
+    const list = await app.inject({ method: "GET", url: "/api/persistent-sessions" });
+    expect(list.json().create_defaults.settings).toMatchObject(settings);
+    expect((await post(app)).statusCode).toBe(201);
+    expect(createBodies[0]).toMatchObject({ model_preset: "claude-first" });
+    expect(sentSettings.at(-1)).toMatchObject({ settings });
+    await app.close();
+  });
+
+  it.each([[], [{ id: "offline", available: false }]].map(discovered => ({ discovered })))(
+    "reports no_model without usable presets ($discovered)", async ({ discovered }) => {
+      const { app } = buildApp({ enabled: true, discovered });
+      const response = await post(app);
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({ error: { code: "bootstrap_unavailable" }, reason: "no_model" });
+      await app.close();
+    },
+  );
+
+  it("selects only available Claude models for a non-admin main PAS without defaults", async () => {
+    const { app, createBodies, sentSettings } = buildApp({ mainModels: [
+      { id: "codex-first", backend: "codex", available: true },
+      { id: "claude-first", backend: "claude", available: true },
+      { id: "claude-next", backend: "claude", available: true },
+    ] });
+    expect((await post(app)).statusCode).toBe(201);
+    expect(createBodies[0]).toMatchObject({ model_preset: "claude-first" });
+    expect(sentSettings.at(-1)).toMatchObject({ settings: { fallback_models: [{ model_preset: "claude-next" }] } });
+    await app.close();
+  });
+
   it("answers 409 bootstrap_disabled when the switch is off", async () => {
     const { app, createBodies } = buildApp({ enabled: false });
     const response = await post(app);
