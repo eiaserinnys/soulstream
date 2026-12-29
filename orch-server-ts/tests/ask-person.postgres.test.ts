@@ -1,4 +1,5 @@
-import Fastify from "fastify";
+import Fastify, { type FastifyRequest } from "fastify";
+import { readFolderPolicy } from "../src/board/folder_policy.js";
 import { registerCardRoutes } from "../src/cards/card_routes.js";
 import type { FolderRouteOptions } from "../src/folders/folder_routes.js";
 import { createLiveAuthenticatedUserResolvers } from "../src/runtime/live_authenticated_user_resolver.js";
@@ -16,7 +17,7 @@ import { executeMcpTool } from "../src/mcp/tool_executor.js";
 import { resolveAgentEffectivePermission } from "../src/session/agent_effective_permission.js";
 import type { McpHostOptions } from "../src/mcp/types.js";
 
-it("only an explicit choice releases the receiver's exact draft once", async () => {
+it.each(["manual", "assistant"])("only an explicit choice releases the receiver’s exact %s draft once", async source => {
   const db = await openIsolatedPostgres();
   const { sql } = db;
   try {
@@ -56,7 +57,9 @@ it("only an explicit choice releases the receiver's exact draft once", async () 
       undefined,
       { checkAnswerTurn: turn },
     );
+    const recordRefusal = vi.fn();
     const options = {
+      audit: { recordRefusal },
       askSql: sql,
       isAskRun: (id: string) => isAskRun(sql, id),
       cards: { cardServiceProvider: async () => cards },
@@ -122,7 +125,8 @@ it("only an explicit choice releases the receiver's exact draft once", async () 
     const users = createLiveAuthenticatedUserResolvers({
       jwt: {
         issueToken: async () => "dashboard",
-        verifyToken: async (token) => (token === "dashboard" ? { email: actor.actorUserId } : null),
+        verifyToken: async (token) => token === "editor" ? { email: "c@test.org" } :
+          token === "dashboard" ? { email: actor.actorUserId } : null,
       },
       resolveOAuthToken: async (token) =>
         token === "connected-app"
@@ -142,9 +146,21 @@ it("only an explicit choice releases the receiver's exact draft once", async () 
           : { ok: false, statusCode: 401, detail: "Authentication required" },
       resolveOAuthAccess: users.resolveOAuthAccess,
     });
+    const policySql = sql as unknown as Parameters<typeof readFolderPolicy>[0];
+    const receiverPolicy = await readFolderPolicy(policySql, receiver);
+    const editorPolicy = await readFolderPolicy(policySql, c!.id);
+    expect(receiverPolicy.allows("b", "use")).toBe(true);
+    expect(editorPolicy.allows("b", "edit")).toBe(true);
     registerCardRoutes(api, {
       provider: { listFolders: () => [{ id: "b" }] },
-      accessProvider: { resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }) },
+      accessProvider: {
+        resolveAccess: async (request: FastifyRequest) => {
+          const email = await users.resolveEmail(request);
+          if (email === actor.actorUserId) return { restricted: true, policy: receiverPolicy };
+          if (email === "c@test.org") return { restricted: true, policy: editorPolicy };
+          throw new Error("Unexpected dashboard identity");
+        },
+      },
       resolveDashboardUserId: users.resolveEmail,
       cardServiceProvider: async () => cards,
       environment: "production",
@@ -154,9 +170,87 @@ it("only an explicit choice releases the receiver's exact draft once", async () 
         method: "POST",
         url: "/api/cards/" + cardId + "/questions/" + questionId + "/answer",
         headers: { authorization: "Bearer " + token },
-        payload: { ...payload, idempotencyKey: "http-" + token + "-" + questionId },
+        payload: { ...payload, idempotencyKey: "http-" + token + "-" + questionId + (payload.option ?? "") },
       });
     const typedInput = { mode: "text", answer: "First draft" };
+    if (source === "assistant") {
+      await sql`INSERT INTO folders(id,name) VALUES ('private','Private')`;
+      await sql`INSERT INTO sessions(session_id,agent_id,folder_id,created_by_user_id,registered_starter_user_id,pas_kind) VALUES
+        ('own','private','private',${receiver},${receiver},null),('shared','private','private',${receiver},null,'team'),
+        ('visible','private','b',${receiver},${receiver},null)`;
+      const propose = (callerSessionId: string | null, card_id = cardId, principal: "internal" | "external" = "internal", body = text) =>
+        executeMcpTool(options, "draft_answer", { card_id, text: body }, { principal, callerSessionId, nodeId: "local" });
+      for (const session of ["run", "child", "shared", "visible", "caller", null])
+        expect((await propose(session)).isError, String(session)).toBe(true);
+      expect((await propose("own", cardId, "external")).isError).toBe(true);
+      await sql`INSERT INTO user_preferences(email,prefs) VALUES ('b@test.org','{"language":"ko"}')
+        ON CONFLICT(email) DO UPDATE SET prefs=EXCLUDED.prefs`;
+      await sql`UPDATE sessions SET folder_id='private' WHERE session_id IN ('run','child')`;
+      for (const session of ["run", "child"]) expect((await propose(session)).isError).toBe(true);
+      const missing = await propose("own", "00000000-0000-0000-0000-000000000000");
+      expect(missing.isError).toBe(true);
+      expect(missing.content[0]).toMatchObject({ text: "이 질문에는 초안을 작성할 수 없습니다." });
+      const ordinary = await cards.createCard({ ...actor, folderId: "b", title: "Ordinary", request: "Check",
+        assignee: { kind: "human", userId: receiver } });
+      const ordinaryId = String(ordinary.operation.target_id);
+      await cards.askQuestion({ actorKind: "agent", actorSessionId: "assistant", cardId: ordinaryId, text: "Ready?", options: ["Yes"] });
+      expect((await propose("own", ordinaryId)).content).toEqual(missing.content);
+      expect(await propose("own", cardId, "internal", " ")).toMatchObject({ isError: true });
+      const oversized = await propose("own", cardId, "internal", "SECRET ".repeat(200));
+      expect(oversized.isError).toBe(true);
+      expect(recordRefusal).toHaveBeenCalledWith(expect.objectContaining({
+        action: "ask_person.refused",
+        reason: "long",
+      }));
+      expect(JSON.stringify(recordRefusal.mock.calls)).not.toContain("SECRET");
+      expect((await open(cardId)).id).toBe(first.id);
+      expect(await propose("own")).toMatchObject({ structuredContent: { message: expect.stringContaining("press Send") } });
+      const waiting = await open(cardId);
+      const detail = await api.inject({
+        method: "GET",
+        url: "/api/cards/" + cardId,
+        headers: { authorization: "Bearer dashboard" },
+      });
+      expect(detail.statusCode, detail.body).toBe(200);
+      const questions = detail.json().questions;
+      expect(questions).toContainEqual(expect.objectContaining({ id: waiting.id, answerPreview: true }));
+      expect(questions.find((question: { id: string }) => question.id === first.id)).not.toHaveProperty("answerPreview");
+      expect(waiting.options).toEqual(["Send", "Don't send", "Start over"]);
+      expect(waiting.text).toContain("\n" + text + "\n");
+      expect((await propose("own")).content[0]).toMatchObject({ text: expect.stringContaining("Start over") });
+      // Folder edit access alone cannot approve or discard another person’s draft.
+      for (const option of ["Start over", "Send"]) {
+        const denied = await answerViaHttp(waiting.id, "editor", { mode: "choice", option });
+        expect(denied.statusCode, denied.body).toBe(403);
+        expect((await open(cardId)).id).toBe(waiting.id);
+      }
+      expect(await deliveries()).toHaveLength(0);
+      const reset = await answerViaHttp(waiting.id, "dashboard", { mode: "choice", option: "Start over" });
+      expect(reset.statusCode, reset.body).toBe(200);
+      const again = await open(cardId);
+      expect(again.id).not.toBe(first.id);
+      expect(again.text).toBe(first.text);
+      expect((await propose("own")).isError).toBeFalsy();
+      expect(await deliveries()).toHaveLength(0);
+      const preview = await open(cardId);
+      const [sent, race] = await Promise.all([
+        answerViaHttp(preview.id, "dashboard", { mode: "choice", option: "Send" }),
+        propose("own", cardId, "internal", "replacement"),
+      ]);
+      expect(sent.statusCode, sent.body).toBe(200);
+      expect(race.isError).toBe(true);
+      expect((await propose("own")).content).toEqual(missing.content);
+      const rows = await deliveries();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.target_session_id).toBe("caller");
+      expect(rows[0]!.payload.text.endsWith(text)).toBe(true);
+      const audit = await sql`SELECT * FROM audit_entries WHERE action='draft_answer'`;
+      expect(audit).toHaveLength(2);
+      for (const entry of audit) expect(entry).toMatchObject({ user_id: receiver, item_id: cardId });
+      expect(JSON.stringify(audit)).not.toContain("SECRET");
+      await api.close();
+      return;
+    }
     const refused = await answerViaHttp(first.id, "connected-app", typedInput);
     expect(refused.statusCode, refused.body).toBe(422);
     expect(refused.json().detail.error.message).toContain("Only the person originally asked");

@@ -189,6 +189,7 @@ export interface PersistentReportEntry {
   /** 카드 질문 장의 상세. 서버가 정본에서 계산해 채운다. */
   question_title?: string;
   question_text?: string;
+  question_answer_preview?: boolean;
   question_kind?: CardQuestionKind;
   question_option_details?: CardQuestionOption[];
   question_attachments?: CardQuestionAttachment[];
@@ -199,7 +200,7 @@ export interface PersistentReportEntry {
 /** PAS가 직접 입력하는 장. 질문 상세는 서버가 계산하므로 입력에서 뺀다. */
 export type PersistentReportEntryInput = Omit<PersistentReportEntry,
   | "updated_at" | "state" | "answer" | "options"
-  | "question_title" | "question_text" | "question_kind" | "question_option_details"
+  | "question_title" | "question_text" | "question_answer_preview" | "question_kind" | "question_option_details"
   | "question_attachments" | "question_thread" | "question_revision" | "question_revised_at" | "review_marks"> & {
   state?: PersistentReportEntry["state"]; answer?: string; options?: string[];
 };

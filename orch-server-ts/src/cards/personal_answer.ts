@@ -20,6 +20,10 @@ const messages = {
     preview: "Confirm your answer",
     confirm: "Send this answer to @?",
     send: "Send",
+    restart: "Start over",
+    denied: "This question is unavailable for drafting.",
+    waiting: "A draft is waiting. Type a new answer or choose Start over.",
+    ready: "Draft ready. The person must press Send.",
     cancel: "Don't send",
     approved: "Approved by @",
     private: "Ask from your own private assistant.",
@@ -40,9 +44,13 @@ const messages = {
     preview: "답변 확인",
     confirm: "@님에게 이 답변을 보낼까요?",
     send: "보내기",
+    restart: "처음부터 다시",
+    denied: "이 질문에는 초안을 작성할 수 없습니다.",
+    waiting: "초안이 있습니다. 새 답변을 입력하거나 처음부터 다시를 선택하세요.",
+    ready: "초안을 작성했습니다. 본인이 보내기를 눌러야 합니다.",
     cancel: "보내지 않기",
     approved: "@님이 승인한 답변",
-    private: "본인의 비공개 비서에서 질문해 주세요.",
+    private: "본인의 비공개 도우미에서 질문해 주세요.",
     unavailable: "지금은 이 세션에서 비공개 답변을 받을 수 없습니다. 나중에 다시 시도하세요.",
     disabled: "다중 사용자 기능과 두 계정이 모두 활성화되어야 합니다.",
     receiver: "처음 질문을 받은 사람만 본인 홈에서 답할 수 있습니다.",
@@ -60,6 +68,10 @@ const messages = {
     preview: "回答の確認",
     confirm: "@ にこの回答を送りますか？",
     send: "送信",
+    restart: "やり直す",
+    denied: "この質問には下書きを作成できません。",
+    waiting: "下書きがあります。新しい回答を入力するか、やり直すを選んでください。",
+    ready: "下書きができました。本人が送信を押してください。",
     cancel: "送信しない",
     approved: "@ が承認した回答",
     private: "自分専用の非公開アシスタントから質問してください。",
@@ -80,6 +92,10 @@ const messages = {
     preview: "确认回答",
     confirm: "将此回答发送给 @ 吗？",
     send: "发送",
+    restart: "重新开始",
+    denied: "无法为这个问题起草回答。",
+    waiting: "已有草稿。请输入新回答或选择重新开始。",
+    ready: "草稿已就绪。必须由本人点击发送。",
     cancel: "不发送",
     approved: "@ 已批准的回答",
     private: "请通过您自己的私人助手提问。",
@@ -213,7 +229,7 @@ function preview(link: Link, answer: string, previous: string): PersonalQuestion
   const recipient = link.name.replace(/[\\`*_{}[\]()<>!~|]/g, "\\$&");
   const text = copy.confirm.replace("@", () => recipient) + "\n\n" + literal(answer);
   if ([...text].length > CARD_QUESTION_TEXT_MAX) refuse(link, "long");
-  return { title: copy.preview, text, options: [copy.send, copy.cancel], previous };
+  return { title: copy.preview, text, options: [copy.send, copy.cancel, copy.restart], previous };
 }
 
 // Only a system creation operation binds a card to a run. Neither editable card
@@ -263,6 +279,15 @@ export async function personalAnswer(
   if (!("mode" in input) || input.mode === "text")
     return { kind: "draft", draft: preview(link, input.answer, input.questionId) };
   if (input.mode !== "choice" || input.answer !== undefined) refuse(link, "extra");
+  if (question.previous && input.option === copy.restart) {
+    const [first] = await sql<{ text: string }[]>`
+      SELECT payload_json->>'text' AS text FROM folder_operations
+      WHERE target_kind='card' AND target_id=${card.id} AND operation_type='ask_card_question'
+        AND actor_kind='system' AND idempotency_key='ask-preview:' || (payload_json->>'question_id')
+        AND NOT (payload_json ? 'previous') LIMIT 1`;
+    if (!first) refuse(link, "changed");
+    return { kind: "draft", draft: { title: copy.first, text: first.text, options: [copy.decline] } };
+  }
   if (input.option === (question.previous ? copy.cancel : copy.decline)) {
     await recordChange(sql, audit(link, "declined"));
     return { kind: "decline" };
@@ -295,4 +320,45 @@ export async function personalAnswer(
       text: copy.approved.replace("@", () => label(people.display_name, people.email)) + "\n\n" + question.answer,
     },
   };
+}
+
+// The card lock serializes assistant drafts with a person's answer or Send.
+export async function storeAssistantDraft(sql: RepositorySql, cardId: string, session: string, text: string) {
+  const who = await identify({ sql } as SearchDependencies, session);
+  if (!("id" in who)) return;
+  const [preferences] = await sql<{ language: string }[]>`SELECT p.prefs->>'language' AS language
+    FROM users u JOIN user_preferences p ON p.email=u.email WHERE u.id=${who.id}`;
+  const denied = personalAnswerCopy(preferences?.language).denied;
+  if (!(await multiUserState(sql as unknown as LivePostgresSql, true)).enabled) return { error: denied };
+  const [ask] = await sql`WITH RECURSIVE chain AS (
+    SELECT session_id,caller_session_id FROM sessions WHERE session_id=${session}
+    UNION SELECT s.session_id,s.caller_session_id FROM sessions s JOIN chain c ON s.session_id=c.caller_session_id
+  ) SELECT 1 FROM chain JOIN steering_launch_invokers m ON m.launch_kind='session'
+    AND m.launch_id=${askPrefix} || chain.session_id`;
+  if (ask) return { error: denied };
+  const [card] = await sql<{ link: Link; folder_id: string }[]>`SELECT c.folder_id,op.payload_json->'personalAnswer' AS link
+    FROM cards c JOIN folder_operations op ON op.target_id=c.id AND op.folder_id=c.folder_id
+    JOIN folders f ON f.id=c.folder_id AND f.kind='home' AND f.home_user_id=${who.id}
+    JOIN users u ON u.id=f.home_user_id AND NOT u.disabled
+    WHERE c.id=${cardId} AND c.status='blocked' AND NOT c.archived AND c.assignee_user_id=u.id
+      AND c.assignee_session_id IS NULL AND c.review_session_id IS NULL
+      AND op.target_kind='card' AND op.operation_type='create_card' AND op.actor_kind='system'
+      AND op.idempotency_key='ask-answer:' || (op.payload_json->'personalAnswer'->>'run')
+      AND op.payload_json->'personalAnswer'->>'receiver'=${who.id} FOR UPDATE OF c`;
+  if (!card) return { error: denied };
+  const [question] = await sql<{ id: string; previous: string | null }[]>`
+    SELECT q.id,op.payload_json->>'previous' AS previous FROM card_questions q
+    JOIN folder_operations op ON op.target_id=q.card_id AND op.actor_kind='system'
+      AND op.operation_type='ask_card_question' AND op.idempotency_key='ask-preview:' || q.id
+      AND op.payload_json->>'question_id'=q.id AND op.payload_json->>'text'=q.text
+    WHERE q.card_id=${cardId} AND q.session_id IS NULL AND q.revision=1 AND q.revised_at IS NULL
+      AND q.answer IS NULL AND q.withdrawn_at IS NULL FOR UPDATE OF q`;
+  if (!question) return { error: denied };
+  const copy = messages[card.link.language];
+  if (question.previous) return { error: copy.waiting };
+  const draft = preview(card.link, text, question.id);
+  await sql`UPDATE card_questions SET answer=${text},answered_by=${"session:" + session},answered_at=NOW()
+    WHERE id=${question.id}`;
+  await recordChange(sql, { action: "draft_answer", channel: "mcp", userId: who.id, itemKind: "card", itemId: cardId });
+  return { draft, message: copy.ready, folderId: card.folder_id };
 }
