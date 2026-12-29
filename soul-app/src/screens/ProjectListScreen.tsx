@@ -27,7 +27,8 @@ export function ProjectHeaderAddButton() {
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const createProject = useCreateProject();
-  if (!canCreateAtRoot()) return null;
+  const rootAllowed = useSessionStore(state => canCreateAtRoot(state.catalog.folderRootLevel));
+  if (!rootAllowed) return null;
   return (
     <TouchableOpacity
       testID="project-header-add"

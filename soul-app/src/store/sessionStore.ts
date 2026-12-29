@@ -504,7 +504,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
           displayName: row.displayName ?? null,
         };
       }
-      const catalog = { folderLevels: state.catalog.folderLevels, folders: liveFolders(state.catalog, snapshot.folders), sessions: catalogSessions };
+      const catalog = { ...state.catalog, folders: liveFolders(state.catalog, snapshot.folders), sessions: catalogSessions };
       return {
         sessions,
         pendingAttentionVersionsBySession,
@@ -576,9 +576,9 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   setCatalog: (catalog) =>
     set((state) => {
       return {
-        catalog: catalog.folderLevels === undefined
-          ? { ...catalog, folders: liveFolders(state.catalog, catalog.folders), folderLevels: state.catalog.folderLevels }
-          : catalog,
+        catalog: { ...state.catalog, ...catalog, folders: !("folderLevels" in catalog)
+          ? liveFolders(state.catalog, catalog.folders)
+          : catalog.folders },
         feedSessionIds: computeFeedSessionIds(
           state.sessions,
           catalog,
@@ -596,7 +596,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   applyCatalogDelta: (folders, sessionsDelta) =>
     set((state) => {
       const catalog = {
-        folderLevels: state.catalog.folderLevels,
+        ...state.catalog,
         folders: liveFolders(state.catalog, folders),
         sessions: mergeCatalogSessionsDelta(
           state.catalog.sessions,

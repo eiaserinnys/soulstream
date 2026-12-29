@@ -179,6 +179,7 @@ export interface FolderMutationResult {
 }
 
 export interface Catalog {
+  folderRootLevel?: 'none' | 'view' | 'use' | 'edit' | 'manage' | null;
   folderLevels?: Record<string, "view" | "use" | "edit" | "manage"> | null;
   folders: Folder[];
   sessions: Record<string, CatalogSessionAssignment>;

@@ -12,9 +12,9 @@ type FeedSnapshot = FeedPage & { folders: Folder[] };
 const CACHED_FEED_LIMIT = 50;
 let bootstrapRequest: { scope: string; result: Promise<BootstrapResponse | null> } | null = null;
 
-function applyFolders(folders: Folder[]): void {
+function applyFolders({ folders, folderLevels, folderRootLevel }: NonNullable<BootstrapResponse['folders']>): void {
   const { catalog, setCatalog } = useSessionStore.getState();
-  setCatalog({ ...catalog, folders });
+  setCatalog({ ...catalog, folders, folderLevels, folderRootLevel });
 }
 
 async function fetchBootstrap(api: ApiClient): Promise<BootstrapResponse | null> {
@@ -27,7 +27,7 @@ async function fetchBootstrap(api: ApiClient): Promise<BootstrapResponse | null>
   }
   if (!bootstrap || captureAuthScope().generation !== scope) return null;
   await applyMinCacheSchemaVersion(bootstrap.minCacheSchemaVersion);
-  if (bootstrap.folders) applyFolders(bootstrap.folders.folders);
+  if (bootstrap.folders) applyFolders(bootstrap.folders);
   writeCache('bootstrap', bootstrap);
   return bootstrap;
 }
@@ -80,8 +80,8 @@ export async function hydrateFromCache(): Promise<void> {
   ]);
   const store = useSessionStore.getState();
   if (captureAuthScope().generation !== generation || store.catalogReady) return;
+  if (bootstrap?.folders && store.catalog.folders.length === 0) applyFolders(bootstrap.folders);
   if (feed) store.applyFeedSnapshot(feed);
-  else if (bootstrap?.folders && store.catalog.folders.length === 0) applyFolders(bootstrap.folders.folders);
 }
 
 export function persistFeedSessions(): () => void {

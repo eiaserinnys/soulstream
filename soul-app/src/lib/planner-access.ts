@@ -1,8 +1,6 @@
 import type { Catalog, Folder } from '../api/types';
 
-export function canEditFolder(levels: Catalog['folderLevels'], id: string | null) {
-  // Root creation and root moves retain the existing behavior pending the server decision.
-  if (id === null) return canCreateAtRoot();
+export function canEditFolder(levels: Catalog['folderLevels'], id: string) {
   if (levels == null) return true;
   return levels[id] === 'edit' || levels[id] === 'manage';
 }
@@ -15,8 +13,8 @@ export function isRegularFolder(folder: Folder) {
   return canStarFolder(folder.id) && (!folder.kind || folder.kind === 'normal');
 }
 
-export function canCreateAtRoot() {
-  return true;
+export function canCreateAtRoot(level: Catalog['folderRootLevel']) {
+  return level == null || level === 'edit' || level === 'manage';
 }
 
 export function canStarFolder(id: string) {

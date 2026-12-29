@@ -1,5 +1,5 @@
 import { usePlannerCatalog } from './usePlannerCatalog';
-import { canCreateChild, canStarFolder, canEditFolder, canManageFolder, isRegularFolder } from '../lib/planner-access';
+import { canCreateAtRoot, canCreateChild, canStarFolder, canEditFolder, canManageFolder, isRegularFolder } from '../lib/planner-access';
 import { folderPage, folderWorkspaceSummary } from '../components/planner/folderWorkspaceModel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
@@ -44,6 +44,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
   const scopeGeneration = useAuthScopeGeneration();
   const folders = useSessionStore((state) => state.catalog.folders);
   const levels = usePlannerCatalog(api);
+  const rootAllowed = useSessionStore(state => canCreateAtRoot(state.catalog.folderRootLevel));
   const [sessionSuccession, setSessionSuccession] = useState<SessionSuccessionRequest | null>(null);
   const resumeAfterLimitInFlight = useRef(new Set<string>());
   useEffect(() => setSessionSuccession(null), [scopeGeneration]);
@@ -148,6 +149,11 @@ export function usePlannerContextMenus(api: ApiClient | null) {
       folders.filter((candidate) => !candidate.archived && candidate.id !== 'claude' && candidate.id !== 'llm'),
       managedFolder.id,
     );
+    const destinations = targets.filter(({ folderId }) => {
+      if (folderId === null) return rootAllowed;
+      const parent = folders.find(item => item.id === folderId);
+      return parent && canCreateChild(levels, parent);
+    });
     const updateCatalogFolder = (updated: Folder) => {
       const state = useSessionStore.getState();
       state.setCatalog({
@@ -160,7 +166,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
       kind: 'folder',
       extraActions: [{
         key: 'move', label: translate('folders:common.move'),
-        onSelect: () => showPicker(translate('app-planner:menu.chooseParentFolder'), targets.filter(target => canEditFolder(levels, target.folderId) && !folders.some(item => item.id === target.folderId && item.kind === 'people_root')).map((target) => ({
+        onSelect: () => showPicker(translate('app-planner:menu.chooseParentFolder'), destinations.map((target) => ({
           key: target.folderId ?? 'root',
           label: target.label,
           disabled: target.disabled,
@@ -176,7 +182,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
         }))),
       }],
     });
-  }, [actions, api, folders, levels]);
+  }, [actions, api, folders, levels, rootAllowed]);
 
   const openSessionMenu = useCallback((input: {
     sessionId: string;

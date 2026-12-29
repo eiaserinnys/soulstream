@@ -75,6 +75,7 @@ export function SidebarPane({
     t.tabletShell.outerInset,
   );
   const folders = useSessionStore((state) => state.catalog.folders);
+  const rootAllowed = useSessionStore(state => canCreateAtRoot(state.catalog.folderRootLevel));
   const activeSection = useUIStore((state) => state.activeSection);
   const setActiveSection = useUIStore((state) => state.setActiveSection);
   const serverUrl = useSettingsStore((state) => state.serverUrl);
@@ -247,7 +248,7 @@ export function SidebarPane({
                   styles={styles}
                   t={t}
                 />
-                {canCreateAtRoot() ? <TouchableOpacity
+                {rootAllowed ? <TouchableOpacity
                   testID="sidebar-new-root-folder"
                   accessibilityLabel={translate('app-shell:tabNavigation.newProject')}
                   style={styles.iconAction}

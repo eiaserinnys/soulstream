@@ -20,9 +20,9 @@ export function usePlannerCatalog(api: ApiClient | null) {
     last.current = missing;
     const scope = captureAuthScope();
     let cancelled = false;
-    api.getPlannerCatalog().then(({ folderLevels, folders }) => {
+    api.getPlannerCatalog().then(({ folderLevels, folderRootLevel, folders }) => {
       if (cancelled || !isAuthScopeCurrent(scope) || !folders) return;
-      useSessionStore.setState(state => ({ catalog: { ...state.catalog, folders, folderLevels } }));
+      useSessionStore.setState(state => ({ catalog: { ...state.catalog, folders, folderLevels, folderRootLevel } }));
     }).catch(error => {
       if (!cancelled && isAuthScopeCurrent(scope)) usePlannerStore.getState().setError('starred', String(error));
     });

@@ -14,6 +14,7 @@ type SessionListRow = Record<string, unknown> & {
 };
 
 interface FoldersPayload {
+  folderRootLevel?: import('./types').Catalog['folderRootLevel'];
   folderLevels?: import("./types").Catalog["folderLevels"];
   folders?: CatalogFolder[];
   sessions?: CatalogAssignmentMap;
@@ -145,6 +146,7 @@ export function createCatalogEndpoints({
           { ...folderSessions },
         );
         return {
+          folderRootLevel: foldersPayload?.folderRootLevel,
           folderLevels: foldersPayload?.folderLevels,
           folders: Array.isArray(foldersPayload?.folders) ? foldersPayload.folders : [],
           sessions,

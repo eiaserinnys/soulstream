@@ -1,3 +1,4 @@
+import { useSessionStore } from '../store/sessionStore';
 import { canCreateAtRoot } from '../lib/planner-access';
 import { usePlannerAccess } from '../components/settings/useDashboardAdminStatus';
 import { useTranslation } from 'react-i18next';
@@ -372,11 +373,12 @@ function PhoneFolderListScreen({ navigation }: NativeStackScreenProps<FolderStac
   const allowed = usePlannerAccess();
   const [tab, setTab] = useState<FolderListTab>('starred');
   const createProject = useCreateProject();
+  const rootAllowed = useSessionStore(state => canCreateAtRoot(state.catalog.folderRootLevel));
   const railActions = useMemo<PhoneRailAction[]>(() => [
     ...(allowed ? [{ id: 'starred', kind: 'view', label: translate('sessions:importantWork'), icon: 'star-outline', selected: tab === 'starred', onPress: () => setTab('starred') } as PhoneRailAction] : []),
     { id: 'all-folders', kind: 'view', label: translate('folders:mobile.allFolders'), icon: 'folder-outline', selected: tab === 'all', onPress: () => setTab('all') },
-    ...(tab === 'all' && canCreateAtRoot() ? [{ id: 'project-create', label: translate('app-shell:tabNavigation.newProject'), icon: 'add' as const, onPress: createProject }] : []),
-  ], [allowed, tab, createProject, translate]);
+    ...(tab === 'all' && rootAllowed ? [{ id: 'project-create', label: translate('app-shell:tabNavigation.newProject'), icon: 'add' as const, onPress: createProject }] : []),
+  ], [allowed, rootAllowed, tab, createProject, translate]);
   useRegisterPhoneRailActions('FolderTab', duo, railActions);
   const onTabChange = useCallback((tab: FolderListTab) => {
     setTab(tab);
