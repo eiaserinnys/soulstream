@@ -36,7 +36,7 @@ node packages/db-schema/scripts/migrate.mjs fresh-install
 
 The migration history starts at `001_baseline.sql`, a comment-only marker for the schema at commit `93cf815748fdf6a62fec06a2b45430c354456dbe`. Later migrations continue from `002_*`.
 
-- A database whose ledger is exactly the 185 rows of that commit is rebased by `apply`: in one transaction the ledger rows are replaced by the single baseline row, and the marker is recorded without being run. Before it deletes them, the executor writes all six ledger columns to `schema-migrations-v1-backup-<timestamp>.tsv` in `HANIEL_BACKUP_DIR`.
+- `apply` accepts the exact 185-row ledger from that commit and the exact 183-row ledger from the public beta (`d7f7868ef9c31533e6a66c6b410c6fa51785df34`). If `HANIEL_BACKUP_DIR` is set, it first saves all six ledger columns to `schema-migrations-v1-backup-<timestamp>.tsv`. In one transaction it applies the two missing v1 changes (the delivery failure webhook and `always_load_tools`) for beta only, then replaces either ledger with the baseline marker without running it.
 - Any other ledger, including a partial or missing one, stops with an error. Apply that commit first, then upgrade.
 - To go back to a release from before the baseline while the ledger still holds only the baseline row, restore the saved rows with `psql` from the backup folder, then deploy that release. After a `002_*` or later migration has been applied, fix forward instead.
 

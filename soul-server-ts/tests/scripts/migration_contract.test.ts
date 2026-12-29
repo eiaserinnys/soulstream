@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest";
 import { CARD_COLOR_KEYS } from "@soulstream/wire-schema/card-colors";
 
 import {
+  LEGACY_BETA_V1_LEDGER_COUNT,
+  LEGACY_BETA_V1_LEDGER_DIGEST,
   LEGACY_V1_LEDGER_COUNT,
   LEGACY_V1_LEDGER_DIGEST,
   LEGACY_V1_REFERENCE_SHA,
@@ -310,6 +312,21 @@ describe("versioned migration contract", () => {
     expect(schema).not.toContain("source_checklist_item_id");
     expect(schema).not.toContain("CREATE TABLE IF NOT EXISTS checklist_sections");
     expect(schema).not.toContain("source_task_item_id");
+  });
+
+  it("rebases the exact public beta ledger and rejects adjacent or altered histories", async () => {
+    const migrations = await loadMigrationManifest();
+    const beta = legacyV1Ledger.slice(0, 183);
+    expect(buildMigrationPlan(migrations, beta, current)).toEqual({
+      state: "current", bootstrap: [], pending: migrations, rebase: true,
+    });
+    expect(LEGACY_BETA_V1_LEDGER_COUNT).toBe(183);
+    expect(LEGACY_BETA_V1_LEDGER_DIGEST).toBe("8fc08a07f1eb85ef9d96f6bd27cf11cbef79793110d5574d2dee3398c771013a");
+    expect(computeLedgerDigest(beta)).toBe(LEGACY_BETA_V1_LEDGER_DIGEST);
+    const altered = [...beta.slice(0, -1), { ...beta.at(-1)!, checksum: "0".repeat(64) }];
+    for (const ledger of [beta.slice(0, -1), legacyV1Ledger.slice(0, 184), altered]) {
+      expect(() => buildMigrationPlan(migrations, ledger, current)).toThrow(LEGACY_V1_REFERENCE_SHA);
+    }
   });
 
   it("rebases only the exact pinned v1 ledger onto the baseline", async () => {
