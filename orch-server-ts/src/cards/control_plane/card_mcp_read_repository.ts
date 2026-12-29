@@ -1,5 +1,5 @@
 import { parseCardSearchQuery } from "@soulstream/search-contract";
-import { withSearchDeadline } from "../../search/team_deadline.js";
+import { MCP_SEARCH_TIMEOUT_MS, withSearchDeadline } from "../../search/team_deadline.js";
 import type { RepositorySql, SqlClient } from "./card_types.js";
 import { createHash } from "node:crypto";
 import { readCardLinks } from "../card_links.js";
@@ -152,7 +152,7 @@ export class CardMcpReadRepository {
     const strings = parts.filter((_, i) => i % 2 === 0);
     const values = parts.filter((_, i) => i % 2 === 1).map((key) => params[Number(key) - 1]);
     const template = Object.assign(strings, { raw: strings });
-    return withSearchDeadline(this.sql, query.deadlineAt ?? Date.now() + 5000, async (tx: RepositorySql) => {
+    return withSearchDeadline(this.sql, query.deadlineAt ?? Date.now() + MCP_SEARCH_TIMEOUT_MS, async (tx: RepositorySql) => {
       query.signal?.throwIfAborted();
       const pending: Promise<CardMcpSearchRow[]> & { cancel?: () => void } = tx<CardMcpSearchRow[]>(template, ...values);
       const cancel = () => {
@@ -547,7 +547,7 @@ function cardSearchSql(indexed: boolean): string {
       (ARRAY[${cardSearchSources.map((source) => `'${source}'`).join(", ")}])[w.best_priority + 1] AS match_source,
       COALESCE(CASE w.best_priority
         WHEN 0 THEN COALESCE(NULLIF(c.now->>'text', ''), NULLIF(c.request, ''), '#' || c.number)
-        WHEN 1 THEN c.now->>'text'
+        WHEN 1 THEN c.title
         WHEN 2 THEN (SELECT card_items_search_text(jsonb_build_array(entry.item))
           FROM jsonb_array_elements(CASE WHEN jsonb_typeof(c.items) = 'array' THEN c.items ELSE '[]'::jsonb END)
             WITH ORDINALITY AS entry(item, position)

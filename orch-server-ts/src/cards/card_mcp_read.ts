@@ -112,11 +112,18 @@ function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
   return result.data;
 }
 
-function buildCardSearchSnippet(text: string, tokens: readonly string[]): string {
+function buildCardSearchSnippet(text: string, tokens: readonly string[], splitTerms: ReadonlySet<string>): string {
   const normalized = text.replace(/\s+/g, " ").trim();
-  const findMatch = (value: string) => tokens.map((token) => value.indexOf(token.toLowerCase()))
-    .filter((position) => position >= 0)
-    .reduce((first, position) => Math.min(first, position), Number.POSITIVE_INFINITY);
+  const findMatch = (value: string) => {
+    const literalMatch = tokens.map((token) => value.indexOf(token.toLowerCase()))
+      .filter((position) => position >= 0)
+      .reduce((first, position) => Math.min(first, position), Number.POSITIVE_INFINITY);
+    if (Number.isFinite(literalMatch) || splitTerms.size === 0) return literalMatch;
+    for (const term of value.matchAll(/[^\s\p{P}\p{S}]+/gu)) {
+      if (splitTerms.has(term[0])) return term.index;
+    }
+    return Number.POSITIVE_INFINITY;
+  };
   let firstMatch = findMatch(normalized.toLowerCase());
   if (!Number.isFinite(firstMatch)) {
     const canonicalMatch = findMatch(normalized.normalize("NFKC").toLowerCase());
@@ -276,11 +283,12 @@ export class CardMcpReadService {
     this.repository = new CardMcpReadRepository(sql);
   }
 
-  async listCards(input: CardMcpListInput, allowedFolderIds: readonly string[] | null): Promise<CardMcpListResponse> {
+  async listCards(input: CardMcpListInput, allowedFolderIds: readonly string[] | null,
+    options: Pick<CardMcpSearchQuery, "deadlineAt"> = {}): Promise<CardMcpListResponse> {
     const parsed = parseInput(listInputSchema, input);
     if (parsed.query !== undefined) {
       const searched = await this.searchCards({ query: parsed.query, folder_id: parsed.folder_id,
-        status: parsed.status, limit: parsed.limit }, allowedFolderIds);
+        status: parsed.status, limit: parsed.limit }, allowedFolderIds, options);
       return { cards: searched.results, nextCursor: null, truncated: searched.truncated };
     }
     const folderId = parsed.folder_id ?? null;
@@ -334,6 +342,10 @@ export class CardMcpReadService {
       ...parsed.query.trim().split(/\s+/).filter(Boolean),
       ...(parseCardSearchQuery(parsed.query)?.tokens ?? []),
     ];
+    const splitTerms = new Set(query.matchMode === "indexed" ? tokens.flatMap((token) => {
+      const parts = token.normalize("NFKC").toLowerCase().split(/[\p{P}\p{S}]+/u);
+      return parts.length > 1 ? parts.filter(Boolean) : [];
+    }) : []);
     const results = result.rows.map((row) => ({
       ...serializeCardRow({
         id: row.id, number: row.number, folder_id: row.folder_id, title: row.title, status: row.status, now: row.now,
@@ -345,7 +357,7 @@ export class CardMcpReadService {
       archived: row.archived,
       exactNumberPin: row.exact_number_pin,
       matchSource: row.match_source as CardMcpSearchMatchSource,
-      snippet: buildCardSearchSnippet(row.snippet_text, tokens),
+      snippet: buildCardSearchSnippet(row.snippet_text, tokens, splitTerms),
     }));
     return { query: parsed.query, results, truncated: result.truncated };
   }

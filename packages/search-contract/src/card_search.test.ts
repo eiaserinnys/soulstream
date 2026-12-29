@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { buildCardSearchQuery, parseCardSearchQuery } from "./index.js";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { buildCardSearchQuery, parseCardSearchQuery, type CardSearchHit } from "./index.js";
 
 describe("card search contract", () => {
+  it("allows archived cards without a number and now without a question", () => {
+    expectTypeOf<CardSearchHit["number"]>().toEqualTypeOf<number | null>();
+    expectTypeOf<NonNullable<CardSearchHit["now"]>["ask"]>().toEqualTypeOf<string | null | undefined>();
+  });
+
   it("recognizes normalized pure card numbers", () => {
     expect(parseCardSearchQuery(" ＃１２３ ")).toMatchObject({
       exactNumber: 123,

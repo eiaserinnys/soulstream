@@ -214,13 +214,13 @@ export type CardSearchMatchSource =
 
 export interface CardSearchHit {
   id: string;
-  number: number;
+  number: number | null;
   folderId: string;
   folderName: string;
   title: string;
   status: string;
   archived: boolean;
-  now: { text: string; turn?: string; ask?: string } | null;
+  now: { text: string; turn?: string; ask?: string | null } | null;
   assigneeKind: string | null;
   assigneeAgentId: string | null;
   assigneeSessionId: string | null;

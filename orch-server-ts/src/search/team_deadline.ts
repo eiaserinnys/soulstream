@@ -3,6 +3,8 @@ import type { SqlClient } from "../control_plane/control_plane_types.js";
 
 type SearchTransaction = (strings: TemplateStringsArray, ...values: any[]) => unknown;
 
+export const MCP_SEARCH_TIMEOUT_MS = 14_000;
+
 // Keep the timeout local to the transaction so a shared connection is reusable.
 export function withSearchDeadline<T>(
   sql: SqlClient,

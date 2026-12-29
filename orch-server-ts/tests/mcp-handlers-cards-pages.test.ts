@@ -222,13 +222,19 @@ describe("card MCP execution", () => {
   it("routes card search through the read service and forwards list query mode", async () => {
     const h = cardHarness([{ id: "folder-1" }, { id: "child-1", parentFolderId: "folder-1" }, { id: "folder-2" }],
       { restricted: true, allowedFolderIds: ["folder-1"] });
-    await call(h.options, "search_cards", { query: "키워드", folder_id: "child-1", status: "running", limit: 7 });
-    expect(h.mcpRead.searchCards).toHaveBeenCalledWith({ query: "키워드", folder_id: "child-1", status: "running", limit: 7 },
-      ["folder-1", "child-1"], { deadlineAt: expect.any(Number) });
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+    try {
+      await call(h.options, "search_cards", { query: "키워드", folder_id: "child-1", status: "running", limit: 7 });
+      expect(h.mcpRead.searchCards).toHaveBeenCalledWith({ query: "키워드", folder_id: "child-1", status: "running", limit: 7 },
+        ["folder-1", "child-1"], { deadlineAt: 15_000 });
 
-    await call(h.options, "list_cards", { query: "키워드", cursor: "ignored", all: true });
-    expect(h.mcpRead.listCards).toHaveBeenLastCalledWith({ query: "키워드", cursor: "ignored", all: true },
-      ["folder-1", "child-1"]);
+      await call(h.options, "list_cards", { query: "키워드", cursor: "ignored", all: true });
+      expect(h.mcpRead.listCards).toHaveBeenLastCalledWith({ query: "키워드", cursor: "ignored", all: true },
+        ["folder-1", "child-1"], { deadlineAt: 15_000 });
+      expect(h.mcpRead.allowedSearchFolders.mock.calls.map(([, deadline]) => deadline)).toEqual([15_000, 15_000]);
+    } finally {
+      clock.mockRestore();
+    }
   });
   it("passes the caller's accessible folders into predecessor writes", async () => {
     const h = cardHarness([{ id:"folder-1" },{ id:"child-1",parentFolderId:"folder-1" },{ id:"folder-2" }],

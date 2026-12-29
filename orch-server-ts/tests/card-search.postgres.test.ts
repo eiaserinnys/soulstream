@@ -210,6 +210,18 @@ it("applies HTTP authentication, folder access, archive filters, audit, and time
   });
   const get = (path: string) => app.inject({ url: path, headers: { person: "member" } });
   try {
+    await db.sql`INSERT INTO cards(id,folder_id,title,position_key,status,archived,number,now) VALUES
+      ('nullable-hit','visible','Nullablefixture','nullable-hit','done',true,NULL,
+        '{"text":"Archived card","turn":"agent","ask":null}'::jsonb),
+      ('title-snippet','visible','Titlefixture match','title-snippet','todo',false,12001,NULL)`;
+    expect((await get("/api/cards/search?q=nullablefixture&includeArchived=true")).json()).toMatchObject({
+      results: [{ id: "nullable-hit", number: null, now: { ask: null } }],
+    });
+    expect((await get("/api/cards/search?q=titlefixture")).json()).toMatchObject({
+      results: [{ id: "title-snippet", now: null, matchSource: "title", snippet: "Titlefixture match" }],
+    });
+    expect((await cardHandlers.search_cards({ cards: cardOptions() }, { query: "titlefixture" })).structuredContent)
+      .toMatchObject({ results: [{ id: "title-snippet", matchSource: "title", snippet: "Titlefixture match" }] });
     expect((await app.inject("/api/cards/search?q=oracle")).statusCode).toBe(401);
     expect((await get("/api/cards/search?q=oracle&folderId=hidden")).statusCode).toBe(403);
     expect((await get("/api/cards/search?q=oracle&limit=51")).statusCode).toBe(400);
@@ -389,10 +401,14 @@ it("requires all indexed terms in the same field for a single search token", asy
   await db.sql`INSERT INTO folders(id,name) VALUES ('separate-terms','Separate terms')`;
   await db.sql`INSERT INTO cards(id,folder_id,title,request,brief,position_key,status) VALUES
     ('split-terms','separate-terms','Boundary','follow','up','split-terms','todo'),
-    ('joined-terms','separate-terms','Boundary','follow','up and follow','joined-terms','todo')`;
+    ('joined-terms','separate-terms','Boundary','follow',${'background '.repeat(30) + 'up and follow'},'joined-terms','todo')`;
   const result = await repo.searchCards(query("follow-up", {
     matchMode: "indexed", folderId: "separate-terms", allowedFolderIds: ["separate-terms"],
   }));
   expect(result.rows.map(({ id, match_source }) => ({ id, match_source })))
     .toEqual([{ id: "joined-terms", match_source: "brief" }]);
+  const search = await cardService.mcpRead.searchCards(
+    { query: "follow-up", folder_id: "separate-terms" }, ["separate-terms"], { matchMode: "indexed" },
+  );
+  expect(search.results).toMatchObject([{ id: "joined-terms", snippet: expect.stringContaining("up and follow") }]);
 });
