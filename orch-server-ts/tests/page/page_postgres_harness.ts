@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import postgres from "postgres";
 
-import { acquireTestDatabase } from "../../../packages/db-schema/scripts/test-database-lease.mjs";
+import { acquireFixture } from "../../../packages/db-schema/scripts/test-database-lease.mjs";
 import type { LivePostgresSql } from "../../src/runtime/live_db_sql.js";
 import { installCurrentAuditSchema, installCurrentObjects, installCurrentSchema, readCurrentSchemaSql } from "../helpers/schema_test_setup.js";
 
@@ -27,36 +27,47 @@ export interface PagePostgresHarnessOptions {
 export async function createPagePostgresHarness(
   options: PagePostgresHarnessOptions = {},
 ): Promise<PagePostgresHarness> {
-  const lease = await acquireTestDatabase();
+  const ddlSql: string[] = [];
+  if (!options.currentSchema) {
+    await createReducedSchema({ unsafe(statement: string) { ddlSql.push(statement); } } as unknown as ReturnType<typeof postgres>);
+  }
+  const lease = await acquireFixture(options.currentSchema ? {} : {
+    schemaKind: "page", ddlSql, fixtureOwnerSeed: "",
+    homeFolders047: options.homeFolders
+      ? await readFile(new URL("../../../packages/db-schema/sql/migrations/047_home_page_folders.sql", import.meta.url), "utf8")
+      : "",
+  });
   try {
-    return await connect(lease.url, options, lease.release);
+    return await connect(lease.url, lease.schema, options, lease.release);
   } catch (error) {
-    lease.release();
+    await lease.release();
     throw error;
   }
 }
 
 async function connect(
-  url: string,
+  url: string, clonedSchema: string | undefined,
   options: PagePostgresHarnessOptions,
   releaseLease?: () => void,
 ): Promise<PagePostgresHarness> {
-  const schema = `page_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-  const bootstrapSql = postgres(url, { max: 1, idle_timeout: 1, onnotice: () => {} });
-  try {
-    await waitForPostgres(bootstrapSql);
-    await bootstrapSql.unsafe(`CREATE SCHEMA ${schema}`);
-    await bootstrapSql.unsafe(`SET search_path TO ${schema}`);
-    if (options.currentSchema) await installCurrentSchema(bootstrapSql);
-    else await createReducedSchema(bootstrapSql);
-    if (options.homeFolders && !options.currentSchema) {
-      await bootstrapSql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/047_home_page_folders.sql", import.meta.url), "utf8"));
+  const schema = clonedSchema ?? `page_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  if (!clonedSchema) {
+    const bootstrapSql = postgres(url, { max: 1, idle_timeout: 1, onnotice: () => {} });
+    try {
+      await waitForPostgres(bootstrapSql);
+      await bootstrapSql.unsafe(`CREATE SCHEMA ${schema}`);
+      await bootstrapSql.unsafe(`SET search_path TO ${schema}`);
+      if (options.currentSchema) await installCurrentSchema(bootstrapSql);
+      else await createReducedSchema(bootstrapSql);
+      if (options.homeFolders && !options.currentSchema) {
+        await bootstrapSql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/047_home_page_folders.sql", import.meta.url), "utf8"));
+      }
+    } catch (error) {
+      if (!clonedSchema) await dropSchema(url, schema);
+      throw error;
+    } finally {
+      await bootstrapSql.end({ timeout: 2 });
     }
-  } catch (error) {
-    await dropSchema(url, schema);
-    throw error;
-  } finally {
-    await bootstrapSql.end({ timeout: 2 });
   }
 
   const sql = postgres(url, {
@@ -90,7 +101,7 @@ async function connect(
     await peerSql.end({ timeout: 2 });
     await concurrentSql.end({ timeout: 2 });
     await lockSql.end({ timeout: 2 });
-    await dropSchema(url, schema);
+    if (!clonedSchema) await dropSchema(url, schema);
     throw error;
   }
   return {
@@ -112,9 +123,9 @@ async function connect(
         ]);
       } finally {
         try {
-          await dropSchema(url, schema);
+          if (!clonedSchema) await dropSchema(url, schema);
         } finally {
-          releaseLease?.();
+          await releaseLease?.();
         }
       }
     },

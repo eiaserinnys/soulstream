@@ -2,7 +2,7 @@ import { installFixtureOwner } from "./helpers/schema_test_setup.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
-import { acquireTestDatabase } from "../../packages/db-schema/scripts/test-database-lease.mjs";
+import { acquireFixture } from "../../packages/db-schema/scripts/test-database-lease.mjs";
 export interface FullSchemaPostgresHarness {
   sql: ReturnType<typeof postgres>;
   connect(): ReturnType<typeof postgres>;
@@ -12,39 +12,41 @@ export interface FullSchemaPostgresHarness {
 export async function createFullSchemaPostgresHarness(
   options: { serialKey?: string } = {},
 ): Promise<FullSchemaPostgresHarness> {
-  const lease = await acquireTestDatabase();
+  const lease = await acquireFixture();
   try {
-    return await connect(lease.url, lease.controlUrl, lease.release, options.serialKey);
+    return await connect(lease.url, lease.schema, lease.controlUrl, lease.release, options.serialKey);
   } catch (error) {
-    lease.release();
+    await lease.release();
     throw error;
   }
 }
 
 async function connect(
-  url: string,
+  url: string, clonedSchema: string | undefined,
   controlUrl: string,
   releaseLease: () => void,
   serialKey?: string,
 ): Promise<FullSchemaPostgresHarness> {
   const lock = serialKey ? await acquireSerialLock(controlUrl, serialKey) : undefined;
   try {
-    const schema = `board_yjs_seed_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-    const bootstrap = postgres(url, { max: 1, idle_timeout: 1, onnotice: () => {} });
-    try {
-      await waitForPostgres(bootstrap);
-      await bootstrap.unsafe(`CREATE SCHEMA ${schema}`);
-      await bootstrap.unsafe(`SET search_path TO ${schema}`);
-      const schemaSql = readFileSync(fileURLToPath(
-        new URL("../../packages/db-schema/sql/schema.sql", import.meta.url),
-      ), "utf8");
-      await bootstrap.unsafe(schemaSql);
-      await installFixtureOwner(bootstrap);
-    } catch (error) {
-      await dropSchema(url, schema);
-      throw error;
-    } finally {
-      await bootstrap.end({ timeout: 2 });
+    const schema = clonedSchema ?? `board_yjs_seed_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    if (!clonedSchema) {
+      const bootstrap = postgres(url, { max: 1, idle_timeout: 1, onnotice: () => {} });
+      try {
+        await waitForPostgres(bootstrap);
+        await bootstrap.unsafe(`CREATE SCHEMA ${schema}`);
+        await bootstrap.unsafe(`SET search_path TO ${schema}`);
+        const schemaSql = readFileSync(fileURLToPath(
+          new URL("../../packages/db-schema/sql/schema.sql", import.meta.url),
+        ), "utf8");
+        await bootstrap.unsafe(schemaSql);
+        await installFixtureOwner(bootstrap);
+      } catch (error) {
+        if (!clonedSchema) await dropSchema(url, schema);
+        throw error;
+      } finally {
+        await bootstrap.end({ timeout: 2 });
+      }
     }
 
     const connectionOptions = {
@@ -57,7 +59,7 @@ async function connect(
       await waitForPostgres(sql);
     } catch (error) {
       await sql.end({ timeout: 2 });
-      await dropSchema(url, schema);
+      if (!clonedSchema) await dropSchema(url, schema);
       throw error;
     }
     return {
@@ -68,10 +70,10 @@ async function connect(
           await sql.end({ timeout: 2 });
         } finally {
           try {
-            await dropSchema(url, schema);
+            if (!clonedSchema) await dropSchema(url, schema);
           } finally {
             await lock?.end({ timeout: 2 });
-            releaseLease?.();
+            await releaseLease?.();
           }
         }
       },

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import postgres from "postgres";
 
-import { acquireTestDatabase } from "../../../packages/db-schema/scripts/test-database-lease.mjs";
+import { acquireFixture } from "../../../packages/db-schema/scripts/test-database-lease.mjs";
 
 type PostgresSql = ReturnType<typeof postgres>;
 export type HarnessSql = PostgresSql & {
@@ -30,20 +30,20 @@ export const hasFullSchemaPostgresBackend =
   || spawnSync("docker", ["--version"], { stdio: "ignore" }).status === 0;
 
 export async function createFullSchemaPostgresHarness(): Promise<FullSchemaPostgresHarness> {
-  const lease = await acquireTestDatabase();
+  const lease = await acquireFixture({ fixtureOwnerSeed: "INSERT INTO users (email, is_admin) VALUES ('harness-owner@example.test', TRUE)" });
   try {
-    return await connect(lease.url, lease.release);
+    return await connect(lease.url, lease.schema, lease.release);
   } catch (error) {
-    lease.release();
+    await lease.release();
     throw error;
   }
 }
 
 async function connect(
-  url: string,
+  url: string, clonedSchema: string | undefined,
   releaseLease: (() => void) | undefined,
 ): Promise<FullSchemaPostgresHarness> {
-  const schema = `container_browse_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  const schema = clonedSchema ?? `container_browse_${Date.now()}_${Math.random().toString(36).slice(2)}`;
   const sql = widenJson(postgres(url, {
     max: 1,
     idle_timeout: 1,
@@ -51,13 +51,15 @@ async function connect(
   }));
   const peers: HarnessSql[] = [];
   await waitForPostgres(sql);
-  await sql.unsafe(`CREATE SCHEMA ${schema}`);
-  const schemaSql = readFileSync(
-    fileURLToPath(new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url)),
-    "utf8",
-  );
-  await sql.unsafe(schemaSql);
-  await sql`INSERT INTO users (email, is_admin) VALUES ('harness-owner@example.test', TRUE)`;
+  if (!clonedSchema) {
+    await sql.unsafe(`CREATE SCHEMA ${schema}`);
+    const schemaSql = readFileSync(
+      fileURLToPath(new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url)),
+      "utf8",
+    );
+    await sql.unsafe(schemaSql);
+    await sql`INSERT INTO users (email, is_admin) VALUES ('harness-owner@example.test', TRUE)`;
+  }
   const scopedUrl = new URL(url);
   scopedUrl.searchParams.set("options", `-csearch_path=${schema}`);
   return {
@@ -75,10 +77,10 @@ async function connect(
     async cleanup() {
       try {
         await Promise.all(peers.map((peer) => peer.end({ timeout: 5 })));
-        await sql.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+        if (!clonedSchema) await sql.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
       } finally {
         await sql.end({ timeout: 5 });
-        releaseLease?.();
+        await releaseLease?.();
       }
     },
   };

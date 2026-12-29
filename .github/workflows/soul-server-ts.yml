@@ -180,6 +180,7 @@ jobs:
 
       - name: Test PostgreSQL MCP roundtrips against a shared database
         env:
+          SOULSTREAM_TEST_PG_EPHEMERAL: "1"
           TEST_DATABASE_URL: postgresql://shared_test:shared_test@127.0.0.1:5432/shared_test_db
         run: >-
           corepack pnpm --dir soul-server-ts exec vitest run
@@ -193,6 +194,7 @@ jobs:
 
       - name: Test OAuth with shared PostgreSQL schemas and repeat
         env:
+          SOULSTREAM_TEST_PG_EPHEMERAL: "1"
           TEST_DATABASE_URL: postgresql://shared_test:shared_test@127.0.0.1:5432/shared_test_db
         shell: bash
         run: |
@@ -270,6 +272,7 @@ jobs:
 
       - name: Test PostgreSQL full slices sequentially
         env:
+          SOULSTREAM_TEST_PG_EPHEMERAL: "1"
           TEST_DATABASE_URL: postgresql://shared_test:shared_test@127.0.0.1:5432/shared_test_db
         run: >-
           corepack pnpm --dir soul-server-ts exec vitest run
