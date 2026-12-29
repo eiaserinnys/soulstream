@@ -325,13 +325,17 @@ export async function personalAnswer(
 // The card lock serializes assistant drafts with a person's answer or Send.
 export async function storeAssistantDraft(sql: RepositorySql, cardId: string, session: string, text: string) {
   const who = await identify({ sql } as SearchDependencies, session);
-  if (!("id" in who) || !(await multiUserState(sql as unknown as LivePostgresSql, true)).enabled) return;
+  if (!("id" in who)) return;
+  const [preferences] = await sql<{ language: string }[]>`SELECT p.prefs->>'language' AS language
+    FROM users u JOIN user_preferences p ON p.email=u.email WHERE u.id=${who.id}`;
+  const denied = { error: personalAnswerCopy(preferences?.language).denied };
+  if (!(await multiUserState(sql as unknown as LivePostgresSql, true)).enabled) return denied;
   const [ask] = await sql`WITH RECURSIVE chain AS (
     SELECT session_id,caller_session_id FROM sessions WHERE session_id=${session}
     UNION SELECT s.session_id,s.caller_session_id FROM sessions s JOIN chain c ON s.session_id=c.caller_session_id
   ) SELECT 1 FROM chain JOIN steering_launch_invokers m ON m.launch_kind='session'
     AND m.launch_id=${askPrefix} || chain.session_id`;
-  if (ask) return;
+  if (ask) return denied;
   const [card] = await sql<{ link: Link; folder_id: string }[]>`SELECT c.folder_id,op.payload_json->'personalAnswer' AS link
     FROM cards c JOIN folder_operations op ON op.target_id=c.id AND op.folder_id=c.folder_id
     JOIN folders f ON f.id=c.folder_id AND f.kind='home' AND f.home_user_id=${who.id}
@@ -341,7 +345,7 @@ export async function storeAssistantDraft(sql: RepositorySql, cardId: string, se
       AND op.target_kind='card' AND op.operation_type='create_card' AND op.actor_kind='system'
       AND op.idempotency_key='ask-answer:' || (op.payload_json->'personalAnswer'->>'run')
       AND op.payload_json->'personalAnswer'->>'receiver'=${who.id} FOR UPDATE OF c`;
-  if (!card) return;
+  if (!card) return denied;
   const [question] = await sql<{ id: string; previous: string | null }[]>`
     SELECT q.id,op.payload_json->>'previous' AS previous FROM card_questions q
     JOIN folder_operations op ON op.target_id=q.card_id AND op.actor_kind='system'
@@ -349,7 +353,7 @@ export async function storeAssistantDraft(sql: RepositorySql, cardId: string, se
       AND op.payload_json->>'question_id'=q.id AND op.payload_json->>'text'=q.text
     WHERE q.card_id=${cardId} AND q.session_id IS NULL AND q.revision=1 AND q.revised_at IS NULL
       AND q.answer IS NULL AND q.withdrawn_at IS NULL FOR UPDATE OF q`;
-  if (!question) return;
+  if (!question) return denied;
   const copy = messages[card.link.language];
   if (question.previous) return { error: copy.waiting };
   const draft = preview(card.link, text, question.id);

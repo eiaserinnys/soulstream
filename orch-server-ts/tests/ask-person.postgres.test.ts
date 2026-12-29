@@ -167,8 +167,13 @@ it.each(["manual", "assistant"])("only an explicit choice releases the receiver�
       for (const session of ["run", "child", "shared", "visible", "caller", null])
         expect((await propose(session)).isError, String(session)).toBe(true);
       expect((await propose("own", cardId, "external")).isError).toBe(true);
+      await sql`INSERT INTO user_preferences(email,prefs) VALUES ('b@test.org','{"language":"ko"}')
+        ON CONFLICT(email) DO UPDATE SET prefs=EXCLUDED.prefs`;
+      await sql`UPDATE sessions SET folder_id='private' WHERE session_id IN ('run','child')`;
+      for (const session of ["run", "child"]) expect((await propose(session)).isError).toBe(true);
       const missing = await propose("own", "00000000-0000-0000-0000-000000000000");
       expect(missing.isError).toBe(true);
+      expect(missing.content[0]).toMatchObject({ text: "이 질문에는 초안을 작성할 수 없습니다." });
       const ordinary = await cards.createCard({ ...actor, folderId: "b", title: "Ordinary", request: "Check",
         assignee: { kind: "human", userId: receiver } });
       const ordinaryId = String(ordinary.operation.target_id);

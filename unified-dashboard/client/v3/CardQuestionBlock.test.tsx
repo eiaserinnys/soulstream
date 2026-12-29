@@ -163,3 +163,18 @@ it.each(["", "\n\n```\nanswer\n```", "\n~~~\nanswer\n~~~"])("clamps only ordinar
   expect(!!container.querySelector(".v3-card-three-lines")).toBe(!suffix);
   expect(!!container.querySelector("[data-question-body-more]")).toBe(!suffix);
 });
+
+it("renders a tall approval draft without an inner height limit", async () => {
+  const draft = "Please confirm the schedule.\n".repeat(24);
+  const background = "Send this answer?\n\n```\n" + draft + "```";
+  await act(() => root.render(<CardQuestionBody view={{ ...view([]), background }} portraitUrl={null} bodyClamp />));
+  const block = container.querySelector('pre[data-markdown-code-layout="document"]');
+  expect(block?.textContent?.trim()).toBe(draft.trim());
+  expect(container.querySelector("[data-question-body-more]")).toBeNull();
+});
+
+it("keeps an ordinary long question with nested list items collapsible", async () => {
+  const background = "- Review the schedule\n    - Check the time\n".repeat(5);
+  await act(() => root.render(<CardQuestionBody view={{ ...view([]), background }} portraitUrl={null} bodyClamp />));
+  expect(container.querySelector("[data-question-body-more]")).not.toBeNull();
+});
