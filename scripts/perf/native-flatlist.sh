@@ -13,4 +13,9 @@ for round in {1..5}; do
   adb shell input swipe "$x" "$((height*3/4))" "$x" "$((height/4))" 600
   adb shell input swipe "$x" "$((height/4))" "$x" "$((height*3/4))" 600
 done
-adb shell dumpsys gfxinfo "$package" framestats > "$surface-$(date +%s).txt"
+output=${3:-}
+if [[ -z $output ]]; then
+  output=$(mktemp "/tmp/${surface}-framestats.XXXXXX")
+fi
+adb shell dumpsys gfxinfo "$package" framestats > "$output"
+printf "%s\n" "$output"

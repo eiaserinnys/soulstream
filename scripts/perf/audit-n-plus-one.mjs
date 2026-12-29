@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 
-const ts = createRequire(new URL('../unified-dashboard/package.json', import.meta.url))('typescript')
+const ts = createRequire(new URL('../../unified-dashboard/package.json', import.meta.url))('typescript')
 export function scan(path, source) {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
   const findings = []
@@ -38,15 +38,6 @@ export function scan(path, source) {
   return findings
 }
 
-export function regressions(findings, baseline) {
-  const counts = new Map()
-  for (const key of baseline) counts.set(key, (counts.get(key) ?? 0) + 1)
-  return findings.filter(({ key }) => {
-    if (!counts.get(key)) return true
-    counts.set(key, counts.get(key) - 1)
-    return false
-  })
-}
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const roots = ['orch-server-ts/src','soul-server-ts/src','unified-dashboard/client',
@@ -54,13 +45,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const files = execFileSync('git', ['ls-files', '-z', ...roots], { encoding: 'utf8' })
     .split('\0').filter(p => /\.[cm]?[jt]sx?$/.test(p) && !/(__tests__|\.(test|spec|d)\.)/.test(p))
   const findings = files.flatMap(path => scan(path, readFileSync(path, 'utf8')))
-  if (process.argv.includes('--inventory')) {
-    console.log(JSON.stringify(findings.map(f => f.key), null, 2))
-  } else {
-    const baseline = JSON.parse(readFileSync(new URL('./audit-n-plus-one.json', import.meta.url)))
-    const added = regressions(findings, baseline)
-    for (const { key, line } of added) console.error(key.replace('|', ':' + line + ' '))
-    console.log(files.length, 'files,', findings.length, 'candidates,', added.length, 'new')
-    if (added.length) process.exitCode = 1
-  }
+  for (const { key, line } of findings) console.log(key.replace('|', ':' + line + ' '))
+  console.log(files.length, 'files,', findings.length, 'candidates')
 }

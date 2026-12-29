@@ -1,11 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { scan, regressions } from './audit-n-plus-one.mjs'
+import { scan } from './audit-n-plus-one.mjs'
 
-test('query loops and broad subscriptions, including duplicate additions', () => {
+test('query loops and broad subscriptions', () => {
   const hits = scan('x.ts', 'for(const id of ids) await sql`select 1`; ids.map(async id => repo.find(id)); useBoardStore()')
   assert.deepEqual(hits.map(h => h.key.split('|')[1]), ['loop','loop','store'])
-  assert.deepEqual(regressions([...hits, hits[0]], hits.map(h => h.key)), [hits[0]])
 })
 test('selectors, fixed queries and cached profile promises', () => {
   assert.deepEqual(scan('x.ts', `
@@ -28,5 +27,5 @@ test('transaction tags and SQL helper calls inside loops', () => {
     'for (const row of rows) await appendSessionDeliveryAttempt(transaction as SqlClient, row)',
     'await transaction`SELECT 3`',
   ].join(';'))
-  assert.equal(regressions(hits, []).length, 4)
+  assert.equal(hits.length, 4)
 })

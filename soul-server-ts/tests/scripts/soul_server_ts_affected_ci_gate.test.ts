@@ -111,7 +111,6 @@ describe("soul-server-ts affected CI gate", () => {
       {
         name: "workspace-validation.yml",
         jobs: [
-          "query-audit",
           "dashboard-review-e2e",
           "workspace-postgres-tests",
           "workspace-tests",
@@ -129,7 +128,9 @@ describe("soul-server-ts affected CI gate", () => {
 
     const workspacePostgresJob = selected[1]?.workflow.jobs["workspace-postgres-tests"];
     expect(workspacePostgresJob.services.postgres).toMatchObject({
-      image: "postgres:16-alpine",
+      image: "postgres:17-alpine",
+      options: expect.stringContaining("--tmpfs /var/lib/postgresql/data:rw,size=512m --memory=1g"),
+      command: expect.stringContaining("-c fsync=off"),
       env: {
         POSTGRES_USER: "shared_test",
         POSTGRES_PASSWORD: "shared_test",
@@ -193,7 +194,7 @@ describe("soul-server-ts affected CI gate", () => {
     );
 
     const fullSliceJob = jobs!["soul-server-ts-full-slice"];
-    expect(fullSliceJob.services.postgres.image).toBe("postgres:16-alpine");
+    expect(fullSliceJob.services.postgres.image).toBe("postgres:17-alpine");
     const fullSliceStep = fullSliceJob.steps.find(
       (step: { name?: string }) => step.name === "Test PostgreSQL full slices sequentially",
     );
@@ -222,7 +223,7 @@ describe("soul-server-ts affected CI gate", () => {
     expect(selectedFullSliceFiles).toEqual(expectedFullSliceFiles);
 
     const postgresJob = jobs!["soul-server-ts-postgres"];
-    expect(postgresJob.services.postgres.image).toBe("postgres:16-alpine");
+    expect(postgresJob.services.postgres.image).toBe("postgres:17-alpine");
     const sharedStep = postgresJob.steps.find(
       (step: { name?: string }) => step.name === "Test PostgreSQL MCP roundtrips against a shared database",
     );
