@@ -156,3 +156,26 @@ it("opens a question image attachment through the shared viewer with its metadat
   expect(viewer?.querySelector(".chat-image-viewer-title")?.textContent).toBe("화면.png");
   expect(viewer?.querySelector<HTMLImageElement>("img")?.getAttribute("src")).toBe(imageAttachment.previewUrl);
 });
+
+it.each(["", "\n\n```\nanswer\n```", "\n~~~\nanswer\n~~~"])("clamps ordinary long questions %s", async suffix => {
+  const background = "x".repeat(121) + suffix;
+  await act(() => root.render(<CardQuestionBody view={{...view([]), background}} portraitUrl={null} bodyClamp />));
+  expect(container.querySelector(".v3-card-three-lines")).not.toBeNull();
+  expect(container.querySelector("[data-question-body-more]")).not.toBeNull();
+  if (suffix) expect(container.querySelector("pre.max-h-60")).not.toBeNull();
+});
+
+it("renders a tall approval draft without an inner height limit", async () => {
+  const draft = "Please confirm the schedule.\n".repeat(24);
+  const background = "Send this answer?\n\n```\n" + draft + "```";
+  await act(() => root.render(<CardQuestionBody view={{ ...view([]), background, answerPreview: true }} portraitUrl={null} bodyClamp />));
+  const block = container.querySelector('pre[data-markdown-code-layout="document"]');
+  expect(block?.textContent?.trim()).toBe(draft.trim());
+  expect(container.querySelector("[data-question-body-more]")).toBeNull();
+});
+
+it("keeps an ordinary long question with nested list items collapsible", async () => {
+  const background = "- Review the schedule\n    - Check the time\n".repeat(5);
+  await act(() => root.render(<CardQuestionBody view={{ ...view([]), background }} portraitUrl={null} bodyClamp />));
+  expect(container.querySelector("[data-question-body-more]")).not.toBeNull();
+});
