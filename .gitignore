@@ -13,9 +13,12 @@ venv/
 
 # IDE
 .vscode/
+*.tsbuildinfo
 .idea/
 
 # Node
+# pnpm test:affected, test:local and build:local default NODE_COMPILE_CACHE to
+# ~/.cache/soulstream-node-compile-cache. Set it explicitly to override in CI.
 node_modules/
 
 # Local data

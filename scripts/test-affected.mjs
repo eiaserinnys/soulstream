@@ -1,5 +1,6 @@
+import { runWorkspaceScript } from './local-command.mjs';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, globSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { decidePostgresTests, isPostgresTestFile } from '../packages/db-schema/scripts/postgres-test-policy.mjs';
@@ -23,13 +24,14 @@ function parseArgs(argv) {
   let hasBase = false;
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === '--list') options.list = true;
+    else if (argv[index] === '--strict-missing-deps') options.strictMissingDeps = true;
     else if (argv[index] === '--base' && argv[index + 1] && !argv[index + 1].startsWith('--')) {
       options.base = argv[++index];
       hasBase = true;
     } else if (argv[index] === '--files' && !options.files) {
       options.files = [];
       while (argv[index + 1] && !argv[index + 1].startsWith('--')) options.files.push(argv[++index]);
-    } else throw new InputError('사용법: node scripts/test-affected.mjs [--base <ref>] [--list] | --files <경로...>');
+    } else throw new InputError('사용법: node scripts/test-affected.mjs [--base <ref>] [--list] [--strict-missing-deps] | --files <경로...>');
   }
   if (options.files && (options.files.length === 0 || options.list || hasBase)) {
     throw new InputError('--files에는 경로가 필요하며 --base, --list와 함께 쓸 수 없다');
@@ -198,27 +200,204 @@ function printAffected(root, names) {
   for (const line of [...output].sort()) console.log(line);
 }
 
-function vitestArguments(files) {
-  return ['pnpm', 'exec', 'vitest', 'related', '--run', '--passWithNoTests', '--minWorkers=1', '--maxWorkers=2', ...files];
+const appImports = new Set(['chat-ui', 'i18n', 'search-contract', 'soul-ui', 'wire-schema']);
+const config = /^(?:tsconfig.*\.json|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|package-lock\.json|(?:jest|vitest|vite)\.config\..+)$/;
+
+const fullSuiteInputs = new Set([
+  'soul-app/app.json',
+  'soul-app/eas.json',
+  'soul-app/jest.setup.js',
+  'soul-app/scripts/jest-chat-ui-resolver.cjs',
+  'chrome-extension/test/setup.ts',
+]);
+const cardRenderer = 'plugins/chatgpt-card-renderer';
+const standaloneTests = new Map([
+  ['install', 'tests/*.test.mjs'],
+  ['portable-node', 'tests/*.test.mjs'],
+  ['.github/scripts', 'check-ci-paths.test.mjs'],
+  [cardRenderer, 'test/*.test.ts'],
+]);
+const appJest = 'node_modules/jest/bin/jest.js';
+
+const sourceFile = /\.[cm]?[jt]sx?$/;
+
+// Include non-workspace plugin trees and use the same key for .js imports
+// and their .ts sources, even when the changed source was deleted.
+function dependencyGraph(root, workspace) {
+  const directories = new Set([...workspace.values()].map(pkg => pkg.directory));
+  function owner(file) {
+    const [first, second] = rel(root, file).split('/');
+    const top = path.join(root, first);
+    if (directories.has(top)) return top;
+    const nested = second && path.join(top, second);
+    if (directories.has(nested) || (first === 'plugins' && second)) return nested;
+    return file.replace(sourceFile, '');
+  }
+
+  const consumers = new Map();
+  const testReaders = new Map();
+  const dependencies = new Map();
+  function connect(dependency, consumer) {
+    if (dependency === consumer) return;
+    if (!consumers.has(dependency)) consumers.set(dependency, new Set());
+    consumers.get(dependency).add(consumer);
+    if (!dependencies.has(consumer)) dependencies.set(consumer, new Set());
+    dependencies.get(consumer).add(dependency);
+  }
+  for (const { directory, manifest } of workspace.values()) {
+    const deps = { ...manifest.dependencies, ...manifest.devDependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies };
+    for (const name of Object.keys(deps)) {
+      const dependency = workspace.get(name);
+      if (dependency) connect(dependency.directory, directory);
+    }
+  }
+
+  const files = git(root, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']);
+  for (const name of files.split('\0')) {
+    if (!sourceFile.test(name)) continue;
+    const file = path.join(root, name);
+    if (!existsSync(file)) continue;
+    const consumer = owner(file);
+    const text = readFileSync(file, 'utf8');
+    if (!text.includes('./')) continue;
+    for (const match of text.matchAll(IMPORT_LITERAL)) {
+      const specifier = match[2] ?? match[4];
+      if (!specifier.startsWith('.')) continue;
+      const target = path.resolve(path.dirname(file), specifier);
+      const dependency = owner(target);
+      if (!TEST_FILE.test(name)) {
+        connect(dependency, consumer);
+      } else if (dependency !== consumer) {
+        if (!testReaders.has(dependency)) testReaders.set(dependency, new Set());
+        testReaders.get(dependency).add(consumer);
+      }
+    }
+  }
+  return { owner, consumers, dependencies, testReaders };
 }
 
 function plan(root, base) {
   const changed = changedFiles(root, base);
-  const existing = changed.filter((file) => existsSync(file));
+  const workspace = workspacePackages(root);
   const packages = vitestPackages(root);
   const matches = readerMatches(root, packages, changed);
   const postgres = decidePostgresTests();
-  const addedTests = new Map(packages.map((directory) => [directory, new Set()]));
   const deferred = new Set();
-  for (const { directory, testFile } of matches) {
-    if (postgres.excludePostgres && isPostgresTestFile(testFile)) deferred.add(testFile);
-    else addedTests.get(directory).add(testFile);
+  const selected = new Map();
+  const app = path.join(root, 'soul-app');
+  const scripts = path.join(root, 'scripts');
+  const testable = new Set([...workspace.values()].filter(pkg => pkg.manifest.scripts?.test).map(pkg => pkg.directory));
+  const { owner, consumers, dependencies, testReaders } = dependencyGraph(root, workspace);
+
+  const appRoots = new Set([...workspace.values()].map(pkg => pkg.directory)
+    .filter(directory => path.dirname(directory) === path.join(root, 'packages') && appImports.has(path.basename(directory))));
+  for (const directory of appRoots) {
+    for (const dependency of dependencies.get(directory) ?? []) {
+      if (existsSync(path.join(dependency, 'package.json'))) appRoots.add(dependency);
+    }
   }
-  const runs = packages.map((directory) => ({
-    directory,
-    files: [...new Set([...existing, ...addedTests.get(directory)])],
-  }));
-  return { changed, packages, matches, postgres, deferred: [...deferred].sort(), runs };
+
+  function select(directory, file, full) {
+    if (!selected.has(directory)) selected.set(directory, { files: new Set(), full: false });
+    const selection = selected.get(directory);
+    selection.full ||= full;
+    selection.files.add(file);
+  }
+
+  for (const file of changed) {
+    const name = rel(root, file);
+    const shared = config.test(path.basename(file));
+    const full = shared || fullSuiteInputs.has(name) || !existsSync(file);
+    const affected = new Set([owner(file)]);
+    for (const { directory } of workspace.values()) {
+      if (isWithin(directory, file) || (shared && path.dirname(file) === root)) affected.add(directory);
+    }
+    if (name.startsWith('soul-app/src/component-review/') && name.endsWith('.json')) {
+      affected.add(path.join(root, 'unified-dashboard'));
+    }
+    if (name.startsWith('docs/cards/')) affected.add(path.join(root, 'orch-server-ts'));
+    let covered = isWithin(app, file) || (isWithin(scripts, file) && name.endsWith('.mjs'));
+    for (const directory of standaloneTests.keys()) {
+      if (name.startsWith(directory + '/')) {
+        covered = true;
+        select(path.join(root, directory), file, true);
+      }
+    }
+    // Visual checks are run separately with their browser harness.
+    covered ||= name.startsWith('scripts/visual-check/');
+    // Set iteration visits newly added consumers and terminates even on cycles.
+    for (const directory of affected) {
+      if (packages.includes(directory) || testable.has(directory)) covered = true;
+      select(directory, file, full);
+      for (const consumer of consumers.get(directory) ?? []) affected.add(consumer);
+      if (path.dirname(directory) === path.join(root, 'packages') && appImports.has(path.basename(directory))) {
+        covered = true;
+        select(app, file, full);
+      }
+    }
+    // Test imports select their direct consumer using the original changed file.
+    for (const directory of testReaders.get(owner(file)) ?? []) {
+      covered ||= packages.includes(directory) || testable.has(directory);
+      select(directory, file, full);
+    }
+    if (!covered && sourceFile.test(name) && !matches.some(match => match.file === file)) {
+      throw new InputError('No test owner for changed source: ' + name);
+    }
+    if (isWithin(app, file) || (shared && path.dirname(file) === root)) select(app, file, full);
+    if (isWithin(scripts, file) && name.endsWith('.mjs')) select(scripts, file, true);
+  }
+  for (const { directory, testFile, file } of matches) {
+    if (postgres.excludePostgres && isPostgresTestFile(testFile)) deferred.add(testFile);
+    else select(directory, testFile, !existsSync(file) || config.test(path.basename(file)));
+  }
+
+  const runs = [];
+  const workers = ['--minWorkers=1', '--maxWorkers=2'];
+  for (const { directory, manifest } of workspace.values()) {
+    const selection = selected.get(directory);
+    if (!selection) continue;
+    if (packages.includes(directory)) {
+      const args = selection.full ? ['run', ...workers] :
+        ['related', '--run', '--passWithNoTests', ...workers, ...selection.files];
+      runs.push({ directory, command: ['node', 'node_modules/vitest/vitest.mjs', ...args] });
+    } else if (manifest.scripts?.test) {
+      runs.push({ directory, command: ['corepack', 'pnpm', 'test'] });
+    }
+  }
+  if (selected.has(app)) {
+    const { files, full } = selected.get(app);
+    const args = full ? ['--maxWorkers=2'] : ['--findRelatedTests', '--maxWorkers=2', '--passWithNoTests'];
+    if (!full) {
+      // Index workspace dependencies while keeping test discovery inside the app.
+      if (appRoots.size) {
+        args.push('--roots', app, ...appRoots, '--testMatch',
+          '<rootDir>/**/__tests__/**/*.[jt]s?(x)',
+          '<rootDir>/**/?(*.)+(spec|test).[jt]s?(x)', '--');
+      }
+      args.push(...files);
+    }
+    runs.push({ directory: app, command: ['node', appJest, '--bail', ...args] });
+  }
+  for (const [name, pattern] of standaloneTests) {
+    const directory = path.join(root, name);
+    if (selected.has(directory) && existsSync(directory)) {
+      // Match the installer unit-test CI command. Its PostgreSQL integration
+      // tests run in a separate job with database setup.
+      const cwd = name === 'install' ? root : directory;
+      const target = name === 'install' ? 'install/' + pattern : pattern;
+      const targets = name === 'install' && process.platform === 'win32'
+        ? globSync(target, { cwd, exclude: ['install/tests/install_umask.test.mjs'] }).sort()
+        : [target];
+      if (targets.length) runs.push({ directory, cwd, command: ['node', '--test', '--test-concurrency=2', ...targets] });
+    }
+  }
+  if (selected.has(scripts)) {
+    const tests = testFilesUnder(scripts).filter(file => file.endsWith('.test.mjs') &&
+      (path.dirname(file) === scripts || path.dirname(file) === path.join(scripts, 'tests') ||
+       changed.some(source => path.dirname(source) === path.dirname(file)))).sort();
+    if (tests.length) runs.push({ directory: scripts, cwd: root, command: ['node', '--test', '--test-concurrency=2', ...tests] });
+  }
+  return { changed, matches, postgres, deferred: [...deferred].sort(), runs };
 }
 
 function printPlan(root, { changed, matches, postgres, deferred, runs }) {
@@ -230,17 +409,41 @@ function printPlan(root, { changed, matches, postgres, deferred, runs }) {
     console.log('postgres 시험은 이 노드에 시험 DB가 없어 CI에서만 돈다' + (deferred.length > 0 ? ':' : ''));
     for (const file of deferred) console.log(`  ${rel(root, file)}`);
   }
-  for (const { directory, files } of runs) {
-    console.log(`package ${rel(root, directory)}: corepack ${vitestArguments(files.map((file) => rel(root, file))).join(' ')}`);
+  for (const { directory, command } of runs) {
+    console.log(`package ${rel(root, directory)}: ${command.join(' ')}`);
   }
 }
 
-function runAll(root, { runs }) {
+function runAll(root, { changed, runs }, strictMissingDeps) {
+  const uninstalled = new Set();
+  for (const { directory } of runs) {
+    const name = rel(root, directory);
+    let missing = false;
+    if (name === 'soul-app') {
+      missing = !existsSync(path.join(directory, appJest));
+    } else if (name === cardRenderer) {
+      const manifest = JSON.parse(readFileSync(path.join(directory, 'package.json'), 'utf8'));
+      const dependencies = { ...manifest.dependencies, ...manifest.devDependencies };
+      missing = Object.keys(dependencies).some(dependency =>
+        !existsSync(path.join(directory, 'node_modules', dependency, 'package.json')));
+    }
+    if (!missing) continue;
+    const install = 'Run npm --prefix ' + name + ' ci --include=dev from the repository root.';
+    if (strictMissingDeps || changed.some(file => isWithin(directory, file))) {
+      throw new InputError(name + ' dependencies are missing. ' + install);
+    }
+    uninstalled.add(directory);
+    console.log(name + ' tests deferred (dependencies are uninstalled). ' + install);
+  }
   const results = [];
-  for (const { directory, files } of runs) {
-    if (files.length === 0) continue;
+  for (const { directory, cwd = directory, command: [program, ...args] } of runs) {
+    if (uninstalled.has(directory)) continue;
     console.log(`\n== ${rel(root, directory)} ==`);
-    const result = spawnSync('corepack', vitestArguments(files), { cwd: directory, stdio: 'inherit' });
+    const options = { cwd, stdio: 'inherit' };
+    const result = program === 'corepack'
+      ? runWorkspaceScript('test', options)
+      : spawnSync(process.execPath, args, options);
+    if (result.error) console.error(result.error.message);
     results.push({ name: rel(root, directory), code: result.status ?? 1 });
   }
   console.log('\n패키지별 결과');
@@ -258,7 +461,7 @@ function main() {
   const result = plan(root, options.base);
   printPlan(root, result);
   if (options.list || result.changed.length === 0) return 0;
-  return runAll(root, result);
+  return runAll(root, result, options.strictMissingDeps);
 }
 
 try {
