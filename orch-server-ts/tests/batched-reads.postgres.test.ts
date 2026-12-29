@@ -66,8 +66,8 @@ it("keeps query budgets across owners, readers, references and cyclic mounts", a
       SELECT id,id,CASE WHEN id=${root+"1"} THEN 'd'||id END,'b','paragraph','link','{}',false FROM pages WHERE id LIKE ${root+"%"} AND NOT EXISTS (SELECT 1 FROM blocks WHERE blocks.id=pages.id)`;
     await sql`INSERT INTO block_links(id,source_block_id,link_kind,ordinal,source_start,source_end,target_page_id,target_title,target_title_key)
       SELECT id,id,'mount',1,0,4,CASE WHEN id=${root+"0"} THEN ${root+"1"} ELSE ${root+"0"} END,id,id FROM blocks WHERE id LIKE ${root+"%"} AND NOT EXISTS (SELECT 1 FROM block_links WHERE block_links.id=blocks.id)`;
-    expect(await two(() => resolvePageSessionDefaults(db, root+"0", 1))).toBeNull();
-    expect(await two(() => resolvePageSessionDefaults(db, root+"0"))).toMatchObject({ sourcePageId: root+"1" });
+    expect(await withQueryBudget(sql, { maxQueries: 3 })(() => resolvePageSessionDefaults(db, root+"0", 1))).toBeNull();
+    expect(await withQueryBudget(sql, { maxQueries: 3 })(() => resolvePageSessionDefaults(db, root+"0"))).toMatchObject({ sourcePageId: root+"1" });
   }
 }, 30000);
 
@@ -156,7 +156,7 @@ it("prefers a nearer sibling over a grandparent and terminates without a match",
   await sql`INSERT INTO block_links(id,source_block_id,link_kind,ordinal,source_start,source_end,target_page_id,target_title,target_title_key)
     SELECT src,'entry-'||src,'mount',1,0,4,dst,dst,dst
     FROM (VALUES ('a','leaf'),('b','leaf'),('grand','a'),('leaf','grand')) edges(src,dst)`;
-  const read = (limit: number) => withQueryBudget(sql, { maxQueries: 2 })(() => resolvePageSessionDefaults(db, "leaf", limit));
+  const read = (limit: number) => withQueryBudget(sql, { maxQueries: 3 })(() => resolvePageSessionDefaults(db, "leaf", limit));
   expect(await read(2)).toBeNull();
   expect(await read(4)).toMatchObject({ nodeId: "b" });
   await sql`UPDATE blocks SET properties='{}' WHERE id IN ('defaults-b','defaults-grand')`;

@@ -33,56 +33,56 @@ export async function resolvePageSessionDefaults(
   if (maxPages <= 1) return null;
 
   const folders = readFolders();
-  // UNION visits each directed mount once, even on cycles and diamond graphs.
-  const rows = await sql<(SessionDefaultsRow & { child: string; entry: string })[]>`
-    WITH RECURSIVE mounts(child, page_id, entry, pos) AS (
-      SELECT NULL::text, ${pageId}::text, NULL::text, NULL::text
-      UNION
-      SELECT m.page_id, source.page_id, source.id, source.position_key
-      FROM mounts m
-      JOIN block_links link ON link.link_kind = 'mount'
-      JOIN blocks source ON source.id = link.source_block_id
-      JOIN pages parent ON parent.id = source.page_id
-      LEFT JOIN blocks target ON target.id = link.target_block_id
-      WHERE (link.target_page_id = m.page_id OR target.page_id = m.page_id)
-        AND source.page_id <> m.page_id
-        AND (${folders === null} OR parent.folder_id = ANY(${sql.array(folders ?? [])}::text[]))
-    ), ancestors AS (
-      SELECT DISTINCT m.entry, b.id, b.page_id, b.parent_id, 0 AS depth, ARRAY[b.id]::text[] AS path
-      FROM mounts m JOIN blocks b ON b.id = m.entry
+  // Append newly discovered parents in mount order. The cursor visits each
+  // page once, and the first incoming mount fixes its physical ancestor chain.
+  const mounts = await sql<{ page_id: string; block_id: string }[]>`
+    WITH RECURSIVE walk(ids, entries, cursor_index) AS (
+      SELECT ARRAY[${pageId}]::text[], ARRAY[NULL]::text[], 1
       UNION ALL
-      SELECT a.entry, b.id, b.page_id, b.parent_id, a.depth + 1, a.path || b.id
+      SELECT w.ids || next.ids, w.entries || next.entries, w.cursor_index + 1
+      FROM walk w
+      CROSS JOIN LATERAL (
+        SELECT array_agg(p.page_id ORDER BY p.page_id) AS ids,
+               array_agg(p.block_id ORDER BY p.page_id) AS entries
+        FROM (
+          SELECT source.page_id, (array_agg(source.id ORDER BY source.position_key, source.id))[1] AS block_id
+          FROM block_links link
+          JOIN blocks source ON source.id = link.source_block_id
+          JOIN pages parent ON parent.id = source.page_id
+          LEFT JOIN blocks target ON target.id = link.target_block_id
+          WHERE link.link_kind = 'mount'
+            AND (link.target_page_id = w.ids[w.cursor_index] OR target.page_id = w.ids[w.cursor_index])
+            AND NOT source.page_id = ANY(w.ids)
+            AND (${folders === null} OR parent.folder_id = ANY(${sql.array(folders ?? [])}::text[]))
+          GROUP BY source.page_id ORDER BY source.page_id
+          LIMIT ${maxPages}::int - cardinality(w.ids)
+        ) p
+      ) next
+      WHERE w.cursor_index <= cardinality(w.ids) AND cardinality(w.ids) < ${maxPages}
+    )
+    SELECT ids[i] AS page_id, entries[i] AS block_id
+    FROM (SELECT * FROM walk ORDER BY cursor_index DESC LIMIT 1) last_step
+    CROSS JOIN LATERAL generate_series(2, cardinality(ids)) i ORDER BY i`;
+  if (!mounts.length) return null;
+
+  const rows = await sql<readonly SessionDefaultsRow[]>`
+    WITH RECURSIVE ancestors AS (
+      SELECT b.id, b.page_id, b.parent_id, input.ord, 0 AS depth, ARRAY[b.id]::text[] AS path
+      FROM unnest(${sql.array(mounts.map(m => m.block_id))}::text[],
+                  ${sql.array(mounts.map(m => m.page_id))}::text[])
+        WITH ORDINALITY AS input(block_id, page_id, ord)
+      JOIN blocks b ON b.id = input.block_id AND b.page_id = input.page_id
+      UNION ALL
+      SELECT b.id, b.page_id, b.parent_id, a.ord, a.depth + 1, a.path || b.id
       FROM ancestors a JOIN blocks b ON b.id = a.parent_id AND b.page_id = a.page_id
       WHERE NOT b.id = ANY(a.path)
     )
-    SELECT m.child, m.page_id, m.entry, b.id, CASE WHEN b.block_type = 'session_defaults' THEN b.properties ELSE '{}'::jsonb END AS properties, b.position_key
-    FROM mounts m JOIN ancestors a ON a.entry = m.entry JOIN blocks b ON b.id = a.id
-    WHERE a.depth = 0 OR b.block_type = 'session_defaults'
-    ORDER BY m.page_id, m.pos, m.entry, a.depth`;
-
-  // The first incoming mount decides which ancestor chain applies to a page.
-  const parents = new Map<string, Map<string, typeof rows>>();
+    SELECT b.id, b.page_id, b.properties, b.position_key
+    FROM ancestors a JOIN blocks b ON b.id = a.id
+    WHERE b.block_type = 'session_defaults' ORDER BY a.ord, a.depth`;
   for (const row of rows) {
-    const entries = parents.get(row.child) ?? new Map<string, typeof rows>();
-    const chain = entries.get(row.entry) ?? [];
-    chain.push(row);
-    entries.set(row.entry, chain);
-    parents.set(row.child, entries);
-  }
-  const visited = new Set([pageId]);
-  const queue = [pageId];
-  for (const child of queue) {
-    for (const chain of parents.get(child)?.values() ?? []) {
-      const parent = chain[0]!.page_id;
-      if (visited.has(parent)) continue;
-      if (visited.size >= maxPages) return null;
-      visited.add(parent);
-      queue.push(parent);
-      for (const row of chain) {
-        const result = sessionDefaultsDto(row);
-        if (result) return result;
-      }
-    }
+    const result = sessionDefaultsDto(row);
+    if (result) return result;
   }
   return null;
 }
