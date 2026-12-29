@@ -11,10 +11,10 @@ export function errorText(error: unknown): string {
   return error instanceof Error && error.message ? error.message : String(error);
 }
 
-export function writeFailureText(action: string, error: unknown, t: Translate): string {
+export function writeFailureText(action: string, error: unknown, t: Translate, formatDetail?: (t: Translate, error: unknown) => string): string {
   return errorStatus(error) === 401
     ? t("sessions.authExpired")
-    : t("sessions.writeFailure", { action, detail: errorText(error) });
+    : t("sessions.writeFailure", { action, detail: formatDetail ? formatDetail(t, error) : errorText(error) });
 }
 
 export function reportV3WriteFailure({
@@ -23,14 +23,16 @@ export function reportV3WriteFailure({
   notify,
   refreshAuthStatus,
   t,
+  formatDetail,
 }: {
   action: string;
   error: unknown;
   notify(message: string): void;
   refreshAuthStatus(): void;
   t: Translate;
+  formatDetail?: (t: Translate, error: unknown) => string;
 }): string {
-  const message = writeFailureText(action, error, t);
+  const message = writeFailureText(action, error, t, formatDetail);
   notify(message);
   if (errorStatus(error) === 401) refreshAuthStatus();
   return message;

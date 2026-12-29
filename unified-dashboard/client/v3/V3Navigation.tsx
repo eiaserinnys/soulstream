@@ -1,5 +1,4 @@
 import { folderWriteError } from "./folder-messages";
-import { saveFolderStarChange } from "./folder-star-store";
 import { invalidateV3 } from "./v3-live-invalidation-plane";
 import { canReorderFolder, useCanEditRoot, folderRights, useFolderLevels } from "./folder-rights";
 import { useTranslation } from "react-i18next";
@@ -31,6 +30,7 @@ import { saveProjectFormContext } from "./project-form-actions";
 import { setFolderStarred } from "./folder-star-actions";
 import {
   clearFolderStarChange,
+  saveFolderStarChange,
   publishFolderStarChange,
   folderStarredState,
   useFolderStarChanges,

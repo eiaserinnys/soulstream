@@ -1,4 +1,4 @@
-import { folderErrorText } from "./folder-messages";
+import { folderErrorText, folderWriteError } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import {
   useCallback,
@@ -250,7 +250,7 @@ export function useStarredFolderReorder({
       });
     }
     if (!result.saved) {
-      notify(t("folders.planner.starSaveFailed", { detail: folderErrorText(t, result.saveError) }));
+      notify(t("folders.planner.starSaveFailed", { detail: folderWriteError(t, result.saveError) }));
     } else if (result.reloadError && reloadRecovery === "failed") {
       notify(t("folders.planner.starReloadFailed", { detail: folderErrorText(t, result.reloadError) }));
     }

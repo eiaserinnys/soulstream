@@ -1,6 +1,5 @@
 import { folderErrorStatus, folderErrorText, folderWriteError } from "./folder-messages";
 import { refreshRejectedFolder, useFolderLevels } from "./folder-rights";
-import { fetchFolderContext } from "./project-page-details";
 import {CardRulesField,type Rules,type RulesSnapshot} from "./CardRulesField";
 import { dictionaries } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
@@ -39,7 +38,7 @@ import {
   type ContextSource,
   type ProjectFormValue,
 } from "./project-form-model";
-import { fetchProjectPageDetails, type ProjectPageDetails } from "./project-page-details";
+import { fetchFolderContext, fetchProjectPageDetails, type ProjectPageDetails } from "./project-page-details";
 import { descriptionMarkdown } from "./folder-workspace-run-model";
 import { useProjectContextInheritance } from "./use-project-context-inheritance";
 import type { ProjectContextInheritance } from "./project-context-inheritance";

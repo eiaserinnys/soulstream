@@ -19,6 +19,7 @@ export interface FolderApiConfig {
   archiveUrl: (id: string) => string;
   /** 폴더 순서 재정렬 API URL */
   reorderUrl: string;
+  notifyRenameFailure?: boolean;
   /**
    * 삭제 후 폴백 폴더 결정 로직:
    * - string: 해당 id의 폴더를 catalog에서 찾아 폴백
@@ -97,7 +98,9 @@ export function createFolderOperations(config: FolderApiConfig): FolderOperation
         useDashboardStore.getState().updateFolderName(folderId, prevName);
       }
       propagateRefusal(error);
-      toastActionFailure((t) => t("folders.title.error", { detail: failureDetail(error) }));
+      if (config.notifyRenameFailure !== false) {
+        toastActionFailure((t) => t("folders.title.error", { detail: failureDetail(error) }));
+      }
     }
   }
 

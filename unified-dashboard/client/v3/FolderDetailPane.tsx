@@ -1,12 +1,11 @@
 import { folderRights, useFolderLevels } from "./folder-rights";
-import { isSystemFolderId } from "@seosoyoung/soul-ui";
 import { folderWriteError } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import {FolderDetailArchiveDialog} from "./FolderDetailArchiveDialog";
 import { FolderCardSection } from "./FolderCardSection";
 import type { SessionNodeConnectivity } from "@seosoyoung/soul-ui/lib/session-node-connectivity";
 import { useEffect, useMemo, useRef, useState, type RefObject, type ReactNode } from "react";
-import { DashboardIconCap, retainEqualValue, useGlassSurface, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
+import { isSystemFolderId, DashboardIconCap, retainEqualValue, useGlassSurface, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
 import { createPageApiClient } from "@seosoyoung/soul-ui/page";
 import { MoreHorizontal, Star } from "lucide-react";
 import type { PlannerFolder } from "./planner-data";

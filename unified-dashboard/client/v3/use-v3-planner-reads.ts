@@ -1,9 +1,8 @@
-import { useDashboardStore } from "@seosoyoung/soul-ui";
-import { pendingStarReconciliation } from "./folder-star-store";
+import { pendingStarReconciliation, type FolderStarChange } from "./folder-star-store";
 import { folderErrorText } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { consumeBootstrapSection, peekBootstrapSection, retainEqualValue } from "@seosoyoung/soul-ui";
+import { useDashboardStore, consumeBootstrapSection, peekBootstrapSection, retainEqualValue } from "@seosoyoung/soul-ui";
 import type { PageDto } from "../../../packages/page-model/src/types";
 import type { PageApiClient } from "@seosoyoung/soul-ui/page";
 
@@ -14,7 +13,6 @@ import {
   failPlannerLoad,
   loadConfirmedResult,
 } from "./planner-query-state";
-import type { FolderStarChange } from "./folder-star-store";
 import {
   loadTodayPlanner,
   loadFolderSubfolderPage,

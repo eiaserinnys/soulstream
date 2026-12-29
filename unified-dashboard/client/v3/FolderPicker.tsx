@@ -1,12 +1,11 @@
 import { catalogProjectPage } from "./project-page-actions";
 import { Star } from "lucide-react";
-import { isSystemFolderId } from "@seosoyoung/soul-ui";
 import { useFolderStar } from "./use-folder-star";
 import { useFolderLevels } from "./folder-rights";
 import { useTranslation } from "react-i18next";
 import "./v3-project-star.css";
 import { useId, useMemo, useState, type CSSProperties } from "react";
-import { DisclosureActionIcon, Input, type CatalogFolder } from "@seosoyoung/soul-ui";
+import { isSystemFolderId, DisclosureActionIcon, Input, type CatalogFolder } from "@seosoyoung/soul-ui";
 import { FolderNameRowContent } from "./FolderNameRowContent";
 import { buildProjectFolderTree, type ProjectFolderTreeNode } from "./project-folders";
 import { V3_CARD_GAP_PX } from "./v3-layout-metrics";
