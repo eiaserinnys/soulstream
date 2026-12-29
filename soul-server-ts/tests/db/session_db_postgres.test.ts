@@ -1,4 +1,3 @@
-import { TEST_SCHEMA_PATTERN } from "../../../packages/db-schema/scripts/postgres-test-policy.mjs";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -6,8 +5,7 @@ import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { startPostgresTestContainer } from
-  "../../../packages/db-schema/scripts/postgres-test-container.mjs";
+import { acquireTestDatabase } from "../../../packages/db-schema/scripts/test-database-lease.mjs";
 import { SessionDB } from "../../src/db/session_db.js";
 import type { SqlClient } from
   "../../../orch-server-ts/src/control_plane/control_plane_types.js";
@@ -29,10 +27,6 @@ function widenJson(sql: SqlClient): HarnessSql {
     json: (value: unknown) => json(value as Parameters<SqlClient["json"]>[0]),
   });
 }
-
-const TEST_DB_NAME = "session_db_integration_test";
-const TEST_USER = "session_db_integration_test";
-const TEST_PASSWORD = "session_db_integration_secret";
 
 const hasPostgresTestBackend =
   Boolean(process.env.TEST_DATABASE_URL?.trim()) || hasDockerBinary();
@@ -468,30 +462,16 @@ interface PostgresHarness {
 }
 
 async function createHarness(): Promise<PostgresHarness> {
-  const externalUrl = process.env.TEST_DATABASE_URL?.trim();
-  if (externalUrl) {
-    await assertSafeExternalDatabase(externalUrl);
-    return await connect(externalUrl, undefined);
-  }
-
-  const container = startPostgresTestContainer({
-    user: TEST_USER,
-    password: TEST_PASSWORD,
-    database: TEST_DB_NAME,
-  });
-
+  const lease = await acquireTestDatabase();
   try {
-    return await connect(
-      `postgres://${TEST_USER}:${TEST_PASSWORD}@127.0.0.1:${container.port}/${TEST_DB_NAME}`,
-      container.stop,
-    );
-  } catch (err) {
-    container.stop();
-    throw err;
+    return await connect(lease.url, lease.release);
+  } catch (error) {
+    lease.release();
+    throw error;
   }
 }
 
-async function connect(url: string, stopContainer: (() => void) | undefined): Promise<PostgresHarness> {
+async function connect(url: string, releaseLease: (() => void) | undefined): Promise<PostgresHarness> {
   const schema = `session_db_${Date.now()}_${Math.random().toString(36).slice(2)}`;
   const sql = widenJson(postgres(url, { max: 1, idle_timeout: 1 }) as SqlClient);
   await waitForPostgres(sql);
@@ -505,7 +485,7 @@ async function connect(url: string, stopContainer: (() => void) | undefined): Pr
         await sql.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
       } finally {
         await sql.end({ timeout: 5 });
-        stopContainer?.();
+        releaseLease?.();
       }
     },
   };
@@ -517,34 +497,6 @@ async function applyCurrentSchema(sql: SqlClient): Promise<void> {
     "utf8",
   );
   await sql.unsafe(schemaSql);
-}
-
-async function assertSafeExternalDatabase(url: string): Promise<void> {
-  const parsed = new URL(url);
-  const name = parsed.pathname.replace(/^\//, "").toLowerCase();
-  const full = `${parsed.hostname}/${name}`.toLowerCase();
-  const banned = ["atom_db", "reverie", "soulstream", "serendipity"];
-  if (!name.includes("test")) {
-    throw new Error("TEST_DATABASE_URL database name must include 'test'");
-  }
-  if (banned.some((token) => full.includes(token))) {
-    throw new Error("TEST_DATABASE_URL points at a protected database name");
-  }
-
-  const sql = postgres(url, { max: 1, idle_timeout: 1 }) as SqlClient;
-  try {
-    const rows = await sql<Array<{ count: string | number }>>`
-      SELECT COUNT(*)::int AS count
-      FROM information_schema.tables
-      WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
-        AND table_schema !~ ${TEST_SCHEMA_PATTERN}
-    `;
-    if (Number(rows[0]?.count ?? 0) > 0) {
-      throw new Error("TEST_DATABASE_URL must point at an empty test database");
-    }
-  } finally {
-    await sql.end({ timeout: 5 });
-  }
 }
 
 async function waitForPostgres(sql: SqlClient): Promise<void> {

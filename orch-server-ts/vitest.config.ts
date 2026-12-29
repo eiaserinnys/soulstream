@@ -10,6 +10,7 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     exclude: [...configDefaults.exclude, ...postgres.exclude],
     passWithNoTests: postgres.passWithNoTests,
+    globalSetup: ["../packages/db-schema/scripts/vitest-postgres-global-setup.mjs"],
     setupFiles: ["../soul-server-ts/tests/setup/require_postgres_in_ci.ts"],
     testTimeout: 10000,
     maxWorkers: 2,
