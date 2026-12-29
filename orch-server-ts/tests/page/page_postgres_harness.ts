@@ -1,10 +1,8 @@
 import { countHarness } from "../../../packages/db-schema/scripts/count-harness.mjs";
 import { readFile } from "node:fs/promises";
-import { TEST_SCHEMA_PATTERN } from "../../../packages/db-schema/scripts/postgres-test-policy.mjs";
 import postgres from "postgres";
 
-import { startPostgresTestContainer } from
-  "../../../packages/db-schema/scripts/postgres-test-container.mjs";
+import { acquireTestDatabase } from "../../../packages/db-schema/scripts/test-database-lease.mjs";
 import type { LivePostgresSql } from "../../src/runtime/live_db_sql.js";
 import { installCurrentAuditSchema, installCurrentObjects, installCurrentSchema, readCurrentSchemaSql } from "../helpers/schema_test_setup.js";
 
@@ -27,33 +25,15 @@ export interface PagePostgresHarnessOptions {
   homeFolders?: boolean;
 }
 
-const TEST_DB_NAME = "page_mutation_test_db";
-const TEST_USER = "page_mutation_test";
-const TEST_PASSWORD = "page_mutation_test";
-
 export async function createPagePostgresHarness(
   options: PagePostgresHarnessOptions = {},
 ): Promise<PagePostgresHarness> {
   countHarness(options.currentSchema ? "page.full" : "page.reduced");
-  const externalUrl = process.env.TEST_DATABASE_URL?.trim();
-  if (externalUrl) {
-    await assertSafeExternalDatabase(externalUrl);
-    return await connect(externalUrl, options);
-  }
-
-  const container = startPostgresTestContainer({
-    user: TEST_USER,
-    password: TEST_PASSWORD,
-    database: TEST_DB_NAME,
-  });
+  const lease = await acquireTestDatabase();
   try {
-    return await connect(
-      `postgres://${TEST_USER}:${TEST_PASSWORD}@127.0.0.1:${container.port}/${TEST_DB_NAME}`,
-      options,
-      container.stop,
-    );
+    return await connect(lease.url, options, lease.release);
   } catch (error) {
-    container.stop();
+    lease.release();
     throw error;
   }
 }
@@ -61,7 +41,7 @@ export async function createPagePostgresHarness(
 async function connect(
   url: string,
   options: PagePostgresHarnessOptions,
-  stopContainer?: () => void,
+  releaseLease?: () => void,
 ): Promise<PagePostgresHarness> {
   const schema = `page_${Date.now()}_${Math.random().toString(36).slice(2)}`;
   const bootstrapSql = postgres(url, { max: 1, idle_timeout: 1, onnotice: () => {} });
@@ -106,10 +86,7 @@ async function connect(
     connection: { search_path: schema },
   });
   try {
-    await waitForPostgres(sql);
-    await waitForPostgres(peerSql);
-    await waitForPostgres(concurrentSql);
-    await waitForPostgres(lockSql);
+    await Promise.all([sql, peerSql, concurrentSql, lockSql].map(waitForPostgres));
   } catch (error) {
     await sql.end({ timeout: 2 });
     await peerSql.end({ timeout: 2 });
@@ -139,7 +116,7 @@ async function connect(
         try {
           await dropSchema(url, schema);
         } finally {
-          stopContainer?.();
+          releaseLease?.();
         }
       }
     },
@@ -631,27 +608,6 @@ CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHE
   for (const file of ["006_card_links.sql", "007_verification_conditions.sql", "025_card_rule_links.sql"])
     await sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/" + file, import.meta.url), "utf8"));
   await installCurrentAuditSchema(sql);
-}
-
-async function assertSafeExternalDatabase(url: string): Promise<void> {
-  const parsed = new URL(url);
-  const name = parsed.pathname.replace(/^\//, "").toLowerCase();
-  const full = `${parsed.hostname}/${name}`.toLowerCase();
-  if (!name.includes("test")) throw new Error("TEST_DATABASE_URL database name must include test");
-  if (["atom_db", "reverie", "soulstream", "serendipity"].some((token) => full.includes(token))) {
-    throw new Error("TEST_DATABASE_URL points at a protected database name");
-  }
-  const sql = postgres(url, { max: 1, idle_timeout: 1 });
-  try {
-    const [row] = await sql<[{ count: number }]>`
-      SELECT COUNT(*)::int AS count FROM information_schema.tables
-      WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
-        AND table_schema !~ ${TEST_SCHEMA_PATTERN}
-    `;
-    if ((row?.count ?? 0) > 0) throw new Error("TEST_DATABASE_URL must point at an empty test database");
-  } finally {
-    await sql.end({ timeout: 2 });
-  }
 }
 
 async function waitForPostgres(sql: ReturnType<typeof postgres>): Promise<void> {

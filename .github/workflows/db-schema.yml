@@ -25,20 +25,26 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:17-alpine
         env:
           POSTGRES_USER: schema_test
           POSTGRES_PASSWORD: schema_test
           POSTGRES_DB: db_schema_test
         ports:
           - 5432:5432
+        command: >-
+          postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          -c checkpoint_timeout=1h -c max_wal_size=128MB -c shared_buffers=128MB -c autovacuum=off
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=512m
+          --memory=1g
           --health-cmd pg_isready
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
     env:
       TEST_DATABASE_URL: postgresql://schema_test:schema_test@127.0.0.1:5432/db_schema_test
+      SCHEMA_TEST_EPHEMERAL_POSTGRES: "1"
       TZ: UTC
     steps:
       - uses: actions/checkout@v4

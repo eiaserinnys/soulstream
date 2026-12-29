@@ -106,6 +106,9 @@ it("refuses draft_answer after the caller folder is reduced to view", async () =
     if (level === "use") expect(result.structuredContent).toEqual({ message: "Saved draft" });
     else expect(result).toMatchObject({ isError: true, content: [{ text: "Folder access denied" }] });
   }
+  const policy = evaluateFolders("owner", folders, [{ role_id:"r",resource_id:folder,level:"view" }]);
+  resolve.mockResolvedValueOnce({ restricted:true,policy,allowedFolderIds:[folder] });
+  expect(await executeMcpTool(host,"offer_knowledge",{card_id:doc,title:"Title",place_node_id:doc,body:"Answer",reason:"Useful"},actor)).toMatchObject({isError:true,content:[{text:"Folder access denied"}]});
   expect(draftAnswer).toHaveBeenCalledTimes(1);
 });
 

@@ -1,10 +1,9 @@
 import { countHarness } from "../../packages/db-schema/scripts/count-harness.mjs";
 import { installFixtureOwner } from "./helpers/schema_test_setup.js";
-import { TEST_SCHEMA_PATTERN } from "../../packages/db-schema/scripts/postgres-test-policy.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
-import { startPostgresTestContainer } from "../../packages/db-schema/scripts/postgres-test-container.mjs";
+import { acquireTestDatabase } from "../../packages/db-schema/scripts/test-database-lease.mjs";
 export interface FullSchemaPostgresHarness {
   sql: ReturnType<typeof postgres>;
   connect(): ReturnType<typeof postgres>;
@@ -15,35 +14,22 @@ export async function createFullSchemaPostgresHarness(
   options: { serialKey?: string } = {},
 ): Promise<FullSchemaPostgresHarness> {
   countHarness("board.full");
-  const externalUrl = process.env.TEST_DATABASE_URL?.trim();
-  if (externalUrl) {
-    await assertSafeExternalDatabase(externalUrl);
-    return await connect(externalUrl, undefined, options.serialKey);
-  }
-
-  const container = startPostgresTestContainer({
-    user: "board_yjs_seed_test",
-    password: "board_yjs_seed_test",
-    database: "board_yjs_seed_test_db",
-  });
+  const lease = await acquireTestDatabase();
   try {
-    return await connect(
-      `postgres://board_yjs_seed_test:board_yjs_seed_test@127.0.0.1:${container.port}/board_yjs_seed_test_db`,
-      container.stop,
-      options.serialKey,
-    );
+    return await connect(lease.url, lease.controlUrl, lease.release, options.serialKey);
   } catch (error) {
-    container.stop();
+    lease.release();
     throw error;
   }
 }
 
 async function connect(
   url: string,
-  stopContainer?: () => void,
+  controlUrl: string,
+  releaseLease: () => void,
   serialKey?: string,
 ): Promise<FullSchemaPostgresHarness> {
-  const lock = serialKey ? await acquireSerialLock(url, serialKey) : undefined;
+  const lock = serialKey ? await acquireSerialLock(controlUrl, serialKey) : undefined;
   try {
     const schema = `board_yjs_seed_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const bootstrap = postgres(url, { max: 1, idle_timeout: 1, onnotice: () => {} });
@@ -87,7 +73,7 @@ async function connect(
             await dropSchema(url, schema);
           } finally {
             await lock?.end({ timeout: 2 });
-            stopContainer?.();
+            releaseLease?.();
           }
         }
       },
@@ -124,34 +110,6 @@ async function acquireSerialLock(
   } catch (error) {
     await lock.end({ timeout: 2 });
     throw error;
-  }
-}
-
-async function assertSafeExternalDatabase(url: string): Promise<void> {
-  const parsed = new URL(url);
-  const name = parsed.pathname.replace(/^\//, "").toLowerCase();
-  const target = `${parsed.hostname}/${name}`.toLowerCase();
-  if (!name.includes("test")) {
-    throw new Error("TEST_DATABASE_URL database name must include 'test'");
-  }
-  if (["atom_db", "reverie", "soulstream", "serendipity"].some(
-    (protectedName) => target.includes(protectedName)
-  )) {
-    throw new Error("TEST_DATABASE_URL points at a protected database name");
-  }
-  const sql = postgres(url, { max: 1, idle_timeout: 1 });
-  try {
-    const rows = await sql<readonly { count: number }[]>`
-      SELECT COUNT(*)::int AS count
-      FROM information_schema.tables
-      WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
-        AND table_schema !~ ${TEST_SCHEMA_PATTERN}
-    `;
-    if ((rows[0]?.count ?? 0) > 0) {
-      throw new Error("TEST_DATABASE_URL must point at an empty test database");
-    }
-  } finally {
-    await sql.end({ timeout: 2 });
   }
 }
 

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { checkDockerDaemon } from "./postgres-test-policy.mjs";
 
 const LABEL_KEY = "soulstream-test-harness";
-const POSTGRES_IMAGE = "postgres:16-alpine";
+const POSTGRES_IMAGE = "postgres:17-alpine";
 const POSTGRES_READY_TIMEOUT_MS = 60_000;
 
 export const SOULSTREAM_TEST_HARNESS_LABEL = `${LABEL_KEY}=1`;
@@ -15,11 +15,26 @@ export function startPostgresTestContainer({
   user,
   password,
   database,
+  sharedRun = false,
   staleAfterMs = DEFAULT_STALE_CONTAINER_AGE_MS,
 }) {
   const lease = startTestContainer({
     image: POSTGRES_IMAGE,
     containerPort: 5432,
+    dockerArgs: ["--tmpfs", "/var/lib/postgresql/data:rw,size=512m", "--memory=1g"],
+    command: [
+      "postgres",
+      "-c", "fsync=off",
+      "-c", "synchronous_commit=off",
+      "-c", "full_page_writes=off",
+      "-c", "checkpoint_timeout=1h",
+      "-c", "max_wal_size=128MB",
+      "-c", "shared_buffers=128MB",
+      // Repeated schema drops in a single Vitest run otherwise fill tmpfs with dead catalog rows.
+      ...(sharedRun
+        ? ["-c", "autovacuum=on", "-c", "autovacuum_naptime=2s", "-c", "autovacuum_vacuum_cost_delay=0"]
+        : ["-c", "autovacuum=off"]),
+    ],
     env: { POSTGRES_USER: user, POSTGRES_PASSWORD: password, POSTGRES_DB: database },
     staleAfterMs,
   });
@@ -32,7 +47,7 @@ export function startPostgresTestContainer({
   }
 }
 
-export function startTestContainer({ image, containerPort, env = {}, command = [], staleAfterMs = DEFAULT_STALE_CONTAINER_AGE_MS }) {
+export function startTestContainer({ image, containerPort, env = {}, dockerArgs = [], command = [], staleAfterMs = DEFAULT_STALE_CONTAINER_AGE_MS }) {
   try {
     checkDockerDaemon();
   } catch (error) {
@@ -48,6 +63,7 @@ export function startTestContainer({ image, containerPort, env = {}, command = [
     ...Object.entries(env).flatMap(([key, value]) => ["-e", `${key}=${value}`]),
     "-p",
     `127.0.0.1::${containerPort}`,
+    ...dockerArgs,
     image,
     ...command,
   ];
