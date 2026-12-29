@@ -47,7 +47,8 @@ it("offers a private answer and binds Save to the displayed destination", async 
       email: u.email,
       identities: [{ issuer, subject: u.id, confirmed: true }],
     }));
-    let canEdit = true,
+    let privatePlace = false,
+      canEdit = true,
       failure = "";
     const place = { node: randomUUID(), card: atomId, name: "Handbook", title: "How to" };
     let node = {
@@ -57,16 +58,19 @@ it("offers a private answer and binds Save to the displayed destination", async 
       card: { title: place.name },
       parent_node_id: randomUUID(),
     };
+    let atomRequests = 0;
     let reads = 0;
     const creates: unknown[] = [];
     let createAttempts = 0;
     const logs: string[] = [];
     vi.stubGlobal("fetch", async (target: string, init: RequestInit) => {
+      atomRequests++;
       const path = new URL(target).pathname.split("/").pop();
+      if (path === "card-access" && failure === "access") return new Response(null, { status: 503 });
       if (path === "card-access")
         return Response.json({
           cards: [{ card_id: atomId, found: true }],
-          readers: [person, ...others],
+          readers: privatePlace ? [person, ...others.filter((other) => other.email === second!.email)] : [person, ...others],
           writers: canEdit ? [person, ...others] : others,
         });
       if (path === "people") return Response.json([person, ...others]);
@@ -236,18 +240,37 @@ it("offers a private answer and binds Save to the displayed destination", async 
     expect(
       await sql`SELECT delivery_id FROM session_deliveries WHERE delivery_id=${"card:" + current.id + ":created"}`,
     ).toEqual([]);
-    const answer = (option: string) =>
+    const answer = (option: string, answeringActor: typeof actor & Pick<import("../src/cards/control_plane/card_types.js").FolderActorParams, "auditChannel" | "oauthClient"> = actor, mode: "choice" | "text" = "choice") =>
       mutateCardRouteBody(
         routes,
         "answer_card_question",
         current.id,
-        { questionId: current.questionId, mode: "choice", option, idempotencyKey: randomUUID() },
+        { questionId: current.questionId, mode, ...(mode === "choice" ? { option } : { answer: option }), idempotencyKey: randomUUID() },
         () => scope,
-        () => actor,
+        () => answeringActor,
       );
     expect(reads).toBe(1);
     expect(createAttempts).toBe(0);
     expect((await listSuggestions(live, async () => true, Date.now() + 5000)).suggestions).toEqual([]);
+    const beforeRefusals = atomRequests;
+    const admin = others.find((other) => other.email === "maker@example.test")!;
+    await expect(answer("Save", { ...actor, actorUserId: admin.email, auditChannel: "desktop" })).rejects.toThrow(/new offer/);
+    await expect(answer("Save", { ...actor, auditChannel: "mcp" })).rejects.toThrow(/new offer/);
+    await expect(answer("Save", { ...actor, oauthClient: { clientId: "offer-app", clientName: "Offer App" } })).rejects.toThrow(/new offer/);
+    await expect(answer("Save", { ...actor, auditChannel: "app" }, "text")).rejects.toThrow(/new offer/);
+    expect(atomRequests).toBe(beforeRefusals);
+    const refusals = await sql`SELECT channel,user_id,subject_user_id,source_client_id FROM audit_entries
+      WHERE item_id=${current.id} AND action='knowledge.refused'`;
+    expect(refusals).toHaveLength(4);
+    expect(refusals).toEqual(expect.arrayContaining([
+      { channel: "desktop", user_id: admin.identities[0]!.subject, subject_user_id: writer, source_client_id: null },
+      { channel: "mcp", user_id: writer, subject_user_id: writer, source_client_id: null },
+      { channel: "web", user_id: writer, subject_user_id: writer, source_client_id: "offer-app" },
+      { channel: "app", user_id: writer, subject_user_id: null, source_client_id: null },
+    ]));
+    failure = "access";
+    await expect(answer("Save")).rejects.toThrow(/Try Save again/);
+    failure = "";
     node.parent_node_id = randomUUID();
     await Promise.allSettled([answer("Save"), answer("Save")]);
     expect(creates).toEqual([
@@ -287,8 +310,31 @@ it("offers a private answer and binds Save to the displayed destination", async 
     await answer("Save");
     expect(createAttempts).toBe(2);
     canEdit = false;
+    privatePlace = true;
+    const unplaceable = await call();
+    expect(unplaceable.isError).toBe(true);
+    expect(JSON.stringify(unplaceable)).toContain("needs an editor home");
+    expect(await sql`SELECT id FROM card_questions WHERE answer IS NULL AND withdrawn_at IS NULL`).toEqual([]);
+    privatePlace = false;
     current = await offer();
-    await answer("Save");
+    privatePlace = true;
+    await expect(answer("Save")).rejects.toThrow(/needs an editor home/);
+    privatePlace = false;
+
+    const seeded = Array.from({ length: 20 }, () => randomUUID());
+    const ref = { system: "atom", kind: "suggestion", place: { node: place.node, title: place.title } };
+    const seedSuggestion = (id: string, title: string) => sql`INSERT INTO cards
+      (id,folder_id,title,position_key,status,created_by_user_id,external_refs)
+      VALUES (${id},'knowledge','Open','V','todo',${writer},${sql.json([{ ...ref, place: { ...ref.place, title } }])})`;
+    await seedSuggestion(seeded[0]!, place.title);
+    await expect(answer("Save")).rejects.toThrow(/open suggestion already exists/);
+    await sql`DELETE FROM cards WHERE id=${seeded[0]!}`;
+    for (const id of seeded) await seedSuggestion(id, id);
+    await expect(answer("Save")).rejects.toThrow(/20 open suggestions/);
+    await sql`DELETE FROM cards WHERE id=ANY(${seeded}::text[])`;
+    await answer("Save", { ...actor, auditChannel: "app" });
+    expect(await sql`SELECT channel,user_id FROM audit_entries WHERE action='knowledge.suggested' AND item_id=${current.id}`)
+      .toEqual([{ channel: "app", user_id: writer }]);
     expect((await listSuggestions(live, async () => true, Date.now() + 5000)).suggestions).toMatchObject([
       { place: { title: place.title, node: place.node }, body: content },
     ]);

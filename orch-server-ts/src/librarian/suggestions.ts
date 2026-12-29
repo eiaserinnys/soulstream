@@ -8,10 +8,13 @@ import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import { multiUserState } from "../settings/multi_user.js";
 import { placement, QuestionError } from "./questions.js";
 
-export async function readPlace(deps: Parameters<typeof callAtomAsPerson>[0], user: string, node: string) {
+export async function readPlace(deps: Parameters<typeof callAtomAsPerson>[0], user: string, node: string, onUnavailable?: () => never) {
   const reply = await callAtomAsPerson(deps, user, "suggestion_place",
     { name: "get_node", arguments: { node_id: node } }, AbortSignal.timeout(8000));
-  if (!("result" in reply)) return null;
+  if (!("result" in reply)) {
+    if (reply.reason === "unavailable") onUnavailable?.();
+    return null;
+  }
   const result = reply.result as { isError?: boolean; content?: { text?: string }[] } | null;
   if (result?.isError) return null;
   try {

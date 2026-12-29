@@ -7,11 +7,12 @@ import { multiUserState } from "../settings/multi_user.js";
 import { AnswerRefusal, literal, type PersonalQuestion } from "../cards/personal_answer.js";
 import type { CardRow, FolderActorParams, RepositorySql } from "../cards/control_plane/card_types.js";
 import type { CardControlPlaneService } from "../cards/card_control_plane_service.js";
+import { boardAuditActor } from "../audit/board_audit_actor.js";
 import { recordChange } from "../audit/audit_writer.js";
 import { cardAccess } from "./card_access.js";
 import { newSuggestion, readPlace } from "./suggestions.js";
 import { createKnowledge, type SuggestionAtom } from "./suggestion_answer.js";
-import { placement, isDirectPerson } from "./questions.js";
+import { placement, isDirectPerson, QuestionError } from "./questions.js";
 
 const messages = {
   en: {
@@ -25,6 +26,7 @@ const messages = {
     waiting: "The person needs to decide.",
     denied: "Cannot offer this answer.",
     changed: "Choose Don't save and ask for a new offer.",
+    retry: "Temporarily unavailable. Try Save again.",
     uncertain: "Check the place first. The card may already exist.",
   },
   ko: {
@@ -38,6 +40,7 @@ const messages = {
     waiting: "사용자가 결정해야 합니다.",
     denied: "이 답변의 저장을 제안할 수 없습니다.",
     changed: "저장 안 함을 선택하고 새 제안을 요청하세요.",
+    retry: "일시적으로 저장할 수 없습니다. 저장을 다시 눌러 주세요.",
     uncertain: "이미 저장됐을 수 있습니다. 먼저 해당 위치를 확인하세요.",
   },
   ja: {
@@ -51,6 +54,7 @@ const messages = {
     waiting: "本人の判断が必要です。",
     denied: "この回答の保存を提案できません。",
     changed: "「保存しない」を選び、新しい提案を依頼してください。",
+    retry: "一時的に保存できません。もう一度「保存」を選んでください。",
     uncertain: "すでに保存された可能性があります。先に場所を確認してください。",
   },
   "zh-Hans": {
@@ -64,6 +68,7 @@ const messages = {
     waiting: "需要本人决定。",
     denied: "无法提议保存此回答。",
     changed: "请选择“不保存”并请求新的提议。",
+    retry: "暂时无法保存。请再次选择“保存”。",
     uncertain: "可能已经保存。请先检查该位置。",
   },
 } as const;
@@ -80,6 +85,7 @@ type Binding = {
 };
 export type Offer = { offer: Binding; first: PersonalQuestion };
 type Atom = NonNullable<ReturnType<SuggestionAtom>>;
+class AtomUnavailable extends Error {}
 
 async function inspect(deps: Atom, user: string, node: string) {
   const sql = await deps.sql();
@@ -87,9 +93,10 @@ async function inspect(deps: Atom, user: string, node: string) {
   const config = await deps.config();
   const url = config.atom_server_url.trim().replace(/\/+$/, "");
   if (!config.atom_enabled || !url || !deps.issuer) return;
-  const place = await readPlace(deps, user, node);
+  const place = await readPlace(deps, user, node, () => { throw new AtomUnavailable(); });
   if (!place || place.linked) return;
   const rights = await cardAccess(sql, url, deps.issuer, [place.card]);
+  if (rights === "Atom unavailable.") throw new AtomUnavailable();
   if (typeof rights === "string" || !rights.readers.has(user)) return;
   const direct = rights.writers.has(user);
   if (!direct) {
@@ -98,15 +105,15 @@ async function inspect(deps: Atom, user: string, node: string) {
     >`SELECT f.id,u.is_admin FROM folders f JOIN users u ON u.id=${user} WHERE f.kind='knowledge' AND NOT f.archived`;
     if (!knowledge || (!knowledge.is_admin && !(await readFolderPolicy(sql, user)).allows(knowledge.id, "use"))) return;
   }
-  return { place, rights, direct };
+  return { place, direct, suggestionTarget: direct ? undefined : await placement(sql, null, rights.readers, rights.writers) };
 }
 
 export const offerKnowledge: McpToolHandler = async (options, args, ctx) => {
   let user: string | undefined;
   let language: Language = "en";
-  const deny = () => {
+  const deny = (message: string = messages[language].denied) => {
     options.audit?.recordRefusal?.({ action: "knowledge.refused", channel: "mcp", userId: user });
-    return errorResult(messages[language].denied);
+    return errorResult(message);
   };
   try {
     const session = ctx.callerSessionId,
@@ -180,8 +187,8 @@ export const offerKnowledge: McpToolHandler = async (options, args, ctx) => {
       },
     });
     return jsonResult({ message: m.waiting });
-  } catch {
-    return deny();
+  } catch (error) {
+    return deny(error instanceof QuestionError ? error.message : undefined);
   }
 };
 
@@ -215,16 +222,21 @@ export async function answerOffer(
     { binding: Binding; title: string; request: string; brief: string }[]
   >`SELECT op.payload_json->'offer' AS binding,op.payload_json->>'title' AS title,op.payload_json->>'request' AS request,op.payload_json->>'brief' AS brief
  FROM folder_operations op JOIN card_questions q ON q.card_id=op.target_id
- JOIN folder_operations a ON a.target_id=q.card_id AND a.actor_kind='system' AND a.operation_type='ask_card_question'
+ JOIN folder_operations a ON a.target_kind='card' AND a.target_id=q.card_id AND a.actor_kind='system' AND a.operation_type='ask_card_question'
  AND a.idempotency_key='ask-preview:'||q.id AND a.payload_json->>'text'=q.text
- WHERE op.target_id=${card.id} AND op.operation_type='create_card' AND op.actor_kind='system' AND op.payload_json->'offer' IS NOT NULL
+ WHERE op.target_kind='card' AND op.target_id=${card.id} AND op.operation_type='create_card' AND op.actor_kind='system' AND op.payload_json->'offer' IS NOT NULL
  AND q.id=${actor.questionId} AND q.revised_at IS NULL AND q.revision=1 AND q.session_id IS NULL`;
   if (!original) return false;
   const b = original.binding,
     m = messages[b.language];
-  const audit = { channel: "web" as const, userId: b.user, itemKind: "card" as const, itemId: card.id };
+  const audit = {
+    ...await boardAuditActor(sql, actor),
+    channel: actor.auditChannel ?? "web",
+    itemKind: "card" as const,
+    itemId: card.id,
+  };
   function reject(message: string = m.changed): never {
-    throw new AnswerRefusal(message, { ...audit, action: "knowledge.refused", reason: b.node });
+    throw new AnswerRefusal(message, { ...audit, action: "knowledge.refused", subjectUserId: audit.userId !== b.user || !isDirectPerson(actor) ? b.user : undefined, reason: b.node });
   }
   const [person] = await sql<
     { email: string }[]
@@ -247,7 +259,11 @@ export async function answerOffer(
     const deps = getAtom?.();
     if (!deps || original.title !== card.title || original.request !== card.request || original.brief !== card.brief)
       reject();
-    const current = await inspect(deps, b.user, b.node).catch(() => undefined);
+    const current = await inspect(deps, b.user, b.node).catch((error: unknown) => {
+      if (error instanceof AtomUnavailable) reject(m.retry);
+      if (error instanceof QuestionError) reject(error.message);
+      throw error;
+    });
     if (!current || current.direct !== b.direct || current.place.name !== b.name || current.place.card !== b.card)
       reject();
     if (b.direct) {
@@ -260,9 +276,7 @@ export async function answerOffer(
       );
       action = "saved";
     } else {
-      const target = await placement(await deps.sql(), null, current.rights.readers, current.rights.writers).catch(() =>
-        reject(),
-      );
+      const target = current.suggestionTarget ?? reject();
       const suggestion = await service
         .createSuggestion(
           target.folderId,
@@ -273,7 +287,7 @@ export async function answerOffer(
           newSuggestion(b.user, b.node, b.title, b.card, b.name),
           "offer-suggestion:" + card.id,
         )
-        .catch(() => reject());
+        .catch((error: unknown) => reject(error instanceof QuestionError ? error.message : m.retry));
       result = suggestion.operation.target_id;
       action = "suggested";
     }

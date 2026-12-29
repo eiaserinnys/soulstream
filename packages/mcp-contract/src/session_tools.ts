@@ -92,7 +92,7 @@ export const sessionTools = {
     inputSchema: { card_id: z.string().uuid().toLowerCase(), text: z.string().min(1) },
   } },
   offer_knowledge: { name: "offer_knowledge", audience: "internal", strictInputSchema: true, timeoutMs: 35000, config: {
-    description: "Search first. Offer only an answer someone else will probably need again, that is not personal and is not in Atom yet. Ask in chat at most once per finished card, in one sentence. Call only after the person says yes. Leave room for the source link in the 8000 character body.",
+    description: "For personal assistants only. Search first. Offer only an answer someone else will probably need again, that is not personal and is not in Atom yet. Ask in chat at most once per finished card, in one sentence. Call only after the person says yes. Leave room for the source link in the 8000 character body.",
     inputSchema: { card_id: z.string().uuid().toLowerCase(), place_node_id: z.string().uuid().toLowerCase(),
       title: z.string().min(1).max(50), body: z.string().min(1).max(8000), reason: z.string().min(1).max(500) },
   } },

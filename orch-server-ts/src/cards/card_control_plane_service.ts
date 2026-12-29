@@ -1149,7 +1149,7 @@ export class CardControlPlaneService {
     const card=await this.repo.getCard(params.cardId);
     if (!card) throw Object.assign(new Error("Card not found"),{ statusCode:404 });
     const privateOffer=card.assignee_kind==="human" && (await this.repoSql`SELECT 1 FROM folder_operations
-      WHERE target_id=${card.id} AND operation_type='create_card' AND actor_kind='system' AND payload_json->'offer' IS NOT NULL`).length>0;
+      WHERE target_kind='card' AND target_id=${card.id} AND operation_type='create_card' AND actor_kind='system' AND payload_json->'offer' IS NOT NULL`).length>0;
     const clean=Object.fromEntries(Object.entries(payload).filter(([,v])=>v !== undefined));
     // Connected apps also act as "user". Persist direct authorship while the
     // authenticated actor is available, so later runs need no audit-log lookup.
