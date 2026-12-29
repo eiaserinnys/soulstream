@@ -1200,6 +1200,7 @@ export async function createLiveProductionApplication(
     readSessionNode: async id => (await (await persistenceRepositoryProvider()).sessionReads.getSession(id))?.node_id });
   const { profileUse } = providers;
   cardDispatchRuntime=await createCardDispatchRuntime({sqlResolver,profileUse,router:runtimeServices.sessionRouter,bridge:runtimeServices.sessionBridge,
+    teamDeps: () => ({ ...librarianRoutes, issuer: config.soulstream_public_url }),
     suggestionAtom: () => atomConnection && { ...atomConnection, issuer: config.soulstream_public_url },
     isInventoryPending: sessionReconciliation.isInventoryPending,
     resolveAccountLanguage: email => resolveAccountLanguage(dbCatalogRepository.userPreferencesRepository, email),

@@ -14,6 +14,8 @@ The current reflection source of truth is the TypeScript `soul-server-ts` MCP se
 
 ## Knowledge suggestions
 
+After an unsuccessful search, a personal assistant can prepare a private question with `ask_team` (up to 1000 characters). Only the person can press “Ask the team” to start a strict Knowledge check and share their question and name. A typed reply returns to the private card.
+
 A personal assistant may call `offer_knowledge` after a person agrees in chat. Search first and ask once per finished card. Supply `card_id`, `title`, `body`, `reason` and `place_node_id`. The server reads the chosen place with the person’s key and appends a source link. Only Save on the private question creates knowledge or sends the displayed suggestion. After an uncertain creation, check the place first.
 
 With multi-user features enabled, an internal assistant working for one confirmed person with use access to Knowledge can call `suggest_knowledge`. The session must be private to that person and Admins. Supply the existing `atom_card_id`, `expected_version`, complete proposed `body` (up to 8,000 characters), and `reason` (up to 500 Unicode code points).
