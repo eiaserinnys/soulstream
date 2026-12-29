@@ -457,7 +457,7 @@ CREATE TABLE folders (
       PRIMARY KEY (folder_id)
     );
 CREATE SEQUENCE cards_number_seq AS INTEGER;
-CREATE TABLE card_detached_sessions (card_id TEXT, session_id TEXT, detached_at TIMESTAMPTZ DEFAULT NOW(), stop_confirmed_at TIMESTAMPTZ, PRIMARY KEY(card_id, session_id));
+CREATE TABLE card_detached_sessions (card_id TEXT, session_id TEXT, detached_at TIMESTAMPTZ DEFAULT NOW(), stop_confirmed_at TIMESTAMPTZ, stopped_event_id INTEGER, PRIMARY KEY(card_id, session_id));
 CREATE TABLE cards (
     id                   TEXT PRIMARY KEY,
     number               INTEGER DEFAULT nextval('cards_number_seq'),

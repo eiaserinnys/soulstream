@@ -242,8 +242,16 @@
       "sha256": "540005b601162609de0001d11f7599b722fda5fcfa142f7fc6c48b3e3413a96e"
     },
     {
-      "id": "061_card_detached_sessions.sql",
-      "sha256": "274e39a00215cb92be6217078fe7a18ed6a8f6f4648ff74615e907e74f23987d"
+      "id": "061_card_execution_requests_session.sql",
+      "sha256": "e782ffd8db9c8dad82e46c7724a96c34f66c82639a54e5209012d8414c8963b9"
+    },
+    {
+      "id": "062_folder_history_index.sql",
+      "sha256": "5e00833ebcec6505d58fafdf3f88149de31d095713bc73272952a0f54e8dfcf4"
+    },
+    {
+      "id": "063_card_detached_sessions.sql",
+      "sha256": "a38c49bc84b73e6bfc6e5fdcf67e42b23b66035dcad98c47feef80fe0296ebfa"
     }
   ]
 }

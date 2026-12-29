@@ -19,6 +19,7 @@ export type Checks = {
 async function checkKey(sql: LivePostgresSql, checks: Checks, node: string, agent: string) {
   let keyId: string;
   let snapshotRevision: number;
+  let readCard: (url: string, id: string, deadline: number) => Promise<boolean>;
   try {
     const { display, runtime, revision } = await buildNodeSnapshot(sql, node, checks.hostSecrets());
     snapshotRevision = revision;
@@ -49,8 +50,11 @@ async function checkKey(sql: LivePostgresSql, checks: Checks, node: string, agen
       headers.some(([name]) => name.toLowerCase() === "authorization")
     )
       return "wrong_key_link";
-    if (runtime.registry.servers.filter(isRecord).find((s) => s.id === own.serverId)?.allow_in_sandbox !== true)
-      return "sandbox_denied";
+    const resolved = runtime.registry.servers.filter(isRecord).find((s) => s.id === own.serverId);
+    if (resolved?.allow_in_sandbox !== true) return "sandbox_denied";
+    const key = isRecord(resolved.headers) ? resolved.headers[keys[0]![0]] : null;
+    if (typeof key !== "string" || !key) return "wrong_key_link";
+    readCard = (url, card, deadline) => canReadCard(url, key, card, deadline);
   } catch {
     // Snapshot exceptions may include resolved credentials. Only expose a fixed code.
     return "snapshot_failed";
@@ -78,7 +82,12 @@ async function checkKey(sql: LivePostgresSql, checks: Checks, node: string, agen
       const allowed = new Set(branches.map((b) => b.atom_node_id));
       if (writes.some((g) => !allowed.has(g.node_id))) return "write_outside_knowledge";
     }
-    return { node, agent, snapshotRevision };
+    return {
+      node,
+      agent,
+      snapshotRevision,
+      readCard: (card: string, deadline: number) => readCard(url, card, deadline),
+    };
   } catch (error) {
     return error instanceof AtomAdminError && error.reason === "disconnected"
       ? "atom_disconnected"
@@ -118,4 +127,37 @@ export async function checkLibrarian(sql: LivePostgresSql, checks: Checks, id: s
   if (running && !isTerminalSessionStatus(s.status)) return "busy";
   if (!s.node_id) return "missing_node";
   return checkKey(sql, checks, s.node_id, s.agent_id);
+}
+
+// Return a capability, never a resolved header or Atom content.
+async function canReadCard(url: string, key: string, id: string, deadline: number) {
+  try {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return false;
+    const response = await fetch(new URL(url + "/mcp"), {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(Math.min(3000, remaining)),
+      headers: { "x-api-key": key, "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "get_card", arguments: { card_id: id } },
+      }),
+    });
+    if (!response.ok) return false;
+    const body = await response.text();
+    const data = response.headers.get("content-type")?.includes("text/event-stream")
+      ? body
+          .split("\n")
+          .find((line) => line.startsWith("data: "))
+          ?.slice(6)
+      : body;
+    if (!data) return false;
+    const reply = JSON.parse(data);
+    return !reply.error && !reply.result.isError && JSON.parse(reply.result.content[0].text).id === id;
+  } catch {
+    return false;
+  }
 }

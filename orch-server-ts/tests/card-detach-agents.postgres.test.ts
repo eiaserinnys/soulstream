@@ -22,7 +22,7 @@ const stop = vi.fn(
 beforeAll(async () => {
   h = await createPagePostgresHarness({ currentSchema: true });
   const migration = await readFile(
-    new URL("../../packages/db-schema/sql/migrations/061_card_detached_sessions.sql", import.meta.url),
+    new URL("../../packages/db-schema/sql/migrations/063_card_detached_sessions.sql", import.meta.url),
     "utf8",
   );
   await h.sql.unsafe(migration);

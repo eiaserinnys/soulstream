@@ -214,22 +214,24 @@ describe("IncomingCacheSweeper", () => {
     const root = await makeTempDir("incoming-cache-sweeper-");
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
     const activeSessionIds = vi.fn(() => new Set<string>());
-    const sweeper = new IncomingCacheSweeper({
-      incomingDir: join(root, "missing"),
-      activeSessionIds,
-      logger: fakeLogger(),
-    });
-    const flushIo = () => new Promise<void>((resolve) => setImmediate(resolve));
+    const log = fakeLogger();
+    const sweeper = new IncomingCacheSweeper({ incomingDir: root, activeSessionIds, logger: log });
+    const nextSweep = async () => {
+      await mkdir(join(root, "empty-session"));
+      return { finished: new Promise<void>(resolve => log.info.mockImplementationOnce(() => resolve())) };
+    };
 
+    const first = await nextSweep();
     sweeper.start();
     await vi.advanceTimersByTimeAsync(10 * 60_000 - 1);
     expect(activeSessionIds).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(activeSessionIds).toHaveBeenCalledTimes(1);
-    await flushIo();
+    await first.finished;
+    const second = await nextSweep();
     await vi.advanceTimersByTimeAsync(60 * 60_000);
     expect(activeSessionIds).toHaveBeenCalledTimes(2);
-    await flushIo();
+    await second.finished;
     sweeper.stop();
     await vi.advanceTimersByTimeAsync(2 * 60 * 60_000);
     expect(activeSessionIds).toHaveBeenCalledTimes(2);

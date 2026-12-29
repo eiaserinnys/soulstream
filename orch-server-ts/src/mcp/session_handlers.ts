@@ -1,3 +1,4 @@
+import { suggestKnowledge } from "../librarian/suggestions.js";
 import { visibleSessionResults } from "./owner_access.js";
 import { createHash } from "node:crypto";
 import { STATUS_CODES } from "node:http";
@@ -110,4 +111,4 @@ const sessionSearchHandlers = {
 function sdkError(error: unknown) {
   return { content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }], isError: true };
 }
-export const sessionHandlers = { librarian, ask_assistant: askAssistant, ask_person: askPerson, ...sessionQueryHandlers, ...sessionNameHandlers, ...sessionSearchHandlers };
+export const sessionHandlers = { suggest_knowledge:suggestKnowledge, librarian, ask_assistant: askAssistant, ask_person: askPerson, ...sessionQueryHandlers, ...sessionNameHandlers, ...sessionSearchHandlers };

@@ -3673,6 +3673,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_folder_ops_idem
 CREATE INDEX IF NOT EXISTS idx_folder_ops_target
     ON folder_operations(target_kind, target_id, created_at);
 
+CREATE INDEX IF NOT EXISTS idx_folder_ops_history
+    ON folder_operations(folder_id, created_at DESC, id DESC);
+
 -- Pages and blocks: Y.Doc-backed page replicas, mutation provenance, and backlinks.
 CREATE TABLE IF NOT EXISTS pages (
     id                 TEXT PRIMARY KEY,
@@ -4413,6 +4416,7 @@ CREATE TABLE IF NOT EXISTS card_execution_requests (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE INDEX IF NOT EXISTS idx_card_execution_requests_session ON card_execution_requests (session_id, created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_card_execution_pending ON card_execution_requests(card_id) WHERE state='pending';
 
 CREATE OR REPLACE VIEW steering_delivery_scope AS
@@ -5959,6 +5963,7 @@ CREATE TABLE IF NOT EXISTS card_detached_sessions (
   session_id TEXT NOT NULL,
   detached_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   stop_confirmed_at TIMESTAMPTZ,
+  stopped_event_id INTEGER,
   PRIMARY KEY (card_id, session_id)
 );
 CREATE INDEX IF NOT EXISTS card_detached_latest ON card_detached_sessions(session_id, detached_at DESC);

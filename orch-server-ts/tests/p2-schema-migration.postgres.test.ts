@@ -907,3 +907,36 @@ it("adds empty external references without changing existing cards", async () =>
     await cleanup();
   }
 }, 60000);
+it("adds the session index for card execution requests", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    await sql`DROP INDEX idx_card_execution_requests_session`;
+    const migration = readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/061_card_execution_requests_session.sql", import.meta.url), "utf8",
+    );
+    await sql.unsafe(migration);
+    expect(await sql`SELECT indexname FROM pg_indexes
+      WHERE schemaname = current_schema() AND tablename = 'card_execution_requests' AND indexname = 'idx_card_execution_requests_session'`)
+      .toEqual([{ indexname: "idx_card_execution_requests_session" }]);
+  } finally {
+    await cleanup();
+  }
+});
+
+it("adds the folder history index in creation order", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const definition = () => sql`SELECT indexdef FROM pg_indexes
+      WHERE schemaname = current_schema() AND tablename = 'folder_operations' AND indexname = 'idx_folder_ops_history'`;
+    const fresh = await definition();
+    expect(fresh).toEqual([{ indexdef: expect.stringContaining("USING btree (folder_id, created_at DESC, id DESC)") }]);
+    await sql`DROP INDEX idx_folder_ops_history`;
+    const migration = readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/062_folder_history_index.sql", import.meta.url), "utf8",
+    );
+    await sql.unsafe(migration);
+    expect(await definition()).toEqual(fresh);
+  } finally {
+    await cleanup();
+  }
+});

@@ -19,15 +19,15 @@ export type Question = {
   first: { title: string; text: string; options: string[] };
   ids: string[];
 };
-type Open = { id: string; number: number; folder_id: string; knowledge: boolean; ids: string[] };
+type Open = { id: string; number: number; folder_id: string; ids: string[] };
 
 // An answered question is still pending until the Librarian settles its card.
 export async function openQuestions(sql: LivePostgresSql) {
   return sql<Open[]>`
-    SELECT c.id,c.number,c.folder_id,f.kind='knowledge' AS knowledge,
+    SELECT c.id,c.number,c.folder_id,
       ARRAY(SELECT ref->>'id' FROM jsonb_array_elements(c.external_refs) ref
         WHERE ref @> '{"system":"atom","kind":"question"}') AS ids
-    FROM cards c JOIN folders f ON f.id=c.folder_id
+    FROM cards c
     WHERE c.external_refs @> '[{"system":"atom","kind":"question"}]'
       AND NOT c.archived AND c.status NOT IN ('done','cancelled')
     ORDER BY c.number`;
@@ -43,9 +43,13 @@ export async function reserveQuestion(sql: RepositorySql, ids: string[]) {
   if (open.length >= 20) throw new QuestionError("Already at the limit of 20 open questions.");
 }
 
+async function writeAtomRefs(sql: RepositorySql, cardId: string, refs: { system: string; kind: string; id?: string; version?: number }[]) {
+  await sql`UPDATE cards SET external_refs=${sql.json(refs)} WHERE id=${cardId}`;
+}
+
 export async function linkQuestion(sql: RepositorySql, cardId: string, ids: string[]) {
   const refs = ids.map((id) => ({ system: "atom", kind: "question", id }));
-  await sql`UPDATE cards SET external_refs=${sql.json(refs)} WHERE id=${cardId}`;
+  await writeAtomRefs(sql, cardId, refs);
   await recordChange(sql, {
     action: "librarian.asked",
     channel: "system",
@@ -55,12 +59,7 @@ export async function linkQuestion(sql: RepositorySql, cardId: string, ids: stri
   });
 }
 
-export async function placement(
-  sql: LivePostgresSql,
-  session: string,
-  readers: Set<string>,
-  writers: Set<string>,
-) {
+export async function placement(sql: LivePostgresSql, session: string | null, readers: Set<string>, writers: Set<string>) {
   const [knowledge] = await sql<{ id: string }[]>`SELECT id FROM folders WHERE kind='knowledge' AND NOT archived`;
   if (!knowledge) throw new QuestionError("Knowledge is unavailable. No card was created.");
   const people = await sql<{ id: string; is_admin: boolean; home: string | null }[]>`
@@ -86,6 +85,7 @@ export async function placement(
     )
     .sort((a, b) => Number(a.is_admin) - Number(b.is_admin) || count(a.home) - count(b.home))[0];
   if (editor?.home) return { folderId: editor.home, shared: false };
+  if (session === null) throw new QuestionError("A private source needs an editor home. No proposal was saved.");
   const [own] = await sql<{ folder_id: string }[]>`SELECT folder_id FROM sessions WHERE session_id=${session}`;
   if (!own?.folder_id || [...policies.values()].some((policy) => policy.allows(own.folder_id, "view")))
     throw new QuestionError("No private folder is available.");
@@ -116,4 +116,32 @@ export async function replies(sql: LivePostgresSql, ids: string[], since: string
           AND op.payload_json->>'comment_id'=card_comments.id AND op.payload_json @> '{"direct_person":true}')
     ) r JOIN users u ON (u.id::text=r.author OR u.email=r.author) AND NOT u.disabled
     WHERE (${since}::timestamptz IS NULL OR r.at>${since}) ORDER BY r.at`;
+}
+
+export type Suggestion = {
+  sender: string;
+  atomId?: string;
+  version?: number;
+  first?: Question["first"];
+};
+
+export async function linkSuggestion(sql: RepositorySql, card: string, suggestion: Suggestion) {
+  const { sender, atomId, version } = suggestion;
+  await sql`SELECT pg_advisory_xact_lock(hashtext('knowledge.suggestions'))`;
+  const [row] = await sql`SELECT count(*) FILTER (WHERE created_by_user_id=${sender}) AS total,
+    bool_or(external_refs @> ${sql.json([{ system: "atom", kind: "suggestion", id: atomId ?? "" }])}) AS duplicate
+    FROM cards WHERE external_refs @> '[{"system":"atom","kind":"suggestion"}]'
+    AND NOT archived AND status NOT IN ('done','cancelled')`;
+  if (row?.duplicate) throw new QuestionError("An open suggestion already exists for this card.");
+  if (Number(row?.total) >= 20) throw new QuestionError("You already have 20 open suggestions.");
+  const ref = { system: "atom", kind: "suggestion", ...(atomId ? { id: atomId, version: version! } : {}) };
+  await writeAtomRefs(sql, card, [ref]);
+  await recordChange(sql, {
+    action: "suggestion.sent",
+    channel: "mcp",
+    userId: sender,
+    itemKind: "card",
+    itemId: card,
+    reason: atomId,
+  });
 }

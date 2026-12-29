@@ -78,6 +78,8 @@ export interface ClaudeAccountServiceOptions {
   logger?: Logger;
 }
 
+export type ClaudeAccountAvailableReason = "login" | "pool";
+
 export class ClaudeAccountService implements ClaudeLoginAccountPort {
   readonly store: ClaudeAccountStore;
   readonly usageCollector: ClaudeAccountUsageCollector;
@@ -97,6 +99,23 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
     string,
     { fingerprint: string; untilMs: number }
   >();
+
+  private readonly availableListeners = new Set<(reason: ClaudeAccountAvailableReason) => void>();
+
+  onAccountAvailable(listener: (reason: ClaudeAccountAvailableReason) => void): () => void {
+    this.availableListeners.add(listener);
+    return () => { this.availableListeners.delete(listener); };
+  }
+
+  private notifyAvailable(reason: ClaudeAccountAvailableReason): void {
+    for (const listener of this.availableListeners) {
+      try {
+        listener(reason);
+      } catch (err) {
+        this.logger?.warn({ err }, "Claude account availability listener failed");
+      }
+    }
+  }
 
   constructor(options: ClaudeAccountServiceOptions) {
     this.now = options.now ?? (() => Date.now());
@@ -199,6 +218,9 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
       },
       "Applied central Claude account pool snapshot",
     );
+    if (this.centralAccounts.some((account) => account.enabled && account.auth_state === "ok")) {
+      this.notifyAvailable("pool");
+    }
     return { revision: payload.revision };
   }
 
@@ -274,7 +296,13 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
     if (this.findCentralAccount(accountId)) return;
     if (outcome === "renew_failed") this.markNeedsRelogin(accountId, "renewal_failed");
     else if (outcome === "rejected") this.markNeedsRelogin(accountId, "usage_rejected");
-    else this.clearNeedsRelogin(accountId);
+    else {
+      this.clearNeedsRelogin(accountId);
+      if (!this.pendingRetireAccountIds.has(accountId) &&
+          this.store.readAccounts().some((account) => account.id === accountId && account.enabled)) {
+        this.notifyAvailable("pool");
+      }
+    }
   }
 
   /** 이미 기록이 있으면 첫 관측을 유지한다. */
@@ -382,6 +410,7 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
     this.loggingInExpiresAt.delete(input.id);
     this.clearNeedsRelogin(input.id);
     this.pendingRetireAccountIds.delete(input.id);
+    if (record.enabled) this.notifyAvailable("login");
   }
 
   async beginRelogin(accountId: string, expiresAt: string): Promise<void> {
@@ -396,6 +425,7 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
     if (outcome === "ok") {
       this.clearNeedsRelogin(accountId);
       this.store.ensureProfileSymlinks(accountId);
+      this.notifyAvailable("login");
     } else if (outcome === "needs_relogin") {
       this.markNeedsRelogin(accountId, "login_failed");
     }
@@ -728,6 +758,9 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
     const view = list.accounts.find((acc) => acc.id === accountId);
     if (!view) {
       throw new ClaudeAccountNotFoundError(accountId);
+    }
+    if (!current.enabled && updated.enabled && view.auth_state !== "needs_relogin" && view.auth_state !== "logging_in") {
+      this.notifyAvailable("pool");
     }
     return view;
   }

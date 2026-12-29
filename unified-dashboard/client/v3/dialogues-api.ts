@@ -311,7 +311,7 @@ export function createDialoguesApi() {
             }
           : { applied: Object.keys(body.changes ?? {}), restart_required: [], errors: [] };
     } else if (path === "/api/admin/invitations" && method === "GET") {
-      value = { invitations: [], legacyServiceAccess: false };
+      value = { invitations: [], membersAvailable: false, legacyServiceAccess: false };
     } else if (path === "/api/admin/agent-categories" || path === "/api/admin/agent-profile-category") {
       if (new URLSearchParams(window.location.search).has("profileCategoriesVisual")) return fetch(path, init);
       value = { agents: [], categories: [] };

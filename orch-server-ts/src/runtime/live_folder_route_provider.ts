@@ -1,3 +1,4 @@
+import { multiUserState } from "../settings/multi_user.js";
 import type { CatalogSessionAssignment } from "@soulstream/wire-schema/catalog";
 import {
   type FolderRecord,
@@ -25,6 +26,9 @@ export function createLiveFolderProvider(
   sqlResolver: LiveDbSqlResolver,
 ): LiveFolderProvider {
   return {
+    async multiUserEnabled() {
+      return (await multiUserState(await sqlResolver.resolveSql())).enabled;
+    },
     async findHomeFolderId(email) {
       const sql = await sqlResolver.resolveSql();
       const normalized = email.trim().toLowerCase();

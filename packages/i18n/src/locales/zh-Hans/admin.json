@@ -460,6 +460,8 @@
       "edit": "编辑",
       "manage": "管理"
     },
+    "membersHelp": "此角色默认只能访问 Knowledge 文件夹。模型账号需另行添加。",
+    "membersUnavailable": "此角色不可用，未创建邀请。",
     "invite": "邀请",
     "revoke": "撤销",
     "link": "请私下分享此一次性链接。链接将在 7 天后过期。",

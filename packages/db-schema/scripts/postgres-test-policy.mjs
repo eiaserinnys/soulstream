@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 
 export const POSTGRES_TEST_GLOBS = [
   "**/*.postgres.test.ts",
@@ -14,8 +14,24 @@ export function isPostgresTestFile(path) {
   return /(?:[._-]postgres\.test\.ts|\.postgres\.integration\.test\.ts)$/.test(path);
 }
 
+export function checkDockerDaemon() {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      execFileSync("docker", ["info"], { stdio: "ignore", timeout: 5_000 });
+      return;
+    } catch (error) {
+      if (attempt === 1 || error?.code === "ENOENT") throw error;
+    }
+  }
+}
+
 export function dockerAvailable() {
-  return spawnSync("docker", ["info"], { stdio: "ignore", timeout: 5_000 }).status === 0;
+  try {
+    checkDockerDaemon();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function isCIEnvironment(env) {

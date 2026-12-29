@@ -1,6 +1,6 @@
 import { allowsAccount } from "@soulstream/wire-schema/account-scope";
 import { usageProviderForExecution, isClaudeAccountPoolTarget } from "./usage_provider.js";
-import { explicitTools, hostMessages, readAccountScopes, type HostDecision } from "../security/host_access.js";
+import { explicitTools, hostMessages, readAccountScopes, TurnAccessUnavailableError, type HostDecision } from "../security/host_access.js";
 /**
  * TaskExecutor — Task 실행 흐름 (Phase B-3).
  * 500줄 예외: turn state machine의 단일 제어 경로를 보존한다. 이벤트 발행·종료 등
@@ -353,6 +353,8 @@ interface PersistentDecisionRuntime {
   >;
 }
 
+const TURN_ACCESS_RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const;
+
 export interface TaskExecutorOptions {
   nodeId?: string;
   turnAccess?: (sessionId: string, deliveryIds?: readonly string[]) => Promise<import("../security/host_access.js").HostDecision>;
@@ -435,6 +437,8 @@ export class TaskExecutor {
   private readonly engineTurnRunner: TaskEngineTurnRunner;
   private readonly turnInputBuilder: TaskTurnInputBuilder;
   private readonly deliveryConsumption?: TaskDeliveryConsumption;
+  // Each entry identifies the failed execution that scheduled the next restart.
+  private readonly turnAccessFailures = new WeakMap<Task, { count: number }>();
   private readonly queuedTerminalResume: TaskExecutorOptions["queuedTerminalResume"];
   private readonly suspendedRecoveredExecutions =
     new WeakMap<Task, SuspendedRecoveredExecution>();
@@ -504,6 +508,7 @@ export class TaskExecutor {
   ): Promise<void> {
     // Any actual execution start (explicit retry or a new delivery) reopens the
     // drain that a preparation failure closed.
+    if (!activation?.queuedTerminalResume) this.turnAccessFailures.delete(task);
     task.queuedTerminalResumeBlocked = undefined;
     const turnStartSignal = beginTurnStartSignal(task);
     let started: Promise<void>;
@@ -1224,13 +1229,29 @@ export class TaskExecutor {
     task: Task,
     activation: ExecutionActivation | undefined,
     error: unknown,
+    runner?: TaskRunnerRuntime,
   ): Promise<void> {
-    if (await this.abandonRejectedAttempt(task, activation, error)) return;
+    if (await this.abandonRejectedAttempt(task, activation, error, runner)) return;
+    let exhaustedTurnAccess = false;
+    if (error instanceof TurnAccessUnavailableError && task.interventionQueue.length > 0) {
+      const count = (this.turnAccessFailures.get(task)?.count ?? 0) + 1;
+      this.turnAccessFailures.set(task, { count });
+      exhaustedTurnAccess = count > TURN_ACCESS_RETRY_DELAYS_MS.length;
+      if (exhaustedTurnAccess) {
+        task.queuedTerminalResumeBlocked = true;
+        error = new Error(
+          `${error.message} Automatic restart limit reached. Start the session or send another message to retry queued messages.`,
+          { cause: error },
+        );
+      }
+    } else {
+      this.turnAccessFailures.delete(task);
+    }
     const preparationFailure = executionPreparationFailure(error);
     await this.finishFailedExecution(task, activation, error, {
-      restsOnPriorTerminal: preparationFailure === undefined
+      restsOnPriorTerminal: !exhaustedTurnAccess && preparationFailure === undefined
         && activation?.hasFailureCompensation?.() === true,
-      rejectOptions: preparationFailure === undefined
+      rejectOptions: !exhaustedTurnAccess && preparationFailure === undefined
         ? undefined
         : { skipFailureCompensation: true },
     });
@@ -1377,6 +1398,13 @@ export class TaskExecutor {
   }
 
   private async driveQueuedAfterTerminal(task: Task): Promise<void> {
+    const failure = this.turnAccessFailures.get(task);
+    const delayMs = failure && TURN_ACCESS_RETRY_DELAYS_MS[failure.count - 1];
+    if (delayMs !== undefined && this.queuedTerminalResume && task.interventionQueue.length > 0) {
+      await new Promise<void>(resolve => setTimeout(resolve, delayMs).unref());
+      // An explicit start or newer failure supersedes this scheduled restart.
+      if (this.turnAccessFailures.get(task) !== failure) return;
+    }
     const interventionBarrier = task.interruptRequest;
     if (interventionBarrier) {
       try {
@@ -1615,12 +1643,7 @@ export class TaskExecutor {
       await this._consumeEventStream(task, runner, agent);
     })().catch(
       // _consumeEventStream 내부 try/catch가 못 잡는 외부 throw용 안전망.
-      async (err: unknown) => {
-        if (await this.abandonRejectedAttempt(task, activation, err, runner)) return;
-        await this.finishFailedExecution(task, activation, err, {
-          restsOnPriorTerminal: activation?.hasFailureCompensation?.() === true,
-        });
-      },
+      (err: unknown) => this.handleExecutionFailure(task, activation, err, runner),
     );
     return executionSlotHeld ? promise : this.holdExecutionSlot(task, promise);
   }
@@ -2155,6 +2178,7 @@ export class TaskExecutor {
         }
       }
     }
+    this.turnAccessFailures.delete(task);
     const empty = queued && task.interventionQueue.length === 0;
     if (empty && !stoppedInGenerationWindow()) task.status = "completed";
     const initialTurnInput = empty || stoppedInGenerationWindow()
