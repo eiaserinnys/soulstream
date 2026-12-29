@@ -1,5 +1,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { useSessionStore } from '../../store/sessionStore';
+import type { ApiClient } from '../../api/client';
+import { usePlannerStarred } from '../usePlannerStarred';
+import { usePlannerStore } from '../../store/plannerStore';
+import { selectPlannerInvalidationKeys } from '../../lib/planner-invalidation';
 import { useSessionsStream } from '../useSessionsStream';
 import { emptyFeedState, jsonResponse } from '../../test-support/sessions-stream';
 
@@ -425,4 +429,33 @@ test('카드 후손 활동을 반영하고 새 하위 세션 연속 생성은 �
   hook.unmount();
   unwatch();
   jest.useRealTimers();
+});
+
+test('live catalog changes preserve single-user metadata and refresh the stars list', async () => {
+  mountWithEmptySnapshot();
+  const folder = { id: 'kept', name: 'Kept', sortOrder: 0 };
+  useSessionStore.getState().setCatalog({
+    folders: [
+      { ...folder, kind: 'home', starred: true, projectPageVersion: 7 },
+      { id: 'removed', name: 'Removed', sortOrder: 1, starred: true },
+    ],
+    sessions: {},
+  });
+  const removedStar = { folderId: 'removed', page: { id: 'removed-page' } };
+  const getStarredFolders = jest.fn()
+    .mockResolvedValueOnce({ items: [removedStar], nextCursor: null })
+    .mockResolvedValueOnce({ items: [], nextCursor: null });
+  const api = { getStarredFolders } as unknown as ApiClient;
+  const starred = renderHook(() => usePlannerStarred(api));
+  await waitFor(() => expect(starred.result.current.data.items).toEqual([removedStar]));
+  const before = selectPlannerInvalidationKeys(usePlannerStore.getState().invalidation).starred;
+
+  emit('catalog_updated', { folders: [folder], sessions_delta: {} });
+
+  const { catalog } = useSessionStore.getState();
+  expect(catalog.folderLevels).toBeUndefined();
+  expect(catalog.folders).toEqual([{ ...folder, kind: 'home', starred: true, projectPageVersion: 7 }]);
+  expect(selectPlannerInvalidationKeys(usePlannerStore.getState().invalidation).starred).toBe(before + 1);
+  await waitFor(() => expect(starred.result.current.data.items).toEqual([]));
+  expect(getStarredFolders).toHaveBeenCalledTimes(2);
 });

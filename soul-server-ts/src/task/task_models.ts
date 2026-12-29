@@ -685,6 +685,7 @@ export interface Task {
 
   /** task_executor.startNewExecution 반환 promise. shutdown 시 await. */
   executionPromise?: Promise<void>;
+  stoppedExecutionDrain?: Promise<void>;
 
   /** Runtime-only: 시작된 실행의 첫 턴 이벤트가 관찰될 때(실패·종료에서도) 풀리는 신호. */
   turnStartSignal?: TurnStartSignal;
@@ -698,6 +699,7 @@ export interface Task {
    * input automatically after that failure; an explicit resume clears this.
    */
   queuedTerminalResumeBlocked?: boolean;
+  discardingQueue?: boolean;
 
   /**
    * Runtime-only explicit cancel request serialized against turn finalization.

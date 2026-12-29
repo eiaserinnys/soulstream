@@ -95,3 +95,30 @@ test('열린 상세는 더 큰 판이 오면 다시 읽는다', async () => {
   expect(requests.some(url => url.endsWith('/api/cards/card-1'))).toBe(true);
   close();
 });
+
+test('bootstrap root access survives live replacements, deltas and feed snapshots', async () => {
+  const folderLevels = { 'folder-1': 'manage' };
+  respond = () => jsonResponse({ minCacheSchemaVersion: 1, folders: { folders, folderLevels, folderRootLevel: 'use' } });
+  await loadBootstrap(createApiClient('https://feed.test'));
+  const store = useSessionStore.getState();
+  expect(store.catalog).toMatchObject({ folderLevels, folderRootLevel: 'use' });
+  store.setCatalog({ folders, sessions: {} });
+  store.applyCatalogDelta(folders, {});
+  store.applyFeedSnapshot({ folders, sessions: [], total: 0, hasMore: false, nextCursor: null });
+  expect(useSessionStore.getState().catalog).toMatchObject({ folderLevels, folderRootLevel: 'use' });
+});
+
+test.each([
+  ['none', { folderLevels: {}, folderRootLevel: 'none' }, 'none'],
+  ['unrestricted', { folderLevels: null, folderRootLevel: null }, null],
+  ['omitted', {}, undefined],
+] as const)('root access stays distinct through bootstrap and live updates: %s', async (_, fields, expected) => {
+  useSessionStore.setState({ catalog: { folders, sessions: {}, folderRootLevel: 'edit' } });
+  respond = () => jsonResponse({ minCacheSchemaVersion: 1, folders: { folders, ...fields } });
+  await loadBootstrap(createApiClient('https://feed.test'));
+  const store = useSessionStore.getState();
+  expect(store.catalog.folderRootLevel).toBe(expected);
+  store.setCatalog({ folders, sessions: {} });
+  store.applyCatalogDelta(folders, {});
+  expect(useSessionStore.getState().catalog.folderRootLevel).toBe(expected);
+});

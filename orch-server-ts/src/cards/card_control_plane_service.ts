@@ -1,6 +1,6 @@
 import { detachAgents, detachSummary, type StopAgent } from "./detach_agents.js";
 import { requireAttached } from "./detached_session.js";
-import { answerSuggestion, type SuggestionAtom } from "../librarian/suggestion_answer.js";
+import { answerSuggestion, suggestionQuestion, type SuggestionAtom } from "../librarian/suggestion_answer.js";
 import { isDirectPerson, linkQuestion, linkSuggestion, reserveQuestion, type Question as LibrarianQuestion, type Suggestion } from "../librarian/questions.js";
 import { AnswerRefusal, personalAnswer, type PersonalDecision, type PersonalQuestion, type PersonalRequest } from "./personal_answer.js";
 import { recordChange, recordRefusal } from "../audit/audit_writer.js";
@@ -396,7 +396,7 @@ export class CardControlPlaneService {
       afterCommit:async()=>{
         if (firstQuestionId) await this.notifyQuestionAsked(id,firstQuestionId);
       },
-      idempotencyKey:params.idempotencyKey,payload:{ ...(personal && {personalAnswer:personal.link}),...(params.reviewSessionId ? {reviewSessionId:params.reviewSessionId} : {}),title:params.title,request:params.request,brief:params.brief ?? "",...(params.closeWhen === "machine" ? {closeWhen:params.closeWhen} : {}),attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
+      idempotencyKey:params.idempotencyKey,payload:{ ...(question && "sender" in question && question.place && {place:question.place}), ...(personal && {personalAnswer:personal.link}),...(params.reviewSessionId ? {reviewSessionId:params.reviewSessionId} : {}),title:params.title,request:params.request,brief:params.brief ?? "",...(params.closeWhen === "machine" ? {closeWhen:params.closeWhen} : {}),attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
       apply:async (sql,eventId) => {
         if (librarian) await reserveQuestion(sql,librarian.ids);
         await this.lockFolder(sql,params.folderId);
@@ -915,10 +915,11 @@ export class CardControlPlaneService {
       const open=target !== undefined && target.answer === null && target.withdrawn_at === null;
       // Legacy label inference is only for ordinary cards. Keep typed labels as drafts here.
       const personal=await personalAnswer(sql,card,params,this.control?.checkAnswerTurn);
+      const approval=await suggestionQuestion(sql,card,params.questionId);
       const {answer,selectedOption}=resolveCardQuestionAnswer(target?.options,personal && !("mode" in params)
         ? {...params,mode:"text"} : params,open);
       const {writes}=await this.humanDecision(sql,card,{...params,type:'ANSWER_QUESTION',answer,selectedOption},params,eventId,questions);
-      const suggestion=await answerSuggestion(sql,card,params,params.questionId,selectedOption,this.control?.suggestionAtom);
+      const suggestion=await answerSuggestion(sql,card,params,this.repoSql,approval,selectedOption,this.control?.suggestionAtom);
       const fields=writes.find(write=>write.kind==='questionAnswer')!.fields;
       const rows=await sql`UPDATE card_questions SET answer=${fields.answer},selected_option=${fields.selected_option == null ? null : String(fields.selected_option)},answered_at=NOW(),answered_by=${fields.answered_by}
         WHERE id=${params.questionId} AND card_id=${card.id} AND answer IS NULL AND withdrawn_at IS NULL RETURNING id`;

@@ -44,6 +44,8 @@ export interface PlannerSessionSummaryWire {
 }
 
 export interface PlannerFolderWire {
+  canOpenPage?: boolean;
+  canEditPage?: boolean;
   page: PlannerPageWire;
   folder: CatalogFolder;
   itemCounts: Record<string, number>;
@@ -58,6 +60,8 @@ export interface PlannerPageSliceWire<T> {
 }
 
 export interface PlannerFolderDetailWire {
+  canOpenPage?: boolean;
+  canEditPage?: boolean;
   folder: CatalogFolder;
   page: PlannerPageWire;
   blocks: PlannerBlockWire[];
@@ -67,6 +71,8 @@ export interface PlannerFolderDetailWire {
 }
 
 export interface PlannerFolderDetail {
+  canOpenPage?: boolean;
+  canEditPage?: boolean;
   folder: CatalogFolder;
   page: PlannerPage;
   blocks: PlannerBlock[];
@@ -130,6 +136,8 @@ export interface PlannerSessionSummary {
 }
 
 export interface PlannerFolder {
+  canOpenPage?: boolean;
+  canEditPage?: boolean;
   page: PlannerPage;
   blocks: PlannerBlock[];
   folderId: string;
@@ -227,6 +235,8 @@ export function parsePlannerFolder(raw: PlannerFolderWire): PlannerFolder {
   const folderId = requiredFolderId(raw.folder.id);
   const folder = parseFolderSummary(raw);
   return {
+    canOpenPage: raw.canOpenPage,
+    canEditPage: raw.canEditPage,
     page: parsePlannerPage(raw.page),
     blocks: [],
     folderId,
@@ -257,6 +267,8 @@ export function parsePlannerFolderPageSlice(
 export function parsePlannerFolderDetail(raw: PlannerFolderDetailWire): PlannerFolderDetail {
   return {
     folder: raw.folder,
+    canOpenPage: raw.canOpenPage,
+    canEditPage: raw.canEditPage,
     page: parsePlannerPage(raw.page),
     blocks: raw.blocks.map(parsePlannerBlock),
     cards: raw.cards,
@@ -287,6 +299,8 @@ export function plannerFolderDetailToSummary(detail: PlannerFolderDetail): Plann
     assignee: null,
   };
   return {
+    canOpenPage: detail.canOpenPage,
+    canEditPage: detail.canEditPage,
     page: detail.page,
     blocks: detail.blocks,
     folderId: detail.folder.id,

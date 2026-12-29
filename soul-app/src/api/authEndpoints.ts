@@ -25,6 +25,7 @@ export function createAuthEndpoints({ base, authFetch, readJson }: ApiRequestCon
         name: string;
         picture: string;
         isAdmin?: boolean;
+        canUsePlanner?: boolean;
       };
     }> => authFetch(`${base}/api/auth/status`).then((r) =>
       readJson(r, 'getAuthStatus'),

@@ -23,6 +23,7 @@ type Json = Record<string, unknown>;
 
 function buildApp(options: {
   multi?: boolean;
+  discovered?: readonly Json[];
   restricted?: boolean;
   agentId?: string | null;
   profiles?: Record<string, { name: string }> | null;
@@ -105,6 +106,7 @@ function buildApp(options: {
       return { status: 201, body: { agentSessionId: sessionId } };
     },
     presets: {
+      listForNode: () => options.discovered,
       resolveStaticForNode: (_nodeId: string, presetId: string) => {
         if (options.advertisedPresets !== undefined &&
           !options.advertisedPresets.includes(presetId)) {
@@ -138,7 +140,9 @@ function buildApp(options: {
       return options.profiles === null
         ? undefined : options.profiles ?? { [PAS_AGENT]: { name: "새마음 (PAS)" } };
     } },
-    modelCatalog: options.agentId === undefined ? catalog : {
+    modelCatalog: options.discovered ? {
+      snapshot: () => ({ ...catalog.snapshot(), persistent_defaults: { fallback_models: [] } }),
+    } : options.agentId === undefined ? catalog : {
       snapshot: () => {
         const snapshot = catalog.snapshot();
         const { agent_id: _agentId, ...defaults } = snapshot.persistent_defaults;
@@ -345,6 +349,21 @@ describe("POST /api/persistent-sessions creates on the node the form shows", () 
 });
 
 describe("PAS defaults follow the node's advertised models", () => {
+  it.each([true, false])("creates without explicit defaults only when a model is available (%s)", async available => {
+    const { app, createBodies } = buildApp({ discovered: [{ id: "claude-first", available }] });
+    const response = await app.inject({
+      method: "POST", url: "/api/persistent-sessions", payload: createBody({ settings: {} }),
+    });
+    if (available) {
+      expect(response.statusCode).toBe(201);
+      expect(createBodies[0]).toMatchObject({ model_preset: "claude-first" });
+    } else {
+      expect(response.statusCode).toBe(422);
+      expect(response.json()).toMatchObject({ reason: "no_default_model" });
+    }
+    await app.close();
+  });
+
   it("keeps the production result when Claude and Codex are both advertised", async () => {
     const { app, createBodies, sentSettings, service } = buildApp({
       advertisedPresets: ["claude-sigma", "codex-6.2-quebec"],

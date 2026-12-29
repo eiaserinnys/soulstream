@@ -45,7 +45,7 @@ export interface FolderRow extends Record<string, unknown> {
 }
 
 export interface CardRow extends CardAssigneeFields {
-  external_refs?: { system: string; kind: string; id?: string; version?: number }[];
+  external_refs?: { place?: { node: string; card: string; name: string; title: string }; system: string; kind: string; id?: string; version?: number }[];
   /** Folder policy captured alongside a locked transition row. */
   folder_rules?: unknown;
   outcome?: string | null;

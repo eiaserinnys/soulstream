@@ -72,7 +72,7 @@ test.each([
   ['session_created', ['project', 'starred', 'runHistory']],
   ['session_updated', []],
   ['session_deleted', ['project', 'starred', 'runHistory']],
-  ['catalog', []],
+  ['catalog', ['starred']],
   ['folder', ['project', 'starred']],
   ['card', ['project', 'starred']],
   ['custom_view', []],

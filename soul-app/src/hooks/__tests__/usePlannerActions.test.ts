@@ -62,8 +62,8 @@ test('중요 지정 실패는 낙관 starred 상태를 복원하고 page 한 건
   rejectMutation(new Error('star failed'));
   await expect(pending).rejects.toThrow('star failed');
   expect(usePlannerStore.getState().selectedFolderSnapshot?.page.metadata.starred).toBeUndefined();
-  expect(getPage).toHaveBeenCalledTimes(1);
-  expect(getPage).toHaveBeenCalledWith('task-1');
+  expect(getPage).not.toHaveBeenCalled();
+  expect(setFolderStarred).toHaveBeenCalledWith('task-1', true, folder.page.version);
 });
 
 test('세션 업무 이동은 projection page ID와 서버 canonical task ID를 분리한다', async () => {
@@ -152,3 +152,48 @@ test.each(['success', 'failure'] as const)(
     expect(useSessionStore.getState().sessions).toEqual({ 'same-session': newSession });
   },
 );
+
+test('view-only stars update the shared list, folder and menu without reading the page', async () => {
+  useSessionStore.setState({ catalog: { sessions: {}, folderLevels: { 'task-1': 'view' },
+    folders: [{ id: 'task-1', name: page.title, sortOrder: 0, projectPageId: page.id, projectPageVersion: 7, starred: false }] } });
+  const getPage = jest.fn();
+  const setFolderStarred = jest.fn(async (_id: string, starred: boolean, version: number) => ({
+    page: { ...page, version: version + 1, metadata: { starred } }, blocks: [],
+  }));
+  const actions = createPlannerActions({ getPage, plannerMutations: { setFolderStarred } } as unknown as ApiClient);
+  for (const starred of [true, false]) {
+    const version = starred ? 7 : 8;
+    const pending = actions.setFolderStarred({ ...folder, canOpenPage: false, page: { ...page, version } }, starred);
+    expect(usePlannerStore.getState().starred.items).toHaveLength(starred ? 1 : 0);
+    expect(useSessionStore.getState().catalog.folders[0].starred).toBe(starred);
+    await pending;
+    expect(setFolderStarred).toHaveBeenLastCalledWith(page.id, starred, version);
+    expect(usePlannerStore.getState().selectedFolderSnapshot?.page.metadata.starred).toBe(starred);
+    expect(useSessionStore.getState().catalog.folders[0].projectPageVersion).toBe(version + 1);
+  }
+  expect(getPage).not.toHaveBeenCalled();
+});
+
+test('live folder lists keep personal stars and levels while removing inaccessible rows', () => {
+  const row = { id: 'a', name: 'A', sortOrder: 0, starred: true, projectPageVersion: 2 };
+  const store = useSessionStore.getState();
+  store.setCatalog({ folders: [row], sessions: {}, folderLevels: { a: 'view' } });
+  store.setCatalog({ folders: [{ ...row, starred: false }], sessions: {} });
+  store.applyCatalogDelta([{ ...row, starred: false, name: 'new name' }], {});
+  expect(useSessionStore.getState().catalog).toMatchObject({
+    folderLevels: { a: 'view' }, folders: [{ name: 'new name', starred: true }],
+  });
+  store.applyCatalogDelta([], {});
+  expect(useSessionStore.getState().catalog.folders).toEqual([]);
+});
+
+test.each([false, true])('catalog-only session entry checks page rights before creating an anchor (open=%s)', async canOpenPage => {
+  const createPageAnchor = jest.fn();
+  const createFolderSession = jest.fn().mockResolvedValue({ agentSessionId: 'session-1' });
+  const getPlannerFolder = jest.fn().mockResolvedValue({ canOpenPage, canEditPage: false });
+  const api = { getPlannerFolder, plannerMutations: { createPageAnchor, createFolderSession } } as unknown as ApiClient;
+  await createPlannerActions(api).createFolderSession({ folder, needsPageAnchor: true });
+  expect(getPlannerFolder).toHaveBeenCalledWith(folder.folderId, { includeCompleted: false });
+  expect(createPageAnchor).not.toHaveBeenCalled();
+  expect(createFolderSession).toHaveBeenCalledWith(expect.objectContaining({ folder, pageAnchor: undefined }));
+});

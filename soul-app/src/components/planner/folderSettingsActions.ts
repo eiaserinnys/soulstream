@@ -53,6 +53,7 @@ export function useFolderSettingsActions(api: ApiClient | null) {
       const title = draft.title.trim();
       if (!title) throw new Error(translate('app-planner:error.nameRequired'));
       if (title !== baseline.title.trim()) await actions.renameFolder(folder.folderId, title);
+      if (folder.canOpenPage === false || folder.canEditPage === false) return;
       if (draft.description !== baseline.description) await actions.saveFolderDescription(folder, draft.description);
       const current = await api.getPage(folder.page.id);
       const operations = folderContextOperations(current.blocks, draft, operationId);

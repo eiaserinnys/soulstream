@@ -1,3 +1,4 @@
+import { ApiHttpError } from '../../api/clientCore';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import type { ApiClient } from '../../api/client';
 import type { PlannerFolder } from '../../api/plannerTypes';
@@ -40,6 +41,17 @@ beforeEach(() => {
   useAuthStore.setState({ jwt: 'scope-a' });
   resetAuthScopeForTest();
   usePlannerStore.getState().resetForTest();
+});
+
+test.each([
+  [403, '이 내용을 볼 권한이 없습니다.'],
+  [500, '목록을 불러올 수 없습니다.'],
+] as const)('starred list translates HTTP %i', async (status, message) => {
+  const body = '{"error":{"code":"FOLDER_ACCESS_DENIED"}}';
+  const error = new ApiHttpError(`HTTP ${status} — ${body}`, status, body);
+  const api = { getStarredFolders: jest.fn().mockRejectedValue(error) } as unknown as ApiClient;
+  renderHook(() => usePlannerStarred(api));
+  await waitFor(() => expect(usePlannerStore.getState().error.starred).toBe(message));
 });
 
 test('unmount 뒤 진행 중인 별표 순서 응답은 store를 다시 읽거나 변경하지 않는다', async () => {

@@ -70,6 +70,7 @@ interface CreateSessionCmd extends CommandLike {
 
 interface InterruptSessionCmd extends CommandLike {
   type: "interrupt_session";
+  discardQueued?: boolean;
   agentSessionId?: string;
   reason?: string;
 }
@@ -378,9 +379,13 @@ async function handleInterruptSession(
     throw new CommandDispatchError("interrupt_session requires agentSessionId");
   }
 
-  const interrupted = typeof cmd.reason === "string"
-    ? await deps.taskManager.cancelTask(sessionId, cmd.reason)
-    : await deps.taskManager.cancelTask(sessionId);
+  const reason = typeof cmd.reason === "string" ? cmd.reason : undefined;
+  const discardQueued = cmd.discardQueued === true;
+  const interrupted = discardQueued
+    ? await deps.taskManager.cancelTask(sessionId, reason, { discardQueued })
+    : reason !== undefined
+      ? await deps.taskManager.cancelTask(sessionId, reason)
+      : await deps.taskManager.cancelTask(sessionId);
   const requestId = cmd.requestId ?? cmd.request_id ?? "";
   if (!requestId) return;
   if (!interrupted) {
@@ -400,6 +405,7 @@ async function handleInterruptSession(
     requestId,
     status: "ok",
     interrupted,
+    ...(discardQueued ? { queueDiscarded: true } : {}),
     agentSessionId: sessionId,
   });
 }

@@ -1,3 +1,4 @@
+import { deferred, hydrate, makeWorld, sessionRow } from "./card1266_request_cells_harness.js";
 import type { Logger } from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -20,6 +21,48 @@ afterEach(() => {
 });
 
 describe("queued transcript finite restart recovery", () => {
+  it("refuses to confirm discard before boot recovery has finished", async () => {
+    const held = deferred();
+    const startup = new ClaudeRuntimeStartupRecovery({
+      recoverQueuedDeliveries: async () => {
+        await held.promise;
+        return { claimed: 0, settled: 0 };
+      },
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      nodeId: "node-cell",
+    });
+    const world = makeWorld(sessionRow({ status: "error" }), {
+      queuedDeliveryRecoveryComplete: () => startup.isQueuedDeliveryRecoveryComplete(),
+    });
+    const discard = () => world.manager.cancelTask("sess-cell", undefined, { discardQueued: true });
+
+    expect(await discard()).toBe(false);
+    const recovering = startup.afterRunnerRecovery();
+    expect(await discard()).toBe(false);
+    expect(world.getSession).not.toHaveBeenCalled();
+    held.resolve();
+    await recovering;
+    expect(await discard()).toBe(true);
+  });
+
+  it("does not replay a delivery discarded by a worker stop after restart", async () => {
+    const world = makeWorld(sessionRow({ status: "error" }));
+    const task = await hydrate(world);
+    const harness = makeHarness("input_pending");
+    Object.assign(world.manager, { deliveryRepository: { markUncertain: harness.discard } });
+    task.interventionQueue.push({ text: "retry", user: "browser", deliveryId: harness.deliveryId });
+    expect(await world.manager.cancelTask(task.agentSessionId, undefined, { discardQueued: true })).toBe(true);
+    expect(harness.discard).toHaveBeenCalledWith(harness.deliveryId, undefined, "session_queue_discarded");
+    expect(task.interventionQueue).toEqual([]);
+    await afterRunnerRecovery(harness.startup);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(harness.claimQueuedAfterNodeRestart).toHaveBeenCalled();
+    expect(harness.inspect).not.toHaveBeenCalled();
+    expect(harness.retryDeliveryAttempt).not.toHaveBeenCalled();
+    expect(harness.redeliverContent).not.toHaveBeenCalled();
+    await harness.startup.stop();
+  });
+
   it("returns input-pending identity once and does not reselect it in the same boot", async () => {
     const harness = makeHarness("input_pending");
 
@@ -398,12 +441,12 @@ function makeHarness(
   vi.useFakeTimers();
   const deliveryId = `delivery-${receiptKind}`;
   const inputUuid = buildDeliveryInputUuid(deliveryId);
-  let state: "queued" | "claimed" | "pending" | "delivered" | "consumed" = "queued";
+  let state: "queued" | "claimed" | "pending" | "delivered" | "consumed" | "uncertain" = "queued";
   let receiptId: string | null = null;
   const row = (): SessionDeliveryRow => ({
     delivery_id: deliveryId,
     state,
-    aggregate_state: state === "consumed" ? "consumed" : "pending",
+    aggregate_state: state === "uncertain" ? "dead_letter" : state === "consumed" ? "consumed" : "pending",
     attempt_token: state === "claimed" ? "startup-worker" : null,
     target_receipt_id: receiptId,
   }) as SessionDeliveryRow;
@@ -476,6 +519,10 @@ function makeHarness(
   return {
     deliveryId,
     inputUuid,
+    discard: vi.fn(async () => {
+      state = "uncertain";
+      return row();
+    }),
     startup,
     state: () => state,
     claimQueuedAfterNodeRestart,

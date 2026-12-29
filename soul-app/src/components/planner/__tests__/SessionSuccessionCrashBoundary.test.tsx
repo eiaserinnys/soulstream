@@ -402,3 +402,14 @@ function deferred<T>() {
   });
   return { promise, resolve, reject };
 }
+
+test('diagnostic session skips the anchor on a read-only project page', async () => {
+  const screen = render(<SessionSuccessionSheet
+    api={null}
+    folder={{ ...affectedFolder(), canOpenPage: true, canEditPage: false }}
+    predecessorSessionId={null}
+    visible onClose={jest.fn()} onCreated={jest.fn()}
+  />);
+  await act(async () => { fireEvent.press(screen.getByTestId('succession-diagnostic-submit')); });
+  expect(mockCreateFolderSession).toHaveBeenCalledWith(expect.objectContaining({ needsPageAnchor: false }));
+});

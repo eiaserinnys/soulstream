@@ -107,7 +107,7 @@ export class AutoResumeTransition {
     task: Task,
     onResume: AutoResumeCallback,
   ): Promise<boolean> {
-    if (!isTerminalTaskStatus(task.status)) return false;
+    if (task.discardingQueue || !isTerminalTaskStatus(task.status)) return false;
     // A resume that is still draining the previous execution keeps the terminal
     // status visible. It owns the start and its turn takes the queue with it.
     if (task.executionActivation !== undefined) return false;
@@ -147,6 +147,11 @@ export class AutoResumeTransition {
     const llmTurn = task.sessionType === "llm"
       ? await this.prepareLlmTurn(task, message)
       : undefined;
+    // A stop can finish while runner release or LLM preparation is awaited.
+    if (options.queuedTerminalResume &&
+        (task.discardingQueue || !task.interventionQueue.includes(message))) {
+      throw new Error("Queued resume cancelled before activation");
+    }
     if (!llmTurn) this.requireResumableProfile(task);
     let originalTerminalEventId = task.terminalEventId;
     const activation = createExecutionActivation();

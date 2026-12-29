@@ -1,3 +1,6 @@
+import { plannerErrorText } from '../../lib/planner-error';
+import { useSessionStore } from '../../store/sessionStore';
+import { canEditProject, canManageFolder } from '../../lib/planner-access';
 import { Alert } from 'react-native';
 import { translate } from '../../i18n/appI18n';
 import type { Folder } from '../../api/types';
@@ -14,7 +17,7 @@ export function buildProjectManagementActions(
   folder: Folder,
   actions: ProjectManagementActions,
   options: { kind?: 'project' | 'folder'; separatorBefore?: boolean } = {},
-): [PlannerContextMenuAction, PlannerContextMenuAction] {
+): PlannerContextMenuAction[] {
   const rename = () => promptText(translate(options.kind === 'folder' ? 'app-planner:alert.renameFolderTitle' : 'app-planner:alert.renameProjectTitle'), translate('app-planner:alert.newName'), (name) => {
     void actions.renameFolder(folder.id, name).catch(
       reportPlannerError(translate('app-planner:alert.renameFailed')),
@@ -38,9 +41,11 @@ export function buildProjectManagementActions(
   const [renameAction, archiveAction] = buildProjectManagementMenuActions({
     actions: { rename, archive },
   });
+  const { folderLevels } = useSessionStore.getState().catalog;
+  if (!canEditProject(folderLevels, folder)) return [];
   return [
     options.separatorBefore ? { ...renameAction!, separatorBefore: true } : renameAction!,
-    archiveAction!,
+    ...(canManageFolder(folderLevels, folder.id) ? [archiveAction!] : []),
   ];
 }
 
@@ -50,7 +55,7 @@ export function showProjectManagement(
   options: { extraActions?: PlannerContextMenuAction[]; kind?: 'project' | 'folder' } = {},
 ) {
   const [rename, archive] = buildProjectManagementActions(folder, actions, { kind: options.kind });
-  showAppContextMenu([rename, ...(options.extraActions ?? []), archive], folder.name);
+  if (rename) showAppContextMenu([rename, ...(archive ? [...(options.extraActions ?? []), archive] : [])], folder.name);
 }
 
 export function promptText(
@@ -72,6 +77,6 @@ export function promptText(
 export function reportPlannerError(title: string) {
   return (error: unknown) => Alert.alert(
     title,
-    error instanceof Error ? error.message : String(error),
+    plannerErrorText(error),
   );
 }

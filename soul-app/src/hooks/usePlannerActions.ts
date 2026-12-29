@@ -1,3 +1,4 @@
+import { canAnchorSession } from '../lib/planner-access';
 import { useMemo } from 'react';
 import type { ApiClient } from '../api/client';
 import type { InitialFolderContext } from '../api/initialFolderContext';
@@ -19,7 +20,6 @@ import {
   moveFolderSessionProjection,
   renameFolderSessionProjection,
   replaceFolderProjection,
-  setFolderStarredProjection,
   type PlannerProjectionState,
 } from '../lib/planner-mutation-projection';
 import { beginPlannerDescriptionMutation } from '../lib/planner-description-mutation-ownership';
@@ -206,10 +206,24 @@ export function createPlannerActions(
 
     setFolderStarred: (folder: PlannerFolder, starred: boolean) => {
       const client = requireApi();
-      return pageTransaction(client, folder.page.id, {
-        project: (before) => setFolderStarredProjection(before, folder.page.id, starred),
-        mutate: () => client.plannerMutations.setFolderStarred(folder.page.id, starred),
-        merge: (result) => mergeFolderPage(folder.page.id, result),
+      const updateCatalog = (version: number) => replaceCatalogFolders(rows => rows.map(row =>
+        row.id === folder.folderId ? { ...row, starred, projectPageVersion: version } : row));
+      return runPlannerMutationTransaction({
+        capture: projectionSnapshot,
+        project: ({ planner }) => {
+          applyPlanner(replaceFolderProjection(planner, { ...folder, page: { ...folder.page,
+            metadata: { ...folder.page.metadata, starred } } }));
+          updateCatalog(folder.page.version);
+        },
+        mutate: () => client.plannerMutations.setFolderStarred(folder.page.id, starred, folder.page.version),
+        merge: result => {
+          if (!isCurrent()) return;
+          mergeFolderPage(folder.page.id, result);
+          updateCatalog(result.page.version);
+          markChanged("page");
+        },
+        restore: restoreProjection,
+        revalidate: () => markChanged("page"),
       });
     },
 
@@ -244,10 +258,17 @@ export function createPlannerActions(
       attachmentPaths?: string[];
     }) => {
       const client = requireApi();
-      requirePlannerFolderId(input.folder);
-      const anchor = input.needsPageAnchor === false
-        ? undefined
-        : await client.plannerMutations.createPageAnchor(input.folder.page.id);
+      const folderId = requirePlannerFolderId(input.folder);
+      let access: Pick<PlannerFolder, 'canOpenPage' | 'canEditPage'> = input.folder;
+      // Chat and feed entries can carry only the catalog identity.
+      if (input.needsPageAnchor !== false && access.canOpenPage === undefined
+          && access.canEditPage === undefined && client.getPlannerFolder) {
+        access = await client.getPlannerFolder(folderId, { includeCompleted: false });
+        assertCurrent();
+      }
+      const anchor = input.needsPageAnchor !== false && canAnchorSession(access)
+        ? await client.plannerMutations.createPageAnchor(input.folder.page.id)
+        : undefined;
       if (anchor) markChanged('page');
       const tempId = pendingId('session');
       const pending = pendingPlannerSession(tempId, input);

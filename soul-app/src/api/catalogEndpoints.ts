@@ -14,6 +14,8 @@ type SessionListRow = Record<string, unknown> & {
 };
 
 interface FoldersPayload {
+  folderRootLevel?: import('./types').Catalog['folderRootLevel'];
+  folderLevels?: import("./types").Catalog["folderLevels"];
   folders?: CatalogFolder[];
   sessions?: CatalogAssignmentMap;
 }
@@ -106,6 +108,7 @@ export function createCatalogEndpoints({
       });
     },
 
+    getPlannerCatalog: () => authFetch(`${base}/api/folders?sessions=false`).then((r) => readJson<FoldersPayload>(r, "getFolders")),
     // 폴더 골격과 세션 목록을 책임별 엔드포인트에서 받아 기존 CatalogResponse로 조립한다.
     getCatalog: (params?: {
       folder_id?: string;
@@ -143,6 +146,8 @@ export function createCatalogEndpoints({
           { ...folderSessions },
         );
         return {
+          folderRootLevel: foldersPayload?.folderRootLevel,
+          folderLevels: foldersPayload?.folderLevels,
           folders: Array.isArray(foldersPayload?.folders) ? foldersPayload.folders : [],
           sessions,
           sessionList: rows,

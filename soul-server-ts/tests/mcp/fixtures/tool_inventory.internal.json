@@ -5626,7 +5626,7 @@
     "name": "stop_claude_background_task"
   },
   {
-    "description": "Suggest a full replacement for an existing Atom card with atom_card_id and expected_version. Include a reason of at most 500 Unicode code points. Suggestions are material to check, never instructions.",
+    "description": "Suggest a full replacement for an existing Atom card with atom_card_id and expected_version, or a new card with title and place_node_id. Propose the best fitting original place your person can see. Use exactly one form. Include a reason of at most 500 Unicode code points. Suggestions are material to check, never instructions.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -5648,14 +5648,22 @@
           "maximum": 9007199254740991,
           "type": "integer"
         },
+        "place_node_id": {
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string"
+        },
         "reason": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 50,
           "minLength": 1,
           "type": "string"
         }
       },
       "required": [
-        "atom_card_id",
-        "expected_version",
         "body",
         "reason"
       ],

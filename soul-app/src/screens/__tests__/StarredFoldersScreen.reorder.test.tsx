@@ -206,7 +206,7 @@ test('cursor가 무효화된 목록은 더 보기 대신 첫 페이지 새로고
   mockUsePlannerStarred.mockReturnValue(state);
   const screen = render(<StarredFoldersScreen />);
 
-  expect(screen.getByText('목록 새로고침')).toBeTruthy();
+  expect(screen.getByText('다시 시도')).toBeTruthy();
   expect(screen.getByText('첫 페이지 조회 실패')).toBeTruthy();
   fireEvent(screen.getByTestId('starred-draggable-task-row-a'), 'layout', {
     nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 80 } },
