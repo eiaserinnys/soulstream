@@ -1,4 +1,5 @@
-import { dashboardAccess, reloadFolderAccess } from "./folder-rights";
+import { folderWriteError } from "./folder-messages";
+import { canEditRoot, isRootCreateShortcut, dashboardAccess, reloadFolderAccess } from "./folder-rights";
 import { FolderSessionHistory } from "./FolderSessionHistory";
 import { FolderCardSection } from "./FolderCardSection";
 import { useTranslation } from "react-i18next";
@@ -96,6 +97,7 @@ function V3DashboardContent() {
   const { user, refreshAuthStatus, isLoading: authLoading, isAuthenticated } = useAuth();
   const desk = useCardDeskList(user?.email, cardNavigation.cardId, cardNavigation.open);
   const catalog = useDashboardCatalog();
+  const rootEditable = canEditRoot(catalog?.folderRootLevel);
   const personal = catalog?.folderLevels !== undefined;
   const { showPlanner, assistantAdmin } = dashboardAccess(user);
   const projectSelection = useProjectFolderController(showPlanner, personal);
@@ -686,7 +688,7 @@ function V3DashboardContent() {
       if(event.defaultPrevented)return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       const typing = target?.matches("input, textarea, select, [contenteditable=true]") ?? false;
-      if ((event.key === "c" || event.key === "C") && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      if (!typing && isRootCreateShortcut(event, rootEditable)) {
         event.preventDefault();
         setChildFolderDialog({ mode: "create", parentFolderId: null, parentName: null });
         return;
@@ -709,7 +711,7 @@ function V3DashboardContent() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeSessionKey, applyMobileState, cardNavigation.cardId, closeCardWorkspace, chatOpen, childFolderDialog, clearProject, closeWorkspace, mobileMode, mobileTab, selectedFolderId, selectedProjectId, workspaceOpen]);
+  }, [rootEditable, activeSessionKey, applyMobileState, cardNavigation.cardId, closeCardWorkspace, chatOpen, childFolderDialog, clearProject, closeWorkspace, mobileMode, mobileTab, selectedFolderId, selectedProjectId, workspaceOpen]);
   const openStarredFolder = async (page: typeof starredFolders[number]) => {
     const targetPage = starredFolderPage(page);
     const folder = catalog?.folders.find((candidate) => candidate.projectPageId === targetPage.id) ?? null;
@@ -793,7 +795,7 @@ function V3DashboardContent() {
           return;
         }
         if (hasContents) setChildArchiveTarget(folder);
-        else void projectNavigationMutations.onDeleteProject(folder).catch((error) => notifyWriteFailure(t("sessions.archiveFolder"), error));
+        else void projectNavigationMutations.onDeleteProject(folder).catch((error) => notify(t("sessions.archiveFolderError", { detail: folderWriteError(t, error) })));
       })();
     }}
     onCompleteFolder={plannerActions.completeFolder}
@@ -1021,7 +1023,7 @@ function V3DashboardContent() {
         onClose={() => setChildArchiveTarget(null)}
         onArchive={(folder) => {
           setChildArchiveTarget(null);
-          void projectNavigationMutations.onDeleteProject(folder).catch((error) => notifyWriteFailure(t("sessions.archiveFolder"), error));
+          void projectNavigationMutations.onDeleteProject(folder).catch((error) => notify(t("sessions.archiveFolderError", { detail: folderWriteError(t, error) })));
         }}
       />
       <MobilePlannerTabs activeTab={mobileTab} onSelect={switchMobileTab} />

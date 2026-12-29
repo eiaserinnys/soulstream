@@ -1,7 +1,7 @@
 import { folderWriteError } from "./folder-messages";
 import { saveFolderStarChange } from "./folder-star-store";
 import { invalidateV3 } from "./v3-live-invalidation-plane";
-import { useCanEditRoot, folderRights, useFolderLevels } from "./folder-rights";
+import { canReorderFolder, useCanEditRoot, folderRights, useFolderLevels } from "./folder-rights";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import {
@@ -141,12 +141,15 @@ export function V3Navigation({
 
   const [moveWarning, setMoveWarning] = useState<{ items: CatalogFolderReorderItem[]; moved: CatalogFolderReorderItem; people: MoveAccessLoss[] } | null>(null);
   const checkingMove = useRef(false);
+  const mayReorder = (items: CatalogFolderReorderItem[]) => items.every(item =>
+    canReorderFolder(levels, rootEditable, item.id, item.parentFolderId));
   const commitReorder = async (items: CatalogFolderReorderItem[], moved?: CatalogFolderReorderItem) => {
+    if (!mayReorder(items)) return;
     if (moved?.parentFolderId) setProjectExpanded(moved.parentFolderId, true);
     await onReorderProjects(items);
   };
   const reorderProjects = async (items: CatalogFolderReorderItem[]) => {
-    if (checkingMove.current || moveWarning) return;
+    if (checkingMove.current || moveWarning || !mayReorder(items)) return;
     setError(null);
     checkingMove.current = true;
     try {
@@ -155,7 +158,6 @@ export function V3Navigation({
         return current && item.parentFolderId !== undefined && (current.parentFolderId ?? null) !== item.parentFolderId;
       });
       if (moved) {
-        if (!folderRights(levels, moved.id).manage || !(moved.parentFolderId ? folderRights(levels, moved.parentFolderId).edit : rootEditable)) return;
         const people = await previewMove({ kind: "folder", id: moved.id }, moved.parentFolderId ?? null);
         if (people.length) { setMoveWarning({ items, moved, people }); return; }
       }
@@ -393,7 +395,7 @@ export function V3Navigation({
         void onDeleteProject(folder).catch((cause) => setError(t("sessions.archiveFolderError", { detail: folderWriteError(t, cause) })));
       }} />
       <div className="v3-nav-foot">
-        <div><kbd>C</kbd> {t("sessions.newFolder")} · <kbd>Esc</kbd> {t("sessions.close")}</div>
+        <div>{rootEditable && <><kbd>C</kbd> {t("sessions.newFolder")} · </>}<kbd>Esc</kbd> {t("sessions.close")}</div>
       </div>
     </nav>
   );

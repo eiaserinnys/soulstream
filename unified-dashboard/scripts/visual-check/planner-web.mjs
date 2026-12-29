@@ -47,7 +47,7 @@ try {
         document.documentElement.classList.toggle("dark",theme==="dark");
         const mine=state==="home", folder=folders[mine?1:0], detail=mine||state==="closed";
         const stars=state==="empty"||state==="loading"?[]:folders.slice(0,2).map(f=>({id:f.projectPageId,title:f.name,metadata:{starred:true},version:1}));
-        useDashboardStore.getState().setCatalog({folders,folderLevels:{"0":"view","1":"manage","2":"view"},homeFolderId:"1",sessions:{}});
+        useDashboardStore.getState().setCatalog({folders,folderRootLevel:"none",folderLevels:{"0":"view","1":"manage","2":"view"},homeFolderId:"1",sessions:{}});
         const nav=h(V3Navigation,{folders,starredFolders:stars,starredFoldersComplete:true,starredFoldersLoading:state==="loading",
           completedFolderIds:new Set(),selectedFolderId:detail?folder.id:null,onSelectFolder:noop,onSelectHome:noop,onSelectStarredFolder:noop});
         const sections=h(FolderWorkspaceSections,{folder,folders,children:[],knownPages:[],personal:true,canOpenPage:mine,canEditPage:mine,
@@ -82,6 +82,7 @@ try {
     await page.setViewportSize({width,height:900});
     for(const state of width===326||width===390?["empty","full"]:["today","empty","full","closed","home","loading"]){
       await show(state,theme);
+      await expect(page.locator(".v3-new-project-trigger")).toHaveCount(0);
       if(state==="empty") await expect(page.locator('[data-testid=v3-starred-tasks] p')).toContainText("Star a project");
       if(state==="full") await expect(page.locator(".v3-starred-task-row")).toHaveCount(2);
       if(state==="closed") await expect(page.locator(".v3-description-shell,.v3-project-context,.v3-folder-start-chat")).toHaveCount(0);

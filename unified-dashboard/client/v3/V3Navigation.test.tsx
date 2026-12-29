@@ -11,7 +11,7 @@ import { mergeCatalogSessionsDelta, preserveCatalogSessionList } from "../../../
 import { useDashboardStore, type CatalogFolder, type CatalogFolderReorderItem } from "@seosoyoung/soul-ui";
 
 import { resetFolderStarChangesForTest } from "./folder-star-store";
-import { dashboardAccess } from "./folder-rights";
+import { dashboardAccess, isRootCreateShortcut } from "./folder-rights";
 import { V3Navigation } from "./V3Navigation";
 import { createDomView } from "../tests/dom_test_helpers";
 
@@ -63,11 +63,27 @@ describe("V3Navigation frame contract", () => {
     try {
       useDashboardStore.setState({ catalog });
       flushSync(() => root.render(navigation({ folders })));
+      expect(isRootCreateShortcut(new KeyboardEvent("keydown", { key: "C" }), allowed)).toBe(allowed);
+      expect(container.querySelector(".v3-nav-foot")?.textContent?.includes("C")).toBe(allowed);
       expect(!!container.querySelector(".v3-new-project-trigger")).toBe(allowed);
       expect(!!container.querySelector('[data-testid="v3-project-root-drop"]')).toBe(allowed);
       expect(preserveCatalogSessionList({ folders, sessions: {} }, catalog).folderRootLevel).toBe(folderRootLevel);
     } finally { useDashboardStore.setState({ catalog: null }); }
   });
+
+  it.each([["manage", "view"], ["view", "manage"]] as const)(
+    "blocks the whole sibling drag for root %s and sibling %s", async (folderRootLevel, sibling) => {
+      const folders = [folder("p", "Project"), folder("q", "Other")];
+      const reorder = vi.fn();
+      try {
+        useDashboardStore.setState({ catalog: { folders, sessions: {}, folderLevels: { p: "manage", q: sibling }, folderRootLevel } });
+        flushSync(() => root.render(navigation({ folders, onReorderProjects: reorder })));
+        expect(container.querySelector(".v3-project-drag-handle")).toBeNull();
+        await sidebarDrop.run!([{ id: "p", parentFolderId: null, sortOrder: 1 }, { id: "q", parentFolderId: null, sortOrder: 0 }]);
+        expect(reorder).not.toHaveBeenCalled();
+      } finally { useDashboardStore.setState({ catalog: null }); }
+    },
+  );
 
   let container: HTMLDivElement;
   let root: Root;

@@ -3,6 +3,16 @@ import type { CatalogFolder, CatalogFolderReorderItem, FolderSettings } from "..
 import { isSystemFolderId } from "../shared/constants";
 import { failureDetail, toastActionFailure } from "./action-failure-toast";
 
+class FolderHttpError extends Error {
+  constructor(action: string, readonly status: number) {
+    super(`${action} failed: ${status}`);
+  }
+}
+
+function propagateRefusal(error: unknown) {
+  if (error instanceof FolderHttpError && (error.status === 403 || error.status === 409)) throw error;
+}
+
 export interface FolderApiConfig {
   createUrl: string;
   updateUrl: (id: string) => string;
@@ -52,13 +62,14 @@ export function createFolderOperations(config: FolderApiConfig): FolderOperation
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!res.ok) throw new Error(`Create folder failed: ${res.status}`);
+      if (!res.ok) throw new FolderHttpError("Create folder", res.status);
 
       const result = await res.json() as { folder: CatalogFolder };
       const created = result.folder;
       addFolder(created);
       return created;
     } catch (err) {
+      propagateRefusal(err);
       console.error("Folder creation failed:", err);
       return undefined;
     }
@@ -80,11 +91,12 @@ export function createFolderOperations(config: FolderApiConfig): FolderOperation
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, expectedVersion: folder?.version, idempotencyKey: operationId() }),
       });
-      if (!res.ok) throw new Error(`Rename folder failed: ${res.status}`);
+      if (!res.ok) throw new FolderHttpError("Rename folder", res.status);
     } catch (error) {
       if (prevName !== undefined && findFolder(folderId)?.name === name) {
         useDashboardStore.getState().updateFolderName(folderId, prevName);
       }
+      propagateRefusal(error);
       toastActionFailure((t) => t("folders.title.error", { detail: failureDetail(error) }));
     }
   }
@@ -102,7 +114,7 @@ export function createFolderOperations(config: FolderApiConfig): FolderOperation
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ expectedVersion: folder.version, idempotencyKey: operationId() }),
     });
-    if (!res.ok) throw new Error(`Archive folder failed: ${res.status}`);
+    if (!res.ok) throw new FolderHttpError("Archive folder", res.status);
     const result = await res.json() as { folder: CatalogFolder };
     const state = useDashboardStore.getState();
     if (state.catalog) state.setCatalog({
@@ -129,7 +141,7 @@ export function createFolderOperations(config: FolderApiConfig): FolderOperation
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ settings, expectedVersion: folder?.version, idempotencyKey: operationId() }),
       });
-      if (!res.ok) throw new Error(`Update folder settings failed: ${res.status}`);
+      if (!res.ok) throw new FolderHttpError("Update folder settings", res.status);
     } catch (error) {
       if (prevSettings !== undefined && findFolder(folderId)?.settings === settings) {
         useDashboardStore.getState().updateFolderSettings(folderId, prevSettings);
@@ -150,7 +162,7 @@ export function createFolderOperations(config: FolderApiConfig): FolderOperation
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(items),
       });
-      if (!res.ok) throw new Error(`Reorder folders failed: ${res.status}`);
+      if (!res.ok) throw new FolderHttpError("Reorder folders", res.status);
     } catch (error) {
       useDashboardStore.getState().reorderFolders(items.flatMap((item) => {
         const previous = before.get(item.id);
@@ -164,6 +176,7 @@ export function createFolderOperations(config: FolderApiConfig): FolderOperation
           ...(moved ? { parentFolderId: previous.parentFolderId } : {}),
         }];
       }));
+      propagateRefusal(error);
       toastActionFailure((t) => t("sessions.moveFolderError", { detail: failureDetail(error) }));
     }
   }

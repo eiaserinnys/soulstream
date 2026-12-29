@@ -1,4 +1,4 @@
-import { useDashboardStore, type CatalogState } from "@seosoyoung/soul-ui";
+import { isSystemFolderId, useDashboardStore, type CatalogState } from "@seosoyoung/soul-ui";
 
 type Levels = CatalogState["folderLevels"];
 const ranks = { view: 0, use: 1, edit: 2, manage: 3 };
@@ -11,6 +11,15 @@ export function folderRights(levels: Levels, id: string) {
 
 export function canEditRoot(level: CatalogState["folderRootLevel"]) {
   return level == null || level === "edit" || level === "manage";
+}
+
+export function isRootCreateShortcut(event: KeyboardEvent, rootEditable: boolean) {
+  return rootEditable && event.key.toLowerCase() === "c" && !event.metaKey && !event.ctrlKey && !event.altKey;
+}
+
+export function canReorderFolder(levels: Levels, rootEditable: boolean, id: string, parent?: string | null) {
+  return !isSystemFolderId(id) && folderRights(levels, id).manage
+    && (parent == null ? rootEditable : folderRights(levels, parent).edit);
 }
 
 export function useCanEditRoot() {

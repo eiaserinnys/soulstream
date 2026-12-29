@@ -23,8 +23,8 @@ import { fetchFolderBoardItems } from "./folder-inline-board-api";
 import { cardRequest } from "@seosoyoung/soul-ui/cards/card-api";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 
-async function withFolderRefresh(change: Promise<void>) {
-  try { await change; }
+async function withFolderRefresh<T>(change: Promise<T>) {
+  try { return await change; }
   catch (error) { await refreshRejectedFolder(); throw error; }
 }
 
@@ -54,7 +54,7 @@ export function useProjectNavigationMutations({
   clearProject(): void;
 }) {
   const onCreateProject = useCallback((title: string, parentFolderId: string | null) => (
-    createProject(title, api, knownPages, notify, parentFolderId)
+    withFolderRefresh(createProject(title, api, knownPages, notify, parentFolderId))
   ), [api, createProject, knownPages, notify]);
 
   const onRenameProject = useCallback(async (folder: CatalogFolder, title: string) => {
