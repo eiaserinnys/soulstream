@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { expect, test, vi } from "vitest";
 import Fastify from "fastify";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -23,3 +24,37 @@ test("soul HTTP and MCP listeners flush separate template histograms", async () 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("runner profiles itself without passing the profile directory to CLI or shell children", () => {
+  const dir = mkdtempSync(join(tmpdir(), "runner-profile-"));
+  const script = `
+    import { execFileSync } from "node:child_process";
+    process.argv[2] = "--config";
+    process.argv[3] = process.env.SOUL_PROFILE_DIR + "/missing.json";
+    try {
+      await import("./src/runner/runner_entry.ts");
+    } catch (error) {
+      if (error.code !== "ENOENT" || error.path !== process.argv[3]) throw error;
+    }
+    const cli = execFileSync(process.execPath, [
+      "-p", "String(process.env.SOUL_PROFILE_DIR === undefined)",
+    ], { encoding: "utf8" }).trim();
+    const shell = execFileSync("sh", [
+      "-c", 'test -z \"\${SOUL_PROFILE_DIR+x}\" && printf true',
+    ], { encoding: "utf8" });
+    console.log(JSON.stringify({ pid: process.pid, cli, shell }));
+  `;
+
+  try {
+    const result = JSON.parse(execFileSync(
+      process.execPath,
+      ["--import", "tsx", "--input-type=module", "-e", script],
+      { env: { ...process.env, SOUL_PROFILE_DIR: dir }, encoding: "utf8", timeout: 60_000 },
+    ));
+    expect(result).toMatchObject({ cli: "true", shell: "true" });
+    const sample = JSON.parse(readFileSync(join(dir, `runner-${result.pid}.jsonl`), "utf8"));
+    expect(sample.service).toBe("runner");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60_000);

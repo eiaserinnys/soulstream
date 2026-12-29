@@ -70,6 +70,8 @@ async function runAntigravityMcpProxyMode(): Promise<void> {
 
 async function runSessionRunner(): Promise<void> {
   startProfile("runner");
+  // The profiler has captured the directory. Keep it out of every child environment.
+  delete process.env.SOUL_PROFILE_DIR;
   Error.stackTraceLimit = 50;
   const configPath = readConfigArgument(process.argv.slice(2));
   const parsed = JSON.parse(await readFile(configPath, "utf8")) as unknown;
