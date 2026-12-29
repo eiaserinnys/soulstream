@@ -70,8 +70,12 @@ export const createAnchorComponent = (className: string, readContext?: Attachmen
 const defaultAnchor = createAnchorComponent(defaultAnchorClass);
 const userBubbleAnchor = createAnchorComponent(userBubbleAnchorClass);
 
+export function MarkdownParagraph({ children }: { children?: React.ReactNode }) {
+  return <p {...markdownBlock} className={markdownParagraphClass}>{children}</p>;
+}
+
 export const components: Components = {
-  p: ({ children }) => <p {...markdownBlock} className={markdownParagraphClass}>{children}</p>,
+  p: MarkdownParagraph,
   h1: ({ children }) => (
     <h1 {...markdownBlock} className={markdownH1Class}>{children}</h1>
   ),

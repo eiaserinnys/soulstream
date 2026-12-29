@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatMessage } from "../../lib/flatten-tree";
+import { MarkdownContent } from "../MarkdownContent";
 import { MarkdownImage } from "../MarkdownImage";
 import { ChatMessageItem } from "./ChatMessageItem";
 import { projectPersistentTurnUsage } from "../../lib/persistent-turn-usage-projection";
@@ -31,6 +32,17 @@ function makeMessage(role: ChatMessage["role"], id: string, extra: Partial<ChatM
 }
 
 describe("ChatMessageItem presentation", () => {
+  it.each(["Reply 123", "잠시  기다려 주세요", "**bold**", "    code", "first\nsecond"])(
+    "keeps assistant paragraph markup identical to Markdown for %s", content => {
+      const msg = makeMessage("assistant", "paragraph", { content });
+      const row = document.createElement("div");
+      row.innerHTML = renderToStaticMarkup(createElement(ChatMessageItem, { msg }));
+      const expected = document.createElement("div");
+      expected.innerHTML = renderToStaticMarkup(createElement(MarkdownContent, { content }));
+      expect(row.querySelector('[data-slot="chat-body"]')?.innerHTML).toBe(expected.innerHTML);
+    },
+  );
+
   let root: Root | null = null;
   let host: HTMLDivElement | null = null;
 
