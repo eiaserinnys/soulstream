@@ -15,5 +15,7 @@ it("requires an original position under the searched Knowledge root", () => {
 });
 it("keeps only plain words", () => {
   expect(terms('"one" OR -two AND (three)')).toBe("one two three");
+  expect(terms("salary SALARY")).toBeNull();
+  expect(terms("salary Salary range")).toBe("salary range");
   expect(terms("one OR ?")).toBeNull();
 });

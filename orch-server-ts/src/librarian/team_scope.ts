@@ -3,7 +3,12 @@ import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 
 export function terms(question: string) {
   const words = question.match(/[\p{L}\p{N}]+/gu)?.filter((word) => !/^(OR|AND|NOT)$/i.test(word));
-  return words && words.length >= 2 ? words.join(" ") : null;
+  const distinct = new Map<string, string>();
+  for (const word of words ?? []) {
+    const key = word.toLowerCase();
+    if (!distinct.has(key)) distinct.set(key, word);
+  }
+  return distinct.size >= 2 ? [...distinct.values()].join(" ") : null;
 }
 
 const matches = z

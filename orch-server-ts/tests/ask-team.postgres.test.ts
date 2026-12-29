@@ -1,3 +1,4 @@
+import { registerFolderWorkspaceRoutes } from "../src/folders/folder_workspace_routes.js";
 import Fastify from "fastify";
 import { registerCardRoutes } from "../src/cards/card_routes.js";
 import { randomUUID } from "node:crypto";
@@ -72,6 +73,7 @@ it("keeps a team question private until approval and delivers one reply", async 
     const atom = { issuer, sql: async () => live, config: async () => ({ atom_enabled: true, atom_server_url: url }) };
     const host = {
       cards: routes,
+      folders: { ...routes, serviceProvider: async () => routes.provider },
       librarian: atom,
       teamSearch: { sql: live, atom },
       audit: { recordRefusal: refused },
@@ -126,13 +128,15 @@ it("keeps a team question private until approval and delivers one reply", async 
     await sql`DELETE FROM steering_launch_invokers WHERE launch_id=${mainSession}`;
     expect(refused).toHaveBeenCalledWith(expect.objectContaining({ action: "team.refused" }));
     let signedIn = email;
-    registerCardRoutes(app, {
+    const routeOptions = {
       ...routes,
       nodeCredentials: null,
       environment: "test",
       accessProvider: { resolveAccess: () => scope },
       resolveDashboardUserId: () => signedIn,
-    } as Parameters<typeof registerCardRoutes>[1]);
+    } as Parameters<typeof registerCardRoutes>[1];
+    registerCardRoutes(app, routeOptions);
+    registerFolderWorkspaceRoutes(app, routeOptions);
     const http = async (q: Awaited<ReturnType<typeof current>>, payload: Record<string, string>) =>
       app.inject({
         method: "POST",
@@ -144,6 +148,7 @@ it("keeps a team question private until approval and delivers one reply", async 
     expect(result.isError, JSON.stringify(result)).not.toBe(true);
     const first = await current("home");
     expect(first.request).toBe(question);
+    expect(await sql`SELECT delivery_id FROM session_deliveries`).toEqual([]);
     expect(await current("knowledge")).toBeUndefined();
     for (const extra of [
       { auditChannel: "mcp" },
@@ -281,7 +286,25 @@ it("keeps a team question private until approval and delivers one reply", async 
       return { home, audit, notes };
     };
     for (const option of ["Can't share", "Ask everyone"]) {
+      signedIn = email;
       const { home, audit, notes } = await press();
+      const history = await app.inject({ method: "GET", url: "/api/folders/home/operations" });
+      expect(history.statusCode, history.body).toBe(200);
+      const mcp = await executeMcpTool(
+        host,
+        "list_folder_operations",
+        { folder_id: "home" },
+        { principal: "internal", callerSessionId: mainSession, nodeId: "one" },
+      );
+      expect(mcp.isError, JSON.stringify(mcp)).not.toBe(true);
+      for (const items of [history.json().items, mcp, await service.listOperations("home")]) {
+        const serialized = JSON.stringify(items);
+        expect(serialized).toContain(home.id);
+        expect(serialized).not.toMatch(/team_check|team-check:|"editor"|"limited"|"unavailable"|"not_found"|"found"/);
+      }
+      expect(await sql`SELECT item_title FROM audit_entries WHERE action='team.check' AND item_id=${home.id}`).toEqual([
+        { item_title: null },
+      ]);
       expect(audit, JSON.stringify({ searches, access })).toEqual([{ reason: "limited" }]);
       expect(notes).toEqual([{ body: "There may be an answer in a limited area." }]);
       expect(await current("knowledge")).toBeUndefined();
@@ -301,6 +324,9 @@ it("keeps a team question private until approval and delivers one reply", async 
       expect((await current("knowledge")).request).toContain(question);
       await sql`UPDATE cards SET status='done' WHERE id=${home.id}`;
     }
+    scope.policy = await readFolderPolicy(live, secondId);
+    await expect(reply("knowledge", "Late reply", "text", secondId)).rejects.toThrow(/closed or unavailable/);
+    expect(await sql`SELECT 1 FROM card_comments WHERE body='Late reply'`).toEqual([]);
     expect(access).toEqual([match, match]);
     expect(searches).toHaveLength(5);
     for (const search of searches)
@@ -344,7 +370,22 @@ it("keeps a team question private until approval and delivers one reply", async 
         () => scope,
         () => actor,
       );
+    scenario = "limited";
+    const placement = vi
+      .spyOn(await import("../src/librarian/questions.js"), "placement")
+      .mockRejectedValue(Error("placement unavailable"));
     const presses = await Promise.allSettled([questions[0]!, questions[0]!, questions[1]!, questions[2]!].map(approve));
+    expect(placement).toHaveBeenCalledTimes(2);
+    placement.mockRestore();
+    expect(
+      await sql`SELECT reason FROM audit_entries WHERE action='team.check'
+      AND item_id=ANY(${questions.map((q) => q.id)}::text[])`,
+    ).toEqual([{ reason: "unavailable" }, { reason: "unavailable" }]);
+    expect(await sql`SELECT 1 FROM card_comments WHERE card_id=ANY(${questions.map((q) => q.id)}::text[])`).toEqual([]);
+    expect(
+      await sql`SELECT 1 FROM cards WHERE folder_id='knowledge'
+      AND external_refs->0->>'id'=ANY(${questions.map((q) => q.id)}::text[])`,
+    ).toHaveLength(2);
     expect(presses.filter((r) => r.status === "fulfilled")).toHaveLength(2);
     expect(await sql`SELECT item_id FROM audit_entries WHERE action='team.check'`).toHaveLength(10);
     expect(searches).toHaveLength(7);

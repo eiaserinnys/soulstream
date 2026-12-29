@@ -29,6 +29,7 @@ const messages = {
     all: "Ask everyone",
     none: "Nobody could answer.",
     title: "Team question",
+    closed: "The original question is closed or unavailable. Your reply was not sent.",
     changed: "This action is unavailable. Check the card and your access.",
   },
   ko: {
@@ -47,6 +48,7 @@ const messages = {
     all: "모두에게 묻기",
     none: "아무도 답하지 못했습니다.",
     title: "팀 질문",
+    closed: "원래 질문이 닫혔거나 사용할 수 없어 답변을 보내지 못했습니다.",
     changed: "카드와 접근 권한을 확인해 주세요.",
   },
   ja: {
@@ -65,6 +67,7 @@ const messages = {
     all: "全員に聞く",
     none: "回答できる人はいませんでした。",
     title: "チームへの質問",
+    closed: "元の質問が終了したか利用できないため、回答は送信されませんでした。",
     changed: "カードとアクセス権を確認してください。",
   },
   "zh-Hans": {
@@ -83,6 +86,7 @@ const messages = {
     all: "询问所有人",
     none: "没有人能回答。",
     title: "团队问题",
+    closed: "原问题已关闭或不可用，未发送你的回答。",
     changed: "请检查卡片及访问权限。",
   },
 };
@@ -160,7 +164,7 @@ async function inspect(
     if (old) return { limited: old.reason === "limited", editor: old.editor ?? undefined };
   }
   const live = deps && status === "new" ? await deps.sql() : undefined;
-  const checked =
+  let checked =
     live && deps ? await checkTeam(live, deps, deps.issuer, b.user, card.request) : { result: "unavailable" as const };
   let editor: string | undefined;
   if (checked.result === "limited" && live) {
@@ -168,7 +172,8 @@ async function inspect(
       const place = await placement(live, null, checked.access.readers, checked.access.writers);
       if (!place.shared) editor = place.folderId;
     } catch (e) {
-      if (!(e instanceof QuestionError)) throw e;
+      // No editor home is an expected fallback. Other placement failures suppress the hint.
+      if (!(e instanceof QuestionError)) checked = { result: "unavailable" };
     }
   }
   await committed.begin(async (tx) => {
@@ -273,7 +278,7 @@ export async function answerTeam(
   const [updated] = await sql<CardRow[]>`SELECT c.* FROM cards c JOIN folders f ON f.id=c.folder_id
  WHERE c.id=${privateId} AND f.kind='home' AND f.home_user_id=${b.user}
  AND c.assignee_user_id=${b.user} AND NOT c.archived AND c.status NOT IN ('done','cancelled') FOR UPDATE OF c`;
-  if (!updated) return reject();
+  if (!updated) return reject(m.closed);
   await service.deliverTeamAnswer(sql, updated, mode === "choice" ? m.none : answer);
   return { id: updated.id, folder: updated.folder_id };
 }
