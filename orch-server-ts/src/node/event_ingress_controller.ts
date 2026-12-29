@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type {
   EventIngressRejectionCode,
   EventCanonicalSessionProjection,
@@ -57,6 +58,7 @@ export type NodeEventIngressControllerOptions = {
 
 export class NodeEventIngressController {
   private tail: Promise<void> = Promise.resolve();
+  private readonly pending = new Map<string, Set<Record<string, unknown>>>();
   private accepting = true;
   private readonly watchdog: EventIngressFrameWatchdog;
 
@@ -67,15 +69,24 @@ export class NodeEventIngressController {
   }
 
   /**
-   * A received frame is processed exactly once.
-   *
-   * The node owns the durable copy of this batch and is the only party that
-   * may resend it. Retrying orch's in-memory copy would make two owners of one
-   * retry, and both would eventually acknowledge — the second ACK reaching a
-   * pump that has already retired the batch.
+   * The outbox window bounds new batches from a healthy stream. A watchdog
+   * resend of a pending batch shares its original ACK or retryable rejection,
+   * so repeated timeouts do not grow the queue. Once a batch leaves the queue,
+   * the repository handles any later replay using its durable receipts.
    */
   enqueue(frame: Record<string, unknown>): void {
     if (!this.accepting) return;
+    const key = typeof frame.stream_id === "string" && Number.isSafeInteger(frame.first_seq)
+      ? JSON.stringify([frame.stream_id, frame.first_seq])
+      : undefined;
+    if (key !== undefined) {
+      const candidates = this.pending.get(key);
+      // Matching coordinates alone do not prove a resend. Let validation and
+      // durable receipt handling see any frame whose content differs.
+      if (candidates && [...candidates].some(candidate => isDeepStrictEqual(candidate, frame))) return;
+      if (candidates) candidates.add(frame);
+      else this.pending.set(key, new Set([frame]));
+    }
     this.tail = this.tail.then(async () => await this.process(frame)).catch((error) => {
       this.options.logError(error, "Event ingress controller failed");
       try {
@@ -91,6 +102,11 @@ export class NodeEventIngressController {
       } catch (sendError) {
         this.options.logError(sendError, "Event ingress transient failure report failed");
       }
+    }).finally(() => {
+      if (key === undefined) return;
+      const candidates = this.pending.get(key);
+      candidates?.delete(frame);
+      if (candidates?.size === 0) this.pending.delete(key);
     });
   }
 

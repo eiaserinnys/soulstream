@@ -257,6 +257,7 @@ describe("NodeEventIngressController", () => {
     });
 
     controller.enqueue(resultBatch as unknown as Record<string, unknown>);
+    await controller.drain();
     controller.enqueue(resultBatch as unknown as Record<string, unknown>);
     controller.enqueue(tailBatch as unknown as Record<string, unknown>);
     await controller.drain();

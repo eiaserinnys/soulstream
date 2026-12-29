@@ -312,6 +312,8 @@ export function registerNodeWsRoute(
             committer: options.eventIngress,
             closeAndFinalize,
           });
+          // Backpressure belongs to event batches. Keep reading this shared
+          // socket so heartbeats can pass while a database commit is pending.
           ingressController.enqueue(frame);
           return;
         }
