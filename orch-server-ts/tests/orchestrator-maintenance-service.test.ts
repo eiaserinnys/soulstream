@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   ORCHESTRATOR_MEMORY_LOG_INTERVAL_MS,
-  ORCHESTRATOR_MEMORY_RSS_WARN_BYTES,
   ORCHESTRATOR_MAINTENANCE_INTERVAL_MS,
   OrchestratorMaintenanceService,
 } from "../src/index.js";
@@ -52,14 +51,14 @@ describe("OrchestratorMaintenanceService", () => {
     expect(pushNotifier.sweepExpired).toHaveBeenCalledTimes(2);
   });
 
-  it("logs entry counts every five minutes and warns above 800 MiB without full collection", () => {
+  it("logs entry counts every five minutes and warns on heap pressure without full collection", () => {
     vi.useFakeTimers();
     let nowMs = 0;
-    let rss = ORCHESTRATOR_MEMORY_RSS_WARN_BYTES - 1;
+    let heapUsed = 300;
     const summary = vi.fn(() => ({
       measuredAt: "2026-07-27T08:00:00.000Z",
-      rss,
-      heapUsed: 300,
+      rss: 1024 ** 3,
+      heapUsed,
       heapSizeLimit: 1_000,
       components: {
         session_replay_ring: 7,
@@ -69,6 +68,7 @@ describe("OrchestratorMaintenanceService", () => {
     const collect = vi.fn();
     const onInfo = vi.fn();
     const onWarning = vi.fn();
+    const onHeapPressure = vi.fn();
     const service = new OrchestratorMaintenanceService({
       sessionCache: {
         sweepExpired: () => ({
@@ -88,30 +88,40 @@ describe("OrchestratorMaintenanceService", () => {
       nowMs: () => nowMs,
       onInfo,
       onWarning,
+      onHeapPressure,
     });
 
     service.start();
     expect(onInfo).toHaveBeenCalledTimes(1);
     expect(onWarning).not.toHaveBeenCalled();
+    expect(onHeapPressure).not.toHaveBeenCalled();
 
     nowMs = ORCHESTRATOR_MEMORY_LOG_INTERVAL_MS - 1;
     vi.advanceTimersByTime(4 * ORCHESTRATOR_MAINTENANCE_INTERVAL_MS);
     expect(onInfo).toHaveBeenCalledTimes(1);
 
-    rss = ORCHESTRATOR_MEMORY_RSS_WARN_BYTES + 1;
+    heapUsed = 500;
     nowMs = ORCHESTRATOR_MEMORY_LOG_INTERVAL_MS;
     vi.advanceTimersByTime(ORCHESTRATOR_MAINTENANCE_INTERVAL_MS);
     expect(onInfo).toHaveBeenCalledTimes(2);
     expect(onWarning).toHaveBeenCalledTimes(1);
     expect(onWarning).toHaveBeenCalledWith(expect.objectContaining({
       memory: expect.objectContaining({
-        rss: ORCHESTRATOR_MEMORY_RSS_WARN_BYTES + 1,
+        heapUsed: 500,
         components: {
           session_replay_ring: 7,
           session_cache: 11,
         },
       }),
     }));
+    expect(onHeapPressure).toHaveBeenCalledWith(onWarning.mock.calls[0]![0]);
+    for (const [used, warnings] of [[600, 2], [400, 2], [550, 3]] as const) {
+      heapUsed = used;
+      nowMs += ORCHESTRATOR_MEMORY_LOG_INTERVAL_MS;
+      vi.advanceTimersByTime(ORCHESTRATOR_MEMORY_LOG_INTERVAL_MS);
+      expect(onWarning).toHaveBeenCalledTimes(warnings);
+      expect(onHeapPressure).toHaveBeenCalledTimes(1);
+    }
     expect(collect).not.toHaveBeenCalled();
     service.stop();
   });

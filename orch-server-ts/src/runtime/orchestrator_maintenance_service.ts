@@ -7,7 +7,7 @@ import type {
 
 export const ORCHESTRATOR_MAINTENANCE_INTERVAL_MS = 60_000;
 export const ORCHESTRATOR_MEMORY_LOG_INTERVAL_MS = 5 * 60_000;
-export const ORCHESTRATOR_MEMORY_RSS_WARN_BYTES = 800 * 1024 * 1024;
+export const ORCHESTRATOR_HEAP_PRESSURE_RATIO = 0.5;
 
 export type OrchestratorMaintenanceSweepStats = {
   readonly sweptAtMs: number;
@@ -23,6 +23,7 @@ export type OrchestratorMaintenanceServiceOptions = {
   readonly memoryStats?: Pick<MemoryStatsCollector, "summary" | "collect">;
   readonly onInfo?: (event: OrchestratorMemoryLogEvent) => void;
   readonly onWarning?: (event: OrchestratorMemoryLogEvent) => void;
+  readonly onHeapPressure?: (event: OrchestratorMemoryLogEvent) => void;
   readonly recoverPendingImmediateDeliveries?: () => Promise<void>;
   readonly onDeliveryRecoveryError?: (error: unknown) => void;
   readonly runChildSessionCheck?: () => Promise<void>;
@@ -55,6 +56,7 @@ export class OrchestratorMaintenanceService {
   private timer: ReturnType<typeof setInterval> | undefined;
   private lastSweepStats: OrchestratorMaintenanceSweepStats | null = null;
   private lastMemoryLogAtMs: number | undefined;
+  private heapPressureReported = false;
   private deliveryRecovery: Promise<void> | undefined;
   private childSessionCheck: Promise<void> | undefined;
   private sessionStartAbortCheck: Promise<void> | undefined;
@@ -227,8 +229,12 @@ export class OrchestratorMaintenanceService {
       },
     };
     this.options.onInfo?.(event);
-    if (event.memory.rss > ORCHESTRATOR_MEMORY_RSS_WARN_BYTES) {
+    if (event.memory.heapUsed / event.memory.heapSizeLimit >= ORCHESTRATOR_HEAP_PRESSURE_RATIO) {
       this.options.onWarning?.(event);
+      if (!this.heapPressureReported) {
+        this.heapPressureReported = true;
+        this.options.onHeapPressure?.(event);
+      }
     }
   }
 }

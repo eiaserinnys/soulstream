@@ -26,6 +26,7 @@
       "category": "deny"
     },
     "draft_answer": { "unlisted": true, "category": "allow" },
+    "ask_team": { "unlisted": true, "category": "allow" },
     "offer_knowledge": { "unlisted": true, "category": "allow" },
     "suggest_knowledge": { "unlisted": true, "category": "allow" },
     "librarian": {

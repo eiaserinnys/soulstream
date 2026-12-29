@@ -250,7 +250,9 @@ export class CardRepositoryRead {
     return row ? normalizeOperation(row) : null;
   }
   async listOperations(folderId: string, limit=50, offset=0) {
+    // Check reservations contain private routing data. Exclude them before paginating HTTP and MCP history.
     return (await this.sql<FolderOperationRow[]>`SELECT * FROM folder_operations WHERE folder_id=${folderId}
+      AND operation_type <> 'team_check'
       ORDER BY created_at DESC,id DESC LIMIT ${limit} OFFSET ${offset}`).map(normalizeOperation);
   }
 

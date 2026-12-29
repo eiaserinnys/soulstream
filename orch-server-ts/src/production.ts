@@ -1200,6 +1200,7 @@ export async function createLiveProductionApplication(
     readSessionNode: async id => (await (await persistenceRepositoryProvider()).sessionReads.getSession(id))?.node_id });
   const { profileUse } = providers;
   cardDispatchRuntime=await createCardDispatchRuntime({sqlResolver,profileUse,router:runtimeServices.sessionRouter,bridge:runtimeServices.sessionBridge,
+    teamDeps: () => ({ ...librarianRoutes, issuer: config.soulstream_public_url }),
     suggestionAtom: () => atomConnection && { ...atomConnection, issuer: config.soulstream_public_url },
     isInventoryPending: sessionReconciliation.isInventoryPending,
     resolveAccountLanguage: email => resolveAccountLanguage(dbCatalogRepository.userPreferencesRepository, email),
@@ -1843,10 +1844,15 @@ export async function createLiveProductionApplication(
     onInfo: (event) => {
       app.log.info({ runtimeMemory: event }, "Orchestrator runtime memory");
     },
+    onHeapPressure: ({ memory }) => {
+      void persistentNodeConnectNotifier?.notifyHeapPressure(memory).catch((error: unknown) => {
+        context.warn(warningMessage("heap pressure notice failed", error));
+      });
+    },
     onWarning: (event) => {
       app.log.warn(
         { runtimeMemory: event },
-        "Orchestrator runtime memory RSS threshold exceeded",
+        "Orchestrator heap usage ratio reached warning threshold",
       );
     },
   });

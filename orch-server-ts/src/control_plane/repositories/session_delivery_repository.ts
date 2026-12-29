@@ -20,7 +20,7 @@ import { SessionDeliveryRecoveryRepository } from
   "./session_delivery_recovery_repository.js";
 import { markSessionDeliveryConsumed } from
   "./session_delivery_consumption_transition.js";
-import { appendSessionDeliveryAttempt } from
+import { appendSessionDeliveryAttempt, appendSessionDeliveryAttempts } from
   "./session_delivery_attempt_repository.js";
 import {
   attemptOutcomeFor,
@@ -345,13 +345,11 @@ export class SessionDeliveryRepository {
           delivery.aggregate_state, delivery.target_session_id, delivery.intent,
           delivery.payload
       `;
+      await appendSessionDeliveryAttempts(transaction as unknown as SqlClient, rows.map(row => ({
+        id: row.delivery_id, outcome: attemptOutcomeFor(row),
+        reason: "delivery attempt expired", token: row.attempt_token_snapshot,
+      })));
       for (const row of rows) {
-        await appendSessionDeliveryAttempt(transaction as unknown as SqlClient, {
-          deliveryId: row.delivery_id,
-          outcome: attemptOutcomeFor(row),
-          reason: "delivery attempt expired",
-          attemptToken: row.attempt_token_snapshot,
-        });
         // 재시도 예산이 남아 pending으로 돌아간 행은 실패가 아니다.
         if (row.aggregate_state === "dead_letter") onDeadLetterRow?.(row);
       }
@@ -380,13 +378,11 @@ export class SessionDeliveryRepository {
         RETURNING delivery_id, attempt_token, aggregate_state,
           target_session_id, intent, payload
       `;
+      await appendSessionDeliveryAttempts(transaction as unknown as SqlClient, orphaned.map(row => ({
+        id: row.delivery_id, outcome: attemptOutcomeFor(row),
+        reason: "target_session_missing", token: row.attempt_token,
+      })));
       for (const row of orphaned) {
-        await appendSessionDeliveryAttempt(transaction as unknown as SqlClient, {
-          deliveryId: row.delivery_id,
-          outcome: attemptOutcomeFor(row),
-          reason: "target_session_missing",
-          attemptToken: row.attempt_token,
-        });
         onDeadLetterRow?.(row);
       }
       await settleTerminalTargetCompletionDeliveries(transaction);

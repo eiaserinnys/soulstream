@@ -44,6 +44,7 @@ export function createCardControlPlaneServiceProvider(options: {
   corsAllowedOrigins?: readonly string[];
   onQuestionAsked?: (input:{cardId:string;questionId:string;actorUserId?:string})=>void | Promise<void>;
   attachmentPreparation?: CardAttachmentSourceStoreDeps;
+  teamDeps?: () => import("../librarian/team.js").TeamDeps;
   suggestionAtom?: import("../librarian/suggestion_answer.js").SuggestionAtom;
   checkAnswerTurn?: (session: string, recipient: string) => Promise<void>;
   stopAgent?:import("./detach_agents.js").StopAgent;
@@ -70,7 +71,7 @@ export function createCardControlPlaneServiceProvider(options: {
         await appendCardUpdated(options, service!, cardId, folderId);
       },
     },options.onMutation,options.onReportsChanged,options.warn,options.corsAllowedOrigins,options.onQuestionAsked,options.appendTimeline,
-      options.attachmentPreparation,{stopAgent:options.stopAgent,suggestionAtom:options.suggestionAtom,checkAnswerTurn:options.checkAnswerTurn,systemTimezone:options.systemTimezone,presets:options.presets,validateReviewer:options.validateReviewer,requireProfile:options.requireProfile});
+      options.attachmentPreparation,{stopAgent:options.stopAgent,teamDeps:options.teamDeps,suggestionAtom:options.suggestionAtom,checkAnswerTurn:options.checkAnswerTurn,systemTimezone:options.systemTimezone,presets:options.presets,validateReviewer:options.validateReviewer,requireProfile:options.requireProfile});
     return service;
   };
 }

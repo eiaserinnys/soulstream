@@ -8,6 +8,8 @@ const postgres = postgresVitestOptions();
 export default defineConfig({
   plugins: [postgresSelectionPlugin],
   test: {
+    pool: "forks",
+    poolOptions: { forks: { execArgv: ["--max-old-space-size=1536"] } },
     environment: "node",
     include: ["tests/**/*.test.ts"],
     exclude: [...configDefaults.exclude, ...postgres.exclude],

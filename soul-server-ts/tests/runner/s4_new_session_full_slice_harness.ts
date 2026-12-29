@@ -316,6 +316,7 @@ export class ProductionFullSliceHarness {
       }
     }
 
+    let settledDurable: FullSliceObservation["durable"] | undefined;
     if (this.isCompletedResume && !this.isGhostRunningResume) {
       await this.waitForPidDeath(first.pid);
       firstAliveAfterInitialTerminal = isPidAlive(first.pid);
@@ -333,7 +334,7 @@ export class ProductionFullSliceHarness {
         // The R26 oracle must return the durable failure on all three axes instead
         // of timing out on the first missing terminal projection.
         await this.waitForAssistantMessageCount(2);
-        await delay(250);
+        settledDurable = await waitForS8DurableSettle(() => this.readDurableObservation());
       } else {
         await this.waitForTerminalCount(2);
       }
@@ -356,7 +357,7 @@ export class ProductionFullSliceHarness {
       silentWindow,
       engineBoundaryProbes: await this.readEngineBoundaryProbes(),
       delivery,
-      durable: await this.readDurableObservation(),
+      durable: settledDurable ?? await this.readDurableObservation(),
     };
   }
 
@@ -1163,5 +1164,23 @@ class TcpGate {
     outbound.once("close", () => this.outbound.delete(outbound));
     outbound.once("error", () => inbound.destroy());
     inbound.once("error", () => outbound.destroy());
+  }
+}
+
+export async function waitForS8DurableSettle(
+  read: () => Promise<FullSliceObservation["durable"]>,
+): Promise<FullSliceObservation["durable"]> {
+  const deadline = performance.now() + 5_000;
+  while (true) {
+    const observation = await read();
+    if (
+      observation.sessionEndedCount >= 2
+      && observation.status === "completed"
+      && observation.completionNotificationCount >= 2
+    ) return observation;
+
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) return observation;
+    await delay(Math.min(50, remaining));
   }
 }

@@ -171,3 +171,37 @@ describe('catalog catchup opt-in on actual HTTP route', () => {
     } finally { controller.abort(); await app.close(); }
   });
 });
+
+it.each(['overflow', 'abort'])('detaches a live catalog on %s and recovers from the last cursor', async mode => {
+  const broadcaster = new InMemorySseReplayBroadcaster<SessionStreamEvent>({ instanceId: 'catalog', ringMaxlen: 2 });
+  const app = Fastify();
+  registerSseReplayRoutes(app, { session: { broadcaster, loadSnapshot: async () => ({ sessions: [] }) } });
+  const url = await app.listen({ port: 0, host: '127.0.0.1' }) + '/api/sessions/stream';
+  const client = new AbortController();
+  try {
+    const response = await fetch(url, { signal: client.signal });
+    const reader = response.body!.getReader();
+    await reader.read();
+    if (mode === 'abort') client.abort();
+    else {
+      for (let n = 0; n < 300; n++) broadcaster.append({ type: 'session_updated', n });
+      await expect(reader.read()).rejects.toThrow();
+    }
+    await vi.waitFor(() => expect(broadcaster.getStats().listeners).toBe(0));
+    if (mode === 'abort') broadcaster.append({ type: 'session_updated', n: 1 });
+    const resumed = await fetch(url + '?lastEventId=0&instanceId=catalog');
+    const resumedReader = resumed.body!.getReader();
+    let body = '';
+    while (frames(body).length < 2) {
+      const part = await resumedReader.read();
+      if (part.done) break;
+      body += new TextDecoder().decode(part.value);
+    }
+    expect(frames(body)[1]?.type).toBe(mode === 'abort' ? 'session_updated' : 'replay_gap');
+    await resumedReader.cancel();
+  } finally {
+    client.abort();
+    app.server.closeAllConnections();
+    await app.close();
+  }
+});

@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import {
   readStoredPersistentSettings,
   resolveNotifyNodeConnected,
@@ -31,6 +33,8 @@ export type PersistentNodeConnectNotifierOptions = {
   readonly schedule?: (run: () => void, delayMs: number) => void;
   readonly warn?: (message: string) => void;
 };
+
+const heapPressureDeliveryId = `heap-pressure:${randomUUID()}`;
 
 type Registration = {
   readonly nodeId: string;
@@ -74,6 +78,18 @@ export class PersistentNodeConnectNotifier {
     }
   }
 
+  async notifyHeapPressure({ heapUsed, heapSizeLimit }: { heapUsed: number; heapSizeLimit: number }): Promise<void> {
+    const percent = Math.round(heapUsed / heapSizeLimit * 100);
+    const used = Math.round(heapUsed / 1024 ** 2);
+    const limit = Math.round(heapSizeLimit / 1024 ** 2);
+    const text = [
+      `[힙 경고] 오케스트레이터가 힙 한도 ${limit} MiB 중 ${used} MiB(${percent}%)를 사용하고 있습니다.`,
+      "힙이 더 차면 서버가 멈출 수 있습니다. 재시작하기 전에 원인을 먼저 확인하세요.",
+      "영구 세션 설정의 「노드 연결 상태 알림」이 켜져 있어 보냅니다. 할 일이 없으면 [SILENT]만 답하세요.",
+    ].join("\n");
+    await this.deliverNotice(text, heapPressureDeliveryId, "heap pressure");
+  }
+
   private async notifySettled({ nodeId, connectionId, registeredAtMs }: Registration): Promise<void> {
     if (this.options.getConnectedNode(nodeId)?.connectionId !== connectionId) return;
     const text = [
@@ -93,7 +109,7 @@ export class PersistentNodeConnectNotifier {
     await this.deliverNotice(text, `node-disconnected:${nodeId}:${connectionId}`, "disconnect");
   }
 
-  private async deliverNotice(text: string, deliveryId: string, kind: "connect" | "disconnect"): Promise<void> {
+  private async deliverNotice(text: string, deliveryId: string, kind: "connect" | "disconnect" | "heap pressure"): Promise<void> {
     const defaultPasAgentId = this.options.defaultPasAgentId();
     for (const session of await this.options.listPersistentSessions()) {
       const stored = readStoredPersistentSettings(session.metadata, [])?.notify_node_connected;

@@ -16,8 +16,16 @@ export class OwnedAgentService {
   async list(email: string) {
     const user = await this.user(email);
     const existing = this.existingToken ? await this.repository.credential(agentTokenHash(this.existingToken)) : null;
-    const agents = await Promise.all((await this.repository.list(user.email)).map(async agent => ({ ...agent,
-      keys: (await this.repository.keys(agent.id)).map(key => this.publicKey(key, existing?.id)) })));
+    const owned = await this.repository.list(user.email);
+    const keys = owned.length ? await this.repository.keys(owned.map(agent => agent.id)) : [];
+    const byAgent = new Map<string, typeof keys>();
+    for (const key of keys) {
+      const group = byAgent.get(key.agentId) ?? [];
+      group.push(key);
+      byAgent.set(key.agentId, group);
+    }
+    const agents = owned.map(agent => ({ ...agent,
+      keys: (byAgent.get(agent.id) ?? []).map(key => this.publicKey(key, existing?.id)) }));
     return { agents, existingConnection: { configured: !!this.existingToken, registered: !!existing,
       canRegister: user.isAdmin && !!this.existingToken && !existing } };
   }

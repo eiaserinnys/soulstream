@@ -90,6 +90,26 @@ describe("audit entries", () => {
       { action: "audit.read", result: "failed", entry_type: "read" },
     ]);
   });
+  it("collapses internal team check outcomes in the asker's JSON and CSV", async () => {
+    await db.sql`
+      INSERT INTO audit_entries (entry_type, action, result, channel, user_id, reason)
+      SELECT 'change', 'team.check', 'allowed', 'web', ${member}, reason
+      FROM unnest(ARRAY['found', 'not_found', 'unavailable', 'limited']) AS outcomes(reason)
+    `;
+    const reasons = async (person: string) => {
+      const response = await get(person, "?action=team.check");
+      expect(response.statusCode).toBe(200);
+      return response.json().entries.map((row: { reason: string | null }) => row.reason);
+    };
+    expect(await reasons(member)).toEqual(["limited", null, null, null]);
+    expect(await reasons(admin)).toEqual(["limited", "unavailable", "not_found", "found"]);
+    const csv = await get(member, ".csv?action=team.check");
+    expect(csv.statusCode).toBe(200);
+    expect(csv.body.trimEnd().split("\r\n")).toHaveLength(5);
+    expect(csv.body).toContain('"limited"');
+    expect(csv.body).not.toMatch(/found|unavailable/);
+  });
+
   it("exports the row limit and asks for narrower filters above it", async () => {
     await db.sql`
       INSERT INTO audit_entries (entry_type, action, result, channel, user_id)

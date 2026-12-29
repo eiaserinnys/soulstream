@@ -152,3 +152,7 @@ export function toRevision(value: unknown): number {
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
 }
+
+export function bindingTargetId(agentId: string, nodeId: string): string {
+  return `${agentId}:${nodeId}`;
+}
