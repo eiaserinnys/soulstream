@@ -3,9 +3,17 @@ import { decidePostgresTests } from "./postgres-test-policy.mjs";
 
 export default async function setup({ provide }) {
   if (!decidePostgresTests().backendAvailable) return;
-  const lease = await acquireTestDatabase({
-    user: "shared_test", password: "shared_test", database: "shared_test_db", sharedRun: true,
-  });
+  const external = process.env.TEST_DATABASE_URL?.trim();
+  let lease;
+  try {
+    lease = await acquireTestDatabase({
+      user: "shared_test", password: "shared_test", database: "shared_test_db", sharedRun: true,
+    });
+  } catch (error) {
+    if (external) throw error;
+    console.warn("Could not start shared PostgreSQL test container. PostgreSQL tests will acquire their own leases.", error);
+    return;
+  }
   try {
     provide("sharedPostgresTestUrl", lease.url);
     provide("sharedPostgresEphemeral", lease.ephemeral);
