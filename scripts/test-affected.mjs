@@ -204,15 +204,17 @@ const config = /^(?:tsconfig.*\.json|package\.json|pnpm-lock\.yaml|pnpm-workspac
 
 const fullSuiteInputs = new Set([
   'soul-app/app.json',
+  'soul-app/eas.json',
   'soul-app/jest.setup.js',
   'soul-app/scripts/jest-chat-ui-resolver.cjs',
   'chrome-extension/test/setup.ts',
 ]);
+const cardRenderer = 'plugins/chatgpt-card-renderer';
 const standaloneTests = new Map([
   ['install', 'tests/*.test.mjs'],
   ['portable-node', 'tests/*.test.mjs'],
   ['.github/scripts', 'check-ci-paths.test.mjs'],
-  ['plugins/chatgpt-card-renderer', 'test/*.test.ts'],
+  [cardRenderer, 'test/*.test.ts'],
 ]);
 const appJest = 'node_modules/jest/bin/jest.js';
 
@@ -378,7 +380,11 @@ function plan(root, base) {
   for (const [name, pattern] of standaloneTests) {
     const directory = path.join(root, name);
     if (selected.has(directory) && existsSync(directory)) {
-      runs.push({ directory, command: ['node', '--test', '--test-concurrency=2', pattern] });
+      // Match the installer unit-test CI command. Its PostgreSQL integration
+      // tests run in a separate job with database setup.
+      const cwd = name === 'install' ? root : directory;
+      const target = name === 'install' ? 'install/' + pattern : pattern;
+      runs.push({ directory, cwd, command: ['node', '--test', '--test-concurrency=2', target] });
     }
   }
   if (selected.has(scripts)) {
@@ -408,6 +414,14 @@ function runAll(root, { runs }) {
   const app = path.join(root, 'soul-app');
   if (runs.some(({ directory }) => directory === app) && !existsSync(path.join(app, appJest))) {
     throw new InputError('soul-app dependencies are missing. Run npm --prefix soul-app ci from the repository root.');
+  }
+  const plugin = path.join(root, cardRenderer);
+  if (runs.some(({ directory }) => directory === plugin)) {
+    const manifest = JSON.parse(readFileSync(path.join(plugin, 'package.json'), 'utf8'));
+    const dependencies = { ...manifest.dependencies, ...manifest.devDependencies };
+    if (Object.keys(dependencies).some(name => !existsSync(path.join(plugin, 'node_modules', name, 'package.json')))) {
+      throw new InputError('Card renderer dependencies are missing. Run npm --prefix ' + cardRenderer + ' ci --include=dev from the repository root.');
+    }
   }
   const results = [];
   for (const { directory, cwd = directory, command: [program, ...args] } of runs) {

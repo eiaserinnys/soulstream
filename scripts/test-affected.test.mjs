@@ -310,7 +310,7 @@ for (const input of ['src/server.ts', 'test/groups.test.ts']) {
   });
 }
 
-for (const input of ['app.json', 'jest.setup.js', 'scripts/jest-chat-ui-resolver.cjs']) {
+for (const input of ['app.json', 'eas.json', 'jest.setup.js', 'scripts/jest-chat-ui-resolver.cjs']) {
   test('app ' + input + ' selects full Jest', () => {
     const repo = workspace();
     repo.write('soul-app/' + input);
@@ -359,4 +359,37 @@ test('root and nested editor settings are ignored', () => {
   const settings = ['.vscode/settings.json', 'soul-app/.vscode/settings.json'];
   assert.equal(repo.git('-c', 'core.excludesFile=' + ignore, 'check-ignore', ...settings).trim(),
     settings.join('\n'));
+});
+
+test('installer suite runs with the repository root as its working directory', () => {
+  const repo = workspace();
+  repo.write('install/tests/cwd.test.mjs', `
+    import assert from 'node:assert/strict';
+    import { readFileSync } from 'node:fs';
+    import { test } from 'node:test';
+    test('installer can open root-relative files', () => {
+      assert.match(readFileSync('pnpm-workspace.yaml', 'utf8'), /^packages:/);
+    });
+  `);
+  repo.commit('installer test fixture');
+  repo.write('install/changed.mjs');
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync(process.execPath, [script, '--base', 'HEAD'], { cwd: repo.root, env, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /installer can open root-relative files/);
+});
+
+test('a dashboard edit that selects the plugin gets separate install guidance', () => {
+  const repo = workspace();
+  const plugin = 'plugins/chatgpt-card-renderer';
+  repo.write(plugin + '/package.json', '{"dependencies":{"react":"*"},"devDependencies":{"jsdom":"*"}}');
+  repo.write(plugin + '/src/server.ts', "import '../../../unified-dashboard/src/helper.js';");
+  repo.write('unified-dashboard/src/helper.ts');
+  repo.commit('plugin consumer fixture');
+  repo.write('unified-dashboard/src/helper.ts', '// edited');
+  const result = spawnSync(process.execPath, [script, '--base', 'HEAD'], { cwd: repo.root, encoding: 'utf8' });
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.ok(result.stderr.includes('npm --prefix ' + plugin + ' ci --include=dev'));
+  assert.doesNotMatch(result.stdout, /^== /m);
 });
