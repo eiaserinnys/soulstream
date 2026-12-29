@@ -1,3 +1,4 @@
+import { runWorkspaceScript } from './local-command.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -201,6 +202,20 @@ function printAffected(root, names) {
 const appImports = new Set(['chat-ui', 'i18n', 'search-contract', 'soul-ui', 'wire-schema']);
 const config = /^(?:tsconfig.*\.json|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|package-lock\.json|(?:jest|vitest|vite)\.config\..+)$/;
 
+const fullSuiteInputs = new Set([
+  'soul-app/app.json',
+  'soul-app/jest.setup.js',
+  'soul-app/scripts/jest-chat-ui-resolver.cjs',
+  'chrome-extension/test/setup.ts',
+]);
+const standaloneTests = new Map([
+  ['install', 'tests/*.test.mjs'],
+  ['portable-node', 'tests/*.test.mjs'],
+  ['.github/scripts', 'check-ci-paths.test.mjs'],
+  ['plugins/chatgpt-card-renderer', 'test/*.test.ts'],
+]);
+const appJest = 'node_modules/jest/bin/jest.js';
+
 const sourceFile = /\.[cm]?[jt]sx?$/;
 
 // Include non-workspace plugin trees and use the same key for .js imports
@@ -289,7 +304,7 @@ function plan(root, base) {
   for (const file of changed) {
     const name = rel(root, file);
     const shared = config.test(path.basename(file));
-    const full = shared || !existsSync(file);
+    const full = shared || fullSuiteInputs.has(name) || !existsSync(file);
     const affected = new Set([owner(file)]);
     for (const { directory } of workspace.values()) {
       if (isWithin(directory, file) || (shared && path.dirname(file) === root)) affected.add(directory);
@@ -299,6 +314,14 @@ function plan(root, base) {
     }
     if (name.startsWith('docs/cards/')) affected.add(path.join(root, 'orch-server-ts'));
     let covered = isWithin(app, file) || (isWithin(scripts, file) && name.endsWith('.mjs'));
+    for (const directory of standaloneTests.keys()) {
+      if (name.startsWith(directory + '/')) {
+        covered = true;
+        select(path.join(root, directory), file, true);
+      }
+    }
+    // Visual checks are run separately with their browser harness.
+    covered ||= name.startsWith('scripts/visual-check/');
     // Set iteration visits newly added consumers and terminates even on cycles.
     for (const directory of affected) {
       if (packages.includes(directory) || testable.has(directory)) covered = true;
@@ -333,7 +356,7 @@ function plan(root, base) {
     if (packages.includes(directory)) {
       const args = selection.full ? ['run', ...workers] :
         ['related', '--run', '--passWithNoTests', ...workers, ...selection.files];
-      runs.push({ directory, command: ['corepack', 'pnpm', 'exec', 'vitest', ...args] });
+      runs.push({ directory, command: ['node', 'node_modules/vitest/vitest.mjs', ...args] });
     } else if (manifest.scripts?.test) {
       runs.push({ directory, command: ['corepack', 'pnpm', 'test'] });
     }
@@ -350,7 +373,13 @@ function plan(root, base) {
       }
       args.push(...files);
     }
-    runs.push({ directory: app, cwd: root, command: ['npm', '--prefix', 'soul-app', 'test', '--', '--bail', ...args] });
+    runs.push({ directory: app, command: ['node', appJest, '--bail', ...args] });
+  }
+  for (const [name, pattern] of standaloneTests) {
+    const directory = path.join(root, name);
+    if (selected.has(directory) && existsSync(directory)) {
+      runs.push({ directory, command: ['node', '--test', '--test-concurrency=2', pattern] });
+    }
   }
   if (selected.has(scripts)) {
     const tests = testFilesUnder(scripts).filter(file => file.endsWith('.test.mjs') &&
@@ -376,10 +405,18 @@ function printPlan(root, { changed, matches, postgres, deferred, runs }) {
 }
 
 function runAll(root, { runs }) {
+  const app = path.join(root, 'soul-app');
+  if (runs.some(({ directory }) => directory === app) && !existsSync(path.join(app, appJest))) {
+    throw new InputError('soul-app dependencies are missing. Run npm --prefix soul-app ci from the repository root.');
+  }
   const results = [];
   for (const { directory, cwd = directory, command: [program, ...args] } of runs) {
     console.log(`\n== ${rel(root, directory)} ==`);
-    const result = spawnSync(program, args, { cwd, stdio: 'inherit' });
+    const options = { cwd, stdio: 'inherit' };
+    const result = program === 'corepack'
+      ? runWorkspaceScript('test', options)
+      : spawnSync(process.execPath, args, options);
+    if (result.error) console.error(result.error.message);
     results.push({ name: rel(root, directory), code: result.status ?? 1 });
   }
   console.log('\n패키지별 결과');

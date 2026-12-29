@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, test } from 'node:test';
@@ -101,7 +101,7 @@ test('vitest가 있는 패키지만 돌릴 명령에 오른다', () => {
   const repo = repository();
   repo.write('pkg-a/src/a.ts', '// edited\n');
   const result = repo.list('--base', 'main');
-  assert.match(result.stdout, /^package pkg-a: .*vitest related --run --passWithNoTests/m);
+  assert.match(result.stdout, /^package pkg-a: .*vitest\.mjs related --run --passWithNoTests/m);
   assert.match(result.stdout, /^package libs\/pkg-b: /m);
   assert.doesNotMatch(result.stdout, /libs\/plain/);
 });
@@ -185,13 +185,13 @@ test('component JSON selects dashboard and Jest', () => {
   repo.write('soul-app/src/component-review/dialogue-metadata.json');
   const plan = repo.plan();
   assert.match(plan, /package unified-dashboard:/);
-  assert.match(plan, /npm --prefix soul-app test/);
+  assert.match(plan, /node node_modules\/jest\/bin\/jest\.js/);
 });
 
 test('deleted card data runs the full orchestrator suite', () => {
   const repo = workspace();
   repo.git('rm', 'docs/cards/generated/chart.json');
-  assert.match(repo.plan(), /package orch-server-ts: .*vitest run /);
+  assert.match(repo.plan(), /package orch-server-ts: .*vitest\.mjs run /);
 });
 
 for (const file of ['soul-app/src/app.ts', 'packages/chat-ui/src/button.ts']) {
@@ -199,7 +199,7 @@ for (const file of ['soul-app/src/app.ts', 'packages/chat-ui/src/button.ts']) {
     const repo = workspace();
     repo.write(file);
     const plan = repo.plan();
-    assert.match(plan, /npm --prefix soul-app test -- --bail --findRelatedTests --maxWorkers=2 --passWithNoTests/);
+    assert.match(plan, /node node_modules\/jest\/bin\/jest\.js --bail --findRelatedTests --maxWorkers=2 --passWithNoTests/);
     assert.doesNotMatch(plan, /package unified-dashboard:/);
   });
 }
@@ -209,21 +209,21 @@ test('script edit runs Node tests only', () => {
   repo.write('scripts/example.mjs');
   const plan = repo.plan();
   assert.match(plan, /node --test .*example.test.mjs/);
-  assert.doesNotMatch(plan, /vitest related/);
+  assert.doesNotMatch(plan, /vitest\.mjs related/);
 });
 
 test('shared lock change runs full suites', () => {
   const repo = workspace();
   repo.write('pnpm-lock.yaml');
   const plan = repo.plan();
-  assert.match(plan, /package pkg-a: .*vitest run /);
+  assert.match(plan, /package pkg-a: .*vitest\.mjs run /);
   assert.doesNotMatch(plan, /passWithNoTests|findRelatedTests/);
 });
 
 test('renamed file forces full suites for consumers', () => {
   const repo = workspace();
   repo.git('mv', 'pkg-a/src/a.ts', 'pkg-a/src/new.ts');
-  assert.match(repo.plan(), /package unified-dashboard: .*vitest run /);
+  assert.match(repo.plan(), /package unified-dashboard: .*vitest\.mjs run /);
 });
 
 test('relative imports connect plugins and transitive workspace consumers', () => {
@@ -284,4 +284,79 @@ test('app Jest indexes all shared app packages and their workspace dependencies'
     assert.ok(command.endsWith(join(repo.root, file)));
     repo.git('restore', file);
   }
+});
+
+test('standalone sources select their CI test suites and visual checks plan cleanly', () => {
+  const repo = workspace();
+  const suites = [
+    ['install/lib/example.mjs', 'install'],
+    ['portable-node/lib/example.mjs', 'portable-node'],
+    ['.github/scripts/check-ci-paths.mjs', '.github/scripts'],
+  ];
+  for (const [file] of suites) repo.write(file);
+  repo.write('scripts/visual-check/wallpaper_contrast.spec.mts');
+  const plan = repo.plan();
+  for (const [, directory] of suites) {
+    assert.ok(plan.includes('package ' + directory + ': node --test'));
+  }
+  assert.doesNotMatch(plan, /package scripts\/visual-check:/);
+});
+
+for (const input of ['src/server.ts', 'test/groups.test.ts']) {
+  test('plugin ' + input + ' selects the plugin suite', () => {
+    const repo = workspace();
+    repo.write('plugins/chatgpt-card-renderer/' + input);
+    assert.match(repo.plan(), /^package plugins\/chatgpt-card-renderer: node --test .*test\/\*\.test\.ts/m);
+  });
+}
+
+for (const input of ['app.json', 'jest.setup.js', 'scripts/jest-chat-ui-resolver.cjs']) {
+  test('app ' + input + ' selects full Jest', () => {
+    const repo = workspace();
+    repo.write('soul-app/' + input);
+    assert.match(repo.plan(), /^package soul-app: .*jest\.js --bail --maxWorkers=2$/m);
+  });
+}
+
+test('extension setup selects full Vitest', () => {
+  const repo = workspace();
+  repo.write('pnpm-workspace.yaml', "packages:\n  - 'chrome-extension'\n");
+  repo.write('chrome-extension/package.json', '{"name":"chrome-extension","devDependencies":{"vitest":"*"}}');
+  repo.commit('extension workspace');
+  repo.write('chrome-extension/test/setup.ts');
+  assert.match(repo.plan(), /^package chrome-extension: .*vitest\.mjs run /m);
+});
+
+test('missing app dependencies explain the separate install', () => {
+  const repo = workspace();
+  repo.write('soul-app/app.json', '{}');
+  const result = spawnSync(process.execPath, [script, '--base', 'HEAD'], { cwd: repo.root, encoding: 'utf8' });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /npm --prefix soul-app ci/);
+});
+
+test('local wrapper sets the cache before Node starts and preserves overrides', async () => {
+  const { compileCachePath } = await import('./local-command.mjs');
+  assert.equal(compileCachePath('', tmpdir()), join(tmpdir(), 'soulstream-node-compile-cache'));
+  const repo = workspace();
+  const wrapper = fileURLToPath(new URL('./run-local.mjs', import.meta.url));
+  repo.write('scripts/test-affected.mjs', 'console.log(JSON.stringify([process.env.NODE_COMPILE_CACHE, ...process.argv.slice(2)]));');
+  for (const override of [undefined, '', join(repo.root, 'cache override')]) {
+    const env = { ...process.env, HOME: '' };
+    delete env.NODE_COMPILE_CACHE;
+    if (override !== undefined) env.NODE_COMPILE_CACHE = override;
+    const result = spawnSync(process.execPath, [wrapper, 'affected', '--base', 'a ref'], {
+      cwd: repo.root, env, encoding: 'utf8',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), [override ?? compileCachePath(process.platform === 'win32' ? homedir() : '', tmpdir()), '--base', 'a ref']);
+  }
+});
+
+test('root and nested editor settings are ignored', () => {
+  const repo = workspace();
+  const ignore = fileURLToPath(new URL('../.gitignore', import.meta.url));
+  const settings = ['.vscode/settings.json', 'soul-app/.vscode/settings.json'];
+  assert.equal(repo.git('-c', 'core.excludesFile=' + ignore, 'check-ignore', ...settings).trim(),
+    settings.join('\n'));
 });
