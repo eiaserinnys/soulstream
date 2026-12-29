@@ -134,14 +134,19 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:17-alpine
         env:
           POSTGRES_USER: shared_test
           POSTGRES_PASSWORD: shared_test
           POSTGRES_DB: shared_test_db
         ports:
           - 5432:5432
+        command: >-
+          postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          -c checkpoint_timeout=1h -c max_wal_size=128MB -c shared_buffers=128MB -c autovacuum=off
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=512m
+          --memory=1g
           --health-cmd "pg_isready -U shared_test -d shared_test_db"
           --health-interval 10s --health-timeout 5s --health-retries 5
     steps:
@@ -219,14 +224,19 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:17-alpine
         env:
           POSTGRES_USER: shared_test
           POSTGRES_PASSWORD: shared_test
           POSTGRES_DB: shared_test_db
         ports:
           - 5432:5432
+        command: >-
+          postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          -c checkpoint_timeout=1h -c max_wal_size=128MB -c shared_buffers=128MB -c autovacuum=off
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=512m
+          --memory=1g
           --health-cmd "pg_isready -U shared_test -d shared_test_db"
           --health-interval 10s --health-timeout 5s --health-retries 5
     steps:

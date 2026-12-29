@@ -165,14 +165,19 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:17-alpine
         env:
           POSTGRES_USER: release_executor_test
           POSTGRES_PASSWORD: release_executor_secret
           POSTGRES_DB: release_executor_test_db
         ports:
           - 5432:5432
+        command: >-
+          postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          -c checkpoint_timeout=1h -c max_wal_size=128MB -c shared_buffers=128MB -c autovacuum=off
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=512m
+          --memory=1g
           --health-cmd "pg_isready -U release_executor_test -d release_executor_test_db"
           --health-interval 2s
           --health-timeout 3s
@@ -229,14 +234,19 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:17-alpine
         env:
           POSTGRES_USER: installer_schema_test
           POSTGRES_PASSWORD: installer_schema_secret
           POSTGRES_DB: installer_schema_test_db
         ports:
           - 5432:5432
+        command: >-
+          postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          -c checkpoint_timeout=1h -c max_wal_size=128MB -c shared_buffers=128MB -c autovacuum=off
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=512m
+          --memory=1g
           --health-cmd "pg_isready -U installer_schema_test -d installer_schema_test_db"
           --health-interval 2s
           --health-timeout 3s
@@ -244,7 +254,7 @@ jobs:
     env:
       TEST_DATABASE_URL: >-
         postgresql://installer_schema_test:installer_schema_secret@127.0.0.1:5432/installer_schema_test_db
-      PG_BIN_DIR: /usr/lib/postgresql/16/bin
+      PG_BIN_DIR: /usr/lib/postgresql/17/bin
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -275,15 +285,15 @@ jobs:
         shell: bash
         run: corepack pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Install PostgreSQL 16 client tools
+      - name: Install PostgreSQL 17 client tools
         shell: bash
         run: |
           sudo apt-get update
-          if ! apt-cache show postgresql-client-16 >/dev/null 2>&1; then
+          if ! apt-cache show postgresql-client-17 >/dev/null 2>&1; then
             sudo apt-get install -y postgresql-common
             sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           fi
-          sudo apt-get install -y postgresql-client-16
+          sudo apt-get install -y postgresql-client-17
           "$PG_BIN_DIR/pg_dump" --version
 
       - name: Check installer syntax

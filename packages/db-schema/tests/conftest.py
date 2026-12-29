@@ -122,7 +122,17 @@ def test_database_url() -> Iterator[str]:
             f"POSTGRES_DB={TEST_DB_NAME}",
             "-p",
             "127.0.0.1::5432",
-            "postgres:16-alpine",
+            "--tmpfs", "/var/lib/postgresql/data:rw,size=512m",
+            "--memory=1g",
+            "postgres:17-alpine",
+            "postgres",
+            "-c", "fsync=off",
+            "-c", "synchronous_commit=off",
+            "-c", "full_page_writes=off",
+            "-c", "checkpoint_timeout=1h",
+            "-c", "max_wal_size=128MB",
+            "-c", "shared_buffers=128MB",
+            "-c", "autovacuum=off",
         ],
         text=True,
     ).strip()
@@ -167,6 +177,10 @@ async def test_db(test_database_url: str) -> AsyncIterator[object]:
         yield pool
     finally:
         await pool.execute(f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE')
+        # Recycle WAL before repeated schema replays fill the 512 MiB tmpfs.
+        # Never checkpoint a caller-supplied database without explicit opt-in.
+        if not os.getenv("TEST_DATABASE_URL", "").strip() or os.getenv("SCHEMA_TEST_EPHEMERAL_POSTGRES") == "1":
+            await pool.execute("CHECKPOINT")
         await pool.close()
 
 
