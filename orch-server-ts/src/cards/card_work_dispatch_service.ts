@@ -1,3 +1,4 @@
+import { requireAttached } from "./detached_session.js";
 import { isTerminalSessionStatus } from "../session/session_status.js";
 import { randomUUID } from "node:crypto";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
@@ -85,6 +86,7 @@ export class CardWorkDispatchService {
       preflightFolderId = card.folderId;
       assertCardFolder(preflightFolderId);
       await this.options.authorizeFolder(preflightFolderId, actor);
+      await requireAttached(this.options.sql,input.cardId,actor.actorSessionId);
       if (input.kind === "replace") {
         const prior = (await this.options.sql<StoredOperation[]>`SELECT * FROM folder_operations WHERE idempotency_key=${idempotencyKey} LIMIT 1`)[0];
         if (prior) return this.replayReplace(this.options.sql, input, actor, prior);
@@ -128,9 +130,11 @@ export class CardWorkDispatchService {
         return { ...created, changed: true };
       }
 
+      await sql`SELECT session_id FROM sessions WHERE session_id=${actor.actorSessionId} FOR NO KEY UPDATE`;
       const card = (await sql<CardRow[]>`SELECT * FROM cards WHERE id=${input.cardId} FOR UPDATE`)[0];
       if (!card) throw failure("Card not found", 404);
       assertCardFolder(card.folder_id);
+      await requireAttached(sql,input.cardId,actor.actorSessionId);
       if (card.folder_id !== preflightFolderId) await this.options.authorizeFolder(card.folder_id, actor);
       if (input.kind === "replace") {
         if (!previous || card.assignee_kind !== "session" || card.assignee_session_id !== previous.session_id)

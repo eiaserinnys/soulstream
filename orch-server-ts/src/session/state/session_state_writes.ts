@@ -185,6 +185,18 @@ export const SESSION_SQL_WRITERS: SessionSqlWriter[] = [
 
 export const SESSION_DIRECT_WRITES: SessionDirectWrite[] = [
   {
+    file: "src/cards/card_control_plane_service.ts",
+    statement: "UPDATE",
+    writesStatus: false,
+    note: "사람이 세션을 다시 배정하면 분리 전 카드 소속을 복구한다.",
+  },
+  {
+    file: "src/cards/detach_agents.ts",
+    statement: "UPDATE",
+    writesStatus: false,
+    note: "카드에서 에이전트를 분리할 때 해당 세션의 card_id만 비운다.",
+  },
+  {
     file: "src/control_plane/repositories/node_startup_reconciliation.ts",
     statement: "UPDATE",
     writesStatus: true,
@@ -314,6 +326,7 @@ export const SESSION_STATUS_LITERAL_ALLOWLIST: SessionStatusLiteralFile[] = [
   { file: "src/cards/card_work_error_delivery.ts", comparisons: 1, lists: 0, sql: 2, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
   { file: "src/cards/card_work_lifecycle.ts", comparisons: 0, lists: 0, sql: 2, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
   { file: "src/cards/control_plane/card_repository.ts", comparisons: 5, lists: 0, sql: 0, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
+  { file: "src/cards/detach_agents.ts", comparisons: 1, lists: 1, sql: 0, note: "담당 해제 시 카드 상태와 작업 중단 응답의 오류 여부를 확인한다." },
   { file: "src/cards/state/card_decision_facts.ts", comparisons: 0, lists: 2, sql: 0, note: "카드 결정 기계의 카드 상태 글자." },
   { file: "src/cards/state/card_decision_guards.ts", comparisons: 0, lists: 1, sql: 0, note: "카드 결정 기계의 카드 상태 글자." },
   { file: "src/claude_central/login_service.ts", comparisons: 0, lists: 2, sql: 0, note: "Claude 로그인 스냅샷의 error 속성 타입 참조." },

@@ -201,6 +201,10 @@ export async function createCardDispatchRuntime(options: {
     });
   let dispatcher: CardDispatcher;
   const serviceProvider = createCardControlPlaneServiceProvider({
+    async stopAgent(payload) {
+      const routed=await options.router.routeExistingSessionPendingCommand(payload);
+      return options.bridge.sendPendingCommand(routed);
+    },
     sqlResolver: options.sqlResolver,
     broadcaster: options.broadcaster,
     presets: node=>options.availability.listForNode(node),

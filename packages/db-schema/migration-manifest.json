@@ -248,6 +248,10 @@
     {
       "id": "062_folder_history_index.sql",
       "sha256": "5e00833ebcec6505d58fafdf3f88149de31d095713bc73272952a0f54e8dfcf4"
+    },
+    {
+      "id": "063_card_detached_sessions.sql",
+      "sha256": "aabfc577832fdb974a38d191b15ba3cefc84c6c18612b0f5df1bc23cb41c1599"
     }
   ]
 }

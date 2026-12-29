@@ -87,6 +87,7 @@
       "store": "pg:session_deliveries.state",
       "values": "packages/wire-schema/src/session_delivery.ts#DELIVERY_STATES",
       "writers": [
+        "orch-server-ts/src/cards/detach_agents.ts",
         "orch-server-ts/src/control_plane/repositories/**"
       ]
     },
@@ -96,6 +97,7 @@
       "store": "pg:session_deliveries.aggregate_state",
       "values": "packages/wire-schema/src/session_delivery.ts#DELIVERY_AGGREGATE_STATES",
       "writers": [
+        "orch-server-ts/src/cards/detach_agents.ts",
         "orch-server-ts/src/control_plane/repositories/**"
       ]
     },
@@ -147,6 +149,7 @@
       "store": "pg:soulstream_schedules.status",
       "values": "packages/wire-schema/src/schedule.ts#SoulstreamScheduleStatus",
       "writers": [
+        "orch-server-ts/src/cards/detach_agents.ts",
         "orch-server-ts/src/schedule/**",
         "orch-server-ts/src/conversation/conversation_execution.ts"
       ]

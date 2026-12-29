@@ -46,6 +46,7 @@ export function createCardControlPlaneServiceProvider(options: {
   attachmentPreparation?: CardAttachmentSourceStoreDeps;
   suggestionAtom?: import("../librarian/suggestion_answer.js").SuggestionAtom;
   checkAnswerTurn?: (session: string, recipient: string) => Promise<void>;
+  stopAgent?:import("./detach_agents.js").StopAgent;
   requireProfile?: (actor: import('./control_plane/card_types.js').FolderActorParams, agentId: string, tx: RepositorySql) => Promise<void>;
 }): () => Promise<CardControlPlaneService> {
   const resolver=new FolderContentSqlResolver(options.sqlResolver);
@@ -69,7 +70,7 @@ export function createCardControlPlaneServiceProvider(options: {
         await appendCardUpdated(options, service!, cardId, folderId);
       },
     },options.onMutation,options.onReportsChanged,options.warn,options.corsAllowedOrigins,options.onQuestionAsked,options.appendTimeline,
-      options.attachmentPreparation,{suggestionAtom:options.suggestionAtom,checkAnswerTurn:options.checkAnswerTurn,systemTimezone:options.systemTimezone,presets:options.presets,validateReviewer:options.validateReviewer,requireProfile:options.requireProfile});
+      options.attachmentPreparation,{stopAgent:options.stopAgent,suggestionAtom:options.suggestionAtom,checkAnswerTurn:options.checkAnswerTurn,systemTimezone:options.systemTimezone,presets:options.presets,validateReviewer:options.validateReviewer,requireProfile:options.requireProfile});
     return service;
   };
 }

@@ -304,7 +304,7 @@ export class CardDispatcher {
             // 전달 대상은 배달 시점 카드의 현재 담당이다. 담당이 있으면 질문을 만든 옛 세션으로 되돌아가지 않는다.
             const answerTargetSessionId=q
                 ? cardQuestionDeliveryTarget(card,{session_id:typeof q.session_id === "string" ? q.session_id : null}) : null;
-            const answerTarget=answerTargetSessionId ? await this.options.repository.ownerSession(answerTargetSessionId) : null;
+            const answerTarget=answerTargetSessionId && !detail.detachedSessions?.some(s=>s.session_id===answerTargetSessionId) ? await this.options.repository.ownerSession(answerTargetSessionId) : null;
             const autoResumed=previousStatus === "blocked" && change.committedCard?.status === "running";
             if (autoResumed && !answerTarget) {
                 const latest=await cards.getCard(card.id);

@@ -1,3 +1,4 @@
+import { guardRegistration } from "../../cards/detached_session.js";
 import { fixedName } from "../../session/main_pas.js";
 import { captureSteeringLaunchInvokers } from "../../session/steering_delivery_invoker.js";
 import {
@@ -147,6 +148,7 @@ export class SessionMutationRepository {
     const stored = await this.idempotent<
       StoredRegisterSessionMutationResult | LegacyRegisterSessionMutationResult
     >("register_session", compatibilityInput, async (sql) => {
+      await guardRegistration(sql,sanitizedInput);
       // The idempotency receipt is checked before this callback. A retry therefore
       // returns the original decision even when an administrator changed policy.
       // FOR SHARE serializes this read with the admin CAS UPDATE, so the inserted
@@ -260,6 +262,7 @@ export class SessionMutationRepository {
       "register_session_with_worktree",
       sanitizedInput,
       async (sql) => {
+        await guardRegistration(sql,sanitizedInput);
         await lockWorktreeForSessionBinding(sql, {
           worktreeId: sanitizedInput.worktreeId,
           nodeId: sanitizedInput.nodeId,

@@ -1,3 +1,4 @@
+import { detached } from "./detached_session.js";
 import type { CardStatus } from "@soulstream/wire-schema";
 import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
@@ -68,6 +69,7 @@ export async function registerCardNoticesTx(sql: RepositorySql, change: CardNoti
   }
   const registered: RegisteredCardNotice[] = [];
   for (const notice of await planCardNoticesTx(sql, change)) {
+    if (await detached(sql,change.operation.target_id,notice.sessionId)) continue;
     const parsed = cardChangeIntervenePayload(notice.sessionId, notice.text, notice.delivery);
     if (!parsed.ok) throw new Error(parsed.message);
     const operation = change.operation;

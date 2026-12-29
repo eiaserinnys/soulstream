@@ -100,6 +100,12 @@ export type CardMaintenancePorts = {
   afterCommit: (changes: CardMaintenanceChange[], dependencyCards?: string[]) => Promise<void>;
 };
 
+// Serialize replays and lock the actor before any of the participating cards.
+async function lockMaintenanceActor(sql: RepositorySql, key: string, sessionId: string) {
+  await sql`SELECT pg_advisory_xact_lock(hashtextextended(${key},0)),
+    (SELECT session_id FROM sessions WHERE session_id=${sessionId} FOR NO KEY UPDATE)`;
+}
+
 const maintenanceStorageKey = (tool: string, actorSessionId: string, key: string) =>
   `card-maintenance:${tool}:${actorSessionId}:${key}`;
 
@@ -171,7 +177,7 @@ export class CardMaintenanceService {
     await authorizeFolder(current.folder_id);
 
     const outcome = await this.sql.begin(async (sql): Promise<{ result: UpdateUnstartedResult; change?: CardMaintenanceChange }> => {
-      await sql`SELECT pg_advisory_xact_lock(hashtextextended(${storageKey},0))`;
+      await lockMaintenanceActor(sql, storageKey, actorSessionId);
       const prior = await readOperationTx(sql, storageKey);
       if (prior) {
         assertReplay(prior, "update_unstarted_card", params.cardId, input);
@@ -243,7 +249,7 @@ export class CardMaintenanceService {
     for (const cardId of participantIds) await authorizeFolder((await readCardOrFail(this.sql, cardId)).folder_id);
 
     const outcome = await this.sql.begin(async (sql): Promise<{ result: MergeCardsResult; changes: CardMaintenanceChange[]; dependencyCards?: string[] }> => {
-      await sql`SELECT pg_advisory_xact_lock(hashtextextended(${storageKey},0))`;
+      await lockMaintenanceActor(sql, storageKey, actorSessionId);
       const prior = await readOperationTx(sql, storageKey);
       if (prior) {
         assertReplay(prior, "merge_cards", params.targetCardId, input);
@@ -415,7 +421,7 @@ export class CardMaintenanceService {
     await authorizeFolder(current.folder_id);
 
     const outcome = await this.sql.begin(async (sql): Promise<{ result: BulkStatusItem; change?: CardMaintenanceChange }> => {
-      await sql`SELECT pg_advisory_xact_lock(hashtextextended(${storageKey},0))`;
+      await lockMaintenanceActor(sql, storageKey, actorSessionId);
       const prior = await readOperationTx(sql, storageKey);
       if (prior) {
         assertReplay(prior, "set_card_status", params.cardId, input);

@@ -1,3 +1,4 @@
+import { requireAttached } from "../../cards/detached_session.js";
 import { resolveAgentEffectivePermission } from "../../session/agent_effective_permission.js";
 import { effectiveSessionPerson } from "../../session/effective_session_person.js";
 import type {
@@ -57,6 +58,15 @@ export async function registerSessionDelivery(
         runtimeFollowup,
       );
     }
+    if (params.source === "card_execution" && params.deliveryId.startsWith("card-execution:")) {
+      // Late worker commands enter here even when the detach stop has already completed.
+      await transaction`SELECT session_id FROM sessions WHERE session_id=${params.targetSessionId} FOR SHARE`;
+      const [request] = await transaction<{ card_id: string }[]>`
+        SELECT card_id FROM card_execution_requests
+        WHERE id=${params.deliveryId.slice("card-execution:".length)} AND session_id=${params.targetSessionId}
+      `;
+      if (request) await requireAttached(transaction, request.card_id, params.targetSessionId);
+    }
     const caller = params.payload.caller_info;
     const messageSource = params.source === "user_message" || params.source === "external_mcp";
     if (params.intent === "human_live_steer" && messageSource
@@ -78,8 +88,31 @@ export async function registerSessionDelivery(
       await assertMessageRecipient(transaction, knownSender ? sender : null, params.targetSessionId, restricted);
     }
     let consumption: SessionDeliveryRelationConsumptionRow | undefined;
+    let detached = false;
     if (isChildCompletionRelation(params)) {
+      const { sourceSessionId, targetSessionId, producerTerminalRevision } = params;
+      if (sourceSessionId && targetSessionId) {
+        // Match detach's lock order. A separate read below sees any detach we waited for.
+        await transaction`
+          SELECT session_id FROM sessions
+          WHERE session_id IN (${sourceSessionId}, ${targetSessionId})
+          ORDER BY session_id FOR SHARE
+        `;
+      }
       await lockRelation(transaction, params.relationKey);
+      if (sourceSessionId && targetSessionId) {
+        const revision = producerTerminalRevision && /^\d+$/.test(producerTerminalRevision)
+          ? producerTerminalRevision : null;
+        const matches = await transaction`
+          SELECT 1 FROM card_detached_sessions h
+          JOIN card_detached_sessions c ON c.card_id=h.card_id AND c.detached_at=h.detached_at
+          WHERE h.session_id=${sourceSessionId} AND c.session_id=${targetSessionId}
+            AND (c.stop_confirmed_at IS NULL OR c.stopped_event_id IS NOT NULL)
+            AND (h.stop_confirmed_at IS NULL OR h.stopped_event_id >= ${revision}::numeric)
+          LIMIT 1
+        `;
+        detached = matches.length > 0;
+      }
       const rows = await transaction<SessionDeliveryRelationConsumptionRow[]>`
         SELECT *
         FROM session_delivery_relation_consumptions
@@ -103,7 +136,8 @@ export async function registerSessionDelivery(
     const inserted = insertedRows[0];
     if (inserted) {
       await onInserted?.(transaction, inserted.delivery_id);
-      return { row: inserted, inserted: true, conflict: false };
+      const row = detached ? await consumeDetachedCompletion(transaction, inserted) : inserted;
+      return { row, inserted: true, conflict: false };
     }
 
     const existingRows = await transaction<SessionDeliveryRow[]>`
@@ -135,6 +169,13 @@ export async function registerSessionDelivery(
         ));
     const revive = params.reviveDeadLetter === true;
     if (onMatched && !conflict) await onMatched(transaction, existing.delivery_id);
+    if (detached && existing.relation_key === params.relationKey
+      && existing.source_session_id === params.sourceSessionId
+      && existing.target_session_id === params.targetSessionId
+      && (!conflict || (revive && isDeadLetterRow(existing)))) {
+      const row = await consumeDetachedCompletion(transaction, existing);
+      return { row, inserted: false, conflict: false };
+    }
     if (!conflict && !(revive && isDeadLetterRow(existing))) {
       return { row: existing, inserted: false, conflict: false };
     }
@@ -405,6 +446,22 @@ async function withTransaction<T>(
   }
   return await sql.begin(async (transaction) =>
     await operation(transaction as unknown as SqlClient)) as T;
+}
+
+async function consumeDetachedCompletion(
+  sql: SqlClient,
+  delivery: SessionDeliveryRow,
+): Promise<SessionDeliveryRow> {
+  const [updated] = await sql<SessionDeliveryRow[]>`
+    UPDATE session_deliveries
+    SET state='consumed', aggregate_state='consumed', consumed_at=now(),
+        consumed_reason='Child and caller stopped by the same card detach',
+        attempt_token=NULL, attempt_expires_at=NULL, updated_at=now()
+    WHERE delivery_id=${delivery.delivery_id} AND state NOT IN ('consumed','superseded')
+    RETURNING *
+  `;
+  await discardSessionDeliveryNotificationProjections(sql, [delivery.delivery_id]);
+  return updated ?? delivery;
 }
 
 function isChildCompletionRelation(

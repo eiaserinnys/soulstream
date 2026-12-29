@@ -1,3 +1,4 @@
+import { isDirectPerson } from "../librarian/questions.js";
 import {folderPolicy} from "../board/board_access.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -28,11 +29,28 @@ const mutations:readonly ["POST" | "PATCH" | "PUT",string,CardOperation][]=[
 ];
 export const cardRouteAuthRequirements:Record<string,boolean>=Object.fromEntries([
   ...mutations.map(([method,path])=>[`${method} ${path}`,true]),
+  ["POST /api/cards/:id/detach-agents",true],
   ["POST /api/cards/:id/execute",true],["GET /api/cards/:id/execution",true],["POST /api/cards/:id/execution-settings",true],
   ["GET /api/cards",true],["GET /api/cards/:id",true],["GET /api/cards/:id/reports",true],
   ["GET /api/cards/:id/now-history",true],["GET /api/cards/:id/messages",true],["POST /api/cards/:id/messages",true],["GET /api/cards/:id/progress",true],
 ]);
 export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOptions) {
+  app.post<{Params:{id:string}}>("/api/cards/:id/detach-agents",async(request,reply)=>{
+    try {
+      const actor=await cardActor(request,options).catch(()=>undefined);
+      if (!actor || !isDirectPerson(actor)) return reply.code(403).send({detail:{error:{code:"HUMAN_ONLY",message:"Only a person can detach agents"}}});
+      const service=await options.cardServiceProvider!();
+      const card=await service.getCardAccessMeta(request.params.id);
+      if (!card) throw new CardNotFoundError();
+      await allowed(options,()=>options.accessProvider.resolveAccess(request),card.folder_id,"edit");
+      const allowedIds=await cardAllowedFolderIds(options,()=>options.accessProvider.resolveAccess(request));
+      const result=await service.detachAgents(request.params.id,card.folder_id,actor,allowedIds);
+      return {...result,card:serializeCardRow(result.card)};
+    } catch(error) {
+      const response=cardRouteErrorResponse(error);
+      return reply.code(response.status).send(response.body);
+    }
+  });
   const mutation=z.object({expectedVersion:z.number().int().positive(),idempotencyKey:z.string().min(1)}).strict();
   const confirmBody=z.object({confirmed:z.boolean(),idempotencyKey:z.string().min(1).optional()}).strict();
   const confirmItemId=z.string().regex(/^[1-9][0-9]*$/).transform(Number).refine(Number.isSafeInteger);
@@ -77,7 +95,7 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
   for (const reports of [false, true]) {
     app.get<{ Params: { id: string } }>(`/api/cards/:id${reports ? "/reports" : ""}`, async (request, reply) => {
       try {
-        const body = await readCardRouteBody(options, request.params.id, () => options.accessProvider.resolveAccess(request), reports, request.headers["x-soulstream-agent-session-id"]?await authenticatedCardActor(request,options):{actorKind:"user",actorSessionId:null});
+        const body = await readCardRouteBody(options, request.params.id, () => options.accessProvider.resolveAccess(request), reports, request.headers["x-soulstream-agent-session-id"] ? await authenticatedCardActor(request,options) : await dashboardFolderActor(request,options).catch(()=>undefined));
         if (!reports) await options.assigneeAgentEnricher?.enrichDetail(body as Record<string, unknown>);
         return body;
       }

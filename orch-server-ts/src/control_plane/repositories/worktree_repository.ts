@@ -486,13 +486,16 @@ async function loadCreatorStates(
     card_id: string | null;
     status: string;
     updated_at: Date;
+    detached_card_id: string | null;
   }>>`
-    SELECT session_id, card_id, status, updated_at
+    SELECT session_id, card_id, status, updated_at,
+      (SELECT d.card_id FROM card_detached_sessions d
+       WHERE d.session_id=sessions.session_id AND d.had_card_membership ORDER BY detached_at DESC LIMIT 1) AS detached_card_id
     FROM sessions
     WHERE session_id = ANY(${ids}::TEXT[])
   `;
   return new Map(rows.map((row) => [row.session_id, {
-    cardId: row.card_id,
+    cardId: row.card_id ?? row.detached_card_id ?? null,
     status: row.status,
     updatedAt: row.updated_at,
   }]));
