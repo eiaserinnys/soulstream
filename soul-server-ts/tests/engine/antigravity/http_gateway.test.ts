@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Fastify from "fastify";
 import { createFullSessionMcpToken } from "@soulstream/mcp-contract";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { registerAntigravityGateway } from "../../../src/mcp/antigravity_gateway.js";
 import { runnerProcessPaths } from "../../../src/runner/runner_process_paths.js";
 
@@ -14,7 +14,7 @@ it("binds every gateway POST to the live full session, current turn and listed t
   const token = createFullSessionMcpToken("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", secret);
   let active = true;
   registerAntigravityGateway(app, "/mcp/internal", {
-    requireAuth: true, allowedHosts: ["localhost"], bearerToken: secret,
+    requireAuth: true, allowedHosts: ["127.0.0.1"], bearerToken: secret,
   }, root, async () => active);
   const { sessionDirectory } = runnerProcessPaths(root, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
   const file = join(sessionDirectory, "antigravity-mcp-active.json");
@@ -23,15 +23,25 @@ it("binds every gateway POST to the live full session, current turn and listed t
     authorization: "Bearer " + token,
     "x-soulstream-agent-session-id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "x-soulstream-gateway-turn": "current",
   };
-  const post = (overrides: Record<string, string | undefined> = {}, name?: string) => app.inject({
-    method: "POST", url: "/mcp/internal/antigravity", headers: Object.fromEntries(Object.entries({ ...headers, ...overrides }).filter(([, value]) => value !== undefined)),
-    payload: { jsonrpc: "2.0", id: 1, ...(name
-      ? { method: "tools/call", params: { name, arguments: {} } }
-      : { method: "tools/list", params: {} }) },
-  });
+  const address = await app.listen({ host: "127.0.0.1", port: 0 });
+  const post = async (overrides: Record<string, string | undefined> = {}, name?: string) => {
+    const requestHeaders = new Headers({ ...headers, "content-type": "application/json" });
+    for (const [key, value] of Object.entries(overrides)) {
+      if (value === undefined) requestHeaders.delete(key);
+      else requestHeaders.set(key, value);
+    }
+    const response = await fetch(address + "/mcp/internal/antigravity", {
+      method: "POST", headers: requestHeaders,
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...(name
+        ? { method: "tools/call", params: { name, arguments: {} } }
+        : { method: "tools/list", params: {} }) }),
+    });
+    return { statusCode: response.status, body: await response.text() };
+  };
   try {
     await mkdir(sessionDirectory);
     const upstream = `
+      let count = 0;
       require("node:readline").createInterface({input:process.stdin}).on("line", line => {
         const {method,id,params} = JSON.parse(line);
         if (id === undefined) return;
@@ -39,15 +49,16 @@ it("binds every gateway POST to the live full session, current turn and listed t
           ? {protocolVersion:params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:"test",version:"1"}}
           : method === "tools/list"
           ? {tools:["read","read_secret","write","read_disabled"].map(name => ({name,inputSchema:{type:"object"}}))}
-          : {content:[{type:"text",text:"upstream-called"}]};
+          : {content:[{type:"text",text:JSON.stringify({message:"upstream-called",pid:process.pid,count:++count,cwd:process.cwd()})}]};
         console.log(JSON.stringify({jsonrpc:"2.0",id,result}));
       });`;
-    await writeFile(file, JSON.stringify({
-      version: 1, pid: process.pid, sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", turn: "current",
+    const policy = {
+      version: 1, workspaceDir: root, pid: process.pid, sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", turn: "current",
       servers: [{ name: "sample", disabled_tools: ["read_disabled"],
         upstream: { type: "stdio", command: process.execPath, args: ["-e", upstream] } }],
       allowed: ["mcp__sample__read*"], denied: ["mcp__*__read_secret"],
-    }));
+    };
+    await writeFile(file, JSON.stringify(policy));
     for (const authorization of [undefined, "Bearer wrong", "Bearer " + token + "x"]) {
       expect((await post({ authorization })).statusCode).toBe(401);
     }
@@ -62,15 +73,42 @@ it("binds every gateway POST to the live full session, current turn and listed t
     expect(listed.statusCode).toBe(200);
     expect(listed.body).toContain('"sample__read"');
     expect(listed.body).not.toMatch(/read_secret|write|read_disabled/);
-    expect((await post({}, "sample__read")).body).toContain("upstream-called");
+    const call = async () => {
+      const response = await post({}, "sample__read");
+      expect(response.body).toContain("upstream-called");
+      return JSON.parse(JSON.parse(response.body.split("data: ")[1]!).result.content[0].text);
+    };
+    const first = await call();
+    expect((await post({ authorization: "Bearer wrong" })).statusCode).toBe(401);
+    expect((await post({ "x-soulstream-gateway-turn": "expired" })).statusCode).toBe(403);
+    const second = await call();
+    expect([first, second]).toMatchObject([
+      { count: 1, pid: first.pid, cwd: root },
+      { count: 2, pid: first.pid, cwd: root },
+    ]);
     for (const name of ["read_disabled", "write", "read_secret", "read_unlisted"]) {
       expect((await post({}, "sample__" + name)).body).toContain("Unknown tool");
     }
+    await writeFile(file, JSON.stringify({ ...policy, turn: "next" }));
+    expect((await post()).statusCode).toBe(403);
+    headers["x-soulstream-gateway-turn"] = "next";
+    const next = await call();
+    expect(next.count).toBe(1);
+    expect(next.pid).not.toBe(first.pid);
     active = false;
     expect((await post()).statusCode).toBe(403);
     active = true;
     await rm(file);
+    const exited = (pid: number) => vi.waitFor(() => {
+      expect(() => process.kill(pid, 0)).toThrow();
+    }, { timeout: 4000 });
+    await Promise.all([exited(first.pid), exited(next.pid)]);
     expect((await post()).statusCode).toBe(403);
+    await writeFile(file, JSON.stringify({ ...policy, turn: "last" }));
+    headers["x-soulstream-gateway-turn"] = "last";
+    const last = await call();
+    await app.close();
+    await exited(last.pid);
   } finally {
     await app.close();
     await rm(root, { recursive: true, force: true });

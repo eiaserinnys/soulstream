@@ -210,7 +210,7 @@ export class AntigravityEngineAdapter implements EnginePort {
         activeGatewayPath = join(sessionDirectory, "antigravity-mcp-active.json");
         await writeFile(activeGatewayPath, JSON.stringify({
           version: 1, servers: upstreams, turn: gateway.turn, pid: nodeProcess.pid,
-          sessionId: params.agentSessionId, allowed: restrictedAllowedTools,
+          sessionId: params.agentSessionId, workspaceDir: this.workspaceDir, allowed: restrictedAllowedTools,
           denied: params.disallowedTools ?? this.options.disallowedTools ?? [],
         }), { mode: 0o600 });
       }

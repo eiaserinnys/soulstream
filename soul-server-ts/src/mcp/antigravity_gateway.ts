@@ -10,7 +10,7 @@ import { resolveMcpPrincipal } from "./auth.js";
 import { SOULSTREAM_AGENT_SESSION_HEADER } from "./request_context.js";
 
 const activeTurn = z.object({
-  sessionId: z.string(), turn: z.string().min(1), pid: z.number().int().positive(),
+  workspaceDir: z.string().min(1), sessionId: z.string(), turn: z.string().min(1), pid: z.number().int().positive(),
   allowed: z.array(z.string()).optional(), denied: z.array(z.string()),
 });
 
@@ -36,6 +36,24 @@ export function registerAntigravityGateway(
   app: FastifyInstance, path: string, auth: McpAuthConfig, stateDirectory: string,
   sessionActive: (id: string) => Promise<boolean>,
 ): void {
+  // A session has one active file. Its contents include the turn nonce and
+  // policy, so replacing either invalidates the upstream connections.
+  type Entry = {
+    raw: string;
+    gateway: ReturnType<typeof createAntigravityGateway>;
+    timer: NodeJS.Timeout;
+  };
+  const turns = new Map<string, Entry>();
+  async function retire(id: string, entry: Entry) {
+    if (turns.get(id) !== entry) return;
+    turns.delete(id);
+    clearInterval(entry.timer);
+    await entry.gateway.dispose();
+  }
+  app.addHook("onClose", async () => {
+    await Promise.all([...turns].map(([id, entry]) => retire(id, entry)));
+  });
+
   app.post(path + "/antigravity", async (req, reply) => {
     const resolution = await resolveMcpPrincipal({ ...auth, requireAuth: true }, {
       host: req.headers.host, authorization: req.headers.authorization,
@@ -46,25 +64,52 @@ export function registerAntigravityGateway(
       || !await sessionActive(sessionId)) return reply.code(403).send();
 
     const { sessionDirectory } = runnerProcessPaths(stateDirectory, sessionId);
-    let policy, upstreams;
+    const file = join(sessionDirectory, "antigravity-mcp-active.json");
+    let raw, policy;
     try {
-      const raw = await readFile(join(sessionDirectory, "antigravity-mcp-active.json"), "utf8");
+      raw = await readFile(file, "utf8");
       policy = activeTurn.parse(JSON.parse(raw));
       if (policy.sessionId !== sessionId || policy.turn !== req.headers["x-soulstream-gateway-turn"]) {
         return reply.code(403).send();
       }
       process.kill(policy.pid, 0);
-      upstreams = parseAntigravityMcpGatewayConfig(raw);
     } catch {
       return reply.code(403).send();
     }
-    // Never pass the host service environment to an upstream process.
-    const { server, dispose } = createAntigravityGateway(upstreams, {}, tool =>
-      !policy.denied.some(pattern => matches(pattern, tool))
-      && (!policy.allowed || policy.allowed.some(pattern => matches(pattern, tool))));
+    let entry = turns.get(sessionId);
+    if (entry?.raw !== raw) {
+      if (entry) void retire(sessionId, entry);
+      let upstreams;
+      try {
+        upstreams = parseAntigravityMcpGatewayConfig(raw);
+      } catch {
+        return reply.code(403).send();
+      }
+      for (const { upstream } of upstreams) {
+        if (upstream.type === "stdio") upstream.cwd ??= policy.workspaceDir;
+      }
+      // Never pass the host service environment to an upstream process.
+      const gateway = createAntigravityGateway(upstreams, {}, tool =>
+        !policy.denied.some(pattern => matches(pattern, tool))
+        && (!policy.allowed || policy.allowed.some(pattern => matches(pattern, tool))));
+      // A turn can end without a final HTTP request, including runner death.
+      const timer = setInterval(async () => {
+        try {
+          process.kill(policy.pid, 0);
+          if (await readFile(file, "utf8") === raw) return;
+        } catch {
+          // A dead runner or missing active file ends ownership.
+        }
+        await retire(sessionId, current);
+      }, 1000).unref();
+      const current = { gateway, timer, raw };
+      turns.set(sessionId, current);
+      entry = current;
+    }
+    const server = entry.gateway.createServer();
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     reply.hijack();
-    reply.raw.once("close", () => { void dispose(); });
+    reply.raw.once("close", () => { void server.close(); });
     try {
       await server.connect(transport);
       await transport.handleRequest(req.raw, reply.raw, req.body);

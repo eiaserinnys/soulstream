@@ -76,7 +76,6 @@ function errorKind(error: unknown): string {
 /** Presents a single tools-only MCP server backed by this turn's external servers. */
 export function createAntigravityGateway(upstreams: AntigravityMcpGatewayUpstream[], inheritedEnv: NodeJS.ProcessEnv,
   permits: (tool: string) => boolean = () => true) {
-  const server = new Server({ name: "antigravity-mcp-gateway", version: "1" }, { capabilities: { tools: {} } });
   const clients = new Map<string, Client>();
   const connected = new Map<string, Client>();
   const disabledTools = new Map(upstreams.map(({ name, disabled_tools }) => [name, new Set(disabled_tools)]));
@@ -119,28 +118,33 @@ export function createAntigravityGateway(upstreams: AntigravityMcpGatewayUpstrea
     for (const result of results) if (result.status === "fulfilled") tools.push(...result.value);
   });
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => {
-    await ready;
-    return { tools };
-  });
-  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
-    await ready;
-    const name = splitAntigravityGatewayToolName(params.name);
-    const client = name && connected.get(name.server);
-    if (!name || !client || !tools.some(tool => tool.name === params.name) || disabledTools.get(name.server)?.has(name.tool)) {
-      throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${params.name}`);
-    }
-    return await client.callTool({ name: name.tool, arguments: params.arguments }, undefined, { timeout: 2_147_483_647 });
-  });
+  function createServer() {
+    const server = new Server({ name: "antigravity-mcp-gateway", version: "1" }, { capabilities: { tools: {} } });
+    server.setRequestHandler(ListToolsRequestSchema, async () => {
+      await ready;
+      return { tools };
+    });
+    server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+      await ready;
+      const name = splitAntigravityGatewayToolName(params.name);
+      const client = name && connected.get(name.server);
+      if (!name || !client || !tools.some(tool => tool.name === params.name) || disabledTools.get(name.server)?.has(name.tool)) {
+        throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${params.name}`);
+      }
+      return await client.callTool({ name: name.tool, arguments: params.arguments }, undefined, { timeout: 2_147_483_647 });
+    });
+    return server;
+  }
 
   const dispose = async () => {
-    await Promise.allSettled([server.close(), ...Array.from(clients.values(), client => client.close())]);
+    await Promise.allSettled(Array.from(clients.values(), client => client.close()));
   };
-  return { server, dispose };
+  return { createServer, dispose };
 }
 
 export async function runAntigravityMcpGateway(upstreams: AntigravityMcpGatewayUpstream[], io: ProxyIo): Promise<void> {
-  const { server, dispose } = createAntigravityGateway(upstreams, io.inheritedEnv);
+  const { createServer, dispose } = createAntigravityGateway(upstreams, io.inheritedEnv);
+  const server = createServer();
   const transport = new StdioServerTransport(io.stdin, io.stdout);
   let resolveClosed!: () => void;
   const closed = new Promise<void>(resolve => { resolveClosed = resolve; });
@@ -153,7 +157,7 @@ export async function runAntigravityMcpGateway(upstreams: AntigravityMcpGatewayU
         io.stdin.removeListener("end", onEnd);
         io.signal.removeEventListener("abort", onAbort);
         server.onclose = undefined;
-        await dispose();
+        await Promise.allSettled([server.close(), dispose()]);
         resolveClosed();
       })();
     }
