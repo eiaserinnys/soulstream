@@ -20,6 +20,7 @@ export interface ClaudeRuntimeStartupRecoveryDeps {
 export class ClaudeRuntimeStartupRecovery {
   private startupRecovery?: Promise<void>;
   private stopped = false;
+  private queuedDeliveryRecoveryComplete = false;
 
   constructor(
     private readonly deps: ClaudeRuntimeStartupRecoveryDeps,
@@ -35,6 +36,10 @@ export class ClaudeRuntimeStartupRecovery {
     if (this.stopped) return;
     this.startupRecovery ??= this.recoverQueuedDeliveries();
     await this.startupRecovery;
+  }
+
+  isQueuedDeliveryRecoveryComplete(): boolean {
+    return this.queuedDeliveryRecoveryComplete;
   }
 
   async stop(timeoutMs = 5_000): Promise<"drained" | "timed_out"> {
@@ -59,6 +64,7 @@ export class ClaudeRuntimeStartupRecovery {
           `Queued delivery startup recovery exceeded ${this.stepTimeoutMs}ms`,
         ),
       );
+      this.queuedDeliveryRecoveryComplete = true;
       if (pass.settled > 0) {
         this.deps.logger.warn(
           { count: pass.settled, nodeId: this.deps.nodeId },
