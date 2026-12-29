@@ -91,11 +91,10 @@ export function createPlannerMutationPort(api: PlannerMutationApi) {
     saveFolderDescription: (pageId: string, markdown: string) =>
       savePageDescription(api, pageId, markdown, 'folder-description'),
 
-    setFolderStarred: async (pageId: string, starred: boolean) => {
-      const current = await api.getPage(pageId);
+    setFolderStarred: async (pageId: string, starred: boolean, expectedVersion: number) => {
       return api.setPageStarred(pageId, {
         starred,
-        expectedVersion: current.page.version,
+        expectedVersion,
         idempotencyKey: operationId('folder-star'),
         reason: 'soul-app v3 folder starred',
       });

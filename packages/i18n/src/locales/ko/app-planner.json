@@ -50,7 +50,7 @@
     "parentFolderNamed": "상위 폴더 {{title}}",
     "projectPageRequired": "프로젝트 페이지 연결이 필요합니다.",
     "manageNamed": "{{name}} 관리",
-    "refreshList": "목록 새로고침"
+    "refreshList": "다시 시도"
   },
   "document": {
     "loadFailed": "문서를 불러오지 못했습니다."
@@ -134,6 +134,11 @@
     "defaultsLabel": "기본 실행 환경"
   },
   "error": {
+    "readDenied": "이 내용을 볼 권한이 없습니다.",
+    "starredLoadFailed": "목록을 불러올 수 없습니다.",
+    "loadFailed": "내용을 불러올 수 없습니다.",
+    "changeFailed": "변경사항을 저장할 수 없습니다.",
+    "folderPermissionDenied": "이 폴더를 변경할 권한이 없습니다.",
     "atomNodeMissing": "Atom 컨텍스트의 노드 정보가 없습니다.",
     "atomDepthRange": "Atom 컨텍스트 depth는 1에서 5 사이여야 합니다.",
     "defaultAssigneeIncomplete": "기본 담당은 에이전트와 노드를 모두 선택해야 합니다.",

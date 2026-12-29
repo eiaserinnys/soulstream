@@ -26,7 +26,7 @@ test('보일 데이터가 없는 첫 로딩은 구석 표시 대신 프레임 �
   expect(screen.queryByLabelText('자동 갱신 중')).toBeNull();
   expect(screen.getByTestId('starred-loading').props.accessibilityRole).toBe('progressbar');
   expect(StyleSheet.flatten(screen.getByTestId('starred-loading').props.style).flex).toBe(1);
-  expect(screen.queryByText('별표 카드가 없습니다.')).toBeNull();
+  expect(screen.queryByText('프로젝트에서 별을 눌러 추가하세요.')).toBeNull();
   expect(screen.queryByText('별표 목록을 불러오는 중입니다.')).toBeNull();
   expect(screen.queryByTestId('starred-task-sheet')).toBeNull();
 });
@@ -46,7 +46,7 @@ test('첫 로딩에는 빈 유리 시트를 그리지 않고, 데이터가 있�
   mockState.loading = false;
   screen.rerender(<StarredFoldersScreen />);
   expect(screen.getByTestId('starred-task-sheet')).toBeTruthy();
-  expect(screen.getByText('별표 카드가 없습니다.')).toBeTruthy();
+  expect(screen.getByText('프로젝트에서 별을 눌러 추가하세요.')).toBeTruthy();
 });
 
 test('빈 목록을 당기면 당김 스피너 하나만 돌고, 끝나면 빈 상태로 돌아온다', async () => {
@@ -70,7 +70,7 @@ test('빈 목록을 당기면 당김 스피너 하나만 돌고, 끝나면 빈 �
   expect(screen.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(false);
   expect(screen.queryByTestId('starred-loading')).toBeNull();
   expect(screen.getByTestId('starred-task-sheet')).toBeTruthy();
-  expect(screen.getByText('별표 카드가 없습니다.')).toBeTruthy();
+  expect(screen.getByText('프로젝트에서 별을 눌러 추가하세요.')).toBeTruthy();
 });
 
 test('자동 pending 전중후는 pull을 켜지 않고 스크롤을 유지한다', () => {

@@ -142,6 +142,6 @@
     "closeBoardMenu": "ボードメニューを閉じる"
   },
   "starredFolders": {
-    "empty": "スター付きのカードはありません。"
+    "empty": "プロジェクトで星を押すと追加できます。"
   }
 }

@@ -1,3 +1,4 @@
+import { canCreateAtRoot, canEditProject } from '../lib/planner-access';
 import { useTranslation } from 'react-i18next';
 import React, { useMemo, useState } from 'react';
 import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -26,6 +27,8 @@ export function ProjectHeaderAddButton() {
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const createProject = useCreateProject();
+  const rootAllowed = useSessionStore(state => canCreateAtRoot(state.catalog.folderRootLevel));
+  if (!rootAllowed) return null;
   return (
     <TouchableOpacity
       testID="project-header-add"
@@ -49,6 +52,7 @@ export function ProjectListScreen({
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t, embedded), [t, embedded]);
   const folders = useSessionStore((state) => state.catalog.folders);
+  const levels = useSessionStore(state => state.catalog.folderLevels);
   const serverUrl = useSettingsStore((state) => state.serverUrl);
   const api = useMemo(() => serverUrl ? createApiClient(serverUrl) : null, [serverUrl]);
   const actions = usePlannerActions(api);
@@ -120,7 +124,7 @@ export function ProjectListScreen({
               onOpen: () => onOpenProject?.(folder, projectPageId),
               onCreateFolder: () => openNewFolder(projectPageId),
             })}
-            onManage={(folder) => showProjectManagement(folder, actions)}
+            onManage={canEditProject(levels, item.folder) ? (folder) => showProjectManagement(folder, actions) : undefined}
           />
         )}
         ListEmptyComponent={<Text style={styles.empty}>{translate('app-shell:projectListScreen.noProjects')}</Text>}

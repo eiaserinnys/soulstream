@@ -1,10 +1,10 @@
 import type { ApiRequestContext } from './clientCore';
 import type { PersistentSessionCreateDefaults, PersistentSessionResource } from './persistentSessionEndpoints';
-import type { CatalogFolder } from './types';
+import type { Catalog, CatalogFolder } from './types';
 
 export interface BootstrapResponse {
   minCacheSchemaVersion: number;
-  folders?: { folders: CatalogFolder[] };
+  folders?: Pick<Catalog, 'folderLevels' | 'folderRootLevel'> & { folders: CatalogFolder[] };
   persistentSessions?: {
     sessions: PersistentSessionResource[];
     total: number;

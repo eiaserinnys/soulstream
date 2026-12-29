@@ -1,3 +1,4 @@
+import { plannerErrorText } from '../lib/planner-error';
 import { isCurrentRequest } from './usePlannerReads';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ApiClient } from '../api/client';
@@ -55,7 +56,8 @@ export function usePlannerStarred(api: ApiClient | null, enabled = true) {
       return 'refreshed';
     } catch (cause) {
       if (!isCurrentRequest(requestGeneration, generation, scopeGeneration)) return 'superseded';
-      setError('starred', errorText(cause));
+      setStarredRefreshRequired(true);
+      setError('starred', plannerErrorText(cause, 'starred'));
       return 'failed';
     } finally {
       if (isCurrentRequest(requestGeneration, generation, scopeGeneration)) setLoading('starred', false);
@@ -74,7 +76,7 @@ export function usePlannerStarred(api: ApiClient | null, enabled = true) {
       setStarred(result, 'append');
     } catch (cause) {
       if (!isCurrentRequest(requestGeneration, generation, scopeGeneration)) return;
-      setError('starred', errorText(cause));
+      setError('starred', plannerErrorText(cause, 'starred'));
     } finally {
       if (isCurrentRequest(requestGeneration, generation, scopeGeneration)) setLoading('starred', false);
     }
@@ -158,7 +160,7 @@ export function usePlannerStarred(api: ApiClient | null, enabled = true) {
       }
     } catch (cause) {
       if (!mounted.current || !isPlannerStoreScopeCurrent(scopeGeneration)) return;
-      const message = errorText(cause);
+      const message = plannerErrorText(cause);
       if (mutationCommitted) {
         setError('starred', message);
         throw cause;
@@ -196,9 +198,6 @@ export function usePlannerStarred(api: ApiClient | null, enabled = true) {
   };
 }
 
-function errorText(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
-}
 
 function sameStarredFolderOrder(
   left: readonly { page: { id: string } }[],

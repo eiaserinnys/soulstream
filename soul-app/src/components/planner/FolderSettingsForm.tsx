@@ -28,7 +28,7 @@ export interface FolderInheritedContext {
  * A folder without a parent has nothing to inherit, so it shows its own fields without the inherit toggle.
  */
 export function FolderSettingsForm({
-  api, mode, parentName, hasParent, onPickParent, locked, draft, inherited,
+  api, mode, parentName, hasParent, onPickParent, locked, renameAllowed = true, draft, inherited,
   onChange, onDefaultsChange, onAddReference, onEditReference,
 }: {
   api: ApiClient | null;
@@ -37,6 +37,7 @@ export function FolderSettingsForm({
   hasParent: boolean;
   onPickParent?: () => void;
   locked: boolean;
+  renameAllowed?: boolean;
   draft: FolderSettingsDraft;
   inherited: FolderInheritedContext;
   onChange(patch: Partial<FolderSettingsDraft>): void;
@@ -85,7 +86,7 @@ export function FolderSettingsForm({
     <View style={styles.section}>
       <HeadingRow title={translate('folders:settings.name')} />
       <GroupedGlassSheet><View style={styles.formField}>
-        <TextInput testID="folder-settings-title" accessibilityLabel={translate('folders:settings.name')} value={draft.title} editable={!locked}
+        <TextInput testID="folder-settings-title" accessibilityLabel={translate('folders:settings.name')} value={draft.title} editable={!locked && renameAllowed}
           onChangeText={(title) => onChange({ title })} placeholder={translate('ui:folder.name')} placeholderTextColor={t.colors.textPlaceholder}
           style={styles.nameInput} autoFocus={mode === 'create'} />
       </View></GroupedGlassSheet>

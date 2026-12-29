@@ -1,3 +1,5 @@
+import { canCreateAtRoot } from '../../lib/planner-access';
+import { usePlannerAccess } from '../settings/useDashboardAdminStatus';
 import { useTranslation } from 'react-i18next';
 import {
   useCallback,
@@ -73,11 +75,13 @@ export function SidebarPane({
     t.tabletShell.outerInset,
   );
   const folders = useSessionStore((state) => state.catalog.folders);
+  const rootAllowed = useSessionStore(state => canCreateAtRoot(state.catalog.folderRootLevel));
   const activeSection = useUIStore((state) => state.activeSection);
   const setActiveSection = useUIStore((state) => state.setActiveSection);
   const serverUrl = useSettingsStore((state) => state.serverUrl);
   const api = useMemo(() => serverUrl ? createApiClient(serverUrl) : null, [serverUrl]);
-  const starred = usePlannerStarred(api, active);
+  const allowed = usePlannerAccess();
+  const starred = usePlannerStarred(api, active && !!allowed);
   const [pullRefreshing, setPullRefreshing] = useState(false);
   const handlePullRefresh = useCallback(async () => {
     if (pullRefreshing) return;
@@ -204,7 +208,7 @@ export function SidebarPane({
                 <SidebarRow label={translate('folders:sections.cards')} icon="grid-outline" active={activeSection.kind === 'daily'}
                   onPress={() => select({ kind: 'daily', date: today })} styles={styles} t={t} />
               </View>
-              <View testID="sidebar-starred-section" style={styles.starred}>
+              {allowed ? <View testID="sidebar-starred-section" style={styles.starred}>
                 <SidebarSectionTitle
                   testID="sidebar-section-starred"
                   section="StarredTab"
@@ -236,7 +240,7 @@ export function SidebarPane({
                   reordering={starred.reordering}
                   rowVariant="sidebar"
                 />}
-              </View>
+              </View> : null}
               <View style={styles.sectionHeader}>
                 <SidebarSectionTitle
                   testID="sidebar-section-project"
@@ -244,14 +248,14 @@ export function SidebarPane({
                   styles={styles}
                   t={t}
                 />
-                <TouchableOpacity
+                {rootAllowed ? <TouchableOpacity
                   testID="sidebar-new-root-folder"
                   accessibilityLabel={translate('app-shell:tabNavigation.newProject')}
                   style={styles.iconAction}
                   onPress={() => setNewFolderParent(null)}
                 >
                   <Ionicons name="add" color={t.colors.accent} size={t.iconSize.action} />
-                </TouchableOpacity>
+                </TouchableOpacity> : null}
               </View>
             </View>
           }

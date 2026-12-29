@@ -1,3 +1,4 @@
+import { plannerErrorText } from '../lib/planner-error';
 import { useTranslation } from 'react-i18next';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, RefreshControl, StyleSheet, View } from 'react-native';
@@ -50,7 +51,7 @@ export function StarredFoldersWorkspace({ api, active = true, embedded = false, 
     } catch (cause) {
       Alert.alert(
         translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'),
-        cause instanceof Error ? cause.message : String(cause),
+        plannerErrorText(cause),
       );
     }
   }, [starred.moveFolderOrder]);

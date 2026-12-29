@@ -1,3 +1,4 @@
+import { canAnchorSession } from '../../lib/planner-access';
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -81,7 +82,7 @@ export function SessionSuccessionDiagnosticFallback({
         nodeId: target.nodeId,
         agentId: target.agentId,
         ...(target.modelPreset ? { modelPreset: target.modelPreset } : {}),
-        needsPageAnchor: true,
+        needsPageAnchor: canAnchorSession(folder),
         extraContextItems: [
           buildPlannerFolderContextItem(folder),
           buildSessionStartDiagnosticContextItem(failure, {

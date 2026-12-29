@@ -134,6 +134,11 @@
     "defaultsLabel": "默认执行环境"
   },
   "error": {
+    "readDenied": "您没有查看此内容的权限。",
+    "starredLoadFailed": "无法加载列表。",
+    "loadFailed": "无法加载内容。",
+    "changeFailed": "无法保存更改。",
+    "folderPermissionDenied": "您没有修改此文件夹的权限。",
     "atomNodeMissing": "Atom 上下文缺少节点信息。",
     "atomDepthRange": "Atom 上下文深度必须在 1 到 5 之间。",
     "defaultAssigneeIncomplete": "默认负责人须同时选择智能体和节点。",

@@ -83,6 +83,7 @@ export function selectPlannerInvalidationKeys(
   return {
     project: pageCollections,
     starred: key(counters, [
+      'catalog',
       'page',
       'replay',
       'folder',

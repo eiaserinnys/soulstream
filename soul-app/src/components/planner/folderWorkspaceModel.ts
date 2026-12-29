@@ -34,9 +34,9 @@ export function folderPage(folder: Folder): PlannerPage {
   return {
     id: folder.projectPageId!,
     title: folder.name,
-    version: 1,
+    version: folder.projectPageVersion ?? 1,
     archived: false,
-    metadata: {},
+    metadata: { starred: folder.starred === true },
     createdAt: folder.createdAt ?? '',
     updatedAt: '',
   };

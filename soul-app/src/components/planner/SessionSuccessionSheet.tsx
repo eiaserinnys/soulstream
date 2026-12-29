@@ -1,3 +1,4 @@
+import { canAnchorSession } from '../../lib/planner-access';
 import { captureAuthScope, isAuthScopeCurrent } from '../../lib/auth-scope';
 import { usePersistentDraft } from '../../hooks/usePersistentDraft';
 import { SelectedModelPresetName } from '../sheets/SelectedModelPresetName';
@@ -563,7 +564,7 @@ export function buildSuccessionContextSelection({
   }
   const atomItem = buildAtomContextItem(references);
   if (atomItem) contextItems.push(atomItem);
-  return { needsPageAnchor: includeFolderContext, contextItems };
+  return { needsPageAnchor: includeFolderContext && canAnchorSession(folder), contextItems };
 }
 
 export function resolveSessionPredecessor(

@@ -1,3 +1,4 @@
+import { usePlannerAccess } from '../settings/useDashboardAdminStatus';
 import { useMemo, useState } from 'react';
 import { ScrollView, TextInput, View, Text } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -23,7 +24,8 @@ export function FolderSelectionSheet({ api, onSelect, onClose }: {
   const [tab, setTab] = useState<'starred' | 'all'>('starred');
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const starred = usePlannerStarred(api);
+  const allowed = usePlannerAccess();
+  const starred = usePlannerStarred(api, !!allowed);
   const selectable = folders.filter((folder) => !folder.archived && folder.id !== 'llm' && folder.id !== 'claude');
   const needle = query.trim().toLocaleLowerCase();
   const allRows = buildPlannerProjectTreeRows(selectable, needle ? new Set(selectable.map((folder) => folder.id)) : expanded);
@@ -33,8 +35,8 @@ export function FolderSelectionSheet({ api, onSelect, onClose }: {
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.heading}>{translate('cards:selectFolder')}</Text>
       <TextInput accessibilityLabel={translate('app-cards:folder.search')} placeholder={translate('app-cards:folder.search')} value={query} onChangeText={setQuery} style={styles.input} placeholderTextColor={t.colors.textPlaceholder} />
-      <SettingsSegmentedControl<'starred' | 'all'> id="folder-selection" value={tab} onChange={setTab} options={[{ value: 'starred', label: translate('folders:picker.starred') }, { value: 'all', label: translate('folders:picker.all') }]} />
-      {tab === 'starred' ? <StarredFolderList folders={starred.data.items.filter((folder) => folder.page.title.toLocaleLowerCase().includes(needle))}
+      {allowed ? <SettingsSegmentedControl<'starred' | 'all'> id="folder-selection" value={tab} onChange={setTab} options={[{ value: 'starred', label: translate('folders:picker.starred') }, { value: 'all', label: translate('folders:picker.all') }]} /> : null}
+      {allowed && tab === 'starred' ? <StarredFolderList folders={starred.data.items.filter((folder) => folder.page.title.toLocaleLowerCase().includes(needle))}
         loading={starred.loading} error={starred.error} hasMore={!!starred.data.nextCursor} onLoadMore={starred.loadMore}
         onSelect={(folder) => choose(folder.folderId)} />
         : <ProjectTreeSheet rows={rows} onToggle={(id) => setExpanded((old) => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next; })}

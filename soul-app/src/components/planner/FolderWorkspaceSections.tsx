@@ -1,3 +1,4 @@
+import { canCreateChild } from '../../lib/planner-access';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -37,6 +38,7 @@ export function FolderWorkspaceSections({
   const menus = usePlannerContextMenus(api);
   const settingsActions = useFolderSettingsActions(api);
   const folders = useSessionStore((state) => state.catalog.folders);
+  const canCreate = canCreateChild(useSessionStore((state) => state.catalog.folderLevels), folders.find(item => item.id === folder.id) ?? folder);
   const children = detail?.subfolders.items ?? [];
   return (
     <>
@@ -44,8 +46,8 @@ export function FolderWorkspaceSections({
       {!detail && loading ? <FrameLoading testID="folder-sections-loading" inline /> : null}
       <View style={styles.section}>
         <PlannerSectionHeader title={translate('folders:workspace.subfolders')} testID="planner-section-header-subfolders"
-          actionLabel={translate('folders:common.newFolder')}
-          onAction={() => onNewFolderDraftChange({ parentPageId: folder.projectPageId! })} />
+          actionLabel={canCreate ? translate('folders:common.newFolder') : undefined}
+          onAction={canCreate ? () => onNewFolderDraftChange({ parentPageId: folder.projectPageId! }) : undefined} />
         <GroupedGlassSheet testID="folder-child-sheet">
           {parentFolder?.projectPageId && onOpenFolder ? (
             <PlannerFolderRow

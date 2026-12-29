@@ -1,3 +1,5 @@
+import { canCreateChild } from '../../lib/planner-access';
+import { useSessionStore } from '../../store/sessionStore';
 import { usePersistentDraft } from '../../hooks/usePersistentDraft';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -61,11 +63,13 @@ export function NewFolderSheet({
   onClose,
   onSubmit,
   onSave,
+  renameAllowed = true,
 }: {
   visible: boolean;
   api: ApiClient | null;
   folders: readonly Folder[];
   target: FolderSheetTarget;
+  renameAllowed?: boolean;
   onClose(): void;
   onSubmit?(input: FolderCreateInput): Promise<unknown>;
   onSave?(input: FolderSaveInput): Promise<unknown>;
@@ -73,7 +77,10 @@ export function NewFolderSheet({
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
-  const options = useMemo(() => projectOptionsFromFolders(folders), [folders]);
+  const levels = useSessionStore(state => state.catalog.folderLevels);
+  const options = useMemo(() => projectOptionsFromFolders(
+    folders.filter(folder => canCreateChild(levels, folder)),
+  ), [folders, levels]);
   const scopeGeneration = useAuthScopeGeneration();
   const editFolder = target.kind === 'edit' ? target.folder : null;
   const draftTarget = [target.kind === 'create' ? target.parentProjectPageId ?? 'root' : `edit:${editFolder!.page.id}`];
@@ -195,7 +202,7 @@ export function NewFolderSheet({
       if (editFolder) {
         submittingRef.current = true;
         setSubmitting(true);
-        await onSave?.({ folder: editFolder, baseline, draft: savedDraft });
+        await onSave?.({ folder: editFolder, baseline, draft: renameAllowed ? savedDraft : { ...savedDraft, title: baseline.title } });
         if (owns()) { completedRef.current = true; clearDrafts(); onClose(); }
         return;
       }
@@ -290,6 +297,7 @@ export function NewFolderSheet({
             hasParent={hasParent}
             onPickParent={editFolder || parentPageId === null ? undefined : pickProject}
             locked={locked || !ready}
+            renameAllowed={renameAllowed}
             draft={visibleDraft}
             inherited={inherited}
             onChange={update}

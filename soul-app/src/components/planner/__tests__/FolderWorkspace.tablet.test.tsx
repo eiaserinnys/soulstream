@@ -1,3 +1,6 @@
+import { ApiHttpError } from '../../../api/clientCore';
+import { reportPlannerError } from '../projectManagement';
+import { createReviewApi } from '../../../component-review/fixtures';
 jest.mock('expo-image-picker', () => ({}));
 jest.mock('expo-document-picker', () => ({}));
 const mockRenameFolder = jest.fn(async () => undefined);
@@ -757,4 +760,54 @@ test('폰에서 닫은 설명 초안은 태블릿 편집에 복원되고 취소�
   fireEvent.press(tablet.getByTestId('task-description-edit-action'));
   expect(tablet.getByTestId('task-description-input').props.value).toBe('');
   await settleTimers();
+});
+
+test.each([
+  ['closed', false, false],
+  ['read-only', true, false],
+  ['home', true, true],
+] as const)('folder description permissions for %s', async (name, canOpenPage, canEditPage) => {
+  mockDeviceType = 'phone';
+  useSessionStore.setState({ catalog: { folders: [folder], sessions: {}, folderLevels: { [folder.id]: 'view' } } });
+  const getPage = jest.fn();
+  const getPageSessionDefaults = jest.fn(async () => null);
+  const api = {
+    ...createReviewApi('normal'),
+    getPlannerFolder: jest.fn(async () => ({
+      folder, page: { ...plannerFolder.page, title: name }, canOpenPage, canEditPage,
+      blocks: [], cards: [], sessions: { items: [], nextCursor: null }, subfolders: { items: [], nextCursor: null },
+    })),
+    getPage, getPageSessionDefaults,
+  } as unknown as ApiClient;
+  const screen = render(<FolderWorkspace api={api} folderPageId={folder.id} />);
+  await waitFor(() => expect(screen.getByTestId('task-workspace-phone-title').props.children).toBe(name));
+  expect(Boolean(screen.queryByTestId('planner-section-header-description'))).toBe(canOpenPage);
+  expect(Boolean(screen.queryByTestId('folder-description-input'))).toBe(canEditPage);
+  expect(Boolean(screen.queryByTestId('task-workspace-save-action'))).toBe(canEditPage);
+  if (!canOpenPage) {
+    expect(getPage).not.toHaveBeenCalled();
+    expect(getPageSessionDefaults).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('folder-context-summary')).toBeNull();
+  }
+  await settleTimers();
+});
+
+test.each([
+  [403, '이 폴더를 변경할 권한이 없습니다.'],
+  [500, '변경사항을 저장할 수 없습니다.'],
+] as const)('management and workspace hide HTTP %i details', async (status, message) => {
+  const body = '{"error":{"code":"FOLDER_ACCESS_DENIED"}}';
+  const error = new ApiHttpError(`HTTP ${status} — ${body}`, status, body);
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  reportPlannerError('Archive')(error);
+  expect(alert).toHaveBeenCalledWith('Archive', message);
+  alert.mockClear();
+  mockSetFolderStarred.mockRejectedValueOnce(error);
+  usePlannerStore.setState({
+    selectedFolderSnapshot: { ...plannerFolder, page: { ...plannerFolder.page, metadata: { starred: true } } },
+  });
+  const screen = render(<FolderWorkspace api={createReviewApi('normal')} folderPageId="task-1" />);
+  await act(async () => { fireEvent.press(screen.getByLabelText('중요 폴더 지정 해제')); });
+  expect(alert).toHaveBeenCalledWith(expect.any(String), message);
+  alert.mockRestore();
 });

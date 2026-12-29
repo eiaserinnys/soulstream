@@ -1,3 +1,7 @@
+import { plannerErrorText } from '../lib/planner-error';
+import { usePlannerCatalog } from './usePlannerCatalog';
+import { canCreateAtRoot, canCreateChild, canStarFolder, canEditFolder, canManageFolder, isRegularFolder, canEditProject } from '../lib/planner-access';
+import { folderPage, folderWorkspaceSummary } from '../components/planner/folderWorkspaceModel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import * as Crypto from 'expo-crypto';
@@ -40,13 +44,16 @@ export function usePlannerContextMenus(api: ApiClient | null) {
   const actions = usePlannerActions(api);
   const scopeGeneration = useAuthScopeGeneration();
   const folders = useSessionStore((state) => state.catalog.folders);
+  const levels = usePlannerCatalog(api);
+  const rootAllowed = useSessionStore(state => canCreateAtRoot(state.catalog.folderRootLevel));
   const [sessionSuccession, setSessionSuccession] = useState<SessionSuccessionRequest | null>(null);
   const resumeAfterLimitInFlight = useRef(new Set<string>());
   useEffect(() => setSessionSuccession(null), [scopeGeneration]);
 
   const openFolderMenu = useCallback((folder: PlannerFolder, onOpen: () => void) => {
+    const catalogFolder = folders.find(candidate => candidate.id === folder.folderId);
     const projectTargets = folders.filter((candidate) =>
-      !!candidate.projectPageId && !candidate.archived && candidate.id !== folder.folderId);
+      canCreateChild(levels, candidate) && !!candidate.projectPageId && !candidate.archived && candidate.id !== folder.folderId);
     showAppContextMenu(buildFolderContextMenuActions({
       state: {
         starred: folder.page.metadata.starred === true,
@@ -90,8 +97,12 @@ export function usePlannerContextMenus(api: ApiClient | null) {
           () => report(actions.completeFolder(folder)),
         ),
       },
+    }).filter(({ key }) => {
+      if (key === 'complete') return catalogFolder ? canEditProject(levels, catalogFolder) : canEditFolder(levels, folder.folderId);
+      if (key === 'move-project') return (!catalogFolder || isRegularFolder(catalogFolder)) && canManageFolder(levels, folder.folderId);
+      return true;
     }), folder.page.title);
-  }, [actions, folders]);
+  }, [actions, folders, levels]);
 
   const projectMenuItems = useCallback((input: {
     folder: Folder;
@@ -99,7 +110,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
     onOpen(): void;
     onCreateFolder(): void;
   }) => {
-    return buildProjectContextMenuActions({
+    const items = buildProjectContextMenuActions({
       completed: input.folder.status === 'completed',
       actions: {
         open: input.onOpen,
@@ -122,7 +133,17 @@ export function usePlannerContextMenus(api: ApiClient | null) {
         })()),
       },
     });
-  }, [api]);
+    const folder = folders.find((item) => item.id === input.folder.id) ?? input.folder;
+    if (canStarFolder(folder.id) && folder.projectPageVersion && !folder.archived) {
+      items.push({ key: 'toggle-star', label: translate(folder.starred ? 'folders:common.removeStar' : 'folders:common.addStar'),
+        onSelect: () => report(actions.setFolderStarred(folderWorkspaceSummary(folder, folderPage(folder)), !folder.starred)) });
+    }
+    return items.filter(({ key }) => {
+      if (key === 'create-task') return canCreateChild(levels, folder);
+      if (key === 'set-folder-status') return canEditProject(levels, folder);
+      return true;
+    });
+  }, [api, actions, folders, levels]);
 
   const openProjectMenu = useCallback((input: Parameters<typeof projectMenuItems>[0]) => {
     showAppContextMenu(projectMenuItems(input), input.folder.name);
@@ -134,6 +155,11 @@ export function usePlannerContextMenus(api: ApiClient | null) {
       folders.filter((candidate) => !candidate.archived && candidate.id !== 'claude' && candidate.id !== 'llm'),
       managedFolder.id,
     );
+    const destinations = targets.filter(({ folderId }) => {
+      if (folderId === null) return rootAllowed;
+      const parent = folders.find(item => item.id === folderId);
+      return parent && canCreateChild(levels, parent);
+    });
     const updateCatalogFolder = (updated: Folder) => {
       const state = useSessionStore.getState();
       state.setCatalog({
@@ -146,7 +172,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
       kind: 'folder',
       extraActions: [{
         key: 'move', label: translate('folders:common.move'),
-        onSelect: () => showPicker(translate('app-planner:menu.chooseParentFolder'), targets.map((target) => ({
+        onSelect: () => showPicker(translate('app-planner:menu.chooseParentFolder'), destinations.map((target) => ({
           key: target.folderId ?? 'root',
           label: target.label,
           disabled: target.disabled,
@@ -162,7 +188,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
         }))),
       }],
     });
-  }, [actions, api, folders]);
+  }, [actions, api, folders, levels, rootAllowed]);
 
   const openSessionMenu = useCallback((input: {
     sessionId: string;
@@ -203,7 +229,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
               const response = await api.scheduleResumeAfterLimit(input.sessionId);
               Alert.alert(translate('ui:session.scheduledResume'), translate('ui:session.resumeScheduled', { time: formatLocalDateTime(response.run_at) }));
             } catch (error) {
-              Alert.alert(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'), errorText(error));
+              Alert.alert(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'), plannerErrorText(error));
             } finally {
               resumeAfterLimitInFlight.current.delete(input.sessionId);
             }
@@ -233,7 +259,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
         const response = await api.getResumeAfterLimit(input.sessionId);
         showSessionMenu(resumeAfterLimitCapability(response));
       } catch (error) {
-        Alert.alert(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'), errorText(error), [{
+        Alert.alert(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'), plannerErrorText(error), [{
           text: translate('ui:common.confirm'),
           onPress: () => showSessionMenu({
             enabled: false,
@@ -275,7 +301,7 @@ function showPicker(title: string, options: PlannerContextMenuAction[]) {
 
 function report(promise: Promise<unknown> | false | undefined) {
   if (!promise) return;
-  void promise.catch((error) => Alert.alert(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'), errorText(error)));
+  void promise.catch((error) => Alert.alert(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'), plannerErrorText(error)));
 }
 
 function confirm(title: string, message: string, onConfirm: () => void) {
@@ -291,9 +317,6 @@ function promptForName(current: string, onSubmit: (value: string | null) => void
   });
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function requireFolderVersion(folder: Folder): number {
   if (typeof folder.version !== 'number') throw new Error(translate('app-planner:error.folderVersionMissing'));

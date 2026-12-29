@@ -134,6 +134,11 @@
     "defaultsLabel": "Default environment"
   },
   "error": {
+    "readDenied": "You don’t have permission to view this content.",
+    "starredLoadFailed": "Couldn’t load the list.",
+    "loadFailed": "Couldn’t load the content.",
+    "changeFailed": "Couldn’t save changes.",
+    "folderPermissionDenied": "You don’t have permission to change this folder.",
     "atomNodeMissing": "The Atom context is missing node details.",
     "atomDepthRange": "Atom context depth must be between 1 and 5.",
     "defaultAssigneeIncomplete": "Choose both an agent and a node for the default assignee.",

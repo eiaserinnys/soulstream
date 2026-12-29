@@ -137,6 +137,9 @@ export interface SessionEndedReconciliation {
 
 // 서버의 CatalogFolder 타입 기반
 export interface Folder {
+  kind?: "normal" | "home" | "people_root" | "knowledge";
+  projectPageVersion?: number | null;
+  starred?: boolean;
   id: string;
   name: string;
   sortOrder: number;
@@ -176,6 +179,8 @@ export interface FolderMutationResult {
 }
 
 export interface Catalog {
+  folderRootLevel?: 'none' | 'view' | 'use' | 'edit' | 'manage' | null;
+  folderLevels?: Record<string, "view" | "use" | "edit" | "manage"> | null;
   folders: Folder[];
   sessions: Record<string, CatalogSessionAssignment>;
 }
