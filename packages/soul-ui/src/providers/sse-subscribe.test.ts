@@ -540,3 +540,24 @@ describe("personal Atom matches", () => {
     stop();
   });
 });
+
+it("resumes in order after repeated transport closes using only the committed cursor", async () => {
+  const subscribe = await loadModule();
+  const delivered: number[] = [];
+  const baseUrl = "/api/sessions/abc/events";
+  const dispose = subscribe({
+    baseUrl,
+    getLastEventId: () => delivered.at(-1) ?? 0,
+    onEvent: (_, id) => { delivered.push(id); },
+  });
+  for (const id of [1, 2]) {
+    const source = instances[id - 1];
+    source.emitOpen();
+    source.emit("assistant_message", { type: "assistant_message" }, id);
+    source.emitError();
+    vi.advanceTimersByTime(3000);
+    expect(instances[id].url).toBe(`${baseUrl}?lastEventId=${id}`);
+  }
+  expect(delivered).toEqual([1, 2]);
+  dispose();
+});

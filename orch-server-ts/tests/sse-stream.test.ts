@@ -62,3 +62,21 @@ describe("createSseStream", () => {
     expect(stream.readableLength).toBe(0);
   });
 });
+
+it("closes on overflow without buffering further frames", async () => {
+  const { stream, push } = createSseStream({ highWaterMark: 4 });
+  const closed = once(stream, "close");
+  push("data");
+  push("more");
+  expect(stream.destroyed).toBe(true);
+  expect(stream.readableLength).toBeLessThanOrEqual(4);
+  await closed;
+});
+
+it("bounds live writes even while the initial frames are waiting for a reader", () => {
+  const { stream, push } = createSseStream({ highWaterMark: 4, initialFrames: ["first", "second"] });
+  push("live");
+  expect(stream.destroyed).toBe(false);
+  push("overflow");
+  expect(stream.destroyed).toBe(true);
+});

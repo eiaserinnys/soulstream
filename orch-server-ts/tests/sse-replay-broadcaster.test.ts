@@ -129,3 +129,14 @@ describe("SSE replay broadcaster primitive", () => {
     });
   });
 });
+
+it("counts UTF-8 bytes and retains cursor order through repeated wraparound", () => {
+  const b = new InMemorySseReplayBroadcaster({ ringMaxlen: 3 });
+  expect(b.approxBytes()).toBe(2);
+  for (let i = 1; i <= 15; i++) {
+    b.append({ type: "한".repeat(i) });
+    expect(b.approxBytes()).toBe(Buffer.byteLength(JSON.stringify(b.bufferedEvents)));
+  }
+  expect(b.replayFromCursor({ lastEventId: 12, instanceId: b.instanceId }).events.map(e => e.id)).toEqual([13, 14, 15]);
+  expect(b.replayFromCursor({ lastEventId: 11, instanceId: b.instanceId }).gap).toBe(true);
+});

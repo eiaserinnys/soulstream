@@ -6,6 +6,7 @@ export const SSE_STREAM_HIGH_WATER_MARK = 1024 * 1024;
 export const SSE_STREAM_STALL_TIMEOUT_MS = 60_000;
 
 export type SseStreamOptions = {
+  readonly initialFrames?: readonly string[];
   readonly highWaterMark?: number;
   readonly stallTimeoutMs?: number;
 };
@@ -21,6 +22,7 @@ export function createSseStream(
   assertPositiveInteger(highWaterMark, "highWaterMark");
   assertPositiveInteger(stallTimeoutMs, "stallTimeoutMs");
 
+  let initialBytes = 0;
   let stallTimer: ReturnType<typeof setTimeout> | undefined;
   const clearStallTimer = () => {
     if (stallTimer === undefined) return;
@@ -30,6 +32,7 @@ export function createSseStream(
   const stream = new Readable({
     highWaterMark,
     read() {
+      initialBytes = 0;
       clearStallTimer();
     },
   });
@@ -37,6 +40,11 @@ export function createSseStream(
 
   const push: SseStreamPush = (chunk) => {
     if (stream.destroyed) return;
+    // A false push result still accepts the chunk. Stop before queuing more.
+    if (stream.readableLength >= initialBytes + highWaterMark) {
+      stream.destroy();
+      return;
+    }
     const accepted = stream.push(chunk);
     if (!accepted && stallTimer === undefined) {
       stallTimer = setTimeout(() => {
@@ -47,6 +55,12 @@ export function createSseStream(
     }
   };
 
+  // Fastify starts reading only after reply.send(). Keep the finite replay
+  // separate from the live budget until the reader asks for more data.
+  for (const frame of options.initialFrames ?? []) {
+    push(frame);
+    initialBytes = stream.readableLength;
+  }
   return { stream, push };
 }
 

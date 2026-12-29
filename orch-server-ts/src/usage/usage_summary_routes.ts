@@ -48,7 +48,9 @@ export function registerUsageSummaryRoutes(app: FastifyInstance, options: UsageS
       );
     }
 
-    const { stream, push } = createSseStream();
+    const { stream, push } = createSseStream({
+      initialFrames: [formatUsageSummaryFrame(projectSummary(options.service.getSummary(), viewer, Date.now()))],
+    });
     let closed = false;
     let pending = Promise.resolve();
     const enqueue = (snapshot: ReturnType<UsageSummaryService["getSummary"]>) => {
@@ -83,7 +85,6 @@ export function registerUsageSummaryRoutes(app: FastifyInstance, options: UsageS
       unsubscribeStatistics?.();
     };
     const keepalive = setInterval(() => push(": keepalive\n\n"), 30_000);
-    push(formatUsageSummaryFrame(projectSummary(options.service.getSummary(), viewer, Date.now())));
     request.raw.on("close", cleanup);
     stream.on("close", cleanup);
     return reply.send(stream);
