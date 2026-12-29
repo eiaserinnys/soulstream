@@ -3,7 +3,7 @@ import {answerOffer,reserveOffer,type Offer} from "../librarian/offer.js";
 import { detachAgents, detachSummary, type StopAgent } from "./detach_agents.js";
 import { requireAttached } from "./detached_session.js";
 import { answerSuggestion, suggestionQuestion, type SuggestionAtom } from "../librarian/suggestion_answer.js";
-import { isDirectPerson, linkQuestion, linkSuggestion, reserveQuestion, type Question as LibrarianQuestion, type Suggestion } from "../librarian/questions.js";
+import { isDirectPerson, linkQuestion, linkSuggestion, writeAtomRefs, reserveQuestion, type Question as LibrarianQuestion, type Suggestion } from "../librarian/questions.js";
 import { AnswerRefusal, storeAssistantDraft, personalAnswer, type PersonalDecision, type PersonalQuestion, type PersonalRequest } from "./personal_answer.js";
 import { recordChange, recordRefusal } from "../audit/audit_writer.js";
 import { confirmMoveAccessLoss } from "../board/move_access_loss.js";
@@ -474,7 +474,7 @@ export class CardControlPlaneService {
             creation_owner(${params.actorUserId ?? null},${params.actorSessionId})
           )) RETURNING id,number,title`;
         if (params.dependsOn !== undefined) await replaceCardDependencies(sql,id,params.dependsOn,params.allowedFolderIds);
-        if(team) await sql`UPDATE cards SET external_refs=${sql.json([{system:"atom",kind:"team",id:team.privateId??id}])} WHERE id=${id}`;
+        if(team) await writeAtomRefs(sql,id,[{system:"atom",kind:"team",id:team.privateId??id}]);
         if (librarian) await linkQuestion(sql,id,librarian.ids);
         if (question && "sender" in question) await linkSuggestion(sql,id,question);
         if (question?.first) firstQuestionId=await this.insertFirstQuestion(sql,id,question.first,!personal);
