@@ -1,6 +1,6 @@
 import { runWorkspaceScript } from './local-command.mjs';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, globSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { decidePostgresTests, isPostgresTestFile } from '../packages/db-schema/scripts/postgres-test-policy.mjs';
@@ -24,13 +24,14 @@ function parseArgs(argv) {
   let hasBase = false;
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === '--list') options.list = true;
+    else if (argv[index] === '--strict-missing-deps') options.strictMissingDeps = true;
     else if (argv[index] === '--base' && argv[index + 1] && !argv[index + 1].startsWith('--')) {
       options.base = argv[++index];
       hasBase = true;
     } else if (argv[index] === '--files' && !options.files) {
       options.files = [];
       while (argv[index + 1] && !argv[index + 1].startsWith('--')) options.files.push(argv[++index]);
-    } else throw new InputError('사용법: node scripts/test-affected.mjs [--base <ref>] [--list] | --files <경로...>');
+    } else throw new InputError('사용법: node scripts/test-affected.mjs [--base <ref>] [--list] [--strict-missing-deps] | --files <경로...>');
   }
   if (options.files && (options.files.length === 0 || options.list || hasBase)) {
     throw new InputError('--files에는 경로가 필요하며 --base, --list와 함께 쓸 수 없다');
@@ -384,7 +385,10 @@ function plan(root, base) {
       // tests run in a separate job with database setup.
       const cwd = name === 'install' ? root : directory;
       const target = name === 'install' ? 'install/' + pattern : pattern;
-      runs.push({ directory, cwd, command: ['node', '--test', '--test-concurrency=2', target] });
+      const targets = name === 'install' && process.platform === 'win32'
+        ? globSync(target, { cwd, exclude: ['install/tests/install_umask.test.mjs'] }).sort()
+        : [target];
+      if (targets.length) runs.push({ directory, cwd, command: ['node', '--test', '--test-concurrency=2', ...targets] });
     }
   }
   if (selected.has(scripts)) {
@@ -410,21 +414,30 @@ function printPlan(root, { changed, matches, postgres, deferred, runs }) {
   }
 }
 
-function runAll(root, { runs }) {
-  const app = path.join(root, 'soul-app');
-  if (runs.some(({ directory }) => directory === app) && !existsSync(path.join(app, appJest))) {
-    throw new InputError('soul-app dependencies are missing. Run npm --prefix soul-app ci from the repository root.');
-  }
-  const plugin = path.join(root, cardRenderer);
-  if (runs.some(({ directory }) => directory === plugin)) {
-    const manifest = JSON.parse(readFileSync(path.join(plugin, 'package.json'), 'utf8'));
-    const dependencies = { ...manifest.dependencies, ...manifest.devDependencies };
-    if (Object.keys(dependencies).some(name => !existsSync(path.join(plugin, 'node_modules', name, 'package.json')))) {
-      throw new InputError('Card renderer dependencies are missing. Run npm --prefix ' + cardRenderer + ' ci --include=dev from the repository root.');
+function runAll(root, { changed, runs }, strictMissingDeps) {
+  const uninstalled = new Set();
+  for (const { directory } of runs) {
+    const name = rel(root, directory);
+    let missing = false;
+    if (name === 'soul-app') {
+      missing = !existsSync(path.join(directory, appJest));
+    } else if (name === cardRenderer) {
+      const manifest = JSON.parse(readFileSync(path.join(directory, 'package.json'), 'utf8'));
+      const dependencies = { ...manifest.dependencies, ...manifest.devDependencies };
+      missing = Object.keys(dependencies).some(dependency =>
+        !existsSync(path.join(directory, 'node_modules', dependency, 'package.json')));
     }
+    if (!missing) continue;
+    const install = 'Run npm --prefix ' + name + ' ci --include=dev from the repository root.';
+    if (strictMissingDeps || changed.some(file => isWithin(directory, file))) {
+      throw new InputError(name + ' dependencies are missing. ' + install);
+    }
+    uninstalled.add(directory);
+    console.log(name + ' tests deferred (dependencies are uninstalled). ' + install);
   }
   const results = [];
   for (const { directory, cwd = directory, command: [program, ...args] } of runs) {
+    if (uninstalled.has(directory)) continue;
     console.log(`\n== ${rel(root, directory)} ==`);
     const options = { cwd, stdio: 'inherit' };
     const result = program === 'corepack'
@@ -448,7 +461,7 @@ function main() {
   const result = plan(root, options.base);
   printPlan(root, result);
   if (options.list || result.changed.length === 0) return 0;
-  return runAll(root, result);
+  return runAll(root, result, options.strictMissingDeps);
 }
 
 try {

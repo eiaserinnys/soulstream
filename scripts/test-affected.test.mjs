@@ -332,7 +332,7 @@ test('missing app dependencies explain the separate install', () => {
   repo.write('soul-app/app.json', '{}');
   const result = spawnSync(process.execPath, [script, '--base', 'HEAD'], { cwd: repo.root, encoding: 'utf8' });
   assert.equal(result.status, 2);
-  assert.match(result.stderr, /npm --prefix soul-app ci/);
+  assert.match(result.stderr, /npm --prefix soul-app ci --include=dev/);
 });
 
 test('local wrapper sets the cache before Node starts and preserves overrides', async () => {
@@ -380,16 +380,55 @@ test('installer suite runs with the repository root as its working directory', (
   assert.match(result.stdout, /installer can open root-relative files/);
 });
 
-test('a dashboard edit that selects the plugin gets separate install guidance', () => {
+test('Windows installer selection excludes the umask test', () => {
   const repo = workspace();
-  const plugin = 'plugins/chatgpt-card-renderer';
-  repo.write(plugin + '/package.json', '{"dependencies":{"react":"*"},"devDependencies":{"jsdom":"*"}}');
-  repo.write(plugin + '/src/server.ts', "import '../../../unified-dashboard/src/helper.js';");
-  repo.write('unified-dashboard/src/helper.ts');
-  repo.commit('plugin consumer fixture');
-  repo.write('unified-dashboard/src/helper.ts', '// edited');
-  const result = spawnSync(process.execPath, [script, '--base', 'HEAD'], { cwd: repo.root, encoding: 'utf8' });
-  assert.equal(result.status, 2, result.stdout + result.stderr);
-  assert.ok(result.stderr.includes('npm --prefix ' + plugin + ' ci --include=dev'));
-  assert.doesNotMatch(result.stdout, /^== /m);
+  repo.write('install/tests/install_umask.test.mjs');
+  repo.write('install/tests/portable.test.mjs');
+  repo.commit('installer tests');
+  repo.write('install/changed.mjs');
+  const windows = 'data:text/javascript,Object.defineProperty(process,"platform",{value:"win32"})';
+  const result = spawnSync(process.execPath, ['--import', windows, script, '--list', '--base', 'HEAD'], {
+    cwd: repo.root, encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^package install: .*portable\.test\.mjs$/m);
+  assert.doesNotMatch(result.stdout, /install_umask\.test\.mjs/);
 });
+
+for (const [suite, source] of [
+  ['plugins/chatgpt-card-renderer', 'unified-dashboard/src/helper.ts'],
+  ['soul-app', 'packages/chat-ui/src/helper.ts'],
+]) {
+  test(suite + ' defers transitive missing dependencies and fails for direct or strict runs', () => {
+    const repo = workspace();
+    if (suite.startsWith('plugins/')) {
+      repo.write(suite + '/package.json', '{"dependencies":{"react":"*"},"devDependencies":{"jsdom":"*"}}');
+      repo.write(suite + '/src/server.ts', "import '../../../unified-dashboard/src/helper.js';");
+    }
+    repo.write('.gitignore', 'node_modules/\n');
+    repo.write(source);
+    repo.commit('consumer fixture');
+    repo.write(source, '// edited');
+    const ready = source.split('/src/')[0];
+    repo.write(ready + '/node_modules/vitest/vitest.mjs', 'console.log("ready suite ran")');
+    const run = (...args) => spawnSync(process.execPath, [script, '--base', 'HEAD', ...args], {
+      cwd: repo.root, encoding: 'utf8',
+    });
+    const install = 'npm --prefix ' + suite + ' ci --include=dev';
+    const deferred = run();
+    assert.equal(deferred.status, 0, deferred.stdout + deferred.stderr);
+    assert.ok(deferred.stdout.includes(suite + ' tests deferred (dependencies are uninstalled)'));
+    assert.ok(deferred.stdout.includes(install));
+    assert.match(deferred.stdout, /ready suite ran/);
+    assert.ok(!deferred.stdout.includes('== ' + suite + ' =='));
+
+    const assertMissing = result => {
+      assert.equal(result.status, 2, result.stdout + result.stderr);
+      assert.ok(result.stderr.includes(install));
+      assert.doesNotMatch(result.stdout, /ready suite ran/);
+    };
+    assertMissing(run('--strict-missing-deps'));
+    repo.write(suite + '/changed.ts');
+    assertMissing(run());
+  });
+}
