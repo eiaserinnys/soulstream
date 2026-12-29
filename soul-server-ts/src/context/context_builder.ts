@@ -73,6 +73,7 @@ export interface FollowupContextOptions {
 }
 
 export interface FollowupContext {
+  visibleFolderIds?: readonly string[];
   effectiveSystemPrompt?: string;
   /** Claude 전용 캐시 경계 블록. 전체 문맥 재주입 턴에만 채운다. */
   claudeSystemPromptBlocks?: string[];
@@ -191,6 +192,7 @@ export class ExecutionContextBuilder {
     );
     if (cardAssigneeReplacementItem) contextItems.push(cardAssigneeReplacementItem);
     return {
+      ...(scope?.admin === false ? { visibleFolderIds: scope.visible } : {}),
       contextItems,
       ...(runningSessionsMarkerUpdate ? { runningSessionsMarkerUpdate } : {}),
     };
@@ -241,8 +243,13 @@ export class ExecutionContextBuilder {
   async buildSystemPrompt(
     task: Task,
     agent: AgentProfile,
+    followup?: Pick<FollowupContext, "visibleFolderIds">,
   ): Promise<Pick<PreparedContext, "effectiveSystemPrompt" | "claudeSystemPromptBlocks">> {
-    const scope = await this.cfg.ownerScope?.(task.agentSessionId, true);
+    // Standalone callers still need the startup bundle. A follow-up already checked access.
+    const scope = followup ? undefined : await this.cfg.ownerScope?.(task.agentSessionId, true);
+    if (followup && task.explicitTools !== undefined && !followup.visibleFolderIds) {
+      throw new Error("Missing owner folder access");
+    }
     const member = scope?.admin === false ? scope : undefined;
     if (member && !member.bundle) throw new Error("Missing owner startup bundle");
     const bundle = member?.bundle && { ...member.bundle,
@@ -251,6 +258,7 @@ export class ExecutionContextBuilder {
     const { folderId, folderPrompt } = await resolveSessionFolder({
       db: this.db, logger: this.logger, sessionId: task.agentSessionId,
       preloadedSession: bundle?.resumeContext.session, preloadedFolders: bundle?.folders,
+      visibleFolderIds: followup?.visibleFolderIds,
     });
     const { filterParameters } = await resolveContextFilterContext({
       db: this.db, logger: this.logger, task, agent, nodeId: this.cfg.nodeId, folderId, bundle,

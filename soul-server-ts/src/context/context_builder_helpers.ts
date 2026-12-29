@@ -285,6 +285,7 @@ export async function resolveSessionFolder(args: {
   sessionId: string;
   preloadedSession?: SessionRow | null;
   preloadedFolders?: readonly FolderRow[];
+  visibleFolderIds?: readonly string[];
 }): Promise<ResolvedSessionFolder> {
   const { db, logger, sessionId, preloadedSession, preloadedFolders } = args;
   let sessionRow = preloadedSession;
@@ -299,6 +300,7 @@ export async function resolveSessionFolder(args: {
   }
   if (!sessionRow || !sessionRow.folder_id) return {};
   const folderId = sessionRow.folder_id;
+  if (args.visibleFolderIds && !args.visibleFolderIds.includes(folderId)) return {};
 
   let folderRow;
   try {
@@ -313,6 +315,7 @@ export async function resolveSessionFolder(args: {
 
   const chain = await resolveFolderChain(
     db, logger, folderRow, preloadedFolders?.filter((folder) => !folder.archived),
+    args.visibleFolderIds,
   );
   return {
     folderId: folderRow.id,
@@ -333,6 +336,7 @@ async function resolveFolderChain(
     settings?: Record<string, unknown>;
   },
   preloadedFolders?: readonly FolderRow[],
+  visibleFolderIds?: readonly string[],
 ): Promise<FolderChainEntry[]> {
   const fallback: FolderChainEntry[] = [
     {
@@ -364,6 +368,7 @@ async function resolveFolderChain(
     const seen = new Set<string>();
     let current = byId.get(folderRow.id) ?? fallback[0];
     while (current && !seen.has(current.id)) {
+      if (visibleFolderIds && !visibleFolderIds.includes(current.id)) break;
       path.push(current);
       seen.add(current.id);
       current = current.parentFolderId ? byId.get(current.parentFolderId) : undefined;

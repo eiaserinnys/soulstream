@@ -2,6 +2,7 @@ import { SYSTEM_PROMPT_DYNAMIC_BOUNDARY } from "@anthropic-ai/claude-agent-sdk";
 import type { Logger } from "pino";
 import { describe, expect, it, vi } from "vitest";
 
+import { EMPTY_GENERATION_CHECKPOINT_MATERIAL } from "../../src/context/persistent_checkpoint_material.js";
 import { AgentRegistry } from "../../src/agent_registry.js";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import { SessionDataHostError } from "../../src/control_plane/session_data_host_client.js";
@@ -1760,5 +1761,103 @@ describe("Antigravity follow-up system contract", () => {
     const { builder } = makeSubject();
     const input = await builder.prepareInitialTurnInput(makeTask({ modelPresetBackend: "antigravity", interventionQueue: [{ text: "다시", user: "u" }] }), claudeAgent);
     expect(input.systemPrompt).toBeUndefined();
+  });
+});
+
+describe("Claude folder access", () => {
+  function setup(admin = false) {
+    const folders = ["own", "parent", "hidden"].map((id, i, ids) => ({
+      id, name: id, parent_folder_id: ids[i + 1] ?? null, archived: false,
+      settings: { folderPrompt: id + " instructions" },
+    }));
+    const session = { folder_id: "own" };
+    const running = { sessions: [], total: 0 };
+    const resumeContext = { session, runningSessions: running, folderSessions: running, predecessor: null };
+    const visible = ["own", "parent"];
+    const assigned = { capturedAt: "now", total: 0, omitted: 0, cards: [] };
+    const ownerScope = vi.fn(async (_id: string, startup: boolean) => admin
+      ? { admin: true as const }
+      : { admin: false as const, visible, assigned, running,
+          bundle: startup ? { resumeContext, folders, assignedCardContext: assigned } as unknown as
+            import("../../src/control_plane/session_data_host_client.js").SessionStartBundle : undefined });
+    const getAllFolders = vi.fn(async () => folders.filter(f => !f.archived));
+    const db = { getSession: async () => session, getFolderById: async () => folders[0],
+      getGenerationCheckpointMaterial: async () => EMPTY_GENERATION_CHECKPOINT_MATERIAL,
+      getTurnExcerpt: async () => "",
+      getAssignedCardContext: async () => assigned,
+      getAllFolders, getResumeContext: async () => resumeContext } as unknown as SessionDB;
+    const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() } as unknown as Logger;
+    const contextBuilder = new ExecutionContextBuilder(db, new AgentRegistry([claudeAgent]), {
+      nodeId: "test", atom: { enabled: false, serverUrl: "" }, ownerScope,
+    }, logger);
+    const builder = new TaskTurnInputBuilder({ contextBuilder, logger, initialMessagePublisher: {
+      publishInitialMessages: vi.fn(), publishContextManifestBestEffort: vi.fn(),
+    } });
+    const task = makeTask(admin ? {} : { explicitTools: [] });
+    const message = { text: "continue", user: "u" };
+    const next = () => builder.prepareFollowupTurnInput(task, claudeAgent, [message]);
+    return { task, builder, contextBuilder, next, message, visible, folders, getAllFolders, ownerScope };
+  }
+
+  it.each([false, true])("uses the first turn's visible chain (waiting=%s)", async waiting => {
+    const { task, builder, next, message, ownerScope } = setup();
+    const first = await builder.prepareInitialTurnInput(task, claudeAgent);
+    task.codexThreadId = "thread";
+    if (waiting) task.interventionQueue.push(message);
+    const second = waiting ? await builder.prepareInitialTurnInput(task, claudeAgent) : await next();
+    for (const prompt of [first.systemPrompt, first.claudeSystemPromptBlocks?.join(" ")]) {
+      expect(prompt).toContain("own instructions");
+      expect(prompt).toContain("parent instructions");
+      expect(prompt).not.toContain("hidden instructions");
+    }
+    expect(second.systemPrompt).toEqual(first.systemPrompt);
+    expect(second.claudeSystemPromptBlocks).toEqual(first.claudeSystemPromptBlocks);
+    expect(ownerScope).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([403, undefined])("rejects inaccessible scope (%s) before preparing input", async status => {
+    const { ownerScope, next, getAllFolders } = setup();
+    ownerScope.mockRejectedValueOnce(Object.assign(new Error("lookup failed"), { status }));
+    await expect(next()).rejects.toBeInstanceOf(TurnInputPreparationError);
+    expect(getAllFolders).not.toHaveBeenCalled();
+  });
+
+  it("refreshes visibility through revocation of parent and own folder", async () => {
+    const { next, visible } = setup();
+    expect((await next()).systemPrompt).toContain("parent instructions");
+    visible.pop();
+    expect((await next()).systemPrompt).not.toContain("parent instructions");
+    visible.pop();
+    expect(JSON.stringify(await next())).not.toContain("own instructions");
+  });
+
+  it("keeps Admin prompts with one lookup even when offline", async () => {
+    const { next, ownerScope } = setup(true);
+    const first = await next();
+    expect(first.systemPrompt).toContain("hidden instructions");
+    ownerScope.mockRejectedValue(new Error("offline"));
+    expect((await next()).systemPrompt).toEqual(first.systemPrompt);
+    expect(ownerScope).toHaveBeenCalledTimes(2);
+  });
+
+  it("retains the visible folder when archived or the list fails", async () => {
+    const { next, folders, getAllFolders } = setup();
+    getAllFolders.mockRejectedValueOnce(new Error("offline"));
+    const input = await next();
+    expect(input.systemPrompt).toContain("own instructions");
+    expect(input.systemPrompt).not.toContain("parent instructions");
+    folders[0]!.archived = true;
+    expect((await next()).systemPrompt).toContain("own instructions");
+  });
+
+  it("filters generation and Claude rollovers", async () => {
+    const { task, contextBuilder } = setup();
+    for (const ctx of [
+      await contextBuilder.buildGenerationContext(task, claudeAgent),
+      await contextBuilder.buildBackendRolloverContext(task, claudeAgent, "prompt_too_long"),
+    ]) {
+      expect(ctx.effectiveSystemPrompt).toContain("parent instructions");
+      expect(JSON.stringify(ctx)).not.toContain("hidden instructions");
+    }
   });
 });

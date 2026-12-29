@@ -277,6 +277,7 @@ export class TaskTurnInputBuilder {
       ? await this.deps.contextBuilder?.buildSystemPrompt(
           currentCallerInfo ? { ...task, callerInfo: currentCallerInfo } : task,
           agent,
+          { visibleFolderIds: ctx?.visibleFolderIds },
         )
       : ctx;
     const includesSeparateSystemPrompt = backend === "claude"
@@ -596,7 +597,7 @@ export class TaskTurnInputBuilder {
         options,
       );
     } catch (err) {
-      if (isSessionDataHostError(err)) throw err;
+      if (task.explicitTools !== undefined || isSessionDataHostError(err)) throw err;
       this.deps.logger.warn(
         { err, sessionId: task.agentSessionId },
         "follow-up context_builder failed — continuing without dynamic context",
