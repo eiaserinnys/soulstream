@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 
 export const MIGRATION_LOCK_NAMESPACE = 260719;
 export const MIGRATION_LOCK_ID = 1;
+export const LEGACY_BETA_V1_REFERENCE_SHA = "d7f7868ef9c31533e6a66c6b410c6fa51785df34";
+export const LEGACY_BETA_V1_LEDGER_COUNT = 183;
+export const LEGACY_BETA_V1_LEDGER_DIGEST = "8fc08a07f1eb85ef9d96f6bd27cf11cbef79793110d5574d2dee3398c771013a";
 export const LEGACY_V1_REFERENCE_SHA = "93cf815748fdf6a62fec06a2b45430c354456dbe";
 export const LEGACY_V1_LEDGER_COUNT = 185;
 export const LEGACY_V1_LEDGER_DIGEST = "85774f274e52b8b7d54153397fad5020630184a5b3c8e59b06ebb38c2dfada71";
@@ -161,8 +164,10 @@ export function classifySchemaState(shape) {
 
 export function buildMigrationPlan(migrations, ledger, shape) {
   const state = classifySchemaState(shape);
-  if (state === "current" && ledger.length === LEGACY_V1_LEDGER_COUNT
-    && computeLedgerDigest(ledger) === LEGACY_V1_LEDGER_DIGEST) {
+  if (state === "current" && (
+    (ledger.length === LEGACY_V1_LEDGER_COUNT && computeLedgerDigest(ledger) === LEGACY_V1_LEDGER_DIGEST)
+    || (ledger.length === LEGACY_BETA_V1_LEDGER_COUNT && computeLedgerDigest(ledger) === LEGACY_BETA_V1_LEDGER_DIGEST)
+  )) {
     return { state, bootstrap: [], pending: [...migrations], rebase: true };
   }
   const startsAtBaseline = ledger.length > 0
