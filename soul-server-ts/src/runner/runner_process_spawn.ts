@@ -462,7 +462,7 @@ function defaultDependencies(): SpawnDependencies {
   return {
     prepareDatabase: async (path) => await prepareRunnerDatabaseInWorker(path),
     validateEntry: async (path) => await access(path),
-    spawnProcess: (entry, args, options) => spawn(process.execPath, [entry, ...args], options),
+    spawnProcess: (entry, args, options) => spawn(process.execPath, ["--max-old-space-size=256", "--optimize-for-size", "--max-semi-space-size=8", entry, ...args], options),
     registerPid: async (path, pid) => await writeFileAtomically(path, `${pid}\n`),
     inspectProcess: inspectProcessIdentity,
     inspectWriterLock: inspectRunnerWriterLock,

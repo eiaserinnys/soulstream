@@ -149,9 +149,7 @@ describe("Antigravity default workspace", () => {
     const f = fixture(); await run(f.engine);
     const servers = config(f.overlay, "mcp_config.json").mcpServers;
     expect(servers[antigravityInternalServerName("agent-u")]).toEqual({ serverUrl: "http://localhost:1234/mcp/internal", headers: { Authorization: "Bearer test", "x-soulstream-agent-session-id": sessionId } });
-    expect(servers["profile-agent-u"]).toMatchObject({ command: process.execPath,
-      args: expect.arrayContaining(["--antigravity-mcp-gateway"]),
-      env: { SOULSTREAM_ANTIGRAVITY_MCP_GATEWAY_CONFIG: join(f.state, "antigravity-mcp-gateway.json") } });
+    expect(servers["profile-agent-u"]).toBeUndefined();
     await run(f.engine, { resumeSessionId: "conv", useMcp: false });
     expect(config(f.overlay, "mcp_config.json").mcpServers).toEqual({});
     await f.engine.close();

@@ -4,6 +4,7 @@ import {
   copyFile,
   mkdir,
   readFile,
+  readdir,
   rm,
   stat,
   writeFile,
@@ -19,7 +20,7 @@ const NETNS_HELPER_ARTIFACT = "session-netns-helper.py";
 /**
  * Complete runtime-owned file set for a runner release. Claude and Codex CLI
  * executables remain external process dependencies; JavaScript dependencies
- * are bundled into runner_entry.js and node:sqlite is built into Node. The
+ * are bundled into runner_entry.js and its chunks and node:sqlite is built into Node. The
  * isolation helper scripts travel with the release so a restricted child finds
  * them in its own snapshot instead of the host checkout.
  */
@@ -30,13 +31,16 @@ export const RUNNER_RELEASE_ARTIFACTS = [
   "session_netns_network.py",
 ] as const;
 
+const isRunnerChunk = (name: unknown): name is string =>
+  typeof name === "string" && /^chunk-[a-zA-Z0-9_-]+\.js$/.test(name);
+
+export async function runnerReleaseArtifacts(directory: string): Promise<string[]> {
+  const chunks = (await readdir(directory)).filter(isRunnerChunk).sort();
+  return [...RUNNER_RELEASE_ARTIFACTS, ...chunks];
+}
+
 /** Releases published before the isolation helper scripts joined the bundle. */
 const LEGACY_RUNNER_RELEASE_ARTIFACTS = ["package.json", "runner_entry.js"] as const;
-
-const KNOWN_RELEASE_ARTIFACT_SETS: readonly (readonly string[])[] = [
-  RUNNER_RELEASE_ARTIFACTS,
-  LEGACY_RUNNER_RELEASE_ARTIFACTS,
-];
 
 export interface RunnerReleaseDescriptor {
   /** Opaque release identity. The current materializer uses an artifact content hash. */
@@ -88,7 +92,8 @@ export class BuildArtifactReleaseMaterializer implements RunnerReleaseMaterializ
     await mkdir(stagingPath, { recursive: true, mode: 0o755 });
     let published = false;
     try {
-      for (const relativePath of RUNNER_RELEASE_ARTIFACTS) {
+      const artifacts = await runnerReleaseArtifacts(this.artifactDirectory);
+      for (const relativePath of artifacts) {
         await copyFile(
           join(this.artifactDirectory, relativePath),
           join(stagingPath, relativePath),
@@ -104,7 +109,7 @@ export class BuildArtifactReleaseMaterializer implements RunnerReleaseMaterializ
         schemaVersion: 1,
         releaseId: release.releaseId,
         hashAlgorithm: "sha256",
-        artifacts: [...RUNNER_RELEASE_ARTIFACTS],
+        artifacts,
       };
       await writeFile(join(stagingPath, READY_MARKER), `${JSON.stringify(marker)}\n`, {
         mode: 0o444,
@@ -112,7 +117,7 @@ export class BuildArtifactReleaseMaterializer implements RunnerReleaseMaterializ
       await mkdir(dirname(release.releaseRoot), { recursive: true });
       await renameWithTransientRetry(stagingPath, release.releaseRoot);
       published = true;
-      await makeReleaseReadOnly(release.releaseRoot);
+      await makeReleaseReadOnly(release.releaseRoot, artifacts);
     } catch (error) {
       const failedPath = published ? release.releaseRoot : stagingPath;
       await makeReleaseWritable(failedPath).catch(() => undefined);
@@ -152,11 +157,11 @@ export class BuildArtifactReleaseMaterializer implements RunnerReleaseMaterializ
 
 export async function hashArtifactSet(
   directory: string,
-  artifacts: readonly string[] = RUNNER_RELEASE_ARTIFACTS,
+  artifacts?: readonly string[],
 ): Promise<string> {
   const hash = createHash("sha256");
   hash.update(HASH_DOMAIN);
-  for (const relativePath of [...artifacts].sort()) {
+  for (const relativePath of [...(artifacts ?? await runnerReleaseArtifacts(directory))].sort()) {
     const absolutePath = join(directory, relativePath);
     const metadata = await stat(absolutePath);
     if (!metadata.isFile()) {
@@ -188,15 +193,17 @@ function parseMarker(raw: string): RunnerReleaseMarker {
 }
 
 function isKnownArtifactList(artifacts: readonly unknown[]): boolean {
-  return KNOWN_RELEASE_ARTIFACT_SETS.some(
-    (known) => known.length === artifacts.length
-      && known.every((entry, index) => artifacts[index] === entry),
-  );
+  if (artifacts.length === LEGACY_RUNNER_RELEASE_ARTIFACTS.length) {
+    return LEGACY_RUNNER_RELEASE_ARTIFACTS.every((entry, index) => artifacts[index] === entry);
+  }
+  return RUNNER_RELEASE_ARTIFACTS.every((entry, index) => artifacts[index] === entry)
+    && artifacts.slice(RUNNER_RELEASE_ARTIFACTS.length).every(isRunnerChunk)
+    && new Set(artifacts).size === artifacts.length;
 }
 
 async function makeReleaseReadOnly(
   root: string,
-  artifacts: readonly string[] = RUNNER_RELEASE_ARTIFACTS,
+  artifacts: readonly string[],
 ): Promise<void> {
   for (const relativePath of [...artifacts, READY_MARKER]) {
     // The helper is executed by the child, so it keeps its execute bits.

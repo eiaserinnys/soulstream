@@ -24,7 +24,7 @@ import {
   wireSchemaGeneration,
 } from "../src/release/release_generations.js";
 import { HOST_RELEASE_ARTIFACTS } from "../src/release/release_artifacts.js";
-import { RUNNER_RELEASE_ARTIFACTS } from "../src/runner/runner_release_materializer.js";
+import { runnerReleaseArtifacts } from "../src/runner/runner_release_materializer.js";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(packageRoot, "..");
@@ -61,20 +61,21 @@ async function main(): Promise<void> {
     fail(`HEAD moved during the pack build (${packedCommit} -> ${headAfterBuild})`);
   }
   await assertFileSet(portableDist, PORTABLE_BUILD_ENTRIES, "dist-portable");
-  await assertFileSet(runnerDist, RUNNER_RELEASE_ARTIFACTS, "dist/runner");
+  const runnerArtifacts = await runnerReleaseArtifacts(runnerDist);
+  await assertFileSet(runnerDist, runnerArtifacts, "dist/runner");
 
-  const summary = await packPayload(assertCommitHash(packedCommit));
+  const summary = await packPayload(assertCommitHash(packedCommit), runnerArtifacts);
   process.stdout.write(`${JSON.stringify(summary)}\n`);
 }
 
-async function packPayload(sourceCommit: string): Promise<Record<string, unknown>> {
+async function packPayload(sourceCommit: string, runnerArtifacts: readonly string[]): Promise<Record<string, unknown>> {
   const releaseDirectory = join(outRoot, sourceCommit);
   const payloadDirectory = join(releaseDirectory, ".payload");
   await mkdir(releaseDirectory, { recursive: true });
   await rm(payloadDirectory, { recursive: true, force: true });
   try {
     await cp(portableDist, payloadDirectory, { recursive: true });
-    for (const artifact of RUNNER_RELEASE_ARTIFACTS) {
+    for (const artifact of runnerArtifacts) {
       await cp(
         join(runnerDist, artifact),
         join(payloadDirectory, PORTABLE_RUNNER_DIRECTORY, artifact),

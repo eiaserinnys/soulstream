@@ -74,9 +74,9 @@ function errorKind(error: unknown): string {
 }
 
 /** Presents a single tools-only MCP server backed by this turn's external servers. */
-export async function runAntigravityMcpGateway(upstreams: AntigravityMcpGatewayUpstream[], io: ProxyIo): Promise<void> {
+export function createAntigravityGateway(upstreams: AntigravityMcpGatewayUpstream[], inheritedEnv: NodeJS.ProcessEnv,
+  permits: (tool: string) => boolean = () => true) {
   const server = new Server({ name: "antigravity-mcp-gateway", version: "1" }, { capabilities: { tools: {} } });
-  const transport = new StdioServerTransport(io.stdin, io.stdout);
   const clients = new Map<string, Client>();
   const connected = new Map<string, Client>();
   const disabledTools = new Map(upstreams.map(({ name, disabled_tools }) => [name, new Set(disabled_tools)]));
@@ -86,7 +86,7 @@ export async function runAntigravityMcpGateway(upstreams: AntigravityMcpGatewayU
     const client = new Client({ name: "antigravity-mcp-gateway", version: "1" });
     clients.set(name, client);
     try {
-      await client.connect(createUpstreamTransport(upstream, io.inheritedEnv, ANTIGRAVITY_MCP_GATEWAY_CONFIG_ENV));
+      await client.connect(createUpstreamTransport(upstream, inheritedEnv, ANTIGRAVITY_MCP_GATEWAY_CONFIG_ENV));
       const listed: Tool[] = [];
       let cursor: string | undefined;
       do {
@@ -96,7 +96,7 @@ export async function runAntigravityMcpGateway(upstreams: AntigravityMcpGatewayU
         );
         for (const rawTool of page.tools) {
           const toolName = isRecord(rawTool) && typeof rawTool.name === "string" ? rawTool.name : undefined;
-          if (toolName !== undefined && disabledTools.get(name)?.has(toolName)) continue;
+          if (toolName !== undefined && (disabledTools.get(name)?.has(toolName) || !permits("mcp__" + name + "__" + toolName))) continue;
           const tool = isRecord(rawTool)
             ? { ...rawTool, inputSchema: sanitizeAntigravityInputSchema(rawTool.inputSchema) }
             : rawTool;
@@ -127,12 +127,21 @@ export async function runAntigravityMcpGateway(upstreams: AntigravityMcpGatewayU
     await ready;
     const name = splitAntigravityGatewayToolName(params.name);
     const client = name && connected.get(name.server);
-    if (!name || !client || disabledTools.get(name.server)?.has(name.tool)) {
+    if (!name || !client || !tools.some(tool => tool.name === params.name) || disabledTools.get(name.server)?.has(name.tool)) {
       throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${params.name}`);
     }
     return await client.callTool({ name: name.tool, arguments: params.arguments }, undefined, { timeout: 2_147_483_647 });
   });
 
+  const dispose = async () => {
+    await Promise.allSettled([server.close(), ...Array.from(clients.values(), client => client.close())]);
+  };
+  return { server, dispose };
+}
+
+export async function runAntigravityMcpGateway(upstreams: AntigravityMcpGatewayUpstream[], io: ProxyIo): Promise<void> {
+  const { server, dispose } = createAntigravityGateway(upstreams, io.inheritedEnv);
+  const transport = new StdioServerTransport(io.stdin, io.stdout);
   let resolveClosed!: () => void;
   const closed = new Promise<void>(resolve => { resolveClosed = resolve; });
   let closing: Promise<void> | undefined;
@@ -144,7 +153,7 @@ export async function runAntigravityMcpGateway(upstreams: AntigravityMcpGatewayU
         io.stdin.removeListener("end", onEnd);
         io.signal.removeEventListener("abort", onAbort);
         server.onclose = undefined;
-        await Promise.allSettled([server.close(), ...Array.from(clients.values(), client => client.close())]);
+        await dispose();
         resolveClosed();
       })();
     }

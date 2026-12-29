@@ -136,11 +136,12 @@ describe("AntigravityEngineAdapter", () => {
     const servers: import("../../../src/mcp_config_service.js").ResolvedMcpServer[] = [
       { name: "alpha", type: "stdio", command: "node" },
     ];
-    const { engine, state } = fixture(process.env, servers);
+    const { engine, state } = fixture({ ...process.env, AUTH_BEARER_TOKEN: "session-token" }, servers, { internalMcpUrl: "http://localhost/mcp" });
     const path = join(state, "antigravity-mcp-gateway.json");
     try {
       await collect(engine);
       expect(JSON.parse(readFileSync(path, "utf8")).servers.map((x: { name: string }) => x.name)).toEqual(["alpha"]);
+      expect(existsSync(join(state, "antigravity-mcp-active.json"))).toBe(false);
       servers.splice(0, 1, { name: "beta", type: "stdio", command: "node" });
       for await (const event of engine.execute({ ...input, resumeSessionId: "fixture-conversation" })) {
         if (event.type === "session") expect(definitions()).toEqual([]);

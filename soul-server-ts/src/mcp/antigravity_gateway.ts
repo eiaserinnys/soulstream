@@ -1,0 +1,76 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { FastifyInstance } from "fastify";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import type { McpAuthConfig } from "@soulstream/mcp-contract";
+import { z } from "zod";
+import { createAntigravityGateway, parseAntigravityMcpGatewayConfig } from "../engine/antigravity/mcp_gateway.js";
+import { runnerProcessPaths } from "../runner/runner_process_paths.js";
+import { resolveMcpPrincipal } from "./auth.js";
+import { SOULSTREAM_AGENT_SESSION_HEADER } from "./request_context.js";
+
+const activeTurn = z.object({
+  sessionId: z.string(), turn: z.string().min(1), pid: z.number().int().positive(),
+  allowed: z.array(z.string()).optional(), denied: z.array(z.string()),
+});
+
+function matches(pattern: string, tool: string): boolean {
+  if (!pattern.startsWith("mcp__")) return false;
+  const parts = pattern.split("*");
+  const first = parts.shift()!;
+  if (!parts.length) return tool === first;
+  if (!tool.startsWith(first)) return false;
+  const last = parts.pop()!;
+  let offset = first.length;
+  for (const part of parts) {
+    const index = tool.indexOf(part, offset);
+    if (index < 0) return false;
+    offset = index + part.length;
+  }
+  return tool.length >= offset + last.length && tool.endsWith(last);
+}
+
+// The runner owns the active turn file. Re-read it on every POST so a worker
+// upgrade or a resumed turn cannot retain the previous tool permissions.
+export function registerAntigravityGateway(
+  app: FastifyInstance, path: string, auth: McpAuthConfig, stateDirectory: string,
+  sessionActive: (id: string) => Promise<boolean>,
+): void {
+  app.post(path + "/antigravity", async (req, reply) => {
+    const resolution = await resolveMcpPrincipal({ ...auth, requireAuth: true }, {
+      host: req.headers.host, authorization: req.headers.authorization,
+    });
+    if (!resolution.ok) return reply.code(resolution.status).send();
+    const { tier, sessionId } = resolution.principal;
+    if (tier !== "full" || !sessionId || sessionId !== req.headers[SOULSTREAM_AGENT_SESSION_HEADER]
+      || !await sessionActive(sessionId)) return reply.code(403).send();
+
+    const { sessionDirectory } = runnerProcessPaths(stateDirectory, sessionId);
+    let policy, upstreams;
+    try {
+      const raw = await readFile(join(sessionDirectory, "antigravity-mcp-active.json"), "utf8");
+      policy = activeTurn.parse(JSON.parse(raw));
+      if (policy.sessionId !== sessionId || policy.turn !== req.headers["x-soulstream-gateway-turn"]) {
+        return reply.code(403).send();
+      }
+      process.kill(policy.pid, 0);
+      upstreams = parseAntigravityMcpGatewayConfig(raw);
+    } catch {
+      return reply.code(403).send();
+    }
+    // Never pass the host service environment to an upstream process.
+    const { server, dispose } = createAntigravityGateway(upstreams, {}, tool =>
+      !policy.denied.some(pattern => matches(pattern, tool))
+      && (!policy.allowed || policy.allowed.some(pattern => matches(pattern, tool))));
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    reply.hijack();
+    reply.raw.once("close", () => { void dispose(); });
+    try {
+      await server.connect(transport);
+      await transport.handleRequest(req.raw, reply.raw, req.body);
+    } catch {
+      if (!reply.raw.headersSent) reply.raw.writeHead(500);
+      reply.raw.end();
+    }
+  });
+}

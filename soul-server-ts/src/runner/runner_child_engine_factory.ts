@@ -12,16 +12,6 @@ import type {
 
 import { join } from "node:path";
 
-import { AntigravityEngineAdapter } from "../engine/antigravity/adapter.js";
-import {
-  ClaudeEngineAdapter,
-  ClaudeSdkClient,
-  claudeEngineEventMetadata,
-} from "../engine/claude_adapter.js";
-import { ClaudeSessionClientRegistry } from
-  "../engine/claude_session_client_registry.js";
-import { CodexAppServerEngineAdapter } from "../engine/codex_app_server/index.js";
-import { codexShellPolicy } from "../engine/shell_rules/codex_shell_policy.js";
 import type { EngineExecuteParams, EnginePort, SSEEventPayload } from "../engine/protocol.js";
 import type { RunnerChildConfig } from "./runner_process_spawn.js";
 import { SessionIsolationUnavailableError } from "./session_filesystem_errors.js";
@@ -40,15 +30,14 @@ export function createRunnerChildEngine(
   config: RunnerChildConfig,
   host: RunnerHostRequestClient,
   logger: Logger,
-): EnginePort {
+): Promise<EnginePort> {
   if (config.backend === "opencode") {
     throw new Error(`Agent ${config.agent.id}: the OpenCode backend ("opencode") is no longer supported`);
   }
   assertIsolatableBackend(config);
-  const engine = createRunnerChildEnginePort(config, host, logger);
-  return config.isolation
+  return createRunnerChildEnginePort(config, host, logger).then(engine => config.isolation
     ? withIsolationContextNotice(engine, config.isolation.contextNotice)
-    : engine;
+    : engine);
 }
 
 /**
@@ -66,13 +55,14 @@ export function runnerChildModelCatalogGetter(
   return catalogStore ? () => catalogStore.snapshot() : undefined;
 }
 
-function createRunnerChildEnginePort(
+async function createRunnerChildEnginePort(
   config: RunnerChildConfig,
   host: RunnerHostRequestClient,
   logger: Logger,
-): EnginePort {
+): Promise<EnginePort> {
   const getModelCatalog = runnerChildModelCatalogGetter(config, logger);
   if (config.backend === "antigravity") {
+    const { AntigravityEngineAdapter } = await import("../engine/antigravity/adapter.js");
     return new AntigravityEngineAdapter({
       workspaceDir: config.agent.workspace_dir,
       agentId: config.agent.id,
@@ -96,6 +86,8 @@ function createRunnerChildEnginePort(
         `Codex agent ${config.agent.id}: the Codex SDK transport ("sdk") is no longer supported`,
       );
     }
+    const { CodexAppServerEngineAdapter } = await import("../engine/codex_app_server/index.js");
+    const { codexShellPolicy } = await import("../engine/shell_rules/codex_shell_policy.js");
     const shellPolicy = codexShellPolicy(config.agent);
     return new CodexAppServerEngineAdapter({
       workspaceDir: config.agent.workspace_dir,
@@ -136,6 +128,8 @@ function createRunnerChildEnginePort(
           config.isolation?.spec.authKind === "claude-oauth-token",
       })
     : undefined;
+  const { ClaudeEngineAdapter, ClaudeSdkClient, claudeEngineEventMetadata } = await import("../engine/claude_adapter.js");
+  const { ClaudeSessionClientRegistry } = await import("../engine/claude_session_client_registry.js");
   const registry = new ClaudeSessionClientRegistry(
     (sessionId) => new ClaudeSdkClient({
       ...(config.claudeRuntimeV2Enabled

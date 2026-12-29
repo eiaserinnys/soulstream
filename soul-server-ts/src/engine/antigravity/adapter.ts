@@ -29,7 +29,6 @@ import {
   type AntigravityUsage,
   type AntigravityGenerationUsage,
 } from "./events.js";
-import { resolveAntigravityMcpGatewayLaunch } from "./mcp_schema_proxy_launch.js";
 import { antigravityGatewayServerName, antigravityInternalServerName } from "./mcp_gateway.js";
 import { isSoulstreamInternalMcpServer } from "../soulstream_internal_mcp.js";
 import { antigravityArguments, antigravityUserMessage } from "./params.js";
@@ -185,6 +184,7 @@ export class AntigravityEngineAdapter implements EnginePort {
         : { alias: antigravityInternalServerName(this.options.agentId), name: internalServerName },
     );
     let process: ReturnType<typeof launchAntigravityProcess> | undefined;
+    let activeGatewayPath: string | undefined;
     let watch: AntigravityQuotaStallWatch | undefined;
     try {
       if (!this.options.executablePath) throw new Error("Antigravity CLI not found; configure AGY_CLI_PATH or install agy on this node");
@@ -194,17 +194,26 @@ export class AntigravityEngineAdapter implements EnginePort {
       antigravityArguments(params, logPath, undefined, sessionDirectory);
       await mkdir(sessionDirectory, { recursive: true, mode: 0o700 });
       const gatewayConfigPath = join(sessionDirectory, "antigravity-mcp-gateway.json");
-      if (params.useMcp !== false) {
-        await writeAntigravityMcpGatewayConfig(gatewayConfigPath, antigravityMcpGatewayUpstreams({
-          resolvedMcpServers: this.options.resolvedMcpServers, useMcp: params.useMcp, logger: this.logger,
-          disallowedTools: params.disallowedTools ?? this.options.disallowedTools,
-        }));
-      }
+      const upstreams = antigravityMcpGatewayUpstreams({
+        resolvedMcpServers: this.options.resolvedMcpServers, useMcp: params.useMcp, logger: this.logger,
+        disallowedTools: params.disallowedTools ?? this.options.disallowedTools,
+      });
+      const token = this.options.processEnv.AUTH_BEARER_TOKEN;
+      const gateway = upstreams.length && token ? { token, turn: randomUUID() } : undefined;
+      if (params.useMcp !== false) await writeAntigravityMcpGatewayConfig(gatewayConfigPath, upstreams);
       const effectiveAllowedTools = params.allowedTools ?? this.options.allowedTools;
       const effectivePermissionMode = params.claudePermissionMode ?? this.options.claudePermissionMode;
       const restrictedAllowedTools = effectivePermissionMode === "dontAsk" && Array.isArray(effectiveAllowedTools)
         ? effectiveAllowedTools
         : undefined;
+      if (gateway) {
+        activeGatewayPath = join(sessionDirectory, "antigravity-mcp-active.json");
+        await writeFile(activeGatewayPath, JSON.stringify({
+          version: 1, servers: upstreams, turn: gateway.turn, pid: nodeProcess.pid,
+          sessionId: params.agentSessionId, allowed: restrictedAllowedTools,
+          denied: params.disallowedTools ?? this.options.disallowedTools ?? [],
+        }), { mode: 0o600 });
+      }
       const markerPath = join(sessionDirectory, "antigravity-default-conversation");
       let markedConversation: string | undefined;
       try { markedConversation = await readFile(markerPath, "utf8"); } catch (error) {
@@ -233,9 +242,9 @@ export class AntigravityEngineAdapter implements EnginePort {
       await writeAntigravityDefaultWorkspace({
         directory: paths.physical, fresh,
         agentId: this.options.agentId, agentSessionId: params.agentSessionId,
-        systemPrompt: params.systemPrompt ?? "", gatewayConfigPath,
+        systemPrompt: params.systemPrompt ?? "", gateway,
         resolvedMcpServers: this.options.resolvedMcpServers, internalMcpUrl: this.options.internalMcpUrl,
-        useMcp: params.useMcp, mcpGatewayLaunch: resolveAntigravityMcpGatewayLaunch(import.meta.url, nodeProcess.execPath),
+        useMcp: params.useMcp,
         allowedTools: restrictedAllowedTools, disallowedTools: params.disallowedTools ?? this.options.disallowedTools,
         parentConversationFile: resolve(markerPath),
         protectedPaths: [resolve(sessionDirectory), paths.physical, paths.ordered],
@@ -366,6 +375,7 @@ export class AntigravityEngineAdapter implements EnginePort {
       });
       return undefined;
     } finally {
+      if (activeGatewayPath) await rm(activeGatewayPath, { force: true });
       await watch?.stop();
       // If a frame consumer stops early, keep ownership until the CLI closes.
       if (process) { process.interrupt(); await process.done; }

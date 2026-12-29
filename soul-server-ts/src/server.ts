@@ -6,6 +6,7 @@ import type { McpAuthConfig } from "@soulstream/mcp-contract";
 import type { McpRuntime } from "./mcp/runtime.js";
 import { internalMcpPath } from "./mcp/endpoint_paths.js";
 import type { McpDrainResult } from "./mcp/shutdown_drain.js";
+import { registerAntigravityGateway } from "./mcp/antigravity_gateway.js";
 import { registerMcpRoutes } from "./mcp/transport.js";
 import {
   registerNotificationDlqRoutes,
@@ -45,6 +46,7 @@ export interface ServerParams {
    * MCP_ENABLED=true일 때 main.ts가 채워 전달.
    */
   mcp?: {
+    runnerStateDirectory?: string;
     runtime: McpRuntime;
     path: string;
     auth: McpAuthConfig;
@@ -124,6 +126,13 @@ export async function buildServer(params: ServerParams): Promise<ServerInstance>
       statelessTransport: true,
       ...(params.mcp.restricted ? { restricted: params.mcp.restricted } : {}),
     });
+    if (params.mcp.runnerStateDirectory) {
+      registerAntigravityGateway(internalMcpServer, internalMcpPath(params.mcp.path),
+        params.mcp.auth, params.mcp.runnerStateDirectory, async id => {
+          const session = await params.mcp!.runtime.db.getSession(id);
+          return session?.status === "running" || session?.status === "initializing";
+        });
+    }
     if (params.notificationDlq) {
       registerNotificationDlqRoutes(internalMcpServer, {
         basePath: internalMcpPath(params.mcp.path),

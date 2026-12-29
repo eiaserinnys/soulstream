@@ -10,18 +10,16 @@ import {
   normalizeSoulstreamInternalMcpUrl,
 } from "../soulstream_internal_mcp.js";
 import { ANTIGRAVITY_AGENT_TOOLS } from "./agent_tools.js";
-import { ANTIGRAVITY_MCP_GATEWAY_CONFIG_ENV, type AntigravityMcpProxyLaunch } from "./mcp_schema_proxy_launch.js";
 import { antigravityGatewayServerName, antigravityInternalServerName, type AntigravityMcpGatewayUpstream } from "./mcp_gateway.js";
 
 export interface DefinitionOptions {
   agentId: string;
   agentSessionId: string;
   systemPrompt: string;
-  gatewayConfigPath: string;
+  gateway?: { token: string; turn: string };
   resolvedMcpServers?: ResolvedMcpServer[];
   internalMcpUrl?: string;
   useMcp?: boolean;
-  mcpGatewayLaunch?: AntigravityMcpProxyLaunch;
   logger: Pick<Logger, "warn">;
   /** 제한 모드의 정의 `tools`. 없으면 ANTIGRAVITY_AGENT_TOOLS 전체. */
   tools?: readonly string[];
@@ -51,10 +49,18 @@ export function antigravityMcpServers(options: DefinitionOptions): AntigravityMc
     servers.push({ name: antigravityInternalServerName(options.agentId), url: normalizeSoulstreamInternalMcpUrl(options.internalMcpUrl),
       headers: mergeSoulstreamAgentSessionHeader(server.headers, options.agentSessionId) });
   }
-  const launch = options.mcpGatewayLaunch;
-  if (!launch) throw new Error("Antigravity MCP proxy launch is required for external MCP servers");
-  servers.push({ name: antigravityGatewayServerName(options.agentId), command: launch.command, args: launch.args,
-    env: { [ANTIGRAVITY_MCP_GATEWAY_CONFIG_ENV]: options.gatewayConfigPath } });
+  if (!antigravityMcpGatewayUpstreams(options).length) return servers;
+  if (!options.internalMcpUrl || !options.gateway?.token || !options.gateway.turn) {
+    throw new Error("Antigravity external MCP requires an authenticated gateway");
+  }
+  servers.push({
+    name: antigravityGatewayServerName(options.agentId),
+    url: normalizeSoulstreamInternalMcpUrl(options.internalMcpUrl) + "/antigravity",
+    headers: mergeSoulstreamAgentSessionHeader({
+      Authorization: "Bearer " + options.gateway.token,
+      "x-soulstream-gateway-turn": options.gateway.turn,
+    }, options.agentSessionId),
+  });
   return servers;
 }
 
