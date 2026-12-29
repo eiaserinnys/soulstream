@@ -4,7 +4,6 @@
 process.env.NODE_ENV = 'test';
 
 module.exports = {
-  cacheDirectory: require("node:path").join(require("node:os").homedir(), ".cache", "soulstream-jest"),
   ...(process.env.CI === 'true' ? {} : { maxWorkers: 2 }),
   preset: 'jest-expo',
   // README and the GitHub app-validation job both run with --testTimeout=60000.

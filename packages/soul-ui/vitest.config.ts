@@ -14,7 +14,7 @@ const PROJECT_ROOT = path.resolve(__dirname, "../..");
 // Vitest disables dependency discovery. Prebundle these imports explicitly.
 const optimizer = {
   enabled: true,
-  include: ["lucide-react", "@base-ui/react", "zod", "zustand", "@tanstack/react-query", "@soulstream/i18n"],
+  include: ["lucide-react", "@base-ui/react", "zod", "zustand", "@tanstack/react-query"],
 };
 
 export default defineConfig({
