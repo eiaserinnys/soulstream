@@ -41,8 +41,8 @@ export function useV3LiveDataPlane({
   useLayoutEffect(() => {
     const state = useDashboardStore.getState();
     if (state.catalog) return;
-    const { folders, folderLevels, homeFolderId } = consumeBootstrapSection("folders") ?? {};
-    if (folders) state.setCatalog({ folders, folderLevels, homeFolderId, sessions: {} });
+    const { folders, folderLevels, folderRootLevel, homeFolderId } = consumeBootstrapSection("folders") ?? {};
+    if (folders) state.setCatalog({ folders, folderLevels, folderRootLevel, homeFolderId, sessions: {} });
   }, []);
   useEffect(() => {
     if (!catalog) return;

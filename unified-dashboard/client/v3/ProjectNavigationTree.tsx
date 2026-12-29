@@ -1,4 +1,4 @@
-import { canEditRoot, folderRights, useFolderLevels } from "./folder-rights";
+import { useCanEditRoot, folderRights, useFolderLevels } from "./folder-rights";
 import { useTranslation } from "react-i18next";
 import "./v3-project-star.css";
 import { FolderNameRowContent } from "./FolderNameRowContent";
@@ -82,11 +82,12 @@ function ProjectTreeBody({
     siblings.push(folder.id);
     idsByParent.set(parentId, siblings);
   }
+  const rootEditable = useCanEditRoot();
   const rootDrop = useFolderRootDropSurface(idsByParent.get(null) ?? []);
   const folderDragActive = useFolderDragActive();
   return (
     <>
-      {canEditRoot() && <div
+      {rootEditable && <div
         ref={rootDrop.setNodeRef}
         className={`v3-project-root-drop${folderDragActive ? " is-visible" : ""}${rootDrop.isOver ? " is-drop-target" : ""}`}
         data-testid="v3-project-root-drop"

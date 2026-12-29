@@ -1,7 +1,7 @@
 import { folderWriteError } from "./folder-messages";
 import { saveFolderStarChange } from "./folder-star-store";
 import { invalidateV3 } from "./v3-live-invalidation-plane";
-import { canEditRoot, folderRights, useFolderLevels } from "./folder-rights";
+import { useCanEditRoot, folderRights, useFolderLevels } from "./folder-rights";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import {
@@ -95,6 +95,7 @@ export function V3Navigation({
 }) {
   const { t } = useTranslation();
   const levels = useFolderLevels();
+  const rootEditable = useCanEditRoot();
   const surfaceRef = useRef<HTMLElement>(null);
   const webglActive = useGlassSurface(surfaceRef, { enabled: true });
   const api = useMemo(() => createPageApiClient(), []);
@@ -154,7 +155,7 @@ export function V3Navigation({
         return current && item.parentFolderId !== undefined && (current.parentFolderId ?? null) !== item.parentFolderId;
       });
       if (moved) {
-        if (!folderRights(levels, moved.id).manage || !(moved.parentFolderId ? folderRights(levels, moved.parentFolderId).edit : canEditRoot())) return;
+        if (!folderRights(levels, moved.id).manage || !(moved.parentFolderId ? folderRights(levels, moved.parentFolderId).edit : rootEditable)) return;
         const people = await previewMove({ kind: "folder", id: moved.id }, moved.parentFolderId ?? null);
         if (people.length) { setMoveWarning({ items, moved, people }); return; }
       }
@@ -316,7 +317,7 @@ export function V3Navigation({
         />
         {catalogLoadError ? <p className="v3-project-star-error" role="alert">{catalogLoadError}</p> : null}
         {!catalogLoadError && visibleFolders.length === 0 ? <p>{t("sessions.noFolders")}</p> : null}
-        {canEditRoot() && <DashboardIconCap
+        {rootEditable && <DashboardIconCap
           label={t("sessions.newFolder")}
           className="v3-new-project-trigger"
           aria-expanded={projectDialog?.mode === "create" && projectDialog.parentFolderId === null}

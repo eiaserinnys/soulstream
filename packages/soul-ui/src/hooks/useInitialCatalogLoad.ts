@@ -66,10 +66,10 @@ export function useInitialCatalogLoad(enabled: boolean): CatalogLoadState {
       void orchestratorFetch(fetch, "/api/folders?sessions=false", { signal })
         .then(async response => {
           if (!response.ok) return;
-          const { homeFolderId, folderLevels } = await response.json();
+          const { homeFolderId, folderLevels, folderRootLevel } = await response.json();
           const store = useDashboardStore.getState();
           if (!signal.aborted && store.catalog && (missing || homeFolderId === null || ids.includes(homeFolderId))) {
-            store.setCatalog({ ...store.catalog, homeFolderId, folderLevels });
+            store.setCatalog({ ...store.catalog, homeFolderId, folderLevels, folderRootLevel });
           }
         })
         .catch(() => { /* Keep the last value until the next home change. */ });
@@ -104,7 +104,7 @@ export function useInitialCatalogLoad(enabled: boolean): CatalogLoadState {
           return;
         }
         const store = useDashboardStore.getState();
-        const catalog = { ...store.catalog, folders: data.folders, folderLevels: data.folderLevels, homeFolderId: data.homeFolderId, sessions: store.catalog?.sessions ?? {} };
+        const catalog = { ...store.catalog, folders: data.folders, folderLevels: data.folderLevels, folderRootLevel: data.folderRootLevel, homeFolderId: data.homeFolderId, sessions: store.catalog?.sessions ?? {} };
         store.setCatalog(catalog);
         setLoadState({ status: "ready", message: null });
 

@@ -103,6 +103,7 @@ export interface CustomViewDocument {
 export interface CatalogState {
   homeFolderId?: string | null;
   folderLevels?: Record<string, "view" | "use" | "edit" | "manage"> | null;
+  folderRootLevel?: "none" | "view" | "use" | "edit" | "manage" | null;
   folders: CatalogFolder[];
   sessions: Record<string, CatalogSessionAssignment>;
   boardItems?: CatalogBoardItem[];

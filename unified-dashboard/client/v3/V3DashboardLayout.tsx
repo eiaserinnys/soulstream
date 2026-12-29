@@ -82,7 +82,7 @@ const ConfigModal = lazy(() => import("../components/ConfigModal").then((module)
 /** 화면이 읽는 카탈로그 필드만 구독한다. */
 export function useDashboardCatalog(): CatalogState | null {
   return useDashboardStore(useShallow(({ catalog }) => catalog
-    && { folderLevels: catalog.folderLevels, homeFolderId: catalog.homeFolderId, folders: catalog.folders, sessions: catalog.sessions, sessionList: catalog.sessionList }));
+    && { folderLevels: catalog.folderLevels, folderRootLevel: catalog.folderRootLevel, homeFolderId: catalog.homeFolderId, folders: catalog.folders, sessions: catalog.sessions, sessionList: catalog.sessionList }));
 }
 export function V3DashboardLayout() {
   return <LiquidGlassProvider renderDefaultCanvas={false}><V3DashboardContent /></LiquidGlassProvider>;

@@ -16,7 +16,7 @@ export interface BootstrapPayload {
   auth: BootstrapAuth;
   minCacheSchemaVersion: number;
   preferences?: unknown;
-  folders?: Pick<CatalogState, "homeFolderId" | "folders" | "folderLevels"> | null;
+  folders?: Pick<CatalogState, "homeFolderId" | "folders" | "folderLevels" | "folderRootLevel"> | null;
   starredFolders?: unknown;
   persistentSessions?: unknown;
 }

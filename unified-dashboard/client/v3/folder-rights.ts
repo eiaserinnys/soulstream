@@ -9,8 +9,13 @@ export function folderRights(levels: Levels, id: string) {
   return { use: rank >= ranks.use, edit: rank >= ranks.edit, manage: rank >= ranks.manage };
 }
 
-// Root creation and moves retain their existing behavior until the server supplies root access.
-export function canEditRoot() { return true; }
+export function canEditRoot(level: CatalogState["folderRootLevel"]) {
+  return level == null || level === "edit" || level === "manage";
+}
+
+export function useCanEditRoot() {
+  return useDashboardStore(state => canEditRoot(state.catalog?.folderRootLevel));
+}
 
 export function useFolderLevels() {
   return useDashboardStore(state => state.catalog?.folderLevels);
@@ -24,10 +29,10 @@ export function dashboardAccess(user?: { canUsePlanner?: boolean; isAdmin?: bool
 export async function reloadFolderAccess(signal?: AbortSignal) {
   const response = await fetch("/api/folders?sessions=false", { signal });
   if (!response.ok) throw new Error("Folder catalog refresh failed");
-  const { folders, homeFolderId, folderLevels } = await response.json();
+  const { folders, homeFolderId, folderLevels, folderRootLevel } = await response.json();
   const store = useDashboardStore.getState();
   if (!signal?.aborted && store.catalog && Array.isArray(folders)) {
-    store.setCatalog({ ...store.catalog, folders, homeFolderId, folderLevels });
+    store.setCatalog({ ...store.catalog, folders, homeFolderId, folderLevels, folderRootLevel });
   }
 }
 

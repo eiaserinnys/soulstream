@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mergeCatalogSessionsDelta } from "../../../packages/soul-ui/src/hooks/session-catalog-helpers";
+import { mergeCatalogSessionsDelta, preserveCatalogSessionList } from "../../../packages/soul-ui/src/hooks/session-catalog-helpers";
 import { useDashboardStore, type CatalogFolder, type CatalogFolderReorderItem } from "@seosoyoung/soul-ui";
 
 import { resetFolderStarChangesForTest } from "./folder-star-store";
@@ -38,6 +38,37 @@ vi.mock("./ProjectNavigationTree", async importOriginal => {
 });
 
 describe("V3Navigation frame contract", () => {
+  it.each([["manage", "use"], ["edit", "manage"]] as const)(
+    "rejects a move with %s on the folder and %s at the root", async (level, folderRootLevel) => {
+      const folders = [folder("parent", "Parent"), { ...folder("p", "Project"), parentFolderId: "parent" }];
+      const reorder = vi.fn();
+      const request = vi.fn();
+      vi.stubGlobal("fetch", request);
+      try {
+        useDashboardStore.setState({ catalog: { folders, sessions: {}, folderLevels: { p: level }, folderRootLevel } });
+        flushSync(() => root.render(navigation({ folders, onReorderProjects: reorder })));
+        await sidebarDrop.run!([{ id: "p", parentFolderId: null, sortOrder: 0 }]);
+        expect(request).not.toHaveBeenCalled();
+        expect(reorder).not.toHaveBeenCalled();
+      } finally { useDashboardStore.setState({ catalog: null }); }
+    },
+  );
+
+  it.each([
+    ["none", false], ["view", false], ["use", false], ["edit", true],
+    ["manage", true], [null, true], [undefined, true],
+  ] as const)("applies root level %s to creation and the drop target", (folderRootLevel, allowed) => {
+    const folders = [folder("p", "Project")];
+    const catalog = { folders, sessions: {}, folderLevels: { p: "manage" as const }, folderRootLevel };
+    try {
+      useDashboardStore.setState({ catalog });
+      flushSync(() => root.render(navigation({ folders })));
+      expect(!!container.querySelector(".v3-new-project-trigger")).toBe(allowed);
+      expect(!!container.querySelector('[data-testid="v3-project-root-drop"]')).toBe(allowed);
+      expect(preserveCatalogSessionList({ folders, sessions: {} }, catalog).folderRootLevel).toBe(folderRootLevel);
+    } finally { useDashboardStore.setState({ catalog: null }); }
+  });
+
   let container: HTMLDivElement;
   let root: Root;
 
