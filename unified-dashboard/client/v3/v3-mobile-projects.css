@@ -3,6 +3,14 @@
 }
 
 @media (max-width: 760px) {
+  .v3-shell[data-mobile-tab="projects"][data-mobile-project-open="false"] > .v3-navigation[data-planner="true"] {
+    display: flex;
+    position: fixed;
+    inset: 72px 14px 70px;
+    width: auto;
+    margin: 0;
+  }
+
   .v3-mobile-projects {
     position: fixed;
     inset: 72px 14px 70px;

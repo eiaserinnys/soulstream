@@ -1,4 +1,4 @@
-import type { CatalogFolder } from "../shared/catalog-types";
+import type { CatalogState } from "../shared/catalog-types";
 
 export interface BootstrapAuth {
   config: {
@@ -9,14 +9,14 @@ export interface BootstrapAuth {
     oidcProviders?: Array<{ id: string; name: string }>;
     tailscaleAuthEnabled?: boolean;
   };
-  status: { authenticated: boolean; user?: { email?: string } | null };
+  status: { authenticated: boolean; user?: { email?: string; canUsePlanner?: boolean; isAdmin?: boolean } | null };
 }
 
 export interface BootstrapPayload {
   auth: BootstrapAuth;
   minCacheSchemaVersion: number;
   preferences?: unknown;
-  folders?: { homeFolderId?: string | null; folders: CatalogFolder[] } | null;
+  folders?: Pick<CatalogState, "homeFolderId" | "folders" | "folderLevels" | "folderRootLevel"> | null;
   starredFolders?: unknown;
   persistentSessions?: unknown;
 }

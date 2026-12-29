@@ -6,11 +6,12 @@ import { Pencil } from "lucide-react";
 import "./v3-context-menus.css";
 
 /** The inline board's existing document presentation, without data access. */
-export function InlineMarkdownCard({ title, expanded, onToggle, onRename, rowProps, renameForm, error, children }: {
+export function InlineMarkdownCard({ title, expanded, onToggle, onRename, readOnly, rowProps, renameForm, error, children }: {
   title: string;
   expanded: boolean;
   onToggle(): void;
   onRename(): void;
+  readOnly?: boolean;
   rowProps?: HTMLAttributes<HTMLDivElement>;
   renameForm?: ReactNode;
   error?: string;
@@ -25,9 +26,9 @@ export function InlineMarkdownCard({ title, expanded, onToggle, onRename, rowPro
           aria-expanded={expanded} onClick={onToggle}>
           <DisclosureActionIcon expanded={expanded} className="h-4 w-4" />
         </DashboardIconCap>
-        <DashboardIconCap size="small" label={t("cards.renameDocument", {title})} className="v3-inline-board-rename-button" onClick={onRename}>
+        {!readOnly && <DashboardIconCap size="small" label={t("cards.renameDocument", {title})} className="v3-inline-board-rename-button" onClick={onRename}>
           <Pencil className="h-4 w-4" aria-hidden="true" />
-        </DashboardIconCap>
+        </DashboardIconCap>}
       </> : null}
     </div>
     {error ? <p className="v3-inline-board-error" role="alert">{error}</p> : null}

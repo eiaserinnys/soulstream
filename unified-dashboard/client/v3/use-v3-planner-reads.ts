@@ -1,7 +1,8 @@
+import { pendingStarReconciliation, type FolderStarChange } from "./folder-star-store";
 import { folderErrorText } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { consumeBootstrapSection, peekBootstrapSection, retainEqualValue } from "@seosoyoung/soul-ui";
+import { useDashboardStore, consumeBootstrapSection, peekBootstrapSection, retainEqualValue } from "@seosoyoung/soul-ui";
 import type { PageDto } from "../../../packages/page-model/src/types";
 import type { PageApiClient } from "@seosoyoung/soul-ui/page";
 
@@ -12,7 +13,6 @@ import {
   failPlannerLoad,
   loadConfirmedResult,
 } from "./planner-query-state";
-import type { FolderStarChange } from "./folder-star-store";
 import {
   loadTodayPlanner,
   loadFolderSubfolderPage,
@@ -105,6 +105,7 @@ export function usePlannerCollections({
     if (!enabled) return;
     let active = true;
     const refreshKey = refreshKeys.starred;
+    const { saved, reconcile } = pendingStarReconciliation();
     const orderRevision = starredOrderRevisionRef.current;
     const hadCurrentSnapshot = isStarredFolderSnapshotCurrent({
       loadedRefreshKey: starredLoadedRefreshKeyRef.current,
@@ -129,6 +130,20 @@ export function usePlannerCollections({
         currentOrderRevision: starredOrderRevisionRef.current,
       })) {
         consumeBootstrapSection("starredFolders");
+        const store = useDashboardStore.getState();
+        const catalog = store.catalog;
+        if (catalog?.folderLevels !== undefined) {
+          const ids = new Set(data.items.map(item => starredFolderPage(item).id));
+          const savedStates = new Map(saved.map(change => [change.page.id, change.starred]));
+          store.setCatalog({ ...catalog, folders: catalog.folders.map(folder => {
+            const pageId = folder.projectPageId ?? "";
+            if (ids.has(pageId)) return { ...folder, starred: true };
+            const starred = data.nextCursor ? savedStates.get(pageId) : false;
+            return starred === undefined ? folder : { ...folder, starred };
+          }) });
+          // A partial page cannot confirm an addition that falls beyond its cursor.
+          reconcile(change => !data.nextCursor || !change.starred || ids.has(change.page.id));
+        }
         starredLoadedRefreshKeyRef.current = refreshKey;
         setStarredLoadedRefreshKey(refreshKey);
         setStarredFolderIndex((current) => isStarredFolderRequestCurrent({

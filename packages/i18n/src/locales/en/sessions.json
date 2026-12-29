@@ -107,7 +107,7 @@
   "noRunning": "No running sessions.",
   "noSelectedSession": "No session selected",
   "noSessionDetails": "No session details",
-  "noStarredFolders": "No starred folders.",
+  "noStarredFolders": "Star a project from its folder menu.",
   "noStartedSessions": "No sessions have started yet.",
   "notGit": "This isn't a Git working directory",
   "noWorkspace": "No working directory.",

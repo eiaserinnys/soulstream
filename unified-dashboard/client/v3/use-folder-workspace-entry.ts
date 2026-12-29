@@ -14,7 +14,9 @@ export function useFolderWorkspaceFolder({ folder, aggregate, knownFolder }: {
     return {
       folderId: folder.id,
       folder: {
-        page: aggregate.project,
+        page: aggregate.project.title === folder.name ? aggregate.project : { ...aggregate.project, title: folder.name },
+        canOpenPage: aggregate.canOpenPage,
+        canEditPage: aggregate.canEditPage,
         blocks: aggregate.blocks,
         stateVector: "",
         folderId: folder.id,

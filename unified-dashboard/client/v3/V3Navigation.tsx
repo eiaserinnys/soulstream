@@ -1,3 +1,6 @@
+import { folderWriteError } from "./folder-messages";
+import { invalidateV3 } from "./v3-live-invalidation-plane";
+import { canReorderFolder, useCanEditRoot, folderRights, useFolderLevels } from "./folder-rights";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import {
@@ -27,6 +30,7 @@ import { saveProjectFormContext } from "./project-form-actions";
 import { setFolderStarred } from "./folder-star-actions";
 import {
   clearFolderStarChange,
+  saveFolderStarChange,
   publishFolderStarChange,
   folderStarredState,
   useFolderStarChanges,
@@ -90,6 +94,8 @@ export function V3Navigation({
   projectHasContents(folderId: string): Promise<boolean>;
 }) {
   const { t } = useTranslation();
+  const levels = useFolderLevels();
+  const rootEditable = useCanEditRoot();
   const surfaceRef = useRef<HTMLElement>(null);
   const webglActive = useGlassSurface(surfaceRef, { enabled: true });
   const api = useMemo(() => createPageApiClient(), []);
@@ -135,12 +141,15 @@ export function V3Navigation({
 
   const [moveWarning, setMoveWarning] = useState<{ items: CatalogFolderReorderItem[]; moved: CatalogFolderReorderItem; people: MoveAccessLoss[] } | null>(null);
   const checkingMove = useRef(false);
+  const mayReorder = (items: CatalogFolderReorderItem[]) => items.every(item =>
+    canReorderFolder(levels, rootEditable, item.id, item.parentFolderId));
   const commitReorder = async (items: CatalogFolderReorderItem[], moved?: CatalogFolderReorderItem) => {
+    if (!mayReorder(items)) return;
     if (moved?.parentFolderId) setProjectExpanded(moved.parentFolderId, true);
     await onReorderProjects(items);
   };
   const reorderProjects = async (items: CatalogFolderReorderItem[]) => {
-    if (checkingMove.current || moveWarning) return;
+    if (checkingMove.current || moveWarning || !mayReorder(items)) return;
     setError(null);
     checkingMove.current = true;
     try {
@@ -154,7 +163,7 @@ export function V3Navigation({
       }
       await commitReorder(items, moved);
     } catch (cause) {
-      setError(t("sessions.moveFolderError", { detail: errorText(cause) }));
+      setError(t("sessions.moveFolderError", { detail: folderWriteError(t, cause) }));
     } finally {
       checkingMove.current = false;
     }
@@ -167,7 +176,7 @@ export function V3Navigation({
       await commitReorder(moveWarning.items.map(item => item.id === moveWarning.moved.id
         ? { ...item, confirmAccessLoss: true } : item), moveWarning.moved);
     } catch (cause) {
-      setError(t("sessions.moveFolderError", { detail: errorText(cause) }));
+      setError(t("sessions.moveFolderError", { detail: folderWriteError(t, cause) }));
     } finally {
       checkingMove.current = false;
     }
@@ -178,11 +187,11 @@ export function V3Navigation({
     try {
       hasContents = await projectHasContents(folder.id);
     } catch (cause) {
-      setError(t("sessions.checkFolderError", { detail: errorText(cause) }));
+      setError(t("sessions.checkFolderError", { detail: folderWriteError(t, cause) }));
       return;
     }
     if (hasContents) setDeleteTarget(folder);
-    else void onDeleteProject(folder).catch((cause) => setError(t("sessions.archiveFolderError", { detail: errorText(cause) })));
+    else void onDeleteProject(folder).catch((cause) => setError(t("sessions.archiveFolderError", { detail: folderWriteError(t, cause) })));
   }, [t, onDeleteProject, projectHasContents]);
 
   const clearFolderStar = async (task: StarredPlannerFolder) => {
@@ -195,10 +204,11 @@ export function V3Navigation({
       starred: false,
     });
     try {
-      publishFolderStarChange({ page: await setFolderStarred(api, page, false), starred: false });
+      saveFolderStarChange({ page: await setFolderStarred(api, page, false, undefined, levels !== undefined), starred: false }, levels !== undefined);
     } catch (cause) {
       clearFolderStarChange(page.id, mutationId);
-      setError(t("sessions.starFolderError", { detail: errorText(cause) }));
+      if (levels !== undefined) invalidateV3("starred_page");
+      setError(t("sessions.starFolderError", { detail: folderWriteError(t, cause) }));
     } finally {
       setPendingFolderId(null);
     }
@@ -218,7 +228,7 @@ export function V3Navigation({
     if (!folder.projectPageId || isSystemFolderId(folder.id) || pendingFolderId) return;
     const pageId = folder.projectPageId;
     const starred = isProjectStarred(folder);
-    const version = (folder as CatalogFolder & { projectPageVersion?: number | null }).projectPageVersion;
+    const version = folder.projectPageVersion;
     setPendingFolderId(pageId);
     setError(null);
     const mutationId = publishFolderStarChange({
@@ -227,10 +237,11 @@ export function V3Navigation({
       starred: !starred,
     });
     try {
-      publishFolderStarChange({ page: await setFolderStarred(api, { id: pageId, version }, !starred), starred: !starred });
+      saveFolderStarChange({ page: await setFolderStarred(api, { id: pageId, version }, !starred, undefined, levels !== undefined), starred: !starred }, levels !== undefined);
     } catch (cause) {
       clearFolderStarChange(pageId, mutationId);
-      setError(t("sessions.starFolderError", { detail: errorText(cause) }));
+      if (levels !== undefined) invalidateV3("starred_page");
+      setError(t("sessions.starFolderError", { detail: folderWriteError(t, cause) }));
     } finally {
       setPendingFolderId(null);
     }
@@ -242,6 +253,7 @@ export function V3Navigation({
   return (
     <nav
       ref={surfaceRef}
+      data-planner={showPlanner}
       className="v3-navigation border border-glass-border glass-strong glass-chrome lg-rim"
       data-liquid-glass-webgl={webglActive ? "true" : undefined}
       aria-label={t(showPlanner ? "sessions.plannerNavigation" : "sessions.allFolders")}
@@ -307,14 +319,14 @@ export function V3Navigation({
         />
         {catalogLoadError ? <p className="v3-project-star-error" role="alert">{catalogLoadError}</p> : null}
         {!catalogLoadError && visibleFolders.length === 0 ? <p>{t("sessions.noFolders")}</p> : null}
-        <DashboardIconCap
+        {rootEditable && <DashboardIconCap
           label={t("sessions.newFolder")}
           className="v3-new-project-trigger"
           aria-expanded={projectDialog?.mode === "create" && projectDialog.parentFolderId === null}
           onClick={() => { setProjectDialog({ mode: "create", parentFolderId: null, parentName: null }); setError(null); }}
         >
           <FolderPlus className="h-4 w-4" aria-hidden="true" />
-        </DashboardIconCap>
+        </DashboardIconCap>}
         {error ? <p className="v3-project-star-error" role="alert">{error}</p> : null}
       </div>
       </div>
@@ -323,6 +335,7 @@ export function V3Navigation({
         target={contextMenu?.target ?? null}
         onClose={() => setContextMenu(null)}
         actions={contextMenu?.kind === "starred_folder" && starredContextFolder ? buildFolderContextMenuActions({
+          rights: folderRights(levels, starredContextFolder.id),
           starred: folderStarredState(starredFolderPage(contextMenu.task).id, folderStarChanges, true),
           completed: completedFolderIds.has(starredFolderPage(contextMenu.task).id),
         }, {
@@ -338,7 +351,13 @@ export function V3Navigation({
           createFolder: () => setProjectDialog({ mode: "create", parentFolderId: contextMenu.folder.id, parentName: contextMenu.folder.name }),
           edit: () => setProjectDialog({ mode: "edit", folder: contextMenu.folder }),
           remove: () => { void requestDeleteProject(contextMenu.folder); },
-        }, t).filter(action => contextMenu.folder.kind !== "people_root" || action.label !== t("sessions.newFolder"))
+        }, t).filter(action => {
+          const rights = folderRights(levels, contextMenu.folder.id);
+          if (action.label === t("sessions.newFolder")) return contextMenu.folder.kind !== "people_root" && rights.edit;
+          if (action.label === t("sessions.folderSettings")) return rights.edit;
+          if (action.label === t("sessions.archiveFolder")) return rights.manage;
+          return true;
+        })
           .filter(action => (contextMenu.folder.kind ?? "normal") === "normal"
           || (action.label !== t("sessions.folderSettings") && action.label !== t("sessions.archiveFolder")))
           .concat(contextMenu.folder.projectPageId && !isSystemFolderId(contextMenu.folder.id) ? [
@@ -373,10 +392,10 @@ export function V3Navigation({
       </AlertDialog>
       <FolderArchiveDialog folder={deleteTarget} onClose={() => setDeleteTarget(null)} onArchive={(folder) => {
         setDeleteTarget(null);
-        void onDeleteProject(folder).catch((cause) => setError(t("sessions.archiveFolderError", { detail: errorText(cause) })));
+        void onDeleteProject(folder).catch((cause) => setError(t("sessions.archiveFolderError", { detail: folderWriteError(t, cause) })));
       }} />
       <div className="v3-nav-foot">
-        <div><kbd>C</kbd> {t("sessions.newFolder")} · <kbd>Esc</kbd> {t("sessions.close")}</div>
+        <div>{rootEditable && <><kbd>C</kbd> {t("sessions.newFolder")} · </>}<kbd>Esc</kbd> {t("sessions.close")}</div>
       </div>
     </nav>
   );
@@ -450,8 +469,4 @@ function StarredFolderNavigationRow({
       <span className="sr-only" aria-live="polite" aria-atomic="true">{keyboardAnnouncement}</span>
     </div>
   );
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : String(error);
 }

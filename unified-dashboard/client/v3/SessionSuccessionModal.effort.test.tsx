@@ -1,3 +1,4 @@
+import { prepareSessionMenuSuccession } from "./prepare-session-menu-succession";
 /**
  * @vitest-environment jsdom
  *
@@ -452,6 +453,32 @@ describe("SessionSuccessionModal attachments", () => {
     expect(startButton()?.disabled).toBe(true);
     startButton()?.click(); expect(createDashboardSession).not.toHaveBeenCalled();
   });
+});
+
+it.each([true, false])("starts without a page anchor when the folder page cannot be edited (fresh=%s)", async startFresh => {
+  stubFetch([OPUS]);
+  const createAnchor = vi.fn();
+  const fetchMock = vi.mocked(fetch);
+  const normalFetch = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation((input, init) => String(input) === "/api/planner/folders/task-1"
+    ? Promise.resolve(Response.json({ page: { id: "page-1" }, blocks: [], canOpenPage: false, canEditPage: false }))
+    : normalFetch(input, init));
+  const prepared = await prepareSessionMenuSuccession({ agentSessionId: "prior" } as never, "task-1", {
+    folders: [{ id: "task-1", name: "Folder", projectPageId: "page-1", status: "open", archived: false, version: 1, sortOrder: 0 }],
+    sessions: {}, folderLevels: { "task-1": "use" },
+  }, ((key: string) => key) as never);
+  expect(prepared.folderPageId).toBe("");
+  expect(prepared.documentOptions).toEqual([]);
+  mount(null, "claude-sigma", {
+    startFresh, folderPageId: prepared.folderPageId, documentOptions: [{ pageId: "doc-1", title: "Board notes" }],
+    actions: { createAnchor, createSession: createDashboardSession },
+  });
+  await settle();
+  expect(document.body.querySelector('[aria-label="Board notes"]')).toBeNull();
+  await pressStart();
+  expect(createAnchor).not.toHaveBeenCalled();
+  expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith("/api/pages/"))).toBe(false);
+  expect(createDashboardSession).toHaveBeenCalledOnce();
 });
 
 it("blocks concurrent session starts and closing, then preserves the draft on an uncertain failure", async () => {

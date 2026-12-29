@@ -1,4 +1,5 @@
-import { folderErrorText } from "./folder-messages";
+import { refreshRejectedFolder } from "./folder-rights";
+import { folderErrorText, folderWriteError, type FolderTranslate } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -38,7 +39,7 @@ export function useV3PlannerActions({
   api: PageApiClient;
   folders: readonly CatalogFolder[];
   notify(message: string): void;
-  notifyWriteFailure(action: string, error: unknown): void;
+  notifyWriteFailure(action: string, error: unknown, formatDetail?: (t: FolderTranslate, error: unknown) => string): void;
   patchFolder(folderId: string, update: (task: PlannerFolder) => PlannerFolder): void;
   removeSessionsFromPlanner(sessionIds: readonly string[]): void;
   moveSessionInPlanner(sessionId: string, targetFolderId: string): void;
@@ -57,9 +58,10 @@ export function useV3PlannerActions({
       if (!folder) throw new Error(t("folders.errors.noFolder"));
       const optimistic: CatalogFolder = { ...folder, status: "completed" };
       replaceCatalogFolder(folder.id, () => optimistic);
+      const projectedFolder = useDashboardStore.getState().catalog?.folders.find(candidate => candidate.id === folder.id);
       patchFolder(folderId, (current) => ({ ...current, status: "completed" }));
       rollback = () => {
-        replaceCatalogFolder(folder.id, (current) => current === optimistic ? folder : current);
+        replaceCatalogFolder(folder.id, (current) => current === projectedFolder ? folder : current);
         patchFolder(folderId, (current) => ({ ...current, status: task.status }));
       };
       const result = await setFolderStatus(folder, "completed");
@@ -67,7 +69,8 @@ export function useV3PlannerActions({
       notify(t("folders.planner.folderCompleted", { name: task.page.title }));
     } catch (error) {
       rollback();
-      notifyWriteFailure(t("folders.planner.completeFolder"), error);
+      await refreshRejectedFolder();
+      notifyWriteFailure(t("folders.planner.completeFolder"), error, folderWriteError);
       throw error;
     }
   }, [t, folders, notify, notifyWriteFailure, patchFolder]);
@@ -184,8 +187,9 @@ export function useV3PlannerActions({
       notify(t("folders.planner.folderMoved", { name: folders.find((candidate) => candidate.id === target.folderId)?.name ?? target.folderId }));
     } catch (error) {
       rollback();
+      await refreshRejectedFolder();
       refreshFolder(task.page.id);
-      notifyWriteFailure(t("folders.move.title"), error);
+      notifyWriteFailure(t("folders.move.title"), error, folderWriteError);
       throw error;
     }
   }, [t, api, folders, moveFolderParentInPlanner, notify, notifyWriteFailure, refreshFolder]);

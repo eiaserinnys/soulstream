@@ -6,6 +6,7 @@ import { createPageApiClient } from "@seosoyoung/soul-ui/page";
 import { orchestratorSessionProvider } from "../providers";
 import { resolveContinueSessionTarget } from "../lib/continue-session";
 import { createPersistentSessionsApi } from "../lib/persistent-sessions";
+import { folderRights } from "./folder-rights";
 import { FolderMoveDialog } from "./FolderMoveDialog";
 import { SessionSuccessionModal } from "./SessionSuccessionModal";
 import { prepareSessionMenuSuccession } from "./prepare-session-menu-succession";
@@ -39,6 +40,18 @@ export function SessionMenuProvider({children,sessions,onRename,onDelete,onMove,
     return byId;
   },[active,catalog?.sessionList,sessions,targeted.sessions]);
   const findFolderId = (id:string) => catalog?.sessions[id] ? catalog.sessions[id].folderId : lookup.get(id)?.folderId ?? null;
+  const canMove = (id: string) => {
+    const sourceId = findFolderId(id);
+    const source = catalog?.folders.find(folder => folder.id === sourceId);
+    if (source?.kind === "home") return true;
+    return catalog?.folderLevels == null || Boolean(sourceId && folderRights(catalog.folderLevels, sourceId).manage);
+  };
+  const continueTarget = (id: string) => {
+    const session = lookup.get(id);
+    return resolveContinueSessionTarget({
+      session: session && { ...session, folderId: findFolderId(id) }, catalog,
+    }, t);
+  };
   const onOpen = useCallback((next:SessionContextMenuState)=>setMenu(next),[]);
 
   const { user } = useAuth();
@@ -59,7 +72,7 @@ export function SessionMenuProvider({children,sessions,onRename,onDelete,onMove,
     {children}
     <SessionContextMenu contextMenu={menu} onClose={()=>setMenu(null)}
       hiddenActions={() => {
-        if (!homeMenu) return [];
+        if (!homeMenu) return menu && !canMove(menu.sessionId) ? ["move"] : [];
         if (checked?.menu !== homeMenu) return ["rename", "move", "delete"];
         if (!checked.main) return [];
         return user?.isAdmin ? ["rename", "move"] : ["rename", "move", "delete"];
@@ -67,18 +80,20 @@ export function SessionMenuProvider({children,sessions,onRename,onDelete,onMove,
       onRenameSession={onRename} onDeleteSessions={onDelete}
       getSessionName={id=>lookup.get(id)?.displayName ?? ""}
       resolveSessionIds={id=>[id]}
-      onRequestMoveSession={setMoveId}
+      onRequestMoveSession={id => { if (canMove(id)) setMoveId(id); }}
       onContinueSession={async id=>{
         const session=lookup.get(id);
         if (!session) throw new Error(t("sessions.sessionDetailsMissing"));
-        setSuccession(await prepareSessionMenuSuccession(session,findFolderId(id),catalog,t));
+        const target = continueTarget(id);
+        if (target.disabledReason) throw new Error(target.disabledReason);
+        setSuccession(await prepareSessionMenuSuccession(session, findFolderId(id), catalog, t));
       }}
-      getContinueSessionDisabledReason={id=>resolveContinueSessionTarget({session:lookup.get(id),catalog}, t).disabledReason}
+      getContinueSessionDisabledReason={id => continueTarget(id).disabledReason}
     />
     <FolderMoveDialog api={api} currentFolderId={moveId ? findFolderId(moveId) ?? "" : ""}
       source={moveId ? { kind: "session", id: moveId } : undefined}
-      defaultTargets={[]} open={moveId!==null} onClose={()=>setMoveId(null)}
-      onMove={async target=>{if (moveId) await onMove(moveId,target);}}
+      defaultTargets={[]} open={moveId !== null && canMove(moveId)} onClose={()=>setMoveId(null)}
+      onMove={async target=>{if (moveId && canMove(moveId)) await onMove(moveId,target);}}
     />
     {succession ? <SessionSuccessionModal {...succession} contextPending={false}
       onClose={()=>setSuccession(null)} onCreated={onCreated} /> : null}

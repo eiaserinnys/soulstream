@@ -18,5 +18,7 @@ export const {
   updateUrl: (id) => `/api/folders/${id}`,
   archiveUrl: (id) => `/api/folders/${id}/archive`,
   reorderUrl: "/api/folders/reorder",
+  // The inline editor reports rename failures and keeps the draft.
+  notifyRenameFailure: false,
   archiveFallbackFolderId: DEFAULT_FOLDER_ID,
 });

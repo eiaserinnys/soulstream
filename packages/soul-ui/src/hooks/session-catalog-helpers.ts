@@ -239,6 +239,8 @@ export function preserveCatalogSessionList(
   incoming: CatalogState,
   current: CatalogState | null,
 ): CatalogState {
+  if (current?.folderLevels !== undefined) incoming = { ...incoming, folderLevels: current.folderLevels };
+  if (current?.folderRootLevel !== undefined) incoming = { ...incoming, folderRootLevel: current.folderRootLevel };
   if (current?.homeFolderId !== undefined) {
     incoming = { ...incoming, homeFolderId: current.homeFolderId };
   }

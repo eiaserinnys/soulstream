@@ -1,3 +1,4 @@
+import { folderRights, useFolderLevels } from "./folder-rights";
 import { folderErrorText } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
@@ -38,6 +39,7 @@ export function FolderDocumentContextMenu({
   onDelete(item: CatalogBoardItem): Promise<void>;
 }) {
   const { t } = useTranslation();
+  const canManage = folderRights(useFolderLevels(), currentFolderId).manage;
   const [moveItem, setMoveItem] = useState<CatalogBoardItem | null>(null);
   const [deleteItem, setDeleteItem] = useState<CatalogBoardItem | null>(null);
   const [deletePending, setDeletePending] = useState(false);
@@ -45,12 +47,12 @@ export function FolderDocumentContextMenu({
   const actions = useMemo(() => context ? buildDocumentContextMenuActions({
     open: () => onOpen(context.item),
     copyId: () => navigator.clipboard.writeText(context.item.itemId),
-    moveToFolder: () => setMoveItem(context.item),
-    remove: () => {
+    moveToFolder: canManage ? () => setMoveItem(context.item) : undefined,
+    remove: canManage ? () => {
       setDeleteError(null);
       setDeleteItem(context.item);
-    },
-  }) : [], [context, onOpen]);
+    } : undefined,
+  }, t) : [], [context, onOpen, canManage, t]);
   const deleteTitle = deleteItem ? metadataText(deleteItem, "title") : "";
 
   return (
@@ -60,7 +62,7 @@ export function FolderDocumentContextMenu({
         api={api}
         currentFolderId={currentFolderId}
         defaultTargets={defaultTargets}
-        open={moveItem !== null}
+        open={canManage && moveItem !== null}
         source={moveItem ? { kind: "board_item", id: moveItem.id } : undefined}
         onClose={() => setMoveItem(null)}
         onMove={async (target) => {
@@ -69,7 +71,7 @@ export function FolderDocumentContextMenu({
         }}
       />
       <MarkdownDeleteDialog
-        open={deleteItem !== null}
+        open={canManage && deleteItem !== null}
         title={deleteTitle}
         pending={deletePending}
         error={deleteError}

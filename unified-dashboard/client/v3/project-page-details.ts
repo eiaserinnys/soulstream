@@ -79,6 +79,17 @@ export function parseProjectPageDetails(blocks: readonly BlockDto[]): ProjectPag
   };
 }
 
+/** Planner returns the permitted projection even when the page itself is closed. */
+export async function fetchFolderContext(folderId: string, request: typeof fetch = fetch) {
+  const response = await request("/api/planner/folders/" + encodeURIComponent(folderId), { credentials: "same-origin" });
+  if (!response.ok) throw new FolderMessageError("folders.errors.projectContextHttp", { status: response.status });
+  const { page, blocks, canOpenPage, canEditPage } = await response.json() as {
+    page: PageDto; blocks: BlockDto[]; canOpenPage?: boolean; canEditPage?: boolean;
+  };
+  const visible = canOpenPage === false ? [] : blocks;
+  return { ...parseProjectPageDetails(visible), page, blocks: visible, stateVector: "", canOpenPage, canEditPage };
+}
+
 export async function fetchProjectPageDetails(
   pageId: string,
   fetchImplementation: typeof globalThis.fetch = globalThis.fetch,

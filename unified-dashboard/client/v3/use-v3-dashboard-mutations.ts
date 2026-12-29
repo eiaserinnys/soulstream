@@ -1,3 +1,4 @@
+import { folderWriteError, type FolderTranslate } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import { useCallback, type Dispatch, type SetStateAction } from "react";
 import { useDashboardStore, type SessionReviewAcknowledgeResult } from "@seosoyoung/soul-ui";
@@ -22,7 +23,7 @@ export function useV3DashboardMutations({
   selectedPageId: string | null;
   setAcknowledgedReviewIds: Dispatch<SetStateAction<ReadonlySet<string>>>;
   notify(message: string): void;
-  notifyWriteFailure(action: string, error: unknown): string;
+  notifyWriteFailure(action: string, error: unknown, formatDetail?: (t: FolderTranslate, error: unknown) => string): string;
   patchPlannerFolder(folderId: string, update: (task: PlannerFolder) => PlannerFolder): void;
   refreshFolder(folderId: string): void;
 }) {
@@ -34,7 +35,7 @@ export function useV3DashboardMutations({
       refreshFolder(selectedFolderEntry.page.id);
       notify(t("sessions.folderDescriptionSaved"));
     } catch (error) {
-      notifyWriteFailure(t("sessions.saveFolderDescription"), error);
+      notifyWriteFailure(t("sessions.saveFolderDescription"), error, folderWriteError);
       throw error;
     }
   }, [t, api, notify, notifyWriteFailure, refreshFolder, selectedFolderEntry]);

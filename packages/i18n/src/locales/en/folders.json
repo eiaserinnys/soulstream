@@ -196,6 +196,9 @@
     "moveNamed": "Move {{name}}"
   },
   "errors": {
+    "denied": "You don’t have permission for this action.",
+    "conflict": "The folder changed. Check its current state and try again.",
+    "saveFailed": "Couldn’t save the change. Try again.",
     "boardItems": "Couldn't load board items ({{status}})",
     "sameParent": "This folder already belongs to that folder",
     "randomUuid": "This browser must support randomUUID",

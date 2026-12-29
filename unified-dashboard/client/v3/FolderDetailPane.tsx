@@ -1,10 +1,11 @@
-import { folderErrorText } from "./folder-messages";
+import { folderRights, useFolderLevels } from "./folder-rights";
+import { folderWriteError } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import {FolderDetailArchiveDialog} from "./FolderDetailArchiveDialog";
 import { FolderCardSection } from "./FolderCardSection";
 import type { SessionNodeConnectivity } from "@seosoyoung/soul-ui/lib/session-node-connectivity";
 import { useEffect, useMemo, useRef, useState, type RefObject, type ReactNode } from "react";
-import { DashboardIconCap, retainEqualValue, useGlassSurface, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
+import { isSystemFolderId, DashboardIconCap, retainEqualValue, useGlassSurface, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
 import { createPageApiClient } from "@seosoyoung/soul-ui/page";
 import { MoreHorizontal, Star } from "lucide-react";
 import type { PlannerFolder } from "./planner-data";
@@ -189,22 +190,25 @@ export function FolderDetailPane({
   const folderStarLabel = t(folderStar.starred ? "folders.common.removeStar" : "folders.common.addStar");
   const backLabel = parentFolder ? t("folders.workspace.goParent") : t("folders.workspace.backToCards");
   const goBack = () => parentFolder ? onOpenParent(parentFolder) : onReturnToToday();
+  const rights = folderRights(useFolderLevels(), task.folderId);
   const builtIn = (folders.find(folder => folder.id === task.folderId)?.kind ?? "normal") !== "normal";
   const actions = <>
-    <DashboardIconCap
+    {!isSystemFolderId(task.folderId) && <DashboardIconCap
       className="v3-task-detail-star"
       label={folderStarLabel}
       aria-pressed={folderStar.starred}
+      aria-keyshortcuts={folderStar.onReorder ? "ArrowUp ArrowDown" : undefined}
+      onKeyDown={folderStar.onReorder}
       disabled={folderStar.pending}
       tooltip={folderStar.error ? `${folderStarLabel} — ${folderStar.error}` : undefined}
       onClick={() => { void folderStar.toggle(); }}
     >
       <Star className="h-4 w-4" fill={folderStar.starred ? "currentColor" : "none"} aria-hidden="true" />
-    </DashboardIconCap>
-    {!builtIn && onArchiveFolder && <DashboardIconCap label={t("folders.workspace.menu")} onClick={(event) => setFolderMenu({ x: event.clientX, y: event.clientY })}>
+    </DashboardIconCap>}
+    {!builtIn && rights.manage && onArchiveFolder && <DashboardIconCap label={t("folders.workspace.menu")} onClick={(event) => setFolderMenu({ x: event.clientX, y: event.clientY })}>
       <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
     </DashboardIconCap>}
-    <V3ContextMenu target={builtIn ? null : folderMenu} onClose={() => setFolderMenu(null)} actions={onArchiveFolder ? [{
+    <V3ContextMenu target={builtIn || !rights.manage ? null : folderMenu} onClose={() => setFolderMenu(null)} actions={onArchiveFolder ? [{
       label: t("folders.archive.action"),
       separatorBefore: true,
       destructive: true,
@@ -218,16 +222,17 @@ export function FolderDetailPane({
       className={`v3-detail-pane${inline ? " v3-detail-pane--inline" : " border border-glass-border glass-strong glass-chrome lg-rim"}`}
       data-liquid-glass-webgl={webglActive ? "true" : undefined}
     >
-      <FolderPanelHeader title={task.page.title} onRename={builtIn ? undefined : onRenameFolderTitle} inline={inline}
+      <FolderPanelHeader title={task.page.title} onRename={builtIn || !rights.edit ? undefined : onRenameFolderTitle} inline={inline}
         startChatRef={startChatRef} startChatPending={chatPending}
-        onStartChat={() => setChatDialogFolderId(task.folderId)}
+        onStartChat={rights.use ? () => setChatDialogFolderId(task.folderId) : undefined}
         backLabel={backLabel} onBack={goBack} status={{value:task.status,icon:status.icon,label:status.label}} actions={actions}/>
+      {folderStar.error && <p role="alert" className="v3-project-star-error">{t("sessions.starFolderError", { detail: folderStar.error })}</p>}
       {chatRequested && !chatPending ? (
         <SessionSuccessionModal
           startFresh
           returnFocusRef={startChatRef}
           folderTitle={task.page.title}
-          folderPageId={task.page.id}
+          folderPageId={task.canOpenPage === false || task.canEditPage === false ? "" : task.page.id}
           folderId={task.folderId}
           contextItems={contextItems}
           documentOptions={boardDocuments}
@@ -247,7 +252,7 @@ export function FolderDetailPane({
       ) : null}
       <FolderDetailArchiveDialog open={!builtIn && archiveOpen} onOpenChange={setArchiveOpen} title={task.page.title} error={archiveError} onArchive={() => {
         if (!onArchiveFolder) return;
-        void onArchiveFolder().then(() => setArchiveOpen(false)).catch((error: unknown) => setArchiveError(folderErrorText(t, error)));
+        void onArchiveFolder().then(() => setArchiveOpen(false)).catch((error: unknown) => setArchiveError(folderWriteError(t, error)));
       }}/>
       <div ref={ownScrollRef} className="v3-detail-scroll">
         <div className="v3-task-detail-layout">
@@ -261,7 +266,8 @@ export function FolderDetailPane({
           <div className="v3-task-detail-content">
             <section ref={informationSectionRef} className="v3-detail-section" data-task-section="information">
               <div className="v3-detail-section-head"><h3>{t("folders.sections.information")}</h3></div>
-              <FolderDescriptionPanel markdown={description} onSave={onSaveDescription} />
+              {task.canOpenPage !== false && (description || task.canEditPage !== false) &&
+                <FolderDescriptionPanel markdown={description} readOnly={task.canEditPage === false} onSave={onSaveDescription} />}
               {folderSections}
             </section>
 

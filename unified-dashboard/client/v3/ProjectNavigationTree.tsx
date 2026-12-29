@@ -1,3 +1,4 @@
+import { useCanEditRoot, canReorderFolder, useFolderLevels } from "./folder-rights";
 import { useTranslation } from "react-i18next";
 import "./v3-project-star.css";
 import { FolderNameRowContent } from "./FolderNameRowContent";
@@ -81,17 +82,19 @@ function ProjectTreeBody({
     siblings.push(folder.id);
     idsByParent.set(parentId, siblings);
   }
+  const rootEditable = useCanEditRoot();
+  const levels = useFolderLevels();
   const rootDrop = useFolderRootDropSurface(idsByParent.get(null) ?? []);
   const folderDragActive = useFolderDragActive();
   return (
     <>
-      <div
+      {rootEditable && rootIds.every(id => canReorderFolder(levels, rootEditable, id, null)) && <div
         ref={rootDrop.setNodeRef}
         className={`v3-project-root-drop${folderDragActive ? " is-visible" : ""}${rootDrop.isOver ? " is-drop-target" : ""}`}
         data-testid="v3-project-root-drop"
       >
         {t("folders.navigation.moveRoot")}
-      </div>
+      </div>}
       <div className="v3-project-tree-root" data-testid="v3-project-tree-root">
         <FolderSortableContext ids={rootIds}>
           {roots.map((node) => (
@@ -133,6 +136,9 @@ function ProjectTreeNode({
   onContextMenu(event: MouseEvent, folder: CatalogFolder): void;
 }) {
   const { t } = useTranslation();
+  const levels = useFolderLevels();
+  const rootEditable = useCanEditRoot();
+  const draggable = siblingIds.every(id => canReorderFolder(levels, rootEditable, id, node.folder.parentFolderId));
   const mine = useDashboardStore(state => state.catalog?.homeFolderId === node.folder.id);
   const builtIn = (node.folder.kind ?? "normal") !== "normal";
   const childIds = node.children.map((child) => child.folder.id);
@@ -143,7 +149,7 @@ function ProjectTreeNode({
     siblingIds,
     childIds,
   };
-  const drag = useFolderDragSurface({ id: node.folder.id, data: dragData });
+  const drag = useFolderDragSurface({ id: node.folder.id, data: dragData, disabled: builtIn || !draggable });
   const active = selectedFolderId === node.folder.id;
   const style = {
     ...drag.style,
@@ -170,7 +176,7 @@ function ProjectTreeNode({
             <DisclosureActionIcon expanded={expanded} />
           </button>
         ) : <span className="v3-project-tree-toggle-spacer" />}
-        {builtIn ? <span aria-hidden="true" /> : <button
+        {builtIn || !draggable ? <span aria-hidden="true" /> : <button
           type="button"
           className="v3-project-drag-handle"
           aria-label={t("folders.navigation.moveNamed", { name: node.folder.name })}

@@ -114,6 +114,22 @@ describe("FolderInlineBoard document context menu", () => {
     clickSync(action!);
   }
 
+  it("omits move and delete for an editor without manage access", async () => {
+    stubFetch(() => undefined);
+    useDashboardStore.getState().setCatalog({
+      folders: [], sessions: {}, boardItems: [documentItem], folderLevels: { "task-1": "edit" },
+    });
+    mountBoard();
+    await vi.waitFor(() => expect(query(".v3-inline-board-row")).toBeTruthy());
+    flushSync(() => query<HTMLElement>(".v3-inline-board-row")!.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 30 }),
+    ));
+    const labels = [...document.body.querySelectorAll('[role="menuitem"]')].map(item => item.textContent?.trim());
+    expect(labels).toHaveLength(2);
+    expect(labels).not.toContain("다른 폴더로 이동");
+    expect(labels).not.toContain("문서 삭제");
+  });
+
   it("shows the first five items and toggles the whole board", async () => {
     renderBoardItems(7);
     await vi.waitFor(() => expect(container!.textContent).toContain("7개"));
@@ -151,9 +167,13 @@ describe("FolderInlineBoard document context menu", () => {
         parentFolderId: null,
         projectPageId: "page-2",
         sortOrder: 0,
+      }, {
+        status: "open", version: 1, archived: false, id: "task-view", name: "읽기 전용",
+        parentFolderId: null, projectPageId: "page-view", sortOrder: 1,
       }],
       sessions: {},
       sessionList: [],
+      folderLevels: { "task-1": "manage", "task-2": "edit", "task-view": "view" },
       boardItems: [documentItem],
     });
     const fetchMock = stubFetch((url, init) => {
@@ -188,6 +208,7 @@ describe("FolderInlineBoard document context menu", () => {
     const findConfirmAction = () => Array.from(document.body.querySelectorAll<HTMLButtonElement>("button"))
       .find((button) => button.textContent?.trim() === "이동");
     expect(targetAction?.disabled).toBe(false);
+    expect(targets!.querySelector<HTMLButtonElement>('button[aria-label="읽기 전용"]')?.disabled).toBe(true);
     expect(findConfirmAction()).not.toBeUndefined();
     clickSync(targetAction!);
     await vi.waitFor(() => expect(findConfirmAction()?.disabled).toBe(false));

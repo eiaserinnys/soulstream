@@ -1,3 +1,4 @@
+import { refreshRejectedFolder } from "./folder-rights";
 import { useCallback } from "react";
 import {
   useDashboardStore,
@@ -21,6 +22,11 @@ import { projectHasContents } from "./project-form-model";
 import { fetchFolderBoardItems } from "./folder-inline-board-api";
 import { cardRequest } from "@seosoyoung/soul-ui/cards/card-api";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+
+async function withFolderRefresh<T>(change: Promise<T>) {
+  try { return await change; }
+  catch (error) { await refreshRejectedFolder(); throw error; }
+}
 
 const readFolders = () => useDashboardStore.getState().catalog?.folders ?? [];
 
@@ -48,21 +54,21 @@ export function useProjectNavigationMutations({
   clearProject(): void;
 }) {
   const onCreateProject = useCallback((title: string, parentFolderId: string | null) => (
-    createProject(title, api, knownPages, notify, parentFolderId)
+    withFolderRefresh(createProject(title, api, knownPages, notify, parentFolderId))
   ), [api, createProject, knownPages, notify]);
 
   const onRenameProject = useCallback(async (folder: CatalogFolder, title: string) => {
-    await renameProjectFolder(folder, title, renameFolderOptimistic, readFolders);
+    await withFolderRefresh(renameProjectFolder(folder, title, renameFolderOptimistic, readFolders));
     patchProjectTitle(folder.id, title);
   }, [patchProjectTitle]);
 
   const onDeleteProject = useCallback(async (folder: CatalogFolder) => {
-    await archiveProjectFolder(folder, archiveFolder, readFolders);
+    await withFolderRefresh(archiveProjectFolder(folder, archiveFolder, readFolders));
     if (selectedFolderId === folder.id) clearProject();
   }, [clearProject, selectedFolderId]);
 
   const onReorderProjects = useCallback((items: CatalogFolderReorderItem[]) => (
-    reorderProjectFolders(items, reorderFoldersOptimistic, readFolders)
+    withFolderRefresh(reorderProjectFolders(items, reorderFoldersOptimistic, readFolders))
   ), []);
 
   const hasProjectContents = useCallback(async (folderId: string): Promise<boolean> => {

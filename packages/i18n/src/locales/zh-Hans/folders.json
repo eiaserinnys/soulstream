@@ -196,6 +196,9 @@
     "moveNamed": "移动 {{name}}"
   },
   "errors": {
+    "denied": "你没有执行此操作的权限。",
+    "conflict": "文件夹已更改。请检查当前状态后重试。",
+    "saveFailed": "无法保存更改。请重试。",
     "boardItems": "无法加载看板项目 ({{status}})。",
     "sameParent": "已在此文件夹中。",
     "randomUuid": "浏览器需要支持 randomUUID。",

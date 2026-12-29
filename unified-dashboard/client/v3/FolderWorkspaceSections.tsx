@@ -1,3 +1,5 @@
+import { folderRights, useFolderLevels } from "./folder-rights";
+import { catalogProjectPage } from "./project-page-actions";
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -28,6 +30,7 @@ export function MemberHomePage({folderId, homeFolderId, children}: {
 }
 
 export function FolderWorkspaceSections({
+  personal = false, canOpenPage = true, canEditPage = true,
   pageOnly = false,
   folder,
   parentFolder,
@@ -51,6 +54,7 @@ export function FolderWorkspaceSections({
   onBlocksChanged,
 }: {
   pageOnly?: boolean;
+  personal?: boolean; canOpenPage?: boolean; canEditPage?: boolean;
   folder: CatalogFolder;
   parentFolder: CatalogFolder | null;
   folders: readonly CatalogFolder[];
@@ -82,8 +86,9 @@ export function FolderWorkspaceSections({
   }>({ status: "loading", data: null, error: null });
   const [cardPages, setCardPages] = useState<Record<string, PageDto>>({});
   const [detailsReload, setDetailsReload] = useState(0);
-  const pageId = folder.projectPageId;
-  const inherited = useProjectContextInheritance({ folderId: pageOnly ? "" : parentFolder?.id ?? "", folders, invalidationKey });
+  const levels = useFolderLevels();
+  const pageId = canOpenPage ? folder.projectPageId : null;
+  const inherited = useProjectContextInheritance({ folderId: pageOnly || !canOpenPage ? "" : parentFolder?.id ?? "", folders, invalidationKey });
 
   const refreshDetails = async () => {
     if (!pageId) return;
@@ -117,7 +122,7 @@ export function FolderWorkspaceSections({
 
   useEffect(() => {
     let active = true;
-    if (pageOnly) return;
+    if (pageOnly || personal) return;
     const missing = [...(parentFolder ? [parentFolder] : []), ...children].filter((item) => item.projectPageId
       && !knownPages.some((page) => page.id === item.projectPageId));
     void Promise.all(missing.map(async (item) => {
@@ -129,15 +134,15 @@ export function FolderWorkspaceSections({
       console.error("[v3/folder] 하위 폴더 페이지 조회 실패", error); // i18n-ignore: Diagnostic log for subfolder reads
     });
     return () => { active = false; };
-  }, [api, children, knownPages, parentFolder, pageOnly]);
+  }, [api, children, knownPages, parentFolder, pageOnly, personal]);
 
   const childTasks = children.map((child) => {
-    const page = knownPages.find((candidate) => candidate.id === child.projectPageId)
+    const page = personal ? catalogProjectPage(child) : knownPages.find((candidate) => candidate.id === child.projectPageId)
       ?? cardPages[child.id];
     if (!page) return null;
     return { folder: child, task: plannerEntryForFolder(child, { ...page, title: child.name }, pageId ?? null) };
   }).filter((entry): entry is { folder: CatalogFolder; task: PlannerFolder } => entry !== null);
-  const parentPage = parentFolder && (knownPages.find((candidate) => candidate.id === parentFolder.projectPageId)
+  const parentPage = parentFolder && (personal ? catalogProjectPage(parentFolder) : knownPages.find((candidate) => candidate.id === parentFolder.projectPageId)
     ?? cardPages[parentFolder.id]);
   const parentTask = parentFolder && parentPage
     ? plannerEntryForFolder(parentFolder, { ...parentPage, title: parentFolder.name }, parentFolder.parentFolderId ?? null)
@@ -151,14 +156,14 @@ export function FolderWorkspaceSections({
             : details.status === "error" ? { status: "error", error: details.error, onRetry: () => setDetailsReload((count) => count + 1) }
               : { status: "loading" }}
           inherited={inherited.status === "ready" ? inherited.data : null}
-          onOpenSettings={onOpenSettings} />
+          onOpenSettings={canEditPage ? onOpenSettings : undefined} />
       ) : null}
 
       {!pageOnly && <section className="v3-child-folders">
         <div className="v3-section-head">
           <h2>{t("folders.workspace.subfolders")}</h2><span>{t("folders.common.itemCount", { total: number.format(children.length) })}</span>
           <span className="v3-spacer" />
-          {folder.kind !== "people_root" && <DashboardIconCap size="small" label={t("folders.common.newFolder")} onClick={onCreateSubfolder}>
+          {folder.kind !== "people_root" && folderRights(levels, folder.id).edit && <DashboardIconCap size="small" label={t("folders.common.newFolder")} onClick={onCreateSubfolder}>
             <FolderPlus className="h-4 w-4" aria-hidden="true" />
           </DashboardIconCap>}
         </div>
@@ -167,7 +172,7 @@ export function FolderWorkspaceSections({
             {parentFolder.kind && parentFolder.kind !== "normal"
               ? <button type="button" onClick={() => onOpenFolder(parentFolder)}>{parentFolder.name}</button>
               : <PlannerFolderCard
-              task={parentTask}
+              task={parentTask} rights={folderRights(levels, parentFolder.id)}
               navigationLabel={t("folders.workspace.parentFolder")}
               sessions={sessions}
               nodeConnectivity={nodeConnectivity}
@@ -180,7 +185,7 @@ export function FolderWorkspaceSections({
             {child.kind && child.kind !== "normal"
               ? <button type="button" onClick={() => onOpenFolder(child)}>{child.name}</button>
               : <PlannerFolderCard
-              task={task}
+              task={task} rights={folderRights(levels, child.id)}
               sessions={sessions}
               nodeConnectivity={nodeConnectivity}
               onOpen={() => onOpenFolder(child)}

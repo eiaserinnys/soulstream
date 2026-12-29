@@ -1,7 +1,11 @@
+import { catalogProjectPage } from "./project-page-actions";
+import { Star } from "lucide-react";
+import { useFolderStar } from "./use-folder-star";
+import { useFolderLevels } from "./folder-rights";
 import { useTranslation } from "react-i18next";
 import "./v3-project-star.css";
 import { useId, useMemo, useState, type CSSProperties } from "react";
-import { DisclosureActionIcon, Input, type CatalogFolder } from "@seosoyoung/soul-ui";
+import { isSystemFolderId, DisclosureActionIcon, Input, type CatalogFolder } from "@seosoyoung/soul-ui";
 import { FolderNameRowContent } from "./FolderNameRowContent";
 import { buildProjectFolderTree, type ProjectFolderTreeNode } from "./project-folders";
 import { V3_CARD_GAP_PX } from "./v3-layout-metrics";
@@ -19,6 +23,7 @@ export interface FolderPickerProps {
 
 export function FolderPicker({ folders, starredFolderIds, disabledFolderIds, selectedFolderId, pending, onSelect }: FolderPickerProps) {
   const { t } = useTranslation();
+  const personal = useFolderLevels() !== undefined;
   const id = useId();
   const [chosenTab, setChosenTab] = useState<"starred" | "all" | null>(null);
   const [query, setQuery] = useState("");
@@ -55,7 +60,9 @@ export function FolderPicker({ folders, starredFolderIds, disabledFolderIds, sel
           aria-label={t(isExpanded ? "folders.common.collapseNamed" : "folders.common.expandNamed", { name: node.folder.name })} aria-expanded={isExpanded}
           onClick={() => toggle(node.folder.id)}><DisclosureActionIcon expanded={isExpanded} /></button>
           : <span className="v3-project-tree-toggle-spacer" />}
-        <span className="v3-folder-picker-drag-spacer" aria-hidden="true" />
+        {personal && node.folder.projectPageId && !isSystemFolderId(node.folder.id)
+          ? <PickerStar folder={node.folder} starred={starredFolderIds.includes(node.folder.id)} />
+          : <span className="v3-folder-picker-drag-spacer" aria-hidden="true" />}
         <FolderNameRowContent name={node.folder.name} level={depth + 1} active={selected}
           disabled={disabled} onSelect={() => onSelect(node.folder)}/>
       </div>
@@ -73,4 +80,13 @@ export function FolderPicker({ folders, starredFolderIds, disabledFolderIds, sel
       {(tab === "starred" ? starred : filteredRoots).length === 0 ? <p>{t("folders.picker.noMatch")}</p> : null}
     </div>
   </div>;
+}
+function PickerStar({ folder, starred }: { folder: CatalogFolder; starred: boolean }) {
+  const { t } = useTranslation();
+  const star = useFolderStar({ ...catalogProjectPage(folder)!, metadata: { starred } });
+  return <button type="button" className="v3-project-tree-toggle"
+    aria-label={t(star.starred ? "folders.planner.unstarFolder" : "folders.planner.starFolder", { name: folder.name })}
+    aria-pressed={star.starred} onKeyDown={star.onReorder} aria-keyshortcuts={star.onReorder ? "ArrowUp ArrowDown" : undefined} disabled={star.pending} onClick={() => void star.toggle()}>
+    <Star aria-hidden="true" fill={star.starred ? "currentColor" : "none"} />
+  </button>;
 }

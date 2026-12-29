@@ -1,5 +1,6 @@
+import { folderErrorStatus, folderErrorText, folderWriteError } from "./folder-messages";
+import { refreshRejectedFolder, useFolderLevels } from "./folder-rights";
 import {CardRulesField,type Rules,type RulesSnapshot} from "./CardRulesField";
-import { folderErrorStatus, folderErrorText } from "./folder-messages";
 import { dictionaries } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -37,7 +38,7 @@ import {
   type ContextSource,
   type ProjectFormValue,
 } from "./project-form-model";
-import { fetchProjectPageDetails, type ProjectPageDetails } from "./project-page-details";
+import { fetchFolderContext, fetchProjectPageDetails, type ProjectPageDetails } from "./project-page-details";
 import { descriptionMarkdown } from "./folder-workspace-run-model";
 import { useProjectContextInheritance } from "./use-project-context-inheritance";
 import type { ProjectContextInheritance } from "./project-context-inheritance";
@@ -93,6 +94,9 @@ export function ProjectDialog({
   const [modelValid, setModelValid] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [dialogError, setDialogError] = useState<{ key: string; cause: unknown } | null>(null);
+  const levels = useFolderLevels();
+  const personal = levels !== undefined;
+  const [pageEditable, setPageEditable] = useState(false);
   const builtIn = target?.mode === "edit" && (target.folder.kind ?? "normal") !== "normal";
   const parentFolderId = target?.mode === "create" ? target.parentFolderId : target?.folder.parentFolderId ?? null;
   const parentName = target?.mode === "create"
@@ -130,6 +134,7 @@ export function ProjectDialog({
       ? target.parentFolderId === null ? withOwnSources(next) : next
       : target.folder.parentFolderId ? next : withOwnSources(next);
     if (target.mode === "create") {
+      setPageEditable(levels == null);
       setPrevious(EMPTY_DETAILS);
       setValue(ownWhenRoot(emptyProjectFormValue()));
       setLoading(false);
@@ -144,9 +149,11 @@ export function ProjectDialog({
       if(active && Array.isArray(data.presetIds)){setSnapshot(data);setRules(data.settings.cardRules);}
     }).catch(()=>{if(active)setSnapshot(undefined);});
     const pageId = target.folder.projectPageId ?? target.folder.id;
-    void fetchProjectPageDetails(pageId, request).then((snapshot) => {
+    void (personal ? fetchFolderContext(target.folder.id, request) : fetchProjectPageDetails(pageId, request)).then((snapshot) => {
+      if (active) setPageEditable(!("canEditPage" in snapshot) || snapshot.canEditPage !== false);
       if (!active) return;
-      const loaded = ownWhenRoot(projectFormValueFromDetails(target.folder.name, descriptionMarkdown(snapshot.page, snapshot.blocks), snapshot));
+      const currentName = personal ? useDashboardStore.getState().catalog?.folders.find(f => f.id === target.folder.id)?.name : undefined;
+      const loaded = ownWhenRoot(projectFormValueFromDetails(currentName ?? target.folder.name, descriptionMarkdown(snapshot.page, snapshot.blocks), snapshot));
       setPrevious(snapshot);
       setValue(loaded);
       if (initialEditor === "reference-add") openEditor({ index: null, value: NEW_REFERENCE }, null);
@@ -157,18 +164,18 @@ export function ProjectDialog({
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [initialEditor, reload, request, target]);
+  }, [initialEditor, reload, request, target, personal, levels == null]);
 
   const visibleError = dialogError
-    ? t(dialogError.key, { detail: folderErrorText(t, dialogError.cause) }) : error;
+    ? t(dialogError.key, { detail: personal || (dialogError.cause as {status?:number})?.status ? folderWriteError(t, dialogError.cause) : folderErrorText(t, dialogError.cause) }) : error;
   const newFolderLabel = createLabel && createLabel !== dictionaries.ko.folders.common.newFolder
     ? createLabel : t("folders.common.newFolder");
   const creating = target?.mode === "create" && !createdFolder;
   const title = editor
     ? editor.index === null ? t("folders.settings.addReference") : t("folders.settings.editReference")
     : creating ? newFolderLabel : t("folders.dialog.title");
-  const canSubmit = !loadError && isProjectFormValid(value)
-    && (value.sessionDefaults.source === "inherit" || modelValid);
+  const canSubmit = !loadError && (pageEditable ? isProjectFormValid(value) : !!value.title.trim())
+    && (!pageEditable || value.sessionDefaults.source === "inherit" || modelValid);
 
   const confirmEditor = () => {
     if (!editor) return;
@@ -202,7 +209,13 @@ export function ProjectDialog({
         if (!response.ok) {
           const code = result.detail?.error?.code ?? result.error?.code ?? result.code;
           setError(code === "BUILT_IN_FOLDER" ? t("admin.multi.builtIn") : code === "TITLE_TAKEN"
-            ? t("admin.multi.taken") : result.detail?.error?.message ?? response.statusText);
+            ? t("admin.multi.taken") : folderWriteError(t, response));
+          if (response.status === 409) {
+            const latest = await (request ?? fetch)("/api/folders/" + folder.id + "/card-rules").catch(() => null);
+            const updated: RulesSnapshot | null = latest?.ok ? await latest.json().catch(() => null) : null;
+            if (updated && Array.isArray(updated.presetIds)) setSnapshot(updated);
+            await refreshRejectedFolder();
+          }
           return;
         }
         setSnapshot({...snapshot,settings,version:result.folder.version});
@@ -212,7 +225,7 @@ export function ProjectDialog({
         await onRename(folder, value.title.trim());
         folder = { ...folder, name: value.title.trim() };
       }
-      await onSaveContext(folder.projectPageId ?? folder.id, previous, value, attempt.current);
+      if (pageEditable) await onSaveContext(folder.projectPageId ?? folder.id, previous, value, attempt.current);
       onSaved(folder);
       onClose();
     } catch (cause) {
@@ -238,6 +251,7 @@ export function ProjectDialog({
           <span aria-hidden="true">{editor ? editor.index === null ? <Plus /> : <Pencil /> : <SlidersHorizontal />}</span>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
+        {visibleError ? <V3ErrorNotice className="mx-[18px] mt-4 shrink-0" message={visibleError} /> : null}
         <DialogPanel className="v3-succession-body" scrollFade={false}>
           {editor ? <ReferencePicker request={request} value={editor.value} disabled={pending}
             selectorOpen={treeOpen} onSelectorOpenChange={setTreeOpen} onSelectorStatusChange={setTreeStatus}
@@ -247,7 +261,7 @@ export function ProjectDialog({
               <V3ErrorNotice message={t("folders.dialog.loadError")} detail={folderErrorStatus(t, loadError)}
                 onRetry={() => setReload((count) => count + 1)} />
             ) : (
-              <FolderSettingsForm builtIn={builtIn} key={target?.mode === "edit" ? target.folder.id : "create"}
+              <FolderSettingsForm pageEditable={pageEditable} builtIn={builtIn} key={target?.mode === "edit" ? target.folder.id : "create"}
                 rulesField={snapshot && <CardRulesField value={rules} presetIds={snapshot.presetIds} disabled={pending} onChange={setRules}/>}
                 value={value} disabled={pending} root={root} parentName={parentName} inherited={inherited}
                 assignment={assignment} onChange={setValue} onModelValidityChange={setModelValid} onError={setError}
@@ -256,7 +270,6 @@ export function ProjectDialog({
                   : { index, value: value.atomReferences[index] }, element)} />
             )}
           </div>
-          {visibleError ? <p className="v3-project-star-error" role="alert" data-v3-selectable-content="true">{visibleError}</p> : null}
         </DialogPanel>
         <DialogFooter className="v3-succession-footer">
           {editor ? <>
@@ -285,7 +298,8 @@ function GrowingTextarea({ value, label, placeholder, disabled, onChange }: {
     value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} />;
 }
 
-function FolderSettingsForm({ builtIn, rulesField, value, disabled, root, parentName, inherited, assignment, onChange, onModelValidityChange, onError, onEditReference }: {
+function FolderSettingsForm({ pageEditable, builtIn, rulesField, value, disabled, root, parentName, inherited, assignment, onChange, onModelValidityChange, onError, onEditReference }: {
+  pageEditable: boolean;
   rulesField?:React.ReactNode;
   builtIn: boolean;
   value: ProjectFormValue;
@@ -328,6 +342,7 @@ function FolderSettingsForm({ builtIn, rulesField, value, disabled, root, parent
         onChange={(event) => onChange({ ...value, title: event.target.value })} />
       {builtIn && <span className="text-sm text-muted-foreground">{t("admin.multi.builtIn")}</span>}
     </label>
+    {pageEditable && <>
     <label className="v3-creation-text-field">
       <strong>{t("folders.settings.description")}</strong>
       <GrowingTextarea label={t("folders.settings.description")} value={value.description} disabled={disabled}
@@ -357,7 +372,9 @@ function FolderSettingsForm({ builtIn, rulesField, value, disabled, root, parent
         onEdit={(index, element) => onEditReference(index, element)}
         onRemove={(index) => onChange({ ...value, atomReferences: value.atomReferences.filter((_, i) => i !== index) })} />
     </section>
+    </>}
     {rulesField}
+    {pageEditable && <>
     <section className="v3-folder-settings-section" data-section="defaults">
       <div className="v3-context-section-head">
         <strong>{t("folders.settings.sessionDefaults")}</strong>
@@ -374,5 +391,6 @@ function FolderSettingsForm({ builtIn, rulesField, value, disabled, root, parent
           ? <p className="v3-inherited-value"><ContextSourceMark name={inheritedDefaults.source.folderName} /><span>{inheritedDefaultsLabel}</span></p>
           : nothingInherited}
     </section>
+    </>}
   </fieldset>;
 }

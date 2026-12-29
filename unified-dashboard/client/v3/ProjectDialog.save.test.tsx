@@ -93,6 +93,40 @@ describe("folder settings save", () => {
     expect(button("저장").disabled).toBe(false);
   });
 
+  it("keeps the draft and conflict notice while refreshing the rules version", async () => {
+    const writes: unknown[] = [];
+    let reads = 0;
+    const request = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PUT") {
+        writes.push(JSON.parse(String(init.body)));
+        return writes.length === 1 ? Response.json({}, { status: 409 }) : Response.json({ folder: { version: 3 } });
+      }
+      return Response.json({ settings: {}, version: ++reads, presetIds: [] });
+    }) as typeof fetch;
+    const onSaveContext = vi.fn().mockResolvedValue(undefined);
+    flushSync(() => root.render(<ProjectDialog target={{ mode: "edit", folder }} folders={[folder]}
+      onClose={vi.fn()} onCreateIdentity={vi.fn()} onRename={vi.fn()} onSaveContext={onSaveContext}
+      onSaved={vi.fn()} request={request} />));
+    const preset = () => [...document.body.querySelectorAll("button")].find(candidate =>
+      candidate.textContent?.trim() === "independent-review@1");
+    await vi.waitFor(() => expect(preset()).toBeTruthy());
+    type(field<HTMLTextAreaElement>('textarea[aria-label="지침"]'), "Draft guidance");
+    flushSync(() => preset()?.click());
+    flushSync(() => button("저장").click());
+    await vi.waitFor(() => expect(reads).toBe(2));
+    await vi.waitFor(() => expect(button("저장").disabled).toBe(false));
+    const notice = field('[role="alert"]');
+    const scroller = field('[data-slot="dialog-panel-scroll"]');
+    expect(notice.textContent).toBeTruthy();
+    expect(scroller.contains(notice)).toBe(false);
+    expect(notice.compareDocumentPosition(scroller) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(field<HTMLTextAreaElement>('textarea[aria-label="지침"]').value).toBe("Draft guidance");
+    expect(preset()?.getAttribute("aria-pressed")).toBe("true");
+    flushSync(() => button("저장").click());
+    await vi.waitFor(() => expect(onSaveContext).toHaveBeenCalled());
+    expect(writes).toMatchObject([{ expectedVersion: 1 }, { expectedVersion: 2 }]);
+  });
+
   it("clears the model when the node changes and saves it that way", async () => {
     const onSaveContext = vi.fn().mockResolvedValue(undefined);
     render(onSaveContext);

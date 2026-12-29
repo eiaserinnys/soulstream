@@ -1,5 +1,5 @@
 import { previewMove, type MoveAccessLoss } from "./move-access-preview";
-import { folderErrorText } from "./folder-messages";
+import { folderErrorText, folderWriteError } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import { useCallback, useState } from "react";
 import type { CatalogFolder } from "@seosoyoung/soul-ui";
@@ -55,7 +55,7 @@ export function useFolderParentMoveController({
       setFolder(null);
     })().catch((cause: unknown) => {
       setWarning(null);
-      setError(t("folders.errors.folderMove", { detail: folderErrorText(t, cause) }));
+      setError(t("folders.errors.folderMove", { detail: folderWriteError(t, cause) }));
     }).finally(() => {
       setPending(false);
     });

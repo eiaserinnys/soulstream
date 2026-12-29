@@ -7,10 +7,11 @@ import { flushSync } from "react-dom";
 import { type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mergeCatalogSessionsDelta } from "../../../packages/soul-ui/src/hooks/session-catalog-helpers";
+import { mergeCatalogSessionsDelta, preserveCatalogSessionList } from "../../../packages/soul-ui/src/hooks/session-catalog-helpers";
 import { useDashboardStore, type CatalogFolder, type CatalogFolderReorderItem } from "@seosoyoung/soul-ui";
 
 import { resetFolderStarChangesForTest } from "./folder-star-store";
+import { dashboardAccess, isRootCreateShortcut } from "./folder-rights";
 import { V3Navigation } from "./V3Navigation";
 import { createDomView } from "../tests/dom_test_helpers";
 
@@ -37,6 +38,53 @@ vi.mock("./ProjectNavigationTree", async importOriginal => {
 });
 
 describe("V3Navigation frame contract", () => {
+  it.each([["manage", "use"], ["edit", "manage"]] as const)(
+    "rejects a move with %s on the folder and %s at the root", async (level, folderRootLevel) => {
+      const folders = [folder("parent", "Parent"), { ...folder("p", "Project"), parentFolderId: "parent" }];
+      const reorder = vi.fn();
+      const request = vi.fn();
+      vi.stubGlobal("fetch", request);
+      try {
+        useDashboardStore.setState({ catalog: { folders, sessions: {}, folderLevels: { p: level }, folderRootLevel } });
+        flushSync(() => root.render(navigation({ folders, onReorderProjects: reorder })));
+        await sidebarDrop.run!([{ id: "p", parentFolderId: null, sortOrder: 0 }]);
+        expect(request).not.toHaveBeenCalled();
+        expect(reorder).not.toHaveBeenCalled();
+      } finally { useDashboardStore.setState({ catalog: null }); }
+    },
+  );
+
+  it.each([
+    ["none", false], ["view", false], ["use", false], ["edit", true],
+    ["manage", true], [null, true], [undefined, true],
+  ] as const)("applies root level %s to creation and the drop target", (folderRootLevel, allowed) => {
+    const folders = [folder("p", "Project")];
+    const catalog = { folders, sessions: {}, folderLevels: { p: "manage" as const }, folderRootLevel };
+    try {
+      useDashboardStore.setState({ catalog });
+      flushSync(() => root.render(navigation({ folders })));
+      expect(isRootCreateShortcut(new KeyboardEvent("keydown", { key: "C" }), allowed)).toBe(allowed);
+      expect(container.querySelector(".v3-nav-foot")?.textContent?.includes("C")).toBe(allowed);
+      expect(!!container.querySelector(".v3-new-project-trigger")).toBe(allowed);
+      expect(!!container.querySelector('[data-testid="v3-project-root-drop"]')).toBe(allowed);
+      expect(preserveCatalogSessionList({ folders, sessions: {} }, catalog).folderRootLevel).toBe(folderRootLevel);
+    } finally { useDashboardStore.setState({ catalog: null }); }
+  });
+
+  it.each([["manage", "view"], ["view", "manage"]] as const)(
+    "blocks the whole sibling drag for root %s and sibling %s", async (folderRootLevel, sibling) => {
+      const folders = [folder("p", "Project"), folder("q", "Other")];
+      const reorder = vi.fn();
+      try {
+        useDashboardStore.setState({ catalog: { folders, sessions: {}, folderLevels: { p: "manage", q: sibling }, folderRootLevel } });
+        flushSync(() => root.render(navigation({ folders, onReorderProjects: reorder })));
+        expect(container.querySelector(".v3-project-drag-handle")).toBeNull();
+        await sidebarDrop.run!([{ id: "p", parentFolderId: null, sortOrder: 1 }, { id: "q", parentFolderId: null, sortOrder: 0 }]);
+        expect(reorder).not.toHaveBeenCalled();
+      } finally { useDashboardStore.setState({ catalog: null }); }
+    },
+  );
+
   let container: HTMLDivElement;
   let root: Root;
 
@@ -58,6 +106,35 @@ describe("V3Navigation frame contract", () => {
     container.remove();
     document.body.replaceChildren();
     resetFolderStarChangesForTest();
+  });
+
+  it.each([[true,true], [true,false], [false,true], [false,false]])(
+    "uses status for Planner (admin %s, enabled %s)", (isAdmin, canUsePlanner) => {
+      const access = dashboardAccess({ isAdmin, canUsePlanner });
+      flushSync(() => root.render(navigation({ showPlanner: access.showPlanner })));
+      expect(!!container.querySelector('[data-testid="v3-starred-tasks"]')).toBe(canUsePlanner);
+      expect(access.assistantAdmin).toBe(isAdmin);
+      flushSync(() => root.render(navigation({ showPlanner: dashboardAccess({isAdmin,canUsePlanner:!canUsePlanner}).showPlanner })));
+      expect(!!container.querySelector('[data-testid="v3-starred-tasks"]')).toBe(!canUsePlanner);
+    });
+
+  it("lets a viewer star a closed folder from its menu and rolls back a refusal", async () => {
+    const folders = [{ ...folder("p", "Project"), projectPageId:"closed" }];
+    const request = vi.fn(async () => Response.json({ detail: "raw refusal" }, {status:403}));
+    vi.stubGlobal("fetch", request);
+    useDashboardStore.setState({catalog:{ folders, sessions:{}, folderLevels:{p:"view"} }});
+    try {
+      flushSync(() => root.render(navigation({folders})));
+      const row = container.querySelector('[data-testid="v3-project-row-p"]')!;
+      expect(row.querySelector(".v3-project-drag-handle")).toBeNull();
+      flushSync(() => row.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true})));
+      const menu = container.querySelector('[data-testid="v3-context-menu"]')!;
+      expect(menu.textContent).not.toMatch(/새 폴더|폴더 설정|보관/);
+      flushSync(() => Array.from(menu.querySelectorAll("button")).find(b=>b.textContent==="별표 추가")!.click());
+      await vi.waitFor(()=>expect(container.querySelector('[role="alert"]')?.textContent).toContain("권한"));
+      expect(menu.textContent).toContain("별표 추가");
+      expect(request).toHaveBeenCalledExactlyOnceWith("/api/pages/closed/starred",expect.objectContaining({method:"PATCH"}));
+    } finally { useDashboardStore.setState({catalog:null}); }
   });
 
   it("keeps folders and cards available without planner navigation", () => {

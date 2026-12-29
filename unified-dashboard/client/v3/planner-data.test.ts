@@ -44,10 +44,12 @@ describe("unified folder planner API", () => {
     const fetchPlanner = vi.fn(async () => ({
       folder: folder("folder-a"), page: page("folder-a-page"), blocks: [], sections: [], cards: [],
       subfolders: { items: [folder("child")], nextCursor: "sub-next" },
+      canOpenPage: false, canEditPage: false,
       sessions: { items: [{ agentSessionId: "session-a" }], nextCursor: "session-next" },
     }));
     const result = await loadFolderPlanner(api, "folder-a", page("folder-a-page"), { fetchPlanner });
     expect(result).toMatchObject({
+      canOpenPage: false, canEditPage: false,
       subfolders: [{ id: "child" }], nextSubfolderCursor: "sub-next",
       sessions: { items: [{ agentSessionId: "session-a" }], nextCursor: "session-next" },
     });
@@ -69,6 +71,7 @@ describe("unified folder planner API", () => {
   it("opens a folder by its identity without reading an old task route", async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({
       folder: folder("folder-a"), page: page("folder-a-page"), blocks: [], sections: [], cards: [],
+      canOpenPage: true, canEditPage: false,
       subfolders: { items: [], nextCursor: null },
       sessions: { items: [], nextCursor: null },
     }), { headers: { "Content-Type": "application/json" } }));
@@ -76,6 +79,7 @@ describe("unified folder planner API", () => {
     try {
       const result = await loadPlannerFolderById(api, "folder-a");
       expect(result).toMatchObject({ folderId: "folder-a", page: { id: "folder-a-page" } });
+      expect(result).toMatchObject({ canOpenPage: true, canEditPage: false });
       expect(fetcher).toHaveBeenCalledWith("/api/planner/folders/folder-a", expect.any(Object));
       await loadPlannerFolderById(api,"folder-a",{includeCompleted:false});
       expect(fetcher).toHaveBeenLastCalledWith("/api/planner/folders/folder-a?includeCompleted=false",expect.any(Object));

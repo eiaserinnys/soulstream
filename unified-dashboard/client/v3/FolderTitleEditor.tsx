@@ -1,4 +1,4 @@
-import { folderErrorText } from "./folder-messages";
+import { folderErrorText, folderWriteError } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 
@@ -59,7 +59,11 @@ export function FolderTitleEditor({
       setEditing(false);
     } catch (cause) {
       restoreFocus.current = false;
-      setError(t("folders.title.error", { detail: folderErrorText(t, cause) }));
+      const status = (cause as { status?: number } | null)?.status;
+      const detail = status === 403 || status === 409
+        ? folderWriteError(t, cause)
+        : folderErrorText(t, cause);
+      setError(t("folders.title.error", { detail }));
     } finally {
       savingRef.current = false;
       setSaving(false);

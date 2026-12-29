@@ -1,3 +1,4 @@
+import { folderRights, useFolderLevels } from "./folder-rights";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DashboardIconCap, FrameLoading, type CatalogFolder } from "@seosoyoung/soul-ui";
@@ -52,6 +53,7 @@ export function FolderCardSection({
   const sectionId = useId();
   const number = new Intl.NumberFormat(i18n.resolvedLanguage);
   const [adding, setAdding] = useState(false);
+  const canCreate = folderRights(useFolderLevels(), folderId).use;
   const [createdIds, setCreatedIds] = useState<string[]>([]);
   const [includeCompleted, setIncludeCompleted] = useState(false);
   const [completedOpen, setCompletedOpen] = useState(true);
@@ -124,11 +126,11 @@ export function FolderCardSection({
         <span className="v3-folder-completed-track" aria-hidden="true"><i /></span>
         {t("folders.cards.includeCompleted")}
       </button>
-      <DashboardIconCap size="small" label={t("folders.cards.new")} onClick={() => setAdding(true)}>
+      {canCreate && <DashboardIconCap size="small" label={t("folders.cards.new")} onClick={() => setAdding(true)}>
         <Plus className="h-4 w-4" aria-hidden="true" />
-      </DashboardIconCap>
+      </DashboardIconCap>}
     </div>
-    {adding ? <CardCreateDialog
+    {canCreate && adding ? <CardCreateDialog
       folders={folders}
       initialFolderId={folderId}
       onCreated={id => setCreatedIds(ids => [...ids, id])}
