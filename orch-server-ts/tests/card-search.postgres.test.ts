@@ -315,7 +315,7 @@ it("ranks one and two common indexed words in a 4,000-card board without timing 
   await db.sql`INSERT INTO folders(id,name) VALUES ('common-words','Common words')`;
   await db.sql`INSERT INTO cards(id,number,folder_id,title,request,brief,items,position_key,status)
     SELECT 'common-' || i, 30000 + i, 'common-words', 'Card title ' || i,
-      'boardcommon ' || CASE WHEN i % 2 = 0 THEN 'boardhalf ' ELSE '' END ||
+      'boardcommon 카드 follow-up 사용자 ' || CASE WHEN i % 2 = 0 THEN 'boardhalf 검색 ' ELSE '' END ||
         (SELECT string_agg(substr(md5((i * 1000 + k)::text), 1, 6), ' ') FROM generate_series(1,430) k),
       (SELECT string_agg(substr(md5((i * 7000 + k)::text), 1, 6), ' ') FROM generate_series(1,285) k),
       jsonb_build_array(jsonb_build_object('title', 'Checklist ' || i)),
@@ -325,7 +325,7 @@ it("ranks one and two common indexed words in a 4,000-card board without timing 
     SELECT 'common-comment-' || i,'common-' || (1 + i % 4000),'agent','comment',
       'unrelated discussion for card ' || i
     FROM generate_series(1,20000) AS i`;
-  await db.sql`UPDATE cards SET items='[{"title":"boardcommon boardhalf"}]' WHERE id='common-2'`;
+  await db.sql`UPDATE cards SET items='[{"title":"boardcommon boardhalf 카드 검색 follow-up 사용자"}]' WHERE id='common-2'`;
   await db.sql`ANALYZE cards`;
   await db.sql`ANALYZE card_comments`;
   const app = Fastify();
@@ -334,7 +334,7 @@ it("ranks one and two common indexed words in a 4,000-card board without timing 
     accessProvider: { resolveAccess: () => ({ restricted: true, allowedFolderIds: ["common-words"] }) },
   });
   try {
-    for (const term of ["boardcommon", "boardcommon boardhalf"]) {
+    for (const term of ["boardcommon", "boardcommon boardhalf", "카드", "카드 검색", "사용자", "follow-up", "follow-up 카드"]) {
       const start = performance.now();
       const response = await app.inject("/api/cards/search?" + new URLSearchParams({ q: term, folderId: "common-words", limit: "10" }));
       const elapsed = Math.round(performance.now() - start);
@@ -351,21 +351,48 @@ it("ranks one and two common indexed words in a 4,000-card board without timing 
   }
 }, 120000);
 
-it("keeps indexed word boundaries and field priorities aligned with text_search_terms", async () => {
-  const cases = ["boundaryword", "prboundaryword", "boundarywords", "確認boundaryword済",
-    "before…boundaryword", "before_boundaryword", "ｂｏｕｎｄａｒｙｗｏｒｄ", "éboundaryword", "boundarywordé"];
-  await db.sql`INSERT INTO folders(id,name) VALUES ('word-boundaries','Word boundaries')`;
+it.each([
+  { term: "boundaryword", cases: ["boundaryword", "prboundaryword", "boundarywords", "確認boundaryword済",
+    "before…boundaryword", "before_boundaryword", "ｂｏｕｎｄａｒｙｗｏｒｄ", "éboundaryword", "boundarywordé"] },
+  { term: "카드", cases: ["카드", "작업카드정보", "카 드", "카드".normalize("NFD"), "카", "드", "카 🙂 드"] },
+  { term: "카", cases: ["카", "카드", "작업카", "카ABC드", "카".normalize("NFD"), "ABC카드", "카•드"] },
+  { term: "カ", cases: ["カ", "カナ", "ナカ", "カ・ナ", "カ゠ナ", "ｶ･ﾅ", "LatinカLatin"] },
+  { term: "사용자", cases: ["사용자", "사용자명", "사용 용자", "사용", "용자", "사 용 자"] },
+  { term: "카드 검색", cases: ["카드 검색", "카드검색", "카드서랍", "전체검색", "카 드 검 색", "카드_검색"] },
+  { term: "follow-up", cases: ["follow-up", "Ｆｏｌｌｏｗ‑Ｕｐ", "up then follow", "follow_up", "followed-up",
+    "follow only", "up only", "followup", "先follow後up期"] },
+  { term: "follow-up 카드", cases: ["follow-up 카드", "follow up 카드", "follow 카드", "follow-up 카 드", "up 카드"] },
+  { term: "café", cases: ["café", "cafe", "café".normalize("NFD"), "précafé", "이café곳", "café́"] },
+])("matches indexed field priorities for $term against text_search_terms", async ({ term, cases }) => {
+  const folder = "word-boundaries-" + term;
+  await db.sql`INSERT INTO folders(id,name) VALUES (${folder},${folder})`;
   for (const [i, request] of cases.entries()) {
-    const id = "boundary-" + i;
+    const id = folder + "-" + i;
     await db.sql`INSERT INTO cards(id,folder_id,title,request,brief,position_key,status)
-      VALUES (${id},'word-boundaries','Boundary',${request},'boundaryword',${id},'todo')`;
+      VALUES (${id},${folder},'Boundary',${request},${term},${id},'todo')`;
   }
+  const tokens = term.split(" ");
   const oracle = await db.sql<{ id: string; source: string }[]>`
-    SELECT id, CASE WHEN text_search_terms(request) @> ARRAY['boundaryword'] THEN 'request' ELSE 'brief' END AS source
-    FROM cards WHERE folder_id='word-boundaries' ORDER BY id`;
-  const result = await repo.searchCards(query("boundaryword", {
-    matchMode: "indexed", folderId: "word-boundaries", allowedFolderIds: ["word-boundaries"],
+    SELECT id, CASE WHEN EXISTS (
+      SELECT 1 FROM unnest(${tokens}::text[]) AS input(token)
+      WHERE text_search_terms(request) @> text_search_terms(token)
+    ) THEN 'request' ELSE 'brief' END AS source
+    FROM cards WHERE folder_id=${folder} ORDER BY id`;
+  const result = await repo.searchCards(query(term, {
+    matchMode: "indexed", folderId: folder, allowedFolderIds: [folder],
   }));
   expect(result.rows.map((row) => ({ id: row.id, source: row.match_source }))
     .sort((a, b) => a.id.localeCompare(b.id))).toEqual(oracle);
+});
+
+it("requires all indexed terms in the same field for a single search token", async () => {
+  await db.sql`INSERT INTO folders(id,name) VALUES ('separate-terms','Separate terms')`;
+  await db.sql`INSERT INTO cards(id,folder_id,title,request,brief,position_key,status) VALUES
+    ('split-terms','separate-terms','Boundary','follow','up','split-terms','todo'),
+    ('joined-terms','separate-terms','Boundary','follow','up and follow','joined-terms','todo')`;
+  const result = await repo.searchCards(query("follow-up", {
+    matchMode: "indexed", folderId: "separate-terms", allowedFolderIds: ["separate-terms"],
+  }));
+  expect(result.rows.map(({ id, match_source }) => ({ id, match_source })))
+    .toEqual([{ id: "joined-terms", match_source: "brief" }]);
 });

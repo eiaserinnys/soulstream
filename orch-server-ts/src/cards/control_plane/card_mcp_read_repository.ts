@@ -414,20 +414,38 @@ const cardSearchBody = `c.request || ' ' || c.brief || ' ' || COALESCE(c.outcome
 const questionSearchBody = "COALESCE(q.title, '') || ' ' || q.text || ' ' || COALESCE(q.answer, '')";
 const reportSearchBody = "r.title || ' ' || r.body";
 
-// An ASCII alphanumeric term cannot span a word boundary. Use migration 052's
-// delimiter and CJK classes to locate such terms without building a term array.
-const indexedWordBoundary = String.raw`U&'[[:space:][:punct:]\0085\2000-\200A\2028\2029‐-‟•…«»·¿×€→★✅、。〈-】〔-〟・\FE0E\FE0F\+01F300-\+01FAFFᄀ-ᇿꥠ-꥿ힰ-퟿가-힣ぁ-ヿ㐀-䶿一-鿿]'`;
+// Match the delimiter and CJK run classes in migration 052. Query terms are
+// already normalized by text_search_terms before building these expressions.
+const cjkCharacters = "ᄀ-ᇿꥠ-꥿ힰ-퟿가-힣ぁ-ヿ㐀-䶿一-鿿";
+const searchDelimiters = String.raw`[:space:][:punct:]\0085\2000-\200A\2028\2029‐-‟•…«»·¿×€→★✅、。〈-】〔-〟・\FE0E\FE0F\+01F300-\+01FAFF`;
+const indexedWordBoundary = `U&'[${searchDelimiters}${cjkCharacters}]'`;
+const indexedCjkBoundary = `U&'([^${cjkCharacters}]|[${searchDelimiters}])'`;
+const indexedFieldPatterns = `
+  ARRAY(
+    SELECT CASE
+      WHEN term COLLATE "C" ~ '^([${cjkCharacters}]){2}$' THEN term
+      WHEN term COLLATE "C" ~ '^[${cjkCharacters}]$'
+        THEN '(^|' || ${indexedCjkBoundary} || ')' || term || '(' || ${indexedCjkBoundary} || '|$)'
+      ELSE '(^|' || ${indexedWordBoundary} || ')' || (
+        SELECT string_agg(
+          CASE WHEN strpos(chr(92) || '.^$|?*+()[]{}', letter) > 0 THEN chr(92) || letter ELSE letter END,
+          '' ORDER BY position
+        )
+        FROM unnest(string_to_array(term, NULL)) WITH ORDINALITY AS letters(letter, position)
+      ) || '(' || ${indexedWordBoundary} || '|$)'
+    END
+    FROM unnest(terms) AS query_term(term)
+  )
+`;
 
 function cardSearchSql(indexed: boolean): string {
   const literal = (field: string) => `strpos(lower(normalize(COALESCE(${field}, ''), NFKC)), lower(t.token)) > 0`;
   const contains = (field: string) => `cardinality(t.terms) > 0 AND
     text_search_terms(${field}) COLLATE "C" @> t.terms`;
   const match = (field: string) => indexed ? contains(field) : literal(field);
-  const coreMatch = (field: string) => indexed ? `
-    CASE WHEN t.word_pattern IS NOT NULL THEN
-      lower(normalize(COALESCE(${field}, ''), NFKC) COLLATE "default") ~ t.word_pattern
-    ELSE ${contains(field)} END
-  ` : literal(field);
+  const coreMatch = (field: string) => indexed
+    ? `lower(normalize(COALESCE(${field}, ''), NFKC) COLLATE "default") ~ ALL(t.field_patterns)`
+    : literal(field);
   const titleSubstring = indexed
     ? "strpos(lower(normalize(c.title, NFKC)), lower(t.token)) > 0"
     : literal("c.title");
@@ -453,6 +471,7 @@ function cardSearchSql(indexed: boolean): string {
 
   const coreFields = ["card_items_search_text(c.items)", "COALESCE(c.outcome, '')", "c.request", "c.brief",
     "COALESCE(c.now->>'text', '') || ' ' || COALESCE(c.now->>'ask', '')"];
+  // OFFSET 0 keeps the priority expression from being inlined into its NULL filter.
   const corePriority = coreFields.map((field, i) => `WHEN ${coreMatch(field)} THEN ${i + 2}`).join("\n          ");
   // Keep the GIN lookup parameterized by the term, independent of the folder join.
   // Otherwise PostgreSQL can choose the folder index and re-tokenize every body.
@@ -470,10 +489,7 @@ function cardSearchSql(indexed: boolean): string {
       FROM unnest($1::text[]) AS input(token)
     ),
     tokens AS MATERIALIZED (
-      SELECT *,
-        CASE WHEN cardinality(terms) = 1 AND terms[1] COLLATE "C" ~ '^[a-z0-9]+$'
-          THEN '(^|' || ${indexedWordBoundary} || ')' || terms[1] || '(' || ${indexedWordBoundary} || '|$)'
-        END AS word_pattern
+      SELECT *, ${indexed ? indexedFieldPatterns : "NULL::text[]"} AS field_patterns
       FROM search_terms
     ),
     scope AS NOT MATERIALIZED (
@@ -501,6 +517,7 @@ function cardSearchSql(indexed: boolean): string {
       ${indexed ? indexedBodyCandidates : "CROSS JOIN text_scope c"}
       CROSS JOIN LATERAL (
         SELECT CASE ${corePriority} END AS priority
+        OFFSET 0
       ) field
       WHERE field.priority IS NOT NULL
       UNION ALL
