@@ -1,9 +1,11 @@
 import { configDefaults, defineConfig } from "vitest/config";
 import { postgresVitestOptions } from "../packages/db-schema/scripts/postgres-test-policy.mjs";
+import { postgresSelectionPlugin } from "../packages/db-schema/scripts/vitest-postgres-selection-plugin.mjs";
 
 const postgres = postgresVitestOptions();
 
 export default defineConfig({
+  plugins: [postgresSelectionPlugin],
   test: {
     pool: "threads",
     environment: "node",

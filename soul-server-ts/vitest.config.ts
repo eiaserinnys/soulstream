@@ -1,10 +1,12 @@
 import { configDefaults, defineConfig } from "vitest/config";
 import { postgresVitestOptions } from "../packages/db-schema/scripts/postgres-test-policy.mjs";
+import { postgresSelectionPlugin } from "../packages/db-schema/scripts/vitest-postgres-selection-plugin.mjs";
 
 const postgres = postgresVitestOptions();
 
 // soul-ui/vitest.config.ts 패턴 기반 (environment: node, include *.test.ts).
 export default defineConfig({
+  plugins: [postgresSelectionPlugin],
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],

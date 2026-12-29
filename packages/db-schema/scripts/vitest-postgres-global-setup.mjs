@@ -1,7 +1,8 @@
 import { acquireTestDatabase } from "./test-database-lease.mjs";
 import { decidePostgresTests } from "./postgres-test-policy.mjs";
 
-export default async function setup({ provide }) {
+export default async function setup(project) {
+  if (!project.getProvidedContext().includesPostgresTests) return;
   if (!decidePostgresTests().backendAvailable) return;
   const external = process.env.TEST_DATABASE_URL?.trim();
   let lease;
@@ -15,8 +16,8 @@ export default async function setup({ provide }) {
     return;
   }
   try {
-    provide("sharedPostgresTestUrl", lease.url);
-    provide("sharedPostgresEphemeral", lease.ephemeral);
+    project.provide("sharedPostgresTestUrl", lease.url);
+    project.provide("sharedPostgresEphemeral", lease.ephemeral);
     return lease.release;
   } catch (error) {
     lease.release();

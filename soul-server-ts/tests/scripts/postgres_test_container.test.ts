@@ -35,7 +35,7 @@ describe("Vitest PostgreSQL global setup", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const provide = vi.fn();
 
-    await expect(setup({ provide })).resolves.toBeUndefined();
+    await expect(setup({ provide, getProvidedContext: () => ({ includesPostgresTests: true }) })).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("PostgreSQL"), failure);
     expect(provide).not.toHaveBeenCalled();
   });
@@ -45,7 +45,7 @@ describe("Vitest PostgreSQL global setup", () => {
     docker.mockReset();
     const provide = vi.fn();
 
-    await expect(setup({ provide })).rejects.toThrow("database name must include 'test'");
+    await expect(setup({ provide, getProvidedContext: () => ({ includesPostgresTests: true }) })).rejects.toThrow("database name must include 'test'");
     expect(provide).not.toHaveBeenCalled();
     expect(docker).not.toHaveBeenCalled();
   });
