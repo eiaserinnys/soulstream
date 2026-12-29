@@ -740,12 +740,18 @@ it("checks each suggestion with the Librarian key and counts unseen work only on
   await make(failed);
   const third = await make(visible);
   const fourth = await make();
+  const placed = await service.createSuggestion("knowledge", "reader@example.test", "Review", "Hidden body", "Reason", {
+    sender: sender!.id,
+    place: { node: randomUUID(), card: hidden, name: "Private place", title: "Hidden title" },
+    first: { title: "Review", text: "Apply?", options: ["Apply", "Refuse"] },
+  });
   await tickLibrarian(options, base + 120000);
   expect(send).toHaveBeenCalledTimes(1);
   const list = await call({ action: "list" });
-  expect(list.structuredContent).toMatchObject({ suggestions: [{ card_id: third }, { card_id: fourth }], omitted: 2 });
-  for (const secret of [first, hidden, failed, "own-value"]) expect(JSON.stringify(list)).not.toContain(secret);
-  expect(reads).toEqual(["own-value", "own-value", "own-value"]);
+  expect(list.structuredContent).toMatchObject({ suggestions: [{ card_id: third }, { card_id: fourth }], omitted: 3 });
+  for (const secret of [first, hidden, failed, "own-value", placed.operation.target_id, "Hidden body", "Private place"]) expect(JSON.stringify(list)).not.toContain(secret);
+  expect(reads).toEqual(["own-value", "own-value", "own-value", "own-value"]);
+  expect((await call({ action: "settle", card_id: placed.operation.target_id, note: "Attempted settlement" })).isError).toBe(true);
   expect((await call({ action: "settle", card_id: third, note: "Attempted settlement" })).isError).toBe(true);
   const [stillOpen] = await sql`SELECT status FROM cards WHERE id=${third}`;
   expect(stillOpen!.status).not.toBe("done");

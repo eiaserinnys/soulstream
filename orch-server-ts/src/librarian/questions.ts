@@ -120,21 +120,23 @@ export async function replies(sql: LivePostgresSql, ids: string[], since: string
 
 export type Suggestion = {
   sender: string;
+  place?: { node: string; card: string; name: string; title: string };
   atomId?: string;
   version?: number;
   first?: Question["first"];
 };
 
 export async function linkSuggestion(sql: RepositorySql, card: string, suggestion: Suggestion) {
-  const { sender, atomId, version } = suggestion;
+  const { sender, atomId, version, place } = suggestion;
+  const key = place ? { place: { node: place.node, title: place.title } } : { id: atomId ?? "" };
   await sql`SELECT pg_advisory_xact_lock(hashtext('knowledge.suggestions'))`;
   const [row] = await sql`SELECT count(*) FILTER (WHERE created_by_user_id=${sender}) AS total,
-    bool_or(external_refs @> ${sql.json([{ system: "atom", kind: "suggestion", id: atomId ?? "" }])}) AS duplicate
+    bool_or(external_refs @> ${sql.json([{ system: "atom", kind: "suggestion", ...key }])}) AS duplicate
     FROM cards WHERE external_refs @> '[{"system":"atom","kind":"suggestion"}]'
     AND NOT archived AND status NOT IN ('done','cancelled')`;
   if (row?.duplicate) throw new QuestionError("An open suggestion already exists for this card.");
   if (Number(row?.total) >= 20) throw new QuestionError("You already have 20 open suggestions.");
-  const ref = { system: "atom", kind: "suggestion", ...(atomId ? { id: atomId, version: version! } : {}) };
+  const ref = { system: "atom", kind: "suggestion", ...(place ? { place } : atomId ? { id: atomId, version: version! } : {}) };
   await writeAtomRefs(sql, card, [ref]);
   await recordChange(sql, {
     action: "suggestion.sent",
@@ -142,6 +144,6 @@ export async function linkSuggestion(sql: RepositorySql, card: string, suggestio
     userId: sender,
     itemKind: "card",
     itemId: card,
-    reason: atomId,
+    reason: place?.node ?? atomId,
   });
 }

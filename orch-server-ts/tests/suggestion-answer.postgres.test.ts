@@ -40,6 +40,11 @@ it("requires a direct writer and a confirmed versioned Atom write before saving 
     };
     let canEdit = true,
       failure = "";
+    const place = { node: randomUUID(), card: atomId, name: "Handbook", title: "How to" };
+    let node = { id: place.node, card_id: atomId, is_symlink: false, card: { title: place.name }, parent_node_id: randomUUID() };
+    let reads = 0;
+    const creates: unknown[] = [];
+    let createAttempts = 0;
     const updates: unknown[] = [],
       logs: string[] = [];
     vi.stubGlobal("fetch", async (target: string, init: RequestInit) => {
@@ -58,6 +63,18 @@ it("requires a direct writer and a confirmed versioned Atom write before saving 
             : [],
         );
       if (path !== "mcp") throw Error("Unexpected request");
+      const params = JSON.parse(String(init.body)).params;
+      if (params.name === "get_node") {
+        reads++;
+        return Response.json({ result: { content: [{ text: JSON.stringify(node) }] } });
+      }
+      if (params.name === "create_card") {
+        createAttempts++;
+        if (failure === "mismatch") return Response.json({ result: { content: [{ text: JSON.stringify({ id: randomUUID(), node_id: randomUUID(), title: place.title, content: "other" }) }] } });
+        if (failure === "lost") throw Error(secret);
+        creates.push({ key: new Headers(init.headers).get("x-api-key"), ...params });
+        return Response.json({ result: { content: [{ text: JSON.stringify({ id: randomUUID(), node_id: randomUUID(), title: place.title, content }) }] } });
+      }
       if (failure === "down") throw Error(secret);
       if (failure) return Response.json({ result: { isError: true, content: [{ type: "text", text: failure }] } });
       updates.push({ key: new Headers(init.headers).get("x-api-key"), ...JSON.parse(String(init.body)).params });
@@ -121,7 +138,7 @@ it("requires a direct writer and a confirmed versioned Atom write before saving 
       );
     const state = async () =>
       (
-        await sql`SELECT status,answer FROM cards JOIN card_questions ON cards.id=card_id WHERE cards.id=${current.id}`
+        await sql`SELECT status,answer FROM cards JOIN card_questions ON cards.id=card_id WHERE cards.id=${current.id} AND card_questions.id=${current.questionId}`
       )[0];
     const initial = await state();
     await expect(answer("Maybe")).rejects.toThrow(/Apply|선택지/);
@@ -210,8 +227,84 @@ it("requires a direct writer and a confirmed versioned Atom write before saving 
       await sql`SELECT * FROM audit_entries WHERE action IN ('suggestion.applied','suggestion.refused') ORDER BY occurred_at`;
     expect(audit.map((a) => a.action)).toEqual(["suggestion.applied", "suggestion.refused", "suggestion.applied"]);
     for (const row of audit) expect(row).toMatchObject({ user_id: writer, reason: atomId, item_title: null });
+
+    // Revising the original approval restores ordinary question handling.
+    await sql`UPDATE card_questions SET text='Revised approval', revised_at=now() WHERE id=${current.questionId}`;
+    await answer("Apply");
+    expect((await state())!.answer).toBe("Apply");
+    expect(await sql`SELECT item_id FROM audit_entries WHERE item_id=${current.id} AND action='suggestion.applied'`).toHaveLength(0);
+    expect(updates).toHaveLength(2);
+
+    async function propose() {
+      const result = await service.createSuggestion("home", email, "Review", content, reason, {
+        sender: writer, place, first: { title: "Review", text: "Save?", options: ["Apply", "Refuse"] },
+      });
+      const id = result.operation.target_id;
+      const [q] = await sql`SELECT id FROM card_questions WHERE card_id=${id}`;
+      current = { id, questionId: q!.id };
+    }
+    await propose();
+    const followup = randomUUID();
+    await sql`INSERT INTO card_questions(id,card_id,title,text,options)
+      VALUES (${followup},${current.id},'More','Clarify?',${sql.json(['Yes', 'No'])})`;
+    await mutateCardRouteBody(routes, "answer_card_question", current.id,
+      { questionId: followup, mode: "choice", option: "Yes", idempotencyKey: randomUUID() }, () => scope, () => actor);
+    expect(await sql`SELECT answer FROM card_questions WHERE id=${followup}`).toEqual([{ answer: "Yes" }]);
+    for (const option of ["Apply", "Refuse"]) {
+      for (const other of [{ ...actor, actorKind: "agent" as const, actorSessionId: "team" },
+        { ...actor, oauthClient: { clientId: "app", clientName: "App" } }]) {
+        await expect(service.answerQuestion({ ...other, cardId: current.id, questionId: current.questionId, answer: option })).rejects.toThrow();
+      }
+      canEdit = false;
+      await expect(answer(option)).rejects.toThrow(/edit/);
+      canEdit = true;
+    }
+    node.card.title = "Renamed";
+    await expect(answer("Apply")).rejects.toThrow(/new suggestion/);
+    node.card.title = place.name;
+    node.id = randomUUID();
+    await expect(answer("Apply")).rejects.toThrow(/gone/);
+    node.id = place.node;
+    await sql`UPDATE atom_person_keys SET admin_off_at=now() WHERE user_id=${writer}`;
+    await expect(answer("Apply")).rejects.toThrow();
+    await sql`UPDATE atom_person_keys SET admin_off_at=NULL WHERE user_id=${writer}`;
+    await sql`UPDATE cards SET request='edited' WHERE id=${current.id}`;
+    await expect(answer("Apply")).rejects.toThrow(/edited/);
+    await sql`UPDATE cards SET request=${content} WHERE id=${current.id}`;
+    for (const field of ["title", "node"]) {
+      const edited = { ...place, [field]: randomUUID() };
+      await sql`UPDATE cards SET external_refs=jsonb_set(external_refs,'{0,place}',${sql.json(edited)}) WHERE id=${current.id}`;
+      await expect(answer("Apply")).rejects.toThrow(/edited/);
+    }
+    await sql`UPDATE cards SET external_refs=jsonb_set(external_refs,'{0,place}',${sql.json(place)}) WHERE id=${current.id}`;
+    for (const unconfirmed of ["mismatch", "lost"]) {
+      failure = unconfirmed;
+      const pending = await state();
+      const attempts = createAttempts;
+      await expect(answer("Apply")).rejects.toThrow(/already/);
+      failure = "";
+      await expect(answer("Apply")).rejects.toThrow(/already attempted/);
+      expect(createAttempts).toBe(attempts + 1);
+      expect(await state()).toEqual(pending);
+      await answer("Refuse");
+      await propose();
+    }
+    node.parent_node_id = randomUUID();
+    const saved = await answer("Apply");
+    expect(await state()).toEqual({ status: "done", answer: "Apply" });
+    await propose();
+    await sql`UPDATE card_questions SET revised_at=now(), options=${sql.json(["Other","Refuse"])} WHERE id=${current.questionId}`;
+    const count = reads;
+    await expect(answer("Apply")).rejects.toThrow();
+    await answer("Other");
+    expect(reads).toBe(count);
+    expect((await state())!.answer).toBe("Other");
+    expect(createAttempts).toBe(3);
+    expect(creates).toEqual([{ key: secret, name: "create_card", arguments: {
+      title: place.title, content, parent_node_id: place.node, card_type: "knowledge",
+    } }]);
     expect(
-      JSON.stringify([applied, refused, logs, await sql`SELECT * FROM cards`, await sql`SELECT * FROM audit_entries`]),
+      JSON.stringify([saved, applied, refused, logs, await sql`SELECT * FROM cards`, await sql`SELECT * FROM audit_entries`]),
     ).not.toContain(secret);
   } finally {
     vi.unstubAllGlobals();
@@ -254,6 +347,9 @@ it("attributes one card to the identified person, protects private proposals and
       if (path === "keys") return Response.json(init.method === "POST" ? { ...JSON.parse(String(init.body)), id: randomUUID(), secret: "test-person-key", is_active: true, api_managed: true } : []);
       if (path === "mcp") {
         const { params } = JSON.parse(String(init.body));
+        if (params.name === "get_node") return Response.json({ result: { content: [{ text: JSON.stringify({
+          id: params.arguments.node_id, card_id: sourceId, is_symlink: fail === "link", card: { title: "Parent" },
+        }) }] } });
         expect(params.name).toBe("get_card");
         return Response.json({ result: { content: [{ text: JSON.stringify({ id: params.arguments.card_id, title: "Source title" }) }] } });
       }
@@ -279,6 +375,7 @@ it("attributes one card to the identified person, protects private proposals and
       body: "  private text\n",
       reason: "📝".repeat(500),
     };
+    const sourceId = randomUUID();
     const fresh = { title: "Public", body: "Public text", reason: "New" };
     const call = (args: object = change, callerSessionId = "one", principal: "internal" | "external" = "internal") =>
       executeMcpTool(host, "suggest_knowledge", args as Record<string, unknown>, {
@@ -320,13 +417,43 @@ it("attributes one card to the identified person, protects private proposals and
     const direct = await suggestKnowledge(host, oversized, {principal: "internal", callerSessionId: "one", nodeId: "one"});
     expect(direct.isError).toBe(true);
     expect(await sql`SELECT id FROM cards`).toHaveLength(0);
+    const proposal = { ...fresh, place_node_id: randomUUID() };
+    for (const bad of [fresh, { ...proposal, ...change }, { ...proposal, title: "x".repeat(51) }])
+      expect((await call(bad)).isError).toBe(true);
+    fail = "link";
+    expect(JSON.stringify(await call(proposal))).toContain("original");
+    readers = [];
+    fail = "";
+    const denied = await call(proposal);
+    fail = "unknown";
+    expect(await call(proposal)).toEqual(denied);
+    fail = "";
+    readers = [sender, editor];
+    writers = [];
+    expect(JSON.stringify(await call(proposal))).toContain("needs an editor home");
+    expect(await sql`SELECT id FROM cards`).toHaveLength(0);
+    writers = [editor];
+    const proposals = await Promise.all([call(proposal), call(proposal)]);
+    expect(proposals.filter(r => !r.isError).map(r => r.structuredContent)).toEqual([{ saved: true }]);
+    const [privateCard] = await sql`SELECT * FROM cards WHERE folder_id='editor'`;
+    const [q] = await sql`SELECT text FROM card_questions WHERE card_id=${privateCard!.id}`;
+    for (const value of ["Parent", fresh.title, proposal.place_node_id]) expect(q!.text).toContain(value);
+    const otherPolicy = await readFolderPolicy(live, other);
+    await expect(readCardRouteBody({ cardServiceProvider: async () => service, provider: { listFolders: () => sql`SELECT id FROM folders` } } as unknown as CardRouteBodyOptions,
+      privateCard!.id, () => ({ restricted: true, policy: otherPolicy }))).rejects.toMatchObject({ statusCode: 403 });
+    const { listSuggestions } = await import("../src/librarian/suggestions.js");
+    const read = vi.fn(async () => false);
+    expect((await listSuggestions(live, read, Date.now()+5000)).suggestions).toEqual([]);
+    expect(read).toHaveBeenCalledWith(sourceId, expect.any(Number));
+    await sql`UPDATE cards SET status='done' WHERE id=${privateCard!.id}`;
+    readers = [sender, editor];
     const pair = await Promise.all([call(), call()]);
     expect(
       pair.filter((r) => !r.isError),
       JSON.stringify(pair),
     ).toHaveLength(1);
     expect(pair.find((r) => !r.isError)?.structuredContent).toEqual({ saved: true });
-    const [card] = await sql`SELECT * FROM cards`;
+    const [card] = await sql`SELECT * FROM cards WHERE status<>'done'`;
     expect(card).toMatchObject({
       folder_id: "editor",
       created_by_user_id: sender,
@@ -355,6 +482,9 @@ it("attributes one card to the identified person, protects private proposals and
     expect(question!.text).toContain(change.atom_card_id);
     expect(question!.text).toContain("Base version: 3");
     readers = all;
+    expect((await call(proposal)).structuredContent).toHaveProperty("card_id");
+    expect(await sql`SELECT id FROM cards WHERE folder_id='knowledge'`).toHaveLength(1);
+    await sql`UPDATE cards SET status='done' WHERE folder_id='knowledge'`;
     expect((await call(fresh, "admin")).isError).toBeTruthy();
     const distinct = () => call({ ...change, atom_card_id: randomUUID() });
     for (let i = 0; i < 18; i++) expect((await distinct()).isError).toBeFalsy();
@@ -362,7 +492,8 @@ it("attributes one card to the identified person, protects private proposals and
     expect(await sql`SELECT id FROM cards WHERE status<>'done' AND created_by_user_id=${sender}`).toHaveLength(20);
     expect(
       await sql`SELECT item_id FROM audit_entries WHERE action='suggestion.sent' AND user_id=${sender} AND item_title IS NULL`,
-    ).toHaveLength(20);
+    ).toHaveLength(22);
+    expect((await call({ ...proposal, title: "One too many" })).isError).toBe(true);
   } finally {
     vi.unstubAllGlobals();
     await db.cleanup();
