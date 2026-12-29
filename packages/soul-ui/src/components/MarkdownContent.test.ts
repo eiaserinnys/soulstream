@@ -35,6 +35,15 @@ const renderMarkdownContent = (
 ): string =>
   renderToStaticMarkup(createElement(MarkdownContent, { content: markdown, ...props }));
 
+test("highlights separate code blocks without carrying over tokens", () => {
+  const first = renderMarkdownContent("~~~js\nconst first = 1;\n~~~");
+  const second = renderMarkdownContent("~~~js\nconst second = 2;\n~~~");
+  expect(first).toContain("hljs-keyword");
+  expect(second).toContain("hljs-keyword");
+  expect(second).toContain("second");
+  expect(second).not.toContain("first");
+});
+
 describe("MarkdownContent — common wrapping marker", () => {
   test("marks the top-level blocks instead of wrapping them", () => {
     const html = renderMarkdownContent("한글 본문입니다.");

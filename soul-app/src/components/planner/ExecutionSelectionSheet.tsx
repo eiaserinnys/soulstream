@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView, Text, View } from 'react-native';
 import type { ApiClient } from '../../api/client';
 import type { CardAssignment } from '../../api/cardTypes';
+import { useShallow } from 'zustand/react/shallow';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useAuthStore } from '../../store/authStore';
 import { useAgentPortraitResolver } from '../../store/agentPortraitStore';
@@ -25,7 +26,10 @@ export function ExecutionSelectionSheet({ api, value, onSave, onClose }: {
   const confirmed = useRef(false);
   const t = useTokens();
   const styles = useMemo(() => cardStyles(t), [t]);
-  const settings = useSettingsStore();
+  const settings = useSettingsStore(useShallow((state) => ({
+    serverUrl: state.serverUrl,
+    nodeId: state.nodeId,
+  })));
   const jwt = useAuthStore((state) => state.jwt);
   const portraits = useAgentPortraitResolver();
   const folders = useSessionStore((state) => state.catalog.folders);

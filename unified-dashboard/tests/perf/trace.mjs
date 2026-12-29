@@ -1,11 +1,20 @@
 import { chromium } from '@playwright/test'
-import { createServer } from 'vite'
+import { resolve } from 'node:path'
+// Use React's profiling build so development-only checks do not dominate mounts.
+process.env.NODE_ENV = 'production'
+const { createServer } = await import('vite')
 process.env.VITE_API_BASE = 'http://127.0.0.1:1'
 let stream
 const requests = []
 let phase = 'mount'
 const server = await createServer({
-  server:{host:'127.0.0.1', port:0, open:false},
+  cacheDir: '.vite-cache/perf',
+  optimizeDeps: { entries: ['tests/perf/index.html'] },
+  resolve: {alias: {'react-virtuoso': resolve('../packages/soul-ui/node_modules/react-virtuoso')}},
+  server:{host:'127.0.0.1', port:0, open:false, headers:{
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Embedder-Policy': 'require-corp'
+  }},
   plugins:[{name:'offline', configureServer(vite) {
     vite.middlewares.use('/api', (req,res) => {
       requests.push([phase,req.url])
@@ -30,7 +39,8 @@ try {
   page.on('console', m => { if(m.type()==='error') console.error(m.text().slice(0,200)) })
   await page.goto(base+'tests/perf/')
   await page.waitForFunction(() => !!window.benchmark)
-  for (const id of ['board','chat']) {
+  if (!await page.evaluate(() => crossOriginIsolated)) throw Error('High-resolution clock unavailable')
+  for (const id of ['board','chat','unvirtualized']) {
     console.log(JSON.stringify(await page.evaluate(id => window.benchmark(id), id)))
   }
   const catalog = {folders:[], sessions:{}, homeFolderId:null}

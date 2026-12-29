@@ -11,6 +11,7 @@ import { useChatAttachments } from '../../hooks/useChatAttachments';
 import { usePersistentDraft } from '../../hooks/usePersistentDraft';
 import { useSessionStore } from '../../store/sessionStore';
 import { removeCard, useCardStore } from '../../store/cardStore';
+import { useShallow } from 'zustand/react/shallow';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useTokens } from '../../theme';
 import { AppModalSurface } from '../AppModalSurface';
@@ -47,8 +48,11 @@ export function CardCreateSheet({ api, onClose, folderId: initialFolderId }: { a
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const chat = useMemo(() => makeChatStyles(t), [t]);
-  const settings = useSettingsStore();
-  const remembered = settings.cardAssignments[settings.serverUrl];
+  const settings = useSettingsStore(useShallow((state) => ({
+    serverUrl: state.serverUrl,
+    setCardAssignment: state.setCardAssignment,
+  })));
+  const remembered = useSettingsStore((state) => state.cardAssignments[state.serverUrl]);
   const folders = useSessionStore((state) => state.catalog.folders);
   const [folderId, setFolderId] = useState(initialFolderId ?? remembered?.folderId ?? '');
   const [execution, setExecution] = useState<CardAssignment>(() => ({ folderId: initialFolderId ?? remembered?.folderId ?? '',

@@ -84,6 +84,8 @@ export default defineConfig(({ command, mode, isPreview }: ConfigEnv) => {
     // 워크트리 사이에서 공유하는 node_modules/.vite 캐시가 체크아웃 절대경로 때문에
     // 매번 무효화되어 첫 적재가 느려지던 문제를 막는다(카드 #1460).
     cacheDir: ".vite-cache",
+    // The offline perf page has its own dependency aliases in tests/perf/trace.mjs.
+    optimizeDeps: { entries: ["index.html"] },
     resolve: {
       dedupe: ["react", "react-dom"],
       alias: {

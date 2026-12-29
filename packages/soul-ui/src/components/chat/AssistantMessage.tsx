@@ -6,6 +6,7 @@ import type { ChatAttachmentItem } from "../../lib/chat-attachment-model";
 import type { AttachmentReadContext } from "@soulstream/wire-schema/attachments";
 import { useChatStore } from "../../stores/chat-store-scope";
 import { ProfileAvatar } from "../ProfileAvatar";
+import { MarkdownParagraph } from "../markdown-components";
 import { MarkdownContent } from "../MarkdownContent";
 import {
   markdownBodyClass,
@@ -19,6 +20,10 @@ import { EventTruncationMetadata } from "./EventTruncationMetadata";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 
 /** text 노드: 일반 텍스트 표시 */
+// Require a leading letter (no ordered list), and only sentence-final
+// periods (no GFM autolinks). Other syntax stays with the Markdown parser.
+const plainSentence = /^\p{L}(?:[\p{L}\p{N} ,!?:]|\.(?= |$))*$/u;
+
 export const AssistantMessage = memo(function AssistantMessage({
   msg,
   llmContext,
@@ -115,7 +120,9 @@ export const AssistantMessage = memo(function AssistantMessage({
           <StreamingMarkdown content={displayContent} manuscript={manuscript} />
         ) : (
           <div data-slot="chat-body" className={cn(markdownBodyClass, manuscript ? markdownManuscriptBodyClass : markdownPlainBodyClass)}>
-          {children ?? (
+          {children ?? (plainSentence.test(displayContent) && !displayContent.endsWith(' ') ? (
+            <MarkdownParagraph>{displayContent}</MarkdownParagraph>
+          ) : (
             <MarkdownContent
               content={displayContent}
               enableBlockquoteCopy
@@ -123,7 +130,7 @@ export const AssistantMessage = memo(function AssistantMessage({
                 ? { role: "assistant", layout: manuscript ? "gallery" : "inline", representedAttachments, readContext }
                 : manuscript ? { role: "assistant" } : undefined}
             />
-          )}
+          ))}
           </div>
         )}
         <EventTruncationMetadata
