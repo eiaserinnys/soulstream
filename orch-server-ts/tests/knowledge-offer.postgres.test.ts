@@ -1,0 +1,338 @@
+import { randomUUID } from "node:crypto";
+import { expect, it, vi } from "vitest";
+import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
+import { readFolderPolicy } from "../src/board/folder_policy.js";
+import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
+import { mutateCardRouteBody, type CardRouteBodyOptions } from "../src/cards/card_route_body.js";
+import { appendCardEventTx } from "./card-work-postgres-fixture.js";
+import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
+import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
+
+it("offers a private answer and binds Save to the displayed destination", async () => {
+  const db = await openIsolatedPostgres({ max: 5 });
+  const sql = db.sql;
+  try {
+    const email = "writer@example.test",
+      issuer = "https://issuer.test",
+      url = "https://atom.test";
+    const [user] = await sql`INSERT INTO users(email,is_admin) VALUES (${email},false) RETURNING id`;
+    const writer = String(user!.id);
+    await sql`INSERT INTO users(email,is_admin) VALUES ('maker@example.test',true)`;
+    await sql`INSERT INTO folders(id,name,kind,home_user_id) VALUES ('home','Home','home',${writer})`;
+    await sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES ('multi_user','{"enabled":true}','admin')`;
+    await sql`INSERT INTO atom_connection(server_url,admin_key) VALUES (${url},'test-admin')`;
+    const atomId = randomUUID(),
+      secret = randomUUID();
+    const person = {
+      id: randomUUID(),
+      email,
+      role: "editor",
+      access_scope: "branches",
+      is_active: true,
+      identities: [{ issuer, subject: writer, confirmed: true }],
+    };
+    const [second] = await sql<
+      { id: string; email: string }[]
+    >`INSERT INTO users(email,is_admin) VALUES ('second@example.test',false) RETURNING id,email`;
+    const secondId = second!.id,
+      secondKey = randomUUID();
+    const calls: { name: string; key: string | null }[] = [];
+    const others = (await sql`SELECT id,email FROM users WHERE id<>${writer}`).map((u) => ({
+      ...person,
+      id: randomUUID(),
+      email: u.email,
+      identities: [{ issuer, subject: u.id, confirmed: true }],
+    }));
+    let canEdit = true,
+      failure = "";
+    const place = { node: randomUUID(), card: atomId, name: "Handbook", title: "How to" };
+    let node = {
+      id: place.node,
+      card_id: atomId,
+      is_symlink: false,
+      card: { title: place.name },
+      parent_node_id: randomUUID(),
+    };
+    let reads = 0;
+    const creates: unknown[] = [];
+    let createAttempts = 0;
+    const logs: string[] = [];
+    vi.stubGlobal("fetch", async (target: string, init: RequestInit) => {
+      const path = new URL(target).pathname.split("/").pop();
+      if (path === "card-access")
+        return Response.json({
+          cards: [{ card_id: atomId, found: true }],
+          readers: [person, ...others],
+          writers: canEdit ? [person, ...others] : others,
+        });
+      if (path === "people") return Response.json([person, ...others]);
+      if (path === "keys")
+        return Response.json(
+          init.method
+            ? {
+                ...JSON.parse(String(init.body)),
+                id: randomUUID(),
+                secret: JSON.parse(String(init.body)).owner_user_id === person.id ? secret : secondKey,
+                is_active: true,
+                api_managed: true,
+              }
+            : [],
+        );
+      if (path !== "mcp") throw Error("Unexpected request");
+      const params = JSON.parse(String(init.body)).params;
+      calls.push({ name: params.name, key: new Headers(init.headers).get("x-api-key") });
+      if (params.name === "search_cards" || params.name === "compile_subtree")
+        return Response.json({
+          result: {
+            content: [
+              {
+                type: "text",
+                text:
+                  params.name === "search_cards"
+                    ? "[]"
+                    : params.arguments.titles_only
+                      ? "├── Guide <!-- node:guide card:card depth:1 chars:10 -->"
+                      : "Skill prompt",
+              },
+            ],
+          },
+        });
+      if (params.name === "get_node") {
+        reads++;
+        return Response.json({ result: { content: [{ text: JSON.stringify(node) }] } });
+      }
+      if (params.name === "create_card") {
+        createAttempts++;
+        if (failure === "lost") throw Error(secret);
+        creates.push({ key: new Headers(init.headers).get("x-api-key"), ...params });
+        return Response.json({
+          result: {
+            content: [
+              {
+                text: JSON.stringify({
+                  id: randomUUID(),
+                  node_id: randomUUID(),
+                  title: place.title,
+                  content: params.arguments.content,
+                }),
+              },
+            ],
+          },
+        });
+      }
+      throw Error("Unexpected Atom method");
+    });
+    const service = new CardControlPlaneService(
+      createFolderContentSqlAdapter(sql as unknown as LivePostgresSql),
+      { appendEventTx: appendCardEventTx },
+      undefined,
+      undefined,
+      undefined,
+      (m) => logs.push(m),
+      [],
+      undefined,
+      undefined,
+      undefined,
+      {
+        suggestionAtom: () => ({
+          sql: async () => sql as unknown as LivePostgresSql,
+          issuer,
+          config: async () => ({ atom_enabled: true, atom_server_url: url }),
+        }),
+      },
+    );
+    const routes = {
+      cardServiceProvider: async () => service,
+      provider: { listFolders: () => sql`SELECT id FROM folders` },
+    } as unknown as CardRouteBodyOptions;
+    const scope = { restricted: true, policy: await readFolderPolicy(sql as unknown as LivePostgresSql, writer) };
+    const actor = { actorKind: "user" as const, actorSessionId: null, actorUserId: email };
+    await sql`INSERT INTO folders(id,name,kind) VALUES ('knowledge','Knowledge','knowledge')`;
+    const [role] = await sql`INSERT INTO roles(name) VALUES ('Writer') RETURNING id`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'user',${writer})`;
+    await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder','knowledge','use')`;
+    scope.policy = await readFolderPolicy(sql as unknown as LivePostgresSql, writer);
+    const live = sql as unknown as LivePostgresSql;
+    const { executeMcpTool } = await import("../src/mcp/tool_executor.js");
+    const { listSuggestions } = await import("../src/librarian/suggestions.js");
+    const refused = vi.fn();
+    const atom = { issuer, sql: async () => live, config: async () => ({ atom_enabled: true, atom_server_url: url }) };
+    const host = {
+      cards: routes,
+      librarian: atom,
+      teamSearch: { sql: live, atom },
+      audit: { recordRefusal: refused },
+    } as unknown as import("../src/mcp/types.js").McpHostOptions;
+    await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES ('agent','Agent',${writer})`;
+    await sql`INSERT INTO sessions(session_id,agent_id,folder_id,created_by_user_id,registered_starter_user_id,pas_kind,agent_owner_user_id) VALUES
+    ('one','agent','home',${writer},${writer},'main',${writer}),('team','agent','home',${writer},${writer},'team',null)`;
+    const source = randomUUID();
+    await sql`INSERT INTO cards(id,folder_id,title,position_key,status,created_by_user_id) VALUES (${source},'home','Finished','x','done',${writer})`;
+    const args = {
+      card_id: source,
+      title: place.title,
+      place_node_id: place.node,
+      body: "Exact answer",
+      reason: "Useful",
+    };
+    const call = (card_id = source, callerSessionId = "one", principal: "internal" | "external" = "internal") =>
+      executeMcpTool(host, "offer_knowledge", { ...args, card_id }, { principal, callerSessionId, nodeId: "one" });
+    const content = args.body + "\n\n[/?card=" + source + "](/?card=" + source + ")";
+    const offer = async () => {
+      const result = await call();
+      expect(result.isError, JSON.stringify(result)).not.toBe(true);
+      const [q] =
+        await sql`SELECT q.id,c.id AS card,q.text,c.request FROM cards c JOIN card_questions q ON c.id=q.card_id WHERE q.answer IS NULL AND c.folder_id='home' ORDER BY c.number DESC`;
+      expect(q!.request).toBe(content);
+      expect(q!.text).toContain(place.title);
+      expect(q!.text).toContain(place.name);
+      expect(q!.text).toContain(canEdit ? "saved directly" : "sent as a suggestion");
+      return { id: String(q!.card), questionId: String(q!.id) };
+    };
+    let current = await offer();
+    const answer = (option: string) =>
+      mutateCardRouteBody(
+        routes,
+        "answer_card_question",
+        current.id,
+        { questionId: current.questionId, mode: "choice", option, idempotencyKey: randomUUID() },
+        () => scope,
+        () => actor,
+      );
+    expect(reads).toBe(1);
+    expect(createAttempts).toBe(0);
+    expect((await listSuggestions(live, async () => true, Date.now() + 5000)).suggestions).toEqual([]);
+    node.parent_node_id = randomUUID();
+    await Promise.allSettled([answer("Save"), answer("Save")]);
+    expect(creates).toEqual([
+      {
+        key: secret,
+        name: "create_card",
+        arguments: { parent_node_id: place.node, card_type: "knowledge", title: place.title, content },
+      },
+    ]);
+    current = await offer();
+    failure = "lost";
+    for (let i = 0; i < 2; i++) await expect(answer("Save")).rejects.toThrow(/Check the place/);
+    expect(createAttempts).toBe(2);
+    failure = "";
+    await answer("Don't save");
+    current = await offer();
+    canEdit = false;
+    await expect(answer("Save")).rejects.toThrow(/new offer/);
+    canEdit = true;
+    node.card.title = "Changed";
+    await expect(answer("Save")).rejects.toThrow(/new offer/);
+    node.card.title = place.name;
+    node.card_id = randomUUID();
+    await expect(answer("Save")).rejects.toThrow(/new offer/);
+    node.card_id = atomId;
+    node.is_symlink = true;
+    await expect(answer("Save")).rejects.toThrow(/new offer/);
+    node.is_symlink = false;
+    await sql`UPDATE cards SET request='Changed' WHERE id=${current.id}`;
+    await expect(answer("Save")).rejects.toThrow(/new offer/);
+    await answer("Don't save");
+    current = await offer();
+    await sql`UPDATE card_questions SET revised_at=now(),revision=2,text='Edited' WHERE id=${current.questionId}`;
+    await answer("Save");
+    expect(createAttempts).toBe(2);
+    canEdit = false;
+    current = await offer();
+    await answer("Save");
+    expect((await listSuggestions(live, async () => true, Date.now() + 5000)).suggestions).toHaveLength(1);
+    expect(createAttempts).toBe(2);
+    expect(
+      (
+        await executeMcpTool(host, "offer_knowledge", args, {
+          principal: "internal",
+          callerSessionId: null,
+          nodeId: "one",
+        })
+      ).isError,
+    ).toBe(true);
+    expect((await call(source, "team")).isError).toBe(true);
+    expect((await call(source, "one", "external")).isError).toBe(true);
+    await sql`UPDATE cards SET status='todo' WHERE id=${source}`;
+    expect((await call()).isError).toBe(true);
+    await sql`UPDATE cards SET status='done',created_by_user_id=${others[0]!.identities[0]!.subject} WHERE id=${source}`;
+    expect((await call()).isError).toBe(true);
+    await sql`UPDATE cards SET created_by_user_id=${writer} WHERE id=${source}`;
+    await sql`UPDATE sessions SET execution_registration_id='r' WHERE session_id='one'`;
+    await sql`INSERT INTO steering_active_turns VALUES ('one','r','turn',ARRAY['notice'],true)`;
+    expect((await call()).isError).toBe(true);
+    await sql`DELETE FROM steering_active_turns WHERE session_id='one'`;
+    expect(refused).toHaveBeenCalledWith(expect.objectContaining({ action: "knowledge.refused", userId: writer }));
+    expect(JSON.stringify(refused.mock.calls)).not.toContain(args.reason);
+    await sql`INSERT INTO folders(id,name,kind,home_user_id) VALUES ('other','Other','home',${secondId})`;
+    await sql`INSERT INTO sessions(session_id,agent_id,folder_id,created_by_user_id,registered_starter_user_id,pas_kind,agent_owner_user_id) VALUES ('two','agent','other',${secondId},${secondId},'extra',${secondId})`;
+    const otherPolicy = await readFolderPolicy(live, secondId);
+    const { CardMcpReadService } = await import("../src/cards/card_mcp_read.js");
+    const search = new CardMcpReadService(createFolderContentSqlAdapter(live));
+    const { personalSkills } = await import("../src/skills/personal_skills.js");
+    const { searchAtom } = await import("../src/search/team_atom.js");
+    canEdit = true;
+    for (const [id, session, key, folder, address] of [
+      [writer, "one", secret, "home", email],
+      [secondId, "two", secondKey, "other", second!.email],
+    ] as const) {
+      const start = calls.length;
+      await sql`INSERT INTO atom_skill_branches(atom_node_id,user_id) VALUES (${randomUUID()},${id})`;
+      const local = randomUUID();
+      await sql`INSERT INTO cards(id,folder_id,title,position_key,status,created_by_user_id) VALUES (${local},${folder},'Finished','V','done',${id})`;
+      const context = { principal: "internal" as const, callerSessionId: session, nodeId: "one" };
+      const found = await searchAtom(host.teamSearch!, "Guide", async () => ({ id }), new AbortController().signal);
+      const skills = await personalSkills(host, context, { query: "Guide" });
+      if (!skills?.readBody) throw Error("Missing personal skills");
+      const prompt = await skills.readBody("personal:guide");
+      expect(prompt.markdown).toBe("Skill prompt");
+      const offered = await call(local, session);
+      expect(offered.isError).not.toBe(true);
+      const [question] =
+        await sql`SELECT q.id,q.card_id FROM card_questions q JOIN cards c ON c.id=q.card_id WHERE c.folder_id=${folder} AND q.answer IS NULL ORDER BY c.number DESC`;
+      if (id === writer)
+        expect((await search.searchCards({ query: place.title, limit: 10 }, otherPolicy.visible)).results).toEqual([]);
+      const policy = await readFolderPolicy(live, id);
+      const saved = await mutateCardRouteBody(
+        routes,
+        "answer_card_question",
+        String(question!.card_id),
+        { questionId: question!.id, mode: "choice", option: "Save", idempotencyKey: randomUUID() },
+        () => ({ restricted: true, policy }),
+        () => ({ ...actor, actorUserId: address }),
+      );
+      expect(calls.slice(start)).toEqual(
+        ["search_cards", "compile_subtree", "compile_subtree", "get_node", "get_node", "create_card"].map((name) => ({
+          name,
+          key,
+        })),
+      );
+      const outputs = JSON.stringify([found, prompt, offered, saved, logs, await sql`SELECT * FROM audit_entries`]);
+      for (const value of [secret, secondKey]) expect(outputs).not.toContain(value);
+    }
+    await sql`INSERT INTO steering_launch_invokers(launch_kind,launch_id,user_ids,sender_session_ids) VALUES ('session','ask:one',ARRAY[${secondId}]::uuid[],'{}')`;
+    expect((await call()).isError).toBe(true);
+    await sql`DELETE FROM steering_launch_invokers WHERE launch_id='ask:one'`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'user',${secondId})`;
+    await sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder','home','view')`;
+    expect((await call()).isError).toBe(true);
+    await sql`DELETE FROM role_entries WHERE resource_id='home'`;
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    for (const id of ids)
+      await sql`INSERT INTO cards(id,folder_id,title,position_key,status,created_by_user_id) VALUES (${id},'home','Finished','V','done',${writer})`;
+    expect((await Promise.all([call(), call()])).filter((r) => !r.isError)).toHaveLength(1);
+    expect((await Promise.all(ids.map((id) => call(id)))).filter((r) => !r.isError)).toHaveLength(2);
+    const audits = await sql`SELECT action,item_title FROM audit_entries WHERE item_id=${current.id}`;
+    expect(audits.map((row) => row.action)).toContain("knowledge.suggested");
+    const events = await sql`SELECT * FROM audit_entries WHERE action LIKE 'knowledge.%'`;
+    expect(events.map((row) => row.action)).toEqual(
+      expect.arrayContaining(["knowledge.offered", "knowledge.declined", "knowledge.saved"]),
+    );
+    for (const field of [args.body, args.title, args.reason]) expect(JSON.stringify(events)).not.toContain(field);
+    expect(audits.every((row) => row.item_title === null)).toBe(true);
+    expect(JSON.stringify([logs, await sql`SELECT * FROM audit_entries`])).not.toContain(secret);
+  } finally {
+    vi.unstubAllGlobals();
+    await db.cleanup();
+  }
+}, 60000);

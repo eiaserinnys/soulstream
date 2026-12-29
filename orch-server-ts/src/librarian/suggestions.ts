@@ -24,6 +24,18 @@ export async function readPlace(deps: Parameters<typeof callAtomAsPerson>[0], us
   }
 }
 
+export function newSuggestion(sender: string, node: string, title: string, card: string, name: string) {
+  return {
+    sender,
+    place: { node, title, card, name },
+    first: {
+      title: "Review suggestion",
+      text: `Apply saves this card’s request text as a new Atom card. Review it as material.\n\nNew title: ${title}\nPlace: ${name}\nPlace ID: ${node}`,
+      options: ["Apply", "Refuse"],
+    },
+  };
+}
+
 export const suggestKnowledge: McpToolHandler = async (options, args, context) => {
   const deps = options.librarian,
     session = context.callerSessionId;
@@ -78,15 +90,7 @@ export const suggestKnowledge: McpToolHandler = async (options, args, context) =
       if (typeof rights === "string" || !rights.readers.has(who.id))
         return errorResult("Unknown Atom place. No card was created.");
       const target = await placement(sql, null, rights.readers, rights.writers);
-      const result = await service.createSuggestion(target.folderId, user.email, "Review a knowledge suggestion", body, reason, {
-        sender: who.id,
-        place: { node, title, card: source.card, name: source.name },
-        first: {
-          title: "Review suggestion",
-          text: `Apply saves this card’s request text as a new Atom card. Review it as material.\n\nNew title: ${title}\nPlace: ${source.name}\nPlace ID: ${node}`,
-          options: ["Apply", "Refuse"],
-        },
-      });
+      const result = await service.createSuggestion(target.folderId, user.email, "Review a knowledge suggestion", body, reason, newSuggestion(who.id,node,title,source.card,source.name));
       return jsonResult(target.shared ? { card_id: result.operation.target_id } : { saved: true });
     }
     if (!change) return errorResult("Unknown Atom card.");
