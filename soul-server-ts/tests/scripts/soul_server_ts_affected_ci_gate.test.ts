@@ -198,14 +198,16 @@ describe("soul-server-ts affected CI gate", () => {
     const fullSliceJob = jobs!["soul-server-ts-full-slice"];
     expect(fullSliceJob.services.postgres.image).toBe("postgres:17-alpine");
     const fullSliceStep = fullSliceJob.steps.find(
-      (step: { name?: string }) => step.name === "Test PostgreSQL full slices sequentially",
+      (step: { name?: string }) => step.name === "Test PostgreSQL full slices in parallel",
     );
     expect(fullSliceStep?.run).toContain(
       "corepack pnpm --dir soul-server-ts exec vitest run",
     );
     expect(fullSliceStep?.run).toContain(
-      "--minWorkers=1 --maxWorkers=1 --no-file-parallelism",
+      "--minWorkers=1 --maxWorkers=3",
     );
+    expect(fullSliceStep.run).not.toContain("--no-file-parallelism");
+    expect(fullSliceJob.if).toContain("needs.soul-server-ts-checks.outputs.full_slice");
     const uploadStep = fullSliceJob.steps.find(
       (step: { name?: string }) => step.name === "Upload full-slice failure logs",
     );
