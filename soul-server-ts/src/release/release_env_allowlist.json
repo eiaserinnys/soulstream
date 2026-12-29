@@ -23,6 +23,7 @@
     "CODEX_APP_SERVER_STARTUP_TIMEOUT_MS": { "owner": "codex", "kind": "non_secret", "identity_scope": "ambient" },
     "CODEX_DETACHED_RESULT_RETENTION_MS": { "owner": "codex", "kind": "non_secret", "identity_scope": "ambient" },
     "EVENT_OUTBOX_DIR": { "owner": "event_outbox", "kind": "non_secret", "identity_scope": "deployment", "normalization": "path" },
+    "SOUL_PROFILE_DIR": { "owner": "profiling", "kind": "non_secret", "identity_scope": "ambient" },
     "SOUL_RUNNER_PROCESS_ENABLED": { "owner": "runner", "kind": "non_secret", "identity_scope": "ambient" },
     "SOUL_RUNNER_OWNER": { "owner": "runner", "kind": "non_secret", "identity_scope": "ambient" },
     "SOUL_RUNNER_STATE_DIR": { "owner": "runner", "kind": "non_secret", "identity_scope": "ambient" },
