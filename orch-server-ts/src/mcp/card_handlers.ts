@@ -51,13 +51,16 @@ export const cardHandlers = {
   }),
   list_cards: (o, a) => run(() => request(async () => {
     const service = await o.cards.cardServiceProvider!();
-    const allowedFolderIds = await mcpAllowedFolderIds(o.cards);
-    return service.mcpRead.listCards(listReadInput(a), allowedFolderIds);
+    const input = listReadInput(a);
+    const allowedFolderIds = input.query === undefined ? await mcpAllowedFolderIds(o.cards)
+      : await service.mcpRead.allowedSearchFolders(await o.cards.resolveAccess!(), Date.now() + 5000);
+    return service.mcpRead.listCards(input, allowedFolderIds);
   })),
   search_cards: (o, a) => run(() => request(async () => {
     const service = await o.cards.cardServiceProvider!();
-    const allowedFolderIds = await mcpAllowedFolderIds(o.cards);
-    return service.mcpRead.searchCards(searchReadInput(a), allowedFolderIds);
+    const deadlineAt = Date.now() + 5000;
+    const allowedFolderIds = await service.mcpRead.allowedSearchFolders(await o.cards.resolveAccess!(), deadlineAt);
+    return service.mcpRead.searchCards(searchReadInput(a), allowedFolderIds, { deadlineAt });
   })),
   get_card: (o, a, c) => run(() => request(async () => {
     const service = await o.cards.cardServiceProvider!();

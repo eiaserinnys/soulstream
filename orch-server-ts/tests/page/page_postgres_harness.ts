@@ -597,7 +597,7 @@ CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHE
   const accessTables = readCurrentSchemaSql().match(/CREATE TABLE IF NOT EXISTS roles \([\s\S]*?CREATE TABLE IF NOT EXISTS role_assignments \([^;]+;/);
   if (!accessTables) throw new Error("Missing role and group tables in schema.sql");
   await sql.unsafe(accessTables[0]);
-  await installCurrentObjects(sql,{functions:["creation_owner"]});
+  await installCurrentObjects(sql,{functions:["creation_owner", "text_search_terms", "card_items_search_text"]});
   await sql.unsafe(`
     ALTER TABLE sessions ALTER COLUMN created_by_user_id SET DEFAULT creation_owner(NULL,NULL);
     ALTER TABLE folders ALTER COLUMN created_by_user_id SET DEFAULT creation_owner(NULL,NULL);

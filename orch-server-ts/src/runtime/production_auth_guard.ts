@@ -53,11 +53,12 @@ export function registerProductionAuthGuard(
     const recordRefusal = (reason: string, email?: string) => {
       if (!options.audit?.recordRefusal) return;
       request.authRefusalAudited = true;
+      const cardSearch = routeUrl === "/api/cards/search" && request.method === "GET";
       options.audit.recordRefusal({
-        action: "http.authorize",
+        action: cardSearch ? "card.search" : "http.authorize",
         channel: requestAuditChannel(request),
-        itemKind: "route",
-        itemId: routeUrl,
+        itemKind: cardSearch ? "card" : "route",
+        itemId: cardSearch ? undefined : routeUrl,
         requestId: request.id,
         reason,
       }, email);

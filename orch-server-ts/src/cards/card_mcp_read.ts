@@ -1,3 +1,5 @@
+import { normalizeBoardAccess, visibleBoardFolderIds, type BoardAccess } from "../board/board_access.js";
+import { parseCardSearchQuery, type CardSearchMatchSource } from "@soulstream/search-contract";
 import {createHash} from "node:crypto";
 import {projectTransitions,type Presets} from "./card_policy.js";
 import type { CardRow, FolderActorParams, SqlClient } from "./control_plane/card_types.js";
@@ -50,7 +52,7 @@ const getInputSchema = z.object({
 export type CardMcpListInput = z.infer<typeof listInputSchema>;
 export type CardMcpSearchInput = z.infer<typeof searchInputSchema>;
 export type CardMcpGetInput = z.infer<typeof getInputSchema>;
-export type CardMcpSearchMatchSource = "number" | "title" | "now" | "items" | "request" | "brief" | "notes" | "reports" | "comments";
+export type CardMcpSearchMatchSource = CardSearchMatchSource;
 export type CardMcpListCard = {
   id: string;
   number: number | null;
@@ -69,6 +71,9 @@ export type CardMcpListCard = {
 export type CardMcpSearchResult = CardMcpListCard & {
   folderId: string;
   now: unknown;
+  folderName: string;
+  archived: boolean;
+  exactNumberPin: boolean;
   matchSource: CardMcpSearchMatchSource;
   snippet: string;
 };
@@ -290,7 +295,17 @@ export class CardMcpReadService {
     };
   }
 
-  async searchCards(input: CardMcpSearchInput, allowedFolderIds: readonly string[] | null): Promise<CardMcpSearchResponse> {
+  async allowedSearchFolders(access: BoardAccess, deadlineAt: number): Promise<readonly string[] | null> {
+    if (!access.restricted) return null;
+    return [...visibleBoardFolderIds(normalizeBoardAccess(access), await this.repository.listSearchFolders(deadlineAt))];
+  }
+
+  async searchCards(
+    input: CardMcpSearchInput,
+    allowedFolderIds: readonly string[] | null,
+    options: Pick<CardMcpSearchQuery, "matchMode" | "archiveScope" | "includeArchived" |
+      "allowPureNumberArchiveBypass" | "statuses" | "includeClosed" | "deadlineAt" | "signal"> = {},
+  ): Promise<CardMcpSearchResponse> {
     const parsed = parseInput(searchInputSchema, input);
     const query: CardMcpSearchQuery = {
       query: parsed.query,
@@ -298,10 +313,10 @@ export class CardMcpReadService {
       status: parsed.status ?? null,
       limit: parsed.limit ?? 20,
       allowedFolderIds,
+      ...options,
     };
     const result = await this.repository.searchCards(query);
-    const tokens = parsed.query.trim().split(/\s+/).filter(Boolean)
-      .map((token) => /^#\d+$/.test(token) ? token.slice(1) : token);
+    const tokens = parseCardSearchQuery(parsed.query)?.tokens ?? [];
     const results = result.rows.map((row) => ({
       ...serializeCardRow({
         id: row.id, number: row.number, folder_id: row.folder_id, title: row.title, status: row.status, now: row.now,
@@ -309,6 +324,9 @@ export class CardMcpReadService {
         assignee_session_id: row.assignee_session_id, assignee_user_id: row.assignee_user_id, updated_at: row.updated_at,
         ...(row.dependsOn !== undefined ? { dependsOn: row.dependsOn } : {}),
       }) as CardMcpSearchResult,
+      folderName: row.folder_name,
+      archived: row.archived,
+      exactNumberPin: row.exact_number_pin,
       matchSource: row.match_source as CardMcpSearchMatchSource,
       snippet: buildCardSearchSnippet(row.snippet_text, tokens),
     }));

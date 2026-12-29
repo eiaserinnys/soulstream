@@ -16,6 +16,8 @@ export function registerTeamSearch(app: FastifyInstance, options: TeamSearchOpti
       return reply.code(400).send({ detail: "Expected a query and a positive limit" });
     const deadline = Date.now() + 14900;
     const controller = new AbortController();
+    const abort = () => controller.abort();
+    reply.raw.once("close", abort);
     const run = async () => {
       const person = await options.person(request);
       if (!person) return null;
@@ -29,6 +31,9 @@ export function registerTeamSearch(app: FastifyInstance, options: TeamSearchOpti
         controller.signal,
         deadline,
         async () => person,
+        undefined,
+        undefined,
+        { allowArchivedCardNumberLookup: true },
       );
     };
     let timer: NodeJS.Timeout;
@@ -51,6 +56,7 @@ export function registerTeamSearch(app: FastifyInstance, options: TeamSearchOpti
     } finally {
       clearTimeout(timer!);
       clearTimeout(stop);
+      reply.raw.off("close", abort);
     }
   });
 }

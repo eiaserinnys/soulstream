@@ -1,0 +1,274 @@
+import { cardHandlers } from "../src/mcp/card_handlers.js";
+import { searchTeam } from "../src/mcp/search_team.js";
+import { teamSearch, merge } from "../src/search/team_search.js";
+import type { McpCallContext, McpHostOptions } from "../src/mcp/types.js";
+import { createPersistentContextService } from "../src/persistent-context/persistent_context_service.js";
+import { SessionStoryReadRepository } from "../src/control_plane/repositories/session_story_read_repository.js";
+import { createLiveSearchDbConnectionFactory, type LivePostgresSql } from "../src/runtime/live_db_sql.js";
+import Fastify from "fastify";
+import { registerCardRoutes } from "../src/cards/card_routes.js";
+import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
+import { registerProductionAuthGuard } from "../src/runtime/production_auth_guard.js";
+import { registerBoardHttpAudit } from "../src/audit/board_http_audit.js";
+import { registerTeamSearch } from "../src/cogito/team_search_routes.js";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
+import { CardMcpReadRepository, type CardMcpSearchQuery } from "../src/cards/control_plane/card_mcp_read_repository.js";
+import type { RepositorySql, SqlClient } from "../src/cards/control_plane/card_types.js";
+import { openIsolatedPostgres, type IsolatedPostgres } from "./isolated_postgres_harness.js";
+
+let db: IsolatedPostgres;
+let repo: CardMcpReadRepository;
+let cardService: CardControlPlaneService;
+const boardAccess = { restricted: true, allowedFolderIds: ["visible"] };
+const searchAccess = { restricted: true, allowedFolderIds: ["visible", "archived"] };
+const mcpContext: McpCallContext = { principal: "internal", callerSessionId: "fixture", nodeId: "local" };
+const sessions = { search: () => ({ results: [], navigation_results: [] }) };
+const cardOptions = () => ({
+  resolveAccess: () => boardAccess,
+  cardServiceProvider: async () => cardService,
+  provider: { listFolders: () => [{ id: "visible" }], listSessionAssignments: () => ({}) },
+});
+const teamOptions = () => ({ sql: db.sql, cards: async () => cardService.mcpRead, sessions });
+const searchMcpTeam = (query: string) => searchTeam({
+  cards: cardOptions(),
+  teamSearch: teamOptions(),
+  sessions: { cogito: { accessProvider: { resolveAccess: () => searchAccess } } },
+} as unknown as McpHostOptions, { query }, mcpContext);
+const query = (q: string, options: Partial<CardMcpSearchQuery> = {}): CardMcpSearchQuery => ({
+  query: q, folderId: null, status: null, allowedFolderIds: ["visible", "archived"], limit: 10,
+  ...options,
+});
+beforeAll(async () => {
+  db = await openIsolatedPostgres({ max: 4 });
+  const sql = createFolderContentSqlAdapter(db.sql as unknown as LivePostgresSql);
+  repo = new CardMcpReadRepository(sql);
+  cardService = new CardControlPlaneService(sql, { appendEventTx: async () => 1 });
+  await db.sql`INSERT INTO folders(id,name,archived) VALUES
+    ('visible','Visible',false),('hidden','Hidden',false),('archived','Archived',true)`;
+  await db.sql`UPDATE folders SET parent_folder_id='visible' WHERE id='archived'`;
+}, 60000);
+afterAll(async () => await db?.cleanup());
+
+it("preserves substring matches and card-only archive scope", async () => {
+  await db.sql`INSERT INTO cards(id,folder_id,title,request,position_key,status) VALUES
+    ('oauth','archived','Credentials','OAuthIntegration','x','todo')`;
+  expect((await repo.searchCards(query("auth"))).rows.map((row) => row.id)).toEqual(["oauth"]);
+  expect((await repo.searchCards(query("auth", { archiveScope: "card_and_folder" }))).rows).toEqual([]);
+  expect((await repo.searchCards(query("auth", { matchMode: "indexed" }))).rows).toEqual([]);
+  const cards = cardOptions();
+  expect((await cardHandlers.search_cards({ cards }, { query: "auth" })).structuredContent)
+    .toMatchObject({ results: [{ id: "oauth" }] });
+  expect((await cardHandlers.list_cards({ cards }, { query: "auth" })).structuredContent)
+    .toMatchObject({ cards: [{ id: "oauth" }] });
+  expect((await searchMcpTeam("auth")).structuredContent).toMatchObject({ results: [] });
+});
+
+it.each([
+  { kind: "AND", prefix: "and", terms: "alpha bravo charlie delta echo foxtrot golf hotel india", missing: "", suffix: "india" },
+  { kind: "OR", prefix: "or", terms: "kilo lima mike november oscar papa quebec romeo sierra", missing: " tango", suffix: "sierra" },
+])("keeps the ninth token through $kind callers", async ({ prefix, terms, missing, suffix }) => {
+  const eight = prefix + "-eight";
+  const nine = prefix + "-nine";
+  await db.sql`INSERT INTO cards(id,folder_id,title,request,position_key,status) VALUES
+    (${eight},'visible','Eight',${terms.slice(0, -(suffix.length + 1))},${eight},'todo'),
+    (${nine},'visible','Nine',${terms},${nine},'todo')`;
+  const q = terms + missing;
+  const expected = (missing ? [nine, eight] : [nine]).map((id) => expect.objectContaining({ id }));
+  const cards = cardOptions();
+  expect((await cardHandlers.search_cards({ cards }, { query: q })).structuredContent)
+    .toMatchObject({ results: expected });
+  expect((await cardHandlers.list_cards({ cards }, { query: q })).structuredContent)
+    .toMatchObject({ cards: expected });
+  expect((await searchMcpTeam(q)).structuredContent).toMatchObject({ results: expected });
+  const recall = await teamSearch(teamOptions(), searchAccess, false, q, 10, new AbortController().signal,
+    Date.now() + 5000, async () => ({ reason: "shared_run" }), "fixture", q.split(" "));
+  expect(recall.results.filter((result) => result.kind === "card")).toEqual(expected);
+});
+
+it("has no broad GIN match for punctuation with no terms", async () => {
+  expect((await repo.searchCards(query("!!!", { matchMode: "indexed" }))).rows).toEqual([]);
+});
+
+it("applies priorities over two independently overflowing tiers in both modes", async () => {
+  const insert = async (prefix: string, term: string) => {
+    await db.sql`INSERT INTO cards(id,folder_id,title,request,position_key,status,updated_at)
+      SELECT ${prefix} || i,'visible','Overflow',${term},${prefix} || i,'todo',now()
+      FROM generate_series(1,251) AS i`;
+  };
+    await insert("core", "coreoverflow");
+    await insert("discussion", "");
+    await db.sql`INSERT INTO card_comments(id,card_id,author_kind,kind,body)
+      SELECT 'c' || id,id,'agent','comment','discussionoverflow' FROM cards WHERE id LIKE 'discussion%'`;
+    await db.sql`INSERT INTO cards(id,folder_id,title,items,position_key,status,updated_at) VALUES
+      ('itemWinner','visible','Winner','[{"title":"coreoverflow"}]','itemWinner','todo','2020-01-01'),
+      ('questionWinner','visible','Winner','[]','questionWinner','todo','2020-01-01'),
+      ('noteWinner','visible','Winner','[]','noteWinner','todo','2020-01-01')`;
+    await db.sql`INSERT INTO card_questions(id,card_id,text) VALUES ('questionWinner','questionWinner','discussionoverflow')`;
+    await db.sql`INSERT INTO card_comments(id,card_id,author_kind,kind,body) VALUES ('noteWinner','noteWinner','agent','note','discussionoverflow')`;
+  for (const matchMode of ["indexed", "substring"] as const) {
+  const core = await repo.searchCards(query("coreoverflow", { matchMode }));
+  expect(core.rows[0]).toMatchObject({ id: "itemWinner", match_source: "items" });
+  expect(core.truncated).toBe(true);
+  const discussion = await repo.searchCards(query("discussionoverflow", { matchMode }));
+  expect(discussion.rows.slice(0, 2).map((row) => row.id)).toEqual(["questionWinner", "noteWinner"]);
+  expect(discussion.truncated).toBe(true);
+  }
+});
+
+it("scopes archive bypass and AND / truncation to readable folders", async () => {
+  await db.sql`INSERT INTO cards(id,number,folder_id,title,request,position_key,status,archived) VALUES
+    ('exact',999,'archived','Target','oracle','exact','todo',true),
+    ('reference',998,'visible','Reference #999','oracle','reference','todo',false)`;
+  const panel = { matchMode: "indexed", archiveScope: "card_and_folder", allowPureNumberArchiveBypass: true } as const;
+  expect((await repo.searchCards(query("#999", panel))).rows[0]).toMatchObject({ id: "exact", exact_number_pin: true, archived: true });
+  expect((await repo.searchCards(query("#999", { ...panel, includeArchived: false }))).rows.map((row) => row.id)).toEqual(["reference"]);
+  expect((await repo.searchCards(query("oracle", panel))).rows.map((row) => row.id)).toEqual(["reference"]);
+  expect((await repo.searchCards(query("oracle", { ...panel, includeArchived: true }))).rows).toHaveLength(2);
+  const scoped = query("oracle shield", { ...panel, limit: 1 });
+  const before = await repo.searchCards(scoped);
+  await db.sql`INSERT INTO cards(id,folder_id,title,request,position_key,status) VALUES
+    ('hiddenAnd','hidden','Hidden','oracle shield','x','todo')`;
+  expect(await repo.searchCards(scoped)).toEqual(before);
+  await expect(repo.searchCards({ ...scoped, folderId: "hidden" })).rejects.toMatchObject({ statusCode: 403 });
+});
+
+it("searches outcome and question text without matching JSON keys", async () => {
+  await db.sql`UPDATE cards SET outcome='outcomeunique',items='[{"state":"done","title":"actualitem"}]' WHERE id='oauth'`;
+  await db.sql`INSERT INTO card_questions(id,card_id,text,title,answer)
+    VALUES ('answer','oauth','questiontext','questiontitle','answerunique')`;
+  for (const matchMode of ["indexed", "substring"] as const) {
+    expect((await repo.searchCards(query("outcomeunique", { matchMode }))).rows[0]?.match_source).toBe("outcome");
+    expect((await repo.searchCards(query("answerunique", { matchMode }))).rows[0]?.match_source).toBe("questions");
+    expect((await repo.searchCards(query("state", { matchMode }))).rows).toEqual([]);
+  }
+});
+
+it("uses all six migration indexes in the actual indexed repository query", async () => {
+  await db.sql`INSERT INTO folders(id,name) VALUES ('planfolder','Plan folder')`;
+  await db.sql`INSERT INTO cards(id,number,folder_id,title,position_key,status,archived)
+    SELECT 'plan' || i, 20000 + i,'planfolder','Plan','plan' || i,'todo',i > 1 FROM generate_series(1,1000) AS i`;
+  await db.sql`ANALYZE cards`;
+  const adapter = createFolderContentSqlAdapter(db.sql as unknown as LivePostgresSql);
+  const plans: string[] = [];
+  const instrumented = Object.assign(adapter, {
+    begin: <T>(run: (sql: RepositorySql) => Promise<T>) => db.sql.begin(async (tx) => {
+      await tx`SET LOCAL enable_seqscan = off`;
+      const sql = async (parts: TemplateStringsArray, ...values: never[]) => {
+        if (parts[0]?.includes("WITH tokens")) {
+          const explain = ["EXPLAIN (COSTS OFF) " + parts[0], ...parts.slice(1)];
+          const plan = await tx<{ "QUERY PLAN": string }[]>(Object.assign(explain, { raw: explain }), ...values);
+          plans.push(plan.map((row) => row["QUERY PLAN"]).join("\n"));
+          return [];
+        }
+        return tx(parts, ...values);
+      };
+      return run(sql as unknown as RepositorySql);
+    }) as Promise<T>,
+  }) satisfies SqlClient;
+  const reader = new CardMcpReadRepository(instrumented);
+  await reader.searchCards(query("rareindexneedle", { matchMode: "indexed", includeArchived: true, allowedFolderIds: null }));
+  await reader.searchCards(query("coreoverflow", {
+    matchMode: "indexed", folderId: "planfolder", includeArchived: false, allowedFolderIds: ["planfolder"],
+  }));
+  expect(plans).toHaveLength(2);
+  for (const index of [
+    "idx_cards_title_terms", "idx_cards_body_terms", "idx_card_comments_body_terms",
+    "idx_card_reports_body_terms", "idx_card_questions_body_terms", "idx_cards_folder_updated",
+  ]) {
+    expect(plans.join("\n"), index).toContain(index);
+  }
+});
+
+it("applies HTTP authentication, folder access, archive filters, audit, and timeout", async () => {
+  const app = Fastify();
+  const auditEvents: { action: string; itemIds?: string[] }[] = [];
+  const record = (entry: { action: string; itemIds?: string[] }) => { auditEvents.push(entry); };
+  const audit = {
+    recordSearch: record, recordRefusal: record,
+    success: async () => {}, refusal: async () => {}, close: async () => {},
+  };
+  registerProductionAuthGuard(app, {
+    resolveTokenAccess: (request) => request.headers.person ? { ok: true } : { ok: false, detail: "Sign in required" },
+    audit,
+  });
+  registerBoardHttpAudit(app, audit);
+  registerCardRoutes(app, {
+    nodeCredentials: null, cardServiceProvider: async () => cardService,
+    provider: {
+      listFolders: () => [{ id: "visible" }, { id: "hidden" }],
+      listSessionAssignments: () => ({}),
+    },
+    accessProvider: {
+      resolveAccess: () => ({ restricted: true, allowedFolderIds: ["visible"] }),
+    },
+  });
+  registerTeamSearch(app, {
+    ...teamOptions(),
+    person: async () => ({ id: "person", isAdmin: false }),
+    access: () => searchAccess,
+  });
+  const get = (path: string) => app.inject({ url: path, headers: { person: "member" } });
+  try {
+    expect((await app.inject("/api/cards/search?q=oracle")).statusCode).toBe(401);
+    expect((await get("/api/cards/search?q=oracle&folderId=hidden")).statusCode).toBe(403);
+    expect((await get("/api/cards/search?q=oracle&limit=51")).statusCode).toBe(400);
+    expect((await get("/api/cards/search?q=%20")).statusCode).toBe(400);
+    expect((await get("/api/cards/search?q=oracle&status=unknown")).statusCode).toBe(400);
+    expect((await get("/api/cards/search?q=oracle")).json().results.map((row: { id: string }) => row.id)).toEqual(["reference"]);
+    expect((await get("/api/cards/search?q=%23999")).json().results[0]).toMatchObject({
+      id: "exact", folderName: "Archived", exactNumberPin: true, archived: true, matchSource: "number",
+    });
+    expect((await get("/api/cards/search?q=%23999&includeArchived=false")).json().results[0].id).toBe("reference");
+    expect((await get("/api/cards/search?q=oracle&includeArchived=true&folderId=archived")).json().results[0].id).toBe("exact");
+    expect((await get("/api/cards/search?q=oracle%20shield&limit=1")).json()).toMatchObject({
+      results: [{ id: "reference" }], truncated: false,
+    });
+    expect(auditEvents).toContainEqual(expect.objectContaining({ action: "card.search", itemIds: ["reference"] }));
+    const pure = (await get("/api/team-search?q=%23999")).json();
+    expect(pure.results[0]).toMatchObject({
+      id: "exact", folder_name: "Archived", archived: true, match_source: "number", exact_number_pin: true,
+    });
+    const mixed = (await get("/api/team-search?q=%23999%20oracle")).json();
+    expect(mixed.results.filter((row: { kind: string }) => row.kind === "card")).toMatchObject([
+      { id: "reference", exact_number_pin: false },
+    ]);
+    const pin = pure.results[0];
+    const atom = { id: "atom", kind: "atom" as const, folder_id: null, title: "Atom", excerpt: "", updated_at: null };
+    expect(merge([[atom], [pin]], 2)[0]?.id).toBe("exact");
+    expect(merge([[atom], [mixed.results.find((row: { kind: string }) => row.kind === "card")]], 2)[0]?.id).toBe("atom");
+    expect((await searchMcpTeam("#999")).structuredContent).toMatchObject({ results: [{ id: "reference", exact_number_pin: false }] });
+    await db.sql.begin(async (tx) => {
+      await tx`LOCK TABLE cards IN ACCESS EXCLUSIVE MODE`;
+      expect((await get("/api/cards/search?q=oracle")).statusCode).toBe(504);
+    });
+  } finally {
+    await app.close();
+  }
+}, 25000);
+
+it("runs persistent recall without the archived number bypass", async () => {
+  const factory = createLiveSearchDbConnectionFactory({ databaseUrl: db.url });
+  const service = createPersistentContextService({
+    teamSearch: teamOptions(),
+    candidates: {
+      storyReads: new SessionStoryReadRepository(db.sql, factory),
+      readSessionAndBoundedCandidates: async () => ({
+        sessionIsPersistent: true, inputEventId: 1, allowedFolderIds: searchAccess.allowedFolderIds,
+        turnSummaries: [], cards: [], recentCompletedSessions: [],
+      }),
+    },
+    typesafeApiKey: "test",
+    logNullReason: () => {},
+    logMissingInput: () => {},
+    fetchImpl: async (_, init) => {
+      const keys = Object.keys(JSON.parse(String(init?.body)).questions);
+      return Response.json({ answers: Object.fromEntries(keys.map((key) => [key, { score: 3 }])) });
+    },
+  });
+  const { observation } = await service.evaluatePersistentCandidates({
+    sessionId: "fixture", inputId: "input", request: "#999",
+    signal: new AbortController().signal, deadlineAt: Date.now() + 5000,
+  });
+  expect(observation?.selected.filter((hit) => hit.kind === "card")).toMatchObject([{ card_id: "reference" }]);
+});

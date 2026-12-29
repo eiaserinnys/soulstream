@@ -1,3 +1,4 @@
+import { withSearchDeadline } from "./team_deadline.js";
 import { searchAtom, type Identity } from "./team_atom.js";
 import { searchSessions } from "./team_sessions.js";
 import type { CardMcpReadService } from "../cards/card_mcp_read.js";
@@ -10,6 +11,10 @@ type Kind = keyof typeof weights;
 type Hit = {
   kind: Kind;
   number?: number | null;
+  folder_name?: string | null;
+  archived?: boolean;
+  exact_number_pin?: boolean;
+  match_source?: string;
   block_id?: string | null;
   node_id?: string | null;
   may_be_out_of_date?: boolean;
@@ -30,7 +35,7 @@ export type SearchDependencies = {
 export function merge(batches: Hit[][], limit: number) {
   const ranked = batches
     .flatMap((rows) => rows.slice(0, 10).map((hit, i) => ({ hit, score: weights[hit.kind] / (61 + i) })))
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => Number(b.hit.exact_number_pin === true) - Number(a.hit.exact_number_pin === true) || b.score - a.score);
   const cap = Math.max(1, Math.floor(Math.min(limit, ranked.length) / 2));
   const counts = new Map<Kind, number>();
   const results: Hit[] = [];
@@ -86,19 +91,22 @@ export async function teamSearch(
   identify: () => Promise<Identity>,
   exclude?: string,
   words?: readonly string[],
+  { allowArchivedCardNumberLookup = false }: { allowArchivedCardNumberLookup?: boolean } = {},
 ) {
   const { sql, cards, sessions } = deps;
-  const folders = await sql<{ id: string; name: string }[]>`SELECT id,name FROM folders
-    WHERE NOT archived AND id NOT IN ('claude','llm')
-    AND (${!access.restricted} OR id=ANY(${sql.array([...(access.allowedFolderIds ?? [])])}::text[]))`;
+  const folders = await withSearchDeadline(sql, deadlineAt, (tx) => tx<{ id: string; name: string; archived: boolean }[]>`
+    SELECT id, name, archived FROM folders WHERE id NOT IN ('claude', 'llm')
+      AND (${!access.restricted} OR id = ANY(${sql.array([...(access.allowedFolderIds ?? [])])}::text[]))
+  `);
   const names = new Map(folders.map((f) => [f.id, f.name]));
-  const ids = [...names.keys()];
+  const activeFolderIds = folders.filter((folder) => !folder.archived).map((folder) => folder.id);
+  const authorizedFolderIds = folders.map((folder) => folder.id);
   const empty = { results: [], reason: "empty_query" };
   const noTerms = { results: [], reason: "no_searchable_terms" };
   async function text(kind: "document" | "page"): Promise<Batch> {
-    if (!words) return searchText(sql, kind, q, ids, admin, deadlineAt);
+    if (!words) return searchText(sql, kind, q, activeFolderIds, admin, deadlineAt);
     if (!words.length) return noTerms;
-    const batches = await Promise.allSettled(words.map((word) => searchText(sql, kind, word, ids, admin, deadlineAt)));
+    const batches = await Promise.allSettled(words.map((word) => searchText(sql, kind, word, activeFolderIds, admin, deadlineAt)));
     const found = new Map<string, { hit: Hit; count: number }>();
     for (const batch of batches) {
       if (batch.status === "rejected") continue;
@@ -132,7 +140,14 @@ export async function teamSearch(
       async card() {
         if (words?.length === 0) return noTerms;
         if (!q) return empty;
-        const found = await (await cards()).searchCards({ query: words?.join(" ") ?? q, limit: 10 }, ids);
+        const found = await (await cards()).searchCards({ query: words?.join(" ") ?? q, limit: 10 },
+          allowArchivedCardNumberLookup ? authorizedFolderIds : activeFolderIds, {
+            archiveScope: "card_and_folder",
+            allowPureNumberArchiveBypass: allowArchivedCardNumberLookup,
+            includeArchived: allowArchivedCardNumberLookup ? undefined : false,
+            deadlineAt,
+            signal,
+          });
         return {
           results: found.results.map((c) => ({
             kind: "card",
@@ -141,6 +156,10 @@ export async function teamSearch(
             number: c.number,
             status: c.status,
             folder_id: c.folderId,
+            folder_name: c.folderName,
+            archived: c.archived,
+            match_source: c.matchSource,
+            exact_number_pin: allowArchivedCardNumberLookup && c.exactNumberPin,
             excerpt: c.snippet,
             updated_at: c.updatedAt,
           })),
@@ -148,7 +167,7 @@ export async function teamSearch(
       },
       async session() {
         if (!q) return empty;
-        return searchSessions(sql, sessions, q, ids, signal, deadlineAt, exclude);
+        return searchSessions(sql, sessions, q, activeFolderIds, signal, deadlineAt, exclude);
       },
     },
     limit,
@@ -158,7 +177,7 @@ export async function teamSearch(
     ...response,
     results: response.results.map((hit) => ({
       ...hit,
-      folder_name: hit.folder_id ? names.get(hit.folder_id) : null,
+      folder_name: hit.folder_name ?? (hit.folder_id ? names.get(hit.folder_id) : null),
     })),
   };
 }
