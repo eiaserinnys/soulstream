@@ -244,6 +244,10 @@
     {
       "id": "061_card_execution_requests_session.sql",
       "sha256": "e782ffd8db9c8dad82e46c7724a96c34f66c82639a54e5209012d8414c8963b9"
+    },
+    {
+      "id": "062_folder_history_index.sql",
+      "sha256": "5e00833ebcec6505d58fafdf3f88149de31d095713bc73272952a0f54e8dfcf4"
     }
   ]
 }

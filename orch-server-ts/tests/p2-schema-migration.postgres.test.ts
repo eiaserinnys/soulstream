@@ -922,3 +922,21 @@ it("adds the session index for card execution requests", async () => {
     await cleanup();
   }
 });
+
+it("adds the folder history index in creation order", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const definition = () => sql`SELECT indexdef FROM pg_indexes
+      WHERE schemaname = current_schema() AND tablename = 'folder_operations' AND indexname = 'idx_folder_ops_history'`;
+    const fresh = await definition();
+    expect(fresh).toEqual([{ indexdef: expect.stringContaining("USING btree (folder_id, created_at DESC, id DESC)") }]);
+    await sql`DROP INDEX idx_folder_ops_history`;
+    const migration = readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/062_folder_history_index.sql", import.meta.url), "utf8",
+    );
+    await sql.unsafe(migration);
+    expect(await definition()).toEqual(fresh);
+  } finally {
+    await cleanup();
+  }
+});

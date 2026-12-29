@@ -3673,6 +3673,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_folder_ops_idem
 CREATE INDEX IF NOT EXISTS idx_folder_ops_target
     ON folder_operations(target_kind, target_id, created_at);
 
+CREATE INDEX IF NOT EXISTS idx_folder_ops_history
+    ON folder_operations(folder_id, created_at DESC, id DESC);
+
 -- Pages and blocks: Y.Doc-backed page replicas, mutation provenance, and backlinks.
 CREATE TABLE IF NOT EXISTS pages (
     id                 TEXT PRIMARY KEY,
