@@ -1,7 +1,7 @@
 import { countHarness } from "../../../packages/db-schema/scripts/count-harness.mjs";
 import postgres from "postgres";
 
-import { acquireTestDatabase } from "../../../packages/db-schema/scripts/test-database-lease.mjs";
+import { acquireFixture } from "../../../packages/db-schema/scripts/test-database-lease.mjs";
 type SqlClient = ReturnType<typeof postgres>;
 
 export interface PostgresTestHarness {
@@ -11,34 +11,34 @@ export interface PostgresTestHarness {
 
 export async function createPostgresTestHarness(): Promise<PostgresTestHarness> {
   countHarness("schedule.empty");
-  const lease = await acquireTestDatabase();
+  const lease = await acquireFixture({schemaKind: "schedule", ddlSql: scheduleSql, fixtureOwnerSeed: ""});
   try {
-    return await connectWithIsolatedSchema(lease.url, lease.release);
+    return await connectWithIsolatedSchema(lease.url, lease.schema, lease.release);
   } catch (error) {
-    lease.release();
+    await lease.release();
     throw error;
   }
 }
 
 async function connectWithIsolatedSchema(
-  url: string,
+  url: string, clonedSchema: string | undefined,
   releaseLease: (() => void) | undefined,
 ): Promise<PostgresTestHarness> {
-  const schema = `schedule_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  const schema = clonedSchema ?? `schedule_${Date.now()}_${Math.random().toString(36).slice(2)}`;
   const sql = postgres(url, { max: 1, idle_timeout: 1 });
   await waitForPostgres(sql);
-  await sql.unsafe(`CREATE SCHEMA ${schema}`);
+  if (!clonedSchema) await sql.unsafe(`CREATE SCHEMA ${schema}`);
   await sql.unsafe(`SET search_path TO ${schema}`);
-  await createMinimalScheduleSchema(sql);
+  if (!clonedSchema) for (const statement of scheduleSql) await sql.unsafe(statement);
 
   return {
     sql,
     async cleanup() {
       try {
-        await sql.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+        if (!clonedSchema) await sql.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
       } finally {
         await sql.end();
-        releaseLease?.();
+        await releaseLease?.();
       }
     },
   };
@@ -59,9 +59,9 @@ async function waitForPostgres(sql: SqlClient): Promise<void> {
   throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
-async function createMinimalScheduleSchema(sql: SqlClient): Promise<void> {
-  await sql`CREATE TABLE system_settings (setting_key TEXT PRIMARY KEY, value JSONB NOT NULL)`;
-  await sql`
+const scheduleSql = [
+  `CREATE TABLE system_settings (setting_key TEXT PRIMARY KEY, value JSONB NOT NULL)`,
+  `
     CREATE TABLE sessions (
       session_id TEXT PRIMARY KEY,
       node_id TEXT,
@@ -81,8 +81,8 @@ async function createMinimalScheduleSchema(sql: SqlClient): Promise<void> {
       termination_reason TEXT,
       termination_event_id INTEGER
     )
-  `;
-  await sql`
+  `,
+  `
     CREATE TABLE events (
       session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
       id INTEGER NOT NULL,
@@ -91,8 +91,8 @@ async function createMinimalScheduleSchema(sql: SqlClient): Promise<void> {
       dedupe_key TEXT,
       PRIMARY KEY (session_id, id)
     )
-  `;
-  await sql`
+  `,
+  `
     CREATE TABLE soulstream_schedules (
       schedule_id TEXT PRIMARY KEY,
       session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
@@ -125,11 +125,11 @@ async function createMinimalScheduleSchema(sql: SqlClient): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
-  `;
-  await sql`
+  `,
+  `
     CREATE TABLE soulstream_node_heartbeats (
       node_id TEXT PRIMARY KEY,
       last_seen_at TIMESTAMPTZ NOT NULL
     )
-  `;
-}
+  `,
+];

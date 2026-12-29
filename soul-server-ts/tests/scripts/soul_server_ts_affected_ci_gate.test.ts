@@ -145,7 +145,9 @@ describe("soul-server-ts affected CI gate", () => {
     );
     expect(workspacePostgresStep?.env?.TEST_DATABASE_URL)
       .toBe("postgresql://shared_test:shared_test@127.0.0.1:5432/shared_test_db");
-    expect(workspacePostgresStep?.run).toContain("--maxWorkers=1 --no-file-parallelism");
+    expect(workspacePostgresStep?.env?.SOULSTREAM_TEST_PG_EPHEMERAL).toBe("1");
+    expect(workspacePostgresStep?.run).toContain("--minWorkers=1 --maxWorkers=3");
+    expect(workspacePostgresStep?.run).not.toContain("--no-file-parallelism");
 
     const workspaceTestsJob = selected[1]?.workflow.jobs["workspace-tests"];
     expect(workspaceTestsJob.strategy.matrix.include
