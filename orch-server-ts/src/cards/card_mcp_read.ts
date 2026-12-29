@@ -114,11 +114,25 @@ function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
 
 function buildCardSearchSnippet(text: string, tokens: readonly string[]): string {
   const normalized = text.replace(/\s+/g, " ").trim();
-  const lower = normalized.toLowerCase();
-  const firstMatch = tokens.map((token) => lower.indexOf(token.toLowerCase()))
+  const findMatch = (value: string) => tokens.map((token) => value.indexOf(token.toLowerCase()))
     .filter((position) => position >= 0)
     .reduce((first, position) => Math.min(first, position), Number.POSITIVE_INFINITY);
-  if (!Number.isFinite(firstMatch)) return normalized.slice(0, 160);
+  let firstMatch = findMatch(normalized.toLowerCase());
+  if (!Number.isFinite(firstMatch)) {
+    const canonicalMatch = findMatch(normalized.normalize("NFKC").toLowerCase());
+    if (!Number.isFinite(canonicalMatch)) return normalized.slice(0, 160);
+
+    // Map a compatibility match back to the original text for display.
+    let canonicalOffset = 0;
+    for (const { segment, index } of new Intl.Segmenter().segment(normalized)) {
+      canonicalOffset += segment.normalize("NFKC").toLowerCase().length;
+      if (canonicalOffset > canonicalMatch) {
+        firstMatch = index;
+        break;
+      }
+    }
+    if (!Number.isFinite(firstMatch)) return normalized.slice(0, 160);
+  }
   const start = Math.max(0, firstMatch - 64);
   const end = Math.min(normalized.length, start + 160);
   return `${start > 0 ? "..." : ""}${normalized.slice(start, end).trim()}${end < normalized.length ? "..." : ""}`;
@@ -316,7 +330,10 @@ export class CardMcpReadService {
       ...options,
     };
     const result = await this.repository.searchCards(query);
-    const tokens = parseCardSearchQuery(parsed.query)?.tokens ?? [];
+    const tokens = [
+      ...parsed.query.trim().split(/\s+/).filter(Boolean),
+      ...(parseCardSearchQuery(parsed.query)?.tokens ?? []),
+    ];
     const results = result.rows.map((row) => ({
       ...serializeCardRow({
         id: row.id, number: row.number, folder_id: row.folder_id, title: row.title, status: row.status, now: row.now,

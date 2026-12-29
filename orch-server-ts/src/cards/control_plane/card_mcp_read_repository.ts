@@ -414,11 +414,20 @@ const cardSearchBody = `c.request || ' ' || c.brief || ' ' || COALESCE(c.outcome
 const questionSearchBody = "COALESCE(q.title, '') || ' ' || q.text || ' ' || COALESCE(q.answer, '')";
 const reportSearchBody = "r.title || ' ' || r.body";
 
+// An ASCII alphanumeric term cannot span a word boundary. Use migration 052's
+// delimiter and CJK classes to locate such terms without building a term array.
+const indexedWordBoundary = String.raw`U&'[[:space:][:punct:]\0085\2000-\200A\2028\2029‐-‟•…«»·¿×€→★✅、。〈-】〔-〟・\FE0E\FE0F\+01F300-\+01FAFFᄀ-ᇿꥠ-꥿ힰ-퟿가-힣ぁ-ヿ㐀-䶿一-鿿]'`;
+
 function cardSearchSql(indexed: boolean): string {
-  const literal = (field: string) => `strpos(lower(COALESCE(${field}, '')), lower(t.token)) > 0`;
+  const literal = (field: string) => `strpos(lower(normalize(COALESCE(${field}, ''), NFKC)), lower(t.token)) > 0`;
   const contains = (field: string) => `cardinality(t.terms) > 0 AND
     text_search_terms(${field}) COLLATE "C" @> t.terms`;
   const match = (field: string) => indexed ? contains(field) : literal(field);
+  const coreMatch = (field: string) => indexed ? `
+    CASE WHEN t.word_pattern IS NOT NULL THEN
+      lower(normalize(COALESCE(${field}, ''), NFKC) COLLATE "default") ~ t.word_pattern
+    ELSE ${contains(field)} END
+  ` : literal(field);
   const titleSubstring = indexed
     ? "strpos(lower(normalize(c.title, NFKC)), lower(t.token)) > 0"
     : literal("c.title");
@@ -444,11 +453,28 @@ function cardSearchSql(indexed: boolean): string {
 
   const coreFields = ["card_items_search_text(c.items)", "COALESCE(c.outcome, '')", "c.request", "c.brief",
     "COALESCE(c.now->>'text', '') || ' ' || COALESCE(c.now->>'ask', '')"];
+  const corePriority = coreFields.map((field, i) => `WHEN ${coreMatch(field)} THEN ${i + 2}`).join("\n          ");
+  // Keep the GIN lookup parameterized by the term, independent of the folder join.
+  // Otherwise PostgreSQL can choose the folder index and re-tokenize every body.
+  const indexedBodyCandidates = `
+    CROSS JOIN LATERAL (
+      SELECT c.id FROM cards c WHERE ${contains(cardSearchBody)}
+      OFFSET 0
+    ) body
+    JOIN text_scope c ON c.id = body.id
+  `;
   return `
-    WITH tokens AS MATERIALIZED (
+    WITH search_terms AS MATERIALIZED (
       SELECT token, ${indexed ? "NULLIF(text_search_terms(token), ARRAY[]::text[])" : "NULL::text[]"} AS terms,
         CASE WHEN token ~ '^[1-9][0-9]{0,8}$' THEN token::int END AS number
       FROM unnest($1::text[]) AS input(token)
+    ),
+    tokens AS MATERIALIZED (
+      SELECT *,
+        CASE WHEN cardinality(terms) = 1 AND terms[1] COLLATE "C" ~ '^[a-z0-9]+$'
+          THEN '(^|' || ${indexedWordBoundary} || ')' || terms[1] || '(' || ${indexedWordBoundary} || '|$)'
+        END AS word_pattern
+      FROM search_terms
     ),
     scope AS NOT MATERIALIZED (
       SELECT c.*, f.name AS folder_name, (c.archived OR ($7::boolean AND f.archived)) AS search_archived
@@ -471,14 +497,12 @@ function cardSearchSql(indexed: boolean): string {
       ${indexed ? `UNION ALL
       SELECT c.id, t.token, 1 FROM tokens t CROSS JOIN text_scope c WHERE ${contains("c.title")}` : ""}
       UNION ALL
-      SELECT c.id, t.token, field.priority FROM tokens t CROSS JOIN text_scope c
+      SELECT c.id, t.token, field.priority FROM tokens t
+      ${indexed ? indexedBodyCandidates : "CROSS JOIN text_scope c"}
       CROSS JOIN LATERAL (
-        SELECT min(candidate.priority) AS priority
-        FROM (VALUES ${coreFields.map((field, i) => `(${i + 2}, (${match(field)}))`).join(", ")})
-          AS candidate(priority, matched)
-        WHERE matched
+        SELECT CASE ${corePriority} END AS priority
       ) field
-      WHERE field.priority IS NOT NULL ${indexed ? `AND ${contains(cardSearchBody)}` : ""}
+      WHERE field.priority IS NOT NULL
       UNION ALL
       ${discussionMatches}
     ),

@@ -155,7 +155,7 @@ it("uses all six migration indexes in the actual indexed repository query", asyn
     begin: <T>(run: (sql: RepositorySql) => Promise<T>) => db.sql.begin(async (tx) => {
       await tx`SET LOCAL enable_seqscan = off`;
       const sql = async (parts: TemplateStringsArray, ...values: never[]) => {
-        if (parts[0]?.includes("WITH tokens")) {
+        if (parts[0]?.includes("WITH search_terms")) {
           const explain = ["EXPLAIN (COSTS OFF) " + parts[0], ...parts.slice(1)];
           const plan = await tx<{ "QUERY PLAN": string }[]>(Object.assign(explain, { raw: explain }), ...values);
           plans.push(plan.map((row) => row["QUERY PLAN"]).join("\n"));
@@ -225,6 +225,15 @@ it("applies HTTP authentication, folder access, archive filters, audit, and time
       results: [{ id: "reference" }], truncated: false,
     });
     expect(auditEvents).toContainEqual(expect.objectContaining({ action: "card.search", itemIds: ["reference"] }));
+    await db.sql`INSERT INTO cards(id,folder_id,title,request,position_key,status) VALUES
+      ('filter-active','visible','Active','lifecyclefilter','filter-active','todo'),
+      ('filter-done','visible','Done','lifecyclefilter','filter-done','done'),
+      ('filter-cancelled','visible','Cancelled','lifecyclefilter','filter-cancelled','cancelled')`;
+    expect((await get("/api/cards/search?q=lifecyclefilter&status=done,cancelled")).json().results)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ id: "filter-done" }), expect.objectContaining({ id: "filter-cancelled" })]));
+    expect((await get("/api/cards/search?q=lifecyclefilter&includeClosed=false")).json().results)
+      .toMatchObject([{ id: "filter-active" }]);
+    expect((await get("/api/cards/search?q=lifecyclefilter")).json().results[0].id).toBe("filter-active");
     const pure = (await get("/api/team-search?q=%23999")).json();
     expect(pure.results[0]).toMatchObject({
       id: "exact", folder_name: "Archived", archived: true, match_source: "number", exact_number_pin: true,
@@ -271,4 +280,92 @@ it("runs persistent recall without the archived number bypass", async () => {
     signal: new AbortController().signal, deadlineAt: Date.now() + 5000,
   });
   expect(observation?.selected.filter((hit) => hit.kind === "card")).toMatchObject([{ card_id: "reference" }]);
+});
+
+it("keeps compatibility characters in legacy matching and snippets", async () => {
+  const examples = ["完了（確認）", "请检查：搜索功能？", "Loading…", "手順①", "㈜회사", "～まで", "검색".normalize("NFD")];
+  const app = Fastify();
+  registerTeamSearch(app, {
+    ...teamOptions(), person: async () => ({ id: "person", isAdmin: false }), access: () => searchAccess,
+  });
+  try {
+    for (const [index, term] of examples.entries()) {
+      const id = "compat-" + index;
+      await db.sql`INSERT INTO cards(id,folder_id,title,request,position_key,status)
+        VALUES (${id},'visible','Compatibility',${"prefix ".repeat(40) + term},${id},'todo')`;
+      const cards = cardOptions();
+      expect((await cardHandlers.search_cards({ cards }, { query: term })).structuredContent)
+        .toMatchObject({ results: [{ id, snippet: expect.stringContaining(term) }] });
+      expect((await cardHandlers.list_cards({ cards }, { query: term })).structuredContent)
+        .toMatchObject({ cards: [{ id, snippet: expect.stringContaining(term) }] });
+      expect((await searchMcpTeam(term)).structuredContent).toMatchObject({ results: [{ id }] });
+      const http = await app.inject("/api/team-search?" + new URLSearchParams({ q: term }));
+      expect(http.statusCode).toBe(200);
+      expect(http.json()).toMatchObject({ results: [{ id }] });
+      expect((await repo.searchCards(query(term, { matchMode: "indexed" }))).rows[0]?.id).toBe(id);
+    }
+    const canonical = await app.inject("/api/team-search?" + new URLSearchParams({ q: "Loading..." }));
+    expect(canonical.json()).toMatchObject({ results: [{ id: "compat-2", excerpt: expect.stringContaining("Loading…") }] });
+  } finally {
+    await app.close();
+  }
+});
+
+it("ranks one and two common indexed words in a 4,000-card board without timing out", async () => {
+  await db.sql`INSERT INTO folders(id,name) VALUES ('common-words','Common words')`;
+  await db.sql`INSERT INTO cards(id,number,folder_id,title,request,brief,items,position_key,status)
+    SELECT 'common-' || i, 30000 + i, 'common-words', 'Card title ' || i,
+      'boardcommon ' || CASE WHEN i % 2 = 0 THEN 'boardhalf ' ELSE '' END ||
+        (SELECT string_agg(substr(md5((i * 1000 + k)::text), 1, 6), ' ') FROM generate_series(1,430) k),
+      (SELECT string_agg(substr(md5((i * 7000 + k)::text), 1, 6), ' ') FROM generate_series(1,285) k),
+      jsonb_build_array(jsonb_build_object('title', 'Checklist ' || i)),
+      'common-' || i, 'todo'
+    FROM generate_series(1,4000) AS i`;
+  await db.sql`INSERT INTO card_comments(id,card_id,author_kind,kind,body)
+    SELECT 'common-comment-' || i,'common-' || (1 + i % 4000),'agent','comment',
+      'unrelated discussion for card ' || i
+    FROM generate_series(1,20000) AS i`;
+  await db.sql`UPDATE cards SET items='[{"title":"boardcommon boardhalf"}]' WHERE id='common-2'`;
+  await db.sql`ANALYZE cards`;
+  await db.sql`ANALYZE card_comments`;
+  const app = Fastify();
+  registerCardRoutes(app, {
+    ...cardOptions(), nodeCredentials: null,
+    accessProvider: { resolveAccess: () => ({ restricted: true, allowedFolderIds: ["common-words"] }) },
+  });
+  try {
+    for (const term of ["boardcommon", "boardcommon boardhalf"]) {
+      const start = performance.now();
+      const response = await app.inject("/api/cards/search?" + new URLSearchParams({ q: term, folderId: "common-words", limit: "10" }));
+      const elapsed = Math.round(performance.now() - start);
+      console.info("Common-word query", term, elapsed, "ms");
+      expect(response.statusCode).toBe(200);
+      expect(elapsed).toBeLessThan(3500);
+      expect(response.json()).toMatchObject({
+        results: [expect.objectContaining({ id: "common-2", matchSource: "items" }), ...Array(9).fill(expect.any(Object))],
+        truncated: true,
+      });
+    }
+  } finally {
+    await app.close();
+  }
+}, 120000);
+
+it("keeps indexed word boundaries and field priorities aligned with text_search_terms", async () => {
+  const cases = ["boundaryword", "prboundaryword", "boundarywords", "確認boundaryword済",
+    "before…boundaryword", "before_boundaryword", "ｂｏｕｎｄａｒｙｗｏｒｄ", "éboundaryword", "boundarywordé"];
+  await db.sql`INSERT INTO folders(id,name) VALUES ('word-boundaries','Word boundaries')`;
+  for (const [i, request] of cases.entries()) {
+    const id = "boundary-" + i;
+    await db.sql`INSERT INTO cards(id,folder_id,title,request,brief,position_key,status)
+      VALUES (${id},'word-boundaries','Boundary',${request},'boundaryword',${id},'todo')`;
+  }
+  const oracle = await db.sql<{ id: string; source: string }[]>`
+    SELECT id, CASE WHEN text_search_terms(request) @> ARRAY['boundaryword'] THEN 'request' ELSE 'brief' END AS source
+    FROM cards WHERE folder_id='word-boundaries' ORDER BY id`;
+  const result = await repo.searchCards(query("boundaryword", {
+    matchMode: "indexed", folderId: "word-boundaries", allowedFolderIds: ["word-boundaries"],
+  }));
+  expect(result.rows.map((row) => ({ id: row.id, source: row.match_source }))
+    .sort((a, b) => a.id.localeCompare(b.id))).toEqual(oracle);
 });

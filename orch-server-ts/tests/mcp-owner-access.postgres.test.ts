@@ -29,7 +29,7 @@ it("audits one card search with its filter and returned IDs", async () => {
     cards: {
       provider: { listFolders: async () => [] },
       cardServiceProvider: async () => ({
-        mcpRead: { searchCards: async () => ({ results: [{ id: doc }] }) },
+        mcpRead: { allowedSearchFolders: async () => null, searchCards: async () => ({ results: [{ id: doc }] }) },
       }),
     },
   } as unknown as McpHostOptions;
