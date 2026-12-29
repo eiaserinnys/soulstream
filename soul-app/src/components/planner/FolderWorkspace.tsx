@@ -618,6 +618,7 @@ export function FolderWorkspace({
         api={api}
         folders={folders}
         target={{ kind: 'edit', folder: folderSummary }}
+        renameAllowed={renameAllowed}
         onClose={() => setSettingsOpen(false)}
         onSave={settingsActions.saveFolderSettings}
       />

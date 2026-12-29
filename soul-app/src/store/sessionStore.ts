@@ -575,13 +575,14 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       : state),
   setCatalog: (catalog) =>
     set((state) => {
+      const nextCatalog = { ...state.catalog, ...catalog, folders: !("folderLevels" in catalog)
+        ? liveFolders(state.catalog, catalog.folders)
+        : catalog.folders };
       return {
-        catalog: { ...state.catalog, ...catalog, folders: !("folderLevels" in catalog)
-          ? liveFolders(state.catalog, catalog.folders)
-          : catalog.folders },
+        catalog: nextCatalog,
         feedSessionIds: computeFeedSessionIds(
           state.sessions,
-          catalog,
+          nextCatalog,
           state.catalogReady,
           state.feedMembership,
         ),
@@ -662,12 +663,11 @@ export function setSessionProjectionForScope(
 
 // Live snapshots describe the shared tree. Personal star values arrive from GET /folders.
 function liveFolders(previous: Catalog, rows: Folder[]) {
-  if (previous.folderLevels === undefined) return rows;
   const known = new Map(previous.folders.map(folder => [folder.id, folder]));
   return rows.map(row => {
     const personal = known.get(row.id);
     if (!personal) return row;
-    return { ...row, starred: personal.starred, kind: row.kind ?? personal.kind,
-      projectPageVersion: row.projectPageVersion ?? personal.projectPageVersion };
+    return { ...row, starred: row.starred ?? personal.starred, kind: row.kind ?? personal.kind,
+      projectPageVersion: row.projectPageVersion === undefined ? personal.projectPageVersion : row.projectPageVersion };
   });
 }

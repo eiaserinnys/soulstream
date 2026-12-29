@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createApiClient } from '../../api/client';
+import { ApiHttpError } from '../../api/clientCore';
 import { captureAuthScope, isAuthScopeCurrent } from '../../lib/auth-scope';
 import { useAuthStore } from '../../store/authStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -25,19 +26,29 @@ function useDashboardAccess(enabled: boolean, planner: boolean): boolean | null 
     }
 
     const scope = captureAuthScope();
-    createApiClient(serverUrl, { authScope: scope })
-      .getAuthStatus()
-      .then((status) => {
+    const client = createApiClient(serverUrl, { authScope: scope });
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    async function checkAccess() {
+      if (cancelled || !isAuthScopeCurrent(scope)) return;
+      try {
+        const status = await client.getAuthStatus();
         if (!cancelled && isAuthScopeCurrent(scope)) {
           setAllowed(planner ? hasPlannerAccess(status.user) : status.user?.isAdmin === true);
         }
-      })
-      .catch(() => {
-        if (!cancelled && isAuthScopeCurrent(scope)) setAllowed(false);
-      });
+      } catch (error) {
+        if (cancelled || !isAuthScopeCurrent(scope)) return;
+        if (!planner || (error instanceof ApiHttpError && [401, 403].includes(error.status))) {
+          setAllowed(false);
+          return;
+        }
+        retry = setTimeout(checkAccess, 5_000);
+      }
+    }
+    void checkAccess();
 
     return () => {
       cancelled = true;
+      clearTimeout(retry);
     };
   }, [enabled, jwt, serverUrl, planner]);
 
