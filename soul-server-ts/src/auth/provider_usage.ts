@@ -1,11 +1,6 @@
 // Existing Claude/Codex collectors and normalizers share this module; removing
 // standalone Gemini reduces its size without refactoring unrelated usage paths.
-import {
-  existsSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-} from "node:fs";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -87,7 +82,7 @@ export interface ProviderUsageServiceConfig {
   codexRuntimeLimitsImpl?: (
     codexHome: string,
     metrics: CodexRuntimeScanMetrics,
-  ) => ProviderLimits;
+  ) => ProviderLimits | Promise<ProviderLimits>;
 }
 
 export function codexHomeDir(env: NodeJS.ProcessEnv): string {
@@ -157,7 +152,7 @@ export class ProviderUsageService implements ProviderUsageCommandHandler {
   private readonly codexRuntimeLimitsImpl: (
     codexHome: string,
     metrics: CodexRuntimeScanMetrics,
-  ) => ProviderLimits;
+  ) => ProviderLimits | Promise<ProviderLimits>;
 
   constructor(private readonly config: ProviderUsageServiceConfig = {}) {
     this.codexHome = config.codexHome ?? join(config.homeDir ?? homedir(), ".codex");
@@ -381,10 +376,10 @@ export class ProviderUsageService implements ProviderUsageCommandHandler {
     deadlineAtMs: number,
     attempts: ProviderUsageAttempt[],
   ): Promise<ProviderLimits> {
-    const auth = readJson(join(this.codexHome, "auth.json"));
+    const auth = await readJson(join(this.codexHome, "auth.json"));
     if (!isRecord(auth)) {
       this.logCodexFallback("oauth_not_configured", false);
-      return { ...this.readCodexRuntimeLimits(attempts), credentialFingerprint: null };
+      return { ...await this.readCodexRuntimeLimits(attempts), credentialFingerprint: null };
     }
 
     const tokens = oauthTokens(auth);
@@ -447,7 +442,7 @@ export class ProviderUsageService implements ProviderUsageCommandHandler {
     if (isRefreshableCodexAuthError(lastError)) {
       return { ...emptyLimits("error", stringifyError(lastError)), unavailable: true };
     }
-    const fallback = this.readCodexRuntimeLimits(attempts);
+    const fallback = await this.readCodexRuntimeLimits(attempts);
     if (fallback.status !== "not_configured") {
       return {
         ...fallback,
@@ -579,7 +574,7 @@ export class ProviderUsageService implements ProviderUsageCommandHandler {
     }
   }
 
-  private readCodexRuntimeLimits(attempts: ProviderUsageAttempt[]): ProviderLimits {
+  private async readCodexRuntimeLimits(attempts: ProviderUsageAttempt[]): Promise<ProviderLimits> {
     const metrics: CodexRuntimeScanMetrics = {
       filesVisited: 0,
       candidateFiles: 0,
@@ -591,7 +586,7 @@ export class ProviderUsageService implements ProviderUsageCommandHandler {
     const startedAtMs = Date.now();
     let result = "error";
     try {
-      const limits = this.codexRuntimeLimitsImpl(this.codexHome, metrics);
+      const limits = await this.codexRuntimeLimitsImpl(this.codexHome, metrics);
       result = limits.status;
       return limits;
     } finally {
@@ -817,23 +812,23 @@ export function codexLimitsFromUsageResponse(
   return limits;
 }
 
-function codexRuntimeLimits(
+async function codexRuntimeLimits(
   codexHome: string,
   metrics: CodexRuntimeScanMetrics,
-): ProviderLimits {
+): Promise<ProviderLimits> {
   const sessionsDir = join(codexHome, "sessions");
-  const files = findFiles(
+  const files = (await findFiles(
     sessionsDir,
     (path) => path.endsWith(".jsonl") && path.includes("rollout-"),
     metrics,
-  )
-    .sort((a, b) => safeMtimeMs(b, metrics) - safeMtimeMs(a, metrics))
+  ))
+    .sort((a, b) => b.mtimeMs - a.mtimeMs)
     .slice(0, 30);
 
-  for (const path of files) {
+  for (const { path } of files) {
     let lines: string[];
     try {
-      const text = readFileSync(path, "utf-8");
+      const text = await readFile(path, "utf-8");
       metrics.readFiles += 1;
       metrics.readBytes += Buffer.byteLength(text, "utf-8");
       lines = text.split(/\r?\n/);
@@ -1086,24 +1081,26 @@ function oauthTokens(raw: Record<string, unknown>): Record<string, unknown> {
   return isRecord(raw.tokens) ? raw.tokens : raw;
 }
 
-function readJson(path: string): unknown {
+async function readJson(path: string): Promise<unknown> {
   try {
-    return JSON.parse(readFileSync(path, "utf-8"));
+    return JSON.parse(await readFile(path, "utf-8"));
   } catch {
     return null;
   }
 }
 
-function findFiles(
+type CandidateFile = { path: string; mtimeMs: number };
+
+async function findFiles(
   root: string,
   predicate: (path: string) => boolean,
   metrics: CodexRuntimeScanMetrics,
-  found: string[] = [],
-): string[] {
-  if (!existsSync(root) || found.length >= LOCAL_PROVIDER_MAX_FILES) return found;
+  found: CandidateFile[] = [],
+): Promise<CandidateFile[]> {
+  if (found.length >= LOCAL_PROVIDER_MAX_FILES) return found;
   let entries: string[];
   try {
-    entries = readdirSync(root);
+    entries = await readdir(root);
   } catch {
     return found;
   }
@@ -1113,31 +1110,22 @@ function findFiles(
     let stats;
     try {
       metrics.statCount += 1;
-      stats = statSync(path);
+      stats = await stat(path);
     } catch {
       continue;
     }
     if (stats.isDirectory()) {
-      findFiles(path, predicate, metrics, found);
+      await findFiles(path, predicate, metrics, found);
     } else if (predicate(path)) {
       metrics.filesVisited += 1;
       metrics.candidateFiles += 1;
       metrics.candidateBytes += stats.size;
-      found.push(path);
+      found.push({ path, mtimeMs: stats.mtimeMs });
     } else {
       metrics.filesVisited += 1;
     }
   }
   return found;
-}
-
-function safeMtimeMs(path: string, metrics: CodexRuntimeScanMetrics): number {
-  try {
-    metrics.statCount += 1;
-    return statSync(path).mtimeMs;
-  } catch {
-    return 0;
-  }
 }
 
 function firstRecord(...values: unknown[]): Record<string, unknown> | null {

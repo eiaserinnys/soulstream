@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 
 import { commandShellSpawn } from "@soulstream/executable-path";
 
@@ -25,13 +25,13 @@ export function spawnInOwnGroup(command: string, args: string[], env: NodeJS.Pro
  * pty 안에서 도는 자식(script 아래 agy)은 script가 새 세션으로 옮겨 우리 그룹 밖에 있다.
  * 그래서 /proc의 부모 관계로 자손을 따로 모아 같이 끝낸다. Linux가 아니면 빈 목록이다.
  */
-export function collectDescendantPids(rootPid: number): number[] {
+export async function collectDescendantPids(rootPid: number): Promise<number[]> {
   const children = new Map<number, number[]>();
   try {
-    for (const entry of readdirSync("/proc")) {
+    for (const entry of await readdir("/proc")) {
       if (!/^\d+$/.test(entry)) continue;
       try {
-        const stat = readFileSync(`/proc/${entry}/stat`, "utf8");
+        const stat = await readFile(`/proc/${entry}/stat`, "utf8");
         const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
         const parent = Number(fields[1]);
         if (!Number.isInteger(parent)) continue;
@@ -117,7 +117,7 @@ export async function terminateProcessTree(
     // 이미 닫혔다.
   }
   const pid = child.pid;
-  const descendants = pid === undefined ? [] : collectDescendantPids(pid);
+  const descendants = pid === undefined ? [] : await collectDescendantPids(pid);
   signalTree(pid, descendants, "SIGTERM");
   const exited = await raceWithTimeout(exitPromise, killGracePeriodMs);
   const survivors = descendants.filter(isProcessAlive);

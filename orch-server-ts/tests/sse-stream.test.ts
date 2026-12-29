@@ -62,3 +62,13 @@ describe("createSseStream", () => {
     expect(stream.readableLength).toBe(0);
   });
 });
+
+it("closes on overflow without buffering further frames", async () => {
+  const { stream, push } = createSseStream({ highWaterMark: 4 });
+  const closed = once(stream, "close");
+  push("data");
+  push("more");
+  expect(stream.destroyed).toBe(true);
+  expect(stream.readableLength).toBeLessThanOrEqual(4);
+  await closed;
+});

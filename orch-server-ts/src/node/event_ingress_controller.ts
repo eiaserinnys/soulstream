@@ -57,6 +57,7 @@ export type NodeEventIngressControllerOptions = {
 
 export class NodeEventIngressController {
   private tail: Promise<void> = Promise.resolve();
+  private pending = 0;
   private accepting = true;
   private readonly watchdog: EventIngressFrameWatchdog;
 
@@ -76,6 +77,13 @@ export class NodeEventIngressController {
    */
   enqueue(frame: Record<string, unknown>): void {
     if (!this.accepting) return;
+    // The node resends durable, unacknowledged batches on reconnect.
+    if (this.pending >= 32) {
+      this.stop();
+      this.options.close(1013, "event_ingress:OVERLOAD");
+      return;
+    }
+    this.pending++;
     this.tail = this.tail.then(async () => await this.process(frame)).catch((error) => {
       this.options.logError(error, "Event ingress controller failed");
       try {
@@ -91,7 +99,7 @@ export class NodeEventIngressController {
       } catch (sendError) {
         this.options.logError(sendError, "Event ingress transient failure report failed");
       }
-    });
+    }).finally(() => { this.pending--; });
   }
 
   stop(): void {

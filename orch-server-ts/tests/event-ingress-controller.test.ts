@@ -1201,3 +1201,14 @@ it("passes only fresh committed activity to notification delivery with the inter
     kind: "activity_update", actorEmail: "me@example.test", body: "Hello", dedupeKey: "activity:session-a:12",
   }));
 });
+
+it("closes a burst once and leaves uncommitted frames unacknowledged for retry", async () => {
+  const close = vi.fn();
+  const send = vi.fn();
+  const controller = createController({ close, send });
+  for (let seq = 1; seq <= 256; seq++) controller.enqueue(batch(seq));
+  await controller.drain();
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(close).toHaveBeenCalledWith(1013, expect.any(String));
+  expect(send).not.toHaveBeenCalled();
+});

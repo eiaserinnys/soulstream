@@ -37,6 +37,11 @@ export function createSseStream(
 
   const push: SseStreamPush = (chunk) => {
     if (stream.destroyed) return;
+    // A false push result still accepts the chunk. Stop before queuing more.
+    if (stream.readableLength >= highWaterMark) {
+      stream.destroy();
+      return;
+    }
     const accepted = stream.push(chunk);
     if (!accepted && stallTimer === undefined) {
       stallTimer = setTimeout(() => {

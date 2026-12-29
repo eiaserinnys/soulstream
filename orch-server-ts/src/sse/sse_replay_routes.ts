@@ -126,14 +126,17 @@ async function sendSseReplayStream<TPayload extends object>(
 
   const replaySeenIds = new Set<number>();
   let pendingLiveEvents: Array<SseReplayEvent<TPayload>> = [];
+  // Bound both snapshot catch-up and work waiting on async authorization.
+  let outstanding = 0;
+  let closed = false;
   let initialFlushed = false;
   let liveStream: ReturnType<typeof createSseStream>["stream"] | null = null;
   let livePush: SseStreamPush | null = null;
   let livePushChain: Promise<void> = Promise.resolve();
   const pushLiveEvent = async (event: SseReplayEvent<TPayload>) => {
-    if (replaySeenIds.has(event.id)) return;
+    if (closed || replaySeenIds.has(event.id)) return;
     const frame = await filteredReplayEventFrame(request, options, event, eventTypes);
-    if (frame !== null) {
+    if (!closed && frame !== null) {
       if (frame.event === "orchestrator_shutdown") {
         // The write callback completes before forceCloseConnections can close sockets.
         await new Promise<void>((resolve, reject) => {
@@ -150,20 +153,34 @@ async function sendSseReplayStream<TPayload extends object>(
   const enqueueLiveEvent = (event: SseReplayEvent<TPayload>) => {
     livePushChain = livePushChain
       .then(() => pushLiveEvent(event))
-      .catch(destroyLiveStream);
+      .catch(destroyLiveStream)
+      .finally(() => { outstanding--; });
     return livePushChain;
   };
   const unsubscribe = options.replayOnlyForTests
     ? undefined
     : options.broadcaster.subscribe((event) => {
+        if (closed || replaySeenIds.has(event.id)) return;
+        if (outstanding >= 256) {
+          disconnect();
+          liveStream?.destroy();
+          reply.raw.destroy();
+          return;
+        }
+        outstanding++;
         if (!initialFlushed) {
           pendingLiveEvents.push(event);
           return;
         }
-        if (!replaySeenIds.has(event.id)) {
-          return enqueueLiveEvent(event);
-        }
+        return enqueueLiveEvent(event);
       });
+
+  const disconnect = () => {
+    closed = true;
+    pendingLiveEvents = [];
+    unsubscribe?.();
+  };
+  reply.raw.once("close", disconnect);
 
   try {
     const initialFrames = await buildInitialFrames(
@@ -173,6 +190,7 @@ async function sendSseReplayStream<TPayload extends object>(
       replaySeenIds,
       eventTypes,
     );
+    if (closed) return reply;
     setSseHeaders(reply);
 
     if (options.replayOnlyForTests) {
@@ -182,9 +200,9 @@ async function sendSseReplayStream<TPayload extends object>(
     const { stream, push } = createSseStream();
     liveStream = stream;
     livePush = push;
-    for (const frame of initialFrames) {
-      push(formatSseFrame(frame));
-    }
+    // Fastify cannot drain until reply.send. Admit the finite initial replay
+    // as one write, even when a snapshot exceeds the live high-water mark.
+    push(initialFrames.map(formatSseFrame).join(""));
     // Queue the entire initial tail before allowing new live events onto the same chain.
     for (const event of pendingLiveEvents) enqueueLiveEvent(event);
     pendingLiveEvents = [];
@@ -197,11 +215,11 @@ async function sendSseReplayStream<TPayload extends object>(
     const cleanup = () => {
       detach?.();
       clearInterval(keepalive);
-      unsubscribe?.();
+      disconnect();
     };
-    request.raw.on("close", cleanup);
+    reply.raw.once("close", () => stream.destroy());
     stream.on("close", cleanup);
-    if (reply.raw.destroyed) cleanup();
+    if (reply.raw.destroyed) stream.destroy();
 
     return reply.send(stream);
   } catch (error) {
