@@ -1,3 +1,4 @@
+import { plannerErrorText } from '../lib/planner-error';
 import { useEffect, useRef } from 'react';
 import type { ApiClient } from '../api/client';
 import { captureAuthScope, isAuthScopeCurrent } from '../lib/auth-scope';
@@ -24,7 +25,7 @@ export function usePlannerCatalog(api: ApiClient | null) {
       if (cancelled || !isAuthScopeCurrent(scope) || !folders) return;
       useSessionStore.setState(state => ({ catalog: { ...state.catalog, folders, folderLevels, folderRootLevel } }));
     }).catch(error => {
-      if (!cancelled && isAuthScopeCurrent(scope)) usePlannerStore.getState().setError('starred', String(error));
+      if (!cancelled && isAuthScopeCurrent(scope)) usePlannerStore.getState().setError('starred', plannerErrorText(error, 'starred'));
     });
     return () => { cancelled = true; };
   }, [api, missing, refresh]);

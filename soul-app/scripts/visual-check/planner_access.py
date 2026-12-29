@@ -14,7 +14,7 @@ with BundleServer(Path('../unified-dashboard/dist/assets/ios-components')) as se
     run = Run(browser, server.base, output, 'planner')
     for device, width, height in [('phone', 360, 800), ('tablet', 834, 1112)]:
         for theme in ['light', 'dark']:
-            for sample in ['empty', 'full', 'closed', 'home', 'error']:
+            for sample in ['empty', 'full', 'closed', 'home', 'error', 'denied']:
                 name = f'{device}-{theme}-{sample}'
                 page = run.open((device, width, height), f'&theme={theme}&plannerSample={sample}',
                                 section='section=folderWorkspace&safeArea=fixture')
@@ -25,10 +25,11 @@ with BundleServer(Path('../unified-dashboard/dist/assets/ios-components')) as se
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                 if sample in ('home', 'closed'):
                     assert page.get_by_test_id('planner-section-header-description').is_visible() == (sample == 'home')
-                if sample == 'error':
-                    assert '목록을 불러올 수 없습니다.' in text
+                if sample in ('error', 'denied'):
+                    message = '목록을 불러올 수 없습니다.' if sample == 'error' else '이 내용을 볼 권한이 없습니다.'
+                    assert message in text and '다시 시도' in text and 'HTTP' not in text
                     page.get_by_test_id('starred-load-more').click()
-                    page.get_by_text('목록을 불러올 수 없습니다.').wait_for()
+                    page.get_by_text(message).wait_for()
                 if sample == 'empty':
                     assert '별을 눌러' in text
                 if sample == 'full':

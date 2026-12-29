@@ -134,6 +134,10 @@
     "defaultsLabel": "既定の環境"
   },
   "error": {
+    "readDenied": "この内容を表示する権限がありません。",
+    "starredLoadFailed": "一覧を読み込めませんでした。",
+    "loadFailed": "内容を読み込めませんでした。",
+    "changeFailed": "変更を保存できませんでした。",
     "folderPermissionDenied": "このフォルダを変更する権限がありません。",
     "atomNodeMissing": "atomコンテキストのノード情報がありません。",
     "atomDepthRange": "atomコンテキストの深さは1から5にしてください。",

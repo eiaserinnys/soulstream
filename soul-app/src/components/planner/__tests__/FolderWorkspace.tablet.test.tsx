@@ -1,3 +1,5 @@
+import { ApiHttpError } from '../../../api/clientCore';
+import { reportPlannerError } from '../projectManagement';
 import { createReviewApi } from '../../../component-review/fixtures';
 jest.mock('expo-image-picker', () => ({}));
 jest.mock('expo-document-picker', () => ({}));
@@ -788,4 +790,24 @@ test.each([
     expect(screen.queryByTestId('folder-context-summary')).toBeNull();
   }
   await settleTimers();
+});
+
+test.each([
+  [403, '이 폴더를 변경할 권한이 없습니다.'],
+  [500, '변경사항을 저장할 수 없습니다.'],
+] as const)('management and workspace hide HTTP %i details', async (status, message) => {
+  const body = '{"error":{"code":"FOLDER_ACCESS_DENIED"}}';
+  const error = new ApiHttpError(`HTTP ${status} — ${body}`, status, body);
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  reportPlannerError('Archive')(error);
+  expect(alert).toHaveBeenCalledWith('Archive', message);
+  alert.mockClear();
+  mockSetFolderStarred.mockRejectedValueOnce(error);
+  usePlannerStore.setState({
+    selectedFolderSnapshot: { ...plannerFolder, page: { ...plannerFolder.page, metadata: { starred: true } } },
+  });
+  const screen = render(<FolderWorkspace api={createReviewApi('normal')} folderPageId="task-1" />);
+  await act(async () => { fireEvent.press(screen.getByLabelText('중요 폴더 지정 해제')); });
+  expect(alert).toHaveBeenCalledWith(expect.any(String), message);
+  alert.mockRestore();
 });

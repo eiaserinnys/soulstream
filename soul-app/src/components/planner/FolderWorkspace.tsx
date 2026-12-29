@@ -1,3 +1,4 @@
+import { plannerErrorText } from '../../lib/planner-error';
 import { canEditFolder, canStarFolder, isRegularFolder } from '../../lib/planner-access';
 import { usePersistentDraft } from '../../hooks/usePersistentDraft';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -159,7 +160,7 @@ export function FolderWorkspace({
     try {
       await actions.setFolderStarred(folderSummary, folderSummary.page.metadata.starred !== true);
     } catch (error) {
-      Alert.alert(translate('app-planner:folder.starFailed'), errorText(error));
+      Alert.alert(translate('app-planner:folder.starFailed'), plannerErrorText(error));
     } finally { togglePending.current = false; }
   };
   const railActions: PhoneRailAction[] = [
@@ -276,7 +277,7 @@ export function FolderWorkspace({
       },
       onError: (error) => {
         if (mounted.current && folderSummary.page.id === draftFolderPageId.current) {
-          Alert.alert(translate('app-planner:folder.titleSaveFailed'), errorText(error));
+          Alert.alert(translate('app-planner:folder.titleSaveFailed'), plannerErrorText(error));
         }
       },
     });
@@ -336,7 +337,7 @@ export function FolderWorkspace({
       }
     } catch (error) {
       if (draftOwner.current === submittedOwner) {
-        Alert.alert(translate('app-planner:folder.saveFailed'), errorText(error));
+        Alert.alert(translate('app-planner:folder.saveFailed'), plannerErrorText(error));
       }
     } finally {
       if (draftOwner.current === submittedOwner) setSaving(false);
@@ -355,7 +356,7 @@ export function FolderWorkspace({
       applyCanonicalTitle(submittedOwner, submittedTitle);
     } catch (error) {
       if (draftOwner.current === submittedOwner) {
-        Alert.alert(translate('app-planner:folder.titleSaveFailed'), errorText(error));
+        Alert.alert(translate('app-planner:folder.titleSaveFailed'), plannerErrorText(error));
       }
     } finally {
       if (draftOwner.current === submittedOwner) setSaving(false);
@@ -384,7 +385,7 @@ export function FolderWorkspace({
       )}
       onError={(_action, error) => Alert.alert(
         translate('app-planner:folder.starFailed'),
-        errorText(error),
+        plannerErrorText(error),
       )}
       onOpenMenu={folder?.projectPageId ? () => menus.openProjectMenu({
         folder,
@@ -463,7 +464,7 @@ export function FolderWorkspace({
       if (ownsAttempt()) applyCanonicalDescription(submittedDescription);
     } catch (error) {
       if (ownsAttempt()) {
-        Alert.alert(translate('app-planner:folder.descriptionSaveFailed'), errorText(error));
+        Alert.alert(translate('app-planner:folder.descriptionSaveFailed'), plannerErrorText(error));
       }
       throw error;
     }
@@ -636,8 +637,4 @@ export function FolderWorkspace({
       />
     </AppKeyboardAvoidingView>
   );
-}
-
-function errorText(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
 }

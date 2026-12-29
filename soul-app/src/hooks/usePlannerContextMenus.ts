@@ -1,3 +1,4 @@
+import { plannerErrorText } from '../lib/planner-error';
 import { usePlannerCatalog } from './usePlannerCatalog';
 import { canCreateAtRoot, canCreateChild, canStarFolder, canEditFolder, canManageFolder, isRegularFolder, canEditProject } from '../lib/planner-access';
 import { folderPage, folderWorkspaceSummary } from '../components/planner/folderWorkspaceModel';
@@ -228,7 +229,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
               const response = await api.scheduleResumeAfterLimit(input.sessionId);
               Alert.alert(translate('ui:session.scheduledResume'), translate('ui:session.resumeScheduled', { time: formatLocalDateTime(response.run_at) }));
             } catch (error) {
-              Alert.alert(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'), errorText(error));
+              Alert.alert(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'), plannerErrorText(error));
             } finally {
               resumeAfterLimitInFlight.current.delete(input.sessionId);
             }
@@ -258,7 +259,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
         const response = await api.getResumeAfterLimit(input.sessionId);
         showSessionMenu(resumeAfterLimitCapability(response));
       } catch (error) {
-        Alert.alert(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'), errorText(error), [{
+        Alert.alert(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'), plannerErrorText(error), [{
           text: translate('ui:common.confirm'),
           onPress: () => showSessionMenu({
             enabled: false,
@@ -300,7 +301,7 @@ function showPicker(title: string, options: PlannerContextMenuAction[]) {
 
 function report(promise: Promise<unknown> | false | undefined) {
   if (!promise) return;
-  void promise.catch((error) => Alert.alert(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'), errorText(error)));
+  void promise.catch((error) => Alert.alert(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'), plannerErrorText(error)));
 }
 
 function confirm(title: string, message: string, onConfirm: () => void) {
@@ -316,10 +317,6 @@ function promptForName(current: string, onSubmit: (value: string | null) => void
   });
 }
 
-function errorText(error: unknown): string {
-  if (error instanceof Error && 'status' in error && error.status === 403) return translate('app-planner:error.folderPermissionDenied');
-  return error instanceof Error ? error.message : String(error);
-}
 
 function requireFolderVersion(folder: Folder): number {
   if (typeof folder.version !== 'number') throw new Error(translate('app-planner:error.folderVersionMissing'));

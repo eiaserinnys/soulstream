@@ -1,3 +1,4 @@
+import { plannerErrorText } from '../../lib/planner-error';
 import { useSessionStore } from '../../store/sessionStore';
 import { canEditProject, canManageFolder } from '../../lib/planner-access';
 import { Alert } from 'react-native';
@@ -76,6 +77,6 @@ export function promptText(
 export function reportPlannerError(title: string) {
   return (error: unknown) => Alert.alert(
     title,
-    error instanceof Error ? error.message : String(error),
+    plannerErrorText(error),
   );
 }

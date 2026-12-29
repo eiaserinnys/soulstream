@@ -1,3 +1,4 @@
+import { plannerErrorText } from '../lib/planner-error';
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { ApiClient } from '../api/client';
 import type { PageReadResult } from '../api/pageEndpoints';
@@ -67,7 +68,7 @@ export function usePlannerPageDetail(
     } catch (cause) {
       if (!isCurrentRequest(requestGeneration, generation, scopeGeneration)) return;
       setLocal((previous) => previous.ownerKey === ownerKey
-        ? { ...previous, error: errorText(cause) }
+        ? { ...previous, error: plannerErrorText(cause, 'read') }
         : previous);
     } finally {
       if (isCurrentRequest(requestGeneration, generation, scopeGeneration)) {
@@ -138,7 +139,7 @@ export function usePlannerFolderDetail(
           ownerKey,
           data: previous.ownerKey === ownerKey ? previous.data : undefined,
           loading: false,
-          error: errorText(cause),
+          error: plannerErrorText(cause, 'read'),
         }));
       }
     }
@@ -166,7 +167,7 @@ export function usePlannerFolderDetail(
       });
     } catch (cause) {
       if (isCurrentRequest(requestGeneration, generation, scopeGeneration)) {
-        setLocal((previous) => ({ ...previous, error: errorText(cause) }));
+        setLocal((previous) => ({ ...previous, error: plannerErrorText(cause, 'read') }));
       }
     }
   }, [api, current.data?.subfolders.nextCursor, enabled, folderId, ownerKey, scopeGeneration]);
@@ -221,7 +222,7 @@ export function usePlannerFolderSessions(
       setFolderSessions(pageId, result, 'replace');
     } catch (cause) {
       if (!isCurrentRequest(requestGeneration, generation, scopeGeneration)) return;
-      setError(key, errorText(cause));
+      setError(key, plannerErrorText(cause, 'read'));
     } finally {
       if (isCurrentRequest(requestGeneration, generation, scopeGeneration)) setLoading(key, false);
     }
@@ -238,7 +239,7 @@ export function usePlannerFolderSessions(
       setFolderSessions(pageId, result, 'append');
     } catch (cause) {
       if (!isCurrentRequest(requestGeneration, generation, scopeGeneration)) return;
-      setError(key, errorText(cause));
+      setError(key, plannerErrorText(cause, 'read'));
     } finally {
       if (isCurrentRequest(requestGeneration, generation, scopeGeneration)) setLoading(key, false);
     }
@@ -266,9 +267,6 @@ function emptyPageDetailState(ownerKey: string): {
   return { ownerKey, data: undefined, loading: false, error: null };
 }
 
-function errorText(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
-}
 
 export function isCurrentRequest(
   requestGeneration: MutableRefObject<number>,

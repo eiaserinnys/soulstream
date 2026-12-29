@@ -1,3 +1,4 @@
+import { ApiHttpError } from '../api/clientCore';
 import { StarredFoldersWorkspace } from '../screens/StarredFoldersScreen';
 import { useMemo } from 'react';
 import {FolderWorkspace} from '../components/planner/FolderWorkspace';
@@ -15,7 +16,13 @@ export function ReviewFolderWorkspace(){
       (target.__folderSessionPageRequests??=[]).push({pageId,cursor});
       if(releaseResponse)(target.__releaseFolderSessionPageTwo??=[]).push(releaseResponse);
     }}));
-    if (sample === 'error') return { ...reviewApi, getStarredFolders: async () => { throw new Error('목록을 불러올 수 없습니다.'); } };
+    if (sample === 'error' || sample === 'denied') {
+      const status = sample === 'denied' ? 403 : 500;
+      const body = JSON.stringify({ error: { code: status === 403 ? 'FOLDER_ACCESS_DENIED' : 'SERVER_ERROR' } });
+      return { ...reviewApi, getStarredFolders: async () => {
+        throw new ApiHttpError(`[getStarredFolders] HTTP ${status} — ${body}`, status, body);
+      } };
+    }
     if (sample === 'empty') return { ...reviewApi, getStarredFolders: async () => ({ items: [], nextCursor: null }) };
     if (sample === 'closed' || sample === 'home') {
       const open = sample === 'home';
@@ -32,6 +39,6 @@ export function ReviewFolderWorkspace(){
     const never=()=>new Promise<never>(()=>{});
     return loading?{...reviewApi,getPage:never,getPlannerFolder:never,getFolderSnapshot:never}:reviewApi;
   },[loading,sample]);
-  if (sample === 'error' || sample === 'empty' || sample === 'full') return <StarredFoldersWorkspace api={api} />;
+  if (sample === 'denied' || sample === 'error' || sample === 'empty' || sample === 'full') return <StarredFoldersWorkspace api={api} />;
   return <FolderWorkspace api={api} folderId={loading?'public-loading':folders[0].id} folderPageId={loading?'public-loading-page':'public-page'}/>;
 }
