@@ -20,6 +20,8 @@ import {
 } from "../../src/runner/runner_host_state_store.js";
 import { writeRunnerRegistrationIdentity } from
   "../../src/runner/runner_registration_identity.js";
+import { RunnerParentStorageWorkerClient } from
+  "../../src/runner/runner_parent_storage_worker_client.js";
 import { openRunnerSqliteDatabase, type RunnerSqliteTransactionEvent } from
   "../../src/runner/runner_sqlite_connection.js";
 import {
@@ -51,11 +53,12 @@ afterEach(async () => {
 });
 
 describe("RunnerParentOutbox worker boundary", () => {
-  it("reopens existing runner data with bounded cache and WAL retention and full sync", async () => {
+  it("sets the runner journal size limit and preserves SQLite defaults", async () => {
     const { databasePath } = await createRunnerDatabase({});
     const db = openRunnerSqliteDatabase(databasePath);
     try {
-      expect(db.prepare("PRAGMA cache_size").get()).toMatchObject({ cache_size: -4000 });
+      expect(db.prepare("PRAGMA cache_size").get()).toMatchObject({ cache_size: -2000 });
+      expect(db.prepare("PRAGMA busy_timeout").get()).toMatchObject({ timeout: 25 });
       expect(db.prepare("PRAGMA journal_size_limit").get()).toMatchObject({ journal_size_limit: 16777216 });
       expect(db.prepare("PRAGMA synchronous").get()).toMatchObject({ synchronous: 2 });
     } finally {
@@ -528,6 +531,35 @@ describe("RunnerParentOutbox worker boundary", () => {
     expect(second).toBe(first);
     await first;
     await expect(outbox.readBatch()).rejects.toThrow(/closing|closed/);
+  });
+
+  it.each(["resolves", "rejects"])("closes permanently when a pending reopen %s", async (outcome) => {
+    const { databasePath } = await createRunnerDatabase({ events: ["one"] });
+    const outbox = await openOutbox(databasePath);
+    const { client } = outbox as unknown as {
+      client: RunnerParentStorageWorkerClient;
+    };
+    await (client as unknown as { worker: Worker }).worker.terminate();
+
+    const open = vi.spyOn(client, "open");
+    const reopenError = new Error("reopen failed");
+    if (outcome === "rejects") open.mockRejectedValueOnce(reopenError);
+    const read = outbox.readBatch().catch((error: unknown) => error);
+    expect(open).toHaveBeenCalledTimes(1);
+    const close = outbox.close();
+    const closed = close.catch((error: unknown) => error);
+    expect(outbox.close()).toBe(close);
+    await expect(outbox.readBatch()).rejects.toThrow(/closing/);
+    if (outcome === "rejects") {
+      expect(await read).toBe(reopenError);
+      expect(await closed).toBe(reopenError);
+    } else {
+      expect(await read).toEqual(expect.objectContaining({ message: expect.stringMatching(/closing|closed/) }));
+      await expect(close).resolves.toBeUndefined();
+    }
+    await expect(outbox.readBatch()).rejects.toThrow(/closed/);
+    expect(outbox.close()).toBe(close);
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it("fails close when the worker exits without a close response even with exit code zero", async () => {

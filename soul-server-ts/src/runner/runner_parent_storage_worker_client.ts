@@ -255,24 +255,34 @@ export class RunnerParentStorageWorkerClient {
 
   close(): Promise<void> {
     if (this.closePromise) return this.closePromise;
-    if (this.reopening) return this.reopening.then(() => this.close());
+    this.closePromise = this.reopening
+      ? this.reopening.then(
+        () => this.closeWorker(),
+        (error: unknown) => {
+          this.state = "closed";
+          throw error;
+        },
+      )
+      : this.closeWorker();
+    return this.closePromise;
+  }
+
+  private closeWorker(): Promise<void> {
     if (this.state === "failed") {
-      this.closePromise = Promise.reject(this.terminalError);
-      return this.closePromise;
+      return Promise.reject(this.terminalError);
     }
     if (this.state === "closed") {
-      this.closePromise = Promise.resolve();
-      return this.closePromise;
+      return Promise.resolve();
     }
     this.state = "closing";
-    this.closePromise = new Promise<void>((resolve, reject) => {
+    const completion = new Promise<void>((resolve, reject) => {
       this.closeResolve = resolve;
       this.closeReject = reject;
     });
     const worker = this.worker;
     if (!worker) {
       this.fail(new Error("runner parent storage worker is not started"));
-      return this.closePromise;
+      return completion;
     }
     const requestId = ++this.nextRequestId;
     this.closeRequestId = requestId;
@@ -287,7 +297,7 @@ export class RunnerParentStorageWorkerClient {
     } catch (error) {
       this.fail(new Error("runner parent storage worker postMessage failed", { cause: error }));
     }
-    return this.closePromise;
+    return completion;
   }
 
   workerPhaseDurationsMs(): Record<string, number> {
@@ -388,6 +398,11 @@ export class RunnerParentStorageWorkerClient {
     if (operation !== "open" && this.sharedInput && !this.closePromise) {
       if (this.state === "failed") this.reopening ??= this.reopen(this.sharedInput);
       if (this.reopening) await this.reopening;
+    }
+    if (operation !== "open" && this.closePromise && (this.reopening || this.state !== "failed")) {
+      return Promise.reject(new Error(
+        `runner parent storage worker is ${this.state === "closed" ? "closed" : "closing"}`,
+      ));
     }
     if (this.state === "failed") {
       return Promise.reject(this.terminalError);
