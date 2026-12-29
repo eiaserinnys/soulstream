@@ -1,3 +1,5 @@
+import { discardSessionDeliveryNotificationProjections } from "../control_plane/repositories/session_delivery_notification_projection_repository.js";
+import type { SqlClient as DeliverySqlClient } from "../control_plane/control_plane_types.js";
 import { randomUUID } from "node:crypto";
 import { clearAssignment, decideAssignmentWrite } from "./clear_assignment.js";
 import { activeAutomaticReservation } from "./card_execution_service.js";
@@ -8,13 +10,12 @@ export type StopAgent = (payload: {
   type: "interrupt_session";
   agentSessionId: string;
   discardQueued: true;
-  notifyCaller?: false;
 }) => Promise<import("../node/pending_commands.js").NodeCommandResponse>;
 const reason = "All agents were detached";
 
 async function targets(sql: RepositorySql, card: CardRow) {
   const automatic = await activeAutomaticReservation(sql, card);
-  return sql<{ id: string; caller: string | null; stop: boolean; retry: boolean }[]>`
+  return sql<{ id: string; stop: boolean; retry: boolean }[]>`
     WITH ids(id) AS (
       SELECT session_id FROM sessions WHERE card_id=${card.id}
       UNION SELECT ${card.assignee_session_id}::text
@@ -22,7 +23,7 @@ async function targets(sql: RepositorySql, card: CardRow) {
       UNION SELECT session_id FROM card_execution_requests WHERE card_id=${card.id} AND state IN ('pending','failed')
       UNION SELECT session_id FROM card_detached_sessions WHERE card_id=${card.id} AND stop_confirmed_at IS NULL
     )
-    SELECT ids.id, s.caller_session_id AS caller, d.session_id IS NOT NULL AS retry,
+    SELECT ids.id, d.session_id IS NOT NULL AS retry,
       s.session_id IS NOT NULL AND s.pas_kind IS NULL AND NOT COALESCE(s.metadata @> '[{"type":"persistent_session"}]'::jsonb,false)
       AND (s.card_id IS NULL OR s.card_id=${card.id})
       AND NOT EXISTS (SELECT 1 FROM cards c WHERE c.id<>${card.id} AND c.assignee_session_id=ids.id) AS stop
@@ -78,19 +79,16 @@ export async function detachAgents(
         SELECT ${id},sid,CASE WHEN sid=ANY(${stops}::text[]) THEN NULL ELSE now() END FROM unnest(${ids}::text[]) sid
         ON CONFLICT(card_id,session_id) DO UPDATE SET stop_confirmed_at=excluded.stop_confirmed_at`;
       await sql`UPDATE sessions SET card_id=NULL WHERE card_id=${id} AND session_id=ANY(${ids}::text[])`;
-      await sql`UPDATE session_deliveries SET state='uncertain',aggregate_state='dead_letter',attempt_token=NULL,
+      const closed = await sql<{ delivery_id: string }[]>`UPDATE session_deliveries SET state='uncertain',aggregate_state='dead_letter',attempt_token=NULL,
         attempt_expires_at=NULL,attempt_count=attempt_count+1,last_error=${reason},dead_letter_reason=${reason},
         dead_lettered_at=now(),updated_at=now() WHERE target_session_id=ANY(${stops}::text[])
-        AND aggregate_state NOT IN ('consumed','dead_letter') AND state NOT IN ('consumed','superseded')`;
+        AND aggregate_state NOT IN ('consumed','dead_letter') AND state NOT IN ('consumed','superseded') RETURNING delivery_id`;
+      await discardSessionDeliveryNotificationProjections(sql as unknown as DeliverySqlClient, closed.map(row => row.delivery_id), reason);
       await sql`UPDATE soulstream_schedules SET status='cancelled',updated_at=now()
         WHERE session_id=ANY(${stops}::text[]) AND status IN ('active','dispatching','firing')`;
       await sql`INSERT INTO folder_operations(id,folder_id,target_kind,target_id,operation_type,actor_kind,actor_user_id,payload_json)
         VALUES(${randomUUID()},${folderId},'card',${id},'detach_card_agents','user',${actor.actorUserId},${sql.json({ session_ids: fresh })})`;
-      // Include callers already confirmed on a previous stop attempt.
-      const callers = rows.flatMap(row => row.caller ? [row.caller] : []);
-      const suppressed = await sql<{session_id:string}[]>`SELECT session_id FROM card_detached_sessions
-        WHERE card_id=${id} AND session_id=ANY(${callers}::text[])`;
-      return { fresh, rows, suppressed: new Set(suppressed.map(row => row.session_id)) };
+      return { fresh, rows };
     });
   }
   for (;;) {
@@ -103,15 +101,15 @@ export async function detachAgents(
       result.rows
         .filter((r) => r.stop)
         .map(async (r) => {
-          const suppress = r.caller && result.suppressed.has(r.caller);
           const reply = await stop?.({
             type: "interrupt_session",
             agentSessionId: r.id,
             discardQueued: true,
-            ...(suppress ? { notifyCaller: false } : {}),
           }).catch(() => null);
           if (reply && reply.status !== "error" && reply.type !== "error" && reply.queueDiscarded === true)
-            await db`UPDATE card_detached_sessions SET stop_confirmed_at=now() WHERE card_id=${id} AND session_id=${r.id}`;
+            await db`UPDATE card_detached_sessions d SET stop_confirmed_at=now(),
+              stopped_event_id=COALESCE(s.last_event_id,0) FROM sessions s
+              WHERE d.card_id=${id} AND d.session_id=${r.id} AND s.session_id=d.session_id AND d.stop_confirmed_at IS NULL`;
         }),
     );
     const pending = await db<

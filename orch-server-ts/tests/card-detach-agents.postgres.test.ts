@@ -1,3 +1,5 @@
+import { SessionDeliveryRepository } from "../src/control_plane/repositories/session_delivery_repository.js";
+import { detachAgents } from "../src/cards/detach_agents.js";
 import { CardExecutionService } from "../src/cards/card_execution_service.js";
 import { CardWorkDispatchService } from "../src/cards/card_work_dispatch_service.js";
 import { registerCardNoticesTx } from "../src/cards/card_notice_registration.js";
@@ -103,7 +105,7 @@ it("retains a human assignment and detaches helpers", async () => {
     detached: ["human"],
   });
 });
-it("retries only offline and old workers, suppresses helper completion and cancels timers", async () => {
+it("retries only offline and old workers without overriding completion and cancels timers", async () => {
   await seed("parent");
   await h.sql`INSERT INTO sessions(session_id,card_id,caller_session_id) VALUES ('helper','parent','parent'),('offline','parent','parent'),('old','parent',NULL)`;
   await h.sql`INSERT INTO session_deliveries(delivery_id,target_session_id,relation_key,intent,source,payload_hash)
@@ -115,7 +117,6 @@ it("retries only offline and old workers, suppresses helper completion and cance
     type: "interrupt_session",
     agentSessionId: "helper",
     discardQueued: true,
-    notifyCaller: false,
   });
   expect(await h.sql`SELECT status FROM soulstream_schedules`).toMatchObject([{ status: "cancelled" }]);
   expect(await h.sql`SELECT aggregate_state FROM session_deliveries WHERE delivery_id='pending'`).toMatchObject([
@@ -124,7 +125,7 @@ it("retries only offline and old workers, suppresses helper completion and cance
   stop.mockClear();
   expect(await detach("parent")).toMatchObject({ detached: [], stopUnconfirmed: ["offline", "old"] });
   expect(stop.mock.calls.map(([command]) => command.agentSessionId)).toEqual(["offline", "old"]);
-  expect(stop.mock.calls[0]![0].notifyCaller).toBe(false);
+  for (const [command] of stop.mock.calls) expect(command).not.toHaveProperty("notifyCaller");
 });
 it("a late retry can't reattach or write", async () => {
   await seed("late");
@@ -406,4 +407,138 @@ it("detaches a persistent supervisor who is also assigned without stopping it", 
   await expect(
     cards.addCardNote({ actorKind: "agent", actorSessionId: "both", cardId: "both", text: "note" }),
   ).rejects.toMatchObject({ code: "CARD_SESSION_DETACHED" });
+});
+
+function notice(source: string, target: string, revision: number) {
+  const relationKey = `child_session:${source}:${revision}`;
+  return {
+    deliveryId: relationKey,
+    relationKey,
+    sourceSessionId: source,
+    targetSessionId: target,
+    producerKind: "child_session",
+    producerId: source,
+    producerTerminalRevision: String(revision),
+    intent: "completion_notification" as const,
+    source: "completion_notifier",
+    completionId: relationKey,
+    payloadHash: relationKey,
+    payload: { text: "completed" },
+  };
+}
+async function pair(id: string) {
+  await seed(id);
+  await h.sql`INSERT INTO sessions(session_id,card_id,caller_session_id,last_event_id)
+    VALUES (${id + "-child"},${id},${id},42)`;
+  return (revision: number) => notice(id + "-child", id, revision);
+}
+const deliveries = () => new SessionDeliveryRepository(h.peerSql as never);
+const closed = {
+  state: "consumed",
+  aggregate_state: "consumed",
+  consumed_at: expect.any(Date),
+  consumed_reason: expect.any(String),
+  attempt_token: null,
+  attempt_expires_at: null,
+};
+
+it("settles a child before and after confirmation, then delivers a later run", async () => {
+  const make = await pair("settle");
+  const repo = deliveries();
+  let early;
+  await detachAgents(
+    createFolderContentSqlAdapter(h.liveSql),
+    "settle",
+    "f",
+    actor,
+    async () => false,
+    async (command) => {
+      if (command.agentSessionId === "settle-child") early = await repo.register(make(40));
+      return { type: "ack", queueDiscarded: true };
+    },
+  );
+  expect(early).toMatchObject({ row: closed });
+  expect(
+    await h.sql`SELECT stopped_event_id FROM card_detached_sessions WHERE session_id='settle-child'`,
+  ).toMatchObject([{ stopped_event_id: 42 }]);
+  for (const rev of [41, 42]) {
+    const first = await repo.register(make(rev));
+    expect(first).toMatchObject({ inserted: true, row: closed });
+    expect(await repo.get(make(rev).deliveryId)).toEqual(first.row);
+    expect(await repo.register(make(rev))).toMatchObject({ inserted: false, conflict: false, row: first.row });
+  }
+  expect((await repo.register(make(43))).row.state).toBe("pending");
+});
+it.each(["untouched", "separate", "persistent"] as const)("keeps completion for a %s caller", async (kind) => {
+  const make = await pair(kind);
+  if (kind === "persistent") {
+    await h.sql`UPDATE sessions SET metadata='[{"type":"persistent_session","value":{"enabled":true}}]' WHERE session_id=${kind}`;
+  } else {
+    await h.sql`UPDATE cards SET assignee_kind=NULL,assignee_session_id=NULL WHERE id=${kind}`;
+    await h.sql`UPDATE sessions SET card_id=NULL WHERE session_id=${kind}`;
+  }
+  await detach(kind);
+  if (kind === "separate") {
+    await h.sql`UPDATE sessions SET card_id=${kind} WHERE session_id=${kind}`;
+    await detach(kind);
+  }
+  expect((await deliveries().register(make(42))).row.state).toBe("pending");
+});
+it("settles a dead child notice before a deletion can revive it and discards queued projections", async () => {
+  const make = await pair("revive");
+  const repo = deliveries();
+  const completion = make(42);
+  await repo.register(completion);
+  await repo.register({
+    deliveryId: "agent-pending",
+    relationKey: "agent-pending",
+    intent: "durable_next_turn",
+    targetSessionId: "revive",
+    sourceSessionId: "revive-child",
+    source: "user_message",
+    payloadHash: "agent",
+    payload: { user: "agent" },
+  });
+  await h.sql`UPDATE session_deliveries SET state='queued',attempt_token='old',attempt_expires_at=now() WHERE delivery_id=${completion.deliveryId}`;
+  await h.sql`INSERT INTO session_delivery_notification_outbox(delivery_id,target_session_id,payload,disposition,attempt_token)
+    VALUES (${completion.deliveryId},'revive','{}','auto_resume','old')`;
+  await detach("revive");
+  expect(await h.sql`SELECT state,aggregate_state FROM session_deliveries WHERE target_session_id='revive'`).toEqual(
+    Array(2).fill({ state: "uncertain", aggregate_state: "dead_letter" }),
+  );
+  expect(
+    await h.sql`SELECT state,projection_state,attempt_token FROM session_delivery_notification_outbox WHERE delivery_id=${completion.deliveryId}`,
+  ).toMatchObject([{ state: "dead_letter", projection_state: "discarded", attempt_token: null }]);
+  expect(await repo.register({ ...completion, reviveDeadLetter: true })).toMatchObject({
+    inserted: false,
+    conflict: false,
+    row: closed,
+  });
+  expect((await repo.get("agent-pending"))!.aggregate_state).toBe("dead_letter");
+});
+it("rechecks the committed detach after registration waits for session locks", async () => {
+  const make = await pair("wait");
+  const repo = deliveries();
+  let registration: ReturnType<typeof repo.register> | undefined;
+  const [{ pid }] = (await h.peerSql`SELECT pg_backend_pid() AS pid`) as [{ pid: number }];
+  await detachAgents(
+    createFolderContentSqlAdapter(h.liveSql),
+    "wait",
+    "f",
+    actor,
+    async () => {
+      registration = repo.register(make(42));
+      await vi.waitFor(
+        async () => {
+          const [row] =
+            await h.concurrentSql`SELECT 1 FROM pg_stat_activity WHERE pid=${pid} AND wait_event_type='Lock' AND query LIKE '%FOR SHARE%'`;
+          expect(row).toBeDefined();
+        },
+        { timeout: 3000 },
+      );
+      return false;
+    },
+    stop,
+  );
+  expect(await registration).toMatchObject({ row: closed });
 });
