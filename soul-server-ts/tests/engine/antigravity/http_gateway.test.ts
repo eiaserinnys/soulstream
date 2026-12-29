@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Fastify from "fastify";
@@ -18,13 +18,15 @@ it("binds every gateway POST to the live full session, current turn and listed t
   }, root, async () => active);
   const { sessionDirectory } = runnerProcessPaths(root, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
   const file = join(sessionDirectory, "antigravity-mcp-active.json");
+  const callStarted = join(root, "call-started");
+  const pendingCall = new AbortController();
   const headers = {
     accept: "application/json, text/event-stream",
     authorization: "Bearer " + token,
     "x-soulstream-agent-session-id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "x-soulstream-gateway-turn": "current",
   };
   const address = await app.listen({ host: "127.0.0.1", port: 0 });
-  const post = async (overrides: Record<string, string | undefined> = {}, name?: string) => {
+  const post = async (overrides: Record<string, string | undefined> = {}, name?: string, wait = false) => {
     const requestHeaders = new Headers({ ...headers, "content-type": "application/json" });
     for (const [key, value] of Object.entries(overrides)) {
       if (value === undefined) requestHeaders.delete(key);
@@ -32,8 +34,9 @@ it("binds every gateway POST to the live full session, current turn and listed t
     }
     const response = await fetch(address + "/mcp/internal/antigravity", {
       method: "POST", headers: requestHeaders,
+      signal: pendingCall.signal,
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...(name
-        ? { method: "tools/call", params: { name, arguments: {} } }
+        ? { method: "tools/call", params: { name, arguments: { wait } } }
         : { method: "tools/list", params: {} }) }),
     });
     return { statusCode: response.status, body: await response.text() };
@@ -45,10 +48,14 @@ it("binds every gateway POST to the live full session, current turn and listed t
       require("node:readline").createInterface({input:process.stdin}).on("line", line => {
         const {method,id,params} = JSON.parse(line);
         if (id === undefined) return;
+        if (method === "tools/call" && params.arguments?.wait) {
+          require("node:fs").writeFileSync(${JSON.stringify(callStarted)}, "");
+          return;
+        }
         const result = method === "initialize"
           ? {protocolVersion:params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:"test",version:"1"}}
           : method === "tools/list"
-          ? {tools:["read","read_secret","write","read_disabled"].map(name => ({name,inputSchema:{type:"object"}}))}
+          ? {tools:["read","read_secret","write","read_disabled"].map(name => ({name,inputSchema:{type:"object",properties:{wait:{type:"boolean"}}}}))}
           : {content:[{type:"text",text:JSON.stringify({message:"upstream-called",pid:process.pid,count:++count,cwd:process.cwd()})}]};
         console.log(JSON.stringify({jsonrpc:"2.0",id,result}));
       });`;
@@ -107,9 +114,16 @@ it("binds every gateway POST to the live full session, current turn and listed t
     await writeFile(file, JSON.stringify({ ...policy, turn: "last" }));
     headers["x-soulstream-gateway-turn"] = "last";
     const last = await call();
-    await app.close();
+    const inFlight = post({}, "sample__read", true).catch(() => undefined);
+    await vi.waitFor(() => access(callStarted));
+    let closed = false;
+    const closing = app.close().then(() => { closed = true; });
+    void closing.catch(() => {});
+    await vi.waitFor(() => expect(closed).toBe(true), { timeout: 4000 });
     await exited(last.pid);
+    await inFlight;
   } finally {
+    pendingCall.abort();
     await app.close();
     await rm(root, { recursive: true, force: true });
   }

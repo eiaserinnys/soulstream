@@ -50,7 +50,8 @@ export function registerAntigravityGateway(
     clearInterval(entry.timer);
     await entry.gateway.dispose();
   }
-  app.addHook("onClose", async () => {
+  // Dispose upstream calls before Fastify waits for their HTTP requests to finish.
+  app.addHook("preClose", async () => {
     await Promise.all([...turns].map(([id, entry]) => retire(id, entry)));
   });
 
