@@ -96,7 +96,8 @@ export type PersistentSessionSettingsServiceDeps = {
     body: Record<string, unknown>,
     logger: Pick<FastifyRequest["log"], "warn">,
   ) => Promise<SessionCreateRouteResponse>;
-  presets: Pick<ModelPresetAvailabilityService, "resolveStaticForNode" | "requireAvailable">;
+  presets: Pick<ModelPresetAvailabilityService, "resolveStaticForNode" | "requireAvailable">
+    & Partial<Pick<ModelPresetAvailabilityService, "listForNode">>;
   profiles: { listAgentProfiles(nodeId: string): Promise<Record<string, { name?: unknown }> | undefined> };
   modelCatalog: ModelCatalogSource;
   defaultExecutionNodeId: DefaultExecutionNodeLookup;
@@ -114,6 +115,20 @@ export type PersistentSessionSettingsServiceDeps = {
   resolveOwnerUserId?: (callerEmail: string) => Promise<string | null>;
   isAuthenticatedServiceRequest?: (request: FastifyRequest) => boolean;
 };
+
+function advertisedCandidates(models: readonly {
+  id: string;
+  available: boolean;
+  default_effort?: string;
+  alias_of?: string;
+}[]): PersistentModelSelection[] {
+  const available = models.filter(model => model.available === true);
+  const primary = available.filter(model => !model.alias_of);
+  return (primary.length ? primary : available).map(model => ({
+    model_preset: model.id,
+    reasoning_effort: model.default_effort ?? null,
+  }));
+}
 
 type CallerRequest = FastifyRequest | ServiceCaller;
 type SettingsAck = { persistent: boolean; modelChange: "none" | "next_execution_start" };
@@ -362,7 +377,7 @@ export class PersistentSessionSettingsService {
     } | null = null;
     let defaultModel: PersistentModelSelection | null;
     if (body.default_model === undefined) {
-      if (this.catalogCandidates().length === 0) {
+      if (this.candidatesForNode(nodeId).length === 0) {
         throw new PersistentSessionApiError(422, "INVALID_MODEL_PRESET", NO_DEFAULT_MODEL_MESSAGE, { reason: "no_default_model" });
       }
       catalogModels = this.resolveCatalogModels(nodeId, []);
@@ -533,11 +548,12 @@ export class PersistentSessionSettingsService {
     let hasCandidate = false;
     let hasProfile = false;
     let sandboxDenied = false;
-    const candidates = this.catalogCandidates();
+    const configured = this.catalogCandidates();
     for (const node of nodes) {
       if (!(await this.deps.profiles.listAgentProfiles(node))?.[agent]) continue;
       hasProfile = true;
       const models = await main.options.models(person.email, node);
+      const candidates = configured.length > 0 ? configured : advertisedCandidates(models);
       const usable = candidates.filter(candidate => {
         const model = models.find(m => m.id === candidate.model_preset);
         if (!model) return false;
@@ -788,19 +804,18 @@ export class PersistentSessionSettingsService {
     ];
   }
 
-  /**
-   * Catalog defaults adapted to what the execution node actually advertises.
-   * The first advertised-and-available candidate becomes the default model; the
-   * remaining advertised candidates stay as fallbacks. When the node hosts one
-   * backend only, this yields that backend as the default instead of a preset
-   * the node would reject on first use.
-   */
+  private candidatesForNode(nodeId: string): PersistentModelSelection[] {
+    const configured = this.catalogCandidates();
+    if (configured.length > 0) return configured;
+    return advertisedCandidates(this.deps.presets.listForNode?.(nodeId) ?? []);
+  }
+
   private resolveCatalogModels(nodeId: string, reasons: PersistentCreateIssue[]): {
     default_model: PersistentModelSelection | null;
     fallback_models: PersistentModelSelection[];
   } {
     const { advertised, unavailableReasons } = this.advertisedCatalogModels(
-      nodeId, this.catalogCandidates());
+      nodeId, this.candidatesForNode(nodeId));
     for (const [index, candidate] of advertised.entries()) {
       try {
         this.deps.presets.requireAvailable(nodeId, candidate.model_preset);
@@ -825,8 +840,10 @@ export class PersistentSessionSettingsService {
     return { default_model: null, fallback_models: [] };
   }
 
-  /** Advertised catalog fallbacks, minus the explicitly requested default. */
   private resolveCatalogFallbacks(nodeId: string, excludePreset: string): PersistentModelSelection[] {
+    if (this.catalogCandidates().length === 0) {
+      return this.candidatesForNode(nodeId).filter(model => model.model_preset !== excludePreset);
+    }
     const fallbacks = this.deps.modelCatalog.snapshot().persistent_defaults.fallback_models
       .map((model) => ({
         model_preset: model.model_preset,
