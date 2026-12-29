@@ -425,14 +425,16 @@ it("detaches a session whose last persistent entry disables it", async () => {
 
 it("allows reassignment while the stop response is pending", async () => {
   await seed("pending-stop");
-  const entered = Promise.withResolvers<void>();
-  const finish = Promise.withResolvers<{ type: string; queueDiscarded: boolean }>();
+  let signalEntered!: () => void;
+  const entered = new Promise<void>((resolve) => { signalEntered = resolve; });
+  let finishStop!: (reply: { type: string; queueDiscarded: boolean }) => void;
+  const stopReply = new Promise<{ type: string; queueDiscarded: boolean }>((resolve) => { finishStop = resolve; });
   stop.mockImplementationOnce(() => {
-    entered.resolve();
-    return finish.promise;
+    signalEntered();
+    return stopReply;
   });
   const detaching = detach("pending-stop");
-  await Promise.race([entered.promise, detaching]);
+  await Promise.race([entered, detaching]);
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
@@ -445,7 +447,7 @@ it("allows reassignment while the stop response is pending", async () => {
     ]);
   } finally {
     clearTimeout(timeout);
-    finish.resolve({ type: "ack", queueDiscarded: true });
+    finishStop({ type: "ack", queueDiscarded: true });
     await detaching;
   }
   expect(await detaching).toMatchObject({ stopUnconfirmed: [] });
