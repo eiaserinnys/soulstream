@@ -7,6 +7,7 @@ export interface PostgresTestContainerOptions {
   database: string;
   sharedRun?: boolean;
   staleAfterMs?: number;
+  installCleanupHooks?: boolean;
 }
 
 export interface PostgresTestContainerLease {
@@ -23,6 +24,7 @@ export function startTestContainer(options: {
   command?: string[];
   dockerArgs?: string[];
   staleAfterMs?: number;
+  installCleanupHooks?: boolean;
 }): PostgresTestContainerLease;
 
 export function startPostgresTestContainer(
