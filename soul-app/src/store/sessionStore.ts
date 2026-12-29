@@ -667,7 +667,7 @@ function liveFolders(previous: Catalog, rows: Folder[]) {
   return rows.map(row => {
     const personal = known.get(row.id);
     if (!personal) return row;
-    return { ...row, starred: row.starred ?? personal.starred, kind: row.kind ?? personal.kind,
+    return { ...row, starred: personal.starred ?? row.starred, kind: row.kind ?? personal.kind,
       projectPageVersion: row.projectPageVersion === undefined ? personal.projectPageVersion : row.projectPageVersion };
   });
 }
