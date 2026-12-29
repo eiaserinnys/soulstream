@@ -225,6 +225,18 @@ it("requires a direct writer and a confirmed versioned Atom write before saving 
       await sql`SELECT * FROM audit_entries WHERE action IN ('suggestion.applied','suggestion.refused') ORDER BY occurred_at`;
     expect(audit.map((a) => a.action)).toEqual(["suggestion.applied", "suggestion.refused", "suggestion.applied"]);
     for (const row of audit) expect(row).toMatchObject({ user_id: writer, reason: atomId, item_title: null });
+
+    // The original approval still belongs to the existing Atom card after an edit.
+    await sql`UPDATE card_questions SET text='Revised approval', revised_at=now() WHERE id=${current.questionId}`;
+    const pending = await state();
+    await expect(answer("Apply")).rejects.toThrow(/question was edited.*Nothing was saved.*Refuse.*new suggestion/);
+    expect(await state()).toEqual(pending);
+    expect(pending!.answer).toBeNull();
+    expect(await sql`SELECT item_id FROM audit_entries WHERE item_id=${current.id} AND action='suggestion.applied'`).toHaveLength(0);
+    await answer("Refuse");
+    expect(await state()).toEqual({ status: "done", answer: "Refuse" });
+    expect(updates).toHaveLength(2);
+
     async function propose() {
       const result = await service.createSuggestion("home", email, "Review", content, reason, {
         sender: writer, place, first: { title: "Review", text: "Save?", options: ["Apply", "Refuse"] },
