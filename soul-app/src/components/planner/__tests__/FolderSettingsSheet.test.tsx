@@ -71,9 +71,9 @@ beforeEach(() => {
   } as never;
 });
 
-function Harness({ target, onClose = jest.fn(), visible = true }: { target: FolderSheetTarget; onClose?: () => void; visible?: boolean }) {
+function Harness({ target, onClose = jest.fn(), visible = true, renameAllowed }: { renameAllowed?: boolean; target: FolderSheetTarget; onClose?: () => void; visible?: boolean }) {
   const actions = useFolderSettingsActions(api);
-  return <NewFolderSheet visible={visible} api={api} folders={folders} target={target}
+  return <NewFolderSheet renameAllowed={renameAllowed} visible={visible} api={api} folders={folders} target={target}
     onClose={onClose} onSubmit={actions.createFolder} onSave={actions.saveFolderSettings} />;
 }
 
@@ -449,4 +449,15 @@ test('피커는 노드를 불러오지 못하면 같은 카드에서 다시 시�
   fireEvent.press(screen.getByTestId('atom-picker-failed-retry'));
   await settle();
   expect(screen.getByTestId('atom-picker-select-n2')).toBeTruthy();
+});
+
+test('protected folder settings save the description without renaming', async () => {
+  const folder = plannerFolder();
+  const screen = render(<Harness target={{ kind: 'edit', folder }} renameAllowed={false} />);
+  await settle();
+  expect(screen.getByTestId('folder-settings-title').props.editable).toBe(false);
+  fireEvent.changeText(screen.getByTestId('folder-settings-description'), 'Updated description');
+  await act(async () => { fireEvent.press(screen.getByTestId('new-task-submit')); });
+  expect(mockSaveFolderDescription).toHaveBeenCalledWith(folder, 'Updated description');
+  expect(mockRenameFolder).not.toHaveBeenCalled();
 });

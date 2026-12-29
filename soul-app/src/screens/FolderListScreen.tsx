@@ -1,4 +1,3 @@
-import { FrameLoading } from '../components/FrameLoading';
 import { usePlannerAccess } from '../components/settings/useDashboardAdminStatus';
 import { useTranslation } from 'react-i18next';
 import { useLayoutEffect, useMemo, useState } from 'react';
@@ -26,7 +25,7 @@ export function FolderListScreen({ active = true, onOpenFolder, onOpenProject, o
   const duo = useDuoSideBand();
   const [internalTab, setTab] = useState<FolderListTab>('starred');
   const allowed = usePlannerAccess();
-  const tab = allowed === false ? 'all' : selectedTab ?? internalTab;
+  const tab = allowed !== true ? 'all' : selectedTab ?? internalTab;
   const [allVisited, setAllVisited] = useState(false);
   const styles = useMemo(() => {
     const planner = createPlannerVisualRoles(t);
@@ -40,7 +39,6 @@ export function FolderListScreen({ active = true, onOpenFolder, onOpenProject, o
   useLayoutEffect(() => { if (allowed !== null) onTabChange?.(tab); }, [allowed, onTabChange, tab]);
   useLayoutEffect(() => { if (tab === 'all') setAllVisited(true); }, [tab]);
   return <View testID="folder-list-screen" style={styles.frame}>
-    {allowed === null ? <FrameLoading testID="planner-access-loading" /> : null}
     {allowed && !duo ? <View testID="folder-list-tabs" style={styles.tabs}>
       <SettingsSegmentedControl<FolderListTab> id="folder-list" value={tab} onChange={(next) => {
         if (next === 'all') setAllVisited(true);
