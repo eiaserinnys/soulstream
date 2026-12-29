@@ -275,7 +275,7 @@ export function V3SearchModal({
 
   useEffect(() => {
     setCardSelection(null);
-  }, [filters, cardStatuses, includeClosed, includeArchived]);
+  }, [query, filters, cardStatuses, includeClosed, includeArchived]);
 
   const previousIndex = useRef(context.rowIndex);
   useEffect(() => {

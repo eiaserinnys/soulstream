@@ -205,3 +205,29 @@ it("moves through cards with the keyboard after a folder filter removes sessions
   expect(navigation).toHaveBeenCalledWith({ kind: "card", cardId: "second-card" }, "/?card=second-card");
   expect(openSession).not.toHaveBeenCalled();
 });
+
+it("uses the keyboard after clearing a session search and choosing a card-only recent query", async () => {
+  store.setState({ scope: "all", recentQueries: ["card match"] });
+  sessionIds = ["First session", "Second session"];
+  await view.render(<Modal />);
+  await type("session match");
+  await advance(300);
+  await key("ArrowDown");
+  expect(document.querySelector("[data-search-preview-title]")?.textContent).toBe("Second session");
+
+  await click(document.querySelector<HTMLButtonElement>(".search-desk-input button")!);
+  expect(input().value).toBe("");
+  const recent = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-search-recent-query] button"))
+    .find(button => button.textContent === "card match");
+  expect(recent).toBeDefined();
+  sessionIds = [];
+  await click(recent!);
+  await advance(300);
+  expect(cardRequests.at(-1)?.url.searchParams.get("q")).toBe("card match");
+  await answer([hit, { ...hit, id: "second-card", title: "Second card" }]);
+
+  await key("ArrowDown");
+  await key("Enter");
+  expect(navigation).toHaveBeenCalledWith({ kind: "card", cardId: "second-card" }, "/?card=second-card");
+  expect(openSession).not.toHaveBeenCalled();
+});
