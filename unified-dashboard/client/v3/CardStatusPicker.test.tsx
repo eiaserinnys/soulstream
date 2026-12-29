@@ -231,7 +231,7 @@ it("cancels without writing and rechecks counts before a single detach",async()=
  load.mockResolvedValue({...current,detachAgents:{...attached,toStop:0}});
  await click("모두 연결 해제");
  expect(detach).not.toHaveBeenCalled();
- expect(document.body.textContent).toContain("접근할 수 없게");
+ expect(document.body.textContent).toContain("이 카드에서 에이전트 연결을 해제합니다");
  let finish!:(result:unknown)=>void;
  detach.mockReturnValue(new Promise(resolve=>{finish=resolve;}));
  await act(async()=>{const send=button("모두 연결 해제");send.click();send.click();});

@@ -1,7 +1,7 @@
 {
   "detachMenu": "Detach all agents",
   "detachTitle": "Detach all agents?",
-  "detachOnly": "Agents will lose access to this card. Notes, comments and results stay.",
+  "detachOnly": "Agents will be detached from this card. Notes, comments and results stay.",
   "detachStopping_one": "{{count}} session will stop now and lose access to this card. Notes, comments and results stay.",
   "detachStopping_other": "{{count}} sessions will stop now and lose access to this card. Notes, comments and results stay.",
   "detachConfirm": "Detach all",

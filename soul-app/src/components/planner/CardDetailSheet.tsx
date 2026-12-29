@@ -499,6 +499,6 @@ export function CardDetailContent(props: CardDetailContentProps) {
         if(!ok)throw new Error(translate('app-cards:detail.settingsSaveFailed'));
       }} /> : null}
   </AppKeyboardAvoidingView>
-    {statusMenuOpen && card ? <CardStatusMenu api={api} card={card} onClose={() => setStatusMenuOpen(false)} /> : null}
+    {statusMenuOpen && card ? <CardStatusMenu api={api} card={card} showDetach onClose={() => setStatusMenuOpen(false)} /> : null}
   </>;
 }

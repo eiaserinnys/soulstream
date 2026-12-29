@@ -232,7 +232,7 @@ async function openDetach(detachAgents?: {attached:number;toStop:number;stopUnco
   const detail={card,reports:[],questions:[],sessions:[],detachAgents};
   const api={getCard:jest.fn().mockResolvedValue(detail),detachCardAgents:jest.fn()};
   const close=jest.fn();
-  const screen=render(<CardStatusMenu api={api as any} card={card} onClose={close}/>);
+  const screen=render(<CardStatusMenu api={api as any} card={card} showDetach onClose={close}/>);
   await screen.findByLabelText('실행 중로 이동');
   const press=async(label:string)=>{await act(async()=>{fireEvent.press(screen.getByLabelText(label));});};
   return {api,screen,close,card,detail,press};
@@ -244,7 +244,7 @@ test.each([null,undefined,{attached:0,toStop:0,stopUnconfirmed:0}])('hides detac
 test('cancel and system back do not detach',async()=>{
   const {screen,press,api,close}=await openDetach({attached:1,toStop:0,stopUnconfirmed:0});
   await press('모든 에이전트 연결 해제');
-  expect(screen.getByText(/접근할 수 없게/)).toBeTruthy();
+  expect(screen.getByText(/이 카드에서 에이전트 연결을 해제합니다/)).toBeTruthy();
   await press('취소');
   expect(close).toHaveBeenCalled();
   expect(api.detachCardAgents).not.toHaveBeenCalled();

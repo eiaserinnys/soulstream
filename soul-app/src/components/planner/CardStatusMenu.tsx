@@ -22,9 +22,9 @@ import { cardStyles } from './Card.styles';
 import { GroupedGlassRow, GroupedGlassSheet } from './GroupedGlassSheet';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-export function CardStatusMenu({ api, card, onClose, entry = 'status', visible = true, requestedStatus, onBack, onDismiss }: {
+export function CardStatusMenu({ api, card, onClose, entry = 'status', visible = true, showDetach = false, requestedStatus, onBack, onDismiss }: {
   api: ApiClient | null; card: CardDto; onClose(): void;
-  entry?: 'status' | 'color'; visible?: boolean; requestedStatus?: CardStatus;
+  entry?: 'status' | 'color'; visible?: boolean; showDetach?: boolean; requestedStatus?: CardStatus;
   onBack?(): void; onDismiss?(): void;
 }) {
   const { t: translate } = useTranslation();
@@ -100,7 +100,7 @@ export function CardStatusMenu({ api, card, onClose, entry = 'status', visible =
   const [working, setWorking] = useState(false);
   const writing = useRef(false);
   const cancel = useRef<View>(null);
-  const detach = detail && detachPrompt(detail);
+  const detach = showDetach && detail && detachPrompt(detail);
   const copy = prompt && detachCopy(prompt);
   useEffect(() => {
     if (prompt) cancel.current?.focus?.();

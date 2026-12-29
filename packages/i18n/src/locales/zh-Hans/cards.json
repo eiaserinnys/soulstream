@@ -1,7 +1,7 @@
 {
   "detachMenu": "移除所有智能体",
   "detachTitle": "移除所有智能体？",
-  "detachOnly": "智能体将无法访问此卡片。笔记、评论和结果会保留。",
+  "detachOnly": "将解除智能体与此卡片的关联。笔记、评论和结果会保留。",
   "detachStopping_one": "将立即停止 {{count}} 个会话并撤销其对此卡片的访问权限。笔记、评论和结果会保留。",
   "detachStopping_other": "将立即停止 {{count}} 个会话并撤销其对此卡片的访问权限。笔记、评论和结果会保留。",
   "detachConfirm": "全部移除",
