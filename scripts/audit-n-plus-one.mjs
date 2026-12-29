@@ -13,7 +13,13 @@ export function scan(path, source) {
       const target = (call ? node.expression : node.tag).getText(file)
       const broad = call && /(?:^|\.)use\w*Store$/.test(target) && !node.arguments.length
       const cached = target.endsWith(".listAgentProfiles") && ts.isBlock(node.parent.parent.parent) && node.parent.parent.parent.getText(file).includes("profilesByNode.set(")
-      const query = /(?:^|\.)(?:\w*(?:repo(?:sitory)?|sql|store|db)|query|execute|fetch|run|all)(?:\.|$)/i.test(target)
+      // A helper can hide the statement behind a SQL handle passed as its first argument.
+      let first = call ? node.arguments[0] : undefined
+      while (first && ts.isAsExpression(first)) first = first.expression
+      const takesSql = ts.isAwaitExpression(node.parent) && first && ts.isIdentifier(first) && /^(sql|tx|transaction)$/.test(first.text)
+      const transactionTag = !call && /(?:^|\.)(?:tx|transaction)$/.test(target)
+      const query = transactionTag || takesSql
+        || /(?:^|\.)(?:\w*(?:repo(?:sitory)?|sql|store|db)|query|execute|fetch|run|all)(?:\.|$)/i.test(target)
         || /(?:^|\.)(?:read|get|list|load|find|resolve|fetch)[A-Z]/.test(target)
       if (broad || (repeated && query && !cached && !["Promise.all", "sql.json"].includes(target) && !/\.(map|flatMap|filter|reduce|forEach)$/.test(target))) {
         const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1

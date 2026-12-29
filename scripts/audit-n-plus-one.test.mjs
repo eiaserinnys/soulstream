@@ -19,3 +19,14 @@ test('selectors, fixed queries and cached profile promises', () => {
       await pending
     }`), [])
 })
+
+test('transaction tags and SQL helper calls inside loops', () => {
+  const hits = scan('x.ts', [
+    'for (const id of ids) await tx`SELECT 1`',
+    'ids.map(async id => await transaction<Row[]>`SELECT 2`)',
+    'while (queue.length) await localSessionDefaults(sql, queue.shift())',
+    'for (const row of rows) await appendSessionDeliveryAttempt(transaction as SqlClient, row)',
+    'await transaction`SELECT 3`',
+  ].join(';'))
+  assert.equal(regressions(hits, []).length, 4)
+})
