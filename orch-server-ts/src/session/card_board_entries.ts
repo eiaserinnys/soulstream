@@ -51,6 +51,7 @@ export function cardBoardEntries(card:BoardCard,questions:readonly BoardQuestion
       key:`cq_${q.id}`,kind:"ask" as const,context:clip(q.text,120),options:q.options??[],question_id:q.id,
       ...(title===null?{}:{question_title:title}),
       question_text:q.text,
+      ...(q.answer_preview === true ? {question_answer_preview:true} : {}),
       question_kind:q.kind==="request"?"request":"choice",
       question_option_details:q.option_details??normalizeCardQuestionOptions(q.options),
       question_attachments:q.attachments??[],

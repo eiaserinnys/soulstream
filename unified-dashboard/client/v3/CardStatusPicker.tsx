@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type {CardExecutionState} from "@seosoyoung/soul-ui/cards/card-execution-state";
 import {cardExecutionState,subscribeCardExecution} from "@seosoyoung/soul-ui/cards/card-execution";
+import {detachPrompt,type DetachPrompt} from "@seosoyoung/soul-ui/cards/detach-agents";
 import {CardApiError} from "@seosoyoung/soul-ui/cards/card-api";
 import {CardExecutionSettingsDialog} from "./CardExecutionSettings";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo, useImperativeHandle, useSyncExternalStore, type ReactNode, type Ref } from "react";
@@ -27,8 +28,8 @@ function keepFocusOnMovedCard(cardId:string){
 }
 
 /** The existing status popup hosts all transition entry points. */
-export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activator,trigger="chip",triggerSize="small",menuItems,menuFooter,menuTriggerRef}: {
-  card:CardRow;control:CardStatusControl;onOpen():void;ref?:Ref<CardStatusHandle>;sampleExecution?:CardExecutionState;activator?:CardQueueStatusActivator;trigger?:"chip"|"more";triggerSize?:"small"|"default";menuItems?:{key:string;label:string;disabled?:boolean;onSelect():void}[];menuFooter?:ReactNode;menuTriggerRef?:Ref<HTMLButtonElement>;
+export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activator,trigger="chip",triggerSize="small",menuItems,menuFooter,menuTriggerRef,onDetach}: {
+  card:CardRow;control:CardStatusControl;onOpen():void;ref?:Ref<CardStatusHandle>;sampleExecution?:CardExecutionState;activator?:CardQueueStatusActivator;trigger?:"chip"|"more";triggerSize?:"small"|"default";menuItems?:{key:string;label:string;disabled?:boolean;onSelect():void}[];menuFooter?:ReactNode;onDetach?(prompt:DetachPrompt):void;menuTriggerRef?:Ref<HTMLButtonElement>;
 }) {
  const {t}=useTranslation();
   const observedExecution=useSyncExternalStore(subscribeCardExecution,()=>cardExecutionState(card.id),()=>undefined);
@@ -57,6 +58,7 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
     catch(error){if(status==='running'&&!latest.assigneeSessionId&&error instanceof CardApiError&&error.code==='CARD_EXECUTION_SETTINGS_REQUIRED'){openSettings();return;}throw error;}
   }});
   const {open,view,changeOpen,detail,loaded,loading,busy,error,refresh,unavailable,change,changeColor,showColors,showStatuses}=state;
+  const detach=trigger==="more" && detail && onDetach ? detachPrompt(detail) : null;
   const currentColor=detail?.card.color??card.color??"yellow";
   const currentCard=detail?.card??card;
   const currentStatus=currentCard.status;
@@ -143,6 +145,7 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
             {t("cards.cardColor", {color:t(`cards.color.${currentColor}`)})}
           </Button>:null}
           {menuFooter}
+          {detach && onDetach ? <Button variant="menu" disabled={unavailable} data-chronicle-detach="" onClick={()=>{state.close();onDetach(detach);}}>{t("cards.detachMenu")}</Button> : null}
         </>:<>
           <div className="v3-card-picker-options" aria-label={t("cards.colorList")}>{CARD_COLOR_KEYS.map(color=>{
             const selected=color===currentColor;

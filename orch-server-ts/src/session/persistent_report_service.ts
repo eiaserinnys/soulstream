@@ -301,6 +301,7 @@ function sameReportEntry(
     && existing.card_status === next.card_status
     && existing.question_title === next.question_title
     && existing.question_text === next.question_text
+    && existing.question_answer_preview === next.question_answer_preview
     && existing.question_kind === next.question_kind
     && sameJson(existing.question_option_details, next.question_option_details)
     && sameJson(existing.question_attachments, next.question_attachments)

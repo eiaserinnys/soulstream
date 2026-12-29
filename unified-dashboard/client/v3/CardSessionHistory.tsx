@@ -11,8 +11,9 @@ export interface CardSessionSelection {source:'automatic'|'user'}
 // Chrome holds scroll events back for up to about half a second during key repeat, so rows must already exist when Tab reaches them.
 const KEYBOARD_TAB_PRERENDER_PX = 800;
 
-export function CardSessionHistory({ sessionIds, linkedSessions=[], onOpenSession, assigneeSessionId, initialSessionId }: {
+export function CardSessionHistory({ sessionIds, linkedSessions=[], detachedSessions=[], onOpenSession, assigneeSessionId, initialSessionId }: {
   sessionIds: readonly string[];
+  detachedSessions?:readonly CardLinkedSession[];
   linkedSessions?:readonly CardLinkedSession[];
   assigneeSessionId?: string | null;
   initialSessionId?: string | null;
@@ -60,7 +61,7 @@ export function CardSessionHistory({ sessionIds, linkedSessions=[], onOpenSessio
       style={rows.length ? {blockSize: listHeight || "var(--v3-control-height)"} : undefined}>
      {rows.length > 0 ? <CardSessionVirtualList data={rows} style={{height:"100%"}} className="v3-session-panel-scroll" initialItemCount={1} minOverscanItemCount={2} increaseViewportBy={KEYBOARD_TAB_PRERENDER_PX}
       computeItemKey={(_,row)=>row.node.session.agentSessionId} endReached={loadMore} totalListHeightChanged={setListHeight}
-      itemContent={(_,row)=>Array.from({length:row.depth}).reduce<import("react").ReactNode>(child=><div className="v3-run-children">{child}</div>,<SessionRunList size="small" tree={[row.node]} activeSessionId={activeSessionId} onOpenSession={openSession} onContextMenu={(session,event)=>openMenu(session.agentSessionId,event)}/>)}/>
+      itemContent={(_,row)=>Array.from({length:row.depth}).reduce<import("react").ReactNode>(child=><div className="v3-run-children">{child}</div>,<>{detachedSessions.some(s=>s.sessionId===row.node.session.agentSessionId)?<span className="v3-detail-empty">{t("cards.detachedMark")}</span>:null}<SessionRunList size="small" tree={[row.node]} activeSessionId={activeSessionId} onOpenSession={openSession} onContextMenu={(session,event)=>openMenu(session.agentSessionId,event)}/></>)}/>
       : targeted.loading ? <div className="v3-chronicle-session-skeleton" role="status" aria-label={t("cards.loading")}/> : null}
     </div>
   </>;
