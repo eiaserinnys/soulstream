@@ -273,6 +273,10 @@ export function V3SearchModal({
     setSource({ status: "idle" });
   }, [selectedRow?.session_id, selectedMatch?.source, selectedMatch?.event_id, query]);
 
+  useEffect(() => {
+    setCardSelection(null);
+  }, [filters, cardStatuses, includeClosed, includeArchived]);
+
   const previousIndex = useRef(context.rowIndex);
   useEffect(() => {
     if (previousIndex.current !== context.rowIndex && selectedRow) {
@@ -462,6 +466,7 @@ export function V3SearchModal({
                     }
                     const delta = event.key === "ArrowDown" ? 1 : -1;
                     const next = Math.min(Math.max(context.rowIndex + delta, 0), context.rows.length - 1);
+                    setCardSelection("");
                     selectTarget(next, 0);
                   }
                 }}

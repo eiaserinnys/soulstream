@@ -16,20 +16,25 @@ const hit: CardSearchHit = {
   updatedAt: "2026-12-29T00:00:00Z", matchSource: "number", exactNumberPin: true, snippet: "Match",
 };
 const navigation = vi.fn(async () => true);
+const openSession = vi.fn((_sessionId: string) => true);
+let sessionIds: string[];
 const sessionStatus = { value: 200 };
 const cardRequests: { url: URL; options?: RequestInit; reply(response: Response): void }[] = [];
 const request: typeof fetch = async (input, options) => {
   const url = new URL(String(input), "http://localhost");
   if (url.pathname === "/api/cards/search") return new Promise(reply => cardRequests.push({ url, options, reply }));
   if (url.pathname.includes("retention")) return jsonResponse({});
-  return jsonResponse({ results: [], session_results: [] }, sessionStatus.value);
+  return jsonResponse({ results: [], session_results: sessionIds.map(id => ({
+    session_id: id, title: id, excerpt: "", evidence: [],
+    best_match: { event_id: null, match_source: "session_title", excerpt: "", event_type: null },
+  })) }, sessionStatus.value);
 };
 let view: ReturnType<typeof createDomView>;
 
 function Modal() {
   const [open, setOpen] = useState(true);
   return <V3SearchModal open={open} onOpenChange={setOpen} sessions={[]} request={request}
-    onOpenTarget={navigation} onOpenSession={() => true} />;
+    onOpenTarget={navigation} onOpenSession={openSession} />;
 }
 
 const type = (query: string) => act(() => store.getState().setQuery(query));
@@ -48,6 +53,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("CSS", { supports: () => false });
   navigation.mockClear();
+  openSession.mockClear();
+  sessionIds = [];
   cardRequests.length = 0;
   sessionStatus.value = 200;
   store.setState({ query: "", team: false, scope: "cards", filters: { ...DEFAULT_SEARCH_FILTERS, folderId: "folder" },
@@ -142,4 +149,59 @@ it("keeps cards visible when session search fails and offers card retry independ
   await advance(300);
   await answer([], 503);
   expect(document.querySelectorAll('[role="alert"]')).toHaveLength(2);
+});
+
+it.each(["claude", "llm"])("skips card requests for the %s system folder", async folderId => {
+  store.setState({ filters: { ...DEFAULT_SEARCH_FILTERS, folderId } });
+  await view.render(<Modal />);
+  await type("#42");
+  await key("Enter");
+  await advance(300);
+  expect(cardRequests).toHaveLength(0);
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+});
+
+it("treats a forbidden card search as empty", async () => {
+  await view.render(<Modal />);
+  await type("match");
+  await advance(250);
+  await answer([], 403);
+  expect(cardRequests).toHaveLength(1);
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+  expect(document.querySelector("[data-card-id]")).toBeNull();
+});
+
+it("keeps the arrow-selected session preview and Enter target when cards arrive late", async () => {
+  store.setState({ scope: "all" });
+  sessionIds = ["First session", "Second session"];
+  await view.render(<Modal />);
+  await type("match");
+  await advance(300);
+  await key("ArrowDown");
+  expect(document.querySelector("[data-search-preview-title]")?.textContent).toBe("Second session");
+  await answer([hit]);
+  expect(document.querySelector("[data-search-preview-title]")?.textContent).toBe("Second session");
+  await key("Enter");
+  expect(openSession.mock.calls[0]?.[0]).toBe("Second session");
+  expect(navigation).not.toHaveBeenCalled();
+});
+
+it("moves through cards with the keyboard after a folder filter removes sessions", async () => {
+  store.setState({ scope: "all" });
+  sessionIds = ["First session", "Second session"];
+  await view.render(<Modal />);
+  await type("match");
+  await advance(300);
+  await key("ArrowDown");
+  expect(document.querySelector("[data-search-preview-title]")?.textContent).toBe("Second session");
+
+  sessionIds = [];
+  await act(() => store.getState().setFilters({ ...DEFAULT_SEARCH_FILTERS, folderId: "another-folder" }));
+  await advance(300);
+  expect(cardRequests.at(-1)?.url.searchParams.get("folderId")).toBe("another-folder");
+  await answer([hit, { ...hit, id: "second-card", title: "Second card" }]);
+  await key("ArrowDown");
+  await key("Enter");
+  expect(navigation).toHaveBeenCalledWith({ kind: "card", cardId: "second-card" }, "/?card=second-card");
+  expect(openSession).not.toHaveBeenCalled();
 });

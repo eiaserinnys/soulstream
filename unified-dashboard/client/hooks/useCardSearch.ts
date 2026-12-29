@@ -1,3 +1,4 @@
+import { isSystemFolderId } from "@seosoyoung/soul-ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   buildCardSearchQuery,
@@ -10,6 +11,8 @@ interface CardSearchResult {
   results: CardSearchHit[];
   truncated: boolean;
 }
+
+const EMPTY_RESULT: CardSearchResult = { results: [], truncated: false };
 
 type SearchState =
   | { key: string; status: "loading" | "error" }
@@ -26,7 +29,8 @@ export function useCardSearch(
   params: CardSearchParams,
   request: typeof fetch = fetch,
 ) {
-  const key = enabled && params.q.trim() ? buildCardSearchQuery(params).toString() : "";
+  const systemFolder = enabled && isSystemFolderId(params.folderId);
+  const key = enabled && !systemFolder && params.q.trim() ? buildCardSearchQuery(params).toString() : "";
   const [state, setState] = useState<SearchState>();
   const [attempt, setAttempt] = useState(0);
   const active = useRef<ActiveSearch | null>(null);
@@ -55,8 +59,8 @@ export function useCardSearch(
           credentials: "include",
           signal: controller.signal,
         });
-        if (!response.ok) throw new Error(`Card search failed (${response.status})`);
-        const data: CardSearchResult = await response.json();
+        if (!response.ok && response.status !== 403) throw new Error(`Card search failed (${response.status})`);
+        const data: CardSearchResult = response.status === 403 ? EMPTY_RESULT : await response.json();
         if (controller.signal.aborted) return;
         setState({ key, status: "ready", data });
         const jump = search.jump;
@@ -94,7 +98,7 @@ export function useCardSearch(
   return {
     loading: Boolean(key && (!current || current.status === "loading")),
     error: current?.status === "error",
-    data: current?.status === "ready" ? current.data : undefined,
+    data: systemFolder ? EMPTY_RESULT : current?.status === "ready" ? current.data : undefined,
     retry: () => setAttempt((value) => value + 1),
     jump,
     cancelJump: () => { if (active.current) active.current.jump = undefined; },
