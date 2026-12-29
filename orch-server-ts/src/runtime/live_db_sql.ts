@@ -69,6 +69,7 @@ export type LiveSearchDbConnection = {
 };
 
 export type LiveSearchDbConnectionFactory = {
+  readonly indexInitialization?: LiveSearchDbConnectionFactory;
   readonly open: (remainingBudgetMs: number) => Promise<LiveSearchDbConnection>;
 };
 
@@ -496,6 +497,8 @@ export function createProductionSearchPool(databaseUrl: string) {
 
   return {
     open,
+    // Both search slots can be awaiting the same cold index build.
+    indexInitialization: createLiveSearchDbConnectionFactory({ databaseUrl }),
     async close() {
       closed = true;
       await Promise.all(slots.map(slot => slot.sql?.end?.({ timeout: 1 })));

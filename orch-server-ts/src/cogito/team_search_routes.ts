@@ -16,6 +16,10 @@ export function registerTeamSearch(app: FastifyInstance, options: TeamSearchOpti
       return reply.code(400).send({ detail: "Expected a query and a positive limit" });
     const deadline = Date.now() + 14900;
     const controller = new AbortController();
+    const disconnect = () => controller.abort();
+    const onClose = () => { if (!reply.raw.writableFinished) disconnect(); };
+    request.raw.once("aborted", disconnect);
+    reply.raw.once("close", onClose);
     const run = async () => {
       const person = await options.person(request);
       if (!person) return null;
@@ -41,16 +45,21 @@ export function registerTeamSearch(app: FastifyInstance, options: TeamSearchOpti
     const stop = setTimeout(() => controller.abort(), 14900);
     try {
       const result = await Promise.race([run(), expired]);
+      if (reply.raw.destroyed) return reply;
       if (result === null) return reply.code(401).send({ detail: "Sign in required" });
       if (!result) return reply.code(504).send({ detail: "Search timed out" });
       return result;
     } catch (error) {
+      if (reply.raw.destroyed) return reply;
+      if (controller.signal.aborted) return reply.code(504).send({ detail: "Search timed out" });
       if (isPostgresStatementTimeout(error))
         return reply.code(504).send({ detail: "Search timed out" });
       throw error;
     } finally {
       clearTimeout(timer!);
       clearTimeout(stop);
+      request.raw.off("aborted", disconnect);
+      reply.raw.off("close", onClose);
     }
   });
 }

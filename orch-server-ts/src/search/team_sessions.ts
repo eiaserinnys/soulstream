@@ -60,7 +60,7 @@ export async function searchSessions(
     if (incomplete) reason = incomplete.reason ?? "incomplete";
     const sessions = found.session_results ?? [];
     if (!sessions.length) return;
-    const eligible = await withSearchDeadline(sql, deadlineAt, (tx) => tx<{ session_id: string }[]>`
+    const eligible = await withSearchDeadline(sql, deadlineAt, signal, (tx) => tx<{ session_id: string }[]>`
       SELECT session_id FROM sessions
       WHERE session_id=ANY(${sql.array(sessions.map((session) => String(session.session_id)))}::text[])
         AND folder_id=ANY(${sql.array(ids)}::text[]) AND coalesce(session_type,'')<>'llm'
@@ -90,6 +90,7 @@ export async function searchSessions(
     const rows = await withSearchDeadline(
       sql,
       deadlineAt,
+      signal,
       (tx) => tx<(Session & { matched: string | null })[]>`
       WITH query AS (
         SELECT lower(${q}) AS phrase, session_search_compact(${q}) AS compact,

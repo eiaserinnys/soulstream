@@ -563,3 +563,31 @@ it("recalls title-only pages and keeps a block found by a later word", async () 
   expect(pages).toContainEqual(expect.objectContaining({ page_id: "t2", block_id: "b2" }));
   expect(isPersistentJevCandidatesDebugEvent({ type: "debug", kind: "persistent_jev_candidates", observation })).toBe(true);
 });
+
+it("cancels document, page and session queries when the client disconnects", async () => {
+  const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+  const url = origin + "/api/team-search?q=needle";
+  const headers = { person: "a" };
+  await db.sql.begin(async tx => {
+    await tx`LOCK TABLE markdown_documents, blocks, event_search_postings IN ACCESS EXCLUSIVE MODE`;
+    const waiting = async () => (await tx`
+      SELECT DISTINCT relation FROM pg_locks WHERE NOT granted
+      AND relation IN ('markdown_documents'::regclass, 'blocks'::regclass, 'event_search_postings'::regclass)
+    `).length;
+    const controller = new AbortController();
+    const response = fetch(url, { headers, signal: controller.signal }).catch(error => error.name);
+    try {
+      await expect.poll(waiting, { timeout: 3000 }).toBe(3);
+      controller.abort();
+      expect(await response).toBe("AbortError");
+      await expect.poll(waiting).toBe(0);
+    } finally {
+      controller.abort();
+    }
+  });
+  const retry = await fetch(url, { headers });
+  expect(retry.status).toBe(200);
+  const data = await retry.json() as { sources: { kind: string }[] };
+  expect(data.sources.filter(s => s.kind !== "atom"))
+    .toEqual(Array(4).fill(expect.objectContaining({ status: "complete" })));
+}, 30000);

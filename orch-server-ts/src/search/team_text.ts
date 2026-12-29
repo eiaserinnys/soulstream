@@ -1,3 +1,4 @@
+import { runPoolQuery } from "../runtime/live_db_sql.js";
 import { withSearchDeadline } from "./team_deadline.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 
@@ -78,12 +79,13 @@ export async function searchText(
   ids: string[],
   admin: boolean,
   deadlineAt = Date.now() + 14900,
+  signal?: AbortSignal,
 ) {
   // Empty containment matches every row, even for a nonempty oversized query.
-  const [terms] = await sql`SELECT cardinality(text_search_terms(${q})) AS count`;
+  const [terms] = await runPoolQuery(signal, () => sql`SELECT cardinality(text_search_terms(${q})) AS count`, console.error);
   if (!terms?.count) return { results: [], reason: "no_searchable_terms" };
   const params = [q, sql.array(ids), ...(kind === "page" ? [admin] : [])];
-  const rows = await withSearchDeadline(sql, deadlineAt, (tx) => tx.unsafe<Row[]>(textQuery(kind), params));
+  const rows = await withSearchDeadline(sql, deadlineAt, signal, (tx) => tx.unsafe<Row[]>(textQuery(kind), params));
   return {
     results: rows.map(({ block_id, ...row }) => ({ ...row, kind, ...(kind === "page" ? { block_id } : {}) })),
   };

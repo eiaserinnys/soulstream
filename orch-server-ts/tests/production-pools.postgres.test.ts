@@ -1,3 +1,4 @@
+import { createLiveCogitoSearchProvider } from "../src/runtime/live_cogito_search_provider.js";
 import { decidePostgresTests } from "../../packages/db-schema/scripts/postgres-test-policy.mjs";
 import Fastify from "fastify";
 import { registerUiEventRoutes } from "../src/ui-events/ui_event_routes.js";
@@ -12,7 +13,7 @@ it.runIf(decidePostgresTests().backendAvailable)("reuses JIT-off backends, cance
   const pool = createProductionSearchPool(db.url);
   try {
     const sql = await primary.resolveSql();
-    expect(Reflect.get(sql, "options")).toMatchObject({ max: 12, idle_timeout: 60, max_lifetime: 1800 });
+    expect((sql as unknown as import("postgres").Sql).options).toMatchObject({ max: 12, idle_timeout: 60, max_lifetime: 1800 });
     const read = () => withLiveSearchDbConnection(pool, undefined, console.error,
       run => run(client => client`SELECT pg_backend_pid() AS pid, current_setting('jit') AS jit`));
     const first = await read();
@@ -70,6 +71,27 @@ it.runIf(decidePostgresTests().backendAvailable)("cancels blocked UI reads when 
   } finally {
     await app.close();
     await primary.close();
+    await db.cleanup();
+  }
+}, 60000);
+
+it.runIf(decidePostgresTests().backendAvailable)("completes two expanded searches while the document index is cold", async () => {
+  const db = await openIsolatedPostgres({ max: 1 });
+  const pool = createProductionSearchPool(db.url);
+  try {
+    const provider = createLiveCogitoSearchProvider({ searchDbConnectionFactory: pool });
+    const search = () => provider.search({
+      q: "cold index", top_k: 10, search_session_id: false,
+      include_turn_summaries: false, include_highlight: false, include_story: false,
+      include_session_results: true, session_search_mode: "expanded",
+      allowedFolderIds: ["a"], deadlineAt: Date.now() + 4000,
+    });
+    const results = await Promise.all([search(), search()]);
+    for (const result of results) {
+      expect(result.search_status?.session_sources?.session_document).toEqual({ status: "complete" });
+    }
+  } finally {
+    await pool.close();
     await db.cleanup();
   }
 }, 60000);

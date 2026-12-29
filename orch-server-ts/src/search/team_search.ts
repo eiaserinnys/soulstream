@@ -1,3 +1,4 @@
+import { runPoolQuery } from "../runtime/live_db_sql.js";
 import { searchAtom, type Identity } from "./team_atom.js";
 import { searchSessions } from "./team_sessions.js";
 import type { CardMcpReadService } from "../cards/card_mcp_read.js";
@@ -88,17 +89,18 @@ export async function teamSearch(
   words?: readonly string[],
 ) {
   const { sql, cards, sessions } = deps;
-  const folders = await sql<{ id: string; name: string }[]>`SELECT id,name FROM folders
+  const folders = await runPoolQuery(signal, () => sql<{ id: string; name: string }[]>`SELECT id,name FROM folders
     WHERE NOT archived AND id NOT IN ('claude','llm')
-    AND (${!access.restricted} OR id=ANY(${sql.array([...(access.allowedFolderIds ?? [])])}::text[]))`;
+    AND (${!access.restricted} OR id=ANY(${sql.array([...(access.allowedFolderIds ?? [])])}::text[]))`, console.error);
+  signal.throwIfAborted();
   const names = new Map(folders.map((f) => [f.id, f.name]));
   const ids = [...names.keys()];
   const empty = { results: [], reason: "empty_query" };
   const noTerms = { results: [], reason: "no_searchable_terms" };
   async function text(kind: "document" | "page"): Promise<Batch> {
-    if (!words) return searchText(sql, kind, q, ids, admin, deadlineAt);
+    if (!words) return searchText(sql, kind, q, ids, admin, deadlineAt, signal);
     if (!words.length) return noTerms;
-    const batches = await Promise.allSettled(words.map((word) => searchText(sql, kind, word, ids, admin, deadlineAt)));
+    const batches = await Promise.allSettled(words.map((word) => searchText(sql, kind, word, ids, admin, deadlineAt, signal)));
     const found = new Map<string, { hit: Hit; count: number }>();
     for (const batch of batches) {
       if (batch.status === "rejected") continue;
