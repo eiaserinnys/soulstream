@@ -78,7 +78,32 @@
     "applyFilters": "应用搜索筛选",
     "apply": "应用",
     "selected": "{{label}}，已选中",
-    "untitled": "无题"
+    "untitled": "无题",
+    "modeWorkspace": "工作区",
+    "scopeCards": "卡片",
+    "scopeSessions": "会话",
+    "placeholderCards": "按卡片编号(#编号)、标题或内容搜索",
+    "placeholderAll": "搜索卡片、会话和消息",
+    "cardBodyHint": "标题支持部分匹配，正文与评论按完整英文单词和中文词组匹配。",
+    "sectionCards": "卡片",
+    "sectionSessions": "会话",
+    "showAllCardMatches": "查看全部卡片结果",
+    "openCard": "打开卡片",
+    "includeArchived": "包含已归档卡片",
+    "cardSearchFailed": "卡片搜索失败。",
+    "cardSource": {
+      "number": "卡片编号",
+      "title": "标题",
+      "items": "检查项",
+      "outcome": "结果",
+      "request": "请求",
+      "brief": "交接摘要",
+      "now": "当前状态",
+      "questions": "问题",
+      "notes": "笔记",
+      "reports": "报告",
+      "comments": "评论"
+    }
   },
   "selection": {
     "noFolder": "不选择文件夹",

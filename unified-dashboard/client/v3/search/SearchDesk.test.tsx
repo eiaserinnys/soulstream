@@ -444,7 +444,7 @@ describe("search desk window", () => {
 
     expect(searchInput().value).toBe("재시도");
     expect(rowElement(1).dataset.active).toBe("true");
-    expect(buttonByText("대화 내용").getAttribute("aria-pressed")).toBe("true");
+    expect(buttonByText("메시지").getAttribute("aria-pressed")).toBe("true");
 
     const active = document.activeElement;
     await press(active ?? searchInput(), "Escape");
@@ -461,7 +461,7 @@ describe("search desk window", () => {
     expect(searchInput().selectionEnd).toBe("재시도".length);
     expect(document.querySelectorAll("[data-search-row-index]")).toHaveLength(2);
     expect(rowElement(1).dataset.active).toBe("true");
-    expect(buttonByText("대화 내용").getAttribute("aria-pressed")).toBe("true");
+    expect(buttonByText("메시지").getAttribute("aria-pressed")).toBe("true");
     expect(onOpenSession).not.toHaveBeenCalled();
   });
 
@@ -508,7 +508,7 @@ describe("search desk window", () => {
     });
     view = renderDesk({ sessions: [summary("session-secret-9f8a", "주간 회의")] });
 
-    await click(buttonByText("이름과 폴더"));
+    await click(buttonByText("세션"));
     await settle();
 
     const text = dialog()?.textContent ?? "";

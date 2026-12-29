@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { leadSearchExcerpt } from "@soulstream/search-contract";
 import { BookOpen, FileText, LayoutList, MessageSquare, Search, SquareCheck, X } from "lucide-react";
 import {
+  Badge,
   Button,
   FrameLoading,
   Input,
@@ -11,6 +12,8 @@ import {
   type InternalLinkTarget,
 } from "@seosoyoung/soul-ui";
 import { useSearchSessionStore } from "../../lib/search-session-store";
+import { cardStatusLabel, cardStatusTone } from "@seosoyoung/soul-ui/cards/card-display";
+import type { CardStatus } from "../../../../packages/wire-schema/generated/typescript/index";
 import { RunRowFrame } from "../RunRowFrame";
 import { formatTime } from "../CardCheckItemRow";
 import { MarkedText } from "./SearchDeskRows";
@@ -27,6 +30,10 @@ type Hit = {
   folder_name: string | null;
   node_id?: string | null;
   path?: string[];
+  number?: number | null;
+  status?: CardStatus;
+  archived?: boolean;
+  match_source?: string;
   may_be_out_of_date?: boolean;
 };
 type Answer = {
@@ -274,11 +281,16 @@ function TeamResults({
                 >
                   <RunRowFrame
                     avatar={<Icon aria-hidden="true" />}
-                    title={<strong>{hit.title}</strong>}
+                    title={<><strong>{hit.kind === "card" && hit.number != null ? `#${hit.number} ` : ""}{hit.title}</strong>
+                      {hit.kind === "card" && hit.archived && <Badge variant="secondary">{t("cards.archived")}</Badge>}</>}
                     agentLine={place(hit)}
-                    status={{ label: label(hit) }}
+                    status={hit.kind === "card" && hit.status
+                      ? { label: cardStatusLabel({ status: hit.status, blockedKind: null }, t), tone: cardStatusTone({ status: hit.status, blockedKind: null }) }
+                      : { label: label(hit) }}
                     timestamp={hit.updated_at ? { display: time(hit), raw: hit.updated_at } : undefined}
-                    cardSummary={hit.may_be_out_of_date && t("admin.search.team.stale")}
+                    cardSummary={hit.kind === "card" && hit.match_source
+                      ? t(`admin.search.cardSource.${hit.match_source}`)
+                      : hit.may_be_out_of_date && t("admin.search.team.stale")}
                     cardTurn={<MarkedText text={leadSearchExcerpt(hit.excerpt, term)} query={term} />}
                     onOpen={() => (compact ? activate(i) : setIndex(i))}
                   />

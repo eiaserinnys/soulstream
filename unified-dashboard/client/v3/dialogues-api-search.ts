@@ -150,6 +150,27 @@ export async function searchDeskSampleRoute(
   method: string,
   state: string = "normal",
 ): Promise<Response | null> {
+  if (path === "/api/cards/search" && method === "GET") {
+    if (state === "error") return Response.json({}, { status: 503 });
+    if (state === "loading") await new Promise(resolve => setTimeout(resolve, 5000));
+    return Response.json({ truncated: false, results: state === "empty" ? [] : [{
+      id: "sample-card-search",
+      number: 4123,
+      title: "Release checklist for the international dashboard and its workspace search panel",
+      folderId: folder.id,
+      folderName: folder.name,
+      status: "running",
+      archived: false,
+      now: { text: "Checking workspace search", ask: null },
+      assigneeKind: null,
+      assigneeAgentId: null,
+      assigneeSessionId: null,
+      updatedAt: now,
+      matchSource: "request",
+      exactNumberPin: false,
+      snippet: "Release the dashboard after checking the four search translations and keyboard navigation.",
+    }] });
+  }
   if (path === "/api/admin/settings/search-index-retention") {
     return Response.json({ toolIndexRetentionDays: 7 });
   }
