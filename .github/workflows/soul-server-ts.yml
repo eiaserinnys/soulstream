@@ -6,7 +6,43 @@ env:
 on:
   push:
     branches: [main]
-  merge_group:
+    paths:
+      - 'soul-server-ts/src/**'
+      - 'soul-server-ts/tests/**'
+      - 'soul-server-ts/package.json'
+      - 'soul-server-ts/tsconfig*.json'
+      - 'soul-server-ts/vitest.config.ts'
+      - 'soul-app/src/**'
+      - 'soul-app/targets/**'
+      - 'orch-server-ts/config/**'
+      - 'unified-dashboard/client/**'
+      - 'portable-node/**'
+      - 'deploy/**'
+      - 'scripts/**'
+      - 'soul-desktop/src/**'
+      - 'chrome-extension/src/**'
+      - 'packages/*/src/**'
+      - 'packages/runtime-profile.mts'
+      - 'packages/*/generated/**'
+      # Node and runner chart tests compare these generated documents.
+      - 'docs/nodes/node-state.md'
+      - 'docs/nodes/generated/**'
+      - 'docs/runners/runner-state.md'
+      - 'docs/runners/generated/**'
+      # soul-server-ts/tests/mcp/cluster-roundtrip-fixture.ts imports orch-server-ts/src.
+      - 'orch-server-ts/src/**'
+      - 'orch-server-ts/tests/**'
+      - 'packages/mcp-contract/**'
+      - 'packages/model-catalog/**'
+      - 'packages/db-schema/scripts/**'
+      - 'packages/statechart/**'
+      - 'packages/atomic-file-rename/**'
+      - 'packages/executable-path/**'
+      - 'soul-server-ts/scripts/**'
+      - 'install/**'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/soul-server-ts.yml'
   pull_request:
     paths:
       - 'soul-server-ts/src/**'

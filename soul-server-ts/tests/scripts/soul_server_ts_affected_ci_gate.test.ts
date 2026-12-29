@@ -164,11 +164,31 @@ describe("soul-server-ts affected CI gate", () => {
       .join("\n");
     expect(workspaceTestsCommands).toContain("--shard=${{ matrix.shard }}");
 
-    const jobs = selected[0]?.workflow.jobs;
+    const workflow = selected[0]?.workflow;
+    expect(workflow.on.push.branches).toEqual(["main"]);
+    expect(workflow.on.push.paths).toEqual(expect.arrayContaining([
+      "soul-app/src/**",
+      "soul-app/targets/**",
+      "soul-desktop/src/**",
+      "unified-dashboard/client/**",
+      "chrome-extension/src/**",
+    ]));
+    expect(matchesOrderedPathFilter("docs/README.md", workflow.on.push.paths)).toBe(false);
+    expect(workflow.on).not.toHaveProperty("merge_group");
+
+    const jobs = workflow.jobs;
     expect(jobs).toBeDefined();
 
     const checksJob = jobs!["soul-server-ts-checks"];
     expect(checksJob["runs-on"]).toBe("ubuntu-latest");
+    expect(checksJob.outputs.full_slice).toBe("${{ steps.paths.outputs.full_slice }}");
+    expect(checksJob.steps).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        uses: expect.stringMatching(/^actions\/checkout@/),
+        with: expect.objectContaining({ "fetch-depth": 2 }),
+      }),
+      expect.objectContaining({ name: "Check full-slice inputs", id: "paths" }),
+    ]));
     const checkCommands = checksJob.steps
       .map((step: { run?: string }) => step.run ?? "")
       .join("\n");
@@ -196,6 +216,7 @@ describe("soul-server-ts affected CI gate", () => {
     );
 
     const fullSliceJob = jobs!["soul-server-ts-full-slice"];
+    expect(fullSliceJob.needs).toContain("soul-server-ts-checks");
     expect(fullSliceJob.services.postgres.image).toBe("postgres:17-alpine");
     const fullSliceStep = fullSliceJob.steps.find(
       (step: { name?: string }) => step.name === "Test PostgreSQL full slices in parallel",
@@ -272,7 +293,12 @@ describe("soul-server-ts affected CI gate", () => {
       .join("\n");
     expect(aggregateCommands).toContain("needs.soul-server-ts-checks.result");
     expect(aggregateCommands).toContain("needs.soul-server-ts-postgres.result");
-    expect(aggregateCommands).toContain("needs.soul-server-ts-full-slice.result");
+    const expectedFullSliceResult =
+      "${{ github.event_name == 'pull_request' && " +
+      "needs.soul-server-ts-checks.outputs.full_slice == 'false' && 'skipped' || 'success' }}";
+    expect(aggregateCommands).toContain(
+      `[ "\${{ needs.soul-server-ts-full-slice.result }}" != "${expectedFullSliceResult}" ] ||`,
+    );
     expect(aggregateCommands).toContain("needs.soul-server-ts-unit.result");
     expect(aggregateCommands).toContain("exit 1");
     expect(aggregateJob.steps.some(
