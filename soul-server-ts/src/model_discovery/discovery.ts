@@ -9,7 +9,7 @@ const REFRESH_INTERVAL_MS = 6 * 60 * 60_000;
 export type ModelSource = (signal: AbortSignal) => Promise<DiscoveredModel[] | undefined>;
 export type ModelSources = Partial<Record<AgentBackend, ModelSource>>;
 
-type Options = { store: DiscoveredModelStore; sources: ModelSources; logger: DiscoveredModelLogger };
+type Options = { store: DiscoveredModelStore; sources: ModelSources; logger: DiscoveredModelLogger; onClose?: () => void };
 
 export class ModelDiscovery {
   private timer: NodeJS.Timeout | undefined;
@@ -31,10 +31,11 @@ export class ModelDiscovery {
   close(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
+    this.options.onClose?.();
     for (const lookup of this.lookups) lookup.abort(new Error("Model discovery closed"));
   }
 
-  private refreshBackend(backend: AgentBackend): Promise<void> | undefined {
+  refreshBackend(backend: AgentBackend): Promise<void> | undefined {
     const source = this.options.sources[backend];
     if (!source) return undefined;
     let running = this.inFlight.get(backend);
