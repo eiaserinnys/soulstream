@@ -513,6 +513,8 @@ export async function createLiveProductionApplication(
   await persistentDefaults.start();
   const summarySettings = new SummarySettings(resolveSqlClient, persistentDefaults, context.warn);
   const searchDbConnectionFactory = createProductionSearchPool(config.database_url);
+  // Keep Cogito SQL contention off the pool used by UI reads and recall.
+  const cogitoSearchPool = createProductionSearchPool(config.database_url);
   const reportSearchCancelError = (error: unknown) => {
     context.warn(`Search database cancellation failed; closing request-owned connection: ${String(error)}`);
   };
@@ -605,7 +607,7 @@ export async function createLiveProductionApplication(
     syncMainPasName: async (id): Promise<void> => mainPas.syncName(id),
     systemTimezone: installationSettings.systemTimezone,
     sqlResolver,
-    searchDbConnectionFactory,
+    searchDbConnectionFactory: cogitoSearchPool,
     configProvider,
     registry,
     typesafeApiKey: config.typesafe_api_key,
@@ -2021,6 +2023,7 @@ export async function createLiveProductionApplication(
     installationSettings.close();
     await runShutdownStep("push_notifier_close", () => pushNotifier.close());
     await runShutdownStep("search_pool_close", () => searchDbConnectionFactory.close());
+    await runShutdownStep("cogito_search_pool_close", () => cogitoSearchPool.close());
     await runShutdownStep("db_catalog_close", () => dbCatalogRepository.close());
   };
   return {

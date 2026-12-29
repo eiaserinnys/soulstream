@@ -290,7 +290,7 @@ export class CardMcpReadService {
     };
   }
 
-  async searchCards(input: CardMcpSearchInput, allowedFolderIds: readonly string[] | null): Promise<CardMcpSearchResponse> {
+  async searchCards(input: CardMcpSearchInput, allowedFolderIds: readonly string[] | null, signal?: AbortSignal): Promise<CardMcpSearchResponse> {
     const parsed = parseInput(searchInputSchema, input);
     const query: CardMcpSearchQuery = {
       query: parsed.query,
@@ -299,7 +299,7 @@ export class CardMcpReadService {
       limit: parsed.limit ?? 20,
       allowedFolderIds,
     };
-    const result = await this.repository.searchCards(query);
+    const result = await this.repository.searchCards(query, signal);
     const tokens = parsed.query.trim().split(/\s+/).filter(Boolean)
       .map((token) => /^#\d+$/.test(token) ? token.slice(1) : token);
     const results = result.rows.map((row) => ({

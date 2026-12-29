@@ -1,9 +1,10 @@
+import { EventReadRepository } from "../src/control_plane/repositories/event_read_repository.js";
 import { createLiveCogitoSearchProvider } from "../src/runtime/live_cogito_search_provider.js";
 import { decidePostgresTests } from "../../packages/db-schema/scripts/postgres-test-policy.mjs";
 import Fastify from "fastify";
 import { registerUiEventRoutes } from "../src/ui-events/ui_event_routes.js";
 import { createLiveUiEventRepository } from "../src/runtime/live_ui_event_repository.js";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 import { createProductionSearchPool, createWorkstationSqlResolver, withLiveSearchDbConnection } from "../src/runtime/live_db_sql.js";
 
@@ -95,3 +96,120 @@ it.runIf(decidePostgresTests().backendAvailable)("completes two expanded searche
     await db.cleanup();
   }
 }, 60000);
+
+it.runIf(decidePostgresTests().backendAvailable)("removes aborted waiters without replacing a backend and rejects queued opens on close", async () => {
+  const db = await openIsolatedPostgres({ max: 1 });
+  const pool = createProductionSearchPool(db.url);
+  try {
+    const first = await pool.open(2000);
+    const second = await pool.open(2000);
+    const pid = await first.sql`SELECT pg_backend_pid() AS pid`;
+    const controller = new AbortController();
+    const waiting = withLiveSearchDbConnection(pool, controller.signal, console.error,
+      run => run(sql => sql`SELECT 1`));
+    const rejected = expect(waiting).rejects.toThrow("disconnected");
+    controller.abort(new Error("disconnected"));
+    await rejected;
+    await first.close();
+    const reused = await pool.open(2000);
+    expect(await reused.sql`SELECT pg_backend_pid() AS pid`).toEqual(pid);
+    const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+    try {
+      const expired = expect(pool.open(2000)).rejects.toThrow("deadline");
+      now.mockReturnValue(3000);
+      await reused.close();
+      await expired;
+    } finally {
+      now.mockRestore();
+    }
+    const last = await pool.open(2000);
+    const setTimer = vi.spyOn(globalThis, "setTimeout");
+    const clearTimer = vi.spyOn(globalThis, "clearTimeout");
+    try {
+      const queued = [pool.open(8000), pool.open(8000)];
+      const timers = setTimer.mock.results.map(result => result.value);
+      expect(timers).toHaveLength(2);
+      const rejectedOnClose = queued.map(opening => expect(opening).rejects.toThrow("Search pool closed"));
+      const closing = pool.close();
+      await Promise.all(rejectedOnClose);
+      for (const timer of timers) expect(clearTimer).toHaveBeenCalledWith(timer);
+      await closing;
+    } finally {
+      setTimer.mockRestore();
+      clearTimer.mockRestore();
+    }
+    await Promise.all([second.close(), last.close()]);
+  } finally {
+    await pool.close();
+    await db.cleanup();
+  }
+}, 30000);
+
+it.runIf(decidePostgresTests().backendAvailable)("leaves both SQL leases available while expanded search awaits reranking", async () => {
+  const db = await openIsolatedPostgres({ max: 1 });
+  const pool = createProductionSearchPool(db.url);
+  let startRerank!: () => void;
+  const rerankStarted = new Promise<void>(resolve => { startRerank = resolve; });
+  let finishRerank!: (response: Response) => void;
+  const rerankResponse = new Promise<Response>(resolve => { finishRerank = resolve; });
+  try {
+    await db.sql`INSERT INTO folders(id,name) VALUES ('rerank','Rerank')`;
+    await db.sql`INSERT INTO sessions(session_id,folder_id,display_name,status,session_type)
+      VALUES ('rerank-session','rerank','rerank needle','idle','claude')`;
+    const provider = createLiveCogitoSearchProvider({
+      searchDbConnectionFactory: pool,
+      typesafeApiKey: "test",
+      jevFetcher: async () => {
+        startRerank();
+        return rerankResponse;
+      },
+    });
+    const search = provider.search({
+      q: "rerank needle", top_k: 10, search_session_id: false,
+      include_turn_summaries: false, include_highlight: false, include_story: false,
+      include_session_results: true, session_search_mode: "expanded",
+      allowedFolderIds: ["rerank"], deadlineAt: Date.now() + 5000,
+    });
+    try {
+      await Promise.race([rerankStarted, Promise.resolve(search).then(() => {
+        throw new Error("Search finished before reranking");
+      })]);
+      const held = await pool.open(1000);
+      try {
+        const rows = await withLiveSearchDbConnection(pool, undefined, console.error,
+          run => run(sql => sql`SELECT 1 AS value`), Date.now() + 500);
+        expect(rows).toEqual([{ value: 1 }]);
+      } finally {
+        await held.close();
+      }
+    } finally {
+      finishRerank(Response.json({ answers: { c0: { noul: 0.9 } } }));
+      await search;
+    }
+  } finally {
+    await pool.close();
+    await db.cleanup();
+  }
+}, 30000);
+
+it.runIf(decidePostgresTests().backendAvailable)("serves event search while Cogito occupies both of its SQL slots", async () => {
+  const db = await openIsolatedPostgres({ max: 1 });
+  const cogitoPool = createProductionSearchPool(db.url);
+  const readPool = createProductionSearchPool(db.url);
+  try {
+    const leases = await Promise.all([cogitoPool.open(2000), cogitoPool.open(2000)]);
+    try {
+      const events = new EventReadRepository(
+        db.sql as unknown as ConstructorParameters<typeof EventReadRepository>[0], readPool,
+      );
+      await expect(events.searchEvents(
+        "missing event", null, 10, null, AbortSignal.timeout(1000),
+      )).resolves.toEqual([]);
+    } finally {
+      await Promise.all(leases.map(lease => lease.close()));
+    }
+  } finally {
+    await Promise.all([cogitoPool.close(), readPool.close()]);
+    await db.cleanup();
+  }
+}, 30000);

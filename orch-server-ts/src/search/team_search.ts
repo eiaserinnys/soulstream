@@ -134,7 +134,7 @@ export async function teamSearch(
       async card() {
         if (words?.length === 0) return noTerms;
         if (!q) return empty;
-        const found = await (await cards()).searchCards({ query: words?.join(" ") ?? q, limit: 10 }, ids);
+        const found = await (await cards()).searchCards({ query: words?.join(" ") ?? q, limit: 10 }, ids, signal);
         return {
           results: found.results.map((c) => ({
             kind: "card",

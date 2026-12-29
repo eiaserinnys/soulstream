@@ -1,4 +1,5 @@
 import type { CardStatus } from "@soulstream/wire-schema";
+import { runPoolQuery } from "../runtime/live_db_sql.js";
 import type { RepositorySql } from "./control_plane/card_types.js";
 
 export type CardDependency = { id: string; number: number | null; title: string; status: CardStatus; archived: boolean; met: boolean };
@@ -7,17 +8,17 @@ export function dependencyMet(status: CardStatus, reviewMeetsDependency: boolean
 }
 
 /** One projection for REST, MCP, queue eligibility and execution prompts. */
-export async function readCardDependencies(sql: RepositorySql, cardIds: readonly string[], allowedFolderIds: readonly string[] | null = null): Promise<Map<string, CardDependency[]>> {
+export async function readCardDependencies(sql: RepositorySql, cardIds: readonly string[], allowedFolderIds: readonly string[] | null = null, signal?: AbortSignal): Promise<Map<string, CardDependency[]>> {
   if (!cardIds.length) return new Map();
-  const rows = await sql<{ card_id: string; id: string; number: number | null; title: string; status: CardStatus; archived: boolean }[]>`
+  const rows = await runPoolQuery(signal, () => sql<{ card_id: string; id: string; number: number | null; title: string; status: CardStatus; archived: boolean }[]>`
     SELECT d.card_id,c.id,c.number,c.title,c.status,c.archived FROM card_dependencies d
     JOIN cards c ON c.id=d.depends_on_card_id WHERE d.card_id=ANY(${[...cardIds]}::text[])
     AND (${allowedFolderIds}::text[] IS NULL OR c.folder_id=ANY(${allowedFolderIds}::text[]))
-    ORDER BY d.card_id,c.number NULLS LAST,c.id`;
+    ORDER BY d.card_id,c.number NULLS LAST,c.id`, console.error);
   const result = new Map<string, CardDependency[]>();
   if (!rows.length) return result;
-  const settings = (await sql<{ value: { reviewMeetsDependency?: boolean } }[]>`
-    SELECT value FROM system_settings WHERE setting_key='card_dispatch'`)[0];
+  const settings = (await runPoolQuery(signal, () => sql<{ value: { reviewMeetsDependency?: boolean } }[]>`
+    SELECT value FROM system_settings WHERE setting_key='card_dispatch'`, console.error))[0];
   const review = settings?.value?.reviewMeetsDependency === true;
   for (const { card_id, ...card } of rows) {
     const list = result.get(card_id) ?? [];

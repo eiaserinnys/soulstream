@@ -70,7 +70,7 @@ export type LiveSearchDbConnection = {
 
 export type LiveSearchDbConnectionFactory = {
   readonly indexInitialization?: LiveSearchDbConnectionFactory;
-  readonly open: (remainingBudgetMs: number) => Promise<LiveSearchDbConnection>;
+  readonly open: (remainingBudgetMs: number, signal?: AbortSignal) => Promise<LiveSearchDbConnection>;
 };
 
 export type LiveSearchQueryRunner = <T extends readonly Record<string, unknown>[]>(
@@ -195,7 +195,7 @@ export async function withLiveSearchDbConnection<T>(
       requestController.abort(new LiveSearchDeadlineError());
       throw searchAbortReason(requestSignal);
     }
-    const opening = factory.open(Math.max(1, Math.floor(openBudgetMs)));
+    const opening = factory.open(Math.floor(openBudgetMs), requestSignal);
     void opening.then((opened) => {
       if (requestSignal.aborted && connection === undefined) {
         connection = opened;
@@ -443,22 +443,35 @@ export function createProductionSearchPool(databaseUrl: string) {
   const max = 2;
   const slots: { sql?: LiveSearchSql }[] = Array.from({ length: max }, () => ({}));
   const free = [...slots];
-  const waiters: Array<(slot: typeof slots[number]) => void> = [];
+  const waiters = new Set<{ accept: (slot: typeof slots[number]) => void; reject: (error: Error) => void }>();
   let closed = false;
 
-  async function open(budget: number): Promise<LiveSearchDbConnection> {
+  async function open(budget: number, signal?: AbortSignal): Promise<LiveSearchDbConnection> {
     if (closed) throw new Error("Search pool closed");
+    if (signal?.aborted) throw searchAbortReason(signal);
     const deadline = Date.now() + budget;
     const slot = free.pop() ?? await new Promise<typeof slots[number]>((resolve, reject) => {
-      const accept = (slot: typeof slots[number]) => {
+      const cleanup = () => {
         clearTimeout(timer);
-        resolve(slot);
+        signal?.removeEventListener("abort", onAbort);
+        waiters.delete(waiter);
       };
-      const timer = setTimeout(() => {
-        waiters.splice(waiters.indexOf(accept), 1);
-        reject(new LiveSearchDeadlineError());
-      }, budget);
-      waiters.push(accept);
+      const waiter = {
+        accept(slot: typeof slots[number]) {
+          cleanup();
+          resolve(slot);
+        },
+        reject(error: Error) {
+          cleanup();
+          reject(error);
+        },
+      };
+      const onAbort = () => {
+        if (signal) waiter.reject(searchAbortReason(signal));
+      };
+      const timer = setTimeout(() => waiter.reject(new LiveSearchDeadlineError()), budget);
+      waiters.add(waiter);
+      signal?.addEventListener("abort", onAbort, { once: true });
     });
     let cleanup: Promise<void> | undefined;
     const release = (discard: boolean) => cleanup ??= (async () => {
@@ -469,13 +482,19 @@ export function createProductionSearchPool(databaseUrl: string) {
           await client?.end?.({ timeout: 0 });
         }
       } finally {
-        const next = waiters.shift();
-        if (next) next(slot);
+        const next = waiters.values().next().value;
+        if (next) next.accept(slot);
         else free.push(slot);
       }
     })();
-    try {
+    const remainingBudget = deadline - Date.now();
+    if (closed || signal?.aborted || remainingBudget <= 0) {
+      await release(false);
       if (closed) throw new Error("Search pool closed");
+      if (signal?.aborted) throw searchAbortReason(signal);
+      throw new LiveSearchDeadlineError();
+    }
+    try {
       if (!slot.sql) {
         const client = postgres(databaseUrl, {
           max: 1, idle_timeout: 30, max_lifetime: 1800, connect_timeout: 1,
@@ -487,7 +506,8 @@ export function createProductionSearchPool(databaseUrl: string) {
           },
         }) as unknown as LiveSearchSql;
       }
-      await slot.sql.setStatementTimeout!(Math.max(1, Math.min(SEARCH_DB_STATEMENT_TIMEOUT_MS, deadline - Date.now())));
+      const setup = slot.sql.setStatementTimeout!(Math.min(SEARCH_DB_STATEMENT_TIMEOUT_MS, remainingBudget));
+      await (signal ? raceWithSearchAbort(setup, signal) : setup);
       return { sql: slot.sql, close: () => release(false), discard: () => release(true) };
     } catch (error) {
       await release(true);
@@ -501,6 +521,7 @@ export function createProductionSearchPool(databaseUrl: string) {
     indexInitialization: createLiveSearchDbConnectionFactory({ databaseUrl }),
     async close() {
       closed = true;
+      for (const waiter of waiters) waiter.reject(new Error("Search pool closed"));
       await Promise.all(slots.map(slot => slot.sql?.end?.({ timeout: 1 })));
     },
   };
@@ -514,12 +535,12 @@ export function createProductionSearchPool(databaseUrl: string) {
  */
 export async function runPoolQuery<T extends readonly Record<string, unknown>[]>(
   signal: AbortSignal | undefined,
-  createQuery: () => LiveSearchPendingQuery<T>,
+  createQuery: () => Promise<T>,
   reportError: (error: unknown) => void,
 ): Promise<T> {
   if (signal === undefined) return await createQuery();
   if (signal.aborted) throw abortReasonFromSignal(signal, "event read was cancelled");
-  const pending = createQuery();
+  const pending = createQuery() as LiveSearchPendingQuery<T>;
   const onAbort = () => {
     cancelLiveSearchQuerySafely(
       pending,

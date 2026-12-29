@@ -1,4 +1,5 @@
 import type { RepositorySql, SqlClient } from "./card_types.js";
+import { runPoolQuery } from "../../runtime/live_db_sql.js";
 import { createHash } from "node:crypto";
 import { readCardLinks } from "../card_links.js";
 import { readCardDependencies } from "../card_dependencies.js";
@@ -108,7 +109,7 @@ export class CardMcpReadRepository {
     return { rows: page.map(row => ({ ...row, ...(dependencies.has(row.id) ? { dependsOn: dependencies.get(row.id)! } : {}) })), truncated };
   }
 
-  async searchCards(query: CardMcpSearchQuery): Promise<{ rows: CardMcpSearchRow[]; truncated: boolean }> {
+  async searchCards(query: CardMcpSearchQuery, signal?: AbortSignal): Promise<{ rows: CardMcpSearchRow[]; truncated: boolean }> {
     if (query.folderId && SYSTEM_FOLDER_IDS.includes(query.folderId as (typeof SYSTEM_FOLDER_IDS)[number]))
       return { rows: [], truncated: false };
     if (query.folderId && query.allowedFolderIds !== null && !query.allowedFolderIds.includes(query.folderId))
@@ -118,7 +119,7 @@ export class CardMcpReadRepository {
       .map((token) => /^#\d+$/.test(token) ? token.slice(1) : token);
     if (tokens.length === 0) return { rows: [], truncated: false };
 
-    const rows = await this.sql<CardMcpSearchRow[]>`
+    const rows = await runPoolQuery(signal, () => this.sql<CardMcpSearchRow[]>`
       WITH params AS (
         SELECT ${tokens}::text[] AS tokens
       ),
@@ -213,10 +214,10 @@ export class CardMcpReadRepository {
       FROM selected_matches
       ORDER BY matched_token_count DESC, priority, updated_at DESC, id DESC
       LIMIT ${query.limit + 1}
-    `;
+    `, console.error);
     const truncated = rows.length > query.limit;
     const page = truncated ? rows.slice(0, query.limit) : rows;
-    const dependencies = await readCardDependencies(this.sql, page.map(row => row.id), query.allowedFolderIds);
+    const dependencies = await readCardDependencies(this.sql, page.map(row => row.id), query.allowedFolderIds, signal);
     return { rows: page.map(row => ({ ...row, ...(dependencies.has(row.id) ? { dependsOn: dependencies.get(row.id)! } : {}) })), truncated };
   }
 
