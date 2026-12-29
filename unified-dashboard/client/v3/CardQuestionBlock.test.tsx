@@ -156,3 +156,10 @@ it("opens a question image attachment through the shared viewer with its metadat
   expect(viewer?.querySelector(".chat-image-viewer-title")?.textContent).toBe("화면.png");
   expect(viewer?.querySelector<HTMLImageElement>("img")?.getAttribute("src")).toBe(imageAttachment.previewUrl);
 });
+
+it.each(["", "\n\n```\nanswer\n```", "\n~~~\nanswer\n~~~"])("clamps only ordinary long questions %s", async suffix => {
+  const background = "x".repeat(121) + suffix;
+  await act(() => root.render(<CardQuestionBody view={{...view([]), background}} portraitUrl={null} bodyClamp />));
+  expect(!!container.querySelector(".v3-card-three-lines")).toBe(!suffix);
+  expect(!!container.querySelector("[data-question-body-more]")).toBe(!suffix);
+});

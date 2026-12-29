@@ -194,6 +194,7 @@ async function checkTool(
       await worktrees("use");
       break;
     }
+    case "draft_answer":
     case "suggest_knowledge":
     case "librarian":
       // The handler checks the configured session and eligibility on every call.

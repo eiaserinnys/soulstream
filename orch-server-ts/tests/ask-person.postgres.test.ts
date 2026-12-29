@@ -16,7 +16,7 @@ import { executeMcpTool } from "../src/mcp/tool_executor.js";
 import { resolveAgentEffectivePermission } from "../src/session/agent_effective_permission.js";
 import type { McpHostOptions } from "../src/mcp/types.js";
 
-it("only an explicit choice releases the receiver's exact draft once", async () => {
+it.each(["manual", "assistant"])("only an explicit choice releases the receiver’s exact %s draft once", async source => {
   const db = await openIsolatedPostgres();
   const { sql } = db;
   try {
@@ -157,6 +157,55 @@ it("only an explicit choice releases the receiver's exact draft once", async () 
         payload: { ...payload, idempotencyKey: "http-" + token + "-" + questionId },
       });
     const typedInput = { mode: "text", answer: "First draft" };
+    if (source === "assistant") {
+      await sql`INSERT INTO folders(id,name) VALUES ('private','Private')`;
+      await sql`INSERT INTO sessions(session_id,agent_id,folder_id,created_by_user_id,registered_starter_user_id,pas_kind) VALUES
+        ('own','private','private',${receiver},${receiver},null),('shared','private','private',${receiver},null,'team'),
+        ('visible','private','b',${receiver},${receiver},null)`;
+      const propose = (callerSessionId: string | null, card_id = cardId, principal: "internal" | "external" = "internal", body = text) =>
+        executeMcpTool(options, "draft_answer", { card_id, text: body }, { principal, callerSessionId, nodeId: "local" });
+      for (const session of ["run", "child", "shared", "visible", "caller", null])
+        expect((await propose(session)).isError, String(session)).toBe(true);
+      expect((await propose("own", cardId, "external")).isError).toBe(true);
+      const missing = await propose("own", "00000000-0000-0000-0000-000000000000");
+      expect(missing.isError).toBe(true);
+      const ordinary = await cards.createCard({ ...actor, folderId: "b", title: "Ordinary", request: "Check",
+        assignee: { kind: "human", userId: receiver } });
+      const ordinaryId = String(ordinary.operation.target_id);
+      await cards.askQuestion({ actorKind: "agent", actorSessionId: "assistant", cardId: ordinaryId, text: "Ready?", options: ["Yes"] });
+      expect((await propose("own", ordinaryId)).content).toEqual(missing.content);
+      expect(await propose("own", cardId, "internal", " ")).toMatchObject({ isError: true });
+      expect(await propose("own")).toMatchObject({ structuredContent: { message: expect.stringContaining("press Send") } });
+      const waiting = await open(cardId);
+      expect(waiting.options).toEqual(["Send", "Don't send", "Start over"]);
+      expect(waiting.text).toContain("\n" + text + "\n");
+      expect((await propose("own")).content[0]).toMatchObject({ text: expect.stringContaining("Start over") });
+      const reset = await answerViaHttp(waiting.id, "dashboard", { mode: "choice", option: "Start over" });
+      expect(reset.statusCode, reset.body).toBe(200);
+      const again = await open(cardId);
+      expect(again.id).not.toBe(first.id);
+      expect(again.text).toBe(first.text);
+      expect((await propose("own")).isError).toBeFalsy();
+      expect(await deliveries()).toHaveLength(0);
+      const preview = await open(cardId);
+      const [sent, race] = await Promise.all([
+        answerViaHttp(preview.id, "dashboard", { mode: "choice", option: "Send" }),
+        propose("own", cardId, "internal", "replacement"),
+      ]);
+      expect(sent.statusCode, sent.body).toBe(200);
+      expect(race.isError).toBe(true);
+      expect((await propose("own")).content).toEqual(missing.content);
+      const rows = await deliveries();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.target_session_id).toBe("caller");
+      expect(rows[0]!.payload.text.endsWith(text)).toBe(true);
+      const audit = await sql`SELECT * FROM audit_entries WHERE action='draft_answer'`;
+      expect(audit).toHaveLength(2);
+      for (const entry of audit) expect(entry).toMatchObject({ user_id: receiver, item_id: cardId });
+      expect(JSON.stringify(audit)).not.toContain("SECRET");
+      await api.close();
+      return;
+    }
     const refused = await answerViaHttp(first.id, "connected-app", typedInput);
     expect(refused.statusCode, refused.body).toBe(422);
     expect(refused.json().detail.error.message).toContain("Only the person originally asked");

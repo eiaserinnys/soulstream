@@ -1,6 +1,6 @@
 import { answerSuggestion, suggestionQuestion, type SuggestionAtom } from "../librarian/suggestion_answer.js";
 import { isDirectPerson, linkQuestion, linkSuggestion, reserveQuestion, type Question as LibrarianQuestion, type Suggestion } from "../librarian/questions.js";
-import { AnswerRefusal, personalAnswer, type PersonalDecision, type PersonalQuestion, type PersonalRequest } from "./personal_answer.js";
+import { AnswerRefusal, storeAssistantDraft, personalAnswer, type PersonalDecision, type PersonalQuestion, type PersonalRequest } from "./personal_answer.js";
 import { recordChange, recordRefusal } from "../audit/audit_writer.js";
 import { confirmMoveAccessLoss } from "../board/move_access_loss.js";
 import {recordReopen,lockTransitionCard,entered,projectTransitions,readPolicy,type Presets} from "./card_policy.js";
@@ -269,6 +269,16 @@ export class CardControlPlaneService {
       await recordChange(sql,{action:"librarian.settled",channel:"system",itemKind:"card",itemId:cardId});
       return true;
     });
+  }
+  async draftAnswer(cardId:string,session:string,text:string) {
+    const saved=await this.repoSql.begin(async sql=>{
+      const result=await storeAssistantDraft(sql,cardId,session,text);
+      if(result?.draft) await this.insertFirstQuestion(sql,cardId,result.draft,true);
+      return result;
+    });
+    if(saved?.folderId) await this.emitCardFrom({actorKind:"system",actorSessionId:null},cardId,saved.folderId)
+      .catch(()=>this.warn("Could not broadcast answer draft for "+cardId));
+    return {message:saved?.message,error:saved?.error};
   }
   createPersonalQuestion(request:PersonalRequest) {
     return this.createWithQuestion({actorKind:"system",actorSessionId:null,folderId:request.folderId,
