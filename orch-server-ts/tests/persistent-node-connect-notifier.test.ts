@@ -70,10 +70,17 @@ function harness(options: { failFor?: string } = {}) {
     }
     await new Promise((resolve) => setImmediate(resolve));
   };
-  return { register, unregister, advance, connections, delivered, warnings };
+  return { service, register, unregister, advance, connections, delivered, warnings };
 }
 
 describe("PersistentNodeConnectNotifier", () => {
+  it("sends heap usage percentage only to enabled sessions", async () => {
+    const { service, delivered } = harness();
+    await service.notifyHeapPressure({ heapUsed: 620 * 1024 ** 2, heapSizeLimit: 1000 * 1024 ** 2 });
+    expect(delivered.map(item => item.callerSessionId)).toEqual(["default-unset", "other-on"]);
+    for (const item of delivered) expect(item.text).toContain("62%");
+  });
+
   it("notifies enabled sessions once after a node has been disconnected for 300 seconds", async () => {
     const h = harness();
     h.unregister("node-a", "node-a:1");
