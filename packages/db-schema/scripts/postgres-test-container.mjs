@@ -15,6 +15,7 @@ export function startPostgresTestContainer({
   user,
   password,
   database,
+  sharedRun = false,
   staleAfterMs = DEFAULT_STALE_CONTAINER_AGE_MS,
 }) {
   const lease = startTestContainer({
@@ -29,7 +30,10 @@ export function startPostgresTestContainer({
       "-c", "checkpoint_timeout=1h",
       "-c", "max_wal_size=128MB",
       "-c", "shared_buffers=128MB",
-      "-c", "autovacuum=off",
+      // Repeated schema drops in a single Vitest run otherwise fill tmpfs with dead catalog rows.
+      ...(sharedRun
+        ? ["-c", "autovacuum=on", "-c", "autovacuum_naptime=2s", "-c", "autovacuum_vacuum_cost_delay=0"]
+        : ["-c", "autovacuum=off"]),
     ],
     env: { POSTGRES_USER: user, POSTGRES_PASSWORD: password, POSTGRES_DB: database },
     staleAfterMs,

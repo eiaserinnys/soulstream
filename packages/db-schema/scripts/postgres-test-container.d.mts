@@ -5,6 +5,7 @@ export interface PostgresTestContainerOptions {
   user: string;
   password: string;
   database: string;
+  sharedRun?: boolean;
   staleAfterMs?: number;
 }
 
