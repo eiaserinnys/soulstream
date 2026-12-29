@@ -1,3 +1,4 @@
+import { profileHttp } from "./runtime/profile.js";
 import {registerTeamSearch,type TeamSearchOptions} from "./cogito/team_search_routes.js";
 import { registerBackendSetupRoutes, type BackendSetupRoutes } from "./admin/backend_setup_routes.js";
 import { registerAuditRoutes, type AuditRouteOptions } from "./audit/audit_routes.js";
@@ -338,6 +339,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     ...createOperationalFastifyOptions(options.config, options.logDestination),
     forceCloseConnections: true,
   });
+  profileHttp(app);
   const owners = options.routeOwners ?? routeOwnerManifest;
   registerProductionLogging(app, options.config.environment);
   registerResponseCompression(app);

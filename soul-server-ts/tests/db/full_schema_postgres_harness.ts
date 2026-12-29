@@ -1,3 +1,4 @@
+import { countHarness } from "../../../packages/db-schema/scripts/count-harness.mjs";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -30,6 +31,7 @@ export const hasFullSchemaPostgresBackend =
   || spawnSync("docker", ["--version"], { stdio: "ignore" }).status === 0;
 
 export async function createFullSchemaPostgresHarness(): Promise<FullSchemaPostgresHarness> {
+  countHarness("soul.full");
   const lease = await acquireTestDatabase();
   try {
     return await connect(lease.url, lease.release);

@@ -1,3 +1,4 @@
+import { countHarness } from "../../../packages/db-schema/scripts/count-harness.mjs";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
@@ -25,6 +26,7 @@ export async function provisionTestDatabase({
   dockerPassword: string;
   dockerDatabase: string;
 }): Promise<TestDatabaseLease> {
+  countHarness("scripts.database");
   assertSafeTestDatabaseName(dockerDatabase);
   const lease = await acquireTestDatabase({
     user: dockerUser, password: dockerPassword, database: dockerDatabase,

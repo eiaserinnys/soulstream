@@ -1,3 +1,4 @@
+import { countHarness } from "../../packages/db-schema/scripts/count-harness.mjs";
 import { installFixtureOwner } from "./helpers/schema_test_setup.js";
 import { readFileSync } from "node:fs";
 import postgres from "postgres";
@@ -22,6 +23,7 @@ export async function openTimelinePostgresDatabase(options: {
   password: string;
   database: string;
 }): Promise<TimelinePostgresDatabase> {
+  countHarness("timeline.full");
   const lease = await acquireTestDatabase(options);
   try {
     return await connectWithSchema(lease.url, lease.release);

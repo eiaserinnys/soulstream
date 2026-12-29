@@ -1,3 +1,4 @@
+import { countHarness } from "../../packages/db-schema/scripts/count-harness.mjs";
 import { installFixtureOwner } from "./helpers/schema_test_setup.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -29,6 +30,7 @@ const SCHEMA_SQL_URL = new URL("../../packages/db-schema/sql/schema.sql", import
  * 실행 단위로 공유하는 DB에서 시험마다 임시 스키마를 만든다.
  */
 export async function openIsolatedPostgres(options: IsolatedPostgresOptions = {}): Promise<IsolatedPostgres> {
+  countHarness("isolated.full");
   const lease = await acquireTestDatabase();
   try {
     return await connectWithSchema(lease.url, options, lease.release);

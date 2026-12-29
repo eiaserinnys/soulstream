@@ -1,3 +1,4 @@
+import { countHarness } from "../../../packages/db-schema/scripts/count-harness.mjs";
 import { readFile } from "node:fs/promises";
 import postgres from "postgres";
 
@@ -27,6 +28,7 @@ export interface PagePostgresHarnessOptions {
 export async function createPagePostgresHarness(
   options: PagePostgresHarnessOptions = {},
 ): Promise<PagePostgresHarness> {
+  countHarness(options.currentSchema ? "page.full" : "page.reduced");
   const lease = await acquireTestDatabase();
   try {
     return await connect(lease.url, options, lease.release);

@@ -1,3 +1,4 @@
+import { countHarness } from "../../packages/db-schema/scripts/count-harness.mjs";
 import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import postgres from "postgres";
@@ -10,6 +11,7 @@ const read = (name: string) =>
     "utf8",
   );
 export async function fixture() {
+  countHarness("p2.partial");
   const container = startPostgresTestContainer({
     user: "tester",
     password: "tester",

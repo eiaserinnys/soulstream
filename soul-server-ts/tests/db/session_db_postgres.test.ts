@@ -1,3 +1,4 @@
+import { countHarness } from "../../../packages/db-schema/scripts/count-harness.mjs";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -462,6 +463,7 @@ interface PostgresHarness {
 }
 
 async function createHarness(): Promise<PostgresHarness> {
+  countHarness("session.full");
   const lease = await acquireTestDatabase();
   try {
     return await connect(lease.url, lease.release);
