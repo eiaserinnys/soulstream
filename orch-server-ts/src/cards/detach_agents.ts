@@ -18,7 +18,7 @@ async function targets(sql: RepositorySql, card: CardRow) {
   return sql<{ id: string; stop: boolean; retry: boolean; persistent: boolean }[]>`
     WITH RECURSIVE persistent_sessions AS NOT MATERIALIZED (
       SELECT session_id FROM sessions
-      WHERE pas_kind IS NOT NULL OR (
+      WHERE (
         SELECT entry #> '{value,enabled}'
         FROM jsonb_array_elements(CASE WHEN jsonb_typeof(metadata) = 'array'
           THEN metadata ELSE '[]'::jsonb END) WITH ORDINALITY AS entries(entry, position)

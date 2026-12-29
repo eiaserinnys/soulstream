@@ -240,7 +240,8 @@ it("lets the next agent use the detached creator's worktree", async () => {
 it("clears an agent reservation and protects persistent and shared sessions", async () => {
   await h.sql`INSERT INTO cards(id,folder_id,position_key,title,status,assignee_kind,assignee_agent_id)
     VALUES ('auto','f','auto','auto','running','agent','builder'),('empty','f','empty','empty','queued','agent','builder')`;
-  await h.sql`INSERT INTO sessions(session_id,card_id,pas_kind) VALUES ('pas','auto','team'),('shared','auto',NULL)`;
+  await h.sql`INSERT INTO sessions(session_id,card_id,pas_kind,metadata)
+    VALUES ('pas','auto','team','[{"type":"persistent_session","value":{"enabled":true}}]'),('shared','auto',NULL,'[]')`;
   await h.sql`INSERT INTO cards(id,folder_id,position_key,title,assignee_kind,assignee_session_id,review_session_id)
     VALUES ('second','f','second','second','session','shared','pas')`;
   await h.sql`INSERT INTO folder_operations(id,folder_id,target_kind,target_id,operation_type,payload_json)
@@ -412,14 +413,18 @@ it("clears a persistent supervisor's assignment while preserving supervision and
   })).toMatchObject({ kind: "spoken" });
 });
 
-it("detaches a session whose last persistent entry disables it", async () => {
+it("detaches a classified PAS whose last persistent entry disables it", async () => {
   await seed("disabled-persistent");
-  await h.sql`UPDATE sessions SET metadata='[
+  stop.mockClear();
+  await h.sql`UPDATE sessions SET pas_kind='extra', metadata='[
     {"type":"persistent_session","value":{"enabled":true}},
     {"type":"persistent_session","value":{"enabled":false}}
   ]' WHERE session_id='disabled-persistent'`;
   expect(await detach("disabled-persistent")).toMatchObject({
     detached: ["disabled-persistent"], stopUnconfirmed: [],
+  });
+  expect(stop).toHaveBeenCalledWith({
+    type: "interrupt_session", agentSessionId: "disabled-persistent", discardQueued: true,
   });
 });
 
