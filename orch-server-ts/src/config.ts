@@ -225,7 +225,7 @@ export function loadOrchServerEnvironment(
     trusted_proxy: DEFAULT_TRUSTED_PROXY,
     database_url: requiredEnvString(env, "DATABASE_URL"),
     ...(env.POSTGRES_MAX_CONNECTIONS?.trim() ? {
-      postgres_max_connections: parsePositiveInteger(env.POSTGRES_MAX_CONNECTIONS, "POSTGRES_MAX_CONNECTIONS", 12),
+      postgres_max_connections: parsePositiveInteger(env.POSTGRES_MAX_CONNECTIONS, "POSTGRES_MAX_CONNECTIONS", 20),
     } : {}),
     dashboard_dir: env.DASHBOARD_DIR ?? "",
     agent_characters_dir: optionalNonEmptyString(env.AGENT_CHARACTERS_DIR),

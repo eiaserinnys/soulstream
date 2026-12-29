@@ -14,7 +14,7 @@ it.runIf(decidePostgresTests().backendAvailable)("reuses JIT-off backends, cance
   const pool = createProductionSearchPool(db.url);
   try {
     const sql = await primary.resolveSql();
-    expect((sql as unknown as import("postgres").Sql).options).toMatchObject({ max: 12, idle_timeout: 60, max_lifetime: 1800 });
+    expect((sql as unknown as import("postgres").Sql).options).toMatchObject({ max: 20, idle_timeout: 60, max_lifetime: 1800 });
     const read = () => withLiveSearchDbConnection(pool, undefined, console.error,
       run => run(client => client`SELECT pg_backend_pid() AS pid, current_setting('jit') AS jit`));
     const first = await read();
@@ -50,6 +50,7 @@ it.runIf(decidePostgresTests().backendAvailable)("cancels blocked UI reads when 
   try {
     const origin = await app.listen({ host: "127.0.0.1", port: 0 });
     const sql = await primary.resolveSql();
+    expect((sql as unknown as import("postgres").Sql).options.max).toBe(1);
     const before = await sql`SELECT pg_backend_pid() AS pid`;
     const pid = Number(before[0]?.pid);
     for (const path of ["/api/ui-events", "/api/ui-events/installs"]) {

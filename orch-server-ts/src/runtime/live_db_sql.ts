@@ -433,7 +433,7 @@ function defaultLiveSearchPostgresFactory(
   return postgres(databaseUrl, options) as unknown as LiveSearchSql;
 }
 
-export function createWorkstationSqlResolver(databaseUrl: string, maxConnections = 12) {
+export function createWorkstationSqlResolver(databaseUrl: string, maxConnections?: number) {
   return createLiveDbSqlResolver({ databaseUrl, maxConnections });
 }
 
