@@ -199,7 +199,7 @@ for (const file of ['soul-app/src/app.ts', 'packages/chat-ui/src/button.ts']) {
     const repo = workspace();
     repo.write(file);
     const plan = repo.plan();
-    assert.match(plan, /npm --prefix soul-app test -- --bail --findRelatedTests --maxWorkers=2/);
+    assert.match(plan, /npm --prefix soul-app test -- --bail --findRelatedTests --maxWorkers=2 --passWithNoTests/);
     assert.doesNotMatch(plan, /package unified-dashboard:/);
   });
 }
@@ -245,4 +245,21 @@ test('unowned source cannot silently pass', () => {
   const result = repo.list('--base', 'HEAD');
   assert.equal(result.status, 2);
   assert.match(result.stderr, /outside\/unknown.ts/);
+});
+
+test('cross-package fixture imports select only their direct test reader', () => {
+  const repo = workspace();
+  repo.write('packages/chat-ui/tests/contract.test.ts', "import '../../../orch-server-ts/tests/fixture.json';");
+  repo.write('orch-server-ts/tests/fixture.json', '{}');
+  repo.write('orch-server-ts/src/server.ts');
+  repo.commit('cross-package test fixture');
+
+  repo.write('orch-server-ts/src/server.ts', '// edited');
+  assert.doesNotMatch(repo.plan(), /package packages\/chat-ui:|package soul-app:/);
+  repo.git('restore', 'orch-server-ts/src/server.ts');
+
+  repo.write('orch-server-ts/tests/fixture.json', '{"changed":true}');
+  const plan = repo.plan();
+  assert.match(plan, /package packages\/chat-ui: .*contract\.test\.ts/);
+  assert.doesNotMatch(plan, /package soul-app:/);
 });

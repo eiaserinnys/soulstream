@@ -217,6 +217,7 @@ function dependencyGraph(root, workspace) {
   }
 
   const consumers = new Map();
+  const testReaders = new Map();
   function connect(dependency, consumer) {
     if (dependency === consumer) return;
     if (!consumers.has(dependency)) consumers.set(dependency, new Set());
@@ -241,10 +242,18 @@ function dependencyGraph(root, workspace) {
     for (const match of text.matchAll(IMPORT_LITERAL)) {
       const specifier = match[2] ?? match[4];
       if (!specifier.startsWith('.')) continue;
-      connect(owner(path.resolve(path.dirname(file), specifier)), consumer);
+      const target = path.resolve(path.dirname(file), specifier);
+      const dependency = owner(target);
+      if (!TEST_FILE.test(name)) {
+        connect(dependency, consumer);
+      } else if (dependency !== consumer) {
+        const source = (resolveFile(target) ?? target).replace(sourceFile, '');
+        if (!testReaders.has(source)) testReaders.set(source, []);
+        testReaders.get(source).push({ directory: consumer, testFile: file });
+      }
     }
   }
-  return { owner, consumers };
+  return { owner, consumers, testReaders };
 }
 
 function plan(root, base) {
@@ -258,7 +267,7 @@ function plan(root, base) {
   const app = path.join(root, 'soul-app');
   const scripts = path.join(root, 'scripts');
   const testable = new Set([...workspace.values()].filter(pkg => pkg.manifest.scripts?.test).map(pkg => pkg.directory));
-  const { owner, consumers } = dependencyGraph(root, workspace);
+  const { owner, consumers, testReaders } = dependencyGraph(root, workspace);
 
   function select(directory, file, full) {
     if (!selected.has(directory)) selected.set(directory, { files: new Set(), full: false });
@@ -290,6 +299,12 @@ function plan(root, base) {
         select(app, file, full);
       }
     }
+    // A cross-package test import selects that test without creating a package edge.
+    for (const { directory, testFile } of testReaders.get(file.replace(sourceFile, '')) ?? []) {
+      covered ||= packages.includes(directory) || testable.has(directory) || directory === app;
+      if (postgres.excludePostgres && isPostgresTestFile(testFile)) deferred.add(testFile);
+      else select(directory, testFile, full);
+    }
     if (!covered && sourceFile.test(name) && !matches.some(match => match.file === file)) {
       throw new InputError('No test owner for changed source: ' + name);
     }
@@ -316,7 +331,15 @@ function plan(root, base) {
   }
   if (selected.has(app)) {
     const { files, full } = selected.get(app);
-    const args = full ? ['--maxWorkers=2'] : ['--findRelatedTests', '--maxWorkers=2', ...files];
+    const args = full ? ['--maxWorkers=2'] : ['--findRelatedTests', '--maxWorkers=2', '--passWithNoTests'];
+    if (!full) {
+      const i18n = path.join(root, 'packages', 'i18n');
+      // Jest needs shared language sources in its dependency index. Keep test discovery in the app.
+      if ([...files].some(file => isWithin(i18n, file))) {
+        args.push('--roots', app, i18n, '--testMatch', '<rootDir>/**/?(*.)+(spec|test).[jt]s?(x)', '--');
+      }
+      args.push(...files);
+    }
     runs.push({ directory: app, cwd: root, command: ['npm', '--prefix', 'soul-app', 'test', '--', '--bail', ...args] });
   }
   if (selected.has(scripts)) {
