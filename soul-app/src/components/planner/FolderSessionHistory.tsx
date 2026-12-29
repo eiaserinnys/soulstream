@@ -28,6 +28,7 @@ export function FolderSessionHistory({
   small = false,
   active = true,
   sessionSummaries = [],
+  detachedSessions,
   onOpenSession,
   onLongPressSession,
   nearEndRef,
@@ -43,6 +44,7 @@ export function FolderSessionHistory({
   sessionIds?: readonly string[];
   small?: boolean;
   active?: boolean;
+  detachedSessions?: readonly {agentSessionId: string}[];
   sessionSummaries?: readonly PlannerSessionSummary[];
   onOpenSession?: (sessionId: string) => void;
   onLongPressSession?: (sessionId: string) => void;
@@ -202,6 +204,8 @@ export function FolderSessionHistory({
         testID={`task-run-depth-${session.agentSessionId}`}
         style={{ marginLeft: depth * t.spacing.md }}
       >
+        {detachedSessions?.some(row => row.agentSessionId === session.agentSessionId)
+          ? <Text style={styles.detailTitle}>{translate('cards:detachedMark')}</Text> : null}
         {detailStatus ? (
           <AppGlassCard
             testID={`task-run-detail-${detailStatus}-${session.agentSessionId}`}

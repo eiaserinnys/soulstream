@@ -226,3 +226,72 @@ test('저장 중에는 색 선택 행을 비활성화하고 추가 PATCH를 막�
   expect(fixture.calls).toHaveLength(1);
   expect(close).not.toHaveBeenCalled();
 });
+
+async function openDetach(detachAgents?: {attached:number;toStop:number;stopUnconfirmed:number}|null) {
+  const card=cardFixture({status:'running'});
+  const detail={card,reports:[],questions:[],sessions:[],detachAgents};
+  const api={getCard:jest.fn().mockResolvedValue(detail),detachCardAgents:jest.fn()};
+  const close=jest.fn();
+  const screen=render(<CardStatusMenu api={api as any} card={card} onClose={close}/>);
+  await screen.findByLabelText('실행 중로 이동');
+  const press=async(label:string)=>{await act(async()=>{fireEvent.press(screen.getByLabelText(label));});};
+  return {api,screen,close,card,detail,press};
+}
+test.each([null,undefined,{attached:0,toStop:0,stopUnconfirmed:0}])('hides detach for %j',async counts=>{
+  const {screen}=await openDetach(counts);
+  expect(screen.queryByLabelText('모든 에이전트 연결 해제')).toBeNull();
+});
+test('cancel and system back do not detach',async()=>{
+  const {screen,press,api,close}=await openDetach({attached:1,toStop:0,stopUnconfirmed:0});
+  await press('모든 에이전트 연결 해제');
+  expect(screen.getByText(/접근할 수 없게/)).toBeTruthy();
+  await press('취소');
+  expect(close).toHaveBeenCalled();
+  expect(api.detachCardAgents).not.toHaveBeenCalled();
+  screen.unmount();
+  const second=await openDetach({attached:1,toStop:1,stopUnconfirmed:0});
+  await second.press('모든 에이전트 연결 해제');
+  act(()=>second.screen.UNSAFE_getByType(Modal).props.onRequestClose());
+  expect(second.close).toHaveBeenCalled();
+  expect(second.api.detachCardAgents).not.toHaveBeenCalled();
+});
+test('one write, pending retry and confirmed close',async()=>{
+  const {screen,press,api,card,detail,close}=await openDetach({attached:2,toStop:2,stopUnconfirmed:0});
+  await press('모든 에이전트 연결 해제');
+  expect(screen.getByText(/세션 2개/)).toBeTruthy();
+  let finish!:(result:unknown)=>void;
+  api.detachCardAgents.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}));
+  await act(async()=>{const send=screen.getByLabelText('모두 연결 해제');fireEvent.press(send);fireEvent.press(send);});
+  expect(api.detachCardAgents).toHaveBeenCalledTimes(1);
+  expect(close).not.toHaveBeenCalled();
+  const saved={...card,status:'todo',assigneeSessionId:null,version:card.version+1};
+  api.getCard.mockResolvedValue({...detail,card:saved,detachAgents:{attached:0,toStop:0,stopUnconfirmed:1}});
+  await act(async()=>finish({card:saved,stopUnconfirmed:['s']}));
+  expect(screen.getByText(/세션 1개의 중지/)).toBeTruthy();
+  api.detachCardAgents.mockResolvedValueOnce({card:saved,stopUnconfirmed:['s']}).mockResolvedValueOnce({card:saved,stopUnconfirmed:[]});
+  await press('다시 중지');
+  expect(close).not.toHaveBeenCalled();
+  await press('다시 중지');
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(useCardStore.getState().rows[card.id]).toMatchObject({status:'todo',assigneeSessionId:null});
+});
+test('pending only, refusal and readback after a lost reply',async()=>{
+  const {api,screen,press,close,detail}=await openDetach({attached:0,toStop:0,stopUnconfirmed:1});
+  await press('모든 에이전트 연결 해제');
+  api.detachCardAgents.mockRejectedValueOnce({status:403}).mockImplementationOnce(()=>{
+    api.getCard.mockResolvedValue({...detail,detachAgents:null});throw new TypeError('network');
+  });
+  await press('다시 중지');
+  expect(screen.getByText(/변경된 내용은 없습니다/)).toBeTruthy();
+  await press('다시 시도');
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
+test('a new assignment during retry requires confirmation before sending',async()=>{
+  const {api,press,detail,screen}=await openDetach({attached:0,toStop:0,stopUnconfirmed:1});
+  await press('모든 에이전트 연결 해제');
+  api.getCard.mockResolvedValue({...detail,detachAgents:{attached:1,toStop:1,stopUnconfirmed:1}});
+  await press('다시 중지');
+  expect(api.detachCardAgents).not.toHaveBeenCalled();
+  expect(screen.getByText(/세션 1개를 지금/)).toBeTruthy();
+});

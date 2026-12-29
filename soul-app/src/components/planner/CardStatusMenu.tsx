@@ -1,3 +1,5 @@
+import { detachPrompt, detachCopy, submitDetach, type DetachPrompt } from '../../../../packages/soul-ui/src/cards/detach-agents';
+import { refreshCard, useCardStore } from '../../store/cardStore';
 import {CardTransitionSettings} from './CardTransitionSettings';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -94,13 +96,59 @@ export function CardStatusMenu({ api, card, onClose, entry = 'status', visible =
     const ok = await colorAction.run(() => api.updateCard(card.id, { color }, detail.card.version, cardOperationId()));
     if (ok && active.current) close();
   };
+  const [prompt, setPrompt] = useState<DetachPrompt | null>(null);
+  const [working, setWorking] = useState(false);
+  const writing = useRef(false);
+  const cancel = useRef<View>(null);
+  const detach = detail && detachPrompt(detail);
+  const copy = prompt && detachCopy(prompt);
+  useEffect(() => {
+    if (prompt) cancel.current?.focus?.();
+  }, [prompt]);
+  const submit = async () => {
+    if (!prompt || !api || writing.current) return;
+    const scope = captureAuthScope().generation;
+    const current = () => active.current && captureAuthScope().generation === scope;
+    writing.current = true;
+    setWorking(true);
+    try {
+      const next = await submitDetach(prompt, async () => {
+        if (!current()) throw new Error('Card closed');
+        const latest = await refreshCard(api, card.id);
+        if (current()) setDetail(latest);
+        return latest;
+      }, async () => {
+        if (!current()) throw new Error('Card closed');
+        const result = await api.detachCardAgents(card.id);
+        if (current()) useCardStore.getState().putMutationCard(result.card);
+        return result;
+      });
+      if (current()) {
+        if (!next) close();
+        else setPrompt(next);
+      }
+    } finally {
+      writing.current = false;
+      setWorking(false);
+    }
+  };
   const currentColor = detail?.card.color ?? 'yellow';
   const startNotice = action.execution && action.execution.phase !== 'pending' ? action.execution : null;
   const visibleError = readError ?? (error === startNotice?.message ? null : error);
   return <><CardTransitionSettings api={api} action={action} onExecuted={close}/><AppModalSurface visible={(visible || showTransitionResult) && !action.settingsCard}
-    modalId="modal_card_assignment" variant="compact" onRequestClose={close} onDismiss={onDismiss}>
+    modalId="modal_card_assignment" variant="compact" onRequestClose={() => { if (!writing.current) close(); }} onDismiss={onDismiss}>
     <ScrollView ref={scroll} testID="card-status-menu" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator
       onLayout={event => setViewHeight(event.nativeEvent.layout.height)} onContentSizeChange={(_, height) => setContentHeight(height)}>
+      {copy ? <>
+        <Text style={styles.heading}>{translate('cards:' + copy.title)}</Text>
+        <Text style={styles.body} accessibilityLiveRegion="polite">{translate('cards:' + copy.body, {count: copy.count})}</Text>
+        <GlassButton buttonRef={cancel} disabled={working} onPress={close} accessibilityLabel={translate('cards:' + copy.cancel)}>
+          <Text style={styles.body}>{translate('cards:' + copy.cancel)}</Text>
+        </GlassButton>
+        <GlassButton variant="primary" busy={working} onPress={() => void submit()} accessibilityLabel={translate('cards:' + copy.action)}>
+          {({contentColor}) => <Text style={[styles.body, {color: contentColor}]}>{translate('cards:' + copy.action)}</Text>}
+        </GlassButton>
+      </> : <>
       <Text style={styles.heading} numberOfLines={2}>{`${card.title} (${translate(colorSelection ? 'app-cards:statusMenu.colorHeading' : 'app-cards:statusMenu.moveHeading')})`}</Text>
       {!detail && !readError ? <FrameLoading testID="card-status-loading" inline accessibilityLabel={translate('ui:common.loading')} /> : null}
       {startNotice ? <><Text accessibilityRole={startNotice.phase === 'error' ? 'alert' : undefined} style={styles.error}>{startNotice.phase === 'delayed' ? translate('cards:executionDelayed') : startNotice.message}</Text><GlassButton busy={pending} onPress={() => { void move('running'); }}><Text style={styles.body}>{translate(startNotice.phase === 'delayed' ? 'cards:checkAgain' : 'cards:retry')}</Text></GlassButton></> : null}
@@ -136,7 +184,10 @@ export function CardStatusMenu({ api, card, onClose, entry = 'status', visible =
             </GlassButton>
           </View>;
         }) : null}
+        {detach ? <GlassButton busy={mutationPending} accessibilityLabel={translate('app-cards:detachMenu')}
+          onPress={() => setPrompt(detach)}><Text style={styles.body}>{translate('app-cards:detachMenu')}</Text></GlassButton> : null}
         <GlassButton accessibilityLabel={translate('app-cards:statusMenu.close')} onPress={close}><Text style={styles.body}>{translate('persistent:close')}</Text></GlassButton>
+      </>}
       </>}
     </ScrollView>
   </AppModalSurface></>;

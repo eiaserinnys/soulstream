@@ -317,14 +317,14 @@ export function CardDetailContent(props: CardDetailContentProps) {
     if (onOpenSession) onOpenSession(id);
     else useUIStore.getState().openSessionAtEvent(id);
   };
-  const sessionSummaries = useMemo(() => (detail?.sessions ?? []).map((session) => ({
+  const sessionSummaries = useMemo(() => [...(detail?.sessions ?? []), ...(detail?.detachedSessions ?? [])].map((session) => ({
     ...session,
     folderId: session.folderId ?? null, displayName: session.displayName ?? null,
     nodeId: session.nodeId ?? null, sessionType: session.sessionType ?? null,
     agentId: session.agentId ?? null, predecessorSessionId: null,
     reviewState: session.reviewState ?? 'not_required',
-  })), [detail?.sessions]);
-  const sessionIds = [...new Set([...(card?.assigneeSessionId ? [card.assigneeSessionId] : []), ...(detail?.sessions ?? []).map((session) => session.agentSessionId)])];
+  })), [detail?.sessions, detail?.detachedSessions]);
+  const sessionIds = [...new Set([...(card?.assigneeSessionId ? [card.assigneeSessionId] : []), ...sessionSummaries.map((session) => session.agentSessionId)])];
   const tabOptions = [
     { value: 'comments' as const, label: translate('cards:commentTab'), dot: commentUnread },
     { value: 'items' as const, label: translate('cards:checkItemsTab'), count: needsReview || undefined, countBadge: true },
@@ -397,7 +397,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
       </View> : null}
       <View style={styles.bodyFrame}>
         {detail && tab === 'sessions' ? <View testID="card-sessions" style={{ flex: 1, marginBottom: dockBottom + dockHeight + t.uiSpacing.sm }}>
-          <FolderSessionHistory scrollMemoryKey={JSON.stringify(['card', cardId])} api={api} small virtualized sessionIds={sessionIds} sessionSummaries={sessionSummaries} onOpenSession={openSession}
+          <FolderSessionHistory scrollMemoryKey={JSON.stringify(['card', cardId])} api={api} small virtualized sessionIds={sessionIds} sessionSummaries={sessionSummaries} detachedSessions={detail.detachedSessions} onOpenSession={openSession}
             contentContainerStyle={[styles.content, { paddingBottom: t.uiSpacing.xxl }]} />
         </View> : <ScrollView testID="card-detail-scroll" ref={scroll} style={{ marginBottom: dockBottom + dockHeight + t.uiSpacing.sm }}
           contentContainerStyle={[styles.content, { paddingBottom: t.uiSpacing.xxl }]}

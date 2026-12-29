@@ -113,3 +113,7 @@ export function confirmCardItem(cardId: string, itemId: number, confirmed: boole
 export async function fetchCards(folderId: string, t?:CardTranslate): Promise<CardRow[]> {
   return (await cardRequest<{cards: CardRow[]}>(`/api/cards?${new URLSearchParams({folderId})}`, "GET", undefined, undefined, t)).cards;
 }
+
+export function detachCardAgents(id: string) {
+  return cardRequest<{card: CardRow; detached: string[]; stopUnconfirmed: string[]}>(`${cardPath(id)}/detach-agents`, "POST");
+}

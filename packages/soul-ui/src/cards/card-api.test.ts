@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createI18n } from "@soulstream/i18n";
-import { CardApiError, cardRequest, groupCards } from "./card-api";
+import { CardApiError, cardRequest, detachCardAgents, groupCards } from "./card-api";
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -80,4 +80,13 @@ it("uses the selected dashboard language and HTTP status when the response has n
   await expect(cardRequest("/api/cards/card/messages", "POST", {})).rejects.toMatchObject({
     status: 503, hasServerMessage: false, message: createI18n("ja").t("cards.requestError", { status: 503 }),
   });
+});
+
+it("posts detach with no body and keeps unconfirmed session ids",async()=>{
+  const result={card:{id:"a/b"},detached:["a"],stopUnconfirmed:["a"]};
+  const request=vi.fn().mockResolvedValue(Response.json(result));
+  vi.stubGlobal("fetch",request);
+  expect(await detachCardAgents("a/b")).toEqual(result);
+  expect(request).toHaveBeenCalledWith("/api/cards/a%2Fb/detach-agents",expect.objectContaining({method:"POST"}));
+  expect(request.mock.calls[0][1].body).toBeUndefined();
 });

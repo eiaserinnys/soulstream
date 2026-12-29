@@ -33,7 +33,10 @@ export function createCardEndpoints({ base, authFetch, readJson }: ApiRequestCon
     getCard: (id: string) => authFetch(path(id)).then((response) => readJson<CardDetailWire>(response, 'getCard'))
       .then((raw): CardDetail => ({ ...raw, card: { ...raw.card, attachments: raw.card.attachments ?? [], items: raw.card.items ?? [], now: raw.card.now ?? null },
         notes: raw.notes ?? [], nowHistory: raw.nowHistory ?? [], sessions: raw.sessions.map(mapCardSession),
+        detachAgents: raw.detachAgents ?? null, detachedSessions: (raw.detachedSessions ?? []).map(mapCardSession),
         descendantSessions: (raw.descendantSessions ?? []).map(mapCardSession) })),
+    detachCardAgents: (id: string) => authFetch(`${path(id)}/detach-agents`, { method: "POST" })
+      .then(response => readJson<{card: CardDto; detached: string[]; stopUnconfirmed: string[]}>(response, "detachCardAgents")),
     getCardProgress: (id: string) => authFetch(`${path(id)}/progress`)
       .then(response => readJson<import('../../../packages/soul-ui/src/lib/pas-report-thread-core').CardProgress>(response, 'getCardProgress')),
     confirmCardItem: (id: string, itemId: number, confirmed: boolean) =>

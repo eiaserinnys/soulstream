@@ -1238,3 +1238,24 @@ describe('선행 카드 묶음', () => {
     await settleTimers();
   });
 });
+
+test('detached runs remain in history without becoming the composer session', async()=>{
+  mockDevice='phone';
+  const loaded={...commentDetail(0),sessions:[],detachedSessions:detail.sessions};
+  const api={getCard:jest.fn().mockResolvedValue(loaded)};
+  const alert=jest.spyOn(Alert,'alert').mockImplementation(()=>{});
+  const screen=render(<DuoSideBandContext.Provider value={true}>
+    <CardDetailContent api={api as any} cardId={card.id} onClose={()=>{}} />
+  </DuoSideBandContext.Provider>);
+  await screen.findByTestId('card-timeline');
+  expect(screen.queryByTestId('card-active-session-s1')).toBeNull();
+  const tab=(id:string)=>act(()=>usePhoneRailActions.getState().overrides.at(-1)!.actions.find(a=>a.id===id)!.onPress());
+  tab('tab-sessions');
+  expect(screen.getByText('실행 세션')).toBeTruthy();
+  expect(screen.getByText('연결 해제됨')).toBeTruthy();
+  tab('tab-comments');
+  openComposer(screen);
+  fireEvent.press(screen.getByTestId('chat-composer-attach-button'));
+  expect(alert).toHaveBeenCalledWith('곧 지원','담당 세션이 연결되면 첨부를 올릴 수 있습니다.');
+  alert.mockRestore();
+});

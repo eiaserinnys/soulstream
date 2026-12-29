@@ -180,15 +180,18 @@ export interface CardDetail {
   questions: CardQuestion[];
   sessions: Session[];
   descendantSessions?: Session[];
+  detachAgents?: import('../../../packages/soul-ui/src/cards/detach-agents').DetachSummary | null;
+  detachedSessions?: Session[];
   notes?: CardComment[];
   nowHistory?: CardNowHistoryEntry[];
   /** Omitted by older server responses. */
   statusHistory?: CardStatusHistoryEntry[];
 }
 type CardSessionWire = Omit<Session, 'agentSessionId' | 'nodeId' | 'updatedAt'> & { sessionId: string; nodeId: string | null; updatedAt?: string };
-export interface CardDetailWire extends Omit<CardDetail, 'sessions' | 'descendantSessions'> {
+export interface CardDetailWire extends Omit<CardDetail, 'sessions' | 'descendantSessions' | 'detachedSessions'> {
   sessions: CardSessionWire[];
   descendantSessions?: CardSessionWire[];
+  detachedSessions?: CardSessionWire[];
 }
 export interface FolderSnapshot { folder: CatalogFolder; cards: CardDto[] }
 export interface CardMutationResult { folderId: string; card: CardDto | null }

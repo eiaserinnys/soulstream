@@ -172,3 +172,15 @@ test('후손 세션과 마지막 활동을 앱 세션으로 매핑한다', async
   const result = await createApiClient('https://cards.test').getCard('card/1');
   expect(result.descendantSessions![0]).toMatchObject({ agentSessionId: 'child', callerSessionId: 'session-1', lastActivity });
 });
+
+test('detached history stays separate and detach posts without a body',async()=>{
+  const fetch=jest.spyOn(global,'fetch').mockResolvedValueOnce(response({...detail,sessions:[],detachedSessions:[session]}))
+    .mockResolvedValueOnce(response({card:cardFixture,detached:[],stopUnconfirmed:['session-1']}));
+  const api=createApiClient('https://cards.test');
+  const loaded=await api.getCard(cardFixture.id);
+  expect(loaded).toMatchObject({sessions:[],detachedSessions:[{agentSessionId:'session-1'}],detachAgents:null});
+  expect((await api.detachCardAgents(cardFixture.id)).stopUnconfirmed).toEqual(['session-1']);
+  expect(fetch.mock.calls[1][0]).toBe('https://cards.test/api/cards/card%2F1/detach-agents');
+  expect(fetch.mock.calls[1][1]?.method).toBe('POST');
+  expect(fetch.mock.calls[1][1]?.body).toBeUndefined();
+});

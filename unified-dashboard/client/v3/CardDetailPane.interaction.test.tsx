@@ -399,3 +399,22 @@ it("keeps the composer open when Escape targets the body while a sheet is open",
  await act(()=>document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})));
  expect(container.querySelector('textarea')).toBe(textarea);
 });
+
+it("keeps detached sessions readable without choosing one for new instructions",async()=>{
+ const unassigned={...card,assigneeSessionId:null,assigneeAgentId:null};
+ const previous={sessionId:"previous-run",cardId:null,displayName:"이전 실행",nodeId:"node",agentId:"old",status:"running" as const,createdAt:card.createdAt,updatedAt:card.updatedAt,callerSessionId:null};
+ const loaded={...detail,card:unassigned,detachedSessions:[previous]};
+ const addComment=vi.fn().mockResolvedValue(undefined);
+ useCardStore.setState({byId:{inherit:unassigned},details:{inherit:loaded},loadCard:vi.fn().mockResolvedValue(loaded),addComment});
+ await render();
+ expect(container.querySelector("[data-chronicle-tree-toggle]")?.textContent??"").not.toContain(previous.displayName);
+ const textarea=await unfold();
+ Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")!.set!.call(textarea,"새 지시");
+ await act(()=>textarea.dispatchEvent(new Event("input",{bubbles:true})));
+ await act(async()=>textarea.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",ctrlKey:true,bubbles:true})));
+ expect(addComment).toHaveBeenCalledWith("inherit","새 지시",expect.any(String),undefined,undefined,expect.any(Function));
+ await sheet("sessions");
+ const history=document.querySelector('[data-card-section="sessions"]');
+ expect(history?.textContent).toContain("연결 해제됨");
+ expect(history?.textContent).toContain(previous.displayName);
+});

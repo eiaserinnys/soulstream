@@ -9,6 +9,7 @@ export interface CardStatusControl {
   folders?: readonly import("@seosoyoung/soul-ui").CatalogFolder[];
   refreshOnOpen?: boolean;
   saveSettings?(value:import("@seosoyoung/soul-ui/cards/card-execution").CardExecutionSettings,key:string):Promise<CardRow>;
+  detach?(): Promise<{card:{version:number};stopUnconfirmed:string[]}>;
   load(): Promise<CardDetail>;
   change(card: CardRow, status: CardStatus, reason?: string): Promise<unknown>;
   changeColor?(card: CardRow, color: CardColor): Promise<unknown>;
