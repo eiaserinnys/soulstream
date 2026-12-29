@@ -17,6 +17,11 @@ export async function acquireHeavySlot(directory = '/tmp') {
         return; // The OS closes fd on exit, including SIGKILL.
       }
       closeSync(fd);
+      if (result.error?.code === 'ENOENT') {
+        console.warn('flock unavailable, running without a heavy-job slot');
+        process.env.SOULSTREAM_HEAVY_SLOT_HELD = '1';
+        return;
+      }
       if (result.status !== 1) throw result.error ?? new Error('flock failed');
     }
     await delay(150);

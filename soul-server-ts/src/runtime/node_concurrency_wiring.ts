@@ -34,10 +34,10 @@ export function registerWorkerNodeConcurrencyGate(
           && (excludeSessionId === undefined || task.agentSessionId !== excludeSessionId),
         )
         .length,
-    getMaxConcurrent: () => Math.min(4,
+    getMaxConcurrent: () =>
       workerRuntimeConfigSource?.get()?.node.maxConcurrentSessions
       ?? maxConcurrentFromEnv
-      ?? 4),
+      ?? 4,
     getResourceSnapshot,
   }));
 }

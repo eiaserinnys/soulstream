@@ -124,6 +124,7 @@ def build_environment(
     environment = dict(os.environ if base_env is None else base_env)
     home_path = Path.home() if home is None else home
     environment["HOME"] = str(home_path)
+    environment["SOULSTREAM_HEAVY_SLOT_HELD"] = "1"
     environment["NODE_ENV"] = "production"
     environment["COREPACK_ENABLE_DOWNLOAD_PROMPT"] = "0"
 

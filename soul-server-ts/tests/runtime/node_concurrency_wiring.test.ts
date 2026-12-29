@@ -50,9 +50,14 @@ function closedEngineFailureTask(agentSessionId: string): Task {
 }
 
 describe("worker node concurrency gate wiring", () => {
-  it("defaults to four sessions and caps larger configured limits", () => {
+  it("defaults to four sessions and respects explicit limits", () => {
     expect(registerGate([], undefined).getMaxConcurrent()).toBe(4);
-    const gate = registerGate([], 12);
+    expect(registerGate([], 12).getMaxConcurrent()).toBe(12);
+    const manager = { listTasks: () => [] };
+    registerWorkerNodeConcurrencyGate(manager as never, { list: () => [] }, 12,
+      { get: () => ({ node: { maxConcurrentSessions: 10 } }) } as never, () => healthyResources);
+    expect(nodeConcurrencyGateFor(manager)?.getMaxConcurrent()).toBe(10);
+    const gate = registerGate([], undefined);
     const leases = Array.from({ length: 4 }, () => gate.tryAcquire());
     expect(leases.every(lease => lease.allowed)).toBe(true);
     expect(gate.tryAcquire()).toEqual({ allowed: false, active: 4, maxConcurrent: 4 });

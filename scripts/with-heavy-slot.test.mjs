@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,7 +12,13 @@ const env = { ...process.env, CI: 'false', SOULSTREAM_HEAVY_SLOT_HELD: '' };
 const run = (args, overrides = {}, entry = gate) => promisify(execFile)(process.execPath, [entry, ...args],
   { env: { ...env, ...overrides }, timeout: 15000 });
 
-test('four nested jobs share two slots and crashed children free both', { skip: process.platform === 'win32' }, async t => {
+test('missing flock warns once and lets nested commands run', { skip: process.platform === 'win32' }, async () => {
+  const result = await run([process.execPath, gate, process.execPath, '-p', '42'], { PATH: '/nonexistent' });
+  assert.equal(result.stdout.trim(), '42');
+  assert.match(result.stderr.trim(), /^.*flock unavailable.*$/);
+});
+
+test('four nested jobs share two slots and crashed children free both', { skip: spawnSync('flock', ['--version']).error?.code === 'ENOENT' }, async t => {
   const dir = mkdtempSync(join(tmpdir(), 'heavy-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const entry = join(dir, 'gate.mjs');
