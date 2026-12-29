@@ -122,7 +122,7 @@ function indexedSnippetTerms(tokens: readonly string[]) {
     for (const [, cjk, word] of token.normalize("NFKC").toLowerCase().matchAll(indexedSearchRuns)) {
       if (cjk) {
         for (let i = 0; i < Math.max(1, cjk.length - 1); i++) cjkTerms.add(cjk.slice(i, i + 2));
-      } else {
+      } else if (word) {
         words.add(word);
       }
     }
@@ -139,7 +139,7 @@ function buildCardSearchSnippet(text: string, tokens: readonly string[], indexed
     if (Number.isFinite(literalMatch) || !indexed) return literalMatch;
     for (const match of value.matchAll(indexedSearchRuns)) {
       const [, cjk, word] = match;
-      if (indexed.words.has(word)) return match.index;
+      if (word && indexed.words.has(word)) return match.index;
       if (!cjk) continue;
       const offsets = [...indexed.cjkTerms].map((term) => cjk.indexOf(term)).filter((offset) => offset >= 0);
       if (offsets.length > 0) return match.index + Math.min(...offsets);
