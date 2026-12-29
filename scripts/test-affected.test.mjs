@@ -255,11 +255,33 @@ test('cross-package fixture imports select only their direct test reader', () =>
   repo.commit('cross-package test fixture');
 
   repo.write('orch-server-ts/src/server.ts', '// edited');
-  assert.doesNotMatch(repo.plan(), /package packages\/chat-ui:|package soul-app:/);
+  assert.match(repo.plan(), /package packages\/chat-ui: .*server\.ts/);
+  assert.doesNotMatch(repo.plan(), /package soul-app:/);
   repo.git('restore', 'orch-server-ts/src/server.ts');
 
   repo.write('orch-server-ts/tests/fixture.json', '{"changed":true}');
   const plan = repo.plan();
-  assert.match(plan, /package packages\/chat-ui: .*contract\.test\.ts/);
+  assert.match(plan, /package packages\/chat-ui: .*fixture\.json/);
   assert.doesNotMatch(plan, /package soul-app:/);
+});
+
+test('app Jest indexes all shared app packages and their workspace dependencies', () => {
+  const repo = workspace();
+  const shared = ['chat-ui', 'i18n', 'search-contract', 'soul-ui', 'wire-schema'];
+  for (const name of shared) {
+    const dependencies = name === 'wire-schema' ? { plain: 'workspace:*' } : {};
+    repo.write('packages/' + name + '/package.json', JSON.stringify({ name, dependencies }));
+    repo.write('packages/' + name + '/src/index.ts');
+  }
+  repo.commit('app workspace packages');
+  for (const name of shared) {
+    const file = 'packages/' + name + '/src/index.ts';
+    repo.write(file, '// changed');
+    const command = repo.plan().split('\n').find(line => line.startsWith('package soul-app:'));
+    const roots = command.split('--roots ')[1].split(' --testMatch')[0].split(' ');
+    for (const pkg of shared) assert.ok(roots.includes(join(repo.root, 'packages', pkg)));
+    assert.ok(roots.includes(join(repo.root, 'libs/plain')));
+    assert.ok(command.endsWith(join(repo.root, file)));
+    repo.git('restore', file);
+  }
 });

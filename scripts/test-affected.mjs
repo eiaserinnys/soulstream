@@ -218,10 +218,13 @@ function dependencyGraph(root, workspace) {
 
   const consumers = new Map();
   const testReaders = new Map();
+  const dependencies = new Map();
   function connect(dependency, consumer) {
     if (dependency === consumer) return;
     if (!consumers.has(dependency)) consumers.set(dependency, new Set());
     consumers.get(dependency).add(consumer);
+    if (!dependencies.has(consumer)) dependencies.set(consumer, new Set());
+    dependencies.get(consumer).add(dependency);
   }
   for (const { directory, manifest } of workspace.values()) {
     const deps = { ...manifest.dependencies, ...manifest.devDependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies };
@@ -247,13 +250,12 @@ function dependencyGraph(root, workspace) {
       if (!TEST_FILE.test(name)) {
         connect(dependency, consumer);
       } else if (dependency !== consumer) {
-        const source = (resolveFile(target) ?? target).replace(sourceFile, '');
-        if (!testReaders.has(source)) testReaders.set(source, []);
-        testReaders.get(source).push({ directory: consumer, testFile: file });
+        if (!testReaders.has(dependency)) testReaders.set(dependency, new Set());
+        testReaders.get(dependency).add(consumer);
       }
     }
   }
-  return { owner, consumers, testReaders };
+  return { owner, consumers, dependencies, testReaders };
 }
 
 function plan(root, base) {
@@ -267,7 +269,15 @@ function plan(root, base) {
   const app = path.join(root, 'soul-app');
   const scripts = path.join(root, 'scripts');
   const testable = new Set([...workspace.values()].filter(pkg => pkg.manifest.scripts?.test).map(pkg => pkg.directory));
-  const { owner, consumers, testReaders } = dependencyGraph(root, workspace);
+  const { owner, consumers, dependencies, testReaders } = dependencyGraph(root, workspace);
+
+  const appRoots = new Set([...workspace.values()].map(pkg => pkg.directory)
+    .filter(directory => path.dirname(directory) === path.join(root, 'packages') && appImports.has(path.basename(directory))));
+  for (const directory of appRoots) {
+    for (const dependency of dependencies.get(directory) ?? []) {
+      if (existsSync(path.join(dependency, 'package.json'))) appRoots.add(dependency);
+    }
+  }
 
   function select(directory, file, full) {
     if (!selected.has(directory)) selected.set(directory, { files: new Set(), full: false });
@@ -299,11 +309,10 @@ function plan(root, base) {
         select(app, file, full);
       }
     }
-    // A cross-package test import selects that test without creating a package edge.
-    for (const { directory, testFile } of testReaders.get(file.replace(sourceFile, '')) ?? []) {
-      covered ||= packages.includes(directory) || testable.has(directory) || directory === app;
-      if (postgres.excludePostgres && isPostgresTestFile(testFile)) deferred.add(testFile);
-      else select(directory, testFile, full);
+    // Test imports select their direct consumer using the original changed file.
+    for (const directory of testReaders.get(owner(file)) ?? []) {
+      covered ||= packages.includes(directory) || testable.has(directory);
+      select(directory, file, full);
     }
     if (!covered && sourceFile.test(name) && !matches.some(match => match.file === file)) {
       throw new InputError('No test owner for changed source: ' + name);
@@ -333,10 +342,11 @@ function plan(root, base) {
     const { files, full } = selected.get(app);
     const args = full ? ['--maxWorkers=2'] : ['--findRelatedTests', '--maxWorkers=2', '--passWithNoTests'];
     if (!full) {
-      const i18n = path.join(root, 'packages', 'i18n');
-      // Jest needs shared language sources in its dependency index. Keep test discovery in the app.
-      if ([...files].some(file => isWithin(i18n, file))) {
-        args.push('--roots', app, i18n, '--testMatch', '<rootDir>/**/?(*.)+(spec|test).[jt]s?(x)', '--');
+      // Index workspace dependencies while keeping test discovery inside the app.
+      if (appRoots.size) {
+        args.push('--roots', app, ...appRoots, '--testMatch',
+          '<rootDir>/**/__tests__/**/*.[jt]s?(x)',
+          '<rootDir>/**/?(*.)+(spec|test).[jt]s?(x)', '--');
       }
       args.push(...files);
     }
