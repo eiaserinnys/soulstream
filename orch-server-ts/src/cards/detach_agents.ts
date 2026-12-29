@@ -16,8 +16,17 @@ const reason = "All agents were detached";
 async function targets(sql: RepositorySql, card: CardRow) {
   const automatic = await activeAutomaticReservation(sql, card);
   return sql<{ id: string; stop: boolean; retry: boolean }[]>`
-    WITH ids(id) AS (
+    WITH RECURSIVE tree(id) AS (
+      SELECT s.session_id FROM sessions s
+      WHERE (s.card_id=${card.id} OR (s.card_id IS NULL AND s.session_id=${card.assignee_session_id}))
+        AND NOT EXISTS (SELECT 1 FROM cards c WHERE c.id<>${card.id} AND c.assignee_session_id=s.session_id)
+      UNION
+      SELECT child.session_id FROM tree JOIN sessions child ON child.caller_session_id=tree.id
+      WHERE (child.card_id IS NULL OR child.card_id=${card.id})
+        AND NOT EXISTS (SELECT 1 FROM cards c WHERE c.id<>${card.id} AND c.assignee_session_id=child.session_id)
+    ), ids(id) AS (
       SELECT session_id FROM sessions WHERE card_id=${card.id}
+      UNION SELECT id FROM tree
       UNION SELECT ${card.assignee_session_id}::text
       UNION SELECT ${automatic}::text
       UNION SELECT session_id FROM card_execution_requests WHERE card_id=${card.id} AND state IN ('pending','failed')
@@ -73,10 +82,11 @@ export async function detachAgents(
         if (card.limit_resume_session_id) commands.unshift({ type: "RELEASE_RESERVATION" });
         await patchDecidedCardTx(sql, card, decideAssignmentWrite(card, commands, new Date()), actor, null);
       }
-      await close(sql, id, reason);
+      const questionChanged = await close(sql, id, reason);
       await sql`UPDATE card_execution_requests SET state='failed',error=${reason},updated_at=now() WHERE card_id=${id} AND state='pending'`;
-      await sql`INSERT INTO card_detached_sessions(card_id,session_id,stop_confirmed_at)
-        SELECT ${id},sid,CASE WHEN sid=ANY(${stops}::text[]) THEN NULL ELSE now() END FROM unnest(${ids}::text[]) sid
+      await sql`INSERT INTO card_detached_sessions(card_id,session_id,stop_confirmed_at,had_card_membership)
+        SELECT ${id},sid,CASE WHEN sid=ANY(${stops}::text[]) THEN NULL ELSE now() END, COALESCE(s.card_id=${id},false)
+        FROM unnest(${ids}::text[]) sid LEFT JOIN sessions s ON s.session_id=sid
         ON CONFLICT(card_id,session_id) DO UPDATE SET stop_confirmed_at=excluded.stop_confirmed_at`;
       await sql`UPDATE sessions SET card_id=NULL WHERE card_id=${id} AND session_id=ANY(${ids}::text[])`;
       const closed = await sql<{ delivery_id: string }[]>`UPDATE session_deliveries SET state='uncertain',aggregate_state='dead_letter',attempt_token=NULL,
@@ -84,11 +94,11 @@ export async function detachAgents(
         dead_lettered_at=now(),updated_at=now() WHERE target_session_id=ANY(${stops}::text[])
         AND aggregate_state NOT IN ('consumed','dead_letter') AND state NOT IN ('consumed','superseded') RETURNING delivery_id`;
       await discardSessionDeliveryNotificationProjections(sql as unknown as DeliverySqlClient, closed.map(row => row.delivery_id), reason);
-      await sql`UPDATE soulstream_schedules SET status='cancelled',updated_at=now()
-        WHERE session_id=ANY(${stops}::text[]) AND status IN ('active','dispatching','firing')`;
+      await sql`UPDATE soulstream_schedules SET status='cancelled',claim_token=NULL,claimed_until=NULL,updated_at=now()
+        WHERE session_id=ANY(${stops}::text[]) AND status IN ('active','dispatching','firing','orphaned')`;
       await sql`INSERT INTO folder_operations(id,folder_id,target_kind,target_id,operation_type,actor_kind,actor_user_id,payload_json)
         VALUES(${randomUUID()},${folderId},'card',${id},'detach_card_agents','user',${actor.actorUserId},${sql.json({ session_ids: fresh })})`;
-      return { fresh, rows };
+      return { fresh, rows, previousStatus: card.status, questionChanged };
     });
   }
   for (;;) {
@@ -115,6 +125,9 @@ export async function detachAgents(
     const pending = await db<
       { session_id: string }[]
     >`SELECT session_id FROM card_detached_sessions WHERE card_id=${id} AND stop_confirmed_at IS NULL ORDER BY session_id`;
-    return { detached: result.fresh, stopUnconfirmed: pending.map((r) => r.session_id) };
+    return {
+      detached: result.fresh, stopUnconfirmed: pending.map((r) => r.session_id),
+      previousStatus: result.previousStatus, questionChanged: result.questionChanged,
+    };
   }
 }

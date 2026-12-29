@@ -29,6 +29,7 @@ beforeAll(async () => {
   );
   await h.sql.unsafe(migration);
   await h.sql.unsafe(migration);
+  await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/064_detached_session_card_membership.sql", import.meta.url), "utf8"));
   await h.sql`INSERT INTO folders(id,name) VALUES ('f','folder')`;
   cards = new CardControlPlaneService(
     createFolderContentSqlAdapter(h.liveSql),
@@ -541,4 +542,75 @@ it("rechecks the committed detach after registration waits for session locks", a
     stop,
   );
   expect(await registration).toMatchObject({ row: closed });
+});
+
+it("rejects the delivery of a sent resume whose session was detached", async () => {
+  await seed("late-resume", "running");
+  await h.sql`INSERT INTO card_execution_requests(id,idempotency_key,keys,card_id,session_id,mode,target,previous_status,sent)
+    VALUES ('resume-request','resume-request','{}','late-resume','late-resume','resume','{}','todo',true)`;
+  expect(await detach("late-resume")).toMatchObject({ stopUnconfirmed: [] });
+
+  const deliveryId = "card-execution:resume-request";
+  await expect(deliveries().register({
+    deliveryId,
+    relationKey: deliveryId,
+    completionId: deliveryId,
+    targetSessionId: "late-resume",
+    intent: "durable_next_turn",
+    source: "card_execution",
+    payloadHash: deliveryId,
+    payload: { text: "resume" },
+  }, true)).rejects.toMatchObject({ code: "CARD_SESSION_DETACHED" });
+  expect(await h.sql`SELECT delivery_id FROM session_deliveries WHERE delivery_id=${deliveryId}`).toEqual([]);
+});
+
+it("cancels descendant schedules and preserves independent worktree ownership", async () => {
+  await seed("tree");
+  await h.sql`INSERT INTO sessions(session_id,caller_session_id,status)
+    VALUES ('tree-child','tree','running'),('tree-grandchild','tree-child','running')`;
+  await h.sql`INSERT INTO worktrees(id,node_id,repo_id,canonical_path,branch,created_from_sha,created_by_session_id,worktree_identity)
+    VALUES ('tree-worktree','tree-node','repo','/tmp/tree','tree','sha','tree-child','tree-identity')`;
+  await h.sql`INSERT INTO soulstream_schedules(schedule_id,session_id,kind,status,prompt,source_tool,tool_use_id,claim_token,claimed_until)
+    VALUES ('tree-orphan','tree-child','wakeup','orphaned','wake','tool','orphan',NULL,NULL),
+           ('tree-firing','tree-grandchild','wakeup','firing','wake','tool','firing','claim',now())`;
+
+  expect(await detach("tree")).toMatchObject({ detached: ["tree", "tree-child", "tree-grandchild"], stopUnconfirmed: [] });
+  expect(await h.sql`SELECT status,claim_token,claimed_until FROM soulstream_schedules WHERE schedule_id IN ('tree-orphan','tree-firing')`)
+    .toEqual(Array.from({ length: 2 }, () => ({ status: "cancelled", claim_token: null, claimed_until: null })));
+  const worktrees = new WorktreeRepository(h.sql as never);
+  expect(await worktrees.list({ actorSessionId: "tree-child", nodeId: "tree-node" }))
+    .toMatchObject([{ mutableByCaller: true }]);
+});
+
+it("syncs card reports and dependents after a detach changes status", async () => {
+  await seed("report-detach", "running");
+  const sync = vi.spyOn(cards, "syncReportsAfterCommit");
+  try {
+    await detach("report-detach");
+    expect(sync).toHaveBeenCalledWith("report-detach", expect.objectContaining({
+      previousStatus: "running",
+      committedCard: expect.objectContaining({ status: "todo", assignee_kind: null }),
+    }));
+  } finally {
+    sync.mockRestore();
+  }
+});
+
+it("filters cross-folder dependencies and links from the detach response", async () => {
+  await seed("filter-detach");
+  await h.sql`INSERT INTO folders(id,name) VALUES ('filter-private','private folder')`;
+  await h.sql`INSERT INTO cards(id,folder_id,title,position_key)
+    VALUES ('filter-hidden','filter-private','hidden summary','filter-hidden')`;
+  await h.sql`INSERT INTO card_dependencies(card_id,depends_on_card_id) VALUES ('filter-detach','filter-hidden')`;
+  await h.sql`INSERT INTO card_links(id,from_card_id,to_card_id,on_status)
+    VALUES ('filter-link','filter-detach','filter-hidden','done')`;
+  expect((await cards.getCard("filter-detach"))!.card).toMatchObject({
+    dependsOn: [expect.objectContaining({ id: "filter-hidden" })],
+    links: { outgoing: [expect.objectContaining({ to_card_id: "filter-hidden" })] },
+  });
+  const { card } = await cards.detachAgents("filter-detach", "f", actor, ["f"]);
+  expect(card).toMatchObject({
+    links: { outgoing: [], incoming: [] },
+  });
+  expect(card.dependsOn ?? []).toEqual([]);
 });

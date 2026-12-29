@@ -6,7 +6,7 @@ import { settingsApiHandlers } from "../src/mcp/settings_api_handlers.js";
 import type { FolderRouteOptions } from "../src/folders/folder_routes.js";
 
 const path = "/api/cards/c/detach-agents";
-it.each(["web", "app", "agent", "oauth", "service", "viewer"])("checks the %s caller", async (kind) => {
+it.each(["web", "app", "editor", "agent", "oauth", "service", "viewer"])("checks the %s caller", async (kind) => {
   const app = Fastify();
   if (kind === "oauth")
     app.addHook("onRequest", async (request) => {
@@ -18,7 +18,7 @@ it.each(["web", "app", "agent", "oauth", "service", "viewer"])("checks the %s ca
     authBearerToken: "internal",
     environment: "test",
     provider: { listFolders: async () => [{ id: "f" }] },
-    accessProvider: { resolveAccess: async () => ({ restricted: kind === "viewer", allowedFolderIds: [] }) },
+    accessProvider: { resolveAccess: async () => ({ restricted: kind === "viewer" || kind === "editor", allowedFolderIds: kind === "editor" ? ["f"] : [] }) },
     resolveDashboardUserId: async () => (kind === "service" ? null : "person"),
     cardServiceProvider: async () => ({ getCardAccessMeta: async () => card, detachAgents }),
   } as unknown as FolderRouteOptions);
@@ -32,9 +32,10 @@ it.each(["web", "app", "agent", "oauth", "service", "viewer"])("checks the %s ca
         ...(kind === "service" ? { authorization: "Bearer internal" } : {}),
       },
     });
-    if (kind === "web" || kind === "app") {
+    if (kind === "web" || kind === "app" || kind === "editor") {
       expect(res.statusCode).toBe(200);
       expect(res.json()).toMatchObject({ detached: ["session"], stopUnconfirmed: [] });
+      expect(detachAgents).toHaveBeenCalledWith("c", "f", expect.any(Object), kind === "editor" ? ["f"] : null);
     } else {
       expect(res.statusCode).toBe(403);
       expect(res.json().detail.error.code).toBe(kind === "viewer" ? "FOLDER_ACCESS_DENIED" : "HUMAN_ONLY");

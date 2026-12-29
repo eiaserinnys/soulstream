@@ -1,3 +1,4 @@
+import { requireAttached } from "../../cards/detached_session.js";
 import { resolveAgentEffectivePermission } from "../../session/agent_effective_permission.js";
 import { effectiveSessionPerson } from "../../session/effective_session_person.js";
 import type {
@@ -56,6 +57,15 @@ export async function registerSessionDelivery(
         params,
         runtimeFollowup,
       );
+    }
+    if (params.source === "card_execution" && params.deliveryId.startsWith("card-execution:")) {
+      // Late worker commands enter here even when the detach stop has already completed.
+      await transaction`SELECT session_id FROM sessions WHERE session_id=${params.targetSessionId} FOR SHARE`;
+      const [request] = await transaction<{ card_id: string }[]>`
+        SELECT card_id FROM card_execution_requests
+        WHERE id=${params.deliveryId.slice("card-execution:".length)} AND session_id=${params.targetSessionId}
+      `;
+      if (request) await requireAttached(transaction, request.card_id, params.targetSessionId);
     }
     const caller = params.payload.caller_info;
     const messageSource = params.source === "user_message" || params.source === "external_mcp";

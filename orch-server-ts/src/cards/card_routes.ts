@@ -43,7 +43,8 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
       const card=await service.getCardAccessMeta(request.params.id);
       if (!card) throw new CardNotFoundError();
       await allowed(options,()=>options.accessProvider.resolveAccess(request),card.folder_id,"edit");
-      const result=await service.detachAgents(request.params.id,card.folder_id,actor);
+      const allowedIds=await cardAllowedFolderIds(options,()=>options.accessProvider.resolveAccess(request));
+      const result=await service.detachAgents(request.params.id,card.folder_id,actor,allowedIds);
       return {...result,card:serializeCardRow(result.card)};
     } catch(error) {
       const response=cardRouteErrorResponse(error);

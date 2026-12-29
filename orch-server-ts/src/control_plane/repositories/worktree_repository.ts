@@ -490,7 +490,7 @@ async function loadCreatorStates(
   }>>`
     SELECT session_id, card_id, status, updated_at,
       (SELECT d.card_id FROM card_detached_sessions d
-       WHERE d.session_id=sessions.session_id ORDER BY detached_at DESC LIMIT 1) AS detached_card_id
+       WHERE d.session_id=sessions.session_id AND d.had_card_membership ORDER BY detached_at DESC LIMIT 1) AS detached_card_id
     FROM sessions
     WHERE session_id = ANY(${ids}::TEXT[])
   `;

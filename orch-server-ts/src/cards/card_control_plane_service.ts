@@ -198,10 +198,13 @@ export class CardControlPlaneService {
   listCompletedCards(params: Parameters<CardRepository["listCompletedCards"]>[0]) { return this.repo.listCompletedCards(params); }
   listPagedCards(params: Parameters<CardRepository["listPagedCards"]>[0]) { return this.repo.listPagedCards(params); }
   projectCards(cards: readonly CardRow[], allowedFolderIds: readonly string[] | null = null) { return this.repo.projectCards(cards, allowedFolderIds); }
-  async detachAgents(id:string,folderId:string,actor:FolderActorParams) {
+  async detachAgents(id:string,folderId:string,actor:FolderActorParams,allowedFolderIds:readonly string[] | null=null) {
     const result=await detachAgents(this.repoSql,id,folderId,actor,this.closeOpenQuestionsTx.bind(this),this.control?.stopAgent);
+    const {previousStatus,questionChanged,...summary}=result;
+    const committedCard=(await this.repo.getCard(id)) ?? undefined;
     await this.broadcaster?.emitCardUpdated?.(id,folderId);
-    return {...result,card:(await this.getCard(id))!.card};
+    await this.syncReportsAfterCommit(id,{previousStatus,committedCard,questionChanged,cardChanged:true});
+    return {...summary,card:(await this.getCard(id,allowedFolderIds))!.card};
   }
   async detachedSessions(card:CardRow) {
     const detachedSessions=await this.repoSql<Record<string,unknown>[]>

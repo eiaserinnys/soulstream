@@ -164,6 +164,7 @@ it("restores the prior database and recovers the release journal", async () => {
       { ordinal: 61, migration_id: "061_card_execution_requests_session.sql" },
       { ordinal: 62, migration_id: "062_folder_history_index.sql" },
       { ordinal: 63, migration_id: "063_card_detached_sessions.sql" },
+      { ordinal: 64, migration_id: "064_detached_session_card_membership.sql" },
     ]);
     await sql`INSERT INTO users (email, slack_id) VALUES ('one@example.org', 'U1'), ('two@example.org', 'U1'), ('three@example.org', NULL)`;
     const [client] = await sql`
@@ -211,7 +212,7 @@ it("restores the prior database and recovers the release journal", async () => {
       await runDatabaseRelease("preflight", {
         env: { ...(await writeReceipt(environment(next))), ...target },
       }),
-    ).toMatchObject({ pending_count: 44 });
+    ).toMatchObject({ pending_count: 45 });
   } finally {
     await restored.end();
     await cleanup();
