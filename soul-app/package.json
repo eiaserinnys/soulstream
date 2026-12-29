@@ -9,7 +9,7 @@
     "web": "expo start --web",
     "export:components": "node scripts/export-components.mjs",
     "export:mockup": "node scripts/export-mockup.mjs",
-    "test": "node ../scripts/with-heavy-slot.mjs jest",
+    "test": "jest",
     "test:watch": "jest --watch",
     "postinstall": "patch-package --error-on-fail",
     "diagnostics:ios-errors": "npm exec --yes --package eas-cli@24.7.0 eas -- observe:errors --platform apple --days 14 --environment production --json",

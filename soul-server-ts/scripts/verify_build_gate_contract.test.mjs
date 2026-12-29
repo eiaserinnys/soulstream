@@ -19,7 +19,7 @@ const packageRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const packageJson = JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8"));
 
 test("build stages and verifies output before promotion", () => {
-  assert.equal(packageJson.scripts.build, "node ../scripts/with-heavy-slot.mjs node scripts/build_dist.mjs --target node24");
+  assert.equal(packageJson.scripts.build, "node scripts/build_dist.mjs --target node24");
 });
 
 test("a failed staged verification leaves the current dist untouched", async () => {

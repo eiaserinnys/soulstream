@@ -1,6 +1,5 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync, symlinkSync } from "node:fs";
-import { unlink } from "node:fs/promises";
-import { installWorkspaceDependencies, nodeModulesDirectories } from "./worktree_dependency_links.js";
+import { readdir } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 
 import { GitProcessError } from "./worktree_process.js";
@@ -44,28 +43,6 @@ export async function setupSharedDependencies(input: {
   const base = join(input.projectsRoot, input.repoId);
   const pnpmRepository = isPnpmRepository(base);
   const warnings: string[] = [];
-  if (input.repoId === "soulstream" && pnpmRepository) {
-    try {
-      // Detach legacy links before pnpm can write through them into the base.
-      for (const path of await nodeModulesDirectories(input.worktreePath)) {
-        if (!lstatSync(path).isSymbolicLink()) continue;
-        const rel = relative(input.worktreePath, path);
-        if (realpathSync(path) !== realpathSync(join(base, rel))) {
-          throw new Error(`${rel}: unexpected dependency link`);
-        }
-        await unlink(path);
-      }
-      await installWorkspaceDependencies(input.worktreePath);
-      for (const { packagePath, runner } of packageRunners(input.worktreePath, true)) {
-        if (!runnerIsExecutable(join(input.worktreePath, packagePath, "node_modules", ".bin", runnerShimName(runner)))) {
-          warnings.push(`${packagePath}: missing or non-executable ${runner}`);
-        }
-      }
-    } catch (error) {
-      warnings.push(error instanceof Error ? error.message : String(error));
-    }
-    return { status: warnings.length ? "failed" : "ready", managedPaths: [], warnings };
-  }
   const managedPaths: ManagedWorktreePath[] = [];
   const previous = new Map((input.previouslyManagedPaths ?? []).map((entry) => [entry.path, entry]));
   const sourceByPath = new Map<string, string>();
@@ -200,6 +177,23 @@ function isIndependentNpmProject(repoRoot: string, packagePath: string): boolean
     directory = dirname(directory);
   }
   return false;
+}
+
+export async function nodeModulesDirectories(base: string): Promise<string[]> {
+  const found: string[] = [];
+  const visit = async (directory: string): Promise<void> => {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      if (entry.name === ".git") continue;
+      const path = join(directory, entry.name);
+      if (entry.name === "node_modules") {
+        if (entry.isDirectory() || entry.isSymbolicLink()) found.push(path);
+        continue;
+      }
+      if (entry.isDirectory()) await visit(path);
+    }
+  };
+  await visit(base);
+  return found.sort();
 }
 
 function normalizeRelative(path: string): string {

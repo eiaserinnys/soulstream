@@ -9,7 +9,7 @@
   },
   "main": "dist/main.js",
   "scripts": {
-    "build": "node ../scripts/with-heavy-slot.mjs node scripts/build_dist.mjs --target node24",
+    "build": "node scripts/build_dist.mjs --target node24",
     "build:portable": "tsup --config tsup.portable.config.ts",
     "pack:portable": "tsx scripts/pack_portable_release.ts",
     "verify:portable": "node --test scripts/verify_portable_release.test.mjs",
@@ -19,7 +19,7 @@
     "test": "vitest run --maxWorkers=2",
     "check:quick": "vitest run tests/runtime/composition_boundary.test.ts tests/mcp/tool_inventory_snapshot.test.ts --minWorkers=1 --maxWorkers=2",
     "test:watch": "vitest",
-    "typecheck": "node ../scripts/with-heavy-slot.mjs tsc -p tsconfig.typecheck.json",
+    "typecheck": "tsc -p tsconfig.typecheck.json",
     "typecheck:contracts": "tsc --noEmit -p tsconfig.contracts.json",
     "verify:bundle": "node scripts/verify_bundle.mjs",
     "verify:startup": "node --test scripts/verify_main_bundle_runner_startup.test.mjs",

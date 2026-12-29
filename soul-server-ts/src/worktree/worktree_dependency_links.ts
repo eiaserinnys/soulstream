@@ -2,42 +2,7 @@ import type { Dirent } from "node:fs";
 import { lstat, readdir, readlink, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-
-const run = promisify(execFile);
-
-export async function installWorkspaceDependencies(cwd: string): Promise<void> {
-  const args = ["pnpm@10.32.1", "install", "--frozen-lockfile", "--prod=false",
-    "--ignore-scripts", "--package-import-method=hardlink"];
-  const options = { cwd, timeout: 180_000, env: { ...process.env, CI: "true" } };
-  try {
-    await run("corepack", [...args, "--offline"], options);
-  } catch (error) {
-    const failure = error as { stdout?: string; stderr?: string };
-    const output = [failure.stdout, failure.stderr].join("\n");
-    if (!/ERR_PNPM_(NO_OFFLINE|MISSING_PACKAGE_IN_STORE)/.test(output)) throw error;
-    console.warn("Offline pnpm store miss. Retrying frozen worktree install online.");
-    await run("corepack", args, options);
-  }
-}
-
-export async function nodeModulesDirectories(base: string): Promise<string[]> {
-  const found: string[] = [];
-  const visit = async (directory: string): Promise<void> => {
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
-      if (entry.name === ".git") continue;
-      const path = join(directory, entry.name);
-      if (entry.name === "node_modules") {
-        if (entry.isDirectory() || entry.isSymbolicLink()) found.push(path);
-        continue;
-      }
-      if (entry.isDirectory()) await visit(path);
-    }
-  };
-  await visit(base);
-  return found.sort();
-}
+import { nodeModulesDirectories } from "./worktree_setup.js";
 
 export interface BaseDependencyLink {
   path: string;

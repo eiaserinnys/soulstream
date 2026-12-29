@@ -104,19 +104,6 @@ class MemoryGateTests(unittest.TestCase):
 
 
 class BuildEnvironmentTests(unittest.TestCase):
-    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux deploy runner")
-    def test_linux_deploy_bypasses_agent_slots(self) -> None:
-        script = Path(__file__).with_name("build-core.sh").read_text()
-        function = script[script.index("run_heavy_command()"):script.index("run_heavy_pnpm()")]
-        result = subprocess.check_output(
-            ["bash", "-c", function + """
-require_available_memory() { :; }
-app_dir="$PWD"
-run_heavy_command printenv SOULSTREAM_HEAVY_SLOT_HELD
-"""], text=True, env={"HOME": str(Path.home()), "PATH": os.environ["PATH"]})
-        self.assertEqual(result.strip(), "1")
-
-
     def test_sets_home_node_env_and_appends_existing_directories_once(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             home = Path(temporary_directory)
@@ -127,7 +114,6 @@ run_heavy_command printenv SOULSTREAM_HEAVY_SLOT_HELD
             )
 
         self.assertEqual(environment["HOME"], str(home))
-        self.assertEqual(environment["SOULSTREAM_HEAVY_SLOT_HELD"], "1")
         self.assertEqual(environment["NODE_ENV"], "production")
         self.assertEqual(environment["COREPACK_ENABLE_DOWNLOAD_PROMPT"], "0")
         entries = environment["PATH"].split(os.pathsep)

@@ -46,7 +46,6 @@ run_heavy_command() {
       LOGNAME="$(id -un)" \
       SHELL=/bin/bash \
       PATH="${SOULSTREAM_NODE_BIN_DIR:+${SOULSTREAM_NODE_BIN_DIR}:}$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
-      SOULSTREAM_HEAVY_SLOT_HELD=1 \
       NODE_ENV=production \
       COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
       "$@"

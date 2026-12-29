@@ -10,7 +10,7 @@ type RuntimeConfigSource = Pick<WorkerRuntimeConfigSource, "get"> & Partial<Pick
 
 export function registerWorkerNodeConcurrencyGate(
   taskManager: TaskManager,
-  _agentRegistry: { list(): unknown[] },
+  agentRegistry: { list(): unknown[] },
   maxConcurrentFromEnv: number | undefined,
   workerRuntimeConfigSource?: RuntimeConfigSource,
   resourceSnapshotProvider?: () => NodeResourceSnapshot | null | undefined,
@@ -37,7 +37,7 @@ export function registerWorkerNodeConcurrencyGate(
     getMaxConcurrent: () =>
       workerRuntimeConfigSource?.get()?.node.maxConcurrentSessions
       ?? maxConcurrentFromEnv
-      ?? 4,
+      ?? Math.max(1, agentRegistry.list().length),
     getResourceSnapshot,
   }));
 }

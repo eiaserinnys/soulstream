@@ -10,7 +10,7 @@
   },
   "scripts": {
     "test": "vitest run --maxWorkers=2",
-    "typecheck": "node ../../scripts/with-heavy-slot.mjs tsc --noEmit"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@soulstream/fractional-position": "workspace:*",

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node ../scripts/with-heavy-slot.mjs sh -c \"tsc && vite build\"",
+    "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run"
   },

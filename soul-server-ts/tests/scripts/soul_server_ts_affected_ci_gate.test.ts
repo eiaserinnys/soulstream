@@ -288,7 +288,7 @@ describe("soul-server-ts affected CI gate", () => {
     expect(kernelLockCommands).toContain("tests/runner/runner_writer_lock_liveness.test.ts");
 
     const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
-    expect(packageJson.scripts.typecheck).toBe("node ../scripts/with-heavy-slot.mjs tsc -p tsconfig.typecheck.json");
+    expect(packageJson.scripts.typecheck).toBe("tsc -p tsconfig.typecheck.json");
     expect(packageJson.scripts.test).toBe("vitest run --maxWorkers=2");
 
     const broadTestInclude = "tests/**/*.test.ts";

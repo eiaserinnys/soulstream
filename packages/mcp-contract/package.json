@@ -10,7 +10,7 @@
   },
   "scripts": {
     "test": "tsx --test tests/*.test.ts",
-    "typecheck": "node ../../scripts/with-heavy-slot.mjs tsc --noEmit"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "zod": "^4.3.6",
