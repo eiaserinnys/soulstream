@@ -60,7 +60,7 @@ async function createKnowledge(deps: Atom, user: string, node: string, title: st
     if (!result?.isError && created?.id && created.node_id && created.title === title && created.content === content)
       return created.id;
   }
-  reject("Atom did not confirm creation. The card may already be saved. Check the place before pressing Apply again.");
+  reject("Atom did not confirm creation. The card may already be saved. Check the place before making another suggestion.");
 }
 
 function parseConfirmation(text: string) {
@@ -74,11 +74,11 @@ function parseConfirmation(text: string) {
 export async function suggestionQuestion(sql: RepositorySql, card: CardRow, question: string) {
   const ref = card.external_refs?.find((r) => r.system === "atom" && r.kind === "suggestion");
   if (!ref?.id && !ref?.place) return null;
-  const [original] = await sql`SELECT revised_at FROM folder_operations op JOIN card_questions q ON q.id=${question} AND q.card_id=${card.id} AND q.answer IS NULL AND q.withdrawn_at IS NULL
+  const [original] = await sql`SELECT 1 FROM folder_operations op JOIN card_questions q ON q.id=${question} AND q.card_id=${card.id} AND q.answer IS NULL AND q.withdrawn_at IS NULL AND q.revised_at IS NULL
     WHERE target_kind='card' AND target_id=${card.id} AND operation_type='ask_card_question'
       AND actor_kind='system' AND payload_json->>'question_id'=${question}
       AND op.idempotency_key=${"ask-preview:" + question}`;
-  return original ? { ref, edited: !!original.revised_at } : null;
+  return original ? ref : null;
 }
 
 // Runs under the card lock, after the state machine accepts the answer.
@@ -86,19 +86,17 @@ export async function answerSuggestion(
   sql: RepositorySql,
   card: CardRow,
   actor: FolderActorParams,
-  approval: Awaited<ReturnType<typeof suggestionQuestion>>,
+  committedSql: RepositorySql,
+  ref: Awaited<ReturnType<typeof suggestionQuestion>>,
   choice: string | null,
   getAtom?: SuggestionAtom,
 ) {
-  if (!approval) return false;
-  const { ref, edited } = approval;
+  if (!ref) return false;
   const place = ref.place;
   const source = place?.card ?? ref.id;
   if (!source) reject("Missing Atom target.");
   if (!isDirectPerson(actor)) reject("Only a signed-in person may answer this suggestion.", 403);
   if (card.archived || card.status === "done" || card.status === "cancelled") reject("This suggestion is closed.");
-  if (edited && choice !== "Refuse")
-    reject("The question was edited. Nothing was saved. Refuse it and ask for a new suggestion.");
   if (choice !== "Apply" && choice !== "Refuse") reject("Choose Apply or Refuse.", 422);
   const [person] = await sql<{ id: string }[]>`SELECT id FROM users WHERE email=${actor.actorUserId!} AND NOT disabled`;
   const deps = getAtom?.();
@@ -120,6 +118,12 @@ export async function answerSuggestion(
       const current = await readPlace(deps, person.id, place.node);
       if (!current || current.linked || current.card !== place.card) reject(gone, 403);
       if (current.name !== place.name) reject("The place was renamed. Refuse this and ask for a new suggestion.");
+      // Commit the attempt outside the answer transaction so a lost reply cannot roll it back.
+      const [attempt] = await committedSql`INSERT INTO folder_operations
+        (id, folder_id, target_kind, target_id, operation_type, actor_kind)
+        VALUES (${"suggestion-create-attempt:" + card.id}, ${card.folder_id}, 'card', ${card.id}, 'suggestion_create_attempt', 'system')
+        ON CONFLICT (id) DO NOTHING RETURNING id`;
+      if (!attempt) reject("Creation was already attempted. Check the place before making another suggestion.");
       const created = await createKnowledge(deps, person.id, place.node, place.title, card.request);
       reason = place.node + " " + created;
     } else {

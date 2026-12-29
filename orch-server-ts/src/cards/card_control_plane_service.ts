@@ -896,12 +896,11 @@ export class CardControlPlaneService {
       const open=target !== undefined && target.answer === null && target.withdrawn_at === null;
       // Legacy label inference is only for ordinary cards. Keep typed labels as drafts here.
       const personal=await personalAnswer(sql,card,params,this.control?.checkAnswerTurn);
-      // For an edited approval, even a removed option must reach the edited-question guard.
       const approval=await suggestionQuestion(sql,card,params.questionId);
-      const {answer,selectedOption}=resolveCardQuestionAnswer(approval?.edited ? ["Refuse"] : target?.options,personal && !("mode" in params)
-        ? {...params,mode:"text"} : params,open && !approval?.edited);
+      const {answer,selectedOption}=resolveCardQuestionAnswer(target?.options,personal && !("mode" in params)
+        ? {...params,mode:"text"} : params,open);
       const {writes}=await this.humanDecision(sql,card,{...params,type:'ANSWER_QUESTION',answer,selectedOption},params,eventId,questions);
-      const suggestion=await answerSuggestion(sql,card,params,approval,selectedOption,this.control?.suggestionAtom);
+      const suggestion=await answerSuggestion(sql,card,params,this.repoSql,approval,selectedOption,this.control?.suggestionAtom);
       const fields=writes.find(write=>write.kind==='questionAnswer')!.fields;
       const rows=await sql`UPDATE card_questions SET answer=${fields.answer},selected_option=${fields.selected_option == null ? null : String(fields.selected_option)},answered_at=NOW(),answered_by=${fields.answered_by}
         WHERE id=${params.questionId} AND card_id=${card.id} AND answer IS NULL AND withdrawn_at IS NULL RETURNING id`;

@@ -44,6 +44,7 @@ it("requires a direct writer and a confirmed versioned Atom write before saving 
     let node = { id: place.node, card_id: atomId, is_symlink: false, card: { title: place.name }, parent_node_id: randomUUID() };
     let reads = 0;
     const creates: unknown[] = [];
+    let createAttempts = 0;
     const updates: unknown[] = [],
       logs: string[] = [];
     vi.stubGlobal("fetch", async (target: string, init: RequestInit) => {
@@ -68,6 +69,7 @@ it("requires a direct writer and a confirmed versioned Atom write before saving 
         return Response.json({ result: { content: [{ text: JSON.stringify(node) }] } });
       }
       if (params.name === "create_card") {
+        createAttempts++;
         if (failure === "mismatch") return Response.json({ result: { content: [{ text: JSON.stringify({ id: randomUUID(), node_id: randomUUID(), title: place.title, content: "other" }) }] } });
         if (failure === "lost") throw Error(secret);
         creates.push({ key: new Headers(init.headers).get("x-api-key"), ...params });
@@ -226,15 +228,11 @@ it("requires a direct writer and a confirmed versioned Atom write before saving 
     expect(audit.map((a) => a.action)).toEqual(["suggestion.applied", "suggestion.refused", "suggestion.applied"]);
     for (const row of audit) expect(row).toMatchObject({ user_id: writer, reason: atomId, item_title: null });
 
-    // The original approval still belongs to the existing Atom card after an edit.
+    // Revising the original approval restores ordinary question handling.
     await sql`UPDATE card_questions SET text='Revised approval', revised_at=now() WHERE id=${current.questionId}`;
-    const pending = await state();
-    await expect(answer("Apply")).rejects.toThrow(/question was edited.*Nothing was saved.*Refuse.*new suggestion/);
-    expect(await state()).toEqual(pending);
-    expect(pending!.answer).toBeNull();
+    await answer("Apply");
+    expect((await state())!.answer).toBe("Apply");
     expect(await sql`SELECT item_id FROM audit_entries WHERE item_id=${current.id} AND action='suggestion.applied'`).toHaveLength(0);
-    await answer("Refuse");
-    expect(await state()).toEqual({ status: "done", answer: "Refuse" });
     expect(updates).toHaveLength(2);
 
     async function propose() {
@@ -252,7 +250,6 @@ it("requires a direct writer and a confirmed versioned Atom write before saving 
     await mutateCardRouteBody(routes, "answer_card_question", current.id,
       { questionId: followup, mode: "choice", option: "Yes", idempotencyKey: randomUUID() }, () => scope, () => actor);
     expect(await sql`SELECT answer FROM card_questions WHERE id=${followup}`).toEqual([{ answer: "Yes" }]);
-    const before = await state();
     for (const option of ["Apply", "Refuse"]) {
       for (const other of [{ ...actor, actorKind: "agent" as const, actorSessionId: "team" },
         { ...actor, oauthClient: { clientId: "app", clientName: "App" } }]) {
@@ -280,24 +277,29 @@ it("requires a direct writer and a confirmed versioned Atom write before saving 
       await expect(answer("Apply")).rejects.toThrow(/edited/);
     }
     await sql`UPDATE cards SET external_refs=jsonb_set(external_refs,'{0,place}',${sql.json(place)}) WHERE id=${current.id}`;
-    failure = "mismatch";
-    await expect(answer("Apply")).rejects.toThrow(/already/);
-    failure = "lost";
-    await expect(answer("Apply")).rejects.toThrow(/already/);
-    failure = "";
-    expect(await state()).toEqual(before);
+    for (const unconfirmed of ["mismatch", "lost"]) {
+      failure = unconfirmed;
+      const pending = await state();
+      const attempts = createAttempts;
+      await expect(answer("Apply")).rejects.toThrow(/already/);
+      failure = "";
+      await expect(answer("Apply")).rejects.toThrow(/already attempted/);
+      expect(createAttempts).toBe(attempts + 1);
+      expect(await state()).toEqual(pending);
+      await answer("Refuse");
+      await propose();
+    }
     node.parent_node_id = randomUUID();
     const saved = await answer("Apply");
     expect(await state()).toEqual({ status: "done", answer: "Apply" });
     await propose();
     await sql`UPDATE card_questions SET revised_at=now(), options=${sql.json(["Other","Refuse"])} WHERE id=${current.questionId}`;
     const count = reads;
-    await expect(answer("Apply")).rejects.toThrow(/edited/);
-    await expect(answer("Other")).rejects.toThrow(/edited/);
+    await expect(answer("Apply")).rejects.toThrow();
+    await answer("Other");
     expect(reads).toBe(count);
-    expect((await state())!.answer).toBeNull();
-    await answer("Refuse");
-    expect(await state()).toEqual({ status: "done", answer: "Refuse" });
+    expect((await state())!.answer).toBe("Other");
+    expect(createAttempts).toBe(3);
     expect(creates).toEqual([{ key: secret, name: "create_card", arguments: {
       title: place.title, content, parent_node_id: place.node, card_type: "knowledge",
     } }]);
