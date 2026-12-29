@@ -845,6 +845,7 @@ state "한도 재개 예약" as sessionReservation {
 
 | 파일 (같은 파일은 소스 순서) | 상태를 쓰는가 | 뜻 |
 | :-- | :-- | :-- |
+| src/cards/card_control_plane_service.ts | 아니오 | 사람이 세션을 다시 배정하면 분리 전 카드 소속을 복구한다. |
 | src/cards/detach_agents.ts | 아니오 | 카드에서 에이전트를 분리할 때 해당 세션의 card_id만 비운다. |
 | src/control_plane/repositories/node_startup_reconciliation.ts | 예 | 시작 정리에서 사라진 세션을 interrupted로 쓴다. |
 | src/control_plane/repositories/node_startup_reconciliation.ts | 예 | 시작 정리에서 살아 있는 세션을 running으로 되살린다. |

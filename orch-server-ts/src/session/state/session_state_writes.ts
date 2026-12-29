@@ -185,6 +185,12 @@ export const SESSION_SQL_WRITERS: SessionSqlWriter[] = [
 
 export const SESSION_DIRECT_WRITES: SessionDirectWrite[] = [
   {
+    file: "src/cards/card_control_plane_service.ts",
+    statement: "UPDATE",
+    writesStatus: false,
+    note: "사람이 세션을 다시 배정하면 분리 전 카드 소속을 복구한다.",
+  },
+  {
     file: "src/cards/detach_agents.ts",
     statement: "UPDATE",
     writesStatus: false,
