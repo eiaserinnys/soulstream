@@ -1,3 +1,4 @@
+import { askTeam } from "../librarian/team.js";
 import { offerKnowledge } from "../librarian/offer.js";
 import { suggestKnowledge } from "../librarian/suggestions.js";
 import { visibleSessionResults } from "./owner_access.js";
@@ -112,4 +113,4 @@ const sessionSearchHandlers = {
 function sdkError(error: unknown) {
   return { content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }], isError: true };
 }
-export const sessionHandlers = { offer_knowledge:offerKnowledge, draft_answer:draftAnswer, suggest_knowledge:suggestKnowledge, librarian, ask_assistant: askAssistant, ask_person: askPerson, ...sessionQueryHandlers, ...sessionNameHandlers, ...sessionSearchHandlers };
+export const sessionHandlers = { ask_team:askTeam, offer_knowledge:offerKnowledge, draft_answer:draftAnswer, suggest_knowledge:suggestKnowledge, librarian, ask_assistant: askAssistant, ask_person: askPerson, ...sessionQueryHandlers, ...sessionNameHandlers, ...sessionSearchHandlers };

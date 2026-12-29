@@ -130,7 +130,7 @@ async function applyCardRouteMutation(options: CardRouteBodyOptions, operation: 
     const own = (operation === "answer_card_question" && verifiedAnswer === "question-session") ||
       (!!target.created_by_user_id && target.created_by_user_id === policy?.userId);
     if (scope.access.restricted && !own && policy && (operation==="answer_card_question" || operation==="add_card_comment")
-        && await service.allowsLibrarianReply?.(target.id, target.folder_id, operation === "answer_card_question" ? policy.userId : null))
+        && await service.allowsLibrarianReply?.(target.id, target.folder_id, operation === "answer_card_question" ? policy.userId : null, operation==="answer_card_question" ? questionId ?? (typeof body.questionId==="string"?body.questionId:undefined) : undefined))
       replyActor = await resolveActor();
     const personReply = isDirectPerson(replyActor);
     if (operation==="answer_card_question" && scope.access.restricted && !own && !reportAnswer && !personReply) throw folderAccessDeniedError();
