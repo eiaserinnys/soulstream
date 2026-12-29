@@ -34,7 +34,9 @@ it("keeps Planner reads, bootstrap and sorting personal across switch changes", 
     const role_id = editor ? "editor" : "reader";
     const policy = evaluateFolders(String(user?.id), folders, [
       { role_id, resource_id: null, level: editor && email(r) ? "edit" : "none" },
-      ...["hidden", "arch", "llm"].map(resource_id => ({ role_id, resource_id, effect: "deny" as const })),
+      // Keep the same visible folders when the editor inherits access from the top level.
+      ...folders.filter(f => f.parent_folder_id === null && !["root", "other"].includes(f.id))
+        .map(f => ({ role_id, resource_id: f.id, effect: "deny" as const })),
       { role_id, resource_id: "root", level: "manage" },
       { role_id, resource_id: "other", level: "view" },
       { role_id, resource_id: "child1", level: editor ? "edit" : "use" },
