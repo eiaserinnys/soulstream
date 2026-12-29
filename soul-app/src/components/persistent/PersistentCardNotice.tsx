@@ -1,3 +1,4 @@
+import { cardNowText } from '../../i18n/cardNowText';
 import { isCardWaitingForSignIn } from '../../../../packages/soul-ui/src/lib/card-sign-in-wait';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -15,7 +16,7 @@ export function PersistentCardNotice({ cards, unreadIds, onOpenCard }: {
   const t = useTokens();
   const { count, latest, openId } = cardDeskNotice(cards, unreadIds);
   const statusLabel = latest && (isCardWaitingForSignIn(latest) ? translate('cards:authWait') : cardBoardStatusLabel(latest.status, translateShared));
-  const situation = latest?.now?.turn === 'user' && latest.now.ask?.trim() ? latest.now.ask : latest?.now?.text ?? '';
+  const situation = latest?.now?.turn === 'user' && latest.now.ask?.trim() ? latest.now.ask : cardNowText(latest?.now);
   return <Pressable testID="persistent-card-notice" accessibilityRole="button" accessibilityHint={translate('persistent:notice.hint')} disabled={!openId}
     onPress={() => { if (openId) onOpenCard(openId); }} style={{ backgroundColor: t.persistentSession.panel,
       borderWidth: StyleSheet.hairlineWidth, borderColor: t.persistentSession.line, borderRadius: t.radius.root,

@@ -282,3 +282,37 @@ test('a known server error code shows the dictionary text and an unknown one the
   await act(async () => fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText(/^Left/)));
   expect(alert).toHaveBeenLastCalledWith(expect.any(String), 'The server explains itself.');
 });
+
+test.each(['en', 'ja', 'zh-Hans', 'ko'] as const)('renders automatic card status in %s', async language => {
+  await speak(language);
+  const stored = '저장된 상태 문구';
+  const authored = '직접 작성한 상태';
+  const now = { text: stored, turn: 'outside', ask: null, updatedAt: at(20), sessionId: 's1',
+    system: { code: 'authWait' } } as const;
+  const card = cardFixture({ status: 'running', now });
+  const history: NonNullable<CardDetail['nowHistory']> = [
+    { ...now, id: 'auth', at: at(20) },
+    { ...now, id: 'quota', at: at(21), system: { code: 'limitWait', params: { resumeAt: at(30) } } },
+    { ...now, id: 'error', at: at(22), system: { code: 'assigneeError' } },
+    { ...now, id: 'reminder', at: at(23), system: { code: 'ownerSilent' } },
+    { ...now, id: 'authored', at: at(24), system: undefined, text: authored },
+  ];
+  const screen = render(<CardTimeline detail={detailFixture(card, { nowHistory: history })} onChooseAnswer={jest.fn()} />);
+  fireEvent.press(screen.getByRole('button', { expanded: false }));
+  const authWait = appI18n.getResource(language, 'cards', 'systemNow.authWait');
+  expect(authWait).toBeTruthy();
+  expect(text(screen)).toContain(authWait);
+  expect(text(screen)).toContain(appI18n.getResource(language, 'cards', 'systemNow.assigneeError'));
+  expect(text(screen)).toContain(appI18n.getResource(language, 'cards', 'systemNow.ownerSilent'));
+  expect(text(screen)).toContain(appI18n.t('cards:systemNow.limitWait', {
+    time: new Date(at(30)),
+    formatParams: { time: { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } },
+  }));
+  expect(text(screen)).toContain(authored);
+  expect(text(screen)).not.toContain(stored);
+
+  screen.rerender(<CardTimeline detail={detailFixture(card)} onChooseAnswer={jest.fn()} />);
+  expect(text(screen)).toContain(authWait);
+  screen.rerender(<CardTimeline detail={detailFixture({ ...card, now: { ...now, system: undefined } })} onChooseAnswer={jest.fn()} />);
+  expect(text(screen)).toContain(stored);
+});
