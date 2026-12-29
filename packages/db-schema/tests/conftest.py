@@ -177,6 +177,10 @@ async def test_db(test_database_url: str) -> AsyncIterator[object]:
         yield pool
     finally:
         await pool.execute(f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE')
+        # Recycle WAL before repeated schema replays fill the 512 MiB tmpfs.
+        # Never checkpoint a caller-supplied database without explicit opt-in.
+        if not os.getenv("TEST_DATABASE_URL", "").strip() or os.getenv("SCHEMA_TEST_EPHEMERAL_POSTGRES") == "1":
+            await pool.execute("CHECKPOINT")
         await pool.close()
 
 
