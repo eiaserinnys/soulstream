@@ -197,12 +197,9 @@ async function sendSseReplayStream<TPayload extends object>(
       return reply.send(initialFrames.map(formatSseFrame).join(""));
     }
 
-    const { stream, push } = createSseStream();
+    const { stream, push } = createSseStream({ initialFrames: initialFrames.map(formatSseFrame) });
     liveStream = stream;
     livePush = push;
-    // Fastify cannot drain until reply.send. Admit the finite initial replay
-    // as one write, even when a snapshot exceeds the live high-water mark.
-    push(initialFrames.map(formatSseFrame).join(""));
     // Queue the entire initial tail before allowing new live events onto the same chain.
     for (const event of pendingLiveEvents) enqueueLiveEvent(event);
     pendingLiveEvents = [];

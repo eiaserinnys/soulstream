@@ -503,7 +503,7 @@ export function registerNodeWsRoute(
 
 function createEventIngressController(input: {
   app: FastifyInstance;
-  socket: { send(data: string): void };
+  socket: { send(data: string): void; pause(): void; resume(): void };
   source: { nodeId: string; connectionId: string };
   options: NodeWsRouteOptions;
   committer: NodeEventIngressCommitter;
@@ -512,6 +512,7 @@ function createEventIngressController(input: {
   const { app, socket, source, options, committer, closeAndFinalize } = input;
   return new NodeEventIngressController({
     ...source,
+    transport: socket,
     committer,
     ...(options.onCommittedProviderEvent === undefined
       ? {}

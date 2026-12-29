@@ -105,9 +105,8 @@ export async function sendConversationEvents(request: FastifyRequest, reply: Fas
       unsubscribe?.(); unwatch?.();
       return reply.send(frames.join(""));
     }
-    const streamOut = createSseStream();
+    const streamOut = createSseStream({ initialFrames: frames });
     closeStream = () => streamOut.stream.push(null);
-    for (const chunk of frames) streamOut.push(chunk);
     if (switched) closeStream();
     push = streamOut.push;
     let queue = Promise.resolve();

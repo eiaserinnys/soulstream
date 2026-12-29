@@ -34,6 +34,7 @@ export type NodeEventIngressControllerOptions = {
   nodeId: string;
   connectionId: string;
   committer: NodeEventIngressCommitter;
+  transport?: { pause(): void; resume(): void };
   isCurrentConnection(): boolean;
   publish(events: NodeRegistryEvent[]): void;
   receiveCommittedEvent(message: Record<string, unknown>): NodeRegistryEvent[];
@@ -57,7 +58,9 @@ export type NodeEventIngressControllerOptions = {
 
 export class NodeEventIngressController {
   private tail: Promise<void> = Promise.resolve();
+  private readonly pendingByStream = new Map<unknown, number>();
   private pending = 0;
+  private paused = false;
   private accepting = true;
   private readonly watchdog: EventIngressFrameWatchdog;
 
@@ -77,13 +80,21 @@ export class NodeEventIngressController {
    */
   enqueue(frame: Record<string, unknown>): void {
     if (!this.accepting) return;
-    // The node resends durable, unacknowledged batches on reconnect.
-    if (this.pending >= 32) {
+    // Each EventOutboxPump owns a four-batch window. A reconnect can
+    // replay every pump's full window on the same socket.
+    const stream = frame.stream_id;
+    const queued = this.pendingByStream.get(stream) ?? 0;
+    if (queued >= 4) {
       this.stop();
       this.options.close(1013, "event_ingress:OVERLOAD");
       return;
     }
+    this.pendingByStream.set(stream, queued + 1);
     this.pending++;
+    if (!this.paused && this.pending >= 32) {
+      this.paused = true;
+      this.options.transport?.pause();
+    }
     this.tail = this.tail.then(async () => await this.process(frame)).catch((error) => {
       this.options.logError(error, "Event ingress controller failed");
       try {
@@ -99,7 +110,16 @@ export class NodeEventIngressController {
       } catch (sendError) {
         this.options.logError(sendError, "Event ingress transient failure report failed");
       }
-    }).finally(() => { this.pending--; });
+    }).finally(() => {
+      const remaining = this.pendingByStream.get(stream)! - 1;
+      if (remaining) this.pendingByStream.set(stream, remaining);
+      else this.pendingByStream.delete(stream);
+      this.pending--;
+      if (this.paused && this.pending <= 16) {
+        this.paused = false;
+        this.options.transport?.resume();
+      }
+    });
   }
 
   stop(): void {
