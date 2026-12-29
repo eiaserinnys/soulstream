@@ -79,7 +79,7 @@ const WORKER_ENTRY_CANDIDATES = [
 
 export class RunnerParentStorageWorkerClient {
   private static shared: Worker | undefined;
-  private static readonly sessions = new Map<string, RunnerParentStorageWorkerClient>();
+  private static readonly clients = new Map<string, RunnerParentStorageWorkerClient>();
   private sharedInput?: RunnerParentStorageOutboxOpenInput;
   private reopening?: Promise<void>;
   private readonly clientId = randomUUID();
@@ -126,7 +126,7 @@ export class RunnerParentStorageWorkerClient {
     this.worker = undefined;
     if (!worker) return;
     try {
-      if (this.sharedInput) this.releaseSession(worker);
+      if (this.sharedInput) this.releaseClient(worker);
       else await worker.terminate();
     } catch {
       // The worker may already be gone after a transport failure.
@@ -278,7 +278,7 @@ export class RunnerParentStorageWorkerClient {
     this.closeRequestId = requestId;
     try {
       worker.postMessage({
-        ...(this.sharedInput && { sessionId: this.sharedInput.sessionId }),
+        ...(this.sharedInput && { clientId: this.clientId }),
         type: "request",
         requestId,
         operation: "close",
@@ -308,33 +308,32 @@ export class RunnerParentStorageWorkerClient {
       return;
     }
     const pool = RunnerParentStorageWorkerClient;
-    const { sessionId } = this.sharedInput;
-    if (pool.sessions.has(sessionId)) throw new Error("runner storage session already open");
+    // Recovery may open the same session before an earlier dispatcher detaches.
     if (!pool.shared) {
       const worker = this.createWorker(url);
       pool.shared = worker;
-      worker.on("message", (message: RunnerParentStorageWorkerMessage & { sessionId: string }) => {
-        if (pool.shared === worker) pool.sessions.get(message.sessionId)?.handleMessage(message);
+      worker.on("message", (message: RunnerParentStorageWorkerMessage & { clientId: string }) => {
+        if (pool.shared === worker) pool.clients.get(message.clientId)?.handleMessage(message);
       });
       const lost = (error: Error) => {
         if (pool.shared !== worker) return;
         pool.shared = undefined;
-        const clients = [...pool.sessions.values()];
-        pool.sessions.clear();
+        const clients = [...pool.clients.values()];
+        pool.clients.clear();
         for (const client of clients) client.fail(error);
       };
       worker.on("error", error => lost(new Error("runner parent storage worker failed", { cause: error })));
       worker.on("exit", code => lost(new Error(`runner parent storage worker exited with code ${code}`)));
     }
     this.worker = pool.shared;
-    pool.sessions.set(sessionId, this);
+    pool.clients.set(this.clientId, this);
   }
 
-  private releaseSession(worker: Worker): void {
+  private releaseClient(worker: Worker): void {
     const pool = RunnerParentStorageWorkerClient;
     if (pool.shared !== worker || !this.sharedInput) return;
-    pool.sessions.delete(this.sharedInput.sessionId);
-    if (!pool.sessions.size) {
+    pool.clients.delete(this.clientId);
+    if (!pool.clients.size) {
       pool.shared = undefined;
       void worker.terminate().catch(() => {});
     }
@@ -429,7 +428,7 @@ export class RunnerParentStorageWorkerClient {
         operation,
         input,
       } as unknown as RunnerParentStorageRequest;
-      worker.postMessage(this.sharedInput ? { ...request, sessionId: this.sharedInput.sessionId } : request);
+      worker.postMessage(this.sharedInput ? { ...request, clientId: this.clientId } : request);
     } catch (error) {
       this.fail(new Error("runner parent storage worker postMessage failed", { cause: error }));
     }
@@ -481,7 +480,7 @@ export class RunnerParentStorageWorkerClient {
 
   private handleCloseResult(message: RunnerParentStorageResponse): void {
     if (this.sharedInput && this.worker) {
-      this.releaseSession(this.worker);
+      this.releaseClient(this.worker);
       this.exitCode = 0;
     }
     if (!message.ok) {
@@ -623,7 +622,7 @@ export class RunnerParentStorageWorkerClient {
     const worker = this.worker;
     this.worker = undefined;
     if (worker && this.sharedInput) {
-      this.releaseSession(worker);
+      this.releaseClient(worker);
     } else if (worker) {
       void worker.terminate().catch(() => {});
     }

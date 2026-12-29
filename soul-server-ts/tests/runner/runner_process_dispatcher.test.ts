@@ -2249,3 +2249,88 @@ function readRegistrationJournal(databasePath: string): Array<{
     database.close();
   }
 }
+
+describe("overlapping adoption handles", () => {
+  async function liveRunner() {
+    const { stateDirectory, paths, spawned } = await spawnedInitializationFixture();
+    const { writer } = await openBootstrappedWriter(paths.databasePath, "2026-08-17T00:00:00.000Z");
+    writer.close();
+    const lifecycle = RunnerSqliteLifecycle.open(paths.databasePath);
+    lifecycle.begin({ pid: spawned.pid, commandId: "execute-old", progressedAt: new Date().toISOString() });
+    lifecycle.close();
+    return {
+      spawn: spawnInput(stateDirectory),
+      runnerProcess: { ...spawned, adopted: true },
+    };
+  }
+
+  it("hydrates the registration after a missing socket before releasing the first handle", async () => {
+    const options = await liveRunner();
+    const dispatcher = createDispatcher({
+      ...options,
+      connectSocket: async () => {
+        throw Object.assign(new Error("connect ENOENT"), { code: "ENOENT" });
+      },
+    });
+    try {
+      const error = await dispatcher.prepareExecutionIdentity().catch((cause: unknown) => cause);
+      expect(error).toMatchObject({ code: "ENOENT" });
+      const { paths, pid, registrationId } = options.runnerProcess;
+      const registration: RunnerRegistration = {
+        config: { ...options.spawn, schemaVersion: 1, paths },
+        pid, registrationId, pidAlive: true, registeredAtMs: Date.now(),
+        bootstrap: null, lifecycle: null, pidStartIdentity: `start-${pid}`,
+      };
+      const terminateRegistration = vi.fn(async () => {});
+      const onFailure = vi.fn();
+      const recovery = new RunnerAdoptionFailureRecovery({
+        leaseTimeoutMs: 60_000,
+        logger: { info: vi.fn(), warn: vi.fn() },
+        refreshRegistration: async value => value,
+        terminateRegistration,
+        invalidateRegistration: vi.fn(),
+        markReaped: vi.fn(),
+        recoverOffline: async (_, task) => ({ task, replayed: false }),
+        retireTerminal: vi.fn(),
+        drainClosedTail: vi.fn(),
+        markFailure: vi.fn(),
+        onFailure,
+      });
+      const runner = createTaskRunnerRuntime({} as never, dispatcher, "runner");
+      const completion = Promise.resolve();
+      const task: Task = {
+        agentSessionId: "session-a", status: "running", prompt: "hello",
+        createdAt: new Date(), lastEventId: 0, lastReadEventId: 0, interventionQueue: [],
+        runner, executionPromise: completion,
+      };
+      await recovery.schedule({
+        registration, disposition: "adopt_running", task, completion,
+        ownedRunner: runner, attemptRunner: runner, error,
+      });
+      expect(onFailure).not.toHaveBeenCalled();
+      expect(terminateRegistration).toHaveBeenCalledOnce();
+    } finally {
+      await dispatcher.detachHost().catch(() => {});
+    }
+  });
+
+  it("allows a second live dispatcher after the first adoption is rejected", async () => {
+    const options = await liveRunner();
+    const endpoint = await listenCommandEndpoint(options.runnerProcess.paths.socketPath,
+      async (frame, socket) => { await acknowledgeCommand(socket, frame.commandId); });
+    const first = createDispatcher(options);
+    let second: RunnerProcessDispatcher | undefined;
+    try {
+      await first.prepareExecutionIdentity();
+      await first.releaseUnadoptedRecovery();
+      second = createDispatcher(options);
+      await expect(second.prepareExecutionIdentity()).resolves.toMatchObject({
+        pid: options.runnerProcess.pid,
+      });
+    } finally {
+      await second?.detachHost();
+      await first.detachHost();
+      await endpoint.close();
+    }
+  });
+});

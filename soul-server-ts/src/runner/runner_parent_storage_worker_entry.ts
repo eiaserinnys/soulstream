@@ -29,15 +29,15 @@ if (!port) {
 }
 
 // The queue serializes complete operations, including their observation messages.
-const sessions = new Map<string, RunnerParentOutboxStorage>();
-let sessionId: string | undefined;
+const handles = new Map<string, RunnerParentOutboxStorage>();
+let clientId: string | undefined;
 let storage: RunnerParentOutboxStorage | undefined;
 let mode: "normal" | "closed_tail" | "recovery" | undefined;
 let currentRequestId = 0;
 let phaseSequence = 0;
 
 function post(message: RunnerParentStorageWorkerMessage): void {
-  port!.postMessage(sessionId === undefined ? message : { ...message, sessionId });
+  port!.postMessage(clientId === undefined ? message : { ...message, clientId });
 }
 
 const phaseExecutor: RunnerPhaseExecutor = {
@@ -115,13 +115,13 @@ const transactionObserver = (event: RunnerSqliteTransactionEvent): void => {
 };
 
 let queue = Promise.resolve();
-port.on("message", (request: RunnerParentStorageRequest & { sessionId?: string }) => {
+port.on("message", (request: RunnerParentStorageRequest & { clientId?: string }) => {
   queue = queue
     .then(async () => {
-      sessionId = request.sessionId;
-      if (sessionId !== undefined) storage = sessions.get(sessionId);
+      clientId = request.clientId;
+      if (clientId !== undefined) storage = handles.get(clientId);
       await handle(request);
-      if (sessionId !== undefined) storage = undefined;
+      if (clientId !== undefined) storage = undefined;
     })
     .catch(() => {
       // handle() reports operation failures as error results. This catch only
@@ -150,8 +150,8 @@ async function handle(request: RunnerParentStorageRequest): Promise<void> {
         error: serializeRunnerParentStorageError(error),
       });
     } finally {
-      if (sessionId === undefined) port!.close();
-      else sessions.delete(sessionId);
+      if (clientId === undefined) port!.close();
+      else handles.delete(clientId);
     }
     return;
   }
@@ -191,7 +191,7 @@ async function execute(
         phaseExecutor,
         transactionObserver,
       });
-      if (sessionId !== undefined) sessions.set(sessionId, storage);
+      if (clientId !== undefined) handles.set(clientId, storage);
       return { value: undefined, snapshot: storage.snapshot() };
     case "readBootstrap": {
       const current = requireStorage();
