@@ -158,7 +158,7 @@ async function checkPrivate(sql: RepositorySql | SqlClient, link: Link) {
   const identity = await identify({ sql } as SearchDependencies, link.caller);
   if (!("id" in identity) || identity.id !== link.asker) refuse(link, "private");
 }
-function literal(text: string) {
+export function literal(text: string) {
   const fence = "`".repeat(1 + Array.from(text.matchAll(/`+/g)).reduce((n, m) => Math.max(n, m[0].length), 2));
   return [fence, text, fence].join("\n");
 }

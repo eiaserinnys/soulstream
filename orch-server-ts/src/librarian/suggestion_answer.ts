@@ -50,8 +50,8 @@ async function apply(deps: Atom, user: string, card: CardRow, id: string, versio
   reject("Atom did not confirm the change. The suggestion is still open.");
 }
 
-async function createKnowledge(deps: Atom, user: string, node: string, title: string, content: string) {
-  const reply = await callAtomAsPerson(deps, user, "apply_new_suggestion", {
+export async function createKnowledge(deps: Atom, user: string, node: string, title: string, content: string, use: "apply_new_suggestion" | "reusable_knowledge" = "apply_new_suggestion") {
+  const reply = await callAtomAsPerson(deps, user, use, {
     name: "create_card", arguments: { parent_node_id: node, card_type: "knowledge", title, content },
   }, AbortSignal.timeout(8000)).catch(() => null);
   if (reply && "result" in reply) {

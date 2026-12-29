@@ -31,7 +31,7 @@ jobs:
           corepack enable
           corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
           corepack pnpm install --frozen-lockfile --ignore-scripts
-      # Linux uses the harness's postgres:16-alpine container.
+      # Linux uses the harness's postgres:17-alpine container.
       - name: Start isolated PostgreSQL on Windows
         if: runner.os == 'Windows'
         shell: pwsh

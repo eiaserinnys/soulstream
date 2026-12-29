@@ -194,6 +194,7 @@ async function checkTool(
       await worktrees("use");
       break;
     }
+    case "offer_knowledge":
     case "draft_answer":
       if (!context.callerSessionId || context.principal !== "internal") deny();
       await session(context.callerSessionId, "use");

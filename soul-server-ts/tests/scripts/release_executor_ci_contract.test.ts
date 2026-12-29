@@ -119,7 +119,7 @@ describe("database release CI contract", () => {
     const workflow = parse(readFileSync(workflowPath, "utf8"));
     const job = workflow.jobs["database-release-postgres"];
     expect(job["runs-on"]).toBe("ubuntu-latest");
-    expect(job.services.postgres.image).toMatch(/^postgres:16/);
+    expect(job.services.postgres.image).toMatch(/^postgres:17/);
     expect(job.env.TEST_DATABASE_URL).toContain("release_executor_test_db");
     const commands = job.steps.map((step: { run?: string }) => step.run ?? "").join("\n");
     expect(commands).toContain("release_executor_postgres_review.postgres.test.ts");
@@ -140,12 +140,12 @@ describe("database release CI contract", () => {
     const workflow = parse(readFileSync(workflowPath, "utf8"));
     const job = workflow.jobs["linux-installer"];
     expect(job["runs-on"]).toBe("ubuntu-latest");
-    expect(job.services.postgres.image).toMatch(/^postgres:16/);
+    expect(job.services.postgres.image).toMatch(/^postgres:17/);
     expect(job.env.TEST_DATABASE_URL).toContain("@127.0.0.1:5432/");
-    expect(job.env.PG_BIN_DIR).toBe("/usr/lib/postgresql/16/bin");
+    expect(job.env.PG_BIN_DIR).toBe("/usr/lib/postgresql/17/bin");
     const commands = job.steps.map((step: { run?: string }) => step.run ?? "").join("\n");
     expect(commands).toContain("corepack pnpm install --frozen-lockfile --ignore-scripts");
-    expect(commands).toContain("apt-get install -y postgresql-client-16");
+    expect(commands).toContain("apt-get install -y postgresql-client-17");
     expect(commands).toContain("node --test install/tests/*.test.mjs");
     expect(commands).toContain(
       "node --test install/tests/integration/install_schema_upgrade.postgres.test.mjs",
