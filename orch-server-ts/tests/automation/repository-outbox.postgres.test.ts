@@ -6,8 +6,6 @@ import {
   readSettings,
   updateSettings,
   buildThreeFailures,
-} from "../../src/automation/wiring.js";
-import {
   upsertCardHead,
   getCardHead,
   listCardHeads,
