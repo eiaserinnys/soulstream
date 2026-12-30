@@ -633,6 +633,7 @@ describe("RunnerProcessDispatcher", () => {
       };
       const terminate = vi.fn(async () => {
         expect(closeReceived).toHaveBeenCalledOnce();
+        return "registration_invalidated" as const;
       });
       const dispatcher = createDispatcher({
         spawn: spawnInput(stateDirectory),
