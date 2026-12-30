@@ -15,7 +15,7 @@ import { RootSectionHeaderTitle } from '../navigation/RootSectionHeaderTitle';
 import { PanelHeaderButton, PanelHeaderGroup, TabletPaneHeader } from './TabletPaneHeader';
 import { SessionSearchField } from '../search/SessionSearchField';
 import { useSearchStore } from '../../store/searchStore';
-import { countActiveSearchFilters } from '../../../../packages/search-contract/src/search_model';
+import { countMobileSearchFilters } from '../search/SearchFilterChips';
 import { SettingsSegmentedControl } from '../settings/SettingsSegmentedControl';
 import { CardBoardHeaderActions, CardBoardWorkspace, type CardBoardWorkspaceHandle } from '../planner/CardBoardWorkspace';
 import { useAuthScopeGeneration } from '../../lib/auth-scope';
@@ -142,7 +142,7 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
               ref={searchInputRef}
               compact
               value={searchQuery}
-              filterCount={countActiveSearchFilters(searchFilters, searchScope)}
+              filterCount={countMobileSearchFilters(searchFilters, searchScope)}
               autoFocus={false}
               onFocus={useSearchStore.getState().openTabletSearch}
               onChangeText={(query) => {

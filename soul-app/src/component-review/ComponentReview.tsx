@@ -56,6 +56,7 @@ import { dialogueFolders, dialogueSessions, dialogueImageUrl, reviewSessionPortr
 import { useUIStore } from '../store/uiStore';
 import { FolderWorkspaceReadOverlay } from '../components/planner/FolderWorkspaceReadOverlay';
 import { ReviewCardChecks } from './ReviewCardChecks';
+import { ReviewCardSearch } from './ReviewCardSearch';
 import { ReviewPersistent } from './ReviewPersistent';
 import { ReviewPersistentTaskListN7 } from './ReviewPersistentTaskListN7';
 import { ReviewTurnEndCaptions } from './ReviewTurnEndCaptions';
@@ -101,6 +102,7 @@ const sections = [
   { value: 'cardHome', label: '카드 홈' },
   { value: 'cardDesk', label: '카드 상세 결재' },
   { value: 'cardChecks', label: '카드 확인 항목' },
+  { value: 'cardSearch', label: '카드 검색' },
   { value: 'cardDependencies', label: '선행 카드' },
   { value: 'chatUi', label: '채팅 입력 부품' },
   { value: 'chatUiRenderer', label: '채팅 UI 응답' },
@@ -269,6 +271,7 @@ function Gallery() {
   if (section === 'cardDependencies') return <ReviewCardDependencies />;
   if (section === 'tabletPanes') return <ReviewTabletPanes />;
   if (section === 'plannerMenu') return <ReviewPlannerMenu />;
+  if (section === 'cardSearch') return <ReviewCardSearch />;
   if (section === 'cardChecks') return <View testID="card-checks-review-entry" style={{ flex: 1, backgroundColor: t.colors.background }}><ReviewCardChecks /></View>;
   if (section === 'attachments') return <View testID="attachment-review-entry" style={{ flex: 1, backgroundColor: t.colors.background }}><ReviewAttachments /></View>;
   if (section === 'chatRuntime') return <ReviewChatRuntime />;
@@ -372,7 +375,7 @@ function getNativeSettingsSafeAreaFixture(search: string, width: number, height:
   const cardChecks = params.get('section') === 'cardChecks' || params.get('section') === 'persistent'
     || params.get('section') === 'entryShell' || params.get('section') === 'contentLinks'
     || params.get('section') === 'contentLinkDocument' || params.get('section') === 'chatUi' || params.get('section') === 'chatUiRenderer';
-  const fullHeightSample = params.get('section') === 'sessionFiles' || params.get('section') === 'docLinks' || params.get('section') === 'cardQuestion' || params.get('section') === 'machineClose' || cardChecks || chatUiComposerSample || params.get('section') === 'cardImages'
+  const fullHeightSample = params.get('section') === 'cardSearch' || params.get('section') === 'sessionFiles' || params.get('section') === 'docLinks' || params.get('section') === 'cardQuestion' || params.get('section') === 'machineClose' || cardChecks || chatUiComposerSample || params.get('section') === 'cardImages'
     || params.get('section') === 'attachments' || params.get('section') === 'claudePool'
     || params.get('section') === 'claudePoolPas';
   if (!pasImageSample && !fullHeightSample && params.get('section') !== 'nativeSettings' && params.get('section') !== 'pasSettings') return null;

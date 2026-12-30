@@ -4,6 +4,9 @@ import type { Session } from './types';
 import type { SearchMatchSource } from '../../../packages/search-contract/src/search_core';
 import {
   buildCogitoSearchQuery,
+  buildCardSearchQuery,
+  type CardSearchHit,
+  type CardSearchParams,
   buildSessionListSearchQuery,
   type SessionMessageSearchParams,
   type SessionMetadataSearchParams,
@@ -60,6 +63,13 @@ export function createSearchEndpoints({
   readJson,
 }: ApiRequestContext) {
   return {
+    searchCards: async (params: CardSearchParams, signal?: AbortSignal) => {
+      const query = buildCardSearchQuery(params);
+      const response = await authFetch(`${base}/api/cards/search?${query}`, { signal });
+      if (response.status === 403) return { results: [], truncated: false };
+      return readJson<{ results: CardSearchHit[]; truncated: boolean }>(response, "searchCards");
+    },
+
     searchSessions: async (
       params: SessionMetadataSearchParams,
       signal?: AbortSignal,

@@ -1,3 +1,4 @@
+import type { MobileSearchFilters } from '../../store/searchStore';
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -6,7 +7,6 @@ import type { Folder } from '../../api/types';
 import type { SearchEventCategory } from '../../../../packages/search-contract/src/search_core';
 import {
   DEFAULT_SEARCH_FILTERS,
-  type SearchFilters,
   type SearchPeriod,
   type SearchScope,
 } from '../../../../packages/search-contract/src/search_model';
@@ -46,13 +46,13 @@ export function SearchFilterModal({
 }: {
   visible: boolean;
   tablet: boolean;
-  filters: SearchFilters;
+  filters: MobileSearchFilters;
   scope: SearchScope;
   folders: Folder[];
   nodeIds: string[];
   backends: string[];
   retentionNotice?: string | null;
-  onChange(filters: Partial<SearchFilters>): void;
+  onChange(filters: Partial<MobileSearchFilters>): void;
   onClose(): void;
   popoverAnchor?: AppModalPopoverAnchor | null;
 }) {
@@ -93,6 +93,29 @@ export function SearchFilterModal({
           onChange={(folderId) => onChange({ folderId })}
           styles={styles}
         />
+        {(scope === 'all' || scope === 'cards') && <>
+          <MultiChoice
+            title={translate('app-sessions:search.sectionCards')}
+            values={filters.cardStatuses ?? []}
+            options={['todo', 'queued', 'running', 'blocked', 'awaiting_verification',
+              'supervisor_review', 'review', 'on_hold', 'done', 'cancelled'].map(
+              (status) => [status, translate(`cards:status.${status}`)] as const,
+            )}
+            onChange={(cardStatuses) => onChange({ cardStatuses })}
+            styles={styles}
+          />
+          <FilterSection title={translate('app-sessions:search.sectionCards')} styles={styles}>
+            <FilterChip label={translate("cards:hideCompletedAndCancelled")}
+              active={filters.includeClosed === false}
+              onPress={() => onChange({ includeClosed: filters.includeClosed === false ? undefined : false })}
+              styles={styles} />
+            <FilterChip label={translate('app-sessions:search.includeArchived')}
+              active={filters.includeArchived === true}
+              onPress={() => onChange({ includeArchived: filters.includeArchived !== true })}
+              styles={styles} />
+          </FilterSection>
+        </>}
+        {scope !== 'cards' && <>
         <SingleChoice
           title={translate('cards:node')}
           value={filters.nodeId}
@@ -148,11 +171,12 @@ export function SearchFilterModal({
             />
           </View>
         ) : null}
+        </>}
       </ScrollView>
       <View style={styles.footer}>
         <GlassButton
           accessibilityLabel={translate('app-sessions:search.resetFilters')}
-          onPress={() => onChange({ ...DEFAULT_SEARCH_FILTERS })}
+          onPress={() => onChange({ ...DEFAULT_SEARCH_FILTERS, cardStatuses: undefined, includeClosed: undefined, includeArchived: undefined })}
           style={styles.reset}
           contentStyle={styles.action}
         >

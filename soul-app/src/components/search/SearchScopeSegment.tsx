@@ -8,8 +8,9 @@ import { useTokens, type DesignTokens } from '../../theme';
 
 const OPTIONS: Array<{ value: SearchScope; labelKey: string }> = [
   { value: 'all', labelKey: 'cards:all' },
-  { value: 'sessions', labelKey: 'app-sessions:search.sessionsScope' },
-  { value: 'messages', labelKey: 'app-sessions:search.messagesScope' },
+  { value: 'cards', labelKey: 'app-sessions:search.scopeCards' },
+  { value: 'sessions', labelKey: 'app-sessions:search.scopeSessions' },
+  { value: 'messages', labelKey: 'admin:search.scopeMessages' },
 ];
 
 export function SearchScopeSegment({
@@ -41,10 +42,11 @@ export function SearchScopeSegment({
             style={[styles.option, active && styles.active]}
             contentStyle={styles.optionContent}
             accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
             accessibilityLabel={translate('app-sessions:search.searchIn', { label })}
             onPress={() => onChange(option.value)}
           >
-            <Text style={[styles.label, active && styles.activeLabel]}>
+            <Text numberOfLines={1} style={[styles.label, active && styles.activeLabel]}>
               {label}
             </Text>
           </AppGlassPressable>
@@ -63,20 +65,21 @@ function makeStyles(t: DesignTokens) {
     option: {
       flex: 1,
       minWidth: 0,
+      borderWidth: 1,
+      borderColor: 'transparent',
     },
     active: {
-      borderWidth: 1,
       borderColor: t.colors.accent,
     },
     optionContent: {
       minHeight: t.foundation.minHeight.segment,
       alignItems: 'center',
       justifyContent: 'center',
-      paddingHorizontal: t.spacing.sm,
+      paddingHorizontal: t.spacing.xs,
     },
     label: {
       color: t.colors.textSecondary,
-      ...t.foundation.typography.label,
+      ...t.foundation.typography.meta,
     },
     activeLabel: {
       color: t.colors.textPrimary,

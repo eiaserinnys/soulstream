@@ -62,7 +62,7 @@ export function makeSearchScreenStyles(t: DesignTokens) {
     },
     searchPartialStatus: {
       color: t.colors.textMuted,
-      ...t.foundation.typography.label,
+      ...t.foundation.typography.meta,
     },
     retentionNotice: {
       color: t.colors.textMuted,

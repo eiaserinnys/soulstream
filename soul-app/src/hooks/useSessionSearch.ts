@@ -89,7 +89,7 @@ export function useSessionSearch(api: ApiClient | null): SessionSearchState {
     contextKeyRef.current = contextKey;
     const requestTopK = contextChanged ? INITIAL_TOP_K : topK;
     if (contextChanged) setTopK(INITIAL_TOP_K);
-    if (!api || !normalizedQuery) {
+    if (!api || !normalizedQuery || scope === 'cards') {
       setSessionResults([]);
       setSessionMatches([]);
       setMessageResults([]);
@@ -354,7 +354,7 @@ export function useSessionSearch(api: ApiClient | null): SessionSearchState {
         matches: [],
       }));
     }
-    if (query.trim().length === 0) return [];
+    if (scope === 'cards' || query.trim().length === 0) return [];
     return buildSessionSearchRows({
       scope: scope === 'messages' ? 'messages' : 'all',
       sessionResults: sessionMatches,
