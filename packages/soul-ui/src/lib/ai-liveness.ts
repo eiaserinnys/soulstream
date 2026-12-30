@@ -35,6 +35,7 @@ function classify(
   backend: UsageSummaryProviderName,
   nowMs: number,
   nodeStale: boolean,
+  targeted: boolean,
 ) {
   const poolAccounts = backend === "claude" && usage.mode === "pool" ? usage.accounts ?? [] : null;
   const enabled = (poolAccounts ?? []).filter(account => account.enabled);
@@ -44,12 +45,15 @@ function classify(
   const limitRejectedUntil = Date.parse(usage.limitRejectedUntil ?? "") > nowMs
     ? usage.limitRejectedUntil ?? null
     : null;
+  const authNeeded = usage.authRequired || (usage.unavailable && usage.status !== "not_configured")
+    || ((poolAccounts?.length ?? 0) > 0 && authenticated === 0);
+  const limited = limitRejectedUntil !== null || (authenticated > 0 && live === 0);
+  const unconfigured = (usage.status === "not_configured" || poolAccounts?.length === 0) && relogin === 0;
   let state: AiLivenessState;
-  if (!connected) state = "disconnected";
-  else if (usage.authRequired || (usage.unavailable && usage.status !== "not_configured")
-    || ((poolAccounts?.length ?? 0) > 0 && authenticated === 0)) state = "not_authenticated";
-  else if (limitRejectedUntil || (authenticated > 0 && live === 0)) state = "rate_limited";
-  else if ((usage.status === "not_configured" || poolAccounts?.length === 0) && relogin === 0) state = "not_configured";
+  if (!connected && (targeted || !unconfigured || authNeeded || limited)) state = "disconnected";
+  else if (authNeeded) state = "not_authenticated";
+  else if (limited) state = "rate_limited";
+  else if (unconfigured) state = "not_configured";
   else if (usage.status === "error") state = "error";
   else if (usage.stale ?? nodeStale) state = "stale";
   else if (executionQuotasExhausted(usage.quotas, nowMs)) state = "rate_limited";
@@ -71,9 +75,10 @@ export function deriveAiLiveness(input: AiLivenessInput) {
       const usage = node.providers[backend];
       if (!usage || !(input.isAdmin || backend === "opencode_go" || usage.can_use === true || usage.can_manage === true)) return [];
       const matching = targets.filter(target => target.nodeId === node.nodeId && target.backend === backend);
-      const classified = classify(usage, input.connectedNodeIds.has(node.nodeId), backend, input.nowMs, node.stale);
+      const targeted = matching.length > 0;
+      const classified = classify(usage, input.connectedNodeIds.has(node.nodeId), backend, input.nowMs, node.stale, targeted);
       return [{
-        nodeId: node.nodeId, backend, ...classified, targeted: matching.length > 0,
+        nodeId: node.nodeId, backend, ...classified, targeted,
         queuedCount: classified.state === "authenticated" ? 0 : matching.filter(target => target.queued).length,
       }];
     }),

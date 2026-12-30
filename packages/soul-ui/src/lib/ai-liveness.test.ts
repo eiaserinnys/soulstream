@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deriveAiLiveness, type AiLivenessInput } from "./ai-liveness";
-import type { UsageSummaryProvider, UsageSummaryQuota } from "./usage-summary";
+import type { UsageSummaryNode, UsageSummaryProvider, UsageSummaryQuota } from "./usage-summary";
 
 const live: UsageSummaryProvider = {
   status: "auto", can_use: true, weeklyRemainingPercent: null, weeklyResetAt: null,
@@ -88,6 +88,50 @@ describe("deriveAiLiveness", () => {
     expect(classify({ ...stale, status: "error" }).state).toBe("rate_limited");
     expect(classify(stale, { nowMs: Date.parse(limitRejectedUntil) }).state).toBe("stale");
     expect(classify({ ...stale, authRequired: true }).state).toBe("not_authenticated");
+  });
+
+  function classifyWithOfflineWorker(
+    offlineProviders: Partial<UsageSummaryNode["providers"]>,
+    overrides: Partial<AiLivenessInput> = {},
+  ) {
+    const node = { stale: false, staleSince: null, fetchedAt: null };
+    const empty = { claude: null, codex: null, antigravity: null, opencode_go: null };
+    return classify(live, {
+      summary: { generatedAt: "", collectedAt: null, nodes: [
+        { ...node, nodeId: "local", providers: { ...empty, claude: live } },
+        { ...node, nodeId: "offline", providers: { ...empty, ...offlineProviders } },
+      ] },
+      ...overrides,
+    });
+  }
+
+  const placeholder = { ...live, status: "not_configured" } as const;
+  it.each([false, true])("ignores offline Go placeholders for admin=%s", isAdmin => {
+    const { can_use: _canUse, ...opencode_go } = placeholder;
+    const result = classifyWithOfflineWorker({ opencode_go }, { isAdmin });
+    expect(result.state).toBe("authenticated");
+    expect(result.providers.map(row => row.backend)).toEqual(["claude"]);
+  });
+
+  it("ignores other offline placeholders for admins", () => {
+    const result = classifyWithOfflineWorker({ codex: placeholder, antigravity: placeholder }, { isAdmin: true });
+    expect(result.state).toBe("authenticated");
+    expect(result.providers.map(row => row.backend)).toEqual(["claude"]);
+  });
+
+  it("still reports an outage for configured or explicitly targeted Go on an offline worker", () => {
+    const { can_use: _canUse, ...configured } = live;
+    const result = classifyWithOfflineWorker({ opencode_go: configured });
+    expect(result.state).toBe("disconnected");
+    expect(result.providers).toContainEqual(expect.objectContaining({
+      nodeId: "offline", backend: "opencode_go", state: "disconnected",
+    }));
+    const targeted = classifyWithOfflineWorker({ opencode_go: { ...configured, status: "not_configured" } }, {
+      cards: [{ status: "queued", nodeId: "offline", modelPreset: "go" }],
+      providerForPreset: () => "opencode_go",
+    });
+    expect(targeted.state).toBe("disconnected");
+    expect(targeted.queuedCount).toBe(1);
   });
 
   it("handles disconnected nodes", () => {
