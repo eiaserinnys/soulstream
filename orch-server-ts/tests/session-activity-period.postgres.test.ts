@@ -18,14 +18,13 @@ describe("session activity period repositories", () => {
   });
 
   it("lists event-active sessions by recent update, pages without overlap, and filters events and summaries by UTC boundaries", async () => {
-    harness = await createPagePostgresHarness();
+    harness = await createPagePostgresHarness({ summarySessions: true });
     const { sql } = harness;
     await sql.unsafe(`
       ALTER TABLE sessions
         ADD COLUMN away_summary TEXT,
         ADD COLUMN last_read_event_id INTEGER,
         ADD COLUMN model_preset TEXT,
-        ADD COLUMN summary_run BOOLEAN NOT NULL DEFAULT FALSE,
         ADD COLUMN model TEXT;
       CREATE OR REPLACE FUNCTION event_read(
         p_session_id TEXT, p_after_id INTEGER, p_limit INTEGER, p_event_types TEXT[]

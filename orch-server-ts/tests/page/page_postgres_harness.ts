@@ -23,6 +23,7 @@ export interface PagePostgresHarnessOptions {
   currentSchema?: boolean;
   /** Folder identity writers use migration 047. Card replay keeps its original row shape. */
   homeFolders?: boolean;
+  summarySessions?: boolean;
 }
 
 export async function createPagePostgresHarness(
@@ -32,6 +33,7 @@ export async function createPagePostgresHarness(
   const ddlSql: string[] = [];
   if (!options.currentSchema) {
     await createReducedSchema({ unsafe(statement: string) { ddlSql.push(statement); } } as unknown as ReturnType<typeof postgres>);
+    if (options.summarySessions) ddlSql.push("ALTER TABLE sessions ADD COLUMN summary_run BOOLEAN NOT NULL DEFAULT FALSE");
   }
   const lease = await acquireFixture(options.currentSchema ? {} : {
     schemaKind: "page", ddlSql, fixtureOwnerSeed: "",
@@ -61,6 +63,9 @@ async function connect(
       await bootstrapSql.unsafe(`SET search_path TO ${schema}`);
       if (options.currentSchema) await installCurrentSchema(bootstrapSql);
       else await createReducedSchema(bootstrapSql);
+      if (options.summarySessions && !options.currentSchema) {
+        await bootstrapSql.unsafe("ALTER TABLE sessions ADD COLUMN summary_run BOOLEAN NOT NULL DEFAULT FALSE");
+      }
       if (options.homeFolders && !options.currentSchema) {
         await bootstrapSql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/047_home_page_folders.sql", import.meta.url), "utf8"));
       }

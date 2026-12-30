@@ -12,7 +12,7 @@ import type { LiveDbSqlResolver } from "../src/runtime/live_db_sql.js";
 let h: PagePostgresHarness;
 let app: ReturnType<typeof Fastify>;
 beforeAll(async () => {
-  h = await createPagePostgresHarness();
+  h = await createPagePostgresHarness({ summarySessions: true });
   await h.sql`INSERT INTO folders(id,name) VALUES ('public','공개'),('private','비공개')`;
   await h.sql`INSERT INTO pages(id,title,version) VALUES ('public-page','공개',1)`;
   await h.sql`UPDATE folders SET project_page_id='public-page' WHERE id='public'`;

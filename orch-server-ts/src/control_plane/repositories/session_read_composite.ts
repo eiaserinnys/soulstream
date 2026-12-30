@@ -50,7 +50,7 @@ export type SessionStartCardRoleMeta = {
 
 export interface SessionStartSources {
   listFolders(): Promise<SessionStartFolderRow[]>;
-  countSessionsByFolder(): Promise<Record<string, number>>;
+  countSessionsByFolder(hideSummary?: boolean): Promise<Record<string, number>>;
   getCardRoleMeta(cardId: string): Promise<SessionStartCardRoleMeta | null>;
   getAssignedCardContext(sessionId: string, visible?: readonly string[]): Promise<AssignedCardSnapshot>;
 }
@@ -72,10 +72,10 @@ export function createSessionStartSources(sql: FolderContentSql): SessionStartSo
         ...(created_at ? { created_at } : {}),
       }));
     },
-    async countSessionsByFolder() {
+    async countSessionsByFolder(hideSummary = false) {
       const rows = await sql<readonly { folder_id: string; count: number }[]>`
         SELECT folder_id, COUNT(*)::int AS count FROM sessions
-        WHERE folder_id IS NOT NULL GROUP BY folder_id
+        WHERE folder_id IS NOT NULL AND (NOT ${hideSummary} OR NOT summary_run) GROUP BY folder_id
       `;
       return Object.fromEntries(rows.map((row) => [row.folder_id, row.count]));
     },
@@ -109,7 +109,7 @@ export class SessionReadCompositeRepository {
       await Promise.all([
         resumeContextRead,
         sources.listFolders(),
-        sources.countSessionsByFolder(),
+        sources.countSessionsByFolder(visible !== undefined),
         resumeContextRead.then(({ session }) => {
           const cardId = session?.card_id;
           return typeof cardId === "string" ? sources.getCardRoleMeta(cardId) : null;

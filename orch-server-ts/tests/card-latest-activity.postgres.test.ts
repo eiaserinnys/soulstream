@@ -11,7 +11,7 @@ import { PlannerRepository } from "../src/planner/planner_repository.js";
 // Reuse the existing disposable PostgreSQL harness; never read DATABASE_URL.
 let h: PagePostgresHarness;
 beforeAll(async () => {
-  h = await createPagePostgresHarness();
+  h = await createPagePostgresHarness({ summarySessions: true });
   await h.sql`INSERT INTO folders(id,name) VALUES ('activity-a','A'),('activity-b','B')`;
   await h.sql`INSERT INTO cards(id,folder_id,title,request,position_key,status,created_at,updated_at) VALUES
     ('a','activity-a','A','최초 원문','a','running','2026-09-01','2026-10-01'),

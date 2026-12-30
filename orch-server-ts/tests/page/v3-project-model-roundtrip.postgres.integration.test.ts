@@ -22,7 +22,7 @@ describe("v3 project model local-stack PostgreSQL round-trip", () => {
   let defaultsId: string;
 
   beforeAll(async () => {
-    harness = await createPagePostgresHarness();
+    harness = await createPagePostgresHarness({ summarySessions: true });
     const resolver = createLiveDbSqlResolver({ sql: harness.liveSql });
     const repository = new PageRepository(resolver);
     service = new PageYjsService({ repository });

@@ -1,3 +1,4 @@
+import { summaryViewer } from "../session/session_resource_access.js";
 import { plannerAdmins } from "../admin/admin_access.js";
 import { plannerViewer, changeProjectStar } from "./person_stars.js";
 import { normalizeBoardAccess, isBoardFolderAllowed } from "../board/board_access.js";
@@ -82,6 +83,7 @@ export function registerPlannerRoutes(app: FastifyInstance, options: PlannerRout
     return {
       visible,
       sessions,
+      summaryViewer: summaryViewer(access),
       viewer,
       can: async (id: string, action: "view" | "edit") =>
         pages ? pages.can(id, action, access) : !access.restricted,
