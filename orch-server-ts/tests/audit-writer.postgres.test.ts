@@ -57,6 +57,7 @@ it("expires old partitions, keeps the current one and logs the run", async () =>
     const [audit] = await db.sql`SELECT id::text AS id, occurred_at::text AS "occurredAt"
       FROM audit_entries WHERE action = 'summary.invoke'`;
     expect(key).toEqual(audit);
+    if (!key) throw new Error("Audit key unavailable");
     await db.sql`INSERT INTO summary_invocations (
       caller_user_id, agent_profile_id, agent_owner_user_id, request_text,
       status, audit_entry_id, audit_occurred_at

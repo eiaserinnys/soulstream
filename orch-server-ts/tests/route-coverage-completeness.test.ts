@@ -190,6 +190,7 @@ function createAllOptInRouteApp() {
   return createApp({
     config,
     auditRoutes: { sql: {} as never, resolvePerson: async () => null },
+    summaryInvocationRoutes: { resolvePerson: async () => null, invokeSummary: async () => ({ status: 403, error: "Unavailable" }) },
     oauthRoutes: { issuer: "https://dashboard.example.test", sql: { begin: async () => {} } as never, dashboardAuth: inert as never },
     agentProfileRoutes: inert,
     agentPortraitRoutes: inert,

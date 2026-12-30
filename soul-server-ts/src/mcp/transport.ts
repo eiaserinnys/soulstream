@@ -434,8 +434,11 @@ async function toolAccess(
     return policy ? { principal, policy } : undefined;
   }
 
-  const explicitTools = runtime.taskManager.getTask(sessionId)?.explicitTools;
-  if (explicitTools) return { principal, explicitTools, ...(policy ? { policy } : {}) };
+  const task = runtime.taskManager.getTask(sessionId);
+  if (task?.explicitTools) return {
+    principal, explicitTools: task.explicitTools,
+    ...(task.summaryRun ? { summaryRun: true } : {}), ...(policy ? { policy } : {}),
+  };
 
   const profileCall = {
     sessionId,

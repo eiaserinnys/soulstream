@@ -183,3 +183,12 @@ describe("readWorkerTurnAccess policies", () => {
     });
   });
 });
+
+it("requires a restricted tier in an Admin-owned summary decision", async () => {
+  const payload = { nonAdminOwner: false, profileAllowListed: false, summaryRun: true, requiredTier: "restricted" };
+  const fetch = vi.spyOn(transport, "fetchOrchResponse").mockImplementation(async () => Response.json(payload));
+  const read = () => readWorkerTurnAccess(orch, "summary-run", [], WORKER_TURN_START_ACCESS_POLICY, { logger: recordingLogger().logger });
+  await expect(read()).resolves.toMatchObject(payload);
+  fetch.mockImplementation(async () => Response.json({ ...payload, profileAllowListed: true }));
+  await expect(read()).rejects.toThrow();
+});

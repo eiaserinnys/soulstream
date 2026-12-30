@@ -1,3 +1,4 @@
+import { summaryInvocationRouteAuthRequirements } from "../summary-agent/summary_invocation_routes.js";
 import { placementRequirements } from "../admin/page_placement_routes.js";
 import { backendSetupAuthRequirements } from "../admin/backend_setup_routes.js";
 import { auditRouteAuthRequirements } from "../audit/audit_routes.js";
@@ -91,6 +92,7 @@ export const routeCoverageOwners = [
   { owner: "oauth", authRequirements: oauthRouteAuthRequirements },
   { owner: "oauth.connected-apps", authRequirements: connectedAppsRouteAuthRequirements },
   { owner: "audit", authRequirements: auditRouteAuthRequirements },
+  { owner: "summary.invocation", authRequirements: summaryInvocationRouteAuthRequirements },
   { owner: "owned.agents", authRequirements: ownedAgentRouteAuthRequirements },
   { owner: "access.links", authRequirements: accessLinkRouteAuthRequirements },
   { owner: "webhooks.outbound", authRequirements: outboundWebhookRouteAuthRequirements },

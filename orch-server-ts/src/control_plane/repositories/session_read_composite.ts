@@ -176,6 +176,7 @@ export class SessionReadCompositeRepository {
             limit,
             offset: 0,
             folderId: session.folder_id,
+            ...(visible && { allowedFolderIds: visible }),
           })
         : Promise.resolve({ sessions: [], total: 0 }),
       this.readPredecessor(session.predecessor_session_id),
@@ -252,7 +253,7 @@ export class SessionReadCompositeRepository {
   private async readPredecessor(predecessorId: string | null) {
     if (!predecessorId) return null;
     const predecessor = await this.sessions.getSession(predecessorId);
-    if (!predecessor) return null;
+    if (!predecessor || predecessor.summary_run === true) return null;
     const story = await this.stories.getSessionStory(predecessorId);
     const excerpt = hasStoryContent(story)
       ? null

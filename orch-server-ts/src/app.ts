@@ -1,6 +1,7 @@
 import { profileHttp } from "./runtime/profile.js";
 import {registerTeamSearch,type TeamSearchOptions} from "./cogito/team_search_routes.js";
 import { registerBackendSetupRoutes, type BackendSetupRoutes } from "./admin/backend_setup_routes.js";
+import { registerSummaryInvocationRoutes } from "./summary-agent/summary_invocation_routes.js";
 import { registerAuditRoutes, type AuditRouteOptions } from "./audit/audit_routes.js";
 import { registerAuditIngestRoutes } from "./audit/audit_ingest_routes.js";
 import { registerAdminSurfaces } from "./admin/admin_access.js";
@@ -256,6 +257,7 @@ export type CreateAppOptions = {
   authRoutes?: AuthRouteOptions;
   oauthRoutes?: OAuthRouteOptions;
   auditRoutes?: AuditRouteOptions;
+  summaryInvocationRoutes?: Parameters<typeof registerSummaryInvocationRoutes>[1];
   attachmentRoutes?: AttachmentRouteOptions;
   agentAttachmentRoutes?: AgentAttachmentRouteOptions;
   workerAttachmentRoutes?: WorkerAttachmentRouteOptions;
@@ -519,6 +521,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     registerAuthRoutes(app, options.authRoutes);
   }
   if (options.auditRoutes) registerAuditRoutes(app, options.auditRoutes);
+  if (options.summaryInvocationRoutes) registerSummaryInvocationRoutes(app, options.summaryInvocationRoutes);
   if (options.oauthRoutes !== undefined) {
     registerOAuthRoutes(app, options.oauthRoutes);
     registerAuditIngestRoutes(app, options.oauthRoutes.sql);

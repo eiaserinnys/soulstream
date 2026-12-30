@@ -1,0 +1,116 @@
+import { SessionMutationRepository } from "../src/control_plane/repositories/session_mutation_repository.js";
+import { SessionReadRepository } from "../src/control_plane/repositories/session_read_repository.js";
+import { requireTurn } from "../src/session/turn_access.js";
+import Fastify from "fastify";
+import { expect, it, vi } from "vitest";
+import { executeMcpTool } from "../src/mcp/tool_executor.js";
+import type { McpHostOptions } from "../src/mcp/types.js";
+import { registerSummaryInvocationRoutes } from "../src/summary-agent/summary_invocation_routes.js";
+import { registerAuditRoutes } from "../src/audit/audit_routes.js";
+import { createProfileUseAccess } from "../src/session/profile_use_access.js";
+import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
+import { createSummaryInvocation } from "../src/summary-agent/summary_invocation.js";
+import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
+
+it("filters links against the invoking person's live permissions and protects audit payloads", async () => {
+  const db = await openIsolatedPostgres();
+  const app = Fastify();
+  const { sql } = db;
+  try {
+    const [owner, caller, admin] = await sql<{ id: string }[]>`
+      INSERT INTO users (email, is_admin) VALUES
+        ('summary-owner@example.test', true), ('summary-caller@example.test', false),
+        ('summary-admin@example.test', true) RETURNING id
+    `;
+    await sql`INSERT INTO system_settings (setting_key, value, updated_by) VALUES ('multi_user', '{"enabled":true}', 'summary-owner@example.test')
+      ON CONFLICT (setting_key) DO UPDATE SET value = excluded.value`;
+    await sql`INSERT INTO folders (id, name) VALUES ('secret-folder', 'Secret')`;
+    await sql`INSERT INTO agent_profiles (agent_id, name, owner_user_id, summary_mode, summary_result_form)
+      VALUES ('summary-agent', 'Summary', ${owner!.id}, true, ${sql.json({
+        available: { type: "boolean" }, link: { type: "item_link" },
+      })})`;
+    const [role] = await sql<{ id: string }[]>`INSERT INTO roles (name) VALUES ('Summary caller') RETURNING id`;
+    await sql`INSERT INTO role_assignments (role_id, principal_kind, principal_id)
+      VALUES (${role!.id}, 'user', ${caller!.id})`;
+    await sql`INSERT INTO role_entries (role_id, resource_kind, agent_profile_id, level)
+      VALUES (${role!.id}, 'agent_profile', 'summary-agent', 'use')`;
+    const profiles = createProfileUseAccess({ resolveSql: async () => sql as unknown as LivePostgresSql, close: async () => {} }, () => {});
+    const sessions = new SessionMutationRepository(sql);
+    const reads = new SessionReadRepository(sql);
+    const run = vi.fn(async ({ sessionId }: { sessionId: string }) => {
+      await sessions.registerSession({
+        idempotencyKey: sessionId, sessionId, nodeId: "local", agentId: "summary-agent", claudeSessionId: null,
+        sessionType: "claude", prompt: "Question", clientId: null, status: "running",
+        createdAt: new Date(), updatedAt: new Date(), callerSessionId: null, predecessorSessionId: null,
+        callerInfo: { source: "system", email: "summary-owner@example.test" },
+      });
+      expect(await reads.getSession(sessionId)).toMatchObject({
+        summary_run: true, agent_owner_user_id: owner!.id, notify_completion: false,
+      });
+      await expect(requireTurn({ restricted: false }, reads, sessionId)).rejects.toMatchObject({ statusCode: 403 });
+      const list = await reads.listSessionsSummary({
+        limit: 20, offset: 0, allowedFolderIds: [""], summaryViewerId: caller!.id,
+      });
+      expect(list.sessions.some(row => row.session_id === sessionId)).toBe(false);
+      return { status: "completed" as const, raw: JSON.stringify({ available: true, link: { kind: "folder", id: "secret-folder" } }) };
+    });
+    const invoke = createSummaryInvocation({ sql, profileUse: profiles, run });
+    const actor = { user: caller!.id };
+    registerSummaryInvocationRoutes(app, { invokeSummary: invoke, resolvePerson: async () => ({ id: caller!.id }) });
+    registerAuditRoutes(app, {
+      sql,
+      resolvePerson: async request => {
+        const id = String(request.headers["x-fixture-person"]);
+        return { id, isAdmin: id === admin!.id };
+      },
+    });
+    const response = await app.inject({
+      method: "POST", url: "/api/agents/summary-agent/summary-invoke", payload: { request: "Question" },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ available: true });
+    const callingSession = "10000000-0000-4000-8000-000000000010";
+    await sql`INSERT INTO agent_profiles (agent_id, name, owner_user_id)
+      VALUES ('caller-agent', 'Caller', ${caller!.id})`;
+    await sql`INSERT INTO role_assignments (role_id, principal_kind, principal_id)
+      SELECT ${role!.id}, 'agent_profile', principal_id FROM agent_profiles WHERE agent_id = 'caller-agent'`;
+    await sql`INSERT INTO sessions (session_id, agent_id, created_by_user_id)
+      VALUES (${callingSession}, 'caller-agent', ${caller!.id})`;
+    const mcp = await executeMcpTool({ invokeSummary: invoke } as McpHostOptions, "invoke_summary_agent",
+      { agent_id: "summary-agent", request: "Agent question" },
+      { principal: "internal", callerSessionId: callingSession, nodeId: "local" });
+    expect(mcp.structuredContent).toEqual({ available: true });
+    run.mockResolvedValueOnce({ status: "completed", raw: "Raw confidential prose" });
+    expect(await invoke("summary-agent", "Invalid output", actor, "mcp")).toEqual({
+      status: 422, error: "Summary result validation failed",
+    });
+    await sql`UPDATE users SET disabled = true WHERE id = ${owner!.id}`;
+    expect(await invoke("summary-agent", "Disabled", actor, "web")).toMatchObject({ status: 403 });
+    await sql`UPDATE users SET disabled = false WHERE id = ${owner!.id}`;
+    await sql`UPDATE agent_profiles SET summary_mode = false WHERE agent_id = 'summary-agent'`;
+    expect(await invoke("summary-agent", "Summary off", actor, "web")).toMatchObject({ status: 403 });
+    await sql`UPDATE agent_profiles SET summary_mode = true, allow_host_and_knowledge = true WHERE agent_id = 'summary-agent'`;
+    expect(await invoke("summary-agent", "Host enabled", actor, "web")).toMatchObject({ status: 403 });
+    await sql`UPDATE agent_profiles SET allow_host_and_knowledge = false WHERE agent_id = 'summary-agent'`;
+    await sql`DELETE FROM role_assignments WHERE role_id = ${role!.id} AND principal_kind = 'user' AND principal_id = ${caller!.id}`;
+    expect(await invoke("summary-agent", "Use revoked", actor, "web")).toMatchObject({ status: 403 });
+    expect(run).toHaveBeenCalledTimes(3);
+    const audit = await sql`SELECT e.result, i.id::text AS id, i.raw_result, i.caller_user_id
+      FROM audit_entries e LEFT JOIN summary_invocations i
+        ON (i.audit_entry_id, i.audit_occurred_at) = (e.id, e.occurred_at)
+      WHERE action = 'summary.invoke' ORDER BY e.id`;
+    expect(audit.map(row => row.result)).toEqual(["allowed", "allowed", "failed", "failed", "failed", "failed", "failed"]);
+    expect(audit[1]?.caller_user_id).toBeNull();
+    expect(audit[2]?.raw_result).toBe("Raw confidential prose");
+    const raw = (id: string) => app.inject({
+      url: "/api/audit/summary-invocations/" + audit[2]?.id,
+      headers: { "x-fixture-person": id },
+    });
+    expect((await raw(caller!.id)).statusCode).toBe(404);
+    expect((await raw(admin!.id)).json().raw_result).toBe("Raw confidential prose");
+    expect((await raw(owner!.id)).json().raw_result).toBe("Raw confidential prose");
+  } finally {
+    await app.close();
+    await db.cleanup();
+  }
+});

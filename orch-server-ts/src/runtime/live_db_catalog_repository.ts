@@ -310,8 +310,9 @@ export function createLiveDbCatalogRepository(
     offset: number | null,
   ): Promise<LoadedSessionPage> {
     const sql = await sqlResolver.resolveSql();
+    const access = normalizeBoardAccess(input.access ?? { restricted: false });
+    const summaryViewer = folderPolicy(access)?.userId || null;
     if (input.feedDisplay === true) {
-      const access = normalizeBoardAccess(input.access ?? { restricted: false });
       const accessFolders = access.restricted
         ? await sessionResourceAccessRepository.listFoldersForAccess()
         : [];
@@ -326,6 +327,7 @@ export function createLiveDbCatalogRepository(
         LEFT JOIN folders f ON s.folder_id = f.id
         WHERE (s.folder_id IS NULL OR COALESCE(f.settings->>'excludeFromFeed', 'false') != 'true')
           AND COALESCE(s.session_type, 'claude') != 'llm'
+          AND (NOT ${access.restricted} OR NOT s.summary_run OR s.agent_owner_user_id::text = ${summaryViewer})
           AND (s.status = 'running' OR s.review_state = 'needs_review')
           AND (
             ${allowedFolderIds}::text[] IS NULL
@@ -340,6 +342,7 @@ export function createLiveDbCatalogRepository(
         LEFT JOIN folders f ON s.folder_id = f.id
         WHERE (s.folder_id IS NULL OR COALESCE(f.settings->>'excludeFromFeed', 'false') != 'true')
           AND COALESCE(s.session_type, 'claude') != 'llm'
+          AND (NOT ${access.restricted} OR NOT s.summary_run OR s.agent_owner_user_id::text = ${summaryViewer})
           AND (s.status = 'running' OR s.review_state = 'needs_review')
           AND (
             ${allowedFolderIds}::text[] IS NULL
@@ -384,6 +387,7 @@ export function createLiveDbCatalogRepository(
         FROM sessions s
         LEFT JOIN folders f ON s.folder_id = f.id
         WHERE s.session_id = ANY(${sessionIds}::text[])
+          AND (NOT ${access.restricted} OR NOT s.summary_run OR s.agent_owner_user_id::text = ${summaryViewer})
           AND (${folderId}::text IS NULL OR s.folder_id = ${folderId})
           AND (${sessionType}::text IS NULL OR s.session_type = ${sessionType})
           AND (${nodeId}::text IS NULL OR s.node_id = ${nodeId})
@@ -404,7 +408,6 @@ export function createLiveDbCatalogRepository(
           )
         ORDER BY s.updated_at DESC, s.session_id DESC
       `;
-      const access = normalizeBoardAccess(input.access ?? { restricted: false });
       const folders = access.restricted
         ? await sessionResourceAccessRepository.listFoldersForAccess()
         : [];
@@ -443,7 +446,7 @@ export function createLiveDbCatalogRepository(
       buildSessionBackendCatalog(options.registry, agentProfileRepository.snapshot()),
     );
     if (filters === null) return { sessions: [], total: 0 };
-    const filtersJson = sql.json(filters);
+    const filtersJson = sql.json(access.restricted ? { ...filters, summary_viewer: summaryViewer } : filters);
     const [countRows, sessionRows] = await Promise.all([
       sql`
         SELECT session_count(${filtersJson}::jsonb) AS count
@@ -645,15 +648,25 @@ function createSessionResourceAccessRepository(
       `;
       return new Map(rows.map(row => [String(row.key), nonEmptyStringOrNull(row.folder_id)]));
     },
+    async hiddenSummarySessionIds(sessionIds, viewerId) {
+      if (!sessionIds.length) return new Set<string>();
+      const sql = await sqlResolver.resolveSql();
+      const rows = await sql<{ session_id: string }[]>`
+        SELECT session_id FROM sessions WHERE session_id = ANY(${sessionIds}::text[])
+          AND summary_run AND agent_owner_user_id::text IS DISTINCT FROM ${viewerId}
+      `;
+      return new Set(rows.map(row => row.session_id));
+    },
     async getSessionAccessRecord(sessionId) {
       const sql = await sqlResolver.resolveSql();
       const rows = await sql`
-        SELECT session_id, folder_id, session_type,COALESCE(${effectiveSessionPerson(sql)},s.created_by_user_id) AS access_user_id FROM session_get(${sessionId}) s LIMIT 1
+        SELECT session_id, folder_id, session_type, summary_run, agent_owner_user_id, COALESCE(${effectiveSessionPerson(sql)},s.created_by_user_id) AS access_user_id FROM session_get(${sessionId}) s LIMIT 1
       `;
       const row = rows[0];
       if (row === undefined) return null;
       return {
         creator:String(row.access_user_id),
+        ...(row.summary_run === true && { summaryRun: true, summaryOwnerId: nonEmptyStringOrNull(row.agent_owner_user_id) }),
         sessionId: String(row.session_id ?? sessionId),
         folderId: nonEmptyStringOrNull(row.folder_id),
         sessionType: nonEmptyStringOrNull(row.session_type),

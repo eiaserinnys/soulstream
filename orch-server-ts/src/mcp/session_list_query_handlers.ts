@@ -1,3 +1,4 @@
+import { folderPolicy } from "../board/board_access.js";
 import { z } from "zod";
 import {
   ARCHIVE_THAW_WAIT_MS,
@@ -51,7 +52,8 @@ export const sessionListQueryHandlers = {
         const resolvedNodeId = node_id ?? node_name ?? null;
 
         const { sessions, total } = await runtime.db.listSessionsSummary({
-          ...(access.restricted && {allowedFolderIds: access.allowedFolderIds ?? []}),
+          ...(access.restricted && { allowedFolderIds: access.allowedFolderIds ?? [],
+            summaryViewerId: folderPolicy(access)?.userId || null }),
           search: search ?? null,
           limit: l,
           offset: c,

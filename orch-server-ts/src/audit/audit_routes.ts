@@ -6,6 +6,7 @@ import type { SqlClient } from "../control_plane/control_plane_types.js";
 export const auditRouteAuthRequirements = {
   "GET /api/audit/entries": true,
   "GET /api/audit/entries.csv": true,
+  "GET /api/audit/summary-invocations/:invocationId": true,
 } as const;
 
 export type AuditRouteOptions = {
@@ -75,6 +76,23 @@ export function registerAuditRoutes(app: FastifyInstance, { sql, resolvePerson, 
       }
     }
     return payload;
+  });
+
+  app.get<{ Params: { invocationId: string } }>("/api/audit/summary-invocations/:invocationId", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const person = await resolvePerson(request);
+    if (!person) return reply.code(401).send({ detail: "Authentication required" });
+    const id = z.guid().safeParse(request.params.invocationId);
+    if (!id.success) return reply.code(404).send({ detail: "Summary invocation not found" });
+    const [row] = await sql`
+      SELECT id, agent_profile_id, session_id, request_text, validated_result, raw_result, status
+      FROM summary_invocations
+      WHERE id = ${id.data}::uuid
+        AND (agent_owner_user_id = ${person.id}::uuid OR ${person.isAdmin})
+    `;
+    if (!row) return reply.code(404).send({ detail: "Summary invocation not found" });
+    await recordRead(request, "summary.result.read", "allowed", person.id);
+    return reply.send(row);
   });
 
   for (const csv of [false, true]) {

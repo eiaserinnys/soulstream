@@ -1,6 +1,6 @@
 import { guardRegistration } from "../../cards/detached_session.js";
 import { fixedName } from "../../session/main_pas.js";
-import { captureSteeringLaunchInvokers } from "../../session/steering_delivery_invoker.js";
+import { captureSteeringLaunchInvokers, summaryLaunchPrefix } from "../../session/steering_delivery_invoker.js";
 import {
   captureNodeStartupTargets, reconcileNodeStartup, mapReconciledSessionRow,
   type NodeStartupTarget, type ReconciledSessionRow,
@@ -177,6 +177,13 @@ export class SessionMutationRepository {
           ${sanitizedInput.reasoningEffort ?? null},
             ${sanitizedInput.callerInfo?.email ?? null}::text
         )
+      `;
+      await sql`
+        UPDATE sessions s SET summary_run = true, agent_owner_user_id = launch.user_ids[1],
+          notify_completion = false
+        FROM steering_launch_invokers launch
+        WHERE s.session_id = ${sanitizedInput.sessionId}
+          AND launch.launch_kind = 'session' AND launch.launch_id = ${summaryLaunchPrefix + sanitizedInput.sessionId}
       `;
       if (sanitizedInput.callerSessionId) {
         await captureSteeringLaunchInvokers(sql, "session", sanitizedInput.sessionId, sanitizedInput.callerSessionId);

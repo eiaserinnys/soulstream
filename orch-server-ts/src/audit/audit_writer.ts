@@ -40,7 +40,7 @@ async function insert(
   entry: AuditEntry,
   type: "change" | "sign_in" | "read" | "refused",
   occurredAt: Date,
-): Promise<AuditEntryKey> {
+): Promise<AuditEntryKey | undefined> {
   await tx`SELECT ensure_audit_entries_partition(${occurredAt})`;
   const [key] = await tx<AuditEntryKey[]>`
     INSERT INTO audit_entries (
@@ -59,7 +59,6 @@ async function insert(
     )
     RETURNING id::text AS id, occurred_at::text AS "occurredAt"
   `;
-  if (!key) throw new Error("Audit insert did not return a key");
   return key;
 }
 
@@ -67,7 +66,7 @@ export function recordChange(
   tx: LivePostgresSql | TransactionSql | PostgresQuerySql,
   entry: AuditEntry,
   type: "change" | "sign_in" = "change",
-): Promise<AuditEntryKey> {
+): Promise<AuditEntryKey | undefined> {
   return insert(tx as PostgresQuerySql, entry, type, new Date());
 }
 

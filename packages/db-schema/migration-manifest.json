@@ -280,6 +280,10 @@
     {
       "id": "070_personal_claude_accounts.sql",
       "sha256": "d0b753834c3eefc8b294594c177fefcccaba8760ea1e997d714f4f7a5dcd2969"
+    },
+    {
+      "id": "071_summary_agent_callers.sql",
+      "sha256": "e1312867b8996a02018ff423c03ef534d9ee8a354c426a92dcd616654919ad9c"
     }
   ]
 }

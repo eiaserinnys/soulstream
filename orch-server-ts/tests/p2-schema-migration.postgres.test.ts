@@ -1008,6 +1008,8 @@ it("adds summary storage without changing existing profiles or sessions", async 
   try {
     const migration = readFileSync(
       new URL("../../packages/db-schema/sql/migrations/068_summary_agents.sql", import.meta.url), "utf8",
+    ) + readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/071_summary_agent_callers.sql", import.meta.url), "utf8",
     );
     const shape = () => sql`SELECT table_name, column_name, data_type, is_nullable, column_default
       FROM information_schema.columns WHERE table_schema = current_schema()

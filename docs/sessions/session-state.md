@@ -850,6 +850,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/control_plane/repositories/node_startup_reconciliation.ts | 예 | 시작 정리에서 사라진 세션을 interrupted로 쓴다. |
 | src/control_plane/repositories/node_startup_reconciliation.ts | 예 | 시작 정리에서 살아 있는 세션을 running으로 되살린다. |
 | src/control_plane/repositories/session_mutation_repository.ts | 아니오 | card_id만 쓴다. |
+| src/control_plane/repositories/session_mutation_repository.ts | 아니오 | 서버가 예약한 요약 실행과 소유자를 등록한다. |
 | src/control_plane/repositories/session_mutation_repository.ts | 아니오 | worktree_id와 card_id만 쓴다. |
 | src/control_plane/repositories/session_mutation_repository.ts | 아니오 | 모델 선택 칸만 쓴다. |
 | src/control_plane/repositories/session_mutation_repository.ts | 예 | 노드 끊김 정리에서 interrupted와 검수 칸을 쓴다. |
@@ -939,7 +940,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/notifications/session_notification_sink.ts | 2 | 0 | 0 | 완료되거나 실패한 세션의 알림을 보낸다. 사용량 한도 종료는 제외한다. |
 | src/persistent-context/persistent_context_candidates.ts | 0 | 2 | 2 | 카드 상태. |
 | src/planner/planner_repository.ts | 0 | 0 | 1 | 카드 상태. |
-| src/production.ts | 5 | 0 | 0 | 세션 종료 판정과 노드 응답 상태. |
+| src/production.ts | 6 | 0 | 0 | 세션 종료 판정과 노드 응답 상태. |
 | src/push/expo_push_provider.ts | 1 | 0 | 0 | 푸시 티켓 상태. |
 | src/recurring-jobs/run_lifecycle.ts | 1 | 0 | 0 | 정기 작업 실행 상태. |
 | src/recurring-jobs/service.ts | 1 | 0 | 0 | 정기 작업 실행 상태와 세션 종료 판정. |
@@ -952,6 +953,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/schedule/schedule_repository.ts | 1 | 0 | 1 | 정기 작업 상태. |
 | src/session/child_session_check_repository.ts | 0 | 0 | 1 | 세션 상태 읽기. |
 | src/session/session_start_abort_repository.ts | 0 | 0 | 2 | 세션 상태 읽기. |
+| src/summary-agent/summary_invocation.ts | 1 | 0 | 0 | 완료된 실행 결과만 검증한다. |
 | src/session/recurring_session_creation.ts | 1 | 0 | 0 | 노드 응답 상태. |
 | src/session/session_action_command_errors.ts | 1 | 0 | 0 | 노드 응답 상태. |
 | src/session/session_background_schedule_errors.ts | 1 | 0 | 0 | 노드 응답 상태. |
@@ -974,7 +976,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/usage/session_statistics_usage_candidates.ts | 2 | 0 | 0 | 공급자 오류·사용 상태. |
 | src/usage/usage_summary_service.ts | 5 | 0 | 0 | 공급자 오류·사용 상태. |
 
-파일 98개, 비교 103줄, 목록 30줄, SQL 69줄이다.
+파일 99개, 비교 105줄, 목록 30줄, SQL 69줄이다.
 
 ## 다시 만들기
 

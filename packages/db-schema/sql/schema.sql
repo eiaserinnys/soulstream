@@ -1947,6 +1947,10 @@ BEGIN
     IF p_filters IS NOT NULL AND p_filters ? 'session_type' THEN
         q := q || ' AND session_type = ' || quote_literal(p_filters->>'session_type');
     END IF;
+    IF p_filters ? 'summary_viewer' THEN
+        q := q || format(' AND (NOT s.summary_run OR s.agent_owner_user_id = %L::uuid)',
+            p_filters->>'summary_viewer');
+    END IF;
     IF p_filters ? 'visible_folder_ids' THEN
         q := q || format(' AND COALESCE(s.folder_id, '''') = ANY(%L::text[])',
           ARRAY(SELECT jsonb_array_elements_text(p_filters->'visible_folder_ids')));
@@ -2039,6 +2043,10 @@ DECLARE
 BEGIN
     IF p_filters IS NOT NULL AND p_filters ? 'session_type' THEN
         q := q || ' AND session_type = ' || quote_literal(p_filters->>'session_type');
+    END IF;
+    IF p_filters ? 'summary_viewer' THEN
+        q := q || format(' AND (NOT s.summary_run OR s.agent_owner_user_id = %L::uuid)',
+            p_filters->>'summary_viewer');
     END IF;
     IF p_filters ? 'visible_folder_ids' THEN
         q := q || format(' AND COALESCE(s.folder_id, '''') = ANY(%L::text[])',
@@ -6261,3 +6269,5 @@ CREATE TABLE IF NOT EXISTS summary_invocations (
 
 CREATE INDEX IF NOT EXISTS idx_summary_invocations_audit_occurred_at
     ON summary_invocations (audit_occurred_at);
+
+ALTER TABLE summary_invocations ALTER COLUMN caller_user_id DROP NOT NULL;

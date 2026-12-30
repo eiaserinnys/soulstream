@@ -450,3 +450,30 @@ describe("page updates", () => {
     await expect(bob(request, event)).rejects.toThrow("lookup");
   });
 });
+
+it("hides summary updates and catalog entries from a viewer of the containing folder", async () => {
+  const request = {} as FastifyRequest;
+  const event = { type: "session_updated", agent_session_id: "summary", folderId: "shared" };
+  const catalog = { type: "catalog_updated", catalog: {
+    folders: [{ id: "shared" }],
+    sessions: { summary: { folderId: "shared" }, ordinary: { folderId: "shared" } },
+  } };
+  const subscriber = (restricted: boolean) => createSessionStreamEventFilter({
+    accessProvider: { resolveAccess: async () => ({ restricted, allowedFolderIds: ["shared"] }) },
+    repository: {
+      listFoldersForAccess: async () => [{ id: "shared" }],
+      getSessionAccessRecord: async () => ({
+        sessionId: "summary", folderId: "shared", summaryRun: true, summaryOwnerId: "owner",
+      }),
+      hiddenSummarySessionIds: async () => new Set(["summary"]),
+    },
+  });
+  expect(await subscriber(true)(request, event)).toBeNull();
+  expect(await subscriber(true)(request, catalog)).toMatchObject({
+    catalog: { sessions: { ordinary: { folderId: "shared" } } },
+  });
+  expect((await subscriber(true)(request, catalog))?.catalog).not.toMatchObject({
+    sessions: { summary: expect.anything() },
+  });
+  expect(await subscriber(false)(request, event)).toMatchObject({ agent_session_id: "summary" });
+});

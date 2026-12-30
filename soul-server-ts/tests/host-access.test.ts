@@ -42,3 +42,19 @@ it("validates branch membership before compilation", async () => {
   expect(keepAliveFetch).not.toHaveBeenCalled();
   expect(await readAtomRule(config, "rule", {} as never)).toBe("rule text");
 });
+
+it("restricts admin-owned summary runs to approved read tools", () => {
+  const summary = {
+    nonAdminOwner: false, profileAllowListed: false, summaryRun: true, requiredTier: "restricted" as const,
+  };
+  const tools = explicitTools(summary, "claude", agent, {});
+  expect(tools).toContain("get_card");
+  expect(tools).toContain("get_page_markdown");
+  expect(tools).not.toContain("ask_assistant");
+  expect(tools).not.toContain("create_agent_session");
+  expect(tools).not.toContain("add_card_note");
+  expect(explicitTools(summary, "claude", agent, {
+    allowedTools: ["mcp__soulstream__get_card", "mcp__soulstream__create_card"],
+    disallowedTools: ["mcp__soulstream__get_card"],
+  })).toEqual([]);
+});

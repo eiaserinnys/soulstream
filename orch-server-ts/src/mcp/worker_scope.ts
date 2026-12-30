@@ -30,7 +30,9 @@ export async function workerScope(
     if (args.tool === undefined && await options.isAskRun?.(id)) return;
     deny();
   };
-  await check(id, "use");
+  const summaryRun = typeof owner !== "string" && owner.summaryRun === true;
+  if (summaryRun && args.tool !== undefined) deny();
+  if (!summaryRun) await check(id, "use");
   const cards = async () =>
     (await options.cards.cardServiceProvider?.()) ?? deny();
   if (args.tool === undefined) {

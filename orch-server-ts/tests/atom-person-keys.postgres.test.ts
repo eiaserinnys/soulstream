@@ -9,7 +9,7 @@ import fastify from "fastify";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { openIsolatedPostgres, type IsolatedPostgres } from "./isolated_postgres_harness.js";
 import { registerAtomConnectionRoutes } from "../src/atom/atom_connection_routes.js";
-import { callAtomAsPerson, checkPersonKeys } from "../src/atom/atom_person_keys.js";
+import { callAtomAsPerson, checkPersonKeys, readAtomPageLinkAsPerson } from "../src/atom/atom_person_keys.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 
 let db: IsolatedPostgres;
@@ -26,6 +26,33 @@ beforeAll(async () => {
   registerAtomConnectionRoutes(app, { currentEmail: () => "owner@local", isAdminEmail: () => admin }, deps, issuer);
 }, 60000);
 afterAll(async () => { vi.unstubAllGlobals(); await app.close(); await db?.cleanup(); });
+
+it("never issues or changes an Atom key for a summary page read", async () => {
+  const [owner] = await db.sql<{ id: string }[]>`
+    INSERT INTO users (email, is_admin) VALUES ('atom-summary@example.test', true) RETURNING id
+  `;
+  const remote = vi.fn(async (target: URL | string, options: RequestInit) => {
+    expect(new URL(target).pathname).toBe("/mcp");
+    expect(JSON.parse(String(options.body)).params.name).toBe("compile_subtree");
+    return Response.json({ result: { content: [{ type: "text", text: "Atom content" }] } });
+  });
+  vi.stubGlobal("fetch", remote);
+  try {
+    const args = { node_id: randomUUID() };
+    expect(await readAtomPageLinkAsPerson(deps, owner!.id, args)).toEqual({ reason: "unavailable" });
+    expect(remote).not.toHaveBeenCalled();
+    await db.sql`INSERT INTO atom_person_keys (user_id, server_url, atom_person_id, atom_agent_id, atom_key_id, secret)
+      VALUES (${owner!.id}, ${url}, ${randomUUID()}, 'summary-person', ${randomUUID()}, 'existing-test-key')`;
+    expect(await readAtomPageLinkAsPerson(deps, owner!.id, args)).toHaveProperty("result");
+    expect(remote).toHaveBeenCalledTimes(1);
+    await db.sql`UPDATE atom_person_keys SET turned_off_at = now() WHERE user_id = ${owner!.id}`;
+    expect(await readAtomPageLinkAsPerson(deps, owner!.id, args)).toEqual({ reason: "unavailable" });
+    expect(remote).toHaveBeenCalledTimes(1);
+  } finally {
+    await db.sql`DELETE FROM atom_person_keys WHERE user_id = ${owner!.id}`;
+    vi.unstubAllGlobals();
+  }
+});
 
 it("reserves a shared account once, recovers lost replies and respects Admin revocation", async () => {
   const sql = db.sql;

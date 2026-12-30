@@ -205,6 +205,7 @@ function parseWorkerTurnAccess(
   const {
     nonAdminOwner,
     profileAllowListed,
+    summaryRun,
     requiredTier,
     scopedSteering,
     profiles,
@@ -223,6 +224,10 @@ function parseWorkerTurnAccess(
   if (typeof nonAdminOwner !== "boolean" || typeof profileAllowListed !== "boolean") {
     throw new Error(hostMessages().hostUnavailable);
   }
+  if ((summaryRun !== undefined && typeof summaryRun !== "boolean") ||
+      (summaryRun === true && (profileAllowListed || requiredTier !== "restricted"))) {
+    throw new Error(hostMessages().hostUnavailable);
+  }
   if (requiredTier !== undefined && requiredTier !== "restricted") {
     throw new Error(hostMessages().hostUnavailable);
   }
@@ -231,6 +236,7 @@ function parseWorkerTurnAccess(
     ...(deniedDeliveryIds ? { deniedDeliveryIds } : {}),
     nonAdminOwner,
     profileAllowListed,
+    ...(summaryRun === true ? { summaryRun } : {}),
     ...(scopedSteering === true ? { scopedSteering: true } : {}),
     requiredTier: nonAdminOwner ? "restricted" : requiredTier,
   };

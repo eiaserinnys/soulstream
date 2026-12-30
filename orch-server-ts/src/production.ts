@@ -1,4 +1,6 @@
 import { MainPas } from "./session/main_pas.js";
+import { createSummaryInvocation } from "./summary-agent/summary_invocation.js";
+import { setTimeout as waitForSummary } from "node:timers/promises";
 import { registerMultiUserRoutes } from "./admin/multi_user_routes.js";
 import { ensureHome, installHomeRetry, type FolderSync } from "./folders/homes.js";
 import { WebSseNotificationChannel } from "./notifications/web_sse_notification_channel.js";
@@ -1426,7 +1428,38 @@ export async function createLiveProductionApplication(
     cards: async () => (await cardDispatchRuntime.serviceProvider()).mcpRead,
     sessions: providers.cogitoRoutes.searchProvider,
   };
-  const app = createApp({
+  const invokeSummary = profileUse && createSummaryInvocation({
+    sql: productionSql,
+    profileUse,
+    async run(launch) {
+      const [home] = await productionSql<{ id: string }[]>`
+        SELECT f.id FROM folders f JOIN users u ON u.id = f.home_user_id
+        WHERE f.kind = 'home' AND u.email = ${launch.ownerEmail} AND NOT u.disabled
+      `;
+      const started = await executeCreateSessionRoute(providers.runtime.sessionCommandRoutes, SERVICE_CALLER, {
+        profile: launch.agentId,
+        folderId: home?.id,
+        prompt: launch.prompt,
+        notify_completion: false,
+        caller_info: { source: "system", email: launch.ownerEmail },
+      }, app.log,
+        launch.sessionId, launch.actor, undefined, home?.id);
+      if (started.status !== 201) return { status: "failed", raw: null };
+      const deadline = Date.now() + 120_000;
+      while (Date.now() < deadline) {
+        const [row] = await productionSql<{ status: string; last_assistant_text: string | null }[]>`
+          SELECT status, last_assistant_text FROM sessions WHERE session_id = ${launch.sessionId} AND summary_run
+        `;
+        if (row && isTerminalSessionStatus(row.status)) return {
+          status: row.status === "completed" ? "completed" : "failed", raw: row.last_assistant_text,
+        };
+        await waitForSummary(500);
+      }
+      return { status: "failed", raw: null };
+    },
+  });
+  const app: ReturnType<typeof createApp> = createApp({
+    ...(invokeSummary && { summaryInvocationRoutes: { invokeSummary, resolvePerson: resolveDashboardPerson } }),
     teamSearch,
     auditRoutes: { access: adminAccess, sql: productionSql, resolvePerson: resolveDashboardPerson },
     oauthRoutes: {
@@ -1500,6 +1533,7 @@ export async function createLiveProductionApplication(
       auth: { requireAuth: true, bearerToken: config.mcp_external_ingress_bearer_token!, allowedHosts: config.mcp_allowed_hosts! },
     } } : {}),
     ...buildProductionRouteOptions({
+      invokeSummary,
       personalMatches,
       webNotifications,
       backendPermissions,
@@ -2316,6 +2350,7 @@ function warningMessage(message: string, error: unknown): string {
 }
 
 type ProductionRouteOptionDeps = {
+  readonly invokeSummary?: ReturnType<typeof createSummaryInvocation>;
   readonly backendPermissions?: ReturnType<typeof createBackendPermissionResolver>;
   readonly turnAccounts?: (id:string, nodeId:string, deliveries?:readonly string[], identity?:string) => Promise<{owner: Awaited<ReturnType<SessionOwnerResolver>>; scopes: ExecutionAccounts["scopes"]; deniedDeliveryIds?: string[]}>;
   readonly resolveAuditSql?: () => Promise<SqlClient>;
@@ -2366,6 +2401,7 @@ type ProductionRouteOptionDeps = {
 };
 
 export function buildProductionRouteOptions({
+  invokeSummary,
   webNotifications,
   backendPermissions,
   turnAccounts,
@@ -2627,6 +2663,7 @@ export function buildProductionRouteOptions({
     ...(ephemeralLlmRoutes === undefined ? {} : { ephemeralLlmRoutes }),
     ...(folderControlPlaneServiceProvider ? {
       mcpHostRoutes: {
+        invokeSummary,
         librarian,
         teamSearch,
         ...(conversationSql && { askSql: conversationSql, isAskRun: (id: string) => isAskRun(conversationSql, id) }),
@@ -2816,18 +2853,24 @@ export function buildProductionRouteOptions({
         const turn = await turnAccounts?.(id, nodeId ?? String(session.node_id), deliveryIds, nodeId ? identity ?? "unknown" : "unknown");
         const owner = turn ? turn.owner : await resolveMcpSessionOwner?.(id, deliveryIds);
         const profile = typeof session.agent_id === "string" ? await providers.agentProfileRoutes.repository.get(session.agent_id) : null;
+        const summaryRun = session.summary_run === true;
+        if (summaryRun && (!profile?.summaryMode || profile.allow_host_and_knowledge === true || !owner || profile.ownerUserId !== owner.agentOwnerUserId)) {
+          throw new Error("Summary execution is unavailable");
+        }
         const isAdmin = owner && (owner.access ? !owner.access.restricted : await adminAccess.isAdminEmail(owner.ownerEmail));
         return {
           accountScopeByBackend: turn?.scopes,
-          ...(turn?.deniedDeliveryIds ? {deniedDeliveryIds: turn.deniedDeliveryIds} : {}),
+          ...(summaryRun && deliveryIds?.length ? { deniedDeliveryIds: [...deliveryIds] }
+            : turn?.deniedDeliveryIds ? { deniedDeliveryIds: turn.deniedDeliveryIds } : {}),
           nonAdminOwner: !isAdmin,
+          ...(summaryRun ? { summaryRun } : {}),
           ...(owner?.scopedSteering ? { scopedSteering: true } : {}),
           ...(completionRevision !== undefined && resolveAuditSql
             ? { scopedCompletion: await hasSteeringCompletionScope(await resolveAuditSql(), id, completionRevision) }
             : {}),
-          ...(!isAdmin ? { requiredTier: "restricted" as const } : {}),
-          ...(isAdmin ? { adminOwnerEmail: owner.ownerEmail } : {}),
-          profileAllowListed: profile?.allow_host_and_knowledge === true,
+          ...(!isAdmin || summaryRun ? { requiredTier: "restricted" as const } : {}),
+          ...(isAdmin && !summaryRun ? { adminOwnerEmail: owner.ownerEmail } : {}),
+          profileAllowListed: !summaryRun && profile?.allow_host_and_knowledge === true,
         };
       },
     },

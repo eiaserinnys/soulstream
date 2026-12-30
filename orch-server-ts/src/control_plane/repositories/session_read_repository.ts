@@ -14,6 +14,8 @@ type SessionSummaryQueryRow = HostSessionSummaryRow & {
 };
 
 export interface HostSessionRow extends Record<string, unknown> {
+  summary_run?: boolean;
+  agent_owner_user_id?: string | null;
   session_id: string;
   folder_id: string | null;
   card_id?: string | null;
@@ -200,6 +202,7 @@ export class SessionReadRepository {
     limit: number;
     offset: number;
     allowedFolderIds?: readonly string[];
+    summaryViewerId?: string | null;
     folderId?: string | null;
     nodeId?: string | null;
     period?: SessionReadPeriod;
@@ -238,6 +241,7 @@ export class SessionReadRepository {
               OR s.folder_id = ${params.folderId ?? null}
             )
             AND (${params.allowedFolderIds ?? null}::text[] IS NULL OR COALESCE(s.folder_id,'') = ANY(${params.allowedFolderIds ?? null}::text[]))
+            AND (${params.allowedFolderIds === undefined} OR NOT s.summary_run OR s.agent_owner_user_id::text = ${params.summaryViewerId ?? null})
             AND (
               ${params.nodeId ?? null}::text IS NULL
               OR s.node_id = ${params.nodeId ?? null}
@@ -313,6 +317,7 @@ export class SessionReadRepository {
             OR s.folder_id = ${params.folderId ?? null}
           )
           AND (${params.allowedFolderIds ?? null}::text[] IS NULL OR COALESCE(s.folder_id,'') = ANY(${params.allowedFolderIds ?? null}::text[]))
+          AND (${params.allowedFolderIds === undefined} OR NOT s.summary_run OR s.agent_owner_user_id::text = ${params.summaryViewerId ?? null})
           AND (
             ${params.nodeId ?? null}::text IS NULL
             OR s.node_id = ${params.nodeId ?? null}
@@ -440,6 +445,7 @@ export class SessionReadRepository {
         FROM sessions s
         LEFT JOIN folders f ON f.id = s.folder_id
         WHERE s.status = 'running'
+          AND (${params.allowedFolderIds === undefined} OR NOT s.summary_run)
           AND (${params.allowedFolderIds ?? null}::text[] IS NULL OR COALESCE(s.folder_id,'') = ANY(${params.allowedFolderIds ?? null}::text[]))
           AND (
             ${params.excludeSessionId ?? null}::text IS NULL
