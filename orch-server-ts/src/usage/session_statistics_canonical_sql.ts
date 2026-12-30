@@ -1,3 +1,4 @@
+import { usagePredicate } from "./usage_access.js";
 import type { FactDraft } from "./session_statistics_normalizer.js";
 import type {
   EventIngressQuerySql,
@@ -185,6 +186,11 @@ export async function createCanonicalSessionStatisticsFacts(
         state, selection_quality, owner_recorded_at, fact
       FROM unmatched_incomplete_owner_rows
     ) AS canonical_rows
+    ${options?.usageScope ? fragment`WHERE EXISTS (
+      SELECT 1 FROM scoped_facts f WHERE f.session_id=canonical_rows.session_id
+      AND f.event_id=COALESCE(canonical_rows.owner_event_id, canonical_rows.selection_event_id)
+      AND ${usagePredicate(fragment, options.usageScope.query, options.usageScope.viewer)}
+    )` : fragment``}
     ORDER BY session_id, row_kind, accounting_key NULLS FIRST,
       coalesce(candidate_event_id, owner_event_id, 0),
       coalesce(fact ->> 'part_key', '')

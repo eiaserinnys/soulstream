@@ -276,6 +276,14 @@
     "empty": "没有权限冲突。"
   },
   "stats": {
+    "payer": "付费人",
+    "group": "群组",
+    "account": "账户",
+    "every": "全部",
+    "historical": "启用多用户前",
+    "privateAccount": "个人账户",
+    "systemPayer": "系统",
+    "unavailableFilter": "不可用",
     "week": "按周",
     "month": "按月",
     "all": "全部",

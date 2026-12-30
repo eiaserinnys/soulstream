@@ -90,6 +90,8 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
         });
         return reply.code(403).send({ isError: true, detail: "Session owner required" });
       }
+      if (owner.access?.restricted && ["list_turn_usage", "summarize_turn_usage"].includes(request.params.tool))
+        return reply.code(403).send({ detail: "Tool unavailable to restricted sessions" });
       if (restricted?.ok) {
         if (!owner.access?.restricted || !session.agent_id)
           return reply.code(403).send({ detail: "Restricted session access required" });

@@ -97,6 +97,20 @@ it("uses distinct matching colors for the eleven roster models in bars and share
   expect(shares).not.toContain('var(--v3-text-tertiary)');
 });
 
+it("filters by historical payer, group and masked personal account", async () => {
+  request.mockResolvedValue(jsonResponse(overview(10,{attribution:{
+    payer:[{value:"before multi-user",label:"before multi-user"}],
+    group:[{value:"g1",label:"Design"}],
+    account:[{value:"personal account",label:"personal account"}],
+  }})));
+  await renderTab();
+  await chooseTabOption("비용 부담자","다중 사용자 도입 전");
+  await chooseTabOption("그룹","Design");
+  await chooseTabOption("계정","개인 계정");
+  expect(Object.fromEntries(requestUrl(request.mock.calls.at(-1)![0]).searchParams))
+    .toMatchObject({payer:"before multi-user",group:"g1",account:"personal account"});
+});
+
 function aggregate(totalTokens: number | null): UsageStatsAggregate {
   const metrics: UsageStatsMetrics = {
     input_total: null,

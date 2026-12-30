@@ -34,6 +34,9 @@ describe("EventReadRepository turn usage reads (real Postgres)", () => {
   beforeAll(async () => {
     h = await createPagePostgresHarness();
     repository = new EventReadRepository(h.sql);
+    await h.sql`CREATE TABLE session_statistics_facts (
+      session_id text, event_id bigint, part_key text, payer_kind text, payer_id text,
+      account_kind text, account_id text, PRIMARY KEY(session_id,event_id,part_key))`;
     await h.sql`ALTER TABLE sessions ADD COLUMN model_preset TEXT, ADD COLUMN client_id TEXT`;
     await h.sql`INSERT INTO sessions(session_id, display_name, node_id, agent_id, model_preset, created_at)
       VALUES

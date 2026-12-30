@@ -1,3 +1,4 @@
+import { scopedUsage } from "./usage_access.js";
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 import type { UsageStatsOverview } from "@soulstream/wire-schema/session-statistics";
 import { buildDailyDay, buildDailyOverview } from "./session_statistics_daily_merge.js";
@@ -46,14 +47,14 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
   }
 
   protected override async loadOverview(input: SessionStatisticsReadRequest) {
-    const prepared = await this.prepare(input, "overview");
+    const prepared = scopedUsage(input.query, input.viewer) ? null : await this.prepare(input, "overview");
     return prepared === null ? super.loadOverview(input)
       : { ...buildDailyOverview(prepared.read, prepared.days, this.modelCatalog.snapshot()),
         ...(prepared.unpreparedDays ? { unprepared_days: prepared.unpreparedDays } : {}) };
   }
 
   protected override async loadDay(input: SessionStatisticsReadRequest & { day: string }) {
-    const prepared = await this.prepare(input, "day");
+    const prepared = scopedUsage(input.query, input.viewer) ? null : await this.prepare(input, "day");
     return prepared === null ? super.loadDay(input)
       : buildDailyDay(prepared.read, prepared.days, input.day, this.modelCatalog.snapshot());
   }

@@ -3,6 +3,7 @@ import type {
 } from "../node/event_ingress_repository.js";
 
 export type SessionStatisticsCanonicalReadOptions = {
+  usageScope?: { query: import("@soulstream/wire-schema/session-statistics").UsageFilters; viewer?: import("./usage_access.js").UsageViewer };
   asOf: string;
   readPurpose:
     | { kind: "overview" }

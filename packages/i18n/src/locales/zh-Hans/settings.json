@@ -554,6 +554,9 @@
       "shortLabel": "节点部署与隔离",
       "description": "管理默认执行节点和受限会话隔离文档。"
     },
+    "usage_view_all": {
+      "label": "查看所有用量"
+    },
     "usage_stats": {
       "label": "会话统计",
       "description": "按时段查看令牌用量和按标价估算的费用。"

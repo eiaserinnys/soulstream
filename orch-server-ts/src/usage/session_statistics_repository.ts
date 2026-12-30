@@ -1,3 +1,4 @@
+import { scopedUsage, usageOptions } from "./usage_access.js";
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 import { SessionStatisticsDailyRepository } from "./session_statistics_daily_repository.js";
 import { zonedDate } from "./system_timezone.js";
@@ -151,7 +152,9 @@ export class SessionStatisticsRepository implements SessionStatisticsRepositoryP
             recordedAtFrom: period.recordedAtFrom,
             recordedAtBefore: period.recordedAtBefore,
           },
-          { asOf: input.asOf, readPurpose },
+          { asOf: input.asOf, readPurpose, ...(scopedUsage(input.query, input.viewer) && {
+            usageScope: {query: input.query, viewer: input.viewer}
+          }) },
         );
         costDecimals = await readSelectedCostDecimals(
           transaction,
@@ -167,6 +170,8 @@ export class SessionStatisticsRepository implements SessionStatisticsRepositoryP
       }
 
       return {
+        attribution: input.viewer && input.day === null
+          ? await usageOptions(transaction, input.viewer, period.recordedAtFrom, period.recordedAtBefore) : undefined,
         query: input.query,
         asOf: input.asOf,
         range: period.range,
@@ -192,7 +197,7 @@ async function readAuthorizedSessions(
     WITH authorized_sessions AS (
       SELECT session_id, folder_id, card_id
       FROM sessions
-      WHERE (NOT ${input.access.restricted}
+      WHERE (NOT ${input.access.restricted && !input.viewer}
         OR COALESCE(folder_id,'') = ANY(${sql.array(visibleFolderIds)}::text[]))
     )
     SELECT s.session_id, s.folder_id, s.card_id,
@@ -270,7 +275,7 @@ async function readAuthorizedEarliest(
   const rows = await sql<readonly EarliestSqlRow[]>`
     SELECT min(created_at) AS earliest_created_at
     FROM sessions
-    WHERE (NOT ${input.access.restricted}
+    WHERE (NOT ${input.access.restricted && !input.viewer}
       OR COALESCE(folder_id,'') = ANY(${sql.array(visibleFolderIds)}::text[]))
       AND created_at < ${input.asOf}::timestamptz
   `;

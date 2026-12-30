@@ -1,3 +1,4 @@
+import { usageViewer, type UsageViewer } from "../usage/usage_access.js";
 import { multiUserState } from "../settings/multi_user.js";
 import { settingsGrants } from "../admin/settings_grants.js";
 import type { AdminAccessProvider } from "../admin/admin_access.js";
@@ -36,6 +37,7 @@ import {
 
 
 export type DashboardAccess = {
+  readonly usageViewer?: UsageViewer;
   readonly restricted: boolean;
   readonly policy?: FolderPolicy;
   readonly allowedFolderIds: readonly string[];
@@ -81,6 +83,7 @@ export type CreateLiveDashboardAccessProviderOptions = {
 };
 
 export type DashboardAccessResolveContext = {
+  readonly usage?: boolean;
   readonly accessEmail?: string | null;
 };
 
@@ -164,7 +167,12 @@ export function createLiveDashboardAccessProvider(
       const email = identity.mode === "service_token"
         ? identity.accessEmail
         : identity.email;
-      return withProfileUse(accessForUser(await findUser(normalizeDashboardEmail(email))), { user: normalizeDashboardEmail(email) });
+      const user = await findUser(normalizeDashboardEmail(email));
+      const access = withProfileUse(accessForUser(user), { user: normalizeDashboardEmail(email) });
+      if (context?.usage && user && !user.disabled && repository.roleSql) {
+        return { ...access, usageViewer: await usageViewer(await repository.roleSql(), user.email) };
+      }
+      return access;
     },
     async userPayloadExtra(payload: AuthJwtPayload) {
       const email = normalizeDashboardEmail(payload.email);

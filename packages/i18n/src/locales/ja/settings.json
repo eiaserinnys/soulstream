@@ -554,6 +554,9 @@
       "shortLabel": "ノード配置と分離",
       "description": "既定の実行ノードと制限セッションの分離ドキュメントを管理します。"
     },
+    "usage_view_all": {
+      "label": "すべての使用量を表示"
+    },
     "usage_stats": {
       "label": "セッション統計",
       "description": "期間ごとのトークン数と定価換算額を表示します。"

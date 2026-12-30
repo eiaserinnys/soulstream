@@ -554,6 +554,9 @@
       "shortLabel": "노드 배치와 격리",
       "description": "기본 실행 노드와 제한 세션 격리 문서를 관리합니다."
     },
+    "usage_view_all": {
+      "label": "모든 사용량 보기"
+    },
     "usage_stats": {
       "label": "세션 통계",
       "description": "기간별 토큰과 정가 환산을 봅니다."
