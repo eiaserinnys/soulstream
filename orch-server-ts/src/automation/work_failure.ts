@@ -1,5 +1,11 @@
 import { automationContextSchema, type AutomationContext, type Sql } from "./types.js";
 import { buildWorkFailedDedupeKey, buildWorkFailedDistinctKey, emitAutomationEventTx } from "./outbox.js";
+import { resolveSessionTurnAutomationContext } from "./turn_context.js";
+import {
+  emitCardAdviceRecordedTx,
+  emitCardReviewOutcomeTx,
+  emitCardReviewRequestedTx,
+} from "./review_loop.js";
 import { isAssigneeError } from "../cards/card_assignee_error.js";
 
 function isRunning(status: string): boolean {
@@ -67,7 +73,37 @@ export async function automationTablesAvailable(sql: Sql): Promise<boolean> {
   }
 }
 
-type CardEventTarget = { id: string; folder_id: string; status: string; automation_context?: unknown };
+type CardEventTarget = {
+  id: string;
+  folder_id: string;
+  status: string;
+  automation_context?: unknown;
+  assignee_kind?: string | null;
+  assignee_session_id?: string | null;
+  outcome?: string | null;
+  external_refs?: unknown;
+};
+
+async function resolveActorTurnContext(sql: Sql, sessionId: string): Promise<AutomationContext | null> {
+  const resolved = await resolveSessionTurnAutomationContext(sql, sessionId);
+  return resolved ? { ...resolved, hop: resolved.hop + 1 } : null;
+}
+
+async function resolveWorkFailureContext(
+  sql: Sql,
+  sessionId: string,
+  cardContext: unknown,
+): Promise<AutomationContext | null> {
+  const resolved = await resolveSessionTurnAutomationContext(sql, sessionId);
+  if (resolved) return { ...resolved, hop: resolved.hop + 1 };
+  const [table] = await sql<{ present: boolean }[]>`
+    SELECT to_regclass('steering_active_turns') IS NOT NULL AS present`;
+  if (table?.present) {
+    const [turn] = await sql`SELECT 1 FROM steering_active_turns WHERE session_id=${sessionId} LIMIT 1`;
+    if (turn) return null;
+  }
+  return readAutomationContext(cardContext);
+}
 
 export async function emitWorkFailedEventTx(
   sql: Sql,
@@ -83,7 +119,7 @@ export async function emitWorkFailedEventTx(
     cardId: card.id,
     sessionId: failure.sessionId,
     actorKind: "system",
-    context: readAutomationContext(card.automation_context),
+    context: await resolveWorkFailureContext(sql, failure.sessionId, card.automation_context),
     payload: workFailurePayload(failure),
   });
 }
@@ -98,11 +134,16 @@ export async function emitCardStatusAutomationTx(
     actorId?: string | null;
     actorSessionId?: string | null;
     workFailure?: WorkFailure | null;
+    directPerson?: boolean;
+    operationType?: string;
+    operationPayload?: Record<string, unknown>;
   },
 ): Promise<void> {
   if (!(await automationTablesAvailable(sql))) return;
   const { card } = input;
-  const context = readAutomationContext(card.automation_context);
+  const context = input.actorSessionId
+    ? await resolveActorTurnContext(sql, input.actorSessionId)
+    : readAutomationContext(card.automation_context);
   const base = {
     subjectKind: "card",
     subjectId: card.id,
@@ -147,6 +188,21 @@ export async function emitCardStatusAutomationTx(
         payload: { from, to, reopened_from: from },
       });
     }
+    if (to === "review" || to === "supervisor_review") {
+      await emitCardReviewRequestedTx(sql, {
+        operationId: input.operationId,
+        previousStatus: from,
+        card,
+        actorKind: input.actorKind,
+        actorId: input.actorId ?? null,
+        actorSessionId: input.actorSessionId ?? null,
+        context,
+      });
+    }
+    if (to === "done") {
+      await emitCardReviewOutcomeTx(sql, { previousStatus: from, card });
+      await emitCardAdviceRecordedTx(sql, { previousStatus: from, card });
+    }
     if (isRunning(from) && ["review", "supervisor_review", "awaiting_verification", "done"].includes(to)) {
       await emitAutomationEventTx(sql, {
         ...base,
@@ -157,4 +213,25 @@ export async function emitCardStatusAutomationTx(
     }
   }
   if (input.workFailure) await emitWorkFailedEventTx(sql, card, input.workFailure);
+  const refs = Array.isArray(card.external_refs) ? card.external_refs : [];
+  const atomQuestion = refs.some(
+    (ref) => typeof ref === "object" && ref !== null
+      && (ref as Record<string, unknown>).kind === "question"
+      && (ref as Record<string, unknown>).system === "atom",
+  );
+  if (
+    input.directPerson && atomQuestion
+    && (input.operationType === "add_card_comment" || input.operationType === "answer_card_question")
+  ) {
+    const payload = input.operationPayload ?? {};
+    await emitAutomationEventTx(sql, {
+      ...base,
+      sourceDedupeKey: `${opKey}:librarian.reply_recorded`,
+      eventType: "librarian.reply_recorded",
+      payload: {
+        comment_id: typeof payload.comment_id === "string" ? payload.comment_id : null,
+        question_id: typeof payload.question_id === "string" ? payload.question_id : null,
+      },
+    });
+  }
 }

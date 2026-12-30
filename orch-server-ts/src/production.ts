@@ -1254,6 +1254,12 @@ export async function createLiveProductionApplication(
       sql: liveSql as unknown as AutomationSql,
       cards: async () => cardDispatchRuntime.serviceProvider(),
       warn: (message) => context.warn(`automation: ${message}`),
+      sendIntervention: (payload) =>
+        executeInterveneCommand(providers.runtime.sessionActionCommandRoutes, payload),
+      librarianChecks: () => ({
+        config: providers.adminUsersRoutes.provider.atomConnection?.config,
+        hostSecrets: () => modelPresetSecretReferences(modelCatalog).map(reference => reference.secretName),
+      }),
     }),
     warn: (message) => context.warn(`automation: ${message}`),
   });
