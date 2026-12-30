@@ -172,7 +172,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-${{ runner.arch }}-chromium-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Install Chromium
-        run: corepack pnpm --dir unified-dashboard exec playwright install --with-deps chromium
+        run: corepack pnpm --dir unified-dashboard exec playwright install --with-deps --only-shell chromium
 
       - name: Verify runner headroom before increasing concurrency
         run: |
@@ -528,7 +528,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-${{ runner.arch }}-chromium-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Install Chromium for dashboard smoke
-        run: corepack pnpm --dir unified-dashboard exec playwright install --with-deps chromium
+        run: corepack pnpm --dir unified-dashboard exec playwright install --with-deps --only-shell chromium
 
       - name: Run dashboard browser smoke
         run: corepack pnpm --dir unified-dashboard test:e2e:smoke
