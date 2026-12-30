@@ -73,6 +73,8 @@ export function AutomationRunsPanel({ rule, request }: { rule: AutomationRule; r
 
   useEffect(() => {
     const seq = ++seqRef.current;
+    setNextCursor(null);
+    setLoadingMore(false);
     setLoading(true);
     setError(null);
     setLoadMoreFailed(false);

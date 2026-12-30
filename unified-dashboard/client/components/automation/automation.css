@@ -330,3 +330,13 @@ html[data-solarized-light] .automation-workspace {
     display: inline-flex;
   }
 }
+
+.automation-workspace[data-mode="folder"][data-detail-open="false"] {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.automation-workspace[data-mode="folder"][data-detail-open="false"] [data-testid="automation-list-detail"] {
+  flex: none;
+  grid-template-rows: auto;
+}

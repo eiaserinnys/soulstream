@@ -88,7 +88,7 @@
     "runsTab": "실행 이력",
     "archive": "규칙 보관",
     "archiveTitle": "규칙을 보관할까요?",
-    "archiveDescription": "보관한 규칙은 목록에서 숨겨지고 실행되지 않습니다.",
+    "archiveDescription": "「{{name}}」 규칙을 보관하면 목록에서 숨겨지고 실행되지 않습니다.",
     "archiveConfirm": "보관",
     "version": "버전 {{version}}",
     "presetBadge": "프리셋 {{name}}",

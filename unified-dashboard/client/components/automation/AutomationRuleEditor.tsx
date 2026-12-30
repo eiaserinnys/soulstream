@@ -129,30 +129,21 @@ export function AutomationRuleEditor({
   useEffect(() => {
     if (!rule || lastRuleKeyRef.current === ruleKey) return;
     lastRuleKeyRef.current = ruleKey;
-    if (dirty || saving) return;
-    const nextDefinition = rule.revision?.definition ?? definition;
-    if (
-      rule.name === name
-      && rule.description === description
-      && rule.scopeKind === scopeKind
-      && rule.inheritToChildren === inherit
-      && rule.enabled === enabled
-      && JSON.stringify(nextDefinition) === definitionJson
-    ) return;
     const next = snapshotValues({
       name: rule.name,
       description: rule.description,
       scopeKind: rule.scopeKind,
       inherit: rule.inheritToChildren,
       enabled: rule.enabled,
-      definition: nextDefinition,
+      definition: rule.revision?.definition ?? definition,
     });
-    resetValues(next);
     setBaseline(next);
+    if (dirty || saving) return;
+    resetValues(next);
     setFieldErrors({});
     setIssues([]);
     setSummaryDetail(null);
-  }, [rule, ruleKey, dirty, saving, definitionJson, definition, name, description, scopeKind, inherit, enabled]);
+  }, [rule, ruleKey, dirty, saving, definition]);
 
   useEffect(() => {
     if (!focusPath || !rootRef.current) return;

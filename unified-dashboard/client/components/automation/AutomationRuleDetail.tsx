@@ -1,3 +1,4 @@
+import { Archive } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge, Button, Switch } from "@seosoyoung/soul-ui";
 import { DetailTabs } from "../../v3/DetailTabs";
@@ -64,8 +65,9 @@ export function AutomationRuleDetail({
         actions={(
           <>
             <div data-testid="automation-archive-button">
-              <Button type="button" variant="ghost" size="sm" onClick={onArchive}>
-                {t("automation.rule.archive")}
+              <Button type="button" variant="ghost" size="sm" onClick={onArchive} title={t("automation.rule.archive")}>
+                <Archive aria-hidden="true" className="size-4" />
+                <span>{t("automation.rule.archive")}</span>
               </Button>
             </div>
             <div className="automation-rule-switch">

@@ -1,0 +1,67 @@
+from playwright.sync_api import expect
+
+
+def register(state, fake_type, open_global, open_folder, open_runs, ready, layout, choose, allow):
+    def folder(page, ctx):
+        dialog, ws = open_folder(page, ctx, fake_type())
+        ready(ws)
+        combo = ws.get_by_role("combobox", name="분류 에이전트")
+        choose(page, combo, "분류 담당")
+        ws.locator('[data-rule-id="rule-preset"] [data-settings-list-row]').click()
+        ws.get_by_test_id("automation-back").click()
+        expect(combo).to_contain_text("분류 담당")
+        ws.evaluate("el => el.scrollTop = 0")
+        layout(page, ws)
+        return dialog
+
+    def header(rule):
+        def show(page, ctx):
+            dialog, ws = open_global(page, ctx, fake_type())
+            ready(ws)
+            ws.locator(f'[data-rule-id="{rule}"] [data-settings-list-row]').click()
+            expect(ws.locator(".automation-rule-detail header")).to_be_visible()
+            if rule == "rule-tripped":
+                run = ws.locator(".automation-health-run-id")
+                expect(run).to_be_visible()
+                assert run.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            layout(page, ws)
+            return dialog
+        return show
+
+    def more(failed):
+        def show(page, ctx):
+            fake = fake_type()
+            dialog, ws = open_runs(page, ctx, fake)
+            rows = ws.get_by_test_id("automation-run-row")
+            expect(rows).to_have_count(2)
+            loader = ws.get_by_test_id("automation-runs-autoloader")
+            detail = ws.get_by_test_id("automation-detail")
+            fake.hold_runs = True
+            detail.evaluate("el => el.scrollTop = el.scrollHeight")
+            expect(loader.get_by_role("status")).to_be_visible()
+            fake.hold_runs = False
+            combo = ws.get_by_role("combobox", name="실행 상태 필터")
+            choose(page, combo, "억제됨")
+            expect(rows).to_have_count(1)
+            fake.release_runs()
+            choose(page, combo, "전체 상태")
+            expect(rows).to_have_count(2)
+            detail.evaluate("el => el.scrollTop = el.scrollHeight")
+            expect(rows).to_have_count(3)
+            choose(page, combo, "억제됨")
+            expect(rows).to_have_count(1)
+            fake.hold_more = not failed
+            fake.fail_more = failed
+            choose(page, combo, "전체 상태")
+            expect(rows).to_have_count(2)
+            detail.evaluate("el => el.scrollTop = el.scrollHeight")
+            expect(loader.get_by_role("button" if failed else "status")).to_be_visible()
+            detail.evaluate("el => el.scrollTop = el.scrollHeight")
+            return dialog
+        return show
+
+    state("folder-list", folder, [390, 640, 1440])
+    state("global-short", header("rule-preset"), [390])
+    state("global-health", header("rule-tripped"), [390])
+    state("global-more-loading", more(False), [1440, 390])
+    state("global-more-error", more(True), [1440, 390], allow=allow)

@@ -18,11 +18,15 @@ export function AutomationBindingsCard({
   folderId,
   bindings,
   request,
+  draft,
+  onDraft,
   onSave,
 }: {
   folderId: string;
   bindings: FolderBindings;
   request?: typeof fetch;
+  draft?: string;
+  onDraft(value: string | undefined): void;
   onSave(patch: FolderBindingsPatch): Promise<FolderBindings | null>;
 }) {
   const { t } = useTranslation();
@@ -31,7 +35,7 @@ export function AutomationBindingsCard({
   const [agentsLoading, setAgentsLoading] = useState(true);
   const [agentsError, setAgentsError] = useState<string | null>(null);
   const [reloadAgents, setReloadAgents] = useState(0);
-  const [selected, setSelected] = useState<string>(bindings.bindings.triage ?? UNSET);
+  const selected = draft ?? bindings.bindings.triage ?? UNSET;
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
@@ -66,6 +70,7 @@ export function AutomationBindingsCard({
         expectedVersion: bindings.version,
         bindings: { triage: selected === UNSET ? null : selected },
       });
+      onDraft(undefined);
       setNotice({ tone: "success", text: t("automation.bindings.saved") });
     } catch (error) {
       if (error instanceof AutomationApiError && error.status === 409) {
@@ -103,7 +108,7 @@ export function AutomationBindingsCard({
           <div className="automation-field">
             <span className="automation-label">{triageLabel}</span>
             <ChoiceSelect label={triageLabel} value={selected} options={options}
-              onChange={value => { setSelected(value); setNotice(null); }} />
+              onChange={value => { onDraft(value); setNotice(null); }} />
             <p className="automation-hint">{t("automation.bindings.triageHint")}</p>
           </div>
           <div className="automation-bindings-foot">

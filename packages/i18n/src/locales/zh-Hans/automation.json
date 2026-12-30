@@ -88,7 +88,7 @@
     "runsTab": "运行历史",
     "archive": "归档规则",
     "archiveTitle": "要归档此规则吗？",
-    "archiveDescription": "归档后的规则将从列表中隐藏并停止运行。",
+    "archiveDescription": "归档“{{name}}”后，该规则将从列表中隐藏并停止运行。",
     "archiveConfirm": "归档",
     "version": "版本 {{version}}",
     "presetBadge": "预设 {{name}}",

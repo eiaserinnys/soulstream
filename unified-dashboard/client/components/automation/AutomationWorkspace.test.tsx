@@ -255,3 +255,86 @@ describe("AutomationWorkspace", () => {
     expect(preview).not.toContain('"value": "before"');
   });
 });
+
+it("names the archive target and closes confirmation when switching rules", async () => {
+  const server = new FakeAutomation({ rules: [makeRule({ id: "a", name: "첫 규칙" }), makeRule({ id: "b", name: "둘째 규칙" })] });
+  await view.render(<AutomationWorkspace mode="global" request={server.request} />);
+  await waitUntil(() => expect(rowByName("첫 규칙")).toBeTruthy());
+  await click(buttonByText("규칙 보관", view.container));
+  const panel = () => q('[data-testid="automation-archive-confirm"]');
+  const message = panel()?.textContent;
+  await click(rowByName("둘째 규칙"));
+  expect(panel()).toBeNull();
+  expect(message).toContain("첫 규칙");
+});
+
+it.each(["restore", "conflict"])("discards to the latest server revision after %s", async path => {
+  const rule = makeRule({ id: "rule-a", name: "원본", version: 2, activeRevisionId: "rev-2" });
+  const latest = revision({ ruleId: rule.id, revisionId: "rev-1", revisionNo: 1, definition: { ...definition(), cooldownSeconds: 1700 } });
+  const server = new FakeAutomation({ rules: [rule] });
+  server.revisions = [latest];
+  const close = vi.fn();
+  await view.render(<DraftHarness request={server.request} onClose={close} />);
+  const name = () => q<HTMLInputElement>('input[aria-label="이름"]')!;
+  await waitUntil(() => expect(name()?.value).toBe("원본"));
+  await typeInto(name(), "초안");
+  server.rules = [{ ...rule, name: "최신", description: "최신 설명", version: 3, revision: latest }];
+  if (path === "restore") {
+    await click(tab("리비전"));
+    await waitUntil(() => expect(q('[data-revision-id="rev-1"]')).toBeTruthy());
+    await click(buttonIn(q<HTMLElement>('[data-revision-id="rev-1"]')!, "복원")!);
+  } else {
+    server.intercept = method => method === "PUT" ? Response.json({}, { status: 409 }) : undefined;
+    await click(buttonByText("저장", view.container));
+  }
+  await waitUntil(() => expect(rowByName("최신")).toBeTruthy());
+  await click(tab("편집"));
+  expect(name().value).toBe("초안");
+  await click(buttonByText("취소", view.container));
+  expect(name().value).toBe("최신");
+  expect(q<HTMLTextAreaElement>('textarea[aria-label="설명"]')!.value).toBe("최신 설명");
+  expect(q('[data-testid="automation-json-preview"]')!.textContent).toContain('"cooldownSeconds": 1700');
+  server.intercept = () => undefined;
+  await typeInto(name(), "저장본");
+  await click(buttonByText("저장", view.container));
+  await waitUntil(() => expect(rowByName("저장본")).toBeTruthy());
+  await click(buttonByText("닫기", view.container));
+  expect(close).toHaveBeenCalled();
+});
+
+it("keeps a folder binding draft across narrow detail navigation", async () => {
+  const width = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(390);
+  try {
+    const server = new FakeAutomation({ rules: [makeRule({ id: "a", name: "첫 규칙" })] });
+    await view.render(<AutomationWorkspace mode="folder" folderId="folder-a" request={server.request} />);
+    const select = () => q<HTMLButtonElement>('[aria-label="분류 에이전트"]')!;
+    await waitUntil(() => expect(select()).toBeTruthy());
+    await pickSelect(select(), "분류 프로필");
+    await click(rowByName("첫 규칙"));
+    expect(select()).toBeNull();
+    await click(q<HTMLButtonElement>('[data-testid="automation-back"]')!);
+    await waitUntil(() => expect(select()?.textContent).toContain("분류 프로필"));
+  } finally { width.mockRestore(); }
+});
+
+it("paginates a new filter while the previous cursor is pending", async () => {
+  const server = new FakeAutomation({ rules: [makeRule({ id: "a", name: "첫 규칙" })] });
+  const pending = deferred<Response>();
+  server.intercept = (_, path, params) => {
+    if (!path.endsWith("/runs")) return;
+    if (params.state) return Response.json({ runs: [run({ runId: params.cursor ? "next" : "filtered" })], nextCursor: params.cursor ? null : "more" });
+    if (params.cursor) return pending.promise;
+    return Response.json({ runs: [run({ runId: "first" })], nextCursor: "old" });
+  };
+  await view.render(<AutomationWorkspace mode="global" request={server.request} />);
+  await waitUntil(() => expect(rowByName("첫 규칙")).toBeTruthy());
+  await click(tab("실행 이력"));
+  await waitUntil(() => expect(q('[data-run-id="first"]')).toBeTruthy());
+  await emitIntersect();
+  await pickSelect(q<HTMLButtonElement>('[aria-label="실행 상태 필터"]')!, "억제됨");
+  await waitUntil(() => expect(q('[data-run-id="filtered"]')).toBeTruthy());
+  pending.resolve(Response.json({ runs: [run({ runId: "obsolete" })], nextCursor: null }));
+  await emitIntersect();
+  await waitUntil(() => expect(q('[data-run-id="next"]')).toBeTruthy());
+  expect(q('[data-run-id="obsolete"]')).toBeNull();
+});

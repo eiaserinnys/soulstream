@@ -75,6 +75,7 @@ export function AutomationWorkspace({
   const [search, setSearch] = useState("");
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>("all");
   const [stateFilter, setStateFilter] = useState<StateFilter>("all");
+  const [bindingDraft, setBindingDraft] = useState<{ folderId: string; value: string } | null>(null);
   const [archiving, setArchiving] = useState<AutomationRule | null>(null);
   const [focusTicket, setFocusTicket] = useState(0);
 
@@ -168,6 +169,7 @@ export function AutomationWorkspace({
   };
 
   const commitSelect = (ruleId: string) => {
+    setArchiving(null);
     rememberScroll();
     setSelectedId(ruleId);
     setCreating(null);
@@ -188,6 +190,7 @@ export function AutomationWorkspace({
 
   const startCreate = (presetId?: string) => {
     const proceed = () => {
+      setArchiving(null);
       rememberScroll();
       focusRuleBackRef.current = selectedId;
       setCreateSeq(value => value + 1);
@@ -207,6 +210,7 @@ export function AutomationWorkspace({
   const handleBack = () => {
     const targetId = focusRuleBackRef.current ?? selectedId;
     const proceed = () => {
+      setArchiving(null);
       rememberScroll();
       setCreating(null);
       setTab("edit");
@@ -421,7 +425,7 @@ export function AutomationWorkspace({
           {archiving ? (
             <div ref={archivePanelRef} className="automation-confirm" data-testid="automation-archive-confirm" role="group" aria-label={t("automation.rule.archiveTitle")}>
               <p className="automation-confirm-title">{t("automation.rule.archiveTitle")}</p>
-              <p className="automation-confirm-desc">{t("automation.rule.archiveDescription")}</p>
+              <p className="automation-confirm-desc">{t("automation.rule.archiveDescription", { name: archiving.name })}</p>
               <div className="automation-confirm-actions">
                 <Button type="button" variant="ghost" onClick={cancelArchive}>
                   {t("automation.common.cancel")}
@@ -441,6 +445,8 @@ export function AutomationWorkspace({
           folderId={folderId}
           bindings={bindings}
           request={request}
+          draft={bindingDraft?.folderId === folderId ? bindingDraft.value : undefined}
+          onDraft={value => setBindingDraft(value === undefined ? null : { folderId, value })}
           onSave={saveBindings}
         />
       ) : null}

@@ -4,8 +4,9 @@ import atexit, json, re, sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "scripts" / "visual-check"))
+sys.path[:0] = [str(ROOT / "scripts" / "visual-check"), str(Path(__file__).parent)]
 from playwright.sync_api import expect
+from card3463_automation_navigation import register
 from settings_i18n import start_vite
 from settings_toolbar_fakes import Fake
 NO_SERVICE_WORKER = """Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { addEventListener() {}, removeEventListener() {}, register: async () => ({ update: async () => {}, addEventListener() {} }) } });"""
@@ -152,8 +153,8 @@ class AutomationFake(Fake):
             if rest == [] and method == "DELETE":
                 rule["archived"] = True; self.rules.pop(rid, None); return route.fulfill(json={"rule": rule})
         if tail == "/runs" and method == "GET":
-            if self.hold_runs: self.held_runs.append(route); return
-            if self.fail_runs: return route.fulfill(status=503, json={"detail": "실행 이력을 읽지 못했습니다."})
+            if self.hold_runs or (getattr(self, "hold_more", False) and "cursor=" in route.request.url): self.held_runs.append(route); return
+            if self.fail_runs or (getattr(self, "fail_more", False) and "cursor=" in route.request.url): return route.fulfill(status=503, json={"detail": "실행 이력을 읽지 못했습니다."})
             return route.fulfill(json=self.runs_payload(route.request.url))
         if tail.startswith("/runs/") and tail.endswith("/replay") and method == "POST":
             if self.hold_replay: self.held_replay.append(route); return
@@ -432,7 +433,7 @@ def global_archive_confirm(page, ctx):
     if ws.get_attribute("data-detail-open") == "false":
         ws.locator('[data-rule-id="rule-tripped"] [data-settings-list-row]').click(); expect(ws.get_by_test_id("automation-detail")).to_be_visible()
     ws.get_by_test_id("automation-archive-button").locator("button").click(); confirm = ws.get_by_test_id("automation-archive-confirm"); expect(confirm).to_be_visible()
-    wait_focus(page, """() => document.activeElement?.textContent?.trim() === '취소'"""); confirm.get_by_role("textbox").count(); layout(page, ws); return dialog
+    wait_focus(page, """() => document.activeElement?.textContent?.trim() === '취소'"""); expect(confirm).to_contain_text("빌드 실패 반복 대응"); layout(page, ws); return dialog
 def global_dirty_draft(page, ctx):
     fake = AutomationFake(); dialog, ws = open_global(page, ctx, fake); ready(ws); name = ws.locator('input[aria-label="이름"]'); name.fill("임시 이름"); value = ws.locator('input[aria-label="값"]'); value.fill("null, ci_fix, extra"); advanced = ws.get_by_test_id("automation-advanced"); advanced.locator("summary").click(); cooldown = ws.locator('input[aria-label="쿨다운(초)"]'); cooldown.fill("7200"); detail = ws.get_by_test_id("automation-detail"); detail.evaluate("el => el.scrollTop = 176"); ws.get_by_role("tab", name="리비전", exact=True).evaluate("el => el.click()"); expect(ws.get_by_test_id("automation-revision-row")).to_have_count(3, timeout=10000)
     ws.get_by_role("tab", name="실행 이력", exact=True).evaluate("el => el.click()"); expect(ws.get_by_test_id("automation-runs-loading")).to_have_count(0, timeout=10000); ws.get_by_role("tab", name="편집", exact=True).evaluate("el => el.click()"); expect(name).to_have_value("임시 이름"); assert value.input_value() == "null, ci_fix, extra"; expect(advanced).to_have_attribute("open", ""); assert cooldown.input_value() == "7200"; assert detail.evaluate("el => el.scrollTop") == 176; ws.locator('[data-rule-id="rule-tripped"] [data-settings-list-row]').click(); leave = dialog.locator('.agent-save-bar[role="alert"]'); expect(leave).to_contain_text("빌드 실패 반복 대응")
@@ -495,4 +496,5 @@ def scenario(probe):
     probe.use_button_shape("square"); process, base = start_vite(); atexit.register(lambda: (process.terminate(), process.wait(timeout=20))); probe.base_url = probe.base_url or base; probe.context_options(locale="ko-KR", timezone_id="Asia/Seoul", reduced_motion="reduce", service_workers="block"); S = lambda name, fn, widths, themes=("dark",), allow=BASE_ALLOW: probe.state(name, fn, widths=widths, themes=list(themes), allow=allow, reuse_key=None); S("global-overview", global_overview, [1440], ("light", "dark")); S("global-overview-768", global_overview_768, [768]); S("global-mobile", global_mobile, [390], ("dark", "light")); S("global-keyboard", global_keyboard, [1440])
     S("global-resize", global_resize, [1440]); S("global-loading", global_loading, [1440, 390]); S("global-load-error", global_load_error, [1440], allow=BASE_ALLOW + CONSOLE_ALLOW); S("global-edit-422", global_edit_422, [1440], ("light", "dark")); S("global-tripped-revisions", global_tripped_revisions, [1440]); S("global-editor-conditions", global_editor_conditions, [1440, 390], ("light",)); S("global-editor-top", global_editor_top, [1440, 390]); S("global-action-top", global_action_top, [1440, 390]); S("global-runs", global_runs, [1440], ("light", "dark")); S("global-runs-768", global_runs_768, [768]); S("global-runs-mobile", global_runs_mobile, [390])
     S("global-runs-403", global_runs_403, [1440], allow=BASE_ALLOW + CONSOLE_ALLOW); S("global-runs-error-retry", global_runs_error_retry, [1440], allow=BASE_ALLOW + CONSOLE_ALLOW); S("global-runs-loading", global_runs_loading, [1440]); S("global-runs-replay-loading", global_runs_replay_loading, [1440]); S("global-kill-confirm", global_kill_confirm, [1440, 390]); S("global-kill-stopped", global_kill_stopped, [1440, 390]); S("global-kill-resumed", global_kill_resumed, [1440, 390]); S("global-archive-confirm", global_archive_confirm, [1440, 390]); S("global-dirty-draft", global_dirty_draft, [1440]); S("global-new-rule-form", global_new_rule_form, [1440])
-    S("global-selection", global_selection, [1440]); S("folder-new-rule-form", folder_new_rule_form, [1440]); S("folder-empty-cta", folder_empty_cta, [640]); S("folder-empty-preset-422", folder_empty_preset_422, [640]); S("folder-empty-preset-saved", folder_empty_preset_saved, [1440]); S("folder-bindings", folder_bindings, [1440, 640], allow=BASE_ALLOW + CONSOLE_ALLOW); S("folder-narrow-back", folder_narrow_back, [640, 768]); S("folder-kill-confirm", folder_kill_confirm, [640], ("dark", "light")); S("folder-kill-switch", folder_kill_switch, [640, 1440]); S("folder-global-stopped", folder_global_stopped, [640]); S("folder-mobile", folder_mobile, [390]); S("folder-dirty-close", folder_dirty_close, [640])
+    S("global-selection", global_selection, [1440]); S("folder-new-rule-form", folder_new_rule_form, [1440]); S("folder-empty-cta", folder_empty_cta, [640]); S("folder-empty-preset-422", folder_empty_preset_422, [640]); S("folder-empty-preset-saved", folder_empty_preset_saved, [1440]); S("folder-bindings", folder_bindings, [1440, 640], allow=BASE_ALLOW + CONSOLE_ALLOW); S("folder-narrow-back", folder_narrow_back, [640, 768]); S("folder-kill-confirm", folder_kill_confirm, [640, 1440], ("dark", "light")); S("folder-kill-switch", folder_kill_switch, [640, 1440]); S("folder-global-stopped", folder_global_stopped, [640]); S("folder-mobile", folder_mobile, [390]); S("folder-dirty-close", folder_dirty_close, [640])
+    register(S, AutomationFake, open_global, open_folder, global_runs_open, ready, layout, choose_option, BASE_ALLOW + CONSOLE_ALLOW)
