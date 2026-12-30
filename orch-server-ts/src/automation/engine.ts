@@ -401,7 +401,7 @@ export class AutomationEngine {
       await this.transaction(async (tx) => {
         const [rule] = await tx<RuleRow[]>`
           SELECT * FROM automation_rules WHERE rule_id=${run.rule_id} FOR UPDATE`;
-        if (!rule || rule.health_state !== "healthy" || rule.archived_at !== null) {
+        if (!rule || !rule.enabled || rule.health_state !== "healthy" || rule.archived_at !== null) {
           await tx`UPDATE automation_runs SET state='suppressed', suppress_reason='rule_unhealthy',
             finished_at=now(), updated_at=now() WHERE run_id=${run.run_id}`;
           return;

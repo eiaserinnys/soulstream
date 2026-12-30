@@ -1,5 +1,4 @@
-import type { AutomationContext, AutomationSettings, EventRow, RunRow } from "../types.js";
-import { automationContextSchema } from "../types.js";
+import { automationContextSchema, type AutomationContext, type AutomationSettings, type EventRow, type RunRow } from "../types.js";
 import type { CreateLinkedCardEvent } from "./create_linked_card.js";
 
 export function eventContextFrom(event: EventRow): AutomationContext {

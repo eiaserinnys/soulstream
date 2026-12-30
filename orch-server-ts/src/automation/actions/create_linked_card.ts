@@ -1,6 +1,5 @@
 import type { RepositorySql } from "../../cards/control_plane/card_types.js";
-import type { Action, AutomationContext, Sql } from "../types.js";
-import { folderAutomationBindingsSchema } from "../types.js";
+import { folderAutomationBindingsSchema, type Action, type AutomationContext, type Sql } from "../types.js";
 import { renderTemplate } from "../ast.js";
 
 export type CreateLinkedCardInput = {

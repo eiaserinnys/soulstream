@@ -511,7 +511,7 @@ export class CardControlPlaneService {
           legacyRefs);
         const [card]=await sql<Pick<CardRow, "id" | "number" | "title">[]>`INSERT INTO cards(id,folder_id,position_key,queue_position_key,title,request,brief,attachments,attachment_refs,status,
           assignee_kind,assignee_agent_id,assignee_session_id,assignee_user_id,node_id,model_preset,
-          created_session_id,created_event_id,updated_session_id,updated_event_id,close_when,review_session_id,created_by_user_id)
+          created_session_id,created_event_id,updated_session_id,updated_event_id,close_when,review_session_id,created_by_user_id,automation_context)
           VALUES(${id},${params.folderId},${position},${queuePosition},${params.title},${params.request},${params.brief ?? ""},${sql.json(params.attachments ?? [])},${sql.json(refs)},${initial.status},
           ${initial.assignee_kind},${initial.assignee_agent_id},${initial.assignee_session_id},${initial.assignee_user_id},${params.nodeId ?? null},${params.modelPreset ?? null},
           ${params.actorSessionId},${eventId},${params.actorSessionId},${eventId},${params.closeWhen ?? "review"},
@@ -519,8 +519,7 @@ export class CardControlPlaneService {
             (SELECT ${effectiveSessionPerson(sql)} FROM sessions s
               WHERE s.session_id=${params.actorSessionId} AND NULLIF(btrim(${params.actorUserId ?? null}), '') IS NULL),
             creation_owner(${params.actorUserId ?? null},${params.actorSessionId})
-          )) RETURNING id,number,title`;
-        if (params.automationContext) await sql`UPDATE cards SET automation_context=${sql.json(params.automationContext)} WHERE id=${id}`;
+          ),${params.automationContext ? sql.json(params.automationContext) : null}) RETURNING id,number,title`;
         if (params.dependsOn !== undefined) await replaceCardDependencies(sql,id,params.dependsOn,params.allowedFolderIds);
         if(team) await writeAtomRefs(sql,id,[{system:"atom",kind:"team",id:team.privateId??id}]);
         if (librarian) await linkQuestion(sql,id,librarian.ids);

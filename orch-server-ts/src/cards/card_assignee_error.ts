@@ -31,7 +31,7 @@ export async function blockAssigneeError(
   const blockedDetail = auth ? "제공업체 로그인이 만료되었습니다. 다시 로그인하면 자동으로 이어집니다." : reason ?? `담당 세션이 오류로 끝났습니다(${session.termination_reason ?? null})${detail}`;
   try {
     await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id, status: "blocked",
-      blockedKind: "no_report", blockedDetail, expectedVersion: card.version, workFailure: workFailure ?? null });
+      blockedKind: "no_report", blockedDetail, expectedVersion: card.version, ...(workFailure ? { workFailure } : {}) });
   } catch (error) {
     warn(`card ${card.id} assignee error block skipped: ${String(error)}`);
     return;

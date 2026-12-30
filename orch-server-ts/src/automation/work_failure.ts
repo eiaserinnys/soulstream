@@ -1,5 +1,4 @@
-import type { AutomationContext, Sql } from "./types.js";
-import { automationContextSchema } from "./types.js";
+import { automationContextSchema, type AutomationContext, type Sql } from "./types.js";
 import { buildWorkFailedDedupeKey, buildWorkFailedDistinctKey, emitAutomationEventTx } from "./outbox.js";
 import { isAssigneeError } from "../cards/card_assignee_error.js";
 
