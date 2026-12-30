@@ -3,10 +3,8 @@ import {
   authorizeAutomation,
   catalogResponse,
   getCardAutomationState,
-  getFolderAutomationBindings,
   listCardReviewVerdicts,
   putCardAutomationHead,
-  putFolderAutomationBindings,
   resetCardAutomationState,
   sendError,
   serviceContext,
@@ -26,6 +24,28 @@ import {
   validateAutomationRuleDefinition,
 } from "./rule_service.js";
 import {
+  approveAutomationRevision,
+  createAutomationProposal,
+  getAutomationRevisionDiff,
+  rejectAutomationRevision,
+} from "./proposal_service.js";
+import {
+  getAutomationProcessView,
+  putAutomationProcessView,
+} from "./process_view.js";
+import {
+  evaluateCardPublishGate,
+  getFolderAutomationBindings,
+  getFolderAutomationPolicies,
+  getRecurringAutomationFacade,
+  putCardOwnerReviewRequired,
+  putFolderAutomationBindings,
+  putFolderAutomationPolicies,
+  recordCardOwnerOverride,
+  recordCardReviewVerdict,
+  setRecurringAutomationFacadeEnabled,
+} from "./publish_gate.js";
+import {
   getAutomationKillSwitch,
   getAutomationRun,
   listAutomationRuns,
@@ -33,6 +53,7 @@ import {
   replayAutomationRun,
   updateAutomationKillSwitch,
 } from "./run_service.js";
+import { simulateAutomationEvent } from "./simulation.js";
 
 const base = "/api/settings/automation";
 
@@ -59,6 +80,21 @@ export const automationSettingsRouteAuthRequirements = {
   [`GET ${base}/shadow/comparisons`]: true,
   [`PUT ${base}/cards/:cardId/head`]: true,
   [`GET ${base}/cards/:cardId/verdicts`]: true,
+  [`POST ${base}/rules/:ruleId/proposals`]: true,
+  [`GET ${base}/rules/:ruleId/revisions/:revisionId/diff`]: true,
+  [`POST ${base}/rules/:ruleId/revisions/:revisionId/approve`]: true,
+  [`POST ${base}/rules/:ruleId/revisions/:revisionId/reject`]: true,
+  [`POST ${base}/simulate`]: true,
+  [`GET ${base}/process-view`]: true,
+  [`PUT ${base}/folders/:folderId/process-view`]: true,
+  [`GET ${base}/folders/:folderId/policies`]: true,
+  [`PUT ${base}/folders/:folderId/policies`]: true,
+  [`POST ${base}/cards/:cardId/overrides`]: true,
+  [`PUT ${base}/cards/:cardId/owner-review-required`]: true,
+  [`POST ${base}/cards/:cardId/verdicts`]: true,
+  [`POST ${base}/cards/:cardId/publish-gate/evaluate`]: true,
+  [`GET ${base}/recurring-facade`]: true,
+  [`PUT ${base}/recurring-facade/:jobId/enabled`]: true,
 } as const;
 
 type RouteHandler = (
@@ -180,5 +216,76 @@ export function registerAutomationSettingsRoutes(
   app.get(`${base}/cards/:cardId/verdicts`, wrap(async (request, _reply, context) => {
     const { cardId } = request.params as { cardId: string };
     return listCardReviewVerdicts(context, cardId, request.query);
+  }));
+
+  app.post(`${base}/rules/:ruleId/proposals`, wrap(async (request, reply, context) => {
+    const { ruleId } = request.params as { ruleId: string };
+    const result = await createAutomationProposal(context, ruleId, request.body);
+    reply.code(201);
+    return result;
+  }));
+
+  app.get(`${base}/rules/:ruleId/revisions/:revisionId/diff`, wrap(async (request, _reply, context) => {
+    const { ruleId, revisionId } = request.params as { ruleId: string; revisionId: string };
+    return getAutomationRevisionDiff(context, ruleId, revisionId);
+  }));
+
+  app.post(`${base}/rules/:ruleId/revisions/:revisionId/approve`, wrap(async (request, _reply, context) => {
+    const { ruleId, revisionId } = request.params as { ruleId: string; revisionId: string };
+    return approveAutomationRevision(context, ruleId, revisionId, request.body);
+  }));
+
+  app.post(`${base}/rules/:ruleId/revisions/:revisionId/reject`, wrap(async (request, _reply, context) => {
+    const { ruleId, revisionId } = request.params as { ruleId: string; revisionId: string };
+    return rejectAutomationRevision(context, ruleId, revisionId, request.body);
+  }));
+
+  app.post(`${base}/simulate`, wrap(async (request, _reply, context) =>
+    simulateAutomationEvent(context, request.body)));
+
+  app.get(`${base}/process-view`, wrap(async (request, _reply, context) =>
+    getAutomationProcessView(context, request.query)));
+
+  app.put(`${base}/folders/:folderId/process-view`, wrap(async (request, _reply, context) => {
+    const { folderId } = request.params as { folderId: string };
+    return putAutomationProcessView(context, folderId, request.body);
+  }));
+
+  app.get(`${base}/folders/:folderId/policies`, wrap(async (request, _reply, context) => {
+    const { folderId } = request.params as { folderId: string };
+    return getFolderAutomationPolicies(context, folderId);
+  }));
+
+  app.put(`${base}/folders/:folderId/policies`, wrap(async (request, _reply, context) => {
+    const { folderId } = request.params as { folderId: string };
+    return putFolderAutomationPolicies(context, folderId, request.body);
+  }));
+
+  app.post(`${base}/cards/:cardId/overrides`, wrap(async (request, _reply, context) => {
+    const { cardId } = request.params as { cardId: string };
+    return recordCardOwnerOverride(context, cardId, request.body);
+  }));
+
+  app.put(`${base}/cards/:cardId/owner-review-required`, wrap(async (request, _reply, context) => {
+    const { cardId } = request.params as { cardId: string };
+    return putCardOwnerReviewRequired(context, cardId, request.body);
+  }));
+
+  app.post(`${base}/cards/:cardId/verdicts`, wrap(async (request, _reply, context) => {
+    const { cardId } = request.params as { cardId: string };
+    return recordCardReviewVerdict(context, cardId, request.body);
+  }));
+
+  app.post(`${base}/cards/:cardId/publish-gate/evaluate`, wrap(async (request, _reply, context) => {
+    const { cardId } = request.params as { cardId: string };
+    return evaluateCardPublishGate(context, cardId, request.body);
+  }));
+
+  app.get(`${base}/recurring-facade`, wrap(async (request, _reply, context) =>
+    getRecurringAutomationFacade(context, request.query, options)));
+
+  app.put(`${base}/recurring-facade/:jobId/enabled`, wrap(async (request, _reply, context) => {
+    const { jobId } = request.params as { jobId: string };
+    return setRecurringAutomationFacadeEnabled(context, jobId, request.body, options);
   }));
 }

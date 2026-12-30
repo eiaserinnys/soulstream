@@ -1,83 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { presets, validateRuleDefinition } from "./catalog.js";
-import { buildLibrarian, buildThreeFailures } from "./presets.js";
-import { createRevision, createRule, updateRule } from "./repository.js";
+import { validateRuleDefinition } from "./catalog.js";
+import { parseDefinition, parsePreset, pendingProposalMap, presetDefinition } from "./proposal_service.js";
+import { createRevision, createRule, loadRevision, lockRule, updateRule } from "./repository.js";
 import {
   HttpError,
   invalid,
-  iso,
+  lastFailedRunMap,
   parseOrThrow,
   recordAutomationAudit,
   serializeRevision,
   serializeRule,
   zodIssues,
   type AutomationServiceContext,
-  type LastFailedRun,
 } from "./service.js";
-import type { RevisionRow, RuleDefinition, RuleRow, Sql } from "./types.js";
-
-const threeFailuresParameterSchema = z.strictObject({
-  threshold: z.number().int().positive().optional(),
-  windowDays: z.number().int().positive().optional(),
-  cooldownSeconds: z.number().int().nonnegative().optional(),
-  maxPerDay: z.number().int().positive().optional(),
-});
-
-const librarianParameterSchema = z.strictObject({
-  intervalDays: z.number().int().positive().optional(),
-  extraCooldownSeconds: z.number().int().nonnegative().optional(),
-  cardLimit: z.number().int().positive().optional(),
-  mode: z.enum(["live", "shadow"]).optional(),
-});
-
-type PresetInput =
-  | { id: "three-failures@1"; parameters?: z.infer<typeof threeFailuresParameterSchema> }
-  | { id: "librarian@1"; parameters?: z.infer<typeof librarianParameterSchema> };
-
-function invalidPresetParameters(error: z.ZodError, prefix: string): HttpError {
-  return new HttpError(422, { detail: "Invalid preset parameters", errors: zodIssues(error, prefix) });
-}
-
-function parsePreset(value: unknown, prefix = "preset"): PresetInput {
-  if (typeof value === "string") {
-    if ((presets as readonly string[]).includes(value)) return { id: value as PresetInput["id"] };
-    throw invalid("Invalid preset", prefix, "Unknown preset");
-  }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw invalid("Invalid preset", prefix, "Unknown preset");
-  }
-  const record = value as Record<string, unknown>;
-  if (Object.keys(record).some((key) => key !== "id" && key !== "parameters")) {
-    throw invalid("Invalid preset", prefix, "Unknown preset field");
-  }
-  if (record.id !== "three-failures@1" && record.id !== "librarian@1") {
-    throw invalid("Invalid preset", `${prefix}.id`, "Unknown preset");
-  }
-  if (record.parameters === undefined) return { id: record.id };
-  if (record.id === "librarian@1") {
-    const parsed = librarianParameterSchema.safeParse(record.parameters);
-    if (!parsed.success) throw invalidPresetParameters(parsed.error, `${prefix}.parameters`);
-    return { id: "librarian@1", parameters: parsed.data };
-  }
-  const parsed = threeFailuresParameterSchema.safeParse(record.parameters);
-  if (!parsed.success) throw invalidPresetParameters(parsed.error, `${prefix}.parameters`);
-  return { id: "three-failures@1", parameters: parsed.data };
-}
-
-function parseDefinition(value: unknown, prefix = "definition"): RuleDefinition {
-  const parsed = validateRuleDefinition(value);
-  if (!parsed.success) {
-    throw new HttpError(422, { detail: "Invalid rule definition", errors: zodIssues(parsed.error, prefix) });
-  }
-  return parsed.data;
-}
-
-function presetDefinition(preset: PresetInput): RuleDefinition {
-  return preset.id === "librarian@1"
-    ? buildLibrarian(preset.parameters)
-    : buildThreeFailures(preset.parameters);
-}
+import type { RevisionRow, RuleRow } from "./types.js";
 
 const createRuleSchema = z.strictObject({
   name: z.string().trim().min(1).max(200),
@@ -131,36 +68,7 @@ function mapRuleWriteError(error: unknown): unknown {
   return error;
 }
 
-async function lockRule(tx: Sql, ruleId: string): Promise<RuleRow> {
-  const [rule] = await tx<RuleRow[]>`SELECT * FROM automation_rules WHERE rule_id = ${ruleId} FOR UPDATE`;
-  if (!rule) throw new HttpError(404, { detail: "Rule not found" });
-  return rule;
-}
-
-async function loadRevision(sql: Sql, revisionId: string | null): Promise<RevisionRow | null> {
-  if (!revisionId) return null;
-  const [revision] = await sql<RevisionRow[]>`
-    SELECT * FROM automation_revisions WHERE revision_id = ${revisionId}
-  `;
-  return revision ?? null;
-}
-
-async function lastFailedRunMap(sql: Sql, ruleIds: string[]): Promise<Map<string, LastFailedRun>> {
-  if (ruleIds.length === 0) return new Map();
-  const rows = await sql<{ rule_id: string; run_id: string; finished_at: Date | null; error: string | null }[]>`
-    SELECT DISTINCT ON (rule_id) rule_id, run_id, finished_at, error
-    FROM automation_runs
-    WHERE rule_id = ANY(${sql.array(ruleIds)}::text[]) AND state = 'failed'
-    ORDER BY rule_id, COALESCE(finished_at, updated_at) DESC, run_id DESC
-  `;
-  return new Map(rows.map((row) => [row.rule_id, {
-    runId: row.run_id,
-    finishedAt: iso(row.finished_at),
-    error: row.error,
-  }]));
-}
-
-async function assertFolderExists(sql: Sql, folderId: string): Promise<void> {
+async function assertFolderExists(sql: Parameters<typeof createRule>[0], folderId: string): Promise<void> {
   const [folder] = await sql`SELECT 1 FROM folders WHERE id = ${folderId}`;
   if (!folder) throw invalid("Invalid rule scope", "folderId", "Folder not found");
 }
@@ -201,12 +109,15 @@ export async function listAutomationRules(ctx: AutomationServiceContext, rawQuer
         SELECT * FROM automation_revisions WHERE revision_id = ANY(${sql.array(revisionIds)}::text[])
       `;
   const revisionMap = new Map(revisions.map((revision) => [revision.revision_id, revision]));
-  const failed = await lastFailedRunMap(sql, rows.map((row) => row.rule_id));
+  const ruleIds = rows.map((row) => row.rule_id);
+  const failed = await lastFailedRunMap(sql, ruleIds);
+  const pending = await pendingProposalMap(sql, ruleIds);
   return {
     rules: rows.map((row) => serializeRule(
       row,
       row.active_revision_id ? revisionMap.get(row.active_revision_id) ?? null : null,
       failed.get(row.rule_id) ?? null,
+      pending.get(row.rule_id) ?? null,
     )),
   };
 }
@@ -217,7 +128,8 @@ export async function getAutomationRule(ctx: AutomationServiceContext, ruleId: s
   if (!row) throw new HttpError(404, { detail: "Rule not found" });
   const revision = await loadRevision(sql, row.active_revision_id);
   const failed = await lastFailedRunMap(sql, [ruleId]);
-  return { rule: serializeRule(row, revision, failed.get(ruleId) ?? null) };
+  const pending = await pendingProposalMap(sql, [ruleId]);
+  return { rule: serializeRule(row, revision, failed.get(ruleId) ?? null, pending.get(ruleId) ?? null) };
 }
 
 export async function createAutomationRule(ctx: AutomationServiceContext, rawBody: unknown) {
@@ -296,6 +208,13 @@ export async function updateAutomationRule(ctx: AutomationServiceContext, ruleId
       throw new HttpError(409, { detail: "Rule version conflict" });
     }
     const baseRevision = await loadRevision(tx, existing.active_revision_id);
+    if (ctx.identity.agentSessionId && baseRevision?.definition.requireApproval === true) {
+      throw new HttpError(409, {
+        code: "APPROVAL_REQUIRED",
+        error: "APPROVAL_REQUIRED",
+        detail: "이 규칙은 승인 워크플로우가 필요합니다. 제안을 생성해 사람의 승인을 받아야 합니다.",
+      });
+    }
     const definition = preset
       ? parseDefinition(presetDefinition(preset))
       : body.definition !== undefined
@@ -336,7 +255,10 @@ export async function updateAutomationRule(ctx: AutomationServiceContext, ruleId
     throw mapRuleWriteError(error);
   });
   const failed = await lastFailedRunMap(sql, [ruleId]);
-  return { rule: serializeRule(result.rule, result.revision, failed.get(ruleId) ?? null) };
+  const pending = await pendingProposalMap(sql, [ruleId]);
+  return {
+    rule: serializeRule(result.rule, result.revision, failed.get(ruleId) ?? null, pending.get(ruleId) ?? null),
+  };
 }
 
 export async function archiveAutomationRule(ctx: AutomationServiceContext, ruleId: string, rawBody: unknown) {
@@ -361,7 +283,8 @@ export async function archiveAutomationRule(ctx: AutomationServiceContext, ruleI
   });
   const revision = await loadRevision(sql, rule.active_revision_id);
   const failed = await lastFailedRunMap(sql, [ruleId]);
-  return { rule: serializeRule(rule, revision, failed.get(ruleId) ?? null) };
+  const pending = await pendingProposalMap(sql, [ruleId]);
+  return { rule: serializeRule(rule, revision, failed.get(ruleId) ?? null, pending.get(ruleId) ?? null) };
 }
 
 export async function updateAutomationRuleState(ctx: AutomationServiceContext, ruleId: string, rawBody: unknown) {
@@ -410,7 +333,8 @@ export async function updateAutomationRuleState(ctx: AutomationServiceContext, r
   });
   const revision = await loadRevision(sql, rule.active_revision_id);
   const failed = await lastFailedRunMap(sql, [ruleId]);
-  return { rule: serializeRule(rule, revision, failed.get(ruleId) ?? null) };
+  const pending = await pendingProposalMap(sql, [ruleId]);
+  return { rule: serializeRule(rule, revision, failed.get(ruleId) ?? null, pending.get(ruleId) ?? null) };
 }
 
 export async function listAutomationRevisions(ctx: AutomationServiceContext, ruleId: string) {
@@ -457,7 +381,10 @@ export async function activateAutomationRevision(
     throw mapRuleWriteError(error);
   });
   const failed = await lastFailedRunMap(sql, [ruleId]);
-  return { rule: serializeRule(result.rule, result.revision, failed.get(ruleId) ?? null) };
+  const pending = await pendingProposalMap(sql, [ruleId]);
+  return {
+    rule: serializeRule(result.rule, result.revision, failed.get(ruleId) ?? null, pending.get(ruleId) ?? null),
+  };
 }
 
 export function validateAutomationRuleDefinition(rawBody: unknown) {
