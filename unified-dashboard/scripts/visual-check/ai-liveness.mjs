@@ -50,7 +50,7 @@ try {
       const bounds = await popup.boundingBox();
       expect(bounds.x).toBeGreaterThanOrEqual(0);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
-      await page.screenshot({ path: join(output, `${width}-${theme}-open.png`) });
+      await page.screenshot({ animations: "disabled", path: join(output, `${width}-${theme}-open.png`) });
       if (width === 360) {
         await popup.getByRole("button", { name: "Refresh AI status" }).click();
         await expect(popup.getByRole("status")).toHaveText("Could not refresh AI status");
@@ -67,7 +67,7 @@ try {
       await page.keyboard.press("Escape");
       await expect(popup).toBeHidden();
       await expect(pill).toBeFocused();
-      await page.screenshot({ path: join(output, `${width}-${theme}-closed.png`) });
+      await page.screenshot({ animations: "disabled", path: join(output, `${width}-${theme}-closed.png`) });
       results.push(`- ${width}px ${theme}. No horizontal overflow. Node and pill center difference ${alignment.toFixed(2)}px. Settings width equal with and without dot. Enter opened the popover and Escape restored trigger focus.`);
       await page.close();
     }
