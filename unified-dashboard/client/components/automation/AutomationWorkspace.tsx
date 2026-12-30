@@ -75,6 +75,7 @@ export function AutomationWorkspace({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState<{ presetId?: string } | null>(null);
   const [tab, setTab] = useState<RulePanelTab>("edit");
+  const [editorReset, setEditorReset] = useState(0);
   const [detailView, setDetailView] = useState(true);
   const [search, setSearch] = useState("");
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>("all");
@@ -342,22 +343,24 @@ export function AutomationWorkspace({
               ) : null}
             </section>
           ) : null}
-          <DetailTabs<RulePanelTab>
-            id={`automation-rule-tabs-${selectedRule.id}`}
-            label={selectedRule.name}
-            panelId={`automation-rule-panel-${selectedRule.id}`}
-            tabs={[
-              ["edit", t("automation.rule.editTab")],
-              ["revisions", t("automation.rule.revisionsTab")],
-              ["runs", t("automation.rule.runsTab")],
-            ]}
-            value={tab}
-            onChange={setTab}
-          />
+          <div className="automation-rule-tabs">
+            <DetailTabs<RulePanelTab>
+              id={`automation-rule-tabs-${selectedRule.id}`}
+              label={selectedRule.name}
+              panelId={`automation-rule-panel-${selectedRule.id}`}
+              tabs={[
+                ["edit", t("automation.rule.editTab")],
+                ["revisions", t("automation.rule.revisionsTab")],
+                ["runs", t("automation.rule.runsTab")],
+              ]}
+              value={tab}
+              onChange={setTab}
+            />
+          </div>
           <div id={`automation-rule-panel-${selectedRule.id}`} role="tabpanel" className="automation-rule-panel">
             {tab === "edit" ? (
               <AutomationRuleEditor
-                key={selectedRule.id}
+                key={`${selectedRule.id}:${editorReset}`}
                 mode={mode}
                 folderId={folderId}
                 folderName={folderName}
@@ -367,6 +370,7 @@ export function AutomationWorkspace({
                 onSave={handleSave}
                 onCancel={() => {
                   setTab("edit");
+                  setEditorReset(value => value + 1);
                 }}
               />
             ) : tab === "revisions" ? (
@@ -455,6 +459,7 @@ export function AutomationWorkspace({
           {renderDetailBody()}
           {mode === "folder" && folderId && bindings ? (
             <AutomationBindingsCard
+              key={folderId}
               folderId={folderId}
               bindings={bindings}
               request={request}

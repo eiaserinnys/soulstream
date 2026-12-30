@@ -34,10 +34,6 @@ export function AutomationBindingsCard({
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
   useEffect(() => {
-    setSelected(bindings.bindings.triage ?? UNSET);
-  }, [bindings]);
-
-  useEffect(() => {
     let active = true;
     setAgentsLoading(true);
     setAgentsError(null);

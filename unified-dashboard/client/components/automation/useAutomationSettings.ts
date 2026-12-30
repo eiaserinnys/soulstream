@@ -47,6 +47,8 @@ export function useAutomationSettings({
   const desiredRef = useRef<Map<string, boolean>>(new Map());
   const queueRef = useRef<Map<string, Promise<void>>>(new Map());
   const loadSeq = useRef(0);
+  const rulesReloadSeq = useRef(0);
+  const bindingsReloadSeq = useRef(0);
   const alertSeq = useRef(0);
   const mounted = useRef(true);
 
@@ -74,6 +76,8 @@ export function useAutomationSettings({
 
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
+    rulesReloadSeq.current += 1;
+    bindingsReloadSeq.current += 1;
     setPhase("loading");
     setLoadError(null);
     const scopedFolderId = mode === "folder" ? folderId : undefined;
@@ -103,9 +107,11 @@ export function useAutomationSettings({
   }, [load]);
 
   const reloadRules = useCallback(async () => {
+    const seq = ++rulesReloadSeq.current;
     const scopedFolderId = mode === "folder" ? folderId : undefined;
     try {
       const result = await api.listRules(scopedFolderId ? { folderId: scopedFolderId } : {});
+      if (!mounted.current || seq !== rulesReloadSeq.current) return;
       rulesRef.current = result.rules;
       setRules(result.rules);
     } catch {
@@ -115,8 +121,11 @@ export function useAutomationSettings({
 
   const reloadBindings = useCallback(async () => {
     if (mode !== "folder" || !folderId) return;
+    const seq = ++bindingsReloadSeq.current;
     try {
-      setBindings(await api.getBindings(folderId));
+      const next = await api.getBindings(folderId);
+      if (!mounted.current || seq !== bindingsReloadSeq.current) return;
+      setBindings(next);
     } catch {
       // The original failure is already announced.
     }

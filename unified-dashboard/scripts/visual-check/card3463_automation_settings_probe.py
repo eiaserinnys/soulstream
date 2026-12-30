@@ -79,6 +79,22 @@ FOLDER_RULE_DEFINITION = {
     "maxPerDay": 20,
 }
 
+CONDITION_DEFINITION = {
+    "plane": "automation",
+    "trigger": {"id": "failed", "type": "event", "event": "card.work_failed"},
+    "when": {
+        "and": [
+            {"fact": "card.status", "op": "eq", "value": "review"},
+            {"fact": "card.linkedAs", "op": "neq", "value": "ci_fix"},
+            {"fact": "card.status", "op": "in", "value": ["review", "queued"]},
+            {"not": {"fact": "card.status", "op": "eq", "value": "done"}},
+        ]
+    },
+    "then": [{"type": "create_linked_card", "terminal": False, "linkType": "escalation", "returnOn": ["done", "cancelled"], "assigneeBinding": "triage", "folder": "source"}],
+    "cooldownSeconds": 600,
+    "maxPerDay": 8,
+}
+
 
 def revision(rule_id: str, number: int, definition: dict, status: str = "approved", created: str = NOW) -> dict:
     return {
@@ -451,9 +467,35 @@ class AutomationFake(Fake):
 def prepare(page, ctx, fake: AutomationFake):
     page.route("**/api/**", fake.handle)
     page.route("**/cogito/**", fake.handle)
+    theme = "dark" if ctx["theme"] == "dark" else "solarized-light"
     page.add_init_script("localStorage.setItem('soul-language', 'ko'); localStorage.setItem('ls.webglGlass', '0');")
-    page.add_init_script(f"localStorage.setItem('soul-dashboard-theme', '{ctx['theme']}');")
+    page.add_init_script(f"localStorage.setItem('soul-dashboard-theme', '{theme}');")
+    page.add_init_script("""(() => {
+        const apply = () => {
+            const html = document.documentElement;
+            if (!html) return;
+            html.setAttribute('data-design', 'index');
+            html.setAttribute('data-look', 'obsidian');
+        };
+        if (document.documentElement) apply();
+        else document.addEventListener('DOMContentLoaded', apply, {once: true});
+    })();""")
     page.add_init_script(NO_SERVICE_WORKER)
+
+
+def assert_skin(page, ctx):
+    if ctx["theme"] == "dark":
+        page.wait_for_function("""() => {
+            const html = document.documentElement;
+            return html.dataset.design === 'index' && html.dataset.look === 'obsidian'
+                && html.classList.contains('dark') && !html.hasAttribute('data-solarized-light');
+        }""")
+    else:
+        page.wait_for_function("""() => {
+            const html = document.documentElement;
+            return html.dataset.design === 'index' && html.dataset.look === 'obsidian'
+                && !html.classList.contains('dark') && html.hasAttribute('data-solarized-light');
+        }""")
 
 
 def open_global(page, ctx, fake: AutomationFake):
@@ -464,6 +506,7 @@ def open_global(page, ctx, fake: AutomationFake):
     dialog.get_by_test_id("config-category-nav").get_by_role("button", name="자동화", exact=True).click()
     workspace = dialog.get_by_test_id("automation-workspace")
     expect(workspace).to_be_visible(timeout=15000)
+    assert_skin(page, ctx)
     return dialog, workspace
 
 
@@ -475,11 +518,33 @@ def open_folder(page, ctx, fake: AutomationFake):
     dialog.get_by_role("tab", name="자동화", exact=True).click()
     workspace = dialog.get_by_test_id("automation-workspace")
     expect(workspace).to_be_visible(timeout=15000)
+    assert_skin(page, ctx)
     return dialog, workspace
+
+
+def assert_rule_tabs_one_row(workspace):
+    tabs = workspace.locator(".automation-rule-tabs [role=tab]")
+    if tabs.count() == 0:
+        return
+    assert tabs.count() == 3, tabs.count()
+    boxes = tabs.evaluate_all("""els => els.map(el => {
+        const r = el.getBoundingClientRect();
+        return {top: r.top, height: r.height, left: r.left, right: r.right, width: r.width};
+    })""")
+    if boxes[0]["width"] <= 0 or boxes[0]["height"] <= 0:
+        return
+    assert all(abs(box["top"] - boxes[0]["top"]) <= 1 for box in boxes), boxes
+    assert all(abs(box["height"] - boxes[0]["height"]) <= 1 for box in boxes), boxes
+    assert all(abs(box["width"] - boxes[0]["width"]) <= 1.5 for box in boxes), boxes
+    bar = workspace.locator(".automation-rule-tabs .v3-folder-picker-tabs").bounding_box()
+    assert bar is not None
+    assert abs(min(box["left"] for box in boxes) - bar["x"]) <= 1, (boxes, bar)
+    assert abs(max(box["right"] for box in boxes) - (bar["x"] + bar["width"])) <= 1, (boxes, bar)
 
 
 def ready(workspace):
     expect(workspace.get_by_test_id("automation-kill-switch")).to_be_visible(timeout=15000)
+    assert_rule_tabs_one_row(workspace)
 
 
 def assert_no_small_text(page, workspace):
@@ -649,6 +714,53 @@ def global_edit_422(page, ctx):
     return dialog
 
 
+def global_tripped_health(page, ctx):
+    rules = AutomationFake.default_rules()
+    fake = AutomationFake(rules=rules, global_first_rules=[rules[2], rules[0], rules[1]])
+    dialog, workspace = open_global(page, ctx, fake)
+    ready(workspace)
+    health = workspace.get_by_test_id("automation-health")
+    expect(health).to_be_visible()
+    expect(health).to_contain_text("연속 실패 5회")
+    expect(health).to_contain_text("run-0199f0c7-5f4a-7c31-9b10-0000000000e1")
+    expect(health).to_contain_text("에이전트 응답 시간이 초과되었습니다.")
+    expect(health.get_by_role("button", name="서킷 리셋", exact=True)).to_be_visible()
+    assert_no_small_text(page, workspace)
+    assert_no_overflow(page, workspace)
+    return dialog
+
+
+def global_editor_conditions(page, ctx):
+    rule = make_rule("rule-conditions", "조건 그룹 편집", description="여러 조건과 그룹을 조합합니다.",
+                     definition=CONDITION_DEFINITION, version=3)
+    fake = AutomationFake(rules=[rule], global_first_rules=[rule])
+    dialog, workspace = open_global(page, ctx, fake)
+    ready(workspace)
+    form = workspace.locator("form.automation-editor")
+    expect(form).to_be_visible()
+    conditions = form.locator('section[data-field-path="definition.when"]')
+    expect(conditions).to_be_visible()
+    assert conditions.locator('[data-group-kind="and"]').count() == 1
+    assert conditions.locator('[data-group-kind="not"]').count() == 1
+    root = conditions.locator('.automation-predicate-group[data-group-kind="and"]').first
+    root.get_by_role("button", name="그룹 추가", exact=True).click()
+    nested_or = conditions.locator('.automation-predicate-group[data-group-kind="or"]').first
+    expect(nested_or).to_be_visible()
+    choose_option(page, nested_or.get_by_role("combobox", name="비교", exact=True), "목록에 없음")
+    nested_or.locator('input[aria-label="값"]').fill("ci_fix, review")
+    preview = workspace.get_by_test_id("automation-json-preview")
+    expect(preview).to_contain_text('"op": "not_in"')
+    expect(preview).to_contain_text('"ci_fix"')
+    text = conditions.inner_text()
+    for label in ["모두 일치", "하나라도 일치", "일치하지 않음", "같음", "다름", "목록에 포함", "목록에 없음"]:
+        assert label in text, (label, text)
+    assert "automation.editor." not in workspace.inner_text()
+    assert_rule_tabs_one_row(workspace)
+    assert_no_small_text(page, workspace)
+    assert_no_overflow(page, workspace)
+    return dialog
+
+
 def global_tripped_revisions(page, ctx):
     rules = AutomationFake.default_rules()
     fake = AutomationFake(rules=rules, global_first_rules=[rules[2], rules[0], rules[1]])
@@ -741,6 +853,21 @@ def global_runs_replay_loading(page, ctx):
     expect(row).to_be_visible(timeout=10000)
     row.get_by_role("button", name="리플레이", exact=True).click()
     expect(row.get_by_role("button", name="예약 중…", exact=True)).to_be_visible()
+    return dialog
+
+
+def folder_empty_cta(page, ctx):
+    fake = AutomationFake(empty_folder=True)
+    dialog, workspace = open_folder(page, ctx, fake)
+    ready(workspace)
+    empty = workspace.get_by_test_id("automation-empty")
+    expect(empty).to_be_visible()
+    expect(empty).to_contain_text("3회 실패 시 에스컬레이션 카드를 만드는 기본 규칙으로 시작할 수 있습니다.")
+    expect(empty.get_by_role("button", name="3회 실패 규칙으로 시작", exact=True)).to_be_visible()
+    assert not fake.created_rules
+    assert not any(method == "POST" and path.endswith("/rules") for method, path in fake.requests)
+    assert_no_small_text(page, workspace)
+    assert_no_overflow(page, workspace)
     return dialog
 
 
@@ -885,14 +1012,6 @@ CONSOLE_ALLOW = (
     {"rule": "console-error", "selector": "console",
      "why": "실패 장면을 만들려고 일부러 돌려준 503·403 응답의 브라우저 자원 오류"},
 )
-REVISIONS_ALLOW = (
-    {"rule": "overlap", "selector": ".automation-revision-definition pre",
-     "why": "접힌 정의 상세 안 pre의 감사 기하가 아래 행과 겹침(화면에는 닫힘)"},
-    {"rule": "contrast", "selector": ".automation-revision-definition pre",
-     "why": "접힌 정의 상세 안 pre의 감사 대비가 닫힘 상태 픽셀로 측정됨"},
-)
-
-
 def scenario(probe):
     process, base = start_vite()
     atexit.register(lambda: (process.terminate(), process.wait(timeout=20)))
@@ -907,7 +1026,9 @@ def scenario(probe):
     probe.state("global-load-error", global_load_error, widths=[1440], themes=["dark"], allow=BASE_ALLOW + CONSOLE_ALLOW, reuse_key=None)
     probe.state("global-load-retry", global_load_retry, widths=[1440], themes=["dark"], allow=BASE_ALLOW + CONSOLE_ALLOW, reuse_key=None)
     probe.state("global-edit-422", global_edit_422, widths=[1440], themes=["light", "dark"], allow=BASE_ALLOW, reuse_key=None)
-    probe.state("global-tripped-revisions", global_tripped_revisions, widths=[1440, 768], themes=["dark"], allow=BASE_ALLOW + REVISIONS_ALLOW, reuse_key=None)
+    probe.state("global-tripped-health", global_tripped_health, widths=[1440], themes=["light", "dark"], allow=BASE_ALLOW, reuse_key=None)
+    probe.state("global-tripped-revisions", global_tripped_revisions, widths=[1440, 768], themes=["dark"], allow=BASE_ALLOW, reuse_key=None)
+    probe.state("global-editor-conditions", global_editor_conditions, widths=[1440], themes=["light", "dark"], allow=BASE_ALLOW, reuse_key=None)
     probe.state("global-runs", global_runs, widths=[1440], themes=["light", "dark"], allow=BASE_ALLOW, reuse_key=None)
     probe.state("global-runs-768", global_runs, widths=[768], themes=["dark"], allow=BASE_ALLOW, reuse_key=None)
     probe.state("global-runs-mobile", global_runs, widths=[390], themes=["light", "dark"], allow=BASE_ALLOW, reuse_key=None)
@@ -919,6 +1040,7 @@ def scenario(probe):
     probe.state("folder-kill-switch", folder_kill_switch, widths=[640], themes=["light", "dark"], allow=BASE_ALLOW, reuse_key=None)
     probe.state("folder-kill-switch-wide", folder_kill_switch, widths=[1440], themes=["dark"], allow=BASE_ALLOW, reuse_key=None)
     probe.state("folder-global-stopped", folder_global_stopped, widths=[640], themes=["dark"], allow=BASE_ALLOW, reuse_key=None)
+    probe.state("folder-empty-cta", folder_empty_cta, widths=[1440], themes=["dark"], allow=BASE_ALLOW, reuse_key=None)
     probe.state("folder-empty-preset-422", folder_empty_preset_422, widths=[640], themes=["dark"], allow=BASE_ALLOW, reuse_key=None)
     probe.state("folder-empty-preset-saved", folder_empty_preset_saved, widths=[1440], themes=["dark"], allow=BASE_ALLOW, reuse_key=None)
     probe.state("folder-bindings", folder_bindings, widths=[1440, 640], themes=["dark"], allow=BASE_ALLOW, reuse_key=None)

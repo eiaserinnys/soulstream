@@ -119,6 +119,10 @@
     "conditionsSection": "Conditions",
     "addCondition": "Add condition",
     "addGroup": "Add group",
+    "matchAnd": "Match all",
+    "matchOr": "Match any",
+    "matchNot": "Does not match",
+    "conditionMatch": "Combine conditions",
     "remove": "Remove",
     "fact": "Fact",
     "operator": "Operator",
@@ -226,6 +230,7 @@
     "saved": "Bindings saved.",
     "loadingAgents": "Loading agents…",
     "agentsLoadFailed": "Couldn't load agents.",
+    "conflict": "Changed elsewhere first. The latest version has been reloaded; review it and save again.",
     "version": "Binding version {{version}}"
   }
 }

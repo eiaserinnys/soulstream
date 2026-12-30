@@ -119,6 +119,10 @@
     "conditionsSection": "조건",
     "addCondition": "조건 추가",
     "addGroup": "그룹 추가",
+    "matchAnd": "모두 일치",
+    "matchOr": "하나라도 일치",
+    "matchNot": "일치하지 않음",
+    "conditionMatch": "조건 결합",
     "remove": "삭제",
     "fact": "사실",
     "operator": "비교",
@@ -226,6 +230,7 @@
     "saved": "바인딩을 저장했습니다.",
     "loadingAgents": "에이전트 목록을 불러오는 중…",
     "agentsLoadFailed": "에이전트 목록을 불러오지 못했습니다.",
+    "conflict": "다른 곳에서 먼저 바뀌었습니다. 최신 버전을 다시 불러왔으니 확인 후 저장해 주세요.",
     "version": "바인딩 버전 {{version}}"
   }
 }

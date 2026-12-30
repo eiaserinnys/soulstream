@@ -173,7 +173,7 @@ export function AutomationRuleEditor({
           scopeKind,
           ...(scopeKind === "folder" && folderId ? { folderId } : {}),
           inheritToChildren: scopeKind === "folder" ? inherit : false,
-          ...(presetUnchanged ? { preset: THREE_FAILURES_PRESET } : { definition }),
+          ...(presetUnchanged ? { preset: presetId } : { definition }),
           enabled,
         };
         await onSave({ kind: "create", input });

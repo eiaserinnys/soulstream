@@ -346,6 +346,8 @@
   min-width: 0;
 }
 
+.automation-rule-tabs .v3-folder-picker-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
 .automation-rule-head {
   display: flex;
   flex-wrap: wrap;

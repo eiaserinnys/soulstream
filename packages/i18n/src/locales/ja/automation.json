@@ -119,6 +119,10 @@
     "conditionsSection": "条件",
     "addCondition": "条件を追加",
     "addGroup": "グループを追加",
+    "matchAnd": "すべて一致",
+    "matchOr": "いずれか一致",
+    "matchNot": "一致しない",
+    "conditionMatch": "条件の組み合わせ",
     "remove": "削除",
     "fact": "ファクト",
     "operator": "比較",
@@ -226,6 +230,7 @@
     "saved": "バインドを保存しました。",
     "loadingAgents": "エージェント一覧を読み込み中…",
     "agentsLoadFailed": "エージェント一覧を読み込めませんでした。",
+    "conflict": "別の場所で先に変更されました。最新バージョンを再読み込みしました。確認してからもう一度保存してください。",
     "version": "バインドバージョン {{version}}"
   }
 }

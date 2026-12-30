@@ -119,6 +119,10 @@
     "conditionsSection": "条件",
     "addCondition": "添加条件",
     "addGroup": "添加分组",
+    "matchAnd": "全部匹配",
+    "matchOr": "任一匹配",
+    "matchNot": "不匹配",
+    "conditionMatch": "条件组合",
     "remove": "删除",
     "fact": "事实",
     "operator": "运算符",
@@ -226,6 +230,7 @@
     "saved": "已保存绑定。",
     "loadingAgents": "正在加载代理…",
     "agentsLoadFailed": "无法加载代理。",
+    "conflict": "已在其他地方先更改。已重新加载最新版本，请确认后再次保存。",
     "version": "绑定版本 {{version}}"
   }
 }

@@ -7,8 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   AutomationCatalog, AutomationRule, AutomationRun, FolderBindings, KillSwitchView, RuleDefinition, SerializedRevision,
 } from "../../lib/automation-api";
-import type { DomView } from "../../tests/dom_test_helpers";
-import { buttonByText, click, createDomView, settleTicks, typeInto } from "../../tests/dom_test_helpers";
+import { buttonByText, click, createDomView, settleTicks, typeInto, type DomView } from "../../tests/dom_test_helpers";
 import { AutomationWorkspace } from "./AutomationWorkspace";
 
 const catalog: AutomationCatalog = {
@@ -438,6 +437,54 @@ describe("AutomationWorkspace", () => {
     await click(buttonIn(card, "바인딩 저장")!);
     await waitUntil(() => expect(puts().length).toBe(2));
     expect(puts()[1]!.body).toEqual({ expectedVersion: 2, bindings: { triage: null } });
+  });
+
+  it("cancels unsaved rule edits and restores the initial editor values", async () => {
+    const server = new FakeAutomation({ rules: [makeRule({ id: "rule-cancel", name: "취소 규칙", version: 2 })] });
+    await view.render(<AutomationWorkspace mode="global" request={server.request} />);
+    await waitUntil(() => expect(q<HTMLInputElement>('input[aria-label="이름"]')).toBeTruthy());
+    const nameInput = () => q<HTMLInputElement>('input[aria-label="이름"]')!;
+    expect(nameInput().value).toBe("취소 규칙");
+    await typeInto(nameInput(), "바뀐 이름");
+    await typeInto(q<HTMLInputElement>('input[aria-label="임계값"]')!, "5");
+    expect(nameInput().value).toBe("바뀐 이름");
+    expect(q('[data-testid="automation-json-preview"]')!.textContent).toContain('"threshold": 5');
+    await click(buttonByText("취소", view.container));
+    await waitUntil(() => {
+      expect(nameInput().value).toBe("취소 규칙");
+      expect(q('[data-testid="automation-json-preview"]')!.textContent).toContain('"threshold": 3');
+    });
+    expect(server.calls.some(call => call.method === "PUT")).toBe(false);
+  });
+
+  it("keeps the chosen triage selection when a bindings save conflicts", async () => {
+    const server = new FakeAutomation({
+      rules: [makeRule({ id: "rule-bindings", name: "바인딩 규칙", scopeKind: "folder", folderId: "folder-a" })],
+      bindings: { folderId: "folder-a", bindings: {}, version: 1 },
+    });
+    let conflict = true;
+    server.intercept = (method, path) => {
+      if (method !== "PUT" || !path.endsWith("/folders/folder-a/bindings") || !conflict) return undefined;
+      conflict = false;
+      server.bindings = { folderId: "folder-a", bindings: { triage: "agent-server" }, version: 2 };
+      return Response.json({ detail: "conflict" }, { status: 409 });
+    };
+    await view.render(<AutomationWorkspace mode="folder" folderId="folder-a" folderName="앰버" request={server.request} />);
+    await waitUntil(() => expect(q('[aria-label="분류 에이전트"]')).toBeTruthy());
+    const card = q<HTMLElement>('[data-testid="automation-bindings"]')!;
+    await pickSelect(q<HTMLButtonElement>('[aria-label="분류 에이전트"]')!, "분류 프로필");
+    await click(buttonIn(card, "바인딩 저장")!);
+    await waitUntil(() => {
+      expect(q('[data-testid="automation-bindings-version"]')!.textContent).toContain("2");
+      expect(q('[aria-label="분류 에이전트"]')!.textContent).toContain("분류 프로필");
+      expect(q('[role="alert"]')!.textContent).toContain("다른 곳에서 먼저 바뀌었습니다.");
+    });
+    const puts = () => server.calls.filter(call => call.method === "PUT" && call.path.endsWith("/bindings"));
+    expect(puts()[0]!.body).toEqual({ expectedVersion: 1, bindings: { triage: "agent-q" } });
+    expect(server.calls.filter(call => call.method === "GET" && call.path.endsWith("/bindings")).length).toBe(2);
+    await click(buttonIn(card, "바인딩 저장")!);
+    await waitUntil(() => expect(puts().length).toBe(2));
+    expect(puts()[1]!.body).toEqual({ expectedVersion: 2, bindings: { triage: "agent-q" } });
   });
 
   it("stops and resumes with a reason and reflects global and folder kill switch states", async () => {
