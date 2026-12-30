@@ -1013,6 +1013,7 @@ CONSOLE_ALLOW = (
      "why": "실패 장면을 만들려고 일부러 돌려준 503·403 응답의 브라우저 자원 오류"},
 )
 def scenario(probe):
+    probe.use_button_shape("square")
     process, base = start_vite()
     atexit.register(lambda: (process.terminate(), process.wait(timeout=20)))
     probe.base_url = probe.base_url or base
