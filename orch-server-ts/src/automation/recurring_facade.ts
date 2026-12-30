@@ -25,6 +25,8 @@ export type RecurringJobRecord = RecurringJob & {
   readonly latestRun?: RecurringJobRun | null;
 };
 
+const RUN_ERROR_STATE: RecurringJobRun["state"] = "error";
+
 export function isRecurringDispatchPaused(
   settings: AutomationSettings | undefined,
   folderId: string | null,
@@ -49,9 +51,9 @@ export function projectRecurringJobToFacadeItem(
     scheduleKind: job.scheduleKind === "recurring" ? "cron" : job.scheduleKind,
     scheduleSummary: scheduleSummaryOf(job),
     enabled: job.enabled,
-    healthState: latest?.state === "error" ? "error" : "healthy",
+    healthState: latest?.state === RUN_ERROR_STATE ? "error" : "healthy",
     lastRunAt: latest === null ? null : latest.startedAt ?? latest.createdAt,
-    lastError: latest?.state === "error" ? latest.reasonMessage ?? latest.reasonCode : null,
+    lastError: latest?.state === RUN_ERROR_STATE ? latest.reasonMessage ?? latest.reasonCode : null,
     ownerEmail: job.ownerEmail,
     version: job.version,
     pausedByKillSwitch,
