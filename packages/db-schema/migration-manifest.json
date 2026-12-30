@@ -276,6 +276,10 @@
     {
       "id": "069_usage_payer_attribution.sql",
       "sha256": "74f65cdd774b631b8b466518f822a7e10a1e4ed44fa1ec5e96d504c68d4195ea"
+    },
+    {
+      "id": "070_personal_claude_accounts.sql",
+      "sha256": "2ede48b8464a16fa06e3be95a8fdfd523bbf3efdf68d829f6cb780dfe28a6d8d"
     }
   ]
 }

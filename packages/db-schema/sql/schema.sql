@@ -609,29 +609,6 @@ CREATE INDEX IF NOT EXISTS idx_claude_background_generations_active_session
     )
     WHERE status IN ('pending', 'running');
 
--- Central Claude account pool (card #1734). One row per account the
--- orchestrator signs in to directly; it owns token refresh and usage sampling
--- and pushes snapshots to worker nodes.
-CREATE TABLE IF NOT EXISTS claude_central_accounts (
-    id UUID PRIMARY KEY,
-    email TEXT NOT NULL,
-    plan TEXT,
-    enabled BOOLEAN NOT NULL DEFAULT TRUE,
-    priority INTEGER NOT NULL DEFAULT 0,
-    access_token TEXT,
-    refresh_token TEXT,
-    expires_at TIMESTAMPTZ,
-    token_lifetime_sec INTEGER,
-    scopes TEXT,
-    auth_state TEXT NOT NULL DEFAULT 'ok',
-    relogin_reason TEXT,
-    refreshed_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT claude_central_accounts_auth_state_check
-        CHECK (auth_state IN ('ok', 'needs_relogin'))
-);
-
 CREATE INDEX IF NOT EXISTS idx_claude_background_generations_task_resolution
     ON claude_background_task_generations(
         source_node,
@@ -3408,6 +3385,38 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 CREATE INDEX IF NOT EXISTS idx_users_is_admin ON users(is_admin);
+
+-- Central Claude account pool (card #1734). One row per account the
+-- orchestrator signs in to directly; it owns token refresh and usage sampling
+-- and pushes snapshots to worker nodes.
+CREATE TABLE IF NOT EXISTS claude_central_accounts (
+    id UUID PRIMARY KEY,
+    email TEXT NOT NULL,
+    plan TEXT,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    priority INTEGER NOT NULL DEFAULT 0,
+    access_token TEXT,
+    refresh_token TEXT,
+    expires_at TIMESTAMPTZ,
+    token_lifetime_sec INTEGER,
+    scopes TEXT,
+    auth_state TEXT NOT NULL DEFAULT 'ok',
+    relogin_reason TEXT,
+    refreshed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    kind TEXT NOT NULL DEFAULT 'team'
+        CONSTRAINT claude_central_accounts_kind_check CHECK (kind IN ('team', 'personal')),
+    owner_user_id UUID REFERENCES users(id) ON DELETE RESTRICT
+        CONSTRAINT claude_central_accounts_kind_owner_check
+        CHECK ((kind = 'team' AND owner_user_id IS NULL)
+            OR (kind = 'personal' AND owner_user_id IS NOT NULL)),
+    CONSTRAINT claude_central_accounts_auth_state_check
+        CHECK (auth_state IN ('ok', 'needs_relogin'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_claude_central_accounts_owner_user_id
+    ON claude_central_accounts (owner_user_id);
 
 CREATE TABLE IF NOT EXISTS invitations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
