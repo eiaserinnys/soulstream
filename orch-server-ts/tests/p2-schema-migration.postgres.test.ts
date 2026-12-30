@@ -255,7 +255,7 @@ it("preserves existing rows and enforces home and page ownership", async () => {
   }
 }, 60000);
 
-it("preserves existing role entries and only allows view on seven Settings pages", async () => {
+it("preserves existing role entries and only allows view on delegated Settings pages", async () => {
   const { sql, cleanup } = await openIsolatedPostgres();
   try {
     const migration = (name: string) => readFileSync(
@@ -272,6 +272,7 @@ it("preserves existing role entries and only allows view on seven Settings pages
     expect(before.length).toBeGreaterThan(0);
     await sql.unsafe(migration("048_settings_page_grants.sql"));
     await sql.unsafe(migration("058_agent_teams.sql"));
+    await sql.unsafe(migration("067_usage_payer_attribution.sql"));
     expect(await constraints()).toEqual(fresh);
     expect(await sql`SELECT * FROM role_entries ORDER BY id`).toEqual(
       before.map(row => ({ ...row, settings_id: null })),
@@ -743,6 +744,7 @@ it("upgrades existing grants and handovers to empty agent teams and preserves te
     });
     const before = await rows();
     await apply("migrations/058_agent_teams.sql");
+    await apply("migrations/067_usage_payer_attribution.sql");
     expect(await shape()).toEqual(fresh);
     expect(await rows()).toEqual({
       ...before, grants: before.grants.map(row => ({ ...row, agent_team_id: null })),
@@ -936,6 +938,65 @@ it("adds the folder history index in creation order", async () => {
     );
     await sql.unsafe(migration);
     expect(await definition()).toEqual(fresh);
+  } finally {
+    await cleanup();
+  }
+});
+
+it.each(["fresh", "upgraded"])("supports usage attribution on the %s schema", async (setup) => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const apply = (name: string) => sql.unsafe(readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/" + name, import.meta.url), "utf8",
+    ));
+    if (setup === "upgraded") {
+      await sql`ALTER TABLE session_statistics_facts
+        DROP COLUMN payer_kind, DROP COLUMN payer_id,
+        DROP COLUMN account_id, DROP COLUMN account_kind`;
+      await apply("048_settings_page_grants.sql");
+      await apply("058_agent_teams.sql");
+    }
+
+    const [role] = await sql`INSERT INTO roles(name) VALUES ('Usage readers') RETURNING id`;
+    const grant = (id: string, effect = "allow", level: string | null = "view") => sql`
+      INSERT INTO role_entries(role_id,resource_kind,settings_id,effect,level)
+      VALUES (${role!.id},'settings_tab',${id},${effect},${level})`;
+    const existingSettings = [
+      "audit_log", "contradictions", "access_explain", "card_dispatch",
+      "summaries", "node_placement", "session_review",
+    ];
+    for (const id of existingSettings) await grant(id);
+
+    await sql`INSERT INTO sessions(session_id) VALUES ('usage-test')`;
+    await sql`INSERT INTO session_statistics_facts
+      (session_id,event_id,part_key,fact_kind,recorded_at,source_event_type,normalization_version,provider)
+      VALUES ('usage-test',1,'usage','usage',now(),'result',1,'claude')`;
+
+    const grants = () => sql`SELECT * FROM role_entries ORDER BY id`;
+    const before = await grants();
+    expect(before.some(row => row.settings_id === "usage_view_all")).toBe(false);
+    if (setup === "upgraded") {
+      await apply("067_usage_payer_attribution.sql");
+      await apply("067_usage_payer_attribution.sql");
+    }
+    expect(await grants()).toEqual(before);
+    expect(await sql`SELECT payer_kind,payer_id,account_id,account_kind
+      FROM session_statistics_facts WHERE session_id='usage-test'`).toEqual([
+      { payer_kind: null, payer_id: null, account_id: null, account_kind: null },
+    ]);
+
+    const attribute = (payer: string, account: string) => sql`
+      UPDATE session_statistics_facts SET payer_kind=${payer}, account_kind=${account},
+        payer_id='payer', account_id='account' WHERE session_id='usage-test'`;
+    await expect(attribute("group", "team")).rejects.toMatchObject({ code: "23514" });
+    await expect(attribute("user", "unknown")).rejects.toMatchObject({ code: "23514" });
+    await attribute("user", "personal");
+    await attribute("system", "team");
+
+    await expect(grant("usage.view_all")).rejects.toMatchObject({ code: "23514" });
+    await expect(grant("usage_view_all", "deny", null)).rejects.toMatchObject({ code: "23514" });
+    await expect(grant("usage_view_all", "allow", "edit")).rejects.toMatchObject({ code: "23514" });
+    await grant("usage_view_all");
   } finally {
     await cleanup();
   }
