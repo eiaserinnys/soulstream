@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import postgres from "postgres";
 
 import { decidePostgresTests } from "../../packages/db-schema/scripts/postgres-test-policy.mjs";
+import { withQueryBudget } from "./helpers/with_query_budget.js";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 import { EventReadRepository } from "../src/control_plane/repositories/event_read_repository.js";
@@ -612,6 +613,40 @@ describePostgres("session search reliability PostgreSQL integration", () => {
       await sql`DELETE FROM sessions WHERE session_id = 'long-event-search'`;
     }
   }, 60_000);
+
+  it.each([2, 20])("keeps history and expanded search queries bounded for %i sessions", async (n) => {
+    const ids = Array.from({ length: n }, (_, i) => "budget-" + n + "-" + i);
+    await sql`INSERT INTO sessions (session_id, folder_id, display_name, prompt, status, session_type)
+      SELECT id, 'folder-allowed', '검색', '검색', 'idle', 'claude' FROM unnest(${ids}::text[]) AS id`;
+    await sql`INSERT INTO events (session_id, id, event_type, searchable_text, created_at)
+      SELECT id, 1, 'user_message', '검색', NOW() FROM unnest(${ids}::text[]) AS id`;
+    await drainEventSearchOutbox(sql);
+    const factory = { open: async () => ({ sql: sql as unknown as LiveSearchSql, close: async () => {} }) };
+    const history = new SessionHistorySearchRepository(factory,
+      new EventReadRepository(sql as unknown as SqlClient),
+      new SessionStoryReadRepository(sql as unknown as SqlClient));
+    const hits = await withQueryBudget(sql, { maxQueries: 2 })(() => history.search({
+      query: "검색", sessionIds: ids, limit: n, eventTypes: null,
+      includeHighlight: true, includeStory: true, searchSessionId: false,
+    }, new AbortController().signal));
+    expect(hits.events).toHaveLength(n);
+    const provider = createLiveCogitoSearchProvider({ searchDbConnectionFactory: factory });
+    await provider.warmup?.();
+    const search = async (allowedFolderIds: string[]) => provider.search({
+      allowedFolderIds,
+      q: "검색", top_k: n, include_session_results: true, search_session_id: false,
+      include_turn_summaries: false, include_highlight: false, include_story: false,
+      event_categories: "messages,responses",
+    });
+    const result = await withQueryBudget(sql, { maxQueries: 12 })(() => search(["folder-allowed"]));
+    expect(result.session_results?.length).toBe(n);
+    expect((await search([])).session_results).toEqual([]);
+    const scoped = (folders: string[]) => sql`SELECT session_id FROM event_search(
+      '검색', ${ids}::text[], ${n}, NULL, ${folders}::text[])`;
+    expect(await scoped(["folder-allowed"])).toHaveLength(n);
+    expect(await scoped([])).toHaveLength(0);
+    await sql`DELETE FROM sessions WHERE session_id = ANY(${ids}::text[])`;
+  });
 
   it("serves the observed MCP scoped query through history_search with filters intact", async () => {
     const query = "cn-characters cn-followups cn-support cn-synopsis glossary-zh-fill glossary-mirror-from-shay retire-glossary-gsheet-sync cn-term-alignment";
