@@ -200,6 +200,7 @@ import { createPageUpdatedEmitter } from "./runtime/page_updated_broadcaster.js"
 import { createCardDispatchRuntime } from "./cards/card_dispatch_runtime.js";
 import { AutomationEngine } from "./automation/engine.js";
 import { createAutomationRuntime } from "./automation/runtime.js";
+import { isRecurringDispatchPaused, readAutomationSettings } from "./automation/recurring_facade.js";
 import type { Sql as AutomationSql } from "./automation/types.js";
 import { CardDispatchRepository } from "./cards/card_dispatch_repository.js";
 import { cardNotificationRecipients } from "./cards/card_question_board.js";
@@ -1277,6 +1278,10 @@ export async function createLiveProductionApplication(
   cardDispatchRuntime.setAutomationRuntime(automationRuntime);
   const recurringJobService = new RecurringJobService({
     repository: recurringJobRepository,
+    isKillSwitchActive: async (folderId) => isRecurringDispatchPaused(
+      await readAutomationSettings(liveSql as unknown as AutomationSql),
+      folderId,
+    ),
     validateTarget: createRecurringJobTargetValidator({
       registry,
       modelPresetAvailability: providers.modelPresetAvailability,
@@ -1313,7 +1318,16 @@ export async function createLiveProductionApplication(
     nodeCredentials: nodeCredentialStore,
     onError: (error, operation) => context.warn(warningMessage(`recurring jobs ${operation}`, error)),
     onTick: async () => {
-      await Promise.all([cardDispatchRuntime.dispatcher.tick(), automationRuntime.tick()]);
+      const results = await Promise.allSettled([
+        cardDispatchRuntime.dispatcher.tick(),
+        automationRuntime.tick(),
+      ]);
+      results.forEach((result, index) => {
+        if (result.status === "rejected") {
+          const label = index === 0 ? "card dispatch tick" : "automation tick";
+          context.warn(warningMessage(`recurring jobs ${label}`, result.reason));
+        }
+      });
     },
   });
   recurringJobScheduler = recurringJobWiring.scheduler;

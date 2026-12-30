@@ -52,6 +52,7 @@ export type RecurringJobServiceOptions = {
   readonly newId?: () => string;
   /** Shared UI/MCP target and folder-access gate. */
   readonly validateTarget?: ValidateRecurringJobTarget;
+  readonly isKillSwitchActive?: (folderId: string | null) => Promise<boolean> | boolean;
 };
 
 function manualRunResult(run: RecurringJobRun): RecurringJobRun {
@@ -195,6 +196,11 @@ export class RecurringJobService {
     return await this.options.repository.listRuns(jobId, boundedLimit(limit));
   }
 
+  async latestRun(jobId: string): Promise<RecurringJobRun | null> {
+    const runs = await this.options.repository.listRuns(jobId, 1);
+    return runs[0] ?? null;
+  }
+
   /** 이 세션이 반복 예약 실행이 띄운 세션이면 그 실행. */
   async getRunBySessionId(sessionId: string): Promise<RecurringJobRun | null> {
     return await this.options.repository.getRunBySessionId(sessionId);
@@ -231,6 +237,7 @@ export class RecurringJobService {
   /** Called by the central scheduler for one due job. */
   async reserveAndDispatchDueJob(job: RecurringJob): Promise<RecurringJobRun | null> {
     if (!job.enabled || job.archivedAt !== null || !job.nextRunAt) return null;
+    if (await this.options.isKillSwitchActive?.(job.folderId ?? null)) return null;
     const now = this.now();
     const scheduledFor = new Date(job.nextRunAt);
     if (!Number.isFinite(scheduledFor.getTime())) throw new Error(`invalid next_run_at: ${job.jobId}`);
@@ -433,8 +440,26 @@ export class RecurringJobService {
 
   /** Fires enabled node-connected event jobs whose conditions hold this tick. */
   async processEventTriggers(now: Date = this.now()): Promise<RecurringJobRun[]> {
+    const repository = this.options.repository;
+    const gated = new Proxy(repository, {
+      get: (target, property) => {
+        if (property === "listEventJobs") {
+          return async (limit: number) => {
+            const jobs = await target.listEventJobs(limit);
+            const active: RecurringJob[] = [];
+            for (const job of jobs) {
+              if (await this.options.isKillSwitchActive?.(job.folderId ?? null)) continue;
+              active.push(job);
+            }
+            return active;
+          };
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
     return await processNodeConnectedTriggers({
-      repository: this.options.repository,
+      repository: gated,
       ...(this.options.launcher ? { launcher: this.options.launcher } : {}),
       now,
       newId: this.newId,
