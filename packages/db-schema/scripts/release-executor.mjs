@@ -2,6 +2,7 @@
 import { mkdir } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
+import { onlineOperations } from "./migration-additive.mjs";
 import { runDatabaseReleaseCli } from "./database-release-cli.mjs";
 import { resolveDatabaseReleaseContext } from "./database-release-context.mjs";
 import {
@@ -238,6 +239,12 @@ async function apply(context, options) {
       return result(context, journal.operation, path, "applied_reconciled", "apply");
     }
     if (state === "ambiguous") throw new Error("AMBIGUOUS_COMMIT_STATE");
+    // A killed executor left no failure transition. Retain the normal retry path.
+    if (journal.status === "apply_started" && plan.pending.some(item => onlineOperations(item.sql))) {
+      journal = await transitionFrom(path, journal, "apply_failed", {
+        phase: "apply", error: { code: "APPLY_FAILED" },
+      });
+    }
     retryableNone = true;
   }
   const allowed = journal.status === "preflight_complete" || retryableNone;

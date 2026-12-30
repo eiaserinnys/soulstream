@@ -3,6 +3,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { onlineOperations } from "./migration-additive.mjs";
+import { buildOnlineIndexes } from "./online-index.mjs";
 import dotenv from "dotenv";
 import postgres from "postgres";
 
@@ -243,38 +245,73 @@ async function writeLedgerBackup(directory, rows) {
   );
 }
 
-async function applyPending(sql, migrations, releaseId, env, releaseGate) {
-  return await sql.begin(async (tx) => {
-    await tx`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK_NAMESPACE}, ${MIGRATION_LOCK_ID})`;
-    let plan;
-    try {
-      plan = await readMigrationPlan(tx, migrations);
-    } catch (error) {
-      throw new Error(`JOURNAL_GATE_FAILED: current migration plan is invalid: ${error.message}`);
-    }
-    await assertDatabaseReleaseApplyGate({
-      ...releaseGate,
-      env,
-      operation: "upgrade",
-      plan,
-      inventory: await inspectUserObjectInventory(tx),
-    });
-    if (plan.state === "empty") {
-      throw new Error("normal migration cannot initialize an empty database; use fresh-install");
-    }
-    await ensureLedger(tx);
-    let pending = plan.pending;
-    if (plan.rebase) {
-      await rebaseLegacyLedger(tx, pending[0], releaseId, env);
-      pending = pending.slice(1);
-    }
-    for (const migration of pending) {
-      await tx.unsafe(migration.sql);
-      await recordMigration(tx, migration, releaseId, "migration");
-    }
-    if (plan.rebase) validateLedger(migrations, await readMigrationLedger(tx));
-    return plan;
+async function checkedUpgrade(tx, migrations, env, releaseGate) {
+  let plan;
+  try {
+    plan = await readMigrationPlan(tx, migrations);
+  } catch (error) {
+    throw new Error(`JOURNAL_GATE_FAILED: current migration plan is invalid: ${error.message}`);
+  }
+  await assertDatabaseReleaseApplyGate({
+    ...releaseGate,
+    env,
+    operation: "upgrade",
+    plan,
+    inventory: await inspectUserObjectInventory(tx),
   });
+  if (plan.state === "empty") {
+    throw new Error("normal migration cannot initialize an empty database; use fresh-install");
+  }
+  return plan;
+}
+
+async function recordUpgrade(tx, plan, migrations, releaseId, env) {
+  await ensureLedger(tx);
+  let pending = plan.pending;
+  if (plan.rebase) {
+    await rebaseLegacyLedger(tx, pending[0], releaseId, env);
+    pending = pending.slice(1);
+  }
+  for (const migration of pending) {
+    if (!onlineOperations(migration.sql)) await tx.unsafe(migration.sql);
+    await recordMigration(tx, migration, releaseId, "migration");
+  }
+  if (plan.rebase) validateLedger(migrations, await readMigrationLedger(tx));
+}
+
+async function applyPending(sql, migrations, releaseId, env, releaseGate, initial) {
+  if (!initial.pending.some(item => onlineOperations(item.sql))) {
+    return sql.begin(async tx => {
+      await tx`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK_NAMESPACE}, ${MIGRATION_LOCK_ID})`;
+      const plan = await checkedUpgrade(tx, migrations, env, releaseGate);
+      if (plan.pending.some(item => onlineOperations(item.sql))) {
+        throw new Error("JOURNAL_GATE_FAILED: online migration plan changed");
+      }
+      await recordUpgrade(tx, plan, migrations, releaseId, env);
+    });
+  }
+
+  // Keep the session lock across autocommit DDL and the atomic ledger write.
+  const tx = await sql.reserve();
+  try {
+    await tx`SELECT pg_advisory_lock(${MIGRATION_LOCK_NAMESPACE}, ${MIGRATION_LOCK_ID})`;
+    const plan = await checkedUpgrade(tx, migrations, env, releaseGate);
+    await buildOnlineIndexes(tx, plan.pending.flatMap(item => onlineOperations(item.sql) ?? []));
+    await tx.unsafe("BEGIN");
+    try {
+      await recordUpgrade(tx, plan, migrations, releaseId, env);
+      await tx.unsafe("COMMIT");
+    } catch (error) {
+      await tx.unsafe("ROLLBACK");
+      throw error;
+    }
+  } finally {
+    try {
+      await tx`SELECT pg_advisory_unlock(${MIGRATION_LOCK_NAMESPACE}, ${MIGRATION_LOCK_ID})`;
+    } finally {
+      tx.release();
+    }
+  }
 }
 
 async function freshInstall(sql, migrations, releaseId, env, releaseGate) {
@@ -377,7 +414,7 @@ export async function runMigrations(
     if (mode === "fresh-install" || (mode === "initialize" && initial.state === "empty")) {
       await freshInstall(sql, migrations, releaseId, env, releaseGate);
     } else {
-      await applyPending(sql, migrations, releaseId, env, releaseGate);
+      await applyPending(sql, migrations, releaseId, env, releaseGate, initial);
     }
     const finalPlan = await readMigrationPlan(sql, migrations);
     if (finalPlan.pending.length > 0) {

@@ -193,6 +193,7 @@ function additiveStatement(tokens, created) {
 }
 
 export function classifyMigrationSql(sql) {
+  if (onlineOperations(sql)) return { additive: true, offending: null };
   if (typeof sql !== "string") return { additive: false, offending: "invalid SQL" };
   try {
     const statements = tokenize(sql);
@@ -207,4 +208,25 @@ export function classifyMigrationSql(sql) {
   } catch (error) {
     return { additive: false, offending: error.message };
   }
+}
+
+// Parse the entire file before running any part outside a transaction.
+// Quoted, bounded identifiers avoid reserved words and name truncation.
+export function onlineOperations(sql) {
+  if (typeof sql !== "string" || /[^\x09\x0a\x0d\x20-\x7e]/.test(sql)) return null;
+  const parts = sql.trim().split(";");
+  if (parts.at(-1) === "") parts.pop();
+  const operations = [];
+  for (const part of parts) {
+    const statement = part.trim();
+    if (/^CREATE\s+EXTENSION\s+IF\s+NOT\s+EXISTS\s+pg_trgm$/i.test(statement)) {
+      operations.push({ statement });
+      continue;
+    }
+    const match = /^CREATE\s+INDEX\s+CONCURRENTLY\s+IF\s+NOT\s+EXISTS\s+"([a-z_][a-z0-9_]{0,62})"\s+ON\s+public\."([a-z_][a-z0-9_]{0,62})"\s+USING\s+gin\s*\(\s*"([a-z_][a-z0-9_]{0,62})"\s+gin_trgm_ops\s*\)$/i.exec(statement);
+    if (!match) return null;
+    const [, index, table, column] = match;
+    operations.push({ statement, index, table, column });
+  }
+  return operations.length ? operations : null;
 }

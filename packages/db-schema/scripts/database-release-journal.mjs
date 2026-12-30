@@ -13,6 +13,7 @@ import {
 } from "./database-release-lock.mjs";
 import {
   fingerprintInventory,
+  canonicalInventoryDigest,
   inspectUserObjectInventory,
 } from "./database-release-inventory.mjs";
 import {
@@ -28,7 +29,7 @@ import {
   assertInstallerQuiescence,
   databaseReleaseAuthority,
 } from "./database-release-installer.mjs";
-import { classifyMigrationSql } from "./migration-additive.mjs";
+import { classifyMigrationSql, onlineOperations } from "./migration-additive.mjs";
 
 export { fingerprintInventory, inspectUserObjectInventory };
 export const DATABASE_RELEASE_SCHEMA_VERSION = "soulstream.database-release.v1";
@@ -293,12 +294,16 @@ export async function createDatabaseReleaseJournal({
     const occurredAt = now().toISOString();
     const bootstrap = (plan.bootstrap ?? []).map(migrationIdentity);
     const pending = plan.pending.map(migrationIdentity);
+    const targets = new Set(plan.pending.flatMap(item => onlineOperations(item.sql) ?? [])
+      .filter(op => op.index).map(op => "public." + op.index));
     const journal = {
       schema_version: DATABASE_RELEASE_SCHEMA_VERSION,
       revision: 1,
       ...identity,
       failed_operation: null,
       pre_schema_fingerprint: fingerprintInventory(inventory),
+      ...(targets.size ? { existing_online_indexes: (inventory.objects ?? [])
+        .filter(obj => obj.kind === "index" && targets.has(obj.identity)).map(obj => obj.identity) } : {}),
       pre_object_count: inventoryObjectCount(inventory),
       bootstrap_migrations: bootstrap,
       pending_migrations: pending,
@@ -388,6 +393,26 @@ export function assertDatabaseReleaseIdentity(journal, identity) {
   return journal;
 }
 
+// Only subtract additions from this exact pending plan. The original digest
+// still covers every other object, including OIDs and definitions.
+function matchesInventory(journal, plan, inventory) {
+  if (fingerprintInventory(inventory) === journal.pre_schema_fingerprint) return true;
+  if (!inventory.objects || !plan.pending || !sameJson(planIdentity(plan), journal.pre_migration_plan)) return false;
+  const operations = plan.pending.flatMap(item => onlineOperations(item.sql) ?? []);
+  if (!operations.length) return false;
+  const names = new Set(operations.filter(op => op.index).map(op => "public." + op.index));
+  for (const identity of journal.existing_online_indexes ?? []) names.delete(identity);
+  const remaining = inventory.objects.filter(obj => obj.kind !== "index" || !names.has(obj.identity));
+  if (canonicalInventoryDigest(remaining) === journal.pre_schema_fingerprint) return true;
+  if (!operations.some(op => !op.index)) return false;
+  const beforeExtension = remaining.filter(({ kind, identity }) => {
+    if (kind === "extension") return identity !== "pg_trgm";
+    return !(["operator_class", "operator_family"].includes(kind)
+      && ["public.gin_trgm_ops", "public.gist_trgm_ops"].includes(identity));
+  });
+  return canonicalInventoryDigest(beforeExtension) === journal.pre_schema_fingerprint;
+}
+
 export function classifyLedgerReconciliation(journal, plan, inventory) {
   const expected = journal.planned_migrations ?? journal.pending_migrations;
   const ledger = new Map(plan.ledger.map((row) => [row.migration_id, row]));
@@ -396,7 +421,7 @@ export function classifyLedgerReconciliation(journal, plan, inventory) {
   }
   const present = expected.filter((item) => ledger.has(item.id));
   if (present.length === 0) {
-    return fingerprintInventory(inventory) === journal.pre_schema_fingerprint
+    return matchesInventory(journal, plan, inventory)
       ? "none"
       : "ambiguous";
   }
@@ -453,7 +478,9 @@ export async function assertDatabaseReleaseApplyGate({
       throw new Error("JOURNAL_GATE_FAILED: quiescence evidence changed");
     }
   }
-  if (fingerprintInventory(inventory) !== journal.pre_schema_fingerprint) {
+  const retry = journal.history?.filter(entry => entry.status === "apply_started").length > 1;
+  if (fingerprintInventory(inventory) !== journal.pre_schema_fingerprint
+      && !(retry && matchesInventory(journal, plan, inventory))) {
     throw new Error("JOURNAL_GATE_FAILED: database inventory changed after preflight");
   }
   const currentPending = plan.pending.map(migrationIdentity);

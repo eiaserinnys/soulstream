@@ -26,6 +26,7 @@ export interface DatabaseReleaseJournal {
   history: unknown[];
   affected_services: string[];
   additive_only?: boolean;
+  existing_online_indexes?: string[];
 }
 export function plannedSchemaWorkCount(journal: DatabaseReleaseJournal): number;
 export function requiresQuiescence(journal: DatabaseReleaseJournal): boolean;
