@@ -1,4 +1,25 @@
 {
+  "aiLiveness": {
+    "state": {
+      "authenticated": "已连接",
+      "not_configured": "未配置",
+      "rate_limited": "达到限额",
+      "stale": "状态延迟",
+      "error": "错误",
+      "not_authenticated": "需要认证",
+      "disconnected": "离线"
+    },
+    "live": "AI 已连接",
+    "title": "AI 后端",
+    "refresh": "刷新 AI 状态",
+    "refreshFailed": "无法刷新 AI 状态",
+    "resets": "将在 {{time}} 重置",
+    "accounts": "{{live}}/{{total}} 个账号可用",
+    "queued": "{{count}} 张卡片排队中",
+    "fix": "在 AI 后端中修复",
+    "viewNodes": "查看节点",
+    "askAdmin": "请联系管理员重新连接"
+  },
   "detachMenu": "移除所有智能体",
   "detachTitle": "移除所有智能体？",
   "detachOnly": "将解除智能体与此卡片的关联。笔记、评论和结果会保留。",

@@ -1,19 +1,22 @@
+import { AiCriticalDot } from "../v3/AiCriticalDot";
 import { useTranslation } from "react-i18next";
 import { cn, DashboardIconCap } from "@seosoyoung/soul-ui";
 import { SlidersHorizontal } from "lucide-react";
 
 export function ConfigButton({
   onClick,
+  warning,
   variant = "default",
   appearance = "default",
 }: {
   onClick: () => void;
+  warning?: string;
   variant?: "default" | "chrome";
   appearance?: "default" | "bare";
 }) {
   const { t } = useTranslation();
   if (variant === "chrome") {
-    return <ChromeConfigButton onClick={onClick} appearance={appearance} />;
+    return <ChromeConfigButton onClick={onClick} appearance={appearance} warning={warning} />;
   }
 
   return (
@@ -35,13 +38,15 @@ export function ConfigButton({
 }
 
 function ChromeConfigButton({
+  warning,
   onClick,
   appearance,
-}: { onClick: () => void; appearance: "default" | "bare" }) {
+}: { warning?: string; onClick: () => void; appearance: "default" | "bare" }) {
   const { t } = useTranslation();
   return (
     <DashboardIconCap
-      label={t("settings.title")}
+      label={warning ? `${t("settings.title")} · ${warning}` : t("settings.title")}
+      className={warning ? "relative" : undefined}
       data-testid="config-button"
       appearance={appearance}
       onClick={onClick}
@@ -49,6 +54,7 @@ function ChromeConfigButton({
       {appearance === "bare"
         ? <SlidersHorizontal className="size-5" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
         : <span aria-hidden="true" className="text-base leading-none">⚙</span>}
+      {warning && <AiCriticalDot />}
     </DashboardIconCap>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { FrameLoading, type CatalogFolder } from "@seosoyoung/soul-ui";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
@@ -15,6 +15,7 @@ export interface ManagerCockpitProps {
   folders: readonly CatalogFolder[];
   nodes: ReadonlyMap<string, OrchestratorNode>;
   nodeConnectivity: SessionNodeConnectivity;
+  aiStatus?: ReactNode;
   loading?: boolean;
   error?: string | null;
   onRetry?(): void;
@@ -29,6 +30,7 @@ export function ManagerCockpit({
   folders,
   nodes,
   nodeConnectivity,
+  aiStatus,
   loading = false,
   error = null,
   onRetry,
@@ -92,6 +94,7 @@ export function ManagerCockpit({
         </span>
         {t("cards.cockpit.nodeStatus", { connected: connectedCount, total: totalCount })}
       </span>
+      {aiStatus}
       {disconnectedVisible > 0 ? <span className="v3-cockpit-status-down">{t("cards.cockpit.nodeDisconnected", { count: disconnectedVisible })}</span> : null}
       {!loading && !error ? <span className="v3-cockpit-status-cards">{t("cards.cockpit.cardSummary", { active: activeCards.length, done: doneCards.length })}</span> : null}
     </div>

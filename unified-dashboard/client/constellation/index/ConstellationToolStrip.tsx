@@ -1,3 +1,5 @@
+import { AiCriticalDot, useAiCriticalWarning } from "../../v3/AiCriticalDot";
+import type { AiLiveness } from "../../v3/useAiLiveness";
 import { forwardRef, useMemo, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { DashboardIconCap, useAtomPublicUrl } from "@seosoyoung/soul-ui";
@@ -16,6 +18,7 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   onOpenFiles(): void;
   filesOpen: boolean;
   onOpenSettings(): void;
+  aiLiveness?: AiLiveness | null;
   showUsage: boolean;
   onToggleUsage(): void;
   inspectorOpen: boolean;
@@ -35,6 +38,7 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   onOpenFiles,
   filesOpen,
   onOpenSettings,
+  aiLiveness,
   showUsage,
   onToggleUsage,
   inspectorOpen,
@@ -47,6 +51,7 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   onReset,
 }, ref) {
   const { t } = useTranslation();
+  const warning = useAiCriticalWarning(aiLiveness);
   const atomUrl = useAtomPublicUrl();
   const obstacleRef = useObstacleRef<HTMLDivElement>();
   const attachStrip = useMemo(() => mergeRefs(stripRef, obstacleRef), [obstacleRef, stripRef]);
@@ -66,8 +71,9 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
         <Gauge {...iconProps} />
       </DashboardIconCap>
       <AtomDashboardButton url={atomUrl} appearance="bare" />
-      <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.settings")} data-testid="ci-settings" onClick={onOpenSettings}>
+      <DashboardIconCap appearance="bare" size="small" label={warning ? `${t("ui.constellationIndex.settings")} · ${warning}` : t("ui.constellationIndex.settings")} className={warning ? "relative" : undefined} data-testid="ci-settings" onClick={onOpenSettings}>
         <Settings {...iconProps} />
+        {warning && <AiCriticalDot />}
       </DashboardIconCap>
       <span className="ci-toolstrip-rule" aria-hidden="true" />
       <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.pas")} data-testid="ci-open-pas" onClick={onOpenPas}>

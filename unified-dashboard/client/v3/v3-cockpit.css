@@ -878,3 +878,53 @@
     transition: none;
   }
 }
+
+.v3-cockpit-ai-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--v3-space-1);
+  padding-inline: var(--v3-space-2);
+  border: thin solid var(--border);
+  border-radius: var(--radius-pill);
+  color: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.v3-cockpit-ai-dot {
+  display: inline-block;
+  inline-size: var(--v3-space-2);
+  block-size: var(--v3-space-2);
+  border-radius: 50%;
+  background: var(--success);
+}
+
+:is([data-ai-state="stale"], [data-ai-state="rate_limited"]) .v3-cockpit-ai-dot {
+  background: var(--warning);
+}
+
+:is([data-ai-state="not_authenticated"], [data-ai-state="error"], [data-ai-state="disconnected"]) .v3-cockpit-ai-dot {
+  background: var(--destructive);
+}
+
+[data-ai-state="disconnected"] .v3-cockpit-ai-dot {
+  background: transparent;
+  border: thin solid var(--destructive);
+}
+
+[data-ai-state="not_configured"] .v3-cockpit-ai-dot {
+  background: var(--muted-foreground);
+}
+
+.v3-cockpit-ai-popup {
+  display: grid;
+  gap: var(--v3-space-2);
+  padding: var(--v3-space-3);
+}
+
+.v3-cockpit-ai-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v3-space-2);
+}

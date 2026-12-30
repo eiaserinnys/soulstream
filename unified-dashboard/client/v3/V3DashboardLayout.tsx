@@ -1,3 +1,5 @@
+import { useAiLiveness } from "./useAiLiveness";
+import { AiLivenessPill } from "./AiLivenessPill";
 import { folderWriteError } from "./folder-messages";
 import { canEditRoot, isRootCreateShortcut, dashboardAccess, reloadFolderAccess } from "./folder-rights";
 import { FolderSessionHistory } from "./FolderSessionHistory";
@@ -94,7 +96,7 @@ function V3DashboardContent() {
   const queryClient = useQueryClient();
   const api = useMemo(() => createPageApiClient(), []);
   const dataDependencies = useMemo(() => createPlannerDataDependencies(), []);
-  const { user, refreshAuthStatus, isLoading: authLoading, isAuthenticated } = useAuth();
+  const { user, refreshAuthStatus, authEnabled, isLoading: authLoading, isAuthenticated } = useAuth();
   const desk = useCardDeskList(user?.email, cardNavigation.cardId, cardNavigation.open);
   const catalog = useDashboardCatalog();
   const rootEditable = canEditRoot(catalog?.folderRootLevel);
@@ -250,6 +252,8 @@ function V3DashboardContent() {
   const setActiveSession = useDashboardStore((state) => state.setActiveSession);
   const setActiveSessionSummary = useDashboardStore((state) => state.setActiveSessionSummary);
   const setActiveTab = useDashboardStore((state) => state.setActiveTab);
+  const aiLiveness = useAiLiveness(isAuthenticated ? user?.email ?? (authEnabled === false ? null : undefined) : undefined, Boolean(user?.isAdmin || authEnabled === false), deskCardList.cards);
+  const canManageAi = Boolean(user?.isAdmin || user?.canManageAccounts || authEnabled === false);
   const { nodes, nodeConnectivity } = useSessionNodeConnectivity();
   const folderStarChanges = useFolderStarChanges();
   const visibleIds = personal ? JSON.stringify(catalog?.folders.filter(f => !f.archived).map(f => f.id).sort()) : "";
@@ -832,6 +836,7 @@ function V3DashboardContent() {
       <WallpaperLayer />
       <LiquidGlassCanvas />
       <V3GlobalToolbar
+        aiLiveness={selectedFolderId || cardNavigation.cardId || (mobileMode && mobileTab !== "today") ? aiLiveness : null}
         onOpenConfig={() => openConfig()}
         onOpenSearch={() => setSearchOpen(true)}
       />
@@ -902,6 +907,7 @@ function V3DashboardContent() {
                 <FrameLoading label={t("sessions.loading")} />
               </section>
             ) : <CardHome
+              aiStatus={aiLiveness && <AiLivenessPill status={aiLiveness} canManage={canManageAi} onOpenSettings={openConfig} />}
               cards={deskCardList.cards}
               folders={catalog?.folders ?? []}
               nodes={nodes}

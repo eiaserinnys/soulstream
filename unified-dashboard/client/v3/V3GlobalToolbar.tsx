@@ -1,3 +1,5 @@
+import type { AiLiveness } from "./useAiLiveness";
+import { useAiCriticalWarning } from "./AiCriticalDot";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import {
@@ -20,8 +22,9 @@ export function V3GlobalToolbar({
   onOpenConfig,
   onOpenSearch,
   variant = 'default', agentName, agentOnly = false, showHome = true, onOpenHome, headerRef, showWeeklyUsage, onToggleUsage, sessionSwitch, sessionAction,
-  appearance = 'default', atomUrl,
+  appearance = 'default', atomUrl, aiLiveness,
 }: {
+  aiLiveness?: AiLiveness | null;
   onOpenConfig(): void;
   onOpenSearch?(): void;
   variant?: 'default' | 'minimal';
@@ -40,6 +43,8 @@ export function V3GlobalToolbar({
   atomUrl?: string | null;
 }) {
   const { t } = useTranslation();
+  const aiWarning = useAiCriticalWarning(aiLiveness);
+
   const isMobile = useIsMobile();
   const indexDesign = useIsIndexDesign();
   const publicAtomUrl = useAtomPublicUrl();
@@ -81,7 +86,7 @@ export function V3GlobalToolbar({
         <Gauge className="size-5" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
       </DashboardIconCap> : null}
       <AtomDashboardButton url={atomHref} appearance={appearance}/>
-      <ConfigButton variant="chrome" appearance={appearance} onClick={onOpenConfig}/>
+      <ConfigButton warning={aiWarning} variant="chrome" appearance={appearance} onClick={onOpenConfig}/>
     </div>
   </header>;
 
@@ -112,7 +117,7 @@ export function V3GlobalToolbar({
         <PersistentSessionEntry/>
         {isMobile ? null : <ConstellationEntry appearance={appearance}/>}
         <AtomDashboardButton url={atomHref} appearance={appearance}/>
-        <ConfigButton variant="chrome" appearance={appearance} onClick={onOpenConfig} />
+        <ConfigButton warning={aiWarning} variant="chrome" appearance={appearance} onClick={onOpenConfig} />
         {indexDesign ? null : <ThemeToggle variant="chrome" appearance={appearance} />}
       </div>
     </header>

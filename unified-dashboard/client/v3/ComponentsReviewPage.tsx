@@ -24,6 +24,7 @@ import { PlannerFolderCardView } from "./PlannerFolderCard";
 import { InlineMarkdownCard } from "./InlineMarkdownCard";
 import { CardTimeline } from "./CardTimeline";
 import { HomeCockpitReviewPage, HomeCockpitSamples } from "./HomeCockpitSamples";
+import { AiLivenessReviewSamples } from "./AiLivenessReviewSamples";
 import { FolderDescriptionPanel } from "./FolderDescriptionPanel";
 import { ComponentsReviewControls } from "./ComponentsReviewControls";
 import { ProjectNavigationTree } from "./ProjectNavigationTree";
@@ -243,6 +244,7 @@ export function ComponentsReviewPage() {
           <p role="status" className="v3-components-label">{notice}</p>
           <section id="components-board" className="v3-detail-section">
             <Sample name="MobilePlannerTabs" state="360px"><MobilePlannerTabsReviewSample/></Sample>
+            <Sample name="AI liveness" state="Pill, popover and Settings warning"><AiLivenessReviewSamples /></Sample>
             <p className="v3-components-label">CardWorkspace / CardDetailPane · 확인 항목·커멘트·세션·노트 탭 · 짧은·긴 대화 · 하단 입력창</p>
             <Sample name="FolderCardSection" state="바쁜 날 / 완료 포함 / 빈 상태 / 로딩 / 실패">
               <FolderCardSectionSamples/>
