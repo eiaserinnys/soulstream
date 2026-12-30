@@ -1456,7 +1456,13 @@ async def test_event_search_upgrade_preserves_ranked_history_on_replay(test_db):
     signature = "CREATE OR REPLACE FUNCTION event_search("
     previous = (migrations / "022_role_cutover.sql").read_text(encoding="utf-8")
     upgrade = (migrations / "067_event_search_session_keys.sql").read_text(encoding="utf-8")
-    assert upgrade.strip() == _function_sql(_schema_sql(), signature)
+    visibility = (migrations / "072_summary_search_visibility.sql").read_text(encoding="utf-8")
+    assert _function_sql(visibility, signature) == _function_sql(_schema_sql(), signature)
+    # The fixture starts at the latest schema. Remove its overload before replaying 067.
+    await test_db.execute(
+        "DROP FUNCTION event_search(TEXT, TEXT[], INTEGER, TEXT[], TEXT[], INTEGER, INTEGER, "
+        "TEXT, TEXT[], TIMESTAMPTZ, TEXT[], JSONB, TEXT)"
+    )
     await test_db.execute(_function_sql(previous, signature))
     for session, text in [("upgrade-a", "alpha alpha 검색"), ("upgrade-b", "alpha 검색 beta")]:
         await _create_session(test_db, session)
@@ -1474,6 +1480,8 @@ async def test_event_search_upgrade_preserves_ranked_history_on_replay(test_db):
         assert await test_db.fetch(query, ["upgrade-a"]) == [
             row for row in expected if row["session_id"] == "upgrade-a"
         ]
+    await test_db.execute(visibility)
+    assert await test_db.fetch(query, None) == expected
 
 
 async def test_event_search_uses_bm25_terms(test_db):
