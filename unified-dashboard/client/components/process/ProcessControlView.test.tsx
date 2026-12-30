@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { act } from "react";
-import type { ReactNode } from "react";
+import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProcessViewApiError, type ProcessViewApi } from "../../lib/process-view-api";
 import { click, createDomView, enableReactAct, waitFor, type DomView } from "../../tests/dom_test_helpers";
