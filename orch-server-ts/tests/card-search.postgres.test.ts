@@ -1,3 +1,4 @@
+import { withQueryBudget } from "./helpers/with_query_budget.js";
 import { cardHandlers } from "../src/mcp/card_handlers.js";
 import { searchTeam } from "../src/mcp/search_team.js";
 import { teamSearch, merge } from "../src/search/team_search.js";
@@ -457,4 +458,23 @@ it.each([
 it("honors an expired deadline when listCards delegates to search", async () => {
   await expect(cardService.mcpRead.listCards({ query: "fixture" }, ["visible"], { deadlineAt: Date.now() - 1 }))
     .rejects.toMatchObject({ code: "57014" });
+});
+
+it.each([2, 20])("uses five statements for %i matching cards in both modes", async n => {
+  const term = "querybudget" + n;
+  await db.sql`INSERT INTO cards(id,folder_id,title,position_key,status)
+    SELECT ${term} || '-' || i, 'visible', ${term}, 'x', 'todo' FROM generate_series(1,${n}::int) i`;
+  const measure = withQueryBudget(db.sql, { maxQueries: 5 });
+  for (const matchMode of ["indexed", "substring"] as const) {
+    const previous = db.sql.options.debug;
+    let count = 0;
+    db.sql.options.debug = () => { count++; };
+    try {
+      const result = await measure(() => repo.searchCards(query(term, { matchMode, limit: 20 })));
+      expect(result.rows).toHaveLength(n);
+      expect(count).toBe(5);
+    } finally {
+      db.sql.options.debug = previous;
+    }
+  }
 });
