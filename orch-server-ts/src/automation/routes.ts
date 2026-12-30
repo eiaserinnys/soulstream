@@ -4,6 +4,8 @@ import {
   catalogResponse,
   getCardAutomationState,
   getFolderAutomationBindings,
+  listCardReviewVerdicts,
+  putCardAutomationHead,
   putFolderAutomationBindings,
   resetCardAutomationState,
   sendError,
@@ -27,6 +29,7 @@ import {
   getAutomationKillSwitch,
   getAutomationRun,
   listAutomationRuns,
+  listShadowComparisons,
   replayAutomationRun,
   updateAutomationKillSwitch,
 } from "./run_service.js";
@@ -53,6 +56,9 @@ export const automationSettingsRouteAuthRequirements = {
   [`PUT ${base}/folders/:folderId/bindings`]: true,
   [`GET ${base}/cards/:cardId/state`]: true,
   [`POST ${base}/cards/:cardId/reset`]: true,
+  [`GET ${base}/shadow/comparisons`]: true,
+  [`PUT ${base}/cards/:cardId/head`]: true,
+  [`GET ${base}/cards/:cardId/verdicts`]: true,
 } as const;
 
 type RouteHandler = (
@@ -155,11 +161,24 @@ export function registerAutomationSettingsRoutes(
 
   app.get(`${base}/cards/:cardId/state`, wrap(async (request, _reply, context) => {
     const { cardId } = request.params as { cardId: string };
-    return getCardAutomationState(context, cardId);
+    return getCardAutomationState(context, cardId, request.query);
   }));
 
   app.post(`${base}/cards/:cardId/reset`, wrap(async (request, _reply, context) => {
     const { cardId } = request.params as { cardId: string };
-    return resetCardAutomationState(context, cardId);
+    return resetCardAutomationState(context, cardId, request.query);
+  }));
+
+  app.get(`${base}/shadow/comparisons`, wrap(async (request, _reply, context) =>
+    listShadowComparisons(context, request.query)));
+
+  app.put(`${base}/cards/:cardId/head`, wrap(async (request, _reply, context) => {
+    const { cardId } = request.params as { cardId: string };
+    return putCardAutomationHead(context, cardId, request.body);
+  }));
+
+  app.get(`${base}/cards/:cardId/verdicts`, wrap(async (request, _reply, context) => {
+    const { cardId } = request.params as { cardId: string };
+    return listCardReviewVerdicts(context, cardId, request.query);
   }));
 }

@@ -45,6 +45,9 @@ describe("route family classification", () => {
       "/api/folders/{folder_id}",
       "/api/admin/users",
       "/api/sessions/{session_id}/messages",
+      "/api/settings/automation/shadow/comparisons",
+      "/api/settings/automation/cards/{cardId}/head",
+      "/api/settings/automation/cards/{cardId}/verdicts",
     ];
     expect(lowRisk.map((path) => isLowRiskRouteEntry({ family: classifyRouteFamily(path) }))).toEqual(
       lowRisk.map(() => true),
