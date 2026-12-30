@@ -1,6 +1,10 @@
-import { listDefinitionTriggers, ruleDefinitionSchema, type Predicate } from "./types.js";
-export { events, facts, actions, roles } from "./types.js";
+import { listDefinitionTriggers, roles as bindingRoles, ruleDefinitionSchema, type Predicate } from "./types.js";
+export { events, facts, actions } from "./types.js";
+export { bindingRoles };
+export const roles = ["triage", "advisor"] as const;
 export const presets = ["three-failures@1", "librarian@1"] as const;
+export const phase2Presets = ["require-review-pass@1", "publish-gate@1", "spawn-publish-card@1"] as const;
+export const allPresets = [...presets, ...phase2Presets] as const;
 const validated = ruleDefinitionSchema
   .refine(
     ({ when }) => {
@@ -31,6 +35,15 @@ const validated = ruleDefinitionSchema
       return new Set(ids).size === ids.length;
     },
     { path: ["trigger"], message: "트리거 id는 중복될 수 없습니다." },
+  )
+  .refine(
+    (def) => {
+      const action = def.then[0];
+      return def.plane === "guard"
+        ? def.trigger.type === "event" && action.type === "deny"
+        : action.type !== "deny";
+    },
+    { path: ["plane"], message: "Guard 규칙은 이벤트 트리거와 deny 액션만, Automation 규칙은 deny 액션을 쓸 수 없습니다." },
   );
 export function validateRuleDefinition(def: unknown) {
   return validated.safeParse(def);

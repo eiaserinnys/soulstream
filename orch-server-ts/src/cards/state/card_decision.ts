@@ -7,16 +7,23 @@ import type { CardBinding, CardWriteStep } from './card_write_intent.js';
 import { rowToStateValue, stateValueToColumns, type CardStateValue } from './card_state_value.js';
 export interface DecisionAction {type:string;params?:{evidenceStage?:ServerEvidenceStage;stage?:'claim'|'question'|'move'|'item'|'state'|'questions';kind?:CardWriteStep['kind'];fields?:Record<string,CardBinding>;failure?:string;guard?:string}}
 export type CardDecision={kind:'needsEvidence';stage:ServerEvidenceStage;next:CardStateValue;actions:DecisionAction[]}| {kind:'apply'|'noop';next:CardStateValue;actions:DecisionAction[]}|{kind:'reject';next:CardStateValue;actions:DecisionAction[];policy?:{ruleId:string;guidance:string};failure:{id:string;guard:string}};
+export type GuardFilter = {allowed:true}|{allowed:false;ruleId:string;guidance:string};
+export function plannedCardStatus(result:CardDecision):string {
+ return stateValueToColumns(result.next).status;
+}
 /** After the actor-only entrance check, a locked row and SQL evidence enter one transition. */
 export function decideCardTransition(row:Record<string,any>|null,questions:readonly Record<string,any>[],evidence:CardDecisionEvidence,command:CardCommand,actor:Record<string,any>,checkedAt:number,policy?:Policy):CardDecision {
  const result=baseDecision(row,questions,evidence,command,actor,checkedAt);
  return filterCardDecision(row,questions,command,result,policy);
 }
-export function filterCardDecision(row:Record<string,any>|null,questions:readonly Record<string,any>[],command:CardCommand,result:CardDecision,policy?:Policy):CardDecision {
- if(row && policy && result.kind==="apply"){
+export function filterCardDecision(row:Record<string,any>|null,questions:readonly Record<string,any>[],command:CardCommand,result:CardDecision,policy?:Policy,guard?:GuardFilter):CardDecision {
+ if(row && result.kind==="apply" && (policy || guard)){
    const to=stateValueToColumns(result.next).status;
-   if(to!==row.status || command.type==="SET_STATUS" || command.type==="REQUEST_REVIEW") for(const rule of policy.rules){
-     if(rule.effect.type==="deny" && matches(rule,row.status,to,policy.facts))return {kind:"reject",next:rowToStateValue(row,questions),actions:[],failure:{id:"policy",guard:rule.id},policy:{ruleId:rule.id,guidance:rule.effect.guidance}};
+   if(to!==row.status || command.type==="SET_STATUS" || command.type==="REQUEST_REVIEW") {
+     for(const rule of policy?.rules ?? []){
+       if(rule.effect.type==="deny" && matches(rule,row.status,to,policy!.facts))return {kind:"reject",next:rowToStateValue(row,questions),actions:[],failure:{id:"policy",guard:rule.id},policy:{ruleId:rule.id,guidance:rule.effect.guidance}};
+     }
+     if(guard && !guard.allowed) return {kind:"reject",next:rowToStateValue(row,questions),actions:[],failure:{id:"policy",guard:guard.ruleId},policy:{ruleId:guard.ruleId,guidance:guard.guidance}};
    }
  }
  return result;

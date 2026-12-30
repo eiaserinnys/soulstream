@@ -4,6 +4,8 @@ import { decideCardTransition } from "./state/card_decision.js";
 import { readCardBoardSessions } from "../session/card_board_connections.js";
 import { canClaimCard, claimableCardSessions } from "./card_assignee.js";
 import type { HumanCardCommand } from "./state/card_human_command.js";
+import { evaluateTransitionGuard, loadGuardTransitionContext, type GuardTransitionContext } from "../automation/guard_engine.js";
+import type { Sql as AutomationSql } from "../automation/types.js";
 
 export type ValidateReviewer = (nodeId: string, agentId: string, modelPreset: string) => void;
 export type Presets = (node: string) => readonly {
@@ -103,11 +105,18 @@ export async function projectTransitions(
   const board = await readCardBoardSessions(sql, card.id);
   const sessionId = actor.actorSessionId;
   const claims = actor.actorKind === "agent" && sessionId ? await claimableCardSessions(sql, card.id, sessionId) : [];
-  return transitionsFromFacts(card, actor, policy, board, claims, Date.now());
+  const guard = await loadGuardTransitionContext(
+    sql as unknown as AutomationSql,
+    card,
+    actor.actorKind ?? null,
+    policy.facts,
+  );
+  return transitionsFromFacts(card, actor, policy, board, claims, Date.now(), guard);
 }
 
 export function transitionsFromFacts(card: CardRow, actor: FolderActorParams, policy: Policy,
-  board: ReadonlySet<string>, claims: readonly { session_id: string }[], at: number) {
+  board: ReadonlySet<string>, claims: readonly { session_id: string }[], at: number,
+  guard?: GuardTransitionContext) {
   const sessionId = actor.actorSessionId;
   const claim = actor.actorKind === "agent" && canClaimCard(claims, sessionId);
   function entry(command: HumanCardCommand, to: string) {
@@ -132,13 +141,24 @@ export function transitionsFromFacts(card: CardRow, actor: FolderActorParams, po
       to === "supervisor_review" &&
       (command.type === "REQUEST_REVIEW" || card.status !== to) &&
       ![...board].some((id) => id !== sessionId && id !== card.assignee_session_id);
+    const cardRuleDenial = !missing && decision.kind === "reject" && decision.policy
+      ? decision.policy
+      : null;
+    const baseAllowed = !missing && (decision.kind === "apply" || decision.kind === "noop");
+    const guardDecision = baseAllowed && !cardRuleDenial && guard
+      ? evaluateTransitionGuard(guard, card.status, to, actor.actorKind ?? null)
+      : null;
+    const guardDenial = guardDecision && !guardDecision.allowed ? guardDecision : null;
+    const denial = cardRuleDenial
+      ? { deniedBy: cardRuleDenial.ruleId, guidance: cardRuleDenial.guidance }
+      : guardDenial
+        ? { deniedBy: guardDenial.ruleId, guidance: guardDenial.guidance }
+        : {};
     return {
       command: command.type === "SET_STATUS" ? "set_card_status" : "request_card_review",
       to,
-      allowed: !missing && (decision.kind === "apply" || decision.kind === "noop"),
-      ...(!missing && decision.kind === "reject" && decision.policy
-        ? { deniedBy: decision.policy.ruleId, guidance: decision.policy.guidance }
-        : {}),
+      allowed: baseAllowed && !guardDenial,
+      ...(!missing ? denial : {}),
     };
   }
   return [

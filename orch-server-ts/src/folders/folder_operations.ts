@@ -47,8 +47,10 @@ export async function executeFolderOperation(
 ) {
   async function checkRules(settings?: Record<string,unknown>, previous?: Record<string,unknown>) {
     if (!settings || isDeepStrictEqual(settings.cardRules, previous?.cardRules)) return;
-    if (actor.actorKind !== "user" || !actor.actorUserId || !await mayManageRules?.()) {
-      throw Object.assign(new Error("Only human folder managers can change card rules"), {statusCode:403});
+    const actorAllowed = (actor.actorKind === "user" && Boolean(actor.actorUserId))
+      || (actor.actorKind === "agent" && Boolean(actor.actorSessionId));
+    if (!actorAllowed || (mayManageRules && !await mayManageRules())) {
+      throw Object.assign(new Error("Only folder managers can change card rules"), {statusCode:403});
     }
     if (settings.cardRules !== undefined) cardRulesSchema.parse(settings.cardRules);
   }

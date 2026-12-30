@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  actions,
   listDefinitionTriggers,
   type Action,
   type AutomationContext,
@@ -55,7 +56,7 @@ const RESET_EVENTS = new Set([
 ]);
 
 function terminalAction(action: Action): boolean {
-  return Boolean(action.terminal);
+  return Boolean(action.terminal ?? actions[action.type].terminal);
 }
 
 function withoutPending(data: Record<string, unknown> | undefined): Record<string, unknown> {

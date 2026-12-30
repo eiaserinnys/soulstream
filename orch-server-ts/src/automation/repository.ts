@@ -1,5 +1,6 @@
-import type { Sql, RuleRow, RevisionRow, EventRow, RunRow, StateRow, AutomationContext } from "./types.js";
+import type { Sql, RuleRow, RevisionRow, EventRow, RunRow, StateRow, AutomationContext, ActiveGuardRule, RuleDefinition } from "./types.js";
 import { validateRuleDefinition } from "./catalog.js";
+export type { ActiveGuardRule } from "./types.js";
 type RuleInput = {
   ruleId: string;
   name: string;
@@ -13,11 +14,14 @@ type RuleInput = {
   presetVersion?: number;
   presetMode?: "managed" | "customized" | "forked";
   createdByUserId?: string;
+  plane?: RuleRow["plane"];
+  definition?: Pick<RuleDefinition, "plane">;
 };
 export async function createRule(sql: Sql, r: RuleInput) {
+  const plane = r.plane ?? r.definition?.plane ?? "automation";
   const [row] = await sql<RuleRow[]>`INSERT INTO automation_rules
-(rule_id,name,description,scope_kind,scope_target_id,folder_id,inherit_to_children,owner_kind,owner_id,preset_id,preset_version,preset_mode,created_by_user_id)
-VALUES (${r.ruleId},${r.name},${r.description ?? ""},${r.scopeKind},${r.scopeTargetId ?? null},${r.scopeKind === "folder" ? (r.scopeTargetId ?? null) : null},${r.inheritToChildren ?? false},${r.ownerKind},${r.ownerId ?? null},${r.presetId ?? null},${r.presetVersion ?? null},${r.presetMode ?? null},${r.createdByUserId ?? null}) RETURNING *`;
+(rule_id,name,description,plane,scope_kind,scope_target_id,folder_id,inherit_to_children,owner_kind,owner_id,preset_id,preset_version,preset_mode,created_by_user_id)
+VALUES (${r.ruleId},${r.name},${r.description ?? ""},${plane},${r.scopeKind},${r.scopeTargetId ?? null},${r.scopeKind === "folder" ? (r.scopeTargetId ?? null) : null},${r.inheritToChildren ?? false},${r.ownerKind},${r.ownerId ?? null},${r.presetId ?? null},${r.presetVersion ?? null},${r.presetMode ?? null},${r.createdByUserId ?? null}) RETURNING *`;
   return row!;
 }
 type RevisionInput = {
@@ -40,6 +44,9 @@ export async function createRevision(sql: Sql, r: RevisionInput) {
   const [row] = await sql<RevisionRow[]>`INSERT INTO automation_revisions
 (rule_id,revision_id,revision_no,base_revision_id,status,definition,execution_binding,authored_by_kind,authored_by_user_id,authored_by_session_id,approved_by_user_id,approved_at,reason)
 VALUES (${r.ruleId},${r.revisionId},${r.revisionNo},${r.baseRevisionId ?? null},${r.status},${sql.json(def.data)},${sql.json(r.executionBinding ?? {})},${r.authoredByKind},${r.authoredByUserId ?? null},${r.authoredBySessionId ?? null},${r.approvedByUserId ?? null},${r.status === "approved" ? new Date() : null},${r.reason ?? null}) RETURNING *`;
+  if (r.status === "approved") {
+    await sql`UPDATE automation_rules SET plane=${def.data.plane} WHERE rule_id=${r.ruleId}`;
+  }
   return row!;
 }
 type RulePatch = {
@@ -71,6 +78,33 @@ AND (${p.activeRevisionId ?? null}::text IS NULL OR EXISTS (SELECT 1 FROM automa
 RETURNING *`;
   if (!row) throw Error("rule version conflict or invalid revision");
   return row;
+}
+export function activeGuardRulesQuery(sql: Sql, folderId: string) {
+  return sql<ActiveGuardRule[]>`
+    SELECT r.*, rev.definition AS definition
+    FROM automation_rules r
+    JOIN automation_revisions rev ON rev.revision_id = r.active_revision_id
+    WHERE r.plane = 'guard' AND r.enabled = TRUE AND r.archived_at IS NULL
+      AND r.active_revision_id IS NOT NULL
+      AND (r.folder_id = ${folderId} OR r.folder_id IS NULL)
+    ORDER BY r.created_at, r.rule_id`;
+}
+export async function guardTablesAvailable(sql: Sql): Promise<boolean> {
+  try {
+    const [row] = await sql<{ ok: boolean }[]>`
+      SELECT to_regclass('automation_rules') IS NOT NULL
+        AND to_regclass('automation_revisions') IS NOT NULL
+        AND to_regclass('card_heads') IS NOT NULL
+        AND to_regclass('card_review_verdicts') IS NOT NULL AS ok`;
+    return row?.ok !== false;
+  } catch {
+    return true;
+  }
+}
+
+export async function listActiveGuardRules(sql: Sql, folderId: string): Promise<ActiveGuardRule[]> {
+  if (!(await guardTablesAvailable(sql))) return [];
+  return activeGuardRulesQuery(sql, folderId);
 }
 export function lockEvents(sql: Sql, limit: number) {
   return sql<

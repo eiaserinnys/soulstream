@@ -13,6 +13,9 @@ export const events = {
   "card.review_rejected": { lineage: "inherit" },
   "card.advice_recorded": { lineage: "inherit" },
   "librarian.reply_recorded": { lineage: "inherit" },
+  "card.transition_attempted": { lineage: "inherit" },
+  "card.owner_override_recorded": { lineage: "root" },
+  "publish.gate_evaluated": { lineage: "inherit" },
 } as const;
 export const facts = [
   "card.linkedAs",
@@ -20,11 +23,21 @@ export const facts = [
   "card.folderId",
   "card.archived",
   "actor.kind",
+  "actor.independentOfSource",
   "card.assigneeAgentId",
   "card.unitKey",
+  "card.ownerAcceptedAsIs",
+  "card.ownerReviewRequired",
+  "card.hasStandingPublishApproval",
+  "card.hasUnpassedCommits",
+  "card.publishReviewVerdict",
+  "card.hasUnpushedCommits",
   "review.consecutiveFailsSincePass",
   "event.headShaMatchesCardHead",
   "event.adviceVerdict",
+  "event.overrideKind",
+  "event.toStatus",
+  "event.fromStatus",
   "capability.librarian.eligible",
   "librarian.has_pending_reply",
   "trigger.id",
@@ -34,6 +47,8 @@ const fact = z.enum(facts);
 const leaf = z.union([
   z.strictObject({ fact, op: z.enum(["eq", "neq"]), value: scalar }),
   z.strictObject({ fact, op: z.enum(["in", "not_in"]), value: z.array(scalar) }),
+  z.strictObject({ fact, op: z.enum(["gte", "lte"]), value: z.number() }),
+  z.strictObject({ fact, op: z.literal("exists"), value: z.boolean() }),
 ]);
 export type Predicate =
   z.infer<typeof leaf> | { and: Predicate[] } | { or: Predicate[] } | { not: Predicate };
@@ -75,8 +90,17 @@ export type Trigger = z.infer<typeof triggerSchema>;
 export const actions = {
   create_linked_card: { terminal: false },
   intervene_session: { terminal: false },
+  deny: { terminal: true },
+  reassign_card: { terminal: false },
+  ask_question: { terminal: true },
 } as const;
-export const roles = ["triage", "advisor"] as const;
+export const roles = ["triage", "advisor", "implementer", "repoPusher"] as const;
+const askQuestionOptionSchema = z.strictObject({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  description: z.string().min(1).optional(),
+  effect: z.enum(["cancel_card", "accept_as_is", "replay_run"]).optional(),
+});
 export const actionSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("create_linked_card"),
@@ -94,15 +118,38 @@ export const actionSchema = z.discriminatedUnion("type", [
     deliveryIntent: z.literal("durable_next_turn").optional(),
     cardLimit: positive.optional(),
   }),
+  z.strictObject({
+    type: z.literal("deny"),
+    guidance: z.string().min(1),
+  }),
+  z.strictObject({
+    type: z.literal("reassign_card"),
+    terminal: z.boolean().optional(),
+    assigneeBinding: z.enum(roles),
+    keepWorktree: z.boolean().optional(),
+    keepReviewCount: z.boolean().optional(),
+    handoffTemplate: z.string().optional(),
+  }),
+  z.strictObject({
+    type: z.literal("ask_question"),
+    terminal: z.boolean().optional(),
+    to: z.literal("folder.owner"),
+    deliverTo: z.literal("card.assignee_session").optional(),
+    questionTitleTemplate: z.string().min(1),
+    questionTextTemplate: z.string().min(1),
+    options: z.array(askQuestionOptionSchema).min(1).max(3),
+  }),
 ]);
-export type Action = z.infer<typeof actionSchema>;
+export type Action = z.infer<typeof actionSchema> & { terminal?: boolean };
 export const ruleDefinitionSchema = z.strictObject({
-  plane: z.literal("automation"),
+  plane: z.enum(["guard", "automation"]),
   trigger: triggerSchema,
   additionalTriggers: z.array(triggerSchema).min(1).max(4).optional(),
   mode: z.enum(["live", "shadow"]).optional(),
   when: predicateSchema,
   onUnknown: z.enum(["deny", "allow"]).optional(),
+  requireApproval: z.boolean().optional(),
+  processStage: z.string().min(1).max(64).optional(),
   then: z.tuple([actionSchema]),
   cooldownSeconds: z.int().nonnegative(),
   maxPerDay: positive,
@@ -111,12 +158,23 @@ export type RuleDefinition = z.infer<typeof ruleDefinitionSchema>;
 export function listDefinitionTriggers(def: RuleDefinition): Trigger[] {
   return [def.trigger, ...(def.additionalTriggers ?? [])];
 }
+export const ownerOverrideSchema = z.strictObject({
+  kind: z.enum(["accept_as_is", "cancel_card", "replay_run", "publish_approval"]),
+  headSha: z.string(),
+  recordedAt: z.string(),
+  recordedByUserId: z.string().nullable().optional(),
+  recordedBySessionId: z.string().nullable().optional(),
+  questionId: z.string().nullable().optional(),
+});
+export type OwnerOverride = z.infer<typeof ownerOverrideSchema>;
 export const automationContextSchema = z.strictObject({
   rootEventId: z.string(),
   hop: z.int().nonnegative(),
   terminalReached: z.boolean().optional(),
   causationRunId: z.string().optional(),
   ruleLineage: z.array(z.strictObject({ ruleId: z.string(), subjectKey: z.string(), generation: positive })),
+  ownerOverrides: z.array(ownerOverrideSchema).optional(),
+  ownerReviewRequired: z.boolean().optional(),
 });
 export type AutomationContext = z.infer<typeof automationContextSchema>;
 export const automationSettingsSchema = z.strictObject({
@@ -142,6 +200,8 @@ export type AutomationSettings = z.infer<typeof automationSettingsSchema>;
 export const folderAutomationBindingsSchema = z.strictObject({
   triage: z.string().min(1).optional(),
   advisor: z.string().min(1).optional(),
+  implementer: z.string().min(1).optional(),
+  repoPusher: z.string().min(1).optional(),
 });
 export type FolderAutomationBindings = z.infer<typeof folderAutomationBindingsSchema>;
 export type ReviewVerdictKind = "code" | "publish";
@@ -208,6 +268,7 @@ export type RuleRow = {
   created_at: Date;
   updated_at: Date;
 };
+export type ActiveGuardRule = RuleRow & { definition: RuleDefinition };
 export type RevisionRow = {
   revision_id: string;
   rule_id: string;
