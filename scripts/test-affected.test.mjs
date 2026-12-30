@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -319,8 +319,7 @@ test('cross-package fixture imports select only their direct test reader', () =>
   repo.commit('cross-package test fixture');
 
   repo.write('orch-server-ts/src/server.ts', '// edited');
-  assert.match(repo.plan(), /package packages\/chat-ui: .*server\.ts/);
-  assert.doesNotMatch(repo.plan(), /package soul-app:/);
+  assert.doesNotMatch(repo.plan(), /package packages\/chat-ui:/);
   repo.git('restore', 'orch-server-ts/src/server.ts');
 
   repo.write('orch-server-ts/tests/fixture.json', '{"changed":true}');
@@ -520,3 +519,192 @@ for (const [suite, source] of [
     assertMissing(run());
   });
 }
+
+const LANGUAGES = ['ko', 'en', 'ja', 'zh-Hans'];
+const languageKey = (lang) => (lang === 'zh-Hans' ? '"zh-Hans"' : lang);
+const languageVariable = (lang, name) => (lang === 'zh-Hans' ? 'zhHans' : lang) + name;
+
+function localeText(lang, namespace) {
+  const common = {
+    ko: { title: '설정', save: '저장', cancel: '취소' },
+    en: { title: 'Settings', save: 'Save', cancel: 'Cancel' },
+    ja: { title: '設定', save: '保存', cancel: 'キャンセル' },
+    'zh-Hans': { title: '设置', save: '保存', cancel: '取消' },
+  }[lang];
+  const titles = {
+    ko: { title: '제목', ok: '확인' }, en: { title: 'Title', ok: 'OK' },
+    ja: { title: 'タイトル', ok: 'OK' }, 'zh-Hans': { title: '标题', ok: '确定' },
+  }[lang];
+  if (namespace === 'settings') return JSON.stringify({ title: common.title, common: { save: common.save, cancel: common.cancel } }, null, 2) + '\n';
+  if (namespace === 'ui') return JSON.stringify({ common: { ok: titles.ok, title: titles.title } }, null, 2) + '\n';
+  return JSON.stringify({ title: titles.title }, null, 2) + '\n';
+}
+
+function entrySource(kind, namespaces) {
+  const constNames = { index: 'dictionaries', app: 'appDictionaries', widget: 'widgetDictionaries' };
+  const imports = LANGUAGES.flatMap((lang) => namespaces.map((ns) =>
+    `import ${languageVariable(lang, ns[0].toUpperCase() + ns.slice(1))} from "./locales/${lang}/${ns}.json";`));
+  const body = LANGUAGES.map((lang) => {
+    const entries = namespaces.map((ns) => `${ns}: ${languageVariable(lang, ns[0].toUpperCase() + ns.slice(1))}`).join(', ');
+    return `  ${languageKey(lang)}: { ${entries} },`;
+  }).join('\n');
+  let source = `${imports.join('\n')}\n\nexport const ${constNames[kind]} = {\n${body}\n};\n\nexport * from "./languages";\n`;
+  if (kind === 'index') source += '\nexport function createI18n(language: Language) {\n  return { language };\n}\n';
+  return source;
+}
+
+function desktopEntrySource() {
+  const imports = LANGUAGES.flatMap((lang) => [
+    `import ${languageVariable(lang, 'Desktop')} from "./locales/${lang}/desktop.json";`,
+    `import { common as ${languageVariable(lang, 'UiCommon')} } from "./locales/${lang}/ui.json";`,
+  ]);
+  const body = LANGUAGES.map((lang) =>
+    `  ${languageKey(lang)}: { desktop: ${languageVariable(lang, 'Desktop')}, ui: { common: ${languageVariable(lang, 'UiCommon')} } },`).join('\n');
+  return `${imports.join('\n')}\n\nexport const desktopDictionaries = {\n${body}\n};\n\nexport * from "./languages";\n`;
+}
+
+function i18nRepository() {
+  const repo = repository();
+  repo.write('pnpm-workspace.yaml', "packages:\n  - 'packages/*'\n  - 'unified-dashboard'\n  - 'soul-desktop'\n  - 'soul-server-ts'\n  - 'orch-server-ts'\n");
+  const vitest = (name, extra = {}) => JSON.stringify({ name, main: 'src/index.ts', devDependencies: { vitest: '^2.1.9' }, ...extra });
+  repo.write('packages/i18n/package.json', vitest('@soulstream/i18n'));
+  repo.write('packages/i18n/src/languages.ts', 'export const supportedLanguages = [{ code: "ko" }, { code: "en" }, { code: "ja" }, { code: "zh-Hans" }] as const;\nexport type Language = typeof supportedLanguages[number]["code"];\nexport const clock24Options = { hour: "2-digit" };\n');
+  repo.write('packages/i18n/src/index.ts', entrySource('index', ['shared', 'settings', 'agents']));
+  repo.write('packages/i18n/src/app.ts', entrySource('app', ['shared', 'settings']));
+  repo.write('packages/i18n/src/desktop.ts', desktopEntrySource());
+  repo.write('packages/i18n/src/widget.ts', entrySource('widget', ['cards']));
+  repo.write('packages/i18n/src/index.test.ts', 'import "./index";\n');
+  for (const lang of LANGUAGES) {
+    for (const ns of ['shared', 'settings', 'agents', 'desktop', 'ui', 'cards']) {
+      repo.write(`packages/i18n/src/locales/${lang}/${ns}.json`, localeText(lang, ns));
+    }
+  }
+  const i18nDep = { '@soulstream/i18n': 'workspace:*' };
+  repo.write('packages/soul-ui/package.json', vitest('@seosoyoung/soul-ui', { dependencies: i18nDep }));
+  repo.write('packages/soul-ui/src/use-i18n.ts', 'import { createI18n } from "@soulstream/i18n";\n');
+  repo.write('packages/soul-ui/src/settings-save.ts', 'export const saveLabel = "settings.common.save";\n');
+  repo.write('packages/soul-ui/src/settings-save.test.ts', 'export const tested = "settings.common.save";\n');
+  repo.write('packages/soul-ui/src/title.ts', 'export const title = "settings.title";\n');
+  repo.write('packages/soul-ui/src/unrelated.ts', 'export const label = "ui.common.ok";\n');
+  repo.write('unified-dashboard/package.json', vitest('@seosoyoung/unified-dashboard', { dependencies: i18nDep }));
+  repo.write('unified-dashboard/client/use-i18n.ts', 'import { createI18n } from "@soulstream/i18n";\n');
+  repo.write('unified-dashboard/client/settings-view.ts', 'export const viewLabel = "settings.common.save";\n');
+  repo.write('unified-dashboard/client/settings-fallback.ts', 'export const fallback = "저장";\n');
+  repo.write('unified-dashboard/client/components/config/configTabs.ts', 'export const CONFIG_TABS = [{ id: "appearance" }];\n');
+  repo.write('unified-dashboard/client/components/config/configTabs.test.ts', 'import { CONFIG_TABS } from "./configTabs";\n');
+  repo.write('unified-dashboard/client/v3/ReadOnlyCardList.tsx', 'export function ReadOnlyCardList() { return null; }\n');
+  repo.write('unified-dashboard/e2e/playwright-lifecycle-harness.mjs', 'export const runPlaywrightLifecycle = () => {};\n');
+  repo.write('soul-desktop/package.json', vitest('soul-desktop', { dependencies: i18nDep }));
+  repo.write('soul-desktop/src/i18n.ts', 'import { desktopDictionaries } from "@soulstream/i18n/src/desktop";\n');
+  repo.write('soul-server-ts/package.json', vitest('soul-server-ts'));
+  repo.write('soul-server-ts/src/security/host_access.ts',
+    LANGUAGES.map((lang) => `import ${languageVariable(lang, 'Agents')} from "../../../packages/i18n/src/locales/${lang}/agents.json" with { type: "json" };`).join('\n') + '\n');
+  repo.write('soul-server-ts/tests/helpers/event_ingress_test_harness.ts',
+    'import { liveCardHandlers } from "../../../orch-server-ts/src/mcp/live_card_handlers.js";\n');
+  repo.write('orch-server-ts/package.json', vitest('orch-server-ts'));
+  repo.write('orch-server-ts/src/mcp/live_card_handlers.ts',
+    'import { projectCards } from "../../../plugins/chatgpt-card-renderer/src/card-data.js";\nexport const liveCardHandlers = projectCards;\n');
+  repo.write('orch-server-ts/tests/e2e/folder-project-identity.local-stack.ts',
+    'import { runPlaywrightLifecycle } from "../../../unified-dashboard/e2e/playwright-lifecycle-harness.mjs";\n');
+  repo.write('soul-app/package.json', JSON.stringify({ name: 'soul-app', dependencies: { i18next: '*' } }));
+  repo.write('soul-app/src/i18n/appI18n.ts', 'import { appDictionaries } from "../../../packages/i18n/src/app";\nimport { clock24Options } from "../../../packages/i18n/src/languages";\n');
+  repo.write('plugins/chatgpt-card-renderer/package.json', JSON.stringify({ name: 'chatgpt-card-renderer' }));
+  repo.write('plugins/chatgpt-card-renderer/src/card-data.ts', 'export function projectCards(value) { return value; }\n');
+  repo.write('plugins/chatgpt-card-renderer/src/widget-client.tsx',
+    'import { widgetDictionaries } from "../../../packages/i18n/src/widget";\nimport { ReadOnlyCardList } from "../../../unified-dashboard/client/v3/ReadOnlyCardList";\n');
+  repo.write('plugins/chatgpt-card-renderer/test/widget.test.ts', 'import { test } from "node:test";\n');
+  repo.commit('i18n workspace');
+  return { ...repo, plan() {
+    const result = repo.list('--base', 'HEAD');
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return result.stdout;
+  } };
+}
+
+function packagesOf(plan) {
+  return plan.split('\n').filter((line) => line.startsWith('package ')).map((line) => line.slice('package '.length).split(':')[0]).sort();
+}
+
+function addNamespace(repo, ns) {
+  repo.write('packages/i18n/src/index.ts', entrySource('index', ['shared', 'settings', 'agents', ns]));
+  for (const lang of LANGUAGES) repo.write(`packages/i18n/src/locales/${lang}/${ns}.json`, JSON.stringify({ title: ns }) + '\n');
+}
+
+test('i18n index.ts 새 네임스페이스 순수 추가와 신규 로케일 JSON은 i18n 패키지만 선택한다', () => {
+  const repo = i18nRepository();
+  addNamespace(repo, 'benchmark');
+  assert.deepEqual(packagesOf(repo.plan()), ['packages/i18n']);
+});
+
+test('i18n 로케일 JSON 순수 키 추가는 i18n 패키지만 선택한다', () => {
+  const repo = i18nRepository();
+  const file = 'packages/i18n/src/locales/ko/settings.json';
+  const data = JSON.parse(readFileSync(join(repo.root, file), 'utf8'));
+  data.common.extra = '추가';
+  writeFileSync(join(repo.root, file), JSON.stringify(data, null, 2) + '\n');
+  assert.deepEqual(packagesOf(repo.plan()), ['packages/i18n']);
+});
+
+test('i18n 로케일 JSON 기존 키 수정은 해당 키와 이전 한국어 값을 참조하는 소비자 파일만 선택한다', () => {
+  const repo = i18nRepository();
+  const file = 'packages/i18n/src/locales/ko/settings.json';
+  const data = JSON.parse(readFileSync(join(repo.root, file), 'utf8'));
+  data.common.save = '저장하기';
+  writeFileSync(join(repo.root, file), JSON.stringify(data, null, 2) + '\n');
+  const plan = repo.plan();
+  assert.deepEqual(packagesOf(plan), ['packages/i18n', 'packages/soul-ui', 'unified-dashboard']);
+  const soulUi = plan.split('\n').find((line) => line.startsWith('package packages/soul-ui:'));
+  const unified = plan.split('\n').find((line) => line.startsWith('package unified-dashboard:'));
+  assert.match(soulUi, /settings-save\.ts/);
+  assert.match(soulUi, /settings-save\.test\.ts/);
+  assert.doesNotMatch(soulUi, /title\.ts|unrelated\.ts/);
+  assert.match(unified, /settings-view\.ts/);
+  assert.match(unified, /settings-fallback\.ts/);
+  assert.doesNotMatch(unified, /configTabs\.ts/);
+});
+
+test('i18n index.ts 함수 본문 수정은 index.ts 실제 소비자 패키지에만 전파된다', () => {
+  const repo = i18nRepository();
+  const file = 'packages/i18n/src/index.ts';
+  const source = readFileSync(join(repo.root, file), 'utf8');
+  writeFileSync(join(repo.root, file), source.replace('return { language };', 'return { language, extra: true };'));
+  const plan = repo.plan();
+  const packages = packagesOf(plan);
+  assert.ok(packages.includes('packages/i18n'));
+  assert.ok(packages.includes('packages/soul-ui'));
+  assert.ok(packages.includes('unified-dashboard'));
+  for (const other of ['soul-app', 'soul-desktop', 'soul-server-ts', 'orch-server-ts', 'plugins/chatgpt-card-renderer']) {
+    assert.ok(!packages.includes(other), other + ' must not be selected');
+  }
+  assert.match(plan, /^package packages\/soul-ui: .*vitest\.mjs run /m);
+  assert.match(plan, /^package unified-dashboard: .*vitest\.mjs run /m);
+});
+
+test('tests와 e2e 하위 하네스의 타 패키지 상대 import는 프로덕션 패키지 엣지를 만들지 않는다', () => {
+  const repo = i18nRepository();
+  repo.write('unified-dashboard/client/components/config/configTabs.ts', 'export const CONFIG_TABS = [{ id: "appearance" }, { id: "benchmark" }];\n');
+  const packages = packagesOf(repo.plan());
+  assert.ok(packages.includes('unified-dashboard'));
+  for (const other of ['orch-server-ts', 'plugins/chatgpt-card-renderer', 'soul-server-ts']) {
+    assert.ok(!packages.includes(other), other + ' must not be selected');
+  }
+});
+
+test('크로스 패키지 상대 import 대상 파일 수정은 실제 소비자 패키지를 선택한다', () => {
+  const repo = i18nRepository();
+  repo.write('plugins/chatgpt-card-renderer/src/card-data.ts', 'export function projectCards(value) { return [value]; }\n');
+  assert.ok(packagesOf(repo.plan()).includes('orch-server-ts'));
+  repo.git('restore', 'plugins/chatgpt-card-renderer/src/card-data.ts');
+
+  const agents = 'packages/i18n/src/locales/ko/agents.json';
+  const data = JSON.parse(readFileSync(join(repo.root, agents), 'utf8'));
+  data.extra = { label: '추가 에이전트' };
+  writeFileSync(join(repo.root, agents), JSON.stringify(data, null, 2) + '\n');
+  const agentPlan = repo.plan();
+  assert.ok(packagesOf(agentPlan).includes('soul-server-ts'));
+  assert.match(agentPlan, /^package soul-server-ts: .*host_access\.ts/m);
+  repo.git('restore', agents);
+
+  repo.write('unified-dashboard/client/v3/ReadOnlyCardList.tsx', 'export function ReadOnlyCardList() { return 1; }\n');
+  assert.ok(packagesOf(repo.plan()).includes('plugins/chatgpt-card-renderer'));
+});
