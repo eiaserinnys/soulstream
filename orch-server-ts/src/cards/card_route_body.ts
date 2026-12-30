@@ -85,10 +85,19 @@ export async function listCardRouteBody(options: CardRouteBodyOptions, input: un
 export async function readCardRouteBody(options: CardRouteBodyOptions, cardId: string, resolveAccess: ResolveAccess, reports = false, actor?:FolderActorParams) {
   const folderAccess = await loadFolderAccess(options, resolveAccess);
   const service = await options.cardServiceProvider!();
-  const detail = await service.getCard(cardId, allowedFolderIdsOf(folderAccess));
+  const allowed = allowedFolderIdsOf(folderAccess);
+  const authorize = (folderId: string) => {
+    assertCardFolder(folderAccess,folderId);
+    return !reports && isDirectPerson(actor) && isBoardFolderAllowed(folderAccess.access,folderAccess.folders,folderId,"edit");
+  };
+  if (service.getCardForRoute) {
+    const result = await service.getCardForRoute(cardId,allowed,reports ? undefined : actor,authorize);
+    if (!result) throw new CardNotFoundError();
+    return projectCardRouteBody(result.detail,reports,result.detachAgents,result.transitions);
+  }
+  const detail = await service.getCard(cardId,allowed);
   if (!detail) throw new CardNotFoundError();
-  assertCardFolder(folderAccess, detail.card.folder_id);
-  const detachAgents=!reports && isDirectPerson(actor) && isBoardFolderAllowed(folderAccess.access,folderAccess.folders,detail.card.folder_id,"edit") ? await service.detachSummary?.(detail.card) ?? null : null;
+  const detachAgents = authorize(detail.card.folder_id) ? await service.detachSummary?.(detail.card) ?? null : null;
   const transitions = !reports && actor && service.allowedTransitions ? await service.allowedTransitions(detail.card,actor) : undefined;
   return projectCardRouteBody(detail, reports, detachAgents, transitions);
 }
