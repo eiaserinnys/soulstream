@@ -23,7 +23,7 @@ def register(state, fake_type, open_global, open_folder, open_runs, ready, layou
             if rule == "rule-tripped":
                 run = ws.locator(".automation-health-run-id")
                 expect(run).to_be_visible()
-                assert run.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+                assert run.evaluate("el => el.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().right + 1 && el.title && el.textContent.includes(el.title) && getComputedStyle(el).textOverflow === 'ellipsis'")
             layout(page, ws)
             return dialog
         return show

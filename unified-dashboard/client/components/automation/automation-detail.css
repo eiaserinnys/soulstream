@@ -239,7 +239,9 @@
 .automation-health-run-id {
   max-width: 100%;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .automation-rule-panel {

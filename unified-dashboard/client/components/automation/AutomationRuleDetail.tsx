@@ -113,7 +113,7 @@ export function AutomationRuleDetail({
             <dl className="automation-health-details">
               <div>
                 <dt>{t("automation.health.lastFailedRun")}</dt>
-                <dd className="automation-health-run-id" data-v3-selectable-content="true">{t("automation.health.lastFailedRunId", { runId: failed.runId })}</dd>
+                <dd className="automation-health-run-id" title={failed.runId} data-v3-selectable-content="true">{t("automation.health.lastFailedRunId", { runId: failed.runId })}</dd>
               </div>
               {failed.error ? (
                 <div>
