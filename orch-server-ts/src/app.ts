@@ -41,6 +41,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { registerLibrarianRoutes, type LibrarianOptions } from "./librarian/librarian.js";
 import { registerCoordinatorSettingsRoutes, type CoordinatorSettingsRouteOptions } from "./session/coordinator_settings_routes.js";
 import { registerCardDispatchSettingsRoutes, type CardDispatchSettingsRouteOptions } from "./cards/card_dispatch_settings_routes.js";
+import { registerAutomationSettingsRoutes, type AutomationSettingsRouteOptions } from "./automation/routes.js";
 import { registerPersistentContextHostRoutes, type PersistentContextHostRouteOptions } from "./persistent-context/persistent_context_host_routes.js";
 import { registerResponseCompression } from "./http/response_compression.js";
 
@@ -270,6 +271,7 @@ export type CreateAppOptions = {
   librarianRoutes?: LibrarianOptions;
   coordinatorSettingsRoutes?: CoordinatorSettingsRouteOptions;
   cardDispatchSettingsRoutes?:CardDispatchSettingsRouteOptions;
+  automationSettingsRoutes?: AutomationSettingsRouteOptions;
   nodeClaudeAuthRoutes?: NodeClaudeAuthRouteOptions;
   nodeGitSetupRoutes?: NodeGitSetupRouteOptions;
   claudeCentralRoutes?: ClaudeCentralRouteOptions;
@@ -565,6 +567,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   if (options.librarianRoutes) registerLibrarianRoutes(app, options.librarianRoutes);
   if (options.coordinatorSettingsRoutes) registerCoordinatorSettingsRoutes(app, options.coordinatorSettingsRoutes);
   if (options.cardDispatchSettingsRoutes) registerCardDispatchSettingsRoutes(app,options.cardDispatchSettingsRoutes);
+  if (options.automationSettingsRoutes) registerAutomationSettingsRoutes(app, options.automationSettingsRoutes);
   if (options.folderRoutes !== undefined) {
     registerFolderRoutes(app, {
       ...options.folderRoutes,

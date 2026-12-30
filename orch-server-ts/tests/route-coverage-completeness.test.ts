@@ -239,6 +239,7 @@ function createAllOptInRouteApp() {
     librarianRoutes: inert,
     coordinatorSettingsRoutes: inert,
     cardDispatchSettingsRoutes: inert,
+    automationSettingsRoutes: inert,
     cardOrchestrationRoutes: inert,
     cardOrchestrationDecisionRoutes: inert,
     markdownDocumentRoutes: inert,
