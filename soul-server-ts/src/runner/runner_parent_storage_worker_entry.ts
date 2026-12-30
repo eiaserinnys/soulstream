@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { performance } from "node:perf_hooks";
 import { parentPort } from "node:worker_threads";
 
@@ -8,7 +9,8 @@ import { RunnerParentOutboxStorage } from "./runner_parent_outbox_storage.js";
 import {
   serializeRunnerParentStorageError,
   type RunnerParentStorageLifecycleSummaryNotice,
-  type RunnerParentStorageRequest,
+  type RunnerParentStorageRequestEnvelope,
+  type RunnerParentStorageMessageEnvelope,
   type RunnerParentStorageSnapshot,
   type RunnerParentStorageWorkerMessage,
 } from "./runner_parent_storage_protocol.js";
@@ -30,14 +32,18 @@ if (!port) {
 
 // The queue serializes complete operations, including their observation messages.
 const handles = new Map<string, RunnerParentOutboxStorage>();
-let clientId: string | undefined;
+const requestContext = new AsyncLocalStorage<RunnerParentStorageRequestEnvelope>();
 let storage: RunnerParentOutboxStorage | undefined;
 let mode: "normal" | "closed_tail" | "recovery" | undefined;
-let currentRequestId = 0;
+
 let phaseSequence = 0;
 
 function post(message: RunnerParentStorageWorkerMessage): void {
-  port!.postMessage(clientId === undefined ? message : { ...message, clientId });
+  const clientId = requestContext.getStore()?.clientId;
+  const envelope: RunnerParentStorageMessageEnvelope = clientId === undefined
+    ? message
+    : { ...message, clientId };
+  port!.postMessage(envelope);
 }
 
 const phaseExecutor: RunnerPhaseExecutor = {
@@ -46,7 +52,7 @@ const phaseExecutor: RunnerPhaseExecutor = {
     const startedAtMonoMs = performance.now();
     post({
       type: "phase_begin",
-      requestId: currentRequestId,
+      requestId: requestContext.getStore()!.requestId,
       phaseId,
       phase,
       context,
@@ -56,7 +62,7 @@ const phaseExecutor: RunnerPhaseExecutor = {
       const value = action();
       post({
         type: "phase_end",
-        requestId: currentRequestId,
+        requestId: requestContext.getStore()!.requestId,
         phaseId,
         elapsedMs: performance.now() - startedAtMonoMs,
       });
@@ -64,7 +70,7 @@ const phaseExecutor: RunnerPhaseExecutor = {
     } catch (error) {
       post({
         type: "phase_end",
-        requestId: currentRequestId,
+        requestId: requestContext.getStore()!.requestId,
         phaseId,
         elapsedMs: performance.now() - startedAtMonoMs,
         error: serializeRunnerParentStorageError(error),
@@ -82,7 +88,7 @@ const phaseExecutor: RunnerPhaseExecutor = {
     const startedAtMonoMs = performance.now();
     post({
       type: "phase_begin",
-      requestId: currentRequestId,
+      requestId: requestContext.getStore()!.requestId,
       phaseId,
       phase,
       context,
@@ -92,7 +98,7 @@ const phaseExecutor: RunnerPhaseExecutor = {
       const value = await action();
       post({
         type: "phase_end",
-        requestId: currentRequestId,
+        requestId: requestContext.getStore()!.requestId,
         phaseId,
         elapsedMs: performance.now() - startedAtMonoMs,
       });
@@ -100,7 +106,7 @@ const phaseExecutor: RunnerPhaseExecutor = {
     } catch (error) {
       post({
         type: "phase_end",
-        requestId: currentRequestId,
+        requestId: requestContext.getStore()!.requestId,
         phaseId,
         elapsedMs: performance.now() - startedAtMonoMs,
         error: serializeRunnerParentStorageError(error),
@@ -111,26 +117,28 @@ const phaseExecutor: RunnerPhaseExecutor = {
 };
 
 const transactionObserver = (event: RunnerSqliteTransactionEvent): void => {
-  post({ type: "transaction", requestId: currentRequestId, event });
+  post({ type: "transaction", requestId: requestContext.getStore()!.requestId, event });
 };
 
 let queue = Promise.resolve();
-port.on("message", (request: RunnerParentStorageRequest & { clientId?: string }) => {
+port.on("message", (request: RunnerParentStorageRequestEnvelope) => {
   queue = queue
-    .then(async () => {
-      clientId = request.clientId;
+    .then(async () => await requestContext.run(request, async () => {
+      const { clientId } = request;
       if (clientId !== undefined) storage = handles.get(clientId);
-      await handle(request);
-      if (clientId !== undefined) storage = undefined;
-    })
-    .catch(() => {
-      // handle() reports operation failures as error results. This catch only
-      // keeps a broken postMessage from skipping every later request.
+      try {
+        await handle(request);
+      } finally {
+        if (clientId !== undefined) storage = undefined;
+      }
+    }))
+    .catch((error: unknown) => {
+      console.error("Runner parent storage response delivery failed", error);
     });
 });
 
-async function handle(request: RunnerParentStorageRequest): Promise<void> {
-  currentRequestId = request.requestId;
+async function handle(request: RunnerParentStorageRequestEnvelope): Promise<void> {
+  const { clientId } = request;
   if (request.operation === "close") {
     try {
       storage?.close();
@@ -177,7 +185,7 @@ async function handle(request: RunnerParentStorageRequest): Promise<void> {
 }
 
 async function execute(
-  request: RunnerParentStorageRequest,
+  request: RunnerParentStorageRequestEnvelope,
 ): Promise<{ value: unknown; snapshot?: RunnerParentStorageSnapshot }> {
   switch (request.operation) {
     case "open":
@@ -186,12 +194,15 @@ async function execute(
         storage = undefined;
         return { value: undefined };
       }
+      storage?.close();
+      storage = undefined;
+      if (request.clientId !== undefined) handles.delete(request.clientId);
       mode = request.input.mode;
       storage = await RunnerParentOutboxStorage.open(request.input, {
         phaseExecutor,
         transactionObserver,
       });
-      if (clientId !== undefined) handles.set(clientId, storage);
+      if (request.clientId !== undefined) handles.set(request.clientId, storage);
       return { value: undefined, snapshot: storage.snapshot() };
     case "readBootstrap": {
       const current = requireStorage();
@@ -262,7 +273,7 @@ async function execute(
           onSummaryRenameFailure: (error, path, details) => {
             postSummaryNotice({
               type: "summary_notice",
-              requestId: currentRequestId,
+              requestId: requestContext.getStore()!.requestId,
               kind: "rename_failure",
               error: serializeRunnerParentStorageError(error),
               path,
@@ -273,7 +284,7 @@ async function execute(
           onSummaryRenameRecovery: (path, recoveredAfterFailures) => {
             postSummaryNotice({
               type: "summary_notice",
-              requestId: currentRequestId,
+              requestId: requestContext.getStore()!.requestId,
               kind: "rename_recovery",
               path,
               recoveredAfterFailures,

@@ -612,6 +612,33 @@ describe("RunnerProcessDispatcher", () => {
     }
   });
 
+  it("closes a shared parent outbox that finishes opening after detach", async () => {
+    const fixture = await spawnedInitializationFixture();
+    let resumeOpen!: () => void;
+    const openGate = new Promise<void>((resolve) => { resumeOpen = resolve; });
+    let signalOpen!: () => void;
+    const opening = new Promise<void>((resolve) => { signalOpen = resolve; });
+    const close = vi.fn(async () => {});
+    const connectSocket = vi.fn(async () => { throw new Error("unexpected socket connection"); });
+    const dispatcher = createDispatcher({
+      spawn: spawnInput(fixture.stateDirectory),
+      runnerProcess: fixture.spawned,
+      openParentOutbox: async (_databasePath, _sessionId, options) => {
+        expect(options?.sharedWorker).toBe(true);
+        signalOpen();
+        await openGate;
+        return { close } as unknown as RunnerParentOutbox;
+      },
+      connectSocket,
+    });
+    await opening;
+    await dispatcher.detachHost();
+    resumeOpen();
+    await dispatcher["ready"];
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(connectSocket).not.toHaveBeenCalled();
+  });
+
   it("rejects a running recovery when its exact registration is retired", async () => {
     const { stateDirectory, paths } = await sessionDirectoryFixture();
     await seedOutbox(paths.databasePath, "2026-09-02T04:52:10.000Z");

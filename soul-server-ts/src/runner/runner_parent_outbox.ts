@@ -21,6 +21,7 @@ export interface RunnerParentOutboxOptions {
   onCheckpointAdvanced?: (acknowledgedThrough: number) => Promise<void>;
   phaseObservation?: RunnerPhaseObservation;
   transactionObserver?: RunnerSqliteTransactionObserver;
+  sharedWorker?: boolean;
   workerFactory?: (workerData: Record<string, unknown>) => Worker;
 }
 
@@ -79,6 +80,7 @@ export class RunnerParentOutbox implements EventOutboxPumpStore {
       ...(options.transactionObserver
         ? { transactionObserver: options.transactionObserver }
         : {}),
+      ...(options.sharedWorker ? { sharedWorker: true } : {}),
       ...(options.workerFactory ? { workerFactory: options.workerFactory } : {}),
     });
     let snapshot: RunnerParentStorageSnapshot;

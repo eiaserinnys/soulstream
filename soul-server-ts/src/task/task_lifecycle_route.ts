@@ -198,26 +198,35 @@ export class TaskLifecycleRoute {
     const shutdownAt = new Date();
     await this.waitForStartedExecutionsTurnStart();
     for (const task of this.deps.listTasks()) {
-      if (task.runner?.eventPersistence === "runner") {
-        const runner = task.runner;
-        await runner.dispatcher.detachHost();
-        releaseTaskRunner(task, runner);
-        task.executionPromise = undefined;
-        continue;
-      }
-      if (isActiveTaskStatus(task.status)) {
-        await this.deps.lifecycleTransition.markRunningTaskInterruptedForShutdown(
-          task,
-          shutdownAt,
-        );
-      }
-      const hadEngine = Boolean(task.runner);
-      await this.deps.lifecycleTransition.interruptForShutdown(task);
-      const drain = hadEngine
-        ? this.deps.lifecycleTransition.getDrainPromise(task)
-        : undefined;
-      if (drain) {
-        drains.push(drain);
+      try {
+        if (task.runner?.eventPersistence === "runner") {
+          const runner = task.runner;
+          try {
+            await runner.dispatcher.detachHost();
+          } finally {
+            releaseTaskRunner(task, runner);
+            task.executionPromise = undefined;
+          }
+          continue;
+        }
+        if (isActiveTaskStatus(task.status)) {
+          await this.deps.lifecycleTransition.markRunningTaskInterruptedForShutdown(
+            task,
+            shutdownAt,
+          );
+        }
+        const hadEngine = Boolean(task.runner);
+        await this.deps.lifecycleTransition.interruptForShutdown(task);
+        const drain = hadEngine
+          ? this.deps.lifecycleTransition.getDrainPromise(task)
+          : undefined;
+        if (drain) {
+          drains.push(drain.catch((err: unknown) => {
+            this.deps.logger.warn({ err }, "Task shutdown drain failed");
+          }));
+        }
+      } catch (err) {
+        this.deps.logger.warn({ err }, "Task shutdown failed");
       }
     }
     await Promise.all(drains);

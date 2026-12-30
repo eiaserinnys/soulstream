@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
 
 import type { ClaudeAccountTurnState } from "../engine/claude_account_pool.js";
@@ -24,6 +25,7 @@ import {
   type RunnerParentStorageResponse,
   type RunnerParentStorageSnapshot,
   type RunnerParentStorageWorkerMessage,
+  type RunnerParentStorageMessageEnvelope,
 } from "./runner_parent_storage_protocol.js";
 import type {
   RunnerDurableInspection,
@@ -31,7 +33,7 @@ import type {
   RunnerRegistration,
 } from "./runner_process_registry.js";
 import type { RecoveredRunnerIdentity } from "./runner_registration_identity.js";
-import type { RunnerSqliteTransactionObserver } from "./runner_sqlite_connection.js";
+import type { RunnerSqliteTransactionEvent, RunnerSqliteTransactionObserver } from "./runner_sqlite_connection.js";
 import type { RunnerLifecycleRecord } from "./sqlite_runner_lifecycle.js";
 
 export interface RunnerParentStorageWorkerClientOptions {
@@ -39,6 +41,7 @@ export interface RunnerParentStorageWorkerClientOptions {
   sessionId?: string;
   phaseObservation?: RunnerPhaseObservation;
   transactionObserver?: RunnerSqliteTransactionObserver;
+  sharedWorker?: boolean;
   workerFactory?: (workerData: Record<string, unknown>) => Worker;
 }
 
@@ -63,6 +66,7 @@ interface PendingRequest {
   reject: (error: Error) => void;
   observation?: RunnerParentStorageRequestObservation;
   failure?: Error;
+  timeout: NodeJS.Timeout;
 }
 
 interface OpenPhase {
@@ -79,11 +83,23 @@ const WORKER_ENTRY_CANDIDATES = [
 
 export class RunnerParentStorageWorkerClient {
   private static shared: Worker | undefined;
+  private static consecutiveLosses = 0;
+  private static lastLossAt = 0;
+  private static sharedStartedAt = 0;
+  private static loseShared?: (error: Error) => void;
+  private usingSharedWorker = false;
+  private closeTimeout?: NodeJS.Timeout;
+  private termination?: Promise<number>;
   private static readonly clients = new Map<string, RunnerParentStorageWorkerClient>();
   private sharedInput?: RunnerParentStorageOutboxOpenInput;
   private reopening?: Promise<void>;
+  private reopenRefused = false;
   private readonly clientId = randomUUID();
   private readonly pending = new Map<number, PendingRequest>();
+  private readonly transactions = new Map<string, {
+    observer: RunnerSqliteTransactionObserver;
+    event: RunnerSqliteTransactionEvent;
+  }>();
   private readonly openPhases = new Map<number, OpenPhase>();
   private readonly workerPhaseElapsedMs = new Map<string, number>();
   private state: ClientState = "opening";
@@ -103,16 +119,30 @@ export class RunnerParentStorageWorkerClient {
   async open(
     input: RunnerParentStorageOutboxOpenInput,
   ): Promise<RunnerParentStorageSnapshot> {
-    if (!this.options.workerFactory) this.sharedInput = input;
+    if (this.options.sharedWorker && !this.options.workerFactory && input.mode === "normal") {
+      this.sharedInput = input;
+    }
     await this.startWorker();
-    const result = await this.request("open", input);
-    this.state = "open";
-    return this.requireSnapshot(result.snapshot, "open");
+    const worker = this.worker;
+    const result = await this.request("open", this.sharedInput
+      ? { ...input, pinRegistration: true }
+      : input);
+    const snapshot = this.requireSnapshot(result.snapshot, "open");
+    this.finishOpening(worker);
+    return snapshot;
   }
 
   async openRecovery(): Promise<void> {
     await this.startWorker();
+    const worker = this.worker;
     await this.request("open", { mode: "recovery" });
+    this.finishOpening(worker);
+  }
+
+  private finishOpening(worker: Worker | undefined): void {
+    if (!worker || this.worker !== worker || this.state !== "opening") {
+      throw this.terminalError ?? new Error("runner parent storage worker was lost during open");
+    }
     this.state = "open";
   }
 
@@ -121,13 +151,18 @@ export class RunnerParentStorageWorkerClient {
   }
 
   async disposeAfterOpenFailure(): Promise<void> {
-    this.state = "closed";
     const worker = this.worker;
-    this.worker = undefined;
-    if (!worker) return;
+    if (!worker) {
+      await this.termination?.catch(() => {});
+      return;
+    }
     try {
-      if (this.sharedInput) this.releaseClient(worker);
-      else await worker.terminate();
+      if (this.usingSharedWorker) await this.closeWorker();
+      else {
+        this.state = "closed";
+        this.worker = undefined;
+        await worker.terminate();
+      }
     } catch {
       // The worker may already be gone after a transport failure.
     }
@@ -149,8 +184,17 @@ export class RunnerParentStorageWorkerClient {
     streamId: string,
     acknowledgedThrough: number,
   ): Promise<RunnerParentStorageSnapshot> {
-    const result = await this.request("acknowledge", { streamId, acknowledgedThrough });
-    return this.requireSnapshot(result.snapshot, "acknowledge");
+    try {
+      const result = await this.request("acknowledge", { streamId, acknowledgedThrough });
+      return this.requireSnapshot(result.snapshot, "acknowledge");
+    } catch (error) {
+      if (this.state !== "failed" || !this.sharedInput?.expectedIdentity || this.closePromise) throw error;
+      const { snapshot } = await this.readBootstrap();
+      if (snapshot?.bootstrap?.stream_id === streamId
+        && snapshot.acknowledgedThrough !== null
+        && snapshot.acknowledgedThrough >= acknowledgedThrough) return snapshot;
+      throw error;
+    }
   }
 
   async quarantineHead(
@@ -269,7 +313,9 @@ export class RunnerParentStorageWorkerClient {
 
   private closeWorker(): Promise<void> {
     if (this.state === "failed") {
-      return Promise.reject(this.terminalError);
+      if (!this.sharedInput) return Promise.reject(this.terminalError);
+      this.state = "closed";
+      return Promise.resolve();
     }
     if (this.state === "closed") {
       return Promise.resolve();
@@ -281,21 +327,23 @@ export class RunnerParentStorageWorkerClient {
     });
     const worker = this.worker;
     if (!worker) {
-      this.fail(new Error("runner parent storage worker is not started"));
+      this.state = "closed";
+      this.settleClose(new Error("runner parent storage worker is not started"));
       return completion;
     }
     const requestId = ++this.nextRequestId;
     this.closeRequestId = requestId;
+    this.closeTimeout = this.requestTimeout(worker, "close");
     try {
       worker.postMessage({
-        ...(this.sharedInput && { clientId: this.clientId }),
+        ...(this.usingSharedWorker && { clientId: this.clientId }),
         type: "request",
         requestId,
         operation: "close",
         input: undefined,
       } satisfies RunnerParentStorageRequest);
     } catch (error) {
-      this.fail(new Error("runner parent storage worker postMessage failed", { cause: error }));
+      this.transportFailed(worker, new Error("runner parent storage worker postMessage failed", { cause: error }));
     }
     return completion;
   }
@@ -319,29 +367,51 @@ export class RunnerParentStorageWorkerClient {
     }
     const pool = RunnerParentStorageWorkerClient;
     // Recovery may open the same session before an earlier dispatcher detaches.
+    if (!pool.shared && Date.now() - pool.lastLossAt < 60_000) {
+      if (pool.consecutiveLosses >= 3) {
+        this.usingSharedWorker = false;
+        this.worker = this.createWorker(url);
+        this.attachWorker(this.worker);
+        return;
+      }
+      const remaining = pool.lastLossAt + 100 * 2 ** (pool.consecutiveLosses - 1) - Date.now();
+      if (remaining > 0) await delay(remaining);
+    }
     if (!pool.shared) {
+      if (Date.now() - pool.lastLossAt >= 60_000) pool.consecutiveLosses = 0;
       const worker = this.createWorker(url);
       pool.shared = worker;
-      worker.on("message", (message: RunnerParentStorageWorkerMessage & { clientId: string }) => {
-        if (pool.shared === worker) pool.clients.get(message.clientId)?.handleMessage(message);
+      pool.sharedStartedAt = Date.now();
+      worker.on("message", (message: RunnerParentStorageMessageEnvelope) => {
+        if (pool.shared !== worker) return;
+        const client = message.clientId === undefined ? undefined : pool.clients.get(message.clientId);
+        if (client) client.handleMessage(message);
+        else console.warn("Undelivered runner parent storage message", message.type, message.requestId);
       });
       const lost = (error: Error) => {
         if (pool.shared !== worker) return;
         pool.shared = undefined;
+        pool.lastLossAt = Date.now();
+        pool.consecutiveLosses = pool.lastLossAt - pool.sharedStartedAt >= 60_000
+          ? 1
+          : pool.consecutiveLosses + 1;
+        void worker.terminate().catch(() => {});
         const clients = [...pool.clients.values()];
         pool.clients.clear();
         for (const client of clients) client.fail(error);
       };
+      pool.loseShared = lost;
       worker.on("error", error => lost(new Error("runner parent storage worker failed", { cause: error })));
       worker.on("exit", code => lost(new Error(`runner parent storage worker exited with code ${code}`)));
     }
+    this.usingSharedWorker = true;
     this.worker = pool.shared;
     pool.clients.set(this.clientId, this);
   }
 
   private releaseClient(worker: Worker): void {
     const pool = RunnerParentStorageWorkerClient;
-    if (pool.shared !== worker || !this.sharedInput) return;
+    if (pool.shared !== worker || !this.usingSharedWorker) return;
     pool.clients.delete(this.clientId);
     if (!pool.clients.size) {
       pool.shared = undefined;
@@ -354,6 +424,11 @@ export class RunnerParentStorageWorkerClient {
     try {
       await this.open(input);
     } catch (error) {
+      if (this.worker) {
+        this.reopenRefused = true;
+        await this.disposeAfterOpenFailure();
+      }
+      this.finished = false;
       this.fail(error as Error);
       throw error;
     } finally {
@@ -380,13 +455,13 @@ export class RunnerParentStorageWorkerClient {
 
   private attachWorker(worker: Worker): void {
     worker.on("message", (message: RunnerParentStorageWorkerMessage) => {
-      this.handleMessage(message);
+      if (this.worker === worker) this.handleMessage(message);
     });
     worker.on("error", (error: Error) => {
-      this.handleError(error);
+      if (this.worker === worker) this.handleError(error);
     });
     worker.on("exit", (code: number) => {
-      this.handleExit(code);
+      if (this.worker === worker) this.handleExit(code);
     });
   }
 
@@ -396,7 +471,9 @@ export class RunnerParentStorageWorkerClient {
     observation?: RunnerParentStorageRequestObservation,
   ): Promise<RunnerParentStorageSnapshotResult<RunnerParentStorageOperationMap[K]["output"]>> {
     if (operation !== "open" && this.sharedInput && !this.closePromise) {
-      if (this.state === "failed") this.reopening ??= this.reopen(this.sharedInput);
+      if (this.state === "failed" && this.sharedInput.expectedIdentity && !this.reopenRefused) {
+        this.reopening ??= this.reopen(this.sharedInput);
+      }
       if (this.reopening) await this.reopening;
     }
     if (operation !== "open" && this.closePromise && (this.reopening || this.state !== "failed")) {
@@ -420,6 +497,7 @@ export class RunnerParentStorageWorkerClient {
         this.pending.set(requestId, {
           resolve: resolve as PendingRequest["resolve"],
           reject,
+          timeout: this.requestTimeout(worker, operation),
           ...(observation ? { observation } : {}),
         });
       },
@@ -443,9 +521,9 @@ export class RunnerParentStorageWorkerClient {
         operation,
         input,
       } as unknown as RunnerParentStorageRequest;
-      worker.postMessage(this.sharedInput ? { ...request, clientId: this.clientId } : request);
+      worker.postMessage(this.usingSharedWorker ? { ...request, clientId: this.clientId } : request);
     } catch (error) {
-      this.fail(new Error("runner parent storage worker postMessage failed", { cause: error }));
+      this.transportFailed(worker, new Error("runner parent storage worker postMessage failed", { cause: error }));
     }
     return await (wait as Promise<
       RunnerParentStorageSnapshotResult<RunnerParentStorageOperationMap[K]["output"]>
@@ -480,8 +558,17 @@ export class RunnerParentStorageWorkerClient {
     }
     const pending = this.pending.get(message.requestId);
     if (!pending) return;
+    clearTimeout(pending.timeout);
     this.pending.delete(message.requestId);
     if (message.ok) {
+      const streamId = message.snapshot?.bootstrap?.stream_id;
+      const registrationId = message.snapshot?.registrationId;
+      if (this.sharedInput && !this.sharedInput.expectedIdentity && registrationId && streamId) {
+        this.sharedInput = {
+          ...this.sharedInput,
+          expectedIdentity: { registrationId, streamId },
+        };
+      }
       pending.resolve({
         value: message.value,
         ...(message.snapshot ? { snapshot: message.snapshot } : {}),
@@ -494,7 +581,7 @@ export class RunnerParentStorageWorkerClient {
   }
 
   private handleCloseResult(message: RunnerParentStorageResponse): void {
-    if (this.sharedInput && this.worker) {
+    if (this.usingSharedWorker && this.worker) {
       this.releaseClient(this.worker);
       this.exitCode = 0;
     }
@@ -569,11 +656,17 @@ export class RunnerParentStorageWorkerClient {
     const observer = this.pending.get(message.requestId)?.observation?.transactionObserver
       ?? this.options.transactionObserver;
     if (!observer) return;
+    const event = {
+      ...message.event,
+      transactionId: `${this.clientId}:${message.event.transactionId}`,
+    };
+    if (event.stage === "completed" || event.stage === "failed") {
+      this.transactions.delete(event.transactionId);
+    } else {
+      this.transactions.set(event.transactionId, { observer, event });
+    }
     try {
-      observer({
-        ...message.event,
-        transactionId: `${this.clientId}:${message.event.transactionId}`,
-      });
+      observer(event);
     } catch {
       // Observation failures never change storage results.
     }
@@ -629,21 +722,56 @@ export class RunnerParentStorageWorkerClient {
     this.finished = true;
     this.terminalError = error;
     this.state = "failed";
-    for (const pending of this.pending.values()) pending.reject(error);
+    for (const pending of this.pending.values()) {
+      clearTimeout(pending.timeout);
+      pending.reject(error);
+    }
     this.pending.clear();
     for (const phase of this.openPhases.values()) phase.settle(error);
     this.openPhases.clear();
+    const observedAtMonoMs = performance.now();
+    for (const { observer, event } of this.transactions.values()) {
+      try {
+        observer({
+          ...event,
+          stage: "failed",
+          errorCode: "WORKER_LOST",
+          observedAtMonoMs,
+          elapsedMs: observedAtMonoMs - event.startedAtMonoMs,
+          attemptElapsedMs: observedAtMonoMs - event.attemptStartedAtMonoMs,
+        });
+      } catch {
+        // Observation failures never change storage results.
+      }
+    }
+    this.transactions.clear();
     this.settleClose(error);
     const worker = this.worker;
     this.worker = undefined;
-    if (worker && this.sharedInput) {
+    if (worker && this.usingSharedWorker) {
       this.releaseClient(worker);
     } else if (worker) {
-      void worker.terminate().catch(() => {});
+      this.termination = worker.terminate();
+      void this.termination.catch(() => {});
     }
   }
 
+  private requestTimeout(worker: Worker, operation: string): NodeJS.Timeout {
+    return setTimeout(() => {
+      if (this.worker !== worker) return;
+      const error = new Error(`runner parent storage worker timed out during ${operation}`);
+      this.transportFailed(worker, error);
+    }, 30_000).unref();
+  }
+
+  private transportFailed(worker: Worker, error: Error): void {
+    const pool = RunnerParentStorageWorkerClient;
+    if (pool.shared === worker && pool.loseShared) pool.loseShared(error);
+    else this.fail(error);
+  }
+
   private settleClose(error?: Error): void {
+    clearTimeout(this.closeTimeout);
     const resolve = this.closeResolve;
     const reject = this.closeReject;
     this.closeResolve = undefined;

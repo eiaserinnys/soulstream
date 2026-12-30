@@ -40,6 +40,8 @@ export type RunnerParentStorageAppliedReceiptInput = {
 
 export type RunnerParentStorageOutboxOpenInput = {
   mode: "normal" | "closed_tail";
+  pinRegistration?: true;
+  expectedIdentity?: { registrationId: string; streamId: string };
   databasePath: string;
   sessionId: string;
 };
@@ -128,6 +130,7 @@ export type RunnerParentStorageRequest = {
 
 export type RunnerParentStorageSnapshot = {
   bootstrap: RunnerParentStorageBootstrap | null;
+  registrationId?: string;
   /** null until the bootstrap and the host checkpoint are prepared. */
   acknowledgedThrough: number | null;
 };
@@ -283,3 +286,6 @@ export function deserializeRunnerParentStorageError(
   if (serialized.path !== undefined) details.path = serialized.path;
   return error;
 }
+
+export type RunnerParentStorageRequestEnvelope = RunnerParentStorageRequest & { clientId?: string };
+export type RunnerParentStorageMessageEnvelope = RunnerParentStorageWorkerMessage & { clientId?: string };

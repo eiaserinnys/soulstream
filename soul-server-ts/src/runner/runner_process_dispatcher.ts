@@ -615,6 +615,7 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
   private async initialize(): Promise<void> {
     this.spawnInput = await this.options.spawn;
     if (this.options.offlineExisting) {
+      if (this.closed) return;
       const paths = runnerProcessPaths(
         this.spawnInput.stateDirectory,
         this.spawnInput.sessionId,
@@ -622,10 +623,12 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
       this.socketPath = paths.socketPath;
       this.stoppedRunnerWriterLock = await RunnerWriterLock.acquire(paths.lockPath);
       try {
+        if (this.closed) return await this.releaseHostResources("detach");
         this.stoppedRunnerWriter = await RunnerSqliteEventOutbox.open(paths.databasePath, {
           sessionId: this.spawnInput.sessionId,
           ...this.phaseObservationOption(),
         });
+        if (this.closed) return await this.releaseHostResources("detach");
         this.outbox = await RunnerParentOutbox.open(
           paths.databasePath,
           this.spawnInput.sessionId,
@@ -642,25 +645,29 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
         }
         throw error;
       }
+      if (this.closed) return await this.releaseHostResources("detach");
       this.hostCallIdempotency = new RunnerHostCallIdempotency(this.outbox);
       return;
     }
     const spawned = await this.options.runnerProcess!;
+    if (this.closed) return;
     this.spawnedProcess = spawned;
     this.socketPath = spawned.paths.socketPath;
     const spawnedProof = spawned.adopted
       ? undefined
       : await this.readSpawnedIdentity(spawned);
+    if (this.closed) return;
     try {
       this.outbox = await (this.options.openParentOutbox ?? RunnerParentOutbox.open)(
         spawned.paths.databasePath,
         this.spawnInput.sessionId,
-        this.parentOutboxOptions(),
+        { ...this.parentOutboxOptions(), sharedWorker: true },
       );
+      if (this.closed) return await this.releaseHostResources("detach");
       this.hostCallIdempotency = new RunnerHostCallIdempotency(this.outbox);
       await this.connect(spawned.paths.socketPath, !spawned.adopted);
     } catch (error) {
-      if (!spawnedProof) throw error;
+      if (this.closed || !spawnedProof) throw error;
       await this.rollbackSpawnAfterParentInitializationFailure(
         this.options.spawner ?? new RunnerProcessSpawner(),
         spawned,
@@ -676,8 +683,6 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
       : {};
   }
 
-  // Normal and adopted runners use the shared storage worker. Closing the
-  // outbox releases only this dispatcher’s session.
   private parentOutboxOptions(): NonNullable<Parameters<typeof RunnerParentOutbox.open>[2]> {
     return {
       onCheckpointAdvanced: async (ack) => await this.synchronizeChildCheckpoint(ack),
@@ -922,6 +927,10 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
       },
       onFrameDropped: (drop) => this.logDroppedFrame(drop),
     });
+    if (this.closed) {
+      connection.close();
+      throw new Error("Runner host detached during IPC connection");
+    }
     this.attachConnection(connection, socketPath);
     return connection;
   }

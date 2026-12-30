@@ -12,6 +12,7 @@ import {
   runnerHostStatePath,
   type RunnerHostCallAppliedReceipt,
 } from "./runner_host_state_store.js";
+import { readRunnerRegistrationIdentity } from "./runner_registration_identity.js";
 import type { RunnerPhaseExecutor } from "./runner_phase_observation.js";
 import type {
   RunnerParentStorageOutboxOpenInput,
@@ -45,6 +46,7 @@ export class RunnerParentOutboxStorage {
     private readonly host: RunnerHostStateStore,
     private readonly sessionId: string,
     private readonly phaseExecutor?: RunnerPhaseExecutor,
+    private readonly registrationId?: string,
   ) {}
 
   static async open(
@@ -59,6 +61,15 @@ export class RunnerParentOutboxStorage {
       : await RunnerSqliteEventOutbox.openReadOnly(input.databasePath, runnerOptions);
     let host: RunnerHostStateStore | undefined;
     try {
+      const registration = input.pinRegistration || input.expectedIdentity
+        ? await readRunnerRegistrationIdentity(dirname(input.databasePath))
+        : null;
+      if (input.expectedIdentity) {
+        if (registration?.registrationId !== input.expectedIdentity.registrationId
+          || runner.streamId !== input.expectedIdentity.streamId) {
+          throw new Error("runner parent outbox registration or stream changed");
+        }
+      }
       host = RunnerHostStateStore.open(
         runnerHostStatePath(input.databasePath),
         options.phaseExecutor
@@ -80,6 +91,7 @@ export class RunnerParentOutboxStorage {
         host,
         input.sessionId,
         options.phaseExecutor,
+        registration?.sessionId === input.sessionId ? registration.registrationId : undefined,
       );
       await storage.readBootstrap();
       return storage;
@@ -101,6 +113,7 @@ export class RunnerParentOutboxStorage {
   snapshot(): RunnerParentStorageSnapshot {
     return {
       bootstrap: this.bootstrap,
+      ...(this.registrationId ? { registrationId: this.registrationId } : {}),
       acknowledgedThrough: this.acknowledgedThrough,
     };
   }
