@@ -3,6 +3,15 @@ import { automationContextSchema } from "./types.js";
 import { buildWorkFailedDedupeKey, buildWorkFailedDistinctKey, emitAutomationEventTx } from "./outbox.js";
 import { isAssigneeError } from "../cards/card_assignee_error.js";
 
+function isRunning(status: string): boolean {
+  switch (status) {
+    case "running":
+      return true;
+    default:
+      return false;
+  }
+}
+
 export type WorkFailure = {
   sessionId: string;
   terminationEventId: string;
@@ -140,7 +149,7 @@ export async function emitCardStatusAutomationTx(
         payload: { from, to, reopened_from: from },
       });
     }
-    if (from === "running" && ["review", "supervisor_review", "awaiting_verification", "done"].includes(to)) {
+    if (isRunning(from) && ["review", "supervisor_review", "awaiting_verification", "done"].includes(to)) {
       await emitAutomationEventTx(sql, {
         ...base,
         sourceDedupeKey: `${opKey}:card.attempt_succeeded`,
