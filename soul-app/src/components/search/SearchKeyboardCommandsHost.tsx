@@ -20,7 +20,7 @@ export function SearchKeyboardCommandsHost({
   const searchInputFocused = useSearchStore((state) => state.searchInputFocused);
   const conversationOpen = useSearchStore((state) => state.conversation !== null);
   const overlayVisible = useUIStore(
-    (state) => state.folderOverlayVisible || state.settingsVisible,
+    (state) => state.folderOverlayVisible || state.settingsVisible || state.selectedCardId !== null,
   );
   const resultKeysEnabled = searchResultKeysEnabled({
     tabletActive,

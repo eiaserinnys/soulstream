@@ -1,5 +1,6 @@
+import { parseCardSearchQuery } from '../../../packages/search-contract/src/search_model';
 import { useUIStore } from './uiStore';
-import { useSearchStore } from './searchStore';
+import { sameSearchTarget, useSearchStore } from './searchStore';
 
 export interface SearchKeyboardCommand {
   input: string;
@@ -35,26 +36,25 @@ export function applySearchKeyboardCommand(
     filterModalOpen: store.filterModalOpen,
     searchInputFocused: store.searchInputFocused,
     conversationOpen: store.conversation !== null,
-    overlayVisible: overlays.folderOverlayVisible || overlays.settingsVisible,
+    overlayVisible: overlays.folderOverlayVisible || overlays.settingsVisible || overlays.selectedCardId !== null,
   })) {
     return;
   }
   if (event.input === 'ArrowDown' || event.input === 'ArrowUp') {
-    const sessionIds = store.resultSessionIds;
-    if (sessionIds.length === 0) return;
-    const currentIndex = store.selectedRowSessionId === null
-      ? -1
-      : sessionIds.indexOf(store.selectedRowSessionId);
+    const targets = store.resultTargets;
+    if (targets.length === 0) return;
+    const currentIndex = targets.findIndex((target) => sameSearchTarget(target, store.selectedTarget));
     const nextIndex = event.input === 'ArrowDown'
-      ? Math.min(sessionIds.length - 1, currentIndex + 1)
-      : Math.max(0, currentIndex < 0 ? 0 : currentIndex - 1);
-    const nextSessionId = sessionIds[nextIndex];
-    if (nextSessionId === undefined || nextSessionId === store.selectedRowSessionId) return;
-    store.selectRowSession(nextSessionId);
+      ? Math.min(targets.length - 1, currentIndex + 1)
+      : Math.max(0, currentIndex - 1);
+    const next = targets[nextIndex];
+    if (!next || sameSearchTarget(next, store.selectedTarget)) return;
+    store.selectTarget(next);
     store.requestSelectionScroll();
     return;
   }
-  if (event.input === 'Enter' && store.resultSessionIds.length > 0) {
+  if (event.input === 'Enter' && (store.resultTargets.length > 0 ||
+    ((store.scope === 'all' || store.scope === 'cards') && parseCardSearchQuery(store.query)?.isExplicitHashNumber))) {
     store.requestActivateSelection();
     return;
   }

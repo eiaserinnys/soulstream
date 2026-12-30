@@ -1,15 +1,23 @@
+import type { MobileSearchFilters } from '../../store/searchStore';
+import { countActiveSearchFilters } from '../../../../packages/search-contract/src/search_model';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import type { Folder } from '../../api/types';
 import type {
-  SearchFilters,
   SearchScope,
 } from '../../../../packages/search-contract/src/search_model';
 import type { SearchEventCategory } from '../../../../packages/search-contract/src/search_core';
 import { useTokens, type DesignTokens } from '../../theme';
 import { AppGlassPressable } from '../AppGlassCard';
 import { PERIOD_KEYS } from './SearchFilterModal';
+
+export function countMobileSearchFilters(filters: MobileSearchFilters, scope: SearchScope) {
+  const cards = Number(Boolean(filters.cardStatuses?.length))
+    + Number(filters.includeClosed === false) + Number(filters.includeArchived !== undefined);
+  if (scope === 'cards') return cards + Number(filters.folderId !== null);
+  return countActiveSearchFilters(filters, scope) + (scope === 'all' ? cards : 0);
+}
 
 const CATEGORY_CHIPS: ReadonlyArray<readonly [SearchEventCategory, string]> = [
   ['thinking', 'app-sessions:search.thinkingRecords'],
@@ -22,16 +30,16 @@ export function SearchFilterChips({
   scope = 'all',
   onChange,
 }: {
-  filters: SearchFilters;
+  filters: MobileSearchFilters;
   folders: Folder[];
   scope?: SearchScope;
-  onChange(filters: Partial<SearchFilters>): void;
+  onChange(filters: Partial<MobileSearchFilters>): void;
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const folder = folders.find((item) => item.id === filters.folderId);
-  const categoryChips = scope === 'sessions'
+  const categoryChips = scope === 'sessions' || scope === 'cards'
     ? []
     : CATEGORY_CHIPS.flatMap(([category, labelKey]) => (
       filters.eventCategories.includes(category)
@@ -48,18 +56,31 @@ export function SearchFilterChips({
     folder
       ? { key: 'folder', label: `${translate('cards:folder')} · ${folder.name}`, clear: () => onChange({ folderId: null }) }
       : null,
-    filters.nodeId
+    scope !== 'cards' && filters.nodeId
       ? { key: 'node', label: `${translate('cards:node')} · ${filters.nodeId}`, clear: () => onChange({ nodeId: null }) }
       : null,
-    filters.statuses.length
+    scope !== 'cards' && filters.statuses.length
       ? { key: 'status', label: `${translate('cards:statusLabel')} ${filters.statuses.length}`, clear: () => onChange({ statuses: [] }) }
       : null,
-    filters.backends.length
+    scope !== 'cards' && filters.backends.length
       ? { key: 'backend', label: `${translate('app-sessions:search.backend')} ${filters.backends.length}`, clear: () => onChange({ backends: [] }) }
       : null,
-    filters.period !== 'all'
+    scope !== 'cards' && filters.period !== 'all'
       ? { key: 'period', label: `${translate('app-sessions:search.period')} · ${translate(Object.fromEntries(PERIOD_KEYS)[filters.period])}`, clear: () => onChange({ period: 'all' }) }
       : null,
+    ...(scope === 'all' || scope === 'cards' ? [
+      ...(filters.cardStatuses ?? []).map((status) => ({
+        key: `card-status-${status}`,
+        label: translate(`cards:status.${status}`),
+        clear: () => onChange({ cardStatuses: filters.cardStatuses?.filter((value) => value !== status) }),
+      })),
+      filters.includeClosed === false
+        ? { key: 'closed', label: translate('cards:hideCompletedAndCancelled'), clear: () => onChange({ includeClosed: undefined }) }
+        : null,
+      filters.includeArchived !== undefined
+        ? { key: 'archived', label: `${translate('app-sessions:search.includeArchived')} · ${translate(filters.includeArchived ? 'admin:multi.on' : 'admin:multi.off')}`, clear: () => onChange({ includeArchived: undefined }) }
+        : null,
+    ] : []),
     ...categoryChips,
   ].filter((chip): chip is NonNullable<typeof chip> => chip !== null);
   if (chips.length === 0) return null;

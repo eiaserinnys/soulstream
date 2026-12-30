@@ -1,3 +1,7 @@
+import { buildSearchListItems, searchListItemKey, type SearchListItem } from './searchListItems';
+import { CardSearchRow } from './CardSearchRow';
+import type { useCardSearch } from '../../hooks/useCardSearch';
+import type { CardSearchHit } from '../../../../packages/search-contract/src/search_model';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -24,13 +28,12 @@ import { MAX_RECENT_SESSIONS, SearchEmpty, SearchRecents } from '../../screens/S
 import type { AppModalPopoverAnchor } from '../AppModalSurface';
 import { GlassButton } from '../GlassSurface';
 import { PanelHeaderButton, TabletPaneHeader } from '../split/TabletPaneHeader';
-import { SearchFilterChips } from './SearchFilterChips';
+import { countMobileSearchFilters, SearchFilterChips } from './SearchFilterChips';
 import { SearchFilterModal } from './SearchFilterModal';
 import { SearchScopeSegment } from './SearchScopeSegment';
 import { SessionSearchField } from './SessionSearchField';
 import { SessionSearchRowSkeleton, SessionSearchRowView } from './SessionSearchRow';
 import { useSearchIndexRetention } from './useSearchIndexRetention';
-import { countActiveSearchFilters } from '../../../../packages/search-contract/src/search_model';
 import type {
   SessionSearchMatch,
   SessionSearchRow,
@@ -39,10 +42,14 @@ import type {
 /** 검색대 왼쪽 칸. 입력·필터·범위·칩은 고정되고 결과 목록만 스크롤된다. */
 export function SearchDeskList({
   search,
+  cards,
+  cardHits,
   onOpenMatch,
   onOpenSource,
 }: {
   search: SessionSearchState;
+  cards: ReturnType<typeof useCardSearch>;
+  cardHits: CardSearchHit[];
   onOpenMatch(sessionId: string, match: SessionSearchMatch | null): void;
   onOpenSource(sessionId: string, match: SessionSearchMatch): void;
 }) {
@@ -65,9 +72,8 @@ export function SearchDeskList({
   const scrollSelectionRequestId = useSearchStore(
     (state) => state.scrollSelectionRequestId,
   );
-  const selectedRowSessionId = useSearchStore(
-    (state) => state.selectedRowSessionId,
-  );
+  const selectedTarget = useSearchStore((state) => state.selectedTarget);
+  const selectedRowSessionId = selectedTarget?.kind === 'session' ? selectedTarget.id : null;
   const recentQueries = useSearchStore((state) => state.recentQueries);
   const recentSessionIds = useSearchStore((state) => state.recentSessionIds);
   const sessions = useSessionStore((state) => state.sessions);
@@ -87,8 +93,11 @@ export function SearchDeskList({
     loadMore,
     retry,
   } = search;
+  const listItems = useMemo(() => buildSearchListItems(
+    scope, cardHits, cards.truncated || cards.hits.length > cardHits.length, rows,
+  ), [cardHits, cards.hits.length, cards.truncated, rows, scope]);
   const thinkingIncluded = filters.eventCategories.includes('thinking');
-  const showRetention = scope !== 'sessions' &&
+  const showRetention = scope !== 'cards' && scope !== 'sessions' &&
     (thinkingIncluded || filters.eventCategories.includes('tools'));
   const toolIndexRetentionDays = useSearchIndexRetention(
     showRetention ? serverUrl : null,
@@ -121,7 +130,11 @@ export function SearchDeskList({
   const [recentCardTitles, setRecentCardTitles] = useState<Record<string, string | null | undefined>>({});
   const [recentTitlePendingIds, setRecentTitlePendingIds] = useState<string[]>([]);
   const inputRef = useRef<TextInput>(null);
-  const listRef = useRef<FlatList<SessionSearchRow>>(null);
+  const openCardId = useUIStore((state) => state.selectedCardId);
+  useEffect(() => {
+    if (openCardId !== null) inputRef.current?.blur();
+  }, [openCardId]);
+  const listRef = useRef<FlatList<SearchListItem>>(null);
   const lastScrollRequestIdRef = useRef(0);
   const attemptedRecentHydrationsRef = useRef({
     generation: scopeGeneration,
@@ -191,7 +204,7 @@ export function SearchDeskList({
     () => new Set(titlePendingSessionIds),
     [titlePendingSessionIds],
   );
-  const activeFilterCount = countActiveSearchFilters(filters, scope);
+  const activeFilterCount = countMobileSearchFilters(filters, scope);
   const hasFilter = activeFilterCount > 0;
   const searchIncomplete = searchStatus?.search?.status === 'partial'
     || searchStatus?.queryExpansion.status === 'partial'
@@ -219,8 +232,9 @@ export function SearchDeskList({
       return;
     }
     lastScrollRequestIdRef.current = scrollSelectionRequestId;
-    const rowIndex = rows.findIndex(
-      (row) => row.session_id === selectedRowSessionId,
+    const rowIndex = listItems.findIndex((item) =>
+      (item.kind === 'card' && selectedTarget?.kind === 'card' && item.hit.id === selectedTarget.id)
+      || (item.kind === 'session' && item.row.session_id === selectedRowSessionId),
     );
     if (rowIndex < 0) return;
     listRef.current?.scrollToIndex({
@@ -228,7 +242,7 @@ export function SearchDeskList({
       animated: true,
       viewPosition: 0.5,
     });
-  }, [rows, scrollSelectionRequestId, selectedRowSessionId]);
+  }, [listItems, scrollSelectionRequestId, selectedRowSessionId, selectedTarget]);
 
   const searchKey = `${query}\u0000${scope}\u0000${JSON.stringify(filters)}`;
   const previousSearchKeyRef = useRef(searchKey);
@@ -238,7 +252,7 @@ export function SearchDeskList({
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [searchKey]);
 
-  const renderItem = useCallback(({ item }: ListRenderItemInfo<SessionSearchRow>) => {
+  const renderItem = useCallback(({ item }: { item: SessionSearchRow }) => {
     const knownSession = scope === 'sessions'
       ? sessionResults.find(session => session.agentSessionId === item.session_id) ?? sessions[item.session_id]
       : sessions[item.session_id];
@@ -257,7 +271,10 @@ export function SearchDeskList({
         expanded={expandedRowSessionIds.includes(item.session_id)}
         titlePending={titlePending.has(item.session_id)}
         onOpen={(match) => onOpenMatch(item.session_id, match)}
-        onSelect={() => useSearchStore.getState().selectRowSession(item.session_id)}
+        onSelect={() => {
+          cards.cancelJump();
+          useSearchStore.getState().selectRowSession(item.session_id);
+        }}
         onToggleExpanded={() => {
           useSearchStore.getState().toggleRowSessionExpanded(item.session_id);
         }}
@@ -321,11 +338,13 @@ export function SearchDeskList({
               autoFocus
               filterActive={hasFilter}
               filterCount={activeFilterCount}
-              placeholder={translate('sessions:sessionSearch')}
+              placeholder={scope === 'cards' ? translate('app-sessions:search.placeholderCards') : scope === 'all' ? translate('app-sessions:search.placeholderAll') : translate('sessions:sessionSearch')}
               onChangeText={useSearchStore.getState().setQuery}
-              onSubmitEditing={() =>
-                useSearchStore.getState().rememberQuery(query)
-              }
+              onSubmitEditing={() => {
+                const store = useSearchStore.getState();
+                store.rememberQuery(query);
+                store.requestActivateSelection();
+              }}
               onFocus={() => useSearchStore.getState().setSearchInputFocused(true)}
               onBlur={() => useSearchStore.getState().setSearchInputFocused(false)}
               onFilterPress={openFilter}
@@ -362,8 +381,12 @@ export function SearchDeskList({
               {translate('app-shell:searchScreen.semanticSearchIsUnavailableShowingAvailableResults')}
             </Text>
           ) : null}
-          {error && !loading && rows.length > 0 ? (
-            <Text accessibilityRole="alert" style={screenStyles.searchPartialStatus}>
+          {cards.error && scope !== 'cards' && <Text accessibilityRole="button" style={screenStyles.searchPartialStatus} onPress={cards.retry}>
+            {translate('app-sessions:search.cardSearchFailed')} {translate('admin:search.retrySearch')}
+          </Text>}
+          {cards.loading && scope === 'all' && rows.length > 0 && <SessionSearchRowSkeleton scope="cards" rows={1} />}
+          {error && !loading && listItems.length > 0 ? (
+            <Text accessibilityRole="button" onPress={retry} style={screenStyles.searchPartialStatus}>
               {translate('app-shell:searchScreen.someSearchesDidntFinishSearchAgain')}
             </Text>
           ) : null}
@@ -372,9 +395,24 @@ export function SearchDeskList({
           ref={listRef}
           testID="session-search-results"
           style={styles.list}
-          data={rows}
-          keyExtractor={(item) => item.session_id}
-          renderItem={renderItem}
+          data={listItems}
+          keyExtractor={searchListItemKey}
+          renderItem={({ item }: ListRenderItemInfo<SearchListItem>) => {
+            if (item.kind === 'session') return renderItem({ item: item.row });
+            if (item.kind === 'card') return <CardSearchRow hit={item.hit} query={query} showFolder={filters.folderId === null}
+              selected={selectedTarget?.kind === 'card' && selectedTarget.id === item.hit.id}
+              onPress={() => {
+                cards.cancelJump();
+                useSearchStore.getState().selectTarget({ kind: 'card', id: item.hit.id });
+              }} />;
+            if (item.kind === 'section') return <Text accessibilityRole="header" style={screenStyles.searchPartialStatus}>
+              {translate(`app-sessions:search.section${item.section}`)}
+            </Text>;
+            return <Text accessibilityRole="button" style={screenStyles.searchPartialStatus}
+              onPress={() => useSearchStore.getState().setScope('cards')}>
+              {translate('app-sessions:search.showAllCardMatches')}
+            </Text>;
+          }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           contentInsetAdjustmentBehavior="automatic"
@@ -390,7 +428,7 @@ export function SearchDeskList({
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
             query.trim() ? (
-              loading && rows.length === 0 ? (
+              (loading || (cards.loading && !error && !searchIncomplete && !expansionPending)) ? (
                 <SessionSearchRowSkeleton scope={scope} />
               ) : expansionPending ? (
                 <Text accessibilityLiveRegion="polite" style={screenStyles.searchPartialStatus}>
@@ -399,8 +437,8 @@ export function SearchDeskList({
               ) : (
                 <View>
                   <SearchEmpty
-                    icon={error ? 'alert-circle-outline' : 'search-outline'}
-                    title={error
+                    icon={error || cards.error ? 'alert-circle-outline' : 'search-outline'}
+                    title={scope === 'cards' && cards.error ? translate('app-sessions:search.cardSearchFailed') : error
                       ? translate('app-shell:searchScreen.searchFailed')
                       : searchIncomplete
                         ? translate('app-shell:searchScreen.couldntFinishTheSearch')
@@ -409,8 +447,8 @@ export function SearchDeskList({
                       ? translate('admin:search.retrySearch')
                       : searchIncomplete
                         ? translate('app-shell:searchScreen.someSearchesDidntFinishSearchAgain')
-                        : translate('app-shell:searchScreen.tryDifferentSearchTermsOrFilters')}
-                    onRetry={error || searchIncomplete ? retry : undefined}
+                        : scope === 'cards' ? translate('app-sessions:search.cardBodyHint') : translate('app-shell:searchScreen.tryDifferentSearchTermsOrFilters')}
+                    onRetry={scope === 'cards' && cards.error ? cards.retry : error || searchIncomplete ? retry : undefined}
                     onLoadMore={!error && hasMore ? loadMore : undefined}
                     styles={screenStyles}
                     t={t}

@@ -1,3 +1,8 @@
+import { parseCardSearchQuery } from '../../../../packages/search-contract/src/search_model';
+import { ALL_CARD_ROW_LIMIT } from './searchListItems';
+import { useCardSearch } from '../../hooks/useCardSearch';
+import { useUIStore } from '../../store/uiStore';
+import { SearchCardPreview } from './SearchCardPreview';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
@@ -35,10 +40,15 @@ export function SearchDesk({ rowWidth }: { rowWidth: number }) {
     [authScope, serverUrl],
   );
   const search = useSessionSearch(api);
+  const cards = useCardSearch(api);
+  const scope = useSearchStore((state) => state.scope);
+  const selectedTarget = useSearchStore((state) => state.selectedTarget);
+  const cardHits = useMemo(() => scope === 'all' ? cards.hits.slice(0, ALL_CARD_ROW_LIMIT) : cards.hits, [cards.hits, scope]);
   const { rows, searchFlowId } = search;
-  const selectedRowSessionId = useSearchStore((state) => state.selectedRowSessionId);
+  const selectedRowSessionId = selectedTarget?.kind === 'session' ? selectedTarget.id : null;
   const conversation = useSearchStore((state) => state.conversation);
   const activationRequestId = useSearchStore((state) => state.activationRequestId);
+  const handledActivation = useRef(activationRequestId);
   const query = useSearchStore((state) => state.query);
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const [record, setRecord] = useState<{
@@ -64,22 +74,18 @@ export function SearchDesk({ rowWidth }: { rowWidth: number }) {
   }, [rows]);
 
   useEffect(() => {
-    useSearchStore.getState().setResultSessionIds(rows.map((row) => row.session_id));
-    return () => useSearchStore.getState().setResultSessionIds([]);
-  }, [rows]);
-
-  useEffect(() => {
-    if (rows.length === 0) return;
     const store = useSearchStore.getState();
-    if (store.conversation !== null) return;
-    if (
-      store.selectedRowSessionId !== null
-      && rows.some((row) => row.session_id === store.selectedRowSessionId)
-    ) {
-      return;
+    store.setResultTargets([
+      ...cardHits.map((hit) => ({ kind: 'card' as const, id: hit.id })),
+      ...rows.map((row) => ({ kind: 'session' as const, id: row.session_id })),
+    ]);
+    const current = useSearchStore.getState();
+    if (!current.selectedTarget && !current.conversation && current.resultTargets[0]
+        && !(cards.loading && parseCardSearchQuery(current.query)?.isExplicitHashNumber)) {
+      current.selectTarget(current.resultTargets[0]);
     }
-    store.selectRowSession(rows[0]!.session_id);
-  }, [rows, selectedRowSessionId, conversation]);
+  }, [cardHits, cards.loading, rows]);
+
 
   const openSource = useCallback(async (
     sessionId: string,
@@ -136,13 +142,17 @@ export function SearchDesk({ rowWidth }: { rowWidth: number }) {
   }, [openConversation, rows, searchFlowId]);
 
   useEffect(() => {
-    if (activationRequestId === 0) return;
+    if (activationRequestId === handledActivation.current) return;
+    handledActivation.current = activationRequestId;
     const store = useSearchStore.getState();
-    const selectedRow = store.selectedRowSessionId === null
-      ? undefined
-      : rows.find((row) => row.session_id === store.selectedRowSessionId);
-    const row = selectedRow ?? rows[0];
-    if (row) openMatch(row.session_id, row.matches[0] ?? null);
+    if (cards.jump((hit) => useUIStore.getState().openCardOverlay(hit.id))) return;
+    const target = store.selectedTarget ?? store.resultTargets[0];
+    if (target?.kind === 'card') {
+      useUIStore.getState().openCardOverlay(target.id);
+    } else if (target) {
+      const row = rows.find((item) => item.session_id === target.id);
+      if (row) openMatch(row.session_id, row.matches[0] ?? null);
+    }
     // activationRequestId는 같은 값으로 돌아가지 않으므로 한 요청당 한 번만 실행된다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activationRequestId]);
@@ -150,6 +160,8 @@ export function SearchDesk({ rowWidth }: { rowWidth: number }) {
   const selectedRow = selectedRowSessionId === null
     ? null
     : rows.find((row) => row.session_id === selectedRowSessionId) ?? null;
+  const selectedCard = selectedTarget?.kind === 'card'
+    ? cardHits.find((hit) => hit.id === selectedTarget.id) : undefined;
   const conversationRow = conversation === null
     ? undefined
     : rows.find((row) => row.session_id === conversation.sessionId);
@@ -159,6 +171,8 @@ export function SearchDesk({ rowWidth }: { rowWidth: number }) {
       <SplitPanelSurface testID="search-list-panel" style={[styles.pane, { width: paneWidth }]}>
         <SearchDeskList
           search={search}
+          cards={cards}
+          cardHits={cardHits}
           onOpenMatch={openMatch}
           onOpenSource={openSource}
         />
@@ -171,7 +185,10 @@ export function SearchDesk({ rowWidth }: { rowWidth: number }) {
         }))}
       />
       <SplitPanelSurface testID="search-conversation-panel" style={[styles.pane, { flex: 1 }]}>
-        {conversation === null ? (
+        {selectedCard ? (
+          <SearchCardPreview hit={selectedCard} query={query}
+            onOpen={() => useUIStore.getState().openCardOverlay(selectedCard.id)} />
+        ) : conversation === null ? (
           <SearchDeskPreview
             row={selectedRow}
             loading={search.loading}

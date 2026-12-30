@@ -4,6 +4,9 @@ import { ThreePaneLayout } from '../ThreePaneLayout';
 import { TwoPaneWithDrawer } from '../TwoPaneWithDrawer';
 import { useSearchStore } from '../../../store/searchStore';
 import { useUIStore } from '../../../store/uiStore';
+import { useSettingsStore } from '../../../store/settingsStore';
+import { useAuthStore } from '../../../store/authStore';
+import { applySearchKeyboardCommand } from '../../../store/searchKeyboardCommands';
 import type {
   SessionSearchMatch,
   SessionSearchRow,
@@ -154,7 +157,7 @@ describe('검색대 두 칸', () => {
     expect(screen.getByTestId('search-preview-title')).toHaveTextContent('두 번째 세션');
     expect(screen.queryByTestId('desk-chat-session-b')).toBeNull();
     expect(useUIStore.getState().folderOverlayVisible).toBe(false);
-    expect(useSearchStore.getState().selectedRowSessionId).toBe('session-b');
+    expect(useSearchStore.getState().selectedTarget?.id).toBe('session-b');
   });
 
   it('대화 열기는 첫 일치로, 둘째 일치는 그 일치로, 줄거리 일치는 줄거리 열기로 오른쪽 칸에 열린다', () => {
@@ -309,3 +312,101 @@ function match(
     source,
   };
 }
+
+describe('filtered tablet card lookup', () => {
+  const card = {
+    id: 'card-result',
+    number: 42,
+    title: 'Tablet search result',
+    folderId: 'folder-a',
+    folderName: 'Project',
+    status: 'running',
+    archived: false,
+    now: null,
+    assigneeKind: null,
+    assigneeAgentId: null,
+    assigneeSessionId: null,
+    updatedAt: '2026-12-29T00:00:00.000Z',
+    matchSource: 'number',
+    exactNumberPin: true,
+    snippet: 'Search result for #42',
+  };
+  let fetchMock: jest.SpyInstance;
+  let resolveCards: (results: object[]) => void;
+  let cardSignal: AbortSignal;
+  const sendEnter = () => applySearchKeyboardCommand({ input: 'Enter', command: false });
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    useSettingsStore.setState({ serverUrl: 'https://search.test' });
+    useAuthStore.setState({ jwt: 'search-jwt' });
+    useUIStore.setState({ selectedCardId: null });
+    fetchMock = jest.spyOn(global, 'fetch').mockImplementation((url, init) => {
+      if (!String(url).includes('/api/cards/search')) return Promise.reject(new Error('Unused fixture endpoint'));
+      cardSignal = init!.signal!;
+      return new Promise<Response>((resolve) => {
+        resolveCards = (results) => resolve(new Response(JSON.stringify({ results, truncated: false }), {
+          headers: { 'Content-Type': 'application/json' },
+        }));
+      });
+    });
+  });
+
+  afterEach(() => {
+    fetchMock.mockRestore();
+    useSettingsStore.setState({ serverUrl: '' });
+    useAuthStore.setState({ jwt: null });
+    jest.useRealTimers();
+  });
+
+  const cardRequests = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/api/cards/search'));
+
+  it.each([
+    ['debounce', undefined, 'pin'],
+    ['loading', undefined, 'empty'],
+    ['debounce', undefined, 'reference'],
+    ['loading', false, 'empty'],
+    ['debounce', false, 'reference'],
+  ] as const)('handles %s Enter with includeArchived=%s and %s response', async (phase, archived, outcome) => {
+    const view = render(<ThreePaneLayout />);
+    act(() => {
+      const store = useSearchStore.getState();
+      store.openTabletSearch();
+      store.setFilters({ folderId: 'folder-a', cardStatuses: ['running'], includeClosed: false, includeArchived: archived });
+      store.setQuery('#42');
+    });
+    if (phase === 'loading') await act(async () => { jest.advanceTimersByTime(250); });
+    expect(cardRequests()).toHaveLength(phase === 'loading' ? 1 : 0);
+
+    await act(async () => { sendEnter(); });
+    await act(async () => { sendEnter(); jest.advanceTimersByTime(250); });
+    expect(cardRequests()).toHaveLength(1);
+    const [url, init] = cardRequests()[0];
+    expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
+      q: '#42', limit: '5', folderId: 'folder-a', status: 'running', includeClosed: 'false',
+      ...(archived === undefined ? {} : { includeArchived: 'false' }),
+    });
+    expect(init.headers.get('Authorization')).toBe('Bearer search-jwt');
+    await act(async () => resolveCards(outcome === 'empty' ? [] :
+      [{ ...card, number: outcome === 'pin' ? 42 : 99, exactNumberPin: outcome === 'pin' }]));
+    expect(useUIStore.getState().selectedCardId).toBe(outcome === 'pin' ? card.id : null);
+    if (outcome === 'reference') {
+      fireEvent.press(view.getByTestId('card-search-row-card-result'));
+      expect(view.getByTestId('search-card-preview')).toBeTruthy();
+    }
+    if (outcome === 'empty') expect(view.queryByTestId('card-search-row-card-result')).toBeNull();
+  });
+
+  it('aborts a pending jump when Escape clears the query', async () => {
+    render(<ThreePaneLayout />);
+    act(() => {
+      useSearchStore.getState().openTabletSearch();
+      useSearchStore.getState().setQuery('#42');
+    });
+    await act(async () => { sendEnter(); });
+    act(() => applySearchKeyboardCommand({ input: 'Escape', command: false }));
+    expect(cardSignal.aborted).toBe(true);
+    await act(async () => resolveCards([card]));
+    expect(useUIStore.getState().selectedCardId).toBeNull();
+  });
+});

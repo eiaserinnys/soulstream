@@ -1,3 +1,4 @@
+import { NavigationContext } from "@react-navigation/native";
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { FlatList } from 'react-native';
 import { SearchScreen } from '../SearchScreen';
@@ -383,6 +384,7 @@ test('인증 범위가 바뀌면 최근 세션의 늦은 응답은 버리고 같
 });
 
 test('의미 확장이 부분 실패하고 결과가 없으면 완료된 0건으로 표시하지 않는다', () => {
+  useSearchStore.getState().setScope("messages");
   mockUseSessionSearch.mockReturnValue(hookState({
     rows: [],
     searchStatus: {
@@ -457,7 +459,7 @@ test('세션 수화 전에도 lexical 결과를 열고 확장 순위 변경 뒤 
   expect(screen.getByText('의미 검색 중…')).toBeTruthy();
   fireEvent.press(screen.getAllByTestId('search-session-row')[1]!);
   expect(onOpenSession).toHaveBeenCalledWith('session-b', 82);
-  expect(useSearchStore.getState().selectedRowSessionId).toBe('session-b');
+  expect(useSearchStore.getState().selectedTarget?.id).toBe('session-b');
 
   mockUseSessionSearch.mockReturnValue(hookState({
     rows: [...rows].reverse(),
@@ -468,7 +470,7 @@ test('세션 수화 전에도 lexical 결과를 열고 확장 순위 변경 뒤 
     screen.rerender(<SearchScreen tablet onOpenSession={onOpenSession} autoFocus={false} />);
   });
 
-  expect(useSearchStore.getState().selectedRowSessionId).toBe('session-b');
+  expect(useSearchStore.getState().selectedTarget?.id).toBe('session-b');
 
   mockUseSessionSearch.mockReturnValue(hookState({
     rows: [rows[1]!],
@@ -478,7 +480,7 @@ test('세션 수화 전에도 lexical 결과를 열고 확장 순위 변경 뒤 
   await act(async () => {
     screen.rerender(<SearchScreen tablet onOpenSession={onOpenSession} autoFocus={false} />);
   });
-  expect(useSearchStore.getState().selectedRowSessionId).toBe('session-b');
+  expect(useSearchStore.getState().selectedTarget?.id).toBe('session-b');
 
   onOpenSession.mockClear();
   await act(async () => {
@@ -486,4 +488,50 @@ test('세션 수화 전에도 lexical 결과를 열고 확장 순위 변경 뒤 
   });
   expect(onOpenSession).toHaveBeenCalledWith('session-b', 82);
   await settleTimers();
+});
+
+test('All shows four card hits alongside sessions and Cards opens CardDetail', async () => {
+  const hits = Array.from({ length: 5 }, (_, index) => ({
+    id: `card-${index}`, number: 42 + index, title: `Matching task ${index}`,
+    folderName: 'Project', status: 'running', updatedAt: '2026-12-29T00:00:00Z',
+    matchSource: 'notes', snippet: 'Matching note',
+  }));
+  global.fetch = jest.fn().mockImplementation(async () => new Response(JSON.stringify({
+    results: hits, truncated: false,
+  }), { headers: { 'Content-Type': 'application/json' } }));
+  const navigate = jest.fn();
+  const view = render(
+    <NavigationContext.Provider value={{ navigate } as never}>
+      <SearchScreen onOpenSession={jest.fn()} />
+    </NavigationContext.Provider>,
+  );
+  await waitFor(() => expect(view.getByTestId('card-search-row-card-3')).toBeTruthy());
+  expect(view.queryByTestId('card-search-row-card-4')).toBeNull();
+  expect(view.UNSAFE_getByType(FlatList).props.data.filter((item: { kind: string }) => item.kind === 'session')).toHaveLength(2);
+  mockUseSessionSearch.mockReturnValue(hookState({ rows: [] }));
+  fireEvent.press(view.getByText('카드 결과 모두 보기'));
+  await waitFor(() => expect(view.getByTestId('card-search-row-card-4')).toBeTruthy());
+  fireEvent.press(view.getByTestId('card-search-row-card-4'));
+  expect(navigate).toHaveBeenCalledWith('CardDetail', { cardId: 'card-4' });
+});
+
+test.each(['cards', 'sessions'])('All keeps successful results when %s fails', async (failure) => {
+  const card = {
+    id: 'card-ok', number: 42, title: 'Matching card', folderName: 'Project',
+    status: 'running', updatedAt: '2026-12-29T00:00:00Z', matchSource: 'title',
+  };
+  global.fetch = failure === 'cards'
+    ? jest.fn().mockRejectedValue(new Error('Card search failed'))
+    : jest.fn().mockResolvedValue(new Response(JSON.stringify({ results: [card], truncated: false }), {
+      headers: { 'Content-Type': 'application/json' },
+    }));
+  if (failure === 'sessions') mockUseSessionSearch.mockReturnValue(hookState({ rows: [], error: 'Session search failed' }));
+  const view = render(<SearchScreen onOpenSession={jest.fn()} />);
+  if (failure === 'cards') {
+    await waitFor(() => expect(view.getByText(/카드 검색에 실패/)).toBeTruthy());
+    expect(view.getAllByTestId('search-session-row')).toHaveLength(2);
+  } else {
+    await waitFor(() => expect(view.getByTestId('card-search-row-card-ok')).toBeTruthy());
+    expect(view.getByText('일부 검색을 끝내지 못했습니다. 다시 검색해 주세요.')).toBeTruthy();
+  }
 });

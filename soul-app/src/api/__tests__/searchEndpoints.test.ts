@@ -251,3 +251,22 @@ test('match_source 계약 이탈은 개발에서 드러내고 프로덕션에서
   expect(normalizeSearchMatchSource(undefined, false)).toBe('message');
   expect(normalizeSearchMatchSource('future', false)).toBe('message');
 });
+
+test.each([undefined, false, true])('authenticates card search with includeArchived=%s', async (includeArchived) => {
+  const fetchMock = (global.fetch as jest.Mock).mockReset()
+    .mockResolvedValue(jsonResponse({ results: [], truncated: false }));
+  const signal = new AbortController().signal;
+  const api = createApiClient(BASE);
+  await expect(api.searchCards({
+    q: ' #42 ', limit: 5, folderId: 'folder-9',
+    statuses: ['running', 'blocked'], includeClosed: false, includeArchived,
+  }, signal)).resolves.toEqual({ results: [], truncated: false });
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(new URL(url).pathname).toBe('/api/cards/search');
+  expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
+    q: '#42', limit: '5', folderId: 'folder-9', status: 'running,blocked', includeClosed: 'false',
+    ...(includeArchived === undefined ? {} : { includeArchived: String(includeArchived) }),
+  });
+  expect(init.headers.get('Authorization')).toBe('Bearer search-jwt');
+  expect(init.signal).toBe(signal);
+});
