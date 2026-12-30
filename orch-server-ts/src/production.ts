@@ -1682,7 +1682,7 @@ export async function createLiveProductionApplication(
     librarianRoutes,
     coordinatorSettingsRoutes: { ...adminAccess, resolveSql: resolveSqlClient },
     cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
-    automationSettingsRoutes: { ...adminAccess, resolveSql: resolveSqlClient },
+    automationSettingsRoutes: { ...adminAccess, resolveSql: resolveSqlClient, recurringJobs: recurringJobService },
   });
   registerMultiUserRoutes(app, adminAccess, productionSql, () => config.legacy_service_access === "on", provisionHome);
   registerAgentTeams(app, {

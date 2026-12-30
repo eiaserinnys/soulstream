@@ -5,15 +5,16 @@ import { requireAdmin, type AdminAccessProvider } from "../admin/admin_access.js
 import { recordChange, type AuditEntry } from "../audit/audit_writer.js";
 import { requestAuditChannel } from "../audit/request_audit_channel.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
-import { actions, events, facts, presets, roles } from "./catalog.js";
+import { actions, allPresets, bindingRoles, events, facts } from "./catalog.js";
 import { emitAutomationEventTx } from "./outbox.js";
+import type { RecurringJobsAutomationFacadeService } from "./recurring_facade.js";
 import { buildCardSubjectKey, normalizeUnitKey } from "./subject.js";
 import {
-  folderAutomationBindingsSchema,
   type CardHeadRow,
   type CardReviewVerdictRow,
   type RevisionRow,
   type RuleRow,
+  type Sql,
   type StateRow,
 } from "./types.js";
 import {
@@ -38,10 +39,12 @@ export type AutomationServiceContext = {
 export type AutomationSettingsRouteOptions = AdminAccessProvider & {
   resolveSql: () => Promise<SqlClient>;
   onWake?: () => void;
+  recurringJobs?: RecurringJobsAutomationFacadeService;
 };
 
 export type ValidationIssue = { path: string; message: string };
 export type LastFailedRun = { runId: string; finishedAt: string | null; error: string | null };
+export type RuleProposalSummary = { pendingProposalCount: number; latestProposal: RevisionRow | null };
 
 export class HttpError extends Error {
   constructor(readonly statusCode: number, readonly body: Record<string, unknown>) {
@@ -71,6 +74,12 @@ export function parseOrThrow<T>(schema: z.ZodType<T>, input: unknown): T {
 export function sendError(reply: FastifyReply, error: unknown): FastifyReply {
   if (error instanceof HttpError) return reply.code(error.statusCode).send(error.body);
   throw error;
+}
+
+export function requireHumanApproval(ctx: AutomationServiceContext, detail: string): void {
+  if (ctx.identity.agentSessionId) {
+    throw new HttpError(403, { code: "HUMAN_APPROVAL_REQUIRED", error: "HUMAN_APPROVAL_REQUIRED", detail });
+  }
 }
 
 async function lookupUserId(sql: SqlClient, email: string): Promise<string | undefined> {
@@ -147,17 +156,29 @@ export async function recordAutomationAudit(
   });
 }
 
+export const processStageIds = [
+  "failure_response",
+  "review",
+  "publish",
+  "closing",
+  "recurring_report",
+  "session_assignment",
+  "deploy",
+] as const;
+
 export function catalogResponse() {
   return {
     schemaVersion: 1,
     events: Object.entries(events).map(([type, meta]) => ({ type, lineage: meta.lineage })),
     facts: [...facts],
     actions: Object.entries(actions).map(([type, meta]) => ({ type, terminal: meta.terminal })),
-    roles: [...roles],
-    presets: [...presets],
+    roles: [...bindingRoles],
+    presets: [...allPresets],
     triggers: ["event", "threshold", "interval"],
     modes: ["live", "shadow"],
-    bindingRoles: [...roles],
+    planes: ["guard", "automation"],
+    processStages: [...processStageIds],
+    bindingRoles: [...bindingRoles],
     capabilities: {
       presetParameters: true,
       revisions: true,
@@ -166,8 +187,13 @@ export function catalogResponse() {
       folderBindings: true,
       cardReset: true,
       shadowMode: true,
-      requireApproval: false,
+      requireApproval: true,
       folderMaxHop: false,
+      guardPlane: true,
+      processView: true,
+      simulation: true,
+      publishGate: true,
+      recurringFacade: true,
     },
   };
 }
@@ -197,7 +223,12 @@ export function serializeRevision(row: RevisionRow) {
   };
 }
 
-export function serializeRule(row: RuleRow, revision: RevisionRow | null, lastFailedRun: LastFailedRun | null) {
+export function serializeRule(
+  row: RuleRow,
+  revision: RevisionRow | null,
+  lastFailedRun: LastFailedRun | null,
+  proposal?: RuleProposalSummary | null,
+) {
   return {
     id: row.rule_id,
     name: row.name,
@@ -218,6 +249,10 @@ export function serializeRule(row: RuleRow, revision: RevisionRow | null, lastFa
     consecutiveFailures: row.consecutive_failures,
     lastError: row.last_error,
     trippedAt: iso(row.tripped_at),
+    requireApproval: revision?.definition.requireApproval ?? false,
+    processStage: revision?.definition.processStage ?? null,
+    pendingProposalCount: proposal?.pendingProposalCount ?? 0,
+    latestProposal: proposal?.latestProposal ? serializeRevision(proposal.latestProposal) : null,
     archived: row.archived_at !== null,
     archivedAt: iso(row.archived_at),
     version: row.version,
@@ -227,6 +262,21 @@ export function serializeRule(row: RuleRow, revision: RevisionRow | null, lastFa
     revision: revision ? serializeRevision(revision) : null,
     lastFailedRun,
   };
+}
+
+export async function lastFailedRunMap(sql: Sql, ruleIds: string[]): Promise<Map<string, LastFailedRun>> {
+  if (ruleIds.length === 0) return new Map();
+  const rows = await sql<{ rule_id: string; run_id: string; finished_at: Date | null; error: string | null }[]>`
+    SELECT DISTINCT ON (rule_id) rule_id, run_id, finished_at, error
+    FROM automation_runs
+    WHERE rule_id = ANY(${sql.array(ruleIds)}::text[]) AND state = 'failed'
+    ORDER BY rule_id, COALESCE(finished_at, updated_at) DESC, run_id DESC
+  `;
+  return new Map(rows.map((row) => [row.rule_id, {
+    runId: row.run_id,
+    finishedAt: iso(row.finished_at),
+    error: row.error,
+  }]));
 }
 
 export function serializeState(row: StateRow) {
@@ -248,81 +298,6 @@ export function serializeState(row: StateRow) {
   };
 }
 
-const bindingValuesSchema = z.strictObject({
-  triage: z.string().trim().min(1).nullable().optional(),
-  advisor: z.string().trim().min(1).nullable().optional(),
-});
-
-const putBindingsSchema = z.strictObject({
-  expectedVersion: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-  bindings: z.unknown(),
-});
-
-export async function getFolderAutomationBindings(ctx: AutomationServiceContext, folderId: string) {
-  const sql = ctx.sql;
-  const [folder] = await sql<{ id: string; settings: Record<string, unknown> | null; version: number }[]>`
-    SELECT id, settings, version FROM folders WHERE id = ${folderId}
-  `;
-  if (!folder) throw new HttpError(404, { detail: "Folder not found" });
-  const parsed = folderAutomationBindingsSchema.safeParse(folder.settings?.automationBindings ?? {});
-  return { folderId, bindings: parsed.success ? parsed.data : {}, version: folder.version };
-}
-
-export async function putFolderAutomationBindings(
-  ctx: AutomationServiceContext,
-  folderId: string,
-  rawBody: unknown,
-) {
-  const body = parseOrThrow(putBindingsSchema, rawBody);
-  const parsed = bindingValuesSchema.safeParse(body.bindings);
-  if (!parsed.success) {
-    throw new HttpError(422, { detail: "Invalid bindings", errors: zodIssues(parsed.error, "bindings") });
-  }
-  const bindings: Record<string, string> = {};
-  for (const role of roles) {
-    const value = parsed.data[role];
-    if (value) bindings[role] = value;
-  }
-  const sql = ctx.sql;
-  return sql.begin(async (tx) => {
-    const [folder] = await tx<{ version: number }[]>`
-      SELECT version FROM folders WHERE id = ${folderId} FOR UPDATE
-    `;
-    if (!folder) throw new HttpError(404, { detail: "Folder not found" });
-    if (folder.version !== body.expectedVersion) {
-      throw new HttpError(409, { detail: "Folder version conflict" });
-    }
-    for (const role of roles) {
-      const agentId = bindings[role];
-      if (!agentId) continue;
-      const [agent] = await tx`SELECT agent_id FROM agent_profiles WHERE agent_id = ${agentId}`;
-      if (!agent) {
-        throw new HttpError(422, {
-          detail: "Invalid bindings",
-          errors: [{ path: `bindings.${role}`, message: "Unknown agent" }],
-        });
-      }
-    }
-    const value = tx.json(bindings);
-    const [updated] = await tx<{ version: number }[]>`
-      UPDATE folders
-      SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{automationBindings}', ${value}, true),
-          version = version + 1, updated_at = NOW()
-      WHERE id = ${folderId} AND version = ${body.expectedVersion}
-      RETURNING version
-    `;
-    if (!updated) throw new HttpError(409, { detail: "Folder version conflict" });
-    await recordAutomationAudit(tx, ctx, {
-      action: "automation.bindings.update",
-      itemKind: "folder",
-      itemId: folderId,
-      itemVersion: updated.version,
-      reason: roles.map((role) => `${role}:${bindings[role] ?? ""}`).join(","),
-    });
-    return { folderId, bindings, version: updated.version };
-  });
-}
-
 const cardUnitQuerySchema = z.object({ unitKey: z.string().optional() });
 
 function parseUnitKeyQuery(rawQuery: unknown): string {
@@ -334,7 +309,7 @@ const serializeCardHead = (row: CardHeadRow) => ({
   worktreeId: row.worktree_id, observedAt: iso(row.observed_at), updatedAt: iso(row.updated_at),
 });
 
-const serializeCardVerdict = (row: CardReviewVerdictRow) => ({
+export const serializeCardVerdict = (row: CardReviewVerdictRow) => ({
   verdictId: row.verdict_id, cardId: row.card_id, unitKey: row.unit_key, headSha: row.head_sha,
   kind: row.kind, verdict: row.verdict, reviewerCardId: row.reviewer_card_id,
   reviewerSessionId: row.reviewer_session_id, backend: row.backend, findings: row.findings,

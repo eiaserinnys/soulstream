@@ -1,6 +1,19 @@
 import type { Sql, RuleRow, RevisionRow, EventRow, RunRow, StateRow, AutomationContext, ActiveGuardRule, RuleDefinition } from "./types.js";
 import { validateRuleDefinition } from "./catalog.js";
+import { HttpError } from "./service.js";
 export type { ActiveGuardRule } from "./types.js";
+export async function lockRule(sql: Sql, ruleId: string): Promise<RuleRow> {
+  const [rule] = await sql<RuleRow[]>`SELECT * FROM automation_rules WHERE rule_id = ${ruleId} FOR UPDATE`;
+  if (!rule) throw new HttpError(404, { detail: "Rule not found" });
+  return rule;
+}
+export async function loadRevision(sql: Sql, revisionId: string | null): Promise<RevisionRow | null> {
+  if (!revisionId) return null;
+  const [revision] = await sql<RevisionRow[]>`
+    SELECT * FROM automation_revisions WHERE revision_id = ${revisionId}
+  `;
+  return revision ?? null;
+}
 type RuleInput = {
   ruleId: string;
   name: string;
@@ -60,6 +73,7 @@ type RulePatch = {
   activeRevisionId?: string;
   archived?: boolean;
   inheritToChildren?: boolean;
+  plane?: RuleRow["plane"];
 };
 export async function updateRule(sql: Sql, id: string, version: number, p: RulePatch) {
   const [row] = await sql<RuleRow[]>`UPDATE automation_rules SET
@@ -70,6 +84,7 @@ tripped_at=CASE WHEN ${p.trippedAt !== undefined} THEN ${p.trippedAt ?? null} EL
 name=COALESCE(${p.name ?? null},name), description=COALESCE(${p.description ?? null},description),
 enabled=COALESCE(${p.archived ? false : (p.enabled ?? null)},enabled),
 inherit_to_children=COALESCE(${p.inheritToChildren ?? null},inherit_to_children),
+plane=COALESCE(${p.plane ?? null},plane),
 active_revision_id=COALESCE(${p.activeRevisionId ?? null},active_revision_id),
 archived_at=CASE ${p.archived ?? null}::boolean WHEN true THEN now() WHEN false THEN NULL ELSE archived_at END,
 version=version+1,updated_at=now()
@@ -78,6 +93,26 @@ AND (${p.activeRevisionId ?? null}::text IS NULL OR EXISTS (SELECT 1 FROM automa
 RETURNING *`;
   if (!row) throw Error("rule version conflict or invalid revision");
   return row;
+}
+export async function countActiveRulesByPlane(sql: Sql, folderId: string | null): Promise<{ guard: number; automation: number }> {
+  const rows = folderId === null
+    ? await sql<{ plane: RuleRow["plane"]; count: number }[]>`
+        SELECT plane, COUNT(*)::int AS count FROM automation_rules
+        WHERE enabled = TRUE AND archived_at IS NULL AND active_revision_id IS NOT NULL
+        GROUP BY plane
+      `
+    : await sql<{ plane: RuleRow["plane"]; count: number }[]>`
+        SELECT plane, COUNT(*)::int AS count FROM automation_rules
+        WHERE enabled = TRUE AND archived_at IS NULL AND active_revision_id IS NOT NULL
+          AND (scope_kind = 'system' OR folder_id = ${folderId})
+        GROUP BY plane
+      `;
+  const counts = { guard: 0, automation: 0 };
+  for (const row of rows) {
+    if (row.plane === "guard") counts.guard = Number(row.count);
+    else if (row.plane === "automation") counts.automation = Number(row.count);
+  }
+  return counts;
 }
 export function activeGuardRulesQuery(sql: Sql, folderId: string) {
   return sql<ActiveGuardRule[]>`
