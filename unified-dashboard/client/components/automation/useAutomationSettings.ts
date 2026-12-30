@@ -253,6 +253,10 @@ export function useAutomationSettings({
     }
   }, [api, folderId, killSwitch, mode, pushAlert]);
 
+  const applyRule = useCallback((saved: AutomationRule) => {
+    updateRuleInState(saved);
+  }, [updateRuleInState]);
+
   const validateRule = useCallback((definition: RuleDefinition) => api.validateRule(definition), [api]);
 
   const saveBindings = useCallback(async (patch: FolderBindingsPatch) => {
@@ -287,6 +291,7 @@ export function useAutomationSettings({
     updateRule,
     archiveRule,
     activateRevision,
+    applyRule,
     putKillSwitch,
     validateRule,
     saveBindings,

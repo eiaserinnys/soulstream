@@ -19,9 +19,12 @@ export const catalog: AutomationCatalog = {
   actions: [{ type: "create_linked_card", terminal: false }],
   roles: ["triage"],
   presets: ["three-failures@1"],
+  planes: ["guard", "automation"],
+  processStages: ["failure_response", "review", "publish", "closing", "recurring_report", "session_assignment", "deploy"],
   capabilities: {
     presetParameters: true, revisions: true, replay: true, killSwitch: true, folderBindings: true,
-    cardReset: true, shadowMode: false, requireApproval: false, folderMaxHop: false,
+    cardReset: true, shadowMode: true, requireApproval: true, folderMaxHop: true,
+    guardPlane: true, processView: true, simulation: true, publishGate: true, recurringFacade: true,
   },
 };
 
@@ -72,11 +75,27 @@ export class FakeAutomation {
   bindings: FolderBindings;
   calls: Array<{ method: string; path: string; params: Record<string, string>; body: Body }> = [];
   intercept?: Intercept;
+  shadow: any = { summary: { total: 0, matched: 0, mismatched: 0, uncompared: 0 }, comparisons: [], nextCursor: null };
+  simulation: any = { evaluatedAt: "2026-12-30T00:00:00Z", eventType: "card.work_failed", killSwitchActive: false, results: [] };
+  proposalSeq = 0;
   constructor(init: { rules?: AutomationRule[]; bindings?: FolderBindings; kill?: KillSwitchView } = {}) {
     this.rules = init.rules?.map(rule => ({ ...rule })) ?? [];
     this.revisions = [revision({ revisionId: "rev-2", revisionNo: 2 }), revision({ revisionId: "rev-1", revisionNo: 1 })];
     this.bindings = init.bindings ?? { folderId: "folder-a", bindings: {}, version: 1 };
     this.kill = init.kill ?? { version: 2, global: false, folders: [], folderEntries: {} };
+  }
+  diffFor(rule: AutomationRule, revisionId: string) {
+    const rev = this.revisions.find(item => item.revisionId === revisionId);
+    if (!rev) return null;
+    const base = rev.baseRevisionId ? this.revisions.find(item => item.revisionId === rev.baseRevisionId) ?? null : null;
+    const current = rule.activeRevisionId ? this.revisions.find(item => item.revisionId === rule.activeRevisionId) ?? null : null;
+    return {
+      revision: rev, baseRevision: base, currentActiveRevision: current, baseConflict: false,
+      changes: [
+        { field: "definition.when", before: base?.definition.when ?? null, after: rev.definition.when },
+        { field: "definition.then", before: base?.definition.then ?? null, after: rev.definition.then },
+      ],
+    };
   }
   killFor(folderId?: string): KillSwitchView {
     if (!folderId) return { ...this.kill };
@@ -141,7 +160,51 @@ export class FakeAutomation {
         this.rules = this.rules.map(item => item.id === id ? updated : item);
         return Response.json({ rule: updated });
       }
+      const diff = rest!.match(/^\/revisions\/([^/]+)\/diff$/);
+      if (diff && method === "GET") {
+        const result = this.diffFor(rule, diff[1]!);
+        if (!result) return Response.json({ detail: "Revision not found" }, { status: 404 });
+        return Response.json(result);
+      }
+      const approve = rest!.match(/^\/revisions\/([^/]+)\/approve$/);
+      if (approve && method === "POST") {
+        const target = this.revisions.find(item => item.revisionId === approve[1]);
+        if (!target) return Response.json({ detail: "Revision not found" }, { status: 404 });
+        const approved = { ...target, status: "approved" as const, approvedByUserId: "admin", approvedAt: "2026-12-30T00:00:00Z" };
+        this.revisions = this.revisions.map(item => item.revisionId === approved.revisionId ? approved : item);
+        const updated = {
+          ...rule, activeRevisionId: approved.revisionId, version: rule.version + 1, revision: approved,
+          pendingProposalCount: Math.max(0, (rule.pendingProposalCount ?? 0) - 1),
+        };
+        this.rules = this.rules.map(item => item.id === id ? updated : item);
+        return Response.json({ rule: updated, revision: approved });
+      }
+      const reject = rest!.match(/^\/revisions\/([^/]+)\/reject$/);
+      if (reject && method === "POST") {
+        const target = this.revisions.find(item => item.revisionId === reject[1]);
+        if (!target) return Response.json({ detail: "Revision not found" }, { status: 404 });
+        const rejected = { ...target, status: "rejected" as const, reason: body?.reason ?? null };
+        this.revisions = this.revisions.map(item => item.revisionId === rejected.revisionId ? rejected : item);
+        const updated = { ...rule, pendingProposalCount: Math.max(0, (rule.pendingProposalCount ?? 0) - 1) };
+        this.rules = this.rules.map(item => item.id === id ? updated : item);
+        return Response.json({ rule: updated, revision: rejected });
+      }
+      const proposals = rest === "/proposals" && method === "POST";
+      if (proposals) {
+        this.proposalSeq += 1;
+        const proposal = revision({
+          ruleId: id, revisionId: `rev-proposal-${this.proposalSeq}`, revisionNo: 10 + this.proposalSeq,
+          status: "proposed", baseRevisionId: body?.baseRevisionId ?? rule.activeRevisionId,
+          definition: body?.definition ?? rule.revision?.definition ?? definition(), reason: body?.reason ?? null,
+        });
+        this.revisions = [proposal, ...this.revisions];
+        const updated = { ...rule, pendingProposalCount: (rule.pendingProposalCount ?? 0) + 1, latestProposal: proposal };
+        this.rules = this.rules.map(item => item.id === id ? updated : item);
+        return Response.json({ rule: updated, proposal });
+      }
     }
+    if (path === "/api/settings/automation/shadow/comparisons" && method === "GET") return Response.json(this.shadow);
+    if (path === "/api/settings/automation/simulate" && method === "POST") return Response.json(this.simulation);
     if (path === "/api/settings/automation/runs" && method === "GET") {
       if (params.cursor === "cursor-1") return Response.json({ runs: this.extraRuns, nextCursor: null });
       const source = params.state ? this.runs.filter(item => item.state === params.state) : this.runs;

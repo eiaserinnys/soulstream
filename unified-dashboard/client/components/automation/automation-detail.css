@@ -180,7 +180,7 @@
 }
 
 .automation-rule-tabs .v3-folder-picker-tabs {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .automation-rule-tabs [role="tab"] {

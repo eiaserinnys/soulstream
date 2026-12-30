@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Switch } from "@seosoyoung/soul-ui";
+import { Badge, Button, Switch } from "@seosoyoung/soul-ui";
 import type { KillSwitchFolderEntry, KillSwitchView } from "../../lib/automation-api";
 import { SettingsMultilineField } from "../config/SettingsListDetail";
 import { formatDateTime } from "./automation-controls";
@@ -57,6 +57,8 @@ export function AutomationKillSwitchBar({
   const disabled = pending || (folderMode && globalStopped);
   const label = folderMode ? t("automation.killSwitch.labelFolder") : t("automation.killSwitch.labelGlobal");
   const description = folderMode ? t("automation.killSwitch.folderDescription") : t("automation.killSwitch.globalDescription");
+  const guardProtectedCount = killSwitch.guardProtectedCount;
+  const automationPausedCount = killSwitch.automationPausedCount;
 
   const openDialog = (next: boolean) => {
     setReason("");
@@ -81,6 +83,9 @@ export function AutomationKillSwitchBar({
         <div className="automation-kill-switch-copy">
           <h3>{t("automation.killSwitch.title")}</h3>
           <p>{description}</p>
+          <p className="automation-kill-guard-note" data-testid="automation-kill-guard-note">
+            {t("automation.killSwitch.guardNotice")}
+          </p>
           {folderMode && globalStopped ? <p className="automation-kill-hint">{t("automation.killSwitch.globalStoppedHint")}</p> : null}
         </div>
         <div ref={controlRef} className="automation-kill-switch-control">
@@ -88,6 +93,26 @@ export function AutomationKillSwitchBar({
           <Switch aria-label={label} checked={checked} disabled={disabled} onCheckedChange={openDialog} />
         </div>
       </div>
+      {checked ? (
+        <div className="automation-kill-state-row" data-testid="automation-kill-state-row">
+          <div className="automation-kill-state-group">
+            <Badge variant="success">{t("automation.killSwitch.guardProtectedBadge")}</Badge>
+            {typeof guardProtectedCount === "number" ? (
+              <span className="automation-kill-state-text">
+                {t("automation.killSwitch.guardProtectedCount", { n: guardProtectedCount })}
+              </span>
+            ) : null}
+          </div>
+          <div className="automation-kill-state-group">
+            <Badge variant="warning">{t("automation.killSwitch.automationPausedBadge")}</Badge>
+            {typeof automationPausedCount === "number" ? (
+              <span className="automation-kill-state-text">
+                {t("automation.killSwitch.automationPausedCount", { n: automationPausedCount })}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       {meta && (meta.updatedBy || meta.updatedAt || meta.reason) ? (
         <div className="automation-kill-meta" data-testid="automation-kill-meta" data-v3-selectable-content="true">
           {meta.updatedBy ? <span>{t("automation.killSwitch.metaUpdatedBy", { email: meta.updatedBy })}</span> : null}

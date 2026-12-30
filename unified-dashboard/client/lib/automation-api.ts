@@ -1,3 +1,5 @@
+export type AutomationPlane = "guard" | "automation";
+
 export type AutomationCapabilities = {
   presetParameters: boolean;
   revisions: boolean;
@@ -8,6 +10,11 @@ export type AutomationCapabilities = {
   shadowMode: boolean;
   requireApproval: boolean;
   folderMaxHop: boolean;
+  guardPlane: boolean;
+  processView: boolean;
+  simulation: boolean;
+  publishGate: boolean;
+  recurringFacade: boolean;
 };
 
 export type AutomationEventType = { type: string; lineage: string };
@@ -20,19 +27,28 @@ export type AutomationCatalog = {
   actions: AutomationActionType[];
   roles: string[];
   presets: string[];
+  planes?: AutomationPlane[];
+  processStages?: string[];
   capabilities: AutomationCapabilities;
 };
 
 export type PredicateValue = string | boolean | number | null;
 
 export type AutomationPredicate =
-  | { fact: string; op: "eq" | "neq"; value: PredicateValue }
+  | { fact: string; op: "eq" | "neq" | "gte" | "lte"; value: PredicateValue }
+  | { fact: string; op: "exists"; value?: boolean }
   | { fact: string; op: "in" | "not_in"; value: PredicateValue[] }
   | { and: AutomationPredicate[] }
   | { or: AutomationPredicate[] }
   | { not: AutomationPredicate };
 
-export type EventTrigger = { id: string; type: "event"; event: string };
+export type EventTrigger = {
+  id: string;
+  type: "event";
+  event: string;
+  cooldownSeconds?: number;
+  onSuppressed?: "drop" | "coalesce";
+};
 export type ThresholdTrigger = {
   id: string;
   type: "threshold";
@@ -41,7 +57,16 @@ export type ThresholdTrigger = {
   windowDays: number;
   distinctBy: string;
 };
-export type AutomationTrigger = EventTrigger | ThresholdTrigger;
+export type IntervalTrigger = {
+  id: string;
+  type: "interval";
+  everyDays?: number;
+  everySeconds?: number;
+  first?: "immediate" | "after_interval";
+  anchor?: "last_regular_claim" | "last_fired";
+  misfire?: "coalesce";
+};
+export type AutomationTrigger = EventTrigger | ThresholdTrigger | IntervalTrigger;
 
 export type AutomationAction = {
   type: string;
@@ -50,11 +75,16 @@ export type AutomationAction = {
   returnOn?: string[];
   assigneeBinding?: string;
   folder?: string;
+  guidance?: string;
 };
 
 export type RuleDefinition = {
-  plane: "automation";
+  plane: AutomationPlane;
+  mode?: "live" | "shadow";
+  requireApproval?: boolean;
+  processStage?: string;
   trigger: AutomationTrigger;
+  additionalTriggers?: AutomationTrigger[];
   when: AutomationPredicate;
   onUnknown?: "deny" | "allow";
   then: AutomationAction[];
@@ -99,7 +129,7 @@ export type AutomationRule = {
   id: string;
   name: string;
   description: string;
-  plane: "automation";
+  plane: AutomationPlane;
   scopeKind: "system" | "folder";
   scopeTargetId: string | null;
   folderId: string | null;
@@ -123,6 +153,10 @@ export type AutomationRule = {
   updatedAt: string;
   revision: SerializedRevision | null;
   lastFailedRun: LastFailedRun | null;
+  requireApproval?: boolean;
+  processStage?: string | null;
+  pendingProposalCount?: number;
+  latestProposal?: SerializedRevision | null;
 };
 
 export type AutomationRun = {
@@ -178,6 +212,9 @@ export type KillSwitchView = {
   updatedBy?: string;
   updatedAt?: string;
   reason?: string;
+  guardProtectedCount?: number;
+  automationPausedCount?: number;
+  guardUnaffected?: boolean;
 };
 
 export type KillSwitchPatch = {
@@ -255,6 +292,38 @@ export type CardResetResult = {
   states: unknown[];
 };
 
+export type ShadowComparison = {
+  runId: string; ruleId: string; ruleName?: string; matched: boolean | null; mismatchFields: string[];
+  sideEffectsExecuted: boolean; automationDecision: unknown; legacyDecision: unknown; createdAt: string; finishedAt: string | null;
+};
+export type ShadowComparisonSummary = { total: number; matched: number; mismatched: number; uncompared: number };
+export type ShadowComparisonsResponse = { summary: ShadowComparisonSummary; comparisons: ShadowComparison[]; nextCursor: string | null };
+export type ShadowComparisonOptions = { ruleId?: string; matched?: boolean; cursor?: string; limit?: number };
+export type ProposalInput = { expectedVersion?: number; baseRevisionId?: string; definition: RuleDefinition; reason?: string };
+export type RevisionDiffChange = { field: string; before: unknown; after: unknown };
+export type RevisionDiff = {
+  revision: SerializedRevision; baseRevision: SerializedRevision | null;
+  currentActiveRevision: SerializedRevision | null; baseConflict: boolean; changes: RevisionDiffChange[];
+};
+export type ApproveRevisionInput = { expectedBaseRevisionId?: string; reason?: string };
+export type RejectRevisionInput = { reason?: string };
+export type SimulationDecision = "execute" | "deny" | "allow" | "no_match" | "suppressed" | "paused" | "disabled";
+export type SimulationTrace = { fact: string; op: string; expected: unknown; actual: unknown; result: "pass" | "fail" | "unknown" };
+export type SimulationSafety = {
+  plane: string; killSwitchActive: boolean; guardProtected: boolean; hop: number; maxHop: number;
+  withinHopLimit: boolean; suppressReason?: string | null;
+};
+export type SimulationResult = {
+  ruleId: string; ruleName: string; plane: string; enabled: boolean; decision: SimulationDecision;
+  matched: boolean; guardProtected: boolean; factsEvaluated: number; predicateTrace: SimulationTrace[];
+  safety: SimulationSafety; plannedAction: unknown; guidance?: string | null;
+};
+export type SimulateRequest = {
+  ruleId?: string; definition?: RuleDefinition; folderId?: string; includeFolderRules?: boolean;
+  eventType: string; facts?: Record<string, unknown>; hop?: number; killSwitchActive?: boolean; scenarioId?: string;
+};
+export type SimulateResponse = { evaluatedAt: string; eventType: string; killSwitchActive: boolean; results: SimulationResult[] };
+
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 export const THREE_FAILURES_PRESET = "three-failures@1";
@@ -274,13 +343,22 @@ export class AutomationApiError extends Error {
   readonly status: number;
   readonly detail: string;
   readonly errors: ValidationIssue[];
+  readonly code: string | null;
+  readonly baseRevisionId: string | null;
+  readonly currentActiveRevisionId: string | null;
 
-  constructor(status: number, detail: string, errors: ValidationIssue[] = []) {
+  constructor(
+    status: number, detail: string, errors: ValidationIssue[] = [],
+    meta: { code?: string | null; baseRevisionId?: string | null; currentActiveRevisionId?: string | null } = {},
+  ) {
     super(detail);
     this.name = "AutomationApiError";
     this.status = status;
     this.detail = detail;
     this.errors = errors;
+    this.code = meta.code ?? null;
+    this.baseRevisionId = meta.baseRevisionId ?? null;
+    this.currentActiveRevisionId = meta.currentActiveRevisionId ?? null;
   }
 }
 
@@ -330,10 +408,14 @@ async function toError(response: Response): Promise<AutomationApiError> {
   } catch {
     body = null;
   }
-  const errors = body && typeof body === "object" && Array.isArray((body as Record<string, unknown>).errors)
-    ? ((body as Record<string, unknown>).errors as unknown[]).filter(isIssue)
-    : [];
-  return new AutomationApiError(response.status, detailFrom(body, response.status), errors);
+  const record = body && typeof body === "object" ? body as Record<string, unknown> : null;
+  const errors = record && Array.isArray(record.errors) ? (record.errors as unknown[]).filter(isIssue) : [];
+  const meta = {
+    code: typeof record?.error === "string" ? record.error : null,
+    baseRevisionId: typeof record?.baseRevisionId === "string" ? record.baseRevisionId : null,
+    currentActiveRevisionId: typeof record?.currentActiveRevisionId === "string" ? record.currentActiveRevisionId : null,
+  };
+  return new AutomationApiError(response.status, detailFrom(body, response.status), errors, meta);
 }
 
 export function createAutomationApi(request: FetchLike = fetch) {
@@ -370,6 +452,22 @@ export function createAutomationApi(request: FetchLike = fetch) {
       send<{ activeRevisionId: string | null; revisions: SerializedRevision[] }>("GET", `${base}/rules/${encodeURIComponent(ruleId)}/revisions`),
     activateRevision: (ruleId: string, revisionId: string, expectedVersion: number) =>
       send<{ rule: AutomationRule }>("POST", `${base}/rules/${encodeURIComponent(ruleId)}/revisions/${encodeURIComponent(revisionId)}/activate`, { expectedVersion }),
+    createProposal: (ruleId: string, input: ProposalInput) =>
+      send<{ rule: AutomationRule; proposal: SerializedRevision }>("POST", `${base}/rules/${encodeURIComponent(ruleId)}/proposals`, input),
+    getRevisionDiff: (ruleId: string, revisionId: string) =>
+      send<RevisionDiff>("GET", `${base}/rules/${encodeURIComponent(ruleId)}/revisions/${encodeURIComponent(revisionId)}/diff`),
+    approveRevision: (ruleId: string, revisionId: string, input: ApproveRevisionInput = {}) =>
+      send<{ rule: AutomationRule; revision: SerializedRevision }>("POST", `${base}/rules/${encodeURIComponent(ruleId)}/revisions/${encodeURIComponent(revisionId)}/approve`, input),
+    rejectRevision: (ruleId: string, revisionId: string, input: RejectRevisionInput = {}) =>
+      send<{ rule: AutomationRule; revision: SerializedRevision }>("POST", `${base}/rules/${encodeURIComponent(ruleId)}/revisions/${encodeURIComponent(revisionId)}/reject`, input),
+    getShadowComparisons: (options: ShadowComparisonOptions = {}) =>
+      send<ShadowComparisonsResponse>("GET", withQuery(`${base}/shadow/comparisons`, {
+        ruleId: options.ruleId,
+        matched: options.matched,
+        cursor: options.cursor,
+        limit: options.limit,
+      })),
+    simulate: (input: SimulateRequest) => send<SimulateResponse>("POST", `${base}/simulate`, input),
     listRuns: (options: RunListOptions = {}) =>
       send<{ runs: AutomationRun[]; nextCursor: string | null }>("GET", withQuery(`${base}/runs`, {
         folderId: options.folderId,

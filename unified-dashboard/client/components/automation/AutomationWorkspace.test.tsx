@@ -318,6 +318,273 @@ it("keeps a folder binding draft across narrow detail navigation", async () => {
   } finally { width.mockRestore(); }
 });
 
+it("distinguishes Guard protection from Automation pause during kill switch and switches list filters", async () => {
+  const server = new FakeAutomation({
+    rules: [
+      makeRule({ id: "rule-guard", name: "Guard 규칙", plane: "guard", enabled: true }),
+      makeRule({ id: "rule-auto", name: "자동화 규칙", plane: "automation", enabled: true }),
+      makeRule({
+        id: "rule-pending", name: "제안 대기 규칙", plane: "automation", enabled: true,
+        pendingProposalCount: 1, latestProposal: revision({ status: "proposed", revisionId: "rev-p" }),
+      }),
+      makeRule({ id: "rule-off", name: "비활성 규칙", plane: "automation", enabled: false }),
+    ],
+    kill: { version: 3, global: true, folders: [], folderEntries: {}, guardProtectedCount: 1, automationPausedCount: 3, guardUnaffected: true },
+  });
+  await view.render(<AutomationWorkspace mode="global" request={server.request} />);
+  await waitUntil(() => expect(rowByName("Guard 규칙")).toBeTruthy());
+  const bar = q<HTMLElement>('[data-testid="automation-kill-switch"]')!;
+  expect(bar.textContent).toContain("동기 Guard는 보호를 유지합니다");
+  expect(bar.textContent).toContain("Guard 보호 중");
+  expect(bar.textContent).toContain("Automation 일시 정지");
+  expect(bar.textContent).toContain("Guard 규칙 1개가 보호를 유지합니다.");
+  expect(bar.textContent).toContain("Automation 규칙 3개가 일시 정지됩니다.");
+  expect(rowByName("Guard 규칙").textContent).toContain("보호 중");
+  expect(rowByName("자동화 규칙").textContent).toContain("일시 정지");
+  expect(rowByName("자동화 규칙").textContent).not.toContain("보호 중");
+
+  const filters = () => q<HTMLElement>('[data-testid="automation-rule-filters"]')!;
+  expect(filters().textContent).toContain("승인 대기");
+  await click(buttonIn(filters(), "Guard")!);
+  await waitUntil(() => expect(rowByName("자동화 규칙") as HTMLButtonElement | undefined).toBeUndefined());
+  expect(rowByName("Guard 규칙")).toBeTruthy();
+  await click(buttonIn(filters(), "Automation")!);
+  await waitUntil(() => expect(rowByName("자동화 규칙")).toBeTruthy());
+  expect(rowByName("Guard 규칙") as HTMLButtonElement | undefined).toBeUndefined();
+  expect(rowByName("제안 대기 규칙")).toBeTruthy();
+  await click(buttonIn(filters(), "승인 대기")!);
+  await waitUntil(() => expect(rowByName("자동화 규칙") as HTMLButtonElement | undefined).toBeUndefined());
+  expect(rowByName("제안 대기 규칙")).toBeTruthy();
+  await click(buttonIn(filters(), "비활성")!);
+  await waitUntil(() => expect(rowByName("비활성 규칙")).toBeTruthy());
+  expect(rowByName("제안 대기 규칙") as HTMLButtonElement | undefined).toBeUndefined();
+  await click(buttonIn(filters(), "전체")!);
+  await waitUntil(() => expect(all("[data-settings-list-row]").length).toBe(4));
+});
+
+it("compares a proposed revision, blocks approval on base conflict, rechecks the latest change and approves or rejects", async () => {
+  const base = revision({ revisionId: "rev-2", revisionNo: 2, status: "approved", definition: { ...definition(), cooldownSeconds: 600 } });
+  const proposal = revision({
+    revisionId: "rev-3", revisionNo: 3, status: "proposed", baseRevisionId: "rev-2",
+    definition: { ...definition(), cooldownSeconds: 1800, when: { fact: "card.status", op: "eq", value: "done" } },
+  });
+  const otherProposal = revision({ revisionId: "rev-9", revisionNo: 9, status: "proposed", baseRevisionId: "rev-2" });
+  const external = revision({ revisionId: "rev-4", revisionNo: 4, status: "approved", definition: { ...definition(), cooldownSeconds: 2400 } });
+  const rule = makeRule({
+    id: "rule-prop", name: "제안 규칙", version: 5, activeRevisionId: "rev-2", revision: base,
+    latestProposal: proposal, pendingProposalCount: 2,
+  });
+  const server = new FakeAutomation({ rules: [rule] });
+  server.revisions = [otherProposal, proposal, base];
+  let diffCalls = 0;
+  let approveCalls = 0;
+  server.intercept = (method, path) => {
+    if (method === "GET" && path.endsWith("/revisions/rev-3/diff")) {
+      diffCalls += 1;
+      if (diffCalls === 1) {
+        return Response.json({
+          revision: proposal, baseRevision: base, currentActiveRevision: base, baseConflict: false,
+          changes: [
+            { field: "definition.when", before: base.definition.when, after: proposal.definition.when },
+            { field: "definition.then", before: base.definition.then, after: proposal.definition.then },
+            { field: "definition.requireApproval", before: false, after: true },
+          ],
+        });
+      }
+      return Response.json({
+        revision: proposal, baseRevision: external, currentActiveRevision: external, baseConflict: false,
+        changes: [
+          { field: "definition.when", before: external.definition.when, after: proposal.definition.when },
+          { field: "definition.then", before: external.definition.then, after: proposal.definition.then },
+        ],
+      });
+    }
+    if (method === "POST" && path.endsWith("/revisions/rev-3/approve")) {
+      approveCalls += 1;
+      if (approveCalls === 1) {
+        server.revisions = [external, proposal, base, otherProposal];
+        server.rules = server.rules.map(item => item.id === rule.id
+          ? { ...item, activeRevisionId: "rev-4", version: 6, revision: external } : item);
+        return Response.json({
+          error: "BASE_REVISION_CONFLICT", detail: "기준 리비전이 바뀌었습니다.",
+          baseRevisionId: "rev-2", currentActiveRevisionId: "rev-4",
+        }, { status: 409 });
+      }
+    }
+    return undefined;
+  };
+  await view.render(<AutomationWorkspace mode="global" request={server.request} />);
+  await waitUntil(() => expect(rowByName("제안 규칙")).toBeTruthy());
+  await click(tab("리비전"));
+  const row = (id: string) => q<HTMLElement>(`[data-revision-id="${id}"]`)!;
+  await waitUntil(() => expect(row("rev-3").getAttribute("data-proposed")).toBe("true"));
+  expect(all('[data-testid="automation-revision-row"]')[0]!.getAttribute("data-revision-id")).not.toBe("rev-1");
+  await click(buttonIn(row("rev-3"), "전후 비교")!);
+  const diffPanel = () => q<HTMLElement>('[data-testid="automation-proposal-diff"]')!;
+  await waitUntil(() => expect(diffPanel()).toBeTruthy());
+  expect(diffPanel().textContent).toContain("기준 리비전 v2");
+  expect(diffPanel().textContent).toContain("현재 v2");
+  expect(diffPanel().textContent).toContain("조건");
+  expect(diffPanel().textContent).toContain("액션");
+  expect(diffPanel().textContent).toContain("승인 필요");
+  expect(diffPanel().textContent).toContain("done");
+
+  const approveButton = () => q<HTMLButtonElement>('[data-testid="automation-proposal-approve"]')!;
+  const confirm = () => q<HTMLElement>('[data-testid="automation-decision-confirm"]');
+  await click(approveButton());
+  await waitUntil(() => expect(confirm()).toBeTruthy());
+  const approveText = () => confirm()!.querySelector<HTMLTextAreaElement>('textarea[aria-label="승인 사유"]')!;
+  await waitUntil(() => expect(document.activeElement).toBe(approveText()));
+  await typeInto(approveText(), "확인");
+  await click(q<HTMLButtonElement>('[data-testid="automation-decision-confirm-submit"]')!);
+  const conflictBox = () => q<HTMLElement>('[data-testid="automation-proposal-conflict"]');
+  await waitUntil(() => expect(conflictBox()).toBeTruthy());
+  expect(conflictBox()!.textContent).toContain("기준 리비전이 바뀌었습니다");
+  expect(approveButton().disabled).toBe(true);
+  const recheck = () => buttonIn(diffPanel(), "최신 변경분 재확인")!;
+  expect(recheck()).toBeTruthy();
+  await click(recheck());
+  await waitUntil(() => expect(diffCalls).toBe(2));
+  await waitUntil(() => expect(conflictBox()).toBeNull());
+  expect(approveButton().disabled).toBe(false);
+  expect(diffPanel().textContent).toContain("기준 리비전 v4");
+  expect(diffPanel().textContent).toContain("현재 v4");
+
+  await click(approveButton());
+  await waitUntil(() => expect(confirm()).toBeTruthy());
+  await typeInto(approveText(), "최신 기준으로 승인");
+  await click(q<HTMLButtonElement>('[data-testid="automation-decision-confirm-submit"]')!);
+  await waitUntil(() => expect(server.calls.some(call => call.method === "POST" && call.path.endsWith("/revisions/rev-3/approve"))).toBe(true));
+  const approveCallsMade = server.calls.filter(call => call.method === "POST" && call.path.endsWith("/revisions/rev-3/approve"));
+  expect(approveCallsMade[approveCallsMade.length - 1]!.body).toEqual({ expectedBaseRevisionId: "rev-4", reason: "최신 기준으로 승인" });
+  await waitUntil(() => expect(q('[data-revision-id="rev-3"]')!.textContent).toContain("현재 활성"));
+
+  const rejectRow = () => q<HTMLElement>('[data-revision-id="rev-9"]')!;
+  await waitUntil(() => expect(buttonIn(rejectRow(), "전후 비교")).toBeTruthy());
+  await click(buttonIn(rejectRow(), "전후 비교")!);
+  await waitUntil(() => expect(q<HTMLButtonElement>('[data-testid="automation-proposal-reject"]')).toBeTruthy());
+  await click(q<HTMLButtonElement>('[data-testid="automation-proposal-reject"]')!);
+  await waitUntil(() => expect(confirm()).toBeTruthy());
+  const rejectText = () => confirm()!.querySelector<HTMLTextAreaElement>('textarea[aria-label="거절 사유"]')!;
+  await waitUntil(() => expect(document.activeElement).toBe(rejectText()));
+  await typeInto(rejectText(), "불필요");
+  await click(q<HTMLButtonElement>('[data-testid="automation-decision-confirm-submit"]')!);
+  await waitUntil(() => expect(server.calls.some(call => call.method === "POST" && call.path.endsWith("/revisions/rev-9/reject"))).toBe(true));
+  expect(server.calls.find(call => call.method === "POST" && call.path.endsWith("/revisions/rev-9/reject"))!.body).toEqual({ reason: "불필요" });
+  await waitUntil(() => expect(q('[data-revision-id="rev-9"]')!.textContent).toContain("반려됨"));
+});
+
+it("runs a simulation scenario, shows four stages and retries after failure", async () => {
+  const server = new FakeAutomation({ rules: [makeRule({ id: "rule-sim", name: "시뮬레이션 규칙" })] });
+  const pending = deferred<Response>();
+  let simulateCalls = 0;
+  server.simulation = {
+    evaluatedAt: "2026-12-30T00:00:00Z", eventType: "card.work_failed", killSwitchActive: false,
+    results: [{
+      ruleId: "rule-sim", ruleName: "시뮬레이션 규칙", plane: "automation", enabled: true, decision: "execute", matched: true,
+      guardProtected: false, factsEvaluated: 2,
+      predicateTrace: [
+        { fact: "card.linkedAs", op: "in", expected: [null, "ci_fix"], actual: null, result: "pass" },
+        { fact: "card.status", op: "eq", expected: "done", actual: "open", result: "fail" },
+      ],
+      safety: { plane: "automation", killSwitchActive: false, guardProtected: false, hop: 2, maxHop: 5, withinHopLimit: true, suppressReason: null },
+      plannedAction: { type: "create_linked_card", linkType: "escalation" },
+      guidance: "에스컬레이션 카드를 만들 예정입니다.",
+    }],
+  };
+  server.intercept = (method, path) => {
+    if (method !== "POST" || !path.endsWith("/simulate")) return undefined;
+    simulateCalls += 1;
+    if (simulateCalls === 1) return pending.promise;
+    return undefined;
+  };
+  await view.render(<AutomationWorkspace mode="global" request={server.request} />);
+  await waitUntil(() => expect(rowByName("시뮬레이션 규칙")).toBeTruthy());
+  await click(tab("시뮬레이션"));
+  const panel = () => q<HTMLElement>('[data-testid="automation-simulation"]')!;
+  await waitUntil(() => expect(panel()).toBeTruthy());
+  expect(server.calls.some(call => call.path.endsWith("/simulate"))).toBe(false);
+  await pickSelect(q<HTMLButtonElement>('[aria-label="시나리오"]')!, "30일 3회 실패");
+  await typeInto(q<HTMLInputElement>('input[aria-label="홉"]')!, "2");
+  await click(buttonIn(panel(), "실행")!);
+  await waitUntil(() => expect(q('[data-testid="automation-sim-loading"]')).toBeTruthy());
+  pending.resolve(Response.json({ detail: "sim down" }, { status: 500 }));
+  await waitUntil(() => expect(q('[data-testid="automation-sim-error"]')).toBeTruthy());
+  expect(q('[data-testid="automation-sim-error"]')!.textContent).toContain("sim down");
+  await click(buttonIn(q<HTMLElement>('[data-testid="automation-sim-error"]')!, "다시 시도")!);
+  const result = () => q<HTMLElement>('[data-testid="automation-sim-result"]')!;
+  await waitUntil(() => expect(result()).toBeTruthy());
+  const simulateRequest = server.calls.filter(call => call.path.endsWith("/simulate")).pop()!;
+  expect(simulateRequest.body).toMatchObject({
+    ruleId: "rule-sim", scenarioId: "three_failures", eventType: "card.work_failed", hop: 2,
+  });
+  const stage = (name: string) => q<HTMLElement>(`[data-testid="automation-sim-stage-${name}"]`)!;
+  expect(stage("facts").textContent).toContain("평가한 사실 2개");
+  expect(stage("facts").textContent).toContain("card.linkedAs");
+  expect(stage("decision").textContent).toContain("PASS");
+  expect(stage("safety").textContent).toContain("홉 2/5");
+  expect(stage("safety").textContent).toContain("automation");
+  expect(stage("action").textContent).toContain("에스컬레이션 카드를 만들 예정입니다.");
+});
+
+it("shows the shadow comparison view with mismatches and the linked process stage with a /process link", async () => {
+  const server = new FakeAutomation({
+    rules: [makeRule({ id: "rule-shadow", name: "Shadow 규칙", processStage: "review" })],
+  });
+  server.shadow = {
+    summary: { total: 3, matched: 1, mismatched: 1, uncompared: 1 },
+    comparisons: [
+      {
+        runId: "run-match", ruleId: "rule-shadow", ruleName: "Shadow 규칙", matched: true, mismatchFields: [],
+        sideEffectsExecuted: false, automationDecision: { decision: "execute" }, legacyDecision: { decision: "execute" },
+        createdAt: "2026-12-29T00:00:00Z", finishedAt: "2026-12-29T00:00:01Z",
+      },
+      {
+        runId: "run-mismatch", ruleId: "rule-shadow", ruleName: "Shadow 규칙", matched: false,
+        mismatchFields: ["decision", "plannedAction"], sideEffectsExecuted: false,
+        automationDecision: { decision: "execute" }, legacyDecision: { decision: "no_match" },
+        createdAt: "2026-12-29T00:01:00Z", finishedAt: "2026-12-29T00:01:01Z",
+      },
+      {
+        runId: "run-none", ruleId: "rule-shadow", ruleName: "Shadow 규칙", matched: null, mismatchFields: [],
+        sideEffectsExecuted: false, automationDecision: null, legacyDecision: null,
+        createdAt: "2026-12-29T00:02:00Z", finishedAt: null,
+      },
+    ],
+    nextCursor: null,
+  };
+  const original = window.location.pathname + window.location.search;
+  try {
+    await view.render(<AutomationWorkspace mode="global" request={server.request} />);
+    await waitUntil(() => expect(rowByName("Shadow 규칙")).toBeTruthy());
+    const badges = q<HTMLElement>('[data-testid="automation-rule-badges"]')!;
+    expect(badges.textContent).toContain("검수");
+    const link = q<HTMLAnchorElement>('[data-testid="automation-process-link"]')!;
+    expect(link.getAttribute("href")).toBe("/process?ruleId=rule-shadow");
+    await click(link);
+    expect(window.location.pathname + window.location.search).toBe("/process?ruleId=rule-shadow");
+
+    await click(tab("실행 이력"));
+    const views = () => q<HTMLElement>('[data-testid="automation-runs-views"]')!;
+    await waitUntil(() => expect(views()).toBeTruthy());
+    expect(server.calls.some(call => call.path.endsWith("/shadow/comparisons"))).toBe(false);
+    await click(buttonIn(views(), "Shadow 비교")!);
+    const shadow = () => q<HTMLElement>('[data-testid="automation-shadow"]')!;
+    await waitUntil(() => expect(shadow()).toBeTruthy());
+    expect(shadow().textContent).toContain("비교 3건 중 일치 1건, 불일치 1건, 미비교 1건입니다.");
+    expect(shadow().textContent).toContain("실제 부작용 없음");
+    const mismatch = q<HTMLElement>('[data-testid="automation-shadow-row"][data-run-id="run-mismatch"]')!;
+    expect(mismatch.textContent).toContain("불일치");
+    expect(mismatch.textContent).toContain("불일치 필드: decision, plannedAction");
+    expect(q('[data-testid="automation-shadow-row"][data-run-id="run-match"]')!.textContent).toContain("일치");
+    expect(q('[data-testid="automation-shadow-row"][data-run-id="run-none"]')!.textContent).toContain("미비교");
+    expect(all('[data-testid="automation-shadow-row"]').length).toBe(3);
+    expect(server.calls.some(call => call.path.endsWith("/shadow/comparisons") && call.params.ruleId === "rule-shadow")).toBe(true);
+  } finally {
+    window.history.replaceState(null, "", original || "/");
+  }
+});
+
 it("paginates a new filter while the previous cursor is pending", async () => {
   const server = new FakeAutomation({ rules: [makeRule({ id: "a", name: "첫 규칙" })] });
   const pending = deferred<Response>();

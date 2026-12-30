@@ -28,14 +28,21 @@ function isListLeaf(value: Leaf): value is Extract<Leaf, { op: "in" | "not_in" }
   return value.op === "in" || value.op === "not_in";
 }
 
-function scalarText(value: PredicateValue): string {
+function isExistsLeaf(value: Leaf): value is Extract<Leaf, { op: "exists" }> {
+  return value.op === "exists";
+}
+
+function scalarText(value: PredicateValue | undefined): string {
+  if (value === undefined) return "";
   if (value === null) return "null";
   if (typeof value === "boolean") return value ? "true" : "false";
   return String(value);
 }
 
 function encodeLeaf(value: Leaf): string {
-  return isListLeaf(value) ? value.value.map(scalarText).join(", ") : scalarText(value.value);
+  if (isExistsLeaf(value)) return value.value === false ? "false" : "true";
+  if (isListLeaf(value)) return value.value.map(scalarText).join(", ");
+  return scalarText(value.value);
 }
 
 function parseScalar(text: string): PredicateValue {
@@ -111,25 +118,46 @@ function LeafEditor({ value, facts, onChange }: { value: Leaf; facts: string[]; 
     { value: "neq", label: t("automation.editor.opNeq") },
     { value: "in", label: t("automation.editor.opIn") },
     { value: "not_in", label: t("automation.editor.opNotIn") },
+    { value: "gte", label: t("automation.editor.opGte") },
+    { value: "lte", label: t("automation.editor.opLte") },
+    { value: "exists", label: t("automation.editor.opExists") },
   ];
+  const existsLeaf = isExistsLeaf(value);
   const changeOp = (nextOp: string) => {
+    if (nextOp === "exists") {
+      const next: Leaf = { fact: value.fact, op: "exists", value: true };
+      emittedRef.current = encodeLeaf(next);
+      setText(emittedRef.current);
+      onChange(next);
+      return;
+    }
     const nextList = nextOp === "in" || nextOp === "not_in";
     if (nextList) {
-      const nextValue: PredicateValue[] = isListLeaf(value) ? value.value : [value.value];
-      const next: Leaf = { fact: value.fact, op: nextOp as "in" | "not_in", value: nextValue };
+      const current = isListLeaf(value) ? value.value : isExistsLeaf(value) ? [] : [value.value];
+      const next: Leaf = { fact: value.fact, op: nextOp as "in" | "not_in", value: current };
       emittedRef.current = encodeLeaf(next);
       setText(emittedRef.current);
       onChange(next);
-    } else {
-      const nextValue: PredicateValue = isListLeaf(value) ? value.value[0] ?? null : value.value;
-      const next: Leaf = { fact: value.fact, op: nextOp as "eq" | "neq", value: nextValue };
-      emittedRef.current = encodeLeaf(next);
-      setText(emittedRef.current);
-      onChange(next);
+      return;
     }
+    const nextValue: PredicateValue = isListLeaf(value) ? value.value[0] ?? null : isExistsLeaf(value) ? "" : value.value;
+    const next: Leaf = { fact: value.fact, op: nextOp as "eq" | "neq" | "gte" | "lte", value: nextValue };
+    emittedRef.current = encodeLeaf(next);
+    setText(emittedRef.current);
+    onChange(next);
   };
   const changeFact = (fact: string) => {
-    onChange({ fact, op: value.op, value: value.value } as Leaf);
+    if (isExistsLeaf(value)) {
+      onChange({ fact, op: "exists", ...(value.value === undefined ? {} : { value: value.value }) });
+    } else {
+      onChange({ fact, op: value.op, value: value.value } as Leaf);
+    }
+  };
+  const changeExists = (next: string) => {
+    const boolValue = next !== "false";
+    emittedRef.current = boolValue ? "true" : "false";
+    setText(emittedRef.current);
+    onChange({ fact: value.fact, op: "exists", value: boolValue });
   };
   const changeText = (next: string) => {
     setText(next);
@@ -137,7 +165,7 @@ function LeafEditor({ value, facts, onChange }: { value: Leaf; facts: string[]; 
       const values = parseList(next);
       emittedRef.current = values.map(scalarText).join(", ");
       onChange({ fact: value.fact, op: value.op, value: values });
-    } else {
+    } else if (!isExistsLeaf(value)) {
       const parsed = parseScalar(next);
       emittedRef.current = scalarText(parsed);
       onChange({ fact: value.fact, op: value.op, value: parsed });
@@ -147,12 +175,24 @@ function LeafEditor({ value, facts, onChange }: { value: Leaf; facts: string[]; 
     <div className="automation-predicate-leaf">
       <ChoiceSelect label={t("automation.editor.fact")} value={value.fact} options={factOptions} onChange={changeFact} />
       <ChoiceSelect label={t("automation.editor.operator")} value={value.op} options={opOptions} onChange={changeOp} />
-      <Input
-        aria-label={t("automation.editor.value")}
-        placeholder={list ? t("automation.editor.valueListPlaceholder") : t("automation.editor.valuePlaceholder")}
-        value={text}
-        onChange={event => changeText(event.target.value)}
-      />
+      {existsLeaf ? (
+        <ChoiceSelect
+          label={t("automation.editor.value")}
+          value={value.value === false ? "false" : "true"}
+          options={[
+            { value: "true", label: t("automation.editor.valueTrue") },
+            { value: "false", label: t("automation.editor.valueFalse") },
+          ]}
+          onChange={changeExists}
+        />
+      ) : (
+        <Input
+          aria-label={t("automation.editor.value")}
+          placeholder={list ? t("automation.editor.valueListPlaceholder") : t("automation.editor.valuePlaceholder")}
+          value={text}
+          onChange={event => changeText(event.target.value)}
+        />
+      )}
     </div>
   );
 }

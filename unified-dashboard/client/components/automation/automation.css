@@ -17,6 +17,8 @@
 
 html[data-solarized-light] .automation-workspace {
   --muted-foreground: color-mix(in srgb, var(--cst-ink-2) 80%, var(--cst-ink));
+  --success-foreground: color-mix(in srgb, var(--success) 60%, var(--v3-text-primary));
+  --warning-foreground: color-mix(in srgb, var(--warning) 60%, var(--v3-text-primary));
 }
 
 .automation-workspace [data-slot="badge"] {
