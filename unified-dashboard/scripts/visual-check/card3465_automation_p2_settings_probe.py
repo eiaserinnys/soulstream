@@ -349,6 +349,9 @@ def p2_shadow_empty(page, ctx):
     expect(shadow.get_by_test_id("automation-shadow-summary")).to_have_text("비교 0건 중 일치 0건, 불일치 0건, 미비교 0건입니다.")
     expect(shadow).to_contain_text("Shadow 비교 기록이 없습니다."); expect(shadow).to_contain_text("실제 부작용 없음"); expect(shadow.get_by_test_id("automation-shadow-row")).to_have_count(0)
     scroll_detail(ws, '[data-testid="automation-shadow"]', 8); c.layout(page, ws); return dialog
+def p2_shadow_loading(page, ctx):
+    fake = P2Fake(hold_shadow=True); dialog, ws = open_shadow(page, ctx, fake); runs_view(page, ws, "Shadow 비교")
+    loading = ws.get_by_test_id("automation-shadow-loading"); expect(loading).to_be_visible(timeout=10000); expect(loading).to_contain_text("Shadow 비교를 불러오는 중…"); scroll_detail(ws, '[data-testid="automation-shadow-loading"]', 40); c.layout(page, ws); return dialog
 def p2_proposal_diff(page, ctx):
     fake = P2Fake(); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); select_rule(ws, "rule-pending", "제안 대기 규칙"); open_revisions(ws)
     rows = ws.get_by_test_id("automation-revision-row"); expect(rows.first).to_have_attribute("data-revision-id", "rule-pending-rev-9"); expect(rows.first).to_have_attribute("data-proposed", "true")
@@ -403,6 +406,10 @@ def p2_proposal_reject(page, ctx):
     expect(ws.locator('[data-testid="automation-revision-row"][data-revision-id="rule-pending-rev-3"]')).to_have_attribute("data-proposed", "true")
     assert fake.reject_bodies[-1] == {"reason": "불필요"}, fake.reject_bodies; assert fake.rules["rule-pending"]["pendingProposalCount"] == 1
     ws.get_by_test_id("automation-detail").evaluate("el => el.scrollTop = 0"); c.layout(page, ws); return dialog
+def p2_proposal_loading(page, ctx):
+    fake = P2Fake(hold_diff=True); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); select_rule(ws, "rule-pending", "제안 대기 규칙"); open_revisions(ws)
+    ws.locator('[data-testid="automation-revision-row"][data-revision-id="rule-pending-rev-3"]').get_by_role("button", name="전후 비교", exact=True).click()
+    loading = ws.get_by_test_id("automation-proposal-diff-loading"); expect(loading).to_be_visible(timeout=10000); expect(loading).to_contain_text("리비전을 불러오는 중…"); scroll_detail(ws, '[data-testid="automation-proposal-diff-loading"]', 8); c.layout(page, ws); return dialog
 def p2_editor_plane(page, ctx):
     fake = P2Fake(); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); select_rule(ws, "rule-guard", "Guard 보호 규칙")
     expect(ws.get_by_test_id("automation-process-stage-badge")).to_have_text("검수")
@@ -479,10 +486,12 @@ def scenario(probe):
     S("p2-shadow", p2_shadow, [1440], ("dark", "light")); S("p2-shadow-mobile", p2_shadow, [390])
     S("p2-shadow-error", p2_shadow_error, [1440], allow=ERR_ALLOW)
     S("p2-shadow-empty", p2_shadow_empty, [1440])
+    S("p2-shadow-loading", p2_shadow_loading, [1440])
     S("p2-proposal-diff", p2_proposal_diff, [1440, 390])
     S("p2-proposal-conflict", p2_proposal_conflict, [1440], ("light",), allow=ERR_ALLOW)
     S("p2-proposal-approve", p2_proposal_approve, [1440], allow=ERR_ALLOW)
     S("p2-proposal-reject", p2_proposal_reject, [390])
+    S("p2-proposal-loading", p2_proposal_loading, [1440])
     S("p2-editor-plane", p2_editor_plane, [1440, 390])
     S("p2-editor-guidance", p2_editor_guidance, [1440])
     S("p2-loading", p2_loading, [1440])
