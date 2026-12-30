@@ -29,6 +29,8 @@ import {
   type AntigravityUsage,
   type AntigravityGenerationUsage,
 } from "./events.js";
+import { antigravityEnvironment } from "../antigravity_env.js";
+import { resolveAntigravityMcpGatewayLaunch } from "./mcp_schema_proxy_launch.js";
 import { antigravityGatewayServerName, antigravityInternalServerName } from "./mcp_gateway.js";
 import { isSoulstreamInternalMcpServer } from "../soulstream_internal_mcp.js";
 import { antigravityArguments, antigravityUserMessage } from "./params.js";
@@ -56,6 +58,7 @@ export interface AntigravityAdapterOptions {
   stateDirectory?: string;
   executablePath?: string;
   processEnv: NodeJS.ProcessEnv;
+  httpGatewayEnabled?: boolean;
   resolvedMcpServers?: ResolvedMcpServer[];
   internalMcpUrl?: string;
   /** Effective tool policy carried by the engine factory; turn parameters take precedence. */
@@ -199,7 +202,25 @@ export class AntigravityEngineAdapter implements EnginePort {
         disallowedTools: params.disallowedTools ?? this.options.disallowedTools,
       });
       const token = this.options.processEnv.AUTH_BEARER_TOKEN;
-      const gateway = upstreams.length && token ? { token, turn: randomUUID() } : undefined;
+      const gateway = upstreams.length && token && this.options.internalMcpUrl && this.options.httpGatewayEnabled
+        ? { token, turn: randomUUID() }
+        : undefined;
+      const stdioGateway = upstreams.length && !gateway
+        ? { ...resolveAntigravityMcpGatewayLaunch(import.meta.url, nodeProcess.execPath), configPath: gatewayConfigPath }
+        : undefined;
+      const launchEnv = withScratchWorkspaceEnv(
+        {
+          ...Object.fromEntries(Object.entries(this.options.processEnv).filter(
+            (entry): entry is [string, string] => entry[1] !== undefined,
+          )),
+          ...params.extraEnv,
+        },
+        {
+          workspaceDir: this.workspaceDir,
+          agentId: this.options.agentId,
+          agentCommonFilesDir: this.options.processEnv[AGENT_COMMON_FILES_DIR_ENV],
+        },
+      );
       if (params.useMcp !== false) await writeAntigravityMcpGatewayConfig(gatewayConfigPath, upstreams);
       const effectiveAllowedTools = params.allowedTools ?? this.options.allowedTools;
       const effectivePermissionMode = params.claudePermissionMode ?? this.options.claudePermissionMode;
@@ -211,6 +232,7 @@ export class AntigravityEngineAdapter implements EnginePort {
         await writeFile(activeGatewayPath, JSON.stringify({
           version: 1, servers: upstreams, turn: gateway.turn, pid: nodeProcess.pid,
           sessionId: params.agentSessionId, workspaceDir: this.workspaceDir, allowed: restrictedAllowedTools,
+          env: antigravityEnvironment(launchEnv),
           denied: params.disallowedTools ?? this.options.disallowedTools ?? [],
         }), { mode: 0o600 });
       }
@@ -242,7 +264,7 @@ export class AntigravityEngineAdapter implements EnginePort {
       await writeAntigravityDefaultWorkspace({
         directory: paths.physical, fresh,
         agentId: this.options.agentId, agentSessionId: params.agentSessionId,
-        systemPrompt: params.systemPrompt ?? "", gateway,
+        systemPrompt: params.systemPrompt ?? "", gateway, stdioGateway,
         resolvedMcpServers: this.options.resolvedMcpServers, internalMcpUrl: this.options.internalMcpUrl,
         useMcp: params.useMcp,
         allowedTools: restrictedAllowedTools, disallowedTools: params.disallowedTools ?? this.options.disallowedTools,
@@ -255,19 +277,7 @@ export class AntigravityEngineAdapter implements EnginePort {
       process = launchAntigravityProcess({ executablePath: this.options.executablePath,
         args: antigravityArguments(params, logPath, undefined, workspaceDirectory),
         cwd: this.workspaceDir,
-        env: withScratchWorkspaceEnv(
-          {
-            ...Object.fromEntries(Object.entries(this.options.processEnv).filter(
-              (entry): entry is [string, string] => entry[1] !== undefined,
-            )),
-            ...(params.extraEnv ?? {}),
-          },
-          {
-            workspaceDir: this.workspaceDir,
-            agentId: this.options.agentId,
-            agentCommonFilesDir: this.options.processEnv[AGENT_COMMON_FILES_DIR_ENV],
-          },
-        ),
+        env: launchEnv,
         input: antigravityUserMessage(params.prompt), logger: this.logger,
       });
       const cleanedUp = process.done;

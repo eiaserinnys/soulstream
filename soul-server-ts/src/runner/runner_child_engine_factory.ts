@@ -71,6 +71,7 @@ async function createRunnerChildEnginePort(
       processEnv: process.env,
       resolvedMcpServers: config.resolvedMcpServers,
       internalMcpUrl: config.internalMcpUrl,
+      httpGatewayEnabled: config.antigravityHttpGatewayEnabled,
       ...(config.agent.allowed_tools ? { allowedTools: config.agent.allowed_tools } : {}),
       ...(config.agent.disallowed_tools ? { disallowedTools: config.agent.disallowed_tools } : {}),
       ...(config.agent.claude_permission_mode

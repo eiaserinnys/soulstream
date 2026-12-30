@@ -1,21 +1,26 @@
 import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import Fastify from "fastify";
+import pino from "pino";
+import { buildInternalMcpServer } from "../../../src/server.js";
+import type { McpRuntime } from "../../../src/mcp/runtime.js";
 import { createFullSessionMcpToken } from "@soulstream/mcp-contract";
 import { expect, it, vi } from "vitest";
-import { registerAntigravityGateway } from "../../../src/mcp/antigravity_gateway.js";
 import { runnerProcessPaths } from "../../../src/runner/runner_process_paths.js";
 
 it("binds every gateway POST to the live full session, current turn and listed tools", async () => {
   const root = await mkdtemp(join(tmpdir(), "agy-http-"));
-  const app = Fastify();
   const secret = "gateway-test-key";
   const token = createFullSessionMcpToken("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", secret);
   let active = true;
-  registerAntigravityGateway(app, "/mcp/internal", {
-    requireAuth: true, allowedHosts: ["127.0.0.1"], bearerToken: secret,
-  }, root, async () => active);
+  const app = await buildInternalMcpServer({
+    logger: pino({ level: "silent" }),
+    runtime: { db: { getSession: async () => active ? { status: "running" } : null } } as McpRuntime,
+    path: "/mcp/internal",
+    auth: { requireAuth: true, allowedHosts: ["127.0.0.1"], bearerToken: secret },
+    statelessTransport: true,
+    runnerStateDirectory: root,
+  });
   const { sessionDirectory } = runnerProcessPaths(root, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
   const file = join(sessionDirectory, "antigravity-mcp-active.json");
   const callStarted = join(root, "call-started");
@@ -43,6 +48,13 @@ it("binds every gateway POST to the live full session, current turn and listed t
   };
   try {
     await mkdir(sessionDirectory);
+    const env = {
+      HTTPS_PROXY: "http://proxy.invalid",
+      NODE_EXTRA_CA_CERTS: join(root, "extra.pem"),
+      XDG_CONFIG_HOME: join(root, "config"),
+      TURN_ONLY: "turn-value",
+    };
+    await writeFile(env.NODE_EXTRA_CA_CERTS, "");
     const upstream = `
       let count = 0;
       require("node:readline").createInterface({input:process.stdin}).on("line", line => {
@@ -56,11 +68,11 @@ it("binds every gateway POST to the live full session, current turn and listed t
           ? {protocolVersion:params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:"test",version:"1"}}
           : method === "tools/list"
           ? {tools:["read","read_secret","write","read_disabled"].map(name => ({name,inputSchema:{type:"object",properties:{wait:{type:"boolean"}}}}))}
-          : {content:[{type:"text",text:JSON.stringify({message:"upstream-called",pid:process.pid,count:++count,cwd:process.cwd()})}]};
+          : {content:[{type:"text",text:JSON.stringify({message:"upstream-called",pid:process.pid,count:++count,cwd:process.cwd(), env:Object.fromEntries(${JSON.stringify(Object.keys(env))}.map(key => [key, process.env[key]]))})}]};
         console.log(JSON.stringify({jsonrpc:"2.0",id,result}));
       });`;
     const policy = {
-      version: 1, workspaceDir: root, pid: process.pid, sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", turn: "current",
+      env, version: 1, workspaceDir: root, pid: process.pid, sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", turn: "current",
       servers: [{ name: "sample", disabled_tools: ["read_disabled"],
         upstream: { type: "stdio", command: process.execPath, args: ["-e", upstream] } }],
       allowed: ["mcp__sample__read*"], denied: ["mcp__*__read_secret"],
@@ -90,7 +102,7 @@ it("binds every gateway POST to the live full session, current turn and listed t
     expect((await post({ "x-soulstream-gateway-turn": "expired" })).statusCode).toBe(403);
     const second = await call();
     expect([first, second]).toMatchObject([
-      { count: 1, pid: first.pid, cwd: root },
+      { count: 1, pid: first.pid, cwd: root, env },
       { count: 2, pid: first.pid, cwd: root },
     ]);
     for (const name of ["read_disabled", "write", "read_secret", "read_unlisted"]) {
@@ -116,6 +128,8 @@ it("binds every gateway POST to the live full session, current turn and listed t
     const last = await call();
     const inFlight = post({}, "sample__read", true).catch(() => undefined);
     await vi.waitFor(() => access(callStarted));
+    expect(await app.drainMcp!(10)).toEqual({ drained: false, pendingRequests: 1 });
+    expect((await post()).statusCode).toBe(503);
     let closed = false;
     const closing = app.close().then(() => { closed = true; });
     void closing.catch(() => {});

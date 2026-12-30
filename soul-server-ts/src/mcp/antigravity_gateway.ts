@@ -7,11 +7,13 @@ import { z } from "zod";
 import { createAntigravityGateway, parseAntigravityMcpGatewayConfig } from "../engine/antigravity/mcp_gateway.js";
 import { runnerProcessPaths } from "../runner/runner_process_paths.js";
 import { resolveMcpPrincipal } from "./auth.js";
+import type { McpRouteLifecycle } from "./transport.js";
 import { SOULSTREAM_AGENT_SESSION_HEADER } from "./request_context.js";
 
 const activeTurn = z.object({
   workspaceDir: z.string().min(1), sessionId: z.string(), turn: z.string().min(1), pid: z.number().int().positive(),
   allowed: z.array(z.string()).optional(), denied: z.array(z.string()),
+  env: z.record(z.string(), z.string()).optional(),
 });
 
 function matches(pattern: string, tool: string): boolean {
@@ -35,6 +37,7 @@ function matches(pattern: string, tool: string): boolean {
 export function registerAntigravityGateway(
   app: FastifyInstance, path: string, auth: McpAuthConfig, stateDirectory: string,
   sessionActive: (id: string) => Promise<boolean>,
+  trackRequest: McpRouteLifecycle["trackRequest"],
 ): void {
   // A session has one active file. Its contents include the turn nonce and
   // policy, so replacing either invalidates the upstream connections.
@@ -55,7 +58,7 @@ export function registerAntigravityGateway(
     await Promise.all([...turns].map(([id, entry]) => retire(id, entry)));
   });
 
-  app.post(path + "/antigravity", async (req, reply) => {
+  app.post(path + "/antigravity", (req, reply) => trackRequest(reply, async () => {
     const resolution = await resolveMcpPrincipal({ ...auth, requireAuth: true }, {
       host: req.headers.host, authorization: req.headers.authorization,
     });
@@ -89,8 +92,7 @@ export function registerAntigravityGateway(
       for (const { upstream } of upstreams) {
         if (upstream.type === "stdio") upstream.cwd ??= policy.workspaceDir;
       }
-      // Never pass the host service environment to an upstream process.
-      const gateway = createAntigravityGateway(upstreams, {}, tool =>
+      const gateway = createAntigravityGateway(upstreams, policy.env ?? {}, tool =>
         !policy.denied.some(pattern => matches(pattern, tool))
         && (!policy.allowed || policy.allowed.some(pattern => matches(pattern, tool))));
       // A turn can end without a final HTTP request, including runner death.
@@ -118,5 +120,5 @@ export function registerAntigravityGateway(
       if (!reply.raw.headersSent) reply.raw.writeHead(500);
       reply.raw.end();
     }
-  });
+  }));
 }

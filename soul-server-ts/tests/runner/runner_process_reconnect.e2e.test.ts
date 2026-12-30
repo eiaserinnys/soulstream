@@ -60,7 +60,7 @@ describe("runner process detach/reconnect E2E", () => {
     await writeFile(join(snapshotPath, "package.json"), JSON.stringify({ type: "module" }));
     await writeFile(
       join(snapshotPath, "runner_entry.js"),
-      `import { writeFileSync } from "node:fs";\nwriteFileSync("argv.json", JSON.stringify(process.execArgv));\nawait import(${JSON.stringify(pathToFileURL(childFixturePath).href)});\n`,
+      `await import(${JSON.stringify(pathToFileURL(childFixturePath).href)});\n`,
     );
     const baseInput = spawnInput(stateDirectory, snapshotPath, controlDirectory);
     const input = {
@@ -72,9 +72,6 @@ describe("runner process detach/reconnect E2E", () => {
     };
     const spawned = await new RunnerProcessSpawner().spawn(input);
     childPids.add(spawned.pid);
-    expect(JSON.parse(await readFile(join(snapshotPath, "argv.json"), "utf8"))).toEqual(expect.arrayContaining([
-      "--max-old-space-size=256", "--optimize-for-size", "--max-semi-space-size=8",
-    ]));
     const { mux, batches } = autoAcknowledgingMux();
     const host = processDispatcher(input, mux);
 

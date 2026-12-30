@@ -29,6 +29,8 @@ type EngineFactoryEnv = Pick<
   | "CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS"
   | "CLAUDE_SESSION_RUNTIME_MAX_ENTRIES"
   | "CLAUDE_ACCOUNT_POOL_ENABLED"
+  | "MCP_ENABLED"
+  | "EVENT_OUTBOX_DIR"
   | "MCP_INTERNAL_PORT"
   | "MCP_PATH"
   | "SOUL_RUNNER_STATE_DIR"
@@ -105,7 +107,8 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
       return new AntigravityEngineAdapter({
         workspaceDir: agent.workspace_dir,
         agentId: agent.id,
-        stateDirectory: env.SOUL_RUNNER_STATE_DIR,
+        stateDirectory: env.SOUL_RUNNER_STATE_DIR ?? env.EVENT_OUTBOX_DIR,
+        httpGatewayEnabled: env.MCP_ENABLED && !!env.SOUL_RUNNER_STATE_DIR,
         executablePath: antigravityCliPath?.path,
         processEnv: input.processEnv,
         resolvedMcpServers: input.servers,

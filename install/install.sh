@@ -1755,8 +1755,7 @@ WorkingDirectory=$root/orch-server-ts
 EnvironmentFile=$root/.env.orch
 Environment=HOME=/home/soulstream
 Environment=PATH=/home/soulstream/.local/bin:/usr/local/bin:/usr/bin:/bin
-Environment=UV_THREADPOOL_SIZE=8
-ExecStart=/usr/local/bin/node --max-old-space-size=1536 dist/production_main.js
+ExecStart=/usr/local/bin/node dist/production_main.js
 Restart=on-failure
 [Install]
 WantedBy=multi-user.target
@@ -1773,8 +1772,7 @@ User=soulstream
 WorkingDirectory=$root
 Environment=HOME=/home/soulstream
 Environment=PATH=/home/soulstream/.local/bin:/usr/local/bin:/usr/bin:/bin
-Environment=UV_THREADPOOL_SIZE=8
-ExecStart=/usr/local/bin/node --max-old-space-size=1024 soul-server-ts/dist/main.js
+ExecStart=/usr/local/bin/node soul-server-ts/dist/main.js
 KillMode=process
 Restart=on-failure
 [Install]

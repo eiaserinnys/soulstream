@@ -69,6 +69,7 @@ export interface ServerParams {
 }
 
 export interface InternalMcpServerParams {
+  runnerStateDirectory?: string;
   logger: FastifyBaseLogger;
   runtime: McpRuntime;
   path: string;
@@ -122,17 +123,11 @@ export async function buildServer(params: ServerParams): Promise<ServerInstance>
       logger: params.logger,
       runtime: params.mcp.runtime,
       path: internalMcpPath(params.mcp.path),
+      ...(params.mcp.runnerStateDirectory ? { runnerStateDirectory: params.mcp.runnerStateDirectory } : {}),
       auth: params.mcp.auth,
       statelessTransport: true,
       ...(params.mcp.restricted ? { restricted: params.mcp.restricted } : {}),
     });
-    if (params.mcp.runnerStateDirectory) {
-      registerAntigravityGateway(internalMcpServer, internalMcpPath(params.mcp.path),
-        params.mcp.auth, params.mcp.runnerStateDirectory, async id => {
-          const session = await params.mcp!.runtime.db.getSession(id);
-          return session?.status === "running" || session?.status === "initializing";
-        });
-    }
     if (params.notificationDlq) {
       registerNotificationDlqRoutes(internalMcpServer, {
         basePath: internalMcpPath(params.mcp.path),
@@ -178,6 +173,12 @@ export async function buildInternalMcpServer(
     statelessTransport: params.statelessTransport,
     ...(params.restricted ? { restricted: params.restricted } : {}),
   });
+  if (params.runnerStateDirectory) {
+    registerAntigravityGateway(fastify, params.path, params.auth, params.runnerStateDirectory, async id => {
+      const session = await params.runtime.db.getSession(id);
+      return session?.status === "running" || session?.status === "initializing";
+    }, mcpRoutes.trackRequest);
+  }
   fastify.closeMcp = mcpRoutes.close;
   fastify.drainMcp = mcpRoutes.drain;
   return fastify;

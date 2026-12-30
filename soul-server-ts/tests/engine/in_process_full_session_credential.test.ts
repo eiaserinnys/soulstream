@@ -47,6 +47,8 @@ const factoryEnv = {
   CLAUDE_ACCOUNT_POOL_ENABLED: false,
   CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS: 60_000,
   CLAUDE_SESSION_RUNTIME_MAX_ENTRIES: 1,
+  MCP_ENABLED: true,
+  EVENT_OUTBOX_DIR: "/tmp/soulstream-factory-outbox",
   MCP_INTERNAL_PORT: 4206,
   MCP_PATH: "/mcp",
   SOUL_RUNNER_STATE_DIR: "/tmp/soulstream-in-process-credential-state",

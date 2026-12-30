@@ -57,7 +57,7 @@ describe("Antigravity gateway definition", () => {
     const disabled = await writeAntigravityAgentDefinition({ ...base, useMcp: false });
     expect(frontmatter(join(disabled.directory, `${disabled.name}.md`)).mcpServers).toEqual([]);
     await disabled.remove();
-    await expect(writeAntigravityAgentDefinition({ ...base, resolvedMcpServers: servers, internalMcpUrl: "http://localhost/mcp", gateway: undefined })).rejects.toThrow(/authenticated gateway/i);
+    await expect(writeAntigravityAgentDefinition({ ...base, resolvedMcpServers: servers, internalMcpUrl: "http://localhost/mcp", gateway: undefined })).rejects.toThrow(/requires a gateway launch/i);
   });
   it("preserves existing definition directory permissions", async () => {
     const first = await writeAntigravityAgentDefinition(base);

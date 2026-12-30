@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+import { makeTempDirSync } from "../../helpers/temp_dir.js";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -18,6 +20,15 @@ describe("resolveAntigravityMcpProxyLaunch", () => {
       command: "/usr/bin/node", args: ["/srv/dist/runner/runner_entry.js", "--antigravity-mcp-gateway"],
     });
   });
+  it("resolves a relocated split chunk against the sibling packaged runner", () => {
+    const snapshot = makeTempDirSync("agy-packaged-runner-");
+    const entry = resolve(snapshot, "runner_entry.js");
+    writeFileSync(entry, "");
+    const bundle = pathToFileURL(resolve(snapshot, "chunk-AGY.js")).href;
+    expect(resolveAntigravityMcpGatewayLaunch(bundle, process.execPath).args)
+      .toEqual([entry, "--antigravity-mcp-gateway"]);
+  });
+
   it("launches the source runner through the absolute tsx ESM loader", () => {
     const launch = resolveAntigravityMcpProxyLaunch(pathToFileURL(sourceAdapterPath).href, "/usr/bin/node");
 

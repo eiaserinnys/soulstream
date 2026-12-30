@@ -3,11 +3,14 @@ import { join } from "node:path";
 import pino from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AntigravityEngineAdapter, type AntigravityAdapterOptions } from "../../../src/engine/antigravity/adapter.js";
+import { createEngineFactory } from "../../../src/runtime/engine_factory.js";
+import { McpConfigService } from "../../../src/mcp_config_service.js";
+import { runnerProcessPaths } from "../../../src/runner/runner_process_paths.js";
 import { makeTempDirSync } from "../../helpers/temp_dir.js";
 
 // Like the existing stdio transport tests, use an isolated Node fixture process.
 // This verifies stdin EOF, process close, SIGINT and file lifetime without calling agy.
-function fixture(processEnv: NodeJS.ProcessEnv = process.env, resolvedMcpServers: import("../../../src/mcp_config_service.js").ResolvedMcpServer[] = [], overrides: Partial<AntigravityAdapterOptions> = {}) {
+function fixture(processEnv: NodeJS.ProcessEnv = process.env, resolvedMcpServers: import("../../../src/mcp_config_service.js").ResolvedMcpServer[] = [], overrides: Partial<AntigravityAdapterOptions> = {}, worker?: { mcpEnabled: boolean; hasRunnerState: boolean }) {
   const directory = makeTempDirSync("agy-adapter-");
   const executable = join(directory, "fake-agy.mjs");
   writeFileSync(executable, `#!/usr/bin/env node
@@ -97,7 +100,27 @@ if(model==='invalid-arg-400-resume'){
 }
 `);
   chmodSync(executable, 0o700);
-  const state = makeTempDirSync("agy-adapter-state-");
+  const stateRoot = makeTempDirSync("agy-adapter-state-");
+  if (worker) {
+    const mcpConfigService = new McpConfigService({ agentsConfigPath: join(directory, "agents.yaml") });
+    vi.spyOn(mcpConfigService, "resolveMcpProfile").mockReturnValue({ mcp_servers: resolvedMcpServers, hosted_tools: [] });
+    const factory = createEngineFactory({
+      env: {
+        CODEX_APP_SERVER_REQUEST_TIMEOUT_MS: 30_000, CODEX_APP_SERVER_STARTUP_TIMEOUT_MS: 120_000,
+        CODEX_DETACHED_RESULT_RETENTION_MS: 1_800_000, CLAUDE_SESSION_RUNTIME_V2_ENABLED: false,
+        CLAUDE_ACCOUNT_POOL_ENABLED: false, CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS: 60_000,
+        CLAUDE_SESSION_RUNTIME_MAX_ENTRIES: 1, MCP_INTERNAL_PORT: 4206, MCP_PATH: "/mcp",
+        MCP_ENABLED: worker.mcpEnabled, EVENT_OUTBOX_DIR: stateRoot,
+        SOUL_RUNNER_STATE_DIR: worker.hasRunnerState ? stateRoot : undefined,
+      },
+      logger: pino({ level: "silent" }), antigravityCliPath: { path: executable, source: "AGY_CLI_PATH" },
+      codexProcessEnv: {}, antigravityProcessEnv: processEnv, buildClaudeProcessEnv: () => ({}),
+      mcpConfigService,
+    });
+    const engine = factory({ id: "test", name: "Test", backend: "antigravity", workspace_dir: directory }) as AntigravityEngineAdapter;
+    return { directory, engine, state: runnerProcessPaths(stateRoot, input.agentSessionId).sessionDirectory };
+  }
+  const state = stateRoot;
   const engine = new AntigravityEngineAdapter({ workspaceDir: directory, agentId: "test", sessionDirectory: state,
     executablePath: executable, processEnv, resolvedMcpServers, ...overrides }, pino({ level: "silent" }));
   return { directory, state, engine };
@@ -132,14 +155,39 @@ describe("AntigravityEngineAdapter", () => {
     } finally { await engine.close(); }
   });
 
+  it.each([
+    ["missing authentication", undefined, true, true],
+    ["MCP_ENABLED=false", "session-token", false, true],
+    ["missing runner state directory", "session-token", true, false],
+  ])("launches the stdio gateway with %s", async (_reason, token, mcpEnabled, hasRunnerState) => {
+    const { engine, state } = fixture({ ...process.env, AUTH_BEARER_TOKEN: token }, [
+      { name: "sample", type: "stdio", command: "node" },
+    ], {}, { mcpEnabled, hasRunnerState });
+    try {
+      expect((await collect(engine)).at(-1)).toMatchObject({ type: "complete" });
+      const config = JSON.parse(readFileSync(join(state, "antigravity-workspace", ".agents", "mcp_config.json"), "utf8"));
+      expect(config.mcpServers["profile-test"]).toMatchObject({
+        command: process.execPath,
+        args: expect.arrayContaining(["--antigravity-mcp-gateway"]),
+        env: { SOULSTREAM_ANTIGRAVITY_MCP_GATEWAY_CONFIG: join(state, "antigravity-mcp-gateway.json") },
+      });
+      expect(existsSync(join(state, "antigravity-mcp-active.json"))).toBe(false);
+    } finally { await engine.close(); }
+  });
+
   it("refreshes the gateway config on new and resumed turns without writing a new definition on resume", async () => {
     const servers: import("../../../src/mcp_config_service.js").ResolvedMcpServer[] = [
       { name: "alpha", type: "stdio", command: "node" },
     ];
-    const { engine, state } = fixture({ ...process.env, AUTH_BEARER_TOKEN: "session-token" }, servers, { internalMcpUrl: "http://localhost/mcp" });
+    const { engine, state } = fixture({ ...process.env, AUTH_BEARER_TOKEN: "session-token" }, servers, { internalMcpUrl: "http://localhost/mcp", httpGatewayEnabled: true });
     const path = join(state, "antigravity-mcp-gateway.json");
     try {
-      await collect(engine);
+      for await (const event of engine.execute({ ...input, extraEnv: { TEST_TURN_ENV: "turn-value" } })) {
+        if (event.type === "session") {
+          const active = JSON.parse(readFileSync(join(state, "antigravity-mcp-active.json"), "utf8"));
+          expect(active.env.TEST_TURN_ENV).toBe("turn-value");
+        }
+      }
       expect(JSON.parse(readFileSync(path, "utf8")).servers.map((x: { name: string }) => x.name)).toEqual(["alpha"]);
       expect(existsSync(join(state, "antigravity-mcp-active.json"))).toBe(false);
       servers.splice(0, 1, { name: "beta", type: "stdio", command: "node" });

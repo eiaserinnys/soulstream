@@ -10,12 +10,14 @@ import {
   normalizeSoulstreamInternalMcpUrl,
 } from "../soulstream_internal_mcp.js";
 import { ANTIGRAVITY_AGENT_TOOLS } from "./agent_tools.js";
+import { ANTIGRAVITY_MCP_GATEWAY_CONFIG_ENV, type AntigravityMcpProxyLaunch } from "./mcp_schema_proxy_launch.js";
 import { antigravityGatewayServerName, antigravityInternalServerName, type AntigravityMcpGatewayUpstream } from "./mcp_gateway.js";
 
 export interface DefinitionOptions {
   agentId: string;
   agentSessionId: string;
   systemPrompt: string;
+  stdioGateway?: AntigravityMcpProxyLaunch & { configPath: string };
   gateway?: { token: string; turn: string };
   resolvedMcpServers?: ResolvedMcpServer[];
   internalMcpUrl?: string;
@@ -50,8 +52,12 @@ export function antigravityMcpServers(options: DefinitionOptions): AntigravityMc
       headers: mergeSoulstreamAgentSessionHeader(server.headers, options.agentSessionId) });
   }
   if (!antigravityMcpGatewayUpstreams(options).length) return servers;
-  if (!options.internalMcpUrl || !options.gateway?.token || !options.gateway.turn) {
-    throw new Error("Antigravity external MCP requires an authenticated gateway");
+  if (!options.gateway || !options.internalMcpUrl) {
+    const launch = options.stdioGateway;
+    if (!launch) throw new Error("Antigravity external MCP requires a gateway launch");
+    servers.push({ name: antigravityGatewayServerName(options.agentId), command: launch.command, args: launch.args,
+      env: { [ANTIGRAVITY_MCP_GATEWAY_CONFIG_ENV]: launch.configPath } });
+    return servers;
   }
   servers.push({
     name: antigravityGatewayServerName(options.agentId),
