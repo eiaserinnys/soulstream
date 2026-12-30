@@ -41,7 +41,7 @@ export type RunnerParentStorageAppliedReceiptInput = {
 export type RunnerParentStorageOutboxOpenInput = {
   mode: "normal" | "closed_tail";
   pinRegistration?: true;
-  expectedIdentity?: { registrationId: string; streamId: string };
+  expectedIdentity?: { registrationId: string; streamId?: string };
   databasePath: string;
   sessionId: string;
 };
@@ -134,6 +134,8 @@ export type RunnerParentStorageSnapshot = {
   /** null until the bootstrap and the host checkpoint are prepared. */
   acknowledgedThrough: number | null;
 };
+
+export const RUNNER_PARENT_STORAGE_IDENTITY_MISMATCH = "RUNNER_PARENT_STORAGE_IDENTITY_MISMATCH";
 
 export type RunnerParentStorageSerializedError = {
   name: string;

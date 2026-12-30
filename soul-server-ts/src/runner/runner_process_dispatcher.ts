@@ -209,6 +209,7 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
   private hostCallIdempotency!: RunnerHostCallIdempotency;
   private finishActiveRunnerObservation: (() => void) | undefined;
   private closed = false;
+  private detached = false;
   private closeCommandInFlight = false;
   private closedEngineFailureRegistrationId: string | undefined;
   private readonly reconnectPolicy: RunnerIpcReconnectPolicy;
@@ -352,6 +353,7 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
     this.closed = true;
     this.abortRequestLifetimes(new Error("Runner closed"));
     if (this.options.offlineExisting) {
+      await Promise.allSettled([this.ready]);
       await this.releaseHostResources("close");
       return;
     }
@@ -543,6 +545,7 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
   async detachHost(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.detached = true;
     this.abortRequestLifetimes(new Error("Runner host detached"));
     await this.releaseHostResources("detach");
   }
@@ -615,7 +618,7 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
   private async initialize(): Promise<void> {
     this.spawnInput = await this.options.spawn;
     if (this.options.offlineExisting) {
-      if (this.closed) return;
+      if (this.detached) return;
       const paths = runnerProcessPaths(
         this.spawnInput.stateDirectory,
         this.spawnInput.sessionId,
@@ -623,12 +626,12 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
       this.socketPath = paths.socketPath;
       this.stoppedRunnerWriterLock = await RunnerWriterLock.acquire(paths.lockPath);
       try {
-        if (this.closed) return await this.releaseHostResources("detach");
+        if (this.detached) return await this.releaseHostResources("detach");
         this.stoppedRunnerWriter = await RunnerSqliteEventOutbox.open(paths.databasePath, {
           sessionId: this.spawnInput.sessionId,
           ...this.phaseObservationOption(),
         });
-        if (this.closed) return await this.releaseHostResources("detach");
+        if (this.detached) return await this.releaseHostResources("detach");
         this.outbox = await RunnerParentOutbox.open(
           paths.databasePath,
           this.spawnInput.sessionId,
@@ -645,29 +648,29 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
         }
         throw error;
       }
-      if (this.closed) return await this.releaseHostResources("detach");
+      if (this.detached) return await this.releaseHostResources("detach");
       this.hostCallIdempotency = new RunnerHostCallIdempotency(this.outbox);
       return;
     }
     const spawned = await this.options.runnerProcess!;
-    if (this.closed) return;
+    if (this.detached) return;
     this.spawnedProcess = spawned;
     this.socketPath = spawned.paths.socketPath;
     const spawnedProof = spawned.adopted
       ? undefined
       : await this.readSpawnedIdentity(spawned);
-    if (this.closed) return;
+    if (this.detached) return;
     try {
       this.outbox = await (this.options.openParentOutbox ?? RunnerParentOutbox.open)(
         spawned.paths.databasePath,
         this.spawnInput.sessionId,
         { ...this.parentOutboxOptions(), sharedWorker: true },
       );
-      if (this.closed) return await this.releaseHostResources("detach");
+      if (this.detached) return await this.releaseHostResources("detach");
       this.hostCallIdempotency = new RunnerHostCallIdempotency(this.outbox);
-      await this.connect(spawned.paths.socketPath, !spawned.adopted);
+      await this.connect(spawned.paths.socketPath, !spawned.adopted, true);
     } catch (error) {
-      if (this.closed || !spawnedProof) throw error;
+      if (this.detached || !spawnedProof) throw error;
       await this.rollbackSpawnAfterParentInitializationFailure(
         this.options.spawner ?? new RunnerProcessSpawner(),
         spawned,
@@ -911,6 +914,7 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
   private async connect(
     socketPath: string,
     retryOnMissingSocket = false,
+    initializing = false,
   ): Promise<RunnerIpcConnection> {
     const connection = await (this.options.connectSocket ?? connectRunnerSocket)(socketPath, {
       timeoutMs: 500,
@@ -927,9 +931,9 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
       },
       onFrameDropped: (drop) => this.logDroppedFrame(drop),
     });
-    if (this.closed) {
+    if (this.detached || (this.closed && !initializing && !this.closeCommandInFlight)) {
       connection.close();
-      throw new Error("Runner host detached during IPC connection");
+      throw new Error("Runner host closed during IPC connection");
     }
     this.attachConnection(connection, socketPath);
     return connection;

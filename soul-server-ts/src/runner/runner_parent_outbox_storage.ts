@@ -14,9 +14,10 @@ import {
 } from "./runner_host_state_store.js";
 import { readRunnerRegistrationIdentity } from "./runner_registration_identity.js";
 import type { RunnerPhaseExecutor } from "./runner_phase_observation.js";
-import type {
-  RunnerParentStorageOutboxOpenInput,
-  RunnerParentStorageSnapshot,
+import {
+  RUNNER_PARENT_STORAGE_IDENTITY_MISMATCH,
+  type RunnerParentStorageOutboxOpenInput,
+  type RunnerParentStorageSnapshot,
 } from "./runner_parent_storage_protocol.js";
 import type { RunnerSqliteTransactionObserver } from "./runner_sqlite_connection.js";
 import {
@@ -65,9 +66,12 @@ export class RunnerParentOutboxStorage {
         ? await readRunnerRegistrationIdentity(dirname(input.databasePath))
         : null;
       if (input.expectedIdentity) {
-        if (registration?.registrationId !== input.expectedIdentity.registrationId
-          || runner.streamId !== input.expectedIdentity.streamId) {
-          throw new Error("runner parent outbox registration or stream changed");
+        const { registrationId, streamId } = input.expectedIdentity;
+        if (registration?.sessionId !== input.sessionId || registration.registrationId !== registrationId
+          || (streamId !== undefined && (await runner.readBootstrap())?.stream_id !== streamId)) {
+          throw Object.assign(new Error("runner parent outbox registration or stream changed"), {
+            code: RUNNER_PARENT_STORAGE_IDENTITY_MISMATCH,
+          });
         }
       }
       host = RunnerHostStateStore.open(

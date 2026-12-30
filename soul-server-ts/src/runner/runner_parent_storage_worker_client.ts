@@ -8,6 +8,7 @@ import type { ClosedRunnerTailState } from "./closed_runner_tail_state.js";
 import type { RunnerPhaseObservation } from "./runner_phase_observation.js";
 import {
   deserializeRunnerParentStorageError,
+  RUNNER_PARENT_STORAGE_IDENTITY_MISMATCH,
   type RunnerParentStorageBatch,
   type RunnerParentStorageBootstrap,
   type RunnerParentStorageLifecycleSummaryNotice,
@@ -302,10 +303,7 @@ export class RunnerParentStorageWorkerClient {
     this.closePromise = this.reopening
       ? this.reopening.then(
         () => this.closeWorker(),
-        (error: unknown) => {
-          this.state = "closed";
-          throw error;
-        },
+        () => this.closeWorker(),
       )
       : this.closeWorker();
     return this.closePromise;
@@ -354,6 +352,9 @@ export class RunnerParentStorageWorkerClient {
 
   private async startWorker(): Promise<void> {
     this.state = "opening";
+    this.exitCode = undefined;
+    this.closeRequestId = undefined;
+    this.closeResponseReceived = false;
     if (this.options.workerFactory) {
       this.worker = this.options.workerFactory({});
       this.attachWorker(this.worker);
@@ -424,10 +425,8 @@ export class RunnerParentStorageWorkerClient {
     try {
       await this.open(input);
     } catch (error) {
-      if (this.worker) {
-        this.reopenRefused = true;
-        await this.disposeAfterOpenFailure();
-      }
+      this.reopenRefused = (error as NodeJS.ErrnoException).code === RUNNER_PARENT_STORAGE_IDENTITY_MISMATCH;
+      await this.disposeAfterOpenFailure();
       this.finished = false;
       this.fail(error as Error);
       throw error;
@@ -563,11 +562,14 @@ export class RunnerParentStorageWorkerClient {
     if (message.ok) {
       const streamId = message.snapshot?.bootstrap?.stream_id;
       const registrationId = message.snapshot?.registrationId;
-      if (this.sharedInput && !this.sharedInput.expectedIdentity && registrationId && streamId) {
-        this.sharedInput = {
-          ...this.sharedInput,
-          expectedIdentity: { registrationId, streamId },
-        };
+      if (this.sharedInput && registrationId) {
+        const expected = this.sharedInput.expectedIdentity;
+        if (!expected || (expected.streamId === undefined && streamId !== undefined)) {
+          this.sharedInput = {
+            ...this.sharedInput,
+            expectedIdentity: { registrationId: expected?.registrationId ?? registrationId, streamId },
+          };
+        }
       }
       pending.resolve({
         value: message.value,

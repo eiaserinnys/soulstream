@@ -612,30 +612,83 @@ describe("RunnerProcessDispatcher", () => {
     }
   });
 
-  it("closes a shared parent outbox that finishes opening after detach", async () => {
-    const fixture = await spawnedInitializationFixture();
+  it.each(["spawn", "outbox open", "IPC connect"])(
+    "sends close and terminates the runner when closing during %s",
+    async (phase) => {
+      const { stateDirectory, paths, spawned } = await spawnedInitializationFixture();
+      await seedOutbox(paths.databasePath, "2026-09-02T04:52:10.000Z");
+      const closeReceived = vi.fn();
+      const endpoint = await listenCommandEndpoint(paths.socketPath, async (frame, endpoint) => {
+        if (frame.kind === "close") closeReceived();
+        await acknowledgeCommand(endpoint, frame.commandId);
+      });
+      let resume!: () => void;
+      const gate = new Promise<void>((resolve) => { resume = resolve; });
+      let signalBlocked!: () => void;
+      const blocked = new Promise<void>((resolve) => { signalBlocked = resolve; });
+      const pause = async (step: string) => {
+        if (phase !== step) return;
+        signalBlocked();
+        await gate;
+      };
+      const terminate = vi.fn(async () => {
+        expect(closeReceived).toHaveBeenCalledOnce();
+      });
+      const dispatcher = createDispatcher({
+        spawn: spawnInput(stateDirectory),
+        runnerProcess: pause("spawn").then(() => spawned),
+        openParentOutbox: async (...args) => {
+          await pause("outbox open");
+          return await RunnerParentOutbox.open(...args);
+        },
+        connectSocket: async (...args) => {
+          await pause("IPC connect");
+          return await connectRunnerSocket(...args);
+        },
+        spawner: { terminate },
+      });
+      try {
+        await blocked;
+        const closing = dispatcher.close();
+        resume();
+        await expect(closing).resolves.toBeUndefined();
+        expect(terminate).toHaveBeenCalledExactlyOnceWith(paths, {
+          registrationId: spawned.registrationId,
+          pid: spawned.pid,
+          startIdentity: "start-7101",
+        });
+      } finally {
+        resume();
+        await endpoint.close();
+      }
+    },
+  );
+
+  it("closes a real shared parent outbox that finishes opening after detach", async () => {
+    const { stateDirectory, paths, spawned } = await spawnedInitializationFixture();
+    await seedOutbox(paths.databasePath, "2026-09-02T04:52:10.000Z");
     let resumeOpen!: () => void;
     const openGate = new Promise<void>((resolve) => { resumeOpen = resolve; });
-    let signalOpen!: () => void;
-    const opening = new Promise<void>((resolve) => { signalOpen = resolve; });
-    const close = vi.fn(async () => {});
+    let signalOpen!: (outbox: RunnerParentOutbox) => void;
+    const opening = new Promise<RunnerParentOutbox>((resolve) => { signalOpen = resolve; });
     const connectSocket = vi.fn(async () => { throw new Error("unexpected socket connection"); });
     const dispatcher = createDispatcher({
-      spawn: spawnInput(fixture.stateDirectory),
-      runnerProcess: fixture.spawned,
-      openParentOutbox: async (_databasePath, _sessionId, options) => {
-        expect(options?.sharedWorker).toBe(true);
-        signalOpen();
+      spawn: spawnInput(stateDirectory),
+      runnerProcess: spawned,
+      openParentOutbox: async (...args) => {
+        expect(args[2]?.sharedWorker).toBe(true);
+        const outbox = await RunnerParentOutbox.open(...args);
+        signalOpen(outbox);
         await openGate;
-        return { close } as unknown as RunnerParentOutbox;
+        return outbox;
       },
       connectSocket,
     });
-    await opening;
+    const outbox = await opening;
     await dispatcher.detachHost();
     resumeOpen();
     await dispatcher["ready"];
-    expect(close).toHaveBeenCalledTimes(1);
+    await expect(outbox.readBatch()).rejects.toThrow(/closed/);
     expect(connectSocket).not.toHaveBeenCalled();
   });
 

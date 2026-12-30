@@ -244,6 +244,50 @@ describe("RunnerParentOutbox worker boundary", () => {
     await outbox.close();
   });
 
+  it("retries a shared reopen after a transient SQLite failure", async () => {
+    const { databasePath, directory } = await createRunnerDatabase({ events: ["one"] });
+    await writeFixtureRegistration(directory, "session-a", "generation-a");
+    const outbox = await openOutbox(databasePath, "session-a", { sharedWorker: true });
+    const { worker } = outbox["client"] as unknown as { worker: Worker };
+    await worker.terminate();
+
+    const postMessage = Worker.prototype.postMessage;
+    const busy = vi.spyOn(Worker.prototype, "postMessage").mockImplementation(function (
+      this: Worker, message, transfer,
+    ) {
+      if (message.operation !== "open") return postMessage.call(this, message, transfer);
+      this.emit("message", {
+        ...message, type: "result", ok: false,
+        error: { name: "Error", message: "database is busy", code: "SQLITE_BUSY" },
+      });
+    });
+    try {
+      await expect(outbox.readBatch()).rejects.toMatchObject({ code: "SQLITE_BUSY" });
+    } finally {
+      busy.mockRestore();
+    }
+    await expect(outbox.readBatch()).resolves.toMatchObject({ events: [expect.anything()] });
+  });
+
+  it("recovers a shared worker before the first bootstrap and pins the later stream", async () => {
+    const { databasePath, directory } = await createRunnerDatabase({ bootstrap: false });
+    await writeFixtureRegistration(directory, "session-a", "generation-a");
+    const outbox = await openOutbox(databasePath, "session-a", { sharedWorker: true });
+    const worker = () => (outbox["client"] as unknown as { worker: Worker }).worker;
+    await worker().terminate();
+    await expect(outbox.readBootstrap()).resolves.toBeNull();
+
+    const writer = await RunnerSqliteEventOutbox.create(databasePath);
+    try {
+      const bootstrap = await writer.initializeBootstrap(bootstrapInput());
+      await expect(outbox.readBootstrap()).resolves.toMatchObject({ stream_id: bootstrap.stream_id });
+    } finally {
+      writer.close();
+    }
+    await worker().terminate();
+    await expect(outbox.readBootstrap()).resolves.toMatchObject({ stream_id: outbox.streamId });
+  });
+
   it("opens before bootstrap and adopts the bootstrap created later", async () => {
     const { databasePath } = await createRunnerDatabase({ bootstrap: false });
     const outbox = await openOutbox(databasePath);
@@ -664,12 +708,11 @@ describe("RunnerParentOutbox worker boundary", () => {
     const read = outbox.readBatch().catch((error: unknown) => error);
     expect(open).toHaveBeenCalledTimes(1);
     const close = outbox.close();
-    const closed = close.catch((error: unknown) => error);
     expect(outbox.close()).toBe(close);
     await expect(outbox.readBatch()).rejects.toThrow(/closing/);
     if (outcome === "rejects") {
       expect(await read).toBe(reopenError);
-      expect(await closed).toBe(reopenError);
+      await expect(close).resolves.toBeUndefined();
     } else {
       expect(await read).toEqual(expect.objectContaining({ message: expect.stringMatching(/closing|closed/) }));
       await expect(close).resolves.toBeUndefined();
