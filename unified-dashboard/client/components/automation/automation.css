@@ -11,6 +11,8 @@
   font: var(--v3-type-body) var(--v3-font-family);
   --v3-type-meta: 500 var(--cst-font-min, 13px)/18px;
   --v3-type-badge: 600 var(--cst-font-min, 13px)/18px;
+  --destructive-foreground: color-mix(in srgb, var(--destructive) 72%, var(--v3-text-primary));
+  --warning-foreground: color-mix(in srgb, var(--warning) 72%, var(--v3-text-primary));
 }
 
 .automation-workspace .text-xs,
@@ -433,7 +435,7 @@
 }
 
 .automation-health-details dt {
-  color: var(--v3-text-secondary);
+  color: var(--v3-text-primary);
   font: var(--v3-type-meta) var(--v3-font-family);
 }
 

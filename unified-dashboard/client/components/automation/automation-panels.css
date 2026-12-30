@@ -244,6 +244,10 @@
   background: var(--v3-glass-card);
 }
 
+.automation-revision-definition:not([open]) > :not(summary) {
+  display: none;
+}
+
 .automation-revision-definition[open],
 .automation-run-details {
   display: flex;

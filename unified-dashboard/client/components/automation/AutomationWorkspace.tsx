@@ -319,7 +319,7 @@ export function AutomationWorkspace({
           {selectedRule.healthState === "tripped" ? (
             <section className="automation-health" data-testid="automation-health" aria-label={t("automation.health.tripped")}>
               <div className="automation-health-head">
-                <Badge variant="destructive">{t("automation.health.tripped")}</Badge>
+                <Badge variant="error">{t("automation.health.tripped")}</Badge>
                 <span className="automation-health-summary">
                   {t("automation.health.summaryTripped", { n: selectedRule.consecutiveFailures })}
                 </span>
