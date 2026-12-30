@@ -1,5 +1,5 @@
 import type { PostgresQuerySql } from "../runtime/postgres_query_adapter.js";
-import { evaluateFolders, levels, readFolderGrants, type Folder, type Level } from "./folder_policy.js";
+import { evaluateFolders, levels, type Grant, type Folder, type Level } from "./folder_policy.js";
 
 export type MoveAccessSubject = {
   folderId: string | null;
@@ -47,9 +47,27 @@ export async function findMoveAccessLoss(
     }
   }
 
+  const ids = sql.array(users.map(user => user.id));
+  const entries = await sql<(Grant & { user_id: string })[]>`
+    WITH memberships AS (
+      SELECT principal_id AS user_id, role_id FROM role_assignments
+      WHERE principal_kind='user' AND principal_id=ANY(${ids}::uuid[])
+      UNION
+      SELECT g.user_id, a.role_id FROM role_assignments a JOIN group_members g ON g.group_id=a.principal_id
+      WHERE principal_kind='group' AND g.user_id=ANY(${ids}::uuid[])
+    )
+    SELECT m.user_id,e.role_id,e.resource_id,e.effect,e.level
+    FROM memberships m JOIN role_entries e USING(role_id)
+    WHERE e.resource_kind IN ('folder','folder_root') ORDER BY e.role_id`;
+  const byUser = new Map<string, Grant[]>();
+  for (const entry of entries) {
+    const group = byUser.get(entry.user_id) ?? [];
+    group.push(entry);
+    byUser.set(entry.user_id, group);
+  }
   const losses: MoveAccessLoss[] = [];
   for (const user of users) {
-    const grants = await readFolderGrants(sql, user.id);
+    const grants = byUser.get(user.id) ?? [];
     const before = evaluateFolders(user.id, folders, grants);
     const after = reparentedFolderId ? evaluateFolders(user.id, relocated, grants) : before;
     let highest: Level = "none";

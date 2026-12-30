@@ -76,6 +76,9 @@ export class InMemorySseReplayBroadcaster<
   readonly instanceId: string;
   readonly ringMaxlen: number;
 
+  private head = 0;
+  private readonly sizes: number[] = [];
+  private bytes = 0;
   private latestId = 0;
   private readonly ring: Array<SseReplayEvent<TPayload>> = [];
   private readonly listeners = new Set<SseEventListener<TPayload>>();
@@ -96,7 +99,7 @@ export class InMemorySseReplayBroadcaster<
   }
 
   get oldestBufferedEventId(): number | null {
-    return this.ring[0]?.id ?? null;
+    return this.ring[this.head]?.id ?? null;
   }
 
   get streamMeta(): SseStreamMeta {
@@ -108,7 +111,7 @@ export class InMemorySseReplayBroadcaster<
   }
 
   get bufferedEvents(): Array<SseReplayEvent<TPayload>> {
-    return [...this.ring];
+    return this.eventsFrom(0);
   }
 
   getStats(): { bufferedEvents: number; listeners: number } {
@@ -130,7 +133,7 @@ export class InMemorySseReplayBroadcaster<
   }
 
   approxBytes(): number {
-    return Buffer.byteLength(JSON.stringify(this.ring));
+    return 2 + this.bytes + Math.max(0, this.ring.length - 1);
   }
 
   subscribe(listener: SseEventListener<TPayload>): () => void {
@@ -141,14 +144,19 @@ export class InMemorySseReplayBroadcaster<
   }
 
   append(payload: TPayload): SseReplayEvent<TPayload> {
-    this.latestId += 1;
     const event: SseReplayEvent<TPayload> = {
-      id: this.latestId,
+      id: this.latestId + 1,
       payload,
     };
 
-    this.ring.push(event);
-    this.trimRing();
+    const size = Buffer.byteLength(JSON.stringify(event));
+    this.latestId = event.id;
+    const full = this.ring.length === this.ringMaxlen;
+    const slot = full ? this.head : this.ring.length;
+    this.bytes += size - (this.sizes[slot] ?? 0);
+    this.sizes[slot] = size;
+    this.ring[slot] = event;
+    if (full) this.head = (this.head + 1) % this.ringMaxlen;
 
     for (const listener of this.listeners) {
       const result = listener(event);
@@ -184,7 +192,7 @@ export class InMemorySseReplayBroadcaster<
       return this.gapResult("ring_gap");
     }
 
-    const oldestId = this.ring[0]?.id;
+    const oldestId = this.ring[this.head]?.id;
     if (oldestId === undefined) {
       return this.replayResult([], null);
     }
@@ -194,7 +202,7 @@ export class InMemorySseReplayBroadcaster<
     }
 
     return this.replayResult(
-      this.ring.filter((event) => event.id > lastEventId),
+      this.eventsFrom(lastEventId + 1 - oldestId),
       null,
     );
   }
@@ -222,10 +230,11 @@ export class InMemorySseReplayBroadcaster<
     return this.replayResult([], gapReason);
   }
 
-  private trimRing(): void {
-    const overflow = this.ring.length - this.ringMaxlen;
-    if (overflow > 0) {
-      this.ring.splice(0, overflow);
+  private eventsFrom(offset: number): Array<SseReplayEvent<TPayload>> {
+    const events: Array<SseReplayEvent<TPayload>> = [];
+    for (let i = offset; i < this.ring.length; i++) {
+      events.push(this.ring[(this.head + i) % this.ringMaxlen]!);
     }
+    return events;
   }
 }

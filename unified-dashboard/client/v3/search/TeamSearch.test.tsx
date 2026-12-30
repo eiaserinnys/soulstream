@@ -172,3 +172,16 @@ it.each([false, true])("leads with a late match but keeps the full excerpt in de
   if (compact) await click(row);
   expect(document.querySelector(compact ? ".search-desk-row .team-excerpt" : "aside .team-excerpt")?.textContent).toBe(excerpt);
 });
+
+it("shows the card number, status, archive badge and match source while opening by ID", async () => {
+  const card = { ...hits[3], number: 42, status: "running", archived: true, match_source: "notes" };
+  await render({ results: [card, { ...card, id: "unnumbered", number: null }], sources: [] });
+  expect(rows()[0].textContent).toContain("#42");
+  expect(rows()[0].textContent).toContain("실행 중");
+  expect(rows()[0].textContent).toContain("보관");
+  expect(rows()[0].textContent).toContain("노트");
+  expect(rows()[1].textContent).not.toContain("#null");
+  await click(rows()[1]);
+  await click(open()!);
+  expect(onOpenTarget).toHaveBeenCalledWith({ kind: "card", cardId: "unnumbered" }, "/?card=unnumbered");
+});

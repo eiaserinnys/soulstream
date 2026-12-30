@@ -73,6 +73,7 @@ export interface FollowupContextOptions {
 }
 
 export interface FollowupContext {
+  folderAccess?: { admin: true } | { admin: false; visible: readonly string[] };
   effectiveSystemPrompt?: string;
   /** Claude 전용 캐시 경계 블록. 전체 문맥 재주입 턴에만 채운다. */
   claudeSystemPromptBlocks?: string[];
@@ -191,6 +192,8 @@ export class ExecutionContextBuilder {
     );
     if (cardAssigneeReplacementItem) contextItems.push(cardAssigneeReplacementItem);
     return {
+      // A restricted steering sender can have an Admin session owner.
+      folderAccess: scope?.admin === false ? { admin: false, visible: scope.visible } : scope,
       contextItems,
       ...(runningSessionsMarkerUpdate ? { runningSessionsMarkerUpdate } : {}),
     };
@@ -241,19 +244,27 @@ export class ExecutionContextBuilder {
   async buildSystemPrompt(
     task: Task,
     agent: AgentProfile,
+    followup?: Pick<FollowupContext, "folderAccess">,
   ): Promise<Pick<PreparedContext, "effectiveSystemPrompt" | "claudeSystemPromptBlocks">> {
-    const scope = await this.cfg.ownerScope?.(task.agentSessionId, true);
+    // Standalone callers still need the startup bundle. A follow-up already checked access.
+    const scope = followup ? undefined : await this.cfg.ownerScope?.(task.agentSessionId, true);
+    if (followup && task.explicitTools !== undefined && !followup.folderAccess) {
+      throw new Error("Missing owner folder access");
+    }
     const member = scope?.admin === false ? scope : undefined;
     if (member && !member.bundle) throw new Error("Missing owner startup bundle");
     const bundle = member?.bundle && { ...member.bundle,
       folders: member.bundle.folders.filter(folder => member.visible.includes(folder.id)),
     };
-    const { folderId, folderPrompt } = await resolveSessionFolder({
+    const visibleFolderIds = followup?.folderAccess?.admin === false ? followup.folderAccess.visible : undefined;
+    const { folderId, folderPrompt, rows } = await resolveSessionFolder({
       db: this.db, logger: this.logger, sessionId: task.agentSessionId,
       preloadedSession: bundle?.resumeContext.session, preloadedFolders: bundle?.folders,
+      visibleFolderIds,
     });
     const { filterParameters } = await resolveContextFilterContext({
       db: this.db, logger: this.logger, task, agent, nodeId: this.cfg.nodeId, folderId, bundle,
+      restricted: visibleFolderIds ? { rows: rows ?? null, visibleFolderIds } : undefined,
     });
     const agentAtomMarkdown = (await compileAtomContext(
       this.cfg.atom, await this.scopeAtomSpecs(task, extractAgentAtomContextSpecs(agent)), this.logger, filterParameters,

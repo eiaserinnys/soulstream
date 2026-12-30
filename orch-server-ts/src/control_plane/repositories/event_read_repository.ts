@@ -21,8 +21,7 @@ import {
   type PersistentSessionHistoryQuery,
 } from "./persistent_session_history_query.js";
 import {
-  abortReasonFromSignal,
-  cancelLiveSearchQuerySafely,
+  runPoolQuery,
   type LiveSearchDbConnectionFactory,
   type LiveSearchPendingQuery,
   type LiveSearchQueryRunner,
@@ -557,46 +556,11 @@ export class EventReadRepository {
     return rows.map((row) => ({ ...normalizeEvent(row), score: Number(row.score) }));
   }
 
-  /**
-   * 공유 풀에서 낸 질의 하나를 요청 중단 신호에 묶는다. 검색처럼 요청 소유
-   * 연결을 열지 않고(이 조회는 하루 수만 번이라 연결 수와 생성 비용이 문제다),
-   * 신호가 오면 그 질의만 취소해 연결을 풀로 돌려보낸다. 질의를 await하기 전에
-   * pending으로 잡아 두고, 끝나면 리스너를 뗀다. 이미 중단된 신호에는 질의를 내지 않는다.
-   */
-  private async runPoolQuery<T extends readonly Record<string, unknown>[]>(
+  private runPoolQuery<T extends readonly Record<string, unknown>[]>(
     signal: AbortSignal | undefined,
     createQuery: () => LiveSearchPendingQuery<T>,
   ): Promise<T> {
-    if (signal === undefined) return await createQuery();
-    if (signal.aborted) throw abortReasonFromSignal(signal, "event read was cancelled");
-    const pending = createQuery();
-    const onAbort = () => {
-      cancelLiveSearchQuerySafely(
-        pending,
-        (error) => this.reportSearchCancelError(error),
-      );
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    if (signal.aborted) {
-      // 리스너를 붙이기 전에 중단됐다면 이벤트가 다시 오지 않는다. 직접 취소하고 끝낸다.
-      signal.removeEventListener("abort", onAbort);
-      cancelLiveSearchQuerySafely(
-        pending,
-        (error) => this.reportSearchCancelError(error),
-      );
-      throw abortReasonFromSignal(signal, "event read was cancelled");
-    }
-    try {
-      return await pending;
-    } catch (error) {
-      // 취소로 난 57014는 검색 중단과 같은 취소 오류로 바꾼다. 연결은 풀로 돌아간다.
-      if (signal.aborted) {
-        throw abortReasonFromSignal(signal, "event read was cancelled");
-      }
-      throw error;
-    } finally {
-      signal.removeEventListener("abort", onAbort);
-    }
+    return runPoolQuery(signal, createQuery, error => this.reportSearchCancelError(error));
   }
 
   private async runOwnedSearch<T extends readonly Record<string, unknown>[]>(

@@ -1,3 +1,4 @@
+import { MCP_SEARCH_TIMEOUT_MS } from "../search/team_deadline.js";
 import { randomUUID } from "node:crypto";
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import { STATUS_CODES } from "node:http";
@@ -51,13 +52,19 @@ export const cardHandlers = {
   }),
   list_cards: (o, a) => run(() => request(async () => {
     const service = await o.cards.cardServiceProvider!();
-    const allowedFolderIds = await mcpAllowedFolderIds(o.cards);
-    return service.mcpRead.listCards(listReadInput(a), allowedFolderIds);
+    const input = listReadInput(a);
+    if (input.query === undefined) {
+      return service.mcpRead.listCards(input, await mcpAllowedFolderIds(o.cards));
+    }
+    const deadlineAt = Date.now() + MCP_SEARCH_TIMEOUT_MS;
+    const allowedFolderIds = await service.mcpRead.allowedSearchFolders(await o.cards.resolveAccess!(), deadlineAt);
+    return service.mcpRead.listCards(input, allowedFolderIds, { deadlineAt });
   })),
   search_cards: (o, a) => run(() => request(async () => {
     const service = await o.cards.cardServiceProvider!();
-    const allowedFolderIds = await mcpAllowedFolderIds(o.cards);
-    return service.mcpRead.searchCards(searchReadInput(a), allowedFolderIds);
+    const deadlineAt = Date.now() + MCP_SEARCH_TIMEOUT_MS;
+    const allowedFolderIds = await service.mcpRead.allowedSearchFolders(await o.cards.resolveAccess!(), deadlineAt);
+    return service.mcpRead.searchCards(searchReadInput(a), allowedFolderIds, { deadlineAt });
   })),
   get_card: (o, a, c) => run(() => request(async () => {
     const service = await o.cards.cardServiceProvider!();

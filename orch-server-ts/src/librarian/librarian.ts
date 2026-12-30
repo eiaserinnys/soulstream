@@ -1,3 +1,4 @@
+import { checkAlerts, defaults, type Alerts } from "./alerts.js";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { SessionActionResponse } from "../session/session_action_command_errors.js";
 import { randomUUID } from "node:crypto";
@@ -26,6 +27,8 @@ const input = z
     session_id: z.string().trim().min(1).nullable(),
     interval_days: z.number().int().min(1).max(365).default(30),
     card_limit: z.number().int().min(1).max(500).default(50),
+    weekly_misses: z.number().int().min(1).max(100).optional(),
+    monthly_percent: z.number().int().min(1).max(100).optional(),
     expectedVersion: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   })
   .strict();
@@ -38,7 +41,7 @@ async function read(sql: LivePostgresSql) {
     SELECT setting_key,value,version FROM system_settings WHERE setting_key IN ('librarian','librarian_run')`;
   const config = rows.find((row) => row.setting_key === "librarian");
   const run = rows.find((row) => row.setting_key === "librarian_run");
-  const settings = config ? (config.value as Settings) : { session_id: null, interval_days: 30, card_limit: 50 };
+  const settings = { ...defaults, ...(config ? (config.value as Settings) : { session_id: null, interval_days: 30, card_limit: 50 }) };
   const state = run ? (run.value as Run) : empty;
   // Only definite failures can safely retry before the next scheduled run.
   const delay = state.last_result === "failed" ? 5 * 60000 : settings.interval_days * 86400000;
@@ -81,7 +84,10 @@ export function registerLibrarianRoutes(app: FastifyInstance, options: Librarian
       }
       const parsed = input.safeParse(request.body);
       if (!parsed.success) return reply.code(422).send({ detail: "Invalid Librarian settings" });
-      const { expectedVersion, ...settings } = parsed.data;
+      const { expectedVersion, ...changes } = parsed.data;
+      const { settings: current } = await read(sql);
+      const settings = { ...changes, weekly_misses: changes.weekly_misses ?? current.weekly_misses,
+        monthly_percent: changes.monthly_percent ?? current.monthly_percent };
       if (settings.session_id) {
         const reason = await checkLibrarian(sql, options, settings.session_id, false);
         if (typeof reason === "string") return reply.code(422).send({ reason });
@@ -204,15 +210,18 @@ export async function tickLibrarian(options: LibrarianOptions, now = Date.now())
   });
 }
 
-export function librarianTimer(options: LibrarianOptions, warn: (message: string) => void) {
+export function librarianTimer(options: LibrarianOptions, warn: (message: string) => void, alerts: Alerts) {
   let timer: ReturnType<typeof setInterval> | undefined;
   let pending: Promise<void> | undefined;
   return {
     start() {
       if (timer) return;
       timer = setInterval(() => {
-        pending ??= tickLibrarian(options)
-          .catch(() => warn("Librarian check failed"))
+        pending ??= Promise.all([
+          tickLibrarian(options).catch(() => warn("Librarian check failed")),
+          options.sql().then(async sql => checkAlerts(sql, alerts, (await read(sql)).settings))
+            .catch(() => warn("Team question alert failed")),
+        ]).then(() => undefined)
           .finally(() => {
             pending = undefined;
           });

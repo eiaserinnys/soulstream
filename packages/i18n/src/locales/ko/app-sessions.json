@@ -78,7 +78,32 @@
     "applyFilters": "검색 필터 적용",
     "apply": "적용",
     "selected": "{{label}}, 선택됨",
-    "untitled": "제목 없음"
+    "untitled": "제목 없음",
+    "modeWorkspace": "워크스페이스",
+    "scopeCards": "카드",
+    "scopeSessions": "세션",
+    "placeholderCards": "카드 번호(#번호), 제목, 내용 검색",
+    "placeholderAll": "카드, 세션, 대화 검색",
+    "cardBodyHint": "제목은 부분 일치, 본문과 댓글은 영어 단어 단위와 한글·한자어로 검색합니다.",
+    "sectionCards": "카드",
+    "sectionSessions": "세션",
+    "showAllCardMatches": "카드 결과 모두 보기",
+    "openCard": "카드 열기",
+    "includeArchived": "보관된 카드 포함",
+    "cardSearchFailed": "카드 검색에 실패했습니다.",
+    "cardSource": {
+      "number": "카드 번호",
+      "title": "제목",
+      "items": "확인 항목",
+      "outcome": "결과",
+      "request": "요청",
+      "brief": "인계 요약",
+      "now": "상황판",
+      "questions": "질문",
+      "notes": "노트",
+      "reports": "보고",
+      "comments": "커멘트"
+    }
   },
   "selection": {
     "noFolder": "폴더 선택 안 함",

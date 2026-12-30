@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import * as Crypto from 'expo-crypto';
 import type { ApiClient } from '../../api/client';
 import type { CardAssignment } from '../../api/cardTypes';
+import { useShallow } from 'zustand/react/shallow';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { cardOperationId, useCardActions } from '../../hooks/useCardActions';
@@ -29,9 +30,13 @@ function FolderCardComposer({ api, folderId, onCreated }: { api: ApiClient | nul
   const t = useTokens();
   const styles = useMemo(() => cardStyles(t), [t]);
   const chatStyles = useMemo(() => makeChatStyles(t), [t]);
-  const settings = useSettingsStore();
+  const settings = useSettingsStore(useShallow((state) => ({
+    serverUrl: state.serverUrl,
+    nodeId: state.nodeId,
+    setCardAssignment: state.setCardAssignment,
+  })));
   const folders = useSessionStore((state) => state.catalog.folders);
-  const remembered = settings.cardAssignments[settings.serverUrl];
+  const remembered = useSettingsStore((state) => state.cardAssignments[state.serverUrl]);
   const [assignment, setAssignment] = useState<CardAssignment | null>(null);
   const value = assignment ?? { folderId: folderId ?? remembered?.folderId ?? '', nodeId: remembered?.nodeId ?? settings.nodeId,
     agentId: folderId && folderId !== remembered?.folderId ? null : remembered?.agentId ?? null, modelPreset: folderId && folderId !== remembered?.folderId ? null : remembered?.modelPreset ?? null };

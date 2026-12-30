@@ -1,3 +1,4 @@
+import { normalizeBoardAccess, visibleBoardFolderIds } from "../src/board/board_access.js";
 import { MoveAccessLossError } from "../src/board/move_access_loss.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { liveCardOutputSchema, type CallToolResult, type McpToolName } from "@soulstream/mcp-contract";
@@ -104,6 +105,7 @@ function cardHarness(
     operation: { id: "op-1", target_kind: "card", target_id: "card-1" } };
   const createdMutation = { ...mutation, snapshot: { ...mutation.snapshot, card: { ...card, status: "todo" } } };
   const mcpRead = {
+    allowedSearchFolders: vi.fn(async (scope) => scope.restricted ? [...visibleBoardFolderIds(normalizeBoardAccess(scope), folders)] : null),
     listCards: vi.fn().mockResolvedValue({ cards: [], nextCursor: null, truncated: false }),
     searchCards: vi.fn().mockResolvedValue({ query: "키워드", results: [], truncated: false }),
     getCard: vi.fn().mockResolvedValue(readResult),
@@ -220,13 +222,21 @@ describe("card MCP execution", () => {
   it("routes card search through the read service and forwards list query mode", async () => {
     const h = cardHarness([{ id: "folder-1" }, { id: "child-1", parentFolderId: "folder-1" }, { id: "folder-2" }],
       { restricted: true, allowedFolderIds: ["folder-1"] });
-    await call(h.options, "search_cards", { query: "키워드", folder_id: "child-1", status: "running", limit: 7 });
-    expect(h.mcpRead.searchCards).toHaveBeenCalledWith({ query: "키워드", folder_id: "child-1", status: "running", limit: 7 },
-      ["folder-1", "child-1"]);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+    try {
+      await call(h.options, "search_cards", { query: "키워드", folder_id: "child-1", status: "running", limit: 7 });
+      expect(h.mcpRead.searchCards).toHaveBeenCalledWith({ query: "키워드", folder_id: "child-1", status: "running", limit: 7 },
+        ["folder-1", "child-1"], { deadlineAt: 15_000 });
 
-    await call(h.options, "list_cards", { query: "키워드", cursor: "ignored", all: true });
-    expect(h.mcpRead.listCards).toHaveBeenLastCalledWith({ query: "키워드", cursor: "ignored", all: true },
-      ["folder-1", "child-1"]);
+      await call(h.options, "list_cards", { query: "키워드", cursor: "ignored", all: true });
+      expect(h.mcpRead.listCards).toHaveBeenLastCalledWith({ query: "키워드", cursor: "ignored", all: true },
+        ["folder-1", "child-1"], { deadlineAt: 15_000 });
+      expect(h.mcpRead.allowedSearchFolders).toHaveBeenCalledTimes(2);
+      expect(h.mcpRead.allowedSearchFolders).toHaveBeenNthCalledWith(1, expect.anything(), 15_000);
+      expect(h.mcpRead.allowedSearchFolders).toHaveBeenNthCalledWith(2, expect.anything(), 15_000);
+    } finally {
+      clock.mockRestore();
+    }
   });
   it("passes the caller's accessible folders into predecessor writes", async () => {
     const h = cardHarness([{ id:"folder-1" },{ id:"child-1",parentFolderId:"folder-1" },{ id:"folder-2" }],

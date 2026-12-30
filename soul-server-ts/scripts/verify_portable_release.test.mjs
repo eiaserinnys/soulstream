@@ -45,13 +45,6 @@ before(async () => {
     cwd: repositoryRoot,
     encoding: "utf8",
   }).trim();
-  // The runner artifact list is read from the materializer, not retyped here.
-  runnerArtifacts = JSON.parse(execFileSync(process.execPath, [
-    tsxCli,
-    "-e",
-    "import('./src/runner/runner_release_materializer.js')"
-      + ".then((module) => process.stdout.write(JSON.stringify(module.RUNNER_RELEASE_ARTIFACTS)))",
-  ], { cwd: packageRoot, encoding: "utf8" }));
   temporaryRoot = await mkdtemp(join(tmpdir(), "soulstream-portable-release-"));
   appRoot = join(temporaryRoot, "app");
   await mkdir(join(appRoot, "workspace"), { recursive: true });
@@ -73,6 +66,14 @@ before(async () => {
   ], { cwd: packageRoot, maxBuffer: 64 * 1024 * 1024 });
   packSummary = JSON.parse(pack.stdout.trim().split("\n").at(-1));
   assert.equal(packSummary.source_commit, sourceCommit);
+  // The runner artifact list is read from the materializer, not retyped here.
+  runnerArtifacts = JSON.parse(execFileSync(process.execPath, [
+    tsxCli,
+    "-e",
+    "import('./src/runner/runner_release_materializer.js')"
+      + ".then(async (module) => process.stdout.write(JSON.stringify(await module.runnerReleaseArtifacts('dist/runner'))))",
+  ], { cwd: packageRoot, encoding: "utf8" }));
+  assert.ok(runnerArtifacts.some(name => name.startsWith("chunk-")));
 
   releaseDirectory = join(temporaryRoot, "release");
   await mkdir(releaseDirectory, { recursive: true });

@@ -89,9 +89,31 @@ jobs:
     name: soul-server-ts-checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      full_slice: ${{ steps.paths.outputs.full_slice }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Check full-slice inputs
+        id: paths
+        shell: bash
+        run: |
+          # PR checkout is the test merge. Its first parent is the base.
+          run=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/changes"
+            run=false
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                soul-app/*|soul-desktop/*|unified-dashboard/client/*|chrome-extension/*) continue ;;
+                *) run=true; break ;;
+              esac
+            done < "$RUNNER_TEMP/changes"
+          fi
+          echo "full_slice=$run" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v7
@@ -182,6 +204,7 @@ jobs:
 
       - name: Test PostgreSQL MCP roundtrips against a shared database
         env:
+          SOULSTREAM_TEST_PG_EPHEMERAL: "1"
           TEST_DATABASE_URL: postgresql://shared_test:shared_test@127.0.0.1:5432/shared_test_db
         run: >-
           corepack pnpm --dir soul-server-ts exec vitest run
@@ -222,6 +245,8 @@ jobs:
 
   soul-server-ts-full-slice:
     name: soul-server-ts-full-slice
+    needs: soul-server-ts-checks
+    if: github.event_name != 'pull_request' || needs.soul-server-ts-checks.outputs.full_slice != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -270,8 +295,10 @@ jobs:
         shell: bash
         run: corepack pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Test PostgreSQL full slices sequentially
+      - name: Test PostgreSQL full slices in parallel
         env:
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/full-slice-cache
+          SOULSTREAM_TEST_PG_EPHEMERAL: "1"
           TEST_DATABASE_URL: postgresql://shared_test:shared_test@127.0.0.1:5432/shared_test_db
         run: >-
           corepack pnpm --dir soul-server-ts exec vitest run
@@ -282,7 +309,7 @@ jobs:
           tests/runner/r26_resumed_terminal_wiring_full_slice_postgres.test.ts
           tests/runner/s1_s2_restart_resume_full_slice_postgres.test.ts
           tests/runner/s4_new_session_full_slice_postgres.test.ts
-          --minWorkers=1 --maxWorkers=1 --no-file-parallelism
+          --minWorkers=1 --maxWorkers=3
 
       - name: Upload full-slice failure logs
         if: failure()
@@ -365,7 +392,7 @@ jobs:
         run: |
           if [ "${{ needs.soul-server-ts-checks.result }}" != "success" ] ||
              [ "${{ needs.soul-server-ts-postgres.result }}" != "success" ] ||
-             [ "${{ needs.soul-server-ts-full-slice.result }}" != "success" ] ||
+             [ "${{ needs.soul-server-ts-full-slice.result }}" != "${{ github.event_name == 'pull_request' && needs.soul-server-ts-checks.outputs.full_slice == 'false' && 'skipped' || 'success' }}" ] ||
              [ "${{ needs.soul-server-ts-unit.result }}" != "success" ]; then
             echo "A required parallel job did not succeed"
             exit 1

@@ -3,9 +3,10 @@ import { installFixtureOwner } from "./helpers/schema_test_setup.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
-import { acquireTestDatabase } from "../../packages/db-schema/scripts/test-database-lease.mjs";
+import { acquireFixture } from "../../packages/db-schema/scripts/test-database-lease.mjs";
 
 export interface IsolatedPostgresOptions {
+  isolation?: "schema";
   /** 시험 풀의 최대 연결 수. */
   max?: number;
   /** 풀의 모든 연결에 거는 서버 설정(예: statement_timeout). search_path는 harness가 정한다. */
@@ -31,33 +32,35 @@ const SCHEMA_SQL_URL = new URL("../../packages/db-schema/sql/schema.sql", import
  */
 export async function openIsolatedPostgres(options: IsolatedPostgresOptions = {}): Promise<IsolatedPostgres> {
   countHarness("isolated.full");
-  const lease = await acquireTestDatabase();
+  const lease = await acquireFixture({ isolation: options.isolation });
   try {
-    return await connectWithSchema(lease.url, options, lease.release);
+    return await connectWithSchema(lease.url, lease.schema, options, lease.release);
   } catch (error) {
-    lease.release();
+    await lease.release();
     throw error;
   }
 }
 
 async function connectWithSchema(
-  baseUrl: string,
+  baseUrl: string, clonedSchema: string | undefined,
   options: IsolatedPostgresOptions,
   releaseLease?: () => void,
 ): Promise<IsolatedPostgres> {
-  const schema = `isolated_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-  const bootstrap = postgres(baseUrl, { max: 1, idle_timeout: 1, onnotice: () => undefined });
-  try {
-    await waitForPostgres(bootstrap);
-    await bootstrap.unsafe(`CREATE SCHEMA ${schema}`);
-    await bootstrap.unsafe(`SET search_path TO ${schema}`);
-    await bootstrap.unsafe(readFileSync(fileURLToPath(SCHEMA_SQL_URL), "utf8"));
-    await installFixtureOwner(bootstrap);
-  } catch (error) {
-    await dropSchema(baseUrl, schema);
-    throw error;
-  } finally {
-    await bootstrap.end({ timeout: 2 });
+  const schema = clonedSchema ?? `isolated_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  if (!clonedSchema) {
+    const bootstrap = postgres(baseUrl, { max: 1, idle_timeout: 1, onnotice: () => undefined });
+    try {
+      await waitForPostgres(bootstrap);
+      await bootstrap.unsafe(`CREATE SCHEMA ${schema}`);
+      await bootstrap.unsafe(`SET search_path TO ${schema}`);
+      await bootstrap.unsafe(readFileSync(fileURLToPath(SCHEMA_SQL_URL), "utf8"));
+      await installFixtureOwner(bootstrap);
+    } catch (error) {
+      if (!clonedSchema) await dropSchema(baseUrl, schema);
+      throw error;
+    } finally {
+      await bootstrap.end({ timeout: 2 });
+    }
   }
 
   const scopedUrl = new URL(baseUrl);
@@ -71,7 +74,7 @@ async function connectWithSchema(
     await waitForPostgres(sql);
   } catch (error) {
     await sql.end({ timeout: 2 });
-    await dropSchema(baseUrl, schema);
+    if (!clonedSchema) await dropSchema(baseUrl, schema);
     throw error;
   }
   return {
@@ -83,9 +86,9 @@ async function connectWithSchema(
         await sql.end({ timeout: 2 });
       } finally {
         try {
-          await dropSchema(baseUrl, schema);
+          if (!clonedSchema) await dropSchema(baseUrl, schema);
         } finally {
-          releaseLease?.();
+          await releaseLease?.();
         }
       }
     },

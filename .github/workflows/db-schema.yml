@@ -59,6 +59,8 @@ jobs:
           corepack enable
           corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
           corepack pnpm install --frozen-lockfile --ignore-scripts --filter @soulstream/db-schema...
+      - name: Test PostgreSQL fixture leases
+        run: node --test packages/db-schema/scripts/test-database-lease.test.mjs
       - name: Install Python test dependencies
         run: python -m pip install -r packages/db-schema/tests/requirements.txt
       - name: Fetch the pinned v1 schema baseline

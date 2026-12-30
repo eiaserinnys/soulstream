@@ -1,11 +1,13 @@
 import {useTranslation} from "react-i18next";
-import {useState} from 'react';
+import {memo,useState} from 'react';
 import {FrameLoading} from '../../../packages/soul-ui/src/components/FrameLoading';
 import {Button} from '../../../packages/soul-ui/src/components/ui/button';
 import {DEFAULT_CHAT_FONT_SIZE} from '../../../packages/soul-ui/src/lib/chat-typography';
 import {CatalogSelectionField} from '../components/CatalogSelectionField';
 import {PostItCardView,PostItGrid} from './PostItCardPresentation';
 import {cardGroups,groupWidgetCards,type WidgetCard} from '../../../plugins/chatgpt-card-renderer/src/card-groups';
+
+const ReadOnlyCard = memo(PostItCardView);
 
 /** The same inbox container, section heads and paper, with a read-only owner. */
 export function ReadOnlyCardList({cards,total,hasData,disabled=false,refresh,notice='',summaryOverride}: {
@@ -33,7 +35,7 @@ export function ReadOnlyCardList({cards,total,hasData,disabled=false,refresh,not
    :<FrameLoading inline label={t("cards.loadingCards")}/>}
   <div id="cards" className="v3-card-inbox">{groups.map(group=><section key={group.id} data-card-group={group.id}>
    <div className="v3-detail-section-head"><h3>{groupLabel(group)}</h3><span>{t("cards.count",{count:group.cards.length})}</span></div>
-   <PostItGrid fontSize={DEFAULT_CHAT_FONT_SIZE}>{group.cards.map(card=><PostItCardView t={t} key={card.id} id={card.id} title={card.title} status={card.status}
+   <PostItGrid fontSize={DEFAULT_CHAT_FONT_SIZE}>{group.cards.map(card=><ReadOnlyCard t={t} key={card.id} id={card.id} title={card.title} status={card.status}
     fontSize={DEFAULT_CHAT_FONT_SIZE} activity={card.preview??null} assigneeName={card.assignee||t("cards.noAssignee")} readOnly showStatus={false}
     supplement={card.status==='cancelled'?t("cards.cancelled"):card.status==='unknown'?t("cards.statusUnknown"):undefined}/>)}</PostItGrid>
   </section>)}</div>

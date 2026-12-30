@@ -1,3 +1,5 @@
+import { parseCardSearchQuery } from "@soulstream/search-contract";
+import { MCP_SEARCH_TIMEOUT_MS, withSearchDeadline } from "../../search/team_deadline.js";
 import type { RepositorySql, SqlClient } from "./card_types.js";
 import { createHash } from "node:crypto";
 import { readCardLinks } from "../card_links.js";
@@ -24,6 +26,14 @@ export interface CardMcpSearchQuery {
   status: string | null;
   limit: number;
   allowedFolderIds: readonly string[] | null;
+  matchMode?: "indexed" | "substring";
+  archiveScope?: "card_only" | "card_and_folder";
+  includeArchived?: boolean;
+  allowPureNumberArchiveBypass?: boolean;
+  statuses?: readonly string[];
+  includeClosed?: boolean;
+  deadlineAt?: number;
+  signal?: AbortSignal;
 }
 
 export interface CardMcpListRow extends Record<string, unknown> {
@@ -52,6 +62,9 @@ export interface CardMcpSearchRow extends Record<string, unknown> {
   assignee_session_id: string | null;
   assignee_user_id: string | null;
   updated_at: Date | string;
+  folder_name: string;
+  archived: boolean;
+  exact_number_pin: boolean;
   match_source: string;
   snippet_text: string;
 }
@@ -108,116 +121,45 @@ export class CardMcpReadRepository {
     return { rows: page.map(row => ({ ...row, ...(dependencies.has(row.id) ? { dependsOn: dependencies.get(row.id)! } : {}) })), truncated };
   }
 
+  async listSearchFolders(deadlineAt: number) {
+    return withSearchDeadline<{ id: string; parentFolderId: string | null }[], RepositorySql>(
+      this.sql, deadlineAt, undefined, (tx) => tx<{ id: string; parentFolderId: string | null }[]>`
+        SELECT id, parent_folder_id AS "parentFolderId" FROM folders
+      `,
+    );
+  }
+
   async searchCards(query: CardMcpSearchQuery): Promise<{ rows: CardMcpSearchRow[]; truncated: boolean }> {
     if (query.folderId && SYSTEM_FOLDER_IDS.includes(query.folderId as (typeof SYSTEM_FOLDER_IDS)[number]))
       return { rows: [], truncated: false };
     if (query.folderId && query.allowedFolderIds !== null && !query.allowedFolderIds.includes(query.folderId))
       throw httpError(403, "Folder access denied", "FOLDER_ACCESS_DENIED");
 
-    const tokens = query.query.trim().split(/\s+/).filter(Boolean)
-      .map((token) => /^#\d+$/.test(token) ? token.slice(1) : token);
-    if (tokens.length === 0) return { rows: [], truncated: false };
+    query.signal?.throwIfAborted();
+    const parsed = parseCardSearchQuery(query.query);
+    if (!parsed) return { rows: [], truncated: false };
 
-    const rows = await this.sql<CardMcpSearchRow[]>`
-      WITH params AS (
-        SELECT ${tokens}::text[] AS tokens
-      ),
-      filtered_cards AS (
-        SELECT
-          c.id, c.number, c.folder_id, c.title, c.status, c.now,
-          c.assignee_kind, c.assignee_agent_id, c.assignee_session_id, c.assignee_user_id, c.updated_at,
-          COALESCE(c.items::text, '') AS item_text,
-          COALESCE(c.request, '') AS request_text,
-          COALESCE(c.brief, '') AS brief_text,
-          concat_ws(E'\n', c.now->>'text', c.now->>'ask') AS now_text,
-          COALESCE(comment_text.note_text, '') AS note_text,
-          COALESCE(comment_text.comment_text, '') AS comment_text,
-          COALESCE(report_text.report_text, '') AS report_text,
-          concat_ws(E'\n', c.title, c.items::text, c.request, c.brief, c.now->>'text', c.now->>'ask',
-            comment_text.note_text, report_text.report_text, comment_text.comment_text) AS searchable_text
-        FROM cards c
-        LEFT JOIN LATERAL (
-          SELECT
-            string_agg(body, E'\n') FILTER (WHERE kind = 'note') AS note_text,
-            string_agg(body, E'\n') FILTER (WHERE kind <> 'note') AS comment_text
-          FROM card_comments
-          WHERE card_id = c.id
-        ) comment_text ON TRUE
-        LEFT JOIN LATERAL (
-          SELECT string_agg(concat_ws(E'\n', title, body), E'\n') AS report_text
-          FROM card_reports
-          WHERE card_id = c.id
-        ) report_text ON TRUE
-        WHERE c.archived = FALSE AND c.folder_id NOT IN ('claude', 'llm')
-          AND (${query.folderId}::text IS NULL OR c.folder_id = ${query.folderId})
-          AND (${query.status}::text IS NULL OR c.status = ${query.status})
-          AND (${query.allowedFolderIds}::text[] IS NULL OR c.folder_id = ANY(${query.allowedFolderIds}::text[]))
-      ),
-      matched_cards AS (
-        SELECT filtered_cards.*, params.tokens,
-          EXISTS (
-            SELECT 1 FROM unnest(params.tokens) AS token(value)
-            WHERE filtered_cards.number::text = token.value
-          ) AS exact_number_match,
-          (
-            SELECT count(*)::integer
-            FROM unnest(params.tokens) AS token(value)
-            WHERE filtered_cards.number::text = token.value
-              OR filtered_cards.searchable_text ILIKE '%' || token.value || '%'
-          ) AS matched_token_count
-        FROM filtered_cards CROSS JOIN params
-      ),
-      match_mode AS (
-        SELECT EXISTS (
-          SELECT 1 FROM matched_cards
-          WHERE matched_token_count = cardinality(tokens)
-        ) AS has_and_match
-      ),
-      eligible_cards AS (
-        SELECT matched_cards.*
-        FROM matched_cards CROSS JOIN match_mode
-        WHERE matched_token_count > 0
-          AND (match_mode.has_and_match = FALSE OR matched_token_count = cardinality(tokens))
-      ),
-      selected_matches AS (
-        SELECT eligible_cards.*, selected_match.match_source, selected_match.snippet_text, selected_match.priority
-        FROM eligible_cards
-        CROSS JOIN LATERAL (
-          SELECT match_options.match_source, match_options.snippet_text, match_options.priority
-          FROM (VALUES
-            ('number', eligible_cards.number::text, eligible_cards.exact_number_match, 0),
-            ('title', eligible_cards.title, EXISTS (SELECT 1 FROM unnest(eligible_cards.tokens) AS token(value)
-              WHERE eligible_cards.title ILIKE '%' || token.value || '%'), 1),
-            ('items', eligible_cards.item_text, EXISTS (SELECT 1 FROM unnest(eligible_cards.tokens) AS token(value)
-              WHERE eligible_cards.item_text ILIKE '%' || token.value || '%'), 2),
-            ('request', eligible_cards.request_text, EXISTS (SELECT 1 FROM unnest(eligible_cards.tokens) AS token(value)
-              WHERE eligible_cards.request_text ILIKE '%' || token.value || '%'), 3),
-            ('brief', eligible_cards.brief_text, EXISTS (SELECT 1 FROM unnest(eligible_cards.tokens) AS token(value)
-              WHERE eligible_cards.brief_text ILIKE '%' || token.value || '%'), 4),
-            ('now', eligible_cards.now_text, EXISTS (SELECT 1 FROM unnest(eligible_cards.tokens) AS token(value)
-              WHERE eligible_cards.now_text ILIKE '%' || token.value || '%'), 5),
-            ('notes', eligible_cards.note_text, EXISTS (SELECT 1 FROM unnest(eligible_cards.tokens) AS token(value)
-              WHERE eligible_cards.note_text ILIKE '%' || token.value || '%'), 6),
-            ('reports', eligible_cards.report_text, EXISTS (SELECT 1 FROM unnest(eligible_cards.tokens) AS token(value)
-              WHERE eligible_cards.report_text ILIKE '%' || token.value || '%'), 7),
-            ('comments', eligible_cards.comment_text, EXISTS (SELECT 1 FROM unnest(eligible_cards.tokens) AS token(value)
-              WHERE eligible_cards.comment_text ILIKE '%' || token.value || '%'), 8)
-          ) AS match_options(match_source, snippet_text, matched, priority)
-          WHERE match_options.matched
-          ORDER BY match_options.priority
-          LIMIT 1
-        ) selected_match
-      )
-      SELECT id, number, folder_id, title, status, now, assignee_kind, assignee_agent_id,
-        assignee_session_id, assignee_user_id, updated_at, match_source, snippet_text
-      FROM selected_matches
-      ORDER BY matched_token_count DESC, priority, updated_at DESC, id DESC
-      LIMIT ${query.limit + 1}
-    `;
-    const truncated = rows.length > query.limit;
-    const page = truncated ? rows.slice(0, query.limit) : rows;
-    const dependencies = await readCardDependencies(this.sql, page.map(row => row.id), query.allowedFolderIds);
-    return { rows: page.map(row => ({ ...row, ...(dependencies.has(row.id) ? { dependsOn: dependencies.get(row.id)! } : {}) })), truncated };
+    const indexed = query.matchMode === "indexed";
+    const folderArchive = query.archiveScope === "card_and_folder";
+    const bypass = query.includeArchived === undefined && query.allowPureNumberArchiveBypass === true;
+    const params = [
+      parsed.tokens, parsed.exactNumber, query.folderId, query.statuses ?? (query.status ? [query.status] : null),
+      query.allowedFolderIds, query.includeArchived === true, folderArchive, bypass,
+      query.includeClosed !== false, query.limit + 1,
+    ];
+    // The SQL builder interpolates only fixed fragments. Route values stay bound by the tagged adapter.
+    const parts = cardSearchSql(indexed).split(/\$(\d+)/);
+    const strings = parts.filter((_, i) => i % 2 === 0);
+    const values = parts.filter((_, i) => i % 2 === 1).map((key) => params[Number(key) - 1]);
+    const template = Object.assign(strings, { raw: strings });
+    return withSearchDeadline(this.sql, query.deadlineAt ?? Date.now() + MCP_SEARCH_TIMEOUT_MS, query.signal, async (tx: RepositorySql, runQuery) => {
+      const rows = await runQuery(() => tx<CardMcpSearchRow[]>(template, ...values));
+      query.signal?.throwIfAborted();
+      const truncated = rows.length > query.limit;
+      const page = truncated ? rows.slice(0, query.limit) : rows;
+      const dependencies = await readCardDependencies(tx, page.map(row => row.id), query.allowedFolderIds, query.signal);
+      return { rows: page.map(row => ({ ...row, ...(dependencies.has(row.id) ? { dependsOn: dependencies.get(row.id)! } : {}) })), truncated };
+    });
   }
 
   async withCardSnapshot<T>(
@@ -452,4 +394,167 @@ export class CardMcpReadRepository {
       truncated,
     };
   }
+}
+
+const cardSearchSources = ["number", "title", "items", "outcome", "request", "brief", "now", "questions", "notes", "reports", "comments"] as const;
+const cardSearchBody = `c.request || ' ' || c.brief || ' ' || COALESCE(c.outcome, '') || ' ' ||
+  COALESCE(c.now->>'text', '') || ' ' || COALESCE(c.now->>'ask', '') || ' ' || card_items_search_text(c.items)`;
+const questionSearchBody = "COALESCE(q.title, '') || ' ' || q.text || ' ' || COALESCE(q.answer, '')";
+const reportSearchBody = "r.title || ' ' || r.body";
+
+// Match the delimiter and CJK run classes in migration 052. Query terms are
+// already normalized by text_search_terms before building these expressions.
+const cjkCharacters = "ᄀ-ᇿꥠ-꥿ힰ-퟿가-힣ぁ-ヿ㐀-䶿一-鿿";
+const searchDelimiters = String.raw`[:space:][:punct:]\0085\2000-\200A\2028\2029‐-‟•…«»·¿×€→★✅、。〈-】〔-〟・\FE0E\FE0F\+01F300-\+01FAFF`;
+const indexedWordBoundary = `U&'[${searchDelimiters}${cjkCharacters}]'`;
+const indexedCjkBoundary = `U&'([^${cjkCharacters}]|[${searchDelimiters}])'`;
+const indexedFieldPatterns = `
+  ARRAY(
+    SELECT CASE
+      WHEN term COLLATE "C" ~ '^([${cjkCharacters}]){2}$' THEN term
+      WHEN term COLLATE "C" ~ '^[${cjkCharacters}]$'
+        THEN '(^|' || ${indexedCjkBoundary} || ')' || term || '(' || ${indexedCjkBoundary} || '|$)'
+      ELSE '(^|' || ${indexedWordBoundary} || ')' || (
+        SELECT string_agg(
+          CASE WHEN strpos(chr(92) || '.^$|?*+()[]{}', letter) > 0 THEN chr(92) || letter ELSE letter END,
+          '' ORDER BY position
+        )
+        FROM unnest(string_to_array(term, NULL)) WITH ORDINALITY AS letters(letter, position)
+      ) || '(' || ${indexedWordBoundary} || '|$)'
+    END
+    FROM unnest(terms) AS query_term(term)
+  )
+`;
+
+function cardSearchSql(indexed: boolean): string {
+  const literal = (field: string) => `strpos(lower(normalize(COALESCE(${field}, ''), NFKC)), lower(t.token)) > 0`;
+  const contains = (field: string) => `cardinality(t.terms) > 0 AND
+    text_search_terms(${field}) COLLATE "C" @> t.terms`;
+  const match = (field: string) => indexed ? contains(field) : literal(field);
+  const coreMatch = (field: string) => indexed
+    ? `lower(normalize(COALESCE(${field}, ''), NFKC) COLLATE "default") ~ ALL(t.field_patterns)`
+    : literal(field);
+  const titleSubstring = indexed
+    ? "strpos(lower(normalize(c.title, NFKC)), lower(t.token)) > 0"
+    : literal("c.title");
+  const discussionFields = [
+    { table: "card_questions q", cardId: "q.card_id", field: questionSearchBody, priority: 7, kind: "" },
+    { table: "card_comments m", cardId: "m.card_id", field: "m.body", priority: 8, kind: "AND m.kind = 'note'" },
+    { table: "card_reports r", cardId: "r.card_id", field: reportSearchBody, priority: 9, kind: "" },
+    { table: "card_comments m", cardId: "m.card_id", field: "m.body", priority: 10, kind: "AND m.kind <> 'note'" },
+  ];
+  const discussionMatches = indexed ? `
+    SELECT c.id, t.token, 7 FROM tokens t CROSS JOIN card_questions q JOIN text_scope c ON c.id = q.card_id
+    WHERE ${contains(questionSearchBody)}
+    UNION ALL
+    SELECT c.id, t.token, CASE WHEN m.kind = 'note' THEN 8 ELSE 10 END
+    FROM tokens t CROSS JOIN card_comments m JOIN text_scope c ON c.id = m.card_id WHERE ${contains("m.body")}
+    UNION ALL
+    SELECT c.id, t.token, 9 FROM tokens t CROSS JOIN card_reports r JOIN text_scope c ON c.id = r.card_id
+    WHERE ${contains(reportSearchBody)}
+  ` : discussionFields.map(({ table, cardId, field, priority, kind }) => `
+    SELECT c.id, t.token, ${priority} FROM tokens t CROSS JOIN text_scope c
+    WHERE EXISTS (SELECT 1 FROM ${table} WHERE ${cardId} = c.id ${kind} AND ${literal(field)})
+  `).join(" UNION ALL ");
+
+  const coreFields = ["card_items_search_text(c.items)", "COALESCE(c.outcome, '')", "c.request", "c.brief",
+    "COALESCE(c.now->>'text', '') || ' ' || COALESCE(c.now->>'ask', '')"];
+  // OFFSET 0 keeps the priority expression from being inlined into its NULL filter.
+  const corePriority = coreFields.map((field, i) => `WHEN ${coreMatch(field)} THEN ${i + 2}`).join("\n          ");
+  // Keep the GIN lookup parameterized by the term, independent of the folder join.
+  // Otherwise PostgreSQL can choose the folder index and re-tokenize every body.
+  const indexedBodyCandidates = `
+    CROSS JOIN LATERAL (
+      SELECT c.id FROM cards c WHERE ${contains(cardSearchBody)}
+      OFFSET 0
+    ) body
+    JOIN text_scope c ON c.id = body.id
+  `;
+  return `
+    WITH search_terms AS MATERIALIZED (
+      SELECT token, ${indexed ? "NULLIF(text_search_terms(token), ARRAY[]::text[])" : "NULL::text[]"} AS terms,
+        CASE WHEN token ~ '^[1-9][0-9]{0,8}$' THEN token::int END AS number
+      FROM unnest($1::text[]) AS input(token)
+    ),
+    tokens AS MATERIALIZED (
+      SELECT *, ${indexed ? indexedFieldPatterns : "NULL::text[]"} AS field_patterns
+      FROM search_terms
+    ),
+    scope AS NOT MATERIALIZED (
+      SELECT c.*, f.name AS folder_name, (c.archived OR ($7::boolean AND f.archived)) AS search_archived
+      FROM cards c JOIN folders f ON f.id = c.folder_id
+      WHERE c.folder_id NOT IN ('claude', 'llm')
+        AND ($3::text IS NULL OR c.folder_id = $3)
+        AND ($4::text[] IS NULL OR c.status = ANY($4))
+        AND ($5::text[] IS NULL OR c.folder_id = ANY($5))
+        AND ($9::boolean OR c.status NOT IN ('done', 'cancelled'))
+        AND ($6::boolean OR (c.archived = FALSE AND (NOT $7::boolean OR f.archived = FALSE))
+          OR ($8::boolean AND c.number = $2::int))
+    ),
+    text_scope AS NOT MATERIALIZED (
+      SELECT * FROM scope WHERE $6::boolean OR NOT search_archived
+    ),
+    matches AS (
+      SELECT c.id, t.token, 0 AS priority FROM tokens t JOIN scope c ON c.number = t.number
+      UNION ALL
+      SELECT c.id, t.token, 1 FROM tokens t CROSS JOIN text_scope c WHERE ${titleSubstring}
+      ${indexed ? `UNION ALL
+      SELECT c.id, t.token, 1 FROM tokens t CROSS JOIN text_scope c WHERE ${contains("c.title")}` : ""}
+      UNION ALL
+      SELECT c.id, t.token, field.priority FROM tokens t
+      ${indexed ? indexedBodyCandidates : "CROSS JOIN text_scope c"}
+      CROSS JOIN LATERAL (
+        SELECT CASE ${corePriority} END AS priority
+        OFFSET 0
+      ) field
+      WHERE field.priority IS NOT NULL
+      UNION ALL
+      ${discussionMatches}
+    ),
+    scores AS (
+      SELECT id, count(DISTINCT token) AS matched_token_count, min(priority) AS best_priority
+      FROM matches GROUP BY id
+    ),
+    ranked AS (
+      SELECT scores.*, c.updated_at,
+        COALESCE(c.number = $2, FALSE) AS exact_number_pin,
+        LEAST(best_priority, CASE WHEN best_priority <= 6 THEN 2 ELSE 3 END) AS field_tier,
+        CASE WHEN c.search_archived THEN 2 WHEN c.status IN ('done', 'cancelled') THEN 1 ELSE 0 END AS lifecycle_tier,
+        bool_or(matched_token_count = cardinality($1::text[])) OVER () AS has_and_match
+      FROM scores JOIN scope c USING (id)
+    ),
+    winners AS MATERIALIZED (
+      SELECT * FROM ranked WHERE NOT has_and_match OR matched_token_count = cardinality($1::text[])
+      ORDER BY exact_number_pin DESC, matched_token_count DESC, field_tier, lifecycle_tier,
+        best_priority, updated_at DESC, id DESC
+      LIMIT $10
+    )
+    SELECT c.id, c.number, c.folder_id, c.folder_name, c.title, c.status, c.now,
+      c.assignee_kind, c.assignee_agent_id, c.assignee_session_id, c.assignee_user_id,
+      c.updated_at, c.search_archived AS archived, w.exact_number_pin,
+      (ARRAY[${cardSearchSources.map((source) => `'${source}'`).join(", ")}])[w.best_priority + 1] AS match_source,
+      COALESCE(CASE w.best_priority
+        WHEN 0 THEN COALESCE(NULLIF(c.now->>'text', ''), NULLIF(c.request, ''), '#' || c.number)
+        WHEN 1 THEN c.title
+        WHEN 2 THEN (SELECT card_items_search_text(jsonb_build_array(entry.item))
+          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(c.items) = 'array' THEN c.items ELSE '[]'::jsonb END)
+            WITH ORDINALITY AS entry(item, position)
+          WHERE EXISTS (SELECT 1 FROM tokens t WHERE ${match("card_items_search_text(jsonb_build_array(entry.item))")})
+          ORDER BY entry.position LIMIT 1)
+        ${coreFields.slice(1).map((field, i) => `WHEN ${i + 3} THEN ${field}`).join("\n        ")}
+        WHEN 7 THEN (SELECT ${questionSearchBody} FROM card_questions q WHERE q.card_id = c.id
+          AND EXISTS (SELECT 1 FROM tokens t WHERE ${match(questionSearchBody)})
+          ORDER BY (q.withdrawn_at IS NOT NULL), q.asked_at DESC, q.id DESC LIMIT 1)
+        WHEN 9 THEN (SELECT ${reportSearchBody} FROM card_reports r WHERE r.card_id = c.id
+          AND EXISTS (SELECT 1 FROM tokens t WHERE ${match(reportSearchBody)})
+          ORDER BY r.created_at DESC, r.id DESC LIMIT 1)
+        ELSE (SELECT m.body FROM card_comments m WHERE m.card_id = c.id
+          AND (m.kind = 'note') = (w.best_priority = 8)
+          AND EXISTS (SELECT 1 FROM tokens t WHERE ${match("m.body")})
+          ORDER BY m.created_at DESC, m.id DESC LIMIT 1)
+      END, '') AS snippet_text
+    FROM winners w JOIN scope c USING (id)
+    ORDER BY w.exact_number_pin DESC, w.matched_token_count DESC, w.field_tier, w.lifecycle_tier,
+      w.best_priority, w.updated_at DESC, w.id DESC
+  `;
 }

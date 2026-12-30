@@ -36,18 +36,16 @@ export function SettingsContent({
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeSettingsStyles(t), [t]);
-  const {
-    serverUrl,
-    serverType,
-    setSettings,
-    nodeId,
-    setNodeId,
-    appearance,
-    wallpaper,
-    setWallpaper,
-    setWallpaperMode,
-    applyUserPreferences,
-  } = useSettingsStore();
+  const serverUrl = useSettingsStore((state) => state.serverUrl);
+  const serverType = useSettingsStore((state) => state.serverType);
+  const setSettings = useSettingsStore((state) => state.setSettings);
+  const nodeId = useSettingsStore((state) => state.nodeId);
+  const setNodeId = useSettingsStore((state) => state.setNodeId);
+  const appearance = useSettingsStore((state) => state.appearance);
+  const wallpaper = useSettingsStore((state) => state.wallpaper);
+  const setWallpaper = useSettingsStore((state) => state.setWallpaper);
+  const setWallpaperMode = useSettingsStore((state) => state.setWallpaperMode);
+  const applyUserPreferences = useSettingsStore((state) => state.applyUserPreferences);
   const jwt = useAuthStore((state) => state.jwt);
   const [urlInput, setUrlInput] = useState(serverUrl);
   const [typeInput, setTypeInput] = useState<ServerType>(serverType);

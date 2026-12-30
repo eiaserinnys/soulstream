@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type {
   EventIngressRejectionCode,
   EventCanonicalSessionProjection,
@@ -57,6 +58,10 @@ export type NodeEventIngressControllerOptions = {
 
 export class NodeEventIngressController {
   private tail: Promise<void> = Promise.resolve();
+  private readonly coalescible = new Map<string, Set<{
+    firstSeq: number;
+    frame: Record<string, unknown>;
+  }>>();
   private accepting = true;
   private readonly watchdog: EventIngressFrameWatchdog;
 
@@ -67,15 +72,31 @@ export class NodeEventIngressController {
   }
 
   /**
-   * A received frame is processed exactly once.
-   *
-   * The node owns the durable copy of this batch and is the only party that
-   * may resend it. Retrying orch's in-memory copy would make two owners of one
-   * retry, and both would eventually acknowledge — the second ACK reaching a
-   * pump that has already retired the batch.
+   * Coalesce identical pending frames while their response can still follow
+   * the worker's window order. A retryable rejection rewinds that window.
+   * The worker ignores tail ACKs before the retried head, so a newly queued
+   * head makes older tail copies ineligible to absorb resends.
    */
   enqueue(frame: Record<string, unknown>): void {
     if (!this.accepting) return;
+    const streamId = frame.stream_id;
+    const firstSeq = frame.first_seq;
+    const entry = typeof firstSeq === "number" && Number.isSafeInteger(firstSeq)
+      ? { firstSeq, frame }
+      : undefined;
+    if (typeof streamId === "string" && entry) {
+      const candidates = this.coalescible.get(streamId) ?? new Set();
+      // Matching coordinates alone do not prove a resend. Let validation and
+      // durable receipt handling see any frame whose content differs.
+      for (const candidate of candidates) {
+        if (candidate.firstSeq === entry.firstSeq && isDeepStrictEqual(candidate.frame, frame)) return;
+      }
+      for (const candidate of candidates) {
+        if (candidate.firstSeq > entry.firstSeq) candidates.delete(candidate);
+      }
+      candidates.add(entry);
+      this.coalescible.set(streamId, candidates);
+    }
     this.tail = this.tail.then(async () => await this.process(frame)).catch((error) => {
       this.options.logError(error, "Event ingress controller failed");
       try {
@@ -91,6 +112,11 @@ export class NodeEventIngressController {
       } catch (sendError) {
         this.options.logError(sendError, "Event ingress transient failure report failed");
       }
+    }).finally(() => {
+      if (typeof streamId !== "string" || !entry) return;
+      const candidates = this.coalescible.get(streamId);
+      candidates?.delete(entry);
+      if (candidates?.size === 0) this.coalescible.delete(streamId);
     });
   }
 

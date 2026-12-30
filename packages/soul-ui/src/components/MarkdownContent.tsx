@@ -30,6 +30,11 @@ import {
   type ChatImageRole,
 } from "../lib/chat-markdown-images";
 
+// rehype-highlight builds a language registry on initialization. Reuse the
+// transformer, while each render still owns its syntax tree and file.
+const highlight = rehypeHighlight();
+const sharedHighlight = () => highlight;
+
 const keepLocalFileLinks: UrlTransform = (url, key) =>
   key === "href" && isLocalFileHref(url) ? url : defaultUrlTransform(url);
 
@@ -182,7 +187,7 @@ export const MarkdownContent = memo(function MarkdownContent({
       <MarkdownRenderContext.Provider value={{ readContext, onImageClick, imageModel, metadataByImage, onImageMetadata, openViewer }}>
       <ReactMarkdown
         remarkPlugins={remarkPlugins}
-        rehypePlugins={[rehypeHighlight]}
+        rehypePlugins={[sharedHighlight]}
         components={selectedComponents}
         urlTransform={keepLocalFileLinks}
       >

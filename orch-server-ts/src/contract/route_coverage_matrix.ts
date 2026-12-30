@@ -28,6 +28,7 @@ import { handoverRequirements } from "../admin/agent_owners_routes.js";
 import { librarianAuth } from "../librarian/librarian.js";
 import { coordinatorSettingsRouteAuthRequirements } from "../session/coordinator_settings_routes.js";
 import { cardDispatchSettingsRouteAuthRequirements } from "../cards/card_dispatch_settings_routes.js";
+import { automationSettingsRouteAuthRequirements } from "../automation/routes.js";
 import { atomRouteAuthRequirements } from "../atom/atom_routes.js";
 import { atomConnectionRequirements } from "../atom/atom_connection_routes.js";
 import { attachmentRouteAuthRequirements } from "../attachments/attachment_routes.js";
@@ -110,6 +111,7 @@ export const routeCoverageOwners = [
   {owner:"librarian.settings",authRequirements:librarianAuth},
   {owner:"coordinator.settings",authRequirements:coordinatorSettingsRouteAuthRequirements},
   {owner:"cards.settings",authRequirements:cardDispatchSettingsRouteAuthRequirements},
+  {owner:"automation.settings",authRequirements:automationSettingsRouteAuthRequirements},
   { owner: "admin.users", authRequirements: { ...adminUsersRouteAuthRequirements, ...handoverRequirements, ...placementRequirements, ...r2SettingsRouteAuthRequirements, ...archiveStorageRouteAuthRequirements, ...archiveRunRouteAuthRequirements } },
   { owner: "admin.atom", authRequirements: atomConnectionRequirements },
   { owner: "atom", authRequirements: atomRouteAuthRequirements },

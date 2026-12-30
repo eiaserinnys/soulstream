@@ -15,6 +15,7 @@ const requests: Array<{ url: string; resolve(response: Response): void }> = [];
 const request: typeof fetch = async input => {
   const url = String(input);
   if (url.includes("search-index-retention")) return jsonResponse({});
+  if (url.startsWith("/api/cards/search?")) return jsonResponse({ results: [], truncated: false });
   return new Promise(resolve => requests.push({ url, resolve }));
 };
 const render = (open = true) => view.render(

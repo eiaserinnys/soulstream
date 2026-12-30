@@ -17,7 +17,13 @@ import {
 import { Search, X } from "lucide-react";
 import {
   type ChatFocusTarget,
+  type CardSearchHit,
 } from "@soulstream/search-contract";
+import { CARD_STATUSES } from "../../../packages/wire-schema/generated/typescript/index";
+import { cardStatusLabel } from "@seosoyoung/soul-ui/cards/card-display";
+import { useCardSearch } from "../hooks/useCardSearch";
+import { SearchCardRow } from "./search/SearchCardRow";
+import { SearchCardPreview } from "./search/SearchCardPreview";
 import { useSessionSearch } from "../hooks/useSessionSearch";
 import { useSearchSessionStore } from "../lib/search-session-store";
 import { EdgeResizer } from "./EdgeResizer";
@@ -96,6 +102,50 @@ export function V3SearchModal({
   const trackUiEvent = useUiEventTracker();
   const markEntry = useUiEventEntryMarker();
   const compact = useCompactSearchDesk();
+
+  const [cardStatuses, setCardStatuses] = useState<Array<typeof CARD_STATUSES[number]>>([]);
+  const [includeClosed, setIncludeClosed] = useState(true);
+  const [includeArchived, setIncludeArchived] = useState<boolean>();
+  const [cardSelection, setCardSelection] = useState<string | null>(null);
+  const cardScope = scope === "cards";
+  const showCards = scope === "all" || cardScope;
+  const cardSearch = useCardSearch(open && showCards, {
+    q: query,
+    limit: cardScope ? 25 : 5,
+    folderId: filters.folderId,
+    statuses: cardStatuses,
+    includeClosed,
+    includeArchived,
+  }, request);
+  const cardRows = cardSearch.data?.results ?? [];
+  const selectedCard = cardRows.find(hit => hit.id === cardSelection)
+    ?? (cardScope || cardSelection === null ? cardRows[0] : undefined);
+
+  async function openCard(hit: CardSearchHit) {
+    const href = "/?" + new URLSearchParams({ card: hit.id });
+    if (await onOpenTarget?.({ kind: "card", cardId: hit.id }, href)) {
+      onOpenChange(false);
+    }
+  }
+
+  const cardFilters = showCards ? [
+    ...cardStatuses.map(status => ({
+      key: status,
+      label: cardStatusLabel({ status, blockedKind: null }, t),
+      clear: () => setCardStatuses(current => current.filter(value => value !== status)),
+    })),
+    ...(!includeClosed ? [{
+      key: "card-closed",
+      label: t("cards.hideCompletedAndCancelled"),
+      clear: () => setIncludeClosed(true),
+    }] : []),
+    ...(includeArchived !== undefined ? [{
+      key: "card-archived",
+      label: includeArchived ? t("admin.search.includeArchived")
+        : t("admin.search.filterExcluded", { label: t("cards.archived") }),
+      clear: () => setIncludeArchived(undefined),
+    }] : []),
+  ] : [];
 
   const [retentionDays, setRetentionDays] = useState<number | null>(null);
   const [expandedSessions, setExpandedSessions] = useState<readonly string[]>([]);
@@ -184,6 +234,10 @@ export function V3SearchModal({
 
   useEffect(() => {
     if (!open || !stale) return;
+    if (scope === "cards") {
+      clear();
+      return;
+    }
     setExpandedSessions([]);
     if (listRef.current) listRef.current.scrollTop = 0;
     setDeskScrollTop(0);
@@ -219,6 +273,10 @@ export function V3SearchModal({
     setSource({ status: "idle" });
   }, [selectedRow?.session_id, selectedMatch?.source, selectedMatch?.event_id, query]);
 
+  useEffect(() => {
+    setCardSelection(null);
+  }, [query, filters, cardStatuses, includeClosed, includeArchived]);
+
   const previousIndex = useRef(context.rowIndex);
   useEffect(() => {
     if (previousIndex.current !== context.rowIndex && selectedRow) {
@@ -226,6 +284,12 @@ export function V3SearchModal({
     }
     previousIndex.current = context.rowIndex;
   }, [context.rowIndex, selectedRow]);
+
+  useEffect(() => {
+    if (selectedCard && cardSelection) {
+      listRef.current?.querySelector(".search-desk-row[data-active]")?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [selectedCard, cardSelection]);
 
   const selectRow = (rowIndex: number) => {
     selectTarget(rowIndex, 0);
@@ -335,7 +399,7 @@ export function V3SearchModal({
         <div className="search-desk">
           <div className="search-desk-scopes" role="group" aria-label={t("admin.search.team.mode")}>
             <Button variant={team ? "ghost" : "secondary"} aria-pressed={!team} onClick={() => setTeam(false)}>
-              {t("admin.search.team.sessions")}
+              {t("admin.search.modeWorkspace")}
             </Button>
             <Button variant={team ? "secondary" : "ghost"} aria-pressed={team} onClick={() => setTeam(true)}>
               {t("admin.search.team.knowledge")}
@@ -352,12 +416,41 @@ export function V3SearchModal({
                 unstyled
                 ref={attachInput}
                 value={query}
-                placeholder={t("admin.search.placeholder")}
-                aria-label={t("admin.search.placeholder")}
-                onChange={(event) => setQuery(event.target.value)}
+                placeholder={t(cardScope ? "admin.search.placeholderCards" : scope === "all" ? "admin.search.placeholderAll" : "admin.search.placeholder")}
+                aria-label={t(cardScope ? "admin.search.placeholderCards" : "admin.search.placeholder")}
+                onChange={(event) => {
+                  setCardSelection(null);
+                  setQuery(event.target.value);
+                }}
                 onKeyDown={(event) => {
                   if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-                  if (waiting || showRecents) return;
+                  if (event.key === "Enter" && cardSearch.jump(openCard)) {
+                    event.preventDefault();
+                    return;
+                  }
+                  if (event.key === "Enter" && selectedCard) {
+                    event.preventDefault();
+                    void openCard(selectedCard);
+                    return;
+                  }
+                  if ((cardScope || selectedCard) && (event.key === "ArrowDown" || event.key === "ArrowUp") && cardRows.length) {
+                    event.preventDefault();
+                    const index = cardRows.findIndex(hit => hit.id === selectedCard?.id);
+                    const next = index + (event.key === "ArrowDown" ? 1 : -1);
+                    if (!cardScope && next === cardRows.length && selectedRow) {
+                      setCardSelection("");
+                      selectTarget(0, 0);
+                    } else {
+                      setCardSelection(cardRows[Math.max(0, Math.min(next, cardRows.length - 1))].id);
+                    }
+                    return;
+                  }
+                  if (cardScope && event.key === "Enter" && cardSearch.error) {
+                    event.preventDefault();
+                    cardSearch.retry();
+                    return;
+                  }
+                  if (cardScope || waiting || showRecents) return;
                   if (event.key === "Enter" && error) {
                     event.preventDefault();
                     retry();
@@ -367,8 +460,13 @@ export function V3SearchModal({
                   } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                     if (context.rows.length === 0) return;
                     event.preventDefault();
+                    if (event.key === "ArrowUp" && context.rowIndex <= 0 && cardRows.length) {
+                      setCardSelection(cardRows[cardRows.length - 1].id);
+                      return;
+                    }
                     const delta = event.key === "ArrowDown" ? 1 : -1;
                     const next = Math.min(Math.max(context.rowIndex + delta, 0), context.rows.length - 1);
+                    setCardSelection("");
                     selectTarget(next, 0);
                   }
                 }}
@@ -392,31 +490,57 @@ export function V3SearchModal({
               filters={filters}
               catalog={catalog}
               onChange={setFilters}
-              onReset={() => setFilters(cloneDefaultFilters())}
+              onReset={() => {
+                setFilters(cardScope ? { folderId: null } : cloneDefaultFilters());
+                if (showCards) {
+                  setCardStatuses([]);
+                  setIncludeClosed(true);
+                  setIncludeArchived(undefined);
+                }
+              }}
+              cardFilterCount={cardFilters.length}
+              cardControls={cardScope && <>
+                <fieldset className="search-desk-filter-group">
+                  <legend>{t("admin.search.filterStatus")}</legend>
+                  {CARD_STATUSES.map(status => <label key={status} className="search-desk-toggle">
+                    <input type="checkbox" name="card-status" value={status} checked={cardStatuses.includes(status)}
+                      onChange={event => {
+                        const checked = event.target.checked;
+                        setCardStatuses(current => checked ? [...current, status] : current.filter(value => value !== status));
+                      }} />
+                    {cardStatusLabel({ status, blockedKind: null }, t)}
+                  </label>)}
+                  <label className="search-desk-toggle">
+                    <input name="hide-closed" type="checkbox" checked={!includeClosed} onChange={event => setIncludeClosed(!event.target.checked)} />
+                    {t("cards.hideCompletedAndCancelled")}
+                  </label>
+                </fieldset>
+                <label className="search-desk-toggle">
+                  <input name="include-archived" type="checkbox" checked={includeArchived === true} onChange={event => setIncludeArchived(event.target.checked)} />
+                  {t("admin.search.includeArchived")}
+                </label>
+              </>}
             />
           </div>
           <div className="search-desk-scopes" role="group" aria-label={t("admin.search.scopeLabel")}>
             {([
               ["all", "admin.search.scopeAll"],
-              ["sessions", "admin.search.scopeNames"],
+              ["cards", "admin.search.scopeCards"],
+              ["sessions", "admin.search.scopeSessions"],
               ["messages", "admin.search.scopeMessages"],
             ] as const).map(([value, labelKey]) => (
               <Button
                 key={value}
                 variant={scope === value ? "secondary" : "ghost"}
                 aria-pressed={scope === value}
-                onClick={() => setScope(value)}
+                onClick={() => { setCardSelection(null); setScope(value); }}
               >
                 {t(labelKey)}
               </Button>
             ))}
           </div>
-          <SearchDeskActiveFilters
-            scope={scope}
-            filters={filters}
-            catalog={catalog}
-            onChange={setFilters}
-          />
+          <SearchDeskActiveFilters scope={scope} filters={filters} catalog={catalog} onChange={setFilters}
+            cardFilters={cardFilters} />
           <div
             className="search-desk-body"
             data-compact={compact || undefined}
@@ -427,6 +551,33 @@ export function V3SearchModal({
               ref={attachList}
               onScroll={(event) => setDeskScrollTop(event.currentTarget.scrollTop)}
             >
+              {showCards && !showRecents && (
+                <>
+                  {!cardScope && (cardRows.length > 0 || cardSearch.loading || cardSearch.error) && (
+                    <h2 className="search-desk-section-label">{t("admin.search.sectionCards")}</h2>
+                  )}
+                  {cardSearch.loading && <FrameLoading label={t("admin.search.loading")} />}
+                  {cardSearch.error && <div className="search-desk-notice" role="alert">
+                    {t("admin.search.cardSearchFailed")}
+                    <Button variant="outline" onClick={cardSearch.retry}>{t("admin.search.retry")}</Button>
+                  </div>}
+                  {cardRows.map(hit => <SearchCardRow key={hit.id} hit={hit} query={query}
+                    active={hit === selectedCard} showFolder={filters.folderId === null}
+                    onSelect={() => {
+                      cardSearch.cancelJump();
+                      if (compact) void openCard(hit);
+                      else { setCardSelection(hit.id); focusSearchInput(); }
+                    }} />)}
+                  {!cardScope && cardSearch.data?.truncated && <Button variant="ghost" onClick={() => { setScope("cards"); focusSearchInput(); }}>
+                    {t("admin.search.showAllCardMatches")}
+                  </Button>}
+                  {cardScope && cardSearch.data && !cardRows.length && <p className="search-desk-notice">{t("admin.search.empty")}</p>}
+                  {!cardScope && cardRows.length > 0 && <h2 className="search-desk-section-label">{t("admin.search.sectionSessions")}</h2>}
+                </>
+              )}
+              {cardScope && (showRecents || cardSearch.data?.results.length === 0) && (
+                <p className="search-desk-notice">{t("admin.search.cardBodyHint")}</p>
+              )}
               {showRecents ? (
                 <SearchDeskRecents
                   recentQueries={recentQueries}
@@ -444,7 +595,7 @@ export function V3SearchModal({
                   onOpenSession={openRecentSession}
                   onSelectFolder={(folderId) => setFilters({ folderId })}
                 />
-              ) : waiting ? (
+              ) : cardScope ? null : waiting ? (
                 <FrameLoading label={t("admin.search.loading")} />
               ) : error !== null ? (
                 <div className="search-desk-notice" role="alert">
@@ -466,10 +617,10 @@ export function V3SearchModal({
                     namePending={row.session === null && namePending(row.session_id)}
                     folderName={folderNameOf(knownSessions.get(row.session_id))}
                     showFolder={filters.folderId === null}
-                    active={index === context.rowIndex}
+                    active={!selectedCard && index === context.rowIndex}
                     selectedMatchIndex={index === context.rowIndex ? context.matchIndex : 0}
                     expanded={expandedSessions.includes(row.session_id)}
-                    onSelect={selectRow}
+                    onSelect={(index) => { cardSearch.cancelJump(); setCardSelection(""); selectRow(index); }}
                     onConfirm={(rowIndex, matchIndex) => {
                       if (!compact) confirmRow(rowIndex, matchIndex);
                     }}
@@ -480,13 +631,13 @@ export function V3SearchModal({
                   />
                 ))
               )}
-              {searchIncomplete && !showRecents ? (
+              {!cardScope && searchIncomplete && !showRecents ? (
                 <p className="search-desk-notice">{t("admin.search.lexicalTimeout")}</p>
               ) : null}
-              {expansionPending && !showRecents && !waiting ? (
+              {!cardScope && expansionPending && !showRecents && !waiting ? (
                 <p className="search-desk-notice">{t("admin.search.expanding")}</p>
               ) : null}
-              {showRetention ? (
+              {!cardScope && showRetention ? (
                 <p className="search-desk-notice" data-search-retention-notice="">
                   {filters.eventCategories.includes("thinking")
                     ? t("admin.search.toolRetentionNotice", { days: retentionDays })
@@ -494,7 +645,7 @@ export function V3SearchModal({
                 </p>
               ) : null}
             </div>
-            {compact || !selectedRow ? null : (
+            {compact || (!selectedCard && (!selectedRow || cardScope)) ? null : (
               <>
                 <EdgeResizer
                   testId="search-desk-resizer"
@@ -513,7 +664,7 @@ export function V3SearchModal({
                   }}
                   onReset={() => setSplit(0)}
                 />
-                <SearchDeskPreview
+                {selectedCard ? <SearchCardPreview hit={selectedCard} query={query} onOpen={() => { void openCard(selectedCard); }} /> : selectedRow && <SearchDeskPreview
                   row={selectedRow}
                   query={query}
                   scope={scope}
@@ -524,7 +675,7 @@ export function V3SearchModal({
                   source={source}
                   onOpen={() => confirmRow(context.rowIndex, context.matchIndex)}
                   onViewSource={() => { void viewSource(); }}
-                />
+                />}
               </>
             )}
           </div>

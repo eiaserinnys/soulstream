@@ -234,6 +234,7 @@ export function DialoguesSamples({
           request={api.request}
           sessions={[{ ...reviewSession, folderId: dialoguesFolders[0]?.id ?? null }]}
           onOpenChange={openChange}
+          onOpenTarget={async () => { done("검색 카드 열기"); return true; }}
           onOpenSession={() => done("검색 세션 열기")}
         />
       </SessionMenuOwnerProvider>

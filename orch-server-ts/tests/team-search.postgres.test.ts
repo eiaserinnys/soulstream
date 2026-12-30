@@ -4,20 +4,20 @@ import { isPersistentJevCandidatesDebugEvent } from "@soulstream/wire-schema/per
 import { recallWords } from "../src/persistent-context/recall_words.js";
 import { resolveEventTypes } from "../src/runtime/live_cogito_search_helpers.js";
 import { buildSearchPreview } from "@soulstream/search-contract";
-import { afterAll, beforeAll, expect, it } from "vitest";
-import Fastify from "fastify";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import Fastify, { type FastifyInstance } from "fastify";
 import { openIsolatedPostgres, type IsolatedPostgres } from "./isolated_postgres_harness.js";
 import { createLiveCogitoSearchProvider } from "../src/runtime/live_cogito_search_provider.js";
 import { createLiveSearchDbConnectionFactory, type LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardMcpReadService } from "../src/cards/card_mcp_read.js";
-import { registerTeamSearch } from "../src/cogito/team_search_routes.js";
+import { registerTeamSearch, type TeamSearchOptions } from "../src/cogito/team_search_routes.js";
 import { searchText, textQuery } from "../src/search/team_text.js";
 import { searchSessions } from "../src/search/team_sessions.js";
 import { collect, merge, teamSearch } from "../src/search/team_search.js";
 
 let db: IsolatedPostgres;
-const app = Fastify();
+const app = Fastify({ forceCloseConnections: true });
 beforeAll(async () => {
   db = await openIsolatedPostgres({ max: 4 });
   const { sql, url } = db;
@@ -42,7 +42,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await db?.cleanup();
-});
+}, 30000);
 
 async function seed(id: string) {
   const { sql } = db;
@@ -562,4 +562,67 @@ it("recalls title-only pages and keeps a block found by a later word", async () 
   expect(pages?.find(hit => hit.page_id === "t1")).not.toHaveProperty("block_id");
   expect(pages).toContainEqual(expect.objectContaining({ page_id: "t2", block_id: "b2" }));
   expect(isPersistentJevCandidatesDebugEvent({ type: "debug", kind: "persistent_jev_candidates", observation })).toBe(true);
+});
+
+it("cancels document, page and session queries when the client disconnects", async () => {
+  const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+  const url = origin + "/api/team-search?q=needle";
+  const headers = { person: "a" };
+  await db.sql.begin(async tx => {
+    await tx`LOCK TABLE markdown_documents, blocks, event_search_postings IN ACCESS EXCLUSIVE MODE`;
+    const waiting = async () => (await tx`
+      SELECT DISTINCT relation FROM pg_locks WHERE NOT granted
+      AND relation IN ('markdown_documents'::regclass, 'blocks'::regclass, 'event_search_postings'::regclass)
+    `).length;
+    const controller = new AbortController();
+    const response = fetch(url, { headers, signal: controller.signal }).catch(error => error.name);
+    try {
+      await expect.poll(waiting, { timeout: 3000 }).toBe(3);
+      controller.abort();
+      expect(await response).toBe("AbortError");
+      await expect.poll(waiting).toBe(0);
+    } finally {
+      controller.abort();
+    }
+  });
+  const retry = await fetch(url, { headers });
+  expect(retry.status).toBe(200);
+  const data = await retry.json() as { sources: { kind: string }[] };
+  expect(data.sources.filter(s => s.kind !== "atom"))
+    .toEqual(Array(4).fill(expect.objectContaining({ status: "complete" })));
+}, 30000);
+
+it("cancels blocked card SQL when the client disconnects", async () => {
+  const origin = app.server.listening ? app.listeningOrigin : await app.listen({ host: "127.0.0.1", port: 0 });
+  const controller = new AbortController();
+  await db.sql.begin(async tx => {
+    await tx`LOCK TABLE card_comments IN ACCESS EXCLUSIVE MODE`;
+    const blockedCardReads = async () => (await tx`
+      SELECT pid FROM pg_locks WHERE NOT granted AND relation = 'card_comments'::regclass
+    `).length;
+    const response = fetch(`${origin}/api/team-search?q=needle`, {
+      headers: { person: "a" }, signal: controller.signal,
+    }).catch(error => error.name);
+    try {
+      await expect.poll(blockedCardReads, { timeout: 3000 }).toBe(1);
+      controller.abort();
+      expect(await response).toBe("AbortError");
+      await expect.poll(blockedCardReads).toBe(0);
+    } finally {
+      controller.abort();
+    }
+  });
+}, 30000);
+
+it.each(["request aborted", "reply destroyed"])("skips search when the %s before route entry", async (condition) => {
+  const register = vi.fn();
+  const person = vi.fn();
+  registerTeamSearch({ get: register } as unknown as FastifyInstance, { person } as unknown as TeamSearchOptions);
+  const handler = register.mock.calls[0]![1];
+  const request = { query: { q: "needle" }, headers: {}, raw: { aborted: condition === "request aborted", once: vi.fn() } };
+  const reply = { raw: { destroyed: condition === "reply destroyed", once: vi.fn() } };
+  expect(await handler(request, reply)).toBe(reply);
+  expect(person).not.toHaveBeenCalled();
+  expect(request.raw.once).not.toHaveBeenCalled();
+  expect(reply.raw.once).not.toHaveBeenCalled();
 });

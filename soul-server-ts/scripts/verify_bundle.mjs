@@ -7,6 +7,7 @@ const distRoot = resolve(packageRoot, process.env.SOUL_DIST_DIR ?? "dist");
 const steps = [
   ["--test", "--test-timeout=60000", "../scripts/verify-workspace-bundle.test.mjs", "scripts/verify_build_gate_contract.test.mjs"],
   ["../scripts/verify-workspace-bundle.mjs", distRoot],
+  ["../scripts/verify-bundle-load.mjs", resolve(distRoot, "runner")],
   ["scripts/verify_runner_release_isolation.mjs"],
 ];
 for (const args of steps) {

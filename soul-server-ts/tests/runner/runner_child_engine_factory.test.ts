@@ -124,7 +124,7 @@ describe("createRunnerChildEngine Codex shell hook", () => {
       codexAdapterMode: "app-server",
       codexCliPath: codex.path,
     });
-    const engine = createRunnerChildEngine(config, { call: vi.fn() } as never, pino({ level: "silent" }));
+    const engine = await createRunnerChildEngine(config, { call: vi.fn() } as never, pino({ level: "silent" }));
 
     try {
       expect(await codex.runHook("gh pr merge 1")).toContain('"permissionDecision":"deny"');
@@ -179,7 +179,7 @@ describe("createRunnerChildEngine Claude account service bridge", () => {
     });
     const outbox = await RunnerSqliteEventOutbox.create(config.paths.databasePath);
     outbox.close();
-    const engine = createRunnerChildEngine(config, { call: hostCall } as never, pino({ level: "silent" }));
+    const engine = await createRunnerChildEngine(config, { call: hostCall } as never, pino({ level: "silent" }));
     const accountPort = (engine as unknown as {
       claudeAccountTurnPort: {
         select(input: object): Promise<unknown>;
@@ -285,7 +285,7 @@ describe("createRunnerChildEngine Claude account service bridge", () => {
       { pool_exhausted: true, available_count: 0, earliest_available_at: null },
     ];
     const hostCall = vi.fn(async () => responses.shift());
-    const engine = createRunnerChildEngine(
+    const engine = await createRunnerChildEngine(
       config,
       { call: hostCall } as never,
       pino({ level: "silent" }),
@@ -359,7 +359,7 @@ describe("createRunnerChildEngine Claude account service bridge", () => {
       codexHome: null,
       rolloutRoot: null,
     });
-    const engine = createRunnerChildEngine(
+    const engine = await createRunnerChildEngine(
       config,
       { call: hostCall } as never,
       pino({ level: "silent" }),
@@ -436,7 +436,7 @@ describe("createRunnerChildEngine Claude account service bridge", () => {
       codexHome: null,
       rolloutRoot: null,
     });
-    const engine = createRunnerChildEngine(config, { call: hostCall } as never, pino({ level: "silent" }));
+    const engine = await createRunnerChildEngine(config, { call: hostCall } as never, pino({ level: "silent" }));
     const internals = engine as unknown as {
       claudeAccountPoolEnabled: boolean;
       trackChildExit: boolean;

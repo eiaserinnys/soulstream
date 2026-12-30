@@ -14,7 +14,6 @@ import { createRollbackService } from "./rollback_service.js";
 import { assertSecretName, extractServerSecrets } from "./secret_refs.js";
 import {
   applyIconChange,
-  bindingTargetId,
   profileSnapshot,
   assertServerId,
   assertTransportNames,
@@ -26,6 +25,7 @@ import {
 } from "./service_shared.js";
 import { assertSandboxServerWrite, parseServerInput, parseWriteOptions } from "./server_validation.js";
 import {
+  bindingTargetId,
   type McpConfigView,
   type McpManagedNodeAck,
   type McpRevisionRecord,
@@ -117,12 +117,7 @@ export function createMcpCentralService(options: McpCentralServiceOptions) {
       }
 
       const extracted = extractServerSecrets(id, definition, nodeOverrides);
-      for (const [name, value] of extracted.secrets) {
-        await repository.upsertSecret(tx, name, value);
-      }
-      for (const [name, value] of Object.entries(parsed.inline_secrets ?? {})) {
-        await repository.upsertSecret(tx, name, value);
-      }
+      await repository.upsertSecrets(tx, new Map([...extracted.secrets, ...Object.entries(parsed.inline_secrets ?? {})]));
 
       await assertSandboxServerWrite(tx, candidate, others.find(server => server.id === "atom"), hostSecretNames());
 

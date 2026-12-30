@@ -1,3 +1,5 @@
+import { CARD_STATUSES } from "@soulstream/wire-schema";
+import { isPostgresStatementTimeout } from "../cogito/cogito_routes.js";
 import { isDirectPerson } from "../librarian/questions.js";
 import {folderPolicy} from "../board/board_access.js";
 import { randomUUID } from "node:crypto";
@@ -31,7 +33,7 @@ export const cardRouteAuthRequirements:Record<string,boolean>=Object.fromEntries
   ...mutations.map(([method,path])=>[`${method} ${path}`,true]),
   ["POST /api/cards/:id/detach-agents",true],
   ["POST /api/cards/:id/execute",true],["GET /api/cards/:id/execution",true],["POST /api/cards/:id/execution-settings",true],
-  ["GET /api/cards",true],["GET /api/cards/:id",true],["GET /api/cards/:id/reports",true],
+  ["GET /api/cards/search",true],["GET /api/cards",true],["GET /api/cards/:id",true],["GET /api/cards/:id/reports",true],
   ["GET /api/cards/:id/now-history",true],["GET /api/cards/:id/messages",true],["POST /api/cards/:id/messages",true],["GET /api/cards/:id/progress",true],
 ]);
 export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOptions) {
@@ -84,6 +86,55 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
       }catch(error){const failure=await cardMutationErrorResponse(options,()=>options.accessProvider.resolveAccess(request),error);return reply.code(failure.status).send(failure.body);}
     }});
   }
+  const searchQuery = z.object({
+    q: z.string().min(1).max(200).transform((value) => value.trim()).pipe(z.string().min(1)),
+    folderId: z.string().min(1).optional(),
+    status: z.string().transform((value) => value.split(",")).pipe(z.array(z.enum(CARD_STATUSES))).optional(),
+    includeClosed: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
+    includeArchived: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
+    limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(50)).optional(),
+  }).strict();
+  app.get("/api/cards/search", async (request, reply) => {
+    const parsed = searchQuery.safeParse(request.query);
+    if (!parsed.success) return reply.code(400).send({ detail: "Invalid card search filters" });
+    const filters = parsed.data;
+    const deadlineAt = Date.now() + 14900;
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    reply.raw.once("close", abort);
+    try {
+      const access = await options.accessProvider.resolveAccess(request);
+      const service = await options.cardServiceProvider!();
+      const allowedIds = await service.mcpRead.allowedSearchFolders(access, deadlineAt);
+      if (filters.folderId && (filters.folderId === "claude" || filters.folderId === "llm"
+        || (allowedIds !== null && !allowedIds.includes(filters.folderId)))) {
+        return reply.code(403).send({ detail: { error: { code: "FOLDER_ACCESS_DENIED", message: "Folder access denied" } } });
+      }
+      const search = await service.mcpRead.searchCards({
+        query: filters.q, folder_id: filters.folderId, limit: filters.limit,
+      }, allowedIds, {
+        matchMode: "indexed", archiveScope: "card_and_folder", allowPureNumberArchiveBypass: true,
+        includeArchived: filters.includeArchived, includeClosed: filters.includeClosed, statuses: filters.status,
+        deadlineAt, signal: controller.signal,
+      });
+      return {
+        ...search,
+        results: search.results.map(({
+          id, number, folderId, folderName, title, status, archived, now,
+          assigneeKind, assigneeAgentId, assigneeSessionId, updatedAt, matchSource, exactNumberPin, snippet,
+        }) => ({
+          id, number, folderId, folderName, title, status, archived, now,
+          assigneeKind, assigneeAgentId, assigneeSessionId, updatedAt, matchSource, exactNumberPin, snippet,
+        })),
+      };
+    } catch (error) {
+      if (isPostgresStatementTimeout(error)) return reply.code(504).send({ detail: "Search timed out" });
+      const failure = cardRouteErrorResponse(error);
+      return reply.code(failure.status).send(failure.body);
+    } finally {
+      reply.raw.off("close", abort);
+    }
+  });
   app.get<{ Querystring: { folderId?: string; status?: string } }>("/api/cards", async (request, reply) => {
     try {
       const body = await listCardRouteBody(options, request.query, () => options.accessProvider.resolveAccess(request));

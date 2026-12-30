@@ -1,7 +1,7 @@
 /**
  * restricted principal의 실제 MCP 표면(§4) — raw HTTP로 확인한다.
  *
- * - tools/list는 deny를 빼고 allow+guarded+inherit만 노출한다(122).
+ * - tools/list는 deny를 빼고 allow+guarded+inherit만 노출한다(123).
  * - deny 도구의 tools/call은 handler를 한 번도 실행하지 않는다.
  * - guard 실패는 orchestrator 전달 전에 MCP_POLICY_DENIED로 끝난다.
  * - caller_session_id 선언 도구는 인증된 restricted 세션으로 강제된다.
@@ -198,12 +198,12 @@ describe("restricted MCP tool surface", () => {
     await harness.server.close();
   });
 
-  it("lists only allow, guarded and inherit tools (122)", async () => {
+  it("lists only allow, guarded and inherit tools (123)", async () => {
     const payload = await rpc(harness.baseUrl, sessionId, `Bearer ${TOKEN_A}`, {
       jsonrpc: "2.0", method: "tools/list", params: {}, id: 2,
     });
     const names: string[] = (payload.result?.tools ?? []).map((tool: { name: string }) => tool.name);
-    expect(names).toHaveLength(122);
+    expect(names).toHaveLength(123);
     expect(names).toContain("ask_assistant");
     expect(names).toContain("ask_person");
     expect(names).toContain("librarian");
@@ -291,7 +291,7 @@ describe("restricted MCP surface in stateless mode", () => {
       const restrictedNames: string[] = (restricted.result?.tools ?? []).map(
         (tool: { name: string }) => tool.name,
       );
-      expect(restrictedNames).toHaveLength(122);
+      expect(restrictedNames).toHaveLength(123);
       expect(restrictedNames).not.toContain("delete_session");
 
       const full = await statelessRpc(harness.baseUrl, `Bearer ${KEY}`, {
@@ -300,7 +300,7 @@ describe("restricted MCP surface in stateless mode", () => {
       const fullNames: string[] = (full.result?.tools ?? []).map(
         (tool: { name: string }) => tool.name,
       );
-      expect(fullNames).toHaveLength(157);
+      expect(fullNames).toHaveLength(158);
       expect(fullNames).toContain("delete_session");
     } finally {
       if (harness.server.closeMcp) await harness.server.closeMcp();

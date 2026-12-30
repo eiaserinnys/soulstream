@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -30,7 +31,8 @@ function resolveLaunch(moduleUrl: string, nodeExecutable: string, flag: string):
   }
 
   const moduleDirectory = dirname(modulePath);
-  const runnerDirectory = basename(moduleDirectory) === "runner" || basename(modulePath) === "runner_entry.js"
+  const siblingEntry = join(moduleDirectory, "runner_entry.js");
+  const runnerDirectory = basename(moduleDirectory) === "runner" || basename(modulePath) === "runner_entry.js" || existsSync(siblingEntry)
     ? moduleDirectory
     : join(moduleDirectory, "runner");
   return { command: nodeExecutable, args: [join(runnerDirectory, "runner_entry.js"), flag] };

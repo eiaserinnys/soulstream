@@ -12,12 +12,13 @@ import {
   type SecretRow,
   type Sql,
 } from "./store_types.js";
-import type {
-  McpBindingRecord,
-  McpManagedNodeRecord,
-  McpProfileRecord,
-  McpRevisionRecord,
-  McpRevisionTarget,
+import {
+  bindingTargetId,
+  type McpBindingRecord,
+  type McpManagedNodeRecord,
+  type McpProfileRecord,
+  type McpRevisionRecord,
+  type McpRevisionTarget,
 } from "./types.js";
 
 export function createProfileStore() {
@@ -124,6 +125,37 @@ export function createProfileStore() {
       return rows[0] === undefined ? null : mapBinding(rows[0]);
     },
 
+    async writeBindings(sql: Sql, agentId: string, nodes: readonly string[], profileId: string | null) {
+      if (!nodes.length) return [];
+      const ids = sql.json([...nodes]);
+      const rows = profileId === null
+        ? await sql<BindingRow[]>`
+            DELETE FROM mcp_agent_bindings WHERE agent_id = ${agentId}
+              AND node_id IN (SELECT jsonb_array_elements_text(${ids}::jsonb))
+            RETURNING agent_id, node_id, mcp_profile_id, version`
+        : await sql<BindingRow[]>`
+            INSERT INTO mcp_agent_bindings (agent_id, node_id, mcp_profile_id)
+            SELECT ${agentId}, jsonb_array_elements_text(${ids}::jsonb), ${profileId}
+            ON CONFLICT (agent_id, node_id) DO UPDATE SET
+              mcp_profile_id = EXCLUDED.mcp_profile_id,
+              version = mcp_agent_bindings.version + 1, updated_at = NOW()
+            RETURNING agent_id, node_id, mcp_profile_id, version`;
+      const byNode = new Map(rows.map(row => [row.node_id, mapBinding(row)]));
+      const ordered = nodes.flatMap(id => byNode.get(id) ?? []);
+      const revisions = ordered.map(binding => ({
+        target_id: bindingTargetId(agentId, binding.node_id),
+        snapshot: profileId === null ? { ...binding, deleted: true } : binding,
+      }));
+      if (revisions.length) {
+        await sql`
+          INSERT INTO mcp_config_revisions (target, target_id, snapshot)
+          SELECT 'binding', item->>'target_id', item->'snapshot'
+          FROM jsonb_array_elements(${sql.json(revisions)}::jsonb) WITH ORDINALITY AS r(item, ord)
+          ORDER BY ord`;
+      }
+      return profileId === null ? [] : ordered;
+    },
+
     async upsertBinding(
       sql: Sql,
       agentId: string,
@@ -180,6 +212,15 @@ export function createProfileStore() {
         SELECT name, updated_at FROM mcp_secrets ORDER BY name ASC
       `;
       return rows.map((row) => ({ name: row.name, updated_at: iso(row.updated_at) }));
+    },
+
+    async upsertSecrets(sql: Sql, secrets: ReadonlyMap<string, string>): Promise<void> {
+      if (!secrets.size) return;
+      await sql`
+        INSERT INTO mcp_secrets (name, value)
+        SELECT key, value FROM jsonb_each_text(${sql.json(Object.fromEntries(secrets))}::jsonb)
+        ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+      `;
     },
 
     async upsertSecret(sql: Sql, name: string, value: string): Promise<void> {

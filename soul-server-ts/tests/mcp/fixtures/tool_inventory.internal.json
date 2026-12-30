@@ -461,6 +461,28 @@
     "name": "ask_person"
   },
   {
+    "description": "For personal assistants only. When search finds nothing, prepare a private question. Only the person can choose to share it with colleagues under their name.",
+    "execution": {
+      "taskSupport": "forbidden"
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "question": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "question"
+      ],
+      "type": "object"
+    },
+    "name": "ask_team"
+  },
+  {
     "annotations": {
       "destructiveHint": false,
       "idempotentHint": true,

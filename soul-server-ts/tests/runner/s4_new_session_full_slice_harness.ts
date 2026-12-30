@@ -1,15 +1,11 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { createHash } from "node:crypto";
 import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from
   "node:fs/promises";
-import { createRequire } from "node:module";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { openModelCatalogFile } from "@soulstream/model-catalog/file-loader";
-import pino from "pino";
 
 import {
   createProductionOrchestrator,
@@ -17,25 +13,9 @@ import {
   type ProductionOrchestrator,
 } from "../../../orch-server-ts/src/index.js";
 import { sampleModelCatalog } from "../helpers/model_catalog.js";
-import { AgentRegistry } from "../../src/agent_registry.js";
-import { AgentProfileSource } from "../../src/agent_profile_source.js";
-import { parseEnv } from "../../src/config.js";
-import { McpConfigService } from "../../src/mcp_config_service.js";
-import {
-  ModelCatalog,
-  assertCatalogDefaultsDeliverable,
-  nodeEffortCapabilities,
-} from "../../src/model_catalog.js";
-import { parseModelCatalogGroups } from "@soulstream/model-catalog";
-import { ReleaseActivationState } from "../../src/release/release_activation_state.js";
-import { buildReleaseManifest } from "../../src/release/release_manifest.js";
-import { hashArtifactSet } from "../../src/runner/runner_release_materializer.js";
 import { runnerProcessPaths } from "../../src/runner/runner_process_paths.js";
 import { readRunnerRegistrationIdentity } from
   "../../src/runner/runner_registration_identity.js";
-import { composeWorkerRuntime } from "../../src/runtime/worker_composition.js";
-import { startWorkerRuntime } from "../../src/runtime/worker_startup.js";
-import { startServer } from "../../src/server.js";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
 import type { FullSchemaPostgresHarness } from
   "../db/full_schema_postgres_harness.js";
@@ -63,13 +43,7 @@ const R25C_DELIVERY_ID = "r25c-restart-window-queued";
 const R25C_OFFLINE_WINDOW_MS = 16_000;
 const testDirectory = dirname(fileURLToPath(import.meta.url));
 const childFixturePath = join(testDirectory, "fixtures/runner_process_e2e_child.ts");
-const requireFromTest = createRequire(import.meta.url);
-const tsxImportUrl = pathToFileURL(requireFromTest.resolve("tsx")).href;
-const silentLogger = pino({ level: "silent" });
-const workerLogPath = process.env.RUNNER_E2E_WORKER_LOG_PATH;
-const workerLogger = workerLogPath
-  ? pino({ level: "info" }, pino.destination({ dest: workerLogPath, sync: true }))
-  : silentLogger;
+const loaderUrl = new URL("./full_slice_typescript.mjs", import.meta.url).href;
 const pendingTestCleanup = new Set<ProductionFullSliceHarness>();
 
 type NodeSnapshot = {
@@ -342,6 +316,7 @@ export class ProductionFullSliceHarness {
       }
     }
 
+    let settledDurable: FullSliceObservation["durable"] | undefined;
     if (this.isCompletedResume && !this.isGhostRunningResume) {
       await this.waitForPidDeath(first.pid);
       firstAliveAfterInitialTerminal = isPidAlive(first.pid);
@@ -359,7 +334,7 @@ export class ProductionFullSliceHarness {
         // The R26 oracle must return the durable failure on all three axes instead
         // of timing out on the first missing terminal projection.
         await this.waitForAssistantMessageCount(2);
-        await delay(250);
+        settledDurable = await waitForS8DurableSettle(() => this.readDurableObservation());
       } else {
         await this.waitForTerminalCount(2);
       }
@@ -382,7 +357,7 @@ export class ProductionFullSliceHarness {
       silentWindow,
       engineBoundaryProbes: await this.readEngineBoundaryProbes(),
       delivery,
-      durable: await this.readDurableObservation(),
+      durable: settledDurable ?? await this.readDurableObservation(),
     };
   }
 
@@ -469,11 +444,12 @@ export class ProductionFullSliceHarness {
     }
     const child = spawn(
       process.execPath,
-      ["--import", tsxImportUrl, fileURLToPath(import.meta.url), WORKER_ROLE],
+      [join(testDirectory, "full_slice_worker_child.ts"), WORKER_ROLE],
       {
         env: withoutAnthropicApiKey({
           ...process.env,
-          NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import ${tsxImportUrl}`]
+          NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE ?? join(this.root, "node-compile-cache"),
+          NODE_OPTIONS: [process.env.NODE_OPTIONS, `--experimental-transform-types --import ${loaderUrl}`]
             .filter(Boolean).join(" "),
           SOULSTREAM_NODE_ID: NODE_ID,
           SOULSTREAM_UPSTREAM_URL: upstream.toString(),
@@ -1008,7 +984,7 @@ export class ProductionFullSliceHarness {
   }
 }
 
-if (!process.argv.includes(WORKER_ROLE)) {
+{
   const { afterEach } = await import("vitest");
   afterEach(async ({ task }) => {
     const harnesses = [...pendingTestCleanup];
@@ -1082,94 +1058,6 @@ function isFullSliceDiagnosticFile(fileName: string): boolean {
 
 function safeArtifactSegment(value: string): string {
   return value.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
-}
-
-async function runWorkerChild(): Promise<void> {
-  const env = parseEnv(process.env);
-  const mcpConfigService = new McpConfigService({
-    agentsConfigPath: env.AGENTS_CONFIG_PATH,
-    processEnv: process.env,
-  });
-  const agentRegistry = new AgentRegistry([]);
-  const agentProfileSource = new AgentProfileSource({
-    cachePath: env.AGENT_PROFILE_CACHE_PATH, runtimeUrl: "", logger: workerLogger, agentRegistry,
-    profileResolver: (profiles) => profiles.map((profile) => mcpConfigService.resolveAgentProfile(profile)),
-    fetchRuntime: async () => ({ profiles: [{ agent_id: AGENT_ID, name: "Full Slice Agent",
-      backend: requireString(process.env.RUNNER_E2E_FULL_SLICE_BACKEND, "RUNNER_E2E_FULL_SLICE_BACKEND"),
-      node_binding: { workspace_dir: requireString(process.env.RUNNER_E2E_CONTROL_DIR, "RUNNER_E2E_CONTROL_DIR") },
-      atom_contexts: [], default_preset: null, aliases: [], has_portrait: false,
-      version: 1, updated_at: "2000-01-01T00:00:00Z" }] }),
-  });
-  await agentProfileSource.initialize();
-  const runnerArtifactHash = await hashArtifactSet(env.SOUL_RUNNER_ARTIFACT_DIR!);
-  const sourceCommit = createHash("sha1").update(runnerArtifactHash).digest("hex");
-  const releaseActivationState = new ReleaseActivationState(buildReleaseManifest({
-    sourceCommit,
-    hostBundleHash: "full-slice-test-host-bundle",
-    runnerReleaseId: runnerArtifactHash,
-    runnerArtifactHash,
-    schemaGeneration: "full-schema-test",
-    wireGeneration: "full-slice-test",
-    nodeVersion: process.versions.node,
-    platform: process.platform,
-    arch: process.arch,
-    deploymentEnvIdentity: "full-slice-test-env",
-    claudeExecutable: { kind: "claude", path: null, identity: null },
-    codexExecutable: { kind: "codex", path: null, identity: null },
-  }));
-  const recoveryReadyPath = join(
-    requireString(process.env.RUNNER_E2E_CONTROL_DIR, "RUNNER_E2E_CONTROL_DIR"),
-    `worker-recovery-ready-${process.pid}`,
-  );
-  const effortCapabilities = nodeEffortCapabilities();
-  const modelCatalogPath = join(requireString(process.env.RUNNER_E2E_CONTROL_DIR, "RUNNER_E2E_CONTROL_DIR"), `catalog-${process.pid}.json`);
-  await writeFile(modelCatalogPath, JSON.stringify(sampleModelCatalog()));
-  const modelCatalogStore = openModelCatalogFile({
-    path: modelCatalogPath,
-    logger: workerLogger,
-    validate: (catalog) => assertCatalogDefaultsDeliverable(catalog, effortCapabilities),
-  });
-  const modelCatalog = new ModelCatalog(modelCatalogStore, {
-    logger: workerLogger,
-    effortCapabilities,
-    enabledGroups: parseModelCatalogGroups(
-      env.MODEL_CATALOG_GROUPS,
-      modelCatalogStore.snapshot(),
-    ),
-  });
-  await startWorkerRuntime({
-    compose: async () => await composeWorkerRuntime({
-      env,
-      logger: workerLogger,
-      agentRegistry,
-      agentProfileSource,
-      mcpConfigService,
-      releaseActivationState,
-      modelCatalog,
-      modelCatalogStore,
-      modelCatalogPath,
-    }),
-    listen: async (runtime) => {
-      await startServer(runtime.server, env.HOST, env.PORT);
-    },
-    logger: {
-      info: ((message: unknown) => {
-        workerLogger.info({ message: String(message) });
-        if (message === "Runner recovery initial scan completed") {
-          void writeFile(recoveryReadyPath, "ready\n");
-        }
-      }) as typeof silentLogger.info,
-    },
-    onUpstreamFailure: (error) => {
-      console.error(error);
-      process.exit(1);
-    },
-    onRunnerRecoveryFailure: (error) => {
-      console.error(error);
-      process.exit(1);
-    },
-  });
-  await new Promise<never>(() => undefined);
 }
 
 async function reservePort(): Promise<number> {
@@ -1279,6 +1167,20 @@ class TcpGate {
   }
 }
 
-if (process.argv.includes(WORKER_ROLE)) {
-  await runWorkerChild();
+export async function waitForS8DurableSettle(
+  read: () => Promise<FullSliceObservation["durable"]>,
+): Promise<FullSliceObservation["durable"]> {
+  const deadline = performance.now() + 5_000;
+  while (true) {
+    const observation = await read();
+    if (
+      observation.sessionEndedCount >= 2
+      && observation.status === "completed"
+      && observation.completionNotificationCount >= 2
+    ) return observation;
+
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) return observation;
+    await delay(Math.min(50, remaining));
+  }
 }

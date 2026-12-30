@@ -7,7 +7,6 @@ import { extractHostedToolSecrets } from "./secret_refs.js";
 import {
   assertProfileId,
   assertProfileServerNames,
-  bindingTargetId,
   profileSnapshot,
   uniqueProfileId,
 } from "./service_shared.js";
@@ -57,9 +56,7 @@ export function createProfileService(options: {
         }
       }
       const extracted = extractHostedToolSecrets(id, parsed.hosted_tools ?? []);
-      for (const [name, value] of extracted.secrets) {
-        await repository.upsertSecret(tx, name, value);
-      }
+      await repository.upsertSecrets(tx, extracted.secrets);
       const saved = await repository.upsertProfile(tx, {
         id,
         name: parsed.name ?? null,
@@ -133,24 +130,7 @@ export function createProfileService(options: {
         }
       }
 
-      const result: McpBindingRecord[] = [];
-      for (const nodeId of parsed.node_ids) {
-        if (profileId === null) {
-          const removed = await repository.deleteBinding(tx, agentId, nodeId);
-          if (removed !== null) {
-            await repository.insertRevision(tx, "binding", bindingTargetId(agentId, nodeId), {
-              ...removed,
-              deleted: true,
-            });
-          }
-        } else {
-          const saved = await repository.upsertBinding(tx, agentId, nodeId, profileId);
-          await repository.insertRevision(tx, "binding", bindingTargetId(agentId, nodeId), {
-            ...saved,
-          });
-          result.push(saved);
-        }
-      }
+      const result = await repository.writeBindings(tx, agentId, parsed.node_ids, profileId);
 
       if (profileId !== null) {
         const profile = await repository.getProfile(tx, profileId);
