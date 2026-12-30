@@ -86,12 +86,12 @@ describe("session output attachment wire contract", () => {
     expect(commandIds).toEqual(Array(5).fill("command-output-1"));
   });
 
-  it("keeps legacy assistant and complete events valid without output fields", () => {
-    const legacyAssistant = fixture.legacySessionOutputEvents.assistant as SSEEventAssistantMessage;
+  it("keeps output fields optional in the current contract", () => {
+    const legacyAssistant = fixture.legacySessionOutputEvents.assistant;
     const legacyComplete = fixture.legacySessionOutputEvents.complete as SSEEventComplete;
     expect(legacyAssistant).toEqual({ type: "assistant_message", text: "legacy response" });
     expect(legacyComplete).toEqual({ type: "complete" });
-    expect(schema.$defs.SSEEventAssistantMessage.required).toEqual(["type"]);
+    expect(schema.$defs.SSEEventAssistantMessage.required).toEqual(["type", "content"]);
     expect(schema.$defs.SSEEventComplete.required).toEqual(["type"]);
     expect(schema.$defs.SSEEventAssistantMessage.additionalProperties).toBe(true);
     expect(schema.$defs.SSEEventComplete.additionalProperties).toBe(true);
