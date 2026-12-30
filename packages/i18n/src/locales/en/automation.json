@@ -91,7 +91,7 @@
     "archiveDescription": "Archived rules are hidden from the list and no longer run.",
     "archiveConfirm": "Archive",
     "version": "Version {{version}}",
-    "presetBadge": "Preset {{id}}",
+    "presetBadge": "Preset {{name}}",
     "activeRevision": "Active revision",
     "notFound": "Rule not found."
   },
@@ -159,7 +159,9 @@
     "formErrors": "Some fields need attention.",
     "presetManagedNote": "Editing a preset rule saves it as a custom definition.",
     "presetRuleName": "Escalate after three failures",
-    "presetRuleDescription": "Creates an escalation card when an unlinked or fix-request card fails three times within 30 days."
+    "presetRuleDescription": "Creates an escalation card when an unlinked or fix-request card fails three times within 30 days.",
+    "removeCondition": "Remove condition",
+    "draftSummary": "Editing {{name}}"
   },
   "predicate": {
     "facts": {
@@ -232,5 +234,26 @@
     "agentsLoadFailed": "Couldn't load agents.",
     "conflict": "Changed elsewhere first. The latest version has been reloaded; review it and save again.",
     "version": "Binding version {{version}}"
+  },
+  "catalog": {
+    "events": {
+      "statusEntered": "Card status entered",
+      "workFailed": "Card work failed",
+      "attemptSucceeded": "Card attempt succeeded",
+      "completed": "Card completed",
+      "cancelled": "Card cancelled",
+      "reopened": "Card reopened",
+      "manualReset": "Card manually reset",
+      "runSuppressed": "Automation run suppressed"
+    },
+    "actions": {
+      "createLinkedCard": "Create linked card"
+    },
+    "roles": {
+      "triage": "Triage agent"
+    },
+    "presets": {
+      "threeFailures": "Escalate after three failures"
+    }
   }
 }

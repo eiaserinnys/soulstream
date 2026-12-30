@@ -174,6 +174,10 @@ export type KillSwitchView = {
   folderId?: string;
   folderEntry?: KillSwitchFolderEntry | null;
   stopped?: boolean;
+  globalEntry?: KillSwitchFolderEntry | null;
+  updatedBy?: string;
+  updatedAt?: string;
+  reason?: string;
 };
 
 export type KillSwitchPatch = {

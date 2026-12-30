@@ -8,6 +8,7 @@ import {
   type FolderBindingsPatch,
 } from "../../lib/automation-api";
 import { ChoiceSelect } from "./automation-controls";
+import { catalogRoleLabel } from "./automation-labels";
 
 const UNSET = "__unset__";
 
@@ -25,6 +26,7 @@ export function AutomationBindingsCard({
   onSave(patch: FolderBindingsPatch): Promise<FolderBindings | null>;
 }) {
   const { t } = useTranslation();
+  const triageLabel = catalogRoleLabel(t, "triage");
   const [agents, setAgents] = useState<AgentOption[]>([]);
   const [agentsLoading, setAgentsLoading] = useState(true);
   const [agentsError, setAgentsError] = useState<string | null>(null);
@@ -99,15 +101,12 @@ export function AutomationBindingsCard({
       ) : (
         <div className="automation-bindings-form">
           <div className="automation-field">
-            <span className="automation-label">{t("automation.bindings.triage")}</span>
-            <ChoiceSelect label={t("automation.bindings.triage")} value={selected} options={options}
+            <span className="automation-label">{triageLabel}</span>
+            <ChoiceSelect label={triageLabel} value={selected} options={options}
               onChange={value => { setSelected(value); setNotice(null); }} />
             <p className="automation-hint">{t("automation.bindings.triageHint")}</p>
           </div>
           <div className="automation-bindings-foot">
-            <span className="automation-meta" data-testid="automation-bindings-version">
-              {t("automation.bindings.version", { version: bindings.version })}
-            </span>
             <Button type="button" size="sm" disabled={saving} onClick={() => { void save(); }}>
               {saving ? t("automation.bindings.saving") : t("automation.bindings.save")}
             </Button>

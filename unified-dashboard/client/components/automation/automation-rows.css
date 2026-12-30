@@ -1,0 +1,239 @@
+.automation-bindings {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--v3-space-2);
+  min-width: 0;
+  padding: var(--v3-space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-floor);
+  background: var(--v3-glass-panel);
+}
+
+.automation-bindings-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--v3-space-1) var(--v3-space-3);
+  min-width: 0;
+}
+
+.automation-bindings-head h4 {
+  margin: 0;
+  color: var(--foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
+  font-weight: 700;
+}
+
+.automation-bindings-head p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
+  word-break: var(--locale-word-break, keep-all);
+  overflow-wrap: anywhere;
+}
+
+.automation-bindings-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.automation-bindings-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.automation-revisions,
+.automation-runs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.automation-runs-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.automation-runs-toolbar > * {
+  min-width: 0;
+}
+
+.automation-revision-list,
+.automation-run-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.automation-revision-row,
+.automation-run-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-2);
+  min-width: 0;
+  padding: var(--v3-space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-floor);
+  background: var(--v3-glass-card);
+}
+
+.automation-revision-head,
+.automation-run-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 10rem;
+  align-items: start;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.automation-revision-head {
+  grid-template-columns: minmax(0, 1fr) 5.5rem;
+}
+
+.automation-row-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v3-space-1) var(--v3-space-2);
+  min-width: 0;
+}
+
+.automation-row-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--v3-space-1);
+  min-width: 0;
+}
+
+.automation-row-actions > * {
+  flex: none;
+}
+
+.automation-row-time {
+  color: var(--muted-foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
+  white-space: nowrap;
+}
+
+.automation-row-identity {
+  color: var(--foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.automation-run-time {
+  color: var(--muted-foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
+  white-space: nowrap;
+}
+
+.automation-run-state {
+  color: var(--foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
+  white-space: nowrap;
+}
+
+.automation-run-id {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.automation-revision-definition:not([open]) > :not(summary) {
+  display: none;
+}
+
+.automation-revision-definition[open],
+.automation-run-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-1);
+}
+
+.automation-revision-definition,
+.automation-run-details {
+  min-width: 0;
+  color: var(--muted-foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
+}
+
+.automation-revision-definition summary {
+  font-weight: 600;
+}
+
+.automation-revision-definition pre {
+  margin: 0;
+  padding: var(--v3-space-2);
+  border-radius: var(--radius-floor);
+  background: var(--muted);
+  color: var(--foreground);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.automation-run-details p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.automation-run-row--skeleton .automation-row-actions {
+  min-height: var(--v3-space-6);
+}
+
+.automation-skeleton-line--time {
+  width: 6.5rem;
+  height: 18px;
+}
+
+.automation-skeleton-line--state {
+  width: 3rem;
+  height: 18px;
+}
+
+.automation-skeleton-line--id {
+  flex: 0 0 100%;
+  width: 100%;
+  height: 18px;
+}
+
+.automation-skeleton-line--button {
+  width: 4rem;
+  height: var(--v3-space-6);
+}
+
+.automation-skeleton-line--button-short {
+  width: 3rem;
+}
+
+@container automation (max-width: 39.999rem) {
+  .automation-revision-row,
+  .automation-run-row {
+    padding: var(--v3-space-2);
+  }
+
+  .automation-skeleton-detail-row {
+    grid-template-columns: 4rem minmax(0, 1fr);
+  }
+}

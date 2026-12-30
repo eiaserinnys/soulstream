@@ -91,7 +91,7 @@
     "archiveDescription": "보관한 규칙은 목록에서 숨겨지고 실행되지 않습니다.",
     "archiveConfirm": "보관",
     "version": "버전 {{version}}",
-    "presetBadge": "프리셋 {{id}}",
+    "presetBadge": "프리셋 {{name}}",
     "activeRevision": "활성 리비전",
     "notFound": "규칙을 찾지 못했습니다."
   },
@@ -159,7 +159,9 @@
     "formErrors": "고칠 항목이 있습니다.",
     "presetManagedNote": "프리셋 규칙을 편집하면 사용자 정의 정의로 저장됩니다.",
     "presetRuleName": "3회 실패 시 에스컬레이션",
-    "presetRuleDescription": "연결되지 않은 카드나 수정 요청 카드가 30일 안에 3번 실패하면 에스컬레이션 카드를 만듭니다."
+    "presetRuleDescription": "연결되지 않은 카드나 수정 요청 카드가 30일 안에 3번 실패하면 에스컬레이션 카드를 만듭니다.",
+    "removeCondition": "조건 삭제",
+    "draftSummary": "{{name}} 편집"
   },
   "predicate": {
     "facts": {
@@ -232,5 +234,26 @@
     "agentsLoadFailed": "에이전트 목록을 불러오지 못했습니다.",
     "conflict": "다른 곳에서 먼저 바뀌었습니다. 최신 버전을 다시 불러왔으니 확인 후 저장해 주세요.",
     "version": "바인딩 버전 {{version}}"
+  },
+  "catalog": {
+    "events": {
+      "statusEntered": "카드 상태 진입",
+      "workFailed": "카드 작업 실패",
+      "attemptSucceeded": "카드 시도 성공",
+      "completed": "카드 완료",
+      "cancelled": "카드 취소",
+      "reopened": "카드 재개",
+      "manualReset": "카드 수동 초기화",
+      "runSuppressed": "자동화 실행 억제"
+    },
+    "actions": {
+      "createLinkedCard": "연결 카드 만들기"
+    },
+    "roles": {
+      "triage": "분류 에이전트"
+    },
+    "presets": {
+      "threeFailures": "3회 실패 시 에스컬레이션"
+    }
   }
 }

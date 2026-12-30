@@ -9,6 +9,7 @@ import {
   type AutomationRun,
   type RunState,
 } from "../../lib/automation-api";
+import { RunHistoryAutoLoader } from "../../v3/RunHistoryAutoLoader";
 import { ChoiceSelect, formatDateTime } from "./automation-controls";
 
 type StateFilter = "all" | RunState;
@@ -55,6 +56,7 @@ export function AutomationRunsPanel({ rule, request }: { rule: AutomationRule; r
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -73,6 +75,7 @@ export function AutomationRunsPanel({ rule, request }: { rule: AutomationRule; r
     const seq = ++seqRef.current;
     setLoading(true);
     setError(null);
+    setLoadMoreFailed(false);
     setNotice(null);
     setExpanded(new Set());
     void api.listRuns(query()).then(result => {
@@ -89,19 +92,20 @@ export function AutomationRunsPanel({ rule, request }: { rule: AutomationRule; r
     });
   }, [api, query, reloadToken]);
 
-  const loadMore = async () => {
+  const loadMore = async (): Promise<void> => {
     if (!nextCursor || loadingMore) return;
     const seq = seqRef.current;
     setLoadingMore(true);
+    setLoadMoreFailed(false);
     try {
       const result = await api.listRuns(query(nextCursor));
       if (seq !== seqRef.current) return;
       setRuns(current => [...current, ...result.runs]);
       setNextCursor(result.nextCursor);
-    } catch (cause) {
-      if (seq === seqRef.current) setError(automationErrorDetail(cause));
+    } catch {
+      if (seq === seqRef.current) setLoadMoreFailed(true);
     } finally {
-      setLoadingMore(false);
+      if (seq === seqRef.current) setLoadingMore(false);
     }
   };
 
@@ -131,15 +135,6 @@ export function AutomationRunsPanel({ rule, request }: { rule: AutomationRule; r
     }
   };
 
-  if (loading && runs.length === 0) {
-    return (
-      <div className="automation-panel-loading" data-testid="automation-runs-loading" role="status">
-        <p>{t("automation.runs.loading")}</p>
-        {[0, 1, 2].map(index => <div key={index} className="automation-skeleton-bar" />)}
-      </div>
-    );
-  }
-
   const filterOptions = [
     { value: "all", label: t("automation.runs.filterAll") },
     ...STATE_VALUES.map(state => ({ value: state, label: t(STATE_KEYS[state]) })),
@@ -164,7 +159,26 @@ export function AutomationRunsPanel({ rule, request }: { rule: AutomationRule; r
           </Button>
         </div>
       ) : null}
-      {runs.length === 0 && !error ? (
+      {loading && runs.length === 0 && !error ? (
+        <div className="automation-run-list automation-run-skeletons" data-testid="automation-runs-loading" role="status">
+          <span className="sr-only">{t("automation.runs.loading")}</span>
+          {[0, 1, 2].map(index => (
+            <div key={index} className="automation-run-row automation-run-row--skeleton" aria-hidden="true">
+              <div className="automation-run-head">
+                <div className="automation-row-info">
+                  <span className="automation-skeleton-line automation-skeleton-line--time" />
+                  <span className="automation-skeleton-line automation-skeleton-line--state" />
+                  <span className="automation-skeleton-line automation-skeleton-line--id" />
+                </div>
+                <div className="automation-row-actions">
+                  <span className="automation-skeleton-line automation-skeleton-line--button" />
+                  <span className="automation-skeleton-line automation-skeleton-line--button automation-skeleton-line--button-short" />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : runs.length === 0 && !error ? (
         <p className="automation-empty">{t("automation.runs.empty")}</p>
       ) : (
         <ul className="automation-run-list">
@@ -175,17 +189,21 @@ export function AutomationRunsPanel({ rule, request }: { rule: AutomationRule; r
             return (
               <li key={run.runId} className="automation-run-row" data-testid="automation-run-row" data-run-id={run.runId}>
                 <div className="automation-run-head">
-                  <span className="automation-run-id" data-v3-selectable-content="true" title={run.runId}>{run.runId}</span>
-                  {variant ? <Badge variant={variant}>{label}</Badge> : <span className="automation-run-state">{label}</span>}
-                  <span className="automation-run-time">{formatDateTime(run.createdAt, i18n.language)}</span>
-                  <Button type="button" size="xs" variant="outline" disabled={replayingId !== null}
-                    onClick={() => { void replay(run); }}>
-                    {replayingId === run.runId ? t("automation.runs.replaying") : t("automation.runs.replay")}
-                  </Button>
-                  <Button type="button" size="xs" variant="ghost" aria-expanded={open}
-                    onClick={() => toggleExpanded(run.runId)}>
-                    {open ? t("automation.runs.hideDetails") : t("automation.runs.details")}
-                  </Button>
+                  <div className="automation-row-info">
+                    <span className="automation-run-time">{formatDateTime(run.createdAt, i18n.language)}</span>
+                    {variant ? <Badge variant={variant}>{label}</Badge> : <span className="automation-run-state">{label}</span>}
+                    <span className="automation-run-id" data-v3-selectable-content="true" title={run.runId}>{run.runId}</span>
+                  </div>
+                  <div className="automation-row-actions">
+                    <Button type="button" size="xs" variant="outline" disabled={replayingId !== null}
+                      onClick={() => { void replay(run); }}>
+                      {replayingId === run.runId ? t("automation.runs.replaying") : t("automation.runs.replay")}
+                    </Button>
+                    <Button type="button" size="xs" variant="ghost" aria-expanded={open}
+                      onClick={() => toggleExpanded(run.runId)}>
+                      {open ? t("automation.runs.hideDetails") : t("automation.runs.details")}
+                    </Button>
+                  </div>
                 </div>
                 {open ? (
                   <div className="automation-run-details" data-testid="automation-run-details" data-v3-selectable-content="true">
@@ -204,11 +222,13 @@ export function AutomationRunsPanel({ rule, request }: { rule: AutomationRule; r
           })}
         </ul>
       )}
-      {nextCursor && !error ? (
-        <Button type="button" variant="outline" size="sm" onClick={() => { void loadMore(); }} disabled={loadingMore}>
-          {loadingMore ? t("automation.runs.loadingMore") : t("automation.runs.loadMore")}
-        </Button>
-      ) : null}
+      <RunHistoryAutoLoader
+        hasMore={Boolean(nextCursor) && !error}
+        loading={loadingMore}
+        failed={loadMoreFailed}
+        onLoadMore={loadMore}
+        testId="automation-runs-autoloader"
+      />
     </div>
   );
 }

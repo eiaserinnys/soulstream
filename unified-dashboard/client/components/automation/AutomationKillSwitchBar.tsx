@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Switch } from "@seosoyoung/soul-ui";
-import type { KillSwitchView } from "../../lib/automation-api";
+import type { KillSwitchFolderEntry, KillSwitchView } from "../../lib/automation-api";
+import { SettingsMultilineField } from "../config/SettingsListDetail";
 import { formatDateTime } from "./automation-controls";
 import type { AutomationMode } from "./useAutomationSettings";
 
@@ -22,13 +23,33 @@ export function AutomationKillSwitchBar({
   const [dialog, setDialog] = useState<{ next: boolean } | null>(null);
   const [reason, setReason] = useState("");
   const reasonRef = useRef<HTMLTextAreaElement>(null);
+  const controlRef = useRef<HTMLDivElement>(null);
+  const wasDialogOpenRef = useRef(false);
 
+  const focusSwitch = () => {
+    controlRef.current?.querySelector<HTMLElement>('[role="switch"]')?.focus();
+  };
   useEffect(() => {
-    if (dialog) reasonRef.current?.focus();
-  }, [dialog]);
+    if (dialog) {
+      wasDialogOpenRef.current = true;
+      reasonRef.current?.focus();
+      return;
+    }
+    if (!wasDialogOpenRef.current || pending) return;
+    wasDialogOpenRef.current = false;
+    focusSwitch();
+  }, [dialog, pending]);
 
   const folderMode = mode === "folder";
   const entry = folderMode ? killSwitch.folderEntry ?? killSwitch.folderEntries[folderId ?? ""] ?? null : null;
+  const globalEntry: KillSwitchFolderEntry | null = folderMode
+    ? null
+    : killSwitch.globalEntry ?? (
+      killSwitch.updatedBy || killSwitch.updatedAt || killSwitch.reason
+        ? { stopped: killSwitch.global, updatedBy: killSwitch.updatedBy, updatedAt: killSwitch.updatedAt, reason: killSwitch.reason }
+        : null
+    );
+  const meta = entry ?? globalEntry;
   const globalStopped = killSwitch.global;
   const checked = folderMode
     ? killSwitch.stopped ?? (globalStopped || killSwitch.folders.includes(folderId ?? "") || entry?.stopped === true)
@@ -41,10 +62,15 @@ export function AutomationKillSwitchBar({
     setReason("");
     setDialog({ next });
   };
+  const cancel = () => {
+    focusSwitch();
+    setDialog(null);
+  };
   const confirm = () => {
     if (!dialog) return;
     const next = dialog.next;
     const trimmed = reason.trim();
+    focusSwitch();
     setDialog(null);
     onToggle(next, trimmed || undefined);
   };
@@ -57,17 +83,16 @@ export function AutomationKillSwitchBar({
           <p>{description}</p>
           {folderMode && globalStopped ? <p className="automation-kill-hint">{t("automation.killSwitch.globalStoppedHint")}</p> : null}
         </div>
-        <div className="automation-kill-switch-control">
+        <div ref={controlRef} className="automation-kill-switch-control">
           <span className="automation-kill-switch-label">{label}</span>
           <Switch aria-label={label} checked={checked} disabled={disabled} onCheckedChange={openDialog} />
         </div>
       </div>
-      {checked ? <div className="automation-kill-banner" role="status">{t("automation.killSwitch.stoppedBanner")}</div> : null}
-      {folderMode && entry && (entry.updatedBy || entry.updatedAt || entry.reason) ? (
+      {meta && (meta.updatedBy || meta.updatedAt || meta.reason) ? (
         <div className="automation-kill-meta" data-testid="automation-kill-meta" data-v3-selectable-content="true">
-          {entry.updatedBy ? <span>{t("automation.killSwitch.metaUpdatedBy", { email: entry.updatedBy })}</span> : null}
-          {entry.updatedAt ? <span>{t("automation.killSwitch.metaUpdatedAt", { date: formatDateTime(entry.updatedAt, i18n.language) })}</span> : null}
-          {entry.reason ? <span>{t("automation.killSwitch.metaReason", { reason: entry.reason })}</span> : null}
+          {meta.updatedBy ? <span>{t("automation.killSwitch.metaUpdatedBy", { email: meta.updatedBy })}</span> : null}
+          {meta.updatedAt ? <span>{t("automation.killSwitch.metaUpdatedAt", { date: formatDateTime(meta.updatedAt, i18n.language) })}</span> : null}
+          {meta.reason ? <span>{t("automation.killSwitch.metaReason", { reason: meta.reason })}</span> : null}
         </div>
       ) : null}
       {dialog ? (
@@ -76,15 +101,13 @@ export function AutomationKillSwitchBar({
           <p className="automation-confirm-title">
             {dialog.next ? t("automation.killSwitch.stopTitle") : t("automation.killSwitch.resumeTitle")}
           </p>
-          <p className="automation-confirm-desc">{description}</p>
           <div className="automation-dialog-body">
-            <label className="automation-label" htmlFor="automation-kill-reason">{t("automation.killSwitch.reasonLabel")}</label>
-            <textarea ref={reasonRef} id="automation-kill-reason" className="automation-textarea" rows={3} maxLength={500}
-              aria-label={t("automation.killSwitch.reasonLabel")} placeholder={t("automation.killSwitch.reasonPlaceholder")}
-              value={reason} onChange={event => setReason(event.target.value)} />
+            <SettingsMultilineField label={t("automation.killSwitch.reasonLabel")} labelHidden value={reason} rows={3}
+              maxLength={500} textareaRef={reasonRef} placeholder={t("automation.killSwitch.reasonPlaceholder")}
+              onChange={setReason} />
           </div>
           <div className="automation-confirm-actions">
-            <Button type="button" variant="ghost" disabled={pending} onClick={() => setDialog(null)}>
+            <Button type="button" variant="ghost" disabled={pending} onClick={cancel}>
               {t("automation.common.cancel")}
             </Button>
             <Button type="button" variant={dialog.next ? "destructive-outline" : "default"} disabled={pending} onClick={confirm}>

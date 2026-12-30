@@ -46,6 +46,8 @@ import type { ProjectContextSaveSession } from "./project-form-actions";
 import { V3ErrorNotice } from "./V3ErrorNotice";
 import { DetailTabs } from "./DetailTabs";
 import { AutomationWorkspace } from "../components/automation/AutomationWorkspace";
+import { SettingsLeaveConfirm } from "../components/agent-settings/SettingsSaveBar";
+import { SettingsDraftContext, useSettingsDraftHost } from "../components/config/settings-draft";
 
 export type ProjectDialogTarget =
   | { mode: "create"; parentFolderId: string | null; parentName: string | null }
@@ -97,6 +99,7 @@ export function ProjectDialog({
   const [error, setError] = useState<string | null>(null);
   const [dialogError, setDialogError] = useState<{ key: string; cause: unknown } | null>(null);
   const [settingsTab, setSettingsTab] = useState<"basic" | "automation">("basic");
+  const draftHost = useSettingsDraftHost();
   const levels = useFolderLevels();
   const personal = levels !== undefined;
   const [pageEditable, setPageEditable] = useState(false);
@@ -112,6 +115,7 @@ export function ProjectDialog({
   const targetKey = target === null ? "closed" : target.mode === "create" ? `create:${target.parentFolderId ?? ""}` : `edit:${target.folder.id}`;
   useEffect(() => {
     setSettingsTab("basic");
+    draftHost.reset();
   }, [targetKey]);
   const automationTab = target?.mode === "edit" && !editor && settingsTab === "automation";
 
@@ -250,7 +254,12 @@ export function ProjectDialog({
   return (
     <Dialog open={target !== null} onOpenChange={(open, details) => {
       if (open || busy.current) return;
-      if (!editor) { onClose(); return; }
+      if (draftHost.pending) { draftHost.stay(); return; }
+      if (!editor) {
+        if (automationTab) draftHost.channel.leave(t("folders.dialog.close"), onClose);
+        else onClose();
+        return;
+      }
       details.cancel();
       if (details.reason === "escape-key" && treeOpen) closeNodeList(); else closeEditor();
     }}>
@@ -260,6 +269,7 @@ export function ProjectDialog({
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         {visibleError ? <V3ErrorNotice className="mx-[18px] mt-4 shrink-0" message={visibleError} /> : null}
+        <SettingsDraftContext.Provider value={draftHost.channel}>
         <DialogPanel className="v3-succession-body" scrollFade={false} scrollable={!automationTab}>
           {editor ? <ReferencePicker request={request} value={editor.value} disabled={pending}
             selectorOpen={treeOpen} onSelectorOpenChange={setTreeOpen} onSelectorStatusChange={setTreeStatus}
@@ -274,7 +284,11 @@ export function ProjectDialog({
                 ["automation", t("folders.dialog.tabAutomation")],
               ]}
               value={settingsTab}
-              onChange={setSettingsTab}
+              onChange={next => {
+                if (next === settingsTab) return;
+                if (settingsTab === "automation") draftHost.channel.leave(t("folders.dialog.tabBasic"), () => setSettingsTab(next));
+                else setSettingsTab(next);
+              }}
             />
           ) : null}
           <div
@@ -303,6 +317,7 @@ export function ProjectDialog({
             )}
           </div>
         </DialogPanel>
+        </SettingsDraftContext.Provider>
         <DialogFooter className="v3-succession-footer">
           {editor ? <>
             <Button variant="ghost" onClick={closeEditor}>{t("folders.common.cancel")}</Button>
@@ -310,7 +325,16 @@ export function ProjectDialog({
               {editor.index === null ? t("folders.settings.add") : t("folders.common.confirm")}
             </Button>
           </> : automationTab ? (
-            <Button type="button" variant="ghost" disabled={pending} onClick={onClose}>{t("folders.dialog.close")}</Button>
+            draftHost.pending ? (
+              <SettingsLeaveConfirm count={draftHost.draft?.changeCount ?? 0}
+                destination={draftHost.pending.destination}
+                busy={Boolean(draftHost.draft?.busy)} saveBlocked={Boolean(draftHost.draft?.saveBlocked)}
+                onStay={draftHost.stay} onDiscard={draftHost.discardAndLeave}
+                onSave={() => void draftHost.saveAndLeave()} />
+            ) : (
+              <Button type="button" variant="ghost" disabled={pending}
+                onClick={() => draftHost.channel.leave(t("folders.dialog.close"), onClose)}>{t("folders.dialog.close")}</Button>
+            )
           ) : <>
             <Button type="button" variant="ghost" disabled={pending} onClick={onClose}>{t("folders.common.cancel")}</Button>
             <Button type="button" disabled={loading || pending || !canSubmit} onClick={() => { void submit(); }}>

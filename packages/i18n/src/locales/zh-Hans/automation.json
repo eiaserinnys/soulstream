@@ -91,7 +91,7 @@
     "archiveDescription": "归档后的规则将从列表中隐藏并停止运行。",
     "archiveConfirm": "归档",
     "version": "版本 {{version}}",
-    "presetBadge": "预设 {{id}}",
+    "presetBadge": "预设 {{name}}",
     "activeRevision": "当前修订",
     "notFound": "未找到规则。"
   },
@@ -159,7 +159,9 @@
     "formErrors": "有需要修改的项目。",
     "presetManagedNote": "编辑预设规则后将保存为自定义定义。",
     "presetRuleName": "三次失败后升级",
-    "presetRuleDescription": "未关联卡片或修改请求卡片在30天内失败三次时创建升级卡片。"
+    "presetRuleDescription": "未关联卡片或修改请求卡片在30天内失败三次时创建升级卡片。",
+    "removeCondition": "删除条件",
+    "draftSummary": "正在编辑 {{name}}"
   },
   "predicate": {
     "facts": {
@@ -232,5 +234,26 @@
     "agentsLoadFailed": "无法加载代理。",
     "conflict": "已在其他地方先更改。已重新加载最新版本，请确认后再次保存。",
     "version": "绑定版本 {{version}}"
+  },
+  "catalog": {
+    "events": {
+      "statusEntered": "卡片状态变更",
+      "workFailed": "卡片工作失败",
+      "attemptSucceeded": "卡片尝试成功",
+      "completed": "卡片完成",
+      "cancelled": "卡片取消",
+      "reopened": "卡片重新打开",
+      "manualReset": "卡片手动重置",
+      "runSuppressed": "自动化运行已抑制"
+    },
+    "actions": {
+      "createLinkedCard": "创建关联卡片"
+    },
+    "roles": {
+      "triage": "分类代理"
+    },
+    "presets": {
+      "threeFailures": "三次失败后升级"
+    }
   }
 }

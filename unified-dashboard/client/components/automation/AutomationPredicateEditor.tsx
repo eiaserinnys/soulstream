@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Input } from "@seosoyoung/soul-ui";
+import { Button, DashboardIconCap, Input } from "@seosoyoung/soul-ui";
+import { Trash2 } from "lucide-react";
 import type { AutomationPredicate, PredicateValue } from "../../lib/automation-api";
 import { ChoiceSelect } from "./automation-controls";
 
@@ -33,16 +34,19 @@ function scalarText(value: PredicateValue): string {
   return String(value);
 }
 
-function parseScalar(text: string, fact: string): PredicateValue {
+function encodeLeaf(value: Leaf): string {
+  return isListLeaf(value) ? value.value.map(scalarText).join(", ") : scalarText(value.value);
+}
+
+function parseScalar(text: string): PredicateValue {
   if (text === "null") return null;
   if (text === "true") return true;
   if (text === "false") return false;
-  if (fact === "card.archived") return text;
   return text;
 }
 
 function parseList(text: string): PredicateValue[] {
-  return text.split(",").map(part => parseScalar(part.trim(), ""));
+  return text.split(",").map(part => parseScalar(part.trim()));
 }
 
 function blankLeaf(facts: string[]): Leaf {
@@ -65,20 +69,42 @@ function removeChild(group: AutomationPredicate, index: number): AutomationPredi
 function addChild(group: AutomationPredicate, child: AutomationPredicate): AutomationPredicate {
   if ("and" in group) return { and: [...group.and, child] };
   if ("or" in group) return { or: [...group.or, child] };
+  if ("not" in group) return { not: { and: [group.not, child] } };
   return group;
 }
 
 function changeKind(group: AutomationPredicate, kind: string): AutomationPredicate {
   const children = "and" in group ? group.and : "or" in group ? group.or : "not" in group ? [group.not] : [];
-  if (kind === "not") return { not: children[0] ?? { fact: "card.status", op: "eq", value: "" } };
-  return kind === "and" ? { and: children } : { or: children };
+  if (kind === "not") {
+    return { not: children.length === 1 ? children[0]! : { and: children } };
+  }
+  if (kind === "and") {
+    if ("not" in group && !isLeaf(group.not) && "and" in group.not) return { and: group.not.and };
+    return { and: children };
+  }
+  if ("not" in group && !isLeaf(group.not) && "or" in group.not) return { or: group.not.or };
+  return { or: children };
+}
+
+function RemoveCondition({ onClick }: { onClick(): void }) {
+  const { t } = useTranslation();
+  return (
+    <DashboardIconCap label={t("automation.editor.removeCondition")} size="small" appearance="bare" onClick={onClick}>
+      <Trash2 className="h-4 w-4" aria-hidden="true" />
+    </DashboardIconCap>
+  );
 }
 
 function LeafEditor({ value, facts, onChange }: { value: Leaf; facts: string[]; onChange(next: Leaf): void }) {
   const { t } = useTranslation();
   const list = isListLeaf(value);
-  const encoded = isListLeaf(value) ? value.value.map(scalarText).join(", ") : scalarText(value.value);
+  const encoded = encodeLeaf(value);
+  const emittedRef = useRef(encoded);
   const [text, setText] = useState(encoded);
+  if (emittedRef.current !== encoded) {
+    emittedRef.current = encoded;
+    if (text !== encoded) setText(encoded);
+  }
   const factOptions = (facts.includes(value.fact) ? facts : [value.fact, ...facts]).map(fact => ({ value: fact, label: factLabel(t, fact) }));
   const opOptions = [
     { value: "eq", label: t("automation.editor.opEq") },
@@ -90,20 +116,32 @@ function LeafEditor({ value, facts, onChange }: { value: Leaf; facts: string[]; 
     const nextList = nextOp === "in" || nextOp === "not_in";
     if (nextList) {
       const nextValue: PredicateValue[] = isListLeaf(value) ? value.value : [value.value];
-      onChange({ fact: value.fact, op: nextOp as "in" | "not_in", value: nextValue });
+      const next: Leaf = { fact: value.fact, op: nextOp as "in" | "not_in", value: nextValue };
+      emittedRef.current = encodeLeaf(next);
+      setText(emittedRef.current);
+      onChange(next);
     } else {
       const nextValue: PredicateValue = isListLeaf(value) ? value.value[0] ?? null : value.value;
-      onChange({ fact: value.fact, op: nextOp as "eq" | "neq", value: nextValue });
+      const next: Leaf = { fact: value.fact, op: nextOp as "eq" | "neq", value: nextValue };
+      emittedRef.current = encodeLeaf(next);
+      setText(emittedRef.current);
+      onChange(next);
     }
   };
   const changeFact = (fact: string) => {
-    if (isListLeaf(value)) onChange({ fact, op: value.op, value: value.value });
-    else onChange({ fact, op: value.op, value: value.value });
+    onChange({ fact, op: value.op, value: value.value } as Leaf);
   };
   const changeText = (next: string) => {
     setText(next);
-    if (isListLeaf(value)) onChange({ fact: value.fact, op: value.op, value: parseList(next) });
-    else onChange({ fact: value.fact, op: value.op, value: parseScalar(next, value.fact) });
+    if (isListLeaf(value)) {
+      const values = parseList(next);
+      emittedRef.current = values.map(scalarText).join(", ");
+      onChange({ fact: value.fact, op: value.op, value: values });
+    } else {
+      const parsed = parseScalar(next);
+      emittedRef.current = scalarText(parsed);
+      onChange({ fact: value.fact, op: value.op, value: parsed });
+    }
   };
   return (
     <div className="automation-predicate-leaf">
@@ -135,31 +173,30 @@ function PredicateNode({
   const { t } = useTranslation();
   if (isLeaf(value)) {
     return (
-      <div className="automation-predicate-row">
-        <LeafEditor key={`${value.fact}:${value.op}`} value={value} facts={facts} onChange={next => onChange(next)} />
-        {onRemove ? <Button type="button" size="xs" variant="ghost" onClick={onRemove}>{t("automation.editor.remove")}</Button> : null}
+      <div className="automation-predicate-row" data-depth={depth}>
+        <LeafEditor value={value} facts={facts} onChange={next => onChange(next)} />
+        {onRemove ? <RemoveCondition onClick={onRemove} /> : null}
       </div>
     );
   }
   const kind = "and" in value ? "and" : "or" in value ? "or" : "not";
   const children = "and" in value ? value.and : "or" in value ? value.or : [value.not];
-  const label = kind === "and" ? t("automation.editor.matchAnd") : kind === "or" ? t("automation.editor.matchOr") : t("automation.editor.matchNot");
+  const addCondition = () => onChange(addChild(value, blankLeaf(facts)));
+  const addGroup = () => onChange(addChild(value, { or: [blankLeaf(facts)] }));
   return (
-    <div className={`automation-predicate-group automation-predicate-group--${kind}`} data-group-kind={kind}>
+    <div className={`automation-predicate-group automation-predicate-group--${kind}`} data-group-kind={kind} data-depth={depth}>
       <div className="automation-predicate-group-head">
-        {depth === 0 ? (
-          <ChoiceSelect
-            label={t("automation.editor.conditionMatch")}
-            value={kind}
-            options={[
-              { value: "and", label: t("automation.editor.matchAnd") },
-              { value: "or", label: t("automation.editor.matchOr") },
-              { value: "not", label: t("automation.editor.matchNot") },
-            ]}
-            onChange={next => onChange(changeKind(value, next))}
-          />
-        ) : <span className="automation-predicate-kind">{label}</span>}
-        {onRemove ? <Button type="button" size="xs" variant="ghost" onClick={onRemove}>{t("automation.editor.remove")}</Button> : null}
+        <ChoiceSelect
+          label={t("automation.editor.conditionMatch")}
+          value={kind}
+          options={[
+            { value: "and", label: t("automation.editor.matchAnd") },
+            { value: "or", label: t("automation.editor.matchOr") },
+            { value: "not", label: t("automation.editor.matchNot") },
+          ]}
+          onChange={next => onChange(changeKind(value, next))}
+        />
+        {onRemove ? <RemoveCondition onClick={onRemove} /> : null}
       </div>
       <div className="automation-predicate-children">
         {children.map((child, index) => (
@@ -173,18 +210,12 @@ function PredicateNode({
           />
         ))}
       </div>
-      {kind !== "not" ? (
-        <div className="automation-predicate-actions">
-          <Button type="button" size="xs" variant="ghost" onClick={() => onChange(addChild(value, blankLeaf(facts)))}>
-            {t("automation.editor.addCondition")}
-          </Button>
-          {depth < 2 ? (
-            <Button type="button" size="xs" variant="ghost" onClick={() => onChange(addChild(value, { or: [blankLeaf(facts)] }))}>
-              {t("automation.editor.addGroup")}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="automation-predicate-actions">
+        <Button type="button" variant="ghost" size="sm" onClick={addCondition}>{t("automation.editor.addCondition")}</Button>
+        {depth < 2 ? (
+          <Button type="button" variant="ghost" size="sm" onClick={addGroup}>{t("automation.editor.addGroup")}</Button>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -204,8 +235,11 @@ export function AutomationPredicateEditor({
       <div className="automation-predicate">
         <PredicateNode value={value} facts={facts} depth={0} onChange={onChange} />
         <div className="automation-predicate-actions">
-          <Button type="button" size="xs" variant="ghost" onClick={() => onChange({ and: [value, blankLeaf(facts)] })}>
+          <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ and: [value, blankLeaf(facts)] })}>
             {t("automation.editor.addCondition")}
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ and: [value, { or: [blankLeaf(facts)] }] })}>
+            {t("automation.editor.addGroup")}
           </Button>
         </div>
       </div>

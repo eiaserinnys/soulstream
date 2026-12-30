@@ -8,6 +8,7 @@ import {
   type RevisionStatus,
   type SerializedRevision,
 } from "../../lib/automation-api";
+import { formatDateTime } from "./automation-controls";
 
 const STATUS_KEYS: Record<RevisionStatus, string> = {
   draft: "automation.revisions.statusDraft",
@@ -26,7 +27,7 @@ export function AutomationRevisionsPanel({
   request?: typeof fetch;
   onActivate(ruleId: string, revisionId: string, expectedVersion: number): Promise<unknown>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const api = useMemo(() => createAutomationApi(request ?? fetch), [request]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -95,17 +96,22 @@ export function AutomationRevisionsPanel({
               <li key={revision.revisionId} className="automation-revision-row" data-testid="automation-revision-row"
                 data-revision-id={revision.revisionId}>
                 <div className="automation-revision-head">
-                  <strong>{t("automation.revisions.revisionNo", { n: revision.revisionNo })}</strong>
-                  <Badge variant={revision.status === "approved" ? "success" : "secondary"}>
-                    {t(STATUS_KEYS[revision.status])}
-                  </Badge>
-                  {active ? <Badge variant="default">{t("automation.revisions.current")}</Badge> : null}
-                  {!active && revision.status === "approved" ? (
-                    <Button type="button" size="xs" variant="outline" disabled={restoringId !== null}
-                      onClick={() => { void restore(revision); }}>
-                      {restoringId === revision.revisionId ? t("automation.revisions.restoring") : t("automation.revisions.restore")}
-                    </Button>
-                  ) : null}
+                  <div className="automation-row-info">
+                    <span className="automation-row-time">{formatDateTime(revision.createdAt, i18n.language)}</span>
+                    <Badge variant={revision.status === "approved" ? "success" : "secondary"}>
+                      {t(STATUS_KEYS[revision.status])}
+                    </Badge>
+                    {active ? <Badge variant="default">{t("automation.revisions.current")}</Badge> : null}
+                    <strong className="automation-row-identity">{t("automation.revisions.revisionNo", { n: revision.revisionNo })}</strong>
+                  </div>
+                  <div className="automation-row-actions">
+                    {!active && revision.status === "approved" ? (
+                      <Button type="button" size="xs" variant="outline" disabled={restoringId !== null}
+                        onClick={() => { void restore(revision); }}>
+                        {restoringId === revision.revisionId ? t("automation.revisions.restoring") : t("automation.revisions.restore")}
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
                 <details className="automation-revision-definition">
                   <summary>{t("automation.revisions.definition")}</summary>

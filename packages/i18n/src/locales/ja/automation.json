@@ -91,7 +91,7 @@
     "archiveDescription": "アーカイブしたルールは一覧から隠され、実行されなくなります。",
     "archiveConfirm": "アーカイブ",
     "version": "バージョン {{version}}",
-    "presetBadge": "プリセット {{id}}",
+    "presetBadge": "プリセット {{name}}",
     "activeRevision": "有効なリビジョン",
     "notFound": "ルールが見つかりませんでした。"
   },
@@ -159,7 +159,9 @@
     "formErrors": "修正する項目があります。",
     "presetManagedNote": "プリセットルールを編集するとカスタム定義として保存されます。",
     "presetRuleName": "3回失敗時にエスカレーション",
-    "presetRuleDescription": "未連携カードまたは修正依頼カードが30日以内に3回失敗するとエスカレーションカードを作成します。"
+    "presetRuleDescription": "未連携カードまたは修正依頼カードが30日以内に3回失敗するとエスカレーションカードを作成します。",
+    "removeCondition": "条件を削除",
+    "draftSummary": "{{name}} を編集"
   },
   "predicate": {
     "facts": {
@@ -232,5 +234,26 @@
     "agentsLoadFailed": "エージェント一覧を読み込めませんでした。",
     "conflict": "別の場所で先に変更されました。最新バージョンを再読み込みしました。確認してからもう一度保存してください。",
     "version": "バインドバージョン {{version}}"
+  },
+  "catalog": {
+    "events": {
+      "statusEntered": "カード状態へ遷移",
+      "workFailed": "カード作業失敗",
+      "attemptSucceeded": "カード試行成功",
+      "completed": "カード完了",
+      "cancelled": "カードキャンセル",
+      "reopened": "カード再開",
+      "manualReset": "カード手動リセット",
+      "runSuppressed": "自動化実行抑制"
+    },
+    "actions": {
+      "createLinkedCard": "リンクカードを作成"
+    },
+    "roles": {
+      "triage": "分類エージェント"
+    },
+    "presets": {
+      "threeFailures": "3回失敗時にエスカレーション"
+    }
   }
 }
