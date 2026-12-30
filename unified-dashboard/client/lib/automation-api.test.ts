@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AutomationApiError, createAutomationApi, type RuleDefinition } from "./automation-api";
+import { AutomationApiError, createAutomationApi, type RuleDefinition, type ShadowComparison } from "./automation-api";
 
 const base = "/api/settings/automation";
 
@@ -102,6 +102,12 @@ describe("automation API client", () => {
   });
 
   it("covers shadow comparisons, proposals, revision diff/approve/reject and simulation", async () => {
+    const nullableSideEffects: ShadowComparison = {
+      runId: "run-null", ruleId: "rule-1", matched: null, mismatchFields: [],
+      sideEffectsExecuted: null, automationDecision: null, legacyDecision: null,
+      createdAt: "2026-12-30T00:00:00Z", finishedAt: null,
+    };
+    expect(nullableSideEffects.sideEffectsExecuted).toBeNull();
     const request = makeRequest({});
     const api = createAutomationApi(request);
     const definition = { plane: "automation" } as RuleDefinition;
@@ -109,7 +115,7 @@ describe("automation API client", () => {
     await api.getShadowComparisons({ ruleId: "rule-1", matched: false, cursor: "c1", limit: 20 });
     await api.createProposal("rule-1", { expectedVersion: 3, baseRevisionId: "rev-1", definition, reason: "tune" });
     await api.getRevisionDiff("rule-1", "rev-3");
-    await api.approveRevision("rule-1", "rev-3", { expectedBaseRevisionId: "rev-2", reason: "ok" });
+    await api.approveRevision("rule-1", "rev-3", { expectedBaseRevisionId: "rev-2", acknowledgeBaseConflict: true, reason: "ok" });
     await api.rejectRevision("rule-1", "rev-3", { reason: "no" });
     await api.simulate({
       ruleId: "rule-1", eventType: "card.work_failed", facts: { "card.status": "done" },
@@ -129,7 +135,7 @@ describe("automation API client", () => {
     expect(calls[0]!.params).toEqual({});
     expect(calls[1]!.params).toEqual({ ruleId: "rule-1", matched: "false", cursor: "c1", limit: "20" });
     expect(calls[2]!.body).toEqual({ expectedVersion: 3, baseRevisionId: "rev-1", definition, reason: "tune" });
-    expect(calls[4]!.body).toEqual({ expectedBaseRevisionId: "rev-2", reason: "ok" });
+    expect(calls[4]!.body).toEqual({ expectedBaseRevisionId: "rev-2", acknowledgeBaseConflict: true, reason: "ok" });
     expect(calls[5]!.body).toEqual({ reason: "no" });
     expect(calls[6]!.body).toEqual({
       ruleId: "rule-1", eventType: "card.work_failed", facts: { "card.status": "done" },

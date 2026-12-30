@@ -25,8 +25,8 @@
   },
   "killSwitch": {
     "title": "비상 정지",
-    "globalDescription": "모든 폴더의 자동화 실행을 멈춥니다.",
-    "folderDescription": "이 폴더의 자동화 실행을 멈춥니다.",
+    "globalDescription": "모든 폴더에서 비동기 반응(Automation)만 중단하고 동기 Guard는 보호를 유지합니다.",
+    "folderDescription": "이 폴더에서 비동기 반응(Automation)만 중단하고 동기 Guard는 보호를 유지합니다.",
     "labelGlobal": "전체 자동화 중지",
     "labelFolder": "이 폴더 자동화 중지",
     "stoppedBanner": "자동화 실행이 정지되어 있습니다.",
@@ -41,11 +41,10 @@
     "metaUpdatedBy": "변경한 사람: {{email}}",
     "metaUpdatedAt": "변경 시각: {{date}}",
     "metaReason": "사유: {{reason}}",
-    "guardNotice": "비동기 반응(Automation)만 중단하고 동기 Guard는 보호를 유지합니다.",
     "guardProtectedBadge": "Guard 보호 중",
     "automationPausedBadge": "Automation 일시 정지",
-    "guardProtectedCount": "Guard 규칙 {{n}}개가 보호를 유지합니다.",
-    "automationPausedCount": "Automation 규칙 {{n}}개가 일시 정지됩니다."
+    "guardProtectedCount": "{{n}}개",
+    "automationPausedCount": "{{n}}개"
   },
   "rules": {
     "title": "자동화 규칙",
@@ -115,7 +114,7 @@
     "notFound": "규칙을 찾지 못했습니다.",
     "simulateTab": "시뮬레이션",
     "processLink": "프로세스 관제에서 보기",
-    "processLinkLabel": "프로세스 관제 화면으로 이동"
+    "processLinkLabel": "프로세스 관제에서 보기"
   },
   "editor": {
     "createTitle": "새 규칙",
@@ -198,7 +197,9 @@
     "triggerIntervalType": "간격",
     "opGte": "이상",
     "opLte": "이하",
-    "opExists": "존재함"
+    "opExists": "존재함",
+    "planeSection": "실행 설정",
+    "everyDays": "반복 주기(일)"
   },
   "predicate": {
     "facts": {
@@ -258,7 +259,11 @@
     "rejectFailed": "제안을 거절하지 못했습니다.",
     "approved": "제안을 승인했습니다.",
     "rejected": "제안을 거절했습니다.",
-    "deciding": "처리 중…"
+    "deciding": "처리 중…",
+    "booleanTrue": "참",
+    "booleanFalse": "거짓",
+    "rechecked": "현재 v{{n}} 기준으로 다시 확인했습니다.",
+    "noValue": "값 없음"
   },
   "runs": {
     "title": "실행 이력",
@@ -306,7 +311,18 @@
     "shadowMismatched": "불일치",
     "shadowUncompared": "미비교",
     "shadowMismatchFields": "불일치 필드: {{fields}}",
-    "shadowRule": "규칙 {{name}}"
+    "shadowRule": "규칙 {{name}}",
+    "shadowFieldDecision": "판정",
+    "shadowFieldPlannedAction": "예정 액션",
+    "shadowFieldGuidance": "안내",
+    "shadowFieldMatched": "일치 여부",
+    "shadowFieldPlane": "실행 평면",
+    "shadowFieldFacts": "평가한 사실",
+    "shadowFieldPredicateTrace": "사실 평가 내역",
+    "shadowFieldSafety": "안전 경계",
+    "shadowFieldRuleName": "규칙 이름",
+    "shadowFieldAutomationDecision": "자동화 판정",
+    "shadowFieldLegacyDecision": "기존 판정"
   },
   "bindings": {
     "title": "폴더 바인딩",
@@ -345,6 +361,10 @@
     },
     "presets": {
       "threeFailures": "3회 실패 시 에스컬레이션"
+    },
+    "linkTypes": {
+      "escalation": "에스컬레이션 카드",
+      "advise": "조언 카드"
     }
   },
   "processStages": {
@@ -363,7 +383,7 @@
     "scenarioCurrent": "현재 규칙",
     "scenarioThreeFailures": "30일 3회 실패",
     "scenarioReviewBlock": "검수 미통과 차단",
-    "scenarioHopLimit": "hop 상한 억제",
+    "scenarioHopLimit": "홉 상한 억제",
     "scenarioKillSwitchGuard": "비상 정지 중 Guard 보호",
     "eventType": "평가 이벤트",
     "facts": "사실 값(JSON)",
@@ -406,6 +426,12 @@
     "noResults": "평가된 규칙이 없습니다.",
     "traceResultPass": "통과",
     "traceResultFail": "불일치",
-    "traceResultUnknown": "알 수 없음"
+    "traceResultUnknown": "알 수 없음",
+    "expected": "기대",
+    "actual": "실제",
+    "noAction": "예정 액션이 없습니다.",
+    "suppressHopLimit": "홉 상한 초과",
+    "suppressKillSwitch": "비상 정지",
+    "resultScenario": "시나리오: {{scenario}}"
   }
 }

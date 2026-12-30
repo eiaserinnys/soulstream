@@ -4,6 +4,7 @@ import { Badge, Button, Checkbox, Input, Switch } from "@seosoyoung/soul-ui";
 import {
   automationErrorDetail,
   createAutomationApi,
+  type AutomationAction,
   type AutomationCatalog,
   type AutomationRule,
   type SimulateResponse,
@@ -11,7 +12,13 @@ import {
   type SimulationResult,
 } from "../../lib/automation-api";
 import { ChoiceSelect } from "./automation-controls";
-import { catalogEventLabel } from "./automation-labels";
+import { formatAction, predicateValueLabel, suppressReasonLabel } from "./automation-format";
+import {
+  catalogEventLabel,
+  editorPlaneLabel,
+  factLabel,
+  predicateOperatorLabel,
+} from "./automation-labels";
 
 type ScenarioId = "current" | "three_failures" | "review_block" | "hop_limit" | "kill_switch_guard";
 
@@ -74,12 +81,9 @@ function decisionKey(result: SimulationResult): string {
   return "decisionFail";
 }
 
-function formatValue(value: unknown): string {
-  if (value === undefined) return "undefined";
-  if (value === null) return "null";
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  return JSON.stringify(value);
+function traceValue(t: (key: string, options?: Record<string, unknown>) => string, value: unknown): string {
+  if (Array.isArray(value)) return value.map(item => predicateValueLabel(t, item)).join(", ");
+  return predicateValueLabel(t, value);
 }
 
 export function AutomationSimulationPanel({
@@ -97,6 +101,7 @@ export function AutomationSimulationPanel({
   const api = useMemo(() => createAutomationApi(request ?? fetch), [request]);
   const initial = scenarioDefaults(rule, catalog, "current");
   const [scenario, setScenario] = useState<ScenarioId>("current");
+  const [ranScenario, setRanScenario] = useState<ScenarioId>("current");
   const [eventType, setEventType] = useState(initial.eventType);
   const [factsText, setFactsText] = useState(initial.facts);
   const [hop, setHop] = useState(initial.hop);
@@ -116,24 +121,34 @@ export function AutomationSimulationPanel({
     label: t(`automation.simulation.${SCENARIO_KEYS[value]}`),
   }));
 
+  const clearResult = () => {
+    setPhase("idle");
+    setError(null);
+    setResponse(null);
+  };
+
   const applyScenario = (next: ScenarioId) => {
     setScenario(next);
+    setRanScenario(next);
     const defaults = scenarioDefaults(rule, catalog, next);
     setEventType(defaults.eventType);
     setFactsText(defaults.facts);
     setHop(defaults.hop);
     setKillSwitchActive(defaults.killSwitchActive);
     setFactsError(false);
+    clearResult();
   };
 
   const run = async () => {
     const facts = parseFacts(factsText);
     if (!facts) {
       setFactsError(true);
+      clearResult();
       return;
     }
     setFactsError(false);
     const hopValue = Math.max(0, Number.parseInt(hop, 10) || 0);
+    const scenarioForRequest = scenario;
     setPhase("loading");
     setError(null);
     try {
@@ -145,8 +160,9 @@ export function AutomationSimulationPanel({
         facts,
         hop: hopValue,
         killSwitchActive,
-        scenarioId: scenario,
+        scenarioId: scenarioForRequest,
       });
+      setRanScenario(scenarioForRequest);
       setResponse(result);
       setPhase("done");
     } catch (cause) {
@@ -183,13 +199,13 @@ export function AutomationSimulationPanel({
               label={t("automation.simulation.eventType")}
               value={eventType}
               options={eventOptions}
-              onChange={setEventType}
+              onChange={value => { setEventType(value); clearResult(); }}
             />
           </div>
           <div className="automation-field">
             <span className="automation-label">{t("automation.simulation.hop")}</span>
             <Input aria-label={t("automation.simulation.hop")} type="number" min={0} value={hop}
-              onChange={event => setHop(event.target.value)} />
+              onChange={event => { setHop(event.target.value); clearResult(); }} />
           </div>
         </div>
         <div className="automation-field">
@@ -197,7 +213,7 @@ export function AutomationSimulationPanel({
           <Input aria-label={t("automation.simulation.facts")} value={factsText}
             placeholder={t("automation.simulation.factsPlaceholder")}
             aria-invalid={factsError}
-            onChange={event => setFactsText(event.target.value)} />
+            onChange={event => { setFactsText(event.target.value); setFactsError(false); clearResult(); }} />
           {factsError ? (
             <p className="automation-field-error" role="alert" data-v3-selectable-content="true">
               {t("automation.simulation.factsInvalid")}
@@ -205,13 +221,17 @@ export function AutomationSimulationPanel({
           ) : null}
         </div>
         <div className="automation-sim-toggles">
-          <div className="automation-sim-toggle">
-            <span>{t("automation.simulation.killSwitchActive")}</span>
-            <Switch aria-label={t("automation.simulation.killSwitchActive")}
-              checked={killSwitchActive} onCheckedChange={setKillSwitchActive} />
+          <div className="automation-switch-row">
+            <span className="automation-label">{t("automation.simulation.killSwitchActive")}</span>
+            <div className="automation-switch-control">
+              <Switch aria-label={t("automation.simulation.killSwitchActive")}
+                checked={killSwitchActive}
+                onCheckedChange={checked => { setKillSwitchActive(checked); clearResult(); }} />
+            </div>
           </div>
           <label className="automation-check">
-            <Checkbox checked={includeFolderRules} onCheckedChange={checked => setIncludeFolderRules(Boolean(checked))} />
+            <Checkbox checked={includeFolderRules}
+              onCheckedChange={checked => { setIncludeFolderRules(Boolean(checked)); clearResult(); }} />
             <span>{t("automation.simulation.includeFolderRules")}</span>
           </label>
         </div>
@@ -242,16 +262,15 @@ export function AutomationSimulationPanel({
         response.results.length === 0 ? (
           <p className="automation-empty" data-v3-selectable-content="true">{t("automation.simulation.noResults")}</p>
         ) : (
-          <div className="automation-sim-results">
+          <div className="automation-sim-results" data-testid="automation-sim-results">
             {response.results.map((result, index) => (
               <article key={`${result.ruleId}-${index}`} className="automation-sim-result"
                 data-testid="automation-sim-result" data-rule-id={result.ruleId} data-decision={result.decision}>
                 <header className="automation-sim-result-head">
                   <strong>{result.ruleName || result.ruleId}</strong>
-                  <Badge variant={result.decision === "deny" || result.decision === "suppressed" ? "warning" : "secondary"}>
-                    {t(`automation.simulation.${DECISION_KEYS[result.decision]}`)}
-                  </Badge>
-                  <span className="automation-sim-result-plane">{result.plane}</span>
+                  <span className="automation-sim-result-scenario" data-testid="automation-sim-result-scenario">
+                    {t("automation.simulation.resultScenario", { scenario: t(`automation.simulation.${SCENARIO_KEYS[ranScenario]}`) })}
+                  </span>
                 </header>
                 <div className="automation-sim-stages">
                   <section className="automation-sim-stage" data-testid="automation-sim-stage-facts">
@@ -263,11 +282,11 @@ export function AutomationSimulationPanel({
                       <ul className="automation-sim-trace">
                         {result.predicateTrace.map((trace, traceIndex) => (
                           <li key={`${trace.fact}-${traceIndex}`} data-result={trace.result}>
-                            <code>{trace.fact}</code>
-                            <span>{trace.op}</span>
-                            <span data-v3-selectable-content="true">{formatValue(trace.expected)}</span>
+                            <span className="automation-sim-trace-fact">{factLabel(t, trace.fact)}</span>
+                            <span>{predicateOperatorLabel(t, trace.op)}</span>
+                            <span data-v3-selectable-content="true">{t("automation.simulation.expected")}: {traceValue(t, trace.expected)}</span>
                             <span aria-hidden="true">→</span>
-                            <span data-v3-selectable-content="true">{formatValue(trace.actual)}</span>
+                            <span data-v3-selectable-content="true">{t("automation.simulation.actual")}: {traceValue(t, trace.actual)}</span>
                             <Badge variant={trace.result === "pass" ? "success" : trace.result === "fail" ? "warning" : "outline"}>
                               {t(`automation.simulation.${traceResultKey(trace.result)}`)}
                             </Badge>
@@ -288,22 +307,22 @@ export function AutomationSimulationPanel({
                   <section className="automation-sim-stage" data-testid="automation-sim-stage-safety">
                     <h5>{t("automation.simulation.stageSafety")}</h5>
                     <div className="automation-sim-safety">
-                      <span>{t("automation.simulation.planeLabel", { plane: result.safety.plane })}</span>
+                      <span>{t("automation.simulation.planeLabel", { plane: editorPlaneLabel(t, result.safety.plane) })}</span>
                       <span>{result.safety.killSwitchActive ? t("automation.simulation.killSwitchOn") : t("automation.simulation.killSwitchOff")}</span>
                       {result.safety.guardProtected ? <span>{t("automation.simulation.guardProtected")}</span> : null}
                       <span>{t("automation.simulation.hopLabel", { hop: result.safety.hop, maxHop: result.safety.maxHop })}</span>
                       {!result.safety.withinHopLimit ? <span data-tone="warning">{t("automation.simulation.hopExceeded")}</span> : null}
                       {result.safety.suppressReason ? (
-                        <span>{t("automation.simulation.suppressReason", { reason: result.safety.suppressReason })}</span>
+                        <span>{t("automation.simulation.suppressReason", { reason: suppressReasonLabel(t, result.safety.suppressReason) })}</span>
                       ) : null}
                     </div>
                   </section>
                   <section className="automation-sim-stage" data-testid="automation-sim-stage-action">
                     <h5>{t("automation.simulation.stageAction")}</h5>
                     {result.guidance ? <p data-v3-selectable-content="true">{t("automation.simulation.guidance", { text: result.guidance })}</p> : null}
-                    <pre className="automation-sim-action" data-v3-selectable-content="true" tabIndex={0}>
-                      {JSON.stringify(result.plannedAction ?? null, null, 2)}
-                    </pre>
+                    <p className="automation-sim-action" data-v3-selectable-content="true" tabIndex={0}>
+                      {formatAction(t, result.plannedAction as AutomationAction | null, false)}
+                    </p>
                   </section>
                 </div>
               </article>

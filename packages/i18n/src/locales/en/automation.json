@@ -25,8 +25,8 @@
   },
   "killSwitch": {
     "title": "Kill switch",
-    "globalDescription": "Stops automations in every folder.",
-    "folderDescription": "Stops automations in this folder.",
+    "globalDescription": "Stops only asynchronous reactions (Automation) in every folder; synchronous Guard keeps protecting.",
+    "folderDescription": "Stops only asynchronous reactions (Automation) in this folder; synchronous Guard keeps protecting.",
     "labelGlobal": "Stop all automation",
     "labelFolder": "Stop automation in this folder",
     "stoppedBanner": "Automation is stopped.",
@@ -41,11 +41,10 @@
     "metaUpdatedBy": "Changed by: {{email}}",
     "metaUpdatedAt": "Changed at: {{date}}",
     "metaReason": "Reason: {{reason}}",
-    "guardNotice": "Stops only asynchronous reactions (Automation); synchronous Guard keeps protecting.",
     "guardProtectedBadge": "Guard protected",
     "automationPausedBadge": "Automation paused",
-    "guardProtectedCount": "{{n}} Guard rules keep protecting.",
-    "automationPausedCount": "{{n}} Automation rules are paused."
+    "guardProtectedCount": "{{n}}",
+    "automationPausedCount": "{{n}}"
   },
   "rules": {
     "title": "Automation rules",
@@ -198,7 +197,9 @@
     "triggerIntervalType": "Interval",
     "opGte": "Greater or equal",
     "opLte": "Less or equal",
-    "opExists": "Exists"
+    "opExists": "Exists",
+    "planeSection": "Execution settings",
+    "everyDays": "Repeat every (days)"
   },
   "predicate": {
     "facts": {
@@ -258,7 +259,11 @@
     "rejectFailed": "Could not reject the proposal.",
     "approved": "Proposal approved.",
     "rejected": "Proposal rejected.",
-    "deciding": "Processing…"
+    "deciding": "Processing…",
+    "booleanTrue": "Yes",
+    "booleanFalse": "No",
+    "rechecked": "Rechecked against current v{{n}}.",
+    "noValue": "No value"
   },
   "runs": {
     "title": "Runs",
@@ -306,7 +311,18 @@
     "shadowMismatched": "Mismatched",
     "shadowUncompared": "Uncompared",
     "shadowMismatchFields": "Mismatched fields: {{fields}}",
-    "shadowRule": "Rule {{name}}"
+    "shadowRule": "Rule {{name}}",
+    "shadowFieldDecision": "Decision",
+    "shadowFieldPlannedAction": "Planned action",
+    "shadowFieldGuidance": "Guidance",
+    "shadowFieldMatched": "Match",
+    "shadowFieldPlane": "Plane",
+    "shadowFieldFacts": "Facts evaluated",
+    "shadowFieldPredicateTrace": "Predicate trace",
+    "shadowFieldSafety": "Safety boundary",
+    "shadowFieldRuleName": "Rule name",
+    "shadowFieldAutomationDecision": "Automation decision",
+    "shadowFieldLegacyDecision": "Legacy decision"
   },
   "bindings": {
     "title": "Folder bindings",
@@ -345,6 +361,10 @@
     },
     "presets": {
       "threeFailures": "Escalate after three failures"
+    },
+    "linkTypes": {
+      "escalation": "Escalation card",
+      "advise": "Advice card"
     }
   },
   "processStages": {
@@ -363,7 +383,7 @@
     "scenarioCurrent": "Current rule",
     "scenarioThreeFailures": "Three failures in 30 days",
     "scenarioReviewBlock": "Review not passed block",
-    "scenarioHopLimit": "Hop limit suppression",
+    "scenarioHopLimit": "Suppress at hop limit",
     "scenarioKillSwitchGuard": "Guard protection during kill switch",
     "eventType": "Evaluation event",
     "facts": "Facts (JSON)",
@@ -406,6 +426,12 @@
     "noResults": "No rules were evaluated.",
     "traceResultPass": "pass",
     "traceResultFail": "fail",
-    "traceResultUnknown": "unknown"
+    "traceResultUnknown": "unknown",
+    "expected": "Expected",
+    "actual": "Actual",
+    "noAction": "No planned action.",
+    "suppressHopLimit": "Hop limit exceeded",
+    "suppressKillSwitch": "Kill switch",
+    "resultScenario": "Scenario: {{scenario}}"
   }
 }

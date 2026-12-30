@@ -1,3 +1,5 @@
+import type { AutomationRule } from "../../lib/automation-api";
+
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 const EVENT_KEYS: Record<string, string> = {
@@ -25,6 +27,35 @@ const ROLE_KEYS: Record<string, string> = {
 
 const PRESET_KEYS: Record<string, string> = {
   "three-failures@1": "threeFailures",
+};
+
+const FACT_KEYS: Record<string, string> = {
+  "card.linkedAs": "linkedAs",
+  "card.status": "status",
+  "card.folderId": "folderId",
+  "card.archived": "archived",
+  "actor.kind": "actorKind",
+};
+
+const OP_KEYS: Record<string, string> = {
+  eq: "opEq",
+  neq: "opNeq",
+  in: "opIn",
+  not_in: "opNotIn",
+  gte: "opGte",
+  lte: "opLte",
+  exists: "opExists",
+};
+
+const LINK_TYPE_KEYS: Record<string, string> = {
+  escalation: "escalation",
+  advise: "advise",
+};
+
+const TRIGGER_TYPE_KEYS: Record<string, string> = {
+  threshold: "triggerThresholdType",
+  event: "triggerEventType",
+  interval: "triggerIntervalType",
 };
 
 const PROCESS_STAGE_KEYS: Record<string, string> = {
@@ -63,6 +94,34 @@ export function catalogPresetLabel(t: Translate, presetId: string): string {
   return catalogLabel(t, "presets", PRESET_KEYS, presetId);
 }
 
+export function catalogLinkTypeLabel(t: Translate, linkType: string): string {
+  return catalogLabel(t, "linkTypes", LINK_TYPE_KEYS, linkType);
+}
+
+export function factLabel(t: Translate, fact: string): string {
+  const suffix = FACT_KEYS[fact];
+  if (!suffix) return fact;
+  const key = `automation.predicate.facts.${suffix}`;
+  const label = t(key);
+  return label === key ? fact : label;
+}
+
+export function predicateOperatorLabel(t: Translate, op: string): string {
+  const suffix = OP_KEYS[op];
+  if (!suffix) return op;
+  const key = `automation.editor.${suffix}`;
+  const label = t(key);
+  return label === key ? op : label;
+}
+
+export function triggerTypeLabel(t: Translate, triggerType: string): string {
+  const suffix = TRIGGER_TYPE_KEYS[triggerType];
+  if (!suffix) return triggerType;
+  const key = `automation.editor.${suffix}`;
+  const label = t(key);
+  return label === key ? triggerType : label;
+}
+
 export function processStageLabel(t: Translate, stage: string | null | undefined): string | null {
   if (!stage) return null;
   const suffix = PROCESS_STAGE_KEYS[stage];
@@ -74,4 +133,18 @@ export function processStageLabel(t: Translate, stage: string | null | undefined
 
 export function planeLabel(t: Translate, plane: string | null | undefined): string {
   return plane === "guard" ? t("automation.rules.planeGuard") : t("automation.rules.planeAutomation");
+}
+
+export function editorPlaneLabel(t: Translate, plane: string | null | undefined): string {
+  return plane === "guard" ? t("automation.editor.planeGuard") : plane === "automation" ? t("automation.editor.planeAutomation") : plane ?? "";
+}
+
+
+export function ruleMode(rule: AutomationRule): "live" | "shadow" {
+  return rule.revision?.definition.mode === "shadow" ? "shadow" : "live";
+}
+
+export function killStateForRule(rule: AutomationRule, effectiveEnabled: boolean): "protected" | "paused" | null {
+  if (!effectiveEnabled || ruleMode(rule) === "shadow") return null;
+  return (rule.plane ?? "automation") === "guard" ? "protected" : "paused";
 }

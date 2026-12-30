@@ -294,7 +294,7 @@ export type CardResetResult = {
 
 export type ShadowComparison = {
   runId: string; ruleId: string; ruleName?: string; matched: boolean | null; mismatchFields: string[];
-  sideEffectsExecuted: boolean; automationDecision: unknown; legacyDecision: unknown; createdAt: string; finishedAt: string | null;
+  sideEffectsExecuted: boolean | null; automationDecision: unknown; legacyDecision: unknown; createdAt: string; finishedAt: string | null;
 };
 export type ShadowComparisonSummary = { total: number; matched: number; mismatched: number; uncompared: number };
 export type ShadowComparisonsResponse = { summary: ShadowComparisonSummary; comparisons: ShadowComparison[]; nextCursor: string | null };
@@ -305,7 +305,7 @@ export type RevisionDiff = {
   revision: SerializedRevision; baseRevision: SerializedRevision | null;
   currentActiveRevision: SerializedRevision | null; baseConflict: boolean; changes: RevisionDiffChange[];
 };
-export type ApproveRevisionInput = { expectedBaseRevisionId?: string; reason?: string };
+export type ApproveRevisionInput = { expectedBaseRevisionId?: string; acknowledgeBaseConflict?: boolean; reason?: string };
 export type RejectRevisionInput = { reason?: string };
 export type SimulationDecision = "execute" | "deny" | "allow" | "no_match" | "suppressed" | "paused" | "disabled";
 export type SimulationTrace = { fact: string; op: string; expected: unknown; actual: unknown; result: "pass" | "fail" | "unknown" };

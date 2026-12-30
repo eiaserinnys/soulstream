@@ -25,8 +25,8 @@
   },
   "killSwitch": {
     "title": "緊急停止",
-    "globalDescription": "すべてのフォルダーの自動化実行を止めます。",
-    "folderDescription": "このフォルダーの自動化実行を止めます。",
+    "globalDescription": "すべてのフォルダーで非同期反応（Automation）のみを停止し、同期 Guard は保護を続けます。",
+    "folderDescription": "このフォルダーで非同期反応（Automation）のみを停止し、同期 Guard は保護を続けます。",
     "labelGlobal": "自動化全体を停止",
     "labelFolder": "このフォルダーの自動化を停止",
     "stoppedBanner": "自動化の実行が停止されています。",
@@ -41,11 +41,10 @@
     "metaUpdatedBy": "変更者：{{email}}",
     "metaUpdatedAt": "変更日時：{{date}}",
     "metaReason": "理由：{{reason}}",
-    "guardNotice": "非同期反応(Automation)のみを停止し、同期 Guard は保護を維持します。",
     "guardProtectedBadge": "Guard 保護中",
     "automationPausedBadge": "Automation 一時停止",
-    "guardProtectedCount": "Guard ルール {{n}} 件が保護を維持します。",
-    "automationPausedCount": "Automation ルール {{n}} 件が一時停止されます。"
+    "guardProtectedCount": "{{n}}件",
+    "automationPausedCount": "{{n}}件"
   },
   "rules": {
     "title": "自動化ルール",
@@ -198,7 +197,9 @@
     "triggerIntervalType": "間隔",
     "opGte": "以上",
     "opLte": "以下",
-    "opExists": "存在する"
+    "opExists": "存在する",
+    "planeSection": "実行設定",
+    "everyDays": "繰り返し間隔（日）"
   },
   "predicate": {
     "facts": {
@@ -258,7 +259,11 @@
     "rejectFailed": "提案を却下できませんでした。",
     "approved": "提案を承認しました。",
     "rejected": "提案を却下しました。",
-    "deciding": "処理中…"
+    "deciding": "処理中…",
+    "booleanTrue": "はい",
+    "booleanFalse": "いいえ",
+    "rechecked": "現在の v{{n}} を基準に再確認しました。",
+    "noValue": "値なし"
   },
   "runs": {
     "title": "実行履歴",
@@ -306,7 +311,18 @@
     "shadowMismatched": "不一致",
     "shadowUncompared": "未比較",
     "shadowMismatchFields": "不一致フィールド: {{fields}}",
-    "shadowRule": "ルール {{name}}"
+    "shadowRule": "ルール {{name}}",
+    "shadowFieldDecision": "判定",
+    "shadowFieldPlannedAction": "予定アクション",
+    "shadowFieldGuidance": "案内",
+    "shadowFieldMatched": "一致",
+    "shadowFieldPlane": "実行プレーン",
+    "shadowFieldFacts": "評価した事実",
+    "shadowFieldPredicateTrace": "事実評価の内訳",
+    "shadowFieldSafety": "安全境界",
+    "shadowFieldRuleName": "ルール名",
+    "shadowFieldAutomationDecision": "自動化の判定",
+    "shadowFieldLegacyDecision": "従来の判定"
   },
   "bindings": {
     "title": "フォルダーバインド",
@@ -345,6 +361,10 @@
     },
     "presets": {
       "threeFailures": "3回失敗時にエスカレーション"
+    },
+    "linkTypes": {
+      "escalation": "エスカレーションカード",
+      "advise": "助言カード"
     }
   },
   "processStages": {
@@ -363,7 +383,7 @@
     "scenarioCurrent": "現在のルール",
     "scenarioThreeFailures": "30日で3回失敗",
     "scenarioReviewBlock": "検収未通過ブロック",
-    "scenarioHopLimit": "hop 上限抑制",
+    "scenarioHopLimit": "ホップ上限で抑制",
     "scenarioKillSwitchGuard": "緊急停止中の Guard 保護",
     "eventType": "評価イベント",
     "facts": "ファクト値(JSON)",
@@ -406,6 +426,12 @@
     "noResults": "評価されたルールがありません。",
     "traceResultPass": "通過",
     "traceResultFail": "不一致",
-    "traceResultUnknown": "不明"
+    "traceResultUnknown": "不明",
+    "expected": "期待値",
+    "actual": "実際値",
+    "noAction": "予定アクションはありません。",
+    "suppressHopLimit": "ホップ上限超過",
+    "suppressKillSwitch": "非常停止",
+    "resultScenario": "シナリオ: {{scenario}}"
   }
 }

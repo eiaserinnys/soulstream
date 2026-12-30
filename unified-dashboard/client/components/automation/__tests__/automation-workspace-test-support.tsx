@@ -90,7 +90,8 @@ export class FakeAutomation {
     const base = rev.baseRevisionId ? this.revisions.find(item => item.revisionId === rev.baseRevisionId) ?? null : null;
     const current = rule.activeRevisionId ? this.revisions.find(item => item.revisionId === rule.activeRevisionId) ?? null : null;
     return {
-      revision: rev, baseRevision: base, currentActiveRevision: current, baseConflict: false,
+      revision: rev, baseRevision: base, currentActiveRevision: current,
+      baseConflict: Boolean(base && current && base.revisionId !== current.revisionId),
       changes: [
         { field: "definition.when", before: base?.definition.when ?? null, after: rev.definition.when },
         { field: "definition.then", before: base?.definition.then ?? null, after: rev.definition.then },

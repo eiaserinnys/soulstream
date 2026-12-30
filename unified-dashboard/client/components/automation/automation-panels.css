@@ -143,6 +143,26 @@
   font: var(--v3-type-meta) var(--v3-font-family);
 }
 
+.automation-switch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--v3-space-3);
+  min-width: 0;
+}
+
+.automation-switch-row > .automation-label {
+  color: var(--muted-foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
+  overflow-wrap: anywhere;
+}
+
+.automation-switch-control {
+  display: inline-flex;
+  justify-self: end;
+  align-items: center;
+}
+
 .automation-check {
   display: inline-flex;
   align-items: center;

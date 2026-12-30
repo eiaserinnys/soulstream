@@ -95,11 +95,9 @@ export function AutomationRuleSections({
         next.assigneeBinding = action.assigneeBinding;
         next.folder = action.folder ?? "source";
       } else if (type === "reassign_card") {
-        next.assigneeBinding = action.assigneeBinding;
-      } else if (type === "deny") {
-        next.guidance = action.guidance ?? "";
-      } else if (type === "intervene_session" && action.guidance) {
-        next.guidance = action.guidance;
+        if (action.assigneeBinding) next.assigneeBinding = action.assigneeBinding;
+      } else if (type === "deny" || type === "intervene_session") {
+        if (action.guidance !== undefined) next.guidance = action.guidance;
       }
       return { ...current, then: [next] as RuleDefinition["then"] };
     });
@@ -116,7 +114,7 @@ export function AutomationRuleSections({
   return (
     <>
       <section className="automation-editor-section" data-field-path="definition.plane" tabIndex={-1}>
-        <h4>{t("automation.editor.plane")}</h4>
+        <h4>{t("automation.editor.planeSection")}</h4>
         <div className="automation-field-row">
           <div className="automation-field">
             <span className="automation-label">{t("automation.editor.plane")}</span>
@@ -146,10 +144,12 @@ export function AutomationRuleSections({
             {fieldError("definition.processStage")}
           </div>
         </div>
-        <div className="automation-check-row" data-field-path="definition.requireApproval">
+        <div className="automation-switch-row" data-field-path="definition.requireApproval">
           <span className="automation-label">{t("automation.editor.requireApproval")}</span>
-          <Switch aria-label={t("automation.editor.requireApproval")} checked={definition.requireApproval === true}
-            onCheckedChange={checked => setDefinition(current => ({ ...current, requireApproval: checked }))} />
+          <div className="automation-switch-control">
+            <Switch aria-label={t("automation.editor.requireApproval")} checked={definition.requireApproval === true}
+              onCheckedChange={checked => setDefinition(current => ({ ...current, requireApproval: checked }))} />
+          </div>
         </div>
         {fieldError("definition.requireApproval")}
       </section>
@@ -207,8 +207,8 @@ export function AutomationRuleSections({
         {definition.trigger.type === "interval" ? (
           <div className="automation-field-row">
             <div className="automation-field">
-              <span className="automation-label">{t("automation.editor.windowDays")}</span>
-              <Input type="number" min={1} aria-label={t("automation.editor.windowDays")} data-field-path="definition.trigger.everyDays"
+              <span className="automation-label">{t("automation.editor.everyDays")}</span>
+              <Input type="number" min={1} aria-label={t("automation.editor.everyDays")} data-field-path="definition.trigger.everyDays"
                 value={definition.trigger.everyDays ?? 1}
                 onChange={event => updateTrigger({ everyDays: numberFrom(event.target.value) })} />
               {fieldError("definition.trigger.everyDays")}
@@ -234,47 +234,63 @@ export function AutomationRuleSections({
               options={actionTypeOptions} onChange={changeActionType} />
             {fieldError("definition.then.0.type")}
           </div>
-          <div className="automation-field">
-            <span className="automation-label">{t("automation.editor.linkType")}</span>
-            <Input aria-label={t("automation.editor.linkType")} data-field-path="definition.then.0.linkType"
-              value={action.linkType ?? ""} onChange={event => updateAction({ linkType: event.target.value })} />
-            {fieldError("definition.then.0.linkType")}
-          </div>
-          <div className="automation-field">
-            <span className="automation-label">{t("automation.editor.assigneeBinding")}</span>
-            <ChoiceSelect label={t("automation.editor.assigneeBinding")} value={action.assigneeBinding ?? roleOptions[0]?.value ?? "triage"}
-              fieldPath="definition.then.0.assigneeBinding" options={roleOptions} onChange={assigneeBinding => updateAction({ assigneeBinding })} />
-            {fieldError("definition.then.0.assigneeBinding")}
-          </div>
-          <div className="automation-field">
-            <span className="automation-label">{t("automation.editor.folderTarget")}</span>
-            <ChoiceSelect label={t("automation.editor.folderTarget")} value={action.folder ?? "source"}
-              fieldPath="definition.then.0.folder" options={[{ value: "source", label: t("automation.editor.folderSource") }]}
-              onChange={folder => updateAction({ folder })} />
-            {fieldError("definition.then.0.folder")}
-          </div>
+          {action.type === "create_linked_card" ? (
+            <>
+              <div className="automation-field">
+                <span className="automation-label">{t("automation.editor.linkType")}</span>
+                <Input aria-label={t("automation.editor.linkType")} data-field-path="definition.then.0.linkType"
+                  value={action.linkType ?? ""} onChange={event => updateAction({ linkType: event.target.value })} />
+                {fieldError("definition.then.0.linkType")}
+              </div>
+              <div className="automation-field">
+                <span className="automation-label">{t("automation.editor.assigneeBinding")}</span>
+                <ChoiceSelect label={t("automation.editor.assigneeBinding")} value={action.assigneeBinding ?? roleOptions[0]?.value ?? "triage"}
+                  fieldPath="definition.then.0.assigneeBinding" options={roleOptions} onChange={assigneeBinding => updateAction({ assigneeBinding })} />
+                {fieldError("definition.then.0.assigneeBinding")}
+              </div>
+              <div className="automation-field">
+                <span className="automation-label">{t("automation.editor.folderTarget")}</span>
+                <ChoiceSelect label={t("automation.editor.folderTarget")} value={action.folder ?? "source"}
+                  fieldPath="definition.then.0.folder" options={[{ value: "source", label: t("automation.editor.folderSource") }]}
+                  onChange={folder => updateAction({ folder })} />
+                {fieldError("definition.then.0.folder")}
+              </div>
+            </>
+          ) : null}
+          {action.type === "reassign_card" ? (
+            <div className="automation-field">
+              <span className="automation-label">{t("automation.editor.assigneeBinding")}</span>
+              <ChoiceSelect label={t("automation.editor.assigneeBinding")} value={action.assigneeBinding ?? roleOptions[0]?.value ?? "triage"}
+                fieldPath="definition.then.0.assigneeBinding" options={roleOptions} onChange={assigneeBinding => updateAction({ assigneeBinding })} />
+              {fieldError("definition.then.0.assigneeBinding")}
+            </div>
+          ) : null}
+          {action.type === "deny" || action.type === "intervene_session" ? (
+            <div className="automation-field" data-field-path="definition.then.0.guidance">
+              <span className="automation-label">{t("automation.editor.actionGuidance")}</span>
+              <Input aria-label={t("automation.editor.actionGuidance")} data-field-path="definition.then.0.guidance"
+                value={action.guidance ?? ""} placeholder={t("automation.editor.actionGuidancePlaceholder")}
+                onChange={event => updateAction({ guidance: event.target.value })} />
+              {fieldError("definition.then.0.guidance")}
+            </div>
+          ) : null}
         </div>
-        <div className="automation-check-row" data-field-path="definition.then.0.returnOn">
-          <span className="automation-label">{t("automation.editor.returnOn")}</span>
-          <label className="automation-check">
-            <Checkbox checked={action.returnOn?.includes("done") ?? false} onCheckedChange={checked => toggleReturnOn("done", Boolean(checked))} />
-            <span>{t("automation.editor.returnDone")}</span>
-          </label>
-          <label className="automation-check">
-            <Checkbox checked={action.returnOn?.includes("cancelled") ?? false} onCheckedChange={checked => toggleReturnOn("cancelled", Boolean(checked))} />
-            <span>{t("automation.editor.returnCancelled")}</span>
-          </label>
-        </div>
-        {action.type === "deny" || action.type === "intervene_session" ? (
-          <div className="automation-field" data-field-path="definition.then.0.guidance">
-            <span className="automation-label">{t("automation.editor.actionGuidance")}</span>
-            <Input aria-label={t("automation.editor.actionGuidance")} data-field-path="definition.then.0.guidance"
-              value={action.guidance ?? ""} placeholder={t("automation.editor.actionGuidancePlaceholder")}
-              onChange={event => updateAction({ guidance: event.target.value })} />
-            {fieldError("definition.then.0.guidance")}
-          </div>
+        {action.type === "create_linked_card" ? (
+          <>
+            <div className="automation-check-row" data-field-path="definition.then.0.returnOn">
+              <span className="automation-label">{t("automation.editor.returnOn")}</span>
+              <label className="automation-check">
+                <Checkbox checked={action.returnOn?.includes("done") ?? false} onCheckedChange={checked => toggleReturnOn("done", Boolean(checked))} />
+                <span>{t("automation.editor.returnDone")}</span>
+              </label>
+              <label className="automation-check">
+                <Checkbox checked={action.returnOn?.includes("cancelled") ?? false} onCheckedChange={checked => toggleReturnOn("cancelled", Boolean(checked))} />
+                <span>{t("automation.editor.returnCancelled")}</span>
+              </label>
+            </div>
+            {fieldError("definition.then.0.returnOn")}
+          </>
         ) : null}
-        {fieldError("definition.then.0.returnOn")}
         <div className="automation-check-row" data-field-path="definition.then.0.terminal">
           <span className="automation-label">{t("automation.editor.terminal")}</span>
           <label className="automation-check">

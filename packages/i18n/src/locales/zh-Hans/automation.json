@@ -25,8 +25,8 @@
   },
   "killSwitch": {
     "title": "紧急停止",
-    "globalDescription": "停止所有文件夹的自动化执行。",
-    "folderDescription": "停止此文件夹的自动化执行。",
+    "globalDescription": "仅在所有文件夹停止异步反应（Automation），同步 Guard 继续保护。",
+    "folderDescription": "仅在此文件夹停止异步反应（Automation），同步 Guard 继续保护。",
     "labelGlobal": "停止全部自动化",
     "labelFolder": "停止此文件夹的自动化",
     "stoppedBanner": "自动化已停止。",
@@ -41,11 +41,10 @@
     "metaUpdatedBy": "更改人：{{email}}",
     "metaUpdatedAt": "更改时间：{{date}}",
     "metaReason": "原因：{{reason}}",
-    "guardNotice": "仅暂停异步反应(Automation)，同步 Guard 继续保持保护。",
     "guardProtectedBadge": "Guard 保护中",
     "automationPausedBadge": "Automation 已暂停",
-    "guardProtectedCount": "{{n}} 条 Guard 规则继续保持保护。",
-    "automationPausedCount": "{{n}} 条 Automation 规则已暂停。"
+    "guardProtectedCount": "{{n}}个",
+    "automationPausedCount": "{{n}}个"
   },
   "rules": {
     "title": "自动化规则",
@@ -198,7 +197,9 @@
     "triggerIntervalType": "间隔",
     "opGte": "大于等于",
     "opLte": "小于等于",
-    "opExists": "存在"
+    "opExists": "存在",
+    "planeSection": "执行设置",
+    "everyDays": "重复周期（天）"
   },
   "predicate": {
     "facts": {
@@ -258,7 +259,11 @@
     "rejectFailed": "无法拒绝提案。",
     "approved": "已批准提案。",
     "rejected": "已拒绝提案。",
-    "deciding": "处理中…"
+    "deciding": "处理中…",
+    "booleanTrue": "是",
+    "booleanFalse": "否",
+    "rechecked": "已按当前 v{{n}} 重新确认。",
+    "noValue": "无值"
   },
   "runs": {
     "title": "运行历史",
@@ -306,7 +311,18 @@
     "shadowMismatched": "不一致",
     "shadowUncompared": "未对比",
     "shadowMismatchFields": "不一致字段：{{fields}}",
-    "shadowRule": "规则 {{name}}"
+    "shadowRule": "规则 {{name}}",
+    "shadowFieldDecision": "判定",
+    "shadowFieldPlannedAction": "计划动作",
+    "shadowFieldGuidance": "说明",
+    "shadowFieldMatched": "匹配",
+    "shadowFieldPlane": "执行平面",
+    "shadowFieldFacts": "已评估事实",
+    "shadowFieldPredicateTrace": "事实评估明细",
+    "shadowFieldSafety": "安全边界",
+    "shadowFieldRuleName": "规则名称",
+    "shadowFieldAutomationDecision": "自动化判定",
+    "shadowFieldLegacyDecision": "原有判定"
   },
   "bindings": {
     "title": "文件夹绑定",
@@ -345,6 +361,10 @@
     },
     "presets": {
       "threeFailures": "三次失败后升级"
+    },
+    "linkTypes": {
+      "escalation": "升级卡",
+      "advise": "建议卡"
     }
   },
   "processStages": {
@@ -363,7 +383,7 @@
     "scenarioCurrent": "当前规则",
     "scenarioThreeFailures": "30天内3次失败",
     "scenarioReviewBlock": "审核未通过拦截",
-    "scenarioHopLimit": "hop 上限抑制",
+    "scenarioHopLimit": "达到跳数上限时抑制",
     "scenarioKillSwitchGuard": "紧急停止中的 Guard 保护",
     "eventType": "评估事件",
     "facts": "事实值（JSON）",
@@ -406,6 +426,12 @@
     "noResults": "没有评估的规则。",
     "traceResultPass": "通过",
     "traceResultFail": "不匹配",
-    "traceResultUnknown": "未知"
+    "traceResultUnknown": "未知",
+    "expected": "预期",
+    "actual": "实际",
+    "noAction": "没有计划动作。",
+    "suppressHopLimit": "超过跳数上限",
+    "suppressKillSwitch": "紧急停止",
+    "resultScenario": "场景：{{scenario}}"
   }
 }

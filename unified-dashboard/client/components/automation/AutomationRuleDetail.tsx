@@ -17,7 +17,7 @@ import { AutomationRevisionsPanel } from "./AutomationRevisionsPanel";
 import { AutomationRuleEditor } from "./AutomationRuleEditor";
 import { AutomationRunsPanel } from "./AutomationRunsPanel";
 import { AutomationSimulationPanel } from "./AutomationSimulationPanel";
-import { catalogPresetLabel, planeLabel, processStageLabel } from "./automation-labels";
+import { catalogPresetLabel, killStateForRule, planeLabel, processStageLabel } from "./automation-labels";
 import type { AutomationMode } from "./useAutomationSettings";
 
 export type RulePanelTab = "edit" | "simulate" | "revisions" | "runs";
@@ -64,6 +64,7 @@ export function AutomationRuleDetail({
   const plane = rule.plane ?? "automation";
   const processStage = rule.processStage ?? rule.revision?.definition.processStage ?? null;
   const pendingApproval = (rule.pendingProposalCount ?? 0) > 0 || rule.latestProposal?.status === "proposed";
+  const killState = stopped ? killStateForRule(rule, effectiveEnabled) : null;
   const processHref = `/process?ruleId=${encodeURIComponent(rule.id)}`;
   return (
     <div className="automation-rule-detail">
@@ -101,11 +102,9 @@ export function AutomationRuleDetail({
         {processStage ? (
           <Badge variant="outline" data-testid="automation-process-stage-badge">{processStageLabel(t, processStage)}</Badge>
         ) : null}
-        {stopped ? (
-          plane === "guard"
-            ? <Badge variant="success">{t("automation.rules.guardProtectedBadge")}</Badge>
-            : <Badge variant="warning">{t("automation.rules.pausedBadge")}</Badge>
-        ) : null}
+        {!effectiveEnabled ? <Badge variant="secondary">{t("automation.rules.stateDisabled")}</Badge> : null}
+        {killState === "protected" ? <Badge variant="success">{t("automation.rules.guardProtectedBadge")}</Badge> : null}
+        {killState === "paused" ? <Badge variant="warning">{t("automation.rules.pausedBadge")}</Badge> : null}
         {pendingApproval ? <Badge variant="warning">{t("automation.rules.pendingApprovalBadge")}</Badge> : null}
         {rule.inheritToChildren ? <Badge variant="outline">{t("automation.rules.inheritBadge")}</Badge> : null}
         <AutomationExceptionBadge rule={rule} />
@@ -121,7 +120,7 @@ export function AutomationRuleDetail({
           className="automation-process-link"
           data-testid="automation-process-link"
           href={processHref}
-          aria-label={t("automation.rule.processLinkLabel")}
+          aria-label={t("automation.rule.processLink")}
           onClick={event => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
             event.preventDefault();
@@ -191,6 +190,7 @@ export function AutomationRuleDetail({
         {tab === "revisions" ? (
           <AutomationRevisionsPanel
             rule={rule}
+            folderName={folderName}
             request={request}
             onActivate={activateRevision}
             applyRule={applyRule}

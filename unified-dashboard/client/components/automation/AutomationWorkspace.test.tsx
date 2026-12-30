@@ -321,7 +321,18 @@ it("keeps a folder binding draft across narrow detail navigation", async () => {
 it("distinguishes Guard protection from Automation pause during kill switch and switches list filters", async () => {
   const server = new FakeAutomation({
     rules: [
-      makeRule({ id: "rule-guard", name: "Guard 규칙", plane: "guard", enabled: true }),
+      makeRule({
+        id: "rule-guard", name: "Guard 규칙", plane: "guard", enabled: true,
+        revision: revision({ definition: { ...definition(), plane: "guard", mode: "live" } }),
+      }),
+      makeRule({
+        id: "rule-guard-off", name: "꺼진 Guard 규칙", plane: "guard", enabled: false,
+        revision: revision({ definition: { ...definition(), plane: "guard", mode: "live" } }),
+      }),
+      makeRule({
+        id: "rule-shadow-guard", name: "Shadow Guard 규칙", plane: "guard", enabled: true,
+        revision: revision({ definition: { ...definition(), plane: "guard", mode: "shadow" } }),
+      }),
       makeRule({ id: "rule-auto", name: "자동화 규칙", plane: "automation", enabled: true }),
       makeRule({
         id: "rule-pending", name: "제안 대기 규칙", plane: "automation", enabled: true,
@@ -329,25 +340,48 @@ it("distinguishes Guard protection from Automation pause during kill switch and 
       }),
       makeRule({ id: "rule-off", name: "비활성 규칙", plane: "automation", enabled: false }),
     ],
-    kill: { version: 3, global: true, folders: [], folderEntries: {}, guardProtectedCount: 1, automationPausedCount: 3, guardUnaffected: true },
+    kill: { version: 3, global: true, folders: [], folderEntries: {}, guardProtectedCount: 1, automationPausedCount: 2, guardUnaffected: true },
   });
   await view.render(<AutomationWorkspace mode="global" request={server.request} />);
   await waitUntil(() => expect(rowByName("Guard 규칙")).toBeTruthy());
   const bar = q<HTMLElement>('[data-testid="automation-kill-switch"]')!;
-  expect(bar.textContent).toContain("동기 Guard는 보호를 유지합니다");
+  expect(bar.textContent).toContain("비동기 반응(Automation)만 중단하고 동기 Guard는 보호를 유지합니다");
   expect(bar.textContent).toContain("Guard 보호 중");
   expect(bar.textContent).toContain("Automation 일시 정지");
-  expect(bar.textContent).toContain("Guard 규칙 1개가 보호를 유지합니다.");
-  expect(bar.textContent).toContain("Automation 규칙 3개가 일시 정지됩니다.");
+  const stateGroups = [...bar.querySelectorAll<HTMLElement>(".automation-kill-state-group")];
+  expect(stateGroups.length).toBe(2);
+  expect(stateGroups[0]!.textContent).toContain("1개");
+  expect(stateGroups[0]!.textContent).not.toContain("유지합니다");
+  expect(stateGroups[1]!.textContent).toContain("2개");
+  expect(stateGroups[1]!.textContent).not.toContain("정지됩니다");
   expect(rowByName("Guard 규칙").textContent).toContain("보호 중");
   expect(rowByName("자동화 규칙").textContent).toContain("일시 정지");
   expect(rowByName("자동화 규칙").textContent).not.toContain("보호 중");
+  expect(rowByName("꺼진 Guard 규칙").textContent).toContain("비활성");
+  expect(rowByName("꺼진 Guard 규칙").textContent).not.toContain("보호 중");
+  expect(rowByName("Shadow Guard 규칙").textContent).not.toContain("보호 중");
+  expect(rowByName("Shadow Guard 규칙").textContent).not.toContain("일시 정지");
+  expect(rowByName("비활성 규칙").textContent).not.toContain("일시 정지");
+  expect(rowByName("제안 대기 규칙").textContent).toContain("승인 대기");
+  expect(rowByName("제안 대기 규칙").textContent).toContain("일시 정지");
+
+  const badges = () => q<HTMLElement>('[data-testid="automation-rule-badges"]')!;
+  await click(rowByName("꺼진 Guard 규칙"));
+  await waitUntil(() => expect(badges().textContent).toContain("비활성"));
+  expect(badges().textContent).not.toContain("보호 중");
+  await click(rowByName("Shadow Guard 규칙"));
+  await waitUntil(() => expect(badges().textContent).toContain("Guard"));
+  expect(badges().textContent).not.toContain("보호 중");
+  expect(badges().textContent).not.toContain("일시 정지");
+  await click(rowByName("Guard 규칙"));
+  await waitUntil(() => expect(badges().textContent).toContain("보호 중"));
 
   const filters = () => q<HTMLElement>('[data-testid="automation-rule-filters"]')!;
   expect(filters().textContent).toContain("승인 대기");
   await click(buttonIn(filters(), "Guard")!);
   await waitUntil(() => expect(rowByName("자동화 규칙") as HTMLButtonElement | undefined).toBeUndefined());
   expect(rowByName("Guard 규칙")).toBeTruthy();
+  expect(rowByName("Shadow Guard 규칙")).toBeTruthy();
   await click(buttonIn(filters(), "Automation")!);
   await waitUntil(() => expect(rowByName("자동화 규칙")).toBeTruthy());
   expect(rowByName("Guard 규칙") as HTMLButtonElement | undefined).toBeUndefined();
@@ -359,17 +393,26 @@ it("distinguishes Guard protection from Automation pause during kill switch and 
   await waitUntil(() => expect(rowByName("비활성 규칙")).toBeTruthy());
   expect(rowByName("제안 대기 규칙") as HTMLButtonElement | undefined).toBeUndefined();
   await click(buttonIn(filters(), "전체")!);
-  await waitUntil(() => expect(all("[data-settings-list-row]").length).toBe(4));
+  await waitUntil(() => expect(all("[data-settings-list-row]").length).toBe(6));
 });
 
 it("compares a proposed revision, blocks approval on base conflict, rechecks the latest change and approves or rejects", async () => {
-  const base = revision({ revisionId: "rev-2", revisionNo: 2, status: "approved", definition: { ...definition(), cooldownSeconds: 600 } });
+  const base = revision({
+    revisionId: "rev-2", revisionNo: 2, status: "approved",
+    definition: { ...definition(), cooldownSeconds: 600, processStage: "closing" },
+  });
   const proposal = revision({
     revisionId: "rev-3", revisionNo: 3, status: "proposed", baseRevisionId: "rev-2",
-    definition: { ...definition(), cooldownSeconds: 1800, when: { fact: "card.status", op: "eq", value: "done" } },
+    definition: {
+      ...definition(), cooldownSeconds: 1800, plane: "guard", mode: "shadow", processStage: "review",
+      requireApproval: true, trigger: { id: "failures", type: "threshold", event: "card.status_entered", distinctBy: "terminationKey", threshold: 3, windowDays: 30 },
+      when: { fact: "card.status", op: "eq", value: "done" },
+      then: [{ type: "deny", terminal: true, guidance: "검수로 이동하세요" }],
+    },
   });
   const otherProposal = revision({ revisionId: "rev-9", revisionNo: 9, status: "proposed", baseRevisionId: "rev-2" });
-  const external = revision({ revisionId: "rev-4", revisionNo: 4, status: "approved", definition: { ...definition(), cooldownSeconds: 2400 } });
+  const external4 = revision({ revisionId: "rev-4", revisionNo: 4, status: "approved", definition: { ...definition(), cooldownSeconds: 2400 } });
+  const external5 = revision({ revisionId: "rev-5", revisionNo: 5, status: "approved", definition: { ...definition(), cooldownSeconds: 3000 } });
   const rule = makeRule({
     id: "rule-prop", name: "제안 규칙", version: 5, activeRevisionId: "rev-2", revision: base,
     latestProposal: proposal, pendingProposalCount: 2,
@@ -378,38 +421,59 @@ it("compares a proposed revision, blocks approval on base conflict, rechecks the
   server.revisions = [otherProposal, proposal, base];
   let diffCalls = 0;
   let approveCalls = 0;
+  let rejectCalls = 0;
+  let activeExternal = external4;
+  const diffChanges = [
+    { field: "definition.scope", before: { scopeKind: "system", folderId: null }, after: { scopeKind: "folder", folderId: "folder-a" } },
+    { field: "definition.plane", before: "automation", after: "guard" },
+    { field: "definition.mode", before: "live", after: "shadow" },
+    { field: "definition.trigger.event", before: "card.work_failed", after: "card.status_entered" },
+    { field: "definition.processStage", before: "closing", after: "review" },
+    { field: "definition.requireApproval", before: false, after: true },
+    { field: "definition.when", before: base.definition.when, after: proposal.definition.when },
+    { field: "definition.then", before: base.definition.then, after: proposal.definition.then },
+  ];
+  const conflictDiff = () => Response.json({
+    revision: proposal, baseRevision: base, currentActiveRevision: activeExternal, baseConflict: true,
+    changes: diffChanges.slice(1),
+  });
   server.intercept = (method, path) => {
     if (method === "GET" && path.endsWith("/revisions/rev-3/diff")) {
       diffCalls += 1;
-      if (diffCalls === 1) {
+      if (approveCalls === 0) {
         return Response.json({
           revision: proposal, baseRevision: base, currentActiveRevision: base, baseConflict: false,
-          changes: [
-            { field: "definition.when", before: base.definition.when, after: proposal.definition.when },
-            { field: "definition.then", before: base.definition.then, after: proposal.definition.then },
-            { field: "definition.requireApproval", before: false, after: true },
-          ],
+          changes: diffChanges,
         });
       }
-      return Response.json({
-        revision: proposal, baseRevision: external, currentActiveRevision: external, baseConflict: false,
-        changes: [
-          { field: "definition.when", before: external.definition.when, after: proposal.definition.when },
-          { field: "definition.then", before: external.definition.then, after: proposal.definition.then },
-        ],
-      });
+      return conflictDiff();
     }
     if (method === "POST" && path.endsWith("/revisions/rev-3/approve")) {
       approveCalls += 1;
       if (approveCalls === 1) {
-        server.revisions = [external, proposal, base, otherProposal];
+        activeExternal = external4;
+        server.revisions = [external4, proposal, base, otherProposal];
         server.rules = server.rules.map(item => item.id === rule.id
-          ? { ...item, activeRevisionId: "rev-4", version: 6, revision: external } : item);
+          ? { ...item, activeRevisionId: "rev-4", version: 6, revision: external4 } : item);
         return Response.json({
           error: "BASE_REVISION_CONFLICT", detail: "기준 리비전이 바뀌었습니다.",
           baseRevisionId: "rev-2", currentActiveRevisionId: "rev-4",
         }, { status: 409 });
       }
+      if (approveCalls === 2) {
+        activeExternal = external5;
+        server.revisions = [external5, external4, proposal, base, otherProposal];
+        server.rules = server.rules.map(item => item.id === rule.id
+          ? { ...item, activeRevisionId: "rev-5", version: 7, revision: external5 } : item);
+        return Response.json({
+          error: "BASE_REVISION_CONFLICT", detail: "기준 리비전이 바뀌었습니다.",
+          baseRevisionId: "rev-4", currentActiveRevisionId: "rev-5",
+        }, { status: 409 });
+      }
+    }
+    if (method === "POST" && path.endsWith("/revisions/rev-9/reject")) {
+      rejectCalls += 1;
+      if (rejectCalls === 1) return Response.json({ detail: "reject down" }, { status: 500 });
     }
     return undefined;
   };
@@ -424,10 +488,25 @@ it("compares a proposed revision, blocks approval on base conflict, rechecks the
   await waitUntil(() => expect(diffPanel()).toBeTruthy());
   expect(diffPanel().textContent).toContain("기준 리비전 v2");
   expect(diffPanel().textContent).toContain("현재 v2");
-  expect(diffPanel().textContent).toContain("조건");
-  expect(diffPanel().textContent).toContain("액션");
-  expect(diffPanel().textContent).toContain("승인 필요");
-  expect(diffPanel().textContent).toContain("done");
+  expect(diffPanel().textContent).toContain("적용 범위");
+  expect(diffPanel().textContent).toContain("시스템 전체");
+  expect(diffPanel().textContent).toContain("선택한 폴더 · folder-a");
+  expect(diffPanel().textContent).toContain("Automation(비동기 반응)");
+  expect(diffPanel().textContent).toContain("Guard(동기 보호)");
+  expect(diffPanel().textContent).toContain("실시간 실행");
+  expect(diffPanel().textContent).toContain("Shadow(비교만)");
+  expect(diffPanel().textContent).toContain("카드 작업 실패");
+  expect(diffPanel().textContent).toContain("카드 상태 진입");
+  expect(diffPanel().textContent).toContain("마감");
+  expect(diffPanel().textContent).toContain("검수");
+  expect(diffPanel().textContent).toContain("연결된 카드 관계 목록에 포함 null, ci_fix");
+  expect(diffPanel().textContent).toContain("카드 상태 같음 done");
+  expect(diffPanel().textContent).toContain("거부");
+  expect(diffPanel().textContent).toContain("검수로 이동하세요");
+  expect(diffPanel().textContent).not.toContain("scopeKind");
+  expect(diffPanel().textContent).not.toContain("card.status");
+  expect(diffPanel().textContent).not.toContain("automation");
+  expect(diffPanel().querySelectorAll("pre[data-v3-selectable-content]").length).toBeGreaterThan(0);
 
   const approveButton = () => q<HTMLButtonElement>('[data-testid="automation-proposal-approve"]')!;
   const confirm = () => q<HTMLElement>('[data-testid="automation-decision-confirm"]');
@@ -439,25 +518,45 @@ it("compares a proposed revision, blocks approval on base conflict, rechecks the
   await click(q<HTMLButtonElement>('[data-testid="automation-decision-confirm-submit"]')!);
   const conflictBox = () => q<HTMLElement>('[data-testid="automation-proposal-conflict"]');
   await waitUntil(() => expect(conflictBox()).toBeTruthy());
-  expect(conflictBox()!.textContent).toContain("기준 리비전이 바뀌었습니다");
+  await waitUntil(() => expect(diffPanel().textContent).toContain("현재 v4"));
+  expect(conflictBox()!.textContent).toContain("기준 리비전이 바뀌어 승인할 수 없습니다. 최신 변경분을 다시 확인하세요.");
   expect(approveButton().disabled).toBe(true);
-  const recheck = () => buttonIn(diffPanel(), "최신 변경분 재확인")!;
-  expect(recheck()).toBeTruthy();
+  const recheck = () => q<HTMLButtonElement>('[data-testid="automation-proposal-recheck"]')!;
+  await waitUntil(() => expect(document.activeElement).toBe(recheck()));
   await click(recheck());
-  await waitUntil(() => expect(diffCalls).toBe(2));
+  await waitUntil(() => expect(diffCalls).toBe(3));
   await waitUntil(() => expect(conflictBox()).toBeNull());
   expect(approveButton().disabled).toBe(false);
-  expect(diffPanel().textContent).toContain("기준 리비전 v4");
+  expect(diffPanel().textContent).toContain("기준 리비전 v2");
   expect(diffPanel().textContent).toContain("현재 v4");
+  await waitUntil(() => expect(q('[data-testid="automation-proposal-notice"]')?.textContent).toContain("현재 v4 기준으로 다시 확인했습니다."));
+  await waitUntil(() => expect(document.activeElement?.getAttribute("data-testid")).toBe("automation-proposal-notice"));
 
+  await click(approveButton());
+  await waitUntil(() => expect(confirm()).toBeTruthy());
+  await typeInto(approveText(), "최신 기준으로 승인");
+  await click(q<HTMLButtonElement>('[data-testid="automation-decision-confirm-submit"]')!);
+  await waitUntil(() => expect(approveCalls).toBe(2));
+  await waitUntil(() => expect(diffPanel().textContent).toContain("현재 v5"));
+  expect(conflictBox()).toBeTruthy();
+  expect(approveButton().disabled).toBe(true);
+  await waitUntil(() => expect(document.activeElement).toBe(recheck()));
+  await click(recheck());
+  await waitUntil(() => expect(diffCalls).toBe(5));
+  await waitUntil(() => expect(conflictBox()).toBeNull());
+  await waitUntil(() => expect(diffPanel().textContent).toContain("현재 v5"));
+  expect(approveButton().disabled).toBe(false);
   await click(approveButton());
   await waitUntil(() => expect(confirm()).toBeTruthy());
   await typeInto(approveText(), "최신 기준으로 승인");
   await click(q<HTMLButtonElement>('[data-testid="automation-decision-confirm-submit"]')!);
   await waitUntil(() => expect(server.calls.some(call => call.method === "POST" && call.path.endsWith("/revisions/rev-3/approve"))).toBe(true));
   const approveCallsMade = server.calls.filter(call => call.method === "POST" && call.path.endsWith("/revisions/rev-3/approve"));
-  expect(approveCallsMade[approveCallsMade.length - 1]!.body).toEqual({ expectedBaseRevisionId: "rev-4", reason: "최신 기준으로 승인" });
+  expect(approveCallsMade[0]!.body).toEqual({ expectedBaseRevisionId: "rev-2", reason: "확인" });
+  expect(approveCallsMade[1]!.body).toEqual({ expectedBaseRevisionId: "rev-4", acknowledgeBaseConflict: true, reason: "최신 기준으로 승인" });
+  expect(approveCallsMade[2]!.body).toEqual({ expectedBaseRevisionId: "rev-5", acknowledgeBaseConflict: true, reason: "최신 기준으로 승인" });
   await waitUntil(() => expect(q('[data-revision-id="rev-3"]')!.textContent).toContain("현재 활성"));
+  await waitUntil(() => expect(document.activeElement?.getAttribute("data-testid")).toBe("automation-revision-notice"));
 
   const rejectRow = () => q<HTMLElement>('[data-revision-id="rev-9"]')!;
   await waitUntil(() => expect(buttonIn(rejectRow(), "전후 비교")).toBeTruthy());
@@ -469,8 +568,15 @@ it("compares a proposed revision, blocks approval on base conflict, rechecks the
   await waitUntil(() => expect(document.activeElement).toBe(rejectText()));
   await typeInto(rejectText(), "불필요");
   await click(q<HTMLButtonElement>('[data-testid="automation-decision-confirm-submit"]')!);
+  await waitUntil(() => expect(q('[data-testid="automation-proposal-error"]')).toBeTruthy());
+  expect(q('[data-testid="automation-proposal-error"]')!.textContent).toContain("reject down");
+  expect(confirm()).toBeTruthy();
+  expect(rejectText().value).toBe("불필요");
+  await waitUntil(() => expect(document.activeElement?.getAttribute("data-testid")).toBe("automation-proposal-error"));
+  await click(q<HTMLButtonElement>('[data-testid="automation-decision-confirm-submit"]')!);
   await waitUntil(() => expect(server.calls.some(call => call.method === "POST" && call.path.endsWith("/revisions/rev-9/reject"))).toBe(true));
-  expect(server.calls.find(call => call.method === "POST" && call.path.endsWith("/revisions/rev-9/reject"))!.body).toEqual({ reason: "불필요" });
+  const rejectCallsMade = server.calls.filter(call => call.method === "POST" && call.path.endsWith("/revisions/rev-9/reject"));
+  expect(rejectCallsMade[rejectCallsMade.length - 1]!.body).toEqual({ reason: "불필요" });
   await waitUntil(() => expect(q('[data-revision-id="rev-9"]')!.textContent).toContain("반려됨"));
 });
 
@@ -482,13 +588,12 @@ it("runs a simulation scenario, shows four stages and retries after failure", as
     evaluatedAt: "2026-12-30T00:00:00Z", eventType: "card.work_failed", killSwitchActive: false,
     results: [{
       ruleId: "rule-sim", ruleName: "시뮬레이션 규칙", plane: "automation", enabled: true, decision: "execute", matched: true,
-      guardProtected: false, factsEvaluated: 2,
+      guardProtected: false, factsEvaluated: 1,
       predicateTrace: [
         { fact: "card.linkedAs", op: "in", expected: [null, "ci_fix"], actual: null, result: "pass" },
-        { fact: "card.status", op: "eq", expected: "done", actual: "open", result: "fail" },
       ],
       safety: { plane: "automation", killSwitchActive: false, guardProtected: false, hop: 2, maxHop: 5, withinHopLimit: true, suppressReason: null },
-      plannedAction: { type: "create_linked_card", linkType: "escalation" },
+      plannedAction: { type: "create_linked_card", linkType: "escalation", folder: "source" },
       guidance: "에스컬레이션 카드를 만들 예정입니다.",
     }],
   };
@@ -519,12 +624,26 @@ it("runs a simulation scenario, shows four stages and retries after failure", as
     ruleId: "rule-sim", scenarioId: "three_failures", eventType: "card.work_failed", hop: 2,
   });
   const stage = (name: string) => q<HTMLElement>(`[data-testid="automation-sim-stage-${name}"]`)!;
-  expect(stage("facts").textContent).toContain("평가한 사실 2개");
-  expect(stage("facts").textContent).toContain("card.linkedAs");
+  expect(result().querySelector("header")!.textContent).toContain("시나리오: 30일 3회 실패");
+  expect(result().querySelector("header")!.textContent).not.toContain("일시 정지");
+  expect(stage("facts").textContent).toContain("평가한 사실 1개");
+  expect(stage("facts").textContent).toContain("연결된 카드 관계");
+  expect(stage("facts").textContent).toContain("목록에 포함");
+  expect(stage("facts").textContent).toContain("기대: null, ci_fix");
+  expect(stage("facts").textContent).toContain("실제: null");
+  expect(stage("facts").textContent).not.toContain("card.linkedAs");
   expect(stage("decision").textContent).toContain("PASS");
+  expect(stage("decision").textContent).toContain("실행");
+  expect(stage("safety").textContent).toContain("Automation(비동기 반응)");
   expect(stage("safety").textContent).toContain("홉 2/5");
-  expect(stage("safety").textContent).toContain("automation");
+  expect(stage("action").textContent).toContain("연결 카드 만들기");
   expect(stage("action").textContent).toContain("에스컬레이션 카드를 만들 예정입니다.");
+  expect(stage("action").textContent).not.toContain("create_linked_card");
+  expect(stage("action").textContent.match(/에스컬레이션 카드를 만들 예정입니다\./g)?.length).toBe(1);
+  await pickSelect(q<HTMLButtonElement>('[aria-label="시나리오"]')!, "홉 상한 억제");
+  await waitUntil(() => expect(q('[data-testid="automation-sim-result"]')).toBeNull());
+  expect(q<HTMLInputElement>('input[aria-label="홉"]')!.value).toBe("6");
+  expect(q<HTMLInputElement>('input[aria-label="사실 값(JSON)"]')!.value).toContain("ci_fix");
 });
 
 it("shows the shadow comparison view with mismatches and the linked process stage with a /process link", async () => {
@@ -547,7 +666,7 @@ it("shows the shadow comparison view with mismatches and the linked process stag
       },
       {
         runId: "run-none", ruleId: "rule-shadow", ruleName: "Shadow 규칙", matched: null, mismatchFields: [],
-        sideEffectsExecuted: false, automationDecision: null, legacyDecision: null,
+        sideEffectsExecuted: null, automationDecision: null, legacyDecision: null,
         createdAt: "2026-12-29T00:02:00Z", finishedAt: null,
       },
     ],
@@ -575,7 +694,9 @@ it("shows the shadow comparison view with mismatches and the linked process stag
     expect(shadow().textContent).toContain("실제 부작용 없음");
     const mismatch = q<HTMLElement>('[data-testid="automation-shadow-row"][data-run-id="run-mismatch"]')!;
     expect(mismatch.textContent).toContain("불일치");
-    expect(mismatch.textContent).toContain("불일치 필드: decision, plannedAction");
+    expect(mismatch.textContent).toContain("불일치 필드: 판정, 예정 액션");
+    expect(mismatch.textContent).not.toContain("decision");
+    expect(mismatch.textContent).not.toContain("plannedAction");
     expect(q('[data-testid="automation-shadow-row"][data-run-id="run-match"]')!.textContent).toContain("일치");
     expect(q('[data-testid="automation-shadow-row"][data-run-id="run-none"]')!.textContent).toContain("미비교");
     expect(all('[data-testid="automation-shadow-row"]').length).toBe(3);

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@seosoyoung/soul-ui";
 import type { RevisionDiff } from "../../lib/automation-api";
 import { SettingsMultilineField } from "../config/SettingsListDetail";
+import { formatChangeValue } from "./automation-format";
 
 function changeLabel(t: (key: string) => string, field: string): string {
   const normalized = field.replace(/^definition\./, "");
@@ -20,34 +21,41 @@ function changeLabel(t: (key: string) => string, field: string): string {
   return t("automation.revisions.fieldOther");
 }
 
-function valueText(value: unknown): string {
-  if (value === undefined) return "";
-  if (typeof value === "string") return value;
-  return JSON.stringify(value, null, 2) ?? "null";
-}
+export type DecisionOutcome = "done" | "conflict" | "error";
 
 export function AutomationProposalDiff({
   diff,
+  folderName,
+  blocked,
   conflictMessage,
+  actionError,
+  notice,
   deciding,
+  rechecking,
   onDecide,
   onClose,
   onRecheck,
 }: {
   diff: RevisionDiff;
+  folderName?: string;
+  blocked: boolean;
   conflictMessage: string | null;
+  actionError: string | null;
+  notice: string | null;
   deciding: boolean;
-  onDecide(decision: "approve" | "reject", reason: string): Promise<void>;
+  rechecking: boolean;
+  onDecide(decision: "approve" | "reject", reason: string): Promise<DecisionOutcome>;
   onClose(): void;
   onRecheck(): void;
 }) {
   const { t } = useTranslation();
   const rootRef = useRef<HTMLElement>(null);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
   const pendingFocusRef = useRef<"approve" | "reject" | null>(null);
   const [decision, setDecision] = useState<"approve" | "reject" | null>(null);
   const [reason, setReason] = useState("");
-  const blocked = Boolean(conflictMessage) || diff.baseConflict;
 
   useEffect(() => {
     if (decision) {
@@ -63,13 +71,39 @@ export function AutomationProposalDiff({
     rootRef.current?.querySelector<HTMLButtonElement>(selector)?.focus();
   }, [decision]);
 
+  useEffect(() => {
+    if (blocked && !deciding && !rechecking) rootRef.current?.querySelector<HTMLButtonElement>('[data-testid="automation-proposal-recheck"]')?.focus();
+  }, [blocked, deciding, rechecking]);
+
+  useEffect(() => {
+    if (actionError) errorRef.current?.focus();
+  }, [actionError]);
+
+  useEffect(() => {
+    if (notice) noticeRef.current?.focus();
+  }, [notice]);
+
+  useEffect(() => {
+    if (!decision) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || deciding) return;
+      event.preventDefault();
+      event.stopPropagation();
+      pendingFocusRef.current = decision;
+      setDecision(null);
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [decision, deciding]);
+
   const openDecision = (next: "approve" | "reject") => {
-    if (deciding) return;
+    if (deciding || (next === "approve" && blocked)) return;
     setDecision(next);
     setReason("");
   };
 
   const cancelDecision = () => {
+    if (deciding) return;
     pendingFocusRef.current = decision;
     setDecision(null);
   };
@@ -77,8 +111,10 @@ export function AutomationProposalDiff({
   const submitDecision = async () => {
     if (!decision || deciding) return;
     const current = decision;
-    await onDecide(current, reason);
+    const outcome = await onDecide(current, reason);
+    if (outcome === "error") return;
     setDecision(null);
+    setReason("");
   };
 
   return (
@@ -101,14 +137,6 @@ export function AutomationProposalDiff({
           {t("automation.common.close")}
         </Button>
       </div>
-      {blocked ? (
-        <div className="automation-proposal-conflict" data-testid="automation-proposal-conflict" role="alert">
-          <p data-v3-selectable-content="true">{conflictMessage || t("automation.revisions.conflictBanner")}</p>
-          <Button type="button" size="xs" variant="outline" onClick={onRecheck} disabled={deciding}>
-            {t("automation.revisions.recheck")}
-          </Button>
-        </div>
-      ) : null}
       {diff.changes.length === 0 ? (
         <p className="automation-empty">{t("automation.revisions.noChanges")}</p>
       ) : (
@@ -119,26 +147,34 @@ export function AutomationProposalDiff({
               <div className="automation-diff-values">
                 <div className="automation-diff-side">
                   <span className="automation-diff-side-label">{t("automation.revisions.before")}</span>
-                  <pre data-v3-selectable-content="true" tabIndex={0}>{valueText(change.before)}</pre>
+                  <pre data-v3-selectable-content="true" tabIndex={0}>{formatChangeValue(t, change.field, change.before, folderName)}</pre>
                 </div>
                 <div className="automation-diff-side">
                   <span className="automation-diff-side-label">{t("automation.revisions.after")}</span>
-                  <pre data-v3-selectable-content="true" tabIndex={0}>{valueText(change.after)}</pre>
+                  <pre data-v3-selectable-content="true" tabIndex={0}>{formatChangeValue(t, change.field, change.after, folderName)}</pre>
                 </div>
               </div>
             </li>
           ))}
         </ul>
       )}
+      {actionError ? (
+        <div ref={errorRef} tabIndex={-1} className="automation-error" role="alert" data-testid="automation-proposal-error" data-v3-selectable-content="true">
+          {actionError}
+        </div>
+      ) : null}
+      {notice ? (
+        <p ref={noticeRef} tabIndex={-1} className="automation-notice" role="status" data-testid="automation-proposal-notice">{notice}</p>
+      ) : null}
+      {blocked ? (
+        <div className="automation-proposal-conflict" data-testid="automation-proposal-conflict" role="alert">
+          <p data-v3-selectable-content="true">{conflictMessage || t("automation.revisions.conflictBanner")}</p>
+          <Button type="button" data-testid="automation-proposal-recheck" size="xs" variant="outline" onClick={onRecheck} disabled={deciding || rechecking}>
+            {t("automation.revisions.recheck")}
+          </Button>
+        </div>
+      ) : null}
       <div className="automation-proposal-actions">
-        <Button
-          type="button"
-          data-testid="automation-proposal-approve"
-          disabled={blocked || deciding}
-          onClick={() => openDecision("approve")}
-        >
-          {t("automation.revisions.approve")}
-        </Button>
         <Button
           type="button"
           variant="outline"
@@ -147,6 +183,14 @@ export function AutomationProposalDiff({
           onClick={() => openDecision("reject")}
         >
           {t("automation.revisions.reject")}
+        </Button>
+        <Button
+          type="button"
+          data-testid="automation-proposal-approve"
+          disabled={blocked || deciding}
+          onClick={() => openDecision("approve")}
+        >
+          {t("automation.revisions.approve")}
         </Button>
       </div>
       {decision ? (

@@ -234,7 +234,14 @@ html[data-solarized-light] .automation-workspace {
 
 .automation-kill-switch-main {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  gap: var(--v3-space-1);
+  min-width: 0;
+}
+
+.automation-kill-switch-head {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: var(--v3-space-3);
   min-width: 0;
@@ -244,28 +251,24 @@ html[data-solarized-light] .automation-workspace {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--v3-space-1);
   min-width: 0;
 }
 
-.automation-kill-switch-copy h3,
-.automation-kill-switch-copy p {
-  margin: 0;
-}
-
 .automation-kill-switch-copy h3 {
+  margin: 0;
   font: var(--v3-type-section) var(--v3-font-family);
   overflow-wrap: anywhere;
 }
 
-.automation-kill-switch-copy p {
+.automation-kill-switch-description {
+  margin: 0;
   color: var(--muted-foreground);
   font: var(--v3-type-meta) var(--v3-font-family);
   word-break: var(--locale-word-break, keep-all);
   overflow-wrap: anywhere;
 }
 
-.automation-kill-switch-copy .automation-kill-hint {
+.automation-kill-switch-description.automation-kill-hint {
   color: var(--destructive-foreground);
 }
 

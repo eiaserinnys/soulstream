@@ -5,7 +5,7 @@ import type { AutomationRule } from "../../lib/automation-api";
 import { Segmented } from "./automation-controls";
 import { AutomationEmpty } from "./AutomationEmpty";
 import { AutomationExceptionBadge } from "./AutomationExceptionBadge";
-import { planeLabel } from "./automation-labels";
+import { killStateForRule, planeLabel } from "./automation-labels";
 import type { AutomationMode } from "./useAutomationSettings";
 
 export type RuleFilter = "all" | "guard" | "automation" | "enabled" | "disabled" | "pending";
@@ -101,11 +101,12 @@ export function AutomationList({
               rule.scopeKind === "system" ? t("automation.rules.scopeSystemBadge") : t("automation.rules.scopeFolderBadge"),
               ...(!effectiveEnabled ? [t("automation.rules.stateDisabled")] : []),
             ].join(" · ");
-            const stateBadge = stopped
-              ? plane === "guard"
-                ? <Badge variant="success">{t("automation.rules.guardProtectedBadge")}</Badge>
-                : <Badge variant="warning">{t("automation.rules.pausedBadge")}</Badge>
-              : null;
+            const killState = stopped ? killStateForRule(rule, effectiveEnabled) : null;
+            const stateBadge = killState === "protected"
+              ? <Badge variant="success">{t("automation.rules.guardProtectedBadge")}</Badge>
+              : killState === "paused"
+                ? <Badge variant="warning">{t("automation.rules.pausedBadge")}</Badge>
+                : null;
             return (
               <div key={rule.id} data-rule-id={rule.id}>
                 <SettingsListRow

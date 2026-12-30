@@ -13,15 +13,16 @@ export function AutomationLoading({ mode, detailOpen }: { mode: AutomationMode; 
     <>
       <section className="automation-kill-switch" data-testid="automation-kill-switch" data-stopped="false" aria-hidden="true">
         <div className="automation-kill-switch-main">
-          <div className="automation-kill-switch-copy">
-            <h3>{t("automation.killSwitch.title")}</h3>
-            <p>{description}</p>
-            <p className="automation-kill-guard-note">{t("automation.killSwitch.guardNotice")}</p>
+          <div className="automation-kill-switch-head">
+            <div className="automation-kill-switch-copy">
+              <h3>{t("automation.killSwitch.title")}</h3>
+            </div>
+            <div className="automation-kill-switch-control">
+              <span className="automation-kill-switch-label">{label}</span>
+              <Switch aria-label={label} checked={false} disabled />
+            </div>
           </div>
-          <div className="automation-kill-switch-control">
-            <span className="automation-kill-switch-label">{label}</span>
-            <Switch aria-label={label} checked={false} disabled />
-          </div>
+          <p className="automation-kill-switch-description">{description}</p>
         </div>
       </section>
       <SettingsListDetailFrame

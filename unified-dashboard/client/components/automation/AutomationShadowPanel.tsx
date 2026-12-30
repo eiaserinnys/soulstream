@@ -8,6 +8,7 @@ import {
   type ShadowComparisonsResponse,
 } from "../../lib/automation-api";
 import { formatDateTime } from "./automation-controls";
+import { shadowMismatchLabel } from "./automation-format";
 
 function matchLabelKey(matched: boolean | null): string {
   if (matched === true) return "automation.runs.shadowMatched";
@@ -58,7 +59,14 @@ export function AutomationShadowPanel({ rule, request }: { rule: AutomationRule;
       </div>
     );
   }
-  const sideEffects = data.comparisons.some(item => item.sideEffectsExecuted);
+  const sideEffects = data.comparisons.some(item => item.sideEffectsExecuted === true);
+  if (data.comparisons.length === 0) {
+    return (
+      <div className="automation-shadow" data-testid="automation-shadow">
+        <p className="automation-empty" data-v3-selectable-content="true">{t("automation.runs.shadowEmpty")}</p>
+      </div>
+    );
+  }
   return (
     <div className="automation-shadow" data-testid="automation-shadow">
       <div className="automation-shadow-head">
@@ -70,38 +78,34 @@ export function AutomationShadowPanel({ rule, request }: { rule: AutomationRule;
             uncompared: data.summary.uncompared,
           })}
         </p>
-        <Badge variant={sideEffects ? "warning" : "success"}>
+        <Badge variant={sideEffects ? "warning" : "success"} data-testid="automation-shadow-side-effects">
           {sideEffects ? t("automation.runs.shadowSideEffects") : t("automation.runs.shadowNoSideEffects")}
         </Badge>
       </div>
-      {data.comparisons.length === 0 ? (
-        <p className="automation-empty" data-v3-selectable-content="true">{t("automation.runs.shadowEmpty")}</p>
-      ) : (
-        <ul className="automation-shadow-list">
-          {data.comparisons.map(item => (
-            <li
-              key={item.runId}
-              className="automation-shadow-row"
-              data-testid="automation-shadow-row"
-              data-run-id={item.runId}
-              data-matched={item.matched === null ? "null" : String(item.matched)}
-            >
-              <div className="automation-shadow-row-head">
-                <span className="automation-row-time">{formatDateTime(item.createdAt, i18n.language)}</span>
-                <Badge variant={item.matched === true ? "success" : item.matched === false ? "warning" : "outline"}>
-                  {t(matchLabelKey(item.matched))}
-                </Badge>
-                <span className="automation-run-id" data-v3-selectable-content="true" title={item.runId}>{item.runId}</span>
-              </div>
-              {item.mismatchFields.length > 0 ? (
-                <p className="automation-shadow-fields" data-testid="automation-shadow-fields" data-v3-selectable-content="true">
-                  {t("automation.runs.shadowMismatchFields", { fields: item.mismatchFields.join(", ") })}
-                </p>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="automation-shadow-list">
+        {data.comparisons.map(item => (
+          <li
+            key={item.runId}
+            className="automation-shadow-row"
+            data-testid="automation-shadow-row"
+            data-run-id={item.runId}
+            data-matched={item.matched === null ? "null" : String(item.matched)}
+          >
+            <div className="automation-shadow-row-head">
+              <span className="automation-row-time">{formatDateTime(item.createdAt, i18n.language)}</span>
+              <Badge variant={item.matched === true ? "success" : item.matched === false ? "warning" : "outline"}>
+                {t(matchLabelKey(item.matched))}
+              </Badge>
+              <span className="automation-run-id" data-v3-selectable-content="true" title={item.runId}>{item.runId}</span>
+            </div>
+            {item.mismatchFields.length > 0 ? (
+              <p className="automation-shadow-fields" data-testid="automation-shadow-fields" data-v3-selectable-content="true">
+                {t("automation.runs.shadowMismatchFields", { fields: shadowMismatchLabel(t, item.mismatchFields) })}
+              </p>
+            ) : null}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

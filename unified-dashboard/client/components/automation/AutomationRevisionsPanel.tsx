@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, Button } from "@seosoyoung/soul-ui";
 import {
@@ -11,7 +11,7 @@ import {
   type SerializedRevision,
 } from "../../lib/automation-api";
 import { formatDateTime } from "./automation-controls";
-import { AutomationProposalDiff } from "./AutomationProposalDiff";
+import { AutomationProposalDiff, type DecisionOutcome } from "./AutomationProposalDiff";
 
 const STATUS_KEYS: Record<RevisionStatus, string> = {
   draft: "automation.revisions.statusDraft",
@@ -29,11 +29,13 @@ const PROPOSED_FIRST = (left: SerializedRevision, right: SerializedRevision) => 
 
 export function AutomationRevisionsPanel({
   rule,
+  folderName,
   request,
   onActivate,
   applyRule,
 }: {
   rule: AutomationRule;
+  folderName?: string;
   request?: typeof fetch;
   onActivate(ruleId: string, revisionId: string, expectedVersion: number): Promise<unknown>;
   applyRule(saved: AutomationRule): void;
@@ -52,31 +54,43 @@ export function AutomationRevisionsPanel({
   const [diffLoading, setDiffLoading] = useState(false);
   const [diffError, setDiffError] = useState<string | null>(null);
   const [conflictMessage, setConflictMessage] = useState<string | null>(null);
+  const [reconfirmedBaseRevisionId, setReconfirmedBaseRevisionId] = useState<string | null>(null);
   const [deciding, setDeciding] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+
+  const applyList = useCallback((nextActive: string | null, nextRevisions: SerializedRevision[]) => {
+    setActiveRevisionId(nextActive);
+    setRevisions([...nextRevisions].sort(PROPOSED_FIRST));
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const result = await api.listRevisions(rule.id);
-      setActiveRevisionId(result.activeRevisionId);
-      setRevisions([...result.revisions].sort(PROPOSED_FIRST));
+      applyList(result.activeRevisionId, result.revisions);
     } catch (cause) {
       setError(automationErrorDetail(cause));
     } finally {
       setLoading(false);
     }
-  }, [api, rule.id]);
+  }, [api, applyList, rule.id]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (notice && !selectedId) noticeRef.current?.focus();
+  }, [notice, selectedId]);
 
   const closeDiff = useCallback(() => {
     setSelectedId(null);
     setDiff(null);
     setDiffError(null);
     setConflictMessage(null);
+    setReconfirmedBaseRevisionId(null);
   }, []);
 
   const loadDiff = useCallback(async (revisionId: string) => {
@@ -84,6 +98,7 @@ export function AutomationRevisionsPanel({
     setDiffLoading(true);
     setDiffError(null);
     setConflictMessage(null);
+    setReconfirmedBaseRevisionId(null);
     setActionError(null);
     setNotice(null);
     try {
@@ -99,12 +114,35 @@ export function AutomationRevisionsPanel({
   }, [api, rule.id, t]);
 
   const recheck = async () => {
-    if (!selectedId || diffLoading) return;
-    await Promise.all([load(), loadDiff(selectedId)]);
+    if (!selectedId || diffLoading || rechecking) return;
+    setRechecking(true);
+    setActionError(null);
+    setNotice(null);
+    try {
+      const [listResult, nextDiff] = await Promise.all([
+        api.listRevisions(rule.id),
+        api.getRevisionDiff(rule.id, selectedId),
+      ]);
+      applyList(listResult.activeRevisionId, listResult.revisions);
+      setDiff(nextDiff);
+      const currentId = nextDiff.currentActiveRevision?.revisionId ?? null;
+      if (currentId) {
+        setReconfirmedBaseRevisionId(currentId);
+        setConflictMessage(null);
+        setNotice(t("automation.revisions.rechecked", { n: nextDiff.currentActiveRevision?.revisionNo ?? "" }));
+      } else {
+        setReconfirmedBaseRevisionId(null);
+        setConflictMessage(nextDiff.baseConflict ? t("automation.revisions.conflictBanner") : null);
+      }
+    } catch (cause) {
+      setActionError(`${t("automation.revisions.loadDiffFailed")} ${automationErrorDetail(cause)}`);
+    } finally {
+      setRechecking(false);
+    }
   };
 
-  const decide = async (decision: "approve" | "reject", reason: string): Promise<void> => {
-    if (!selectedId) return;
+  const decide = async (decision: "approve" | "reject", reason: string): Promise<DecisionOutcome> => {
+    if (!selectedId) return "error";
     const revisionId = selectedId;
     const trimmed = reason.trim();
     setDeciding(true);
@@ -112,8 +150,10 @@ export function AutomationRevisionsPanel({
     setNotice(null);
     try {
       if (decision === "approve") {
+        const expectedBaseRevisionId = reconfirmedBaseRevisionId ?? diff?.baseRevision?.revisionId;
         const result = await api.approveRevision(rule.id, revisionId, {
-          ...(diff?.baseRevision?.revisionId ? { expectedBaseRevisionId: diff.baseRevision.revisionId } : {}),
+          ...(expectedBaseRevisionId ? { expectedBaseRevisionId } : {}),
+          ...(reconfirmedBaseRevisionId ? { acknowledgeBaseConflict: true } : {}),
           ...(trimmed ? { reason: trimmed } : {}),
         });
         applyRule(result.rule);
@@ -125,15 +165,32 @@ export function AutomationRevisionsPanel({
       }
       closeDiff();
       await load();
+      return "done";
     } catch (cause) {
       if (cause instanceof AutomationApiError && cause.status === 409) {
-        setConflictMessage(cause.detail || t("automation.revisions.conflictBanner"));
-      } else if (cause instanceof AutomationApiError) {
+        setReconfirmedBaseRevisionId(null);
+        setConflictMessage(t("automation.revisions.conflictBanner"));
+        setNotice(null);
+        setActionError(null);
+        try {
+          const [listResult, latestDiff] = await Promise.all([
+            api.listRevisions(rule.id),
+            api.getRevisionDiff(rule.id, revisionId),
+          ]);
+          applyList(listResult.activeRevisionId, listResult.revisions);
+          setDiff(latestDiff);
+        } catch (refreshCause) {
+          setActionError(`${t("automation.revisions.loadDiffFailed")} ${automationErrorDetail(refreshCause)}`);
+        }
+        return "conflict";
+      }
+      if (cause instanceof AutomationApiError) {
         const prefix = decision === "approve" ? t("automation.revisions.approveFailed") : t("automation.revisions.rejectFailed");
         setActionError(`${prefix} ${cause.detail}`);
       } else {
         setActionError(automationErrorDetail(cause));
       }
+      return "error";
     } finally {
       setDeciding(false);
     }
@@ -168,10 +225,13 @@ export function AutomationRevisionsPanel({
       </div>
     );
   }
+  const blocked = Boolean(conflictMessage) || (Boolean(diff?.baseConflict) && !reconfirmedBaseRevisionId);
   return (
     <div className="automation-revisions" data-testid="automation-revisions">
-      {actionError ? <div className="automation-error" role="alert" data-v3-selectable-content="true">{actionError}</div> : null}
-      {notice ? <p className="automation-notice" role="status" data-testid="automation-revision-notice">{notice}</p> : null}
+      {!selectedId && actionError ? <div className="automation-error" role="alert" data-v3-selectable-content="true">{actionError}</div> : null}
+      {!selectedId && notice ? (
+        <p ref={noticeRef} tabIndex={-1} className="automation-notice" role="status" data-testid="automation-revision-notice">{notice}</p>
+      ) : null}
       {selectedId && diffLoading ? (
         <div className="automation-panel-loading" data-testid="automation-proposal-diff-loading" role="status">
           <p>{t("automation.revisions.loading")}</p>
@@ -190,8 +250,13 @@ export function AutomationRevisionsPanel({
         <AutomationProposalDiff
           key={`${selectedId}:${diff.revision.revisionId}:${diff.baseRevision?.revisionId ?? "none"}:${diff.currentActiveRevision?.revisionId ?? "none"}`}
           diff={diff}
+          folderName={folderName}
+          blocked={blocked}
           conflictMessage={conflictMessage}
+          actionError={actionError}
+          notice={notice}
           deciding={deciding}
+          rechecking={rechecking}
           onDecide={decide}
           onClose={closeDiff}
           onRecheck={() => { void recheck(); }}

@@ -4,21 +4,9 @@ import { Button, DashboardIconCap, Input } from "@seosoyoung/soul-ui";
 import { Trash2 } from "lucide-react";
 import type { AutomationPredicate, PredicateValue } from "../../lib/automation-api";
 import { ChoiceSelect } from "./automation-controls";
+import { factLabel } from "./automation-labels";
 
 type Leaf = Extract<AutomationPredicate, { fact: string }>;
-
-const FACT_KEYS: Record<string, string> = {
-  "card.linkedAs": "linkedAs",
-  "card.status": "status",
-  "card.folderId": "folderId",
-  "card.archived": "archived",
-  "actor.kind": "actorKind",
-};
-
-export function factLabel(t: (key: string) => string, fact: string): string {
-  const key = FACT_KEYS[fact];
-  return key ? t(`automation.predicate.facts.${key}`) : fact;
-}
 
 function isLeaf(value: AutomationPredicate): value is Leaf {
   return "fact" in value;

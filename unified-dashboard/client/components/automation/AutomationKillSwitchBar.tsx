@@ -40,6 +40,19 @@ export function AutomationKillSwitchBar({
     focusSwitch();
   }, [dialog, pending]);
 
+  useEffect(() => {
+    if (!dialog) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || pending) return;
+      event.preventDefault();
+      event.stopPropagation();
+      focusSwitch();
+      setDialog(null);
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [dialog, pending]);
+
   const folderMode = mode === "folder";
   const entry = folderMode ? killSwitch.folderEntry ?? killSwitch.folderEntries[folderId ?? ""] ?? null : null;
   const globalEntry: KillSwitchFolderEntry | null = folderMode
@@ -80,18 +93,19 @@ export function AutomationKillSwitchBar({
   return (
     <section className="automation-kill-switch" data-testid="automation-kill-switch" data-stopped={checked ? "true" : "false"}>
       <div className="automation-kill-switch-main">
-        <div className="automation-kill-switch-copy">
-          <h3>{t("automation.killSwitch.title")}</h3>
-          <p>{description}</p>
-          <p className="automation-kill-guard-note" data-testid="automation-kill-guard-note">
-            {t("automation.killSwitch.guardNotice")}
-          </p>
-          {folderMode && globalStopped ? <p className="automation-kill-hint">{t("automation.killSwitch.globalStoppedHint")}</p> : null}
+        <div className="automation-kill-switch-head">
+          <div className="automation-kill-switch-copy">
+            <h3>{t("automation.killSwitch.title")}</h3>
+          </div>
+          <div ref={controlRef} className="automation-kill-switch-control">
+            <span className="automation-kill-switch-label">{label}</span>
+            <Switch aria-label={label} checked={checked} disabled={disabled} onCheckedChange={openDialog} />
+          </div>
         </div>
-        <div ref={controlRef} className="automation-kill-switch-control">
-          <span className="automation-kill-switch-label">{label}</span>
-          <Switch aria-label={label} checked={checked} disabled={disabled} onCheckedChange={openDialog} />
-        </div>
+        <p className="automation-kill-switch-description" data-testid="automation-kill-description">{description}</p>
+        {folderMode && globalStopped ? (
+          <p className="automation-kill-switch-description automation-kill-hint">{t("automation.killSwitch.globalStoppedHint")}</p>
+        ) : null}
       </div>
       {checked ? (
         <div className="automation-kill-state-row" data-testid="automation-kill-state-row">
