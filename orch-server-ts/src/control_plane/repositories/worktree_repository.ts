@@ -88,7 +88,9 @@ export class WorktreeRepository {
 
   async sweepCandidates(input: { nodeId: string }): Promise<Array<Record<string, unknown>>> {
     const rows = await this.sql<Array<WorktreeRow & {
-      last_session_activity_at: Date; linked_cards_closed: boolean;
+      last_session_activity_at: Date;
+      linked_cards_closed: boolean;
+      has_open_linked_card: boolean;
     }>>`
       WITH candidates AS (
         SELECT w.* FROM worktrees w
@@ -103,15 +105,25 @@ export class WorktreeRepository {
         UNION
         SELECT c.id, s.session_id, s.updated_at, s.card_id
         FROM candidates c JOIN sessions s ON s.session_id = c.created_by_session_id
+      ), resolved_linked AS (
+        SELECT l.worktree_id, l.session_id, l.updated_at,
+          COALESCE(l.card_id, (
+            SELECT d.card_id FROM card_detached_sessions d
+            WHERE d.session_id = l.session_id AND d.had_card_membership
+            ORDER BY d.detached_at DESC LIMIT 1
+          )) AS card_id
+        FROM linked l
       )
       SELECT c.*,
         GREATEST(c.created_at, activity.last_session_activity_at) AS last_session_activity_at,
-        COALESCE(activity.linked_cards_closed, false) AS linked_cards_closed
+        COALESCE(activity.linked_cards_closed, false) AS linked_cards_closed,
+        COALESCE(activity.has_open_linked_card, false) AS has_open_linked_card
       FROM candidates c
       LEFT JOIN (
         SELECT l.worktree_id, MAX(l.updated_at) AS last_session_activity_at,
-          COUNT(cd.id) > 0 AND BOOL_AND(cd.status IN ('done', 'cancelled')) AS linked_cards_closed
-        FROM linked l LEFT JOIN cards cd ON cd.id = l.card_id
+          COUNT(cd.id) > 0 AND BOOL_AND(cd.status IN ('done', 'cancelled')) AS linked_cards_closed,
+          COUNT(cd.id) > 0 AND BOOL_OR(cd.status NOT IN ('done', 'cancelled')) AS has_open_linked_card
+        FROM resolved_linked l LEFT JOIN cards cd ON cd.id = l.card_id
         GROUP BY l.worktree_id
       ) activity ON activity.worktree_id = c.id
       ORDER BY c.created_at, c.id
@@ -119,6 +131,7 @@ export class WorktreeRepository {
     return rows.map(row => ({ ...project(row),
       lastSessionActivityAt: row.last_session_activity_at.toISOString(),
       linkedCardsClosed: row.linked_cards_closed,
+      hasOpenLinkedCard: row.has_open_linked_card,
     }));
   }
 
@@ -128,6 +141,15 @@ export class WorktreeRepository {
       SELECT number, status, status_changed_at FROM cards WHERE number = ANY(${this.sql.array(numbers)}::int[])
     `;
     return rows.map(row => ({ number: row.number, status: row.status, status_changed_at: row.status_changed_at.toISOString() }));
+  }
+
+  async activeNodePaths(input: { nodeId: string }): Promise<Array<{ id: string; canonicalPath: string }>> {
+    const rows = await this.sql<Array<{ id: string; canonical_path: string }>>`
+      SELECT id, canonical_path FROM worktrees
+      WHERE node_id = ${input.nodeId} AND state IN ('ready', 'removing')
+      ORDER BY id
+    `;
+    return rows.map(row => ({ id: row.id, canonicalPath: row.canonical_path }));
   }
 
   async register(input: {

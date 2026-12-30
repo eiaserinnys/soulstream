@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync, readFileSync, realpathSync, rmdirSync, statSync, symlinkSync, type Stats, writeFileSync, promises as fs } from "node:fs";
-import { access, lstat, readdir, readFile } from "node:fs/promises";
+import { access, lstat, readdir, readFile, realpath } from "node:fs/promises";
 
 import { createHash } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -435,6 +435,31 @@ export class WorktreeGit {
     }
   }
 
+  async moveOrphanToTrash(path: string): Promise<string> {
+    const resolved = await realpath(path);
+    this.assertPathInsideProjectsRoot(resolved);
+    if (resolved === this.projectsRoot) {
+      throw new WorktreeGitError("WORKTREE_NOT_ORPHAN", resolved);
+    }
+    const dotGit = await lstatIfPresentAsync(join(resolved, ".git"));
+    if (!dotGit || !dotGit.isFile()) {
+      throw new WorktreeGitError("WORKTREE_NOT_ORPHAN", resolved);
+    }
+    const destination = await newTrashPath(this.projectsRoot);
+    await fs.rename(resolved, destination);
+    return destination;
+  }
+
+  async pruneOrphanWorktree(repoId: string, path: string): Promise<void> {
+    const repo = this.resolveRepository(repoId);
+    const resolved = this.canonicalInputPath(path);
+    this.assertPathInsideProjectsRoot(resolved);
+    if (await pathExists(resolved)) {
+      throw new WorktreeGitError("WORKTREE_PATH_REAPPEARED", resolved);
+    }
+    await this.git(repo, ["worktree", "prune", "--expire", "now"]);
+  }
+
   async pruneMissingWorktree(input: {
     repoId: string;
     path: string;
@@ -528,6 +553,43 @@ export class WorktreeGit {
     } catch (error) {
       rethrowProcessTimeout(error);
       return [];
+    }
+  }
+
+  async isMergedPullRequestNumber(repoId: string, prNumber: number, head: string): Promise<boolean> {
+    const repo = this.resolveRepository(repoId);
+    try {
+      const { stdout, exitCode } = await (this.options.processRunner ?? runBoundedProcess)({
+        command: "gh",
+        args: ["pr", "view", String(prNumber), "--json", "state,headRefOid"],
+        cwd: repo,
+        timeoutMs: this.options.timeoutMs,
+        signal: this.operationSignal.getStore(),
+        env: { ...process.env, GH_PROMPT_DISABLED: "1" },
+      });
+      if (exitCode !== 0) return false;
+      const parsed: unknown = JSON.parse(stdout);
+      if (parsed === null || typeof parsed !== "object") return false;
+      const state = "state" in parsed ? parsed.state : undefined;
+      const headRefOid = "headRefOid" in parsed ? parsed.headRefOid : undefined;
+      return state === "MERGED" && headRefOid === head;
+    } catch (error) {
+      rethrowProcessTimeout(error);
+      return false;
+    }
+  }
+
+  async isPatchAppliedToDefaultRef(repoId: string, head: string): Promise<boolean> {
+    const repo = this.resolveRepository(repoId);
+    const defaultRef = await this.defaultRemoteRef(repo);
+    if (!defaultRef) return false;
+    try {
+      const { stdout } = await this.git(repo, ["cherry", defaultRef, head]);
+      const lines = stdout.split("\n").map(line => line.trim()).filter(Boolean);
+      return lines.length > 0 && lines.every(line => line.startsWith("- "));
+    } catch (error) {
+      rethrowProcessTimeout(error);
+      return false;
     }
   }
 

@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { collectBaseDependencyLinks, dependencyLinksIntoWorktree, type CollectedBaseDependencyLink } from "./worktree_dependency_links.js";
 import { WorktreeGit } from "./worktree_git.js";
+import { extractCardNumbers, sweepOrphanWorktrees } from "./worktree_orphan_sweep.js";
+import { hasActiveProcessInWorktree, scanLinuxProcessWorkingDirs } from "./worktree_process_scan.js";
 import { removeWorktreeLocked } from "./worktree_removal.js";
 import { RepositoryLock } from "./worktree_repository_lock.js";
 import { decideWorktreeSweep, SWEEP_RECENT_MS, type SweepOutcome } from "./worktree_sweep_policy.js";
@@ -17,6 +19,7 @@ interface SweepOptions {
   lock: RepositoryLock;
   createTimeoutMs: number;
   assertWorkspaceUnused: (path: string) => void;
+  listActiveProcessDirs?: () => Promise<string[]>;
 }
 
 export async function sweepWorktrees(options: SweepOptions, input: {
@@ -29,7 +32,9 @@ export async function sweepWorktrees(options: SweepOptions, input: {
     candidates: candidates.length,
     removed: 0, recent: 0, in_use: 0, base_links: 0, changes: 0,
     unpushed: 0, not_finished: 0, failed: 0,
+    orphanCandidates: 0, orphanRemoved: 0,
     removedWorktreeIds: [] as string[],
+    removedOrphanPaths: [] as string[],
     errors: [] as Array<{ worktreeId: string; message: string }>,
   };
   const fetched = new Set<string>();
@@ -61,6 +66,22 @@ export async function sweepWorktrees(options: SweepOptions, input: {
       }
     }
   }
+  const orphan = await sweepOrphanWorktrees({
+    nodeId: options.nodeId,
+    projectsRoot: options.projectsRoot,
+    git: options.git,
+    host: options.host,
+    lock: options.lock,
+    assertWorkspaceUnused: options.assertWorkspaceUnused,
+    listActiveProcessDirs: options.listActiveProcessDirs ?? scanLinuxProcessWorkingDirs,
+  }, input);
+  result.orphanCandidates = orphan.orphanCandidates;
+  result.orphanRemoved = orphan.orphanRemoved;
+  result.removedOrphanPaths.push(...orphan.removedOrphanPaths);
+  for (const error of orphan.errors) {
+    result.failed++;
+    result.errors.push({ worktreeId: error.path, message: error.message });
+  }
   return result;
 }
 
@@ -69,7 +90,7 @@ async function inspectSweepCandidate(
   record: WorktreeSweepCandidate,
   now?: number,
   lockWaitMs = 0,
-): Promise<"recent" | "removed" | { idleMs: number }> {
+): Promise<"recent" | "removed" | "in_use" | { idleMs: number }> {
   const gitActivity = await options.git.lastWorktreeActivityMs(record.repoId, record.canonicalPath);
   const idleMs = (now ?? Date.now()) - Math.max(new Date(record.lastSessionActivityAt).getTime(), gitActivity);
   if (idleMs < SWEEP_RECENT_MS) return "recent";
@@ -79,6 +100,8 @@ async function inspectSweepCandidate(
     return "removed";
   }
   options.assertWorkspaceUnused(record.canonicalPath);
+  const processDirs = await (options.listActiveProcessDirs ?? scanLinuxProcessWorkingDirs)();
+  if (hasActiveProcessInWorktree(record.canonicalPath, processDirs)) return "in_use";
   return { idleMs };
 }
 
@@ -110,12 +133,28 @@ async function sweepCandidate(
     worktreeId: record.worktreeIdentity, branch: record.branch,
   });
   const state = await options.git.sweepCommitState(record.repoId, head);
-  const prMerged = !state.merged
-    && (await options.git.mergedPullRequestHeads(record.repoId, record.branch)).includes(head);
+  const prMerged = !state.merged && (
+    (await options.git.mergedPullRequestHeads(record.repoId, record.branch)).includes(head)
+    || await options.git.isPatchAppliedToDefaultRef(record.repoId, head)
+  );
+  const reflected = state.pushed || state.merged || prMerged;
+  let hasOpenLinkedCard = record.hasOpenLinkedCard === true;
+  let linkedCardsClosed = record.linkedCardsClosed;
+  if (!linkedCardsClosed && !hasOpenLinkedCard) {
+    const numbers = extractCardNumbers(record.branch);
+    const statuses = numbers.length > 0 && options.host.cardStatusesByNumber
+      ? await options.host.cardStatusesByNumber(numbers).catch(() => [])
+      : [];
+    hasOpenLinkedCard = statuses.some(item => item.status !== "done" && item.status !== "cancelled");
+    linkedCardsClosed = !hasOpenLinkedCard
+      && statuses.length > 0
+      && statuses.every(item => item.status === "done" || item.status === "cancelled")
+      && reflected;
+  }
   const outcome = decideWorktreeSweep({ idleMs, missing: false, inUse: false, baseLinks: false,
-    changes: false, pushed: state.pushed || prMerged,
+    changes: false, pushed: reflected,
     merged: (state.merged && head !== record.createdFromSha) || prMerged,
-    linkedCardsClosed: record.linkedCardsClosed });
+    linkedCardsClosed, hasOpenLinkedCard });
   if (outcome === "removed") await removeWorktreeLocked({ ...options, baseDependencyLinks, lockWaitMs }, record, { sweeperNodeId: options.nodeId });
   return outcome;
 }

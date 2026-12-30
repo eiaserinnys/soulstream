@@ -20,6 +20,8 @@ type FixtureOptions = {
   lineage?: LineageRow[];
   creators?: CreatorRow[];
   cards?: CardRow[];
+  hasOpenLinkedCard?: boolean;
+  activeNodePathsRows?: Array<{ id: string; canonical_path: string }>;
 };
 
 function fixture(options: FixtureOptions = {}) {
@@ -35,6 +37,7 @@ function fixture(options: FixtureOptions = {}) {
     last_error_code: null, last_error_message: null, created_at: now, updated_at: now,
     removed_at: null as Date | null, branch_deleted_at: null,
     last_session_activity_at: now, linked_cards_closed: true,
+    has_open_linked_card: options.hasOpenLinkedCard ?? false,
     active_session_id: options.active ? "live" : null };
   const lineage: LineageRow[] = options.lineage ?? [{ kind: "session", id: "actor" }];
   const creators: CreatorRow[] = options.creators
@@ -53,6 +56,7 @@ function fixture(options: FixtureOptions = {}) {
     if (query.includes("WITH RECURSIVE lineage")) return lineage;
     if (query.includes("SELECT session_id, card_id, status, updated_at")) return creators;
     if (query.includes("SELECT id, status FROM cards")) return cards;
+    if (query.includes("SELECT id, canonical_path FROM worktrees")) return options.activeNodePathsRows ?? [];
     if (query.includes("FROM worktrees")) return [row];
     if (query.includes("SELECT session_id FROM sessions")) return options.active ? [{ session_id: "live" }] : [];
     return [];
@@ -370,6 +374,36 @@ describe("WorktreeRepository sweeper", () => {
     expect(call.query).toMatch(/ORDER BY c\.created_at, c\.id/);
     expect(call.query).not.toMatch(/s\.worktree_id = w\.id OR s\.session_id = w\.created_by_session_id/);
     expect(call.query).not.toContain("w.updated_at");
+  });
+
+  it("restores detached linked cards and reports whether linked cards are open", async () => {
+    const { repository, calls } = fixture({ hasOpenLinkedCard: true });
+    const result = await repository.sweepCandidates({ nodeId: "node-a" });
+    expect(result).toEqual([expect.objectContaining({ hasOpenLinkedCard: true })]);
+    const query = calls[0]!.query;
+    expect(query).toMatch(/card_detached_sessions/);
+    expect(query).toMatch(/had_card_membership/);
+    expect(query).toMatch(/COALESCE\(l\.card_id/);
+    expect(query).toMatch(/ORDER BY d\.detached_at DESC LIMIT 1/);
+    expect(query).toMatch(/BOOL_OR\(cd\.status NOT IN \('done', 'cancelled'\)\)/);
+    expect(query).toMatch(/COALESCE\(activity\.has_open_linked_card, false\)/);
+  });
+
+  it("returns ready and removing worktree paths for the node", async () => {
+    const rows = [
+      { id: "wt-a", canonical_path: "/projects/demo--a" },
+      { id: "wt-b", canonical_path: "/projects/demo--b" },
+    ];
+    const { repository, calls } = fixture({ activeNodePathsRows: rows });
+    expect(await repository.activeNodePaths({ nodeId: "node-a" })).toEqual([
+      { id: "wt-a", canonicalPath: "/projects/demo--a" },
+      { id: "wt-b", canonicalPath: "/projects/demo--b" },
+    ]);
+    const call = calls.find(entry => entry.query.includes("SELECT id, canonical_path FROM worktrees"));
+    expect(call).toBeDefined();
+    expect(call!.values).toContain("node-a");
+    expect(call!.query).toMatch(/node_id = \?/);
+    expect(call!.query).toMatch(/state IN \('ready', 'removing'\)/);
   });
 
   it("allows the node sweeper to remove across folders and restore failures", async () => {

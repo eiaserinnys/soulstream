@@ -13,6 +13,7 @@ import {
 import { RepositoryLock } from "./worktree_repository_lock.js";
 import { logRemoval, newRemovalTimings, removeWorktreeLocked, type RemovalTimings } from "./worktree_removal.js";
 import { sweepWorktrees } from "./worktree_sweep.js";
+import { scanLinuxProcessWorkingDirs } from "./worktree_process_scan.js";
 import { defaultWorktreeSetupMode, setupSharedDependencies } from "./worktree_setup.js";
 import { containsPath } from "./worktree_dependency_links.js";
 import type {
@@ -85,6 +86,7 @@ export class WorktreeService implements WorktreeExecutionResolver {
     lock: RepositoryLock;
     host: WorktreeHost;
     listActiveWorkspaceDirs: () => string[];
+    listActiveProcessDirs?: () => Promise<string[]>;
     /** create가 성공한 뒤 부른다. `.env` 가림 캐시 무효화에 쓴다. */
     onCreated?: () => void;
   }) {}
@@ -486,6 +488,7 @@ export class WorktreeService implements WorktreeExecutionResolver {
   async sweep(input: { now?: number; onFetchError?: (repoId: string, error: unknown) => void } = {}) {
     return await sweepWorktrees({ ...this.options,
       assertWorkspaceUnused: (path) => this.assertWorkspaceUnused(path),
+      listActiveProcessDirs: this.options.listActiveProcessDirs ?? scanLinuxProcessWorkingDirs,
     }, input);
   }
 

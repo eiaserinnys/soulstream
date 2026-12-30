@@ -54,10 +54,13 @@ export type WorktreeRemovalActor = WorktreeMutationActor | { sweeperNodeId: stri
 export interface WorktreeSweepCandidate extends WorktreeRecord {
   lastSessionActivityAt: string | Date;
   linkedCardsClosed: boolean;
+  hasOpenLinkedCard?: boolean;
 }
 
 export interface WorktreeHost {
   sweepCandidates(input: { nodeId: string }): Promise<WorktreeSweepCandidate[]>;
+  cardStatusesByNumber?(numbers: number[]): Promise<Array<{ number: number; status: string; status_changed_at: string }>>;
+  activeNodePaths?(input: { nodeId: string }): Promise<Array<{ id: string; canonicalPath: string }>>;
   list(input: {
     actorSessionId: string;
     nodeId: string;

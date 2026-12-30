@@ -155,6 +155,7 @@ export const sessionDataOperations = {
 const worktreeOperations = {
   sweep_candidates: ["worktrees", null, "sweepCandidates"],
   card_statuses_by_number: ["worktrees", null, "cardStatusesByNumber"],
+  active_node_paths: ["worktrees", null, "activeNodePaths"],
   list: ["worktrees", null, "list"],
   register: ["worktrees", null, "register"],
   update_setup: ["worktrees", null, "updateSetup"],
