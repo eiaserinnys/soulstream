@@ -945,7 +945,7 @@ it("adds summary storage without changing existing profiles or sessions", async 
   const { sql, cleanup } = await openIsolatedPostgres();
   try {
     const migration = readFileSync(
-      new URL("../../packages/db-schema/sql/migrations/067_summary_agents.sql", import.meta.url), "utf8",
+      new URL("../../packages/db-schema/sql/migrations/068_summary_agents.sql", import.meta.url), "utf8",
     );
     const shape = () => sql`SELECT table_name, column_name, data_type, is_nullable, column_default
       FROM information_schema.columns WHERE table_schema = current_schema()
@@ -1005,7 +1005,7 @@ it("checks summary form types and retains invocation data after profile and sess
     const before = await invocations();
     expect(before).toHaveLength(1);
     await sql.unsafe(readFileSync(
-      new URL("../../packages/db-schema/sql/migrations/067_summary_agents.sql", import.meta.url), "utf8",
+      new URL("../../packages/db-schema/sql/migrations/068_summary_agents.sql", import.meta.url), "utf8",
     ));
     await sql`DELETE FROM sessions WHERE session_id = 'summary-test'`;
     await sql`DELETE FROM agent_profiles WHERE agent_id = 'summary-test'`;

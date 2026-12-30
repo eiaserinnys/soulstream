@@ -7,12 +7,21 @@ import { requestAuditChannel } from "../audit/request_audit_channel.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { actions, events, facts, presets, roles } from "./catalog.js";
 import { emitAutomationEventTx } from "./outbox.js";
+import { buildCardSubjectKey, normalizeUnitKey } from "./subject.js";
 import {
   folderAutomationBindingsSchema,
+  type CardHeadRow,
+  type CardReviewVerdictRow,
   type RevisionRow,
   type RuleRow,
   type StateRow,
 } from "./types.js";
+import {
+  countConsecutiveReviewFailsSincePass,
+  listCardHeads,
+  listReviewVerdicts,
+  upsertCardHead,
+} from "./verdicts.js";
 
 export type AutomationIdentity = {
   email: string;
@@ -146,6 +155,9 @@ export function catalogResponse() {
     actions: Object.entries(actions).map(([type, meta]) => ({ type, terminal: meta.terminal })),
     roles: [...roles],
     presets: [...presets],
+    triggers: ["event", "threshold", "interval"],
+    modes: ["live", "shadow"],
+    bindingRoles: [...roles],
     capabilities: {
       presetParameters: true,
       revisions: true,
@@ -153,7 +165,7 @@ export function catalogResponse() {
       killSwitch: true,
       folderBindings: true,
       cardReset: true,
-      shadowMode: false,
+      shadowMode: true,
       requireApproval: false,
       folderMaxHop: false,
     },
@@ -238,6 +250,7 @@ export function serializeState(row: StateRow) {
 
 const bindingValuesSchema = z.strictObject({
   triage: z.string().trim().min(1).nullable().optional(),
+  advisor: z.string().trim().min(1).nullable().optional(),
 });
 
 const putBindingsSchema = z.strictObject({
@@ -265,7 +278,11 @@ export async function putFolderAutomationBindings(
   if (!parsed.success) {
     throw new HttpError(422, { detail: "Invalid bindings", errors: zodIssues(parsed.error, "bindings") });
   }
-  const bindings = parsed.data.triage ? { triage: parsed.data.triage } : {};
+  const bindings: Record<string, string> = {};
+  for (const role of roles) {
+    const value = parsed.data[role];
+    if (value) bindings[role] = value;
+  }
   const sql = ctx.sql;
   return sql.begin(async (tx) => {
     const [folder] = await tx<{ version: number }[]>`
@@ -275,12 +292,14 @@ export async function putFolderAutomationBindings(
     if (folder.version !== body.expectedVersion) {
       throw new HttpError(409, { detail: "Folder version conflict" });
     }
-    if (bindings.triage) {
-      const [agent] = await tx`SELECT agent_id FROM agent_profiles WHERE agent_id = ${bindings.triage}`;
+    for (const role of roles) {
+      const agentId = bindings[role];
+      if (!agentId) continue;
+      const [agent] = await tx`SELECT agent_id FROM agent_profiles WHERE agent_id = ${agentId}`;
       if (!agent) {
         throw new HttpError(422, {
           detail: "Invalid bindings",
-          errors: [{ path: "bindings.triage", message: "Unknown agent" }],
+          errors: [{ path: `bindings.${role}`, message: "Unknown agent" }],
         });
       }
     }
@@ -298,18 +317,42 @@ export async function putFolderAutomationBindings(
       itemKind: "folder",
       itemId: folderId,
       itemVersion: updated.version,
-      reason: bindings.triage ? `triage:${bindings.triage}` : "triage:",
+      reason: roles.map((role) => `${role}:${bindings[role] ?? ""}`).join(","),
     });
     return { folderId, bindings, version: updated.version };
   });
 }
 
-export async function getCardAutomationState(ctx: AutomationServiceContext, cardId: string) {
+const cardUnitQuerySchema = z.object({ unitKey: z.string().optional() });
+
+function parseUnitKeyQuery(rawQuery: unknown): string {
+  return normalizeUnitKey(parseOrThrow(cardUnitQuerySchema, rawQuery ?? {}).unitKey);
+}
+
+const serializeCardHead = (row: CardHeadRow) => ({
+  cardId: row.card_id, unitKey: row.unit_key, headSha: row.head_sha, pushedSha: row.pushed_sha,
+  worktreeId: row.worktree_id, observedAt: iso(row.observed_at), updatedAt: iso(row.updated_at),
+});
+
+const serializeCardVerdict = (row: CardReviewVerdictRow) => ({
+  verdictId: row.verdict_id, cardId: row.card_id, unitKey: row.unit_key, headSha: row.head_sha,
+  kind: row.kind, verdict: row.verdict, reviewerCardId: row.reviewer_card_id,
+  reviewerSessionId: row.reviewer_session_id, backend: row.backend, findings: row.findings,
+  recordedAt: iso(row.recorded_at),
+});
+
+export async function getCardAutomationState(
+  ctx: AutomationServiceContext,
+  cardId: string,
+  rawQuery?: unknown,
+) {
+  const unit = parseUnitKeyQuery(rawQuery);
+  const subjectKey = buildCardSubjectKey(cardId, unit);
   const sql = ctx.sql;
   const [card] = await sql<{ id: string }[]>`SELECT id FROM cards WHERE id = ${cardId}`;
   if (!card) throw new HttpError(404, { detail: "Card not found" });
   const states = await sql<StateRow[]>`
-    SELECT * FROM automation_state WHERE subject_key = ${cardId} ORDER BY rule_id, trigger_id
+    SELECT * FROM automation_state WHERE subject_key = ${subjectKey} ORDER BY rule_id, trigger_id
   `;
   const [summary] = await sql<{ count: number }[]>`
     SELECT COUNT(*)::int AS count FROM automation_runs WHERE card_id = ${cardId} AND state = 'suppressed'
@@ -321,6 +364,10 @@ export async function getCardAutomationState(ctx: AutomationServiceContext, card
     ORDER BY created_at DESC, run_id DESC
     LIMIT 1
   `;
+  const allHeads = await listCardHeads(sql, cardId);
+  const heads = unit === "" ? allHeads : allHeads.filter((head) => head.unit_key === unit);
+  const verdicts = await listReviewVerdicts(sql, cardId, unit);
+  const consecutiveFailsSincePass = await countConsecutiveReviewFailsSincePass(sql, cardId, unit);
   return {
     cardId,
     states: states.map(serializeState),
@@ -335,10 +382,19 @@ export async function getCardAutomationState(ctx: AutomationServiceContext, card
           }
         : null,
     },
+    heads: heads.map(serializeCardHead),
+    reviewVerdicts: verdicts.map(serializeCardVerdict),
+    consecutiveFailsSincePass,
   };
 }
 
-export async function resetCardAutomationState(ctx: AutomationServiceContext, cardId: string) {
+export async function resetCardAutomationState(
+  ctx: AutomationServiceContext,
+  cardId: string,
+  rawQuery?: unknown,
+) {
+  const unit = parseUnitKeyQuery(rawQuery);
+  const subjectKey = buildCardSubjectKey(cardId, unit);
   const sql = ctx.sql;
   return sql.begin(async (tx) => {
     const [card] = await tx<{ id: string; folder_id: string }[]>`
@@ -346,12 +402,13 @@ export async function resetCardAutomationState(ctx: AutomationServiceContext, ca
     `;
     if (!card) throw new HttpError(404, { detail: "Card not found" });
     const event = await emitAutomationEventTx(tx, {
-      sourceDedupeKey: `card.manual_reset:${cardId}:${randomUUID()}`,
+      sourceDedupeKey: `card.manual_reset:${subjectKey}:${randomUUID()}`,
       eventType: "card.manual_reset",
       subjectKind: "card",
       subjectId: cardId,
       folderId: card.folder_id,
       cardId,
+      unitKey: unit === "" ? null : unit,
       actorKind: ctx.identity.agentSessionId ? "agent" : "user",
       actorId: ctx.identity.email,
       actorUserId: ctx.identity.userId,
@@ -363,7 +420,7 @@ export async function resetCardAutomationState(ctx: AutomationServiceContext, ca
       SET generation = generation + 1, attempts = '[]'::jsonb, data = '{}'::jsonb,
           next_run_at = NULL, pending_since = NULL, coalesced_fire_at = NULL, timer_due_at = NULL,
           version = version + 1, updated_at = NOW()
-      WHERE subject_key = ${cardId}
+      WHERE subject_key = ${subjectKey}
       RETURNING *
     `;
     await recordAutomationAudit(tx, ctx, {
@@ -371,7 +428,7 @@ export async function resetCardAutomationState(ctx: AutomationServiceContext, ca
       itemKind: "card",
       itemId: cardId,
       itemTitle: cardId,
-      reason: "manual reset",
+      reason: unit === "" ? "manual reset" : `manual reset:${unit}`,
     });
     return {
       cardId,
@@ -380,4 +437,58 @@ export async function resetCardAutomationState(ctx: AutomationServiceContext, ca
       states: states.map(serializeState),
     };
   });
+}
+
+const putCardHeadSchema = z.strictObject({
+  unitKey: z.string().optional(),
+  headSha: z.string().trim().min(1),
+  pushedSha: z.string().trim().min(1).nullable().optional(),
+  worktreeId: z.string().trim().min(1).nullable().optional(),
+});
+
+export async function putCardAutomationHead(
+  ctx: AutomationServiceContext,
+  cardId: string,
+  rawBody: unknown,
+) {
+  const body = parseOrThrow(putCardHeadSchema, rawBody);
+  const sql = ctx.sql;
+  return sql.begin(async (tx) => {
+    const [card] = await tx<{ id: string }[]>`SELECT id FROM cards WHERE id = ${cardId} FOR UPDATE`;
+    if (!card) throw new HttpError(404, { detail: "Card not found" });
+    const head = await upsertCardHead(tx, {
+      cardId,
+      unitKey: body.unitKey,
+      headSha: body.headSha,
+      pushedSha: body.pushedSha,
+      worktreeId: body.worktreeId,
+    });
+    await recordAutomationAudit(tx, ctx, {
+      action: "automation.card.head.update",
+      itemKind: "card",
+      itemId: cardId,
+      itemTitle: cardId,
+      reason: `head:${normalizeUnitKey(body.unitKey)}:${body.headSha}`,
+    });
+    return { cardId, head: serializeCardHead(head) };
+  });
+}
+
+export async function listCardReviewVerdicts(
+  ctx: AutomationServiceContext,
+  cardId: string,
+  rawQuery?: unknown,
+) {
+  const unit = parseUnitKeyQuery(rawQuery);
+  const sql = ctx.sql;
+  const [card] = await sql<{ id: string }[]>`SELECT id FROM cards WHERE id = ${cardId}`;
+  if (!card) throw new HttpError(404, { detail: "Card not found" });
+  const verdicts = await listReviewVerdicts(sql, cardId, unit);
+  const consecutiveFailsSincePass = await countConsecutiveReviewFailsSincePass(sql, cardId, unit);
+  return {
+    cardId,
+    unitKey: unit,
+    verdicts: verdicts.map(serializeCardVerdict),
+    consecutiveFailsSincePass,
+  };
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { canReplay } from "./lineage.js";
 import { createRun } from "./repository.js";
 import { readSettings, updateSettings } from "./settings.js";
+import { resolveSessionTurnAutomationContext } from "./turn_context.js";
 import {
   HttpError,
   iso,
@@ -33,6 +34,8 @@ const runsQuerySchema = z.object({
   folderId: z.string().trim().min(1).optional(),
   ruleId: z.string().trim().min(1).optional(),
   cardId: z.string().trim().min(1).optional(),
+  unitKey: z.string().trim().min(1).optional(),
+  suppressReason: z.string().trim().min(1).optional(),
   state: z.enum(runStates).optional(),
   cursor: z.string().trim().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
@@ -41,7 +44,7 @@ const runsQuerySchema = z.object({
 const defaultSettings: AutomationSettings = {
   killSwitch: { global: false, folders: [] },
   maxHop: 3,
-  globalMaxPerDay: 10,
+  globalMaxPerDay: 500,
 };
 
 function serializeRun(row: RunRow) {
@@ -99,6 +102,8 @@ export async function listAutomationRuns(ctx: AutomationServiceContext, rawQuery
     WHERE (${query.folderId ?? null}::text IS NULL OR folder_id = ${query.folderId ?? null})
       AND (${query.ruleId ?? null}::text IS NULL OR rule_id = ${query.ruleId ?? null})
       AND (${query.cardId ?? null}::text IS NULL OR card_id = ${query.cardId ?? null})
+      AND (${query.unitKey ?? null}::text IS NULL OR unit_key = ${query.unitKey ?? null})
+      AND (${query.suppressReason ?? null}::text IS NULL OR suppress_reason = ${query.suppressReason ?? null})
       AND (${query.state ?? null}::text IS NULL OR state = ${query.state ?? null})
       AND (${query.cursor ?? null}::text IS NULL OR (created_at, run_id) < (
         SELECT created_at, run_id FROM automation_runs WHERE run_id = ${query.cursor ?? null}
@@ -119,11 +124,105 @@ export async function getAutomationRun(ctx: AutomationServiceContext, runId: str
   return { run: serializeRun(run) };
 }
 
+const shadowComparisonsQuerySchema = z.object({
+  ruleId: z.string().trim().min(1).optional(),
+  matched: z.enum(["true", "false", "null"]).optional(),
+  cursor: z.string().trim().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+});
+
+function serializeShadowComparison(row: RunRow) {
+  const ref = row.result_ref && typeof row.result_ref === "object" && !Array.isArray(row.result_ref)
+    ? (row.result_ref as Record<string, unknown>)
+    : {};
+  return {
+    runId: row.run_id,
+    ruleId: row.rule_id,
+    revisionId: row.revision_id,
+    triggerId: row.trigger_id,
+    folderId: row.folder_id,
+    cardId: row.card_id,
+    unitKey: row.unit_key,
+    createdAt: iso(row.created_at),
+    mode: typeof ref.mode === "string" ? ref.mode : "shadow",
+    presetId: typeof ref.presetId === "string" ? ref.presetId : null,
+    matched: ref.matched === true ? true : ref.matched === false ? false : null,
+    mismatchFields: Array.isArray(ref.mismatchFields) ? ref.mismatchFields : [],
+    sideEffectsExecuted: typeof ref.sideEffectsExecuted === "boolean" ? ref.sideEffectsExecuted : null,
+    evaluatedAt: typeof ref.evaluatedAt === "string" ? ref.evaluatedAt : null,
+    automationDecision: ref.automationDecision ?? null,
+    legacyDecision: ref.legacyDecision ?? null,
+  };
+}
+
+export async function listShadowComparisons(ctx: AutomationServiceContext, rawQuery: unknown) {
+  const query = parseOrThrow(shadowComparisonsQuerySchema, rawQuery);
+  const sql = ctx.sql;
+  const ruleId = query.ruleId ?? null;
+  const matched = query.matched ?? null;
+  const cursor = query.cursor ?? null;
+  if (cursor) {
+    const [found] = await sql`SELECT 1 FROM automation_runs WHERE run_id = ${cursor}`;
+    if (!found) throw new HttpError(422, { detail: "Unknown cursor" });
+  }
+  const limit = query.limit ?? 50;
+  const matchedPredicate = sql`
+    (${matched}::text IS NULL
+      OR (${matched}::text = 'true' AND result_ref->>'matched' = 'true')
+      OR (${matched}::text = 'false' AND result_ref->>'matched' = 'false')
+      OR (${matched}::text = 'null' AND (result_ref->>'matched' IS NULL OR result_ref->>'matched' NOT IN ('true', 'false'))))
+  `;
+  const [summary] = await sql<{ total: number; matched: number; mismatched: number; uncompared: number }[]>`
+    SELECT
+      COUNT(*)::int AS total,
+      COUNT(*) FILTER (WHERE result_ref->>'matched' = 'true')::int AS matched,
+      COUNT(*) FILTER (WHERE result_ref->>'matched' = 'false')::int AS mismatched,
+      COUNT(*) FILTER (WHERE result_ref->>'matched' IS NULL OR result_ref->>'matched' NOT IN ('true', 'false'))::int AS uncompared
+    FROM automation_runs
+    WHERE state = 'suppressed' AND suppress_reason = 'shadow'
+      AND (${ruleId}::text IS NULL OR rule_id = ${ruleId}::text)
+      AND ${matchedPredicate}
+  `;
+  const rows = await sql<RunRow[]>`
+    SELECT * FROM automation_runs
+    WHERE state = 'suppressed' AND suppress_reason = 'shadow'
+      AND (${ruleId}::text IS NULL OR rule_id = ${ruleId}::text)
+      AND ${matchedPredicate}
+      AND (${cursor}::text IS NULL OR (created_at, run_id) < (
+        SELECT created_at, run_id FROM automation_runs WHERE run_id = ${cursor}::text
+      ))
+    ORDER BY created_at DESC, run_id DESC
+    LIMIT ${limit + 1}
+  `;
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  return {
+    summary: {
+      total: Number(summary?.total ?? 0),
+      matched: Number(summary?.matched ?? 0),
+      mismatched: Number(summary?.mismatched ?? 0),
+      uncompared: Number(summary?.uncompared ?? 0),
+    },
+    comparisons: page.map(serializeShadowComparison),
+    nextCursor: hasMore ? page[page.length - 1]!.run_id : null,
+  };
+}
+
 export async function replayAutomationRun(ctx: AutomationServiceContext, runId: string) {
   const sql = ctx.sql;
   return sql.begin(async (tx) => {
     const [run] = await tx<RunRow[]>`SELECT * FROM automation_runs WHERE run_id = ${runId} FOR UPDATE`;
     if (!run) throw new HttpError(404, { detail: "Run not found" });
+    const callerSessionId = ctx.identity.agentSessionId;
+    if (callerSessionId && await resolveSessionTurnAutomationContext(tx, callerSessionId)) {
+      throw new HttpError(403, { detail: "Cannot replay a run from an active automation turn" });
+    }
+    const resultRef = run.result_ref && typeof run.result_ref === "object" && !Array.isArray(run.result_ref)
+      ? (run.result_ref as Record<string, unknown>)
+      : null;
+    if (run.suppress_reason === "shadow" || resultRef?.mode === "shadow") {
+      throw new HttpError(422, { detail: "Cannot replay a shadow run" });
+    }
     const targetCardId = run.card_id ?? (run.subject_kind === "card" ? run.subject_id : null);
     const targetCardRows = targetCardId
       ? await tx<{
@@ -137,7 +236,6 @@ export async function replayAutomationRun(ctx: AutomationServiceContext, runId: 
         `
       : [];
     const targetCard = targetCardRows[0];
-    const callerSessionId = ctx.identity.agentSessionId;
     if (
       callerSessionId &&
       targetCard &&

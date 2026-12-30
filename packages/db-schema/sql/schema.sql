@@ -2700,7 +2700,7 @@ CREATE OR REPLACE FUNCTION event_search(
         JOIN event_search_dictionary d USING(term)
     ),
     scoped_matching_postings AS (
-        SELECT q.term, k.session_id, p.event_id, p.term_freq, m.doc_len,
+        SELECT q.term, k.session_key, p.event_id, p.term_freq, m.doc_len,
                q.doc_count, m.created_at
         FROM resolved_terms q
         CROSS JOIN event_search_session_keys k
@@ -2764,48 +2764,18 @@ CREATE OR REPLACE FUNCTION event_search(
         ) p
         WHERE q.kind='exact'
     ),
-    global_matching_postings AS (
-        SELECT q.term,k.session_id,q.event_id,q.term_freq,m.doc_len,q.doc_count,m.created_at
-        FROM global_bounded_postings q
-        JOIN event_search_documents m USING(session_key,event_id)
-        JOIN event_search_session_keys k USING(session_key)
-        WHERE q.kind='exact'
-          AND (p_event_types IS NULL OR m.event_type_id=ANY(ARRAY(
-             SELECT event_type_id FROM event_search_event_types WHERE event_type=ANY(p_event_types))))
-    ),
-    matching_postings AS (
-        SELECT * FROM scoped_matching_postings
+    -- Check visibility once per candidate session, even for very common terms.
+    candidate_session_keys AS MATERIALIZED (
+        SELECT DISTINCT session_key FROM global_bounded_postings
         UNION ALL
-        SELECT * FROM global_matching_postings
+        SELECT session_key FROM event_search_session_keys
+        WHERE p_session_ids IS NOT NULL AND session_id=ANY(p_session_ids)
     ),
-    -- Sum exact BM25 term contributions once per event before the eligible-event join.
-    scored_postings AS (
-        SELECT
-            posting.session_id,
-            posting.event_id,
-            MAX(posting.created_at) AS created_at,
-            SUM(
-                ln(1 + ((c.total_docs - posting.doc_count + 0.5) / (posting.doc_count + 0.5))) *
-                (
-                    (posting.term_freq * 2.2) /
-                    (
-                        posting.term_freq +
-                        1.2 * (
-                            0.25 +
-                            0.75 * (posting.doc_len::FLOAT / GREATEST(c.avg_doc_len, 1))
-                        )
-                    )
-                )
-            )::FLOAT AS score
-        FROM matching_postings posting
-        JOIN corpus c ON c.total_docs > 0
-        GROUP BY posting.session_id, posting.event_id
-    ),
-    -- Apply event and session filters before per-session ranking and global top-k.
-    scored_exact AS (
-        SELECT posting.event_id AS id, posting.session_id, posting.created_at, posting.score
-        FROM scored_postings posting
-        JOIN sessions scoped_session ON scoped_session.session_id=posting.session_id
+    eligible_sessions AS MATERIALIZED (
+        SELECT k.session_key, k.session_id
+        FROM candidate_session_keys candidate
+        JOIN event_search_session_keys k USING(session_key)
+        JOIN sessions scoped_session ON scoped_session.session_id=k.session_id
         WHERE TRUE
           AND (p_visible_folder_ids IS NULL
                OR COALESCE(scoped_session.folder_id, '') = ANY(p_visible_folder_ids))
@@ -2826,6 +2796,48 @@ CREATE OR REPLACE FUNCTION event_search(
                AND mapping.value->>'agent_id' = scoped_session.agent_id
              LIMIT 1)
           ) = ANY(p_backends))
+    ),
+    global_matching_postings AS (
+        SELECT q.term,q.session_key,q.event_id,q.term_freq,m.doc_len,q.doc_count,m.created_at
+        FROM global_bounded_postings q
+        JOIN event_search_documents m USING(session_key,event_id)
+        WHERE q.kind='exact'
+          AND (p_event_types IS NULL OR m.event_type_id=ANY(ARRAY(
+             SELECT event_type_id FROM event_search_event_types WHERE event_type=ANY(p_event_types))))
+    ),
+    matching_postings AS (
+        SELECT * FROM scoped_matching_postings
+        UNION ALL
+        SELECT * FROM global_matching_postings
+    ),
+    -- Sum exact BM25 term contributions once per event before the eligible-event join.
+    scored_postings AS (
+        SELECT
+            posting.session_key,
+            posting.event_id,
+            MAX(posting.created_at) AS created_at,
+            SUM(
+                ln(1 + ((c.total_docs - posting.doc_count + 0.5) / (posting.doc_count + 0.5))) *
+                (
+                    (posting.term_freq * 2.2) /
+                    (
+                        posting.term_freq +
+                        1.2 * (
+                            0.25 +
+                            0.75 * (posting.doc_len::FLOAT / GREATEST(c.avg_doc_len, 1))
+                        )
+                    )
+                )
+            )::FLOAT AS score
+        FROM matching_postings posting
+        JOIN corpus c ON c.total_docs > 0
+        GROUP BY posting.session_key, posting.event_id
+    ),
+    -- Apply event and session filters before per-session ranking and global top-k.
+    scored_exact AS (
+        SELECT posting.event_id AS id, eligible.session_id, posting.created_at, posting.score
+        FROM scored_postings posting
+        JOIN eligible_sessions eligible USING(session_key)
     ),
     scored_candidates AS MATERIALIZED (
         SELECT id, session_id, created_at, score

@@ -89,7 +89,19 @@ export async function readCardRouteBody(options: CardRouteBodyOptions, cardId: s
   if (!detail) throw new CardNotFoundError();
   assertCardFolder(folderAccess, detail.card.folder_id);
   const detachAgents=!reports && isDirectPerson(actor) && isBoardFolderAllowed(folderAccess.access,folderAccess.folders,detail.card.folder_id,"edit") ? await service.detachSummary?.(detail.card) ?? null : null;
-  return reports ? { reports: detail.reports.map(serializeCardRow) } : {...serializeCardDetail(detail),detachAgents,detachedSessions:detail.detachedSessions?.map(serializeCardRow) ?? [],...(actor && service.allowedTransitions?{allowedTransitions:await service.allowedTransitions(detail.card,actor)}:{})};
+  const transitions = !reports && actor && service.allowedTransitions ? await service.allowedTransitions(detail.card,actor) : undefined;
+  return projectCardRouteBody(detail, reports, detachAgents, transitions);
+}
+
+export function projectCardRouteBody(
+  detail: Parameters<typeof serializeCardDetail>[0], reports: boolean,
+  detachAgents: Awaited<ReturnType<CardControlPlaneService["detachSummary"]>> | null,
+  allowedTransitions?: Awaited<ReturnType<CardControlPlaneService["allowedTransitions"]>>,
+) {
+  if (reports) return { reports: detail.reports.map(serializeCardRow) };
+  return { ...serializeCardDetail(detail), detachAgents,
+    detachedSessions: detail.detachedSessions?.map(serializeCardRow) ?? [],
+    ...(allowedTransitions === undefined ? {} : { allowedTransitions }) };
 }
 
 export async function mutateCardRouteBody(...args: Parameters<typeof applyCardRouteMutation>) {

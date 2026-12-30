@@ -1451,6 +1451,31 @@ async def test_event_search(test_db):
     assert len(rows) == 0
 
 
+async def test_event_search_upgrade_preserves_ranked_history_on_replay(test_db):
+    migrations = Path(__file__).resolve().parents[1] / "sql" / "migrations"
+    signature = "CREATE OR REPLACE FUNCTION event_search("
+    previous = (migrations / "022_role_cutover.sql").read_text(encoding="utf-8")
+    upgrade = (migrations / "067_event_search_session_keys.sql").read_text(encoding="utf-8")
+    assert upgrade.strip() == _function_sql(_schema_sql(), signature)
+    await test_db.execute(_function_sql(previous, signature))
+    for session, text in [("upgrade-a", "alpha alpha 검색"), ("upgrade-b", "alpha 검색 beta")]:
+        await _create_session(test_db, session)
+        await test_db.fetchval(
+            "SELECT event_append($1, $2, $3, $4, $5)",
+            session, "user_message", "{}", text, _utc_now(),
+        )
+    await _drain_event_search_outbox(test_db)
+    query = "SELECT session_id, id, score FROM event_search('alpha 검색', $1, 10)"
+    expected = await test_db.fetch(query, None)
+    assert len(expected) == 2
+    for _ in range(2):
+        await test_db.execute(upgrade)
+        assert await test_db.fetch(query, None) == expected
+        assert await test_db.fetch(query, ["upgrade-a"]) == [
+            row for row in expected if row["session_id"] == "upgrade-a"
+        ]
+
+
 async def test_event_search_uses_bm25_terms(test_db):
     await _create_session(test_db, "ev-bm25")
     now = _utc_now()

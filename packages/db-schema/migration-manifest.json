@@ -266,7 +266,11 @@
       "sha256": "20338768a9b1910b4f24f9791002d5dff15135841302271d25e686439519225a"
     },
     {
-      "id": "067_summary_agents.sql",
+      "id": "067_event_search_session_keys.sql",
+      "sha256": "ab45fc3bb83b09355152497e49782a3f69aa88494558bdb77c34aa842c80de86"
+    },
+    {
+      "id": "068_summary_agents.sql",
       "sha256": "390c379ac323104f0f36295f20a9d621104ce0bdfea5c098585aba07a1c55e00"
     }
   ]
