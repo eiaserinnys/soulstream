@@ -277,7 +277,7 @@ describe("user card execution transport",()=>{
         assignee:{kind:"agent",agentId:"profile"},nodeId:"node",modelPreset:"model"})).operation.target_id;
       const ownedCurrent=(await cards.getCard(ownedCard))!.card;
       await execution.execute({actorKind:"agent",actorSessionId:"owned-caller",actorUserId:null,cardId:ownedCard,expectedVersion:ownedCurrent.version,idempotencyKey:"owned-execution"});
-      expect(createSession).toHaveBeenLastCalledWith(expect.objectContaining({caller_info:{source:"system",email:ownerEmail,language:"en",card_launch:true}}),expect.anything());
+      expect(createSession).toHaveBeenLastCalledWith(expect.objectContaining({caller_info:{source:"system",email:ownerEmail,language:"en",card_launch:true},caller_session_id:"owned-caller",notify_completion:false}),expect.anything());
 
       const ownerlessCard=(await cards.createCard({actorKind:"user",actorSessionId:null,actorUserId:ownerEmail,folderId:"work",title:"주인 없는 실행",request:"수행",
         assignee:{kind:"agent",agentId:"profile"},nodeId:"node",modelPreset:"model"})).operation.target_id;
@@ -689,5 +689,39 @@ describe("user card execution transport",()=>{
     expect(after.assignee_session_id).toBe(sessionId);
     expect(after.status).toBe("running");
     expect(after.version).toBe(before.version+1);
+  });
+  it("turns off completion notice on a replacement assignee session command",async()=>{
+    const warn=vi.fn();
+    const createSession=vi.fn((payload:any)=>({node:{nodeId:"node"},command:{payload},modelPresetId:"model"}));
+    const routeExisting=vi.fn(async(payload:any)=>({node:{nodeId:"node"},command:{payload}}));
+    const bridge={sendPendingCommand:async(routed:any)=>{
+      const payload=routed.command.payload;
+      if(payload.type==="create_session") return {type:"session_created",agentSessionId:payload.agentSessionId,status:"ok"};
+      return {type:"ack",status:"ok"};
+    }};
+    const runtime=await createCardDispatchRuntime({ resolveAccountLanguage: async () => undefined, defaultExecutionNodeId:()=>"node-a",
+      sqlResolver:{resolveSql:async()=>h.liveSql,close:async()=>undefined},
+      router:{selectNodeForCreate:({nodeId,profileId,modelPresetId}:{nodeId:string;profileId:string;modelPresetId?:string})=>({nodeId,profileId,modelPresetId:modelPresetId??"model"}),
+        createSession,routeExistingSessionPendingCommand:routeExisting,waitForCreatedSession:async()=>true} as any,
+      bridge:bridge as any,
+      availability:{resolveForNode:()=>({available:true}),requireAvailable:()=>undefined} as any,
+      notifier:{} as any,admin:{} as any,broadcaster:{append:()=>undefined} as any,warn,
+      onFolderHeaderUpdated:async()=>undefined,
+      resolveSessionOwner:async()=>null,findUserByEmail:async()=>null,
+    });
+    try{
+      const cardId=(await cards.createCard({actorKind:"user",actorSessionId:null,folderId:"work",title:"담당 교체 실행",request:"수행",
+        assignee:{kind:"agent",agentId:"profile"},nodeId:"node",modelPreset:"model"})).operation.target_id;
+      const caller=`replace-caller-${cardId}`,owner=`replace-owner-${cardId}`;
+      await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,model_preset) VALUES(${caller},'node','profile','running','model')`;
+      await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,card_id,model_preset) VALUES(${owner},'node','profile','error',${cardId},'model')`;
+      await h.sql`UPDATE cards SET assignee_kind='session',assignee_agent_id=NULL,assignee_session_id=${owner} WHERE id=${cardId}`;
+      const dispatch=await runtime.workDispatchServiceProvider(async()=>undefined);
+      const receipt=await dispatch.accept({kind:"replace",cardId,request:"이어 주세요",idempotencyKey:`replace-${cardId}`},{actorKind:"agent",actorSessionId:caller});
+      await dispatch.kick(receipt);
+      expect(warn).not.toHaveBeenCalled();
+      expect(createSession).toHaveBeenCalledTimes(1);
+      expect(createSession.mock.calls[0]![0]).toMatchObject({caller_session_id:caller,notify_completion:false,cardId});
+    }finally{await runtime.dispatcher.drain();}
   });
 });
