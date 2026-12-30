@@ -272,6 +272,10 @@
     {
       "id": "068_summary_agents.sql",
       "sha256": "390c379ac323104f0f36295f20a9d621104ce0bdfea5c098585aba07a1c55e00"
+    },
+    {
+      "id": "069_usage_payer_attribution.sql",
+      "sha256": "74f65cdd774b631b8b466518f822a7e10a1e4ed44fa1ec5e96d504c68d4195ea"
     }
   ]
 }

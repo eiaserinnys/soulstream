@@ -159,7 +159,8 @@ export async function assertSessionStatisticsFactsMatchSourceEvents(
       )
     ),
     actual_facts AS (
-      SELECT to_jsonb(fact) AS row_data
+      -- Attribution is stored separately from the normalized event projection.
+      SELECT to_jsonb(fact) - ARRAY['payer_kind', 'payer_id', 'account_id', 'account_kind'] AS row_data
       FROM session_statistics_facts AS fact
       JOIN source_keys USING (session_id, event_id)
     ),
