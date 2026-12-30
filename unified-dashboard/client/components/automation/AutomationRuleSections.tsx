@@ -1,23 +1,12 @@
 import type { Dispatch, ReactElement, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
-import { Checkbox, Input, Switch } from "@seosoyoung/soul-ui";
-import type {
-  AutomationAction,
-  AutomationCatalog,
-  AutomationPlane,
-  AutomationTrigger,
-  RuleDefinition,
-} from "../../lib/automation-api";
+import { Input, Switch } from "@seosoyoung/soul-ui";
+import type { AutomationAction, AutomationCatalog, AutomationPlane, AutomationTrigger, RuleDefinition } from "../../lib/automation-api";
+import { AutomationActionEditor } from "./AutomationActionEditor";
 import { AutomationPredicateEditor } from "./AutomationPredicateEditor";
 import { ChoiceSelect } from "./automation-controls";
-import {
-  DEFAULT_PROCESS_STAGES,
-  catalogActionLabel,
-  catalogEventLabel,
-  catalogRoleLabel,
-  processStageLabel,
-} from "./automation-labels";
-import { numberFrom } from "./automation-rule-model";
+import { DEFAULT_PROCESS_STAGES, catalogEventLabel, processStageLabel } from "./automation-labels";
+import { defaultActionForType, numberFrom } from "./automation-rule-model";
 
 const TRIGGER_FIELDS = [
   "definition.trigger.type",
@@ -29,17 +18,6 @@ const TRIGGER_FIELDS = [
   "definition.trigger.everyDays",
   "definition.trigger.everySeconds",
   "definition.trigger.first",
-];
-
-const THEN_FIELDS = [
-  "definition.then",
-  "definition.then.0.type",
-  "definition.then.0.linkType",
-  "definition.then.0.assigneeBinding",
-  "definition.then.0.folder",
-  "definition.then.0.returnOn",
-  "definition.then.0.terminal",
-  "definition.then.0.guidance",
 ];
 
 export function AutomationRuleSections({
@@ -63,8 +41,11 @@ export function AutomationRuleSections({
 }) {
   const { t } = useTranslation();
   const eventOptions = catalog.events.map(item => ({ value: item.type, label: catalogEventLabel(t, item.type) }));
-  const actionTypeOptions = catalog.actions.map(item => ({ value: item.type, label: catalogActionLabel(t, item.type) }));
-  const roleOptions = catalog.roles.map(role => ({ value: role, label: catalogRoleLabel(t, role) }));
+  const triggerTypes = definition.plane === "guard"
+    ? ["event"]
+    : ["threshold", "event", "interval"];
+  if (!triggerTypes.includes(definition.trigger.type)) triggerTypes.unshift(definition.trigger.type);
+  const triggerTypeOptions = triggerTypes.map(value => ({ value, label: t(`automation.editor.trigger${value === "threshold" ? "Threshold" : value === "event" ? "Event" : "Interval"}Type`) }));
   const stageValues = catalog.processStages?.length ? catalog.processStages : DEFAULT_PROCESS_STAGES;
   const stageOptions = [
     { value: "__none", label: t("automation.editor.processStageNone") },
@@ -86,31 +67,23 @@ export function AutomationRuleSections({
         : { id: definition.trigger.id, type: "event", event: triggerEvent };
     setDefinition(current => ({ ...current, trigger: nextTrigger }));
   };
-  const changeActionType = (type: string) => {
+  const changePlane = (plane: AutomationPlane) => {
     setDefinition(current => {
-      const next = { type, ...(action.terminal === undefined ? {} : { terminal: action.terminal }) } as AutomationAction;
-      if (type === "create_linked_card") {
-        next.linkType = action.linkType ?? "escalation";
-        next.returnOn = action.returnOn;
-        next.assigneeBinding = action.assigneeBinding;
-        next.folder = action.folder ?? "source";
-      } else if (type === "reassign_card") {
-        if (action.assigneeBinding) next.assigneeBinding = action.assigneeBinding;
-      } else if (type === "deny" || type === "intervene_session") {
-        if (action.guidance !== undefined) next.guidance = action.guidance;
+      const next: RuleDefinition = { ...current, plane };
+      if (plane === "guard") {
+        if (next.trigger.type !== "event") {
+          next.trigger = { id: next.trigger.id, type: "event", event: triggerEvent };
+        }
+        if (next.then[0]?.type !== "deny") {
+          next.then = [defaultActionForType("deny", catalog)] as RuleDefinition["then"];
+        }
+      } else if (next.then[0]?.type === "deny") {
+        const fallbackType = catalog.actions.find(item => item.type !== "deny")?.type ?? "create_linked_card";
+        next.then = [defaultActionForType(fallbackType, catalog)] as RuleDefinition["then"];
       }
-      return { ...current, then: [next] as RuleDefinition["then"] };
+      return next;
     });
   };
-  const updateAction = (patch: Partial<AutomationAction>) => {
-    setDefinition(current => ({ ...current, then: [{ ...action, ...patch }] as RuleDefinition["then"] }));
-  };
-  const toggleReturnOn = (state: "done" | "cancelled", checked: boolean) => {
-    const current = action.returnOn ?? [];
-    const next = (["done", "cancelled"] as const).filter(value => value === state ? checked : current.includes(value));
-    updateAction({ returnOn: [...next] });
-  };
-
   return (
     <>
       <section className="automation-editor-section" data-field-path="definition.plane" tabIndex={-1}>
@@ -123,7 +96,7 @@ export function AutomationRuleSections({
                 { value: "automation", label: t("automation.editor.planeAutomation") },
                 { value: "guard", label: t("automation.editor.planeGuard") },
               ]}
-              onChange={value => setDefinition(current => ({ ...current, plane: value as AutomationPlane }))} />
+              onChange={value => changePlane(value as AutomationPlane)} />
             {fieldError("definition.plane")}
           </div>
           <div className="automation-field">
@@ -160,11 +133,7 @@ export function AutomationRuleSections({
           <div className="automation-field">
             <span className="automation-label">{t("automation.editor.triggerType")}</span>
             <ChoiceSelect label={t("automation.editor.triggerType")} value={definition.trigger.type} fieldPath="definition.trigger.type"
-              options={[
-                { value: "threshold", label: t("automation.editor.triggerThresholdType") },
-                { value: "event", label: t("automation.editor.triggerEventType") },
-                { value: "interval", label: t("automation.editor.triggerIntervalType") },
-              ]} onChange={changeTriggerType} />
+              options={triggerTypeOptions} onChange={changeTriggerType} />
             {fieldError("definition.trigger.type")}
           </div>
           {definition.trigger.type !== "interval" ? (
@@ -225,82 +194,9 @@ export function AutomationRuleSections({
         {errorsUnder("definition.when")}
       </section>
 
-      <section className="automation-editor-section" data-field-path="definition.then" tabIndex={-1}>
-        <h4>{t("automation.editor.actionsSection")}</h4>
-        <div className="automation-field-row">
-          <div className="automation-field">
-            <span className="automation-label">{t("automation.editor.actionType")}</span>
-            <ChoiceSelect label={t("automation.editor.actionType")} value={action.type} fieldPath="definition.then.0.type"
-              options={actionTypeOptions} onChange={changeActionType} />
-            {fieldError("definition.then.0.type")}
-          </div>
-          {action.type === "create_linked_card" ? (
-            <>
-              <div className="automation-field">
-                <span className="automation-label">{t("automation.editor.linkType")}</span>
-                <Input aria-label={t("automation.editor.linkType")} data-field-path="definition.then.0.linkType"
-                  value={action.linkType ?? ""} onChange={event => updateAction({ linkType: event.target.value })} />
-                {fieldError("definition.then.0.linkType")}
-              </div>
-              <div className="automation-field">
-                <span className="automation-label">{t("automation.editor.assigneeBinding")}</span>
-                <ChoiceSelect label={t("automation.editor.assigneeBinding")} value={action.assigneeBinding ?? roleOptions[0]?.value ?? "triage"}
-                  fieldPath="definition.then.0.assigneeBinding" options={roleOptions} onChange={assigneeBinding => updateAction({ assigneeBinding })} />
-                {fieldError("definition.then.0.assigneeBinding")}
-              </div>
-              <div className="automation-field">
-                <span className="automation-label">{t("automation.editor.folderTarget")}</span>
-                <ChoiceSelect label={t("automation.editor.folderTarget")} value={action.folder ?? "source"}
-                  fieldPath="definition.then.0.folder" options={[{ value: "source", label: t("automation.editor.folderSource") }]}
-                  onChange={folder => updateAction({ folder })} />
-                {fieldError("definition.then.0.folder")}
-              </div>
-            </>
-          ) : null}
-          {action.type === "reassign_card" ? (
-            <div className="automation-field">
-              <span className="automation-label">{t("automation.editor.assigneeBinding")}</span>
-              <ChoiceSelect label={t("automation.editor.assigneeBinding")} value={action.assigneeBinding ?? roleOptions[0]?.value ?? "triage"}
-                fieldPath="definition.then.0.assigneeBinding" options={roleOptions} onChange={assigneeBinding => updateAction({ assigneeBinding })} />
-              {fieldError("definition.then.0.assigneeBinding")}
-            </div>
-          ) : null}
-          {action.type === "deny" || action.type === "intervene_session" ? (
-            <div className="automation-field" data-field-path="definition.then.0.guidance">
-              <span className="automation-label">{t("automation.editor.actionGuidance")}</span>
-              <Input aria-label={t("automation.editor.actionGuidance")} data-field-path="definition.then.0.guidance"
-                value={action.guidance ?? ""} placeholder={t("automation.editor.actionGuidancePlaceholder")}
-                onChange={event => updateAction({ guidance: event.target.value })} />
-              {fieldError("definition.then.0.guidance")}
-            </div>
-          ) : null}
-        </div>
-        {action.type === "create_linked_card" ? (
-          <>
-            <div className="automation-check-row" data-field-path="definition.then.0.returnOn">
-              <span className="automation-label">{t("automation.editor.returnOn")}</span>
-              <label className="automation-check">
-                <Checkbox checked={action.returnOn?.includes("done") ?? false} onCheckedChange={checked => toggleReturnOn("done", Boolean(checked))} />
-                <span>{t("automation.editor.returnDone")}</span>
-              </label>
-              <label className="automation-check">
-                <Checkbox checked={action.returnOn?.includes("cancelled") ?? false} onCheckedChange={checked => toggleReturnOn("cancelled", Boolean(checked))} />
-                <span>{t("automation.editor.returnCancelled")}</span>
-              </label>
-            </div>
-            {fieldError("definition.then.0.returnOn")}
-          </>
-        ) : null}
-        <div className="automation-check-row" data-field-path="definition.then.0.terminal">
-          <span className="automation-label">{t("automation.editor.terminal")}</span>
-          <label className="automation-check">
-            <Checkbox checked={action.terminal === true} onCheckedChange={checked => updateAction({ terminal: Boolean(checked) })} />
-            <span>{t("automation.editor.terminal")}</span>
-          </label>
-        </div>
-        {fieldError("definition.then.0.terminal")}
-        {errorsUnder("definition.then", THEN_FIELDS)}
-      </section>
+      <AutomationActionEditor catalog={catalog} plane={definition.plane} action={action}
+        onChange={next => setDefinition(current => ({ ...current, then: [next] as RuleDefinition["then"] }))}
+        fieldError={fieldError} errorsUnder={errorsUnder} />
 
       <details className="automation-advanced" data-testid="automation-advanced" open={advancedOpen}
         onToggle={event => setAdvancedOpen(event.currentTarget.open)}>

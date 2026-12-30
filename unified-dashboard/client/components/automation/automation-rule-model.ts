@@ -1,6 +1,7 @@
 import {
   THREE_FAILURES_PRESET,
   threeFailuresDefinition,
+  type AutomationAction,
   type AutomationCatalog,
   type AutomationRule,
   type RuleDefinition,
@@ -23,22 +24,40 @@ export const ADVANCED_PATHS = [
   "definition.onUnknown",
 ];
 
+export const BINDING_ROLES = ["triage", "advisor", "implementer", "repoPusher"] as const;
+
+export function defaultActionForType(type: string, catalog: AutomationCatalog): AutomationAction {
+  if (type === "deny") return { type: "deny", guidance: "" };
+  const terminal = catalog.actions.find(item => item.type === type)?.terminal ?? false;
+  const role = catalog.roles[0] ?? "triage";
+  if (type === "create_linked_card") {
+    return {
+      type, terminal, linkType: "escalation", returnOn: ["done", "cancelled"], assigneeBinding: role, folder: "source",
+    };
+  }
+  if (type === "intervene_session") {
+    return { type, terminal, targetBinding: "card.assignee_session", messageTemplate: "" };
+  }
+  if (type === "reassign_card") {
+    return { type, terminal, assigneeBinding: "triage", keepWorktree: true, keepReviewCount: true };
+  }
+  if (type === "ask_question") {
+    return {
+      type, terminal, to: "folder.owner", questionTitleTemplate: "", questionTextTemplate: "",
+      options: [{ id: "option-1", label: "" }],
+    };
+  }
+  return { type, terminal };
+}
+
 export function newRuleDefinition(catalog: AutomationCatalog): RuleDefinition {
   const event = catalog.events[0]?.type ?? "card.status_entered";
-  const actionType = catalog.actions[0]?.type ?? "create_linked_card";
-  const role = catalog.roles[0] ?? "triage";
+  const actionType = catalog.actions.find(item => item.type !== "deny")?.type ?? "create_linked_card";
   return {
     plane: "automation",
     trigger: { id: "event", type: "event", event },
     when: { fact: catalog.facts[0] ?? "card.status", op: "eq", value: "" },
-    then: [{
-      type: actionType,
-      terminal: catalog.actions[0]?.terminal ?? false,
-      linkType: "escalation",
-      returnOn: ["done", "cancelled"],
-      assigneeBinding: role,
-      folder: "source",
-    }],
+    then: [defaultActionForType(actionType, catalog)],
     cooldownSeconds: 60,
     maxPerDay: 10,
   };

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { dictionaries } from "@soulstream/i18n";
 import { AutomationApiError, createAutomationApi, type RuleDefinition, type ShadowComparison } from "./automation-api";
 
 const base = "/api/settings/automation";
@@ -176,4 +177,39 @@ describe("automation API client", () => {
     }));
     await expect(network.getCatalog()).rejects.toMatchObject({ status: 0, detail: "offline" });
   });
+
+  it("keeps automation locale keys aligned across all four languages", () => {
+    const flattenKeys = (value: unknown, prefix = ""): string[] => {
+      if (!value || typeof value !== "object") return [prefix];
+      return Object.entries(value as Record<string, unknown>).flatMap(([key, child]) => {
+        const path = prefix ? `${prefix}.${key}` : key;
+        return child && typeof child === "object" ? flattenKeys(child, path) : [path];
+      });
+    };
+    const korean = flattenKeys(dictionaries.ko.automation).sort();
+    for (const language of ["en", "ja", "zh-Hans"] as const) {
+      expect(flattenKeys(dictionaries[language].automation).sort()).toEqual(korean);
+    }
+    for (const key of [
+      "simulation.decisionMatch", "simulation.decisionTripped", "simulation.decisionSuppressedKillSwitch",
+      "simulation.decisionSuppressedHopLimit", "simulation.guardProtectedActive", "simulation.guardProtectedIdle",
+      "revisions.fieldAdditionalTriggers", "revisions.fieldOnUnknown", "revisions.fieldCooldownSeconds",
+      "revisions.fieldMaxPerDay", "revisions.compareAgainstCurrent", "revisions.beforeCurrent",
+      "revisions.serverDefaultUnknown", "revisions.noneValue",
+      "runs.shadowFieldTriggerId", "runs.shadowFieldWouldFire", "runs.shadowFieldReason",
+      "runs.shadowFieldTargetSessionId", "runs.shadowFieldNextRunAt",
+      "editor.actionGuidanceRequired", "editor.messageTemplate", "editor.questionTitleTemplate",
+      "editor.questionTextTemplate", "editor.options", "editor.optionEffect",
+      "catalog.roles.advisor", "catalog.roles.implementer", "catalog.roles.repoPusher",
+    ]) {
+      expect(korean).toContain(key);
+    }
+    for (const removed of [
+      "simulation.decisionExecute", "simulation.decisionPaused", "simulation.guardProtected",
+      "editor.guidance",
+    ]) {
+      expect(korean).not.toContain(removed);
+    }
+  });
+
 });

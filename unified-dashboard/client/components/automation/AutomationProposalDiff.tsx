@@ -1,23 +1,42 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@seosoyoung/soul-ui";
-import type { RevisionDiff } from "../../lib/automation-api";
+import type { RevisionDiff, RevisionDiffChange, RuleDefinition } from "../../lib/automation-api";
 import { SettingsMultilineField } from "../config/SettingsListDetail";
 import { formatChangeValue } from "./automation-format";
 
+const DIFF_FIELDS: Array<keyof RuleDefinition> = [
+  "plane", "trigger", "additionalTriggers", "mode", "when", "onUnknown",
+  "requireApproval", "processStage", "then", "cooldownSeconds", "maxPerDay",
+];
+
+function compareDefinitions(before: RuleDefinition, after: RuleDefinition): RevisionDiffChange[] {
+  const changes: RevisionDiffChange[] = [];
+  const beforeRecord = before as Record<string, unknown>;
+  const afterRecord = after as Record<string, unknown>;
+  for (const field of DIFF_FIELDS) {
+    const beforeValue = beforeRecord[field] ?? null;
+    const afterValue = afterRecord[field] ?? null;
+    if (JSON.stringify(beforeValue) !== JSON.stringify(afterValue)) {
+      changes.push({ field, before: beforeValue, after: afterValue });
+    }
+  }
+  return changes;
+}
+
 function changeLabel(t: (key: string) => string, field: string): string {
   const normalized = field.replace(/^definition\./, "");
-  if (normalized === "when" || normalized.startsWith("when.")) return t("automation.revisions.fieldCondition");
-  if (normalized === "then" || normalized.startsWith("then.")) return t("automation.revisions.fieldAction");
-  if (normalized === "requireApproval") return t("automation.revisions.fieldRequireApproval");
   if (normalized === "plane") return t("automation.revisions.fieldPlane");
-  if (normalized === "mode") return t("automation.revisions.fieldMode");
-  if (normalized === "processStage") return t("automation.revisions.fieldProcessStage");
-  if (normalized === "trigger.event" || normalized === "event" || normalized === "eventType") return t("automation.revisions.fieldEvent");
   if (normalized === "trigger" || normalized.startsWith("trigger.")) return t("automation.revisions.fieldTrigger");
-  if (normalized === "scope" || normalized === "scopeKind" || normalized === "scopeTargetId" || normalized === "folderId") {
-    return t("automation.revisions.fieldScope");
-  }
+  if (normalized === "additionalTriggers") return t("automation.revisions.fieldAdditionalTriggers");
+  if (normalized === "mode") return t("automation.revisions.fieldMode");
+  if (normalized === "when" || normalized.startsWith("when.")) return t("automation.revisions.fieldCondition");
+  if (normalized === "onUnknown") return t("automation.revisions.fieldOnUnknown");
+  if (normalized === "requireApproval") return t("automation.revisions.fieldRequireApproval");
+  if (normalized === "processStage") return t("automation.revisions.fieldProcessStage");
+  if (normalized === "then" || normalized.startsWith("then.")) return t("automation.revisions.fieldAction");
+  if (normalized === "cooldownSeconds") return t("automation.revisions.fieldCooldownSeconds");
+  if (normalized === "maxPerDay") return t("automation.revisions.fieldMaxPerDay");
   return t("automation.revisions.fieldOther");
 }
 
@@ -49,6 +68,10 @@ export function AutomationProposalDiff({
   onRecheck(): void;
 }) {
   const { t } = useTranslation();
+  const compareCurrent = Boolean(diff.baseConflict && diff.currentActiveRevision);
+  const changes = compareCurrent && diff.currentActiveRevision
+    ? compareDefinitions(diff.currentActiveRevision.definition, diff.revision.definition)
+    : diff.changes;
   const rootRef = useRef<HTMLElement>(null);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -137,16 +160,25 @@ export function AutomationProposalDiff({
           {t("automation.common.close")}
         </Button>
       </div>
-      {diff.changes.length === 0 ? (
+      {compareCurrent && diff.currentActiveRevision ? (
+        <p className="automation-hint" data-testid="automation-proposal-compare-note">
+          {t("automation.revisions.compareAgainstCurrent", { n: diff.currentActiveRevision.revisionNo })}
+        </p>
+      ) : null}
+      {changes.length === 0 ? (
         <p className="automation-empty">{t("automation.revisions.noChanges")}</p>
       ) : (
         <ul className="automation-proposal-changes">
-          {diff.changes.map((change, index) => (
+          {changes.map((change, index) => (
             <li key={`${change.field}-${index}`} className="automation-diff-change" data-field={change.field}>
               <strong className="automation-diff-field">{changeLabel(t, change.field)}</strong>
               <div className="automation-diff-values">
                 <div className="automation-diff-side">
-                  <span className="automation-diff-side-label">{t("automation.revisions.before")}</span>
+                  <span className="automation-diff-side-label">
+                    {compareCurrent && diff.currentActiveRevision
+                      ? t("automation.revisions.beforeCurrent", { n: diff.currentActiveRevision.revisionNo })
+                      : t("automation.revisions.before")}
+                  </span>
                   <pre data-v3-selectable-content="true" tabIndex={0}>{formatChangeValue(t, change.field, change.before, folderName)}</pre>
                 </div>
                 <div className="automation-diff-side">

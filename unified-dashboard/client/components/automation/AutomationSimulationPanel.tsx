@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, Button, Checkbox, Input, Switch } from "@seosoyoung/soul-ui";
 import {
@@ -31,14 +31,26 @@ const SCENARIO_KEYS: Record<ScenarioId, string> = {
 };
 
 const DECISION_KEYS: Record<SimulationDecision, string> = {
-  execute: "decisionExecute",
-  deny: "decisionDeny",
   allow: "decisionAllow",
+  deny: "decisionDeny",
+  match: "decisionMatch",
   no_match: "decisionNoMatch",
   suppressed: "decisionSuppressed",
-  paused: "decisionPaused",
+  tripped: "decisionTripped",
   disabled: "decisionDisabled",
 };
+
+function decisionLabel(t: (key: string, options?: Record<string, unknown>) => string, result: SimulationResult): string {
+  if (result.decision === "suppressed") {
+    if (result.safety.suppressReason === "kill_switch") return t("automation.simulation.decisionSuppressedKillSwitch");
+    if (result.safety.suppressReason === "hop_limit") return t("automation.simulation.decisionSuppressedHopLimit");
+  }
+  const suffix = DECISION_KEYS[result.decision];
+  if (!suffix) return String(result.decision);
+  const key = `automation.simulation.${suffix}`;
+  const label = t(key);
+  return label === key ? String(result.decision) : label;
+}
 
 function scenarioDefaults(rule: AutomationRule, catalog: AutomationCatalog, scenario: ScenarioId) {
   const fallbackEvent = catalog.events[0]?.type ?? "card.status_entered";
@@ -111,6 +123,7 @@ export function AutomationSimulationPanel({
   const [phase, setPhase] = useState<"idle" | "loading" | "error" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
   const [response, setResponse] = useState<SimulateResponse | null>(null);
+  const requestSeq = useRef(0);
 
   const eventOptions = catalog.events.map(item => ({ value: item.type, label: catalogEventLabel(t, item.type) }));
   if (!eventOptions.some(option => option.value === eventType)) {
@@ -122,6 +135,7 @@ export function AutomationSimulationPanel({
   }));
 
   const clearResult = () => {
+    requestSeq.current += 1;
     setPhase("idle");
     setError(null);
     setResponse(null);
@@ -149,23 +163,27 @@ export function AutomationSimulationPanel({
     setFactsError(false);
     const hopValue = Math.max(0, Number.parseInt(hop, 10) || 0);
     const scenarioForRequest = scenario;
+    const seq = ++requestSeq.current;
+    const folderScopeId = folderId ?? (rule.scopeKind === "folder" ? rule.folderId ?? undefined : undefined);
     setPhase("loading");
     setError(null);
     try {
       const result = await api.simulate({
-        ruleId: rule.id,
-        ...(folderId ? { folderId } : {}),
-        includeFolderRules,
+        ...(includeFolderRules
+          ? { includeFolderRules: true, ...(folderScopeId ? { folderId: folderScopeId } : {}) }
+          : { ruleId: rule.id, ...(folderId ? { folderId } : {}), includeFolderRules: false }),
         eventType,
         facts,
         hop: hopValue,
         killSwitchActive,
         scenarioId: scenarioForRequest,
       });
+      if (seq !== requestSeq.current) return;
       setRanScenario(scenarioForRequest);
       setResponse(result);
       setPhase("done");
     } catch (cause) {
+      if (seq !== requestSeq.current) return;
       setError(automationErrorDetail(cause));
       setPhase("error");
     }
@@ -301,7 +319,7 @@ export function AutomationSimulationPanel({
                       <Badge variant={decisionKey(result) === "decisionPass" ? "success" : decisionKey(result) === "decisionFail" ? "warning" : "outline"}>
                         {t(`automation.simulation.${decisionKey(result)}`)}
                       </Badge>
-                      <span>{t(`automation.simulation.${DECISION_KEYS[result.decision]}`)}</span>
+                      <span>{decisionLabel(t, result)}</span>
                     </div>
                   </section>
                   <section className="automation-sim-stage" data-testid="automation-sim-stage-safety">
@@ -309,7 +327,9 @@ export function AutomationSimulationPanel({
                     <div className="automation-sim-safety">
                       <span>{t("automation.simulation.planeLabel", { plane: editorPlaneLabel(t, result.safety.plane) })}</span>
                       <span>{result.safety.killSwitchActive ? t("automation.simulation.killSwitchOn") : t("automation.simulation.killSwitchOff")}</span>
-                      {result.safety.guardProtected ? <span>{t("automation.simulation.guardProtected")}</span> : null}
+                      {result.safety.guardProtected ? (
+                        <span>{result.safety.killSwitchActive ? t("automation.simulation.guardProtectedActive") : t("automation.simulation.guardProtectedIdle")}</span>
+                      ) : null}
                       <span>{t("automation.simulation.hopLabel", { hop: result.safety.hop, maxHop: result.safety.maxHop })}</span>
                       {!result.safety.withinHopLimit ? <span data-tone="warning">{t("automation.simulation.hopExceeded")}</span> : null}
                       {result.safety.suppressReason ? (

@@ -23,6 +23,9 @@ const ACTION_KEYS: Record<string, string> = {
 
 const ROLE_KEYS: Record<string, string> = {
   triage: "triage",
+  advisor: "advisor",
+  implementer: "implementer",
+  repoPusher: "repoPusher",
 };
 
 const PRESET_KEYS: Record<string, string> = {
@@ -140,11 +143,7 @@ export function editorPlaneLabel(t: Translate, plane: string | null | undefined)
 }
 
 
-export function ruleMode(rule: AutomationRule): "live" | "shadow" {
-  return rule.revision?.definition.mode === "shadow" ? "shadow" : "live";
-}
-
 export function killStateForRule(rule: AutomationRule, effectiveEnabled: boolean): "protected" | "paused" | null {
-  if (!effectiveEnabled || ruleMode(rule) === "shadow") return null;
+  if (!effectiveEnabled) return null;
   return (rule.plane ?? "automation") === "guard" ? "protected" : "paused";
 }

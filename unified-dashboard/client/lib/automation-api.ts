@@ -68,14 +68,14 @@ export type IntervalTrigger = {
 };
 export type AutomationTrigger = EventTrigger | ThresholdTrigger | IntervalTrigger;
 
+export type AutomationActionOption = { id: string; label: string; description?: string; effect?: "cancel_card" | "accept_as_is" | "replay_run" };
+
 export type AutomationAction = {
-  type: string;
-  terminal?: boolean;
-  linkType?: string;
-  returnOn?: string[];
-  assigneeBinding?: string;
-  folder?: string;
-  guidance?: string;
+  type: string; terminal?: boolean; linkType?: "escalation" | "advise"; returnOn?: ("done" | "cancelled")[];
+  assigneeBinding?: string; folder?: "source"; guidance?: string;
+  targetBinding?: "card.assignee_session" | "folder.advisor" | "librarian.team"; messageTemplate?: string; cardLimit?: number;
+  deliveryIntent?: "durable_next_turn"; keepWorktree?: boolean; keepReviewCount?: boolean; handoffTemplate?: string;
+  to?: "folder.owner"; deliverTo?: "card.assignee_session"; questionTitleTemplate?: string; questionTextTemplate?: string; options?: AutomationActionOption[];
 };
 
 export type RuleDefinition = {
@@ -307,7 +307,7 @@ export type RevisionDiff = {
 };
 export type ApproveRevisionInput = { expectedBaseRevisionId?: string; acknowledgeBaseConflict?: boolean; reason?: string };
 export type RejectRevisionInput = { reason?: string };
-export type SimulationDecision = "execute" | "deny" | "allow" | "no_match" | "suppressed" | "paused" | "disabled";
+export type SimulationDecision = "allow" | "deny" | "match" | "no_match" | "suppressed" | "tripped" | "disabled";
 export type SimulationTrace = { fact: string; op: string; expected: unknown; actual: unknown; result: "pass" | "fail" | "unknown" };
 export type SimulationSafety = {
   plane: string; killSwitchActive: boolean; guardProtected: boolean; hop: number; maxHop: number;
