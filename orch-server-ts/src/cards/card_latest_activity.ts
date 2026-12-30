@@ -4,7 +4,20 @@ import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 export async function projectCardActivity<T extends Record<string, unknown>>(sql: LivePostgresSql, cards: readonly T[]) {
   if (!cards.length) return [];
   const ids = cards.map(card => String(card.id));
-  const activities = await sql`
+  const activities = await cardActivityQuery(sql, ids);
+  return projectActivityRows(cards, activities);
+}
+
+export function projectActivityRows<T extends Record<string, unknown>>(cards: readonly T[], activities: readonly Record<string, unknown>[]) {
+  const byId = new Map(activities.map(activity => [String(activity.card_id), {
+    kind: activity.kind as "instruction" | "report", format: activity.format as "markdown" | "html",
+    body: String(activity.body), createdAt: new Date(activity.created_at as Date | string).toISOString(),
+  }]));
+  return cards.map(card => ({ ...card, latest_activity: byId.get(String(card.id)) ?? null }));
+}
+
+export function cardActivityQuery(sql: LivePostgresSql, ids: string[]) {
+  return sql`
     WITH candidates AS (
       SELECT id AS card_id, id, 'instruction'::text AS kind, 'markdown'::text AS format, request AS body, created_at
         FROM cards WHERE id = ANY(${ids}::text[])
@@ -19,9 +32,4 @@ export async function projectCardActivity<T extends Record<string, unknown>>(sql
       WHERE body ~ '[^[:space:]]'
       ORDER BY card_id, created_at DESC, id COLLATE "C" DESC, kind DESC
   `;
-  const byId = new Map(activities.map(activity => [String(activity.card_id), {
-    kind: activity.kind as "instruction" | "report", format: activity.format as "markdown" | "html",
-    body: String(activity.body), createdAt: new Date(activity.created_at as Date | string).toISOString(),
-  }]));
-  return cards.map(card => ({ ...card, latest_activity: byId.get(String(card.id)) ?? null }));
 }

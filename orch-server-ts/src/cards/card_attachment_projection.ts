@@ -169,11 +169,7 @@ export async function loadAttachmentAssets(
 ): Promise<Map<string, AttachmentAssetRow>> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return new Map();
-  const found = await sql<AssetProjectionRow[]>`
-    SELECT id,original_name,mime_type,byte_size,width,height,duration_seconds,checksum_sha256,upload_status
-    FROM file_assets
-    WHERE id=ANY(${unique}::text[])
-  `;
+  const found = await attachmentAssetsQuery(sql, unique);
   return projectAttachmentAssets(found);
 }
 
@@ -223,12 +219,8 @@ export async function projectCardQuestionRows<T extends Record<string, unknown>>
   }
   const previewKeys = rows.flatMap(row =>
     row.session_id === null && row.revision === 1 && typeof row.id === "string" ? ["ask-preview:" + row.id] : []);
-  const previewRows = previewKeys.length ? await sql<{ id: string }[]>`
-    SELECT payload_json->>'question_id' AS id FROM folder_operations
-    WHERE target_kind='card' AND actor_kind='system' AND operation_type='ask_card_question'
-      AND idempotency_key=ANY(${sql.array(previewKeys)}::text[]) AND payload_json ? 'previous'
-  ` : [];
-  const previews = new Set(previewRows.map(row => row.id));
+  const previewRows = previewKeys.length ? await answerPreviewsQuery(sql, previewKeys) : [];
+  const previews = projectAnswerPreviews(previewRows);
   return questionsFromFacts(rows, await loadAttachmentAssets(sql, ids), previews, cardId);
 }
 
@@ -279,15 +271,7 @@ async function readCardLegacyAliases(
   locations: readonly CardLegacyLocation[],
 ): Promise<Map<string, LegacyAliasProjection>> {
   if (locations.length === 0) return new Map();
-  const rows = await sql<AliasRow[]>`
-    SELECT aliases.node_id, aliases.normalized_path, aliases.asset_id, aliases.availability
-    FROM attachment_legacy_aliases AS aliases
-    JOIN unnest(${locations.map((location) => location.nodeId)}::text[],
-                ${locations.map((location) => location.path)}::text[])
-      AS requested(node_id, normalized_path)
-      ON requested.node_id = aliases.node_id
-     AND requested.normalized_path = aliases.normalized_path
-  `;
+  const rows = await legacyAliasesQuery(sql, locations);
   return projectLegacyAliases(rows);
 }
 
@@ -422,4 +406,36 @@ function evidenceOf(item: unknown): unknown[] {
 
 function stringValue(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
+}
+
+export function attachmentAssetsQuery(sql: RepositorySql, unique: string[]) {
+  return sql<AssetProjectionRow[]>`
+    SELECT id,original_name,mime_type,byte_size,width,height,duration_seconds,checksum_sha256,upload_status
+    FROM file_assets
+    WHERE id=ANY(${unique}::text[])
+  `;
+}
+
+export function answerPreviewsQuery(sql: RepositorySql, previewKeys: string[]) {
+  return sql<{ id: string }[]>`
+    SELECT payload_json->>'question_id' AS id FROM folder_operations
+    WHERE target_kind='card' AND actor_kind='system' AND operation_type='ask_card_question'
+      AND idempotency_key=ANY(${sql.array(previewKeys)}::text[]) AND payload_json ? 'previous'
+  `;
+}
+
+export function legacyAliasesQuery(sql: RepositorySql, locations: readonly CardLegacyLocation[]) {
+  return sql<AliasRow[]>`
+    SELECT aliases.node_id, aliases.normalized_path, aliases.asset_id, aliases.availability
+    FROM attachment_legacy_aliases AS aliases
+    JOIN unnest(${locations.map((location) => location.nodeId)}::text[],
+                ${locations.map((location) => location.path)}::text[])
+      AS requested(node_id, normalized_path)
+      ON requested.node_id = aliases.node_id
+     AND requested.normalized_path = aliases.normalized_path
+  `;
+}
+
+export function projectAnswerPreviews(rows: readonly { id: string }[]) {
+  return new Set(rows.map(row => row.id));
 }

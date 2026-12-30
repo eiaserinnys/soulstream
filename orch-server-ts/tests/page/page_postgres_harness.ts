@@ -595,9 +595,10 @@ CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHE
     tables: ["file_assets", "attachment_legacy_aliases", "card_execution_requests", "card_dependencies", "system_settings"],
     indexes: ["uq_card_execution_pending", "idx_card_dependencies_on"],
   });
-  await installCurrentObjects(sql,{tables:["users","user_email_aliases"]});
+  await installCurrentObjects(sql,{tables:["users","user_email_aliases","agent_profiles"]});
   await installCurrentObjects(sql, { tables: ["handovers", "handover_items"] });
   await sql.unsafe(`
+    ALTER TABLE agent_profiles ADD COLUMN principal_id UUID NOT NULL UNIQUE DEFAULT gen_random_uuid();
     INSERT INTO users(email,is_admin) VALUES('fixture@example.test',true);
     ALTER TABLE sessions ADD COLUMN created_by_user_id UUID REFERENCES users(id);
     ALTER TABLE sessions ADD COLUMN agent_owner_user_id UUID REFERENCES users(id) ON DELETE RESTRICT;
@@ -607,7 +608,12 @@ CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHE
     ALTER TABLE pages ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL;
     ALTER TABLE pages ADD COLUMN created_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
   `);
-  const accessTables = readCurrentSchemaSql().match(/CREATE TABLE IF NOT EXISTS roles \([\s\S]*?CREATE TABLE IF NOT EXISTS role_assignments \([^;]+;/);
+  // Keep the historical SELECT * column order used by worker folder snapshots.
+  const schema = readCurrentSchemaSql();
+  const folderIdentity = schema.match(/ALTER TABLE folders ADD COLUMN IF NOT EXISTS kind [^;]+;\s*ALTER TABLE folders ADD COLUMN IF NOT EXISTS home_user_id [^;]+;/);
+  if (!folderIdentity) throw new Error("Missing folder identity columns in schema.sql");
+  await sql.unsafe(folderIdentity[0]);
+  const accessTables = schema.match(/CREATE TABLE IF NOT EXISTS roles \([\s\S]*?CREATE TABLE IF NOT EXISTS role_assignments \([^;]+;/);
   if (!accessTables) throw new Error("Missing role and group tables in schema.sql");
   await sql.unsafe(accessTables[0]);
   await installCurrentObjects(sql,{functions:["creation_owner", "text_search_terms", "card_items_search_text"]});

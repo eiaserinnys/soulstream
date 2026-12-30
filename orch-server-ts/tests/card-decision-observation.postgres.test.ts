@@ -53,7 +53,12 @@ it('collects and replays baseline SQL observations through the same normalized c
   const reopenedOperations = new Map<string, string>();
   for (const [i, r] of (expected.observations as DecisionObservation[]).entries()) {
     // Assert the new metadata in both the mutation result and later SQL reads.
-    const reads = r.evidence.decisionReads as { operations: Operation[] } | undefined;
+    const reads = r.evidence.decisionReads as { operations: Operation[]; folders: Record<string, unknown>[] } | undefined;
+    // The recorded folders predate home folders. Assert both new defaults on replay.
+    for (const folder of reads?.folders ?? []) {
+      folder.kind ??= "normal";
+      if (!("home_user_id" in folder)) folder.home_user_id = null;
+    }
     for (const operation of reads?.operations ?? []) {
       const reopenedFrom = reopenedOperations.get(operation.id);
       if (reopenedFrom) operation.payload_json.reopened_from = reopenedFrom;
