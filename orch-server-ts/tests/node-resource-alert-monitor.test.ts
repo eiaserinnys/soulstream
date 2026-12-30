@@ -333,6 +333,34 @@ describe("NodeResourceAlertMonitor", () => {
     expect(deadband.alerts).toHaveLength(2);
   });
 
+  it("does not emit a false recovery at the threshold when recoveryMarginPercent is zero", async () => {
+    const h = harness({
+      cpu: { sustainedSeconds: 0, recoveryMarginPercent: 0 },
+      memory: { sustainedSeconds: 0, recoveryMarginPercent: 0 },
+    });
+    const atThreshold = resourceSnapshot({ cpuUsage: 90, memoryUsage: 90 });
+    await h.ping("node-a", atThreshold);
+    expect(h.alerts.map((alert) => alert.metric)).toEqual(["cpu", "memory"]);
+
+    await pingAfter(h, "node-a", atThreshold, 10);
+    expect(h.recovered).toEqual([]);
+    expect(h.alerts).toHaveLength(2);
+
+    await pingAfter(h, "node-a", resourceSnapshot({ cpuUsage: 89.9, memoryUsage: 89.9 }), 10);
+    expect(h.recovered.map((event) => event.metric)).toEqual(["cpu", "memory"]);
+    expect(h.recovered[0]).toMatchObject({ nodeId: "node-a", metric: "cpu", current: 89.9 });
+
+    const load = harness({ cpu: { sustainedSeconds: 0, recoveryMarginPercent: 0 } });
+    const atLoadThreshold = resourceSnapshot({ cpuUsage: 20, cores: 4, loadAvg1m: 8 });
+    await load.ping("node-a", atLoadThreshold);
+    expect(load.alerts).toHaveLength(1);
+    await pingAfter(load, "node-a", atLoadThreshold, 10);
+    expect(load.recovered).toEqual([]);
+    await pingAfter(load, "node-a", resourceSnapshot({ cpuUsage: 20, cores: 4, loadAvg1m: 7.9 }), 10);
+    expect(load.recovered).toHaveLength(1);
+    expect(load.recovered[0]).toMatchObject({ metric: "cpu", current: 20 });
+  });
+
   it("clears pending and alerting state on node_unregistered and when disabled while keeping the cooldown", async () => {
     const h = harness({ cpu: { sustainedSeconds: 0 } });
     const high = resourceSnapshot({ cpuUsage: 95 });

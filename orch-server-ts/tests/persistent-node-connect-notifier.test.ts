@@ -197,6 +197,32 @@ describe("PersistentNodeConnectNotifier", () => {
     }
   });
 
+  it("states minimum available space alerts as dropping below the lower threshold", async () => {
+    const h = harness();
+    const event: NodeResourceAlertEvent = {
+      eventType: "node.resource_threshold_exceeded",
+      eventId: "alert-min",
+      occurredAt: "2026-12-30T00:00:00.000Z",
+      nodeId: "node-a",
+      metric: "memory",
+      triggerReason: "min_available_gib",
+      current: 0.5,
+      threshold: 1,
+      sustainedSeconds: 120,
+      actualSustainedSeconds: 120,
+      cooldownSeconds: 1800,
+    };
+    await h.service.notifyResourceAlert(event);
+
+    expect(h.delivered.map((delivery) => delivery.callerSessionId)).toEqual(["default-unset", "other-on"]);
+    for (const delivery of h.delivered) {
+      const [firstLine, secondLine] = delivery.text.split("\n");
+      expect(firstLine).toBe("[노드 자원 경고] 노드 node-a의 RAM 가용 용량이 하한 임계치 이하로 떨어졌습니다.");
+      expect(secondLine).toContain("현재 0.5 GiB, 임계치 1 GiB");
+      expect(secondLine).not.toContain("임계치를 넘");
+    }
+  });
+
   it("keeps sending to the others when one delivery fails and warns", async () => {
     const h = harness({ failFor: "default-unset" });
     await h.advance(PERSISTENT_NODE_CONNECT_BOOT_GRACE_MS);

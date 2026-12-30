@@ -264,6 +264,7 @@ function evaluateCpu(resources: NodeResourceSnapshot, config: NodeResourceAlertC
   const loadRecovered = config.loadPerCoreThreshold === null
     || loadPerCore === null
     || loadPerCore <= config.loadPerCoreThreshold * (1 - margin / 100);
+  const exceeded = percentExceeded || loadExceeded;
   let trigger: MetricEvaluation["trigger"];
   if (percentExceeded) {
     trigger = { reason: "usage_percent", current: usagePercent, threshold: config.usagePercentThreshold };
@@ -271,8 +272,8 @@ function evaluateCpu(resources: NodeResourceSnapshot, config: NodeResourceAlertC
     trigger = { reason: "load_per_core", current: loadPerCore, threshold: config.loadPerCoreThreshold };
   }
   return {
-    exceeded: percentExceeded || loadExceeded,
-    recovered: percentRecovered && loadRecovered,
+    exceeded,
+    recovered: !exceeded && percentRecovered && loadRecovered,
     usagePercent,
     trigger,
   };
@@ -294,6 +295,7 @@ function evaluateCapacity(usagePercent: number, availableBytes: number, config: 
   const percentRecovered = usagePercent <= Math.max(0, config.usagePercentThreshold - margin);
   const availableRecovered = config.minAvailableGib === null
     || availableGib >= config.minAvailableGib * (1 + margin / 100);
+  const exceeded = percentExceeded || availableExceeded;
   let trigger: MetricEvaluation["trigger"];
   if (percentExceeded) {
     trigger = { reason: "usage_percent", current: usagePercent, threshold: config.usagePercentThreshold };
@@ -301,8 +303,8 @@ function evaluateCapacity(usagePercent: number, availableBytes: number, config: 
     trigger = { reason: "min_available_gib", current: availableGib, threshold: config.minAvailableGib };
   }
   return {
-    exceeded: percentExceeded || availableExceeded,
-    recovered: percentRecovered && availableRecovered,
+    exceeded,
+    recovered: !exceeded && percentRecovered && availableRecovered,
     usagePercent,
     trigger,
   };

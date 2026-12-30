@@ -38,10 +38,10 @@ export type PersistentNodeConnectNotifierOptions = {
 const heapPressureDeliveryId = `heap-pressure:${randomUUID()}`;
 
 const RESOURCE_METRIC_LABELS = { cpu: "CPU", memory: "RAM", disk: "DISK" } as const;
-const RESOURCE_TRIGGER_LABELS = {
-  usage_percent: "사용률이",
-  load_per_core: "코어당 부하가",
-  min_available_gib: "가용 용량이",
+const RESOURCE_TRIGGER_SENTENCES = {
+  usage_percent: "사용률이 임계치를 넘었습니다.",
+  load_per_core: "코어당 부하가 임계치를 넘었습니다.",
+  min_available_gib: "가용 용량이 하한 임계치 이하로 떨어졌습니다.",
 } as const;
 
 function formatAlertValue(reason: NodeResourceAlertEvent["triggerReason"], value: number): string {
@@ -115,13 +115,13 @@ export class PersistentNodeConnectNotifier {
 
   async notifyResourceAlert(event: NodeResourceAlertEvent): Promise<void> {
     const metricLabel = RESOURCE_METRIC_LABELS[event.metric];
-    const triggerLabel = RESOURCE_TRIGGER_LABELS[event.triggerReason] ?? "수치가";
+    const triggerSentence = RESOURCE_TRIGGER_SENTENCES[event.triggerReason] ?? "수치가 임계치를 넘었습니다.";
     const current = formatAlertValue(event.triggerReason, event.current);
     const threshold = formatAlertValue(event.triggerReason, event.threshold);
     const sustained = formatDuration(event.actualSustainedSeconds > 0 ? event.actualSustainedSeconds : event.sustainedSeconds);
     const cooldown = formatDuration(event.cooldownSeconds);
     const text = [
-      `[노드 자원 경고] 노드 ${event.nodeId}의 ${metricLabel} ${triggerLabel} 임계치를 넘었습니다.`,
+      `[노드 자원 경고] 노드 ${event.nodeId}의 ${metricLabel} ${triggerSentence}`,
       `현재 ${current}, 임계치 ${threshold}, 지속 시간 ${sustained}, 재알림 쿨다운 ${cooldown}.`,
       "영구 세션 설정의 「노드 연결 상태 알림」이 켜져 있어 보냅니다. 할 일이 없으면 [SILENT]만 답하세요.",
     ].join("\n");
