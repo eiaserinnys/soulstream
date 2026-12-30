@@ -17,7 +17,7 @@ import { searchSessions } from "../src/search/team_sessions.js";
 import { collect, merge, teamSearch } from "../src/search/team_search.js";
 
 let db: IsolatedPostgres;
-const app = Fastify();
+const app = Fastify({ forceCloseConnections: true });
 beforeAll(async () => {
   db = await openIsolatedPostgres({ max: 4 });
   const { sql, url } = db;
@@ -42,7 +42,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await db?.cleanup();
-});
+}, 30000);
 
 async function seed(id: string) {
   const { sql } = db;
