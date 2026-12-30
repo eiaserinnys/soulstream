@@ -669,6 +669,9 @@
     "loadFailed": "노드 자원 경고 설정을 불러오지 못했습니다.",
     "saveError": "노드 자원 경고 설정을 저장하지 못했습니다 ({{status}}).",
     "saveFailed": "노드 자원 경고 설정을 저장하지 못했습니다.",
-    "invalid": "입력값을 확인해 주세요."
+    "invalid": "입력값을 확인해 주세요.",
+    "unused": "사용 안 함",
+    "validationRange": "{{group}}의 {{field}} 값은 {{min}}~{{max}} 사이로 입력해 주세요.",
+    "validationIntegerRange": "{{group}}의 {{field}} 값은 {{min}}~{{max}} 사이의 정수로 입력해 주세요."
   }
 }

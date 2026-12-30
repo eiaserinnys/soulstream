@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button, FrameLoading, Input } from "@seosoyoung/soul-ui";
 import { ServerHttpError, readServerError } from "@seosoyoung/soul-ui/lib/server-http-error";
 import type { SetupAccess } from "../lib/claude-auth-api";
+import { busyButtonClassName } from "./config/busy-button";
 import { SettingFieldWidget, type SettingField } from "./config/SettingFieldWidget";
 import { SettingsAlert, SettingsGroupBox } from "./config/SettingsListDetail";
 import { NodeCardBody, NodeCardFrame, NodeCardHeader } from "./NodePanelFrame";
@@ -57,6 +58,50 @@ type AlertsDraft = {
 };
 
 type Translate = ReturnType<typeof useTranslation>["t"];
+type MetricKey = "cpu" | "memory" | "disk";
+type ValidationRule = { group: string; field: string; min: number; max: number; integer?: boolean };
+
+const METRIC_KEYS: MetricKey[] = ["cpu", "memory", "disk"];
+const GROUP_KEYS = {
+  general: "settings.nodeResourceAlerts.generalTitle",
+  cpu: "settings.nodeResourceAlerts.cpuTitle",
+  memory: "settings.nodeResourceAlerts.memoryTitle",
+  disk: "settings.nodeResourceAlerts.diskTitle",
+} as const;
+const FIELD_KEYS = {
+  cooldown: "settings.nodeResourceAlerts.cooldownMinutes",
+  usage: "settings.nodeResourceAlerts.usagePercentThreshold",
+  load: "settings.nodeResourceAlerts.loadPerCoreThreshold",
+  minAvailable: "settings.nodeResourceAlerts.minAvailableGib",
+  sustained: "settings.nodeResourceAlerts.sustainedSeconds",
+  recovery: "settings.nodeResourceAlerts.recoveryMarginPercent",
+} as const;
+const METRIC_FIELDS: Record<MetricKey, { group: string; secondary: string; secondaryMin: number; secondaryMax: number }> = {
+  cpu: { group: GROUP_KEYS.cpu, secondary: FIELD_KEYS.load, secondaryMin: 0.1, secondaryMax: 100 },
+  memory: { group: GROUP_KEYS.memory, secondary: FIELD_KEYS.minAvailable, secondaryMin: 0.1, secondaryMax: 1024 },
+  disk: { group: GROUP_KEYS.disk, secondary: FIELD_KEYS.minAvailable, secondaryMin: 0.1, secondaryMax: 10240 },
+};
+const COOLDOWN_RULE: ValidationRule = { group: GROUP_KEYS.general, field: FIELD_KEYS.cooldown, min: 1, max: 1440 };
+
+function metricRules(metric: MetricKey): { usage: ValidationRule; secondary: ValidationRule; sustained: ValidationRule; recovery: ValidationRule } {
+  const meta = METRIC_FIELDS[metric];
+  return {
+    usage: { group: meta.group, field: FIELD_KEYS.usage, min: 1, max: 100 },
+    secondary: { group: meta.group, field: meta.secondary, min: meta.secondaryMin, max: meta.secondaryMax },
+    sustained: { group: meta.group, field: FIELD_KEYS.sustained, min: 0, max: 3600, integer: true },
+    recovery: { group: meta.group, field: FIELD_KEYS.recovery, min: 0, max: 50 },
+  };
+}
+
+const SERVER_RULES: Record<string, ValidationRule> = { cooldownSeconds: COOLDOWN_RULE };
+for (const metric of METRIC_KEYS) {
+  const rules = metricRules(metric);
+  const secondaryPath = metric === "cpu" ? "loadPerCoreThreshold" : "minAvailableGib";
+  SERVER_RULES[`${metric}.usagePercentThreshold`] = rules.usage;
+  SERVER_RULES[`${metric}.${secondaryPath}`] = rules.secondary;
+  SERVER_RULES[`${metric}.sustainedSeconds`] = rules.sustained;
+  SERVER_RULES[`${metric}.recoveryMarginPercent`] = rules.recovery;
+}
 
 const nullableText = (value: number | null) => (value === null ? "" : String(value));
 const requiredNumber = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
@@ -94,7 +139,7 @@ function fromMetricDraft(metric: MetricDraft) {
 function fromDraft(draft: AlertsDraft): NodeResourceAlertConfig {
   return {
     enabled: draft.enabled,
-    cooldownSeconds: requiredNumber(draft.cooldownMinutes) * 60,
+    cooldownSeconds: Math.round(requiredNumber(draft.cooldownMinutes) * 60),
     cpu: { ...fromMetricDraft(draft.cpu), loadPerCoreThreshold: nullableNumber(draft.cpu.secondary) },
     memory: { ...fromMetricDraft(draft.memory), minAvailableGib: nullableNumber(draft.memory.secondary) },
     disk: { ...fromMetricDraft(draft.disk), minAvailableGib: nullableNumber(draft.disk.secondary) },
@@ -102,30 +147,18 @@ function fromDraft(draft: AlertsDraft): NodeResourceAlertConfig {
 }
 
 function normalizeConfig(config: NodeResourceAlertConfig): NodeResourceAlertConfig {
+  const metric = (value: NodeResourceAlertMetricConfig) => ({
+    enabled: value.enabled,
+    usagePercentThreshold: value.usagePercentThreshold,
+    sustainedSeconds: value.sustainedSeconds,
+    recoveryMarginPercent: value.recoveryMarginPercent,
+  });
   return {
     enabled: config.enabled,
     cooldownSeconds: config.cooldownSeconds,
-    cpu: {
-      enabled: config.cpu.enabled,
-      usagePercentThreshold: config.cpu.usagePercentThreshold,
-      loadPerCoreThreshold: config.cpu.loadPerCoreThreshold,
-      sustainedSeconds: config.cpu.sustainedSeconds,
-      recoveryMarginPercent: config.cpu.recoveryMarginPercent,
-    },
-    memory: {
-      enabled: config.memory.enabled,
-      usagePercentThreshold: config.memory.usagePercentThreshold,
-      minAvailableGib: config.memory.minAvailableGib,
-      sustainedSeconds: config.memory.sustainedSeconds,
-      recoveryMarginPercent: config.memory.recoveryMarginPercent,
-    },
-    disk: {
-      enabled: config.disk.enabled,
-      usagePercentThreshold: config.disk.usagePercentThreshold,
-      minAvailableGib: config.disk.minAvailableGib,
-      sustainedSeconds: config.disk.sustainedSeconds,
-      recoveryMarginPercent: config.disk.recoveryMarginPercent,
-    },
+    cpu: { ...metric(config.cpu), loadPerCoreThreshold: config.cpu.loadPerCoreThreshold },
+    memory: { ...metric(config.memory), minAvailableGib: config.memory.minAvailableGib },
+    disk: { ...metric(config.disk), minAvailableGib: config.disk.minAvailableGib },
   };
 }
 
@@ -135,59 +168,84 @@ async function send<T>(fetcher: typeof fetch, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
+function validationText(t: Translate, rule: ValidationRule): string {
+  return t(rule.integer ? "settings.nodeResourceAlerts.validationIntegerRange" : "settings.nodeResourceAlerts.validationRange", {
+    group: t(rule.group),
+    field: t(rule.field),
+    min: rule.min,
+    max: rule.max,
+  });
+}
+
+function draftInvalidMessage(t: Translate, draft: AlertsDraft): string | null {
+  const messages: string[] = [];
+  const add = (rule: ValidationRule) => {
+    const text = validationText(t, rule);
+    if (!messages.includes(text)) messages.push(text);
+  };
+  const cooldown = requiredNumber(draft.cooldownMinutes);
+  const cooldownSeconds = Math.round(cooldown * 60);
+  if (!Number.isFinite(cooldown) || cooldownSeconds < 60 || cooldownSeconds > 86400) add(COOLDOWN_RULE);
+  for (const metricKey of METRIC_KEYS) {
+    const metric = draft[metricKey];
+    const rules = metricRules(metricKey);
+    const usage = requiredNumber(metric.usagePercentThreshold);
+    if (!Number.isFinite(usage) || usage < rules.usage.min || usage > rules.usage.max) add(rules.usage);
+    if (metric.secondary.trim() !== "") {
+      const secondary = Number(metric.secondary);
+      if (!Number.isFinite(secondary) || secondary < rules.secondary.min || secondary > rules.secondary.max) add(rules.secondary);
+    }
+    const sustained = requiredNumber(metric.sustainedSeconds);
+    if (!Number.isFinite(sustained) || !Number.isInteger(sustained) || sustained < rules.sustained.min || sustained > rules.sustained.max) add(rules.sustained);
+    const recovery = requiredNumber(metric.recoveryMarginPercent);
+    if (!Number.isFinite(recovery) || recovery < rules.recovery.min || recovery > rules.recovery.max) add(rules.recovery);
+  }
+  return messages.length ? messages.join(" ") : null;
+}
+
+function invalidFromServerMessage(t: Translate, message?: string): string {
+  const fallback = t("settings.nodeResourceAlerts.invalid");
+  if (!message) return fallback;
+  const messages: string[] = [];
+  for (const part of message.split(";")) {
+    const separator = part.indexOf(":");
+    if (separator < 0) return fallback;
+    const rule = SERVER_RULES[part.slice(0, separator).trim()];
+    if (!rule) return fallback;
+    const text = validationText(t, rule);
+    if (!messages.includes(text)) messages.push(text);
+  }
+  return messages.length ? messages.join(" ") : fallback;
+}
+
 function errorMessage(t: Translate, error: unknown, kind: "load" | "save"): string {
   if (error instanceof ServerHttpError) {
-    if (kind === "save" && error.status === 422) return error.failure.message ?? t("settings.nodeResourceAlerts.invalid");
+    if (kind === "save" && error.status === 422) return invalidFromServerMessage(t, error.failure.message);
     if (error.failure.message) return error.failure.message;
     return t(kind === "load" ? "settings.nodeResourceAlerts.loadError" : "settings.nodeResourceAlerts.saveError", { status: error.status });
   }
   return t(kind === "load" ? "settings.nodeResourceAlerts.loadFailed" : "settings.nodeResourceAlerts.saveFailed");
 }
 
-function SwitchRow({ label, checked, onChange }: { label: string; checked: boolean; onChange(value: boolean): void }) {
+function SwitchRow({ label, checked, disabled = false, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange(value: boolean): void }) {
   const id = useId();
   const field: SettingField = {
-    key: id,
-    field_name: id,
-    label,
-    description: "",
-    value: checked,
-    value_type: "bool",
-    sensitive: false,
-    hot_reloadable: true,
-    read_only: false,
+    key: id, field_name: id, label, description: "", value: checked,
+    value_type: "bool", sensitive: false, hot_reloadable: true, read_only: disabled,
   };
   return <SettingFieldWidget field={field} value={String(checked)} onChange={(next) => onChange(next === "true")} />;
 }
 
 function NumberRow({
-  label,
-  value,
-  disabled,
-  min,
-  max,
-  step,
-  onChange,
+  label, value, disabled, min, max, placeholder, onChange,
 }: {
-  label: string;
-  value: string;
-  disabled: boolean;
-  min: number;
-  max?: number;
-  step: number;
+  label: string; value: string; disabled: boolean; min: number; max: number; placeholder?: string;
   onChange(value: string): void;
 }) {
   const id = useId();
   const field: SettingField = {
-    key: id,
-    field_name: id,
-    label,
-    description: "",
-    value,
-    value_type: step < 1 ? "float" : "int",
-    sensitive: false,
-    hot_reloadable: true,
-    read_only: disabled,
+    key: id, field_name: id, label, description: "", value,
+    value_type: "float", sensitive: false, hot_reloadable: true, read_only: disabled,
   };
   return <SettingFieldWidget
     field={field}
@@ -201,7 +259,8 @@ function NumberRow({
       aria-label={label}
       min={min}
       max={max}
-      step={step}
+      step="any"
+      placeholder={placeholder}
       value={value}
       disabled={disabled}
       onChange={(event) => onChange(event.target.value)}
@@ -212,14 +271,16 @@ function NumberRow({
 function MetricSection({
   title,
   secondaryLabel,
-  secondaryStep,
+  secondaryMin,
+  secondaryMax,
   draft,
   disabled,
   onChange,
 }: {
   title: string;
   secondaryLabel: string;
-  secondaryStep: number;
+  secondaryMin: number;
+  secondaryMax: number;
   draft: MetricDraft;
   disabled: boolean;
   onChange(patch: Partial<MetricDraft>): void;
@@ -229,46 +290,16 @@ function MetricSection({
   return <section aria-label={title}>
     <SettingsGroupBox title={title}>
       <div className="config-box-rows">
-        <SwitchRow
-          label={t("settings.nodeResourceAlerts.metricEnabled", { metric: title })}
-          checked={draft.enabled}
-          onChange={(enabled) => onChange({ enabled })}
-        />
-        <NumberRow
-          label={t("settings.nodeResourceAlerts.usagePercentThreshold")}
-          value={draft.usagePercentThreshold}
-          disabled={numbersDisabled}
-          min={0}
-          max={100}
-          step={1}
-          onChange={(value) => onChange({ usagePercentThreshold: value })}
-        />
-        <NumberRow
-          label={secondaryLabel}
-          value={draft.secondary}
-          disabled={numbersDisabled}
-          min={0}
-          step={secondaryStep}
-          onChange={(value) => onChange({ secondary: value })}
-        />
-        <NumberRow
-          label={t("settings.nodeResourceAlerts.sustainedSeconds")}
-          value={draft.sustainedSeconds}
-          disabled={numbersDisabled}
-          min={0}
-          max={3600}
-          step={1}
-          onChange={(value) => onChange({ sustainedSeconds: value })}
-        />
-        <NumberRow
-          label={t("settings.nodeResourceAlerts.recoveryMarginPercent")}
-          value={draft.recoveryMarginPercent}
-          disabled={numbersDisabled}
-          min={0}
-          max={50}
-          step={1}
-          onChange={(value) => onChange({ recoveryMarginPercent: value })}
-        />
+        <SwitchRow label={t("settings.nodeResourceAlerts.metricEnabled", { metric: title })} checked={draft.enabled}
+          disabled={disabled} onChange={(enabled) => onChange({ enabled })} />
+        <NumberRow label={t("settings.nodeResourceAlerts.usagePercentThreshold")} value={draft.usagePercentThreshold}
+          disabled={numbersDisabled} min={1} max={100} onChange={(value) => onChange({ usagePercentThreshold: value })} />
+        <NumberRow label={secondaryLabel} value={draft.secondary} disabled={numbersDisabled} min={secondaryMin}
+          max={secondaryMax} placeholder={t("settings.nodeResourceAlerts.unused")} onChange={(value) => onChange({ secondary: value })} />
+        <NumberRow label={t("settings.nodeResourceAlerts.sustainedSeconds")} value={draft.sustainedSeconds}
+          disabled={numbersDisabled} min={0} max={3600} onChange={(value) => onChange({ sustainedSeconds: value })} />
+        <NumberRow label={t("settings.nodeResourceAlerts.recoveryMarginPercent")} value={draft.recoveryMarginPercent}
+          disabled={numbersDisabled} min={0} max={50} onChange={(value) => onChange({ recoveryMarginPercent: value })} />
       </div>
     </SettingsGroupBox>
   </section>;
@@ -294,7 +325,7 @@ export function NodeResourceAlertsCard({ access, request }: { access?: SetupAcce
   }, []);
 
   async function load() {
-    if (!canRead) return;
+    if (!canRead || loading || pending) return;
     const seq = ++seqRef.current;
     setLoading(true);
     setLoadError(null);
@@ -309,6 +340,9 @@ export function NodeResourceAlertsCard({ access, request }: { access?: SetupAcce
       setMessage(null);
     } catch (caught) {
       if (seq !== seqRef.current) return;
+      setConflict(false);
+      setError(null);
+      setMessage(null);
       setLoadError(errorMessage(t, caught, "load"));
     } finally {
       if (seq === seqRef.current) setLoading(false);
@@ -326,6 +360,7 @@ export function NodeResourceAlertsCard({ access, request }: { access?: SetupAcce
   }
 
   function restoreDefaults() {
+    if (!draft || pending || loading) return;
     setMessage(null);
     setDraft(toDraft(NODE_RESOURCE_ALERTS_DEFAULTS));
   }
@@ -334,9 +369,15 @@ export function NodeResourceAlertsCard({ access, request }: { access?: SetupAcce
     if (!draft || !payload || pending || loading || conflict) return;
     const value = fromDraft(draft);
     if (JSON.stringify(normalizeConfig(value)) === JSON.stringify(normalizeConfig(payload.value))) return;
-    setPending(true);
+    setLoadError(null);
     setError(null);
     setMessage(null);
+    const invalid = draftInvalidMessage(t, draft);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
+    setPending(true);
     try {
       const next = await send<NodeResourceAlertsPayload>(request ?? fetch, {
         method: "PUT",
@@ -345,6 +386,7 @@ export function NodeResourceAlertsCard({ access, request }: { access?: SetupAcce
       });
       setPayload(next);
       setDraft(toDraft(next.value));
+      setConflict(false);
       setMessage(t("jobs.common.saved"));
     } catch (caught) {
       if (caught instanceof ServerHttpError && caught.status === 409) setConflict(true);
@@ -369,12 +411,13 @@ export function NodeResourceAlertsCard({ access, request }: { access?: SetupAcce
         className="space-y-3"
         aria-label={title}
         aria-busy={loading || pending}
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
           void save();
         }}
       >
-        {loadError ? <SettingsAlert><span data-v3-selectable-content="true">{loadError}</span></SettingsAlert> : null}
+        {loadError && draft === null ? <SettingsAlert><span data-v3-selectable-content="true">{loadError}</span></SettingsAlert> : null}
         {draft === null ? (loading ? <FrameLoading inline label={t("jobs.common.loading")} /> : null) : <>
           <section aria-label={t("settings.nodeResourceAlerts.generalTitle")}>
             <SettingsGroupBox title={t("settings.nodeResourceAlerts.generalTitle")}>
@@ -390,7 +433,6 @@ export function NodeResourceAlertsCard({ access, request }: { access?: SetupAcce
                   disabled={!draft.enabled}
                   min={1}
                   max={1440}
-                  step={1}
                   onChange={(value) => edit((current) => ({ ...current, cooldownMinutes: value }))}
                 />
               </div>
@@ -399,7 +441,8 @@ export function NodeResourceAlertsCard({ access, request }: { access?: SetupAcce
           <MetricSection
             title={t("settings.nodeResourceAlerts.cpuTitle")}
             secondaryLabel={t("settings.nodeResourceAlerts.loadPerCoreThreshold")}
-            secondaryStep={0.1}
+            secondaryMin={0.1}
+            secondaryMax={100}
             draft={draft.cpu}
             disabled={!draft.enabled}
             onChange={(patch) => edit((current) => ({ ...current, cpu: { ...current.cpu, ...patch } }))}
@@ -407,7 +450,8 @@ export function NodeResourceAlertsCard({ access, request }: { access?: SetupAcce
           <MetricSection
             title={t("settings.nodeResourceAlerts.memoryTitle")}
             secondaryLabel={t("settings.nodeResourceAlerts.minAvailableGib")}
-            secondaryStep={0.1}
+            secondaryMin={0.1}
+            secondaryMax={1024}
             draft={draft.memory}
             disabled={!draft.enabled}
             onChange={(patch) => edit((current) => ({ ...current, memory: { ...current.memory, ...patch } }))}
@@ -415,24 +459,25 @@ export function NodeResourceAlertsCard({ access, request }: { access?: SetupAcce
           <MetricSection
             title={t("settings.nodeResourceAlerts.diskTitle")}
             secondaryLabel={t("settings.nodeResourceAlerts.minAvailableGib")}
-            secondaryStep={0.1}
+            secondaryMin={0.1}
+            secondaryMax={10240}
             draft={draft.disk}
             disabled={!draft.enabled}
             onChange={(patch) => edit((current) => ({ ...current, disk: { ...current.disk, ...patch } }))}
           />
-          {conflict || error ? <SettingsAlert scrollIntoView>
-            <span data-v3-selectable-content="true">{conflict ? t("jobs.common.conflict") : error}</span>
+          {loadError || conflict || error ? <SettingsAlert scrollIntoView>
+            <span data-v3-selectable-content="true">{conflict ? t("jobs.common.conflict") : (error ?? loadError)}</span>
           </SettingsAlert> : null}
           {message ? <p role="status">{message}</p> : null}
         </>}
         {loading && draft === null ? null : <div data-testid="node-resource-alerts-actions" className="flex flex-wrap justify-end gap-2">
-          <Button type="button" size="sm" variant="outline" disabled={!draft || pending || loading} onClick={restoreDefaults}>
+          <Button type="button" size="sm" variant="outline" className={busyButtonClassName} aria-disabled={(!draft || pending || loading) || undefined} onClick={restoreDefaults}>
             {t("settings.nodeResourceAlerts.restoreDefaults")}
           </Button>
-          <Button type="button" size="sm" variant="outline" disabled={pending || loading} onClick={() => void load()}>
+          <Button type="button" size="sm" variant="outline" className={busyButtonClassName} aria-disabled={(pending || loading) || undefined} onClick={() => void load()}>
             {t("jobs.common.reload")}
           </Button>
-          <Button type="submit" size="sm" disabled={!canSave}>
+          <Button type="submit" size="sm" className={busyButtonClassName} aria-disabled={!canSave || undefined}>
             {pending ? t("jobs.common.saving") : t("jobs.common.save")}
           </Button>
         </div>}

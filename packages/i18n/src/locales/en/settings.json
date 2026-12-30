@@ -669,6 +669,9 @@
     "loadFailed": "Could not load node resource alert settings.",
     "saveError": "Could not save node resource alert settings ({{status}}).",
     "saveFailed": "Could not save node resource alert settings.",
-    "invalid": "Check the entered values."
+    "invalid": "Check the entered values.",
+    "unused": "Unused",
+    "validationRange": "Enter a value between {{min}} and {{max}} for {{field}} in {{group}}.",
+    "validationIntegerRange": "Enter a whole number between {{min}} and {{max}} for {{field}} in {{group}}."
   }
 }
