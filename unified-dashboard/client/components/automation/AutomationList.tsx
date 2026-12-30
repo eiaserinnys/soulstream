@@ -58,34 +58,36 @@ export function AutomationList({
           </Button>
         )}
       />
-      <div className="automation-filters">
-        <Input
-          aria-label={t("automation.rules.searchLabel")}
-          placeholder={t("automation.rules.searchPlaceholder")}
-          value={search}
-          onChange={event => onSearch(event.target.value)}
-        />
-        <ChoiceSelect
-          label={t("automation.rules.scopeFilterLabel")}
-          value={scopeFilter}
-          onChange={value => onScopeFilter(value as ScopeFilter)}
-          options={[
-            { value: "all", label: t("automation.rules.scopeAll") },
-            { value: "system", label: t("automation.rules.scopeSystem") },
-            { value: "folder", label: t("automation.rules.scopeFolder") },
-          ]}
-        />
-        <ChoiceSelect
-          label={t("automation.rules.stateFilterLabel")}
-          value={stateFilter}
-          onChange={value => onStateFilter(value as StateFilter)}
-          options={[
-            { value: "all", label: t("automation.rules.stateAll") },
-            { value: "enabled", label: t("automation.rules.stateEnabled") },
-            { value: "disabled", label: t("automation.rules.stateDisabled") },
-          ]}
-        />
-      </div>
+      {hasRules ? (
+        <div className="automation-filters">
+          <Input
+            aria-label={t("automation.rules.searchLabel")}
+            placeholder={t("automation.rules.searchPlaceholder")}
+            value={search}
+            onChange={event => onSearch(event.target.value)}
+          />
+          <ChoiceSelect
+            label={t("automation.rules.scopeFilterLabel")}
+            value={scopeFilter}
+            onChange={value => onScopeFilter(value as ScopeFilter)}
+            options={[
+              { value: "all", label: t("automation.rules.scopeAll") },
+              { value: "system", label: t("automation.rules.scopeSystem") },
+              { value: "folder", label: t("automation.rules.scopeFolder") },
+            ]}
+          />
+          <ChoiceSelect
+            label={t("automation.rules.stateFilterLabel")}
+            value={stateFilter}
+            onChange={value => onStateFilter(value as StateFilter)}
+            options={[
+              { value: "all", label: t("automation.rules.stateAll") },
+              { value: "enabled", label: t("automation.rules.stateEnabled") },
+              { value: "disabled", label: t("automation.rules.stateDisabled") },
+            ]}
+          />
+        </div>
+      ) : null}
       {!hasRules ? (
         detailOpen ? (
           <p className="automation-list-empty" data-v3-selectable-content="true">
