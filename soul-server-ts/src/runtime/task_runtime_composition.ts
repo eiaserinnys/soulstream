@@ -282,6 +282,7 @@ export function composeTaskRuntime(
     prepareAttachmentInput: params.prepareAttachmentInput,
     claudeAccountPoolEnabled: env.CLAUDE_ACCOUNT_POOL_ENABLED,
     sessionIsolation: sessionIsolationGate,
+    sandboxReady: sessionIsolation?.sandboxReady,
     profileWorkspaceResolver: {
       // A recovered task's execution agent is the worktree, so the profile
       // workspace must come from the registry rather than that agent.

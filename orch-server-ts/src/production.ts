@@ -852,7 +852,7 @@ export async function createLiveProductionApplication(
       return {
         tier: permission.access.restricted ? "restricted" : "full", steeringNextTurn: holdForNextTurn, attributeNextTurn,
         accounts: result.accounts,
-        backend: result.backend === "llm" && !holdForNextTurn ? undefined : result.backend,
+        backend: result.backend,
       };
     },
     reportIsolationRefusal: (id, launch) => providers.authRoutes.audit?.recordRefusal?.({

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 import type { Logger } from "pino";
 
+import { VERIFIED_SANDBOX_BACKENDS } from "@soulstream/wire-schema/sandbox-backends";
 import type { NodeRegister } from "@soulstream/wire-schema";
 import type { NodeResourceSnapshot } from "@soulstream/wire-schema/node-resources";
 
@@ -23,7 +24,7 @@ export interface RegistrationParams {
   modelCatalog?: Pick<ModelCatalog, "advertise"> & Partial<Pick<ModelCatalog, "presetSecrets">>;
   runnerProcessEnabled?: boolean;
   restrictedCodexAuthAvailable?: boolean;
-  nonAdminSandboxEnabled?: boolean;
+  nonAdminSandboxEnabled?: boolean | (() => boolean);
   worktreeMcpEnabled?: boolean;
   claudeAccountPoolEnabled?: boolean;
   controlChannelEnabled?: boolean;
@@ -143,6 +144,12 @@ export function buildRegistrationMsg(params: RegistrationParams): NodeRegister {
     ...params.agentRegistry.supportedBackends(),
     ...(modelPresets?.map((preset) => preset.backend) ?? []),
   ]));
+  const sandboxEnabled = typeof params.nonAdminSandboxEnabled === "function"
+    ? params.nonAdminSandboxEnabled()
+    : params.nonAdminSandboxEnabled;
+  const sandboxBackends = sandboxEnabled
+    ? VERIFIED_SANDBOX_BACKENDS.filter(backend => supportedBackends.includes(backend))
+    : [];
   const msg: NodeRegister = {
     type: "node_register",
     os_platform: process.platform,
@@ -157,11 +164,12 @@ export function buildRegistrationMsg(params: RegistrationParams): NodeRegister {
       attachment_import_v1: true,
       runner_inventory_v1: true,
       steering_denial_v1: true,
-      ...(params.nonAdminSandboxEnabled === undefined
+      ...(sandboxEnabled === undefined
         ? {}
         : {
-          non_admin_sandbox_v1: params.nonAdminSandboxEnabled && supportedBackends.includes("claude"),
-          steering_scope_v1: params.nonAdminSandboxEnabled && supportedBackends.includes("claude"),
+          non_admin_sandbox_backends_v1: sandboxBackends,
+          non_admin_sandbox_v1: sandboxBackends.includes("claude"),
+          steering_scope_v1: sandboxBackends.length > 0,
         }),
       ...(params.claudeAccountPoolEnabled ? { claude_account_pool_v1: true, account_scope_v1: true } : {}),
       ...(supportsAgentLogin(supportedBackends) ? { agent_login_v1: true } : {}),

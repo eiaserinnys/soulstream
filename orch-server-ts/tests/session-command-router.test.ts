@@ -1113,3 +1113,56 @@ describe("SessionCommandRouter least loaded candidate node", () => {
       .toBe("worker-below-limits");
   });
 });
+
+it("honors explicit sandbox readiness before delivering to an existing session", async () => {
+  const registry = new InMemoryNodeRegistry();
+  const capabilities: Record<string, unknown> = { non_admin_sandbox_v1: true };
+  registry.registerNode({ type: "node_register", node_id: "local", capabilities });
+  const node = registry.getConnectedNode("local")!;
+  const reportIsolationRefusal = vi.fn();
+  let backend = "claude";
+  let tier: "restricted" | "full" = "restricted";
+  const router = new SessionCommandRouter({
+    registry,
+    reportIsolationRefusal,
+    resolveExecutionTier: async () => ({ tier, backend, steeringNextTurn: false }),
+  });
+  const deliver = () => router.prepareExecutionCommand(node, { type: "intervene", agentSessionId: "test" });
+  await expect(deliver()).resolves.toMatchObject({ required_execution_tier: "restricted" });
+
+  node.capabilities.non_admin_sandbox_backends_v1 = [];
+  await expect(deliver()).rejects.toMatchObject({ code: "SESSION_ISOLATION_UNAVAILABLE" });
+  node.capabilities.non_admin_sandbox_backends_v1 = ["claude", "codex"];
+  await expect(deliver()).resolves.toMatchObject({ required_execution_tier: "restricted" });
+  backend = "codex";
+  await expect(deliver()).rejects.toMatchObject({ code: "SESSION_ISOLATION_UNAVAILABLE" });
+  expect(reportIsolationRefusal).toHaveBeenCalledTimes(2);
+
+  tier = "full";
+  await expect(deliver()).resolves.toMatchObject({ required_execution_tier: "full" });
+});
+
+it.each(["intervene", "ensure_session_running"])(
+  "routes %s for an unresolved backend only when a verified sandbox is ready",
+  async type => {
+    const registry = new InMemoryNodeRegistry();
+    registry.registerNode({
+      type: "node_register", node_id: "local", capabilities: { non_admin_sandbox_v1: true },
+    });
+    const node = registry.getConnectedNode("local")!;
+    const reportIsolationRefusal = vi.fn();
+    const router = new SessionCommandRouter({
+      registry,
+      reportIsolationRefusal,
+      resolveExecutionTier: async () => ({ tier: "restricted", steeringNextTurn: false }),
+    });
+    const followUp = () => router.prepareExecutionCommand(node, { type, agentSessionId: "legacy" });
+
+    await expect(followUp()).resolves.toMatchObject({ required_execution_tier: "restricted" });
+    node.capabilities.non_admin_sandbox_backends_v1 = ["claude"];
+    await expect(followUp()).resolves.toMatchObject({ required_execution_tier: "restricted" });
+    node.capabilities.non_admin_sandbox_backends_v1 = ["codex"];
+    await expect(followUp()).rejects.toMatchObject({ code: "SESSION_ISOLATION_UNAVAILABLE" });
+    expect(reportIsolationRefusal).toHaveBeenCalledWith("legacy", undefined);
+  },
+);
