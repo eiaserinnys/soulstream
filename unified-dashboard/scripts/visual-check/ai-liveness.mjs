@@ -21,6 +21,7 @@ try {
       await page.route("**/api/**", async route => {
         const path = new URL(route.request().url()).pathname;
         if (path === "/api/health") return route.fulfill({ json: { healthy: true, ready: true, draining: false, build_id: "dev" } });
+        if (path === "/api/usage/refresh") return route.fulfill({ status: 503, json: {} });
         if (path === "/api/auth/config") return route.fulfill({ json: { authEnabled: false } });
         if (path === "/api/auth/status") return route.fulfill({ json: { authenticated: true, user: null } });
         return route.fulfill({ json: {} });
@@ -50,6 +51,19 @@ try {
       expect(bounds.x).toBeGreaterThanOrEqual(0);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
       await page.screenshot({ path: join(output, `${width}-${theme}-open.png`) });
+      if (width === 360) {
+        await popup.getByRole("button", { name: "Refresh AI status" }).click();
+        await expect(popup.getByRole("status")).toHaveText("Could not refresh AI status");
+        await expect(popup.getByRole("button", { name: "Refresh AI status" })).toBeEnabled();
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await expect(popup).toBeVisible();
+        await page.setViewportSize({ width, height: 900 });
+        await expect(popup).toBeVisible();
+        const resized = await popup.boundingBox();
+        expect(resized.x).toBeGreaterThanOrEqual(0);
+        expect(resized.x + resized.width).toBeLessThanOrEqual(width);
+        results.push(`- 360px ${theme}. Refresh failure kept the popover open and allowed retry. The popover remained visible and within the viewport after resizing to 1440px and back.`);
+      }
       await page.keyboard.press("Escape");
       await expect(popup).toBeHidden();
       await expect(pill).toBeFocused();
