@@ -10,19 +10,19 @@ import {
   type TurnSubagentModelUsage,
 } from "./turn_usage_subagents.js";
 
-interface TurnUsageScope extends UsageFilters {
+interface TurnUsageAccess extends UsageFilters {
   viewerEmail?: string;
   requireUsageViewer?: boolean;
 }
 
-async function resolveTurnUsageViewer(sql: SqlClient, query: TurnUsageScope) {
+async function resolveTurnUsageViewer(sql: SqlClient, query: TurnUsageAccess) {
   const viewer = query.viewerEmail ? await usageViewer(sql as unknown as LivePostgresSql, query.viewerEmail) : undefined;
   // With multi-user off, an absent viewer would otherwise mean installation-wide access.
   if (query.requireUsageViewer && !viewer) throw new Error("Usage access denied");
   return viewer;
 }
 
-export interface TurnUsageQuery extends TurnUsageScope {
+export interface TurnUsageQuery extends TurnUsageAccess {
   sessionId?: string;
   since?: Date;
   until: Date;
@@ -30,7 +30,7 @@ export interface TurnUsageQuery extends TurnUsageScope {
   limit: number;
 }
 
-export interface TurnUsageSummaryQuery extends TurnUsageScope {
+export interface TurnUsageSummaryQuery extends TurnUsageAccess {
   since: Date;
   until: Date;
 }

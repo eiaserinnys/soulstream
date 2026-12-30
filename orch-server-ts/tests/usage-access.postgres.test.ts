@@ -138,8 +138,8 @@ it("attributes completed turns once, filters raw usage and rechecks access on ev
         accessProvider.resolveAccess({ headers: { authorization: "Bearer test" } } as never),
       cluster: { readSession: async () => ({ folder_id: "secret-folder" }) },
     } as unknown as McpHostOptions;
-    const call = async (tool: "list_turn_usage" | "summarize_turn_usage", filters = {}, system = false) => {
-      const result = await executeMcpTool(
+    const execute = (tool: "list_turn_usage" | "summarize_turn_usage", filters = {}, system = false) =>
+      executeMcpTool(
         options,
         tool,
         { since: at, until: now().toISOString(), ...filters },
@@ -150,6 +150,8 @@ it("attributes completed turns once, filters raw usage and rechecks access on ev
           ...(system ? { systemCaller: true as const } : { oauthPerson: { email } as never }),
         },
       );
+    const call = async (tool: "list_turn_usage" | "summarize_turn_usage", filters = {}, system = false) => {
+      const result = await execute(tool, filters, system);
       const body = (result.content[0] as { text: string }).text;
       expect(result.isError, body).toBeFalsy();
       if (!system) expect(body).not.toMatch(/secret-session|Private plans|private@example.org/);
@@ -183,7 +185,14 @@ it("attributes completed turns once, filters raw usage and rechecks access on ev
     expect(metadata).toHaveBeenCalledTimes(1);
     await sql`UPDATE system_settings SET value='{"enabled":false}' WHERE setting_key='multi_user'`;
     expect((await agentRead("limited")).statusCode).toBe(200);
-    expect((await call("list_turn_usage")).total).toBe(4);
+    const denied = await execute("list_turn_usage");
+    expect(denied.isError).toBe(true);
+    expect(JSON.stringify(denied.content)).toContain("Usage access denied");
+    expect(JSON.stringify(denied.content)).not.toMatch(/secret-session|Private plans|private@example.org/);
+    await sql`UPDATE users SET is_admin=true WHERE id=${person!.id}`;
+    const admin = await execute("list_turn_usage");
+    expect(admin.isError).toBeFalsy();
+    expect(JSON.parse((admin.content[0] as { text: string }).text).total).toBe(4);
   } finally {
     await app.close();
     await h.cleanup();
