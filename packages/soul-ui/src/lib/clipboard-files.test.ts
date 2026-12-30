@@ -1,4 +1,4 @@
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 import { describe, expect, it, vi } from "vitest";
 import { extractClipboardFiles, handleClipboardFiles } from "./clipboard-files";
 

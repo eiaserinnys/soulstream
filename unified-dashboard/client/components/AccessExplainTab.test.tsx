@@ -1,4 +1,4 @@
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 import { act } from "react";
 import { createI18n } from "@soulstream/i18n";
 import { I18nextProvider } from "react-i18next";

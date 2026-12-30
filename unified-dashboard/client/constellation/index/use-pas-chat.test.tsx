@@ -1,4 +1,4 @@
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createChatSessionStore, useDashboardStore, type ChatSessionStoreScope, type SessionSummary } from "@seosoyoung/soul-ui";
 import type { PersistentSession } from "../../lib/persistent-sessions";

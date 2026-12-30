@@ -1,4 +1,4 @@
-// @vitest-environment happy-dom
+// @vitest-environment jsdom
 import { expect, it } from "vitest";
 import { cardActivityPreview } from "@seosoyoung/soul-ui/cards/card-activity-preview";
 

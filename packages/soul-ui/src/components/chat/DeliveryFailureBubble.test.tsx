@@ -1,4 +1,4 @@
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 
 /**
  * 카드 #1524: 전달 장부에서 실패로 닫힌 사람 발신 말풍선의 표시와 두 단추.

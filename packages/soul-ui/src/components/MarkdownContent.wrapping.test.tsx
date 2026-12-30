@@ -5,7 +5,7 @@
  * 마다 붙는 표식(data-markdown-block)으로 건다. 감싸는 요소가 있으면 마크다운
  * 앞뒤에 형제가 있는 곳에서 first:/last: 여백 판정이 main과 달라진다.
  *
- * @vitest-environment happy-dom
+ * @vitest-environment jsdom
  */
 
 import { createElement, type ReactElement } from "react";

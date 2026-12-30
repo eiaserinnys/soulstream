@@ -1,4 +1,4 @@
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 import { act } from "react";
 import { afterAll, expect, it, vi } from "vitest";
 import { MultiUserSection } from "./MultiUserSection";

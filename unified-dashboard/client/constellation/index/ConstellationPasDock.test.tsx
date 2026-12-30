@@ -1,4 +1,4 @@
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PersistentSession } from "../../lib/persistent-sessions";

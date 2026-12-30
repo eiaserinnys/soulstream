@@ -1,4 +1,4 @@
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, forwardRef, Profiler, useEffect, useImperativeHandle, useRef } from 'react';
 import { createRoot } from 'react-dom/client';

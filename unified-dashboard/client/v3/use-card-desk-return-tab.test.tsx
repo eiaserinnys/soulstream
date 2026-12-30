@@ -1,4 +1,4 @@
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 import { act, useState } from "react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { useCardDeskReturnTab } from "./use-card-desk-return-tab";

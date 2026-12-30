@@ -1,4 +1,4 @@
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 import { createHash } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
 import { ConstellationRenderer } from "./renderer";

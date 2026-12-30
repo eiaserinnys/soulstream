@@ -1,4 +1,4 @@
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 import { act, createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { I18nextProvider } from "react-i18next";

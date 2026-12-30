@@ -1,4 +1,4 @@
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setI18n } from "react-i18next";

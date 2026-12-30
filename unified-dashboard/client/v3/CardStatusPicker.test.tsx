@@ -1,4 +1,4 @@
-// @vitest-environment happy-dom
+// @vitest-environment jsdom
 import { ChronicleMenu } from "./chronicle/ChronicleMenu";
 import { act } from "react";
 import { type Root } from "react-dom/client";

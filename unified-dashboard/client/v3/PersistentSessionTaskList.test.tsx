@@ -1,5 +1,5 @@
 import { createI18n } from "@soulstream/i18n";
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

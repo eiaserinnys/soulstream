@@ -1,4 +1,4 @@
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 import { act, Profiler } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useCardStore } from '@seosoyoung/soul-ui/cards/card-store';

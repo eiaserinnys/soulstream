@@ -1,5 +1,5 @@
 /**
- * @vitest-environment happy-dom
+ * @vitest-environment jsdom
  */
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

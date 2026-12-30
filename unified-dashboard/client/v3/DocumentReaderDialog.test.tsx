@@ -1,4 +1,4 @@
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 import { act, useLayoutEffect } from "react";
 import { type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";

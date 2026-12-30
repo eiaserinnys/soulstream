@@ -1,4 +1,4 @@
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 
 import { flushSync } from "react-dom";
 import { useDashboardStore } from "@seosoyoung/soul-ui";

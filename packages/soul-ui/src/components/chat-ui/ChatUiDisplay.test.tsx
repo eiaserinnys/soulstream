@@ -1,4 +1,4 @@
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { initialState, validateChatUiDocument, type ChatUiDocumentV1 } from '@soulstream/chat-ui';

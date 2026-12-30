@@ -1,6 +1,6 @@
 import { prepareSessionMenuSuccession } from "./prepare-session-menu-succession";
 /**
- * @vitest-environment happy-dom
+ * @vitest-environment jsdom
  *
  * Render evidence for the primary orchestrator creation surface (`/`).
  * Covers: loading -> advertised default -> manual change -> model switch refill

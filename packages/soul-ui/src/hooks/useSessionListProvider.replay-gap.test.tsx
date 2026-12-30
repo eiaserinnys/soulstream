@@ -1,4 +1,4 @@
-/** @vitest-environment happy-dom */
+/** @vitest-environment jsdom */
 
 import { act, createElement, Fragment } from "react";
 import type { QueryClient } from "@tanstack/react-query";
