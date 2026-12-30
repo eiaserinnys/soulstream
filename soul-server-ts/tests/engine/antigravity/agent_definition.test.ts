@@ -9,10 +9,10 @@ import { makeTempDirSync } from "../../helpers/temp_dir.js";
 
 const testHome = makeTempDirSync("agy-definition-home-");
 vi.mock("node:os", async importOriginal => ({ ...await importOriginal<typeof import("node:os")>(), homedir: () => testHome }));
-const launch = { command: "/absolute/node", args: ["/absolute/runner.js", "--antigravity-mcp-gateway"] };
+const gateway = { token: "session-token", turn: "turn-id" };
 const logger = { warn: vi.fn() };
 const base = { agentId: "Test_Agent", agentSessionId: "session-test", systemPrompt: "한글 지시",
-  gatewayConfigPath: "/absolute/gateway.json", mcpGatewayLaunch: launch, logger };
+  gateway, logger };
 const servers = [
   { name: "alpha", type: "streamable_http" as const, url: "http://localhost:4321/probe", headers: { Authorization: "fixture-secret" } },
   { name: "soulstream", type: "streamable_http" as const, url: "http://old.invalid/mcp", headers: { Authorization: "fixture-secret" } },
@@ -29,7 +29,8 @@ describe("Antigravity gateway definition", () => {
     expect(parsed.tools).toEqual([...ANTIGRAVITY_AGENT_TOOLS]);
     expect(parsed.mcpServers).toEqual([
       { name: antigravityInternalServerName(base.agentId), url: "http://127.0.0.1:4206/mcp/internal", headers: { Authorization: "fixture-secret", "x-soulstream-agent-session-id": "session-test" } },
-      { name: "p-test-ag-9bcb1d", ...launch, env: { SOULSTREAM_ANTIGRAVITY_MCP_GATEWAY_CONFIG: base.gatewayConfigPath } },
+      { name: "p-test-ag-9bcb1d", url: "http://127.0.0.1:4206/mcp/internal/antigravity",
+        headers: { Authorization: "Bearer session-token", "x-soulstream-agent-session-id": "session-test", "x-soulstream-gateway-turn": "turn-id" } },
     ]);
     expect(statSync(file).mode & 0o777).toBe(0o600);
     await definition.remove();
@@ -49,14 +50,14 @@ describe("Antigravity gateway definition", () => {
       expect(name.startsWith("profile-")).toBe(false);
     }
   });
-  it("always reserves the gateway for enabled empty profiles and omits all MCP when disabled", async () => {
-    const empty = await writeAntigravityAgentDefinition(base);
-    expect(frontmatter(join(empty.directory, `${empty.name}.md`)).mcpServers).toHaveLength(1);
+  it("omits the gateway for enabled empty profiles and omits all MCP when disabled", async () => {
+    const empty = await writeAntigravityAgentDefinition({ ...base, gateway: undefined });
+    expect(frontmatter(join(empty.directory, `${empty.name}.md`)).mcpServers).toEqual([]);
     await empty.remove();
     const disabled = await writeAntigravityAgentDefinition({ ...base, useMcp: false });
     expect(frontmatter(join(disabled.directory, `${disabled.name}.md`)).mcpServers).toEqual([]);
     await disabled.remove();
-    await expect(writeAntigravityAgentDefinition({ ...base, mcpGatewayLaunch: undefined })).rejects.toThrow(/proxy launch/i);
+    await expect(writeAntigravityAgentDefinition({ ...base, resolvedMcpServers: servers, internalMcpUrl: "http://localhost/mcp", gateway: undefined })).rejects.toThrow(/requires a gateway launch/i);
   });
   it("preserves existing definition directory permissions", async () => {
     const first = await writeAntigravityAgentDefinition(base);
@@ -104,7 +105,6 @@ describe("Antigravity gateway definition", () => {
     const parsed = frontmatter(join(definition.directory, `${definition.name}.md`));
     expect(parsed.mcpServers).toEqual([
       { name: antigravityInternalServerName(base.agentId), url: "http://127.0.0.1:4206/mcp/internal", headers: { Authorization: "fixture-secret", "x-soulstream-agent-session-id": "session-test" } },
-      { name: "p-test-ag-9bcb1d", ...launch, env: { SOULSTREAM_ANTIGRAVITY_MCP_GATEWAY_CONFIG: base.gatewayConfigPath } },
     ]);
     logger.warn.mockClear();
     expect(antigravityMcpGatewayUpstreams({ resolvedMcpServers: sseServers, logger })).toEqual([]);

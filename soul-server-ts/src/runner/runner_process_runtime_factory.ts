@@ -83,7 +83,7 @@ type RunnerEnv = Pick<Env,
   | "CLAUDE_ACCOUNTS_DIR"
   | "MCP_INTERNAL_PORT"
   | "MCP_PATH"
-> & Partial<Pick<Env, "AUTH_BEARER_TOKEN">>;
+> & Partial<Pick<Env, "AUTH_BEARER_TOKEN" | "MCP_ENABLED">>;
 
 /** Account permissions and credential requirements are host-only selection options. */
 export type HostClaudeAccountService = ClaudeAccountTurnPort & {
@@ -401,7 +401,7 @@ export function spawnInputFromConfig(
 
 type RunnerRuntimeMcpConfig = Pick<
   SpawnRunnerProcessInput,
-  "internalMcpUrl" | "resolvedMcpServers"
+  "internalMcpUrl" | "resolvedMcpServers" | "antigravityHttpGatewayEnabled"
 >;
 
 function resolveRuntimeMcpConfig(
@@ -411,6 +411,7 @@ function resolveRuntimeMcpConfig(
   const resolvedMcpServers = options.mcpConfigService
     .resolveMcpProfile(agent)?.mcp_servers;
   return {
+    antigravityHttpGatewayEnabled: options.env.MCP_ENABLED === true && !!options.env.SOUL_RUNNER_STATE_DIR,
     internalMcpUrl: localInternalMcpUrl(
       options.env.MCP_INTERNAL_PORT,
       options.env.MCP_PATH,
@@ -423,6 +424,7 @@ function storedRuntimeMcpConfig(
   config: RunnerChildConfig,
 ): RunnerRuntimeMcpConfig {
   return {
+    antigravityHttpGatewayEnabled: config.antigravityHttpGatewayEnabled,
     internalMcpUrl: config.internalMcpUrl,
     ...(config.resolvedMcpServers
       ? { resolvedMcpServers: config.resolvedMcpServers }

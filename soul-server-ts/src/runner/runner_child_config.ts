@@ -59,6 +59,7 @@ const RunnerChildConfigFields = {
   claudeRuntimeTurnTimeoutMs: z.number().int().positive(),
   runnerLeaseTimeoutMs: z.number().int().positive().optional(),
   internalMcpUrl: z.string().url(),
+  antigravityHttpGatewayEnabled: z.boolean().optional(),
   resolvedMcpServers: z.array(AgentsSdkMcpServerSchema).optional(),
   codexHome: z.string().min(1).nullable(),
   rolloutRoot: z.string().min(1).nullable(),

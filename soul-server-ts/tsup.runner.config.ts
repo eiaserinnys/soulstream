@@ -8,7 +8,8 @@ export default defineConfig({
   platform: "node",
   target: "node24",
   clean: false,
-  splitting: false,
+  splitting: true,
+  esbuildOptions(options) { options.chunkNames = "chunk-[hash]"; },
   sourcemap: true,
   banner: {
     js: "import { createRequire as __soulstreamCreateRequire } from 'node:module'; const require = __soulstreamCreateRequire(import.meta.url);",

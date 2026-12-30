@@ -31,6 +31,7 @@ const input = { agentSessionId: "session-restricted", prompt: "요청", systemPr
 describe("Antigravity workspace policy lifecycle", () => {
   it("writes profile and turn disallowed MCP tools to the gateway config", async () => {
     const { engine, directory } = fixture({
+      processEnv: { ...process.env, AUTH_BEARER_TOKEN: "session-token" }, internalMcpUrl: "http://localhost/mcp",
       resolvedMcpServers: [
         { name: "sample", type: "stdio", command: "node" },
         { name: "another", type: "stdio", command: "node" },

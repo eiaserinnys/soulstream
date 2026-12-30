@@ -4,11 +4,8 @@ import { readFile } from "node:fs/promises";
 import pino from "pino";
 
 import { installProcessErrorHandlers } from "../runtime/process_error_handlers.js";
-import { parseAntigravityMcpProxyConfig, runAntigravityMcpSchemaProxy } from "../engine/antigravity/mcp_schema_proxy.js";
-import { parseAntigravityMcpGatewayConfig, runAntigravityMcpGateway } from "../engine/antigravity/mcp_gateway.js";
 import { ANTIGRAVITY_MCP_GATEWAY_CONFIG_ENV, ANTIGRAVITY_MCP_GATEWAY_FLAG,
   ANTIGRAVITY_MCP_PROXY_CONFIG_ENV, ANTIGRAVITY_MCP_PROXY_FLAG } from "../engine/antigravity/mcp_schema_proxy_launch.js";
-import { RunnerChildRuntime } from "./runner_child_runtime.js";
 import { parseRunnerChildConfig } from "./runner_process_spawn.js";
 import { startRunnerLogRotation } from "./runner_log_rotation.js";
 import { readProcessStartIdentity } from "./runner_process_lock.js";
@@ -18,6 +15,7 @@ else if (process.argv[2] === ANTIGRAVITY_MCP_GATEWAY_FLAG) await runAntigravityM
 else await runSessionRunner();
 
 async function runAntigravityMcpGatewayMode(): Promise<void> {
+  const { parseAntigravityMcpGatewayConfig, runAntigravityMcpGateway } = await import("../engine/antigravity/mcp_gateway.js");
   const controller = new AbortController();
   const abort = () => controller.abort();
   process.once("SIGTERM", abort);
@@ -43,6 +41,7 @@ async function runAntigravityMcpGatewayMode(): Promise<void> {
 }
 
 async function runAntigravityMcpProxyMode(): Promise<void> {
+  const { parseAntigravityMcpProxyConfig, runAntigravityMcpSchemaProxy } = await import("../engine/antigravity/mcp_schema_proxy.js");
   const controller = new AbortController();
   const abort = () => controller.abort();
   process.once("SIGTERM", abort);
@@ -69,6 +68,7 @@ async function runAntigravityMcpProxyMode(): Promise<void> {
 }
 
 async function runSessionRunner(): Promise<void> {
+  const { RunnerChildRuntime } = await import("./runner_child_runtime.js");
   startProfile("runner");
   // The profiler has captured the directory. Keep it out of every child environment.
   delete process.env.SOUL_PROFILE_DIR;

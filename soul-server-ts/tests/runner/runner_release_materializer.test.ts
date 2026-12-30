@@ -68,6 +68,22 @@ describe("BuildArtifactReleaseMaterializer", () => {
     expect(await hashArtifactSet(first)).not.toBe(await hashArtifactSet(second));
   });
 
+  it("pins chunks to the snapshot and can adopt the earlier release after a rebuild", async () => {
+    const artifacts = await artifactDirectory('export { value } from "./chunk-ABC.js";');
+    const materializer = new BuildArtifactReleaseMaterializer(artifacts);
+    const pool = new RunnerReleasePool(await temporaryDirectory("runner-releases-"), materializer);
+    const chunk = join(artifacts, "chunk-ABC.js");
+    await writeFile(chunk, "export const value = 1;");
+    const first = await pool.resolveCurrentRelease();
+    await pool.ensureRelease(first);
+    expect((await stat(join(first.releaseRoot, "chunk-ABC.js"))).mode & 0o222).toBe(0);
+    await writeFile(chunk, "export const value = 2;");
+    expect((await pool.resolveCurrentRelease()).releaseId).not.toBe(first.releaseId);
+    await materializer.verify(first);
+    expect(await readFile(join(first.releaseRoot, "chunk-ABC.js"), "utf8")).toBe("export const value = 1;");
+    await materializer.remove(first);
+  });
+
   it("copies every runtime artifact, publishes atomically, and makes them read-only", async () => {
     const artifacts = await artifactDirectory("export const ready = true;\n");
     await writeFile(join(artifacts, "debug.map"), "not copied");
