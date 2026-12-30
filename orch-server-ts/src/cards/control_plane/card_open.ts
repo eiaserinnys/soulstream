@@ -11,6 +11,9 @@ import { answerPreviewsQuery, attachmentAssetsQuery, legacyAliasesQuery, prepare
 import { attachmentRefIds, attachmentRefsOf } from "../card_attachment_refs.js";
 import { automaticReservationQuery } from "../card_execution_service.js";
 import { detachTargetsQuery, projectDetachSummary } from "../detach_agents.js";
+import { buildGuardContext } from "../../automation/guard_engine.js";
+import { activeGuardRulesQuery } from "../../automation/repository.js";
+import type { ActiveGuardRule, CardHeadRow, CardReviewVerdictRow, Sql as AutomationSql } from "../../automation/types.js";
 
 type Row = Record<string, unknown>;
 type Queries = Record<string, readonly Row[] | Promise<readonly Row[]>>;
@@ -46,6 +49,12 @@ function transitionQueries(sql: RepositorySql, id: string, actor: FolderActorPar
     claims: claimableSessionsQuery(sql,id,actor.actorSessionId),
     candidates: sql<Awaited<ReturnType<typeof boardCandidatesQuery>>>`SELECT * FROM board_candidates`,
     board: boardFactsQuery(sql,sql`SELECT agent_id,owner,team FROM board_candidates`),
+    guardRules: activeGuardRulesQuery(sql as unknown as AutomationSql, folder),
+    guardHeads: sql<Row[]>`SELECT * FROM card_heads WHERE card_id=${id} ORDER BY unit_key ASC`,
+    guardVerdicts: sql<Row[]>`SELECT * FROM card_review_verdicts WHERE card_id=${id} ORDER BY recorded_at DESC, verdict_id DESC`,
+    guardLink: sql<Row[]>`SELECT link_type FROM card_links WHERE from_card_id=${id} AND link_type IS NOT NULL LIMIT 1`,
+    guardFolder: sql<Row[]>`SELECT settings FROM folders WHERE id=${folder}`,
+    guardCard: sql<Row[]>`SELECT automation_context FROM cards WHERE id=${id}`,
   };
 }
 
@@ -81,7 +90,18 @@ export async function readCardOpen<T extends Row, Q extends Queries>(
       info: source && rules.length ? projectSessionInfo(facts.actor?.[0],presets) : undefined,
       writer: source && rules.length ? projectSessionInfo(facts.writer?.[0],presets) : undefined });
     const board = projectCardBoardSessions(current.folder_id,facts.candidates,facts.board[0]!);
-    return transitionsFromFacts(current,actor,policy,board,facts.claims,Date.now());
+    const guard = buildGuardContext({
+      rules: (facts.guardRules ?? []) as unknown as ActiveGuardRule[],
+      card: current,
+      actorKind: actor.actorKind ?? null,
+      heads: (facts.guardHeads ?? []) as unknown as CardHeadRow[],
+      verdicts: (facts.guardVerdicts ?? []) as unknown as CardReviewVerdictRow[],
+      linkType: (facts.guardLink?.[0]?.link_type as string | null | undefined) ?? null,
+      folderSettings: facts.guardFolder?.[0]?.settings,
+      automationContext: facts.guardCard?.[0]?.automation_context ?? current.automation_context,
+      extraFacts: policy.facts,
+    });
+    return transitionsFromFacts(current,actor,policy,board,facts.claims,Date.now(),guard);
   }
   return { card: card as unknown as T, rows, dependencies, links, allowedTransitions };
 }

@@ -86,3 +86,84 @@ export function buildLibrarian({
     maxPerDay: 20,
   };
 }
+export function buildRequireReviewPass({
+  cooldownSeconds = 0,
+  maxPerDay = 1000,
+} = {}): RuleDefinition {
+  return {
+    plane: "guard",
+    processStage: "review",
+    trigger: {
+      id: "transition_attempted",
+      type: "event",
+      event: "card.transition_attempted",
+    },
+    when: {
+      and: [
+        { fact: "event.toStatus", op: "in", value: ["review", "done"] },
+        { fact: "card.hasUnpassedCommits", op: "eq", value: true },
+        { fact: "card.ownerAcceptedAsIs", op: "eq", value: false },
+      ],
+    },
+    onUnknown: "deny",
+    then: [{
+      type: "deny",
+      guidance: "미통과 검수가 있습니다. 검수를 통과하거나 담당자가 그대로 진행을 승인해야 합니다.",
+    }],
+    cooldownSeconds,
+    maxPerDay,
+  };
+}
+export function buildPublishGate({
+  cooldownSeconds = 0,
+  maxPerDay = 1000,
+} = {}): RuleDefinition {
+  return {
+    plane: "guard",
+    processStage: "publish",
+    trigger: {
+      id: "publish_gate",
+      type: "event",
+      event: "publish.gate_evaluated",
+    },
+    when: {
+      and: [
+        { fact: "card.publishReviewVerdict", op: "neq", value: "pass" },
+        { fact: "card.hasStandingPublishApproval", op: "eq", value: false },
+        { fact: "event.overrideKind", op: "neq", value: "publish_approval" },
+      ],
+    },
+    onUnknown: "deny",
+    then: [{
+      type: "deny",
+      guidance: "외부 게시 전 게시 검수 통과, 상시 승인, 또는 담당자 승인이 필요합니다.",
+    }],
+    cooldownSeconds,
+    maxPerDay,
+  };
+}
+export function buildSpawnPublishCard({
+  cooldownSeconds = 0,
+  maxPerDay = 50,
+} = {}): RuleDefinition {
+  return {
+    plane: "automation",
+    processStage: "publish",
+    trigger: {
+      id: "review_passed",
+      type: "event",
+      event: "card.review_passed",
+    },
+    when: { fact: "card.hasUnpushedCommits", op: "eq", value: true },
+    then: [{
+      type: "create_linked_card",
+      terminal: false,
+      linkType: "escalation",
+      returnOn: ["done", "cancelled"],
+      assigneeBinding: "repoPusher",
+      folder: "source",
+    }],
+    cooldownSeconds,
+    maxPerDay,
+  };
+}

@@ -17,7 +17,8 @@ import { readRemainingCardDecision } from './card_remaining_evidence_reader.js';
 import type { CardCommand } from './state/card_decision_facts.js';
 import { cardServerEvidenceReader } from './card_server_evidence_reader.js';
 import type { ServerCardCommand } from './state/card_server_command.js';
-import { filterCardDecision, decideCardTransition } from './state/card_decision.js';
+import { filterCardDecision, plannedCardStatus, decideCardTransition } from './state/card_decision.js';
+import { evaluateCardTransitionGuards } from "../automation/guard_engine.js";
 import { decodeCardDecision, type DecodedCardWrite } from './state/card_decision_decoder.js';
 import { CARD_FAILURES, formatCardDecisionFailure } from './state/card_decision_errors.js';
 import { humanCardEvidence } from './state/card_human_evidence.js';
@@ -1407,12 +1408,26 @@ export class CardControlPlaneService {
     throw new Error('Card evidence stage bound exceeded');
   }
   private async policyDecision(sql:RepositorySql,card:CardRow,command:CardCommand,params:FolderActorParams,base:import('./state/card_decision.js').CardDecision) {
-    if(base.kind!=="apply"||!card.folder_rules)return base;
-    const policy=await readPolicy(sql,card,params,this.control?.presets);
-    const decision=filterCardDecision(card,[],command,base,policy);
-    if(decision.kind==="reject" && decision.policy)throw Object.assign(new Error(decision.policy.guidance),{
-      statusCode:409,code:"CARD_RULE_DENIED",...decision.policy,allowedTransitions:await projectTransitions(sql,card,params,this.control?.presets)
+    if(base.kind!=="apply")return base;
+    const denied=async(policy:{ruleId:string;guidance:string})=>Object.assign(new Error(policy.guidance),{
+      statusCode:409,code:"CARD_RULE_DENIED",...policy,allowedTransitions:await projectTransitions(sql,card,params,this.control?.presets)
     });
+    let decision:import('./state/card_decision.js').CardDecision=base;
+    if(card.folder_rules){
+      const policy=await readPolicy(sql,card,params,this.control?.presets);
+      decision=filterCardDecision(card,[],command,decision,policy);
+      if(decision.kind==="reject" && decision.policy)throw await denied(decision.policy);
+    }
+    if(decision.kind==="apply" && params.actorKind!=="user"){
+      const to=plannedCardStatus(decision);
+      if(to!==card.status || command.type==="SET_STATUS" || command.type==="REQUEST_REVIEW"){
+        const guard=await evaluateCardTransitionGuards(sql as unknown as AutomationSql,card,params,to);
+        if(!guard.allowed){
+          decision=filterCardDecision(card,[],command,decision,undefined,guard);
+          if(decision.kind==="reject" && decision.policy)throw await denied(decision.policy);
+        }
+      }
+    }
     return decision;
   }
   private async humanDecision(sql:RepositorySql,card:CardRow|null,command:CardCommand,params:FolderActorParams,eventId:number|null,

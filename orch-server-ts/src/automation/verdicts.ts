@@ -1,13 +1,134 @@
 import { randomUUID } from "node:crypto";
 import type { JSONValue } from "postgres";
-import type {
-  CardHeadRow,
-  CardReviewVerdictRow,
-  ReviewVerdictKind,
-  ReviewVerdictValue,
-  Sql,
+import {
+  ownerOverrideSchema,
+  type CardHeadRow,
+  type CardReviewVerdictRow,
+  type OwnerOverride,
+  type ReviewVerdictKind,
+  type ReviewVerdictValue,
+  type Sql,
 } from "./types.js";
-import { normalizeUnitKey } from "./subject.js";
+import { buildCardSubjectKey, normalizeUnitKey } from "./subject.js";
+import { emitAutomationEventTx } from "./outbox.js";
+export type { OwnerOverride } from "./types.js";
+
+export type CardAutomationExtras = {
+  ownerOverrides: OwnerOverride[];
+  ownerReviewRequired: boolean;
+};
+export function readCardAutomationExtras(value: unknown): CardAutomationExtras {
+  const record = value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+  const ownerOverrides: OwnerOverride[] = [];
+  if (Array.isArray(record.ownerOverrides)) {
+    for (const raw of record.ownerOverrides) {
+      const parsed = ownerOverrideSchema.safeParse(raw);
+      if (parsed.success) ownerOverrides.push(parsed.data);
+    }
+  }
+  return {
+    ownerOverrides,
+    ownerReviewRequired: record.ownerReviewRequired === true,
+  };
+}
+export type OwnerOverrideInput = {
+  cardId: string;
+  kind: OwnerOverride["kind"];
+  headSha?: string | null;
+  unitKey?: string | null;
+  questionId?: string | null;
+  recordedByUserId?: string | null;
+  recordedBySessionId?: string | null;
+  recordedAt?: Date | string;
+  emitEvent?: boolean;
+};
+export async function recordOwnerOverrideTx(
+  sql: Sql,
+  input: OwnerOverrideInput,
+): Promise<{ override: OwnerOverride; extras: CardAutomationExtras }> {
+  const [card] = await sql<{ id: string; folder_id: string; automation_context: unknown }[]>`
+    SELECT id, folder_id, automation_context FROM cards WHERE id=${input.cardId} FOR UPDATE`;
+  if (!card) throw new Error(`카드 ${input.cardId}를 찾을 수 없습니다`);
+  let headSha = input.headSha ?? null;
+  let unitKey = normalizeUnitKey(input.unitKey);
+  if (!headSha) {
+    const heads = await listCardHeads(sql, input.cardId);
+    const head = unitKey
+      ? heads.find((row) => normalizeUnitKey(row.unit_key) === unitKey)
+      : heads.find((row) => normalizeUnitKey(row.unit_key) === "") ?? heads[0];
+    headSha = head?.head_sha ?? "";
+    if (!unitKey && head) unitKey = normalizeUnitKey(head.unit_key);
+  }
+  const recordedAt = input.recordedAt instanceof Date
+    ? input.recordedAt.toISOString()
+    : input.recordedAt ?? new Date().toISOString();
+  const existing = readCardAutomationExtras(card.automation_context);
+  const override: OwnerOverride = {
+    kind: input.kind,
+    headSha,
+    recordedAt,
+    ...(input.recordedByUserId ? { recordedByUserId: input.recordedByUserId } : {}),
+    ...(input.recordedBySessionId ? { recordedBySessionId: input.recordedBySessionId } : {}),
+    ...(input.questionId ? { questionId: input.questionId } : {}),
+  };
+  const ownerOverrides = [...existing.ownerOverrides, override];
+  const context = card.automation_context && typeof card.automation_context === "object" &&
+      !Array.isArray(card.automation_context)
+    ? { ...(card.automation_context as Record<string, unknown>) }
+    : {};
+  await sql`
+    UPDATE cards SET automation_context=${sql.json({ ...context, ownerOverrides, ownerReviewRequired: false })},
+      version=version+1, updated_at=now()
+    WHERE id=${input.cardId}`;
+  if (input.emitEvent !== false) {
+    await emitAutomationEventTx(sql, {
+      sourceDedupeKey: `owner_override:${input.cardId}:${override.kind}:${override.headSha}:${existing.ownerOverrides.length}`,
+      eventType: "card.owner_override_recorded",
+      subjectKind: "card",
+      subjectId: buildCardSubjectKey(input.cardId, unitKey),
+      folderId: card.folder_id,
+      cardId: input.cardId,
+      unitKey: unitKey || null,
+      actorKind: input.recordedBySessionId ? "agent" : input.recordedByUserId ? "user" : "system",
+      ...(input.recordedBySessionId ? { actorSessionId: input.recordedBySessionId } : {}),
+      ...(input.recordedByUserId ? { actorUserId: input.recordedByUserId } : {}),
+      payload: {
+        overrideKind: override.kind,
+        headSha: override.headSha,
+        questionId: input.questionId ?? null,
+        recordedAt: override.recordedAt,
+      },
+    });
+  }
+  return {
+    override,
+    extras: { ownerOverrides, ownerReviewRequired: false },
+  };
+}
+export async function setOwnerReviewRequiredTx(
+  sql: Sql,
+  cardId: string,
+  required: boolean,
+): Promise<CardAutomationExtras> {
+  const [card] = await sql<{ id: string; automation_context: unknown }[]>`
+    SELECT id, automation_context FROM cards WHERE id=${cardId} FOR UPDATE`;
+  if (!card) throw new Error(`카드 ${cardId}를 찾을 수 없습니다`);
+  const extras = readCardAutomationExtras(card.automation_context);
+  const context = card.automation_context && typeof card.automation_context === "object" &&
+      !Array.isArray(card.automation_context)
+    ? { ...(card.automation_context as Record<string, unknown>) }
+    : {};
+  await sql`
+    UPDATE cards SET automation_context=${sql.json({
+      ...context,
+      ownerOverrides: extras.ownerOverrides,
+      ownerReviewRequired: required,
+    })}, version=version+1, updated_at=now()
+    WHERE id=${cardId}`;
+  return { ...extras, ownerReviewRequired: required };
+}
 
 export async function upsertCardHead(
   sql: Sql,

@@ -33,7 +33,7 @@ export const folderWorkspaceRouteAuthRequirements: Record<string, boolean> = Obj
 export function registerFolderWorkspaceRoutes(app: FastifyInstance, options: FolderRouteOptions) {
   app.get<{Params:Scope}>("/api/folders/:folder_id/card-rules",async(request,reply)=>{
     const id=request.params.folder_id;
-    if(request.headers["x-soulstream-agent-session-id"] || !await options.resolveDashboardUserId?.(request) || !await allowed(request,options,id,"manage"))return reply.code(403).send({error:"Forbidden"});
+    if(!await canManageCardRules(request,options,id))return reply.code(403).send({error:"Forbidden"});
     const folder=await (await options.cardServiceProvider!()).getFolderRow(id);
     if(!folder)return reply.code(404).send({error:"Folder not found"});
     return {version:folder.version,settings:folder.settings,presetIds:resolveRules({version:1,ruleSet:"independent-review@1"}).map(rule=>rule.id)};
@@ -51,14 +51,18 @@ export function registerFolderWorkspaceRoutes(app: FastifyInstance, options: Fol
           return failure(reply, 403, "FOLDER_ACCESS_DENIED", "Parent folder access denied");
         }
         if (!options.projectIdentityService || !options.cardServiceProvider) throw new Error("Folder services are not configured");
-        const actor = await dashboardFolderActor(request, options);
+        const agentSessionId = requestAgentSessionId(request);
+        if (!agentSessionId && !await options.resolveDashboardUserId?.(request) && hasCardRulesSettings(body)) {
+          return failure(reply, 403, "FOLDER_ACCESS_DENIED", "Folder access denied");
+        }
+        const actor = await folderWorkspaceActor(request, options, agentSessionId);
+        const targetFolderId = folderId ?? (body?.parentFolderId as string | null) ?? null;
         const result = await executeFolderOperation({
           identity: options.projectIdentityService,
           cards: await options.cardServiceProvider(),
         }, operation, body, {
           folderId,
-        }, actor, async () => !request.headers["x-soulstream-agent-session-id"] &&
-          allowed(request, options, folderId ?? (body?.parentFolderId as string | null) ?? null, "manage"));
+        }, actor, () => canManageCardRules(request, options, targetFolderId));
         return reply.code(operation === "create_folder" ? 201 : 200).send(result);
       } catch (error) { return folderOperationError(reply, error); }
     } });
@@ -114,6 +118,38 @@ async function requesterFolderIds(request: FastifyRequest, options: FolderRouteO
 
 async function allowed(request: FastifyRequest, options: FolderRouteOptions, folderId: string | null, action:"edit"|"manage"="edit") {
   return isBoardFolderAllowed(normalizeBoardAccess(await options.accessProvider.resolveAccess(request)), await options.provider.listFolders(), folderId,action);
+}
+
+function requestAgentSessionId(request: FastifyRequest): string | null {
+  const raw = request.headers["x-soulstream-agent-session-id"];
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function hasCardRulesSettings(body: Record<string, unknown> | undefined): boolean {
+  const settings = body?.settings;
+  return Boolean(settings && typeof settings === "object" && !Array.isArray(settings) &&
+    Object.hasOwn(settings as Record<string, unknown>, "cardRules"));
+}
+
+async function canManageCardRules(request: FastifyRequest, options: FolderRouteOptions, folderId: string | null) {
+  const access = normalizeBoardAccess(await options.accessProvider.resolveAccess(request));
+  if (access.restricted) return false;
+  if (!isBoardFolderAllowed(access, await options.provider.listFolders(), folderId, "manage")) return false;
+  if (requestAgentSessionId(request)) return true;
+  return Boolean(await options.resolveDashboardUserId?.(request));
+}
+
+async function folderWorkspaceActor(request: FastifyRequest, options: Pick<FolderRouteOptions, "resolveDashboardUserId">, agentSessionId: string | null): Promise<FolderActorParams> {
+  if (!agentSessionId) return await dashboardFolderActor(request, options);
+  const channel = requestAuditChannel(request);
+  return {
+    actorKind: "agent",
+    actorSessionId: agentSessionId,
+    actorUserId: null,
+    ...(request.oauthClient && { oauthClient: request.oauthClient }),
+    ...(channel === "web" ? {} : { auditChannel: channel }),
+  };
 }
 
 export async function dashboardFolderActor(request: FastifyRequest, options: Pick<FolderRouteOptions, "resolveDashboardUserId">): Promise<FolderActorParams> {
