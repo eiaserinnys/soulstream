@@ -5,6 +5,7 @@ import { cardDependenciesQuery, dependencySettingQuery, projectDependencies, rea
 import { outgoingLinksQuery, incomingLinksQuery, projectCardLinks, readCardLinks } from "../src/cards/card_links.js";
 import { expect, it, onTestFinished } from "vitest";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
+import { createPagePostgresHarness } from "./page/page_postgres_harness.js";
 import { withQueryBudget } from "./helpers/with_query_budget.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
@@ -178,7 +179,7 @@ it("keeps team grants separate from owners and excludes ineligible sessions", as
   await sql`INSERT INTO group_members(group_id,user_id) VALUES (md5('members')::uuid,md5('group')::uuid)`;
   await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES
     (md5('edit')::uuid,'user',md5('direct')::uuid),(md5('edit')::uuid,'group',md5('members')::uuid),
-    (md5('deny')::uuid,'user',md5('deny')::uuid)`;
+    (md5('edit')::uuid,'user',md5('deny')::uuid)`;
   await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
     SELECT r.id,'agent_profile',p.principal_id FROM roles r,agent_profiles p
     WHERE (r.system_key='admin' AND p.agent_id='boss') OR (r.id=md5('edit')::uuid AND p.agent_id='editor')`;
@@ -189,5 +190,17 @@ it("keeps team grants separate from owners and excludes ineligible sessions", as
       unnest(ARRAY['direct','group','deny','admin','disabled','llm','ordinary','boss','editor','none','missing']) k) t`;
   await sql`INSERT INTO folder_operations(id,folder_id,target_kind,target_id,operation_type,actor_session_id)
     SELECT session_id,'f','card',${id},'add_card_comment',session_id FROM sessions`;
+  expect(await readCardBoardSessions(client,id)).toContain("deny");
+  await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+    VALUES (md5('deny')::uuid,'user',md5('deny')::uuid)`;
   expect(await readCardBoardSessions(client,id)).toEqual(new Set(["direct","group","admin","boss","editor"]));
+});
+
+it.each([false,true])("accepts knowledge folders and requires a home owner (currentSchema=%s)", async currentSchema => {
+  const { sql, cleanup } = await createPagePostgresHarness({ currentSchema });
+  onTestFinished(cleanup);
+  const [folder] = await sql`INSERT INTO folders(id,name,kind) VALUES ('k','Knowledge','knowledge')
+    RETURNING kind,home_user_id`;
+  expect(folder).toEqual({ kind: "knowledge", home_user_id: null });
+  await expect(sql`INSERT INTO folders(id,name,kind) VALUES ('h','Home','home')`).rejects.toMatchObject({ code: "23514" });
 });
