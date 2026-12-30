@@ -3,7 +3,7 @@ import { effectiveCheck, getCardItemDisplay, machinePassed, type CardItem } from
 
 /** Row keys change at the boundary. Opaque JSON content is preserved. */
 export function serializeCardRow(row: Record<string, unknown>): Record<string, unknown> {
-  const serialized=Object.fromEntries(Object.entries(row).map(([key,value])=>[
+  const serialized=Object.fromEntries(Object.entries(row).filter(([key])=>key!=="automation_context").map(([key,value])=>[
     key.replace(/_([a-z])/g,(_match,letter:string)=>letter.toUpperCase()),value instanceof Date ? value.toISOString() : value,
   ]));
   if (Array.isArray(row.items)) {
