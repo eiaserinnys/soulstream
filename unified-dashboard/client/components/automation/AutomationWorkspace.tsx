@@ -13,13 +13,14 @@ import {
 import { AutomationBindingsCard } from "./AutomationBindingsCard";
 import { AutomationEmpty } from "./AutomationEmpty";
 import { AutomationKillSwitchBar } from "./AutomationKillSwitchBar";
-import { AutomationList, type ScopeFilter, type StateFilter } from "./AutomationList";
+import { AutomationList, type RuleFilter } from "./AutomationList";
 import { AutomationLoading } from "./AutomationLoading";
 import { AutomationRuleDetail, type RulePanelTab } from "./AutomationRuleDetail";
 import { AutomationRuleEditor } from "./AutomationRuleEditor";
 import { useAutomationSettings, type AutomationMode } from "./useAutomationSettings";
 import "./automation.css";
 import "./automation-detail.css";
+import "./automation-p2.css";
 import "./automation-panels.css";
 import "./automation-rows.css";
 
@@ -54,6 +55,7 @@ export function AutomationWorkspace({
     updateRule,
     archiveRule,
     activateRevision,
+    applyRule,
     putKillSwitch,
     validateRule,
     saveBindings,
@@ -73,8 +75,7 @@ export function AutomationWorkspace({
   const [tab, setTab] = useState<RulePanelTab>("edit");
   const [detailView, setDetailView] = useState(false);
   const [search, setSearch] = useState("");
-  const [scopeFilter, setScopeFilter] = useState<ScopeFilter>("all");
-  const [stateFilter, setStateFilter] = useState<StateFilter>("all");
+  const [filter, setFilter] = useState<RuleFilter>("all");
   const [bindingDraft, setBindingDraft] = useState<{ folderId: string; value: string } | null>(null);
   const [archiving, setArchiving] = useState<AutomationRule | null>(null);
   const [focusTicket, setFocusTicket] = useState(0);
@@ -128,6 +129,15 @@ export function AutomationWorkspace({
     [rules, selectedId],
   );
 
+  const killStopped = useMemo(() => {
+    if (!killSwitch) return false;
+    if (mode === "folder" && folderId) {
+      return killSwitch.global === true
+        || (killSwitch.folderEntries?.[folderId]?.stopped ?? killSwitch.stopped ?? false);
+    }
+    return killSwitch.global === true;
+  }, [killSwitch, mode, folderId]);
+
   const visibleRules = useMemo(() => {
     const query = search.trim().toLowerCase();
     return rules.filter(rule => {
@@ -135,13 +145,23 @@ export function AutomationWorkspace({
         || rule.name.toLowerCase().includes(query)
         || rule.description.toLowerCase().includes(query);
       if (!matchesSearch) return false;
-      if (scopeFilter !== "all" && rule.scopeKind !== scopeFilter) return false;
       const effectiveEnabled = rule.id in pending ? pending[rule.id] : rule.enabled;
-      if (stateFilter === "enabled" && !effectiveEnabled) return false;
-      if (stateFilter === "disabled" && effectiveEnabled) return false;
-      return true;
+      switch (filter) {
+        case "guard":
+          return (rule.plane ?? "automation") === "guard";
+        case "automation":
+          return (rule.plane ?? "automation") === "automation";
+        case "enabled":
+          return effectiveEnabled;
+        case "disabled":
+          return !effectiveEnabled;
+        case "pending":
+          return (rule.pendingProposalCount ?? 0) > 0 || rule.latestProposal?.status === "proposed";
+        default:
+          return true;
+      }
     });
-  }, [rules, search, scopeFilter, stateFilter, pending]);
+  }, [rules, search, filter, pending]);
 
   const currentDetailKey = creating ? `create:${creating.presetId ?? "blank"}:${createSeq}` : selectedRule?.id ?? null;
 
@@ -353,6 +373,8 @@ export function AutomationWorkspace({
           onSave={handleSave}
           validateRule={validateRule}
           activateRevision={activateRevision}
+          applyRule={applyRule}
+          stopped={killStopped}
           request={request}
         />
       );
@@ -397,10 +419,9 @@ export function AutomationWorkspace({
             pending={pending}
             search={search}
             onSearch={setSearch}
-            scopeFilter={scopeFilter}
-            onScopeFilter={setScopeFilter}
-            stateFilter={stateFilter}
-            onStateFilter={setStateFilter}
+            filter={filter}
+            onFilter={setFilter}
+            stopped={killStopped}
             selectedId={selectedId}
             creating={creating}
             onSelect={selectRule}

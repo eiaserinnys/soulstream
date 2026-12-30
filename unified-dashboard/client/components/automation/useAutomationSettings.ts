@@ -48,6 +48,7 @@ export function useAutomationSettings({
   const queueRef = useRef<Map<string, Promise<void>>>(new Map());
   const loadSeq = useRef(0);
   const rulesReloadSeq = useRef(0);
+  const killReloadSeq = useRef(0);
   const bindingsReloadSeq = useRef(0);
   const alertSeq = useRef(0);
   const mounted = useRef(true);
@@ -77,6 +78,7 @@ export function useAutomationSettings({
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
     rulesReloadSeq.current += 1;
+    killReloadSeq.current += 1;
     bindingsReloadSeq.current += 1;
     setPhase("loading");
     setLoadError(null);
@@ -119,6 +121,18 @@ export function useAutomationSettings({
     }
   }, [api, mode, folderId]);
 
+  const reloadKillSwitch = useCallback(async () => {
+    const seq = ++killReloadSeq.current;
+    const scopedFolderId = mode === "folder" ? folderId : undefined;
+    try {
+      const next = await api.getKillSwitch(scopedFolderId);
+      if (!mounted.current || seq !== killReloadSeq.current) return;
+      setKillSwitch(next);
+    } catch {
+      // The original failure is already announced.
+    }
+  }, [api, mode, folderId]);
+
   const reloadBindings = useCallback(async () => {
     if (mode !== "folder" || !folderId) return;
     const seq = ++bindingsReloadSeq.current;
@@ -157,16 +171,17 @@ export function useAutomationSettings({
         if (!mounted.current) return;
         updateRuleInState(result.rule);
         clearPending(rule.id, desired);
+        void reloadKillSwitch();
       } catch (error) {
         if (!mounted.current) return;
         clearPending(rule.id, desired);
         pushAlert("automation.errors.ruleToggle", automationErrorDetail(error));
-        if (error instanceof AutomationApiError && error.status === 409) await reloadRules();
-        else if (error instanceof AutomationApiError && error.status === 404) await reloadRules();
+        if (error instanceof AutomationApiError && error.status === 409) await Promise.all([reloadRules(), reloadKillSwitch()]);
+        else if (error instanceof AutomationApiError && error.status === 404) await Promise.all([reloadRules(), reloadKillSwitch()]);
       }
     });
     queueRef.current.set(rule.id, next.catch(() => undefined));
-  }, [api, clearPending, pushAlert, reloadRules, updateRuleInState]);
+  }, [api, clearPending, pushAlert, reloadKillSwitch, reloadRules, updateRuleInState]);
 
   const resetHealth = useCallback(async (rule: AutomationRule) => {
     try {
@@ -184,45 +199,49 @@ export function useAutomationSettings({
     const result = await api.createRule(input);
     rulesRef.current = [result.rule, ...rulesRef.current];
     setRules(current => [result.rule, ...current.filter(rule => rule.id !== result.rule.id)]);
+    void reloadKillSwitch();
     return result.rule;
-  }, [api]);
+  }, [api, reloadKillSwitch]);
 
   const updateRule = useCallback(async (ruleId: string, input: UpdateRuleInput) => {
     try {
       const result = await api.updateRule(ruleId, input);
       updateRuleInState(result.rule);
+      void reloadKillSwitch();
       return result.rule;
     } catch (error) {
       if (error instanceof AutomationApiError && error.status === 409) {
-        await reloadRules();
+        await Promise.all([reloadRules(), reloadKillSwitch()]);
         pushAlert("automation.errors.conflict");
       }
       throw error;
     }
-  }, [api, pushAlert, reloadRules, updateRuleInState]);
+  }, [api, pushAlert, reloadKillSwitch, reloadRules, updateRuleInState]);
 
   const archiveRule = useCallback(async (rule: AutomationRule) => {
     try {
       await api.deleteRule(rule.id, rule.version);
       rulesRef.current = rulesRef.current.filter(item => item.id !== rule.id);
       setRules(current => current.filter(item => item.id !== rule.id));
+      void reloadKillSwitch();
     } catch (error) {
       pushAlert("automation.errors.ruleArchive", automationErrorDetail(error));
-      if (error instanceof AutomationApiError && error.status === 409) await reloadRules();
+      if (error instanceof AutomationApiError && error.status === 409) await Promise.all([reloadRules(), reloadKillSwitch()]);
       throw error;
     }
-  }, [api, pushAlert, reloadRules]);
+  }, [api, pushAlert, reloadKillSwitch, reloadRules]);
 
   const activateRevision = useCallback(async (ruleId: string, revisionId: string, expectedVersion: number) => {
     try {
       const result = await api.activateRevision(ruleId, revisionId, expectedVersion);
       updateRuleInState(result.rule);
+      void reloadKillSwitch();
       return result.rule;
     } catch (error) {
-      if (error instanceof AutomationApiError && error.status === 409) await reloadRules();
+      if (error instanceof AutomationApiError && error.status === 409) await Promise.all([reloadRules(), reloadKillSwitch()]);
       throw error;
     }
-  }, [api, reloadRules, updateRuleInState]);
+  }, [api, reloadKillSwitch, reloadRules, updateRuleInState]);
 
   const putKillSwitch = useCallback(async (stopped: boolean, reason?: string) => {
     if (!killSwitch) return;
@@ -236,6 +255,7 @@ export function useAutomationSettings({
       };
       const result = await api.putKillSwitch(patch);
       if (!mounted.current) return;
+      killReloadSeq.current += 1;
       setKillSwitch(result);
     } catch (error) {
       if (!mounted.current) return;
@@ -243,6 +263,7 @@ export function useAutomationSettings({
       if (error instanceof AutomationApiError && error.status === 409) {
         try {
           const scopedFolderId = mode === "folder" ? folderId : undefined;
+          killReloadSeq.current += 1;
           setKillSwitch(await api.getKillSwitch(scopedFolderId));
         } catch {
           // The conflict notice already points at the reload failure through the pending state.
@@ -252,6 +273,11 @@ export function useAutomationSettings({
       if (mounted.current) setKillSwitchPending(false);
     }
   }, [api, folderId, killSwitch, mode, pushAlert]);
+
+  const applyRule = useCallback((saved: AutomationRule) => {
+    updateRuleInState(saved);
+    void reloadKillSwitch();
+  }, [reloadKillSwitch, updateRuleInState]);
 
   const validateRule = useCallback((definition: RuleDefinition) => api.validateRule(definition), [api]);
 
@@ -287,6 +313,7 @@ export function useAutomationSettings({
     updateRule,
     archiveRule,
     activateRevision,
+    applyRule,
     putKillSwitch,
     validateRule,
     saveBindings,

@@ -308,7 +308,16 @@ export function ProjectDialog({
                 onRetry={() => setReload((count) => count + 1)} />
             ) : (
               <FolderSettingsForm pageEditable={pageEditable} builtIn={builtIn} key={target?.mode === "edit" ? target.folder.id : "create"}
-                rulesField={snapshot && <CardRulesField value={rules} presetIds={snapshot.presetIds} disabled={pending} onChange={setRules}/>}
+                rulesField={snapshot && (
+                  <div className="automation-card-rules-note-wrap">
+                    <CardRulesField value={rules} presetIds={snapshot.presetIds} disabled={pending} onChange={setRules}/>
+                    <p className="automation-card-rules-note" data-testid="automation-card-rules-note">{t("automation.rules.cardRulesGuardNote")}</p>
+                    <button type="button" className="automation-card-rules-link" data-testid="automation-card-rules-link"
+                      onClick={() => setSettingsTab("automation")}>
+                      {t("automation.rules.cardRulesGuardLink")}
+                    </button>
+                  </div>
+                )}
                 value={value} disabled={pending} root={root} parentName={parentName} inherited={inherited}
                 assignment={assignment} onChange={setValue} onModelValidityChange={setModelValid} onError={setError}
                 onEditReference={(index, element) => openEditor(index === null

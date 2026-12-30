@@ -10,7 +10,8 @@ import {
   type RunState,
 } from "../../lib/automation-api";
 import { RunHistoryAutoLoader } from "../../v3/RunHistoryAutoLoader";
-import { ChoiceSelect, formatDateTime } from "./automation-controls";
+import { ChoiceSelect, Segmented, formatDateTime } from "./automation-controls";
+import { AutomationShadowPanel } from "./AutomationShadowPanel";
 
 type StateFilter = "all" | RunState;
 
@@ -52,6 +53,7 @@ export function AutomationRunsPanel({ rule, request }: { rule: AutomationRule; r
   const { t, i18n } = useTranslation();
   const api = useMemo(() => createAutomationApi(request ?? fetch), [request]);
   const [filter, setFilter] = useState<StateFilter>("all");
+  const [view, setView] = useState<"runs" | "shadow">("runs");
   const [runs, setRuns] = useState<AutomationRun[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -145,9 +147,25 @@ export function AutomationRunsPanel({ rule, request }: { rule: AutomationRule; r
   return (
     <div className="automation-runs" data-testid="automation-runs">
       <div className="automation-runs-toolbar">
-        <ChoiceSelect label={t("automation.runs.filterLabel")} value={filter} options={filterOptions}
-          onChange={value => setFilter(value as StateFilter)} />
+        <Segmented<"runs" | "shadow">
+          label={t("automation.runs.viewLabel")}
+          value={view}
+          onChange={setView}
+          testId="automation-runs-views"
+          options={[
+            { value: "runs", label: t("automation.runs.viewRuns") },
+            { value: "shadow", label: t("automation.runs.viewShadow") },
+          ]}
+        />
+        {view === "runs" ? (
+          <ChoiceSelect label={t("automation.runs.filterLabel")} value={filter} options={filterOptions}
+            onChange={value => setFilter(value as StateFilter)} />
+        ) : null}
       </div>
+      {view === "shadow" ? (
+        <AutomationShadowPanel rule={rule} request={request} />
+      ) : (
+        <>
       {notice ? notice.tone === "success" ? (
         <p className="automation-notice" role="status" data-testid="automation-replay-notice">{notice.text}</p>
       ) : (
@@ -232,6 +250,8 @@ export function AutomationRunsPanel({ rule, request }: { rule: AutomationRule; r
         onLoadMore={loadMore}
         testId="automation-runs-autoloader"
       />
+        </>
+      )}
     </div>
   );
 }
