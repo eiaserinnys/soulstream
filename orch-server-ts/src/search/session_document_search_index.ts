@@ -111,6 +111,18 @@ export function assembleSessionDocument(row: SessionDocumentRecord, timezone: st
 
 export class SessionDocumentSearchIndex {
   constructor(private readonly systemTimezone: () => string = () => "UTC") {}
+  private readonly bigrams = new WeakMap<SessionDocument, Float64Array>();
+
+  private indexDocument(record: SessionDocumentRecord): SessionDocument {
+    const document = assembleSessionDocument(record, this.systemTimezone());
+    const terms = new Float64Array(document.bigramLength);
+    for (let i = 0; i < terms.length; i += 1) {
+      terms[i] = document.codePoints[i]! * CODE_POINT_RADIX + document.codePoints[i + 1]!;
+    }
+    this.bigrams.set(document, terms.sort());
+    return document;
+  }
+
   private documents = new Map<string, SessionDocument>();
   private totalBigramLength = 0;
 
@@ -130,7 +142,7 @@ export class SessionDocumentSearchIndex {
         totalBigramLength -= previous.bigramLength;
         documents.delete(record.session_id);
       }
-      const document = assembleSessionDocument(record, this.systemTimezone());
+      const document = this.indexDocument(record);
       documents.set(record.session_id, document);
       totalBigramLength += document.bigramLength;
       if ((i + 1) % 100 === 0) await yieldToEventLoop();
@@ -185,42 +197,51 @@ export class SessionDocumentSearchIndex {
   search(query: string, limit: number): SessionDocumentHit[] {
     const sessionIds = [...this.documents.keys()];
     const queryTerms = [...bigramCodePointFrequencies(query).keys()].sort(compareBigramTerms);
-    const termIndexes = new Map(queryTerms.map((term, index) => [term, index]));
-    const firstCharacters = new Uint8Array(Math.ceil(CODE_POINT_RADIX / 8));
-    for (const term of queryTerms) {
-      const first = Math.floor(term / CODE_POINT_RADIX);
-      const byteIndex = first >>> 3;
-      firstCharacters[byteIndex] = firstCharacters[byteIndex]! | (1 << (first & 7));
-    }
-
+    // For unusually long queries, scan each stored term once instead of
+    // performing a binary search for every input term in every document.
+    const longQuery = queryTerms.length > 128
+      ? new Map(queryTerms.map((term, index) => [term, index]))
+      : undefined;
     const documentFrequencies = new Uint32Array(queryTerms.length);
-    const termCounts = new Uint32Array(queryTerms.length);
-    const seenAtDocument = new Uint32Array(queryTerms.length);
-    const touchedTerms: number[] = [];
     const postings = new SparseTermFrequencyBuffer();
     const offsets = new Uint32Array(sessionIds.length + 1);
 
     for (let ordinal = 0; ordinal < sessionIds.length; ordinal += 1) {
       const document = this.documents.get(sessionIds[ordinal]!)!;
-      const generation = ordinal + 1;
-      touchedTerms.length = 0;
-      const codePoints = document.codePoints;
-      for (let position = 1; position < codePoints.length; position += 1) {
-        const first = codePoints[position - 1]!;
-        if ((firstCharacters[first >>> 3]! & (1 << (first & 7))) === 0) continue;
-        const termIndex = termIndexes.get(first * CODE_POINT_RADIX + codePoints[position]!);
-        if (termIndex === undefined) continue;
-        if (seenAtDocument[termIndex] !== generation) {
-          seenAtDocument[termIndex] = generation;
-          termCounts[termIndex] = 0;
-          touchedTerms.push(termIndex);
+      const terms = this.bigrams.get(document)!;
+      if (longQuery) {
+        const matches: number[] = [];
+        for (let i = 0; i < terms.length; i += 1) {
+          const index = longQuery.get(terms[i]!);
+          if (index !== undefined) matches.push(index);
         }
-        termCounts[termIndex] = termCounts[termIndex]! + 1;
+        matches.sort((a, b) => a - b);
+        for (let i = 0; i < matches.length;) {
+          const index = matches[i]!;
+          let end = i + 1;
+          while (matches[end] === index) end += 1;
+          documentFrequencies[index] = documentFrequencies[index]! + 1;
+          postings.append(index, end - i);
+          i = end;
+        }
+        offsets[ordinal + 1] = postings.length;
+        continue;
       }
-      touchedTerms.sort((left, right) => left - right);
-      for (const termIndex of touchedTerms) {
+      // Iterate in the original scoring order, independent of numeric storage order.
+      for (let termIndex = 0; termIndex < queryTerms.length; termIndex += 1) {
+        const term = queryTerms[termIndex]!;
+        let low = 0;
+        let high = terms.length;
+        while (low < high) {
+          const mid = (low + high) >>> 1;
+          if (terms[mid]! < term) low = mid + 1;
+          else high = mid;
+        }
+        if (terms[low] !== term) continue;
+        let end = low + 1;
+        while (terms[end] === term) end += 1;
         documentFrequencies[termIndex] = documentFrequencies[termIndex]! + 1;
-        postings.append(termIndex, termCounts[termIndex]!);
+        postings.append(termIndex, end - low);
       }
       offsets[ordinal + 1] = postings.length;
     }
@@ -256,7 +277,7 @@ export class SessionDocumentSearchIndex {
 
   private replace(record: SessionDocumentRecord): void {
     this.remove(record.session_id);
-    const document = assembleSessionDocument(record, this.systemTimezone());
+    const document = this.indexDocument(record);
     this.documents.set(record.session_id, document);
     this.totalBigramLength += document.bigramLength;
   }
