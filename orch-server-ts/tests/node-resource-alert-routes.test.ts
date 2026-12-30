@@ -160,4 +160,85 @@ describe("node resource alert settings routes", () => {
     await service.refresh();
     expect(service.snapshot()).toEqual(DEFAULT_NODE_RESOURCE_ALERT_CONFIG);
   });
+
+  it("fills recovery and lowLoad defaults for legacy stored rows and legacy PUT payloads", async () => {
+    const base = DEFAULT_NODE_RESOURCE_ALERT_CONFIG;
+    const legacy = {
+      enabled: base.enabled,
+      cooldownSeconds: 900,
+      cpu: { ...base.cpu, usagePercentThreshold: 85 },
+      memory: base.memory,
+      disk: base.disk,
+    };
+    const expectedLowLoad = {
+      enabled: true,
+      cpuMaxUsagePercent: 35,
+      memoryMaxUsagePercent: 70,
+      diskMaxUsagePercent: 80,
+      sustainedSeconds: 300,
+      cooldownSeconds: 1800,
+    };
+    const { service, setRow } = harness();
+    setRow({ value: legacy, version: 3, updated_at: new Date("2026-12-29T00:00:00.000Z"), updated_by: "admin" });
+    await service.refresh();
+    const app = appWith(service);
+
+    const loaded = await app.inject({ method: "GET", url: URL_PATH });
+    expect(loaded.statusCode).toBe(200);
+    expect(loaded.json()).toMatchObject({
+      version: 3,
+      source: "settings",
+      value: { ...legacy, recovery: { enabled: true }, lowLoad: expectedLowLoad },
+    });
+
+    const saved = await app.inject({
+      method: "PUT", url: URL_PATH, payload: { value: legacy, expectedVersion: 3 },
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().version).toBe(4);
+    expect(saved.json().value).toEqual({ ...legacy, recovery: { enabled: true }, lowLoad: expectedLowLoad });
+    await app.close();
+  });
+
+  it("round-trips recovery and lowLoad settings and rejects invalid values with field paths", async () => {
+    const { service } = harness();
+    const app = appWith(service);
+    const next: NodeResourceAlertConfig = {
+      ...DEFAULT_NODE_RESOURCE_ALERT_CONFIG,
+      recovery: { enabled: false },
+      lowLoad: {
+        enabled: false,
+        cpuMaxUsagePercent: 25,
+        memoryMaxUsagePercent: 65,
+        diskMaxUsagePercent: 75,
+        sustainedSeconds: 120,
+        cooldownSeconds: 600,
+      },
+    };
+    const saved = await app.inject({ method: "PUT", url: URL_PATH, payload: { value: next, expectedVersion: 0 } });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().value).toEqual(next);
+    expect((await app.inject({ method: "GET", url: URL_PATH })).json().value).toEqual(next);
+
+    const invalidLowLoads: Array<[Record<string, unknown>, string]> = [
+      [{ ...next.lowLoad, cpuMaxUsagePercent: 0 }, "lowLoad.cpuMaxUsagePercent"],
+      [{ ...next.lowLoad, cpuMaxUsagePercent: 101 }, "lowLoad.cpuMaxUsagePercent"],
+      [{ ...next.lowLoad, cooldownSeconds: 30 }, "lowLoad.cooldownSeconds"],
+      [{ ...next.lowLoad, sustainedSeconds: 1.5 }, "lowLoad.sustainedSeconds"],
+      [{ ...next.lowLoad, extra: true }, "lowLoad"],
+    ];
+    for (const [lowLoad, fieldPath] of invalidLowLoads) {
+      const response = await app.inject({
+        method: "PUT",
+        url: URL_PATH,
+        payload: { value: { ...next, lowLoad }, expectedVersion: 1 },
+      });
+      expect(response.statusCode).toBe(422);
+      expect(response.json().detail.error).toMatchObject({
+        code: "NODE_RESOURCE_ALERTS_INVALID",
+        message: expect.stringContaining(fieldPath),
+      });
+    }
+    await app.close();
+  });
 });

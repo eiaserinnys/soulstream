@@ -29,12 +29,34 @@ const diskConfigSchema = z.object({
   recoveryMarginPercent: z.number().min(0).max(50),
 }).strict();
 
+const recoveryConfigSchema = z.object({
+  enabled: z.boolean(),
+}).strict();
+
+const lowLoadConfigSchema = z.object({
+  enabled: z.boolean(),
+  cpuMaxUsagePercent: z.number().min(1).max(100),
+  memoryMaxUsagePercent: z.number().min(1).max(100),
+  diskMaxUsagePercent: z.number().min(1).max(100),
+  sustainedSeconds: z.number().int().min(0).max(3600),
+  cooldownSeconds: z.number().int().min(60).max(86400),
+}).strict();
+
 export const NodeResourceAlertConfigSchema = z.object({
   enabled: z.boolean(),
   cooldownSeconds: z.number().int().min(60).max(86400),
   cpu: cpuConfigSchema,
   memory: memoryConfigSchema,
   disk: diskConfigSchema,
+  recovery: recoveryConfigSchema.default({ enabled: true }),
+  lowLoad: lowLoadConfigSchema.default({
+    enabled: true,
+    cpuMaxUsagePercent: 35,
+    memoryMaxUsagePercent: 70,
+    diskMaxUsagePercent: 80,
+    sustainedSeconds: 300,
+    cooldownSeconds: 1800,
+  }),
 }).strict();
 
 export type NodeResourceAlertConfig = z.infer<typeof NodeResourceAlertConfigSchema>;
@@ -62,6 +84,15 @@ export const DEFAULT_NODE_RESOURCE_ALERT_CONFIG: NodeResourceAlertConfig = {
     minAvailableGib: 5,
     sustainedSeconds: 60,
     recoveryMarginPercent: 5,
+  },
+  recovery: { enabled: true },
+  lowLoad: {
+    enabled: true,
+    cpuMaxUsagePercent: 35,
+    memoryMaxUsagePercent: 70,
+    diskMaxUsagePercent: 80,
+    sustainedSeconds: 300,
+    cooldownSeconds: 1800,
   },
 };
 

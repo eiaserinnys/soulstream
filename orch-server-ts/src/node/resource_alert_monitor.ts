@@ -8,6 +8,12 @@ import type {
 
 import type { NodeRegistryEvent } from "./registry_types.js";
 import type { NodeResourceAlertConfig } from "../settings/node_resource_alert_settings.js";
+import {
+  ResourceLowLoadTracker,
+  type NodeResourceLowLoadEvent,
+  type NodeResourceUsageSummary,
+  type ResumableCardsSummary,
+} from "./resource_low_load_tracker.js";
 
 const GIB = 1024 ** 3;
 const SAMPLE_GAP_MS = 60_000;
@@ -36,12 +42,15 @@ export type NodeResourceRecoveredEvent = {
   readonly nodeId: string;
   readonly metric: NodeResourceMetric;
   readonly current: number;
+  readonly resources?: NodeResourceUsageSummary;
 };
 
 export type NodeResourceAlertMonitorOptions = {
   readonly config: () => NodeResourceAlertConfig;
   readonly onAlert: (event: NodeResourceAlertEvent) => void | Promise<void>;
   readonly onRecovered?: (event: NodeResourceRecoveredEvent) => void | Promise<void>;
+  readonly listResumableCards?: (nodeId: string) => Promise<ResumableCardsSummary> | ResumableCardsSummary;
+  readonly onLowLoad?: (event: NodeResourceLowLoadEvent) => void | Promise<void>;
   readonly nowMs?: () => number;
   readonly generateEventId?: () => string;
   readonly warn?: (message: string) => void;
@@ -81,10 +90,18 @@ export class NodeResourceAlertMonitor {
   private readonly generateEventId: () => string;
   private readonly states = new Map<string, MetricState>();
   private readonly lastFiredAtMs = new Map<string, number>();
+  private readonly lowLoadTracker: ResourceLowLoadTracker;
 
   constructor(private readonly options: NodeResourceAlertMonitorOptions) {
     this.nowMs = options.nowMs ?? Date.now;
     this.generateEventId = options.generateEventId ?? randomUUID;
+    this.lowLoadTracker = new ResourceLowLoadTracker({
+      nowMs: this.nowMs,
+      generateEventId: this.generateEventId,
+      listResumableCards: options.listResumableCards,
+      onLowLoad: options.onLowLoad,
+      warn: options.warn,
+    });
   }
 
   async acceptNodeEvents(
@@ -96,6 +113,7 @@ export class NodeResourceAlertMonitor {
     for (const event of events) {
       if (event.type === "node_unregistered") {
         this.clearNode(event.nodeId);
+        this.lowLoadTracker.clearNode(event.nodeId);
         continue;
       }
       if (event.type !== "node_heartbeat_ping" || !config.enabled) continue;
@@ -109,6 +127,7 @@ export class NodeResourceAlertMonitor {
     for (const [key, state] of this.states) {
       if (!config.enabled || !config[state.metric].enabled) this.states.delete(key);
     }
+    if (!config.enabled || !config.lowLoad.enabled) this.lowLoadTracker.clearAll();
   }
 
   private clearNode(nodeId: string): void {
@@ -118,6 +137,14 @@ export class NodeResourceAlertMonitor {
     }
   }
 
+  private hasActiveAlerting(nodeId: string): boolean {
+    const prefix = `${nodeId}\u0000`;
+    for (const [key, state] of this.states) {
+      if (key.startsWith(prefix) && state.phase === "alerting") return true;
+    }
+    return false;
+  }
+
   private async evaluateNode(
     nodeId: string,
     resources: NodeResourceSnapshot,
@@ -125,20 +152,22 @@ export class NodeResourceAlertMonitor {
   ): Promise<void> {
     const now = this.nowMs();
     if (config.cpu.enabled) {
-      await this.applySample(nodeId, "cpu", evaluateCpu(resources, config.cpu), config, now);
+      await this.applySample(nodeId, "cpu", evaluateCpu(resources, config.cpu), resources, config, now);
     }
     if (config.memory.enabled) {
-      await this.applySample(nodeId, "memory", evaluateMemory(resources.memory, config.memory), config, now);
+      await this.applySample(nodeId, "memory", evaluateMemory(resources.memory, config.memory), resources, config, now);
     }
     if (config.disk.enabled && resources.disk !== null) {
-      await this.applySample(nodeId, "disk", evaluateDisk(resources.disk, config.disk), config, now);
+      await this.applySample(nodeId, "disk", evaluateDisk(resources.disk, config.disk), resources, config, now);
     }
+    await this.lowLoadTracker.evaluate(nodeId, resources, config, this.hasActiveAlerting(nodeId));
   }
 
   private async applySample(
     nodeId: string,
     metric: NodeResourceMetric,
     evaluation: MetricEvaluation,
+    resources: NodeResourceSnapshot,
     config: NodeResourceAlertConfig,
     now: number,
   ): Promise<void> {
@@ -180,7 +209,9 @@ export class NodeResourceAlertMonitor {
     if (evaluation.recovered) {
       const fired = state.firedInEpisode;
       this.states.delete(key);
-      if (fired) await this.emitRecovered(nodeId, metric, evaluation.usagePercent, now);
+      if (fired && config.recovery.enabled) {
+        await this.emitRecovered(nodeId, metric, evaluation.usagePercent, resourceUsageSummary(resources), now);
+      }
       return;
     }
     if (evaluation.exceeded && this.cooldownExpired(key, now, config.cooldownSeconds)) {
@@ -230,6 +261,7 @@ export class NodeResourceAlertMonitor {
     nodeId: string,
     metric: NodeResourceMetric,
     current: number,
+    resources: NodeResourceUsageSummary,
     now: number,
   ): Promise<void> {
     const event: NodeResourceRecoveredEvent = {
@@ -239,6 +271,7 @@ export class NodeResourceAlertMonitor {
       nodeId,
       metric,
       current,
+      resources,
     };
     try {
       await this.options.onRecovered?.(event);
@@ -250,6 +283,14 @@ export class NodeResourceAlertMonitor {
 
 function stateKey(nodeId: string, metric: NodeResourceMetric): string {
   return `${nodeId}\u0000${metric}`;
+}
+
+function resourceUsageSummary(resources: NodeResourceSnapshot): NodeResourceUsageSummary {
+  return {
+    cpuUsagePercent: resources.cpu.usagePercent,
+    memoryUsagePercent: resources.memory.usagePercent,
+    diskUsagePercent: resources.disk?.usagePercent ?? null,
+  };
 }
 
 function evaluateCpu(resources: NodeResourceSnapshot, config: NodeResourceAlertConfig["cpu"]): MetricEvaluation {

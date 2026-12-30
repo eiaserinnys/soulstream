@@ -258,6 +258,7 @@ import {
   PersistentNodeConnectNotifier,
 } from "./session/persistent_node_connect_notifier.js";
 import { NodeResourceAlertMonitor } from "./node/resource_alert_monitor.js";
+import { readResumableCardsSummary } from "./node/resumable_cards_lookup.js";
 import { sessionDeliveryInterventionPayload } from
   "./session/session_delivery_intervention_payload.js";
 import { PersistentSessionSettingsService } from "./session/persistent_session_settings_service.js";
@@ -1820,6 +1821,9 @@ export async function createLiveProductionApplication(
   nodeResourceAlertMonitor = new NodeResourceAlertMonitor({
     config: () => nodeResourceAlertSettings.snapshot(),
     onAlert: (event) => persistentNodeConnectNotifier?.notifyResourceAlert(event) ?? Promise.resolve(),
+    onRecovered: (event) => persistentNodeConnectNotifier?.notifyResourceRecovered(event) ?? Promise.resolve(),
+    listResumableCards: async () => readResumableCardsSummary(await resolveSqlClient()),
+    onLowLoad: (event) => persistentNodeConnectNotifier?.notifyResourceLowLoad(event) ?? Promise.resolve(),
     warn: (message) => context.warn(message),
   });
   const maintenanceService = new OrchestratorMaintenanceService({
