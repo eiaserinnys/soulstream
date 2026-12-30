@@ -207,6 +207,7 @@
     "replaying": "正在安排…",
     "details": "详情",
     "hideDetails": "收起",
+    "loadMoreFailed": "无法加载更多执行历史。",
     "loadMore": "加载更多",
     "loadingMore": "正在加载更多…",
     "suppressReason": "抑制原因：{{reason}}",

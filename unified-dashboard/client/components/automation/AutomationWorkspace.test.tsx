@@ -210,6 +210,7 @@ describe("AutomationWorkspace", () => {
     await waitUntil(() => expect(q('[data-testid="automation-runs-autoloader"]')).toBeTruthy());
     await emitIntersect();
     await waitUntil(() => expect(q('[data-testid="automation-runs-autoloader"] button')).toBeTruthy());
+    expect(q('[data-testid="automation-runs-autoloader"] [role="status"]')?.textContent).toBe("실행 이력을 더 불러오지 못했습니다.");
     expect(q('[data-testid="automation-runs-autoloader"]')!.textContent).not.toContain("run-c");
     await click(q<HTMLButtonElement>('[data-testid="automation-runs-autoloader"] button')!);
     await waitUntil(() => expect(q('[data-run-id="run-c"]')).toBeTruthy());

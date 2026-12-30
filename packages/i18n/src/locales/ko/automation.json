@@ -207,6 +207,7 @@
     "replaying": "예약 중…",
     "details": "자세히",
     "hideDetails": "접기",
+    "loadMoreFailed": "실행 이력을 더 불러오지 못했습니다.",
     "loadMore": "더 불러오기",
     "loadingMore": "더 불러오는 중…",
     "suppressReason": "억제 사유: {{reason}}",

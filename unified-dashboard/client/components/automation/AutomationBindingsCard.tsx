@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@seosoyoung/soul-ui";
 import {
@@ -62,6 +62,11 @@ export function AutomationBindingsCard({
     return () => { active = false; };
   }, [folderId, request, reloadAgents]);
 
+  const footer = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (notice) footer.current?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+  }, [notice]);
+
   const save = async () => {
     setSaving(true);
     setNotice(null);
@@ -111,18 +116,18 @@ export function AutomationBindingsCard({
               onChange={value => { onDraft(value); setNotice(null); }} />
             <p className="automation-hint">{t("automation.bindings.triageHint")}</p>
           </div>
-          <div className="automation-bindings-foot">
+          <div className="automation-bindings-foot" ref={footer}>
+            {notice ? notice.tone === "success" ? (
+              <p className="automation-notice" role="status">{notice.text}</p>
+            ) : (
+              <div className="automation-error" role="alert" data-v3-selectable-content="true">{notice.text}</div>
+            ) : null}
             <Button type="button" size="sm" disabled={saving} onClick={() => { void save(); }}>
               {saving ? t("automation.bindings.saving") : t("automation.bindings.save")}
             </Button>
           </div>
         </div>
       )}
-      {notice ? notice.tone === "success" ? (
-        <p className="automation-notice" role="status">{notice.text}</p>
-      ) : (
-        <div className="automation-error" role="alert" data-v3-selectable-content="true">{notice.text}</div>
-      ) : null}
     </section>
   );
 }

@@ -43,6 +43,7 @@
 
 .automation-bindings-foot {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--v3-space-2);
   min-width: 0;

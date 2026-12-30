@@ -340,3 +340,7 @@ html[data-solarized-light] .automation-workspace {
   flex: none;
   grid-template-rows: auto;
 }
+
+.automation-list-rows [aria-current="true"] .text-muted-foreground {
+  color: color-mix(in srgb, var(--muted-foreground) 90%, var(--foreground));
+}

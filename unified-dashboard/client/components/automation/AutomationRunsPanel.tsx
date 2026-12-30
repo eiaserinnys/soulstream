@@ -228,6 +228,7 @@ export function AutomationRunsPanel({ rule, request }: { rule: AutomationRule; r
         hasMore={Boolean(nextCursor) && !error}
         loading={loadingMore}
         failed={loadMoreFailed}
+        failedMessage={t("automation.runs.loadMoreFailed")}
         onLoadMore={loadMore}
         testId="automation-runs-autoloader"
       />

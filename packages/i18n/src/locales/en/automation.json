@@ -207,6 +207,7 @@
     "replaying": "Scheduling…",
     "details": "Details",
     "hideDetails": "Hide",
+    "loadMoreFailed": "Could not load more run history.",
     "loadMore": "Load more",
     "loadingMore": "Loading more…",
     "suppressReason": "Suppression reason: {{reason}}",

@@ -207,6 +207,7 @@
     "replaying": "予約中…",
     "details": "詳細",
     "hideDetails": "閉じる",
+    "loadMoreFailed": "実行履歴をさらに読み込めませんでした。",
     "loadMore": "さらに読み込む",
     "loadingMore": "さらに読み込み中…",
     "suppressReason": "抑制理由：{{reason}}",
