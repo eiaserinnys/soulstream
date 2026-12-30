@@ -219,7 +219,7 @@ export function onlineOperations(sql) {
   const operations = [];
   for (const part of parts) {
     const statement = part.trim();
-    if (/^CREATE\s+EXTENSION\s+IF\s+NOT\s+EXISTS\s+pg_trgm$/i.test(statement)) {
+    if (/^CREATE\s+EXTENSION\s+IF\s+NOT\s+EXISTS\s+pg_trgm\s+WITH\s+SCHEMA\s+public$/i.test(statement)) {
       operations.push({ statement });
       continue;
     }

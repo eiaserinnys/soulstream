@@ -8,7 +8,7 @@ import { classifyMigrationSql, onlineOperations } from "../scripts/migration-add
 import { migrationSha256 } from "../scripts/migration-contract.mjs";
 import { startPostgresTestContainer } from "../scripts/postgres-test-container.mjs";
 
-const extension = "CREATE EXTENSION IF NOT EXISTS pg_trgm;";
+const extension = "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;";
 const index = 'CREATE INDEX CONCURRENTLY IF NOT EXISTS "fixture_idx" ON public."fixture" USING gin ("body" gin_trgm_ops);';
 const online = extension + "\n" + index;
 
@@ -16,7 +16,8 @@ test("only complete online statements qualify", () => {
   for (const sql of [extension, index, online]) assert.equal(classifyMigrationSql(sql).additive, true);
   for (const sql of ["", online + " DROP TABLE fixture;", online + " COMMENT ON TABLE fixture IS 'x';",
     index.replace("gin_trgm_ops", "bad"), index.replace("INDEX", "UNIQUE INDEX"),
-    index.replace(")", ",)"), extension.replace("pg_trgm", "hstore"), index + "/*"]) {
+    index.replace(")", ",)"), extension.replace("pg_trgm", "hstore"), index + "/*", extension.replace(" WITH SCHEMA public", ""),
+    extension.replace("public", "custom")]) {
     assert.equal(classifyMigrationSql(sql).additive, false, sql);
   }
 });
@@ -37,10 +38,16 @@ test("real release retries cancelled and unrecorded builds", { timeout: 60000 },
     HANIEL_RELEASE_ID: "fresh", HANIEL_DEPLOY_REPO: "test", HANIEL_PREVIOUS_HEAD: "old",
     HANIEL_TARGET_HEAD: "new", HANIEL_MANIFEST_DIGEST: "manifest", HANIEL_DATABASE_CONTRACT_DIGEST: "contract",
     HANIEL_DEPLOYMENT_JOURNAL: root + "/deploy", HANIEL_DATABASE_AFFECTED_SERVICES: "test" };
-  const run = (mode) => runDatabaseRelease(mode, { env });
+  const run = (mode, options) => runDatabaseRelease(mode, { env, ...options });
   await run("preflight");
   await run("apply");
   await run("verify");
+  await sql`CREATE SCHEMA custom`;
+  await sql`CREATE ROLE migration_role LOGIN PASSWORD 'test'`;
+  await sql`GRANT CREATE ON DATABASE online_test TO migration_role`;
+  await sql`GRANT CREATE ON SCHEMA public TO migration_role`;
+  await sql`GRANT USAGE, CREATE ON SCHEMA custom TO migration_role`;
+  await sql`ALTER ROLE migration_role SET search_path = custom, public`;
   await sql`CREATE TABLE fixture (body text)`;
   await sql`INSERT INTO fixture SELECT md5(i::text) FROM generate_series(1,1000) i`;
   const manifestPath = root + "/migration-manifest.json";
@@ -54,6 +61,16 @@ test("real release retries cancelled and unrecorded builds", { timeout: 60000 },
     await run("preflight");
     return JSON.parse(await readFile(env.HANIEL_BACKUP_DIR + "/database-release.json"));
   }
+  async function simulateInterruptedApply() {
+    // Simulate loss of the executor before it could journal the failure.
+    const path = env.HANIEL_BACKUP_DIR + "/database-release.json";
+    const journal = JSON.parse(await readFile(path));
+    assert.equal(journal.history.pop().status, "apply_failed");
+    journal.status = "apply_started";
+    journal.revision--;
+    journal.error = null;
+    await writeFile(path, JSON.stringify(journal));
+  }
   await sql`CREATE FUNCTION fail_record() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF EXISTS (SELECT FROM fixture WHERE body = 'fail') THEN RAISE EXCEPTION 'ledger interrupted'; END IF; RETURN NEW; END $$`;
   await sql`CREATE TRIGGER fail_record BEFORE INSERT ON schema_migrations FOR EACH ROW EXECUTE FUNCTION fail_record()`;
   await sql`CREATE ROLE limited`;
@@ -66,28 +83,45 @@ test("real release retries cancelled and unrecorded builds", { timeout: 60000 },
     restricted.release();
   }
   assert.equal((await append("997_online.sql", online)).additive_only, true);
+  const custom = postgres(url.replace("tester:", "migration_role:"), { onnotice() {} });
+  t.after(() => custom.end({ timeout: 1 }));
+  await assert.rejects(run("apply", {
+    sql,
+    async migrationRun() {
+      const [context] = await custom`SELECT current_schema() AS schema`;
+      assert.equal(context.schema, "custom");
+      await buildOnlineIndexes(custom, onlineOperations(extension));
+      throw new Error("extension installed before interruption");
+    },
+  }), /extension installed before interruption/);
+  await simulateInterruptedApply();
   // A pre-existing writer makes the concurrent build wait deterministically.
-  let attempt;
-  await sql.begin(async (writer) => {
-    await writer`INSERT INTO fixture VALUES ('old writer')`;
-    attempt = run("apply").catch(error => error);
-    for (let i = 0; i < 200; i++) {
-      const [build] = await sql`SELECT pid FROM pg_stat_progress_create_index WHERE relid='fixture'::regclass`;
-      if (build) {
-        await sql.begin(async other => {
-          await other`SET LOCAL lock_timeout='1s'`;
-          await other`INSERT INTO fixture VALUES ('concurrent writer')`;
-        });
-        assert.equal((await sql`SELECT count(*) FROM pg_locks WHERE pid=${build.pid} AND locktype='advisory' AND granted`)[0].count, "1");
-        assert.equal((await sql`SELECT pg_try_advisory_xact_lock(260719, 1) AS acquired`)[0].acquired, false);
-        await sql`SELECT pg_cancel_backend(${build.pid})`;
-        return;
+  async function cancelBuild(start, checkLease = true) {
+    let attempt;
+    await sql.begin(async (writer) => {
+      await writer`INSERT INTO fixture VALUES ('old writer')`;
+      attempt = start().catch(error => error);
+      for (let i = 0; i < 200; i++) {
+        const [build] = await sql`SELECT pid FROM pg_stat_progress_create_index WHERE relid='fixture'::regclass`;
+        if (build) {
+          await sql.begin(async other => {
+            await other`SET LOCAL lock_timeout='1s'`;
+            await other`INSERT INTO fixture VALUES ('concurrent writer')`;
+          });
+          if (checkLease) {
+            assert.equal((await sql`SELECT count(*) FROM pg_locks WHERE pid=${build.pid} AND locktype='advisory' AND granted`)[0].count, "1");
+            assert.equal((await sql`SELECT pg_try_advisory_xact_lock(260719, 1) AS acquired`)[0].acquired, false);
+          }
+          await sql`SELECT pg_cancel_backend(${build.pid})`;
+          return;
+        }
+        await delay(25);
       }
-      await delay(25);
-    }
-    assert.fail("concurrent index build did not start");
-  });
-  assert.match(String(await attempt), /canceling statement/);
+      assert.fail("concurrent index build did not start");
+    });
+    assert.match(String(await attempt), /canceling statement/);
+  }
+  await cancelBuild(() => run("apply"));
   const state = async () => (await sql`SELECT indexrelid::int AS oid, indisvalid FROM pg_index WHERE indexrelid='fixture_idx'::regclass`)[0];
   assert.equal((await state()).indisvalid, false);
   assert.equal((await sql`SELECT pg_try_advisory_xact_lock(260719, 1) AS acquired`)[0].acquired, true);
@@ -97,17 +131,12 @@ test("real release retries cancelled and unrecorded builds", { timeout: 60000 },
   await sql`INSERT INTO fixture VALUES ('fail')`;
   await assert.rejects(run("apply"), /ledger interrupted/);
   const built = await state();
-  // Simulate loss of the executor before it could journal the failure.
-  const path = env.HANIEL_BACKUP_DIR + "/database-release.json";
-  const journal = JSON.parse(await readFile(path));
-  assert.equal(journal.history.pop().status, "apply_failed");
-  journal.status = "apply_started";
-  journal.revision--;
-  journal.error = null;
-  await writeFile(path, JSON.stringify(journal));
+  await simulateInterruptedApply();
   assert.equal(built.indisvalid, true);
   await sql`DELETE FROM fixture WHERE body='fail'`;
   await run("apply");
+  const [installed] = await sql`SELECT extnamespace::regnamespace::text AS schema FROM pg_extension WHERE extname = 'pg_trgm'`;
+  assert.equal(installed.schema, "public");
   assert.equal((await state()).indisvalid, true);
   assert.equal((await state()).oid, built.oid);
   await assert.rejects(buildOnlineIndexes(sql, onlineOperations(index.replace("body", "other"))), /Conflicting online index/);
@@ -129,7 +158,41 @@ test("real release retries cancelled and unrecorded builds", { timeout: 60000 },
     await limited`RESET ROLE`;
     limited.release();
   }
-  assert.equal((await append("998_normal.sql", "ALTER TABLE fixture ADD COLUMN IF NOT EXISTS extra text;")).additive_only, true);
+  const repairedIndex = index.replace("fixture_idx", "repaired_idx");
+  await cancelBuild(() => sql.unsafe(repairedIndex), false);
+  const [invalid] = await sql`SELECT indexrelid::int AS oid, indisvalid FROM pg_index WHERE indexrelid='repaired_idx'::regclass`;
+  assert.equal(invalid.indisvalid, false);
+  await append("998_repair.sql", repairedIndex + "\n" + index);
+  await sql`INSERT INTO fixture VALUES ('fail')`;
+  await assert.rejects(run("apply"), /ledger interrupted/);
+  await simulateInterruptedApply();
+  const [repaired] = await sql`SELECT indexrelid::int AS oid, indisvalid FROM pg_index WHERE indexrelid='repaired_idx'::regclass`;
+  assert.equal(repaired.indisvalid, true);
+  assert.notEqual(repaired.oid, invalid.oid);
+  assert.equal((await sql`SELECT migration_id FROM schema_migrations WHERE migration_id = '998_repair.sql'`).length, 0);
+  await sql`DELETE FROM fixture WHERE body='fail'`;
+  await sql`CREATE TABLE unrelated (id int)`;
+  await assert.rejects(run("apply"), /AMBIGUOUS_COMMIT_STATE/);
+  await sql`DROP TABLE unrelated`;
+  await run("apply");
+  await run("verify");
+
+  await append("998_replace.sql", index);
+  await sql`INSERT INTO fixture VALUES ('fail')`;
+  await assert.rejects(run("apply"), /ledger interrupted/);
+  await simulateInterruptedApply();
+  await sql`DELETE FROM fixture WHERE body='fail'`;
+  await sql`DROP INDEX fixture_idx`;
+  await sql.unsafe(index);
+  assert.notEqual((await state()).oid, built.oid);
+  await assert.rejects(run("apply"), /AMBIGUOUS_COMMIT_STATE/);
+  // Restore the interrupted release to a fresh preflight after proving rejection.
+  env.HANIEL_BACKUP_DIR += "-new";
+  await run("preflight");
+  await run("apply");
+  await run("verify");
+
+  assert.equal((await append("998_z_normal.sql", "ALTER TABLE fixture ADD COLUMN IF NOT EXISTS extra text;")).additive_only, true);
   await run("apply");
   await sql`SELECT extra FROM fixture`;
   assert.equal((await append("999_bad.sql", online + " DROP TABLE fixture;")).additive_only, false);

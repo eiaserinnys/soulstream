@@ -7,7 +7,7 @@ at most 63 characters), the explicit public schema and one text column per
 GIN index. Separate statements with semicolons. Omit comments.
 
 ```sql
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
 CREATE INDEX CONCURRENTLY IF NOT EXISTS "example_body_idx"
   ON public."example" USING gin ("body" gin_trgm_ops);
 ```

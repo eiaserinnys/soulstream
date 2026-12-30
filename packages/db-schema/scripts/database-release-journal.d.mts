@@ -8,7 +8,7 @@ export interface DatabaseInventory {
   ledger_count: number;
   object_count?: number;
   object_fingerprint?: string;
-  objects?: Array<{ kind: string; identity: string }>;
+  objects?: Array<{ kind: string; identity: string; index_valid?: boolean | null }>;
 }
 export interface DatabasePlan {
   state: string;
@@ -27,6 +27,7 @@ export interface DatabaseReleaseJournal {
   affected_services: string[];
   additive_only?: boolean;
   existing_online_indexes?: string[];
+  online_retry_fingerprint?: string;
 }
 export function plannedSchemaWorkCount(journal: DatabaseReleaseJournal): number;
 export function requiresQuiescence(journal: DatabaseReleaseJournal): boolean;

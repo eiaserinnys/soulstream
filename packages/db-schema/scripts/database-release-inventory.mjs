@@ -51,7 +51,7 @@ export async function inspectUserObjectInventory(sql) {
         AND nspname !~ '^pg_toast'
         AND nspname !~ '^pg_temp_'
     )
-    SELECT * FROM (
+    SELECT inventory.*, index_state.indisvalid AS index_valid FROM (
       SELECT 'schema'::text AS kind, namespace.nspname::text AS identity,
         namespace.oid::text AS object_oid,
         COALESCE(namespace.nspacl::text, '') AS definition
@@ -474,9 +474,11 @@ export async function inspectUserObjectInventory(sql) {
       FROM pg_statistic_ext statistics
       JOIN all_user_namespaces namespace ON namespace.oid = statistics.stxnamespace
     ) inventory
+    LEFT JOIN pg_index index_state
+      ON index_state.indexrelid = CASE WHEN inventory.kind = 'index' THEN inventory.object_oid::oid END
     ORDER BY kind, identity, object_oid, definition
   `);
-  const canonical = objects.map(canonicalObject);
+  const canonical = objects.map(row => ({ ...canonicalObject(row), index_valid: row.index_valid }));
   const relationCount = canonical.filter((item) => item.kind === "relation").length;
   const routineCount = canonical.filter((item) => item.kind === "routine").length;
   const typeCount = canonical.filter((item) => item.kind === "type").length;

@@ -296,14 +296,20 @@ export async function createDatabaseReleaseJournal({
     const pending = plan.pending.map(migrationIdentity);
     const targets = new Set(plan.pending.flatMap(item => onlineOperations(item.sql) ?? [])
       .filter(op => op.index).map(op => "public." + op.index));
+    const existingTargets = (inventory.objects ?? [])
+      .filter(obj => obj.kind === "index" && targets.has(obj.identity));
+    const invalidTargets = new Set(existingTargets.filter(obj => obj.index_valid === false));
     const journal = {
       schema_version: DATABASE_RELEASE_SCHEMA_VERSION,
       revision: 1,
       ...identity,
       failed_operation: null,
       pre_schema_fingerprint: fingerprintInventory(inventory),
-      ...(targets.size ? { existing_online_indexes: (inventory.objects ?? [])
-        .filter(obj => obj.kind === "index" && targets.has(obj.identity)).map(obj => obj.identity) } : {}),
+      ...(targets.size ? { existing_online_indexes: existingTargets
+        .filter(obj => !invalidTargets.has(obj)).map(obj => obj.identity) } : {}),
+      ...(invalidTargets.size ? { online_retry_fingerprint: canonicalInventoryDigest(
+        inventory.objects.filter(obj => !invalidTargets.has(obj)),
+      ) } : {}),
       pre_object_count: inventoryObjectCount(inventory),
       bootstrap_migrations: bootstrap,
       pending_migrations: pending,
@@ -393,8 +399,8 @@ export function assertDatabaseReleaseIdentity(journal, identity) {
   return journal;
 }
 
-// Only subtract additions from this exact pending plan. The original digest
-// still covers every other object, including OIDs and definitions.
+// Retry may subtract planned additions and planned indexes invalid at preflight.
+// The full preflight fingerprint still gates the first apply.
 function matchesInventory(journal, plan, inventory) {
   if (fingerprintInventory(inventory) === journal.pre_schema_fingerprint) return true;
   if (!inventory.objects || !plan.pending || !sameJson(planIdentity(plan), journal.pre_migration_plan)) return false;
@@ -402,15 +408,16 @@ function matchesInventory(journal, plan, inventory) {
   if (!operations.length) return false;
   const names = new Set(operations.filter(op => op.index).map(op => "public." + op.index));
   for (const identity of journal.existing_online_indexes ?? []) names.delete(identity);
+  const expected = journal.online_retry_fingerprint ?? journal.pre_schema_fingerprint;
   const remaining = inventory.objects.filter(obj => obj.kind !== "index" || !names.has(obj.identity));
-  if (canonicalInventoryDigest(remaining) === journal.pre_schema_fingerprint) return true;
+  if (canonicalInventoryDigest(remaining) === expected) return true;
   if (!operations.some(op => !op.index)) return false;
   const beforeExtension = remaining.filter(({ kind, identity }) => {
     if (kind === "extension") return identity !== "pg_trgm";
     return !(["operator_class", "operator_family"].includes(kind)
       && ["public.gin_trgm_ops", "public.gist_trgm_ops"].includes(identity));
   });
-  return canonicalInventoryDigest(beforeExtension) === journal.pre_schema_fingerprint;
+  return canonicalInventoryDigest(beforeExtension) === expected;
 }
 
 export function classifyLedgerReconciliation(journal, plan, inventory) {
