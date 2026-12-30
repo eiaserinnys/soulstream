@@ -14,6 +14,7 @@ import { registerNodeGitSetupRoutes, type NodeGitSetupRouteOptions } from "./nod
 import { registerAgentContextOverviewRoutes, type AgentContextOverviewRouteOptions } from "./node/agent_context_overview_routes.js";
 import { registerSkillGuidesRoutes, type SkillGuidesRouteOptions } from "./skills/skill_guides_routes.js";
 import { registerPersistentDefaultsRoutes, type PersistentDefaultsRoutes } from "./admin/persistent_defaults_routes.js";
+import { registerNodeResourceAlertRoutes, type NodeResourceAlertRoutes } from "./admin/node_resource_alert_routes.js";
 import { registerAntigravityBackendRoutes, type AntigravityBackendRoutes } from "./admin/antigravity_backend_routes.js";
 import { registerSummarySettingsRoutes, type SummarySettingsRoutes } from "./admin/summary_settings_routes.js";
 import { registerMcpCentralRoutes, type McpCentralRouteOptions } from "./mcp_central/routes.js";
@@ -261,6 +262,7 @@ export type CreateAppOptions = {
   workerAttachmentRoutes?: WorkerAttachmentRouteOptions;
   folderRoutes?: FolderRouteOptions;
   persistentDefaultsRoutes?: PersistentDefaultsRoutes;
+  nodeResourceAlertRoutes?: NodeResourceAlertRoutes;
   modelCatalogRoutes?: ModelCatalogRoutes;
   antigravityBackendRoutes?: AntigravityBackendRoutes;
   backendSetupRoutes?: BackendSetupRoutes;
@@ -557,6 +559,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   }
   if (options.bootstrapRoutes) registerBootstrapRoutes(app);
   if (options.persistentDefaultsRoutes) registerPersistentDefaultsRoutes(app, options.persistentDefaultsRoutes);
+  if (options.nodeResourceAlertRoutes) registerNodeResourceAlertRoutes(app, options.nodeResourceAlertRoutes);
   if (options.modelCatalogRoutes) registerModelCatalogRoutes(app, options.modelCatalogRoutes);
   if (options.antigravityBackendRoutes) registerAntigravityBackendRoutes(app, options.antigravityBackendRoutes);
   if (options.backendSetupRoutes) registerBackendSetupRoutes(app, options.backendSetupRoutes);

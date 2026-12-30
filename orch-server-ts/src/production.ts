@@ -22,6 +22,7 @@ import { isDirectHumanSessionInput, recordDirectHumanSessionInput } from "./card
 import { warnWhenProductionHasNoLogin } from "./auth/first_login_access.js";
 import { SkillLintReportStore } from "./skills/skill_lint_report_store.js";
 import { PersistentDefaultsSettings } from "./settings/persistent_defaults_settings.js";
+import { NodeResourceAlertSettings } from "./settings/node_resource_alert_settings.js";
 import { AntigravityBackendSettings, seedAntigravityBackend } from "./settings/antigravity_backend_settings.js";
 import { SessionIsolationSettings } from "./settings/session_isolation_settings.js";
 import { DefaultExecutionNodeSettings, type DefaultExecutionNodeLookup } from "./settings/default_execution_node_settings.js";
@@ -255,6 +256,7 @@ import {
   PERSISTENT_NODE_CONNECT_SOURCE,
   PersistentNodeConnectNotifier,
 } from "./session/persistent_node_connect_notifier.js";
+import { NodeResourceAlertMonitor } from "./node/resource_alert_monitor.js";
 import { sessionDeliveryInterventionPayload } from
   "./session/session_delivery_intervention_payload.js";
 import { PersistentSessionSettingsService } from "./session/persistent_session_settings_service.js";
@@ -514,6 +516,8 @@ export async function createLiveProductionApplication(
     () => antigravityBackend.enabled(),
   );
   await persistentDefaults.start();
+  const nodeResourceAlertSettings = new NodeResourceAlertSettings(resolveSqlClient, context.warn);
+  await nodeResourceAlertSettings.start();
   const summarySettings = new SummarySettings(resolveSqlClient, persistentDefaults, context.warn);
   const searchDbConnectionFactory = createProductionSearchPool(config.database_url);
   // Keep Cogito SQL contention off the pool used by UI reads and recall.
@@ -780,6 +784,7 @@ export async function createLiveProductionApplication(
   let cardDispatcher: CardDispatcher | undefined;
   let childSessionCheckService: ChildSessionCheckService | undefined;
   let persistentNodeConnectNotifier: PersistentNodeConnectNotifier | undefined;
+  let nodeResourceAlertMonitor: NodeResourceAlertMonitor | undefined;
   let usageSummaryService: UsageSummaryService | undefined;
   let outboundWebhookService: OutboundWebhookService | undefined;
   const nodeCredentialRepository = new SqlNodeCredentialRepository(
@@ -883,6 +888,12 @@ export async function createLiveProductionApplication(
       (events) => backgroundActive ? sessionNotificationSink(events) : undefined,
       (events) => childSessionCheckService?.acceptNodeEvents(events),
       (events) => { if (backgroundActive) persistentNodeConnectNotifier?.acceptNodeEvents(events); },
+      (events) => {
+        if (backgroundActive) {
+          void nodeResourceAlertMonitor?.acceptNodeEvents(events, nodeId => registry.getConnectedNode(nodeId))
+            .catch((error: unknown) => context.warn(warningMessage("node resource alert evaluation failed", error)));
+        }
+      },
       (events) => { if (backgroundActive) outboundWebhookService?.accept(events); },
       (events) => { if (backgroundActive) claudeCentralService?.acceptNodeEvents(events); },
       (events) => { if (backgroundActive) mcpCentralSync?.acceptNodeEvents(events); },
@@ -1642,6 +1653,7 @@ export async function createLiveProductionApplication(
       const owner = await resolveSessionOwner(sessionId);
       return owner ? { team: owner.team, ownerEmail: owner.ownerEmail, purpose: null } : null;
     } },
+    nodeResourceAlertRoutes: { ...adminAccess, service: nodeResourceAlertSettings },
     modelCatalogRoutes: { ...adminAccess, service: modelCatalog, nodes: () => registry.listConnectedNodesAdvertised(), onSaved: () => { void modelPresetSecretSync?.sendAll(); } },
     antigravityBackendRoutes: { ...adminAccess, service: antigravityBackend },
     backendSetupRoutes: { ...adminAccess, backendSetup: providers.adminUsersRoutes.provider.backendSetup, preferences: dbCatalogRepository.userPreferencesRepository,
@@ -1789,6 +1801,11 @@ export async function createLiveProductionApplication(
     defaultPasAgentId: () => config.default_pas_agent_id ?? persistentDefaults.snapshot().persistent_defaults.agent_id,
     getConnectedNode: (nodeId) => registry.getConnectedNode(nodeId),
     deliver: (delivery) => deliverToCaller(delivery, PERSISTENT_NODE_CONNECT_SOURCE),
+    warn: (message) => context.warn(message),
+  });
+  nodeResourceAlertMonitor = new NodeResourceAlertMonitor({
+    config: () => nodeResourceAlertSettings.snapshot(),
+    onAlert: (event) => persistentNodeConnectNotifier?.notifyResourceAlert(event) ?? Promise.resolve(),
     warn: (message) => context.warn(message),
   });
   const maintenanceService = new OrchestratorMaintenanceService({
@@ -2048,6 +2065,7 @@ export async function createLiveProductionApplication(
     }
     summarySettings.close();
     persistentDefaults.close();
+    nodeResourceAlertSettings.close();
     modelCatalog.close();
     antigravityBackend.close();
     sessionIsolationSettings.close();

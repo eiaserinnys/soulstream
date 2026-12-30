@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { NodeRegistryEvent } from "../src/node/registry_types.js";
+import type { NodeResourceAlertEvent } from "../src/node/resource_alert_monitor.js";
 import {
   PERSISTENT_NODE_CONNECT_BOOT_GRACE_MS,
   PERSISTENT_NODE_CONNECT_SETTLE_MS,
@@ -164,6 +165,36 @@ describe("PersistentNodeConnectNotifier", () => {
     await h.advance(PERSISTENT_NODE_CONNECT_SETTLE_MS / 2);
     expect(h.delivered.map((delivery) => delivery.deliveryId.split(":").slice(1, 4).join(":")))
       .toEqual(["node-back:node-back:2", "node-back:node-back:2"]);
+  });
+
+  it("sends resource alerts only to enabled sessions", async () => {
+    const h = harness();
+    const event: NodeResourceAlertEvent = {
+      eventType: "node.resource_threshold_exceeded",
+      eventId: "alert-1",
+      occurredAt: "2026-12-30T00:00:00.000Z",
+      nodeId: "node-a",
+      metric: "cpu",
+      triggerReason: "usage_percent",
+      current: 95,
+      threshold: 90,
+      sustainedSeconds: 180,
+      actualSustainedSeconds: 185,
+      cooldownSeconds: 1800,
+    };
+    await h.service.notifyResourceAlert(event);
+
+    expect(h.delivered.map((delivery) => delivery.callerSessionId)).toEqual(["default-unset", "other-on"]);
+    for (const delivery of h.delivered) {
+      expect(delivery.text.split("\n")[0]).toMatch(/^\[노드 자원 경고\].*node-a/);
+      expect(delivery.text).toContain("CPU");
+      expect(delivery.text).toContain("95");
+      expect(delivery.text).toContain("90");
+      expect(delivery.text).toContain("3분 5초");
+      expect(delivery.text).toContain("30분");
+      expect(delivery.text).toContain("영구 세션 설정의 「노드 연결 상태 알림」이 켜져 있어 보냅니다. 할 일이 없으면 [SILENT]만 답하세요.");
+      expect(delivery.deliveryId).toBe(`node-resource-alert:alert-1:${delivery.callerSessionId}`);
+    }
   });
 
   it("keeps sending to the others when one delivery fails and warns", async () => {
