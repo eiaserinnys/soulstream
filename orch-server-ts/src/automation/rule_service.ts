@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { presets, validateRuleDefinition } from "./catalog.js";
-import { buildThreeFailures } from "./presets.js";
+import { buildLibrarian, buildThreeFailures } from "./presets.js";
 import { createRevision, createRule, updateRule } from "./repository.js";
 import {
   HttpError,
@@ -17,17 +17,33 @@ import {
 } from "./service.js";
 import type { RevisionRow, RuleDefinition, RuleRow, Sql } from "./types.js";
 
-const presetParameterSchema = z.strictObject({
+const threeFailuresParameterSchema = z.strictObject({
   threshold: z.number().int().positive().optional(),
   windowDays: z.number().int().positive().optional(),
   cooldownSeconds: z.number().int().nonnegative().optional(),
   maxPerDay: z.number().int().positive().optional(),
 });
 
-type PresetInput = { id: (typeof presets)[number]; parameters?: z.infer<typeof presetParameterSchema> };
+const librarianParameterSchema = z.strictObject({
+  intervalDays: z.number().int().positive().optional(),
+  extraCooldownSeconds: z.number().int().nonnegative().optional(),
+  cardLimit: z.number().int().positive().optional(),
+  mode: z.enum(["live", "shadow"]).optional(),
+});
+
+type PresetInput =
+  | { id: "three-failures@1"; parameters?: z.infer<typeof threeFailuresParameterSchema> }
+  | { id: "librarian@1"; parameters?: z.infer<typeof librarianParameterSchema> };
+
+function invalidPresetParameters(error: z.ZodError, prefix: string): HttpError {
+  return new HttpError(422, { detail: "Invalid preset parameters", errors: zodIssues(error, prefix) });
+}
 
 function parsePreset(value: unknown, prefix = "preset"): PresetInput {
-  if (value === presets[0]) return { id: value };
+  if (typeof value === "string") {
+    if ((presets as readonly string[]).includes(value)) return { id: value as PresetInput["id"] };
+    throw invalid("Invalid preset", prefix, "Unknown preset");
+  }
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw invalid("Invalid preset", prefix, "Unknown preset");
   }
@@ -35,16 +51,18 @@ function parsePreset(value: unknown, prefix = "preset"): PresetInput {
   if (Object.keys(record).some((key) => key !== "id" && key !== "parameters")) {
     throw invalid("Invalid preset", prefix, "Unknown preset field");
   }
-  if (typeof record.id !== "string" || !(presets as readonly string[]).includes(record.id)) {
+  if (record.id !== "three-failures@1" && record.id !== "librarian@1") {
     throw invalid("Invalid preset", `${prefix}.id`, "Unknown preset");
   }
-  const id = record.id as PresetInput["id"];
-  if (record.parameters === undefined) return { id };
-  const parsed = presetParameterSchema.safeParse(record.parameters);
-  if (!parsed.success) {
-    throw new HttpError(422, { detail: "Invalid preset parameters", errors: zodIssues(parsed.error, `${prefix}.parameters`) });
+  if (record.parameters === undefined) return { id: record.id };
+  if (record.id === "librarian@1") {
+    const parsed = librarianParameterSchema.safeParse(record.parameters);
+    if (!parsed.success) throw invalidPresetParameters(parsed.error, `${prefix}.parameters`);
+    return { id: "librarian@1", parameters: parsed.data };
   }
-  return { id, parameters: parsed.data };
+  const parsed = threeFailuresParameterSchema.safeParse(record.parameters);
+  if (!parsed.success) throw invalidPresetParameters(parsed.error, `${prefix}.parameters`);
+  return { id: "three-failures@1", parameters: parsed.data };
 }
 
 function parseDefinition(value: unknown, prefix = "definition"): RuleDefinition {
@@ -56,7 +74,9 @@ function parseDefinition(value: unknown, prefix = "definition"): RuleDefinition 
 }
 
 function presetDefinition(preset: PresetInput): RuleDefinition {
-  return buildThreeFailures(preset.parameters);
+  return preset.id === "librarian@1"
+    ? buildLibrarian(preset.parameters)
+    : buildThreeFailures(preset.parameters);
 }
 
 const createRuleSchema = z.strictObject({
