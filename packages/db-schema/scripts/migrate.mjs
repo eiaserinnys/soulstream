@@ -282,6 +282,11 @@ async function checkedUpgrade(tx, migrations, env, releaseGate) {
 }
 
 async function recordUpgrade(tx, plan, migrations, releaseId, env) {
+  // Place unqualified migration DDL in the same schema as the ledger.
+  await tx`
+    SELECT set_config('search_path',
+      quote_ident(${plan.schema}::text) || ', ' || current_setting('search_path'), true)
+  `;
   await ensureLedger(tx, plan.schema);
   let pending = plan.pending;
   if (plan.rebase) {

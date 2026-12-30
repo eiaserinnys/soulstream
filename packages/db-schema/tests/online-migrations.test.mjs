@@ -194,9 +194,19 @@ test("real release retries cancelled and unrecorded builds", { timeout: 60000 },
   await run("apply");
   await run("verify");
 
-  assert.equal((await append("998_z_normal.sql", "ALTER TABLE fixture ADD COLUMN IF NOT EXISTS extra text;")).additive_only, true);
+  const ordinary = "ALTER TABLE fixture ADD COLUMN IF NOT EXISTS extra text;\n"
+    + "CREATE TABLE IF NOT EXISTS migration_fixture (id int);";
+  assert.equal((await append("998_z_normal.sql", ordinary)).additive_only, true);
   await run("apply");
+  await run("verify");
   await sql`SELECT extra FROM fixture`;
+  const [placement] = await sql`
+    SELECT to_regclass('public.migration_fixture') IS NOT NULL AS installed,
+      to_regclass('custom.migration_fixture') IS NOT NULL AS role_default
+  `;
+  assert.equal(placement.installed, true);
+  assert.equal(placement.role_default, false);
+  await sql`SELECT id FROM migration_fixture`;
   assert.equal((await append("999_bad.sql", online + " DROP TABLE fixture;")).additive_only, false);
   await assert.rejects(run("apply"));
 });
