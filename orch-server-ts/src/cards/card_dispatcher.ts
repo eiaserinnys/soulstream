@@ -9,6 +9,7 @@ import { isExplicitSessionStop } from "@soulstream/wire-schema/session-stop";
 import { recoveryDeliveryId, resumeInterruptedCards } from "./card_interruption_recovery.js";
 import { cardAttachmentPaths } from "./card_attachment_paths.js";
 import { blockAssigneeError, isAssigneeError, isRecoverableAssigneeInterruption } from "./card_assignee_error.js";
+import { classifyWorkFailure } from "../automation/work_failure.js";
 import { cardQuestionDeliveryTarget, type CardChangeDelivery } from "./card_change_notification.js";
 import type { CardNoticeKind, RegisteredCardNotice } from "./card_notice_registration.js";
 import { buildCardStatusReminder, buildStalledAction, buildOwnerSilentAction, hasLiveWork, isRunningStatus, STALLED_BLOCK_TARGET, MAX_REMINDERS_PER_TICK, type CardReminderFacts } from "./card_status_reminder.js";
@@ -165,7 +166,7 @@ export class CardDispatcher {
         if (!(await this.options.repository.terminationReceivedAfterStatus(card.id, sessionId, Number(session.termination_event_id)))) return;
         if (isRecoverableAssigneeInterruption(session)
             && await this.options.repository.recoveryDeliveryState(sessionId, recoveryDeliveryId(card.id, sessionId)) !== "exhausted") return;
-        await blockAssigneeError(cards, card, session, this.options.warn);
+        await blockAssigneeError(cards, card, session, this.options.warn, undefined, classifyWorkFailure(session));
     }
     acceptMutation(change: CardMutationChange): void {
         if (change.result.idempotent)

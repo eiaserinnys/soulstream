@@ -1,5 +1,6 @@
 import type { CardControlPlaneService } from "./card_control_plane_service.js";
 import type { CardRow } from "./control_plane/card_types.js";
+import type { WorkFailure } from "../automation/work_failure.js";
 
 export function isAssigneeError(session: Readonly<Record<string, unknown>>): boolean {
   const eventId = Number(session.termination_event_id);
@@ -22,7 +23,7 @@ export function isRecoverableAssigneeInterruption(session: Readonly<Record<strin
 
 export async function blockAssigneeError(
   cards: CardControlPlaneService, card: CardRow, session: Readonly<Record<string, unknown>>,
-  warn: (message: string) => void, reason?: string,
+  warn: (message: string) => void, reason?: string, workFailure?: WorkFailure | null,
 ): Promise<void> {
   const detail = typeof session.termination_detail === "string" && session.termination_detail
     ? `: ${session.termination_detail.slice(0, 200)}` : "";
@@ -30,7 +31,7 @@ export async function blockAssigneeError(
   const blockedDetail = auth ? "제공업체 로그인이 만료되었습니다. 다시 로그인하면 자동으로 이어집니다." : reason ?? `담당 세션이 오류로 끝났습니다(${session.termination_reason ?? null})${detail}`;
   try {
     await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id, status: "blocked",
-      blockedKind: "no_report", blockedDetail, expectedVersion: card.version });
+      blockedKind: "no_report", blockedDetail, expectedVersion: card.version, workFailure: workFailure ?? null });
   } catch (error) {
     warn(`card ${card.id} assignee error block skipped: ${String(error)}`);
     return;

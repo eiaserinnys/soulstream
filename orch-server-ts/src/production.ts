@@ -197,6 +197,9 @@ import { createLivePushRegistrationRepository } from "./runtime/live_push_regist
 import { createLiveUiEventRepository } from "./runtime/live_ui_event_repository.js";
 import { createPageUpdatedEmitter } from "./runtime/page_updated_broadcaster.js";
 import { createCardDispatchRuntime } from "./cards/card_dispatch_runtime.js";
+import { AutomationEngine } from "./automation/engine.js";
+import { createAutomationRuntime } from "./automation/runtime.js";
+import type { Sql as AutomationSql } from "./automation/types.js";
 import { CardDispatchRepository } from "./cards/card_dispatch_repository.js";
 import { cardNotificationRecipients } from "./cards/card_question_board.js";
 import { cardAllowedFolderIds, cardRouteErrorResponse } from "./cards/card_route_body.js";
@@ -1245,6 +1248,16 @@ export async function createLiveProductionApplication(
     },
     onFolderHeaderUpdated:()=>broadcastCatalogSnapshot(providers.folderRoutes.provider,runtimeServices.sessionBroadcaster)});
   cardDispatcher=cardDispatchRuntime.dispatcher;
+  const automationRuntime = createAutomationRuntime({
+    sql: liveSql as unknown as AutomationSql,
+    engine: new AutomationEngine({
+      sql: liveSql as unknown as AutomationSql,
+      cards: async () => cardDispatchRuntime.serviceProvider(),
+      warn: (message) => context.warn(`automation: ${message}`),
+    }),
+    warn: (message) => context.warn(`automation: ${message}`),
+  });
+  cardDispatchRuntime.setAutomationRuntime(automationRuntime);
   const recurringJobService = new RecurringJobService({
     repository: recurringJobRepository,
     validateTarget: createRecurringJobTargetValidator({
@@ -1282,7 +1295,9 @@ export async function createLiveProductionApplication(
     environment: config.environment,
     nodeCredentials: nodeCredentialStore,
     onError: (error, operation) => context.warn(warningMessage(`recurring jobs ${operation}`, error)),
-    onTick:()=>cardDispatchRuntime.dispatcher.tick(),
+    onTick: async () => {
+      await Promise.all([cardDispatchRuntime.dispatcher.tick(), automationRuntime.tick()]);
+    },
   });
   recurringJobScheduler = recurringJobWiring.scheduler;
   let externalEventsTarget: ExternalEventsService | undefined;
@@ -1944,6 +1959,7 @@ export async function createLiveProductionApplication(
         await claudeCentralService?.stop();
       });
       await runStopStep("dispatcher.pause", () => cardDispatchRuntime.dispatcher.pause());
+      await runStopStep("automationRuntime", () => automationRuntime.stop());
       await runStopStep("turnSummary.drain", () => turnSummaryPipeline?.drain());
       await runStopStep("eventSearchOutbox.drain", async () => {
         eventSearchOutboxWorker.stop();
@@ -2019,6 +2035,7 @@ export async function createLiveProductionApplication(
         await claudeCentralService?.stop();
       });
       await runShutdownStep("card_dispatch_drain", () => cardDispatchRuntime.dispatcher.drain());
+      await runShutdownStep("automation_runtime_stop", () => automationRuntime.stop());
       await runShutdownStep("turn_summary_drain", () => turnSummaryPipeline?.drain());
       eventSearchOutboxWorker.stop();
       await eventSearchOutboxWorker.drain();

@@ -1,5 +1,6 @@
 import { hasPendingSessionModelFallback } from "@soulstream/wire-schema/model-preset-fallbacks";
 import { blockAssigneeError, isRecoverableAssigneeInterruption } from "./card_assignee_error.js";
+import { classifyWorkFailure } from "../automation/work_failure.js";
 import type { CardDispatcherOptions } from "./card_dispatcher.js";
 import { buildCardStatus } from "./card_prompt.js";
 
@@ -28,7 +29,7 @@ export async function resumeInterruptedCards(options: Pick<CardDispatcherOptions
 
       const deliveryId = recoveryDeliveryId(card.id, sessionId);
       const state = await repository.recoveryDeliveryState(sessionId, deliveryId);
-      if (state === "exhausted") await blockAssigneeError(cards, card, owner, options.warn);
+      if (state === "exhausted") await blockAssigneeError(cards, card, owner, options.warn, undefined, classifyWorkFailure(owner));
       if (state !== "missing") continue;
       const target = options.resolveTarget({ ...card, node_id: owner.node_id, assignee_agent_id: owner.agent_id }, owner.model_preset);
       if (!target.available) continue;
