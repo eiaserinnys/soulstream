@@ -10,6 +10,7 @@ import { RunnerProcessDispatcher } from
 import { createRunnerPhaseObservation } from
   "../../src/runner/runner_phase_observation.js";
 import { runnerProcessPaths } from "../../src/runner/runner_process_paths.js";
+import { writeRunnerRegistrationIdentity } from "../../src/runner/runner_registration_identity.js";
 import { RunnerSocketEndpoint } from "../../src/runner/runner_socket_endpoint.js";
 import { RunnerSqliteEventOutbox } from "../../src/runner/sqlite_event_outbox.js";
 import { RunnerSqliteLifecycle } from "../../src/runner/sqlite_runner_lifecycle.js";
@@ -32,6 +33,17 @@ describe("recovery dispatcher phase observation", () => {
       directories.push(stateDirectory);
       const paths = runnerProcessPaths(stateDirectory, "session-a");
       await mkdir(paths.sessionDirectory, { recursive: true });
+      const registrationId = "registration-a";
+      if (mode !== "offline") {
+        await writeRunnerRegistrationIdentity(paths.sessionDirectory, {
+          schemaVersion: 1,
+          registrationId,
+          sessionId: "session-a",
+          codeSha: "sha-a",
+          pid: 1001,
+          startIdentity: "start-1001",
+        });
+      }
       const writer = await RunnerSqliteEventOutbox.create(paths.databasePath, {
         sessionId: "session-a",
       });
@@ -82,7 +94,7 @@ describe("recovery dispatcher phase observation", () => {
           ? null
           : {
             pid: 1001,
-            registrationId: "registration-a",
+            registrationId,
             paths,
             config: {} as never,
             adopted: true,
