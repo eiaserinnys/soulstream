@@ -12,6 +12,7 @@ import {
   type AgentProfileExecutionPatch,
 } from "@soulstream/agent-profile-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
+import { isResultForm, type ResultForm } from "../summary-agent/result_form.js";
 import type { AuditEntry } from "../audit/audit_writer.js";
 import { requestAuditChannel } from "../audit/request_audit_channel.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -40,6 +41,8 @@ export type AgentToolRestrictions = {
 
 export type AgentProfileRecord = AgentToolRestrictions & Partial<AgentProfileExecution> & {
   readonly agentId: string;
+  readonly summaryMode?: boolean;
+  readonly summaryResultForm?: ResultForm | null;
   readonly ownerUserId?: string | null;
   readonly ownerDisplayName?: string | null;
   readonly name: string;
@@ -59,6 +62,8 @@ export type AgentProfileRecord = AgentToolRestrictions & Partial<AgentProfileExe
 };
 
 export type AgentProfileWrite = AgentToolRestrictions & AgentProfileExecution & {
+  readonly summaryMode?: boolean;
+  readonly summaryResultForm?: ResultForm | null;
   readonly agentId: string;
   readonly name: string;
   readonly contextBundles: readonly string[];
@@ -77,6 +82,8 @@ export type AgentProfilePatch = Partial<AgentToolRestrictions> & AgentProfileExe
   readonly aliases?: readonly AgentAlias[];
   readonly expectedVersion: number | null;
 };
+
+export class SummaryConfigError extends Error {}
 
 export type AgentProfileActor = Pick<AuditEntry, "userId" | "channel">;
 
@@ -205,6 +212,15 @@ export function registerAgentProfileRoutes(
   });
 
   app.put<{ Params: AgentParams }>("/api/agent-profiles/:agent_id", async (request, reply) => {
+    const body = isRecord(request.body) ? request.body : {};
+    const mode = body.summary_mode;
+    const form = body.summary_result_form;
+    if (mode !== undefined && typeof mode !== "boolean") {
+      return reply.code(400).send({ detail: "summary_mode must be a boolean" });
+    }
+    if (form !== undefined && form !== null && !isResultForm(form)) {
+      return reply.code(400).send({ detail: "Invalid summary_result_form" });
+    }
     const toolRestrictions = parseToolRestrictions(request.body);
     if (!toolRestrictions.ok) return reply.code(400).send({ detail: toolRestrictions.error });
     const overrides = parseNodeOverrides(request.body);
@@ -220,7 +236,7 @@ export function registerAgentProfileRoutes(
       return reply.code(422).send({ detail: `unknown context bundles: ${unknownBundles.join(", ")}` });
     }
     try {
-      return reply.send(projectProfile(await options.repository.put(parsed.value, await actor(request)), bundlesById));
+      return reply.send(projectProfile(await options.repository.put({ ...parsed.value, summaryMode: mode, summaryResultForm: form }, await actor(request)), bundlesById));
     } catch (error) {
       return sendRepositoryError(reply, error);
     }
@@ -280,6 +296,8 @@ function projectProfile(
   return {
     agent_id: profile.agentId,
     name: profile.name,
+    summary_mode: profile.summaryMode ?? false,
+    summary_result_form: profile.summaryResultForm ?? null,
     owner_user_id: profile.ownerUserId ?? null,
     owner_display_name: profile.ownerDisplayName ?? null,
     context_bundles: profile.contextBundles,
@@ -522,6 +540,7 @@ export function detectPortraitMime(data: Buffer): SupportedPortraitMime | null {
 }
 
 function sendRepositoryError(reply: FastifyReply, error: unknown): FastifyReply {
+  if (error instanceof SummaryConfigError) return reply.code(400).send({ detail: error.message });
   if (error instanceof AgentProfileVersionConflictError) {
     return reply.code(409).send({ detail: error.message, code: "agent_profile_version_conflict" });
   }

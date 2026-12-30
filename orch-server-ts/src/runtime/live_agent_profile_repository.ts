@@ -1,5 +1,7 @@
+import { isDeepStrictEqual } from "node:util";
+import { isResultForm } from "../summary-agent/result_form.js";
 import { recordChange } from "../audit/audit_writer.js";
-import { type AgentProfileActor, type AgentProfileRecord, type AgentProfileRepository, type AgentProfileWrite, AgentProfileVersionConflictError } from "../node/agent_profile_routes.js";
+import { type AgentProfileActor, type AgentProfileRecord, type AgentProfileRepository, type AgentProfileWrite, AgentProfileVersionConflictError, SummaryConfigError } from "../node/agent_profile_routes.js";
 import type { AgentPortraitRepository } from "../node/agent_portrait_model.js";
 import { optionalRead, type LiveDbSqlResolver, type LivePostgresSql } from "./live_db_sql.js";
 
@@ -26,7 +28,7 @@ export function createLiveAgentProfileRepository(
       const rows = await optionalRead(async () => (await sqlResolver.resolveSql())`
         SELECT p.agent_id, p.name, p.context_bundles, p.atom_contexts, p.default_preset, p.reasoning_effort, p.aliases,
           p.allowed_tools, p.disallowed_tools, p.claude_permission_mode, p.backend, p.model, p.max_turns, p.context_scope,
-          p.claude_auto_memory_enabled, p.allow_host_and_knowledge, p.requires_trusted_execution, p.env, p.mcp_profile, p.agents_sdk, p.always_load_tools,
+          p.claude_auto_memory_enabled, p.allow_host_and_knowledge, p.summary_mode, p.summary_result_form, p.requires_trusted_execution, p.env, p.mcp_profile, p.agents_sdk, p.always_load_tools,
           p.owner_user_id, u.display_name AS owner_display_name, p.version, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('node_id', b.node_id, 'workspace_dir', b.workspace_dir, 'overrides', b.overrides) ORDER BY b.node_id)
           FROM agent_profile_node_bindings b WHERE b.agent_id = p.agent_id), '[]'::jsonb) AS node_bindings
         FROM agent_profiles p LEFT JOIN users u ON u.id = p.owner_user_id ORDER BY p.agent_id ASC
@@ -41,7 +43,7 @@ export function createLiveAgentProfileRepository(
       const rows = await optionalRead(async () => (await sqlResolver.resolveSql())`
         SELECT p.agent_id, p.name, p.context_bundles, p.atom_contexts, p.default_preset, p.reasoning_effort, p.aliases,
           p.allowed_tools, p.disallowed_tools, p.claude_permission_mode, p.backend, p.model, p.max_turns, p.context_scope,
-          p.claude_auto_memory_enabled, p.allow_host_and_knowledge, p.requires_trusted_execution, p.env, p.mcp_profile, p.agents_sdk, p.always_load_tools,
+          p.claude_auto_memory_enabled, p.allow_host_and_knowledge, p.summary_mode, p.summary_result_form, p.requires_trusted_execution, p.env, p.mcp_profile, p.agents_sdk, p.always_load_tools,
           p.owner_user_id, u.display_name AS owner_display_name, p.version, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('node_id', b.node_id, 'workspace_dir', b.workspace_dir, 'overrides', b.overrides) ORDER BY b.node_id)
           FROM agent_profile_node_bindings b WHERE b.agent_id = p.agent_id), '[]'::jsonb) AS node_bindings
         FROM agent_profiles p LEFT JOIN users u ON u.id = p.owner_user_id WHERE p.agent_id = ${agentId} LIMIT 1
@@ -53,7 +55,20 @@ export function createLiveAgentProfileRepository(
       const sql = await sqlResolver.resolveSql();
       if (!sql.begin) throw new Error("profile writes require transactions");
       const row = await sql.begin(async (tx) => {
-        const rows = input.expectedVersion === null ? await insertProfile(tx, input, actor?.userId ?? null) : await updateProfile(tx, input);
+        const [previous] = input.expectedVersion === null ? [] : await tx`SELECT summary_mode, summary_result_form FROM agent_profiles
+          WHERE agent_id = ${input.agentId} AND version = ${input.expectedVersion} FOR UPDATE`;
+        if (input.expectedVersion !== null && !previous) throw new AgentProfileVersionConflictError(input.agentId);
+        const summaryMode = input.summaryMode ?? (previous?.summary_mode === true);
+        const previousForm = jsonValue(previous?.summary_result_form);
+        const form = input.summaryResultForm === undefined ? previousForm : input.summaryResultForm;
+        if ((form !== null && !isResultForm(form)) || (summaryMode && form === null)) {
+          throw new SummaryConfigError("Summary mode requires a valid result form");
+        }
+        if (summaryMode && input.allow_host_and_knowledge) {
+          throw new SummaryConfigError("Summary mode and Sandbox all are mutually exclusive");
+        }
+        const write = { ...input, summaryMode, summaryResultForm: form };
+        const rows = input.expectedVersion === null ? await insertProfile(tx, write, actor?.userId ?? null) : await updateProfile(tx, write);
         if (!rows[0]) throw new AgentProfileVersionConflictError(input.agentId);
         if (input.expectedVersion === null && actor?.userId) {
           await tx`
@@ -86,6 +101,13 @@ export function createLiveAgentProfileRepository(
         }
         const row = rows[0];
         if (actor) await auditProfile(tx, actor, row, input.expectedVersion === null ? "create" : "update");
+        if (summaryMode !== (previous?.summary_mode === true) || !isDeepStrictEqual(form, previousForm)) {
+          await recordChange(tx, {
+            ...actor, channel: actor?.channel ?? "system", action: "summary.config.update",
+            agentProfileId: input.agentId, itemKind: "agent_profile", itemId: input.agentId,
+            itemTitle: input.name, itemVersion: Number(row.version),
+          });
+        }
         const [owner] = row.owner_user_id ? await tx`SELECT display_name FROM users WHERE id = ${row.owner_user_id}` : [];
         return { ...row, owner_display_name: owner?.display_name, node_bindings: input.node_bindings };
       });
@@ -116,16 +138,16 @@ async function insertProfile(sql: LivePostgresSql, input: AgentProfileWrite, own
   return sql`
     INSERT INTO agent_profiles (agent_id, name, context_bundles, atom_contexts, default_preset, reasoning_effort, aliases,
       allowed_tools, disallowed_tools, claude_permission_mode, backend, model, max_turns, context_scope,
-      claude_auto_memory_enabled, allow_host_and_knowledge, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, owner_user_id, created_by_user_id)
+      claude_auto_memory_enabled, allow_host_and_knowledge, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, summary_mode, summary_result_form, owner_user_id, created_by_user_id)
     VALUES (${input.agentId}, ${input.name}, ${sql.json(input.contextBundles)}, ${sql.json(input.atomContexts)},
       ${input.defaultPreset}, ${input.reasoning_effort ?? null}, ${sql.json(input.aliases)}, ${input.allowedTools === null ? null : sql.json(input.allowedTools)},
       ${input.disallowedTools === null ? null : sql.json(input.disallowedTools)}, ${input.claudePermissionMode},
       ${input.backend}, ${input.model}, ${input.max_turns}, ${input.context_scope}, ${input.claude_auto_memory_enabled},
       ${input.allow_host_and_knowledge ?? false}, ${input.requires_trusted_execution}, ${input.env === null ? null : sql.json(input.env)}, ${input.mcp_profile},
-      ${input.agents_sdk === null ? null : sql.json(input.agents_sdk)}, ${input.always_load_tools === null ? null : sql.json(input.always_load_tools)}, ${ownerUserId}, ${ownerUserId})
+      ${input.agents_sdk === null ? null : sql.json(input.agents_sdk)}, ${input.always_load_tools === null ? null : sql.json(input.always_load_tools)}, ${input.summaryMode}, ${input.summaryResultForm === null ? null : sql.json(input.summaryResultForm)}, ${ownerUserId}, ${ownerUserId})
     ON CONFLICT (agent_id) DO NOTHING RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, reasoning_effort, aliases, allowed_tools, disallowed_tools,
       claude_permission_mode, backend, model, max_turns, context_scope, claude_auto_memory_enabled,
-      allow_host_and_knowledge, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, owner_user_id, version, created_at, updated_at
+      allow_host_and_knowledge, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, summary_mode, summary_result_form, owner_user_id, version, created_at, updated_at
   `;
 }
 
@@ -141,16 +163,20 @@ async function updateProfile(sql: LivePostgresSql, input: AgentProfileWrite) {
       requires_trusted_execution = ${input.requires_trusted_execution}, env = ${input.env === null ? null : sql.json(input.env)},
       mcp_profile = ${input.mcp_profile}, agents_sdk = ${input.agents_sdk === null ? null : sql.json(input.agents_sdk)},
       always_load_tools = ${input.always_load_tools === null ? null : sql.json(input.always_load_tools)},
+      summary_mode = ${input.summaryMode},
+      summary_result_form = ${input.summaryResultForm === null ? null : sql.json(input.summaryResultForm)},
       version = version + 1, updated_at = NOW()
     WHERE agent_id = ${input.agentId} AND version = ${input.expectedVersion} RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, reasoning_effort, aliases, allowed_tools, disallowed_tools,
       claude_permission_mode, backend, model, max_turns, context_scope, claude_auto_memory_enabled,
-      allow_host_and_knowledge, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, owner_user_id, version, created_at, updated_at
+      allow_host_and_knowledge, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, summary_mode, summary_result_form, owner_user_id, version, created_at, updated_at
   `;
 }
 
 function mapProfile(row: Record<string, unknown>): AgentProfileRecord {
   return {
     agentId: String(row.agent_id), name: String(row.name),
+    summaryMode: row.summary_mode === true,
+    summaryResultForm: jsonValue(row.summary_result_form) as AgentProfileRecord["summaryResultForm"],
     ownerUserId: typeof row.owner_user_id === "string" ? row.owner_user_id : null,
     ownerDisplayName: typeof row.owner_display_name === "string" ? row.owner_display_name : null,
     contextBundles: arrayValue(row.context_bundles) as AgentProfileRecord["contextBundles"],
