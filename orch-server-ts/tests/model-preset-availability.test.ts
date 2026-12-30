@@ -999,6 +999,7 @@ describe("OpenCode Go preset availability", () => {
 
   it("resolves the weekly headroom from the collector-shaped sample", () => {
     const availability = goAvailability();
+    expect(availability.usage_provider).toBe("opencode_go");
 
     expect(availability).toMatchObject({
       id: "deepseek-uniform-4.1",

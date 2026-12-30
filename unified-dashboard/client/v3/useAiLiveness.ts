@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { deriveAiLiveness, type AiLivenessInput, type AiLivenessState } from "@seosoyoung/soul-ui";
+import { fetchNodeModelPresets } from "@seosoyoung/soul-ui/shared/model-presets";
+import type { ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
+import { adminTranslation } from "../components/config/admin-translation";
 import { useUsageSummary } from "../hooks/useUsageSummary";
 import { useOrchestratorStore } from "../store/orchestrator-store";
 
@@ -12,22 +15,67 @@ export function isCriticalAiState(state: AiLivenessState) {
 const noCards: AiLivenessInput["cards"] = [];
 
 export function useAiLiveness(email: string | null | undefined, isAdmin: boolean, cards = noCards) {
+  const scopeKey = `${window.location.origin}|${email ?? "anonymous"}`;
   const { summary } = useUsageSummary({
     enabled: email !== undefined,
     nodeId: null,
-    scopeKey: `${window.location.origin}|${email ?? "anonymous"}`,
+    scopeKey,
   });
   const nodes = useOrchestratorStore(state => state.nodes);
   const connection = useOrchestratorStore(state => state.connectionStatus);
   const [, reevaluate] = useState(0);
-  const liveness = summary && connection !== "connecting" ? deriveAiLiveness({
+  const connectedNodeIds = useMemo(() => new Set([...nodes.values()].filter(node => node.status === "connected").map(node => node.nodeId)), [nodes]);
+  const targetedNodes = useMemo(() => {
+    const targets = new Set<string>();
+    if (email !== undefined && summary) {
+      for (const card of cards) {
+        if (card.status !== "queued" && card.status !== "running") continue;
+        const nodeId = card.nodeId ?? card.assigneeAgent?.nodeId;
+        const preset = card.modelPreset ?? card.assigneeAgent?.modelPreset;
+        if (nodeId && preset && connectedNodeIds.has(nodeId)) targets.add(nodeId);
+      }
+    }
+    return targets;
+  }, [cards, connectedNodeIds, email, summary]);
+  const lookup = useMemo(() => ({
+    requestedNodes: new Set<string>(),
+    results: new Map<string, ModelPresetAvailability[]>(),
+    controller: null as AbortController | null,
+  }), [scopeKey, email, isAdmin]);
+  useEffect(() => {
+    const controller = new AbortController();
+    lookup.controller = controller;
+    return () => {
+      controller.abort();
+      lookup.requestedNodes.clear();
+    };
+  }, [lookup]);
+  useEffect(() => {
+    const signal = lookup.controller?.signal;
+    for (const nodeId of targetedNodes) {
+      if (lookup.requestedNodes.has(nodeId)) continue;
+      lookup.requestedNodes.add(nodeId);
+      void fetchNodeModelPresets(nodeId, adminTranslation(), fetch, signal)
+        .then(result => {
+          if (signal?.aborted) return;
+          lookup.results.set(nodeId, result);
+          reevaluate(value => value + 1);
+        })
+        .catch(error => {
+          if (!signal?.aborted) console.warn("Could not resolve AI liveness presets", error);
+        });
+    }
+  }, [targetedNodes, lookup]);
+
+  const liveness = email !== undefined && summary && connection !== "connecting" ? deriveAiLiveness({
     summary,
-    connectedNodeIds: new Set([...nodes.values()].filter(node => node.status === "connected").map(node => node.nodeId)),
+    connectedNodeIds,
     isAdmin,
     nowMs: Date.now(),
     cards,
-    providerForPreset: (_nodeId, preset) => {
-      const backend = preset.startsWith("opencode-go") ? "opencode_go" : preset.split("-")[0];
+    providerForPreset: (nodeId, presetId) => {
+      const preset = lookup.results.get(nodeId)?.find(candidate => candidate.id === presetId);
+      const backend = preset?.usage_provider === undefined ? preset?.backend : preset.usage_provider;
       if (backend === "claude" || backend === "codex" || backend === "antigravity" || backend === "opencode_go") return backend;
     },
   }) : null;

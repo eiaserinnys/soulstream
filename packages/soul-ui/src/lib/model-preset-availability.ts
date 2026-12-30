@@ -1,5 +1,7 @@
 import type { Language, Translate } from "../../../i18n/src/languages";
 
+import type { UsageSummaryProviderName } from "./usage-summary";
+
 interface WeeklyHeadroom {
   status: "ok" | "stale" | "unavailable";
   headroom: number | null;
@@ -15,6 +17,7 @@ export interface ModelPresetAvailability {
   id: string;
   label: string;
   backend: string;
+  usage_provider?: UsageSummaryProviderName | null;
   available: boolean;
   reason: string | null;
   reason_label: string | null;

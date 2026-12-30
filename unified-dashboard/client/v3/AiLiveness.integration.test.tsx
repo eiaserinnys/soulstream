@@ -17,7 +17,7 @@ const node = {
 };
 const nodes = new Map([[node.nodeId, node]]);
 const connectivity = { ready: true, connectedNodeIds: new Set(nodes.keys()) };
-const queuedCard = { nodeId: "local", status: "queued", modelPreset: "claude-opus" };
+const queuedCard = { nodeId: "local", status: "queued", modelPreset: "custom-preset" };
 
 function snapshot(auth_state: "needs_relogin" | "ok"): UsageSummarySnapshot {
   return {
@@ -49,6 +49,8 @@ it.each([true, false])("recovers the cockpit and Settings warning together (admi
   enableReactAct();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal("EventSource", UsageStreamFixture);
+  const request = vi.fn(async (_input: RequestInfo | URL) => Response.json({ model_presets: [{ id: "custom-preset", backend: "claude" }] }));
+  vi.stubGlobal("fetch", request);
   UsageStreamFixture.connections = [];
   useOrchestratorStore.setState({ nodes, connectionStatus: "connected" });
   const view = createDomView();
@@ -68,6 +70,8 @@ it.each([true, false])("recovers the cockpit and Settings warning together (admi
     await act(async () => stream.snapshot(snapshot("needs_relogin")));
     const pill = view.container.querySelector<HTMLButtonElement>('button[data-ai-state="not_authenticated"]')!;
     expect(pill.textContent).toContain("1");
+    expect(request.mock.calls.filter(([url]) => String(url).endsWith("/model-presets"))).toHaveLength(1);
+    expect(request).toHaveBeenCalledWith("/api/nodes/local/model-presets", expect.anything());
     expect(view.container.querySelector('[data-testid="ai-critical-dot"]')).not.toBeNull();
     await act(async () => pill.click());
     const popup = document.querySelector(".v3-cockpit-ai-popup")!;
@@ -80,6 +84,7 @@ it.each([true, false])("recovers the cockpit and Settings warning together (admi
     await act(async () => stream.snapshot(snapshot("ok")));
     expect(view.container.querySelector('button[data-ai-state="authenticated"]')).not.toBeNull();
     expect(view.container.querySelector('[data-testid="ai-critical-dot"]')).toBeNull();
+    expect(request.mock.calls.filter(([url]) => String(url).endsWith("/model-presets"))).toHaveLength(1);
   } finally {
     await view.dispose();
   }
