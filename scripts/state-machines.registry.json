@@ -348,6 +348,12 @@
       "note": "카드 연결이 반응할 상대 카드 상태를 적는 설정 칸이라 이 표에는 전이가 없다"
     },
     {
+      "id": "summary-invocations-status",
+      "kind": "value",
+      "store": "pg:summary_invocations.status",
+      "note": "요약 호출 결과를 저장하는 칸이며 상태 값과 쓰기 동작은 실행 기능에서 정의한다"
+    },
+    {
       "id": "handovers-atom-state",
       "kind": "sql",
       "store": "pg:handovers.atom_state",

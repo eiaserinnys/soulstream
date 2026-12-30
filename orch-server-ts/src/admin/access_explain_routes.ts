@@ -1,3 +1,4 @@
+import { VERIFIED_SANDBOX_BACKENDS } from "@soulstream/wire-schema/sandbox-backends";
 import { supportsExecutionTier } from "../session/session_command_router.js";
 import { canUseProfile, readProfileUsePolicy, readProfileUseResources } from "../session/profile_use_policy.js";
 import { resolveAgentEffectivePermission, resolveAgentProfilePermission } from "../session/agent_effective_permission.js";
@@ -148,7 +149,7 @@ export function registerAccessExplainRoutes(app: FastifyInstance, provider: Pick
         const computers = disabled ? [] : connectedNodes().filter(node =>
           node.supportedBackends.includes(backendId) && supportsExecutionTier(node.capabilities, tier, backendId)
         ).map(node => node.nodeId);
-        const adminOnly = !disabled && !supportsExecutionTier({non_admin_sandbox_v1: true}, tier, backendId);
+        const adminOnly = !disabled && tier === "restricted" && !VERIFIED_SANDBOX_BACKENDS.includes(backendId);
         return { ...result, sandbox: { computers, adminOnly } };
       }
 

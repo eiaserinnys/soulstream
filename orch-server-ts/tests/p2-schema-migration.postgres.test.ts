@@ -272,7 +272,7 @@ it("preserves existing role entries and only allows view on delegated Settings p
     expect(before.length).toBeGreaterThan(0);
     await sql.unsafe(migration("048_settings_page_grants.sql"));
     await sql.unsafe(migration("058_agent_teams.sql"));
-    await sql.unsafe(migration("068_usage_payer_attribution.sql"));
+    await sql.unsafe(migration("069_usage_payer_attribution.sql"));
     expect(await constraints()).toEqual(fresh);
     expect(await sql`SELECT * FROM role_entries ORDER BY id`).toEqual(
       before.map(row => ({ ...row, settings_id: null })),
@@ -744,7 +744,7 @@ it("upgrades existing grants and handovers to empty agent teams and preserves te
     });
     const before = await rows();
     await apply("migrations/058_agent_teams.sql");
-    await apply("migrations/068_usage_payer_attribution.sql");
+    await apply("migrations/069_usage_payer_attribution.sql");
     expect(await shape()).toEqual(fresh);
     expect(await rows()).toEqual({
       ...before, grants: before.grants.map(row => ({ ...row, agent_team_id: null })),
@@ -976,8 +976,8 @@ it.each(["fresh", "upgraded"])("supports usage attribution on the %s schema", as
     const before = await grants();
     expect(before.some(row => row.settings_id === "usage_view_all")).toBe(false);
     if (setup === "upgraded") {
-      await apply("068_usage_payer_attribution.sql");
-      await apply("068_usage_payer_attribution.sql");
+      await apply("069_usage_payer_attribution.sql");
+      await apply("069_usage_payer_attribution.sql");
     }
     expect(await grants()).toEqual(before);
     expect(await sql`SELECT payer_kind,payer_id,account_id,account_kind
@@ -1001,3 +1001,82 @@ it.each(["fresh", "upgraded"])("supports usage attribution on the %s schema", as
     await cleanup();
   }
 });
+
+
+it("adds summary storage without changing existing profiles or sessions", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const migration = readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/068_summary_agents.sql", import.meta.url), "utf8",
+    );
+    const shape = () => sql`SELECT table_name, column_name, data_type, is_nullable, column_default
+      FROM information_schema.columns WHERE table_schema = current_schema()
+        AND (table_name = 'summary_invocations'
+          OR (table_name = 'agent_profiles' AND column_name IN ('summary_mode', 'summary_result_form'))
+          OR (table_name = 'sessions' AND column_name = 'summary_run'))
+      ORDER BY table_name, ordinal_position`;
+    const fresh = await shape();
+    expect(fresh).toHaveLength(14);
+    await sql.unsafe(migration);
+    expect(await shape()).toEqual(fresh);
+
+    await sql`DROP TABLE summary_invocations`;
+    await sql`ALTER TABLE agent_profiles DROP COLUMN summary_mode, DROP COLUMN summary_result_form`;
+    await sql`ALTER TABLE sessions DROP COLUMN summary_run`;
+    const profiles = () => sql`SELECT * FROM agent_profiles WHERE agent_id = 'summary-test'`;
+    const sessions = () => sql`SELECT * FROM sessions WHERE session_id = 'summary-test'`;
+    await sql`INSERT INTO agent_profiles (agent_id, name) VALUES ('summary-test', 'Summary Test')`;
+    await sql`INSERT INTO sessions (session_id, agent_id) VALUES ('summary-test', 'summary-test')`;
+    const existingProfiles = await profiles();
+    const existingSessions = await sessions();
+
+    await sql.unsafe(migration);
+    expect(await shape()).toEqual(fresh);
+    expect(await profiles()).toEqual(existingProfiles.map(row => ({
+      ...row, summary_mode: false, summary_result_form: null,
+    })));
+    expect(await sessions()).toEqual(existingSessions.map(row => ({ ...row, summary_run: false })));
+  } finally {
+    await cleanup();
+  }
+}, 60000);
+
+it("checks summary form types and retains invocation data after profile and session deletion", async () => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    await sql`INSERT INTO agent_profiles (agent_id, name, summary_mode, summary_result_form)
+      VALUES ('summary-test', 'Summary Test', true, '{"done":{"type":"boolean"}}')`;
+    for (const invalid of ["null", "[]", "true", "1", '"text"']) {
+      await expect(sql`UPDATE agent_profiles SET summary_result_form = ${invalid}::text::jsonb
+        WHERE agent_id = 'summary-test'`).rejects.toMatchObject({ code: "23514" });
+    }
+    await sql`UPDATE agent_profiles SET summary_result_form = NULL WHERE agent_id = 'summary-test'`;
+    await sql`INSERT INTO sessions (session_id, agent_id, summary_run)
+      VALUES ('summary-test', 'summary-test', true)`;
+    const [actor] = await sql`INSERT INTO users (email) VALUES ('summary-test@test') RETURNING id`;
+    const [audit] = await sql`INSERT INTO audit_entries (entry_type, action, result, channel, user_id)
+      VALUES ('read', 'summary.invoke', 'allowed', 'mcp', ${actor!.id}) RETURNING id, occurred_at::text`;
+    await sql`INSERT INTO summary_invocations (
+      caller_user_id, agent_profile_id, agent_owner_user_id, session_id, request_text,
+      validated_result, raw_result, status, audit_entry_id, audit_occurred_at
+    ) VALUES (
+      ${actor!.id}, 'summary-test', ${actor!.id}, 'summary-test', 'Is it done?',
+      '{"done":true}', 'Yes', 'succeeded', ${audit!.id}, ${audit!.occurred_at}::text::timestamptz
+    )`;
+    const invocations = () => sql`SELECT * FROM summary_invocations WHERE agent_profile_id = 'summary-test'`;
+    const before = await invocations();
+    expect(before).toHaveLength(1);
+    await sql.unsafe(readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/068_summary_agents.sql", import.meta.url), "utf8",
+    ));
+    await sql`DELETE FROM sessions WHERE session_id = 'summary-test'`;
+    await sql`DELETE FROM agent_profiles WHERE agent_id = 'summary-test'`;
+    await sql`DELETE FROM users WHERE id = ${actor!.id}`;
+    expect(await invocations()).toEqual(before);
+    expect(await sql`SELECT a.action FROM audit_entries a JOIN summary_invocations i
+      ON (a.id, a.occurred_at) = (i.audit_entry_id, i.audit_occurred_at)`)
+      .toEqual([{ action: "summary.invoke" }]);
+  } finally {
+    await cleanup();
+  }
+}, 60000);

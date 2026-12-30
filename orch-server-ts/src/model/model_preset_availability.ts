@@ -1,3 +1,4 @@
+import { readySandboxBackends } from "@soulstream/wire-schema/sandbox-backends";
 import { projectSummary, type Viewer } from "../usage/account_visibility.js";
 import { allowsAccount } from "@soulstream/wire-schema/account-scope";
 import type { NodeConnectionSnapshot } from "../node/registry_types.js";
@@ -155,7 +156,7 @@ export class ModelPresetAvailabilityService {
           : custom ? scope.kind !== "accounts"
           : claude?.mode === "pool" ? Boolean(claude.accounts?.length)
           : scope.kind === "all";
-        const sandboxDenied = viewer.restricted && (backend !== "claude" || node.capabilities.non_admin_sandbox_v1 !== true);
+        const sandboxDenied = viewer.restricted && !readySandboxBackends(node.capabilities).includes(backend);
         if (!allowed || sandboxDenied) return {
           ...publicPreset(preset), available: false, reason: "no_account_permission" as const,
           reason_label: "계정 사용 권한 없음", weekly_headroom: null, resets_at: null, usage_warning: false,
