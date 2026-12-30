@@ -409,4 +409,62 @@ describe('filtered tablet card lookup', () => {
     await act(async () => resolveCards([card]));
     expect(useUIStore.getState().selectedCardId).toBeNull();
   });
+
+  it('keeps the session preview selected when late card results arrive', async () => {
+    const view = render(<ThreePaneLayout />);
+    act(() => {
+      useSearchStore.getState().openTabletSearch();
+      useSearchStore.getState().setQuery('search');
+    });
+    fireEvent.press(view.getAllByTestId('search-session-row')[1]);
+    await act(async () => { jest.advanceTimersByTime(250); });
+    await act(async () => resolveCards([card]));
+    expect(view.getByTestId('card-search-row-card-result')).toBeTruthy();
+    expect(useSearchStore.getState().selectedTarget).toEqual({ kind: 'session', id: 'session-b' });
+    expect(view.getByTestId('search-preview-title')).toHaveTextContent('두 번째 세션');
+  });
+
+  it('cancels a pending card jump when a direct session match opens', async () => {
+    const view = render(<ThreePaneLayout />);
+    act(() => {
+      useSearchStore.getState().openTabletSearch();
+      useSearchStore.getState().setQuery('#42');
+    });
+    await act(async () => { sendEnter(); });
+    fireEvent.press(view.getAllByTestId('search-session-row-expand')[0]);
+    fireEvent.press(view.getAllByTestId('search-session-match')[0]);
+    expect(view.getByTestId('desk-chat-session-a')).toBeTruthy();
+    await act(async () => resolveCards([card]));
+    expect(useUIStore.getState().selectedCardId).toBeNull();
+    expect(view.getByTestId('desk-chat-session-a')).toBeTruthy();
+  });
+
+  it('recovers keyboard selection after changing filters and clearing the query', async () => {
+    const view = render(<ThreePaneLayout />);
+    act(() => {
+      const store = useSearchStore.getState();
+      store.openTabletSearch();
+      store.setQuery('#42');
+    });
+    await act(async () => { sendEnter(); });
+    const staleSignal = cardSignal;
+    const resolveStale = resolveCards;
+    await act(async () => { useSearchStore.getState().setFilters({ folderId: 'folder-b' }); });
+    expect(staleSignal.aborted).toBe(true);
+    await act(async () => resolveStale([card]));
+    expect(useUIStore.getState().selectedCardId).toBeNull();
+
+    await act(async () => { applySearchKeyboardCommand({ input: 'Escape', command: false }); });
+    expect(useSearchStore.getState().query).toBe('');
+    await act(async () => { useSearchStore.getState().setQuery('#42'); });
+    expect(useSearchStore.getState().tabletActive).toBe(true);
+    const previousActivation = useSearchStore.getState().activationRequestId;
+    expect(view.getByTestId("session-search-input").props.value).toBe("#42");
+    await act(async () => { sendEnter(); });
+    expect(useSearchStore.getState().activationRequestId).toBe(previousActivation + 1);
+    expect(cardRequests()).toHaveLength(2);
+    expect(new URL(cardRequests()[1][0]).searchParams.get('folderId')).toBe('folder-b');
+    await act(async () => resolveCards([card]));
+    expect(useUIStore.getState().selectedCardId).toBe(card.id);
+  });
 });

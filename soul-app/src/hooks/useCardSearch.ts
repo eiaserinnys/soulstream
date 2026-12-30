@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ApiClient } from '../api/client';
 import { useSearchStore } from '../store/searchStore';
 import {
@@ -14,7 +14,8 @@ export function useCardSearch(api: ApiClient | null) {
   const query = useSearchStore((state) => state.query);
   const scope = useSearchStore((state) => state.scope);
   const filters = useSearchStore((state) => state.filters);
-  const enabled = Boolean(api && query.trim() && (scope === 'all' || scope === 'cards'));
+  const systemFolder = filters.folderId === 'claude' || filters.folderId === 'llm';
+  const enabled = Boolean(api && !systemFolder && query.trim() && (scope === 'all' || scope === 'cards'));
   const params = {
     q: query,
     limit: scope === 'all' ? 5 : 50,
@@ -81,15 +82,17 @@ export function useCardSearch(api: ApiClient | null) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, key, attempt, query, scope, filters]);
 
+  const cancelJump = useCallback(() => {
+    if (active.current) active.current.jump = undefined;
+  }, []);
+
   return {
     hits: current?.data?.results ?? EMPTY_HITS,
     truncated: current?.data?.truncated === true,
     loading: Boolean(key && !current),
     error: current?.error === true,
     retry: () => setAttempt((value) => value + 1),
-    cancelJump() {
-      if (active.current) active.current.jump = undefined;
-    },
+    cancelJump,
     jump(open: (hit: CardSearchHit) => void) {
       if (!key || !parseCardSearchQuery(query)?.isExplicitHashNumber) return false;
       if (current?.error) {

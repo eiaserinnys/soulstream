@@ -1,3 +1,4 @@
+import { parseCardSearchQuery } from '../../../packages/search-contract/src/search_model';
 import { NavigationContext } from '@react-navigation/native';
 import { useContext } from 'react';
 import { useCardSearch } from '../hooks/useCardSearch';
@@ -131,6 +132,7 @@ export function SearchScreen({
     searchFlowId,
   } = useSessionSearch(api);
   const cards = useCardSearch(api);
+  const { cancelJump } = cards;
   const navigation = useContext(NavigationContext);
   const openCard = useCallback((id: string) => {
     if (tablet) useUIStore.getState().openCardOverlay(id);
@@ -217,6 +219,7 @@ export function SearchScreen({
     match: SessionSearchMatch | null,
     options?: { startExploration?: boolean },
   ) => {
+    cancelJump();
     openSearchMatch({
       sessionId,
       match,
@@ -225,7 +228,7 @@ export function SearchScreen({
       flowId: searchFlowId,
       startExploration: !tablet && options?.startExploration !== false,
     }, onOpenSession);
-  }, [onOpenSession, rows, searchFlowId, tablet]);
+  }, [cancelJump, onOpenSession, rows, searchFlowId, tablet]);
 
   useEffect(() => {
     useSearchStore.getState().reconcileSearchExploration(rows);
@@ -445,7 +448,12 @@ export function SearchScreen({
               onSubmitEditing={() => {
                 useSearchStore.getState().rememberQuery(query);
                 if (tablet) useSearchStore.getState().requestActivateSelection();
-                else cards.jump((hit) => openCard(hit.id));
+                else if (!cards.jump((hit) => openCard(hit.id))) {
+                  const intent = parseCardSearchQuery(query);
+                  const first = cards.hits[0];
+                  if (intent?.isExplicitHashNumber && first?.exactNumberPin === true
+                      && first.number === intent.exactNumber) openCard(first.id);
+                }
               }}
               onFilterPress={() => setFilterVisible(true)}
             />

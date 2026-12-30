@@ -535,3 +535,76 @@ test.each(['cards', 'sessions'])('All keeps successful results when %s fails', a
     expect(view.getByText('일부 검색을 끝내지 못했습니다. 다시 검색해 주세요.')).toBeTruthy();
   }
 });
+
+const numberSearchHit = {
+  id: 'card-42', number: 42, exactNumberPin: true, title: 'Exact card',
+  folderName: 'Project', status: 'running', updatedAt: '2026-12-29T00:00:00Z',
+  matchSource: 'number', snippet: 'Exact number',
+};
+
+const cardSearchResponse = (results: object[], status = 200) => new Response(
+  JSON.stringify({ results, truncated: false }),
+  { status, headers: { 'Content-Type': 'application/json' } },
+);
+
+test.each(['claude', 'llm'])('Cards scope skips the request for the %s system folder', (folderId) => {
+  jest.useFakeTimers();
+  try {
+    global.fetch = jest.fn();
+    useSearchStore.getState().setScope('cards');
+    useSearchStore.getState().setFilters({ folderId });
+    mockUseSessionSearch.mockReturnValue(hookState({ rows: [], searchStatus: null }));
+    const view = render(<SearchScreen onOpenSession={jest.fn()} />);
+    act(() => jest.advanceTimersByTime(300));
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(view.getByText('검색 결과가 없습니다')).toBeTruthy();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a forbidden card search shows the empty state', async () => {
+  global.fetch = jest.fn().mockImplementation(async () => cardSearchResponse([], 403));
+  useSearchStore.getState().setScope('cards');
+  mockUseSessionSearch.mockReturnValue(hookState({ rows: [], searchStatus: null }));
+  const view = render(<SearchScreen onOpenSession={jest.fn()} />);
+  await waitFor(() => expect(view.getByText('검색 결과가 없습니다')).toBeTruthy());
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  expect(view.queryByText(/카드 검색에 실패/)).toBeNull();
+});
+
+test.each([true, false])('phone Enter after loading respects exactNumberPin=%s', async (exactNumberPin) => {
+  global.fetch = jest.fn().mockImplementation(async () => cardSearchResponse([{ ...numberSearchHit, exactNumberPin }]));
+  useSearchStore.getState().setQuery('#42');
+  const navigate = jest.fn();
+  const view = render(
+    <NavigationContext.Provider value={{ navigate } as never}>
+      <SearchScreen onOpenSession={jest.fn()} />
+    </NavigationContext.Provider>,
+  );
+  await waitFor(() => expect(view.getByTestId('card-search-row-card-42')).toBeTruthy());
+  fireEvent(view.getByTestId('session-search-input'), 'submitEditing');
+  if (exactNumberPin) expect(navigate).toHaveBeenCalledWith('CardDetail', { cardId: 'card-42' });
+  else expect(navigate).not.toHaveBeenCalled();
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+});
+
+test('opening a phone session cancels a pending number jump and retains the card result', async () => {
+  let resolveCards!: (response: Response) => void;
+  global.fetch = jest.fn().mockImplementation(() => new Promise<Response>((resolve) => { resolveCards = resolve; }));
+  useSearchStore.getState().setQuery('#42');
+  const navigate = jest.fn();
+  const onOpenSession = jest.fn();
+  const view = render(
+    <NavigationContext.Provider value={{ navigate } as never}>
+      <SearchScreen onOpenSession={onOpenSession} />
+    </NavigationContext.Provider>,
+  );
+  fireEvent(view.getByTestId('session-search-input'), 'submitEditing');
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+  fireEvent.press(view.getAllByTestId('search-session-row')[0]);
+  expect(onOpenSession).toHaveBeenCalled();
+  await act(async () => resolveCards(cardSearchResponse([numberSearchHit])));
+  expect(navigate).not.toHaveBeenCalled();
+  expect(view.getByTestId('card-search-row-card-42')).toBeTruthy();
+});

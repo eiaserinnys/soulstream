@@ -41,6 +41,7 @@ export function SearchDesk({ rowWidth }: { rowWidth: number }) {
   );
   const search = useSessionSearch(api);
   const cards = useCardSearch(api);
+  const { cancelJump } = cards;
   const scope = useSearchStore((state) => state.scope);
   const selectedTarget = useSearchStore((state) => state.selectedTarget);
   const cardHits = useMemo(() => scope === 'all' ? cards.hits.slice(0, ALL_CARD_ROW_LIMIT) : cards.hits, [cards.hits, scope]);
@@ -132,6 +133,7 @@ export function SearchDesk({ rowWidth }: { rowWidth: number }) {
     sessionId: string,
     match: SessionSearchMatch | null,
   ) => {
+    cancelJump();
     openSearchMatch({
       sessionId,
       match,
@@ -139,7 +141,7 @@ export function SearchDesk({ rowWidth }: { rowWidth: number }) {
       query: useSearchStore.getState().query,
       flowId: searchFlowId,
     }, openConversation);
-  }, [openConversation, rows, searchFlowId]);
+  }, [cancelJump, openConversation, rows, searchFlowId]);
 
   useEffect(() => {
     if (activationRequestId === handledActivation.current) return;

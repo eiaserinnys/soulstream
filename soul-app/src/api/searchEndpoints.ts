@@ -66,6 +66,7 @@ export function createSearchEndpoints({
     searchCards: async (params: CardSearchParams, signal?: AbortSignal) => {
       const query = buildCardSearchQuery(params);
       const response = await authFetch(`${base}/api/cards/search?${query}`, { signal });
+      if (response.status === 403) return { results: [], truncated: false };
       return readJson<{ results: CardSearchHit[]; truncated: boolean }>(response, "searchCards");
     },
 
