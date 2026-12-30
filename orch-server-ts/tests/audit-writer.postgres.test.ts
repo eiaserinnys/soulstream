@@ -51,7 +51,24 @@ it("expires old partitions, keeps the current one and logs the run", async () =>
   const db = await openIsolatedPostgres();
   try {
     await db.sql`SELECT ensure_audit_entries_partition('2000-01-01T00:00:00Z')`;
+    const key = await recordChange(db.sql as unknown as LivePostgresSql, {
+      action: "summary.invoke", channel: "mcp",
+    });
+    const [audit] = await db.sql`SELECT id::text AS id, occurred_at::text AS "occurredAt"
+      FROM audit_entries WHERE action = 'summary.invoke'`;
+    expect(key).toEqual(audit);
+    await db.sql`INSERT INTO summary_invocations (
+      caller_user_id, agent_profile_id, agent_owner_user_id, request_text,
+      status, audit_entry_id, audit_occurred_at
+    ) VALUES
+      (gen_random_uuid(), 'summary', gen_random_uuid(), 'expired',
+        'allowed', 0, now() - interval '31 days'),
+      (gen_random_uuid(), 'summary', gen_random_uuid(), 'current',
+        'allowed', ${key.id}::bigint, ${key.occurredAt}::timestamptz)`;
     await expireAuditPartitions(db.sql as unknown as LivePostgresSql, 30);
+    expect(await db.sql`SELECT request_text FROM summary_invocations`).toEqual([
+      { request_text: "current" },
+    ]);
     const [row] = await db.sql`SELECT to_regclass('audit_entries_2000_01') AS old,
       to_regclass('audit_entries_' || to_char(now() AT TIME ZONE 'UTC', 'YYYY_MM'))::text AS current`;
     expect(row?.old).toBeNull();

@@ -33,14 +33,16 @@ type PendingEntry = {
   readCount?: number;
 };
 
+export type AuditEntryKey = { id: string; occurredAt: string };
+
 async function insert(
   tx: Pick<LivePostgresSql, "json"> & PostgresQuerySql,
   entry: AuditEntry,
   type: "change" | "sign_in" | "read" | "refused",
   occurredAt: Date,
-): Promise<void> {
+): Promise<AuditEntryKey> {
   await tx`SELECT ensure_audit_entries_partition(${occurredAt})`;
-  await tx`
+  const [key] = await tx<AuditEntryKey[]>`
     INSERT INTO audit_entries (
       occurred_at, entry_type, action, result, channel, user_id, agent_session_id,
       subject_user_id, attempted_identity, item_kind, item_id, reason,
@@ -55,23 +57,26 @@ async function insert(
       ${entry.invokerChain ? tx.json(entry.invokerChain) : null}, ${entry.itemTitle ?? null},
       ${entry.itemCategory ?? null}, ${entry.itemVersion ?? null}, ${entry.requestId ?? null}, ${entry.sourceClientId ?? null}, ${entry.actorLabel ?? null}
     )
+    RETURNING id::text AS id, occurred_at::text AS "occurredAt"
   `;
+  if (!key) throw new Error("Audit insert did not return a key");
+  return key;
 }
 
 export function recordChange(
   tx: LivePostgresSql | TransactionSql | PostgresQuerySql,
   entry: AuditEntry,
   type: "change" | "sign_in" = "change",
-): Promise<void> {
+): Promise<AuditEntryKey> {
   return insert(tx as PostgresQuerySql, entry, type, new Date());
 }
 
-export function recordRefusal(sql: PostgresQuerySql, entry: AuditEntry) {
-  return insert(sql, entry, "refused", new Date());
+export async function recordRefusal(sql: PostgresQuerySql, entry: AuditEntry): Promise<void> {
+  await insert(sql, entry, "refused", new Date());
 }
 
-export function recordRead(sql: LivePostgresSql, entry: AuditEntry): Promise<void> {
-  return insert(sql as PostgresQuerySql, entry, "read", new Date());
+export async function recordRead(sql: LivePostgresSql, entry: AuditEntry): Promise<void> {
+  await insert(sql as PostgresQuerySql, entry, "read", new Date());
 }
 
 export function createAuditWriter(
@@ -217,6 +222,8 @@ export async function expireAuditPartitions(
   if (!sql.begin) throw new Error("Database transactions are required");
   await sql.begin(async (tx) => {
     await tx`SELECT set_config('lock_timeout', ${`${lockTimeoutMs}ms`}, true)`;
+    await tx`DELETE FROM summary_invocations
+      WHERE audit_occurred_at < now() - greatest(${retentionDays}::int, 30) * interval '24 hours'`;
     await tx`SELECT expire_audit_entries_partitions(${retentionDays})`;
     await recordChange(tx, {
       channel: "system",
