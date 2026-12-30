@@ -21,6 +21,8 @@ export interface RunnerParentOutboxOptions {
   onCheckpointAdvanced?: (acknowledgedThrough: number) => Promise<void>;
   phaseObservation?: RunnerPhaseObservation;
   transactionObserver?: RunnerSqliteTransactionObserver;
+  sharedWorker?: boolean;
+  expectedRegistrationId?: string;
   workerFactory?: (workerData: Record<string, unknown>) => Worker;
 }
 
@@ -79,11 +81,19 @@ export class RunnerParentOutbox implements EventOutboxPumpStore {
       ...(options.transactionObserver
         ? { transactionObserver: options.transactionObserver }
         : {}),
+      ...(options.sharedWorker ? { sharedWorker: true } : {}),
       ...(options.workerFactory ? { workerFactory: options.workerFactory } : {}),
     });
     let snapshot: RunnerParentStorageSnapshot;
     try {
-      snapshot = await client.open({ databasePath: runnerDatabasePath, sessionId, mode });
+      snapshot = await client.open({
+        databasePath: runnerDatabasePath,
+        sessionId,
+        mode,
+        ...(options.expectedRegistrationId !== undefined
+          ? { expectedIdentity: { registrationId: options.expectedRegistrationId } }
+          : {}),
+      });
     } catch (error) {
       await client.disposeAfterOpenFailure();
       throw error;

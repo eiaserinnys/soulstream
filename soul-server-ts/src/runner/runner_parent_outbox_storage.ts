@@ -13,9 +13,10 @@ import {
   type RunnerHostCallAppliedReceipt,
 } from "./runner_host_state_store.js";
 import type { RunnerPhaseExecutor } from "./runner_phase_observation.js";
-import type {
-  RunnerParentStorageOutboxOpenInput,
-  RunnerParentStorageSnapshot,
+import {
+  RUNNER_PARENT_STORAGE_IDENTITY_MISMATCH,
+  type RunnerParentStorageOutboxOpenInput,
+  type RunnerParentStorageSnapshot,
 } from "./runner_parent_storage_protocol.js";
 import type { RunnerSqliteTransactionObserver } from "./runner_sqlite_connection.js";
 import {
@@ -45,20 +46,34 @@ export class RunnerParentOutboxStorage {
     private readonly host: RunnerHostStateStore,
     private readonly sessionId: string,
     private readonly phaseExecutor?: RunnerPhaseExecutor,
+    private readonly registrationId?: string,
   ) {}
 
   static async open(
     input: RunnerParentStorageOutboxOpenInput,
     options: RunnerParentOutboxStorageOptions = {},
   ): Promise<RunnerParentOutboxStorage> {
-    const runnerOptions = options.phaseExecutor
-      ? { phaseObservation: options.phaseExecutor, sessionId: input.sessionId }
-      : undefined;
+    const runnerOptions = {
+      phaseObservation: options.phaseExecutor,
+      ...(options.phaseExecutor || input.pinRegistration || input.expectedIdentity
+        ? { sessionId: input.sessionId }
+        : {}),
+    };
     const runner = input.mode === "closed_tail"
       ? await RunnerSqliteEventOutbox.openReadOnlyTail(input.databasePath, runnerOptions)
       : await RunnerSqliteEventOutbox.openReadOnly(input.databasePath, runnerOptions);
     let host: RunnerHostStateStore | undefined;
     try {
+      const registration = runner.registrationId;
+      if (input.expectedIdentity) {
+        const { registrationId, streamId } = input.expectedIdentity;
+        if (registration !== registrationId
+          || (streamId !== undefined && (await runner.readBootstrap())?.stream_id !== streamId)) {
+          throw Object.assign(new Error("runner parent outbox registration or stream changed"), {
+            code: RUNNER_PARENT_STORAGE_IDENTITY_MISMATCH,
+          });
+        }
+      }
       host = RunnerHostStateStore.open(
         runnerHostStatePath(input.databasePath),
         options.phaseExecutor
@@ -80,6 +95,7 @@ export class RunnerParentOutboxStorage {
         host,
         input.sessionId,
         options.phaseExecutor,
+        input.pinRegistration || input.expectedIdentity ? registration : undefined,
       );
       await storage.readBootstrap();
       return storage;
@@ -101,6 +117,7 @@ export class RunnerParentOutboxStorage {
   snapshot(): RunnerParentStorageSnapshot {
     return {
       bootstrap: this.bootstrap,
+      ...(this.registrationId ? { registrationId: this.registrationId } : {}),
       acknowledgedThrough: this.acknowledgedThrough,
     };
   }

@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import * as timers from "node:timers/promises";
 import { Worker } from "node:worker_threads";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,17 +21,22 @@ import {
 } from "../../src/runner/runner_host_state_store.js";
 import { writeRunnerRegistrationIdentity } from
   "../../src/runner/runner_registration_identity.js";
-import type { RunnerSqliteTransactionEvent } from
+import { RunnerParentStorageWorkerClient } from
+  "../../src/runner/runner_parent_storage_worker_client.js";
+import { openRunnerSqliteDatabase, type RunnerSqliteTransactionEvent } from
   "../../src/runner/runner_sqlite_connection.js";
 import {
   RunnerSqliteEventOutbox,
   type RunnerBootstrapInput,
   type RunnerBootstrapRecord,
 } from "../../src/runner/sqlite_event_outbox.js";
+import { EventOutboxPump } from "../../src/upstream/event_outbox_pump.js";
 import type {
   EventOutboxAppendInput,
   EventOutboxRecord,
 } from "../../src/upstream/event_outbox.js";
+
+vi.mock("node:timers/promises", { spy: true });
 
 const { DatabaseSync } = createRequire(import.meta.url)(
   "node:sqlite",
@@ -45,12 +51,169 @@ afterEach(async () => {
   await Promise.allSettled(openOutboxes.splice(0).map(
     async (outbox) => await outbox.close(),
   ));
+  Object.assign(RunnerParentStorageWorkerClient, { consecutiveLosses: 0, lastLossAt: 0 });
   await Promise.all(tempDirectories.splice(0).map(
     async (directory) => await rm(directory, { recursive: true, force: true }),
   ));
 });
 
 describe("RunnerParentOutbox worker boundary", () => {
+  it("sets the runner journal size limit and preserves SQLite defaults", async () => {
+    const { databasePath } = await createRunnerDatabase({});
+    const db = openRunnerSqliteDatabase(databasePath);
+    try {
+      expect(db.prepare("PRAGMA cache_size").get()).toMatchObject({ cache_size: -2000 });
+      expect(db.prepare("PRAGMA busy_timeout").get()).toMatchObject({ timeout: 25 });
+      expect(db.prepare("PRAGMA journal_size_limit").get()).toMatchObject({ journal_size_limit: 16777216 });
+      expect(db.prepare("PRAGMA synchronous").get()).toMatchObject({ synchronous: 2 });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("shares one worker, rejects all pending reads on exit and reopens both databases", async () => {
+    const a = await createRunnerDatabase({ events: ["first"] });
+    const b = await createRunnerDatabase({ sessionId: "session-b", events: ["second"] });
+    await writeFixtureRegistration(a.directory, "session-a", "registration-a");
+    await writeFixtureRegistration(b.directory, "session-b", "registration-b");
+    const [left, right] = await Promise.all([
+      openOutbox(a.databasePath, "session-a", { sharedWorker: true }),
+      openOutbox(b.databasePath, "session-b", { sharedWorker: true }),
+    ]);
+    const workerOf = (box: RunnerParentOutbox) =>
+      (box as unknown as { client: { worker: Worker } }).client.worker;
+    const worker = workerOf(left);
+    expect(worker).toBe(workerOf(right));
+    const exit = worker.terminate();
+    const reads = Promise.allSettled([left.readBatch(), right.readBatch()]);
+    await exit;
+    expect((await reads).map(r => r.status)).toEqual(["rejected", "rejected"]);
+    const batches = await Promise.all([left.readBatch(), right.readBatch()]);
+    expect(batches.map(batch => batch?.events[0]?.searchable_text)).toEqual(["first", "second"]);
+    expect(workerOf(left)).toBe(workerOf(right));
+    expect(workerOf(left)).not.toBe(worker);
+    await expect(left.acknowledge("wrong-stream", 2)).rejects.toThrow();
+    await left.close();
+    expect((await right.readBatch())?.events[0]?.searchable_text).toBe("second");
+  });
+
+  it("isolates dedicated tail readers and closes a shared sibling after worker loss", async () => {
+    const { databasePath, directory } = await createRunnerDatabase({ events: ["event"] });
+    await writeFixtureRegistration(directory, "session-a", "generation-a");
+    const [active, sibling, tail] = await Promise.all([
+      openOutbox(databasePath, "session-a", { sharedWorker: true }),
+      openOutbox(databasePath, "session-a", { sharedWorker: true }),
+      RunnerParentOutbox.openClosedTail(databasePath, "session-a"),
+    ]);
+    openOutboxes.push(tail);
+    const workerOf = (box: RunnerParentOutbox) =>
+      (box as unknown as { client: { worker: Worker } }).client.worker;
+    expect(workerOf(sibling)).toBe(workerOf(active));
+    expect(workerOf(tail)).not.toBe(workerOf(active));
+
+    await workerOf(active).terminate();
+    await expect(sibling.close()).resolves.toBeUndefined();
+    await writeFixtureRegistration(directory, "session-a", "generation-b");
+    await expect(active.readBatch()).rejects.toThrow(/registration or stream changed/);
+    await expect(tail.readBatch()).resolves.toMatchObject({ events: [expect.anything()] });
+  });
+
+  it("rejects an open result delivered immediately before its shared worker exits", async () => {
+    const { databasePath } = await createRunnerDatabase({});
+    const client = new RunnerParentStorageWorkerClient({ sharedWorker: true });
+    const postMessage = Worker.prototype.postMessage;
+    const open = vi.spyOn(Worker.prototype, "postMessage").mockImplementation(function (
+      this: Worker, message, transfer,
+    ) {
+      if (message.operation !== "open") return postMessage.call(this, message, transfer);
+      this.emit("message", {
+        ...message, type: "result", ok: true, snapshot: { bootstrap: null, acknowledgedThrough: null },
+      });
+      this.emit("exit", 1);
+    });
+    try {
+      await expect(client.open({ databasePath, sessionId: "session-a", mode: "normal" })).rejects.toThrow(/exited/);
+      await expect(client.close()).resolves.toBeUndefined();
+    } finally {
+      open.mockRestore();
+      await client.disposeAfterOpenFailure();
+    }
+  });
+
+  it("reconciles an ACK committed before the shared worker reply was lost", async () => {
+    const { databasePath, directory, bootstrap, events } = await createRunnerDatabase({ events: ["one"] });
+    await writeFixtureRegistration(directory, "session-a", "generation-a");
+    const advanced = vi.fn();
+    const outbox = await openOutbox(databasePath, "session-a", {
+      sharedWorker: true, onCheckpointAdvanced: advanced,
+    });
+    const { worker } = outbox["client"] as unknown as { worker: Worker };
+    const emit = worker.emit.bind(worker);
+    vi.spyOn(worker, "emit").mockImplementation((event, ...args) => {
+      if (event === "message" && args[0]?.type === "result" && args[0].operation === "acknowledge") {
+        void worker.terminate();
+        return true;
+      }
+      return emit(event, ...args);
+    });
+    const onError = vi.fn();
+    const pump = new EventOutboxPump(outbox, onError);
+    try {
+      const acknowledged = pump.waitForAcknowledgement(events[0]!);
+      let signalSent!: () => void;
+      const sent = new Promise<void>((resolve) => { signalSent = resolve; });
+      void pump.connect(async () => { signalSent(); });
+      await sent;
+      await pump.handleAck({
+        type: "event_append_ack",
+        stream_id: bootstrap!.stream_id,
+        acked_through: 2,
+        events: [{ source_seq: 2, event_id: 9031 }],
+      });
+      await expect(acknowledged).resolves.toBe(9031);
+      expect(outbox.ackedSeq).toBe(2);
+      expect(advanced).toHaveBeenCalledWith(2);
+      await expect(outbox.readBatch()).resolves.toBeNull();
+      expect(onError).not.toHaveBeenCalled();
+    } finally {
+      pump.disconnect();
+    }
+  });
+
+  it("evicts a stalled shared worker and isolates sessions after repeated losses", async () => {
+    const a = await createRunnerDatabase({ events: ["one"] });
+    const b = await createRunnerDatabase({ sessionId: "session-b", events: ["two"] });
+    await writeFixtureRegistration(a.directory, "session-a", "generation-a");
+    await writeFixtureRegistration(b.directory, "session-b", "generation-b");
+    const left = await openOutbox(a.databasePath, "session-a", { sharedWorker: true });
+    const right = await openOutbox(b.databasePath, "session-b", { sharedWorker: true });
+    const workerOf = (box: RunnerParentOutbox) => (box["client"] as unknown as { worker: Worker }).worker;
+    const stalled = vi.spyOn(workerOf(left), "postMessage").mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const outcome = left.readBatch().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await outcome).toEqual(expect.objectContaining({ message: expect.stringContaining("timed out") }));
+    } finally {
+      vi.useRealTimers();
+      stalled.mockRestore();
+    }
+    const clock = vi.spyOn(Date, "now").mockReturnValue(RunnerParentStorageWorkerClient["lastLossAt"]);
+    const delay = vi.mocked(timers.setTimeout);
+    delay.mockClear();
+    try {
+      await left.readBatch();
+      expect(delay).toHaveBeenCalledWith(100);
+    } finally {
+      clock.mockRestore();
+    }
+    await workerOf(left).terminate();
+    await left.readBatch();
+    await workerOf(left).terminate();
+    await Promise.all([left.readBatch(), right.readBatch()]);
+    expect(workerOf(left)).not.toBe(workerOf(right));
+  });
+
   it("opens and closes a normal parent outbox through a real worker", async () => {
     const { databasePath, bootstrap, events } = await createRunnerDatabase({
       events: ["one"],
@@ -88,6 +251,50 @@ describe("RunnerParentOutbox worker boundary", () => {
       stream_id: bootstrap!.stream_id,
     });
     await outbox.close();
+  });
+
+  it("retries a shared reopen after a transient SQLite failure", async () => {
+    const { databasePath, directory } = await createRunnerDatabase({ events: ["one"] });
+    await writeFixtureRegistration(directory, "session-a", "generation-a");
+    const outbox = await openOutbox(databasePath, "session-a", { sharedWorker: true });
+    const { worker } = outbox["client"] as unknown as { worker: Worker };
+    await worker.terminate();
+
+    const postMessage = Worker.prototype.postMessage;
+    const busy = vi.spyOn(Worker.prototype, "postMessage").mockImplementation(function (
+      this: Worker, message, transfer,
+    ) {
+      if (message.operation !== "open") return postMessage.call(this, message, transfer);
+      this.emit("message", {
+        ...message, type: "result", ok: false,
+        error: { name: "Error", message: "database is busy", code: "SQLITE_BUSY" },
+      });
+    });
+    try {
+      await expect(outbox.readBatch()).rejects.toMatchObject({ code: "SQLITE_BUSY" });
+    } finally {
+      busy.mockRestore();
+    }
+    await expect(outbox.readBatch()).resolves.toMatchObject({ events: [expect.anything()] });
+  });
+
+  it("recovers a shared worker before the first bootstrap and pins the later stream", async () => {
+    const { databasePath, directory } = await createRunnerDatabase({ bootstrap: false });
+    await writeFixtureRegistration(directory, "session-a", "generation-a");
+    const outbox = await openOutbox(databasePath, "session-a", { sharedWorker: true });
+    const worker = () => (outbox["client"] as unknown as { worker: Worker }).worker;
+    await worker().terminate();
+    await expect(outbox.readBootstrap()).resolves.toBeNull();
+
+    const writer = await RunnerSqliteEventOutbox.create(databasePath);
+    try {
+      const bootstrap = await writer.initializeBootstrap(bootstrapInput());
+      await expect(outbox.readBootstrap()).resolves.toMatchObject({ stream_id: bootstrap.stream_id });
+    } finally {
+      writer.close();
+    }
+    await worker().terminate();
+    await expect(outbox.readBootstrap()).resolves.toMatchObject({ stream_id: outbox.streamId });
   });
 
   it("opens before bootstrap and adopts the bootstrap created later", async () => {
@@ -495,6 +702,35 @@ describe("RunnerParentOutbox worker boundary", () => {
     await expect(outbox.readBatch()).rejects.toThrow(/closing|closed/);
   });
 
+  it.each(["resolves", "rejects"])("closes permanently when a pending reopen %s", async (outcome) => {
+    const { databasePath, directory } = await createRunnerDatabase({ events: ["one"] });
+    await writeFixtureRegistration(directory, "session-a", "generation-a");
+    const outbox = await openOutbox(databasePath, "session-a", { sharedWorker: true });
+    const { client } = outbox as unknown as {
+      client: RunnerParentStorageWorkerClient;
+    };
+    await (client as unknown as { worker: Worker }).worker.terminate();
+
+    const open = vi.spyOn(client, "open");
+    const reopenError = new Error("reopen failed");
+    if (outcome === "rejects") open.mockRejectedValueOnce(reopenError);
+    const read = outbox.readBatch().catch((error: unknown) => error);
+    expect(open).toHaveBeenCalledTimes(1);
+    const close = outbox.close();
+    expect(outbox.close()).toBe(close);
+    await expect(outbox.readBatch()).rejects.toThrow(/closing/);
+    if (outcome === "rejects") {
+      expect(await read).toBe(reopenError);
+      await expect(close).resolves.toBeUndefined();
+    } else {
+      expect(await read).toEqual(expect.objectContaining({ message: expect.stringMatching(/closing|closed/) }));
+      await expect(close).resolves.toBeUndefined();
+    }
+    await expect(outbox.readBatch()).rejects.toThrow(/closed/);
+    expect(outbox.close()).toBe(close);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
   it("fails close when the worker exits without a close response even with exit code zero", async () => {
     const { databasePath } = await createRunnerDatabase({ events: ["one"] });
     const outbox = await openOutbox(databasePath, "session-a", {
@@ -551,6 +787,17 @@ describe("RunnerParentOutbox worker boundary", () => {
     }
   });
 });
+
+async function writeFixtureRegistration(directory: string, sessionId: string, registrationId: string): Promise<void> {
+  await writeRunnerRegistrationIdentity(directory, {
+    schemaVersion: 1,
+    registrationId,
+    sessionId,
+    codeSha: "fixture-sha",
+    pid: process.pid,
+    startIdentity: "fixture-start",
+  });
+}
 
 async function openOutbox(
   databasePath: string,
@@ -614,6 +861,7 @@ interface RunnerDatabaseFixture {
 }
 
 async function createRunnerDatabase(options: {
+  sessionId?: string;
   events?: string[];
   bootstrap?: boolean;
   ipcFrame?: string;
@@ -632,10 +880,10 @@ async function createRunnerDatabase(options: {
         ipcRecord: null,
       };
     }
-    const bootstrap = await writer.initializeBootstrap(bootstrapInput());
+    const bootstrap = await writer.initializeBootstrap({ ...bootstrapInput(), session_id: options.sessionId ?? "session-a" });
     const events: EventOutboxRecord[] = [];
     for (const content of options.events ?? []) {
-      events.push(await writer.append(eventInput(content)));
+      events.push(await writer.append({ ...eventInput(content), session_id: options.sessionId ?? "session-a" }));
     }
     let ipcRecord: EventOutboxRecord | null = null;
     if (options.ipcFrame !== undefined) {

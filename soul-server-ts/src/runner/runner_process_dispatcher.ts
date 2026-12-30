@@ -45,6 +45,7 @@ import {
 import { RunnerHostCallIdempotency } from "./runner_host_call_idempotency.js";
 import { releaseRunnerHostResources } from "./runner_host_resource_cleanup.js";
 import { RunnerParentOutbox } from "./runner_parent_outbox.js";
+import { RunnerParentSharedWorkerLostError } from "./runner_parent_storage_worker_client.js";
 import {
   type RunnerIpcConnection,
 } from "./runner_ipc_connection.js";
@@ -209,6 +210,7 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
   private hostCallIdempotency!: RunnerHostCallIdempotency;
   private finishActiveRunnerObservation: (() => void) | undefined;
   private closed = false;
+  private detached = false;
   private closeCommandInFlight = false;
   private closedEngineFailureRegistrationId: string | undefined;
   private readonly reconnectPolicy: RunnerIpcReconnectPolicy;
@@ -352,6 +354,7 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
     this.closed = true;
     this.abortRequestLifetimes(new Error("Runner closed"));
     if (this.options.offlineExisting) {
+      await Promise.allSettled([this.ready]);
       await this.releaseHostResources("close");
       return;
     }
@@ -543,7 +546,9 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
   async detachHost(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.detached = true;
     this.abortRequestLifetimes(new Error("Runner host detached"));
+    if (this.options.offlineExisting) await Promise.allSettled([this.ready]);
     await this.releaseHostResources("detach");
   }
 
@@ -615,6 +620,7 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
   private async initialize(): Promise<void> {
     this.spawnInput = await this.options.spawn;
     if (this.options.offlineExisting) {
+      if (this.detached) return;
       const paths = runnerProcessPaths(
         this.spawnInput.stateDirectory,
         this.spawnInput.sessionId,
@@ -622,10 +628,12 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
       this.socketPath = paths.socketPath;
       this.stoppedRunnerWriterLock = await RunnerWriterLock.acquire(paths.lockPath);
       try {
+        if (this.detached) return await this.releaseHostResources("detach");
         this.stoppedRunnerWriter = await RunnerSqliteEventOutbox.open(paths.databasePath, {
           sessionId: this.spawnInput.sessionId,
           ...this.phaseObservationOption(),
         });
+        if (this.detached) return await this.releaseHostResources("detach");
         this.outbox = await RunnerParentOutbox.open(
           paths.databasePath,
           this.spawnInput.sessionId,
@@ -642,25 +650,33 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
         }
         throw error;
       }
+      if (this.detached) return await this.releaseHostResources("detach");
       this.hostCallIdempotency = new RunnerHostCallIdempotency(this.outbox);
       return;
     }
     const spawned = await this.options.runnerProcess!;
+    if (this.detached) return;
     this.spawnedProcess = spawned;
     this.socketPath = spawned.paths.socketPath;
     const spawnedProof = spawned.adopted
       ? undefined
       : await this.readSpawnedIdentity(spawned);
+    if (this.detached) return;
     try {
       this.outbox = await (this.options.openParentOutbox ?? RunnerParentOutbox.open)(
         spawned.paths.databasePath,
         this.spawnInput.sessionId,
-        this.parentOutboxOptions(),
+        {
+          ...this.parentOutboxOptions(),
+          sharedWorker: true,
+          expectedRegistrationId: spawned.registrationId,
+        },
       );
+      if (this.detached) return await this.releaseHostResources("detach");
       this.hostCallIdempotency = new RunnerHostCallIdempotency(this.outbox);
-      await this.connect(spawned.paths.socketPath, !spawned.adopted);
+      await this.connect(spawned.paths.socketPath, !spawned.adopted, true);
     } catch (error) {
-      if (!spawnedProof) throw error;
+      if (this.detached || !spawnedProof) throw error;
       await this.rollbackSpawnAfterParentInitializationFailure(
         this.options.spawner ?? new RunnerProcessSpawner(),
         spawned,
@@ -904,6 +920,7 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
   private async connect(
     socketPath: string,
     retryOnMissingSocket = false,
+    initializing = false,
   ): Promise<RunnerIpcConnection> {
     const connection = await (this.options.connectSocket ?? connectRunnerSocket)(socketPath, {
       timeoutMs: 500,
@@ -920,6 +937,10 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
       },
       onFrameDropped: (drop) => this.logDroppedFrame(drop),
     });
+    if (this.detached || (this.closed && !initializing && !this.closeCommandInFlight)) {
+      connection.close();
+      throw new Error("Runner host closed during IPC connection");
+    }
     this.attachConnection(connection, socketPath);
     return connection;
   }
@@ -1322,8 +1343,10 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
   private async replayPendingFrames(): Promise<void> {
     const execution = this.activeExecution;
     if (!this.outbox || !execution) return;
-    await this.ensurePump();
-    const pending = await this.outbox.readPendingIpcFrames();
+    const outbox = this.outbox;
+    await this.retryReplayRead(() => this.ensurePump());
+    if (this.activeExecution !== execution || this.outbox !== outbox) return;
+    const pending = await this.retryReplayRead(() => outbox.readPendingIpcFrames());
     let lastPushed: number | undefined;
     for (const entry of pending) {
       // The storage worker answers a message round trip later, so this read can
@@ -1336,8 +1359,18 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
     }
     // Only the final accepted frame determines the pending record.
     if (lastPushed !== undefined) {
-      const record = await this.outbox.readRecord(lastPushed);
+      const record = await this.retryReplayRead(() => outbox.readRecord(lastPushed));
       if (record && this.activeExecution === execution) this.latestPendingRecord = record;
+    }
+  }
+
+  private async retryReplayRead<T>(read: () => Promise<T>): Promise<T> {
+    try {
+      return await read();
+    } catch (error) {
+      if (!(error instanceof RunnerParentSharedWorkerLostError)) throw error;
+      // The client verifies the pinned registration and stream when it reopens.
+      return await read();
     }
   }
 
@@ -1436,7 +1469,8 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
   ): Promise<boolean> {
     const active = this.activeExecution;
     if (!active) return false;
-    const lifecycle = await this.outbox.readLifecycle();
+    const outbox = this.outbox;
+    const lifecycle = await this.retryReplayRead(() => outbox.readLifecycle());
     if (this.activeExecution !== active) return false;
     if (!lifecycle) return false;
     const commandId = active.commandId ?? lifecycle.execution_command_id;

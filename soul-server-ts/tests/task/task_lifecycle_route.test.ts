@@ -433,6 +433,28 @@ describe("TaskLifecycleRoute.deleteTask", () => {
 });
 
 describe("TaskLifecycleRoute.shutdown", () => {
+  it("continues detaching sibling runners after a detach fails", async () => {
+    const failedDetach = vi.fn(async () => { throw new Error("worker exited during close"); });
+    const siblingDetach = vi.fn(async () => {});
+    const tasks = [failedDetach, siblingDetach].map((detachHost, index) => makeTask({
+      agentSessionId: `runner-${index}`,
+      runner: {
+        engine: {} as EnginePort,
+        dispatcher: { detachHost } as never,
+        eventPersistence: "runner",
+      },
+      executionPromise: new Promise<void>(() => {}),
+    }));
+    const { route } = makeRoute(tasks);
+    await expect(route.shutdown()).resolves.toBeUndefined();
+    expect(failedDetach).toHaveBeenCalledOnce();
+    expect(siblingDetach).toHaveBeenCalledOnce();
+    for (const task of tasks) {
+      expect(task.runner).toBeUndefined();
+      expect(task.executionPromise).toBeUndefined();
+    }
+  });
+
   it("detaches process runners without interrupting or marking their sessions terminal", async () => {
     const detachHost = vi.fn(async () => {});
     const processTask = makeTask({
