@@ -1,14 +1,14 @@
 import { act } from "react";
 import { expect, vi } from "vitest";
-import { ProcessViewApiError } from "../../../lib/process-view-api";
-import type {
-  FolderList,
-  ProcessCardSummary,
-  ProcessStageRule,
-  ProcessStageView,
-  ProcessView,
-  ProcessViewApi,
-  RecurringFacadeItem,
+import {
+  ProcessViewApiError,
+  type FolderList,
+  type ProcessCardSummary,
+  type ProcessStageRule,
+  type ProcessStageView,
+  type ProcessView,
+  type ProcessViewApi,
+  type RecurringFacadeItem,
 } from "../../../lib/process-view-api";
 
 export const GLOBAL_SCOPE = "__global__";
