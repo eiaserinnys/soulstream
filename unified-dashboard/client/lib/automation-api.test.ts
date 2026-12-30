@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { AutomationApiError, createAutomationApi, type RuleDefinition } from "./automation-api";
+import { dictionaries } from "@soulstream/i18n";
+import { AutomationApiError, createAutomationApi, type RuleDefinition, type ShadowComparison } from "./automation-api";
 
 const base = "/api/settings/automation";
 
@@ -101,6 +102,60 @@ describe("automation API client", () => {
     expect(calls.every(call => call.init?.credentials === "same-origin")).toBe(true);
   });
 
+  it("covers shadow comparisons, proposals, revision diff/approve/reject and simulation", async () => {
+    const nullableSideEffects: ShadowComparison = {
+      runId: "run-null", ruleId: "rule-1", matched: null, mismatchFields: [],
+      sideEffectsExecuted: null, automationDecision: null, legacyDecision: null,
+      createdAt: "2026-12-30T00:00:00Z", finishedAt: null,
+    };
+    expect(nullableSideEffects.sideEffectsExecuted).toBeNull();
+    const request = makeRequest({});
+    const api = createAutomationApi(request);
+    const definition = { plane: "automation" } as RuleDefinition;
+    await api.getShadowComparisons();
+    await api.getShadowComparisons({ ruleId: "rule-1", matched: false, cursor: "c1", limit: 20 });
+    await api.createProposal("rule-1", { expectedVersion: 3, baseRevisionId: "rev-1", definition, reason: "tune" });
+    await api.getRevisionDiff("rule-1", "rev-3");
+    await api.approveRevision("rule-1", "rev-3", { expectedBaseRevisionId: "rev-2", acknowledgeBaseConflict: true, reason: "ok" });
+    await api.rejectRevision("rule-1", "rev-3", { reason: "no" });
+    await api.simulate({
+      ruleId: "rule-1", eventType: "card.work_failed", facts: { "card.status": "done" },
+      hop: 1, killSwitchActive: false, includeFolderRules: true, scenarioId: "current",
+    });
+
+    const calls = request.mock.calls.map((_, index) => callAt(request, index));
+    expect(calls.map(call => `${call.method} ${call.path}`)).toEqual([
+      `GET ${base}/shadow/comparisons`,
+      `GET ${base}/shadow/comparisons`,
+      `POST ${base}/rules/rule-1/proposals`,
+      `GET ${base}/rules/rule-1/revisions/rev-3/diff`,
+      `POST ${base}/rules/rule-1/revisions/rev-3/approve`,
+      `POST ${base}/rules/rule-1/revisions/rev-3/reject`,
+      `POST ${base}/simulate`,
+    ]);
+    expect(calls[0]!.params).toEqual({});
+    expect(calls[1]!.params).toEqual({ ruleId: "rule-1", matched: "false", cursor: "c1", limit: "20" });
+    expect(calls[2]!.body).toEqual({ expectedVersion: 3, baseRevisionId: "rev-1", definition, reason: "tune" });
+    expect(calls[4]!.body).toEqual({ expectedBaseRevisionId: "rev-2", acknowledgeBaseConflict: true, reason: "ok" });
+    expect(calls[5]!.body).toEqual({ reason: "no" });
+    expect(calls[6]!.body).toEqual({
+      ruleId: "rule-1", eventType: "card.work_failed", facts: { "card.status": "done" },
+      hop: 1, killSwitchActive: false, includeFolderRules: true, scenarioId: "current",
+    });
+    expect(calls.every(call => call.init?.credentials === "same-origin")).toBe(true);
+  });
+
+  it("surfaces a base revision conflict on approval", async () => {
+    const api = createAutomationApi(makeRequest({
+      error: "BASE_REVISION_CONFLICT", detail: "Base revision changed",
+      baseRevisionId: "rev-2", currentActiveRevisionId: "rev-5",
+    }, 409));
+    await expect(api.approveRevision("rule-1", "rev-3", { expectedBaseRevisionId: "rev-2" })).rejects.toMatchObject({
+      name: "AutomationApiError", status: 409, detail: "Base revision changed",
+      code: "BASE_REVISION_CONFLICT", baseRevisionId: "rev-2", currentActiveRevisionId: "rev-5",
+    });
+  });
+
   it("turns validation, conflict, auth and network failures into AutomationApiError", async () => {
     const cases: Array<[number, object, string, Array<{ path: string; message: string }>]> = [
       [422, { detail: "Invalid rule definition", errors: [{ path: "name", message: "Required" }] }, "Invalid rule definition", [{ path: "name", message: "Required" }]],
@@ -122,4 +177,39 @@ describe("automation API client", () => {
     }));
     await expect(network.getCatalog()).rejects.toMatchObject({ status: 0, detail: "offline" });
   });
+
+  it("keeps automation locale keys aligned across all four languages", () => {
+    const flattenKeys = (value: unknown, prefix = ""): string[] => {
+      if (!value || typeof value !== "object") return [prefix];
+      return Object.entries(value as Record<string, unknown>).flatMap(([key, child]) => {
+        const path = prefix ? `${prefix}.${key}` : key;
+        return child && typeof child === "object" ? flattenKeys(child, path) : [path];
+      });
+    };
+    const korean = flattenKeys(dictionaries.ko.automation).sort();
+    for (const language of ["en", "ja", "zh-Hans"] as const) {
+      expect(flattenKeys(dictionaries[language].automation).sort()).toEqual(korean);
+    }
+    for (const key of [
+      "simulation.decisionMatch", "simulation.decisionTripped", "simulation.decisionSuppressedKillSwitch",
+      "simulation.decisionSuppressedHopLimit", "simulation.guardProtectedActive", "simulation.guardProtectedIdle",
+      "revisions.fieldAdditionalTriggers", "revisions.fieldOnUnknown", "revisions.fieldCooldownSeconds",
+      "revisions.fieldMaxPerDay", "revisions.compareAgainstCurrent", "revisions.beforeCurrent",
+      "revisions.onUnknownDefaultAllow", "revisions.noneValue",
+      "runs.shadowFieldTriggerId", "runs.shadowFieldWouldFire", "runs.shadowFieldReason",
+      "runs.shadowFieldTargetSessionId", "runs.shadowFieldNextRunAt",
+      "editor.actionGuidanceRequired", "editor.messageTemplate", "editor.questionTitleTemplate",
+      "editor.questionTextTemplate", "editor.optionsRequired", "editor.optionLabelRequired", "editor.optionIdRequired", "editor.options", "editor.optionEffect",
+      "catalog.roles.advisor", "catalog.roles.implementer", "catalog.roles.repoPusher",
+    ]) {
+      expect(korean).toContain(key);
+    }
+    for (const removed of [
+      "simulation.decisionExecute", "simulation.decisionPaused", "simulation.guardProtected",
+      "editor.guidance",
+    ]) {
+      expect(korean).not.toContain(removed);
+    }
+  });
+
 });

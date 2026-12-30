@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Button, Input, Switch } from "@seosoyoung/soul-ui";
 import { DetailTabs } from "../../v3/DetailTabs";
 import { SettingsListDetailFrame, SettingsListHeader } from "../config/SettingsListDetail";
-import { ChoiceSelect } from "./automation-controls";
+import { Segmented } from "./automation-controls";
 import type { AutomationMode } from "./useAutomationSettings";
 
 export function AutomationLoading({ mode, detailOpen }: { mode: AutomationMode; detailOpen: boolean }) {
@@ -13,14 +13,16 @@ export function AutomationLoading({ mode, detailOpen }: { mode: AutomationMode; 
     <>
       <section className="automation-kill-switch" data-testid="automation-kill-switch" data-stopped="false" aria-hidden="true">
         <div className="automation-kill-switch-main">
-          <div className="automation-kill-switch-copy">
-            <h3>{t("automation.killSwitch.title")}</h3>
-            <p>{description}</p>
+          <div className="automation-kill-switch-head">
+            <div className="automation-kill-switch-copy">
+              <h3>{t("automation.killSwitch.title")}</h3>
+            </div>
+            <div className="automation-kill-switch-control">
+              <span className="automation-kill-switch-label">{label}</span>
+              <Switch aria-label={label} checked={false} disabled />
+            </div>
           </div>
-          <div className="automation-kill-switch-control">
-            <span className="automation-kill-switch-label">{label}</span>
-            <Switch aria-label={label} checked={false} disabled />
-          </div>
+          <p className="automation-kill-switch-description">{description}</p>
         </div>
       </section>
       <SettingsListDetailFrame
@@ -39,10 +41,20 @@ export function AutomationLoading({ mode, detailOpen }: { mode: AutomationMode; 
             <div className="automation-filters" aria-hidden="true">
               <Input aria-label={t("automation.rules.searchLabel")} placeholder={t("automation.rules.searchPlaceholder")}
                 value="" disabled onChange={() => undefined} />
-              <ChoiceSelect label={t("automation.rules.scopeFilterLabel")} value="all" disabled
-                options={[{ value: "all", label: t("automation.rules.scopeAll") }]} onChange={() => undefined} />
-              <ChoiceSelect label={t("automation.rules.stateFilterLabel")} value="all" disabled
-                options={[{ value: "all", label: t("automation.rules.stateAll") }]} onChange={() => undefined} />
+              <Segmented
+                label={t("automation.rules.filterLabel")}
+                value="all"
+                disabled
+                onChange={() => undefined}
+                options={[
+                  { value: "all", label: t("automation.rules.filterAll") },
+                  { value: "guard", label: t("automation.rules.filterGuard") },
+                  { value: "automation", label: t("automation.rules.filterAutomation") },
+                  { value: "enabled", label: t("automation.rules.filterEnabled") },
+                  { value: "disabled", label: t("automation.rules.filterDisabled") },
+                  { value: "pending", label: t("automation.rules.filterPending") },
+                ]}
+              />
             </div>
             <div className="automation-list-rows" aria-hidden="true">
               {[0, 1, 2].map(index => (
@@ -77,6 +89,7 @@ export function AutomationLoading({ mode, detailOpen }: { mode: AutomationMode; 
                 panelId="automation-rule-panel-loading"
                 tabs={[
                   ["edit", t("automation.rule.editTab")],
+                  ["simulate", t("automation.rule.simulateTab")],
                   ["revisions", t("automation.rule.revisionsTab")],
                   ["runs", t("automation.rule.runsTab")],
                 ]}

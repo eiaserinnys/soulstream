@@ -33,6 +33,42 @@ export function ChoiceSelect({
   );
 }
 
+export type SegmentOption<T extends string> = { value: T; label: string };
+
+export function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  disabled,
+  testId,
+}: {
+  label: string;
+  value: T;
+  options: readonly SegmentOption<T>[];
+  onChange(value: T): void;
+  disabled?: boolean;
+  testId?: string;
+}) {
+  return (
+    <div className="automation-segment" role="group" aria-label={label} data-testid={testId}>
+      {options.map(option => (
+        <button
+          key={option.value}
+          type="button"
+          className="automation-segment-button"
+          aria-pressed={value === option.value}
+          data-value={option.value}
+          disabled={disabled}
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function formatDateTime(value: string | null | undefined, language: string): string {
   if (!value) return "";
   const date = new Date(value);

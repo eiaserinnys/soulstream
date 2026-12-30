@@ -22,6 +22,7 @@ import {
   newRuleDefinition,
   type MappedIssue,
 } from "./automation-rule-model";
+import { requiredActionErrors } from "./AutomationActionEditor";
 import { AutomationRuleSections } from "./AutomationRuleSections";
 import type { AutomationMode } from "./useAutomationSettings";
 
@@ -180,6 +181,15 @@ export function AutomationRuleEditor({
 
   const performSave = async (): Promise<boolean> => {
     if (saving || !name.trim()) return false;
+    const actionErrors = requiredActionErrors(action, t("automation.editor.requiredField"));
+    const actionErrorPaths = Object.keys(actionErrors);
+    if (actionErrorPaths.length > 0) {
+      setFieldErrors(actionErrors);
+      setIssues([]);
+      setSummaryDetail(null);
+      setFocusPath(actionErrorPaths[0] ?? null);
+      return false;
+    }
     setSaving(true);
     setFieldErrors({});
     setIssues([]);
@@ -251,7 +261,8 @@ export function AutomationRuleEditor({
   };
 
   const errorsUnder = (prefix: string, exclude: string[] = []) => Object.entries(fieldErrors)
-    .filter(([path]) => (path === prefix || path.startsWith(`${prefix}.`)) && !exclude.includes(path))
+    .filter(([path]) => (path === prefix || path.startsWith(`${prefix}.`))
+      && !exclude.some(excluded => path === excluded || path.startsWith(`${excluded}.`)))
     .map(([path, message]) => (
       <p key={path} className="automation-field-error" role="alert" data-error-path={path} data-v3-selectable-content="true">{message}</p>
     ));

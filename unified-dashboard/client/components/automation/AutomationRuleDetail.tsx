@@ -2,6 +2,7 @@ import { Archive } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge, Button, Switch } from "@seosoyoung/soul-ui";
 import { DetailTabs } from "../../v3/DetailTabs";
+import { navigateDashboard } from "../../dashboard-navigation";
 import type {
   AutomationCatalog,
   AutomationRule,
@@ -15,10 +16,11 @@ import { AutomationExceptionBadge } from "./AutomationExceptionBadge";
 import { AutomationRevisionsPanel } from "./AutomationRevisionsPanel";
 import { AutomationRuleEditor } from "./AutomationRuleEditor";
 import { AutomationRunsPanel } from "./AutomationRunsPanel";
-import { catalogPresetLabel } from "./automation-labels";
+import { AutomationSimulationPanel } from "./AutomationSimulationPanel";
+import { catalogPresetLabel, killStateForRule, planeLabel, processStageLabel } from "./automation-labels";
 import type { AutomationMode } from "./useAutomationSettings";
 
-export type RulePanelTab = "edit" | "revisions" | "runs";
+export type RulePanelTab = "edit" | "simulate" | "revisions" | "runs";
 
 export function AutomationRuleDetail({
   mode,
@@ -35,6 +37,8 @@ export function AutomationRuleDetail({
   onSave,
   validateRule,
   activateRevision,
+  applyRule,
+  stopped,
   request,
 }: {
   mode: AutomationMode;
@@ -51,10 +55,17 @@ export function AutomationRuleDetail({
   onSave(payload: { kind: "create"; input: CreateRuleInput } | { kind: "update"; ruleId: string; input: UpdateRuleInput }): Promise<unknown>;
   validateRule(definition: RuleDefinition): Promise<{ valid: boolean; errors: ValidationIssue[] }>;
   activateRevision(ruleId: string, revisionId: string, expectedVersion: number): Promise<unknown>;
+  applyRule(saved: AutomationRule): void;
+  stopped: boolean;
   request?: typeof fetch;
 }) {
   const { t } = useTranslation();
   const failed = rule.lastFailedRun;
+  const plane = rule.plane ?? "automation";
+  const processStage = rule.processStage ?? rule.revision?.definition.processStage ?? null;
+  const pendingApproval = (rule.pendingProposalCount ?? 0) > 0 || rule.latestProposal?.status === "proposed";
+  const killState = stopped ? killStateForRule(rule, effectiveEnabled) : null;
+  const processHref = `/process?ruleId=${encodeURIComponent(rule.id)}`;
   return (
     <div className="automation-rule-detail">
       <SettingsDetailHeader
@@ -81,12 +92,20 @@ export function AutomationRuleDetail({
           </>
         )}
       />
-      <div className="automation-rule-badges">
+      <div className="automation-rule-badges" data-testid="automation-rule-badges">
         <Badge variant="outline">
           {rule.scopeKind === "system"
             ? t("automation.rules.scopeSystemBadge")
             : t("automation.rules.scopeFolderBadge")}
         </Badge>
+        <Badge variant={plane === "guard" ? "default" : "secondary"}>{planeLabel(t, plane)}</Badge>
+        {processStage ? (
+          <Badge variant="outline" data-testid="automation-process-stage-badge">{processStageLabel(t, processStage)}</Badge>
+        ) : null}
+        {!effectiveEnabled ? <Badge variant="secondary">{t("automation.rules.stateDisabled")}</Badge> : null}
+        {killState === "protected" ? <Badge variant="success">{t("automation.rules.guardProtectedBadge")}</Badge> : null}
+        {killState === "paused" ? <Badge variant="warning">{t("automation.rules.pausedBadge")}</Badge> : null}
+        {pendingApproval ? <Badge variant="warning">{t("automation.rules.pendingApprovalBadge")}</Badge> : null}
         {rule.inheritToChildren ? <Badge variant="outline">{t("automation.rules.inheritBadge")}</Badge> : null}
         <AutomationExceptionBadge rule={rule} />
         {rule.presetId ? (
@@ -97,6 +116,19 @@ export function AutomationRuleDetail({
         <span className="automation-rule-origin" data-v3-selectable-content="true">
           {t("automation.rule.version", { version: rule.version })}
         </span>
+        <a
+          className="automation-process-link"
+          data-testid="automation-process-link"
+          href={processHref}
+          aria-label={t("automation.rule.processLink")}
+          onClick={event => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+            event.preventDefault();
+            navigateDashboard(processHref);
+          }}
+        >
+          {t("automation.rule.processLink")}
+        </a>
       </div>
       {rule.healthState === "tripped" ? (
         <section className="automation-health" data-testid="automation-health" aria-label={t("automation.health.tripped")}>
@@ -132,6 +164,7 @@ export function AutomationRuleDetail({
           panelId={`automation-rule-panel-${rule.id}`}
           tabs={[
             ["edit", t("automation.rule.editTab")],
+            ["simulate", t("automation.rule.simulateTab")],
             ["revisions", t("automation.rule.revisionsTab")],
             ["runs", t("automation.rule.runsTab")],
           ]}
@@ -151,8 +184,17 @@ export function AutomationRuleDetail({
             onSave={onSave}
           />
         </div>
+        {tab === "simulate" ? (
+          <AutomationSimulationPanel rule={rule} catalog={catalog} folderId={folderId ?? rule.folderId ?? undefined} request={request} />
+        ) : null}
         {tab === "revisions" ? (
-          <AutomationRevisionsPanel rule={rule} request={request} onActivate={activateRevision} />
+          <AutomationRevisionsPanel
+            rule={rule}
+            folderName={folderName}
+            request={request}
+            onActivate={activateRevision}
+            applyRule={applyRule}
+          />
         ) : null}
         {tab === "runs" ? (
           <AutomationRunsPanel rule={rule} request={request} />
