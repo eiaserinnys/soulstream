@@ -1,3 +1,5 @@
+import { isRecord } from "@soulstream/wire-schema/json-record";
+import { canManageProfile } from "./agent_role_policy.js";
 import { multiUserState } from "../settings/multi_user.js";
 import { registerSetupChecks } from "./backend_setup_checks.js";
 import type { SetupRoutes } from "./backend_logins.js";
@@ -59,6 +61,12 @@ function normalizedEmail(value: unknown): string | undefined {
   return email || undefined;
 }
 
+const delegatedSummaryWrites = new WeakSet<FastifyRequest>();
+
+export function isDelegatedSummaryWrite(request: FastifyRequest): boolean {
+  return delegatedSummaryWrites.has(request);
+}
+
 export const plannerAdmins = new WeakMap<FastifyRequest, { kind: "agent" | "browser"; email: string }>();
 
 export function registerAdminSurfaces(app: import("fastify").FastifyInstance, provider: AdminAccessProvider, auth?: ServiceBearerOptions, routes: SetupRoutes = {}) {
@@ -89,6 +97,33 @@ export function registerAdminSurfaces(app: import("fastify").FastifyInstance, pr
       plannerAdmins.set(request, { kind: "browser", email });
       return;
     }
+    if (isProfilePut(request)) return;
     if (surface.test(routeUrl ?? "") && !await requireAdmin(request, reply, provider)) return reply;
   });
+  app.addHook("preValidation", async (request, reply) => {
+    if (!isProfilePut(request)) return;
+    const body = request.body;
+    if (!isRecord(body) || !("summary_mode" in body || "summary_result_form" in body)) {
+      if (!await requireAdmin(request, reply, provider)) return reply;
+      return;
+    }
+    if (request.headers["x-soulstream-agent-session-id"] !== undefined || await provider.agentActor?.(request)) {
+      return reply.code(403).send({ detail: "Profile manage access required" });
+    }
+    const email = normalizedEmail(await provider.currentEmail(request));
+    if (!email) return reply.code(401).send({ detail: "Authentication required" });
+    if (await provider.isAdminEmail(email)) return;
+    const { agent_id: agentId } = request.params as { agent_id: string };
+    if (body.expected_version !== null && Object.keys(body).every(key =>
+      key === "expected_version" || key === "summary_mode" || key === "summary_result_form")
+      && provider.roleSql && await canManageProfile(await provider.roleSql(), email, agentId)) {
+      delegatedSummaryWrites.add(request);
+      return;
+    }
+    return reply.code(403).send({ detail: "Profile manage access required" });
+  });
+}
+
+function isProfilePut(request: FastifyRequest): boolean {
+  return request.method === "PUT" && request.routeOptions.url === "/api/agent-profiles/:agent_id";
 }

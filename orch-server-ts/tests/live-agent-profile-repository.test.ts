@@ -47,6 +47,8 @@ const row = {
   updated_at: new Date("2026-08-07T01:00:00.000Z"),
 };
 
+const lockedSummary = { summary_mode: false, summary_result_form: null };
+
 describe("live agent profile repository", () => {
   it("maps profile and portrait metadata without returning bytes", async () => {
     const { repository } = harness([[row]]);
@@ -54,6 +56,8 @@ describe("live agent profile repository", () => {
     await expect(repository.list()).resolves.toEqual([{
       agentId: "agent-q",
       name: "라온빈",
+      summaryMode: false,
+      summaryResultForm: null,
       ownerUserId: null,
       ownerDisplayName: null,
       contextBundles: ["people", "general"],
@@ -78,7 +82,7 @@ describe("live agent profile repository", () => {
   it("keeps the synchronous routing snapshot current across writes and deletes", async () => {
     const created = { ...row, version: 1 };
     const updated = { ...row, name: "라온빈 DB", version: 2 };
-    const { repository } = harness([[created], [updated], [{ agent_id: "agent-q" }]]);
+    const { repository } = harness([[created], [lockedSummary], [updated], [{ agent_id: "agent-q" }]]);
 
     await repository.put({
       agentId: "agent-q",
@@ -160,6 +164,7 @@ describe("live agent profile repository", () => {
       [{ ...owned, version: 1 }],
       [], // Insert the creator's role assignments.
       [{ display_name: "Creator" }],
+      [lockedSummary],
       [{ ...owned, version: 2 }],
       [{ display_name: "Creator" }],
     ]);

@@ -1,3 +1,4 @@
+import { readProfileUsePolicy, readProfileUseResources } from "../session/profile_use_policy.js";
 import { evaluateFolders, levels, readFolderPolicy, type Folder, type Grant } from "../board/folder_policy.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 
@@ -75,4 +76,15 @@ export async function checkAgentRoleCap(
       }
     }
   }
+}
+
+export async function canManageProfile(sql: LivePostgresSql, email: string, agentId: string): Promise<boolean> {
+  const [user] = await sql<{ id: string }[]>`
+    SELECT id FROM users WHERE email = ${email} AND NOT disabled
+  `;
+  if (!user) return false;
+  const resources = await readProfileUseResources(sql);
+  const resourceId = "profile:" + agentId;
+  if (!resources.some(resource => resource.id === resourceId)) return false;
+  return (await readProfileUsePolicy(sql, resources, { kind: "user", id: user.id })).allows(resourceId, "manage");
 }
