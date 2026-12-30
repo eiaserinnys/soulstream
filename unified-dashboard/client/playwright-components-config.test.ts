@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(() => {
@@ -10,8 +11,10 @@ describe("component review web server", () => {
     vi.resetModules();
 
     const { default: config } = await import("../playwright.components.config");
+    const { webServer } = config;
+    assert(webServer && !Array.isArray(webServer));
 
-    expect(config.webServer?.command).toContain(" preview --host ");
+    expect(webServer.command).toContain(" preview --host ");
   });
 
   it("starts Vite dev with the dashboard API base for standalone runs", async () => {
@@ -19,8 +22,10 @@ describe("component review web server", () => {
     vi.resetModules();
 
     const { default: config } = await import("../playwright.components.config");
+    const { webServer } = config;
+    assert(webServer && !Array.isArray(webServer));
 
-    expect(config.webServer?.command).toMatch(/vite\.js" --host /);
-    expect(config.webServer?.env?.VITE_API_BASE).toBe("http://127.0.0.1:5200");
+    expect(webServer.command).toMatch(/vite\.js" --host /);
+    expect(webServer.env?.VITE_API_BASE).toBe("http://127.0.0.1:5200");
   });
 });
