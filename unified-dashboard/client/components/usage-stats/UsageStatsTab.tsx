@@ -1,4 +1,3 @@
-import type { UsageFilters } from "../../../../packages/wire-schema/src/session_statistics";
 import { captureRetryFocus } from "../useRetryFocus";
 import { intlLocale, resolveLanguage } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
@@ -24,7 +23,7 @@ import {
   useTheme,
   shiftUsageStatsAnchor,
 } from "@seosoyoung/soul-ui";
-import type { UsageStatsAggregate, UsageStatsDayDetail, UsageStatsOptions, UsageStatsPeriod, UsageStatsProjectRow, UsageStatsProviderRow } from "../../../../packages/wire-schema/src/session_statistics";
+import type { UsageFilters, UsageStatsAggregate, UsageStatsDayDetail, UsageStatsOptions, UsageStatsPeriod, UsageStatsProjectRow, UsageStatsProviderRow } from "../../../../packages/wire-schema/src/session_statistics";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { CatalogSelectionField } from "../CatalogSelectionField";
 import { SettingsAlert, SettingsGroupBox } from "../config/SettingsListDetail";
