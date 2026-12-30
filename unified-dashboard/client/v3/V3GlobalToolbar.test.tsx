@@ -64,7 +64,7 @@ it("uses the actual agent name in the minimal PAS header and keeps a stable usag
   expect(brand.textContent).toContain("소울스트림");
   expect(brand.textContent).toContain("새마음 (PAS)");
   expect(brand.textContent).not.toContain("대화 제목");
-  expect(actionLabels()).toEqual(["영구 세션 바꾸기", "홈", "Constellation", "테마 전환", "주간 사용량", "설정"]);
+  expect(actionLabels()).toEqual(["영구 세션 바꾸기", "홈", "Constellation", "프로세스 관제", "테마 전환", "주간 사용량", "설정"]);
 
   const toggle = host.querySelector<HTMLButtonElement>(".persistent-session-weekly-usage-toggle")!;
   expect(toggle).not.toBeNull();
@@ -93,7 +93,7 @@ it("puts the constellation entry right after the PAS entry in the default toolba
   const pasEntry = host.querySelector('[data-testid="persistent-session-entry-stub"]')!;
   expect(constellation).not.toBeNull();
   expect(pasEntry.nextElementSibling).toBe(constellation);
-  expect(actionLabels()).toEqual(["PAS 열기", "Constellation", "설정", "테마 전환"]);
+  expect(actionLabels()).toEqual(["PAS 열기", "Constellation", "프로세스 관제", "설정", "테마 전환"]);
   act(() => constellation.click());
   expect(mocks.navigate).toHaveBeenCalledWith("/constellation");
 });
@@ -109,7 +109,7 @@ it("hides the constellation entry in both toolbars below 768px", () => {
 it("puts the atom button right before the settings button in the minimal toolbar when atom is connected", () => {
   mocks.atom = "https://atom.example.test";
   act(() => root.render(minimalToolbar()));
-  expect(actionLabels()).toEqual(["영구 세션 바꾸기", "홈", "Constellation", "테마 전환", "주간 사용량", "atom 열기", "설정"]);
+  expect(actionLabels()).toEqual(["영구 세션 바꾸기", "홈", "Constellation", "프로세스 관제", "테마 전환", "주간 사용량", "atom 열기", "설정"]);
   expect(host.querySelector('[data-testid="atom-dashboard-button"]')?.getAttribute("aria-label")).toBe("atom 열기");
 });
 
@@ -144,9 +144,37 @@ it("leaves the default toolbar brand, search, and actions intact", () => {
 it("shows the atom button in the default toolbar between the constellation entry and settings, and hides it without an address", () => {
   act(() => root.render(defaultToolbar()));
   expect(host.querySelector('[data-testid="atom-dashboard-button"]')).toBeNull();
-  expect(actionLabels()).toEqual(["PAS 열기", "Constellation", "설정", "테마 전환"]);
+  expect(actionLabels()).toEqual(["PAS 열기", "Constellation", "프로세스 관제", "설정", "테마 전환"]);
 
   mocks.atom = "https://atom.example.test";
   act(() => root.render(defaultToolbar()));
-  expect(actionLabels()).toEqual(["PAS 열기", "Constellation", "atom 열기", "설정", "테마 전환"]);
+  expect(actionLabels()).toEqual(["PAS 열기", "Constellation", "프로세스 관제", "atom 열기", "설정", "테마 전환"]);
+});
+
+it("puts the process control entry right after the constellation entry in both toolbars and pushes its path", () => {
+  act(() => root.render(defaultToolbar()));
+  const processEntry = host.querySelector<HTMLButtonElement>('[data-testid="process-control-entry"]')!;
+  expect(processEntry).not.toBeNull();
+  expect(processEntry.getAttribute("aria-label")).toBe("프로세스 관제");
+  expect(processEntry.getAttribute("title")).toBe("자동화와 가드 규칙의 처리 흐름을 봅니다");
+  expect(constellationButton()!.nextElementSibling).toBe(processEntry);
+  act(() => processEntry.click());
+  expect(mocks.navigate).toHaveBeenCalledWith("/process");
+
+  mocks.navigate.mockClear();
+  act(() => root.render(minimalToolbar()));
+  const minimalProcess = host.querySelector<HTMLButtonElement>('[data-testid="process-control-entry"]')!;
+  expect(constellationButton()!.nextElementSibling).toBe(minimalProcess);
+  act(() => minimalProcess.click());
+  expect(mocks.navigate).toHaveBeenCalledWith("/process");
+});
+
+it("keeps the process control entry visible below 768px in both toolbars while the constellation entry hides", () => {
+  mocks.mobile = true;
+  act(() => root.render(defaultToolbar()));
+  expect(constellationButton()).toBeNull();
+  expect(host.querySelector('[data-testid="process-control-entry"]')).not.toBeNull();
+  act(() => root.render(minimalToolbar()));
+  expect(constellationButton()).toBeNull();
+  expect(host.querySelector('[data-testid="process-control-entry"]')).not.toBeNull();
 });

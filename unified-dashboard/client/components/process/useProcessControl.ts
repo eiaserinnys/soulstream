@@ -1,0 +1,197 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ProcessViewApiError,
+  type FolderOption,
+  type ProcessStageRule,
+  type ProcessView,
+  type ProcessViewApi,
+  type RecurringFacadeItem,
+} from "../../lib/process-view-api";
+
+export type ProcessLoadPhase = "loading" | "error" | "forbidden" | "ready";
+export type ProcessActionError = { ruleId: string; kind: "reset" | "replay"; detail: string };
+export type ReplayNotice = { ruleId: string; runId: string };
+
+function errorDetail(error: unknown): string {
+  if (error instanceof ProcessViewApiError) return error.detail;
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
+function isForbidden(error: unknown): boolean {
+  return error instanceof ProcessViewApiError && error.status === 403;
+}
+
+export function findProcessRule(view: ProcessView | null, ruleId: string | null): ProcessStageRule | null {
+  if (!view || !ruleId) return null;
+  for (const stage of view.stages) {
+    const found = stage.rules.find(rule => rule.ruleId === ruleId);
+    if (found) return found;
+  }
+  return view.unassignedRules.find(rule => rule.ruleId === ruleId) ?? null;
+}
+
+export function useProcessControl(api: ProcessViewApi) {
+  const [scope, setScope] = useState<string | null>(null);
+  const [phase, setPhase] = useState<ProcessLoadPhase>("loading");
+  const [view, setView] = useState<ProcessView | null>(null);
+  const [folders, setFolders] = useState<FolderOption[]>([]);
+  const [facadeItems, setFacadeItems] = useState<RecurringFacadeItem[]>([]);
+  const [facadeLoadError, setFacadeLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [selectedRuleId, selectRule] = useState<string | null>(null);
+  const [pendingRuleId, setPendingRuleId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<ProcessActionError | null>(null);
+  const [replayNotice, setReplayNotice] = useState<ReplayNotice | null>(null);
+  const [pendingJobs, setPendingJobs] = useState<Record<string, boolean>>({});
+  const [facadeErrors, setFacadeErrors] = useState<Record<string, string>>({});
+  const [reloadToken, setReloadToken] = useState(0);
+  const foldersLoaded = useRef(false);
+  const requestId = useRef(0);
+
+  const load = useCallback(async (nextScope: string | null) => {
+    const id = ++requestId.current;
+    setPhase("loading");
+    setLoadError(null);
+    setView(null);
+    setFacadeLoadError(null);
+    const folderRequest = foldersLoaded.current
+      ? Promise.resolve(null)
+      : api.listFolders().then(result => {
+        foldersLoaded.current = true;
+        return result;
+      });
+    const [viewResult, folderResult, facadeResult] = await Promise.allSettled([
+      api.getProcessView(nextScope ?? undefined),
+      folderRequest,
+      api.getRecurringFacade(nextScope ?? undefined),
+    ]);
+    if (id !== requestId.current) return;
+    if (folderResult.status === "fulfilled" && folderResult.value) setFolders(folderResult.value.folders);
+    if (facadeResult.status === "fulfilled") setFacadeItems(facadeResult.value.items);
+    else setFacadeLoadError(errorDetail(facadeResult.reason));
+    if (viewResult.status === "rejected") {
+      if (isForbidden(viewResult.reason)) {
+        setPhase("forbidden");
+        return;
+      }
+      setLoadError(errorDetail(viewResult.reason));
+      setPhase("error");
+      return;
+    }
+    setView(viewResult.value);
+    setPhase("ready");
+  }, [api]);
+
+  useEffect(() => {
+    void load(scope);
+  }, [load, scope, reloadToken]);
+
+  const reload = useCallback(() => setReloadToken(token => token + 1), []);
+
+  const selectScope = useCallback((nextScope: string | null) => {
+    selectRule(null);
+    setActionError(null);
+    setReplayNotice(null);
+    setFacadeErrors({});
+    setScope(nextScope);
+  }, []);
+
+  const refreshView = useCallback(async () => {
+    const id = requestId.current;
+    const next = await api.getProcessView(scope ?? undefined);
+    if (id === requestId.current) setView(next);
+  }, [api, scope]);
+
+  const resetHealth = useCallback(async (ruleId: string): Promise<boolean> => {
+    setPendingRuleId(ruleId);
+    setActionError(null);
+    setReplayNotice(null);
+    try {
+      await api.resetRuleHealth(ruleId);
+      await refreshView();
+      return true;
+    } catch (error) {
+      setActionError({ ruleId, kind: "reset", detail: errorDetail(error) });
+      return false;
+    } finally {
+      setPendingRuleId(current => current === ruleId ? null : current);
+    }
+  }, [api, refreshView]);
+
+  const replayLastFailure = useCallback(async (ruleId: string, runId: string): Promise<boolean> => {
+    setPendingRuleId(ruleId);
+    setActionError(null);
+    setReplayNotice(null);
+    try {
+      const result = await api.replayRun(runId);
+      await refreshView();
+      setReplayNotice({ ruleId, runId: result.runId });
+      return true;
+    } catch (error) {
+      setActionError({ ruleId, kind: "replay", detail: errorDetail(error) });
+      return false;
+    } finally {
+      setPendingRuleId(current => current === ruleId ? null : current);
+    }
+  }, [api, refreshView]);
+
+  const retryFacade = useCallback(async () => {
+    const id = requestId.current;
+    setFacadeLoadError(null);
+    try {
+      const result = await api.getRecurringFacade(scope ?? undefined);
+      if (id === requestId.current) setFacadeItems(result.items);
+    } catch (error) {
+      if (id === requestId.current) setFacadeLoadError(errorDetail(error));
+    }
+  }, [api, scope]);
+
+  const toggleFacade = useCallback(async (item: RecurringFacadeItem, enabled: boolean) => {
+    const previous = item;
+    setPendingJobs(current => ({ ...current, [item.jobId]: true }));
+    setFacadeErrors(current => {
+      const next = { ...current };
+      delete next[item.jobId];
+      return next;
+    });
+    setFacadeItems(current => current.map(entry => entry.jobId === item.jobId ? { ...entry, enabled } : entry));
+    try {
+      const result = await api.setRecurringEnabled(item.jobId, { expectedVersion: item.version, enabled });
+      setFacadeItems(current => current.map(entry => entry.jobId === item.jobId ? result.item : entry));
+    } catch (error) {
+      setFacadeItems(current => current.map(entry => entry.jobId === item.jobId ? previous : entry));
+      setFacadeErrors(current => ({ ...current, [item.jobId]: errorDetail(error) }));
+    } finally {
+      setPendingJobs(current => {
+        const next = { ...current };
+        delete next[item.jobId];
+        return next;
+      });
+    }
+  }, [api]);
+
+  return {
+    scope,
+    selectScope,
+    phase,
+    view,
+    folders,
+    loadError,
+    reload,
+    selectedRuleId,
+    selectRule,
+    selectedRule: findProcessRule(view, selectedRuleId),
+    pendingRuleId,
+    actionError,
+    replayNotice,
+    resetHealth,
+    replayLastFailure,
+    facadeItems,
+    facadeLoadError,
+    facadeErrors,
+    pendingJobs,
+    retryFacade,
+    toggleFacade,
+  };
+}

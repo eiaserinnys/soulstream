@@ -256,5 +256,114 @@
     "presets": {
       "threeFailures": "三次失败后升级"
     }
+  },
+  "processControl": {
+    "entry": "流程管控",
+    "entryTooltip": "查看防护与自动化规则的处理流程",
+    "title": "流程管控",
+    "loading": "正在加载流程状态。",
+    "scopeLabel": "范围",
+    "scopeGlobal": "全部",
+    "meta": "共 {{total}} 条规则，防护 {{guard}} 条，自动化 {{automation}} 条，正常 {{healthy}} 条，故障 {{unhealthy}} 条，熔断 {{tripped}} 条，受影响卡片 {{affected}} 张",
+    "killSwitch": {
+      "badge": "紧急停止生效中",
+      "activeTitle": "紧急停止已开启",
+      "activeSummary": "{{guardProtected}} 条防护规则处于保护中，{{automationPaused}} 条自动化规则已暂停。",
+      "protected": "保护中",
+      "paused": "已暂停",
+      "inactive": "未启用"
+    },
+    "flow": {
+      "title": "整体工作流程",
+      "laneGuard": "防护",
+      "laneAutomation": "自动化",
+      "stageHealthy": "正常",
+      "stageUnhealthy": "故障",
+      "stageEmpty": "无规则",
+      "noRules": "此阶段没有分配的规则。",
+      "gateNote": "关卡：{{note}}"
+    },
+    "problems": {
+      "title": "故障规则",
+      "empty": "没有故障规则。"
+    },
+    "unassigned": {
+      "title": "未分配阶段的规则",
+      "empty": "没有未分配阶段的规则。"
+    },
+    "rule": {
+      "planeGuard": "防护",
+      "planeAutomation": "自动化",
+      "healthHealthy": "正常",
+      "healthDegraded": "降级",
+      "healthTripped": "熔断",
+      "inactive": "未启用",
+      "protected": "保护中",
+      "paused": "已暂停",
+      "consecutiveFailures": "连续失败 {{count}} 次",
+      "pendingProposals": "待处理提案 {{count}} 条"
+    },
+    "detail": {
+      "title": "规则详情",
+      "empty": "选择规则后可查看详情与恢复方式。",
+      "healthLabel": "健康状态",
+      "lastErrorAt": "最后错误 {{date}}",
+      "trippedAt": "熔断时间 {{date}}",
+      "lastError": "最后错误",
+      "noError": "没有记录的错误。",
+      "affectedCards": "受影响卡片",
+      "noAffectedCards": "没有受影响卡片。",
+      "affectedCardLink": "查看卡片 {{cardId}}",
+      "lastFailedRun": "最后失败运行 {{runId}}",
+      "recoveryTitle": "恢复",
+      "resetTitle": "解除熔断",
+      "resetDescription": "将已熔断规则的健康状态恢复为正常。",
+      "resetAction": "解除熔断",
+      "resetConfirm": "要解除熔断吗？连续失败次数与错误记录将被清除。",
+      "resetPending": "解除中…",
+      "replayTitle": "重放最后失败运行",
+      "replayDescription": "从 hop 0 重新执行最后失败运行。",
+      "replayAction": "重新执行",
+      "replayConfirm": "要从 hop 0 重新执行最后失败运行吗？",
+      "replayPending": "重新执行中…",
+      "replayNotice": "已请求重新执行运行 {{runId}}。",
+      "editAction": "在设置中编辑规则",
+      "pasTitle": "请 PAS 恢复",
+      "pasDescription": "如果无法自动恢复，请 PAS 调查原因并重新执行。",
+      "pasAction": "打开 PAS",
+      "confirmCancel": "取消",
+      "confirmOk": "确认",
+      "actionFailed": "请求处理失败：{{detail}}"
+    },
+    "facade": {
+      "title": "定期任务",
+      "empty": "此范围内没有定期任务。",
+      "scheduleCron": "定时重复",
+      "scheduleOnce": "执行一次",
+      "scheduleEvent": "事件触发",
+      "healthHealthy": "正常",
+      "healthError": "错误",
+      "lastRun": "最近运行 {{date}}",
+      "noRun": "无运行记录",
+      "lastError": "最近错误：{{message}}",
+      "pausedByKillSwitch": "因紧急停止而暂停",
+      "toggleLabel": "{{title}} 启用",
+      "toggleError": "无法修改定期任务状态：{{detail}}",
+      "loadError": "无法加载定期任务：{{detail}}",
+      "retry": "重新加载"
+    },
+    "errors": {
+      "loadTitle": "无法加载流程状态",
+      "retry": "重试",
+      "forbiddenTitle": "无访问权限",
+      "forbiddenDetail": "仅管理员可以查看流程管控。",
+      "backHome": "返回首页",
+      "unknown": "未知错误"
+    },
+    "empty": {
+      "title": "没有可显示的规则",
+      "detail": "此范围内没有自动化规则或防护规则。可在设置中创建规则。",
+      "openSettings": "打开设置"
+    }
   }
 }

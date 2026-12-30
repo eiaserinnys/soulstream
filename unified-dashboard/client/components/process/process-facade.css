@@ -1,0 +1,122 @@
+.process-facade-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.process-facade-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--v3-space-3);
+  min-width: 0;
+  padding: var(--v3-space-3) var(--v3-space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-floor);
+  background: var(--v3-glass-panel);
+}
+
+.process-facade-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-1);
+  min-width: 0;
+}
+
+.process-facade-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.process-facade-title {
+  margin: 0;
+  font: var(--v3-type-card) var(--v3-font-family);
+  overflow-wrap: anywhere;
+}
+
+.process-facade-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--v3-space-2);
+  margin: 0;
+  color: var(--muted-foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.process-facade-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  justify-self: end;
+}
+
+.process-facade-load-error p {
+  margin: 0;
+}
+
+.process-facade-error {
+  margin: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.process-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-3);
+  min-width: 0;
+}
+
+.process-loading-flow {
+  display: flex;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.process-loading-stage {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--v3-space-2);
+  min-width: 0;
+  padding: var(--v3-space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-floor);
+  background: var(--v3-glass-panel);
+}
+
+.process-loading-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-2);
+  min-width: 0;
+  padding: var(--v3-space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-floor);
+  background: var(--v3-glass-panel);
+}
+
+.process-loading .automation-skeleton-line {
+  width: 100%;
+  height: var(--v3-space-3);
+}
+
+@media (max-width: 900px) {
+  .process-loading-flow {
+    flex-direction: column;
+  }
+
+  .process-loading-stage {
+    flex: none;
+  }
+}
