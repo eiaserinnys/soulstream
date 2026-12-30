@@ -27,6 +27,11 @@ describe("worktree sweep policy", () => {
     ["recent", { idleMs: SWEEP_RECENT_MS - 1, pushed: false, linkedCardsClosed: true }],
     ["in_use", { inUse: true, pushed: false, linkedCardsClosed: true }],
     ["changes", { changes: true, pushed: false, linkedCardsClosed: true }],
+    // An open linked card protects the worktree even when merged or idle past the sweep limit.
+    ["not_finished", { hasOpenLinkedCard: true, merged: true }],
+    ["not_finished", { hasOpenLinkedCard: true, idleMs: SWEEP_IDLE_MS }],
+    ["not_finished", { hasOpenLinkedCard: true, linkedCardsClosed: true }],
+    ["changes", { hasOpenLinkedCard: true, changes: true }],
   ])("returns %s for %j", (expected, patch) => {
     expect(decideWorktreeSweep({ ...safe, ...patch })).toBe(expected);
   });

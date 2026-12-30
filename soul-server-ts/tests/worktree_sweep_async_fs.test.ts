@@ -13,8 +13,11 @@ const WORKTREE_ROOT = fileURLToPath(new URL("../src/worktree/", import.meta.url)
  */
 const ASYNC_ONLY: Record<string, string[]> = {
   "worktree_repository_lock.ts": ["withLock", "reclaimDeadLock"],
-  "worktree_git.ts": ["registrationAdmin", "lastWorktreeActivityMs", "pruneMissingWorktree"],
+  "worktree_git.ts": ["registrationAdmin", "lastWorktreeActivityMs", "pruneMissingWorktree", "moveOrphanToTrash", "pruneOrphanWorktree"],
   "worktree_sweep.ts": ["inspectSweepCandidate"],
+  "worktree_process_scan.ts": ["scanLinuxProcessWorkingDirs"],
+  "worktree_orphan_sweep.ts": ["sweepOrphanWorktrees"],
+  "worktree_repository_scan.ts": ["listRepositoryIdsAsync"],
   "unit_folder_sweep.ts": ["sweepUnitFolders"],
   "isolated_cache_sweep.ts": ["sweepIsolatedCache", "hasRecentActivity"],
 };

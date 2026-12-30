@@ -60,6 +60,12 @@ export class WorktreeHostClient implements WorktreeHost {
   }
 
   sweepCandidates(input: Parameters<WorktreeHost["sweepCandidates"]>[0]): Promise<WorktreeSweepCandidate[]> { return this.request("sweep_candidates", input); }
+  cardStatusesByNumber(numbers: number[]): Promise<Array<{ number: number; status: string; status_changed_at: string }>> {
+    return this.transport.request("worktrees", "card_statuses_by_number", [numbers]);
+  }
+  activeNodePaths(input: { nodeId: string }): Promise<Array<{ id: string; canonicalPath: string }>> {
+    return this.request("active_node_paths", input);
+  }
   register(input: Parameters<WorktreeHost["register"]>[0]): Promise<WorktreeRecord> { return this.request("register", input); }
   updateSetup(input: Parameters<WorktreeHost["updateSetup"]>[0]): Promise<WorktreeRecord> { return this.request("update_setup", input); }
   beginRemove(input: Parameters<WorktreeHost["beginRemove"]>[0]): Promise<WorktreeRecord> { return this.request("begin_remove", input); }

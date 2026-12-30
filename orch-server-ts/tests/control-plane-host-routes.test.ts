@@ -38,6 +38,20 @@ describe("control-plane host routes", () => {
     expect(cardStatusesByNumber).toHaveBeenCalledWith([100, 999]);
   });
 
+  it("authenticates active node worktree paths for the orphan sweep", async () => {
+    const paths = [{ id: "wt-a", canonicalPath: "/projects/demo--a" }];
+    const activeNodePaths = vi.fn(async () => paths);
+    const app = Fastify(); apps.push(app);
+    registerPersistenceHostRoutes(app, { nodeCredentials: null, authBearerToken: token, environment: "production", repositoryProvider: async () => ({ worktrees: { activeNodePaths } }) as unknown as PersistenceHostRepositories });
+    const request = { method: "POST" as const, url: "/api/worktrees/host/active_node_paths", payload: { args: [{ node_id: "node-a" }] } };
+    expect((await app.inject(request)).statusCode).toBe(401);
+    expect(activeNodePaths).not.toHaveBeenCalled();
+    const response = await app.inject({ ...request, headers: { authorization: `Bearer ${token}` } });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(paths);
+    expect(activeNodePaths).toHaveBeenCalledWith({ nodeId: "node-a" });
+  });
+
   it("authenticates sweep candidates and carries the node sweeper actor on removal operations", async () => {
     const methods = { sweepCandidates: vi.fn(async () => []), beginRemove: vi.fn(async () => ({})), restoreReady: vi.fn(async () => ({})), finishRemove: vi.fn(async () => ({})) };
     const app = Fastify(); apps.push(app);
