@@ -211,7 +211,8 @@ beforeAll(async () => {
     sessions: { repositoryProvider: async () => ({ sessionReads, eventReads: new EventReadRepository(sql) }) } as McpHostOptions["sessions"],
     sessionMessages: steering,
     resolveOwnerAccess: async email => {
-      const [user] = await sql<{ id: string }[]>`SELECT id FROM users WHERE email=${email}`;
+      const [user] = await sql<{ id: string; is_admin: boolean }[]>`SELECT id, is_admin FROM users WHERE email=${email}`;
+      if (user!.is_admin) return { restricted: false, allowedFolderIds: [] };
       const policy = await readFolderPolicy(sql, user!.id);
       return { restricted: true, allowedFolderIds: policy.visible, policy };
     },
@@ -428,6 +429,40 @@ it("attributes steering, custom view changes and remote session creation to the 
   expect(await sql`SELECT created_by_user_id FROM board_items WHERE id=${view.boardItem.id}`)
     .toEqual([{ created_by_user_id: accountId }]);
 }, 30_000);
+
+it("denies restricted OAuth usage reads with multi-user off and allows unrestricted reads", async () => {
+  const mcp = await signIn("mcp");
+  await sql`INSERT INTO system_settings(setting_key,updated_by,value) VALUES ('multi_user','test','{"enabled":false}')
+    ON CONFLICT(setting_key) DO UPDATE SET value=excluded.value`;
+  const since = "2026-06-01T00:00:00Z";
+  const until = "2026-06-02T00:00:00Z";
+  const [other] = await sql`INSERT INTO users(email) VALUES ('payer@example.org') RETURNING id`;
+  await sql`INSERT INTO sessions(session_id,folder_id,status,session_type) VALUES ('other-turn','b','idle','claude')`;
+  await sql`INSERT INTO events(session_id,id,event_type,payload,created_at)
+    VALUES ('other-turn',1,'complete','{"usage":{"input_tokens":10,"output_tokens":2}}',${since})`;
+  await sql`INSERT INTO session_statistics_facts(session_id,event_id,part_key,fact_kind,recorded_at,
+    source_event_type,normalization_version,provider,payer_kind,payer_id)
+    VALUES ('other-turn',1,'usage','usage',${since},'complete',1,'claude','user',${other!.id})`;
+  const names = ["list_turn_usage", "summarize_turn_usage"];
+  for (const name of names) {
+    for (const args of [{ since, until }, { since, until, payer: other!.id }]) {
+      const result = (await tool(name, args, mcp.access_token)).json().result;
+      expect(result.isError, JSON.stringify(result)).toBe(true);
+      expect(result.content[0].text).toContain("Usage access denied");
+    }
+  }
+  await sql`UPDATE users SET is_admin=true WHERE id=${accountId}`;
+  try {
+    for (const name of names) {
+      const result = (await tool(name, { since, until }, mcp.access_token)).json().result;
+      expect(result.isError, JSON.stringify(result)).toBeFalsy();
+      const data = JSON.parse(result.content[0].text);
+      expect(name === "list_turn_usage" ? data.total : data.totals.turns).toBe(1);
+    }
+  } finally {
+    await sql`UPDATE users SET is_admin=false WHERE id=${accountId}`;
+  }
+});
 
 it("lists and summarizes paid turns through OAuth with live grant changes", async () => {
   const mcp = await signIn("mcp");

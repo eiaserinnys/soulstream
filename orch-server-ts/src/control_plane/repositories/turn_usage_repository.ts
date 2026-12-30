@@ -10,8 +10,19 @@ import {
   type TurnSubagentModelUsage,
 } from "./turn_usage_subagents.js";
 
-export interface TurnUsageQuery extends UsageFilters {
+interface TurnUsageScope extends UsageFilters {
   viewerEmail?: string;
+  requireUsageViewer?: boolean;
+}
+
+async function resolveTurnUsageViewer(sql: SqlClient, query: TurnUsageScope) {
+  const viewer = query.viewerEmail ? await usageViewer(sql as unknown as LivePostgresSql, query.viewerEmail) : undefined;
+  // With multi-user off, an absent viewer would otherwise mean installation-wide access.
+  if (query.requireUsageViewer && !viewer) throw new Error("Usage access denied");
+  return viewer;
+}
+
+export interface TurnUsageQuery extends TurnUsageScope {
   sessionId?: string;
   since?: Date;
   until: Date;
@@ -19,8 +30,7 @@ export interface TurnUsageQuery extends UsageFilters {
   limit: number;
 }
 
-export interface TurnUsageSummaryQuery extends UsageFilters {
-  viewerEmail?: string;
+export interface TurnUsageSummaryQuery extends TurnUsageScope {
   since: Date;
   until: Date;
 }
@@ -156,7 +166,7 @@ export async function listTurnUsage(
   query: TurnUsageQuery,
   catalog?: ModelCatalogSource,
 ): Promise<{ rows: TurnUsageRow[]; total: number }> {
-  const viewer = query.viewerEmail ? await usageViewer(sql as unknown as LivePostgresSql, query.viewerEmail) : undefined;
+  const viewer = await resolveTurnUsageViewer(sql, query);
   const ctes = createTurnUsageCtes(sql, query, viewer);
   const rawRows = await sql<TurnUsageListSqlRow[]>`
     ${ctes}, page AS MATERIALIZED (
@@ -308,7 +318,7 @@ async function runTurnUsageSummary(
   query: TurnUsageSummaryQuery,
   catalog?: ModelCatalogSource,
 ): Promise<TurnUsageSessionRow[]> {
-  const viewer = query.viewerEmail ? await usageViewer(sql as unknown as LivePostgresSql, query.viewerEmail) : undefined;
+  const viewer = await resolveTurnUsageViewer(sql, query);
   const ctes = createTurnUsageCtes(sql, query, viewer);
   const rows = await sql<TurnUsageSummarySqlRow[]>`
     ${ctes}, manifest_pick AS MATERIALIZED (

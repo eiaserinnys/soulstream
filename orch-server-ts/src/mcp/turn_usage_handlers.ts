@@ -13,7 +13,8 @@ async function usageScope(options: McpHostOptions, args: Record<string,unknown>,
     throw new Error("Usage access denied");
   }
   return {
-    ...(viewerEmail && {viewerEmail}),
+    ...(viewerEmail && { viewerEmail }),
+    ...(context.oauthPerson && { requireUsageViewer: (await options.cards.resolveAccess()).restricted }),
     ...(typeof args.payer === "string" && {payer:args.payer}),
     ...(typeof args.group === "string" && {group:args.group}),
     ...(typeof args.account === "string" && {account:args.account}),
