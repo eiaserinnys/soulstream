@@ -35,7 +35,8 @@ export function observeProviderExecution(input: {
   readonly event: ProviderExecutionEvent;
   readonly now: Date;
   readonly poolNode?: boolean;
-}): void {
+}): boolean {
+  // Only provider-wide deadlines are exposed in the summary.
   const provider = rejectedProvider(input.event);
   const payload = asRecord(input.event.payload);
   if (
@@ -43,7 +44,7 @@ export function observeProviderExecution(input: {
     && (provider === "claude" || successfulProvider(input.event) === "claude")
   ) {
     observePoolClaudeExecution(input, provider, payload);
-    return;
+    return false;
   }
   if (provider !== null && payload !== undefined) {
     const resetMs = parseTimestamp(payload.resets_at);
@@ -57,22 +58,24 @@ export function observeProviderExecution(input: {
         current === undefined
         || (currentObservedMs !== null && observedMs > currentObservedMs)
       ) {
+        const rejectedUntil = new Date(resetMs).toISOString();
         input.memory.set(key, {
-          rejectedUntil: new Date(resetMs).toISOString(),
+          rejectedUntil,
           rateLimitType: typeof payload.rate_limit_type === "string"
             ? payload.rate_limit_type
             : null,
           observedAt: new Date(observedMs).toISOString(),
         });
+        return current?.rejectedUntil !== rejectedUntil;
       }
     }
-    return;
+    return false;
   }
 
   const successfulProviderName = successfulProvider(input.event);
-  if (successfulProviderName === null) return;
+  if (successfulProviderName === null) return false;
   const observedMs = parseTimestamp(input.event.createdAt);
-  if (observedMs === null) return;
+  if (observedMs === null) return false;
   const key = accountKey(
     input.event.nodeId,
     successfulProviderName,
@@ -80,7 +83,9 @@ export function observeProviderExecution(input: {
   );
   const current = input.memory.get(key);
   const rejectedAt = current === undefined ? null : parseTimestamp(current.observedAt);
-  if (rejectedAt !== null && observedMs > rejectedAt) input.memory.delete(key);
+  if (rejectedAt === null || observedMs <= rejectedAt) return false;
+  input.memory.delete(key);
+  return (parseTimestamp(current?.rejectedUntil) ?? 0) > input.now.getTime();
 }
 
 export function getProviderLimitRejection(input: {

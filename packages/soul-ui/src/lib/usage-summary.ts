@@ -29,6 +29,10 @@ export type UsageSummaryQuota = {
 };
 
 export type UsageSummaryProvider = {
+  readonly unavailable?: true;
+  readonly authRequired?: boolean;
+  readonly limitRejectedUntil?: string | null;
+  readonly stale?: boolean;
   readonly can_use?: boolean;
   readonly can_manage?: boolean;
   readonly status: "auto" | "not_configured" | "error";

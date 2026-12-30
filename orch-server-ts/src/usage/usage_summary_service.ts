@@ -1,3 +1,4 @@
+import { asRecord } from "@soulstream/wire-schema/json-record";
 import { ProviderAuthGate } from "./provider_auth_gate.js";
 import { reportedCodexIdentity } from "../session/backend_permission.js";
 import type {
@@ -64,6 +65,8 @@ export type UsageSummaryQuota = {
 
 export type UsageSummaryProvider = {
   readonly unavailable?: true;
+  readonly authRequired?: boolean;
+  readonly limitRejectedUntil?: string | null;
   readonly can_use?: boolean;
   readonly can_manage?: boolean;
   readonly status: "auto" | "not_configured" | "error";
@@ -310,22 +313,27 @@ export class UsageSummaryService {
   }
 
   signedIn(node: string, provider: string): void {
+    const wasRequired = this.isAuthRequired(node, provider);
     this.auth.signedIn(node, provider);
+    if (wasRequired) this.notifyCollected();
   }
 
   observeProviderExecution(input: ProviderExecutionEvent): void {
-    if (this.auth.observe(input, supportsClaudeAccountPool(this.registry.getConnectedNode(input.nodeId)?.capabilities))) {
-      void this.refreshNode(input.nodeId).catch(error => this.onWarning(String(error)));
-    }
-    observeProviderExecution({
+    const provider = asRecord(input.payload)?.usage_provider;
+    const wasRequired = typeof provider === "string" && this.isAuthRequired(input.nodeId, provider);
+    const poolNode = supportsClaudeAccountPool(this.registry.getConnectedNode(input.nodeId)?.capabilities);
+    const reopened = this.auth.observe(input, poolNode);
+    const limitChanged = observeProviderExecution({
       memory: this.providerLimitRejections,
       sharedAccountGroups: this.sharedAccountGroups,
       event: input,
       now: this.now(),
-      poolNode: supportsClaudeAccountPool(
-        this.registry.getConnectedNode(input.nodeId)?.capabilities,
-      ),
+      poolNode,
     });
+    const authChanged = typeof provider === "string"
+      && wasRequired !== this.isAuthRequired(input.nodeId, provider);
+    if (authChanged || limitChanged) this.notifyCollected();
+    if (reopened) void this.refreshNode(input.nodeId).catch(error => this.onWarning(String(error)));
   }
 
   getLimitRejection(
@@ -539,11 +547,24 @@ export class UsageSummaryService {
       supportsAgentLogin(node?.capabilities),
       this.antigravityEnabled(),
     );
+    const providers = { ...summary.providers };
+    for (const provider of USAGE_SUMMARY_PROVIDER_NAMES) {
+      const usage = providers[provider];
+      const authRequired = this.isAuthRequired(state.nodeId, provider);
+      const limitRejectedUntil = this.getLimitRejection(state.nodeId, provider)?.rejectedUntil ?? null;
+      if (authRequired || limitRejectedUntil !== null) {
+        providers[provider] = {
+          ...(usage ?? summarizeProvider(NOT_CONFIGURED_PROVIDER_LIMITS, null, true)),
+          ...(authRequired ? { authRequired } : {}),
+          ...(limitRejectedUntil !== null ? { limitRejectedUntil } : {}),
+        };
+      }
+    }
     if (
       node === undefined
       || supportsClaudeAccountPool(node.capabilities)
-      || summary.providers.claude === null
-    ) return summary;
+      || providers.claude === null
+    ) return { ...summary, providers };
 
     const {
       mode: _mode,
@@ -551,10 +572,10 @@ export class UsageSummaryService {
       pool: _pool,
       scoped_pools: _scopedPools,
       ...legacyClaude
-    } = summary.providers.claude;
+    } = providers.claude;
     return {
       ...summary,
-      providers: { ...summary.providers, claude: legacyClaude },
+      providers: { ...providers, claude: legacyClaude },
     };
   }
 

@@ -1,3 +1,5 @@
+import Fastify from "fastify";
+import { registerUsageSummaryRoutes } from "../src/usage/usage_summary_routes.js";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -24,6 +26,65 @@ const POOL_AGGREGATE = {
 };
 
 describe("UsageSummaryService", () => {
+  it("streams each runtime transition once after the initial projected snapshot", async () => {
+    const service = serviceFor(fakeRegistry(["node-a"]), () => threeProviderResponse(), { now: () => new Date(T0) });
+    await service.collectOnce();
+    const app = Fastify();
+    const viewer = vi.fn(async () => ({
+      useScope: () => ({ kind: "all" as const }),
+      canSetUp: () => false,
+    }));
+    let ready!: () => void;
+    const subscribed = new Promise<void>(resolve => { ready = resolve; });
+    let endStream!: () => void;
+    let closing = false;
+    registerUsageSummaryRoutes(app, {
+      viewer: async () => closing ? null : viewer(),
+      service: {
+        getSummary: () => service.getSummary(),
+        collectOnce: () => service.collectOnce(),
+        subscribe(listener) {
+          endStream = () => listener(service.getSummary());
+          const unsubscribe = service.subscribe(listener);
+          ready();
+          return unsubscribe;
+        },
+      },
+    });
+    const response = app.inject("/api/usage/stream").then(value => value);
+    await subscribed;
+    const rejectAuth = (createdAt: string) => service.observeProviderExecution({
+      nodeId: "node-a", eventType: "error", createdAt,
+      payload: { type: "error", usage_provider: "codex", error_code: "codex_auth_required" },
+    });
+    const first = "2026-07-20T11:00:00.000Z";
+    const second = "2026-07-20T12:00:00.000Z";
+    rejectAuth(T0);
+    rejectAuth("2026-07-20T10:00:01.000Z");
+    service.signedIn("node-a", "codex");
+    service.signedIn("node-a", "codex");
+    service.observeProviderExecution(codexLimitError("five_hour", first, T0));
+    service.observeProviderExecution(codexLimitError("five_hour", first, "2026-07-20T10:00:01.000Z"));
+    service.observeProviderExecution(codexLimitError("five_hour", second, "2026-07-20T10:00:02.000Z"));
+    const success = {
+      nodeId: "node-a", eventType: "complete", createdAt: "2026-07-20T10:00:03.000Z",
+      payload: { type: "complete", raw_event_type: "turn/completed", status: "completed" },
+    };
+    service.observeProviderExecution(success);
+    service.observeProviderExecution(success);
+    // Let the route drain the queued projections before ending the stream.
+    await new Promise<void>(resolve => setImmediate(resolve));
+    closing = true;
+    endStream();
+    const { body } = await response;
+    const values = body.split("\n").filter(line => line.startsWith("data: ")).map(line => {
+      const { authRequired, limitRejectedUntil } = JSON.parse(line.slice(6)).nodes[0].providers.codex;
+      return [authRequired ?? false, limitRejectedUntil ?? null];
+    });
+    expect(values).toEqual([[false, null], [true, null], [false, null], [false, first], [false, second], [false, null]]);
+    await app.close();
+  });
+
   it("preserves existing availability for an operating node with all three providers", async () => {
     const now = new Date(T0);
     const service = serviceFor(fakeRegistry(["node-a"]), () => threeProviderResponse(), { now: () => now });

@@ -41,7 +41,12 @@ const raw = {
   pool: null,
   scoped_pools: {},
 };
-const claude = summarizeProvider(raw, null, false);
+const claude = {
+  ...summarizeProvider(raw, null, false),
+  unavailable: true as const,
+  authRequired: true,
+  limitRejectedUntil: "2099-01-01T00:00:00Z",
+};
 const snapshot = {
   generatedAt: "now",
   collectedAt: null,
@@ -166,12 +171,18 @@ it.each([true, false])("filters every read and change, explicit grant %s", async
 });
 it("separates management, use and Admin", async () => {
   const read = async () => (await app.inject("/api/usage/summary")).json().nodes[0].providers.claude;
-  expect(await read()).toMatchObject({
+  const unauthorized = await read();
+  expect(unauthorized).toMatchObject({
+    can_use: false,
+    can_manage: false,
     status: "auto",
     accounts: [],
     pool: null,
     weeklyRemainingPercent: null,
   });
+  for (const field of ["authRequired", "limitRejectedUntil", "unavailable"]) {
+    expect(unauthorized).not.toHaveProperty(field);
+  }
   await rule(null, "allow", "manage");
   await rule(b, "deny");
   expect((await read()).accounts[1]).toMatchObject({ id: b, can_use: false, can_manage: true });
@@ -192,9 +203,15 @@ it("uses node keys and hides legacy under all except", async () => {
   );
   for (const backend of ["codex", "antigravity"] as const) {
     expect(projectProviderUsageForScope(single, backend, "local", access, 0).weeklyRemainingPercent).toBe(90);
-    expect(
-      projectProviderUsageForScope(single, backend, "other", access, 0).weeklyRemainingPercent,
-    ).toBeNull();
+    const unauthorized = projectProviderUsageForScope({
+      ...single, unavailable: true, authRequired: true, limitRejectedUntil: claude.limitRejectedUntil,
+    }, backend, "other", access, 0);
+    expect(unauthorized).toMatchObject({
+      status: "auto", weeklyRemainingPercent: null, can_use: false, can_manage: false,
+    });
+    for (const field of ["authRequired", "limitRejectedUntil", "unavailable"]) {
+      expect(unauthorized).not.toHaveProperty(field);
+    }
   }
   expect(
     projectProviderUsageForScope({ ...single, mode: "legacy" }, "claude", "local", access, 0)

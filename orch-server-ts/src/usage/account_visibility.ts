@@ -35,8 +35,11 @@ export function projectProviderUsageForScope(
 ): UsageSummaryProvider {
   if (access === "admin" || backend === "opencode_go") return usage;
   const scope = access.useScope(backend);
+  const { authRequired: _auth, limitRejectedUntil: _limit, unavailable: _unavailable, ...baseline } = usage;
   const empty = {
-    ...usage,
+    ...baseline,
+    can_use: false,
+    can_manage: false,
     source: null,
     sourceKind: "unknown" as const,
     observedAt: null,
@@ -99,6 +102,8 @@ export function projectProviderUsageForScope(
   return {
     ...usage,
     accounts,
+    can_use: accounts.some(account => account.can_use),
+    can_manage: accounts.some(account => account.can_manage),
     planType: best?.plan ?? accounts[0]?.plan ?? null,
     observedAt: best?.observed_at ?? accounts.find(account => account.observed_at !== null)?.observed_at ?? null,
     pool: computeCentralPoolSummary(rows, "all", now),

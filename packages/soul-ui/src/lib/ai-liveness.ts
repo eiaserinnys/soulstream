@@ -1,0 +1,79 @@
+import type { UsageSummaryProvider, UsageSummaryProviderName, UsageSummarySnapshot } from "./usage-summary";
+
+const severity = [
+  "authenticated", "not_configured", "rate_limited", "stale",
+  "error", "not_authenticated", "disconnected",
+] as const;
+
+export type AiLivenessState = (typeof severity)[number];
+
+type Target = { nodeId?: string | null; modelPreset?: string | null };
+
+export type AiLivenessInput = {
+  summary: UsageSummarySnapshot | null;
+  connectedNodeIds: ReadonlySet<string>;
+  isAdmin: boolean;
+  nowMs: number;
+  cards: readonly (Target & { status: string; assigneeAgent?: Target | null })[];
+  providerForPreset: (nodeId: string, preset: string) => UsageSummaryProviderName | undefined;
+};
+
+function classify(
+  usage: UsageSummaryProvider,
+  connected: boolean,
+  backend: UsageSummaryProviderName,
+  nowMs: number,
+  nodeStale: boolean,
+) {
+  const enabled = backend === "claude" && usage.mode === "pool"
+    ? (usage.accounts ?? []).filter(account => account.enabled)
+    : [];
+  const live = enabled.filter(account => account.auth_state === "ok" || account.auth_state === "idle").length;
+  const relogin = enabled.length - live;
+  const limitRejectedUntil = Date.parse(usage.limitRejectedUntil ?? "") > nowMs
+    ? usage.limitRejectedUntil ?? null
+    : null;
+  const quotas = usage.quotas.filter(quota =>
+    quota.purpose === undefined || quota.purpose === "execution");
+  let state: AiLivenessState;
+  if (!connected) state = "disconnected";
+  else if (usage.authRequired || usage.unavailable || (relogin > 0 && live === 0)) state = "not_authenticated";
+  else if (usage.status === "not_configured" && relogin === 0 && !limitRejectedUntil) state = "not_configured";
+  else if (usage.status === "error") state = "error";
+  else if (usage.stale ?? nodeStale) state = "stale";
+  else if (limitRejectedUntil || (enabled.length > 0 && usage.pool?.available_count === 0)
+    || (quotas.length > 0 && quotas.every(quota => quota.remainingPercent === 0
+      && (quota.resetAt === null || quota.resetAt * 1000 > nowMs)))) state = "rate_limited";
+  else state = "authenticated";
+  return { state, limitRejectedUntil, accounts: usage.mode === "pool" ? { live, total: enabled.length, relogin } : null };
+}
+
+export function deriveAiLiveness(input: AiLivenessInput) {
+  const targets = input.cards.flatMap(card => {
+    if (card.status !== "queued" && card.status !== "running") return [];
+    const nodeId = card.nodeId ?? card.assigneeAgent?.nodeId;
+    const preset = card.modelPreset ?? card.assigneeAgent?.modelPreset;
+    if (!nodeId || !preset) return [];
+    const backend = input.providerForPreset(nodeId, preset);
+    return backend ? [{ nodeId, backend, queued: card.status === "queued" }] : [];
+  });
+  const rows = (input.summary?.nodes ?? []).flatMap(node =>
+    (Object.keys(node.providers) as UsageSummaryProviderName[]).flatMap(backend => {
+      const usage = node.providers[backend];
+      if (!usage || !(input.isAdmin || usage.can_use === true || usage.can_manage === true)) return [];
+      const matching = targets.filter(target => target.nodeId === node.nodeId && target.backend === backend);
+      const classified = classify(usage, input.connectedNodeIds.has(node.nodeId), backend, input.nowMs, node.stale);
+      return [{
+        nodeId: node.nodeId, backend, ...classified, targeted: matching.length > 0,
+        queuedCount: classified.state === "authenticated" ? 0 : matching.filter(target => target.queued).length,
+      }];
+    }),
+  );
+  const hasLiveProvider = rows.some(row => row.state === "authenticated");
+  const providers = rows.filter(row => row.state !== "not_configured" || row.targeted || !hasLiveProvider);
+  const state = input.connectedNodeIds.size === 0 ? "disconnected" : providers.reduce<AiLivenessState>(
+    (worst, row) => severity.indexOf(row.state) > severity.indexOf(worst) ? row.state : worst,
+    input.summary && providers.length === 0 ? "not_configured" : "authenticated",
+  );
+  return { state, providers, queuedCount: providers.reduce((total, row) => total + row.queuedCount, 0) };
+}
