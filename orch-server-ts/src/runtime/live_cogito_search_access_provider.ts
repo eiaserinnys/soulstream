@@ -1,12 +1,12 @@
-import { summaryViewer } from "../session/session_resource_access.js";
 import { visibleBoardFolderIds } from "../board/board_access.js";
 import type {
   CogitoSearchAccessProvider,
   CogitoSearchResult,
 } from "../cogito/cogito_routes.js";
-import type {
-  SessionResourceAccessProvider,
-  SessionResourceAccessRepository,
+import {
+  summaryViewer,
+  type SessionResourceAccessProvider,
+  type SessionResourceAccessRepository,
 } from "../session/session_resource_access.js";
 
 export type CreateLiveCogitoSearchAccessProviderOptions = {

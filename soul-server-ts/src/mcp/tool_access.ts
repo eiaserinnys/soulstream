@@ -1,8 +1,7 @@
-import { summaryReadTools } from "@soulstream/mcp-contract";
 import { authorizeLocalTool, reportWorkerRefusal } from "./worker_scope.js";
 import { withVisibleWorktrees } from "./request_context.js";
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { callWithReferenceTranslation, type CallToolResult, errorResult } from "@soulstream/mcp-contract";
+import { callWithReferenceTranslation, type CallToolResult, errorResult, summaryReadTools } from "@soulstream/mcp-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { McpRuntime } from "./runtime.js";
 import { runIsolationToolGuard } from "./isolation_tool_guards.js";

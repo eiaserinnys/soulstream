@@ -1,9 +1,8 @@
-import type { FastifyRequest } from "fastify";
 import { createSessionResourceAccessProvider } from "../src/session/session_resource_access.js";
 import { SessionMutationRepository } from "../src/control_plane/repositories/session_mutation_repository.js";
 import { SessionReadRepository } from "../src/control_plane/repositories/session_read_repository.js";
 import { requireTurn } from "../src/session/turn_access.js";
-import Fastify from "fastify";
+import Fastify, { type FastifyRequest } from "fastify";
 import { expect, it, vi } from "vitest";
 import { executeMcpTool } from "../src/mcp/tool_executor.js";
 import type { McpHostOptions } from "../src/mcp/types.js";

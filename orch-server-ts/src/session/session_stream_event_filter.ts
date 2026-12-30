@@ -11,10 +11,10 @@ import {
   type BoardAccessFolderRecord,
 } from "../board/board_access.js";
 import type { SessionStreamEvent } from "../sse/replay_broadcaster.js";
-import { canReadSummarySession } from "./session_resource_access.js";
-import type {
-  SessionResourceAccessProvider,
-  SessionResourceAccessRepository,
+import {
+  canReadSummarySession,
+  type SessionResourceAccessProvider,
+  type SessionResourceAccessRepository,
 } from "./session_resource_access.js";
 import {
   projectSessionFeedSummary,
