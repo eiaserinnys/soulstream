@@ -1,11 +1,10 @@
 import { parseCardSearchQuery } from '../../../packages/search-contract/src/search_model';
 import { NavigationContext } from '@react-navigation/native';
-import { useContext } from 'react';
 import { useCardSearch } from '../hooks/useCardSearch';
 import { CardSearchRow } from '../components/search/CardSearchRow';
 import { ALL_CARD_ROW_LIMIT, buildSearchListItems, searchListItemKey, type SearchListItem } from '../components/search/searchListItems';
 import { useTranslation } from 'react-i18next';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,

@@ -1,12 +1,9 @@
 import type { MobileSearchFilters } from '../../store/searchStore';
-import { countActiveSearchFilters } from '../../../../packages/search-contract/src/search_model';
+import { countActiveSearchFilters, type SearchScope } from '../../../../packages/search-contract/src/search_model';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import type { Folder } from '../../api/types';
-import type {
-  SearchScope,
-} from '../../../../packages/search-contract/src/search_model';
 import type { SearchEventCategory } from '../../../../packages/search-contract/src/search_core';
 import { useTokens, type DesignTokens } from '../../theme';
 import { AppGlassPressable } from '../AppGlassCard';
