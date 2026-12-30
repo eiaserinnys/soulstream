@@ -111,20 +111,33 @@ describe("soul-server-ts affected CI gate", () => {
       {
         name: "workspace-validation.yml",
         jobs: [
+          "changes",
           "dashboard-review-e2e",
           "workspace-postgres-tests",
           "workspace-tests",
           "workspace-validation",
+          "dashboard-smoke",
         ],
       },
     ]);
 
+    const workspace = selected[1]!.workflow.jobs;
+    expect(workspace.changes.outputs).toEqual({
+      dashboard: "${{ steps.paths.outputs.dashboard }}",
+      postgres: "${{ steps.paths.outputs.postgres }}",
+    });
+    for (const [job, lane] of Object.entries({
+      "dashboard-review-e2e": "dashboard", "dashboard-smoke": "dashboard", "workspace-postgres-tests": "postgres",
+    })) {
+      expect(workspace[job].needs).toBe("changes");
+      expect(workspace[job].if).toBe("${{ !cancelled() && needs.changes.outputs." + lane + " != 'false' }}");
+    }
     const reviewJob = selected[1]?.workflow.jobs["dashboard-review-e2e"];
     expect(reviewJob.strategy.matrix.include.map((entry: { config: string }) => entry.config)).toEqual([
       "playwright.components.config.ts", "playwright.card-view-qa.config.ts",
     ]);
     expect(reviewJob.steps.map((step: { run?: string }) => step.run ?? "").join("\n"))
-      .toContain("playwright test --config ${{ matrix.config }} --workers=1");
+      .toContain("playwright test --config ${{ matrix.config }} --workers=${{ matrix.suite == 'components-review' && 3 || 1 }}");
 
     const workspacePostgresJob = selected[1]?.workflow.jobs["workspace-postgres-tests"];
     expect(workspacePostgresJob.services.postgres).toMatchObject({
@@ -206,7 +219,7 @@ describe("soul-server-ts affected CI gate", () => {
       (step: { name?: string }) => step.name === "Test soul-server-ts",
     );
     expect(generalTestsStep?.run).toContain(
-      "corepack pnpm --dir soul-server-ts exec vitest run --shard=${{ matrix.shard }} --minWorkers=1 --maxWorkers=2",
+      "corepack pnpm --dir soul-server-ts exec vitest run --shard=${{ matrix.shard }} --minWorkers=1 --maxWorkers=4",
     );
     expect(generalTestsStep?.run).toContain(
       "--exclude 'tests/runner/*_full_slice_postgres.test.ts'",
@@ -256,7 +269,7 @@ describe("soul-server-ts affected CI gate", () => {
     for (const name of ["board-roundtrip", "board-notification-integrity", "page-roundtrip", "card-roundtrip", "folder-object-roundtrip", "pages-contract-parity"]) {
       expect(sharedStep.run).toContain(`tests/mcp/${name}.postgres.integration.test.ts`);
     }
-    expect(sharedStep.run).toContain("--minWorkers=1 --maxWorkers=2");
+    expect(sharedStep.run).toContain("--minWorkers=1 --maxWorkers=3");
     expect(sharedStep.run).not.toContain("--no-file-parallelism");
 
     const oauthStep = postgresJob.steps.find(
@@ -276,7 +289,7 @@ describe("soul-server-ts affected CI gate", () => {
     ]) {
       expect(oauthStep.run).toContain(file);
     }
-    expect(oauthStep.run).toContain("--maxWorkers=2");
+    expect(oauthStep.run).toContain("--maxWorkers=3");
     expect(oauthStep.run).toContain('exit "$result"');
     expect(oauthStep.run.match(/tests\/scripts\/release_executor_postgres_review\.postgres\.test\.ts/g)).toHaveLength(2);
 
@@ -332,6 +345,7 @@ describe("soul-server-ts affected CI gate", () => {
   it("selects each install workflow when the workspace build policy changes", () => {
     expect(selectedPullRequestWorkflows(["pnpm-workspace.yaml"]).map(({ name }) => name))
       .toEqual([
+        "soul-app.yml",
         "soul-server-ts.yml",
         "test-install.yml",
         "workspace-validation.yml",

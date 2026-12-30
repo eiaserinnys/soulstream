@@ -109,9 +109,10 @@ describe("CI maintenance contract", () => {
     expect(commands).toContain("corepack pnpm --dir orch-server-ts build");
     expect(commands).toContain("corepack pnpm --dir soul-server-ts build");
     expect(commands).toContain("corepack pnpm --dir soul-desktop build");
-    expect(commands).toContain("corepack pnpm --dir unified-dashboard test:e2e:smoke");
+    const smoke = workflow.jobs?.["dashboard-smoke"]?.steps;
+    expect(smoke?.map((step) => step.run)).toContain("corepack pnpm --dir unified-dashboard test:e2e:smoke");
 
-    const failureArtifacts = workflow.jobs?.["workspace-validation"]?.steps
+    const failureArtifacts = smoke
       ?.find((step) => step.name === "Upload dashboard smoke failure artifacts");
     expect(failureArtifacts?.if).toBe("failure()");
     expect(failureArtifacts?.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);

@@ -1,8 +1,8 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
-function main() {
-  const configs = process.argv.slice(2);
+function scan(configs) {
   if (configs.length === 0) throw new Error('사용법: node scripts/check-ts-guards.mjs <tsconfig>...');
   const findings = new Map();
   for (const config of configs) {
@@ -183,14 +183,36 @@ function main() {
       }
     }
   }
+  return findings;
+}
+
+function scanWorker(configs) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL(import.meta.url), { workerData: configs });
+    worker.once('message', resolve);
+    worker.once('error', reject);
+    worker.once('exit', code => reject(new Error(`Guard worker exited without results (${code})`)));
+  });
+}
+
+async function main() {
+  const configs = process.argv.slice(2);
+  const middle = Math.ceil(configs.length / 2);
+  // Keep the local path serial. Merge in input order for shared source files.
+  const groups = process.env.CI === 'true' && configs.length > 1
+    ? await Promise.all([scanWorker(configs.slice(0, middle)), scanWorker(configs.slice(middle))])
+    : [scan(configs)];
+  const findings = new Map(groups.flatMap(group => [...group]));
   const sorted = [...findings.values()].sort((a, b) => a.rule.localeCompare(b.rule) || a.file.localeCompare(b.file) || a.line - b.line || a.position - b.position);
   for (const finding of sorted) console.log(finding.text);
   return sorted.length ? 1 : 0;
 }
 
 try {
-  process.exitCode = main();
+  if (isMainThread) process.exitCode = await main();
+  else parentPort.postMessage(scan(workerData));
 } catch (error) {
+  if (!isMainThread) throw error;
   console.error(`TypeScript 막이 검사 오류: ${error.message.replace(/\s+/g, ' ')}`);
   process.exitCode = 2;
 }
