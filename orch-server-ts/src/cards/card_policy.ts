@@ -2,7 +2,7 @@ import type { CardRow, FolderActorParams, RepositorySql } from "./control_plane/
 import { matches, resolveRules, statuses, type Policy } from "./state/card_rules.js";
 import { decideCardTransition } from "./state/card_decision.js";
 import { readCardBoardSessions } from "../session/card_board_connections.js";
-import { claimableCardSessions } from "./card_assignee.js";
+import { canClaimCard, claimableCardSessions } from "./card_assignee.js";
 import type { HumanCardCommand } from "./state/card_human_command.js";
 
 export type ValidateReviewer = (nodeId: string, agentId: string, modelPreset: string) => void;
@@ -18,6 +18,10 @@ async function sessionInfo(sql: RepositorySql, id: string | null | undefined, pr
   const [session] = await sql<
     { node_id: string; model_preset: string }[]
   >`SELECT node_id,model_preset FROM sessions WHERE session_id=${id}`;
+  return projectSessionInfo(session, presets);
+}
+
+export function projectSessionInfo(session: { node_id: string; model_preset: string } | undefined, presets?: Presets) {
   if (!session) return;
   const models = presets?.(session.node_id) ?? [];
   return { node: session.node_id, models, backend: models.find((m) => m.id === session.model_preset)?.backend };
@@ -41,14 +45,41 @@ export async function readPolicy(
     ? [{ policy: card.folder_rules }]
     : await sql`SELECT settings->'cardRules' AS policy FROM folders WHERE id=${card.folder_id}`;
   const rules = resolveRules(folder?.policy ?? undefined);
-  const facts: Policy["facts"] = { "actor.kind": actor.actorKind, "actor.independentOfSource": false };
-  if (!rules.length) return { rules, facts };
+  if (!rules.length) return projectPolicy(actor, { rules, links: [] });
   const [source] =
     await sql<{ link_type: string; created_by_session_id: string | null }[]>`SELECT link_type,created_by_session_id FROM card_links WHERE from_card_id=${card.id} AND link_type IS NOT NULL LIMIT 1`;
+  const info = source && await sessionInfo(sql, actor.actorSessionId, presets);
+  const writer = source && await sessionInfo(sql, source.created_by_session_id, presets);
+  const links = await currentReviewLinksQuery(sql, card.id);
+  return projectPolicy(actor, { rules, source, info, writer, links });
+}
+
+export function currentReviewLinksQuery(sql: RepositorySql, cardId: string) {
+  // Discard prior review rounds when a terminal card reopens.
+  return sql<PolicyInputs["links"]>`SELECT DISTINCT ON (l.link_type) l.link_type,c.status,c.outcome FROM card_links l
+    JOIN cards c ON c.id=l.from_card_id WHERE l.to_card_id=${cardId} AND l.link_type IS NOT NULL
+    AND c.created_at >= COALESCE((
+      SELECT max(created_at) FROM folder_operations
+      WHERE target_kind='card' AND target_id=${cardId}
+        AND payload_json->>'reopened_from' IN ('done','cancelled')
+    ),'-infinity'::timestamptz)
+    ORDER BY l.link_type,c.created_at DESC,c.number DESC`;
+}
+
+export type PolicyInputs = {
+  rules: Policy["rules"];
+  source?: { link_type: string; created_by_session_id: string | null };
+  info?: { backend?: string };
+  writer?: { backend?: string };
+  /** Latest link per type since the last reopen, as selected by readPolicy. */
+  links: { link_type: string; status: string; outcome: unknown }[];
+};
+
+export function projectPolicy(actor: FolderActorParams, { rules, source, info, writer, links }: PolicyInputs): Policy {
+  const facts: Policy["facts"] = { "actor.kind": actor.actorKind, "actor.independentOfSource": false };
+  if (!rules.length) return { rules, facts };
   if (source) {
     facts["card.linkedAs"] = source.link_type;
-    const info = await sessionInfo(sql, actor.actorSessionId, presets);
-    const writer = await sessionInfo(sql, source.created_by_session_id, presets);
     facts["actor.independentOfSource"] = !!(
       info?.backend &&
       source.created_by_session_id &&
@@ -57,15 +88,6 @@ export async function readPolicy(
       writer.backend !== info.backend
     );
   }
-  // Discard prior review rounds when a terminal card reopens.
-  const links = await sql`SELECT DISTINCT ON (l.link_type) l.link_type,c.status,c.outcome FROM card_links l
-    JOIN cards c ON c.id=l.from_card_id WHERE l.to_card_id=${card.id} AND l.link_type IS NOT NULL
-    AND c.created_at >= COALESCE((
-      SELECT max(created_at) FROM folder_operations
-      WHERE target_kind='card' AND target_id=${card.id}
-        AND payload_json->>'reopened_from' IN ('done','cancelled')
-    ),'-infinity'::timestamptz)
-    ORDER BY l.link_type,c.created_at DESC,c.number DESC`;
   for (const link of links) {
     facts["linked." + link.link_type + ".status"] = link.status;
     facts["linked." + link.link_type + ".outcome"] = link.status === "done" ? link.outcome : null;
@@ -82,11 +104,14 @@ export async function projectTransitions(
   const policy = await readPolicy(sql, card, actor, presets);
   const board = await readCardBoardSessions(sql, card.id);
   const sessionId = actor.actorSessionId;
-  const claim =
-    actor.actorKind === "agent" && sessionId
-      ? (await claimableCardSessions(sql, card.id, sessionId)).some((s) => s.session_id === sessionId)
-      : false;
-  const at = Date.now();
+  const claims = actor.actorKind === "agent" && sessionId ? await claimableCardSessions(sql, card.id, sessionId) : [];
+  return transitionsFromFacts(card, actor, policy, board, claims, Date.now());
+}
+
+export function transitionsFromFacts(card: CardRow, actor: FolderActorParams, policy: Policy,
+  board: ReadonlySet<string>, claims: readonly { session_id: string }[], at: number) {
+  const sessionId = actor.actorSessionId;
+  const claim = actor.actorKind === "agent" && canClaimCard(claims, sessionId);
   function entry(command: HumanCardCommand, to: string) {
     const supervises = !!(
       sessionId &&

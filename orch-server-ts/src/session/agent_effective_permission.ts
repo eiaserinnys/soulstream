@@ -232,9 +232,14 @@ export async function teamSupervisionPolicy(sql: Query, agentId: string | null) 
   const [profile] = await sql<{principal_id:string}[]>`
     SELECT principal_id FROM agent_profiles WHERE agent_id = ${agentId}`;
   const term = await profileTerm(sql, profile?.principal_id ?? null, null);
+  const folders = term.admin || !term.principalId || !term.profileGrants ? []
+    : await sql<Folder[]>`SELECT id, parent_folder_id, kind, home_user_id FROM folders`;
+  return projectTeamSupervision(term, folders);
+}
+
+export function projectTeamSupervision(term: Pick<Term, "admin" | "principalId" | "profileGrants">, folders: Folder[]) {
   if (term.admin) return () => true;
   if (!term.principalId || !term.profileGrants) return () => false;
-  const folders = await sql<Folder[]>`SELECT id, parent_folder_id, kind, home_user_id FROM folders`;
   const policy = evaluateFolders(term.principalId, folders, term.profileGrants, []);
   return (folderId: string) => policy.allows(folderId, "edit");
 }

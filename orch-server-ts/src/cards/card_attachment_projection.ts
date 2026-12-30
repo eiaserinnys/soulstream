@@ -42,7 +42,7 @@ export type CardAssetEvidenceView =
       durationMs: null;
     };
 
-type AssetProjectionRow = {
+export type AssetProjectionRow = {
   id: string;
   original_name: string;
   mime_type: string;
@@ -60,7 +60,7 @@ type LegacySourceBody = {
   body: string;
   sourceIds: ReadonlySet<string>;
 };
-type LegacyAliasProjection = { assetId: unknown; availability: unknown };
+export type LegacyAliasProjection = { assetId: unknown; availability: unknown };
 
 export function cardAttachmentUrls(
   cardId: string,
@@ -80,12 +80,10 @@ export async function projectCardAttachmentRows<T extends Record<string, unknown
   cardId?: string,
   allowedOrigins: readonly string[] = [],
 ): Promise<T[]> {
-  const cardIds = rows.map((row) => cardId ?? stringValue(row.card_id) ?? stringValue(row.id));
-  const refs = rows.map((row) => attachmentRefIds(attachmentRefsOf(row.attachment_refs)));
   const ids = new Set<string>();
 
-  rows.forEach((row, index) => {
-    const currentRefs = refs[index]!;
+  rows.forEach(row => {
+    const currentRefs = attachmentRefIds(attachmentRefsOf(row.attachment_refs));
     for (const item of Array.isArray(row.items) ? row.items : []) {
       for (const evidence of evidenceOf(item)) {
         if (isRecord(evidence) && typeof evidence.attachment_id === "string" && currentRefs.has(evidence.attachment_id))
@@ -101,6 +99,16 @@ export async function projectCardAttachmentRows<T extends Record<string, unknown
   });
 
   const assets = await loadAttachmentAssets(sql, ids);
+  const projection = prepareCardAttachments(rows, assets, cardId, allowedOrigins);
+  return projection.project(await readCardLegacyAliases(sql, projection.locations));
+}
+
+export function prepareCardAttachments<T extends Record<string, unknown>>(
+  rows: readonly T[], assets: ReadonlyMap<string, AttachmentAssetRow>,
+  cardId?: string, allowedOrigins: readonly string[] = [],
+) {
+  const cardIds = rows.map(row => cardId ?? stringValue(row.card_id) ?? stringValue(row.id));
+  const refs = rows.map(row => attachmentRefIds(attachmentRefsOf(row.attachment_refs)));
 
   const projectedRows: Array<Record<string, unknown>> = rows.map((row) => ({ ...row }));
   const legacySources: LegacySourceBody[] = [];
@@ -138,31 +146,39 @@ export async function projectCardAttachmentRows<T extends Record<string, unknown
       locations.set(cardLegacyLocationKey(location), location);
     }
   }
-  const aliases = await readCardLegacyAliases(sql, [...locations.values()]);
-  for (const source of legacySources) {
-    projectedRows[source.rowIndex]![source.field] = rewriteMarkdownLegacySourceUrls(source.body, (location) => {
-      const alias = aliases.get(cardLegacyLocationKey(location));
-      if (alias?.availability !== "resolved" || typeof alias.assetId !== "string"
-        || !source.sourceIds.has(alias.assetId)) return null;
-      return "/api/attachments/" + encodeURIComponent(alias.assetId) + "/content?context_type=card&context_id=" +
-        encodeURIComponent(source.cardId);
-    }, allowedOrigins);
+  return { locations: [...locations.values()], project };
+
+  function project(aliases: ReadonlyMap<string, LegacyAliasProjection>) {
+    const result = projectedRows.map(row => ({ ...row }));
+    for (const source of legacySources) {
+      result[source.rowIndex]![source.field] = rewriteMarkdownLegacySourceUrls(source.body, (location) => {
+        const alias = aliases.get(cardLegacyLocationKey(location));
+        if (alias?.availability !== "resolved" || typeof alias.assetId !== "string"
+          || !source.sourceIds.has(alias.assetId)) return null;
+        return "/api/attachments/" + encodeURIComponent(alias.assetId) + "/content?context_type=card&context_id=" +
+          encodeURIComponent(source.cardId);
+      }, allowedOrigins);
+    }
+    return result as T[];
   }
-  return projectedRows as T[];
 }
 
 export async function loadAttachmentAssets(
   sql: RepositorySql,
   ids: Iterable<string>,
 ): Promise<Map<string, AttachmentAssetRow>> {
-  const assets = new Map<string, AttachmentAssetRow>();
   const unique = [...new Set(ids)];
-  if (unique.length === 0) return assets;
+  if (unique.length === 0) return new Map();
   const found = await sql<AssetProjectionRow[]>`
     SELECT id,original_name,mime_type,byte_size,width,height,duration_seconds,checksum_sha256,upload_status
     FROM file_assets
     WHERE id=ANY(${unique}::text[])
   `;
+  return projectAttachmentAssets(found);
+}
+
+export function projectAttachmentAssets(found: readonly AssetProjectionRow[]) {
+  const assets = new Map<string, AttachmentAssetRow>();
   for (const row of found) {
     assets.set(row.id, {
       id: row.id,
@@ -213,7 +229,12 @@ export async function projectCardQuestionRows<T extends Record<string, unknown>>
       AND idempotency_key=ANY(${sql.array(previewKeys)}::text[]) AND payload_json ? 'previous'
   ` : [];
   const previews = new Set(previewRows.map(row => row.id));
-  const assets = await loadAttachmentAssets(sql, ids);
+  return questionsFromFacts(rows, await loadAttachmentAssets(sql, ids), previews, cardId);
+}
+
+export function questionsFromFacts<T extends Record<string, unknown>>(
+  rows: readonly T[], assets: ReadonlyMap<string, AttachmentAssetRow>, previews: ReadonlySet<string>, cardId?: string,
+): T[] {
   return rows.map((row) => {
     const rowCardId = cardId ?? stringValue(row.card_id);
     return {
@@ -249,7 +270,7 @@ function questionAttachmentId(value: unknown): string | undefined {
   return isRecord(value) ? stringValue(value.attachment_id) : undefined;
 }
 
-function cardLegacyLocationKey(location: CardLegacyLocation): string {
+export function cardLegacyLocationKey(location: CardLegacyLocation): string {
   return `${location.nodeId}\u0000${location.path}`;
 }
 
@@ -257,14 +278,8 @@ async function readCardLegacyAliases(
   sql: RepositorySql,
   locations: readonly CardLegacyLocation[],
 ): Promise<Map<string, LegacyAliasProjection>> {
-  const aliases = new Map<string, LegacyAliasProjection>();
-  if (locations.length === 0) return aliases;
-  const rows = await sql<{
-    node_id: unknown;
-    normalized_path: unknown;
-    asset_id: unknown;
-    availability: unknown;
-  }[]>`
+  if (locations.length === 0) return new Map();
+  const rows = await sql<AliasRow[]>`
     SELECT aliases.node_id, aliases.normalized_path, aliases.asset_id, aliases.availability
     FROM attachment_legacy_aliases AS aliases
     JOIN unnest(${locations.map((location) => location.nodeId)}::text[],
@@ -273,6 +288,13 @@ async function readCardLegacyAliases(
       ON requested.node_id = aliases.node_id
      AND requested.normalized_path = aliases.normalized_path
   `;
+  return projectLegacyAliases(rows);
+}
+
+type AliasRow = { node_id: unknown; normalized_path: unknown; asset_id: unknown; availability: unknown };
+
+export function projectLegacyAliases(rows: readonly AliasRow[]) {
+  const aliases = new Map<string, LegacyAliasProjection>();
   for (const row of rows) {
     if (typeof row.node_id !== "string" || typeof row.normalized_path !== "string") continue;
     aliases.set(cardLegacyLocationKey({ nodeId: row.node_id, path: row.normalized_path }), {
