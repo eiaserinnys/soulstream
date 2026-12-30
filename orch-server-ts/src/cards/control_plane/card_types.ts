@@ -1,3 +1,4 @@
+import type { CardAutomationContext } from "../../automation/wiring.js";
 import type { CardVerificationCondition, CardAssigneeKind, FolderStatus, FolderOperationActorKind, FolderCompletionKind } from "@soulstream/mcp-contract";
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import type {
@@ -45,6 +46,7 @@ export interface FolderRow extends Record<string, unknown> {
 }
 
 export interface CardRow extends CardAssigneeFields {
+  automation_context?: CardAutomationContext;
   external_refs?: { place?: { node: string; card: string; name: string; title: string }; system: string; kind: string; id?: string; version?: number }[];
   /** Folder policy captured alongside a locked transition row. */
   folder_rules?: unknown;
