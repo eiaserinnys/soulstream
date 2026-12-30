@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, globSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { decidePostgresTests, isPostgresTestFile } from '../packages/db-schema/scripts/postgres-test-policy.mjs';
+import { decidePostgresTests, excludeDockerOnlyPostgresTests, isDockerOnlyPostgresTestFile, isPostgresTestFile } from '../packages/db-schema/scripts/postgres-test-policy.mjs';
 
 const TEST_FILE = /\.test\.(?:ts|tsx|mts|mjs|js)$/;
 const SKIPPED_DIRS = new Set(['node_modules', 'dist', '.git']);
@@ -283,6 +283,10 @@ function plan(root, base) {
   const matches = readerMatches(root, packages, changed);
   const postgres = decidePostgresTests();
   const deferred = new Set();
+  const deferredDockerOnly = new Set();
+  const excludeDockerOnly = !postgres.excludePostgres
+    && matches.some(({ testFile }) => isDockerOnlyPostgresTestFile(testFile))
+    && excludeDockerOnlyPostgresTests();
   const selected = new Map();
   const app = path.join(root, 'soul-app');
   const scripts = path.join(root, 'scripts');
@@ -307,7 +311,10 @@ function plan(root, base) {
   for (const file of changed) {
     const name = rel(root, file);
     const shared = config.test(path.basename(file));
-    const full = shared || fullSuiteInputs.has(name) || !existsSync(file);
+    const isTestFile = TEST_FILE.test(name);
+    const deleted = !existsSync(file);
+    const testFileDeleted = isTestFile && deleted;
+    const full = shared || fullSuiteInputs.has(name) || (deleted && !isTestFile);
     const affected = new Set([owner(file)]);
     for (const { directory } of workspace.values()) {
       if (isWithin(directory, file) || (shared && path.dirname(file) === root)) affected.add(directory);
@@ -320,7 +327,7 @@ function plan(root, base) {
     for (const directory of standaloneTests.keys()) {
       if (name.startsWith(directory + '/')) {
         covered = true;
-        select(path.join(root, directory), file, true);
+        if (!testFileDeleted) select(path.join(root, directory), file, true);
       }
     }
     // Visual checks are run separately with their browser harness.
@@ -328,27 +335,37 @@ function plan(root, base) {
     // Set iteration visits newly added consumers and terminates even on cycles.
     for (const directory of affected) {
       if (packages.includes(directory) || testable.has(directory)) covered = true;
-      select(directory, file, full);
-      for (const consumer of consumers.get(directory) ?? []) affected.add(consumer);
+      if (!testFileDeleted) select(directory, file, full);
+      if (!isTestFile) {
+        for (const consumer of consumers.get(directory) ?? []) affected.add(consumer);
+      }
       if (path.dirname(directory) === path.join(root, 'packages') && appImports.has(path.basename(directory))) {
         covered = true;
-        select(app, file, full);
+        if (!isTestFile) select(app, file, full);
       }
     }
-    // Test imports select their direct consumer using the original changed file.
-    for (const directory of testReaders.get(owner(file)) ?? []) {
-      covered ||= packages.includes(directory) || testable.has(directory);
-      select(directory, file, full);
+    if (!isTestFile) {
+      // Test imports select their direct consumer using the original changed file.
+      for (const directory of testReaders.get(owner(file)) ?? []) {
+        covered ||= packages.includes(directory) || testable.has(directory);
+        select(directory, file, full);
+      }
     }
     if (!covered && sourceFile.test(name) && !matches.some(match => match.file === file)) {
       throw new InputError('No test owner for changed source: ' + name);
     }
-    if (isWithin(app, file) || (shared && path.dirname(file) === root)) select(app, file, full);
-    if (isWithin(scripts, file) && name.endsWith('.mjs')) select(scripts, file, true);
+    if (!testFileDeleted) {
+      if (isWithin(app, file) || (shared && path.dirname(file) === root)) select(app, file, full);
+      if (isWithin(scripts, file) && name.endsWith('.mjs')) select(scripts, file, true);
+    }
   }
   for (const { directory, testFile, file } of matches) {
     if (postgres.excludePostgres && isPostgresTestFile(testFile)) deferred.add(testFile);
-    else select(directory, testFile, !existsSync(file) || config.test(path.basename(file)));
+    else if (excludeDockerOnly && isDockerOnlyPostgresTestFile(testFile)) deferredDockerOnly.add(testFile);
+    else {
+      const matchedIsTestFile = TEST_FILE.test(rel(root, file));
+      select(directory, testFile, (!existsSync(file) && !matchedIsTestFile) || config.test(path.basename(file)));
+    }
   }
 
   const runs = [];
@@ -397,10 +414,10 @@ function plan(root, base) {
        changed.some(source => path.dirname(source) === path.dirname(file)))).sort();
     if (tests.length) runs.push({ directory: scripts, cwd: root, command: ['node', '--test', '--test-concurrency=2', ...tests] });
   }
-  return { changed, matches, postgres, deferred: [...deferred].sort(), runs };
+  return { changed, matches, postgres, deferred: [...deferred].sort(), deferredDockerOnly: [...deferredDockerOnly].sort(), runs };
 }
 
-function printPlan(root, { changed, matches, postgres, deferred, runs }) {
+function printPlan(root, { changed, matches, postgres, deferred, deferredDockerOnly, runs }) {
   if (changed.length === 0) console.log('바뀐 파일이 없다');
   for (const file of changed) console.log(`changed ${rel(root, file)}`);
   for (const { testFile, file } of matches) console.log(`reads ${rel(root, testFile)} <- ${rel(root, file)}`);
@@ -408,6 +425,10 @@ function printPlan(root, { changed, matches, postgres, deferred, runs }) {
   if (postgres.excludePostgres) {
     console.log('postgres 시험은 이 노드에 시험 DB가 없어 CI에서만 돈다' + (deferred.length > 0 ? ':' : ''));
     for (const file of deferred) console.log(`  ${rel(root, file)}`);
+  }
+  if (deferredDockerOnly.length > 0) {
+    console.log('Docker 전용 postgres 시험은 이 노드에 Docker가 없어 CI에서만 돈다:');
+    for (const file of deferredDockerOnly) console.log(`  ${rel(root, file)}`);
   }
   for (const { directory, command } of runs) {
     console.log(`package ${rel(root, directory)}: ${command.join(' ')}`);

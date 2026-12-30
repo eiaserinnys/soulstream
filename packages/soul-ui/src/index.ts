@@ -20,3 +20,6 @@ export { LiquidLensEnabled } from "./components/DashboardIconCap";
 export * from "./folder-status";
 export * from "./page";
 export * from "./pending-mutation-registry";
+
+export { deriveAiLiveness } from "./lib/ai-liveness";
+export type { AiLivenessInput, AiLivenessState } from "./lib/ai-liveness";

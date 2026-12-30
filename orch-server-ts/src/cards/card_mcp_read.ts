@@ -16,7 +16,8 @@ import {
   type CardMcpSearchQuery,
   type CardMcpSectionPage,
 } from "./control_plane/card_mcp_read_repository.js";
-import { projectCardAttachmentRows, projectCardQuestionRows } from "./card_attachment_projection.js";
+import { readCardLookups } from "./control_plane/card_open.js";
+import { projectCardAttachmentRows } from "./card_attachment_projection.js";
 
 const TOKEN_FINGERPRINT_KINDS = [
   "card", "request", "brief", "attachments", "questions", "questions_history",
@@ -405,11 +406,19 @@ export class CardMcpReadService {
       sectionCursors.set(kind, parseSectionCursor(cursor, cardId, kind));
     }
 
-    return this.repository.withCardSnapshot(cardId, allowedFolderIds, async ({ sql, current }) => {
-      const allowedTransitions=await projectTransitions(sql,current.card as CardRow,actor,this.presets);
+    // Use section fingerprints to skip unchanged pages, but report invalid tokens only after access checks.
+    let previous: ChangeToken | null = null;
+    let tokenError: unknown;
+    try {
+      if (parsed.since) previous = decodeChangeToken(parsed.since,cardId);
+    } catch (error) {
+      tokenError = error;
+    }
+    return this.repository.withCardSnapshot(cardId, allowedFolderIds, async ({ sql, current, pages, transitions }) => {
+      const allowedTransitions=transitions ?? await projectTransitions(sql,current.card as CardRow,actor,this.presets);
       current.fingerprints.card=createHash("md5").update(JSON.stringify([current.fingerprints.card,allowedTransitions])).digest("hex");
       const changeToken = createChangeToken(cardId, current.fingerprints);
-      const previous = parsed.since ? decodeChangeToken(parsed.since, cardId) : null;
+      if (tokenError) throw tokenError;
       const changed = previous ? changedKinds(previous, current.fingerprints) : null;
       if (previous && changed?.length === 0) return { id: cardId, unchanged: true, changeToken };
 
@@ -417,7 +426,7 @@ export class CardMcpReadService {
       let questionPage: CardMcpSectionPage | null = null;
       if (shouldReadQuestions) {
         const cursor = sectionCursors.get("questions");
-        questionPage = await this.repository.readQuestionPage(
+        questionPage = pages?.get("questions") ?? await this.repository.readQuestionPage(
           sql, cardId, limit, cursor && "timestamp" in cursor ? cursor : null,
         );
         if (questionPage.kind !== "items") throw new Error("Question query returned a text page");
@@ -426,11 +435,7 @@ export class CardMcpReadService {
       const sectionPages = new Map<CardMcpReadKind, CardMcpSectionPage>();
       for (const kind of include) {
         if (previous && !changed?.includes(kind)) continue;
-        const cursor = sectionCursors.get(kind) ?? null;
-        const page = await this.repository.readSectionPage(sql, cardId, kind, limit, textLimit, cursor);
-        sectionPages.set(kind, kind === "questions_history" && page.kind === "items"
-          ? { ...page, items: await projectCardQuestionRows(sql, page.items, cardId) }
-          : page);
+        sectionPages.set(kind,pages!.get(kind)!);
       }
 
       const returnCard = previous === null || changed?.includes("card") === true;
@@ -458,7 +463,12 @@ export class CardMcpReadService {
         }
       }
 
-      const projectedRows = await projectCardAttachmentRows(sql, projectionRows, cardId, this.corsAllowedOrigins);
+      const history = sectionPages.get("questions_history");
+      const questions = [...(questionPage?.kind === "items" ? questionPage.items : []),
+        ...(history?.kind === "items" ? history.items : [])];
+      const lookups = pages ? await readCardLookups(sql,cardId,projectionRows,questions,this.corsAllowedOrigins) : undefined;
+      const projectedRows = lookups?.projected ?? await projectCardAttachmentRows(sql,projectionRows,cardId,this.corsAllowedOrigins);
+      if (history?.kind === "items") history.items = lookups!.questions(history.items);
       const projectedCard = currentCardIndex < 0
         ? cardForAgent
         : (({ attachment_refs: _attachmentRefs, ...card }) => card)(projectedRows[currentCardIndex]!);
@@ -480,7 +490,7 @@ export class CardMcpReadService {
       if (questionPage !== null) {
         const page = questionPage;
         if (page.kind !== "items") throw new Error("Question query returned a text page");
-        const items = await projectCardQuestionRows(sql, page.items, cardId);
+        const items = lookups?.questions(page.items) ?? page.items;
         result.questions = {
           items: items.map((row) => serializeCardRow(row)),
           nextCursor: page.next === null ? null : encodeSectionCursor(cardId, "questions", page.next),
@@ -514,6 +524,6 @@ export class CardMcpReadService {
       if (Object.keys(sectionResults).length > 0) result.sections = sectionResults;
 
       return result;
-    });
+    }, { actor, presets:this.presets, include, limit, textLimit, cursors:sectionCursors, previous:previous?.fingerprints });
   }
 }

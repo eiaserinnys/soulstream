@@ -226,6 +226,70 @@ test('renamed file forces full suites for consumers', () => {
   assert.match(repo.plan(), /package unified-dashboard: .*vitest\.mjs run /);
 });
 
+test('renamed test file runs only the renamed test in its own package', () => {
+  const repo = workspace();
+  repo.git('mv', 'pkg-a/tests/file.test.ts', 'pkg-a/tests/renamed.test.ts');
+  const plan = repo.plan();
+  const line = plan.split('\n').find((entry) => entry.startsWith('package pkg-a:'));
+  assert.ok(line);
+  assert.match(line, /vitest\.mjs related --run --passWithNoTests/);
+  assert.ok(line.endsWith('/pkg-a/tests/renamed.test.ts'));
+  assert.doesNotMatch(plan, /vitest\.mjs run/);
+  assert.doesNotMatch(plan, /package libs\/pkg-b:|package unified-dashboard:/);
+});
+
+test('deleted test file plans no package runs', () => {
+  const repo = workspace();
+  repo.git('rm', 'pkg-a/tests/file.test.ts');
+  const plan = repo.plan();
+  assert.doesNotMatch(plan, /^package /m);
+  assert.doesNotMatch(plan, /vitest\.mjs run/);
+});
+
+test('app shared package test rename and delete do not select app Jest', () => {
+  const repo = workspace();
+  repo.write('packages/chat-ui/tests/button.test.ts');
+  repo.commit('chat-ui test');
+  repo.git('mv', 'packages/chat-ui/tests/button.test.ts', 'packages/chat-ui/tests/renamed.test.ts');
+  const renamed = repo.plan();
+  const line = renamed.split('\n').find((entry) => entry.startsWith('package packages/chat-ui:'));
+  assert.ok(line);
+  assert.match(line, /vitest\.mjs related --run --passWithNoTests/);
+  assert.ok(line.endsWith('/packages/chat-ui/tests/renamed.test.ts'));
+  assert.doesNotMatch(renamed, /package soul-app:|\/jest\.js/);
+  assert.doesNotMatch(renamed, /vitest\.mjs run/);
+
+  repo.commit('rename chat-ui test');
+  repo.git('rm', 'packages/chat-ui/tests/renamed.test.ts');
+  const deleted = repo.plan();
+  assert.doesNotMatch(deleted, /package soul-app:|\/jest\.js/);
+  assert.doesNotMatch(deleted, /package packages\/chat-ui:/);
+  assert.doesNotMatch(deleted, /vitest\.mjs run/);
+});
+
+test('deleted test file runs only the reader test that reads its folder', () => {
+  const repo = workspace();
+  repo.write('pkg-a/tests/reader.test.ts', readerTest('"./"'));
+  repo.commit('folder reader');
+  repo.git('rm', 'pkg-a/tests/file.test.ts');
+  const plan = repo.plan();
+  const line = plan.split('\n').find((entry) => entry.startsWith('package pkg-a:'));
+  assert.ok(line);
+  assert.match(line, /vitest\.mjs related --run --passWithNoTests/);
+  assert.ok(line.endsWith('/pkg-a/tests/reader.test.ts'));
+  assert.doesNotMatch(plan, /vitest\.mjs run/);
+  assert.doesNotMatch(plan, /package libs\/pkg-b:|package unified-dashboard:/);
+});
+
+test('deleted source file keeps full suite safety net for consumers', () => {
+  const repo = workspace();
+  repo.git('rm', 'pkg-a/src/a.ts');
+  const plan = repo.plan();
+  assert.match(plan, /^package pkg-a: .*vitest\.mjs run /m);
+  assert.match(plan, /^package libs\/pkg-b: .*vitest\.mjs run /m);
+  assert.match(plan, /^package unified-dashboard: .*vitest\.mjs run /m);
+});
+
 test('relative imports connect plugins and transitive workspace consumers', () => {
   const repo = workspace();
   repo.write('plugins/widget/src/data.ts');
@@ -325,6 +389,30 @@ test('extension setup selects full Vitest', () => {
   repo.commit('extension workspace');
   repo.write('chrome-extension/test/setup.ts');
   assert.match(repo.plan(), /^package chrome-extension: .*vitest\.mjs run /m);
+});
+
+test('Docker-only postgres readers are deferred without Docker when a test database URL is set', () => {
+  const repo = workspace();
+  repo.write('orch-server-ts/tests/p2.docker.postgres.test.ts', readerTest('"../../pkg-a/src/a.ts"'));
+  repo.write('orch-server-ts/tests/p2.postgres.test.ts', readerTest('"../../pkg-a/src/a.ts"'));
+  repo.commit('postgres readers');
+  repo.write('pkg-a/src/a.ts', '// edited\n');
+  const env = {
+    ...process.env,
+    TEST_DATABASE_URL: 'postgres://unused:unused@127.0.0.1:5432/unused',
+    DOCKER_HOST: 'unix:///nonexistent/docker.sock',
+  };
+  delete env.CI;
+  const result = spawnSync(process.execPath, [script, '--list', '--base', 'HEAD'], {
+    cwd: repo.root, env, encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /^Docker 전용 postgres 시험은 이 노드에 Docker가 없어 CI에서만 돈다:$/m);
+  assert.match(result.stdout, /^  orch-server-ts\/tests\/p2\.docker\.postgres\.test\.ts$/m);
+  const command = result.stdout.split('\n').find((line) => line.startsWith('package orch-server-ts:'));
+  assert.ok(command);
+  assert.match(command, /p2\.postgres\.test\.ts$/);
+  assert.doesNotMatch(command, /p2\.docker\.postgres\.test\.ts/);
 });
 
 test('missing app dependencies explain the separate install', () => {
