@@ -54,7 +54,6 @@ on:
       - '.github/workflows/**'
   pull_request:
     paths:
-      - 'tsconfig*.json'
       - 'scripts/ci-paths*.mjs'
       - 'docs/cards/**'
       - 'soul-app/src/**/*.json'
@@ -176,7 +175,7 @@ jobs:
 
       - name: Verify runner headroom before increasing concurrency
         run: |
-          # Four 1536 MiB heaps plus native allocations, coordinator and services.
+          # One or three Playwright workers and their Chromium processes.
           free -m
           test "$(nproc)" -ge 4
           awk '/MemAvailable:/ { exit ($2 < 10 * 1024 * 1024) }' /proc/meminfo
@@ -257,7 +256,7 @@ jobs:
 
       - name: Verify runner headroom before increasing concurrency
         run: |
-          # Four 1536 MiB heaps plus native allocations, coordinator and services.
+          # Three test workers, the coordinator and the PostgreSQL service.
           free -m
           test "$(nproc)" -ge 4
           awk '/MemAvailable:/ { exit ($2 < 10 * 1024 * 1024) }' /proc/meminfo

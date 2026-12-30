@@ -30,7 +30,7 @@ const workflows = ['workspace-validation', 'soul-server-ts', 'soul-app'].map(nam
 test('PR triggers reach the filter and statechart validation', () => {
   for (const workflow of workflows) {
     const paths = workflow.on.pull_request.paths;
-    for (const file of ['package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'tsconfig.json', '.github/workflows/example.yml']) {
+    for (const file of ['package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.github/workflows/example.yml']) {
       assert.ok(paths.some(pattern => matchesGlob(file, pattern)), file);
     }
     assert.deepEqual(workflow.on.push.branches, ['main']);

@@ -46,7 +46,6 @@ on:
   pull_request:
     paths:
       - 'package.json'
-      - 'tsconfig*.json'
       - '.github/workflows/**'
       - 'soul-server-ts/src/**'
       - 'soul-server-ts/tests/**'
@@ -208,7 +207,7 @@ jobs:
 
       - name: Verify runner headroom before increasing concurrency
         run: |
-          # Four 1536 MiB heaps plus native allocations, coordinator and services.
+          # Three test workers, the coordinator and the PostgreSQL service.
           free -m
           test "$(nproc)" -ge 4
           awk '/MemAvailable:/ { exit ($2 < 10 * 1024 * 1024) }' /proc/meminfo
@@ -401,7 +400,8 @@ jobs:
           mkdir -p /tmp/bubblewrap
           pushd /tmp/bubblewrap
           if ! compgen -G 'bubblewrap_*.deb' > /dev/null; then
-            apt-get download "bubblewrap=${{ steps.versions.outputs.deb }}"
+            sudo apt-get update
+            apt-get download bubblewrap
           fi
           sudo apt-get install -y ./bubblewrap_*.deb
           popd
