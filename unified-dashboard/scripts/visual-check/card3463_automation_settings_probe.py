@@ -553,6 +553,53 @@ def global_mobile(page, ctx):
     return dialog
 
 
+def global_keyboard(page, ctx):
+    fake = AutomationFake()
+    dialog, workspace = open_global(page, ctx, fake)
+    ready(workspace)
+    trigger = workspace.get_by_role("combobox", name="범위 필터", exact=True)
+    trigger.focus()
+    page.keyboard.press("ArrowDown")
+    popup = page.locator('[data-slot="select-popup"]')
+    expect(popup).to_be_visible()
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(250)
+    still_open = popup.evaluate("""el => {
+        if (!el.getClientRects().length) return false;
+        const s = getComputedStyle(el);
+        return s.display !== "none" && s.visibility !== "hidden" && Number(s.opacity) > 0;
+    }""")
+    assert not still_open, popup.evaluate("el => el.outerHTML.slice(0, 240)")
+    assert trigger.evaluate("el => el === document.activeElement"), page.evaluate("document.activeElement?.outerHTML?.slice(0, 160)")
+    page.keyboard.press("Tab")
+    assert page.evaluate("document.querySelector('.config-dialog')?.contains(document.activeElement)")
+    return dialog
+
+
+def global_resize(page, ctx):
+    fake = AutomationFake()
+    dialog, workspace = open_global(page, ctx, fake)
+    ready(workspace)
+    original = page.viewport_size
+    search = workspace.locator('input[aria-label="규칙 검색"]')
+    search.fill("검토")
+    assert workspace.get_attribute("data-detail-open") == "true"
+    page.set_viewport_size({"width": 768, "height": original["height"]})
+    narrow = workspace.evaluate("el => el.getBoundingClientRect().width < 640")
+    back_display = workspace.get_by_test_id("automation-back").evaluate("el => getComputedStyle(el).display")
+    assert (back_display != "none") == narrow
+    assert search.evaluate("el => el.value") == "검토"
+    page.set_viewport_size(original)
+    narrow_back = workspace.evaluate("el => el.getBoundingClientRect().width < 640")
+    back_display_back = workspace.get_by_test_id("automation-back").evaluate("el => getComputedStyle(el).display")
+    assert (back_display_back != "none") == narrow_back
+    expect(search).to_be_visible()
+    assert search.input_value() == "검토"
+    assert workspace.get_attribute("data-detail-open") == "true"
+    search.fill("")
+    return dialog
+
+
 def global_loading(page, ctx):
     fake = AutomationFake(hold_catalog=True)
     dialog, workspace = open_global(page, ctx, fake)
@@ -854,6 +901,8 @@ def scenario(probe):
     probe.state("global-overview", global_overview, widths=[1440], themes=["light", "dark"], allow=BASE_ALLOW, reuse_key=None)
     probe.state("global-overview-768", global_overview, widths=[768], themes=["dark"], allow=BASE_ALLOW, reuse_key=None)
     probe.state("global-mobile", global_mobile, widths=[390], themes=["light", "dark"], allow=BASE_ALLOW, reuse_key=None)
+    probe.state("global-keyboard", global_keyboard, widths=[1440], themes=["dark"], allow=BASE_ALLOW, reuse_key=None)
+    probe.state("global-resize", global_resize, widths=[1440], themes=["dark"], allow=BASE_ALLOW, reuse_key=None)
     probe.state("global-loading", global_loading, widths=[1440], themes=["dark"], allow=BASE_ALLOW, reuse_key=None)
     probe.state("global-load-error", global_load_error, widths=[1440], themes=["dark"], allow=BASE_ALLOW + CONSOLE_ALLOW, reuse_key=None)
     probe.state("global-load-retry", global_load_retry, widths=[1440], themes=["dark"], allow=BASE_ALLOW + CONSOLE_ALLOW, reuse_key=None)
