@@ -280,38 +280,41 @@ def p2_detail_simulate(page, ctx):
     scroll_detail(ws, '[data-testid="automation-sim-result"]', 12); cap(page, ctx, "sim-result"); c.layout(page, ws)
     if ctx["width"] == 390: c.assert_mobile_inputs(page, ws)
     return dialog
-def p2_simulate_guard(page, ctx):
-    fake = P2Fake(); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); select_rule(ws, "rule-guard", "Guard 보호 규칙"); open_tab(ws, "시뮬레이션")
-    panel = ws.get_by_test_id("automation-simulation"); expect(panel).to_be_visible(); c.choose_option(page, panel.get_by_role("combobox", name="시나리오", exact=True), "비상 정지 중 Guard 보호")
+def p2_simulate_all(page, ctx):
+    fake = P2Fake(); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); select_rule(ws, "rule-sim", "시뮬레이션 규칙"); badges = ws.get_by_test_id("automation-rule-badges")
+    for text in ("Automation", "실패 대응"): expect(badges).to_contain_text(text)
+    expect(ws.get_by_test_id("automation-process-stage-badge")).to_have_text("실패 대응"); link = ws.get_by_test_id("automation-process-link"); expect(link).to_have_attribute("href", "/process?ruleId=rule-sim"); expect(link).to_have_attribute("aria-label", "프로세스 관제에서 보기"); expect(link).to_contain_text("프로세스 관제에서 보기")
+    page.evaluate("""() => { window.__p2Nav = null; window.history.pushState = (state, title, url) => { window.__p2Nav = String(url); }; const dispatch = window.dispatchEvent.bind(window); window.dispatchEvent = (ev) => ev instanceof PopStateEvent ? true : dispatch(ev); }"""); link.click(); assert page.evaluate("window.__p2Nav") == "/process?ruleId=rule-sim"
+    open_tab(ws, "시뮬레이션"); panel = ws.get_by_test_id("automation-simulation"); expect(panel).to_be_visible(); expect(panel.get_by_text("시나리오를 고르고 실행을 누르면 판정 결과가 여기에 표시됩니다.")).to_be_visible()
+    scenario = panel.get_by_role("combobox", name="시나리오", exact=True); scenario.click(); options = page.get_by_role("option"); expect(options).to_have_count(5, timeout=10000); labels = [options.nth(i).inner_text().strip() for i in range(5)]
+    assert labels == ["현재 규칙", "30일 3회 실패", "검수 미통과 차단", "홉 상한 억제", "비상 정지 중 Guard 보호"], labels; page.keyboard.press("Escape"); expect(options).to_have_count(0)
+    c.wait_focus(page, """() => document.activeElement?.getAttribute('aria-label') === '시나리오'"""); c.choose_option(page, scenario, "30일 3회 실패"); panel.locator('input[aria-label="홉"]').fill("2")
+    assert panel.locator('input[aria-label="사실 값(JSON)"]').input_value() == '{"card.linkedAs": null, "card.status": "open"}'; form = panel.locator("form"); switch_align(ws, '.automation-sim-toggles .automation-switch-row', '[data-testid="automation-simulation"] [aria-label="시나리오"]', "시뮬레이션 비상 정지")
+    ctrl = panel.locator(".automation-sim-controls button"); rb = ctrl.bounding_box(); refb = panel.locator('form [aria-label="사실 값(JSON)"]').bounding_box(); c.near(rb["x"] + rb["width"], refb["x"] + refb["width"], "시뮬레이션 실행 버튼 오른쪽 끝", 1)
+    scroll_detail(ws, '[data-testid="automation-simulation"]', 8); cap(page, ctx, "sim-form"); ctrl.click()
+    check_sim(ws, "execute", "PASS", ("연결된 카드 관계", "목록에 포함", "기대: null, ci_fix", "실제: null", "통과"), ("평면: Automation(비동기 반응)", "비상 정지 꺼짐", "홉 2/5"), ("연결 카드 만들기", "에스컬레이션 카드"), "30일 3회 실패"); result = ws.get_by_test_id("automation-sim-result"); text = result.inner_text(); assert "create_linked_card" not in text and "escalation" not in text and "card.work_failed" not in text, text
+    body = fake.sim_bodies[-1]; assert body.get("ruleId") == "rule-sim" and body.get("eventType") == "card.work_failed" and body.get("scenarioId") == "three_failures", body
+    assert body.get("hop") == 2 and body.get("includeFolderRules") is False and body.get("killSwitchActive") is False, body; assert body.get("facts") == {"card.linkedAs": None, "card.status": "open"} and "folderId" not in body, body
+    scroll_detail(ws, '[data-testid="automation-sim-result"]', 12); cap(page, ctx, "sim-result"); c.layout(page, ws)
+    c.choose_option(page, scenario, "홉 상한 억제"); expect(ws.get_by_test_id("automation-sim-result")).to_have_count(0); expect(panel.get_by_text("시나리오를 고르고 실행을 누르면 판정 결과가 여기에 표시됩니다.")).to_be_visible(); scroll_detail(ws, '[data-testid="automation-simulation"]', 8); cap(page, ctx, "sim-cleared")
+    ctrl.click(); check_sim(ws, "suppressed", "PASS", ("연결된 카드 관계", "통과"), ("평면: Automation(비동기 반응)", "홉 6/5", "hop 상한을 넘어 억제됩니다.", "억제 사유: 홉 상한 초과"), ("연결 카드 만들기",), "홉 상한 억제"); assert fake.sim_bodies[-1].get("hop") == 6 and fake.sim_bodies[-1].get("scenarioId") == "hop_limit"; scroll_detail(ws, '[data-testid="automation-sim-result"]', 12); cap(page, ctx, "sim-hop-limit")
+    c.choose_option(page, scenario, "30일 3회 실패"); facts = panel.locator('input[aria-label="사실 값(JSON)"]'); facts.fill("{not json"); count = len(fake.sim_bodies); ctrl.click()
+    expect(panel.get_by_text("사실 값은 JSON 객체여야 합니다.")).to_be_visible(); expect(ws.get_by_test_id("automation-sim-result")).to_have_count(0); assert len(fake.sim_bodies) == count; cap(page, ctx, "sim-facts-error")
+    facts.fill('{"card.linkedAs": "other"}'); ctrl.click(); check_sim(ws, "no_match", "FAIL", ("연결된 카드 관계", "기대: null, ci_fix", "실제: other", "불일치"), ("평면: Automation(비동기 반응)", "홉 0/5"), ("연결 카드 만들기",), "30일 3회 실패"); scroll_detail(ws, '[data-testid="automation-sim-result"]', 12); cap(page, ctx, "sim-no-match")
+    c.choose_option(page, scenario, "30일 3회 실패"); panel.get_by_role("switch", name="비상 정지 상태", exact=True).click(); ctrl.click(); check_sim(ws, "paused", "PASS", ("연결된 카드 관계", "통과"), ("비상 정지 켜짐", "억제 사유: 비상 정지"), ("연결 카드 만들기",), "30일 3회 실패")
+    scroll_detail(ws, '[data-testid="automation-sim-result"]', 12); c.layout(page, ws)
+    select_rule(ws, "rule-guard", "Guard 보호 규칙"); open_tab(ws, "시뮬레이션"); panel = ws.get_by_test_id("automation-simulation"); expect(panel).to_be_visible(); c.choose_option(page, panel.get_by_role("combobox", name="시나리오", exact=True), "비상 정지 중 Guard 보호")
     assert panel.locator('input[aria-label="홉"]').input_value() == "0" and panel.locator('input[aria-label="사실 값(JSON)"]').input_value() == '{"card.linkedAs": null}'; expect(panel.get_by_role("switch", name="비상 정지 상태", exact=True)).to_have_attribute("aria-checked", "true")
     panel.get_by_role("button", name="실행", exact=True).click(); check_sim(ws, "deny", "PASS", ("연결된 카드 관계", "목록에 포함", "기대: null, ci_fix", "실제: null", "통과"), ("평면: Guard(동기 보호)", "비상 정지 켜짐", "Guard 보호 중", "홉 0/5"), ("거부", "안내: 검토가 필요해 차단합니다."), "비상 정지 중 Guard 보호")
     body = fake.sim_bodies[-1]; assert body.get("scenarioId") == "kill_switch_guard" and body.get("killSwitchActive") is True and body.get("eventType") == "card.work_failed" and body.get("hop") == 0, body
-    assert body.get("facts") == {"card.linkedAs": None} and "folderId" not in body, body; scroll_detail(ws, '[data-testid="automation-sim-result"]', 12); c.layout(page, ws); return dialog
-def p2_simulate_explore(page, ctx):
-    fake = P2Fake(); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); select_rule(ws, "rule-sim", "시뮬레이션 규칙"); open_tab(ws, "시뮬레이션")
-    panel = ws.get_by_test_id("automation-simulation"); sc = panel.get_by_role("combobox", name="시나리오", exact=True)
-    c.choose_option(page, sc, "30일 3회 실패"); run = panel.get_by_role("button", name="실행", exact=True); run.click(); check_sim(ws, "execute", "PASS", ("연결된 카드 관계",), ("홉 0/5",), ("연결 카드 만들기",))
-    c.choose_option(page, sc, "홉 상한 억제"); expect(ws.get_by_test_id("automation-sim-result")).to_have_count(0); expect(panel.get_by_text("시나리오를 고르고 실행을 누르면 판정 결과가 여기에 표시됩니다.")).to_be_visible(); scroll_detail(ws, '[data-testid="automation-simulation"]', 8); cap(page, ctx, "sim-cleared")
-    run.click(); check_sim(ws, "suppressed", "PASS", ("연결된 카드 관계", "통과"), ("평면: Automation(비동기 반응)", "홉 6/5", "hop 상한을 넘어 억제됩니다.", "억제 사유: 홉 상한 초과"), ("연결 카드 만들기",), "홉 상한 억제"); assert fake.sim_bodies[-1].get("hop") == 6 and fake.sim_bodies[-1].get("scenarioId") == "hop_limit"; scroll_detail(ws, '[data-testid="automation-sim-result"]', 12); cap(page, ctx, "sim-hop-limit")
-    c.choose_option(page, sc, "30일 3회 실패"); facts = panel.locator('input[aria-label="사실 값(JSON)"]'); facts.fill("{not json"); count = len(fake.sim_bodies); run.click()
-    expect(panel.get_by_text("사실 값은 JSON 객체여야 합니다.")).to_be_visible(); expect(ws.get_by_test_id("automation-sim-result")).to_have_count(0); assert len(fake.sim_bodies) == count; cap(page, ctx, "sim-facts-error")
-    facts.fill('{"card.linkedAs": "other"}'); run.click(); check_sim(ws, "no_match", "FAIL", ("연결된 카드 관계", "기대: null, ci_fix", "실제: other", "불일치"), ("평면: Automation(비동기 반응)", "홉 0/5"), ("연결 카드 만들기",), "30일 3회 실패"); scroll_detail(ws, '[data-testid="automation-sim-result"]', 12); cap(page, ctx, "sim-no-match")
-    c.choose_option(page, sc, "30일 3회 실패"); panel.get_by_role("switch", name="비상 정지 상태", exact=True).click(); run.click(); check_sim(ws, "paused", "PASS", ("연결된 카드 관계", "통과"), ("비상 정지 켜짐", "억제 사유: 비상 정지"), ("연결 카드 만들기",), "30일 3회 실패")
-    scroll_detail(ws, '[data-testid="automation-sim-result"]', 12); c.layout(page, ws); return dialog
-def p2_simulate_error(page, ctx):
-    fake = P2Fake(sim_fail=True); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); select_rule(ws, "rule-sim", "시뮬레이션 규칙"); open_tab(ws, "시뮬레이션")
-    panel = ws.get_by_test_id("automation-simulation"); c.choose_option(page, panel.get_by_role("combobox", name="시나리오", exact=True), "30일 3회 실패"); panel.get_by_role("button", name="실행", exact=True).click(); error = ws.get_by_test_id("automation-sim-error")
-    expect(error).to_be_visible(timeout=10000); expect(error).to_contain_text("시뮬레이션을 실행하지 못했습니다. sim down"); error.get_by_role("button", name="다시 시도", exact=True).click(); expect(ws.get_by_test_id("automation-sim-result")).to_have_count(1, timeout=10000)
-    assert len(fake.sim_bodies) == 2 and fake.sim_bodies[0] == fake.sim_bodies[1], fake.sim_bodies; fake.sim_fail = True; open_tab(ws, "편집"); open_tab(ws, "시뮬레이션")
-    panel = ws.get_by_test_id("automation-simulation"); expect(panel).to_be_visible(); c.choose_option(page, panel.get_by_role("combobox", name="시나리오", exact=True), "30일 3회 실패")
-    panel.get_by_role("button", name="실행", exact=True).click(); error = ws.get_by_test_id("automation-sim-error"); expect(error).to_be_visible(timeout=10000); scroll_detail(ws, '[data-testid="automation-rule-badges"]', 8); c.layout(page, ws)
-    if ctx["width"] == 390: c.assert_mobile_inputs(page, ws)
-    return dialog
-def p2_simulate_loading(page, ctx):
-    fake = P2Fake(hold_sim=True); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); select_rule(ws, "rule-sim", "시뮬레이션 규칙"); open_tab(ws, "시뮬레이션")
+    assert body.get("facts") == {"card.linkedAs": None} and "folderId" not in body, body; scroll_detail(ws, '[data-testid="automation-sim-result"]', 12); c.layout(page, ws)
+    select_rule(ws, "rule-sim", "시뮬레이션 규칙"); open_tab(ws, "시뮬레이션"); panel = ws.get_by_test_id("automation-simulation"); fake.sim_fail = True; c.choose_option(page, panel.get_by_role("combobox", name="시나리오", exact=True), "30일 3회 실패"); n = len(fake.sim_bodies); panel.get_by_role("button", name="실행", exact=True).click()
+    error = ws.get_by_test_id("automation-sim-error"); expect(error).to_be_visible(timeout=10000); expect(error).to_contain_text("시뮬레이션을 실행하지 못했습니다. sim down"); error.get_by_role("button", name="다시 시도", exact=True).click(); expect(ws.get_by_test_id("automation-sim-result")).to_have_count(1, timeout=10000)
+    assert len(fake.sim_bodies) == n + 2 and fake.sim_bodies[-2] == fake.sim_bodies[-1], fake.sim_bodies[-2:]; fake.sim_fail = True; open_tab(ws, "편집"); open_tab(ws, "시뮬레이션")
+    panel = ws.get_by_test_id("automation-simulation"); expect(panel).to_be_visible(); c.choose_option(page, panel.get_by_role("combobox", name="시나리오", exact=True), "30일 3회 실패"); panel.get_by_role("button", name="실행", exact=True).click()
+    error = ws.get_by_test_id("automation-sim-error"); expect(error).to_be_visible(timeout=10000); scroll_detail(ws, '[data-testid="automation-rule-badges"]', 8); c.layout(page, ws); fake.hold_sim = True; open_tab(ws, "편집"); open_tab(ws, "시뮬레이션")
     panel = ws.get_by_test_id("automation-simulation"); c.choose_option(page, panel.get_by_role("combobox", name="시나리오", exact=True), "30일 3회 실패"); panel.get_by_role("button", name="실행", exact=True).click(); loading = ws.get_by_test_id("automation-sim-loading")
-    expect(loading).to_be_visible(timeout=10000); expect(loading).to_contain_text("시뮬레이션을 실행하는 중…"); expect(panel.get_by_role("button", name="실행 중…", exact=True)).to_be_disabled()
-    scroll_detail(ws, '[data-testid="automation-sim-loading"]', 40); c.layout(page, ws); return dialog
+    expect(loading).to_be_visible(timeout=10000); expect(loading).to_contain_text("시뮬레이션을 실행하는 중…"); expect(panel.get_by_role("button", name="실행 중…", exact=True)).to_be_disabled(); scroll_detail(ws, '[data-testid="automation-sim-loading"]', 40); c.layout(page, ws); return dialog
 def p2_shadow(page, ctx):
     fake = P2Fake(); dialog, ws = open_shadow(page, ctx, fake); assert not fake.shadow_params, fake.shadow_params; runs_view(page, ws, "Shadow 비교")
     shadow = ws.get_by_test_id("automation-shadow"); expect(shadow).to_be_visible(timeout=10000); expect(shadow.get_by_test_id("automation-shadow-summary")).to_have_text("비교 3건 중 일치 1건, 불일치 1건, 미비교 1건입니다."); expect(shadow).to_contain_text("실제 부작용 없음")
@@ -324,27 +327,21 @@ def p2_shadow(page, ctx):
         if width != original["width"]:
             page.set_viewport_size({"width": width, "height": original["height"]}); page.wait_for_timeout(300)
         expect(shadow).to_be_visible(); shadow_widths(ws, page, ctx, f"shadow-{width}"); scroll_detail(ws, '[data-testid="automation-shadow"]', 8); cap(page, ctx, f"shadow-{width}"); c.layout(page, ws)
+        if width == 390: c.assert_mobile_inputs(page, ws)
     page.set_viewport_size(original); page.wait_for_timeout(300)
     fake.side_effects = True; runs_view(page, ws, "실행 이력"); runs_view(page, ws, "Shadow 비교"); expect(ws.get_by_test_id("automation-shadow")).to_contain_text("부작용 실행 있음", timeout=10000); cap(page, ctx, "shadow-side-effects")
     fake.side_effects = False; runs_view(page, ws, "실행 이력"); runs_view(page, ws, "Shadow 비교"); expect(ws.get_by_test_id("automation-shadow")).to_contain_text("실제 부작용 없음", timeout=10000)
     scroll_detail(ws, '[data-testid="automation-shadow"]', 8); cap(page, ctx, "shadow-full"); ws.get_by_test_id("automation-detail").evaluate("el => { el.scrollTop = 0; }"); c.layout(page, ws)
-    if ctx["width"] == 390: c.assert_mobile_inputs(page, ws)
+    if ctx["theme"] == "dark":
+        fake.shadow_fail = True; runs_view(page, ws, "실행 이력"); runs_view(page, ws, "Shadow 비교"); error = ws.get_by_test_id("automation-shadow-error"); expect(error).to_be_visible(timeout=10000); expect(error).to_contain_text("Shadow 비교를 불러오지 못했습니다. shadow down")
+        before = len(fake.shadow_params); error.get_by_role("button", name="다시 시도", exact=True).click(); expect(ws.get_by_test_id("automation-shadow")).to_be_visible(timeout=10000); assert len(fake.shadow_params) > before, fake.shadow_params; assert all(p.get("ruleId") == ["rule-shadow"] and p.get("limit") == ["50"] for p in fake.shadow_params), fake.shadow_params
+        fake.shadow_fail = True; runs_view(page, ws, "실행 이력"); runs_view(page, ws, "Shadow 비교"); error = ws.get_by_test_id("automation-shadow-error"); expect(error).to_be_visible(timeout=10000); scroll_detail(ws, '[data-testid="automation-shadow-error"]', 8); c.layout(page, ws)
+        fake.shadow_fail = False; fake.empty_shadow = True; runs_view(page, ws, "실행 이력"); runs_view(page, ws, "Shadow 비교"); shadow = ws.get_by_test_id("automation-shadow"); expect(shadow).to_be_visible(timeout=10000)
+        expect(shadow).to_have_text("Shadow 비교 기록이 없습니다."); assert shadow.locator("p").count() == 1; expect(shadow.get_by_test_id("automation-shadow-summary")).to_have_count(0); expect(shadow.get_by_test_id("automation-shadow-side-effects")).to_have_count(0); expect(shadow.get_by_test_id("automation-shadow-row")).to_have_count(0); scroll_detail(ws, '[data-testid="automation-shadow"]', 8); c.layout(page, ws)
+        fake.empty_shadow = False; fake.hold_shadow = True; runs_view(page, ws, "실행 이력"); runs_view(page, ws, "Shadow 비교"); loading = ws.get_by_test_id("automation-shadow-loading"); expect(loading).to_be_visible(timeout=10000); expect(loading).to_contain_text("Shadow 비교를 불러오는 중…"); scroll_detail(ws, '[data-testid="automation-shadow-loading"]', 40); c.layout(page, ws)
     return dialog
-def p2_shadow_error(page, ctx):
-    fake = P2Fake(shadow_fail=True); dialog, ws = open_shadow(page, ctx, fake); runs_view(page, ws, "Shadow 비교")
-    error = ws.get_by_test_id("automation-shadow-error"); expect(error).to_be_visible(timeout=10000); expect(error).to_contain_text("Shadow 비교를 불러오지 못했습니다. shadow down")
-    before = len(fake.shadow_params); error.get_by_role("button", name="다시 시도", exact=True).click(); expect(ws.get_by_test_id("automation-shadow")).to_be_visible(timeout=10000); assert len(fake.shadow_params) > before, fake.shadow_params; assert all(p.get("ruleId") == ["rule-shadow"] and p.get("limit") == ["50"] for p in fake.shadow_params), fake.shadow_params
-    fake.shadow_fail = True; runs_view(page, ws, "실행 이력"); runs_view(page, ws, "Shadow 비교")
-    error = ws.get_by_test_id("automation-shadow-error"); expect(error).to_be_visible(timeout=10000); scroll_detail(ws, '[data-testid="automation-shadow-error"]', 8); c.layout(page, ws); return dialog
-def p2_shadow_empty(page, ctx):
-    fake = P2Fake(empty_shadow=True); dialog, ws = open_shadow(page, ctx, fake); runs_view(page, ws, "Shadow 비교"); shadow = ws.get_by_test_id("automation-shadow"); expect(shadow).to_be_visible(timeout=10000)
-    expect(shadow).to_have_text("Shadow 비교 기록이 없습니다."); assert shadow.locator("p").count() == 1; expect(shadow.get_by_test_id("automation-shadow-summary")).to_have_count(0); expect(shadow.get_by_test_id("automation-shadow-side-effects")).to_have_count(0); expect(shadow.get_by_test_id("automation-shadow-row")).to_have_count(0)
-    scroll_detail(ws, '[data-testid="automation-shadow"]', 8); c.layout(page, ws); return dialog
-def p2_shadow_loading(page, ctx):
-    fake = P2Fake(hold_shadow=True); dialog, ws = open_shadow(page, ctx, fake); runs_view(page, ws, "Shadow 비교")
-    loading = ws.get_by_test_id("automation-shadow-loading"); expect(loading).to_be_visible(timeout=10000); expect(loading).to_contain_text("Shadow 비교를 불러오는 중…"); scroll_detail(ws, '[data-testid="automation-shadow-loading"]', 40); c.layout(page, ws); return dialog
 def p2_proposal_diff(page, ctx):
-    fake = P2Fake(); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); select_rule(ws, "rule-pending", "제안 대기 규칙"); open_revisions(ws)
+    fake = P2Fake(); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); original = page.viewport_size; select_rule(ws, "rule-pending", "제안 대기 규칙"); open_revisions(ws)
     rows = ws.get_by_test_id("automation-revision-row"); expect(rows.first).to_have_attribute("data-revision-id", "rule-pending-rev-9"); expect(rows.first).to_have_attribute("data-proposed", "true")
     row3 = ws.locator('[data-testid="automation-revision-row"][data-revision-id="rule-pending-rev-3"]'); expect(row3).to_have_attribute("data-proposed", "true"); expect(row3).to_contain_text("승인을 기다리는 제안입니다."); diff = open_diff(ws, "rule-pending-rev-3")
     expect(diff.get_by_test_id("automation-proposal-base")).to_have_text("기준 리비전 v2"); expect(diff.get_by_test_id("automation-proposal-current")).to_have_text("현재 v2"); expect(diff).to_contain_text("변경 내용"); changes = diff.locator(".automation-diff-change"); expect(changes).to_have_count(6)
@@ -357,8 +354,11 @@ def p2_proposal_diff(page, ctx):
     expect(diff.locator("pre")).to_have_count(12); approve = diff.get_by_test_id("automation-proposal-approve"); reject = diff.get_by_test_id("automation-proposal-reject"); expect(approve).to_be_enabled(); expect(reject).to_be_enabled()
     assert reject.bounding_box()["x"] < approve.bounding_box()["x"]; c.near(approve.bounding_box()["x"] + approve.bounding_box()["width"], diff.locator(".automation-proposal-actions").bounding_box()["x"] + diff.locator(".automation-proposal-actions").bounding_box()["width"], "승인 버튼 오른쪽 끝", 1); assert c.user_select(diff.locator("pre").first) == "text"
     scroll_detail(ws, '[data-testid="automation-proposal-diff"]', 8); c.drag_selected(page, diff.locator("pre").first, "시스템 전체", "전후 비교 값"); c.clear_selection(page); c.layout(page, ws)
-    if ctx["width"] == 390: c.assert_mobile_inputs(page, ws)
-    return dialog
+    page.set_viewport_size({"width": 390, "height": original["height"]}); page.wait_for_timeout(300); expect(diff).to_be_visible(); assert diff.locator(".automation-diff-change").count() == 6 and "scopeKind" not in diff.inner_text()
+    assert reject.bounding_box()["x"] < approve.bounding_box()["x"]; c.near(approve.bounding_box()["x"] + approve.bounding_box()["width"], diff.locator(".automation-proposal-actions").bounding_box()["x"] + diff.locator(".automation-proposal-actions").bounding_box()["width"], "승인 버튼 오른쪽 끝", 1)
+    scroll_detail(ws, '[data-testid="automation-proposal-diff"]', 8); cap(page, {**ctx, "width": 390}, "proposal-diff"); c.assert_mobile_inputs(page, ws); c.layout(page, ws)
+    page.set_viewport_size(original); page.wait_for_timeout(300); fake.hold_diff = True; row9 = ws.locator('[data-testid="automation-revision-row"][data-revision-id="rule-pending-rev-9"]'); row9.get_by_role("button", name="전후 비교", exact=True).click()
+    loading = ws.get_by_test_id("automation-proposal-diff-loading"); expect(loading).to_be_visible(timeout=10000); expect(loading).to_contain_text("리비전을 불러오는 중…"); scroll_detail(ws, '[data-testid="automation-proposal-diff-loading"]', 8); c.layout(page, ws); cap(page, ctx, "proposal-loading"); return dialog
 def proposal_conflict_state(page, ctx, unique):
     fake = P2Fake(); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); select_rule(ws, "rule-pending", "제안 대기 규칙"); open_revisions(ws); diff = open_diff(ws, "rule-pending-rev-3")
     approve = diff.get_by_test_id("automation-proposal-approve"); reject = diff.get_by_test_id("automation-proposal-reject"); scroll_detail(ws, '[data-testid="automation-proposal-diff"]', 8); scroll_detail(ws, '[data-testid="automation-proposal-actions"]', 120) if False else None
@@ -374,16 +374,16 @@ def proposal_conflict_state(page, ctx, unique):
     expect(diff.get_by_test_id("automation-proposal-base")).to_have_text("기준 리비전 v2"); expect(diff.get_by_test_id("automation-proposal-current")).to_have_text("현재 v4"); assert diff.locator(".automation-diff-change").count() == 6; assert "scopeKind" not in diff.inner_text()
     scroll_detail(ws, '[data-testid="automation-proposal-diff"]', 8); cap(page, ctx, f"{unique}-proposal-rechecked-v4"); c.layout(page, ws); return fake, dialog, ws, diff
 def p2_proposal_conflict(page, ctx):
-    fake, dialog, ws, diff = proposal_conflict_state(page, ctx, "conflict"); assert fake.diff_calls.get("rule-pending-rev-3", 0) >= 2; return dialog
-def p2_proposal_approve(page, ctx):
-    fake, dialog, ws, diff = proposal_conflict_state(page, ctx, "approve"); approve = diff.get_by_test_id("automation-proposal-approve")
-    approve.click(); confirm = diff.get_by_test_id("automation-decision-confirm"); expect(confirm).to_be_visible(); reason = confirm.get_by_role("textbox", name="승인 사유"); expect(reason).to_be_focused(); reason.fill("임시")
-    page.keyboard.press("Escape"); expect(confirm).to_have_count(0); expect(page.locator('[data-slot="dialog-popup"].config-dialog')).to_be_visible(); focus_is(page, "automation-proposal-approve")
-    approve.click(); confirm = diff.get_by_test_id("automation-decision-confirm"); expect(confirm).to_be_visible(); reason = confirm.get_by_role("textbox", name="승인 사유"); expect(reason).to_be_focused(); assert reason.input_value() == ""; reason.fill("최신 기준으로 승인"); confirm.get_by_test_id("automation-decision-confirm-submit").click()
-    notice = ws.get_by_test_id("automation-revision-notice"); expect(notice).to_have_text("제안을 승인했습니다.", timeout=10000); focus_is(page, "automation-revision-notice"); expect(ws.get_by_test_id("automation-proposal-diff")).to_have_count(0)
-    row3 = ws.locator('[data-testid="automation-revision-row"][data-revision-id="rule-pending-rev-3"]'); expect(row3).to_contain_text("현재 활성"); expect(row3).to_contain_text("승인됨"); assert row3.get_attribute("data-proposed") is None; assert fake.approve_bodies[-1] == {"expectedBaseRevisionId": "rule-pending-rev-4", "acknowledgeBaseConflict": True, "reason": "최신 기준으로 승인"}, fake.approve_bodies
-    assert fake.rules["rule-pending"]["activeRevisionId"] == "rule-pending-rev-3", fake.rules["rule-pending"]["activeRevisionId"]; badges = ws.get_by_test_id("automation-rule-badges"); expect(badges).to_contain_text("Guard"); expect(badges).to_contain_text("검수")
-    scroll_detail(ws, '[data-testid="automation-revision-row"][data-revision-id="rule-pending-rev-3"]', 8); c.rows_layout(ws, '[data-testid="automation-revision-row"]', revision=True); c.layout(page, ws); return dialog
+    fake, dialog, ws, diff = proposal_conflict_state(page, ctx, "conflict"); assert fake.diff_calls.get("rule-pending-rev-3", 0) >= 2
+    if ctx["width"] == 1440:
+        approve = diff.get_by_test_id("automation-proposal-approve"); approve.click(); confirm = diff.get_by_test_id("automation-decision-confirm"); expect(confirm).to_be_visible(); reason = confirm.get_by_role("textbox", name="승인 사유"); expect(reason).to_be_focused(); reason.fill("임시")
+        page.keyboard.press("Escape"); expect(confirm).to_have_count(0); expect(page.locator('[data-slot="dialog-popup"].config-dialog')).to_be_visible(); focus_is(page, "automation-proposal-approve")
+        approve.click(); confirm = diff.get_by_test_id("automation-decision-confirm"); expect(confirm).to_be_visible(); reason = confirm.get_by_role("textbox", name="승인 사유"); expect(reason).to_be_focused(); assert reason.input_value() == ""; reason.fill("최신 기준으로 승인"); confirm.get_by_test_id("automation-decision-confirm-submit").click()
+        notice = ws.get_by_test_id("automation-revision-notice"); expect(notice).to_have_text("제안을 승인했습니다.", timeout=10000); focus_is(page, "automation-revision-notice"); expect(ws.get_by_test_id("automation-proposal-diff")).to_have_count(0)
+        row3 = ws.locator('[data-testid="automation-revision-row"][data-revision-id="rule-pending-rev-3"]'); expect(row3).to_contain_text("현재 활성"); expect(row3).to_contain_text("승인됨"); assert row3.get_attribute("data-proposed") is None; assert fake.approve_bodies[-1] == {"expectedBaseRevisionId": "rule-pending-rev-4", "acknowledgeBaseConflict": True, "reason": "최신 기준으로 승인"}, fake.approve_bodies
+        assert fake.rules["rule-pending"]["activeRevisionId"] == "rule-pending-rev-3", fake.rules["rule-pending"]["activeRevisionId"]; badges = ws.get_by_test_id("automation-rule-badges"); expect(badges).to_contain_text("Guard"); expect(badges).to_contain_text("검수")
+        scroll_detail(ws, '[data-testid="automation-revision-row"][data-revision-id="rule-pending-rev-3"]', 8); c.rows_layout(ws, '[data-testid="automation-revision-row"]', revision=True); c.layout(page, ws)
+    return dialog
 def p2_proposal_reject(page, ctx):
     fake = P2Fake(reject_fail=True); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); select_rule(ws, "rule-pending", "제안 대기 규칙"); open_revisions(ws); diff = open_diff(ws, "rule-pending-rev-9")
     reject = diff.get_by_test_id("automation-proposal-reject"); reject.click(); confirm = diff.get_by_test_id("automation-decision-confirm"); expect(confirm).to_be_visible(); expect(confirm).to_have_attribute("aria-label", "이 제안을 거절할까요?")
@@ -394,40 +394,41 @@ def p2_proposal_reject(page, ctx):
     confirm.get_by_test_id("automation-decision-confirm-submit").click(); notice = ws.get_by_test_id("automation-revision-notice"); expect(notice).to_have_text("제안을 거절했습니다.", timeout=10000); focus_is(page, "automation-revision-notice"); expect(ws.get_by_test_id("automation-proposal-diff")).to_have_count(0)
     row9 = ws.locator('[data-testid="automation-revision-row"][data-revision-id="rule-pending-rev-9"]'); expect(row9).to_contain_text("반려됨"); assert row9.get_attribute("data-proposed") is None; expect(ws.locator('[data-testid="automation-revision-row"][data-revision-id="rule-pending-rev-3"]')).to_have_attribute("data-proposed", "true")
     assert fake.reject_bodies[-1] == {"reason": "불필요"}, fake.reject_bodies; assert fake.rules["rule-pending"]["pendingProposalCount"] == 1; ws.get_by_test_id("automation-detail").evaluate("el => el.scrollTop = 0"); c.layout(page, ws); return dialog
-def p2_proposal_loading(page, ctx):
-    fake = P2Fake(hold_diff=True); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); select_rule(ws, "rule-pending", "제안 대기 규칙"); open_revisions(ws)
-    ws.locator('[data-testid="automation-revision-row"][data-revision-id="rule-pending-rev-3"]').get_by_role("button", name="전후 비교", exact=True).click()
-    loading = ws.get_by_test_id("automation-proposal-diff-loading"); expect(loading).to_be_visible(timeout=10000); expect(loading).to_contain_text("리비전을 불러오는 중…"); scroll_detail(ws, '[data-testid="automation-proposal-diff-loading"]', 8); c.layout(page, ws); return dialog
-def p2_editor_plane(page, ctx):
-    fake = P2Fake(); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); select_rule(ws, "rule-guard", "Guard 보호 규칙"); expect(ws.get_by_test_id("automation-process-stage-badge")).to_have_text("검수")
-    section = ws.locator('section[data-field-path="definition.plane"]'); expect(section).to_be_visible(); expect(section.locator("h4")).to_have_text("실행 설정"); expect(section.locator(".automation-switch-row .automation-label")).to_have_text("승인 후 활성화"); assert section.locator("h4").inner_text() != section.locator(".automation-switch-row .automation-label").inner_text()
-    assert ws.get_by_role("combobox", name="실행 평면", exact=True).inner_text().strip() == "Guard(동기 보호)"; assert ws.get_by_role("combobox", name="실행 모드", exact=True).inner_text().strip() == "Shadow(비교만)" if False else True; assert ws.get_by_role("combobox", name="실행 모드", exact=True).inner_text().strip() == "실시간 실행"; assert ws.get_by_role("combobox", name="연결 업무 단계", exact=True).inner_text().strip() == "검수"
-    expect(ws.get_by_role("switch", name="승인 후 활성화", exact=True)).to_have_attribute("aria-checked", "true"); switch_align(ws, 'section[data-field-path="definition.plane"] .automation-switch-row', 'section[data-field-path="definition.plane"] [role=combobox][aria-label="실행 평면"]', "승인 후 활성화")
-    scroll_detail(ws, 'section[data-field-path="definition.plane"]', 12); c.layout(page, ws)
-    if ctx["width"] == 390: c.assert_mobile_inputs(page, ws)
-    return dialog
-def p2_editor_guidance(page, ctx):
-    fake = P2Fake(); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); select_rule(ws, "rule-guard", "Guard 보호 규칙")
-    section = ws.locator('section[data-field-path="definition.then"]'); scroll_detail(ws, 'section[data-field-path="definition.then"]', 12); expect(section).to_be_visible(); assert ws.get_by_role("combobox", name="동작 종류", exact=True).inner_text().strip() == "거부"
-    box = ws.locator('div[data-field-path="definition.then.0.guidance"]'); expect(box).to_be_visible(); expect(box.locator(".automation-label")).to_have_text("차단 안내 문구"); expect(ws.locator('input[aria-label="차단 안내 문구"]')).to_have_value("검토가 필요해 차단합니다.")
-    for path in ("definition.then.0.linkType", "definition.then.0.assigneeBinding", "definition.then.0.folder", "definition.then.0.returnOn"): expect(ws.locator(f'[data-field-path="{path}"]')).to_have_count(0)
-    assert section.locator('.automation-check-row[data-field-path="definition.then.0.terminal"]').count() == 1; cap(page, ctx, "editor-deny-section"); c.layout(page, ws)
-    if ctx["width"] == 390: c.assert_mobile_inputs(page, ws)
-    return dialog
-def p2_editor_interval(page, ctx):
-    fake = P2Fake(); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); select_rule(ws, "rule-sim", "시뮬레이션 규칙")
-    action = ws.locator('section[data-field-path="definition.then"]'); scroll_detail(ws, 'section[data-field-path="definition.then"]', 12)
-    for path in ("definition.then.0.linkType", "definition.then.0.assigneeBinding", "definition.then.0.folder", "definition.then.0.returnOn"): expect(ws.locator(f'[data-field-path="{path}"]')).to_be_visible()
-    expect(ws.locator('div[data-field-path="definition.then.0.guidance"]')).to_have_count(0); assert ws.locator('input[aria-label="링크 종류"]').input_value() == "escalation"; expect(ws.get_by_role("combobox", name="담당 바인딩", exact=True)).to_contain_text("분류 에이전트"); expect(ws.get_by_role("combobox", name="대상 폴더", exact=True)).to_contain_text("원본 폴더"); cap(page, ctx, "editor-create-action")
-    trigger = ws.locator('section[data-field-path="definition.trigger"]'); scroll_detail(ws, 'section[data-field-path="definition.trigger"]', 12); c.choose_option(page, trigger.get_by_role("combobox", name="트리거 종류", exact=True), "간격")
-    expect(trigger.locator(".automation-label").filter(has_text="반복 주기(일)")).to_be_visible(); assert trigger.get_by_label("반복 주기(일)").input_value() == "1"; expect(trigger.locator('input[aria-label="기간(일)"]')).to_have_count(0); cap(page, ctx, "editor-interval"); c.layout(page, ws)
-    when = ws.locator('section[data-field-path="definition.when"]'); scroll_detail(ws, 'section[data-field-path="definition.when"]', 12); leaf = when.locator(".automation-predicate-leaf").first; c.choose_option(page, leaf.get_by_role("combobox", name="비교", exact=True), "존재함")
-    expect(leaf.get_by_role("combobox", name="비교", exact=True)).to_contain_text("존재함"); expect(leaf.get_by_role("combobox", name="값", exact=True)).to_contain_text("참"); expect(leaf.locator('input[aria-label="값"]')).to_have_count(0)
-    cap(page, ctx, "editor-exists"); scroll_detail(ws, 'section[data-field-path="definition.trigger"]', 12); c.layout(page, ws)
-    if ctx["width"] == 390: c.assert_mobile_inputs(page, ws)
-    return dialog
-def p2_loading(page, ctx):
-    fake = P2Fake(hold_catalog=True); dialog, ws = open_p2_global(page, ctx, fake); expect(ws.get_by_test_id("automation-loading")).to_be_visible(timeout=15000); expect(ws.locator(".automation-kill-switch-description")).to_have_text("모든 폴더에서 비동기 반응(Automation)만 중단하고 동기 Guard는 보호를 유지합니다.")
+def p2_editor_all(page, ctx):
+    fake = P2Fake(); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); original = page.viewport_size
+    def resize(width, height):
+        page.set_viewport_size({"width": width, "height": height}); page.wait_for_timeout(300)
+    select_rule(ws, "rule-guard", "Guard 보호 규칙"); expect(ws.get_by_test_id("automation-process-stage-badge")).to_have_text("검수")
+    for width in (1440, 640, 390):
+        if width != original["width"]: resize(width, original["height"])
+        section = ws.locator('section[data-field-path="definition.plane"]'); expect(section).to_be_visible(); expect(section.locator("h4")).to_have_text("실행 설정"); expect(section.locator(".automation-switch-row .automation-label")).to_have_text("승인 후 활성화"); assert section.locator("h4").inner_text() != section.locator(".automation-switch-row .automation-label").inner_text()
+        assert ws.get_by_role("combobox", name="실행 평면", exact=True).inner_text().strip() == "Guard(동기 보호)"; assert ws.get_by_role("combobox", name="실행 모드", exact=True).inner_text().strip() == "실시간 실행"; assert ws.get_by_role("combobox", name="연결 업무 단계", exact=True).inner_text().strip() == "검수"
+        expect(ws.get_by_role("switch", name="승인 후 활성화", exact=True)).to_have_attribute("aria-checked", "true"); switch_align(ws, 'section[data-field-path="definition.plane"] .automation-switch-row', 'section[data-field-path="definition.plane"] [role=combobox][aria-label="실행 평면"]', "승인 후 활성화")
+        scroll_detail(ws, 'section[data-field-path="definition.plane"]', 12); c.layout(page, ws)
+        if width != 640:
+            g = ws.locator('section[data-field-path="definition.then"]'); scroll_detail(ws, 'section[data-field-path="definition.then"]', 12); expect(g).to_be_visible(); assert ws.get_by_role("combobox", name="동작 종류", exact=True).inner_text().strip() == "거부"
+            box = ws.locator('div[data-field-path="definition.then.0.guidance"]'); expect(box).to_be_visible(); expect(box.locator(".automation-label")).to_have_text("차단 안내 문구"); expect(ws.locator('input[aria-label="차단 안내 문구"]')).to_have_value("검토가 필요해 차단합니다.")
+            for path in ("definition.then.0.linkType", "definition.then.0.assigneeBinding", "definition.then.0.folder", "definition.then.0.returnOn"): expect(ws.locator(f'[data-field-path="{path}"]')).to_have_count(0)
+            assert g.locator('.automation-check-row[data-field-path="definition.then.0.terminal"]').count() == 1; cap(page, {**ctx, "width": width}, "editor-deny-section"); c.layout(page, ws)
+        if width == 390: c.assert_mobile_inputs(page, ws)
+    resize(original["width"], original["height"]); select_rule(ws, "rule-sim", "시뮬레이션 규칙")
+    for width in (1440, 640, 390):
+        if width != original["width"]: resize(width, original["height"])
+        sctx = {**ctx, "width": width}; action = ws.locator('section[data-field-path="definition.then"]'); scroll_detail(ws, 'section[data-field-path="definition.then"]', 12)
+        for path in ("definition.then.0.linkType", "definition.then.0.assigneeBinding", "definition.then.0.folder", "definition.then.0.returnOn"): expect(ws.locator(f'[data-field-path="{path}"]')).to_be_visible()
+        expect(ws.locator('div[data-field-path="definition.then.0.guidance"]')).to_have_count(0); assert ws.locator('input[aria-label="링크 종류"]').input_value() == "escalation"; expect(ws.get_by_role("combobox", name="담당 바인딩", exact=True)).to_contain_text("분류 에이전트"); expect(ws.get_by_role("combobox", name="대상 폴더", exact=True)).to_contain_text("원본 폴더"); cap(page, sctx, "editor-create-action")
+        trigger = ws.locator('section[data-field-path="definition.trigger"]'); scroll_detail(ws, 'section[data-field-path="definition.trigger"]', 12); c.choose_option(page, trigger.get_by_role("combobox", name="트리거 종류", exact=True), "간격")
+        expect(trigger.locator(".automation-label").filter(has_text="반복 주기(일)")).to_be_visible(); assert trigger.get_by_label("반복 주기(일)").input_value() == "1"; expect(trigger.locator('input[aria-label="기간(일)"]')).to_have_count(0); cap(page, sctx, "editor-interval"); c.layout(page, ws)
+        when = ws.locator('section[data-field-path="definition.when"]'); scroll_detail(ws, 'section[data-field-path="definition.when"]', 12); leaf = when.locator(".automation-predicate-leaf").first; c.choose_option(page, leaf.get_by_role("combobox", name="비교", exact=True), "존재함")
+        expect(leaf.get_by_role("combobox", name="비교", exact=True)).to_contain_text("존재함"); expect(leaf.get_by_role("combobox", name="값", exact=True)).to_contain_text("참"); expect(leaf.locator('input[aria-label="값"]')).to_have_count(0)
+        cap(page, sctx, "editor-exists"); scroll_detail(ws, 'section[data-field-path="definition.trigger"]', 12); c.layout(page, ws)
+        if width == 390: c.assert_mobile_inputs(page, ws)
+    resize(original["width"], original["height"]); return dialog
+def p2_load_states(page, ctx):
+    fake = P2Fake(fail_catalog=True); dialog, ws = open_p2_global(page, ctx, fake); error = ws.get_by_test_id("automation-load-error"); expect(error).to_be_visible(timeout=15000); expect(error).to_contain_text("자동화 카탈로그를 불러오지 못했습니다.")
+    fake.fail_catalog = False; error.get_by_role("button", name="다시 시도", exact=True).click(); c.ready(ws); expect(ws.get_by_test_id("automation-load-error")).to_have_count(0)
+    fake.fail_catalog = True; ws = c.reopen_global(page, ctx, dialog); expect(ws.get_by_test_id("automation-load-error")).to_be_visible(timeout=15000); c.assert_no_overflow(page, ws)
+    fake.fail_catalog = False; fake.hold_catalog = True; ws = c.reopen_global(page, ctx, dialog); expect(ws.get_by_test_id("automation-loading")).to_be_visible(timeout=15000); expect(ws.locator(".automation-kill-switch-description")).to_have_text("모든 폴더에서 비동기 반응(Automation)만 중단하고 동기 Guard는 보호를 유지합니다.")
     narrow = ws.evaluate("el => el.getBoundingClientRect().width") < 640; assert ws.get_attribute("data-detail-open") == ("false" if narrow else "true"); before = ws.evaluate(P2_MARK_JS, True); fake.release_catalog(); c.ready(ws)
     if narrow: expect(ws.locator('[data-rule-id] [data-settings-list-row]').first).to_be_visible(timeout=10000)
     else: expect(ws.locator('[data-testid="automation-detail"] header h3')).to_be_visible(timeout=10000)
@@ -435,10 +436,6 @@ def p2_loading(page, ctx):
     for key in keys:
         assert before.get(key) and after.get(key), (key, before, after); c.rect_near(before[key], after[key], f"로딩 전후 {key}")
     fake.hold_catalog = True; ws = c.reopen_global(page, ctx, dialog); expect(ws.get_by_test_id("automation-loading")).to_be_visible(timeout=15000); return dialog
-def p2_load_error(page, ctx):
-    fake = P2Fake(fail_catalog=True); dialog, ws = open_p2_global(page, ctx, fake); error = ws.get_by_test_id("automation-load-error"); expect(error).to_be_visible(timeout=15000); expect(error).to_contain_text("자동화 카탈로그를 불러오지 못했습니다.")
-    fake.fail_catalog = False; error.get_by_role("button", name="다시 시도", exact=True).click(); c.ready(ws); expect(ws.get_by_test_id("automation-load-error")).to_have_count(0)
-    fake.fail_catalog = True; ws = c.reopen_global(page, ctx, dialog); expect(ws.get_by_test_id("automation-load-error")).to_be_visible(timeout=15000); c.assert_no_overflow(page, ws); return dialog
 def p2_resize(page, ctx):
     fake = P2Fake(); dialog, ws = open_p2_global(page, ctx, fake); c.ready(ws); select_rule(ws, "rule-pending", "제안 대기 규칙"); open_tab(ws, "시뮬레이션")
     panel = ws.get_by_test_id("automation-simulation"); expect(panel).to_be_visible(); c.choose_option(page, panel.get_by_role("combobox", name="시나리오", exact=True), "30일 3회 실패"); panel.locator('input[aria-label="홉"]').fill("2")
@@ -467,11 +464,9 @@ def p2_folder_note(page, ctx):
 def scenario(probe):
     probe.use_button_shape("square"); process, base = start_vite(); atexit.register(lambda: (process.terminate(), process.wait(timeout=20))); probe.base_url = probe.base_url or base; probe.context_options(locale="ko-KR", timezone_id="Asia/Seoul", reduced_motion="reduce", service_workers="block")
     S = lambda name, fn, widths, themes=("dark",), allow=BASE_ALLOW: probe.state(name, fn, widths=widths, themes=list(themes), allow=allow, reuse_key="p2g"); F = lambda name, fn, widths, themes=("dark",): probe.state(name, fn, widths=widths, themes=list(themes), allow=BASE_ALLOW + FOLDER_ALLOW, reuse_key="p2f")
-    S("p2-stopped-guard", p2_stopped_guard, [1440], ("dark", "light")); S("p2-stopped-guard-mobile", p2_stopped_guard, [390]); S("p2-detail-simulate", p2_detail_simulate, [1440, 640, 390])
-    S("p2-simulate-guard", p2_simulate_guard, [1440]); S("p2-simulate-explore", p2_simulate_explore, [1440]); S("p2-simulate-error", p2_simulate_error, [1440], allow=ERR_ALLOW); S("p2-simulate-loading", p2_simulate_loading, [1440])
-    S("p2-shadow", p2_shadow, [1440], ("dark", "light")); S("p2-shadow-mobile", p2_shadow, [390]); S("p2-shadow-error", p2_shadow_error, [1440], allow=ERR_ALLOW); S("p2-shadow-empty", p2_shadow_empty, [1440, 390]); S("p2-shadow-loading", p2_shadow_loading, [1440])
-    S("p2-proposal-diff", p2_proposal_diff, [1440, 390]); S("p2-proposal-conflict", p2_proposal_conflict, [1440, 390], ("light",), allow=ERR_ALLOW)
-    S("p2-proposal-approve", p2_proposal_approve, [1440], allow=ERR_ALLOW); S("p2-proposal-reject", p2_proposal_reject, [390], allow=ERR_ALLOW)
-    S("p2-proposal-loading", p2_proposal_loading, [1440]); S("p2-editor-plane", p2_editor_plane, [1440, 640, 390]); S("p2-editor-guidance", p2_editor_guidance, [1440, 390])
-    S("p2-editor-interval", p2_editor_interval, [1440, 640, 390]); S("p2-loading", p2_loading, [1440]); S("p2-load-error", p2_load_error, [1440], allow=ERR_ALLOW); S("p2-resize", p2_resize, [1440])
+    S("p2-stopped-guard", p2_stopped_guard, [1440], ("dark", "light")); S("p2-stopped-guard-mobile", p2_stopped_guard, [390]); S("p2-detail-simulate", p2_detail_simulate, [390])
+    S("p2-simulate-all", p2_simulate_all, [1440], allow=ERR_ALLOW)
+    S("p2-shadow", p2_shadow, [1440], ("dark", "light"), allow=ERR_ALLOW)
+    S("p2-proposal-diff", p2_proposal_diff, [1440]); S("p2-proposal-conflict", p2_proposal_conflict, [1440, 390], ("light",), allow=ERR_ALLOW)
+    S("p2-proposal-reject", p2_proposal_reject, [390], allow=ERR_ALLOW); S("p2-editor-all", p2_editor_all, [1440]); S("p2-load-states", p2_load_states, [1440], allow=ERR_ALLOW); S("p2-resize", p2_resize, [1440])
     F("p2-folder-rules-note", p2_folder_note, [1440], ("light",)); F("p2-folder-rules-note-mobile", p2_folder_note, [390])
