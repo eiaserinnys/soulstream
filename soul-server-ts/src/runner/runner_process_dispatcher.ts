@@ -1465,7 +1465,8 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
   ): Promise<boolean> {
     const active = this.activeExecution;
     if (!active) return false;
-    const lifecycle = await this.outbox.readLifecycle();
+    const outbox = this.outbox;
+    const lifecycle = await this.retryReplayRead(() => outbox.readLifecycle());
     if (this.activeExecution !== active) return false;
     if (!lifecycle) return false;
     const commandId = active.commandId ?? lifecycle.execution_command_id;

@@ -763,6 +763,69 @@ describe("RunnerProcessDispatcher", () => {
     }
   });
 
+  it("keeps an accepted execute active when reconnect loses its lifecycle read", async () => {
+    const execute = vi.fn<(commandId: string) => void>();
+    const { dispatcher, endpoint, connectSocket } = await connectedDispatcherFixture({
+      reconnectSleep: async () => {},
+      inspectWriterLock: inspectHeldWriterLock,
+      onCommand: async (socket, frame) => {
+        if (frame.kind === "execute") execute(frame.commandId);
+        await acknowledgeCommand(socket, frame.commandId);
+      },
+    });
+    try {
+      const outbox = dispatcher["outbox"];
+      const replayed = deferred<void>();
+      const readPending = outbox.readPendingIpcFrames.bind(outbox);
+      vi.spyOn(outbox, "readPendingIpcFrames").mockImplementationOnce(async () => {
+        const frames = await readPending();
+        replayed.resolve();
+        return frames;
+      });
+      const frames = collect(dispatcher.executeFrames(turnInput("hello")));
+      void frames.catch(() => {});
+      await Promise.race([replayed.promise, frames]);
+      expect(execute).toHaveBeenCalledTimes(1);
+
+      const lifecycleInFlight = deferred<void>();
+      const lifecycleRecovered = deferred<void>();
+      const readLifecycle = outbox.readLifecycle.bind(outbox);
+      const lifecycle = vi.spyOn(outbox, "readLifecycle").mockImplementation(async () => {
+        const result = await readLifecycle();
+        lifecycleRecovered.resolve();
+        return result;
+      });
+      const worker = (outbox["client"] as unknown as { worker: Worker }).worker;
+      const post = worker.postMessage.bind(worker);
+      const stalled = vi.spyOn(worker, "postMessage").mockImplementation((message) => {
+        if (message.operation === "readLifecycle") {
+          lifecycleInFlight.resolve();
+          return;
+        }
+        post(message);
+      });
+      try {
+        endpoint.currentConnection!.close();
+        await Promise.race([lifecycleInFlight.promise, frames]);
+        expect(connectSocket).toHaveBeenCalledTimes(2);
+        await worker.terminate();
+      } finally {
+        stalled.mockRestore();
+      }
+
+      await Promise.race([lifecycleRecovered.promise, frames]);
+      expect(lifecycle).toHaveBeenCalledTimes(2);
+      const commandId = execute.mock.calls[0]![0];
+      expect(dispatcher["activeExecution"]?.commandId).toBe(commandId);
+      await endpoint.currentConnection!.send(executionEndedControlFrame(commandId));
+      await expect(frames).resolves.toEqual([]);
+      expect(execute).toHaveBeenCalledTimes(1);
+    } finally {
+      await dispatcher.detachHost();
+      await endpoint.close();
+    }
+  });
+
   it("closes a real shared parent outbox that finishes opening after detach", async () => {
     const { stateDirectory, paths, spawned } = await spawnedInitializationFixture();
     await seedOutbox(paths.databasePath, "2026-09-02T04:52:10.000Z");
