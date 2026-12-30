@@ -511,6 +511,10 @@
       "label": "Recurring jobs",
       "description": "Manage recurring jobs and their next run."
     },
+    "automation": {
+      "label": "Automation",
+      "description": "Manage automation rules that react to card events and the kill switch."
+    },
     "agent_teams": {
       "label": "Agent teams",
       "description": "Choose members and start a team in a folder."

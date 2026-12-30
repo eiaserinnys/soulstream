@@ -189,7 +189,11 @@
     "title": "폴더 설정",
     "saveError": "폴더 저장 실패 · {{detail}}",
     "loading": "폴더 설정을 불러오는 중…",
-    "folderExample": "예: 대시보드 개선"
+    "folderExample": "예: 대시보드 개선",
+    "tabsLabel": "폴더 설정 구역",
+    "tabBasic": "기본 설정",
+    "tabAutomation": "자동화",
+    "close": "닫기"
   },
   "navigation": {
     "moveRoot": "최상위로 이동",

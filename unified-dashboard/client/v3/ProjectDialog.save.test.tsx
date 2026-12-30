@@ -127,6 +127,43 @@ describe("folder settings save", () => {
     expect(writes).toMatchObject([{ expectedVersion: 1 }, { expectedVersion: 2 }]);
   });
 
+  it("opens the folder automation tab lazily, keeps the basic form, and closes from its footer", async () => {
+    const calls: string[] = [];
+    const request = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://test.local");
+      calls.push(`${url.pathname}${url.search}`);
+      if (url.pathname.endsWith("/card-rules")) return Response.json({ settings: { cardRules: [] }, version: 1, presetIds: [] });
+      if (url.pathname === "/api/settings/automation/catalog") return Response.json({
+        schemaVersion: 1, events: [{ type: "card.work_failed", lineage: "inherit" }], facts: ["card.linkedAs"],
+        actions: [{ type: "create_linked_card", terminal: false }], roles: ["triage"], presets: ["three-failures@1"],
+        capabilities: { presetParameters: true, revisions: true, replay: true, killSwitch: true, folderBindings: true, cardReset: true, shadowMode: false, requireApproval: false, folderMaxHop: false },
+      });
+      if (url.pathname === "/api/settings/automation/rules") return Response.json({ rules: [] });
+      if (url.pathname === "/api/settings/automation/kill-switch") return Response.json({ version: 1, global: false, folders: [], folderEntries: {}, folderId: "amber", folderEntry: null, stopped: false });
+      if (url.pathname === "/api/settings/automation/folders/amber/bindings") return Response.json({ folderId: "amber", bindings: {}, version: 1 });
+      if (url.pathname === "/api/agent-profiles") return Response.json({ profiles: [] });
+      return Response.json({});
+    }) as typeof fetch;
+    const onClose = vi.fn();
+    flushSync(() => root.render(<ProjectDialog target={{ mode: "edit", folder }} folders={[folder]}
+      onClose={onClose} onCreateIdentity={vi.fn()} onRename={vi.fn()} onSaveContext={vi.fn().mockResolvedValue(undefined)}
+      onSaved={vi.fn()} request={request} />));
+    await vi.waitFor(() => expect(field('textarea[aria-label="지침"]')).toBeTruthy());
+    expect(calls.some(path => path.includes("/api/settings/automation"))).toBe(false);
+    const tab = (label: string) => [...document.body.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+      .find(candidate => candidate.textContent?.trim() === label)!;
+    flushSync(() => tab("자동화").click());
+    await vi.waitFor(() => expect(document.body.querySelector('[data-testid="automation-workspace"]')).toBeTruthy());
+    await vi.waitFor(() => expect(document.body.textContent).toContain("이 폴더 자동화 중지"));
+    expect(calls.some(path => path === "/api/settings/automation/rules?folderId=amber")).toBe(true);
+    expect(field('textarea[aria-label="지침"]')).toBeNull();
+    expect(button("저장")).toBeUndefined();
+    flushSync(() => button("닫기").click());
+    expect(onClose).toHaveBeenCalledTimes(1);
+    flushSync(() => tab("기본 설정").click());
+    expect(field<HTMLTextAreaElement>('textarea[aria-label="지침"]')).toBeTruthy();
+  });
+
   it("clears the model when the node changes and saves it that way", async () => {
     const onSaveContext = vi.fn().mockResolvedValue(undefined);
     render(onSaveContext);

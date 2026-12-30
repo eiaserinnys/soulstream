@@ -15,6 +15,11 @@ describe("audit Settings tabs", () => {
   });
 });
 
+it("offers automation settings only to Admins under sessions", () => {
+  expect(visibleConfigTabs(false, key => key).find(tab => tab.id === "automation")).toBeUndefined();
+  expect(visibleConfigTabs(true, key => key).find(tab => tab.id === "automation")).toMatchObject({ group: "sessions", adminOnly: true });
+});
+
 it("adds only AI connections for backend and individual account managers", () => {
   const ordinary = visibleConfigTabs(false, key => key).map(tab => tab.id);
   expect(ordinary).not.toContain("coding_agents");

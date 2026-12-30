@@ -81,6 +81,7 @@ import { LanguageSettings } from "./LanguageSettings";
 import { SessionReviewPolicyTab } from "./SessionReviewPolicyTab";
 import { UsageLogTab } from "./UsageLogTab";
 import { RecurringJobsTab } from "./RecurringJobsTab";
+import { AutomationWorkspace } from "./automation/AutomationWorkspace";
 import { PersistentSessionsTab } from "./PersistentSessionsTab";
 import { CodingAgentsTab } from "./CodingAgentsTab";
 import { GitReposTab } from "./GitReposTab";
@@ -281,6 +282,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 </div>
               ) : selectedDefinition?.id === "recurring_jobs" ? (
                 <RecurringJobsTab api={api?.recurring} assignment={api?.assignment} />
+              ) : selectedDefinition?.id === "automation" ? (
+                open && !mobileIndex ? <AutomationWorkspace mode="global" request={api?.request} /> : null
               ) : selectedDefinition?.id === "agent_teams" ? (
                 <AgentTeamsTab isAdmin={isAdmin} request={api?.request} />
               ) : selectedDefinition?.id === "persistent" ? (

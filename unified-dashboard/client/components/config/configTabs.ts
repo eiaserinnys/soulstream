@@ -7,6 +7,7 @@ import {
   CircleAlert,
   ChartNoAxesColumnIncreasing,
   GitBranch,
+  GitMerge,
   HardDrive,
   Infinity as InfinityIcon,
   KeyRound,
@@ -66,6 +67,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "summaries", label: "settings.tabs.summaries.label", description: "settings.tabs.summaries.description", group: "sessions", adminOnly: true, icon: ScrollText },
   { id: "card_dispatch", label: "settings.tabs.card_dispatch.label", description: "settings.tabs.card_dispatch.description", group: "sessions", adminOnly: true, icon: Workflow },
   { id: "recurring_jobs", label: "settings.tabs.recurring_jobs.label", description: "settings.tabs.recurring_jobs.description", group: "sessions", adminOnly: false, icon: CalendarClock },
+  { id: "automation", label: "settings.tabs.automation.label", description: "settings.tabs.automation.description", group: "sessions", adminOnly: true, icon: GitMerge },
 
   { id: "agent_teams", label: "admin.teams.title", description: "admin.teams.subtitle", group: "agents", adminOnly: false, icon: Users },
   { id: "agents", label: "settings.tabs.agents.label", shortLabel: "settings.tabs.agents.shortLabel", description: "settings.tabs.agents.description", group: "agents", adminOnly: true, icon: Bot },

@@ -189,7 +189,11 @@
     "title": "Folder settings",
     "saveError": "Couldn't save folder · {{detail}}",
     "loading": "Loading folder settings…",
-    "folderExample": "e.g. Dashboard improvements"
+    "folderExample": "e.g. Dashboard improvements",
+    "tabsLabel": "Folder settings sections",
+    "tabBasic": "Basic settings",
+    "tabAutomation": "Automation",
+    "close": "Close"
   },
   "navigation": {
     "moveRoot": "Move to top level",

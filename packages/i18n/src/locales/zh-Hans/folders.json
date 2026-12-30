@@ -189,7 +189,11 @@
     "title": "文件夹设置",
     "saveError": "文件夹保存失败：{{detail}}。",
     "loading": "正在加载文件夹设置…",
-    "folderExample": "例如：改进仪表板"
+    "folderExample": "例如：改进仪表板",
+    "tabsLabel": "文件夹设置分区",
+    "tabBasic": "基本设置",
+    "tabAutomation": "自动化",
+    "close": "关闭"
   },
   "navigation": {
     "moveRoot": "移至顶层",
