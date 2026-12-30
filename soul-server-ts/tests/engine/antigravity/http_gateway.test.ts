@@ -15,7 +15,7 @@ it("binds every gateway POST to the live full session, current turn and listed t
   let active = true;
   const app = await buildInternalMcpServer({
     logger: pino({ level: "silent" }),
-    runtime: { db: { getSession: async () => active ? { status: "running" } : null } } as McpRuntime,
+    runtime: { db: { getSession: async () => active ? { status: "running" } : null } } as unknown as McpRuntime,
     path: "/mcp/internal",
     auth: { requireAuth: true, allowedHosts: ["127.0.0.1"], bearerToken: secret },
     statelessTransport: true,

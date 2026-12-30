@@ -7,6 +7,7 @@ import { createEngineFactory } from "../../../src/runtime/engine_factory.js";
 import { McpConfigService } from "../../../src/mcp_config_service.js";
 import { runnerProcessPaths } from "../../../src/runner/runner_process_paths.js";
 import { makeTempDirSync } from "../../helpers/temp_dir.js";
+import { sampleModelCatalog } from "../../helpers/model_catalog.js";
 
 // Like the existing stdio transport tests, use an isolated Node fixture process.
 // This verifies stdin EOF, process close, SIGINT and file lifetime without calling agy.
@@ -115,7 +116,7 @@ if(model==='invalid-arg-400-resume'){
       },
       logger: pino({ level: "silent" }), antigravityCliPath: { path: executable, source: "AGY_CLI_PATH" },
       codexProcessEnv: {}, antigravityProcessEnv: processEnv, buildClaudeProcessEnv: () => ({}),
-      mcpConfigService,
+      mcpConfigService, getModelCatalog: sampleModelCatalog,
     });
     const engine = factory({ id: "test", name: "Test", backend: "antigravity", workspace_dir: directory }) as AntigravityEngineAdapter;
     return { directory, engine, state: runnerProcessPaths(stateRoot, input.agentSessionId).sessionDirectory };
