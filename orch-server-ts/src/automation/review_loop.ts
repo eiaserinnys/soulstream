@@ -92,6 +92,7 @@ export async function emitCardReviewOutcomeTx(
   const [link] = await sql<{ to_card_id: string }[]>`
     SELECT to_card_id FROM card_links
     WHERE from_card_id=${input.card.id} AND link_type='review' AND on_status='done'
+      AND created_by_session_id IS NULL
       AND (on_outcome IS NULL OR on_outcome=${outcome})
     LIMIT 1`;
   if (!link) return;
@@ -111,7 +112,7 @@ export async function emitCardReviewOutcomeTx(
     unitKey,
     headSha,
     verdict,
-    reviewerCardId: head ? input.card.id : null,
+    reviewerCardId: input.card.id,
     reviewerSessionId: input.card.assignee_session_id ?? null,
   });
   const consecutiveFailsSincePass = await countConsecutiveReviewFailsSincePass(sql, target.id, unitKey);
@@ -133,7 +134,7 @@ export async function emitCardReviewOutcomeTx(
       headShaMatchesCardHead,
       consecutiveFailsSincePass,
       targetCardId: target.id,
-      reviewerCardId: head ? input.card.id : null,
+      reviewerCardId: input.card.id,
     },
   });
 }

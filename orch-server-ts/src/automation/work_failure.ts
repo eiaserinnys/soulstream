@@ -84,12 +84,7 @@ type CardEventTarget = {
   external_refs?: unknown;
 };
 
-async function resolveActorTurnContext(sql: Sql, sessionId: string): Promise<AutomationContext | null> {
-  const resolved = await resolveSessionTurnAutomationContext(sql, sessionId);
-  return resolved ? { ...resolved, hop: resolved.hop + 1 } : null;
-}
-
-async function resolveWorkFailureContext(
+async function resolveActorTurnContext(
   sql: Sql,
   sessionId: string,
   cardContext: unknown,
@@ -119,7 +114,7 @@ export async function emitWorkFailedEventTx(
     cardId: card.id,
     sessionId: failure.sessionId,
     actorKind: "system",
-    context: await resolveWorkFailureContext(sql, failure.sessionId, card.automation_context),
+    context: await resolveActorTurnContext(sql, failure.sessionId, card.automation_context),
     payload: workFailurePayload(failure),
   });
 }
@@ -142,7 +137,7 @@ export async function emitCardStatusAutomationTx(
   if (!(await automationTablesAvailable(sql))) return;
   const { card } = input;
   const context = input.actorSessionId
-    ? await resolveActorTurnContext(sql, input.actorSessionId)
+    ? await resolveActorTurnContext(sql, input.actorSessionId, card.automation_context)
     : readAutomationContext(card.automation_context);
   const base = {
     subjectKind: "card",

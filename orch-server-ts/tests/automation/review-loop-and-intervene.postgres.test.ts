@@ -608,4 +608,53 @@ describe("review loop, intervene_session and persistent turn hop isolation", () 
       SELECT automation_context FROM cards WHERE id=${ordinaryCreated.operation.target_id}`;
     expect(ordinaryCreatedCard!.automation_context).toBeNull();
   });
+
+  it("counts consecutive fails for distinct reviewer cards when card_heads has no row", async () => {
+    await seedFolder();
+    await insertSessions(["worker-session", "reviewer-session"]);
+    const sourceId = await createSystemCard(FOLDER, "헤드 미등록 원본");
+    await h.sql`UPDATE cards SET status='review', assignee_kind='session', assignee_session_id='worker-session',
+      version=version+1 WHERE id=${sourceId}`;
+
+    const firstReview = await createLinkedReviewCard(sourceId, "헤드 없음 검수 1");
+    await closeReviewCard(firstReview, "fail");
+    const secondReview = await createLinkedReviewCard(sourceId, "헤드 없음 검수 2");
+    await closeReviewCard(secondReview, "fail");
+
+    const verdicts = await listReviewVerdicts(h.sql as unknown as Sql, sourceId, "");
+    expect(verdicts).toHaveLength(2);
+    expect(verdicts.map((row) => row.reviewer_card_id).sort()).toEqual([firstReview, secondReview].sort());
+    const [event] = await h.sql<{ payload: Record<string, unknown> }[]>`
+      SELECT payload FROM automation_events
+      WHERE card_id=${sourceId} AND event_type='card.review_rejected' ORDER BY event_id DESC LIMIT 1`;
+    expect(event!.payload).toMatchObject({
+      verdict: "fail",
+      unitKey: "",
+      headSha: "",
+      headShaMatchesCardHead: null,
+      consecutiveFailsSincePass: 2,
+      reviewerCardId: secondReview,
+    });
+  });
+
+  it("preserves card automation context when a non-persistent session changes status", async () => {
+    await seedFolder();
+    await insertSessions(["ephemeral-session"]);
+    const lineage = [{ ruleId: "origin", subjectKey: "origin-card", generation: 1 }];
+    const cardContext = { rootEventId: "root-lineage", hop: 1, terminalReached: false, ruleLineage: lineage };
+    const cardId = await createSystemCard(FOLDER, "비영속 세션 카드");
+    await h.sql`UPDATE cards SET status='running', assignee_kind='session', assignee_session_id='ephemeral-session',
+      automation_context=${h.sql.json(cardContext)} WHERE id=${cardId}`;
+    await cards.setCardStatus({
+      actorKind: "agent",
+      actorSessionId: "ephemeral-session",
+      cardId,
+      status: "review",
+    });
+
+    const [event] = await h.sql<{ hop: number; root_event_id: string; rule_lineage: unknown[] }[]>`
+      SELECT hop,root_event_id,rule_lineage FROM automation_events
+      WHERE card_id=${cardId} AND event_type='card.status_entered' ORDER BY event_id DESC LIMIT 1`;
+    expect(event).toMatchObject({ hop: 1, root_event_id: "root-lineage", rule_lineage: lineage });
+  });
 });
