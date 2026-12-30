@@ -33,7 +33,7 @@ export function useChatAttachments(input: {
 
   useEffect(() => {
     if (!enabled) {
-      setItems([]);
+      setItems(current => current.length ? [] : current);
       setLoading(false);
       setErrorKey(null);
       setRetryable(false);

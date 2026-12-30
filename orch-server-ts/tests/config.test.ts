@@ -464,3 +464,12 @@ function minimalEnvironment(): Record<string, string> {
     CLAUDE_OAUTH_CALLBACK_URL: "https://example.com/claude/callback",
   };
 }
+
+it("keeps the workstation pool default unless a positive connection limit is configured", () => {
+  const env = minimalEnvironment();
+  const limit = (value: string) =>
+    loadOrchServerEnvironment({ ...env, POSTGRES_MAX_CONNECTIONS: value }).postgres_max_connections;
+  expect(limit("")).toBeUndefined();
+  expect(limit("7")).toBe(7);
+  expect(() => limit("0")).toThrow("POSTGRES_MAX_CONNECTIONS");
+});

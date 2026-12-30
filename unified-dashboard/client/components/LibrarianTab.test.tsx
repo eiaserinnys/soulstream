@@ -11,7 +11,7 @@ enableReactAct();
 const en = createI18n("en");
 let view: DomView;
 afterEach(async () => { await view?.dispose(); });
-const settings = { session_id: "private-id", interval_days: 7, card_limit: 12, version: 2, next_run_at: "2025-01-01" };
+const settings = { session_id: "private-id", interval_days: 7, card_limit: 12, weekly_misses: 5, monthly_percent: 20, version: 2, next_run_at: "2025-01-01" };
 const team = [{ session_id: "private-id", display_name: "River", persistent: true, pas_kind: "team" }];
 async function render(request: typeof fetch) {
   view = createDomView();
@@ -89,7 +89,7 @@ it("retries loading, explains save errors and preserves edits across conflicts",
   expect(content()).toContain("Someone else");
   expect(document.activeElement?.textContent).toContain("Someone else");
   await save();
-  expect(puts[3]).toEqual({ session_id: "private-id", interval_days: 8, card_limit: 12, expectedVersion: 3 });
+  expect(puts[3]).toEqual({ session_id: "private-id", interval_days: 8, card_limit: 12, weekly_misses: 5, monthly_percent: 20, expectedVersion: 3 });
   expect(content()).toContain("Saved.");
   expect(document.activeElement?.textContent).toBe("Saved.");
 });
@@ -158,4 +158,29 @@ it.each([409, 200])("keeps the %i notice focused throughout a deferred refresh",
   expect(document.activeElement).toBe(notice);
   expect(button.disabled).toBe(false);
   expect(form.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe(status === 409 ? "7" : "15");
+});
+
+it("uses locale word breaks even when the host page does not set them", async () => {
+  await render(async () => Response.json({ settings, sessions: team }));
+  expect(view.container.querySelector("form")!.classList.contains("[word-break:var(--locale-word-break,keep-all)]")).toBe(true);
+});
+
+it("edits both bounded alert limits without a selected Librarian", async () => {
+  let body;
+  await render(async (_, init) => {
+    if (init?.method === "PUT") body = JSON.parse(String(init.body));
+    return Response.json({ settings: { ...settings, session_id: null }, sessions: [] });
+  });
+  expect(content()).toContain("Only team questions checked by the Librarian count toward these limits.");
+  const inputs = view.container.querySelectorAll<HTMLInputElement>("fieldset input");
+  expect(inputs).toHaveLength(2);
+  for (const [index, input] of Array.from(inputs).entries()) {
+    expect([input.min, input.max, input.step]).toEqual(["1", "100", "1"]);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, String(index + 8));
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+  await save();
+  expect(body).toMatchObject({ session_id: null, weekly_misses: 8, monthly_percent: 9, expectedVersion: 2 });
 });

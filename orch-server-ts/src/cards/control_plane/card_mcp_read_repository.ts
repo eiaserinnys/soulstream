@@ -123,7 +123,7 @@ export class CardMcpReadRepository {
 
   async listSearchFolders(deadlineAt: number) {
     return withSearchDeadline<{ id: string; parentFolderId: string | null }[], RepositorySql>(
-      this.sql, deadlineAt, (tx) => tx<{ id: string; parentFolderId: string | null }[]>`
+      this.sql, deadlineAt, undefined, (tx) => tx<{ id: string; parentFolderId: string | null }[]>`
         SELECT id, parent_folder_id AS "parentFolderId" FROM folders
       `,
     );
@@ -152,24 +152,12 @@ export class CardMcpReadRepository {
     const strings = parts.filter((_, i) => i % 2 === 0);
     const values = parts.filter((_, i) => i % 2 === 1).map((key) => params[Number(key) - 1]);
     const template = Object.assign(strings, { raw: strings });
-    return withSearchDeadline(this.sql, query.deadlineAt ?? Date.now() + MCP_SEARCH_TIMEOUT_MS, async (tx: RepositorySql) => {
-      query.signal?.throwIfAborted();
-      const pending: Promise<CardMcpSearchRow[]> & { cancel?: () => void } = tx<CardMcpSearchRow[]>(template, ...values);
-      const cancel = () => {
-        // The server-side deadline still applies if the driver cannot send a cancellation.
-        void Promise.resolve(pending.cancel?.()).catch(() => undefined);
-      };
-      query.signal?.addEventListener("abort", cancel, { once: true });
-      let rows: CardMcpSearchRow[];
-      try {
-        rows = await pending;
-      } finally {
-        query.signal?.removeEventListener("abort", cancel);
-      }
+    return withSearchDeadline(this.sql, query.deadlineAt ?? Date.now() + MCP_SEARCH_TIMEOUT_MS, query.signal, async (tx: RepositorySql, runQuery) => {
+      const rows = await runQuery(() => tx<CardMcpSearchRow[]>(template, ...values));
       query.signal?.throwIfAborted();
       const truncated = rows.length > query.limit;
       const page = truncated ? rows.slice(0, query.limit) : rows;
-      const dependencies = await readCardDependencies(tx, page.map(row => row.id), query.allowedFolderIds);
+      const dependencies = await readCardDependencies(tx, page.map(row => row.id), query.allowedFolderIds, query.signal);
       return { rows: page.map(row => ({ ...row, ...(dependencies.has(row.id) ? { dependsOn: dependencies.get(row.id)! } : {}) })), truncated };
     });
   }

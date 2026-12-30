@@ -17,13 +17,15 @@ type Settings = {
   session_id: string | null;
   interval_days: number;
   card_limit: number;
+  weekly_misses: number;
+  monthly_percent: number;
   version: number;
   last_run_at: string | null;
   last_result: string | null;
   next_run_at: string | null;
   reason: string | null;
 };
-type Draft = { assistant: string; days: string; cards: string };
+type Draft = { assistant: string; days: string; cards: string; weekly: string; monthly: string };
 
 export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
   const { t, i18n } = useTranslation();
@@ -55,6 +57,8 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
             assistant: settings.session_id ?? "",
             days: String(settings.interval_days),
             cards: String(settings.card_limit),
+            weekly: String(settings.weekly_misses),
+            monthly: String(settings.monthly_percent),
           });
           seedDraft.current = false;
         }
@@ -88,6 +92,8 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
           session_id: values.assistant || null,
           interval_days: Number(values.days),
           card_limit: Number(values.cards),
+          weekly_misses: Number(values.weekly),
+          monthly_percent: Number(values.monthly),
           expectedVersion: version,
         }),
       });
@@ -123,7 +129,7 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
   const nextRun = data.next_run_at ? Date.parse(data.next_run_at) : NaN;
   const now = Date.now();
   const displayReason = data.reason === "busy" && nextRun > now ? null : data.reason;
-  return <form className="space-y-4 [overflow-wrap:anywhere]" onSubmit={event => {
+  return <form className="space-y-4 [overflow-wrap:anywhere] [word-break:var(--locale-word-break,keep-all)]" onSubmit={event => {
     event.preventDefault();
     void save(draft, data.version);
   }}>
@@ -152,6 +158,15 @@ export function LibrarianTab({ request = fetch }: { request?: typeof fetch }) {
         disabled={saving} value={draft[field]} onChange={e => change({ [field]: e.target.value })} />
     </label>)}
     <p>{label("age")}</p>
+    <fieldset className="space-y-4">
+      <legend className="font-medium">{label("alerts")}</legend>
+      <p>{label("alertHelp")}</p>
+      {(["weekly", "monthly"] as const).map(field => <label className="flex flex-col gap-2" key={field}>
+        <span>{label(field)}</span>
+        <Input type="number" required min={1} max={100} step={1} disabled={saving}
+          value={draft[field]} onChange={e => change({ [field]: e.target.value })} />
+      </label>)}
+    </fieldset>
     {message && <div ref={focusResult} tabIndex={-1} className={resultFocus}>
       {message === "saved" ? <p role="status">{label(message)}</p> : <V3ErrorNotice message={label(message)} />}
     </div>}

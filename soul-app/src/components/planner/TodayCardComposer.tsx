@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Crypto from 'expo-crypto';
 import type { ApiClient } from '../../api/client';
 import type { CardAssignment } from '../../api/cardTypes';
+import { useShallow } from 'zustand/react/shallow';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { toSession } from '../../api/mappers';
@@ -39,9 +40,13 @@ export function TodayCardComposer({ api, onCreated, autoFocus = false, onCollaps
   }, [autoFocus]);
   const styles = useMemo(() => todayCardStyles(t), [t]);
   const chat = useMemo(() => chatStyles(t), [t]);
-  const settings = useSettingsStore();
+  const settings = useSettingsStore(useShallow((state) => ({
+    serverUrl: state.serverUrl,
+    nodeId: state.nodeId,
+    setCardAssignment: state.setCardAssignment,
+  })));
   const folders = useSessionStore((state) => state.catalog.folders);
-  const remembered = settings.cardAssignments[settings.serverUrl];
+  const remembered = useSettingsStore((state) => state.cardAssignments[state.serverUrl]);
   const [assignment, setAssignment] = useState<CardAssignment | null>(null);
   const value = assignment ?? remembered ?? { folderId: '', nodeId: settings.nodeId, agentId: null, modelPreset: null };
   const draft = usePersistentDraft('main-composer', [], '');

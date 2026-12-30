@@ -455,7 +455,7 @@ describe("Node WS Fastify route harness", () => {
     await app.close();
   });
 
-  it("keeps heartbeat responsive while event ingress is waiting on a commit", async () => {
+  it("keeps heartbeats and other streams alive through a long commit stall and resends", async () => {
     const { registry, sessionCache } = createRegistry();
     const eventSink = vi.fn();
     let releaseCommit!: () => void;
@@ -466,7 +466,7 @@ describe("Node WS Fastify route harness", () => {
       await commitGate;
       return batch.events.map((envelope) => ({
         envelope,
-        eventId: 73,
+        eventId: 72 + envelope.source_seq,
         duplicateReceipt: false,
       }));
     });
@@ -482,19 +482,17 @@ describe("Node WS Fastify route harness", () => {
 
     await app.ready();
     const ws = await injectAuthenticatedWs(app);
-    const registrationAck = waitForMessage(ws);
-    ws.send(JSON.stringify(fixture.registration));
-    await waitFor(() => registry.getConnectedNode("fake-node") !== undefined);
-    await expect(registrationAck).resolves.toContain("node_register_ack");
-    ws.send(JSON.stringify({
+    const streamId = "018f47b7-c6de-7d64-9c8d-0b62cbbb2e10";
+    const otherStreamId = "018f47b7-c6de-7d64-9c8d-0b62cbbb2e11";
+    const batchFrame = (stream: string, seq: number) => JSON.stringify({
       type: "event_append_batch",
       protocol_version: 1,
-      stream_id: "018f47b7-c6de-7d64-9c8d-0b62cbbb2e10",
-      first_seq: 1,
+      stream_id: stream,
+      first_seq: seq,
       events: [{
-        stream_id: "018f47b7-c6de-7d64-9c8d-0b62cbbb2e10",
-        source_seq: 1,
-        session_id: "sess-ingress",
+        stream_id: stream,
+        source_seq: seq,
+        session_id: stream === streamId ? "sess-ingress" : "sess-other-stream",
         event_type: "assistant_message",
         payload: { type: "assistant_message", content: "committed" },
         searchable_text: "committed",
@@ -503,32 +501,62 @@ describe("Node WS Fastify route harness", () => {
         session_effect: null,
         payload_hash: "a".repeat(64),
       }],
-    }));
+    });
+    const window = [1, 2, 3, 4].map(seq => batchFrame(streamId, seq));
+    const acks: Array<{ stream_id: string; acked_through: number }> = [];
+    ws.on("message", raw => {
+      const frame = JSON.parse(String(raw));
+      if (frame.type === "event_append_ack") acks.push(frame);
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const registrationAck = waitForMessage(ws);
+      ws.send(JSON.stringify({
+        ...fixture.registration,
+        capabilities: { app_heartbeat_v1: true },
+      }));
+      await expect(registrationAck).resolves.toContain("node_register_ack");
+      for (const frame of window) ws.send(frame);
+      for (let second = 10; second <= 60; second += 10) {
+        await vi.advanceTimersByTimeAsync(10_000);
+        if (second % 30 === 0) {
+          for (const frame of window) ws.send(frame);
+        }
+        if (second === 30) ws.send(batchFrame(otherStreamId, 1));
+        const sentAt = new Date(Date.UTC(2026, 7, 13, 0, 0, second)).toISOString();
+        const pong = waitForMessage(ws);
+        ws.send(JSON.stringify({ type: "app_heartbeat_ping", sentAt }));
+        await expect(pong).resolves.toBe(JSON.stringify({ type: "app_heartbeat_pong", sentAt }));
+      }
+      expect(registry.getConnectedNode("fake-node")).toBeDefined();
+      expect(commitBatch).toHaveBeenCalledTimes(1);
+      expect(acks).toEqual([]);
+      releaseCommit();
+      vi.useRealTimers();
 
-    await waitFor(() => commitBatch.mock.calls.length === 1);
-    const sentAt = "2026-08-13T00:00:00.000Z";
-    const pong = waitForMessage(ws);
-    ws.send(JSON.stringify({ type: "app_heartbeat_ping", sentAt }));
-    await expect(pong).resolves.toBe(
-      JSON.stringify({ type: "app_heartbeat_pong", sentAt }),
-    );
-    const ackMessage = waitForMessage(ws);
-    releaseCommit();
-
-    await expect(ackMessage).resolves.toBe(JSON.stringify({
-      type: "event_append_ack",
-      stream_id: "018f47b7-c6de-7d64-9c8d-0b62cbbb2e10",
-      acked_through: 1,
-      events: [{ source_seq: 1, event_id: 73 }],
-    }));
-    expect(commitBatch).toHaveBeenCalledWith("fake-node", expect.objectContaining({ first_seq: 1 }));
-    expect(sessionCache.findSession("sess-ingress")?.lastEventId).toBe(73);
-    expect(eventSink.mock.calls.at(-1)?.[0]).toEqual([
-      expect.objectContaining({ type: "node_session_event", nodeId: "fake-node" }),
-    ]);
-
-    ws.terminate();
-    await app.close();
+      await waitFor(() => acks.some(frame => frame.stream_id === otherStreamId));
+      expect(acks.map(frame => [frame.stream_id, frame.acked_through])).toEqual([
+        ...[1, 2, 3, 4].map(seq => [streamId, seq]),
+        [otherStreamId, 1],
+      ]);
+      expect(acks[0]).toEqual({
+        type: "event_append_ack",
+        stream_id: streamId,
+        acked_through: 1,
+        events: [{ source_seq: 1, event_id: 73 }],
+      });
+      expect(commitBatch).toHaveBeenCalledTimes(5);
+      expect(commitBatch).toHaveBeenCalledWith("fake-node", expect.objectContaining({ first_seq: 1 }));
+      expect(sessionCache.findSession("sess-ingress")?.lastEventId).toBe(76);
+      expect(eventSink).toHaveBeenCalledWith([
+        expect.objectContaining({ type: "node_session_event", nodeId: "fake-node" }),
+      ]);
+    } finally {
+      releaseCommit();
+      vi.useRealTimers();
+      ws.terminate();
+      await app.close();
+    }
   });
 
   it("echoes the same sentAt in pong across two heartbeat windows", async () => {

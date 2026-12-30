@@ -94,19 +94,20 @@ export async function teamSearch(
   { allowArchivedCardNumberLookup = false }: { allowArchivedCardNumberLookup?: boolean } = {},
 ) {
   const { sql, cards, sessions } = deps;
-  const folders = await withSearchDeadline(sql, deadlineAt, (tx) => tx<{ id: string; name: string; archived: boolean }[]>`
+  const folders = await withSearchDeadline(sql, deadlineAt, signal, (tx, query) => query(() => tx<{ id: string; name: string; archived: boolean }[]>`
     SELECT id, name, archived FROM folders WHERE id NOT IN ('claude', 'llm')
       AND (${!access.restricted} OR id = ANY(${sql.array([...(access.allowedFolderIds ?? [])])}::text[]))
-  `);
+  `));
+  signal.throwIfAborted();
   const names = new Map(folders.map((f) => [f.id, f.name]));
   const activeFolderIds = folders.filter((folder) => !folder.archived).map((folder) => folder.id);
   const authorizedFolderIds = folders.map((folder) => folder.id);
   const empty = { results: [], reason: "empty_query" };
   const noTerms = { results: [], reason: "no_searchable_terms" };
   async function text(kind: "document" | "page"): Promise<Batch> {
-    if (!words) return searchText(sql, kind, q, activeFolderIds, admin, deadlineAt);
+    if (!words) return searchText(sql, kind, q, activeFolderIds, admin, deadlineAt, signal);
     if (!words.length) return noTerms;
-    const batches = await Promise.allSettled(words.map((word) => searchText(sql, kind, word, activeFolderIds, admin, deadlineAt)));
+    const batches = await Promise.allSettled(words.map((word) => searchText(sql, kind, word, activeFolderIds, admin, deadlineAt, signal)));
     const found = new Map<string, { hit: Hit; count: number }>();
     for (const batch of batches) {
       if (batch.status === "rejected") continue;
