@@ -632,12 +632,19 @@ describePostgres("session search reliability PostgreSQL integration", () => {
     expect(hits.events).toHaveLength(n);
     const provider = createLiveCogitoSearchProvider({ searchDbConnectionFactory: factory });
     await provider.warmup?.();
-    const result = await withQueryBudget(sql, { maxQueries: 12 })(async () => provider.search({
+    const search = async (allowedFolderIds: string[]) => provider.search({
+      allowedFolderIds,
       q: "검색", top_k: n, include_session_results: true, search_session_id: false,
       include_turn_summaries: false, include_highlight: false, include_story: false,
       event_categories: "messages,responses",
-    }));
+    });
+    const result = await withQueryBudget(sql, { maxQueries: 12 })(() => search(["folder-allowed"]));
     expect(result.session_results?.length).toBe(n);
+    expect((await search([])).session_results).toEqual([]);
+    const scoped = (folders: string[]) => sql`SELECT session_id FROM event_search(
+      '검색', ${ids}::text[], ${n}, NULL, ${folders}::text[])`;
+    expect(await scoped(["folder-allowed"])).toHaveLength(n);
+    expect(await scoped([])).toHaveLength(0);
     await sql`DELETE FROM sessions WHERE session_id = ANY(${ids}::text[])`;
   });
 
