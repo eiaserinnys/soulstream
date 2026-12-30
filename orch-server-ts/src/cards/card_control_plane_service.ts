@@ -111,6 +111,7 @@ import { claimableCardSessions, assertSingleCardAssignee, translateAssigneeConfl
 
 import type { CreateLinkedCardInput } from "../automation/actions/create_linked_card.js";
 import type { AutomationContext, Sql as AutomationSql } from "../automation/types.js";
+import { resolveSessionTurnAutomationContext } from "../automation/turn_context.js";
 import { emitCardStatusAutomationTx, readAutomationContext, type WorkFailure } from "../automation/work_failure.js";
 export class StaleCardExecutionAttemptError extends Error {
   readonly statusCode = 409;
@@ -499,8 +500,14 @@ export class CardControlPlaneService {
           [...collectCardAttachmentRefs({request:sourceBody,attachments:params.attachments ?? [],items:[],previousRefs:[],previousItems:[]}),
             ...(prepared?.refs ?? [])],
           legacyRefs);
-        const automationContextColumn=params.automationContext ? sql`,automation_context` : sql``;
-        const automationContextValue=params.automationContext ? sql`,${sql.json(params.automationContext)}` : sql``;
+        let cardAutomationContext = params.automationContext ?? null;
+        if (params.automationContext === undefined && params.actorSessionId) {
+          const resolved = await resolveSessionTurnAutomationContext(
+            sql as unknown as AutomationSql, params.actorSessionId);
+          cardAutomationContext = resolved ? { ...resolved, hop: resolved.hop + 1 } : null;
+        }
+        const automationContextColumn=cardAutomationContext ? sql`,automation_context` : sql``;
+        const automationContextValue=cardAutomationContext ? sql`,${sql.json(cardAutomationContext)}` : sql``;
         const [card]=await sql<Pick<CardRow, "id" | "number" | "title">[]>`INSERT INTO cards(id,folder_id,position_key,queue_position_key,title,request,brief,attachments,attachment_refs,status,
           assignee_kind,assignee_agent_id,assignee_session_id,assignee_user_id,node_id,model_preset,
           created_session_id,created_event_id,updated_session_id,updated_event_id,close_when,review_session_id,created_by_user_id${automationContextColumn})
@@ -1279,6 +1286,9 @@ export class CardControlPlaneService {
             actorId:params.actorUserId ?? null,
             actorSessionId:params.actorSessionId ?? null,
             workFailure:params.workFailure ?? null,
+            directPerson:clean.direct_person === true,
+            operationType,
+            operationPayload:operation.payload_json as Record<string, unknown>,
           });
         }
       },
