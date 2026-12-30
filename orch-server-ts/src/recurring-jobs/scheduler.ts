@@ -109,9 +109,13 @@ export class RecurringJobScheduler {
         this.report(error, "process event triggers");
       }
       await this.flushQueuedReconciliations();
-      await this.options.onTick?.();
     } catch (error) {
       this.report(error, "tick recurring jobs");
+    }
+    try {
+      await this.options.onTick?.();
+    } catch (error) {
+      this.report(error, "tick onTick");
     }
   }
 
