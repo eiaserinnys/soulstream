@@ -54,7 +54,6 @@ export function workFailurePayload(failure: WorkFailure): Record<string, unknown
 }
 
 export function readAutomationContext(value: unknown): AutomationContext | null {
-  if (value === null || value === undefined) return null;
   const parsed = automationContextSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 }
