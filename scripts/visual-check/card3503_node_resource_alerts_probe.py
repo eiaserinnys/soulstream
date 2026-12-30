@@ -951,7 +951,7 @@ def scenario(probe):
     state("flow2-loading-delayed", flow2_loading_delayed, [1440, 360])
     state("op17-error-retry", op17_error_retry, [1440, 360], refused)
     state("flow3-conflict-reload", flow3_conflict_reload, [1440, 360], refused)
-    state("flow4-validation", flow4_validation, [1440, 360])
+    state("flow4-validation", flow4_validation, [1440, 360], refused)
     state("flow6-global-disabled", flow6_global_disabled, [1440, 360])
     state("flow7-lowload-disabled", flow7_lowload_disabled, [1440, 360])
     state("op14-focus", op14_focus, [1440, 360], refused)
